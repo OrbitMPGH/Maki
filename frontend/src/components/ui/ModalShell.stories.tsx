@@ -1,7 +1,5 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
 import { Button, Modal, Stack, Text } from '@mantine/core'
-import { expect, fn, waitFor, within } from 'storybook/test'
-import { bodyOf, dialogOf, seeRole, seeText } from '../../../.storybook/storyHelpers'
+import { bodyOf, dialogOf, expect, fn, seeRole, seeText, wf, within, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { ModalFooter, ModalHeading, ModalNote } from './ModalShell'
 
 function ShellDemo({ onClose, rows = 4, note = false }: { onClose: () => void; rows?: number; note?: boolean }) {
@@ -21,8 +19,8 @@ type Story = StoryObj<typeof meta>
 export const Default: Story = {
   play: async ({ canvasElement }) => {
     const dialog = await bodyOf(canvasElement).findByRole('dialog', { name: 'Rename files' })
-    await waitFor(() => expect(dialog).toHaveAccessibleName('Rename files'))
-    await waitFor(() => expect(dialog).toHaveAccessibleDescription(/Matches your naming formats\. Only the highlighted parts change\./))
+    await wf(() => expect(dialog).toHaveAccessibleName('Rename files'))
+    await wf(() => expect(dialog).toHaveAccessibleDescription(/Matches your naming formats\. Only the highlighted parts change\./))
     await seeText(within(dialog), '4 files will be renamed')
   },
 }

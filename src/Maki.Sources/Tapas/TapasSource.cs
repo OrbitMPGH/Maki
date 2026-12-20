@@ -2,18 +2,18 @@ namespace Maki.Sources.Tapas;
 
 public partial class TapasSource(IHttpClientFactory httpClientFactory) : ISource {
     public const string HttpClientName = "source-tapas";
-    private const int EpisodePageSize = 20;
-    private const int MaxEpisodePages = 200;
+    const int EpisodePageSize = 20;
+    const int MaxEpisodePages = 200;
     public string Name => "tapas";
     public string DisplayName => "Tapas";
     public string BaseUrl => "https://tapas.io";
     public SourceCapabilities Capabilities => SourceCapabilities.ListsLockedChapters;
     public SourceKind Kind => SourceKind.Official;
     public SourceContent Content => SourceContent.Webtoon;
-    private HttpClient Client => httpClientFactory.CreateClient(HttpClientName);
+    HttpClient Client => httpClientFactory.CreateClient(HttpClientName);
     public async ValueTask<string?> ResolveSeriesIdFromUrlAsync(Uri url, CancellationToken ct = default) {
         var tail = SourceUrl.PathTail(url, BaseUrl, "/series/", firstSegmentOnly: true);
-        if (tail is null || !url.AbsolutePath.StartsWith("/series/", StringComparison.OrdinalIgnoreCase)) return null;
+        if (tail is null || !url.AbsolutePath.StartsWith("/series/", OrdinalIgnoreCase)) return null;
         if (IsNumeric(tail)) return tail;
         try {
             var doc = await SourceHelp.ParseHtmlAsync(await Client.GetStringAsync($"series/{Uri.EscapeDataString(tail)}/info", ct), ct);
@@ -24,8 +24,8 @@ public partial class TapasSource(IHttpClientFactory httpClientFactory) : ISource
 
     public async Task<IReadOnlyList<SourceSeriesResult>> SearchAsync(string title, CancellationToken ct = default) {
         var doc = await SourceHelp.ParseHtmlAsync(await Client.GetStringAsync($"search?q={Uri.EscapeDataString(title.Trim())}&t=COMICS", ct), ct);
-        var results = new List<SourceSeriesResult>();
-        var seen = new HashSet<string>(StringComparer.Ordinal);
+        List<SourceSeriesResult> results = [];
+        var seen = new HashSet<string>(Ord);
         foreach (var item in doc.QuerySelectorAll("li.search-item-wrap")) {
             var link = item.QuerySelector(".title-section .title a[data-series-id]");
             var id = link?.GetAttribute("data-series-id");
@@ -42,11 +42,11 @@ public partial class TapasSource(IHttpClientFactory httpClientFactory) : ISource
     public async Task<SourceSeriesDetail> GetSeriesAsync(string sourceSeriesId, CancellationToken ct = default) {
         RequireNumeric(sourceSeriesId, "series");
         var doc = await SourceHelp.ParseHtmlAsync(await Client.GetStringAsync($"series/{sourceSeriesId}/info", ct), ct);
-        var title = SourceHelp.Text(doc.QuerySelector(".info__right .title"))
+        var title = doc.QuerySelector(".info__right .title").Text()
             ?? throw new InvalidOperationException($"Tapas series/{sourceSeriesId}/info has no title");
         var schedule = doc.QuerySelectorAll(".schedule-label").Select(s => s.TextContent.Trim()).ToList();
-        var status = schedule.Any(s => s.Contains("completed", StringComparison.OrdinalIgnoreCase)) ? "Completed"
-            : schedule.Any(s => s.Contains("updates", StringComparison.OrdinalIgnoreCase)) ? "Ongoing" : null;
+        var status = schedule.Any(s => s.Contains("completed", OrdinalIgnoreCase)) ? "Completed"
+            : schedule.Any(s => s.Contains("updates", OrdinalIgnoreCase)) ? "Ongoing" : null;
         return new SourceSeriesDetail(
             sourceSeriesId, title, SeriesUrl(sourceSeriesId), doc.QuerySelector(".thumb.js-thumbnail img")?.GetAttribute("src"),
             doc.QuerySelector(".description__body")?.TextContent.Trim(), status);
@@ -54,14 +54,14 @@ public partial class TapasSource(IHttpClientFactory httpClientFactory) : ISource
 
     public async Task<IReadOnlyList<SourceChapter>> ListChaptersAsync(string sourceSeriesId, string? languageFilter = null, CancellationToken ct = default) {
         RequireNumeric(sourceSeriesId, "series");
-        var episodes = new List<Episode>();
+        List<Episode> episodes = [];
         for (var page = 1; ; page++) {
             if (page > MaxEpisodePages)
                 throw new InvalidOperationException($"Tapas series/{sourceSeriesId}/episodes still had more pages after {MaxEpisodePages}");
             var root = await JsonRead.GetAsync(Client, $"series/{sourceSeriesId}/episodes?page={page}&sort=OLDEST&max_limit={EpisodePageSize}", ct);
-            if (JsonRead.Obj(root, "data") is not { } data || JsonRead.Arr(data, "episodes") is not { } rows)
+            if (root.Obj("data") is not { } data || data.Arr("episodes") is not { } rows)
                 throw new InvalidOperationException($"Tapas series/{sourceSeriesId}/episodes has no episode array");
-            if (JsonRead.Obj(data, "pagination") is not { } pagination || JsonRead.Bool(pagination, "has_next") is not { } hasNext)
+            if (data.Obj("pagination") is not { } pagination || pagination.Bool("has_next") is not { } hasNext)
                 throw new InvalidOperationException($"Tapas series/{sourceSeriesId}/episodes page {page} has no pagination");
             foreach (var row in rows.EnumerateArray())
                 if (EpisodeOf(row) is { } ep) episodes.Add(ep);
@@ -74,7 +74,7 @@ public partial class TapasSource(IHttpClientFactory httpClientFactory) : ISource
         RequireNumeric(chapter.SourceChapterId, "episode");
         var path = $"episode/{chapter.SourceChapterId}";
         var doc = await SourceHelp.ParseHtmlAsync(await Client.GetStringAsync(path, ct), ct);
-        // Check paywall before reading panels: locked episodes can still render preview images.
+
         if (doc.QuerySelector(".viewer__filter, .viewer--filtered") is not null)
             throw new ChapterLockedException($"Tapas episode {chapter.SourceChapterId} is paid or waiting to unlock");
         var article = doc.QuerySelector("article.viewer__body")
@@ -83,45 +83,44 @@ public partial class TapasSource(IHttpClientFactory httpClientFactory) : ISource
         return SourceHelp.RefererPages(urls, BaseUrl);
     }
 
-    private sealed record Episode(string Id, string? Title, int Scene, DateTime? Published, bool Locked);
-    private static Episode? EpisodeOf(JsonElement row) {
-        var id = JsonRead.Property(row, "id");
-        if (id is null || !IsNumeric(id) || id == "0" || JsonRead.Bool(row, "scheduled") == true || JsonRead.Bool(row, "book") == true)
+    record Episode(string Id, string? Title, int Scene, DateTime? Published, bool Locked);
+    static Episode? EpisodeOf(JsonElement row) {
+        var id = row.Property("id");
+        if (id is null || !IsNumeric(id) || id == "0" || row.Bool("scheduled") == true || row.Bool("book") == true)
             return null;
-        var title = JsonRead.Property(row, "title", "escape_title")?.Trim();
-        var scene = JsonRead.Int(row, "scene") ?? 0;
-        var published = JsonRead.Date(row, "publish_date");
-        var open = JsonRead.Bool(row, "free") == true || JsonRead.Bool(row, "unlocked") == true || JsonRead.Bool(row, "free_access") == true;
-        return new Episode(id, string.IsNullOrEmpty(title) ? null : WebUtility.HtmlDecode(title), scene, published, !open);
+        var title = row.Property("title", "escape_title")?.Trim();
+        var scene = row.Int("scene") ?? 0;
+        var published = row.Date("publish_date");
+        var open = row.Bool("free") == true || row.Bool("unlocked") == true || row.Bool("free_access") == true;
+        return new Episode(id, Empty(title) ? null : WebUtility.HtmlDecode(title), scene, published, !open);
     }
 
-    // Use title numbers when the first non-extra episode carries one; otherwise count from its scene number.
-    private List<SourceChapter> Chapters(string sourceSeriesId, List<Episode> episodes) {
-        var fromTitles = EpisodeTitles.Numbers(episodes.Select(e => e.Title ?? string.Empty).ToList());
+    List<SourceChapter> Chapters(string sourceSeriesId, List<Episode> episodes) {
+        var fromTitles = EpisodeTitles.Numbers(episodes.Select(e => e.Title ?? "").ToList());
         var lead = episodes.FindIndex(e => !IsExtra(e.Title));
         var useTitles = lead < 0 || fromTitles[lead].Number is not null;
         var leadScene = lead < 0 ? 0 : episodes[lead].Scene;
         var rows = episodes.Select(
-            (e, i) => useTitles ? (fromTitles[i].Number, Volume: fromTitles[i].Season, Title: e.Title ?? string.Empty) : (Number: i >= lead && leadScene > 0 && e.Scene >= leadScene ? e.Scene - leadScene + 1 : (decimal?)null, Volume: (int?)null, Title: e.Title ?? string.Empty))
+            (e, i) => useTitles ? (fromTitles[i].Number, Volume: fromTitles[i].Season, Title: e.Title ?? "") : (Number: i >= lead && leadScene > 0 && e.Scene >= leadScene ? e.Scene - leadScene + 1 : (decimal?)null, Volume: (int?)null, Title: e.Title ?? ""))
             .ToList();
         var titles = EpisodeTitles.DistinctUnnumbered(rows);
         return episodes.Select(
         (e, i) => new SourceChapter(
-            Name, sourceSeriesId, e.Id, e.Title ?? e.Scene.ToString(CultureInfo.InvariantCulture), rows[i].Number, rows[i].Volume,
+            Name, sourceSeriesId, e.Id, e.Title ?? e.Scene.ToString(Inv), rows[i].Number, rows[i].Volume,
             e.Title is null ? null : titles[i], "en", e.Published, $"{BaseUrl}/episode/{e.Id}", Locked: e.Locked)).ToList();
     }
 
-    private static bool IsExtra(string? title) =>
+    static bool IsExtra(string? title) =>
         title is not null && ExtraTitle().IsMatch(title) && ChapterNumberParser.Parse(title).NumberWithPart is null;
-    [GeneratedRegex(@"\b(?:prologue|teaser|trailer|preview|intro|introduction|announcement|notice|hiatus|q\s*&\s*a)\b", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\b(?:prologue|teaser|trailer|preview|intro|introduction|announcement|notice|hiatus|q\s*&\s*a)\b", IgnoreCase)]
     private static partial Regex ExtraTitle();
-    private static bool IsNumeric(string value) => value.Length is > 0 and <= 18 && value.All(char.IsAsciiDigit);
-    private static void RequireNumeric(string id, string what) {
+    static bool IsNumeric(string value) => value.Length is > 0 and <= 18 && value.All(char.IsAsciiDigit);
+    static void RequireNumeric(string id, string what) {
         if (!IsNumeric(id)) throw new ArgumentException($"Tapas {what} id must be numeric, got '{id}'");
     }
 
-    private static string? ImageUrl(IElement img) =>
-        (SourceHelp.Attr(img, "data-src") ?? SourceHelp.Attr(img, "src")) is { } url
-        && !url.StartsWith("data:", StringComparison.OrdinalIgnoreCase) ? url : null;
-    private string SeriesUrl(string id) => $"{BaseUrl}/series/{id}/info";
+    static string? ImageUrl(IElement img) =>
+        (img.Attr("data-src") ?? img.Attr("src")) is { } url
+        && !url.StartsWith("data:", OrdinalIgnoreCase) ? url : null;
+    string SeriesUrl(string id) => $"{BaseUrl}/series/{id}/info";
 }

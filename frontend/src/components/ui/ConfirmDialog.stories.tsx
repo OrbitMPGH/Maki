@@ -1,9 +1,7 @@
 import { useState, type ComponentProps } from 'react'
-import type { Meta, StoryObj } from '@storybook/react-vite'
 import { Modal, TextInput } from '@mantine/core'
-import { expect, fn, waitFor, within } from 'storybook/test'
-import { bodyOf, clickBtn } from '../../../.storybook/storyHelpers'
-import { IconEye } from '../../lib/icons'
+import { bodyOf, called, clickBtn, expect, fn, goneRole, wf, within, type Meta, type StoryObj } from '@sb/storyHelpers'
+import { IconEye } from '@/lib/icons'
 import { ConfirmDialog } from './ConfirmDialog'
 
 const dlg = (el: HTMLElement, name: string) => bodyOf(el).findByRole('dialog', { name })
@@ -22,9 +20,9 @@ type Story = StoryObj<typeof meta>
 export const Default: Story = {
   play: async ({ args, canvasElement, userEvent }) => {
     const dialog = await dlg(canvasElement, 'Delete Favourites?')
-    await waitFor(() => expect(dialog).toBeVisible())
+    await wf(() => expect(dialog).toBeVisible())
     await clickBtn(within(dialog), userEvent, 'Cancel')
-    await waitFor(() => expect(args.onClose).toHaveBeenCalled()); await expect(args.onConfirm).not.toHaveBeenCalled()
+    await called(args.onClose); await expect(args.onConfirm).not.toHaveBeenCalled()
     await clickBtn(within(dialog), userEvent, 'Delete tag'); await expect(args.onConfirm).toHaveBeenCalledOnce()
   },
 }
@@ -46,7 +44,7 @@ export const EscapeInDialogAbove: Story = {
   render: (args) => <WithDialogAbove {...args} />,
   play: async ({ args, canvasElement, userEvent }) => {
     const body = bodyOf(canvasElement);(await body.findByRole('textbox', { name: 'Search' })).focus(); await userEvent.keyboard('{Escape}')
-    await waitFor(() => expect(body.queryByRole('textbox', { name: 'Search' })).toBeNull())
+    await goneRole(body, 'textbox', 'Search')
     await expect(args.onClose).not.toHaveBeenCalled(); await expect(body.getByRole('dialog', { name: 'Delete Favourites?' })).toBeVisible()
   },
 }

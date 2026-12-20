@@ -1,20 +1,20 @@
 namespace Maki.Api.Services;
 
 public class KavitaScanService(KavitaClient kavita, IAppSettings settings, IServiceScopeFactory scopeFactory, ILogger<KavitaScanService> logger) : BackgroundService {
-    private static readonly TimeSpan FlushInterval = TimeSpan.FromSeconds(30);
-    private static readonly TimeSpan PushDelay = TimeSpan.FromSeconds(60);
-    private const int MaxPushAttempts = 8;
-    internal static readonly TimeSpan ScanRetryBase = TimeSpan.FromMinutes(1);
+    static readonly TimeSpan FlushInterval = Secs(30);
+    static readonly TimeSpan PushDelay = Secs(60);
+    const int MaxPushAttempts = 8;
+    internal static readonly TimeSpan ScanRetryBase = Mins(1);
     internal const int MaxScanAttempts = 4;
-    private sealed record PushWork(string SeriesFolder, DateTime NotBefore, int AttemptsLeft);
-    private sealed record ScanWork(int SeriesId, DateTime NotBefore, int Attempts);
-    private readonly ConcurrentDictionary<string, ScanWork> _pendingScans = new(StringComparer.OrdinalIgnoreCase);
-    private readonly ConcurrentDictionary<int, PushWork> _pendingPushes = new();
+    record PushWork(string SeriesFolder, DateTime NotBefore, int AttemptsLeft);
+    record ScanWork(int SeriesId, DateTime NotBefore, int Attempts);
+    readonly ConcurrentDictionary<string, ScanWork> _pendingScans = new(OrdIgnoreCase);
+    readonly ConcurrentDictionary<int, PushWork> _pendingPushes = new();
     public void QueueScan(string seriesFolderPath, int seriesId) =>
         _pendingScans[seriesFolderPath] = new ScanWork(seriesId, DateTime.MinValue, 0);
     internal IReadOnlyCollection<string> PendingScans => [.. _pendingScans.Keys];
     public void QueuePush(string seriesFolderPath, int seriesId) =>
-        _pendingPushes[seriesId] = new PushWork(seriesFolderPath, DateTime.UtcNow, MaxPushAttempts);
+        _pendingPushes[seriesId] = new PushWork(seriesFolderPath, UtcNow, MaxPushAttempts);
     protected override async Task ExecuteAsync(CancellationToken stoppingToken) {
         using var timer = new PeriodicTimer(FlushInterval);
         while (await timer.WaitForNextTickAsync(stoppingToken)) {
@@ -24,16 +24,16 @@ public class KavitaScanService(KavitaClient kavita, IAppSettings settings, IServ
     }
 
     internal async Task FlushAsync(CancellationToken ct, DateTime? at = null) {
-        var now = at ?? DateTime.UtcNow;
-        var url = await settings.GetAsync(SettingKeys.KavitaUrl, ct);
-        var apiKey = await settings.GetAsync(SettingKeys.KavitaApiKey, ct);
-        if (string.IsNullOrWhiteSpace(url) || string.IsNullOrWhiteSpace(apiKey)) {
+        var now = at ?? UtcNow;
+        var url = await settings.GetAsync(KavitaUrl, ct);
+        var apiKey = await settings.GetAsync(KavitaApiKey, ct);
+        if (Blank(url) || Blank(apiKey)) {
             _pendingScans.Clear();
             _pendingPushes.Clear();
             return;
         }
-        var mapFrom = await settings.GetAsync(SettingKeys.KavitaPathMapFrom, ct);
-        var mapTo = await settings.GetAsync(SettingKeys.KavitaPathMapTo, ct);
+        var mapFrom = await settings.GetAsync(KavitaPathMapFrom, ct);
+        var mapTo = await settings.GetAsync(KavitaPathMapTo, ct);
         foreach (var (folder, scan) in _pendingScans.ToArray()) {
             if (scan.NotBefore > now || !_pendingScans.TryRemove(new KeyValuePair<string, ScanWork>(folder, scan))) continue;
             var mapped = PathRemapper.Map(folder, mapFrom, mapTo);
@@ -44,7 +44,7 @@ public class KavitaScanService(KavitaClient kavita, IAppSettings settings, IServ
             } catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested) {
                 var attempts = scan.Attempts + 1;
                 if (attempts < MaxScanAttempts) {
-                    var wait = ScanRetryBase * Math.Pow(2, attempts - 1);
+                    var wait = ScanRetryBase * Pow(2, attempts - 1);
                     logger.LogWarning(ex, "Kavita scan-folder failed for {Folder}; retrying in {Wait}", mapped, wait);
                     _pendingScans.TryAdd(folder, scan with { NotBefore = now + wait, Attempts = attempts });
                 } else
@@ -56,7 +56,7 @@ public class KavitaScanService(KavitaClient kavita, IAppSettings settings, IServ
             bool done;
             try { done = await PushSeriesAsync(seriesId, work.SeriesFolder, url, apiKey, mapFrom, mapTo, ct); } catch (Exception ex) {
                 logger.LogWarning(ex, "Kavita metadata push failed for series {SeriesId}", seriesId);
-                done = true; // permanent error — don't retry into the same failure every tick
+                done = true;
             }
             if (done || work.AttemptsLeft <= 1) {
                 if (!done)
@@ -68,16 +68,15 @@ public class KavitaScanService(KavitaClient kavita, IAppSettings settings, IServ
         }
     }
 
-    private async Task<bool> PushSeriesAsync(int seriesId, string folder, string url, string apiKey, string? mapFrom, string? mapTo, CancellationToken ct) {
+    async Task<bool> PushSeriesAsync(int seriesId, string folder, string url, string apiKey, string? mapFrom, string? mapTo, CancellationToken ct) {
         using var scope = scopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
         var series = await db.Series.FindAsync([seriesId], ct);
-        if (series is null) return true; // deleted in the meantime
+        if (series is null) return true;
         var mapped = PathRemapper.Map(folder, mapFrom, mapTo);
         var kavitaSeries = await kavita.FindSeriesAsync(url, apiKey, [series.Title, series.FolderName], mapped, ct);
         if (kavitaSeries is null) return false;
-        // Cover: upload the MangaBaka poster unless a cover is already locked —
-        // either set by the user (respect it) or by an earlier push (no-op anyway).
+
         if (series.CoverPath is { } coverPath && File.Exists(coverPath) && !kavitaSeries.CoverImageLocked) {
             await kavita.UploadSeriesCoverAsync(url, apiKey, kavitaSeries.Id, await File.ReadAllBytesAsync(coverPath, ct), ct);
             logger.LogInformation("Pushed cover to Kavita for {Series}", series.Title);
@@ -87,9 +86,7 @@ public class KavitaScanService(KavitaClient kavita, IAppSettings settings, IServ
         if (SeriesWebLinks.Joined(series) is { } webLinks) metadata["webLinks"] = webLinks;
         if (MapPublicationStatus(series.Status) is { } status) {
             metadata["publicationStatus"] = status.Value;
-            // Lock only what ComicInfo can't express (scans would reset Hiatus /
-            // Cancelled to Ongoing). Ongoing/Ended stay unlocked so Kavita can
-            // upgrade Ended → Completed itself once every chapter is present.
+
             metadata["publicationStatusLocked"] = status.Lock;
         }
         if (series.Year is > 0) {
@@ -101,7 +98,7 @@ public class KavitaScanService(KavitaClient kavita, IAppSettings settings, IServ
         return true;
     }
 
-    private static (int Value, bool Lock)? MapPublicationStatus(SeriesStatus status) => status switch {
+    static (int Value, bool Lock)? MapPublicationStatus(SeriesStatus status) => status switch {
         SeriesStatus.Ongoing => (0, false),
         SeriesStatus.Hiatus => (1, true),
         SeriesStatus.Cancelled => (3, true),

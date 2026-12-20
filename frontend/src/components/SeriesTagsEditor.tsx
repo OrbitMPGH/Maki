@@ -1,8 +1,8 @@
 import { useMemo, useState, type CSSProperties } from 'react'
 import { TagsInput, Title } from '@mantine/core'
-import { errorText } from '../api/errorText'
+import { errorText } from '@/api/errorText'
 import { Note } from './ui/Note'
-import { useCreateTag, useSetSeriesTags, useTags } from '../api/hooks'
+import { useCreateTag, useSetSeriesTags, useTags } from '@/api/hooks'
 import { Trans, useLingui } from '@lingui/react/macro'
 
 export function SeriesTagsEditor({ seriesId, tagIds }: { seriesId: number; tagIds: number[] }) {

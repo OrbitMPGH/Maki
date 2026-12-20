@@ -1,10 +1,8 @@
 import { useState } from 'react'
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, waitFor, within } from 'storybook/test'
-import { getHang, getJson } from '../../.storybook/mocks/api'
-import { libraryHandlers, recommendationTags } from '../../.storybook/mocks/library'
-import { calledWith, clickBtn, clickRole, dialogOf, isChecked, seeRole, seeText } from '../../.storybook/storyHelpers'
-import type { CatalogueTerm, TagOption } from '../api/hooks'
+import { getHang, getJson } from '@sb/mocks/api'
+import { libraryHandlers, recommendationTags } from '@sb/mocks/library'
+import { mswStory, calledWith, clickBtn, clickRole, dialogOf, expect, fn, isChecked, seeRole, seeText, wf, within, type Meta, type StoryObj } from '@sb/storyHelpers'
+import type { CatalogueTerm, TagOption } from '@/api/hooks'
 import { TagBrowserModal } from './TagBrowserModal'
 
 const withTags = (tags: TagOption[] = recommendationTags) => [getJson('/recommendations/tags', tags), ...libraryHandlers]
@@ -38,14 +36,14 @@ export const GenresAndTags: Story = {
   play: async ({ canvasElement, userEvent }) => {
     const d = await modal(canvasElement)
     await userEvent.click((await d.findAllByRole('button', { name: 'Open Genres' }))[0])
-    await waitFor(() => expect(d.getByRole('checkbox', { name: 'Include Fantasy' })).toBeVisible())
+    await wf(() => expect(d.getByRole('checkbox', { name: 'Include Fantasy' })).toBeVisible())
   },
 }
 export const BrowseIntoGroup: Story = {
   play: async ({ canvasElement, userEvent }) => {
     const d = await modal(canvasElement)
     await userEvent.click((await d.findAllByRole('button', { name: 'Open Character Traits' }))[0])
-    await waitFor(() => expect(d.getByRole('checkbox', { name: 'Include Stoic' })).toBeVisible())
+    await wf(() => expect(d.getByRole('checkbox', { name: 'Include Stoic' })).toBeVisible())
     await seeRole(d, 'button', 'All tags')
   },
 }
@@ -56,12 +54,12 @@ export const PathPicksAndBack: Story = {
     await expect(within(traits).getByText('1 picked')).toBeVisible()
     await userEvent.click(traits)
     await clickBtn(d, userEvent, 'Open Genius')
-    await waitFor(() => expect(d.getByRole('checkbox', { name: 'Include Genius' })).toBeVisible())
+    await wf(() => expect(d.getByRole('checkbox', { name: 'Include Genius' })).toBeVisible())
     await expect(d.getByText('This tag')).toBeInTheDocument()
     await clickBtn(d, userEvent, 'Character Traits')
-    await waitFor(() => expect(d.getByRole('checkbox', { name: 'Include Stoic' })).toBeVisible())
+    await wf(() => expect(d.getByRole('checkbox', { name: 'Include Stoic' })).toBeVisible())
     await userEvent.click(d.getByRole('button', { name: 'Remove Child Prodigy' }))
-    await waitFor(() => expect(d.getByText('0 selected')).toBeInTheDocument())
+    await wf(() => expect(d.getByText('0 selected')).toBeInTheDocument())
   },
 }
 export const BackReturnsFocusToTheGroup: Story = {
@@ -69,7 +67,7 @@ export const BackReturnsFocusToTheGroup: Story = {
     const d = await modal(canvasElement)
     await clickBtn(d, userEvent, 'Open Character Traits')
     await clickBtn(d, userEvent, 'Back')
-    await waitFor(() => expect(canvasElement.ownerDocument.activeElement).toBe(d.getByRole('button', { name: 'Open Character Traits' })))
+    await wf(() => expect(canvasElement.ownerDocument.activeElement).toBe(d.getByRole('button', { name: 'Open Character Traits' })))
   },
 }
 export const SearchInsideGroup: Story = {
@@ -77,27 +75,27 @@ export const SearchInsideGroup: Story = {
     const d = await modal(canvasElement)
     await clickBtn(d, userEvent, 'Open Locations')
     await userEvent.type(await d.findByRole('textbox'), 'i')
-    await waitFor(() => expect(d.getByText('In Locations')).toBeVisible())
+    await wf(() => expect(d.getByText('In Locations')).toBeVisible())
     await expect(d.getByText('Everywhere else')).toBeVisible()
     await userEvent.click(d.getByRole('button', { name: 'Show Island in the tree' }))
-    await waitFor(() => expect(d.getByRole('checkbox', { name: 'Include Island' })).toBeVisible())
+    await wf(() => expect(d.getByRole('checkbox', { name: 'Include Island' })).toBeVisible())
   },
 }
 export const SearchResults: Story = {
   play: async ({ canvasElement, userEvent }) => {
     const d = await modal(canvasElement)
     await userEvent.type(await d.findByRole('textbox'), 'school')
-    await waitFor(() => expect(d.getByRole('checkbox', { name: 'Include College' })).toBeVisible())
+    await wf(() => expect(d.getByRole('checkbox', { name: 'Include College' })).toBeVisible())
   },
 }
 export const SearchNoMatches: Story = {
   play: async ({ canvasElement, userEvent }) => {
     const d = await modal(canvasElement)
     await userEvent.type(await d.findByRole('textbox'), 'qqqqq')
-    await waitFor(() => expect(d.getByText('No matches')).toBeVisible())
+    await wf(() => expect(d.getByText('No matches')).toBeVisible())
   },
 }
-export const Loading: Story = { parameters: { msw: [getHang('/recommendations/tags'), ...libraryHandlers] } }
+export const Loading = mswStory([getHang('/recommendations/tags'), ...libraryHandlers])
 export const IndexNotBuilt: Story = {
   parameters: { msw: withTags([]) }, play: async ({ canvasElement }) => { await seeText(await modal(canvasElement), 'Tags appear once the recommendation index is built') },
 }

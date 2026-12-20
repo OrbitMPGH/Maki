@@ -33,8 +33,8 @@ public class MihonImportService(MakiDbContext db, MangaBakaLocalStore store,
     public const string AddedFrom = "mihon";
     public const int CandidateLimit = 5;
     public const int MaxRequestsPerRun = ImportListTrackerPrefs.DefaultMaxPerRun;
-    private static readonly TimeSpan RunCountLifetime = TimeSpan.FromHours(1);
-    private sealed class RunCount {
+    static readonly TimeSpan RunCountLifetime = Hours(1);
+    class RunCount {
         public int Filed;
     }
 
@@ -47,7 +47,7 @@ public class MihonImportService(MakiDbContext db, MangaBakaLocalStore store,
     public async Task<IReadOnlyList<MihonResolveResult>> ResolveAsync(IReadOnlyList<MihonResolveItem> items, CancellationToken ct) {
         var matches = new (MetadataSearchResult Match, string By)?[items.Count];
         for (var i = 0; i < items.Count; i++)
-            if (items[i].MangaBakaId is { } raw && long.TryParse(raw, NumberStyles.None, CultureInfo.InvariantCulture, out var id) &&
+            if (items[i].MangaBakaId is { } raw && long.TryParse(raw, NumberStyles.None, Inv, out var id) &&
                 id > 0 && await LookupAsync(id, ct) is { } hit)
                 matches[i] = (hit, "mangabaka");
         await ByExternalIdAsync(MangaBakaLocalStore.ExternalSource.AniList, x => x.AniListId, "anilist");
@@ -56,7 +56,7 @@ public class MihonImportService(MakiDbContext db, MangaBakaLocalStore store,
         var candidates = new IReadOnlyList<MetadataSearchResult>[items.Count];
         for (var i = 0; i < items.Count; i++) {
             candidates[i] = [];
-            if (matches[i] is null && !string.IsNullOrWhiteSpace(items[i].Title))
+            if (matches[i] is null && !Blank(items[i].Title))
                 (matches[i], candidates[i]) = await ByTitleAsync(items[i].Title, ct);
         }
         var library = await LibraryStatusAsync(matches.OfType<(MetadataSearchResult Match, string By)>().Select(m => m.Match.ProviderId), ct);
@@ -76,12 +76,12 @@ public class MihonImportService(MakiDbContext db, MangaBakaLocalStore store,
         }
     }
 
-    private async Task<MetadataSearchResult?> LookupAsync(long mangaBakaId, CancellationToken ct) =>
-        await store.GetAsync(mangaBakaId.ToString(CultureInfo.InvariantCulture), ct) is { } m &&
+    async Task<MetadataSearchResult?> LookupAsync(long mangaBakaId, CancellationToken ct) =>
+        await store.GetAsync(mangaBakaId.ToString(Inv), ct) is { } m &&
         ContentRating.Permits(m.ContentRating, currentUser.MaxContentRating)
             ? new MetadataSearchResult(m.ProviderId, m.Title, m.CoverUrl, m.Year, m.Status, m.Description, m.TotalChapters)
             : null;
-    private async Task<((MetadataSearchResult, string)? Match, IReadOnlyList<MetadataSearchResult> Candidates)> ByTitleAsync(string title, CancellationToken ct) {
+    async Task<((MetadataSearchResult, string)? Match, IReadOnlyList<MetadataSearchResult> Candidates)> ByTitleAsync(string title, CancellationToken ct) {
         var hits = (await metadataProviders.First().SearchAsync(title, currentUser.MaxContentRating, ct)).Take(CandidateLimit).ToList();
         if (hits.Count == 0) return (null, []);
         var scores = new List<double>(hits.Count);
@@ -100,8 +100,8 @@ public class MihonImportService(MakiDbContext db, MangaBakaLocalStore store,
         return (null, hits);
     }
 
-    private async Task<Dictionary<string, (string Where, int? SeriesId)>> LibraryStatusAsync(IEnumerable<string> providerIds, CancellationToken ct) {
-        var ids = providerIds.Select(p => int.TryParse(p, NumberStyles.None, CultureInfo.InvariantCulture, out var id) ? id : 0)
+    async Task<Dictionary<string, (string Where, int? SeriesId)>> LibraryStatusAsync(IEnumerable<string> providerIds, CancellationToken ct) {
+        var ids = providerIds.Select(p => int.TryParse(p, NumberStyles.None, Inv, out var id) ? id : 0)
             .Where(id => id > 0).Distinct().ToList();
         var result = new Dictionary<string, (string, int?)>();
         if (ids.Count == 0) return result;
@@ -109,17 +109,17 @@ public class MihonImportService(MakiDbContext db, MangaBakaLocalStore store,
             .Select(s => new { s.Id, MangaBakaId = s.MangaBakaId!.Value })
             .ToListAsync(ct);
         foreach (var s in visible.OrderBy(s => s.Id))
-            result.TryAdd(s.MangaBakaId.ToString(CultureInfo.InvariantCulture), ("visible", s.Id));
+            result.TryAdd(s.MangaBakaId.ToString(Inv), ("visible", s.Id));
         var seen = visible.Select(s => s.MangaBakaId).ToHashSet();
         var elsewhere = await db.Series.IgnoreQueryFilters()
             .Where(s => s.MangaBakaId != null && ids.Contains(s.MangaBakaId.Value) && !seen.Contains(s.MangaBakaId.Value))
             .Select(s => s.MangaBakaId!.Value).Distinct().ToListAsync(ct);
-        foreach (var id in elsewhere) result.TryAdd(id.ToString(CultureInfo.InvariantCulture), ("elsewhere", null));
+        foreach (var id in elsewhere) result.TryAdd(id.ToString(Inv), ("elsewhere", null));
         return result;
     }
 
     public async Task<IReadOnlyList<MihonImportResult>> ImportAsync(MihonImportRequest request, CancellationToken ct) {
-        var results = new List<MihonImportResult>();
+        List<MihonImportResult> results = [];
         var canTag = request.ApplyTags && currentUser.Has(MakiPermission.ManageTags);
         foreach (var item in request.Items ?? [])
             try { results.Add(await ImportOneAsync(request, item, canTag, ct)); } catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested) {
@@ -130,8 +130,8 @@ public class MihonImportService(MakiDbContext db, MangaBakaLocalStore store,
         return results;
     }
 
-    private async Task<MihonImportResult> ImportOneAsync(MihonImportRequest request, MihonImportItem item, bool canTag, CancellationToken ct) {
-        if (!int.TryParse(item.ProviderId, NumberStyles.None, CultureInfo.InvariantCulture, out var parsed) || parsed <= 0)
+    async Task<MihonImportResult> ImportOneAsync(MihonImportRequest request, MihonImportItem item, bool canTag, CancellationToken ct) {
+        if (!int.TryParse(item.ProviderId, NumberStyles.None, Inv, out var parsed) || parsed <= 0)
             return Failed("error.series.metadataNotFound");
         int seriesId;
         string title;
@@ -175,10 +175,10 @@ public class MihonImportService(MakiDbContext db, MangaBakaLocalStore store,
         MihonImportResult Skipped(string key) => new(item.ProviderId, "skipped", null, localizer.Get(key));
     }
 
-    private async Task<(MihonImportResult? Result, int? ExistingId)> RequestAsync(string runId, string providerId, CancellationToken ct) {
+    async Task<(MihonImportResult? Result, int? ExistingId)> RequestAsync(string runId, string providerId, CancellationToken ct) {
         var request = new SeriesRequest {
             UserId = currentUser.UserId, Kind = SeriesRequestKind.NewSeries, Status = SeriesRequestStatus.Pending,
-            Created = DateTime.UtcNow};
+            Created = UtcNow};
         if (await requests.FillNewSeriesAsync(request, providerId, ct, currentUser.MaxContentRating) is { } failed)
             return failed.Error switch {
                 SeriesRequestSubmitError.SeriesAlreadyExists => (null, failed.ExistingSeriesId),
@@ -203,7 +203,7 @@ public class MihonImportService(MakiDbContext db, MangaBakaLocalStore store,
         MihonImportResult Skipped(string key, object? args = null) => new(providerId, "skipped", null, localizer.Get(key, args));
     }
 
-    private async Task<(int Id, string Title)?> VisibleCopyAsync(int existingId, CancellationToken ct) {
+    async Task<(int Id, string Title)?> VisibleCopyAsync(int existingId, CancellationToken ct) {
         var mangaBakaId = await db.Series.IgnoreQueryFilters().Where(s => s.Id == existingId).Select(s => s.MangaBakaId).FirstOrDefaultAsync(ct);
         var visible = await db.Series.Where(s => s.Id == existingId || (mangaBakaId != null && s.MangaBakaId == mangaBakaId))
             .OrderBy(s => s.Id)
@@ -212,8 +212,8 @@ public class MihonImportService(MakiDbContext db, MangaBakaLocalStore store,
         return visible is null ? null : (visible.Id, visible.Title);
     }
 
-    private async Task ApplyTagsAsync(int seriesId, IEnumerable<string> categories, CancellationToken ct) {
-        var labels = categories.Select(c => c.Trim()).Where(c => c.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+    async Task ApplyTagsAsync(int seriesId, IEnumerable<string> categories, CancellationToken ct) {
+        var labels = categories.Select(c => c.Trim()).Where(c => c.Length > 0).Distinct(OrdIgnoreCase).ToList();
         if (labels.Count == 0) return;
         var ids = new List<int>(labels.Count);
         foreach (var label in labels) ids.Add((await tags.FindOrCreateAsync(label, null, ct)).Tag.Id);
@@ -221,19 +221,16 @@ public class MihonImportService(MakiDbContext db, MangaBakaLocalStore store,
     }
 
     internal const decimal MaxReadNumber = 100_000;
-    private async Task ApplyReadStateAsync(int seriesId, string title, MihonImportItem item, CancellationToken ct) {
+    async Task ApplyReadStateAsync(int seriesId, string title, MihonImportItem item, CancellationToken ct) {
         var chapters = db.Chapters.IgnoreQueryFilters().Where(c => c.SeriesId == seriesId);
         if (await chapters.AnyAsync(ct) && !await chapters.AnyAsync(c => c.Number != null, ct)) return;
-        // The numbers come back from the client, so each is bounded: past the bound (or past every chapter
-        // the series lists, such as a "9999" placeholder read in Mihon) the forward-only shared mark would
-        // stop Smart top-ups for every reader, and near decimal's limit it failed every Smart run.
+
         var numbers = (item.ReadNumbers ?? []).Where(n => n is >= 0 and <= MaxReadNumber).Distinct().ToList();
         var mark = numbers.Count > 0 ? numbers.Max() : item.TrackerLastRead is <= MaxReadNumber ? item.TrackerLastRead : null;
         var known = (await chapters.Where(c => c.Number != null).Select(c => c.Number!.Value).ToListAsync(ct)).DefaultIfEmpty().Max();
         if (known > 0 && mark > known) mark = known;
         if (mark is > 0) {
-            // Silent on purpose: Mihon read dates would dump the back catalogue into Rewind.
-            // A tracker-only number may follow the tracker's numbering, not the source's.
+
             await progress.ImportSilentAsync(currentUser.UserId, seriesId, null, title, (double)mark.Value, 0, ct);
         }
         if (numbers.Count == 0) return;

@@ -1,20 +1,21 @@
+import { Muted, Hint, DefBtn } from '@/components/ui/Text'
 import { useEffect, useState, type FormEvent } from 'react'
-import { SettingsGroupTitle } from '../../components/settings/SettingsGroupTitle'
+import { SettingsGroupTitle } from '@/components/settings/SettingsGroupTitle'
 import { useQueryClient } from '@tanstack/react-query'
 import { Trans, Plural, useLingui } from '@lingui/react/macro'
 import { plural, t as now } from '@lingui/core/macro'
 import { Button, Code, Group, List, Stack, Switch, Text } from '@mantine/core'
-import { IconRefresh } from '../../lib/icons'
-import { okToast } from '../../lib/toast'
+import { IconRefresh } from '@/lib/icons'
+import { okToast } from '@/lib/toast'
 import { SettingsSection } from './SettingsSection'
-import { useAuth } from '../../auth/AuthProvider'
-import { useOpdsSettings, useRotateOpdsToken, useSaveOpdsSettings } from '../../api/hooks'
-import { useKavitaReadImport, useReaderSettings, useReaderUsed, useSaveReaderSettings } from '../../api/reader'
-import { ModalFooter } from '../../components/ui/ModalShell'
-import { MonoValue } from '../../components/ui/MonoValue'
-import { MintPasswordField, RecentSignInNotice, useMintConfirmation } from '../../components/settings/MintConfirmation'
-import { Callout } from '../../components/ui/Callout'
-import { FormModal } from '../../components/FormModal'
+import { useAuth } from '@/auth/AuthProvider'
+import { useOpdsSettings, useRotateOpdsToken, useSaveOpdsSettings } from '@/api/hooks'
+import { useKavitaReadImport, useReaderSettings, useReaderUsed, useSaveReaderSettings } from '@/api/reader'
+import { ModalFooter } from '@/components/ui/ModalShell'
+import { MonoValue } from '@/components/ui/MonoValue'
+import { MintPasswordField, RecentSignInNotice, useMintConfirmation } from '@/components/settings/MintConfirmation'
+import { Callout } from '@/components/ui/Callout'
+import { FormModal } from '@/components/FormModal'
 
 export function KavitaSyncSection() {
   const { t } = useLingui()
@@ -32,7 +33,7 @@ export function KavitaSyncSection() {
             label={t`Send read marks to Kavita`} checked={settings?.pushToKavita ?? false} disabled={!ownsKavita || !settings}
             onChange={(e) => settings && save.mutate({ defaults: settings.defaults, pushToKavita: e.currentTarget.checked }, { onSuccess: () => okToast(now`Saved`) },) }
           />
-          {ownsKavita ? null : (<Text size="xs" c="var(--ink-3)" mt={4}><Trans>Kavita's reading belongs to another Maki account.</Trans></Text>)}
+          {ownsKavita ? null : (<Hint mt={4}><Trans>Kavita's reading belongs to another Maki account.</Trans></Hint>)}
         </div>
         {ownsKavita ? <KavitaLiveReadControl /> : null}
         {ownsKavita ? <KavitaReadImportControl /> : null}
@@ -67,7 +68,7 @@ function KavitaLiveReadControl() {
         }
       />
       {enabled && status === 'Connected' && (<Text size="xs" c="var(--ok)" mt={4}><Trans>Connected to Kavita.</Trans></Text>)}
-      {enabled && (status === 'Connecting' || status === 'Off') && (<Text size="xs" c="var(--ink-3)" mt={4}><Trans>Connecting to Kavita…</Trans></Text>)}
+      {enabled && (status === 'Connecting' || status === 'Off') && (<Hint mt={4}><Trans>Connecting to Kavita…</Trans></Hint>)}
       {enabled && status === 'NotAdmin' && (
         <Text size="xs" c="var(--danger)" mt={4}>
           <Trans>
@@ -126,7 +127,7 @@ export function OpdsSection() {
               else saveWith({ enabled: next })
             }}
           />
-          <Text size="xs" c="var(--ink-3)" mt={4}><Trans>Anyone with the feed URL can read everything your account can.</Trans></Text>
+          <Hint mt={4}><Trans>Anyone with the feed URL can read everything your account can.</Trans></Hint>
         </div>
         {enabled && (
           <div>
@@ -139,12 +140,12 @@ export function OpdsSection() {
                     Copy this now. It can't be shown again; if you lose it, regenerate.
                   </Trans>
                 </Callout>
-                <Text size="xs" c="var(--ink-3)" mt={4}><Trans>From outside your network, replace the host with the address you use there.</Trans></Text>
+                <Hint mt={4}><Trans>From outside your network, replace the host with the address you use there.</Trans></Hint>
               </>
             ) : (
               <Group gap="xs" wrap="nowrap">
                 <Code>{opds?.tokenPrefix ? `${opds.tokenPrefix}…` : t`none yet`}</Code>
-                <Button size="compact-xs" variant="light" color="var(--danger)" leftSection={<IconRefresh size={16} />} onClick={() => setRotateModalOpen(true)}>
+                <Button size="compact-xs" variant="light" color="var(--danger)" leftSection={<IconRefresh />} onClick={() => setRotateModalOpen(true)}>
                   <Trans>Regenerate</Trans>
                 </Button>
               </Group>
@@ -154,18 +155,18 @@ export function OpdsSection() {
         {enabled && (
           <div>
             <Switch label={t`Track reading progress from OPDS`} checked={trackProgress} onChange={(e) => saveWith({ trackProgress: e.currentTarget.checked })} />
-            <Text size="xs" c="var(--ink-3)" mt={4}><Trans>Turn it off if an app reports progress you didn't make.</Trans></Text>
+            <Hint mt={4}><Trans>Turn it off if an app reports progress you didn't make.</Trans></Hint>
           </div>
         )}
         {enabled && (
           <div>
             <Switch label={t`Komga-compatible API`} checked={komga} onChange={(e) => saveWith({ komga: e.currentTarget.checked })} />
-            <Text size="xs" c="var(--ink-3)" mt={4}><Trans>For apps that only connect to Komga, like Tachimanga.</Trans></Text>
+            <Hint mt={4}><Trans>For apps that only connect to Komga, like Tachimanga.</Trans></Hint>
             {komga && (
               <Stack gap={6} mt="xs">
                 <Group gap="xs" wrap="nowrap"><SettingsGroupTitle><Trans>Server address</Trans></SettingsGroupTitle><MonoValue value={komgaAddress} copy wrap /></Group>
                 {token && (<Group gap="xs" wrap="nowrap"><SettingsGroupTitle><Trans>API key</Trans></SettingsGroupTitle><MonoValue value={token} copy wrap /></Group>)}
-                <Text size="xs" c="var(--ink-3)">
+                <Hint>
                   {token ? (
                     <Trans>
                       Enter the API key in the app, or any username with the API key as the password.
@@ -176,7 +177,7 @@ export function OpdsSection() {
                       or use any username with the API key as the password.
                     </Trans>
                   )}
-                </Text>
+                </Hint>
               </Stack>
             )}
           </div>
@@ -194,7 +195,7 @@ export function OpdsSection() {
           {mint.needsPassword && <MintPasswordField value={password} onChange={setPassword} />}
           {mint.signInStale && <RecentSignInNotice canSignInAgain={mint.canSignInAgain} anchor="opds" />}
           <ModalFooter>
-            <Button variant="default" onClick={closePasswordModals}><Trans>Cancel</Trans></Button>
+            <DefBtn onClick={closePasswordModals}><Trans>Cancel</Trans></DefBtn>
             <Button type="submit" loading={save.isPending} disabled={!mint.ready(password)}><Trans>Enable</Trans></Button>
           </ModalFooter>
         </Stack>
@@ -218,7 +219,7 @@ export function OpdsSection() {
           {mint.needsPassword && <MintPasswordField value={password} onChange={setPassword} />}
           {mint.signInStale && <RecentSignInNotice canSignInAgain={mint.canSignInAgain} anchor="opds" />}
           <ModalFooter>
-            <Button variant="default" onClick={closePasswordModals}><Trans>Cancel</Trans></Button>
+            <DefBtn onClick={closePasswordModals}><Trans>Cancel</Trans></DefBtn>
             <Button type="submit" color="var(--danger-fill)" loading={rotate.isPending} disabled={!mint.ready(password)}><Trans>Regenerate</Trans></Button>
           </ModalFooter>
         </Stack>
@@ -234,7 +235,7 @@ export function KoreaderSyncSection() {
   const feedPath = '/api/v1/opds/'
   return (
     <SettingsSection id="koreader-sync" title={<Trans>KOReader progress sync</Trans>}>
-      {!enabled ? (<Text size="sm" c="var(--ink-3)"><Trans>Turn on the OPDS catalogue first. KOReader signs in with its token.</Trans></Text>) : (
+      {!enabled ? (<Muted><Trans>Turn on the OPDS catalogue first. KOReader signs in with its token.</Trans></Muted>) : (
         <Stack gap="md">
           <div><SettingsGroupTitle mb={4}><Trans>Sync server</Trans></SettingsGroupTitle><MonoValue value={serverUrl} copy wrap /></div>
           <List type="ordered" size="sm" spacing={6}>
@@ -252,7 +253,7 @@ export function KoreaderSyncSection() {
             </List.Item>
             <List.Item><Trans>Set Document matching method to Binary.</Trans></List.Item>
           </List>
-          <Text size="xs" c="var(--ink-3)"><Trans>Regenerating the OPDS token signs KOReader out too.</Trans></Text>
+          <Hint><Trans>Regenerating the OPDS token signs KOReader out too.</Trans></Hint>
         </Stack>
       )}
     </SettingsSection>
@@ -268,7 +269,7 @@ function KavitaImportResultSummary({ result }: {
   const titles = moreCount > 0 ? `${shownTitles.join(', ')} ${plural(moreCount, { one: '+# more', other: '+# more' })}` : shownTitles.join(', ')
   return (
     <Stack gap={2}>
-      <Text size="xs" c="var(--ink-3)">
+      <Hint>
         {seriesUnmatched > 0 ? (
           <Trans>
             <Plural value={chaptersMarked} one="# chapter" other="# chapters" /> marked read across{' '}
@@ -281,7 +282,7 @@ function KavitaImportResultSummary({ result }: {
             <Plural value={seriesMatched} one="# series" other="# series" />
           </Trans>
         )}
-      </Text>
+      </Hint>
       {seriesFailed > 0 && (
         <Text size="xs" c="var(--danger)">
           {titles ? (
@@ -306,10 +307,10 @@ function KavitaReadImportControl() {
   return (
     <div>
       <SettingsGroupTitle mb={4}><Trans>Import read status from Kavita</Trans></SettingsGroupTitle>
-      <Text size="xs" c="var(--ink-3)" mb="sm"><Trans>Safe to rerun, it never unmarks anything.</Trans></Text>
+      <Hint mb="sm"><Trans>Safe to rerun, it never unmarks anything.</Trans></Hint>
       <Stack gap="xs" align="flex-start">
         <Button variant="light" loading={status?.running ?? false} onClick={() => start.mutate()}><Trans>Import read status</Trans></Button>
-        {status?.running && (<Text size="xs" c="var(--ink-3)"><Trans>Reading progress from Kavita…</Trans></Text>)}
+        {status?.running && (<Hint><Trans>Reading progress from Kavita…</Trans></Hint>)}
         {!status?.running && status?.error && (<Text size="xs" c="var(--danger)"> {status.error} </Text>)}
         {!status?.running && !status?.error && result && <KavitaImportResultSummary result={result} />}
       </Stack>

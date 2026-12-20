@@ -1,14 +1,21 @@
-using Microsoft.EntityFrameworkCore.Infrastructure; using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 namespace Maki.Api.Tests;
 public class RecommendationFeedbackMigrationTests {
     [Fact] public void Populated_pre_feature_database_migrates_without_attributing_old_activity() {
         using var connection = new SqliteConnection("DataSource=:memory:");
-        connection.Open(); var options = new DbContextOptionsBuilder<MakiDbContext>().UseSqlite(connection).Options; TestMigrations.CloneAt(connection, "20260915094925_AddSeriesAltTitleLanguages");
+        connection.Open();
+        var options = new DbContextOptionsBuilder<MakiDbContext>().UseSqlite(connection).Options;
+        TestMigrations.CloneAt(connection, "20260915094925_AddSeriesAltTitleLanguages");
         using (var before = new MakiDbContext(options)) { before.Database.ExecuteSqlRaw("INSERT INTO AppConfig (Key, Value) VALUES ('feedback-migration-fixture', 'preserve-me')"); }
         TestMigrations.Migrate(connection);
         using (var after = new MakiDbContext(options)) {
-            Assert.Equal("preserve-me", after.AppConfig.AsNoTracking().Single(x => x.Key == "feedback-migration-fixture").Value); Assert.Empty(after.RecommendationFeedback); Assert.Empty(after.RecommendationFeedbackEvents);
-            Assert.Empty(after.RecommendationSignalOverrides); Assert.Empty(after.RecommendationMutationReceipts); Assert.Empty(after.UserSeriesStates.Where(x => x.AddedToLibraryAtUtc != null));
+            Equal("preserve-me", after.AppConfig.AsNoTracking().Single(x => x.Key == "feedback-migration-fixture").Value);
+            Empty(after.RecommendationFeedback);
+            Empty(after.RecommendationFeedbackEvents);
+            Empty(after.RecommendationSignalOverrides);
+            Empty(after.RecommendationMutationReceipts);
+            Empty(after.UserSeriesStates.Where(x => x.AddedToLibraryAtUtc != null));
         }
     }
 }

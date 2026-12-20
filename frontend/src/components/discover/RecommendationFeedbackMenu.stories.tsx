@@ -1,15 +1,13 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
-import { api, failApi, postJson, putJson } from '../../../.storybook/mocks/api'
-import { discoverPage, feedbackMutation, resetTabState } from '../../../.storybook/mocks/discover'
-import { bodyOf, clickBtn, clickRole, isDisabled, isEnabled, noText, seeText, type ClickUser, type Scope } from '../../../.storybook/storyHelpers'
+import { api, failApi, postJson, putJson } from '@sb/mocks/api'
+import { discoverPage, feedbackMutation, resetTabState } from '@sb/mocks/discover'
+import { bodyOf, clickBtn, clickRole, expect, isDisabled, isEnabled, noText, seeText, wf, type ClickUser, type Meta, type Scope, type StoryObj } from '@sb/storyHelpers'
 import { RecommendationFeedbackMenu } from './RecommendationFeedbackMenu'
 
 const meta = { component: RecommendationFeedbackMenu, tags: ['ai-generated'], beforeEach: resetTabState, args: { providerId: '30000' }, parameters: { layout: 'padded', msw: discoverPage() } } satisfies Meta<typeof RecommendationFeedbackMenu>
 export default meta
 type Story = StoryObj<typeof meta>
-const ready = async (canvas: Scope, name: string) => { const btn = await canvas.findByRole('button', { name }); await waitFor(() => expect(btn).toBeEnabled()); return btn }
+const ready = async (canvas: Scope, name: string) => { const btn = await canvas.findByRole('button', { name }); await wf(() => expect(btn).toBeEnabled()); return btn }
 const openMenu = async (canvas: Scope, user: ClickUser, el: HTMLElement) => { await clickBtn(canvas, user, 'More recommendation feedback actions'); return bodyOf(el) }
 const thumbClickStory = (btn: 'Thumbs up' | 'Thumbs down', text: RegExp, msw?: Story['parameters'], extra?: (b: Scope) => Promise<unknown>): Story => ({
   ...(msw ? { parameters: msw } : {}),
@@ -22,13 +20,13 @@ const thumbClickStory = (btn: 'Thumbs up' | 'Thumbs down', text: RegExp, msw?: S
 })
 export const Default: Story = { play: async ({ canvas }) => { await expect(await ready(canvas, 'Thumbs up')).toHaveAttribute('aria-pressed', 'false') } }
 export const AlreadyLiked: Story = {
-  args: { providerId: '30001' }, play: async ({ canvas }) => { const btn = await ready(canvas, 'Thumbs up'); await waitFor(() => expect(btn).toHaveAttribute('aria-pressed', 'true')) },
+  args: { providerId: '30001' }, play: async ({ canvas }) => { const btn = await ready(canvas, 'Thumbs up'); await wf(() => expect(btn).toHaveAttribute('aria-pressed', 'true')) },
 }
 export const DislikedAndHidden: Story = {
   args: { providerId: '30007' },
   play: async ({ canvas, userEvent, canvasElement }) => {
     const down = await ready(canvas, 'Thumbs down')
-    await waitFor(() => expect(down).toHaveAttribute('aria-pressed', 'true'))
+    await wf(() => expect(down).toHaveAttribute('aria-pressed', 'true'))
     const b = await openMenu(canvas, userEvent, canvasElement)
     await isEnabled(b, 'menuitem', 'Restore hidden or dismissed title')
     await isDisabled(b, 'menuitem', 'Hide this title')

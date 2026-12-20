@@ -1,7 +1,6 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { IconBook2, IconBooks } from '../../lib/icons'
-import { rolePlay, textPlay } from '../../../.storybook/storyHelpers'
-import { Panel } from '../../components/ui/Panel'
+import { IconBook2, IconBooks } from '@/lib/icons'
+import { rolePlay, textPlay, type Meta, type StoryObj } from '@sb/storyHelpers'
+import { Panel } from '@/components/ui/Panel'
 import { StatsInsight, StatsSection } from './StatsSection'
 
 const meta = {

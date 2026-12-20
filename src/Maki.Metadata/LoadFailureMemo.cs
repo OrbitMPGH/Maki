@@ -1,10 +1,10 @@
 namespace Maki.Metadata;
 
 internal sealed class LoadFailureMemo(Func<DateTime>? clock = null) {
-    public static readonly TimeSpan Backoff = TimeSpan.FromMinutes(5);
-    private readonly Func<DateTime> _clock = clock ?? (() => DateTime.UtcNow);
-    private volatile Failure? _failure;
-    private sealed record Failure(long Ticks, long Length, DateTime At);
+    public static readonly TimeSpan Backoff = Mins(5);
+    readonly Func<DateTime> _clock = clock ?? (() => UtcNow);
+    volatile Failure? _failure;
+    record Failure(long Ticks, long Length, DateTime At);
     public readonly record struct Stamp(long Ticks, long Length);
     public Stamp? Observe(string path) {
         var info = new FileInfo(path);

@@ -27,40 +27,50 @@ public class CreditGroupNameTests {
     [InlineData(Thunder76, "EN-THUNDER SCANS")]
     [InlineData(LeftField0, "LEFT FIELD SCANS")]
     [InlineData(Reptile, "REPTILEn")]
-    public void Names_the_group_a_real_notice_credits(string text, string expected) => Assert.Equal(expected, CreditGroupName.Suggest([text]).Name);
+    public void Names_the_group_a_real_notice_credits(string text, string expected) => Equal(expected, CreditGroupName.Suggest([text]).Name);
     [Theory] [InlineData(Bato438)]
     [InlineData(Toon77)]
     [InlineData("Chapter 12 | The End?")]
-    public void An_aggregator_ad_or_a_story_page_names_no_group(string text) => Assert.Null(CreditGroupName.Suggest([text]).Name);
-    [Fact] public void A_name_split_over_lines_is_joined() => Assert.Equal("LEFT FIELD SCANS", CreditGroupName.Suggest(["LEFT | FIELD | SCANS"]).Name);
-    [Fact] public void A_staff_label_on_its_own_line_does_not_pull_in_names() => Assert.Null(CreditGroupName.Suggest(["KIRO | CLARA | TL"]).Name);
-    [Fact] public void An_OCR_slip_keeps_its_spelling_until_a_confirmed_name_settles_it() { Assert.Equal("QMEGA SCANS", CreditGroupName.Suggest([Omega487]).Name); Assert.Equal("Omega Scans", CreditGroupName.Suggest([Omega487], known: ["Omega Scans"]).Name); }
-    [Fact] public void Every_read_of_a_notice_votes_and_variants_merge() { Assert.Equal("skthewood", CreditGroupName.Suggest([Skythewood204]).Name); Assert.Equal("QMEGA SCANS", CreditGroupName.Suggest([Omega487, Omega488, Omega487]).Name); Assert.Equal("Omega Scans", CreditGroupName.Suggest([Omega488, Omega487], known: ["Omega Scans"]).Name); }
-    [Fact] public void The_discord_invite_is_kept_as_an_id() { Assert.Equal("Yp8EHSP9GR", CreditGroupName.Suggest([LeftField0]).Invite); Assert.Equal("omegascans", CreditGroupName.Suggest([Omega487]).Invite); Assert.Equal(CreditGroupGuess.None, CreditGroupName.Suggest([Bato438])); }
-    [Fact] public void A_patreon_handle_names_the_group_but_the_service_does_not() { Assert.Equal("sleepy tl", CreditGroupName.Suggest(["Support us | patreon.com/sleepytl"]).Name); Assert.Equal("moonbeam", CreditGroupName.Suggest(["Support us | ko-fi.com/moonbeam"]).Name); Assert.Null(CreditGroupName.Suggest(["Support us | patreon.com"]).Name); }
+    public void An_aggregator_ad_or_a_story_page_names_no_group(string text) => Null(CreditGroupName.Suggest([text]).Name);
+    [Fact] public void A_name_split_over_lines_is_joined() => Equal("LEFT FIELD SCANS", CreditGroupName.Suggest(["LEFT | FIELD | SCANS"]).Name);
+    [Fact] public void A_staff_label_on_its_own_line_does_not_pull_in_names() => Null(CreditGroupName.Suggest(["KIRO | CLARA | TL"]).Name);
+    [Fact] public void An_OCR_slip_keeps_its_spelling_until_a_confirmed_name_settles_it() { Equal("QMEGA SCANS", CreditGroupName.Suggest([Omega487]).Name); Equal("Omega Scans", CreditGroupName.Suggest([Omega487], known: ["Omega Scans"]).Name); }
+    [Fact] public void Every_read_of_a_notice_votes_and_variants_merge() { Equal("skthewood", CreditGroupName.Suggest([Skythewood204]).Name); Equal("QMEGA SCANS", CreditGroupName.Suggest([Omega487, Omega488, Omega487]).Name); Equal("Omega Scans", CreditGroupName.Suggest([Omega488, Omega487], known: ["Omega Scans"]).Name); }
+    [Fact] public void The_discord_invite_is_kept_as_an_id() { Equal("Yp8EHSP9GR", CreditGroupName.Suggest([LeftField0]).Invite); Equal("omegascans", CreditGroupName.Suggest([Omega487]).Invite); Equal(CreditGroupGuess.None, CreditGroupName.Suggest([Bato438])); }
+    [Fact] public void A_patreon_handle_names_the_group_but_the_service_does_not() { Equal("sleepy tl", CreditGroupName.Suggest(["Support us | patreon.com/sleepytl"]).Name); Equal("moonbeam", CreditGroupName.Suggest(["Support us | ko-fi.com/moonbeam"]).Name); Null(CreditGroupName.Suggest(["Support us | patreon.com"]).Name); }
     [Fact] public void A_pattern_timing_out_gives_no_suggestion_instead_of_throwing() {
-        Assert.Equal(CreditGroupGuess.None, CreditGroupName.Safely<CreditGroupGuess>(() => throw new RegexMatchTimeoutException("x", "y", TimeSpan.Zero), CreditGroupGuess.None));
-        Assert.Throws<InvalidOperationException>(() => CreditGroupName.Safely<int>(() => throw new InvalidOperationException(), 0));
+        Equal(CreditGroupGuess.None, CreditGroupName.Safely<CreditGroupGuess>(() => throw new RegexMatchTimeoutException("x", "y", TimeSpan.Zero), CreditGroupGuess.None));
+        Throws<InvalidOperationException>(() => CreditGroupName.Safely<int>(() => throw new InvalidOperationException(), 0));
     }
     private static CreditNameWeight W(string name, int chapters, int notices = 1, bool anchor = false) => new(name, anchor, chapters, notices);
     [Fact] public void The_owners_misreads_fold_into_their_right_neighbours() {
         var clusters = CreditGroupName.Cluster([W("FALCON SCANS", 6), W("FNLCON SCANS", 2), W("OMEGA SCANS", 120), W("OMEA SCANS", 3), W("UMEGA SCANS", 2), W("QMEGA SCANS", 40), W("OMEGA SCAN", 5), W("ASURA SCANS", 250), W("SURA SCANS", 25),]);
-        Assert.Equal(["ASURA SCANS", "OMEGA SCANS", "FALCON SCANS"], clusters.Select(c => c.Name)); Assert.Equal(["SURA SCANS"], clusters[0].Variants);
-        Assert.Equal(["QMEGA SCANS", "OMEGA SCAN", "OMEA SCANS", "UMEGA SCANS"], clusters[1].Variants); Assert.Equal(["FNLCON SCANS"], clusters[2].Variants); Assert.Equal(["falconscans", "fnlconscans"], clusters[2].Keys);
+        Equal(["ASURA SCANS", "OMEGA SCANS", "FALCON SCANS"], clusters.Select(c => c.Name));
+        Equal(["SURA SCANS"], clusters[0].Variants);
+        Equal(["QMEGA SCANS", "OMEGA SCAN", "OMEA SCANS", "UMEGA SCANS"], clusters[1].Variants);
+        Equal(["FNLCON SCANS"], clusters[2].Variants);
+        Equal(["falconscans", "fnlconscans"], clusters[2].Keys);
     }
     [Fact] public void An_anchor_pulls_close_suggestions_under_its_spelling_and_never_joins_another() {
-        var clusters = CreditGroupName.Cluster([W("QMEGA SCANS", 195), W("Omega Scans", 3, anchor: true), W("Reset Scans", 1, anchor: true), W("Rest Scans", 1, anchor: true)]); var omega = clusters.Single(c => c.Name == "Omega Scans");
-        Assert.Equal(["QMEGA SCANS"], omega.Variants); Assert.Equal("omegascans", omega.Key); Assert.Contains(clusters, c => c.Name == "Reset Scans" && c.Variants.Count == 0);
-        Assert.Contains(clusters, c => c.Name == "Rest Scans" && c.Variants.Count == 0);
+        var clusters = CreditGroupName.Cluster([W("QMEGA SCANS", 195), W("Omega Scans", 3, anchor: true), W("Reset Scans", 1, anchor: true), W("Rest Scans", 1, anchor: true)]);
+        var omega = clusters.Single(c => c.Name == "Omega Scans");
+        Equal(["QMEGA SCANS"], omega.Variants);
+        Equal("omegascans", omega.Key);
+        Contains(clusters, c => c.Name == "Reset Scans" && c.Variants.Count == 0);
+        Contains(clusters, c => c.Name == "Rest Scans" && c.Variants.Count == 0);
     }
     [Fact] public void A_tie_never_flips_the_head_with_the_input_order() {
-        CreditNameWeight[] names = [W("RESET SCANS", 4, 2), W("REST SCANS", 4, 2)]; var forward = CreditGroupName.Cluster(names).Single(); var backward = CreditGroupName.Cluster(names.Reverse()).Single();
-        Assert.Equal(forward, backward with { Variants = forward.Variants, Keys = forward.Keys });
-        Assert.Equal(forward.Variants, backward.Variants); Assert.Equal("RESET SCANS", forward.Name);
+        CreditNameWeight[] names = [W("RESET SCANS", 4, 2), W("REST SCANS", 4, 2)];
+        var forward = CreditGroupName.Cluster(names).Single();
+        var backward = CreditGroupName.Cluster(names.Reverse()).Single();
+        Equal(forward, backward with { Variants = forward.Variants, Keys = forward.Keys });
+        Equal(forward.Variants, backward.Variants);
+        Equal("RESET SCANS", forward.Name);
     }
     [Fact] public void Variants_come_heaviest_first_and_one_key_shows_its_heaviest_spelling() {
-        var cluster = CreditGroupName.Cluster([W("omega scans", 1), W("OMEGA SCANS", 30), W("Omega Scans", 6), W("OMECA SCANS", 2, 2), W("WOMEGA SCANS", 2, 1), W("QOMEGA SCANS", 9)]).Single(); Assert.Equal("OMEGA SCANS", cluster.Name);
-        Assert.Equal(["QOMEGA SCANS", "OMECA SCANS", "WOMEGA SCANS"], cluster.Variants);
+        var cluster = CreditGroupName.Cluster([W("omega scans", 1), W("OMEGA SCANS", 30), W("Omega Scans", 6), W("OMECA SCANS", 2, 2), W("WOMEGA SCANS", 2, 1), W("QOMEGA SCANS", 9)]).Single();
+        Equal("OMEGA SCANS", cluster.Name);
+        Equal(["QOMEGA SCANS", "OMECA SCANS", "WOMEGA SCANS"], cluster.Variants);
     }
     [Theory] [InlineData("Interested in JOINING QOUR TEAM? | Contact us")]
     [InlineData("Scanlation Team | THE ORIGINAL RELEASE TEAM")]
@@ -70,21 +80,22 @@ public class CreditGroupNameTests {
     [InlineData("All comics on this website | are just previews of the original comics")]
     [InlineData("JOIN US ON DISCORD | discord.gg/abcdefg")]
     [InlineData("Read it officially on TAPPYTOON | and on lezhin.com")]
-    public void Junk_and_store_names_give_no_suggestion(string text) => Assert.Null(CreditGroupName.Suggest([text]).Name);
+    public void Junk_and_store_names_give_no_suggestion(string text) => Null(CreditGroupName.Suggest([text]).Name);
     [Fact] public void A_group_ending_in_TL_and_a_leading_www_are_kept() {
-        Assert.Equal("LUMINARE TL", CreditGroupName.Suggest(["Translated with love | LUMINARE TL"]).Name); Assert.Equal("ROKARI COMICS", CreditGroupName.Suggest(["READ AT | WWW.ROKARI COMICS"]).Name);
-        Assert.Equal("MOSHI SCANS", CreditGroupName.Suggest(["MOSHI.SCANS SCANLATES PURELY FOR FUN"]).Name);
+        Equal("LUMINARE TL", CreditGroupName.Suggest(["Translated with love | LUMINARE TL"]).Name);
+        Equal("ROKARI COMICS", CreditGroupName.Suggest(["READ AT | WWW.ROKARI COMICS"]).Name);
+        Equal("MOSHI SCANS", CreditGroupName.Suggest(["MOSHI.SCANS SCANLATES PURELY FOR FUN"]).Name);
     }
     [Theory] [InlineData("mdiscord")]
     [InlineData("k0fi")]
     [InlineData("kofl")]
     [InlineData("6mail")]
     [InlineData("treon")]
-    public void OCR_misreads_of_a_service_are_still_generic(string key) => Assert.True(CreditGroupName.IsGeneric(key));
+    public void OCR_misreads_of_a_service_are_still_generic(string key) => True(CreditGroupName.IsGeneric(key));
     [Theory] [InlineData("komiscans")]
     [InlineData("komi")]
     [InlineData("asurascans")]
     [InlineData("rinkocomics")]
-    public void Real_group_keys_are_not_generic(string key) => Assert.False(CreditGroupName.IsGeneric(key));
-    [Fact] public void Blank_texts_count_for_nothing() => Assert.Equal(CreditGroupGuess.None, CreditGroupName.Suggest([null, "", "  "]));
+    public void Real_group_keys_are_not_generic(string key) => False(CreditGroupName.IsGeneric(key));
+    [Fact] public void Blank_texts_count_for_nothing() => Equal(CreditGroupGuess.None, CreditGroupName.Suggest([null, "", "  "]));
 }

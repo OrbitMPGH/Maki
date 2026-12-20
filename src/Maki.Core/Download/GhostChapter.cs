@@ -5,7 +5,7 @@ public static class GhostChapter {
     public const int MinPagesSoleSource = 3;
     public const int MinFailures = 3;
     public const int MaxFailures = 8;
-    public static int FailuresNeeded(int pageCount) => Math.Clamp(pageCount / 2, MinFailures, MaxFailures);
+    public static int FailuresNeeded(int pageCount) => Clamp(pageCount / 2, MinFailures, MaxFailures);
     public static int MinPagesFor(bool soleSource) => soleSource ? MinPagesSoleSource : MinPages;
     public static bool IsEligibleStatus(int status) => status is >= 400 and < 500 and not 404 and not 408 and not 429;
     public static bool Matches(int pagesOk, int pageCount, IReadOnlyCollection<PageFailure> failures, bool soleSource) {
@@ -27,10 +27,10 @@ public sealed class GhostChapterException(PageFailure signature, int failedPages
 
 public sealed class GhostProbeBudget(TimeProvider time, int requestsPerWindow = GhostProbeBudget.RequestsPerWindow, TimeSpan? window = null) {
     public const int RequestsPerWindow = 5 * GhostChapter.MaxFailures;
-    public static readonly TimeSpan Window = TimeSpan.FromMinutes(10);
-    private readonly TimeSpan _window = window ?? Window;
-    private readonly Dictionary<string, (DateTimeOffset Start, int Used)> _spent = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Lock _lock = new();
+    public static readonly TimeSpan Window = Mins(10);
+    readonly TimeSpan _window = window ?? Window;
+    readonly Dictionary<string, (DateTimeOffset Start, int Used)> _spent = new(OrdIgnoreCase);
+    readonly Lock _lock = new();
     public bool TryTake(string sourceName) {
         var now = time.GetUtcNow();
         lock (_lock) {

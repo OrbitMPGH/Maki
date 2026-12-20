@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { api, apiRootNow, getInitialize } from '../../api/client'
-import { pageUrl, pageUrlNow, type ReaderManifest } from '../../api/reader'
-import { avifSupport, avifSupportNow } from '../../lib/avifSupport'
+import { api, apiRootNow, getInitialize } from '@/api/client'
+import { pageUrl, pageUrlNow, type ReaderManifest } from '@/api/reader'
+import { avifSupport, avifSupportNow } from '@/lib/avifSupport'
 import { holdPage, retainHeldPages } from './pageBlobs'
 
 const EMPTY_URLS: string[] = []

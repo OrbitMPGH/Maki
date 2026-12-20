@@ -1,5 +1,5 @@
-import { ensureCatalogGroup } from '../i18n'
-import { skipSpeculativeFetch, warmChunk } from '../lib/routePreload'
+import { ensureCatalogGroup } from '@/i18n'
+import { skipSpeculativeFetch, warmChunk } from '@/lib/routePreload'
 
 export const loadCommandPalette = () => Promise.all([import('./CommandPalette'), ensureCatalogGroup('settings')]).then(([m]) => m)
 let warmed = false

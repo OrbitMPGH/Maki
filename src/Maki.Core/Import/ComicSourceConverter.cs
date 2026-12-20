@@ -5,11 +5,11 @@ using SharpCompress.Common;
 namespace Maki.Core.Import;
 
 public static class ComicSourceConverter {
-    // Cap concurrent managed repacks: each LZMA/RAR decoder holds a dictionary window on the ArrayPool.
+
     internal const int MaxConcurrentRepacks = 2;
-    private static readonly BlockingCollection<(Action Work, TaskCompletionSource Done)> RepackQueue = new();
-    private static int _repackLanesStarted;
-    // Runs on fixed threads so ArrayPool reuses the same two dictionary slots instead of retaining one per pool thread.
+    static readonly BlockingCollection<(Action Work, TaskCompletionSource Done)> RepackQueue = new();
+    static int _repackLanesStarted;
+
     internal static void RunOnRepackLane(Action work) {
         if (Interlocked.Exchange(ref _repackLanesStarted, 1) == 0)
             for (var i = 0; i < MaxConcurrentRepacks; i++)
@@ -19,7 +19,7 @@ public static class ComicSourceConverter {
         done.Task.GetAwaiter().GetResult();
     }
 
-    private static void RepackLane() {
+    static void RepackLane() {
         foreach (var (work, done) in RepackQueue.GetConsumingEnumerable())
             try {
                 work();
@@ -47,8 +47,7 @@ public static class ComicSourceConverter {
         return true;
     }
 
-    // Moves the mislabelled original aside under its true extension and restores it if repacking fails.
-    private static void RepackOverOwnName(ComicSource source, string targetPath, CancellationToken ct) {
+    static void RepackOverOwnName(ComicSource source, string targetPath, CancellationToken ct) {
         var aside = AsideFor(source.Path)
             ?? throw new InvalidDataException($"{Path.GetFileName(source.Path)} is not an archive that can be repacked");
         if (File.Exists(aside)) throw new IOException($"{Path.GetFileName(aside)} already exists");
@@ -61,7 +60,7 @@ public static class ComicSourceConverter {
 
     public static string? AsideFor(string path) =>
         ComicExtensionOf(path) is { } extension ? Path.ChangeExtension(path, extension) : null;
-    private static string? ComicExtensionOf(string path) {
+    static string? ComicExtensionOf(string path) {
         var format = ArchiveSignature.Detect(path);
         if (format != ArchiveSignature.Format.Unknown) return ArchiveSignature.ComicExtension(format);
         try {
@@ -78,16 +77,16 @@ public static class ComicSourceConverter {
     public static bool IsSameFile(string a, string b) =>
         string.Equals(Path.GetFullPath(a), Path.GetFullPath(b),
             OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
-                ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
-    // Preserves page names (compilation chapter markers live in them) and stores images uncompressed.
-    private static void Pack(ComicSource source, string targetPath, CancellationToken ct) {
+                ? OrdinalIgnoreCase : Ordinal);
+
+    static void Pack(ComicSource source, string targetPath, CancellationToken ct) {
         var partialPath = targetPath + ".partial";
         string? scratch = null;
         ExtractedEntryWorkspace? scratchWorkspace = null;
         try {
             if (source.Kind == ComicSourceKind.LooseImages) {
                 using var archive = ZipFile.Open(partialPath, ZipArchiveMode.Create);
-                foreach (var file in Directory.GetFiles(source.Path).Where(CbzReader.IsImage).OrderBy(f => f, StringComparer.OrdinalIgnoreCase)) {
+                foreach (var file in Directory.GetFiles(source.Path).Where(CbzReader.IsImage).OrderBy(f => f, OrdIgnoreCase)) {
                     ct.ThrowIfCancellationRequested();
                     archive.CreateEntryFromFile(file, Path.GetFileName(file), CompressionLevel.NoCompression);
                 }
@@ -116,10 +115,10 @@ public static class ComicSourceConverter {
         }
     }
 
-    private static void CopyImages(string archivePath, ZipArchive target, string? slice = null, CancellationToken ct = default) {
+    static void CopyImages(string archivePath, ZipArchive target, string? slice = null, CancellationToken ct = default) {
         using var source = ArchiveFactory.OpenArchive(archivePath);
         long expanded = 0;
-        // Solid archives share one compression window, so walk once via forward-only reader instead of random access.
+
         if (source.IsSolid) {
             using var reader = source.ExtractAllEntries();
             while (reader.MoveToNextEntry()) {
@@ -133,14 +132,14 @@ public static class ComicSourceConverter {
         }
         foreach (var entry in source.Entries
                      .Where(e => !e.IsDirectory && e.Key is { Length: > 0 } key && CbzReader.IsImage(key) && InSlice(key, slice))
-                     .OrderBy(e => e.Key, StringComparer.OrdinalIgnoreCase)) {
+                     .OrderBy(e => e.Key, OrdIgnoreCase)) {
             ct.ThrowIfCancellationRequested();
             using var reading = entry.OpenEntryStream();
             WriteEntry(target, entry.Key!, slice, reading, ref expanded);
         }
     }
 
-    private static void WriteEntry(ZipArchive target, string key, string? slice, Stream reading, ref long expanded) {
+    static void WriteEntry(ZipArchive target, string key, string? slice, Stream reading, ref long expanded) {
         var normalized = key.Replace('\\', '/');
         var name = slice is null ? normalized : normalized[slice.Length..];
         using var writing = target.CreateEntry(name, CompressionLevel.NoCompression).Open();
@@ -162,12 +161,12 @@ public static class ComicSourceConverter {
         } finally { ArrayPool<byte>.Shared.Return(buffer); }
     }
 
-    private static bool InSlice(string key, string? slice) =>
-        slice is null || key.Replace('\\', '/').StartsWith(slice, StringComparison.Ordinal);
-    private static string ExtractToTemp(string archivePath, string entryName) {
+    static bool InSlice(string key, string? slice) =>
+        slice is null || key.Replace('\\', '/').StartsWith(slice, Ordinal);
+    static string ExtractToTemp(string archivePath, string entryName) {
         var scratch = Path.Combine(Path.GetTempPath(), $"maki-import-{Guid.NewGuid():N}{Path.GetExtension(entryName)}");
         using var source = ArchiveFactory.OpenArchive(archivePath);
-        var entry = source.Entries.FirstOrDefault(e => string.Equals(e.Key, entryName, StringComparison.Ordinal))
+        var entry = source.Entries.FirstOrDefault(e => Eq(e.Key, entryName))
             ?? throw new FileNotFoundException($"'{entryName}' is no longer in {Path.GetFileName(archivePath)}");
         try {
             long expanded = 0;

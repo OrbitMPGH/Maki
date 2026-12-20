@@ -13,21 +13,21 @@ public sealed record SuwayomiRefresh(SuwayomiManga? Manga, IReadOnlyList<Suwayom
 public sealed class SuwayomiClient(IHttpClientFactory httpClientFactory, SuwayomiSettings settings, TimeProvider time) {
     public const string HttpClientName = "suwayomi";
     public const string PagesHttpClientName = "suwayomi-pages";
-    private static readonly TimeSpan InstalledRefetchFloor = TimeSpan.FromMinutes(1);
-    private static readonly TimeSpan InstalledTtl = TimeSpan.FromMinutes(10);
-    private const string MangaFields = "id sourceId url title thumbnailUrl author description realUrl status";
-    private const string ChapterFields = "id url name chapterNumber scanlator uploadDate sourceOrder realUrl";
-    private sealed record InstalledSet(Uri For, HashSet<string> Ids, DateTimeOffset FetchedAt);
-    private readonly SemaphoreSlim _installedGate = new(1, 1);
-    private volatile InstalledSet? _installed;
-    private volatile bool _legacyRefresh;
-    private volatile bool _legacySourceFields;
+    static readonly TimeSpan InstalledRefetchFloor = Mins(1);
+    static readonly TimeSpan InstalledTtl = Mins(10);
+    const string MangaFields = "id sourceId url title thumbnailUrl author description realUrl status";
+    const string ChapterFields = "id url name chapterNumber scanlator uploadDate sourceOrder realUrl";
+    record InstalledSet(Uri For, HashSet<string> Ids, DateTimeOffset FetchedAt);
+    readonly SemaphoreSlim _installedGate = new(1, 1);
+    volatile InstalledSet? _installed;
+    volatile bool _legacyRefresh;
+    volatile bool _legacySourceFields;
     public async Task<SuwayomiConnection> ConnectionAsync(CancellationToken ct = default) =>
         await settings.GetAsync(ct) ?? throw new SourceErrorException("Suwayomi is not configured in Maki's settings");
     public async Task<SuwayomiAbout> AboutAsync(CancellationToken ct = default, bool anonymous = false) {
         var about = (await PostAsync("AboutServer", "query AboutServer { aboutServer { name version buildType } }", null, ct, anonymous))
             .GetProperty("aboutServer");
-        return new SuwayomiAbout(JsonRead.Str(about, "name") ?? "Suwayomi", JsonRead.Str(about, "version") ?? "", JsonRead.Str(about, "buildType"));
+        return new SuwayomiAbout(about.Str("name") ?? "Suwayomi", about.Str("version") ?? "", about.Str("buildType"));
     }
 
     public async Task<IReadOnlyList<SuwayomiSourceInfo>> ListSourcesAsync(CancellationToken ct = default, bool probe = false) {
@@ -55,7 +55,7 @@ public sealed class SuwayomiClient(IHttpClientFactory httpClientFactory, Suwayom
             known = _installed;
             if (known is null || known.For != connection.BaseUri || now - known.FetchedAt >= InstalledRefetchFloor) {
                 var data = await PostAsync("InstalledSources", "query InstalledSources { sources { nodes { id } } }", null, ct);
-                var ids = Nodes(data, "sources").Select(n => SuwayomiGraphQl.LongString(n, "id")).OfType<string>().ToHashSet(StringComparer.Ordinal);
+                var ids = Nodes(data, "sources").Select(n => SuwayomiGraphQl.LongString(n, "id")).OfType<string>().ToHashSet(Ord);
                 _installed = known = new InstalledSet(connection.BaseUri, ids, time.GetUtcNow());
             }
         } finally { _installedGate.Release(); }
@@ -80,7 +80,7 @@ public sealed class SuwayomiClient(IHttpClientFactory httpClientFactory, Suwayom
 
     public async Task<string?> MangaSourceIdAsync(int mangaId, CancellationToken ct = default) {
         var data = await PostAsync("MangaSource", "query MangaSource($id: Int!) { manga(id: $id) { sourceId } }", new { id = mangaId }, ct);
-        return JsonRead.Obj(data, "manga") is { } m ? SuwayomiGraphQl.LongString(m, "sourceId") : null;
+        return data.Obj("manga") is { } m ? SuwayomiGraphQl.LongString(m, "sourceId") : null;
     }
 
     public async Task<SuwayomiRefresh> RefreshAsync(int mangaId, bool manga, bool chapters, CancellationToken ct = default) {
@@ -91,7 +91,7 @@ public sealed class SuwayomiClient(IHttpClientFactory httpClientFactory, Suwayom
                     new { id = mangaId, fetchManga = manga, fetchChapters = chapters }, ct);
                 var payload = data.GetProperty("fetchMangaAndChapters");
                 return new SuwayomiRefresh(
-        JsonRead.Obj(payload, "manga") is { } m ? ParseManga(m) : manga ? throw new InvalidOperationException("Suwayomi answered Refresh without the manga") : null,
+        payload.Obj("manga") is { } m ? ParseManga(m) : manga ? throw new InvalidOperationException("Suwayomi answered Refresh without the manga") : null,
         chapters ? ParseChapters(payload) : null);
             } catch (SuwayomiGraphQlException ex) when (ex.IsUndefinedField("fetchMangaAndChapters")) { _legacyRefresh = true; }
         SuwayomiManga? refreshedManga;
@@ -100,9 +100,9 @@ public sealed class SuwayomiClient(IHttpClientFactory httpClientFactory, Suwayom
                 "mutation RefreshManga($id: Int!) { fetchManga(input: {id: $id}) { manga { " + MangaFields + " } } }", new { id = mangaId }, ct);
             refreshedManga = ParseManga(data.GetProperty("fetchManga").GetProperty("manga"));
         } else {
-            // Read stored manga URL so caller can detect stale cached IDs after a DB recreate.
+
             var data = await PostAsync("MangaById", "query MangaById($id: Int!) { manga(id: $id) { " + MangaFields + " } }", new { id = mangaId }, ct);
-            refreshedManga = JsonRead.Obj(data, "manga") is { } stored ? ParseManga(stored) : null;
+            refreshedManga = data.Obj("manga") is { } stored ? ParseManga(stored) : null;
         }
         IReadOnlyList<SuwayomiChapter>? refreshedChapters = chapters
             ? ParseChapters(
@@ -126,39 +126,39 @@ public sealed class SuwayomiClient(IHttpClientFactory httpClientFactory, Suwayom
             "mutation Pages($chapterId: Int!) { fetchChapterPages(input: {chapterId: $chapterId}) { pages chapter { url } } }",
             new { chapterId }, ct);
         var payload = data.GetProperty("fetchChapterPages");
-        if (JsonRead.Arr(payload, "pages") is not { } pages)
+        if (payload.Arr("pages") is not { } pages)
             throw new InvalidOperationException("Suwayomi answered Pages without a page list");
-        var chapterUrl = JsonRead.Obj(payload, "chapter") is { } ch ? JsonRead.Str(ch, "url") : null;
+        var chapterUrl = payload.Obj("chapter") is { } ch ? ch.Str("url") : null;
         return ([.. pages.EnumerateArray().Select(p => p.GetString()).OfType<string>()], chapterUrl);
     }
 
-    private async Task<JsonElement> PostAsync(string operation, string query, object? variables, CancellationToken ct, bool skipAuth = false, bool skipLimit = false) =>
+    async Task<JsonElement> PostAsync(string operation, string query, object? variables, CancellationToken ct, bool skipAuth = false, bool skipLimit = false) =>
         await SuwayomiGraphQl.PostAsync(httpClientFactory.CreateClient(HttpClientName), (await ConnectionAsync(ct)).GraphQlUri,
             operation, query, variables, ct, skipAuth, skipLimit);
-    private static SourceErrorException NotInstalled(string sourceId) =>
+    static SourceErrorException NotInstalled(string sourceId) =>
         new($"The Suwayomi extension for source {sourceId} is no longer installed. Reinstall it in Suwayomi, or remove the source in Maki's Suwayomi settings.");
-    private static IEnumerable<JsonElement> Nodes(JsonElement data, string field) =>
-        JsonRead.Obj(data, field) is { } conn && JsonRead.Arr(conn, "nodes") is { } nodes
+    static IEnumerable<JsonElement> Nodes(JsonElement data, string field) =>
+        data.Obj(field) is { } conn && conn.Arr("nodes") is { } nodes
             ? nodes.EnumerateArray()
             : throw new InvalidOperationException($"Suwayomi answered without a {field} list");
-    private static List<SuwayomiSourceInfo> ParseSources(JsonElement data) =>
+    static List<SuwayomiSourceInfo> ParseSources(JsonElement data) =>
         [.. Nodes(data, "sources").Select(
         n => new SuwayomiSourceInfo(
-        SuwayomiGraphQl.LongString(n, "id") ?? "", JsonRead.Str(n, "name") ?? "", JsonRead.Str(n, "displayName", "name") ?? "",
-        JsonRead.Str(n, "lang") ?? "", JsonRead.Str(n, "contentWarning"), JsonRead.Bool(n, "isNsfw") == true))
+        SuwayomiGraphQl.LongString(n, "id") ?? "", n.Str("name") ?? "", n.Str("displayName", "name") ?? "",
+        n.Str("lang") ?? "", n.Str("contentWarning"), n.Bool("isNsfw") == true))
             .Where(s => s.Id.Length > 0)];
-    private static SuwayomiManga ParseManga(JsonElement m) =>
+    static SuwayomiManga ParseManga(JsonElement m) =>
         m.ValueKind != JsonValueKind.Object ? throw new InvalidOperationException("Suwayomi answered without the manga")
         : new SuwayomiManga(SuwayomiGraphQl.Int(m, "id"), SuwayomiGraphQl.LongString(m, "sourceId"),
-            JsonRead.Str(m, "url") ?? "", JsonRead.Str(m, "title") ?? "", JsonRead.Str(m, "thumbnailUrl"),
-            JsonRead.Str(m, "author"), JsonRead.Str(m, "description"), JsonRead.Str(m, "realUrl"), JsonRead.Str(m, "status"));
-    private static List<SuwayomiChapter> ParseChapters(JsonElement payload) =>
-        JsonRead.Arr(payload, "chapters") is { } chapters
+            m.Str("url") ?? "", m.Str("title") ?? "", m.Str("thumbnailUrl"),
+            m.Str("author"), m.Str("description"), m.Str("realUrl"), m.Str("status"));
+    static List<SuwayomiChapter> ParseChapters(JsonElement payload) =>
+        payload.Arr("chapters") is { } chapters
             ? [.. chapters.EnumerateArray().Select(
         c => new SuwayomiChapter(
-        SuwayomiGraphQl.Int(c, "id"), JsonRead.Str(c, "url") ?? "", JsonRead.Str(c, "name") ?? "",
+        SuwayomiGraphQl.Int(c, "id"), c.Str("url") ?? "", c.Str("name") ?? "",
         c.TryGetProperty("chapterNumber", out var n) && n.ValueKind == JsonValueKind.Number ? MihonFloat.Narrow((float)n.GetDouble()) : -1,
-        JsonRead.Str(c, "scanlator"), SuwayomiGraphQl.Long(c, "uploadDate"), SuwayomiGraphQl.Int(c, "sourceOrder"),
-        JsonRead.Str(c, "realUrl")))]
+        c.Str("scanlator"), SuwayomiGraphQl.Long(c, "uploadDate"), SuwayomiGraphQl.Int(c, "sourceOrder"),
+        c.Str("realUrl")))]
             : throw new InvalidOperationException("Suwayomi answered without a chapter list");
 }

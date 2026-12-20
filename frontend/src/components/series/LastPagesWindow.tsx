@@ -1,8 +1,8 @@
 import { type CSSProperties, type KeyboardEvent, type MouseEvent, type Ref, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useLingui } from '@lingui/react/macro'
-import { pageUrlNow, readerPageHref, type LastPagesDto } from '../../api/reader'
-import { serverChapterLabel } from '../../format'
+import { pageUrlNow, readerPageHref, type LastPagesDto } from '@/api/reader'
+import { serverChapterLabel } from '@/format'
 import { PagesGate } from './LastPagesStrip'
 
 const TAIL = 44

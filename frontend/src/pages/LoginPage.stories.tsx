@@ -1,9 +1,7 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor } from 'storybook/test'
 import { delay, http, HttpResponse } from 'msw'
-import { failApi, postJson } from '../../.storybook/mocks/api'
-import { clickBtn, rolePlay, route, seeRole, seeText, type ClickUser, type Scope } from '../../.storybook/storyHelpers'
-import { invalidateInitialize } from '../api/client'
+import { failApi, postJson } from '@sb/mocks/api'
+import { clickBtn, expect, qCount, rolePlay, route, seeRole, seeText, wf, type ClickUser, type Meta, type Scope, type StoryObj } from '@sb/storyHelpers'
+import { invalidateInitialize } from '@/api/client'
 import { LoginPage } from './LoginPage'
 
 const initPayload = (signInCovers: boolean, localLoginRestricted: boolean) => ({
@@ -25,15 +23,15 @@ export const Default: Story = {
   play: async ({ canvas, canvasElement }) => {
     await seeRole(canvas, 'link', /continue with authentik/i)
     await expect(canvasElement.querySelector('.auth-band-covers')).toBeNull()
-    await waitFor(() => expect(canvasElement.querySelector('.auth-frame')).toHaveAttribute('data-art', 'shapes'))
+    await wf(() => expect(canvasElement.querySelector('.auth-frame')).toHaveAttribute('data-art', 'shapes'))
   },
 }
 export const WrongPassword: Story = {
   parameters: { msw: [failApi('post', '/auth/login', 401, 'Invalid username or password', 'error.auth.invalidCredentials')] },
   play: async ({ canvas, canvasElement, userEvent }) => {
     await submitLogin(canvas, userEvent, 'not-it')
-    await waitFor(() => expect(canvas.getByRole('alert')).toHaveTextContent('Invalid username or password'))
-    await waitFor(() => expect(canvasElement.querySelectorAll('.auth-brand-mark .brand-mood')).toHaveLength(1))
+    await wf(() => expect(canvas.getByRole('alert')).toHaveTextContent('Invalid username or password'))
+    await qCount(canvasElement, '.auth-brand-mark .brand-mood', 1)
     await expect(canvasElement.querySelector('.mantine-InputWrapper-required')).toBeNull()
   },
 }
@@ -50,7 +48,7 @@ export const TwoFactor: Story = {
 export const SsoFailed: Story = { parameters: route('/?ssoError=access_denied'), play: rolePlay('alert') }
 export const WithLibraryCovers: Story = {
   parameters: { msw: [http.get('/initialize.json', () => HttpResponse.json(initPayload(true, false)))] }, beforeEach: resetInit,
-  play: async ({ canvasElement }) => { await waitFor(() => expect(canvasElement.querySelector('.auth-frame')).toHaveAttribute('data-art', 'covers')) },
+  play: async ({ canvasElement }) => { await wf(() => expect(canvasElement.querySelector('.auth-frame')).toHaveAttribute('data-art', 'covers')) },
 }
 export const PasswordRestricted: Story = {
   parameters: { msw: [http.get('/initialize.json', async () => { await delay(300); return HttpResponse.json(initPayload(false, true)) })] },

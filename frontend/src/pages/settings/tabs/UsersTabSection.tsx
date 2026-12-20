@@ -1,5 +1,5 @@
-import { OidcSection, SecuritySection, SignInPageSection } from '../../../components/settings/SecuritySection'
-import { UsersSection } from '../../../components/settings/UsersSection'
+import { OidcSection, SecuritySection, SignInPageSection } from '@/components/settings/SecuritySection'
+import { UsersSection } from '@/components/settings/UsersSection'
 
 export default function UsersTabSection({ id }: { id: string }) {
   switch (id) {

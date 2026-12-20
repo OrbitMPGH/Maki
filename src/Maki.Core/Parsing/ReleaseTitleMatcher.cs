@@ -21,8 +21,8 @@ public static class ReleaseTitleMatcher {
     }
 
     public static IReadOnlyList<string> Rivals(IReadOnlyList<string> ourTitles, IEnumerable<string> candidates) {
-        var own = ourTitles.Select(ScrobbleMatching.NormalizeTitle).Where(t => t.Length > 0).ToHashSet(StringComparer.Ordinal);
-        return candidates.Where(c => !string.IsNullOrWhiteSpace(c)).Distinct(StringComparer.Ordinal)
+        var own = ourTitles.Select(ScrobbleMatching.NormalizeTitle).Where(t => t.Length > 0).ToHashSet(Ord);
+        return candidates.Where(c => !Blank(c)).Distinct(Ord)
             .Select(c => (Title: c, Normalized: ScrobbleMatching.NormalizeTitle(c)))
             .Where(c => !own.Contains(c.Normalized) && own.Any(o => ScrobbleMatching.NormalizedExtendsOrIsExtendedBy(c.Normalized, o)))
             .Select(c => c.Title)
@@ -31,8 +31,8 @@ public static class ReleaseTitleMatcher {
 
     public static IReadOnlyList<string> Titles(string seriesTitle, string? originalTitle, IReadOnlyList<LocalizedTitle> altTitles) =>
         new[] { seriesTitle, originalTitle }.Concat(altTitles.Select(a => a.Title))
-            .Where(t => !string.IsNullOrWhiteSpace(t))
+            .Where(t => !Blank(t))
             .Select(t => t!)
-            .Distinct(StringComparer.Ordinal)
+            .Distinct(Ord)
             .ToList();
 }

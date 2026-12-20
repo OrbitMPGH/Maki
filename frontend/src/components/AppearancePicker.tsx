@@ -1,11 +1,11 @@
-import '../styles/appearance-picker.css'
+import '@/styles/appearance-picker.css'
 import type { ReactNode } from 'react'
 import { UnstyledButton } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { useLabel } from '../i18n-context'
-import { IconCheck } from '../lib/icons'
-import { onRovingKeyDown } from '../lib/rovingFocus'
-import { useThemeChoice, type BackgroundOption } from '../theme-context'
+import { useLabel } from '@/i18n-context'
+import { IconCheck } from '@/lib/icons'
+import { onRovingKeyDown } from '@/lib/rovingFocus'
+import { useThemeChoice, type BackgroundOption } from '@/theme-context'
 
 export function AppearancePicker({ backgroundHints }:  { backgroundHints?: Record<string, { label: ReactNode; muted?: boolean }> }) {
   const { t } = useLingui()

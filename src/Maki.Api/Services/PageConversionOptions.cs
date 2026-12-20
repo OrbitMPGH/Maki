@@ -1,10 +1,10 @@
 namespace Maki.Api.Services;
 
 public static class PageConversionOptions {
-    private static readonly string[] Keys =
+    static readonly string[] Keys =
     [
-        SettingKeys.PageConversionFormat, SettingKeys.PageConversionStop, SettingKeys.PageConversionPngLossless,
-        SettingKeys.PageConversionSplitHeight, SettingKeys.PageConversionColour];
+        SettingKeys.PageConversionFormat, SettingKeys.PageConversionStop, PageConversionPngLossless,
+        PageConversionSplitHeight, PageConversionColour];
     public sealed record Stored(PageConversionFormat? Format, PageConversionStop Stop, bool PngLossless, int? SplitHeight = null,
         PageTarget? Colour = null) {
         public PageConversionSettings? Active => Format is { } format
@@ -14,10 +14,10 @@ public static class PageConversionOptions {
 
     public static bool NeedsJpegXl(Stored? stored, IEnumerable<PlanRule> rules) {
         static bool Jxl(PageTarget? target) =>
-            target is { Format: PageConversionFormat.Jxl, Stop: not PageConversionStop.Lossless };
+            target is { Format: Maki.Core.Images.PageConversionFormat.Jxl, Stop: not Maki.Core.Images.PageConversionStop.Lossless };
         return (stored is not null &&
-                ((stored.Format == PageConversionFormat.Jxl && stored.Stop != PageConversionStop.Lossless) || Jxl(stored.Colour))) ||
-               rules.Any(r => !r.Skip && ((r.Format == PageConversionFormat.Jxl && r.Stop != PageConversionStop.Lossless) || Jxl(r.Colour)));
+                ((stored.Format == Maki.Core.Images.PageConversionFormat.Jxl && stored.Stop != Maki.Core.Images.PageConversionStop.Lossless) || Jxl(stored.Colour))) ||
+               rules.Any(r => !r.Skip && ((r.Format == Maki.Core.Images.PageConversionFormat.Jxl && r.Stop != Maki.Core.Images.PageConversionStop.Lossless) || Jxl(r.Colour)));
     }
 
     public static async Task<Stored> ReadAsync(MakiDbContext db, CancellationToken ct) {
@@ -25,19 +25,19 @@ public static class PageConversionOptions {
         return new Stored(
             PageConversionSettings.ParseFormat(values.GetValueOrDefault(SettingKeys.PageConversionFormat)),
             PageConversionSettings.ParseStop(values.GetValueOrDefault(SettingKeys.PageConversionStop)) ?? PageConversionSettings.DefaultStop,
-            string.Equals(values.GetValueOrDefault(SettingKeys.PageConversionPngLossless), "true", StringComparison.OrdinalIgnoreCase),
-            ParseSplitHeight(values.GetValueOrDefault(SettingKeys.PageConversionSplitHeight)),
-            PageTarget.Parse(values.GetValueOrDefault(SettingKeys.PageConversionColour)));
+            string.Equals(values.GetValueOrDefault(PageConversionPngLossless), "true", OrdinalIgnoreCase),
+            ParseSplitHeight(values.GetValueOrDefault(PageConversionSplitHeight)),
+            PageTarget.Parse(values.GetValueOrDefault(PageConversionColour)));
     }
 
     public static int? ParseSplitHeight(string? value) =>
-        int.TryParse(value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var height) &&
+        int.TryParse(value, System.Globalization.NumberStyles.None, Inv, out var height) &&
         IsSplitHeight(height)
             ? height
             : null;
     public static bool IsSplitHeight(int height) => height is >= TallPageSplitter.MinHeight and <= TallPageSplitter.MaxHeight;
     public static int? ParseParallel(string? value) =>
-        int.TryParse(value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var limit) &&
+        int.TryParse(value, System.Globalization.NumberStyles.None, Inv, out var limit) &&
         limit >= 1 && limit <= ImageWorkGate.MaxConversionLimit
             ? limit
             : null;

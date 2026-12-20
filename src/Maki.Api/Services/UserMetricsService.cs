@@ -1,25 +1,24 @@
 namespace Maki.Api.Services;
 
-// Recomputes one user's UserMetrics from StatsEvents; always filters explicitly by userId with global filters off.
 public class UserMetricsService(MakiDbContext db, IUserSettingsStore userSettings, IMemoryCache cache, TimeProvider clock) {
     public const int HeatmapDays = 371;
-    private const int GraceDaysPerWeek = 1;
-    private static readonly TimeSpan CacheFor = TimeSpan.FromSeconds(60);
-    private static readonly TimeSpan AbandonedAfter = TimeSpan.FromDays(90);
-    private static string CacheKey(int userId) => $"metrics:{userId}:{StatsEventService.VisibilityVersion}";
+    const int GraceDaysPerWeek = 1;
+    static readonly TimeSpan CacheFor = Secs(60);
+    static readonly TimeSpan AbandonedAfter = Days(90);
+    static string CacheKey(int userId) => $"metrics:{userId}:{StatsEventService.VisibilityVersion}";
     public void Invalidate(int userId) => cache.Remove(CacheKey(userId));
     public async Task<UserMetrics> GetAsync(int userId, CancellationToken ct = default) {
         var key = CacheKey(userId);
         if (cache.TryGetValue<UserMetrics>(key, out var cached) && cached is not null) return cached;
         var (metrics, hasZone) = await ComputeAsync(userId, ct);
-        // Never cache a zone-less snapshot; the browser seeds the timezone separately.
+
         if (hasZone) cache.Set(key, metrics, CacheFor);
         return metrics;
     }
 
     public Task<TimeZoneInfo> TimeZoneForAsync(int userId, CancellationToken ct = default) =>
         UserTimeZone.ResolveAsync(userSettings, userId, ct);
-    private async Task<(UserMetrics Metrics, bool HasZone)> ComputeAsync(int userId, CancellationToken ct) {
+    async Task<(UserMetrics Metrics, bool HasZone)> ComputeAsync(int userId, CancellationToken ct) {
         var stored = await UserTimeZone.TryResolveAsync(userSettings, userId, ct);
         var tz = stored ?? TimeZoneInfo.Utc;
         var totals = await db.VisibleStatsEvents().IgnoreQueryFilters().Where(e => e.UserId == userId).GroupBy(e => e.Type)
@@ -64,7 +63,7 @@ public class UserMetricsService(MakiDbContext db, IUserSettingsStore userSetting
         return (metrics, stored is not null);
     }
 
-    private record ReadEvent(StatsEventType Type, DateTime Timestamp, int Value, int? SeriesId);
+    record ReadEvent(StatsEventType Type, DateTime Timestamp, int Value, int? SeriesId);
     public async Task<long> GoalProgressAsync(
         int userId, GoalPeriod period, GoalMetric metric, CancellationToken ct = default,
         UserMetrics? snapshot = null, TimeZoneInfo? timeZone = null) {
@@ -88,16 +87,16 @@ public class UserMetricsService(MakiDbContext db, IUserSettingsStore userSetting
         GoalPeriod.Year => new DateOnly(today.Year, 1, 1),
         _ => today,
     };
-    private DateOnly Today(TimeZoneInfo tz) =>
+    DateOnly Today(TimeZoneInfo tz) =>
         DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(clock.GetUtcNow().UtcDateTime, tz));
-    private static DateOnly LocalDate(DateTime utc, TimeZoneInfo tz) =>
+    static DateOnly LocalDate(DateTime utc, TimeZoneInfo tz) =>
         DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), tz));
-    private static bool HourIn(DateTime utc, TimeZoneInfo tz, int fromInclusive, int toExclusive) {
+    static bool HourIn(DateTime utc, TimeZoneInfo tz, int fromInclusive, int toExclusive) {
         var hour = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), tz).Hour;
         return hour >= fromInclusive && hour < toExclusive;
     }
 
-    private static List<ReadingDay> BucketDays(List<ReadEvent> events, TimeZoneInfo tz) {
+    static List<ReadingDay> BucketDays(List<ReadEvent> events, TimeZoneInfo tz) {
         var byDate = new Dictionary<DateOnly, (int Chapters, int Seconds)>();
         foreach (var e in events.Where(e => e.Value > 0)) {
             var date = LocalDate(e.Timestamp, tz);
@@ -121,27 +120,27 @@ public class UserMetricsService(MakiDbContext db, IUserSettingsStore userSetting
                 if (gap == 1) run++;
                 else if (gap == 2 && CanUseGrace(graceUsed, ordered[i])) { graceUsed.Add(ordered[i - 1].AddDays(1)); run += 2; } else { run = 1; graceUsed.Clear(); }
             }
-            longest = Math.Max(longest, run);
+            longest = Max(longest, run);
         }
         var since = today.DayNumber - ordered[^1].DayNumber;
         var current = since <= 1 || (since == 2 && CanUseGrace(graceUsed, today)) ? run : 0;
         return (current, longest);
     }
 
-    private static bool CanUseGrace(List<DateOnly> used, DateOnly at) =>
+    static bool CanUseGrace(List<DateOnly> used, DateOnly at) =>
         used.Count(d => at.DayNumber - d.DayNumber < 7) < GraceDaysPerWeek;
-    private static long BestWeekend(List<ReadingDay> days) {
+    static long BestWeekend(List<ReadingDay> days) {
         var seconds = days.ToDictionary(d => d.Date, d => (long)d.Seconds);
         long best = 0;
         foreach (var day in days.Where(d => d.Date.DayOfWeek == DayOfWeek.Saturday)) {
             seconds.TryGetValue(day.Date.AddDays(1), out var sunday);
-            best = Math.Max(best, day.Seconds + sunday);
+            best = Max(best, day.Seconds + sunday);
         }
         return best;
     }
 
-    private static bool ResumedAfterGap(List<ReadEvent> events) {
-        var last = new Dictionary<int, DateTime>();
+    static bool ResumedAfterGap(List<ReadEvent> events) {
+        Dictionary<int, DateTime> last = [];
         foreach (var e in events) {
             if (e.SeriesId is not int id) continue;
             if (last.TryGetValue(id, out var previous) && e.Timestamp - previous >= AbandonedAfter) return true;
@@ -150,19 +149,19 @@ public class UserMetricsService(MakiDbContext db, IUserSettingsStore userSetting
         return false;
     }
 
-    private async Task<(long Genres, IReadOnlySet<string> Types)> BreadthAsync(HashSet<int> seriesIds, CancellationToken ct) {
+    async Task<(long Genres, IReadOnlySet<string> Types)> BreadthAsync(HashSet<int> seriesIds, CancellationToken ct) {
         if (seriesIds.Count == 0) return (0, new HashSet<string>());
         var rows = await db.Series.IgnoreQueryFilters().Where(s => seriesIds.Contains(s.Id)).Select(s => new { s.Genres, s.Type }).ToListAsync(ct);
-        var genres = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var types = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var genres = new HashSet<string>(OrdIgnoreCase);
+        var types = new HashSet<string>(OrdIgnoreCase);
         foreach (var row in rows) {
-            foreach (var genre in row.Genres.Where(g => !string.IsNullOrWhiteSpace(g))) genres.Add(genre.Trim());
-            if (!string.IsNullOrWhiteSpace(row.Type)) types.Add(row.Type.Trim().ToLowerInvariant());
+            foreach (var genre in row.Genres.Where(g => !Blank(g))) genres.Add(genre.Trim());
+            if (!Blank(row.Type)) types.Add(row.Type.Trim().ToLowerInvariant());
         }
         return (genres.Count, types);
     }
 
-    private async Task<long> LongestFinishedAsync(int userId, CancellationToken ct) {
+    async Task<long> LongestFinishedAsync(int userId, CancellationToken ct) {
         var finished = await db.VisibleStatsEvents().IgnoreQueryFilters()
             .Where(e => e.UserId == userId && e.Type == StatsEventType.SeriesFinished && e.SeriesId != null)
             .Select(e => e.SeriesId!.Value).Distinct().ToListAsync(ct);
@@ -171,7 +170,7 @@ public class UserMetricsService(MakiDbContext db, IUserSettingsStore userSetting
             .Select(g => (long)g.Count()).OrderByDescending(n => n).FirstOrDefaultAsync(ct);
     }
 
-    private async Task<long> FullyReadAsync(int userId, CancellationToken ct) {
+    async Task<long> FullyReadAsync(int userId, CancellationToken ct) {
         var read = await ReadCounts.ReadFor(db, userId).GroupBy(p => p.SeriesId).Select(g => new { SeriesId = g.Key, Count = g.Count() }).ToListAsync(ct);
         if (read.Count == 0) return 0;
         var candidates = read.Select(r => r.SeriesId).ToList();

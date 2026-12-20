@@ -1,5 +1,4 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { textPlay } from '../../../.storybook/storyHelpers'
+import { textPlay, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { ReadTrackingEmpty } from './ReadTrackingEmpty'
 
 const meta = { component: ReadTrackingEmpty, tags: ['ai-generated'], parameters: { layout: 'padded' } } satisfies Meta<typeof ReadTrackingEmpty>

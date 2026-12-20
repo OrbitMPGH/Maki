@@ -6,8 +6,8 @@ public class ChapterCredits {
     public int SeriesId { get; set; }
     public int ChapterFileId { get; set; }
     public long FileSize { get; set; }
-    public string EdgeKey { get; set; } = string.Empty;
-    public string ReferencesKey { get; set; } = string.Empty;
+    public string EdgeKey { get; set; } = "";
+    public string ReferencesKey { get; set; } = "";
     public int PageCount { get; set; }
     public int BankSeen { get; set; }
     public int HeadPages { get; set; }

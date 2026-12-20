@@ -1,19 +1,21 @@
+import { onVal } from '@/lib/events'
+import { Muted, DefBtn, XsBtn } from '@/components/ui/Text'
 import { useEffect, useReducer, useState } from 'react'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
-import { Button, Group, Input, PasswordInput, SegmentedControl, Stack, Text, TextInput } from '@mantine/core'
-import { okToast } from '../../lib/toast'
+import { Group, Input, PasswordInput, SegmentedControl, Stack, TextInput } from '@mantine/core'
+import { okToast } from '@/lib/toast'
 import { SettingsSection } from './SettingsSection'
-import { FieldAction } from '../../components/settings/FieldAction'
+import { FieldAction } from '@/components/settings/FieldAction'
 import { savedToast } from './sharedRecord'
-import { LazyOverlay } from '../../components/LazyOverlay'
-import { retryableLazy } from '../../lib/retryableLazy'
-import { ConnectionStatus, ConnectionTestDetail } from '../../components/ConnectionSettingsCardStatus'
-import { IconAdjustments } from '../../lib/icons'
-import { useSources } from '../../api/hooks'
+import { LazyOverlay } from '@/components/LazyOverlay'
+import { retryableLazy } from '@/lib/retryableLazy'
+import { ConnectionStatus, ConnectionTestDetail } from '@/components/ConnectionSettingsCardStatus'
+import { IconAdjustments } from '@/lib/icons'
+import { useSources } from '@/api/hooks'
 import {
   useSaveSuwayomiConnection, useSuwayomiConnection, useTestSuwayomiConnection, type SuwayomiAuthMode, type SuwayomiConnectionInput,
-} from '../../api/suwayomi'
+} from '@/api/suwayomi'
 const LazyManageSourcesModal = retryableLazy(() => import('./ManageSourcesModal').then((m) => ({ default: m.ManageSourcesModal })))
 
 export function SuwayomiCard() {
@@ -50,7 +52,7 @@ export function SuwayomiCard() {
         <Group align="flex-end" wrap="wrap" className="settings-field-row">
           <TextInput
             autoComplete="off" label={t`URL`} description={t`Include the subpath if Suwayomi runs under one.`}
-            placeholder="http://suwayomi:4567" value={url} onChange={(e) => setUrl(e.currentTarget.value)} style={{ flex: 2, minWidth: 220 }}
+            placeholder="http://suwayomi:4567" value={url} onChange={onVal(setUrl)} style={{ flex: 2, minWidth: 220 }}
           />
           <Input.Wrapper label={t`Sign-in`} style={{ flex: '1 1 340px' }}>
             <SegmentedControl
@@ -59,8 +61,7 @@ export function SuwayomiCard() {
             />
           </Input.Wrapper>
           <FieldAction>
-            <Button
-              variant="default" loading={test.isPending} disabled={!url.trim()}
+            <DefBtn loading={test.isPending} disabled={!url.trim()}
               onClick={() =>
                 test.mutate(input(), {
                   onSuccess: ({ version, sourceCount }) =>
@@ -72,22 +73,22 @@ export function SuwayomiCard() {
               }
             >
               <Trans>Test</Trans>
-            </Button>
+            </DefBtn>
           </FieldAction>
         </Group>
         {authMode !== 'none' && (
           <Group align="flex-end" wrap="wrap" className="settings-field-row">
-            <TextInput autoComplete="off" label={t`Username`} value={username} onChange={(e) => setUsername(e.currentTarget.value)} style={{ flex: 1, minWidth: 180 }} />
+            <TextInput autoComplete="off" label={t`Username`} value={username} onChange={onVal(setUsername)} style={{ flex: 1, minWidth: 180 }} />
             <PasswordInput
               autoComplete="new-password" label={t`Password`} placeholder={keepsPassword ? t`Saved. Leave empty to keep it.` : undefined}
               description={ saved?.passwordSet && !keepsPassword && password === '' ? t`A new URL clears the saved password, so enter it again.` : undefined }
-              value={password} onChange={(e) => setPassword(e.currentTarget.value)} style={{ flex: 1, minWidth: 180 }}
+              value={password} onChange={onVal(setPassword)} style={{ flex: 1, minWidth: 180 }}
             />
           </Group>
         )}
         {connected && <ConnectionTestDetail testKey="suwayomi" mt={0} />}
         <Group justify="space-between" wrap="wrap" className="suwayomi-sources-row">
-          <Text size="sm" c="var(--ink-3)">
+          <Muted>
             {connected && (
               <Plural
                 value={installed}
@@ -96,10 +97,10 @@ export function SuwayomiCard() {
                 other={`# Suwayomi sources, ${inUse} switched on.`}
               />
             )}
-          </Text>
-          <Button variant="default" size="xs" leftSection={<IconAdjustments size={16} />} disabled={!connected || dirty} onClick={() => setManaging(true)}>
+          </Muted>
+          <XsBtn leftSection={<IconAdjustments />} disabled={!connected || dirty} onClick={() => setManaging(true)}>
             <Trans>Manage sources</Trans>
-          </Button>
+          </XsBtn>
         </Group>
       </Stack>
       <LazyOverlay open={managing} onFailed={() => { LazyManageSourcesModal.reset(); setManaging(false) }}>

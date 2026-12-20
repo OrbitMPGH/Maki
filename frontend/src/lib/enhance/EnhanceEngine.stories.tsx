@@ -1,6 +1,5 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
+import { expect, wf, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { useEffect, useRef, useState } from 'react'
-import { expect, waitFor } from 'storybook/test'
 import { EnhanceError, loadEnhanceEngine, type EnhancePreset } from './index'
 import { spans, tileLimit } from './tiles'
 
@@ -84,7 +83,7 @@ type Story = StoryObj<typeof meta>
 const settled = async (el: HTMLElement) => {
   const root = el.querySelector<HTMLElement>('[data-state]')
   if (!root) throw new Error('demo did not render')
-  await waitFor(() => expect(root.dataset.state).not.toBe('loading'), { timeout: 60_000 })
+  await wf(() => expect(root.dataset.state).not.toBe('loading'), { timeout: 60_000 })
   return root
 }
 const pixels = (c: HTMLCanvasElement) => c.getContext('2d')!.getImageData(0, 0, c.width, c.height)

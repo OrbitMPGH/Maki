@@ -8,19 +8,19 @@ public class ChapterFileMeasureService(
     UpscaleQueue? upscaleQueue = null, ReaderArchiveCache? archives = null) {
     public const int BatchSize = 50;
     public const int SampleSize = 12;
-    private static readonly SemaphoreSlim Gate = new(1);
-    private static readonly DeferredCollect Collect = new(ReleaseMemory);
+    static readonly SemaphoreSlim Gate = new(1);
+    static readonly DeferredCollect Collect = new(ReleaseMemory);
     internal static void ReleaseMemory() {
         UpscaleDetector.ResetPools();
         NativeHeap.CollectAndTrim();
     }
 
-    internal TimeSpan DelayBetweenFiles { get; set; } = TimeSpan.FromMilliseconds(100);
-    internal TimeSpan QuietPoll { get; set; } = TimeSpan.FromSeconds(2);
+    internal TimeSpan DelayBetweenFiles { get; set; } = Ms(100);
+    internal TimeSpan QuietPoll { get; set; } = Secs(2);
     internal Action<string> DropCache { get; init; } = PageCache.DropAfterScan;
     internal Func<int> ResolveBrowserIdleMinutes { get; set; } = static () =>
         BrowserIdleShutdownJob.Resolve(Environment.GetEnvironmentVariable(BrowserIdleShutdownJob.IdleMinutesVariable));
-    internal TimeSpan UpscaleCheckBudget { get; set; } = TimeSpan.FromMinutes(10);
+    internal TimeSpan UpscaleCheckBudget { get; set; } = Mins(10);
     public async Task<bool> RunAsync(CancellationToken ct) {
         if (!await Gate.WaitAsync(0, ct)) return false;
         var measured = 0;
@@ -29,11 +29,10 @@ public class ChapterFileMeasureService(
         var headerBuffer = ArrayPool<byte>.Shared.Rent(ChapterFileMeasurer.HeaderBytes);
         Collect.Busy();
         try {
-            // A cursor, since a file missing from disk stays unmeasured and would head every batch.
+
             var lastId = 0;
             while (true) {
-                // A series still owed its import link is skipped: the link stage rewrites its ComicInfo,
-                // which on Windows cannot replace an archive open here. Its link triggers a pass.
+
                 var batch = await db.ChapterFiles.IgnoreQueryFilters().AsNoTracking()
                     .Where(f => f.MeasuredAtUtc == null && f.Id > lastId &&
                                 !db.Series.IgnoreQueryFilters().Any(s => s.Id == f.SeriesId && s.PendingImportLink != PendingImportLink.None))
@@ -60,8 +59,7 @@ public class ChapterFileMeasureService(
                     await WaitForQuietAsync(ct);
                     var (kind, group) = quality.ResolveProvenance(file, chapterByFile.GetValueOrDefault(file.Id));
                     try { quality.Stamp(file, path, kind, group, SampleSize, ct, headerBuffer); } finally { DropScanned(path); }
-                    // Matches nothing if a download re-pointed or measured the row, or page conversion
-                    // swapped its bytes, since it was read.
+
                     await db.ChapterFiles.IgnoreQueryFilters()
                         .Where(f => f.Id == file.Id && f.RelativePath == file.RelativePath && f.MeasuredAtUtc == null && f.Size == file.Size && f.OriginalImageFormat == file.OriginalImageFormat)
                         .ExecuteUpdateAsync(
@@ -73,7 +71,7 @@ public class ChapterFileMeasureService(
                     }
                     measured++;
                     if (chapterByFile.GetValueOrDefault(file.Id) is { } chapter &&
-                        chapter.SourceLinks.Select(l => l.SourceMapping).FirstOrDefault(m => string.Equals(m?.SourceName, file.SourceName, StringComparison.OrdinalIgnoreCase)) is { } mapping) {
+                        chapter.SourceLinks.Select(l => l.SourceMapping).FirstOrDefault(m => EqI(m?.SourceName, file.SourceName)) is { } mapping) {
                         await SourceQualitySamples.RecordAsync(db, mapping, chapter.Id, SourceQualityOrigin.Library,
                             file.PageCount, file.MedianWidth, file.MedianHeight, file.QualitySize, file.QualityImageFormat, file.DateAdded,
                             CancellationToken.None);
@@ -99,7 +97,7 @@ public class ChapterFileMeasureService(
         return true;
     }
 
-    private async Task<int> CheckUpscaleAsync(CancellationToken ct) {
+    async Task<int> CheckUpscaleAsync(CancellationToken ct) {
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var done = 0;
         var lastId = 0;
@@ -117,14 +115,13 @@ public class ChapterFileMeasureService(
             foreach (var file in batch) {
                 ct.ThrowIfCancellationRequested();
                 if (clock.Elapsed >= UpscaleCheckBudget) break;
-                // Page conversion may have swapped the bytes since the batch was read; the check must
-                // never read Maki's own re-encode as the copy that was acquired.
+
                 if (!await UnchangedAsync(file, ct)) continue;
                 var path = roots.TryGetValue(file.SeriesId, out var root) ? LibraryPaths.Resolve(root, file.RelativePath) : null;
                 if (path is null) continue;
                 var reads = file.OriginalImageFormat is null && UpscaleDetector.Judges(file.MedianWidth);
                 if (reads) {
-                    // Waiting is not checking: the budget bounds the reads, not the time other work holds them off.
+
                     clock.Stop();
                     await WaitForQuietAsync(ct);
                     clock.Start();
@@ -139,7 +136,7 @@ public class ChapterFileMeasureService(
         return done;
     }
 
-    private bool BrowserBlocking => browsers is { Running: > 0 } && ResolveBrowserIdleMinutes() > 0;
+    bool BrowserBlocking => browsers is { Running: > 0 } && ResolveBrowserIdleMinutes() > 0;
     internal async Task WaitForQuietAsync(CancellationToken ct) {
         while (buildGate is { IsIdle: false } || BrowserBlocking ||
                upscaleQueue is { HasForegroundWork: true } or { HasBackground: true } or { IsWorking: true })
@@ -147,17 +144,17 @@ public class ChapterFileMeasureService(
             else await Task.Delay(QuietPoll, ct);
     }
 
-    private void DropScanned(string path) {
+    void DropScanned(string path) {
         if (archives?.ReadWithin(path, PageConversionService.ReadingQuiet) != true) DropCache(path);
     }
 
-    private Task<bool> UnchangedAsync(ChapterFile file, CancellationToken ct) =>
+    Task<bool> UnchangedAsync(ChapterFile file, CancellationToken ct) =>
         db.ChapterFiles.IgnoreQueryFilters().AnyAsync(f =>
             f.Id == file.Id && f.RelativePath == file.RelativePath && f.MeasuredAtUtc == file.MeasuredAtUtc &&
             f.Size == file.Size && f.OriginalImageFormat == file.OriginalImageFormat && f.UpscaleCheckedAtUtc == null, ct);
-    private async Task<bool> SaveUpscaleAsync(ChapterFile file) {
+    async Task<bool> SaveUpscaleAsync(ChapterFile file) {
         await using var transaction = await db.Database.BeginTransactionAsync(CancellationToken.None);
-        // Matches nothing if a download, an upgrade or page conversion put new bytes under the row.
+
         var updated = await db.ChapterFiles.IgnoreQueryFilters()
             .Where(f => f.Id == file.Id && f.RelativePath == file.RelativePath && f.MeasuredAtUtc == file.MeasuredAtUtc && f.Size == file.Size &&
                         f.OriginalImageFormat == file.OriginalImageFormat && f.UpscaleCheckedAtUtc == null)
@@ -180,7 +177,7 @@ public class ChapterFileMeasureService(
         return true;
     }
 
-    private async Task<List<int>> OwnSamplesAsync(ChapterFile file, List<int> chapterIds) {
+    async Task<List<int>> OwnSamplesAsync(ChapterFile file, List<int> chapterIds) {
         if (chapterIds.Count == 0 || file.PageCount is not { } pages || file.MedianWidth is not { } width ||
             file.MedianHeight is not { } height)
             return [];
@@ -190,7 +187,7 @@ public class ChapterFileMeasureService(
                         s.MedianHeight == height && s.SizeBytes == size)
             .Join(db.SourceMappings.IgnoreQueryFilters(), s => s.SourceMappingId, m => m.Id, (s, m) => new { s.Id, m.SourceName })
             .ToListAsync(CancellationToken.None);
-        return [.. candidates.Where(c => string.Equals(c.SourceName, file.SourceName, StringComparison.OrdinalIgnoreCase))
+        return [.. candidates.Where(c => EqI(c.SourceName, file.SourceName))
             .Select(c => c.Id)];
     }
 

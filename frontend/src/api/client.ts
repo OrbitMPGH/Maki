@@ -1,8 +1,8 @@
 import { i18n } from '@lingui/core'
 import { t } from '@lingui/core/macro'
-import { OFFLINE_CODE, OFFLINE_HEADER, QUEUED_HEADER } from '../pwa/contract'
-import { isUnreachable } from '../sw/net'
-import { getConnectivity, onConnectivityChange, setConnectivity } from '../lib/connectivity'
+import { OFFLINE_CODE, OFFLINE_HEADER, QUEUED_HEADER } from '@/pwa/contract'
+import { isUnreachable } from '@/sw/net'
+import { getConnectivity, onConnectivityChange, setConnectivity } from '@/lib/connectivity'
 
 export interface InitializeInfo {
   apiRoot: string; setupNeeded: boolean; signInCovers: boolean;

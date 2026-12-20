@@ -1,19 +1,20 @@
+import { Muted, DefBtn, SubtleIcon, XsBtn } from '@/components/ui/Text'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ActionIcon, Button, Group, Stack, Text, VisuallyHidden } from '@mantine/core'
+import { Button, Group, Stack, Text, VisuallyHidden } from '@mantine/core'
 import { useMediaQuery } from '@mantine/hooks'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { plural, t as now } from '@lingui/core/macro'
-import { IconArrowBackUp, IconKeyboard, IconPlus, IconX } from '../../lib/icons'
-import { notifications, errToast } from '../../lib/toast'
+import { IconArrowBackUp, IconKeyboard, IconPlus, IconX } from '@/lib/icons'
+import { notifications, errToast } from '@/lib/toast'
 import {
   actionLabel, assignKeys, comboForAction, comboFromEvent, defaultKeys, holdersOf, isReadingArrow, isSideArrow, MAX_KEYS_PER_ACTION,
   resolveBindings, SHORTCUT_ACTIONS, SHORTCUT_GROUP_LABELS, SHORTCUT_GROUPS, toOverrides, useSaveShortcutSettings, useShortcutSettings,
   type ShortcutActionId, type ShortcutBindings,
-} from '../../lib/shortcuts'
-import { useFormatCombo } from '../../lib/shortcutLabels'
-import { twoColumns } from '../../lib/columns'
-import { formatList } from '../../format'
-import { SettingsSection } from '../../pages/settings/SettingsSection'
+} from '@/lib/shortcuts'
+import { useFormatCombo } from '@/lib/shortcutLabels'
+import { twoColumns } from '@/lib/columns'
+import { formatList } from '@/format'
+import { SettingsSection } from '@/pages/settings/SettingsSection'
 import { MODAL_SIZE } from '../ui/modalSizes'
 import { SettingsGroupTitle } from './SettingsGroupTitle'
 import { Tooltip } from '../ui/Tooltip'
@@ -167,22 +168,20 @@ export function KeyboardShortcutsSection() {
                   />
                 ) : (
                   <Tooltip label={full ? atMost : t`Add a key`} position="left">
-                    <ActionIcon
-                      variant="subtle" color="var(--neutral)" size="md" data-shortcut-add disabled={!loaded} data-disabled={full || undefined} aria-disabled={full || undefined}
+                    <SubtleIcon size="md" data-shortcut-add disabled={!loaded} data-disabled={full || undefined} aria-disabled={full || undefined}
                       onClick={() => { if (!full) setRecording(action.id) }} aria-label={full ? t`${name} already has the most keys it can take` : t`Add a key to ${name}`}
                     >
-                      <IconPlus size={16} />
-                    </ActionIcon>
+                      <IconPlus />
+                    </SubtleIcon>
                   </Tooltip>
                 )}
                 <span className="shortcut-reset">
                   {!isDefault && (
                     <Tooltip label={t`Back to the default`} position="left">
-                      <ActionIcon
-                        variant="subtle" color="var(--neutral)" size="md" disabled={!loaded} onClick={() => resetRow(action.id)} aria-label={t`Reset ${name} to its default keys`}
+                      <SubtleIcon size="md" disabled={!loaded} onClick={() => resetRow(action.id)} aria-label={t`Reset ${name} to its default keys`}
                       >
-                        <IconArrowBackUp size={16} />
-                      </ActionIcon>
+                        <IconArrowBackUp />
+                      </SubtleIcon>
                     </Tooltip>
                   )}
                 </span>
@@ -202,7 +201,7 @@ export function KeyboardShortcutsSection() {
       {isError && !data ? (
         <Group gap="sm" justify="space-between">
           <Text size="sm" c="var(--danger-fg)"><Trans>Couldn't load your shortcuts.</Trans></Text>
-          <Button size="xs" variant="default" loading={isFetching} onClick={() => void refetch()}><Trans>Try again</Trans></Button>
+          <XsBtn loading={isFetching} onClick={() => void refetch()}><Trans>Try again</Trans></XsBtn>
         </Group>
       ) : (
         <Group justify="space-between" wrap="wrap" gap="md">
@@ -216,11 +215,11 @@ export function KeyboardShortcutsSection() {
                 />
               )}
             </SettingsGroupTitle>
-            {customised.length > 0 && customised.length <= 3 && (<Text size="sm" c="var(--ink-3)"> {formatList(customised.map((action) => i18n._(action.label)))} </Text>)}
+            {customised.length > 0 && customised.length <= 3 && (<Muted> {formatList(customised.map((action) => i18n._(action.label)))} </Muted>)}
           </Stack>
-          <Button variant="default" leftSection={<IconKeyboard size={16} />} disabled={!loaded} onClick={() => setOpen(true)} style={{ flexShrink: 0 }}>
+          <DefBtn leftSection={<IconKeyboard />} disabled={!loaded} onClick={() => setOpen(true)} style={{ flexShrink: 0 }}>
             <Trans>Edit shortcuts</Trans>
-          </Button>
+          </DefBtn>
         </Group>
       )}
       <FormModal opened={open} onClose={close} size={MODAL_SIZE.xwide} fullScreen={phone} closeOnEscape={recording === null} title={t`Keyboard shortcuts`} gap={false} status={

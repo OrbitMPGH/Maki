@@ -3,7 +3,7 @@ namespace Maki.Sources.Common;
 internal static class CancellableBrowserCall {
     public static async Task<T> RunAsync<T>(Func<Task> closePage, Func<Task<T>> action, CancellationToken ct) {
         ct.ThrowIfCancellationRequested();
-        // Dedicated TCS ensures closePage() runs before the call unblocks (WaitAsync runs LIFO).
+
         var cancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         using var registration = ct.Register(() => {
             try { _ = closePage(); } finally { cancelled.TrySetResult(); }

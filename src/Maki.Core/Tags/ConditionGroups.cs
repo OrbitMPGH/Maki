@@ -1,10 +1,10 @@
 namespace Maki.Core.Tags;
 
 public static class ConditionGroups {
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     public const int MaxGroups = 10;
     public static IReadOnlyList<IReadOnlyList<AutoTagCondition>> Parse(string? json) {
-        if (string.IsNullOrWhiteSpace(json)) return [];
+        if (Blank(json)) return [];
         try {
             using var document = JsonDocument.Parse(json);
             var root = document.RootElement;
@@ -18,7 +18,7 @@ public static class ConditionGroups {
         } catch (JsonException) { return []; }
     }
 
-    private static List<AutoTagCondition> Conditions(JsonElement array) =>
+    static List<AutoTagCondition> Conditions(JsonElement array) =>
         array.ValueKind != JsonValueKind.Array
             ? []
             : array.Deserialize<List<AutoTagCondition>>(Json)?
@@ -31,7 +31,7 @@ public static class ConditionGroups {
     public static IReadOnlyList<IReadOnlyList<AutoTagCondition>>? Normalize(IEnumerable<IEnumerable<AutoTagCondition?>?>? groups, IReadOnlyCollection<string> fields) {
         var result = new List<IReadOnlyList<AutoTagCondition>>();
         foreach (var group in groups ?? []) {
-            var conditions = new List<AutoTagCondition>();
+            List<AutoTagCondition> conditions = [];
             foreach (var condition in group ?? []) {
                 if (AutoTagRules.NormalizeOne(condition, fields) is not { } normalized) return null;
                 if (!conditions.Contains(normalized)) conditions.Add(normalized);

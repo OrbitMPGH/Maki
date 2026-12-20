@@ -1,15 +1,16 @@
+import { Muted, Hint, XsBtn } from '@/components/ui/Text'
 import { useEffect, useRef } from 'react'
-import { Button, Group, Progress, Stack, Text } from '@mantine/core'
-import { notifications } from '../lib/toast'
+import { Group, Progress, Stack, Text } from '@mantine/core'
+import { notifications } from '@/lib/toast'
 import { useQueryClient } from '@tanstack/react-query'
-import { IconCheck } from '../lib/icons'
+import { IconCheck } from '@/lib/icons'
 import { Trans } from '@lingui/react/macro'
-import { DUMP_PROGRESS_KEY, useDumpProgress, useRefreshMetadataDump, type DumpProgress, type MetadataSettings } from '../api/hooks'
-import { useHubEvent } from '../api/signalr'
-import { formatBytes, formatPercent, formatReadingTime } from '../format'
+import { DUMP_PROGRESS_KEY, useDumpProgress, useRefreshMetadataDump, type DumpProgress, type MetadataSettings } from '@/api/hooks'
+import { useHubEvent } from '@/api/signalr'
+import { formatBytes, formatPercent, formatReadingTime } from '@/format'
 import { msg, t as now } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
-import { useLabel } from '../i18n-context'
+import { useLabel } from '@/i18n-context'
 
 const TOAST_ID = 'mangabaka-dump'
 
@@ -46,10 +47,10 @@ export function DumpProgressBar({ progress }: { progress: DumpProgress }) {
     <Stack gap={6}>
       <Group justify="space-between" gap="xs" wrap="nowrap">
         <Text size="sm" fw={500}> {phaseLabel} </Text>
-        {percent !== null && (<Text size="sm" c="var(--ink-3)"> {formatPercent(percent / 100)} </Text>)}
+        {percent !== null && (<Muted> {formatPercent(percent / 100)} </Muted>)}
       </Group>
       {percent === null ? (<Progress.Root data-indeterminate="" role="progressbar" aria-label={phaseLabel}><Progress.Section value={0} withAria={false} /></Progress.Root>) : (<Progress value={percent} aria-label={phaseLabel} />)}
-      <Text size="xs" c="var(--ink-3)"> {dumpDetail(progress)} </Text>
+      <Hint> {dumpDetail(progress)} </Hint>
     </Stack>
   )
 }
@@ -57,13 +58,13 @@ export function DumpProgressBar({ progress }: { progress: DumpProgress }) {
 export function MetadataDumpStatus({ metadata, progress }:  { metadata: MetadataSettings | undefined; progress: DumpProgress | undefined }) {
   const refresh = useRefreshMetadataDump()
   const queryClient = useQueryClient()
-  if (metadata?.dumpPresent) { return <Group gap={6} wrap="nowrap"><IconCheck size={16} color="var(--ok)" /><Text size="sm"><Trans>Metadata database ready</Trans></Text></Group> }
+  if (metadata?.dumpPresent) { return <Group gap={6} wrap="nowrap"><IconCheck color="var(--ok)" /><Text size="sm"><Trans>Metadata database ready</Trans></Text></Group> }
   if (progress?.running) return <DumpProgressBar progress={progress} />
   const retry = () => refresh.mutate(undefined, { onSuccess: () => void queryClient.invalidateQueries({ queryKey: DUMP_PROGRESS_KEY }) })
   return (
     <Stack gap="xs" align="flex-start">
-      {progress?.lastError ? (<Text size="sm" c="var(--danger)"><Trans>The download failed: {progress.lastError}</Trans></Text>) : (<Text size="sm" c="var(--ink-3)"><Trans>The download has not started yet.</Trans></Text>)}
-      <Button variant="default" size="xs" loading={refresh.isPending} onClick={retry}>{progress?.lastError ? <Trans>Try again</Trans> : <Trans>Start now</Trans>}</Button>
+      {progress?.lastError ? (<Text size="sm" c="var(--danger)"><Trans>The download failed: {progress.lastError}</Trans></Text>) : (<Muted><Trans>The download has not started yet.</Trans></Muted>)}
+      <XsBtn loading={refresh.isPending} onClick={retry}>{progress?.lastError ? <Trans>Try again</Trans> : <Trans>Start now</Trans>}</XsBtn>
     </Stack>
   )
 }

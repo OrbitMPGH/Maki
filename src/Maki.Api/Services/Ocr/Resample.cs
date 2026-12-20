@@ -4,10 +4,9 @@ using System.Runtime.Intrinsics.X86;
 
 namespace Maki.Api.Services.Ocr;
 
-// Pillow-compatible bilinear resize (widening triangle filter on shrink) using a sliding row ring buffer.
 internal static class Resample {
-    private static readonly float[] RecognitionLut = BuildRecognitionLut();
-    private static float[] BuildRecognitionLut() {
+    static readonly float[] RecognitionLut = BuildRecognitionLut();
+    static float[] BuildRecognitionLut() {
         var lut = new float[256];
         for (var i = 0; i < 256; i++) lut[i] = i / 127.5f - 1f;
         return lut;
@@ -21,7 +20,6 @@ internal static class Resample {
         ResizeCore(source, width, height, newWidth, newHeight, newWidth, destination, lut0, lut1, lut2, scratch);
     }
 
-    // Caller must zero any right-padding beyond newWidth.
     public static void ResizeToRecognitionTensor(
         ReadOnlySpan<byte> source, int width, int height, int newWidth, int newHeight, int strideWidth,
         Span<float> destination, ResampleScratch scratch) {
@@ -29,7 +27,7 @@ internal static class Resample {
         ResizeCore(source, width, height, newWidth, newHeight, strideWidth, destination, RecognitionLut, RecognitionLut, RecognitionLut, scratch);
     }
 
-    private static void ResizeCore(
+    static void ResizeCore(
         ReadOnlySpan<byte> source, int width, int height, int newWidth, int newHeight, int strideWidth,
         Span<float> destination, float[] lut0, float[] lut1, float[] lut2, ResampleScratch scratch) {
         var maxWindow = Prepare(width, height, newWidth, newHeight, scratch);
@@ -47,7 +45,7 @@ internal static class Resample {
         }
     }
 
-    private static void ValidateBuffers(int sourceLength, int width, int height, int newWidth, int newHeight, int strideWidth, int destinationLength) {
+    static void ValidateBuffers(int sourceLength, int width, int height, int newWidth, int newHeight, int strideWidth, int destinationLength) {
         if (width <= 0 || height <= 0 || newWidth <= 0 || newHeight <= 0 || strideWidth < newWidth)
             throw new ArgumentOutOfRangeException(nameof(width));
         if (sourceLength < checked(width * height * 3))
@@ -56,7 +54,7 @@ internal static class Resample {
             throw new ArgumentException("Destination buffer is smaller than 3 * newHeight * strideWidth.", nameof(destinationLength));
     }
 
-    private static void WriteNormalizedBgrRow(
+    static void WriteNormalizedBgrRow(
         ReadOnlySpan<float> acc, int width, Span<float> bDst, Span<float> gDst, Span<float> rDst,
         float[] lutB, float[] lutG, float[] lutR) {
         ref var accRef = ref MemoryMarshal.GetReference(acc);
@@ -83,7 +81,7 @@ internal static class Resample {
                     var r = Unsafe.Add(ref idxRef, o);
                     var g = Unsafe.Add(ref idxRef, o + 1);
                     var b = Unsafe.Add(ref idxRef, o + 2);
-                    // acc holds weighted sums of finite bytes with normalized weights, so indices stay in [0, 255].
+
                     Debug.Assert((uint)r < 256u && (uint)g < 256u && (uint)b < 256u);
                     Unsafe.Add(ref rRef, dx) = Unsafe.Add(ref lutRRef, r);
                     Unsafe.Add(ref gRef, dx) = Unsafe.Add(ref lutGRef, g);
@@ -114,16 +112,16 @@ internal static class Resample {
         }
         for (; x < width; x++) {
             var px = x * 3;
-            var r = (int)Math.Clamp(MathF.Round(Unsafe.Add(ref accRef, px)), 0f, 255f);
-            var g = (int)Math.Clamp(MathF.Round(Unsafe.Add(ref accRef, px + 1)), 0f, 255f);
-            var b = (int)Math.Clamp(MathF.Round(Unsafe.Add(ref accRef, px + 2)), 0f, 255f);
+            var r = (int)Clamp(MathF.Round(Unsafe.Add(ref accRef, px)), 0f, 255f);
+            var g = (int)Clamp(MathF.Round(Unsafe.Add(ref accRef, px + 1)), 0f, 255f);
+            var b = (int)Clamp(MathF.Round(Unsafe.Add(ref accRef, px + 2)), 0f, 255f);
             Unsafe.Add(ref bRef, x) = Unsafe.Add(ref lutBRef, b);
             Unsafe.Add(ref gRef, x) = Unsafe.Add(ref lutGRef, g);
             Unsafe.Add(ref rRef, x) = Unsafe.Add(ref lutRRef, r);
         }
     }
 
-    private static void AccumulateVerticalRow(ReadOnlySpan<byte> source, int width, int newWidth, int y, int maxWindow, ResampleScratch scratch, Span<float> acc) {
+    static void AccumulateVerticalRow(ReadOnlySpan<byte> source, int width, int newWidth, int y, int maxWindow, ResampleScratch scratch, Span<float> acc) {
         var rowStride = newWidth * 3;
         var rowStart = scratch.RowStarts[y];
         var rowCount = scratch.RowCounts[y];
@@ -141,7 +139,7 @@ internal static class Resample {
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static void ScaleRow(ref float src, ref float dst, int count, float weight) {
+    static void ScaleRow(ref float src, ref float dst, int count, float weight) {
         var i = 0;
         if (Vector256.IsHardwareAccelerated && count >= 8) {
             var vw = Vector256.Create(weight);
@@ -162,7 +160,7 @@ internal static class Resample {
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static void AccumulateRow(ref float src, ref float dst, int count, float weight) {
+    static void AccumulateRow(ref float src, ref float dst, int count, float weight) {
         var i = 0;
         if (Vector256.IsHardwareAccelerated && count >= 8) {
             var vw = Vector256.Create(weight);
@@ -182,14 +180,14 @@ internal static class Resample {
         for (; i < count; i++) Unsafe.Add(ref dst, i) += Unsafe.Add(ref src, i) * weight;
     }
 
-    private static int Prepare(int width, int height, int newWidth, int newHeight, ResampleScratch scratch) {
+    static int Prepare(int width, int height, int newWidth, int newHeight, ResampleScratch scratch) {
         BuildCoefficients(width, newWidth, ref scratch.ColStarts, ref scratch.ColCounts, ref scratch.ColOffsets, ref scratch.ColWeights);
         var maxWindow = BuildCoefficients(height, newHeight, ref scratch.RowStarts, ref scratch.RowCounts, ref scratch.RowOffsets, ref scratch.RowWeights);
         scratch.PrepareRing(maxWindow, newWidth * 3);
         return maxWindow;
     }
 
-    private static void EnsureRows(
+    static void EnsureRows(
         ReadOnlySpan<byte> source, int srcWidth, int newWidth, int rowStart, int rowCount, int maxWindow, ResampleScratch scratch) {
         var rowStride = newWidth * 3;
         var slotRow = scratch.SlotRow;
@@ -240,34 +238,34 @@ internal static class Resample {
         }
     }
 
-    private static int BuildCoefficients(int size, int newSize, ref int[] starts, ref int[] counts, ref int[] offsets, ref float[] weights) {
+    static int BuildCoefficients(int size, int newSize, ref int[] starts, ref int[] counts, ref int[] offsets, ref float[] weights) {
         EnsureCapacity(ref starts, newSize);
         EnsureCapacity(ref counts, newSize);
         EnsureCapacity(ref offsets, newSize);
         var scale = (double)size / newSize;
-        var filterScale = Math.Max(scale, 1.0);
+        var filterScale = Max(scale, 1.0);
         var support = filterScale;
-        var estimatedWeights = (int)Math.Min((long)newSize * Math.Max(2L, (long)Math.Ceiling(2.0 * support) + 2L), 1 << 24);
+        var estimatedWeights = (int)Min((long)newSize * Max(2L, (long)Ceiling(2.0 * support) + 2L), 1 << 24);
         if (weights.Length < estimatedWeights) weights = new float[estimatedWeights];
         var writePos = 0;
         var maxCount = 1;
         for (var i = 0; i < newSize; i++) {
             var centre = (i + 0.5) * scale;
-            var start = Math.Max((int)(centre - support + 0.5), 0);
-            var end = Math.Min((int)(centre + support + 0.5), size);
+            var start = Max((int)(centre - support + 0.5), 0);
+            var end = Min((int)(centre + support + 0.5), size);
             var span = end - start;
-            var count = Math.Max(1, span);
-            if (writePos + count > weights.Length) Array.Resize(ref weights, Math.Max(writePos + count, weights.Length * 2));
+            var count = Max(1, span);
+            if (writePos + count > weights.Length) Array.Resize(ref weights, Max(writePos + count, weights.Length * 2));
             double total = 0;
             for (var k = 0; k < span; k++) {
-                var distance = Math.Abs((start + k - centre + 0.5) / filterScale);
+                var distance = Abs((start + k - centre + 0.5) / filterScale);
                 var weight = distance < 1 ? 1 - distance : 0;
                 weights[writePos + k] = (float)weight;
                 total += weight;
             }
             if (total > 0) for (var k = 0; k < count; k++) weights[writePos + k] = (float)(weights[writePos + k] / total);
             else {
-                start = Math.Min(start, size - 1);
+                start = Min(start, size - 1);
                 count = 1;
                 weights[writePos] = 1f;
             }
@@ -280,21 +278,20 @@ internal static class Resample {
         return maxCount;
     }
 
-    private static void EnsureCapacity<T>(ref T[] array, int required) {
-        if (array.Length < required) array = new T[Math.Max(required, array.Length == 0 ? 64 : array.Length * 2)];
+    static void EnsureCapacity<T>(ref T[] array, int required) {
+        if (array.Length < required) array = new T[Max(required, array.Length == 0 ? 64 : array.Length * 2)];
     }
 }
 
-// Reusable scratch buffers for Resample, owned behind PageTextReader's gate.
 internal sealed class ResampleScratch {
-    private const int MaxRetainedRingFloats = 256 * 1024;
-    private const int MaxRetainedWeights = 64 * 1024;
-    private const int MaxRetainedAxisEntries = 8192;
+    const int MaxRetainedRingFloats = 256 * 1024;
+    const int MaxRetainedWeights = 64 * 1024;
+    const int MaxRetainedAxisEntries = 8192;
     public int[] ColStarts = [], ColCounts = [], ColOffsets = [], RowStarts = [], RowCounts = [], RowOffsets = [], SlotRow = [];
     public float[] ColWeights = [], RowWeights = [], RowRing = [];
-    private float[] _verticalAcc = [];
-    private float[]? _detLut0, _detLut1, _detLut2;
-    private (float M0, float M1, float M2, float S0, float S1, float S2) _detLutParams;
+    float[] _verticalAcc = [];
+    float[]? _detLut0, _detLut1, _detLut2;
+    (float M0, float M1, float M2, float S0, float S1, float S2) _detLutParams;
     public (float[] Lut0, float[] Lut1, float[] Lut2) GetDetectionLuts(float m0, float m1, float m2, float s0, float s1, float s2) {
         var key = (m0, m1, m2, s0, s1, s2);
         if (_detLut0 is null || _detLut1 is null || _detLut2 is null || _detLutParams != key) {

@@ -1,8 +1,8 @@
 import { useLingui } from '@lingui/react/macro'
 import { msg } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
-import { useLabel } from '../../i18n-context'
-import { gpuDisplayName, type UpscaleGpu, type UpscaleGpuKind } from '../../api/upscaling'
+import { useLabel } from '@/i18n-context'
+import { gpuDisplayName, type UpscaleGpu, type UpscaleGpuKind } from '@/api/upscaling'
 
 export const NOTICES_URL = 'https://github.com/OrbitMPGH/Maki/blob/main/THIRD_PARTY_NOTICES.md'
 export const DEFAULT_MODEL = 'maki-2x'

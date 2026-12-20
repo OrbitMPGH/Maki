@@ -1,9 +1,7 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor } from 'storybook/test'
-import { getJson } from '../../../.storybook/mocks/api'
-import { chapters } from '../../../.storybook/mocks/entry/fixtures'
-import { noRole, route, type Scope } from '../../../.storybook/storyHelpers'
-import type { ReaderManifest } from '../../api/reader'
+import { getJson } from '@sb/mocks/api'
+import { chapters } from '@sb/mocks/entry/fixtures'
+import { expect, noRole, route, wf, type Meta, type Scope, type StoryObj } from '@sb/storyHelpers'
+import type { ReaderManifest } from '@/api/reader'
 import ReaderPage from './ReaderPage'
 
 const meta = { component: ReaderPage, tags: ['ai-generated'], parameters: { layout: 'fullscreen', ...route('/read/:chapterId', ['/read/1132']) } } satisfies Meta<typeof ReaderPage>
@@ -14,7 +12,7 @@ type Pt = { x: number; y: number }
 const withPrefs = (prefs: Partial<ReaderManifest['prefs']>) => getJson('/reader/chapter/:id', { ...chapters[1132], prefs: { ...chapters[1132].prefs, ...prefs } })
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms))
 const pName = (n: number) => `Chapter 132 - page ${n}`
-const seeP = (c: Scope, n: number) => waitFor(() => expect(c.getByRole('img', { name: pName(n) })).toBeVisible())
+const seeP = (c: Scope, n: number) => wf(() => expect(c.getByRole('img', { name: pName(n) })).toBeVisible())
 const noP = (c: Scope, n: number) => noRole(c, 'img', pName(n))
 const spread = (c: Pt, d: number): [Pt, Pt] => [{ x: c.x - d, y: c.y }, { x: c.x + d, y: c.y }]
 const fire = (el: HTMLElement, type: string, id: number, p: Pt, pointerType = 'touch') =>
@@ -42,7 +40,7 @@ async function readySurface(c: Scope, el: HTMLElement, page = 6) {
   await c.findByRole('img', { name: pName(page) })
   const surface = el.querySelector<HTMLElement>('.reader-surface')
   if (!surface) throw new Error('The reader surface did not render')
-  await waitFor(() => expect(surface).toHaveAttribute('data-gestures', 'paged'))
+  await wf(() => expect(surface).toHaveAttribute('data-gestures', 'paged'))
   const box = surface.getBoundingClientRect()
   return { surface, centre: { x: box.left + box.width / 2, y: box.top + box.height / 2 }, box }
 }
@@ -76,8 +74,8 @@ export const SwipeFollowThroughAndSnapBack: Story = {
       await expect(s).toHaveAttribute('data-swiping', 'true')
       await expect(content.style.translate).not.toBe('')
       fire(s, 'pointerup', 1, { x: m.x + 22, y: m.y })
-      await waitFor(() => expect(content.style.translate).toBe(''))
-      await waitFor(() => expect(s).not.toHaveAttribute('data-swiping'))
+      await wf(() => expect(content.style.translate).toBe(''))
+      await wf(() => expect(s).not.toHaveAttribute('data-swiping'))
       await expect(c.getByRole('img', { name: pName(6) })).toBeVisible()
     } finally { window.matchMedia = realMatchMedia }
   },
@@ -97,20 +95,20 @@ export const PinchZoomsAndPans: Story = {
     const { surface: s, centre: m } = await readySurface(c, el)
     const content = el.querySelector<HTMLElement>('.reader-paged')!
     pinch(s, m, 40, 100)
-    await waitFor(() => expect(content.style.transform).toBe('scale(2.5)'))
-    await waitFor(() => expect(s).toHaveAttribute('data-zoomed', 'true'))
+    await wf(() => expect(content.style.transform).toBe('scale(2.5)'))
+    await wf(() => expect(s).toHaveAttribute('data-zoomed', 'true'))
     await seeP(c, 6)
     const left = s.scrollLeft
     drag(s, { x: m.x + 60, y: m.y }, { x: m.x - 60, y: m.y })
-    await waitFor(() => expect(s.scrollLeft).toBeGreaterThan(left + 60))
+    await wf(() => expect(s.scrollLeft).toBeGreaterThan(left + 60))
     await pause(300)
     await seeP(c, 6)
     for (let tap = 0; tap < 2; tap++) {
       fire(s, 'pointerdown', 1, m); fire(s, 'pointerup', 1, m)
       s.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX: m.x, clientY: m.y }))
     }
-    await waitFor(() => expect(content.style.transform).toBe(''))
-    await waitFor(() => expect(s).not.toHaveAttribute('data-zoomed'))
+    await wf(() => expect(content.style.transform).toBe(''))
+    await wf(() => expect(s).not.toHaveAttribute('data-zoomed'))
   },
 }
 
@@ -132,24 +130,24 @@ export const PinchZoomsTheStrip: Story = {
     await c.findByRole('img', { name: 'Chapter 40 - page 1' })
     const s = el.querySelector<HTMLElement>('.reader-surface')!
     const strip = el.querySelector<HTMLElement>('.reader-continuous')!
-    await waitFor(() => expect(s).toHaveAttribute('data-pinch', 'true'))
+    await wf(() => expect(s).toHaveAttribute('data-pinch', 'true'))
     await expect(s).toHaveAttribute('data-scroll', 'vertical')
     const b = s.getBoundingClientRect()
     const m = { x: b.left + b.width / 2, y: b.top + b.height / 2 }
     await expect(stripPinch(s, m, 40, 80)).toEqual({ left: s.scrollLeft, top: s.scrollTop })
-    await waitFor(() => expect(strip.style.transform).toBe('scale(2)'))
-    await waitFor(() => expect(s).toHaveAttribute('data-zoomed', 'true'))
+    await wf(() => expect(strip.style.transform).toBe('scale(2)'))
+    await wf(() => expect(s).toHaveAttribute('data-zoomed', 'true'))
     await expect(s).not.toHaveAttribute('data-scroll')
-    await waitFor(() => expect(s.scrollWidth).toBeGreaterThan(s.clientWidth * 1.5))
-    await waitFor(() => expect(s.scrollLeft).toBeGreaterThan(0))
+    await wf(() => expect(s.scrollWidth).toBeGreaterThan(s.clientWidth * 1.5))
+    await wf(() => expect(s.scrollLeft).toBeGreaterThan(0))
     stripPinch(s, m, 80, 41)
-    await waitFor(() => expect(strip.style.transform).toBe(''))
-    await waitFor(() => expect(s).toHaveAttribute('data-scroll', 'vertical'))
+    await wf(() => expect(strip.style.transform).toBe(''))
+    await wf(() => expect(s).toHaveAttribute('data-scroll', 'vertical'))
     await expect(s.scrollLeft).toBe(0)
     stripPinch(s, m, 40, 60)
-    await waitFor(() => expect(strip.style.transform).toBe('scale(1.5)'));(await c.findByRole('button', { name: 'Reset zoom', hidden: true })).click()
-    await waitFor(() => expect(strip.style.transform).toBe(''))
-    await waitFor(() => expect(s).not.toHaveAttribute('data-zoomed'))
+    await wf(() => expect(strip.style.transform).toBe('scale(1.5)'));(await c.findByRole('button', { name: 'Reset zoom', hidden: true })).click()
+    await wf(() => expect(strip.style.transform).toBe(''))
+    await wf(() => expect(s).not.toHaveAttribute('data-zoomed'))
   },
 }
 export const KindleTapZones: Story = {
@@ -162,20 +160,20 @@ export const KindleTapZones: Story = {
     drag(s, { x: box.left + box.width * 0.4, y: box.top + box.height * 0.6 }, { x: box.left + box.width * 0.7, y: box.top + box.height * 0.6 }, 'mouse')
     await pause(300); await noP(c, 7)
     await tap(0.5, 0.1)
-    await waitFor(() => expect(el.querySelector('.reader-bar-bottom')).toHaveAttribute('data-visible', 'true'))
+    await wf(() => expect(el.querySelector('.reader-bar-bottom')).toHaveAttribute('data-visible', 'true'))
   },
 }
 export const FitWidthScrollsFirst: Story = {
   parameters: { msw: [withPrefs({ fit: 'width' })] },
   play: async ({ canvas: c, canvasElement: el }) => {
     const { surface: s, centre: m } = await readySurface(c, el)
-    await waitFor(() => expect(s.scrollHeight).toBeGreaterThan(s.clientHeight * 1.5))
+    await wf(() => expect(s.scrollHeight).toBeGreaterThan(s.clientHeight * 1.5))
     drag(s, { x: m.x, y: m.y + 100 }, { x: m.x, y: m.y - 100 })
-    await waitFor(() => expect(s.scrollTop).toBeGreaterThan(150))
+    await wf(() => expect(s.scrollTop).toBeGreaterThan(150))
     s.scrollTop = 0; wheel(s, 100)
     s.scrollTop = s.scrollHeight; wheel(s, 100)
     await pause(300); await noP(c, 7)
     wheel(s, 100); await seeP(c, 7)
-    await waitFor(() => expect(s.scrollTop).toBe(0))
+    await wf(() => expect(s.scrollTop).toBe(0))
   },
 }

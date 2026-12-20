@@ -1,22 +1,24 @@
-import { errorText } from '../api/errorText'
+import { onVal } from '@/lib/events'
+import { Muted } from '@/components/ui/Text'
+import { errorText } from '@/api/errorText'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { Trans, Plural, useLingui } from '@lingui/react/macro'
 import { t as now } from '@lingui/core/macro'
-import { usePageState, useUnchangedSinceMount } from '../lib/pageState'
-import { Anchor, Button, Group, Loader, SegmentedControl, SimpleGrid, Stack, Text } from '@mantine/core'
+import { usePageState, useUnchangedSinceMount } from '@/lib/pageState'
+import { Anchor, Button, Group, Loader, SegmentedControl, SimpleGrid, Stack } from '@mantine/core'
 import { useDebouncedValue } from '@mantine/hooks'
-import { notifications, okToast, errToast } from '../lib/toast'
+import { notifications, okToast, errToast } from '@/lib/toast'
 import { useQueryClient } from '@tanstack/react-query'
-import { useAuth } from '../auth/AuthProvider'
+import { useAuth } from '@/auth/AuthProvider'
 import { SearchInput } from './ui/SearchInput'
-import { IconUser } from '../lib/icons'
+import { IconUser } from '@/lib/icons'
 import { TagChip } from './ui/TagChip'
 import {
   useDiscoverFeed, useDiscoverSearch, useDiscoverSearchDefaults, useDownloadPrebuiltIndex, useRecommendationIndex, useRootFolders,
   useSaveDiscoverSearchDefaults, useSearchStillWarming, useSeriesIdLookup, type BrowseSort, type RecommendationFilters,
   type RecommendationItem, type ResolvedCredit, type SearchFallback,
-} from '../api/hooks'
+} from '@/api/hooks'
 import { CatalogueFilterBar, useCatalogueFilterSlots } from './CatalogueFilterBar'
 import { SortControl } from './ListControls'
 import { filtersFromSpec, normalizeFilters, useBrowseSortOptions, useCatalogueFilters, useFilterSummary, useLiveApply } from './CatalogueFilters'
@@ -27,12 +29,12 @@ import { LazyDiscoverDetailModal } from './discover/LazyDiscoverDetailModal'
 import { NextPageSkeleton, PosterSkeletons } from './PosterSkeletons'
 import { EmptyState } from './ui/EmptyState'
 import { RecommendationCard, RecommendationRow, type OpenItem } from './ui/DiscoverRail'
-import { CATALOGUE_SOURCE, SEARCH_SOURCE, type ShortlistSource } from '../api/shortlist'
+import { CATALOGUE_SOURCE, SEARCH_SOURCE, type ShortlistSource } from '@/api/shortlist'
 import { useWindowedRows, WINDOW_MIN_ITEMS } from './ui/useWindowedRows'
 import { ViewPrefsControls, readStored, useViewPrefs, writeStored, type ViewPrefs } from './ui/viewPrefs'
 import { ErrorMessage } from './ErrorMessage'
 import { Callout } from './ui/Callout'
-import { pageScroller } from '../lib/pageScroll'
+import { pageScroller } from '@/lib/pageScroll'
 import { Tooltip } from './ui/Tooltip'
 
 /**
@@ -151,7 +153,7 @@ export function CatalogueBrowser({ scope, seededQuery, seededBrowse, placeholder
         <>
           <Group align="flex-start" gap="sm" mb="md" wrap="wrap">
             <SearchInput
-              aria-label={t`Search the catalogue`} value={query} onChange={(e) => setQuery(e.currentTarget.value)}
+              aria-label={t`Search the catalogue`} value={query} onChange={onVal(setQuery)}
               placeholder={placeholder ?? t`Search by title, description, or author:"Junji Ito"`} onClear={() => setQuery('')} size="md" style={{ flex: 1, minWidth: 260 }}
             />
               <SegmentedControl
@@ -187,17 +189,17 @@ export function CatalogueBrowser({ scope, seededQuery, seededBrowse, placeholder
           <Group gap="xs" mb="sm" justify="space-between" wrap="wrap">
             <Group gap="xs">
               {searching && !loading && (
-                <Text c="var(--ink-3)" size="sm">
+                <Muted>
                   {items.length >= PAGE_SIZE ? (<Trans>{matchCount}+ matches</Trans>) : (<Plural value={items.length} one="# match" other="# matches" />)}
-                </Text>
+                </Muted>
               )}
-              {hideSearch && filterSummary.length > 0 && (<Text c="var(--ink-3)" size="sm" className="catalogue-filter-summary"> <MetaList inline items={filterSummary} /> </Text>)}
+              {hideSearch && filterSummary.length > 0 && (<Muted className="catalogue-filter-summary"> <MetaList inline items={filterSummary} /> </Muted>)}
               {corrected && (
-                <Text size="sm" c="var(--ink-3)">
+                <Muted>
                   <Trans>
                     Showing results for <strong>{corrected}</strong>
                   </Trans>
-                </Text>
+                </Muted>
               )}
               {credits.map((credit) => (<CreditChip key={`${credit.name}-${credit.roles.join()}`} credit={credit} />))}
               {search.data?.mode === 'title' && mode === 'smart' && (<SmartSearchFallback fallback={search.data.fallback ?? 'unavailable'} />)}

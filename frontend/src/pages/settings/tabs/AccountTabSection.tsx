@@ -1,4 +1,4 @@
-import { ApiKeysSection, SignInSection } from '../../../components/settings/AccountSection'
+import { ApiKeysSection, SignInSection } from '@/components/settings/AccountSection'
 
 export default function AccountTabSection({ id }: { id: string }) {
   switch (id) {

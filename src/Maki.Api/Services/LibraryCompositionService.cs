@@ -1,14 +1,12 @@
 namespace Maki.Api.Services;
 
 public class LibraryCompositionService(MakiDbContext db, ICurrentUser currentUser, IMemoryCache cache, IUserSettingsStore userSettings) {
-    private static readonly TimeSpan CacheFor = TimeSpan.FromSeconds(60);
-    private const int TopGenreCount = 15;
-    private const int LargestSeriesCount = 10;
-    // Matches HousekeepingJob's DownloadQueue retention for Completed/Cancelled rows (Failed rows
-    // are kept indefinitely), so reliability and monitor-catch counts never undercount completions
-    // relative to failures older rows would still show.
-    private static readonly TimeSpan ReliabilityWindow = TimeSpan.FromDays(30);
-    private static readonly TimeSpan RequestResolvedWindow = TimeSpan.FromDays(90);
+    static readonly TimeSpan CacheFor = Secs(60);
+    const int TopGenreCount = 15;
+    const int LargestSeriesCount = 10;
+
+    static readonly TimeSpan ReliabilityWindow = Days(30);
+    static readonly TimeSpan RequestResolvedWindow = Days(90);
     public async Task<LibraryCompositionDto> GetAsync(CancellationToken ct) {
         var key = $"librarycomposition:{currentUser.UserId}";
         if (cache.TryGetValue(key, out LibraryCompositionDto? cached) && cached is not null) return cached;
@@ -17,10 +15,10 @@ public class LibraryCompositionService(MakiDbContext db, ICurrentUser currentUse
         return stats;
     }
 
-    private async Task<LibraryCompositionDto> ComputeAsync(CancellationToken ct) {
+    async Task<LibraryCompositionDto> ComputeAsync(CancellationToken ct) {
         var series = db.Series.AsNoTracking().Active();
         var files = db.ChapterFiles.AsNoTracking().Where(f => db.Series.Active().Any(s => s.Id == f.SeriesId));
-        // An empty table gives no group at all, hence the null fallbacks.
+
         var seriesTotals = await series.GroupBy(_ => 1)
             .Select(
         g => new { Total = g.Count(), Monitored = g.Count(s => s.MonitorNewItems != NewChapterMonitorMode.None), Completed = g.Count(s => s.Status == SeriesStatus.Completed)})
@@ -34,7 +32,7 @@ public class LibraryCompositionService(MakiDbContext db, ICurrentUser currentUse
             seriesTotals?.Total ?? 0, seriesTotals?.Monitored ?? 0, seriesTotals?.Completed ?? 0, chapterTotals?.Total ?? 0,
             chapterTotals?.Downloaded ?? 0, fileTotals?.Total ?? 0, fileTotals?.Bytes ?? 0);
         var byType = (await series.GroupBy(s => s.Type).Select(g => new { g.Key, Count = g.Count() }).ToListAsync(ct))
-            .Select(g => new NamedCountDto(string.IsNullOrWhiteSpace(g.Key) ? "Unknown" : g.Key, g.Count))
+            .Select(g => new NamedCountDto(Blank(g.Key) ? "Unknown" : g.Key, g.Count))
             .OrderByDescending(g => g.Count).ThenBy(g => g.Name).ToList();
         var byStatus = (await series.GroupBy(s => s.Status).Select(g => new { g.Key, Count = g.Count() }).ToListAsync(ct))
             .Select(g => new NamedCountDto(g.Key.ToString(), g.Count))
@@ -42,12 +40,11 @@ public class LibraryCompositionService(MakiDbContext db, ICurrentUser currentUse
         var bySource = (await files.GroupBy(f => f.SourceName)
                 .Select(g => new { g.Key, Files = g.Count(), Bytes = g.Sum(f => (long?)f.Size) ?? 0 })
                 .ToListAsync(ct))
-            .Select(g => new SourceUsageDto(string.IsNullOrWhiteSpace(g.Key) ? "Unknown" : g.Key, g.Files, g.Bytes))
+            .Select(g => new SourceUsageDto(Blank(g.Key) ? "Unknown" : g.Key, g.Files, g.Bytes))
             .OrderByDescending(g => g.Bytes).ThenBy(g => g.Name).ToList();
-        // Genres is a JSON list column, so the counting has to happen in memory — same constraint
-        // RewindService works under.
+
         var genreLists = await series.Select(s => s.Genres).ToListAsync(ct);
-        var genreCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var genreCounts = new Dictionary<string, int>(OrdIgnoreCase);
         foreach (var g in genreLists.SelectMany(g => g)) genreCounts[g] = genreCounts.GetValueOrDefault(g) + 1;
         var topGenres = genreCounts.OrderByDescending(kv => kv.Value).ThenBy(kv => kv.Key).Take(TopGenreCount)
             .Select(kv => new NamedCountDto(kv.Key, kv.Value)).ToList();
@@ -67,9 +64,8 @@ public class LibraryCompositionService(MakiDbContext db, ICurrentUser currentUse
             })
             .ToList();
         var byContentRating = (await series.GroupBy(s => s.ContentRating).Select(g => new { g.Key, Count = g.Count() }).ToListAsync(ct))
-            // Null and "" both normalize to "unknown", so they need a second grouping pass rather
-            // than a straight projection, which would keep them as two separate rows.
-            .GroupBy(g => string.IsNullOrWhiteSpace(g.Key) ? "unknown" : g.Key)
+
+            .GroupBy(g => Blank(g.Key) ? "unknown" : g.Key)
             .Select(g => new NamedCountDto(g.Key, g.Sum(x => x.Count)))
             .OrderByDescending(g => g.Count).ThenBy(g => g.Name).ToList();
         var sourceReliability = await GetSourceReliabilityAsync(ct);
@@ -86,12 +82,12 @@ public class LibraryCompositionService(MakiDbContext db, ICurrentUser currentUse
         return growth;
     }
 
-    private async Task<IReadOnlyList<LibraryGrowthDto>> ComputeGrowthAsync(DateOnly from, DateOnly to, int utcOffsetMinutes, CancellationToken ct) {
+    async Task<IReadOnlyList<LibraryGrowthDto>> ComputeGrowthAsync(DateOnly from, DateOnly to, int utcOffsetMinutes, CancellationToken ct) {
         var zone = await UserTimeZone.TryResolveAsync(userSettings, currentUser.UserId, ct)
                    ?? StatsInsightsService.FixedOffset(utcOffsetMinutes);
         DateTime Local(DateTime utc) => TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), zone);
-        // The rest of a calendar year that has not happened yet would only repeat today's totals.
-        var today = DateOnly.FromDateTime(Local(DateTime.UtcNow));
+
+        var today = DateOnly.FromDateTime(Local(UtcNow));
         if (to > today) to = today;
         if (to < from) return [];
         var fromUtc = StatsInsightsService.ToUtc(from.ToDateTime(TimeOnly.MinValue), zone);
@@ -102,23 +98,22 @@ public class LibraryCompositionService(MakiDbContext db, ICurrentUser currentUse
         var runningBytes = await files.Where(f => f.DateAdded < fromUtc).SumAsync(f => f.Size, ct);
         var useDays = to.DayNumber - from.DayNumber + 1 <= ActivityStatsService.TimelineDayBucketMaxDays;
         var format = useDays ? "yyyy-MM-dd" : "yyyy-MM";
-        string Bucket(DateTime utc) => Local(utc).ToString(format, CultureInfo.InvariantCulture);
+        string Bucket(DateTime utc) => Local(utc).ToString(format, Inv);
         var seriesByBucket = (await series.Where(s => s.Added >= fromUtc && s.Added < toUtc).Select(s => s.Added).ToListAsync(ct))
             .GroupBy(Bucket).ToDictionary(g => g.Key, g => g.Count());
         var bytesByBucket = (await files.Where(f => f.DateAdded >= fromUtc && f.DateAdded < toUtc).Select(f => new { f.DateAdded, f.Size })
                 .ToListAsync(ct))
             .GroupBy(f => Bucket(f.DateAdded)).ToDictionary(g => g.Key, g => g.Sum(f => f.Size));
-        // Every bucket in the window, empty ones included, so the x axis is evenly spaced time.
-        var growth = new List<LibraryGrowthDto>();
+
+        List<LibraryGrowthDto> growth = [];
         var cursor = useDays ? from : new DateOnly(from.Year, from.Month, 1);
         while (cursor <= to) {
-            var bucket = cursor.ToString(format, CultureInfo.InvariantCulture);
+            var bucket = cursor.ToString(format, Inv);
             var added = seriesByBucket.GetValueOrDefault(bucket);
             var bytes = bytesByBucket.GetValueOrDefault(bucket);
             running += added;
             runningBytes += bytes;
-            // All time starts at the first year with any reading, which can sit well before the
-            // first series. A flat zero run there is just empty space.
+
             if (growth.Count > 0 || running > 0 || runningBytes > 0)
                 growth.Add(new LibraryGrowthDto(bucket, added, running, bytes, runningBytes));
             cursor = useDays ? cursor.AddDays(1) : cursor.AddMonths(1);
@@ -126,16 +121,14 @@ public class LibraryCompositionService(MakiDbContext db, ICurrentUser currentUse
         return growth;
     }
 
-    // HousekeepingJob deletes Completed/Cancelled DownloadQueue rows after 30 days and keeps Failed,
-    // so a wider window would silently undercount completions relative to failures.
-    private async Task<IReadOnlyList<SourceReliabilityDto>> GetSourceReliabilityAsync(CancellationToken ct) {
-        var since = DateTime.UtcNow - ReliabilityWindow;
+    async Task<IReadOnlyList<SourceReliabilityDto>> GetSourceReliabilityAsync(CancellationToken ct) {
+        var since = UtcNow - ReliabilityWindow;
         var rows = await db.DownloadQueue.AsNoTracking()
             .Where(q => q.QueuedAt >= since && (q.Status == QueueStatus.Completed || q.Status == QueueStatus.Failed))
             .Select(q => new {
             Name = q.SourceMapping != null ? q.SourceMapping.SourceName : null, q.Protocol, q.Status, q.QueuedAt, q.CompletedAt})
             .ToListAsync(ct);
-        return rows.GroupBy(r => string.IsNullOrWhiteSpace(r.Name) ? r.Protocol.ToString().ToLowerInvariant() : r.Name)
+        return rows.GroupBy(r => Blank(r.Name) ? r.Protocol.ToString().ToLowerInvariant() : r.Name)
             .Select(g => {
                 var completed = g.Where(r => r.Status == QueueStatus.Completed).ToList();
                 var failed = g.Count(r => r.Status == QueueStatus.Failed);
@@ -146,12 +139,12 @@ public class LibraryCompositionService(MakiDbContext db, ICurrentUser currentUse
             .OrderByDescending(r => r.Completed + r.Failed).ThenBy(r => r.Name).ToList();
     }
 
-    private async Task<RequestSummaryDto> GetRequestSummaryAsync(CancellationToken ct) {
+    async Task<RequestSummaryDto> GetRequestSummaryAsync(CancellationToken ct) {
         var isAdmin = currentUser.Has(MakiPermission.Admin);
         var source = isAdmin ? db.SeriesRequests.IgnoreQueryFilters() : db.SeriesRequests;
         var open = await source.AsNoTracking()
             .CountAsync(r => r.Status == SeriesRequestStatus.Pending || r.Status == SeriesRequestStatus.Processing, ct);
-        var since = DateTime.UtcNow - RequestResolvedWindow;
+        var since = UtcNow - RequestResolvedWindow;
         var resolved = await source.AsNoTracking().Where(r => r.ResolvedAt != null && r.ResolvedAt >= since)
             .Select(r => new { r.Created, r.ResolvedAt })
             .ToListAsync(ct);
@@ -159,14 +152,14 @@ public class LibraryCompositionService(MakiDbContext db, ICurrentUser currentUse
         return new RequestSummaryDto( isAdmin, open, resolved.Count, hours.Count == 0 ? null : Median(hours));
     }
 
-    private async Task<int> GetMonitorCatchesAsync(CancellationToken ct) {
-        var since = DateTime.UtcNow - ReliabilityWindow;
+    async Task<int> GetMonitorCatchesAsync(CancellationToken ct) {
+        var since = UtcNow - ReliabilityWindow;
         return await db.DownloadQueue.AsNoTracking()
             .CountAsync(q =>
                 q.Origin == DownloadOrigin.MonitorRefresh && q.Status == QueueStatus.Completed && q.CompletedAt != null && q.QueuedAt >= since, ct);
     }
 
-    private static double Median(List<double> sorted) {
+    static double Median(List<double> sorted) {
         var mid = sorted.Count / 2;
         return sorted.Count % 2 == 0 ? (sorted[mid - 1] + sorted[mid]) / 2 : sorted[mid];
     }

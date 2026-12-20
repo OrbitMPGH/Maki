@@ -19,17 +19,25 @@ public class MangaLivreSourceTests {
                 ]}
                 """
         });
-        var result = Assert.Single(await source.SearchAsync("frieren")); Assert.Equal("frieren", result.SourceSeriesId);
+        var result = Single(await source.SearchAsync("frieren"));
+        Equal("frieren", result.SourceSeriesId);
     }
     [Fact] public async Task ListChapters_reads_numbers_off_the_slug_and_dates_off_the_portuguese_text() {
         var source = SourceFor(new() { ["manga/frieren/"] = SeriesPage });
-        var chapters = await source.ListChaptersAsync("frieren"); var numbered = chapters.Where(c => c.Number is not null).ToList(); Assert.Equal([11.5m, 12m], numbered.Select(c => c.Number!.Value));
-        Assert.Equal("capitulo-11_5", numbered[0].SourceChapterId); Assert.Equal(new DateTime(2026, 8, 22, 0, 0, 0, DateTimeKind.Utc), numbered[1].ReleaseDate);
-        Assert.Equal(new DateTime(2026, 3, 1, 0, 0, 0, DateTimeKind.Utc), numbered[0].ReleaseDate); Assert.All(chapters, c => Assert.Equal("pt-BR", c.Language));
+        var chapters = await source.ListChaptersAsync("frieren");
+        var numbered = chapters.Where(c => c.Number is not null).ToList();
+        Equal([11.5m, 12m], numbered.Select(c => c.Number!.Value));
+        Equal("capitulo-11_5", numbered[0].SourceChapterId);
+        Equal(Utc(2026, 8, 22), numbered[1].ReleaseDate);
+        Equal(Utc(2026, 3, 1), numbered[0].ReleaseDate);
+        All(chapters, c => Equal("pt-BR", c.Language));
     }
     [Fact] public async Task ListChapters_keeps_a_non_numeric_slug_as_an_unnumbered_chapter_titled_by_its_label() {
         var source = SourceFor(new() { ["manga/frieren/"] = SeriesPage });
-        var chapters = await source.ListChaptersAsync("frieren"); var special = Assert.Single(chapters, c => c.Number is null); Assert.Equal("extra-especial", special.SourceChapterId); Assert.Equal("Especial", special.Title);
+        var chapters = await source.ListChaptersAsync("frieren");
+        var special = Single(chapters, c => c.Number is null);
+        Equal("extra-especial", special.SourceChapterId);
+        Equal("Especial", special.Title);
     }
     [Fact] public async Task GetPages_reads_the_chapter_images_in_order() {
         var source = SourceFor(new() {
@@ -39,7 +47,8 @@ public class MangaLivreSourceTests {
                 <img class="logo" src="https://mangalivre.to/logo.png">
                 """
         });
-        var chapter = new SourceChapter("mangalivre", "frieren", "capitulo-12", "12", 12m, null, null, "pt-BR", null); var pages = await source.GetPagesAsync(chapter);
-        Assert.Equal(["https://mangalivre.to/wp-content/1.jpg", "https://mangalivre.to/wp-content/2.jpg"], pages.Pages.Select(p => p.Url));
+        var chapter = new SourceChapter("mangalivre", "frieren", "capitulo-12", "12", 12m, null, null, "pt-BR", null);
+        var pages = await source.GetPagesAsync(chapter);
+        Equal(["https://mangalivre.to/wp-content/1.jpg", "https://mangalivre.to/wp-content/2.jpg"], pages.Pages.Select(p => p.Url));
     }
 }

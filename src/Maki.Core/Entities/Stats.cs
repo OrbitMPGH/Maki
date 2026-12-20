@@ -13,7 +13,7 @@ public class StatsEvent {
     public bool HiddenAfterRemoval { get; set; }
     public int? KavitaSeriesId { get; set; }
     public string? SeriesKey { get; set; }
-    public string SeriesTitle { get; set; } = string.Empty;
+    public string SeriesTitle { get; set; } = "";
     public int Value { get; set; } = 1;
     public string? PayloadJson { get; set; }
 }
@@ -23,7 +23,7 @@ public class ReadingState : IUserOwned {
     public int UserId { get; set; }
     public int? KavitaSeriesId { get; set; }
     public int? SeriesId { get; set; }
-    public string Title { get; set; } = string.Empty;
+    public string Title { get; set; } = "";
     public double MaxChapter { get; set; }
     public double MaxVolume { get; set; }
     public bool Finished { get; set; }

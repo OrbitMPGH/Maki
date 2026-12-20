@@ -22,7 +22,7 @@ internal static class NotificationHttp {
         IHttpClientFactory factory, string provider, string url, object payload, CancellationToken ct,
         string? bearerToken = null, (string Name, string Value)? header = null) {
         using var request = new HttpRequestMessage(HttpMethod.Post, url) { Content = JsonContent.Create(payload) };
-        if (!string.IsNullOrWhiteSpace(bearerToken))
+        if (!Blank(bearerToken))
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", bearerToken);
         if (header is { } h) request.Headers.Add(h.Name, h.Value);
         using var response = await Client(factory).SendAsync(request, ct);
@@ -36,9 +36,9 @@ internal static class NotificationHttp {
             : null;
     public static string PlainBody(NotificationMessage message, bool includeUrl = false) {
         var sb = new StringBuilder(message.Body);
-        if (!string.IsNullOrWhiteSpace(message.SeriesTitle))
+        if (!Blank(message.SeriesTitle))
             sb.Append('\n').Append(message.SeriesLabel).Append(": ").Append(message.SeriesTitle);
-        if (!string.IsNullOrWhiteSpace(message.ChapterNumber))
+        if (!Blank(message.ChapterNumber))
             sb.Append('\n').Append(message.ChapterLabel).Append(": ").Append(message.ChapterNumber);
         if (includeUrl && AbsoluteUrl(message) is { } url) sb.Append('\n').Append(url);
         return sb.ToString();

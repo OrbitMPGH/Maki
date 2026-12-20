@@ -1,7 +1,8 @@
-using Microsoft.ML.OnnxRuntime; using Microsoft.ML.OnnxRuntime.Tensors;
+using Microsoft.ML.OnnxRuntime;
+using Microsoft.ML.OnnxRuntime.Tensors;
 namespace Maki.Metadata.Tests;
 public class MappedEmbeddingModelTests : IDisposable {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), $"maki-mapped-model-{Guid.NewGuid():N}");
+    private readonly string _root = Combine(GetTempPath(), $"maki-mapped-model-{Guid.NewGuid():N}");
     private readonly float[] _w1 = Weights(64 * 64, 1);
     private readonly float[] _w2 = Weights(64 * 32, 2);
     private readonly float[] _bias = Weights(32, 3);
@@ -9,29 +10,53 @@ public class MappedEmbeddingModelTests : IDisposable {
     public void Dispose() {
         if (Directory.Exists(_root)) { Directory.Delete(_root, recursive: true); }
     }
-    private string ModelPath => Path.Combine(_root, "model.onnx");
+    private string ModelPath => Combine(_root, "model.onnx");
     private MappedEmbeddingModel WriteModel() { File.WriteAllBytes(ModelPath, TinyModel(_w1, _w2, _bias)); return new MappedEmbeddingModel(ModelPath); }
-    [Fact] public void The_mapped_pair_computes_exactly_what_the_plain_model_does() { var mapped = WriteModel(); mapped.Build(); var input = Weights(64, 9); var plain = Run(ModelPath, input, disablePrepacking: true); var external = Run(mapped.GraphPath, input, disablePrepacking: true); Assert.Equal(32, plain.Length); Assert.Equal(plain, external); }
+    [Fact] public void The_mapped_pair_computes_exactly_what_the_plain_model_does() { var mapped = WriteModel(); mapped.Build(); var input = Weights(64, 9); var plain = Run(ModelPath, input, disablePrepacking: true); var external = Run(mapped.GraphPath, input, disablePrepacking: true); Equal(32, plain.Length); Equal(plain, external); }
     [Fact] public void Large_initializers_move_to_aligned_offsets_and_small_ones_stay_inline() {
-        var mapped = WriteModel(); mapped.Build(); var data = File.ReadAllBytes(mapped.DataPath); Assert.Equal(Bytes(_w1), data[..(_w1.Length * 4)]);
-        Assert.Equal(Bytes(_w2), data[OnnxExternalData.Alignment..(OnnxExternalData.Alignment + (_w2.Length * 4))]); Assert.Equal(OnnxExternalData.Alignment + (_w2.Length * 4), data.Length); var graph = File.ReadAllBytes(mapped.GraphPath);
-        Assert.True(graph.Length < 2048); Assert.Contains("model.mapped.onnx_data", Encoding.UTF8.GetString(graph));
+        var mapped = WriteModel();
+        mapped.Build();
+        var data = File.ReadAllBytes(mapped.DataPath);
+        Equal(Bytes(_w1), data[..(_w1.Length * 4)]);
+        Equal(Bytes(_w2), data[OnnxExternalData.Alignment..(OnnxExternalData.Alignment + (_w2.Length * 4))]);
+        Equal(OnnxExternalData.Alignment + (_w2.Length * 4), data.Length);
+        var graph = File.ReadAllBytes(mapped.GraphPath);
+        True(graph.Length < 2048);
+        Contains("model.mapped.onnx_data", UTF8.GetString(graph));
     }
     [Fact] public void A_built_pair_is_current_and_is_not_rebuilt() {
-        var mapped = WriteModel(); Assert.False(mapped.IsCurrent()); mapped.Build(); var written = File.GetLastWriteTimeUtc(mapped.DataPath); Assert.True(mapped.IsCurrent()); Assert.True(new MappedEmbeddingModel(ModelPath).IsCurrent());
-        Assert.Equal(written, File.GetLastWriteTimeUtc(mapped.DataPath)); Assert.Empty(Directory.GetFiles(_root, "*.tmp"));
+        var mapped = WriteModel();
+        False(mapped.IsCurrent());
+        mapped.Build();
+        var written = File.GetLastWriteTimeUtc(mapped.DataPath);
+        True(mapped.IsCurrent());
+        True(new MappedEmbeddingModel(ModelPath).IsCurrent());
+        Equal(written, File.GetLastWriteTimeUtc(mapped.DataPath));
+        Empty(Directory.GetFiles(_root, "*.tmp"));
     }
     [Fact] public void A_truncated_or_missing_data_file_is_not_current_and_rebuilds() {
-        var mapped = WriteModel(); mapped.Build();
+        var mapped = WriteModel();
+        mapped.Build();
         using (var data = new FileStream(mapped.DataPath, FileMode.Open)) { data.SetLength(data.Length / 2); }
-        Assert.False(mapped.IsCurrent()); mapped.Build(); Assert.True(mapped.IsCurrent()); File.Delete(mapped.DataPath); Assert.False(mapped.IsCurrent()); mapped.Build(); Assert.True(mapped.IsCurrent());
-        Assert.Equal(Run(ModelPath, Weights(64, 4), true), Run(mapped.GraphPath, Weights(64, 4), true));
+        False(mapped.IsCurrent());
+        mapped.Build();
+        True(mapped.IsCurrent());
+        File.Delete(mapped.DataPath);
+        False(mapped.IsCurrent());
+        mapped.Build();
+        True(mapped.IsCurrent());
+        Equal(Run(ModelPath, Weights(64, 4), true), Run(mapped.GraphPath, Weights(64, 4), true));
     }
-    [Fact] public void A_pair_without_its_stamp_is_not_current() { var mapped = WriteModel(); mapped.Build(); File.Delete(mapped.StampPath); Assert.False(mapped.IsCurrent()); }
-    [Fact] public void A_new_download_of_the_model_makes_the_pair_stale() { var mapped = WriteModel(); mapped.Build(); File.WriteAllBytes(ModelPath, TinyModel(Weights(64 * 64, 7), _w2, _bias)); File.SetLastWriteTimeUtc(ModelPath, DateTime.UtcNow.AddMinutes(1)); Assert.False(mapped.IsCurrent()); }
+    [Fact] public void A_pair_without_its_stamp_is_not_current() { var mapped = WriteModel(); mapped.Build(); File.Delete(mapped.StampPath); False(mapped.IsCurrent()); }
+    [Fact] public void A_new_download_of_the_model_makes_the_pair_stale() { var mapped = WriteModel(); mapped.Build(); File.WriteAllBytes(ModelPath, TinyModel(Weights(64 * 64, 7), _w2, _bias)); File.SetLastWriteTimeUtc(ModelPath, DateTime.UtcNow.AddMinutes(1)); False(mapped.IsCurrent()); }
     [Fact] public void A_model_that_does_not_parse_leaves_nothing_behind() {
-        var garbage = new byte[200_000]; new Random(5).NextBytes(garbage); File.WriteAllBytes(ModelPath, garbage); var mapped = new MappedEmbeddingModel(ModelPath); Assert.ThrowsAny<Exception>(mapped.Build);
-        Assert.Equal(["model.onnx"], Directory.GetFiles(_root).Select(Path.GetFileName)); Assert.False(mapped.IsCurrent());
+        var garbage = new byte[200_000];
+        new Random(5).NextBytes(garbage);
+        File.WriteAllBytes(ModelPath, garbage);
+        var mapped = new MappedEmbeddingModel(ModelPath);
+        ThrowsAny<Exception>(mapped.Build);
+        Equal(["model.onnx"], Directory.GetFiles(_root).Select(Path.GetFileName));
+        False(mapped.IsCurrent());
     }
     private static float[] Run(string path, float[] input, bool disablePrepacking) {
         using var options = OnnxMemoryOptions.Create(1, fixedShapes: false);
@@ -56,13 +81,14 @@ public class MappedEmbeddingModelTests : IDisposable {
     private static Proto ValueInfo(string name, params long[] dims) {
         var shape = new Proto();
         foreach (var dim in dims) { shape.Message(1, new Proto().Varint(1, (ulong)dim)); }
-        var tensorType = new Proto().Varint(1, 1).Message(2, shape); return new Proto().Text(1, name).Message(2, new Proto().Message(1, tensorType));
+        var tensorType = new Proto().Varint(1, 1).Message(2, shape);
+        return new Proto().Text(1, name).Message(2, new Proto().Message(1, tensorType));
     }
     private sealed class Proto {
         private readonly MemoryStream _buffer = new();
         public Proto Varint(int field, ulong value) { Write(((ulong)field << 3) | 0); Write(value); return this; }
         public Proto Bytes(int field, byte[] value) { Write(((ulong)field << 3) | 2); Write((ulong)value.Length); _buffer.Write(value); return this; }
-        public Proto Text(int field, string value) => Bytes(field, Encoding.UTF8.GetBytes(value));
+        public Proto Text(int field, string value) => Bytes(field, UTF8.GetBytes(value));
         public Proto Message(int field, Proto value) => Bytes(field, value.ToArray());
         public byte[] ToArray() => _buffer.ToArray();
         private void Write(ulong value) {

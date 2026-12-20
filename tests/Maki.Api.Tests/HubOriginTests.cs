@@ -1,14 +1,16 @@
-using Maki.Api.Auth; using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.Mvc.Testing;
 namespace Maki.Api.Tests;
 public class HubOriginTests {
     private static HttpContext Context(string? host, bool https = false, params string[] origins) {
-        var context = new DefaultHttpContext(); context.Request.Scheme = https ? "https" : "http"; context.Request.Path = "/signalr/events/negotiate";
+        var context = new DefaultHttpContext();
+        context.Request.Scheme = https ? "https" : "http";
+        context.Request.Path = "/signalr/events/negotiate";
         if (host is not null) { context.Request.Host = new HostString(host); }
         if (origins.Length > 0) { context.Request.Headers.Origin = origins; }
         return context;
     }
     private static async Task<AuthRuntimeOptions> OptionsAsync(bool requireHttps) { using var db = new TestDb(); db.SetConfig((SettingKeys.AuthRequireHttps, requireHttps ? "true" : "false")); var options = new AuthRuntimeOptions(); await options.LoadAsync(db.NewContext()); return options; }
-    [Fact] public void ARequestWithoutAnOriginIsAllowed() { Assert.True(HubOriginMiddleware.IsAllowedOrigin(Context("maki.example.com"), new AuthRuntimeOptions())); }
+    [Fact] public void ARequestWithoutAnOriginIsAllowed() { True(HubOriginMiddleware.IsAllowedOrigin(Context("maki.example.com"), new AuthRuntimeOptions())); }
     [Theory] [InlineData("localhost:5173", false, "http://localhost:5173")]
     [InlineData("[::1]:8990", false, "http://[::1]:8990")]
     [InlineData("maki.example.com", true, "https://maki.example.com")]
@@ -17,7 +19,7 @@ public class HubOriginTests {
     [InlineData("maki.example.com:443", true, "https://maki.example.com")]
     [InlineData("bücher.example", true, "https://xn--bcher-kva.example")]
     [InlineData("BÜCHER.example:8990", false, "http://xn--bcher-kva.example:8990")]
-    public void TheSameOriginIsAllowed(string host, bool https, string origin) { Assert.True(HubOriginMiddleware.IsAllowedOrigin(Context(host, https, origin), new AuthRuntimeOptions())); }
+    public void TheSameOriginIsAllowed(string host, bool https, string origin) { True(HubOriginMiddleware.IsAllowedOrigin(Context(host, https, origin), new AuthRuntimeOptions())); }
     [Theory] [InlineData("localhost:8990", false, "http://localhost:5173")]
     [InlineData("maki.example.com", true, "https://maki.example.com:8443")]
     [InlineData("maki.example.com:8443", true, "https://maki.example.com")]
@@ -35,14 +37,15 @@ public class HubOriginTests {
     [InlineData("maki.example.com", false, " http://maki.example.com")]
     [InlineData("[::1]:8990", false, "http://[::2]:8990")]
     [InlineData("bücher.example", true, "https://bucher.example")]
-    public void AnythingElseIsRefused(string host, bool https, string origin) { Assert.False(HubOriginMiddleware.IsAllowedOrigin(Context(host, https, origin), new AuthRuntimeOptions())); }
-    [Fact] public void MoreThanOneOriginIsRefused() { Assert.False(HubOriginMiddleware.IsAllowedOrigin(Context("maki.example.com", false, "http://maki.example.com", "http://maki.example.com"), new AuthRuntimeOptions())); }
-    [Fact] public void AMissingHostIsRefused() { Assert.False(HubOriginMiddleware.IsAllowedOrigin(Context(null, false, "http://maki.example.com"), new AuthRuntimeOptions())); }
+    public void AnythingElseIsRefused(string host, bool https, string origin) { False(HubOriginMiddleware.IsAllowedOrigin(Context(host, https, origin), new AuthRuntimeOptions())); }
+    [Fact] public void MoreThanOneOriginIsRefused() { False(HubOriginMiddleware.IsAllowedOrigin(Context("maki.example.com", false, "http://maki.example.com", "http://maki.example.com"), new AuthRuntimeOptions())); }
+    [Fact] public void AMissingHostIsRefused() { False(HubOriginMiddleware.IsAllowedOrigin(Context(null, false, "http://maki.example.com"), new AuthRuntimeOptions())); }
     [Theory] [InlineData(false)]
     [InlineData(true)]
-    public async Task AnUntrustedTlsProxyIsAllowed(bool requireHttps) { var options = await OptionsAsync(requireHttps); Assert.True(HubOriginMiddleware.IsAllowedOrigin(Context("maki.example.com", false, "https://maki.example.com"), options)); }
+    public async Task AnUntrustedTlsProxyIsAllowed(bool requireHttps) { var options = await OptionsAsync(requireHttps); True(HubOriginMiddleware.IsAllowedOrigin(Context("maki.example.com", false, "https://maki.example.com"), options)); }
     [Fact] public async Task RequireHttpsRefusesAPlainHttpOriginOffLoopback() {
-        var options = await OptionsAsync(requireHttps: true); Assert.False(HubOriginMiddleware.IsAllowedOrigin(Context("maki.example.com", false, "http://maki.example.com"), options));
-        Assert.True(HubOriginMiddleware.IsAllowedOrigin(Context("localhost:8990", false, "http://localhost:8990"), options));
+        var options = await OptionsAsync(requireHttps: true);
+        False(HubOriginMiddleware.IsAllowedOrigin(Context("maki.example.com", false, "http://maki.example.com"), options));
+        True(HubOriginMiddleware.IsAllowedOrigin(Context("localhost:8990", false, "http://localhost:8990"), options));
     }
 }

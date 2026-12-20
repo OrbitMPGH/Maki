@@ -3,7 +3,7 @@ namespace Maki.Core.Entities;
 public class UserAchievement : IUserOwned {
     public int Id { get; set; }
     public int UserId { get; set; }
-    public string Key { get; set; } = string.Empty;
+    public string Key { get; set; } = "";
     public int Tier { get; set; }
     public DateTime UnlockedAt { get; set; }
     public DateTime? SeenAt { get; set; }

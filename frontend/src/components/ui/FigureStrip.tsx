@@ -1,7 +1,7 @@
 import { useId, useState, type CSSProperties, type ReactNode } from 'react'
 import { Skeleton, VisuallyHidden } from '@mantine/core'
-import { formatNumber, formatSignedPercent } from '../../format'
-import { IconInfoCircle } from '../../lib/icons'
+import { formatNumber, formatSignedPercent } from '@/format'
+import { IconInfoCircle } from '@/lib/icons'
 import { Tooltip } from './Tooltip'
 
 export interface Figure {

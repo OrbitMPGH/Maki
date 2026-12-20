@@ -4,7 +4,7 @@ public class KavitaReadImportService(
     IServiceScopeFactory scopeFactory, SettingsService settings, KavitaClient kavita, ExternalReadSyncService externalReads,
     VolumeBoundaryService volumeBoundaries, KavitaUserResolver kavitaUser, ILogger<KavitaReadImportService> logger) {
     public record ImportResult(int SeriesMatched, int ChaptersMarked, int SeriesUnmatched, int SeriesFailed, IReadOnlyList<string> FailedTitles);
-    private sealed class KavitaImportError(string key) : Exception {
+    class KavitaImportError(string key) : Exception {
         public string Key { get; } = key;
     }
 
@@ -16,7 +16,7 @@ public class KavitaReadImportService(
         public string? RawError { get; set; }
     }
 
-    private readonly SemaphoreSlim _lock = new(1, 1);
+    readonly SemaphoreSlim _lock = new(1, 1);
     public ImportState State { get; } = new();
     public bool Start() {
         if (!_lock.Wait(0)) return false;
@@ -34,26 +34,24 @@ public class KavitaReadImportService(
                 logger.LogWarning(e, "Kavita read-status import failed");
             } finally {
                 State.Running = false;
-                State.FinishedAt = DateTime.UtcNow;
+                State.FinishedAt = UtcNow;
                 _lock.Release();
             }
         });
         return true;
     }
 
-    private async Task<ImportResult> RunAsync(CancellationToken ct) {
-        var url = await settings.GetAsync(SettingKeys.KavitaUrl, ct);
-        var apiKey = await settings.GetAsync(SettingKeys.KavitaApiKey, ct);
-        if (string.IsNullOrWhiteSpace(url) || string.IsNullOrWhiteSpace(apiKey))
+    async Task<ImportResult> RunAsync(CancellationToken ct) {
+        var url = await settings.GetAsync(KavitaUrl, ct);
+        var apiKey = await settings.GetAsync(KavitaApiKey, ct);
+        if (Blank(url) || Blank(apiKey))
             throw new KavitaImportError("error.reader.kavitaNotConfigured");
-        // One import for one user, because Kavita is one account — see KavitaUserResolver. Attributing
-        // the back catalogue to the wrong reader would be worse than not importing it, so this throws
-        // rather than falling back to "whoever asked".
+
         var userId = await kavitaUser.ResolveAsync(ct) ?? throw new KavitaImportError("error.reader.kavitaNoBoundUser");
         var index = await BuildLibraryIndexAsync(userId, LogLevel.Information, ct);
         var kavitaSeries = await kavita.GetAllSeriesAsync(url, apiKey, ct);
         int matched = 0, marked = 0, unmatched = 0;
-        var failedTitles = new List<string>();
+        List<string> failedTitles = [];
         foreach (var series in kavitaSeries) {
             ct.ThrowIfCancellationRequested();
             var title = series.Name ?? "";
@@ -84,17 +82,17 @@ public class KavitaReadImportService(
     }
 
     public record SeriesMarkResult(int SeriesId, int Marked);
-    private static readonly TimeSpan UnmatchedFor = TimeSpan.FromMinutes(5);
-    private readonly ConcurrentDictionary<int, DateTime> _unmatched = new();
+    static readonly TimeSpan UnmatchedFor = Mins(5);
+    readonly ConcurrentDictionary<int, DateTime> _unmatched = new();
     internal bool IsKnownUnmatched(int kavitaSeriesId) =>
-        _unmatched.TryGetValue(kavitaSeriesId, out var at) && DateTime.UtcNow - at < UnmatchedFor;
+        _unmatched.TryGetValue(kavitaSeriesId, out var at) && UtcNow - at < UnmatchedFor;
     public async Task<SeriesMarkResult?> MarkSeriesAsync(int userId, string url, string apiKey, int kavitaSeriesId, CancellationToken ct) {
         var localSeriesId = await AdoptedSeriesIdAsync(userId, kavitaSeriesId, ct);
         if (localSeriesId is null) {
             if (IsKnownUnmatched(kavitaSeriesId)) return null;
             var series = await kavita.GetSeriesAsync(url, apiKey, kavitaSeriesId, ct);
             if (series is null) {
-                _unmatched[kavitaSeriesId] = DateTime.UtcNow;
+                _unmatched[kavitaSeriesId] = UtcNow;
                 return null;
             }
             var index = await BuildLibraryIndexAsync(userId, LogLevel.Debug, ct);
@@ -103,7 +101,7 @@ public class KavitaReadImportService(
                      index.TryGetValue(ScrobbleMatching.NormalizeTitle(series.LocalizedName), out var byLocalized))
                 localSeriesId = byLocalized;
             else {
-                _unmatched[kavitaSeriesId] = DateTime.UtcNow;
+                _unmatched[kavitaSeriesId] = UtcNow;
                 return null;
             }
         }
@@ -114,7 +112,7 @@ public class KavitaReadImportService(
         return new SeriesMarkResult(localSeriesId.Value, marked);
     }
 
-    private async Task<int?> AdoptedSeriesIdAsync(int userId, int kavitaSeriesId, CancellationToken ct) {
+    async Task<int?> AdoptedSeriesIdAsync(int userId, int kavitaSeriesId, CancellationToken ct) {
         using var scope = scopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
         return await db.ReadingStates.AsNoTracking()
@@ -125,7 +123,7 @@ public class KavitaReadImportService(
             .FirstOrDefaultAsync(ct);
     }
 
-    private async Task<Dictionary<string, int>> BuildLibraryIndexAsync(int userId, LogLevel collisionLevel, CancellationToken ct) {
+    async Task<Dictionary<string, int>> BuildLibraryIndexAsync(int userId, LogLevel collisionLevel, CancellationToken ct) {
         using var scope = scopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
         var allRootFolders = await db.Users.AsNoTracking().Where(u => u.Id == userId).Select(u => u.AllRootFolders).FirstOrDefaultAsync(ct);

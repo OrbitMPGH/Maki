@@ -1,14 +1,15 @@
+import { Muted, Hint, XsBtn } from '@/components/ui/Text'
 import { useState } from 'react'
 import { Badge, Button, Group, Stack, Text } from '@mantine/core'
-import { IconArrowBackUp, IconArrowRight, IconHistory } from '../../lib/icons'
-import { notifications, okToast } from '../../lib/toast'
+import { IconArrowBackUp, IconArrowRight, IconHistory } from '@/lib/icons'
+import { notifications, okToast } from '@/lib/toast'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
-import { formatDateTime } from '../../format'
+import { formatDateTime } from '@/format'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { Panel } from '../ui/Panel'
 import { SectionHeader } from '../ui/SectionHeader'
-import { useImportBatches, useUndoImport, type ImportBatch, type ImportBatchFolder, type ImportUndoOutcome } from '../../api/libraryImport'
+import { useImportBatches, useUndoImport, type ImportBatch, type ImportBatchFolder, type ImportUndoOutcome } from '@/api/libraryImport'
 import { MetaList } from '../ui/MetaList'
 
 type UndoTarget = { batchId: string; count: number } | { folderId: number; name: string }
@@ -46,12 +47,12 @@ function UndoConfirm({ target, onClose, onUndone }:  { target: UndoTarget | null
             gets its old name back. Files you had before the import stay where they were.
           </Trans>
         </Text>
-        <Text size="sm" c="var(--ink-3)">
+        <Muted>
           <Trans>
             A series downloaded into or read since is left as it is, and ComicInfo.xml changes Maki wrote
             inside your own CBZs stay.
           </Trans>
-        </Text>
+        </Muted>
       </Stack>
     </ConfirmDialog>
   )
@@ -61,7 +62,7 @@ export function UndoBatchButton({ batchId, count, onUndone }:  { batchId: string
   const [target, setTarget] = useState<UndoTarget | null>(null)
   return (
     <>
-      <Button size="xs" variant="default" leftSection={<IconArrowBackUp size={16} />} onClick={() => setTarget({ batchId, count })}><Trans>Undo this import</Trans></Button>
+      <XsBtn leftSection={<IconArrowBackUp />} onClick={() => setTarget({ batchId, count })}><Trans>Undo this import</Trans></XsBtn>
       <UndoConfirm target={target} onClose={() => setTarget(null)} onUndone={onUndone} />
     </>
   )
@@ -86,15 +87,15 @@ function FolderRow({ folder, onUndo, busy }:  { folder: ImportBatchFolder; onUnd
             ]}
           />
         </Text>
-        {undoneOn && folder.diskPending ? (<Text size="xs" c="var(--warn)"><Trans>Undone {undoneOn}, but not every file could be put back. Retry once the folder is free.</Trans></Text>) : undoneOn ? (<Text size="xs" c="var(--ink-3)"><Trans>Undone {undoneOn}</Trans></Text>) : folder.seriesGone ? (<Text size="xs" c="var(--ink-3)"><Trans>The series was removed since, nothing to undo.</Trans></Text>) : folder.linkPending ? (
-          <Text size="xs" c="var(--ink-3)"><Trans>Maki is still looking for sources. Undoing stops the search.</Trans></Text>
+        {undoneOn && folder.diskPending ? (<Text size="xs" c="var(--warn)"><Trans>Undone {undoneOn}, but not every file could be put back. Retry once the folder is free.</Trans></Text>) : undoneOn ? (<Hint><Trans>Undone {undoneOn}</Trans></Hint>) : folder.seriesGone ? (<Hint><Trans>The series was removed since, nothing to undo.</Trans></Hint>) : folder.linkPending ? (
+          <Hint><Trans>Maki is still looking for sources. Undoing stops the search.</Trans></Hint>
         ) : null}
       </div>
       {folder.diskPending ? (
-        <Button size="xs" variant="default" leftSection={<IconArrowBackUp size={16} />} onClick={onUndo} disabled={busy} style={{ flexShrink: 0 }}><Trans>Retry</Trans></Button>
+        <XsBtn leftSection={<IconArrowBackUp />} onClick={onUndo} disabled={busy} style={{ flexShrink: 0 }}><Trans>Retry</Trans></XsBtn>
       ) : (
         !folder.undoneAt && !folder.seriesGone && (
-          <Button size="xs" variant="default" leftSection={<IconArrowBackUp size={16} />} onClick={onUndo} disabled={busy} style={{ flexShrink: 0 }}><Trans>Undo</Trans></Button>
+          <XsBtn leftSection={<IconArrowBackUp />} onClick={onUndo} disabled={busy} style={{ flexShrink: 0 }}><Trans>Undo</Trans></XsBtn>
         )
       )}
     </Group>
@@ -114,7 +115,7 @@ function BatchCard({ batch, onUndo, busy }: { batch: ImportBatch; onUndo: (t: Un
         </Text>
         {open.length > 1 && (
           <Button
-            size="xs" variant="light" color="var(--danger)" leftSection={<IconArrowBackUp size={16} />} disabled={busy}
+            size="xs" variant="light" color="var(--danger)" leftSection={<IconArrowBackUp />} disabled={busy}
             onClick={() => onUndo({ batchId: batch.batchId, count: open.length })}
           >
             <Trans>Undo all</Trans>
@@ -135,7 +136,7 @@ export function RecentImports({ rootFolderId, onUndone }: { rootFolderId: number
     <Stack gap="sm">
       <SectionHeader
         icon={IconHistory} title={t`Recent imports`} count={batches.reduce((n, b) => n + b.folders.length, 0)}
-        action={ <Text size="xs" c="var(--ink-3)"><Trans>Imports can be undone for 30 days.</Trans></Text>}
+        action={ <Hint><Trans>Imports can be undone for 30 days.</Trans></Hint>}
       />
       {batches.map((b) => (<BatchCard key={b.batchId} batch={b} onUndo={setConfirm} busy={confirm !== null} />))}
       <UndoConfirm target={confirm} onClose={() => setConfirm(null)} onUndone={onUndone} />

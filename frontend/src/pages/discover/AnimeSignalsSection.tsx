@@ -1,28 +1,29 @@
-import { errorText } from '../../api/errorText'
+import { Muted, Hint } from '@/components/ui/Text'
+import { errorText } from '@/api/errorText'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { randomUUID } from '../../lib/uuid'
+import { randomUUID } from '@/lib/uuid'
 import { Button, Group, SegmentedControl, Stack, Switch, Text, VisuallyHidden } from '@mantine/core'
 import { Link } from 'react-router-dom'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
-import type { AnimeSignalCounts, AnimeSignalEntry, AnimeSignalRole, AnimeSignalsData, AnimeSignalStrength } from '../../api/animeSignals'
-import { useAnimeSignals, useSetAnimeSignalsEnabled, useSetAnimeSignalsStrength } from '../../api/animeSignals'
-import { useMutateSignalOverride, useSignalOverrides } from '../../api/recommendationFeedback'
-import { formatDateTime, formatDecimal, formatFixedDecimal, formatPercent } from '../../format'
-import type { AnimeGenrePull } from '../../api/animeSignals'
-import { GENRE_LABELS } from '../../components/CatalogueFilters'
-import { useLabel } from '../../i18n-context'
+import type { AnimeSignalCounts, AnimeSignalEntry, AnimeSignalRole, AnimeSignalsData, AnimeSignalStrength } from '@/api/animeSignals'
+import { useAnimeSignals, useSetAnimeSignalsEnabled, useSetAnimeSignalsStrength } from '@/api/animeSignals'
+import { useMutateSignalOverride, useSignalOverrides } from '@/api/recommendationFeedback'
+import { formatDateTime, formatDecimal, formatFixedDecimal, formatPercent } from '@/format'
+import type { AnimeGenrePull } from '@/api/animeSignals'
+import { GENRE_LABELS } from '@/components/CatalogueFilters'
+import { useLabel } from '@/i18n-context'
 import { SeriesThumb } from '../stats/SeriesLink'
-import { Callout } from '../../components/ui/Callout'
-import { EmptyState } from '../../components/ui/EmptyState'
-import { ListError, listState } from '../../components/ui/ListState'
-import { MetaList } from '../../components/ui/MetaList'
-import { Panel } from '../../components/ui/Panel'
-import { PanelTitle } from '../../components/ui/PanelTitle'
-import { IconBan, IconBooks, IconDeviceTv, IconMinus, IconQuestionMark, IconThumbDown, IconThumbUp } from '../../lib/icons'
+import { Callout } from '@/components/ui/Callout'
+import { EmptyState } from '@/components/ui/EmptyState'
+import { ListError, listState } from '@/components/ui/ListState'
+import { MetaList } from '@/components/ui/MetaList'
+import { Panel } from '@/components/ui/Panel'
+import { PanelTitle } from '@/components/ui/PanelTitle'
+import { IconBan, IconBooks, IconDeviceTv, IconMinus, IconQuestionMark, IconThumbDown, IconThumbUp } from '@/lib/icons'
 import { SignalStatus, type SignalStatusInfo } from './SignalStatus'
-import { ScoreInlineMark } from '../../components/ui/ScoreInline'
-import { Tooltip } from '../../components/ui/Tooltip'
+import { ScoreInlineMark } from '@/components/ui/ScoreInline'
+import { Tooltip } from '@/components/ui/Tooltip'
 
 export type RoleFilter = AnimeSignalRole | 'all'
 
@@ -118,13 +119,13 @@ export function AnimeSignalsSection({ onOpenList }: { onOpenList: () => void }) 
         <Group justify="space-between" align="center" wrap="wrap">
           <div>
             <PanelTitle icon={IconDeviceTv}><Trans>Anime you've watched</Trans></PanelTitle>
-            <Text size="sm" c="var(--ink-3)" maw={560} mt={4}>
+            <Muted maw={560} mt={4}>
               <Trans>
                 A show you scored well nudges recommendations toward similar manga. A low score or
                 a dropped show pushes them away. Finishing one can also suggest where to start
                 reading its manga.
               </Trans>
-            </Text>
+            </Muted>
           </div>
           <Switch
             checked={data.enabled && !noTracker} onChange={(event) => void toggle(event.currentTarget.checked)}
@@ -133,13 +134,13 @@ export function AnimeSignalsSection({ onOpenList }: { onOpenList: () => void }) 
         </Group>
         {toggleError && <Callout tone="danger" role="alert">{toggleError}</Callout>}
         {noTracker && (
-          <Text size="sm" c="var(--ink-3)">
+          <Muted>
             <Trans>
               Connect an AniList or MyAnimeList tracker to use this. <Link to="/scrobble">
                 <Trans>Open tracker settings</Trans>
               </Link>
             </Trans>
-          </Text>
+          </Muted>
         )}
         {data.enabled && !noTracker && (
           <Group justify="space-between" align="center" wrap="wrap">
@@ -148,7 +149,7 @@ export function AnimeSignalsSection({ onOpenList }: { onOpenList: () => void }) 
               pending={setStrength.isPending} onChange={(next) => void changeStrength(next)}
             />
             <Group gap="xs">
-              <Text size="xs" c="var(--ink-3)"> <AnimeSignalsStatusLine data={data} /> </Text>
+              <Hint> <AnimeSignalsStatusLine data={data} /> </Hint>
               <Button size="xs" variant="subtle" onClick={onOpenList}><Plural value={total} one="Show all #" other="Show all #" /></Button>
             </Group>
           </Group>
@@ -282,7 +283,7 @@ export function AnimeSignalRow({ entry }: { entry: AnimeSignalEntry }) {
       <SeriesThumb url={entry.mangaCoverUrl} alt={entry.mangaTitle ?? ''} large />
       <div className="signals-row-main">
         <Text size="sm" fw={600} c="var(--ink-hi)" truncate>{entry.title}</Text>
-        <Text size="sm" c="var(--ink-3)" truncate>
+        <Muted truncate>
           <MetaList
             inline
             items={[
@@ -290,9 +291,9 @@ export function AnimeSignalRow({ entry }: { entry: AnimeSignalEntry }) {
               supersededNote ?? entry.mangaTitle ?? t`No manga match`,
             ]}
           />
-        </Text>
+        </Muted>
       </div>
-      <div className="signals-col signals-col-services"><Text size="sm" c="var(--ink-3)"> <MetaList inline items={entry.services.map(labelFor)} /> </Text></div>
+      <div className="signals-col signals-col-services"><Muted> <MetaList inline items={entry.services.map(labelFor)} /> </Muted></div>
       <Text size="sm" c="var(--ink-2)" className="tnum signals-col signals-col-score">{score !== null ? (<ScoreInlineMark text={score} />) : statusLabel}</Text>
       <div className="signals-col signals-col-role"> <SignalStatus {...role} /> </div>
       <div className="signals-col signals-col-action">

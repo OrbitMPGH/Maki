@@ -1,21 +1,23 @@
+import { onVal } from '@/lib/events'
+import { Muted, Hint, DefBtn } from '@/components/ui/Text'
 import { useMemo, useState, type ComponentType, type CSSProperties } from 'react'
 import { ActionIcon, Badge, Button, Group, MultiSelect, NumberInput, PasswordInput, Select, Skeleton, Stack, Switch, Text, TextInput } from '@mantine/core'
 import {
   IconBell, IconBellPlus, IconBellRinging, IconBrandDiscord, IconBrandSlack, IconBrandTelegram, IconBroadcast, IconDeviceMobileMessage,
   IconPencil, IconServer, IconTrash, IconWebhook,
-} from '../lib/icons'
-import { notifications as toast } from '../lib/toast'
+} from '@/lib/icons'
+import { notifications as toast } from '@/lib/toast'
 import {
   useCreateNotification, useDeleteNotification, useNotificationProviders, useNotifications, useTags, useTestNotification,
   useUpdateNotification,
-} from '../api/hooks'
+} from '@/api/hooks'
 import type {
   NotificationDto, NotificationFieldDescriptor, NotificationProviderDescriptor, NotificationRequest, NotificationType, TagDto,
-} from '../api/types'
+} from '@/api/types'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { msg, plural, t as now } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
-import { SettingsSection } from '../pages/settings/SettingsSection'
+import { SettingsSection } from '@/pages/settings/SettingsSection'
 import { SettingsRow, SettingsRows, SettingsRowsBlock, type RowStatus } from './settings/SettingsRow'
 import { EmptyState } from './ui/EmptyState'
 import { ListError, listState } from './ui/ListState'
@@ -23,9 +25,9 @@ import { ConfirmDialog } from './ui/ConfirmDialog'
 import { ModalFooter } from './ui/ModalShell'
 import { MODAL_SIZE } from './ui/modalSizes'
 import { TagChip, TagChips } from './ui/TagChip'
-import { useLabel } from '../i18n-context'
-import { useAuth } from '../auth/AuthProvider'
-import { formatDateTime } from '../format'
+import { useLabel } from '@/i18n-context'
+import { useAuth } from '@/auth/AuthProvider'
+import { formatDateTime } from '@/format'
 import { FormModal } from './FormModal'
 
 interface EventField { key: keyof NotificationRequest['events']; label: MessageDescriptor; description?: MessageDescriptor }
@@ -143,7 +145,7 @@ function TagDot({ color }: { color: string }) { return <i className="tag-dot" st
 function useTagOptions() { const { data: tags } = useTags(); return useMemo(() => (tags ?? []).map((tag) => ({ value: String(tag.id), label: tag.label })), [tags]) }
 
 function TagScope({ tagIds, tags }: { tagIds: number[]; tags: TagDto[] | undefined }) {
-  if (tagIds.length === 0) { return <Text size="sm" c="var(--ink-3)"><Trans>All series</Trans> </Text> }
+  if (tagIds.length === 0) { return <Muted><Trans>All series</Trans> </Muted> }
   const byId = new Map((tags ?? []).map((tag) => [tag.id, tag]))
   return (
     <TagChips>
@@ -166,7 +168,7 @@ function ConfigField({ type, field, value, onChange }:  { type: NotificationType
   const common = { label, description, required: field.required, placeholder: field.placeholder ?? undefined }
   switch (field.kind) {
     case 'Secret':
-      return <PasswordInput {...common} autoComplete="new-password" value={value ?? ''} onChange={(e) => onChange(e.currentTarget.value)} />
+      return <PasswordInput {...common} autoComplete="new-password" value={value ?? ''} onChange={onVal(onChange)} />
     case 'Number': {
       const { min, max } = field
       const rangeDescription = min != null && max != null ? t`${min} to ${max}` : min != null ? t`${min} or more` : max != null ? t`Up to ${max}` : undefined
@@ -180,7 +182,7 @@ function ConfigField({ type, field, value, onChange }:  { type: NotificationType
     case 'Boolean':
       return <Switch label={label} description={description} checked={value === 'true'} onChange={(e) => onChange(e.currentTarget.checked ? 'true' : 'false')} />
     default:
-      return <TextInput {...common} autoComplete="off" value={value ?? ''} onChange={(e) => onChange(e.currentTarget.value)} />
+      return <TextInput {...common} autoComplete="off" value={value ?? ''} onChange={onVal(onChange)} />
   }
 }
 
@@ -265,7 +267,7 @@ export function NotificationsSection() {
     <SettingsSection
       id="notifications" title={<Trans>Notification connections</Trans>} panelProps={{ p: 0 }}
       actions={
-        <Button size="xs" variant="light" leftSection={<IconBellPlus size={16} />} onClick={openNew} disabled={!providers || providers.length === 0}>
+        <Button size="xs" variant="light" leftSection={<IconBellPlus />} onClick={openNew} disabled={!providers || providers.length === 0}>
           <Trans>Add connection</Trans>
         </Button>
       }
@@ -280,8 +282,8 @@ export function NotificationsSection() {
               summary={ <Group component="span" gap={6} wrap="wrap"> <TagScope tagIds={n.tagIds} tags={tags} /> <DeliveryDetail n={n} /> </Group>}
               aside={
                 <Group gap="xs" wrap="nowrap">
-                  <ActionIcon variant="subtle" onClick={() => openEdit(n)} aria-label={t`Edit connection`}><IconPencil size={16} /></ActionIcon>
-                  <ActionIcon variant="subtle" color="var(--danger)" onClick={() => setDeleting(n)} aria-label={t`Delete connection`}><IconTrash size={16} /></ActionIcon>
+                  <ActionIcon variant="subtle" onClick={() => openEdit(n)} aria-label={t`Edit connection`}><IconPencil /></ActionIcon>
+                  <ActionIcon variant="subtle" color="var(--danger)" onClick={() => setDeleting(n)} aria-label={t`Delete connection`}><IconTrash /></ActionIcon>
                 </Group>
               }
             />
@@ -319,7 +321,7 @@ export function NotificationsSection() {
                   <Group gap="xs" wrap="nowrap">
                     {tag && <TagDot color={tag.color} />}
                     <span>{option.label}</span>
-                    {checked && <Text size="xs" c="var(--ink-3)" ml="auto"><Trans>Selected</Trans></Text>}
+                    {checked && <Hint ml="auto"><Trans>Selected</Trans></Hint>}
                   </Group>
                 )
               }}
@@ -328,7 +330,7 @@ export function NotificationsSection() {
             <Text size="sm" fw={600} mt="xs"><Trans>Events</Trans></Text>
             {EVENT_GROUPS.filter((g) => !g.multiUserOnly || !singleUser).map((group) => (
               <Stack key={group.title.id} gap="xs">
-                <Text size="xs" fw={600} c="var(--ink-3)"> {renderLabel(group.title)} </Text>
+                <Hint fw={600}> {renderLabel(group.title)} </Hint>
                 {group.fields.map((f) => (
                   <Switch
                     key={f.key} label={renderLabel(f.label)} description={f.description ? renderLabel(f.description) : undefined}
@@ -338,8 +340,8 @@ export function NotificationsSection() {
               </Stack>
             ))}
             <ModalFooter>
-              <Button variant="default" loading={test.isPending} disabled={missingRequired} onClick={runTest}><Trans>Test</Trans></Button>
-              <Button variant="default" onClick={close}><Trans>Cancel</Trans></Button>
+              <DefBtn loading={test.isPending} disabled={missingRequired} onClick={runTest}><Trans>Test</Trans></DefBtn>
+              <DefBtn onClick={close}><Trans>Cancel</Trans></DefBtn>
               <Button loading={create.isPending || update.isPending} disabled={missingRequired} onClick={save}><Trans>Save</Trans></Button>
             </ModalFooter>
           </Stack>

@@ -1,4 +1,7 @@
-using System.Collections.Concurrent; using System.Data.Common; using System.Security.Cryptography; using Microsoft.EntityFrameworkCore.Diagnostics; using Microsoft.EntityFrameworkCore.Infrastructure;
+using System.Collections.Concurrent;
+using System.Data.Common;
+using System.Security.Cryptography;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 namespace Maki.Api.Tests;
 internal static class TestMigrations {
@@ -32,21 +35,23 @@ internal static class TestMigrations {
         private string? _lastFinished;
         public IReadOnlyDictionary<string, List<RecordedCommand>> ByMigration => _byMigration;
         public override InterceptionResult<int> NonQueryExecuting(DbCommand command, CommandEventData eventData, InterceptionResult<int> result) {
-            var sql = command.CommandText; var entry = new RecordedCommand(sql, command.Transaction is not null);
-            if (_pending.Count == 0 && _lastFinished is not null && sql.TrimStart().StartsWith("PRAGMA foreign_keys = 1", StringComparison.OrdinalIgnoreCase)) { _byMigration[_lastFinished].Add(entry); return result; }
+            var sql = command.CommandText;
+            var entry = new RecordedCommand(sql, command.Transaction is not null);
+            if (_pending.Count == 0 && _lastFinished is not null && sql.TrimStart().StartsWith("PRAGMA foreign_keys = 1", OrdinalIgnoreCase)) { _byMigration[_lastFinished].Add(entry); return result; }
             _pending.Add(entry);
             if (TryExtractMigrationId(sql, validMigrations) is { } migrationId) { _byMigration[migrationId] = [.. _pending]; _pending.Clear(); _lastFinished = migrationId; }
             return result;
         }
         private static string? TryExtractMigrationId(string sql, HashSet<string> validMigrations) {
-            if (!sql.Contains("__EFMigrationsHistory", StringComparison.Ordinal) || !sql.Contains("INSERT INTO", StringComparison.OrdinalIgnoreCase)) { return null; }
-            var valuesIdx = sql.IndexOf("VALUES", StringComparison.OrdinalIgnoreCase);
+            if (!sql.Contains("__EFMigrationsHistory", Ordinal) || !sql.Contains("INSERT INTO", OrdinalIgnoreCase)) { return null; }
+            var valuesIdx = sql.IndexOf("VALUES", OrdinalIgnoreCase);
             if (valuesIdx < 0) { return null; }
             var firstQuote = sql.IndexOf('\'', valuesIdx);
             if (firstQuote < 0) { return null; }
             var secondQuote = sql.IndexOf('\'', firstQuote + 1);
             if (secondQuote < 0) { return null; }
-            var id = sql[(firstQuote + 1)..secondQuote]; return validMigrations.Contains(id) ? id : null;
+            var id = sql[(firstQuote + 1)..secondQuote];
+            return validMigrations.Contains(id) ? id : null;
         }
     }
     internal static string DataAssemblyFingerprint { get; } = ComputeDataAssemblyFingerprint();
@@ -55,10 +60,12 @@ internal static class TestMigrations {
         if (!string.IsNullOrEmpty(location) && File.Exists(location)) {
             using var hasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
             using (var stream = File.OpenRead(location)) {
-                Span<byte> buf = stackalloc byte[8192]; int read;
+                Span<byte> buf = stackalloc byte[8192];
+                int read;
                 while ((read = stream.Read(buf)) > 0) { hasher.AppendData(buf[..read]); }
             }
-            hasher.AppendData(typeof(TestMigrations).Assembly.ManifestModule.ModuleVersionId.ToByteArray()); hasher.AppendData(typeof(SqliteDbContextOptionsBuilderExtensions).Assembly.ManifestModule.ModuleVersionId.ToByteArray());
+            hasher.AppendData(typeof(TestMigrations).Assembly.ManifestModule.ModuleVersionId.ToByteArray());
+            hasher.AppendData(typeof(SqliteDbContextOptionsBuilderExtensions).Assembly.ManifestModule.ModuleVersionId.ToByteArray());
             return Convert.ToHexString(hasher.GetHashAndReset())[..16];
         }
         return typeof(MakiDbContext).Assembly.ManifestModule.ModuleVersionId.ToString("N")[..16];
@@ -66,14 +73,16 @@ internal static class TestMigrations {
     private sealed record CachedHistoryPayload(string[] MigrationIds, RecordedCommand[][] CommandsByIndex);
     private static RecordedHistory BuildHistory() {
         lock (BuildLock) {
-            var cachePath = Path.Combine(Path.GetTempPath(), $"maki-test-migrations-v1-{DataAssemblyFingerprint}.json");
-            string[] ordered; RecordedCommand[][] commandsByIndex;
+            var cachePath = Combine(GetTempPath(), $"maki-test-migrations-v1-{DataAssemblyFingerprint}.json");
+            string[] ordered;
+            RecordedCommand[][] commandsByIndex;
             if (TryLoadCachedHistory(cachePath) is { } cached) { ordered = cached.MigrationIds; commandsByIndex = cached.CommandsByIndex; }
             else {
                 using var working = new SqliteConnection("DataSource=:memory:");
                 working.Open();
                 using (var probe = new MakiDbContext(new DbContextOptionsBuilder<MakiDbContext>().UseSqlite(working).Options)) { ordered = probe.Database.GetInfrastructure().GetRequiredService<IMigrationsAssembly>().Migrations.Keys.OrderBy(id => id, StringComparer.Ordinal).ToArray(); }
-                var valid = new HashSet<string>(ordered, StringComparer.Ordinal); var recorder = new RecordingInterceptor(valid);
+                var valid = new HashSet<string>(ordered, StringComparer.Ordinal);
+                var recorder = new RecordingInterceptor(valid);
                 var options = new DbContextOptionsBuilder<MakiDbContext>().UseSqlite(working).AddInterceptors(recorder).Options;
                 using (var db = new MakiDbContext(options)) { db.Database.Migrate(); }
                 commandsByIndex = new RecordedCommand[ordered.Length][];
@@ -89,7 +98,8 @@ internal static class TestMigrations {
                 ExecuteCommands(replay, commandsByIndex[i]);
                 if (checkpointSet.Contains(ordered[i])) { Snapshots[ordered[i]] = CloneFrom(replay); }
             }
-            Snapshots[HeadKey] = CloneFrom(replay); return new RecordedHistory(ordered, indexById, commandsByIndex);
+            Snapshots[HeadKey] = CloneFrom(replay);
+            return new RecordedHistory(ordered, indexById, commandsByIndex);
         }
     }
     private static CachedHistoryPayload? TryLoadCachedHistory(string path) {
@@ -104,7 +114,8 @@ internal static class TestMigrations {
         string? tmp = null;
         try {
             tmp = $"{path}.{Guid.NewGuid():N}.tmp";
-            File.WriteAllBytes(tmp, JsonSerializer.SerializeToUtf8Bytes(payload)); File.Move(tmp, path, overwrite: true);
+            File.WriteAllBytes(tmp, JsonSerializer.SerializeToUtf8Bytes(payload));
+            File.Move(tmp, path, overwrite: true);
         } catch {
             if (tmp is not null) {
                 try { File.Delete(tmp); } catch { }
@@ -113,11 +124,15 @@ internal static class TestMigrations {
     }
     private static Snapshot CloneFrom(SqliteConnection source) { var copy = new SqliteConnection("DataSource=:memory:"); copy.Open(); source.BackupDatabase(copy); return new Snapshot(copy); }
     public static void CloneAt(SqliteConnection destination, string? targetMigration = null) {
-        var history = History.Value; var key = targetMigration ?? HeadKey; var snapshot = GetOrBuildSnapshot(history, key, targetMigration);
+        var history = History.Value;
+        var key = targetMigration ?? HeadKey;
+        var snapshot = GetOrBuildSnapshot(history, key, targetMigration);
         lock (snapshot.Lock) { snapshot.Connection.BackupDatabase(destination); }
     }
     public static void Migrate(SqliteConnection connection, string? targetMigration = null) {
-        var history = History.Value; var from = CurrentMigration(connection); var fromIdx = from is null ? -1 : history.IndexById.GetValueOrDefault(from, -2);
+        var history = History.Value;
+        var from = CurrentMigration(connection);
+        var fromIdx = from is null ? -1 : history.IndexById.GetValueOrDefault(from, -2);
         var toIdx = targetMigration is null ? history.MigrationIds.Length - 1 : history.IndexById.GetValueOrDefault(targetMigration, -2);
         if (fromIdx == toIdx) { return; }
         if (fromIdx >= -1 && toIdx > fromIdx) {
@@ -142,7 +157,7 @@ internal static class TestMigrations {
     private static RecordedCommand[]? GetOrRecordDowngrade(string from, string to, SqliteConnection target) {
         var key = $"{from}->{to}";
         if (DowngradeCache.TryGetValue(key, out var cached)) { return cached; }
-        var cachePath = Path.Combine(Path.GetTempPath(), $"maki-test-downgrade-v1-{DataAssemblyFingerprint}-{from}-{to}.json");
+        var cachePath = Combine(GetTempPath(), $"maki-test-downgrade-v1-{DataAssemblyFingerprint}-{from}-{to}.json");
         try {
             if (File.Exists(cachePath)) {
                 var loaded = JsonSerializer.Deserialize<RecordedCommand[]>(File.ReadAllBytes(cachePath));
@@ -150,12 +165,17 @@ internal static class TestMigrations {
             }
         } catch {
         }
-        var recorder = new FlatRecordingInterceptor(); var options = new DbContextOptionsBuilder<MakiDbContext>().UseSqlite(target).AddInterceptors(recorder).Options;
+        var recorder = new FlatRecordingInterceptor();
+        var options = new DbContextOptionsBuilder<MakiDbContext>().UseSqlite(target).AddInterceptors(recorder).Options;
         using var db = new MakiDbContext(options);
-        db.Database.GetInfrastructure().GetRequiredService<IMigrator>().Migrate(to); var recorded = recorder.Commands.ToArray(); DowngradeCache[key] = recorded; string? tmp = null;
+        db.Database.GetInfrastructure().GetRequiredService<IMigrator>().Migrate(to);
+        var recorded = recorder.Commands.ToArray();
+        DowngradeCache[key] = recorded;
+        string? tmp = null;
         try {
             tmp = $"{cachePath}.{Guid.NewGuid():N}.tmp";
-            File.WriteAllBytes(tmp, JsonSerializer.SerializeToUtf8Bytes(recorded)); File.Move(tmp, cachePath, overwrite: true);
+            File.WriteAllBytes(tmp, JsonSerializer.SerializeToUtf8Bytes(recorded));
+            File.Move(tmp, cachePath, overwrite: true);
         } catch {
             if (tmp is not null) {
                 try { File.Delete(tmp); } catch { }
@@ -163,7 +183,7 @@ internal static class TestMigrations {
         }
         return null;
     }
-    public static void WriteHeadDatabaseFile(string path) { Directory.CreateDirectory(Path.GetDirectoryName(path)!); File.WriteAllBytes(path, HeadDatabaseBytes.Value); }
+    public static void WriteHeadDatabaseFile(string path) { Directory.CreateDirectory(GetDirectoryName(path)!); File.WriteAllBytes(path, HeadDatabaseBytes.Value); }
     private static void ExecuteCommands(SqliteConnection connection, RecordedCommand[] commands) {
         if (commands.Length == 0) { return; }
         SqliteTransaction? tx = null;
@@ -173,7 +193,8 @@ internal static class TestMigrations {
                 else {
                     if (tx is not null) { tx.Commit(); tx.Dispose(); tx = null; }
                     using var cmd = connection.CreateCommand();
-                    cmd.CommandText = entry.Sql; cmd.ExecuteNonQuery();
+                    cmd.CommandText = entry.Sql;
+                    cmd.ExecuteNonQuery();
                 }
             }
             if (tx is not null) { tx.Commit(); tx.Dispose(); tx = null; }
@@ -184,19 +205,24 @@ internal static class TestMigrations {
         check.CommandText = "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = '__EFMigrationsHistory'";
         if (check.ExecuteScalar() is null) { return null; }
         using var cmd = connection.CreateCommand();
-        cmd.CommandText = "SELECT \"MigrationId\" FROM \"__EFMigrationsHistory\" ORDER BY \"MigrationId\" DESC LIMIT 1"; return cmd.ExecuteScalar() as string;
+        cmd.CommandText = "SELECT \"MigrationId\" FROM \"__EFMigrationsHistory\" ORDER BY \"MigrationId\" DESC LIMIT 1";
+        return cmd.ExecuteScalar() as string;
     }
     private static Snapshot GetOrBuildSnapshot(RecordedHistory history, string key, string? targetMigration) {
         if (Snapshots.TryGetValue(key, out var existing)) { return existing; }
         lock (BuildLock) {
             if (Snapshots.TryGetValue(key, out existing)) { return existing; }
-            var targetIdx = targetMigration is null ? history.MigrationIds.Length - 1 : history.IndexById[targetMigration]; var conn = new SqliteConnection("DataSource=:memory:"); conn.Open();
+            var targetIdx = targetMigration is null ? history.MigrationIds.Length - 1 : history.IndexById[targetMigration];
+            var conn = new SqliteConnection("DataSource=:memory:");
+            conn.Open();
             for (var i = 0; i <= targetIdx; i++) { ExecuteCommands(conn, history.CommandsByIndex[i]); }
-            var created = new Snapshot(conn); Snapshots[key] = created; return created;
+            var created = new Snapshot(conn);
+            Snapshots[key] = created;
+            return created;
         }
     }
     private static byte[] BuildHeadDatabaseBytes() {
-        var cachePath = Path.Combine(Path.GetTempPath(), $"maki-test-head-v1-{DataAssemblyFingerprint}.db");
+        var cachePath = Combine(GetTempPath(), $"maki-test-head-v1-{DataAssemblyFingerprint}.db");
         try {
             if (File.Exists(cachePath)) {
                 var cached = File.ReadAllBytes(cachePath);
@@ -204,13 +230,15 @@ internal static class TestMigrations {
             }
         } catch {
         }
-        var temp = Path.Combine(Path.GetTempPath(), $"maki-migrated-head-{Guid.NewGuid():N}.db");
+        var temp = Combine(GetTempPath(), $"maki-migrated-head-{Guid.NewGuid():N}.db");
         try {
             using (var conn = new SqliteConnection($"Data Source={temp};Pooling=False")) { conn.Open(); using var pragma = conn.CreateCommand(); pragma.CommandText = "PRAGMA synchronous = OFF; PRAGMA journal_mode = MEMORY;"; pragma.ExecuteNonQuery(); CloneAt(conn, null); }
-            var bytes = File.ReadAllBytes(temp); string? tmp = null;
+            var bytes = File.ReadAllBytes(temp);
+            string? tmp = null;
             try {
                 tmp = $"{cachePath}.{Guid.NewGuid():N}.tmp";
-                File.WriteAllBytes(tmp, bytes); File.Move(tmp, cachePath, overwrite: true);
+                File.WriteAllBytes(tmp, bytes);
+                File.Move(tmp, cachePath, overwrite: true);
             } catch {
                 if (tmp is not null) {
                     try { File.Delete(tmp); } catch { }

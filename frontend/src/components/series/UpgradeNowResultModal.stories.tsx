@@ -1,8 +1,6 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, waitFor } from 'storybook/test'
-import type { UpgradeScanResultDto } from '../../api/upgrades'
-import { seriesMsw } from '../../../.storybook/mocks/series'
-import { bodyOf, seeText } from '../../../.storybook/storyHelpers'
+import type { UpgradeScanResultDto } from '@/api/upgrades'
+import { seriesMsw } from '@sb/mocks/series'
+import { bodyOf, expect, fn, seeText, wf, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { UpgradeNowResultModal } from './UpgradeNowResultModal'
 
 const won: UpgradeScanResultDto = {
@@ -20,8 +18,8 @@ type Story = StoryObj<typeof meta>
 export const Queued: Story = {
   play: async ({ canvasElement }) => {
     const dialog = await bodyOf(canvasElement).findByRole('dialog')
-    await waitFor(() => expect(dialog).toHaveTextContent(/Queued upgrade from/))
-    await waitFor(() => expect(dialog).toHaveTextContent('1600px'))
+    await wf(() => expect(dialog).toHaveTextContent(/Queued upgrade from/))
+    await wf(() => expect(dialog).toHaveTextContent('1600px'))
   },
 }
 export const NothingBetter: Story = {

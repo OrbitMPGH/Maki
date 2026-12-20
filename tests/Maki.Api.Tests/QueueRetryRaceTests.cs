@@ -1,4 +1,4 @@
-using System.Data.Common; using Maki.Api.Hubs; using Microsoft.EntityFrameworkCore.Diagnostics;
+using System.Data.Common;
 namespace Maki.Api.Tests;
 public class QueueRetryRaceTests : IDisposable {
     private static readonly DateTime T0 = new(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
@@ -9,19 +9,26 @@ public class QueueRetryRaceTests : IDisposable {
     private int SeedChapter() {
         using var db = _db.NewContext();
         var chapter = new Chapter { SeriesId = _seriesId, Number = 1m + db.Chapters.Count(), Language = "en" };
-        db.Chapters.Add(chapter); db.SaveChanges(); return chapter.Id;
+        db.Chapters.Add(chapter);
+        db.SaveChanges();
+        return chapter.Id;
     }
     private int SeedRow(QueueStatus status, int? chapterId, AcquisitionProtocol protocol = AcquisitionProtocol.Scraper) {
         using var db = _db.NewContext();
         var item = new DownloadQueueItem { SeriesId = _seriesId, ChapterId = chapterId, Protocol = protocol, Status = status, QueuedAt = T0, Title = protocol == AcquisitionProtocol.Torrent ? "release" : null };
         if (status == QueueStatus.Failed) { item.SetError("error.download.network"); }
-        db.DownloadQueue.Add(item); db.SaveChanges(); return item.Id;
+        db.DownloadQueue.Add(item);
+        db.SaveChanges();
+        return item.Id;
     }
-    private DownloadQueueItem Row(int id) { using var db = _db.NewContext(); return db.DownloadQueue.AsNoTracking().Single(q => q.Id == id); }
+    private DownloadQueueItem Row(int id) { return _db.Query(db => db.DownloadQueue.AsNoTracking().Single(q => q.Id == id));}
     private DbContextOptions<MakiDbContext> Options(IInterceptor interceptor) => new DbContextOptionsBuilder<MakiDbContext>(_db.Options).AddInterceptors(interceptor).Options;
     private DownloadQueueService Queue(IInterceptor interceptor) {
-        var options = Options(interceptor); var services = new ServiceCollection(); services.AddScoped(_ => new MakiDbContext(options));
-        services.AddSingleton<EventBroadcaster>(sp => new EventBroadcaster(new NoopHubContext(), sp.GetRequiredService<IServiceScopeFactory>())); var scopes = services.BuildServiceProvider().GetRequiredService<IServiceScopeFactory>();
+        var options = Options(interceptor);
+        var services = new ServiceCollection();
+        services.AddScoped(_ => new MakiDbContext(options));
+        services.AddSingleton<EventBroadcaster>(sp => new EventBroadcaster(new NoopHubContext(), sp.GetRequiredService<IServiceScopeFactory>()));
+        var scopes = services.BuildServiceProvider().GetRequiredService<IServiceScopeFactory>();
         return new DownloadQueueService(scopes, new StoppedClock(new DateTimeOffset(T0.AddDays(1))), Sources.SingleChapterResolver(null, "fake"), NullLogger<DownloadQueueService>.Instance);
     }
     private static string Claim(int id) => $"UPDATE \"DownloadQueue\" SET \"Status\" = {(int)QueueStatus.FetchingPages} WHERE \"Id\" = {id}";
@@ -31,37 +38,57 @@ public class QueueRetryRaceTests : IDisposable {
              "PagesDone", "RetryCount", "QueuedAt", "SortOrder", "Origin", "Priority", "ClientRemovalDeleteData")
          VALUES ({_seriesId}, {chapterId}, 0, {(int)QueueStatus.Queued}, 0, 0, 0, '2026-01-02 00:00:00', 0, 0, 0, 0)
          """;
-    [Fact] public async Task The_retry_sweep_leaves_a_row_a_worker_claimed_after_it_was_read() { var id = SeedRow(QueueStatus.Failed, SeedChapter()); var meanwhile = new BeforeQueueWrite(Claim(id)); Assert.Equal(0, await Queue(meanwhile).RequeueEligibleFailuresAsync(5)); Assert.True(meanwhile.Fired); Assert.Equal(QueueStatus.FetchingPages, Row(id).Status); }
+    [Fact] public async Task The_retry_sweep_leaves_a_row_a_worker_claimed_after_it_was_read() { var id = SeedRow(QueueStatus.Failed, SeedChapter()); var meanwhile = new BeforeQueueWrite(Claim(id)); Equal(0, await Queue(meanwhile).RequeueEligibleFailuresAsync(5)); True(meanwhile.Fired); Equal(QueueStatus.FetchingPages, Row(id).Status); }
     [Fact] public async Task The_retry_sweep_requeues_the_rest_when_one_chapter_was_queued_again_meanwhile() {
-        var taken = SeedChapter(); var takenRow = SeedRow(QueueStatus.Failed, taken); var free = SeedRow(QueueStatus.Failed, SeedChapter()); var meanwhile = new BeforeQueueWrite(QueueAgain(taken));
-        Assert.Equal(1, await Queue(meanwhile).RequeueEligibleFailuresAsync(5)); Assert.True(meanwhile.Fired); var left = Row(takenRow); Assert.Equal(QueueStatus.Failed, left.Status); Assert.Equal("error.download.network", left.ErrorKey);
-        var requeued = Row(free); Assert.Equal(QueueStatus.Queued, requeued.Status); Assert.Null(requeued.ErrorKey);
+        var taken = SeedChapter();
+        var takenRow = SeedRow(QueueStatus.Failed, taken);
+        var free = SeedRow(QueueStatus.Failed, SeedChapter());
+        var meanwhile = new BeforeQueueWrite(QueueAgain(taken));
+        Equal(1, await Queue(meanwhile).RequeueEligibleFailuresAsync(5));
+        True(meanwhile.Fired);
+        var left = Row(takenRow);
+        Equal(QueueStatus.Failed, left.Status);
+        Equal("error.download.network", left.ErrorKey);
+        var requeued = Row(free);
+        Equal(QueueStatus.Queued, requeued.Status);
+        Null(requeued.ErrorKey);
     }
-    private QueueController Controller(MakiDbContext db, DownloadBatchNotifier batches) => new(new TestLocalizer(), db, new DownloadQueueService(_db.ScopeFactory(), TimeProvider.System, null!, NullLogger<DownloadQueueService>.Instance), batches, null!, null!, null!, null!, null!, NullLogger<QueueController>.Instance);
-    private static DownloadBatchNotifier Batches() => new(new RecordingNotifications(), new RecordingInbox(), new TestLocalizer(), new TestUserLocaleResolver(), TimeProvider.System, NullLogger<DownloadBatchNotifier>.Instance);
+    private QueueController Controller(MakiDbContext db, DownloadBatchNotifier batches) => new(Loc, db, new DownloadQueueService(_db.ScopeFactory(), TimeProvider.System, null!, NullLogger<DownloadQueueService>.Instance), batches, null!, null!, null!, null!, null!, NullLogger<QueueController>.Instance);
+    private static DownloadBatchNotifier Batches() => new(new RecordingNotifications(), new RecordingInbox(), Loc, LocaleRes, TimeProvider.System, NullLogger<DownloadBatchNotifier>.Instance);
     [Fact] public async Task A_row_retry_answers_409_for_a_row_a_worker_claimed_after_it_was_read() {
-        var id = SeedRow(QueueStatus.Failed, null, AcquisitionProtocol.Torrent); var meanwhile = new BeforeQueueWrite(Claim(id));
+        var id = SeedRow(QueueStatus.Failed, null, AcquisitionProtocol.Torrent);
+        var meanwhile = new BeforeQueueWrite(Claim(id));
         using var batches = Batches();
         using var db = new MakiDbContext(Options(meanwhile));
-        var result = await Controller(db, batches).Retry(id, CancellationToken.None); Assert.True(meanwhile.Fired);
-        Assert.Contains("error.queue.onlyFailedCanRetry", JsonSerializer.Serialize(Assert.IsType<ConflictObjectResult>(result).Value)); Assert.Equal(QueueStatus.FetchingPages, Row(id).Status);
+        var result = await Controller(db, batches).Retry(id, default);
+        True(meanwhile.Fired);
+        Contains("error.queue.onlyFailedCanRetry", JsonSerializer.Serialize(IsType<ConflictObjectResult>(result).Value));
+        Equal(QueueStatus.FetchingPages, Row(id).Status);
     }
     [Fact] public async Task A_row_retry_answers_409_when_the_chapter_was_queued_again_after_the_check() {
-        var chapterId = SeedChapter(); var id = SeedRow(QueueStatus.Failed, chapterId); var meanwhile = new BeforeQueueWrite(QueueAgain(chapterId));
+        var chapterId = SeedChapter();
+        var id = SeedRow(QueueStatus.Failed, chapterId);
+        var meanwhile = new BeforeQueueWrite(QueueAgain(chapterId));
         using var batches = Batches();
         using var db = new MakiDbContext(Options(meanwhile));
-        var result = await Controller(db, batches).Retry(id, CancellationToken.None); Assert.True(meanwhile.Fired); Assert.Contains("error.chapter.alreadyQueued", JsonSerializer.Serialize(Assert.IsType<ConflictObjectResult>(result).Value));
-        var row = Row(id); Assert.Equal(QueueStatus.Failed, row.Status); Assert.Equal("error.download.network", row.ErrorKey);
+        var result = await Controller(db, batches).Retry(id, default);
+        True(meanwhile.Fired);
+        Contains("error.chapter.alreadyQueued", JsonSerializer.Serialize(IsType<ConflictObjectResult>(result).Value));
+        var row = Row(id);
+        Equal(QueueStatus.Failed, row.Status);
+        Equal("error.download.network", row.ErrorKey);
     }
     private sealed class BeforeQueueWrite(string sql) : DbCommandInterceptor {
         public bool Fired { get; private set; }
         public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default) { await RunAsync(command, cancellationToken); return result; }
         public override async ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(DbCommand command, CommandEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default) { await RunAsync(command, cancellationToken); return result; }
         private async Task RunAsync(DbCommand command, CancellationToken ct) {
-            if (Fired || !command.CommandText.Contains("UPDATE \"DownloadQueue\"", StringComparison.Ordinal)) { return; }
+            if (Fired || !command.CommandText.Contains("UPDATE \"DownloadQueue\"", Ordinal)) { return; }
             Fired = true;
             await using var other = command.Connection!.CreateCommand();
-            other.Transaction = command.Transaction; other.CommandText = sql; await other.ExecuteNonQueryAsync(ct);
+            other.Transaction = command.Transaction;
+            other.CommandText = sql;
+            await other.ExecuteNonQueryAsync(ct);
         }
     }
 }

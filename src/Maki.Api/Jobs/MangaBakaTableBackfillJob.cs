@@ -15,9 +15,9 @@ public class MangaBakaTableBackfillJob(
                 PageCache.DropAfterScan(dumpOptions.DatabasePath);
             }
         } catch (OperationCanceledException) when (ct.IsCancellationRequested) {
-            // Shutdown mid-backfill: the transaction rolls back and the next start tries again.
+
         } catch (Exception ex) {
-            // The dump refresh backfills as well, so this only delays the speed-up.
+
             logger.LogWarning(ex, "Backfilling the MangaBaka browse and franchise tables failed");
         }
     }

@@ -1,10 +1,11 @@
+import { Hint } from '@/components/ui/Text'
 import { Divider, Group, Skeleton, Stack, Text } from '@mantine/core'
-import { IconCalendarEvent } from '../../lib/icons'
+import { IconCalendarEvent } from '@/lib/icons'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
-import { confidenceLevel, useSeriesOutlook, type ReleaseOutlookDto } from '../../api/releases'
-import { formatDayRange, formatWeekdayDateTime } from '../../format'
-import { useLabel } from '../../i18n-context'
+import { confidenceLevel, useSeriesOutlook, type ReleaseOutlookDto } from '@/api/releases'
+import { formatDayRange, formatWeekdayDateTime } from '@/format'
+import { useLabel } from '@/i18n-context'
 import { PanelTitle } from '../ui/PanelTitle'
 import { LightBadge } from '../series/lightMantine'
 import { HoverTooltip } from '../series/HoverTooltip'
@@ -63,7 +64,7 @@ export function ReleaseOutlookView({ outlook, idleReason }: { outlook: ReleaseOu
       </Group>
       {announced && announcedBy && (
         <Group gap={6} wrap="nowrap" className="release-announced">
-          <IconCalendarEvent size={16} aria-hidden />
+          <IconCalendarEvent aria-hidden />
           <Text size="sm" fw={600}>
             <Trans>
               {announcedBy} has it scheduled for {announced}
@@ -74,12 +75,12 @@ export function ReleaseOutlookView({ outlook, idleReason }: { outlook: ReleaseOu
       <Text size="sm">
         {state === 'Expected' && range ? (<Trans>Likely {range}</Trans>) : state === 'Late' && range ? (<Trans>Later than expected. Maki guessed {range}.</Trans>) : state === 'Stalled' ? (<Trans>Quiet for longer than its usual rhythm, so there is no estimate.</Trans>) : state === 'Irregular' ? (<Trans>Releases too irregularly to estimate.</Trans>) : (<Trans>Not enough release history for an estimate yet.</Trans>)}
       </Text>
-      {(usually || last) && (<Text size="xs" c="var(--ink-3)">{usually} {usually && last && ' '} {last && <Trans>Last chapter {last}.</Trans>}</Text>)}
-      <Text size="xs" c="var(--ink-3)">
+      {(usually || last) && (<Hint>{usually} {usually && last && ' '} {last && <Trans>Last chapter {last}.</Trans>}</Hint>)}
+      <Hint>
         {outlook.refreshing ? (
           <>{renderLabel(REFRESH_TIER_TEXT[outlook.refreshTier])} {' '} {nextDue ? <Trans>The next check is due.</Trans> : next && <Trans>Next check {next}.</Trans>}</>
         ) : idleReason === 'noSource' ? (<Trans>Not checked for new chapters: no source is switched on.</Trans>) : idleReason === 'finished' ? (<Trans>Not checked for new chapters: the series is finished and every chapter is listed.</Trans>) : (<Trans>Not checked for new chapters: it is finished and complete, or has no source switched on.</Trans>)}
-      </Text>
+      </Hint>
     </Stack>
   )
 }

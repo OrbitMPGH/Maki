@@ -1,10 +1,12 @@
+import { onVal } from '@/lib/events'
+import { Muted, Hint, DefBtn, XsBtn } from '@/components/ui/Text'
 import { i18n } from '@lingui/core'
-import { ssoLinkErrorLabel } from '../../api/ssoErrors'
+import { ssoLinkErrorLabel } from '@/api/ssoErrors'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Badge, Button, Code, Group, PasswordInput, Stack, Text, TextInput } from '@mantine/core'
-import { okToast, errToast, warnToast } from '../../lib/toast'
-import { IconCheck, IconCopy, IconPlus } from '../../lib/icons'
+import { okToast, errToast, warnToast } from '@/lib/toast'
+import { IconCheck, IconCopy, IconPlus } from '@/lib/icons'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { EmptyState } from '../ui/EmptyState'
 import { ListState, SkeletonRows } from '../ui/ListState'
@@ -12,12 +14,12 @@ import { plural, t as now } from '@lingui/core/macro'
 import {
   useApiKeys, useChangePassword, useConfirmOidcLink, useCreateApiKey, useDisableTwoFactor, useEnableTwoFactor, useRegenerateRecoveryCodes,
   useRevokeApiKey, useRevokeSessions, useStartTwoFactorSetup, useTwoFactorStatus, useUnlinkOidc, type ApiKey, type CreatedApiKey,
-} from '../../api/auth'
-import { useAuth } from '../../auth/AuthProvider'
-import { getInitialize } from '../../api/client'
-import { formatDateTime } from '../../format'
+} from '@/api/auth'
+import { useAuth } from '@/auth/AuthProvider'
+import { getInitialize } from '@/api/client'
+import { formatDateTime } from '@/format'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
-import { SettingsSection } from '../../pages/settings/SettingsSection'
+import { SettingsSection } from '@/pages/settings/SettingsSection'
 import { useCopyText } from '../ui/useCopyText'
 import { MonoValue } from '../ui/MonoValue'
 import { ModalNote } from '../ui/ModalShell'
@@ -32,7 +34,7 @@ export function SignInSection() {
   return (
     <SettingsSection id="sign-in" title={<Trans>Sign-in</Trans>} panelProps={{ p: 0 }}>
       <div className="account-identity">
-        <Text size="sm" c="var(--ink-3)"><Trans>Signed in as</Trans></Text>
+        <Muted><Trans>Signed in as</Trans></Muted>
         <Text size="sm" fw={600} c="var(--ink-hi)"> {me?.userName} </Text>
         {me?.isAdmin && (<Badge size="sm" variant="light"><Trans>Administrator</Trans></Badge>)}
       </div>
@@ -51,7 +53,7 @@ export function ApiKeysSection() {
           Sent in the <Code>X-Api-Key</Code> header. A key acts as you.
         </Trans>
       }
-      actions={ <Button size="xs" variant="light" leftSection={<IconPlus size={16} />} onClick={() => setCreating((open) => !open)}><Trans>New key</Trans></Button>}
+      actions={ <Button size="xs" variant="light" leftSection={<IconPlus />} onClick={() => setCreating((open) => !open)}><Trans>New key</Trans></Button>}
       panelProps={{ p: 0 }}
     >
       <ApiKeysCard creating={creating} onCloseCreate={() => setCreating(false)} />
@@ -119,7 +121,7 @@ function SsoRow() {
         onSubmit={(e: FormEvent) => { e.preventDefault(); confirmLink.mutate(linkPassword, { onSuccess: () => window.location.assign('/api/v1/auth/oidc/link') }) }}
       >
         <PasswordInput
-          label={t`Confirm your password to link`} autoComplete="current-password" value={linkPassword} onChange={(e) => setLinkPassword(e.currentTarget.value)} maw={320}
+          label={t`Confirm your password to link`} autoComplete="current-password" value={linkPassword} onChange={onVal(setLinkPassword)} maw={320}
         />
         <div className="settings-row-foot">
           <span />
@@ -163,8 +165,8 @@ function PasswordRow() {
         }}
       >
         <Group grow align="flex-start">
-          <PasswordInput label={t`Current`} autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.currentTarget.value)} />
-          <PasswordInput label={t`New`} description={t`At least 10 characters`} autoComplete="new-password" value={next} onChange={(e) => setNext(e.currentTarget.value)} />
+          <PasswordInput label={t`Current`} autoComplete="current-password" value={current} onChange={onVal(setCurrent)} />
+          <PasswordInput label={t`New`} description={t`At least 10 characters`} autoComplete="new-password" value={next} onChange={onVal(setNext)} />
         </Group>
         <div className="settings-row-foot">
           <span />
@@ -237,9 +239,9 @@ function TwoFactorRow() {
             >
               <Text size="sm" fw={600} c="var(--ink-hi)"><Trans>New recovery codes</Trans></Text>
               <Group align="flex-end">
-                <PasswordInput label={t`Your password`} autoComplete="current-password" value={regenPassword} onChange={(e) => setRegenPassword(e.currentTarget.value)} w={220} />
-                <TextInput label={t`Code from your app`} inputMode="numeric" value={regenCode} onChange={(e) => setRegenCode(e.currentTarget.value)} w={170} />
-                <Button type="submit" variant="default" loading={regenerate.isPending} disabled={!regenPassword || regenCode.length < 6}><Trans>Replace codes</Trans></Button>
+                <PasswordInput label={t`Your password`} autoComplete="current-password" value={regenPassword} onChange={onVal(setRegenPassword)} w={220} />
+                <TextInput label={t`Code from your app`} inputMode="numeric" value={regenCode} onChange={onVal(setRegenCode)} w={170} />
+                <DefBtn type="submit" loading={regenerate.isPending} disabled={!regenPassword || regenCode.length < 6}><Trans>Replace codes</Trans></DefBtn>
               </Group>
             </Stack>
             <Stack
@@ -256,7 +258,7 @@ function TwoFactorRow() {
               <Group align="flex-end">
                 <PasswordInput
                   label={t`Confirm your password to turn it off`} autoComplete="current-password" value={disablePassword}
-                  onChange={(e) => setDisablePassword(e.currentTarget.value)} w={280}
+                  onChange={onVal(setDisablePassword)} w={280}
                 />
                 <Button type="submit" variant="subtle" color="var(--danger)" loading={disable.isPending} disabled={!disablePassword}><Trans>Disable</Trans></Button>
               </Group>
@@ -291,13 +293,13 @@ function TwoFactorRow() {
                 </Text>
                 <MonoValue value={enrolling.sharedKey} copy wrap />
                 <Group grow align="flex-start">
-                  <TextInput label={t`Code from your app`} inputMode="numeric" value={code} onChange={(e) => setCode(e.currentTarget.value)} />
-                  <PasswordInput label={t`Your password`} autoComplete="current-password" value={enablePassword} onChange={(e) => setEnablePassword(e.currentTarget.value)} />
+                  <TextInput label={t`Code from your app`} inputMode="numeric" value={code} onChange={onVal(setCode)} />
+                  <PasswordInput label={t`Your password`} autoComplete="current-password" value={enablePassword} onChange={onVal(setEnablePassword)} />
                 </Group>
               </Stack>
             </div>
             <div className="settings-row-foot">
-              <Text size="xs" c="var(--ink-3)"><Trans>Recovery codes are shown once you verify.</Trans></Text>
+              <Hint><Trans>Recovery codes are shown once you verify.</Trans></Hint>
               <Group gap="xs">
                 <Button size="xs" variant="subtle" color="var(--neutral)" onClick={cancelSetup}><Trans>Cancel</Trans></Button>
                 <Button type="submit" size="xs" loading={enable.isPending} disabled={code.length < 6 || !enablePassword}><Trans>Verify and enable</Trans></Button>
@@ -314,11 +316,10 @@ function TwoFactorRow() {
           </div>
         )}
       </SettingsRow>
-      <FormModal opened={recoveryCodes !== null} onClose={() => setRecoveryCodes(null)} closeOnClickOutside={false} closeOnEscape={false} title={<Trans>Save your recovery codes</Trans>} description={<Trans>Each code works once.</Trans>} gap="md" actions={<><Button
-        variant="default" onClick={() => void codesCopy.copy(recoveryCodes?.join('\n') ?? '')} leftSection={codesCopy.copied ? <IconCheck size={16} /> : <IconCopy size={16} />}
+      <FormModal opened={recoveryCodes !== null} onClose={() => setRecoveryCodes(null)} closeOnClickOutside={false} closeOnEscape={false} title={<Trans>Save your recovery codes</Trans>} description={<Trans>Each code works once.</Trans>} gap="md" actions={<><DefBtn onClick={() => void codesCopy.copy(recoveryCodes?.join('\n') ?? '')} leftSection={codesCopy.copied ? <IconCheck /> : <IconCopy />}
       >
             {codesCopy.copied ? <Trans>Copied</Trans> : <Trans>Copy codes</Trans>}
-          </Button>
+          </DefBtn>
           <Button onClick={() => setRecoveryCodes(null)}><Trans>I have saved them</Trans></Button></>}>
         <ModalNote tone="warn">
             <Trans>
@@ -364,7 +365,7 @@ function ApiKeysCard({ creating, onCloseCreate }: { creating: boolean; onCloseCr
             }}
           >
             <Group grow align="flex-start">
-              <TextInput label={t`Name`} placeholder={t`Phone reader`} value={name} onChange={(e) => setName(e.currentTarget.value)} data-autofocus />
+              <TextInput label={t`Name`} placeholder={t`Phone reader`} value={name} onChange={onVal(setName)} data-autofocus />
               {mint.needsPassword && <MintPasswordField value={keyPassword} onChange={setKeyPassword} />}
             </Group>
             {mint.signInStale && <RecentSignInNotice canSignInAgain={mint.canSignInAgain} anchor="api-keys" />}
@@ -433,9 +434,9 @@ function SessionsRow() {
     <SettingsRow
       title={<Trans>Sessions</Trans>} summary={<Trans>Signs out every other browser and device. This one stays signed in.</Trans>}
       aside={
-        <Button variant="default" size="xs" loading={revoke.isPending} onClick={() => revoke.mutate(undefined, { onSuccess: () => okToast(now`Other sessions signed out`), }) }>
+        <XsBtn loading={revoke.isPending} onClick={() => revoke.mutate(undefined, { onSuccess: () => okToast(now`Other sessions signed out`), }) }>
           <Trans>Sign out everywhere else</Trans>
-        </Button>
+        </XsBtn>
       }
     />
   )

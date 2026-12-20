@@ -1,9 +1,7 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor } from 'storybook/test'
-import { failApi, getJson, minutesAgo, postJson } from '../../.storybook/mocks/api'
-import { settingsMsw } from '../../.storybook/mocks/settings'
-import { bodyOf, clickBtn, isDisabled, isEnabled, noText, rolePlay, seeRole, seeText, textPlay, withMaxWidth } from '../../.storybook/storyHelpers'
-import type { ConnectionTestStatus } from '../api/hooks'
+import { failApi, getJson, minutesAgo, postJson } from '@sb/mocks/api'
+import { settingsMsw } from '@sb/mocks/settings'
+import { bodyOf, clickBtn, expect, isDisabled, isEnabled, noText, rolePlay, seeRole, seeText, textPlay, wf, withMaxWidth, type Meta, type StoryObj } from '@sb/storyHelpers'
+import type { ConnectionTestStatus } from '@/api/hooks'
 import { ConnectionForm, ConnectionSettingsCard } from './ConnectionSettingsCard'
 
 const URL_VAL = 'http://192.168.1.10:8191'
@@ -18,18 +16,18 @@ type Story = StoryObj<typeof meta>
 type PlayCtx = Parameters<NonNullable<Story['play']>>[0]
 const urlStory = (run: (url: HTMLElement, ctx: PlayCtx) => Promise<void>, msw?: ReturnType<typeof settingsMsw>): Story => ({
   ...(msw ? { parameters: { msw } } : {}),
-  play: async (ctx) => { const url = await ctx.canvas.findByRole('textbox', { name: 'URL' }); await waitFor(() => expect(url).toHaveValue(URL_VAL)); await run(url, ctx) },
+  play: async (ctx) => { const url = await ctx.canvas.findByRole('textbox', { name: 'URL' }); await wf(() => expect(url).toHaveValue(URL_VAL)); await run(url, ctx) },
 })
 const statusStory = (text: string, results?: ConnectionTestStatus[], extra?: string): Story => ({
   ...(results ? { parameters: { msw: settingsMsw(getJson('/settings/connection-tests', results)) } } : {}),
-  play: async ({ canvas }) => { const line = await canvas.findByRole('status'); await waitFor(() => expect(line).toHaveTextContent(text)); if (extra) await seeText(canvas, extra) },
+  play: async ({ canvas }) => { const line = await canvas.findByRole('status'); await wf(() => expect(line).toHaveTextContent(text)); if (extra) await seeText(canvas, extra) },
 })
 export const Saved = urlStory(async (_u, { canvas }) => { await noText(canvas, 'Unsaved') })
 export const EditDiscardAndSave = urlStory(async (url, { canvas, userEvent }) => {
   await userEvent.type(url, '/v1')
   await seeText(canvas, 'Unsaved')
   await clickBtn(canvas, userEvent, 'Discard')
-  await waitFor(() => expect(url).toHaveValue(URL_VAL))
+  await wf(() => expect(url).toHaveValue(URL_VAL))
   await userEvent.type(url, '/v1')
   await clickBtn(canvas, userEvent, 'Save')
   await seeText(bodyOf(), 'Saved')
@@ -42,7 +40,7 @@ export const TestFails = urlStory(async (_u, { canvas, userEvent }) => {
 export const SecretAndSelectFields: Story = {
   args: { ...dlBase, fields: [clientField, { key: 'url', label: 'URL' }, { key: 'password', label: 'Password', secret: true }, { key: 'label', label: 'Label', description: 'Category given to torrents Maki adds.' }] },
   play: async ({ canvas }) => {
-    await waitFor(() => { expect(canvas.getByLabelText('Client')).toHaveValue('qBittorrent'); expect(canvas.getByLabelText('Password')).toHaveAttribute('type', 'password') })
+    await wf(() => { expect(canvas.getByLabelText('Client')).toHaveValue('qBittorrent'); expect(canvas.getByLabelText('Password')).toHaveAttribute('type', 'password') })
   },
 }
 export const FieldsDependOnValues: Story = {
@@ -67,9 +65,9 @@ export const TestUpdatesStatus: Story = {
   },
   play: async ({ canvas, userEvent }) => {
     const line = await canvas.findByRole('status')
-    await waitFor(() => expect(line).toHaveTextContent('Not tested'))
+    await wf(() => expect(line).toHaveTextContent('Not tested'))
     await clickBtn(canvas, userEvent, 'Test')
-    await waitFor(() => expect(canvas.getByRole('status')).toHaveTextContent('Connected'))
+    await wf(() => expect(canvas.getByRole('status')).toHaveTextContent('Connected'))
     await seeText(bodyOf(), 'FlareSolverr is reachable')
   },
 }

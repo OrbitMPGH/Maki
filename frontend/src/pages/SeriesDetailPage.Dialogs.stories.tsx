@@ -1,11 +1,9 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor, within } from 'storybook/test'
-import { getFail, getHang, getJson } from '../../.storybook/mocks/api'
-import { seriesConversionRestorable, seriesDto, seriesMsw } from '../../.storybook/mocks/series'
-import { chaptersFor } from '../../.storybook/mocks/series/fixtures'
-import { bodyOf, clickBtn, clickRole, dialogOf, noRole, noText, phoneViewport, route, seeRole, seeText, type ClickUser, type Scope } from '../../.storybook/storyHelpers'
-import { deleteUserRecords, listOfflineChapters, putOfflineChapter } from '../pwa/db'
-import { loadOfflineChapters } from '../pwa/offlineChapters'
+import { getFail, getHang, getJson } from '@sb/mocks/api'
+import { seriesConversionRestorable, seriesDto, seriesMsw } from '@sb/mocks/series'
+import { chaptersFor } from '@sb/mocks/series/fixtures'
+import { bodyOf, clickBtn, clickRole, dialogOf, expect, goneRole, noRole, noText, phoneViewport, roleVal, route, seeRole, seeText, wf, within, type ClickUser, type Meta, type Scope, type StoryObj } from '@sb/storyHelpers'
+import { deleteUserRecords, listOfflineChapters, putOfflineChapter } from '@/pwa/db'
+import { loadOfflineChapters } from '@/pwa/offlineChapters'
 import SeriesDetailPage from './SeriesDetailPage'
 
 const at = (id: number, query = '') => route('/series/:id', [`/series/${id}${query}`])
@@ -55,11 +53,11 @@ export const Reader: Story = {
 export const EditMetadataDialog: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     const page = await openMoreMenu(canvas, userEvent, canvasElement, 'Edit metadata')
-    await waitFor(() => expect(page.getByRole('textbox', { name: /^title/i })).toHaveValue('Lanterns Over Kasumi'))
+    await roleVal(page, 'textbox', /^title/i, 'Lanterns Over Kasumi')
   },
 }
-export const MoveSeriesDialog: Story = moreMenuDialog(['Files', 'Move to another root folder'], 'Move series')
-export const RenameFilesDialog: Story = moreMenuDialog(['Files', 'Rename files'], 'Rename files')
+export const MoveSeriesDialog = moreMenuDialog(['Files', 'Move to another root folder'], 'Move series')
+export const RenameFilesDialog = moreMenuDialog(['Files', 'Rename files'], 'Rename files')
 export const UndoConversionDialog: Story = {
   parameters: msw(getJson('/series/:id/pageconversion/history', seriesConversionRestorable)),
   play: async ({ canvas, canvasElement, userEvent }) => {
@@ -112,10 +110,10 @@ export const RemoveOfflineCopiesAsksFirst: Story = {
     const dialog = await openRemove()
     await expect(dialog.getByText(/saved chapters, .+, leave this device and have to be saved again/)).toBeVisible()
     await clickBtn(dialog, userEvent, 'Cancel')
-    await waitFor(() => expect(page.queryByRole('dialog', { name: /from this device\?$/ })).toBeNull())
+    await goneRole(page, 'dialog', /from this device\?$/)
     await expect((await listOfflineChapters(ME)).length).toBeGreaterThan(0)
     await clickBtn(await openRemove(), userEvent, /^Remove \d+ chapters$/)
-    await waitFor(async () => expect(await listOfflineChapters(ME)).toHaveLength(0))
+    await wf(async () => expect(await listOfflineChapters(ME)).toHaveLength(0))
   },
 }
 export const RemoveOfflineChapterUndo: Story = {

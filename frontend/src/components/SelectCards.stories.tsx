@@ -1,7 +1,5 @@
 import { useState } from 'react'
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor } from 'storybook/test'
-import { clickBtn, isDisabled, phoneViewport, withWidth } from '../../.storybook/storyHelpers'
+import { clickBtn, expect, isDisabled, phoneViewport, roleAttr, wf, withWidth, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { SelectCards } from './SelectCards'
 
 const options = [
@@ -16,10 +14,10 @@ export default meta
 type Story = StoryObj<typeof meta>
 export const Default: Story = {
   play: async ({ canvas, userEvent }) => {
-    await waitFor(() => expect(canvas.getByRole('button', { name: /Base/ })).toHaveAttribute('aria-pressed', 'true'))
+    await roleAttr(canvas, 'button', /Base/, 'aria-pressed', 'true')
     await clickBtn(canvas, userEvent, /Large/)
-    await waitFor(() => expect(canvas.getByRole('button', { name: /Large/ })).toHaveAttribute('aria-pressed', 'true'))
-    await waitFor(() => expect(canvas.getByRole('button', { name: /Base/ })).toHaveAttribute('aria-pressed', 'false'))
+    await roleAttr(canvas, 'button', /Large/, 'aria-pressed', 'true')
+    await roleAttr(canvas, 'button', /Base/, 'aria-pressed', 'false')
   },
 }
 export const FillLeft: Story = {
@@ -38,7 +36,7 @@ export const Keyboard: Story = {
     await expect(getComputedStyle(off).outlineStyle).toBe('solid')
     await expect(getComputedStyle(off).outlineOffset).toBe('2px')
     await userEvent.tab(); await userEvent.tab(); await userEvent.keyboard(' ')
-    await waitFor(() => expect(canvas.getByRole('button', { name: /Large/ })).toHaveAttribute('aria-pressed', 'true'))
+    await roleAttr(canvas, 'button', /Large/, 'aria-pressed', 'true')
   },
 }
 export const Disabled: Story = { args: { disabled: true }, play: async ({ canvas }) => { await isDisabled(canvas, 'button', /Off/) } }
@@ -46,8 +44,8 @@ export const OddCountOnPhone: Story = {
   ...phoneViewport, decorators: [withWidth(360)],
   play: async ({ canvas }) => {
     const tiles = await canvas.findAllByRole('button')
-    await waitFor(() => expect(tiles).toHaveLength(3))
-    await waitFor(() => expect(new Set(tiles.map((t) => Math.round(t.getBoundingClientRect().width))).size).toBe(1))
+    await wf(() => expect(tiles).toHaveLength(3))
+    await wf(() => expect(new Set(tiles.map((t) => Math.round(t.getBoundingClientRect().width))).size).toBe(1))
   },
 }
 export const EvenCountOnPhone: Story = {
@@ -55,15 +53,15 @@ export const EvenCountOnPhone: Story = {
   args: { options: [...options, { value: 'xl', title: 'Extra large', subtitle: 'Best matches, slowest' }] },
   play: async ({ canvas }) => {
     const tiles = await canvas.findAllByRole('button')
-    await waitFor(() => expect(tiles).toHaveLength(4))
-    await waitFor(() => expect(tiles[0].getBoundingClientRect().top).toBe(tiles[1].getBoundingClientRect().top))
-    await waitFor(() => expect(tiles[2].getBoundingClientRect().top).toBeGreaterThan(tiles[1].getBoundingClientRect().top))
+    await wf(() => expect(tiles).toHaveLength(4))
+    await wf(() => expect(tiles[0].getBoundingClientRect().top).toBe(tiles[1].getBoundingClientRect().top))
+    await wf(() => expect(tiles[2].getBoundingClientRect().top).toBeGreaterThan(tiles[1].getBoundingClientRect().top))
   },
 }
 export const DisabledDimsTheChoiceToo: Story = {
   args: { disabled: true },
   play: async ({ canvas }) => {
-    await waitFor(() => expect(getComputedStyle(canvas.getByRole('button', { name: /Base/ })).opacity).toBe('0.8'))
-    await waitFor(() => expect(getComputedStyle(canvas.getByRole('button', { name: /Off/ })).opacity).toBe('0.6'))
+    await wf(() => expect(getComputedStyle(canvas.getByRole('button', { name: /Base/ })).opacity).toBe('0.8'))
+    await wf(() => expect(getComputedStyle(canvas.getByRole('button', { name: /Off/ })).opacity).toBe('0.6'))
   },
 }

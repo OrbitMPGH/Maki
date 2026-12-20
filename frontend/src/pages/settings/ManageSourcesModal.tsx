@@ -1,44 +1,46 @@
-import { EmptyState } from '../../components/ui/EmptyState'
-import { ListError, SkeletonRows } from '../../components/ui/ListState'
-import { SearchInput } from '../../components/ui/SearchInput'
+import { onVal } from '@/lib/events'
+import { Hint, DefBtn, SubtleIcon, XsBtn } from '@/components/ui/Text'
+import { EmptyState } from '@/components/ui/EmptyState'
+import { ListError, SkeletonRows } from '@/components/ui/ListState'
+import { SearchInput } from '@/components/ui/SearchInput'
 import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react'
-import { ActionIcon, Button, Group, Kbd, Menu, MultiSelect, Popover, Select, Stack, Switch, Tabs, Text, UnstyledButton } from '@mantine/core'
+import { Button, Group, Kbd, Menu, MultiSelect, Popover, Select, Stack, Switch, Tabs, Text, UnstyledButton } from '@mantine/core'
 import { useHotkeys, useMediaQuery } from '@mantine/hooks'
-import { errToast, okToast } from '../../lib/toast'
+import { errToast, okToast } from '@/lib/toast'
 import { useQueryClient } from '@tanstack/react-query'
 import {
   IconArrowUp, IconBook, IconChevronDown, IconChevronUp, IconDownload, IconFileImport, IconGripVertical, IconLanguage, IconPencil,
   IconPlus, IconPuzzle, IconShield, IconTool, IconTrash, IconUsers, IconWorldWww, IconPackages,
-} from '../../lib/icons'
-import { OverflowButton } from '../../components/ui/OverflowButton'
-import { TagChip, TagChips } from '../../components/ui/TagChip'
-import { FilterMenuButton, FilterMultiMenuButton } from '../../components/ListControls'
+} from '@/lib/icons'
+import { OverflowButton } from '@/components/ui/OverflowButton'
+import { TagChip, TagChips } from '@/components/ui/TagChip'
+import { FilterMenuButton, FilterMultiMenuButton } from '@/components/ListControls'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { plural, t as now } from '@lingui/core/macro'
 import {
   useSaveSourcePriority, useSourcePriority, useSourceProxy, useSources, type SourceContent, type SourceInfo, type SourceQualitySummary,
-} from '../../api/hooks'
-import { languageName } from '../../api/titles'
-import { useRefreshSuwayomiSources, useSetSuwayomiSourceLanguage, useSuwayomiConnection } from '../../api/suwayomi'
-import { SourceIcon, baseLanguage, sourceHost } from '../../sourceIcons'
-import { ConfirmDialog } from '../../components/ui/ConfirmDialog'
-import { DelayedLoader } from '../../components/ui/DelayedLoader'
-import { ModalFooter } from '../../components/ui/ModalShell'
-import { MODAL_SIZE } from '../../components/ui/modalSizes'
-import { useAuth } from '../../auth/AuthProvider'
-import { useTabFade } from '../../lib/useTabSwitch'
-import { errorText } from '../../api/errorText'
-import { fetchCustomSourceExport, useCustomSources, useDeleteCustomSource, type CustomSourceDefinition } from '../../api/customSources'
+} from '@/api/hooks'
+import { languageName } from '@/api/titles'
+import { useRefreshSuwayomiSources, useSetSuwayomiSourceLanguage, useSuwayomiConnection } from '@/api/suwayomi'
+import { SourceIcon, baseLanguage, sourceHost } from '@/sourceIcons'
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
+import { DelayedLoader } from '@/components/ui/DelayedLoader'
+import { ModalFooter } from '@/components/ui/ModalShell'
+import { MODAL_SIZE } from '@/components/ui/modalSizes'
+import { useAuth } from '@/auth/AuthProvider'
+import { useTabFade } from '@/lib/useTabSwitch'
+import { errorText } from '@/api/errorText'
+import { fetchCustomSourceExport, useCustomSources, useDeleteCustomSource, type CustomSourceDefinition } from '@/api/customSources'
 import { CustomSourceWizard, type WizardMode } from './CustomSourceWizard'
 import { CustomRepositoriesPanel } from './CustomRepositoriesPanel'
 import { COMMON_LANGUAGES, LANGUAGE_CODE, MIXED_LANGUAGE } from './sourceLanguages'
-import { MetaList } from '../../components/ui/MetaList'
-import { GlobalScanlationGroupsModal } from '../../components/ScanlationGroupsModal'
-import { Callout } from '../../components/ui/Callout'
-import { announce } from '../../lib/announce'
-import { useReorderFocus } from '../../lib/reorder'
-import { Tooltip } from '../../components/ui/Tooltip'
-import { FormModal } from '../../components/FormModal'
+import { MetaList } from '@/components/ui/MetaList'
+import { GlobalScanlationGroupsModal } from '@/components/ScanlationGroupsModal'
+import { Callout } from '@/components/ui/Callout'
+import { announce } from '@/lib/announce'
+import { useReorderFocus } from '@/lib/reorder'
+import { Tooltip } from '@/components/ui/Tooltip'
+import { FormModal } from '@/components/FormModal'
 
 type StateFilter = 'all' | 'on' | 'off'
 export type ProviderFilter = 'builtin' | 'suwayomi' | 'custom'
@@ -217,20 +219,19 @@ function PriorityRail({ items, onChange, labelOf }:  { items: string[]; onChange
             onDragEnd={commit}
             style={{ transform: shift ? `translateY(${shift * rowHeight}px)` : undefined, pointerEvents: dragFrom !== null && i !== dragFrom ? 'none' : undefined }}
           >
-            <IconGripVertical size={16} className="source-rail-grip" />
+            <IconGripVertical className="source-rail-grip" />
             <span className="source-rail-rank">{i + 1}</span>
             <SourceIcon name={name} label={label} size={28} />
             <span className="source-rail-name">{label}</span>
             <span className="source-rail-moves">
-              <ActionIcon variant="subtle" color="var(--neutral)" size="sm" aria-label={t`Move ${label} up`} {...moveButton(`${name}:up`, i === 0, () => move(i, -1, label))}>
-                <IconChevronUp size={16} />
-              </ActionIcon>
-              <ActionIcon
-                variant="subtle" color="var(--neutral)" size="sm" aria-label={t`Move ${label} down`}
+              <SubtleIcon size="sm" aria-label={t`Move ${label} up`} {...moveButton(`${name}:up`, i === 0, () => move(i, -1, label))}>
+                <IconChevronUp />
+              </SubtleIcon>
+              <SubtleIcon size="sm" aria-label={t`Move ${label} down`}
                 {...moveButton(`${name}:down`, i === items.length - 1, () => move(i, 1, label))}
               >
-                <IconChevronDown size={16} />
-              </ActionIcon>
+                <IconChevronDown />
+              </SubtleIcon>
             </span>
           </div>
         )
@@ -255,15 +256,15 @@ function SuwayomiLanguageSetup({ source, options, opened, onToggle, onSaved }:  
         {needsSetup ? (
           <Button size="compact-xs" variant="light" leftSection={<IconLanguage size={13} />} onClick={() => onToggle(!opened)} aria-expanded={opened}><Trans>Set up</Trans></Button>
         ) : (
-          <ActionIcon variant="subtle" color="var(--neutral)" size="sm" onClick={() => onToggle(!opened)} aria-expanded={opened} aria-label={t`Change the chapter language of ${label}`}>
-            <IconLanguage size={16} />
-          </ActionIcon>
+          <SubtleIcon size="sm" onClick={() => onToggle(!opened)} aria-expanded={opened} aria-label={t`Change the chapter language of ${label}`}>
+            <IconLanguage />
+          </SubtleIcon>
         )}
       </Popover.Target>
       <Popover.Dropdown>
         <Stack gap="xs">
           <Text size="sm" fw={600} c="var(--ink-hi)"><Trans>Chapter language</Trans></Text>
-          <Text size="xs" c="var(--ink-3)"><Trans>{label} mixes languages. Every chapter from it is filed under the one you pick.</Trans></Text>
+          <Hint><Trans>{label} mixes languages. Every chapter from it is filed under the one you pick.</Trans></Hint>
           <Select
             data={options}
             value={value}
@@ -278,7 +279,7 @@ function SuwayomiLanguageSetup({ source, options, opened, onToggle, onSaved }:  
             comboboxProps={{ withinPortal: false }}
           />
           <Group justify="flex-end" gap="xs">
-            <Button size="xs" variant="default" onClick={() => onToggle(false)}><Trans>Cancel</Trans></Button>
+            <XsBtn onClick={() => onToggle(false)}><Trans>Cancel</Trans></XsBtn>
             <Button
               size="xs" disabled={!value || value === current} loading={save.isPending}
               onClick={() => {
@@ -321,13 +322,13 @@ function SuwayomiLanguagePicker({ siteName, members, selected, onChange, opened,
       <Popover.Dropdown>
         <Stack gap="xs">
           <Text size="sm" fw={600} c="var(--ink-hi)"><Trans>{siteName} languages</Trans></Text>
-          <Text size="xs" c="var(--ink-3)"><Trans>Each language you pick is searched separately.</Trans></Text>
+          <Hint><Trans>Each language you pick is searched separately.</Trans></Hint>
           <MultiSelect
             data={options} value={selected} onChange={onChange} searchable clearable openOnFocus={false} selectFirstOptionOnChange
             hidePickedOptions placeholder={selected.length === 0 ? t`Pick languages` : undefined} aria-label={t`Languages of ${siteName}`}
             nothingFoundMessage={t`No language matches`} maxDropdownHeight={220} comboboxProps={{ withinPortal: false }}
           />
-          <Group justify="flex-end"><Button size="xs" variant="default" onClick={() => onToggle(false)}><Trans>Done</Trans></Button></Group>
+          <Group justify="flex-end"><XsBtn onClick={() => onToggle(false)}><Trans>Done</Trans></XsBtn></Group>
         </Stack>
       </Popover.Dropdown>
     </Popover>
@@ -612,16 +613,16 @@ export function ManageSourcesModal({ opened, onClose, initialProvider = null, wi
         <Group gap={8} wrap="nowrap">
           {source.scanlationGroups && isAdmin && (
             <Tooltip label={t`Scanlation groups`}>
-              <ActionIcon variant="subtle" color="var(--neutral)" aria-label={t`Scanlation groups for ${label}`} onClick={() => setGroupsOpen(true)}><IconUsers size={16} /></ActionIcon>
+              <SubtleIcon aria-label={t`Scanlation groups for ${label}`} onClick={() => setGroupsOpen(true)}><IconUsers /></SubtleIcon>
             </Tooltip>
           )}
           {source.custom && isAdmin && (
             <Menu position="bottom-end" withinPortal>
               <Menu.Target><OverflowButton aria-label={t`More for ${label}`} /></Menu.Target>
               <Menu.Dropdown>
-                <Menu.Item leftSection={<IconPencil size={16} />} onClick={() => openEdit(source)}><Trans>Edit</Trans></Menu.Item>
-                <Menu.Item leftSection={<IconDownload size={16} />} onClick={() => void exportDefinition(source)}><Trans>Export</Trans></Menu.Item>
-                <Menu.Item leftSection={<IconTrash size={16} />} color="var(--danger)" onClick={() => setDeleting(source)}><Trans>Delete</Trans></Menu.Item>
+                <Menu.Item leftSection={<IconPencil />} onClick={() => openEdit(source)}><Trans>Edit</Trans></Menu.Item>
+                <Menu.Item leftSection={<IconDownload />} onClick={() => void exportDefinition(source)}><Trans>Export</Trans></Menu.Item>
+                <Menu.Item leftSection={<IconTrash />} color="var(--danger)" onClick={() => setDeleting(source)}><Trans>Delete</Trans></Menu.Item>
               </Menu.Dropdown>
             </Menu>
           )}
@@ -644,20 +645,20 @@ export function ManageSourcesModal({ opened, onClose, initialProvider = null, wi
     <section className="source-manager-catalogue">
       <div className="source-manager-tools">
         <SearchInput
-          ref={searchRef} value={search} onChange={(e) => setSearch(e.currentTarget.value)} placeholder={plural(total, { one: 'Search # source', other: 'Search # sources' })}
+          ref={searchRef} value={search} onChange={onVal(setSearch)} placeholder={plural(total, { one: 'Search # source', other: 'Search # sources' })}
           aria-label={t`Search sources`} onClear={() => setSearch('')} idleSection={narrow ? undefined : <Kbd size="xs">/</Kbd>} style={{ flex: '1 1 200px', minWidth: 160 }}
         />
         {isAdmin && (
           <Menu position="bottom-end" withinPortal>
-            <Menu.Target><Button variant="default" leftSection={<IconPlus size={16} />}><Trans>Add source</Trans></Button></Menu.Target>
+            <Menu.Target><DefBtn leftSection={<IconPlus />}><Trans>Add source</Trans></DefBtn></Menu.Target>
             <Menu.Dropdown>
-              <Menu.Item leftSection={<IconWorldWww size={16} />} onClick={() => setWizard({ mode: 'setup', id: null, initial: null, startUrl: null })}>
+              <Menu.Item leftSection={<IconWorldWww />} onClick={() => setWizard({ mode: 'setup', id: null, initial: null, startUrl: null })}>
                 <Trans>Set up a site</Trans>
               </Menu.Item>
-              <Menu.Item leftSection={<IconFileImport size={16} />} onClick={() => setWizard({ mode: 'import', id: null, initial: {}, startUrl: null })}>
+              <Menu.Item leftSection={<IconFileImport />} onClick={() => setWizard({ mode: 'import', id: null, initial: {}, startUrl: null })}>
                 <Trans>Import definition</Trans>
               </Menu.Item>
-              <Menu.Item leftSection={<IconPackages size={16} />} onClick={() => setRepositoriesOpen(true)}><Trans>Repositories</Trans></Menu.Item>
+              <Menu.Item leftSection={<IconPackages />} onClick={() => setRepositoriesOpen(true)}><Trans>Repositories</Trans></Menu.Item>
             </Menu.Dropdown>
           </Menu>
         )}
@@ -689,7 +690,7 @@ export function ManageSourcesModal({ opened, onClose, initialProvider = null, wi
             />
           )}
           <UnstyledButton className="filter-bar-button" data-active={adultOnly || undefined} aria-pressed={adultOnly} onClick={() => setAdultOnly(!adultOnly)}>
-            <IconShield size={16} aria-hidden className="filter-bar-button-icon" />
+            <IconShield aria-hidden className="filter-bar-button-icon" />
             <span><Trans>18+ only</Trans></span>
           </UnstyledButton>
           {activeFilters > 0 && (<Button variant="subtle" color="var(--neutral)" size="xs" onClick={clearFilters}><Trans>Clear</Trans></Button>)}
@@ -722,7 +723,7 @@ export function ManageSourcesModal({ opened, onClose, initialProvider = null, wi
           <Text size="sm" fw={600} c="var(--ink-hi)"><Trans>Priority</Trans></Text>
           {ready && (<Text size="xs" c="var(--ink-4)"><Plural value={enabledCount} one="# enabled" other="# enabled" /></Text>)}
         </Group>
-        <Text size="xs" c="var(--ink-3)" mt={4}><Trans>Top source is tried first when several carry the same series.</Trans></Text>
+        <Hint mt={4}><Trans>Top source is tried first when several carry the same series.</Trans></Hint>
       </div>
       <div className="source-rail-list">
         {ready ? (<PriorityRail items={rail} onChange={setRail} labelOf={labelOf} />) : priorityQuery.isError ? (
@@ -746,7 +747,7 @@ export function ManageSourcesModal({ opened, onClose, initialProvider = null, wi
         <div className="source-manager-body tab-panel-stage" {...paneFade}>{(!narrow || pane === 'catalogue') && catalogue} {(!narrow || pane === 'priority') && priorityRail}</div>
         <ModalFooter status={<DirtySummary turnedOn={turnedOn} turnedOff={turnedOff} orderChanged={orderChanged} />}>
           <Button variant="subtle" color="var(--neutral)" onClick={resetToDefaults} disabled={!sources}><Trans>Reset to defaults</Trans></Button>
-          <Button variant="default" onClick={requestClose} disabled={save.isPending}><Trans>Cancel</Trans></Button>
+          <DefBtn onClick={requestClose} disabled={save.isPending}><Trans>Cancel</Trans></DefBtn>
           <Button onClick={submit} disabled={!dirty || !priority} loading={save.isPending}><Trans>Save changes</Trans></Button>
         </ModalFooter>
       </div>

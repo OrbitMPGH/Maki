@@ -1,15 +1,15 @@
 import { memo, useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Skeleton, VisuallyHidden } from '@mantine/core'
-import { IconBookFilled } from '../../lib/icons'
+import { IconBookFilled } from '@/lib/icons'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
-import type { HomeReadingItem } from '../../api/hooks'
-import { warmReaderCredits } from '../../api/reader'
+import type { HomeReadingItem } from '@/api/hooks'
+import { warmReaderCredits } from '@/api/reader'
 import { relativeTime } from '../ui/time'
 import { Thumb } from '../ui/Thumb'
 import { ReadingCardMenu } from './ReadingCardMenu'
-import { serverChapterLabel } from '../../format'
+import { serverChapterLabel } from '@/format'
 
 export function NextUpList({ items }: { items: HomeReadingItem[] }) {
   const { t } = useLingui()

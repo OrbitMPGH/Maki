@@ -1,28 +1,29 @@
+import { Muted, Hint, DefBtn, XsBtn } from '@/components/ui/Text'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { Anchor, Badge, Button, Checkbox, Group, Loader, Progress, Radio, Stack, Text } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import {
   IconAdjustments, IconCheck, IconCpu, IconDownload, IconGraphicsCard, IconInfoCircle, IconLightning, IconPlayerPause, IconRefresh,
   IconGauge, IconWand, IconX, type Icon,
-} from '../../lib/icons'
-import { okToast } from '../../lib/toast'
-import { randomUUID } from '../../lib/uuid'
-import { Callout, type CalloutTone } from '../../components/ui/Callout'
-import { Note } from '../../components/ui/Note'
-import { StepStrip } from '../../components/ui/StepStrip'
-import { MODAL_SIZE } from '../../components/ui/modalSizes'
-import { MetaList } from '../../components/ui/MetaList'
-import { NewSettingPill } from '../../components/settings/NewSettingPill'
-import { formatBytes, formatDecimal, formatList, formatSeconds } from '../../format'
-import { useLabel } from '../../i18n-context'
+} from '@/lib/icons'
+import { okToast } from '@/lib/toast'
+import { randomUUID } from '@/lib/uuid'
+import { Callout, type CalloutTone } from '@/components/ui/Callout'
+import { Note } from '@/components/ui/Note'
+import { StepStrip } from '@/components/ui/StepStrip'
+import { MODAL_SIZE } from '@/components/ui/modalSizes'
+import { MetaList } from '@/components/ui/MetaList'
+import { NewSettingPill } from '@/components/settings/NewSettingPill'
+import { formatBytes, formatDecimal, formatList, formatSeconds } from '@/format'
+import { useLabel } from '@/i18n-context'
 import { enhanceMethodInfo, type ModelRating } from '../reader/enhanceMethods'
 import { DEFAULT_MODEL, GPU_MODEL, NOTICES_URL, RUNTIME_FAILURES, useGpuLabel, useGpuProblem } from './UpscalingSectionGpu'
 import {
   cancelSetupMeasure, gpuDisplayName, useApplySetup, useRescanGpus, useSkipSetupMeasure, useStartSetupMeasure, type UpscaleEngineState,
   type UpscaleGpu, type UpscaleGpuKind, type UpscaleMeasure, type UpscaleMeasureResult, type UpscaleMeasureStep, type UpscaleSetupDevice,
   type UpscalingSettings, type UpscalingState,
-} from '../../api/upscaling'
-import { FormModal } from '../../components/FormModal'
+} from '@/api/upscaling'
+import { FormModal } from '@/components/FormModal'
 
 function offeredGpu(gpus: UpscaleGpu[]) { return gpus.find((g) => g.kind === 'discrete' && g.problem === null) ?? gpus.find((g) => g.kind === 'integrated' && g.problem === null) }
 
@@ -116,7 +117,7 @@ export function UpscalingSetupWizard({ opened, rerun, state, onClose, onFinished
   const nextDisabled = (step === 1 && measure?.state !== 'done') || (step === 2 && ticked.length === 0) || (step > 1 && !result)
   const finishLabel = rerun ? <Trans>Save</Trans> : <Trans>Turn on upscaling</Trans>
   return (
-    <FormModal opened={opened} onClose={close} size={MODAL_SIZE.wide} closeButtonProps={{ 'aria-label': t`Close` }} title={<Trans>Set up server upscaling</Trans>} gap="md" status={status} actions={<>{step > 0 ? (<Button variant="default" onClick={back}><Trans>Back</Trans></Button>) : (<Button variant="default" onClick={close}><Trans>Cancel</Trans></Button>)}
+    <FormModal opened={opened} onClose={close} size={MODAL_SIZE.wide} closeButtonProps={{ 'aria-label': t`Close` }} title={<Trans>Set up server upscaling</Trans>} gap="md" status={status} actions={<>{step > 0 ? (<DefBtn onClick={back}><Trans>Back</Trans></DefBtn>) : (<DefBtn onClick={close}><Trans>Cancel</Trans></DefBtn>)}
         <Button onClick={next} disabled={nextDisabled} loading={apply.isPending || (step === 0 && start.isPending)}>{step === 3 ? finishLabel : <Trans>Next</Trans>}</Button></>}>
       <StepStrip label={t`Steps`} steps={STEPS.map((_, i) => ({ label: labels[i], state: i < step ? 'done' : i === step ? 'current' : 'todo' }))} />
         {body}
@@ -214,13 +215,12 @@ function DeviceStep({ state, value, onChange }:  { state: UpscalingState; value:
         <Text size="xs" c="var(--ink-2)"> {unavailable.text} </Text>
         {unavailable.recheck && (
           <Group gap="xs">
-            <Button
-              variant="default" size="xs" leftSection={<IconRefresh size={16} />} loading={rescan.isPending}
+            <XsBtn leftSection={<IconRefresh />} loading={rescan.isPending}
               onClick={() => rescan.mutate(undefined, { onSuccess: () => setChecked(true) })}
             >
               <Trans>Check again</Trans>
-            </Button>
-            {checked && !rescan.isPending && (<Text size="xs" c="var(--ink-3)" role="status"><Trans>Checked just now. Nothing changed.</Trans></Text>)}
+            </XsBtn>
+            {checked && !rescan.isPending && (<Hint role="status"><Trans>Checked just now. Nothing changed.</Trans></Hint>)}
           </Group>
         )}
       </Stack>
@@ -306,7 +306,7 @@ function MeasureStep({ state, measure, startFailed, onRetry, onUseCpu }:  { stat
       </Callout>
     )
   }
-  if (!measure) { return <Group gap="sm"> <Loader size="sm" /> <Text size="sm" c="var(--ink-3)"><Trans>Starting</Trans> </Text> </Group> }
+  if (!measure) { return <Group gap="sm"> <Loader size="sm" /> <Muted><Trans>Starting</Trans> </Muted> </Group> }
   const pageTime = (seconds: number | null) => {
     if (seconds === null) return ''
     const time = formatSeconds(seconds)
@@ -367,7 +367,7 @@ function MeasureStep({ state, measure, startFailed, onRetry, onUseCpu }:  { stat
         measure.problem === 'timedOut' ? (<Trans>Measuring took too long. You can try again or continue with ONNX Runtime.</Trans>) : measure.problem === 'superseded' ? (<Trans>The upscaling settings were saved while measuring. Try again to measure with them.</Trans>) : (<Trans>ONNX Runtime could not be timed on this server. You can try again or continue with ONNX Runtime.</Trans>),
         <>
           <Button size="xs" onClick={onRetry}><Trans>Try again</Trans></Button>
-          <Button size="xs" variant="default" loading={skip.isPending} onClick={() => skip.mutate(measure.id)}><Trans>Continue with ONNX Runtime</Trans></Button>
+          <XsBtn loading={skip.isPending} onClick={() => skip.mutate(measure.id)}><Trans>Continue with ONNX Runtime</Trans></XsBtn>
         </>,
       )
     }
@@ -379,7 +379,7 @@ function MeasureStep({ state, measure, startFailed, onRetry, onUseCpu }:  { stat
         Measuring starts again when the server has been quiet for 30 seconds. You can also continue now: Maki uses ONNX
         Runtime and finishes measuring later.
       </Trans>,
-      <Button size="xs" variant="default" loading={skip.isPending} onClick={() => skip.mutate(measure.id)}><Trans>Continue with ONNX Runtime</Trans></Button>,
+      <XsBtn loading={skip.isPending} onClick={() => skip.mutate(measure.id)}><Trans>Continue with ONNX Runtime</Trans></XsBtn>,
       IconPlayerPause,
     )
   } else if (measure.state === 'done' && result) {
@@ -400,7 +400,7 @@ function MeasureStep({ state, measure, startFailed, onRetry, onUseCpu }:  { stat
         'warn',
         <Trans>Maki uses ONNX Runtime</Trans>,
         `${t`OpenVINO failed its test on this server.`} ${pageLine}`,
-        <Button size="xs" variant="default" onClick={onRetry}><Trans>Measure again</Trans></Button>,
+        <XsBtn onClick={onRetry}><Trans>Measure again</Trans></XsBtn>,
         IconInfoCircle,
       )
     } else if (measure.steps.some((s) => s.id === 'openvino')) {
@@ -417,7 +417,7 @@ function MeasureStep({ state, measure, startFailed, onRetry, onUseCpu }:  { stat
 }
 
 function GpuFailureActions({ onRetry, onUseCpu }: { onRetry: () => void; onUseCpu: () => void }) {
-  return <><Button size="xs" onClick={onRetry}><Trans>Try again</Trans></Button><Button size="xs" variant="default" onClick={onUseCpu}><Trans>Use the CPU instead</Trans></Button></>
+  return <><Button size="xs" onClick={onRetry}><Trans>Try again</Trans></Button><XsBtn onClick={onUseCpu}><Trans>Use the CPU instead</Trans></XsBtn></>
 }
 
 function QualityDots({ value }: { value: ModelRating }) {
@@ -477,12 +477,12 @@ function ModelsStep({ state, result, recommended, ticked, onChange }:  { state: 
           )
         })}
       </div>
-      <Text size="sm" c="var(--ink-3)">
+      <Muted>
         <Trans>
           The models are third-party files under their own licences. The non-commercial ones bind anyone who receives them.
         </Trans>{' '}
         <Anchor href={NOTICES_URL} target="_blank" rel="noreferrer" size="sm"><Trans>Third-party notices</Trans></Anchor>
-      </Text>
+      </Muted>
     </Stack>
   )
 }
@@ -598,10 +598,10 @@ export function UpscalingSetupSummary({ state, onRunSetup, onAdvanced, markProps
         {warnings.map((line, i) => (<Note key={i} tone="warn"> {line} </Note>))}
       </div>
       <div className="upscale-setup-actions">
-        <Button variant="default" leftSection={legacy ? <IconWand size={16} /> : <IconRefresh size={16} />} onClick={onRunSetup}>
+        <DefBtn leftSection={legacy ? <IconWand /> : <IconRefresh />} onClick={onRunSetup}>
           {legacy ? <Trans>Run setup</Trans> : <Trans>Run setup again</Trans>}
-        </Button>
-        <Button variant="default" leftSection={<IconAdjustments size={16} />} onClick={onAdvanced}><Trans>Advanced</Trans></Button>
+        </DefBtn>
+        <DefBtn leftSection={<IconAdjustments />} onClick={onAdvanced}><Trans>Advanced</Trans></DefBtn>
       </div>
     </div>
   )

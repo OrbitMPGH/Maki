@@ -1,17 +1,18 @@
+import { Muted, Hint, DefBtn } from '@/components/ui/Text'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Badge, Button, Checkbox, Group, Loader, Radio, ScrollArea, Stack, Text } from '@mantine/core'
-import { IconTrash } from '../lib/icons'
+import { IconTrash } from '@/lib/icons'
 import { ModalFooter, ModalNote } from './ui/ModalShell'
 import { EmptyState } from './ui/EmptyState'
 import { ConfirmDialog } from './ui/ConfirmDialog'
-import { notifications, warnToast } from '../lib/toast'
+import { notifications, warnToast } from '@/lib/toast'
 import { Trans, Plural, useLingui } from '@lingui/react/macro'
 import { msg, plural } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
-import { useApplyRelink, useRelinkPlan, type RelinkOptions, type RelinkPlanChapter, type RelinkPlanFile } from '../api/hooks'
-import { useAuth } from '../auth/AuthProvider'
-import { formatBytes } from '../format'
-import { useLabel } from '../i18n-context'
+import { useApplyRelink, useRelinkPlan, type RelinkOptions, type RelinkPlanChapter, type RelinkPlanFile } from '@/api/hooks'
+import { useAuth } from '@/auth/AuthProvider'
+import { formatBytes } from '@/format'
+import { useLabel } from '@/i18n-context'
 import { AllNone, MapLegend, useRangeText } from './ChapterMapParts'
 import { MODAL_SIZE } from './ui/modalSizes'
 import { Tooltip } from './ui/Tooltip'
@@ -169,7 +170,7 @@ export function RelinkFilesModal({ seriesId, opened, onClose }:  { seriesId: num
   return (
     <FormModal opened={opened} onClose={onClose} size={MODAL_SIZE.wide} title={t`Relink files`} gap={false}>
       <Stack gap="md">
-        {isLoading ? (<Group py="md" gap="xs"><Loader size="sm" /><Text size="sm" c="var(--ink-3)"><Trans>Reading the folder and every volume archive…</Trans></Text></Group>) : isError || !plan ? (<ModalNote tone="danger"><Trans>Could not build a plan for this series.</Trans></ModalNote>) : nothingToDo ? (
+        {isLoading ? (<Group py="md" gap="xs"><Loader size="sm" /><Muted><Trans>Reading the folder and every volume archive…</Trans></Muted></Group>) : isError || !plan ? (<ModalNote tone="danger"><Trans>Could not build a plan for this series.</Trans></ModalNote>) : nothingToDo ? (
           <EmptyState
             compact mood="pleased" title={t`Every chapter is already on the best file available.`}
             description={
@@ -184,7 +185,7 @@ export function RelinkFilesModal({ seriesId, opened, onClose }:  { seriesId: num
           />
         ) : (
           <>
-            <Text size="sm" c="var(--ink-3)"><Trans>Tick what to trust. Nothing changes until you press Relink.</Trans></Text>
+            <Muted><Trans>Tick what to trust. Nothing changes until you press Relink.</Trans></Muted>
             <Stack gap={6}>
               {rows.length > 0 && (
               <div className="relink-groups">
@@ -232,7 +233,7 @@ export function RelinkFilesModal({ seriesId, opened, onClose }:  { seriesId: num
               <Group justify="space-between" align="baseline" gap="sm" wrap="wrap">
                 <Text size="sm" fw={700} c="var(--ink-hi)">
                   <Trans>Every chapter after</Trans>{' '}
-                  <Text span size="sm" fw={500} c="var(--ink-3)"><Trans>click one to keep it where it is</Trans></Text>
+                  <Muted span fw={500}><Trans>click one to keep it where it is</Trans></Muted>
                 </Text>
                 <Group gap={10} wrap="wrap">
                   <MapLegend className="is-move" label={renderLabel(CELL_STATE_LABELS.movesToVolume)} />
@@ -268,7 +269,7 @@ export function RelinkFilesModal({ seriesId, opened, onClose }:  { seriesId: num
                   </div>
                 </ScrollArea.Autosize>
                 <Group justify="space-between" mt={6} px={2}>
-                  <Text size="xs" c="var(--ink-3)"><Trans>Hover a cell for its number.</Trans></Text>
+                  <Hint><Trans>Hover a cell for its number.</Trans></Hint>
                   <Group gap={6}>
                     <Text size="xs" c="var(--ink-2)" className="tnum"><Plural value={counts.kept} one="# kept" other="# kept" /></Text>
                     <Button size="compact-xs" variant="subtle" disabled={pinned.size === 0} onClick={() => setPinned(new Set())}><Trans>Clear</Trans></Button>
@@ -305,17 +306,17 @@ export function RelinkFilesModal({ seriesId, opened, onClose }:  { seriesId: num
                       label={ <><Trans>Move them to the recycle bin ({emptiedSize})</Trans></>}
                     />
                   </Group>
-                  {!canDelete && (<Text id={deleteHintId} size="xs" c="var(--ink-3)" mt={6}><Trans>Deleting files needs the Delete series permission.</Trans></Text>)}
+                  {!canDelete && (<Hint id={deleteHintId} mt={6}><Trans>Deleting files needs the Delete series permission.</Trans></Hint>)}
                 </Radio.Group>
               )}
             </Stack>
           </>
         )}
         <ModalFooter>
-          <Button variant="default" onClick={onClose} disabled={apply.isPending}><Trans>Cancel</Trans></Button>
+          <DefBtn onClick={onClose} disabled={apply.isPending}><Trans>Cancel</Trans></DefBtn>
           <Button
             disabled={!plan || (total === 0 && !deleting) || isFetching} loading={apply.isPending} color={deleting ? 'var(--danger-fill)' : undefined}
-            leftSection={deleting ? <IconTrash size={16} /> : undefined} onClick={deleting ? () => setAskDelete(true) : confirm}
+            leftSection={deleting ? <IconTrash /> : undefined} onClick={deleting ? () => setAskDelete(true) : confirm}
           >
             {!plan ? (<Trans>Relink</Trans>) : total === 0 && deleting ? (<Plural value={emptied} one="Remove # file" other="Remove # files" />) : total === 0 ? (<Trans>Nothing to relink</Trans>) : deleting ? (<Plural value={total} one="Relink # chapter and remove" other="Relink # chapters and remove" />) : (<Plural value={total} one="Relink # chapter" other="Relink # chapters" />)}
           </Button>
@@ -356,9 +357,9 @@ function PlanRow({ row, onToggle, renderLabel }:  { row: Row; onToggle: () => vo
       <Text size="sm" fw={600} c="var(--ink-hi)" truncate title={row.fileName ?? undefined}>{name}</Text>
       <Text size="sm">
         <Text span size="sm" fw={600} c="var(--ink-hi)" className="tnum">{range}</Text>{' '}
-        <Text span size="sm" c="var(--ink-3)">
+        <Muted span>
           {row.excluded ? (row.kind === 'volume' ? (<Trans>stay where they are</Trans>) : (<Trans>stay missing</Trans>)) : row.kind === 'volume' ? (<Plural value={row.labels.length} one="# chapter onto this volume" other="# chapters onto this volume" />) : (<Plural value={row.labels.length} one="becomes readable" other="become readable" />)}
-        </Text>
+        </Muted>
       </Text>
       {basisLabel ? (
         <Tooltip label={hint ? renderLabel(hint) : undefined} disabled={!hint} maw={280}>

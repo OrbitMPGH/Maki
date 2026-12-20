@@ -1,21 +1,21 @@
 namespace Maki.Core.Io;
 
 public sealed class NativeByteBuffer : IDisposable {
-    private IntPtr _ptr;
-    private readonly int _length;
-    private NativeByteBuffer(IntPtr ptr, int length) {
+    IntPtr _ptr;
+    readonly int _length;
+    NativeByteBuffer(IntPtr ptr, int length) {
         _ptr = ptr;
         _length = length;
         if (ptr == IntPtr.Zero) GC.SuppressFinalize(this);
     }
 
     public int Length => _length;
-    // Caller must keep this buffer alive and undisposed for the lifetime of the returned span/pointer.
+
     public unsafe ReadOnlySpan<byte> Span => _length == 0 ? ReadOnlySpan<byte>.Empty : new ReadOnlySpan<byte>(RequirePointer(), _length);
     internal unsafe Span<byte> WritableSpan => _length == 0 ? Span<byte>.Empty : new Span<byte>(RequirePointer(), _length);
     internal unsafe byte* Pointer => _length == 0 ? null : RequirePointer();
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private unsafe byte* RequirePointer() {
+    unsafe byte* RequirePointer() {
         var ptr = Volatile.Read(ref _ptr);
         ObjectDisposedException.ThrowIf(ptr == IntPtr.Zero, this);
         return (byte*)ptr;
@@ -39,7 +39,7 @@ public sealed class NativeByteBuffer : IDisposable {
         return new(ptr, ptr == IntPtr.Zero ? 0 : length);
     }
 
-    private static NativeByteBuffer AllocateForSeekable(Stream stream) {
+    static NativeByteBuffer AllocateForSeekable(Stream stream) {
         var remaining = stream.Length - stream.Position;
         if (remaining <= 0) return new(IntPtr.Zero, 0);
         if (remaining > Array.MaxLength) throw new InvalidDataException("Stream exceeds maximum buffer size.");
@@ -97,12 +97,12 @@ public sealed class NativeByteBuffer : IDisposable {
     }
 
     ~NativeByteBuffer() => Release();
-    private void Release() {
+    void Release() {
         var ptr = Interlocked.Exchange(ref _ptr, IntPtr.Zero);
         if (ptr != IntPtr.Zero) Marshal.FreeHGlobal(ptr);
     }
 
-    private sealed unsafe class OwningStream(NativeByteBuffer owner)
+    sealed unsafe class OwningStream(NativeByteBuffer owner)
         : UnmanagedMemoryStream(owner.Pointer, owner._length, owner._length, FileAccess.Read) {
         protected override void Dispose(bool disposing) {
             base.Dispose(disposing);
@@ -110,7 +110,7 @@ public sealed class NativeByteBuffer : IDisposable {
         }
     }
 
-    private sealed class BufferMemoryManager(NativeByteBuffer owner) : MemoryManager<byte> {
+    class BufferMemoryManager(NativeByteBuffer owner) : MemoryManager<byte> {
         public override Span<byte> GetSpan() => owner.WritableSpan;
         public override unsafe MemoryHandle Pin(int elementIndex = 0) {
             if ((uint)elementIndex > (uint)owner._length) throw new ArgumentOutOfRangeException(nameof(elementIndex));

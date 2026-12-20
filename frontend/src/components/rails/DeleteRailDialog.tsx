@@ -1,7 +1,7 @@
 import { Trans, useLingui } from '@lingui/react/macro'
 import { t as now } from '@lingui/core/macro'
-import { okToast } from '../../lib/toast'
-import { useDeleteCustomRail } from '../../api/customRails'
+import { okToast } from '@/lib/toast'
+import { useDeleteCustomRail } from '@/api/customRails'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
 
 export function DeleteRailDialog({ opened, onClose, railId, railName, onDeleted }:  { opened: boolean; onClose: () => void; railId: number | undefined; railName: string; onDeleted?: () => void }) {

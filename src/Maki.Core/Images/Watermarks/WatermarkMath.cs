@@ -4,11 +4,11 @@ internal static class WatermarkMath {
     internal const float Yr = 0.2569f, Yg = 0.5044f, Yb = 0.0980f;
     internal const float Ur = -0.1483f, Ug = -0.2911f, Ub = 0.4394f;
     internal const float Vr = 0.4394f, Vg = -0.3680f, Vb = -0.0715f;
-    private static readonly float[] ToYuv = [Yr, Yg, Yb, Ur, Ug, Ub, Vr, Vg, Vb,];
-    private static readonly float[] FromYuv = Invert(ToYuv);
+    static readonly float[] ToYuv = [Yr, Yg, Yb, Ur, Ug, Ub, Vr, Vg, Vb,];
+    static readonly float[] FromYuv = Invert(ToYuv);
     public const float WhiteLuma = Yr * 255 + Yg * 255 + Yb * 255 + 16;
     public const float BlackLuma = 16;
-    private static float[] Invert(float[] m) {
+    static float[] Invert(float[] m) {
         double a = m[0], b = m[1], c = m[2], d = m[3], e = m[4], f = m[5], g = m[6], h = m[7], i = m[8];
         var det = a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g);
         return
@@ -46,11 +46,11 @@ internal static class WatermarkMath {
         dh = (h + 1) / 2;
         var o = new float[dw * dh];
         for (var y = 0; y < dh; y++) {
-            var y0 = Math.Min(2 * y, h - 1) * w;
-            var y1 = Math.Min(2 * y + 1, h - 1) * w;
+            var y0 = Min(2 * y, h - 1) * w;
+            var y1 = Min(2 * y + 1, h - 1) * w;
             for (var x = 0; x < dw; x++) {
-                var x0 = Math.Min(2 * x, w - 1);
-                var x1 = Math.Min(2 * x + 1, w - 1);
+                var x0 = Min(2 * x, w - 1);
+                var x1 = Min(2 * x + 1, w - 1);
                 o[y * dw + x] = 0.25f * (c[y0 + x0] + c[y1 + x0] + c[y0 + x1] + c[y1 + x1]);
             }
         }
@@ -61,10 +61,10 @@ internal static class WatermarkMath {
         var o = new float[w * h];
         for (var y = 0; y < h; y++) {
             var i = y >> 1;
-            var ni = (y & 1) == 0 ? Math.Max(i - 1, 0) : Math.Min(i + 1, ch - 1);
+            var ni = (y & 1) == 0 ? Max(i - 1, 0) : Min(i + 1, ch - 1);
             for (var x = 0; x < w; x++) {
                 var j = x >> 1;
-                var nj = (x & 1) == 0 ? Math.Max(j - 1, 0) : Math.Min(j + 1, cw - 1);
+                var nj = (x & 1) == 0 ? Max(j - 1, 0) : Min(j + 1, cw - 1);
                 o[y * w + x] = (9 * c[i * cw + j] + 3 * c[ni * cw + j] + 3 * c[i * cw + nj] + c[ni * cw + nj]) / 16;
             }
         }
@@ -78,13 +78,13 @@ internal static class WatermarkMath {
         for (var it = 0; it < iters; it++) {
             for (var r = 0; r < h; r++)
                 for (var q = 0; q < w; q++) {
-                    var a = x[r * w + Math.Max(q - 1, 0)];
-                    var b = x[r * w + Math.Min(q + 1, w - 1)];
+                    var a = x[r * w + Max(q - 1, 0)];
+                    var b = x[r * w + Min(q + 1, w - 1)];
                     tmp[r * w + q] = (a + 6 * x[r * w + q] + b) / 8;
                 }
             for (var r = 0; r < h; r++) {
-                var up = Math.Max(r - 1, 0) * w;
-                var dn = Math.Min(r + 1, h - 1) * w;
+                var up = Max(r - 1, 0) * w;
+                var dn = Min(r + 1, h - 1) * w;
                 for (var q = 0; q < w; q++) conv[r * w + q] = (tmp[up + q] + 6 * tmp[r * w + q] + tmp[dn + q]) / 8;
             }
             for (var p = 0; p < x.Length; p++) x[p] += l[p] - conv[p];
@@ -97,7 +97,7 @@ internal static class WatermarkMath {
         return Deconv161(d, dw, dh);
     }
 
-    private static int Reflect101(int i, int n) {
+    static int Reflect101(int i, int n) {
         if (n == 1) return 0;
         while (i < 0 || i >= n) i = i < 0 ? -i : 2 * n - 2 - i;
         return i;
@@ -111,8 +111,8 @@ internal static class WatermarkMath {
         var required = checked(w * h);
         if (src.Length < required || dst.Length < required || scratch.Length < required)
             throw new ArgumentException("Buffer length is smaller than w * h.");
-        outMinY = Math.Max(0, outMinY);
-        outMaxY = Math.Min(h - 1, outMaxY);
+        outMinY = Max(0, outMinY);
+        outMaxY = Min(h - 1, outMaxY);
         if (outMinY > outMaxY) return;
         var r = k / 2;
         var inv = 1f / k;
@@ -164,7 +164,7 @@ internal static class WatermarkMath {
                 }
                 return;
             }
-            // General k horizontal pass with interior/border split
+
             for (var y = hMinY; y <= hMaxY; y++) {
                 var row = pSrc + y * w;
                 var outRow = pScratch + y * w;
@@ -190,7 +190,7 @@ internal static class WatermarkMath {
                         outRow[x] = s * inv;
                     }
             }
-            // General k row-major vertical pass
+
             float[]? colHeap = w > 1024 ? new float[w] : null;
             Span<float> colSpan = colHeap is not null ? colHeap : stackalloc float[w];
             colSpan.Clear();

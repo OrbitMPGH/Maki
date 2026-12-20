@@ -1,11 +1,12 @@
+import { onVal } from '@/lib/events'
 import { useMemo, useRef, useState } from 'react'
 import { Button, Code, Select, Text, TextInput } from '@mantine/core'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { useLingui as useLinguiReact } from '@lingui/react'
 import { msg } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
-import { useNamingTokens, type NamingToken } from '../api/hooks'
-import { IconPlus } from '../lib/icons'
+import { useNamingTokens, type NamingToken } from '@/api/hooks'
+import { IconPlus } from '@/lib/icons'
 import { ModalNote } from './ui/ModalShell'
 import { MODAL_SIZE } from './ui/modalSizes'
 import { FormModal } from './FormModal'
@@ -65,7 +66,7 @@ export function NamingTokenModal({ opened, onClose, format, onChange, mode = 'fi
       <div className="token-modal-controls">
         <TextInput
           aria-label={t`Naming format`} label={t`Naming format`} ref={input} value={format} spellCheck={false}
-          styles={{ input: { fontFamily: 'var(--mantine-font-family-monospace)' } }} style={{ flex: '2 1 240px' }} onChange={(e) => onChange(e.currentTarget.value)}
+          styles={{ input: { fontFamily: 'var(--mantine-font-family-monospace)' } }} style={{ flex: '2 1 240px' }} onChange={onVal(onChange)}
         />
         <Select
           label={t`Token case`}

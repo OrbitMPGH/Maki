@@ -1,16 +1,17 @@
+import { DefBtn, SubtleIcon, XsBtn } from '@/components/ui/Text'
 import { type ReactNode, useMemo, useState } from 'react'
-import { ActionIcon, Button, FileButton, Group, Input, NumberInput, Select, SimpleGrid, Stack, TagsInput, Text, Textarea, TextInput } from '@mantine/core'
-import { notifications, okToast } from '../../lib/toast'
-import { IconArrowBackUp, IconPlus, IconUpload, IconX } from '../../lib/icons'
+import { Button, FileButton, Group, Input, NumberInput, Select, SimpleGrid, Stack, TagsInput, Text, Textarea, TextInput } from '@mantine/core'
+import { notifications, okToast } from '@/lib/toast'
+import { IconArrowBackUp, IconPlus, IconUpload, IconX } from '@/lib/icons'
 import { MetadataLock } from './MetadataLock'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
-import type { LocalizedTitle, MetadataField, SeriesDto } from '../../api/types'
-import { type EditMetadataRequest, useEditSeriesMetadata, useResetSeriesMetadata, useUploadSeriesCover } from '../../api/seriesMetadata'
-import { allowedContentRatings, CONTENT_RATING_LABELS, CONTENT_RATINGS } from '../../api/hooks'
-import { SERIES_TYPE_LABELS, SERIES_TYPES } from '../../api/readingProfiles'
-import { useAuth } from '../../auth/AuthProvider'
+import type { LocalizedTitle, MetadataField, SeriesDto } from '@/api/types'
+import { type EditMetadataRequest, useEditSeriesMetadata, useResetSeriesMetadata, useUploadSeriesCover } from '@/api/seriesMetadata'
+import { allowedContentRatings, CONTENT_RATING_LABELS, CONTENT_RATINGS } from '@/api/hooks'
+import { SERIES_TYPE_LABELS, SERIES_TYPES } from '@/api/readingProfiles'
+import { useAuth } from '@/auth/AuthProvider'
 import { seriesStatusVisual } from '../ui/status'
-import { useLabel } from '../../i18n-context'
+import { useLabel } from '@/i18n-context'
 import { GENRE_LABELS } from '../CatalogueFilters'
 import { ModalFooter, ModalNote } from '../ui/ModalShell'
 import { CoverPicker } from './CoverPicker'
@@ -98,7 +99,7 @@ export function EditMetadataModal({ opened, onClose, series }:  { opened: boolea
   const resetButton = (field: MetadataField) =>
     locked(field) ? (
       <Button
-        variant="subtle" size="compact-xs" leftSection={<IconArrowBackUp size={16} />}
+        variant="subtle" size="compact-xs" leftSection={<IconArrowBackUp />}
         loading={reset.isPending && reset.variables?.fields[0] === field} disabled={reset.isPending} onClick={() => resetField(field)}
       >
         <Trans>Reset to provider</Trans>
@@ -117,7 +118,7 @@ export function EditMetadataModal({ opened, onClose, series }:  { opened: boolea
             <Input.Label component="div">{fieldLabel('cover', <Trans>Poster</Trans>)}</Input.Label>
             <Group gap="xs">
               <FileButton accept={COVER_TYPES} onChange={(file) => file && upload.mutate({ seriesId: series.id, file }, { onSuccess: () => okToast(t`Poster replaced`) },)}>
-                {(props) => (<Button {...props} variant="default" size="xs" leftSection={<IconUpload size={16} />} loading={upload.isPending}><Trans>Upload image</Trans></Button>)}
+                {(props) => (<XsBtn {...props} leftSection={<IconUpload />} loading={upload.isPending}><Trans>Upload image</Trans></XsBtn>)}
               </FileButton>
               {resetButton('cover')}
             </Group>
@@ -233,7 +234,7 @@ export function EditMetadataModal({ opened, onClose, series }:  { opened: boolea
             ) : null
           }
         >
-          <Button variant="default" onClick={close}><Trans>Cancel</Trans></Button>
+          <DefBtn onClick={close}><Trans>Cancel</Trans></DefBtn>
           <Button
             onClick={save} loading={edit.isPending}
             disabled={ dirty.length === 0 || (dirty.includes('title') && !value('title').trim()) || (dirty.includes('sortTitle') && !value('sortTitle').trim()) }
@@ -258,13 +259,13 @@ function AltTitlesInput({ label, value, onChange }:  { label: ReactNode; value: 
               w={84} aria-label={t`Language code`} placeholder="en" value={row.language ?? ''}
               onChange={(e) => update(index, { language: e.currentTarget.value || null })} maxLength={20}
             />
-            <ActionIcon variant="subtle" color="var(--neutral)" aria-label={t`Remove title`} onClick={() => onChange(value.filter((_, i) => i !== index))}>
-              <IconX size={16} />
-            </ActionIcon>
+            <SubtleIcon aria-label={t`Remove title`} onClick={() => onChange(value.filter((_, i) => i !== index))}>
+              <IconX />
+            </SubtleIcon>
           </Group>
         ))}
         <Group>
-          <Button variant="subtle" size="compact-xs" leftSection={<IconPlus size={16} />} onClick={() => onChange([...value, { title: '', language: null }])}>
+          <Button variant="subtle" size="compact-xs" leftSection={<IconPlus />} onClick={() => onChange([...value, { title: '', language: null }])}>
             <Trans>Add title</Trans>
           </Button>
         </Group>

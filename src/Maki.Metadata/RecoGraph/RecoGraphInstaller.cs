@@ -15,16 +15,16 @@ public class RecoGraphInstaller(
     public const int SupportedSchemaVersion = 1;
     public const int SupportedFormatVersion = 1;
     public const string ReleaseTag = "reco-graph-latest";
-    private const long MinPairs = 1000;
-    private readonly SemaphoreSlim _installGate = new(1, 1);
+    const long MinPairs = 1000;
+    readonly SemaphoreSlim _installGate = new(1, 1);
     public string DefaultManifestUrl => ArtifactInstallerCore.ManifestUrlFor(ReleaseTag);
-    public async Task<bool> IsEnabledAsync(CancellationToken ct = default) => await settings.GetAsync(SettingKeys.RecommendationsCoGraph, ct) != "false";
+    public async Task<bool> IsEnabledAsync(CancellationToken ct = default) => await settings.GetAsync(RecommendationsCoGraph, ct) != "false";
     public Task<RecoGraphResult> InstallAsync(bool force = false, CancellationToken ct = default) =>
         ArtifactInstallerCore.InstallStandardAsync(
             IsEnabledAsync, httpClientFactory.CreateClient(HttpClientName), _installGate, settings, logger,
             new ArtifactInstallerCore.StandardInstallSpec<RecoGraphManifest, RecoGraphResult>(
-                "Co-recommendation graph", "the co-recommendation graph", SettingKeys.RecommendationsCoGraphUrl, DefaultManifestUrl,
-                SettingKeys.RecommendationsCoGraphGeneratedAt, options.DatabasePath, options.StagingDirectory, "reco-edges.db.partial",
+                "Co-recommendation graph", "the co-recommendation graph", RecommendationsCoGraphUrl, DefaultManifestUrl,
+                RecommendationsCoGraphGeneratedAt, options.DatabasePath, options.StagingDirectory, "reco-edges.db.partial",
                 SupportedSchemaVersion, SupportedFormatVersion, MinPairs, m => m.PairCount,
                 m => ArtifactChecks.IsManifestReserveLimited(m.ReserveSpec), ValidateStaged, cache.SwapDatabaseAsync,
                 r => new(false, r), pairs => new(true, "install.recoGraph.installed", pairs, new { pairs }),

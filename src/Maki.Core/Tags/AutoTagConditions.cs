@@ -36,10 +36,10 @@ public sealed record AutoTagSubject(IReadOnlyCollection<string> Genres, string? 
 }
 
 public static class AutoTagRules {
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
-    private static readonly string[] ContentRatings = ["safe", "suggestive", "erotica", "pornographic"];
+    static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    static readonly string[] ContentRatings = ["safe", "suggestive", "erotica", "pornographic"];
     public static IReadOnlyList<AutoTagCondition> Parse(string? json) {
-        if (string.IsNullOrWhiteSpace(json)) return [];
+        if (Blank(json)) return [];
         try {
             return JsonSerializer.Deserialize<List<AutoTagCondition>>(json, Json)?
                 .Where(c => c is { Field: not null, Value: not null })
@@ -52,7 +52,7 @@ public static class AutoTagRules {
     public static IReadOnlyList<AutoTagCondition>? Normalize(IEnumerable<AutoTagCondition?>? conditions) =>
         Normalize(conditions, AutoTagFields.All);
     public static IReadOnlyList<AutoTagCondition>? Normalize(IEnumerable<AutoTagCondition?>? conditions, IReadOnlyCollection<string> fields) {
-        var result = new List<AutoTagCondition>();
+        List<AutoTagCondition> result = [];
         foreach (var c in conditions ?? []) {
             if (NormalizeOne(c, fields) is not { } normalized) return null;
             result.Add(normalized);
@@ -79,12 +79,12 @@ public static class AutoTagRules {
     public static bool Matches(IReadOnlyList<AutoTagCondition> conditions, AutoTagSubject subject) =>
         conditions.Count > 0 && conditions.All(c => Holds(c, subject));
     internal static bool Holds(AutoTagCondition c, AutoTagSubject s) => c.Field switch {
-        AutoTagFields.Genre => s.Genres.Any(g => string.Equals(g.Trim(), c.Value, StringComparison.OrdinalIgnoreCase)),
-        AutoTagFields.Type => string.Equals(s.Type, c.Value, StringComparison.OrdinalIgnoreCase),
-        AutoTagFields.ContentRating => string.Equals(s.ContentRating, c.Value, StringComparison.OrdinalIgnoreCase),
+        AutoTagFields.Genre => s.Genres.Any(g => string.Equals(g.Trim(), c.Value, OrdinalIgnoreCase)),
+        AutoTagFields.Type => EqI(s.Type, c.Value),
+        AutoTagFields.ContentRating => EqI(s.ContentRating, c.Value),
         AutoTagFields.AddedVia => s.AddedVia == c.Value,
-        AutoTagFields.AddedBy => s.AddedBy is { } user && c.Value == user.ToString(System.Globalization.CultureInfo.InvariantCulture),
-        AutoTagFields.RootFolder => c.Value == s.RootFolderId.ToString(System.Globalization.CultureInfo.InvariantCulture),
+        AutoTagFields.AddedBy => s.AddedBy is { } user && c.Value == user.ToString(Inv),
+        AutoTagFields.RootFolder => c.Value == s.RootFolderId.ToString(Inv),
         _ => false,
     };
 }

@@ -21,7 +21,7 @@ public static class ShelfLanes {
         double minShare, int maxSides, double mergeCosine) {
         if (index.Taste is null || maxSides <= 0) return ([], _ => null);
         var vectors = new List<(long Id, float[] Vec, double Weight)>();
-        var seen = new HashSet<long>();
+        HashSet<long> seen = [];
         foreach (var id in seeds) {
             if (!seen.Add(id)) continue;
             var w = weights?.GetValueOrDefault(id, 1.0) ?? 1.0;
@@ -59,9 +59,9 @@ public static class ShelfLanes {
         VectorIndex index, IEnumerable<long> seeds, IReadOnlyDictionary<long, double>? weights,
         double minShare, int maxSides, double mergeCosine, bool useFeel = false) {
         if (maxSides <= 0) return ([], _ => null);
-        var order = new List<Key>();
+        List<Key> order = [];
         var groups = new Dictionary<Key, (List<long> Ids, double Weight)>();
-        var seen = new HashSet<long>();
+        HashSet<long> seen = [];
         var total = 0.0;
         foreach (var id in seeds) {
             if (!seen.Add(id)) continue;
@@ -94,9 +94,8 @@ public static class ShelfLanes {
         var domCoveredWeight = domVectors.Sum(v => v.Weight);
         if (domVectors.Count < MinSeeds * 2 || domCoveredWeight <= 0)
             return (explicitSides.Take(maxSides).ToList(), row => KeyOf(index, row));
-        // Convert whole-shelf minShare into a share of the dominant bucket's covered weight so
-        // every discovered sub-cluster clears the same whole-shelf weight floor as explicit lanes.
-        var clusterMinShare = Math.Clamp(minShare * total / domCoveredWeight, 0.01, 0.49);
+
+        var clusterMinShare = Clamp(minShare * total / domCoveredWeight, 0.01, 0.49);
         var clusters = TasteClusters.Build(domVectors, remainingSlots + 1, MinSeeds, clusterMinShare, mergeCosine);
         if (clusters.Count <= 1) return (explicitSides.Take(maxSides).ToList(), row => KeyOf(index, row));
         var allSides = new List<Side>(explicitSides);
@@ -111,9 +110,7 @@ public static class ShelfLanes {
                 return (Packed: q, Scale: scale);
             })
             .ToArray();
-        // Fallback centroids for candidates in domKey that lack a taste vector: prefer feel vectors
-        // when the request runs in feel space AND every cluster has a feel centroid, otherwise fall
-        // back to the common text space so an uncovered cluster is never silently skipped.
+
         var packedFeel = useFeel && index.Feel is not null
             ? clusters
                 .Select(c => {
@@ -179,9 +176,9 @@ public static class ShelfLanes {
     }
 
     public static IReadOnlyList<Side> Sides(IEnumerable<(long Id, Key? Key, double Weight)> seeds, double minShare, int maxSides) {
-        var order = new List<Key>();
+        List<Key> order = [];
         var groups = new Dictionary<Key, (List<long> Ids, double Weight)>();
-        var seen = new HashSet<long>();
+        HashSet<long> seen = [];
         var total = 0.0;
         foreach (var (id, key, weight) in seeds) {
             if (weight <= 0 || key is not { } k || !seen.Add(id)) continue;
@@ -201,11 +198,11 @@ public static class ShelfLanes {
     }
 
     public static IReadOnlyList<Shortfall> Shortfalls<T>(IReadOnlyList<T> page, IReadOnlyList<Side> sides, Func<T, Key?> keyOf, double ratio, bool heldOnly) {
-        var result = new List<Shortfall>();
+        List<Shortfall> result = [];
         foreach (var side in sides) {
             var have = page.Count(p => keyOf(p) == side.Key);
-            // Banker's rounding, as graded: shares of 7.5% and 12.5% at 0.5 of 40 both target 2.
-            var target = (int)Math.Round(ratio * side.Weight / side.Total * page.Count, MidpointRounding.ToEven);
+
+            var target = (int)Round(ratio * side.Weight / side.Total * page.Count, MidpointRounding.ToEven);
             if (target <= have || (heldOnly && have == 0)) continue;
             result.Add(new Shortfall(side, target, have));
         }
@@ -219,7 +216,7 @@ public static class ShelfLanes {
         var droppable = Enumerable.Range(from, page.Count - from).Reverse()
             .Where(i => keyOf(page[i]) is not { } key || !sideKeys.Contains(key))
             .ToList();
-        var k = Math.Min(queues.Sum(q => q.Need), droppable.Count);
+        var k = Min(queues.Sum(q => q.Need), droppable.Count);
         if (k == 0) return [.. page];
         var served = new int[queues.Count];
         var schedule = new List<int>(k);
@@ -234,7 +231,7 @@ public static class ShelfLanes {
         var span = page.Count - from;
         var slots = Enumerable.Range(0, k).Select(j => from + (int)((j + 0.5) * span / k)).ToList();
         var pending = queues.Select(q => q.Picks.ToList()).ToList();
-        var placed = new Dictionary<int, T>();
+        Dictionary<int, T> placed = [];
         List<T> Layout((int Slot, T Pick)? trial = null) {
             var drops = droppable.Take(placed.Count + (trial is null ? 0 : 1)).ToHashSet();
             var kept = new Queue<T>(page.Where((_, i) => !drops.Contains(i)));
@@ -251,7 +248,7 @@ public static class ShelfLanes {
                 var over = false;
                 for (var t = 0; t < counts.Length; t++) {
                     if (rank > 0 && rank <= ShelfFame.Thresholds[t]) counts[t]++;
-                    over |= counts[t] > Math.Ceiling(limits![t] * slot);
+                    over |= counts[t] > Ceiling(limits![t] * slot);
                 }
                 breaches += over ? 1 : 0;
             }

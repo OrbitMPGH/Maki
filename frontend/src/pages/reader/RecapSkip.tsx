@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Trans } from '@lingui/react/macro'
-import { IconCheck, IconPlayerTrackNext } from '../../lib/icons'
+import { IconCheck, IconPlayerTrackNext } from '@/lib/icons'
 import { useLinger } from './useLinger'
 
 const LEAVE_MS = 250
@@ -16,7 +16,7 @@ export default function RecapSkip({ phase, onSkip }: { phase: RecapPhase | null;
   if (shown === 'skipped') {
     return (
       <div className="reader-card reader-recap-skip" data-state="skipped" data-leaving={leaving} role="status">
-        <span className="reader-ring" aria-hidden> <IconCheck size={16} className="reader-ring-glyph" /> </span>
+        <span className="reader-ring" aria-hidden> <IconCheck className="reader-ring-glyph" /> </span>
         <span className="reader-card-title"><Trans>Recap skipped</Trans></span>
       </div>
     )
@@ -26,7 +26,7 @@ export default function RecapSkip({ phase, onSkip }: { phase: RecapPhase | null;
       type="button" className="reader-card reader-recap-skip" data-state="offer" data-leaving={leaving} disabled={phase === null}
       onClick={(event) => { event.stopPropagation(); onSkip() }}
     >
-      <span className="reader-ring" aria-hidden> <IconPlayerTrackNext size={16} className="reader-ring-glyph" /> </span>
+      <span className="reader-ring" aria-hidden> <IconPlayerTrackNext className="reader-ring-glyph" /> </span>
       <span className="reader-card-title"><Trans>Skip recap</Trans></span>
     </button>
   )

@@ -1,7 +1,7 @@
-import '../../styles/notes.css'
+import '@/styles/notes.css'
 import { useState, type ReactNode } from 'react'
 import { useLingui } from '@lingui/react/macro'
-import { pressable } from '../../lib/pressable'
+import { pressable } from '@/lib/pressable'
 
 const URL_PATTERN = /https?:\/\/[^\s<>"']+/g
 const SPOILER_PATTERN = /\|\|(.*?)\|\|/gs

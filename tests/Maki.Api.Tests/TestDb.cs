@@ -50,7 +50,7 @@ internal sealed class TestDb : IDisposable {
         entry.HookHits++; var name = tableName.utf8_to_string();
         if (name is null) { return; }
         entry.TouchedTables.Add(name);
-        if (rowid == 1 && string.Equals(name, "AspNetUsers", StringComparison.Ordinal)) { entry.OwnerRowTouched = true; }
+        if (rowid == 1 && string.Equals(name, "AspNetUsers", Ordinal)) { entry.OwnerRowTouched = true; }
     }
     private static PooledConnection CheckoutPooled() {
         if (!ReadyPool.TryTake(out var entry)) {
@@ -81,7 +81,7 @@ internal sealed class TestDb : IDisposable {
                 var sb = new StringBuilder("PRAGMA foreign_keys = OFF; PRAGMA ignore_check_constraints = OFF;\n");
                 foreach (var table in entry.TouchedTables) {
                     var escaped = table.Replace("\"", "\"\"");
-                    if (string.Equals(table, "AspNetUsers", StringComparison.Ordinal)) { sb.Append("DELETE FROM \"AspNetUsers\" WHERE \"Id\" <> 1;\n"); }
+                    if (string.Equals(table, "AspNetUsers", Ordinal)) { sb.Append("DELETE FROM \"AspNetUsers\" WHERE \"Id\" <> 1;\n"); }
                     else { sb.Append("DELETE FROM \"").Append(escaped).Append("\";\n"); }
                 }
                 sb.Append("DELETE FROM sqlite_sequence WHERE name <> 'AspNetUsers';\n"); sb.Append("UPDATE sqlite_sequence SET seq = 1 WHERE name = 'AspNetUsers';\n"); sb.Append("PRAGMA foreign_keys = ON;");
@@ -130,7 +130,7 @@ internal sealed class TestDb : IDisposable {
         internal static extern int sqlite3_deserialize(IntPtr db, [MarshalAs(UnmanagedType.LPUTF8Str)] string zSchema, IntPtr pData, long szDb, long szBuf, uint mFlags);
     }
     private static void SeedOwnerUser(MakiDbContext db) {
-        db.Users.Add(new MakiUser { UserName = "owner", NormalizedUserName = "OWNER", Permissions = MakiPermission.None, AllRootFolders = true, MaxContentRating = "erotica", SecurityStamp = Guid.NewGuid().ToString(), ConcurrencyStamp = Guid.NewGuid().ToString(), LockoutEnabled = true, CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc) });
+        db.Users.Add(new MakiUser { UserName = "owner", NormalizedUserName = "OWNER", Permissions = MakiPermission.None, AllRootFolders = true, MaxContentRating = "erotica", SecurityStamp = Guid.NewGuid().ToString(), ConcurrencyStamp = Guid.NewGuid().ToString(), LockoutEnabled = true, CreatedAt = Utc(2026, 1, 1) });
         db.SaveChanges();
     }
     private static byte[] LoadOrBuildTemplateBytes() {
@@ -163,7 +163,7 @@ internal sealed class TestDb : IDisposable {
             }
             try {
                 foreach (var stale in Directory.EnumerateFiles(Path.GetTempPath(), "maki-test-db-v1-*.db")) {
-                    if (!string.Equals(Path.GetFileName(stale), cacheName, StringComparison.OrdinalIgnoreCase)) {
+                    if (!string.Equals(Path.GetFileName(stale), cacheName, OrdinalIgnoreCase)) {
                         try { File.Delete(stale); } catch { }
                     }
                 }
@@ -220,8 +220,8 @@ internal sealed class TestDb : IDisposable {
         }
         db.SaveChanges();
     }
-    private static readonly ILocalizer SharedLocalizer = new TestLocalizer();
-    private static readonly IUserLocaleResolver SharedLocaleResolver = new TestUserLocaleResolver();
+    private static readonly ILocalizer SharedLocalizer = Loc;
+    private static readonly IUserLocaleResolver SharedLocaleResolver = LocaleRes;
     private static readonly InboxRenderer SharedInboxRenderer = new(SharedLocalizer);
     public IServiceScopeFactory ScopeFactory(IUserLocaleResolver? locales = null) {
         if (locales is null) { return _defaultScopeFactory ??= new DirectScopeFactory(this, SharedLocaleResolver); }
@@ -260,14 +260,14 @@ internal sealed class TestDb : IDisposable {
             SecurityStamp = Guid.NewGuid().ToString(),
             ConcurrencyStamp = Guid.NewGuid().ToString(),
             LockoutEnabled = true,
-            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc)
+            CreatedAt = Utc(2026, 1, 1)
         };
         configure?.Invoke(user); db.Users.Add(user); db.SaveChanges(); return user.Id;
     }
     public string SeedApiKey(int userId, UserApiKeyScope scope = UserApiKeyScope.Full, bool revoked = false) {
         var secret = ApiKeyCrypto.Generate();
         using var db = NewContext();
-        db.UserApiKeys.Add(new UserApiKey { UserId = userId, Name = $"{scope} key", KeyHash = ApiKeyCrypto.Hash(secret), Prefix = ApiKeyCrypto.Prefix(secret), Scope = scope, CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc), RevokedAt = revoked ? new DateTime(2026, 1, 2, 0, 0, 0, DateTimeKind.Utc) : null });
+        db.UserApiKeys.Add(new UserApiKey { UserId = userId, Name = $"{scope} key", KeyHash = ApiKeyCrypto.Hash(secret), Prefix = ApiKeyCrypto.Prefix(secret), Scope = scope, CreatedAt = Utc(2026, 1, 1), RevokedAt = revoked ? Utc(2026, 1, 2) : null });
         db.SaveChanges(); return secret;
     }
     public void SetConfig(params (string Key, string Value)[] entries) {
@@ -280,7 +280,7 @@ internal sealed class TestDb : IDisposable {
         using var db = NewContext();
         var root = new RootFolder { Path = "/manga" };
         db.RootFolders.Add(root); db.SaveChanges();
-        var series = new Series { Title = title, SortTitle = title.ToLowerInvariant(), OriginalTitle = originalTitle, MangaDexUuid = mangaDexUuid, MonitorNewItems = monitor, RootFolderId = root.Id, FolderName = title, Added = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc) };
+        var series = new Series { Title = title, SortTitle = title.ToLowerInvariant(), OriginalTitle = originalTitle, MangaDexUuid = mangaDexUuid, MonitorNewItems = monitor, RootFolderId = root.Id, FolderName = title, Added = Utc(2026, 1, 1) };
         series.SourceMappings.AddRange(mappings); configure?.Invoke(series); db.Series.Add(series); db.SaveChanges(); return series.Id;
     }
     public SqliteConnection OpenOtherConnection() {

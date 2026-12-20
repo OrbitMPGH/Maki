@@ -1,4 +1,6 @@
-using System.Net.Sockets; using Maki.Core.Http; using Maki.Core.Http.Proxy;
+using System.Net.Sockets;
+using Maki.Core.Http;
+using Maki.Core.Http.Proxy;
 namespace Maki.Api.Tests;
 public class SourceProxyTesterTests {
     private static SourceProxyTester Tester() => new(new FlareSolverrClient(null!), new FakeAppSettings(), NullLogger<SourceProxyTester>.Instance);
@@ -14,13 +16,18 @@ public class SourceProxyTesterTests {
         public ValueTask DisposeAsync() { _stop.Cancel(); _listener.Stop(); return ValueTask.CompletedTask; }
     }
     [Fact] public async Task A_closed_port_is_unreachable() {
-        var listener = new TcpListener(IPAddress.Loopback, 0); listener.Start(); var port = ((IPEndPoint)listener.LocalEndpoint).Port; listener.Stop();
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        listener.Stop();
         var result = await Tester().TestAsync(new Uri($"http://127.0.0.1:{port}"), Source, default);
-        Assert.Equal(SourceProxyFailure.Unreachable, result.Failure);
+        Equal(SourceProxyFailure.Unreachable, result.Failure);
     }
-    [Fact] public async Task A_port_that_hangs_up_is_unreachable_not_an_answering_proxy() { await using var port = new Listener(reply: null); var result = await Tester().TestAsync(port.Url, Source, default); Assert.Equal(SourceProxyFailure.Unreachable, result.Failure); }
+    [Fact] public async Task A_port_that_hangs_up_is_unreachable_not_an_answering_proxy() { await using var port = new Listener(reply: null); var result = await Tester().TestAsync(port.Url, Source, default); Equal(SourceProxyFailure.Unreachable, result.Failure); }
     [Fact] public async Task A_proxy_that_answers_with_an_error_could_not_reach_the_site() {
         await using var proxy = new Listener("HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
-        var result = await Tester().TestAsync(proxy.Url, Source, default); Assert.Equal(SourceProxyFailure.Rejected, result.Failure); Assert.False(result.RefusedHere);
+        var result = await Tester().TestAsync(proxy.Url, Source, default);
+        Equal(SourceProxyFailure.Rejected, result.Failure);
+        False(result.RefusedHere);
     }
 }

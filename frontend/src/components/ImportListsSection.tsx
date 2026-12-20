@@ -1,9 +1,10 @@
+import { Muted, Hint, DefBtn, XsBtn } from '@/components/ui/Text'
 import { useState } from 'react'
 import { Anchor, Button, Group, NumberInput, Select, Stack, Switch, Text } from '@mantine/core'
-import { IconDownload, IconPlugConnected, IconRefresh } from '../lib/icons'
+import { IconDownload, IconPlugConnected, IconRefresh } from '@/lib/icons'
 import { MODAL_SIZE } from './ui/modalSizes'
-import { formatList } from '../format'
-import { notifications } from '../lib/toast'
+import { formatList } from '@/format'
+import { notifications } from '@/lib/toast'
 import { msg } from '@lingui/core/macro'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import type { MessageDescriptor } from '@lingui/core'
@@ -14,13 +15,13 @@ import { ConfirmDialog } from './ui/ConfirmDialog'
 import { Note } from './ui/Note'
 import { Callout } from './ui/Callout'
 import { relativeTime } from './ui/time'
-import { useLabel } from '../i18n-context'
-import { useAuth } from '../auth/AuthProvider'
+import { useLabel } from '@/i18n-context'
+import { useAuth } from '@/auth/AuthProvider'
 import { MONITOR_OPTIONS } from './series/SeriesActionsMenu'
 import {
   useIgnoreImportListSkip, useImportLists, useRetryImportListSkip, useRootFolders, useRunImportList, useSaveImportListPrefs,
-} from '../api/hooks'
-import type { ImportListSkipDto, ImportListStatus, ImportListTrackerDto, ImportListTrackerPrefs, ImportListsStatusDto } from '../api/types'
+} from '@/api/hooks'
+import type { ImportListSkipDto, ImportListStatus, ImportListTrackerDto, ImportListTrackerPrefs, ImportListsStatusDto } from '@/api/types'
 import { FormModal } from './FormModal'
 
 const STATUS_OPTIONS: { value: ImportListStatus; label: MessageDescriptor }[] = [
@@ -54,7 +55,7 @@ function TrackerRow({ tracker, listsEnabled, opened, onToggle }:  { tracker: Imp
       <Switch label={t`Import from ${label}`} checked={prefs.enabled} onChange={(e) => save({ enabled: e.currentTarget.checked })} />
       <Stack gap={10}>
         <div role="group" aria-labelledby={`import-statuses-${service}`}>
-          <Text id={`import-statuses-${service}`} size="xs" c="var(--ink-3)" mb={4}><Trans>Import entries with status</Trans></Text>
+          <Hint id={`import-statuses-${service}`} mb={4}><Trans>Import entries with status</Trans></Hint>
           <TagChips>
             {STATUS_OPTIONS.map((o) => {
               const on = prefs.statuses.includes(o.value)
@@ -95,7 +96,7 @@ function TrackerRow({ tracker, listsEnabled, opened, onToggle }:  { tracker: Imp
               size="xs"
             />
           </>
-        ) : (<Text size="xs" c="var(--ink-3)"><Trans>Entries are filed as requests for an admin to approve.</Trans></Text>)}
+        ) : (<Hint><Trans>Entries are filed as requests for an admin to approve.</Trans></Hint>)}
         <NumberInput
           label={t`Max per run`} min={1} max={100} value={maxPerRunDraft} onChange={setMaxPerRunDraft}
           onBlur={() => {
@@ -106,10 +107,10 @@ function TrackerRow({ tracker, listsEnabled, opened, onToggle }:  { tracker: Imp
           size="xs"
         />
         <Group gap="xs" mt={4}>
-          <Button size="compact-sm" variant="default" leftSection={<IconRefresh size={16} />} loading={runningPartial} disabled={!listsEnabled} onClick={() => run(false)}>
+          <DefBtn size="compact-sm" leftSection={<IconRefresh />} loading={runningPartial} disabled={!listsEnabled} onClick={() => run(false)}>
             <Trans>Run now</Trans>
-          </Button>
-          <Button size="compact-sm" variant="subtle" leftSection={<IconDownload size={16} />} loading={runningFull} disabled={!listsEnabled} onClick={() => setConfirmingFull(true)}>
+          </DefBtn>
+          <Button size="compact-sm" variant="subtle" leftSection={<IconDownload />} loading={runningFull} disabled={!listsEnabled} onClick={() => setConfirmingFull(true)}>
             <Trans>Sync everything</Trans>
           </Button>
         </Group>
@@ -165,9 +166,9 @@ function SkipRow({ skip, trackerLabel }: { skip: ImportListSkipDto; trackerLabel
       aside={
       <Group gap="xs" wrap="nowrap">
         <Button size="compact-xs" variant="light" onClick={() => navigate(`/add?q=${encodeURIComponent(title)}`)}><Trans>Search</Trans></Button>
-        {isIgnored ? (<Button size="compact-xs" variant="default" loading={retry.isPending && retry.variables === id} onClick={() => retry.mutate(id)}><Trans>Un-ignore</Trans></Button>) : (
+        {isIgnored ? (<DefBtn size="compact-xs" loading={retry.isPending && retry.variables === id} onClick={() => retry.mutate(id)}><Trans>Un-ignore</Trans></DefBtn>) : (
           <>
-            <Button size="compact-xs" variant="default" loading={retry.isPending && retry.variables === id} onClick={() => retry.mutate(id)}><Trans>Retry</Trans></Button>
+            <DefBtn size="compact-xs" loading={retry.isPending && retry.variables === id} onClick={() => retry.mutate(id)}><Trans>Retry</Trans></DefBtn>
             <Button size="compact-xs" variant="subtle" loading={ignore.isPending && ignore.variables === id} onClick={() => ignore.mutate(id)}><Trans>Ignore</Trans></Button>
           </>
         )}
@@ -189,7 +190,7 @@ export function ImportListsSection() {
   const unmatched = review.filter((s) => s.reason === 'Unmatched').length
   if (reviewing && data && review.length === 0) setReviewing(false)
   if (!data) return <SettingsRowsState query={query} errorTitle={t`Couldn't load import lists`}>{null}</SettingsRowsState>
-  const reviewButton = (<Button size="xs" variant="default" onClick={() => setReviewing(true)}><Trans>Review</Trans> </Button>)
+  const reviewButton = (<XsBtn onClick={() => setReviewing(true)}><Trans>Review</Trans> </XsBtn>)
   const connected = data.trackers.filter((tr) => tr.connected)
   const unconnected = data.trackers.filter((tr) => !tr.connected)
   const names = formatList(unconnected.map((tr) => tr.label))
@@ -209,11 +210,11 @@ export function ImportListsSection() {
       {unconnected.length > 0 && (
         <SettingsRowsBlock>
           <Group gap="sm" wrap="nowrap" align="flex-start">
-            <IconPlugConnected size={16} aria-hidden style={{ flexShrink: 0, marginTop: 2, color: 'var(--ink-3)' }} />
-            <Text size="sm" c="var(--ink-3)">
+            <IconPlugConnected aria-hidden style={{ flexShrink: 0, marginTop: 2, color: 'var(--ink-3)' }} />
+            <Muted>
               <Trans>Not connected: {names}.</Trans>{' '}
               <Anchor component={Link} to="/scrobble" size="sm"><Trans>Connect one on the Scrobble page</Trans></Anchor>
-            </Text>
+            </Muted>
           </Group>
         </SettingsRowsBlock>
       )}

@@ -1,5 +1,5 @@
 import { apiPost, apiPut, apiUpload } from './client'
-import { useApiMutation, useApiQuery } from './queryHelpers'
+import { useApiQuery, mHook } from './queryHelpers'
 import type { LocalizedTitle, MetadataField } from './types'
 
 export interface MetadataState { lockedFields: MetadataField[]; refreshed: boolean; coverRestored: boolean }
@@ -20,27 +20,22 @@ type CoverResult = { coverUrl: string | null; lockedFields: MetadataField[] }
 const seriesKeys = (_d: unknown, { seriesId }: { seriesId: number }) => [['series', seriesId], ['series']] as const
 export const useSeriesMetadataHistory = (seriesId: number, enabled: boolean) =>
   useApiQuery<MetadataChange[]>(['series', seriesId, 'metadata-history'], `/series/${seriesId}/metadata/history`, { enabled })
-export const useEditSeriesMetadata = () =>
-  useApiMutation(({ seriesId, ...request }: EditMetadataRequest & { seriesId: number }) => apiPut<MetadataState>(`/series/${seriesId}/metadata`, request), { invalidate: seriesKeys })
-export const useResetSeriesMetadata = () =>
-  useApiMutation(
+export const useEditSeriesMetadata = mHook(({ seriesId, ...request }: EditMetadataRequest & { seriesId: number }) => apiPut<MetadataState>(`/series/${seriesId}/metadata`, request), { invalidate: seriesKeys })
+export const useResetSeriesMetadata = mHook(
     ({ seriesId, fields }: { seriesId: number; fields: MetadataField[] }) => apiPost<MetadataState>(`/series/${seriesId}/metadata/reset`, { fields }),
     { invalidate: seriesKeys },
   )
-export const useLinkSeriesMetadata = () =>
-  useApiMutation(
+export const useLinkSeriesMetadata = mHook(
     ({ seriesId, providerId }: { seriesId: number; providerId: string }) => apiPost<MetadataState>(`/series/${seriesId}/metadata/link`, { providerId }),
     { invalidate: seriesKeys },
   )
 export const useCoverChapterPages = (seriesId: number, chapterId: number | null) =>
   useApiQuery<{ pageCount: number }>(['series', seriesId, 'cover-pages', chapterId], `/mediacover/${seriesId}/cover/chapter/${chapterId}/pages`, { enabled: chapterId != null })
-export const usePickSeriesCover = () =>
-  useApiMutation(
+export const usePickSeriesCover = mHook(
     ({ seriesId, pick: { from, ...body } }: { seriesId: number; pick: CoverPick }) => apiPost<CoverResult>(`/mediacover/${seriesId}/cover/from-${from}`, body),
     { invalidate: seriesKeys },
   )
-export const useUploadSeriesCover = () =>
-  useApiMutation(
+export const useUploadSeriesCover = mHook(
     ({ seriesId, file }: { seriesId: number; file: File }) => {
       const form = new FormData()
       form.append('file', file)

@@ -1,8 +1,8 @@
 import { type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { IconX } from '../../lib/icons'
-import { reduceMotion } from '../../lib/a11yPrefs'
+import { IconX } from '@/lib/icons'
+import { reduceMotion } from '@/lib/a11yPrefs'
 
 export type CellKind = 'read' | 'current' | 'next' | 'disk' | 'unread' | 'wanted' | 'skipped' | 'gap'
 export interface MapCell {

@@ -1,22 +1,23 @@
+import { DefBtn } from '@/components/ui/Text'
 import { useState } from 'react'
-import { Box, Button, Divider, Group, NumberInput, SegmentedControl, Stack, Switch, Text } from '@mantine/core'
+import { Box, Divider, Group, NumberInput, SegmentedControl, Stack, Switch, Text } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
-import { IconBan, IconClock, IconLink } from '../../lib/icons'
+import { IconBan, IconClock, IconLink } from '@/lib/icons'
 import { SettingsDrill, SettingsDrillPage } from './SettingsDrill'
 import { DrillBack, DrillRow, useDrillPages } from '../ui/DrillPanel'
-import { notifications } from '../../lib/toast'
-import { savedToast } from '../../pages/settings/sharedRecord'
+import { notifications } from '@/lib/toast'
+import { savedToast } from '@/pages/settings/sharedRecord'
 import { SettingsHelp } from './SettingsHelp'
 import { SettingsNumberInput } from './SettingsNumberInput'
 import { DeclinedReleasesModal } from './DeclinedReleasesModal'
 import { targetOf, type TorrentLifecycleForm } from './useTorrentLifecycleForm'
 import { NewSettingPill } from './NewSettingPill'
-import { useNewControlMark } from '../../pages/settings/newSettings'
+import { useNewControlMark } from '@/pages/settings/newSettings'
 import {
   useConnectionSettings, useDownloadClientKinds, useDownloadSettings, useSaveDownloadSettings, type TorrentRemovalMode,
-} from '../../api/hooks'
-import { MAX_SEED_MINUTES, MAX_SEED_RATIO, MAX_STALL_HOURS, useDeclinedReleases, useImportSeedLimits } from '../../api/torrentLifecycle'
+} from '@/api/hooks'
+import { MAX_SEED_MINUTES, MAX_SEED_RATIO, MAX_STALL_HOURS, useDeclinedReleases, useImportSeedLimits } from '@/api/torrentLifecycle'
 
 function useClientName() {
   const { data: client } = useConnectionSettings<{ kind: string | null }>('downloadclient')
@@ -51,8 +52,7 @@ function SeedTargetFields({ form, clientName, clientKind }: { form: TorrentLifec
           placeholder={t`No target`} min={0} max={MAX_SEED_MINUTES} allowDecimal={false} clampBehavior="blur" value={form.seedMinutes}
           onChange={form.setSeedMinutes} disabled={!form.loaded} classNames={{ wrapper: 'settings-number-field' }}
         />
-        <Button
-          variant="default" loading={importLimits.isPending} disabled={!form.loaded}
+        <DefBtn loading={importLimits.isPending} disabled={!form.loaded}
           onClick={() =>
             importLimits.mutate(undefined, {
               onSuccess: (imported) => {
@@ -67,7 +67,7 @@ function SeedTargetFields({ form, clientName, clientKind }: { form: TorrentLifec
           }
         >
           <Trans>Read from {clientName}</Trans>
-        </Button>
+        </DefBtn>
       </div>
       {noTargets && form.loaded && (<Text size="sm" c="var(--warn)"><Trans>With no target, torrents stay in the client after import.</Trans></Text>)}
     </Stack>

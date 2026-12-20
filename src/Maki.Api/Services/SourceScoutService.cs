@@ -10,12 +10,12 @@ public sealed class SourceScoutService(
     IServiceScopeFactory scopes, SourceRegistry registry, SourceAvailability availability, SourceProbeService probes,
     IDownloadCooldown cooldowns, ILogger<SourceScoutService> logger, ISchedulerFactory? schedulers = null) {
     public const int ChaptersPerSource = 3;
-    private const int MaxConcurrentSeries = 2;
-    private const int MaxParallelSources = 3;
-    private static readonly TimeSpan Deadline = TimeSpan.FromMinutes(15);
-    private readonly ConcurrentDictionary<int, Job> _jobs = new();
-    private readonly SemaphoreSlim _gate = new(MaxConcurrentSeries);
-    private sealed class SourceState(int mappingId, int planned) {
+    const int MaxConcurrentSeries = 2;
+    const int MaxParallelSources = 3;
+    static readonly TimeSpan Deadline = Mins(15);
+    readonly ConcurrentDictionary<int, Job> _jobs = new();
+    readonly SemaphoreSlim _gate = new(MaxConcurrentSeries);
+    class SourceState(int mappingId, int planned) {
         public int MappingId { get; } = mappingId;
         public int Planned { get; } = planned;
         public int Done;
@@ -29,7 +29,7 @@ public sealed class SourceScoutService(
         }
     }
 
-    private sealed class Job {
+    class Job {
         public required DateTime StartedAtUtc { get; init; }
         public volatile IReadOnlyList<SourceState> Sources = [];
         public volatile IReadOnlyList<string> Chapters = [];
@@ -45,31 +45,29 @@ public sealed class SourceScoutService(
 
     public ScoutSnapshot? Snapshot(int seriesId) => _jobs.TryGetValue(seriesId, out var job) ? job.Snapshot() : null;
     public ScoutSnapshot Start(int seriesId) {
-        var fresh = new Job { StartedAtUtc = DateTime.UtcNow };
+        var fresh = new Job { StartedAtUtc = UtcNow };
         var job = _jobs.AddOrUpdate(seriesId, fresh, (_, existing) => existing.Running ? existing : fresh);
         if (ReferenceEquals(job, fresh)) _ = Task.Run(() => RunAsync(seriesId, fresh));
         return job.Snapshot();
     }
 
     public async Task<bool> StartIfEnabledAsync(MakiDbContext db, int seriesId, CancellationToken ct) {
-        var enabled = await db.AppConfig.AsNoTracking().AnyAsync(c => c.Key == SettingKeys.SourcesScoutOnMatch && c.Value == "true", ct);
+        var enabled = await db.AppConfig.AsNoTracking().AnyAsync(c => c.Key == SourcesScoutOnMatch && c.Value == "true", ct);
         if (!enabled || await db.Series.AnyAsync(s => s.Id == seriesId && s.ArchivedAt != null, ct)) return false;
         Start(seriesId);
         return true;
     }
 
     internal async Task RunNowAsync(int seriesId, CancellationToken ct) {
-        var job = new Job { StartedAtUtc = DateTime.UtcNow };
+        var job = new Job { StartedAtUtc = UtcNow };
         _jobs[seriesId] = job;
         try { await ScoutAsync(seriesId, job, ct); } finally {
-            job.FinishedAtUtc = DateTime.UtcNow;
+            job.FinishedAtUtc = UtcNow;
             job.Running = false;
         }
     }
 
-    // The deadline starts once the run has a slot: a series queued behind a big import would
-    // otherwise time out unmeasured, and Smart Download only holds a series while its run is going.
-    private async Task RunAsync(int seriesId, Job job) {
+    async Task RunAsync(int seriesId, Job job) {
         try {
             await _gate.WaitAsync();
             try {
@@ -77,13 +75,13 @@ public sealed class SourceScoutService(
                 await ScoutAsync(seriesId, job, cts.Token);
             } finally { _gate.Release(); }
         } catch (Exception ex) { logger.LogWarning(ex, "Measuring the sources of series {SeriesId} stopped early", seriesId); } finally {
-            job.FinishedAtUtc = DateTime.UtcNow;
+            job.FinishedAtUtc = UtcNow;
             job.Running = false;
         }
         if (schedulers is not null) await SmartDownloadJob.TriggerAsync(schedulers, logger);
     }
 
-    private async Task ScoutAsync(int seriesId, Job job, CancellationToken ct) {
+    async Task ScoutAsync(int seriesId, Job job, CancellationToken ct) {
         using var scope = scopes.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
         var disabled = await availability.DisabledAsync(ct);
@@ -93,16 +91,14 @@ public sealed class SourceScoutService(
             .Where(m => !disabled.Contains(m.SourceName) && registry.Find(m.SourceName) is not null)
             .ToList();
         var mappingIds = mappings.Select(m => m.Id).ToList();
-        // A folded whole's link names only its first part, so probing it would measure part 1 as the
-        // whole chapter and read the source as truncated; the upgrade scan leaves them out the same way.
+
         var links = await db.ChapterSourceLinks.AsNoTracking().Where(l => mappingIds.Contains(l.SourceMappingId) && l.Parts == null)
             .Include(l => l.Chapter)
             .ToListAsync(ct);
         var picks = ScoutChapters.Pick(
             [.. links.GroupBy(l => l.ChapterId).Select(g => new ScoutChapters.Candidate(g.Key, g.First().Chapter!.Number, g.Select(l => l.SourceMappingId).Distinct().Count()))],
             ChaptersPerSource, Random.Shared).ToHashSet();
-        // A source that lists none of the shared picks is still measured, on chapters of its own: left
-        // unmeasured it ranks on its tier alone, and a source that only offers previews looks like the best.
+
         var plan = mappings
             .Select(m => {
                 var own = links.Where(l => l.SourceMappingId == m.Id).DistinctBy(l => l.ChapterId).ToList();
@@ -116,7 +112,7 @@ public sealed class SourceScoutService(
             .ToList();
         var states = plan.ToDictionary(p => p.Mapping.Id, p => new SourceState(p.Mapping.Id, p.Links.Count));
         job.Chapters = [.. plan.SelectMany(p => p.Links).DistinctBy(l => l.ChapterId).OrderBy(l => l.Chapter!.Number ?? decimal.MaxValue)
-            .Select(l => l.Chapter!.NumberRaw ?? l.Chapter.Number?.ToString(CultureInfo.InvariantCulture) ?? "?")];
+            .Select(l => l.Chapter!.NumberRaw ?? l.Chapter.Number?.ToString(Inv) ?? "?")];
         job.Sources = [.. states.Values];
         using var writes = new SemaphoreSlim(1);
         await Parallel.ForEachAsync(plan.Where(p => p.Links.Count > 0),
@@ -143,7 +139,7 @@ public sealed class SourceScoutService(
                         try {
                             await SourceQualitySamples.RecordAsync(db, entry.Mapping, chapter.Id, SourceQualityOrigin.Probe,
                                 probe.PageCount, probe.MedianWidth, probe.MedianHeight, probe.SizeBytes, probe.ImageFormat,
-                                DateTime.UtcNow, token, probe.UpscaleFactor);
+                                UtcNow, token, probe.UpscaleFactor);
                             await db.SaveChangesAsync(token);
                         } finally { writes.Release(); }
                         Interlocked.Increment(ref state.Measured);

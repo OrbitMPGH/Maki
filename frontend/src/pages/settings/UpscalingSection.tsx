@@ -1,33 +1,35 @@
+import { onChk } from '@/lib/events'
+import { Muted, DefBtn } from '@/components/ui/Text'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { SettingsGroupTitle } from '../../components/settings/SettingsGroupTitle'
+import { SettingsGroupTitle } from '@/components/settings/SettingsGroupTitle'
 import { ActionIcon, Anchor, Badge, Button, Checkbox, Divider, Group, Select, Skeleton, Stack, Switch, Text } from '@mantine/core'
-import { IconClockPlay, IconDatabase, IconDownload, IconGauge, IconPackage, IconRefresh, IconTrash } from '../../lib/icons'
-import { okToast } from '../../lib/toast'
+import { IconClockPlay, IconDatabase, IconDownload, IconGauge, IconPackage, IconRefresh, IconTrash } from '@/lib/icons'
+import { okToast } from '@/lib/toast'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { t as now } from '@lingui/core/macro'
 import { SettingsSection } from './SettingsSection'
-import { SettingsNumberInput } from '../../components/settings/SettingsNumberInput'
-import { SETTINGS_TARGET_EVENT, SettingsDrill, SettingsDrillPage } from '../../components/settings/SettingsDrill'
-import { DrillBack, DrillRow, useDrillPages } from '../../components/ui/DrillPanel'
-import { MODAL_SIZE } from '../../components/ui/modalSizes'
-import { formatBytes, formatDecimal, formatList, formatNumber } from '../../format'
-import { useLabel } from '../../i18n-context'
+import { SettingsNumberInput } from '@/components/settings/SettingsNumberInput'
+import { SETTINGS_TARGET_EVENT, SettingsDrill, SettingsDrillPage } from '@/components/settings/SettingsDrill'
+import { DrillBack, DrillRow, useDrillPages } from '@/components/ui/DrillPanel'
+import { MODAL_SIZE } from '@/components/ui/modalSizes'
+import { formatBytes, formatDecimal, formatList, formatNumber } from '@/format'
+import { useLabel } from '@/i18n-context'
 import { enhanceMethodInfo, type ModelRating } from '../reader/enhanceMethods'
 import {
   gpuShortName, useClearUpscaleCache, useDeleteUpscaleModel, useDownloadUpscaleModel, useInstallGpuRuntime, useRecalibrateUpscaling,
   useRemoveGpuRuntime, useSaveUpscaling, useUpscaleBenchmark, useUpscaling, type PrepareAheadSettings, type PreparedState,
   type UpscaleCatalogEntry, type UpscaleCpuEngine, type UpscaleDevice, type UpscaleEngineState, type UpscaleGpu, type UpscaleGpuKind,
   type UpscalingSettings,
-} from '../../api/upscaling'
-import { MetaList } from '../../components/ui/MetaList'
-import { EmptyState } from '../../components/ui/EmptyState'
-import { ListError, SkeletonRows, listState } from '../../components/ui/ListState'
-import { NewSettingPill } from '../../components/settings/NewSettingPill'
+} from '@/api/upscaling'
+import { MetaList } from '@/components/ui/MetaList'
+import { EmptyState } from '@/components/ui/EmptyState'
+import { ListError, SkeletonRows, listState } from '@/components/ui/ListState'
+import { NewSettingPill } from '@/components/settings/NewSettingPill'
 import { useNewControlMark } from './newSettings'
 import { UpscalingSetupSummary, UpscalingSetupWizard } from './UpscalingSectionSetup'
 import { GPU_KINDS, NOTICES_URL, RUNTIME_FAILURES, useGpuLabel, useGpuProblem } from './UpscalingSectionGpu'
-import { Tooltip } from '../../components/ui/Tooltip'
-import { FormModal } from '../../components/FormModal'
+import { Tooltip } from '@/components/ui/Tooltip'
+import { FormModal } from '@/components/FormModal'
 
 const MB = 1024 ** 2
 const sameModels = (a: string[], b: string[]) => a.length === b.length && a.every((id) => b.includes(id))
@@ -132,11 +134,11 @@ export function UpscalingSection() {
               <Group justify="space-between" wrap="wrap" gap="md" {...modelsMark}>
                 <Stack gap={2} className="settings-summary">
                   <SettingsGroupTitle><Trans>Models readers can pick</Trans></SettingsGroupTitle>
-                  <Text size="sm" c="var(--ink-3)">{ticked.length > 0 ? formatList(ticked.map((m) => nameOf(m.id))) : <Trans>None ticked</Trans>}</Text>
+                  <Muted>{ticked.length > 0 ? formatList(ticked.map((m) => nameOf(m.id))) : <Trans>None ticked</Trans>}</Muted>
                 </Stack>
-                <Button variant="default" size="sm" leftSection={<IconPackage size={16} />} onClick={() => setModelsOpen(true)} style={{ flexShrink: 0 }}>
+                <DefBtn size="sm" leftSection={<IconPackage />} onClick={() => setModelsOpen(true)} style={{ flexShrink: 0 }}>
                   <Trans>Manage models</Trans>
-                </Button>
+                </DefBtn>
               </Group>
               <SettingsDrill page={pages.page} depth={pages.depth} targets={['prepare-ahead', ...ADVANCED_TARGETS]} onTarget={pages.reset}>
                 {pages.page === 'main' && (
@@ -178,19 +180,19 @@ export function UpscalingSection() {
             </>
           )}
           {!current.enabled && (
-            <Text size="sm" c="var(--ink-3)">
+            <Muted>
               <Trans>
                 The models are third-party files under their own licences. The non-commercial ones bind anyone who
                 receives them.
               </Trans>{' '}
               <Anchor href={NOTICES_URL} target="_blank" rel="noreferrer" size="sm"><Trans>Third-party notices</Trans></Anchor>
-            </Text>
+            </Muted>
           )}
         </Stack>
       )}
       {current && state && (
         <FormModal opened={advancedOpen} onClose={() => setAdvancedOpen(false)} size={MODAL_SIZE.default} closeButtonProps={{ 'aria-label': t`Close` }} title={t`Advanced`} description={t`Setup chooses these. A value set here stays until you change it or run setup again.`} gap="md" status={dirty ? <Trans>Save the card to apply your changes.</Trans> : undefined} actions={<>{state.setup && (
-              <Button variant="default" leftSection={<IconRefresh size={16} />} onClick={runSetup}>{setupDone ? <Trans>Run setup again</Trans> : <Trans>Run setup</Trans>}</Button>
+              <DefBtn leftSection={<IconRefresh />} onClick={runSetup}>{setupDone ? <Trans>Run setup again</Trans> : <Trans>Run setup</Trans>}</DefBtn>
             )}
             <Button onClick={() => setAdvancedOpen(false)}><Trans>Done</Trans></Button></>}>
           {showDevice && engine && (
@@ -244,13 +246,13 @@ export function UpscalingSection() {
                 />
               ))}
             </div>
-            <Text size="sm" c="var(--ink-3)">
+            <Muted>
               <Trans>
                 The models are third-party files under their own licences. The non-commercial ones bind anyone who
                 receives them.
               </Trans>{' '}
               <Anchor href={NOTICES_URL} target="_blank" rel="noreferrer" size="sm"><Trans>Third-party notices</Trans></Anchor>
-            </Text>
+            </Muted>
         </FormModal>
       )}
     </SettingsSection>
@@ -406,14 +408,14 @@ function ModelRow({ model, checked, onToggle }:  { model: UpscaleCatalogEntry; c
   return (
     <div className="upscale-model">
       <Group gap="xs" wrap="nowrap" className="upscale-model-name">
-        <Checkbox label={ <> {name} {newId && <NewSettingPill id={newId} />} </> } checked={checked} onChange={(e) => onToggle(e.currentTarget.checked)} />
+        <Checkbox label={ <> {name} {newId && <NewSettingPill id={newId} />} </> } checked={checked} onChange={onChk(onToggle)} />
         {info?.recommended && (<Badge size="sm" variant="light" color="var(--brand)"><Trans>Recommended</Trans></Badge>)}
       </Group>
       {info?.speed && info.quality ? (<Ratings speed={info.speed} quality={info.quality} />) : (<> <span /> <span /> </>)}
       <span>
         <Tooltip label={testedLabel} disabled={!seconds}>
           <Button
-            variant={seconds ? 'subtle' : 'default'} size="xs" leftSection={<IconGauge size={16} />} disabled={!ready} loading={benchmark.isPending}
+            variant={seconds ? 'subtle' : 'default'} size="xs" leftSection={<IconGauge />} disabled={!ready} loading={benchmark.isPending}
             onClick={() => benchmark.mutate(model.id)} aria-label={seconds ? testedLabel : t`Test speed of ${name}`}
           >
             {seconds ? <Trans>{seconds} s</Trans> : <Trans>Test</Trans>}
@@ -425,13 +427,13 @@ function ModelRow({ model, checked, onToggle }:  { model: UpscaleCatalogEntry; c
         {model.bundled ? null : ready ? (
           <Tooltip label={deleteLabel}>
             <ActionIcon variant="subtle" color="var(--danger)" aria-label={deleteLabel} loading={remove.isPending} onClick={() => remove.mutate(model.id)}>
-              <IconTrash size={16} />
+              <IconTrash />
             </ActionIcon>
           </Tooltip>
         ) : (
           <Tooltip label={downloadLabel}>
             <ActionIcon variant="subtle" aria-label={downloadLabel} disabled={model.status === 'downloading'} loading={download.isPending} onClick={() => download.mutate(model.id)}>
-              <IconDownload size={16} />
+              <IconDownload />
             </ActionIcon>
           </Tooltip>
         )}
@@ -524,7 +526,7 @@ function CacheUsage({ bytes, files, limitMb }: { bytes: number; files: number; l
     <Group justify="space-between" wrap="wrap" gap="sm">
       <Text size="sm"> <CacheSummary bytes={bytes} files={files} limitMb={limitMb} /> </Text>
       <Button
-        variant="light" color="var(--danger)" size="xs" leftSection={<IconTrash size={16} />} disabled={files === 0}
+        variant="light" color="var(--danger)" size="xs" leftSection={<IconTrash />} disabled={files === 0}
         loading={clear.isPending} onClick={() => clear.mutate(undefined)}
       >
         <Trans>Clear cache</Trans>

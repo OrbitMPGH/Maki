@@ -6,7 +6,7 @@ public static class HealthTransitions {
         row => !row.Acknowledged && (row.Status == "warning" || row.Status == "error" || row.Status == "unavailable");
     public static bool Observe(HealthCheckRecord row, string status, bool connectivity, DateTime now) {
         var bad = IsIssue(status);
-        row.ConsecutiveFailures = bad ? Math.Min(row.ConsecutiveFailures + 1, 1000) : 0;
+        row.ConsecutiveFailures = bad ? Min(row.ConsecutiveFailures + 1, 1000) : 0;
         if (row.Status != status) { row.ChangedAt = now; row.Acknowledged = false; }
         row.Status = status;
         row.CheckedAt = now;

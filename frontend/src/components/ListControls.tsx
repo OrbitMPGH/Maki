@@ -1,8 +1,8 @@
 import { forwardRef, useEffect, useRef, useState, type ComponentPropsWithoutRef, type ReactNode } from 'react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { Menu, UnstyledButton, VisuallyHidden } from '@mantine/core'
-import { IconChevronDown, IconSortAscending, IconSortDescending, type Icon } from '../lib/icons'
-import { formatNumber } from '../format'
+import { IconChevronDown, IconSortAscending, IconSortDescending, type Icon } from '@/lib/icons'
+import { formatNumber } from '@/format'
 
 export type SortDirection = 'asc' | 'desc'
 export interface SortOption<T extends string> { value: T; label: string; direction?: SortDirection }
@@ -18,7 +18,7 @@ export function SortControl<T extends string>({ value, options, onChange, direct
         <UnstyledButton className={className ? `filter-bar-button ${className}` : 'filter-bar-button'}>
           <DirIcon size={16} aria-hidden className="filter-bar-button-icon" />
           <span className="filter-bar-button-value"><VisuallyHidden>{t`Sort by`}: </VisuallyHidden>{current?.label ?? value}</span>
-          <IconChevronDown size={16} aria-hidden className="filter-bar-button-chevron" />
+          <IconChevronDown aria-hidden className="filter-bar-button-chevron" />
         </UnstyledButton>
       </Menu.Target>
       <Menu.Dropdown>
@@ -70,7 +70,7 @@ const FilterMenuFace = forwardRef<
     >
       <FaceIcon size={16} aria-hidden className="filter-bar-button-icon" />
       {set ? (<span className="filter-bar-button-value"> <VisuallyHidden>{label}: </VisuallyHidden> {value} </span>) : (<span>{label}</span>)}
-      <IconChevronDown size={16} aria-hidden className="filter-bar-button-chevron" />
+      <IconChevronDown aria-hidden className="filter-bar-button-chevron" />
     </UnstyledButton>
   )
 })

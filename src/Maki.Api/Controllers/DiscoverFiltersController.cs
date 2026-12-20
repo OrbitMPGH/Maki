@@ -1,8 +1,8 @@
 namespace Maki.Api.Controllers;
 
 [ApiController, Route("api/v1/discover/filters")]
-public class DiscoverFiltersController(ILocalizer localizer, MakiDbContext db) : ControllerBase {
-    private const int MaxPresets = 50;
+public class DiscoverFiltersController(ILocalizer localizer, MakiDbContext db) : MakiControllerBase(localizer) {
+    const int MaxPresets = 50;
     [HttpGet]
     public async Task<IActionResult> List(CancellationToken ct) {
         var filters = await Presets().OrderBy(f => f.SortOrder).ThenBy(f => f.Id).ToListAsync(ct);
@@ -10,18 +10,17 @@ public class DiscoverFiltersController(ILocalizer localizer, MakiDbContext db) :
     }
 
     [HttpPost]
-    public async Task<IActionResult> Create([FromBody] SaveDiscoverFilterRequest request, CancellationToken ct) {
+    public async Task<IActionResult> Create(SaveDiscoverFilterRequest request, CancellationToken ct) {
         var name = request.Name?.Trim();
-        if (string.IsNullOrEmpty(name)) return this.Fail(localizer, "error.libraryFilters.nameRequired");
-        // Serializable takes SQLite's write lock before the count is read, as custom rails do, so two
-        // concurrent creates cannot both read the same pre-insert count and pass the cap.
+        if (Empty(name)) return Fail("error.libraryFilters.nameRequired");
+
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         var count = await Presets().CountAsync(ct);
-        if (count >= MaxPresets) return this.Fail(localizer, "error.discoverFilters.tooMany", new { max = MaxPresets });
+        if (count >= MaxPresets) return Fail("error.discoverFilters.tooMany", new { max = MaxPresets });
         var filter = new SavedFilter {
             Name = name, Scope = SavedFilter.DiscoverScope,
             Spec = SearchDefaultsSpec.Serialize(request.Spec ?? SearchDefaultsSpec.Empty), SortOrder = count,
-            Created = DateTime.UtcNow};
+            Created = UtcNow};
         db.SavedFilters.Add(filter);
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
@@ -29,7 +28,7 @@ public class DiscoverFiltersController(ILocalizer localizer, MakiDbContext db) :
     }
 
     [HttpPut("{id:int}")]
-    public async Task<IActionResult> Update(int id, [FromBody] SaveDiscoverFilterRequest request, CancellationToken ct) {
+    public async Task<IActionResult> Update(int id, SaveDiscoverFilterRequest request, CancellationToken ct) {
         var filter = await Presets().FirstOrDefaultAsync(f => f.Id == id, ct);
         if (filter is null) return NotFound();
         if (request.Name?.Trim() is { Length: > 0 } name) filter.Name = name;
@@ -47,8 +46,8 @@ public class DiscoverFiltersController(ILocalizer localizer, MakiDbContext db) :
         return NoContent();
     }
 
-    private IQueryable<SavedFilter> Presets() => db.SavedFilters.Where(f => f.Scope == SavedFilter.DiscoverScope);
-    private static DiscoverFilterDto ToDto(SavedFilter f) => new(f.Id, f.Name, SearchDefaultsSpec.Parse(f.Spec), f.SortOrder);
+    IQueryable<SavedFilter> Presets() => db.SavedFilters.Where(f => f.Scope == SavedFilter.DiscoverScope);
+    static DiscoverFilterDto ToDto(SavedFilter f) => new(f.Id, f.Name, SearchDefaultsSpec.Parse(f.Spec), f.SortOrder);
 }
 
 public record DiscoverFilterDto(int Id, string Name, SearchDefaultsSpec Spec, int SortOrder);

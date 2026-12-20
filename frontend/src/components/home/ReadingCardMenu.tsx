@@ -1,16 +1,16 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { LazyOverlay } from '../LazyOverlay'
 import { useQueryClient } from '@tanstack/react-query'
-import { errorText } from '../../api/errorText'
+import { errorText } from '@/api/errorText'
 import { useNavigate } from 'react-router-dom'
 import { ActionIcon, Button, Group, Menu, Text } from '@mantine/core'
-import { notifications, errToast } from '../../lib/toast'
-import { IconArrowRight, IconBan, IconDots, IconEyeOff, IconPlayerPause } from '../../lib/icons'
+import { notifications, errToast } from '@/lib/toast'
+import { IconArrowRight, IconBan, IconDots, IconEyeOff, IconPlayerPause } from '@/lib/icons'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { readingStatusVersion, useHideHomeReading, useSetReadingStatus, type HomeReadingItem } from '../../api/hooks'
-import type { SeriesDto } from '../../api/types'
+import { readingStatusVersion, useHideHomeReading, useSetReadingStatus, type HomeReadingItem } from '@/api/hooks'
+import type { SeriesDto } from '@/api/types'
 import type { ReadingStatus } from '../ui/status'
-import { rememberCoverNear } from '../../lib/pageTransition'
+import { rememberCoverNear } from '@/lib/pageTransition'
 
 export function ReadingCardMenu({ item, className, variant = 'filled', size = 28 }:  { item: HomeReadingItem; className: string; variant?: 'filled' | 'default'; size?: number }) {
   const { t } = useLingui()
@@ -35,7 +35,7 @@ export function ReadingCardMenu({ item, className, variant = 'filled', size = 28
         setOpen(true)
       }}
     >
-      <IconDots size={16} />
+      <IconDots />
     </ActionIcon>
   )
   useLayoutEffect(() => {
@@ -140,14 +140,14 @@ function ReadingCardMenuDropdown({ item, trigger, anchorRef, opened, onClose }: 
     <Menu opened={opened} onChange={(next) => !next && onClose()} withinPortal position="bottom-end" shadow="md">
       <Menu.Target>{trigger}</Menu.Target>
       <Menu.Dropdown>
-        <Menu.Item leftSection={<IconArrowRight size={16} />} onClick={() => { rememberCoverNear(seriesId, anchorRef.current); navigate(`/series/${seriesId}`) }}>
+        <Menu.Item leftSection={<IconArrowRight />} onClick={() => { rememberCoverNear(seriesId, anchorRef.current); navigate(`/series/${seriesId}`) }}>
           <Trans>Open series</Trans>
         </Menu.Item>
         <Menu.Divider />
-        <Menu.Item leftSection={<IconPlayerPause size={16} />} onClick={() => void updateStatus('OnHold')}><Trans>Put on hold</Trans></Menu.Item>
-        <Menu.Item leftSection={<IconBan size={16} />} onClick={() => void updateStatus('Dropped')}><Trans>Drop</Trans></Menu.Item>
+        <Menu.Item leftSection={<IconPlayerPause />} onClick={() => void updateStatus('OnHold')}><Trans>Put on hold</Trans></Menu.Item>
+        <Menu.Item leftSection={<IconBan />} onClick={() => void updateStatus('Dropped')}><Trans>Drop</Trans></Menu.Item>
         <Menu.Divider />
-        <Menu.Item leftSection={<IconEyeOff size={16} />} onClick={() => void remove()}><Trans>Remove from Continue reading</Trans></Menu.Item>
+        <Menu.Item leftSection={<IconEyeOff />} onClick={() => void remove()}><Trans>Remove from Continue reading</Trans></Menu.Item>
       </Menu.Dropdown>
     </Menu>
   )

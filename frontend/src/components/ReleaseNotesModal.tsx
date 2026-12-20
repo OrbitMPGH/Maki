@@ -1,12 +1,12 @@
-import '../styles/settings-modals.css'
+import '@/styles/settings-modals.css'
 import type { ReactNode } from 'react'
 import { Anchor, Box, Button, Code, Stack, Text, Title } from '@mantine/core'
 import { useMediaQuery } from '@mantine/hooks'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { IconExternalLink } from '../lib/icons'
+import { IconExternalLink } from '@/lib/icons'
 import { ModalFooter } from './ui/ModalShell'
 import { MODAL_SIZE } from './ui/modalSizes'
-import { nestListItems, parseReleaseNotes, type ListNode } from '../lib/releaseNotes'
+import { nestListItems, parseReleaseNotes, type ListNode } from '@/lib/releaseNotes'
 import { FormModal } from './FormModal'
 
 const REPO_URL = 'https://github.com/OrbitMPGH/Maki'
@@ -77,7 +77,7 @@ export function ReleaseNotesModal({ opened, onClose, version, notes, releaseUrl 
         <ModalFooter>
           <Button
             component="a" href={releaseUrl ?? `${REPO_URL}/releases/tag/v${version}`} target="_blank" rel="noreferrer" variant="default"
-            leftSection={<IconExternalLink size={16} />}
+            leftSection={<IconExternalLink />}
           >
             <Trans>Open on GitHub</Trans>
           </Button>

@@ -22,7 +22,7 @@ public sealed record FoldLink(int SeriesId, int MappingId, string MappingName, s
     public SourceChapter ToSourceChapter() =>
         new(SourceName, SourceSeriesId, SourceChapterId, NumberRaw, Number, Volume, Title, Language, ReleaseDate, Url);
     public IReadOnlyList<SourceChapter> ToSourceChapters() =>
-        Maki.Core.Entities.ChapterFoldPart.Parse(Parts) is { Count: > 0 } parts
+        ChapterFoldPart.Parse(Parts) is { Count: > 0 } parts
             ? [.. parts.Select(p => new SourceChapter(SourceName, SourceSeriesId, p.SourceChapterId, p.NumberRaw, p.Number, Volume, Title, Language, ReleaseDate, Url))]
             : [ToSourceChapter()];
 }
@@ -39,7 +39,7 @@ public class ChapterFoldPreviewService(MakiDbContext db, SourceAvailability sour
     }
 
     public Task<ChapterFoldLibraryDto> ForLibraryAsync(CancellationToken ct) => PreviewAsync(null, ct);
-    private async Task<ChapterFoldLibraryDto> PreviewAsync(int? seriesId, CancellationToken ct) {
+    async Task<ChapterFoldLibraryDto> PreviewAsync(int? seriesId, CancellationToken ct) {
         var (floors, seriesChecked) = await DecideAsync(seriesId, ct);
         var series = floors.GroupBy(f => (f.SeriesId, f.Title)).OrderBy(g => g.Key.SeriesId)
             .Select(g => new ChapterFoldSeriesDto(g.Key.SeriesId, g.Key.Title, [.. g.Select(
@@ -62,12 +62,12 @@ public class ChapterFoldPreviewService(MakiDbContext db, SourceAvailability sour
             series);
     }
 
-    private static PageEvidence? Evidence(string? pageHashes, string? stripHashes) =>
+    static PageEvidence? Evidence(string? pageHashes, string? stripHashes) =>
         ChapterPageMatch.Parse(pageHashes) is { } pages
             ? new PageEvidence(pages, stripHashes is null ? null : ChapterPageMatch.ParseStrip(stripHashes) ?? [])
             : null;
-    private const int EvidenceChunk = 500;
-    private async Task<Dictionary<(int MappingId, int ChapterId), PageEvidence?>> EvidenceAsync(HashSet<(int MappingId, int ChapterId)> wanted, CancellationToken ct) {
+    const int EvidenceChunk = 500;
+    async Task<Dictionary<(int MappingId, int ChapterId), PageEvidence?>> EvidenceAsync(HashSet<(int MappingId, int ChapterId)> wanted, CancellationToken ct) {
         var evidence = new Dictionary<(int MappingId, int ChapterId), PageEvidence?>();
         if (wanted.Count == 0) return evidence;
         foreach (var chunk in wanted.OrderBy(w => w.ChapterId).Chunk(EvidenceChunk)) {
@@ -105,13 +105,13 @@ public class ChapterFoldPreviewService(MakiDbContext db, SourceAvailability sour
         var seriesChecked = 0;
         foreach (var series in mappings.GroupBy(m => m.SeriesId).OrderBy(g => g.Key)) {
             seriesChecked++;
-            // Mapping order decides ties in the rules, so it is fixed: priority, then id.
+
             var ordered = series.OrderBy(m => m.Priority).ThenBy(m => m.Id).ToList();
             var names = ordered.ToDictionary(m => m.Id, m => ordered.Count(o => o.SourceName == m.SourceName) > 1 ? $"{m.SourceName}#{m.Id}" : m.SourceName);
             var publisher = ordered.SelectMany(m => PublisherNumbering.Parse(m.PublisherNumbers)).Distinct().ToList();
             var idsByName = names.ToDictionary(n => n.Value, n => n.Key);
             foreach (var language in ordered.SelectMany(m => linksByMapping[m.Id]).Select(l => l.Language).Distinct().Order()) {
-                // Per-volume numbering can list one number twice; the first one stands for it here.
+
                 var byMapping = ordered.ToDictionary(
         m => names[m.Id],
         m => linksByMapping[m.Id].Where(l => l.Language == language).DistinctBy(l => l.Number).OrderBy(l => l.Number).Select(l => new FoldLink(
@@ -124,7 +124,7 @@ public class ChapterFoldPreviewService(MakiDbContext db, SourceAvailability sour
                 foreach (var d in ChapterReconciler.Decide(listings, publisher).Values.Where(d => d.State != FoldState.Plain)) {
                     decided.Add((series.Key, series.First().Title, language, d, byMapping, listings, byKey, idsByName));
                     if (d.State != FoldState.Merged) continue;
-                    // Exactly what CheckPages asks for: each part, and each whole at the floor.
+
                     var asked = d.Parts.SelectMany(p => p.Value.Select(n => (p.Key, n))).Concat(d.Wholes.Select(w => (w, d.Floor)));
                     foreach (var key in asked)
                         if (byKey.TryGetValue(key, out var link)) wanted.Add((link.MappingId, link.ChapterId));

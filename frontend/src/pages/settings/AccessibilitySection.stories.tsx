@@ -1,8 +1,6 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor, within } from 'storybook/test'
-import { settingsMsw } from '../../../.storybook/mocks/settings'
-import { clickRole, isChecked, seeRole, withMaxWidth, withWidth, type ClickUser, type Scope } from '../../../.storybook/storyHelpers'
-import { reloadA11yPrefs, setA11yPref, watchSystemA11y } from '../../lib/a11yPrefs'
+import { settingsMsw } from '@sb/mocks/settings'
+import { clickRole, expect, isChecked, seeRole, wf, withMaxWidth, withWidth, within, type ClickUser, type Meta, type Scope, type StoryObj } from '@sb/storyHelpers'
+import { reloadA11yPrefs, setA11yPref, watchSystemA11y } from '@/lib/a11yPrefs'
 import themeInit from '../../../public/theme-init.js?raw'
 import { AccessibilitySection } from './AccessibilitySection'
 
@@ -17,7 +15,7 @@ export default meta
 type Story = StoryObj<typeof meta>
 const radioChecks = (group: string, key: string, pairs: [string, string | undefined][]): Story => ({
   play: async ({ canvas, userEvent }) => {
-    for (const [opt, expected] of pairs) { await pickRadio(canvas, userEvent, group, opt); await waitFor(() => expect(root().dataset[key]).toBe(expected)) }
+    for (const [opt, expected] of pairs) { await pickRadio(canvas, userEvent, group, opt); await wf(() => expect(root().dataset[key]).toBe(expected)) }
   },
 })
 export const Default: Story = {
@@ -28,14 +26,14 @@ export const ColourBlindPalette = radioChecks('Colour-blind palette', 'cvd', [['
 export const TextSize: Story = {
   play: async ({ canvas, userEvent }) => {
     await pickRadio(canvas, userEvent, 'Text size', '150%')
-    await waitFor(() => expect(root().dataset.textScale).toBe('150'))
-    await waitFor(() => expect(getComputedStyle(root()).fontSize).toBe('24px'))
+    await wf(() => expect(root().dataset.textScale).toBe('150'))
+    await wf(() => expect(getComputedStyle(root()).fontSize).toBe('24px'))
   },
 }
 export const Switches: Story = {
   play: async ({ canvas, userEvent }) => {
     for (const name of ['Larger controls', 'Underline links', 'Wider text spacing']) await clickRole(canvas, userEvent, 'switch', name)
-    await waitFor(() => { expect(root().dataset.targets).toBe('large'); expect(root().dataset.links).toBe('underline'); expect(root().dataset.textSpacing).toBe('wide') })
+    await wf(() => { expect(root().dataset.targets).toBe('large'); expect(root().dataset.links).toBe('underline'); expect(root().dataset.textSpacing).toBe('wide') })
   },
 }
 export const NarrowAtLargeText: Story = {
@@ -44,7 +42,7 @@ export const NarrowAtLargeText: Story = {
   play: async ({ canvas }) => {
     for (const name of ['Text size', 'Notification timing']) {
       const group = await canvas.findByRole('radiogroup', { name })
-      await waitFor(() => {
+      await wf(() => {
         const box = group.getBoundingClientRect()
         for (const radio of within(group).getAllByRole('radio')) {
           const label = radio.closest('.mantine-SegmentedControl-control')!.getBoundingClientRect()
@@ -59,7 +57,7 @@ export const KeepsOtherTabChoices: Story = {
   play: async ({ canvas, userEvent }) => {
     localStorage.setItem('maki-a11y', JSON.stringify({ textScale: 175 }))
     await pickRadio(canvas, userEvent, 'High contrast', 'On')
-    await waitFor(() => expect(JSON.parse(localStorage.getItem('maki-a11y') ?? '{}')).toEqual({ contrast: 'on', textScale: 175 }))
+    await wf(() => expect(JSON.parse(localStorage.getItem('maki-a11y') ?? '{}')).toEqual({ contrast: 'on', textScale: 175 }))
     await expect(root().dataset.textScale).toBe('175')
   },
 }
@@ -69,7 +67,7 @@ export const FollowsOtherTabs: Story = {
     try {
       localStorage.setItem('maki-a11y', JSON.stringify({ palette: 'redgreen' }))
       window.dispatchEvent(new StorageEvent('storage', { key: 'maki-a11y' }))
-      await waitFor(() => expect(root().dataset.cvd).toBe('redgreen'))
+      await wf(() => expect(root().dataset.cvd).toBe('redgreen'))
       await isChecked(within(await canvas.findByRole('radiogroup', { name: 'Colour-blind palette' })), 'radio', 'Red-green')
     } finally { stop() }
   },

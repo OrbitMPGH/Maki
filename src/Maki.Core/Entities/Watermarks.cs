@@ -15,7 +15,7 @@ public class WatermarkScan {
     public int SeriesId { get; set; }
     public long FileSize { get; set; }
     public int Version { get; set; }
-    public string Hits { get; set; } = string.Empty;
+    public string Hits { get; set; } = "";
     public DateTime ScannedAtUtc { get; set; }
 }
 

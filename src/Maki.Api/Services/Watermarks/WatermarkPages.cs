@@ -1,28 +1,26 @@
 using Maki.Core;
-using Maki.Core.Images.Watermarks;
 
 namespace Maki.Api.Services.Watermarks;
 
-// Serves pages with aggregator stamps removed on the fly from WatermarkScanWorker's hits; the archive is never modified.
 public sealed class WatermarkPages(IServiceScopeFactory scopes, IAppSettings settings, ILogger<WatermarkPages> logger) : IHostedService {
     public const int Quality = 92;
     public const int WebpEffort = 2;
     public readonly record struct Hit(int StampId, int X, int Y);
     public sealed record FileHits(long FileSize, long Scanned, IReadOnlyDictionary<int, Hit[]> Pages) {
-        public string Suffix => string.Create(CultureInfo.InvariantCulture, $"-w{Scanned:x}");
+        public string Suffix => string.Create(Inv, $"-w{Scanned:x}");
     }
 
     public readonly record struct Cleaned(byte[] Bytes, string ContentType);
-    private volatile bool _enabled;
-    private volatile ConcurrentDictionary<int, FileHits> _files = new();
-    private readonly ConcurrentDictionary<int, WatermarkTemplate?> _templates = new();
-    private readonly IdleStamp _served = new();
+    volatile bool _enabled;
+    volatile ConcurrentDictionary<int, FileHits> _files = new();
+    readonly ConcurrentDictionary<int, WatermarkTemplate?> _templates = new();
+    readonly IdleStamp _served = new();
     public bool Enabled => _enabled;
     public int MarkedFiles => _files.Count;
     internal int CachedTemplates => _templates.Count;
     public async Task StartAsync(CancellationToken cancellationToken) {
         try {
-            _enabled = await settings.GetAsync(SettingKeys.WatermarkRemoval, cancellationToken) == "true";
+            _enabled = await settings.GetAsync(WatermarkRemoval, cancellationToken) == "true";
             await ReloadAsync(cancellationToken);
         } catch (Exception e) when (e is not OperationCanceledException) {
             logger.LogWarning(e, "Could not load the watermark positions; pages are served as they are");
@@ -59,14 +57,14 @@ public sealed class WatermarkPages(IServiceScopeFactory scopes, IAppSettings set
         return true;
     }
 
-    private static FileHits? Parse(WatermarkScan row) {
+    static FileHits? Parse(WatermarkScan row) {
         var pages = new Dictionary<int, List<Hit>>();
-        foreach (var entry in row.Hits.Split(';', StringSplitOptions.RemoveEmptyEntries)) {
+        foreach (var entry in row.Hits.Split(';', RemoveEmptyEntries)) {
             var parts = entry.Split(':');
-            if (parts.Length != 4 || !int.TryParse(parts[0], CultureInfo.InvariantCulture, out var page)
-                || !int.TryParse(parts[1], CultureInfo.InvariantCulture, out var stamp)
-                || !int.TryParse(parts[2], CultureInfo.InvariantCulture, out var x)
-                || !int.TryParse(parts[3], CultureInfo.InvariantCulture, out var y))
+            if (parts.Length != 4 || !int.TryParse(parts[0], Inv, out var page)
+                || !int.TryParse(parts[1], Inv, out var stamp)
+                || !int.TryParse(parts[2], Inv, out var x)
+                || !int.TryParse(parts[3], Inv, out var y))
                 continue;
             if (!pages.TryGetValue(page, out var list)) pages[page] = list = [];
             list.Add(new Hit(stamp, x, y));
@@ -78,10 +76,10 @@ public sealed class WatermarkPages(IServiceScopeFactory scopes, IAppSettings set
     }
 
     public static string Format(IEnumerable<(int Page, Hit Hit)> hits) =>
-        string.Join(';', hits.Select(h => string.Create(CultureInfo.InvariantCulture, $"{h.Page}:{h.Hit.StampId}:{h.Hit.X}:{h.Hit.Y}")));
+        string.Join(';', hits.Select(h => string.Create(Inv, $"{h.Page}:{h.Hit.StampId}:{h.Hit.X}:{h.Hit.Y}")));
     public FileHits? Current(int chapterFileId, long fileSize) =>
         _enabled && _files.TryGetValue(chapterFileId, out var f) && f.FileSize == fileSize ? f : null;
-    public string Suffix(int chapterFileId, long fileSize) => Current(chapterFileId, fileSize)?.Suffix ?? string.Empty;
+    public string Suffix(int chapterFileId, long fileSize) => Current(chapterFileId, fileSize)?.Suffix ?? "";
     public bool Applies(int chapterFileId, long fileSize, int absIndex) =>
         Current(chapterFileId, fileSize)?.Pages.ContainsKey(absIndex) == true;
     public Task<Cleaned?> CleanAsync(int chapterFileId, long fileSize, int absIndex, byte[] page, CancellationToken ct) =>
@@ -92,11 +90,11 @@ public sealed class WatermarkPages(IServiceScopeFactory scopes, IAppSettings set
         Current(chapterFileId, fileSize) is { } file ? CleanToNativeAsync(file, chapterFileId, absIndex, page, ct) : Task.FromResult<NativeRaster?>(null);
     public Task<NativeRaster?> CleanToNativeAsync(FileHits file, int chapterFileId, int absIndex, byte[] page, CancellationToken ct) =>
         RunCleanAsync<NativeRaster?>(file, chapterFileId, absIndex, page, t => CleanNative(page, t, autoRotate: true), toNative: true, ct);
-    private async Task<T> RunCleanAsync<T>(
+    async Task<T> RunCleanAsync<T>(
         FileHits file, int chapterFileId, int absIndex, byte[] page,
         Func<List<(WatermarkTemplate Template, Hit Hit)>, T> clean, bool toNative, CancellationToken ct) {
         var templates = await LoadTemplatesAsync(file, absIndex, ct);
-        // Pages with alpha would lose transparency; the scan never marks them.
+
         if (templates is null || Raster.TryNonJxlShape(page) is not { Bands: 1 or 3 } shape) return default!;
         try {
             return await ImageWorkGate.RunAsync(() => Task.FromResult(clean(templates)), ImageWorkGate.Weigh(shape.Width, shape.Height), ct);
@@ -109,7 +107,7 @@ public sealed class WatermarkPages(IServiceScopeFactory scopes, IAppSettings set
         }
     }
 
-    private async Task<List<(WatermarkTemplate Template, Hit Hit)>?> LoadTemplatesAsync(FileHits file, int absIndex, CancellationToken ct) {
+    async Task<List<(WatermarkTemplate Template, Hit Hit)>?> LoadTemplatesAsync(FileHits file, int absIndex, CancellationToken ct) {
         if (!file.Pages.TryGetValue(absIndex, out var hits)) return null;
         var templates = new List<(WatermarkTemplate Template, Hit Hit)>(hits.Length);
         foreach (var hit in hits)
@@ -117,14 +115,14 @@ public sealed class WatermarkPages(IServiceScopeFactory scopes, IAppSettings set
         return templates.Count == 0 ? null : templates;
     }
 
-    private static Cleaned? CleanEncoded(byte[] page, List<(WatermarkTemplate Template, Hit Hit)> hits) {
+    static Cleaned? CleanEncoded(byte[] page, List<(WatermarkTemplate Template, Hit Hit)> hits) {
         var items = new (WatermarkTemplate Template, int X, int Y)[hits.Count];
         for (var i = 0; i < hits.Count; i++) items[i] = (hits[i].Template, hits[i].Hit.X, hits[i].Hit.Y);
         return Raster.CleanWatermarksEncoded(page, items, Quality, WebpEffort) is { } cleaned
             ? new Cleaned(cleaned.Bytes, cleaned.ContentType) : null;
     }
 
-    private static NativeRaster? CleanNative(byte[] page, List<(WatermarkTemplate Template, Hit Hit)> hits, bool autoRotate) {
+    static NativeRaster? CleanNative(byte[] page, List<(WatermarkTemplate Template, Hit Hit)> hits, bool autoRotate) {
         var raster = Raster.DecodeNative(page, out var orientation);
         try {
             var changed = false;
@@ -142,7 +140,7 @@ public sealed class WatermarkPages(IServiceScopeFactory scopes, IAppSettings set
         } finally { raster?.Dispose(); }
     }
 
-    private async Task<WatermarkTemplate?> TemplateAsync(int stampId, CancellationToken ct) {
+    async Task<WatermarkTemplate?> TemplateAsync(int stampId, CancellationToken ct) {
         _served.Touch();
         if (_templates.TryGetValue(stampId, out var known)) return known;
         using var scope = scopes.CreateScope();

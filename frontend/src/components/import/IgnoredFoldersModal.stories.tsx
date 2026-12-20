@@ -1,7 +1,5 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, waitFor } from 'storybook/test'
-import { getFail, getHang, getJson } from '../../../.storybook/mocks/api'
-import { bodyOf, dialogOf, noText, seeRole, seeText } from '../../../.storybook/storyHelpers'
+import { getFail, getHang, getJson } from '@sb/mocks/api'
+import { bodyOf, dialogOf, expect, fn, noText, seeRole, seeText, wf, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { IgnoredFoldersModal } from './IgnoredFoldersModal'
 
 const meta = { component: IgnoredFoldersModal, tags: ['ai-generated'], args: { rootFolderId: 1, onClose: fn() } } satisfies Meta<typeof IgnoredFoldersModal>
@@ -23,7 +21,7 @@ export const Loading: Story = {
   parameters: { msw: [getHang('/libraryimport/ignored')] },
   play: async ({ canvasElement }) => {
     const d = await dlg(canvasElement)
-    await waitFor(() => expect(canvasElement.ownerDocument.querySelector('[role="dialog"] [aria-busy]')).not.toBeNull())
+    await wf(() => expect(canvasElement.ownerDocument.querySelector('[role="dialog"] [aria-busy]')).not.toBeNull())
     await noText(d, 'No folders are ignored in this root folder.', /ignored$/)
   },
 }

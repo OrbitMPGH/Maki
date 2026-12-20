@@ -1,124 +1,91 @@
 namespace Maki.Sources.TeamX;
 
-public partial class TeamXSource(IHtmlFetcher htmlFetcher) : ISource {
-    private readonly IHtmlFetcher _fetcher = htmlFetcher.For("teamx");
-    public string Name => "teamx";
-    public string DisplayName => "Team-X";
-    public string BaseUrl => Environment.GetEnvironmentVariable("MAKI_SOURCE_TEAMX_BASEURL")?.TrimEnd('/') ?? "https://olympustaff.com";
-    public SourceCapabilities Capabilities => SourceCapabilities.NeedsFlareSolverr;
-    public SourceKind Kind => SourceKind.Scanlator;
-    public SourceContent Content => SourceContent.Manhwa | SourceContent.Manga;
-    public IReadOnlyList<string> SupportedLanguages => ["ar"];
-    public IReadOnlyList<string> CoverHosts => [];
-    [GeneratedRegex(@"^\s*الفصل\s+(رقم\s+)?0*\d+(\.\d+)?\s*$")]
-    private static partial Regex InvalidChapterTitle();
-    public string? ResolveSeriesIdFromUrl(Uri url) =>
-        SourceUrl.PathTail(url, BaseUrl, "/series/") is { } tail && !tail.Contains('/') ? tail : null;
-    public async Task<IReadOnlyList<SourceSeriesResult>> SearchAsync(string title, CancellationToken ct = default) {
-        var doc = await SourceHelp.ParseHtmlAsync(await _fetcher.GetHtmlAsync($"{BaseUrl}/search?keyword={Uri.EscapeDataString(title)}", ct), ct);
-        var results = new List<SourceSeriesResult>();
+public partial class TeamXSource(IHtmlFetcher htmlFetcher) : FetcherSourceBase(htmlFetcher, "teamx") {
+    public override string Name => "teamx";
+    public override string DisplayName => "Team-X";
+    public override string BaseUrl => Environment.GetEnvironmentVariable("MAKI_SOURCE_TEAMX_BASEURL")?.TrimEnd('/') ?? "https://olympustaff.com";
+    public override SourceCapabilities Capabilities => SourceCapabilities.NeedsFlareSolverr;
+    public override SourceKind Kind => SourceKind.Scanlator;
+    public override SourceContent Content => SourceContent.Manhwa | SourceContent.Manga;
+    public override IReadOnlyList<string> SupportedLanguages => ["ar"];
+
+    [GeneratedRegex(@"^\s*الفصل\s+(رقم\s+)?0*\d+(\.\d+)?\s*$")] private static partial Regex InvalidChapterTitle();
+    public override string? ResolveSeriesIdFromUrl(Uri url) => SingleSegmentTail(url, "/series/");
+
+    public override async Task<IReadOnlyList<SourceSeriesResult>> SearchAsync(string title, CancellationToken ct = default) {
+        var doc = await GetHtmlAsync($"{BaseUrl}/search?keyword={Uri.EscapeDataString(title)}", ct);
+        List<SourceSeriesResult> results = [];
         foreach (var card in doc.QuerySelectorAll("div.tx-grid a.tx-card")) {
-            var href = card.GetAttribute("href");
-            var name = SourceHelp.Text(card.QuerySelector("h3.tx-card-title"));
-            if (string.IsNullOrEmpty(href) || name is null) continue;
-            var seriesId = Uri.TryCreate(href, UriKind.Absolute, out var uri) ? ResolveSeriesIdFromUrl(uri) : null;
-            if (seriesId is null) continue;
-            results.Add(new SourceSeriesResult(seriesId, name, href, FullCover(card.QuerySelector("div.tx-card-poster img")?.GetAttribute("src"))));
+            var href = card.Href();
+            var name = card.TextOf("h3.tx-card-title");
+            if (href is null || name is null || !Uri.TryCreate(href, UriKind.Absolute, out var uri) || ResolveSeriesIdFromUrl(uri) is not { } id) continue;
+            results.Add(new SourceSeriesResult(id, name, href, FullCover(card.AttrOf("div.tx-card-poster img", "src"))));
         }
         return results;
     }
 
-    private static string? FullCover(string? thumbnail) {
-        if (string.IsNullOrEmpty(thumbnail)) return thumbnail;
-        var slash = thumbnail.LastIndexOf('/');
-        var fileName = slash >= 0 ? thumbnail[(slash + 1)..] : thumbnail;
-        return fileName.StartsWith("thumbnail_", StringComparison.Ordinal)
-            ? thumbnail[..(slash + 1)] + fileName["thumbnail_".Length..]
-            : thumbnail;
+    static string? FullCover(string? thumb) {
+        if (Empty(thumb)) return thumb;
+        var slash = thumb.LastIndexOf('/');
+        var file = slash >= 0 ? thumb[(slash + 1)..] : thumb;
+        return file.StartsWith("thumbnail_", Ordinal) ? thumb[..(slash + 1)] + file["thumbnail_".Length..] : thumb;
     }
 
-    public async Task<SourceSeriesDetail> GetSeriesAsync(string sourceSeriesId, CancellationToken ct = default) {
-        var url = SeriesUrl(sourceSeriesId);
+    public override async Task<SourceSeriesDetail> GetSeriesAsync(string sourceSeriesId, CancellationToken ct = default) {
+        var url = $"{BaseUrl}/series/{sourceSeriesId}";
         var doc = await FetchSeriesPageAsync(url, ct);
-        var title = SourceHelp.Text(doc.QuerySelector("div.author-info-title h1")) ?? sourceSeriesId;
-        var cover = doc.QuerySelector("div.text-right img")?.GetAttribute("src");
-        var desc = SourceHelp.Text(doc.QuerySelector("div.review-content")) ?? SourceHelp.Text(doc.QuerySelector("div.review-content p"));
-        return new SourceSeriesDetail(sourceSeriesId, title, url, cover, desc, Status(doc));
-    }
-
-    private static string? Status(IDocument doc) {
-        foreach (var block in doc.QuerySelectorAll("div.full-list-info")) {
-            var labels = block.QuerySelectorAll("small");
-            if (labels.Length < 2 || !labels[0].TextContent.Contains("الحالة")) continue;
-            return labels[1].TextContent.Trim() switch {
-                "مستمرة" or "قادم قريبًا" => "Ongoing",
-                "مكتمل" => "Completed",
-                _ => null
+        var status = doc.QuerySelectorAll("div.full-list-info")
+            .Select(b => b.QuerySelectorAll("small"))
+            .FirstOrDefault(l => l.Length >= 2 && l[0].TextContent.Contains("الحالة"))?[1].TextContent.Trim() switch {
+                "مستمرة" or "قادم قريبًا" => "Ongoing", "مكتمل" => "Completed", _ => null
             };
-        }
-        return null;
+        return new SourceSeriesDetail(sourceSeriesId, doc.TextOf("div.author-info-title h1") ?? sourceSeriesId, url,
+            doc.AttrOf("div.text-right img", "src"), doc.TextOf("div.review-content") ?? doc.TextOf("div.review-content p"), status);
     }
 
-    public async Task<IReadOnlyList<SourceChapter>> ListChaptersAsync(string sourceSeriesId, string? languageFilter = null, CancellationToken ct = default) {
-        var firstUrl = SeriesUrl(sourceSeriesId);
+    public override async Task<IReadOnlyList<SourceChapter>> ListChaptersAsync(string sourceSeriesId, string? languageFilter = null, CancellationToken ct = default) {
+        var firstUrl = $"{BaseUrl}/series/{sourceSeriesId}";
         var doc = await FetchSeriesPageAsync(firstUrl, ct);
-        var chapters = new List<SourceChapter>(ParseChapterCards(sourceSeriesId, doc));
+        List<SourceChapter> chapters = [.. ParseChapterCards(sourceSeriesId, doc)];
         var lastPage = doc.QuerySelectorAll("ul.pagination a.page-link")
-            .Select(l => int.TryParse(l.TextContent.Trim(), out var p) ? p : 1)
-            .DefaultIfEmpty(1)
-            .Max();
-        // Trust lastPage without early stop: an all-locked page yields 0 cards after filtering.
+            .Select(l => int.TryParse(l.TextContent.Trim(), out var p) ? p : 1).DefaultIfEmpty(1).Max();
         for (var page = 2; page <= lastPage; page++)
             chapters.AddRange(ParseChapterCards(sourceSeriesId, await FetchSeriesPageAsync($"{firstUrl}?page={page}", ct)));
-        return SourceChapterList.Normalize(chapters);
+        return Normalize(chapters);
     }
 
-    private List<SourceChapter> ParseChapterCards(string sourceSeriesId, IDocument doc) {
-        var chapters = new List<SourceChapter>();
+    List<SourceChapter> ParseChapterCards(string sourceSeriesId, IDocument doc) {
+        List<SourceChapter> chapters = [];
         foreach (var card in doc.QuerySelectorAll("div.chapter-card")) {
             if (card.QuerySelector("span.locked") is not null) continue;
-            var href = card.QuerySelector("a.chapter-link")?.GetAttribute("href");
-            var numberRaw = card.GetAttribute("data-number");
-            if (string.IsNullOrEmpty(href) || string.IsNullOrEmpty(numberRaw)) continue;
-            var parsed = ChapterNumberParser.Parse(numberRaw);
-            DateTime? releaseDate = long.TryParse(card.GetAttribute("data-date"), out var unixSeconds)
-                ? DateTimeOffset.FromUnixTimeSeconds(unixSeconds).UtcDateTime : null;
-            chapters.Add(
-        new SourceChapter(
-                Name, sourceSeriesId, href[(href.LastIndexOf('/') + 1)..], numberRaw, parsed.Number, parsed.Volume,
-                ChapterTitle(card.QuerySelector("div.chapter-title")?.TextContent, numberRaw), "ar", releaseDate, href));
+            var href = card.AttrOf("a.chapter-link", "href");
+            var raw = card.Attr("data-number");
+            if (href is null || raw is null) continue;
+            var parsed = ChapterNumberParser.Parse(raw);
+            DateTime? release = long.TryParse(card.GetAttribute("data-date"), out var unix) ? DateTimeOffset.FromUnixTimeSeconds(unix).UtcDateTime : null;
+            var chTitle = card.TextOf("div.chapter-title")?.TrimEnd('\u200F').Trim();
+            if (Blank(chTitle) || chTitle == raw || InvalidChapterTitle().IsMatch(chTitle)) chTitle = null;
+            chapters.Add(MakeChapter(sourceSeriesId, href[(href.LastIndexOf('/') + 1)..], raw, parsed.Number, parsed.Volume, chTitle, releaseDate: release, url: href));
         }
         return chapters;
     }
 
-    private static string? ChapterTitle(string? raw, string numberRaw) {
-        if (string.IsNullOrWhiteSpace(raw)) return null;
-        var title = raw.Trim().TrimEnd('\u200F').Trim();
-        return title.Length == 0 || title == numberRaw || InvalidChapterTitle().IsMatch(title) ? null : title;
-    }
-
-    public async Task<ChapterPages> GetPagesAsync(SourceChapter chapter, CancellationToken ct = default) {
-        var url = $"{SeriesUrl(chapter.SourceSeriesId)}/{chapter.SourceChapterId}";
-        var html = await _fetcher.GetHtmlAsync(url, ct);
+    public override async Task<ChapterPages> GetPagesAsync(SourceChapter chapter, CancellationToken ct = default) {
+        var url = $"{BaseUrl}/series/{chapter.SourceSeriesId}/{chapter.SourceChapterId}";
+        var html = await Fetcher.GetHtmlAsync(url, ct);
         var doc = await SourceHelp.ParseHtmlAsync(html, ct);
         var imageList = doc.QuerySelector("div.image_list")
             ?? throw new InvalidOperationException($"Team-X chapter page did not look like a chapter page: {url} ({BodyText.Snippet(html)})");
         var urls = imageList.QuerySelectorAll("img.manga-chapter-img, canvas[data-src]")
-            .Select(el => el.LocalName == "canvas" ? el.GetAttribute("data-src") : el.GetAttribute("src"))
-            .Where(src => !string.IsNullOrEmpty(src))
-            .Select(src => src!)
-            .ToList();
-        if (urls.Count == 0) throw new ChapterLockedException($"Team-X chapter {url} has no images yet");
-        return SourceHelp.RefererPages(urls, BaseUrl);
+            .Select(el => el.LocalName == "canvas" ? el.Attr("data-src") : el.Src()).OfType<string>();
+        return PagesOrThrow(urls, chapter.SourceChapterId, locked: true);
     }
 
-    private async Task<IDocument> FetchSeriesPageAsync(string url, CancellationToken ct) {
-        var html = await _fetcher.GetHtmlAsync(url, ct);
+    async Task<IDocument> FetchSeriesPageAsync(string url, CancellationToken ct) {
+        var html = await Fetcher.GetHtmlAsync(url, ct);
         var doc = await SourceHelp.ParseHtmlAsync(html, ct);
         if (doc.QuerySelector("div.author-info-title h1") is null)
             throw new InvalidOperationException($"Team-X series page did not look like a series page: {url} ({BodyText.Snippet(html)})");
         return doc;
     }
-
-    private string SeriesUrl(string sourceSeriesId) => $"{BaseUrl}/series/{sourceSeriesId}";
 }

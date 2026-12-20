@@ -1,18 +1,18 @@
-import '../../styles/where-next.css'
+import { XsBtn } from '@/components/ui/Text'
+import '@/styles/where-next.css'
 import { forwardRef, useEffect, useMemo, useRef } from 'react'
-import { Button } from '@mantine/core'
 import { useLingui } from '@lingui/react/macro'
-import { IconArrowsShuffle, IconRoute, type Icon } from '../../lib/icons'
-import type { RecommendationItem } from '../../api/hooks'
-import { HOP_LENSES, type HopLens, type RabbitHole } from '../../api/rabbitHole'
-import { WHERE_NEXT_SOURCE } from '../../api/shortlist'
+import { IconArrowsShuffle, IconRoute, type Icon } from '@/lib/icons'
+import type { RecommendationItem } from '@/api/hooks'
+import { HOP_LENSES, type HopLens, type RabbitHole } from '@/api/rabbitHole'
+import { WHERE_NEXT_SOURCE } from '@/api/shortlist'
 import { EngineCard } from '../ui/DiscoverRail'
 import { Rail } from '../ui/Rail'
 import { RailSkeleton } from '../ui/RailSkeleton'
 import { SectionHeader } from '../ui/SectionHeader'
 import { TagChip } from '../ui/TagChip'
 import { DiceIcon } from '../LuckyButton'
-import { prefersReducedMotion, useDiceTumble } from '../../lib/lucky'
+import { prefersReducedMotion, useDiceTumble } from '@/lib/lucky'
 import { LENS_GLYPH, lensCaption, lensChipLabel } from './hopLens'
 
 export type LensChoice = HopLens | 'mixed'
@@ -59,7 +59,7 @@ export const WhereNext = forwardRef<
         icon={IconRoute} title={t`Where next`}
         action={
           data && data.lanes.length > 0 ? (
-            <Button size="xs" variant="default" leftSection={<DiceIcon spinRef={diceScope} size={14} />} disabled={stale} onClick={surprise}>{t`Surprise hop`}</Button>
+            <XsBtn leftSection={<DiceIcon spinRef={diceScope} size={14} />} disabled={stale} onClick={surprise}>{t`Surprise hop`}</XsBtn>
           ) : undefined
         }
       />

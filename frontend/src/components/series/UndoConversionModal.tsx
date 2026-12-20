@@ -1,12 +1,14 @@
+import { onChk } from '@/lib/events'
+import { DefBtn } from '@/components/ui/Text'
 import { useState } from 'react'
 import { Badge, Button, Checkbox, Group, Radio, Stack, Text } from '@mantine/core'
-import { notifications } from '../../lib/toast'
+import { notifications } from '@/lib/toast'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { plural, t as now } from '@lingui/core/macro'
-import { useUndoSeriesConversion, type SeriesConversion } from '../../api/pageConversion'
-import { formatBytes } from '../../format'
+import { useUndoSeriesConversion, type SeriesConversion } from '@/api/pageConversion'
+import { formatBytes } from '@/format'
 import { useCheckedWithLabel } from '../pageconversion/labels'
-import { IconArrowBackUp } from '../../lib/icons'
+import { IconArrowBackUp } from '@/lib/icons'
 import { ModalNote } from '../ui/ModalShell'
 import { MODAL_SIZE } from '../ui/modalSizes'
 import { FormModal } from '../FormModal'
@@ -45,8 +47,8 @@ export function UndoConversionModal({ opened, onClose, seriesId, history }:  { o
             one={`${history.restorableFiles} of # file`}
             other={`${history.restorableFiles} of # files`}
           />
-        } actions={<><Button variant="default" onClick={close}><Trans>Cancel</Trans></Button>
-        <Button leftSection={<IconArrowBackUp size={16} />} loading={undo.isPending} onClick={submit}><Trans>Undo</Trans></Button></>}>
+        } actions={<><DefBtn onClick={close}><Trans>Cancel</Trans></DefBtn>
+        <Button leftSection={<IconArrowBackUp />} loading={undo.isPending} onClick={submit}><Trans>Undo</Trans></Button></>}>
       <Text size="sm">
           <Plural
             value={history.restorableFiles}
@@ -73,7 +75,7 @@ export function UndoConversionModal({ opened, onClose, seriesId, history }:  { o
         </Radio.Group>
         <Checkbox
           label={t`Also set this series to Never`} checked={setNever && !again} disabled={again}
-          description={again ? t`Not used when converting again.` : undefined} onChange={(e) => setSetNever(e.currentTarget.checked)}
+          description={again ? t`Not used when converting again.` : undefined} onChange={onChk(setSetNever)}
         />
     </FormModal>
   )

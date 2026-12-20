@@ -1,4 +1,4 @@
-import type { Icon } from '../../lib/icons'
+import type { Icon } from '@/lib/icons'
 
 export interface SignalStatusInfo { icon: Icon; label: string; color: string; iconColor?: string }
 

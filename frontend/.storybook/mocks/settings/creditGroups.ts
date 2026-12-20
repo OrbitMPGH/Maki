@@ -1,7 +1,7 @@
 import { http, HttpResponse, type HttpHandler } from 'msw'
 import type {
   ApplyCreditGroupsResult, CreditGroup, CreditGroupChapter, CreditGroupDetail, CreditGroupSeries, CreditNotice, UpdateCreditNotice,
-} from '../../../src/api/creditGroups'
+} from '@/api/creditGroups'
 import { api, postJson } from '../api'
 
 const notice = (id: number, over: Partial<CreditNotice>): CreditNotice => ({

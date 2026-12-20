@@ -31,7 +31,7 @@ public record SeriesMetadata {
     public string? AnimeName { get; init; }
     public string? AnimeStart { get; init; }
     public string? AnimeEnd { get; init; }
-    // Cross-provider IDs
+
     public int? MangaBakaId { get; init; }
     public int? AniListId { get; init; }
     public int? MalId { get; init; }

@@ -1,6 +1,4 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { fn } from 'storybook/test'
-import { calledTimes, calledWith, clickBtn, noRole, seeText } from '../../../.storybook/storyHelpers'
+import { calledTimes, calledWith, clickBtn, fn, noRole, seeText, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { RatingCheckpointPrompt } from './RatingCheckpointPrompt'
 
 const meta = { component: RatingCheckpointPrompt, tags: ['ai-generated'], args: { checkpoint: 'hooked', onRate: fn(), onDismiss: fn() } } satisfies Meta<typeof RatingCheckpointPrompt>

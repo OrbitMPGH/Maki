@@ -1,38 +1,39 @@
-import '../styles/page-conversion.css'
+import { Muted, Hint, DefBtn, XsBtn } from '@/components/ui/Text'
+import '@/styles/page-conversion.css'
 import { useMemo, useRef, useState } from 'react'
 import { Button, Group, Menu, Skeleton, Stack, Switch, Text } from '@mantine/core'
 import { useDebouncedValue } from '@mantine/hooks'
-import { IconArrowLeft, IconChevronDown, IconPlus } from '../lib/icons'
+import { IconArrowLeft, IconChevronDown, IconPlus } from '@/lib/icons'
 import { Link, useNavigate } from 'react-router-dom'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import {
   MAX_PAGE_CONVERSION_RULES, usePageConversion, usePageConversionRules, usePageConversionScope, type PageConversionFormat,
   type PageConversionRule, type PageConversionScopeRequest, type PageConversionSettings, type PageConversionStatus, type PageTarget,
   type ScopeBucket,
-} from '../api/pageConversion'
-import { formatBytes, formatReadingTime } from '../format'
-import { PlanTable } from '../components/pageconversion/PlanTable'
-import { PlanOptions } from '../components/pageconversion/PlanOptions'
-import { EstimateDetails, Sampling, useRangeText, usePlanEstimate, type PlanEstimate } from '../components/pageconversion/PlanEstimate'
-import { SaveActions, planChanged } from '../components/pageconversion/SaveActions'
+} from '@/api/pageConversion'
+import { formatBytes, formatReadingTime } from '@/format'
+import { PlanTable } from '@/components/pageconversion/PlanTable'
+import { PlanOptions } from '@/components/pageconversion/PlanOptions'
+import { EstimateDetails, Sampling, useRangeText, usePlanEstimate, type PlanEstimate } from '@/components/pageconversion/PlanEstimate'
+import { SaveActions, planChanged } from '@/components/pageconversion/SaveActions'
 import {
   READING_PLACES, READING_PLACE_LABELS, gapOf, placeOf, recommendationsFor, recommendedSettings, useJpegXlGap, type JpegXlGap,
   type ReadingPlace,
-} from '../components/pageconversion/recommendation'
-import { jpegXlSupported, jpegXlSupportedNow } from '../lib/enhance/jpegXl'
-import { FORMAT_LABELS, STOP_LABELS } from '../components/pageconversion/labels'
-import { SelectCards } from '../components/SelectCards'
-import { RULE_TEMPLATES, newRuleDraft, toRuleDraft, toRuleDtos, type RuleDraft } from '../components/pageconversion/ruleTemplates'
-import { PageHeader } from '../components/ui/PageHeader'
-import { Panel } from '../components/ui/Panel'
-import { PanelTitle } from '../components/ui/PanelTitle'
-import { SurfaceFrame } from '../components/ui/SurfaceFrame'
-import { MODAL_SIZE } from '../components/ui/modalSizes'
-import { Callout } from '../components/ui/Callout'
-import { useShownInline } from '../lib/inlineErrors'
-import { Note } from '../components/ui/Note'
-import { ListError } from '../components/ui/ListState'
-import { FormModal } from '../components/FormModal'
+} from '@/components/pageconversion/recommendation'
+import { jpegXlSupported, jpegXlSupportedNow } from '@/lib/enhance/jpegXl'
+import { FORMAT_LABELS, STOP_LABELS } from '@/components/pageconversion/labels'
+import { SelectCards } from '@/components/SelectCards'
+import { RULE_TEMPLATES, newRuleDraft, toRuleDraft, toRuleDtos, type RuleDraft } from '@/components/pageconversion/ruleTemplates'
+import { PageHeader } from '@/components/ui/PageHeader'
+import { Panel } from '@/components/ui/Panel'
+import { PanelTitle } from '@/components/ui/PanelTitle'
+import { SurfaceFrame } from '@/components/ui/SurfaceFrame'
+import { MODAL_SIZE } from '@/components/ui/modalSizes'
+import { Callout } from '@/components/ui/Callout'
+import { useShownInline } from '@/lib/inlineErrors'
+import { Note } from '@/components/ui/Note'
+import { ListError } from '@/components/ui/ListState'
+import { FormModal } from '@/components/FormModal'
 
 const SETTINGS_URL = '/settings?tab=library&s=page-conversion'
 const COUNT_DEBOUNCE_MS = 400
@@ -55,7 +56,7 @@ export default function PageConversionWizardPage() {
       <PageHeader
         compact title={<Trans>Page conversion</Trans>}
         description={ <Trans>Choose how each kind of file and page is stored, and look at your own pages before anything is rewritten.</Trans>}
-        actions={ <Button component={Link} to={SETTINGS_URL} variant="default" leftSection={<IconArrowLeft size={16} />}><Trans>Back to settings</Trans></Button>}
+        actions={ <Button component={Link} to={SETTINGS_URL} variant="default" leftSection={<IconArrowLeft />}><Trans>Back to settings</Trans></Button>}
       />
       {!status && statusFailed ? (<ListError title={t`Couldn't load page conversion`} error={statusError} onRetry={refetchStatus} retrying={statusFetching} />) : !draft || !status ? (
         <Stack gap="md" aria-hidden>
@@ -121,14 +122,14 @@ function Plan({ value, onChange, rules, savedRules, onRulesChange, rulesFailed, 
           <Group justify="space-between" align="flex-start" wrap="nowrap" gap="md">
             <Stack gap={2}>
               <PanelTitle order={2}><Trans>Convert pages</Trans></PanelTitle>
-              <Text size="sm" c="var(--ink-3)">
+              <Muted>
                 {format ? (
                   <Trans>
                     Rules are checked from the top, and the first one a file matches decides what happens to it. A
                     series set to Never or to a fixed quality in its menu ignores the rules.
                   </Trans>
                 ) : (<Trans>Pages stay as they are downloaded. Files already converted stay converted.</Trans>)}
-              </Text>
+              </Muted>
             </Stack>
             <Switch
               size="md" aria-label={t`Convert pages`} checked={!!format}
@@ -145,7 +146,7 @@ function Plan({ value, onChange, rules, savedRules, onRulesChange, rulesFailed, 
             />
           </Group>
           {rulesFailed && (
-            <Callout tone="warn" role="alert" actions={ <Button size="xs" variant="default" loading={rulesRetrying} onClick={onRetryRules}><Trans>Retry</Trans></Button>}>
+            <Callout tone="warn" role="alert" actions={ <XsBtn loading={rulesRetrying} onClick={onRetryRules}><Trans>Retry</Trans></XsBtn>}>
               <Trans>Saved rules could not be loaded; saving will replace them.</Trans>
             </Callout>
           )}
@@ -162,27 +163,27 @@ function Plan({ value, onChange, rules, savedRules, onRulesChange, rulesFailed, 
                     return { value: option, title: t(READING_PLACE_LABELS[option]), subtitle: t`${grey} for black-and-white, ${colour} for colour`, }
                   })}
                 />
-                <Text size="xs" c="var(--ink-3)">
+                <Hint>
                   {place ? (<Trans>Sets the targets for files no rule covers.</Trans>) : (<Trans>The targets for files no rule covers match none of these places; picking one replaces them.</Trans>)}
-                </Text>
+                </Hint>
               </Stack>
               <PlanTable
                 value={{ ...value, format }} onChange={onChange} rules={rules} onRulesChange={onRulesChange} scopeRequest={scopeRequest} ruleBucket={ruleBucket}
                 defaultBucket={scope?.default} countsStale={countsStale} estimate={estimate} recommendations={recommendations} onSheetChange={setSheetOpen}
               />
               <Group gap="sm">
-                <Button variant="default" size="xs" leftSection={<IconPlus size={16} />} disabled={atLimit} onClick={() => addRule(newRuleDraft({ stop }, value))}>
+                <XsBtn leftSection={<IconPlus />} disabled={atLimit} onClick={() => addRule(newRuleDraft({ stop }, value))}>
                   <Trans>Add rule</Trans>
-                </Button>
+                </XsBtn>
                 <Menu position="bottom-start" withinPortal>
                   <Menu.Target>
-                    <Button variant="subtle" size="xs" rightSection={<IconChevronDown size={16} />} disabled={atLimit}><Trans>Start from a template</Trans></Button>
+                    <Button variant="subtle" size="xs" rightSection={<IconChevronDown />} disabled={atLimit}><Trans>Start from a template</Trans></Button>
                   </Menu.Target>
                   <Menu.Dropdown>
                     {RULE_TEMPLATES.map((template) => (
                       <Menu.Item key={template.id} onClick={() => addRule(newRuleDraft({ name: t(template.title), ...template.rule }, value))}>
                         <Text size="sm">{t(template.title)}</Text>
-                        <Text size="xs" c="var(--ink-3)">{t(template.hint)}</Text>
+                        <Hint>{t(template.hint)}</Hint>
                       </Menu.Item>
                     ))}
                   </Menu.Dropdown>
@@ -193,12 +194,12 @@ function Plan({ value, onChange, rules, savedRules, onRulesChange, rulesFailed, 
                 <Note
                   tone="danger" role="alert"
                   action={
-                    <Button
-                      size="compact-xs" variant="default" loading={countsRetrying}
+                    <DefBtn
+                      size="compact-xs" loading={countsRetrying}
                       onClick={() => { setCountsRetrying(true); void counts.refetch().finally(() => setCountsRetrying(false)) }}
                     >
                       <Trans>Retry</Trans>
-                    </Button>
+                    </DefBtn>
                   }
                 >
                   <Trans>The counts could not be loaded. The rules still save as you wrote them.</Trans>
@@ -225,14 +226,14 @@ function Plan({ value, onChange, rules, savedRules, onRulesChange, rulesFailed, 
 
 function FooterSummary({ on, estimate }: { on: boolean; estimate: PlanEstimate }) {
   const range = useRangeText()
-  if (!on) { return <Text size="sm" c="var(--ink-3)"><Trans>Conversion is off. Files converted earlier stay as they are.</Trans> </Text> }
+  if (!on) { return <Muted><Trans>Conversion is off. Files converted earlier stay as they are.</Trans> </Muted> }
   const totals = estimate.result?.total ?? null
   if (!totals) {
     if (estimate.running) { return <div className="pc-plan-footer-sampling"> <Sampling estimate={estimate.estimate} starting={estimate.starting} /> </div> }
     return (
-      <Text size="sm" c="var(--ink-3)">
+      <Muted>
         {estimate.broken || estimate.startFailed ? (<Trans>The estimate did not finish. Open the details to try again.</Trans>) : (<Trans>Sizes appear here once Maki has sampled your files.</Trans>)}
-      </Text>
+      </Muted>
     )
   }
   const now = formatBytes(totals.bytes)
@@ -251,13 +252,13 @@ function FooterSummary({ on, estimate }: { on: boolean; estimate: PlanEstimate }
           />
         ) : (<Plural value={totals.files} one={`# file, ${now}`} other={`# files, ${now}`} />)}
       </Text>
-      <Text size="xs" c="var(--ink-3)">
+      <Hint>
         {estimate.running ? (<Trans>Updating for your latest changes</Trans>) : estimate.stale ? (<Trans>From before your latest changes</Trans>) : expected && totals.seconds > 0 ? (
           <Trans>
             Likely {likely}. Takes about {time} on this server ({timeRange}).
           </Trans>
         ) : expected ? (<Trans>Likely {likely}.</Trans>) : null}
-      </Text>
+      </Hint>
     </Stack>
   )
 }
@@ -270,31 +271,31 @@ function ScopeNotes({ scope }: { scope: ReturnType<typeof usePageConversionScope
   return (
     <Stack gap={4} aria-live="polite">
       {scope.overrides.files > 0 && (
-        <Text size="sm" c="var(--ink-3)">
+        <Muted>
           <Plural
             value={scope.overrides.files}
             one={`# file is in a series with its own setting, which wins over the rules (${overridesSize}).`}
             other={`# files are in series with their own setting, which wins over the rules (${overridesSize}).`}
           />
-        </Text>
+        </Muted>
       )}
       {scope.alreadyCompact.files > 0 && (
-        <Text size="sm" c="var(--ink-3)">
+        <Muted>
           <Plural
             value={scope.alreadyCompact.files}
             one={`# file is already WebP, AVIF or JPEG XL and is left as it is (${compactSize}).`}
             other={`# files are already WebP, AVIF or JPEG XL and are left as they are (${compactSize}).`}
           />
-        </Text>
+        </Muted>
       )}
       {scope.convertedEarlier.files > 0 && (
-        <Text size="sm" c="var(--ink-3)">
+        <Muted>
           <Plural
             value={scope.convertedEarlier.files}
             one={`# file was converted earlier and stays as it is (${earlierSize}).`}
             other={`# files were converted earlier and stay as they are (${earlierSize}).`}
           />
-        </Text>
+        </Muted>
       )}
     </Stack>
   )

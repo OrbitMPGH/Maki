@@ -24,27 +24,27 @@ for (var i = 0; i < args.Length; i++) {
     switch (args[i]) {
         case "single" or "small" or "library": mode = args[i]; break;
         case "--labels": labelKind = args[++i].ToLowerInvariant(); break;
-        case "--requests" or "--seeds": requestCount = int.Parse(args[++i], CultureInfo.InvariantCulture); break;
-        case "--per-request": seedsPerRequest = int.Parse(args[++i], CultureInfo.InvariantCulture); break;
-        case "--limit": limit = int.Parse(args[++i], CultureInfo.InvariantCulture); break;
-        case "--min-labels": minLabels = int.Parse(args[++i], CultureInfo.InvariantCulture); break;
-        case "--holdout": holdout = double.Parse(args[++i], CultureInfo.InvariantCulture); break;
-        case "--min-library": minLibrary = int.Parse(args[++i], CultureInfo.InvariantCulture); break;
-        case "--max-library": maxLibrary = int.Parse(args[++i], CultureInfo.InvariantCulture); break;
+        case "--requests" or "--seeds": requestCount = int.Parse(args[++i]); break;
+        case "--per-request": seedsPerRequest = int.Parse(args[++i]); break;
+        case "--limit": limit = int.Parse(args[++i]); break;
+        case "--min-labels": minLabels = int.Parse(args[++i]); break;
+        case "--holdout": holdout = double.Parse(args[++i]); break;
+        case "--min-library": minLibrary = int.Parse(args[++i]); break;
+        case "--max-library": maxLibrary = int.Parse(args[++i]); break;
         case "--work": workPath = args[++i]; break;
         case "--mu": muPathOverride = args[++i]; break;
         case "--taste": tastePathOverride = args[++i]; break;
         case "--coread": coReadPathOverride = args[++i]; break;
         case "--ease": easePathOverride = args[++i]; break;
         case "--feel-vectors": feelPathOverride = args[++i]; break;
-        case "--rng": rngSeed = int.Parse(args[++i], CultureInfo.InvariantCulture); break;
+        case "--rng": rngSeed = int.Parse(args[++i]); break;
         case "--strata": strata = true; break;
         case "--negatives": negatives = true; break;
         case "--feel": feel = true; break;
         case "--shelf-judged": shelfJudged = true; break;
         case "--next": nextRead = true; break;
-        case "--page": pageSize = int.Parse(args[++i], CultureInfo.InvariantCulture); break;
-        case "--household": householdShare = double.Parse(args[++i], CultureInfo.InvariantCulture); break;
+        case "--page": pageSize = int.Parse(args[++i]); break;
+        case "--household": householdShare = double.Parse(args[++i]); break;
         case "--dump-features": dumpFeatures = args[++i]; break;
         case "--dump-picks": dumpPicks = args[++i]; break;
         case "--dump-captions": dumpCaptions = args[++i]; break;
@@ -64,7 +64,7 @@ for (var i = 0; i < args.Length; i++) {
         case "--facets": facetPassage = true; break;
         case "--model": modelOverride = args[++i]; break;
         case "--csv": csvMetric = args[++i].ToLowerInvariant(); break;
-        case "--quant": quantBits = int.Parse(args[++i], CultureInfo.InvariantCulture); break;
+        case "--quant": quantBits = int.Parse(args[++i]); break;
         case "--quant-taste": quantTaste = true; break;
         case "--split": split = args[++i].ToLowerInvariant(); splitExplicit = true; break;
         case "--panel": panelPath = args[++i]; break;
@@ -72,7 +72,7 @@ for (var i = 0; i < args.Length; i++) {
         case "--export-index-meta": exportIndexMetaPath = args[++i]; break;
         case "--requests-jsonl": requestsJsonlPath = args[++i]; break;
         case "--panel-set": panelSet = args[++i].ToLowerInvariant(); break;
-        case "--depth": depth = int.Parse(args[++i], CultureInfo.InvariantCulture); break;
+        case "--depth": depth = int.Parse(args[++i]); break;
         case "--judge": judge = args[++i]; break;
         case "--rubric": rubric = args[++i]; break;
         case "--reserve":
@@ -301,7 +301,7 @@ if (filterTypes is { Count: > 0 }) {
 if (syntheticPath is not null) {
     var synDir = dumpPicks ?? Path.Combine(artifactsDir, "eval", "synthetic"); Directory.CreateDirectory(synDir);
     var synShelves = File.ReadAllLines(syntheticPath).Skip(1).Where(l => !string.IsNullOrWhiteSpace(l))
-        .Select(line => { var c = line.Split('\t'); return (Id: c[0], Seeds: c[4].Split(',', StringSplitOptions.RemoveEmptyEntries).Select(s => long.Parse(s, CultureInfo.InvariantCulture)).ToList()); }).ToList();
+        .Select(line => { var c = line.Split('\t'); return (Id: c[0], Seeds: c[4].Split(',', StringSplitOptions.RemoveEmptyEntries).Select(s => long.Parse(s)).ToList()); }).ToList();
     Console.WriteLine($"synthetic: {synShelves.Count} public shelves from {syntheticPath}");
     List<long>? synPopular = null;
     foreach (var v in variants) {
@@ -312,7 +312,7 @@ if (syntheticPath is not null) {
                 synPopular ??= Enumerable.Range(0, index.Count).Where(r => index.PopularityAt(r) > 0).OrderBy(r => index.PopularityAt(r)).Select(r => index.IdAt(r)).ToList(); var seedSet = seeds.ToHashSet();
                 ids = synPopular.Where(id => !seedSet.Contains(id)).Take(limit).ToList();
             } else
-                ids = (await rec.GetSimilarAsync(seeds, seeds, limit, RecommendationFilters.None, obscurity: v.Obscurity, diversity: v.Diversity, weights: v.Weights, coGraph: v.CoGraph, coRead: v.CoRead, common: true, lanes: true)).Select(p => long.Parse(p.ProviderId, CultureInfo.InvariantCulture)).ToList();
+                ids = (await rec.GetSimilarAsync(seeds, seeds, limit, RecommendationFilters.None, obscurity: v.Obscurity, diversity: v.Diversity, weights: v.Weights, coGraph: v.CoGraph, coRead: v.CoRead, common: true, lanes: true)).Select(p => long.Parse(p.ProviderId)).ToList();
             sb.Append(shelfId).Append('\t').AppendJoin(',', ids).Append('\n');
         }
         var outPath = Path.Combine(synDir, $"pages-{v.Name}.tsv");
@@ -373,7 +373,7 @@ static bool TryParseEffectivePublishDate(string? raw, int? year, out DateOnly pa
         var s = raw.Trim();
         if (s.Length >= 10 && s[4] == '-' && s[7] == '-' && DateOnly.TryParseExact(s.AsSpan(0, 10), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d10) && d10.Year is >= 1900 and <= 2100) { parsed = d10; return true; }
         if (s.Length == 7 && s[4] == '-' && int.TryParse(s.AsSpan(0, 4), NumberStyles.None, CultureInfo.InvariantCulture, out var y7) && int.TryParse(s.AsSpan(5, 2), NumberStyles.None, CultureInfo.InvariantCulture, out var m7) && y7 is >= 1900 and <= 2100 && m7 is >= 1 and <= 12) { parsed = new(y7, m7, 1); return true; }
-        if (s.Length == 4 && int.TryParse(s, NumberStyles.None, CultureInfo.InvariantCulture, out var y4) && y4 is >= 1900 and <= 2100) { parsed = new(y4, 1, 1); return true; }
+        if (s.Length == 4 && int.TryParse(s, out var y4) && y4 is >= 1900 and <= 2100) { parsed = new(y4, 1, 1); return true; }
     }
     if (year is >= 1900 and <= 2100) { parsed = new(year.Value, 1, 1); return true; }
     parsed = default; return false;
@@ -403,7 +403,7 @@ string IndexMetaDigest() {
 string DumpSeriesDigest() {
     if (cachedDumpSeriesDigest is not null) return cachedDumpSeriesDigest;
     var dates = LoadPublishDates(); var sb = new StringBuilder(dates.Count * 18);
-    foreach (var kv in dates.OrderBy(k => k.Key)) sb.Append(kv.Key).Append('\t').Append(kv.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)).Append('\n');
+    foreach (var kv in dates.OrderBy(k => k.Key)) sb.Append(kv.Key).Append('\t').Append(kv.Value.ToString("yyyy-MM-dd")).Append('\n');
     return cachedDumpSeriesDigest = Sha256Utf8(sb.ToString());
 }
 HashSet<long>? FutureCensorSet(DateOnly? maxPublishDate) {
@@ -418,12 +418,12 @@ void AppendReserveLookLog(string runId, string phase, string? error) {
         return new() {
             ["present"] = true, ["path"] = Path.GetFullPath(path), ["reserveSpec"] = Db.ReadReserveSpec(path),
             ["trainingFold"] = folds is { Count: > 0 } ? string.Join(',', folds.Order()) : "all",
-            ["sizeBytes"] = fi.Length, ["lastWriteUtc"] = fi.LastWriteTimeUtc.ToString("O", CultureInfo.InvariantCulture),
+            ["sizeBytes"] = fi.Length, ["lastWriteUtc"] = fi.LastWriteTimeUtc.ToString("O"),
         };
     }
     var logPath = Path.Combine(artifactsDir, "eval", "reserve-looks.jsonl");
     var entry = new JsonObject {
-        ["runId"] = runId, ["phase"] = phase, ["timestampUtc"] = DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture),
+        ["runId"] = runId, ["phase"] = phase, ["timestampUtc"] = DateTime.UtcNow.ToString("O"),
         ["reserveSpec"] = reserveSpec, ["mode"] = mode, ["shelfJudged"] = shelfJudged, ["shelfStatus"] = shelfStatus,
         ["requests"] = requests.Count, ["appParity"] = appParity, ["requestDigest"] = requestDigest.Digest,
         ["variants"] = new JsonArray(variants.Select(v => (JsonNode?)v.Name).ToArray()),
@@ -482,7 +482,7 @@ List<Request> BuildPanelRequests() {
     if (idCol < 0 || setCol < 0) throw new InvalidOperationException("The panel file needs 'id' and 'set' columns in its header row.");
     var built = new List<Request>(); var missing = 0;
     foreach (var line in lines.Skip(1)) {
-        var cells = line.Split('\t'); if (cells.Length <= Math.Max(idCol, setCol) || (panelSet != "all" && cells[setCol] != panelSet)) continue; var id = long.Parse(cells[idCol], CultureInfo.InvariantCulture);
+        var cells = line.Split('\t'); if (cells.Length <= Math.Max(idCol, setCol) || (panelSet != "all" && cells[setCol] != panelSet)) continue; var id = long.Parse(cells[idCol]);
         if (!index.TryGetRow(id, out _)) { missing++; continue; }
         built.Add(new([id], null, []));
     }
@@ -549,7 +549,7 @@ List<Request> BuildJsonlRequests() {
         if (root.TryGetProperty("scores", out var scoresEl) && scoresEl.ValueKind == JsonValueKind.Object) {
             scores = new();
             foreach (var prop in scoresEl.EnumerateObject())
-                if (long.TryParse(prop.Name, NumberStyles.Integer, CultureInfo.InvariantCulture, out var sid) && index.TryGetRow(sid, out _)) scores[sid] = prop.Value.GetDouble();
+                if (long.TryParse(prop.Name, out var sid) && index.TryGetRow(sid, out _)) scores[sid] = prop.Value.GetDouble();
             if (scores.Count == 0) scores = null;
         }
         var positives = new Dictionary<long, double>();
@@ -625,7 +625,7 @@ async Task<ResultRow> Score(Variant variant) {
         } else {
             var picks = await recommender.GetSimilarAsync(request.Seeds, excludeIds, limit, evalFilters, obscurity: variant.Obscurity, seedWeights: seedWeights, avoidWeights: request.Avoid, diversity: variant.Diversity, weights: variant.Weights, coGraph: coGraph, coRead: coRead, features: features, demote: demote, common: true, lanes: variant.Lanes <= 0);
             if (variant.Lanes > 0) picks = await LanePicks(picks, request.Seeds, excludeIds as IReadOnlyList<long> ?? excludeIds.ToList(), seedWeights, request.Avoid, variant, recommender, coGraph, coRead, demote, evalFilters);
-            poolDump?.Write(i, request, seedWeights, features!, picks, RankOf); ids = picks.Select(p => long.Parse(p.ProviderId, CultureInfo.InvariantCulture)).ToList();
+            poolDump?.Write(i, request, seedWeights, features!, picks, RankOf); ids = picks.Select(p => long.Parse(p.ProviderId)).ToList();
             named[i] = picks.Count == 0 ? 0 : (double)picks.Count(p => p.BecauseOfTitle is not null) / picks.Count;
             fans[i] = picks.Count == 0 ? 0 : (double)picks.Count(p => p.CoReadWithTitle is not null && p.BecauseOfTitle is null && !p.AuthorMatch) / picks.Count;
         }
@@ -735,7 +735,7 @@ static double Overlap(List<HashSet<long>> picks) {
 async Task<IReadOnlyDictionary<long, double>?> AiredDemotion(Variant variant) {
     var aired = await AiredOnly(variant); if (variant.PriorWeight == 0 || variant.PriorPath is null) return aired; var demote = aired is null ? new Dictionary<long, double>() : new Dictionary<long, double>(aired);
     foreach (var line in File.ReadLines(variant.PriorPath)) {
-        var p = line.Split('\t'); if (p.Length >= 2 && long.TryParse(p[0], CultureInfo.InvariantCulture, out var id)) demote[id] = demote.GetValueOrDefault(id) - (variant.PriorWeight * double.Parse(p[1], CultureInfo.InvariantCulture));
+        var p = line.Split('\t'); if (p.Length >= 2 && long.TryParse(p[0], CultureInfo.InvariantCulture, out var id)) demote[id] = demote.GetValueOrDefault(id) - (variant.PriorWeight * double.Parse(p[1]));
     }
     return demote;
 }
@@ -780,7 +780,7 @@ async Task<JudgedRow> ScoreJudged(Variant variant, Dictionary<(long Seed, long C
     for (var i = 0; i < n; i++) {
         var seed = requests[i].Seeds[0];
         var picks = await recommender.GetSimilarAsync(requests[i].Seeds, requests[i].Seeds, limit, RecommendationFilters.None, obscurity: variant.Obscurity, diversity: variant.Diversity, weights: variant.Weights, coGraph: variant.CoGraph, coRead: variant.CoRead);
-        var ids = picks.Select(p => long.Parse(p.ProviderId, CultureInfo.InvariantCulture)).Take(depth).ToList(); var gains = new List<(double Enjoy, double Feel)>(); var thin = 0;
+        var ids = picks.Select(p => long.Parse(p.ProviderId)).Take(depth).ToList(); var gains = new List<(double Enjoy, double Feel)>(); var thin = 0;
         foreach (var id in ids)
             if (!judgements.TryGetValue((seed, id), out var j)) queue.Add((seed, id));
             else if (j.Insufficient) thin++;
@@ -839,7 +839,7 @@ async Task<ShelfRow> ScoreShelf(Variant variant, Dictionary<(long Seed, long Can
         IReadOnlyList<MangaBakaRecommendation> picks = variant.Baseline is null
             ? await recommender!.GetSimilarAsync(request.Seeds, request.Seeds, limit, RecommendationFilters.None, obscurity: variant.Obscurity, seedWeights: variant.ScoreWeights ? request.Scores : null, avoidWeights: request.Avoid, diversity: variant.Diversity, weights: variant.Weights, coGraph: coGraph, coRead: coRead, demote: demote, common: true, lanes: true)
             : [];
-        var shownIds = variant.Baseline is { } bl ? BaselinePicks(bl, request, i).Take(depth).ToList() : picks.Take(depth).Select(p => long.Parse(p.ProviderId, CultureInfo.InvariantCulture)).ToList();
+        var shownIds = variant.Baseline is { } bl ? BaselinePicks(bl, request, i).Take(depth).ToList() : picks.Take(depth).Select(p => long.Parse(p.ProviderId)).ToList();
         var seedRows = request.Seeds.Select(id => (Id: id, Row: index.TryGetRow(id, out var sr) ? sr : -1)).Where(x => x.Row >= 0).ToList(); var feels = new List<int>(); int famous = 0, wanted = 0, counted = 0;
         var shown = picks.Take(depth).ToList(); var balancedNames = picks.Count > 0 ? BalancedFansSeeds(picks) : []; if (captionRows is not null && picks.Count > 0) AppendCaptions(captionRows, shelfKeys[i], picks, seedRows);
         for (var pos = 0; pos < shownIds.Count; pos++) {
@@ -885,7 +885,7 @@ async Task<ShelfRow> ScoreShelf(Variant variant, Dictionary<(long Seed, long Can
         fansNearer, balancedFans, fansCards == 0 ? 0 : (double)movedFans / fansCards,
         next is null ? null : want, verdicts.ToDictionary(kv => kv.Key, kv => total == 0 ? 0 : (double)kv.Value / total),
         feelByVerdict.ToDictionary(kv => kv.Key, kv => (IReadOnlyList<int>)kv.Value));
-    static long? ParseId(string? id) => long.TryParse(id, NumberStyles.Integer, CultureInfo.InvariantCulture, out var v) ? v : null;
+    static long? ParseId(string? id) => long.TryParse(id, out var v) ? v : null;
 }
 List<long> ShelfConsensusAnchors(List<(long Id, int Row)> seedRows, int row, Func<int, (Dictionary<int, double> Weights, double Norm)> metaOf, int topK) {
     var count = seedRows.Count; if (count == 0) return [];
@@ -922,9 +922,9 @@ static double TagGenreCosine((Dictionary<int, double> Weights, double Norm) a, (
 void AppendCaptions(StringBuilder rowsSb, long shelf, IReadOnlyList<MangaBakaRecommendation> picks, List<(long Id, int Row)> seedRows) {
     static string Ids(IReadOnlyList<ReasonSeed>? s) => s is null ? "" : string.Join(';', s.Select(x => x.Id ?? ""));
     for (var r = 0; r < Math.Min(20, picks.Count); r++) {
-        var p = picks[r]; var id = long.Parse(p.ProviderId, CultureInfo.InvariantCulture);
+        var p = picks[r]; var id = long.Parse(p.ProviderId);
         var nearest = index.TryGetRow(id, out var row)
-            ? string.Join(';', seedRows.Select(s => (s.Id, Cos: index.CosineBetween(s.Row, row))).OrderByDescending(s => s.Cos).Take(8).Select(s => $"{s.Id}:{s.Cos.ToString("F4", CultureInfo.InvariantCulture)}")) : "";
+            ? string.Join(';', seedRows.Select(s => (s.Id, Cos: index.CosineBetween(s.Row, row))).OrderByDescending(s => s.Cos).Take(8).Select(s => $"{s.Id}:{s.Cos.ToString("F4")}")) : "";
         rowsSb.Append(shelf).Append('\t').Append(r + 1).Append('\t').Append(id).Append('\t').Append(p.RelationKind is not null && p.RelatedToTitle is not null ? 1 : 0).Append('\t')
             .Append(p.BecauseOfTitle is not null ? p.BecauseOfId ?? "?" : "").Append('\t').Append(Ids(p.FeelSeeds)).Append('\t').Append(p.AuthorMatch ? 1 : 0).Append('\t').Append(p.CoRead ? 1 : 0).Append('\t')
             .Append(p.CoReadWithTitle is not null ? p.CoReadWithId ?? "?" : "").Append('\t').Append(Ids(p.CoReadSeeds)).Append('\t').Append(p.CoRecommended ? 1 : 0).Append('\t').Append(p.TasteMatch ? 1 : 0).Append('\t').Append(nearest).Append('\n');
@@ -947,7 +947,7 @@ static string?[] BalancedFansSeeds(IReadOnlyList<MangaBakaRecommendation> ranked
 }
 void ReportShelf(List<ShelfRow> shelfRows, SortedSet<(long Seed, long Candidate)> queue) {
     static double MeanOf(double[] values) { var d = values.Where(v => !double.IsNaN(v)).ToList(); return d.Count == 0 ? double.NaN : d.Average(); }
-    static string Mean(IReadOnlyList<int> v) => v.Count == 0 ? "-" : v.Average().ToString("F2", CultureInfo.InvariantCulture);
+    static string Mean(IReadOnlyList<int> v) => v.Count == 0 ? "-" : v.Average().ToString("F2");
     Console.WriteLine($"{"variant",-24}{"judged",8}{$"feel@{depth}",9}{"good",7}{"poor",7}{"top1k",7}{"feels",8}{"fans",7}{"readers",9}{"author",8}{"other",7}\n{new string('-', 101)}");
     foreach (var row in shelfRows)
         Console.WriteLine($"{row.Name,-24}{MeanOf(row.Judged),8:P0}{MeanOf(row.NearFeel),9:F3}{MeanOf(row.NearGood),7:P0}{MeanOf(row.NearPoor),7:P0}{row.Top1k,7:P0}{row.Kinds["feels"],8:P0}{row.Kinds["fans"],7:P0}{row.Kinds["readers"],9:P0}{row.Kinds["author"],8:P0}{row.Kinds["other"],7:P0}");
@@ -955,7 +955,7 @@ void ReportShelf(List<ShelfRow> shelfRows, SortedSet<(long Seed, long Candidate)
         if (MeanOf(row.Judged) is var cov && !double.IsNaN(cov) && cov < 0.999) Console.WriteLine($"WARNING  : '{row.Name}' has partial judgement coverage ({cov:P1}); judge the queue to 100% before comparing variants.");
     Console.WriteLine($"\n{"variant",-24}{"claim: feels",14}{"n",6}{"claim: fans",13}{"n",6}{"fans: nearest minus named",28}{"fans balanced",15}{"n",6}{"moved",7}\n{new string('-', 119)}");
     foreach (var row in shelfRows) {
-        var nearer = row.FansNearer.Count == 0 ? "-" : row.FansNearer.Average().ToString("+0.00;-0.00", CultureInfo.InvariantCulture);
+        var nearer = row.FansNearer.Count == 0 ? "-" : row.FansNearer.Average().ToString("+0.00;-0.00");
         Console.WriteLine($"{row.Name,-24}{Mean(row.Claims["feels"]),14}{row.Claims["feels"].Count,6}{Mean(row.Claims["fans"]),13}{row.Claims["fans"].Count,6}{nearer,28}{Mean(row.BalancedFans),15}{row.BalancedFans.Count,6}{row.MovedFans,7:P0}");
     }
     if (shelfRows.Any(r => r.Want is not null)) {
@@ -986,7 +986,7 @@ void ReportShelf(List<ShelfRow> shelfRows, SortedSet<(long Seed, long Candidate)
 void Report() {
     Console.WriteLine($"{"variant",-24}{"R@10",8}{"R@20",8}{$"R@{limit}",8}{$"nDCG@{limit}",10}{"MRR",8}{"hit",8}{"named",8}{"fans",8}{(negatives ? $"{"neg",8}" : "")}{"pop",9}{"top1k",8}{"excess",8}{"overlap",9}{"ms",8}\n{new string('-', negatives ? 130 : 122)}");
     foreach (var row in rows) {
-        var pop = double.IsNaN(row.Popularity) ? "-" : row.Popularity.ToString("F0", CultureInfo.InvariantCulture);
+        var pop = double.IsNaN(row.Popularity) ? "-" : row.Popularity.ToString("F0");
         Console.WriteLine($"{row.Name,-24}{row.R10.Average(),8:F3}{row.R20.Average(),8:F3}{row.R40.Average(),8:F3}{row.Ndcg.Average(),10:F3}{row.Rr.Average(),8:F3}{row.Hit,8:P0}{row.Named.Average(),8:P0}{(row.Fans is { Length: > 0 } f ? f.Average() : 0),8:P0}{(negatives ? $"{row.NegativeHit.Average(),8:P0}" : "")}{pop,9}{row.Top1k,8:P0}{row.Excess,8:+0.0%;-0.0%}{row.Overlap,9:P1}{row.MillisecondsPerRequest,8:F0}");
     }
     if (feelIndex is not null) ReportFeel();
@@ -1000,11 +1000,11 @@ void Report() {
 }
 void ReportJudged(List<JudgedRow> judgedRows, SortedSet<(long Seed, long Candidate)> queue) {
     static double Mean(double[] v) { var d = v.Where(x => !double.IsNaN(x)).ToList(); return d.Count == 0 ? double.NaN : d.Average(); }
-    static string Num(double v) => double.IsNaN(v) ? "-" : v.ToString("F3", CultureInfo.InvariantCulture);
-    static string Pct(double v) => double.IsNaN(v) ? "-" : v.ToString("P0", CultureInfo.InvariantCulture);
+    static string Num(double v) => double.IsNaN(v) ? "-" : v.ToString("F3");
+    static string Pct(double v) => double.IsNaN(v) ? "-" : v.ToString("P0");
     Console.WriteLine($"{"variant",-24}{"seeds",7}{"judged",8}{$"enjoy@{depth}",10}{$"feel@{depth}",9}{"good",7}{"poor",7}{"nDCG",8}{"thin",7}{"pop",8}{"top1k",7}{"franch",8}\n{new string('-', 110)}");
     foreach (var row in judgedRows)
-        Console.WriteLine($"{row.Name,-24}{row.Enjoy.Count(v => !double.IsNaN(v)),7}{Pct(row.Judged.Average()),8}{Num(Mean(row.Enjoy)),10}{Num(Mean(row.Feel)),9}{Pct(Mean(row.Good)),7}{Pct(Mean(row.Poor)),7}{Num(Mean(row.Ndcg)),8}{Pct(row.Insufficient.Average()),7}{(double.IsNaN(row.Popularity) ? "-" : row.Popularity.ToString("F0", CultureInfo.InvariantCulture)),8}{Pct(row.Top1k.Average()),7}{Pct(row.Franchise.Average()),8}");
+        Console.WriteLine($"{row.Name,-24}{row.Enjoy.Count(v => !double.IsNaN(v)),7}{Pct(row.Judged.Average()),8}{Num(Mean(row.Enjoy)),10}{Num(Mean(row.Feel)),9}{Pct(Mean(row.Good)),7}{Pct(Mean(row.Poor)),7}{Num(Mean(row.Ndcg)),8}{Pct(row.Insufficient.Average()),7}{(double.IsNaN(row.Popularity) ? "-" : row.Popularity.ToString("F0")),8}{Pct(row.Top1k.Average()),7}{Pct(row.Franchise.Average()),8}");
     foreach (var row in judgedRows)
         if (row.Judged.Average() is var cov && cov < 0.999) Console.WriteLine($"WARNING  : '{row.Name}' has partial judgement coverage ({cov:P1}); judge the queue to 100% before comparing variants.");
     long[] bounds = [1_000L, 5_000L, 20_000L, long.MaxValue]; string[] names = ["top 1k", "1k-5k", "5k-20k", "20k+"];
@@ -1021,7 +1021,7 @@ void ReportJudged(List<JudgedRow> judgedRows, SortedSet<(long Seed, long Candida
         if (File.Exists(queuePath))
             foreach (var line in File.ReadLines(queuePath).Skip(1)) {
                 var c = line.Split('\t');
-                if (c.Length >= 2 && long.TryParse(c[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out var s) && long.TryParse(c[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out var cand)) waiting.Add((s, cand));
+                if (c.Length >= 2 && long.TryParse(c[0], out var s) && long.TryParse(c[1], out var cand)) waiting.Add((s, cand));
             }
         var sb = new StringBuilder("seed_id\tcand_id\n"); foreach (var (s, c) in waiting) sb.Append(s).Append('\t').Append(c).Append('\n'); File.WriteAllText(queuePath, sb.ToString());
         Console.WriteLine($"\n  {queue.Count} unjudged pairs from this run; {waiting.Count} waiting in {queuePath}\n  judge them: python distribution/judge-pairs.py run");
@@ -1029,8 +1029,8 @@ void ReportJudged(List<JudgedRow> judgedRows, SortedSet<(long Seed, long Candida
     if (judgedRows.Count > 1) Console.WriteLine($"  paired stats: python distribution/eval-compare.py {judgedRows[1].Name} {judgedRows[0].Name} judged-feel feel@{depth}");
 }
 void ReportFeel() {
-    static string Pct(double v) => double.IsNaN(v) ? "-" : v.ToString("P0", CultureInfo.InvariantCulture);
-    static string Num(double v) => double.IsNaN(v) ? "-" : v.ToString("F2", CultureInfo.InvariantCulture);
+    static string Pct(double v) => double.IsNaN(v) ? "-" : v.ToString("P0");
+    static string Num(double v) => double.IsNaN(v) ? "-" : v.ToString("F2");
     Console.WriteLine($"\n{"variant",-24}{"demo",9}{"format",9}{"house",9}{"era",9}{"tree",9}{"franchise",11}\n{new string('-', 80)}");
     foreach (var row in rows)
         if (row.Feel is { } f) Console.WriteLine($"{row.Name,-24}{Pct(f.Demographic),9}{Pct(f.Format),9}{Pct(f.Publisher),9}{Num(f.Era),9}{Num(f.TagTree),9}{Pct(f.Franchise),11}");
@@ -1051,7 +1051,7 @@ void ReportStrata() {
     for (var t = 0; t < TargetBounds.Length; t++)
         foreach (var row in rows) {
             var defined = row.TargetRecall[t].Where(v => !double.IsNaN(v)).ToList();
-            Console.WriteLine($"{targetNames[t],-18}{row.Name,-24}{defined.Count,6}{(defined.Count == 0 ? "-" : defined.Average().ToString("F3", CultureInfo.InvariantCulture)),8}");
+            Console.WriteLine($"{targetNames[t],-18}{row.Name,-24}{defined.Count,6}{(defined.Count == 0 ? "-" : defined.Average().ToString("F3")),8}");
         }
 }
 NextData LoadNextData() {
@@ -1162,8 +1162,8 @@ NextData LoadNextData() {
 }
 void ReportNext() {
     static double MeanOf(IEnumerable<double> values) { var d = values.Where(v => !double.IsNaN(v)).ToList(); return d.Count == 0 ? double.NaN : d.Average(); }
-    static string Num(double v) => double.IsNaN(v) ? "-" : v.ToString("F3", CultureInfo.InvariantCulture);
-    static string Pct(double v) => double.IsNaN(v) ? "-" : v.ToString("P1", CultureInfo.InvariantCulture);
+    static string Num(double v) => double.IsNaN(v) ? "-" : v.ToString("F3");
+    static string Pct(double v) => double.IsNaN(v) ? "-" : v.ToString("P1");
     var scored = rows.Where(r => r.Next is not null).ToList();
     Console.WriteLine($"\nNEXT-READ GRADER, labels: does the page find what this reader went on to read or plans to read\n{"variant",-24}{$"nDCG@{limit}",9}{"tnDCG",8}{"nicheR",8}{"mainR",8}{"want",8}{"wantN",8}{"wantT",8}{$"plan@{pageSize}",9}{"planN",8}\n{new string('-', 98)}");
     foreach (var row in scored) {
@@ -1267,7 +1267,7 @@ static string? CommonTableLeak(string path, HashSet<int> graded, string? require
                 var val = kv.Value?.GetValue<string>(); if (string.IsNullOrWhiteSpace(val) || val is "off" or "absent") continue;
                 if (val.Equals("all", StringComparison.OrdinalIgnoreCase)) return $"the page-share table at {path} used {kv.Key} artifact with trainingFold 'all' (includes graded fold {foldIndex}/{foldCount}).";
                 var tokens = val.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries); var parsed = new HashSet<int>();
-                var allInts = tokens.All(t => int.TryParse(t, NumberStyles.Integer, CultureInfo.InvariantCulture, out var f) && (parsed.Add(f) || true));
+                var allInts = tokens.All(t => int.TryParse(t, out var f) && (parsed.Add(f) || true));
                 if (!allInts || !Db.HoldsOut(parsed, foldIndex, foldCount)) return $"the page-share table at {path} used {kv.Key} artifact trained on folds '{val}', which does not hold out graded fold {foldIndex}/{foldCount}.";
             }
         if (about?["readerIds"] is JsonArray ids) {
@@ -1368,14 +1368,14 @@ file sealed class FeelIndex(VectorIndex index, Dictionary<int, int[]> tagPath, H
 file sealed record RequestDigest(string Digest, int Count, string Mode, string Labels, string Shelf, string Split, string Fold, double Holdout, string Reserve = "none", bool AppParity = false, int Limit = 40, int PageSize = 20) {
     public static RequestDigest Of(IReadOnlyList<Request> requests, string mode, string labels, string shelf, string split, string fold, double holdout, string? panel, string reserve = "none", bool appParity = false, int limit = 40, int pageSize = 20) {
         var sb = new StringBuilder(panel is not null ? $"panel={Path.GetFileName(panel)}" : $"mode={mode};labels={labels}")
-            .Append($";shelf={shelf};split={split};fold={fold};reserve={reserve};parity={(appParity ? '1' : '0')};limit={limit};page={pageSize};holdout={holdout.ToString("R", CultureInfo.InvariantCulture)}\n");
+            .Append($";shelf={shelf};split={split};fold={fold};reserve={reserve};parity={(appParity ? '1' : '0')};limit={limit};page={pageSize};holdout={holdout.ToString("R")}\n");
         var keys = RequestKeys.Of(requests);
         for (var i = 0; i < requests.Count; i++) {
             var r = requests[i]; sb.Append(r.User).Append(':').Append(keys[i]).Append(':').AppendJoin(',', r.Positives.Keys.Order());
-            if (r.MaxPublishDate is { } mp) sb.Append("|pub=").Append(mp.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+            if (r.MaxPublishDate is { } mp) sb.Append("|pub=").Append(mp.ToString("yyyy-MM-dd"));
             if (r.ExplicitExclude is { } ex) sb.Append("|exc=").AppendJoin(',', ex.Order());
             if ((r.MaxPublishDate is not null || r.ExplicitExclude is not null) && r.Scores is { Count: > 0 } sc)
-                sb.Append("|sc=").AppendJoin(',', sc.OrderBy(k => k.Key).Select(kv => $"{kv.Key}:{kv.Value.ToString("R", CultureInfo.InvariantCulture)}"));
+                sb.Append("|sc=").AppendJoin(',', sc.OrderBy(k => k.Key).Select(kv => $"{kv.Key}:{kv.Value.ToString("R")}"));
             sb.Append('\n');
         }
         return new(Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(sb.ToString()))).ToLowerInvariant(), requests.Count, mode, labels, shelf, split, fold, holdout, reserve, appParity, limit, pageSize);
@@ -1407,7 +1407,7 @@ file sealed class PoolDump : IDisposable {
         _rows = new(new BufferedStream(File.Create(path), 1 << 20)); _requests = new(path + ".requests.csv"); _requests.WriteLine("request,kind,position,id,poprank,weight,reason"); File.WriteAllText(path + ".columns", Columns);
     }
     public void Write(int request, Request source, IReadOnlyDictionary<long, double>? seedWeights, List<EmbeddingMath.CandidateFeatures> features, IReadOnlyList<MangaBakaRecommendation> picks, Func<long, long> rankOf) =>
-        WriteCore(request, source, seedWeights, features, picks.Select(p => (long.Parse(p.ProviderId, CultureInfo.InvariantCulture),
+        WriteCore(request, source, seedWeights, features, picks.Select(p => (long.Parse(p.ProviderId),
             p.BecauseOfTitle is not null ? "feels" : p.AuthorMatch ? "author" : p.CoRead && p.CoReadWithTitle is not null ? "fans" : p.CoRead ? "readers" : p.CoRecommended ? "votes" : p.TasteMatch ? "taste" : "similar")), rankOf);
     public void WriteCompact(int request, Request source, IReadOnlyDictionary<long, double>? seedWeights, List<EmbeddingMath.CandidateFeatures> features, IReadOnlyList<RankedRecommendationPick> picks, Func<long, long> rankOf) =>
         WriteCore(request, source, seedWeights, features, picks.Select(p => (p.SeriesId,
@@ -1579,129 +1579,79 @@ file static class Judgements {
     }
 }
 file static class Variants {
+    private static readonly Dictionary<string, (string Target, string Prop)> Aliases = new(StringComparer.Ordinal) {
+        ["famecap"] = ("r", "FameCapRatio"), ["calibration"] = ("r", "ShelfCalibration"), ["lanes2"] = ("r", "Lanes"),
+        ["lanes2min"] = ("r", "LanesMinShare"), ["lanes2from"] = ("r", "LanesFrom"), ["lanes2page"] = ("r", "LanesPage"),
+        ["lanes2fame"] = ("r", "LanesFame"), ["lanes2max"] = ("r", "LanesMaxSides"), ["lanes2held"] = ("r", "LanesHeldOnly"),
+        ["feelvectors"] = ("r", "UseFeelVectors"), ["feelminshare"] = ("r", "FeelMinSeedShare"),
+        ["calibrationjoint"] = ("r", "ShelfCalibrationJoint"), ["famecappseudo"] = ("r", "FameCapPseudoSeeds"),
+        ["reasonshare"] = ("r", "MinReasonShare"), ["crowdbypassesfloor"] = ("r", "CrowdBypassesCosineFloor"),
+        ["genrerawsum"] = ("r", "GenreChannelIsRawSum"), ["tagconsensus"] = ("r", "TagConsensusPower"),
+        ["tagstoryboost"] = ("r", "TagStoryCategoryBoost"), ["tagnormpower"] = ("r", "TagCandidateNormPower"),
+        ["tagsharpening"] = ("r", "TagProfileSharpening"), ["creditartists"] = ("r", "CreditsIncludeArtists"),
+        ["tagformatboost"] = ("r", "TagFormatCategoryBoost"), ["tagancestorself"] = ("r", "TagAncestorIncludesSelf"),
+        ["avoidrelmargin"] = ("r", "AvoidRelativeMargin"), ["tastemissing"] = ("t", "MissingShare"),
+        ["tastemininjected"] = ("t", "MinInjectedScore"), ["tastesolvelambda"] = ("t", "UserSolveLambda"),
+        ["tastesolvealpha"] = ("t", "UserSolveAlpha"), ["tasteseedqueries"] = ("t", "MaxSeedQueries"),
+        ["tasteclusters"] = ("t", "ClusterCount"), ["tasteclustertemp"] = ("t", "ClusterTemp"),
+        ["tasteclustermin"] = ("t", "MinClusterSeeds"), ["tasteclustershare"] = ("t", "MinClusterShare"),
+        ["tasteclustermerge"] = ("t", "ClusterMergeCosine"), ["tasteclusterfoldin"] = ("t", "ClusterUserSolve"),
+        ["easenegative"] = ("e", "KeepNegative"), ["easemininjected"] = ("e", "MinInjectedScore"),
+    };
     public static bool RunsEase(string name) => name.Split(':', 2)[0].ToLowerInvariant() is not ("noease" or "rail" or "railtaste" or "railcontent" or "textonly" or "popular" or "random" or "recency");
     public static Variant Parse(string spec) {
-        var (name, overrides) = spec.Split(':', 2) is [var n, var rest] ? (n, rest) : (spec, ""); var lower = name.ToLowerInvariant(); bool textOnly = lower == "textonly", noCrowd = lower == "nocrowd" || textOnly;
-        string? baseline = lower is "popular" or "random" or "recency" ? lower : null; double obscurity = 0, lanes = 0, diversity = 0, airedWeight = 0, airedRate = 1, priorWeight = 0; int airedMaxRank = 1000;
-        bool coGraph = !noCrowd && lower != "nograph", coRead = !noCrowd && lower != "nocoread", scoreWeights = false; var graph = RecoGraphTuning.Default; var coReadTuning = CoReadTuning.Default;
+        var (name, overrides) = spec.Split(':', 2) is [var n, var rest] ? (n, rest) : (spec, "");
+        var lower = name.ToLowerInvariant();
+        bool textOnly = lower == "textonly", noCrowd = lower == "nocrowd" || textOnly;
+        string? baseline = lower is "popular" or "random" or "recency" ? lower : null;
+        double obscurity = 0, lanes = 0, diversity = 0, airedWeight = 0, airedRate = 1, priorWeight = 0;
+        int airedMaxRank = 1000;
+        bool coGraph = !noCrowd && lower != "nograph", coRead = !noCrowd && lower != "nocoread", scoreWeights = false;
+        var graph = RecoGraphTuning.Default;
+        var coReadTuning = CoReadTuning.Default;
         var reco = textOnly ? RecommenderTuning.Default with { UseFeelVectors = false } : RecommenderTuning.Default;
         var taste = lower == "notaste" || textOnly ? TasteVectorTuning.Default with { Weight = 0 } : TasteVectorTuning.Default;
         EmbeddingMath.Weights? weights = textOnly ? new EmbeddingMath.Weights() with { Genre = 0, Tag = 0, Author = 0, Quality = 0, Avoid = 0 } : lower == "noavoid" ? new EmbeddingMath.Weights() with { Avoid = 0 } : null;
         var ease = RunsEase(lower) ? EaseTuning.Default : EaseTuning.Default with { Weight = 0 };
         string? easePath = null, commonPath = null, priorPath = null;
         if (lower is "rail" or "railtaste" or "railcontent") {
-            coGraph = lower == "rail"; coRead = false; diversity = 0.15;
+            coGraph = lower == "rail";
+            coRead = false;
+            diversity = 0.15;
             reco = reco with { UseFeelVectors = lower == "rail" };
             if (coGraph) graph = graph with { Weight = RecoGraphTuning.SingleSeedWeight };
             if (lower == "railcontent") taste = TasteVectorTuning.Default with { Weight = 0 };
         }
         foreach (var pair in overrides.Split(',', StringSplitOptions.RemoveEmptyEntries)) {
             var p = pair.Split('=', 2);
-            if (p.Length != 2) throw new InvalidOperationException($"Malformed override '{pair}' (want key=value).");
-            string key = p[0].Trim().ToLowerInvariant(), val = p[1].Trim(); double D() => double.Parse(val, CultureInfo.InvariantCulture); int I() => int.Parse(val, CultureInfo.InvariantCulture); bool B() => bool.Parse(val);
-            bool Flag() => val is "1" or "true";
-            switch (key) {
-                case "diversity": diversity = D(); break;
-                case "obscurity": obscurity = D(); break;
-                case "seedweights": scoreWeights = val.Equals("score", StringComparison.OrdinalIgnoreCase); break;
-                case "famecap": reco = reco with { FameCapRatio = D() }; break;
-                case "calibration": reco = reco with { ShelfCalibration = D() }; break;
-                case "lanes": lanes = D(); break;
-                case "lanes2": reco = reco with { Lanes = D() }; break;
-                case "lanes2min": reco = reco with { LanesMinShare = D() }; break;
-                case "lanes2from": reco = reco with { LanesFrom = I() }; break;
-                case "lanes2page": reco = reco with { LanesPage = I() }; break;
-                case "lanes2fame": reco = reco with { LanesFame = Flag() }; break;
-                case "lanes2max": reco = reco with { LanesMaxSides = I() }; break;
-                case "lanes2held": reco = reco with { LanesHeldOnly = Flag() }; break;
-                case "lanescluster": reco = reco with { LanesCluster = Flag() }; break;
-                case "laneshybrid": reco = reco with { LanesHybrid = Flag() }; break;
-                case "lanesclustermerge": reco = reco with { LanesClusterMerge = D() }; break;
-                case "tasteclusterfoldin": taste = taste with { ClusterUserSolve = Flag() }; break;
-                case "feelvectors": reco = reco with { UseFeelVectors = Flag() }; break;
-                case "feelavoidfloor": reco = reco with { FeelAvoidFloor = D() }; break;
-                case "feelminshare": reco = reco with { FeelMinSeedShare = D() }; break;
-                case "calibrationjoint": reco = reco with { ShelfCalibrationJoint = Flag() }; break;
-                case "famecappseudo": reco = reco with { FameCapPseudoSeeds = D() }; break;
-                case "reasonshare": reco = reco with { MinReasonShare = D() }; break;
-                case "cosinefloor": reco = reco with { CosineFloor = D() }; break;
-                case "crowdbypassesfloor": reco = reco with { CrowdBypassesCosineFloor = B() }; break;
-                case "genrerawsum": reco = reco with { GenreChannelIsRawSum = B() }; break;
-                case "maxseedqueries": reco = reco with { MaxSeedQueries = I() }; break;
-                case "seedselection": reco = reco with { SeedSelection = Enum.Parse<SeedSelection>(val, true) }; break;
-                case "queryattribution": reco = reco with { QueryAttribution = Enum.Parse<QueryAttribution>(val, true) }; break;
-                case "attributionmargin": reco = reco with { AttributionMargin = D() }; break;
-                case "tagconsensus": reco = reco with { TagConsensusPower = D() }; break;
-                case "tagstoryboost": reco = reco with { TagStoryCategoryBoost = D() }; break;
-                case "tagnormpower": reco = reco with { TagCandidateNormPower = D() }; break;
-                case "tagsharpening": reco = reco with { TagProfileSharpening = D() }; break;
-                case "tasteweight": taste = taste with { Weight = D() }; break;
-                case "tastemissing": taste = taste with { MissingShare = D() }; break;
-                case "tastemininjected": taste = taste with { MinInjectedScore = D() }; break;
-                case "tastemaxinjected": taste = taste with { MaxInjected = I() }; break;
-                case "tasteusersolve": taste = taste with { UserSolve = B() }; break;
-                case "tastesolvelambda": taste = taste with { UserSolveLambda = D() }; break;
-                case "tastesolvealpha": taste = taste with { UserSolveAlpha = D() }; break;
-                case "tasteseedqueries": taste = taste with { MaxSeedQueries = I() }; break;
-                case "tasteclusters": taste = taste with { ClusterCount = I() }; break;
-                case "tasteclustertemp": taste = taste with { ClusterTemp = D() }; break;
-                case "tasteclustermin": taste = taste with { MinClusterSeeds = I() }; break;
-                case "tasteclustershare": taste = taste with { MinClusterShare = D() }; break;
-                case "tasteclustermerge": taste = taste with { ClusterMergeCosine = D() }; break;
-                case "creditartists": reco = reco with { CreditsIncludeArtists = B() }; break;
-                case "maxperfranchise": reco = reco with { MaxPerFranchise = I() }; break;
-                case "excludeseedfranchise": reco = reco with { ExcludeSeedFranchise = B() }; break;
-                case "tagformatboost": reco = reco with { TagFormatCategoryBoost = D() }; break;
-                case "tagancestordecay": reco = reco with { TagAncestorDecay = D() }; break;
-                case "tagancestorself": reco = reco with { TagAncestorIncludesSelf = B() }; break;
-                case "avoidfloor": reco = reco with { AvoidFloor = D() }; break;
-                case "maxavoidqueries": reco = reco with { MaxAvoidQueries = I() }; break;
-                case "avoidblend": reco = reco with { AvoidBlend = Enum.Parse<AvoidBlend>(val, true) }; break;
-                case "avoidtagminsupport": reco = reco with { AvoidTagMinSupport = I() }; break;
-                case "avoidtagmargin": reco = reco with { AvoidTagMargin = D() }; break;
-                case "avoidtagfloor": reco = reco with { AvoidTagFloor = D() }; break;
-                case "avoidneutralize": reco = reco with { AvoidNeutralize = Enum.Parse<AvoidNeutralize>(val, true) }; break;
-                case "avoidrelmargin": reco = reco with { AvoidRelativeMargin = D() }; break;
-                case "avoidpopbuckets": reco = reco with { AvoidPopBuckets = I() }; break;
-                case "avoidpopminbucket": reco = reco with { AvoidPopMinBucket = I() }; break;
-                case "avoidzfloor": reco = reco with { AvoidZFloor = D() }; break;
-                case "avoidzspan": reco = reco with { AvoidZSpan = D() }; break;
-                case "avoidweight": weights = ApplyWeight(weights ?? new(), "avoid", val); break;
-                case "attributionscale": reco = reco with { AttributionScale = Enum.Parse<AttributionScale>(val, true) }; break;
-                case "easepath": easePath = val; break;
-                case "commonweight": reco = reco with { CommonWeight = D() }; break;
-                case "commonpower": reco = reco with { CommonPower = D() }; break;
-                case "commonpath": commonPath = val; break;
-                case "priorpath": priorPath = val; break;
-                case "priorweight": priorWeight = D(); break;
-                case "airedweight": airedWeight = D(); break;
-                case "airedmaxrank": airedMaxRank = I(); break;
-                case "airedrate": airedRate = D(); break;
-                case "easeweight": ease = ease with { Weight = D() }; break;
-                case "easenegative": ease = ease with { KeepNegative = B() }; break;
-                case "easemaxinjected": ease = ease with { MaxInjected = I() }; break;
-                case "easeminseeds": ease = ease with { MinSeeds = I() }; break;
-                case "easemininjected": ease = ease with { MinInjectedScore = D() }; break;
-                default:
-                    if (key.StartsWith("coread", StringComparison.Ordinal) && key.Length > 6)
-                        coReadTuning = key[6..] switch { "weight" => coReadTuning with { Weight = D() }, "minstrength" => coReadTuning with { MinStrength = D() }, "maxinjected" => coReadTuning with { MaxInjected = I() }, "mininjectedscore" => coReadTuning with { MinInjectedScore = D() }, _ => throw new InvalidOperationException($"Unknown co-read tuning key 'coread{key[6..]}'.") };
-                    else if (key.StartsWith("graph", StringComparison.Ordinal) && key.Length > 5)
-                        graph = key[5..] switch { "weight" => graph with { Weight = D() }, "degreepenalty" => graph with { DegreePenalty = D() }, "degreesmoothing" => graph with { DegreeSmoothing = D() }, "minvotes" => graph with { MinVotes = I() }, "maxinjected" => graph with { MaxInjected = I() }, "mininjectedscore" => graph with { MinInjectedScore = D() }, _ => throw new InvalidOperationException($"Unknown graph tuning key 'graph{key[5..]}'.") };
-                    else if (key.StartsWith('w') && key.Length > 1) weights = ApplyWeight(weights ?? new(), key[1..], val);
-                    else throw new InvalidOperationException($"Unknown key '{key}'.");
-                    break;
-            }
+            if (p.Length != 2) throw new InvalidOperationException($"Malformed override '{pair}'.");
+            string key = p[0].Trim().ToLowerInvariant(), val = p[1].Trim();
+            double D() => double.Parse(val);
+            if (Aliases.TryGetValue(key, out var a)) {
+                if (a.Target == "r") reco = EvalCli.SetProp(reco, a.Prop, val);
+                else if (a.Target == "t") taste = EvalCli.SetProp(taste, a.Prop, val);
+                else ease = EvalCli.SetProp(ease, a.Prop, val);
+            } else if (EvalCli.TrySetProp(reco, key, val, out var nr)) reco = nr;
+            else if (key.StartsWith("taste", StringComparison.Ordinal) && EvalCli.TrySetProp(taste, key[5..], val, out var nt)) taste = nt;
+            else if (key.StartsWith("ease", StringComparison.Ordinal) && EvalCli.TrySetProp(ease, key[4..], val, out var ne)) ease = ne;
+            else if (key == "diversity") diversity = D();
+            else if (key == "obscurity") obscurity = D();
+            else if (key == "lanes") lanes = D();
+            else if (key == "seedweights") scoreWeights = val.Equals("score", StringComparison.OrdinalIgnoreCase);
+            else if (key == "avoidweight") weights = EvalCli.SetProp(weights ?? new(), "Avoid", val);
+            else if (key == "easepath") easePath = val;
+            else if (key == "commonpath") commonPath = val;
+            else if (key == "priorpath") priorPath = val;
+            else if (key == "priorweight") priorWeight = D();
+            else if (key == "airedweight") airedWeight = D();
+            else if (key == "airedmaxrank") airedMaxRank = int.Parse(val);
+            else if (key == "airedrate") airedRate = D();
+            else if (key.StartsWith("coread", StringComparison.Ordinal) && key.Length > 6) coReadTuning = EvalCli.SetProp(coReadTuning, key[6..], val);
+            else if (key.StartsWith("graph", StringComparison.Ordinal) && key.Length > 5) graph = EvalCli.SetProp(graph, key[5..], val);
+            else if (key.StartsWith('w') && key.Length > 1) weights = EvalCli.SetProp(weights ?? new(), key[1..], val);
+            else throw new InvalidOperationException($"Unknown key '{key}'.");
         }
         return new(name, weights, diversity, graph, coGraph, coReadTuning, coRead, reco, scoreWeights, taste, ease, easePath, obscurity, commonPath, airedWeight, airedMaxRank, airedRate, baseline, priorPath, priorWeight, lanes);
-    }
-    private static EmbeddingMath.Weights ApplyWeight(EmbeddingMath.Weights w, string key, string value) {
-        var d = double.Parse(value, CultureInfo.InvariantCulture);
-        return key switch {
-            "semantic" => w with { Semantic = d }, "genre" => w with { Genre = d }, "tag" => w with { Tag = d },
-            "author" => w with { Author = d }, "quality" => w with { Quality = d }, "obscurity" => w with { Obscurity = d },
-            "graph" => w with { Graph = d }, "coread" => w with { CoRead = d }, "distinct" => w with { Distinct = d },
-            "avoid" => w with { Avoid = d }, _ => throw new InvalidOperationException($"Unknown hybrid weight 'w{key}'."),
-        };
     }
 }
 file sealed record Variant(string Name, EmbeddingMath.Weights? Weights, double Diversity, RecoGraphTuning Graph, bool CoGraph, CoReadTuning CoReadTuning, bool CoRead, RecommenderTuning Recommender, bool ScoreWeights, TasteVectorTuning Taste, EaseTuning Ease, string? EasePath, double Obscurity = 0, string? CommonPath = null, double AiredWeight = 0, int AiredMaxRank = 1000, double AiredRate = 1, string? Baseline = null, string? PriorPath = null, double PriorWeight = 0, double Lanes = 0);

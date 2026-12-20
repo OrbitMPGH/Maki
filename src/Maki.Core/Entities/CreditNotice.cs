@@ -33,7 +33,7 @@ public class CreditNoticeRead {
     public long Length { get; set; }
     public int Share { get; set; }
     public bool Bottom { get; set; }
-    public string Text { get; set; } = string.Empty;
+    public string Text { get; set; } = "";
     public bool Colour { get; set; }
     public int NoticeId { get; set; }
     public DateTime CreatedAtUtc { get; set; }

@@ -1,18 +1,19 @@
-import { ActionIcon, Badge, Button, Box, Group, Popover, ScrollArea, Stack, Text, UnstyledButton, VisuallyHidden } from '@mantine/core'
+import { Hint, SubtleIcon } from '@/components/ui/Text'
+import { Badge, Button, Box, Group, Popover, ScrollArea, Stack, Text, UnstyledButton, VisuallyHidden } from '@mantine/core'
 import { useDisclosure } from '@mantine/hooks'
 import {
   IconAffiliate, IconGraphicsCard, IconCalendar, IconAlertTriangle, IconBell, IconBook, IconBooks, IconCircleArrowUp, IconCloudDownload,
   IconDatabase, IconDownload, IconFeather, IconFlag, IconFolder, IconHeartbeat, IconInbox, IconLink, IconLinkOff, IconListCheck,
   IconPackage, IconPencil, IconMessages, IconPuzzle, IconRestore, IconShieldLock, IconThumbDown, IconThumbUp, IconTrendingUp, IconTrophy,
   IconWand, type Icon,
-} from '../lib/icons'
+} from '@/lib/icons'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { useInbox, useInboxUnread, useMarkAllInboxRead, useMarkInboxRead, type InboxEventType, type InboxItem } from '../api/inbox'
+import { useInbox, useInboxUnread, useMarkAllInboxRead, useMarkInboxRead, type InboxEventType, type InboxItem } from '@/api/inbox'
 import { CountIndicator } from './ui/CountIndicator'
 import { EmptyState } from './ui/EmptyState'
 import { ListError, SkeletonRows, listState } from './ui/ListState'
 import { Thumb } from './ui/Thumb'
-import { AchievementBadge } from '../pages/stats/AchievementBadge'
+import { AchievementBadge } from '@/pages/stats/AchievementBadge'
 import { relativeTime } from './ui/time'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
@@ -41,12 +42,11 @@ export function NotificationBell({ position = 'bottom-end' }: { position?: 'bott
       <Popover.Target>
         <Tooltip label={count > 0 ? plural(count, { one: '# unread', other: '# unread' }) : t`Notifications`} disabled={opened}>
           <CountIndicator count={count}>
-            <ActionIcon
-              variant="subtle" color="var(--neutral)" className="notification-bell" data-active={onPage || undefined}
+            <SubtleIcon className="notification-bell" data-active={onPage || undefined}
               aria-label={ count > 0 ? plural(count, { one: 'Notifications, # unread', other: 'Notifications, # unread' }) : t`Notifications` } onClick={toggle}
             >
               <IconBell size={19} />
-            </ActionIcon>
+            </SubtleIcon>
           </CountIndicator>
         </Tooltip>
       </Popover.Target>
@@ -80,7 +80,7 @@ function NotificationRow({ item, onOpen }:  { item: InboxItem; onOpen: (item: In
             <Text size="xs" fw={item.read ? 500 : 650} lineClamp={1} style={{ minWidth: 0 }}><UnreadMark read={item.read} />{item.title}</Text>
             <RepeatPill count={item.repeatCount} />
           </Group>
-          <Text size="xs" c="var(--ink-3)" lineClamp={2}> {item.body} </Text>
+          <Hint lineClamp={2}> {item.body} </Hint>
           <Text fz="var(--type-micro)" lh={1.5} c="var(--ink-4)"> {relativeTime(item.createdAt, 'narrow')} </Text>
         </Stack>
       </Group>
@@ -97,8 +97,8 @@ const TYPE_ICONS: Record<InboxEventType, Icon> = {
 }
 
 export function LevelIcon({ level, type }: { level: InboxItem['level']; type: InboxEventType }) {
-  if (level === 'error') return <IconAlertTriangle size={16} color="var(--danger)" />
-  if (level === 'warning') return <IconAlertTriangle size={16} color="var(--warn)" />
+  if (level === 'error') return <IconAlertTriangle color="var(--danger)" />
+  if (level === 'warning') return <IconAlertTriangle color="var(--warn)" />
   const TypeIcon = TYPE_ICONS[type] ?? IconBell
   return <TypeIcon size={16} color="var(--ink-3)" />
 }

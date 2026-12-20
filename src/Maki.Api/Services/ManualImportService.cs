@@ -12,13 +12,13 @@ public class ManualImportService(MakiDbContext db, TorrentImportService importer
     ILogger<ManualImportService> logger, EventBroadcaster? events = null) {
     public const string ManualSourceName = "manual";
     internal StringComparison GrantComparison { get; init; } = LibraryPaths.PathComparison;
-    private bool IsAdmin => currentUser.Has(MakiPermission.Admin);
-    private async Task<List<RootFolder>> VisibleRootsAsync(CancellationToken ct) =>
+    bool IsAdmin => currentUser.Has(MakiPermission.Admin);
+    async Task<List<RootFolder>> VisibleRootsAsync(CancellationToken ct) =>
         currentUser.AllRootFolders || IsAdmin
             ? await db.RootFolders.AsNoTracking().ToListAsync(ct)
             : await db.RootFolders.AsNoTracking().Where(r => currentUser.RootFolderIds.Contains(r.Id)).ToListAsync(ct);
     internal static string Normalize(string path) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
-    internal static bool IsWithin(string path, string folder, StringComparison comparison = StringComparison.OrdinalIgnoreCase) {
+    internal static bool IsWithin(string path, string folder, StringComparison comparison = OrdinalIgnoreCase) {
         var p = Normalize(path);
         var f = Normalize(folder);
         return string.Equals(p, f, comparison) ||
@@ -26,7 +26,7 @@ public class ManualImportService(MakiDbContext db, TorrentImportService importer
     }
 
     public async Task<string?> ReadablePathAsync(string? path, CancellationToken ct) {
-        if (string.IsNullOrWhiteSpace(path)) return null;
+        if (Blank(path)) return null;
         string full;
         try { full = Normalize(path); } catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException) { return null; }
         if (IsAdmin) return full;
@@ -35,34 +35,34 @@ public class ManualImportService(MakiDbContext db, TorrentImportService importer
     }
 
     public async Task<ManualImportListing?> BrowseAsync(string? path, CancellationToken ct) {
-        if (string.IsNullOrWhiteSpace(path)) return IsAdmin ? HostTop() : await RootsTopAsync(ct);
+        if (Blank(path)) return IsAdmin ? HostTop() : await RootsTopAsync(ct);
         var full = await ReadablePathAsync(path, ct);
         if (full is null || !Directory.Exists(full)) return null;
         var options = new EnumerationOptions { IgnoreInaccessible = true, AttributesToSkip = FileAttributes.Hidden | FileAttributes.System, };
         var info = new DirectoryInfo(full);
         var folders = info.EnumerateDirectories("*", options).Where(d => !d.Name.StartsWith('.') && d.LinkTarget is null)
             .Select(d => new ManualImportFolder(d.Name, d.FullName))
-            .OrderBy(d => d.Name, StringComparer.OrdinalIgnoreCase).ToList();
+            .OrderBy(d => d.Name, OrdIgnoreCase).ToList();
         var files = info.EnumerateFiles("*", options)
             .Where(f => f.LinkTarget is null && (ComicSourceScanner.IsArchive(f.Name) || ComicFile.IsPdf(f.Name)))
-            .OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase)
+            .OrderBy(f => f.Name, OrdIgnoreCase)
             .Select(f => {
                 var parsed = ReleaseNameParser.ParseFileName(f.Name);
                 return new ManualImportFile(f.Name, f.FullName, f.Length,
-                    parsed.Number?.ToString("0.###", CultureInfo.InvariantCulture), parsed.Volume, parsed.VolumeEnd);
+                    parsed.Number?.ToString("0.###", Inv), parsed.Volume, parsed.VolumeEnd);
             })
             .ToList();
         string? parent;
         if (IsAdmin) parent = Directory.GetParent(full)?.FullName ?? (OperatingSystem.IsWindows() ? "" : null);
         else {
-            // A granted user goes up as far as their root folder, then back to the list of roots.
+
             var up = Directory.GetParent(full)?.FullName;
             parent = up is not null && await ReadablePathAsync(up, ct) is not null ? up : "";
         }
         return new ManualImportListing(full, parent, folders, files);
     }
 
-    private static ManualImportListing HostTop() {
+    static ManualImportListing HostTop() {
         if (OperatingSystem.IsWindows()) {
             var drives = DriveInfo.GetDrives().Where(d => d.IsReady)
                 .Select(d => new ManualImportFolder(d.Name.TrimEnd('\\'), d.RootDirectory.FullName)).ToList();
@@ -71,7 +71,7 @@ public class ManualImportService(MakiDbContext db, TorrentImportService importer
         return new ManualImportListing("", null, [new ManualImportFolder("/", "/")], []);
     }
 
-    private async Task<ManualImportListing> RootsTopAsync(CancellationToken ct) =>
+    async Task<ManualImportListing> RootsTopAsync(CancellationToken ct) =>
         new("", null, (await VisibleRootsAsync(ct)).Select(r => new ManualImportFolder(r.Path, r.Path)).ToList(), []);
     public async Task<(string Key, object? Args)?> SourceProblemAsync(string fullPath, CancellationToken ct) {
         if (!Directory.Exists(fullPath) && !File.Exists(fullPath))
@@ -91,14 +91,14 @@ public class ManualImportService(MakiDbContext db, TorrentImportService importer
         return null;
     }
 
-    private static readonly (string, object?) Owned = ("error.libraryImport.folderOwnedByOtherSeries", null);
-    private static readonly (string, object?) HoldsRoot = ("error.import.holdsRootFolder", null);
-    private async Task<Series?> TargetSeriesAsync(int seriesId, CancellationToken ct) =>
+    static readonly (string, object?) Owned = ("error.libraryImport.folderOwnedByOtherSeries", null);
+    static readonly (string, object?) HoldsRoot = ("error.import.holdsRootFolder", null);
+    async Task<Series?> TargetSeriesAsync(int seriesId, CancellationToken ct) =>
         await db.Series.Include(s => s.RootFolder).FirstOrDefaultAsync(s => s.Id == seriesId, ct);
-    private DownloadQueueItem ItemFor(Series series, string fullPath) => new() {
+    DownloadQueueItem ItemFor(Series series, string fullPath) => new() {
         SeriesId = series.Id, Series = series, Protocol = AcquisitionProtocol.Torrent,
         Title = Path.GetFileName(Path.TrimEndingDirectorySeparator(fullPath)), Origin = DownloadOrigin.Manual,
-        QueuedAt = DateTime.UtcNow,
+        QueuedAt = UtcNow,
         QueuedByUserId = currentUser.IsAuthenticated && currentUser.UserId > 0 ? currentUser.UserId : null};
     public async Task<TorrentImportPlan?> PlanAsync(string fullPath, int seriesId, CancellationToken ct) {
         var series = await TargetSeriesAsync(seriesId, ct);
@@ -134,7 +134,7 @@ public class ManualImportService(MakiDbContext db, TorrentImportService importer
         if (outcome.Imported > 0) {
             item.Series = null;
             item.Status = QueueStatus.Completed;
-            item.CompletedAt = DateTime.UtcNow;
+            item.CompletedAt = UtcNow;
             db.DownloadQueue.Add(item);
             await db.SaveChangesAsync(ct);
             await importer.ApplyNamingAsync(series, outcome.ImportedPaths, ct);

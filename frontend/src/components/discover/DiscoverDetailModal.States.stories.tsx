@@ -1,9 +1,8 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
-import { getFail, getHang } from '../../../.storybook/mocks/api'
-import { catalogueItem, discoverPage, ownedItem, resetTabState } from '../../../.storybook/mocks/discover'
-import { shortlistMock } from '../../../.storybook/mocks/shortlist'
-import { bodyOf, clickBtn, dialogOf, noRole, seeRole, seeRoles, seeText, type Scope, type TextMatch } from '../../../.storybook/storyHelpers'
+import { userEvent } from 'storybook/test'
+import { getFail, getHang } from '@sb/mocks/api'
+import { catalogueItem, discoverPage, ownedItem, resetTabState } from '@sb/mocks/discover'
+import { shortlistMock } from '@sb/mocks/shortlist'
+import { bodyOf, called, clickBtn, dialogOf, expect, fn, goneText, noRole, seeAll, seeRole, seeRoles, seeText, wf, within, type Meta, type Scope, type StoryObj, type TextMatch } from '@sb/storyHelpers'
 import { DiscoverDetailModal } from './DiscoverDetailModal'
 
 const meta = {
@@ -40,21 +39,21 @@ export const OpenPreviewReader = modalStory(async (d, { canvasElement, userEvent
   await clickBtn(d, u, 'Preview first chapter')
   await seeRole(bodyOf(canvasElement), 'button', 'Close preview')
 })
-export const CloseButton = modalStory(async (d, { args, userEvent: u }) => { await clickBtn(d, u, 'Close'); await waitFor(() => expect(args.onClose).toHaveBeenCalled()) })
+export const CloseButton = modalStory(async (d, { args, userEvent: u }) => { await clickBtn(d, u, 'Close'); await called(args.onClose) })
 const modalShortlist = shortlistMock([])
 export const ShortlistFromTheModal = modalStory(async (d, { userEvent: u }) => {
   await clickBtn(d, u, 'Shortlist')
   await expect(await d.findByRole('button', { name: 'Shortlisted' })).toHaveAttribute('aria-pressed', 'true')
   await seeRole(d, 'textbox', 'Note for later')
-  await waitFor(() => expect(modalShortlist.snapshot().map((e) => e.savedFrom)).toEqual(['rail:trending']))
+  await wf(() => expect(modalShortlist.snapshot().map((e) => e.savedFrom)).toEqual(['rail:trending']))
 }, { args: { savedFrom: { savedFrom: 'rail:trending' } }, beforeEach: () => modalShortlist.reset(), parameters: { msw: discoverPage(...modalShortlist.handlers) } })
 export const ShortlistHiddenWhenOwned = modalStory(async (d) => { await expect(await d.findByRole('heading', { level: 1 })).toBeVisible(); await noRole(d, 'button', 'Shortlist') }, { args: { item: ownedItem(3), inLibrarySeriesId: 3 } })
 export const WhereNext = modalStory(async (d) => {
   const s = await whereNext(d)
   await seeRole(s, 'button', 'Mixed')
-  await waitFor(() => expect(s.getAllByText('Reader pick').length).toBeGreaterThan(0))
+  await seeAll(s, 'Reader pick')
   await clickBtn(s, userEvent, /Deeper cuts/)
-  await waitFor(() => expect(s.queryByText('Reader pick')).toBeNull())
+  await goneText(s, 'Reader pick')
 })
 export const HopAndStepBack = modalStory(async (d) => {
   const s = await whereNext(d)

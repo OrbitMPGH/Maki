@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
 import { Menu, UnstyledButton } from '@mantine/core'
-import { IconCheck, IconChevronDown, IconListDetails } from '../../lib/icons'
+import { IconCheck, IconChevronDown, IconListDetails } from '@/lib/icons'
 import { useLingui } from '@lingui/react/macro'
-import { useLabel } from '../../i18n-context'
-import type { SettingsEntry } from '../../pages/settings/registry'
-import { scrollBehavior } from '../../lib/scrollBehavior'
+import { useLabel } from '@/i18n-context'
+import type { SettingsEntry } from '@/pages/settings/registry'
+import { scrollBehavior } from '@/lib/scrollBehavior'
 
 function useActiveEntry(entries: SettingsEntry[], top: number, bottom: () => string, beforeFirst: string | undefined) {
   const [active, setActive] = useState(beforeFirst)
@@ -70,16 +70,16 @@ export function SettingsJump({ entries }: { entries: SettingsEntry[] }) {
       <Menu position="bottom-start" width="target" withinPortal>
         <Menu.Target>
           <UnstyledButton className="settings-jump-button">
-            <IconListDetails size={16} className="settings-jump-icon" aria-hidden />
+            <IconListDetails className="settings-jump-icon" aria-hidden />
             <span className="settings-jump-current" data-none={current ? undefined : true}>{current ? renderLabel(current.title) : t`Jump to a section`}</span>
-            <IconChevronDown size={16} className="settings-jump-chevron" aria-hidden />
+            <IconChevronDown className="settings-jump-chevron" aria-hidden />
           </UnstyledButton>
         </Menu.Target>
         <Menu.Dropdown>
           {entries.map((e) => (
             <Menu.Item
               key={e.id} aria-current={e.id === current?.id ? 'location' : undefined}
-              rightSection={e.id === current?.id ? <IconCheck size={16} aria-hidden /> : undefined} onClick={() => { jumpTo(e); setActive(e.id) }}
+              rightSection={e.id === current?.id ? <IconCheck aria-hidden /> : undefined} onClick={() => { jumpTo(e); setActive(e.id) }}
             >
               {renderLabel(e.title)}
             </Menu.Item>

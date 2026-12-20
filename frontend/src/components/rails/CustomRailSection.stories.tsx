@@ -1,8 +1,6 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, waitFor } from 'storybook/test'
-import { getFail, getHang, getJson } from '../../../.storybook/mocks/api'
-import { customRails, homePage } from '../../../.storybook/mocks/home'
-import { bodyOf, clickBtn, clickRole, dialogOf, noRole, seeRole, seeRoles, seeText, textPlay, type Scope } from '../../../.storybook/storyHelpers'
+import { getFail, getHang, getJson } from '@sb/mocks/api'
+import { customRails, homePage } from '@sb/mocks/home'
+import { bodyOf, clickBtn, clickRole, dialogOf, expect, fn, noRole, seeRole, seeRoles, seeText, textPlay, wf, type Meta, type Scope, type StoryObj } from '@sb/storyHelpers'
 import { AddRailButton, CustomRailSection } from './CustomRailSection'
 
 const meta = { component: CustomRailSection, tags: ['ai-generated'], args: { rail: customRails[0], limit: 20, onOpen: fn() }, parameters: { layout: 'padded', msw: homePage() } } satisfies Meta<typeof CustomRailSection>
@@ -22,7 +20,7 @@ export const RecommendationsSource: Story = {
   args: { rail: customRails[1] },
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole('heading', { level: 2, name: 'Cozy picks' })).toBeVisible()
-    await waitFor(() => expect(canvas.getAllByRole('button', { name: /View and add/ })).not.toHaveLength(0))
+    await wf(() => expect(canvas.getAllByRole('button', { name: /View and add/ })).not.toHaveLength(0))
   },
 }
 export const CatalogueSource: Story = {
@@ -63,7 +61,7 @@ export const ShowMoreOpensLibraryGrid: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     await clickBtn(canvas, userEvent, 'Show more')
     const d = await dialogOf('Unread favourites', canvasElement)
-    await waitFor(() => expect(d.getAllByRole('link').length).toBeGreaterThan(0))
+    await wf(() => expect(d.getAllByRole('link').length).toBeGreaterThan(0))
   },
 }
 export const AddRail: Story = {

@@ -14,5 +14,5 @@ public class PathRemapperTests {
     [InlineData(@"\\nas\manga\Series A", @"\\nas\manga", "/manga", "/manga/Series A")]
     [InlineData("/downloads/Series v01.cbz", "/downloads", @"Z:\downloads", @"Z:\downloads\Series v01.cbz")]
     [InlineData("/data/torrents/x.cbz", "/data/torrents", "/mnt/user/downloads", "/mnt/user/downloads/x.cbz")]
-    public void Map(string path, string? mapFrom, string? mapTo, string expected) => Assert.Equal(expected, PathRemapper.Map(path, mapFrom, mapTo));
+    public void Map(string path, string? mapFrom, string? mapTo, string expected) => Equal(expected, PathRemapper.Map(path, mapFrom, mapTo));
 }

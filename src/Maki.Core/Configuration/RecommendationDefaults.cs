@@ -10,7 +10,7 @@ public record RecommendationDefaultsSpec(
     IReadOnlyList<Maki.Core.Recommendations.CatalogueRule>? Rules = null) {
     public static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, PropertyNameCaseInsensitive = true, };
     public static readonly RecommendationDefaultsSpec Empty = new();
-    private const int MaxListLength = 100;
+    const int MaxListLength = 100;
     [System.Text.Json.Serialization.JsonIgnore]
     public bool IsEmpty =>
         (Seeds?.Count ?? 0) == 0 && YearMin is null && YearMax is null && (Types?.Count ?? 0) == 0 && (Statuses?.Count ?? 0) == 0 &&
@@ -25,18 +25,18 @@ public record RecommendationDefaultsSpec(
         Statuses = TrimNames(Statuses),
         Genres = TrimNames(Genres),
         Tags = TrimNames(Tags),
-        MinRating = MinRating is double r ? Math.Clamp(r, 0, 100) : null,
-        Obscurity = Math.Clamp(Obscurity, -1, 1),
-        Diversity = Math.Clamp(Diversity, 0, 1),
+        MinRating = MinRating is double r ? Clamp(r, 0, 100) : null,
+        Obscurity = Clamp(Obscurity, -1, 1),
+        Diversity = Clamp(Diversity, 0, 1),
         ContentRatings = TrimNames(ContentRatings),
         Rules = Maki.Core.Recommendations.CatalogueRules.Normalize(Rules),
     };
-    private static IReadOnlyList<T>? Trim<T>(IReadOnlyList<T>? values) =>
+    static IReadOnlyList<T>? Trim<T>(IReadOnlyList<T>? values) =>
         values is null || values.Count == 0 ? null : [.. values.Take(MaxListLength)];
-    private static IReadOnlyList<string>? TrimNames(IReadOnlyList<string>? values) =>
-        Trim(values?.Where(v => !string.IsNullOrWhiteSpace(v)).ToList());
+    static IReadOnlyList<string>? TrimNames(IReadOnlyList<string>? values) =>
+        Trim(values?.Where(v => !Blank(v)).ToList());
     public static RecommendationDefaultsSpec Parse(string? json) {
-        if (string.IsNullOrWhiteSpace(json)) return Empty;
+        if (Blank(json)) return Empty;
         try { return (JsonSerializer.Deserialize<RecommendationDefaultsSpec>(json, Json) ?? Empty).Normalize(); } catch (JsonException) { return Empty; }
     }
 

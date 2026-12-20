@@ -1,8 +1,8 @@
 import type { HTMLAttributes } from 'react'
-import { formatFixedDecimal } from '../../format'
-import { IconStarFilled } from '../../lib/icons'
-import { useRatingFormat } from '../../api/ratings'
-import { useRatingWord } from '../../lib/ratingWords'
+import { formatFixedDecimal } from '@/format'
+import { IconStarFilled } from '@/lib/icons'
+import { useRatingFormat } from '@/api/ratings'
+import { useRatingWord } from '@/lib/ratingWords'
 
 type Size = 'sm' | 'md'
 type Tone = 'community' | 'yours'

@@ -1,12 +1,14 @@
+import { onVal } from '@/lib/events'
+import { XsBtn } from '@/components/ui/Text'
 import { type ReactNode, useEffect, useMemo, useState } from 'react'
-import { Button, Group, NumberInput, SegmentedControl, Select, Skeleton, Stack, Text, TextInput } from '@mantine/core'
+import { Group, NumberInput, SegmentedControl, Select, Skeleton, Stack, Text, TextInput } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { okToast } from '../../lib/toast'
-import { IconBook, IconLink, IconPhoto } from '../../lib/icons'
-import { useChapters, useSourceMappings, useSources } from '../../api/hooks'
-import { pageUrl } from '../../api/reader'
-import { type CoverPick, useCoverChapterPages, usePickSeriesCover } from '../../api/seriesMetadata'
-import { useAuth } from '../../auth/AuthProvider'
+import { okToast } from '@/lib/toast'
+import { IconBook, IconLink, IconPhoto } from '@/lib/icons'
+import { useChapters, useSourceMappings, useSources } from '@/api/hooks'
+import { pageUrl } from '@/api/reader'
+import { type CoverPick, useCoverChapterPages, usePickSeriesCover } from '@/api/seriesMetadata'
+import { useAuth } from '@/auth/AuthProvider'
 import { chapterLabel } from './chapterTable'
 import { EmptyState } from '../ui/EmptyState'
 import { Thumb } from '../ui/Thumb'
@@ -21,9 +23,9 @@ export function CoverPicker({ seriesId }: { seriesId: number }) {
   const pick = usePickSeriesCover()
   const apply = (next: CoverPick) => pick.mutate({ seriesId, pick: next }, { onSuccess: () => okToast(t`Poster replaced`) },)
   const modes = [
-    { value: 'page', label: <ModeLabel icon={<IconBook size={16} />} text={t`Chapter page`} /> },
-    { value: 'source', label: <ModeLabel icon={<IconPhoto size={16} />} text={t`Source cover`} /> },
-    ...(me?.isAdmin ? [{ value: 'url', label: <ModeLabel icon={<IconLink size={16} />} text={t`Image URL`} /> }] : []),
+    { value: 'page', label: <ModeLabel icon={<IconBook />} text={t`Chapter page`} /> },
+    { value: 'source', label: <ModeLabel icon={<IconPhoto />} text={t`Source cover`} /> },
+    ...(me?.isAdmin ? [{ value: 'url', label: <ModeLabel icon={<IconLink />} text={t`Image URL`} /> }] : []),
   ]
   return (
     <Stack gap="xs" mt={4}>
@@ -91,12 +93,11 @@ function PagePick({ seriesId, busy, onPick }: PickProps & { seriesId: number }) 
         w={96} size="xs" label={t`Page`} value={page} onChange={(next) => setPage(typeof next === 'number' ? next : 1)} min={1}
         max={Math.max(pageCount, 1)} allowDecimal={false} allowNegative={false} disabled={pageCount === 0}
       />
-      <Button
-        size="xs" variant="default" loading={busy} disabled={chapterId == null || pageCount === 0}
+      <XsBtn loading={busy} disabled={chapterId == null || pageCount === 0}
         onClick={() => chapterId != null && onPick({ from: 'page', chapterId, page: Math.min(page, pageCount) - 1 })}
       >
         <Trans>Use this page</Trans>
-      </Button>
+      </XsBtn>
     </Group>
   )
 }
@@ -127,9 +128,9 @@ function SourcePick({ seriesId, busy, onPick }: PickProps & { seriesId: number }
   return (
     <Group align="flex-end" gap="sm" className="cover-pick-row">
       <Select className="cover-pick-main" size="xs" label={t`Source`} data={usable} value={chosen} onChange={setMappingId} allowDeselect={false} />
-      <Button size="xs" variant="default" loading={busy} disabled={chosen == null} onClick={() => chosen != null && onPick({ from: 'source', mappingId: Number(chosen) })}>
+      <XsBtn loading={busy} disabled={chosen == null} onClick={() => chosen != null && onPick({ from: 'source', mappingId: Number(chosen) })}>
         <Trans>Use its cover</Trans>
-      </Button>
+      </XsBtn>
     </Group>
   )
 }
@@ -141,8 +142,8 @@ function UrlPick({ busy, onPick }: PickProps) {
   return (
     <Stack gap={4}>
       <Group align="flex-end" gap="sm" className="cover-pick-row">
-        <TextInput className="cover-pick-main" size="xs" label={t`Image URL`} placeholder="https://" value={url} onChange={(e) => setUrl(e.currentTarget.value)} />
-        <Button size="xs" variant="default" loading={busy} disabled={!valid} onClick={() => onPick({ from: 'url', url: url.trim() })}><Trans>Fetch</Trans></Button>
+        <TextInput className="cover-pick-main" size="xs" label={t`Image URL`} placeholder="https://" value={url} onChange={onVal(setUrl)} />
+        <XsBtn loading={busy} disabled={!valid} onClick={() => onPick({ from: 'url', url: url.trim() })}><Trans>Fetch</Trans></XsBtn>
       </Group>
       <Text size="xs" c="var(--ink-4)"><Trans>Maki downloads the image itself, from a public address only.</Trans></Text>
     </Stack>

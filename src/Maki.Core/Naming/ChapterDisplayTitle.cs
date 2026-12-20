@@ -5,9 +5,9 @@ public readonly record struct ResolvedDisplayTitle(string Text, bool IncludesLan
 public static class ChapterDisplayTitle {
     public static ResolvedDisplayTitle? Resolve(
         string? format, Series series, Chapter chapter, string? group = null, string? releaseName = null, string? filePath = null) {
-        if (string.IsNullOrWhiteSpace(format) || chapter.IsOneShot || chapter.Number is null) return null;
+        if (Blank(format) || chapter.IsOneShot || chapter.Number is null) return null;
         var meaningful = ChapterTitles.Meaningful(chapter, group, releaseName, filePath);
-        var effective = string.Equals(meaningful, chapter.Title, StringComparison.Ordinal)
+        var effective = Eq(meaningful, chapter.Title)
             ? chapter
             : new Chapter {
             Number = chapter.Number, NumberRaw = chapter.NumberRaw, Volume = chapter.Volume, Title = meaningful,

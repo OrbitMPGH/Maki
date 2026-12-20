@@ -3,8 +3,8 @@ using System.IO.Compression;
 namespace Maki.Sources.MangaFire;
 
 internal static class MangaFireCipher {
-    private const int NonceSize = 12;
-    private const int TagSize = 16;
+    const int NonceSize = 12;
+    const int TagSize = 16;
     public static string Decrypt(byte[] body, byte[] key) {
         if (body.Length < NonceSize + TagSize)
             throw new InvalidOperationException($"MangaFire: encrypted response is too short ({body.Length} bytes)");

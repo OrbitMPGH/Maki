@@ -1,9 +1,7 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn } from 'storybook/test'
-import { hoursAgo } from '../../.storybook/mocks/api'
-import { sourceOrderFor } from '../../.storybook/mocks/series'
-import { clickBtn, noRole, seeText, withMaxWidth } from '../../.storybook/storyHelpers'
-import type { ScoutSnapshot, SourceOrderDto } from '../api/upgrades'
+import { hoursAgo } from '@sb/mocks/api'
+import { sourceOrderFor } from '@sb/mocks/series'
+import { clickBtn, expect, fn, noRole, seeText, withMaxWidth, type Meta, type StoryObj } from '@sb/storyHelpers'
+import type { ScoutSnapshot, SourceOrderDto } from '@/api/upgrades'
 import { MeasureProgress, MeasureResult, ScoutCell } from './SourceMeasurePanel'
 
 const base = sourceOrderFor(1)

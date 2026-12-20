@@ -1,8 +1,6 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect } from 'storybook/test'
-import { standingFor } from '../../../../.storybook/mocks/insights'
-import { seeText } from '../../../../.storybook/storyHelpers'
-import { Panel } from '../../../components/ui/Panel'
+import { standingFor } from '@sb/mocks/insights'
+import { expect, seeText, type Meta, type StoryObj } from '@sb/storyHelpers'
+import { Panel } from '@/components/ui/Panel'
 import { RatingDumbbell } from './RatingDumbbell'
 
 const series = standingFor('rich').ratings!.series

@@ -1,11 +1,12 @@
+import { Muted } from '@/components/ui/Text'
 import type { ReactNode } from 'react'
-import { Group, Stack, Text, Title } from '@mantine/core'
+import { Group, Stack, Title } from '@mantine/core'
 
 export function PageHeader({ title, description, actions, compact, className }:  { title: ReactNode; description?: ReactNode; actions?: ReactNode; compact?: boolean; className?: string }) {
   const heading = (
     <Stack gap={2} style={{ minWidth: 0 }} className="page-header-title">
       <Title order={1}>{title}</Title>
-      {description && (<Text size="sm" c="var(--ink-3)" maw={620}> {description} </Text>)}
+      {description && (<Muted maw={620}> {description} </Muted>)}
     </Stack>
   )
   return (

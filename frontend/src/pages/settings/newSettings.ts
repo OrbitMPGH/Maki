@@ -1,5 +1,5 @@
 import { createContext, useContext, useMemo, type ReactNode } from 'react'
-import { useSystemStatus, type SystemStatus } from '../../api/hooks'
+import { useSystemStatus, type SystemStatus } from '@/api/hooks'
 import type { SettingsEntry, SettingsSince } from './registry'
 
 function core(version: string): number[] {

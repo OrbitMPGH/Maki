@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } from 'react'
 import { postToWorker } from './pwa/serviceWorker'
-import { syncPushSubscription } from '../api/push'
-import { clearQueueUser } from '../pwa/progressQueue'
-import { loadOfflineChapters } from '../pwa/offlineChapters'
+import { syncPushSubscription } from '@/api/push'
+import { clearQueueUser } from '@/pwa/progressQueue'
+import { loadOfflineChapters } from '@/pwa/offlineChapters'
 
 const PREFIX = 'maki-page:'
 const TAB_SENTINEL = `${PREFIX}__tab__`
@@ -90,6 +90,58 @@ export function usePageState<T>(
     try { sessionStorage.setItem(PREFIX + current.key, JSON.stringify({ v: current.value })) } catch { /* private mode or a full quota; losing the snapshot beats failing the render */ }
   }, [current.key, current.value, current.dirty])
   return [current.value, setValue]
+}
+
+export function usePageStateMap<T extends object>(
+  prefix: string,
+  keys: { [K in keyof T]: string },
+  defaults: T,
+): [T, { [K in keyof T]: Dispatch<SetStateAction<T[K]>> }, (patch: Partial<T>) => void] {
+  const loadAll = (p: string): T => {
+    const out = { ...defaults }
+    for (const k of Object.keys(keys) as (keyof T)[]) {
+      try {
+        const raw = sessionStorage.getItem(`${PREFIX}${p}:${keys[k]}`)
+        if (raw) out[k] = (JSON.parse(raw) as { v: T[typeof k] }).v
+      } catch { /* fallback to default */ }
+    }
+    return out
+  }
+  const [slot, setSlot] = useState<{ prefix: string; values: T; dirty: Set<keyof T> }>(() => ({ prefix, values: loadAll(prefix), dirty: new Set() }))
+  let cur = slot
+  if (slot.prefix !== prefix) { cur = { prefix, values: loadAll(prefix), dirty: new Set() }; setSlot(cur) }
+  const patch = useCallback((next: Partial<T>) => {
+    setSlot((prev) => {
+      let changed = false
+      const values = { ...prev.values }
+      const dirty = new Set(prev.dirty)
+      for (const k of Object.keys(next) as (keyof T)[]) {
+        if (!Object.is(prev.values[k], next[k])) { values[k] = next[k] as T[typeof k]; dirty.add(k); changed = true }
+      }
+      return changed ? { ...prev, values, dirty } : prev
+    })
+  }, [])
+  const [setters] = useState(() => {
+    const map = {} as { [K in keyof T]: Dispatch<SetStateAction<T[K]>> }
+    for (const k of Object.keys(keys) as (keyof T)[]) {
+      map[k] = (action) => setSlot((prev) => {
+        const v = typeof action === 'function' ? (action as (p: T[typeof k]) => T[typeof k])(prev.values[k]) : action
+        if (Object.is(v, prev.values[k])) return prev
+        const dirty = new Set(prev.dirty); dirty.add(k)
+        return { ...prev, values: { ...prev.values, [k]: v }, dirty }
+      })
+    }
+    return map
+  })
+  useEffect(() => {
+    for (const k of Object.keys(keys) as (keyof T)[]) {
+      const full = `${cur.prefix}:${keys[k]}`
+      markKeyVisited(full)
+      if (!cur.dirty.has(k)) continue
+      try { sessionStorage.setItem(PREFIX + full, JSON.stringify({ v: cur.values[k] })) } catch { /* ignore */ }
+    }
+  }, [cur])
+  return [cur.values, setters, patch]
 }
 
 export function useUnchangedSinceMount(deps: readonly unknown[]): boolean {

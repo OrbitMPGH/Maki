@@ -2,8 +2,8 @@ import { useState } from 'react'
 import { Input, SegmentedControl, Stack, Switch } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { SettingsSection } from './SettingsSection'
-import { TEXT_SCALES, useA11yPrefs, setA11yPref, type A11yPrefs } from '../../lib/a11yPrefs'
-import { formatPercent } from '../../format'
+import { TEXT_SCALES, useA11yPrefs, setA11yPref, type A11yPrefs } from '@/lib/a11yPrefs'
+import { formatPercent } from '@/format'
 
 interface ChoiceProps<V extends string> { id: string; label: string; value: V; data: { value: V; label: string }[]; onChange: (value: V) => void }
 

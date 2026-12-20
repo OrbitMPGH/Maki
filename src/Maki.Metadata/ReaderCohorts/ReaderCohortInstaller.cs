@@ -17,16 +17,16 @@ public class ReaderCohortInstaller(
     public const int SupportedSchemaVersion = 1;
     public const int SupportedFormatVersion = 1;
     public const string ReleaseTag = "reader-cohorts-latest";
-    private const long MinCohortItems = 1000;
-    private readonly SemaphoreSlim _installGate = new(1, 1);
+    const long MinCohortItems = 1000;
+    readonly SemaphoreSlim _installGate = new(1, 1);
     public string DefaultManifestUrl => ArtifactInstallerCore.ManifestUrlFor(ReleaseTag);
-    public async Task<bool> IsEnabledAsync(CancellationToken ct = default) => await settings.GetAsync(SettingKeys.RecommendationsReaderCohorts, ct) != "false";
+    public async Task<bool> IsEnabledAsync(CancellationToken ct = default) => await settings.GetAsync(RecommendationsReaderCohorts, ct) != "false";
     public Task<ReaderCohortResult> InstallAsync(bool force = false, CancellationToken ct = default) =>
         ArtifactInstallerCore.InstallStandardAsync(
             IsEnabledAsync, httpClientFactory.CreateClient(HttpClientName), _installGate, settings, logger,
             new ArtifactInstallerCore.StandardInstallSpec<ReaderCohortManifest, ReaderCohortResult>(
-                "Reader cohort", "reader cohorts", SettingKeys.RecommendationsReaderCohortsUrl, DefaultManifestUrl,
-                SettingKeys.RecommendationsReaderCohortsGeneratedAt, options.DatabasePath, options.StagingDirectory, "reader-cohorts.db.partial",
+                "Reader cohort", "reader cohorts", RecommendationsReaderCohortsUrl, DefaultManifestUrl,
+                RecommendationsReaderCohortsGeneratedAt, options.DatabasePath, options.StagingDirectory, "reader-cohorts.db.partial",
                 SupportedSchemaVersion, SupportedFormatVersion, MinCohortItems, m => m.CohortItemCount,
                 m => ArtifactInstallerCore.IsFoldLimited(m.TrainingFold) || ArtifactChecks.IsManifestReserveLimited(m.ReserveSpec),
                 ValidateStaged, cache.SwapDatabaseAsync,

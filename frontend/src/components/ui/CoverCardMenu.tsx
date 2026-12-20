@@ -2,12 +2,12 @@ import { useRef, useState, type RefObject } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Menu } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { IconArrowRight, IconBell, IconBellOff, IconBook, IconDots, IconEye, IconEyeOff } from '../../lib/icons'
-import type { SeriesDto } from '../../api/types'
-import { useLibrarySettings, useSetMonitorMode, useSetSeriesNotificationMode } from '../../api/hooks'
-import { useContinueReading } from '../../api/reader'
-import { useAuth } from '../../auth/AuthProvider'
-import { rememberCoverNear } from '../../lib/pageTransition'
+import { IconArrowRight, IconBell, IconBellOff, IconBook, IconDots, IconEye, IconEyeOff } from '@/lib/icons'
+import type { SeriesDto } from '@/api/types'
+import { useLibrarySettings, useSetMonitorMode, useSetSeriesNotificationMode } from '@/api/hooks'
+import { useContinueReading } from '@/api/reader'
+import { useAuth } from '@/auth/AuthProvider'
+import { rememberCoverNear } from '@/lib/pageTransition'
 import { LazyOverlay } from '../LazyOverlay'
 
 export function CoverCardMenu({ series }: { series: SeriesDto }) {
@@ -33,7 +33,7 @@ export function CoverCardMenu({ series }: { series: SeriesDto }) {
           setOpen(true)
         }}
       >
-        <IconDots size={16} />
+        <IconDots />
       </button>
       <LazyOverlay open={open}>
         {(committed, onExited) => (<CoverCardMenuDropdown series={series} anchorRef={buttonRef} opened={committed && open} onExited={onExited} onClose={close} />)}
@@ -57,20 +57,20 @@ function CoverCardMenuDropdown({ series, anchorRef, opened, onExited, onClose }:
     <Menu opened={opened} onChange={(next) => !next && onClose()} onExitTransitionEnd={onExited} withinPortal position="bottom-start">
       <Menu.Target> <span className="cover-card-menu-anchor" aria-hidden /> </Menu.Target>
       <Menu.Dropdown>
-        <Menu.Item leftSection={<IconArrowRight size={16} />} onClick={() => { rememberCoverNear(seriesId, anchorRef.current); navigate(`/series/${seriesId}`) }}>
+        <Menu.Item leftSection={<IconArrowRight />} onClick={() => { rememberCoverNear(seriesId, anchorRef.current); navigate(`/series/${seriesId}`) }}>
           <Trans>Open series</Trans>
         </Menu.Item>
-        {continueAt && (<Menu.Item leftSection={<IconBook size={16} />} onClick={() => navigate(`/read/${continueAt.chapterId}`)}><Trans>Continue reading</Trans></Menu.Item>)}
+        {continueAt && (<Menu.Item leftSection={<IconBook />} onClick={() => navigate(`/read/${continueAt.chapterId}`)}><Trans>Continue reading</Trans></Menu.Item>)}
         <Menu.Divider />
         {can('EditMetadata') && (
           <Menu.Item
-            leftSection={series.monitored ? <IconEyeOff size={16} /> : <IconEye size={16} />}
+            leftSection={series.monitored ? <IconEyeOff /> : <IconEye />}
             onClick={() => setMonitorMode.mutate({ seriesId, mode: series.monitored ? 'None' : monitorMode })}
           >
             {series.monitored ? <Trans>Stop monitoring</Trans> : <Trans>Monitor for new chapters</Trans>}
           </Menu.Item>
         )}
-        <Menu.Item leftSection={muted ? <IconBell size={16} /> : <IconBellOff size={16} />} onClick={() => setNotificationMode.mutate({ seriesId, mode: muted ? 'Default' : 'Muted' })}>
+        <Menu.Item leftSection={muted ? <IconBell /> : <IconBellOff />} onClick={() => setNotificationMode.mutate({ seriesId, mode: muted ? 'Default' : 'Muted' })}>
           {muted ? <Trans>Unmute notifications</Trans> : <Trans>Mute notifications</Trans>}
         </Menu.Item>
       </Menu.Dropdown>

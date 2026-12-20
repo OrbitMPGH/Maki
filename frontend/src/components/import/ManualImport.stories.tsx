@@ -1,8 +1,6 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor } from 'storybook/test'
-import { getFail, getJson, postJson } from '../../../.storybook/mocks/api'
-import { libraryHandlers, librarySeries } from '../../../.storybook/mocks/library'
-import { bodyOf, clickRole } from '../../../.storybook/storyHelpers'
+import { getFail, getJson, postJson } from '@sb/mocks/api'
+import { libraryHandlers, librarySeries } from '@sb/mocks/library'
+import { bodyOf, clickRole, expect, wf, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { ManualImport } from './ManualImport'
 
 const listing = {
@@ -32,6 +30,6 @@ export const PlanCannotImport: Story = {
     await userEvent.click(await canvas.findByPlaceholderText('Import into series'))
     await clickRole(bodyOf(canvasElement), userEvent, 'option', librarySeries[0].displayTitle)
     const alert = await canvas.findByRole('alert')
-    await waitFor(() => expect(alert).toHaveTextContent('No comic files were found here.'))
+    await wf(() => expect(alert).toHaveTextContent('No comic files were found here.'))
   },
 }

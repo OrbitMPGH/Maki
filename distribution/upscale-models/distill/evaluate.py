@@ -40,7 +40,7 @@ def busiest_window(reference: np.ndarray, plain: np.ndarray, size: int) -> tuple
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("specs", nargs="+")
-    parser.add_argument("--span", help="SPAN-S ONNX file, shown and scored for reference")
+    parser.add_argument("--span")
     parser.add_argument("--crops", type=int, default=6)
     parser.add_argument("--crop-size", type=int, default=360)
     args = parser.parse_args()

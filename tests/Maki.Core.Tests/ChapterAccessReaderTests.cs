@@ -17,5 +17,5 @@ public class ChapterAccessReaderTests {
     [InlineData("第3話 閲覧期限なし", ChapterAccess.Free)]
     [InlineData("お試し結婚 第4話", ChapterAccess.Free)]
     [InlineData(null, ChapterAccess.Free)]
-    public void Reads_the_access_a_label_announces(string? label, ChapterAccess expected) => Assert.Equal(expected, ChapterAccessReader.Of(label));
+    public void Reads_the_access_a_label_announces(string? label, ChapterAccess expected) => Equal(expected, ChapterAccessReader.Of(label));
 }

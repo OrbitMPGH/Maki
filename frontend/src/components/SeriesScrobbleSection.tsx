@@ -1,12 +1,14 @@
+import { onVal } from '@/lib/events'
+import { Muted, Hint, DefBtn } from '@/components/ui/Text'
 import { Anchor, Button, Group, Stack, Table, Text, TextInput } from '@mantine/core'
-import { IconExternalLink, IconRefresh, IconRefreshDot } from '../lib/icons'
-import { notifications } from '../lib/toast'
+import { IconExternalLink, IconRefresh, IconRefreshDot } from '@/lib/icons'
+import { notifications } from '@/lib/toast'
 import { useState, type FormEvent } from 'react'
-import { useScrobbleIgnore, useScrobbleMatch, useScrobbleSyncNow, useSeriesScrobble } from '../api/hooks'
-import type { SeriesScrobbleServiceDto } from '../api/types'
+import { useScrobbleIgnore, useScrobbleMatch, useScrobbleSyncNow, useSeriesScrobble } from '@/api/hooks'
+import type { SeriesScrobbleServiceDto } from '@/api/types'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { t as now } from '@lingui/core/macro'
-import { useLabel } from '../i18n-context'
+import { useLabel } from '@/i18n-context'
 import { statusToken, trackerConnectionVisual, trackerStatusVisual } from './ui/status'
 import { StatusDot } from './ui/StatusDot'
 import { Panel } from './ui/Panel'
@@ -53,11 +55,11 @@ function ReviewControls({ kavitaSeriesId, service }:  { kavitaSeriesId: number; 
       >
         <TextInput
           aria-label={t`Paste id or URL`} className="scrobble-review-input" size="xs" placeholder={t`Paste id or URL`} value={manual}
-          onChange={(e) => setManual(e.currentTarget.value)}
+          onChange={onVal(setManual)}
         />
-        <Button type="submit" size="compact-xs" variant="default" disabled={!manual.trim() || match.isPending} loading={match.isPending && match.variables?.remoteId === manual.trim()}>
+        <DefBtn type="submit" size="compact-xs" disabled={!manual.trim() || match.isPending} loading={match.isPending && match.variables?.remoteId === manual.trim()}>
           <Trans>Link</Trans>
-        </Button>
+        </DefBtn>
         <Button
           size="compact-xs" variant="subtle" color="var(--neutral)" loading={ignore.isPending}
           onClick={() => ignore.mutate({ kavitaSeriesId, service: service.service }, { onSuccess: (r) => notify.ok(r.message) }) }
@@ -81,7 +83,7 @@ export function SeriesScrobbleSection({ seriesId }: { seriesId: number }) {
         icon={IconRefreshDot} title={t`Scrobbling`}
         action={
           <Button
-            size="xs" variant="subtle" leftSection={<IconRefresh size={16} />} loading={syncNow.isPending}
+            size="xs" variant="subtle" leftSection={<IconRefresh />} loading={syncNow.isPending}
             onClick={() => syncNow.mutate(undefined, { onSuccess: (r) => notify.ok(r.message) }) }
           >
             <Trans>Sync now</Trans>
@@ -112,7 +114,7 @@ export function SeriesScrobbleSection({ seriesId }: { seriesId: number }) {
                             </Tooltip>
                           ) : (<StatusDot tone={statusToken(trackerConnectionVisual(false, true).color)} aria-hidden style={{ flexShrink: 0 }} />)}
                           <Text size="sm" fw={600}> {s.label} </Text>
-                          {!s.connected && (<Text size="xs" c="var(--ink-3)" style={{ whiteSpace: 'nowrap' }}><Trans>Not connected</Trans></Text>)}
+                          {!s.connected && (<Hint style={{ whiteSpace: 'nowrap' }}><Trans>Not connected</Trans></Hint>)}
                           {s.url && (<Anchor href={s.url} target="_blank" rel="noopener noreferrer" title={t`Open entry`} underline="hover"><IconExternalLink size={13} /></Anchor>)}
                         </Group>
                       </Table.Td>
@@ -135,9 +137,9 @@ export function SeriesScrobbleSection({ seriesId }: { seriesId: number }) {
                               </Stack>
                             ) : s.syncedAt ? (
                               (() => { const visual = trackerStatusVisual(s.status ?? ''); return <StatusDot tone={statusToken(visual.color)}>{renderLabel(visual.label)}</StatusDot> })()
-                            ) : (<Text size="sm" c="var(--ink-3)"><Trans>Not yet synced</Trans></Text>)}
+                            ) : (<Muted><Trans>Not yet synced</Trans></Muted>)}
                           </Table.Td>
-                          <Table.Td><Text size="sm" c="var(--ink-3)" className="tnum"> {s.syncedAt ? <TimeAgo value={s.syncedAt} /> : '-'} </Text></Table.Td>
+                          <Table.Td><Muted className="tnum"> {s.syncedAt ? <TimeAgo value={s.syncedAt} /> : '-'} </Muted></Table.Td>
                         </>
                       )}
                     </Table.Tr>

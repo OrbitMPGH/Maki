@@ -1,12 +1,13 @@
+import { Hint } from '@/components/ui/Text'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Collapse, Group, Text, UnstyledButton, VisuallyHidden } from '@mantine/core'
-import { IconChevronDown } from '../lib/icons'
-import { animeSpanKind, buildAnimeSpans, mergeAnimeMarkers, type AnimeSpan, type AnimeSpanKind } from '../lib/animeCoverage'
+import { IconChevronDown } from '@/lib/icons'
+import { animeSpanKind, buildAnimeSpans, mergeAnimeMarkers, type AnimeSpan, type AnimeSpanKind } from '@/lib/animeCoverage'
 import { Trans, Plural, useLingui } from '@lingui/react/macro'
 import { msg, t as now } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
-import { useLabel } from '../i18n-context'
-import { afterPaint } from '../lib/afterPaint'
+import { useLabel } from '@/i18n-context'
+import { afterPaint } from '@/lib/afterPaint'
 import { Tooltip } from './ui/Tooltip'
 
 const BAR_LANES = 6
@@ -159,10 +160,10 @@ export function AnimeCoverageBar({ start, end, totalChapters, readChapter, hideR
           {!hasOpen && covered !== null && domainMax > covered && (<Text size="xs" c="var(--ink-4)" className="tnum"><Trans>ch. {nextChapter} onward not adapted</Trans></Text>)}
         </Group>
         {!hideResumeHint && startReadingAt !== null && (
-            <Text size="xs" c="var(--ink-3)" mt={8} className="tnum">
+            <Hint mt={8} className="tnum">
               <Trans>The anime covers through ch. {covered}.</Trans>{' '}
               <Trans>Start reading at ch. {startReadingAt}.</Trans>
-            </Text>
+            </Hint>
         )}
         {(start || end) && (
             <>

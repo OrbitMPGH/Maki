@@ -1,16 +1,17 @@
+import { Muted, Hint, DefBtn, XsBtn } from '@/components/ui/Text'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Button, Progress, Stack, Text } from '@mantine/core'
+import { Progress, Stack, Text } from '@mantine/core'
 import { useDebouncedValue } from '@mantine/hooks'
 import { Callout } from '../ui/Callout'
 import { ModalFooter } from '../ui/ModalShell'
-import { IconRefresh } from '../../lib/icons'
+import { IconRefresh } from '@/lib/icons'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import {
   estimateRequestKey, useEstimateMark, usePageConversionEstimate, useStartPageConversionEstimate, type EstimateBucket,
   type EstimateConvertedEarlier, type EstimatePassedOver, type EstimateResult, type PageConversionEstimate,
   type PageConversionPlanRequest, type PageConversionRule, type PageConversionSettings,
-} from '../../api/pageConversion'
-import { formatBytes, formatReadingTime } from '../../format'
+} from '@/api/pageConversion'
+import { formatBytes, formatReadingTime } from '@/format'
 import { useCheckedWithLabel } from './labels'
 import { toRuleDtos } from './ruleTemplates'
 
@@ -74,14 +75,14 @@ export function EstimateDetails({ plan, onClose }: { plan: PlanEstimate; onClose
       <Stack gap="md">
         {startFailed && !running && (
           <Callout tone="danger" role="alert" title={<Trans>The estimate could not be started</Trans>}>
-            <Button variant="default" size="xs" leftSection={<IconRefresh size={16} />} onClick={restart}><Trans>Try again</Trans></Button>
+            <XsBtn leftSection={<IconRefresh />} onClick={restart}><Trans>Try again</Trans></XsBtn>
           </Callout>
         )}
         {!startFailed && broken && !running && (
           <Callout tone="danger" role="alert" title={ estimate?.state === 'cancelled' ? <Trans>The estimate was cancelled</Trans> : <Trans>The estimate failed</Trans>}>
             <Stack gap="xs" align="flex-start">
               {estimate?.state === 'failed' && (<Text size="sm"><Trans>The server log says why.</Trans></Text>)}
-              <Button variant="default" size="xs" leftSection={<IconRefresh size={16} />} onClick={restart}><Trans>Try again</Trans></Button>
+              <XsBtn leftSection={<IconRefresh />} onClick={restart}><Trans>Try again</Trans></XsBtn>
             </Stack>
           </Callout>
         )}
@@ -95,8 +96,8 @@ export function EstimateDetails({ plan, onClose }: { plan: PlanEstimate; onClose
         )}
       </Stack>
       <ModalFooter>
-        <Button variant="default" onClick={onClose}><Trans>Close</Trans></Button>
-        {result && (<Button variant="default" leftSection={<IconRefresh size={16} />} disabled={running} onClick={restart}><Trans>Re-estimate</Trans></Button>)}
+        <DefBtn onClick={onClose}><Trans>Close</Trans></DefBtn>
+        {result && (<DefBtn leftSection={<IconRefresh />} disabled={running} onClick={restart}><Trans>Re-estimate</Trans></DefBtn>)}
       </ModalFooter>
     </>
   )
@@ -245,7 +246,7 @@ function ConvertedEarlier({ lines, inTrash, stale }:  { lines: EstimateConverted
   return (
     <Stack gap={4} style={{ opacity: stale ? 0.55 : 1 }}>
       <SectionLabel><Trans>Converted earlier</Trans></SectionLabel>
-      <Text size="xs" c="var(--ink-3)"><Trans>These are never converted again.</Trans></Text>
+      <Hint><Trans>These are never converted again.</Trans></Hint>
       <Stack component="ul" gap={2} m={0} pl="md">
         {lines.map((line) => {
           const settings = label(line.checkedWith)
@@ -262,13 +263,13 @@ function ConvertedEarlier({ lines, inTrash, stale }:  { lines: EstimateConverted
         })}
       </Stack>
       {inTrash > 0 && (
-        <Text size="sm" c="var(--ink-3)" pt={4}>
+        <Muted pt={4}>
           <Plural
             value={inTrash}
             one="# of them still has its original in the trash. Undo it from the series page."
             other="# of them still have their original in the trash. Undo them from the series page."
           />
-        </Text>
+        </Muted>
       )}
     </Stack>
   )

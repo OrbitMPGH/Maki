@@ -2,7 +2,7 @@ namespace Maki.Api.Services.Upscaling;
 
 public readonly record struct UpscaleWorkKey(int ChapterFileId, string ArchiveVersion, int AbsIndex, string Model, string Marks = "") {
     public static UpscaleWorkKey Of(ReaderService.PageSlice slice, int page, string model, string? marks) =>
-        new(slice.ChapterFileId, slice.ArchiveVersion, slice.StartPage + page, model, marks ?? string.Empty);
+        new(slice.ChapterFileId, slice.ArchiveVersion, slice.StartPage + page, model, marks ?? "");
 }
 
 public readonly record struct UpscaleTarget(int ChapterId, int Page);
@@ -18,8 +18,8 @@ public sealed record UpscaleQueueSnapshot(
 public sealed class UpscaleJob(UpscaleWorkKey key, ReaderService.PageSlice slice) {
     public UpscaleWorkKey Key { get; } = key;
     public ReaderService.PageSlice Slice { get; } = slice;
-    private readonly CancellationTokenSource _abandon = new();
-    private readonly CancellationTokenSource _widen = new();
+    readonly CancellationTokenSource _abandon = new();
+    readonly CancellationTokenSource _widen = new();
     internal Dictionary<UpscaleReader, UpscaleTarget> Waiters { get; } = [];
     internal bool Working { get; set; }
     internal bool Background { get; set; }
@@ -32,16 +32,16 @@ public sealed class UpscaleJob(UpscaleWorkKey key, ReaderService.PageSlice slice
 }
 
 public sealed class UpscaleQueue(TimeProvider? time = null) {
-    public static readonly TimeSpan ActiveWindow = TimeSpan.FromMinutes(2);
-    private readonly TimeProvider _time = time ?? TimeProvider.System;
-    private readonly record struct Touch(DateTimeOffset At, long First);
-    private sealed class Lane(List<UpscaleWorkKey> keys, int window) {
+    public static readonly TimeSpan ActiveWindow = Mins(2);
+    readonly TimeProvider _time = time ?? TimeProvider.System;
+    readonly record struct Touch(DateTimeOffset At, long First);
+    class Lane(List<UpscaleWorkKey> keys, int window) {
         public List<UpscaleWorkKey> Keys { get; } = keys;
         public int Window { get; private set; } = window;
         public UpscaleWorkKey PopFront() {
             var key = Keys[0];
             Keys.RemoveAt(0);
-            Window = Math.Max(0, Window - 1);
+            Window = Max(0, Window - 1);
             return key;
         }
         public void Remove(UpscaleWorkKey key) {
@@ -55,25 +55,25 @@ public sealed class UpscaleQueue(TimeProvider? time = null) {
     public const int MaxPendingPerUser = 32;
     public const int MaxChapterPages = 1000;
     public const int MaxSessionsPerUser = 4;
-    private const int MemoCapacity = 1024;
-    private static readonly TimeSpan MemoLifetime = TimeSpan.FromMinutes(10);
-    private readonly Lock _gate = new();
-    private readonly Dictionary<UpscaleWorkKey, UpscaleJob> _jobs = [];
-    private readonly Dictionary<UpscaleReader, Lane> _lanes = [];
-    private readonly Dictionary<UpscaleReader, Touch> _touched = [];
-    private long _touchSeq;
-    private readonly Dictionary<int, UpscaleReader> _lastServed = [];
-    private readonly Dictionary<int, string> _sharedBy = [];
-    private readonly Queue<int> _turns = new();
-    private readonly HashSet<int> _inTurns = [];
-    private readonly Dictionary<UpscaleWorkKey, (UpscaleOutcome Outcome, DateTime At, long Seq)> _memo = [];
-    private readonly Queue<(UpscaleWorkKey Key, long Seq)> _memoOrder = new();
-    private long _memoSeq;
-    private readonly SemaphoreSlim _signal = new(0);
-    private List<(UpscaleWorkKey Key, ReaderService.PageSlice Slice, IReadOnlySet<int> Owners)> _background = [];
-    // Whether a reader tab, and a user's last request, said its browser decodes JPEG XL. Absent is unknown.
-    private readonly Dictionary<UpscaleReader, bool> _decodes = [];
-    private readonly Dictionary<int, bool> _userDecodes = [];
+    const int MemoCapacity = 1024;
+    static readonly TimeSpan MemoLifetime = Mins(10);
+    readonly Lock _gate = new();
+    readonly Dictionary<UpscaleWorkKey, UpscaleJob> _jobs = [];
+    readonly Dictionary<UpscaleReader, Lane> _lanes = [];
+    readonly Dictionary<UpscaleReader, Touch> _touched = [];
+    long _touchSeq;
+    readonly Dictionary<int, UpscaleReader> _lastServed = [];
+    readonly Dictionary<int, string> _sharedBy = [];
+    readonly Queue<int> _turns = new();
+    readonly HashSet<int> _inTurns = [];
+    readonly Dictionary<UpscaleWorkKey, (UpscaleOutcome Outcome, DateTime At, long Seq)> _memo = [];
+    readonly Queue<(UpscaleWorkKey Key, long Seq)> _memoOrder = new();
+    long _memoSeq;
+    readonly SemaphoreSlim _signal = new(0);
+    List<(UpscaleWorkKey Key, ReaderService.PageSlice Slice, IReadOnlySet<int> Owners)> _background = [];
+
+    readonly Dictionary<UpscaleReader, bool> _decodes = [];
+    readonly Dictionary<int, bool> _userDecodes = [];
     public IReadOnlyList<UpscaleJobState> Replace(
         int userId, int chapterId, string model, IReadOnlyList<UpscaleRequestItem> items, int cap = MaxPendingPerUser,
         IReadOnlySet<UpscaleWorkKey>? notWanted = null, string? session = null, int? window = null, bool visible = true,
@@ -82,7 +82,7 @@ public sealed class UpscaleQueue(TimeProvider? time = null) {
         var taken = items.Take(cap).ToList();
         var states = new UpscaleJobState[taken.Count];
         var added = false;
-        var widen = new List<UpscaleJob>();
+        List<UpscaleJob> widen = [];
         lock (_gate) {
             var reader = ReaderFor(userId, session);
             var first = _touched.TryGetValue(reader, out var was) ? was.First : ++_touchSeq;
@@ -91,7 +91,7 @@ public sealed class UpscaleQueue(TimeProvider? time = null) {
             if (session is null) _sharedBy.Remove(userId);
             else if (reader.Session is null) _sharedBy[userId] = session;
             if (jpegXl is { } decodes) _userDecodes[userId] = decodes;
-            // A tab folded into the shared lane says nothing for the others in it.
+
             if (reader.Session == session)
                 if (jpegXl is { } own) _decodes[reader] = own;
                 else _decodes.Remove(reader);
@@ -100,8 +100,8 @@ public sealed class UpscaleQueue(TimeProvider? time = null) {
             var requested = taken.Select(i => i.Key).ToHashSet();
             var floor = taken.Where(i => i.Target.ChapterId == chapterId).Select(i => i.Target.Page).DefaultIfEmpty(int.MinValue)
                 .Min();
-            var next = new List<UpscaleWorkKey>();
-            var inNext = new HashSet<UpscaleWorkKey>();
+            List<UpscaleWorkKey> next = [];
+            HashSet<UpscaleWorkKey> inNext = [];
             for (var i = 0; i < taken.Count; i++) {
                 var item = taken[i];
                 if (!_jobs.TryGetValue(item.Key, out var job) || job.Abandoned.IsCancellationRequested) {
@@ -144,7 +144,7 @@ public sealed class UpscaleQueue(TimeProvider? time = null) {
                 if (_inTurns.Add(userId)) _turns.Enqueue(userId);
             }
         }
-        // Outside the lock: widening starts the page's remaining tile workers from the callback.
+
         foreach (var job in widen) job.WidenNow();
         if (added) Wake();
         return states;
@@ -170,7 +170,7 @@ public sealed class UpscaleQueue(TimeProvider? time = null) {
         }
     }
 
-    private UpscaleReader ReaderFor(int userId, string? session) {
+    UpscaleReader ReaderFor(int userId, string? session) {
         var reader = new UpscaleReader(userId, session);
         if (session is null || _touched.ContainsKey(reader)) return reader;
         var mine = _touched.Keys.Where(r => r.UserId == userId && r.Session is not null).ToList();
@@ -185,7 +185,7 @@ public sealed class UpscaleQueue(TimeProvider? time = null) {
     public void SetBackground(
         IReadOnlyList<(UpscaleWorkKey Key, ReaderService.PageSlice Slice)> items,
         IReadOnlyDictionary<UpscaleWorkKey, IReadOnlySet<int>>? owners = null) {
-        var seen = new HashSet<UpscaleWorkKey>();
+        HashSet<UpscaleWorkKey> seen = [];
         var list = items.Where(i => seen.Add(i.Key))
             .Select(i => (i.Key, i.Slice, owners?.GetValueOrDefault(i.Key) ?? UpscaleJob.NoOwners))
             .ToList();
@@ -219,7 +219,7 @@ public sealed class UpscaleQueue(TimeProvider? time = null) {
         lock (_gate) return Next(allowBackground, take: false) is { } next ? new UpscaleNext(next.Key, next.Slice) : null;
     }
 
-    private (UpscaleJob? Job, UpscaleWorkKey Key, ReaderService.PageSlice Slice)? Next(bool allowBackground, bool take) {
+    (UpscaleJob? Job, UpscaleWorkKey Key, ReaderService.PageSlice Slice)? Next(bool allowBackground, bool take) {
         var now = _time.GetUtcNow();
         while (_turns.Count > 0) {
             var user = _turns.Peek();
@@ -253,8 +253,8 @@ public sealed class UpscaleQueue(TimeProvider? time = null) {
         return allowBackground ? NextBackground(take) : null;
     }
 
-    private (UpscaleJob? Job, UpscaleWorkKey Key, ReaderService.PageSlice Slice)? NextBackground(bool take) {
-        var now = DateTime.UtcNow;
+    (UpscaleJob? Job, UpscaleWorkKey Key, ReaderService.PageSlice Slice)? NextBackground(bool take) {
+        var now = UtcNow;
         while (_background.Count > 0) {
             var (key, slice, owners) = _background[0];
             if (_memo.TryGetValue(key, out var memo) && now - memo.At <= MemoLifetime
@@ -281,7 +281,7 @@ public sealed class UpscaleQueue(TimeProvider? time = null) {
         return null;
     }
 
-    private UpscaleReader? NextReader(int user, DateTimeOffset now) {
+    UpscaleReader? NextReader(int user, DateTimeOffset now) {
         var lanes = _lanes.Where(l => l.Key.UserId == user)
             .Select(l => (Reader: l.Key, l.Value.Window, Touch: _touched.GetValueOrDefault(l.Key)))
             .ToList();
@@ -328,12 +328,12 @@ public sealed class UpscaleQueue(TimeProvider? time = null) {
         }
     }
 
-    private static List<KeyValuePair<int, UpscaleTarget>> ByUser(UpscaleJob job) =>
+    static List<KeyValuePair<int, UpscaleTarget>> ByUser(UpscaleJob job) =>
         job.Waiters.Select(w => KeyValuePair.Create(w.Key.UserId, w.Value)).Distinct().ToList();
     public UpscaleOutcome? RecentOutcome(UpscaleWorkKey key) {
         lock (_gate) {
             if (!_memo.TryGetValue(key, out var memo)) return null;
-            if (DateTime.UtcNow - memo.At > MemoLifetime) {
+            if (UtcNow - memo.At > MemoLifetime) {
                 _memo.Remove(key);
                 return null;
             }
@@ -373,7 +373,7 @@ public sealed class UpscaleQueue(TimeProvider? time = null) {
         lock (_gate) return _lanes.TryGetValue(new UpscaleReader(userId, session), out var lane) ? lane.Keys.Count : 0;
     }
 
-    private void Leave(UpscaleJob job, UpscaleReader reader) {
+    void Leave(UpscaleJob job, UpscaleReader reader) {
         job.Waiters.Remove(reader);
         if (job.Waiters.Count == 0 && !job.Working && !job.Background) _jobs.Remove(job.Key);
     }
@@ -384,19 +384,19 @@ public sealed class UpscaleQueue(TimeProvider? time = null) {
         }
     }
 
-    private void Remember(UpscaleWorkKey key, UpscaleOutcome outcome) {
+    void Remember(UpscaleWorkKey key, UpscaleOutcome outcome) {
         var seq = ++_memoSeq;
-        _memo[key] = (outcome, DateTime.UtcNow, seq);
+        _memo[key] = (outcome, UtcNow, seq);
         _memoOrder.Enqueue((key, seq));
         while (_memo.Count > MemoCapacity && _memoOrder.TryDequeue(out var oldest))
             if (IsCurrent(oldest)) _memo.Remove(oldest.Key);
-        if (_memoOrder.Count > 2 * Math.Max(_memo.Count, MemoCapacity / 4)) {
+        if (_memoOrder.Count > 2 * Max(_memo.Count, MemoCapacity / 4)) {
             var live = _memoOrder.Where(IsCurrent).ToList();
             _memoOrder.Clear();
             foreach (var entry in live) _memoOrder.Enqueue(entry);
         }
     }
 
-    private bool IsCurrent((UpscaleWorkKey Key, long Seq) entry) =>
+    bool IsCurrent((UpscaleWorkKey Key, long Seq) entry) =>
         _memo.TryGetValue(entry.Key, out var memo) && memo.Seq == entry.Seq;
 }

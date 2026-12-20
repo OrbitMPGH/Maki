@@ -10,7 +10,7 @@ public sealed record FolderHints(string? SeriesName, string? NameOrigin, IReadOn
 }
 
 public static class FolderMetadataHints {
-    private const long MaxEntryBytes = 1024 * 1024;
+    const long MaxEntryBytes = 1024 * 1024;
     public static FolderHints Read(string? dir, IReadOnlyList<ComicSource> comics) {
         var info = FirstComicInfo(comics);
         var links = SplitLinks(info?.Web);
@@ -22,12 +22,12 @@ public static class FolderMetadataHints {
 
     public static ComicInfo.ComicInfo? FirstComicInfo(IReadOnlyList<ComicSource> comics) {
         var first = comics.Where(c => c.Kind is ComicSourceKind.Cbz or ComicSourceKind.Zip && c.Entry is null && c.Slice is null)
-            .OrderBy(c => c.Name, StringComparer.Ordinal)
+            .OrderBy(c => c.Name, Ord)
             .FirstOrDefault();
         if (first is null) return null;
         try {
             using var zip = ZipFile.OpenRead(first.Path);
-            var entry = zip.Entries.Where(e => string.Equals(e.Name, "ComicInfo.xml", StringComparison.OrdinalIgnoreCase))
+            var entry = zip.Entries.Where(e => EqI(e.Name, "ComicInfo.xml"))
                 .OrderBy(e => e.FullName.Length)
                 .FirstOrDefault();
             if (entry is null) return null;
@@ -40,10 +40,10 @@ public static class FolderMetadataHints {
     }
 
     internal static IReadOnlyList<string> SplitLinks(string? web) =>
-        string.IsNullOrWhiteSpace(web)
+        Blank(web)
             ? []
-            : web.Split([',', ' ', '\t', '\n', '\r', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-    private static string? ReadSeriesJson(string dir) {
+            : web.Split([',', ' ', '\t', '\n', '\r', ';'], RemoveEmptyEntries | TrimEntries);
+    static string? ReadSeriesJson(string dir) {
         var path = Path.Combine(dir, "series.json");
         try {
             var file = new FileInfo(path);
@@ -58,5 +58,5 @@ public static class FolderMetadataHints {
         } catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException) { return null; }
     }
 
-    private static string? Clean(string? value) => value?.Trim() is { Length: > 0 and <= 300 } trimmed ? trimmed : null;
+    static string? Clean(string? value) => value?.Trim() is { Length: > 0 and <= 300 } trimmed ? trimmed : null;
 }

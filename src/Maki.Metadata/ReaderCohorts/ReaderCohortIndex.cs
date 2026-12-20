@@ -3,18 +3,17 @@ namespace Maki.Metadata.ReaderCohorts;
 public readonly record struct CohortEntry(int Cohort, int Completions, int Raters, float? Mean);
 
 public sealed class ReaderCohortIndex {
-    private readonly Column<long> _ids;
-    // Global row per slot. A mean of 0 means "no mean here": scores are 1-100, so zero cannot be a
-    // real average, and a nullable float array would double the allocation for one bit.
-    private readonly Column<int> _globalCompletions;
-    private readonly Column<int> _globalRaters;
-    private readonly Column<float> _globalMean;
-    // CSR over the cohort rows, in slot order.
-    private readonly Column<int> _offsets;
-    private readonly Column<byte> _entryCohort;
-    private readonly Column<int> _entryCompletions;
-    private readonly Column<int> _entryRaters;
-    private readonly Column<float> _entryMean;
+    readonly Column<long> _ids;
+
+    readonly Column<int> _globalCompletions;
+    readonly Column<int> _globalRaters;
+    readonly Column<float> _globalMean;
+
+    readonly Column<int> _offsets;
+    readonly Column<byte> _entryCohort;
+    readonly Column<int> _entryCompletions;
+    readonly Column<int> _entryRaters;
+    readonly Column<float> _entryMean;
     internal ReaderCohortIndex(
         Column<long> ids, Column<int> globalCompletions, Column<int> globalRaters, Column<float> globalMean, Column<int> offsets,
         Column<byte> entryCohort, Column<int> entryCompletions, Column<int> entryRaters, Column<float> entryMean,
@@ -116,7 +115,7 @@ public sealed class ReaderCohortIndex {
             : null;
     }
 
-    private static bool Valid(ReadOnlySpan<long> ids, ReadOnlySpan<int> offsets, ReadOnlySpan<byte> cohorts, int cohortCount) {
+    static bool Valid(ReadOnlySpan<long> ids, ReadOnlySpan<int> offsets, ReadOnlySpan<byte> cohorts, int cohortCount) {
         for (var i = 1; i < ids.Length; i++)
             if (ids[i] <= ids[i - 1]) return false;
         if (offsets[0] != 0) return false;

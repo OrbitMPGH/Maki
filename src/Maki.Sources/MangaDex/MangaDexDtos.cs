@@ -18,7 +18,7 @@ internal class MdEntityResponse<T> {
 
 internal class MdManga {
     [JsonPropertyName("id")]
-    public string Id { get; set; } = string.Empty;
+    public string Id { get; set; } = "";
     [JsonPropertyName("attributes")]
     public MdMangaAttributes Attributes { get; set; } = new();
     [JsonPropertyName("relationships")]
@@ -40,9 +40,9 @@ internal class MdMangaAttributes {
 
 internal class MdRelationship {
     [JsonPropertyName("id")]
-    public string Id { get; set; } = string.Empty;
+    public string Id { get; set; } = "";
     [JsonPropertyName("type")]
-    public string Type { get; set; } = string.Empty;
+    public string Type { get; set; } = "";
     [JsonPropertyName("attributes")]
     public MdRelationshipAttributes? Attributes { get; set; }
 }
@@ -58,7 +58,7 @@ internal class MdRelationshipAttributes {
 
 internal class MdChapter {
     [JsonPropertyName("id")]
-    public string Id { get; set; } = string.Empty;
+    public string Id { get; set; } = "";
     [JsonPropertyName("attributes")]
     public MdChapterAttributes Attributes { get; set; } = new();
     [JsonPropertyName("relationships")]
@@ -86,14 +86,14 @@ internal class MdChapterAttributes {
 
 internal class MdAtHomeResponse {
     [JsonPropertyName("baseUrl")]
-    public string BaseUrl { get; set; } = string.Empty;
+    public string BaseUrl { get; set; } = "";
     [JsonPropertyName("chapter")]
     public MdAtHomeChapter Chapter { get; set; } = new();
 }
 
 internal class MdAtHomeChapter {
     [JsonPropertyName("hash")]
-    public string Hash { get; set; } = string.Empty;
+    public string Hash { get; set; } = "";
     [JsonPropertyName("data")]
     public List<string> Data { get; set; } = [];
 }

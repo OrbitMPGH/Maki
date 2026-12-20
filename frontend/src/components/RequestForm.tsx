@@ -1,5 +1,7 @@
+import { onVal } from '@/lib/events'
+import { DefBtn } from '@/components/ui/Text'
 import { Button, Group, NumberInput, Stack, Text, Textarea } from '@mantine/core'
-import { IconSend } from '../lib/icons'
+import { IconSend } from '@/lib/icons'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { FormEvent } from 'react'
 import { ModalFooter } from './ui/ModalShell'
@@ -33,14 +35,14 @@ export function RequestForm({ chapterStart, chapterEnd, note, onChapterStart, on
       </Group>
       <Textarea
         label={t`Note (optional)`} placeholder={t`Anything the admin should know`} value={note}
-        onChange={(e) => onNote(e.currentTarget.value)} maxLength={1000} autosize minRows={2} maxRows={4}
+        onChange={onVal(onNote)} maxLength={1000} autosize minRows={2} maxRows={4}
       />
       {onCancel ? (
         <ModalFooter>
-          <Button variant="default" onClick={onCancel}><Trans>Cancel</Trans></Button>
-          <Button type="submit" leftSection={<IconSend size={16} />} loading={pending} disabled={backwards}> {buttonLabel} </Button>
+          <DefBtn onClick={onCancel}><Trans>Cancel</Trans></DefBtn>
+          <Button type="submit" leftSection={<IconSend />} loading={pending} disabled={backwards}> {buttonLabel} </Button>
         </ModalFooter>
-      ) : (<Group grow={dense}><Button type="submit" leftSection={<IconSend size={16} />} loading={pending} disabled={backwards}> {buttonLabel} </Button></Group>)}
+      ) : (<Group grow={dense}><Button type="submit" leftSection={<IconSend />} loading={pending} disabled={backwards}> {buttonLabel} </Button></Group>)}
     </Stack>
   )
 }

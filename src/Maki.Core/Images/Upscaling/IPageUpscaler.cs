@@ -16,8 +16,8 @@ public sealed record DecodedPage(Raster? Source, string? SkipReason) : IDisposab
 }
 
 public readonly struct UpscaleSource {
-    private readonly Raster? _managed;
-    private readonly NativeRaster? _native;
+    readonly Raster? _managed;
+    readonly NativeRaster? _native;
     public UpscaleSource(Raster managed) => _managed = managed;
     public UpscaleSource(NativeRaster native) => _native = native;
     public static implicit operator UpscaleSource(Raster managed) => new(managed);
@@ -53,7 +53,7 @@ public sealed record UpscaleRun {
     public bool Quiet { get; init; }
     public DecodedPage? Decoded { get; init; }
     public bool NarrowNow => Narrow && !Widen.IsCancellationRequested;
-    public static int NarrowWorkers(int threads) => Math.Max(1, threads / 2);
+    public static int NarrowWorkers(int threads) => Max(1, threads / 2);
 }
 
 public sealed class PendingUpscale(Func<CancellationToken, Task<UpscaleResult>> finish) {

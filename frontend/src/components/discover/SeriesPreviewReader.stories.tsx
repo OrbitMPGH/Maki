@@ -1,9 +1,7 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, waitFor } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
-import { api, cover, getFail, getJson } from '../../../.storybook/mocks/api'
-import { discoverPage, previewFailed, previewFetching, previewReady } from '../../../.storybook/mocks/discover'
-import { bodyOf, clickBtn, clickText, isChecked, seeRole, seeText } from '../../../.storybook/storyHelpers'
+import { api, cover, getFail, getJson } from '@sb/mocks/api'
+import { discoverPage, previewFailed, previewFetching, previewReady } from '@sb/mocks/discover'
+import { mswStory, bodyOf, called, clickBtn, clickText, fn, isChecked, seeRole, seeText, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { SeriesPreviewReader } from './SeriesPreviewReader'
 
 const meta = {
@@ -20,7 +18,7 @@ export const Ready: Story = {
     await seeRole(b, 'button', 'Close preview')
     await isChecked(b, 'radio', 'Paged')
     await clickBtn(b, userEvent, 'Close preview')
-    await waitFor(() => expect(args.onClose).toHaveBeenCalled())
+    await called(args.onClose)
   },
 }
 export const ScrollMode: Story = {
@@ -30,8 +28,8 @@ export const StillFetching: Story = {
   parameters: { msw: discoverPage(previewMsw(previewFetching)) },
   play: async ({ canvasElement }) => { const b = bodyOf(canvasElement); await seeRole(b, 'button', 'Close preview'); await seeText(b, 'Fetching, 3 of 8 pages') },
 }
-export const Expired: Story = { parameters: { msw: discoverPage(getFail('/preview/:id', 404, 'That preview has expired')) } }
-export const NoSource: Story = { parameters: { msw: discoverPage(previewMsw(previewFailed)) } }
+export const Expired = mswStory(discoverPage(getFail('/preview/:id', 404, 'That preview has expired')))
+export const NoSource = mswStory(discoverPage(previewMsw(previewFailed)))
 export const ClaimedByReadingProfile: Story = {
   args: { seriesType: 'manhwa' },
   parameters: { msw: discoverPage(getJson('/readingprofiles', [{ id: 1, name: 'Webtoon', seriesTypes: ['manhwa'], prefs: { mode: 'vertical' } }]), previewMsw(previewReady)) },

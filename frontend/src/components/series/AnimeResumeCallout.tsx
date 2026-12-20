@@ -1,9 +1,10 @@
+import { Hint, XsBtn } from '@/components/ui/Text'
 import { useState } from 'react'
-import { Button, NumberInput, Stack, Text } from '@mantine/core'
+import { Button, NumberInput, Stack } from '@mantine/core'
 import { Link } from 'react-router-dom'
 import { Trans, useLingui } from '@lingui/react/macro'
-import type { AnimeResume, SeriesAnimeResume } from '../../api/animeResume'
-import { IconDeviceTv } from '../../lib/icons'
+import type { AnimeResume, SeriesAnimeResume } from '@/api/animeResume'
+import { IconDeviceTv } from '@/lib/icons'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { Callout } from '../ui/Callout'
 
@@ -45,7 +46,7 @@ export function AnimeResumeCallout({ resume, variant, onMarkWatched, onRead, onD
             <Trans>Mark ch. 1 to {coveredTo} watched</Trans>
           </Button>
         )}
-        <Button size="xs" variant="default" onClick={onRead} loading={pending === 'read'} disabled={!!pending && pending !== 'read'}><Trans>Read ch. {resumeAt}</Trans></Button>
+        <XsBtn onClick={onRead} loading={pending === 'read'} disabled={!!pending && pending !== 'read'}><Trans>Read ch. {resumeAt}</Trans></XsBtn>
         <Button size="xs" variant="subtle" color="var(--neutral)" onClick={onDismiss} disabled={!!pending}><Trans>Not this anime?</Trans></Button>
       </>
     ) : inLibrarySeriesId != null ? (<Button component={Link} to={`/series/${inLibrarySeriesId}`} size="xs" variant="subtle" color="var(--anime)"><Trans>Open series</Trans></Button>) : undefined
@@ -59,12 +60,12 @@ export function AnimeResumeCallout({ resume, variant, onMarkWatched, onRead, onD
         >
           <Stack gap="sm">
             <NumberInput label={t`Last chapter to mark watched`} value={rangeEnd} onChange={setRangeEnd} min={1} max={nextTo ?? coveredTo} />
-            <Text size="xs" c="var(--ink-3)">
+            <Hint>
               <Trans>
                 Watched chapters don't count toward your reading stats. If you have a connected
                 tracker, this moves the manga entry there to the same chapter.
               </Trans>
-            </Text>
+            </Hint>
           </Stack>
         </ConfirmDialog>
       )}

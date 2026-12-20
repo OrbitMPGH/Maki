@@ -4,9 +4,9 @@ public enum ImportListSkipReason { Unmatched = 0, Removed = 1, Ignored = 2, Adde
 public class ImportListSkip : IUserOwned {
     public int Id { get; set; }
     public int UserId { get; set; }
-    public string Service { get; set; } = string.Empty;
-    public string RemoteId { get; set; } = string.Empty;
-    public string Title { get; set; } = string.Empty;
+    public string Service { get; set; } = "";
+    public string RemoteId { get; set; } = "";
+    public string Title { get; set; } = "";
     public ImportListSkipReason Reason { get; set; }
     public int? MangaBakaId { get; set; }
     public DateTime CreatedAt { get; set; }

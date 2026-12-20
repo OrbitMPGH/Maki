@@ -1,6 +1,5 @@
 namespace Maki.Api.Services;
 
-// Author null = anonymous; Tags are localization keys (cached across callers). Score is 0-10; Date is yyyy-MM-dd when parsed.
 public record MangaReview(
     string? Author, double? Score, string Text, string? Url, string? Date,
     IReadOnlyList<string> Tags, string Source = ReviewSource.MyAnimeList, string? Title = null, int? Likes = null);
@@ -11,13 +10,12 @@ public static class ReviewSource {
     public const string Kitsu = "kitsu";
 }
 
-// LRU+TTL cache of successful review fetches; failures are never cached.
 internal sealed class ReviewCache<TKey>(TimeSpan ttl, int maxEntries = ReviewCache<TKey>.DefaultMaxEntries, TimeProvider? time = null) where TKey : notnull {
     internal const int DefaultMaxEntries = 128;
-    private readonly Lock _lock = new();
-    private readonly TimeProvider _time = time ?? TimeProvider.System;
-    private readonly Dictionary<TKey, (DateTimeOffset At, IReadOnlyList<MangaReview> Reviews, LinkedListNode<TKey> Node)> _entries = new();
-    private readonly LinkedList<TKey> _order = [];
+    readonly Lock _lock = new();
+    readonly TimeProvider _time = time ?? TimeProvider.System;
+    readonly Dictionary<TKey, (DateTimeOffset At, IReadOnlyList<MangaReview> Reviews, LinkedListNode<TKey> Node)> _entries = new();
+    readonly LinkedList<TKey> _order = [];
     internal int Count { get { lock (_lock) return _entries.Count; } }
     public async Task<IReadOnlyList<MangaReview>?> GetOrFetchAsync(TKey key, Func<Task<IReadOnlyList<MangaReview>?>> fetch) {
         if (TryGet(key, out var cached)) return cached;
@@ -61,7 +59,7 @@ internal sealed class ReviewCache<TKey>(TimeSpan ttl, int maxEntries = ReviewCac
     }
 
     public int DropExpired() { lock (_lock) return DropExpiredLocked(_time.GetUtcNow()); }
-    private int DropExpiredLocked(DateTimeOffset now) {
+    int DropExpiredLocked(DateTimeOffset now) {
         if (_entries.Count == 0) return 0;
         List<TKey>? expired = null;
         foreach (var (key, value) in _entries)

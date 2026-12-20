@@ -5,21 +5,21 @@ namespace Maki.Sources.Suwayomi;
 public sealed class SuwayomiGraphQlException(string message, IReadOnlyList<string> messages) : SourceErrorException(message) {
     public IReadOnlyList<string> Messages { get; } = messages;
     public bool IsUndefinedField(string field) =>
-        Messages.Any(m => m.Contains(field, StringComparison.Ordinal) &&
-            (m.Contains("undefined", StringComparison.OrdinalIgnoreCase) || m.Contains("Validation", StringComparison.OrdinalIgnoreCase)));
+        Messages.Any(m => m.Contains(field, Ordinal) &&
+            (m.Contains("undefined", OrdinalIgnoreCase) || m.Contains("Validation", OrdinalIgnoreCase)));
 }
 
 internal static class SuwayomiGraphQl {
     public static readonly HttpRequestOptionsKey<bool> SkipAuth = new("Maki.Suwayomi.SkipAuth");
     public const string UnauthorizedMarker = "Unauthorized";
-    private static readonly TimeSpan BodyTimeout = TimeSpan.FromSeconds(60);
+    static readonly TimeSpan BodyTimeout = Secs(60);
     public static async Task<JsonElement> PostAsync(
         HttpClient client, Uri endpoint, string operationName, string query, object? variables,
         CancellationToken ct, bool skipAuth = false, bool skipLimit = false) {
         var body = new JsonObject {
             ["operationName"] = operationName, ["query"] = query,
             ["variables"] = variables is null ? new JsonObject() : JsonSerializer.SerializeToNode(variables)};
-        // StringContent is re-readable so the auth handler can replay after token renewal.
+
         using var request = new HttpRequestMessage(HttpMethod.Post, endpoint) { Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json") };
         if (skipAuth) request.Options.Set(SkipAuth, true);
         if (skipLimit) request.Options.Set(RateLimitingHandler.Skip, true);
@@ -35,13 +35,13 @@ internal static class SuwayomiGraphQl {
         if (errors.Count > 0) {
             if (errors.Any(IsUnauthorized))
                 throw new HttpRequestException($"Suwayomi refused the credentials for {operationName}", null, HttpStatusCode.Unauthorized);
-            if (errors.Any(m => m.Contains("HTTP error 429", StringComparison.OrdinalIgnoreCase)))
+            if (errors.Any(m => m.Contains("HTTP error 429", OrdinalIgnoreCase)))
                 throw new RateLimitException($"Rate limited by the site behind Suwayomi ({operationName})");
-            if (errors.Any(m => m.Contains("HTTP error 404", StringComparison.OrdinalIgnoreCase)))
+            if (errors.Any(m => m.Contains("HTTP error 404", OrdinalIgnoreCase)))
                 throw new HttpRequestException($"The site behind Suwayomi answered 404 to {operationName}", null, HttpStatusCode.NotFound);
             throw new SuwayomiGraphQlException($"Suwayomi: {string.Join("; ", errors)}", errors);
         }
-        return JsonRead.Obj(root, "data")
+        return root.Obj("data")
             ?? throw new InvalidOperationException($"Suwayomi answered {operationName} without a data object");
     }
 
@@ -55,7 +55,7 @@ internal static class SuwayomiGraphQl {
     }
 
     public static bool IsUnauthorizedBody(string text) {
-        if (!text.Contains(UnauthorizedMarker, StringComparison.OrdinalIgnoreCase)) return false;
+        if (!text.Contains(UnauthorizedMarker, OrdinalIgnoreCase)) return false;
         try {
             using var doc = JsonDocument.Parse(text);
             return ErrorMessages(doc.RootElement).Any(IsUnauthorized);
@@ -64,25 +64,25 @@ internal static class SuwayomiGraphQl {
 
     internal static bool IsUnauthorized(string message) {
         var text = message.Trim();
-        if (text.StartsWith("Exception while fetching data", StringComparison.Ordinal) &&
-            text.LastIndexOf(" : ", StringComparison.Ordinal) is var at and >= 0)
+        if (text.StartsWith("Exception while fetching data", Ordinal) &&
+            text.LastIndexOf(" : ", Ordinal) is var at and >= 0)
             text = text[(at + 3)..];
-        return text.Trim().TrimEnd('.').Equals(UnauthorizedMarker, StringComparison.OrdinalIgnoreCase);
+        return text.Trim().TrimEnd('.').Equals(UnauthorizedMarker, OrdinalIgnoreCase);
     }
 
-    private static List<string> ErrorMessages(JsonElement root) =>
-        JsonRead.Arr(root, "errors") is not { } errors ? []
-        : [.. errors.EnumerateArray().Select(e => JsonRead.Str(e, "message") is { } s && !string.IsNullOrWhiteSpace(s) ? s : "an error without a message")];
+    static List<string> ErrorMessages(JsonElement root) =>
+        root.Arr("errors") is not { } errors ? []
+        : [.. errors.EnumerateArray().Select(e => e.Str("message") is { } s && !Blank(s) ? s : "an error without a message")];
     public static string? LongString(JsonElement parent, string name) =>
         parent.TryGetProperty(name, out var v)
             ? v.ValueKind switch {
                 JsonValueKind.String => v.GetString(),
-                JsonValueKind.Number => v.GetInt64().ToString(CultureInfo.InvariantCulture),
+                JsonValueKind.Number => v.GetInt64().ToString(Inv),
                 _ => null
             }
             : null;
-    public static long Long(JsonElement parent, string name) => JsonRead.Long(parent, name) ?? 0;
+    public static long Long(JsonElement parent, string name) => parent.Long(name) ?? 0;
     public static int Int(JsonElement parent, string name) =>
         parent.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetInt32() : 0;
-    public static string? String(JsonElement parent, string name) => JsonRead.Str(parent, name);
+    public static string? String(JsonElement parent, string name) => parent.Str(name);
 }

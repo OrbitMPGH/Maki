@@ -3,21 +3,21 @@ import { useNavigate } from 'react-router-dom'
 import {
   IconAffiliate, IconBookmark, IconBookmarkFilled, IconCheck, IconFeather, IconHeartFilled, IconPlus, IconIntersect, IconStarFilled,
   IconUsers,
-} from '../../lib/icons'
-import type { Icon } from '../../lib/icons'
-import { useLibraryCoverLookup, type RecommendationItem } from '../../api/hooks'
-import { formatFixedDecimal } from '../../format'
+} from '@/lib/icons'
+import type { Icon } from '@/lib/icons'
+import { useLibraryCoverLookup, type RecommendationItem } from '@/api/hooks'
+import { formatFixedDecimal } from '@/format'
 import { Rail } from './Rail'
 import { ScoreInline } from './ScoreInline'
 import { LightBadge } from '../series/lightMantine'
 import { seriesStatusGlyph, seriesStatusVisual, statusColor, statusOnColor } from './status'
-import { recommendationCoverProps, smallCoverUrl } from '../../lib/coverSrcSet'
-import { thumbHashStyle } from '../../lib/thumbhash'
-import { fadeInImage } from '../../lib/useImageReveal'
-import { useLabel } from '../../i18n-context'
-import type { ShortlistSource } from '../../api/shortlist'
+import { recommendationCoverProps, smallCoverUrl } from '@/lib/coverSrcSet'
+import { thumbHashStyle } from '@/lib/thumbhash'
+import { fadeInImage } from '@/lib/useImageReveal'
+import { useLabel } from '@/i18n-context'
+import type { ShortlistSource } from '@/api/shortlist'
 import { useShortlistToggle } from '../discover/shortlistActions'
-import { useSeenCard } from '../../api/discoverWeekly'
+import { useSeenCard } from '@/api/discoverWeekly'
 import { t as now } from '@lingui/core/macro'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { Thumb } from './Thumb'
@@ -85,7 +85,7 @@ function CardSaveButton({ title, saved, onToggle }: { title: string; saved: bool
       type="button" className="discover-card-save" aria-pressed={saved} aria-label={saved ? t`Remove ${title} from your shortlist` : t`Shortlist ${title}`}
       data-tip={saved ? t`Remove from shortlist` : t`Shortlist`} onClick={onToggle}
     >
-      {saved ? <IconBookmarkFilled size={16} /> : <IconBookmark size={16} />}
+      {saved ? <IconBookmarkFilled /> : <IconBookmark />}
     </button>
   )
 }
@@ -131,9 +131,9 @@ export const RecommendationCard = memo(function RecommendationCard({ item, inLib
         })()}
         <div className="cover-scrim" />
         {item.rating != null && <RatingChip rating={item.rating} />}
-        {owned ? (<span className="discover-corner" data-owned="true" data-tip={t`In library`} aria-hidden="true"><IconCheck size={16} /></span>) : saved ? (
-          <span className="discover-corner" data-saved="true" data-tip={t`On your shortlist`} aria-hidden="true"><IconBookmarkFilled size={16} /></span>
-        ) : (<span className="discover-corner" data-add="true" data-tip={t`View and add`} aria-hidden="true"><IconPlus size={16} /></span>)}
+        {owned ? (<span className="discover-corner" data-owned="true" data-tip={t`In library`} aria-hidden="true"><IconCheck /></span>) : saved ? (
+          <span className="discover-corner" data-saved="true" data-tip={t`On your shortlist`} aria-hidden="true"><IconBookmarkFilled /></span>
+        ) : (<span className="discover-corner" data-add="true" data-tip={t`View and add`} aria-hidden="true"><IconPlus /></span>)}
         <div className="discover-meta">
           {reason && (<span className="discover-reason" title={reason}> {reason} </span>)}
           <span className="cover-title" title={item.title}> {item.title} </span>
@@ -181,7 +181,7 @@ export const RecommendationRow = memo(function RecommendationRow({ item, inLibra
           type="button" className="row-shortlist" aria-pressed={saved} aria-label={saved ? t`Remove ${title} from your shortlist` : t`Shortlist ${title}`}
           data-tip={saved ? t`Remove from shortlist` : t`Shortlist`} onClick={toggle}
         >
-          {saved ? <IconBookmarkFilled size={16} /> : <IconBookmark size={16} />}
+          {saved ? <IconBookmarkFilled /> : <IconBookmark />}
         </button>
       )}
     </div>
@@ -278,9 +278,9 @@ export const EngineCard = memo(function EngineCard({ item, inLibrarySeriesId, on
         })()}
         <div className="cover-scrim" />
         {item.rating != null && <RatingChip rating={item.rating} />}
-        {owned ? (<span className="discover-corner" data-owned="true" data-tip={t`In library`} aria-hidden="true"><IconCheck size={16} /></span>) : saved ? (
-          <span className="discover-corner" data-saved="true" data-tip={t`On your shortlist`} aria-hidden="true"><IconBookmarkFilled size={16} /></span>
-        ) : (<span className="discover-corner" data-add="true" data-tip={t`View and add`} aria-hidden="true"><IconPlus size={16} /></span>)}
+        {owned ? (<span className="discover-corner" data-owned="true" data-tip={t`In library`} aria-hidden="true"><IconCheck /></span>) : saved ? (
+          <span className="discover-corner" data-saved="true" data-tip={t`On your shortlist`} aria-hidden="true"><IconBookmarkFilled /></span>
+        ) : (<span className="discover-corner" data-add="true" data-tip={t`View and add`} aria-hidden="true"><IconPlus /></span>)}
         <div className="discover-meta"> <span className="cover-title" title={item.title}> {item.title} </span> <DiscoverSub item={item} /> </div>
       </div>
       {reasonInRail ? (

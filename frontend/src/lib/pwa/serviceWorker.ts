@@ -1,4 +1,4 @@
-import { SW_URL, type PageToWorker } from '../../pwa/contract'
+import { SW_URL, type PageToWorker } from '@/pwa/contract'
 
 export function pwaSupported(): boolean {
   try { return window.isSecureContext && 'serviceWorker' in navigator && 'caches' in window } catch { return false }

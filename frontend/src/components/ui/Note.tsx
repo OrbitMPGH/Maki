@@ -1,6 +1,6 @@
 import type { CSSProperties, ReactNode } from 'react'
 import { ActionIcon } from '@mantine/core'
-import { IconAlertOctagon, IconAlertTriangle, IconCheck, IconInfoCircle, IconX, type Icon } from '../../lib/icons'
+import { IconAlertOctagon, IconAlertTriangle, IconCheck, IconInfoCircle, IconX, type Icon } from '@/lib/icons'
 
 export type NoteTone = 'warn' | 'info' | 'danger' | 'ok' | 'neutral'
 const NOTE_ICONS: Record<NoteTone, Icon> = { warn: IconAlertTriangle, info: IconInfoCircle, danger: IconAlertOctagon, ok: IconCheck, neutral: IconInfoCircle }
@@ -11,7 +11,7 @@ export function Note({ tone = 'warn', icon, action, closeLabel, onClose, role, m
 }) {
   const NoteIcon = icon ?? NOTE_ICONS[tone]
   const style: CSSProperties | undefined = mt || mb ? { marginTop: mt ? 'var(--mantine-spacing-md)' : undefined, marginBottom: mb ? 'var(--mantine-spacing-lg)' : undefined } : undefined
-  const close = closeLabel && onClose && (<ActionIcon variant="subtle" color="var(--ink-3)" size="sm" aria-label={closeLabel} onClick={onClose}> <IconX size={16} /> </ActionIcon>)
+  const close = closeLabel && onClose && (<ActionIcon variant="subtle" color="var(--ink-3)" size="sm" aria-label={closeLabel} onClick={onClose}> <IconX /> </ActionIcon>)
   return (
     <div className="note" data-tone={tone} role={role ?? (tone === 'danger' || tone === 'warn' ? 'status' : undefined)} style={style}>
       <NoteIcon size={16} className="note-icon" aria-hidden />

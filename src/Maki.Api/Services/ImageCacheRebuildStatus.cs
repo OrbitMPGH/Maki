@@ -7,19 +7,19 @@ public record ImageCacheRebuildSnapshot(
     int ThumbnailsCleared, DateTime? StartedAt, DateTime? FinishedAt, string? LastError);
 
 public class ImageCacheRebuildStatus {
-    private readonly object _gate = new();
-    private bool _running;
-    private string _phase = "idle";
-    private bool _force;
-    private int _processed;
-    private int _total;
-    private int _downloaded;
-    private int _failed;
-    private int _skipped;
-    private int _thumbnailsCleared;
-    private DateTime? _startedAt;
-    private DateTime? _finishedAt;
-    private string? _lastError;
+    readonly object _gate = new();
+    bool _running;
+    string _phase = "idle";
+    bool _force;
+    int _processed;
+    int _total;
+    int _downloaded;
+    int _failed;
+    int _skipped;
+    int _thumbnailsCleared;
+    DateTime? _startedAt;
+    DateTime? _finishedAt;
+    string? _lastError;
     public bool Running {
         get {
             lock (_gate) return _running;
@@ -38,7 +38,7 @@ public class ImageCacheRebuildStatus {
             _failed = 0;
             _skipped = 0;
             _thumbnailsCleared = 0;
-            _startedAt = DateTime.UtcNow;
+            _startedAt = UtcNow;
             _finishedAt = null;
             _lastError = null;
             return true;
@@ -70,22 +70,22 @@ public class ImageCacheRebuildStatus {
         lock (_gate) {
             _running = false;
             _phase = "idle";
-            _finishedAt = DateTime.UtcNow;
+            _finishedAt = UtcNow;
             _lastError = error;
         }
     }
 
-    private static readonly TimeSpan UsageTtl = TimeSpan.FromSeconds(30);
-    private ImageCacheUsage? _usage;
-    private DateTime _usageAt;
+    static readonly TimeSpan UsageTtl = Secs(30);
+    ImageCacheUsage? _usage;
+    DateTime _usageAt;
     public ImageCacheUsage? CachedUsage() {
-        lock (_gate) return _usage is not null && DateTime.UtcNow - _usageAt < UsageTtl ? _usage : null;
+        lock (_gate) return _usage is not null && UtcNow - _usageAt < UsageTtl ? _usage : null;
     }
 
     public void CacheUsage(ImageCacheUsage usage) {
         lock (_gate) {
             _usage = usage;
-            _usageAt = DateTime.UtcNow;
+            _usageAt = UtcNow;
         }
     }
 

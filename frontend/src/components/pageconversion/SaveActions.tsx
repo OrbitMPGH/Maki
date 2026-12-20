@@ -1,12 +1,13 @@
+import { DefBtn } from '@/components/ui/Text'
 import { useState } from 'react'
 import { Button, Group, Text } from '@mantine/core'
-import { okToast } from '../../lib/toast'
+import { okToast } from '@/lib/toast'
 import { Trans } from '@lingui/react/macro'
 import { t as now } from '@lingui/core/macro'
 import {
   colourTargetOf, sameTarget, usePausePageConversion, useSavePageConversionPlan, useStartPageConversion, type PageConversionRule,
   type PageConversionSettings, type PageConversionStatus,
-} from '../../api/pageConversion'
+} from '@/api/pageConversion'
 import { sameRules, toRuleDtos } from './ruleTemplates'
 import { FormModal } from '../FormModal'
 
@@ -59,8 +60,8 @@ export function SaveActions({ value, rules, changed, status, onDone }:  { value:
         </span>
         {value.format && (<Button loading={busy && asking === null} disabled={busy} onClick={() => request('start')}><Trans>Save and start</Trans></Button>)}
       </Group>
-      <FormModal opened={asking !== null} onClose={() => setAsking(null)} centered title={<Trans>Pause the running pass?</Trans>} gap={false} actions={<><Button variant="default" onClick={() => setAsking(null)}><Trans>Cancel</Trans></Button>
-          <Button variant="default" loading={busy} onClick={() => asking && void run(asking, 'pause')}><Trans>Save and pause</Trans></Button>
+      <FormModal opened={asking !== null} onClose={() => setAsking(null)} centered title={<Trans>Pause the running pass?</Trans>} gap={false} actions={<><DefBtn onClick={() => setAsking(null)}><Trans>Cancel</Trans></DefBtn>
+          <DefBtn loading={busy} onClick={() => asking && void run(asking, 'pause')}><Trans>Save and pause</Trans></DefBtn>
           {value.format && (<Button loading={busy} onClick={() => asking && void run(asking, 'restart')}><Trans>Restart</Trans></Button>)}</>}>
         <Text size="sm">
           {value.format ? (

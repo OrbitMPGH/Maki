@@ -1,4 +1,5 @@
-using Microsoft.EntityFrameworkCore.Infrastructure; using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 namespace Maki.Api.Tests;
 public class MultiUserMigrationTests(MultiUserMigrationTests.PopulatedUpgradeFixture upgraded) : IClassFixture<MultiUserMigrationTests.PopulatedUpgradeFixture>, IDisposable {
     private const string PreMultiUser = "20260726190323_AddChapterFileDateAddedIndex";
@@ -61,43 +62,67 @@ public class MultiUserMigrationTests(MultiUserMigrationTests.PopulatedUpgradeFix
             VALUES ('anilist', 'token-value', 'reader');
             """);
     }
-    [Fact] public void A_series_already_read_starts_as_Reading_after_the_upgrade() { Assert.Equal(1L, upgraded.Scalar<long>("""SELECT COUNT(*) FROM "UserSeriesStates" WHERE "SeriesId" = 1""")); Assert.Equal(1L, upgraded.Scalar<long>("""SELECT "Status" FROM "UserSeriesStates" WHERE "SeriesId" = 1 AND "UserId" = 1""")); }
+    [Fact] public void A_series_already_read_starts_as_Reading_after_the_upgrade() { Equal(1L, upgraded.Scalar<long>("""SELECT COUNT(*) FROM "UserSeriesStates" WHERE "SeriesId" = 1""")); Equal(1L, upgraded.Scalar<long>("""SELECT "Status" FROM "UserSeriesStates" WHERE "SeriesId" = 1 AND "UserId" = 1""")); }
     [Fact] public void ReadingStateKeepsAllThreeInterlockingIndexesAfterTheUpgrade() {
         foreach (var name in new[] { "IX_ReadingStates_UserSeries", "IX_ReadingStates_NativeSeries", "IX_ReadingStates_UserId_KavitaSeriesId", }) {
-            Assert.Equal(1, upgraded.Scalar<long>($"SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name = '{name}';"));
+            Equal(1, upgraded.Scalar<long>($"SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name = '{name}';"));
         }
-        Assert.Contains("\"SeriesId\" IS NOT NULL AND \"KavitaSeriesId\" IS NULL", upgraded.Scalar<string>("""SELECT "sql" FROM sqlite_master WHERE name = 'IX_ReadingStates_NativeSeries';"""));
+        Contains("\"SeriesId\" IS NOT NULL AND \"KavitaSeriesId\" IS NULL", upgraded.Scalar<string>("""SELECT "sql" FROM sqlite_master WHERE name = 'IX_ReadingStates_NativeSeries';"""));
     }
     [Fact] public void GamificationTablesArriveOnAPopulatedUpgrade() {
         foreach (var table in new[] { "UserAchievements", "ReadingGoals" }) {
-            Assert.Equal(1, upgraded.Scalar<long>($"SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = '{table}';"));
+            Equal(1, upgraded.Scalar<long>($"SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = '{table}';"));
         }
         foreach (var index in new[] { "IX_UserAchievements_UserId_Key_Tier", "IX_ReadingGoals_UserId_Period_Metric", }) {
-            Assert.Contains("UNIQUE", upgraded.Scalar<string>($"""SELECT "sql" FROM sqlite_master WHERE name = '{index}';"""));
+            Contains("UNIQUE", upgraded.Scalar<string>($"""SELECT "sql" FROM sqlite_master WHERE name = '{index}';"""));
         }
-        Assert.Equal(0, upgraded.Scalar<long>("SELECT COUNT(*) FROM UserAchievements;"));
+        Equal(0, upgraded.Scalar<long>("SELECT COUNT(*) FROM UserAchievements;"));
     }
-    [Fact] public void MigratesAnEmptyDatabaseToHead() { TestMigrations.CloneAt(_connection); Assert.Equal(1, Scalar<long>("""SELECT COUNT(*) FROM "AspNetUsers";""")); }
+    [Fact] public void MigratesAnEmptyDatabaseToHead() { TestMigrations.CloneAt(_connection); Equal(1, Scalar<long>("""SELECT COUNT(*) FROM "AspNetUsers";""")); }
     [Fact] public void PlaceholderAdminIsUserOneAndUnclaimed() {
         using var db = upgraded.NewContext();
-        var admin = Assert.Single(db.Users.ToList()); Assert.Equal(1, admin.Id); Assert.True(admin.PendingSetup); Assert.Null(admin.PasswordHash); Assert.False(admin.Disabled); Assert.True(admin.AllRootFolders);
-        Assert.True(admin.Permissions.Grants(MakiPermission.Admin)); Assert.False(string.IsNullOrWhiteSpace(admin.SecurityStamp)); Assert.False(string.IsNullOrWhiteSpace(admin.ConcurrencyStamp)); Assert.True(admin.LockoutEnabled);
-        Assert.Equal(0, admin.AccessFailedCount);
+        var admin = Single(db.Users.ToList());
+        Equal(1, admin.Id);
+        True(admin.PendingSetup);
+        Null(admin.PasswordHash);
+        False(admin.Disabled);
+        True(admin.AllRootFolders);
+        True(admin.Permissions.Grants(MakiPermission.Admin));
+        False(string.IsNullOrWhiteSpace(admin.SecurityStamp));
+        False(string.IsNullOrWhiteSpace(admin.ConcurrencyStamp));
+        True(admin.LockoutEnabled);
+        Equal(0, admin.AccessFailedCount);
     }
-    [Fact] public void PlaceholderAdminInheritsTheExistingContentRatingSetting() { using var db = upgraded.NewContext(); Assert.Equal("suggestive", db.Users.Single().MaxContentRating); }
-    [Fact] public void PlaceholderAdminFallsBackToTheDefaultRatingWhenNoneWasSet() { MigrateTo(PreMultiUser); Exec("""INSERT INTO "RootFolders" ("Id", "Path") VALUES (1, '/manga');"""); MigrateToHead(); using var db = NewContext(); Assert.Equal("erotica", db.Users.Single().MaxContentRating); }
+    [Fact] public void PlaceholderAdminInheritsTheExistingContentRatingSetting() { using var db = upgraded.NewContext(); Equal("suggestive", db.Users.Single().MaxContentRating); }
+    [Fact] public void PlaceholderAdminFallsBackToTheDefaultRatingWhenNoneWasSet() { MigrateTo(PreMultiUser); Exec("""INSERT INTO "RootFolders" ("Id", "Path") VALUES (1, '/manga');"""); MigrateToHead(); using var db = NewContext(); Equal("erotica", db.Users.Single().MaxContentRating); }
     [Fact] public void ExistingLibraryDataSurvivesTheUpgrade() {
         using var db = upgraded.NewContext();
-        var series = Assert.Single(db.Series.ToList()); Assert.Equal("Berserk", series.Title); Assert.Equal(["Action"], series.Genres); var state = Assert.Single(db.UserSeriesStates.ToList()); Assert.Equal(1, state.UserId);
-        Assert.Equal(9, state.Rating); var progress = Assert.Single(db.ChapterProgress.ToList()); Assert.True(progress.Completed); Assert.Equal(19, progress.PageIndex); Assert.Single(db.ReaderBookmarks.ToList());
-        Assert.Single(db.StatsEvents.ToList()); Assert.Single(db.ScrobbleTokens.ToList());
+        var series = Single(db.Series.ToList());
+        Equal("Berserk", series.Title);
+        Equal(["Action"], series.Genres);
+        var state = Single(db.UserSeriesStates.ToList());
+        Equal(1, state.UserId);
+        Equal(9, state.Rating);
+        var progress = Single(db.ChapterProgress.ToList());
+        True(progress.Completed);
+        Equal(19, progress.PageIndex);
+        Single(db.ReaderBookmarks.ToList());
+        Single(db.StatsEvents.ToList());
+        Single(db.ScrobbleTokens.ToList());
     }
-    [Fact] public void DuplicateReadingStateRowsForOneSeriesSurviveTheUpgrade() { using var db = upgraded.NewContext(); var rows = db.ReadingStates.Where(r => r.SeriesId == 1).ToList(); Assert.Equal(2, rows.Count); Assert.Contains(rows, r => r.KavitaSeriesId == 42); Assert.Contains(rows, r => r.KavitaSeriesId is null); }
+    [Fact] public void DuplicateReadingStateRowsForOneSeriesSurviveTheUpgrade() { using var db = upgraded.NewContext(); var rows = db.ReadingStates.Where(r => r.SeriesId == 1).ToList(); Equal(2, rows.Count); Contains(rows, r => r.KavitaSeriesId == 42); Contains(rows, r => r.KavitaSeriesId is null); }
     [Fact] public void ExistingUsersAreSeededWithTheBuiltInReadingProfiles() {
         using var db = upgraded.NewContext();
-        var profiles = db.ReadingProfiles.IgnoreQueryFilters().ToList(); Assert.Equal(3, profiles.Count); Assert.All(profiles, p => Assert.Equal(1, p.UserId)); var webtoon = Assert.Single(profiles, p => p.Name == "Webtoon");
-        Assert.Equal("manhwa,manhua", webtoon.SeriesTypes); var prefs = Maki.Core.Reading.ReaderPrefsSpec.Parse(webtoon.PrefsJson); Assert.Equal(Maki.Core.Reading.ReaderPrefsSpec.ModeVertical, prefs.Mode);
-        Assert.Equal(Maki.Core.Reading.ReaderPrefsSpec.DirectionLtr, prefs.Direction); Assert.Equal(Maki.Core.Reading.ReaderPrefsSpec.FitOriginal, prefs.Fit); Assert.Null(db.Series.IgnoreQueryFilters().Single(s => s.Id == 1).Type);
+        var profiles = db.ReadingProfiles.IgnoreQueryFilters().ToList();
+        Equal(3, profiles.Count);
+        All(profiles, p => Equal(1, p.UserId));
+        var webtoon = Single(profiles, p => p.Name == "Webtoon");
+        Equal("manhwa,manhua", webtoon.SeriesTypes);
+        var prefs = Maki.Core.Reading.ReaderPrefsSpec.Parse(webtoon.PrefsJson);
+        Equal(Maki.Core.Reading.ReaderPrefsSpec.ModeVertical, prefs.Mode);
+        Equal(Maki.Core.Reading.ReaderPrefsSpec.DirectionLtr, prefs.Direction);
+        Equal(Maki.Core.Reading.ReaderPrefsSpec.FitOriginal, prefs.Fit);
+        Null(db.Series.IgnoreQueryFilters().Single(s => s.Id == 1).Type);
     }
     [Fact] public void UserApiKeyHashIsUnique() {
         TestMigrations.CloneAt(_connection);
@@ -105,11 +130,11 @@ public class MultiUserMigrationTests(MultiUserMigrationTests.PopulatedUpgradeFix
             INSERT INTO "UserApiKeys" ("UserId", "Name", "KeyHash", "Prefix", "Scope", "CreatedAt")
             VALUES (1, 'first', 'deadbeef', 'dead', 0, '2026-02-01 00:00:00');
             """);
-        var ex = Assert.Throws<SqliteException>(() => Exec("""
+        var ex = Throws<SqliteException>(() => Exec("""
             INSERT INTO "UserApiKeys" ("UserId", "Name", "KeyHash", "Prefix", "Scope", "CreatedAt")
             VALUES (1, 'second', 'deadbeef', 'dead', 0, '2026-02-01 00:00:00');
             """));
-        Assert.Contains("UNIQUE", ex.Message, StringComparison.OrdinalIgnoreCase);
+        Contains("UNIQUE", ex.Message, OrdinalIgnoreCase);
     }
     public void Dispose() => _connection.Dispose();
 }

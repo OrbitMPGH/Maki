@@ -1,11 +1,9 @@
 import type { ReactNode } from 'react'
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, waitFor } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
 import { Menu } from '@mantine/core'
-import { api, getJson, spyJson } from '../../../.storybook/mocks/api'
-import { noPause, pausedSeriesAndDisk } from '../../../.storybook/mocks/operations/queue'
-import { bodyOf, calledWith, clickBtn, clickRole, noRole, seeRole } from '../../../.storybook/storyHelpers'
+import { api, getJson, spyJson } from '@sb/mocks/api'
+import { noPause, pausedSeriesAndDisk } from '@sb/mocks/operations/queue'
+import { bodyOf, calledWith, clickBtn, clickRole, fn, goneRole, noRole, seeRole, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { SeriesPausedButton, SeriesPauseMenuItem } from './SeriesQueuePause'
 
 const meta = { component: SeriesPausedButton, tags: ['ai-generated'], parameters: { layout: 'padded' }, args: { seriesId: 9 } } satisfies Meta<typeof SeriesPausedButton>
@@ -25,7 +23,7 @@ export const Paused: Story = {
   play: async ({ canvas, userEvent }) => {
     await clickBtn(canvas, userEvent, 'Resume downloads')
     await calledWith(onResume, 9)
-    await waitFor(() => expect(canvas.queryByRole('button', { name: 'Resume downloads' })).toBeNull())
+    await goneRole(canvas, 'button', 'Resume downloads')
   },
 }
 export const Running: Story = {

@@ -3,19 +3,18 @@ namespace Maki.Core.Images;
 public sealed record CreditLinkText(int Id, string? Text, IReadOnlyCollection<string> Titles);
 public sealed record CreditLinkNode(IReadOnlyList<int> Notices, string? Anchor, bool Named);
 
-// Links credit notices belonging to the same release group by TF-IDF cosine similarity over filtered 5-grams.
 public static partial class CreditNoticeLinks {
     public const int GramLength = 5;
     public const double LinkAt = 0.35;
     public const double JoinMean = 0.1;
     public const double NamedJoinMean = 0.2;
-    private const double Kept = 0.1;
+    const double Kept = 0.1;
     [GeneratedRegex(
         @"originalstory|storyby|artby|originalwork|leadart|scriptwrit|lineart|backgroundart|colou?rist|adaptation|original:|studio|publish|allrights|copyright|©|illustrat|author:|artist:|writer:|planning|production",
-        RegexOptions.IgnoreCase, matchTimeoutMilliseconds: 250)]
+        IgnoreCase, matchTimeoutMilliseconds: 250)]
     private static partial Regex Official();
-    // Generic scanlation terms cut from text rather than relying on corpus-size-sensitive IDF down-weighting.
-    private static readonly string[] Generic =
+
+    static readonly string[] Generic =
     [
         .. new[] {
         "discord", "support", "translator", "typesetter", "quality", "proofreader", "cleaner", "redrawer", "translators",
@@ -23,11 +22,11 @@ public static partial class CreditNoticeLinks {
         "release", "releases", "official", "mangadex", "looking", "available", "contact", "editors", "translated", "korean",
         "checker", "faster", "credits", "really", "continue", "manhwa", "proofreaders", "updates", "reading", "joinour",
         "interested", "thanks", "supportus", "experience", "typesetting", "editor", "ourwebsite", "cleaners", "qualitychecker",
-        "ourdiscord", "supporting", "chapter", "chapters", "series", "please", "author"}.OrderByDescending(w => w.Length).ThenBy(w => w, StringComparer.Ordinal),
+        "ourdiscord", "supporting", "chapter", "chapters", "series", "please", "author"}.OrderByDescending(w => w.Length).ThenBy(w => w, Ord),
     ];
-    private static readonly Regex GenericWords = new(string.Join('|', Generic), RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(250));
+    static readonly Regex GenericWords = new(string.Join('|', Generic), CultureInvariant, Ms(250));
     public sealed class Similarities {
-        private readonly Dictionary<int, Dictionary<int, double>> _near;
+        readonly Dictionary<int, Dictionary<int, double>> _near;
         internal Similarities(Dictionary<int, Dictionary<int, double>> near) => _near = near;
         public double Of(int a, int b) => _near.TryGetValue(a, out var row) && row.TryGetValue(b, out var s) ? s : 0;
         internal IEnumerable<(int A, int B, double Similarity)> Each() =>
@@ -37,20 +36,20 @@ public static partial class CreditNoticeLinks {
     }
 
     public static Similarities Measure(IEnumerable<CreditLinkText> notices) {
-        // Id order keeps floating-point accumulation deterministic regardless of query order.
-        var grams = notices.Where(n => !string.IsNullOrWhiteSpace(n.Text)).OrderBy(n => n.Id).DistinctBy(n => n.Id)
+
+        var grams = notices.Where(n => !Blank(n.Text)).OrderBy(n => n.Id).DistinctBy(n => n.Id)
             .Select(n => (n.Id, Counts: GramCodes(n.Text!, n.Titles)))
             .Where(n => n.Counts.Count > 0)
             .ToList();
-        var df = new Dictionary<int, int>();
+        Dictionary<int, int> df = [];
         foreach (var (_, counts) in grams)
             foreach (var g in counts.Keys) df[g] = df.GetValueOrDefault(g) + 1;
         var total = (double)grams.Count;
         var postings = new Dictionary<int, List<(int Row, double Weight)>>();
         var rows = new List<(int Id, List<(List<(int Row, double Weight)> Posting, double Weight)> Pieces)>();
         foreach (var (id, counts) in grams) {
-            var weights = counts.Where(c => df[c.Key] > 1).Select(c => (c.Key, W: c.Value * Math.Log(total / df[c.Key]))).ToList();
-            var norm = Math.Sqrt(weights.Sum(w => w.W * w.W));
+            var weights = counts.Where(c => df[c.Key] > 1).Select(c => (c.Key, W: c.Value * Log(total / df[c.Key]))).ToList();
+            var norm = Sqrt(weights.Sum(w => w.W * w.W));
             if (norm <= 0) continue;
             var pieces = new List<(List<(int Row, double Weight)>, double)>(weights.Count);
             foreach (var (gram, w) in weights) {
@@ -62,10 +61,10 @@ public static partial class CreditNoticeLinks {
         }
         var near = new Dictionary<int, Dictionary<int, double>>();
         var sums = new double[rows.Count];
-        var touched = new List<int>();
+        List<int> touched = [];
         for (var i = 0; i < rows.Count; i++) {
             foreach (var (posting, w) in rows[i].Pieces) {
-                // Postings are appended in ascending row order; walk backwards while Row > i.
+
                 for (var k = posting.Count - 1; k >= 0 && posting[k].Row > i; k--) {
                     var j = posting[k].Row;
                     if (sums[j] == 0) touched.Add(j);
@@ -89,11 +88,11 @@ public static partial class CreditNoticeLinks {
         var parent = Enumerable.Range(0, nodes.Count).ToArray();
         var anchor = nodes.Select(n => n.Anchor).ToArray();
         var named = nodes.Select(n => n.Named).ToArray();
-        var nodeOf = new Dictionary<int, int>();
+        Dictionary<int, int> nodeOf = [];
         for (var i = 0; i < nodes.Count; i++)
             foreach (var id in nodes[i].Notices) nodeOf.TryAdd(id, i);
         var size = Enumerable.Range(0, nodes.Count).Select(i => nodes[i].Notices.Count(id => nodeOf[id] == i)).ToArray();
-        // Maintains summed cross-bucket cosine so mean checks are O(1).
+
         var cross = new Dictionary<int, Dictionary<int, double>>();
         foreach (var (a, b, s) in similarities.Each())
             if (nodeOf.TryGetValue(a, out var na) && nodeOf.TryGetValue(b, out var nb) && na != nb) {
@@ -131,12 +130,12 @@ public static partial class CreditNoticeLinks {
     }
 
     public static Dictionary<string, int> Grams(string text, IEnumerable<string> titles) {
-        var skip = new HashSet<string>(StringComparer.Ordinal);
+        var skip = new HashSet<string>(Ord);
         foreach (var title in titles) {
             var key = CreditGroupName.Key(title);
             for (var i = 0; i + GramLength <= key.Length; i++) skip.Add(key.Substring(i, GramLength));
         }
-        var counts = new Dictionary<string, int>(StringComparer.Ordinal);
+        var counts = new Dictionary<string, int>(Ord);
         foreach (var line in text.Split(" | ")) {
             var key = CreditGroupName.Key(line);
             if (IsOfficial(line) || IsOfficial(key)) continue;
@@ -149,8 +148,7 @@ public static partial class CreditNoticeLinks {
         return counts;
     }
 
-    // CreditGroupName.Key emits only '0'..'9' and 'a'..'z' (36 symbols), packing 5 chars bijectively into 30 bits.
-    private static int PackGram(string s, int start) {
+    static int PackGram(string s, int start) {
         var code = 0;
         for (var k = 0; k < GramLength; k++) {
             var c = s[start + k];
@@ -159,13 +157,13 @@ public static partial class CreditNoticeLinks {
         return code;
     }
 
-    private static Dictionary<int, int> GramCodes(string text, IEnumerable<string> titles) {
-        var skip = new HashSet<int>();
+    static Dictionary<int, int> GramCodes(string text, IEnumerable<string> titles) {
+        HashSet<int> skip = [];
         foreach (var title in titles) {
             var key = CreditGroupName.Key(title);
             for (var i = 0; i + GramLength <= key.Length; i++) skip.Add(PackGram(key, i));
         }
-        var counts = new Dictionary<int, int>();
+        Dictionary<int, int> counts = [];
         foreach (var line in text.Split(" | ")) {
             var key = CreditGroupName.Key(line);
             if (IsOfficial(line) || IsOfficial(key)) continue;
@@ -178,11 +176,11 @@ public static partial class CreditNoticeLinks {
         return counts;
     }
 
-    private static string[] Pieces(string key) {
+    static string[] Pieces(string key) {
         try { return GenericWords.Split(key); } catch (RegexMatchTimeoutException) { return [key]; }
     }
 
-    private static bool IsOfficial(string line) {
+    static bool IsOfficial(string line) {
         try { return Official().IsMatch(line); } catch (RegexMatchTimeoutException) { return true; }
     }
 }

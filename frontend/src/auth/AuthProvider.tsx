@@ -1,8 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { getInitialize, initializeNow, isOfflineUnavailable, isServerUnreachable, setUnauthorizedHandler } from '../api/client'
-import { dropAccountData, ME_QUERY_KEY, setSetupDoneHandler, useMe, type Me, type Permission } from '../api/auth'
-import { clearQueueUser } from '../pwa/progressQueue'
+import { getInitialize, initializeNow, isOfflineUnavailable, isServerUnreachable, setUnauthorizedHandler } from '@/api/client'
+import { dropAccountData, ME_QUERY_KEY, setSetupDoneHandler, useMe, type Me, type Permission } from '@/api/auth'
+import { clearQueueUser } from '@/pwa/progressQueue'
 
 interface AuthState {
   me: Me | null; loading: boolean; setupNeeded: boolean; can: (permission: Permission) => boolean; singleUser: boolean; offline: boolean;

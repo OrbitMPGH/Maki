@@ -12,11 +12,11 @@ internal static class AvifGrid {
     internal const long MaxSingleFramePixels = 5_000_000;
     internal const int MaxTileEdge = 2560;
     internal const long MaxTilePixels = 2_500_000;
-    private const int MinTileEdge = 64;
-    private const int MaxGridAxis = 256;
-    private const int MaxTileCount = ushort.MaxValue - 1;
-    private const int LoaderOverheadBytesPerPixel = 5;
-    private const int GridOverheadMegabytes = 20;
+    const int MinTileEdge = 64;
+    const int MaxGridAxis = 256;
+    const int MaxTileCount = ushort.MaxValue - 1;
+    const int LoaderOverheadBytesPerPixel = 5;
+    const int GridOverheadMegabytes = 20;
     internal static AvifGridPlan? Plan(int width, int height) {
         if (width < MinTileEdge || height < MinTileEdge || (width & 1) != 0 || (height & 1) != 0) return null;
         if (width <= MaxSingleFrameEdge && height <= MaxSingleFrameEdge && (long)width * height <= MaxSingleFramePixels)
@@ -27,10 +27,10 @@ internal static class AvifGrid {
             if ((double)width / cols >= (double)height / rows && cols < MaxGridAxis) cols++;
             else if (rows < MaxGridAxis) rows++;
             else break;
-        // Align multi-tile axes to 16 px (matches JPEG 4:2:0 MCUs and PNG strips); single-axis dims are already even.
-        var tileW = cols == 1 ? width : Math.Max(MinTileEdge, AlignUp((width + cols - 1) / cols, 16));
-        var tileH = rows == 1 ? height : Math.Max(MinTileEdge, AlignUp((height + rows - 1) / rows, 16));
-        // Ensure no trailing tile lies completely outside the output canvas (MIAF 7.3.11.4.2).
+
+        var tileW = cols == 1 ? width : Max(MinTileEdge, AlignUp((width + cols - 1) / cols, 16));
+        var tileH = rows == 1 ? height : Max(MinTileEdge, AlignUp((height + rows - 1) / rows, 16));
+
         while (cols > 1 && (long)(cols - 1) * tileW >= width) cols--;
         while (rows > 1 && (long)(rows - 1) * tileH >= height) rows--;
         if (cols > MaxGridAxis || rows > MaxGridAxis || (cols == 1 && rows == 1) || (long)cols * rows > MaxTileCount) return null;
@@ -42,15 +42,15 @@ internal static class AvifGrid {
         if (hasAlpha || Plan(width, height) is not { } plan)
             return (long)width * height * bytesPerPixel / (1 << 20) + overheadMegabytes;
         var tileBytes = plan.TilePixels * bytesPerPixel;
-        var bandBytes = plan.Cols > 1 ? (long)width * plan.TileHeight * Math.Max(bands, 1) : 0;
+        var bandBytes = plan.Cols > 1 ? (long)width * plan.TileHeight * Max(bands, 1) : 0;
         var loaderBytes = (long)width * height * LoaderOverheadBytesPerPixel;
-        return (tileBytes + bandBytes + loaderBytes) / (1 << 20) + Math.Max(overheadMegabytes, GridOverheadMegabytes);
+        return (tileBytes + bandBytes + loaderBytes) / (1 << 20) + Max(overheadMegabytes, GridOverheadMegabytes);
     }
 
     internal static int MaxUntiledHeight(int width, int maxPieceHeight) {
         if (width <= 0 || maxPieceHeight <= 0) return 0;
-        var byPixels = (int)Math.Min(maxPieceHeight, MaxSingleFramePixels / width);
-        return Math.Min(byPixels, MaxSingleFrameEdge);
+        var byPixels = (int)Min(maxPieceHeight, MaxSingleFramePixels / width);
+        return Min(byPixels, MaxSingleFrameEdge);
     }
 
     internal static byte[]? TryEncode(VipsImage image, int quality, int effort) {
@@ -61,15 +61,14 @@ internal static class AvifGrid {
         var tileIndex = 0;
         for (var r = 0; r < plan.Rows; r++) {
             var y = r * plan.TileHeight;
-            var cropH = Math.Min(plan.TileHeight, image.Height - y);
-            // Materialize one row band in native memory (freed immediately on Dispose, zero LOH) so each
-            // tile's HeifsaveBuffer never pulls from the sequential loader out of order.
+            var cropH = Min(plan.TileHeight, image.Height - y);
+
             using var bandCrop = image.Crop(0, y, image.Width, cropH);
             using var rowImage = bandCrop.CopyMemory();
 
             for (var c = 0; c < plan.Cols; c++) {
                 var x = c * plan.TileWidth;
-                var cropW = Math.Min(plan.TileWidth, image.Width - x);
+                var cropW = Min(plan.TileWidth, image.Width - x);
                 using var cropped = plan.Cols > 1 ? rowImage.Crop(x, 0, cropW, cropH) : null;
                 var slice = cropped ?? rowImage;
                 using var padded = cropW < plan.TileWidth || cropH < plan.TileHeight
@@ -117,7 +116,7 @@ internal static class AvifGrid {
         return null;
     }
 
-    private const int MaxStreamMetaBoxBytes = 4 * 1024 * 1024;
+    const int MaxStreamMetaBoxBytes = 4 * 1024 * 1024;
     internal readonly record struct AvifInfo(bool IsGrid, int Width, int Height, bool Unknown = false);
     internal static bool IsGrid(Stream stream) {
         var info = Inspect(stream);
@@ -168,9 +167,9 @@ internal static class AvifGrid {
         return default;
     }
 
-    private enum PropertyKind : byte { Other, Ispe, Irot, Clap, Invalid }
-    private readonly record struct ItemProperty(PropertyKind Kind, int A = 0, int B = 0);
-    private static (int Width, int Height) PrimaryDisplayedDimensions(ReadOnlySpan<byte> meta, int start, int end) {
+    enum PropertyKind : byte { Other, Ispe, Irot, Clap, Invalid }
+    readonly record struct ItemProperty(PropertyKind Kind, int A = 0, int B = 0);
+    static (int Width, int Height) PrimaryDisplayedDimensions(ReadOnlySpan<byte> meta, int start, int end) {
         uint? primary = null;
         var iprpStart = -1;
         var iprpEnd = -1;
@@ -267,7 +266,7 @@ internal static class AvifGrid {
         return (quarterTurns & 1) != 0 ? (height, width) : (width, height);
     }
 
-    private static bool PrimaryIsGrid(ReadOnlySpan<byte> data, int start, int end) {
+    static bool PrimaryIsGrid(ReadOnlySpan<byte> data, int start, int end) {
         uint? primary = null;
         var iinfStart = -1;
         var iinfEnd = -1;
@@ -306,11 +305,11 @@ internal static class AvifGrid {
         return false;
     }
 
-    private static bool TileConfigMatches(TileHeader first, byte[] otherData, ParsedTileRanges other) {
+    static bool TileConfigMatches(TileHeader first, byte[] otherData, ParsedTileRanges other) {
         if (!first.Av1C.AsSpan().SequenceEqual(otherData.AsSpan(other.Av1C.Offset, other.Av1C.Length)) ||
             !first.Pixi.AsSpan().SequenceEqual(otherData.AsSpan(other.Pixi.Offset, other.Pixi.Length)))
             return false;
-        // Compare any nclx colr properties across tiles (ICC profiles are only requested on tile 0).
+
         var firstNclx = first.NclxColr;
         var otherNclx = other.NclxColr;
         if (firstNclx is null && otherNclx is null) return true;
@@ -318,10 +317,10 @@ internal static class AvifGrid {
                firstNclx.AsSpan().SequenceEqual(otherData.AsSpan(range.Offset, range.Length));
     }
 
-    private static int AlignUp(int value, int alignment) => (value + alignment - 1) / alignment * alignment;
-    private readonly record struct ByteRange(int Offset, int Length);
-    private readonly record struct TileHeader(byte[] Av1C, byte[] Pixi, List<byte[]> Colr, byte[]? NclxColr);
-    private readonly record struct ParsedTileRanges(ByteRange Av1C, ByteRange Pixi, List<ByteRange> Colr, ByteRange? NclxColr, ByteRange Payload) {
+    static int AlignUp(int value, int alignment) => (value + alignment - 1) / alignment * alignment;
+    readonly record struct ByteRange(int Offset, int Length);
+    readonly record struct TileHeader(byte[] Av1C, byte[] Pixi, List<byte[]> Colr, byte[]? NclxColr);
+    readonly record struct ParsedTileRanges(ByteRange Av1C, ByteRange Pixi, List<ByteRange> Colr, ByteRange? NclxColr, ByteRange Payload) {
         public TileHeader ToHeader(byte[] data) {
             var colr = new List<byte[]>(Colr.Count);
             foreach (var c in Colr) colr.Add(data[c.Offset..(c.Offset + c.Length)]);
@@ -330,7 +329,7 @@ internal static class AvifGrid {
         }
     }
 
-    private static ParsedTileRanges ParseSingleAvif(byte[] data) {
+    static ParsedTileRanges ParseSingleAvif(byte[] data) {
         ByteRange? av1C = null;
         ByteRange? pixi = null;
         var colr = new List<ByteRange>(2);
@@ -359,7 +358,7 @@ internal static class AvifGrid {
         return new ParsedTileRanges(av1CRange, pixiRange, colr, nclxColr, new ByteRange(range.Offset, range.Length));
     }
 
-    private static void ParseMeta(byte[] data, int start, int end, ref ByteRange? av1C, ref ByteRange? pixi,
+    static void ParseMeta(byte[] data, int start, int end, ref ByteRange? av1C, ref ByteRange? pixi,
         List<ByteRange> colr, ref ByteRange? nclxColr, ref bool hasIloc, ref (int Offset, int Length)? ilocRange) {
         var pos = start;
         while (pos + 8 <= end) {
@@ -382,11 +381,11 @@ internal static class AvifGrid {
         }
     }
 
-    private static (int Offset, int Length)? ParseSingleItemIloc(byte[] data, int start, int end) {
+    static (int Offset, int Length)? ParseSingleItemIloc(byte[] data, int start, int end) {
         if (start + 6 > end) return null;
         var version = data[start];
         if (version > 2) return null;
-        var p = start + 4; // skip version + flags
+        var p = start + 4;
         var offsetSize = data[p] >> 4;
         var lengthSize = data[p] & 0x0F;
         var baseOffsetSize = data[p + 1] >> 4;
@@ -431,7 +430,7 @@ internal static class AvifGrid {
         return ((int)totalOffset, (int)extentLength);
     }
 
-    private static bool TryReadSizedUInt(byte[] data, ref int pos, int end, int size, out ulong value) {
+    static bool TryReadSizedUInt(byte[] data, ref int pos, int end, int size, out ulong value) {
         value = 0;
         if (size == 0) return true;
         if (size is not (4 or 8) || pos + size > end) return false;
@@ -442,7 +441,7 @@ internal static class AvifGrid {
         return true;
     }
 
-    private static (int End, int HeaderLen) ReadBoxHeader(ReadOnlySpan<byte> data, int pos, int limit) {
+    static (int End, int HeaderLen) ReadBoxHeader(ReadOnlySpan<byte> data, int pos, int limit) {
         var size = BinaryPrimitives.ReadUInt32BigEndian(data.Slice(pos, 4));
         var headerLen = 8;
         ulong boxSize;
@@ -457,7 +456,7 @@ internal static class AvifGrid {
         return (pos + (int)boxSize, headerLen);
     }
 
-    private static byte[] MuxGrid(int width, int height, AvifGridPlan plan, TileHeader header, int[] payloadLengths, MemoryStream payloads) {
+    static byte[] MuxGrid(int width, int height, AvifGridPlan plan, TileHeader header, int[] payloadLengths, MemoryStream payloads) {
         var tileCount = payloadLengths.Length;
         var ftyp = Box("ftyp"u8, [
             (byte)'a', (byte)'v', (byte)'i', (byte)'f', 0, 0, 0, 0, (byte)'m', (byte)'i', (byte)'f', (byte)'1', (byte)'a',
@@ -468,7 +467,7 @@ internal static class AvifGrid {
         iinfBody.Write(U16((ushort)(1 + tileCount)));
         iinfBody.Write(Infe(1, flags: 0, "grid"u8));
         for (var i = 0; i < tileCount; i++) {
-            // Flag 1 marks constituent grid tiles as hidden items (ISO/IEC 23008-12).
+
             iinfBody.Write(Infe((ushort)(2 + i), flags: 1, "av01"u8));
         }
         var iinf = FullBox("iinf"u8, 0, 0, iinfBody.ToArray());
@@ -517,16 +516,15 @@ internal static class AvifGrid {
         }
         var idat = Box("idat"u8, gridDesc);
         var totalPayload = payloads.Length;
-        // Use base_offset_size = 0 with absolute file offsets: libavif 1.0.4 rejects non-zero base_offset_size.
-        // Header: 12 (fullbox) + 2 (size fields) + 2 (item_count) = 16 bytes; 16 bytes per item.
+
         var ilocSize = 16 + (1 + tileCount) * 16;
         var metaSize = 12 + hdlr.Length + pitm.Length + iinf.Length + iref.Length + iprp.Length + ilocSize + idat.Length;
         var totalSize = (long)ftyp.Length + metaSize + 8 + totalPayload;
         if (totalSize > int.MaxValue) throw new InvalidDataException("Muxed AVIF grid exceeds maximum buffer size.");
         var mdatDataOffset = (uint)(ftyp.Length + metaSize + 8);
         var ilocBody = new MemoryStream(ilocSize - 12);
-        ilocBody.WriteByte(0x44); // offset_size=4, length_size=4
-        ilocBody.WriteByte(0x00); // base_offset_size=0, index_size=0
+        ilocBody.WriteByte(0x44);
+        ilocBody.WriteByte(0x00);
         ilocBody.Write(U16((ushort)(1 + tileCount)));
         WriteIlocItem(ilocBody, 1, constructionMethod: 1, offset: 0, length: (uint)gridDesc.Length);
         uint cursor = mdatDataOffset;
@@ -548,12 +546,12 @@ internal static class AvifGrid {
         return output;
     }
 
-    private static int AddProp(List<byte[]> list, byte[] prop) {
+    static int AddProp(List<byte[]> list, byte[] prop) {
         list.Add(prop);
         return list.Count;
     }
 
-    private static void WriteIlocItem(Stream stream, ushort id, ushort constructionMethod, uint offset, uint length) {
+    static void WriteIlocItem(Stream stream, ushort id, ushort constructionMethod, uint offset, uint length) {
         stream.Write(U16(id));
         stream.Write(U16(constructionMethod));
         stream.Write(U16(0));
@@ -562,14 +560,14 @@ internal static class AvifGrid {
         stream.Write(U32(length));
     }
 
-    private static void WriteIpmaEntry(Stream stream, ushort itemId, List<(int Idx, bool Essential)> props) {
+    static void WriteIpmaEntry(Stream stream, ushort itemId, List<(int Idx, bool Essential)> props) {
         stream.Write(U16(itemId));
         stream.WriteByte((byte)props.Count);
         foreach (var (idx, essential) in props)
             stream.WriteByte((byte)((essential ? 0x80 : 0) | (idx & 0x7F)));
     }
 
-    private static byte[] Infe(ushort itemId, uint flags, ReadOnlySpan<byte> itemType) {
+    static byte[] Infe(ushort itemId, uint flags, ReadOnlySpan<byte> itemType) {
         var body = new byte[9];
         BinaryPrimitives.WriteUInt16BigEndian(body.AsSpan(0, 2), itemId);
         itemType.CopyTo(body.AsSpan(4, 4));
@@ -577,14 +575,14 @@ internal static class AvifGrid {
         return FullBox("infe"u8, 2, flags, body);
     }
 
-    private static byte[] Ispe(int width, int height) {
+    static byte[] Ispe(int width, int height) {
         var body = new byte[8];
         BinaryPrimitives.WriteUInt32BigEndian(body.AsSpan(0, 4), (uint)width);
         BinaryPrimitives.WriteUInt32BigEndian(body.AsSpan(4, 4), (uint)height);
         return FullBox("ispe"u8, 0, 0, body);
     }
 
-    private static byte[] Box(ReadOnlySpan<byte> type, byte[] payload) {
+    static byte[] Box(ReadOnlySpan<byte> type, byte[] payload) {
         var result = new byte[8 + payload.Length];
         BinaryPrimitives.WriteUInt32BigEndian(result.AsSpan(0, 4), (uint)result.Length);
         type.CopyTo(result.AsSpan(4, 4));
@@ -592,7 +590,7 @@ internal static class AvifGrid {
         return result;
     }
 
-    private static byte[] FullBox(ReadOnlySpan<byte> type, byte version, uint flags, byte[] payload) {
+    static byte[] FullBox(ReadOnlySpan<byte> type, byte version, uint flags, byte[] payload) {
         var result = new byte[12 + payload.Length];
         BinaryPrimitives.WriteUInt32BigEndian(result.AsSpan(0, 4), (uint)result.Length);
         type.CopyTo(result.AsSpan(4, 4));
@@ -604,7 +602,7 @@ internal static class AvifGrid {
         return result;
     }
 
-    private static byte[] Concat(IReadOnlyList<byte[]> parts) {
+    static byte[] Concat(IReadOnlyList<byte[]> parts) {
         var total = 0;
         foreach (var part in parts) total += part.Length;
         var result = new byte[total];
@@ -616,13 +614,13 @@ internal static class AvifGrid {
         return result;
     }
 
-    private static byte[] U16(ushort value) {
+    static byte[] U16(ushort value) {
         var bytes = new byte[2];
         BinaryPrimitives.WriteUInt16BigEndian(bytes, value);
         return bytes;
     }
 
-    private static byte[] U32(uint value) {
+    static byte[] U32(uint value) {
         var bytes = new byte[4];
         BinaryPrimitives.WriteUInt32BigEndian(bytes, value);
         return bytes;

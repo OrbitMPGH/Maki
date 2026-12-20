@@ -5,25 +5,25 @@ public record MangaBakaDumpProgress(
     int? EstimatedSecondsRemaining, DateTime? StartedAt, DateTime? FinishedAt, bool LastInstalled, string? LastError);
 
 public class MangaBakaDumpStatus(Func<DateTime>? clock = null) {
-    private const double RateSmoothing = 0.3;
-    private const double MinIndexedForEstimate = 0.03;
-    private const double MinIndexSecondsForEstimate = 3;
-    private readonly Func<DateTime> _clock = clock ?? (() => DateTime.UtcNow);
-    private readonly object _gate = new();
-    private bool _running;
-    private string _phase = "idle";
-    private long _downloaded;
-    private long? _total;
-    private double _bytesPerSecond;
-    private DateTime? _lastReportAt;
-    private long _lastReportBytes;
-    private double _indexed;
-    private DateTime? _indexStartedAt;
-    private DateTime? _startedAt;
-    private DateTime? _finishedAt;
-    private bool _lastInstalled;
-    private string? _lastError;
-    private string? _damage;
+    const double RateSmoothing = 0.3;
+    const double MinIndexedForEstimate = 0.03;
+    const double MinIndexSecondsForEstimate = 3;
+    readonly Func<DateTime> _clock = clock ?? (() => UtcNow);
+    readonly object _gate = new();
+    bool _running;
+    string _phase = "idle";
+    long _downloaded;
+    long? _total;
+    double _bytesPerSecond;
+    DateTime? _lastReportAt;
+    long _lastReportBytes;
+    double _indexed;
+    DateTime? _indexStartedAt;
+    DateTime? _startedAt;
+    DateTime? _finishedAt;
+    bool _lastInstalled;
+    string? _lastError;
+    string? _damage;
     public bool Running {
         get {
             lock (_gate) return _running;
@@ -71,7 +71,7 @@ public class MangaBakaDumpStatus(Func<DateTime>? clock = null) {
     }
 
     public void ReportIndexed(double fraction) {
-        lock (_gate) _indexed = Math.Max(_indexed, Math.Clamp(fraction, 0, 1));
+        lock (_gate) _indexed = Max(_indexed, Clamp(fraction, 0, 1));
     }
 
     public void ReportDownloaded(long downloadedBytes) {
@@ -80,7 +80,7 @@ public class MangaBakaDumpStatus(Func<DateTime>? clock = null) {
             if (_lastReportAt is { } previous) {
                 var elapsed = (now - previous).TotalSeconds;
                 var bytes = downloadedBytes - _lastReportBytes;
-                // Throttled so a per-read update doesn't measure a rate over a microsecond.
+
                 if (elapsed < 0.5) {
                     _downloaded = downloadedBytes;
                     return;
@@ -123,7 +123,7 @@ public class MangaBakaDumpStatus(Func<DateTime>? clock = null) {
                 _lastInstalled, _lastError);
     }
 
-    private int? EstimateSecondsRemaining() {
+    int? EstimateSecondsRemaining() {
         if (!_running) return null;
         double seconds;
         if (_phase == "indexing" && _indexStartedAt is { } indexStarted) {
@@ -135,6 +135,6 @@ public class MangaBakaDumpStatus(Func<DateTime>? clock = null) {
             if (remaining <= 0) return 0;
             seconds = remaining / _bytesPerSecond;
         } else return null;
-        return (int)Math.Max(0, Math.Min(seconds, TimeSpan.FromDays(1).TotalSeconds));
+        return (int)Max(0, Min(seconds, Days(1).TotalSeconds));
     }
 }

@@ -6,14 +6,14 @@ public sealed record WeeklyFocus(string? Term, IReadOnlyList<long> Seeds);
 
 public static class DiscoverWeeklyFocus {
     public const int GroupSize = 4;
-    private const double MaxShare = 0.8;
+    const double MaxShare = 0.8;
     public static IReadOnlyList<WeeklyFocus> Plan(int userId, DateOnly week, IReadOnlyList<WeeklyFocusSeed> seeds, IReadOnlyList<WeeklyFocusHistory> history) {
         var shelf = seeds.DistinctBy(s => s.Id).ToList();
         if (shelf.Count == 0) return [];
-        var lastFocus = new Dictionary<string, DateOnly>(StringComparer.OrdinalIgnoreCase);
-        var lastSeed = new Dictionary<long, DateOnly>();
+        var lastFocus = new Dictionary<string, DateOnly>(OrdIgnoreCase);
+        Dictionary<long, DateOnly> lastSeed = [];
         foreach (var h in history.OrderBy(h => h.Week)) {
-            lastFocus[h.Focus ?? string.Empty] = h.Week;
+            lastFocus[h.Focus ?? ""] = h.Week;
             foreach (var id in h.Seeds) lastSeed[id] = h.Week;
         }
         var interests = Interests(shelf).OrderBy(i => lastFocus.TryGetValue(i.Term, out var w) ? w.DayNumber : int.MinValue)
@@ -24,11 +24,11 @@ public static class DiscoverWeeklyFocus {
             members.Where(s => avoid is null || !avoid.Contains(s.Id))
                 .OrderBy(s => lastSeed.TryGetValue(s.Id, out var w) ? w.DayNumber : int.MinValue)
                 .ThenByDescending(s => s.Weight)
-                .ThenBy(s => DiscoverWeeklySelector.TieBreak(userId, week, s.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)))
+                .ThenBy(s => DiscoverWeeklySelector.TieBreak(userId, week, s.Id.ToString(Inv)))
                 .Take(GroupSize)
                 .Select(s => s.Id)
                 .ToList();
-        var plan = new List<WeeklyFocus>();
+        List<WeeklyFocus> plan = [];
         if (interests.Count == 0) {
             var first = Group(shelf);
             plan.Add(new WeeklyFocus(null, first));
@@ -40,7 +40,7 @@ public static class DiscoverWeeklyFocus {
         if (interests.Count > 1)
             plan.Add(new WeeklyFocus(interests[1].Term, Group(interests[1].Seeds)));
         else {
-            // A narrow shelf: rotate its favourites within the one interest, then the rest of the shelf.
+
             var used = plan[0].Seeds.ToHashSet();
             var rest = Group(interests[0].Seeds, used);
             plan.Add(rest.Count > 0 ? new WeeklyFocus(interests[0].Term, rest) : new WeeklyFocus(null, Group(shelf, used)));
@@ -49,21 +49,21 @@ public static class DiscoverWeeklyFocus {
         return plan;
     }
 
-    private sealed record Interest(string Term, IReadOnlyList<WeeklyFocusSeed> Seeds);
-    private static List<Interest> Interests(IReadOnlyList<WeeklyFocusSeed> shelf) {
+    record Interest(string Term, IReadOnlyList<WeeklyFocusSeed> Seeds);
+    static List<Interest> Interests(IReadOnlyList<WeeklyFocusSeed> shelf) {
         var ceiling = shelf.Count >= 5 ? shelf.Count * MaxShare : double.MaxValue;
         var candidates = shelf.SelectMany(s => s.CoreTags.Select(t => (Tag: t.Trim(), Seed: s))).Where(x => x.Tag.Length > 0)
-            .GroupBy(x => x.Tag, StringComparer.OrdinalIgnoreCase)
+            .GroupBy(x => x.Tag, OrdIgnoreCase)
             .Select(g => new Interest(g.First().Tag, g.Select(x => x.Seed).DistinctBy(s => s.Id).ToList()))
             .Where(i => i.Seeds.Count >= 2 && i.Seeds.Count <= ceiling)
             .OrderByDescending(i => i.Seeds.Sum(s => s.Weight))
-            .ThenBy(i => i.Term, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(i => i.Term, OrdIgnoreCase)
             .ToList();
-        // Two tags that mostly name the same titles are one interest; keep the better supported.
-        var selected = new List<Interest>();
+
+        List<Interest> selected = [];
         foreach (var candidate in candidates) {
             var ids = candidate.Seeds.Select(s => s.Id).ToHashSet();
-            if (selected.Any(t => t.Seeds.Count(s => ids.Contains(s.Id)) >= Math.Min(t.Seeds.Count, candidate.Seeds.Count) * 0.5))
+            if (selected.Any(t => t.Seeds.Count(s => ids.Contains(s.Id)) >= Min(t.Seeds.Count, candidate.Seeds.Count) * 0.5))
                 continue;
             selected.Add(candidate);
         }

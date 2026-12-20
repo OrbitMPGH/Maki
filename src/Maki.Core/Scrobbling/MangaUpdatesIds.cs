@@ -1,9 +1,8 @@
 namespace Maki.Core.Scrobbling;
 
-// Converts between MangaUpdates numeric series_id and lowercase base36 slug; rejects legacy numeric ids.
 public static class MangaUpdatesIds {
-    private const string Digits = "0123456789abcdefghijklmnopqrstuvwxyz";
-    private const int SlugLength = 7;
+    const string Digits = "0123456789abcdefghijklmnopqrstuvwxyz";
+    const int SlugLength = 7;
     public static string ToSlug(long seriesId) {
         if (seriesId <= 0) throw new ArgumentOutOfRangeException(nameof(seriesId));
         Span<char> buffer = stackalloc char[13];
@@ -17,7 +16,7 @@ public static class MangaUpdatesIds {
 
     public static bool TryToSeriesId(string? slug, out long seriesId) {
         seriesId = 0;
-        if (string.IsNullOrEmpty(slug) || slug.Length > 13) return false;
+        if (Empty(slug) || slug.Length > 13) return false;
         long value = 0;
         try {
             foreach (var ch in slug) {

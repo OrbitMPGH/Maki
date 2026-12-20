@@ -3,12 +3,11 @@ using VipsImage = NetVips.Image;
 
 namespace Maki.Core.Images;
 
-// Decoded 8-bit pixels in native memory rather than managed LOH, freed deterministically on Dispose.
 public sealed unsafe class NativeRaster : IDisposable {
-    private enum Allocator : byte { Vips, HGlobal, Native }
-    private IntPtr _pointer;
-    private readonly Allocator _allocator;
-    private NativeRaster(IntPtr pointer, long byteLength, int width, int height, int bands, Allocator allocator) {
+    enum Allocator : byte { Vips, HGlobal, Native }
+    IntPtr _pointer;
+    readonly Allocator _allocator;
+    NativeRaster(IntPtr pointer, long byteLength, int width, int height, int bands, Allocator allocator) {
         _pointer = pointer;
         ByteLength = byteLength;
         Width = width;
@@ -99,7 +98,7 @@ public sealed unsafe class NativeRaster : IDisposable {
         FromOwned(pointer, (long)byteLength, width, height, bands, Allocator.Vips);
     internal static NativeRaster FromHGlobal(IntPtr pointer, long byteLength, int width, int height, int bands) =>
         FromOwned(pointer, byteLength, width, height, bands, Allocator.HGlobal);
-    private static NativeRaster FromOwned(IntPtr pointer, long byteLength, int width, int height, int bands, Allocator allocator) {
+    static NativeRaster FromOwned(IntPtr pointer, long byteLength, int width, int height, int bands, Allocator allocator) {
         var expected = (long)width * height * bands;
         if (pointer == IntPtr.Zero || byteLength != expected) {
             if (pointer != IntPtr.Zero) FreePointer(pointer, allocator);
@@ -117,12 +116,12 @@ public sealed unsafe class NativeRaster : IDisposable {
     }
 
     ~NativeRaster() => Release();
-    private void Release() {
+    void Release() {
         var ptr = Interlocked.Exchange(ref _pointer, IntPtr.Zero);
         if (ptr != IntPtr.Zero) FreePointer(ptr, _allocator);
     }
 
-    private static void FreePointer(IntPtr ptr, Allocator allocator) {
+    static void FreePointer(IntPtr ptr, Allocator allocator) {
         switch (allocator) {
             case Allocator.Vips: global::NetVips.NetVips.Free(ptr); break;
             case Allocator.HGlobal: Marshal.FreeHGlobal(ptr); break;

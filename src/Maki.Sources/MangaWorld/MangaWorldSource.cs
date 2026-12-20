@@ -1,169 +1,98 @@
 namespace Maki.Sources.MangaWorld;
 
-public partial class MangaWorldSource(IHtmlFetcher htmlFetcher) : ISource {
-    private readonly IHtmlFetcher _fetcher = htmlFetcher.For("mangaworld");
-    private static readonly HtmlParser Parser = new();
-    private static readonly CultureInfo ItalianCulture = CultureInfo.GetCultureInfo("it-IT");
-    public string Name => "mangaworld";
-    public string DisplayName => "MangaWorld";
-    public string BaseUrl =>
+public partial class MangaWorldSource(IHtmlFetcher htmlFetcher) : FetcherSourceBase(htmlFetcher, "mangaworld") {
+    static readonly CultureInfo ItalianCulture = CultureInfo.GetCultureInfo("it-IT");
+
+    public override string Name => "mangaworld";
+    public override string DisplayName => "MangaWorld";
+    public override string BaseUrl =>
         Environment.GetEnvironmentVariable("MAKI_SOURCE_MANGAWORLD_BASEURL")?.TrimEnd('/') ?? "https://www.mangaworld.mx";
-    public SourceCapabilities Capabilities => SourceCapabilities.None;
-    public IReadOnlyList<string> SupportedLanguages => ["it"];
-    [GeneratedRegex(@"capitolo\s*(\d+(?:\.\d+)?)", RegexOptions.IgnoreCase)]
-    private static partial Regex CapitoloPattern();
-    public string? ResolveSeriesIdFromUrl(Uri url) {
-        var tail = SourceUrl.PathTail(url, BaseUrl, "/manga/");
-        return tail is not null && tail.Split('/').Length == 2 ? tail : null;
+    public override IReadOnlyList<string> SupportedLanguages => ["it"];
+
+    [GeneratedRegex(@"capitolo\s*(\d+(?:\.\d+)?)", IgnoreCase)] private static partial Regex CapitoloPattern();
+    public override string? ResolveSeriesIdFromUrl(Uri url) =>
+        PathTail(url, "/manga/") is { } tail && tail.Split('/').Length == 2 ? tail : null;
+
+    async Task<IDocument> FetchDocAsync(string url, CancellationToken ct) {
+        var html = await Fetcher.GetHtmlAsync(url, ct);
+        if (html.Contains("MWCookie", Ordinal))
+            throw new InvalidOperationException("MangaWorld served an MWCookie interstitial instead of the page");
+        return await SourceHelp.ParseHtmlAsync(html, ct);
     }
 
-    // ── Search ────────────────────────────────────────────────────────
-    public async Task<IReadOnlyList<SourceSeriesResult>> SearchAsync(string title, CancellationToken ct = default) {
-        var html = await _fetcher.GetHtmlAsync($"{BaseUrl}/archive?keyword={Uri.EscapeDataString(title)}", ct);
-        EnsureNotCookieShell(html);
-        var doc = await Parser.ParseDocumentAsync(html, ct);
-        var results = new List<SourceSeriesResult>();
+    public override async Task<IReadOnlyList<SourceSeriesResult>> SearchAsync(string title, CancellationToken ct = default) {
+        var doc = await FetchDocAsync($"{BaseUrl}/archive?keyword={Uri.EscapeDataString(title)}", ct);
+        List<SourceSeriesResult> results = [];
         foreach (var entry in doc.QuerySelectorAll("div.comics-grid div.entry")) {
             var link = entry.QuerySelector("a.thumb");
-            var href = link?.GetAttribute("href");
-            if (link is null || string.IsNullOrEmpty(href)) continue;
-            var seriesId = SeriesIdFromHref(href);
-            if (seriesId is null) continue;
-            var titleText = link.GetAttribute("title") ?? entry.QuerySelector("p.name a.manga-title")?.TextContent;
-            if (string.IsNullOrWhiteSpace(titleText)) continue;
-            var cover = entry.QuerySelector("a.thumb img")?.GetAttribute("src");
-            var description = entry.QuerySelector("div.story")?.TextContent.Trim();
-            results.Add(
-                new SourceSeriesResult(seriesId, titleText.Trim(), $"{BaseUrl}/manga/{seriesId}", cover, string.IsNullOrEmpty(description) ? null : description));
+            var href = link.Href();
+            if (href is null || SeriesIdFromHref(href) is not { } seriesId) continue;
+            var titleText = link.Attr("title") ?? entry.TextOf("p.name a.manga-title");
+            if (titleText is null) continue;
+            results.Add(new SourceSeriesResult(seriesId, titleText, $"{BaseUrl}/manga/{seriesId}",
+                entry.AttrOf("a.thumb img", "src"), entry.TextOf("div.story")));
         }
         return results;
     }
 
-    // ── Series detail ─────────────────────────────────────────────────
-    public async Task<SourceSeriesDetail> GetSeriesAsync(string sourceSeriesId, CancellationToken ct = default) {
-        var html = await _fetcher.GetHtmlAsync($"{BaseUrl}/manga/{sourceSeriesId}", ct);
-        EnsureNotCookieShell(html);
-        var doc = await Parser.ParseDocumentAsync(html, ct);
+    public override async Task<SourceSeriesDetail> GetSeriesAsync(string sourceSeriesId, CancellationToken ct = default) {
+        var doc = await FetchDocAsync($"{BaseUrl}/manga/{sourceSeriesId}", ct);
         var info = doc.QuerySelector("div.comic-info");
-        var title = info?.QuerySelector("h1.name")?.TextContent.Trim();
-        var cover = info?.QuerySelector(".thumb > img")?.GetAttribute("src");
-        var statusText = info?.QuerySelector("a[href*='/archive?status=']")?.TextContent.Trim();
-        var status = MapStatus(statusText);
-        var description = doc.QuerySelector("#noidungm")?.TextContent.Trim();
-        return new SourceSeriesDetail(
-            sourceSeriesId, string.IsNullOrEmpty(title) ? sourceSeriesId : title, $"{BaseUrl}/manga/{sourceSeriesId}", cover,
-            string.IsNullOrEmpty(description) ? null : description, status);
+        var status = info?.TextOf("a[href*='/archive?status=']") switch { "In corso" => "Ongoing", "Finito" => "Completed", _ => null };
+        return new SourceSeriesDetail(sourceSeriesId, info?.TextOf("h1.name") ?? sourceSeriesId,
+            $"{BaseUrl}/manga/{sourceSeriesId}", info?.AttrOf(".thumb > img", "src"), doc.TextOf("#noidungm"), status);
     }
 
-    private static string? MapStatus(string? statusText) => statusText switch {
-        "In corso" => "Ongoing",
-        "Finito" => "Completed",
-        _ => null
-    };
-    // ── Chapters ──────────────────────────────────────────────────────
-    public async Task<IReadOnlyList<SourceChapter>> ListChaptersAsync(string sourceSeriesId, string? languageFilter = null, CancellationToken ct = default) {
-        var html = await _fetcher.GetHtmlAsync($"{BaseUrl}/manga/{sourceSeriesId}", ct);
-        EnsureNotCookieShell(html);
-        var doc = await Parser.ParseDocumentAsync(html, ct);
-        var chapters = new List<SourceChapter>();
-        foreach (var chapterDiv in doc.QuerySelectorAll(".chapters-wrapper .chapter")) {
-            var link = chapterDiv.QuerySelector("a.chap");
-            var href = link?.GetAttribute("href");
-            var chapterId = href is null ? null : ChapterIdFromHref(href);
-            if (chapterId is null) continue;
-            var numberRaw = chapterDiv.QuerySelector("span.d-inline-block")?.TextContent.Trim();
-            var volumeRaw = EnclosingVolumeName(chapterDiv);
-            var capitolo = CapitoloPattern().Match(numberRaw ?? string.Empty);
-            var parsed = capitolo.Success
-                ? ChapterNumberParser.Parse(capitolo.Groups[1].Value, volumeRaw)
-                : ChapterNumberParser.Parse(numberRaw, volumeRaw);
-            var dateText = chapterDiv.QuerySelectorAll("i.chap-date").LastOrDefault()?.TextContent.Trim();
-            var releaseDate = ParseItalianDate(dateText);
-            chapters.Add(new SourceChapter(
-                Name,
-                sourceSeriesId,
-                chapterId,
-                numberRaw,
-                parsed.Number,
-                parsed.Volume,
-                // Null-number chapters need a non-null title so ChapterIdentity can dedupe by it.
-                Title: parsed.Number is null ? FallbackTitle(numberRaw, link, volumeRaw, chapterId) : null,
-                Language: "it",
-                releaseDate,
-                Url: href));
+    public override async Task<IReadOnlyList<SourceChapter>> ListChaptersAsync(string sourceSeriesId, string? languageFilter = null, CancellationToken ct = default) {
+        var doc = await FetchDocAsync($"{BaseUrl}/manga/{sourceSeriesId}", ct);
+        List<SourceChapter> chapters = [];
+        foreach (var div in doc.QuerySelectorAll(".chapters-wrapper .chapter")) {
+            var link = div.QuerySelector("a.chap");
+            var href = link.Href();
+            if (href is null || ChapterIdFromHref(href) is not { } chapterId) continue;
+            var raw = div.TextOf("span.d-inline-block");
+            var vol = EnclosingVolumeName(div);
+            var m = CapitoloPattern().Match(raw ?? "");
+            var parsed = ChapterNumberParser.Parse(m.Success ? m.Groups[1].Value : raw, vol);
+            var date = SourceHelp.ParseUtc(div.QuerySelectorAll("i.chap-date").LastOrDefault().Text(), "dd MMMM yyyy", ItalianCulture);
+            var fallback = parsed.Number is null ? raw ?? AnchorTextWithoutDate(link) ?? vol ?? chapterId : null;
+            chapters.Add(MakeChapter(sourceSeriesId, chapterId, raw, parsed.Number, parsed.Volume, fallback, releaseDate: date, url: href));
         }
-        // Site lists newest first; normalize to ascending and drop duplicates.
-        return SourceChapterList.Normalize(chapters);
+        return Normalize(chapters);
     }
 
-    private static string FallbackTitle(string? numberRaw, IElement? link, string? volumeRaw, string chapterId) {
-        if (!string.IsNullOrEmpty(numberRaw)) return numberRaw;
-        var anchorText = AnchorTextWithoutDate(link);
-        if (!string.IsNullOrEmpty(anchorText)) return anchorText;
-        return !string.IsNullOrEmpty(volumeRaw) ? volumeRaw : chapterId;
-    }
-
-    private static string? AnchorTextWithoutDate(IElement? link) {
+    static string? AnchorTextWithoutDate(IElement? link) {
         if (link is null) return null;
         var clone = (IElement)link.Clone(deep: true);
-        foreach (var date in clone.QuerySelectorAll("i.chap-date").ToList()) date.Remove();
-        return clone.TextContent.Trim();
+        foreach (var d in clone.QuerySelectorAll("i.chap-date").ToList()) d.Remove();
+        return clone.Text();
     }
 
-    private static string? EnclosingVolumeName(IElement chapterDiv) {
-        var node = chapterDiv.ParentElement;
-        while (node is not null) {
-            if (node.ClassList.Contains("volume-element")) return node.QuerySelector("p.volume-name")?.TextContent.Trim();
+    static string? EnclosingVolumeName(IElement div) {
+        for (var node = div.ParentElement; node is not null; node = node.ParentElement) {
+            if (node.ClassList.Contains("volume-element")) return node.TextOf("p.volume-name");
             if (node.ClassList.Contains("chapters-wrapper")) return null;
-            node = node.ParentElement;
         }
         return null;
     }
 
-    private static DateTime? ParseItalianDate(string? text) {
-        if (string.IsNullOrWhiteSpace(text)) return null;
-        return DateTime.TryParseExact(
-            text, "dd MMMM yyyy", ItalianCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var date)
-            ? date
-            : null;
+    public override async Task<ChapterPages> GetPagesAsync(SourceChapter chapter, CancellationToken ct = default) {
+        var doc = await FetchDocAsync($"{BaseUrl}/manga/{chapter.SourceSeriesId}/read/{chapter.SourceChapterId}?style=list", ct);
+        return PagesOrThrow(doc.QuerySelectorAll("div#page img.page-image").Select(i => i.Src()).OfType<string>(), chapter.SourceChapterId, locked: true);
     }
 
-    // ── Page images ───────────────────────────────────────────────────
-    public async Task<ChapterPages> GetPagesAsync(SourceChapter chapter, CancellationToken ct = default) {
-        // The default paged reader renders zero images; only the list style renders all of them.
-        var url = $"{BaseUrl}/manga/{chapter.SourceSeriesId}/read/{chapter.SourceChapterId}?style=list";
-        var html = await _fetcher.GetHtmlAsync(url, ct);
-        EnsureNotCookieShell(html);
-        var doc = await Parser.ParseDocumentAsync(html, ct);
-        var headers = new Dictionary<string, string> { ["Referer"] = $"{BaseUrl}/" };
-        var pages = doc.QuerySelectorAll("div#page img.page-image").Select(img => img.GetAttribute("src"))
-            .Where(src => !string.IsNullOrEmpty(src))
-            .Select(src => new PageRequest(src!, headers))
-            .ToList();
-        if (pages.Count == 0) throw new ChapterLockedException($"MangaWorld chapter {chapter.SourceChapterId} has no pages");
-        return new ChapterPages(pages);
-    }
-
-    private static string? SeriesIdFromHref(string href) {
+    static string? SeriesIdFromHref(string href) {
         var path = Uri.TryCreate(href, UriKind.Absolute, out var uri) ? uri.AbsolutePath : href;
-        const string marker = "/manga/";
-        var index = path.IndexOf(marker, StringComparison.OrdinalIgnoreCase);
-        if (index < 0) return null;
-        var segments = path[(index + marker.Length)..].Trim('/').Split('/');
-        return segments.Length >= 2 ? $"{segments[0]}/{segments[1]}" : null;
+        var idx = path.IndexOf("/manga/", OrdinalIgnoreCase);
+        if (idx < 0) return null;
+        var segs = path[(idx + 7)..].Trim('/').Split('/');
+        return segs.Length >= 2 ? $"{segs[0]}/{segs[1]}" : null;
     }
 
-    private static string? ChapterIdFromHref(string href) {
-        const string marker = "/read/";
-        var index = href.IndexOf(marker, StringComparison.OrdinalIgnoreCase);
-        if (index < 0) return null;
-        var tail = href[(index + marker.Length)..].Trim('/');
-        var id = tail.Split('/', '?')[0];
+    static string? ChapterIdFromHref(string href) {
+        var idx = href.IndexOf("/read/", OrdinalIgnoreCase);
+        if (idx < 0) return null;
+        var id = href[(idx + 6)..].Trim('/').Split('/', '?')[0];
         return id.Length == 0 ? null : id;
-    }
-
-    private static void EnsureNotCookieShell(string html) {
-        if (html.Contains("MWCookie", StringComparison.Ordinal))
-            throw new InvalidOperationException("MangaWorld served an MWCookie interstitial instead of the page");
     }
 }

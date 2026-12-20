@@ -3,11 +3,11 @@ import { useLingui } from '@lingui/react/macro'
 import { useLingui as useLinguiReact } from '@lingui/react'
 import { msg } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
-import { usePageState } from '../lib/pageState'
-import { BROWSE_SORTS, CONTENT_RATING_LABELS, type CatalogueCredit, type CatalogueRule, type RecommendationFilters } from '../api/hooks'
+import { usePageState } from '@/lib/pageState'
+import { BROWSE_SORTS, CONTENT_RATING_LABELS, type CatalogueCredit, type CatalogueRule, type RecommendationFilters } from '@/api/hooks'
 import { normalizeTerms, useRuleChips, useTermFilters } from './CatalogueRules'
-import { useLabel } from '../i18n-context'
-import { formatFixedDecimal } from '../format'
+import { useLabel } from '@/i18n-context'
+import { formatFixedDecimal } from '@/format'
 
 export function useBrowseSortOptions() {
   const renderLabel = useLabel()

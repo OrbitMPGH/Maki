@@ -1,8 +1,8 @@
 import { Children, isValidElement, useCallback, useEffect, useLayoutEffect, useRef, useState, type HTMLAttributes } from 'react'
 import { createPortal } from 'react-dom'
-import { scrollBehavior } from '../../lib/scrollBehavior'
-import { afterPaint } from '../../lib/afterPaint'
-import { IconChevronLeft, IconChevronRight } from '../../lib/icons'
+import { scrollBehavior } from '@/lib/scrollBehavior'
+import { afterPaint } from '@/lib/afterPaint'
+import { IconChevronLeft, IconChevronRight } from '@/lib/icons'
 import { useLingui } from '@lingui/react/macro'
 
 const RAIL_GAP = 14
@@ -193,9 +193,9 @@ export function Rail({ engine, className, children, ...rest }: HTMLAttributes<HT
       {slot && scrollable &&
         createPortal(
           <>
-            <button type="button" className="rail-arrow" aria-label={t`Scroll back`} disabled={!reach.left} onClick={() => move(-1)}><IconChevronLeft size={16} aria-hidden /></button>
+            <button type="button" className="rail-arrow" aria-label={t`Scroll back`} disabled={!reach.left} onClick={() => move(-1)}><IconChevronLeft aria-hidden /></button>
             <button type="button" className="rail-arrow" aria-label={t`Scroll forward`} disabled={!reach.right} onClick={() => move(1)}>
-              <IconChevronRight size={16} aria-hidden />
+              <IconChevronRight aria-hidden />
             </button>
           </>,
           slot,

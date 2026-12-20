@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import type { Icon } from '../../lib/icons'
+import type { Icon } from '@/lib/icons'
 
 export function PanelTitle({ icon: TitleIcon, order = 3, className, children }:  { icon?: Icon; order?: 2 | 3 | 4; className?: string; children: ReactNode }) {
   const Heading = `h${order}` as const

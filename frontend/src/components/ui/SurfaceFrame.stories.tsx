@@ -1,6 +1,5 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
+import { expect, wf, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { Text, Title } from '@mantine/core'
-import { expect, waitFor } from 'storybook/test'
 import { Panel } from './Panel'
 import { SurfaceFrame } from './SurfaceFrame'
 
@@ -12,11 +11,11 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 export const WideStandard: Story = {
-  play: async ({ canvasElement }) => { await waitFor(() => expect(canvasElement.querySelector('.surface-frame')).toHaveClass('surface-frame--wide', 'surface-frame--standard')) },
+  play: async ({ canvasElement }) => { await wf(() => expect(canvasElement.querySelector('.surface-frame')).toHaveClass('surface-frame--wide', 'surface-frame--standard')) },
 }
 export const FullWidth: Story = { args: { width: 'full' } }
 export const Editorial: Story = {
   args: { pageStyle: 'editorial' },
-  play: async ({ canvasElement }) => { await waitFor(() => expect(canvasElement.querySelector('.surface-frame')).toHaveAttribute('data-page-style', 'editorial')) },
+  play: async ({ canvasElement }) => { await wf(() => expect(canvasElement.querySelector('.surface-frame')).toHaveAttribute('data-page-style', 'editorial')) },
 }
 export const Operational: Story = { args: { pageStyle: 'operational', width: 'full' } }

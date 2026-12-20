@@ -1,7 +1,7 @@
 import { useCallback, useSyncExternalStore } from 'react'
 import { QueryObserver, useMutation, useQuery, useQueryClient, type QueryClient, type UseMutationOptions } from '@tanstack/react-query'
 import { api, apiDelete, apiPatch, apiPost, apiPut } from './client'
-import { invalidateAll, useApiMutation, useApiQuery } from './queryHelpers'
+import { invalidateAll, useApiMutation, qEn } from './queryHelpers'
 import { CUSTOM_RAIL_PREFIX } from './customRails'
 import { DISCOVER_SECTIONS, HOME_SECTIONS, type DiscoverRail, type HomeSectionKey, type RecommendationItem } from './hooks'
 
@@ -83,7 +83,7 @@ export function useIsShortlisted(providerId: string): boolean {
   const subscribe = useCallback((listener: () => void) => subscribeShortlist(client, listener), [client])
   return useSyncExternalStore(subscribe, () => Number.isSafeInteger(id) && id > 0 ? (idsSetOf(client.getQueryData<ShortlistIdsResponse>(SHORTLIST_IDS_KEY))?.has(id) ?? false) : false)
 }
-export const useShortlist = (enabled = true) => useApiQuery<ShortlistList>(LIST_KEY, '/shortlist', { enabled })
+export const useShortlist = qEn<ShortlistList>(LIST_KEY, '/shortlist', {  })
 const patchList = (qc: QueryClient, update: (entries: ShortlistEntry[]) => ShortlistEntry[]) =>
   qc.setQueryData<ShortlistList>(LIST_KEY, (list) => (list ? { ...list, entries: update(list.entries) } : list))
 

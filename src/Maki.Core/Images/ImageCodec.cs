@@ -14,21 +14,14 @@ public static class ImageCodecMemory {
 }
 
 public static class ImageCodec {
-    private static readonly string[] AllowedLoaders =
+    static readonly string[] AllowedLoaders =
     ["VipsForeignLoadJpeg", "VipsForeignLoadPng", "VipsForeignLoadWebp", "VipsForeignLoadNsgif", "VipsForeignLoadHeif"];
     static ImageCodec() {
-        // The operation cache keeps recent inputs alive, buffers and open files alike. Maki never
-        // repeats an operation on the same input, and a file handle held past dispose blocks
-        // File.Move on Windows.
+
         Cache.Max = 0;
         Cache.MaxMem = 0;
         Cache.MaxFiles = 0;
-        // libvips otherwise starts one worker per core for every pipeline, on top of the parallelism
-        // ImageWorkGate already allows, and each worker keeps its own buffers. On a 16-core host
-        // that is four gated decodes times sixteen threads of native heap that glibc never gives
-        // back. Two rather than one because libaom splits an AVIF encode across them for about the
-        // memory of one thread (a 14 MP page: 672 MB at one, 689 MB at four, 3.4x faster at four), so
-        // the gate runs half as many AVIF pages at once instead. A process global: never set per call.
+
         global::NetVips.NetVips.Concurrency = EncoderThreads;
         global::NetVips.NetVips.BlockUntrusted = true;
         Operation.Block("VipsForeignLoad", true);
@@ -106,8 +99,7 @@ public static class ImageCodec {
             if (JpegXl.HasSignature(bytes)) return JpegXlHeader(bytes);
             if (TryFastHeaderShape(bytes, out var fw, out var fh, out var fb, out var fRotated))
                 return fRotated ? (fh, fw, fb) : (fw, fh, fb);
-            // WebP stores EXIF metadata after the image bitstream, so only non-WebP formats can trust a 64 KB
-            // prefix to carry EXIF orientation. When openStream is available, SourceStream reads directly without copying.
+
             if (openStream is not null) {
                 using var streamed = OpenFromSource(bytes, openStream, access: Enums.Access.Sequential, failOn: null);
                 var img = streamed.Image;
@@ -134,7 +126,7 @@ public static class ImageCodec {
 
     public static bool? IsColour(byte[] bytes) => IsColour(bytes.AsSpan(), bytes, null);
     internal static bool? IsColour(ReadOnlySpan<byte> span, Func<Stream> openStream) => IsColour(span, null, openStream);
-    private static bool? IsColour(ReadOnlySpan<byte> span, byte[]? exactArray, Func<Stream>? openStream) {
+    static bool? IsColour(ReadOnlySpan<byte> span, byte[]? exactArray, Func<Stream>? openStream) {
         try {
             if (JpegXl.HasSignature(span)) {
                 var (width, height, bands) = JpegXlHeader(span);
@@ -169,10 +161,10 @@ public static class ImageCodec {
         } catch (VipsException) { return null; }
     }
 
-    private const int ColourThumbWidth = 128;
-    private const int ColourThumbMaxHeight = 10_000_000;
-    private const float ChromaThresholdSq = 12f * 12f;
-    private static unsafe bool Colourful(VipsImage thumb) {
+    const int ColourThumbWidth = 128;
+    const int ColourThumbMaxHeight = 10_000_000;
+    const float ChromaThresholdSq = 12f * 12f;
+    static unsafe bool Colourful(VipsImage thumb) {
         using var rgb = thumb.HasAlpha() ? thumb.Flatten(background: [255, 255, 255]) : thumb.Copy();
         using var lab = rgb.Colourspace(Enums.Interpretation.Lab);
         int width = lab.Width, height = lab.Height, bands = lab.Bands, total = width * height;
@@ -187,9 +179,9 @@ public static class ImageCodec {
             for (var i = 0; i < total; i++) {
                 var o = i * bands;
                 float l = px[o], a = px[o + 1], b = px[o + 2];
-                histL[Math.Clamp((int)l, 0, 100)]++;
+                histL[Clamp((int)l, 0, 100)]++;
                 if (l <= 5f) continue;
-                // Fit tint as c1*u + c2*u*(1-u): u covers paper tint, u*(1-u) covers a midtone sepia arch.
+
                 double u = l * 0.01, f2 = u * (1.0 - u);
                 s11 += u * u; s12 += u * f2; s22 += f2 * f2;
                 s1a += u * a; s2a += f2 * a; s1b += u * b; s2b += f2 * b;
@@ -208,11 +200,11 @@ public static class ImageCodec {
                 pA += a; pB += b; pSq += a * a + b * b; pCount++;
             }
             var hasTintedPaper = false;
-            if (pCount >= Math.Max(16, total / 20)) {
+            if (pCount >= Max(16, total / 20)) {
                 double meanA = pA / pCount, meanB = pB / pCount;
                 var meanSq = meanA * meanA + meanB * meanB;
-                var spread = Math.Sqrt(Math.Max(0, pSq / pCount - meanSq));
-                hasTintedPaper = spread < 3.5 && Math.Sqrt(meanSq) is >= 3.0 and <= 32.0;
+                var spread = Sqrt(Max(0, pSq / pCount - meanSq));
+                hasTintedPaper = spread < 3.5 && Sqrt(meanSq) is >= 3.0 and <= 32.0;
             }
             var det = s11 * s22 - s12 * s12;
             float c1 = 0, c2 = 0, d1 = 0, d2 = 0;
@@ -223,9 +215,9 @@ public static class ImageCodec {
                 d1 = (float)((s22 * s1b - s12 * s2b) / det);
                 d2 = (float)((-s12 * s1b + s11 * s2b) / det);
                 if (!hasTintedPaper && mdN >= 16) {
-                    var mdC = Math.Sqrt(mdA * mdA + mdB * mdB) / mdN;
+                    var mdC = Sqrt(mdA * mdA + mdB * mdB) / mdN;
                     double a50 = 0.5 * c1 + 0.25 * c2, b50 = 0.5 * d1 + 0.25 * d2;
-                    var hue = Math.Atan2(b50, a50) * (180.0 / Math.PI);
+                    var hue = Atan2(b50, a50) * (180.0 / Math.PI);
                     if (hue < 0) hue += 360.0;
                     isSepia = mdC >= 5.0 && a50 * a50 + b50 * b50 <= 32.0 * 32.0 && hue is >= 65.0 and <= 95.0;
                 }
@@ -239,7 +231,7 @@ public static class ImageCodec {
         } finally { global::NetVips.NetVips.Free(mem); }
     }
 
-    private static unsafe bool HasSpreadColour(float* px, int width, int height, int bands, float whiteCut,
+    static unsafe bool HasSpreadColour(float* px, int width, int height, int bands, float whiteCut,
         bool subtract, float c1, float c2, float d1, float d2, out double meanResidual) {
         int total = width * height, blockCols = (width + 7) / 8, numBlocks = blockCols * ((height + 7) / 8);
         var blockMid = ArrayPool<byte>.Shared.Rent(numBlocks);
@@ -261,8 +253,8 @@ public static class ImageCodec {
                         float ta = c1 * u + c2 * f2, tb = d1 * u + d2 * f2;
                         var t2 = ta * ta + tb * tb;
                         if (t2 > 1e-4f) {
-                            // Project onto [0, tint] so neutral halftone pixels stay grey.
-                            var s = Math.Clamp((a * ta + b * tb) / t2, 0f, 1f);
+
+                            var s = Clamp((a * ta + b * tb) / t2, 0f, 1f);
                             a -= s * ta; b -= s * tb;
                         }
                     }
@@ -275,7 +267,7 @@ public static class ImageCodec {
                 }
             }
             meanResidual = midCount > 0 ? residualSum / midCount : 0;
-            if (midCount < Math.Min(32, Math.Max(1, total / 4))) return false;
+            if (midCount < Min(32, Max(1, total / 4))) return false;
             if ((long)colourCount * 100 < (long)midCount * 5) return false;
             int activeBlocks = 0, colourBlocks = 0;
             for (var i = 0; i < numBlocks; i++) {
@@ -295,8 +287,8 @@ public static class ImageCodec {
         return Colourful(thumb);
     }
 
-    private const int BmpHeaderBytes = 26;
-    private static bool TryBmp(ReadOnlySpan<byte> bytes, out ImageHeader header) {
+    const int BmpHeaderBytes = 26;
+    static bool TryBmp(ReadOnlySpan<byte> bytes, out ImageHeader header) {
         header = default;
         if (bytes.Length < BmpHeaderBytes || bytes[0] != 'B' || bytes[1] != 'M') return false;
         var dibSize = BinaryPrimitives.ReadUInt32LittleEndian(bytes[14..]);
@@ -306,8 +298,8 @@ public static class ImageCodec {
             height = BinaryPrimitives.ReadUInt16LittleEndian(bytes[20..]);
         } else if (dibSize >= 40) {
             width = BinaryPrimitives.ReadInt32LittleEndian(bytes[18..]);
-            // Negative means rows are stored top-down; the size is the same.
-            height = Math.Abs(BinaryPrimitives.ReadInt32LittleEndian(bytes[22..]));
+
+            height = Abs(BinaryPrimitives.ReadInt32LittleEndian(bytes[22..]));
         } else return false;
         if (width <= 0 || height <= 0) return false;
         header = new ImageHeader(width, height, ImageFormat.Bmp);
@@ -389,7 +381,7 @@ public static class ImageCodec {
         }
     }
 
-    private static byte[] SaveWebp(VipsImage image, int quality, int effort) {
+    static byte[] SaveWebp(VipsImage image, int quality, int effort) {
         if (image.HasAlpha()) {
             using var flat = image.Flatten(background: [255, 255, 255]);
             return flat.WebpsaveBuffer(q: quality, effort: effort, keep: Enums.ForeignKeep.None);
@@ -399,7 +391,7 @@ public static class ImageCodec {
 
     public static byte[] JpegRegion(byte[] source, double share, bool bottom, int width, int quality) {
         using var thumb = VipsImage.ThumbnailBuffer(source, width, height: 10_000_000, size: Enums.Size.Down, outputProfile: "srgb");
-        var height = Math.Clamp((int)Math.Round(thumb.Height * Math.Clamp(share, 0, 1)), 1, thumb.Height);
+        var height = Clamp((int)Round(thumb.Height * Clamp(share, 0, 1)), 1, thumb.Height);
         if (height == thumb.Height) return SaveJpeg(thumb, quality);
         using var region = thumb.Crop(0, bottom ? thumb.Height - height : 0, thumb.Width, height);
         return SaveJpeg(region, quality);
@@ -426,7 +418,7 @@ public static class ImageCodec {
 
     public static (byte[] Bytes, string ContentType) TranscodeForBrowser(byte[] source) {
         using var image = Thumbnail(source, MaxTranscodeEdge, MaxTranscodeEdge, Enums.Size.Down, "srgb");
-        return Math.Max(image.Width, image.Height) > MaxWebpEdge
+        return Max(image.Width, image.Height) > MaxWebpEdge
             ? (SaveJpeg(image, 90), "image/jpeg")
             : (image.WebpsaveBuffer(q: UpscaledColourQuality, effort: UpscaledWebpEffort, smartSubsample: false, keep: Enums.ForeignKeep.None), "image/webp");
     }
@@ -435,7 +427,7 @@ public static class ImageCodec {
         using var image = ThumbnailLoaded(source, MaxTranscodeEdge, MaxTranscodeEdge, Enums.Size.Down, "srgb");
         try {
             var img = image.Image;
-            var result = Math.Max(img.Width, img.Height) > MaxWebpEdge
+            var result = Max(img.Width, img.Height) > MaxWebpEdge
                 ? (SaveJpeg(img, 90), "image/jpeg")
                 : (img.WebpsaveBuffer(q: UpscaledColourQuality, effort: UpscaledWebpEffort, smartSubsample: false, keep: Enums.ForeignKeep.None), "image/webp");
             image.ThrowIfReadFailed();
@@ -453,7 +445,7 @@ public static class ImageCodec {
         return (info.IsGrid, info.Width, info.Height, info.Unknown);
     }
 
-    private const int MaxTranscodeEdge = 1 << 20;
+    const int MaxTranscodeEdge = 1 << 20;
     internal static byte[] SaveJpeg(VipsImage image, int quality) {
         if (image.HasAlpha()) {
             using var flat = image.Flatten(background: [255, 255, 255]);
@@ -468,8 +460,7 @@ public static class ImageCodec {
     internal static byte[]? EncodePage(ReadOnlySpan<byte> source, Func<Stream>? openStream, PageEncoding target, int quality,
         out PageSkip? skipped, float distance = 0, int jxlThreads = 1) {
         skipped = null;
-        // Stream top-to-bottom from the loader for WebP, AVIF, and single-column JPEG XL (width <= 2048);
-        // wider JPEG XL pages pull multi-column DC groups out of vertical order, and rotated pages need random access.
+
         var maxSeqWidth = target == PageEncoding.Jxl ? JpegXlSequentialMaxWidth : 0;
         using var load = LoadForEncode(source, openStream, maxSeqWidth, out var isSequential);
         var loaded = load.Image;
@@ -477,7 +468,7 @@ public static class ImageCodec {
             skipped = PageSkip.HighBitDepth;
             return null;
         }
-        if (Math.Max(loaded.Width, loaded.Height) > PageConversion.MaxEdge ||
+        if (Max(loaded.Width, loaded.Height) > PageConversion.MaxEdge ||
             (long)loaded.Width * loaded.Height > Reading.ArchiveHealthAnalyzer.MaxPixels) {
             skipped = PageSkip.TooLarge;
             return null;
@@ -496,13 +487,13 @@ public static class ImageCodec {
         };
     }
 
-    private const int JpegXlSequentialMaxWidth = 2048;
-    private static byte[] EncodeAvif(ReadOnlySpan<byte> source, Func<Stream>? openStream, VipsImage image, int quality) {
+    const int JpegXlSequentialMaxWidth = 2048;
+    static byte[] EncodeAvif(ReadOnlySpan<byte> source, Func<Stream>? openStream, VipsImage image, int quality) {
         if (image.HasAlpha() || AvifGrid.Plan(image.Width, image.Height) is null)
             return image.HeifsaveBuffer(q: quality, bitdepth: 8, compression: Enums.ForeignHeifCompression.Av1,
                 effort: AvifEffort, keep: Enums.ForeignKeep.Icc);
         if (AvifGrid.TryEncode(image, quality, AvifEffort) is { } grid) return grid;
-        // Sequential source was already consumed while probing tiles; reload for single-frame fallback.
+
         using var reloaded = OpenFromSource(source, openStream, access: null, failOn: Enums.FailOn.Error);
         using var rotated = reloaded.Image.Autorot();
         using var fallback = rotated.Interpretation == Enums.Interpretation.Cmyk
@@ -512,7 +503,7 @@ public static class ImageCodec {
             effort: AvifEffort, keep: Enums.ForeignKeep.Icc);
     }
 
-    internal sealed class StreamReadError {
+    internal class StreamReadError {
         public Exception? Error;
     }
 
@@ -528,8 +519,8 @@ public static class ImageCodec {
         }
     }
 
-    private static SourceCustom CreateStreamSource(Stream stream) => CreateStreamSource(stream, out _);
-    private static SourceCustom CreateStreamSource(Stream stream, out StreamReadError readError) {
+    static SourceCustom CreateStreamSource(Stream stream) => CreateStreamSource(stream, out _);
+    static SourceCustom CreateStreamSource(Stream stream, out StreamReadError readError) {
         var start = stream.CanSeek ? stream.Position : 0;
         var errorState = new StreamReadError();
         readError = errorState;
@@ -594,22 +585,21 @@ public static class ImageCodec {
         } catch (VipsException) { return null; } finally { stream.Position = startPos; }
     }
 
-    private static bool? PngTransparency(ReadOnlySpan<byte> bytes) {
+    static bool? PngTransparency(ReadOnlySpan<byte> bytes) {
         var offset = 8;
         while (offset + 8 <= bytes.Length) {
             var length = BinaryPrimitives.ReadUInt32BigEndian(bytes[offset..]);
             var type = bytes.Slice(offset + 4, 4);
             if (type.SequenceEqual("tRNS"u8)) return true;
             if (type.SequenceEqual("IDAT"u8)) return false;
-            // Checked before the subtraction below, which would wrap with fewer than 12 bytes left and let a
-            // crafted length move the offset back.
+
             if (offset + 12 > bytes.Length || length > (uint)(bytes.Length - offset - 12)) return null;
             offset += 12 + (int)length;
         }
         return null;
     }
 
-    private static bool TryFastHeaderShape(ReadOnlySpan<byte> bytes, out int width, out int height, out int bands, out bool rotated90) {
+    static bool TryFastHeaderShape(ReadOnlySpan<byte> bytes, out int width, out int height, out int bands, out bool rotated90) {
         width = 0;
         height = 0;
         bands = 3;
@@ -627,8 +617,7 @@ public static class ImageCodec {
                     6 => 4,
                     _ => 3
                 };
-                // A tRNS chunk gives grey, RGB and palette pages an alpha band once loaded, which decides how
-                // their AVIF encode is weighed. Past the bytes given, libvips reads the header instead.
+
                 if (bytes[25] is 0 or 2 or 3)
                     switch (PngTransparency(bytes)) {
                         case true: bands += 1; break;
@@ -641,7 +630,7 @@ public static class ImageCodec {
         else if (bytes.Length >= 30 && bytes.Slice(0, 4).SequenceEqual("RIFF"u8) && bytes.Slice(8, 4).SequenceEqual("WEBP"u8)) {
             var chunk = bytes.Slice(12, 4);
             if (chunk.SequenceEqual("VP8X"u8)) {
-                // VP8X byte 20 bit 3 (0x08) is the EXIF flag; if set, let libvips read trailing EXIF orientation.
+
                 if ((bytes[20] & 0x08) != 0) return false;
                 width = 1 + (bytes[24] | (bytes[25] << 8) | (bytes[26] << 16));
                 height = 1 + (bytes[27] | (bytes[28] << 8) | (bytes[29] << 16));
@@ -668,7 +657,7 @@ public static class ImageCodec {
         return false;
     }
 
-    private static bool TryJpegHeaderShape(ReadOnlySpan<byte> bytes, out int width, out int height, out int bands, out bool rotated90) {
+    static bool TryJpegHeaderShape(ReadOnlySpan<byte> bytes, out int width, out int height, out int bands, out bool rotated90) {
         width = 0;
         height = 0;
         bands = 3;
@@ -701,7 +690,7 @@ public static class ImageCodec {
         return false;
     }
 
-    private static int TryReadExifOrientation(ReadOnlySpan<byte> tiff) {
+    static int TryReadExifOrientation(ReadOnlySpan<byte> tiff) {
         if (tiff.Length < 8) return 1;
         bool little;
         if (tiff[0] == (byte)'I' && tiff[1] == (byte)'I') little = true;
@@ -714,7 +703,7 @@ public static class ImageCodec {
             ? BinaryPrimitives.ReadUInt32LittleEndian(t.Slice(off, 4))
             : BinaryPrimitives.ReadUInt32BigEndian(t.Slice(off, 4));
         if (U16(tiff, little, 2) != 42) return 1;
-        var ifdOffset = (int)Math.Min(U32(tiff, little, 4), int.MaxValue);
+        var ifdOffset = (int)Min(U32(tiff, little, 4), int.MaxValue);
         if (ifdOffset < 8 || ifdOffset + 2 > tiff.Length) return 1;
         var count = U16(tiff, little, ifdOffset);
         var entryPos = ifdOffset + 2;
@@ -723,9 +712,9 @@ public static class ImageCodec {
         return 1;
     }
 
-    private static bool TryFastHeaderDimensions(ReadOnlySpan<byte> bytes, out int width, out int height) =>
+    static bool TryFastHeaderDimensions(ReadOnlySpan<byte> bytes, out int width, out int height) =>
         TryFastHeaderShape(bytes, out width, out height, out _, out _);
-    private static LoadedImage OpenFromSource(ReadOnlySpan<byte> source, Func<Stream>? openStream, Enums.Access? access, Enums.FailOn? failOn) {
+    static LoadedImage OpenFromSource(ReadOnlySpan<byte> source, Func<Stream>? openStream, Enums.Access? access, Enums.FailOn? failOn) {
         if (openStream is not null && !JpegXl.HasSignature(source)) {
             var stream = openStream();
             SourceCustom? vipsSource = null;
@@ -742,7 +731,7 @@ public static class ImageCodec {
         return new LoadedImage(Load(source, access: access, failOn: failOn), null, null);
     }
 
-    private static LoadedImage LoadForEncode(ReadOnlySpan<byte> source, Func<Stream>? openStream, int maxSequentialWidth, out bool isSequential) {
+    static LoadedImage LoadForEncode(ReadOnlySpan<byte> source, Func<Stream>? openStream, int maxSequentialWidth, out bool isSequential) {
         var loaded = OpenFromSource(source, openStream, access: Enums.Access.Sequential, failOn: Enums.FailOn.Error);
         try {
             var img = loaded.Image;
@@ -768,7 +757,7 @@ public static class ImageCodec {
         return JpegXl.EncodeRows(new VipsJpegXlRows(bytes, bands), bytes.Width, bytes.Height, bands, distance, PageJpegXlEffort, threads);
     }
 
-    private static byte[] EncodeJpegXlSequential(ReadOnlySpan<byte> source, Func<Stream>? openStream, VipsImage image, float distance, int threads) {
+    static byte[] EncodeJpegXlSequential(ReadOnlySpan<byte> source, Func<Stream>? openStream, VipsImage image, float distance, int threads) {
         try {
             using var bytes = PrepareJpegXlInput(image, out var bands);
             using var rows = new SequentialVipsJpegXlRows(bytes, bands);
@@ -783,7 +772,7 @@ public static class ImageCodec {
         }
     }
 
-    private static VipsImage PrepareJpegXlInput(VipsImage image, out int bands) {
+    static VipsImage PrepareJpegXlInput(VipsImage image, out int bands) {
         var grey = image.Bands < 3;
         using var flat = image.HasAlpha()
             ? image.Flatten(background: Enumerable.Repeat(255.0, image.Bands - 1).ToArray())
@@ -794,8 +783,8 @@ public static class ImageCodec {
         return shaped.Format == Enums.BandFormat.Uchar ? shaped.Copy() : shaped.Cast(Enums.BandFormat.Uchar);
     }
 
-    private sealed class VipsJpegXlRows(VipsImage image, int bands) : IJpegXlRows {
-        private readonly int _stride = image.Width * bands;
+    class VipsJpegXlRows(VipsImage image, int bands) : IJpegXlRows {
+        readonly int _stride = image.Width * bands;
         public IntPtr Acquire(int top, int count, out int stride) {
             stride = _stride;
             using var strip = image.Crop(0, top, image.Width, count);
@@ -804,17 +793,17 @@ public static class ImageCodec {
         public void Release(IntPtr rows) => global::NetVips.NetVips.Free(rows);
     }
 
-    private sealed class SequentialOrderException : Exception;
-    private sealed unsafe class SequentialVipsJpegXlRows(VipsImage image, int bands) : IJpegXlRows, IDisposable {
-        private const int OverlapCacheRows = 64;
-        private readonly int _width = image.Width;
-        private readonly int _stride = image.Width * bands;
-        private readonly Lock _sync = new();
-        private readonly HashSet<IntPtr> _hglobals = [];
-        private byte[]? _tail;
-        private int _tailTop;
-        private int _tailCount;
-        private int _nextY;
+    class SequentialOrderException : Exception;
+    sealed unsafe class SequentialVipsJpegXlRows(VipsImage image, int bands) : IJpegXlRows, IDisposable {
+        const int OverlapCacheRows = 64;
+        readonly int _width = image.Width;
+        readonly int _stride = image.Width * bands;
+        readonly Lock _sync = new();
+        readonly HashSet<IntPtr> _hglobals = [];
+        byte[]? _tail;
+        int _tailTop;
+        int _tailCount;
+        int _nextY;
         public IntPtr Acquire(int top, int count, out int stride) {
             stride = _stride;
             if (count <= 0) throw new SequentialOrderException();
@@ -831,7 +820,7 @@ public static class ImageCodec {
                         throw;
                     }
                 }
-                var overlap = Math.Min(count, _nextY - top);
+                var overlap = Min(count, _nextY - top);
                 if (_tail is null || top < _tailTop || top + overlap > _tailTop + _tailCount)
                     throw new SequentialOrderException();
                 var totalBytes = (long)count * _stride;
@@ -859,8 +848,8 @@ public static class ImageCodec {
                 }
             }
         }
-        private void SaveTail(IntPtr ptr, int top, int count) {
-            var keep = Math.Min(OverlapCacheRows, count);
+        void SaveTail(IntPtr ptr, int top, int count) {
+            var keep = Min(OverlapCacheRows, count);
             var keepBytes = keep * _stride;
             if (_tail is null || _tail.Length < keepBytes) {
                 if (_tail is not null) ArrayPool<byte>.Shared.Return(_tail);
@@ -899,7 +888,7 @@ public static class ImageCodec {
         try {
             if (JpegXl.HasSignature(source)) {
                 var (width, height, _) = JpegXlHeader(source);
-                if (Math.Max(width, height) > PageConversion.MaxEdge || (long)width * height > MaxUpscalePixels)
+                if (Max(width, height) > PageConversion.MaxEdge || (long)width * height > MaxUpscalePixels)
                     return (null, UpscaleReasons.TooLarge);
                 return (JpegXlForUpscaleNative(source, preserveGrey), null);
             }
@@ -910,7 +899,7 @@ public static class ImageCodec {
         } catch (VipsException) { return (null, UpscaleReasons.Unreadable); }
     }
 
-    private static VipsImage? OpenForUpscale(byte[] source, bool preserveGrey, out string? skipReason) {
+    static VipsImage? OpenForUpscale(byte[] source, bool preserveGrey, out string? skipReason) {
         skipReason = null;
         var loaded = VipsImage.NewFromBuffer(source, access: Enums.Access.Sequential, failOn: Enums.FailOn.Error);
         try {
@@ -918,7 +907,7 @@ public static class ImageCodec {
                 skipReason = UpscaleReasons.HighBitDepth;
                 return null;
             }
-            if (Math.Max(loaded.Width, loaded.Height) > PageConversion.MaxEdge ||
+            if (Max(loaded.Width, loaded.Height) > PageConversion.MaxEdge ||
                 (long)loaded.Width * loaded.Height > MaxUpscalePixels) {
                 skipReason = UpscaleReasons.TooLarge;
                 return null;
@@ -930,7 +919,7 @@ public static class ImageCodec {
             using var rotated = loaded.Autorot();
             using var flat = rotated.HasAlpha() ? rotated.Flatten(background: [255, 255, 255]) : rotated.Copy();
             using var converted = Raster.ToSrgb(flat);
-            // A grey profile converts to three bands a level apart, which would lose the one-band path.
+
             using var srgb = flat.Bands == 1 && converted.Bands > 1 ? converted.ExtractBand(1) : converted.Copy();
             if (preserveGrey && srgb.Bands == 1)
                 return srgb.Format == Enums.BandFormat.Uchar ? srgb.Copy() : srgb.Cast(Enums.BandFormat.Uchar);
@@ -943,7 +932,7 @@ public static class ImageCodec {
         } finally { loaded.Dispose(); }
     }
 
-    private static unsafe NativeRaster JpegXlForUpscaleNative(byte[] source, bool preserveGrey) {
+    static unsafe NativeRaster JpegXlForUpscaleNative(byte[] source, bool preserveGrey) {
         IntPtr pixels;
         long length;
         int width, height, bands;
@@ -998,7 +987,7 @@ public static class ImageCodec {
         new(JpegXl.EncodeRows(rows, width, height, 3, UpscaledJpegXlDistance, UpscaledJpegXlEffort, threads), "jxl", width, height, 3);
     public static UpscaledImage EncodeUpscaledStream(IVipsRows rows, int width, int height, int bands) {
         var grey = bands == 1;
-        return Math.Max(width, height) > MaxWebpEdge
+        return Max(width, height) > MaxWebpEdge
             ? new UpscaledImage(VipsStream.EncodeJpeg(rows, width, height, bands, 90), "jpg", width, height, bands)
             : new UpscaledImage(
             VipsStream.EncodeWebp(rows, width, height, bands, grey ? UpscaledGreyQuality : UpscaledColourQuality, UpscaledWebpEffort),
@@ -1030,21 +1019,21 @@ public static class ImageCodec {
     public static UpscaledImage EncodeUpscaledGrey(IntPtr band, long byteLength, int width, int height) =>
         EncodeBands(band, (ulong)byteLength, width, height, 1);
     public static UpscaledImage EncodeUpscaledGrey(byte[] band, int width, int height) => EncodeBands(band, width, height, 1);
-    private static UpscaledImage EncodeBands(IntPtr pixels, ulong byteLength, int width, int height, int bands) {
+    static UpscaledImage EncodeBands(IntPtr pixels, ulong byteLength, int width, int height, int bands) {
         var grey = bands == 1;
         using var raw = VipsImage.NewFromMemory(pixels, byteLength, width, height, bands, Enums.BandFormat.Uchar);
         using var image = raw.Copy(interpretation: grey ? Enums.Interpretation.Bw : Enums.Interpretation.Srgb);
-        return Math.Max(width, height) > MaxWebpEdge
+        return Max(width, height) > MaxWebpEdge
             ? new UpscaledImage(image.JpegsaveBuffer(q: 90, subsampleMode: Enums.ForeignSubsample.On, keep: Enums.ForeignKeep.None), "jpg", width, height, bands)
             : new UpscaledImage(image.WebpsaveBuffer(q: grey ? UpscaledGreyQuality : UpscaledColourQuality,
                 effort: UpscaledWebpEffort, smartSubsample: false, keep: Enums.ForeignKeep.None), "webp", width, height, bands);
     }
 
-    private static UpscaledImage EncodeBands(byte[] pixels, int width, int height, int bands) {
+    static UpscaledImage EncodeBands(byte[] pixels, int width, int height, int bands) {
         var grey = bands == 1;
         using var raw = FromMemory(pixels, width, height, bands);
         using var image = raw.Copy(interpretation: grey ? Enums.Interpretation.Bw : Enums.Interpretation.Srgb);
-        return Math.Max(width, height) > MaxWebpEdge
+        return Max(width, height) > MaxWebpEdge
             ? new UpscaledImage(image.JpegsaveBuffer(q: 90, subsampleMode: Enums.ForeignSubsample.On, keep: Enums.ForeignKeep.None), "jpg", width, height, bands)
             : new UpscaledImage(image.WebpsaveBuffer(q: grey ? UpscaledGreyQuality : UpscaledColourQuality,
                 effort: UpscaledWebpEffort, smartSubsample: false, keep: Enums.ForeignKeep.None), "webp", width, height, bands);
@@ -1058,7 +1047,7 @@ public static class ImageCodec {
                 if (jxl.Format != Enums.BandFormat.Uchar ||
                     (long)jxl.Width * jxl.Height > Reading.ArchiveHealthAnalyzer.MaxPixels)
                     return null;
-                // Already decoded whole into memory, upright and never CMYK: copying it would be a second raster.
+
                 var decoded = jxl;
                 jxl = null;
                 return decoded;
@@ -1077,14 +1066,13 @@ public static class ImageCodec {
         return RotatedInMemory(loaded);
     }
 
-    private static VipsImage RotatedInMemory(VipsImage loaded) {
+    static VipsImage RotatedInMemory(VipsImage loaded) {
         using var rotated = loaded.Autorot();
         using var srgb = rotated.Interpretation == Enums.Interpretation.Cmyk ? rotated.Colourspace(Enums.Interpretation.Srgb) : null;
         var image = srgb ?? rotated;
         var copy = image.CopyMemory();
         if (!copy.Contains("vips-sequential")) return copy;
-        // The copy is in memory now; the loader's sequential hint would only change how later
-        // operations cache it, so the splitter gets the same image a random-access load gave.
+
         using (copy) return copy.Mutate(m => m.Remove("vips-sequential"));
     }
 
@@ -1094,11 +1082,11 @@ public static class ImageCodec {
             : image.Copy();
         using var grey = flat.Bands >= 3 ? flat.Colourspace(Enums.Interpretation.Bw) : flat.ExtractBand(0);
         using var luma = grey.Bands > 1 ? grey.ExtractBand(0) : grey.Copy();
-        // Doubles hold every sum exactly (under 2^53), where a uint's squares wrap past about 66,000 px a row.
+
         using var wide = luma.Cast(Enums.BandFormat.Double);
         using var squares = wide.Multiply(wide);
         using var both = wide.Bandjoin(squares);
-        // Row sums of luma and luma squared in one libvips pass, so the page never exists as managed pixels.
+
         var projections = both.Project();
         using var columns = (VipsImage)projections[0];
         using var sums = (VipsImage)projections[1];
@@ -1107,7 +1095,7 @@ public static class ImageCodec {
         var rows = new double[grey.Height];
         for (var y = 0; y < rows.Length; y++) {
             var mean = totals[y * 2] / width;
-            rows[y] = Math.Sqrt(Math.Max(0, totals[y * 2 + 1] / width - mean * mean));
+            rows[y] = Sqrt(Max(0, totals[y * 2 + 1] / width - mean * mean));
         }
         return rows;
     }
@@ -1169,8 +1157,8 @@ public static class ImageCodec {
                 ownedCopy = null;
                 return ThumbnailJpegXlZeroCopy(raw.Span, width, height, size, outputProfile);
             }
-            if (input is FileStream fs && startPos == 0 && !string.IsNullOrEmpty(fs.Name)
-                && !fs.Name.Contains('[', StringComparison.Ordinal))
+            if (input is FileStream fs && startPos == 0 && !Empty(fs.Name)
+                && !fs.Name.Contains('[', Ordinal))
                 try {
                     var thumb = VipsImage.Thumbnail(fs.Name, width, height: height, size: size, outputProfile: outputProfile);
                     return new LoadedImage(thumb, null, null);
@@ -1200,7 +1188,7 @@ public static class ImageCodec {
         }
     }
 
-    private static LoadedImage ThumbnailJpegXlZeroCopy(ReadOnlySpan<byte> bytes, int width, int height, Enums.Size size, string? outputProfile) {
+    static LoadedImage ThumbnailJpegXlZeroCopy(ReadOnlySpan<byte> bytes, int width, int height, Enums.Size size, string? outputProfile) {
         var pixels = IntPtr.Zero;
         try {
             long byteLength;
@@ -1227,7 +1215,7 @@ public static class ImageCodec {
         } catch (JpegXlException ex) { throw new VipsException($"JPEG XL: {ex.Message}"); } finally { if (pixels != IntPtr.Zero) Marshal.FreeHGlobal(pixels); }
     }
 
-    private static (int Width, int Height, int Bands) JpegXlHeader(ReadOnlySpan<byte> bytes) {
+    static (int Width, int Height, int Bands) JpegXlHeader(ReadOnlySpan<byte> bytes) {
         try { return JpegXl.ReadHeader(bytes); } catch (JpegXlException ex) { throw new VipsException($"JPEG XL: {ex.Message}"); }
     }
 
@@ -1240,19 +1228,18 @@ public static class ImageCodec {
         } catch (VipsException) { return false; }
     }
 
-    private static ImageHeader Header(VipsImage image, ReadOnlySpan<byte> bytes) {
+    static ImageHeader Header(VipsImage image, ReadOnlySpan<byte> bytes) {
         var loader = image.Contains("vips-loader") ? image.Get("vips-loader") as string : null;
         return new ImageHeader(image.Width, image.Height, loader is null ? null : FormatOf(loader, bytes));
     }
 
-    private static ImageFormat? FormatOf(string loader, ReadOnlySpan<byte> bytes) {
+    static ImageFormat? FormatOf(string loader, ReadOnlySpan<byte> bytes) {
         var name = loader.ToLowerInvariant();
         if (name.Contains("jpeg")) return ImageFormat.Jpeg;
         if (name.Contains("png")) return ImageFormat.Png;
         if (name.Contains("webp")) return ImageFormat.Webp;
         if (name.Contains("gif")) return ImageFormat.Gif;
-        // The HEIF loader also opens HEIC, which is not a format Maki serves; the brand tells them
-        // apart. From a file there are no bytes to check, and Maki writes no HEIF files of its own.
+
         if (name.Contains("heif") && (bytes.IsEmpty || Download.ImageValidator.SniffMediaType(bytes) == "image/avif"))
             return ImageFormat.Avif;
         return null;

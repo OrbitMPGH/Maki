@@ -1,17 +1,19 @@
-import '../../styles/settings.css'
+import { onChk, onVal } from '@/lib/events'
+import { DefBtn, SubtleIcon } from '@/components/ui/Text'
+import '@/styles/settings.css'
 import { type FormEvent, type ReactNode, useMemo, useState } from 'react'
 import { LazyOverlay } from '../LazyOverlay'
-import { useKeptValue } from '../../lib/useKeptValue'
+import { useKeptValue } from '@/lib/useKeptValue'
 import { ActionIcon, Button, Checkbox, Group, MultiSelect, PasswordInput, SimpleGrid, Skeleton, Stack, Switch, Table, Text, TextInput, VisuallyHidden } from '@mantine/core'
-import { okToast } from '../../lib/toast'
-import { IconBan, IconDownload, IconLibrary, IconBook, IconPencil, IconPlus, IconShield, IconTrash } from '../../lib/icons'
+import { okToast } from '@/lib/toast'
+import { IconBan, IconDownload, IconLibrary, IconBook, IconPencil, IconPlus, IconShield, IconTrash } from '@/lib/icons'
 import {
   useCreateUser, useDeleteUser, useResetUserTwoFactor, useSetUserMode, useUnlinkUserOidc, useUpdateUser, useUserMode, useLoginNames,
   useSetLoginNames, useUsers, type Permission, type SaveUserBody, type UserSummary,
-} from '../../api/auth'
-import { CONTENT_RATINGS, CONTENT_RATING_LABELS, useRootFolders } from '../../api/hooks'
-import { useAuth } from '../../auth/AuthProvider'
-import { useLabel } from '../../i18n-context'
+} from '@/api/auth'
+import { CONTENT_RATINGS, CONTENT_RATING_LABELS, useRootFolders } from '@/api/hooks'
+import { useAuth } from '@/auth/AuthProvider'
+import { useLabel } from '@/i18n-context'
 import { useLingui } from '@lingui/react'
 import { Trans, Plural, useLingui as useLinguiMacro } from '@lingui/react/macro'
 import { msg, t as now } from '@lingui/core/macro'
@@ -19,7 +21,7 @@ import type { MessageDescriptor } from '@lingui/core'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { ModalFooter, ModalNote } from '../ui/ModalShell'
 import { contentRatingVisual } from '../ui/status'
-import { SettingsSection } from '../../pages/settings/SettingsSection'
+import { SettingsSection } from '@/pages/settings/SettingsSection'
 import { TimeAgo } from '../ui/TimeAgo'
 import { MODAL_SIZE } from '../ui/modalSizes'
 import { LightBadge } from '../series/lightMantine'
@@ -106,7 +108,7 @@ export function UsersSection() {
       actions={
         <>
           {accountCount !== undefined && (<span className="users-count"><Plural value={accountCount} one="# account" other="# accounts" /></span>)}
-          <Button size="xs" variant="light" leftSection={<IconPlus size={16} />} onClick={() => setEditing('new')}><Trans>Add user</Trans></Button>
+          <Button size="xs" variant="light" leftSection={<IconPlus />} onClick={() => setEditing('new')}><Trans>Add user</Trans></Button>
         </>
       }
       panelProps={{ p: 0 }}
@@ -161,14 +163,14 @@ export function UsersSection() {
                     <Table.Td c="var(--ink-3)" data-label={t`Last sign-in`}>{user.lastLoginAt ? <TimeAgo value={user.lastLoginAt} /> : <Trans>Never</Trans>}</Table.Td>
                     <Table.Td ta="right" data-stack="end">
                       <Group gap={2} justify="flex-end" wrap="nowrap">
-                        <ActionIcon variant="subtle" color="var(--neutral)" data-row-action aria-label={t`Edit ${name}`} onClick={() => setEditing(user)}>
-                          <IconPencil size={16} />
-                        </ActionIcon>
+                        <SubtleIcon data-row-action aria-label={t`Edit ${name}`} onClick={() => setEditing(user)}>
+                          <IconPencil />
+                        </SubtleIcon>
                         {user.id !== me?.id ? (
                           <ActionIcon variant="subtle" color="var(--danger)" data-row-action="danger" aria-label={t`Delete ${name}`} onClick={() => setDeleting(user)}>
-                            <IconTrash size={16} />
+                            <IconTrash />
                           </ActionIcon>
-                        ) : (<ActionIcon variant="subtle" aria-hidden tabIndex={-1} style={{ visibility: 'hidden' }}><IconTrash size={16} /></ActionIcon>)}
+                        ) : (<ActionIcon variant="subtle" aria-hidden tabIndex={-1} style={{ visibility: 'hidden' }}><IconTrash /></ActionIcon>)}
                       </Group>
                     </Table.Td>
                   </Table.Tr>
@@ -241,8 +243,8 @@ function UserModal({ target, opened, onExited, onClose }:  { target: UserSummary
   const editName = existing?.userName
   const grantedCount = granted.size
   const permissionGroups: { key: PermissionGroup; label: ReactNode; icon: ReactNode }[] = [
-    { key: 'library', label: <Trans>Library</Trans>, icon: <IconLibrary size={16} /> }, { key: 'downloads', label: <Trans>Downloads</Trans>, icon: <IconDownload size={16} /> },
-    { key: 'sharing', label: <Trans>Reading and sharing</Trans>, icon: <IconBook size={16} /> },
+    { key: 'library', label: <Trans>Library</Trans>, icon: <IconLibrary /> }, { key: 'downloads', label: <Trans>Downloads</Trans>, icon: <IconDownload /> },
+    { key: 'sharing', label: <Trans>Reading and sharing</Trans>, icon: <IconBook /> },
   ]
   const cannotSubmit = !username.trim() || (isNew && password.length < 10)
   return (
@@ -256,18 +258,18 @@ function UserModal({ target, opened, onExited, onClose }:  { target: UserSummary
         }}
       >
         <SimpleGrid cols={{ base: 1, xs: 2 }}>
-          <TextInput label={t`Username`} autoComplete="off" required value={username} onChange={(e) => setUsername(e.currentTarget.value)} />
-          <TextInput label={t`Display name`} value={displayName} onChange={(e) => setDisplayName(e.currentTarget.value)} />
+          <TextInput label={t`Username`} autoComplete="off" required value={username} onChange={onVal(setUsername)} />
+          <TextInput label={t`Display name`} value={displayName} onChange={onVal(setDisplayName)} />
         </SimpleGrid>
         <PasswordInput
           label={isNew ? t`Password` : t`New password`} description={isNew ? t`At least 10 characters` : t`Leave blank to keep the current one`}
-          autoComplete="new-password" required={isNew} value={password} onChange={(e) => setPassword(e.currentTarget.value)}
+          autoComplete="new-password" required={isNew} value={password} onChange={onVal(setPassword)}
         />
         <div className="user-form-group">
           <div className="user-form-title"><Trans>Admin</Trans></div>
           <Switch
             label={t`Administrator`} description={t`Grants every permission and the Settings pages.`} checked={isAdmin}
-            disabled={editingSelf && existing?.isAdmin} onChange={(e) => setIsAdmin(e.currentTarget.checked)}
+            disabled={editingSelf && existing?.isAdmin} onChange={onChk(setIsAdmin)}
           />
           {editingSelf && existing?.isAdmin && (
             <ModalNote tone="info">
@@ -307,7 +309,7 @@ function UserModal({ target, opened, onExited, onClose }:  { target: UserSummary
           <ChoiceField label={t`Maximum content rating`} fullWidth ariaLabel={t`Maximum content rating`} data={CONTENT_RATINGS.map((r) => ({ value: r, label: renderLabel(CONTENT_RATING_LABELS[r]) }))} value={rating} onChange={setRating} />
           <Switch
             label={t`Access all root folders`} description={t`Including root folders added later.`} checked={allRootFolders}
-            onChange={(e) => setAllRootFolders(e.currentTarget.checked)}
+            onChange={onChk(setAllRootFolders)}
           />
           {!allRootFolders && (
             <MultiSelect
@@ -322,7 +324,7 @@ function UserModal({ target, opened, onExited, onClose }:  { target: UserSummary
             {!isNew && (
               <Switch
                 label={t`Disabled`} description={t`Blocks sign-in. Keeps the account and its history.`} checked={disabled}
-                disabled={editingSelf} onChange={(e) => setDisabled(e.currentTarget.checked)}
+                disabled={editingSelf} onChange={onChk(setDisabled)}
               />
             )}
             {existing && !editingSelf && (existing.twoFactorEnabled || existing.oidcLinked) && (
@@ -336,7 +338,7 @@ function UserModal({ target, opened, onExited, onClose }:  { target: UserSummary
           </div>
         )}
         <ModalFooter status={ isAdmin ? (<Trans>Administrator, every permission</Trans>) : (<Plural value={grantedCount} one="# permission" other="# permissions" />) }>
-          <Button variant="default" onClick={onClose}><Trans>Cancel</Trans></Button>
+          <DefBtn onClick={onClose}><Trans>Cancel</Trans></DefBtn>
           <Button type="submit" loading={busy} disabled={cannotSubmit}>{isNew ? <Trans>Create</Trans> : <Trans>Save</Trans>}</Button>
         </ModalFooter>
       </Stack>

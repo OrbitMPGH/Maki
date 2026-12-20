@@ -1,48 +1,65 @@
-using Maki.Core.Images;
 namespace Maki.Api.Tests;
 public class ReaderThumbnailTests {
     [Theory] [InlineData(true)]
     [InlineData(false)]
-    public void A_page_becomes_a_200px_jpeg_with_its_own_shape(bool jpeg) { var page = new Raster(2000, 3000, new Rgba(120, 60, 200), bands: 3); var thumbnail = ImageCodec.Identify(ReaderThumbnailCache.Render(jpeg ? page.EncodeJpeg(75) : page.EncodePng())); Assert.Equal(new ImageHeader(200, 300, ImageFormat.Jpeg), thumbnail); }
-    [Fact] public void A_narrower_page_is_scaled_up_so_the_strip_stays_even() { var thumbnail = ImageCodec.Identify(ReaderThumbnailCache.Render(new Raster(150, 300).EncodePng())); Assert.Equal(200, thumbnail.Width); Assert.Equal(400, thumbnail.Height); }
+    public void A_page_becomes_a_200px_jpeg_with_its_own_shape(bool jpeg) { var page = new Raster(2000, 3000, new Rgba(120, 60, 200), bands: 3); var thumbnail = ImageCodec.Identify(ReaderThumbnailCache.Render(jpeg ? page.EncodeJpeg(75) : page.EncodePng())); Equal(new ImageHeader(200, 300, ImageFormat.Jpeg), thumbnail); }
+    [Fact] public void A_narrower_page_is_scaled_up_so_the_strip_stays_even() { var thumbnail = ImageCodec.Identify(ReaderThumbnailCache.Render(new Raster(150, 300).EncodePng())); Equal(200, thumbnail.Width); Equal(400, thumbnail.Height); }
     [Fact] public void Transparency_lands_on_white_not_black() {
-        var page = new Raster(400, 600, new Rgba(0, 0, 0, 0)); var thumbnail = Raster.Decode(ReaderThumbnailCache.Render(page.EncodePng()), bands: 3); var pixel = thumbnail[100, 150];
-        Assert.True(pixel.R > 245 && pixel.G > 245 && pixel.B > 245, $"expected white, got {pixel}");
+        var page = new Raster(400, 600, new Rgba(0, 0, 0, 0));
+        var thumbnail = Raster.Decode(ReaderThumbnailCache.Render(page.EncodePng()), bands: 3);
+        var pixel = thumbnail[100, 150];
+        True(pixel.R > 245 && pixel.G > 245 && pixel.B > 245, $"expected white, got {pixel}");
     }
-    [Fact] public void The_strip_webp_is_a_200px_webp() { var page = new Raster(1000, 1500, new Rgba(30, 140, 90), bands: 3).EncodeJpeg(85); Assert.Equal(new ImageHeader(200, 300, ImageFormat.Webp), ImageCodec.Identify(ReaderThumbnailCache.RenderWebp(page))); }
+    [Fact] public void The_strip_webp_is_a_200px_webp() { var page = new Raster(1000, 1500, new Rgba(30, 140, 90), bands: 3).EncodeJpeg(85); Equal(new ImageHeader(200, 300, ImageFormat.Webp), ImageCodec.Identify(ReaderThumbnailCache.RenderWebp(page))); }
     [Fact] public async Task Requests_for_one_uncached_thumbnail_share_one_render() {
         var root = Directory.CreateTempSubdirectory("maki-thumb-flight-").FullName;
         try {
-            var path = Path.Combine(root, "ch.cbz");
+            var path = Combine(root, "ch.cbz");
             using (var zip = ZipFile.Open(path, ZipArchiveMode.Create)) {
                 foreach (var i in Enumerable.Range(1, 3)) {
                     using var stream = zip.CreateEntry($"{i:000}.jpg", CompressionLevel.NoCompression).Open();
                     stream.Write(new Raster(800, 1200, new Rgba((byte)(i * 60), 90, 30), bands: 3).EncodeJpeg(80));
                 }
             }
-            var archives = new ReaderArchiveCache(NullLogger<ReaderArchiveCache>.Instance); var info = await archives.GetAsync(1, new FileInfo(path).Length, path);
-            var reader = new ReaderService(null!, archives, null!, null!, null!, NullLogger<ReaderService>.Instance); var slice = new ReaderService.PageSlice(1, 1, path, new FileInfo(path).Length, info.Pages, 0, info.Pages.Count, 1);
-            var thumbnails = new ReaderThumbnailCache(new AppPaths(Path.Combine(root, "config")), reader, NullLogger<ReaderThumbnailCache>.Instance);
-            var results = await Task.WhenAll(Enumerable.Range(0, 24).Select(_ => Task.Run(() => thumbnails.GetOrRenderAsync(slice, 1, CancellationToken.None)))); Assert.All(results, r => Assert.Equal(results[0], r));
-            Assert.True(File.Exists(results[0])); Assert.Equal(1, archives.Handles.StoredReads);
+            var archives = new ReaderArchiveCache(NullLogger<ReaderArchiveCache>.Instance);
+            var info = await archives.GetAsync(1, new FileInfo(path).Length, path);
+            var reader = new ReaderService(null!, archives, null!, null!, null!, NullLogger<ReaderService>.Instance);
+            var slice = new ReaderService.PageSlice(1, 1, path, new FileInfo(path).Length, info.Pages, 0, info.Pages.Count, 1);
+            var thumbnails = new ReaderThumbnailCache(new AppPaths(Combine(root, "config")), reader, NullLogger<ReaderThumbnailCache>.Instance);
+            var results = await WhenAll(Enumerable.Range(0, 24).Select(_ => Task.Run(() => thumbnails.GetOrRenderAsync(slice, 1, default))));
+            All(results, r => Equal(results[0], r));
+            True(File.Exists(results[0]));
+            Equal(1, archives.Handles.StoredReads);
         } finally { Directory.Delete(root, recursive: true); }
     }
     [Fact] public async Task One_render_runs_per_key_and_the_rest_wait_for_it() {
-        var key = "flight-" + Guid.NewGuid().ToString("N"); var renders = 0; var release = new TaskCompletionSource();
-        var callers = Enumerable.Range(0, 16).Select(_ => ReaderPageCache.SingleFlightAsync(key, async _ => { Interlocked.Increment(ref renders); await release.Task; return "done"; }, CancellationToken.None)).ToList();
-        release.SetResult(); Assert.All(await Task.WhenAll(callers), r => Assert.Equal("done", r)); Assert.Equal(1, renders);
+        var key = "flight-" + Guid.NewGuid().ToString("N");
+        var renders = 0;
+        var release = new TaskCompletionSource();
+        var callers = Enumerable.Range(0, 16).Select(_ => ReaderPageCache.SingleFlightAsync(key, async _ => { Interlocked.Increment(ref renders); await release.Task; return "done"; }, default)).ToList();
+        release.SetResult();
+        All(await WhenAll(callers), r => Equal("done", r));
+        Equal(1, renders);
     }
     [Fact] public async Task A_waiter_takes_over_a_render_whose_caller_gave_up() {
-        var key = "flight-" + Guid.NewGuid().ToString("N"); var renders = 0;
+        var key = "flight-" + Guid.NewGuid().ToString("N");
+        var renders = 0;
         using var gaveUp = new CancellationTokenSource();
         var first = ReaderPageCache.SingleFlightAsync(key, async token => { Interlocked.Increment(ref renders); await Task.Delay(Timeout.Infinite, token); return "never"; }, gaveUp.Token);
-        var second = ReaderPageCache.SingleFlightAsync(key, _ => { Interlocked.Increment(ref renders); return Task.FromResult<string?>("second"); }, CancellationToken.None);
-        await gaveUp.CancelAsync(); await Assert.ThrowsAnyAsync<OperationCanceledException>(() => first); Assert.Equal("second", await second); Assert.Equal(2, renders);
+        var second = ReaderPageCache.SingleFlightAsync(key, _ => { Interlocked.Increment(ref renders); return Task.FromResult<string?>("second"); }, default);
+        await gaveUp.CancelAsync();
+        await ThrowsAnyAsync<OperationCanceledException>(() => first);
+        Equal("second", await second);
+        Equal(2, renders);
     }
     [Fact] public async Task A_failed_render_reaches_its_waiters_and_the_next_request_tries_again() {
-        var key = "flight-" + Guid.NewGuid().ToString("N"); var release = new TaskCompletionSource();
-        var failing = ReaderPageCache.SingleFlightAsync(key, async _ => { await release.Task; throw new IOException("share went away"); }, CancellationToken.None);
-        var waiter = ReaderPageCache.SingleFlightAsync(key, _ => Task.FromResult<string?>("unused"), CancellationToken.None); release.SetResult(); await Assert.ThrowsAsync<IOException>(() => failing);
-        await Assert.ThrowsAsync<IOException>(() => waiter); Assert.Equal("again", await ReaderPageCache.SingleFlightAsync(key, _ => Task.FromResult<string?>("again"), CancellationToken.None));
+        var key = "flight-" + Guid.NewGuid().ToString("N");
+        var release = new TaskCompletionSource();
+        var failing = ReaderPageCache.SingleFlightAsync(key, async _ => { await release.Task; throw new IOException("share went away"); }, default);
+        var waiter = ReaderPageCache.SingleFlightAsync(key, _ => Task.FromResult<string?>("unused"), default);
+        release.SetResult();
+        await ThrowsAsync<IOException>(() => failing);
+        await ThrowsAsync<IOException>(() => waiter);
+        Equal("again", await ReaderPageCache.SingleFlightAsync(key, _ => Task.FromResult<string?>("again"), default));
     }
 }

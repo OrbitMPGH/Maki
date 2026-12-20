@@ -1,142 +1,69 @@
 namespace Maki.Sources.Manhwa18Net;
 
-public partial class Manhwa18NetSource(IHtmlFetcher htmlFetcher) : ISource {
-    private readonly IHtmlFetcher _fetcher = htmlFetcher.For("manhwa18net");
-    private static readonly HtmlParser Parser = new();
-    public string Name => "manhwa18net";
-    public string DisplayName => "Manhwa18.net";
-    public string BaseUrl => "https://manhwa18.net";
-    public SourceCapabilities Capabilities => SourceCapabilities.NeedsFlareSolverr;
-    public SourceContent Content => SourceContent.Manhwa;
-    public SourceRating Rating => SourceRating.Adult;
-    // "Chap 01" / "chap 113" fall outside ChapterNumberParser's ch/chapter word-boundary
-    // pattern (it only matches "ch" or "chapter"), so the number is pre-extracted here and
-    // handed to the parser as a bare digit string.
-    [GeneratedRegex(@"^(?:chap(?:ter)?)\.?\s*(\d+(?:\.\d+)?)", RegexOptions.IgnoreCase)]
-    private static partial Regex ChapterPrefixPattern();
-    // "Secret class raw" / "Foo (Raw)" but not "Quick Draw" or "The Last Straw".
-    [GeneratedRegex(@"\braw\b\W*$", RegexOptions.IgnoreCase)]
-    private static partial Regex RawNameSuffixPattern();
-    public string? ResolveSeriesIdFromUrl(Uri url) {
-        // https://manhwa18.net/manga/{slug} — a chapter URL adds a second segment and must
-        // not resolve to its series (SourceUrl.PathTail alone can't tell the two apart).
-        var tail = SourceUrl.PathTail(url, BaseUrl, "/manga/");
-        return tail is not null && !tail.Contains('/') ? tail : null;
-    }
+public partial class Manhwa18NetSource(IHtmlFetcher htmlFetcher) : FetcherSourceBase(htmlFetcher, "manhwa18net") {
+    public override string Name => "manhwa18net";
+    public override string DisplayName => "Manhwa18.net";
+    public override string BaseUrl => "https://manhwa18.net";
+    public override SourceCapabilities Capabilities => SourceCapabilities.NeedsFlareSolverr;
+    public override SourceContent Content => SourceContent.Manhwa;
+    public override SourceRating Rating => SourceRating.Adult;
 
-    public async Task<IReadOnlyList<SourceSeriesResult>> SearchAsync(string title, CancellationToken ct = default) {
+    [GeneratedRegex(@"^(?:chap(?:ter)?)\.?\s*(\d+(?:\.\d+)?)", IgnoreCase)] private static partial Regex ChapterPrefixPattern();
+    [GeneratedRegex(@"\braw\b\W*$", IgnoreCase)] private static partial Regex RawNameSuffixPattern();
+    public override string? ResolveSeriesIdFromUrl(Uri url) => SingleSegmentTail(url, "/manga/");
+
+    public override async Task<IReadOnlyList<SourceSeriesResult>> SearchAsync(string title, CancellationToken ct = default) {
         var props = await GetPagePropsAsync($"{BaseUrl}/tim-kiem?q={Uri.EscapeDataString(title)}", ct);
-        if (!props.TryGetProperty("mangas", out var mangas) || !mangas.TryGetProperty("data", out var rows) || rows.ValueKind != JsonValueKind.Array)
-            return [];
-        var results = new List<SourceSeriesResult>();
-        foreach (var item in rows.EnumerateArray()) {
-            var slug = JsonRead.Property(item, "slug");
-            var name = JsonRead.Property(item, "name");
-            if (string.IsNullOrEmpty(slug) || string.IsNullOrEmpty(name)) continue;
-            // Search hits carry no genres to check, so the -raw slug/name suffix is the only
-            // signal available here; the fuller genre check runs in ListChaptersAsync instead.
-            if (slug.EndsWith("-raw", StringComparison.OrdinalIgnoreCase) || RawNameSuffixPattern().IsMatch(name)) continue;
-            results.Add(new SourceSeriesResult(
-                slug, name, $"{BaseUrl}/manga/{slug}", JsonRead.Property(item, "cover_url"), BodyText.Plain(JsonRead.Property(item, "pilot"))));
+        List<SourceSeriesResult> results = [];
+        foreach (var item in props.Obj("mangas")?.Items("data") ?? []) {
+            var slug = item.Property("slug");
+            var name = item.Property("name");
+            if (Empty(slug) || Empty(name) || slug.EndsWith("-raw", OrdinalIgnoreCase) || RawNameSuffixPattern().IsMatch(name)) continue;
+            results.Add(new SourceSeriesResult(slug, name, $"{BaseUrl}/manga/{slug}", item.Property("cover_url"), BodyText.Plain(item.Property("pilot"))));
         }
         return results;
     }
 
-    public async Task<SourceSeriesDetail> GetSeriesAsync(string sourceSeriesId, CancellationToken ct = default) {
+    public override async Task<SourceSeriesDetail> GetSeriesAsync(string sourceSeriesId, CancellationToken ct = default) {
         var props = await GetPagePropsAsync($"{BaseUrl}/manga/{sourceSeriesId}", ct);
-        if (!props.TryGetProperty("manga", out var manga))
-            throw new InvalidOperationException($"Manhwa18.net returned no manga props for {sourceSeriesId}");
-        // description is empty on every title observed so far; pilot (the search synopsis) is
-        // the fallback rather than the other way round.
-        var description = JsonRead.Property(manga, "description");
-        description = string.IsNullOrWhiteSpace(description) ? JsonRead.Property(manga, "pilot") : description;
-        return new SourceSeriesDetail(
-            sourceSeriesId, JsonRead.Property(manga, "name") ?? sourceSeriesId, $"{BaseUrl}/manga/{sourceSeriesId}",
-            JsonRead.Property(manga, "cover_url"), BodyText.Plain(description));
+        var manga = props.Obj("manga") ?? throw new InvalidOperationException($"Manhwa18.net returned no manga props for {sourceSeriesId}");
+        var desc = manga.NonEmpty("description") ?? manga.Property("pilot");
+        return new SourceSeriesDetail(sourceSeriesId, manga.Property("name") ?? sourceSeriesId,
+            $"{BaseUrl}/manga/{sourceSeriesId}", manga.Property("cover_url"), BodyText.Plain(desc));
     }
 
-    public async Task<IReadOnlyList<SourceChapter>> ListChaptersAsync(string sourceSeriesId, string? languageFilter = null, CancellationToken ct = default) {
+    public override async Task<IReadOnlyList<SourceChapter>> ListChaptersAsync(string sourceSeriesId, string? languageFilter = null, CancellationToken ct = default) {
         var props = await GetPagePropsAsync($"{BaseUrl}/manga/{sourceSeriesId}", ct);
-        if (!props.TryGetProperty("manga", out var manga) || !props.TryGetProperty("chapters", out var rows) || rows.ValueKind != JsonValueKind.Array)
+        if (props.Obj("manga") is not { } manga || props.Arr("chapters") is not { } rows)
             throw new InvalidOperationException($"Manhwa18.net manga/{sourceSeriesId} has no 'manga' or no chapter array");
-        // A raw series' genres carry "Raw" instead of "Adult"/"Manhwa"/"Mature"/…; this only
-        // matters for a raw series linked directly by a pasted URL (SearchAsync already drops
-        // raws by name), and it stops Korean pages being filed as an English chapter.
-        var isRaw = manga.TryGetProperty("genres", out var genres) && genres.ValueKind == JsonValueKind.Array &&
-                    genres.EnumerateArray().Any(g => string.Equals(JsonRead.Property(g, "name"), "Raw", StringComparison.OrdinalIgnoreCase));
-        var language = isRaw ? "ko" : "en";
-        var chapters = new List<(SourceChapter Chapter, string Label)>();
+        var lang = manga.Items("genres").Any(g => EqI(g.Property("name"), "Raw")) ? "ko" : "en";
+        List<(SourceChapter Chapter, string Label)> chapters = [];
         foreach (var row in rows.EnumerateArray()) {
-            var slug = JsonRead.Property(row, "slug");
-            var label = JsonRead.Property(row, "name");
-            if (string.IsNullOrEmpty(slug) || string.IsNullOrEmpty(label)) continue;
-            var prefixMatch = ChapterPrefixPattern().Match(label);
-            var parsed = prefixMatch.Success
-                ? ChapterNumberParser.Parse(prefixMatch.Groups[1].Value)
-                : ChapterNumberParser.Parse(label);
-            chapters.Add((new SourceChapter(
-                Name,
-                sourceSeriesId,
-                slug,
-                label,
-                parsed.Number,
-                parsed.Volume,
-                // Null-number chapter identity is IsOneShot + Language + Title, so the raw name
-                // has to ride along as Title or the row collapses into every other unparsed one.
-                Title: parsed.Number is null ? label : null,
-                language,
-                ReleaseDate(row),
-                Url: $"{BaseUrl}/manga/{sourceSeriesId}/{slug}"), label));
+            var slug = row.Property("slug");
+            var label = row.Property("name");
+            if (Empty(slug) || Empty(label)) continue;
+            var m = ChapterPrefixPattern().Match(label);
+            var parsed = ChapterNumberParser.Parse(m.Success ? m.Groups[1].Value : label);
+            chapters.Add((MakeChapter(sourceSeriesId, slug, label, parsed.Number, parsed.Volume,
+                parsed.Number is null ? label : null, lang, row.Date("created_at"), $"{BaseUrl}/manga/{sourceSeriesId}/{slug}"), label));
         }
-        // The site lists newest first; Normalize sorts ascending. "Chapter 316" and "Chapter 316
-        // Uncensored" are the same number under two names — prefer the uncensored copy.
-        return SourceChapterList.Normalize(
-        chapters, c => c.Chapter,
-        group => group.OrderByDescending(c => c.Label.Contains("Uncensored", StringComparison.OrdinalIgnoreCase)).First());
+        return SourceChapterList.Normalize(chapters, c => c.Chapter,
+            g => g.OrderByDescending(c => c.Label.Contains("Uncensored", OrdinalIgnoreCase)).First());
     }
 
-    public async Task<ChapterPages> GetPagesAsync(SourceChapter chapter, CancellationToken ct = default) {
+    public override async Task<ChapterPages> GetPagesAsync(SourceChapter chapter, CancellationToken ct = default) {
         var props = await GetPagePropsAsync($"{BaseUrl}/manga/{chapter.SourceSeriesId}/{chapter.SourceChapterId}", ct);
-        // Sent on every page request: both CDNs answered fine without one in the live probe, but
-        // Keiyoushi's extension sends the site Referer on image requests, so this does too.
-        var headers = new Dictionary<string, string> { ["Referer"] = $"{BaseUrl}/" };
-        var pages = new List<PageRequest>();
-        if (props.TryGetProperty("chapterImages", out var images) && images.ValueKind == JsonValueKind.Array)
-            foreach (var image in images.EnumerateArray()) {
-                var src = JsonRead.Property(image, "src");
-                if (!string.IsNullOrEmpty(src)) pages.Add(new PageRequest(src, headers));
-            }
-        if (pages.Count == 0 && props.TryGetProperty("chapterContent", out var contentEl) &&
-            contentEl.ValueKind == JsonValueKind.String) {
-            // Fallback for when chapterImages is absent: the same list rendered as <img> HTML.
-            // src first, then data-src, then data-lazy-src, mirroring the Keiyoushi extension.
-            var doc = await Parser.ParseDocumentAsync(contentEl.GetString() ?? string.Empty, ct);
-            foreach (var img in doc.QuerySelectorAll("img")) {
-                var src = img.GetAttribute("src") ?? img.GetAttribute("data-src") ?? img.GetAttribute("data-lazy-src");
-                if (!string.IsNullOrEmpty(src)) pages.Add(new PageRequest(src, headers));
-            }
+        var urls = props.Items("chapterImages").Select(i => i.Property("src")).Where(s => !Empty(s)).Cast<string>().ToList();
+        if (urls.Count == 0 && props.Str("chapterContent") is { } html) {
+            var doc = await SourceHelp.ParseHtmlAsync(html, ct);
+            urls = doc.QuerySelectorAll("img").Select(i => i.Src() ?? i.Attr("data-src") ?? i.Attr("data-lazy-src")).OfType<string>().ToList();
         }
-        if (pages.Count == 0)
-            throw new ChapterLockedException($"Manhwa18.net chapter {chapter.SourceChapterId} has no pages (locked or not yet public).");
-        return new ChapterPages(pages);
+        return PagesOrThrow(urls, chapter.SourceChapterId, locked: true);
     }
 
-    private async Task<JsonElement> GetPagePropsAsync(string url, CancellationToken ct) {
-        var html = await _fetcher.GetHtmlAsync(url, ct);
-        var doc = await Parser.ParseDocumentAsync(html, ct);
-        var raw = doc.QuerySelector("div#app")?.GetAttribute("data-page");
-        if (string.IsNullOrEmpty(raw)) throw new InvalidOperationException($"Manhwa18.net returned no #app data-page for {url}");
-        using var json = JsonDocument.Parse(raw);
-        if (!json.RootElement.TryGetProperty("props", out var props))
-            throw new InvalidOperationException($"Manhwa18.net data-page for {url} has no props");
-        return props.Clone();
+    async Task<JsonElement> GetPagePropsAsync(string url, CancellationToken ct) {
+        var raw = (await GetHtmlAsync(url, ct)).AttrOf("div#app", "data-page");
+        if (Empty(raw)) throw new InvalidOperationException($"Manhwa18.net returned no #app data-page for {url}");
+        return JsonRead.Parse(raw).Obj("props") ?? throw new InvalidOperationException($"Manhwa18.net data-page for {url} has no props");
     }
-
-    private static DateTime? ReleaseDate(JsonElement row) =>
-        row.TryGetProperty("created_at", out var value) && value.ValueKind == JsonValueKind.String &&
-        DateTime.TryParse(
-            value.GetString(), CultureInfo.InvariantCulture,
-            DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var parsed)
-            ? parsed
-            : null;
 }

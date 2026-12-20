@@ -1,7 +1,5 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor } from 'storybook/test'
 import { Button, List, Stack, Text, TextInput } from '@mantine/core'
-import { phoneViewport } from '../../../.storybook/storyHelpers'
+import { expect, phoneViewport, qCount, wf, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { AuthError, AuthFrame } from './AuthFrame'
 
 const form = (err?: string) => (
@@ -20,7 +18,7 @@ export default meta
 type Story = StoryObj<typeof meta>
 export const Default: Story = {
   play: async ({ canvas }) => {
-    await waitFor(async () => expect(await canvas.findByRole('heading', { level: 1, name: 'Maki' })).toBeVisible())
+    await wf(async () => expect(await canvas.findByRole('heading', { level: 1, name: 'Maki' })).toBeVisible())
     await expect(await canvas.findByRole('heading', { level: 2, name: 'Sign in' })).toBeVisible()
   },
 }
@@ -38,9 +36,9 @@ export const WithFooter: Story = {
 }
 export const WithError: Story = {
   args: { children: form('Invalid username or password') },
-  play: async ({ canvas }) => { await waitFor(() => expect(canvas.getByRole('alert')).toHaveTextContent('Invalid username or password')) },
+  play: async ({ canvas }) => { await wf(() => expect(canvas.getByRole('alert')).toHaveTextContent('Invalid username or password')) },
 }
 export const AskingMood: Story = {
-  args: { mood: 'asking' }, play: async ({ canvasElement }) => { await waitFor(() => expect(canvasElement.querySelectorAll('.auth-brand-mark .brand-mood')).toHaveLength(1)) },
+  args: { mood: 'asking' }, play: async ({ canvasElement }) => { await qCount(canvasElement, '.auth-brand-mark .brand-mood', 1) },
 }
 export const Mobile: Story = { ...phoneViewport }

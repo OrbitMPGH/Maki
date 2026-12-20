@@ -1,9 +1,7 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect } from 'storybook/test'
-import { getFail, getJson } from '../../.storybook/mocks/api'
-import { seriesMsw } from '../../.storybook/mocks/series'
-import { uiSettings } from '../../.storybook/mocks/shared'
-import { noRole, seeRole, seeText } from '../../.storybook/storyHelpers'
+import { getFail, getJson } from '@sb/mocks/api'
+import { seriesMsw } from '@sb/mocks/series'
+import { uiSettings } from '@sb/mocks/shared'
+import { mswStory, expect, noRole, seeRole, seeText, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { RelatedSeriesSection } from './RelatedSeriesSection'
 
 const meta = { component: RelatedSeriesSection, tags: ['ai-generated'], args: { seriesId: 1 }, parameters: { layout: 'padded', msw: seriesMsw() } } satisfies Meta<typeof RelatedSeriesSection>
@@ -17,4 +15,4 @@ export const HiddenInSettings: Story = {
   parameters: { msw: seriesMsw(getJson('/settings/ui', { ...uiSettings, seriesSections: { related: false, similar: true } })) },
   play: async ({ canvas }) => { await noRole(canvas, 'heading', 'Related series') },
 }
-export const RequestFails: Story = { parameters: { msw: seriesMsw(getFail('/series/:id/related')) } }
+export const RequestFails = mswStory(seriesMsw(getFail('/series/:id/related')))

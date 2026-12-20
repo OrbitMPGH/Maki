@@ -26,7 +26,7 @@ public record SeriesRequestDto(
             r.QueuedCount,
             r.EditedAt,
             editedBy,
-            // Only meaningful once edited — null is a legitimate bound, so the flag is EditedAt.
+
             r.EditedAt is null ? null : r.OriginalChapterStart,
             r.EditedAt is null ? null : r.OriginalChapterEnd);
 }

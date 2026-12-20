@@ -1,16 +1,17 @@
+import { DefBtn, SubtleIcon } from '@/components/ui/Text'
 import { forwardRef, memo, useMemo } from 'react'
 import { Link } from 'react-router-dom'
-import { ActionIcon, Button, Menu } from '@mantine/core'
+import { Menu } from '@mantine/core'
 import { RatingPanelOpener } from '../series/RatingPanelOpener'
 import { RatingPill } from '../series/RatingPill'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
-import { IconArchiveOff, IconCheck, IconFileOff, IconTrash, IconTrashX, IconX } from '../../lib/icons'
-import { useArchivePreview, useChapters } from '../../api/hooks'
-import { useSeriesReadProgress } from '../../api/reader'
-import type { SeriesDto } from '../../api/types'
-import { formatBytes, formatDate } from '../../format'
-import { isProvisional, shownRating } from '../../lib/rating'
-import { SignalStatus } from '../../pages/discover/SignalStatus'
+import { IconArchiveOff, IconCheck, IconFileOff, IconTrash, IconTrashX, IconX } from '@/lib/icons'
+import { useArchivePreview, useChapters } from '@/api/hooks'
+import { useSeriesReadProgress } from '@/api/reader'
+import type { SeriesDto } from '@/api/types'
+import { formatBytes, formatDate } from '@/format'
+import { isProvisional, shownRating } from '@/lib/rating'
+import { SignalStatus } from '@/pages/discover/SignalStatus'
 import { countSkipped } from '../series/chapterTable'
 import type { ArchivedCardAction } from '../series/ArchivedSeriesCard'
 import { OverflowButton } from '../ui/OverflowButton'
@@ -68,11 +69,11 @@ const ArchivedRow = memo(function ArchivedRow({ series, selected, selectMode, re
           target={(toggle, opened) => (<RatingPill size="sm" value={score} soFar={isProvisional(series)} opened={opened} disabled={selectMode} onClick={toggle} />)}
         />
         {score && !selectMode ? (
-          <ActionIcon
-            size="xs" variant="subtle" color="var(--neutral)" onClick={() => onRate(series.id, null)} aria-label={t`Clear rating of ${displayTitle}`} data-tip={t`Clear rating`}
+          <SubtleIcon
+            size="xs" onClick={() => onRate(series.id, null)} aria-label={t`Clear rating of ${displayTitle}`} data-tip={t`Clear rating`}
           >
             <IconX size={12} />
-          </ActionIcon>
+          </SubtleIcon>
         ) : null}
       </div>
       <div className="archived-row-date tnum">{date && t({ message: `Archived ${date}`, context: 'series' })}</div>
@@ -84,17 +85,17 @@ const ArchivedRow = memo(function ArchivedRow({ series, selected, selectMode, re
       </div>
       <div className="archived-row-actions" aria-hidden={selectMode || undefined}>
         {canRestore && (
-          <Button size="compact-sm" variant="default" leftSection={<IconArchiveOff size={16} />} aria-label={t`Restore ${displayTitle}`} onClick={() => onAction('restore', series)}>
+          <DefBtn size="compact-sm" leftSection={<IconArchiveOff />} aria-label={t`Restore ${displayTitle}`} onClick={() => onAction('restore', series)}>
             <Trans context="series">Restore</Trans>
-          </Button>
+          </DefBtn>
         )}
         {((canRemoveFiles && kept) || canDelete) && (
           <Menu withinPortal position="bottom-end" shadow="md">
             <Menu.Target><OverflowButton aria-label={t`Actions for ${displayTitle}`} /></Menu.Target>
             <Menu.Dropdown>
-              {canRemoveFiles && kept && (<Menu.Item leftSection={<IconTrashX size={16} />} onClick={() => onAction('removeFiles', series)}><Trans>Delete files</Trans></Menu.Item>)}
+              {canRemoveFiles && kept && (<Menu.Item leftSection={<IconTrashX />} onClick={() => onAction('removeFiles', series)}><Trans>Delete files</Trans></Menu.Item>)}
               {canRemoveFiles && kept && canDelete && <Menu.Divider />}
-              {canDelete && (<Menu.Item color="var(--danger)" leftSection={<IconTrash size={16} />} onClick={() => onAction('delete', series)}><Trans>Delete series</Trans></Menu.Item>)}
+              {canDelete && (<Menu.Item color="var(--danger)" leftSection={<IconTrash />} onClick={() => onAction('delete', series)}><Trans>Delete series</Trans></Menu.Item>)}
             </Menu.Dropdown>
           </Menu>
         )}

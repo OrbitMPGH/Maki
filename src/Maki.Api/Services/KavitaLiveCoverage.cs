@@ -1,17 +1,17 @@
 namespace Maki.Api.Services;
 
 public sealed class KavitaLiveCoverage(TimeProvider time) {
-    public static readonly TimeSpan FullSweepEvery = TimeSpan.FromHours(6);
-    private sealed record Cached(int Pages, int PagesRead, List<KavitaProgress.KavitaVolumeDto> Volumes);
-    private readonly object _lock = new();
-    private readonly HashSet<int> _dirty = [];
-    // The dirty set a pass took, until that pass completes; a pass that throws hands it to the next.
-    private HashSet<int>? _unfinished;
-    private readonly Dictionary<int, Cached> _volumes = [];
-    private long _epoch;
-    private bool _connected;
-    private long _sweptEpoch = -1;
-    private DateTimeOffset _sweptAt;
+    public static readonly TimeSpan FullSweepEvery = Hours(6);
+    record Cached(int Pages, int PagesRead, List<KavitaProgress.KavitaVolumeDto> Volumes);
+    readonly object _lock = new();
+    readonly HashSet<int> _dirty = [];
+
+    HashSet<int>? _unfinished;
+    readonly Dictionary<int, Cached> _volumes = [];
+    long _epoch;
+    bool _connected;
+    long _sweptEpoch = -1;
+    DateTimeOffset _sweptAt;
     public void Connected() {
         lock (_lock) {
             _epoch++;
@@ -47,10 +47,10 @@ public sealed class KavitaLiveCoverage(TimeProvider time) {
     }
 
     public sealed class Pass {
-        private readonly KavitaLiveCoverage _owner;
-        private readonly long _epoch;
-        private readonly DateTimeOffset _startedAt;
-        private readonly HashSet<int> _dirty;
+        readonly KavitaLiveCoverage _owner;
+        readonly long _epoch;
+        readonly DateTimeOffset _startedAt;
+        readonly HashSet<int> _dirty;
         internal Pass(KavitaLiveCoverage owner, bool full, long epoch, DateTimeOffset startedAt, HashSet<int> dirty) {
             _owner = owner;
             Full = full;

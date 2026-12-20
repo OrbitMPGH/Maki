@@ -1,4 +1,4 @@
-import type { Icon } from '../../lib/icons'
+import type { Icon } from '@/lib/icons'
 import { SeriesLink, SeriesThumb } from './SeriesLink'
 import { StatsPanel } from './panelPrimitives'
 

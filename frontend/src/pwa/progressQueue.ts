@@ -1,7 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query'
-import { ApiError, apiWithOrigin, UnauthorizedError } from '../api/client'
-import { getConnectivity } from '../lib/connectivity'
-import { pwaSupported } from '../lib/pwa/serviceWorker'
+import { ApiError, apiWithOrigin, UnauthorizedError } from '@/api/client'
+import { getConnectivity } from '@/lib/connectivity'
+import { pwaSupported } from '@/lib/pwa/serviceWorker'
 import { REPLAY_HEADER, type QueuedProgress } from './contract'
 import { deleteProgress, listProgress, mergeProgress, progressForChapter, resetSendingProgress, setProgressState } from './db'
 

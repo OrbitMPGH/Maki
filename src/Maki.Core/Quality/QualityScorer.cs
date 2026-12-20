@@ -25,7 +25,7 @@ public static class QualityScorer {
     public static QualityScore Score(UpgradeProfile profile, IReadOnlyList<QualityFormat> formats, QualityCandidate candidate) =>
         Score(profile, formats, candidate, new RegexCache());
     public static QualityScore Score(UpgradeProfile profile, IReadOnlyList<QualityFormat> formats, QualityCandidate candidate, RegexCache regexes) {
-        var matched = new List<int>();
+        List<int> matched = [];
         var score = 0;
         foreach (var format in formats) {
             if (!Matches(format, candidate, regexes)) continue;
@@ -72,8 +72,8 @@ public static class QualityScorer {
         return candidateRank == currentRank && candidateScore >= currentScore;
     }
 
-    private static QualityScore WithoutMeasured(QualityScore score) => score with { Score = score.Score - score.ResolutionPoints - score.CompressionPoints, ResolutionPoints = 0, CompressionPoints = 0 };
-    private static bool IsUpgrade(
+    static QualityScore WithoutMeasured(QualityScore score) => score with { Score = score.Score - score.ResolutionPoints - score.CompressionPoints, ResolutionPoints = 0, CompressionPoints = 0 };
+    static bool IsUpgrade(
         UpgradeProfile profile, QualityScore current, int cutoffScore, int? currentPageCount, bool trusted,
         QualityScore candidate, int? candidateWidth, int? candidatePageCount) {
         if (!profile.UpgradesEnabled || trusted) return false;
@@ -86,13 +86,12 @@ public static class QualityScorer {
         var currentRank = Rank(profile, current.Tier);
         if (candidateRank > currentRank)
             return profile.MaxTierScoreDrop is not { } maxDrop || candidate.Score >= current.Score - maxDrop;
-        // At least one point even when the profile says 0: an equal score is never an upgrade, or two
-        // mirrors of one copy would swap places on every scan.
-        return candidateRank == currentRank && candidate.Score >= current.Score + Math.Max(1, profile.MinScoreDelta);
+
+        return candidateRank == currentRank && candidate.Score >= current.Score + Max(1, profile.MinScoreDelta);
     }
 
     public static QualityScore OptimisticScore(UpgradeProfile profile, IReadOnlyList<QualityFormat> formats, QualityCandidate listing, RegexCache regexes) {
-        var matched = new List<int>();
+        List<int> matched = [];
         var score = 0;
         foreach (var format in formats) {
             var weight = profile.FormatScores.FirstOrDefault(s => s.FormatId == format.Id)?.Score ?? 0;
@@ -111,7 +110,7 @@ public static class QualityScorer {
         IsUpgrade(profile, current, currentPageCount, trusted,
             OptimisticScore(profile, formats, listing, regexes ?? new RegexCache()),
             candidateWidth: listing.MedianWidth ?? 1, candidatePageCount: listing.PageCount ?? currentPageCount);
-    private static bool MatchesOptimistic(QualityFormat format, QualityCandidate candidate, RegexCache regexes) {
+    static bool MatchesOptimistic(QualityFormat format, QualityCandidate candidate, RegexCache regexes) {
         if (format.Conditions.Count == 0) return false;
         var hasOptional = false;
         var optionalMatched = false;
@@ -127,26 +126,26 @@ public static class QualityScorer {
         return !hasOptional || optionalMatched;
     }
 
-    private static bool IsUnknown(FormatConditionType type, QualityCandidate c) => type switch {
-        FormatConditionType.SourceIs => string.IsNullOrWhiteSpace(c.SourceName),
+    static bool IsUnknown(FormatConditionType type, QualityCandidate c) => type switch {
+        FormatConditionType.SourceIs => Blank(c.SourceName),
         FormatConditionType.SourceKindIs => c.SourceKind is null,
-        FormatConditionType.GroupMatches => string.IsNullOrEmpty(c.Group),
-        FormatConditionType.ReleaseNameMatches => string.IsNullOrEmpty(c.ReleaseName),
+        FormatConditionType.GroupMatches => Empty(c.Group),
+        FormatConditionType.ReleaseNameMatches => Empty(c.ReleaseName),
         FormatConditionType.MinWidth => c.MedianWidth is null,
-        FormatConditionType.ImageFormatIs => string.IsNullOrWhiteSpace(c.ImageFormat),
+        FormatConditionType.ImageFormatIs => Blank(c.ImageFormat),
         FormatConditionType.MinBytesPerPage => c.SizeBytes is null || c.PageCount is not > 0,
         FormatConditionType.MinPages => c.PageCount is null,
-        FormatConditionType.LanguageIs => string.IsNullOrWhiteSpace(c.Language),
+        FormatConditionType.LanguageIs => Blank(c.Language),
         _ => false
     };
     public static bool IsValidRegex(string pattern) => RegexCache.IsValid(pattern);
     public static bool TryParseNumber(string value, out int number) =>
-        int.TryParse(value.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out number);
+        int.TryParse(value.Trim(), NumberStyles.None, Inv, out number);
     public static bool IsRegexType(FormatConditionType type) =>
         type is FormatConditionType.GroupMatches or FormatConditionType.ReleaseNameMatches;
     public static bool IsNumericType(FormatConditionType type) =>
         type is FormatConditionType.MinWidth or FormatConditionType.MinBytesPerPage or FormatConditionType.MinPages;
-    private static bool? Evaluate(FormatCondition condition, QualityCandidate c, RegexCache regexes) => condition.Type switch {
+    static bool? Evaluate(FormatCondition condition, QualityCandidate c, RegexCache regexes) => condition.Type switch {
         FormatConditionType.SourceIs => InList(c.SourceName, condition.Value),
         FormatConditionType.SourceKindIs => InList(c.SourceKind?.ToString(), condition.Value),
         FormatConditionType.GroupMatches => RegexMatch(c.Group, condition.Value, regexes),
@@ -158,22 +157,22 @@ public static class QualityScorer {
         FormatConditionType.LanguageIs => InLanguages(c.Language, condition.Value),
         _ => null
     };
-    private static bool? InLanguages(string? attribute, string list) {
-        if (string.IsNullOrWhiteSpace(attribute)) return null;
-        return list.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+    static bool? InLanguages(string? attribute, string list) {
+        if (Blank(attribute)) return null;
+        return list.Split(',', RemoveEmptyEntries | TrimEntries)
             .Any(item => Sources.SourceLanguages.Same(item, attribute));
     }
 
-    private static bool? InList(string? attribute, string list) {
-        if (string.IsNullOrWhiteSpace(attribute)) return null;
-        foreach (var item in list.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-            if (string.Equals(item, attribute.Trim(), StringComparison.OrdinalIgnoreCase)) return true;
+    static bool? InList(string? attribute, string list) {
+        if (Blank(attribute)) return null;
+        foreach (var item in list.Split(',', RemoveEmptyEntries | TrimEntries))
+            if (string.Equals(item, attribute.Trim(), OrdinalIgnoreCase)) return true;
         return false;
     }
 
-    private static bool? RegexMatch(string? attribute, string pattern, RegexCache regexes) =>
-        string.IsNullOrEmpty(attribute) ? null : regexes.IsMatch(attribute, pattern);
-    private static bool? AtLeast(long? attribute, string value) {
+    static bool? RegexMatch(string? attribute, string pattern, RegexCache regexes) =>
+        Empty(attribute) ? null : regexes.IsMatch(attribute, pattern);
+    static bool? AtLeast(long? attribute, string value) {
         if (attribute is null || !TryParseNumber(value, out var threshold)) return null;
         return attribute.Value >= threshold;
     }

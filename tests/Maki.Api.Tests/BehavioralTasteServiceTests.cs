@@ -1,4 +1,3 @@
-using Maki.Core.Recommendations;
 namespace Maki.Api.Tests;
 public class BehavioralTasteServiceTests : IDisposable {
     private static readonly DateTime Now = DateTime.UtcNow;
@@ -15,10 +14,14 @@ public class BehavioralTasteServiceTests : IDisposable {
                 RelativePath = $"{seriesId}-{number}.cbz",
                 DateAdded = Now
             };
-            db.ChapterFiles.Add(file); db.SaveChanges(); fileId = file.Id;
+            db.ChapterFiles.Add(file);
+            db.SaveChanges();
+            fileId = file.Id;
         }
         var chapter = new Chapter { SeriesId = seriesId, Number = number, ChapterFileId = fileId, FileRemovedAt = fileRemoved ? Now : null };
-        db.Chapters.Add(chapter); db.SaveChanges(); return chapter.Id;
+        db.Chapters.Add(chapter);
+        db.SaveChanges();
+        return chapter.Id;
     }
     private void SeedProgress(int userId, int seriesId, int chapterId, bool completed = true, int readSeconds = 600, DateTime? updatedAt = null, DateTime? unreadAt = null, bool bulkMarked = false) {
         using var db = _db.NewContext();
@@ -36,69 +39,112 @@ public class BehavioralTasteServiceTests : IDisposable {
             var chapterId = SeedChapter(seriesId, i);
             if (i == 1) { SeedProgress(1, seriesId, chapterId, readSeconds: 0); }
         }
-        var signals = await SignalsAsync(1, [101L]); Assert.Equal(1, signals[101].Completed); Assert.Equal(40, signals[101].Downloaded);
+        var signals = await SignalsAsync(1, [101L]);
+        Equal(1, signals[101].Completed);
+        Equal(40, signals[101].Downloaded);
     }
-    [Fact] public async Task Read_signals_apply_the_same_gates_as_the_weights() { var other = _db.SeedUser("other"); SeedFinished(1, SeedSeries(101)); SeedFinished(1, SeedSeries(202, IncognitoMode.Full)); SeedFinished(other, SeedSeries(303)); var signals = await SignalsAsync(1, [101L, 202L, 303L]); Assert.Equal([101L], signals.Keys.Order()); }
-    [Fact] public async Task Read_signals_ignore_series_the_caller_cannot_see() { SeedFinished(1, SeedSeries(101)); Assert.Empty(await SignalsAsync(1, [999L])); }
-    [Fact] public async Task Fully_incognito_series_is_excluded() { var seriesId = SeedSeries(101, IncognitoMode.Full); SeedFinished(userId: 1, seriesId); Assert.Empty(await WeightsAsync(1, [101L])); }
-    [Fact] public async Task Scrobble_only_incognito_still_counts() { var seriesId = SeedSeries(101, IncognitoMode.ScrobbleOnly); SeedFinished(userId: 1, seriesId); Assert.True((await WeightsAsync(1, [101L])).ContainsKey(101)); }
-    [Fact] public async Task Another_users_reading_never_leaks_in() { var other = _db.SeedUser("other"); var seriesId = SeedSeries(101); SeedFinished(other, seriesId); Assert.Empty(await WeightsAsync(1, [101L])); Assert.True((await WeightsAsync(other, [101L]))[101] > TasteWeights.Neutral); }
-    [Fact] public async Task Series_outside_the_callers_visible_library_is_dropped() { var seriesId = SeedSeries(101); SeedFinished(userId: 1, seriesId); Assert.Empty(await WeightsAsync(1, [202L])); }
-    [Fact] public async Task Series_with_no_reading_produces_no_entry() { SeedSeries(101); var read = SeedSeries(202); SeedFinished(userId: 1, read); var weights = await WeightsAsync(1, [101L, 202L]); Assert.False(weights.ContainsKey(101)); Assert.True(weights.ContainsKey(202)); }
-    [Fact] public async Task Series_with_no_mangabaka_id_produces_no_entry() { var seriesId = _db.SeedSeries("Unmatched"); SeedFinished(userId: 1, seriesId); Assert.Empty(await WeightsAsync(1, [101L])); }
+    [Fact] public async Task Read_signals_apply_the_same_gates_as_the_weights() { var other = _db.SeedUser("other"); SeedFinished(1, SeedSeries(101)); SeedFinished(1, SeedSeries(202, IncognitoMode.Full)); SeedFinished(other, SeedSeries(303)); var signals = await SignalsAsync(1, [101L, 202L, 303L]); Equal([101L], signals.Keys.Order()); }
+    [Fact] public async Task Read_signals_ignore_series_the_caller_cannot_see() { SeedFinished(1, SeedSeries(101)); Empty(await SignalsAsync(1, [999L])); }
+    [Fact] public async Task Fully_incognito_series_is_excluded() { var seriesId = SeedSeries(101, IncognitoMode.Full); SeedFinished(userId: 1, seriesId); Empty(await WeightsAsync(1, [101L])); }
+    [Fact] public async Task Scrobble_only_incognito_still_counts() { var seriesId = SeedSeries(101, IncognitoMode.ScrobbleOnly); SeedFinished(userId: 1, seriesId); True((await WeightsAsync(1, [101L])).ContainsKey(101)); }
+    [Fact] public async Task Another_users_reading_never_leaks_in() { var other = _db.SeedUser("other"); var seriesId = SeedSeries(101); SeedFinished(other, seriesId); Empty(await WeightsAsync(1, [101L])); True((await WeightsAsync(other, [101L]))[101] > TasteWeights.Neutral); }
+    [Fact] public async Task Series_outside_the_callers_visible_library_is_dropped() { var seriesId = SeedSeries(101); SeedFinished(userId: 1, seriesId); Empty(await WeightsAsync(1, [202L])); }
+    [Fact] public async Task Series_with_no_reading_produces_no_entry() { SeedSeries(101); var read = SeedSeries(202); SeedFinished(userId: 1, read); var weights = await WeightsAsync(1, [101L, 202L]); False(weights.ContainsKey(101)); True(weights.ContainsKey(202)); }
+    [Fact] public async Task Series_with_no_mangabaka_id_produces_no_entry() { var seriesId = _db.SeedSeries("Unmatched"); SeedFinished(userId: 1, seriesId); Empty(await WeightsAsync(1, [101L])); }
     [Fact] public async Task Tombstoned_chapters_do_not_count_as_read() {
         var seriesId = SeedSeries(101);
         for (var i = 1; i <= 40; i++) { SeedProgress(1, seriesId, SeedChapter(seriesId, i), completed: false, unreadAt: Now); }
-        Assert.Empty(await WeightsAsync(1, [101L]));
+        Empty(await WeightsAsync(1, [101L]));
     }
     [Fact] public async Task Chapters_that_are_not_downloaded_do_not_count_as_read() {
         var seriesId = SeedSeries(101);
         for (var i = 1; i <= 40; i++) { SeedProgress(1, seriesId, SeedChapter(seriesId, i, downloaded: false)); }
-        Assert.Empty(await WeightsAsync(1, [101L]));
+        Empty(await WeightsAsync(1, [101L]));
     }
     [Fact] public async Task A_finished_series_whose_files_were_removed_weighs_like_a_finished_one() {
-        SeedFinished(userId: 1, SeedSeries(101)); var cleaned = SeedSeries(202);
+        SeedFinished(userId: 1, SeedSeries(101));
+        var cleaned = SeedSeries(202);
         for (var i = 1; i <= 40; i++) { SeedProgress(1, cleaned, SeedChapter(cleaned, i, downloaded: false, fileRemoved: true)); }
-        var signals = await SignalsAsync(1, [101L, 202L]); var weights = await WeightsAsync(1, [101L, 202L]); Assert.Equal(40, signals[202].Downloaded); Assert.Equal(weights[101], weights[202], 6);
+        var signals = await SignalsAsync(1, [101L, 202L]);
+        var weights = await WeightsAsync(1, [101L, 202L]);
+        Equal(40, signals[202].Downloaded);
+        Equal(weights[101], weights[202], 6);
     }
     [Fact] public async Task A_barely_touched_series_weighs_below_a_finished_one() {
-        var finished = SeedSeries(101); SeedFinished(userId: 1, finished); var dipped = SeedSeries(202);
+        var finished = SeedSeries(101);
+        SeedFinished(userId: 1, finished);
+        var dipped = SeedSeries(202);
         for (var i = 1; i <= 40; i++) { SeedChapter(dipped, i); }
-        SeedProgress(1, dipped, SeedChapter(dipped, 41), readSeconds: 120); var weights = await WeightsAsync(1, [101L, 202L]); Assert.True(weights[202] < TasteWeights.Neutral); Assert.True(weights[101] > weights[202]);
+        SeedProgress(1, dipped, SeedChapter(dipped, 41), readSeconds: 120);
+        var weights = await WeightsAsync(1, [101L, 202L]);
+        True(weights[202] < TasteWeights.Neutral);
+        True(weights[101] > weights[202]);
     }
-    [Fact] public async Task Uniform_tuning_returns_nothing() { var seriesId = SeedSeries(101); SeedFinished(userId: 1, seriesId); Assert.Empty(await WeightsAsync(1, [101L], TasteTuning.Uniform)); }
-    [Fact] public async Task Unauthenticated_scope_returns_nothing() { var seriesId = SeedSeries(101); SeedFinished(userId: 1, seriesId); Assert.Empty(await WeightsAsync(0, [101L])); }
+    [Fact] public async Task Uniform_tuning_returns_nothing() { var seriesId = SeedSeries(101); SeedFinished(userId: 1, seriesId); Empty(await WeightsAsync(1, [101L], TasteTuning.Uniform)); }
+    [Fact] public async Task Unauthenticated_scope_returns_nothing() { var seriesId = SeedSeries(101); SeedFinished(userId: 1, seriesId); Empty(await WeightsAsync(0, [101L])); }
     [Fact] public async Task Two_local_series_sharing_a_catalogue_entry_keep_the_strongest_evidence() {
-        var finished = SeedSeries(101); SeedFinished(userId: 1, finished); var dipped = SeedSeries(101);
+        var finished = SeedSeries(101);
+        SeedFinished(userId: 1, finished);
+        var dipped = SeedSeries(101);
         for (var i = 1; i <= 40; i++) { SeedChapter(dipped, i); }
-        SeedProgress(1, dipped, SeedChapter(dipped, 41), readSeconds: 60); var weights = await WeightsAsync(1, [101L]); Assert.Single(weights); Assert.True(weights[101] > TasteWeights.Neutral);
+        SeedProgress(1, dipped, SeedChapter(dipped, 41), readSeconds: 60);
+        var weights = await WeightsAsync(1, [101L]);
+        Single(weights);
+        True(weights[101] > TasteWeights.Neutral);
     }
     [Fact] public async Task Bulk_marked_chapters_do_not_set_last_read_time() {
         var bulkOnly = SeedSeries(101);
         for (var i = 1; i <= 30; i++) { SeedProgress(1, bulkOnly, SeedChapter(bulkOnly, i), readSeconds: 0, updatedAt: Now, bulkMarked: true); }
-        var mixed = SeedSeries(202); var older = Now.AddDays(-180); SeedProgress(1, mixed, SeedChapter(mixed, 1), readSeconds: 300, updatedAt: older, bulkMarked: false);
+        var mixed = SeedSeries(202);
+        var older = Now.AddDays(-180);
+        SeedProgress(1, mixed, SeedChapter(mixed, 1), readSeconds: 300, updatedAt: older, bulkMarked: false);
         for (var i = 2; i <= 30; i++) { SeedProgress(1, mixed, SeedChapter(mixed, i), readSeconds: 0, updatedAt: Now, bulkMarked: true); }
-        var signals = await SignalsAsync(1, [101L, 202L]); Assert.Equal(30, signals[101].Completed); Assert.Null(signals[101].LastReadAt); Assert.Equal(30, signals[202].Completed); Assert.Equal(older, signals[202].LastReadAt);
+        var signals = await SignalsAsync(1, [101L, 202L]);
+        Equal(30, signals[101].Completed);
+        Null(signals[101].LastReadAt);
+        Equal(30, signals[202].Completed);
+        Equal(older, signals[202].LastReadAt);
     }
     [Fact] public async Task Series_marked_completed_counts_as_read_without_files() {
         var withTotal = _db.SeedSeries("Completed With Total", configure: s => { s.MangaBakaId = 101; s.TotalChapters = 45; });
         var withoutTotal = _db.SeedSeries("Completed No Total", configure: s => { s.MangaBakaId = 202; s.TotalChapters = null; });
         var incognito = _db.SeedSeries("Completed Incognito", configure: s => { s.MangaBakaId = 303; s.TotalChapters = 40; s.Incognito = IncognitoMode.Full; });
-        using (var db = _db.NewContext()) {
-            foreach (var sid in new[] { withTotal, withoutTotal, incognito }) {
-                db.UserSeriesStates.Add(new Maki.Data.Identity.UserSeriesState { UserId = 1, SeriesId = sid, Status = ReadingStatus.Completed, StatusChangedAt = Now, UpdatedAt = Now, });
+        _db.Do(db =>
+{
+foreach (var sid in new[] { withTotal, withoutTotal, incognito }) {
+                db.UserSeriesStates.Add(new UserSeriesState { UserId = 1, SeriesId = sid, Status = ReadingStatus.Completed, StatusChangedAt = Now, UpdatedAt = Now, });
             }
-            db.SaveChanges();
-        }
-        var signals = await SignalsAsync(1, [101L, 202L, 303L]); var weights = await WeightsAsync(1, [101L, 202L, 303L]); Assert.Equal(0, signals[101].Completed); Assert.Equal(0, signals[101].Downloaded);
-        Assert.True(signals[101].StatusCompleted); Assert.Equal(45, signals[101].KnownChapters); Assert.True(signals[101].HasReading); Assert.Null(signals[101].LastReadAt); Assert.True(weights[101] > TasteWeights.Neutral);
-        Assert.Equal(0, signals[202].Completed); Assert.Equal(0, signals[202].Downloaded); Assert.True(signals[202].StatusCompleted); Assert.Null(signals[202].KnownChapters); Assert.True(signals[202].HasReading);
-        Assert.Null(signals[202].LastReadAt); Assert.True(weights[202] > TasteWeights.Neutral); Assert.False(signals.ContainsKey(303));
+});
+        var signals = await SignalsAsync(1, [101L, 202L, 303L]);
+        var weights = await WeightsAsync(1, [101L, 202L, 303L]);
+        Equal(0, signals[101].Completed);
+        Equal(0, signals[101].Downloaded);
+        True(signals[101].StatusCompleted);
+        Equal(45, signals[101].KnownChapters);
+        True(signals[101].HasReading);
+        Null(signals[101].LastReadAt);
+        True(weights[101] > TasteWeights.Neutral);
+        Equal(0, signals[202].Completed);
+        Equal(0, signals[202].Downloaded);
+        True(signals[202].StatusCompleted);
+        Null(signals[202].KnownChapters);
+        True(signals[202].HasReading);
+        Null(signals[202].LastReadAt);
+        True(weights[202] > TasteWeights.Neutral);
+        False(signals.ContainsKey(303));
     }
     [Fact] public async Task Duplicate_series_prefers_real_last_read_time_over_null_regardless_of_order() {
-        var recent = Now.AddDays(-2); var bulkFirst = SeedSeries(101); var realSecond = SeedSeries(101); SeedProgress(1, bulkFirst, SeedChapter(bulkFirst, 1), readSeconds: 0, updatedAt: Now, bulkMarked: true);
-        SeedProgress(1, realSecond, SeedChapter(realSecond, 1), readSeconds: 0, updatedAt: recent, bulkMarked: false); var realFirst = SeedSeries(202); var bulkSecond = SeedSeries(202);
-        SeedProgress(1, realFirst, SeedChapter(realFirst, 1), readSeconds: 0, updatedAt: recent, bulkMarked: false); SeedProgress(1, bulkSecond, SeedChapter(bulkSecond, 1), readSeconds: 0, updatedAt: Now, bulkMarked: true);
-        var signals = await SignalsAsync(1, [101L, 202L]); Assert.Equal(recent, signals[101].LastReadAt); Assert.Equal(recent, signals[202].LastReadAt);
+        var recent = Now.AddDays(-2);
+        var bulkFirst = SeedSeries(101);
+        var realSecond = SeedSeries(101);
+        SeedProgress(1, bulkFirst, SeedChapter(bulkFirst, 1), readSeconds: 0, updatedAt: Now, bulkMarked: true);
+        SeedProgress(1, realSecond, SeedChapter(realSecond, 1), readSeconds: 0, updatedAt: recent, bulkMarked: false);
+        var realFirst = SeedSeries(202);
+        var bulkSecond = SeedSeries(202);
+        SeedProgress(1, realFirst, SeedChapter(realFirst, 1), readSeconds: 0, updatedAt: recent, bulkMarked: false);
+        SeedProgress(1, bulkSecond, SeedChapter(bulkSecond, 1), readSeconds: 0, updatedAt: Now, bulkMarked: true);
+        var signals = await SignalsAsync(1, [101L, 202L]);
+        Equal(recent, signals[101].LastReadAt);
+        Equal(recent, signals[202].LastReadAt);
     }
 }

@@ -1,5 +1,14 @@
-using Maki.Sources.Custom; using Maki.Sources.AnimeSama; using Maki.Sources.CuuTruyen; using Maki.Sources.FlameComics; using Maki.Sources.Mangakakalot; using Maki.Sources.MangaWorld; using Maki.Sources.Manhwa18Net;
-using Maki.Sources.Olympus; using Maki.Sources.Rawkuma; using Maki.Sources.TeamX; using Maki.Sources.Toonily; using Maki.Sources.WeebCentral;
+using Maki.Sources.AnimeSama;
+using Maki.Sources.CuuTruyen;
+using Maki.Sources.FlameComics;
+using Maki.Sources.Mangakakalot;
+using Maki.Sources.MangaWorld;
+using Maki.Sources.Manhwa18Net;
+using Maki.Sources.Olympus;
+using Maki.Sources.Rawkuma;
+using Maki.Sources.TeamX;
+using Maki.Sources.Toonily;
+using Maki.Sources.WeebCentral;
 namespace Maki.Sources.Tests;
 public class SourceFetcherBindingTests {
     private sealed class BindingRecorder() : FakeHtmlFetcher([]) {
@@ -24,9 +33,10 @@ public class SourceFetcherBindingTests {
         _ => throw new ArgumentOutOfRangeException(nameof(name)),
     };
     [Theory] [MemberData(nameof(Sources))]
-    public void Every_fetcher_source_binds_its_fetcher_to_its_own_name(string name) { var recorder = new BindingRecorder(); var source = Create(name, recorder); Assert.Equal([source.Name], recorder.Bound); }
+    public void Every_fetcher_source_binds_its_fetcher_to_its_own_name(string name) { var recorder = new BindingRecorder(); var source = Create(name, recorder); Equal([source.Name], recorder.Bound); }
     [Fact] public void Every_source_that_takes_a_fetcher_is_checked() {
         var takesFetcher = typeof(OlympusSource).Assembly.GetTypes().Where(t => t is { IsClass: true, IsAbstract: false } && typeof(ISource).IsAssignableFrom(t) && t != typeof(CustomSource)).Where(t => t.GetConstructors().Any(c => c.GetParameters().Any(p => p.ParameterType == typeof(IHtmlFetcher)))).Select(t => t.FullName).Order().ToList();
-        var checkedTypes = Names.Select(name => Create(name, new BindingRecorder()).GetType().FullName).Order().ToList(); Assert.Equal(takesFetcher, checkedTypes);
+        var checkedTypes = Names.Select(name => Create(name, new BindingRecorder()).GetType().FullName).Order().ToList();
+        Equal(takesFetcher, checkedTypes);
     }
 }

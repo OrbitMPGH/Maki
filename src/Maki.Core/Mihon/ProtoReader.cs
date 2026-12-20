@@ -5,8 +5,8 @@ internal ref struct ProtoReader(ReadOnlySpan<byte> data) {
     public const int Fixed64 = 1;
     public const int LengthDelimited = 2;
     public const int Fixed32 = 5;
-    private readonly ReadOnlySpan<byte> _data = data;
-    private int _pos;
+    readonly ReadOnlySpan<byte> _data = data;
+    int _pos;
     public readonly bool AtEnd => _pos >= _data.Length;
     public bool Next(out int field, out int wire) {
         if (AtEnd) {

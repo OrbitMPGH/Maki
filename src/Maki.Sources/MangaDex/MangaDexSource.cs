@@ -3,20 +3,19 @@ namespace Maki.Sources.MangaDex;
 public class MangaDexSource(IHttpClientFactory httpClientFactory)
     : IScanlationGroupSource, IChapterVolumeSource, IPublisherNumberingSource {
     public const string HttpClientName = "source-mangadex";
-    private const int FeedPageSize = 500;
-    private const int FeedOffsetCap = 10000;
+    const int FeedPageSize = 500;
+    const int FeedOffsetCap = 10000;
     public string Name => "mangadex";
     public string DisplayName => "MangaDex";
     public string BaseUrl => "https://mangadex.org";
     public SourceCapabilities Capabilities => SourceCapabilities.SupportsLanguageFilter;
     public SourceKind Kind => SourceKind.Scanlator;
     public SourceContent Content => SourceContent.Manga | SourceContent.Manhwa | SourceContent.Manhua | SourceContent.Doujinshi;
-    // Every scanlation group posts in whatever language it works in; there's no fixed catalogue,
-    // so this stands in for "essentially all of them" against Maki's own 14-language UI set.
+
     public IReadOnlyList<string> SupportedLanguages => Core.Localization.SupportedLanguages.All;
-    private HttpClient Client => httpClientFactory.CreateClient(HttpClientName);
+    HttpClient Client => httpClientFactory.CreateClient(HttpClientName);
     public string? ResolveSeriesIdFromUrl(Uri url) {
-        // https://mangadex.org/title/{uuid}[/{slug}]
+
         var id = SourceUrl.PathTail(url, BaseUrl, "/title/", firstSegmentOnly: true);
         return id != null && Guid.TryParse(id, out _) ? id : null;
     }
@@ -42,19 +41,14 @@ public class MangaDexSource(IHttpClientFactory httpClientFactory)
         ScanlationGroupChoice.Pick(await ListUploadsAsync(sourceSeriesId, languageFilter, ct), ScanlationGroupPreference.None);
     public async Task<IReadOnlyList<SourceChapter>> ListUploadsAsync(string sourceSeriesId, string? languageFilter = null, CancellationToken ct = default) {
         var languages = SiteLanguageCodes.Parse(languageFilter);
-        // translatedLanguage[] is a repeated parameter, so several languages cost one request per
-        // page rather than one pass per language — and the feed stays ordered by chapter across all
-        // of them, which is what SourceChapterList.Normalize's per-(Number, Volume, Language) group
-        // expects.
+
         var languageQuery = string.Concat(languages.Select(l => $"&translatedLanguage[]={Uri.EscapeDataString(l)}"));
-        var chapters = new List<SourceChapter>();
+        List<SourceChapter> chapters = [];
         var published = new SortedSet<decimal>();
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-        // MangaDex refuses any list request whose offset + limit passes 10000. A longer feed is read from both
-        // ends: the first 10000 in chapter order, then the newest from the other end, so new chapters keep
-        // arriving; only the middle of a feed over 20000 uploads is left out.
+        var seen = new HashSet<string>(Ord);
+
         var total = await ReadFeedAsync("asc");
-        var newest = new List<SourceChapter>();
+        List<SourceChapter> newest = [];
         if (total > FeedOffsetCap) {
             await ReadFeedAsync("desc", newest, total - FeedOffsetCap);
             newest.Reverse();
@@ -73,18 +67,17 @@ public class MangaDexSource(IHttpClientFactory httpClientFactory)
                 feedTotal = response.Total;
                 Add(response, into ?? chapters);
                 offset += response.Limit > 0 ? response.Limit : FeedPageSize;
-                if (offset >= Math.Min(response.Total, upTo) || response.Data.Count == 0) break;
+                if (offset >= Min(response.Total, upTo) || response.Data.Count == 0) break;
             }
             return feedTotal;
         }
         void Add(MdCollectionResponse<MdChapter> response, List<SourceChapter> into) {
             foreach (var c in response.Data) {
                 if (!seen.Add(c.Id)) continue;
-                // Skip chapters with no pages on MangaDex: hosted off-site (externalUrl)
-                // or delisted (isUnavailable, common for licensed titles).
-                if (!string.IsNullOrEmpty(c.Attributes.ExternalUrl) || c.Attributes.IsUnavailable) {
-                    // An official release hosted off-site still says how the publisher numbers it.
-                    if (!string.IsNullOrEmpty(c.Attributes.ExternalUrl) && IsOfficial(c) &&
+
+                if (!Empty(c.Attributes.ExternalUrl) || c.Attributes.IsUnavailable) {
+
+                    if (!Empty(c.Attributes.ExternalUrl) && IsOfficial(c) &&
                         ChapterNumberParser.Parse(c.Attributes.Chapter, c.Attributes.Volume).Number is { } number)
                         published.Add(number);
                     continue;
@@ -100,9 +93,9 @@ public class MangaDexSource(IHttpClientFactory httpClientFactory)
     }
 
     internal const int MaxPublishedEntries = 512;
-    private readonly Lock _publishedLock = new();
-    private readonly Dictionary<string, (IReadOnlyList<decimal>? Numbers, LinkedListNode<string> Node)> _published = new(StringComparer.Ordinal);
-    private readonly LinkedList<string> _publishedOrder = [];
+    readonly Lock _publishedLock = new();
+    readonly Dictionary<string, (IReadOnlyList<decimal>? Numbers, LinkedListNode<string> Node)> _published = new(Ord);
+    readonly LinkedList<string> _publishedOrder = [];
     internal int PublishedCount {
         get { lock (_publishedLock) return _published.Count; }
     }
@@ -139,14 +132,14 @@ public class MangaDexSource(IHttpClientFactory httpClientFactory)
         }
     }
 
-    private static bool IsOfficial(MdChapter chapter) =>
+    static bool IsOfficial(MdChapter chapter) =>
         chapter.Relationships.Any(r => r.Type == "scanlation_group" && r.Attributes?.Official == true);
     public Task<IReadOnlyDictionary<decimal, int>> GetChapterVolumesAsync(string sourceSeriesId, CancellationToken ct = default) =>
         GetChapterVolumesAsync(sourceSeriesId, null, ct);
     public async Task<IReadOnlyDictionary<decimal, int>> GetChapterVolumesAsync(string sourceSeriesId, IReadOnlyCollection<decimal>? needed, CancellationToken ct = default) {
         var english = await WalkVolumesAsync(sourceSeriesId, "&translatedLanguage[]=en", ct);
         if (english.Count > 0 && needed is not null && needed.All(english.ContainsKey)) return english;
-        var every = await WalkVolumesAsync(sourceSeriesId, string.Empty, ct);
+        var every = await WalkVolumesAsync(sourceSeriesId, "", ct);
         if (english.Count == 0) return every;
         var numbers = english.Keys.Order().ToArray();
         var merged = new Dictionary<decimal, int>(english);
@@ -160,12 +153,11 @@ public class MangaDexSource(IHttpClientFactory httpClientFactory)
         return merged;
     }
 
-    private async Task<IReadOnlyDictionary<decimal, int>> WalkVolumesAsync(string sourceSeriesId, string languageQuery, CancellationToken ct) {
-        var map = new Dictionary<decimal, int>();
-        var conflicted = new HashSet<decimal>();
+    async Task<IReadOnlyDictionary<decimal, int>> WalkVolumesAsync(string sourceSeriesId, string languageQuery, CancellationToken ct) {
+        Dictionary<decimal, int> map = [];
+        HashSet<decimal> conflicted = [];
         var offset = 0;
-        // MangaDex rejects any list request whose offset + limit passes 10000, so a longer feed is
-        // read as far as it can be rather than failing the whole walk with a 400.
+
         while (offset + FeedPageSize <= FeedOffsetCap) {
             var response = await Client.GetFromJsonAsync<MdCollectionResponse<MdChapter>>(
         $"manga/{sourceSeriesId}/feed?limit={FeedPageSize}&offset={offset}&includeUnavailable=1" + languageQuery + "&order[chapter]=asc&contentRating[]=safe&contentRating[]=suggestive&contentRating[]=erotica&contentRating[]=pornographic",
@@ -194,41 +186,39 @@ public class MangaDexSource(IHttpClientFactory httpClientFactory)
         return new ChapterPages(pages);
     }
 
-    private static IReadOnlyDictionary<string, string>? ExternalIdsFor(MdManga manga) {
+    static IReadOnlyDictionary<string, string>? ExternalIdsFor(MdManga manga) {
         var ids = SourceExternalIds.From((ExternalIdService.MangaDex, manga.Id));
         if (manga.Attributes.Links is { ValueKind: JsonValueKind.Object } links) {
-            // The site's own short codes. "mu"/"kt" are the same id forms MangaBaka stores; the rest
-            // of the map is store and raw-scan links with no tracker identity in them.
+
             foreach (var (code, service) in MdLinkServices)
                 if (links.TryGetProperty(code, out var value) && value.ValueKind == JsonValueKind.String) {
-                    // Set drops the id forms MangaBaka doesn't use — MangaDex still carries legacy
-                    // numeric "mu" ids and slug "kt" ids on older entries.
+
                     SourceExternalIds.Set(ids, service, value.GetString());
                 }
         }
         return ids;
     }
 
-    private static string? GroupFor(MdChapter chapter) {
+    static string? GroupFor(MdChapter chapter) {
         var names = chapter.Relationships.Where(r => r.Type == "scanlation_group").Select(r => r.Attributes?.Name)
-            .Where(n => !string.IsNullOrEmpty(n))
+            .Where(n => !Empty(n))
             .ToList();
         return names.Count > 0 ? string.Join(", ", names) : null;
     }
 
-    private static readonly (string Code, string Service)[] MdLinkServices =
+    static readonly (string Code, string Service)[] MdLinkServices =
     [
         ("mal", ExternalIdService.Mal), ("al", ExternalIdService.AniList), ("mu", ExternalIdService.MangaUpdates),
         ("kt", ExternalIdService.Kitsu)];
-    private static string PickTitle(MdMangaAttributes attributes) {
+    static string PickTitle(MdMangaAttributes attributes) {
         if (attributes.Title.TryGetValue("en", out var en)) return en;
         var alt = attributes.AltTitles.FirstOrDefault(t => t.ContainsKey("en"));
         if (alt != null) return alt["en"];
         return attributes.Title.Values.FirstOrDefault() ?? "Unknown";
     }
 
-    private static string? PickLocalized(Dictionary<string, string> localized) => localized.TryGetValue("en", out var en) ? en : localized.Values.FirstOrDefault();
-    private string? CoverUrlFor(MdManga manga) {
+    static string? PickLocalized(Dictionary<string, string> localized) => localized.TryGetValue("en", out var en) ? en : localized.Values.FirstOrDefault();
+    string? CoverUrlFor(MdManga manga) {
         var cover = manga.Relationships.FirstOrDefault(r => r.Type == "cover_art")?.Attributes?.FileName;
         return cover != null ? $"https://uploads.mangadex.org/covers/{manga.Id}/{cover}.256.jpg" : null;
     }

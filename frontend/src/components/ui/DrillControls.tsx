@@ -1,7 +1,8 @@
+import { onChk, onVal } from '@/lib/events'
 import { useId, type ComponentType, type ReactNode } from 'react'
 import { Button, NumberInput, Slider, Switch, UnstyledButton, VisuallyHidden, type NumberInputProps } from '@mantine/core'
 import { useLingui } from '@lingui/react/macro'
-import { IconCheck, IconMinus } from '../../lib/icons'
+import { IconCheck, IconMinus } from '@/lib/icons'
 import { SearchInput } from './SearchInput'
 import { DrillField, type DrillChoice } from './DrillPanel'
 
@@ -68,7 +69,7 @@ export function DrillTriChoices({ label, include, exclude, options, onChange, di
 export function DrillSearch({ label, placeholder, value, onChange }:  { label: string; placeholder?: string; value: string; onChange: (value: string) => void }) {
   return (
     <div className="drill-search">
-      <SearchInput placeholder={placeholder ?? label} aria-label={label} value={value} onChange={(e) => onChange(e.currentTarget.value)} onClear={() => onChange('')} />
+      <SearchInput placeholder={placeholder ?? label} aria-label={label} value={value} onChange={onVal(onChange)} onClear={() => onChange('')} />
     </div>
   )
 }
@@ -109,7 +110,7 @@ export function DrillSwitch({ label, hint, checked, onChange, size, disabled }: 
   return (
     <Switch
       size={size} className="drill-switch" classNames={{ body: 'drill-switch-body', labelWrapper: 'drill-switch-text' }} labelPosition="left"
-      label={label} description={hint} checked={checked} disabled={disabled} onChange={(e) => onChange(e.currentTarget.checked)}
+      label={label} description={hint} checked={checked} disabled={disabled} onChange={onChk(onChange)}
     />
   )
 }

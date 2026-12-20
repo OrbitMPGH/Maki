@@ -2,11 +2,11 @@ namespace Maki.Api.Services;
 
 public sealed class SeriesBulkWorker(SeriesBulkOperations operations, IServiceScopeFactory scopeFactory,
     EventBroadcaster events, ILogger<SeriesBulkWorker> logger) : BackgroundService {
-    private static readonly TimeSpan PushEvery = TimeSpan.FromMilliseconds(500);
-    private const int PushedFailures = 20;
+    static readonly TimeSpan PushEvery = Ms(500);
+    const int PushedFailures = 20;
     protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
         Task.WhenAll(LaneAsync(files: true, stoppingToken), LaneAsync(files: false, stoppingToken));
-    private async Task LaneAsync(bool files, CancellationToken stoppingToken) {
+    async Task LaneAsync(bool files, CancellationToken stoppingToken) {
         while (!stoppingToken.IsCancellationRequested) {
             SeriesBulkOperation operation;
             try { operation = await operations.ReadAsync(files, stoppingToken); } catch (OperationCanceledException) { return; }
@@ -23,13 +23,13 @@ public sealed class SeriesBulkWorker(SeriesBulkOperations operations, IServiceSc
         await PushAsync(operation);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken, operation.Cancel.Token);
         var ct = linked.Token;
-        var lastPush = DateTime.UtcNow;
+        var lastPush = UtcNow;
         foreach (var seriesId in operation.SeriesIds) {
             if (ct.IsCancellationRequested) break;
             string? title, error;
             bool revoked;
             try { (title, error, revoked) = await RunOneAsync(operation, seriesId, ct); } catch (OperationCanceledException) when (operation.Cancel.IsCancellationRequested && !stoppingToken.IsCancellationRequested) {
-                // Stopped mid-series: that series is not counted either way.
+
                 break;
             }
             operation.Record(seriesId, title, error);
@@ -38,8 +38,8 @@ public sealed class SeriesBulkWorker(SeriesBulkOperations operations, IServiceSc
                     operation.Action, operation.Id, operation.Caller.UserId);
                 break;
             }
-            if (DateTime.UtcNow - lastPush >= PushEvery) {
-                lastPush = DateTime.UtcNow;
+            if (UtcNow - lastPush >= PushEvery) {
+                lastPush = UtcNow;
                 await PushAsync(operation);
             }
         }
@@ -48,19 +48,18 @@ public sealed class SeriesBulkWorker(SeriesBulkOperations operations, IServiceSc
         await PushAsync(operation);
     }
 
-    private static MakiPermission Required(SeriesBulkAction action) => action switch {
+    static MakiPermission Required(SeriesBulkAction action) => action switch {
         SeriesBulkAction.SearchMissing => MakiPermission.DownloadChapters,
         _ => MakiPermission.EditMetadata,
     };
-    private async Task<(string? Title, string? Error, bool Revoked)> RunOneAsync(SeriesBulkOperation operation, int seriesId, CancellationToken ct) {
+    async Task<(string? Title, string? Error, bool Revoked)> RunOneAsync(SeriesBulkOperation operation, int seriesId, CancellationToken ct) {
         await using var scope = scopeFactory.CreateAsyncScope();
         var services = scope.ServiceProvider;
         var caller = operation.Caller;
         services.GetRequiredService<RequestLocaleContext>().SetRequested(caller.Locale, null);
         var localizer = services.GetRequiredService<ILocalizer>();
         var db = services.GetRequiredService<MakiDbContext>();
-        // As the request pipeline loads it (CurrentUserMiddleware), so a revocation mid-job applies to
-        // the next series rather than the next request.
+
         var account = await db.Users.AsNoTracking().Where(u => u.Id == caller.UserId)
             .Select(u => new { u.UserName, u.Permissions, u.AllRootFolders, u.MaxContentRating, u.Disabled, u.PendingSetup })
             .FirstOrDefaultAsync(ct);
@@ -79,7 +78,7 @@ public sealed class SeriesBulkWorker(SeriesBulkOperations operations, IServiceSc
         if (!caller.ScopeUnrestricted) services.GetRequiredService<DataScope>().SetUser(caller.UserId, account.AllRootFolders);
         Series? series = null;
         try {
-            // Through the scoped db.Series, so the root-folder filter applies again at run time.
+
             series = await db.Series.Include(s => s.RootFolder).FirstOrDefaultAsync(s => s.Id == seriesId, ct);
             if (series is null) return (null, localizer.Get("error.seriesRename.notFound"), false);
             var key = operation.Action switch {
@@ -98,13 +97,13 @@ public sealed class SeriesBulkWorker(SeriesBulkOperations operations, IServiceSc
         }
     }
 
-    private static async Task<string?> RefreshAsync(IServiceProvider services, Series series, CancellationToken ct) {
+    static async Task<string?> RefreshAsync(IServiceProvider services, Series series, CancellationToken ct) {
         if (series.ArchivedAt is not null) return Text(services, "error.series.archived");
         await services.GetRequiredService<ChapterSyncService>().SyncSeriesAsync(series.Id, ct);
         return null;
     }
 
-    private async Task<string?> RescanAsync(IServiceProvider services, Series series, CancellationToken ct) {
+    async Task<string?> RescanAsync(IServiceProvider services, Series series, CancellationToken ct) {
         if (series.RootFolder is null) return Text(services, "error.series.noRootFolder");
         if (series.ArchivedAt is null)
             try { await services.GetRequiredService<ChapterSyncService>().SyncSeriesAsync(series.Id, ct); } catch (Exception ex) when (ex is not OperationCanceledException) {
@@ -114,7 +113,7 @@ public sealed class SeriesBulkWorker(SeriesBulkOperations operations, IServiceSc
         return result.RootUnavailable ? Text(services, "error.series.rootUnavailable") : null;
     }
 
-    private static async Task<string?> RefreshMetadataAsync(IServiceProvider services, MakiDbContext db, Series series, CancellationToken ct) {
+    static async Task<string?> RefreshMetadataAsync(IServiceProvider services, MakiDbContext db, Series series, CancellationToken ct) {
         var refresh = services.GetRequiredService<SeriesMetadataRefreshService>();
         if (await refresh.LookupAsync(series, ct) is not { } metadata)
             return Text(services, "error.series.metadataRefreshFailed");
@@ -129,7 +128,7 @@ public sealed class SeriesBulkWorker(SeriesBulkOperations operations, IServiceSc
         return null;
     }
 
-    private static async Task<string?> SearchMissingAsync(IServiceProvider services, MakiDbContext db, Series series, int userId, CancellationToken ct) {
+    static async Task<string?> SearchMissingAsync(IServiceProvider services, MakiDbContext db, Series series, int userId, CancellationToken ct) {
         if (series.ArchivedAt is not null) return Text(services, "error.series.archived");
         var chapters = await db.Chapters.Where(c => c.SeriesId == series.Id).ToListAsync(ct);
         var result = await services.GetRequiredService<DownloadQueueService>().EnqueueChaptersAsync(Chapter.NextWanted(chapters, int.MaxValue), DownloadOrigin.Manual, userId, ct);
@@ -138,13 +137,13 @@ public sealed class SeriesBulkWorker(SeriesBulkOperations operations, IServiceSc
         return result.Error is { } key ? Text(services, key) : null;
     }
 
-    private static async Task<string?> RenameAsync(IServiceProvider services, Series series, CancellationToken ct) {
+    static async Task<string?> RenameAsync(IServiceProvider services, Series series, CancellationToken ct) {
         var result = await services.GetRequiredService<SeriesRenameService>().RenameAsync(series.Id, ct);
         return result.Error;
     }
 
-    private static async Task<string?> MoveAsync(IServiceProvider services, SeriesBulkOperation operation, Series series, CancellationToken ct) {
-        // Already there is what the caller asked for, so it is not a failure.
+    static async Task<string?> MoveAsync(IServiceProvider services, SeriesBulkOperation operation, Series series, CancellationToken ct) {
+
         if (series.RootFolderId == operation.RootFolderId) return null;
         var result = await services.GetRequiredService<SeriesMoveService>()
             .MoveAsync(series.Id, operation.RootFolderId!.Value, operation.MoveFiles, ct);
@@ -155,8 +154,8 @@ public sealed class SeriesBulkWorker(SeriesBulkOperations operations, IServiceSc
         };
     }
 
-    private static string Text(IServiceProvider services, string key, object? args = null) =>
+    static string Text(IServiceProvider services, string key, object? args = null) =>
         services.GetRequiredService<ILocalizer>().Get(key, args);
-    private Task PushAsync(SeriesBulkOperation operation) =>
+    Task PushAsync(SeriesBulkOperation operation) =>
         events.SeriesBulkProgress(operation.Caller.UserId, operation.Snapshot(PushedFailures));
 }

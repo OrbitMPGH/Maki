@@ -17,13 +17,13 @@ public class PageShareInstaller(
     public const string ReleaseTag = "page-share-latest";
     public const string FeelReleaseTag = "page-share-feel-latest";
     internal const long MinRows = 1_000;
-    private readonly SemaphoreSlim _installGate = new(1, 1);
+    readonly SemaphoreSlim _installGate = new(1, 1);
     public string Tag => options.Feel ? FeelReleaseTag : ReleaseTag;
     public string DefaultManifestUrl => ArtifactInstallerCore.ManifestUrlFor(Tag);
-    private string UrlKey => options.Feel ? SettingKeys.RecommendationsPageShareFeelUrl : SettingKeys.RecommendationsPageShareUrl;
-    private string GeneratedAtKey => options.Feel ? SettingKeys.RecommendationsPageShareFeelGeneratedAt : SettingKeys.RecommendationsPageShareGeneratedAt;
+    string UrlKey => options.Feel ? RecommendationsPageShareFeelUrl : RecommendationsPageShareUrl;
+    string GeneratedAtKey => options.Feel ? RecommendationsPageShareFeelGeneratedAt : RecommendationsPageShareGeneratedAt;
     public async Task<bool> IsEnabledAsync(CancellationToken ct = default) =>
-        !string.Equals(await settings.GetAsync(SettingKeys.RecommendationsPageShare, ct), "false", StringComparison.OrdinalIgnoreCase);
+        !string.Equals(await settings.GetAsync(RecommendationsPageShare, ct), "false", OrdinalIgnoreCase);
     public Task<PageShareResult> InstallAsync(bool force = false, CancellationToken ct = default) =>
         ArtifactInstallerCore.InstallStandardAsync(
             IsEnabledAsync, httpClientFactory.CreateClient(HttpClientName), _installGate, settings, logger,
@@ -47,7 +47,7 @@ public class PageShareInstaller(
         ArtifactChecks.RefuseReservedBuild(conn, "page-share table");
         ArtifactInstallerCore.RequireTable(conn, "share");
         var trained = ArtifactInstallerCore.ReadMetaScalar(conn, "trainingFold", missingTableError: "downloaded file has no meta table");
-        if (string.IsNullOrWhiteSpace(trained)) throw new InvalidOperationException("downloaded table does not say which readers its pages came from");
+        if (Blank(trained)) throw new InvalidOperationException("downloaded table does not say which readers its pages came from");
         if (ArtifactInstallerCore.IsFoldLimited(trained)) throw new InvalidOperationException($"downloaded table is a fold-limited evaluation build (folds '{trained}')");
         using var stats = conn.CreateCommand();
         stats.CommandText = "SELECT COUNT(*), COALESCE(SUM(CASE WHEN share IS NULL OR NOT (share BETWEEN 0 AND 1) THEN 1 ELSE 0 END), 0), COALESCE(SUM(CASE WHEN typeof(series_id) <> 'integer' OR series_id <= 0 THEN 1 ELSE 0 END), 0), COUNT(DISTINCT series_id) FROM share";

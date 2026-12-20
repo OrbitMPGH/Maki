@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Builder; using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Builder;
 namespace Maki.Api.Startup.Tests;
 [Collection(ConfigDirCollection.Name)]
 public sealed class TrustedProxyStartupTests : IDisposable {
@@ -6,8 +6,12 @@ public sealed class TrustedProxyStartupTests : IDisposable {
     private readonly string _configDir;
     private readonly string? _previousConfigDir;
     public TrustedProxyStartupTests() {
-        CookieSession.EnsureWebRoot(); _configDir = Path.Combine(Path.GetTempPath(), "maki-trustedproxy-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(_configDir);
-        TestMigrations.WriteHeadDatabaseFile(Path.Combine(_configDir, "maki.db")); _previousConfigDir = Environment.GetEnvironmentVariable("MAKI_CONFIG_DIR"); Environment.SetEnvironmentVariable("MAKI_CONFIG_DIR", _configDir);
+        CookieSession.EnsureWebRoot();
+        _configDir = Combine(GetTempPath(), "maki-trustedproxy-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(_configDir);
+        TestMigrations.WriteHeadDatabaseFile(Combine(_configDir, "maki.db"));
+        _previousConfigDir = Environment.GetEnvironmentVariable("MAKI_CONFIG_DIR");
+        Environment.SetEnvironmentVariable("MAKI_CONFIG_DIR", _configDir);
     }
     public void Dispose() {
         Environment.SetEnvironmentVariable("MAKI_CONFIG_DIR", _previousConfigDir);
@@ -28,10 +32,12 @@ public sealed class TrustedProxyStartupTests : IDisposable {
         using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/auth/login") {
             Content = JsonContent.Create(new { username = "nobody", password = "wrong password" })
         };
-        request.Headers.Add("X-Forwarded-For", ForgedAddress); await client.SendAsync(request);
+        request.Headers.Add("X-Forwarded-For", ForgedAddress);
+        await client.SendAsync(request);
         using var check = factory.Services.CreateScope();
-        var events = await check.ServiceProvider.GetRequiredService<MakiDbContext>().AuthEvents.AsNoTracking().Where(e => e.Type == AuthEventType.LoginFailed).ToListAsync(); var recorded = Assert.Single(events);
-        Assert.Equal(expected, recorded.ClientIp);
+        var events = await check.ServiceProvider.GetRequiredService<MakiDbContext>().AuthEvents.AsNoTracking().Where(e => e.Type == AuthEventType.LoginFailed).ToListAsync();
+        var recorded = Single(events);
+        Equal(expected, recorded.ClientIp);
     }
     private sealed class LoopbackCallerFilter : IStartupFilter {
         public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app => {

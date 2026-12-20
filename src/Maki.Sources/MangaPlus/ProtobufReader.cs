@@ -1,9 +1,8 @@
 namespace Maki.Sources.MangaPlus;
 
-// Minimal read-only protobuf wire-format decoder (varint + length-delimited; skips fixed32/64).
 internal sealed class PbMessage {
-    private readonly Dictionary<int, List<PbValue>> _fields = [];
-    private PbMessage() { }
+    readonly Dictionary<int, List<PbValue>> _fields = [];
+    PbMessage() { }
     public static PbMessage Parse(ReadOnlyMemory<byte> data) {
         var message = new PbMessage();
         var span = data.Span;
@@ -40,13 +39,13 @@ internal sealed class PbMessage {
     public PbMessage? Message(int field) => Last(field) is { IsBytes: true } v ? Parse(v.Bytes) : null;
     public IEnumerable<PbMessage> Messages(int field) =>
         _fields.TryGetValue(field, out var values) ? values.Where(v => v.IsBytes).Select(v => Parse(v.Bytes)) : [];
-    private void Add(int field, PbValue value) {
+    void Add(int field, PbValue value) {
         if (!_fields.TryGetValue(field, out var values)) _fields[field] = values = [];
         values.Add(value);
     }
 
-    private PbValue? Last(int field) => _fields.TryGetValue(field, out var values) && values.Count > 0 ? values[^1] : null;
-    private static ulong ReadVarint(ReadOnlySpan<byte> span, ref int offset) {
+    PbValue? Last(int field) => _fields.TryGetValue(field, out var values) && values.Count > 0 ? values[^1] : null;
+    static ulong ReadVarint(ReadOnlySpan<byte> span, ref int offset) {
         ulong result = 0;
         for (var shift = 0; ; shift += 7) {
             if (offset >= span.Length) throw new InvalidDataException("Protobuf varint runs past the end of the message");
@@ -57,5 +56,5 @@ internal sealed class PbMessage {
         }
     }
 
-    private readonly record struct PbValue(ulong Number, ReadOnlyMemory<byte> Bytes, bool IsBytes);
+    readonly record struct PbValue(ulong Number, ReadOnlyMemory<byte> Bytes, bool IsBytes);
 }

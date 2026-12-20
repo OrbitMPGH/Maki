@@ -1,23 +1,24 @@
-import { Group, Menu, Text, UnstyledButton, VisuallyHidden } from '@mantine/core'
+import { Hint } from '@/components/ui/Text'
+import { Group, Menu, UnstyledButton, VisuallyHidden } from '@mantine/core'
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import {
   IconAperture, IconArchive, IconArchiveOff, IconArrowLeft, IconBell, IconChevronRight, IconDeviceMobile, IconDeviceMobileDown,
   IconDeviceMobileOff, IconEyeOff, IconFileText, IconFolder, IconFolderSymlink, IconInfoCircle, IconEye, IconLink, IconPencil, IconPhoto,
   IconPhotoCog, IconRefresh, IconScan, IconSearch, IconCircleArrowUp, IconTrash, IconTrashX, IconArrowBackUp, IconRanking, IconUsers,
-} from '../../lib/icons'
+} from '@/lib/icons'
 import { OverflowButton } from '../ui/OverflowButton'
 import { useIncognitoOptions } from '../ui/incognito'
 import { useSeriesNotificationHelp, type SeriesNotificationMode } from '../ui/seriesNotifications'
 import { msg, plural } from '@lingui/core/macro'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import type { MessageDescriptor } from '@lingui/core'
-import { useLabel } from '../../i18n-context'
-import type { UpgradeProfileDto } from '../../api/upgrades'
-import { PAGE_CONVERSION_STOPS, type PageConversionStop } from '../../api/pageConversion'
+import { useLabel } from '@/i18n-context'
+import type { UpgradeProfileDto } from '@/api/upgrades'
+import { PAGE_CONVERSION_STOPS, type PageConversionStop } from '@/api/pageConversion'
 import { STOP_HINTS, STOP_LABELS } from '../pageconversion/labels'
 import { DrillPanes } from '../ui/DrillPanes'
 import { StatusDot } from '../ui/StatusDot'
-import type { SeriesPrepareAhead } from '../../api/types'
+import type { SeriesPrepareAhead } from '@/api/types'
 
 const INSTANCE_DEFAULT = ''
 const PREPARE_COUNTS = [1, 2, 3, 5, 10, 20]
@@ -137,7 +138,7 @@ export function SeriesActionsMenu({
     const toolsOff = sourceToolsDisabledReason !== null
     const offProps = { 'data-disabled': toolsOff || undefined, 'aria-disabled': toolsOff || undefined, closeMenuOnClick: !toolsOff }
     const whenOn = (action: () => void) => () => { if (!toolsOff) action() }
-    const reason = toolsOff && (<div className="series-actions-reason"> <IconInfoCircle size={16} aria-hidden /> <span>{sourceToolsDisabledReason}</span> </div>)
+    const reason = toolsOff && (<div className="series-actions-reason"> <IconInfoCircle aria-hidden /> <span>{sourceToolsDisabledReason}</span> </div>)
     const parentOf = (p: Page): Page => PARENT[p]
     const depthOf = (p: Page): number => (p === 'root' ? 0 : 1 + depthOf(parentOf(p)))
     const go = (to: Page) => { cameFrom.current = page; setPage(to) }
@@ -150,19 +151,19 @@ export function SeriesActionsMenu({
         const target = root.querySelector<HTMLElement>(`${pane} [data-page="${cameFrom.current}"]`) ?? root.querySelector<HTMLElement>(`${pane} [data-menu-item]:not([data-disabled])`)
         target?.focus({ preventScroll: true })
     }, [page])
-    const value = (text: ReactNode) => (<Text size="xs" c="var(--ink-3)" style={{ whiteSpace: 'nowrap' }}> {text} </Text>)
+    const value = (text: ReactNode) => (<Hint style={{ whiteSpace: 'nowrap' }}> {text} </Hint>)
     const workingDot = <StatusDot tone="info" live aria-hidden />
     const drill = (to: Page, icon: ReactNode, title: ReactNode, current?: ReactNode, busy = false) => (
         <Menu.Item
           data-page={to} leftSection={icon} closeMenuOnClick={false} onClick={() => go(to)}
-          rightSection={ <Group gap={6} wrap="nowrap">{busy && workingDot} {current !== undefined && value(current)}<IconChevronRight size={16} color="var(--ink-3)" /></Group>}
+          rightSection={ <Group gap={6} wrap="nowrap">{busy && workingDot} {current !== undefined && value(current)}<IconChevronRight color="var(--ink-3)" /></Group>}
         >
             {title}
         </Menu.Item>
     )
     const back = (title: ReactNode) => (
         <Menu.Item
-          className="drill-back" leftSection={ <span className="drill-back-icon" aria-hidden> <IconArrowLeft size={16} /> </span> }
+          className="drill-back" leftSection={ <span className="drill-back-icon" aria-hidden> <IconArrowLeft /> </span> }
           closeMenuOnClick={false} onClick={() => go(parentOf(page))}
         >
             <VisuallyHidden>{t`Back`}</VisuallyHidden>
@@ -238,14 +239,14 @@ export function SeriesActionsMenu({
     const prepareValue = prepareAhead == null ? undefined : prepareAhead.chapters === null ? t`Default` : prepareAhead.chapters === 0 ? t`Off` : chaptersLabel(prepareAhead.chapters)
     const hasPrepare = canEdit && prepareAhead != null && onSetPrepareAhead !== undefined
     const groupsItem = onScanlationGroups && (
-        <Menu.Item leftSection={<IconUsers size={16} />} closeMenuOnClick={false} onClick={() => { setOpened(false); onScanlationGroups() }}>
+        <Menu.Item leftSection={<IconUsers />} closeMenuOnClick={false} onClick={() => { setOpened(false); onScanlationGroups() }}>
             <Trans>Scanlation groups...</Trans>
         </Menu.Item>
     )
     const hasFiles = canEdit || canCleanUpReadFiles || canSetPageConversion
     const hasUpgrades = canEdit || canScanUpgrades
     const notifyField = field({
-      icon: <IconBell size={16} />, title: t`Notify`, current: notificationMode,
+      icon: <IconBell />, title: t`Notify`, current: notificationMode,
       options: Object.entries(NOTIFY_SHORT).map(([mode, short]) => ({ value: mode, label: renderLabel(short) })), onPick: onSetNotify, help: notifyHelp,
     })
     const content = () => {
@@ -257,33 +258,33 @@ export function SeriesActionsMenu({
                             <>
                                 {reason}
                                 <Menu.Item
-                                  leftSection={<IconRefresh size={16} />} rightSection={refreshingChapters ? workingDot : undefined}
+                                  leftSection={<IconRefresh />} rightSection={refreshingChapters ? workingDot : undefined}
                                   aria-busy={refreshingChapters || undefined} disabled={refreshingChapters} onClick={whenOn(onRefreshChapters)} {...offProps}
                                 >
                                     <Trans>Refresh chapters</Trans>
                                 </Menu.Item>
                                 {!onLinkMetadata && (
                                     <Menu.Item
-                                      leftSection={<IconPhoto size={16} />} rightSection={refreshingMetadata ? workingDot : undefined}
+                                      leftSection={<IconPhoto />} rightSection={refreshingMetadata ? workingDot : undefined}
                                       aria-busy={refreshingMetadata || undefined} disabled={refreshingMetadata} onClick={onRefreshMetadata}
                                     >
                                         <Trans>Refresh metadata and poster</Trans>
                                     </Menu.Item>
                                 )}
-                                <Menu.Item leftSection={<IconPencil size={16} />} onClick={onEditMetadata}><Trans>Edit metadata</Trans></Menu.Item>
-                                {onLinkMetadata && (<Menu.Item leftSection={<IconLink size={16} />} onClick={onLinkMetadata}><Trans>Link to MangaBaka</Trans></Menu.Item>)}
+                                <Menu.Item leftSection={<IconPencil />} onClick={onEditMetadata}><Trans>Edit metadata</Trans></Menu.Item>
+                                {onLinkMetadata && (<Menu.Item leftSection={<IconLink />} onClick={onLinkMetadata}><Trans>Link to MangaBaka</Trans></Menu.Item>)}
                                 <Menu.Divider />
                             </>
                         )}
-                        {hasFiles && drill('files', <IconFolder size={16} />, <Trans>Files</Trans>, undefined, rescanning)}
-                        {canEdit ? drill('automation', <IconEye size={16} />, <Trans>Automation</Trans>) : notifyField}
+                        {hasFiles && drill('files', <IconFolder />, <Trans>Files</Trans>, undefined, rescanning)}
+                        {canEdit ? drill('automation', <IconEye />, <Trans>Automation</Trans>) : notifyField}
                         {!canEdit && groupsItem}
-                        {hasUpgrades && drill('upgrades', <IconCircleArrowUp size={16} />, <Trans>Upgrades</Trans>, undefined, scanningUpgrades || searchingVolumes)}
-                        {offlineSaved !== undefined && drill('device', <IconDeviceMobile size={16} />, <Trans>This device</Trans>)}
+                        {hasUpgrades && drill('upgrades', <IconCircleArrowUp />, <Trans>Upgrades</Trans>, undefined, scanningUpgrades || searchingVolumes)}
+                        {offlineSaved !== undefined && drill('device', <IconDeviceMobile />, <Trans>This device</Trans>)}
                         {(canArchive || canRemove) && <Menu.Divider />}
                         {canArchive && (
                             <Menu.Item
-                              leftSection={archived ? <IconArchiveOff size={16} /> : <IconArchive size={16} />} closeMenuOnClick={false}
+                              leftSection={archived ? <IconArchiveOff /> : <IconArchive />} closeMenuOnClick={false}
                               onClick={() => {
                                     setOpened(false)
                                     if (archived) onRestore()
@@ -295,7 +296,7 @@ export function SeriesActionsMenu({
                         )}
                         {canRemove && (
                             <Menu.Item
-                              className="series-actions-danger" color="var(--danger)" leftSection={<IconTrash size={16} />} closeMenuOnClick={false}
+                              className="series-actions-danger" color="var(--danger)" leftSection={<IconTrash />} closeMenuOnClick={false}
                               onClick={() => { setOpened(false); onRemove() }}
                             >
                                 <Trans>Remove from library</Trans>
@@ -310,21 +311,21 @@ export function SeriesActionsMenu({
                         {canEdit && (
                             <>
                                 <Menu.Item
-                                  leftSection={<IconScan size={16} />} rightSection={rescanning ? workingDot : undefined}
+                                  leftSection={<IconScan />} rightSection={rescanning ? workingDot : undefined}
                                   aria-busy={rescanning || undefined} disabled={rescanning} onClick={onRescan}
                                 >
                                     <Trans>Rescan files</Trans>
                                 </Menu.Item>
-                                <Menu.Item leftSection={<IconFolderSymlink size={16} />} onClick={onMove}><Trans>Move to another root folder</Trans></Menu.Item>
-                                <Menu.Item leftSection={<IconFileText size={16} />} onClick={onRename}><Trans>Rename files</Trans></Menu.Item>
-                                {onUpdateComicInfo && (<Menu.Item leftSection={<IconFileText size={16} />} onClick={onUpdateComicInfo}><Trans>Update ComicInfo</Trans></Menu.Item>)}
+                                <Menu.Item leftSection={<IconFolderSymlink />} onClick={onMove}><Trans>Move to another root folder</Trans></Menu.Item>
+                                <Menu.Item leftSection={<IconFileText />} onClick={onRename}><Trans>Rename files</Trans></Menu.Item>
+                                {onUpdateComicInfo && (<Menu.Item leftSection={<IconFileText />} onClick={onUpdateComicInfo}><Trans>Update ComicInfo</Trans></Menu.Item>)}
                             </>
                         )}
                         {canEdit && (canCleanUpReadFiles || canSetPageConversion) && <Menu.Divider />}
-                        {canCleanUpReadFiles && drill('cleanup', <IconTrashX size={16} />, <Trans>Clean up read files</Trans>, readFileCleanupActive ? t`On` : t`Off`)}
-                        {canSetPageConversion && drill('conversion', <IconPhotoCog size={16} />, <Trans>Page conversion</Trans>, pageConversionValue)}
+                        {canCleanUpReadFiles && drill('cleanup', <IconTrashX />, <Trans>Clean up read files</Trans>, readFileCleanupActive ? t`On` : t`Off`)}
+                        {canSetPageConversion && drill('conversion', <IconPhotoCog />, <Trans>Page conversion</Trans>, pageConversionValue)}
                         {canSetPageConversion && onUndoConversion && (
-                            <Menu.Item leftSection={<IconArrowBackUp size={16} />} onClick={onUndoConversion}><Trans>Undo conversion...</Trans></Menu.Item>
+                            <Menu.Item leftSection={<IconArrowBackUp />} onClick={onUndoConversion}><Trans>Undo conversion...</Trans></Menu.Item>
                         )}
                     </>
                 )
@@ -334,16 +335,16 @@ export function SeriesActionsMenu({
                         {back(<Trans>Automation</Trans>)}
                         {reason}
                         {field({
-                          icon: <IconEye size={16} />, title: t`Monitor`, current: monitorMode,
+                          icon: <IconEye />, title: t`Monitor`, current: monitorMode,
                           options: MONITOR_OPTIONS.map((o) => ({ value: o.value, label: renderLabel(MONITOR_SHORT[o.value]) })),
                           onPick: onSetMonitor, help: MONITOR_HELP[monitorMode] && renderLabel(MONITOR_HELP[monitorMode]), disabled: toolsOff,
                         })}
                         {notifyField}
                         {field({
-                          icon: <IconEyeOff size={16} />, title: t`Incognito`, current: incognito, options: incognitoOptions,
+                          icon: <IconEyeOff />, title: t`Incognito`, current: incognito, options: incognitoOptions,
                           onPick: onSetIncognito, help: INCOGNITO_HELP[incognito] && renderLabel(INCOGNITO_HELP[incognito]),
                         })}
-                        {hasPrepare && drill('prepare', <IconAperture size={16} />, <Trans>Prepare ahead</Trans>, prepareValue)}
+                        {hasPrepare && drill('prepare', <IconAperture />, <Trans>Prepare ahead</Trans>, prepareValue)}
                         {groupsItem && <Menu.Divider />}
                         {groupsItem}
                     </>
@@ -353,10 +354,10 @@ export function SeriesActionsMenu({
                     <>
                         {back(<Trans>Upgrades</Trans>)}
                         {canScanUpgrades && reason}
-                        {canEdit && drill('profile', <IconRanking size={16} />, <Trans>Quality profile</Trans>, upgradeProfileLabel)}
+                        {canEdit && drill('profile', <IconRanking />, <Trans>Quality profile</Trans>, upgradeProfileLabel)}
                         {canScanUpgrades && (
                             <Menu.Item
-                              leftSection={<IconRefresh size={16} />} rightSection={scanningUpgrades ? workingDot : undefined}
+                              leftSection={<IconRefresh />} rightSection={scanningUpgrades ? workingDot : undefined}
                               aria-busy={scanningUpgrades || undefined} disabled={scanningUpgrades} onClick={whenOn(onScanUpgrades)} {...offProps}
                             >
                                 <Trans>Scan for upgrades</Trans>
@@ -364,7 +365,7 @@ export function SeriesActionsMenu({
                         )}
                         {canScanUpgrades && (
                             <Menu.Item
-                              leftSection={<IconSearch size={16} />} rightSection={searchingVolumes ? workingDot : undefined}
+                              leftSection={<IconSearch />} rightSection={searchingVolumes ? workingDot : undefined}
                               aria-busy={searchingVolumes || undefined} disabled={searchingVolumes} onClick={whenOn(onSearchVolumes)} {...offProps}
                             >
                                 <Trans>Search volume releases</Trans>
@@ -376,8 +377,8 @@ export function SeriesActionsMenu({
                 return (
                     <>
                         {back(<Trans>This device</Trans>)}
-                        <Menu.Item leftSection={<IconDeviceMobileDown size={16} />} onClick={onSaveUnreadOffline}><Trans>Save unread chapters for offline</Trans></Menu.Item>
-                        <Menu.Item leftSection={<IconDeviceMobileOff size={16} />} disabled={offlineSaved === 0} onClick={onRemoveOffline}>
+                        <Menu.Item leftSection={<IconDeviceMobileDown />} onClick={onSaveUnreadOffline}><Trans>Save unread chapters for offline</Trans></Menu.Item>
+                        <Menu.Item leftSection={<IconDeviceMobileOff />} disabled={offlineSaved === 0} onClick={onRemoveOffline}>
                             <Trans>Remove offline copies</Trans>
                         </Menu.Item>
                     </>

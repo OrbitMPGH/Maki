@@ -7,7 +7,7 @@ public sealed class CookieSessionOnlyAttribute : Attribute, IAuthorizationFilter
     public void OnAuthorization(AuthorizationFilterContext context) {
         var http = context.HttpContext;
         if (http.User.Identity?.IsAuthenticated != true) {
-            // The fallback policy answers these with its own 401.
+
             return;
         }
         if (http.User.Identity.AuthenticationType == IdentityConstants.ApplicationScheme &&

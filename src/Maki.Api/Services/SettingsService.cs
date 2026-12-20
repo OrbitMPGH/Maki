@@ -1,12 +1,11 @@
 namespace Maki.Api.Services;
 
 public class SettingsService(IServiceScopeFactory scopeFactory) : IAppSettings {
-    private readonly ConcurrentDictionary<string, string?> _cache = new();
-    private readonly Lock _gate = new();
-    // Bumped by every write. A read that started before a write may have fetched the old row, so it
-    // only fills the cache if no write landed while it was querying.
-    private long _version;
-    private bool _preloaded;
+    readonly ConcurrentDictionary<string, string?> _cache = new();
+    readonly Lock _gate = new();
+
+    long _version;
+    bool _preloaded;
     public async Task<string?> GetAsync(string key, CancellationToken ct = default) {
         if (_cache.TryGetValue(key, out var cached)) return cached;
         if (Volatile.Read(ref _preloaded)) return null;
@@ -28,7 +27,7 @@ public class SettingsService(IServiceScopeFactory scopeFactory) : IAppSettings {
                 }
             return result;
         } catch (SqliteException ex) when (ex.SqliteErrorCode == 1 && ex.Message.Contains("no such table")) {
-            // Fresh DB, migrations haven't created the schema yet (e.g. pre-migrate backup).
+
             return null;
         }
     }
@@ -37,14 +36,13 @@ public class SettingsService(IServiceScopeFactory scopeFactory) : IAppSettings {
         using var scope = scopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
         var entry = await db.AppConfig.FirstOrDefaultAsync(c => c.Key == key, ct);
-        if (string.IsNullOrWhiteSpace(value)) {
+        if (Blank(value)) {
             if (entry != null) db.AppConfig.Remove(entry);
         } else if (entry is null) db.AppConfig.Add(new AppConfigEntry { Key = key, Value = value });
         else entry.Value = value;
         try {
-            try { await db.SaveChangesAsync(ct); } catch (DbUpdateException) when (entry is null && !string.IsNullOrWhiteSpace(value)) {
-                // A concurrent first write of the same key inserted the row between our read and
-                // our insert; the value still has to land, so write it over theirs.
+            try { await db.SaveChangesAsync(ct); } catch (DbUpdateException) when (entry is null && !Blank(value)) {
+
                 db.ChangeTracker.Clear();
                 var raced = await db.AppConfig.FirstOrDefaultAsync(c => c.Key == key, ct);
                 if (raced is null) throw;
@@ -63,7 +61,7 @@ public class SettingsService(IServiceScopeFactory scopeFactory) : IAppSettings {
             var rows = await db.AppConfig.Where(c => keys.Contains(c.Key)).ToDictionaryAsync(c => c.Key, ct);
             foreach (var (key, value) in values) {
                 rows.TryGetValue(key, out var entry);
-                if (string.IsNullOrWhiteSpace(value)) {
+                if (Blank(value)) {
                     if (entry is not null) {
                         db.AppConfig.Remove(entry);
                         rows.Remove(key);

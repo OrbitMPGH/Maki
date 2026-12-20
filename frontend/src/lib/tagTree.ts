@@ -1,4 +1,4 @@
-import type { TagOption } from '../api/hooks'
+import type { TagOption } from '@/api/hooks'
 
 export interface TagNode {
   name: string; key: string; path: string; count?: number; total: number; hasSubtags: boolean; synthetic: boolean; children: TagNode[];

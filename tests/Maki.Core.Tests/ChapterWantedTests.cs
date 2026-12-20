@@ -1,4 +1,3 @@
-using System.Globalization;
 namespace Maki.Core.Tests;
 public class ChapterWantedTests {
     private static decimal? Num(string? number) => number is null ? null : decimal.Parse(number, CultureInfo.InvariantCulture);
@@ -6,7 +5,7 @@ public class ChapterWantedTests {
     [InlineData("10", false)]
     [InlineData("10.0", false)]
     [InlineData(null, false)]
-    public void IsSpecial(string? number, bool expected) => Assert.Equal(expected, Chapter.IsSpecial(Num(number)));
+    public void IsSpecial(string? number, bool expected) => Equal(expected, Chapter.IsSpecial(Num(number)));
     [Theory] [InlineData(NewChapterMonitorMode.All, "10.5", false, true)]
     [InlineData(NewChapterMonitorMode.All, "10.5", true, true)]
     [InlineData(NewChapterMonitorMode.MainOnly, "10", false, true)]
@@ -16,32 +15,36 @@ public class ChapterWantedTests {
     [InlineData(NewChapterMonitorMode.Smart, "10.5", true, false)]
     [InlineData(NewChapterMonitorMode.Smart, "10", true, true)]
     [InlineData(NewChapterMonitorMode.None, "10", false, false)]
-    public void WantedUnder(NewChapterMonitorMode mode, string? number, bool skipSpecials, bool expected) => Assert.Equal(expected, Chapter.WantedUnder(mode, Num(number), skipSpecials));
+    public void WantedUnder(NewChapterMonitorMode mode, string? number, bool skipSpecials, bool expected) => Equal(expected, Chapter.WantedUnder(mode, Num(number), skipSpecials));
     [Theory] [InlineData(NewChapterMonitorMode.All, "0", true, false)]
     [InlineData(NewChapterMonitorMode.All, "0", false, true)]
     [InlineData(NewChapterMonitorMode.All, "0.5", true, true)]
     [InlineData(NewChapterMonitorMode.All, null, true, true)]
-    public void WantedUnder_skip_chapter_zero(NewChapterMonitorMode mode, string? number, bool skipZero, bool expected) => Assert.Equal(expected, Chapter.WantedUnder(mode, Num(number), skipSpecials: false, skipZero));
+    public void WantedUnder_skip_chapter_zero(NewChapterMonitorMode mode, string? number, bool skipZero, bool expected) => Equal(expected, Chapter.WantedUnder(mode, Num(number), skipSpecials: false, skipZero));
     private static Chapter Ch(int id, decimal? number, bool wanted = true, int? fileId = null) => new() { Id = id, Number = number, Language = "en", Wanted = wanted, ChapterFileId = fileId };
     [Fact] public void NextWanted_passes_over_chapters_whose_file_was_removed_on_purpose() {
-        var removed = Ch(1, 1m); removed.FileRemovedAt = new DateTime(2026, 10, 1, 0, 0, 0, DateTimeKind.Utc); Chapter[] chapters = [removed, Ch(2, 2m), Ch(3, 3m)]; Assert.Equal([2, 3], Chapter.NextWanted(chapters, 2));
-        Assert.False(Chapter.IsMissing(removed)); Assert.True(Chapter.IsRemoved(removed));
+        var removed = Ch(1, 1m);
+        removed.FileRemovedAt = Utc(2026, 10, 1);
+        Chapter[] chapters = [removed, Ch(2, 2m), Ch(3, 3m)];
+        Equal([2, 3], Chapter.NextWanted(chapters, 2));
+        False(Chapter.IsMissing(removed));
+        True(Chapter.IsRemoved(removed));
     }
-    [Fact] public void A_stale_removal_stamp_does_not_hide_a_linked_file() { var relinked = Ch(1, 1m, fileId: 7); relinked.FileRemovedAt = new DateTime(2026, 10, 1, 0, 0, 0, DateTimeKind.Utc); Assert.False(Chapter.IsRemoved(relinked)); Assert.False(Chapter.IsMissing(relinked)); }
+    [Fact] public void A_stale_removal_stamp_does_not_hide_a_linked_file() { var relinked = Ch(1, 1m, fileId: 7); relinked.FileRemovedAt = Utc(2026, 10, 1); False(Chapter.IsRemoved(relinked)); False(Chapter.IsMissing(relinked)); }
     [Fact] public void NextWanted_skipped_chapters_free_their_place_in_the_window() {
         Chapter[] chapters = [Ch(1, 1m), Ch(2, 2m), Ch(3, 3m), Ch(4, 4m)];
-        Assert.Equal([2, 3], Chapter.NextWanted(chapters, 2, new HashSet<int> { 1 }));
+        Equal([2, 3], Chapter.NextWanted(chapters, 2, new HashSet<int> { 1 }));
     }
     [Fact] public void NextWanted_takes_the_lowest_numbered_chapters_not_the_first_rows() {
         var chapters = new List<Chapter> { Ch(1, 40m), Ch(2, 10m), Ch(3, 30m), Ch(4, 20m) };
-        Assert.Equal([2, 4], Chapter.NextWanted(chapters, 2));
+        Equal([2, 4], Chapter.NextWanted(chapters, 2));
     }
     [Fact] public void NextWanted_skips_downloaded_and_unwanted_chapters() {
         var chapters = new List<Chapter> { Ch(1, 1m, fileId: 100), Ch(2, 2m, wanted: false), Ch(3, 3m), Ch(4, 4m), };
-        Assert.Equal([3, 4], Chapter.NextWanted(chapters, 10));
+        Equal([3, 4], Chapter.NextWanted(chapters, 10));
     }
     [Fact] public void NextWanted_sorts_one_shots_last() {
         var chapters = new List<Chapter> { Ch(1, null), Ch(2, 2m) };
-        Assert.Equal([2, 1], Chapter.NextWanted(chapters, 10));
+        Equal([2, 1], Chapter.NextWanted(chapters, 10));
     }
 }

@@ -1,14 +1,14 @@
 namespace Maki.Api.Controllers;
 
 [ApiController, Route("api/v1/custom-sources")]
-public class CustomSourcesController(ILocalizer localizer, CustomSourceService service, CustomSourceProbe probe) : ControllerBase {
+public class CustomSourcesController(ILocalizer localizer, CustomSourceService service, CustomSourceProbe probe) : MakiControllerBase(localizer) {
     public record RenderedProblem(string Code, string Error);
     public record ProbeSiteRequest(string? SeriesUrl, string? ChapterUrl);
     public record ProbeSearchRequest(string? BaseUrl, string? SeriesTemplate, string? SeriesUrl, string? Query);
-    [Authorize(Policy = Policies.Admin), HttpGet]
+    [AdminOnly, HttpGet]
     public async Task<IActionResult> List(CancellationToken ct) {
         var entries = await service.ListAsync(ct);
-        var rows = new List<object>();
+        List<object> rows = [];
         foreach (var entry in entries) {
             var name = entry.Id is null ? null : Core.Sources.Custom.CustomSourceDefinition.NamePrefix + entry.Id;
             rows.Add(
@@ -17,64 +17,64 @@ public class CustomSourcesController(ILocalizer localizer, CustomSourceService s
         return Ok(rows);
     }
 
-    [Authorize(Policy = Policies.Admin), HttpGet("{id}")]
+    [AdminOnly, HttpGet("{id}")]
     public async Task<IActionResult> Export(string id, CancellationToken ct) =>
         await service.FindAsync(id, ct) is { } entry
             ? Ok(CustomSourceService.Export(entry))
-            : this.NotFoundMessage(localizer, "error.customSource.notFound", new { id });
-    [Authorize(Policy = Policies.Admin), HttpPost("test")]
-    public async Task<IActionResult> Test([FromBody] JsonElement body, CancellationToken ct) {
+            : NotFoundMsg("error.customSource.notFound", new { id });
+    [AdminOnly, HttpPost("test")]
+    public async Task<IActionResult> Test(JsonElement body, CancellationToken ct) {
         var (definition, parseProblem) = CustomSourceService.Parse(body);
         if (definition is null) return Problems([parseProblem!]);
         var problems = service.Validate(definition);
         if (problems.Count > 0) return Problems(problems);
         var report = await CustomSourceTester.RunAsync(service.Build(definition), ct);
         return Ok(
-        new { report.Passed, Steps = report.Steps.Select(s => new { s.Name, s.Status, Error = s.ErrorKey is { } key ? localizer.Get(key) : s.Error, s.Detail })});
+        new { report.Passed, Steps = report.Steps.Select(s => new { s.Name, s.Status, Error = s.ErrorKey is { } key ? Localizer.Get(key) : s.Error, s.Detail })});
     }
 
-    [Authorize(Policy = Policies.Admin), HttpPost("probe")]
-    public async Task<IActionResult> Probe([FromBody] ProbeSiteRequest request, CancellationToken ct) {
+    [AdminOnly, HttpPost("probe")]
+    public async Task<IActionResult> Probe(ProbeSiteRequest request, CancellationToken ct) {
         try {
             var result = await probe.ProbeSiteAsync(request.SeriesUrl, request.ChapterUrl, ct);
             return Ok(
         new { result.Draft, result.ViaFlareSolverr, result.Title, result.SeriesId, result.Engine, result.Chapters, result.Pages, result.ChapterError, HostTaken = HostTaken(result.Draft)});
-        } catch (CustomSourceProbe.ProbeFailed ex) { return this.Fail(localizer, ex.Key, ex.Args); }
+        } catch (CustomSourceProbe.ProbeFailed ex) { return Fail(ex.Key, ex.Args); }
     }
 
-    [Authorize(Policy = Policies.Admin), HttpPost("probe/search")]
-    public async Task<IActionResult> ProbeSearch([FromBody] ProbeSearchRequest request, CancellationToken ct) {
+    [AdminOnly, HttpPost("probe/search")]
+    public async Task<IActionResult> ProbeSearch(ProbeSearchRequest request, CancellationToken ct) {
         try {
             return Ok(await probe.ProbeSearchAsync(request.BaseUrl, request.SeriesTemplate, request.SeriesUrl, request.Query, ct));
-        } catch (CustomSourceProbe.ProbeFailed ex) { return this.Fail(localizer, ex.Key, ex.Args); }
+        } catch (CustomSourceProbe.ProbeFailed ex) { return Fail(ex.Key, ex.Args); }
     }
 
-    private object? HostTaken(Core.Sources.Custom.CustomSourceDefinition draft) =>
+    object? HostTaken(Core.Sources.Custom.CustomSourceDefinition draft) =>
         service.SourceForHost(draft.BaseUrl) is { } source
             ? new { source.Name, source.DisplayName, Custom = source is CustomSource custom ? custom.Definition.Id : null }
             : null;
-    [Authorize(Policy = Policies.Admin), HttpPut("{id}")]
-    public async Task<IActionResult> Save(string id, [FromBody] JsonElement body, [FromQuery] bool confirm, CancellationToken ct) {
+    [AdminOnly, HttpPut("{id}")]
+    public async Task<IActionResult> Save(string id, JsonElement body, bool confirm, CancellationToken ct) {
         var (definition, parseProblem) = CustomSourceService.Parse(body);
         if (definition is null) return Problems([parseProblem!]);
-        if (!string.Equals(definition.Id, id, StringComparison.Ordinal))
-            return this.Fail(localizer, "error.customSource.idMismatch");
+        if (!Eq(definition.Id, id))
+            return Fail("error.customSource.idMismatch");
         return await service.SaveAsync(definition, confirm, ct) switch {
             CustomSourceService.Refused refused => Problems(refused.Problems),
             CustomSourceService.NeedsConfirmation needs => Conflict(
-        new { code = "error.customSource.identityChange", error = localizer.Get("error.customSource.identityChange", new { count = needs.LinkedSeries }), needs.Reasons, needs.LinkedSeries, needs.Changes}),
+        new { code = "error.customSource.identityChange", error = Localizer.Get("error.customSource.identityChange", new { count = needs.LinkedSeries }), needs.Reasons, needs.LinkedSeries, needs.Changes}),
             CustomSourceService.Saved saved => Ok(new { saved.Created, SourceName = saved.Definition.SourceName }),
             _ => throw new InvalidOperationException("Unexpected save result")
         };
     }
 
-    [Authorize(Policy = Policies.Admin), HttpDelete("{id}")]
+    [AdminOnly, HttpDelete("{id}")]
     public async Task<IActionResult> Delete(string id, CancellationToken ct) =>
         await service.DeleteAsync(id, ct)
             ? NoContent()
-            : this.NotFoundMessage(localizer, "error.customSource.notFound", new { id });
-    private BadRequestObjectResult Problems(IReadOnlyList<CustomSourceProblem> problems) {
-        var rendered = problems.Select(p => new RenderedProblem(p.Key, localizer.Get(p.Key, p.Args))).ToList();
+            : NotFoundMsg("error.customSource.notFound", new { id });
+    BadRequestObjectResult Problems(IReadOnlyList<CustomSourceProblem> problems) {
+        var rendered = problems.Select(p => new RenderedProblem(p.Key, Localizer.Get(p.Key, p.Args))).ToList();
         return BadRequest(new { code = rendered[0].Code, error = rendered[0].Error, problems = rendered });
     }
 }

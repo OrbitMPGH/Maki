@@ -1,7 +1,8 @@
-import { ActionIcon, Popover, Stack, Text } from '@mantine/core'
+import { SubtleIcon } from '@/components/ui/Text'
+import { Popover, Stack, Text } from '@mantine/core'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
-import { IconInfoCircle } from '../../lib/icons'
-import { formatDecimal } from '../../format'
+import { IconInfoCircle } from '@/lib/icons'
+import { formatDecimal } from '@/format'
 
 export interface ChapterCounts {
   listed: number; wanted: number; nothingWanted: boolean; notWanted: number; offNumbering: number; fileMissing: number;
@@ -17,7 +18,7 @@ export function ChapterCountsInfo({ counts }: { counts: ChapterCounts }) {
   return (
     <Popover position="bottom-end" withArrow shadow="md" width={300} trapFocus returnFocus>
       <Popover.Target>
-        <ActionIcon size="sm" variant="subtle" color="var(--neutral)" aria-label={t`How these chapter counts add up`}><IconInfoCircle size={16} /></ActionIcon>
+        <SubtleIcon size="sm" aria-label={t`How these chapter counts add up`}><IconInfoCircle /></SubtleIcon>
       </Popover.Target>
       <Popover.Dropdown>
         <Stack gap={8} className="tnum">

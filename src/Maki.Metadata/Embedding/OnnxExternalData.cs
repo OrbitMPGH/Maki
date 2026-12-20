@@ -3,17 +3,17 @@ namespace Maki.Metadata.Embedding;
 internal static class OnnxExternalData {
     public const int Alignment = 64 * 1024;
     public const int MinExternalBytes = 1024;
-    private static readonly byte[] ZeroBlock = new byte[4096];
-    private const int ModelGraph = 7;
-    private const int GraphInitializer = 5;
-    private const int TensorRawData = 9;
-    private const int TensorExternalData = 13;
-    private const int TensorDataLocation = 14;
-    private const int DataLocationExternal = 1;
-    private const int WireVarint = 0;
-    private const int WireFixed64 = 1;
-    private const int WireLengthDelimited = 2;
-    private const int WireFixed32 = 5;
+    static readonly byte[] ZeroBlock = new byte[4096];
+    const int ModelGraph = 7;
+    const int GraphInitializer = 5;
+    const int TensorRawData = 9;
+    const int TensorExternalData = 13;
+    const int TensorDataLocation = 14;
+    const int DataLocationExternal = 1;
+    const int WireVarint = 0;
+    const int WireFixed64 = 1;
+    const int WireLengthDelimited = 2;
+    const int WireFixed32 = 5;
     public static int Rewrite(Stream source, Stream graph, Stream data, string dataLocation) {
         var moved = 0;
         foreach (var field in Scan(source, 0, source.Length))
@@ -27,7 +27,7 @@ internal static class OnnxExternalData {
         return moved;
     }
 
-    private static byte[] RewriteGraph(Stream source, Field graphField, Stream data, string dataLocation, ref int moved) {
+    static byte[] RewriteGraph(Stream source, Field graphField, Stream data, string dataLocation, ref int moved) {
         using var output = new MemoryStream();
         foreach (var field in Scan(source, graphField.PayloadStart, graphField.End))
             if (field is { Number: GraphInitializer, Wire: WireLengthDelimited } &&
@@ -40,7 +40,7 @@ internal static class OnnxExternalData {
         return output.ToArray();
     }
 
-    private static byte[]? RewriteTensor(Stream source, Field tensorField, Stream data, string dataLocation) {
+    static byte[]? RewriteTensor(Stream source, Field tensorField, Stream data, string dataLocation) {
         var fields = Scan(source, tensorField.PayloadStart, tensorField.End);
         Field? raw = null;
         foreach (var field in fields) {
@@ -50,7 +50,7 @@ internal static class OnnxExternalData {
         if (raw is not { } rawField || rawField.End - rawField.PayloadStart < MinExternalBytes) return null;
         var padding = (int)((Alignment - (data.Position % Alignment)) % Alignment);
         while (padding > 0) {
-            var chunk = Math.Min(padding, ZeroBlock.Length);
+            var chunk = Min(padding, ZeroBlock.Length);
             data.Write(ZeroBlock, 0, chunk);
             padding -= chunk;
         }
@@ -61,14 +61,14 @@ internal static class OnnxExternalData {
         foreach (var field in fields)
             if (field.Number != TensorRawData) CopyRange(source, field.Start, field.End - field.Start, output);
         WriteEntry(output, "location", dataLocation);
-        WriteEntry(output, "offset", offset.ToString(System.Globalization.CultureInfo.InvariantCulture));
-        WriteEntry(output, "length", length.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        WriteEntry(output, "offset", offset.ToString(Inv));
+        WriteEntry(output, "length", length.ToString(Inv));
         WriteTag(output, TensorDataLocation, WireVarint);
         WriteVarint(output, DataLocationExternal);
         return output.ToArray();
     }
 
-    private static void WriteEntry(Stream output, string key, string value) {
+    static void WriteEntry(Stream output, string key, string value) {
         var keyLen = Encoding.UTF8.GetByteCount(key);
         var valueLen = Encoding.UTF8.GetByteCount(value);
         var entryLen = 1 + VarintSize((ulong)keyLen) + keyLen + 1 + VarintSize((ulong)valueLen) + valueLen;
@@ -82,7 +82,7 @@ internal static class OnnxExternalData {
         WriteUtf8(output, value, valueLen);
     }
 
-    private static int VarintSize(ulong value) {
+    static int VarintSize(ulong value) {
         var size = 1;
         while (value >= 0x80) {
             size++;
@@ -91,7 +91,7 @@ internal static class OnnxExternalData {
         return size;
     }
 
-    private static void WriteUtf8(Stream output, string text, int byteCount) {
+    static void WriteUtf8(Stream output, string text, int byteCount) {
         if (byteCount <= 256) {
             Span<byte> buf = stackalloc byte[byteCount];
             Encoding.UTF8.GetBytes(text, buf);
@@ -107,7 +107,7 @@ internal static class OnnxExternalData {
 
     internal readonly record struct Field(int Number, int Wire, long Start, long PayloadStart, long End);
     internal static List<Field> Scan(Stream source, long start, long end) {
-        var fields = new List<Field>();
+        List<Field> fields = [];
         var position = start;
         while (position < end) {
             source.Position = position;
@@ -146,7 +146,7 @@ internal static class OnnxExternalData {
         return fields;
     }
 
-    private static ulong ReadVarint(Stream source) {
+    static ulong ReadVarint(Stream source) {
         ulong value = 0;
         for (var shift = 0; shift < 64; shift += 7) {
             var b = source.ReadByte();
@@ -157,8 +157,8 @@ internal static class OnnxExternalData {
         throw new InvalidDataException("Varint longer than ten bytes");
     }
 
-    private static void WriteTag(Stream output, int number, int wire) => WriteVarint(output, ((ulong)number << 3) | (uint)wire);
-    private static void WriteVarint(Stream output, ulong value) {
+    static void WriteTag(Stream output, int number, int wire) => WriteVarint(output, ((ulong)number << 3) | (uint)wire);
+    static void WriteVarint(Stream output, ulong value) {
         while (value >= 0x80) {
             output.WriteByte((byte)(value | 0x80));
             value >>= 7;
@@ -166,13 +166,13 @@ internal static class OnnxExternalData {
         output.WriteByte((byte)value);
     }
 
-    private static void CopyRange(Stream source, long start, long length, Stream destination) {
+    static void CopyRange(Stream source, long start, long length, Stream destination) {
         source.Position = start;
-        // 64 KB stays on SOH so ArrayPool<byte>.Shared does not retain a 1 MiB LOH array after the rewrite.
-        var buffer = ArrayPool<byte>.Shared.Rent((int)Math.Min(length, 64 * 1024));
+
+        var buffer = ArrayPool<byte>.Shared.Rent((int)Min(length, 64 * 1024));
         try {
             while (length > 0) {
-                var read = source.Read(buffer, 0, (int)Math.Min(length, buffer.Length));
+                var read = source.Read(buffer, 0, (int)Min(length, buffer.Length));
                 if (read <= 0) throw new InvalidDataException("The model ended early");
                 destination.Write(buffer, 0, read);
                 length -= read;

@@ -8,7 +8,7 @@ public sealed class InvalidCustomSource(string id, string displayName, string ba
     public string BaseUrl { get; } = baseUrl;
     public SourceCapabilities Capabilities => SourceCapabilities.None;
     public SourceKind Kind => SourceKind.Scanlator;
-    private SourceErrorException Broken() => new($"{DisplayName}: the custom source definition is invalid ({Reason})");
+    SourceErrorException Broken() => new($"{DisplayName}: the custom source definition is invalid ({Reason})");
     public Task<IReadOnlyList<SourceSeriesResult>> SearchAsync(string title, CancellationToken ct = default) => throw Broken();
     public Task<SourceSeriesDetail> GetSeriesAsync(string sourceSeriesId, CancellationToken ct = default) => throw Broken();
     public Task<IReadOnlyList<SourceChapter>> ListChaptersAsync(string sourceSeriesId, string? languageFilter = null, CancellationToken ct = default) => throw Broken();

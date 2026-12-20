@@ -1,8 +1,8 @@
 namespace Maki.Api.Services;
 
 public static class HealthInventory {
-    private static readonly StringComparer KeyComparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
-    private static readonly StringComparison KeyComparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+    static readonly StringComparer KeyComparer = OperatingSystem.IsWindows() ? OrdIgnoreCase : Ord;
+    static readonly StringComparison KeyComparison = OperatingSystem.IsWindows() ? OrdinalIgnoreCase : Ordinal;
     public static HealthFileVersion VersionOf(HealthFile file) => new() {
         Id = file.Version, FileId = file.Id, ContentHash = file.ContentHash, Size = file.Size, ModifiedAt = file.ModifiedAt,
         RelativePath = file.RelativePath, AnalyzerVersion = file.AnalyzerVersion};
@@ -36,7 +36,7 @@ public static class HealthInventory {
             .Where(f => EF.Functions.Like(f.RelativePath, like, "\\"))
             .ToListAsync(ct);
         return rows
-            .Where(f => string.Equals(Path.GetFileName(LibraryPaths.ComparisonKey(f.RelativePath)), fileName, StringComparison.OrdinalIgnoreCase))
+            .Where(f => string.Equals(Path.GetFileName(LibraryPaths.ComparisonKey(f.RelativePath)), fileName, OrdinalIgnoreCase))
             .ToList();
     }
 
@@ -56,8 +56,8 @@ public static class HealthInventory {
         var openFindings = (await db.HealthFindings.Where(f => fileIds.Contains(f.FileId) && f.State != "resolved").ToListAsync(ct))
             .ToLookup(f => f.FileId);
         touched.AddRange(openFindings.SelectMany(g => g));
-        var retired = new List<HealthFile>();
-        var carriedHashes = new HashSet<string>();
+        List<HealthFile> retired = [];
+        HashSet<string> carriedHashes = [];
         foreach (var row in rows.OrderByDescending(r => r.ContentHash != null).ThenByDescending(r => r.AnalyzedAt)) {
             var key = LibraryPaths.ComparisonKey(row.RelativePath);
             if (!occupants.TryGetValue(key, out var occupant)) {
@@ -81,7 +81,7 @@ public static class HealthInventory {
                 }
                 if (occupant.ContentHash != null) carriedHashes.Add(occupant.ContentHash);
             }
-            // A live occupant already linked keeps its link unless the moving row brings a real one.
+
             if (occupant.Removed || row.ChapterFileId != null) {
                 occupant.ChapterFileId = row.ChapterFileId;
                 occupant.SeriesId = row.SeriesId ?? seriesId;
@@ -93,7 +93,7 @@ public static class HealthInventory {
         if (retired.Count == 0) return;
         var retiredIds = retired.Select(r => r.Id).ToList();
         foreach (var finding in retiredIds.SelectMany(id => openFindings[id])) finding.State = "resolved";
-        // The retired rows are still live in the database until the caller saves, so the twin check excludes them by id.
+
         var hashes = retired.Where(r => r.ContentHash != null).Select(r => r.ContentHash!).Except(carriedHashes).Distinct().ToList();
         if (hashes.Count == 0) return;
         var lonely = await db.HealthFindings.Where(x => x.Kind == "duplicate" && x.State != "resolved")
@@ -108,7 +108,7 @@ public static class HealthInventory {
         string? folderFrom, string? folderTo, CancellationToken ct) {
         var targets = new Dictionary<string, string>(KeyComparer);
         foreach (var (from, to) in files) targets[LibraryPaths.ComparisonKey(from)] = LibraryPaths.ComparisonKey(to);
-        var prefix = folderFrom is { Length: > 0 } && folderTo is { Length: > 0 } && !string.Equals(folderFrom, folderTo, StringComparison.Ordinal)
+        var prefix = folderFrom is { Length: > 0 } && folderTo is { Length: > 0 } && !Eq(folderFrom, folderTo)
             ? LibraryPaths.ComparisonKey(folderFrom).TrimEnd('/') + "/"
             : null;
         if (targets.Count == 0 && prefix == null) return [];
@@ -119,7 +119,7 @@ public static class HealthInventory {
             var backslashPrefix = prefix.Replace('/', '\\');
             live = live.Where(f => spellings.Contains(f.RelativePath) || f.RelativePath.StartsWith(prefix) || f.RelativePath.StartsWith(backslashPrefix));
         }
-        var touched = new List<object>();
+        List<object> touched = [];
         var moving = await AttachAsync(db, live, touched, ct);
         var moves = new List<(HealthFile Row, string Target)>();
         foreach (var row in moving) {
@@ -135,7 +135,7 @@ public static class HealthInventory {
             .Where(f => !movingIds.Contains(f.Id))
             .GroupBy(f => LibraryPaths.ComparisonKey(f.RelativePath), KeyComparer)
             .ToDictionary(g => g.Key, g => g.OrderBy(f => f.Id).First(), KeyComparer);
-        var retired = new List<HealthFile>();
+        List<HealthFile> retired = [];
         foreach (var (row, target) in moves) {
             if (occupants.TryGetValue(target, out var occupant)) {
                 occupant.ChapterFileId ??= row.ChapterFileId;
@@ -165,7 +165,7 @@ public static class HealthInventory {
         return ids;
     }
 
-    private static void TakeAnalysis(HealthFile to, HealthFile from, string analysisJson) {
+    static void TakeAnalysis(HealthFile to, HealthFile from, string analysisJson) {
         to.Version = Guid.NewGuid().ToString("N");
         to.Size = from.Size;
         to.ModifiedAt = from.ModifiedAt;
@@ -177,8 +177,7 @@ public static class HealthInventory {
         to.AnalyzedAt = from.AnalyzedAt;
     }
 
-    // Everything but AnalysisJson, which is tens of KB of page fingerprints per row and only read for a collision.
-    private static async Task<List<HealthFile>> AttachAsync(MakiDbContext db, IQueryable<HealthFile> query, List<object> touched, CancellationToken ct) {
+    static async Task<List<HealthFile>> AttachAsync(MakiDbContext db, IQueryable<HealthFile> query, List<object> touched, CancellationToken ct) {
         var found = await query.AsNoTracking()
             .Select(
         f => new HealthFile {

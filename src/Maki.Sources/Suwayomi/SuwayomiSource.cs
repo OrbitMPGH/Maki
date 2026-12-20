@@ -5,9 +5,9 @@ public sealed partial class SuwayomiSource(SuwayomiStoredSource stored, Uri base
     public const string ThumbnailPrefix = "/api/v1/suwayomi/thumbnail/";
     public string SourceId { get; } = stored.Id;
     public string Name { get; } = NamePrefix + stored.Id;
-    public string DisplayName { get; } = string.IsNullOrWhiteSpace(stored.DisplayName) ? stored.Name : stored.DisplayName;
+    public string DisplayName { get; } = Blank(stored.DisplayName) ? stored.Name : stored.DisplayName;
     public bool ReleaseDatesAreReliable => false;
-    public string SiteName { get; } = string.IsNullOrWhiteSpace(stored.Name) ? stored.DisplayName : stored.Name;
+    public string SiteName { get; } = Blank(stored.Name) ? stored.DisplayName : stored.Name;
     public string Lang { get; } = stored.Lang;
     public bool MixedLanguage { get; } = SuwayomiStoredSource.IsMixedLanguage(stored.Lang);
     public string? ChapterLanguage { get; } = stored.EffectiveChapterLanguage;
@@ -24,8 +24,8 @@ public sealed partial class SuwayomiSource(SuwayomiStoredSource stored, Uri base
     public IReadOnlyList<string> SupportedLanguages { get; } = stored.EffectiveChapterLanguage is { } language ? [language] : [];
     public string PageHttpClientName => SuwayomiClient.PagesHttpClientName;
     public bool IsPageUrlAllowed(Uri url) =>
-        url.IsAbsoluteUri && string.Equals(url.Scheme, baseUri.Scheme, StringComparison.OrdinalIgnoreCase) &&
-        string.Equals(url.IdnHost, baseUri.IdnHost, StringComparison.OrdinalIgnoreCase) &&
+        url.IsAbsoluteUri && EqI(url.Scheme, baseUri.Scheme) &&
+        EqI(url.IdnHost, baseUri.IdnHost) &&
         url.Port == baseUri.Port;
     public static string ThumbnailPath(string sourceId, int mangaId) =>
         $"{ThumbnailPrefix}{sourceId}/{mangaId.ToString(CultureInfo.InvariantCulture)}";
@@ -102,7 +102,7 @@ public sealed partial class SuwayomiSource(SuwayomiStoredSource stored, Uri base
         return new ChapterPages([.. pages.Select(p => new PageRequest(connection.Resolve(p).ToString()))]);
     }
 
-    private async Task<(int MangaId, SuwayomiRefresh Refresh)> RefreshAsync(SuwayomiConnection connection, string url, bool manga, bool chapters, CancellationToken ct) {
+    async Task<(int MangaId, SuwayomiRefresh Refresh)> RefreshAsync(SuwayomiConnection connection, string url, bool manga, bool chapters, CancellationToken ct) {
         var cachedId = cache.Manga(connection.BaseUri, SourceId, url);
         var mangaId = await MangaIdAsync(connection, url, fresh: false, ct);
         SuwayomiRefresh refresh;
@@ -120,7 +120,7 @@ public sealed partial class SuwayomiSource(SuwayomiStoredSource stored, Uri base
             : throw new InvalidOperationException($"Suwayomi returned '{refresh.Manga.Url}' for '{url}'");
     }
 
-    private async Task<int> MangaIdAsync(SuwayomiConnection connection, string url, bool fresh, CancellationToken ct) {
+    async Task<int> MangaIdAsync(SuwayomiConnection connection, string url, bool fresh, CancellationToken ct) {
         if (fresh) cache.ForgetManga(connection.BaseUri, SourceId, url);
         else if (cache.Manga(connection.BaseUri, SourceId, url) is { } cached) return cached;
         var id = await client.FindMangaIdAsync(SourceId, url, ct)
@@ -130,22 +130,22 @@ public sealed partial class SuwayomiSource(SuwayomiStoredSource stored, Uri base
         return id;
     }
 
-    private async Task<int?> ChapterIdAsync(SuwayomiConnection connection, int mangaId, string url, CancellationToken ct) {
+    async Task<int?> ChapterIdAsync(SuwayomiConnection connection, int mangaId, string url, CancellationToken ct) {
         if (cache.Chapter(connection.BaseUri, mangaId, url) is { } cached) return cached;
         var id = await client.FindChapterIdAsync(mangaId, url, ct);
         if (id is { } found) cache.SetChapter(connection.BaseUri, mangaId, url, found);
         return id;
     }
 
-    private async Task<(IReadOnlyList<string> Pages, string? PagesFor)> PagesAsync(int chapterId, CancellationToken ct) {
-        try { return await client.FetchPagesAsync(chapterId, ct); } catch (SuwayomiGraphQlException ex) when (ex.Message.Contains("log in via webview", StringComparison.OrdinalIgnoreCase) || PurchaseNotice().IsMatch(ex.Message)) {
+    async Task<(IReadOnlyList<string> Pages, string? PagesFor)> PagesAsync(int chapterId, CancellationToken ct) {
+        try { return await client.FetchPagesAsync(chapterId, ct); } catch (SuwayomiGraphQlException ex) when (ex.Message.Contains("log in via webview", OrdinalIgnoreCase) || PurchaseNotice().IsMatch(ex.Message)) {
             throw new ChapterRequiresPurchaseException(ex.Message);
         }
     }
 
-    [GeneratedRegex(@"\bpurchase\b[^.]*\b(?:chapter|volume|episode)\b|\b(?:chapter|volume|episode)\b[^.]*\bpurchase\b", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\bpurchase\b[^.]*\b(?:chapter|volume|episode)\b|\b(?:chapter|volume|episode)\b[^.]*\bpurchase\b", IgnoreCase)]
     private static partial Regex PurchaseNotice();
-    private SourceChapter ToSourceChapter(SuwayomiChapter chapter, string seriesUrl, string language) {
+    SourceChapter ToSourceChapter(SuwayomiChapter chapter, string seriesUrl, string language) {
         var parsed = ChapterNumberParser.Parse(chapter.Name);
         var number = chapter.ChapterNumber < 0
             ? parsed.NumberWithPart
@@ -156,12 +156,12 @@ public sealed partial class SuwayomiSource(SuwayomiStoredSource stored, Uri base
     }
 
     internal static string? TitleOf(string name) => NamedChapter().Match(name) is { Success: true } m ? m.Groups[1].Value.Trim() : null;
-    [GeneratedRegex(@"^\s*(?:vol(?:ume)?\.?\s*\d+\s*)?(?:ch(?:apter)?\.?\s*\d+(?:\.\d+)?)\s*[-:]\s*(.+)$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^\s*(?:vol(?:ume)?\.?\s*\d+\s*)?(?:ch(?:apter)?\.?\s*\d+(?:\.\d+)?)\s*[-:]\s*(.+)$", IgnoreCase)]
     private static partial Regex NamedChapter();
-    private string? CoverUrl(SuwayomiManga manga) =>
-        string.IsNullOrEmpty(manga.ThumbnailUrl) || manga.Id <= 0 ? null : ThumbnailPath(SourceId, manga.Id);
-    // Never expose the admin's LAN Suwayomi web UI URL as a series link.
-    private static string SeriesUrl(SuwayomiManga manga) => !string.IsNullOrWhiteSpace(manga.RealUrl) ? manga.RealUrl : string.Empty;
-    private static HttpRequestException NotListed(SourceChapter chapter) =>
+    string? CoverUrl(SuwayomiManga manga) =>
+        Empty(manga.ThumbnailUrl) || manga.Id <= 0 ? null : ThumbnailPath(SourceId, manga.Id);
+
+    static string SeriesUrl(SuwayomiManga manga) => !Blank(manga.RealUrl) ? manga.RealUrl : "";
+    static HttpRequestException NotListed(SourceChapter chapter) =>
         new($"Suwayomi does not list chapter '{chapter.SourceChapterId}'", null, HttpStatusCode.NotFound);
 }

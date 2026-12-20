@@ -1,10 +1,10 @@
 namespace Maki.Core.Indexers;
 
 public static class IndexerLinks {
-    private static readonly HashSet<string> KeyParameters = new(StringComparer.OrdinalIgnoreCase) { "apikey", "api_key", "jackett_apikey", };
-    // Strips API key query params from proxy links while preserving the rest byte for byte.
+    static readonly HashSet<string> KeyParameters = new(OrdIgnoreCase) { "apikey", "api_key", "jackett_apikey", };
+
     public static string? WithoutApiKey(string? link) {
-        if (link is null || link.StartsWith("magnet:", StringComparison.OrdinalIgnoreCase)) return link;
+        if (link is null || link.StartsWith("magnet:", OrdinalIgnoreCase)) return link;
         var queryStart = link.IndexOf('?');
         if (queryStart < 0) return link;
         var fragmentStart = link.IndexOf('#', queryStart);
@@ -12,7 +12,7 @@ public static class IndexerLinks {
         var parts = link[(queryStart + 1)..queryEnd].Split('&');
         var kept = parts.Where(p => !KeyParameters.Contains(p.Split('=', 2)[0])).ToArray();
         if (kept.Length == parts.Length) return link;
-        var query = kept.Length == 0 ? string.Empty : "?" + string.Join('&', kept);
+        var query = kept.Length == 0 ? "" : "?" + string.Join('&', kept);
         return link[..queryStart] + query + link[queryEnd..];
     }
 }

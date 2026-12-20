@@ -1,13 +1,15 @@
+import { onChk, onVal } from '@/lib/events'
+import { Muted, DefBtn } from '@/components/ui/Text'
 import { useEffect, useState } from 'react'
 import { Button, Checkbox, Group, NumberInput, Stack, Text, TextInput } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
-import { useEditChapter, useRenumberChapters } from '../api/hooks'
-import { errorText } from '../api/errorText'
-import type { ChapterDto } from '../api/types'
-import { chapterRangeLabel } from '../format'
-import { type ChapterTarget, enteredChapterLabel, numberOrNull, oneShotFor, sameChapter } from '../lib/chapterEdit'
-import { okToast } from '../lib/toast'
+import { useEditChapter, useRenumberChapters } from '@/api/hooks'
+import { errorText } from '@/api/errorText'
+import type { ChapterDto } from '@/api/types'
+import { chapterRangeLabel } from '@/format'
+import { type ChapterTarget, enteredChapterLabel, numberOrNull, oneShotFor, sameChapter } from '@/lib/chapterEdit'
+import { okToast } from '@/lib/toast'
 import { ModalFooter, ModalNote } from './ui/ModalShell'
 import { MODAL_SIZE } from './ui/modalSizes'
 import { FormModal } from './FormModal'
@@ -113,8 +115,8 @@ export function EditChaptersModal({ chapters, seriesChapters, opened, onClose }:
               <NumberInput label={t`Chapter`} value={number} onChange={setNumber} min={0} decimalScale={3} allowNegative={false} data-autofocus />
               <NumberInput label={t`Volume`} value={volume} onChange={setVolume} min={0} allowDecimal={false} allowNegative={false} />
             </Group>
-            <TextInput label={t`Title`} value={title} onChange={(e) => setTitle(e.currentTarget.value)} />
-            {needsTitle && (<Text size="sm" c="var(--ink-3)"><Trans>A chapter with no number or volume needs a title.</Trans></Text>)}
+            <TextInput label={t`Title`} value={title} onChange={onVal(setTitle)} />
+            {needsTitle && (<Muted><Trans>A chapter with no number or volume needs a title.</Trans></Muted>)}
             {!needsTitle && refused > 0 ? (<ModalNote><Trans>{mergeLabel} is already a chapter, and this one can't be merged into it.</Trans></ModalNote>) : (!needsTitle && merges > 0 && (<ModalNote><Trans>{mergeLabel} is already a chapter. Saving merges the two.</Trans> </ModalNote>))}
           </Stack>
         ) : (
@@ -122,14 +124,14 @@ export function EditChaptersModal({ chapters, seriesChapters, opened, onClose }:
             {numbered.length > 0 && (<NumberInput label={t`Start numbering at`} value={start} onChange={setStart} min={0} decimalScale={3} allowNegative={false} data-autofocus />)}
             {preview && (<Text size="sm" c="var(--ink-2)" className="tnum"> {preview} </Text>)}
             {shifting && unnumbered.length > 0 && (
-              <Text size="sm" c="var(--ink-3)">
+              <Muted>
                 {plural(unnumbered.length, {
                   one: '# chapter has no number to move.',
                   other: '# chapters have no number to move.',
                 })}
-              </Text>
+              </Muted>
             )}
-            <Checkbox label={t`Set the volume`} checked={setVolumeOn} onChange={(e) => setSetVolumeOn(e.currentTarget.checked)} />
+            <Checkbox label={t`Set the volume`} checked={setVolumeOn} onChange={onChk(setSetVolumeOn)} />
             {setVolumeOn && (
               <NumberInput
                 label={t`Volume`} description={t`Leave it empty to clear the volume.`} value={bulkVolume} onChange={setBulkVolume} min={0}
@@ -157,7 +159,7 @@ export function EditChaptersModal({ chapters, seriesChapters, opened, onClose }:
         )}
         {saveError && (<ModalNote tone="danger" role="alert"> {errorText(saveError)} </ModalNote>)}
         <ModalFooter status={single ? undefined : plural(held.length, { one: '# chapter selected', other: '# chapters selected' })}>
-          <Button variant="default" onClick={onClose} disabled={pending}><Trans>Cancel</Trans></Button>
+          <DefBtn onClick={onClose} disabled={pending}><Trans>Cancel</Trans></DefBtn>
           <Button type="submit" loading={pending} disabled={blocked}><Trans>Save</Trans></Button>
         </ModalFooter>
       </form>

@@ -1,10 +1,8 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor } from 'storybook/test'
 import { http } from 'msw'
 import { Text } from '@mantine/core'
-import { api, failApi, getJson, neverResolve, postJson } from '../../.storybook/mocks/api'
-import { catalogueItem, discoverPage, resetTabState, searchDefaults } from '../../.storybook/mocks/discover'
-import { bodyOf, clickBtn, clickRole, noRole, route, seeRole, seeRoles, seeText, textPlay, type Scope } from '../../.storybook/storyHelpers'
+import { api, failApi, getJson, neverResolve, postJson } from '@sb/mocks/api'
+import { catalogueItem, discoverPage, resetTabState, searchDefaults } from '@sb/mocks/discover'
+import { mswStory, bodyOf, clickBtn, clickRole, expect, noRole, route, seeRole, seeRoles, seeText, textPlay, wf, type Meta, type Scope, type StoryObj } from '@sb/storyHelpers'
 import { CatalogueBrowser, Results } from './CatalogueBrowser'
 import { PosterSkeletons } from './PosterSkeletons'
 import { POSTER_COLS_BY_DENSITY, type ViewPrefs } from './ui/viewPrefs'
@@ -22,7 +20,7 @@ const find4s = async (c: Scope, text: string | RegExp) => expect(await c.findByT
 const fbStory = (fallback: string, text: RegExp, extra?: { auth?: 'reader'; button?: string }) =>
   searchStory('salt', async (c) => { await find4s(c, text); if (extra?.button) await seeRole(c, 'button', extra.button) }, { mode: 'title', items: [catalogueItem(0)], fallback }, extra?.auth)
 export const Browsing: Story = {
-  play: async ({ canvas }) => { await waitFor(() => expect(canvas.getAllByRole('button', { name: /^View and add / }).length).toBeGreaterThan(5)) },
+  play: async ({ canvas }) => { await wf(() => expect(canvas.getAllByRole('button', { name: /^View and add / }).length).toBeGreaterThan(5)) },
 }
 export const SearchResults = searchStory('salt', async (c) => { await find4s(c, '1 match'); await seeRole(c, 'button', 'View and add The Salt Cartographer') })
 export const SearchByCreator = searchStory('Mio Tachibana', async (c) => { await expect(await c.findByRole('link', { name: /Mio Tachibana \(\d+\)/ }, { timeout: 4000 })).toBeVisible() })
@@ -55,11 +53,11 @@ export const SavedDefaultApplied: Story = {
   parameters: { msw: discoverPage(getJson('/recommendations/discover/searchdefaults', { ...searchDefaults, types: ['manhwa'], minRating: 70 })) },
   play: async ({ canvas }) => { await seeRoles(canvas, 'button', 'Type: Manhwa', 'Rating: 7.0+') },
 }
-export const Loading: Story = { parameters: { msw: discoverPage(http.post(api('/recommendations/discover/feed'), neverResolve)) } }
+export const Loading = mswStory(discoverPage(http.post(api('/recommendations/discover/feed'), neverResolve)))
 export const BrowseFailed: Story = {
   parameters: { msw: discoverPage(failApi('post', '/recommendations/discover/feed', 500, 'The catalogue is unavailable')) }, play: textPlay('The catalogue is unavailable'),
 }
-export const NoLocalCatalogue: Story = { parameters: { msw: discoverPage(postJson('/recommendations/discover/feed', [])) }, play: textPlay('Nothing here') }
+export const NoLocalCatalogue = mswStory(discoverPage(postJson('/recommendations/discover/feed', [])), textPlay('Nothing here'))
 export const WithIdleContent: Story = {
   args: { idle: <Text>Curated rails would sit here until somebody starts typing.</Text> }, play: textPlay(/Curated rails would sit here/),
 }

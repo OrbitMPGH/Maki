@@ -1,14 +1,12 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
-import { api, daysAgo } from '../../../.storybook/mocks/api'
-import { settingsMsw } from '../../../.storybook/mocks/settings'
-import { bodyOf, clickBtn, noRole, noText, openDialog, seeRole, seeText, textPlay, withMaxWidth } from '../../../.storybook/storyHelpers'
-import type { ChapterDto } from '../../api/types'
-import { notifications } from '../../lib/toast'
-import type { OfflineChapter } from '../../pwa/contract'
-import { deleteUserRecords, getOfflineChapter, putOfflineChapter } from '../../pwa/db'
-import { loadOfflineChapters, saveChaptersOffline } from '../../pwa/offlineChapters'
+import { api, daysAgo } from '@sb/mocks/api'
+import { settingsMsw } from '@sb/mocks/settings'
+import { bodyOf, clickBtn, expect, goneRole, goneText, noRole, noText, openDialog, roleAttr, seeRole, seeText, textPlay, wf, withMaxWidth, within, type Meta, type StoryObj } from '@sb/storyHelpers'
+import type { ChapterDto } from '@/api/types'
+import { notifications } from '@/lib/toast'
+import type { OfflineChapter } from '@/pwa/contract'
+import { deleteUserRecords, getOfflineChapter, putOfflineChapter } from '@/pwa/db'
+import { loadOfflineChapters, saveChaptersOffline } from '@/pwa/offlineChapters'
 import { OfflineReadingSection } from './OfflineReadingSection'
 
 const ME = 1, MB = 1024 * 1024
@@ -41,7 +39,7 @@ const toastRe = /^Removed Ch\.? ?131 of Lanterns Over Kasumi from this device\.$
 const seeded = (rows: OfflineChapter[], play: Story['play']): Story => ({ beforeEach: seed(rows), play })
 export const NothingSaved = seeded([], textPlay(/Nothing is saved on this device yet/, 'Storage on this device'))
 export const WithSavedChapters = seeded(records, async ({ canvas }) => {
-  await waitFor(() => expect(canvas.getByRole('link', { name: 'Lanterns Over Kasumi' })).toHaveAttribute('href', '/series/1'))
+  await roleAttr(canvas, 'link', 'Lanterns Over Kasumi', 'href', '/series/1')
   await seeText(canvas, 'Automatic', 'Not saved')
   await seeRole(canvas, 'button', 'Remove Lanterns Over Kasumi from this device')
 })
@@ -57,16 +55,16 @@ export const RemoveOneSeries = seeded(records, async ({ canvas, canvasElement, u
   const d = await openDialog(canvas, userEvent, trigger, title, canvasElement)
   await seeText(d, /saved chapters, .+, leave this device and have to be saved again/)
   await clickBtn(d, userEvent, 'Cancel')
-  await waitFor(() => expect(body.queryByRole('dialog', { name: title })).toBeNull())
+  await goneRole(body, 'dialog', title)
   await seeRole(canvas, 'link', 'Lanterns Over Kasumi')
   await clickBtn(await openDialog(canvas, userEvent, trigger, title, canvasElement), userEvent, /^Remove \d+ chapters?$/)
-  await waitFor(() => expect(canvas.queryByRole('link', { name: 'Lanterns Over Kasumi' })).toBeNull())
+  await goneRole(canvas, 'link', 'Lanterns Over Kasumi')
   await seeRole(canvas, 'link', 'Iron Petal Academy')
 })
 export const RemoveOneChapterUndo = seeded(records, async ({ canvas, canvasElement, userEvent }) => {
   const body = bodyOf(canvasElement)
   await clickBtn(canvas, userEvent, removeCh131)
-  await waitFor(() => expect(canvas.queryByRole('button', { name: removeCh131 })).toBeNull())
+  await goneRole(canvas, 'button', removeCh131)
   await noRole(body, 'dialog')
   await expect(await getOfflineChapter(ME, 1311)).toMatchObject({ state: 'saved', reason: 'auto' })
   await seeText(body, toastRe)
@@ -80,7 +78,7 @@ export const RemoveOneChapterKeep = seeded(records, async ({ canvas, canvasEleme
   await clickBtn(canvas, userEvent, removeCh131)
   await bodyOf(canvasElement).findByText(toastRe)
   notifications.clean()
-  await waitFor(async () => expect(await getOfflineChapter(ME, 1311)).toBeUndefined())
+  await wf(async () => expect(await getOfflineChapter(ME, 1311)).toBeUndefined())
   await noRole(canvas, 'button', removeCh131)
 })
 export const SaveAgainDuringUndo = seeded(records, async ({ canvas, canvasElement, userEvent }) => {
@@ -89,7 +87,7 @@ export const SaveAgainDuringUndo = seeded(records, async ({ canvas, canvasElemen
   await body.findByText(toastRe)
   await saveChaptersOffline([{ chapterId: 1311, seriesId: 1 }])
   await seeRole(canvas, 'button', removeCh131)
-  await waitFor(() => expect(body.queryByText(toastRe)).toBeNull())
+  await goneText(body, toastRe)
   notifications.clean()
   await expect(await getOfflineChapter(ME, 1311)).toMatchObject({ state: 'saved' })
   await seeRole(canvas, 'button', removeCh131)
@@ -99,12 +97,12 @@ export const PageHideCommitsRemoval = seeded(records, async ({ canvas, canvasEle
   await clickBtn(canvas, userEvent, removeCh131)
   await body.findByText(toastRe)
   window.dispatchEvent(new PageTransitionEvent('pagehide'))
-  await waitFor(async () => expect(await getOfflineChapter(ME, 1311)).toBeUndefined())
-  await waitFor(() => expect(body.queryByText(toastRe)).toBeNull())
+  await wf(async () => expect(await getOfflineChapter(ME, 1311)).toBeUndefined())
+  await goneText(body, toastRe)
 })
 export const KeepUpcomingChoices = seeded([], async ({ canvas, userEvent }) => {
   const keep = await canvas.findByLabelText('Keep upcoming chapters')
-  await waitFor(() => expect(keep).toBeEnabled())
+  await wf(() => expect(keep).toBeEnabled())
   await userEvent.click(keep)
   await seeRole(bodyOf(), 'option', 'The next 3 unread chapters')
 })

@@ -4,7 +4,7 @@ public record ProgressSpec(bool Enabled = true, bool ShowStreaks = true, bool Sh
     public static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, PropertyNameCaseInsensitive = true, };
     public static readonly ProgressSpec Default = new();
     public static ProgressSpec Parse(string? json) {
-        if (string.IsNullOrWhiteSpace(json)) return Default;
+        if (Blank(json)) return Default;
         try { return JsonSerializer.Deserialize<ProgressSpec>(json, Json) ?? Default; } catch (JsonException) { return Default; }
     }
 

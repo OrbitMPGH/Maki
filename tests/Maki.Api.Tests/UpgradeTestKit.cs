@@ -1,4 +1,7 @@
-using System.Collections.Concurrent; using Maki.Api.Hubs; using Maki.Core.Download; using Maki.Core.Kavita; using Maki.Core.Quality; using Maki.Core.Storage; using Quartz;
+using System.Collections.Concurrent;
+using Maki.Core.Download;
+using Maki.Core.Storage;
+using Quartz;
 namespace Maki.Api.Tests;
 internal sealed class TestJobContext(JobDataMap? data = null, CancellationToken ct = default, IJobDetail? detail = null) : IJobExecutionContext {
     public CancellationToken CancellationToken => ct;
@@ -24,14 +27,15 @@ internal sealed class TestJobContext(JobDataMap? data = null, CancellationToken 
 internal sealed class PngHttpFactory : IHttpClientFactory {
     public int Width { get; set; } = 1600;
     public int Height { get; set; } = 2400;
-    public HttpStatusCode Status { get; set; } = HttpStatusCode.OK;
+    public HttpStatusCode Status { get; set; } = OK;
     public ConcurrentQueue<string> Requested { get; } = new();
     public HttpClient CreateClient(string name) => new(new Handler(this));
     private sealed class Handler(PngHttpFactory owner) : HttpMessageHandler {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) {
-            owner.Requested.Enqueue(request.RequestUri!.ToString()); var response = new HttpResponseMessage(owner.Status);
-            if (owner.Status == HttpStatusCode.OK) { response.Content = new ByteArrayContent(TestQuality.Png(owner.Width, owner.Height)); }
-            return Task.FromResult(response);
+            owner.Requested.Enqueue(request.RequestUri!.ToString());
+            var response = new HttpResponseMessage(owner.Status);
+            if (owner.Status == OK) { response.Content = new ByteArrayContent(TestQuality.Png(owner.Width, owner.Height)); }
+            return FromResult(response);
         }
     }
 }
@@ -39,7 +43,8 @@ internal sealed class UpgradeWorld : IDisposable {
     public const string Agg = "agg";
     public const string Official = "official";
     public UpgradeWorld(SourceCapabilities officialCapabilities = SourceCapabilities.None) {
-        Root = Path.Combine(Path.GetTempPath(), "maki-upgrade-" + Guid.NewGuid().ToString("N")[..8]); Paths = new AppPaths(Path.Combine(Root, "config"));
+        Root = Combine(GetTempPath(), "maki-upgrade-" + Guid.NewGuid().ToString("N")[..8]);
+        Paths = new AppPaths(Combine(Root, "config"));
         Registry = new SourceRegistry([new FakeSource { Name = Agg, Kind = SourceKind.Aggregator, OnGetPages = c => AggPages(c), OnListChapters = id => AggListing(id) }, new FakeSource { Name = Official, Kind = SourceKind.Official, OnGetPages = c => OfficialPages(c), Capabilities = officialCapabilities, OnListChapters = id => OfficialListing(id) }]);
         Queue = new DownloadQueueService(Db.ScopeFactory(), TimeProvider.System, Sources.Resolver(Registry, Availability), NullLogger<DownloadQueueService>.Instance);
     }
@@ -47,7 +52,7 @@ internal sealed class UpgradeWorld : IDisposable {
     public AppPaths Paths { get; }
     public FakeAppSettings Settings { get; } = new();
     public string Root { get; }
-    public string Library => Path.Combine(Root, "library");
+    public string Library => Combine(Root, "library");
     public SourceRegistry Registry { get; }
     public DownloadQueueService Queue { get; }
     public PngHttpFactory Http { get; } = new();
@@ -72,15 +77,27 @@ internal sealed class UpgradeWorld : IDisposable {
     public UpgradeWorld Seed(Action<UpgradeProfile>? profile = null, Action<Series>? series = null, int minWidth = 1400) {
         using var db = Db.NewContext();
         var format = new QualityFormat { Name = "High resolution", Conditions = [new FormatCondition(FormatConditionType.MinWidth, minWidth.ToString(), true, false)] };
-        db.QualityFormats.Add(format); db.SaveChanges();
+        db.QualityFormats.Add(format);
+        db.SaveChanges();
         var p = new UpgradeProfile { Name = "Test", Cutoff = QualityTier.Official, UpgradesEnabled = true, FormatScores = [new FormatScore(format.Id, 10)] };
-        UpgradeProfileDefaults.Normalise(p); profile?.Invoke(p); db.UpgradeProfiles.Add(p);
+        UpgradeProfileDefaults.Normalise(p);
+        profile?.Invoke(p);
+        db.UpgradeProfiles.Add(p);
         var root = new RootFolder { Path = Library };
-        db.RootFolders.Add(root); db.SaveChanges();
-        var s = new Series { Title = "Series", SortTitle = "series", FolderName = "Series", RootFolderId = root.Id, UpgradeProfileId = p.Id, Added = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc) };
+        db.RootFolders.Add(root);
+        db.SaveChanges();
+        var s = new Series { Title = "Series", SortTitle = "series", FolderName = "Series", RootFolderId = root.Id, UpgradeProfileId = p.Id, Added = Utc(2026, 1, 1) };
         var agg = new SourceMapping { SourceName = Agg, SourceSeriesId = "agg-series", Priority = 1 };
         var official = new SourceMapping { SourceName = Official, SourceSeriesId = "official-series", Priority = 2 };
-        s.SourceMappings.AddRange([agg, official]); series?.Invoke(s); db.Series.Add(s); db.SaveChanges(); SeriesId = s.Id; ProfileId = p.Id; AggMappingId = agg.Id; OfficialMappingId = official.Id; return this;
+        s.SourceMappings.AddRange([agg, official]);
+        series?.Invoke(s);
+        db.Series.Add(s);
+        db.SaveChanges();
+        SeriesId = s.Id;
+        ProfileId = p.Id;
+        AggMappingId = agg.Id;
+        OfficialMappingId = official.Id;
+        return this;
     }
     public (int ChapterId, int? FileId) Chapter(decimal number, Action<ChapterFile>? file = null, bool withFile = true, bool wanted = true, bool onDisk = false, int pages = 20, int width = 800, string extension = "cbz") {
         using var db = Db.NewContext();
@@ -94,22 +111,26 @@ internal sealed class UpgradeWorld : IDisposable {
                 MeasuredAtUtc = DateTime.UtcNow.AddDays(-30)
             };
             file?.Invoke(row);
-            if (onDisk) { var path = Path.Combine(Library, relative); TestQuality.WriteCbz(path, pages, width, width * 3 / 2); row.Size = new FileInfo(path).Length; }
-            db.ChapterFiles.Add(row); db.SaveChanges(); fileId = row.Id;
+            if (onDisk) { var path = Combine(Library, relative); TestQuality.WriteCbz(path, pages, width, width * 3 / 2); row.Size = new FileInfo(path).Length; }
+            db.ChapterFiles.Add(row);
+            db.SaveChanges();
+            fileId = row.Id;
         }
         var chapter = new Chapter { SeriesId = SeriesId, Number = number, NumberRaw = number.ToString(), Wanted = wanted, ChapterFileId = fileId };
-        db.Chapters.Add(chapter); db.SaveChanges();
+        db.Chapters.Add(chapter);
+        db.SaveChanges();
         db.ChapterSourceLinks.AddRange(new ChapterSourceLink { ChapterId = chapter.Id, SourceMappingId = AggMappingId, SourceChapterId = $"a{number}" }, new ChapterSourceLink { ChapterId = chapter.Id, SourceMappingId = OfficialMappingId, SourceChapterId = $"o{number}" });
-        db.SaveChanges(); return (chapter.Id, fileId);
+        db.SaveChanges();
+        return (chapter.Id, fileId);
     }
     public SourceProbeService Probes() => new(new PageDownloader(Http, Queue, TimeProvider.System, NullLogger<PageDownloader>.Instance), Queue, Paths, NullLogger<SourceProbeService>.Instance);
-    public DownloadBatchNotifier Batches() => new(Notifications, Inbox, new TestLocalizer(), new TestUserLocaleResolver(), TimeProvider.System, NullLogger<DownloadBatchNotifier>.Instance);
+    public DownloadBatchNotifier Batches() => new(Notifications, Inbox, Loc, LocaleRes, TimeProvider.System, NullLogger<DownloadBatchNotifier>.Instance);
     public UpgradeScanService Scanner(MakiDbContext db, DownloadBatchNotifier batches) => new(db, new UpgradeEvaluationService(db, TestQuality.Create(Registry)), Registry, Availability, Probes(), Queue, batches, Settings, TimeProvider.System, NullLogger<UpgradeScanService>.Instance);
     public ChapterDownloadProcessor Processor(MakiDbContext db, DownloadBatchNotifier batches, StatsEventService? stats = null) => new(db, Registry, Sources.Resolver(Registry, Availability), new PageDownloader(PageHttp, Queue, TimeProvider.System, NullLogger<PageDownloader>.Instance), new EventBroadcaster(new NoopHubContext(), Db.ScopeFactory()), Paths,
         new KavitaScanService(new KavitaClient(new StubHttpClientFactory("{}")), Settings, Db.ScopeFactory(), NullLogger<KavitaScanService>.Instance),
         Queue, Inbox, stats ?? new StatsEventService(db), Notifications, batches,
-        Availability, Archives, new NamingService(Settings), TestQuality.Create(Registry), new TestLocalizer(),
-        new TestUserLocaleResolver(), Settings, NullLogger<ChapterDownloadProcessor>.Instance) { Hardlink = Hardlink, MoveOver = MoveOver, FreeSpace = FreeSpace };
+        Availability, Archives, new NamingService(Settings), TestQuality.Create(Registry), Loc,
+        LocaleRes, Settings, NullLogger<ChapterDownloadProcessor>.Instance) { Hardlink = Hardlink, MoveOver = MoveOver, FreeSpace = FreeSpace };
     public Func<string, string, bool> Hardlink { get; set; } = FileLinker.TryHardlink;
     public Action<string, string> MoveOver { get; set; } = UpgradeTrash.ReplaceFile;
     public Func<string, long?> FreeSpace { get; set; } = DiskSpace.AvailableFor;
@@ -122,19 +143,23 @@ internal sealed class UpgradeWorld : IDisposable {
             Predicted = new QualitySnapshot { Tier = "official", SourceName = Official, MedianWidth = 160 }
         };
         var item = new DownloadQueueItem { SeriesId = SeriesId, ChapterId = chapterId, SourceMappingId = OfficialMappingId, PreferredMappingId = OfficialMappingId, SourceChapterId = sourceChapterId, QueuedAt = DateTime.UtcNow, Origin = DownloadOrigin.Upgrade, UpgradeInfoJson = info.Serialize() };
-        db.DownloadQueue.Add(item); db.SaveChanges(); return item.Id;
+        db.DownloadQueue.Add(item);
+        db.SaveChanges();
+        return item.Id;
     }
     public int QueueForced(int chapterId, int fileId, int mappingId, string sourceChapterId, bool ignoreGuards = false, int profileId = 0) {
         using var db = Db.NewContext();
         var file = db.ChapterFiles.AsNoTracking().Single(f => f.Id == fileId);
         var info = new UpgradeInfo { ChapterFileId = fileId, ProfileId = profileId, Force = true, IgnoreGuards = ignoreGuards, Before = UpgradeEvaluator.Snapshot(file, 0) };
         var item = new DownloadQueueItem { SeriesId = SeriesId, ChapterId = chapterId, SourceMappingId = mappingId, PreferredMappingId = mappingId, SourceChapterId = sourceChapterId, QueuedAt = DateTime.UtcNow, Origin = DownloadOrigin.Manual, UpgradeInfoJson = info.Serialize() };
-        db.DownloadQueue.Add(item); db.SaveChanges(); return item.Id;
+        db.DownloadQueue.Add(item);
+        db.SaveChanges();
+        return item.Id;
     }
     public async Task<DownloadOutcome> ProcessAsync(int itemId, StatsEventService? stats = null, Microsoft.EntityFrameworkCore.Diagnostics.IInterceptor? interceptor = null) {
         using var db = interceptor is null ? Db.NewContext() : new MakiDbContext(new DbContextOptionsBuilder<MakiDbContext>(Db.Options).AddInterceptors(interceptor).Options);
         using var batches = Batches();
-        return await Processor(db, batches, stats).ProcessAsync(itemId, CancellationToken.None);
+        return await Processor(db, batches, stats).ProcessAsync(itemId, default);
     }
     public void Dispose() {
         Db.Dispose();

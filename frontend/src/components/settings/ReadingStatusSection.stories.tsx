@@ -1,9 +1,7 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, waitFor } from 'storybook/test'
-import { getFail, getHang, getJson, spyJson } from '../../../.storybook/mocks/api'
-import { settingsMsw } from '../../../.storybook/mocks/settings'
-import { pastTheClaimWindow, toastsSaying } from '../../../.storybook/mocks/toasts'
-import { calledWith, noRole, seeRole, seeText, withMaxWidth } from '../../../.storybook/storyHelpers'
+import { getFail, getHang, getJson, spyJson } from '@sb/mocks/api'
+import { settingsMsw } from '@sb/mocks/settings'
+import { pastTheClaimWindow, toastsSaying } from '@sb/mocks/toasts'
+import { calledWith, expect, fn, noRole, qHas, roleVal, seeRole, seeText, wf, withMaxWidth, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { ReadingStatusSection } from './ReadingStatusSection'
 
 const saved = fn()
@@ -18,7 +16,7 @@ type Story = StoryObj<typeof meta>
 export const BothOff: Story = {
   play: async ({ canvas }) => {
     const hold = await canvas.findByRole('switch', { name: /^Put a series on hold when I stop reading it/ })
-    await waitFor(() => expect(hold).toBeEnabled())
+    await wf(() => expect(hold).toBeEnabled())
     await expect(hold).not.toBeChecked()
     await noRole(canvas, 'textbox')
   },
@@ -26,7 +24,7 @@ export const BothOff: Story = {
 export const BothOn: Story = {
   parameters: { msw: withRules(45, 120) },
   play: async ({ canvas }) => {
-    await waitFor(() => expect(canvas.getByRole('textbox', { name: holdName })).toHaveValue('45 days'))
+    await roleVal(canvas, 'textbox', holdName, '45 days')
     await expect(canvas.getByRole('textbox', { name: 'Days without reading before a series is dropped' })).toHaveValue('120 days')
   },
 }
@@ -34,7 +32,7 @@ export const EnterSavesDays: Story = {
   parameters: { msw: withRules(45, null) },
   play: async ({ canvas, userEvent }) => {
     const days = await canvas.findByRole('textbox', { name: holdName })
-    await waitFor(() => expect(days).toHaveValue('45 days'))
+    await wf(() => expect(days).toHaveValue('45 days'))
     saved.mockClear()
     await userEvent.clear(days)
     await userEvent.type(days, '60{Enter}')
@@ -45,14 +43,14 @@ export const EnterSavesDays: Story = {
 export const SwitchOnHold: Story = {
   play: async ({ canvas, userEvent }) => {
     const hold = await canvas.findByRole('switch', { name: /^Put a series on hold when I stop reading it/ })
-    await waitFor(() => expect(hold).toBeEnabled())
+    await wf(() => expect(hold).toBeEnabled())
     await userEvent.click(hold)
     await calledWith(saved, { autoHoldDays: 30, autoDropDays: null })
   },
 }
 export const Loading: Story = {
   parameters: { msw: [getHang('/settings/reading-status'), ...settingsMsw()] },
-  play: async ({ canvas, canvasElement }) => { await waitFor(() => expect(canvasElement.querySelector('[aria-busy]')).not.toBeNull()); await noRole(canvas, 'switch') },
+  play: async ({ canvas, canvasElement }) => { await qHas(canvasElement, '[aria-busy]'); await noRole(canvas, 'switch') },
 }
 export const LoadFailed: Story = {
   parameters: { msw: [getFail('/settings/reading-status', 500, 'Settings store is offline'), ...settingsMsw()] },

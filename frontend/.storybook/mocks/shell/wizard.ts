@@ -2,8 +2,8 @@ import { http, HttpResponse, type HttpHandler } from 'msw'
 import type {
   ConnectionName, DiscoverSettings, DownloadClientKindInfo, DumpProgress, LibrarySettings,
   MetadataSettings, MonitoringSettings, RecommendationIndexStatus, SetupStatus, SourceLanguageSettings,
-} from '../../../src/api/hooks'
-import type { RootFolder } from '../../../src/api/types'
+} from '@/api/hooks'
+import type { RootFolder } from '@/api/types'
 import { api, daysAgo, getRoutes, postJson, putJson } from '../api'
 import { uiSettings } from '../shared'
 import { browseFoldersHandler } from '../settings/folders'

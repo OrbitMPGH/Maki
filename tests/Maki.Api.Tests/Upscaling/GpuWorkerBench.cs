@@ -1,4 +1,6 @@
-using System.Diagnostics; using Maki.Api.Services.Upscaling; using Maki.Core.Images; using Maki.Core.Images.Upscaling; using Xunit.Abstractions;
+using System.Diagnostics;
+using Maki.Core.Images.Upscaling;
+using Xunit.Abstractions;
 namespace Maki.Api.Tests.Upscaling;
 public sealed class GpuWorkerBench(ITestOutputHelper output) {
     private readonly UpscaleModelCatalog _catalog = new();
@@ -8,9 +10,9 @@ public sealed class GpuWorkerBench(ITestOutputHelper output) {
     public void Tile_stage_through_the_worker_against_in_process(string backend, string model) {
         if (Environment.GetEnvironmentVariable("MAKI_GPU_WORKER_BENCH") != "1" || (backend == "openvino" && OpenVinoTestGate.Skipped)) { return; }
         var info = _catalog.Get(model == "identity" ? UpscaleModelId.Maki2x : UpscaleModelId.Parse(model));
-        var path = model == "identity" ? Path.Combine(Path.GetDirectoryName(UpscaleFixture.IdentityModelPath)!, "identity-2x-crop12.onnx") : Path.Combine(AppContext.BaseDirectory, UpscaleModelStore.BundledFolder, info.FileName);
+        var path = model == "identity" ? Combine(GetDirectoryName(UpscaleFixture.IdentityModelPath)!, "identity-2x-crop12.onnx") : Combine(AppContext.BaseDirectory, UpscaleModelStore.BundledFolder, info.FileName);
         var choice = EngineChoice.Gpu("CPU", "CPU");
-        using var runtime = new OpenVinoRuntime(NullLogger<OpenVinoRuntime>.Instance, Path.Combine(AppContext.BaseDirectory, OpenVinoRuntime.FolderName));
+        using var runtime = new OpenVinoRuntime(NullLogger<OpenVinoRuntime>.Instance, Combine(AppContext.BaseDirectory, OpenVinoRuntime.FolderName));
         using var inProcess = new OnnxPageUpscaler(_catalog, null!, null!, NullLogger<OnnxPageUpscaler>.Instance) {
             ChooseEngine = _ => choice,
             ModelPathOf = _ => path,
@@ -20,18 +22,32 @@ public sealed class GpuWorkerBench(ITestOutputHelper output) {
         using var throughWorker = new OnnxPageUpscaler(_catalog, null!, null!, NullLogger<OnnxPageUpscaler>.Instance) { ChooseEngine = _ => choice, ModelPathOf = _ => path, LoadEngine = (m, _, p) => new GpuWorkerTileModel(worker, m, p), };
         var pages = new[] { UpscaleProbe.SamplePage(false), TileConformanceTests.Page(784, 1145, 3), TileConformanceTests.Page(1080, 1899, 3) };
         foreach (var page in pages) {
-            var luma = page.Bands == 1 || UpscalePixels.IsExactGrey(page.Pixels); var a = inProcess.Run(page, info, threads: 4, luma, CancellationToken.None); var b = throughWorker.Run(page, info, threads: 4, luma, CancellationToken.None);
-            var max = a.Pixels.Zip(b.Pixels, (x, y) => Math.Abs(x - y)).Max(); var ratios = new List<double>(); double sumA = 0, sumB = 0, cpuA = 0, cpuB = 0;
+            var luma = page.Bands == 1 || UpscalePixels.IsExactGrey(page.Pixels);
+            var a = inProcess.Run(page, info, threads: 4, luma, default);
+            var b = throughWorker.Run(page, info, threads: 4, luma, default);
+            var max = a.Pixels.Zip(b.Pixels, (x, y) => Math.Abs(x - y)).Max();
+            var ratios = new List<double>();
+            double sumA = 0, sumB = 0, cpuA = 0, cpuB = 0;
             using var child = Process.GetProcessById(worker.Process!.Id);
             using var self = Process.GetCurrentProcess();
             double Cpu() { child.Refresh(); self.Refresh(); return self.TotalProcessorTime.TotalSeconds + child.TotalProcessorTime.TotalSeconds; }
             var rounds = int.TryParse(Environment.GetEnvironmentVariable("MAKI_GPU_WORKER_BENCH_ROUNDS"), out var r) ? r : 8;
             for (var round = 0; round < rounds; round++) {
-                var first = round % 2 == 0; var c0 = Cpu(); var tA = Time(() => (first ? inProcess : throughWorker).Run(page, info, 4, luma, CancellationToken.None)); var c1 = Cpu();
-                var tB = Time(() => (first ? throughWorker : inProcess).Run(page, info, 4, luma, CancellationToken.None)); var c2 = Cpu(); cpuA += first ? c1 - c0 : c2 - c1; cpuB += first ? c2 - c1 : c1 - c0;
-                var (inP, worked) = first ? (tA, tB) : (tB, tA); sumA += inP; sumB += worked; ratios.Add(worked / inP);
+                var first = round % 2 == 0;
+                var c0 = Cpu();
+                var tA = Time(() => (first ? inProcess : throughWorker).Run(page, info, 4, luma, default));
+                var c1 = Cpu();
+                var tB = Time(() => (first ? throughWorker : inProcess).Run(page, info, 4, luma, default));
+                var c2 = Cpu();
+                cpuA += first ? c1 - c0 : c2 - c1;
+                cpuB += first ? c2 - c1 : c1 - c0;
+                var (inP, worked) = first ? (tA, tB) : (tB, tA);
+                sumA += inP;
+                sumB += worked;
+                ratios.Add(worked / inP);
             }
-            ratios.Sort(); var tiles = throughWorker.InferredTiles(page, info, choice);
+            ratios.Sort();
+            var tiles = throughWorker.InferredTiles(page, info, choice);
             output.WriteLine($"{backend} {model} {page.Width}x{page.Height}: in process {sumA / rounds * 1000:F1} ms, worker {sumB / rounds * 1000:F1} ms, " + $"worker/in-process median {ratios[rounds / 2]:F3} (min {ratios[0]:F3}, max {ratios[^1]:F3}), max diff {max}, " +
                 $"{tiles} tiles, {(sumB - sumA) / rounds / tiles * 1000:F2} ms a tile more through the worker, CPU s a page {cpuA / rounds:F2} against {cpuB / rounds:F2}");
         }

@@ -5,16 +5,16 @@ namespace Maki.Core.ComicInfo;
 
 public static class ComicInfoBuilder {
     internal const string DefaultManga = "YesAndRightToLeft";
-    private const long MaxComicInfoCharacters = 1024 * 1024;
-    private static readonly XmlReaderSettings ReaderSettings = new() { DtdProcessing = DtdProcessing.Ignore, MaxCharactersInDocument = MaxComicInfoCharacters };
-    private static readonly PropertyInfo[] TextProperties =
+    const long MaxComicInfoCharacters = 1024 * 1024;
+    static readonly XmlReaderSettings ReaderSettings = new() { DtdProcessing = DtdProcessing.Ignore, MaxCharactersInDocument = MaxComicInfoCharacters };
+    static readonly PropertyInfo[] TextProperties =
         [.. typeof(ComicInfo).GetProperties(BindingFlags.Public | BindingFlags.Instance)
             .Where(p => p.PropertyType == typeof(string) && p.CanRead && p.CanWrite)];
-    // XmlAnyElement matches case-sensitively, so "<summary>" lands in Unmodelled; promote it into the modelled property if blank.
-    private static readonly Dictionary<string, PropertyInfo> TextByElement = TextProperties.ToDictionary(p => p.GetCustomAttribute<XmlElementAttribute>()?.ElementName ?? p.Name, StringComparer.OrdinalIgnoreCase);
-    private static readonly HashSet<string> ModelledElements = new(
+
+    static readonly Dictionary<string, PropertyInfo> TextByElement = TextProperties.ToDictionary(p => p.GetCustomAttribute<XmlElementAttribute>()?.ElementName ?? p.Name, OrdIgnoreCase);
+    static readonly HashSet<string> ModelledElements = new(
         typeof(ComicInfo).GetProperties(BindingFlags.Public | BindingFlags.Instance).Where(p => p.GetCustomAttribute<XmlAnyElementAttribute>() is null && p.GetCustomAttribute<XmlAnyAttributeAttribute>() is null).Select(p => p.GetCustomAttribute<XmlElementAttribute>()?.ElementName ?? p.Name),
-        StringComparer.OrdinalIgnoreCase);
+        OrdIgnoreCase);
     internal static readonly string[] SchemaOrder =
     [
         "Title", "Series", "LocalizedSeries", "Number", "Count", "Volume", "AlternateSeries", "AlternateNumber", "AlternateCount",
@@ -22,38 +22,38 @@ public static class ComicInfoBuilder {
         "Editor", "Translator", "Publisher", "Imprint", "Genre", "Tags", "Web", "PageCount", "LanguageISO", "Format",
         "BlackAndWhite", "Manga", "Characters", "Teams", "Locations", "ScanInformation", "StoryArc", "StoryArcNumber",
         "SeriesGroup", "AgeRating", "Pages", "CommunityRating", "MainCharacterOrTeam", "Review", "GTIN"];
-    private static readonly Dictionary<string, int> SchemaIndex =
-        SchemaOrder.Select((name, i) => (name, i)).ToDictionary(x => x.name, x => x.i, StringComparer.Ordinal);
+    static readonly Dictionary<string, int> SchemaIndex =
+        SchemaOrder.Select((name, i) => (name, i)).ToDictionary(x => x.name, x => x.i, Ord);
     public static ComicInfo Build(
         Series series, Chapter chapter, int pageCount, string? group = null, IEnumerable<string>? userTags = null,
         ComicInfoProvenance? provenance = null, IReadOnlyList<bool>? widePages = null, string? chapterTitleFormat = null) {
-        var number = chapter.Number?.ToString("0.###", CultureInfo.InvariantCulture);
-        var volume = chapter.Volume?.ToString(CultureInfo.InvariantCulture);
+        var number = chapter.Number?.ToString("0.###", Inv);
+        var volume = chapter.Volume?.ToString(Inv);
         var scanInfo = ScanInformationFor(group);
         return new() {
             Series = series.Title, LocalizedSeries = LocalizedSeriesFor(series, chapter.Language),
             Title = ChapterDisplayTitle.ForComicInfo(chapterTitleFormat, series, chapter, group), Number = number,
             VolumeSerialized = volume, CountSerialized = CountFor(series, number, volume), Summary = series.Overview,
-            Notes = ComicInfoPages.NotesFor(provenance), Year = chapter.ReleaseDate?.Year.ToString(CultureInfo.InvariantCulture),
-            Month = chapter.ReleaseDate?.Month.ToString(CultureInfo.InvariantCulture),
-            Day = chapter.ReleaseDate?.Day.ToString(CultureInfo.InvariantCulture), Writer = JoinList(series.AuthorStory),
+            Notes = ComicInfoPages.NotesFor(provenance), Year = chapter.ReleaseDate?.Year.ToString(Inv),
+            Month = chapter.ReleaseDate?.Month.ToString(Inv),
+            Day = chapter.ReleaseDate?.Day.ToString(Inv), Writer = JoinList(series.AuthorStory),
             Penciller = JoinList(series.AuthorArt), Translator = scanInfo, Publisher = JoinList(series.Publisher),
             Genre = JoinList(series.Genres), Tags = JoinList(series.Tags), SeriesGroup = SeriesGroupFor(userTags),
             Web = SeriesWebLinks.Joined(series), LanguageISO = chapter.Language, Manga = MangaFor(series.Type) ?? DefaultManga,
             AgeRating = AgeRatingFor(series.ContentRating), ScanInformation = scanInfo,
-            PageCount = pageCount.ToString(CultureInfo.InvariantCulture), Pages = ComicInfoPages.Build(pageCount, widePages)};
+            PageCount = pageCount.ToString(Inv), Pages = ComicInfoPages.Build(pageCount, widePages)};
     }
 
     internal static string? CountFor(Series series, string? number, string? volume) {
         if (series.Status != SeriesStatus.Completed) return null;
-        // Kavita compares Count against highest volume when files carry no chapter number.
-        var volumeOnly = string.IsNullOrWhiteSpace(number) && !string.IsNullOrWhiteSpace(volume);
-        return (volumeOnly ? series.TotalVolumes : series.TotalChapters)?.ToString(CultureInfo.InvariantCulture);
+
+        var volumeOnly = Blank(number) && !Blank(volume);
+        return (volumeOnly ? series.TotalVolumes : series.TotalChapters)?.ToString(Inv);
     }
 
     internal static string? JoinList(IEnumerable<string?> items) {
         var names = items
-            .Select(item => string.Join(' ', (item ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)))
+            .Select(item => string.Join(' ', (item ?? "").Split((char[]?)null, RemoveEmptyEntries)))
             .Where(name => name.Length > 0)
             .ToList();
         return names.Count > 0 ? string.Join(", ", names) : null;
@@ -74,23 +74,23 @@ public static class ComicInfoBuilder {
         _ => null
     };
     internal static string? SeriesGroupFor(IEnumerable<string>? userTags) =>
-        userTags is null ? null : JoinList(userTags.Select(t => t.Trim()).Order(StringComparer.OrdinalIgnoreCase));
-    internal static string? ScanInformationFor(string? group) => string.IsNullOrWhiteSpace(group) ? null : group.Trim();
+        userTags is null ? null : JoinList(userTags.Select(t => t.Trim()).Order(OrdIgnoreCase));
+    internal static string? ScanInformationFor(string? group) => Blank(group) ? null : group.Trim();
     internal static string? LocalizedSeriesFor(Series series, string language) =>
-        language.Equals(SourceLanguages.Default, StringComparison.OrdinalIgnoreCase)
+        language.Equals(SourceLanguages.Default, OrdinalIgnoreCase)
             ? series.OriginalTitle
             : LocalizedTitle.Pick(series.AltTitles, [language]) ?? series.OriginalTitle;
     public static ComicInfo? Deserialize(Stream stream) => Deserialize(XmlReader.Create(stream, ReaderSettings));
     public static ComicInfo? Deserialize(TextReader text) => Deserialize(XmlReader.Create(text, ReaderSettings));
-    private static ComicInfo? Deserialize(XmlReader xml) {
+    static ComicInfo? Deserialize(XmlReader xml) {
         try { using (xml) return new XmlSerializer(typeof(ComicInfo)).Deserialize(xml) as ComicInfo; } catch (Exception) { return null; }
     }
 
     public static string Serialize(ComicInfo info) {
         foreach (var element in info.Unmodelled ?? [])
             if (TextByElement.TryGetValue(element.LocalName, out var prop)
-                && string.IsNullOrWhiteSpace((string?)prop.GetValue(info))
-                && !string.IsNullOrWhiteSpace(element.InnerText))
+                && Blank((string?)prop.GetValue(info))
+                && !Blank(element.InnerText))
                 prop.SetValue(info, element.InnerText.Trim());
         info.Unmodelled = info.Unmodelled?.Where(e => !ModelledElements.Contains(e.LocalName)).ToArray();
         foreach (var prop in TextProperties) prop.SetValue(info, XmlChars.Strip((string?)prop.GetValue(info)));
@@ -101,7 +101,7 @@ public static class ComicInfoBuilder {
         return Encoding.UTF8.GetString(stream.ToArray());
     }
 
-    private static XDocument InSchemaOrder(XmlSerializer serializer, ComicInfo info) {
+    static XDocument InSchemaOrder(XmlSerializer serializer, ComicInfo info) {
         var document = new XDocument();
         using (var writer = document.CreateWriter()) serializer.Serialize(writer, info);
         var root = document.Root!;

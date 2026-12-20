@@ -1,9 +1,7 @@
 import { useState } from 'react'
-import type { Meta, StoryObj } from '@storybook/react-vite'
 import { Paper, SegmentedControl } from '@mantine/core'
-import { expect, waitFor } from 'storybook/test'
-import { clickBtn, clickRole } from '../../../.storybook/storyHelpers'
-import { IconEye, IconEyeOff, IconFolder } from '../../lib/icons'
+import { clickBtn, clickRole, expect, wf, type Meta, type StoryObj } from '@sb/storyHelpers'
+import { IconEye, IconEyeOff, IconFolder } from '@/lib/icons'
 import { DrillPanes } from './DrillPanes'
 import { DrillBack, DrillChoices, DrillField, DrillRow, useDrillPages } from './DrillPanel'
 
@@ -57,6 +55,6 @@ export const PickAndReturn: Story = {
   play: async ({ canvas, userEvent }) => {
     await clickBtn(canvas, userEvent, /^Incognito/); await clickRole(canvas, userEvent, 'radio', /^Full/)
     const row = await canvas.findByRole('button', { name: /^Incognito.*Full/ })
-    await waitFor(() => expect(row).toHaveFocus())
+    await wf(() => expect(row).toHaveFocus())
   },
 }

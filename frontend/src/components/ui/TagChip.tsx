@@ -1,6 +1,6 @@
 import type { AriaAttributes, CSSProperties, MouseEventHandler, ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { formatNumber } from '../../format'
+import { formatNumber } from '@/format'
 
 export interface TagChipProps {
   children: ReactNode; dot?: string; active?: boolean; onClick?: MouseEventHandler<HTMLButtonElement>; href?: string; size?: 'sm' | 'md';

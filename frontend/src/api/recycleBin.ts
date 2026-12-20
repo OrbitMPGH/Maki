@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { apiDelete, apiPost, apiPut, ApiError } from './client'
-import { invalidateAll, useApiMutation, useApiQuery } from './queryHelpers'
+import { invalidateAll, useApiMutation, useApiQuery, delHook, mHook, postHook, qEn } from './queryHelpers'
 
 export type RecycleReason = 'deleteFile' | 'removeChapter' | 'seriesDelete' | 'seriesArchive'
 export interface RecycleBinEntry {
@@ -13,7 +13,7 @@ export interface BulkResult { done: number; failed: number; unlinked: number }
 const BIN_KEY = ['recycle-bin'] as const
 const LIB_KEYS = [BIN_KEY, ['chapters'], ['series-files'], ['series']] as const
 export const offersPermanentDelete = (error: unknown): boolean => error instanceof ApiError && error.permanentDeleteAvailable
-export const useRecycleBin = (enabled = true) => useApiQuery<RecycleBin>(BIN_KEY, '/recyclebin', { enabled })
+export const useRecycleBin = qEn<RecycleBin>(BIN_KEY, '/recyclebin', {  })
 
 export function useRecycleBinDays(enabled = true): number {
   const { data } = useApiQuery<{ days: number }>([...BIN_KEY, 'retention'], '/recyclebin/retention', { enabled, staleTime: 60_000 })
@@ -30,7 +30,7 @@ async function eachEntry(ids: number[], run: (id: number) => Promise<boolean>): 
   }
   return result
 }
-export const useRestoreFromRecycleBin = () => useApiMutation((id: number) => apiPost<{ linked: boolean; chapters: number }>(`/recyclebin/${id}/restore`), { invalidate: LIB_KEYS })
+export const useRestoreFromRecycleBin = postHook<{ linked: boolean; chapters: number }, number>((id) => `/recyclebin/${id}/restore`, { invalidate: LIB_KEYS })
 
 export function useRestoreManyFromRecycleBin() {
   const qc = useQueryClient()
@@ -48,6 +48,6 @@ export function useDeleteManyFromRecycleBin() {
     { onSettled: () => void qc.invalidateQueries({ queryKey: BIN_KEY }) },
   )
 }
-export const useDeleteFromRecycleBin = () => useApiMutation((id: number) => apiDelete(`/recyclebin/${id}`), { invalidate: [BIN_KEY] })
-export const useEmptyRecycleBin = () => useApiMutation(() => apiDelete<{ deleted: number; failed: number }>('/recyclebin'), { invalidate: [BIN_KEY] })
-export const useSetRecycleBinRetention = () => useApiMutation((days: number) => apiPut('/recyclebin/retention', { days }), { invalidate: [BIN_KEY] })
+export const useDeleteFromRecycleBin = delHook<void, number>((id) => `/recyclebin/${id}`, { invalidate: [BIN_KEY] })
+export const useEmptyRecycleBin = delHook<{ deleted: number; failed: number }>('/recyclebin', { invalidate: [BIN_KEY] })
+export const useSetRecycleBinRetention = mHook((days: number) => apiPut('/recyclebin/retention', { days }), { invalidate: [BIN_KEY] })

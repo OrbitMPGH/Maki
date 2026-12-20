@@ -8,7 +8,7 @@ internal static class Program {
     [STAThread]
     private static void Main() {
         var firstRun = false;
-        // Must run first: Velopack exits inside Run() for install/update/uninstall hooks.
+
         VelopackApp.Build().OnAfterInstallFastCallback(_ => StartWithWindows.Set(true))
             .OnFirstRun(_ => firstRun = true)
             .OnBeforeUninstallFastCallback(_ => { StartWithWindows.RemoveForThisInstall(); StopRunningCopies(); })

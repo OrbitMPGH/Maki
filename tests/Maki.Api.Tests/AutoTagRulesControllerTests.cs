@@ -7,14 +7,19 @@ public sealed class AutoTagRulesControllerTests : IDisposable {
         int tagId, ruleId;
         using (var db = _db.NewContext()) {
             var tag = new Tag { Label = "Webtoons" };
-            db.Tags.Add(tag); db.SaveChanges();
+            db.Tags.Add(tag);
+            db.SaveChanges();
             var rule = new AutoTagRule { TagId = tag.Id, ConditionsJson = ConditionGroups.Serialize([[new AutoTagCondition(AutoTagFields.Type, "manga")], [new AutoTagCondition(AutoTagFields.Genre, "Ecchi")],]), };
-            db.AutoTagRules.Add(rule); db.SaveChanges(); (tagId, ruleId) = (tag.Id, rule.Id);
+            db.AutoTagRules.Add(rule);
+            db.SaveChanges();
+            (tagId, ruleId) = (tag.Id, rule.Id);
         }
-        using (var db = _db.NewContext()) { var result = await new AutoTagRulesController(new TestLocalizer(), db, null!).Update(ruleId, new SaveAutoTagRuleRequest(tagId, false, [new AutoTagConditionDto(AutoTagFields.Type, "manhwa")]), CancellationToken.None); Assert.IsType<OkObjectResult>(result); }
+        using (var db = _db.NewContext()) { var result = await new AutoTagRulesController(Loc, db, null!).Update(ruleId, new SaveAutoTagRuleRequest(tagId, false, [new AutoTagConditionDto(AutoTagFields.Type, "manhwa")]), default); IsType<OkObjectResult>(result); }
         using var check = _db.NewContext();
-        var groups = ConditionGroups.Parse(check.AutoTagRules.Single(r => r.Id == ruleId).ConditionsJson); Assert.Equal(2, groups.Count); Assert.Equal("manhwa", Assert.Single(groups[0]).Value);
-        Assert.Equal("Ecchi", Assert.Single(groups[1]).Value);
+        var groups = ConditionGroups.Parse(check.AutoTagRules.Single(r => r.Id == ruleId).ConditionsJson);
+        Equal(2, groups.Count);
+        Equal("manhwa", Single(groups[0]).Value);
+        Equal("Ecchi", Single(groups[1]).Value);
     }
-    [Fact] public void RuleConditionDtos_handles_null_conditions_without_throwing() { Assert.Null(ConditionGroups.Normalize(RuleConditionDtos.Groups([[null!]], null), AutoTagFields.All)); Assert.Null(ConditionGroups.Normalize(RuleConditionDtos.Groups(null, [null!]), AutoTagFields.All)); }
+    [Fact] public void RuleConditionDtos_handles_null_conditions_without_throwing() { Null(ConditionGroups.Normalize(RuleConditionDtos.Groups([[null!]], null), AutoTagFields.All)); Null(ConditionGroups.Normalize(RuleConditionDtos.Groups(null, [null!]), AutoTagFields.All)); }
 }

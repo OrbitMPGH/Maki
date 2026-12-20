@@ -19,13 +19,12 @@ public static class Policies {
             if (permission == MakiPermission.None) continue;
             options.AddPolicy(permission.ToString(), p => p.AddRequirements(new PermissionRequirement(permission)));
         }
-        // Every endpoint requires a signed-in user unless it opts out with [AllowAnonymous]. This is
-        // the fallback rather than a convention to remember per controller: a new controller added
-        // without an [Authorize] attribute is protected by default instead of wide open, which is
-        // the only default that fails safe.
+
         options.FallbackPolicy = new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build();
     }
 }
+
+public sealed class AdminOnlyAttribute() : AuthorizeAttribute(Admin);
 
 public sealed class PermissionRequirement(MakiPermission permission) : IAuthorizationRequirement {
     public MakiPermission Permission { get; } = permission;
@@ -34,7 +33,7 @@ public sealed class PermissionRequirement(MakiPermission permission) : IAuthoriz
 public sealed class PermissionAuthorizationHandler(ICurrentUser user)
     : AuthorizationHandler<PermissionRequirement> {
     protected override Task HandleRequirementAsync(AuthorizationHandlerContext context, PermissionRequirement requirement) {
-        // Grants() and not HasFlag(): Admin implies every other permission.
+
         if (user.IsAuthenticated && user.Permissions.Grants(requirement.Permission)) context.Succeed(requirement);
         return Task.CompletedTask;
     }

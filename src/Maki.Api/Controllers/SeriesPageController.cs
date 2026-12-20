@@ -15,11 +15,8 @@ public class SeriesPageController(IServiceScopeFactory scopeFactory, ICurrentUse
         if (seriesObj is not SeriesDto series) return NotFound();
         var canManageSources = currentUser.Has(MakiPermission.ManageSources);
         var isAdmin = currentUser.Has(MakiPermission.Admin);
-        var hasAnime = !string.IsNullOrEmpty(series.AnimeStart) || !string.IsNullOrEmpty(series.AnimeEnd);
-        // Run three balanced concurrent lanes:
-        // 1) MangaBaka + vector caches (separate DB),
-        // 2) Global/shared lookup tables (sources, profiles, ratings, tags, queuePause, shortlist),
-        // 3) Series-specific maki.db reads on the active request scope.
+        var hasAnime = !Empty(series.AnimeStart) || !Empty(series.AnimeEnd);
+
         var providerDetailTask = series.MangaBakaId is int mbId
             ? ScopedBundleRunner.RunAsync<RecommendationController>(scopeFactory, HttpContext, currentUser, locale, (c, _) => c.Detail(mbId, ct), ct)
             : Task.FromResult<object?>(null);
@@ -64,7 +61,7 @@ public class SeriesPageController(IServiceScopeFactory scopeFactory, ICurrentUse
             : Task.FromResult<(object? sourceMappings, object? nearMisses, object? sourceQuality)>((null, null, null));
         var continueAt = await ScopedBundleRunner.RunInlineAsync<ReaderController>(HttpContext, (c, _) => c.Continue(id, ct));
         int? nextChapterId = continueAt is ContinuePointDto point ? point.ChapterId : null;
-        // In the bundle so the hero's Last pages segment draws with the page instead of a round trip later.
+
         var lastPages = await ScopedBundleRunner.RunInlineAsync<ReaderController>(HttpContext, (c, s) => c.LastPages(id, s.GetRequiredService<ReadingTrailService>(), ct: ct));
         var chapterSummary = await BuildChapterSummaryAsync(db, id, nextChapterId, ct);
         var readingStats = ScopedBundleRunner.UnwrapResult(await seriesCtrl.ReadingStats(id, sp.GetRequiredService<SeriesReadingStatsService>(), ct));
@@ -94,14 +91,14 @@ public class SeriesPageController(IServiceScopeFactory scopeFactory, ICurrentUse
         return Ok(await BuildChapterSummaryAsync(db, id, nextChapterId, ct));
     }
 
-    private static async Task<ChapterSummaryDto> BuildChapterSummaryAsync(MakiDbContext db, int seriesId, int? nextChapterId, CancellationToken ct) {
+    static async Task<ChapterSummaryDto> BuildChapterSummaryAsync(MakiDbContext db, int seriesId, int? nextChapterId, CancellationToken ct) {
         var queuedChapterIds = (await db.DownloadQueue.AsNoTracking()
                 .Where(
         q => q.SeriesId == seriesId && q.ChapterId != null && q.Status != QueueStatus.Completed && q.Status != QueueStatus.Failed && q.Status != QueueStatus.Cancelled)
                 .Select(q => q.ChapterId!.Value)
                 .ToListAsync(ct))
             .ToHashSet();
-        // Project only the minimal columns needed for counters; nextChapter is fetched by PK below.
+
         var rows = await db.Chapters.AsNoTracking().Where(c => c.SeriesId == seriesId)
             .Select(c => new {
             c.Id, c.Number, c.Wanted, c.ChapterFileId, HasRemovedFile = c.FileRemovedAt != null, IsDelisted = c.DelistedAt != null})
@@ -129,7 +126,7 @@ public class SeriesPageController(IServiceScopeFactory scopeFactory, ICurrentUse
         int fileMissingCount = 0;
         decimal? lastChapterNumber = null;
         decimal? highestReadChapter = null;
-        var delistedWithFileIds = new List<int>();
+        List<int> delistedWithFileIds = [];
         foreach (var c in rows) {
             var hasFile = c.ChapterFileId is not null;
             if (c.Wanted) {

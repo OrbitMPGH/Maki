@@ -1,8 +1,6 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, waitFor } from 'storybook/test'
-import { catalogueRails, discoverPage } from '../../../.storybook/mocks/discover'
-import { catalogue } from '../../../.storybook/mocks/shared'
-import { calledWith, clickRole } from '../../../.storybook/storyHelpers'
+import { catalogueRails, discoverPage } from '@sb/mocks/discover'
+import { catalogue } from '@sb/mocks/shared'
+import { called, calledWith, clickRole, expect, fn, roleAttr, wf, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { DiscoverCatalogue } from './DiscoverCatalogue'
 
 const owned = new Map(catalogue.map((c) => [String(c.mangaBakaId), c.id]))
@@ -13,13 +11,13 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 export const Default: Story = {
-  play: async ({ canvas }) => { const [first] = await canvas.findAllByRole('tab'); await waitFor(() => expect(first).toHaveAttribute('aria-selected', 'true')) },
+  play: async ({ canvas }) => { const [first] = await canvas.findAllByRole('tab'); await wf(() => expect(first).toHaveAttribute('aria-selected', 'true')) },
 }
 export const SwitchFeed: Story = {
   play: async ({ canvas, userEvent }) => {
     await clickRole(canvas, userEvent, 'tab', 'Top rated')
-    await waitFor(() => expect(canvas.getByRole('tab', { name: 'Top rated' })).toHaveAttribute('aria-selected', 'true'))
-    await waitFor(() => expect(canvas.getByRole('tab', { name: 'Most popular' })).toHaveAttribute('aria-selected', 'false'))
+    await roleAttr(canvas, 'tab', 'Top rated', 'aria-selected', 'true')
+    await roleAttr(canvas, 'tab', 'Most popular', 'aria-selected', 'false')
   },
 }
 export const ShowMore: Story = {
@@ -31,7 +29,7 @@ export const ShowMore: Story = {
 export const OpenTitle: Story = {
   play: async ({ args, canvas, userEvent }) => {
     await userEvent.click((await canvas.findAllByRole('button', { name: /^View and add / }))[0])
-    await waitFor(() => expect(args.onOpen).toHaveBeenCalled())
+    await called(args.onOpen)
   },
 }
 export const SingleFeed: Story = { args: { rails: [catalogueRails[0]] } }

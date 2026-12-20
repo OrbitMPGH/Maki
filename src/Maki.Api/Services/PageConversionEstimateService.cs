@@ -20,10 +20,10 @@ public class PageConversionEstimateService(
     public sealed record EstimateTotal(
         int Files, long Bytes, bool Sampled, long Expected, long ExpectedLow, long ExpectedHigh, double Seconds,
         double SecondsLow, double SecondsHigh);
-    private const double Z90 = 1.645;
+    const double Z90 = 1.645;
     internal const double MinSizeSpread = 0.03;
     internal const double MinTimeSpread = 0.15;
-    private readonly record struct Figure(double Value, double Half) {
+    readonly record struct Figure(double Value, double Half) {
         public static readonly Figure None = new(0, 0);
     }
 
@@ -32,10 +32,10 @@ public class PageConversionEstimateService(
         int PendingImport, int SkippedByRule, long SkippedByRuleBytes, int NeverSeries, int NeverFiles, long NeverBytes,
         int Undone, int AlreadyChecked, long AlreadyCheckedBytes);
     public sealed record ConvertedEarlier(string CheckedWith, int Files, long SavedBytes);
-    private sealed record Pick(PageConversionPlanService.ScopeFile File, PageConversionSettings Settings);
-    private sealed record PageTime(double Ms, double Megapixels, int InFlight);
-    private sealed record FileSample(long Size, bool Hardlinked, double Ratio, IReadOnlyList<PageTime> Pages, long PageBytes);
-    private sealed class Group {
+    record Pick(PageConversionPlanService.ScopeFile File, PageConversionSettings Settings);
+    record PageTime(double Ms, double Megapixels, int InFlight);
+    record FileSample(long Size, bool Hardlinked, double Ratio, IReadOnlyList<PageTime> Pages, long PageBytes);
+    class Group {
         public bool Skip { get; init; }
         public List<Pick> Files { get; } = [];
         public List<Pick> Sampled { get; } = [];
@@ -43,10 +43,10 @@ public class PageConversionEstimateService(
         public long Bytes => Files.Sum(f => f.File.Size);
     }
 
-    private readonly Lock _sync = new();
-    private EstimateDto _state = new("idle", 0, 0, null, null, null, null, null);
-    private CancellationTokenSource? _cts;
-    private int _generation;
+    readonly Lock _sync = new();
+    EstimateDto _state = new("idle", 0, 0, null, null, null, null, null);
+    CancellationTokenSource? _cts;
+    int _generation;
     internal Func<CancellationToken, Task> BeforeFile { get; init; } = _ => Task.CompletedTask;
     internal Task Running { get; private set; } = Task.CompletedTask;
     public EstimateDto Current {
@@ -63,15 +63,14 @@ public class PageConversionEstimateService(
             var cts = CancellationTokenSource.CreateLinkedTokenSource(lifetime.ApplicationStopping);
             _cts = cts;
             var generation = ++_generation;
-            _state = new EstimateDto("running", 0, 0, null, null, DateTime.UtcNow, null, hash);
+            _state = new EstimateDto("running", 0, 0, null, null, UtcNow, null, hash);
             Running = Task.Run(() => RunAsync(generation, plan, cts));
             return _state;
         }
     }
 
     public static string Hash(PageConversionPlan plan) {
-        // The format is named on its own too: at Lossless the default's name leaves it out, yet series
-        // set to a fixed stop still convert in it.
+
         var parts = new List<string> {
             PageConversionSettings.FormatName(plan.Format), plan.DefaultSettings.Name(), plan.PngLossless ? "png-lossless" : "png"};
         parts.AddRange(plan.Rules.OrderBy(r => r.Order).Select(r => $"{r.Conditions.ToJson()}|{(r.Skip ? "skip" : plan.Settings(r).Name())}"));
@@ -79,18 +78,18 @@ public class PageConversionEstimateService(
         return Convert.ToHexString(hash, 0, 8).ToLowerInvariant();
     }
 
-    private async Task RunAsync(int generation, PageConversionPlan plan, CancellationTokenSource cts) {
+    async Task RunAsync(int generation, PageConversionPlan plan, CancellationTokenSource cts) {
         var ct = cts.Token;
         try {
             var result = await EstimateAsync(plan, (done, total) => Update(generation, s => s with { Done = done, Total = total }), ct);
-            Update(generation, s => s with { State = "done", Result = result, FinishedAtUtc = DateTime.UtcNow });
+            Update(generation, s => s with { State = "done", Result = result, FinishedAtUtc = UtcNow });
         }
-        // On shutdown the scope may be disposed under the run before it sees the token.
+
         catch (Exception) when (ct.IsCancellationRequested) {
-            Update(generation, s => s with { State = "cancelled", FinishedAtUtc = DateTime.UtcNow });
+            Update(generation, s => s with { State = "cancelled", FinishedAtUtc = UtcNow });
         } catch (Exception ex) {
             logger.LogError(ex, "The page conversion estimate failed");
-            Update(generation, s => s with { State = "failed", Error = ex.Message, FinishedAtUtc = DateTime.UtcNow });
+            Update(generation, s => s with { State = "failed", Error = ex.Message, FinishedAtUtc = UtcNow });
         } finally {
             lock (_sync)
                 if (_cts == cts) _cts = null;
@@ -98,12 +97,12 @@ public class PageConversionEstimateService(
         }
     }
 
-    private void Update(int generation, Func<EstimateDto, EstimateDto> change) {
+    void Update(int generation, Func<EstimateDto, EstimateDto> change) {
         lock (_sync)
             if (generation == _generation) _state = change(_state);
     }
 
-    private async Task<EstimateResult> EstimateAsync(PageConversionPlan plan, Action<int, int> progress, CancellationToken ct) {
+    async Task<EstimateResult> EstimateAsync(PageConversionPlan plan, Action<int, int> progress, CancellationToken ct) {
         using var scope = scopes.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
         var files = await new PageConversionPlanService(db).ScopeFilesAsync(ct);
@@ -114,7 +113,7 @@ public class PageConversionEstimateService(
         var fallthrough = new Group();
         var overrides = new Group();
         var candidates = new List<(Group Target, Pick Pick)>();
-        var converted = new List<PageConversionPlanService.ScopeFile>();
+        List<PageConversionPlanService.ScopeFile> converted = [];
         int compact = 0, inFlight = 0, pendingImport = 0, skippedByRule = 0, neverFiles = 0, undone = 0, dueFiles = 0,
             alreadyChecked = 0;
         long skippedByRuleBytes = 0, neverBytes = 0, alreadyCheckedBytes = 0;
@@ -161,7 +160,7 @@ public class PageConversionEstimateService(
             }
             candidates.Add((target, new Pick(file, settings!)));
         }
-        progress(0, candidates.GroupBy(c => c.Target).Sum(g => Math.Min(FilesPerBucket, g.Count())));
+        progress(0, candidates.GroupBy(c => c.Target).Sum(g => Min(FilesPerBucket, g.Count())));
         var cleanupDue = new Dictionary<int, HashSet<int>>();
         foreach (var seriesId in candidates.Select(c => c.Pick.File.SeriesId).Distinct())
             cleanupDue[seriesId] = await PageConversionService.CleanupDueFilesAsync(db, appSettings, seriesId, ct);
@@ -190,39 +189,39 @@ public class PageConversionEstimateService(
         new PassedOver(
             buckets.Values.Sum(b => b.HardlinkedFiles), buckets.Values.Sum(b => b.Bucket.HardlinkedBytes), dueFiles, compact,
             inFlight, pendingImport, skippedByRule, skippedByRuleBytes,
-            series.Values.Count(s => s.Override == Maki.Core.Entities.PageConversionOverride.Never), neverFiles, neverBytes,
+            series.Values.Count(s => s.Override == PageConversionOverride.Never), neverFiles, neverBytes,
             undone, alreadyChecked, alreadyCheckedBytes),
-        [.. converted.GroupBy(f => f.CheckedWith ?? "unknown").Select(g => new ConvertedEarlier(g.Key, g.Count(), g.Sum(f => f.ConversionSavedBytes))).OrderByDescending(c => c.Files).ThenBy(c => c.CheckedWith, StringComparer.Ordinal)],
+        [.. converted.GroupBy(f => f.CheckedWith ?? "unknown").Select(g => new ConvertedEarlier(g.Key, g.Count(), g.Sum(f => f.ConversionSavedBytes))).OrderByDescending(c => c.Files).ThenBy(c => c.CheckedWith, Ord)],
         trashed, totalMegapixels > 0 ? totalMs / totalMegapixels : 0,
         Total([.. buckets.Values.Where(b => !b.Bucket.Skip && b.Bucket.Files > 0)]));
     }
 
-    private static EstimateTotal Total(IReadOnlyList<(EstimateBucket Bucket, int HardlinkedFiles, Figure Size, Figure Time)> buckets) {
+    static EstimateTotal Total(IReadOnlyList<(EstimateBucket Bucket, int HardlinkedFiles, Figure Size, Figure Time)> buckets) {
         var bytes = buckets.Sum(b => b.Bucket.Bytes);
         var expected = buckets.Sum(b => b.Size.Value);
-        var sizeHalf = Math.Sqrt(buckets.Sum(b => b.Size.Half * b.Size.Half));
+        var sizeHalf = Sqrt(buckets.Sum(b => b.Size.Half * b.Size.Half));
         var seconds = buckets.Sum(b => b.Time.Value);
-        var timeHalf = Math.Sqrt(buckets.Sum(b => b.Time.Half * b.Time.Half));
+        var timeHalf = Sqrt(buckets.Sum(b => b.Time.Half * b.Time.Half));
         return new EstimateTotal(
-            buckets.Sum(b => b.Bucket.Files), bytes, buckets.Any(b => b.Bucket.SampledFiles > 0), (long)Math.Round(expected),
-            (long)Math.Round(Math.Max(0, expected - sizeHalf)), (long)Math.Round(Math.Min(bytes, expected + sizeHalf)), seconds,
-            Math.Max(0, seconds - timeHalf), seconds + timeHalf);
+            buckets.Sum(b => b.Bucket.Files), bytes, buckets.Any(b => b.Bucket.SampledFiles > 0), (long)Round(expected),
+            (long)Round(Max(0, expected - sizeHalf)), (long)Round(Min(bytes, expected + sizeHalf)), seconds,
+            Max(0, seconds - timeHalf), seconds + timeHalf);
     }
 
-    private static List<Pick> Spread(List<Pick> files) {
+    static List<Pick> Spread(List<Pick> files) {
         var sorted = files.OrderBy(f => PageConversionPlanService.Candidate(f.File.Facts, NoSeries).BitsPerPixel is null ? 1 : 0)
             .ThenBy(f => PageConversionPlanService.Candidate(f.File.Facts, NoSeries).BitsPerPixel)
             .ThenBy(f => f.File.Id)
             .ToList();
         if (sorted.Count <= FilesPerBucket) return sorted;
         return Enumerable.Range(0, FilesPerBucket)
-            .Select(i => sorted[(int)Math.Round(i * (sorted.Count - 1) / (double)(FilesPerBucket - 1))])
+            .Select(i => sorted[(int)Round(i * (sorted.Count - 1) / (double)(FilesPerBucket - 1))])
             .ToList();
     }
 
-    private static readonly PageConversionPlanService.SeriesFacts NoSeries =
-        new(Maki.Core.Entities.PageConversionOverride.Default, null, []);
-    private async Task<FileSample?> SampleAsync(Pick pick, CancellationToken ct) {
+    static readonly PageConversionPlanService.SeriesFacts NoSeries =
+        new(PageConversionOverride.Default, null, []);
+    async Task<FileSample?> SampleAsync(Pick pick, CancellationToken ct) {
         var file = pick.File;
         if (LibraryPaths.Resolve(file.Root, file.RelativePath) is not { } path || !File.Exists(path)) return null;
         if (HardLinks.IsShared(path)) return new FileSample(file.Size, true, 1, [], 0);
@@ -235,9 +234,7 @@ public class PageConversionEstimateService(
             logger.LogDebug(ex, "Could not read {Path} for the conversion estimate", path);
             return null;
         }
-        // The pages encode together through the conversion gate, as the pass would run them, and the file's
-        // wall clock from the first encode starting to the last one ending is shared out by megapixels. Times
-        // the pages that actually ran together, it is lane time.
+
         var running = 0;
         var together = 0;
         var first = long.MaxValue;
@@ -258,47 +255,46 @@ public class PageConversionEstimateService(
             p => ImageCodec.TryIdentify(p.Bytes) is { Width: > 0, Height: > 0 } header ? (double)header.Width * header.Height / 1_000_000 : 0)
             .ToList();
         var sampled = megapixels.Sum();
-        // Fewer pages ran together than were sampled when the gate held them back, and it holds the pass back
-        // the same way; when all of them did, the pass runs as many as its lanes allow.
+
         var lanes = ImageWorkGate.ConversionsInFlight(pages.Any(p => {
             var w = PageConversion.WeightOf(p.Bytes, p.Extension, pick.Settings);
             return w.Avif || (w.MultiThreaded && ImageWorkGate.ConversionLimit >= 3);
         }));
-        var inFlight = together < pages.Count ? Math.Max(1, together) : Math.Max(together, lanes);
+        var inFlight = together < pages.Count ? Max(1, together) : Max(together, lanes);
         var times = megapixels.Where(mp => mp > 0)
-            .Select(mp => new PageTime(wall * Math.Max(1, together) * mp / sampled, mp, inFlight))
+            .Select(mp => new PageTime(wall * Max(1, together) * mp / sampled, mp, inFlight))
             .ToList();
         var ratio = original == 0 ? 1 : (double)kept / original;
         if (ratio > 1 - PageConversion.MinFileSaving) ratio = 1;
         return new FileSample(file.Size, false, ratio, times, original);
     }
 
-    private static long Encode(byte[] bytes, string extension, PageConversionSettings settings) {
+    static long Encode(byte[] bytes, string extension, PageConversionSettings settings) {
         try {
             var page = PageConversion.Convert(bytes, extension, settings);
             return page.Converted ? page.Bytes.Length : bytes.Length;
         } catch (VipsException) { return bytes.Length; }
     }
 
-    private static void InterlockedMax(ref int target, int value) {
+    static void InterlockedMax(ref int target, int value) {
         int seen;
         while (value > (seen = Volatile.Read(ref target)) && Interlocked.CompareExchange(ref target, value, seen) != seen) {
         }
     }
 
-    private static void InterlockedMax(ref long target, long value) {
+    static void InterlockedMax(ref long target, long value) {
         long seen;
         while (value > (seen = Interlocked.Read(ref target)) && Interlocked.CompareExchange(ref target, value, seen) != seen) {
         }
     }
 
-    private static void InterlockedMin(ref long target, long value) {
+    static void InterlockedMin(ref long target, long value) {
         long seen;
         while (value < (seen = Interlocked.Read(ref target)) && Interlocked.CompareExchange(ref target, value, seen) != seen) {
         }
     }
 
-    private static (EstimateBucket Bucket, int HardlinkedFiles, Figure Size, Figure Time) Bucket(Group group, List<PageTime> allPages) {
+    static (EstimateBucket Bucket, int HardlinkedFiles, Figure Size, Figure Time) Bucket(Group group, List<PageTime> allPages) {
         var files = group.Files.Count;
         var bytes = group.Bytes;
         var samples = group.Samples;
@@ -309,31 +305,31 @@ public class PageConversionEstimateService(
         }
         var sampledBytes = samples.Sum(s => s.Size);
         var hardShare = sampledBytes == 0 ? 0 : (double)samples.Where(s => s.Hardlinked).Sum(s => s.Size) / sampledBytes;
-        var hardFiles = (int)Math.Round(files * (double)samples.Count(s => s.Hardlinked) / samples.Count);
+        var hardFiles = (int)Round(files * (double)samples.Count(s => s.Hardlinked) / samples.Count);
         var pages = samples.SelectMany(s => s.Pages).ToList();
-        var ratio = MeanOf([.. samples.Select(s => (s.Ratio, (double)Math.Max(1, s.Size)))], files);
+        var ratio = MeanOf([.. samples.Select(s => (s.Ratio, (double)Max(1, s.Size)))], files);
         var expected = bytes * ratio.Value;
-        var size = new Figure(expected, Math.Max(Z90 * ratio.Half * bytes, MinSizeSpread * expected));
+        var size = new Figure(expected, Max(Z90 * ratio.Half * bytes, MinSizeSpread * expected));
         var seconds = Seconds(group, hardShare, pages.Count > 0 ? pages : allPages);
-        return (Make(false, samples.Count, size, (long)Math.Round(bytes * hardShare), seconds), hardFiles, size, seconds);
+        return (Make(false, samples.Count, size, (long)Round(bytes * hardShare), seconds), hardFiles, size, seconds);
         EstimateBucket Make(bool skip, int sampled, Figure size, long hardlinked, Figure time) => new(
-            skip, files, bytes, sampled, (long)Math.Round(Math.Max(0, size.Value - size.Half)),
-            (long)Math.Round(Math.Min(bytes, size.Value + size.Half)), hardlinked, Math.Max(0, time.Value - time.Half),
-            time.Value + time.Half, (long)Math.Round(size.Value), time.Value);
+            skip, files, bytes, sampled, (long)Round(Max(0, size.Value - size.Half)),
+            (long)Round(Min(bytes, size.Value + size.Half)), hardlinked, Max(0, time.Value - time.Half),
+            time.Value + time.Half, (long)Round(size.Value), time.Value);
     }
 
-    private static Figure MeanOf(IReadOnlyList<(double Value, double Weight)> samples, int population) {
+    static Figure MeanOf(IReadOnlyList<(double Value, double Weight)> samples, int population) {
         var weight = samples.Sum(s => s.Weight);
         if (weight <= 0) return Figure.None;
         var mean = samples.Sum(s => s.Value * s.Weight) / weight;
         var n = samples.Count;
         if (n < 2) return new Figure(mean, 0);
-        var se = Math.Sqrt(n / (n - 1.0) * samples.Sum(s => s.Weight * s.Weight * (s.Value - mean) * (s.Value - mean))) / weight;
-        var correction = population > 0 ? Math.Sqrt(Math.Max(0, 1 - (double)n / population)) : 1;
+        var se = Sqrt(n / (n - 1.0) * samples.Sum(s => s.Weight * s.Weight * (s.Value - mean) * (s.Value - mean))) / weight;
+        var correction = population > 0 ? Sqrt(Max(0, 1 - (double)n / population)) : 1;
         return new Figure(mean, se * correction);
     }
 
-    private static Figure Seconds(Group group, double hardShare, List<PageTime> pages) {
+    static Figure Seconds(Group group, double hardShare, List<PageTime> pages) {
         if (pages.Count == 0 || group.Files.Count == 0) return Figure.None;
         var measured = group.Files.Select(f => f.File)
             .Where(f => f.PageCount is > 0 && f.MedianWidth is > 0 && f.MedianHeight is > 0)
@@ -351,6 +347,6 @@ public class PageConversionEstimateService(
         var rate = MeanOf([.. pages.Where(x => x.Megapixels > 0).Select(x => (x.Ms / x.Megapixels / x.InFlight, x.Megapixels))], 0);
         var scale = megapixels * (1 - hardShare) / 1000;
         var seconds = scale * rate.Value;
-        return new Figure(seconds, Math.Max(Z90 * rate.Half * scale, MinTimeSpread * seconds));
+        return new Figure(seconds, Max(Z90 * rate.Half * scale, MinTimeSpread * seconds));
     }
 }

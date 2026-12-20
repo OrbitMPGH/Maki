@@ -2,10 +2,10 @@ import {
   IconAlertTriangle, IconBan, IconBook, IconBookmark, IconCheck, IconCircleCheck, IconClock, IconClockPause, IconDownload, IconEye,
   IconEyeCheck, IconEyeOff, IconFileUnknown, IconFileZip, IconHourglass, IconLink, IconLinkOff, IconLoader2, IconPackage, IconPlayerPause,
   IconPlayerPlay, IconX, type Icon,
-} from '../../lib/icons'
+} from '@/lib/icons'
 import { msg } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
-import { obtainedCount } from '../../lib/chapterCounts'
+import { obtainedCount } from '@/lib/chapterCounts'
 
 export interface StatusVisual { color: string; label: string | MessageDescriptor; Icon: Icon }
 export const okButtonVars = () => ({ root: { '--button-color': 'var(--ok-on)' } })

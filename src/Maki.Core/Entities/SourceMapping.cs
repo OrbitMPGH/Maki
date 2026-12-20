@@ -4,9 +4,9 @@ public class SourceMapping {
     public int Id { get; set; }
     public int SeriesId { get; set; }
     public Series? Series { get; set; }
-    public string SourceName { get; set; } = string.Empty;
-    public string SourceSeriesId { get; set; } = string.Empty;
-    public string Url { get; set; } = string.Empty;
+    public string SourceName { get; set; } = "";
+    public string SourceSeriesId { get; set; } = "";
+    public string Url { get; set; } = "";
     public string? LanguageFilter { get; set; }
     public int Priority { get; set; } = 1;
     public bool Enabled { get; set; } = true;

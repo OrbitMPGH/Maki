@@ -17,16 +17,15 @@ public record CompareSnapshot(
 public sealed class SourceComparePreviewService(
     SourceRegistry sourceRegistry, SourceChapterListCache chapterLists, PageDownloader pageDownloader, DownloadQueueService queue,
     AppPaths paths, ILogger<SourceComparePreviewService> logger) {
-    private const int MaxParallelSources = 3;
-    private const int MaxConcurrentJobs = 2;
-    private const int AlignmentLookahead = 3;
-    private static readonly TimeSpan JobDeadline = TimeSpan.FromMinutes(3);
-    private const int PickerEnds = 15;
-    private readonly ConcurrentDictionary<int, Job> _jobs = new();
-    private const int SampleCount = 6;
+    const int MaxParallelSources = 3;
+    const int MaxConcurrentJobs = 2;
+    const int AlignmentLookahead = 3;
+    static readonly TimeSpan JobDeadline = Mins(3);
+    const int PickerEnds = 15;
+    readonly ConcurrentDictionary<int, Job> _jobs = new();
+    const int SampleCount = 6;
     public CompareSnapshot Start(int seriesId, IReadOnlyList<SourceCompareCandidate> candidates, decimal? chapterNumber, ILocalizer localizer) {
-        // Finished jobs are kept so a modal left open still has something to draw, but only for as
-        // long as anyone could still be looking at one.
+
         foreach (var (id, stale) in _jobs.Where(pair => pair.Value.Expired).ToList()) {
             _jobs.TryRemove(id, out _);
             TryDelete(Path.Combine(paths.SourcePreviewDir, id.ToString()));
@@ -35,9 +34,7 @@ public sealed class SourceComparePreviewService(
         if (_jobs.TryRemove(seriesId, out var previous)) previous.Cancel();
         else if (_jobs.Count(pair => !pair.Value.Finished) >= MaxConcurrentJobs)
             throw new InvalidOperationException("Too many source comparisons running");
-        // A superseded run is cancelled, not awaited, so its in-flight page writes can still hold
-        // files open. Each run writes under its own token, and a previous run's folder is cleared
-        // here if it can be and by that run itself once it winds down otherwise.
+
         var seriesDir = Path.Combine(paths.SourcePreviewDir, seriesId.ToString());
         TryDelete(seriesDir);
         var job = new Job(seriesId, SampleCount, chapterNumber) {
@@ -59,23 +56,21 @@ public sealed class SourceComparePreviewService(
         var dir = Path.Combine(JobDir(job), sourceName);
         if (!Directory.Exists(dir)) return null;
         return Directory.GetFiles(dir, $"{index:000}.*")
-            .FirstOrDefault(f => !f.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase));
+            .FirstOrDefault(f => !f.EndsWith(".tmp", OrdinalIgnoreCase));
     }
 
-    private async Task RunAsync(Job job) {
+    async Task RunAsync(Job job) {
         var ct = job.Cts.Token;
         var gate = new SemaphoreSlim(MaxParallelSources, MaxParallelSources);
         try {
-            // Phase 1: every panel lists its source's chapters. Has to finish before any page is
-            // fetched — the comparison is only worth anything if all sources show the same chapter.
+
             await Task.WhenAll(job.Panels.Select(panel => WithGate(gate, () => ListAsync(job, panel, ct), ct)));
             PickChapter(job);
-            // Phase 2: fetch the sample pages.
+
             await Task.WhenAll(job.Panels.Select(panel => WithGate(gate, () => FetchAsync(job, panel, ct), ct)));
-            // Phase 3: line the pages up. Only possible once every panel is in, since it compares
-            // them against each other.
+
             AlignPages(job);
-            // Phase 4: the upscale check, on the rows every panel kept.
+
             await CheckUpscaleAsync(job, ct);
         } catch (Exception ex) {
             logger.LogWarning(ex, "Source comparison for series {SeriesId} ended early", job.SeriesId);
@@ -88,15 +83,15 @@ public sealed class SourceComparePreviewService(
         }
     }
 
-    private string JobDir(Job job) => Path.Combine(paths.SourcePreviewDir, job.SeriesId.ToString(), job.Token);
-    private static async Task WithGate(SemaphoreSlim gate, Func<Task> work, CancellationToken ct) {
+    string JobDir(Job job) => Path.Combine(paths.SourcePreviewDir, job.SeriesId.ToString(), job.Token);
+    static async Task WithGate(SemaphoreSlim gate, Func<Task> work, CancellationToken ct) {
         await gate.WaitAsync(ct);
         try { await work(); } finally { gate.Release(); }
     }
 
-    private async Task ListAsync(Job job, PanelState panel, CancellationToken ct) {
+    async Task ListAsync(Job job, PanelState panel, CancellationToken ct) {
         try {
-            // Waiting out a source's backoff can mean fifteen minutes of a spinner. Say so instead.
+
             if (queue.CooldownRemaining(panel.SourceName) > TimeSpan.Zero) {
                 Fail(job, panel, "error.sourceMapping.compareRateLimited");
                 return;
@@ -106,8 +101,7 @@ public sealed class SourceComparePreviewService(
                 Fail(job, panel, "error.sourceMapping.compareSourceUnregistered");
                 return;
             }
-            // Shares the single-flighted per-series listing with the download path, so reopening
-            // the comparison inside the cache TTL costs no extra request.
+
             var chapters = await chapterLists.GetAsync(source, panel.SourceSeriesId, panel.LanguageFilter, ct);
             lock (job.Sync) panel.Chapters = chapters;
             if (chapters.Count == 0) Fail(job, panel, "error.sourceMapping.compareNoChaptersListed");
@@ -117,11 +111,10 @@ public sealed class SourceComparePreviewService(
     public static (List<decimal> Picker, decimal? Target) PlanChapter(IReadOnlyList<IReadOnlyList<SourceChapter>> listings, decimal? requested) {
         var present = listings.Where(l => l.Count > 0).ToList();
         if (present.Count == 0) return ([], requested);
-        // How many sources carry each number. Distinct per listing first, so a source that lists a
-        // chapter twice doesn't count as two sources agreeing.
+
         var carriers = present.SelectMany(Numbers).GroupBy(n => n).ToDictionary(g => g.Key, g => g.Count());
         var union = carriers.Keys.OrderBy(n => n).ToList();
-        // Only the ends: a 1400-chapter series would otherwise put 1400 numbers into every poll.
+
         var picker = union.Count <= PickerEnds * 2 ? union : [.. union.Take(PickerEnds), .. union.TakeLast(PickerEnds)];
         decimal? target = requested ?? (union.Count == 0 ? null : union.OrderByDescending(n => carriers[n]).ThenBy(n => n).First());
         return (picker, target);
@@ -129,7 +122,7 @@ public sealed class SourceComparePreviewService(
             listing.Where(c => c.Number is not null).Select(c => c.Number!.Value).Distinct();
     }
 
-    private static void PickChapter(Job job) {
+    static void PickChapter(Job job) {
         lock (job.Sync) {
             var listed = job.Panels.Where(p => p.Chapters is { Count: > 0 }).ToList();
             if (listed.Count == 0) return;
@@ -138,10 +131,7 @@ public sealed class SourceComparePreviewService(
             job.ChapterNumber = target;
             foreach (var panel in listed) {
                 panel.Target = target is { } number ? panel.Chapters!.FirstOrDefault(c => c.Number == number) : null;
-                // A source that doesn't carry the target chapter falls back to its own first one,
-                // rather than showing an empty column, and the snapshot says the comparison isn't
-                // like-for-like. Not when the *user* named the chapter though: quietly answering a
-                // different question than the one they asked is worse than an empty column.
+
                 if (panel.Target is null && job.RequestedChapter is null)
                     panel.Target = panel.Chapters!.Where(c => c.Number is not null).MinBy(c => c.Number)
                         ?? (target is null ? panel.Chapters!.First() : null);
@@ -150,7 +140,7 @@ public sealed class SourceComparePreviewService(
         }
     }
 
-    private async Task FetchAsync(Job job, PanelState panel, CancellationToken ct) {
+    async Task FetchAsync(Job job, PanelState panel, CancellationToken ct) {
         SourceChapter? target;
         lock (job.Sync) {
             if (panel.Status == PanelStatus.Failed) return;
@@ -163,29 +153,21 @@ public sealed class SourceComparePreviewService(
         }
         try {
             var source = sourceRegistry.GetRequired(panel.SourceName);
-            // Resolved here rather than at listing time: several sources hand back short-lived URLs.
+
             using var pages = await source.GetPagesAsync(target, ct);
             if (pages.Pages.Count == 0) {
                 Fail(job, panel, "error.sourceMapping.compareNoPages");
                 return;
             }
-            // Truncating the page list is the whole trick — the downloader then fetches a sample
-            // instead of a chapter, while still applying this source's headers, cooldown,
-            // descrambling and XOR decryption.
-            //
-            // Deeper than the sample size on purpose: AlignPages has to see past whatever leading
-            // credit or cover pages this source adds, and the offset search needs overlap left over
-            // once it has shifted a sequence.
-            var depth = Math.Min(job.SampleCount + AlignmentLookahead, pages.Pages.Count);
+
+            var depth = Min(job.SampleCount + AlignmentLookahead, pages.Pages.Count);
             var sample = new ChapterPages([.. pages.Pages.Take(depth)]);
             var dir = Path.Combine(JobDir(job), panel.SourceName);
             var files = await pageDownloader.DownloadAsync(sample, panel.SourceName, dir, null, ct, source as IPageClientSource);
-            var rendered = new List<ComparePage?>();
-            var hashes = new List<ulong?>();
+            List<ComparePage?> rendered = [];
+            List<ulong?> hashes = [];
             for (var i = 0; i < files.Count; i++) {
-                // Measuring and hashing are best-effort. A page libvips cannot read (a BMP, an AVIF
-                // feature libheif lacks) still renders in the browser, so it costs the page its
-                // dimensions and its place in the alignment, never its place in the comparison.
+
                 int? width = null;
                 int? height = null;
                 string? format = null;
@@ -209,8 +191,7 @@ public sealed class SourceComparePreviewService(
                 hashes.Add(hash);
             }
             lock (job.Sync) {
-                // Everything fetched, shown unaligned for now: panels land one at a time and there
-                // is nothing to align against until the last one is in. AlignPages trims this.
+
                 panel.Pages = rendered;
                 panel.Hashes = hashes;
                 panel.PageCount = pages.Pages.Count;
@@ -219,7 +200,7 @@ public sealed class SourceComparePreviewService(
         } catch (Exception ex) { HandleFailure(job, panel, ex); }
     }
 
-    private static void AlignPages(Job job) {
+    static void AlignPages(Job job) {
         lock (job.Sync) {
             var ready = job.Panels.Where(p => p.Status == PanelStatus.Ready && p.Pages.Count > 0).ToList();
             if (ready.Count == 0) return;
@@ -230,13 +211,12 @@ public sealed class SourceComparePreviewService(
                 ready[index].Pages = [.. result.Slots.Select(slot => slot[index] is { } page ? ready[index].Pages[page] : null)];
                 ready[index].Aligned = result.Aligned[index];
             }
-            // Only worth telling the user about when two panels were actually matched to each other;
-            // a lone source lines up with nothing and there is nothing to claim.
+
             job.PagesAligned = result.Aligned.Count(a => a) > 1;
         }
     }
 
-    private async Task CheckUpscaleAsync(Job job, CancellationToken ct) {
+    async Task CheckUpscaleAsync(Job job, CancellationToken ct) {
         List<(PanelState Panel, List<int> Rows)> work;
         lock (job.Sync)
             work = [.. job.Panels.Where(p => p.Status == PanelStatus.Ready)
@@ -262,15 +242,12 @@ public sealed class SourceComparePreviewService(
         } finally { UpscaleDetector.ResetPools(); }
     }
 
-    private void HandleFailure(Job job, PanelState panel, Exception ex) {
+    void HandleFailure(Job job, PanelState panel, Exception ex) {
         if (ex is OperationCanceledException) {
             Fail(job, panel, "error.sourceMapping.compareTimedOut");
             return;
         }
-        // Same shared cooldown the download queue uses, so a 429 raised by somebody comparing
-        // sources also holds downloads off that site. Never the other way round: a preview
-        // succeeding says nothing about whether downloads are healthy, so the backoff counter
-        // is only ever raised here, never cleared.
+
         if (RateLimitDetector.IsRateLimit(ex, out var retryAfter)) {
             var until = queue.EnterRateLimitCooldown(panel.SourceName, retryAfter);
             logger.LogInformation("Source comparison rate-limited by {Source} until {Until:u}", panel.SourceName, until);
@@ -281,7 +258,7 @@ public sealed class SourceComparePreviewService(
         FailRaw(job, panel, ex.Message);
     }
 
-    private static void Fail(Job job, PanelState panel, string errorKey, object? args = null) {
+    static void Fail(Job job, PanelState panel, string errorKey, object? args = null) {
         lock (job.Sync) {
             panel.Status = PanelStatus.Failed;
             panel.ErrorKey = errorKey;
@@ -289,14 +266,14 @@ public sealed class SourceComparePreviewService(
         }
     }
 
-    private static void FailRaw(Job job, PanelState panel, string error) {
+    static void FailRaw(Job job, PanelState panel, string error) {
         lock (job.Sync) {
             panel.Status = PanelStatus.Failed;
             panel.Error = error;
         }
     }
 
-    private static CompareSnapshot Snapshot(Job job, ILocalizer localizer) {
+    static CompareSnapshot Snapshot(Job job, ILocalizer localizer) {
         lock (job.Sync)
             return new CompareSnapshot(
                 job.SeriesId,
@@ -311,26 +288,25 @@ public sealed class SourceComparePreviewService(
                     p.DisplayName,
                     p.Status,
                     p.ErrorKey is not null ? localizer.Get(p.ErrorKey, p.ErrorArgs) : p.Error,
-                    // Invariant: a decimal chapter renders "6,5" on a comma-decimal server, which
-                    // then sits next to the "6.5" the chapter picker shows.
-                    p.Target?.Number?.ToString(CultureInfo.InvariantCulture) ?? p.Target?.NumberRaw,
+
+                    p.Target?.Number?.ToString(Inv) ?? p.Target?.NumberRaw,
                     p.PageCount,
                     p.Aligned,
                     p.Pages))]);
     }
 
-    private void TryDelete(string dir) {
+    void TryDelete(string dir) {
         try { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); } catch (Exception ex) { logger.LogDebug(ex, "Could not clear source preview dir {Dir}", dir); }
     }
 
-    private static class PanelStatus {
+    static class PanelStatus {
         public const string Listing = "listing";
         public const string Fetching = "fetching";
         public const string Ready = "ready";
         public const string Failed = "failed";
     }
 
-    private sealed class PanelState {
+    class PanelState {
         public required int MappingId { get; init; }
         public required string SourceName { get; init; }
         public required string DisplayName { get; init; }
@@ -348,7 +324,7 @@ public sealed class SourceComparePreviewService(
         public bool Aligned { get; set; }
     }
 
-    private sealed class Job(int seriesId, int sampleCount, decimal? requestedChapter) {
+    class Job(int seriesId, int sampleCount, decimal? requestedChapter) {
         public readonly object Sync = new();
         public readonly CancellationTokenSource Cts = new(JobDeadline);
         public readonly string Token = Guid.NewGuid().ToString("N")[..8];
@@ -361,18 +337,18 @@ public sealed class SourceComparePreviewService(
         public bool MixedChapters { get; set; }
         public bool PagesAligned { get; set; }
         public Task? Work { get; set; }
-        private long _finishedAtTicks;
+        long _finishedAtTicks;
         public bool Finished => Interlocked.Read(ref _finishedAtTicks) != 0;
         public bool Expired {
             get {
                 var ticks = Interlocked.Read(ref _finishedAtTicks);
-                return ticks != 0 && DateTime.UtcNow.Ticks - ticks > TimeSpan.FromHours(1).Ticks;
+                return ticks != 0 && UtcNow.Ticks - ticks > Hours(1).Ticks;
             }
         }
-        public void MarkFinished() => Interlocked.Exchange(ref _finishedAtTicks, DateTime.UtcNow.Ticks);
+        public void MarkFinished() => Interlocked.Exchange(ref _finishedAtTicks, UtcNow.Ticks);
         public void Cancel() {
             try { Cts.Cancel(); } catch (ObjectDisposedException) {
-                // Already finished.
+
             }
         }
     }

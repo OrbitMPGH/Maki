@@ -1,6 +1,6 @@
 import { Trans } from '@lingui/react/macro'
-import type { MangaBakaTag } from '../../api/hooks'
-import { IconTag } from '../../lib/icons'
+import type { MangaBakaTag } from '@/api/hooks'
+import { IconTag } from '@/lib/icons'
 import { TagBuckets } from '../TagBuckets'
 import { Panel } from '../ui/Panel'
 import { PanelTitle } from '../ui/PanelTitle'

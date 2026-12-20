@@ -3,15 +3,15 @@ namespace Maki.Api.Services;
 public class ReadingSessionBackfillService(MakiDbContext db, ILogger<ReadingSessionBackfillService> logger) {
     public const string MarkerKey = "stats.sessionsBackfillDone";
     public const string AttributionMarkerKey = "stats.sessionsSeriesAttributed";
-    private static readonly TimeSpan EventSlack = TimeSpan.FromMinutes(1);
+    static readonly TimeSpan EventSlack = Mins(1);
     public async Task RunOnceAsync(CancellationToken ct = default) {
         if (!await db.AppConfig.AnyAsync(c => c.Key == MarkerKey, ct)) await SeedAsync(ct);
         if (!await db.AppConfig.AnyAsync(c => c.Key == AttributionMarkerKey, ct)) await AttributeLegacyAsync(ct);
     }
 
-    private async Task SeedAsync(CancellationToken ct) {
+    async Task SeedAsync(CancellationToken ct) {
         var userIds = await db.StatsEvents.IgnoreQueryFilters().Where(e => e.Type == StatsEventType.ReadingTime && e.UserId != null)
-            // A row for a user that no longer exists would fail the session's foreign key.
+
             .Where(e => db.Users.Any(u => u.Id == e.UserId))
             .Select(e => e.UserId!.Value)
             .Distinct()
@@ -24,7 +24,7 @@ public class ReadingSessionBackfillService(MakiDbContext db, ILogger<ReadingSess
                 .OrderBy(e => e.Timestamp)
                 .Select(e => new { e.Timestamp, e.Value, e.SeriesId, e.SeriesKey, e.HiddenAfterRemoval })
                 .ToListAsync(ct);
-            var sessions = new List<ReadingSession>();
+            List<ReadingSession> sessions = [];
             var latest = new Dictionary<(int?, string?, bool), ReadingSession>();
             foreach (var e in events) {
                 var series = (e.SeriesId, e.SeriesId == null ? e.SeriesKey : null, e.HiddenAfterRemoval);
@@ -42,12 +42,12 @@ public class ReadingSessionBackfillService(MakiDbContext db, ILogger<ReadingSess
             await db.SaveChangesAsync(ct);
             seeded += sessions.Count;
         }
-        db.AppConfig.Add(new AppConfigEntry { Key = MarkerKey, Value = DateTime.UtcNow.ToString("O") });
+        db.AppConfig.Add(new AppConfigEntry { Key = MarkerKey, Value = UtcNow.ToString("O") });
         await db.SaveChangesAsync(ct);
         logger.LogInformation("Reading session backfill complete: {Sessions} session(s) seeded for {Users} user(s)", seeded, userIds.Count);
     }
 
-    private async Task AttributeLegacyAsync(CancellationToken ct) {
+    async Task AttributeLegacyAsync(CancellationToken ct) {
         var legacy = await db.ReadingSessions.IgnoreQueryFilters()
             .Where(s => s.SeriesId == null && s.SeriesKey == null && !s.HiddenAfterRemoval)
             .OrderBy(s => s.UserId).ThenBy(s => s.StartedAt)
@@ -69,22 +69,22 @@ public class ReadingSessionBackfillService(MakiDbContext db, ILogger<ReadingSess
                 Split(session, inside);
             }
         }
-        db.AppConfig.Add(new AppConfigEntry { Key = AttributionMarkerKey, Value = DateTime.UtcNow.ToString("O") });
+        db.AppConfig.Add(new AppConfigEntry { Key = AttributionMarkerKey, Value = UtcNow.ToString("O") });
         await db.SaveChangesAsync(ct);
         logger.LogInformation(
             "Reading session attribution complete: {Attributed} of {Legacy} older session(s) given a series",
             attributed, legacy.Count);
     }
 
-    private sealed record LegacyEvent(DateTime Timestamp, StatsEventType Type, int Value, int? SeriesId, string? SeriesKey, bool Hidden) {
+    record LegacyEvent(DateTime Timestamp, StatsEventType Type, int Value, int? SeriesId, string? SeriesKey, bool Hidden) {
         public (int?, string?, bool) Series => (SeriesId, SeriesId == null ? SeriesKey : null, Hidden);
-        public int Seconds => Type == StatsEventType.ReadingTime ? Math.Max(0, Value) : 0;
+        public int Seconds => Type == StatsEventType.ReadingTime ? Max(0, Value) : 0;
     }
 
-    private void Split(ReadingSession session, List<LegacyEvent> inside) {
+    void Split(ReadingSession session, List<LegacyEvent> inside) {
         var groups = inside.GroupBy(e => e.Series).ToList();
         var time = groups.Select(g => g.Sum(e => e.Seconds)).ToList();
-        var finished = groups.Select(g => g.Where(e => e.Type == StatsEventType.ChaptersRead).Sum(e => Math.Max(0, e.Value)))
+        var finished = groups.Select(g => g.Where(e => e.Type == StatsEventType.ChaptersRead).Sum(e => Max(0, e.Value)))
             .ToList();
         var seconds = Shares(session.ActiveSeconds, time.Sum() > 0 ? time : finished);
         var chapters = Shares(session.ChaptersCompleted, finished.Sum() > 0 ? finished : time);
@@ -115,7 +115,7 @@ public class ReadingSessionBackfillService(MakiDbContext db, ILogger<ReadingSess
             return parts;
         }
         var exact = weights.Select(w => (double)total * w / sum).ToList();
-        for (var i = 0; i < parts.Length; i++) parts[i] = (int)Math.Floor(exact[i]);
+        for (var i = 0; i < parts.Length; i++) parts[i] = (int)Floor(exact[i]);
         foreach (var i in Enumerable.Range(0, parts.Length).OrderByDescending(i => exact[i] - parts[i]).ThenBy(i => i)
                      .Take(total - parts.Sum()))
             parts[i]++;

@@ -1,7 +1,7 @@
 namespace Maki.Api.Controllers;
 
-[ApiController, Route("api/v1/recyclebin"), Authorize(Policy = Policies.DeleteSeries)]
-public class RecycleBinController(MakiDbContext db, RecycleBinService bin, IAppSettings settings, ILocalizer localizer) : ControllerBase {
+[ApiController, Route("api/v1/recyclebin"), Authorize(DeleteSeries)]
+public class RecycleBinController(MakiDbContext db, RecycleBinService bin, IAppSettings settings, ILocalizer localizer) : MakiControllerBase(localizer) {
     public record ChapterRef(decimal? Number, int? Volume, string Language);
     public record EntryDto(
         int Id, int SeriesId, string SeriesTitle, bool SeriesExists, string FileName, string RelativePath, long Size,
@@ -31,23 +31,23 @@ public class RecycleBinController(MakiDbContext db, RecycleBinService bin, IAppS
         return result.Status switch {
             RecycleBinService.RestoreStatus.Linked => Ok(new { linked = true, chapters = result.ChaptersLinked }),
             RecycleBinService.RestoreStatus.Unlinked => Ok(new { linked = false, chapters = 0 }),
-            RecycleBinService.RestoreStatus.NotFound => this.NotFoundMessage(localizer, "error.recycleBin.notFound"),
-            RecycleBinService.RestoreStatus.FileMissing => this.Gone(localizer, "error.recycleBin.fileMissing"),
-            RecycleBinService.RestoreStatus.TargetExists => this.Conflict(localizer, "error.recycleBin.targetExists"),
-            RecycleBinService.RestoreStatus.TargetInvalid => this.Fail(localizer, "error.recycleBin.targetInvalid"),
-            RecycleBinService.RestoreStatus.CrossVolume => this.Fail(localizer, "error.recycleBin.crossVolume"),
-            _ => this.ServerError(localizer, "error.recycleBin.restoreFailed")
+            RecycleBinService.RestoreStatus.NotFound => NotFoundMsg("error.recycleBin.notFound"),
+            RecycleBinService.RestoreStatus.FileMissing => GoneMsg("error.recycleBin.fileMissing"),
+            RecycleBinService.RestoreStatus.TargetExists => ConflictMsg("error.recycleBin.targetExists"),
+            RecycleBinService.RestoreStatus.TargetInvalid => Fail("error.recycleBin.targetInvalid"),
+            RecycleBinService.RestoreStatus.CrossVolume => Fail("error.recycleBin.crossVolume"),
+            _ => ServerErrorMsg("error.recycleBin.restoreFailed")
         };
     }
 
     [HttpDelete("{id:int}")]
     public async Task<IActionResult> Delete(int id, CancellationToken ct) {
         var entry = await db.RecycleBin.FirstOrDefaultAsync(e => e.Id == id, ct);
-        if (entry is null) return this.NotFoundMessage(localizer, "error.recycleBin.notFound");
+        if (entry is null) return NotFoundMsg("error.recycleBin.notFound");
         return await bin.DeleteAsync(entry, ct) switch {
             RecycleBinService.DeleteStatus.Deleted => NoContent(),
-            RecycleBinService.DeleteStatus.StillMoving => this.Conflict(localizer, "error.recycleBin.stillMoving"),
-            _ => this.ServerError(localizer, "error.recycleBin.deleteFailed")
+            RecycleBinService.DeleteStatus.StillMoving => ConflictMsg("error.recycleBin.stillMoving"),
+            _ => ServerErrorMsg("error.recycleBin.deleteFailed")
         };
     }
 
@@ -59,19 +59,19 @@ public class RecycleBinController(MakiDbContext db, RecycleBinService bin, IAppS
 
     [HttpGet("retention")]
     public async Task<IActionResult> GetRetention(CancellationToken ct) => Ok(new { days = await bin.RetentionDaysAsync(ct) });
-    [Authorize(Policy = Policies.Admin), HttpPut("retention")]
-    public async Task<IActionResult> SetRetention([FromBody] RetentionRequest request, CancellationToken ct) {
+    [AdminOnly, HttpPut("retention")]
+    public async Task<IActionResult> SetRetention(RetentionRequest request, CancellationToken ct) {
         if (request.Days is < 0 or > 365)
-            return this.Fail(localizer, "error.recycleBin.retentionRange", new { min = 0, max = 365 });
-        await settings.SetAsync(SettingKeys.RecycleBinRetentionDays, request.Days.ToString(CultureInfo.InvariantCulture), ct);
+            return Fail("error.recycleBin.retentionRange", new { min = 0, max = 365 });
+        await settings.SetAsync(RecycleBinRetentionDays, request.Days.ToString(Inv), ct);
         return NoContent();
     }
 
-    private static bool Missing(RecycleBinEntry entry) {
+    static bool Missing(RecycleBinEntry entry) {
         try { return RecycleBinService.BinFile(entry) is not { } path || !SameVolumeMove.Occupied(path); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return true; }
     }
 
-    private static string ReasonName(RecycleReason reason) => reason switch {
+    static string ReasonName(RecycleReason reason) => reason switch {
         RecycleReason.RemoveChapter => "removeChapter",
         RecycleReason.SeriesDelete => "seriesDelete",
         RecycleReason.SeriesArchive => "seriesArchive",

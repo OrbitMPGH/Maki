@@ -1,16 +1,17 @@
+import { Hint } from '@/components/ui/Text'
 import { useMemo, useState } from 'react'
 import { Button, Group, Text, ThemeIcon } from '@mantine/core'
-import { IconChecks, IconBan, IconPlus, IconTrash, type Icon } from '../../lib/icons'
+import { IconChecks, IconBan, IconPlus, IconTrash, type Icon } from '@/lib/icons'
 import { Trans, Plural, useLingui } from '@lingui/react/macro'
 import { msg, plural, t as now } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
-import { useRootFolders, type ActivityStats, type RecommendationItem } from '../../api/hooks'
-import { LazyDiscoverDetailModal as DiscoverDetailModal } from '../../components/discover/LazyDiscoverDetailModal'
-import { Panel } from '../../components/ui/Panel'
-import { formatDate } from '../../format'
-import { useLabel } from '../../i18n-context'
+import { useRootFolders, type ActivityStats, type RecommendationItem } from '@/api/hooks'
+import { LazyDiscoverDetailModal as DiscoverDetailModal } from '@/components/discover/LazyDiscoverDetailModal'
+import { Panel } from '@/components/ui/Panel'
+import { formatDate } from '@/format'
+import { useLabel } from '@/i18n-context'
 import { SeriesLink, SeriesThumb } from './SeriesLink'
-import { MetaList } from '../../components/ui/MetaList'
+import { MetaList } from '@/components/ui/MetaList'
 
 const PAGE = 20
 type FeedKind = 'finished' | 'added' | 'removed' | 'dropped'
@@ -96,7 +97,7 @@ export function ActivityFeed({ stats }: { stats: ActivityStats }) {
                 </Text>
                 <Text component="div" size="xs" c="var(--ink-3)"> <MetaList items={[renderLabel(kind.label), e.note]} /> </Text>
               </div>
-              <Text size="xs" c="var(--ink-3)" style={{ flexShrink: 0 }}> {formatDate(e.at)} </Text>
+              <Hint style={{ flexShrink: 0 }}> {formatDate(e.at)} </Hint>
             </Group>
           )
         })}

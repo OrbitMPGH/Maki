@@ -6,9 +6,9 @@ namespace Maki.Core.Quality;
 public static class UpscaleDetector {
     public const int SamplePages = 3;
     public const int TileSize = 512;
-    private const int MinTileSize = 256;
-    private const double MinTileDeviation = 12;
-    private const long MaxPixels = 40_000_000;
+    const int MinTileSize = 256;
+    const double MinTileDeviation = 12;
+    const long MaxPixels = 40_000_000;
     public const double FalloffThreshold = 0.15;
     public const int MinWidth = 1200;
     public const double Native = 1.0;
@@ -17,7 +17,7 @@ public static class UpscaleDetector {
     public static bool Judges(int? medianWidth) => medianWidth is >= MinWidth;
     public static async Task<double?> FactorOfAsync(IEnumerable<byte[]> pages, int? medianWidth, CancellationToken ct = default) {
         if (!Judges(medianWidth)) return null;
-        var falloffs = new List<double>();
+        List<double> falloffs = [];
         foreach (var page in pages)
             if (await AnalyseAsync(page, ct) is { } falloff) falloffs.Add(falloff);
         return Combine(falloffs, medianWidth);
@@ -31,7 +31,7 @@ public static class UpscaleDetector {
     public static Task<double?> AnalyseAsync(byte[] page, CancellationToken ct = default) => AnalyseAsync(page.AsMemory(), ct);
     internal static Task<double?> AnalyseAsync(ReadOnlyMemory<byte> page, CancellationToken ct = default) {
         if (ImageCodec.TryShape(page.Span) is not { } shape || (long)shape.Width * shape.Height > MaxPixels ||
-            Math.Min(shape.Width, shape.Height) < MinTileSize)
+            Min(shape.Width, shape.Height) < MinTileSize)
             return Task.FromResult<double?>(null);
         return AnalyseCoreAsync(
             shape.Width, shape.Height,
@@ -56,18 +56,18 @@ public static class UpscaleDetector {
         }
         ImageHeader header;
         try {
-            // Also guarantees ImageCodec's static constructor has locked down libvips loaders and disabled its cache.
+
             header = ImageCodec.IdentifyFile(path);
         } catch (VipsException) { return null; }
         if (header.Format == ImageFormat.Bmp || (long)header.Width * header.Height > MaxPixels ||
-            Math.Min(header.Width, header.Height) < MinTileSize)
+            Min(header.Width, header.Height) < MinTileSize)
             return null;
         return await AnalyseCoreAsync(
             header.Width, header.Height,
             () => VipsImage.NewFromFile(path, access: Enums.Access.Sequential, failOn: Enums.FailOn.None), ct);
     }
 
-    private static async Task<double?> AnalyseCoreAsync(int width, int height, Func<VipsImage> open, CancellationToken ct) {
+    static async Task<double?> AnalyseCoreAsync(int width, int height, Func<VipsImage> open, CancellationToken ct) {
         var floats = Floats;
         float[]? tile = null;
         try {
@@ -83,9 +83,9 @@ public static class UpscaleDetector {
         } finally { if (tile is not null) floats.Return(tile); }
     }
 
-    private sealed unsafe class NativeFileBuffer : MemoryManager<byte> {
-        private byte* _ptr;
-        private readonly int _length;
+    sealed unsafe class NativeFileBuffer : MemoryManager<byte> {
+        byte* _ptr;
+        readonly int _length;
         public NativeFileBuffer(int length) {
             _ptr = (byte*)NativeMemory.Alloc((nuint)length);
             _length = length;
@@ -102,21 +102,21 @@ public static class UpscaleDetector {
     }
 
     internal static readonly AsyncLocal<Action?> AfterTileForTest = new();
-    private static volatile ArrayPool<float> _floats = NewFloats();
-    private static volatile ArrayPool<double> _doubles = NewDoubles();
-    private static ArrayPool<float> Floats => _floats;
-    private static ArrayPool<double> Doubles => _doubles;
-    private static ArrayPool<float> NewFloats() => ArrayPool<float>.Create(TileSize * TileSize, 2);
-    private static ArrayPool<double> NewDoubles() => ArrayPool<double>.Create(TileSize * TileSize, 4);
+    static volatile ArrayPool<float> _floats = NewFloats();
+    static volatile ArrayPool<double> _doubles = NewDoubles();
+    static ArrayPool<float> Floats => _floats;
+    static ArrayPool<double> Doubles => _doubles;
+    static ArrayPool<float> NewFloats() => ArrayPool<float>.Create(TileSize * TileSize, 2);
+    static ArrayPool<double> NewDoubles() => ArrayPool<double>.Create(TileSize * TileSize, 4);
     public static void ResetPools() {
         _floats = NewFloats();
         _doubles = NewDoubles();
     }
 
-    private const int MinSequentialBandGap = 256;
-    private static unsafe (float[]? Tile, int Size) BusiestTile(VipsImage loaded, ArrayPool<float> floats) {
+    const int MinSequentialBandGap = 256;
+    static unsafe (float[]? Tile, int Size) BusiestTile(VipsImage loaded, ArrayPool<float> floats) {
         var size = TileSize;
-        while (size > Math.Min(loaded.Width, loaded.Height)) size /= 2;
+        while (size > Min(loaded.Width, loaded.Height)) size /= 2;
         if (size < MinTileSize) return (null, 0);
         using var flat = loaded.HasAlpha() ? loaded.Flatten(background: [255, 255, 255]) : loaded.Copy();
         using var grey = flat.Bands >= 3 ? flat.Colourspace(Enums.Interpretation.Bw) : flat.Copy();
@@ -164,7 +164,7 @@ public static class UpscaleDetector {
         } finally { NativeMemory.Free(bandBuf); }
     }
 
-    private static unsafe void CopyStrip(VipsImage luma, int left, int top, int width, int rows, byte* dst) {
+    static unsafe void CopyStrip(VipsImage luma, int left, int top, int width, int rows, byte* dst) {
         using var strip = luma.Crop(left, top, width, rows);
         var ptr = strip.WriteToMemory(out var length);
         try {
@@ -174,7 +174,7 @@ public static class UpscaleDetector {
         } finally { if (ptr != IntPtr.Zero) global::NetVips.NetVips.Free(ptr); }
     }
 
-    private static unsafe (long Sum, long Sum2) TileStats(byte* bandBuf, int bandWidth, int relX, int size) {
+    static unsafe (long Sum, long Sum2) TileStats(byte* bandBuf, int bandWidth, int relX, int size) {
         long sum = 0;
         long sum2 = 0;
         for (var y = 0; y < size; y++) {
@@ -192,14 +192,14 @@ public static class UpscaleDetector {
         return (sum, sum2);
     }
 
-    private static double StandardDeviation(long sum, long sum2, int count) {
+    static double StandardDeviation(long sum, long sum2, int count) {
         if (count <= 1) return 0;
         double vals = count;
-        var s2 = Math.Abs(sum2 - (double)sum * sum / vals);
-        return Math.Sqrt(s2 / (vals - 1));
+        var s2 = Abs(sum2 - (double)sum * sum / vals);
+        return Sqrt(s2 / (vals - 1));
     }
 
-    private static unsafe void FillTile(byte* bandBuf, int bandWidth, int relX, int size, double mean, float[] tile) {
+    static unsafe void FillTile(byte* bandBuf, int bandWidth, int relX, int size, double mean, float[] tile) {
         var dst = 0;
         for (var y = 0; y < size; y++) {
             var row = bandBuf + (long)y * bandWidth + relX;
@@ -217,10 +217,10 @@ public static class UpscaleDetector {
         }
     }
 
-    private static double[] RadialSpectrum(float[] tile, int n, double[] re, double[] im) {
+    static double[] RadialSpectrum(float[] tile, int n, double[] re, double[] im) {
         Array.Clear(im, 0, n * n);
         var window = new double[n];
-        for (var i = 0; i < n; i++) window[i] = 0.5 - 0.5 * Math.Cos(2 * Math.PI * i / (n - 1));
+        for (var i = 0; i < n; i++) window[i] = 0.5 - 0.5 * Cos(2 * Math.PI * i / (n - 1));
         for (var y = 0; y < n; y++)
         for (var x = 0; x < n; x++) re[y * n + x] = tile[y * n + x] * window[x] * window[y];
         Fft.Transform2D(re, im, n);
@@ -231,10 +231,10 @@ public static class UpscaleDetector {
             var fy = y < half ? y : y - n;
             for (var x = 0; x < n; x++) {
                 var fx = x < half ? x : x - n;
-                var r = (int)Math.Sqrt(fx * fx + fy * fy);
+                var r = (int)Sqrt(fx * fx + fy * fy);
                 if (r > half) continue;
                 var i = y * n + x;
-                sums[r] += Math.Sqrt(re[i] * re[i] + im[i] * im[i]);
+                sums[r] += Sqrt(re[i] * re[i] + im[i] * im[i]);
                 counts[r]++;
             }
         }
@@ -249,15 +249,15 @@ public static class UpscaleDetector {
         return below > 1e-9 ? above / below : 0;
     }
 
-    private static double Mean(double[] values, int from, int to) {
-        to = Math.Min(to, values.Length);
+    static double Mean(double[] values, int from, int to) {
+        to = Min(to, values.Length);
         if (to <= from) return 0;
         double sum = 0;
         for (var i = from; i < to; i++) sum += values[i];
         return sum / (to - from);
     }
 
-    private static double Median(IEnumerable<double> values) {
+    static double Median(IEnumerable<double> values) {
         var sorted = values.Order().ToList();
         var mid = sorted.Count / 2;
         return sorted.Count % 2 == 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
@@ -301,8 +301,8 @@ internal static class Fft {
         }
         for (var len = 2; len <= n; len <<= 1) {
             var angle = -2 * Math.PI / len;
-            var stepRe = Math.Cos(angle);
-            var stepIm = Math.Sin(angle);
+            var stepRe = Cos(angle);
+            var stepIm = Sin(angle);
             for (var start = 0; start < n; start += len) {
                 double wRe = 1, wIm = 0;
                 for (var k = 0; k < len / 2; k++) {

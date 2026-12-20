@@ -1,4 +1,5 @@
-using Microsoft.AspNetCore.Authorization; using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
 namespace Maki.Api.Startup.Tests;
 [ApiController]
 [AllowAnonymous]
@@ -19,8 +20,12 @@ public sealed class UnhandledExceptionTests : IDisposable {
     private readonly string _configDir;
     private readonly string? _previousConfigDir;
     public UnhandledExceptionTests() {
-        _configDir = Path.Combine(Path.GetTempPath(), "maki-unhandled-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(_configDir); TestMigrations.WriteHeadDatabaseFile(Path.Combine(_configDir, "maki.db"));
-        _previousConfigDir = Environment.GetEnvironmentVariable("MAKI_CONFIG_DIR"); Environment.SetEnvironmentVariable("MAKI_CONFIG_DIR", _configDir); UnhandledExceptionProbeController.Started = new TaskCompletionSource();
+        _configDir = Combine(GetTempPath(), "maki-unhandled-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(_configDir);
+        TestMigrations.WriteHeadDatabaseFile(Combine(_configDir, "maki.db"));
+        _previousConfigDir = Environment.GetEnvironmentVariable("MAKI_CONFIG_DIR");
+        Environment.SetEnvironmentVariable("MAKI_CONFIG_DIR", _configDir);
+        UnhandledExceptionProbeController.Started = new TaskCompletionSource();
     }
     public void Dispose() {
         Environment.SetEnvironmentVariable("MAKI_CONFIG_DIR", _previousConfigDir);
@@ -28,50 +33,71 @@ public sealed class UnhandledExceptionTests : IDisposable {
         GC.SuppressFinalize(this);
     }
     private static WebApplicationFactory<Program> Host() => ConfigDirCollection.CreateQuietFactory(s => s.AddControllers().AddApplicationPart(typeof(UnhandledExceptionProbeController).Assembly));
-    private string[] LogLines() => Directory.GetFiles(Path.Combine(_configDir, "logs"), "*.log").SelectMany(path => { using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete); using var reader = new StreamReader(stream); return reader.ReadToEnd().Split('\n', StringSplitOptions.RemoveEmptyEntries); })
+    private string[] LogLines() => Directory.GetFiles(Combine(_configDir, "logs"), "*.log").SelectMany(path => { using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete); using var reader = new StreamReader(stream); return reader.ReadToEnd().Split('\n', StringSplitOptions.RemoveEmptyEntries); })
             .ToArray();
     [Fact] public async Task A_throwing_endpoint_answers_500_with_the_keyed_body_and_logs_the_exception_once() {
         using var factory = Host();
         using var client = factory.CreateClient();
-        var response = await client.GetAsync("/test-unhandled/throw"); Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+        var response = await client.GetAsync("/test-unhandled/throw");
+        Equal(InternalServerError, response.StatusCode);
         using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-        Assert.Equal("error.server.unexpected", body.RootElement.GetProperty("code").GetString()); Assert.Equal("Something went wrong on the server. Details are in the server log.", body.RootElement.GetProperty("error").GetString());
-        Assert.True(response.Headers.Contains("X-Content-Type-Options")); var lines = LogLines(); Assert.Single(lines, l => l.Contains("Unhandled exception in GET /test-unhandled/throw"));
-        Assert.Single(lines, l => l.Contains("probe-marker-7f3a"));
+        Equal("error.server.unexpected", body.RootElement.GetProperty("code").GetString());
+        Equal("Something went wrong on the server. Details are in the server log.", body.RootElement.GetProperty("error").GetString());
+        True(response.Headers.Contains("X-Content-Type-Options"));
+        var lines = LogLines();
+        Single(lines, l => l.Contains("Unhandled exception in GET /test-unhandled/throw"));
+        Single(lines, l => l.Contains("probe-marker-7f3a"));
     }
     [Fact] public async Task A_client_error_from_kestrel_keeps_its_status_and_logs_no_error() {
         using var factory = Host();
         using var client = factory.CreateClient();
         using var content = new StringContent(new string('a', 200_000));
-        var response = await client.PostAsync("/test-unhandled/reject", content); Assert.Equal(HttpStatusCode.RequestEntityTooLarge, response.StatusCode); Assert.Empty(await response.Content.ReadAsStringAsync()); var lines = LogLines();
-        Assert.DoesNotContain(lines, l => l.Contains("[ERR]") && l.Contains("Request body too large")); Assert.DoesNotContain(lines, l => l.Contains("BadHttpRequestException"));
+        var response = await client.PostAsync("/test-unhandled/reject", content);
+        Equal(HttpStatusCode.RequestEntityTooLarge, response.StatusCode);
+        Empty(await response.Content.ReadAsStringAsync());
+        var lines = LogLines();
+        DoesNotContain(lines, l => l.Contains("[ERR]") && l.Contains("Request body too large"));
+        DoesNotContain(lines, l => l.Contains("BadHttpRequestException"));
     }
     [Fact] public async Task A_minimal_api_endpoint_is_covered_too() {
         var armed = false;
         using var factory = ConfigDirCollection.CreateQuietFactory(s => s.Replace(ServiceDescriptor.Scoped<MakiDbContext>(sp => armed && sp.GetService<IHttpContextAccessor>()?.HttpContext is not null ? throw new InvalidOperationException("probe-marker-minimal") : (MakiDbContext)ActivatorUtilities.CreateInstance(sp, typeof(MakiDbContext)))));
         using var client = factory.CreateClient();
-        armed = true; var response = await client.GetAsync("/initialize.json"); Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+        armed = true;
+        var response = await client.GetAsync("/initialize.json");
+        Equal(InternalServerError, response.StatusCode);
         using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-        Assert.Equal("error.server.unexpected", body.RootElement.GetProperty("code").GetString()); Assert.False(string.IsNullOrEmpty(body.RootElement.GetProperty("error").GetString()));
-        Assert.Single(LogLines(), l => l.Contains("probe-marker-minimal"));
+        Equal("error.server.unexpected", body.RootElement.GetProperty("code").GetString());
+        False(string.IsNullOrEmpty(body.RootElement.GetProperty("error").GetString()));
+        Single(LogLines(), l => l.Contains("probe-marker-minimal"));
     }
     [Fact] public async Task A_500_behind_require_https_still_carries_strict_transport_security() {
         using (var conn = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={Path.Combine(_configDir, "maki.db")};Pooling=False")) {
             conn.Open();
             using var cmd = conn.CreateCommand();
-            cmd.CommandText = """INSERT INTO "AppConfig" ("Key", "Value") VALUES ($key, 'true')"""; cmd.Parameters.AddWithValue("$key", SettingKeys.AuthRequireHttps); cmd.ExecuteNonQuery();
+            cmd.CommandText = """INSERT INTO "AppConfig" ("Key", "Value") VALUES ($key, 'true')""";
+            cmd.Parameters.AddWithValue("$key", SettingKeys.AuthRequireHttps);
+            cmd.ExecuteNonQuery();
         }
         using var factory = Host();
         using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://maki.example"), });
-        var ok = await client.GetAsync("/test-unhandled/ok"); Assert.True(ok.Headers.Contains("Strict-Transport-Security"), "ok"); var response = await client.GetAsync("/test-unhandled/throw");
-        Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode); Assert.True(response.Headers.Contains("Strict-Transport-Security"));
+        var ok = await client.GetAsync("/test-unhandled/ok");
+        True(ok.Headers.Contains("Strict-Transport-Security"), "ok");
+        var response = await client.GetAsync("/test-unhandled/throw");
+        Equal(InternalServerError, response.StatusCode);
+        True(response.Headers.Contains("Strict-Transport-Security"));
     }
     [Fact] public async Task A_cancelled_request_is_not_logged_as_an_error() {
         using var factory = Host();
         using var client = factory.CreateClient();
         using var cts = new CancellationTokenSource();
-        var pending = client.GetAsync("/test-unhandled/wait", cts.Token); await UnhandledExceptionProbeController.Started.Task.WaitAsync(TimeSpan.FromSeconds(10)); await cts.CancelAsync();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => pending); await Task.Delay(50); var lines = LogLines(); Assert.DoesNotContain(lines, l => l.Contains("Unhandled exception"));
-        Assert.DoesNotContain(lines, l => l.Contains("[ERR]") && l.Contains("OperationCanceledException"));
+        var pending = client.GetAsync("/test-unhandled/wait", cts.Token);
+        await UnhandledExceptionProbeController.Started.Task.WaitAsync(Secs(10));
+        await cts.CancelAsync();
+        await ThrowsAnyAsync<OperationCanceledException>(() => pending);
+        await Task.Delay(50);
+        var lines = LogLines();
+        DoesNotContain(lines, l => l.Contains("Unhandled exception"));
+        DoesNotContain(lines, l => l.Contains("[ERR]") && l.Contains("OperationCanceledException"));
     }
 }

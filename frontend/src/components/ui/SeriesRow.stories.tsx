@@ -1,7 +1,5 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, waitFor } from 'storybook/test'
-import { librarySeries } from '../../../.storybook/mocks/library'
-import { calledWith, clickRole, noText, seeRoles, seeText, textPlay } from '../../../.storybook/storyHelpers'
+import { librarySeries } from '@sb/mocks/library'
+import { calledWith, clickRole, expect, fn, noText, seeRoles, seeText, textPlay, wf, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { SeriesRow } from './SeriesRow'
 
 const byId = (id: number) => librarySeries.find((s) => s.id === id) ?? librarySeries[0]
@@ -14,7 +12,7 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 export const BehindAndQueued: Story = {
-  play: async ({ canvas }) => { await waitFor(() => expect(canvas.getByRole('link')).toHaveAttribute('href', '/series/1')); await seeText(canvas, '140/142', 'Queued 2') },
+  play: async ({ canvas }) => { await wf(() => expect(canvas.getByRole('link')).toHaveAttribute('href', '/series/1')); await seeText(canvas, '140/142', 'Queued 2') },
 }
 export const NewChapters: Story = {
   args: { series: { ...byId(1), newChapterCount: 2 } },
@@ -23,13 +21,13 @@ export const NewChapters: Story = {
 export const NothingNew: Story = {
   args: { series: { ...byId(1), newChapterCount: 0 } }, play: async ({ canvas }) => { await seeText(canvas, '140/142'); await noText(canvas, /new$/) },
 }
-export const Completed: Story = row(10, textPlay('48/48', 'Read'))
-export const Downloading: Story = row(3, textPlay('Downloading 3'))
+export const Completed = row(10, textPlay('48/48', 'Read'))
+export const Downloading = row(3, textPlay('Downloading 3'))
 export const MutedAndUnmonitored: Story = { args: { series: { ...byId(6), monitored: false } }, play: async ({ canvas }) => seeRoles(canvas, 'img', 'Notifications muted', 'Not monitored') }
-export const NeverRead: Story = row(8)
+export const NeverRead = row(8)
 export const NoReadTracking: Story = { args: { readTracking: false }, play: async ({ canvasElement }) => { await expect(canvasElement.querySelector('.cover-ring')).toBeNull() } }
-export const ImportWithoutMetadata: Story = row(13, textPlay('9/9'))
-export const LongTitle: Story = row(14)
+export const ImportWithoutMetadata = row(13, textPlay('9/9'))
+export const LongTitle = row(14)
 export const Compact: Story = { args: { density: 'compact' } }
 export const Comfortable: Story = { args: { density: 'comfortable' } }
 export const SelectMode: Story = {
@@ -39,5 +37,5 @@ export const Selected: Story = { args: { selectMode: true, selected: true } }
 export const SavedOffline: Story = { args: { offline: 'saved' }, play: textPlay('Saved on this device') }
 export const UnavailableOffline: Story = {
   args: { offline: 'unavailable' },
-  play: async ({ canvas }) => { await seeText(canvas, 'Not available offline'); await waitFor(() => expect(canvas.getByRole('link')).toHaveAttribute('data-offline', 'unavailable')) },
+  play: async ({ canvas }) => { await seeText(canvas, 'Not available offline'); await wf(() => expect(canvas.getByRole('link')).toHaveAttribute('data-offline', 'unavailable')) },
 }

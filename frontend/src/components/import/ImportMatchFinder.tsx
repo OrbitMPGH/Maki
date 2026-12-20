@@ -1,13 +1,15 @@
+import { onVal } from '@/lib/events'
+import { Hint, DefBtn } from '@/components/ui/Text'
 import { useState } from 'react'
 import { Button, Divider, Group, ScrollArea, Text, TextInput, UnstyledButton } from '@mantine/core'
 import { useDebouncedValue } from '@mantine/hooks'
 import { useMutation } from '@tanstack/react-query'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
-import { api } from '../../api/client'
-import { errorText } from '../../api/errorText'
-import { useMetadataSearch } from '../../api/hooks'
-import type { MetadataSearchResult } from '../../api/types'
-import { IconChevronRight } from '../../lib/icons'
+import { api } from '@/api/client'
+import { errorText } from '@/api/errorText'
+import { useMetadataSearch } from '@/api/hooks'
+import type { MetadataSearchResult } from '@/api/types'
+import { IconChevronRight } from '@/lib/icons'
 import { EmptyState } from '../ui/EmptyState'
 import { ListError, SkeletonRows, listState } from '../ui/ListState'
 import { ModalFooter } from '../ui/ModalShell'
@@ -34,7 +36,7 @@ export function ImportMatchFinder({ name, initialQuery, onPick, onClose, allowPa
   return (
     <FormModal opened onClose={onClose} size={MODAL_SIZE.default} title={t`Find a match for ${folderName}`}>
       <TextInput
-          label={t`Search by title`} value={query} onChange={(e) => setQuery(e.currentTarget.value)}
+          label={t`Search by title`} value={query} onChange={onVal(setQuery)}
           rightSection={search.isFetching ? <StatusDot tone="info" live aria-hidden /> : null} data-autofocus
         />
         {phase === 'pending' && (<div className="delayed-fallback" aria-busy> <SkeletonRows rows={3} height={48} gap={4} /> </div>)}
@@ -47,8 +49,8 @@ export function ImportMatchFinder({ name, initialQuery, onPick, onClose, allowPa
               {results.map((r) => (
                 <UnstyledButton key={r.providerId} onClick={() => onPick(r)} disabled={picking} className="modal-list-row">
                   <Thumb src={r.coverUrl} size="sm" />
-                  <div style={{ minWidth: 0, flex: 1 }}><Text size="sm" fw={600} lineClamp={1}> {r.title} </Text>{r.year && (<Text size="xs" c="var(--ink-3)"> {r.year} </Text>)}</div>
-                  <IconChevronRight size={16} color="var(--ink-4)" aria-hidden />
+                  <div style={{ minWidth: 0, flex: 1 }}><Text size="sm" fw={600} lineClamp={1}> {r.title} </Text>{r.year && (<Hint> {r.year} </Hint>)}</div>
+                  <IconChevronRight color="var(--ink-4)" aria-hidden />
                 </UnstyledButton>
               ))}
             </div>
@@ -73,7 +75,7 @@ export function ImportMatchFinder({ name, initialQuery, onPick, onClose, allowPa
             </form>
           </>
         )}
-        <ModalFooter status={<Plural value={results.length} one="# result" other="# results" />}><Button variant="default" onClick={onClose}><Trans>Cancel</Trans></Button></ModalFooter>
+        <ModalFooter status={<Plural value={results.length} one="# result" other="# results" />}><DefBtn onClick={onClose}><Trans>Cancel</Trans></DefBtn></ModalFooter>
     </FormModal>
   )
 }

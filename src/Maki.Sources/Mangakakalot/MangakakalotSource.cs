@@ -1,162 +1,95 @@
 namespace Maki.Sources.Mangakakalot;
 
-public class MangakakalotSource(IHtmlFetcher htmlFetcher) : ISource {
-    private readonly IHtmlFetcher _fetcher = htmlFetcher.For("mangakakalot");
-    private static readonly HtmlParser Parser = new();
-    public string Name => "mangakakalot";
-    public string DisplayName => "MangaKakalot";
-    public bool ReleaseDatesAreReliable => false;
-    public string BaseUrl => "https://www.mangakakalot.gg";
-    public SourceCapabilities Capabilities => SourceCapabilities.NeedsFlareSolverr;
-    public SourceContent Content => SourceContent.Manga | SourceContent.Manhwa;
-    public IReadOnlyList<string> CoverHosts => ["2xstorage.com"];
-    private const int ChapterPageSize = 100;
-    private const int MaxChapterPages = 100;
-    public string? ResolveSeriesIdFromUrl(Uri url) => SourceUrl.PathTail(url, BaseUrl, "/manga/", firstSegmentOnly: true);
-    // ── Search ────────────────────────────────────────────────────────
+public class MangakakalotSource(IHtmlFetcher htmlFetcher) : FetcherSourceBase(htmlFetcher, "mangakakalot") {
+    const int ChapterPageSize = 100, MaxChapterPages = 100;
+
+    public override string Name => "mangakakalot";
+    public override string DisplayName => "MangaKakalot";
+    public override bool ReleaseDatesAreReliable => false;
+    public override string BaseUrl => "https://www.mangakakalot.gg";
+    public override SourceCapabilities Capabilities => SourceCapabilities.NeedsFlareSolverr;
+    public override SourceContent Content => SourceContent.Manga | SourceContent.Manhwa;
+    public override IReadOnlyList<string> CoverHosts => ["2xstorage.com"];
+
+    public override string? ResolveSeriesIdFromUrl(Uri url) => PathTail(url, "/manga/", true);
     internal static string SearchKeyword(string title) => UrlText.Slugify(title, '_');
-    public async Task<IReadOnlyList<SourceSeriesResult>> SearchAsync(string title, CancellationToken ct = default) {
+
+    public override async Task<IReadOnlyList<SourceSeriesResult>> SearchAsync(string title, CancellationToken ct = default) {
         var keyword = SearchKeyword(title);
         if (keyword.Length == 0) return [];
-        // The site also has /home/search/json?searchword=, which returns the same hits as a compact
-        // JSON array — but only to a request carrying XMLHttpRequest and form-urlencoded Content-Type
-        // headers, and only when Cloudflare lets it through, which it does inconsistently. Neither
-        // condition survives the FlareSolverr fallback (it fetches with its own browser's headers and
-        // would hand back HTML where JSON was parsed), so the plain page is read instead: one shape,
-        // whichever way the fetch went.
-        var html = await _fetcher.GetHtmlAsync($"{BaseUrl}/search/story/{keyword}", ct);
-        var doc = await Parser.ParseDocumentAsync(html, ct);
-        var results = new List<SourceSeriesResult>();
-        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var doc = await GetHtmlAsync($"{BaseUrl}/search/story/{keyword}", ct);
+        List<SourceSeriesResult> results = [];
+        var seen = new HashSet<string>(Ord);
         foreach (var item in doc.QuerySelectorAll(".panel_story_list .story_item")) {
             var link = item.QuerySelector("h3.story_name a");
-            var href = link?.GetAttribute("href");
-            if (link is null || string.IsNullOrEmpty(href)) continue;
-            var seriesId = SeriesIdFromHref(href);
-            if (seriesId is null || !seen.Add(seriesId)) continue;
-            // The thumbnail img carries an unterminated alt attribute, which swallows the class and
-            // sizing attributes that follow it — src comes first, so it survives; nothing after does.
-            var cover = item.QuerySelector("img")?.GetAttribute("src");
-            results.Add(new SourceSeriesResult(seriesId, link.TextContent.Trim(), $"{BaseUrl}/manga/{seriesId}", cover));
+            if (link.Href() is not { } href || SeriesIdFromHref(href) is not { } id || !seen.Add(id)) continue;
+            results.Add(new SourceSeriesResult(id, link.Text() ?? id, $"{BaseUrl}/manga/{id}", item.AttrOf("img", "src")));
         }
         return results;
     }
 
-    // ── Series detail ─────────────────────────────────────────────────
-    public async Task<SourceSeriesDetail> GetSeriesAsync(string sourceSeriesId, CancellationToken ct = default) {
+    public override async Task<SourceSeriesDetail> GetSeriesAsync(string sourceSeriesId, CancellationToken ct = default) {
         var seriesId = NormalizeSeriesId(sourceSeriesId);
-        var html = await _fetcher.GetHtmlAsync($"{BaseUrl}/manga/{seriesId}", ct);
-        var doc = await Parser.ParseDocumentAsync(html, ct);
-        var title = doc.QuerySelector("ul.manga-info-text h1")?.TextContent.Trim();
-        var cover = doc.QuerySelector(".manga-info-pic img")?.GetAttribute("src");
-        // The info list is unlabelled <li>s ("Status : Ongoing", "Author(s) : …"), so the field is
-        // found by its prefix rather than by a class.
+        var doc = await GetHtmlAsync($"{BaseUrl}/manga/{seriesId}", ct);
         var statusText = doc.QuerySelectorAll("ul.manga-info-text li").Select(li => li.TextContent.Trim())
-            .FirstOrDefault(t => t.StartsWith("Status", StringComparison.OrdinalIgnoreCase));
+            .FirstOrDefault(t => t.StartsWith("Status", OrdinalIgnoreCase));
         var status = statusText switch {
-            not null when statusText.Contains("Ongoing", StringComparison.OrdinalIgnoreCase) => "Ongoing",
-            not null when statusText.Contains("Completed", StringComparison.OrdinalIgnoreCase) => "Completed",
+            not null when statusText.Contains("Ongoing", OrdinalIgnoreCase) => "Ongoing",
+            not null when statusText.Contains("Completed", OrdinalIgnoreCase) => "Completed",
             _ => null
         };
-        return new SourceSeriesDetail(
-            seriesId, string.IsNullOrEmpty(title) ? seriesId : title, $"{BaseUrl}/manga/{seriesId}", cover, Description(doc),
-            status);
+        return new SourceSeriesDetail(seriesId, doc.TextOf("ul.manga-info-text h1") ?? seriesId,
+            $"{BaseUrl}/manga/{seriesId}", doc.AttrOf(".manga-info-pic img", "src"), Description(doc), status);
     }
 
-    private static string? Description(AngleSharp.Dom.IDocument doc) {
+    static string? Description(IDocument doc) {
         var box = doc.QuerySelector("#contentBox");
         if (box is null) return null;
-        foreach (var heading in box.QuerySelectorAll("h2")) heading.Remove();
-        var lines = box.TextContent.Replace("​", "").Split('\n').Select(line => line.Trim())
-            .Where(line => line.Length > 0 && !line.StartsWith('+'));
-        var description = string.Join("\n", lines).Trim();
-        return description.Length == 0 ? null : description;
+        foreach (var h in box.QuerySelectorAll("h2")) h.Remove();
+        var desc = string.Join("\n", box.TextContent.Replace("\u200B", "").Split('\n').Select(l => l.Trim())
+            .Where(l => l.Length > 0 && !l.StartsWith('+'))).Trim();
+        return desc.Length == 0 ? null : desc;
     }
 
-    // ── Chapters ──────────────────────────────────────────────────────
-    public async Task<IReadOnlyList<SourceChapter>> ListChaptersAsync(string sourceSeriesId, string? languageFilter = null, CancellationToken ct = default) {
+    public override async Task<IReadOnlyList<SourceChapter>> ListChaptersAsync(string sourceSeriesId, string? languageFilter = null, CancellationToken ct = default) {
         var seriesId = NormalizeSeriesId(sourceSeriesId);
-        var chapters = new List<SourceChapter>();
-        var seen = new HashSet<string>(StringComparer.Ordinal);
+        List<SourceChapter> chapters = [];
+        var seen = new HashSet<string>(Ord);
         for (var page = 0; page < MaxChapterPages; page++) {
-            var offset = page * ChapterPageSize;
-            var url = $"{BaseUrl}/api/manga/{seriesId}/chapters?offset={offset}&limit={ChapterPageSize}";
-            var body = await PreUnwrap.UnwrapAsync(await _fetcher.GetHtmlAsync(url, ct), url, ct);
-            using var json = JsonDocument.Parse(body);
-            if (!json.RootElement.TryGetProperty("data", out var data)) break;
-            var parsedOnPage = 0;
-            var newOnPage = 0;
-            if (data.TryGetProperty("chapters", out var list) && list.ValueKind == JsonValueKind.Array)
-                foreach (var entry in list.EnumerateArray()) {
-                    var chapter = ToChapter(seriesId, entry);
-                    if (chapter is not null) {
-                        chapters.Add(chapter);
-                        parsedOnPage++;
-                        if (seen.Add(chapter.SourceChapterId)) newOnPage++;
-                    }
-                }
-            if (parsedOnPage > 0 && newOnPage == 0) break;
-            var hasMore = data.TryGetProperty("pagination", out var pagination)
-                          && pagination.TryGetProperty("has_more", out var more)
-                          && more.ValueKind == JsonValueKind.True;
-            if (!hasMore) break;
+            var root = await GetJsonAsync($"{BaseUrl}/api/manga/{seriesId}/chapters?offset={page * ChapterPageSize}&limit={ChapterPageSize}", ct);
+            if (root.Obj("data") is not { } data) break;
+            int parsed = 0, added = 0;
+            foreach (var entry in data.Items("chapters")) {
+                if (entry.Str("chapter_slug") is not { Length: > 0 } slug) continue;
+                var label = entry.Str("chapter_name");
+                var p = ChapterNumberParser.Parse(label);
+                var number = entry.Dec("chapter_num") ?? p.Number;
+                var chTitle = number is null ? label : null;
+                number ??= ChapterNumberParser.FromSlug(slug);
+                chapters.Add(MakeChapter(seriesId, slug, label, number, p.Volume, chTitle,
+                    releaseDate: entry.Date("updated_at"), url: $"{BaseUrl}/manga/{seriesId}/{slug}"));
+                parsed++;
+                if (seen.Add(slug)) added++;
+            }
+            if ((parsed > 0 && added == 0) || data.Obj("pagination")?.Bool("has_more") != true) break;
         }
-        // The API lists newest first.
-        return SourceChapterList.Normalize(chapters);
+        return Normalize(chapters);
     }
 
-    private SourceChapter? ToChapter(string seriesId, JsonElement entry) {
-        var slug = entry.TryGetProperty("chapter_slug", out var s) ? s.GetString() : null;
-        if (string.IsNullOrEmpty(slug)) return null;
-        var label = entry.TryGetProperty("chapter_name", out var n) ? n.GetString() : null;
-        var parsed = ChapterNumberParser.Parse(label);
-        // chapter_num is authoritative when present (it survives titles the parser can't read);
-        // it is a JSON number and can be fractional for .5 chapters.
-        decimal? number = entry.TryGetProperty("chapter_num", out var num) && num.ValueKind == JsonValueKind.Number
-            ? num.GetDecimal()
-            : parsed.Number;
-        DateTime? releaseDate = entry.TryGetProperty("updated_at", out var updated) && updated.ValueKind == JsonValueKind.String
-                                && DateTime.TryParse(
-                                    updated.GetString(), CultureInfo.InvariantCulture,
-                                    DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var d)
-            ? d
-            : null;
-        // A null Number is deduped by title downstream (ChapterIdentity), so it must never carry
-        // a null Title too, or two different specials read as one chapter.
-        var chapterTitle = number is null ? label : null;
-        number ??= ChapterNumberParser.FromSlug(slug);
-        return new SourceChapter(
-            Name, seriesId, slug, label, number, parsed.Volume, chapterTitle, Language: "en", releaseDate,
-            Url: $"{BaseUrl}/manga/{seriesId}/{slug}");
+    public override async Task<ChapterPages> GetPagesAsync(SourceChapter chapter, CancellationToken ct = default) {
+        var doc = await GetHtmlAsync($"{BaseUrl}/manga/{NormalizeSeriesId(chapter.SourceSeriesId)}/{chapter.SourceChapterId}", ct);
+        return PagesOrThrow(doc.QuerySelectorAll(".container-chapter-reader img").Select(i => i.Src()).OfType<string>(), chapter.SourceChapterId);
     }
 
-    // ── Page images ───────────────────────────────────────────────────
-    public async Task<ChapterPages> GetPagesAsync(SourceChapter chapter, CancellationToken ct = default) {
-        var seriesId = NormalizeSeriesId(chapter.SourceSeriesId);
-        var html = await _fetcher.GetHtmlAsync($"{BaseUrl}/manga/{seriesId}/{chapter.SourceChapterId}", ct);
-        var doc = await Parser.ParseDocumentAsync(html, ct);
-        // The CDN 403s a request with no Referer, so the header rides along to the downloader.
-        var headers = new Dictionary<string, string> { ["Referer"] = $"{BaseUrl}/" };
-        var pages = doc.QuerySelectorAll(".container-chapter-reader img").Select(img => img.GetAttribute("src"))
-            .Where(src => !string.IsNullOrEmpty(src))
-            .Select(src => new PageRequest(src!, headers))
-            .ToList();
-        if (pages.Count == 0)
-            throw new InvalidOperationException($"No page images found for Mangakakalot chapter {chapter.SourceChapterId}");
-        return new ChapterPages(pages);
-    }
+    static string NormalizeSeriesId(string id) =>
+        id.StartsWith("http", OrdinalIgnoreCase) && Uri.TryCreate(id, UriKind.Absolute, out var uri)
+            ? SeriesIdFromHref(uri.AbsolutePath) ?? id : id.Trim('/');
 
-    private static string NormalizeSeriesId(string id) {
-        if (!id.StartsWith("http", StringComparison.OrdinalIgnoreCase)) return id.Trim('/');
-        return Uri.TryCreate(id, UriKind.Absolute, out var uri) ? SeriesIdFromHref(uri.AbsolutePath) ?? id : id;
-    }
-
-    private static string? SeriesIdFromHref(string href) {
+    static string? SeriesIdFromHref(string href) {
         var path = Uri.TryCreate(href, UriKind.Absolute, out var uri) ? uri.AbsolutePath : href;
-        const string marker = "/manga/";
-        var index = path.IndexOf(marker, StringComparison.OrdinalIgnoreCase);
-        if (index < 0) return null;
-        var tail = path[(index + marker.Length)..].Trim('/').Split('/')[0];
+        var idx = path.IndexOf("/manga/", OrdinalIgnoreCase);
+        if (idx < 0) return null;
+        var tail = path[(idx + 7)..].Trim('/').Split('/')[0];
         return tail.Length == 0 ? null : tail;
     }
 }

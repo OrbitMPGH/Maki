@@ -1,32 +1,33 @@
-import { errorText } from '../../api/errorText'
-import { isOfflineUnavailable } from '../../api/client'
+import { Muted } from '@/components/ui/Text'
+import { errorText } from '@/api/errorText'
+import { isOfflineUnavailable } from '@/api/client'
 import { useMemo, useState } from 'react'
-import { randomUUID } from '../../lib/uuid'
+import { randomUUID } from '@/lib/uuid'
 import { ActionIcon, Button, Collapse, Group, Skeleton, Stack, Text } from '@mantine/core'
 import {
   IconAdjustmentsHorizontal, IconArrowBackUp, IconBook, IconBookmark, IconChevronRight, IconClockPause, IconCompass,
   IconEyeCheck, IconEyeOff, IconInfoCircle, IconRestore, IconStarFilled, IconThumbDown, IconThumbUp,
-} from '../../lib/icons'
+} from '@/lib/icons'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
-import type { AvoidanceLabel, FeedbackActivity, FeedbackLabData } from '../../api/recommendationFeedback'
-import { useFeedbackLab, useUndoFeedback } from '../../api/recommendationFeedback'
-import { DiscoverTasteStrip } from '../../components/discover/DiscoverTasteStrip'
-import { SectionHeader } from '../../components/ui/SectionHeader'
-import { FigureStrip } from '../../components/ui/FigureStrip'
+import type { AvoidanceLabel, FeedbackActivity, FeedbackLabData } from '@/api/recommendationFeedback'
+import { useFeedbackLab, useUndoFeedback } from '@/api/recommendationFeedback'
+import { DiscoverTasteStrip } from '@/components/discover/DiscoverTasteStrip'
+import { SectionHeader } from '@/components/ui/SectionHeader'
+import { FigureStrip } from '@/components/ui/FigureStrip'
 import { SeriesThumb } from '../stats/SeriesLink'
-import { formatDate, formatDecimal, formatRecentDate, formatTime } from '../../format'
+import { formatDate, formatDecimal, formatRecentDate, formatTime } from '@/format'
 import { useManageSignals } from './useManageSignals'
 import { TasteSignalsTop } from './taste/TasteSignalsTop'
 import { AnimeSignalsSection } from './AnimeSignalsSection'
-import { PanelTitle } from '../../components/ui/PanelTitle'
-import { TagChip } from '../../components/ui/TagChip'
-import { Panel } from '../../components/ui/Panel'
-import { EmptyState } from '../../components/ui/EmptyState'
-import { ListError, listState } from '../../components/ui/ListState'
-import { Note } from '../../components/ui/Note'
+import { PanelTitle } from '@/components/ui/PanelTitle'
+import { TagChip } from '@/components/ui/TagChip'
+import { Panel } from '@/components/ui/Panel'
+import { EmptyState } from '@/components/ui/EmptyState'
+import { ListError, listState } from '@/components/ui/ListState'
+import { Note } from '@/components/ui/Note'
 import { SignalStatus, type SignalStatusInfo } from './SignalStatus'
-import { Callout } from '../../components/ui/Callout'
-import { Tooltip } from '../../components/ui/Tooltip'
+import { Callout } from '@/components/ui/Callout'
+import { Tooltip } from '@/components/ui/Tooltip'
 
 const UNDOABLE = ['hide', 'dismiss', 'mark-exposed', 'clear-suppression', 'clear-exposure']
 const AVOID_RATING_CEILING = 4
@@ -113,11 +114,11 @@ export function SignalsCard({ layout = 'full' }: { layout?: 'full' | 'feed' }) {
         action={
           <Group gap={4} wrap="nowrap">
             <ActionIcon variant="subtle" color="var(--ink-3)" aria-label={t`How signals work`} aria-expanded={howItWorks} onClick={() => setHowItWorks((v) => !v)}>
-              <IconInfoCircle size={16} />
+              <IconInfoCircle />
             </ActionIcon>
             <Button visibleFrom="xs" variant="subtle" size="compact-sm" onClick={() => setManage('titles')}><Trans>Manage signals</Trans></Button>
             <ActionIcon hiddenFrom="xs" variant="subtle" color="var(--ink-3)" aria-label={t`Manage signals`} onClick={() => setManage('titles')}>
-              <IconAdjustmentsHorizontal size={16} />
+              <IconAdjustmentsHorizontal />
             </ActionIcon>
           </Group>
         }
@@ -128,34 +129,34 @@ export function SignalsCard({ layout = 'full' }: { layout?: 'full' | 'feed' }) {
           <Panel p="md">
             <Stack gap="sm">
               <PanelTitle icon={IconInfoCircle}><Trans>How signals work</Trans></PanelTitle>
-              <Text size="sm" c="var(--ink-3)">
+              <Muted>
                 <Trans>
                   <b>Thumbs up</b> counts toward your taste. Similar titles rank higher.
                 </Trans>
-              </Text>
-              <Text size="sm" c="var(--ink-3)">
+              </Muted>
+              <Muted>
                 <Trans>
                   <b>Thumbs down</b> and ratings of 4 or under push down titles that are
                   closer to what you rejected than to what you kept. What they share shows up
                   above once three or more agree.
                 </Trans>
-              </Text>
-              <Text size="sm" c="var(--ink-3)">
+              </Muted>
+              <Muted>
                 <Trans>
                   <b>Hide and dismiss</b> only affect that one title.
                 </Trans>
-              </Text>
-              <Text size="sm" c="var(--ink-3)">
+              </Muted>
+              <Muted>
                 <Trans>
                   <b>Seen elsewhere</b> stops a title being recommended without changing taste.
                 </Trans>
-              </Text>
-              <Text size="sm" c="var(--ink-3)">
+              </Muted>
+              <Muted>
                 <Trans>
                   <b>Excluded from taste</b> keeps a shelf title out of the ranking. Reading
                   history is untouched.
                 </Trans>
-              </Text>
+              </Muted>
             </Stack>
           </Panel>
         </Collapse>
@@ -202,20 +203,20 @@ export function SignalsCard({ layout = 'full' }: { layout?: 'full' | 'feed' }) {
             )}
             {full && lab.avoids.length > 0 && <AvoidRow avoids={lab.avoids} />}
             {lab.rankingMode === 'fallback' && (
-              <Text size="sm" c="var(--ink-3)">
+              <Muted>
                 <Trans>
                   Catalogue fallback is active. Personal add weights need semantic ranking.
                 </Trans>
-              </Text>
+              </Muted>
             )}
             {lab.rankingMode === 'semantic' && !lab.capabilities.personalAddWeighting && (
-              <Text size="sm" c="var(--ink-3)"><Trans>Personal add weighting is disabled for this instance.</Trans></Text>
+              <Muted><Trans>Personal add weighting is disabled for this instance.</Trans></Muted>
             )}
             {!full && <TasteSignalsTop lab={lab} />}
             <Panel className="signals-feed" data-columns={!full || undefined}>
               <Group justify="space-between" align="center" wrap="nowrap" className="signals-feed-head">
                 <PanelTitle><Trans>Recent feedback</Trans></PanelTitle>
-                <Button variant="subtle" size="compact-sm" color="var(--ink-2)" rightSection={<IconChevronRight size={16} />} onClick={() => setManage('titles')}>
+                <Button variant="subtle" size="compact-sm" color="var(--ink-2)" rightSection={<IconChevronRight />} onClick={() => setManage('titles')}>
                   <Trans>Show more</Trans>
                 </Button>
               </Group>
@@ -238,7 +239,7 @@ export function SignalsCard({ layout = 'full' }: { layout?: 'full' | 'feed' }) {
                       </div>
                       {newestPerTitle.has(item.id) && UNDOABLE.includes(item.action) && !dismissalEnded(item) ? (
                         <Button
-                          size="compact-sm" variant="subtle" color="var(--ink-2)" leftSection={<IconArrowBackUp size={16} />} className="signals-feed-undo"
+                          size="compact-sm" variant="subtle" color="var(--ink-2)" leftSection={<IconArrowBackUp />} className="signals-feed-undo"
                           loading={undo.isPending && undo.variables?.eventId === item.id} onClick={() => void undoItem(item)}
                         >
                           <Trans>Undo</Trans>

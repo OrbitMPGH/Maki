@@ -1,9 +1,7 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, waitFor, within } from 'storybook/test'
-import { failApi, getFail, getJson, postJson } from '../../.storybook/mocks/api'
-import { compareSnapshot, seriesMsw } from '../../.storybook/mocks/series'
-import { bodyOf, clickBtn, clickRole, dialogOf, phoneViewport, seeText } from '../../.storybook/storyHelpers'
-import type { CompareSnapshot } from '../api/types'
+import { failApi, getFail, getJson, postJson } from '@sb/mocks/api'
+import { compareSnapshot, seriesMsw } from '@sb/mocks/series'
+import { mswStory, bodyOf, clickBtn, clickRole, dialogOf, expect, fn, phoneViewport, seeText, wf, within, type Meta, type StoryObj } from '@sb/storyHelpers'
+import type { CompareSnapshot } from '@/api/types'
 import { SourceCompareModal } from './SourceCompareModal'
 
 const snap = (snapshot: CompareSnapshot) => ({ parameters: { msw: seriesMsw(getJson('/sourcemapping/compare', snapshot), postJson('/sourcemapping/compare', snapshot)) } })
@@ -26,12 +24,12 @@ export const MoveColumnsWithoutDragging: Story = {
     const names = () => [...el.querySelectorAll('.compare-panel')].map((p) => p.querySelector('[data-truncate]')?.textContent)
     const [first, second] = names()
     await clickBtn(d, userEvent, `Move ${first} right`)
-    await waitFor(() => expect(names().slice(0, 2)).toEqual([second, first]))
+    await wf(() => expect(names().slice(0, 2)).toEqual([second, first]))
     await expect(d.getByRole('button', { name: `Move ${second} left` })).toBeDisabled()
     d.getByRole('button', { name: `Move ${first} left` }).focus()
     await userEvent.keyboard('{Enter}')
-    await waitFor(() => expect(names().slice(0, 2)).toEqual([first, second]))
-    await waitFor(() => expect(d.getByRole('button', { name: `Move ${first} right` })).toHaveFocus())
+    await wf(() => expect(names().slice(0, 2)).toEqual([first, second]))
+    await wf(() => expect(d.getByRole('button', { name: `Move ${first} right` })).toHaveFocus())
   },
 }
 export const ZoomFromKeyboard: Story = {
@@ -43,11 +41,11 @@ export const ZoomFromKeyboard: Story = {
     const previous = zoom.getByRole('button', { name: 'Previous page' })
     await expect(previous).toHaveAttribute('aria-disabled', 'true')
     await userEvent.click(zoom.getByRole('button', { name: 'Next page' }))
-    await waitFor(() => expect(zoom.getByText(/, row 2 of 3$/)).toBeInTheDocument())
+    await wf(() => expect(zoom.getByText(/, row 2 of 3$/)).toBeInTheDocument())
     await expect(previous).not.toHaveAttribute('aria-disabled')
     previous.focus()
     await userEvent.keyboard('{Enter}')
-    await waitFor(() => expect(zoom.getByText(/, row 1 of 3$/)).toBeInTheDocument())
+    await wf(() => expect(zoom.getByText(/, row 1 of 3$/)).toBeInTheDocument())
     await expect(previous).toHaveAttribute('aria-disabled', 'true')
     await expect(previous).toHaveFocus()
   },
@@ -72,17 +70,17 @@ export const RevealSourceNames: Story = {
     await seeText(d, 'MangaDex')
   },
 }
-export const StillFetching: Story = snap(compareSnapshot(1, {
+export const StillFetching = snap(compareSnapshot(1, {
   running: true, panels: compareSnapshot(1).panels.map((p, i) => ({ ...p, status: i === 0 ? 'ready' : i === 1 ? 'fetching' : 'listing', pages: i === 0 ? p.pages : [], quality: null })),
 }))
-export const SourcesShareNoChapter: Story = snap(compareSnapshot(1, { mixedChapters: true, commonChapters: [], pagesAligned: false }))
-export const UnalignedEdition: Story = snap(compareSnapshot(1, { panels: compareSnapshot(1).panels.map((p, i) => (i === 1 ? { ...p, aligned: false } : p)) }))
-export const SingleSource: Story = snap(compareSnapshot(1, { pagesAligned: false, panels: compareSnapshot(1).panels.slice(0, 1) }))
+export const SourcesShareNoChapter = snap(compareSnapshot(1, { mixedChapters: true, commonChapters: [], pagesAligned: false }))
+export const UnalignedEdition = snap(compareSnapshot(1, { panels: compareSnapshot(1).panels.map((p, i) => (i === 1 ? { ...p, aligned: false } : p)) }))
+export const SingleSource = snap(compareSnapshot(1, { pagesAligned: false, panels: compareSnapshot(1).panels.slice(0, 1) }))
 export const PickBetterCopy: Story = {
   args: pickArgs,
   play: async ({ canvasElement }) => {
     const d = await dialogOf(/find a better copy of ch\.12/i, canvasElement)
-    await waitFor(() => expect(d.getAllByRole('button', { name: 'Use this copy' }).length).toBeGreaterThan(0))
+    await wf(() => expect(d.getAllByRole('button', { name: 'Use this copy' }).length).toBeGreaterThan(0))
   },
 }
 export const UpscaledCopy: Story = {
@@ -95,4 +93,4 @@ export const UpscaledCopy: Story = {
   play: async ({ canvasElement }) => { await seeText(await dialogOf(/find a better copy of ch\.12/i, canvasElement), 'Upscaled') },
 }
 export const ReaderCompares: Story = { parameters: { auth: 'reader', msw: seriesMsw() }, play: async ({ canvasElement }) => { await modal(canvasElement) } }
-export const CompareFails: Story = { parameters: { msw: seriesMsw(getFail('/sourcemapping/compare', 500), failApi('post', '/sourcemapping/compare', 500, 'The comparison could not start')) } }
+export const CompareFails = mswStory(seriesMsw(getFail('/sourcemapping/compare', 500), failApi('post', '/sourcemapping/compare', 500, 'The comparison could not start')))

@@ -1,24 +1,26 @@
+import { onChk } from '@/lib/events'
+import { Hint, XsBtn } from '@/components/ui/Text'
 import { useEffect, useReducer, useState, type ReactNode } from 'react'
 import { SettingsGroupTitle } from './SettingsGroupTitle'
-import { Button, Code, SimpleGrid, Skeleton, Stack, Switch, Text, TextInput } from '@mantine/core'
-import { IconLock } from '../../lib/icons'
-import { okToast } from '../../lib/toast'
+import { Code, SimpleGrid, Skeleton, Stack, Switch, TextInput } from '@mantine/core'
+import { IconLock } from '@/lib/icons'
+import { okToast } from '@/lib/toast'
 import {
   useOidcSettings, useSaveOidcSettings, useSaveSecuritySettings, useSaveSignInPageSettings, useSecuritySettings, useSignInPageSettings,
   type OidcSettings, type SecuritySettings,
-} from '../../api/auth'
+} from '@/api/auth'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { t as now } from '@lingui/core/macro'
-import { SettingsSection } from '../../pages/settings/SettingsSection'
+import { SettingsSection } from '@/pages/settings/SettingsSection'
 import { MonoValue } from '../ui/MonoValue'
 import { Note } from '../ui/Note'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { EmptyState } from '../ui/EmptyState'
 import { ListError, listState, type ListQuery } from '../ui/ListState'
-import { savedToast, useSliceSync } from '../../pages/settings/sharedRecord'
+import { savedToast, useSliceSync } from '@/pages/settings/sharedRecord'
 import { SettingsNumberInput } from './SettingsNumberInput'
 import { SettingsRow, SettingsRows } from './SettingsRow'
-import { useHostInfo, useRestartMaki, useSetNetworkAccess } from '../../api/hooks'
+import { useHostInfo, useRestartMaki, useSetNetworkAccess } from '@/api/hooks'
 
 type LockoutSlice = Pick<SecuritySettings, 'lockoutMaxAttempts' | 'lockoutMinutes' | 'sessionDays'>
 type NetworkSlice = Pick<SecuritySettings, 'requireHttps' | 'trustedProxies'>
@@ -69,7 +71,7 @@ export function SecuritySection() {
         />
       </div>
       <div className="policy-foot">
-        <IconLock size={16} aria-hidden />
+        <IconLock aria-hidden />
         <span>
           {draft.lockoutMaxAttempts > 0 ? (
             <>
@@ -116,7 +118,7 @@ export function SignInPageSection() {
       <SettingsRows>
         <SettingsRow
           title={<Trans>Show covers from the library</Trans>} summary={<Trans>Up to 24 Safe covers, blurred.</Trans>}
-          aside={ <Switch aria-label={t`Show covers from the library`} checked={coverMosaic} onChange={(e) => setCoverMosaic(e.currentTarget.checked)} />}
+          aside={ <Switch aria-label={t`Show covers from the library`} checked={coverMosaic} onChange={onChk(setCoverMosaic)} />}
         />
       </SettingsRows>
     </SettingsSection>
@@ -172,7 +174,7 @@ export function NetworkSection() {
                 ? t`Phones and other computers can open Maki at this computer's address, port ${port}. If Windows blocked Maki once, allow it under Windows Security, Firewall, "Allow an app through firewall".`
                 : t`Phones and other computers can open Maki at this computer's address, port ${port}. Off means only this computer can.`
             }
-            checked={allowNetwork} onChange={(e) => setAllowNetwork(e.currentTarget.checked)}
+            checked={allowNetwork} onChange={onChk(setAllowNetwork)}
           />
         )}
         {accessEditable && !allowNetwork && host.configuredNetworkAccess && !onLoopback && (
@@ -187,12 +189,11 @@ export function NetworkSection() {
           <Note
             action={
               host.supervised && (
-                <Button
-                  size="xs" variant="default" loading={restart.isPending}
+                <XsBtn loading={restart.isPending}
                   onClick={() => restart.mutate(undefined, { onSuccess: () => okToast(now`Maki is restarting. This page reconnects when it is back.`), }) }
                 >
                   <Trans>Restart now</Trans>
-                </Button>
+                </XsBtn>
               )
             }
           >
@@ -277,7 +278,7 @@ export function OidcSection() {
         >
       <Stack gap="md">
         <SsoGroup title={<Trans>Provider</Trans>}>
-        <Stack gap={6}><MonoValue value={redirectUrl} copy wrap /><Text size="xs" c="var(--ink-3)"><Trans>Register this as the client&apos;s redirect URI.</Trans></Text></Stack>
+        <Stack gap={6}><MonoValue value={redirectUrl} copy wrap /><Hint><Trans>Register this as the client&apos;s redirect URI.</Trans></Hint></Stack>
         <Switch label={t`Enable single sign-on`} checked={draft.enabled} onChange={(e) => setDraft({ ...draft, enabled: e.currentTarget.checked })} />
         <TextInput
           label={t`Issuer URL`} description={t`Without /.well-known/openid-configuration.`} placeholder="https://auth.example.com"

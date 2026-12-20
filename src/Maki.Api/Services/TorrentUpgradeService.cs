@@ -48,9 +48,9 @@ public static class TorrentUpgradeRules {
     public static (string? Language, List<Chapter> Chapters) PrimaryLanguage(List<Chapter> chapters) {
         var language = chapters.Any(c => ChapterFileLanguage.Of(c) == FileNameBuilder.DefaultLanguage)
             ? FileNameBuilder.DefaultLanguage
-            : chapters.GroupBy(ChapterFileLanguage.Of, StringComparer.Ordinal)
+            : chapters.GroupBy(ChapterFileLanguage.Of, Ord)
                 .OrderByDescending(g => g.Where(c => c.ChapterFileId != null).Select(c => c.ChapterFileId).Distinct().Count())
-                .ThenByDescending(g => g.Count()).ThenBy(g => g.Key, StringComparer.Ordinal).Select(g => g.Key)
+                .ThenByDescending(g => g.Count()).ThenBy(g => g.Key, Ord).Select(g => g.Key)
                 .FirstOrDefault();
         return (language, [.. chapters.Where(c => ChapterFileLanguage.Of(c) == language)]);
     }
@@ -63,8 +63,8 @@ public static class TorrentUpgradeRules {
         return true;
     }
 
-    private static bool Intersect(NumberRange x, NumberRange y) => x.Start <= y.End && y.Start <= x.End;
-    public static bool EnoughSeeders(int? seeders, int minSeeders) => seeders is not { } count || count >= Math.Max(1, minSeeders);
+    static bool Intersect(NumberRange x, NumberRange y) => x.Start <= y.End && y.Start <= x.End;
+    public static bool EnoughSeeders(int? seeders, int minSeeders) => seeders is not { } count || count >= Max(1, minSeeders);
     public static TorrentCandidateView? AutoGrabPick(
         IEnumerable<TorrentCandidateView> ranked, IReadOnlyList<ReleaseSpan> inFlight,
         int minSeeders = UpgradeOptions.DefaultMinSeeders) =>
@@ -77,9 +77,9 @@ public sealed record MissingScope(IReadOnlySet<int> ChapterIds, bool Upgrades = 
 public class TorrentUpgradeService(MakiDbContext db, UpgradeEvaluationService evaluation, ReleaseService releases,
     InboxService inbox, IAppSettings settings, TimeProvider time, RivalTitleProvider rivalTitles,
     ILogger<TorrentUpgradeService> logger, SourceRegistry? sources = null, SourceAvailability? availability = null) {
-    public static readonly TimeSpan SearchInterval = TimeSpan.FromDays(7);
-    public static readonly TimeSpan RetryAfterFailure = TimeSpan.FromDays(1);
-    private const int MaxPlaceholders = 2000;
+    public static readonly TimeSpan SearchInterval = Days(7);
+    public static readonly TimeSpan RetryAfterFailure = Days(1);
+    const int MaxPlaceholders = 2000;
     public async Task<IReadOnlyList<TorrentCandidateView>> EvaluateAsync(
         int seriesId, IReadOnlyList<ReleaseDto> found, CancellationToken ct, bool judgeAdditions = false,
         MissingScope? missing = null) {
@@ -92,7 +92,7 @@ public class TorrentUpgradeService(MakiDbContext db, UpgradeEvaluationService ev
             .ToListAsync(ct);
         var ourTitles = ReleaseTitleMatcher.Titles(series.Title, series.OriginalTitle, series.AltTitles);
         var rivals = await rivalTitles.ForAsync(db, series, ourTitles, ct);
-        var views = new List<TorrentCandidateView>();
+        List<TorrentCandidateView> views = [];
         foreach (var release in found) {
             var (parsed, trailing) = WithTrailingChapter(ReleaseTitleParser.Parse(release.Title), ourTitles);
             var match = ReleaseTitleMatcher.Match(parsed, ourTitles, rivals);
@@ -127,15 +127,15 @@ public class TorrentUpgradeService(MakiDbContext db, UpgradeEvaluationService ev
         return views;
     }
 
-    private static SpanVerdict WithRival(SpanVerdict verdict, string? rival) =>
+    static SpanVerdict WithRival(SpanVerdict verdict, string? rival) =>
         rival is not null && verdict.Reasons.Contains(SpanVerdictReasons.TitleUncertain)
             ? verdict with {
                 Reasons = [.. verdict.Reasons.Select(r => r == SpanVerdictReasons.TitleUncertain ? SpanVerdictReasons.TitleRelatedSeries : r)]
             }
             : verdict;
-    private static SpanVerdict WithMarkersOff(SpanVerdict verdict, bool markersOff) =>
+    static SpanVerdict WithMarkersOff(SpanVerdict verdict, bool markersOff) =>
         markersOff ? verdict with { Reasons = [.. verdict.Reasons, SpanVerdictReasons.MarkersOff] } : verdict;
-    private static (ParsedReleaseTitle Parsed, bool Trailing) WithTrailingChapter(ParsedReleaseTitle parsed, IReadOnlyList<string> titles) {
+    static (ParsedReleaseTitle Parsed, bool Trailing) WithTrailingChapter(ParsedReleaseTitle parsed, IReadOnlyList<string> titles) {
         if (parsed.TrailingNumber is not { } number || parsed.TitleWithoutTrailingNumber is not { } stripped)
             return (parsed, false);
         if (titles.Any(t => EndsWithNumber(t, number))) return (parsed, false);
@@ -144,10 +144,10 @@ public class TorrentUpgradeService(MakiDbContext db, UpgradeEvaluationService ev
             Span = parsed.Span with { ChapterSegments = [.. parsed.Span.ChapterSegments, new NumberRange(number, number)] }}, true);
     }
 
-    private static bool EndsWithNumber(string? title, decimal number) {
-        if (string.IsNullOrWhiteSpace(title)) return false;
+    static bool EndsWithNumber(string? title, decimal number) {
+        if (Blank(title)) return false;
         var last = ScrobbleMatching.NormalizeTitle(title).Split(' ')[^1];
-        return decimal.TryParse(last, NumberStyles.None, CultureInfo.InvariantCulture, out var value) && value == number;
+        return decimal.TryParse(last, NumberStyles.None, Inv, out var value) && value == number;
     }
 
     public async Task<TorrentProposal?> ProposeAsync(int seriesId, TorrentCandidateView best, CancellationToken ct, bool volumeFirst = false) {
@@ -196,7 +196,7 @@ public class TorrentUpgradeService(MakiDbContext db, UpgradeEvaluationService ev
         run ??= await LoadSettingsAsync(ct);
         var options = run.Options;
         var evaluator = await evaluation.ForSeriesAsync(seriesId, ct);
-        // Someone searching by hand with volume first on also wants releases that only add chapters.
+
         var judgeAll = volumeFirst || (ignoreGlobalSwitch && await VolumeFirstOnAsync(ct));
         var scope = missing && options.MissingSearch && !judgeAll
             ? await MissingScopeAsync(series, run, evaluator, ignoreGlobalSwitch, ct)
@@ -204,16 +204,14 @@ public class TorrentUpgradeService(MakiDbContext db, UpgradeEvaluationService ev
         var judgeAdditions = judgeAll || scope is not null;
         var eligible = await EligibilityAsync(series, run, evaluator, respectInterval, ignoreGlobalSwitch || volumeFirst, judgeAdditions, scope, ct);
         if (eligible is not null) {
-            // The weekly job would otherwise walk every such series again each day. A change that makes
-            // one eligible waits out the interval, the same as a series that was searched.
+
             if (respectInterval && eligible is VolumeSearchReasons.Incognito or VolumeSearchReasons.NoProfile
                     or VolumeSearchReasons.ProfileDisabled or VolumeSearchReasons.Cutoff
                     or VolumeSearchReasons.NothingBelowCutoff)
                 await StampSearchedAsync(seriesId);
             return NotEligible(eligible);
         }
-        // A manual search with the instance switches off may look and propose, never grab on its own.
-        // The missing search has its own switch: with the upgrade ones off it counts no upgrades instead.
+
         var switchesOff = (scope is null || ignoreGlobalSwitch) && (!options.Enabled || !options.VolumeSearch);
         var failed = false;
         try {
@@ -237,8 +235,7 @@ public class TorrentUpgradeService(MakiDbContext db, UpgradeEvaluationService ev
                     logger.LogInformation("Volume search grabbed '{Release}' for '{Title}'", grab.Release.Title, series.Title);
                     return new SeriesVolumeSearchResult(true, result.Releases.Count, item.Id, null, null);
                 } catch (TorrentClientException ex) when (ex.Failure == TorrentClientFailure.HeldOutsideLabel) {
-                    // The user's client setup, not an outage and not a bad release: retrying tomorrow
-                    // would refuse the same upload again, so the series waits out the normal interval.
+
                     logger.LogWarning("Could not grab '{Release}' for '{Title}': {Reason}. Move it to Maki's category or remove it from the client",
                         grab.Release.Title, series.Title, ex.Message);
                     return new SeriesVolumeSearchResult(true, result.Releases.Count, null, null, VolumeSearchReasons.GrabFailed);
@@ -250,7 +247,7 @@ public class TorrentUpgradeService(MakiDbContext db, UpgradeEvaluationService ev
                 }
             foreach (var proposal in views.Where(v => v.Verdict.Outcome == SpanOutcome.Proposal))
                 if (await ProposeAsync(seriesId, proposal, ct, volumeFirst) is { } row) {
-                    // A search with the switches off marks every release upgrades_disabled, which the rule never allows.
+
                     if (options.AutoApprove &&
                         ProposalAutoApproval.Allows(proposal.Verdict.Reasons, proposal.Release.Size, proposal.Parsed.IsDigital, options.AutoApproveMaxBytes) &&
                         TorrentUpgradeRules.EnoughSeeders(proposal.Release.Seeders, options.TorrentMinSeeders) &&
@@ -260,7 +257,7 @@ public class TorrentUpgradeService(MakiDbContext db, UpgradeEvaluationService ev
                 }
             return new SeriesVolumeSearchResult(true, result.Releases.Count, null, null, null);
         } finally {
-            // An indexer or download client outage must not push the series out by the whole interval.
+
             await StampSearchedAsync(seriesId, failed ? RetryAfterFailure - SearchInterval : TimeSpan.Zero);
         }
     }
@@ -273,7 +270,7 @@ public class TorrentUpgradeService(MakiDbContext db, UpgradeEvaluationService ev
     }
 
     public async Task<VolumeSearchSettings> LoadSettingsAsync(CancellationToken ct) => new(await UpgradeOptions.LoadAsync(settings, ct), (await IndexerSettingsStore.LoadAsync(settings, ct)).IsConfigured);
-    private Task StampSearchedAsync(int seriesId, TimeSpan offset = default) {
+    Task StampSearchedAsync(int seriesId, TimeSpan offset = default) {
         var stamp = time.GetUtcNow().UtcDateTime + offset;
         return db.Series.Where(s => s.Id == seriesId)
             .ExecuteUpdateAsync(u => u.SetProperty(s => s.LastVolumeSearchUtc, stamp), CancellationToken.None);
@@ -287,8 +284,7 @@ public class TorrentUpgradeService(MakiDbContext db, UpgradeEvaluationService ev
         var evaluator = await evaluation.ForSeriesAsync(row.SeriesId, ct);
         var (judgeAdditions, missing) = await AdditionsAsync(row.SeriesId, row.VolumeFirst, ct);
         var view = (await EvaluateAsync(row.SeriesId, [release], ct, judgeAdditions, missing)).FirstOrDefault();
-        // The stored reasons are from when it was proposed; since then its chapters may have been read
-        // (upgrades.unreadOnly), upgraded another way, or put on course for read file cleanup.
+
         if (autoApproved && view?.Verdict.Reasons.Contains(SpanVerdictReasons.NothingToUpgrade) == true)
             return (null, ProposalActionError.NoLongerNeeded);
         var info = evaluator is not null && view is not null
@@ -306,7 +302,7 @@ public class TorrentUpgradeService(MakiDbContext db, UpgradeEvaluationService ev
     }
 
     public const int MaxAutoApprovalsPerSweep = 10;
-    private async Task<int?> TryAutoApproveAsync(TorrentProposal row, string title, CancellationToken ct) {
+    async Task<int?> TryAutoApproveAsync(TorrentProposal row, string title, CancellationToken ct) {
         try {
             var (queueItemId, error) = await GrabProposalAsync(row.Id, null, ct, autoApproved: true);
             if (queueItemId is { } item) {
@@ -333,8 +329,7 @@ public class TorrentUpgradeService(MakiDbContext db, UpgradeEvaluationService ev
             if (!ProposalAutoApproval.Allows(reasons, row.SizeBytes, ReleaseTitleParser.Parse(row.Title).IsDigital, options.AutoApproveMaxBytes) ||
                 !TorrentUpgradeRules.EnoughSeeders(StoredSeeders(row.ReleaseInfoJson), options.TorrentMinSeeders))
                 continue;
-            // Reasons stored before the language check, or before the series got files in another
-            // language, say nothing about it, so the release is judged again against the files now.
+
             var fileLanguages = await db.Chapters.AsNoTracking().Where(c => c.SeriesId == row.SeriesId && c.ChapterFileId != null).Select(c => c.Language).Distinct()
                 .ToListAsync(ct);
             if (ReleaseLanguage.Judge(fileLanguages, row.Title) is not null) continue;
@@ -372,11 +367,11 @@ public class TorrentUpgradeService(MakiDbContext db, UpgradeEvaluationService ev
         return [.. rows.OrderBy(r => r.LastVolumeSearchUtc is not null).ThenBy(r => r.LastVolumeSearchUtc).ThenBy(r => r.Id).Select(r => r.Id)];
     }
 
-    private static SeriesVolumeSearchResult NotEligible(string reason) => new(false, 0, null, null, reason);
-    private static TorrentUpgradeInfo InfoFor(UpgradeEvaluator evaluator, TorrentCandidateView view, int? proposalId) => new() {
+    static SeriesVolumeSearchResult NotEligible(string reason) => new(false, 0, null, null, reason);
+    static TorrentUpgradeInfo InfoFor(UpgradeEvaluator evaluator, TorrentCandidateView view, int? proposalId) => new() {
         ProposalId = proposalId, ProfileId = evaluator.Profile.Id, ProfileVersion = evaluator.Profile.Version,
         ReplacedFileIds = [.. view.Verdict.ReplacedFileIds], Reasons = [.. view.Verdict.Reasons], Language = view.Language};
-    private static string? SettingsRefusal(Series series, VolumeSearchSettings run, UpgradeEvaluator? evaluator, bool ignoreGlobalSwitch, bool forMissing = false) {
+    static string? SettingsRefusal(Series series, VolumeSearchSettings run, UpgradeEvaluator? evaluator, bool ignoreGlobalSwitch, bool forMissing = false) {
         var options = run.Options;
         if (!ignoreGlobalSwitch && !forMissing && (!options.Enabled || !options.VolumeSearch))
             return VolumeSearchReasons.Disabled;
@@ -385,8 +380,7 @@ public class TorrentUpgradeService(MakiDbContext db, UpgradeEvaluationService ev
         if (evaluator is null) return VolumeSearchReasons.NoProfile;
         if (forMissing) return QualityScorer.Allows(evaluator.Profile, QualityTier.Volume) ? null : VolumeSearchReasons.Cutoff;
         if (!evaluator.Profile.UpgradesEnabled) return VolumeSearchReasons.ProfileDisabled;
-        // A cutoff on the tier alone that stops below Volume never asks for one. With a score to reach
-        // as well, a file at any tier can still be short of the cutoff, so the files decide below.
+
         var profile = evaluator.Profile;
         if (!QualityScorer.Allows(profile, QualityTier.Volume) ||
             profile.UpgradeUntilScore == 0 &&
@@ -401,7 +395,7 @@ public class TorrentUpgradeService(MakiDbContext db, UpgradeEvaluationService ev
                SettingsRefusal(series, await LoadSettingsAsync(ct), await evaluation.ForSeriesAsync(seriesId, ct), ignoreGlobalSwitch: true) is null;
     }
 
-    private async Task<string?> EligibilityAsync(
+    async Task<string?> EligibilityAsync(
         Series series, VolumeSearchSettings run, UpgradeEvaluator? evaluator, bool respectInterval,
         bool ignoreGlobalSwitch, bool judgeAdditions, MissingScope? missing, CancellationToken ct) {
         if (SettingsRefusal(series, run, evaluator, ignoreGlobalSwitch, forMissing: missing is not null) is { } refused)
@@ -411,7 +405,7 @@ public class TorrentUpgradeService(MakiDbContext db, UpgradeEvaluationService ev
         if (respectInterval && series.LastVolumeSearchUtc is { } last && last > time.GetUtcNow().UtcDateTime - SearchInterval)
             return VolumeSearchReasons.Recent;
         if (missing is not null) return null;
-        // The best any volume release could score, put through the same rule the verdict uses.
+
         var volume = evaluator!.OptimisticScore(new QualityCandidate(QualityTier.Volume, null, null, null, null, null, null, null, null, null));
         var chapters = await db.Chapters.AsNoTracking()
             .Where(c => c.SeriesId == series.Id && c.ChapterFileId != null && !c.ChapterFile!.Trusted)
@@ -420,8 +414,7 @@ public class TorrentUpgradeService(MakiDbContext db, UpgradeEvaluationService ev
         var read = chapters.Count == 0 ? [] : await UpgradeReadChapters.HeldBackAsync(db, settings, series.Id, ct);
         if (chapters.Any(c => TorrentUpgradeRules.StateOf(evaluator, c, c.ChapterFile, volume, removing.ContainsKey(c.Id) || read.Contains(c.Id)) == ChapterSpanState.Upgrade))
             return null;
-        // A search that judges additions looks at a series with nothing to upgrade but chapters missing,
-        // which is every new series.
+
         return judgeAdditions &&
                await db.Chapters.AnyAsync(c => c.SeriesId == series.Id && c.Wanted && c.ChapterFileId == null && c.FileRemovedAt == null, ct)
             ? null
@@ -429,21 +422,21 @@ public class TorrentUpgradeService(MakiDbContext db, UpgradeEvaluationService ev
     }
 
     public async Task<bool> VolumeFirstOnAsync(CancellationToken ct) =>
-        await settings.GetAsync(SettingKeys.DownloadsVolumeFirst, ct) == "true";
+        await settings.GetAsync(DownloadsVolumeFirst, ct) == "true";
     public async Task<int> MinSeedersAsync(CancellationToken ct) => (await UpgradeOptions.LoadAsync(settings, ct)).TorrentMinSeeders;
     public const int MissingSearchesPerRun = 3;
     public async Task<(bool JudgeAdditions, MissingScope? Missing)> AdditionsAsync(int seriesId, bool volumeFirst, CancellationToken ct) {
         if (volumeFirst || await VolumeFirstOnAsync(ct)) return (true, null);
-        if (await settings.GetAsync(SettingKeys.UpgradesMissingSearch, ct) == "false" ||
+        if (await settings.GetAsync(UpgradesMissingSearch, ct) == "false" ||
             await db.Series.AsNoTracking().FirstOrDefaultAsync(s => s.Id == seriesId, ct) is not { } series)
             return (false, null);
         var scope = await UnlistedScopeAsync(series, upgrades: true, ct);
         return (scope is not null, scope);
     }
 
-    private async Task<MissingScope?> MissingScopeAsync(Series series, VolumeSearchSettings run, UpgradeEvaluator? evaluator, bool ignoreGlobalSwitch, CancellationToken ct) =>
+    async Task<MissingScope?> MissingScopeAsync(Series series, VolumeSearchSettings run, UpgradeEvaluator? evaluator, bool ignoreGlobalSwitch, CancellationToken ct) =>
         await UnlistedScopeAsync(series, SettingsRefusal(series, run, evaluator, ignoreGlobalSwitch) is null, ct);
-    private async Task<MissingScope?> UnlistedScopeAsync(Series series, bool upgrades, CancellationToken ct) {
+    async Task<MissingScope?> UnlistedScopeAsync(Series series, bool upgrades, CancellationToken ct) {
         if (series.MonitorNewItems == NewChapterMonitorMode.None || series.ArchivedAt is not null) return null;
         var unavailable = await UnavailableSourcesAsync(ct);
         var ids = await UnlistedMissing(db.Chapters, unavailable).Where(c => c.SeriesId == series.Id).Select(c => c.Id).ToListAsync(ct);
@@ -452,15 +445,15 @@ public class TorrentUpgradeService(MakiDbContext db, UpgradeEvaluationService ev
         return ids.Count > 0 || nothingKnown ? new MissingScope(ids.ToHashSet(), upgrades) : null;
     }
 
-    private static IQueryable<Chapter> UnlistedMissing(IQueryable<Chapter> chapters, List<string> unavailable) =>
+    static IQueryable<Chapter> UnlistedMissing(IQueryable<Chapter> chapters, List<string> unavailable) =>
         chapters.Where(c => c.Wanted && c.ChapterFileId == null && c.FileRemovedAt == null &&
                             !c.SourceLinks.Any(l => l.SourceMapping!.Enabled && !unavailable.Contains(l.SourceMapping.SourceName)));
-    private IQueryable<int> NothingKnown(List<string> unavailable) =>
+    IQueryable<int> NothingKnown(List<string> unavailable) =>
         db.Series.IgnoreQueryFilters()
             .Where(
         s => !db.Chapters.IgnoreQueryFilters().Any(c => c.SeriesId == s.Id) && !db.SourceMappings.IgnoreQueryFilters().Any(m => m.SeriesId == s.Id && m.Enabled && !unavailable.Contains(m.SourceName)))
             .Select(s => s.Id);
-    private async Task<List<string>> UnavailableSourcesAsync(CancellationToken ct) {
+    async Task<List<string>> UnavailableSourcesAsync(CancellationToken ct) {
         List<string> unavailable = availability is null ? [] : [.. await availability.DisabledAsync(ct)];
         if (sources is not null) {
             var mapped = await db.SourceMappings.IgnoreQueryFilters().AsNoTracking().Where(m => m.Enabled).Select(m => m.SourceName).Distinct().ToListAsync(ct);
@@ -485,7 +478,7 @@ public class TorrentUpgradeService(MakiDbContext db, UpgradeEvaluationService ev
         return [.. rows.OrderBy(r => r.LastVolumeSearchUtc is not null).ThenBy(r => r.LastVolumeSearchUtc).ThenBy(r => r.Id).Select(r => r.Id)];
     }
 
-    private static int? StoredSeeders(string releaseInfoJson) {
+    static int? StoredSeeders(string releaseInfoJson) {
         try { return JsonSerializer.Deserialize<ReleaseDto>(releaseInfoJson, QualitySnapshot.Json)?.Seeders; } catch (JsonException) { return null; }
     }
 
@@ -505,7 +498,7 @@ public class TorrentUpgradeService(MakiDbContext db, UpgradeEvaluationService ev
         }
     }
 
-    private async Task<HashSet<string>> BlockedGuidsAsync(int seriesId, CancellationToken ct) {
+    async Task<HashSet<string>> BlockedGuidsAsync(int seriesId, CancellationToken ct) {
         var dismissed = await db.TorrentProposals
             .Where(p => p.SeriesId == seriesId && (p.Status == TorrentProposalStatus.Dismissed || p.Status == TorrentProposalStatus.Accepted))
             .Select(p => p.ReleaseGuid).ToListAsync(ct);
@@ -514,8 +507,8 @@ public class TorrentUpgradeService(MakiDbContext db, UpgradeEvaluationService ev
             q => q.SeriesId == seriesId && q.Protocol == AcquisitionProtocol.Torrent && q.ReleaseInfoJson != null && (q.Status != QueueStatus.Completed && q.Status != QueueStatus.Failed && q.Status != QueueStatus.Cancelled || q.Status == QueueStatus.Cancelled && q.ErrorKey == RejectedImportKey))
             .Select(q => new { q.Status, Json = q.ReleaseInfoJson! })
             .ToListAsync(ct);
-        var blocked = dismissed.ToHashSet(StringComparer.Ordinal);
-        var recorded = dismissed.ToHashSet(StringComparer.Ordinal);
+        var blocked = dismissed.ToHashSet(Ord);
+        var recorded = dismissed.ToHashSet(Ord);
         var declined = false;
         foreach (var row in torrents) {
             if (ParseRelease(row.Json) is not { } info) continue;
@@ -529,7 +522,7 @@ public class TorrentUpgradeService(MakiDbContext db, UpgradeEvaluationService ev
         return blocked;
     }
 
-    private async Task<List<ReleaseSpan>> InFlightSpansAsync(int seriesId, CancellationToken ct) {
+    async Task<List<ReleaseSpan>> InFlightSpansAsync(int seriesId, CancellationToken ct) {
         var rows = await db.DownloadQueue
             .Where(q => q.SeriesId == seriesId && q.Protocol == AcquisitionProtocol.Torrent && q.ReleaseInfoJson != null &&
                         q.Status != QueueStatus.Completed && q.Status != QueueStatus.Failed && q.Status != QueueStatus.Cancelled)
@@ -537,7 +530,7 @@ public class TorrentUpgradeService(MakiDbContext db, UpgradeEvaluationService ev
         return [.. rows.Select(ParseRelease).OfType<ReleaseInfo>().Select(info => ReleaseTitleParser.Parse(info.Title).Span)];
     }
 
-    private const string RejectedImportKey = "error.download.importRejected";
+    const string RejectedImportKey = "error.download.importRejected";
     public static async Task DeclineAsync(MakiDbContext db, int seriesId, string? releaseInfoJson, int? userId, DateTime nowUtc, CancellationToken ct) {
         if (ParseRelease(releaseInfoJson) is not { Guid.Length: > 0 } release) return;
         var row = db.TorrentProposals.Local.FirstOrDefault(p => p.SeriesId == seriesId && p.ReleaseGuid == release.Guid)
@@ -555,17 +548,16 @@ public class TorrentUpgradeService(MakiDbContext db, UpgradeEvaluationService ev
         row.ResolvedAtUtc = nowUtc;
     }
 
-    private static ReleaseInfo? ParseRelease(string? json) {
-        if (string.IsNullOrEmpty(json)) return null;
+    static ReleaseInfo? ParseRelease(string? json) {
+        if (Empty(json)) return null;
         try { return JsonSerializer.Deserialize<ReleaseInfo>(json); } catch (JsonException) { return null; }
     }
 
-    private async Task<LibraryState> LibraryAsync(Series series, CancellationToken ct, MissingScope? missing = null, bool judgesFiles = true) {
+    async Task<LibraryState> LibraryAsync(Series series, CancellationToken ct, MissingScope? missing = null, bool judgesFiles = true) {
         var (language, chapters) = TorrentUpgradeRules.PrimaryLanguage(await db.Chapters.AsNoTracking().Where(c => c.SeriesId == series.Id).Include(c => c.ChapterFile).ToListAsync(ct));
         var removing = judgesFiles ? await ReadFileCleanupService.PendingAsync(db, settings, series.Id, ct) : [];
-        // A volume file already in the library says which volume its chapters belong to, by its name
-        // and by the chapter markers in its page names, even where the chapter rows carry no volume.
-        var inferred = new Dictionary<int, int>();
+
+        Dictionary<int, int> inferred = [];
         var rootPath = series.RootFolder?.Path;
         foreach (var file in chapters.Where(c => c.ChapterFile is not null).Select(c => c.ChapterFile!).DistinctBy(f => f.Id)) {
             var parsed = ReleaseNameParser.ParseFileName(file.RelativePath);
@@ -578,20 +570,19 @@ public class TorrentUpgradeService(MakiDbContext db, UpgradeEvaluationService ev
                 }
             foreach (var chapter in covered.Where(c => c.Volume is null)) inferred.TryAdd(chapter.Id, parsed.Volume!.Value);
         }
-        // Scraped chapter rows carry no volume. The map comes from the same mapping the linker's volume
-        // backfill reads, so the import can place every chapter the verdict counts.
+
         if (chapters.Any(c => c.Volume is null && c.Number is not null)
             && await VolumeMapAsync(series.Id, ct) is { Count: > 0 } byNumber)
             foreach (var chapter in chapters.Where(c => c.Volume is null && c.Number is not null))
                 if (!inferred.ContainsKey(chapter.Id) && byNumber.TryGetValue(chapter.Number!.Value, out var volume))
                     inferred[chapter.Id] = volume;
-        // A chapter everyone has read, under upgrades.unreadOnly, counts as met like one cleanup is about to delete.
+
         var heldBack = removing.Keys.ToHashSet();
         if (judgesFiles) heldBack.UnionWith(await UpgradeReadChapters.HeldBackAsync(db, settings, series.Id, ct));
         return new LibraryState(language, chapters, inferred, heldBack, missing);
     }
 
-    private static readonly TimeSpan VolumeMapLifetime = TimeSpan.FromHours(12);
+    static readonly TimeSpan VolumeMapLifetime = Hours(12);
     internal static readonly ConcurrentDictionary<(string Source, string Id), (DateTimeOffset At, IReadOnlyDictionary<decimal, int> Map)> VolumeMaps = new();
     public static int DropExpiredVolumeMaps(DateTimeOffset now) {
         var dropped = 0;
@@ -600,7 +591,7 @@ public class TorrentUpgradeService(MakiDbContext db, UpgradeEvaluationService ev
         return dropped;
     }
 
-    private async Task<IReadOnlyDictionary<decimal, int>> VolumeMapAsync(int seriesId, CancellationToken ct) {
+    async Task<IReadOnlyDictionary<decimal, int>> VolumeMapAsync(int seriesId, CancellationToken ct) {
         if (sources is null) return new Dictionary<decimal, int>();
         List<string> disabled = availability is null ? [] : await availability.DisabledAsync(ct);
         var mappings = await db.SourceMappings.AsNoTracking()
@@ -625,10 +616,10 @@ public class TorrentUpgradeService(MakiDbContext db, UpgradeEvaluationService ev
         return new Dictionary<decimal, int>();
     }
 
-    private sealed class LibraryState(string? language, List<Chapter> chapters, Dictionary<int, int> inferred, HashSet<int> removing, MissingScope? missing) {
+    class LibraryState(string? language, List<Chapter> chapters, Dictionary<int, int> inferred, HashSet<int> removing, MissingScope? missing) {
         public string? Language => language;
-        private int? VolumeOf(Chapter chapter) => chapter.Volume ?? (inferred.TryGetValue(chapter.Id, out var v) ? v : null);
-        private ChapterSpanState StateOf(Chapter chapter, UpgradeEvaluator evaluator, QualityScore score) =>
+        int? VolumeOf(Chapter chapter) => chapter.Volume ?? (inferred.TryGetValue(chapter.Id, out var v) ? v : null);
+        ChapterSpanState StateOf(Chapter chapter, UpgradeEvaluator evaluator, QualityScore score) =>
             TorrentUpgradeRules.StateOf(evaluator, chapter, chapter.ChapterFile, score, removing.Contains(chapter.Id)) switch {
                 ChapterSpanState.Missing when missing is not null && !missing.ChapterIds.Contains(chapter.Id) =>
                     ChapterSpanState.Skipped,
@@ -645,12 +636,12 @@ public class TorrentUpgradeService(MakiDbContext db, UpgradeEvaluationService ev
             var first = (int)decimal.Ceiling(volumes.Start);
             var last = (int)decimal.Floor(volumes.End);
             var placed = chapters.Where(c => c.Number is not null && VolumeOf(c) is not null).ToList();
-            if (Enumerable.Range(first, Math.Max(0, last - first + 1)).Any(v => placed.All(c => VolumeOf(c) != v))) return null;
+            if (Enumerable.Range(first, Max(0, last - first + 1)).Any(v => placed.All(c => VolumeOf(c) != v))) return null;
             var inVolumes = placed.Where(c => VolumeOf(c) >= volumes.Start && VolumeOf(c) <= volumes.End).Max(c => c.Number);
-            return through is { } t && inVolumes is { } n ? Math.Max(t, n) : inVolumes ?? through;
+            return through is { } t && inVolumes is { } n ? Max(t, n) : inVolumes ?? through;
         }
         public (List<SpanChapter> Chapters, bool MappingKnown) Covered(ReleaseSpan span, UpgradeEvaluator evaluator, QualityScore score) {
-            var result = new List<SpanChapter>();
+            List<SpanChapter> result = [];
             foreach (var chapter in chapters) {
                 var volume = VolumeOf(chapter);
                 var inVolumes = span.Volumes is { } vr && volume is { } v && v >= vr.Start && v <= vr.End;
@@ -661,14 +652,14 @@ public class TorrentUpgradeService(MakiDbContext db, UpgradeEvaluationService ev
             var numbers = chapters.Where(c => c.Number is not null).Select(c => c.Number!.Value).ToHashSet();
             foreach (var segment in span.ChapterSegments) {
                 var start = decimal.Ceiling(segment.Start);
-                var end = Math.Min(decimal.Floor(segment.End), start + MaxPlaceholders);
+                var end = Min(decimal.Floor(segment.End), start + MaxPlaceholders);
                 for (var n = start; n <= end; n++)
                     if (!numbers.Contains(n)) result.Add(new SpanChapter(n, null, ChapterSpanState.Unknown, null));
             }
             var known = true;
             if (span.Volumes is { } volumes) {
                 var first = (int)decimal.Ceiling(volumes.Start);
-                var last = (int)Math.Min(decimal.Floor(volumes.End), first + MaxPlaceholders);
+                var last = (int)Min(decimal.Floor(volumes.End), first + MaxPlaceholders);
                 var mapped = chapters.Select(VolumeOf).OfType<int>().ToHashSet();
                 for (var v = first; v <= last && known; v++) known = mapped.Contains(v);
             }

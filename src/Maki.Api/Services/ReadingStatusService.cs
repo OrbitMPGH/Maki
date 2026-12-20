@@ -4,15 +4,15 @@ public class ReadingStatusService(MakiDbContext db) {
     public async Task<List<int>> SetAsync(int userId, IReadOnlyCollection<int> seriesIds, ReadingStatus status, bool auto, CancellationToken ct) {
         for (var attempt = 0; ; attempt++)
             try { return await SetCoreAsync(userId, seriesIds, status, auto, ct); } catch (DbUpdateException) when (attempt == 0) {
-                // A first read inserted the row between the read and the insert here; go again as an update.
+
                 db.ChangeTracker.Clear();
             }
     }
 
-    private async Task<List<int>> SetCoreAsync(int userId, IReadOnlyCollection<int> seriesIds, ReadingStatus status, bool auto, CancellationToken ct) {
-        var changed = new List<int>();
+    async Task<List<int>> SetCoreAsync(int userId, IReadOnlyCollection<int> seriesIds, ReadingStatus status, bool auto, CancellationToken ct) {
+        List<int> changed = [];
         if (seriesIds.Count == 0) return changed;
-        var now = DateTime.UtcNow;
+        var now = UtcNow;
         var existing = await db.UserSeriesStates.IgnoreQueryFilters().Where(s => s.UserId == userId && seriesIds.Contains(s.SeriesId))
             .ToListAsync(ct);
         var touched = false;

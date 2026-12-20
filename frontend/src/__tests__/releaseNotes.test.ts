@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { nestListItems, parseReleaseNotes } from '../lib/releaseNotes'
+import { nestListItems, parseReleaseNotes } from '@/lib/releaseNotes'
 
 describe('parseReleaseNotes', () => {
   it('drops HTML comments, single and multi-line', () => {

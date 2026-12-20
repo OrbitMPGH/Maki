@@ -1,8 +1,6 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor } from 'storybook/test'
-import { getJson } from '../../.storybook/mocks/api'
-import { updateAvailable } from '../../.storybook/mocks/shell'
-import { bodyOf, clickBtn, noText, seeRoles, seeText, textPlay, withBox } from '../../.storybook/storyHelpers'
+import { getJson } from '@sb/mocks/api'
+import { updateAvailable } from '@sb/mocks/shell'
+import { bodyOf, clickBtn, noText, seeRole, seeRoles, seeText, textPlay, wf, withBox, type Meta, type StoryObj } from '@sb/storyHelpers'
 import SidebarFooter from './layout/SidebarFooter'
 
 function resetStorage() {
@@ -31,7 +29,7 @@ export const HelpMenuOpen: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     await clickBtn(canvas, userEvent, /Help & feedback/)
     const body = bodyOf(canvasElement)
-    await waitFor(async () => expect(await body.findByRole('menuitem', { name: /Report a bug/ })).toBeVisible())
+    await wf(async () => seeRole(body, 'menuitem', /Report a bug/))
     await seeRoles(body, 'menuitem', /Documentation/, /What's new in v0\.32\.0/)
   },
 }

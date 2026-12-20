@@ -1,24 +1,26 @@
-import { errorText } from '../../api/errorText'
+import { onChk } from '@/lib/events'
+import { Muted, DefBtn } from '@/components/ui/Text'
+import { errorText } from '@/api/errorText'
 import { useMemo, useState } from 'react'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { t as now } from '@lingui/core/macro'
-import { Button, Group, Input, SegmentedControl, Select, SimpleGrid, Stack, Switch, Text, TextInput } from '@mantine/core'
+import { Button, Group, Input, SegmentedControl, Select, SimpleGrid, Stack, Switch, TextInput } from '@mantine/core'
 import { useDebouncedValue } from '@mantine/hooks'
-import { okToast } from '../../lib/toast'
-import { useMetadataSettings, useSavedFilters, type RecommendationSeed } from '../../api/hooks'
+import { okToast } from '@/lib/toast'
+import { useMetadataSettings, useSavedFilters, type RecommendationSeed } from '@/api/hooks'
 import {
   RAIL_SORTS, RAIL_SORT_LABELS, RAIL_SOURCE_LABELS, useCreateCustomRail, useCustomRailCount, useUpdateCustomRail, type CustomRail,
   type CustomRailPlacement, type CustomRailSort, type CustomRailSource, type CustomRailSpec,
-} from '../../api/customRails'
-import { useLabel } from '../../i18n-context'
+} from '@/api/customRails'
+import { useLabel } from '@/i18n-context'
 import { filtersFromSpec, useCatalogueFilters } from '../CatalogueFilters'
 import { CatalogueFilterBar, SeedThumb, useCatalogueFilterSlots } from '../CatalogueFilterBar'
-import { useLibraryCoverLookup } from '../../api/seriesLookup'
+import { useLibraryCoverLookup } from '@/api/seriesLookup'
 import { RecommenderDials } from '../discover/RecommenderDials'
 import { ModalFooter } from '../ui/ModalShell'
 import { Note } from '../ui/Note'
 import { TagChip, TagChips } from '../ui/TagChip'
-import { IconPlus, IconX } from '../../lib/icons'
+import { IconPlus, IconX } from '@/lib/icons'
 import { MODAL_SIZE } from '../ui/modalSizes'
 import { FormModal } from '../FormModal'
 
@@ -99,8 +101,8 @@ export function CustomRailForm({ rail, draft, onSaved, onCancel, placementLocked
     else create.mutate(body, options)
   }
   const matchCount = count != null && <Plural value={count} one="# title matches" other="# titles match" />
-  const cancelButton = onCancel && (<Button variant="default" onClick={onCancel}><Trans>Cancel</Trans> </Button>)
-  const saveButton = (<Button loading={pending} onClick={save} leftSection={rail ? undefined : <IconPlus size={16} />}>{rail ? <Trans>Save</Trans> : <Trans>Add rail</Trans>}</Button>)
+  const cancelButton = onCancel && (<DefBtn onClick={onCancel}><Trans>Cancel</Trans> </DefBtn>)
+  const saveButton = (<Button loading={pending} onClick={save} leftSection={rail ? undefined : <IconPlus />}>{rail ? <Trans>Save</Trans> : <Trans>Add rail</Trans>}</Button>)
   return (
       <Stack gap="md">
         <TextInput label={t`Name`} placeholder={t`Teen romcoms`} value={name} error={error} data-autofocus onChange={(e) => { setName(e.currentTarget.value); setError(null) }} />
@@ -173,12 +175,12 @@ export function CustomRailForm({ rail, draft, onSaved, onCancel, placementLocked
                 <SegmentedControl aria-label={t`Sort by`} fullWidth data={sortOptions} value={sort ?? RAIL_SORTS[source][0]} onChange={(v) => setSort(v as CustomRailSort)} />
               </Input.Wrapper>
             )}
-            {source === 'catalogue' && (<Switch label={t`Leave out series in your library`} checked={excludeOwned} onChange={(e) => setExcludeOwned(e.currentTarget.checked)} />)}
+            {source === 'catalogue' && (<Switch label={t`Leave out series in your library`} checked={excludeOwned} onChange={onChk(setExcludeOwned)} />)}
           </Stack>
         )}
         {saveError && (<Note tone="danger" role="alert"> {saveError} </Note>)}
         {inModal ? (<ModalFooter status={matchCount}> {cancelButton} {saveButton} </ModalFooter>) : (
-          <Group justify="space-between"><Text size="sm" c="var(--ink-3)"> {matchCount} </Text><Group gap="xs"> {cancelButton} {saveButton} </Group></Group>
+          <Group justify="space-between"><Muted> {matchCount} </Muted><Group gap="xs"> {cancelButton} {saveButton} </Group></Group>
         )}
       </Stack>
   )

@@ -1,12 +1,12 @@
 import { memo, useEffect, type ComponentProps, type MutableRefObject } from 'react'
 import { Table } from '@mantine/core'
 import type { MessageDescriptor } from '@lingui/core'
-import type { ChapterProgressDto } from '../../api/reader'
-import type { ChapterDto, QueueItemDto } from '../../api/types'
-import type { NoteCountDto } from '../../api/notes'
-import type { OfflineChapter } from '../../pwa/contract'
-import type { SaveProgress } from '../../pwa/offlineChapters'
-import type { AnimeMarker, AnimeRange, AnimeSpan } from '../../lib/animeCoverage'
+import type { ChapterProgressDto } from '@/api/reader'
+import type { ChapterDto, QueueItemDto } from '@/api/types'
+import type { NoteCountDto } from '@/api/notes'
+import type { OfflineChapter } from '@/pwa/contract'
+import type { SaveProgress } from '@/pwa/offlineChapters'
+import type { AnimeMarker, AnimeRange, AnimeSpan } from '@/lib/animeCoverage'
 import {
   ChapterRow, ChapterRowSkeletons, ChapterSpanRow, ChapterVolumeRow, type ChapterRowActions, type ChapterSpanRowActions,
   type ChapterVolumeRowActions,

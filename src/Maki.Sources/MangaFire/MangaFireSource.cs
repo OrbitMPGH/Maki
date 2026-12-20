@@ -1,22 +1,21 @@
 namespace Maki.Sources.MangaFire;
 
 public class MangaFireSource(MangaFireBrowser browser) : ISource, INewestFirstChapterSource, IMovedSeriesSource {
-    private const string SourceName = "mangafire";
+    const string SourceName = "mangafire";
     public string Name => SourceName;
     public string DisplayName => "MangaFire";
     public bool ReleaseDatesAreReliable => false;
-    private const string BaseUrlConst = "https://mangafire.to";
+    const string BaseUrlConst = "https://mangafire.to";
     public string BaseUrl => BaseUrlConst;
     public SourceCapabilities Capabilities =>
         SourceCapabilities.NeedsFlareSolverr | SourceCapabilities.SupportsLanguageFilter
         | SourceCapabilities.NeedsBrowser;
     public SourceContent Content => SourceContent.Manga | SourceContent.Manhwa | SourceContent.Manhua;
     public IReadOnlyList<string> CoverHosts => ["s.mfcdn.nl", "static.mfcdn.nl"];
-    // LanguageLabels (MangaFireBrowser) only confirms en/ja/es-la/pt-br in the wild, but the "Lang"
-    // dropdown covers the rest of Maki's UI set too, same reasoning as MangaDex.
+
     public IReadOnlyList<string> SupportedLanguages => Core.Localization.SupportedLanguages.All;
     public string? ResolveSeriesIdFromUrl(Uri url) =>
-        // https://mangafire.to/title/{hid}-{slug}
+
         SourceUrl.PathTail(url, BaseUrl, "/title/", firstSegmentOnly: true);
     public async Task<IReadOnlyList<SourceSeriesResult>> SearchAsync(string title, CancellationToken ct = default) {
         using var json = JsonDocument.Parse(await browser.SearchAsync(title, ct));
@@ -24,18 +23,18 @@ public class MangaFireSource(MangaFireBrowser browser) : ISource, INewestFirstCh
     }
 
     internal static IReadOnlyList<SourceSeriesResult> ParseSearch(JsonElement root) {
-        var results = new List<SourceSeriesResult>();
+        List<SourceSeriesResult> results = [];
         foreach (var item in ListOf(root).EnumerateArray()) {
-            var url = item.GetProperty("url").GetString();   // "/title/{hid}-{slug}"
+            var url = item.GetProperty("url").GetString();
             var name = item.GetProperty("title").GetString();
-            if (url is null || string.IsNullOrEmpty(name) || !url.StartsWith("/title/")) continue;
+            if (url is null || Empty(name) || !url.StartsWith("/title/")) continue;
             var seriesId = url["/title/".Length..].Trim('/');
             results.Add(new SourceSeriesResult(seriesId, name, $"{BaseUrlConst}{url}", PosterFrom(item)));
         }
         return results;
     }
 
-    private static JsonElement ListOf(JsonElement root) =>
+    static JsonElement ListOf(JsonElement root) =>
         root.TryGetProperty("data", out var data) && data.ValueKind == JsonValueKind.Array
             ? data
             : root.GetProperty("items");
@@ -61,14 +60,14 @@ public class MangaFireSource(MangaFireBrowser browser) : ISource, INewestFirstCh
     }
 
     internal static IReadOnlyDictionary<string, string> ParseExternalIds(JsonElement root) {
-        var urls = new List<string?>();
+        List<string?> urls = [];
         if (root.TryGetProperty("data", out var data) && data.TryGetProperty("links", out var links) && links.ValueKind == JsonValueKind.Array)
             foreach (var link in links.EnumerateArray())
                 if (link.TryGetProperty("url", out var url) && url.ValueKind == JsonValueKind.String) urls.Add(url.GetString());
         return SourceExternalIds.FromUrls(urls);
     }
 
-    private const int MaxMovedCandidates = 3;
+    const int MaxMovedCandidates = 3;
     public async Task<SourceSeriesResult?> FindMovedSeriesAsync(string sourceSeriesId, IReadOnlyDictionary<string, string>? knownIds, CancellationToken ct = default) {
         if (SlugOf(sourceSeriesId) is not { } slug) return null;
         var candidates = SameSlug(sourceSeriesId, await SearchAsync(slug.Replace('-', ' '), ct));
@@ -77,7 +76,7 @@ public class MangaFireSource(MangaFireBrowser browser) : ISource, INewestFirstCh
         var checkedCandidates = new List<(SourceSeriesResult, IReadOnlyDictionary<string, string>?)>();
         foreach (var candidate in candidates)
             try { checkedCandidates.Add((candidate, await GetExternalIdsAsync(candidate.SourceSeriesId, ct))); } catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.NotFound) {
-                // listed by the search but gone itself
+
             }
         return PickMoved(checkedCandidates, knownIds);
     }
@@ -89,9 +88,9 @@ public class MangaFireSource(MangaFireBrowser browser) : ISource, INewestFirstCh
 
     internal static IReadOnlyList<SourceSeriesResult> SameSlug(string sourceSeriesId, IReadOnlyList<SourceSeriesResult> results) {
         var slug = SlugOf(sourceSeriesId);
-        if (slug is null || results.Any(r => string.Equals(r.SourceSeriesId, sourceSeriesId, StringComparison.Ordinal)))
+        if (slug is null || results.Any(r => Eq(r.SourceSeriesId, sourceSeriesId)))
             return [];
-        return results.Where(r => string.Equals(SlugOf(r.SourceSeriesId), slug, StringComparison.Ordinal))
+        return results.Where(r => string.Equals(SlugOf(r.SourceSeriesId), slug, Ordinal))
             .DistinctBy(r => r.SourceSeriesId)
             .ToList();
     }
@@ -107,8 +106,7 @@ public class MangaFireSource(MangaFireBrowser browser) : ISource, INewestFirstCh
 
     public async Task<IReadOnlyList<SourceChapter>> ListChaptersAsync(string sourceSeriesId, string? languageFilter = null, CancellationToken ct = default) {
         var languages = SiteLanguageCodes.Parse(languageFilter);
-        // One language drives the "Lang" dropdown to it; several drive it to "All", the mixed view
-        // where each item carries its own code — there is no way to ask the site for a subset.
+
         var requested = languages.Count == 1 ? languages[0] : MangaFireBrowser.AllLanguages;
         var (rawItems, languageMatched, _) = await browser.ChaptersAsync(sourceSeriesId, requested, ct);
         EnsureLanguageMatched(languageMatched, requested);
@@ -134,15 +132,10 @@ public class MangaFireSource(MangaFireBrowser browser) : ISource, INewestFirstCh
         foreach (var raw in rawItems) {
             using var doc = JsonDocument.Parse(raw);
             var item = doc.RootElement;
-            // Items arrive mixed whenever the list is the "All" view — either because several
-            // languages were asked for, or because the browser fell back to it for a title whose
-            // dropdown has no entry for the one language that was. Either way each item carries its
-            // own code and only the wanted ones are kept.
+
             var itemLanguage = item.TryGetProperty("language", out var lang) ? lang.GetString() : null;
             if (itemLanguage is null) {
-                // No code at all. With one language asked for and the switch confirmed, that is the
-                // language it must be in. With several languages there is nothing to attribute it
-                // to, so it is dropped rather than filed under a guess.
+
                 if (languages.Count > 1) continue;
             } else if (!SourceLanguages.Includes(languages, itemLanguage)) continue;
             var number = item.GetProperty("number");
@@ -152,19 +145,17 @@ public class MangaFireSource(MangaFireBrowser browser) : ISource, INewestFirstCh
                 ? DateTimeOffset.FromUnixTimeSeconds(created.GetInt64()).UtcDateTime
                 : (DateTime?)null;
             var official = item.TryGetProperty("type", out var type) && type.GetString() == "official";
-            // Whole-volume uploads are listed as chapter 0 titled "Volume 9". Carrying the volume
-            // is what lets them sort inside that volume rather than ahead of chapter 1.
+
             var titled = ChapterNumberParser.Parse(name);
             int? volume = number.GetDecimal() == 0 && titled is { Number: null, Volume: { } v } ? v : null;
             var id = item.GetProperty("id");
             chapters.Add(
         (new SourceChapter(
                 SourceName, sourceSeriesId, id.ValueKind == JsonValueKind.String ? id.GetString()! : id.GetRawText(),
-                number.GetRawText(), number.GetDecimal(), Volume: volume, Title: string.IsNullOrWhiteSpace(name) ? null : name,
+                number.GetRawText(), number.GetDecimal(), Volume: volume, Title: Blank(name) ? null : name,
                 Language: itemLanguage ?? languages[0], ReleaseDate: released, Url: $"{BaseUrlConst}/title/{sourceSeriesId}"), official));
         }
-        // The site lists official and unofficial rips of the same chapter as separate entries;
-        // keep one row per (number, volume, language), preferring the official release.
+
         return SourceChapterList.Normalize(chapters, c => c.Chapter, g => g.OrderByDescending(c => c.Official).First());
     }
 
@@ -174,27 +165,27 @@ public class MangaFireSource(MangaFireBrowser browser) : ISource, INewestFirstCh
     }
 
     internal static List<PageRequest> ParsePages(string chapterId, JsonElement root) {
-        // v2 nests the list one level deeper ({pages:{items:[…]}}); the older API had {pages:[…]}.
+
         var list = root.GetProperty("data").GetProperty("pages");
         if (list.ValueKind == JsonValueKind.Object) list = list.GetProperty("items");
-        // Page images live on a separate CDN that doesn't need the site's cookies; send only a Referer.
+
         var headers = new Dictionary<string, string> { ["Referer"] = $"{BaseUrlConst}/" };
-        var pages = list.EnumerateArray().Select(p => p.GetProperty("url").GetString()).Where(url => !string.IsNullOrEmpty(url))
+        var pages = list.EnumerateArray().Select(p => p.GetProperty("url").GetString()).Where(url => !Empty(url))
             .Select(url => new PageRequest(url!, headers))
             .ToList();
         if (pages.Count == 0) throw new InvalidOperationException($"No page images found for MangaFire chapter {chapterId}");
         return pages;
     }
 
-    private static string? PosterFrom(JsonElement element) =>
+    static string? PosterFrom(JsonElement element) =>
         element.TryGetProperty("poster", out var poster) && poster.ValueKind == JsonValueKind.Object &&
         poster.TryGetProperty("medium", out var medium)
             ? medium.GetString()
             : null;
-    private static string? HtmlToText(string? html) {
-        if (string.IsNullOrWhiteSpace(html)) return null;
-        var text = Regex.Replace(html, @"<br\s*/?>", "\n", RegexOptions.IgnoreCase);
-        text = Regex.Replace(text, "<[^>]+>", string.Empty);
+    static string? HtmlToText(string? html) {
+        if (Blank(html)) return null;
+        var text = Regex.Replace(html, @"<br\s*/?>", "\n", IgnoreCase);
+        text = Regex.Replace(text, "<[^>]+>", "");
         return WebUtility.HtmlDecode(text).Trim();
     }
 }

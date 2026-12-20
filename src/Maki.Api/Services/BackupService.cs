@@ -14,24 +14,23 @@ public sealed class BackupCreateException(string key) : InvalidOperationExceptio
 }
 
 public class BackupService(AppPaths paths, MakiDbContext db, IAppSettings settings, ILocalizer localizer, ILogger<BackupService> logger) {
-    private const string DbEntry = "maki.db";
-    private const string ConfigEntry = "config.json";
-    private const string ManifestEntry = "manifest.json";
-    private const int DefaultRetention = 5;
+    const string DbEntry = "maki.db";
+    const string ConfigEntry = "config.json";
+    const string ManifestEntry = "manifest.json";
+    const int DefaultRetention = 5;
     internal const string PartialSuffix = ".partial";
     internal static readonly string[] BackupLeftovers = [".*.db.tmp", ".upload-*.tmp", "*.zip" + PartialSuffix];
     internal static readonly string[] RestoreLeftovers = [".restore-staging-*", ".restore-previous-*"];
-    private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
+    static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
     internal Action<string> DropCache { get; init; } = PageCache.DropAfterScan;
     public async Task<BackupInfo> CreateAsync(string kind, CancellationToken ct) {
-        var createdUtc = DateTime.UtcNow;
+        var createdUtc = UtcNow;
         var lastMigration = (await db.Database.GetAppliedMigrationsAsync(ct)).LastOrDefault();
         var manifest = new BackupManifest(VersionInfo.Version, createdUtc, lastMigration, kind);
-        var name = string.Create(CultureInfo.InvariantCulture, $"maki-{createdUtc:yyyyMMdd-HHmmss-fff}-{kind}.zip");
+        var name = string.Create(Inv, $"maki-{createdUtc:yyyyMMdd-HHmmss-fff}-{kind}.zip");
         var zipPath = Path.Combine(paths.BackupDir, name);
         var snapshotPath = Path.Combine(paths.BackupDir, $".{Guid.NewGuid():N}.db.tmp");
-        // Written under a name no "*.zip" listing matches and renamed once complete, so a process killed
-        // mid-write never leaves a truncated zip that counts as the newest backup or pushes a good one out.
+
         var partialPath = zipPath + PartialSuffix;
         var zipCreated = false;
         var completed = false;
@@ -42,8 +41,7 @@ public class BackupService(AppPaths paths, MakiDbContext db, IAppSettings settin
                 file = new FileStream(partialPath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
                 zipCreated = true;
             } catch (IOException ex) when (File.Exists(partialPath) || ex.HResult == unchecked((int)0x80070050)) {
-                // Open(Create) is FileMode.CreateNew: only a target that already exists means a
-                // backup for this exact name is in flight. Every later failure is a real one.
+
                 logger.LogError(ex, "Backup {Path} is already being written", zipPath);
                 throw new BackupCreateException("error.system.backupInProgress");
             }
@@ -55,7 +53,7 @@ public class BackupService(AppPaths paths, MakiDbContext db, IAppSettings settin
                     await using var writer = new StreamWriter(manifestEntry.Open());
                     await writer.WriteAsync(JsonSerializer.Serialize(manifest, JsonOptions));
                 }
-                // Dirty pages cannot be dropped, so the zip is synced before it leaves the page cache.
+
                 file.Flush(flushToDisk: true);
             }
             File.Move(partialPath, zipPath);
@@ -73,9 +71,8 @@ public class BackupService(AppPaths paths, MakiDbContext db, IAppSettings settin
         return new BackupInfo(name, new FileInfo(zipPath).Length, manifest);
     }
 
-    private void SnapshotDatabase(string destPath) {
-        // Pooling=False so the connections release their OS file handles on dispose — otherwise
-        // Microsoft.Data.Sqlite keeps the snapshot file locked and the subsequent zip read fails.
+    void SnapshotDatabase(string destPath) {
+
         using (var src = new SqliteConnection($"Data Source={paths.DatabasePath};Pooling=False"))
         using (var dst = new SqliteConnection($"Data Source={destPath};Pooling=False")) {
             src.Open();
@@ -89,7 +86,7 @@ public class BackupService(AppPaths paths, MakiDbContext db, IAppSettings settin
             .DefaultIfEmpty(DateTime.MinValue).Max();
     public IReadOnlyList<BackupInfo> List() {
         if (!Directory.Exists(paths.BackupDir)) return [];
-        var list = new List<BackupInfo>();
+        List<BackupInfo> list = [];
         foreach (var file in Directory.EnumerateFiles(paths.BackupDir, "*.zip")) {
             var info = new FileInfo(file);
             list.Add(new BackupInfo(info.Name, info.Length, ReadManifest(file) ?? FallbackManifest(info)));
@@ -98,7 +95,7 @@ public class BackupService(AppPaths paths, MakiDbContext db, IAppSettings settin
     }
 
     public string PathFor(string name) {
-        if (string.IsNullOrWhiteSpace(name) || name != Path.GetFileName(name) || !name.EndsWith(".zip"))
+        if (Blank(name) || name != Path.GetFileName(name) || !name.EndsWith(".zip"))
             throw new ArgumentException($"Invalid backup name '{name}'");
         var path = Path.Combine(paths.BackupDir, name);
         if (!File.Exists(path)) throw new FileNotFoundException($"Backup '{name}' not found");
@@ -111,7 +108,7 @@ public class BackupService(AppPaths paths, MakiDbContext db, IAppSettings settin
     }
 
     public async Task PruneAsync(CancellationToken ct) {
-        var retention = int.TryParse(await settings.GetAsync(SettingKeys.BackupRetention, ct), out var n) && n >= 1
+        var retention = int.TryParse(await settings.GetAsync(BackupRetention, ct), out var n) && n >= 1
             ? n
             : DefaultRetention;
         if (!Directory.Exists(paths.BackupDir)) return;
@@ -133,7 +130,7 @@ public class BackupService(AppPaths paths, MakiDbContext db, IAppSettings settin
     }
 
     public async Task StagePendingRestoreFromUploadAsync(Stream zip, CancellationToken ct) {
-        // ZipArchive needs a seekable stream; an upload body usually isn't. Spool to a temp file.
+
         var temp = Path.Combine(paths.BackupDir, $".upload-{Guid.NewGuid():N}.tmp");
         try {
             await using (var fs = File.Create(temp)) await zip.CopyToAsync(fs, ct);
@@ -142,7 +139,7 @@ public class BackupService(AppPaths paths, MakiDbContext db, IAppSettings settin
         } finally { TryDelete(temp); }
     }
 
-    private void Stage(Stream zipStream) {
+    void Stage(Stream zipStream) {
         var parent = Path.GetDirectoryName(paths.RestorePendingDir)!;
         var tempDir = Path.Combine(parent, $".restore-staging-{Guid.NewGuid():N}");
         try {
@@ -153,7 +150,7 @@ public class BackupService(AppPaths paths, MakiDbContext db, IAppSettings settin
         logger.LogWarning("Staged restore, will apply on next startup and then exit");
     }
 
-    private DateTime? ExtractAndValidate(Stream zipStream, string tempDir) {
+    DateTime? ExtractAndValidate(Stream zipStream, string tempDir) {
         var known = db.Database.GetMigrations().ToList();
         var stagedDb = Path.Combine(tempDir, DbEntry);
         DateTime? createdUtc;
@@ -161,8 +158,7 @@ public class BackupService(AppPaths paths, MakiDbContext db, IAppSettings settin
             using var archive = new ZipArchive(zipStream, ZipArchiveMode.Read);
 
             var dbEntry = archive.GetEntry(DbEntry) ?? throw Reject("error.system.backupMissingDb");
-            // Downgrade guard: refuse a backup whose schema is newer than this binary knows. Migrations
-            // are forward-only, so restoring a newer DB into an older build would leave it unmigratable.
+
             var manifest = ReadManifestFromArchive(archive);
             if (manifest?.LastMigration is { } last && !known.Contains(last)) throw RejectUnknownMigration(known, last);
             createdUtc = manifest?.CreatedUtc;
@@ -178,7 +174,7 @@ public class BackupService(AppPaths paths, MakiDbContext db, IAppSettings settin
         return createdUtc;
     }
 
-    private void CarryRevocationsForward(string stagedDb, DateTime? backupCreatedUtc) {
+    void CarryRevocationsForward(string stagedDb, DateTime? backupCreatedUtc) {
         try {
             var revoked = new List<(string Hash, string RevokedAt)>();
             using (var live = new SqliteConnection($"Data Source={paths.DatabasePath};Mode=ReadOnly;Pooling=False")) {
@@ -189,8 +185,8 @@ public class BackupService(AppPaths paths, MakiDbContext db, IAppSettings settin
                 while (reader.Read()) {
                     var at = reader.GetString(1);
                     if (backupCreatedUtc is { } created
-                        && DateTime.TryParse(at, CultureInfo.InvariantCulture,
-                            DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var parsed)
+                        && DateTime.TryParse(at, Inv,
+                            AssumeUniversal | AdjustToUniversal, out var parsed)
                         && parsed <= created.ToUniversalTime())
                         continue;
                     revoked.Add((reader.GetString(0), at));
@@ -214,23 +210,22 @@ public class BackupService(AppPaths paths, MakiDbContext db, IAppSettings settin
             }
             transaction.Commit();
         } catch (SqliteException ex) {
-            // Restoring without the revocations would revive a key the admin killed, so refuse.
+
             logger.LogWarning("Rejected restore: could not carry API key revocations forward: {Error}", ex.Message);
             throw Reject("error.system.restoreFailed");
         }
     }
 
-    private void ValidateDatabase(string dbPath, IReadOnlyList<string> known) {
+    void ValidateDatabase(string dbPath, IReadOnlyList<string> known) {
         string? lastApplied;
         try {
-            // Read-write although it only reads: a read-only connection closing last leaves the -shm for
-            // the read-write open after it to truncate, which SIGBUSes on Docker Desktop (see SqliteKeeper).
+
             using var conn = new SqliteConnection($"Data Source={dbPath};Mode=ReadWrite;Pooling=False");
             conn.Open();
             using (var check = conn.CreateCommand()) {
                 check.CommandText = "PRAGMA integrity_check";
                 var result = check.ExecuteScalar() as string;
-                if (!string.Equals(result, "ok", StringComparison.OrdinalIgnoreCase)) {
+                if (!EqI(result, "ok")) {
                     logger.LogWarning("Rejected restore: integrity_check reported {Result}", result);
                     throw Reject("error.system.backupInvalidDb");
                 }
@@ -254,21 +249,18 @@ public class BackupService(AppPaths paths, MakiDbContext db, IAppSettings settin
             throw Reject("error.system.backupInvalidDb");
         }
         if (known.Contains(lastApplied) || known.Count == 0) return;
-        // No unknown migration id is accepted: this build has no squash handling, so a history
-        // predating everything it ships (as well as one running ahead of it) would migrate forward
-        // starting from Initial onto tables that already exist and crash-loop the restored instance.
-        // The manifest check above already refuses any unknown id as too new; match that here too.
+
         if (string.CompareOrdinal(lastApplied, known[0]) < 0 || string.CompareOrdinal(lastApplied, known[^1]) > 0)
             throw RejectUnknownMigration(known, lastApplied);
         logger.LogWarning("Rejected restore: unknown migration {Migration} in history", lastApplied);
         throw Reject("error.system.backupInvalidDb");
     }
 
-    private BackupRestoreException RejectUnknownMigration(IReadOnlyList<string> known, string migration) =>
+    BackupRestoreException RejectUnknownMigration(IReadOnlyList<string> known, string migration) =>
         known.Count > 0 && string.CompareOrdinal(migration, known[0]) < 0
             ? Reject("error.system.backupTooOld", new { migration })
             : Reject("error.system.backupTooNew", new { migration });
-    private void SwapIntoPending(string tempDir, string parent) {
+    void SwapIntoPending(string tempDir, string parent) {
         string? previous = null;
         if (Directory.Exists(paths.RestorePendingDir)) {
             previous = Path.Combine(parent, $".restore-previous-{Guid.NewGuid():N}");
@@ -281,24 +273,24 @@ public class BackupService(AppPaths paths, MakiDbContext db, IAppSettings settin
         if (previous is not null) TryDeleteDirectory(previous);
     }
 
-    private const long MaxExtractedDatabaseBytes = 8L * 1024 * 1024 * 1024;
-    private BackupRestoreException Reject(string key, object? args = null) => new(key, args, localizer.Get(key, args));
-    private static string KindFromName(string name) {
-        // maki-{timestamp}-{kind}.zip
+    const long MaxExtractedDatabaseBytes = 8L * 1024 * 1024 * 1024;
+    BackupRestoreException Reject(string key, object? args = null) => new(key, args, localizer.Get(key, args));
+    static string KindFromName(string name) {
+
         var stem = Path.GetFileNameWithoutExtension(name);
         var dash = stem.LastIndexOf('-');
         return dash >= 0 ? stem[(dash + 1)..] : "unknown";
     }
 
-    private static BackupManifest? ReadManifest(string zipPath) {
+    static BackupManifest? ReadManifest(string zipPath) {
         try {
             using var archive = ZipFile.OpenRead(zipPath);
             return ReadManifestFromArchive(archive);
         } catch { return null; }
     }
 
-    private const long MaxManifestBytes = 1024 * 1024;
-    private static BackupManifest? ReadManifestFromArchive(ZipArchive archive) {
+    const long MaxManifestBytes = 1024 * 1024;
+    static BackupManifest? ReadManifestFromArchive(ZipArchive archive) {
         var entry = archive.GetEntry(ManifestEntry);
         if (entry is null) return null;
         using var stream = entry.Open();
@@ -308,17 +300,17 @@ public class BackupService(AppPaths paths, MakiDbContext db, IAppSettings settin
         return JsonSerializer.Deserialize<BackupManifest>(reader.ReadToEnd());
     }
 
-    private static BackupManifest FallbackManifest(FileInfo file) =>
+    static BackupManifest FallbackManifest(FileInfo file) =>
         new("unknown", file.LastWriteTimeUtc, null, KindFromName(file.Name));
-    private static void TryDeleteDirectory(string path) {
+    static void TryDeleteDirectory(string path) {
         try { if (Directory.Exists(path)) Directory.Delete(path, recursive: true); } catch {
-            // best-effort cleanup
+
         }
     }
 
-    private static void TryDelete(string path) {
+    static void TryDelete(string path) {
         try { if (File.Exists(path)) File.Delete(path); } catch {
-            // best-effort cleanup
+
         }
     }
 }

@@ -1,5 +1,4 @@
-import { apiPost, apiPut } from './client'
-import { useApiMutation, useApiQuery } from './queryHelpers'
+import { useApiQuery, postHook, putHook } from './queryHelpers'
 
 export type DropFolderPlacement = 'move' | 'copy'
 export type DropFolderPendingReason = 'unmatched' | 'ambiguous' | 'failed' | 'nothingNew'
@@ -12,7 +11,6 @@ export interface DropFolderStatus {
   enabled: boolean; path: string | null; lastRunAt: string | null; lastError: string | null; pending: DropFolderPending[];
 }
 export const useDropFolderSettings = () => useApiQuery<DropFolderSettings>(['dropfolder', 'settings'], '/dropfolder/settings')
-export const useSaveDropFolderSettings = () =>
-  useApiMutation((body: DropFolderSettings) => apiPut<DropFolderSettings>('/dropfolder/settings', body), { setQuery: ['dropfolder', 'settings'], invalidate: [['dropfolder', 'status']] })
+export const useSaveDropFolderSettings = putHook<DropFolderSettings, DropFolderSettings>('/dropfolder/settings', { setQuery: ['dropfolder', 'settings'], invalidate: [['dropfolder', 'status']] })
 export const useDropFolderStatus = (enabled = true) => useApiQuery<DropFolderStatus>(['dropfolder', 'status'], '/dropfolder', { enabled, refetchInterval: 60_000 })
-export const useRunDropFolder = () => useApiMutation(() => apiPost<DropFolderStatus>('/dropfolder/run'), { setQuery: ['dropfolder', 'status'], invalidate: [['queue-history']] })
+export const useRunDropFolder = postHook<DropFolderStatus>('/dropfolder/run', { setQuery: ['dropfolder', 'status'], invalidate: 'queue-history' })

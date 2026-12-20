@@ -1,14 +1,14 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { Button, Group, Skeleton } from '@mantine/core'
-import { IconBook, IconPlayerTrackNext } from '../../lib/icons'
+import { IconBook, IconPlayerTrackNext } from '@/lib/icons'
 import { Trans, useLingui } from '@lingui/react/macro'
-import type { HomeReadingItem } from '../../api/hooks'
-import { warmReaderCredits } from '../../api/reader'
-import { reduceMotion } from '../../lib/a11yPrefs'
-import { fadeInImage } from '../../lib/useImageReveal'
-import { useCoverTint } from '../../lib/coverTint'
-import { DUR, EASE_CSS, pacedMs } from '../../lib/motion'
+import type { HomeReadingItem } from '@/api/hooks'
+import { warmReaderCredits } from '@/api/reader'
+import { reduceMotion } from '@/lib/a11yPrefs'
+import { fadeInImage } from '@/lib/useImageReveal'
+import { useCoverTint } from '@/lib/coverTint'
+import { DUR, EASE_CSS, pacedMs } from '@/lib/motion'
 import { HeroBackdrop } from '../series/HeroBackdrop'
 import { RailSkeleton } from '../ui/RailSkeleton'
 import { SectionHeader } from '../ui/SectionHeader'
@@ -16,7 +16,7 @@ import { relativeTime } from '../ui/time'
 import { NextUpList, NextUpListSkeleton } from './NextUpList'
 import { ReadingCardMenu } from './ReadingCardMenu'
 import { ReadingRail } from './ReadingRail'
-import { serverChapterLabel } from '../../format'
+import { serverChapterLabel } from '@/format'
 import { HomeHeroPills, HomeHeroStage, useHomeHeroViews } from './ContinueHeroViews'
 
 export type HeroQueue = 'tray' | 'beside'
@@ -155,7 +155,7 @@ const ContinueHeroCard = memo(function ContinueHeroCard({ item, glance }:  { ite
           )}
           <HomeHeroPills views={views} />
           <div className="continue-hero-actions">
-            <Button component={Link} to={`/read/${item.chapterId}`} leftSection={<IconBook size={16} />}>{started ? <Trans>Resume</Trans> : <Trans>Start chapter</Trans>}</Button>
+            <Button component={Link} to={`/read/${item.chapterId}`} leftSection={<IconBook />}>{started ? <Trans>Resume</Trans> : <Trans>Start chapter</Trans>}</Button>
             <Button component={Link} to={`/series/${item.seriesId}`} variant="default"><Trans>Open series</Trans></Button>
             <ReadingCardMenu key={item.seriesId} item={item} className="continue-hero-menu" variant="default" size={36} />
           </div>

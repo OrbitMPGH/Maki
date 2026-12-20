@@ -1,38 +1,38 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { Button, Group, Text, VisuallyHidden } from '@mantine/core'
-import { IconArrowLeft, IconBell, IconBellCheck } from '../lib/icons'
+import { IconArrowLeft, IconBell, IconBellCheck } from '@/lib/icons'
 import { useLingui } from '@lingui/react/macro'
 import { msg, plural } from '@lingui/core/macro'
 import {
   useCreator, useRootFolders, useSeriesIdLookup, type BrowseSort, type CatalogueCredit, type RecommendationFilters,
   type RecommendationItem, recommendationStub,
-} from '../api/hooks'
-import { ApiError } from '../api/client'
-import { useFollowToggle } from '../api/following'
-import { CatalogueFilterBar, useCatalogueFilterSlots } from '../components/CatalogueFilterBar'
-import { useBrowseSortOptions, useCatalogueFilters, useLiveApply } from '../components/CatalogueFilters'
-import { Results } from '../components/CatalogueBrowser'
-import { NextPageSkeleton, PosterSkeletons } from '../components/PosterSkeletons'
-import type { ShortlistSource } from '../api/shortlist'
-import { CREDIT_ROLE_LABELS } from '../components/CreditPicker'
-import { PresetMenu } from '../components/DiscoverPresets'
-import { SortControl } from '../components/ListControls'
-import { LazyDiscoverDetailModal } from '../components/discover/LazyDiscoverDetailModal'
-import { EmptyState } from '../components/ui/EmptyState'
-import { PageHeader } from '../components/ui/PageHeader'
-import { SurfaceFrame } from '../components/ui/SurfaceFrame'
-import { TagChip } from '../components/ui/TagChip'
-import { useViewPrefs, ViewPrefsControls } from '../components/ui/viewPrefs'
-import { useDocumentTitle } from '../lib/documentTitle'
-import { useBackTarget, usePageLabel } from '../lib/navHistory'
-import { usePageState, useUnchangedSinceMount } from '../lib/pageState'
-import { useLabel } from '../i18n-context'
-import { ErrorMessage } from '../components/ErrorMessage'
-import { FigureStrip, type Figure } from '../components/ui/FigureStrip'
-import { formatFixedDecimal } from '../format'
-import { Callout } from '../components/ui/Callout'
-import { pageScroller } from '../lib/pageScroll'
+} from '@/api/hooks'
+import { ApiError } from '@/api/client'
+import { useFollowToggle } from '@/api/following'
+import { CatalogueFilterBar, useCatalogueFilterSlots } from '@/components/CatalogueFilterBar'
+import { useBrowseSortOptions, useCatalogueFilters, useLiveApply } from '@/components/CatalogueFilters'
+import { Results } from '@/components/CatalogueBrowser'
+import { NextPageSkeleton, PosterSkeletons } from '@/components/PosterSkeletons'
+import type { ShortlistSource } from '@/api/shortlist'
+import { CREDIT_ROLE_LABELS } from '@/components/CreditPicker'
+import { PresetMenu } from '@/components/DiscoverPresets'
+import { SortControl } from '@/components/ListControls'
+import { LazyDiscoverDetailModal } from '@/components/discover/LazyDiscoverDetailModal'
+import { EmptyState } from '@/components/ui/EmptyState'
+import { PageHeader } from '@/components/ui/PageHeader'
+import { SurfaceFrame } from '@/components/ui/SurfaceFrame'
+import { TagChip } from '@/components/ui/TagChip'
+import { useViewPrefs, ViewPrefsControls } from '@/components/ui/viewPrefs'
+import { useDocumentTitle } from '@/lib/documentTitle'
+import { useBackTarget, usePageLabel } from '@/lib/navHistory'
+import { usePageState, useUnchangedSinceMount } from '@/lib/pageState'
+import { useLabel } from '@/i18n-context'
+import { ErrorMessage } from '@/components/ErrorMessage'
+import { FigureStrip, type Figure } from '@/components/ui/FigureStrip'
+import { formatFixedDecimal } from '@/format'
+import { Callout } from '@/components/ui/Callout'
+import { pageScroller } from '@/lib/pageScroll'
 
 const PAGE_SIZE = 60
 const DISCOVER_FALLBACK = { to: '/discover', label: msg`Discover` }
@@ -52,7 +52,7 @@ export default function CreatorPage() {
   useDocumentTitle(decoded)
   const back = useBackTarget(DISCOVER_FALLBACK)
   const backLink = (
-    <Text component={Link} to={back.to} onClick={back.onClick} className="page-back-link" mb="sm" size="sm" fw={600}><IconArrowLeft size={16} />{renderLabel(back.label)}</Text>
+    <Text component={Link} to={back.to} onClick={back.onClick} className="page-back-link" mb="sm" size="sm" fw={600}><IconArrowLeft />{renderLabel(back.label)}</Text>
   )
   const prefs = useViewPrefs('discover')
   const scope = `creator:${decoded}:${role ?? ''}`
@@ -171,7 +171,7 @@ export default function CreatorPage() {
         }
         actions={
           <Button
-            variant={following ? 'light' : 'default'} leftSection={following ? <IconBellCheck size={16} /> : <IconBell size={16} />} loading={Boolean(data && follow.pending)}
+            variant={following ? 'light' : 'default'} leftSection={following ? <IconBellCheck /> : <IconBell />} loading={Boolean(data && follow.pending)}
             disabled={!data || !follow.ready} onClick={data ? follow.toggle : undefined}
             title={ data ? follow.following ? t`Stop showing their new titles on Home and Discover` : t`Show their newest titles in a rail on Home and Discover` : undefined }
           >

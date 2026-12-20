@@ -1,7 +1,5 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, waitFor, within } from 'storybook/test'
-import { animeResume } from '../../../.storybook/mocks/series'
-import { bodyOf, calledTimes, calledWith, clickBtn, noRole } from '../../../.storybook/storyHelpers'
+import { animeResume } from '@sb/mocks/series'
+import { bodyOf, calledTimes, calledWith, clickBtn, expect, fn, noRole, roleAttr, within, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { AnimeResumeCallout } from './AnimeResumeCallout'
 
 const meta = { component: AnimeResumeCallout, tags: ['ai-generated'], args: { resume: animeResume, variant: 'library', onMarkWatched: fn(), onRead: fn(), onDismiss: fn() } } satisfies Meta<typeof AnimeResumeCallout>
@@ -31,6 +29,6 @@ export const AlreadyMarked: Story = { args: { resume: { ...animeResume, unmarked
 export const ActionRunning: Story = { args: { pending: 'read' } }
 export const Catalogue: Story = {
   args: { variant: 'catalogue', inLibrarySeriesId: 1 },
-  play: async ({ canvas }) => { await waitFor(() => expect(canvas.getByRole('link', { name: /open series/i })).toHaveAttribute('href', '/series/1')) },
+  play: async ({ canvas }) => { await roleAttr(canvas, 'link', /open series/i, 'href', '/series/1') },
 }
 export const CatalogueNotInLibrary: Story = { args: { variant: 'catalogue', inLibrarySeriesId: null } }

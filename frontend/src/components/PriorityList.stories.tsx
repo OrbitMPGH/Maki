@@ -1,7 +1,6 @@
 import { useState } from 'react'
-import type { Meta, StoryObj } from '@storybook/react-vite'
 import { Badge } from '@mantine/core'
-import { isChecked, textPlay, withMaxWidth } from '../../.storybook/storyHelpers'
+import { isChecked, textPlay, withMaxWidth, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { PriorityList } from './PriorityList'
 
 const names: Record<string, string> = { mangadex: 'MangaDex', comick: 'Comick', asurascans: 'Asura Scans', weebcentral: 'Weeb Central' }

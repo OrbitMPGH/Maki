@@ -3,7 +3,7 @@ namespace Maki.Api.Services;
 public class ShortlistMergeService(IServiceScopeFactory scopeFactory, MangaBakaLocalStore store, ILogger<ShortlistMergeService> logger) {
     internal const string StartupStampKey = "shortlist.rekeystamp";
     public async Task<int> RekeyIfChangedAsync(IAppSettings settings, CancellationToken ct = default) {
-        // Read once: a dump installed while the pass runs must not be recorded as checked.
+
         var dump = store.DumpStamp();
         var before = await StampAsync(dump, ct);
         if (before is null || await settings.GetAsync(StartupStampKey, ct) == before) return 0;
@@ -12,7 +12,7 @@ public class ShortlistMergeService(IServiceScopeFactory scopeFactory, MangaBakaL
         return rewritten;
     }
 
-    private async Task<string?> StampAsync(string dump, CancellationToken ct) {
+    async Task<string?> StampAsync(string dump, CancellationToken ct) {
         if (dump.Length == 0) return null;
         using var scope = scopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
@@ -22,7 +22,7 @@ public class ShortlistMergeService(IServiceScopeFactory scopeFactory, MangaBakaL
     }
 
     public async Task<int> RekeyAsync(CancellationToken ct = default) => (await RekeyCoreAsync(ct)).Rewritten;
-    private async Task<(int Rewritten, bool Clean)> RekeyCoreAsync(CancellationToken ct) {
+    async Task<(int Rewritten, bool Clean)> RekeyCoreAsync(CancellationToken ct) {
         if (!await store.IsAvailableAsync(ct)) return (0, false);
         List<int> keys;
         using (var scope = scopeFactory.CreateScope()) {
@@ -48,8 +48,8 @@ public class ShortlistMergeService(IServiceScopeFactory scopeFactory, MangaBakaL
         return (rewritten, clean);
     }
 
-    private async Task RekeyGroupAsync(int canonical, IReadOnlyList<int> mergedKeys, CancellationToken ct) {
-        // The add's lock: a save landing between the scan above and this point is seen by the re-query.
+    async Task RekeyGroupAsync(int canonical, IReadOnlyList<int> mergedKeys, CancellationToken ct) {
+
         using var _ = await SeriesLocks.ProviderIdAsync(canonical, ct);
         using var scope = scopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
@@ -61,7 +61,7 @@ public class ShortlistMergeService(IServiceScopeFactory scopeFactory, MangaBakaL
             db.ShortlistEntries.RemoveRange(ordered.Skip(1));
             if (keep.MangaBakaId != canonical) {
                 keep.MangaBakaId = canonical;
-                keep.UpdatedAtUtc = DateTime.UtcNow;
+                keep.UpdatedAtUtc = UtcNow;
             }
         }
         await db.SaveChangesAsync(ct);

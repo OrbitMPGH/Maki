@@ -1,22 +1,23 @@
+import { Muted, Hint } from '@/components/ui/Text'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { Button, Group, Select, Stack, Switch, Text } from '@mantine/core'
-import { IconLayoutDashboard } from '../../lib/icons'
+import { Button, Group, Select, Stack, Switch } from '@mantine/core'
+import { IconLayoutDashboard } from '@/lib/icons'
 import { SettingsSection, useNotifySettingsSaved } from './SettingsSection'
-import { ContentRatingCards } from '../../components/ContentRatingCards'
-import { useApplyLanguage, useLanguageOptions } from '../../components/ui/language'
+import { ContentRatingCards } from '@/components/ContentRatingCards'
+import { useApplyLanguage, useLanguageOptions } from '@/components/ui/language'
 import {
   useDiscoverSettings, useMetadataSettings, useSaveDiscoverSettings, useSaveUiSettings, useUiSettings, type SeriesSections, type UiSettings,
-} from '../../api/hooks'
-import { AppearancePicker } from '../../components/AppearancePicker'
-import { NewSettingPill } from '../../components/settings/NewSettingPill'
-import { useMotionPref } from '../../lib/motionPrefs'
-import { setA11yPref, useA11yPref, useReduceMotion } from '../../lib/a11yPrefs'
-import { useFullWidthSeriesPage } from '../../lib/seriesPageWidth'
+} from '@/api/hooks'
+import { AppearancePicker } from '@/components/AppearancePicker'
+import { NewSettingPill } from '@/components/settings/NewSettingPill'
+import { useMotionPref } from '@/lib/motionPrefs'
+import { setA11yPref, useA11yPref, useReduceMotion } from '@/lib/a11yPrefs'
+import { useFullWidthSeriesPage } from '@/lib/seriesPageWidth'
 import { useNewControlMark } from './newSettings'
-import { ChoiceField } from '../../components/settings/SettingsPrimitives'
+import { ChoiceField } from '@/components/settings/SettingsPrimitives'
 
 export function DiscoverSection() {
   const { data: settings } = useDiscoverSettings()
@@ -74,7 +75,7 @@ export function LanguageSection() {
         allowDeselect={false}
         maw={260}
       />
-      <Text size="xs" c="var(--ink-3)" mt="sm"><Trans>Translations are machine-made and may be incomplete.</Trans></Text>
+      <Hint mt="sm"><Trans>Translations are machine-made and may be incomplete.</Trans></Hint>
     </SettingsSection>
   )
 }
@@ -115,9 +116,9 @@ export function SeriesCardsSection() {
     <SettingsSection id="series-cards" title={<Trans>Series cards</Trans>} savedAt={savedAt}>
       <div>
         <ChoiceField label={t`Reading progress`} ariaLabel={t`Reading progress`} data={[{ value: 'auto', label: t`Automatic` }, { value: 'downloads', label: t`Ring` }, { value: 'reading', label: t`Bar` },]} value={ui?.cardProgress ?? 'auto'} onChange={(value) => patch?.({ cardProgress: value as UiSettings['cardProgress'] })} disabled={!patch} />
-        <Text size="sm" c="var(--ink-3)" mt="xs">
+        <Muted mt="xs">
           {ui?.cardProgressAuto === 'reading' ? (<Trans>Automatic is using Bar, since you have read in Maki's reader on at least 3 days in the last 30.</Trans>) : (<Trans>Automatic switches to Bar once you have read in Maki's reader on 3 days in the last 30.</Trans>)}
-        </Text>
+        </Muted>
       </div>
     </SettingsSection>
   )
@@ -165,9 +166,9 @@ export function HomeSectionsSection() {
         onChange={(e) => ui && patch?.({ homeLayout: { ...ui.homeLayout, enabled: e.currentTarget.checked } }) } label={t`Show the Home page`}
       />
       <Group gap="xs" mt="md">
-        <Button component={Link} to="/home?edit=1" variant="default" leftSection={<IconLayoutDashboard size={16} />} disabled={!homeEnabled}><Trans>Edit Home layout</Trans></Button>
+        <Button component={Link} to="/home?edit=1" variant="default" leftSection={<IconLayoutDashboard />} disabled={!homeEnabled}><Trans>Edit Home layout</Trans></Button>
         {discoverAvailable && (
-          <Button component={Link} to="/discover?edit=1" variant="default" leftSection={<IconLayoutDashboard size={16} />}><Trans>Edit Discover layout</Trans></Button>
+          <Button component={Link} to="/discover?edit=1" variant="default" leftSection={<IconLayoutDashboard />}><Trans>Edit Discover layout</Trans></Button>
         )}
       </Group>
     </SettingsSection>
@@ -207,7 +208,7 @@ function MotionSwitches() {
           label={t`Moving covers`}
         />
         <Switch checked={fast && !reduced} disabled={reduced} onChange={(e) => { setFast(e.currentTarget.checked); notifySaved() }} label={t`Faster animations`} />
-        {reduced && reduceChoice === 'system' && (<Text size="sm" c="var(--ink-3)"><Trans>Your device asks for reduced motion, so these stay off.</Trans></Text>)}
+        {reduced && reduceChoice === 'system' && (<Muted><Trans>Your device asks for reduced motion, so these stay off.</Trans></Muted>)}
       </Stack>
     </div>
   )

@@ -9,23 +9,22 @@ internal static class UrlText {
         return slug.ToString().Trim(separator);
     }
 
-    // Do not replace with Uri.TryCreate(href, UriKind.Absolute): on Linux "/path" parses as file:///.
     public static Uri? ResolveHref(string baseUrl, string? href, bool requireSiteHost = true) {
         var baseUri = new Uri(baseUrl);
-        if (string.IsNullOrWhiteSpace(href) || !Uri.TryCreate(baseUri, href.Trim(), out var uri) || uri.Scheme is not ("http" or "https"))
+        if (Blank(href) || !Uri.TryCreate(baseUri, href.Trim(), out var uri) || uri.Scheme is not ("http" or "https"))
             return null;
         if (!requireSiteHost) return uri;
         var baseHost = baseUri.Host;
-        return uri.Host.Equals(baseHost, StringComparison.OrdinalIgnoreCase)
-            || uri.Host.Equals($"www.{baseHost}", StringComparison.OrdinalIgnoreCase)
-            || baseHost.Equals($"www.{uri.Host}", StringComparison.OrdinalIgnoreCase)
+        return uri.Host.Equals(baseHost, OrdinalIgnoreCase)
+            || uri.Host.Equals($"www.{baseHost}", OrdinalIgnoreCase)
+            || baseHost.Equals($"www.{uri.Host}", OrdinalIgnoreCase)
             ? uri : null;
     }
 
     public static string? QueryValue(string query, string key) {
-        foreach (var pair in query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries)) {
+        foreach (var pair in query.TrimStart('?').Split('&', RemoveEmptyEntries)) {
             var split = pair.IndexOf('=');
-            if (split > 0 && pair[..split].Equals(key, StringComparison.OrdinalIgnoreCase))
+            if (split > 0 && pair[..split].Equals(key, OrdinalIgnoreCase))
                 return Uri.UnescapeDataString(pair[(split + 1)..]);
         }
         return null;

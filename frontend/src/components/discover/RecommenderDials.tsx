@@ -1,6 +1,6 @@
 import { Trans, useLingui } from '@lingui/react/macro'
 import { Slider, Text } from '@mantine/core'
-import { formatFixedDecimal } from '../../format'
+import { formatFixedDecimal } from '@/format'
 
 export function RecommenderDials({ obscurity, setObscurity, diversity, setDiversity }:  { obscurity: number; setObscurity: (value: number) => void; diversity: number; setDiversity: (value: number) => void }) {
   const { t } = useLingui()

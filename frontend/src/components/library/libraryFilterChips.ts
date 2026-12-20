@@ -1,7 +1,7 @@
 import { useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
-import { formatDecimal, formatFixedDecimal, formatNumber, formatPercent } from '../../format'
-import { formatList } from '../../lib/listFormat'
+import { formatDecimal, formatFixedDecimal, formatNumber, formatPercent } from '@/format'
+import { formatList } from '@/lib/listFormat'
 
 export interface FilterOption { value: string; label: string; name?: string }
 export interface LibraryFilterValues {

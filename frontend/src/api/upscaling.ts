@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { apiDelete, apiPost, apiPut } from './client'
-import { useApiMutation, useApiQuery } from './queryHelpers'
+import { useApiMutation, useApiQuery, mHook } from './queryHelpers'
 
 export type UpscaleModelStatus = 'missing' | 'downloading' | 'ready' | 'failed'
 export type UpscaleDevice = 'auto' | 'cpu' | 'gpu:discrete' | 'gpu:integrated'
@@ -78,7 +78,7 @@ export const useSaveUpscaling = () => useStateMutation((settings: UpscalingSetti
 export const useDownloadUpscaleModel = () => useStateMutation((id: string) => apiPost<UpscalingState>(`/upscaling/models/${encodeURIComponent(id)}/download`))
 export const useDeleteUpscaleModel = () => useStateMutation((id: string) => apiDelete<UpscalingState>(`/upscaling/models/${encodeURIComponent(id)}`))
 export const useClearUpscaleCache = () => useStateMutation(() => apiPost<UpscalingState>('/upscaling/cache/clear'))
-export const useUpscaleBenchmark = () => useApiMutation((model: string) => apiPost<UpscaleBenchmark>('/upscaling/benchmark', { model }))
+export const useUpscaleBenchmark = mHook((model: string) => apiPost<UpscaleBenchmark>('/upscaling/benchmark', { model }))
 export const useRecalibrateUpscaling = () => useStateMutation(() => apiPost<UpscalingState>('/upscaling/calibrate'))
 export const useInstallGpuRuntime = () => useStateMutation(() => apiPost<UpscalingState>('/upscaling/gpu-runtime/install'))
 export const useRemoveGpuRuntime = () => useStateMutation(() => apiDelete<UpscalingState>('/upscaling/gpu-runtime'))

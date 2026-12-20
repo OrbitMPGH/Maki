@@ -7,22 +7,20 @@ public sealed class ReadingProgressGate {
 public class ReadingProgressService(
     MakiDbContext db, ReadingProgressGate gate, ILogger<ReadingProgressService> logger, IAppSettings? appSettings = null,
     ReleaseOutlookService? outlooks = null) {
-    private static readonly TimeSpan GateTimeout = TimeSpan.FromSeconds(10);
+    static readonly TimeSpan GateTimeout = Secs(10);
     public readonly record struct Marks(double MaxChapter, double MaxVolume);
     public async Task<Marks> TrackKavitaAsync(int userId, int kavitaSeriesId, string title, int? seriesId, double maxChapter, double maxVolume, CancellationToken ct) =>
         await WithGateAsync(async () => {
-            var now = DateTime.UtcNow;
+            var now = UtcNow;
             var state = await db.ReadingStates.FirstOrDefaultAsync(r => r.UserId == userId && r.KavitaSeriesId == kavitaSeriesId, ct);
             if (state is null && seriesId is int sid) {
-                // Adopt the row the built-in reader already owns for this series rather than
-                // inserting a second one. Silent, like any first sighting: whatever Kavita has
-                // been carrying is history from before Maki watched this series.
+
                 state = await db.ReadingStates
                     .FirstOrDefaultAsync(r => r.UserId == userId && r.SeriesId == sid && r.KavitaSeriesId == null, ct);
                 if (state is not null) {
                     state.KavitaSeriesId = kavitaSeriesId;
-                    state.MaxChapter = Math.Max(state.MaxChapter, maxChapter);
-                    state.MaxVolume = Math.Max(state.MaxVolume, maxVolume);
+                    state.MaxChapter = Max(state.MaxChapter, maxChapter);
+                    state.MaxVolume = Max(state.MaxVolume, maxVolume);
                     state.Title = title;
                     state.Finished |= await IsSeriesFinishedAsync(seriesId, state.MaxChapter, ct);
                     state.UpdatedAt = now;
@@ -35,8 +33,7 @@ public class ReadingProgressService(
                 }
             }
             if (state is null) {
-                // First sighting is a silent baseline: everything read before Maki started
-                // watching must not land in today's stats. Same for a series already finished.
+
                 db.ReadingStates.Add(
         new ReadingState {
                     UserId = userId, KavitaSeriesId = kavitaSeriesId, SeriesId = seriesId, Title = title, MaxChapter = maxChapter,
@@ -50,12 +47,8 @@ public class ReadingProgressService(
         }, ct);
     public virtual async Task<Marks> TrackNativeAsync(int userId, int seriesId, string title, double maxChapter, double maxVolume, CancellationToken ct, DateTime? at = null) =>
         await WithGateAsync(async () => {
-            var now = at ?? DateTime.UtcNow;
-            // Ordered by MaxChapter, because two Kavita series can legitimately resolve to one
-            // local series and the pick has to be *stable*. UpdatedAt is not: the Kavita pass
-            // stamps it on every row it touches each tick, so the row chosen here would flip
-            // between reads and the next delta would be measured against a lower mark — the same
-            // chapters counted twice into Rewind. The furthest mark also caps the delta.
+            var now = at ?? UtcNow;
+
             var state = await PickAsync(userId, seriesId, ct);
             var completed = await CompletedNumbersAsync(userId, seriesId, ct);
             if (state is null) {
@@ -77,8 +70,8 @@ public class ReadingProgressService(
                 .Count();
             return await AdvanceAsync(userId, state, title, seriesId, maxChapter, maxVolume, now, ct, nativeCompletions: genuine);
         }, ct);
-    private readonly record struct CompletedNumber(double Number, bool Genuine);
-    private async Task<List<CompletedNumber>> CompletedNumbersAsync(int userId, int seriesId, CancellationToken ct) {
+    readonly record struct CompletedNumber(double Number, bool Genuine);
+    async Task<List<CompletedNumber>> CompletedNumbersAsync(int userId, int seriesId, CancellationToken ct) {
         var rows = await (
                 from p in db.ChapterProgress.IgnoreQueryFilters()
                 join c in db.Chapters.IgnoreQueryFilters() on p.ChapterId equals c.Id
@@ -93,7 +86,7 @@ public class ReadingProgressService(
 
     public async Task ImportSilentAsync(int userId, int seriesId, int? kavitaSeriesId, string title, double maxChapter, double maxVolume, CancellationToken ct) =>
         await WithGateAsync(async () => {
-            var now = DateTime.UtcNow;
+            var now = UtcNow;
             var state = kavitaSeriesId is int kid
                 ? await db.ReadingStates.FirstOrDefaultAsync(r => r.UserId == userId && r.KavitaSeriesId == kid, ct)
                 : null;
@@ -111,17 +104,14 @@ public class ReadingProgressService(
             state.KavitaSeriesId ??= kavitaSeriesId;
             state.SeriesId ??= seriesId;
             if (maxChapter > state.MaxChapter || maxVolume > state.MaxVolume) {
-                state.MaxChapter = Math.Max(state.MaxChapter, maxChapter);
-                state.MaxVolume = Math.Max(state.MaxVolume, maxVolume);
-                // Deliberately not touching LastProgressAt: this reading didn't happen now, and
-                // that field is what Rewind's "dropped series" staleness is measured from.
+                state.MaxChapter = Max(state.MaxChapter, maxChapter);
+                state.MaxVolume = Max(state.MaxVolume, maxVolume);
+
             }
             state.Finished |= await IsSeriesFinishedAsync(state.SeriesId, state.MaxChapter, ct);
             state.UpdatedAt = now;
             await db.SaveChangesAsync(ct);
-            // Every caller runs once per change, never on a timer (mark read or watched, an import, an
-            // anime tick, a volume handed over to its chapters), so filling in the chapters before the
-            // mark completes the series too.
+
             await CompleteIfReadThroughAsync(userId, state, ct);
             return true;
         }, ct);
@@ -141,7 +131,7 @@ public class ReadingProgressService(
         }
     }
 
-    private Task<bool> WithdrawUnderGateAsync(int seriesId, IReadOnlyDictionary<int, double> finishedDeleted, CancellationToken ct) =>
+    Task<bool> WithdrawUnderGateAsync(int seriesId, IReadOnlyDictionary<int, double> finishedDeleted, CancellationToken ct) =>
         WithGateAsync(async () => {
             var userIds = finishedDeleted.Keys.ToList();
             var states = await db.ReadingStates.IgnoreQueryFilters().Where(r => r.SeriesId == seriesId && userIds.Contains(r.UserId))
@@ -162,7 +152,7 @@ public class ReadingProgressService(
                         "Reading mark of series {SeriesId} for user {UserId} moved back from {From} to {To}: the chapters behind it were removed",
                         seriesId, state.UserId, state.MaxChapter, mark);
                     state.MaxChapter = mark;
-                    state.UpdatedAt = DateTime.UtcNow;
+                    state.UpdatedAt = UtcNow;
                 }
             }
             await db.SaveChangesAsync(ct);
@@ -170,7 +160,7 @@ public class ReadingProgressService(
         }, ct);
     public async Task RecordUnnumberedReadAsync(int userId, int seriesId, string title, CancellationToken ct, DateTime? at = null) =>
         await WithGateAsync(async () => {
-            db.StatsEvents.Add(await UnnumberedReadEventAsync(userId, seriesId, title, at ?? DateTime.UtcNow, ct));
+            db.StatsEvents.Add(await UnnumberedReadEventAsync(userId, seriesId, title, at ?? UtcNow, ct));
             await db.SaveChangesAsync(ct);
             return true;
         }, ct);
@@ -180,35 +170,31 @@ public class ReadingProgressService(
             UserId = userId,
             Timestamp = at,
             SeriesId = seriesId,
-            // Same stable pick as everywhere else: see PickAsync.
+
             KavitaSeriesId = (await PickAsync(userId, seriesId, ct))?.KavitaSeriesId,
             SeriesKey = await SeriesKeyAsync(seriesId, title, ct),
             SeriesTitle = title,
             Value = 1
         };
-    private async Task<ReadingState?> PickAsync(int userId, int seriesId, CancellationToken ct) =>
+    async Task<ReadingState?> PickAsync(int userId, int seriesId, CancellationToken ct) =>
         await db.ReadingStates.Where(r => r.UserId == userId && r.SeriesId == seriesId).OrderByDescending(r => r.MaxChapter)
             .ThenByDescending(r => r.Id)
             .FirstOrDefaultAsync(ct);
-    private async Task<Marks> AdvanceAsync(int userId, ReadingState state, string title, int? seriesId,
+    async Task<Marks> AdvanceAsync(int userId, ReadingState state, string title, int? seriesId,
         double maxChapter, double maxVolume, DateTime now, CancellationToken ct, int? nativeCompletions = null) {
-        // Forward-only: Kavita rescans, boundary refinement shifts, mark-unread and re-reads in
-        // the built-in reader can all move the number backwards — never let that spike (or
-        // negate) the stats.
-        var chapterDelta = (int)Math.Floor(maxChapter) - (int)Math.Floor(state.MaxChapter);
-        // A native call counts the genuine completions above the old mark, which the floored gap
-        // would hide for a decimal chapter (10.5 after 10). With none to count, the call is still
-        // one completion when the whole-chapter mark moved.
-        if (nativeCompletions is int native) chapterDelta = native > 0 ? native : Math.Min(chapterDelta, 1);
-        var volumeDelta = (int)Math.Floor(maxVolume) - (int)Math.Floor(state.MaxVolume);
+
+        var chapterDelta = (int)Floor(maxChapter) - (int)Floor(state.MaxChapter);
+
+        if (nativeCompletions is int native) chapterDelta = native > 0 ? native : Min(chapterDelta, 1);
+        var volumeDelta = (int)Floor(maxVolume) - (int)Floor(state.MaxVolume);
         var seriesKey = await SeriesKeyAsync(seriesId ?? state.SeriesId, title, ct);
         if (chapterDelta > 0)
             db.StatsEvents.Add(
         new StatsEvent {
                 Type = StatsEventType.ChaptersRead, UserId = userId, Timestamp = now, SeriesId = seriesId ?? state.SeriesId,
                 KavitaSeriesId = state.KavitaSeriesId, SeriesKey = seriesKey, SeriesTitle = title, Value = chapterDelta});
-        else if (volumeDelta > 0 && Math.Floor(maxChapter) <= 0) {
-            // Volume-only series (no chapter numbering) — count whole volumes instead.
+        else if (volumeDelta > 0 && Floor(maxChapter) <= 0) {
+
             db.StatsEvents.Add(
         new StatsEvent {
                 Type = StatsEventType.VolumesRead, UserId = userId, Timestamp = now, SeriesId = seriesId ?? state.SeriesId,
@@ -216,16 +202,14 @@ public class ReadingProgressService(
         }
         var moved = maxChapter > state.MaxChapter;
         if (maxChapter > state.MaxChapter || maxVolume > state.MaxVolume) {
-            state.MaxChapter = Math.Max(state.MaxChapter, maxChapter);
-            state.MaxVolume = Math.Max(state.MaxVolume, maxVolume);
+            state.MaxChapter = Max(state.MaxChapter, maxChapter);
+            state.MaxVolume = Max(state.MaxVolume, maxVolume);
             if (now > state.LastProgressAt) state.LastProgressAt = now;
         }
         state.SeriesId = seriesId ?? state.SeriesId;
         var firstFinish = !state.Finished && await IsSeriesFinishedAsync(state.SeriesId, state.MaxChapter, ct);
         if (firstFinish) state.Finished = true;
-        // A reread: Finished is sticky, so a native completion that closes a whole new pass counts
-        // again. The recomputed mark, not the stored one, because the stored mark never comes back
-        // down and would call the first chapter of a reread a finish.
+
         var rereadFinish = !firstFinish && state.Finished && nativeCompletions is not null && state.SeriesId is int rereadId &&
                            await IsSeriesFinishedAsync(rereadId, maxChapter, ct) &&
                            await IsNewPassAsync(userId, rereadId, ct);
@@ -237,16 +221,14 @@ public class ReadingProgressService(
         state.Title = title;
         state.UpdatedAt = now;
         await db.SaveChangesAsync(ct);
-        // Every native completion asks, since the chapters before the mark may be the last ones
-        // filled in. Kavita reports the same series every tick, so its path asks only when the mark
-        // moved, or a reader who set a finished series back to Reading would be overruled each tick.
+
         if (nativeCompletions is not null || moved || firstFinish) await CompleteIfReadThroughAsync(userId, state, ct);
         return new Marks(state.MaxChapter, state.MaxVolume);
     }
 
-    private Task CompleteIfReadThroughAsync(int userId, ReadingState state, CancellationToken ct) =>
+    Task CompleteIfReadThroughAsync(int userId, ReadingState state, CancellationToken ct) =>
         state.Finished ? CompleteIfDoneAsync(userId, state.SeriesId, state.MaxChapter, ct) : Task.CompletedTask;
-    private async Task CompleteIfDoneAsync(int userId, int? seriesId, double mark, CancellationToken ct) {
+    async Task CompleteIfDoneAsync(int userId, int? seriesId, double mark, CancellationToken ct) {
         if (seriesId is not int sid || !await IsSeriesFinishedAsync(sid, mark, ct)) return;
         try {
             var series = await db.Series.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(s => s.Id == sid, ct);
@@ -259,7 +241,7 @@ public class ReadingProgressService(
         }
     }
 
-    private async Task<bool> IsNewPassAsync(int userId, int seriesId, CancellationToken ct) {
+    async Task<bool> IsNewPassAsync(int userId, int seriesId, CancellationToken ct) {
         var lastFinish = await db.StatsEvents.IgnoreQueryFilters()
             .Where(e => e.UserId == userId && e.SeriesId == seriesId && e.Type == StatsEventType.SeriesFinished)
             .MaxAsync(e => (DateTime?)e.Timestamp, ct);
@@ -276,7 +258,7 @@ public class ReadingProgressService(
             g => lastFinish is DateTime last ? g.Max(r => r.CompletedAt) > last : g.Any(r => !r.Watched && !r.External && !r.BulkMarked && r.PageCount > 0));
     }
 
-    private async Task<string> SeriesKeyAsync(int? seriesId, string title, CancellationToken ct) {
+    async Task<string> SeriesKeyAsync(int? seriesId, string title, CancellationToken ct) {
         if (seriesId is not int sid) return SeriesIdentity.ForTitle(title);
         var row = await db.Series.AsNoTracking().Where(s => s.Id == sid)
             .Select(s => new { s.Title, s.MangaBakaId, s.MangaDexUuid, s.AniListId, s.MalId })
@@ -287,7 +269,7 @@ public class ReadingProgressService(
         new Series { Title = row.Title, MangaBakaId = row.MangaBakaId, MangaDexUuid = row.MangaDexUuid, AniListId = row.AniListId, MalId = row.MalId});
     }
 
-    private async Task<bool> IsSeriesFinishedAsync(int? localSeriesId, double maxChapter, CancellationToken ct) {
+    async Task<bool> IsSeriesFinishedAsync(int? localSeriesId, double maxChapter, CancellationToken ct) {
         if (localSeriesId is not int sid || maxChapter <= 0) return false;
         var status = await db.Series.Where(s => s.Id == sid).Select(s => (SeriesStatus?)s.Status).FirstOrDefaultAsync(ct);
         if (status != SeriesStatus.Completed) return false;
@@ -295,7 +277,7 @@ public class ReadingProgressService(
         return SeriesFinishRule.Closes(status, maxChapter, highest);
     }
 
-    private async Task<T> WithGateAsync<T>(Func<Task<T>> action, CancellationToken ct) {
+    async Task<T> WithGateAsync<T>(Func<Task<T>> action, CancellationToken ct) {
         if (!await gate.Lock.WaitAsync(GateTimeout, ct))
             throw new TimeoutException("Timed out waiting for the reading-progress lock");
         try {

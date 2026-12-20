@@ -10,7 +10,7 @@ public class Fake<T> : DispatchProxy where T : class {
         if (Handle?.Invoke(name, args) is { } answer) { return answer; }
         var type = targetMethod.ReturnType;
         if (type == typeof(void)) { return null; }
-        if (type == typeof(Task)) { return Task.CompletedTask; }
+        if (type == typeof(Task)) { return CompletedTask; }
         if (type == typeof(ValueTask)) { return ValueTask.CompletedTask; }
         return type.IsValueType ? Activator.CreateInstance(type) : null;
     }

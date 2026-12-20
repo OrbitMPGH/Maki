@@ -9,7 +9,7 @@ public class PageConversionPlanService(MakiDbContext db) {
     public sealed record Scope(
         IReadOnlyList<ScopeBucket> Rules, ScopeBucket Default, ScopeBucket Overrides, ScopeBucket AlreadyCompact,
         ScopeBucket ConvertedEarlier);
-    private static readonly SeriesFacts NoSeries = new(PageConversionOverride.Default, null, []);
+    static readonly SeriesFacts NoSeries = new(PageConversionOverride.Default, null, []);
     public static async Task<Dictionary<int, SeriesFacts>> SeriesFactsAsync(MakiDbContext db, IReadOnlyCollection<int>? seriesIds, CancellationToken ct) {
         var series = db.Series.IgnoreQueryFilters().AsNoTracking();
         var tagged = from link in db.SeriesTags.IgnoreQueryFilters()
@@ -36,7 +36,7 @@ public class PageConversionPlanService(MakiDbContext db) {
         RecheckAsync(plan, seriesId is { } only ? db.ChapterFiles.Where(f => f.SeriesId == only) : null, ct);
     public Task<int> RecheckFileAsync(PageConversionPlan? plan, int fileId, CancellationToken ct) =>
         RecheckAsync(plan, db.ChapterFiles.Where(f => f.Id == fileId), ct);
-    private async Task<int> RecheckAsync(PageConversionPlan? plan, IQueryable<ChapterFile>? scoped, CancellationToken ct) {
+    async Task<int> RecheckAsync(PageConversionPlan? plan, IQueryable<ChapterFile>? scoped, CancellationToken ct) {
         if (plan is null) return 0;
         var splits = plan.SplitHeight is not null;
         var query = (scoped ?? db.ChapterFiles).IgnoreQueryFilters().AsNoTracking()

@@ -16,7 +16,7 @@ public sealed class UpgradeInfo {
     public bool Requested { get; set; }
     public string Serialize() => JsonSerializer.Serialize(this, QualitySnapshot.Json);
     public static UpgradeInfo? Parse(string? json) {
-        if (string.IsNullOrEmpty(json)) return null;
+        if (Empty(json)) return null;
         try { return JsonSerializer.Deserialize<UpgradeInfo>(json, QualitySnapshot.Json); } catch (JsonException) { return null; }
     }
 }
@@ -67,7 +67,7 @@ public sealed class QualitySnapshot {
         Enum.TryParse<QualityTier>(Tier, ignoreCase: true, out var tier) && Enum.IsDefined(tier) ? tier : QualityTier.Unknown;
     public string Serialize() => JsonSerializer.Serialize(this, Json);
     public static QualitySnapshot? Parse(string? json) {
-        if (string.IsNullOrEmpty(json)) return null;
+        if (Empty(json)) return null;
         try { return JsonSerializer.Deserialize<QualitySnapshot>(json, Json); } catch (JsonException) { return null; }
     }
 }

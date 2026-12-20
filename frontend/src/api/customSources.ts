@@ -1,5 +1,5 @@
 import { ApiError, api, apiDelete, apiPost, apiPut } from './client'
-import { useApiMutation, useApiQuery } from './queryHelpers'
+import { useApiMutation, useApiQuery, delHook, mHook, postHook, qEn } from './queryHelpers'
 
 export type Section = Record<string, unknown>
 export type CustomSourceDefinition = Record<string, unknown> &   {
@@ -35,7 +35,7 @@ const listKey = ['custom-sources'] as const
 const repositoriesKey = ['custom-sources', 'repositories'] as const
 const SOURCE_KEYS = [listKey, ['sources'], ['settings', 'sources']] as const
 const REPO_KEYS = [...SOURCE_KEYS, repositoriesKey] as const
-export const useCustomSources = (enabled = true) => useApiQuery<CustomSourceEntry[]>(listKey, '/custom-sources', { enabled })
+export const useCustomSources = qEn<CustomSourceEntry[]>(listKey, '/custom-sources', {  })
 
 function badRequestArray<T>(error: unknown, field: string): T[] | null {
   if (!(error instanceof ApiError) || error.status !== 400) return null
@@ -50,16 +50,15 @@ export function identityChangeOf(error: unknown): IdentityChange | null {
   const payload = error.payload as IdentityChange | null
   return payload?.code === 'error.customSource.identityChange' ? payload : null
 }
-export const useTestCustomSource = () => useApiMutation((definition: CustomSourceDefinition) => apiPost<CustomSourceTestReport>('/custom-sources/test', definition))
+export const useTestCustomSource = postHook<CustomSourceTestReport, CustomSourceDefinition>('/custom-sources/test')
 type SourceSaveResult = { created: boolean; sourceName: string }
 const confirmQs = (confirm: boolean) => (confirm ? '?confirm=true' : '')
-export const useSaveCustomSource = () =>
-  useApiMutation(
+export const useSaveCustomSource = mHook(
     ({ definition, confirm }: { definition: CustomSourceDefinition; confirm: boolean }) =>
       apiPut<SourceSaveResult>(`/custom-sources/${encodeURIComponent(definition.id ?? '')}${confirmQs(confirm)}`, definition),
     { invalidate: SOURCE_KEYS },
   )
-export const useDeleteCustomSource = () => useApiMutation((id: string) => apiDelete(`/custom-sources/${encodeURIComponent(id)}`), { invalidate: SOURCE_KEYS })
+export const useDeleteCustomSource = delHook<void, string>((id) => `/custom-sources/${encodeURIComponent(id)}`, { invalidate: SOURCE_KEYS })
 export const fetchCustomSourceExport = (id: string) => api<CustomSourceDefinition>(`/custom-sources/${encodeURIComponent(id)}`)
 export interface ProbeChapterRow { id: string | null; text: string | null; number: number | null; date: string | null; link: string | null }
 export interface ProbeChapterGuess { chapters: Section; count: number; numbered: number; fromSample: boolean; rows: ProbeChapterRow[] }
@@ -73,9 +72,8 @@ export interface ProbeSearchResult {
   search: Section | null; catalogue: Section | null; results: number; titles: string[]
   tried: { url: string; found: boolean; error: string | null }[]
 }
-export const useProbeSite = () => useApiMutation((body: { seriesUrl: string; chapterUrl: string | null }) => apiPost<ProbeSiteResult>('/custom-sources/probe', body))
-export const useProbeSearch = () =>
-  useApiMutation((body: { baseUrl: string; seriesTemplate: string; seriesUrl: string; query: string }) => apiPost<ProbeSearchResult>('/custom-sources/probe/search', body))
+export const useProbeSite = postHook<ProbeSiteResult, { seriesUrl: string; chapterUrl: string | null }>('/custom-sources/probe')
+export const useProbeSearch = postHook<ProbeSearchResult, { baseUrl: string; seriesTemplate: string; seriesUrl: string; query: string }>('/custom-sources/probe/search')
 export type RepositoryEntryState = 'available' | 'installed' | 'updateAvailable' | 'detached' | 'idTaken' | 'needsNewerMaki'
 export interface CustomRepositoryEntry {
   id: string; name: string; language: string; version: number; state: RepositoryEntryState; installedVersion: number | null;
@@ -88,7 +86,7 @@ export interface CustomSourceUpdatePreview {
   id: string; fromVersion: number; toVersion: number
   current: Record<string, unknown>; next: Record<string, unknown>; changedFields: string[]
 }
-export const useCustomRepositories = (enabled = true) => useApiQuery<CustomRepository[]>(repositoriesKey, '/custom-sources/repositories', { enabled })
+export const useCustomRepositories = qEn<CustomRepository[]>(repositoriesKey, '/custom-sources/repositories', {  })
 const useRepositoryMutation = <T, R>(fn: (body: T) => Promise<R>) => useApiMutation(fn, { invalidate: REPO_KEYS })
 export const useAddRepository = () => useRepositoryMutation((url: string) => apiPost<CustomRepository>('/custom-sources/repositories', { url }))
 export const useRemoveRepository = () => useRepositoryMutation((url: string) => apiDelete<{ detached: number }>(`/custom-sources/repositories?url=${encodeURIComponent(url)}`))

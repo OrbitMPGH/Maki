@@ -4,7 +4,7 @@ namespace Maki.Api.Hubs;
 public class EventsHub(MakiDbContext db) : Hub {
     public const string AdminGroup = "admins";
     public static string UserGroup(int userId) => $"user-{userId}";
-    private static readonly ConcurrentDictionary<string, (int UserId, HubCallerContext Context)> Connections = new();
+    static readonly ConcurrentDictionary<string, (int UserId, HubCallerContext Context)> Connections = new();
     public static async Task DisconnectUserAsync(IHubContext<EventsHub> hub, int userId) {
         foreach (var (connectionId, entry) in Connections.Where(c => c.Value.UserId == userId).ToList()) {
             await hub.Groups.RemoveFromGroupAsync(connectionId, AdminGroup);
@@ -17,7 +17,7 @@ public class EventsHub(MakiDbContext db) : Hub {
         if (int.TryParse(Context.User?.FindFirstValue(ClaimTypes.NameIdentifier), out var userId)) {
             Connections[Context.ConnectionId] = (userId, Context);
             await Groups.AddToGroupAsync(Context.ConnectionId, UserGroup(userId));
-            // Check DB rather than baked sign-in claims so recent role changes take effect immediately.
+
             var isAdmin = await db.Users.Where(u => u.Id == userId).Select(u => (u.Permissions & MakiPermission.Admin) != 0)
                 .FirstOrDefaultAsync();
             if (isAdmin) await Groups.AddToGroupAsync(Context.ConnectionId, AdminGroup);
@@ -32,11 +32,11 @@ public class EventsHub(MakiDbContext db) : Hub {
 }
 
 public class EventBroadcaster(IHubContext<EventsHub> hubContext, IServiceScopeFactory scopeFactory) {
-    private Task SendAdmin(string method, object payload) =>
+    Task SendAdmin(string method, object payload) =>
         hubContext.Clients.Group(EventsHub.AdminGroup).SendAsync(method, payload);
-    private Task SendUser(int userId, string method, object payload) =>
+    Task SendUser(int userId, string method, object payload) =>
         hubContext.Clients.Group(EventsHub.UserGroup(userId)).SendAsync(method, payload);
-    private async Task SendToFolderAsync(int rootFolderId, string method, object payload) {
+    async Task SendToFolderAsync(int rootFolderId, string method, object payload) {
         var groups = await AudienceForAsync(rootFolderId);
         if (groups.Count > 0) await hubContext.Clients.Groups(groups).SendAsync(method, payload);
     }
@@ -56,7 +56,7 @@ public class EventBroadcaster(IHubContext<EventsHub> hubContext, IServiceScopeFa
         SendToFolderAsync(rootFolderId, "chapterImported", new { seriesId, chapterId });
     public virtual Task ChapterNotesChanged(int seriesId, int chapterId, int rootFolderId) =>
         SendToFolderAsync(rootFolderId, "chapterNotesChanged", new { seriesId, chapterId });
-    private async Task<IReadOnlyList<string>> AudienceForAsync(int rootFolderId) {
+    async Task<IReadOnlyList<string>> AudienceForAsync(int rootFolderId) {
         using var scope = scopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
         var ids = await db.Users

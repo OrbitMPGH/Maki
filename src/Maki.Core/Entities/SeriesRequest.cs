@@ -11,7 +11,7 @@ public class SeriesRequest : IUserOwned {
     public int? SeriesId { get; set; }
     public Series? Series { get; set; }
     public DateTime? ApprovalClaimedAtUtc { get; set; }
-    public string Title { get; set; } = string.Empty;
+    public string Title { get; set; } = "";
     public string? CoverUrl { get; set; }
     public int? Year { get; set; }
     public decimal? ChapterStart { get; set; }

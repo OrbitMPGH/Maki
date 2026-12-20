@@ -1,5 +1,5 @@
-import { NotificationPrefsSection } from '../../../components/settings/NotificationPrefsSection'
-import { PushNotificationsSection } from '../../../components/settings/PushNotificationsSection'
+import { NotificationPrefsSection } from '@/components/settings/NotificationPrefsSection'
+import { PushNotificationsSection } from '@/components/settings/PushNotificationsSection'
 import { AccessibilitySection } from '../AccessibilitySection'
 import {
   AppearanceSection, DiscoverSection, HomeSectionsSection, LanguageSection, SeriesCardsSection, SeriesPageSection, TitleLanguageSection,

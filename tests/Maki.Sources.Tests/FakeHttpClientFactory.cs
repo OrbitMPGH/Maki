@@ -6,22 +6,23 @@ public class FakeHttpClientFactory(Dictionary<string, string> responsesByUrlSubs
     }
     public static string Fixture(string fileName) => File.ReadAllText(FixturePath(fileName));
     public static byte[] BinaryFixture(string fileName) => File.ReadAllBytes(FixturePath(fileName));
-    private static string FixturePath(string fileName) => Path.Combine(AppContext.BaseDirectory, "Fixtures", fileName);
+    private static string FixturePath(string fileName) => Combine(AppContext.BaseDirectory, "Fixtures", fileName);
     private class FakeHandler(Dictionary<string, string> responses, Dictionary<string, byte[]>? binaryResponses, List<string> requests) : HttpMessageHandler {
-        private static StringContent TextContent(string body) => body.TrimStart().StartsWith('{') || body.TrimStart().StartsWith('[') ? new StringContent(body, System.Text.Encoding.UTF8, "application/json") : new StringContent(body);
+        private static StringContent TextContent(string body) => body.TrimStart().StartsWith('{') || body.TrimStart().StartsWith('[') ? new StringContent(body, UTF8, "application/json") : new StringContent(body);
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) {
-            var url = request.RequestUri!.ToString(); requests.Add(url);
+            var url = request.RequestUri!.ToString();
+            requests.Add(url);
             foreach (var (substring, body) in responses) {
-                if (url.Contains(substring, StringComparison.OrdinalIgnoreCase)) {
-                    return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = TextContent(body) });
+                if (url.Contains(substring, OrdinalIgnoreCase)) {
+                    return FromResult(new HttpResponseMessage(OK) { Content = TextContent(body) });
                 }
             }
             foreach (var (substring, bytes) in binaryResponses ?? []) {
-                if (url.Contains(substring, StringComparison.OrdinalIgnoreCase)) {
-                    return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) });
+                if (url.Contains(substring, OrdinalIgnoreCase)) {
+                    return FromResult(new HttpResponseMessage(OK) { Content = new ByteArrayContent(bytes) });
                 }
             }
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound) { Content = new StringContent($"No fixture for {url}") });
+            return FromResult(new HttpResponseMessage(NotFound) { Content = new StringContent($"No fixture for {url}") });
         }
     }
 }

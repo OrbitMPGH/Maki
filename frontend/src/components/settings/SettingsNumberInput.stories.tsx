@@ -1,6 +1,5 @@
+import { expect, fn, wf, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { useState } from 'react'
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, waitFor } from 'storybook/test'
 import { SettingsNumberInput } from './SettingsNumberInput'
 
 const meta = {
@@ -21,13 +20,13 @@ export const ClampsOnBlur: Story = {
     const field = await canvas.findByRole('textbox')
     await userEvent.clear(field)
     await userEvent.type(field, '99')
-    await waitFor(() => expect(args.onChange).not.toHaveBeenCalledWith(99))
+    await wf(() => expect(args.onChange).not.toHaveBeenCalledWith(99))
     await userEvent.tab()
-    await waitFor(() => expect(args.onChange).toHaveBeenLastCalledWith(20))
-    await waitFor(() => expect(field).toHaveValue('20'))
+    await wf(() => expect(args.onChange).toHaveBeenLastCalledWith(20))
+    await wf(() => expect(field).toHaveValue('20'))
   },
 }
 export const EmptySnapsBack: Story = {
-  play: async ({ canvas, userEvent }) => { const field = await canvas.findByRole('textbox'); await userEvent.clear(field); await userEvent.tab(); await waitFor(() => expect(field).toHaveValue('5')) },
+  play: async ({ canvas, userEvent }) => { const field = await canvas.findByRole('textbox'); await userEvent.clear(field); await userEvent.tab(); await wf(() => expect(field).toHaveValue('5')) },
 }
 export const ZeroMeansOff: Story = { args: { value: 0, min: 0, label: 'Download timeout (minutes)', description: '0 means no limit.' } }

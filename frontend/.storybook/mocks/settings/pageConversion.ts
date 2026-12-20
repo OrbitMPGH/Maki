@@ -3,7 +3,7 @@ import type {
   EstimateBucket, PageConversionEstimate, PageConversionPlanRequest, PageConversionRule, PageConversionRules, PageConversionSample,
   PageConversionSamples, PageConversionScope, PageConversionScopeRequest, PageConversionSettings, PageConversionStatus,
   PageConversionStop, PageSplitPreview, RowSamplesRequest,
-} from '../../../src/api/pageConversion'
+} from '@/api/pageConversion'
 import { api, getRoutes } from '../api'
 import { seriesById } from '../shared'
 import { pageConversionIdle } from './data'

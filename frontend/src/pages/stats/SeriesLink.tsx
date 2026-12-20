@@ -1,7 +1,7 @@
 import { Text } from '@mantine/core'
 import { Link } from 'react-router-dom'
 import { useLingui } from '@lingui/react/macro'
-import { Thumb } from '../../components/ui/Thumb'
+import { Thumb } from '@/components/ui/Thumb'
 
 export function SeriesLink({ id, title, onOpen }: { id: number | null; title: string; onOpen?: () => void }) {
   const { t } = useLingui()

@@ -3,11 +3,11 @@ namespace Maki.Api.Services;
 public sealed record JudgedCandidate(bool Tail, int Page, double Share, bool Colour, string? Text, bool Accepted, bool FromBank = false, int? NoticeId = null);
 
 public sealed class CreditStore(IServiceScopeFactory scopes, IPageTextReader text, ILogger<CreditStore> logger) {
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     public static string ReferencesKey(IEnumerable<ReaderService.ChapterSlice> references) {
         var keys = string.Join(',', references.Select(r => r.EdgeKey ?? "-"));
         return keys.Length == 0
-            ? string.Empty
+            ? ""
             : Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(keys)).AsSpan(0, 10));
     }
 
@@ -34,7 +34,7 @@ public sealed class CreditStore(IServiceScopeFactory scopes, IPageTextReader tex
     }
 
     public static IReadOnlyList<JudgedCandidate> Candidates(ChapterCredits row) {
-        if (string.IsNullOrEmpty(row.CandidatesJson)) return [];
+        if (Empty(row.CandidatesJson)) return [];
         try { return JsonSerializer.Deserialize<List<JudgedCandidate>>(row.CandidatesJson, Json) ?? []; } catch (JsonException) { return []; }
     }
 
@@ -55,7 +55,7 @@ public sealed class CreditStore(IServiceScopeFactory scopes, IPageTextReader tex
         }, ct);
     public Task SaveSkippedAsync(ReaderService.ChapterSlice slice, bool probeHit, CancellationToken ct) =>
         UpsertAsync(slice, row => {
-            row.ReferencesKey = string.Empty;
+            row.ReferencesKey = "";
             row.HeadPages = 0;
             row.HeadOffset = 0;
             row.TailPages = 0;
@@ -117,7 +117,7 @@ public sealed class CreditStore(IServiceScopeFactory scopes, IPageTextReader tex
         row.SeriesId = seriesId;
         row.ChapterFileId = chapterFileId;
         row.FileSize = fileSize;
-        row.EdgeKey = string.Empty;
+        row.EdgeKey = "";
         row.DetectorVersion = CreditDetector.Version;
         row.TextVersion = CreditText.Version;
         row.OcrVersion = PageTextReader.Version;
@@ -127,13 +127,13 @@ public sealed class CreditStore(IServiceScopeFactory scopes, IPageTextReader tex
         row.TailOffset = 0;
         row.Judge = text.Available ? CreditJudge.Ocr : CreditJudge.Colour;
         row.Failed = true;
-        row.ScannedAtUtc = DateTime.UtcNow;
+        row.ScannedAtUtc = UtcNow;
         try { await db.SaveChangesAsync(ct); } catch (DbUpdateException e) {
             logger.LogDebug(e, "Could not mark chapter {ChapterId} unreadable for the credit scan", chapterId);
         }
     }
 
-    private async Task UpsertAsync(ReaderService.ChapterSlice slice, Action<ChapterCredits> fill, CancellationToken ct) {
+    async Task UpsertAsync(ReaderService.ChapterSlice slice, Action<ChapterCredits> fill, CancellationToken ct) {
         for (var attempt = 0; ; attempt++) {
             using var scope = scopes.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
@@ -145,22 +145,22 @@ public sealed class CreditStore(IServiceScopeFactory scopes, IPageTextReader tex
             row.SeriesId = slice.Series.Id;
             row.ChapterFileId = slice.ChapterFileId;
             row.FileSize = slice.ArchiveSize;
-            // A PDF has no edge key: its row only tells the scan it was seen, and is never served.
-            row.EdgeKey = slice.EdgeKey ?? string.Empty;
+
+            row.EdgeKey = slice.EdgeKey ?? "";
             row.PageCount = slice.PageCount;
             row.DetectorVersion = CreditDetector.Version;
             row.TextVersion = CreditText.Version;
             row.OcrVersion = PageTextReader.Version;
-            row.ScannedAtUtc = DateTime.UtcNow;
+            row.ScannedAtUtc = UtcNow;
             fill(row);
             try {
                 await db.SaveChangesAsync(ct);
                 return;
             } catch (DbUpdateException e) when (attempt == 0) {
-                // Another search inserted the row meanwhile (the reader and the scan on one chapter): write over it.
+
                 logger.LogDebug(e, "Credit answer for chapter {ChapterId} raced another write", slice.Chapter.Id);
             } catch (DbUpdateException e) {
-                // The chapter or series went while the search ran.
+
                 logger.LogDebug(e, "Could not store the credit answer for chapter {ChapterId}", slice.Chapter.Id);
                 return;
             }

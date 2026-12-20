@@ -3,7 +3,7 @@ namespace Maki.Core.Parsing;
 public static class CjkNumeral {
     public const string Characters = "〇零一二两兩三四五六七八九十百千";
     public static int? Parse(string text) {
-        if (string.IsNullOrEmpty(text) || text.Length > 12) return null;
+        if (Empty(text) || text.Length > 12) return null;
         if (!text.Any(c => Unit(c) is not null)) {
             if (text.Length > 9) return null;
             var positional = 0;
@@ -30,12 +30,12 @@ public static class CjkNumeral {
         return total + (pending ?? 0);
     }
 
-    private static int? Digit(char c) => c switch {
+    static int? Digit(char c) => c switch {
         '〇' or '零' => 0, '一' => 1, '二' or '两' or '兩' => 2, '三' => 3, '四' => 4,
         '五' => 5, '六' => 6, '七' => 7, '八' => 8, '九' => 9,
         _ => null,
     };
-    private static int? Unit(char c) => c switch {
+    static int? Unit(char c) => c switch {
         '十' => 10, '百' => 100, '千' => 1000,
         _ => null,
     };

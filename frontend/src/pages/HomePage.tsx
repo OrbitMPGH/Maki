@@ -3,48 +3,48 @@ import { Link, useNavigate } from 'react-router-dom'
 import { Box, Button, Group, Title, VisuallyHidden } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { msg } from '@lingui/core/macro'
-import { useLabel } from '../i18n-context'
-import { IconBookmarks, IconDeviceTv, IconFlame, IconFolderDown, IconLayoutDashboard, IconBook, IconPlus, IconCompass } from '../lib/icons'
-import { useHomeFromAnime } from '../api/animeResume'
-import { useHomeBundle } from '../api/bundles'
-import { isOfflineUnavailable } from '../api/client'
-import { useAuth } from '../auth/AuthProvider'
+import { useLabel } from '@/i18n-context'
+import { IconBookmarks, IconDeviceTv, IconFlame, IconFolderDown, IconLayoutDashboard, IconBook, IconPlus, IconCompass } from '@/lib/icons'
+import { useHomeFromAnime } from '@/api/animeResume'
+import { useHomeBundle } from '@/api/bundles'
+import { isOfflineUnavailable } from '@/api/client'
+import { useAuth } from '@/auth/AuthProvider'
 import {
   HOME_HERO_DEFAULTS, HOME_SECTION_OPTIONS, useDiscover, useProgressSummary, useHomeReading, useHomeRecentlyAdded, useMetadataSettings,
   useReadingHeatmap, useRecommendations, useRootFolders, useHasLibrary, useSeriesIdLookup, useUiSettings, isRailKey, railIdOf,
   type HomeLayoutKey, type HomeSection, type HomeSectionKey, type RecommendationItem,
-} from '../api/hooks'
-import { useCustomRails } from '../api/customRails'
-import { AddRailButton, CustomRailSection } from '../components/rails/CustomRailSection'
-import type { CatalogueSeed } from '../components/CatalogueBrowser'
-import { useLayoutDraft } from '../components/layout/useLayoutDraft'
-import { LayoutEditLoading, LayoutEditSurface } from '../components/layout/LayoutEditSurface'
-import { useLayoutEditMode } from '../components/layout/useLayoutEditMode'
-import { reconcileLayout, sectionVisible } from '../components/layout/pageLayout'
-import { HOME_LAYOUT_CONFIG, HOME_SECTION_DEFS } from '../components/home/homeSectionDefs'
-import { useReadTracking } from '../api/reader'
-import { LazyDiscoverDetailModal } from '../components/discover/LazyDiscoverDetailModal'
-import { warmDiscoverDetailModal } from '../components/discover/discoverDetailModalChunk'
-import { FollowingRail } from '../components/discover/FollowingRail'
-import { ContinueHero, ContinueHeroSkeleton, type HeroQueue } from '../components/home/ContinueHero'
-import { ContinueRail } from '../components/home/ContinueRail'
-import { DiscoverZone, type HomeSeparation } from '../components/home/HomeZones'
-import { OfflineHome } from '../components/home/OfflineHome'
-import { AnimeResumeExpandModal, AnimeResumeRail } from '../components/home/AnimeResumeRail'
-import { ReadingWeeks, ReadingWeeksPlaceholder, rollingWeeks } from '../components/home/ReadingWeeks'
-import { RecentlyAddedRail } from '../components/home/RecentlyAddedRail'
-import { DiscoverRailRow, EngineRailRow, type OpenItem } from '../components/ui/DiscoverRail'
-import { ANIME_SOURCE, OTHER_SOURCE, homeSectionSource, type ShortlistSource } from '../api/shortlist'
-import { EmptyState } from '../components/ui/EmptyState'
-import { ListError } from '../components/ui/ListState'
-import { Note } from '../components/ui/Note'
-import { RailSkeleton } from '../components/ui/RailSkeleton'
-import { SectionHeader, SectionTagContext } from '../components/ui/SectionHeader'
-import { SurfaceFrame } from '../components/ui/SurfaceFrame'
-import { SectionErrorBoundary } from '../components/SectionErrorBoundary'
-import { useConnectivity } from '../lib/connectivity'
-import { pwaSupported, workerControlsPage } from '../lib/pwa/serviceWorker'
-import { useOfflineChapters } from '../pwa/offlineChapters'
+} from '@/api/hooks'
+import { useCustomRails } from '@/api/customRails'
+import { AddRailButton, CustomRailSection } from '@/components/rails/CustomRailSection'
+import type { CatalogueSeed } from '@/components/CatalogueBrowser'
+import { useLayoutDraft } from '@/components/layout/useLayoutDraft'
+import { LayoutEditLoading, LayoutEditSurface } from '@/components/layout/LayoutEditSurface'
+import { useLayoutEditMode } from '@/components/layout/useLayoutEditMode'
+import { reconcileLayout, sectionVisible } from '@/components/layout/pageLayout'
+import { HOME_LAYOUT_CONFIG, HOME_SECTION_DEFS } from '@/components/home/homeSectionDefs'
+import { useReadTracking } from '@/api/reader'
+import { LazyDiscoverDetailModal } from '@/components/discover/LazyDiscoverDetailModal'
+import { warmDiscoverDetailModal } from '@/components/discover/discoverDetailModalChunk'
+import { FollowingRail } from '@/components/discover/FollowingRail'
+import { ContinueHero, ContinueHeroSkeleton, type HeroQueue } from '@/components/home/ContinueHero'
+import { ContinueRail } from '@/components/home/ContinueRail'
+import { DiscoverZone, type HomeSeparation } from '@/components/home/HomeZones'
+import { OfflineHome } from '@/components/home/OfflineHome'
+import { AnimeResumeExpandModal, AnimeResumeRail } from '@/components/home/AnimeResumeRail'
+import { ReadingWeeks, ReadingWeeksPlaceholder, rollingWeeks } from '@/components/home/ReadingWeeks'
+import { RecentlyAddedRail } from '@/components/home/RecentlyAddedRail'
+import { DiscoverRailRow, EngineRailRow, type OpenItem } from '@/components/ui/DiscoverRail'
+import { ANIME_SOURCE, OTHER_SOURCE, homeSectionSource, type ShortlistSource } from '@/api/shortlist'
+import { EmptyState } from '@/components/ui/EmptyState'
+import { ListError } from '@/components/ui/ListState'
+import { Note } from '@/components/ui/Note'
+import { RailSkeleton } from '@/components/ui/RailSkeleton'
+import { SectionHeader, SectionTagContext } from '@/components/ui/SectionHeader'
+import { SurfaceFrame } from '@/components/ui/SurfaceFrame'
+import { SectionErrorBoundary } from '@/components/SectionErrorBoundary'
+import { useConnectivity } from '@/lib/connectivity'
+import { pwaSupported, workerControlsPage } from '@/lib/pwa/serviceWorker'
+import { useOfflineChapters } from '@/pwa/offlineChapters'
 
 const RAIL_SIZE = 20
 
@@ -141,8 +141,8 @@ export default function HomePage({ separation = 'none' }: { separation?: HomeSep
         {homeTitle}
         <EmptyState
           art="shelf" title={t`Nothing in your library yet`} description={t`Add a series and Maki starts tracking its chapters.`}
-          actionLabel={can('AddSeries') ? t`Add series` : t`Request series`} actionTo="/add" actionIcon={<IconPlus size={16} />}
-          secondaryActionLabel={can('ImportLibrary') ? t`Import a folder` : undefined} secondaryActionTo="/import" secondaryActionIcon={<IconFolderDown size={16} />}
+          actionLabel={can('AddSeries') ? t`Add series` : t`Request series`} actionTo="/add" actionIcon={<IconPlus />}
+          secondaryActionLabel={can('ImportLibrary') ? t`Import a folder` : undefined} secondaryActionTo="/import" secondaryActionIcon={<IconFolderDown />}
         />
       </SurfaceFrame>
     )
@@ -261,7 +261,7 @@ export default function HomePage({ separation = 'none' }: { separation?: HomeSep
       {!editing && (
         <Group justify="center" gap="xs" mt="xl">
           <AddRailButton placement="home" />
-          <Button variant="subtle" color="var(--neutral)" leftSection={<IconLayoutDashboard size={16} />} onClick={enterEditing}><Trans>Edit layout</Trans></Button>
+          <Button variant="subtle" color="var(--neutral)" leftSection={<IconLayoutDashboard />} onClick={enterEditing}><Trans>Edit layout</Trans></Button>
         </Group>
       )}
       <LazyDiscoverDetailModal

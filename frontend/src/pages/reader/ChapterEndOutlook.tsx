@@ -1,8 +1,8 @@
 import { plural } from '@lingui/core/macro'
 import { useLingui } from '@lingui/react/macro'
-import { confidenceLevel, useSeriesOutlook } from '../../api/releases'
-import { CONFIDENCE_LABEL } from '../../components/releases/outlookText'
-import { useLabel } from '../../i18n-context'
+import { confidenceLevel, useSeriesOutlook } from '@/api/releases'
+import { CONFIDENCE_LABEL } from '@/components/releases/outlookText'
+import { useLabel } from '@/i18n-context'
 import { releaseSpan } from './endScreen'
 
 function unitText(count: number, unit: 'days' | 'weeks'): string {

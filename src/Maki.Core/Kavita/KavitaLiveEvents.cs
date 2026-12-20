@@ -3,7 +3,7 @@ namespace Maki.Core.Kavita;
 public static class KavitaLiveEvents {
     public const string ProgressEvent = "UserProgressUpdate";
     public readonly record struct TokenIdentity(int UserId, bool IsAdmin);
-    // Reads JWT claims without signature validation; Kavita validates the token itself.
+
     public static TokenIdentity? ReadToken(string jwt) {
         var parts = jwt.Split('.');
         if (parts.Length < 2) return null;
@@ -29,10 +29,10 @@ public static class KavitaLiveEvents {
         return TryGet(body, "seriesId", out var series) && series.TryGetInt32(out var seriesId) && seriesId > 0 ? seriesId : null;
     }
 
-    private static bool IsAdminRole(string? role) => string.Equals(role, "Admin", StringComparison.OrdinalIgnoreCase);
-    private static bool TryGet(JsonElement obj, string name, out JsonElement value) {
+    static bool IsAdminRole(string? role) => EqI(role, "Admin");
+    static bool TryGet(JsonElement obj, string name, out JsonElement value) {
         foreach (var prop in obj.EnumerateObject())
-            if (string.Equals(prop.Name, name, StringComparison.OrdinalIgnoreCase)) {
+            if (EqI(prop.Name, name)) {
                 value = prop.Value;
                 return true;
             }
@@ -40,7 +40,7 @@ public static class KavitaLiveEvents {
         return false;
     }
 
-    private static string Base64UrlDecode(string segment) {
+    static string Base64UrlDecode(string segment) {
         var s = segment.Replace('-', '+').Replace('_', '/');
         return Encoding.UTF8.GetString(Convert.FromBase64String(s.PadRight(s.Length + (4 - s.Length % 4) % 4, '=')));
     }

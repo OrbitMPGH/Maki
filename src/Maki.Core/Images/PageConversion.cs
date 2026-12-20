@@ -36,7 +36,7 @@ public sealed record PageConversionSettings(
         (Grey.Stop != PageConversionStop.Lossless && Grey.Format == format) ||
         (ColourTarget.Stop != PageConversionStop.Lossless && ColourTarget.Format == format);
     public static PageConversionStop DefaultStop => PageConversionStop.High;
-    private static readonly PageConversionStop[] LossyStops =
+    static readonly PageConversionStop[] LossyStops =
         [PageConversionStop.Smallest, PageConversionStop.Compact, PageConversionStop.Balanced, PageConversionStop.High];
     public static int Quality(PageConversionFormat format, PageConversionStop stop) => (format, stop) switch {
         (PageConversionFormat.Webp, PageConversionStop.Smallest) => 50,
@@ -59,7 +59,7 @@ public sealed record PageConversionSettings(
     public static PageConversionStop NearestStop(PageConversionFormat format, int quality) {
         var nearest = LossyStops[0];
         foreach (var stop in LossyStops)
-            if (Math.Abs(Quality(format, stop) - quality) <= Math.Abs(Quality(format, nearest) - quality)) nearest = stop;
+            if (Abs(Quality(format, stop) - quality) <= Abs(Quality(format, nearest) - quality)) nearest = stop;
         return nearest;
     }
 
@@ -80,15 +80,15 @@ public sealed record PageConversionSettings(
         int? split = null;
         var plus = value.LastIndexOf('+');
         var last = plus < 0 ? value : value[(plus + 1)..];
-        if (last.StartsWith("split", StringComparison.Ordinal)) {
-            if (!int.TryParse(last.AsSpan(5), NumberStyles.None, CultureInfo.InvariantCulture, out var height) || height <= 0)
+        if (last.StartsWith("split", Ordinal)) {
+            if (!int.TryParse(last.AsSpan(5), NumberStyles.None, Inv, out var height) || height <= 0)
                 return null;
             split = height;
             if (plus < 0)
                 return new PageConversionSettings(PageConversionFormat.Webp, DefaultStop, false, split, SplitOnly: true);
             value = value[..plus];
         }
-        var png = value.EndsWith("+png", StringComparison.Ordinal);
+        var png = value.EndsWith("+png", Ordinal);
         var targets = (png ? value[..^4] : value).Split('/');
         if (targets.Length is not (1 or 2) || PageTarget.Parse(targets[0]) is not { } grey) return null;
         PageTarget? colour = null;
@@ -176,15 +176,15 @@ public static class PageConversion {
         var heavySourceDecoder = sourceFormat is "webp" or "avif" or "jxl";
         ConversionWeight? Weigh(ReadOnlySpan<byte> data, bool colour) {
             if (settings.SplitHeight is { } height && TallPageSplitter.IsTall(shape.Width, shape.Height, height)) {
-                var maxPieceHeight = Math.Min(shape.Height, height + height / TallPageSplitter.TailDivisor);
+                var maxPieceHeight = Min(shape.Height, height + height / TallPageSplitter.TailDivisor);
                 var convertedWeight = ImageWorkGate.WeighSplitConversion(shape.Width, shape.Height, maxPieceHeight, shape.Bands,
                     TallPageSplitter.WeightEncoding(data, extension, settings, colour), heavySourceDecoder);
                 var ownEncoding = TallPageSplitter.OwnWeightEncoding(data, extension, settings, colour);
                 var ownWeight = ImageWorkGate.WeighSplitConversion(shape.Width, shape.Height, maxPieceHeight, shape.Bands, ownEncoding, heavySourceDecoder);
                 return new ConversionWeight(
-                    Math.Max(convertedWeight.Megabytes, ownWeight.Megabytes), convertedWeight.Avif || ownWeight.Avif,
+                    Max(convertedWeight.Megabytes, ownWeight.Megabytes), convertedWeight.Avif || ownWeight.Avif,
                     convertedWeight.MultiThreaded || ownWeight.MultiThreaded, convertedWeight.HeavySplit || ownWeight.HeavySplit,
-                    Math.Max(convertedWeight.SplitPieces, ownWeight.SplitPieces));
+                    Max(convertedWeight.SplitPieces, ownWeight.SplitPieces));
             }
             return !settings.SplitOnly && EncodingFor(data, extension, settings, colour) is { } encoding
                 ? ImageWorkGate.WeighConversion(shape.Width, shape.Height, shape.Bands, encoding)
@@ -197,8 +197,8 @@ public static class PageConversion {
             ({ } g, null) => g,
             (null, { } c) => c,
             ({ } g, { } c) => new ConversionWeight(
-            Math.Max(g.Megabytes, c.Megabytes), g.Avif || c.Avif, g.MultiThreaded || c.MultiThreaded,
-            g.HeavySplit || c.HeavySplit, Math.Max(g.SplitPieces, c.SplitPieces))
+            Max(g.Megabytes, c.Megabytes), g.Avif || c.Avif, g.MultiThreaded || c.MultiThreaded,
+            g.HeavySplit || c.HeavySplit, Max(g.SplitPieces, c.SplitPieces))
         };
     }
 
@@ -218,10 +218,10 @@ public static class PageConversion {
         PageConversionFormat.Jxl when JpegXl.IsAvailable => PageEncoding.Jxl,
         _ => PageEncoding.Webp
     };
-    private static bool Convertible(ReadOnlySpan<byte> bytes, string extension) =>
+    static bool Convertible(ReadOnlySpan<byte> bytes, string extension) =>
         FormatOf(bytes, extension) is var format && (format == "jpg" || (format == "png" && !IsAnimatedPng(bytes))) &&
         bytes.Length >= MinPageBytes;
-    private static PageEncoding? Decide(ReadOnlySpan<byte> bytes, string extension, PageTarget target, bool pngLossless, out string format, out PageSkip? kept) {
+    static PageEncoding? Decide(ReadOnlySpan<byte> bytes, string extension, PageTarget target, bool pngLossless, out string format, out PageSkip? kept) {
         format = FormatOf(bytes, extension);
         kept = format is not ("jpg" or "png") ? PageSkip.AlreadyCompact
             : format == "jpg" && target.Stop == PageConversionStop.Lossless ? PageSkip.Lossless
@@ -246,7 +246,7 @@ public static class PageConversion {
         if (sniffed is not null) return sniffed;
         if (JpegXl.HasSignature(bytes)) return "jxl";
         if (bytes.Length > 1 && bytes[0] == 'B' && bytes[1] == 'M') return "bmp";
-        return extension.TrimStart('.').ToLower(CultureInfo.InvariantCulture) switch {
+        return extension.TrimStart('.').ToLower(Inv) switch {
             "jpeg" => "jpg",
             var other => other
         };
@@ -255,7 +255,7 @@ public static class PageConversion {
     internal static bool IsAnimatedPng(ReadOnlySpan<byte> bytes) {
         var offset = 8;
         while (offset + 8 <= bytes.Length) {
-            var length = (int)Math.Min(System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(bytes[offset..]), int.MaxValue);
+            var length = (int)Min(System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(bytes[offset..]), int.MaxValue);
             var type = bytes.Slice(offset + 4, 4);
             if (type.SequenceEqual("acTL"u8)) return true;
             if (type.SequenceEqual("IDAT"u8)) return false;
@@ -266,7 +266,7 @@ public static class PageConversion {
     }
 
     public static string ResolveFormat(IEnumerable<string> formats) {
-        var distinct = formats.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var distinct = formats.Distinct(OrdIgnoreCase).ToList();
         return distinct.Count switch {
             0 => "unknown",
             1 => distinct[0],

@@ -1,44 +1,46 @@
+import { onChk } from '@/lib/events'
+import { Hint, DefBtn, XsBtn } from '@/components/ui/Text'
 import { useRef, useState } from 'react'
 import { ActionIcon, Button, Checkbox, Group, Progress, Select, Stack, Switch, Table, Tabs, Text, TextInput, VisuallyHidden } from '@mantine/core'
-import { IconBan, IconEye, IconFolder, IconFolders, IconFolderSearch, IconPackageImport, IconSearch } from '../lib/icons'
-import { notifications } from '../lib/toast'
-import { FilterMenuButton } from '../components/ListControls'
-import { useTabFade } from '../lib/useTabSwitch'
+import { IconBan, IconEye, IconFolder, IconFolders, IconFolderSearch, IconPackageImport, IconSearch } from '@/lib/icons'
+import { notifications } from '@/lib/toast'
+import { FilterMenuButton } from '@/components/ListControls'
+import { useTabFade } from '@/lib/useTabSwitch'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { msg, plural } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router-dom'
-import { api } from '../api/client'
-import { useAuth } from '../auth/AuthProvider'
-import { useLibrarySettings, useMetadataSettings, useRootFolders } from '../api/hooks'
+import { api } from '@/api/client'
+import { useAuth } from '@/auth/AuthProvider'
+import { useLibrarySettings, useMetadataSettings, useRootFolders } from '@/api/hooks'
 import {
   IMPORT_BATCH_SIZE, IMPORT_SKIP_REASONS, useIgnoreImportFolder, useIgnoredImportFolders, type ImportCandidateKind, type ImportRequestItem,
-} from '../api/libraryImport'
-import { useHubEvent } from '../api/signalr'
-import { useLabel } from '../i18n-context'
-import { randomUUID } from '../lib/uuid'
-import type { MetadataSearchResult } from '../api/types'
-import { IgnoredFoldersModal } from '../components/import/IgnoredFoldersModal'
-import { ImportMatchFinder } from '../components/import/ImportMatchFinder'
-import { ImportPlanModal } from '../components/import/ImportPlanModal'
-import { ManualImport } from '../components/import/ManualImport'
-import { MihonImport } from '../components/import/MihonImport'
-import { RecentImports, UndoBatchButton } from '../components/import/RecentImports'
-import { StepStrip, type Step } from '../components/ui/StepStrip'
-import { EmptyState } from '../components/ui/EmptyState'
-import { TableSkeleton } from '../components/ui/TableSkeleton'
-import { ListError } from '../components/ui/ListState'
-import { PageHeader } from '../components/ui/PageHeader'
-import { SectionHeader } from '../components/ui/SectionHeader'
-import { Panel } from '../components/ui/Panel'
-import { Thumb } from '../components/ui/Thumb'
-import { LightBadge } from '../components/series/lightMantine'
-import { okButtonVars } from '../components/ui/status'
-import { SurfaceFrame } from '../components/ui/SurfaceFrame'
-import { MODAL_SIZE } from '../components/ui/modalSizes'
-import { Tooltip } from '../components/ui/Tooltip'
-import { FormModal } from '../components/FormModal'
+} from '@/api/libraryImport'
+import { useHubEvent } from '@/api/signalr'
+import { useLabel } from '@/i18n-context'
+import { randomUUID } from '@/lib/uuid'
+import type { MetadataSearchResult } from '@/api/types'
+import { IgnoredFoldersModal } from '@/components/import/IgnoredFoldersModal'
+import { ImportMatchFinder } from '@/components/import/ImportMatchFinder'
+import { ImportPlanModal } from '@/components/import/ImportPlanModal'
+import { ManualImport } from '@/components/import/ManualImport'
+import { MihonImport } from '@/components/import/MihonImport'
+import { RecentImports, UndoBatchButton } from '@/components/import/RecentImports'
+import { StepStrip, type Step } from '@/components/ui/StepStrip'
+import { EmptyState } from '@/components/ui/EmptyState'
+import { TableSkeleton } from '@/components/ui/TableSkeleton'
+import { ListError } from '@/components/ui/ListState'
+import { PageHeader } from '@/components/ui/PageHeader'
+import { SectionHeader } from '@/components/ui/SectionHeader'
+import { Panel } from '@/components/ui/Panel'
+import { Thumb } from '@/components/ui/Thumb'
+import { LightBadge } from '@/components/series/lightMantine'
+import { okButtonVars } from '@/components/ui/status'
+import { SurfaceFrame } from '@/components/ui/SurfaceFrame'
+import { MODAL_SIZE } from '@/components/ui/modalSizes'
+import { Tooltip } from '@/components/ui/Tooltip'
+import { FormModal } from '@/components/FormModal'
 
 const STAGE_LABELS: Record<string, MessageDescriptor> = {
   fetchingMetadata: msg`Fetching metadata`, renamingFolder: msg`Renaming folder`, mergingFolder: msg`Merging folder`, downloadingCover: msg`Downloading cover`,
@@ -61,9 +63,9 @@ function MatchSourceNote({ candidate }: { candidate: ScanCandidate }) {
     return <Tooltip label={hint} disabled={!hint}><Text size="xs" c="var(--ok)"><Trans>matched by a link in ComicInfo.xml</Trans></Text></Tooltip>
   }
   return (
-    <Text size="xs" c="var(--ink-3)">
+    <Hint>
       {candidate.matchSource === 'comicInfo' ? (<Trans>searched as “{hint}” from ComicInfo.xml</Trans>) : candidate.matchSource === 'seriesJson' ? (<Trans>searched as “{hint}” from series.json</Trans>) : (<Trans>searched as “{cleanedTitle}”</Trans>)}
-    </Text>
+    </Hint>
   )
 }
 interface ImportResultDto {
@@ -297,7 +299,7 @@ function FolderImport() {
           />
           <Tooltip label={t`Choose a root folder first`} disabled={!!rootFolderId} events={{ hover: true, focus: true, touch: true }}>
             <Button
-              variant={candidates && candidates.length > 0 ? 'default' : 'filled'} leftSection={<IconFolderSearch size={16} />}
+              variant={candidates && candidates.length > 0 ? 'default' : 'filled'} leftSection={<IconFolderSearch />}
               onClick={() => rootFolderId && scan.mutate(Number(rootFolderId))} loading={scan.isPending}
               data-disabled={!rootFolderId || undefined} aria-disabled={!rootFolderId} disabled={doImport.isPending}
             >
@@ -306,11 +308,11 @@ function FolderImport() {
           </Tooltip>
           {candidates && candidates.length > 0 && (
             <Group gap="sm" ml="auto" className="import-toolbar-actions">
-              <Button variant="default" leftSection={<IconEye size={16} />} disabled={selectedCount === 0 || doImport.isPending} onClick={() => setPreviewItems(selectedItems)}>
+              <DefBtn leftSection={<IconEye />} disabled={selectedCount === 0 || doImport.isPending} onClick={() => setPreviewItems(selectedItems)}>
                 <Plural value={selectedCount} one="Preview # selected" other="Preview # selected" />
-              </Button>
+              </DefBtn>
               <Button
-                color="var(--ok)" vars={okButtonVars} leftSection={<IconPackageImport size={16} />} loading={doImport.isPending} disabled={selectedCount === 0}
+                color="var(--ok)" vars={okButtonVars} leftSection={<IconPackageImport />} loading={doImport.isPending} disabled={selectedCount === 0}
                 onClick={() => { setUpdateComicInfo(librarySettings?.writeComicInfo ?? true); setConfirmOpen(true) }}
               >
                 {restoresOnly ? (<Plural value={selectedCount} one="Restore # selected" other="Restore # selected" />) : (<Plural value={selectedCount} one="Import # selected" other="Import # selected" />)}
@@ -321,7 +323,7 @@ function FolderImport() {
       </Panel>
       <FormModal opened={confirmOpen} onClose={() => setConfirmOpen(false)} size={MODAL_SIZE.default} title={
               restoresOnly ? (<Plural value={selectedCount} one="Restore # folder?" other="Restore # folders?" />) : (<Plural value={selectedCount} one="Import # folder?" other="Import # folders?" />)
-            } description={<Trans>Folders are renamed to the English title.</Trans>} gap={false} actions={<><Button variant="default" onClick={() => setConfirmOpen(false)}><Trans>Cancel</Trans></Button>
+            } description={<Trans>Folders are renamed to the English title.</Trans>} gap={false} actions={<><DefBtn onClick={() => setConfirmOpen(false)}><Trans>Cancel</Trans></DefBtn>
           <Button
             color="var(--ok)" vars={okButtonVars}
             onClick={() => {
@@ -335,7 +337,7 @@ function FolderImport() {
           </Button></>}>
         <Checkbox
           label={t`Standardize ComicInfo.xml inside the imported files (recommended)`} checked={updateComicInfo}
-          onChange={(e) => setUpdateComicInfo(e.currentTarget.checked)} description={t`Helps Kavita group these files with later downloads.`}
+          onChange={onChk(setUpdateComicInfo)} description={t`Helps Kavita group these files with later downloads.`}
         />
       </FormModal>
       {results && results.length > 0 && (
@@ -376,7 +378,7 @@ function FolderImport() {
                   {skipped.map((f) => {
                     const { name } = f
                     const reason = label(IMPORT_SKIP_REASONS[f.reason] ?? f.reason)
-                    return <Text key={name} size="xs" c="var(--ink-3)" pl="md"><Trans>{name}: {reason}</Trans></Text>
+                    return <Hint key={name} pl="md"><Trans>{name}: {reason}</Trans></Hint>
                   })}
                   {(r.warnings ?? []).map((w) => <Text key={w} size="xs" c="var(--warn)" pl="md">{w}</Text>)}
                 </Stack>
@@ -407,7 +409,7 @@ function FolderImport() {
                   {inLibraryCount > 0 && (
                     <Tooltip label={t`Their folders have comics that are not linked yet. Importing links them into the existing series.`} maw={280}>
                       <Switch
-                        size="xs" checked={showInLibrary} onChange={(e) => setShowInLibrary(e.currentTarget.checked)}
+                        size="xs" checked={showInLibrary} onChange={onChk(setShowInLibrary)}
                         label={<Plural value={inLibraryCount} one="Show # series already in the library" other="Show # series already in the library" />}
                       />
                     </Tooltip>
@@ -469,7 +471,7 @@ function FolderImport() {
                                     variant="subtle" size="sm" color="var(--ink-3)" aria-label={t`Preview the import of ${folderName}`} data-tip={t`Preview the import`}
                                     onClick={() => setPreviewItems([itemFor(c, selected)])} disabled={doImport.isPending || (local && localTitle.trim() === '')}
                                   >
-                                    <IconEye size={16} />
+                                    <IconEye />
                                   </ActionIcon>
                                 )}
                                 {c.existingSeriesId === null && !c.looseFiles && (
@@ -477,7 +479,7 @@ function FolderImport() {
                                     variant="subtle" size="sm" color="var(--ink-3)" aria-label={t`Ignore ${folderName}`} data-tip={t`Ignore this folder`}
                                     onClick={() => ignore(c.folderName)} disabled={doImport.isPending || !!rowProgress}
                                   >
-                                    <IconBan size={16} />
+                                    <IconBan />
                                   </ActionIcon>
                                 )}
                               </Group>
@@ -508,13 +510,13 @@ function FolderImport() {
                                 <Stack gap={6} style={{ flex: 1 }}>
                                   <Text size="sm" c="var(--danger)"><Trans>No metadata match found.</Trans></Text>
                                   <Group gap="xs" wrap="wrap">
-                                    <Button size="xs" variant="light" leftSection={<IconSearch size={16} />} onClick={() => setFinderFor(c)} disabled={doImport.isPending}>
+                                    <Button size="xs" variant="light" leftSection={<IconSearch />} onClick={() => setFinderFor(c)} disabled={doImport.isPending}>
                                       <Trans>Find match</Trans>
                                     </Button>
                                     {canImportLocal && (
-                                      <Button size="xs" variant="default" onClick={() => setSelection((s) => ({ ...s, [c.folderName]: LOCAL_MATCH }))} disabled={doImport.isPending}>
+                                      <XsBtn onClick={() => setSelection((s) => ({ ...s, [c.folderName]: LOCAL_MATCH }))} disabled={doImport.isPending}>
                                         <Trans>Import without a match</Trans>
-                                      </Button>
+                                      </XsBtn>
                                     )}
                                   </Group>
                                 </Stack>
@@ -536,7 +538,7 @@ function FolderImport() {
                                     {c.existingSeriesId === null && (
                                       <Tooltip label={t`Search or paste an id`}>
                                         <ActionIcon variant="subtle" aria-label={t`Find another match for ${folderName}`} onClick={() => setFinderFor(c)} disabled={doImport.isPending}>
-                                          <IconSearch size={16} />
+                                          <IconSearch />
                                         </ActionIcon>
                                       </Tooltip>
                                     )}

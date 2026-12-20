@@ -42,26 +42,24 @@ public static class OpdsXml {
             new XElement(ns + "Url", new XAttribute("type", AcquisitionType), new XAttribute("template", urlTemplate)))));
     }
 
-    private static XElement LinkElement(OpdsLink link) {
+    static XElement LinkElement(OpdsLink link) {
         var element = new XElement(Atom + "link", new XAttribute("rel", link.Rel), new XAttribute("href", link.Href), new XAttribute("type", link.Type));
         if (link.Title is { Length: > 0 }) element.Add(new XAttribute("title", link.Title));
         if (link.Length is { } length) {
-            // Atom's own attribute for "how big is the thing at the other end", which is what
-            // readers show as the download size.
+
             element.Add(new XAttribute("length", length));
         }
         return element;
     }
 
-    private static XElement EntryElement(OpdsEntry entry) {
+    static XElement EntryElement(OpdsEntry entry) {
         var element = new XElement(
             Atom + "entry", new XElement(Atom + "id", entry.Id), new XElement(Atom + "title", entry.Title),
             new XElement(Atom + "updated", Timestamp(entry.Updated)));
         if (entry.Author is { Length: > 0 })
             element.Add(new XElement(Atom + "author", new XElement(Atom + "name", entry.Author)));
         if (entry.Content is { Length: > 0 }) {
-            // type="text", never "html": series overviews are scraped third-party prose and
-            // handing markup to a reader app is not this feed's job.
+
             element.Add(new XElement(Atom + "content", new XAttribute("type", "text"), entry.Content));
         }
         foreach (var category in entry.Categories ?? [])
@@ -70,7 +68,7 @@ public static class OpdsXml {
         if (entry.Stream is { } stream) {
             var streamLink = new XElement(Atom + "link",
                 new XAttribute("rel", StreamRel),
-                // The placeholder must survive verbatim — it is the client that substitutes it.
+
                 new XAttribute("href", stream.HrefTemplate),
                 new XAttribute("type", "image/jpeg"),
                 new XAttribute(Pse + "count", stream.Count));
@@ -82,13 +80,12 @@ public static class OpdsXml {
         return element;
     }
 
-    private static string Timestamp(DateTime value) =>
-        DateTime.SpecifyKind(value, DateTimeKind.Utc).ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture);
-    private static string Serialize(XDocument document) {
+    static string Timestamp(DateTime value) =>
+        DateTime.SpecifyKind(value, DateTimeKind.Utc).ToString("yyyy-MM-ddTHH:mm:ssZ", Inv);
+    static string Serialize(XDocument document) {
         XmlChars.Strip(document);
         var builder = new StringBuilder();
-        // The declaration is written by hand. XmlWriter over a StringBuilder is a UTF-16 sink, so
-        // letting it emit one produces encoding="utf-16" on a body the response then sends as UTF-8.
+
         var settings = new XmlWriterSettings { Indent = true, OmitXmlDeclaration = true };
         using (var writer = XmlWriter.Create(builder, settings)) document.Save(writer);
         return "<?xml version=\"1.0\" encoding=\"utf-8\"?>" + Environment.NewLine + builder;

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { errToast } from '../../lib/toast'
+import { errToast } from '@/lib/toast'
 import { t as now } from '@lingui/core/macro'
-import { copyText } from '../../lib/clipboard'
+import { copyText } from '@/lib/clipboard'
 
 export function useCopyText(timeout = 1500) {
   const [copied, setCopied] = useState(false)

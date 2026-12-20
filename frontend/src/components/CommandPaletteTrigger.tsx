@@ -1,7 +1,7 @@
 import { Trans } from '@lingui/react/macro'
-import { IconSearch } from '../lib/icons'
-import { ariaKeyShortcuts, useShortcutBindings } from '../lib/shortcuts'
-import { useFormatCombo } from '../lib/shortcutLabels'
+import { IconSearch } from '@/lib/icons'
+import { ariaKeyShortcuts, useShortcutBindings } from '@/lib/shortcuts'
+import { useFormatCombo } from '@/lib/shortcutLabels'
 import { warmCommandPalette } from './commandPaletteChunk'
 
 export function CommandPaletteTrigger({ onOpen, variant = 'bar' }:  { onOpen: () => void; variant?: 'bar' | 'icon' }) {

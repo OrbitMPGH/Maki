@@ -30,7 +30,7 @@ public class ChapterFileDeletion(MakiDbContext db, ReaderArchiveCache archives, 
     }
 
     internal const int NamePrefilterLimit = 16;
-    private static string NamePattern(string name) {
+    static string NamePattern(string name) {
         var pattern = new StringBuilder("%");
         foreach (var rune in name.EnumerateRunes()) {
             if (!rune.IsAscii) {
@@ -67,8 +67,7 @@ public class ChapterFileDeletion(MakiDbContext db, ReaderArchiveCache archives, 
         Series series, IReadOnlyList<ChapterFile> files, CancellationToken ct, RecycleReason? binReason = null,
         bool automatic = false) {
         if (files.Count == 0) return new Result(0, 0, 0, 0);
-        // An unmounted share reads as every file already deleted, which would let go of the rows and
-        // mark the chapters removed while the files are still there.
+
         if (series.RootFolder is null || !LibraryPaths.RootListable(series.RootFolder.Path)) {
             if (series.RootFolder is not null)
                 logger.LogWarning("Not deleting {Count} files of '{Title}': root folder {Root} is not reachable",
@@ -95,8 +94,7 @@ public class ChapterFileDeletion(MakiDbContext db, ReaderArchiveCache archives, 
         }
         var binning = new List<(ChapterFile File, RecycleBinEntry Entry)>();
         foreach (var file in files) {
-            // Resolve, never a bare Combine: RelativePath is stored data, and a row that escapes the
-            // root would have this delete an arbitrary file.
+
             if (resolved[file.Id] is not { } absolute) {
                 logger.LogWarning("Refusing to delete {File}: resolves outside {Root} or through a linked folder",
                     file.RelativePath, series.RootFolder.Path);
@@ -108,8 +106,7 @@ public class ChapterFileDeletion(MakiDbContext db, ReaderArchiveCache archives, 
                 logger.LogInformation("Kept {File} on disk: another series' record still points at it", absolute);
                 kept++;
             } else if (!onDisk && !Directory.Exists(Path.GetDirectoryName(absolute))) {
-                // Its folder is gone too, which a share that dropped mid-pass looks like, so the
-                // file may well still exist. A rescan settles a folder that really went.
+
                 logger.LogWarning("Not letting go of {File}: its folder is not there", absolute);
                 failed++;
                 continue;
@@ -118,7 +115,7 @@ public class ChapterFileDeletion(MakiDbContext db, ReaderArchiveCache archives, 
                     binning.Add((file, bin.Record(series, series.RootFolder.Path, file.RelativePath, absolute, file, linked[file.Id], reason)));
                     continue;
                 }
-                // Already gone from disk: nothing to keep, so the row just goes.
+
                 deleted++;
             } else if (DeleteFromDisk(absolute)) deleted++;
             else {
@@ -129,7 +126,7 @@ public class ChapterFileDeletion(MakiDbContext db, ReaderArchiveCache archives, 
         }
         if (binning.Count > 0) {
             await db.SaveChangesAsync(ct);
-            var stuck = new List<RecycleBinEntry>();
+            List<RecycleBinEntry> stuck = [];
             foreach (var (file, entry) in binning)
                 if (await bin.MoveInAsync(entry, CancellationToken.None)) {
                     deleted++;
@@ -140,7 +137,7 @@ public class ChapterFileDeletion(MakiDbContext db, ReaderArchiveCache archives, 
                 }
             await bin.ForgetAsync(stuck);
         }
-        // The disk has already changed, so an aborted request or a shutdown must not leave rows pointing at deleted files.
+
         await db.SaveChangesAsync(CancellationToken.None);
         return new Result(deleted, kept, failed, chaptersRemoved);
     }
@@ -159,8 +156,8 @@ public static class ChapterNoteCleanup {
             .ToHashSet();
         foreach (var note in own)
             if (note.ParentId is null && answered.Contains(note.Id)) {
-                note.Body = string.Empty;
-                note.DeletedAt ??= DateTime.UtcNow;
+                note.Body = "";
+                note.DeletedAt ??= UtcNow;
             } else db.ChapterNotes.Remove(note);
         var ownReplyIds = own.Where(n => n.ParentId != null).Select(n => n.Id).ToList();
         var foreignParents = own.Where(n => n.ParentId is { } p && !rootIds.Contains(p)).Select(n => n.ParentId!.Value).Distinct().ToList();

@@ -2,11 +2,11 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import { useNavigationType, useSearchParams } from 'react-router-dom'
 import { UnstyledButton } from '@mantine/core'
 import { useLingui } from '@lingui/react/macro'
-import { useAuth } from '../../auth/AuthProvider'
-import { useLabel } from '../../i18n-context'
-import { onPageScroll, pageScrollTop, pageViewportHeight } from '../../lib/pageScroll'
-import { onScrollRestored, pendingScrollRestore } from '../../lib/navHistory'
-import { scrollBehavior } from '../../lib/scrollBehavior'
+import { useAuth } from '@/auth/AuthProvider'
+import { useLabel } from '@/i18n-context'
+import { onPageScroll, pageScrollTop, pageViewportHeight } from '@/lib/pageScroll'
+import { onScrollRestored, pendingScrollRestore } from '@/lib/navHistory'
+import { scrollBehavior } from '@/lib/scrollBehavior'
 import { STATS_SECTIONS, isStatsSectionKey, sectionElementId, type StatsSectionKey } from './sectionList'
 
 export function StatsRail({ end }: { end?: ReactNode }) {

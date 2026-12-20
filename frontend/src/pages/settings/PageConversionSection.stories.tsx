@@ -1,12 +1,8 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, waitFor } from 'storybook/test'
 import type { HttpHandler } from 'msw'
-import { settingsMsw } from '../../../.storybook/mocks/settings'
-import { getFail, getHang, getJson, spyJson } from '../../../.storybook/mocks/api'
-import { pageConversionIdle, pageConversionOff, pageConversionRunning } from '../../../.storybook/mocks/settings/data'
-import {
-  bodyOf, calledWith, clickRole, isDisabled, isEnabled, noRole, seeRole, seeText, textPlay, withMaxWidth,
-} from '../../../.storybook/storyHelpers'
+import { settingsMsw } from '@sb/mocks/settings'
+import { getFail, getHang, getJson, spyJson } from '@sb/mocks/api'
+import { pageConversionIdle, pageConversionOff, pageConversionRunning } from '@sb/mocks/settings/data'
+import { bodyOf, calledWith, clickRole, expect, fn, isDisabled, isEnabled, noRole, seeRole, seeText, textPlay, wf, withMaxWidth, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { PageConversionSection } from './PageConversionSection'
 
 const meta = { component: PageConversionSection, tags: ['ai-generated'], parameters: { layout: 'padded', msw: settingsMsw() }, decorators: [withMaxWidth(860)] } satisfies Meta<typeof PageConversionSection>
@@ -29,13 +25,13 @@ const onParallelSave = fn()
 export const PagesConvertedAtOnce: Story = {
   ...pc(async ({ canvas, canvasElement, userEvent }) => {
     const select = await canvas.findByLabelText('Pages converted at once', { selector: 'input' })
-    await waitFor(() => expect(select).toHaveValue('Automatic (4)'))
+    await wf(() => expect(select).toHaveValue('Automatic (4)'))
     await userEvent.click(select)
     const body = bodyOf(canvasElement)
     await expect(await body.findByRole('option', { name: '16' })).toBeInTheDocument()
     await clickRole(body, userEvent, 'option', '8')
     await calledWith(onParallelSave, { limit: 8 })
-    await waitFor(() => expect(select).toHaveValue('8'))
+    await wf(() => expect(select).toHaveValue('8'))
   }, spyJson('put', '/pageconversion/parallel', (b: { limit: number | null }) => onParallelSave(b), (b) => ({ ...pageConversionIdle, parallel: { ...pageConversionIdle.parallel, limit: b.limit } }))),
   beforeEach: () => onParallelSave.mockClear(),
 }

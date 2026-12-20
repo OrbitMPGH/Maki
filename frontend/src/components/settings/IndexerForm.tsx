@@ -1,7 +1,8 @@
+import { Muted, DefBtn } from '@/components/ui/Text'
 import type { ReactNode } from 'react'
-import { Button, Group, PasswordInput, Select, Stack, Text, TextInput } from '@mantine/core'
+import { Group, PasswordInput, Select, Stack, TextInput } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
-import type { IndexerBackend } from '../../api/hooks'
+import type { IndexerBackend } from '@/api/hooks'
 import { SaveButton } from './SaveButton'
 import { FieldAction } from './FieldAction'
 import { INDEXER_BACKENDS, useIndexerForm, type IndexerForm as IndexerFormState } from './useIndexerForm'
@@ -28,15 +29,15 @@ export function IndexerFieldRow({ form, status, children }:  { form: IndexerForm
           autoComplete="new-password" label={t`API key`} value={form.apiKey} disabled={!form.loaded}
           onChange={(e) => form.setApiKey(e.currentTarget.value)} style={{ flex: 1, minWidth: 180 }}
         />
-        <FieldAction><Button variant="default" loading={form.testing} disabled={!form.loaded} onClick={form.test}><Trans>Test</Trans></Button>{children}</FieldAction>
+        <FieldAction><DefBtn loading={form.testing} disabled={!form.loaded} onClick={form.test}><Trans>Test</Trans></DefBtn>{children}</FieldAction>
       </Group>
       {status}
-      <Text size="sm" c="var(--ink-3)">
+      <Muted>
         <Trans>
           Only one indexer is used at a time. Switching makes release suggestions you dismissed
           earlier stop matching, because Prowlarr and Jackett number releases differently.
         </Trans>
-      </Text>
+      </Muted>
     </Stack>
   )
 }

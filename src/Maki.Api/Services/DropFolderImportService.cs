@@ -17,8 +17,8 @@ public record DropFolderPending(string Name, string Path, string Reason, IReadOn
 public record DropFolderStatus(bool Enabled, string? Path, DateTime? LastRunAt, string? LastError, IReadOnlyList<DropFolderPending> Pending);
 
 public sealed class DropFolderState {
-    internal readonly ConcurrentDictionary<string, DropFolderImportService.Signature> Seen = new(StringComparer.Ordinal);
-    internal readonly ConcurrentDictionary<string, DropFolderImportService.Signature> Settled = new(StringComparer.Ordinal);
+    internal readonly ConcurrentDictionary<string, DropFolderImportService.Signature> Seen = new(Ord);
+    internal readonly ConcurrentDictionary<string, DropFolderImportService.Signature> Settled = new(Ord);
     internal volatile IReadOnlyList<DropFolderPending> Pending = [];
     internal readonly SemaphoreSlim Gate = new(1, 1);
     internal DateTime? LastRunAt;
@@ -31,34 +31,34 @@ public class DropFolderImportService(MakiDbContext db, IAppSettings settings, Ma
     LibraryImportResolver? resolver = null) {
     public const int DefaultIntervalMinutes = 5;
     internal readonly record struct Signature(int Files, long Bytes, long LatestWrite);
-    private static readonly string[] PartialExtensions = [".part", ".partial", ".tmp", ".!qb", ".crdownload", ".download"];
+    static readonly string[] PartialExtensions = [".part", ".partial", ".tmp", ".!qb", ".crdownload", ".download"];
     public async Task<int> IntervalMinutesAsync(CancellationToken ct) =>
-        int.TryParse(await settings.GetAsync(SettingKeys.ImportDropFolderIntervalMinutes, ct), NumberStyles.None,
-            CultureInfo.InvariantCulture, out var minutes)
-            ? Math.Clamp(minutes, 1, 1440)
+        int.TryParse(await settings.GetAsync(ImportDropFolderIntervalMinutes, ct), NumberStyles.None,
+            Inv, out var minutes)
+            ? Clamp(minutes, 1, 1440)
             : DefaultIntervalMinutes;
     public async Task<DropFolderStatus> StatusAsync(CancellationToken ct) =>
-        new(await settings.GetAsync(SettingKeys.ImportDropFolderEnabled, ct) == "true",
-            await settings.GetAsync(SettingKeys.ImportDropFolderPath, ct), state.LastRunAt, state.LastError,
+        new(await settings.GetAsync(ImportDropFolderEnabled, ct) == "true",
+            await settings.GetAsync(ImportDropFolderPath, ct), state.LastRunAt, state.LastError,
             state.Pending);
     public async Task TickAsync(bool force, CancellationToken ct) {
-        if (await settings.GetAsync(SettingKeys.ImportDropFolderEnabled, ct) != "true" ||
-            await settings.GetAsync(SettingKeys.ImportDropFolderPath, ct) is not { Length: > 0 } path) {
+        if (await settings.GetAsync(ImportDropFolderEnabled, ct) != "true" ||
+            await settings.GetAsync(ImportDropFolderPath, ct) is not { Length: > 0 } path) {
             Reset(null);
             return;
         }
         if (!force && state.LastRunAt is { } last &&
-            DateTime.UtcNow - last < TimeSpan.FromMinutes(await IntervalMinutesAsync(ct)) - TimeSpan.FromSeconds(5))
+            UtcNow - last < Mins(await IntervalMinutesAsync(ct)) - Secs(5))
             return;
         if (!await state.Gate.WaitAsync(0, ct)) return;
         try {
-            if (!string.Equals(state.LastPath, path, StringComparison.Ordinal)) Reset(path);
-            state.LastRunAt = DateTime.UtcNow;
+            if (!Eq(state.LastPath, path)) Reset(path);
+            state.LastRunAt = UtcNow;
             await PollAsync(path, ct);
         } finally { state.Gate.Release(); }
     }
 
-    private void Reset(string? path) {
+    void Reset(string? path) {
         state.Seen.Clear();
         state.Settled.Clear();
         state.Pending = [];
@@ -66,22 +66,22 @@ public class DropFolderImportService(MakiDbContext db, IAppSettings settings, Ma
         state.LastError = null;
     }
 
-    private async Task PollAsync(string root, CancellationToken ct) {
+    async Task PollAsync(string root, CancellationToken ct) {
         List<string> entries;
         try {
             entries = Directory.EnumerateFileSystemEntries(root)
                 .Where(e => !Path.GetFileName(e).StartsWith('.') && !LibraryPaths.IsLink(e))
-                .Where(e => Directory.Exists(e) || IsComic(e)).Order(StringComparer.Ordinal).ToList();
+                .Where(e => Directory.Exists(e) || IsComic(e)).Order(Ord).ToList();
             state.LastError = null;
         } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
             logger.LogWarning(ex, "Could not read the drop folder {Path}", root);
             state.LastError = ex.Message;
             return;
         }
-        // Loaded once something has settled, so a quiet poll does not read every series.
+
         List<LibrarySeries>? library = null;
-        var pending = state.Pending.Where(p => entries.Contains(p.Path, StringComparer.Ordinal))
-            .ToDictionary(p => p.Path, StringComparer.Ordinal);
+        var pending = state.Pending.Where(p => entries.Contains(p.Path, Ord))
+            .ToDictionary(p => p.Path, Ord);
         var imported = 0;
         foreach (var entry in entries) {
             ct.ThrowIfCancellationRequested();
@@ -96,8 +96,7 @@ public class DropFolderImportService(MakiDbContext db, IAppSettings settings, Ma
                 pending.Remove(entry);
                 imported++;
                 RemoveEmptyFolders(entry);
-                // A copy leaves the entry as it was, and a move can leave originals it had to build
-                // from: neither is offered again until it changes.
+
                 if (SignatureOf(entry) is { } after) {
                     state.Settled[entry] = after;
                     state.Seen[entry] = after;
@@ -107,11 +106,11 @@ public class DropFolderImportService(MakiDbContext db, IAppSettings settings, Ma
                 state.Settled[entry] = SignatureOf(entry) ?? stable;
             }
         }
-        foreach (var gone in state.Seen.Keys.Where(k => !entries.Contains(k, StringComparer.Ordinal)).ToList()) {
+        foreach (var gone in state.Seen.Keys.Where(k => !entries.Contains(k, Ord)).ToList()) {
             state.Seen.TryRemove(gone, out _);
             state.Settled.TryRemove(gone, out _);
         }
-        state.Pending = pending.Values.OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase).ToList();
+        state.Pending = pending.Values.OrderBy(p => p.Name, OrdIgnoreCase).ToList();
         if (imported > 0)
             inbox.Raise(InboxEventType.ImportFinished, new InboxMessage(
                 Key: "inbox.libraryImport.finished", Params: InboxMessage.Args(new { imported, failed = 0 }),
@@ -119,35 +118,35 @@ public class DropFolderImportService(MakiDbContext db, IAppSettings settings, Ma
                 InboxAudience.Admins);
     }
 
-    private static bool IsComic(string path) =>
+    static bool IsComic(string path) =>
         File.Exists(path) && (ComicSourceScanner.IsArchive(path) || ComicFile.IsPdf(path));
     internal static Signature? SignatureOf(string entry) {
         try {
             var files = File.Exists(entry) ? [entry] : LibraryPaths.EnumerateFilesNoLinks(entry).ToList();
-            if (files.Any(f => PartialExtensions.Contains(Path.GetExtension(f), StringComparer.OrdinalIgnoreCase))) return null;
+            if (files.Any(f => PartialExtensions.Contains(Path.GetExtension(f), OrdIgnoreCase))) return null;
             var infos = files.Select(f => new FileInfo(f)).ToList();
             return new Signature(infos.Count, infos.Sum(i => i.Length), infos.Count == 0 ? 0 : infos.Max(i => i.LastWriteTimeUtc.Ticks));
         } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
     }
 
-    internal sealed record LibrarySeriesRef(int Id, string Title, int? MangaBakaId);
-    internal sealed record LibrarySeries(LibrarySeriesRef Series, HashSet<string> Titles);
-    private async Task<List<LibrarySeries>> LibraryAsync(CancellationToken ct) =>
+    internal record LibrarySeriesRef(int Id, string Title, int? MangaBakaId);
+    internal record LibrarySeries(LibrarySeriesRef Series, HashSet<string> Titles);
+    async Task<List<LibrarySeries>> LibraryAsync(CancellationToken ct) =>
         (await db.Series.AsNoTracking().Where(s => s.ArchivedAt == null)
             .Select(s => new { s.Id, s.Title, s.MangaBakaId, s.AltTitles })
             .ToListAsync(ct))
         .Select(
-        s => new LibrarySeries(new LibrarySeriesRef(s.Id, s.Title, s.MangaBakaId), s.AltTitles.Select(a => a.Title).Append(s.Title).Select(ScrobbleMatching.NormalizeTitle).Where(t => t.Length > 0).ToHashSet(StringComparer.Ordinal)))
+        s => new LibrarySeries(new LibrarySeriesRef(s.Id, s.Title, s.MangaBakaId), s.AltTitles.Select(a => a.Title).Append(s.Title).Select(ScrobbleMatching.NormalizeTitle).Where(t => t.Length > 0).ToHashSet(Ord)))
         .ToList();
-    private async Task<DropFolderPending?> SettleAsync(string entry, List<LibrarySeries> library, CancellationToken ct) {
+    async Task<DropFolderPending?> SettleAsync(string entry, List<LibrarySeries> library, CancellationToken ct) {
         var name = Path.GetFileName(entry);
         var candidates = await CandidatesAsync(entry, library, ct);
         if (candidates.Count != 1)
             return new DropFolderPending(name, entry,
                 candidates.Count == 0 ? DropFolderPendingReason.Unmatched : DropFolderPendingReason.Ambiguous,
-                candidates.Select(c => c.Title).Order(StringComparer.OrdinalIgnoreCase).ToList(), null, DateTime.UtcNow);
+                candidates.Select(c => c.Title).Order(OrdIgnoreCase).ToList(), null, UtcNow);
         var series = await db.Series.Include(s => s.RootFolder).FirstAsync(s => s.Id == candidates[0].Id, ct);
-        var placement = await settings.GetAsync(SettingKeys.ImportDropFolderPlacement, ct) == "move"
+        var placement = await settings.GetAsync(ImportDropFolderPlacement, ct) == "move"
             ? ImportPlacement.Move
             : ImportPlacement.LinkOrCopy;
         try {
@@ -155,25 +154,25 @@ public class DropFolderImportService(MakiDbContext db, IAppSettings settings, Ma
             if (!result.Applied) {
                 logger.LogWarning("Drop folder import of {Entry} into {Title} refused: {Key} {Detail}",
                     name, series.Title, result.ErrorKey, result.Detail);
-                return new DropFolderPending(name, entry, DropFolderPendingReason.Failed, [series.Title], result.ErrorKey, DateTime.UtcNow) { DetailArgs = result.ErrorArgs };
+                return new DropFolderPending(name, entry, DropFolderPendingReason.Failed, [series.Title], result.ErrorKey, UtcNow) { DetailArgs = result.ErrorArgs };
             }
             if (result.Imported == 0)
-                return new DropFolderPending(name, entry, DropFolderPendingReason.NothingNew, [series.Title], null, DateTime.UtcNow);
+                return new DropFolderPending(name, entry, DropFolderPendingReason.NothingNew, [series.Title], null, UtcNow);
             logger.LogInformation("Drop folder imported {Count} file(s) from {Entry} into {Title}", result.Imported, name, series.Title);
             return null;
         } catch (Exception ex) when (ex is not OperationCanceledException) {
             logger.LogError(ex, "Drop folder import of {Entry} into {Title} failed", name, series.Title);
-            return new DropFolderPending(name, entry, DropFolderPendingReason.Failed, [series.Title], "error.libraryImport.failed", DateTime.UtcNow);
+            return new DropFolderPending(name, entry, DropFolderPendingReason.Failed, [series.Title], "error.libraryImport.failed", UtcNow);
         }
     }
 
-    private async Task<List<LibrarySeriesRef>> CandidatesAsync(string entry, List<LibrarySeries> library, CancellationToken ct) {
+    async Task<List<LibrarySeriesRef>> CandidatesAsync(string entry, List<LibrarySeries> library, CancellationToken ct) {
         IReadOnlyList<ComicSource> comics;
         try { comics = ComicSourceScanner.Scan(entry); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return []; }
         var hints = FolderMetadataHints.Read(Directory.Exists(entry) ? entry : null, comics);
         if (resolver is not null && hints.WebLinks.Count > 0 &&
             await resolver.ResolveLinksAsync(hints.WebLinks, ct) is var (linked, _) &&
-            int.TryParse(linked.ProviderId, NumberStyles.None, CultureInfo.InvariantCulture, out var mangaBakaId) &&
+            int.TryParse(linked.ProviderId, NumberStyles.None, Inv, out var mangaBakaId) &&
             library.Where(l => l.Series.MangaBakaId == mangaBakaId).Select(l => l.Series).ToList() is [var byId])
             return [byId];
         var names = NamesOf(Path.GetFileName(entry), File.Exists(entry));
@@ -186,10 +185,10 @@ public class DropFolderImportService(MakiDbContext db, IAppSettings settings, Ma
         var bare = isFile ? Path.GetFileNameWithoutExtension(name) : name;
         var parsed = ReleaseTitleParser.Parse(bare);
         return parsed.TitleCandidates.Append(parsed.TitleWithoutTrailingNumber ?? "").Append(ReleaseNameParser.CleanFolderTitle(bare))
-            .Select(ScrobbleMatching.NormalizeTitle).ToHashSet(StringComparer.Ordinal);
+            .Select(ScrobbleMatching.NormalizeTitle).ToHashSet(Ord);
     }
 
-    private static void RemoveEmptyFolders(string entry) {
+    static void RemoveEmptyFolders(string entry) {
         if (!Directory.Exists(entry)) return;
         foreach (var folder in LibraryPaths.EnumerateDirectoriesNoLinks(entry).OrderByDescending(d => d.Length).Append(entry))
             try { if (!Directory.EnumerateFileSystemEntries(folder).Any()) Directory.Delete(folder, recursive: false); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }

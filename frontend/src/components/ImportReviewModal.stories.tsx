@@ -1,9 +1,7 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, waitFor, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
-import { api, getFail, getHang, spyJson } from '../../.storybook/mocks/api'
-import { awaitingImportItem, guardedItem, importPlan } from '../../.storybook/mocks/operations/queue'
-import { bodyOf, calledWith, clickBtn, clickRole, clickText, isDisabled, noText, type Scope } from '../../.storybook/storyHelpers'
+import { api, getFail, getHang, spyJson } from '@sb/mocks/api'
+import { awaitingImportItem, guardedItem, importPlan } from '@sb/mocks/operations/queue'
+import { bodyOf, called, calledWith, clickBtn, clickRole, clickText, expect, fn, isDisabled, noText, seeRole, seeText, wf, within, type Meta, type Scope, type StoryObj } from '@sb/storyHelpers'
 import { ImportReviewModal } from './ImportReviewModal'
 
 const settled = fn()
@@ -21,27 +19,27 @@ const errorStory = (handler: ReturnType<typeof getFail>, text: string, btn: stri
   parameters: { msw: [handler] },
   play: async ({ canvasElement }) => {
     const b = bodyOf(canvasElement)
-    await waitFor(async () => expect(await b.findByText(text)).toBeVisible())
-    await waitFor(() => expect(b.getByRole('button', { name: btn })).toBeVisible())
+    await wf(async () => seeText(b, text))
+    await wf(() => expect(b.getByRole('button', { name: btn })).toBeVisible())
   },
 })
 export const Default = reviewStory(async (d, el, { args, userEvent }) => {
   await d.findByRole('checkbox', { name: 'Import Clockwork Tea House v01.cbz' })
-  await waitFor(() => { expect(el).toHaveTextContent('12 replaced'); expect(el).toHaveTextContent('2 new'); expect(d.getByText(/6 files go to the trash/)).toBeVisible() })
+  await wf(() => { expect(el).toHaveTextContent('12 replaced'); expect(el).toHaveTextContent('2 new'); expect(d.getByText(/6 files go to the trash/)).toBeVisible() })
   await clickBtn(d, userEvent, 'Import 3 files')
   await calledWith(settled, expect.objectContaining({ mode: 'Replace' }))
-  await waitFor(() => expect(args.onClose).toHaveBeenCalled())
+  await called(args.onClose)
 })
 export const OnlyAddWhatIsMissing = reviewStory(async (d, el, { userEvent }) => {
   await clickText(d, userEvent, 'Only add what is missing')
-  await waitFor(() => { expect(d.getByText('nothing new')).toBeVisible(); expect(el).toHaveTextContent('4 kept') })
+  await wf(() => { expect(d.getByText('nothing new')).toBeVisible(); expect(el).toHaveTextContent('4 kept') })
   await noText(d, /go to the trash/)
   await clickBtn(d, userEvent, 'Import 2 files')
   await calledWith(settled, expect.objectContaining({ mode: 'SkipExisting' }))
 })
 export const LeaveAFileOut = reviewStory(async (d, el, { userEvent }) => {
   await clickRole(d, userEvent, 'checkbox', 'Import Clockwork Tea House v02.cbz')
-  await waitFor(() => { expect(el).toHaveTextContent('4 replaced'); expect(d.getByText(/1 file goes to the trash/)).toBeVisible() })
+  await wf(() => { expect(el).toHaveTextContent('4 replaced'); expect(d.getByText(/1 file goes to the trash/)).toBeVisible() })
   await clickBtn(d, userEvent, 'Import 2 files')
   await calledWith(settled, expect.objectContaining({ skipFiles: ['Clockwork Tea House v02.cbz'] }))
 })
@@ -49,14 +47,14 @@ export const NothingTicked = reviewStory(async (d, _el, { userEvent }) => { awai
 export const IgnoreDownload = reviewStory(async (d, _el, { args, userEvent }) => {
   await clickBtn(d, userEvent, 'Ignore this download')
   await calledWith(settled, expect.objectContaining({ mode: 'Reject' }))
-  await waitFor(() => expect(args.onClose).toHaveBeenCalled())
+  await called(args.onClose)
 })
 export const UpgradeWithSkips = reviewStory(async (d, _el, { userEvent }) => {
-  await waitFor(async () => expect(await d.findByText('Held back before importing')).toBeVisible())
+  await wf(async () => seeText(d, 'Held back before importing'))
   const atCutoff = await d.findByRole('checkbox', { name: 'Import Clockwork Tea House v02.cbz' })
-  await waitFor(() => { expect(atCutoff).not.toBeChecked(); expect(d.getByText('At cutoff')).toBeVisible(); expect(d.getByText(/1 file goes to the trash/)).toBeVisible() })
+  await wf(() => { expect(atCutoff).not.toBeChecked(); expect(d.getByText('At cutoff')).toBeVisible(); expect(d.getByText(/1 file goes to the trash/)).toBeVisible() })
   await userEvent.click(atCutoff)
-  await waitFor(() => expect(d.getByText(/6 files go to the trash/)).toBeVisible())
+  await wf(() => expect(d.getByText(/6 files go to the trash/)).toBeVisible())
 }, { args: { queueItemId: guardedItem.id } })
 export const UnreadableDownload = errorStory(
   http.get(api('/queue/:id/import-plan'), ({ params }) => HttpResponse.json(importPlan(Number(params.id), { error: 'The download folder is empty or no longer reachable.', files: [] }))),
@@ -66,5 +64,5 @@ export const UnreadableDownload = errorStory(
 export const LoadFailed = errorStory(getFail('/queue/:id/import-plan', 500, 'The plan could not be built'), "Can't load this import", 'Retry')
 export const Loading: Story = {
   parameters: { msw: [getHang('/queue/:id/import-plan')] },
-  play: async ({ canvasElement }) => { await waitFor(async () => expect(await bodyOf(canvasElement).findByRole('dialog', { name: 'Review import' })).toBeVisible()) },
+  play: async ({ canvasElement }) => { await wf(async () => seeRole(bodyOf(canvasElement), 'dialog', 'Review import')) },
 }

@@ -1,4 +1,4 @@
-import type { LibraryFilterSpec } from '../api/types'
+import type { LibraryFilterSpec } from '@/api/types'
 
 type Key = keyof LibraryFilterSpec
 type Field =

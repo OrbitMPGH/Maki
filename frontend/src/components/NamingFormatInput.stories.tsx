@@ -1,7 +1,5 @@
 import { useState } from 'react'
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, waitFor } from 'storybook/test'
-import { bodyOf, clickBtn, clickText, seeRole, textPlay, withMaxWidth } from '../../.storybook/storyHelpers'
+import { bodyOf, called, clickBtn, clickText, expect, fn, seeRole, textPlay, withMaxWidth, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { NamingFormatInput } from './NamingFormatInput'
 
 const meta = {
@@ -20,7 +18,7 @@ export const CommitsOnBlur: Story = {
   play: async ({ args, canvas, userEvent }) => {
     await userEvent.type(await canvas.findByRole('textbox', { name: 'Series folder format' }), ' x')
     await userEvent.tab()
-    await waitFor(() => expect(args.onCommit).toHaveBeenCalled())
+    await called(args.onCommit)
   },
 }
 export const TokenPickerInsertsTokens: Story = {
@@ -30,7 +28,7 @@ export const TokenPickerInsertsTokens: Story = {
     await seeRole(b, 'dialog')
     await clickText(b, userEvent, 'Aoi Mizuhara')
     await userEvent.keyboard('{Escape}')
-    await waitFor(() => expect(args.onCommit).toHaveBeenCalled())
+    await called(args.onCommit)
     await expect(((await canvas.findByRole('textbox', { name: 'Series folder format' })) as HTMLInputElement).value).toContain('{Series Author}')
   },
 }

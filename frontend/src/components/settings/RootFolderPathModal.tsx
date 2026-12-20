@@ -1,17 +1,19 @@
+import { onVal } from '@/lib/events'
+import { Hint, DefBtn } from '@/components/ui/Text'
 import { useState, type FormEvent } from 'react'
 import { Button, Group, Stack, Text, TextInput } from '@mantine/core'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { t as now } from '@lingui/core/macro'
-import { IconPencil } from '../../lib/icons'
-import { okToast } from '../../lib/toast'
-import { errorText } from '../../api/errorText'
-import { ApiError } from '../../api/client'
-import { useChangeRootFolderPath, useCheckRootFolderPath, type RootFolderPathCheck } from '../../api/hooks'
-import type { RootFolder } from '../../api/types'
+import { IconPencil } from '@/lib/icons'
+import { okToast } from '@/lib/toast'
+import { errorText } from '@/api/errorText'
+import { ApiError } from '@/api/client'
+import { useChangeRootFolderPath, useCheckRootFolderPath, type RootFolderPathCheck } from '@/api/hooks'
+import type { RootFolder } from '@/api/types'
 import { MonoValue } from '../ui/MonoValue'
 import { ModalFooter, ModalNote } from '../ui/ModalShell'
 import { FolderBrowserModal } from './FolderBrowserModal'
-import { formatNumber } from '../../format'
+import { formatNumber } from '@/format'
 import { MODAL_SIZE } from '../ui/modalSizes'
 import { FormModal } from '../FormModal'
 
@@ -93,11 +95,11 @@ export function RootFolderPathModal({ folder, onClose }: { folder: RootFolder | 
   return (
     <>
       <FormModal opened={folder !== null && !browsing} onClose={close} size={MODAL_SIZE.default} title={<Trans>Change root folder path</Trans>} description={<Trans>For a re-mounted share or a library moved to new storage. Files are not moved.</Trans>}>
-        <div><Text size="xs" c="var(--ink-3)" mb={4}><Trans>Current path</Trans></Text><MonoValue value={folder?.path ?? ''} copy minWidth="10rem" /></div>
+        <div><Hint mb={4}><Trans>Current path</Trans></Hint><MonoValue value={folder?.path ?? ''} copy minWidth="10rem" /></div>
           <Group component="form" align="flex-end" onSubmit={(e: FormEvent) => { e.preventDefault(); runCheck() }}>
-            <TextInput label={t`New path`} value={path} onChange={(e) => setPath(e.currentTarget.value)} style={{ flex: '1 1 16rem' }} />
-            <Button variant="default" onClick={() => setBrowsing(true)}><Trans>Browse</Trans></Button>
-            <Button type="submit" variant="default" loading={check.isPending} disabled={!input}><Trans>Check</Trans></Button>
+            <TextInput label={t`New path`} value={path} onChange={onVal(setPath)} style={{ flex: '1 1 16rem' }} />
+            <DefBtn onClick={() => setBrowsing(true)}><Trans>Browse</Trans></DefBtn>
+            <DefBtn type="submit" loading={check.isPending} disabled={!input}><Trans>Check</Trans></DefBtn>
           </Group>
           {error && <ModalNote tone="danger">{error}</ModalNote>}
           {result && (
@@ -128,8 +130,8 @@ export function RootFolderPathModal({ folder, onClose }: { folder: RootFolder | 
             </ModalNote>
           )}
           <ModalFooter status={ !result ? (<Trans>Check the new path before saving.</Trans>) : unchanged ? (<Trans>This is already the root folder's path.</Trans>) : null }>
-            <Button variant="default" onClick={close}><Trans>Cancel</Trans></Button>
-            <Button leftSection={<IconPencil size={16} />} loading={save.isPending} disabled={!result || unchanged || busy.length > 0} onClick={runSave}>
+            <DefBtn onClick={close}><Trans>Cancel</Trans></DefBtn>
+            <Button leftSection={<IconPencil />} loading={save.isPending} disabled={!result || unchanged || busy.length > 0} onClick={runSave}>
               <Trans>Save path</Trans>
             </Button>
           </ModalFooter>

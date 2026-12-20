@@ -1,12 +1,8 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor } from 'storybook/test'
 import type { HttpHandler } from 'msw'
-import { getFail, getHang, getJson } from '../../../.storybook/mocks/api'
-import { settingsMsw } from '../../../.storybook/mocks/settings'
-import { progressSettings, progressSummary } from '../../../.storybook/mocks/settings/data'
-import {
-  bodyOf, clickBtn, dialogOf, isChecked, isDisabled, noRole, phoneViewport, seeRole, seeText, withMaxWidth,
-} from '../../../.storybook/storyHelpers'
+import { getFail, getHang, getJson } from '@sb/mocks/api'
+import { settingsMsw } from '@sb/mocks/settings'
+import { progressSettings, progressSummary } from '@sb/mocks/settings/data'
+import { bodyOf, clickBtn, dialogOf, expect, goneRole, isChecked, isDisabled, noRole, phoneViewport, seeRole, seeText, withMaxWidth, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { ProgressSection } from './ProgressSection'
 
 const meta = { component: ProgressSection, tags: ['ai-generated'], parameters: { layout: 'padded', msw: settingsMsw() }, decorators: [withMaxWidth(760)] } satisfies Meta<typeof ProgressSection>
@@ -38,7 +34,7 @@ export const RemoveAGoal = story(async ({ canvas, canvasElement, userEvent }) =>
   const d = await dialogOf(undefined, canvasElement)
   await seeText(d, 'Your reading history is not affected. You can set a new goal at any time.')
   await clickBtn(d, userEvent, 'Remove goal')
-  await waitFor(() => expect(bodyOf(canvasElement).queryByRole('dialog')).toBeNull())
+  await goneRole(bodyOf(canvasElement), 'dialog')
 })
 export const Loading = story(async ({ canvas }) => {
   await seeRole(canvas, 'heading', /Progress/)

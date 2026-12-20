@@ -1,4 +1,4 @@
-import { jpegXlAccept } from '../../lib/enhance/jpegXl'
+import { jpegXlAccept } from '@/lib/enhance/jpegXl'
 
 function blobCap(): number {
   const memory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory

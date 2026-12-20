@@ -8,14 +8,14 @@ public static class SearchGuesser {
     public delegate Task<(CustomPage? Page, string? Error)> Fetch(Uri url, CancellationToken ct);
     public static readonly string[] CommonShapes = ["/?s={query}", "/search?q={query}", "/search/?q={query}", "/search?keyword={query}"];
     public static readonly string[] CatalogueShapes = ["/series/", "/manga/", "/comics/"];
-    private static readonly string[] QueryNames = ["s", "q", "keyword", "query", "search"];
+    static readonly string[] QueryNames = ["s", "q", "keyword", "query", "search"];
     public static async Task<Guess> RunAsync(Uri baseUri, string seriesTemplate, string seriesId, string query, Fetch fetch, CancellationToken ct) {
-        var tried = new List<Attempt>();
+        List<Attempt> tried = [];
         var (home, homeError) = await fetch(baseUri, ct);
-        var templates = new List<string>();
+        List<string> templates = [];
         if (home is not null && FormTemplate(home) is { } form) templates.Add(form);
         templates.AddRange(CommonShapes);
-        foreach (var template in templates.Distinct(StringComparer.Ordinal)) {
+        foreach (var template in templates.Distinct(Ord)) {
             var url = CustomTemplate.Expand(baseUri, template, query: query);
             var (page, error) = await fetch(url, ct);
             var list = page is null ? null : SeriesList(page, baseUri, seriesTemplate, seriesId, query);
@@ -46,13 +46,13 @@ public static class SearchGuesser {
 
     public static string? FormTemplate(CustomPage home) {
         foreach (var form in home.Document.QuerySelectorAll("form").OfType<IHtmlFormElement>()) {
-            if (!string.Equals(form.Method, "get", StringComparison.OrdinalIgnoreCase)) continue;
+            if (!EqI(form.Method, "get")) continue;
             var inputs = form.QuerySelectorAll("input[name]").OfType<IHtmlInputElement>().ToList();
             var box = inputs.FirstOrDefault(i => i.Type == "search") ?? inputs.FirstOrDefault(i => QueryNames.Contains(i.Name));
             if (box?.Name is not { Length: > 0 } name) continue;
             var action = ChapterListGuesser.Resolve(home.Url, form.GetAttribute("action") is { Length: > 0 } a ? a : home.Url.AbsoluteUri);
             if (action is null || !CustomHost.Same(action.Host, home.Url.Host)) continue;
-            var fields = inputs.Where(i => i != box && i.Type == "hidden" && !string.IsNullOrEmpty(i.Name))
+            var fields = inputs.Where(i => i != box && i.Type == "hidden" && !Empty(i.Name))
                 .Select(i => $"{Uri.EscapeDataString(i.Name!)}={Uri.EscapeDataString(i.Value)}")
                 .Prepend($"{Uri.EscapeDataString(name)}={CustomTemplate.Query}");
             return action.AbsolutePath + "?" + string.Join("&", fields);
@@ -60,8 +60,8 @@ public static class SearchGuesser {
         return null;
     }
 
-    private sealed record Found(ListExtractor Item, FieldExtractor Id, FieldExtractor? Title, FieldExtractor? Cover, int Count, IReadOnlyList<string> Titles);
-    private static Found? SeriesList(CustomPage page, Uri baseUri, string seriesTemplate, string seriesId, string query) {
+    record Found(ListExtractor Item, FieldExtractor Id, FieldExtractor? Title, FieldExtractor? Cover, int Count, IReadOnlyList<string> Titles);
+    static Found? SeriesList(CustomPage page, Uri baseUri, string seriesTemplate, string seriesId, string query) {
         var anchors = page.Document.QuerySelectorAll("a[href]")
             .Where(a => ChapterListGuesser.Resolve(page.Url, a.GetAttribute("href")) is { } link
                 && CustomTemplate.Match(baseUri, seriesTemplate, link, CustomTemplate.SeriesId) == seriesId);
@@ -84,36 +84,36 @@ public static class SearchGuesser {
         return null;
     }
 
-    private static IElement Card(IElement anchor) {
+    static IElement Card(IElement anchor) {
         var e = anchor;
         for (var i = 0; i < 4 && e.QuerySelector("img") is null && e.ParentElement is { TagName: not ("BODY" or "MAIN") } parent; i++)
             e = parent;
         return e.QuerySelector("img") is not null ? e : anchor;
     }
 
-    private static FieldExtractor? TitleField(IElement item, IElement anchor, string query) {
+    static FieldExtractor? TitleField(IElement item, IElement anchor, string query) {
         if (anchor.GetAttribute("title") is { Length: > 0 })
             return new FieldExtractor { Css = item == anchor ? null : SelectorBuilder.Relative(anchor), Attr = "title" };
         var words = Regex.Split(query.ToLowerInvariant(), @"\W+").Where(w => w.Length > 2).ToList();
         var best = item.QuerySelectorAll("*").Where(e => e.Children.Length == 0 && e.TextContent.Trim().Length > 0)
-            .MaxBy(e => words.Count(w => e.TextContent.Contains(w, StringComparison.OrdinalIgnoreCase)));
-        if (best is not null && words.Count > 0 && words.Count(w => best.TextContent.Contains(w, StringComparison.OrdinalIgnoreCase)) * 2 >= words.Count)
+            .MaxBy(e => words.Count(w => e.TextContent.Contains(w, OrdinalIgnoreCase)));
+        if (best is not null && words.Count > 0 && words.Count(w => best.TextContent.Contains(w, OrdinalIgnoreCase)) * 2 >= words.Count)
             return new FieldExtractor { Css = SelectorBuilder.Relative(best) };
         return item == anchor ? null : new FieldExtractor { Css = SelectorBuilder.Relative(anchor) };
     }
 
-    private static FieldExtractor? CoverField(IElement item) {
+    static FieldExtractor? CoverField(IElement item) {
         if (item.QuerySelector("img") is not { } img) return null;
-        var attr = new[] { "data-src", "data-lazy-src", "src" }.FirstOrDefault(a => !string.IsNullOrWhiteSpace(img.GetAttribute(a)));
+        var attr = new[] { "data-src", "data-lazy-src", "src" }.FirstOrDefault(a => !Blank(img.GetAttribute(a)));
         return attr is null ? null : new FieldExtractor { Css = "img", Attr = attr };
     }
 
     public static string IdRegex(string seriesTemplate) {
         var path = seriesTemplate.TrimEnd('/');
-        var at = path.IndexOf(CustomTemplate.SeriesId, StringComparison.Ordinal);
+        var at = path.IndexOf(CustomTemplate.SeriesId, Ordinal);
         return "^" + Regex.Escape(path[..at]) + "([^/]+)" + Regex.Escape(path[(at + CustomTemplate.SeriesId.Length)..]) + "/?$";
     }
 
-    private static string? Path(CustomPage page, string? href) =>
+    static string? Path(CustomPage page, string? href) =>
         ChapterListGuesser.Resolve(page.Url, href) is { } uri && CustomHost.Same(uri.Host, page.Url.Host) ? uri.AbsolutePath : null;
 }

@@ -1,7 +1,34 @@
-import sys, numpy as np, torch
-from measure import fill_mask, flat_mask
+import sys
+import numpy as np
+import torch
+import torch.nn.functional as F
 from sets import DATA, open_set
+
 FILL = 0.5
+
+def _pool(x: torch.Tensor, size: int, kind: str) -> torch.Tensor:
+    r = size // 2
+    p = F.pad(x[None, None], (r, r, r, r), mode="reflect")
+    if kind == "max":
+        return F.max_pool2d(p, size, 1)[0, 0]
+    if kind == "min":
+        return -F.max_pool2d(-p, size, 1)[0, 0]
+    return F.avg_pool2d(p, size, 1)[0, 0]
+
+def _sobel(t: torch.Tensor) -> torch.Tensor:
+    kx = torch.tensor([[-1, 0, 1], [-2, 0, 2], [-1, 0, 1]], dtype=t.dtype, device=t.device)
+    x = F.pad(t[None, None], (1, 1, 1, 1), mode="reflect")
+    return (F.conv2d(x, kx[None, None])[0, 0].square() + F.conv2d(x, kx.T[None, None])[0, 0].square()).sqrt()
+
+def flat_mask(t: torch.Tensor, s: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+    mean = _pool(t, 15, "avg")
+    flat = (_pool(t, 15, "max") - _pool(t, 15, "min") <= 10) & (mean > 10) & (mean < 245)
+    flat = _pool(flat.float(), 9, "min") > 0.5
+    return flat, flat & (_pool((s - t).abs(), 15, "avg") >= 0.75)
+
+def fill_mask(t: torch.Tensor) -> torch.Tensor:
+    mean = _pool(t, 15, "avg")
+    return (mean > 10) & (mean < 245) & ~(_pool((_sobel(t) > 64).float(), 11, "max") > 0.5)
 def compute(name: str) -> np.ndarray:
     device = torch.device("cuda")
     weights = torch.tensor([0.299, 0.587, 0.114], device=device)

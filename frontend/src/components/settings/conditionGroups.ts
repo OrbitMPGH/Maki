@@ -1,14 +1,14 @@
 import { useMemo } from 'react'
 import { useLingui } from '@lingui/react/macro'
-import { IconBooks, IconFolder, IconPlus, IconShield, IconTag, IconTags, IconUser } from '../../lib/icons'
+import { IconBooks, IconFolder, IconPlus, IconShield, IconTag, IconTags, IconUser } from '@/lib/icons'
 import {
   AUTO_TAG_ADDED_VIA, AUTO_TAG_ADDED_VIA_LABELS, AUTO_TAG_FIELD_LABELS, type AutoTagCondition, type AutoTagField,
-} from '../../api/autoTagRules'
-import { CONTENT_RATING_LABELS, useRootFolders, useSeries } from '../../api/hooks'
-import { SERIES_TYPE_LABELS } from '../../api/readingProfiles'
-import { useUsers } from '../../api/auth'
-import { useAuth } from '../../auth/AuthProvider'
-import { useLabel } from '../../i18n-context'
+} from '@/api/autoTagRules'
+import { CONTENT_RATING_LABELS, useRootFolders, useSeries } from '@/api/hooks'
+import { SERIES_TYPE_LABELS } from '@/api/readingProfiles'
+import { useUsers } from '@/api/auth'
+import { useAuth } from '@/auth/AuthProvider'
+import { useLabel } from '@/i18n-context'
 import { CONTENT_RATINGS } from '../ContentRatingCards'
 import type { DrillChoice } from '../ui/DrillPanel'
 

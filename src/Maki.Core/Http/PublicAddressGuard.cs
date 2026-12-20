@@ -18,8 +18,8 @@ public static class PublicAddressGuard {
     public static bool IsAllowedUrl(Uri uri) {
         if (!uri.IsAbsoluteUri || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)) return false;
         var host = uri.IdnHost;
-        if (host.Equals("localhost", StringComparison.OrdinalIgnoreCase) ||
-            host.EndsWith(".localhost", StringComparison.OrdinalIgnoreCase))
+        if (host.Equals("localhost", OrdinalIgnoreCase) ||
+            host.EndsWith(".localhost", OrdinalIgnoreCase))
             return false;
         return !IPAddress.TryParse(host, out var literal) || IsPublic(literal);
     }
@@ -41,32 +41,30 @@ public static class PublicAddressGuard {
             address.IsIPv6UniqueLocal)
             return false;
         var b = address.GetAddressBytes();
-        // NAT64 (64:ff9b::/96) and IPv4-compatible (::/96) addresses embed an IPv4 address in the low 32 bits.
+
         var nat64 = b[0] == 0x00 && b[1] == 0x64 && b[2] == 0xff && b[3] == 0x9b && b.AsSpan(4, 8).IndexOfAnyExcept((byte)0) < 0;
         var v4Compatible = b.AsSpan(0, 12).IndexOfAnyExcept((byte)0) < 0;
         if (nat64 || v4Compatible) return IsPublicV4(b[12..]);
-        // 6to4 (2002::/16) embeds an IPv4 address in bytes 2-5; unwrap and check that instead.
+
         if (b[0] == 0x20 && b[1] == 0x02) return IsPublicV4(b[2..6]);
-        // Teredo (2001::/32): a tunnel to an arbitrary, unauthenticated IPv4 endpoint carried in the
-        // address itself, and local-use NAT64 (64:ff9b:1::/48, distinct from the global 64:ff9b::/96
-        // above): neither names a fixed, publicly reachable host, so treat both as non-public.
+
         var teredo = b[0] == 0x20 && b[1] == 0x01 && b[2] == 0x00 && b[3] == 0x00;
         var nat64LocalUse = b[0] == 0x00 && b[1] == 0x64 && b[2] == 0xff && b[3] == 0x9b && b[4] == 0x00 && b[5] == 0x01;
         if (teredo || nat64LocalUse) return false;
         return true;
     }
 
-    private static bool IsPublicV4(byte[] b) => !(
-        b[0] == 0 ||                                  // 0.0.0.0/8, unspecified
-        b[0] == 10 ||                                 // 10/8
-        b[0] == 127 ||                                // loopback
-        (b[0] == 100 && (b[1] & 0xC0) == 64) ||       // 100.64/10, CGNAT
-        (b[0] == 169 && b[1] == 254) ||               // link-local
-        (b[0] == 172 && (b[1] & 0xF0) == 16) ||       // 172.16/12
-        (b[0] == 192 && b[1] == 168) ||               // 192.168/16
-        (b[0] == 192 && b[1] == 0 && b[2] == 0) ||    // 192.0.0.0/24, IETF protocol assignments
-        (b[0] == 198 && (b[1] & 0xFE) == 18) ||       // 198.18/15, benchmarking
-        b[0] >= 224);                                 // multicast, reserved, broadcast
+    static bool IsPublicV4(byte[] b) => !(
+        b[0] == 0 ||
+        b[0] == 10 ||
+        b[0] == 127 ||
+        (b[0] == 100 && (b[1] & 0xC0) == 64) ||
+        (b[0] == 169 && b[1] == 254) ||
+        (b[0] == 172 && (b[1] & 0xF0) == 16) ||
+        (b[0] == 192 && b[1] == 168) ||
+        (b[0] == 192 && b[1] == 0 && b[2] == 0) ||
+        (b[0] == 198 && (b[1] & 0xFE) == 18) ||
+        b[0] >= 224);
     public static SocketsHttpHandler CreateHandler(Uri? proxy = null) {
         var handler = new SocketsHttpHandler {
             AutomaticDecompression = DecompressionMethods.All,
@@ -75,7 +73,7 @@ public static class PublicAddressGuard {
             handler.Proxy = new WebProxy(proxy);
             handler.UseProxy = true;
         }
-        // Read at connect time, so a proxy assigned to the handler after this returns is the one checked.
+
         handler.ConnectCallback = (context, ct) => ConnectAsync(context, handler.Proxy ?? HttpClient.DefaultProxy, ct);
         return handler;
     }
@@ -87,22 +85,16 @@ public static class PublicAddressGuard {
     }
 
     public static SocketsHttpHandler CreateManualRedirectHandler() => CreateManualRedirectHandler(null);
-    private static async ValueTask<Stream> ConnectAsync(SocketsHttpConnectionContext context, IWebProxy proxy, CancellationToken ct) {
+    static async ValueTask<Stream> ConnectAsync(SocketsHttpConnectionContext context, IWebProxy proxy, CancellationToken ct) {
         var endpoint = context.DnsEndPoint;
         var addresses = IPAddress.TryParse(endpoint.Host, out var literal)
             ? [literal]
             : await Dns.GetHostAddressesAsync(endpoint.Host, ct);
         if (TunnelTarget(context, proxy) is { } tunnelTarget) {
-            // An HTTPS request through a proxy: the runtime opens this connection itself to send
-            // CONNECT, and its request names the proxy, not the destination (that is in the Host
-            // header). Each tunnel is its own connection, so checking the destination here covers
-            // every HTTPS request through the proxy.
+
             await EnsureTargetPublicAsync(tunnelTarget, ct);
         } else if (IsConfiguredProxy(context, proxy)) {
-            // The connect-time addresses above are the proxy's, not the real destination's, so they
-            // tell us nothing here. The proxy makes the real connection, but redirects and hostnames
-            // resolving to a private address are invisible to us once traffic goes through it, so
-            // check the target URL itself before letting the request through.
+
             await EnsureTargetPublicAsync(context.InitialRequestMessage.RequestUri, ct);
         } else {
             addresses = addresses.Where(IsPublic).ToArray();
@@ -119,13 +111,13 @@ public static class PublicAddressGuard {
         }
     }
 
-    private static Uri? TunnelTarget(SocketsHttpConnectionContext context, IWebProxy proxy) {
+    static Uri? TunnelTarget(SocketsHttpConnectionContext context, IWebProxy proxy) {
         var request = context.InitialRequestMessage;
         if (request.Method != HttpMethod.Connect || request.RequestUri is not { } proxyUri ||
             !SameEndpoint(proxyUri, context.DnsEndPoint))
             return null;
         var authority = request.Headers.Host;
-        if (string.IsNullOrEmpty(authority) || !Uri.TryCreate($"https://{authority}/", UriKind.Absolute, out var target) ||
+        if (Empty(authority) || !Uri.TryCreate($"https://{authority}/", UriKind.Absolute, out var target) ||
             target.UserInfo.Length > 0 || target.AbsolutePath != "/" || target.Query.Length > 0 || target.Fragment.Length > 0)
             throw new BlockedDestinationException("Refusing a proxy tunnel with no valid destination");
         return !proxy.IsBypassed(target) && proxy.GetProxy(target) is { } via && SameEndpoint(via, context.DnsEndPoint)
@@ -133,8 +125,8 @@ public static class PublicAddressGuard {
             : null;
     }
 
-    private static bool SameEndpoint(Uri uri, DnsEndPoint endpoint) =>
-        uri.Port == endpoint.Port && uri.IdnHost.Equals(endpoint.Host, StringComparison.OrdinalIgnoreCase);
+    static bool SameEndpoint(Uri uri, DnsEndPoint endpoint) =>
+        uri.Port == endpoint.Port && uri.IdnHost.Equals(endpoint.Host, OrdinalIgnoreCase);
     internal static Uri? ProxiedPlainHttpTarget(HttpRequestMessage request, IWebProxy proxy) {
         var target = request.RequestUri;
         if (target is null || target.Scheme != Uri.UriSchemeHttp || proxy.IsBypassed(target)) return null;
@@ -145,16 +137,14 @@ public static class PublicAddressGuard {
         if (target is null || !IsAllowedUrl(target))
             throw new BlockedDestinationException($"Refusing to proxy to '{target}': not a public http(s) address");
         if (IPAddress.TryParse(target.IdnHost, out var literal)) return;
-        // The proxy resolves the name itself, so a name this process cannot resolve (blocked by the
-        // local resolver, or no DNS but the proxy's) is left to the proxy. A name that does resolve
-        // here to a private address is still refused.
+
         IPAddress[] addresses;
         try { addresses = await Dns.GetHostAddressesAsync(target.IdnHost, ct); } catch (SocketException) { return; }
         if (!addresses.All(IsPublic))
             throw new BlockedDestinationException($"Refusing to proxy to '{target}': it does not resolve to a public address");
     }
 
-    private static bool IsConfiguredProxy(SocketsHttpConnectionContext context, IWebProxy proxy) {
+    static bool IsConfiguredProxy(SocketsHttpConnectionContext context, IWebProxy proxy) {
         var target = context.InitialRequestMessage.RequestUri;
         if (target == null) return false;
         var via = proxy.GetProxy(target);
@@ -163,7 +153,7 @@ public static class PublicAddressGuard {
 }
 
 public sealed class ProxiedTargetGuardHandler(IWebProxy? proxy = null, bool followRedirects = false) : DelegatingHandler {
-    private const int MaxRedirects = 5;
+    const int MaxRedirects = 5;
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) {
         for (var hop = 0; ; hop++) {
             await CheckAsync(request, ct);
@@ -184,26 +174,26 @@ public sealed class ProxiedTargetGuardHandler(IWebProxy? proxy = null, bool foll
         }
     }
 
-    private async ValueTask CheckAsync(HttpRequestMessage request, CancellationToken ct) {
+    async ValueTask CheckAsync(HttpRequestMessage request, CancellationToken ct) {
         var route = ProxyRoute.Of(request);
         var via = route.Proxy is { } assigned ? new WebProxy(assigned) : proxy ?? HttpClient.DefaultProxy;
         if (PublicAddressGuard.ProxiedPlainHttpTarget(request, via) is { } target)
             await PublicAddressGuard.EnsureTargetPublicAsync(target, ct);
     }
 
-    private static bool IsRedirect(HttpStatusCode status) => status is
+    static bool IsRedirect(HttpStatusCode status) => status is
         HttpStatusCode.MovedPermanently or HttpStatusCode.Found or HttpStatusCode.SeeOther or
         HttpStatusCode.TemporaryRedirect or HttpStatusCode.PermanentRedirect;
-    private static HttpRequestMessage Follow(HttpRequestMessage previous, Uri next, bool keepsMethod) {
+    static HttpRequestMessage Follow(HttpRequestMessage previous, Uri next, bool keepsMethod) {
         var method = keepsMethod || previous.Method == HttpMethod.Head ? previous.Method : HttpMethod.Get;
         var request = new HttpRequestMessage(method, next) { Version = previous.Version, VersionPolicy = previous.VersionPolicy };
-        // Options carry the hop's ProxyRoute: without them a redirect would leave the source's proxy.
+
         foreach (var (key, value) in previous.Options)
             ((IDictionary<string, object?>)request.Options)[key] = value;
-        var sameHost = string.Equals(previous.RequestUri?.IdnHost, next.IdnHost, StringComparison.OrdinalIgnoreCase);
+        var sameHost = EqI(previous.RequestUri?.IdnHost, next.IdnHost);
         foreach (var header in previous.Headers) {
-            if (header.Key.Equals("Authorization", StringComparison.OrdinalIgnoreCase) ||
-                (!sameHost && header.Key.Equals("Cookie", StringComparison.OrdinalIgnoreCase)))
+            if (header.Key.Equals("Authorization", OrdinalIgnoreCase) ||
+                (!sameHost && header.Key.Equals("Cookie", OrdinalIgnoreCase)))
                 continue;
             request.Headers.TryAddWithoutValidation(header.Key, header.Value);
         }

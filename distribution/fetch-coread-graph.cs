@@ -20,16 +20,16 @@ for (var i = 0; i < args.Length; i++) {
         case "--dump": dumpPath = Path.GetFullPath(args[++i]); break;
         case "--work": workPath = Path.GetFullPath(args[++i]); workPathGiven = true; break;
         case "--out-db": exportPath = Path.GetFullPath(args[++i]); break;
-        case "--users": targetUsers = int.Parse(args[++i], CultureInfo.InvariantCulture); break;
-        case "--seeds": seedCount = int.Parse(args[++i], CultureInfo.InvariantCulture); break;
-        case "--rpm": rpm = int.Parse(args[++i], CultureInfo.InvariantCulture); break;
-        case "--batch": batchSize = int.Parse(args[++i], CultureInfo.InvariantCulture); break;
-        case "--max-requests": maxRequests = int.Parse(args[++i], CultureInfo.InvariantCulture); break;
-        case "--min-support": minSupport = int.Parse(args[++i], CultureInfo.InvariantCulture); break;
-        case "--min-item-users": minItemUsers = int.Parse(args[++i], CultureInfo.InvariantCulture); break;
-        case "--max-items": maxItemsPerUser = int.Parse(args[++i], CultureInfo.InvariantCulture); break;
-        case "--smoothing": smoothing = double.Parse(args[++i], CultureInfo.InvariantCulture); break;
-        case "--top": topPerItem = int.Parse(args[++i], CultureInfo.InvariantCulture); break;
+        case "--users": targetUsers = int.Parse(args[++i]); break;
+        case "--seeds": seedCount = int.Parse(args[++i]); break;
+        case "--rpm": rpm = int.Parse(args[++i]); break;
+        case "--batch": batchSize = int.Parse(args[++i]); break;
+        case "--max-requests": maxRequests = int.Parse(args[++i]); break;
+        case "--min-support": minSupport = int.Parse(args[++i]); break;
+        case "--min-item-users": minItemUsers = int.Parse(args[++i]); break;
+        case "--max-items": maxItemsPerUser = int.Parse(args[++i]); break;
+        case "--smoothing": smoothing = double.Parse(args[++i]); break;
+        case "--top": topPerItem = int.Parse(args[++i]); break;
         case "--fold-out":
             if (!EvalCli.TryParseFold(args[++i], out foldOut, out foldCount)) {
                 Console.WriteLine($"error: --fold-out wants k/n with n >= 2 and 0 <= k < n, not '{args[i]}'.");

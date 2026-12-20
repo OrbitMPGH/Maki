@@ -33,12 +33,12 @@ public sealed class FeedbackMetadataUnavailableException(string key, object? arg
 public class RecommendationFeedbackService(
     MakiDbContext db, MangaBakaLocalStore catalogue, ICurrentUser currentUser, ILocalizer localizer,
     SemanticRecommender? semantic = null) {
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
-    private const int MaxFranchiseMembers = 50;
+    static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    const int MaxFranchiseMembers = 50;
     public async Task<HashSet<long>> SuppressedAsync(int userId, CancellationToken ct = default)
         => await SuppressedAsync(db, userId, ct);
     public static async Task<HashSet<long>> SuppressedAsync(MakiDbContext db, int userId, CancellationToken ct = default) {
-        var now = DateTime.UtcNow;
+        var now = UtcNow;
         var ids = await db.RecommendationFeedback.AsNoTracking()
             .Where(
         x => x.UserId == userId && (x.Exposure != RecommendationExposure.None || x.Suppression == RecommendationSuppression.Hidden || x.Suppression == RecommendationSuppression.Dismissed && x.DismissedUntilUtc > now))
@@ -49,11 +49,8 @@ public class RecommendationFeedbackService(
     public async Task<FeedbackPage<FeedbackState>> StatesAsync(int userId, long? cursor, int limit, CancellationToken ct = default, string? filter = null, string? sort = null) {
         var hiddenIds = await HiddenLocalIdsAsync(await db.RecommendationFeedback.AsNoTracking().Where(x => x.UserId == userId).Select(x => x.ProviderId).Distinct().ToListAsync(ct), ct);
         var recent = sort == "recent";
-        var now = DateTime.UtcNow;
-        // A dismissal whose window has passed is no suppression at all: RecommendationFeedbackPolicy
-        // stopped honouring it the moment it expired, so listing it as dismissed would describe a
-        // rule that is no longer being applied. The projection below reports it as "none" for the
-        // same reason, which is what the client counts its suppressed chip from.
+        var now = UtcNow;
+
         var query = db.RecommendationFeedback.AsNoTracking()
             .Where(
             x => x.UserId == userId && (recent || x.Id > (cursor ?? 0)) && (x.Suppression == RecommendationSuppression.Hidden || x.Suppression == RecommendationSuppression.Dismissed && x.DismissedUntilUtc > now || x.Exposure != RecommendationExposure.None || x.Sentiment != RecommendationSentiment.None) && !hiddenIds.Contains(x.ProviderId));
@@ -63,8 +60,8 @@ public class RecommendationFeedbackService(
             "exposed" => query.Where(x => x.Exposure != RecommendationExposure.None),
             _ => query
         };
-        var take = Math.Clamp(limit, 1, 100);
-        var offset = recent ? (int)Math.Clamp(cursor ?? 0, 0, int.MaxValue) : 0;
+        var take = Clamp(limit, 1, 100);
+        var offset = recent ? (int)Clamp(cursor ?? 0, 0, int.MaxValue) : 0;
         var rows = await (recent
             ? query.OrderByDescending(x => x.UpdatedAtUtc).ThenByDescending(x => x.Id).Skip(offset)
             : query.OrderBy(x => x.Id)).Take(take + 1).ToListAsync(ct);
@@ -83,12 +80,12 @@ public class RecommendationFeedbackService(
             .FirstOrDefaultAsync(x => x.UserId == userId && x.ProviderId == id, ct);
         if (state is null) return null;
         var entries = await VisibleTitlesAsync([id], ct);
-        return Hydrate(Live(State(state), DateTime.UtcNow), entries.GetValueOrDefault(id));
+        return Hydrate(Live(State(state), UtcNow), entries.GetValueOrDefault(id));
     }
 
     public async Task<FeedbackPage<FeedbackActivity>> ActivityAsync(int userId, long? cursor, int limit, CancellationToken ct = default) {
-        var take = Math.Clamp(limit, 1, 100);
-        var cutoff = DateTime.UtcNow.AddDays(-90);
+        var take = Clamp(limit, 1, 100);
+        var cutoff = UtcNow.AddDays(-90);
         var hiddenIds = await HiddenLocalIdsAsync(await db.RecommendationFeedback.AsNoTracking().Where(x => x.UserId == userId).Select(x => x.ProviderId).Distinct().ToListAsync(ct), ct);
         var oldestDisplayed = await db.RecommendationFeedbackEvents.AsNoTracking()
             .Where(x => x.UserId == userId && x.OccurredAtUtc >= cutoff && !hiddenIds.Contains(x.ProviderId))
@@ -103,7 +100,7 @@ public class RecommendationFeedbackService(
         return new FeedbackPage<FeedbackActivity>(page.Select(x => {
             var after = JsonSerializer.Deserialize<FeedbackState>(x.NewState, Json)!;
             var suppressed = after.Exposure.Length > 0 || after.Suppression == "hidden" ||
-                after.Suppression == "dismissed" && after.DismissedUntilUtc > DateTime.UtcNow;
+                after.Suppression == "dismissed" && after.DismissedUntilUtc > UtcNow;
             var entry = entries.GetValueOrDefault(x.ProviderId);
             return new FeedbackActivity(x.Id, x.ProviderId, entry?.Title, x.Action,
                 x.OccurredAtUtc, x.StateRevision, after.DismissedUntilUtc,
@@ -128,8 +125,7 @@ public class RecommendationFeedbackService(
             var created = new RecommendationProfileState { UserId = userId, FeedbackRevision = feedback ? 1 : 0, SignalRevision = signal ? 1 : 0, };
             db.RecommendationProfileStates.Add(created);
             try { await db.SaveChangesAsync(ct); } catch (DbUpdateException) {
-                // Somebody created the row between the update finding nothing and this insert.
-                // Detach ours and add to theirs, so neither increment is the one that got lost.
+
                 db.Entry(created).State = EntityState.Detached;
                 await IncrementAsync(db, userId, feedback, signal, ct);
             }
@@ -137,7 +133,7 @@ public class RecommendationFeedbackService(
         return await VersionsAsync(db, userId, ct);
     }
 
-    private static Task<int> IncrementAsync(MakiDbContext db, int userId, bool feedback, bool signal, CancellationToken ct) =>
+    static Task<int> IncrementAsync(MakiDbContext db, int userId, bool feedback, bool signal, CancellationToken ct) =>
         db.RecommendationProfileStates.IgnoreQueryFilters().Where(x => x.UserId == userId)
             .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.FeedbackRevision, x => feedback ? x.FeedbackRevision + 1 : x.FeedbackRevision)
                 .SetProperty(x => x.SignalRevision, x => signal ? x.SignalRevision + 1 : x.SignalRevision), ct);
@@ -176,7 +172,7 @@ public class RecommendationFeedbackService(
         if (changed) {
             state.IgnoreAsSeed = command.IgnoreAsSeed;
             state.Revision++;
-            state.UpdatedAtUtc = DateTime.UtcNow;
+            state.UpdatedAtUtc = UtcNow;
             await db.SaveChangesAsync(ct);
         }
         var versions = changed ? await BumpAsync(db, userId, feedback: false, signal: true, ct) : await VersionsAsync(db, userId, ct);
@@ -184,25 +180,25 @@ public class RecommendationFeedbackService(
         db.RecommendationMutationReceipts.Add(
         new RecommendationMutationReceipt {
             UserId = userId, ClientMutationId = command.ClientMutationId, Operation = "signal", ProviderId = id,
-            PayloadHash = hash, ResultJson = JsonSerializer.Serialize(result, Json), ExpiresAtUtc = DateTime.UtcNow.AddDays(90)});
+            PayloadHash = hash, ResultJson = JsonSerializer.Serialize(result, Json), ExpiresAtUtc = UtcNow.AddDays(90)});
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         return result;
     }
 
     public Task<FeedbackMutation> MutateAsync(int userId, long id, FeedbackCommand command, CancellationToken ct = default) => MutateAsync(userId, id, command, verified: null, shortlistKeys: null, ct);
-    private async Task<FeedbackMutation> MutateAsync(int userId, long id, FeedbackCommand command,
+    async Task<FeedbackMutation> MutateAsync(int userId, long id, FeedbackCommand command,
         CatalogueEntry? verified, IReadOnlyDictionary<int, long>? shortlistKeys, CancellationToken ct) {
         if (id <= 0 || command.ClientMutationId == Guid.Empty || command.ExpectedRevision < 0)
             throw new FeedbackValidationException("error.feedback.titleAndRevisionRequired");
-        if (string.IsNullOrWhiteSpace(command.Action)) throw new FeedbackValidationException("error.feedback.actionRequired");
+        if (Blank(command.Action)) throw new FeedbackValidationException("error.feedback.actionRequired");
         var action = command.Action.Trim().ToLowerInvariant();
         if (action is not ("hide" or "dismiss" or "mark-exposed" or "clear-suppression" or
             "clear-exposure" or "like" or "dislike" or "clear-sentiment"))
             throw new FeedbackValidationException("error.feedback.unsupportedAction");
         var medium = ParseMedium(command.Medium);
         if (action == "mark-exposed" && command.Medium is not null && medium == RecommendationExposure.None &&
-            !string.Equals(command.Medium, "unspecified", StringComparison.OrdinalIgnoreCase))
+            !EqI(command.Medium, "unspecified"))
             throw new FeedbackValidationException("error.feedback.unsupportedMedium");
         var hash = Hash($"{id}|{action}|{medium}|{command.ExpectedRevision}");
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
@@ -234,11 +230,10 @@ public class RecommendationFeedbackService(
         }
         if (state.Revision != command.ExpectedRevision) throw new FeedbackConflictException("error.feedback.changed");
         var before = JsonSerializer.Serialize(State(state), Json);
-        var now = DateTime.UtcNow;
+        var now = UtcNow;
         var changed = RecommendationFeedbackPolicy.Apply(state, action, medium, now);
         if (created && !changed) db.Entry(state).State = EntityState.Detached;
-        // Saved by whichever SaveChanges below runs first. Undo does not put the entry back. An entry
-        // stored under an id since merged into this one goes too, since cards only know this id.
+
         var shortlistRemoved = false;
         if (action is "hide" or "dislike") {
             shortlistKeys ??= await ShortlistKeysAsync(userId, ct);
@@ -265,9 +260,7 @@ public class RecommendationFeedbackService(
         var result = new FeedbackMutation(changed, evt?.Id,
             Hydrate(State(state), permitted.GetValueOrDefault(id)), versions.FeedbackRevision,
             versions.SignalRevision, RecommendationFeedbackPolicy.Suppresses(state, now) ? "suppressed" : "eligible",
-            // "taste" says whether the inferred profile moved. Only the sentiment actions move it.
-            // A like steers toward this one work; a dislike takes it out of the profile altogether,
-            // which is a different answer and needs its own value rather than sharing "title-only".
+
             changed && action is "like" or "clear-sentiment" ? "title-only"
                 : changed && action == "dislike" ? "negative-taste" : "unchanged",
             changed ? action switch {
@@ -291,7 +284,7 @@ public class RecommendationFeedbackService(
     public async Task<FranchiseFeedbackResult> HideFranchiseAsync(int userId, long id, string? action, Guid clientMutationId, CancellationToken ct = default) {
         if (id <= 0) throw new FeedbackValidationException("error.feedback.titleAndRevisionRequired");
         if (clientMutationId == Guid.Empty) throw new FeedbackValidationException("error.feedback.mutationIdRequired");
-        var verb = (action ?? string.Empty).Trim().ToLowerInvariant();
+        var verb = (action ?? "").Trim().ToLowerInvariant();
         if (verb is not ("hide" or "dismiss")) throw new FeedbackValidationException("error.feedback.unsupportedAction");
         if (!await catalogue.IsAvailableAsync(ct))
             throw new FeedbackMetadataUnavailableException("error.feedback.catalogueUnavailable");
@@ -304,7 +297,7 @@ public class RecommendationFeedbackService(
         if (!visible.ContainsKey(id)) throw new FeedbackNotFoundException("error.feedback.unknownTitle");
         var existing = await db.RecommendationFeedback.AsNoTracking().Where(x => x.UserId == userId && wanted.Contains(x.ProviderId))
             .ToDictionaryAsync(x => x.ProviderId, ct);
-        var changed = new List<FranchiseFeedbackTitle>();
+        List<FranchiseFeedbackTitle> changed = [];
         var skipped = 0;
         var shortlistRemoved = false;
         var shortlistKeys = await ShortlistKeysAsync(userId, ct);
@@ -320,7 +313,7 @@ public class RecommendationFeedbackService(
                 shortlistRemoved |= result.ShortlistRemoved;
                 if (result.Changed) changed.Add(new FranchiseFeedbackTitle(member, result.State.Title));
             } catch (Exception ex) when (member != id && ex is FeedbackConflictException or FeedbackValidationException) {
-                // A related title that changed under us must not undo the ones already written.
+
                 db.ChangeTracker.Clear();
                 skipped++;
             }
@@ -328,14 +321,14 @@ public class RecommendationFeedbackService(
         return new FranchiseFeedbackResult(changed.Count, changed, revision, skipped, shortlistRemoved);
     }
 
-    private async Task<IReadOnlyDictionary<int, long>> ShortlistKeysAsync(int userId, CancellationToken ct) {
+    async Task<IReadOnlyDictionary<int, long>> ShortlistKeysAsync(int userId, CancellationToken ct) {
         var keys = await db.ShortlistEntries.AsNoTracking().Where(x => x.UserId == userId).Select(x => x.MangaBakaId).ToListAsync(ct);
         if (keys.Count == 0) return new Dictionary<int, long>();
         var canonical = await catalogue.ResolveCanonicalIdsAsync(keys.Select(k => (long)k).ToList(), ct);
         return keys.ToDictionary(k => k, k => canonical.GetValueOrDefault(k, k));
     }
 
-    private static Guid Derive(Guid batch, long member) =>
+    static Guid Derive(Guid batch, long member) =>
         new(SHA256.HashData(Encoding.UTF8.GetBytes($"{batch}:{member}")).AsSpan(0, 16));
     public async Task<FeedbackMutation> UndoAsync(int userId, long eventId, Guid mutationId, long expectedRevision, CancellationToken ct = default) {
         if (mutationId == Guid.Empty) throw new FeedbackValidationException("error.feedback.mutationIdRequired");
@@ -361,7 +354,7 @@ public class RecommendationFeedbackService(
         current.DismissedUntilUtc = previous.DismissedUntilUtc;
         current.Exposure = previous.Exposure.Aggregate(RecommendationExposure.None, (value, medium) => value | ParseMedium(medium));
         current.Revision++;
-        current.UpdatedAtUtc = DateTime.UtcNow;
+        current.UpdatedAtUtc = UtcNow;
         var undoEvent = new RecommendationFeedbackEvent {
             UserId = userId, ProviderId = current.ProviderId, Title = current.Title, Action = "undo", PreviousState = before,
             NewState = JsonSerializer.Serialize(State(current), Json), StateRevision = current.Revision,
@@ -373,18 +366,18 @@ public class RecommendationFeedbackService(
         var result = new FeedbackMutation(
             true, undoEvent.Id, Hydrate(State(current), permitted.GetValueOrDefault(current.ProviderId)),
             versions.FeedbackRevision, versions.SignalRevision,
-            RecommendationFeedbackPolicy.Suppresses(current, DateTime.UtcNow) ? "suppressed" : "eligible", "unchanged", "restored");
+            RecommendationFeedbackPolicy.Suppresses(current, UtcNow) ? "suppressed" : "eligible", "unchanged", "restored");
         db.RecommendationMutationReceipts.Add(
         new RecommendationMutationReceipt {
             UserId = userId, ClientMutationId = mutationId, Operation = "undo", ProviderId = current.ProviderId,
-            PayloadHash = hash, ResultJson = JsonSerializer.Serialize(result, Json), ExpiresAtUtc = DateTime.UtcNow.AddDays(90)});
+            PayloadHash = hash, ResultJson = JsonSerializer.Serialize(result, Json), ExpiresAtUtc = UtcNow.AddDays(90)});
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         return result;
     }
 
-    private static string Hash(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
-    private async Task<FeedbackMutation> CurrentVisibilityAsync(string json, CancellationToken ct) {
+    static string Hash(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
+    async Task<FeedbackMutation> CurrentVisibilityAsync(string json, CancellationToken ct) {
         var result = JsonSerializer.Deserialize<FeedbackMutation>(json, Json)!;
         var entries = await VisibleTitlesAsync([result.State.MangaBakaId], ct);
         return result with { State = Hydrate(result.State, entries.GetValueOrDefault(result.State.MangaBakaId)) };
@@ -400,7 +393,7 @@ public class RecommendationFeedbackService(
         return items.Where(x => long.TryParse(x.ProviderId, out _))
             .ToDictionary(x => long.Parse(x.ProviderId), x => new CatalogueEntry(x.Title, x.ThumbUrl ?? x.CoverUrl, [.. x.MatchedGenres]));
     }
-    private async Task<HashSet<long>> HiddenLocalIdsAsync(IEnumerable<long> ids, CancellationToken ct) {
+    async Task<HashSet<long>> HiddenLocalIdsAsync(IEnumerable<long> ids, CancellationToken ct) {
         var wanted = ids.Distinct().ToList();
         if (wanted.Count == 0) return [];
         var localIds = (await db.Series.IgnoreQueryFilters().AsNoTracking()
@@ -414,7 +407,7 @@ public class RecommendationFeedbackService(
         localIds.ExceptWith(visibleIds);
         return localIds;
     }
-    private static RecommendationExposure ParseMedium(string? medium) => medium?.ToLowerInvariant() switch {
+    static RecommendationExposure ParseMedium(string? medium) => medium?.ToLowerInvariant() switch {
         "manga" => RecommendationExposure.Manga,
         "anime" => RecommendationExposure.Anime,
         "both" => RecommendationExposure.Manga | RecommendationExposure.Anime,
@@ -422,15 +415,15 @@ public class RecommendationFeedbackService(
         null => RecommendationExposure.None,
         _ => RecommendationExposure.None
     };
-    private static FeedbackState State(RecommendationFeedback x) => new(
+    static FeedbackState State(RecommendationFeedback x) => new(
         x.ProviderId, x.Suppression.ToString().ToLowerInvariant(),
         Enum.GetValues<RecommendationExposure>().Where(flag => flag is RecommendationExposure.Manga or RecommendationExposure.Anime or RecommendationExposure.Unspecified && x.Exposure.HasFlag(flag)).Select(flag => flag.ToString().ToLowerInvariant()).ToArray(),
         x.DismissedUntilUtc, x.Revision, x.Title, x.Sentiment.ToString().ToLowerInvariant(), UpdatedAtUtc: x.UpdatedAtUtc);
-    private static FeedbackState Live(FeedbackState state, DateTime now) =>
+    static FeedbackState Live(FeedbackState state, DateTime now) =>
         state.Suppression == "dismissed" && state.DismissedUntilUtc <= now
             ? state with { Suppression = "none", DismissedUntilUtc = null }
             : state;
-    private static FeedbackState Hydrate(FeedbackState state, CatalogueEntry? entry) =>
+    static FeedbackState Hydrate(FeedbackState state, CatalogueEntry? entry) =>
         state with { Title = entry?.Title, CoverUrl = entry?.CoverUrl, Genres = entry?.Genres };
     public static async Task<HashSet<long>> LikedAsync(MakiDbContext db, int userId, CancellationToken ct = default) =>
         (await db.RecommendationFeedback.AsNoTracking()

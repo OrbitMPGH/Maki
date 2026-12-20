@@ -1,5 +1,5 @@
 import { useReducer, useState, type Dispatch, type SetStateAction } from 'react'
-export { savedToast, okToast, errToast, warnToast } from '../../lib/toast'
+export { savedToast, okToast, errToast, warnToast } from '@/lib/toast'
 
 export function moveItem<T>(items: readonly T[], index: number, direction: -1 | 1): T[] {
   const target = index + direction

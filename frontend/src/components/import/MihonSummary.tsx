@@ -1,7 +1,8 @@
+import { Hint, DefBtn } from '@/components/ui/Text'
 import { Button, Group, Stack, Text } from '@mantine/core'
 import { Link } from 'react-router-dom'
 import { Plural, Trans } from '@lingui/react/macro'
-import type { MihonImportResult } from '../../api/mihonImport'
+import type { MihonImportResult } from '@/api/mihonImport'
 import { Panel } from '../ui/Panel'
 import { PanelTitle } from '../ui/PanelTitle'
 
@@ -25,12 +26,12 @@ export function MihonSummary({ results, onReset }: { results: MihonOutcomeRow[];
           <Text size="sm" c={skipped.length > 0 ? 'var(--warn)' : undefined}><Plural value={skipped.length} one="# skipped" other="# skipped" /></Text>
           <Text size="sm" c={failed.length > 0 ? 'var(--danger)' : undefined}><Plural value={failed.length} one="# failed" other="# failed" /></Text>
         </Group>
-        <Text size="xs" c="var(--ink-3)">
+        <Hint>
           <Trans>
             New series find their sources in the background. Chapters you read in Mihon are marked as soon as the
             series has a chapter list.
           </Trans>
-        </Text>
+        </Hint>
         {withProblems.length > 0 && (
           <Text size="sm" c="var(--warn)" fw={600}>
             <Plural
@@ -49,16 +50,16 @@ export function MihonSummary({ results, onReset }: { results: MihonOutcomeRow[];
           )
         })}
         {requested > 0 && (
-          <Text size="xs" c="var(--ink-3)">
+          <Hint>
             <Trans>
               You can't add series directly, so these were sent to an admin as requests. Tags and read marks are not
               applied to them.
             </Trans>
-          </Text>
+          </Hint>
         )}
         <Group>
           <Button component={Link} to="/library"><Trans>Open library</Trans></Button>
-          <Button variant="default" onClick={onReset}><Trans>Import another backup</Trans></Button>
+          <DefBtn onClick={onReset}><Trans>Import another backup</Trans></DefBtn>
         </Group>
       </Stack>
     </Panel>

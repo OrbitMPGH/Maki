@@ -4,42 +4,42 @@ namespace Maki.Core.Scrobbling;
 
 public static partial class ScrobbleMatching {
     public const double MatchThreshold = 0.93;
-    private const double WordCoverageThreshold = 0.9;
-    private const double StandaloneThreshold = 0.85;
-    [GeneratedRegex(@"^/manga/(\d+)", RegexOptions.IgnoreCase)]
+    const double WordCoverageThreshold = 0.9;
+    const double StandaloneThreshold = 0.85;
+    [GeneratedRegex(@"^/manga/(\d+)", IgnoreCase)]
     private static partial Regex AniListPath();
-    [GeneratedRegex(@"^/manga/(\d+)", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^/manga/(\d+)", IgnoreCase)]
     private static partial Regex MalPath();
-    [GeneratedRegex(@"^/(?:series/|manga/)?(\d+)(?:/|$)", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^/(?:series/|manga/)?(\d+)(?:/|$)", IgnoreCase)]
     private static partial Regex MangaBakaPath();
-    // Base36 slug only; legacy "/series.html?id=" links never match.
-    [GeneratedRegex(@"^/series/([0-9a-z]+)(?:/|$)", RegexOptions.IgnoreCase)]
+
+    [GeneratedRegex(@"^/series/([0-9a-z]+)(?:/|$)", IgnoreCase)]
     private static partial Regex MangaUpdatesPath();
     [GeneratedRegex(@"[^\w\s]")]
     private static partial Regex NonWord();
     [GeneratedRegex(@"\s+")]
     private static partial Regex Whitespace();
-    private static readonly (string Service, string[] Hosts, Regex PathPattern)[] LinkPatterns =
+    static readonly (string Service, string[] Hosts, Regex PathPattern)[] LinkPatterns =
     [
         ("anilist", ["anilist.co", "www.anilist.co"], AniListPath()),
         ("mal", ["myanimelist.net", "www.myanimelist.net"], MalPath()),
         ("mangabaka", ["mangabaka.org", "www.mangabaka.org", "mangabaka.dev", "www.mangabaka.dev"], MangaBakaPath()),
         ("mangaupdates", ["mangaupdates.com", "www.mangaupdates.com"], MangaUpdatesPath())];
     public static Dictionary<string, string> ParseWebLinks(IEnumerable<string> links) {
-        var found = new Dictionary<string, string>();
+        Dictionary<string, string> found = [];
         foreach (var url in links) {
             if (!TryParseHttpUri(url, out var uri)) continue;
             foreach (var (service, hosts, pathPattern) in LinkPatterns)
-                if (!found.ContainsKey(service) && hosts.Contains(uri.Host, StringComparer.OrdinalIgnoreCase) &&
+                if (!found.ContainsKey(service) && hosts.Contains(uri.Host, OrdIgnoreCase) &&
                     pathPattern.Match(uri.AbsolutePath) is { Success: true } m)
                     found[service] = m.Groups[1].Value.ToLowerInvariant();
         }
         return found;
     }
 
-    private static bool TryParseHttpUri(string url, out Uri uri) {
+    static bool TryParseHttpUri(string url, out Uri uri) {
         if (Uri.TryCreate(url, UriKind.Absolute, out uri!) && uri.Scheme is "http" or "https") return true;
-        if (!url.Contains("://", StringComparison.Ordinal) &&
+        if (!url.Contains("://", Ordinal) &&
             Uri.TryCreate("https://" + url, UriKind.Absolute, out uri!) && uri.Scheme is "http" or "https")
             return true;
         uri = null!;
@@ -51,8 +51,7 @@ public static partial class ScrobbleMatching {
         return Whitespace().Replace(NonWord().Replace(t, " "), " ").Trim();
     }
 
-    // Strip accents/macrons on Latin letters only; keep kana voicing marks intact.
-    private static string StripLatinAccents(string title) {
+    static string StripLatinAccents(string title) {
         var decomposed = title.Normalize(NormalizationForm.FormD);
         var kept = new StringBuilder(decomposed.Length);
         var afterLatin = false;
@@ -73,21 +72,21 @@ public static partial class ScrobbleMatching {
         return 2.0 * MatchingCharacters(na, 0, na.Length, nb, 0, nb.Length) / (na.Length + nb.Length);
     }
 
-    private static bool ExtendsOrIsExtendedBy(string a, string b) =>
+    static bool ExtendsOrIsExtendedBy(string a, string b) =>
         NormalizedExtendsOrIsExtendedBy(NormalizeTitle(a), NormalizeTitle(b));
     internal static bool NormalizedExtendsOrIsExtendedBy(string na, string nb) {
         if (na.Length == 0 || nb.Length == 0) return false;
         if (na == nb) return true;
         var (shorter, longer) = na.Length < nb.Length ? (na, nb) : (nb, na);
-        return longer.StartsWith(shorter, StringComparison.Ordinal) && longer[shorter.Length] == ' ';
+        return longer.StartsWith(shorter, Ordinal) && longer[shorter.Length] == ' ';
     }
 
-    private static HashSet<string> Words(string title) =>
-        [.. NormalizeTitle(title).Split(' ', StringSplitOptions.RemoveEmptyEntries)];
-    private static double WordCoverage(string a, string b) {
+    static HashSet<string> Words(string title) =>
+        [.. NormalizeTitle(title).Split(' ', RemoveEmptyEntries)];
+    static double WordCoverage(string a, string b) {
         var wa = Words(a);
         var wb = Words(b);
-        return wa.Count == 0 || wb.Count == 0 ? 0 : (double)wa.Intersect(wb).Count() / Math.Min(wa.Count, wb.Count);
+        return wa.Count == 0 || wb.Count == 0 ? 0 : (double)wa.Intersect(wb).Count() / Min(wa.Count, wb.Count);
     }
 
     public static ScrobbleCandidate? BestCandidate(string title, string? altTitle, IReadOnlyList<ScrobbleCandidate> candidates, double threshold = MatchThreshold) =>
@@ -104,7 +103,7 @@ public static partial class ScrobbleMatching {
     }
 
     public static double MatchScore(IReadOnlyList<string> queries, string name, double threshold = MatchThreshold) {
-        var standalone = Math.Max(threshold, StandaloneThreshold);
+        var standalone = Max(threshold, StandaloneThreshold);
         return queries.Select(q => (Score: TitleSimilarity(q, name), Q: q))
             .Where(pair => pair.Score >= threshold && WordCoverage(pair.Q, name) >= WordCoverageThreshold)
             .Where(pair => pair.Score >= standalone || ExtendsOrIsExtendedBy(pair.Q, name))
@@ -113,8 +112,7 @@ public static partial class ScrobbleMatching {
             .Max();
     }
 
-    // Ratcliff/Obershelp: longest common substring, then recurse on both flanks.
-    private static int MatchingCharacters(string a, int aLo, int aHi, string b, int bLo, int bHi) {
+    static int MatchingCharacters(string a, int aLo, int aHi, string b, int bLo, int bHi) {
         if (aLo >= aHi || bLo >= bHi) return 0;
         int bestI = aLo, bestJ = bLo, bestSize = 0;
         var row = new int[bHi - bLo + 1];

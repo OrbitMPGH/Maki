@@ -16,13 +16,13 @@ public class PageConversionUndoService(
         return new SeriesConversionDto(
             await converted.CountAsync(ct), await converted.SumAsync(f => f.ConversionSavedBytes, ct), restorable.Count,
             restorable.Sum(r => r.TrashBytes ?? 0),
-            [.. restorable.Select(r => r.Action).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)]);
+            [.. restorable.Select(r => r.Action).Distinct(Ord).Order(Ord)]);
     }
 
     public async Task<UndoResultDto?> UndoAsync(int seriesId, bool setNever, bool convertAgain, CancellationToken ct) {
         if (await RootAsync(seriesId, ct) is not { } root) return null;
-        var reasons = new List<string>();
-        var restored = new List<ChapterFile>();
+        List<string> reasons = [];
+        List<ChapterFile> restored = [];
         var skipped = 0;
         using (await SeriesLocks.SeriesAsync(seriesId, ct)) {
             var rows = await Restorable(db, seriesId).AsNoTracking().OrderBy(h => h.Id).ToListAsync(ct);
@@ -40,7 +40,7 @@ public class PageConversionUndoService(
                 rows = [];
             }
             foreach (var row in rows) {
-                // Once a file has moved, the rest are done too rather than cancelled halfway.
+
                 if (await RestoreAsync(root, seriesId, row, convertAgain, restored.Count == 0 ? ct : CancellationToken.None)
                     is { } reason) {
                     skipped++;
@@ -58,7 +58,7 @@ public class PageConversionUndoService(
                 }
             }
         }
-        foreach (var folder in restored.Select(f => f.RelativePath.Split('/', '\\')[0]).Distinct(StringComparer.Ordinal))
+        foreach (var folder in restored.Select(f => f.RelativePath.Split('/', '\\')[0]).Distinct(Ord))
             kavitaScans.QueueScan(Path.Combine(root, folder), seriesId);
         if (convertAgain && restored.Count > 0) {
             reasons.Add(localizer.Get("pageConversion.undo.queued", new { count = restored.Count }));
@@ -71,14 +71,14 @@ public class PageConversionUndoService(
         return new UndoResultDto(restored.Count, skipped, reasons);
     }
 
-    private async Task<string?> RestoreAsync(string root, int seriesId, PageConversionHistory row, bool convertAgain, CancellationToken ct) {
+    async Task<string?> RestoreAsync(string root, int seriesId, PageConversionHistory row, bool convertAgain, CancellationToken ct) {
         var file = await db.ChapterFiles.IgnoreQueryFilters()
             .FirstOrDefaultAsync(f => f.Id == row.ChapterFileId && f.SeriesId == seriesId, ct);
         if (file is null) return "pageConversion.undo.fileGone";
         var library = LibraryPaths.Resolve(root, file.RelativePath);
         if (library is null || file.OriginalImageFormat is null || file.Size != row.BytesAfter)
             return "pageConversion.undo.fileChanged";
-        // An earlier undo whose rollback failed left the only converted copy aside.
+
         var aside = AsidePath(root, file.Id);
         if (!File.Exists(library) && File.Exists(aside) && !MoverIn(root)(aside, library)) {
             logger.LogWarning("Could not put {Aside} back at {Path}", aside, library);
@@ -86,7 +86,7 @@ public class PageConversionUndoService(
         }
         if (TrashFile(root, row) is not { } trash) return "pageConversion.undo.trashGone";
         if (!File.Exists(library) || new FileInfo(library).Length != row.BytesAfter) return "pageConversion.undo.fileChanged";
-        // Stored page indices follow the split file's pages; read its names before it goes.
+
         var split = PageSplitMap.Parse(row.SplitPages);
         IReadOnlyList<string>? splitPages = null;
         if (split is { IsEmpty: false })
@@ -95,12 +95,12 @@ public class PageConversionUndoService(
                 return "pageConversion.undo.fileChanged";
             }
         if (!Swap(root, file.Id, library, trash)) return "pageConversion.undo.moveFailed";
-        // The bytes have changed: from here the rows have to be saved whatever happens.
+
         archives.Invalidate(file.Id);
         await using var transaction = await db.Database.BeginTransactionAsync(CancellationToken.None);
         if (splitPages is not null)
             await PageSplitRemap.ApplyAsync(db, file.Id, splitPages, split!, undo: true, CancellationToken.None);
-        var now = DateTime.UtcNow;
+        var now = UtcNow;
         file.ImageFormat = file.OriginalImageFormat ?? file.ImageFormat;
         file.ResetConversion();
         file.ForgetUpscaleCheck();
@@ -118,12 +118,11 @@ public class PageConversionUndoService(
         return null;
     }
 
-    private bool Swap(string root, int fileId, string library, string trash) {
+    bool Swap(string root, int fileId, string library, string trash) {
         var aside = AsidePath(root, fileId);
         try {
             Directory.CreateDirectory(Path.GetDirectoryName(aside)!);
-            // A leftover from an undo that died between its renames: the library path holds the file the
-            // checks just measured, so this copy is stale.
+
             File.Delete(aside);
         } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
             logger.LogWarning(ex, "Could not prepare {Aside} to undo the conversion of {Path}", aside, library);
@@ -132,8 +131,8 @@ public class PageConversionUndoService(
         var move = MoverIn(root);
         if (!move(library, aside)) return false;
         try {
-            // A rename keeps the old write time, and the copy may have to wait here for the next undo.
-            File.SetLastWriteTimeUtc(aside, DateTime.UtcNow);
+
+            File.SetLastWriteTimeUtc(aside, UtcNow);
         } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
             logger.LogDebug(ex, "Could not stamp {Aside}", aside);
         }
@@ -148,20 +147,20 @@ public class PageConversionUndoService(
         return true;
     }
 
-    private Func<string, string, bool> MoverIn(string root) {
+    Func<string, string, bool> MoverIn(string root) {
         if (MoveFile is { } move) return move;
         var linkFallback = UpgradeTrash.HardlinksHoldUpCached(root, logger);
         return (from, to) => Move(from, to, linkFallback);
     }
 
-    private bool Move(string from, string to, bool allowLinkFallback) {
+    bool Move(string from, string to, bool allowLinkFallback) {
         var outcome = SameVolumeMove.Move(from, to, allowLinkFallback);
         if (SameVolumeMove.Done(outcome, from, to)) return true;
         logger.LogWarning(outcome.Error, "Could not move {From} to {To}: {Result}", from, to, outcome.Result);
         return false;
     }
 
-    private Task<string?> RootAsync(int seriesId, CancellationToken ct) =>
+    Task<string?> RootAsync(int seriesId, CancellationToken ct) =>
         db.Series.Where(s => s.Id == seriesId).Select(s => s.RootFolder!.Path).FirstOrDefaultAsync(ct);
     public static IQueryable<PageConversionHistory> Restorable(MakiDbContext db, int? seriesId) {
         var rows = db.PageConversionHistory.IgnoreQueryFilters();
@@ -172,11 +171,11 @@ public class PageConversionUndoService(
 
     public static string AsidePath(string root, int fileId) =>
         Path.Combine(root, ".maki", "tmp", $"{AsidePrefix}{fileId.ToString(CultureInfo.InvariantCulture)}{AsideExtension}");
-    private static string? TrashFile(string root, PageConversionHistory row) =>
+    static string? TrashFile(string root, PageConversionHistory row) =>
         row.TrashPath is { } relative && LibraryPaths.Resolve(root, relative) is { } path && File.Exists(path) ? path : null;
-    private static string DisplayName(PageConversionHistory row) {
+    static string DisplayName(PageConversionHistory row) {
         var name = Path.GetFileName(row.TrashPath ?? "");
         var prefix = $"{PageConversionService.TrashPrefix}{row.ChapterFileId.ToString(CultureInfo.InvariantCulture)}-";
-        return name.StartsWith(prefix, StringComparison.Ordinal) ? name[prefix.Length..] : name;
+        return name.StartsWith(prefix, Ordinal) ? name[prefix.Length..] : name;
     }
 }

@@ -42,7 +42,7 @@ public record SeriesDto(
     public IReadOnlyDictionary<string, int>? RatingBreakdown { get; init; }
     public double? ProvisionalAtChapter { get; init; }
     public bool Finished { get; init; }
-    public string ReadingStatus { get; init; } = nameof(Maki.Core.Entities.ReadingStatus.PlanToRead);
+    public string ReadingStatus { get; init; } = nameof(Core.Entities.ReadingStatus.PlanToRead);
     public bool ReadingStatusAuto { get; init; }
     public SeriesPrepareAheadDto? PrepareAhead { get; init; }
     public string? RatingCheckpoint { get; init; }
@@ -98,7 +98,7 @@ public record SeriesDto(
         s.MonitorNewItems.ToString(),
         s.RootFolderId,
         s.FolderName,
-        // LibraryPaths.Resolve, not Path.Combine, so a root path saved with mixed separators still displays with one throughout.
+
         isAdmin && s.RootFolder is not null ? LibraryPaths.Resolve(s.RootFolder.Path, s.FolderName) : null,
         CoverUrlFor(s.Id, s.CoverPath, s.LastMetadataRefresh),
         s.TotalChapters,
@@ -120,7 +120,7 @@ public record SeriesDto(
         queuedCount,
         downloadingCount,
         s.HasAnime,
-        string.IsNullOrWhiteSpace(s.AnimeName) ? null : s.AnimeName,
+        Blank(s.AnimeName) ? null : s.AnimeName,
         s.AnimeStart,
         s.AnimeEnd,
         readChapterCount,
@@ -138,7 +138,7 @@ public record SeriesDto(
         var preferred = LocalizedTitle.ParsePreference(titleLanguage);
         if (preferred.Count == 0) return title;
         return LocalizedTitle.Pick(altTitles, preferred)
-            ?? (preferred.Contains("native", StringComparer.OrdinalIgnoreCase) ? originalTitle : null) ?? title;
+            ?? (preferred.Contains("native", OrdIgnoreCase) ? originalTitle : null) ?? title;
     }
 }
 
@@ -146,7 +146,7 @@ public record SeriesOperationDto(Guid Id, string State, int SeriesId, long Signa
 
 public record LastUpgradeScanDto(DateTime At, int Probed, int Queued, int? Checked, IReadOnlyDictionary<string, int> Skipped) {
     public static IReadOnlyDictionary<string, int> ParseSkips(string? json) {
-        if (string.IsNullOrEmpty(json)) return new Dictionary<string, int>();
+        if (Empty(json)) return new Dictionary<string, int>();
         try {
             return System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, int>>(json) ?? new Dictionary<string, int>();
         } catch (System.Text.Json.JsonException) { return new Dictionary<string, int>(); }
@@ -157,7 +157,7 @@ public record AddSeriesRequest(
     string MetadataProviderId,
     int? RootFolderId,
     bool Monitored = true,
-    // Null follows the "Default monitoring for new series" setting.
+
     string? MonitorNewItems = null,
     string? Incognito = null,
     string? AddedFrom = null,

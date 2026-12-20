@@ -1,8 +1,6 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
 import { Button } from '@mantine/core'
-import { expect } from 'storybook/test'
-import { rolePlay, textPlay } from '../../../.storybook/storyHelpers'
-import { IconLink } from '../../lib/icons'
+import { expect, rolePlay, textPlay, type Meta, type StoryObj } from '@sb/storyHelpers'
+import { IconLink } from '@/lib/icons'
 import { Callout } from './Callout'
 
 const meta = { component: Callout, tags: ['ai-generated'], args: { children: "2 files in the series folder aren't linked to any chapter." } } satisfies Meta<typeof Callout>

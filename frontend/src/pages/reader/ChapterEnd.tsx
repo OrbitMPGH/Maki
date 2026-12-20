@@ -1,16 +1,16 @@
 import { Button, Group } from '@mantine/core'
-import { IconArrowLeft, IconArrowRight, IconCircleCheck, IconNote } from '../../lib/icons'
+import { IconArrowLeft, IconArrowRight, IconCircleCheck, IconNote } from '@/lib/icons'
 import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Plural, Trans } from '@lingui/react/macro'
-import { useReaderEnding, type ReaderManifest } from '../../api/reader'
-import { useDismissCompleteHint, useSeriesQueue } from '../../api/hooks'
-import { useChangeReadingStatus } from '../../components/series/ReadingStatus'
-import { useChapterNotes } from '../../api/notes'
-import NoteBody from '../../components/notes/NoteBody'
-import { useAuthorLabel } from '../../components/notes/useAuthorLabel'
-import { formatDateTime, formatReadingTime, serverChapterLabel } from '../../format'
-import { useCoverColour } from '../../lib/coverTint'
+import { useReaderEnding, type ReaderManifest } from '@/api/reader'
+import { useDismissCompleteHint, useSeriesQueue } from '@/api/hooks'
+import { useChangeReadingStatus } from '@/components/series/ReadingStatus'
+import { useChapterNotes } from '@/api/notes'
+import NoteBody from '@/components/notes/NoteBody'
+import { useAuthorLabel } from '@/components/notes/useAuthorLabel'
+import { formatDateTime, formatReadingTime, serverChapterLabel } from '@/format'
+import { useCoverColour } from '@/lib/coverTint'
 import ChapterEndDownloads from './ChapterEndDownloads'
 import ChapterEndOutlook from './ChapterEndOutlook'
 import ChapterEndRating from './ChapterEndRating'
@@ -40,7 +40,7 @@ function ChapterEndComplete({ seriesId, leftOut }: { seriesId: number; leftOut: 
         ) : (<Trans>You've read every chapter. Done with this series?</Trans>)}
       </span>
       <Group gap="xs" mt="xs">
-        <Button size="compact-sm" variant="light" leftSection={<IconCircleCheck size={16} />} onClick={() => { setAnswered(true); changeStatus(seriesId, 'Completed') }}>
+        <Button size="compact-sm" variant="light" leftSection={<IconCircleCheck />} onClick={() => { setAnswered(true); changeStatus(seriesId, 'Completed') }}>
           <Trans>Mark completed</Trans>
         </Button>
         <Button size="compact-sm" variant="subtle" color="gray" className="reader-end-quiet" onClick={() => { setAnswered(true); dismiss.mutate(seriesId) }}>
@@ -72,12 +72,12 @@ function ChapterEndNotes({ chapterId, noteCount, onOpenNotes }:  { chapterId: nu
               </div>
             )
           })}
-          <Button variant="subtle" color="gray" size="compact-sm" className="reader-end-quiet" leftSection={<IconNote size={16} />} onClick={onOpenNotes}>
+          <Button variant="subtle" color="gray" size="compact-sm" className="reader-end-quiet" leftSection={<IconNote />} onClick={onOpenNotes}>
             <Plural value={count} one="See all # note" other="See all # notes" />
           </Button>
         </>
       ) : (
-        <Button variant="subtle" color="gray" size="compact-sm" className="reader-end-quiet" leftSection={<IconNote size={16} />} onClick={onOpenNotes}>
+        <Button variant="subtle" color="gray" size="compact-sm" className="reader-end-quiet" leftSection={<IconNote />} onClick={onOpenNotes}>
           <Trans>Add a note</Trans>
         </Button>
       )}
@@ -164,7 +164,7 @@ export default function ChapterEnd({ manifest, readingCounted, rtl, onNext, onSt
               </span>
             )}
             <Group gap="xs" mt="md">
-              <Button onClick={() => onNext(nextChapterId)} rightSection={<IconArrowRight size={16} />}>
+              <Button onClick={() => onNext(nextChapterId)} rightSection={<IconArrowRight />}>
                 {nextChapterLabel ? <Trans>Read {nextChapterLabel}</Trans> : <Trans>Next chapter</Trans>}
               </Button>
               <Button variant="subtle" color="gray" className="reader-end-quiet" onClick={onStay}><Trans>Stay here</Trans></Button>
@@ -197,7 +197,7 @@ export default function ChapterEnd({ manifest, readingCounted, rtl, onNext, onSt
               <ChapterEndComplete seriesId={manifest.seriesId} leftOut={ending.leftOutToComplete} />
             )}
             <Group gap="xs" mt="md">
-              <Button component={Link} to={`/series/${manifest.seriesId}`} leftSection={<IconArrowLeft size={16} />}><Trans>Back to series</Trans></Button>
+              <Button component={Link} to={`/series/${manifest.seriesId}`} leftSection={<IconArrowLeft />}><Trans>Back to series</Trans></Button>
               <Button variant="subtle" color="gray" className="reader-end-quiet" onClick={onStay}><Trans>Stay here</Trans></Button>
             </Group>
           </div>

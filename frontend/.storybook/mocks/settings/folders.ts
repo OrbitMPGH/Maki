@@ -1,5 +1,5 @@
 import { http, HttpResponse } from 'msw'
-import type { FolderListing } from '../../../src/api/hooks'
+import type { FolderListing } from '@/api/hooks'
 import { api } from '../api'
 
 const tree: Record<string, string[]> = {

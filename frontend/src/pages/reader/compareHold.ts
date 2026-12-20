@@ -1,5 +1,5 @@
 import { useEffect, useSyncExternalStore } from 'react'
-import { comboFromEvent, useShortcutBindings } from '../../lib/shortcuts'
+import { comboFromEvent, useShortcutBindings } from '@/lib/shortcuts'
 
 let held = false
 const listeners = new Set<() => void>()

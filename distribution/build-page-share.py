@@ -36,7 +36,7 @@ def read_dump(picks, args, overlap):
     return pages, about
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--picks", required=True, action="append", help="picks-<variant>-library.tsv; once per shelf kind")
+    p.add_argument("--picks", required=True, action="append")
     p.add_argument("--out", required=True)
     p.add_argument("--skip", type=int, default=0)
     p.add_argument("--top", type=int, default=40)

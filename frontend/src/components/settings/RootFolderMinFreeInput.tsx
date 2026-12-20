@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { Group, NumberInput, Text } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { errToast } from '../../lib/toast'
-import { useSetRootFolderMinFree } from '../../api/hooks'
-import type { RootFolder } from '../../api/types'
+import { errToast } from '@/lib/toast'
+import { useSetRootFolderMinFree } from '@/api/hooks'
+import type { RootFolder } from '@/api/types'
 
 const GB = 1024 * 1024 * 1024
 const DEFAULT_MIN_FREE = 5 * GB

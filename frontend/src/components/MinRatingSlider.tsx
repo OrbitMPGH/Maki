@@ -1,7 +1,7 @@
 import { Slider, Text } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { useScoreShares } from '../api/hooks'
-import { formatFixedDecimal } from '../format'
+import { useScoreShares } from '@/api/hooks'
+import { formatFixedDecimal } from '@/format'
 
 export const RATING_STOPS = [0, 6.5, 6.8, 7, 7.2, 7.4, 7.6, 7.8, 8, 8.3, 8.6, 9]
 

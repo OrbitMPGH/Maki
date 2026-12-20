@@ -1,10 +1,8 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, waitFor } from 'storybook/test'
 import { http, HttpResponse, type HttpHandler } from 'msw'
-import { api, failApi, getFail, getHang, getJson } from '../../../.storybook/mocks/api'
-import { settingsMsw } from '../../../.storybook/mocks/settings'
-import { pastTheClaimWindow, toastsSaying } from '../../../.storybook/mocks/toasts'
-import { calledWith, clickBtn, dialogOf, noText, seeRole, seeText, type Scope } from '../../../.storybook/storyHelpers'
+import { api, failApi, getFail, getHang, getJson } from '@sb/mocks/api'
+import { settingsMsw } from '@sb/mocks/settings'
+import { pastTheClaimWindow, toastsSaying } from '@sb/mocks/toasts'
+import { calledWith, clickBtn, dialogOf, expect, fn, noText, seeRole, seeText, wf, type Meta, type Scope, type StoryObj } from '@sb/storyHelpers'
 import { DeclinedReleasesModal } from './DeclinedReleasesModal'
 
 const meta = { component: DeclinedReleasesModal, tags: ['ai-generated'], args: { opened: true, onClose: fn() }, parameters: { msw: settingsMsw() } } satisfies Meta<typeof DeclinedReleasesModal>
@@ -27,7 +25,7 @@ export const Default: Story = {
 }
 export const Empty = story(async (m) => { await seeText(m, 'No declined releases') }, getJson('/upgrades/proposals', []))
 export const Loading = story(async (m, { canvasElement }) => {
-  await waitFor(() => expect(canvasElement.ownerDocument.querySelector('[role="dialog"] [aria-busy]')).not.toBeNull())
+  await wf(() => expect(canvasElement.ownerDocument.querySelector('[role="dialog"] [aria-busy]')).not.toBeNull())
   await noText(m, 'No declined releases')
 }, getHang('/upgrades/proposals'))
 export const LoadFailed = story(async (m) => { await seeText(m, "Couldn't load declined releases"); await seeRole(m, 'button', 'Retry') }, getFail('/upgrades/proposals'))

@@ -1,22 +1,21 @@
 namespace Maki.Core.Images.Upscaling;
 
-// Row-banded equivalent of UpscalePixels.TakeColourFrom so pages are coloured in strips with identical arithmetic.
 public sealed unsafe class UpscaleColourRows : IDisposable {
     public delegate Span<byte> OutputRow(int y);
-    private const int BandRows = 64;
-    private readonly byte[]? _managedSource;
-    private readonly NativeRaster? _nativeSource;
-    private readonly int _sourceLength, _sourceWidth, _sourceHeight, _scale, _width, _height, _guideLength, _chromaLen, _smoothLen;
-    private readonly object _scratchLock = new();
-    private readonly Stack<(IntPtr Chroma, IntPtr Smooth)> _scratch = new();
-    private IntPtr _guide;
-    private int _guideRows;
+    const int BandRows = 64;
+    readonly byte[]? _managedSource;
+    readonly NativeRaster? _nativeSource;
+    readonly int _sourceLength, _sourceWidth, _sourceHeight, _scale, _width, _height, _guideLength, _chromaLen, _smoothLen;
+    readonly object _scratchLock = new();
+    readonly Stack<(IntPtr Chroma, IntPtr Smooth)> _scratch = new();
+    IntPtr _guide;
+    int _guideRows;
     public UpscaleColourRows(byte[] source, int sourceWidth, int sourceHeight, int scale)
         : this(Validate(source, sourceWidth, sourceHeight, scale), null, source.Length, sourceWidth, sourceHeight, scale) { }
-    // Caller owns NativeRaster and must keep it alive until this instance is no longer used.
+
     public UpscaleColourRows(NativeRaster source, int scale)
         : this(null, Validate(source, scale), (int)source.ByteLength, source.Width, source.Height, scale) { }
-    private UpscaleColourRows(byte[]? managedSource, NativeRaster? nativeSource, int sourceLength, int sourceWidth, int sourceHeight, int scale) {
+    UpscaleColourRows(byte[]? managedSource, NativeRaster? nativeSource, int sourceLength, int sourceWidth, int sourceHeight, int scale) {
         _managedSource = managedSource;
         _nativeSource = nativeSource;
         _sourceLength = sourceLength;
@@ -32,24 +31,24 @@ public sealed unsafe class UpscaleColourRows : IDisposable {
         _guide = Marshal.AllocHGlobal(_guideLength);
     }
 
-    private static byte[] Validate(byte[] source, int sourceWidth, int sourceHeight, int scale) =>
+    static byte[] Validate(byte[] source, int sourceWidth, int sourceHeight, int scale) =>
         scale < 1 || source.Length != sourceWidth * sourceHeight * 3
             ? throw new ArgumentException("The source must be interleaved RGB of its size, the scale whole.", nameof(source))
             : source;
-    private static NativeRaster Validate(NativeRaster source, int scale) {
+    static NativeRaster Validate(NativeRaster source, int scale) {
         if (scale < 1 || source.Bands != 3 || source.ByteLength > int.MaxValue)
             throw new ArgumentException("The source must be interleaved RGB of its size, the scale whole.", nameof(source));
         _ = source.Pointer;
         return source;
     }
 
-    private static int Reach => UpscalePixels.SmoothReach * UpscalePixels.SmoothStep;
+    static int Reach => UpscalePixels.SmoothReach * UpscalePixels.SmoothStep;
     public int RowsNeededFor(int end) =>
-        end <= 0 ? 0 : Math.Min(_height, Math.Min(_sourceHeight, LastSourceRow(end) + Reach + 1) * _scale);
+        end <= 0 ? 0 : Min(_height, Min(_sourceHeight, LastSourceRow(end) + Reach + 1) * _scale);
     public void AddGuide(int stitched, OutputRow rows, int threads = 1) {
         var guidePtr = Volatile.Read(ref _guide);
         ObjectDisposedException.ThrowIf(guidePtr == IntPtr.Zero, this);
-        var end = Math.Min(_sourceHeight, stitched / _scale);
+        var end = Min(_sourceHeight, stitched / _scale);
         var start = _guideRows;
         if (end <= start) return;
         int scale = _scale, sourceWidth = _sourceWidth, area = scale * scale, halfArea = area / 2;
@@ -97,19 +96,19 @@ public sealed unsafe class UpscaleColourRows : IDisposable {
             throw new InvalidOperationException("The guide does not reach the rows to colour yet.");
         var nativePtr = _nativeSource is not null ? _nativeSource.Pointer : IntPtr.Zero;
         var bands = (end - from + BandRows - 1) / BandRows;
-        var options = new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, threads) };
+        var options = new ParallelOptions { MaxDegreeOfParallelism = Max(1, threads) };
         Parallel.For(0, bands, options,
             RentScratch,
             (band, _, buffers) => {
                 var top = from + band * BandRows;
-                var bottom = Math.Min(end, top + BandRows);
+                var bottom = Min(end, top + BandRows);
                 var first = (int)UpscalePixels.SourceY(top, _scale, _sourceHeight);
                 var last = LastSourceRow(bottom);
-                var chromaTop = Math.Max(0, first - Reach);
+                var chromaTop = Max(0, first - Reach);
                 var sourceSpan = _managedSource is not null ? _managedSource.AsSpan() : new ReadOnlySpan<byte>((void*)nativePtr, _sourceLength);
                 var chromaSpan = new Span<short>((void*)buffers.Chroma, _chromaLen);
                 var smoothSpan = new Span<float>((void*)buffers.Smooth, _smoothLen);
-                for (var y = chromaTop; y < Math.Min(_sourceHeight, last + Reach + 1); y++)
+                for (var y = chromaTop; y < Min(_sourceHeight, last + Reach + 1); y++)
                     UpscalePixels.ChromaRow(sourceSpan, chromaSpan, _sourceWidth, y, chromaTop);
                 var guideSpan = new ReadOnlySpan<byte>((void*)guidePtr, _guideLength);
                 UpscalePixels.SmoothRows(chromaSpan, chromaTop, guideSpan, smoothSpan, first, _sourceWidth, _sourceHeight, first, last + 1);
@@ -120,7 +119,7 @@ public sealed unsafe class UpscaleColourRows : IDisposable {
             ReturnScratch);
     }
 
-    private (IntPtr Chroma, IntPtr Smooth) RentScratch() {
+    (IntPtr Chroma, IntPtr Smooth) RentScratch() {
         lock (_scratchLock)
             if (_scratch.TryPop(out var existing)) return existing;
         var chroma = Marshal.AllocHGlobal((nint)(_chromaLen * sizeof(short)));
@@ -130,7 +129,7 @@ public sealed unsafe class UpscaleColourRows : IDisposable {
         }
     }
 
-    private void ReturnScratch((IntPtr Chroma, IntPtr Smooth) buffers) {
+    void ReturnScratch((IntPtr Chroma, IntPtr Smooth) buffers) {
         lock (_scratchLock)
             if (Volatile.Read(ref _guide) != IntPtr.Zero) {
                 _scratch.Push(buffers);
@@ -146,7 +145,7 @@ public sealed unsafe class UpscaleColourRows : IDisposable {
     }
 
     ~UpscaleColourRows() => Release();
-    private void Release() {
+    void Release() {
         var ptr = Interlocked.Exchange(ref _guide, IntPtr.Zero);
         if (ptr != IntPtr.Zero) Marshal.FreeHGlobal(ptr);
         lock (_scratchLock)
@@ -156,6 +155,6 @@ public sealed unsafe class UpscaleColourRows : IDisposable {
             }
     }
 
-    private int LastSourceRow(int end) =>
-        Math.Min(_sourceHeight - 1, (int)UpscalePixels.SourceY(end - 1, _scale, _sourceHeight) + 1);
+    int LastSourceRow(int end) =>
+        Min(_sourceHeight - 1, (int)UpscalePixels.SourceY(end - 1, _scale, _sourceHeight) + 1);
 }

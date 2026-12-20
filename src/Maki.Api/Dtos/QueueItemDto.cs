@@ -7,10 +7,8 @@ public record QueueItemDto(
     DateTime? CompletedAt, string Origin, UpgradeQueueInfoDto? Upgrade, string? SeriesCoverUrl, string Priority = "normal",
     int RootFolderId = 0) {
     public static QueueItemDto FromEntity(DownloadQueueItem item, Chapter? chapter, Series series, string sourceName, UpgradeHistoryState? upgradeHistory = null) {
-        // Invariant, as everywhere this app formats a chapter number: it is an identifier being put
-        // on the wire, not a number being shown to anyone. A culture that writes "12,5" here would
-        // not survive the round trip.
-        var number = chapter?.Number is { } n && !chapter.IsOneShot ? n.ToString("0.###", CultureInfo.InvariantCulture) : null;
+
+        var number = chapter?.Number is { } n && !chapter.IsOneShot ? n.ToString("0.###", Inv) : null;
         return new QueueItemDto(
             item.Id, item.ChapterId ?? 0, series.Id, series.Title, chapter is null ? item.Title : null,
             number is null ? chapter?.Title : null, number is null ? null : chapter?.Volume, number, sourceName,
@@ -21,8 +19,8 @@ public record QueueItemDto(
             item.Priority.ToString().ToLowerInvariant(), series.RootFolderId);
     }
 
-    private static IReadOnlyDictionary<string, JsonElement>? ParseParams(string? json) {
-        if (string.IsNullOrEmpty(json)) return null;
+    static IReadOnlyDictionary<string, JsonElement>? ParseParams(string? json) {
+        if (Empty(json)) return null;
         try { return JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(json); } catch (JsonException) { return null; }
     }
 }
@@ -54,7 +52,7 @@ public record QueuePauseDto(
         Services.DownloadPauseState state, IReadOnlyDictionary<int, string>? seriesTitles = null,
         IReadOnlyList<Services.DiskHold>? diskHolds = null) => new(
         state.All is { } all ? new QueuePauseEntryDto(all.Until) : null,
-        state.Sources.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => new QueueSourcePauseDto(pair.Key, pair.Value.Until)).ToList(),
+        state.Sources.OrderBy(pair => pair.Key, Ord).Select(pair => new QueueSourcePauseDto(pair.Key, pair.Value.Until)).ToList(),
         state.PausedSeries.Where(pair => seriesTitles?.ContainsKey(pair.Key) == true).Select(pair => new QueueSeriesPauseDto(pair.Key, seriesTitles![pair.Key], pair.Value.Until)).OrderBy(p => p.Title, StringComparer.CurrentCultureIgnoreCase).ToList(),
         (diskHolds ?? []).Select(h => new QueueDiskHoldDto(h.RootFolderId, h.Path, h.FreeBytes, h.MinFreeBytes)).ToList());
     public static async Task<QueuePauseDto> CreateAsync(Services.DownloadPauseState state, IReadOnlyList<Services.DiskHold>? diskHolds, MakiDbContext db, CancellationToken ct) {

@@ -1,7 +1,7 @@
 import { Trans, Plural } from '@lingui/react/macro'
-import type { MidwaySeriesDto } from '../../api/stats'
-import { EmptyState } from '../../components/ui/EmptyState'
-import { formatNumber, formatReadingTime } from '../../format'
+import type { MidwaySeriesDto } from '@/api/stats'
+import { EmptyState } from '@/components/ui/EmptyState'
+import { formatNumber, formatReadingTime } from '@/format'
 import { SeriesLink, SeriesThumb } from './SeriesLink'
 
 function MidwayHint({ left, etaSeconds }: { left: number; etaSeconds: number | null }) {

@@ -1,9 +1,9 @@
 namespace Maki.Api.Services.Upscaling;
 
 internal static class ModelFingerprint {
-    private static readonly ConcurrentDictionary<string, (long Length, DateTime Written, string Hash)> Known = new();
+    static readonly ConcurrentDictionary<string, (long Length, DateTime Written, string Hash)> Known = new();
     public static string? Of(string? path) {
-        if (string.IsNullOrEmpty(path)) return null;
+        if (Empty(path)) return null;
         try {
             var file = new FileInfo(path);
             if (!file.Exists) return null;

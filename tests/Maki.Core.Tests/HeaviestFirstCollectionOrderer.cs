@@ -8,7 +8,7 @@ public sealed class HeaviestFirstCollectionOrderer : ITestCollectionOrderer {
     private static int Priority(ITestCollection collection) {
         var name = collection.DisplayName;
         for (var i = 0; i < HeavyPrefixes.Length; i++) {
-            if (name.Contains(HeavyPrefixes[i], StringComparison.Ordinal)) { return i; }
+            if (name.Contains(HeavyPrefixes[i], Ordinal)) { return i; }
         }
         return HeavyPrefixes.Length;
     }

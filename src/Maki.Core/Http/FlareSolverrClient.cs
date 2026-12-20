@@ -2,10 +2,9 @@ namespace Maki.Core.Http;
 
 public class FlareSolverrClient(IHttpClientFactory httpClientFactory) {
     public const string HttpClientName = "flaresolverr";
-    // Each solve is a browser tab in FlareSolverr for up to maxTimeout; a small NAS box runs out of
-    // memory well before the download pool runs out of callers.
-    private const int MaxConcurrentSolves = 2;
-    private readonly SemaphoreSlim _solves = new(MaxConcurrentSolves, MaxConcurrentSolves);
+
+    const int MaxConcurrentSolves = 2;
+    readonly SemaphoreSlim _solves = new(MaxConcurrentSolves, MaxConcurrentSolves);
     public record FlareSolution(int Status, string Html, string UserAgent, IReadOnlyDictionary<string, string> Cookies, string? Url = null);
     public Task<FlareSolution> GetAsync(string flareSolverrUrl, string targetUrl, CancellationToken ct = default) =>
         SolveAsync(flareSolverrUrl, targetUrl, postData: null, cookies: null, route: null, ct);
@@ -29,8 +28,7 @@ public class FlareSolverrClient(IHttpClientFactory httpClientFactory) {
         try {
             using var response = await client.PostAsJsonAsync(endpoint, payload, ct);
             if (!response.IsSuccessStatusCode) {
-                // FlareSolverr answers its own failures (a proxy it cannot reach, a timeout) with 500
-                // and the reason in the JSON envelope; keep the reason rather than just the status.
+
                 var failure = await ReadFailureAsync(response, ct);
                 ThrowIfProxyFailure(route, failure);
                 throw new HttpRequestException(
@@ -45,28 +43,28 @@ public class FlareSolverrClient(IHttpClientFactory httpClientFactory) {
             throw new InvalidOperationException($"FlareSolverr failed: {body.Message ?? body.Status}");
         }
         return new FlareSolution(
-            body.Solution.Status, body.Solution.Response ?? string.Empty, body.Solution.UserAgent ?? string.Empty,
+            body.Solution.Status, body.Solution.Response ?? "", body.Solution.UserAgent ?? "",
             CookieMap(body.Solution.Cookies, new Uri(targetUrl).Host), body.Solution.Url);
     }
 
-    private static void ThrowIfProxyFailure(ProxyRoute? route, string? message) {
+    static void ThrowIfProxyFailure(ProxyRoute? route, string? message) {
         if (route?.Proxy is not null && SourceProxyException.FromChromiumError(message) is { } failure)
             throw new SourceProxyException(null, failure, null, $"FlareSolverr could not go through the proxy {route.Fingerprint}: {message}");
     }
 
-    private static async Task<string?> ReadFailureAsync(HttpResponseMessage response, CancellationToken ct) {
+    static async Task<string?> ReadFailureAsync(HttpResponseMessage response, CancellationToken ct) {
         try {
             var envelope = await response.Content.ReadFromJsonAsync<FlareResponse>(ct);
             var message = envelope?.Message;
-            return string.IsNullOrWhiteSpace(message) ? null : message.Length > 300 ? message[..300] : message;
+            return Blank(message) ? null : message.Length > 300 ? message[..300] : message;
         } catch (Exception ex) when (ex is System.Text.Json.JsonException or NotSupportedException or HttpRequestException) {
             return null;
         }
     }
 
-    private static Dictionary<string, string> CookieMap(List<FlareCookie> cookies, string host) {
-        var map = new Dictionary<string, string>();
-        var hostScoped = new HashSet<string>();
+    static Dictionary<string, string> CookieMap(List<FlareCookie> cookies, string host) {
+        Dictionary<string, string> map = [];
+        HashSet<string> hostScoped = [];
         foreach (var cookie in cookies) {
             var matches = DomainMatches(cookie.Domain, host);
             if (matches || !hostScoped.Contains(cookie.Name)) map[cookie.Name] = cookie.Value;
@@ -75,11 +73,11 @@ public class FlareSolverrClient(IHttpClientFactory httpClientFactory) {
         return map;
     }
 
-    private static bool DomainMatches(string? domain, string host) {
-        if (string.IsNullOrEmpty(domain)) return true;
+    static bool DomainMatches(string? domain, string host) {
+        if (Empty(domain)) return true;
         var bare = domain.TrimStart('.');
-        return host.Equals(bare, StringComparison.OrdinalIgnoreCase)
-            || host.EndsWith("." + bare, StringComparison.OrdinalIgnoreCase);
+        return host.Equals(bare, OrdinalIgnoreCase)
+            || host.EndsWith("." + bare, OrdinalIgnoreCase);
     }
 
     public async Task<bool> PingAsync(string flareSolverrUrl, CancellationToken ct = default) {
@@ -90,7 +88,7 @@ public class FlareSolverrClient(IHttpClientFactory httpClientFactory) {
         } catch { return false; }
     }
 
-    private class FlareResponse {
+    class FlareResponse {
         [JsonPropertyName("status")]
         public string? Status { get; set; }
         [JsonPropertyName("message")]
@@ -99,7 +97,7 @@ public class FlareSolverrClient(IHttpClientFactory httpClientFactory) {
         public FlareSolutionDto? Solution { get; set; }
     }
 
-    private class FlareSolutionDto {
+    class FlareSolutionDto {
         [JsonPropertyName("status")]
         public int Status { get; set; }
         [JsonPropertyName("response")]
@@ -112,11 +110,11 @@ public class FlareSolverrClient(IHttpClientFactory httpClientFactory) {
         public List<FlareCookie> Cookies { get; set; } = [];
     }
 
-    private class FlareCookie {
+    class FlareCookie {
         [JsonPropertyName("name")]
-        public string Name { get; set; } = string.Empty;
+        public string Name { get; set; } = "";
         [JsonPropertyName("value")]
-        public string Value { get; set; } = string.Empty;
+        public string Value { get; set; } = "";
         [JsonPropertyName("domain")]
         public string? Domain { get; set; }
     }

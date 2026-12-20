@@ -1,8 +1,6 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor, within } from 'storybook/test'
-import { getFail, getHang, getJson } from '../../.storybook/mocks/api'
-import { errorChecks, groupedChecks, overview, runningScan, runningWork, sourceFailures, verifyScan, warningChecks } from '../../.storybook/mocks/operations/health'
-import { bodyOf, clickBtn, clickRole, isDisabled, isEnabled, noText, phoneViewport, route, seeRole, seeRoles, seeText, textPlay, withAfterSignIn } from '../../.storybook/storyHelpers'
+import { getFail, getHang, getJson } from '@sb/mocks/api'
+import { errorChecks, groupedChecks, overview, runningScan, runningWork, sourceFailures, verifyScan, warningChecks } from '@sb/mocks/operations/health'
+import { mswStory, bodyOf, clickBtn, clickRole, expect, isDisabled, isEnabled, noText, phoneViewport, roleCount, route, seeRole, seeRoles, seeText, textPlay, wf, withAfterSignIn, within, type Meta, type StoryObj } from '@sb/storyHelpers'
 import HealthPage from './HealthPage'
 
 const meta = { component: HealthPage, tags: ['ai-generated'], decorators: [withAfterSignIn], parameters: { layout: 'fullscreen', ...route('/health', ['/health']) } } satisfies Meta<typeof HealthPage>
@@ -150,7 +148,7 @@ export const ScanRunning: Story = {
   parameters: overviewParams({ scans: [runningScan, verifyScan], openFindings: 2 }),
   play: async ({ canvas }) => {
     await seeText(canvas, 'Index scan 7: running', 'Verify scan 8: pending')
-    await waitFor(() => expect(canvas.getAllByRole('button', { name: 'Cancel scan' })).toHaveLength(2))
+    await roleCount(canvas, 'button', 'Cancel scan', 2)
   },
 }
 export const PartialScanError: Story = {
@@ -158,14 +156,14 @@ export const PartialScanError: Story = {
   play: textPlay(/Last partial scan: The scan stopped/),
 }
 export const NoChecksYet: Story = { parameters: overviewParams({ checks: [], files: 0 }), play: textPlay('No checks yet') }
-export const Loading: Story = { parameters: { msw: [getHang('/health')] } }
-export const LoadFailed: Story = { parameters: { msw: [getFail('/health', 500, 'The health monitor is not running')] }, play: textPlay('The health monitor is not running') }
+export const Loading = mswStory([getHang('/health')])
+export const LoadFailed = mswStory([getFail('/health', 500, 'The health monitor is not running')], textPlay('The health monitor is not running'))
 export const ScanMenu: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     await clickBtn(canvas, userEvent, 'Scan files')
     const body = bodyOf(canvasElement)
-    await waitFor(async () => expect(await body.findByRole('menuitem', { name: /Index/ })).toBeVisible())
-    await waitFor(() => expect(body.getByRole('menuitem', { name: /Verify/ })).toBeVisible())
+    await wf(async () => seeRole(body, 'menuitem', /Index/))
+    await wf(() => expect(body.getByRole('menuitem', { name: /Verify/ })).toBeVisible())
   },
 }
 export const CacheFactsLoading: Story = {

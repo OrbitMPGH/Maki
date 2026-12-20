@@ -1,7 +1,5 @@
 import { useState } from 'react'
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor } from 'storybook/test'
-import { bodyOf, clickRole, clickText, isChecked, noRole } from '../../../.storybook/storyHelpers'
+import { bodyOf, clickRole, clickText, isChecked, noRole, roleVal, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { RangeControl } from './RangeControl'
 import type { RangePreset } from './StatsRange'
 
@@ -23,10 +21,10 @@ export const Presets: Story = {
 export const YearDrillDown: Story = {
   args: { preset: 'year' },
   play: async ({ canvas, userEvent, canvasElement }) => {
-    await waitFor(() => expect(canvas.getByRole('combobox', { name: 'Year' })).toHaveValue('2026'))
+    await roleVal(canvas, 'combobox', 'Year', '2026')
     await clickRole(canvas, userEvent, 'combobox', 'Month')
     await clickRole(bodyOf(canvasElement), userEvent, 'option', 'March')
-    await waitFor(() => expect(canvas.getByRole('combobox', { name: 'Month' })).toHaveValue('March'))
+    await roleVal(canvas, 'combobox', 'Month', 'March')
   },
 }
 export const Compact: Story = { args: { size: 'xs', preset: 'all' } }

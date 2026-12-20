@@ -1,7 +1,5 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect } from 'storybook/test'
-import { fileQuality } from '../../../.storybook/mocks/series'
-import { noText, seeText } from '../../../.storybook/storyHelpers'
+import { fileQuality } from '@sb/mocks/series'
+import { expect, noText, seeText, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { FileQualityBadge } from './FileQualityBadge'
 
 const meta = { component: FileQualityBadge, tags: ['ai-generated'], args: { quality: fileQuality(1) } } satisfies Meta<typeof FileQualityBadge>

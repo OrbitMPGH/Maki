@@ -1,7 +1,7 @@
 import { Component, type ReactNode } from 'react'
 import { useLocation } from 'react-router-dom'
 import { useLingui } from '@lingui/react/macro'
-import { IconArrowLeft, IconRefresh } from '../lib/icons'
+import { IconArrowLeft, IconRefresh } from '@/lib/icons'
 import { EmptyState } from './ui/EmptyState'
 
 export function RouteErrorBoundary({ children }: { children: ReactNode }) {
@@ -14,8 +14,8 @@ function RouteErrorFallback() {
   return (
     <EmptyState
       art="missing" headingOrder={1} title={t`This page hit an error`} description={t`Reloading usually clears it. If it keeps happening, check the browser console.`}
-      actionLabel={t`Reload`} onAction={() => window.location.reload()} actionIcon={<IconRefresh size={16} />} secondaryActionLabel={t`Go to start page`} secondaryActionTo="/"
-      secondaryActionIcon={<IconArrowLeft size={16} />}
+      actionLabel={t`Reload`} onAction={() => window.location.reload()} actionIcon={<IconRefresh />} secondaryActionLabel={t`Go to start page`} secondaryActionTo="/"
+      secondaryActionIcon={<IconArrowLeft />}
     />
   )
 }

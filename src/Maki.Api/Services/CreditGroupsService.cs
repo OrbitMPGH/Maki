@@ -5,33 +5,33 @@ public sealed class CreditGroupsService(
     ILogger<CreditGroupsService> logger) {
     public const int ImageWidth = 640;
     public const int LargeImageWidth = 1600;
-    private const int ImageTries = 5;
-    private const int ExcerptLength = 200;
+    const int ImageTries = 5;
+    const int ExcerptLength = 200;
     public const string NoticeNotFound = "error.creditGroups.noticeNotFound";
     public const string NameTooLong = "error.creditGroups.nameTooLong";
     public const string NameRequired = "error.creditGroups.nameRequired";
     public const string SiteHasNoGroup = "error.creditGroups.siteHasNoGroup";
     public const string InvalidValue = "error.creditGroups.invalidValue";
     public const string NoNotices = "error.creditGroups.noNotices";
-    private sealed record NoticeRow(
+    record NoticeRow(
         int Id, bool Accepted, CreditNoticeOverride Override, CreditNoticeKind Kind, string? GroupName,
         CreditGroupSource GroupSource, string? SuggestedName, string? Invite, string? Text, bool Whole, double Share);
-    private sealed record LinkRow(int NoticeId, int ChapterId, int SeriesId, bool Tail, int Page, int Share, int? FileId, string? Group, bool Current) {
-        public bool Ungrouped => FileId is not null && string.IsNullOrWhiteSpace(Group);
+    record LinkRow(int NoticeId, int ChapterId, int SeriesId, bool Tail, int Page, int Share, int? FileId, string? Group, bool Current) {
+        public bool Ungrouped => FileId is not null && Blank(Group);
     }
 
-    private IQueryable<int> ScannedOnCurrentFile() =>
+    IQueryable<int> ScannedOnCurrentFile() =>
         db.Chapters
             .Where(c => c.ChapterFileId != null && db.ChapterCredits.Any(r => r.ChapterId == c.Id && r.ChapterFileId == c.ChapterFileId && r.FileSize == c.ChapterFile!.Size))
             .Select(c => c.Id);
-    private static bool Applicable(CreditNoticeKind kind, CreditGroupSource source, string? name) =>
-        kind == CreditNoticeKind.Group && source != CreditGroupSource.None && !string.IsNullOrWhiteSpace(name);
-    private static HashSet<int> Conflicted(IEnumerable<(int FileId, string Name)> named) =>
+    static bool Applicable(CreditNoticeKind kind, CreditGroupSource source, string? name) =>
+        kind == CreditNoticeKind.Group && source != CreditGroupSource.None && !Blank(name);
+    static HashSet<int> Conflicted(IEnumerable<(int FileId, string Name)> named) =>
         named.GroupBy(n => n.FileId)
-            .Where(g => g.Select(n => n.Name.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Skip(1).Any())
+            .Where(g => g.Select(n => n.Name.Trim()).Distinct(OrdIgnoreCase).Skip(1).Any())
             .Select(g => g.Key)
             .ToHashSet();
-    private static bool Hidden(CreditNoticeOverride value, bool accepted) =>
+    static bool Hidden(CreditNoticeOverride value, bool accepted) =>
         value == CreditNoticeOverride.Hide || (value == CreditNoticeOverride.None && accepted);
     public async Task<CreditGroupListDto> ListAsync(bool all, CancellationToken ct) {
         var notices = await NoticesAsync(null, ct);
@@ -44,8 +44,8 @@ public sealed class CreditGroupsService(
             (all || Hidden(n.Override, n.Accepted) || n.Kind != CreditNoticeKind.Unknown || n.GroupSource != CreditGroupSource.None));
         var exact = shown.GroupBy(BucketOf).ToDictionary(b => b.Key, b => b.ToList());
         int ChaptersOf(IEnumerable<NoticeRow> members) => members.SelectMany(n => links[n.Id]).Select(l => l.ChapterId).Distinct().Count();
-        // OCR misreads of one name ("FNLCON SCANS", "SURA SCANS") fold into one group: see CreditGroupName.Cluster.
-        var clusters = CreditGroupName.Cluster(exact.Where(b => b.Key.StartsWith("group:", StringComparison.Ordinal))
+
+        var clusters = CreditGroupName.Cluster(exact.Where(b => b.Key.StartsWith("group:", Ordinal))
             .Select(b => {
                 var (name, source) = NameOf(b.Value);
                 return new CreditNameWeight(name!, source is "confirmed" or "propagated", ChaptersOf(b.Value), b.Value.Count);
@@ -57,12 +57,12 @@ public sealed class CreditGroupsService(
             .ToList();
         var titles = await SeriesTitlesAsync(allLinks.Select(l => l.SeriesId).Distinct().ToList(), ct);
         var buckets = Join(named, links, titles);
-        var groups = new List<CreditGroupDto>();
+        List<CreditGroupDto> groups = [];
         foreach (var bucket in buckets) {
             var members = bucket.Members;
             var memberLinks = members.SelectMany(n => links[n.Id]).ToList();
             var chapters = memberLinks.DistinctBy(l => l.ChapterId).ToList();
-            // What apply would change for these notices, by the same rule ApplyAsync follows.
+
             var applies = memberLinks
                 .Where(l => applicable.ContainsKey(l.NoticeId) && l.Ungrouped && l.Current && !conflicted.Contains(l.FileId!.Value))
                 .Select(l => l.ChapterId).Distinct().Count();
@@ -76,30 +76,30 @@ public sealed class CreditGroupsService(
                 unconfirmed));
         }
         return new CreditGroupListDto(
-        groups.OrderBy(g => g.Key is "site" or "unnamed" ? 1 : 0).ThenByDescending(g => g.Chapters).ThenBy(g => g.Name, StringComparer.OrdinalIgnoreCase).ThenBy(g => g.Key, StringComparer.Ordinal).ToList());
+        groups.OrderBy(g => g.Key is "site" or "unnamed" ? 1 : 0).ThenByDescending(g => g.Chapters).ThenBy(g => g.Name, OrdIgnoreCase).ThenBy(g => g.Key, Ord).ToList());
     }
 
-    private sealed record Bucket(string Key, List<NoticeRow> Members, CreditNameCluster? Cluster) {
+    record Bucket(string Key, List<NoticeRow> Members, CreditNameCluster? Cluster) {
         public IReadOnlyList<string> Variants { get; init; } = Cluster?.Variants ?? [];
         public IReadOnlyList<int> Joined { get; init; } = [];
     }
 
-    private static List<Bucket> Join(List<Bucket> named, ILookup<int, LinkRow> links, Dictionary<int, string> titles) {
+    static List<Bucket> Join(List<Bucket> named, ILookup<int, LinkRow> links, Dictionary<int, string> titles) {
         int ChaptersOf(IEnumerable<NoticeRow> members) => members.SelectMany(n => links[n.Id]).Select(l => l.ChapterId).Distinct().Count();
         bool Anchored(Bucket b) => b.Cluster is not null && NameOf(b.Members).Source is "confirmed" or "propagated";
         var nodes = named.Where(b => b.Key != "site")
             .SelectMany(b => b.Key == "unnamed" ? b.Members.Select(n => new Bucket(b.Key, [n], null)) : [b])
             .ToList();
         var linkable = nodes.SelectMany(n => n.Members)
-            .Where(n => n.Kind != CreditNoticeKind.Site && Hidden(n.Override, n.Accepted) && !string.IsNullOrWhiteSpace(n.Text))
+            .Where(n => n.Kind != CreditNoticeKind.Site && Hidden(n.Override, n.Accepted) && !Blank(n.Text))
             .ToDictionary(n => n.Id);
         var similarities = Measured(linkable.Values.OrderBy(n => n.Id).Select(n => new CreditLinkText(n.Id, n.Text,
             links[n.Id].Select(l => l.SeriesId).Distinct().Order().Select(titles.GetValueOrDefault).OfType<string>().ToList())).ToList());
         var sets = CreditNoticeLinks.Join(
             nodes.Select(b => new CreditLinkNode(b.Members.Where(n => linkable.ContainsKey(n.Id)).Select(n => n.Id).ToList(), Anchored(b) ? b.Key : null, b.Cluster is not null)).ToList(),
             similarities);
-        var buckets = new List<Bucket>();
-        var unnamed = new List<NoticeRow>();
+        List<Bucket> buckets = [];
+        List<NoticeRow> unnamed = [];
         foreach (var set in sets) {
             var parts = set.Select(i => nodes[i]).ToList();
             if (parts is [{ Cluster: null } lone]) {
@@ -113,7 +113,7 @@ public sealed class CreditGroupsService(
             var ranked = parts.OrderByDescending(p => p.Cluster is not null).ThenByDescending(Anchored)
                 .ThenByDescending(p => ChaptersOf(p.Members))
                 .ThenByDescending(p => p.Members.Count)
-                .ThenBy(p => p.Key, StringComparer.Ordinal)
+                .ThenBy(p => p.Key, Ord)
                 .ThenBy(p => p.Members.Min(n => n.Id))
                 .ToList();
             var (head, others) = (ranked[0], ranked[1..]);
@@ -125,8 +125,8 @@ public sealed class CreditGroupsService(
             }
             var variants = cluster.Variants
                 .Concat(others.Where(p => p.Cluster is not null).SelectMany(p => p.Cluster!.Variants.Prepend(p.Cluster.Name)))
-                .Where(v => !string.Equals(v, cluster.Name, StringComparison.Ordinal))
-                .Distinct(StringComparer.Ordinal)
+                .Where(v => !Eq(v, cluster.Name))
+                .Distinct(Ord)
                 .ToList();
             buckets.Add(new Bucket(head.Key, members, cluster) { Variants = variants, Joined = joined });
         }
@@ -135,47 +135,47 @@ public sealed class CreditGroupsService(
         return buckets;
     }
 
-    private static readonly Lock MeasureGate = new();
-    private static (List<CreditLinkText> Input, CreditNoticeLinks.Similarities Result, DateTime LastUsedUtc)? _lastMeasure;
+    static readonly Lock MeasureGate = new();
+    static (List<CreditLinkText> Input, CreditNoticeLinks.Similarities Result, DateTime LastUsedUtc)? _lastMeasure;
     public static bool ReleaseMeasureIfIdle(TimeSpan idleFor) {
         lock (MeasureGate) {
-            if (_lastMeasure is not { } last || DateTime.UtcNow - last.LastUsedUtc < idleFor) return false;
+            if (_lastMeasure is not { } last || UtcNow - last.LastUsedUtc < idleFor) return false;
             _lastMeasure = null;
             return true;
         }
     }
 
-    private static CreditNoticeLinks.Similarities Measured(List<CreditLinkText> input) {
+    static CreditNoticeLinks.Similarities Measured(List<CreditLinkText> input) {
         lock (MeasureGate)
             if (_lastMeasure is { } last && last.Input.Count == input.Count && last.Input.Zip(input).All(
-                p => p.First.Id == p.Second.Id && string.Equals(p.First.Text, p.Second.Text, StringComparison.Ordinal) && p.First.Titles.SequenceEqual(p.Second.Titles, StringComparer.Ordinal))) {
-                _lastMeasure = (last.Input, last.Result, DateTime.UtcNow);
+                p => p.First.Id == p.Second.Id && Eq(p.First.Text, p.Second.Text) && p.First.Titles.SequenceEqual(p.Second.Titles, Ord))) {
+                _lastMeasure = (last.Input, last.Result, UtcNow);
                 return last.Result;
             }
         var result = CreditNoticeLinks.Measure(input);
-        lock (MeasureGate) _lastMeasure = (input, result, DateTime.UtcNow);
+        lock (MeasureGate) _lastMeasure = (input, result, UtcNow);
         return result;
     }
 
-    private static string BucketOf(NoticeRow notice) {
+    static string BucketOf(NoticeRow notice) {
         if (notice.Kind == CreditNoticeKind.Site) return "site";
-        var key = NameFor(notice) is { } name ? CreditGroupName.Key(name) : string.Empty;
+        var key = NameFor(notice) is { } name ? CreditGroupName.Key(name) : "";
         return key.Length == 0 ? "unnamed" : "group:" + key;
     }
 
-    private static string? NameFor(NoticeRow notice) =>
-        notice.GroupSource != CreditGroupSource.None && !string.IsNullOrWhiteSpace(notice.GroupName) ? notice.GroupName : notice.SuggestedName;
-    private static (string? Name, string Source) NameOf(List<NoticeRow> members) {
+    static string? NameFor(NoticeRow notice) =>
+        notice.GroupSource != CreditGroupSource.None && !Blank(notice.GroupName) ? notice.GroupName : notice.SuggestedName;
+    static (string? Name, string Source) NameOf(List<NoticeRow> members) {
         foreach (var (source, label) in new[] { (CreditGroupSource.Confirmed, "confirmed"), (CreditGroupSource.Propagated, "propagated") }) {
-            var names = members.Where(n => n.GroupSource == source && !string.IsNullOrWhiteSpace(n.GroupName)).Select(n => n.GroupName!).ToList();
+            var names = members.Where(n => n.GroupSource == source && !Blank(n.GroupName)).Select(n => n.GroupName!).ToList();
             if (names.Count > 0) return (MostCommon(names), label);
         }
         var suggested = members.Select(n => n.SuggestedName).OfType<string>().ToList();
         return suggested.Count > 0 ? (MostCommon(suggested), "suggested") : (null, "none");
     }
 
-    private static string MostCommon(List<string> names) =>
-        names.GroupBy(n => n, StringComparer.Ordinal).OrderByDescending(g => g.Count()).First().Key;
+    static string MostCommon(List<string> names) =>
+        names.GroupBy(n => n, Ord).OrderByDescending(g => g.Count()).First().Key;
     public async Task<CreditGroupDetailDto> DetailAsync(IReadOnlyCollection<int> noticeIds, CancellationToken ct) {
         var notices = await NoticesAsync(noticeIds, ct);
         var links = await LinksAsync(notices.Select(n => n.Id).ToList(), ct);
@@ -188,11 +188,11 @@ public sealed class CreditGroupsService(
         c => new { c.Id, c.SeriesId, SeriesTitle = c.Series!.Title, c.Number, c.Volume, c.Title, c.IsOneShot, Group = c.ChapterFile != null ? c.ChapterFile.Group : null})
                 .ToListAsync(ct);
             chapters.AddRange(rows.Select(r => (r.Id, r.SeriesId, r.SeriesTitle, r.Number, r.Volume, r.Title, r.IsOneShot,
-                string.IsNullOrWhiteSpace(r.Group) ? null : r.Group)));
+                Blank(r.Group) ? null : r.Group)));
         }
         var noticesOf = links.ToLookup(l => l.ChapterId, l => l.NoticeId);
         var series = chapters.GroupBy(c => (c.SeriesId, c.SeriesTitle))
-            .OrderBy(g => g.Key.SeriesTitle, StringComparer.OrdinalIgnoreCase)
+            .OrderBy(g => g.Key.SeriesTitle, OrdIgnoreCase)
             .Select(
         g => new CreditGroupSeriesDto(g.Key.SeriesId, g.Key.SeriesTitle, g.OrderBy(c => c.Number ?? decimal.MaxValue).ThenBy(c => c.Volume).ThenBy(c => c.Id).Select(c => new CreditGroupChapterDto(
             c.Id, ChapterLabel.For(c.Number, c.Volume, c.Title, c.IsOneShot), c.Number, c.Volume, c.Title, c.IsOneShot, c.Group,
@@ -206,7 +206,7 @@ public sealed class CreditGroupsService(
         return new CreditGroupDetailDto(dtos, series);
     }
 
-    private static CreditNoticeDto ToDto(NoticeRow n, List<LinkRow> links) {
+    static CreditNoticeDto ToDto(NoticeRow n, List<LinkRow> links) {
         var excerpt = n.Text is { Length: > ExcerptLength } text ? text[..ExcerptLength] : n.Text;
         var tails = links.Count(l => l.Tail);
         return new CreditNoticeDto(
@@ -215,7 +215,7 @@ public sealed class CreditGroupsService(
             links.Select(l => l.ChapterId).Distinct().Count(), links.Select(l => l.SeriesId).Distinct().Count());
     }
 
-    private static string Wire<T>(T value) where T : struct, Enum => value.ToString().ToLowerInvariant();
+    static string Wire<T>(T value) where T : struct, Enum => value.ToString().ToLowerInvariant();
     public async Task<(CreditNoticeDto? Notice, string? Error)> UpdateAsync(int id, UpdateCreditNoticeRequest request, CancellationToken ct) {
         if (request.Kind is { } kindValue && !Enum.IsDefined(kindValue) ||
             request.Override is { } overrideValue && !Enum.IsDefined(overrideValue))
@@ -228,7 +228,7 @@ public sealed class CreditGroupsService(
         if (kind == CreditNoticeKind.Site && name is { Length: > 0 }) return (null, SiteHasNoGroup);
         notice.Kind = kind;
         if (kind == CreditNoticeKind.Site) {
-            // A site's ad never names a chapter's group.
+
             notice.GroupName = null;
             notice.GroupSource = CreditGroupSource.None;
         }
@@ -240,7 +240,7 @@ public sealed class CreditGroupsService(
             notice.GroupSource = CreditGroupSource.Confirmed;
             notice.Kind = CreditNoticeKind.Group;
         }
-        notice.UpdatedAtUtc = DateTime.UtcNow;
+        notice.UpdatedAtUtc = UtcNow;
         await db.SaveChangesAsync(ct);
         if (request.Override is { } decision && decision != notice.Override) await store.SetOverrideAsync(id, decision, ct);
         if (name is not null) await ResuggestAsync(ct);
@@ -251,19 +251,19 @@ public sealed class CreditGroupsService(
     public async Task<(int Named, string? Error)> NameAsync(IReadOnlyCollection<int> noticeIds, string? name, CancellationToken ct) {
         name = name?.Trim();
         if (noticeIds.Count == 0) return (0, NoNotices);
-        if (string.IsNullOrEmpty(name)) return (0, NameRequired);
+        if (Empty(name)) return (0, NameRequired);
         if (name.Length > CreditNotice.MaxNameLength) return (0, NameTooLong);
         var ids = noticeIds.Distinct().ToList();
         if (!await db.CreditNotices.AnyAsync(n => ids.Contains(n.Id), ct)) return (0, NoticeNotFound);
         var named = await db.CreditNotices.Where(n => ids.Contains(n.Id) && n.Kind != CreditNoticeKind.Site)
             .ExecuteUpdateAsync(u => u.SetProperty(n => n.GroupName, name).SetProperty(n => n.GroupSource, CreditGroupSource.Confirmed)
                 .SetProperty(n => n.Kind, CreditNoticeKind.Group)
-                .SetProperty(n => n.UpdatedAtUtc, DateTime.UtcNow), ct);
+                .SetProperty(n => n.UpdatedAtUtc, UtcNow), ct);
         await ResuggestAsync(ct);
         return (named, null);
     }
 
-    private async Task ResuggestAsync(CancellationToken ct) {
+    async Task ResuggestAsync(CancellationToken ct) {
         try { await store.SuggestAsync(null, ct); } catch (Exception e) when (e is not OperationCanceledException) {
             logger.LogDebug(e, "Could not refresh the suggested group names");
         }
@@ -290,18 +290,17 @@ public sealed class CreditGroupsService(
             chapters.AddRange(
         (await db.Chapters.AsNoTracking().Where(c => batch.Contains(c.Id) && c.ChapterFileId != null).Select(c => new { c.Id, c.SeriesId, FileId = c.ChapterFileId!.Value }).ToListAsync(ct)).Select(c => (c.Id, c.SeriesId, c.FileId)));
         var fileOf = chapters.ToDictionary(c => c.Id, c => c.FileId);
-        var names = new Dictionary<int, string>();
+        Dictionary<int, string> names = [];
         foreach (var link in links)
             if (fileOf.TryGetValue(link.ChapterId, out var fileId)) names.TryAdd(fileId, notices[link.NoticeId]);
         var conflicted = Conflicted(await NamedFilesAsync(names.Keys.ToList(), ct));
-        var renameImported = await settings.GetAsync(SettingKeys.LibraryRenameImportedFiles, ct) != "false";
+        var renameImported = await settings.GetAsync(LibraryRenameImportedFiles, ct) != "false";
         var (updated, renamed, conflicts) = (0, 0, 0);
-        var warnings = new List<string>();
+        List<string> warnings = [];
         foreach (var series in chapters.GroupBy(c => c.SeriesId)) {
             var candidates = series.Select(c => c.FileId).Distinct().ToList();
             using var seriesLock = await SeriesLocks.SeriesAsync(series.Key, ct);
-            // Read again under the lock: a download or upgrade may have replaced a chapter's file since the read
-            // above, and an old release's notice must not name the file that replaced it.
+
             var fileIds = await db.ChapterCreditNotices.AsNoTracking()
                 .Where(l => noticeList.Contains(l.NoticeId) && current.Contains(l.ChapterId))
                 .Join(db.Chapters, l => l.ChapterId, c => c.Id, (l, c) => c.ChapterFileId)
@@ -310,8 +309,8 @@ public sealed class CreditGroupsService(
                 .Distinct()
                 .ToListAsync(ct);
             var files = await db.ChapterFiles.Where(f => fileIds.Contains(f.Id) && f.SeriesId == series.Key).ToListAsync(ct);
-            var changed = new List<ChapterFile>();
-            foreach (var file in files.Where(f => string.IsNullOrWhiteSpace(f.Group))) {
+            List<ChapterFile> changed = [];
+            foreach (var file in files.Where(f => Blank(f.Group))) {
                 if (conflicted.Contains(file.Id)) {
                     conflicts++;
                     continue;
@@ -319,11 +318,7 @@ public sealed class CreditGroupsService(
                 changed.Add(file);
             }
             if (changed.Count == 0) continue;
-            // No transaction spans the rename: it would hold SQLite's write lock across every file move,
-            // and committing it on the request token let an aborted request roll the paths back while
-            // the files stayed renamed. The rename saves its rows itself (on CancellationToken.None once
-            // anything moved) and undoes its moves if that save fails, so the group is saved first and
-            // taken back here when the rename does not land.
+
             var before = changed.ToDictionary(f => f, f => f.Group);
             foreach (var file in changed) file.Group = names[file.Id];
             await db.SaveChangesAsync(ct);
@@ -351,13 +346,13 @@ public sealed class CreditGroupsService(
         return new ApplyCreditGroupsResult(updated, renamed, conflicts, warnings);
     }
 
-    private async Task RestoreGroupsAsync(Dictionary<ChapterFile, string?> before) {
+    async Task RestoreGroupsAsync(Dictionary<ChapterFile, string?> before) {
         foreach (var (file, group) in before)
             file.Group = group;
         await db.SaveChangesAsync(CancellationToken.None);
     }
 
-    private async Task<List<(int FileId, string Name)>> NamedFilesAsync(List<int> fileIds, CancellationToken ct) {
+    async Task<List<(int FileId, string Name)>> NamedFilesAsync(List<int> fileIds, CancellationToken ct) {
         var named = new List<(int, string)>();
         var current = ScannedOnCurrentFile();
         foreach (var batch in fileIds.Chunk(500)) {
@@ -370,18 +365,18 @@ public sealed class CreditGroupsService(
                     select new { FileId = c.ChapterFileId!.Value, n.GroupName })
                 .Distinct()
                 .ToListAsync(ct);
-            named.AddRange(rows.Where(r => !string.IsNullOrWhiteSpace(r.GroupName)).Select(r => (r.FileId, r.GroupName!)));
+            named.AddRange(rows.Where(r => !Blank(r.GroupName)).Select(r => (r.FileId, r.GroupName!)));
         }
         return named;
     }
 
-    private async Task<(int Renamed, bool Refused, List<ChapterFile> Skipped)> RenameAsync(int seriesId, List<ChapterFile> files, List<string> warnings, CancellationToken ct) {
+    async Task<(int Renamed, bool Refused, List<ChapterFile> Skipped)> RenameAsync(int seriesId, List<ChapterFile> files, List<string> warnings, CancellationToken ct) {
         var series = await db.Series.AsNoTracking().FirstOrDefaultAsync(s => s.Id == seriesId, ct);
         if (series is null || files.Count == 0) return (0, false, []);
-        var due = new Dictionary<ChapterFile, string>();
+        Dictionary<ChapterFile, string> due = [];
         foreach (var file in files) {
             var chapter = await db.Chapters.AsNoTracking().Where(c => c.ChapterFileId == file.Id).OrderBy(c => c.Volume).ThenBy(c => c.Id).FirstOrDefaultAsync(ct);
-            // The format names the group only when the name with it differs from the name without it.
+
             if (chapter is not null &&
                 await naming.BuildChapterFileNameAsync(series, chapter, ct, file.Group) != await naming.BuildChapterFileNameAsync(series, chapter, ct))
                 due[file] = file.RelativePath;
@@ -393,14 +388,13 @@ public sealed class CreditGroupsService(
             if (result.Error is { } error) warnings.Add(error);
             return (0, true, []);
         }
-        // The rename updates these same tracked rows, so a path that did not move is a file it skipped. A skip can
-        // still rewrite the row with the host's separator, so separators are not a move.
-        var skipped = due.Where(d => string.Equals(Separators(d.Key.RelativePath), Separators(d.Value), StringComparison.Ordinal))
+
+        var skipped = due.Where(d => string.Equals(Separators(d.Key.RelativePath), Separators(d.Value), Ordinal))
             .Select(d => d.Key).ToList();
         return (due.Count - skipped.Count, false, skipped);
     }
 
-    private static string Separators(string path) => path.Replace(Path.AltDirectorySeparatorChar, Path.DirectorySeparatorChar);
+    static string Separators(string path) => path.Replace(Path.AltDirectorySeparatorChar, Path.DirectorySeparatorChar);
     public async Task<byte[]?> ImageAsync(int noticeId, ReaderService reader, ReaderArchiveCache archives, CancellationToken ct, int width = ImageWidth) {
         var notice = await db.CreditNotices.AsNoTracking().Where(n => n.Id == noticeId).Select(n => new { n.Whole, n.Share }).FirstOrDefaultAsync(ct);
         if (notice is null) return null;
@@ -427,7 +421,7 @@ public sealed class CreditGroupsService(
         return null;
     }
 
-    private async Task<List<NoticeRow>> NoticesAsync(IReadOnlyCollection<int>? ids, CancellationToken ct) {
+    async Task<List<NoticeRow>> NoticesAsync(IReadOnlyCollection<int>? ids, CancellationToken ct) {
         var query = db.CreditNotices.AsNoTracking();
         if (ids is not null) {
             var list = ids.Distinct().ToList();
@@ -439,8 +433,8 @@ public sealed class CreditGroupsService(
             .ToListAsync(ct);
     }
 
-    private async Task<Dictionary<int, string>> SeriesTitlesAsync(List<int> ids, CancellationToken ct) {
-        var titles = new Dictionary<int, string>();
+    async Task<Dictionary<int, string>> SeriesTitlesAsync(List<int> ids, CancellationToken ct) {
+        Dictionary<int, string> titles = [];
         foreach (var batch in ids.Chunk(500)) {
             var rows = await db.Series.AsNoTracking().Where(s => batch.Contains(s.Id)).Select(s => new { s.Id, s.Title }).ToListAsync(ct);
             foreach (var row in rows) titles[row.Id] = row.Title;
@@ -448,7 +442,7 @@ public sealed class CreditGroupsService(
         return titles;
     }
 
-    private async Task<List<LinkRow>> LinksAsync(IReadOnlyCollection<int>? noticeIds, CancellationToken ct) {
+    async Task<List<LinkRow>> LinksAsync(IReadOnlyCollection<int>? noticeIds, CancellationToken ct) {
         var query = db.ChapterCreditNotices.AsNoTracking();
         if (noticeIds is not null) {
             var list = noticeIds.ToList();

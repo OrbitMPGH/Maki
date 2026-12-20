@@ -12,16 +12,15 @@ public sealed class SourceProbeService(PageDownloader pageDownloader, DownloadQu
         try {
             using var pages = await source.GetPagesAsync(chapter, ct);
             if (pages.Pages.Count == 0) return null;
-            var downloaded = new List<ChapterFileMeasurer.PageFile>();
+            List<ChapterFileMeasurer.PageFile> downloaded = [];
             long bytes = 0;
             foreach (var index in SampleIndexes(pages.Pages.Count, sampleCount)) {
-                // One page at a time, each in its own folder: PageDownloader fails the whole batch on
-                // one bad page, and a probe only needs most of its sample to say something.
+
                 if (queue.CooldownRemaining(sourceName) > TimeSpan.Zero) return null;
                 try {
                     var files = await pageDownloader.DownloadAsync(
                         new ChapterPages([pages.Pages[index]]), sourceName,
-                        Path.Combine(dir, index.ToString(System.Globalization.CultureInfo.InvariantCulture)), null, ct,
+                        Path.Combine(dir, index.ToString(Inv)), null, ct,
                         source as IPageClientSource);
                     var file = files[0];
                     bytes += new FileInfo(file).Length;
@@ -57,7 +56,7 @@ public sealed class SourceProbeService(PageDownloader pageDownloader, DownloadQu
         return indexes;
     }
 
-    private void TryDelete(string dir) {
+    void TryDelete(string dir) {
         try { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); } catch (Exception ex) { logger.LogDebug(ex, "Could not delete probe folder {Dir}", dir); }
     }
 }

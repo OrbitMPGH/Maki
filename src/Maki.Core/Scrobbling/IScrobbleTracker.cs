@@ -4,7 +4,7 @@ public enum ScrobbleStatus {
     Reading,
     Completed,
     PlanToRead,
-    // Custom or non-standard remote list (e.g. MangaBaka "considering"). Never stomped implicitly.
+
     Other,
     Paused,
     Dropped,

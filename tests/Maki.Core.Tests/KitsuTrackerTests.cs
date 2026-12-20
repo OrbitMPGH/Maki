@@ -6,36 +6,38 @@ public class KitsuTrackerTests {
         private readonly List<(string Pattern, Func<HttpResponseMessage> Respond)> _rules = [];
         public List<HttpRequestMessage> Requests { get; } = [];
         public List<string> Bodies { get; } = [];
-        public RecordingHandler On(string pattern, string json, HttpStatusCode status = HttpStatusCode.OK) {
-            _rules.Add((pattern, () => new HttpResponseMessage(status) { Content = new StringContent(json, System.Text.Encoding.UTF8, "application/vnd.api+json"), }));
+        public RecordingHandler On(string pattern, string json, HttpStatusCode status = OK) {
+            _rules.Add((pattern, () => new HttpResponseMessage(status) { Content = new StringContent(json, UTF8, "application/vnd.api+json"), }));
             return this;
         }
         public RecordingHandler On(string pattern, Func<HttpResponseMessage> respond) { _rules.Add((pattern, respond)); return this; }
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) {
-            Requests.Add(request); Bodies.Add(request.Content is null ? "" : await request.Content.ReadAsStringAsync(ct)); var url = request.RequestUri!.ToString();
+            Requests.Add(request);
+            Bodies.Add(request.Content is null ? "" : await request.Content.ReadAsStringAsync(ct));
+            var url = request.RequestUri!.ToString();
             foreach (var (pattern, respond) in _rules) {
-                if (url.Contains(pattern, StringComparison.OrdinalIgnoreCase)) { return respond(); }
+                if (url.Contains(pattern, OrdinalIgnoreCase)) { return respond(); }
             }
-            return new HttpResponseMessage(HttpStatusCode.NotFound) {
-                Content = new StringContent("{}", System.Text.Encoding.UTF8, "application/vnd.api+json"),
+            return new HttpResponseMessage(NotFound) {
+                Content = new StringContent("{}", UTF8, "application/vnd.api+json"),
             };
         }
         public IEnumerable<string> Urls => Requests.Select(r => r.RequestUri!.ToString());
     }
     private sealed class Factory(HttpMessageHandler handler) : IHttpClientFactory { public HttpClient CreateClient(string name) => new(handler, disposeHandler: false); }
     private sealed class Settings(Dictionary<string, string> values) : IAppSettings {
-        public Task<string?> GetAsync(string key, CancellationToken ct = default) => Task.FromResult(values.GetValueOrDefault(key));
-        public Task SetAsync(string key, string? value, CancellationToken ct = default) { values[key] = value ?? ""; return Task.CompletedTask; }
+        public Task<string?> GetAsync(string key, CancellationToken ct = default) => FromResult(values.GetValueOrDefault(key));
+        public Task SetAsync(string key, string? value, CancellationToken ct = default) { values[key] = value ?? ""; return CompletedTask; }
     }
     private sealed class UserSettings(Dictionary<string, string> values) : IUserSettingsStore {
-        public Task<string?> GetAsync(int userId, string key, CancellationToken ct = default) => Task.FromResult(values.GetValueOrDefault(key));
-        public Task SetAsync(int userId, string key, string? value, CancellationToken ct = default) { values[key] = value ?? ""; return Task.CompletedTask; }
+        public Task<string?> GetAsync(int userId, string key, CancellationToken ct = default) => FromResult(values.GetValueOrDefault(key));
+        public Task SetAsync(int userId, string key, string? value, CancellationToken ct = default) { values[key] = value ?? ""; return CompletedTask; }
     }
     private sealed class TokenStore : IScrobbleTokenStore {
         public ScrobbleToken? Token { get; set; }
-        public Task<ScrobbleToken?> GetAsync(int userId, string service, CancellationToken ct = default) => Task.FromResult(Token);
-        public Task SaveAsync(ScrobbleToken token, CancellationToken ct = default) { Token = token; return Task.CompletedTask; }
-        public Task DeleteAsync(int userId, string service, CancellationToken ct = default) { Token = null; return Task.CompletedTask; }
+        public Task<ScrobbleToken?> GetAsync(int userId, string service, CancellationToken ct = default) => FromResult(Token);
+        public Task SaveAsync(ScrobbleToken token, CancellationToken ct = default) { Token = token; return CompletedTask; }
+        public Task DeleteAsync(int userId, string service, CancellationToken ct = default) { Token = null; return CompletedTask; }
     }
     private const string ProfileJson =
         """{"data":[{"id":"42603","type":"users","attributes":{"name":"reader"}}]}""";
@@ -58,44 +60,71 @@ public class KitsuTrackerTests {
             NullLogger<KitsuTracker>.Instance);
     }
     private static RecordingHandler HandlerWithProfile() => new RecordingHandler().On("filter[self]=true", ProfileJson);
-    [Fact] public async Task ALoginThatTimesOutReadsAsNotConnected() { var handler = new RecordingHandler().On("/token", () => throw new TaskCanceledException("timed out")); var kitsu = Build(handler, new TokenStore()); Assert.False(await kitsu.AuthenticatedAsync(MakiUserId)); }
+    [Fact] public async Task ALoginThatTimesOutReadsAsNotConnected() { var handler = new RecordingHandler().On("/token", () => throw new TaskCanceledException("timed out")); var kitsu = Build(handler, new TokenStore()); False(await kitsu.AuthenticatedAsync(MakiUserId)); }
     [Fact] public async Task LibraryReadsAreFilteredByTheKitsuUserId_NotMakisOwn() {
-        var handler = HandlerWithProfile().On("/library-entries", EntryJson()); var entry = await Build(handler).GetEntryAsync(MakiUserId, "8"); Assert.Equal(3, entry.ProgressChapter); Assert.Equal(ScrobbleStatus.Reading, entry.Status);
-        Assert.Equal(374, entry.TotalChapters); var libraryUrl = Assert.Single(handler.Urls, u => u.Contains("/library-entries"));
-        Assert.Contains($"filter[userId]={KitsuUserId}", libraryUrl);
-        Assert.DoesNotContain($"filter[userId]={MakiUserId}&", libraryUrl);
+        var handler = HandlerWithProfile().On("/library-entries", EntryJson());
+        var entry = await Build(handler).GetEntryAsync(MakiUserId, "8");
+        Equal(3, entry.ProgressChapter);
+        Equal(ScrobbleStatus.Reading, entry.Status);
+        Equal(374, entry.TotalChapters);
+        var libraryUrl = Single(handler.Urls, u => u.Contains("/library-entries"));
+        Contains($"filter[userId]={KitsuUserId}", libraryUrl);
+        DoesNotContain($"filter[userId]={MakiUserId}&", libraryUrl);
     }
     [Fact] public async Task CreatingAnEntryAddressesTheKitsuUser_NotMakisOwnId() {
         var handler = HandlerWithProfile().On("/library-entries?", NoEntryJson).On("/manga/8", """{"data":{"id":"8","type":"manga","attributes":{"canonicalTitle":"Berserk"}}}""").On("/library-entries", """{"data":{"id":"999","type":"libraryEntries"}}""");
-        var kitsu = Build(handler); await kitsu.GetEntryAsync(MakiUserId, "8"); await kitsu.UpdateAsync(MakiUserId, "8", chapter: 5, volume: 0, ScrobbleStatus.Reading);
-        var post = Assert.Single(handler.Requests, r => r.Method == HttpMethod.Post); var body = handler.Bodies[handler.Requests.IndexOf(post)];
-        Assert.Contains($"\"id\":\"{KitsuUserId}\"", body);
-        Assert.DoesNotContain($"\"id\":{MakiUserId}", body);
+        var kitsu = Build(handler);
+        await kitsu.GetEntryAsync(MakiUserId, "8");
+        await kitsu.UpdateAsync(MakiUserId, "8", chapter: 5, volume: 0, ScrobbleStatus.Reading);
+        var post = Single(handler.Requests, r => r.Method == HttpMethod.Post);
+        var body = handler.Bodies[handler.Requests.IndexOf(post)];
+        Contains($"\"id\":\"{KitsuUserId}\"", body);
+        DoesNotContain($"\"id\":{MakiUserId}", body);
     }
     [Fact] public async Task AReadFollowedByAWriteCostsTwoRequests_NotFour() {
         var handler = HandlerWithProfile().On("/library-entries/14990645", """{"data":{"id":"14990645","type":"libraryEntries"}}""").On("/library-entries", EntryJson());
-        var kitsu = Build(handler); await kitsu.GetEntryAsync(MakiUserId, "8"); var afterRead = handler.Requests.Count; await kitsu.UpdateAsync(MakiUserId, "8", chapter: 5, volume: 0, ScrobbleStatus.Reading); Assert.Equal(1, afterRead - 1);
-        Assert.Equal(afterRead + 1, handler.Requests.Count); Assert.Equal(HttpMethod.Patch, handler.Requests[^1].Method); Assert.EndsWith("/library-entries/14990645", handler.Requests[^1].RequestUri!.ToString());
+        var kitsu = Build(handler);
+        await kitsu.GetEntryAsync(MakiUserId, "8");
+        var afterRead = handler.Requests.Count;
+        await kitsu.UpdateAsync(MakiUserId, "8", chapter: 5, volume: 0, ScrobbleStatus.Reading);
+        Equal(1, afterRead - 1);
+        Equal(afterRead + 1, handler.Requests.Count);
+        Equal(HttpMethod.Patch, handler.Requests[^1].Method);
+        EndsWith("/library-entries/14990645", handler.Requests[^1].RequestUri!.ToString());
     }
     [Fact] public async Task AStaleCachedEntryIdFallsBackToACreate_WithoutReportingTheSeriesMissing() {
-        var handler = HandlerWithProfile().On("/library-entries/14990645", () => new HttpResponseMessage(HttpStatusCode.NotFound) { Content = new StringContent("{}", System.Text.Encoding.UTF8, "application/vnd.api+json"), }).On("/library-entries?", EntryJson()).On("/library-entries", """{"data":{"id":"999","type":"libraryEntries"}}""");
-        var kitsu = Build(handler); await kitsu.GetEntryAsync(MakiUserId, "8"); await kitsu.UpdateAsync(MakiUserId, "8", chapter: 5, volume: 0, ScrobbleStatus.Reading); Assert.Contains(handler.Requests, r => r.Method == HttpMethod.Patch);
-        Assert.Contains(handler.Requests, r => r.Method == HttpMethod.Post);
+        var handler = HandlerWithProfile().On("/library-entries/14990645", () => new HttpResponseMessage(NotFound) { Content = new StringContent("{}", UTF8, "application/vnd.api+json"), }).On("/library-entries?", EntryJson()).On("/library-entries", """{"data":{"id":"999","type":"libraryEntries"}}""");
+        var kitsu = Build(handler);
+        await kitsu.GetEntryAsync(MakiUserId, "8");
+        await kitsu.UpdateAsync(MakiUserId, "8", chapter: 5, volume: 0, ScrobbleStatus.Reading);
+        Contains(handler.Requests, r => r.Method == HttpMethod.Patch);
+        Contains(handler.Requests, r => r.Method == HttpMethod.Post);
     }
     [Fact] public async Task ACloudflareChallengeBacksTheWholeTrackerOff_RatherThanRetryingIntoIt() {
-        var handler = HandlerWithProfile().On("/library-entries", () => new HttpResponseMessage(HttpStatusCode.Forbidden) { Content = new StringContent("<html><head><title>Just a moment...</title></head><body></body></html>", System.Text.Encoding.UTF8, "text/html"), });
-        var kitsu = Build(handler); var first = await Assert.ThrowsAsync<TrackerBackOffException>(() => kitsu.GetEntryAsync(MakiUserId, "8")); Assert.DoesNotMatch(@"\d+ (min|h)|backing off for|another", first.Message);
-        Assert.True(first.Until > DateTimeOffset.UtcNow); Assert.Equal(first.Until, kitsu.BackOffUntil); var afterFailure = handler.Requests.Count; Assert.False(await kitsu.AuthenticatedAsync(MakiUserId));
-        var blocked = await Assert.ThrowsAsync<TrackerBackOffException>(() => kitsu.GetEntryAsync(MakiUserId, "8")); Assert.DoesNotMatch(@"\d+ (min|h)|backing off for|another", blocked.Message); Assert.Equal(first.Until, blocked.Until);
-        Assert.Equal(afterFailure, handler.Requests.Count);
+        var handler = HandlerWithProfile().On("/library-entries", () => new HttpResponseMessage(Forbidden) { Content = new StringContent("<html><head><title>Just a moment...</title></head><body></body></html>", UTF8, "text/html"), });
+        var kitsu = Build(handler);
+        var first = await ThrowsAsync<TrackerBackOffException>(() => kitsu.GetEntryAsync(MakiUserId, "8"));
+        DoesNotMatch(@"\d+ (min|h)|backing off for|another", first.Message);
+        True(first.Until > DateTimeOffset.UtcNow);
+        Equal(first.Until, kitsu.BackOffUntil);
+        var afterFailure = handler.Requests.Count;
+        False(await kitsu.AuthenticatedAsync(MakiUserId));
+        var blocked = await ThrowsAsync<TrackerBackOffException>(() => kitsu.GetEntryAsync(MakiUserId, "8"));
+        DoesNotMatch(@"\d+ (min|h)|backing off for|another", blocked.Message); Equal(first.Until, blocked.Until);
+        Equal(afterFailure, handler.Requests.Count);
     }
     [Fact] public async Task ChallengeIsRecognisedByTheCfMitigatedHeaderAlone() {
-        var handler = HandlerWithProfile().On("/library-entries", () => { var r = new HttpResponseMessage(HttpStatusCode.Forbidden) { Content = new StringContent("<html>irgendwas</html>", System.Text.Encoding.UTF8, "text/html"), }; r.Headers.Add("cf-mitigated", "challenge"); return r; });
-        var kitsu = Build(handler); await Assert.ThrowsAnyAsync<TrackerException>(() => kitsu.GetEntryAsync(MakiUserId, "8")); Assert.False(await kitsu.AuthenticatedAsync(MakiUserId));
+        var handler = HandlerWithProfile().On("/library-entries", () => { var r = new HttpResponseMessage(Forbidden) { Content = new StringContent("<html>irgendwas</html>", UTF8, "text/html"), }; r.Headers.Add("cf-mitigated", "challenge"); return r; });
+        var kitsu = Build(handler);
+        await ThrowsAnyAsync<TrackerException>(() => kitsu.GetEntryAsync(MakiUserId, "8"));
+        False(await kitsu.AuthenticatedAsync(MakiUserId));
     }
     [Fact] public async Task ALongRetryAfterBacksOffInsteadOfBlockingTheTick() {
-        var handler = HandlerWithProfile().On("/library-entries", () => { var r = new HttpResponseMessage(HttpStatusCode.TooManyRequests) { Content = new StringContent("{}", System.Text.Encoding.UTF8, "application/vnd.api+json"), }; r.Headers.RetryAfter = new System.Net.Http.Headers.RetryConditionHeaderValue(TimeSpan.FromMinutes(10)); return r; });
-        var kitsu = Build(handler); var started = DateTime.UtcNow; await Assert.ThrowsAnyAsync<TrackerException>(() => kitsu.GetEntryAsync(MakiUserId, "8")); Assert.True(DateTime.UtcNow - started < TimeSpan.FromSeconds(5));
-        Assert.False(await kitsu.AuthenticatedAsync(MakiUserId));
+        var handler = HandlerWithProfile().On("/library-entries", () => { var r = new HttpResponseMessage(TooManyRequests) { Content = new StringContent("{}", UTF8, "application/vnd.api+json"), }; r.Headers.RetryAfter = new System.Net.Http.Headers.RetryConditionHeaderValue(Mins(10)); return r; });
+        var kitsu = Build(handler);
+        var started = DateTime.UtcNow;
+        await ThrowsAnyAsync<TrackerException>(() => kitsu.GetEntryAsync(MakiUserId, "8"));
+        True(DateTime.UtcNow - started < Secs(5));
+        False(await kitsu.AuthenticatedAsync(MakiUserId));
     }
 }

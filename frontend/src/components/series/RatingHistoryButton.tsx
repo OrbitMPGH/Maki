@@ -1,9 +1,10 @@
-import { ActionIcon, Group, Popover, Stack, Text } from '@mantine/core'
+import { Hint, SubtleIcon } from '@/components/ui/Text'
+import { Group, Popover, Stack, Text } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { IconHistory } from '../../lib/icons'
-import { useRatingHistory, type RatingHistoryEntry } from '../../api/hooks'
-import { formatDate, formatDecimal } from '../../format'
-import { useRatingFormat } from '../../api/ratings'
+import { IconHistory } from '@/lib/icons'
+import { useRatingHistory, type RatingHistoryEntry } from '@/api/hooks'
+import { formatDate, formatDecimal } from '@/format'
+import { useRatingFormat } from '@/api/ratings'
 import { Tooltip } from '../ui/Tooltip'
 
 function EntryLabel({ entry }: { entry: RatingHistoryEntry }) {
@@ -22,12 +23,12 @@ export function RatingHistoryButton({ seriesId }: { seriesId: number }) {
     <Popover position="bottom-start" withArrow shadow="md">
       <Popover.Target>
         <Tooltip label={t`Your rating over time`}>
-          <ActionIcon size="sm" variant="subtle" color="var(--neutral)" aria-label={t`Your rating over time`}><IconHistory size={16} /></ActionIcon>
+          <SubtleIcon size="sm" aria-label={t`Your rating over time`}><IconHistory /></SubtleIcon>
         </Tooltip>
       </Popover.Target>
       <Popover.Dropdown>
         <Stack gap={6}>
-          <Text size="xs" fw={600} c="var(--ink-3)"><Trans>Your rating over time</Trans></Text>
+          <Hint fw={600}><Trans>Your rating over time</Trans></Hint>
           {history.map((entry, i) => (
             <Group key={i} gap="md" justify="space-between" wrap="nowrap">
               <Text size="sm" className="tnum"> <EntryLabel entry={entry} /> </Text>

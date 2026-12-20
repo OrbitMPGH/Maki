@@ -18,9 +18,9 @@ def timing(s, runs: int = 40) -> float:
     return float(np.median(times)) * 1000
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("checkpoint", help="name under WORK without student- and .pt, e.g. c48n8e-b6-lp-last")
-    parser.add_argument("--name", required=True, help="output name, written to WORK/onnx/student-NAME.onnx")
-    parser.add_argument("--against", help="an ONNX file under WORK/onnx to time beside it")
+    parser.add_argument("checkpoint")
+    parser.add_argument("--name", required=True)
+    parser.add_argument("--against")
     args = parser.parse_args()
     torch.set_num_threads(2)
     spec, _ = split_name(args.checkpoint)

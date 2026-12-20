@@ -1,10 +1,10 @@
-import { KeyboardShortcutsSection } from '../../../components/settings/KeyboardShortcutsSection'
-import { OfflineReadingSection } from '../../../components/settings/OfflineReadingSection'
-import { ProgressSection } from '../../../components/settings/ProgressSection'
-import { RatingPromptsSection } from '../../../components/settings/RatingPromptsSection'
-import { RatingsSection } from '../../../components/settings/RatingsSection'
-import { ReadingProfilesSection } from '../../../components/settings/ReadingProfilesSection'
-import { ReadingStatusSection } from '../../../components/settings/ReadingStatusSection'
+import { KeyboardShortcutsSection } from '@/components/settings/KeyboardShortcutsSection'
+import { OfflineReadingSection } from '@/components/settings/OfflineReadingSection'
+import { ProgressSection } from '@/components/settings/ProgressSection'
+import { RatingPromptsSection } from '@/components/settings/RatingPromptsSection'
+import { RatingsSection } from '@/components/settings/RatingsSection'
+import { ReadingProfilesSection } from '@/components/settings/ReadingProfilesSection'
+import { ReadingStatusSection } from '@/components/settings/ReadingStatusSection'
 import { KavitaSyncSection, KoreaderSyncSection, OpdsSection } from '../ReadingCards'
 
 export default function ReadingTabSection({ id }: { id: string }) {

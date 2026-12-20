@@ -1,7 +1,7 @@
 import type { ComponentProps } from 'react'
 import type { DiscoverDetailModal } from './DiscoverDetailModal'
 import { LazyOverlay } from '../LazyOverlay'
-import { retryableLazy } from '../../lib/retryableLazy'
+import { retryableLazy } from '@/lib/retryableLazy'
 import { loadDiscoverDetailModal } from './discoverDetailModalChunk'
 
 const Modal = retryableLazy(() => loadDiscoverDetailModal().then((m) => ({ default: m.DiscoverDetailModal })))

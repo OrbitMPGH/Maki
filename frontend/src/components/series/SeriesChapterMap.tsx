@@ -5,12 +5,12 @@ import { useMediaQuery } from '@mantine/hooks'
 import { msg } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
-import { IconChevronLeft, IconChevronRight, IconCircleCheck } from '../../lib/icons'
-import { useChapters } from '../../api/hooks'
-import { useSeriesReadProgress } from '../../api/reader'
-import type { ChapterDto } from '../../api/types'
-import { chapterLabel as houseChapterLabel } from '../../format'
-import { reduceMotion } from '../../lib/a11yPrefs'
+import { IconChevronLeft, IconChevronRight, IconCircleCheck } from '@/lib/icons'
+import { useChapters } from '@/api/hooks'
+import { useSeriesReadProgress } from '@/api/reader'
+import type { ChapterDto } from '@/api/types'
+import { chapterLabel as houseChapterLabel } from '@/format'
+import { reduceMotion } from '@/lib/a11yPrefs'
 import { ListError, listState } from '../ui/ListState'
 import { chapterLabel, readStateOf } from './chapterTable'
 import { CellActionLabel, CellPopover, ChapterMapGrid, type CellKind, type MapCell, CellSwatch, mapGeometry, useBoxWidth } from './ChapterMap'
@@ -243,7 +243,7 @@ export function SeriesChapterMap({ seriesId, open, continueAt, sourceGap, figure
             {here.kind === 'current' ? (<Trans>You are at {hereTitle}</Trans>) : readCount ? (<Trans>Next is {hereTitle}</Trans>) : (<Trans>Start at {hereTitle}</Trans>)}
             {herePage !== null && (<span className="you-sub tnum">{' '} · <Trans>p. {herePage}</Trans></span>)}
           </button>
-        ) : allRead ? (<span className="you-line"><IconCircleCheck size={16} aria-hidden /><Plural value={count} one="The one chapter is read" other="All # read" /></span>) : null}
+        ) : allRead ? (<span className="you-line"><IconCircleCheck aria-hidden /><Plural value={count} one="The one chapter is read" other="All # read" /></span>) : null}
       </div>
       {rangeControl}
       <div ref={(el) => { box.current = el; boxRef(el) }} className="cmap-box" data-scroll={scrolls || undefined}>
@@ -262,7 +262,7 @@ export function SeriesChapterMap({ seriesId, open, continueAt, sourceGap, figure
           <CellSwatch kind="disk" />
           <Trans>On disk</Trans>
           <b className="tnum">{diskHave} / {diskTotal}</b>
-          {diskComplete && <IconCircleCheck size={16} className="hero-bar-done" aria-hidden />}
+          {diskComplete && <IconCircleCheck className="hero-bar-done" aria-hidden />}
         </span>
         {missingWanted > 0 && (<span className="run-key"><span className="hero-wanted tnum"><Plural value={missingWanted} one="# wanted" other="# wanted" /></span></span>)}
         {notWanted > 0 && (

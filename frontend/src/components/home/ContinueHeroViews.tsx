@@ -3,12 +3,12 @@ import { useNavigate } from 'react-router-dom'
 import { useMediaQuery } from '@mantine/hooks'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
-import { IconLayoutGrid, IconPhotoScan, IconX } from '../../lib/icons'
-import { type LastPagesDto, useLastPages, useReadingMap } from '../../api/reader'
-import type { HomeReadingItem } from '../../api/hooks'
-import { reduceMotion } from '../../lib/a11yPrefs'
+import { IconLayoutGrid, IconPhotoScan, IconX } from '@/lib/icons'
+import { type LastPagesDto, useLastPages, useReadingMap } from '@/api/reader'
+import type { HomeReadingItem } from '@/api/hooks'
+import { reduceMotion } from '@/lib/a11yPrefs'
 import { ListError, listState } from '../ui/ListState'
-import { serverChapterLabel } from '../../format'
+import { serverChapterLabel } from '@/format'
 import {
   CellActionLabel, CellPopover, CellSwatch, ChapterMapGrid, type CellKind, type MapCell, mapGeometry, useBoxWidth,
 } from '../series/ChapterMap'
@@ -80,7 +80,7 @@ export function HomeHeroPills({ views }: { views: HomeHeroViews }) {
           ref={(el) => { if (el) views.pills.current.set('pages', el) }} type="button" className="home-pill" aria-expanded={pagesOpen} aria-controls={`home-pages-${item.seriesId}`}
           aria-label={pagesOpen ? t`Hide last pages` : t`Show last pages`} disabled={views.noPages} onClick={(event) => views.toggle('pages', event.currentTarget)}
         >
-          <IconPhotoScan size={16} aria-hidden />
+          <IconPhotoScan aria-hidden />
           <Trans>Last pages</Trans>
         </button>
       )}
@@ -89,7 +89,7 @@ export function HomeHeroPills({ views }: { views: HomeHeroViews }) {
           ref={(el) => { if (el) views.pills.current.set('map', el) }} type="button" className="home-pill tnum" aria-expanded={mapOpen} aria-controls={`home-map-${item.seriesId}`}
           aria-label={mapOpen ? t`Hide reading map` : t`Show reading map, ${leftText}`} onClick={(event) => views.toggle('map', event.currentTarget)}
         >
-          <IconLayoutGrid size={16} aria-hidden />
+          <IconLayoutGrid aria-hidden />
           <Plural value={left} one="# left" other="# left" />
         </button>
       )}
@@ -112,7 +112,7 @@ export function HomeHeroStage({ views }: { views: HomeHeroViews }) {
         {panel === 'pages' && views.pages && (
           <div className="hpanel" id={`home-pages-${item.seriesId}`} inert={closing || undefined}>
             <div className="hhead">
-              <span className="hhead-l"><IconPhotoScan size={16} aria-hidden /><Trans>Last pages</Trans><span className="hhead-sub tnum"><PagesWhere data={views.pages} /></span></span>
+              <span className="hhead-l"><IconPhotoScan aria-hidden /><Trans>Last pages</Trans><span className="hhead-sub tnum"><PagesWhere data={views.pages} /></span></span>
               <div className="hhead-actions">
                 {surface.revealed && (<EnlargeLastPagesChip buttonRef={surface.enlargeBtnRef} onClick={surface.openEnlarged} />)}
                 <CloseChip onClose={() => views.close()} />
@@ -211,7 +211,7 @@ function HomeReadingMap({ views }: { views: HomeHeroViews }) {
     <div className="hpanel hpanel-map" id={`home-map-${item.seriesId}`} inert={closing || undefined}>
       <div className="hhead">
         <span className="hhead-l">
-          <IconLayoutGrid size={16} aria-hidden />
+          <IconLayoutGrid aria-hidden />
           <Trans>Reading map</Trans>
           {hereTitle && (<span className="hhead-sub tnum">{started ? <Trans>{hereTitle} in progress</Trans> : <Trans>Next is {hereTitle}</Trans>}</span>)}
         </span>

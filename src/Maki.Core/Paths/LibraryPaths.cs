@@ -2,16 +2,16 @@ namespace Maki.Core.Paths;
 
 public static class LibraryPaths {
     public static StringComparison PathComparison { get; } =
-        OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-    public static StringComparer FolderComparer { get; } = StringComparer.OrdinalIgnoreCase;
+        OperatingSystem.IsWindows() ? OrdinalIgnoreCase : Ordinal;
+    public static StringComparer FolderComparer { get; } = OrdIgnoreCase;
     public static string? Resolve(string rootPath, string relativePath) {
-        if (string.IsNullOrWhiteSpace(rootPath) || string.IsNullOrWhiteSpace(relativePath)) return null;
+        if (Blank(rootPath) || Blank(relativePath)) return null;
         if (Path.DirectorySeparatorChar != '\\') relativePath = relativePath.Replace('\\', '/');
         try {
             var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(rootPath));
             var full = Path.GetFullPath(Path.Combine(root, relativePath));
             var prefix = root.EndsWith(Path.DirectorySeparatorChar) ? root : root + Path.DirectorySeparatorChar;
-            // Windows collapses names like "..." to the root itself, so reject equal-to-root.
+
             return full.StartsWith(prefix, PathComparison)
                 && !string.Equals(Path.TrimEndingDirectorySeparator(full), root, PathComparison)
                 ? full
@@ -79,20 +79,20 @@ public static class LibraryPaths {
         isDirectory: true);
     public static bool IsSameFile(string a, string b) =>
         IsSameEntry(Path.GetFullPath(a), Path.GetFullPath(b), isDirectory: false);
-    private static bool IsSameEntry(string fullA, string fullB, bool isDirectory) {
-        if (string.Equals(fullA, fullB, StringComparison.Ordinal)) return true;
-        if (!string.Equals(fullA, fullB, StringComparison.OrdinalIgnoreCase)
+    static bool IsSameEntry(string fullA, string fullB, bool isDirectory) {
+        if (Eq(fullA, fullB)) return true;
+        if (!EqI(fullA, fullB)
             || !(isDirectory ? Directory.Exists(fullA) && Directory.Exists(fullB) : File.Exists(fullA) && File.Exists(fullB)))
             return false;
         var parent = Path.GetDirectoryName(fullB);
         if (parent is null) return isDirectory;
         if (!IsSameDirectory(Path.GetDirectoryName(fullA)!, parent)) return false;
         var (nameA, nameB) = (Path.GetFileName(fullA), Path.GetFileName(fullB));
-        if (string.Equals(nameA, nameB, StringComparison.Ordinal)) return true;
+        if (Eq(nameA, nameB)) return true;
         var listed = (isDirectory ? Directory.EnumerateDirectories(parent) : Directory.EnumerateFiles(parent))
             .Select(Path.GetFileName)
             .ToList();
-        return !(listed.Contains(nameA, StringComparer.Ordinal) && listed.Contains(nameB, StringComparer.Ordinal));
+        return !(listed.Contains(nameA, Ord) && listed.Contains(nameB, Ord));
     }
 
     public static bool RootListable(string rootPath) {

@@ -2,22 +2,22 @@ namespace Maki.Api.Services;
 
 public sealed class KoreaderPushWriter(IServiceScopeFactory scopes, ISchedulerFactory schedulerFactory, TimeProvider clock, ILogger<KoreaderPushWriter> logger) : BackgroundService {
     public const int MaxWaiting = 500;
-    private const int Attempts = 2;
-    public static readonly TimeSpan WaitFor = TimeSpan.FromDays(7);
-    public static readonly TimeSpan RetryFailedAfter = TimeSpan.FromMinutes(2);
+    const int Attempts = 2;
+    public static readonly TimeSpan WaitFor = Days(7);
+    public static readonly TimeSpan RetryFailedAfter = Mins(2);
     public const int FailedRounds = 5;
     public sealed record Push(
         int UserId, string Document, string? Progress, double? Percentage, string? Device, string? DeviceId,
         DateTime ReceivedAt, int Failures = 0);
-    private readonly record struct Key(int UserId, string Document);
-    private readonly object _lock = new();
-    private readonly Dictionary<Key, Push> _pending = [];
-    private readonly Dictionary<Key, Push> _waiting = [];
-    private readonly HashSet<ITimer> _timers = [];
-    private readonly Channel<Key> _ready = Channel.CreateUnbounded<Key>(new UnboundedChannelOptions { SingleReader = true });
+    readonly record struct Key(int UserId, string Document);
+    readonly object _lock = new();
+    readonly Dictionary<Key, Push> _pending = [];
+    readonly Dictionary<Key, Push> _waiting = [];
+    readonly HashSet<ITimer> _timers = [];
+    readonly Channel<Key> _ready = Channel.CreateUnbounded<Key>(new UnboundedChannelOptions { SingleReader = true });
     public void Enqueue(int userId, string document, string? progress, double? percentage, string? device, string? deviceId) =>
         Enqueue(new Push(userId, document.Trim().ToLowerInvariant(), progress, percentage, device, deviceId, clock.GetUtcNow().UtcDateTime));
-    private void Enqueue(Push push) {
+    void Enqueue(Push push) {
         var key = new Key(push.UserId, push.Document);
         lock (_lock) {
             _waiting.Remove(key);
@@ -53,15 +53,14 @@ public sealed class KoreaderPushWriter(IServiceScopeFactory scopes, ISchedulerFa
     protected override async Task ExecuteAsync(CancellationToken stoppingToken) {
         try {
             await foreach (var key in _ready.Reader.ReadAllAsync(stoppingToken)) {
-                // Not stoppingToken: the push is already out of the pending map, and a volume cut off
-                // halfway would leave some of its chapters completed and the rest not.
+
                 await WriteAsync(key, CancellationToken.None);
             }
         } catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
         await FlushAsync(CancellationToken.None);
     }
 
-    private async Task WriteAsync(Key key, CancellationToken ct) {
+    async Task WriteAsync(Key key, CancellationToken ct) {
         Push? push;
         lock (_lock)
             if (!_pending.Remove(key, out push)) return;
@@ -82,7 +81,7 @@ public sealed class KoreaderPushWriter(IServiceScopeFactory scopes, ISchedulerFa
             }
     }
 
-    private async Task WriteOnceAsync(Key key, Push push, CancellationToken ct) {
+    async Task WriteOnceAsync(Key key, Push push, CancellationToken ct) {
         await using var scope = scopes.CreateAsyncScope();
         var services = scope.ServiceProvider;
         if (await services.GetRequiredService<OpdsAccessService>().ForUserAsync(push.UserId, ct) is not { } access) return;
@@ -94,14 +93,14 @@ public sealed class KoreaderPushWriter(IServiceScopeFactory scopes, ISchedulerFa
         await KoreaderDocumentIndexJob.TriggerSoonAsync(schedulerFactory, logger, () => indexer.AnyUnindexedAsync(ct));
     }
 
-    private void RetryLater(Key key, Push push, TimeSpan delay) {
+    void RetryLater(Key key, Push push, TimeSpan delay) {
         ITimer? timer = null;
         lock (_lock) {
             timer = clock.CreateTimer(_ => {
                 bool again;
                 lock (_lock) {
                     _timers.Remove(timer!);
-                    // Only the push this timer was set for: a newer one or a success has replaced it otherwise.
+
                     again = _waiting.TryGetValue(key, out var waiting) && ReferenceEquals(waiting, push);
                 }
                 timer!.Dispose();
@@ -111,9 +110,9 @@ public sealed class KoreaderPushWriter(IServiceScopeFactory scopes, ISchedulerFa
         }
     }
 
-    private void Wait(Key key, Push push) {
+    void Wait(Key key, Push push) {
         lock (_lock) {
-            // A newer push for the same document is already queued and supersedes this one.
+
             if (_pending.ContainsKey(key)) return;
             _waiting[key] = push;
             var mine = _waiting.Where(w => w.Key.UserId == key.UserId).ToList();

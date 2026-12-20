@@ -1,12 +1,13 @@
+import { DefBtn } from '@/components/ui/Text'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { MessageDescriptor } from '@lingui/core'
-import { Button, SegmentedControl } from '@mantine/core'
+import { SegmentedControl } from '@mantine/core'
 import {
   IconArrowBarToDown, IconArrowBarToUp, IconArrowDown, IconArrowUp, IconLayoutRows, IconPencil, IconSelector, IconTrash,
-} from '../../lib/icons'
-import type { PageSection } from '../../api/hooks'
-import type { CustomRail } from '../../api/customRails'
-import { useLabel } from '../../i18n-context'
+} from '@/lib/icons'
+import type { PageSection } from '@/api/hooks'
+import type { CustomRail } from '@/api/customRails'
+import { useLabel } from '@/i18n-context'
 import { DrillBack, DrillField, DrillRow, useDrillPages } from '../ui/DrillPanel'
 import { DrillSwitch } from '../ui/DrillControls'
 import { DrillPanes } from '../ui/DrillPanes'
@@ -88,8 +89,8 @@ export function SectionSettings({ section, index, total, def, rail, panelHint, o
       <div className="layout-settings">
         {main}
         <div className="layout-settings-moves">
-          <Button variant="default" leftSection={<IconArrowUp size={16} />} disabled={first} onClick={() => onMove(index - 1)}><Trans>Move up</Trans></Button>
-          <Button variant="default" leftSection={<IconArrowDown size={16} />} disabled={last} onClick={() => onMove(index + 1)}><Trans>Move down</Trans></Button>
+          <DefBtn leftSection={<IconArrowUp />} disabled={first} onClick={() => onMove(index - 1)}><Trans>Move up</Trans></DefBtn>
+          <DefBtn leftSection={<IconArrowDown />} disabled={last} onClick={() => onMove(index + 1)}><Trans>Move down</Trans></DefBtn>
         </div>
       </div>
     )

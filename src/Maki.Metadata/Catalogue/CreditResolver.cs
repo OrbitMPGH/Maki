@@ -12,10 +12,10 @@ public static class CreditResolver {
     public static CreditResolution Resolve(CatalogueQuery query, CreditIndex index, CatalogueOptions options) {
         if (!query.HasCredits || index.IsEmpty) return CreditResolution.None;
         var credits = new List<ResolvedCredit>(query.Credits.Count);
-        var leftover = new List<string>();
+        List<string> leftover = [];
         List<long>? intersection = null;
         foreach (var group in query.Credits.GroupBy(c => c.Roles)) {
-            var union = new HashSet<long>();
+            HashSet<long> union = [];
             var resolvedAny = false;
             var firstNameId = -1;
             foreach (var term in group) {
@@ -27,8 +27,7 @@ public static class CreditResolver {
             }
             if (!resolvedAny) return new CreditResolution([], credits, string.Join(' ', leftover));
             if (intersection is null) {
-                // Keep the first group's order, which is popularity, so a truncated set keeps the
-                // works anyone has heard of.
+
                 intersection = [.. Order(index, firstNameId, group.Key, union)];
             } else intersection.RemoveAll(id => !union.Contains(id));
             if (intersection.Count == 0) return new CreditResolution([], credits, string.Join(' ', leftover));
@@ -38,7 +37,7 @@ public static class CreditResolver {
         return new CreditResolution([.. capped], credits, string.Join(' ', leftover));
     }
 
-    private static bool TryResolveTerm(CreditIndex index, CreditTerm term, CreditRole roles, CatalogueOptions options, out int nameId, List<string> leftover) {
+    static bool TryResolveTerm(CreditIndex index, CreditTerm term, CreditRole roles, CatalogueOptions options, out int nameId, List<string> leftover) {
         if (index.TryResolveFuzzy(term.Name, roles, options.CreditResolveMaxDistance, out nameId)) return true;
         var tokens = CatalogueText.Tokenize(term.Name);
         if (tokens.Length > 1 &&
@@ -51,7 +50,7 @@ public static class CreditResolver {
         return false;
     }
 
-    private static IEnumerable<long> Order(CreditIndex index, int nameId, CreditRole roles, HashSet<long> union) {
+    static IEnumerable<long> Order(CreditIndex index, int nameId, CreditRole roles, HashSet<long> union) {
         var ordered = new List<long>(union.Count);
         var seen = new HashSet<long>(union.Count);
         foreach (var id in index.WorksOf(nameId, roles))

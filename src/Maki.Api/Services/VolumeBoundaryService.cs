@@ -3,7 +3,7 @@ using Maki.Api.Controllers;
 namespace Maki.Api.Services;
 
 public class VolumeBoundaryService(IServiceScopeFactory scopeFactory) {
-    private readonly ConcurrentDictionary<int, (long Size, VolumeChapterProgress.ChapterFileBoundaries Boundaries)>
+    readonly ConcurrentDictionary<int, (long Size, VolumeChapterProgress.ChapterFileBoundaries Boundaries)>
         _cache = new();
     public sealed record Source(ILookup<int, int> SharedFilesBySeries,
         Dictionary<int, (string RelativePath, long Size)> Files, Dictionary<int, string> RootPaths);
@@ -34,13 +34,12 @@ public class VolumeBoundaryService(IServiceScopeFactory scopeFactory) {
     public async Task<Dictionary<int, VolumeChapterProgress.ChapterFileBoundaries>> ForSeriesAsync(int userId, int seriesId, CancellationToken ct) =>
         For(await LoadAsync(userId, allRootFolders: true, [seriesId], ct), seriesId);
     public Dictionary<int, VolumeChapterProgress.ChapterFileBoundaries> For(Source source, int seriesId) {
-        var result = new Dictionary<int, VolumeChapterProgress.ChapterFileBoundaries>();
-        if (!source.RootPaths.TryGetValue(seriesId, out var rootFolderPath) || string.IsNullOrEmpty(rootFolderPath))
+        Dictionary<int, VolumeChapterProgress.ChapterFileBoundaries> result = [];
+        if (!source.RootPaths.TryGetValue(seriesId, out var rootFolderPath) || Empty(rootFolderPath))
             return result;
         foreach (var fileId in source.SharedFilesBySeries[seriesId]) {
             if (!source.Files.TryGetValue(fileId, out var file)) continue;
-            // A volume-range file (chapters spanning several volume numbers) has no
-            // single Kavita "volume" to attach page boundaries to, so skip it.
+
             if (!int.TryParse(ChapterController.VolumeFileLabel(file.RelativePath), out var volumeNumber)) continue;
             if (_cache.TryGetValue(fileId, out var cached) && cached.Size == file.Size) {
                 result[volumeNumber] = cached.Boundaries;

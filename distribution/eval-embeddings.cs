@@ -9,8 +9,8 @@ if (candidateName.IndexOf('@') is > 0 and var at) { Truncation.To = int.Parse(ca
 var modeArg = args.Length > 1 ? args[1].Trim().ToLowerInvariant() : "";
 bool pairsMode = modeArg == "pairs", titlesMode = modeArg == "titles", queriesMode = modeArg == "queries", dualMode = modeArg == "dual";
 bool namedMode = pairsMode || titlesMode || queriesMode || dualMode;
-var poolSize = namedMode ? (args.Length > 2 ? int.Parse(args[2], CultureInfo.InvariantCulture) : 200000) : (args.Length > 1 ? int.Parse(args[1], CultureInfo.InvariantCulture) : 200000);
-var queryCount = args.Length > (namedMode ? 3 : 2) ? int.Parse(args[namedMode ? 3 : 2], CultureInfo.InvariantCulture) : 1000;
+var poolSize = namedMode ? (args.Length > 2 ? int.Parse(args[2]) : 200000) : (args.Length > 1 ? int.Parse(args[1]) : 200000);
+var queryCount = args.Length > (namedMode ? 3 : 2) ? int.Parse(args[namedMode ? 3 : 2]) : 1000;
 if (!Candidates.All.TryGetValue(modelName, out var profile)) {
     Console.WriteLine($"unknown candidate '{modelName}'. Known: {string.Join(", ", Candidates.All.Keys)}");
     return 2;

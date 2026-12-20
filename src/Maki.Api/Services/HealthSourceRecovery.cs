@@ -2,8 +2,8 @@ namespace Maki.Api.Services;
 
 public class HealthSourceRecovery(IServiceProvider services, IServiceScopeFactory scopeFactory, ILogger<HealthSourceRecovery> logger) : BackgroundService {
     public record Status(int Done, int Total);
-    private readonly Channel<string> _queue = Channel.CreateUnbounded<string>();
-    private readonly ConcurrentDictionary<string, Status> _running = new(StringComparer.OrdinalIgnoreCase);
+    readonly Channel<string> _queue = Channel.CreateUnbounded<string>();
+    readonly ConcurrentDictionary<string, Status> _running = new(OrdIgnoreCase);
     public Status? Progress(string source) => _running.GetValueOrDefault(source);
     public bool Enqueue(string source) {
         if (!_running.TryAdd(source, new Status(0, 0))) return false;
@@ -18,7 +18,7 @@ public class HealthSourceRecovery(IServiceProvider services, IServiceScopeFactor
             try { await RunAsync(source, stoppingToken); } catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { throw; } catch (Exception ex) { logger.LogWarning(ex, "Refreshing failing series on {Source} failed", source); } finally { _running.TryRemove(source, out _); }
     }
 
-    private async Task RunAsync(string source, CancellationToken ct) {
+    async Task RunAsync(string source, CancellationToken ct) {
         List<int> seriesIds;
         using (var scope = scopeFactory.CreateScope()) {
             var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
@@ -32,7 +32,7 @@ public class HealthSourceRecovery(IServiceProvider services, IServiceScopeFactor
             _running[source] = new Status(++done, seriesIds.Count);
         }
         logger.LogInformation("Refreshed {Count} series failing on {Source}", seriesIds.Count, source);
-        // Without this the grouped warning keeps its old count until the next scheduled check.
+
         using (var scope = scopeFactory.CreateScope())
             await scope.ServiceProvider.GetRequiredService<HealthMonitor>().RefreshAsync(ct);
     }

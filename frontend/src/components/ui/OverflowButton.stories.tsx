@@ -1,6 +1,5 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
 import { Menu } from '@mantine/core'
-import { clickBtn, rolePlay, seeRole } from '../../../.storybook/storyHelpers'
+import { clickBtn, rolePlay, seeRole, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { OverflowButton } from './OverflowButton'
 
 const meta = { component: OverflowButton, tags: ['ai-generated'] } satisfies Meta<typeof OverflowButton>

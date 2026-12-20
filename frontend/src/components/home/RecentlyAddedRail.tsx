@@ -1,14 +1,14 @@
 import { memo, type CSSProperties } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { IconBookFilled } from '../../lib/icons'
-import type { HomeRecentSeriesItem } from '../../api/hooks'
+import { IconBookFilled } from '@/lib/icons'
+import type { HomeRecentSeriesItem } from '@/api/hooks'
 import { Rail } from '../ui/Rail'
-import { coverSrcSet, RAIL_CARD_SIZES } from '../../lib/coverSrcSet'
-import { coverChapterLabel } from '../../lib/chapterLabel'
+import { coverSrcSet, RAIL_CARD_SIZES } from '@/lib/coverSrcSet'
+import { coverChapterLabel } from '@/lib/chapterLabel'
 import { relativeTime } from '../ui/time'
 import { useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
-import { fadeInImage } from '../../lib/useImageReveal'
+import { fadeInImage } from '@/lib/useImageReveal'
 
 export const RecentlyAddedRail = memo(function RecentlyAddedRail({ items }: { items: HomeRecentSeriesItem[] }) {
   return (

@@ -1,17 +1,17 @@
 import { Button, VisuallyHidden } from '@mantine/core'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
-import type { RecommendationItem } from '../../api/hooks'
-import { sectionSource } from '../../api/shortlist'
-import { IconArrowRight, IconArrowUp, IconPlus } from '../../lib/icons'
-import { formatNumber } from '../../format'
-import { cleanSynopsis } from '../../lib/synopsis'
+import type { RecommendationItem } from '@/api/hooks'
+import { sectionSource } from '@/api/shortlist'
+import { IconArrowRight, IconArrowUp, IconPlus } from '@/lib/icons'
+import { formatNumber } from '@/format'
+import { cleanSynopsis } from '@/lib/synopsis'
 import { ScoreInline } from '../ui/ScoreInline'
 import { MetaList } from '../ui/MetaList'
 import type { OpenItem } from '../ui/DiscoverRail'
 import { ShortlistButton } from './ShortlistButton'
-import { heroCoverUrl, recommendationCoverProps } from '../../lib/coverSrcSet'
-import { thumbHashStyle } from '../../lib/thumbhash'
-import { fadeInImage } from '../../lib/useImageReveal'
+import { heroCoverUrl, recommendationCoverProps } from '@/lib/coverSrcSet'
+import { thumbHashStyle } from '@/lib/thumbhash'
+import { fadeInImage } from '@/lib/useImageReveal'
 import { FadeCover } from './FadeCover'
 import { StatusMark } from './StatusMark'
 
@@ -41,9 +41,9 @@ export function DiscoverTrendingChart({ items, seriesIdFor, onOpen }:  { items: 
           <Climb value={first.climb} long />
           {synopsis && <p className="discover-chart-synopsis">{synopsis}</p>}
           <div className="discover-chart-actions">
-            {owned ? (<Button size="sm" variant="light" rightSection={<IconArrowRight size={16} />} onClick={() => onOpen(first, source)}><Trans>View in library</Trans></Button>) : (
+            {owned ? (<Button size="sm" variant="light" rightSection={<IconArrowRight />} onClick={() => onOpen(first, source)}><Trans>View in library</Trans></Button>) : (
               <>
-                <Button size="sm" leftSection={<IconPlus size={16} />} onClick={() => onOpen(first, source)}><Trans>Add to library</Trans></Button>
+                <Button size="sm" leftSection={<IconPlus />} onClick={() => onOpen(first, source)}><Trans>Add to library</Trans></Button>
                 <ShortlistButton providerId={first.providerId} title={first.title} source={source} compact />
               </>
             )}

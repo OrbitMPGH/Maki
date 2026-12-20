@@ -1,7 +1,7 @@
 namespace Maki.Metadata.Tests;
 public class CoReadSnapshotTests : IDisposable {
-    private readonly string _dir = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "maki-coreadsnap-" + Guid.NewGuid().ToString("N"))).FullName;
-    private string DbPath => Path.Combine(_dir, "coread-edges.db");
+    private readonly string _dir = Directory.CreateDirectory(Combine(GetTempPath(), "maki-coreadsnap-" + Guid.NewGuid().ToString("N"))).FullName;
+    private string DbPath => Combine(_dir, "coread-edges.db");
     public void Dispose() {
         SqliteConnection.ClearAllPools();
         try { Directory.Delete(_dir, recursive: true); }
@@ -9,7 +9,8 @@ public class CoReadSnapshotTests : IDisposable {
         }
     }
     private void Write(params (long A, long B, float Strength)[] pairs) {
-        SqliteConnection.ClearAllPools(); File.Delete(DbPath);
+        SqliteConnection.ClearAllPools();
+        File.Delete(DbPath);
         using var conn = new SqliteConnection($"Data Source={DbPath};Pooling=False");
         conn.Open();
         using var cmd = conn.CreateCommand();
@@ -21,11 +22,12 @@ public class CoReadSnapshotTests : IDisposable {
             """ + $"INSERT INTO pair (a_id, b_id, strength) VALUES {string.Join(",", pairs.Select(p => $"({p.A}, {p.B}, {p.Strength.ToString(System.Globalization.CultureInfo.InvariantCulture)})"))};";
         cmd.ExecuteNonQuery();
     }
-    private CoReadCache Cache(RecordingLogger? logger = null) => new(new CoReadOptions(DbPath, _dir), (ILogger<CoReadCache>?)logger ?? Microsoft.Extensions.Logging.Abstractions.NullLogger<CoReadCache>.Instance);
+    private CoReadCache Cache(RecordingLogger<CoReadCache>? logger = null) => new(new CoReadOptions(DbPath, _dir), (ILogger<CoReadCache>?)logger ?? Microsoft.Extensions.Logging.Abstractions.NullLogger<CoReadCache>.Instance);
     private static string Describe(PairGraphIndex graph) {
         var lines = new List<string> { $"{graph.Count}/{graph.EdgeCount}/{graph.GeneratedAt:O}" };
         for (var node = 0; node < graph.Count; node++) {
-            var edges = graph.EdgesAt(node); var parts = new List<string>();
+            var edges = graph.EdgesAt(node);
+            var parts = new List<string>();
             for (var i = 0; i < edges.Length; i++) {
                 parts.Add($"{graph.IdAt(edges.Neighbour(i))}={edges.Weight(i)}");
             }
@@ -34,22 +36,38 @@ public class CoReadSnapshotTests : IDisposable {
         return string.Join("\n", lines);
     }
     [Fact] public async Task A_fresh_cache_reads_the_snapshot_and_gets_the_same_graph() {
-        Write((1, 2, 0.5f), (1, 3, 0.25f), (900_000, 2, 1.5f), (4, 5, 0.125f)); var first = Cache(); var loaded = (await first.GetAsync())!; await first.SnapshotSavedForTest; Assert.True(File.Exists(first.SnapshotPath));
-        var logger = new RecordingLogger(); var reloaded = (await Cache(logger).GetAsync())!; Assert.Contains(logger.Messages, m => m.Contains("from its snapshot")); Assert.Equal(Describe(loaded), Describe(reloaded));
+        Write((1, 2, 0.5f), (1, 3, 0.25f), (900_000, 2, 1.5f), (4, 5, 0.125f));
+        var first = Cache();
+        var loaded = (await first.GetAsync())!;
+        await first.SnapshotSavedForTest;
+        True(File.Exists(first.SnapshotPath));
+        var logger = new RecordingLogger<CoReadCache>();
+        var reloaded = (await Cache(logger).GetAsync())!;
+        Contains(logger.Messages, m => m.Contains("from its snapshot"));
+        Equal(Describe(loaded), Describe(reloaded));
     }
     [Fact] public async Task A_replaced_artifact_is_read_instead_of_the_old_snapshot() {
-        Write((1, 2, 0.5f)); var first = Cache(); await first.GetAsync(); await first.SnapshotSavedForTest; Write((7, 8, 0.75f), (7, 9, 0.5f)); var second = Cache(); var reloaded = (await second.GetAsync())!;
-        await second.SnapshotSavedForTest; Assert.True(reloaded.TryGetNode(9, out _)); Assert.False(reloaded.TryGetNode(1, out _));
+        Write((1, 2, 0.5f));
+        var first = Cache();
+        await first.GetAsync();
+        await first.SnapshotSavedForTest;
+        Write((7, 8, 0.75f), (7, 9, 0.5f));
+        var second = Cache();
+        var reloaded = (await second.GetAsync())!;
+        await second.SnapshotSavedForTest;
+        True(reloaded.TryGetNode(9, out _));
+        False(reloaded.TryGetNode(1, out _));
     }
     [Fact] public void NativeLongIntMap_handles_edge_keys_and_growth() {
         using var map = new Maki.Metadata.Catalogue.NativeLongIntMap(expectedItems: 4);
         long[] keys = [0, -1, long.MinValue, long.MaxValue, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 42, -9999999999L];
-        for (var i = 0; i < keys.Length; i++) { var id = map.GetOrAddDense(keys[i], out var added); Assert.True(added); Assert.Equal(i, id); }
-        Assert.Equal(keys.Length, map.Count);
-        for (var i = 0; i < keys.Length; i++) { var id = map.GetOrAddDense(keys[i], out var added); Assert.False(added); Assert.Equal(i, id); }
+        for (var i = 0; i < keys.Length; i++) { var id = map.GetOrAddDense(keys[i], out var added); True(added); Equal(i, id); }
+        Equal(keys.Length, map.Count);
+        for (var i = 0; i < keys.Length; i++) { var id = map.GetOrAddDense(keys[i], out var added); False(added); Equal(i, id); }
     }
     [Fact] public async Task Cold_sqlite_streamed_load_matches_in_memory_build_with_filters_and_repeated_sources() {
-        SqliteConnection.ClearAllPools(); File.Delete(DbPath);
+        SqliteConnection.ClearAllPools();
+        File.Delete(DbPath);
         using (var conn = new SqliteConnection($"Data Source={DbPath};Pooling=False")) {
             conn.Open();
             using var cmd = conn.CreateCommand();
@@ -71,12 +89,17 @@ public class CoReadSnapshotTests : IDisposable {
             cmd.ExecuteNonQuery();
         }
         var expectedPairs = new (long A, long B, float Weight)[] { (5, 20, 1.25f), (10, 20, 0.5f), (10, 30, 0.25f), (900000, 30, 0.75f), };
-        var expected = PairGraphBuilder.Build(() => expectedPairs, DateTime.Parse("2026-10-01T00:00:00Z", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind)); var cache = Cache();
-        var loaded = (await cache.GetAsync())!; Assert.True(loaded.IsMapped); Assert.Equal(Describe(expected), Describe(loaded));
+        var expected = PairGraphBuilder.Build(() => expectedPairs, DateTime.Parse("2026-10-01T00:00:00Z", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind));
+        var cache = Cache();
+        var loaded = (await cache.GetAsync())!;
+        True(loaded.IsMapped);
+        Equal(Describe(expected), Describe(loaded));
     }
     [Fact] public async Task Oversized_meta_hints_are_clamped_before_native_allocation() {
-        Assert.Equal(2048, Maki.Metadata.Catalogue.NativeLongIntMap.ClampInitialHint(100_000_000, 4096, 1 << 21, 16_384)); Assert.Equal(16, Maki.Metadata.Catalogue.NativeLongIntMap.ClampInitialHint(100_000_000, 4096, 1 << 21, 64));
-        SqliteConnection.ClearAllPools(); File.Delete(DbPath);
+        Equal(2048, Maki.Metadata.Catalogue.NativeLongIntMap.ClampInitialHint(100_000_000, 4096, 1 << 21, 16_384));
+        Equal(16, Maki.Metadata.Catalogue.NativeLongIntMap.ClampInitialHint(100_000_000, 4096, 1 << 21, 64));
+        SqliteConnection.ClearAllPools();
+        File.Delete(DbPath);
         using (var conn = new SqliteConnection($"Data Source={DbPath};Pooling=False")) {
             conn.Open();
             using var cmd = conn.CreateCommand();
@@ -89,16 +112,22 @@ public class CoReadSnapshotTests : IDisposable {
                 """;
             cmd.ExecuteNonQuery();
         }
-        var loaded = (await Cache().GetAsync())!; Assert.True(loaded.IsMapped); Assert.Equal(3, loaded.Count);
+        var loaded = (await Cache().GetAsync())!;
+        True(loaded.IsMapped);
+        Equal(3, loaded.Count);
     }
     [Fact] public async Task Invalidate_and_swap_delete_the_snapshot() {
-        Write((1, 2, 0.5f)); var cache = Cache(); await cache.GetAsync(); await cache.SnapshotSavedForTest; cache.Invalidate(); Assert.False(File.Exists(cache.SnapshotPath)); await cache.GetAsync(); await cache.SnapshotSavedForTest;
-        var staged = Path.Combine(_dir, "staged.db"); File.Copy(DbPath, staged); await cache.SwapDatabaseAsync(staged); Assert.False(File.Exists(cache.SnapshotPath));
-    }
-    private sealed class RecordingLogger : ILogger<CoReadCache> {
-        public System.Collections.Concurrent.ConcurrentQueue<string> Messages { get; } = new();
-        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
-        public bool IsEnabled(LogLevel logLevel) => true;
-        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) => Messages.Enqueue(formatter(state, exception));
+        Write((1, 2, 0.5f));
+        var cache = Cache();
+        await cache.GetAsync();
+        await cache.SnapshotSavedForTest;
+        cache.Invalidate();
+        False(File.Exists(cache.SnapshotPath));
+        await cache.GetAsync();
+        await cache.SnapshotSavedForTest;
+        var staged = Combine(_dir, "staged.db");
+        File.Copy(DbPath, staged);
+        await cache.SwapDatabaseAsync(staged);
+        False(File.Exists(cache.SnapshotPath));
     }
 }

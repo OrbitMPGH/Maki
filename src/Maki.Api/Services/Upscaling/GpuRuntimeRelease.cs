@@ -9,7 +9,6 @@ public sealed record GpuRuntimeRelease(string Version, string ComputeRuntime, st
     public long TotalBytes => Packages.Sum(p => p.Size);
 }
 
-// Resolves Intel's latest compute-runtime + graphics-compiler GitHub releases and verifies SHA-256 sums.
 internal static partial class GpuRuntimeReleases {
     public const string IntelSums = "intel";
     public const string GitHubDigest = "githubDigest";
@@ -18,14 +17,14 @@ internal static partial class GpuRuntimeReleases {
     internal const string ComputeRuntimeDownloads = "https://github.com/intel/compute-runtime/releases/download/";
     internal const string CompilerDownloads = "https://github.com/intel/intel-graphics-compiler/releases/download/";
     internal static readonly string[] DownloadHosts = ["github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"];
-    internal sealed record Asset(string Name, long Size, string Url, string? Digest);
-    internal sealed record Release(string Tag, string Body, IReadOnlyList<Asset> Assets);
+    internal record Asset(string Name, long Size, string Url, string? Digest);
+    internal record Release(string Tag, string Body, IReadOnlyList<Asset> Assets);
     [GeneratedRegex(@"^intel-opencl-icd_(?<v>[0-9][0-9A-Za-z.+~-]*)_amd64\.deb$")] private static partial Regex OpenClIcdName();
     [GeneratedRegex(@"^libigdgmm[0-9]+_[0-9][0-9A-Za-z.+~-]*_amd64\.deb$")] private static partial Regex GmmName();
     [GeneratedRegex(@"^intel-igc-core-[0-9]+_(?<v>[0-9][0-9A-Za-z.+~-]*)_amd64\.deb$")] private static partial Regex IgcCoreName();
     [GeneratedRegex(@"^intel-igc-opencl-[0-9]+_[0-9][0-9A-Za-z.+~-]*_amd64\.deb$")] private static partial Regex IgcOpenClName();
     [GeneratedRegex(@"^ww[0-9]+\.sum$")] private static partial Regex SumsName();
-    [GeneratedRegex(@"^\s*(?<sha>[0-9a-fA-F]{64})\s+\*?(?<name>\S+)\s*$", RegexOptions.Multiline)] private static partial Regex SumLine();
+    [GeneratedRegex(@"^\s*(?<sha>[0-9a-fA-F]{64})\s+\*?(?<name>\S+)\s*$", Multiline)] private static partial Regex SumLine();
     [GeneratedRegex(@"(?:github\.com/intel/intel-graphics-compiler/releases/(?:download|tag)/|intel/intel-graphics-compiler@)(?<tag>v?[0-9][0-9A-Za-z.+_-]*[0-9A-Za-z])")] private static partial Regex CompilerTagRef();
     [GeneratedRegex(@"^[0-9][0-9A-Za-z.+_-]*$")] private static partial Regex SafeVersion();
     public static GpuRuntimePackageKind? KindOf(string fileName) =>
@@ -34,19 +33,19 @@ internal static partial class GpuRuntimeReleases {
         : IgcCoreName().IsMatch(fileName) ? GpuRuntimePackageKind.IgcCore
         : IgcOpenClName().IsMatch(fileName) ? GpuRuntimePackageKind.IgcOpenCl : null;
     public static bool IsSafeVersion(string version) =>
-        version.Length <= 100 && SafeVersion().IsMatch(version) && !version.Contains("..", StringComparison.Ordinal);
+        version.Length <= 100 && SafeVersion().IsMatch(version) && !version.Contains("..", Ordinal);
     public static string VersionOf(string computeRuntime, string compiler) => $"{computeRuntime}-igc{compiler}";
     internal static string DownloadsFor(GpuRuntimePackageKind kind) =>
         kind is GpuRuntimePackageKind.IgcCore or GpuRuntimePackageKind.IgcOpenCl ? CompilerDownloads : ComputeRuntimeDownloads;
     public static Dictionary<string, string> ParseSums(string text) {
-        var sums = new Dictionary<string, string>(StringComparer.Ordinal);
+        var sums = new Dictionary<string, string>(Ord);
         foreach (Match match in SumLine().Matches(text))
             sums[match.Groups["name"].Value] = match.Groups["sha"].Value.ToLowerInvariant();
         return sums;
     }
 
     public static string? CompilerTag(string body) {
-        var tags = CompilerTagRef().Matches(body).Select(m => m.Groups["tag"].Value).Distinct(StringComparer.Ordinal).ToList();
+        var tags = CompilerTagRef().Matches(body).Select(m => m.Groups["tag"].Value).Distinct(Ord).ToList();
         return tags.Count == 1 ? tags[0] : null;
     }
 
@@ -64,8 +63,8 @@ internal static partial class GpuRuntimeReleases {
                 assets.Add(new Asset(name, size, url, digest));
             }
         return new Release(
-            root.TryGetProperty("tag_name", out var tag) ? tag.GetString() ?? string.Empty : string.Empty,
-            root.TryGetProperty("body", out var body) && body.ValueKind == JsonValueKind.String ? body.GetString() ?? string.Empty : string.Empty,
+            root.TryGetProperty("tag_name", out var tag) ? tag.GetString() ?? "" : "",
+            root.TryGetProperty("body", out var body) && body.ValueKind == JsonValueKind.String ? body.GetString() ?? "" : "",
             assets);
     }
 
@@ -81,13 +80,13 @@ internal static partial class GpuRuntimeReleases {
         [Package(GpuRuntimePackageKind.OpenClIcd, computeRuntime, crSums, ComputeRuntimeDownloads), Package(GpuRuntimePackageKind.Gmm, computeRuntime, crSums, ComputeRuntimeDownloads), Package(GpuRuntimePackageKind.IgcCore, compiler, igcSums, CompilerDownloads), Package(GpuRuntimePackageKind.IgcOpenCl, compiler, igcSums, CompilerDownloads)]);
     }
 
-    private static GpuRuntimePackage Package(GpuRuntimePackageKind kind, Release release, Dictionary<string, string> sums, string downloads) {
+    static GpuRuntimePackage Package(GpuRuntimePackageKind kind, Release release, Dictionary<string, string> sums, string downloads) {
         var matches = release.Assets.Where(a => KindOf(a.Name) == kind).ToList();
         if (matches.Count != 1) throw Unavailable($"Release {release.Tag} has {matches.Count} {kind} packages.");
         var asset = matches[0];
         if (!IsDownloadUrl(asset.Url, downloads) || asset.Size <= 0)
             throw Unavailable($"Release {release.Tag} lists {asset.Name} at an unexpected address.");
-        var digest = asset.Digest is { } d && d.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase) && d.Length == 71
+        var digest = asset.Digest is { } d && d.StartsWith("sha256:", OrdinalIgnoreCase) && d.Length == 71
             ? d[7..].ToLowerInvariant()
             : null;
         if (sums.TryGetValue(asset.Name, out var sha)) {
@@ -104,12 +103,12 @@ internal static partial class GpuRuntimeReleases {
         var cr = OpenClIcdName().Match(openClIcd);
         var igc = IgcCoreName().Match(igcCore);
         if (!cr.Success || !igc.Success) return null;
-        // Strip Debian revision (-0) and build number (+23453) that are absent from release tags.
+
         var crVersion = cr.Groups["v"].Value;
         var dash = crVersion.LastIndexOf('-');
         if (dash > 0) crVersion = crVersion[..dash];
         var igcVersion = igc.Groups["v"].Value;
-        var plus = igcVersion.IndexOf('+', StringComparison.Ordinal);
+        var plus = igcVersion.IndexOf('+', Ordinal);
         if (plus > 0) igcVersion = igcVersion[..plus];
         var version = VersionOf(crVersion, igcVersion);
         return IsSafeVersion(version) ? version : null;
@@ -131,7 +130,7 @@ internal static partial class GpuRuntimeReleases {
         return Build(computeRuntime, string.Join('\n', sums), compiler);
     }
 
-    private static async Task<string> GetApiAsync(HttpClient client, string url, Func<DateTimeOffset> now, CancellationToken ct) {
+    static async Task<string> GetApiAsync(HttpClient client, string url, Func<DateTimeOffset> now, CancellationToken ct) {
         using var request = new HttpRequestMessage(HttpMethod.Get, url);
         request.Headers.Accept.ParseAdd("application/vnd.github+json");
         request.Headers.Add("X-GitHub-Api-Version", "2022-11-28");
@@ -157,17 +156,17 @@ internal static partial class GpuRuntimeReleases {
     internal static bool IsDownloadUrl(string? url, string downloads) {
         if (url is null || !Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps || !uri.IsDefaultPort
             || uri.UserInfo.Length > 0 || uri.Query.Length > 0 || uri.Fragment.Length > 0
-            || !string.Equals(uri.Host, "github.com", StringComparison.OrdinalIgnoreCase))
+            || !EqI(uri.Host, "github.com"))
             return false;
         var prefix = new Uri(downloads).AbsolutePath;
-        if (!uri.AbsolutePath.StartsWith(prefix, StringComparison.Ordinal)) return false;
+        if (!uri.AbsolutePath.StartsWith(prefix, Ordinal)) return false;
         var parts = Uri.UnescapeDataString(uri.AbsolutePath[prefix.Length..]).Split('/');
         return parts.Length == 2 && parts.All(p => p.Length > 0 && p != "." && p != ".." && !p.Contains('\\'));
     }
 
     internal static void CheckLanding(HttpResponseMessage response, string url) {
         if (response.RequestMessage?.RequestUri is { } landed
-            && (landed.Scheme != Uri.UriSchemeHttps || !DownloadHosts.Contains(landed.Host, StringComparer.OrdinalIgnoreCase)))
+            && (landed.Scheme != Uri.UriSchemeHttps || !DownloadHosts.Contains(landed.Host, OrdIgnoreCase)))
             throw new GpuRuntimeException(GpuRuntime.DownloadFailed, $"{url} was redirected to {landed.Host}, which is not GitHub's.");
     }
 
@@ -185,18 +184,18 @@ internal static partial class GpuRuntimeReleases {
         var cr = CompareNumbers(x.ComputeRuntime, y.ComputeRuntime);
         return cr != 0 ? cr : CompareNumbers(x.Compiler, y.Compiler);
         static (long[] ComputeRuntime, long[] Compiler)? Split(string version) {
-            var dash = version.IndexOf("-igc", StringComparison.Ordinal);
+            var dash = version.IndexOf("-igc", Ordinal);
             return dash > 0 && Numbers(version[..dash]) is { } cr && Numbers(version[(dash + 4)..]) is { } igc ? (cr, igc) : null;
         }
         static long[]? Numbers(string text) {
             var parts = text.Split('.');
             var numbers = new long[parts.Length];
             for (var i = 0; i < parts.Length; i++)
-                if (!long.TryParse(parts[i], NumberStyles.None, CultureInfo.InvariantCulture, out numbers[i])) return null;
+                if (!long.TryParse(parts[i], NumberStyles.None, Inv, out numbers[i])) return null;
             return numbers;
         }
         static int CompareNumbers(long[] a, long[] b) {
-            for (var i = 0; i < Math.Max(a.Length, b.Length); i++) {
+            for (var i = 0; i < Max(a.Length, b.Length); i++) {
                 var c = (i < a.Length ? a[i] : -1).CompareTo(i < b.Length ? b[i] : -1);
                 if (c != 0) return c;
             }
@@ -204,5 +203,5 @@ internal static partial class GpuRuntimeReleases {
         }
     }
 
-    private static GpuRuntimeException Unavailable(string message) => new(GpuRuntime.ReleaseUnavailable, message);
+    static GpuRuntimeException Unavailable(string message) => new(GpuRuntime.ReleaseUnavailable, message);
 }

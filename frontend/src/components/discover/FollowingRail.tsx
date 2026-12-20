@@ -1,23 +1,24 @@
+import { DefBtn } from '@/components/ui/Text'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Anchor, Button, Group } from '@mantine/core'
-import { IconBell, IconChevronRight, IconSettings } from '../../lib/icons'
+import { IconBell, IconChevronRight, IconSettings } from '@/lib/icons'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
-import { useDiscoverFeed, type CatalogueCredit, type DiscoverRail, type RecommendationItem } from '../../api/hooks'
+import { useDiscoverFeed, type CatalogueCredit, type DiscoverRail, type RecommendationItem } from '@/api/hooks'
 import {
   FOLLOWING_RAIL_KEY, FOLLOWING_RAIL_MONTHS, followingFeedRequest, sameCredit, useFollowedCreators, useSaveFollowedCreators,
-} from '../../api/following'
+} from '@/api/following'
 import { CREDIT_ROLE_LABELS } from '../CreditPicker'
 import { DiscoverRailRow, type OpenItem } from '../ui/DiscoverRail'
-import { sectionSource } from '../../api/shortlist'
+import { sectionSource } from '@/api/shortlist'
 import { EmptyState } from '../ui/EmptyState'
 import { ListError, listState } from '../ui/ListState'
-import { isOfflineUnavailable } from '../../api/client'
+import { isOfflineUnavailable } from '@/api/client'
 import { MODAL_SIZE } from '../ui/modalSizes'
 import { RailSkeleton } from '../ui/RailSkeleton'
 import { SectionHeader } from '../ui/SectionHeader'
 import { TagChip } from '../ui/TagChip'
-import { useLabel } from '../../i18n-context'
+import { useLabel } from '@/i18n-context'
 import { FormModal } from '../FormModal'
 
 const FOLLOWS_NOBODY_KEY = 'maki.following.none'
@@ -70,8 +71,8 @@ export function FollowingRail({ enabled, limit, seriesIdFor, onOpen, onShowMore 
             icon={IconBell} title={title} count={items?.length}
             action={
               <Group gap={4} wrap="nowrap">
-                <Button variant="subtle" size="xs" leftSection={<IconSettings size={16} />} onClick={() => setManaging(true)}><Trans>Manage</Trans></Button>
-                <Button variant="subtle" size="xs" rightSection={<IconChevronRight size={16} />} onClick={() => onShowMore(expanded)}><Trans>Show more</Trans></Button>
+                <Button variant="subtle" size="xs" leftSection={<IconSettings />} onClick={() => setManaging(true)}><Trans>Manage</Trans></Button>
+                <Button variant="subtle" size="xs" rightSection={<IconChevronRight />} onClick={() => onShowMore(expanded)}><Trans>Show more</Trans></Button>
               </Group>
             }
           />
@@ -90,7 +91,7 @@ function FollowingManager({ opened, creators, onClose }:  { opened: boolean; cre
   const renderLabel = useLabel()
   const save = useSaveFollowedCreators()
   return (
-    <FormModal opened={opened} onClose={onClose} size={MODAL_SIZE.default} title={t`Creators you follow`} gap={false} status={creators.length > 0 && <Plural value={creators.length} one="# creator" other="# creators" />} actions={<Button variant="default" onClick={onClose}><Trans>Close</Trans></Button>}>
+    <FormModal opened={opened} onClose={onClose} size={MODAL_SIZE.default} title={t`Creators you follow`} gap={false} status={creators.length > 0 && <Plural value={creators.length} one="# creator" other="# creators" />} actions={<DefBtn onClick={onClose}><Trans>Close</Trans></DefBtn>}>
       {creators.length === 0 ? (<EmptyState compact mood="asleep" title={t`No creators followed`} description={<Trans>Follow one from a creator page.</Trans>} />) : (
         <div className="modal-list">
           {creators.map((c) => {

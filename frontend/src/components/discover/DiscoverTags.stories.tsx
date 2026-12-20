@@ -1,6 +1,5 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { detailFor } from '../../../.storybook/mocks/discover'
-import { textPlay, withMaxWidth } from '../../../.storybook/storyHelpers'
+import { detailFor } from '@sb/mocks/discover'
+import { textPlay, withMaxWidth, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { DiscoverTags } from './DiscoverTags'
 
 const meta = { component: DiscoverTags, tags: ['ai-generated'], args: { tags: detailFor('30000').tags }, decorators: [withMaxWidth(640)], parameters: { layout: 'padded' } } satisfies Meta<typeof DiscoverTags>

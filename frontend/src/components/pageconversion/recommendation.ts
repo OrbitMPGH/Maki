@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import { msg } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
-import { colourTargetOf, sameTarget, type PageConversionSettings, type PageTarget } from '../../api/pageConversion'
-import { jpegXlSupported, jpegXlSupportedNow } from '../../lib/enhance/jpegXl'
+import { colourTargetOf, sameTarget, type PageConversionSettings, type PageTarget } from '@/api/pageConversion'
+import { jpegXlSupported, jpegXlSupportedNow } from '@/lib/enhance/jpegXl'
 
 export type ReadingPlace = 'maki' | 'apps' | 'ereaders'
 export const READING_PLACES: readonly ReadingPlace[] = ['maki', 'apps', 'ereaders']

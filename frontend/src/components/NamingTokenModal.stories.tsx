@@ -1,7 +1,5 @@
 import { useState } from 'react'
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn } from 'storybook/test'
-import { bodyOf, clickText, dialogOf, seeRole, seeText } from '../../.storybook/storyHelpers'
+import { bodyOf, clickText, dialogOf, expect, fn, seeRole, seeText, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { NamingTokenModal } from './NamingTokenModal'
 
 const meta = {

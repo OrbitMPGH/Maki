@@ -2,7 +2,6 @@ using System.Diagnostics;
 
 namespace Maki.Desktop;
 
-// Runs Maki.Api as a windowless child; closing its stdin signals clean shutdown (DesktopParentWatcher).
 internal sealed class ServerProcess {
     public const int RestartExitCode = 10;
     public const int ApplyUpdateExitCode = 11;

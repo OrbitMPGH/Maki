@@ -4,8 +4,8 @@ using System.Diagnostics.CodeAnalysis;
 namespace Maki.Metadata.Embedding;
 
 internal sealed class NameMap : IReadOnlyDictionary<string, int> {
-    private readonly TextBlob _names;
-    private readonly Column<int> _order;
+    readonly TextBlob _names;
+    readonly Column<int> _order;
     public NameMap(IReadOnlyList<string> namesById) {
         _names = new TextBlob(namesById);
         var order = new int[namesById.Count];
@@ -15,12 +15,12 @@ internal sealed class NameMap : IReadOnlyDictionary<string, int> {
         _order = order;
     }
 
-    private static int Order(ReadOnlySpan<char> name, int id, ReadOnlySpan<char> otherName, int otherId) {
-        var cmp = name.CompareTo(otherName, StringComparison.OrdinalIgnoreCase);
+    static int Order(ReadOnlySpan<char> name, int id, ReadOnlySpan<char> otherName, int otherId) {
+        var cmp = name.CompareTo(otherName, OrdinalIgnoreCase);
         return cmp != 0 ? cmp : id.CompareTo(otherId);
     }
 
-    private NameMap(TextBlob names, Column<int> order) {
+    NameMap(TextBlob names, Column<int> order) {
         _names = names;
         _order = order;
     }
@@ -41,7 +41,7 @@ internal sealed class NameMap : IReadOnlyDictionary<string, int> {
         using var orderBuf = NativeBuffer.Alloc((long)count * sizeof(int));
         var order = orderBuf.AsSpan<int>(count);
         for (var i = 0; i < count; i++) order[i] = i;
-        // The concrete types skip an interface call per comparison; the order is the same.
+
         if (namesById is string[] arr) order.Sort((a, b) => Order(arr[a], a, arr[b], b));
         else if (namesById is PagedList<string> paged) order.Sort((a, b) => Order(paged[a], a, paged[b], b));
         else order.Sort((a, b) => Order(namesById[a], a, namesById[b], b));
@@ -72,7 +72,7 @@ internal sealed class NameMap : IReadOnlyDictionary<string, int> {
         var high = _order.Length - 1;
         while (low <= high) {
             var mid = low + ((high - low) >> 1);
-            var order = _names[_order[mid]].CompareTo(key, StringComparison.OrdinalIgnoreCase);
+            var order = _names[_order[mid]].CompareTo(key, OrdinalIgnoreCase);
             if (order == 0) {
                 value = _order[mid];
                 return true;

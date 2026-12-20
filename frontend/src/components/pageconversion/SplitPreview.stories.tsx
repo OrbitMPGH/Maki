@@ -1,8 +1,6 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor } from 'storybook/test'
-import { emptyApi, getFail, getHang } from '../../../.storybook/mocks/api'
-import { settingsMsw } from '../../../.storybook/mocks/settings'
-import { noText, seeText, textPlay } from '../../../.storybook/storyHelpers'
+import { emptyApi, getFail, getHang } from '@sb/mocks/api'
+import { settingsMsw } from '@sb/mocks/settings'
+import { expect, noText, seeText, textPlay, wf, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { SplitPreview } from './SplitPreview'
 
 const meta = { component: SplitPreview, tags: ['ai-generated'], parameters: { msw: settingsMsw() }, args: { height: 5000 } } satisfies Meta<typeof SplitPreview>
@@ -12,7 +10,7 @@ const mswOf = (...h: Parameters<typeof settingsMsw>) => ({ msw: settingsMsw(...h
 export const CutsInTheGutters: Story = {
   play: async ({ canvas }) => {
     await seeText(canvas, 'Tower of the Long Night', /Ch\.41, page 4, 15,?200 px tall/, 'Becomes 4 pages. Each dashed line is a cut.')
-    await waitFor(() => expect(canvas.getAllByTestId('split-cut')).toHaveLength(3))
+    await wf(() => expect(canvas.getAllByTestId('split-cut')).toHaveLength(3))
     await expect(await canvas.findByRole('img', { name: 'Tallest page' })).toBeInTheDocument()
   },
 }
@@ -24,7 +22,7 @@ export const CutsBelowTheFold: Story = {
     scrollTo(1000)
     await seeText(canvas, '2 more cuts below')
     scrollTo(strip.scrollHeight)
-    await waitFor(() => expect(canvas.getByText(/more cuts? below/)).not.toBeVisible())
+    await wf(() => expect(canvas.getByText(/more cuts? below/)).not.toBeVisible())
   },
 }
 export const OneCutAtTheMaximum: Story = { args: { height: 13000 }, play: textPlay('Becomes 2 pages. Each dashed line is a cut.') }

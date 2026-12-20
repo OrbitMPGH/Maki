@@ -1,7 +1,6 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { daysAgo } from '../../../.storybook/mocks/api'
-import { heatmapDays } from '../../../.storybook/mocks/insights'
-import { noText, seeRole, seeText, textPlay } from '../../../.storybook/storyHelpers'
+import { daysAgo } from '@sb/mocks/api'
+import { heatmapDays } from '@sb/mocks/insights'
+import { noText, seeRole, seeText, textPlay, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { ReadingHeatmap } from './ReadingHeatmap'
 
 const meta = { component: ReadingHeatmap, tags: ['ai-generated'], parameters: { layout: 'padded' }, args: { days: heatmapDays } } satisfies Meta<typeof ReadingHeatmap>

@@ -10,9 +10,9 @@ public class CreditParsingTests {
         new string('[', 70) + new string(']', 70),
     ];
     [Theory] [MemberData(nameof(Inputs))]
-    public void Names_match_the_document_parser(string? json) => Assert.Equal(ReferenceNames(json), CreditIndex.ParseNames(json));
+    public void Names_match_the_document_parser(string? json) => Equal(ReferenceNames(json), CreditIndex.ParseNames(json));
     [Theory] [MemberData(nameof(Inputs))]
-    public void Publishers_match_the_document_parser(string? json) => Assert.Equal(ReferencePublishers(json), CreditIndex.ParsePublisherNames(json));
+    public void Publishers_match_the_document_parser(string? json) => Equal(ReferencePublishers(json), CreditIndex.ParsePublisherNames(json));
     private static List<string> ReferenceNames(string? json) {
         var names = new List<string>();
         if (string.IsNullOrWhiteSpace(json)) { return names; }

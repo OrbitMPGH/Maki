@@ -1,8 +1,8 @@
 namespace Maki.Api.Services;
 
 public class HealthMatchService(MakiDbContext db) {
-    private static readonly StringComparison Compare =
-        OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+    static readonly StringComparison Compare =
+        OperatingSystem.IsWindows() ? OrdinalIgnoreCase : Ordinal;
     public record MatchChapter(int Id, decimal? Number, string? Title, bool HasFile);
     public record MatchCounterpart(
         int ChapterFileId, string RelativePath, long Size, string SourceName, int? HealthFileId, string? Version, string? Status,
@@ -27,7 +27,7 @@ public class HealthMatchService(MakiDbContext db) {
             : parsed.IsVolume
                 ? chapters.Where(c => c.Volume != null && c.Volume >= parsed.Volume && c.Volume <= (parsed.VolumeEnd ?? parsed.Volume)).ToList()
                 : [];
-        var counterparts = new List<MatchCounterpart>();
+        List<MatchCounterpart> counterparts = [];
         foreach (var chapterFileId in matched.Where(c => c.ChapterFileId != null).Select(c => c.ChapterFileId!.Value).Distinct()) {
             var record = await db.ChapterFiles.FindAsync([chapterFileId], ct);
             if (record == null) continue;
@@ -98,7 +98,7 @@ public class HealthMatchService(MakiDbContext db) {
         folderName.Length > 0 && relativePath.Length > folderName.Length &&
         relativePath.StartsWith(folderName, Compare) &&
         (relativePath[folderName.Length] == Path.DirectorySeparatorChar || relativePath[folderName.Length] == '/');
-    private static (string Kind, decimal? Number, int? VolumeEnd) Label(ParsedReleaseFile parsed) =>
+    static (string Kind, decimal? Number, int? VolumeEnd) Label(ParsedReleaseFile parsed) =>
         parsed.IsChapter ? ("chapter", parsed.Number, null)
         : parsed.IsVolume ? parsed.VolumeEnd is { } end ? ("volumes", parsed.Volume, end) : ("volume", parsed.Volume, null)
         : ("unrecognized", null, null);

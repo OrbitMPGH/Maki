@@ -11,38 +11,35 @@ public static class ArchiveHealthAnalyzer {
     public const long MaxEntryBytes = 128L * 1024 * 1024;
     public const long MaxInFlightBytes = 24L * 1024 * 1024;
     internal const int StreamingEntryThresholdBytes = 2 * 1024 * 1024;
-    private const int StreamingChunkBytes = 64 * 1024;
+    const int StreamingChunkBytes = 64 * 1024;
     public const long MaxExpandedBytes = 4L * 1024 * 1024 * 1024;
     public const long MaxPixels = 40_000_000;
-    public static int DefaultWorkers => Math.Clamp(Environment.ProcessorCount / 2, 2, 8);
+    public static int DefaultWorkers => Clamp(Environment.ProcessorCount / 2, 2, 8);
     public static async Task<ArchiveAnalysis> AnalyzeAsync(string path, CancellationToken ct = default, int? workers = null, string? knownHash = null, bool verify = false) {
-        var budget = workers is > 0 ? Math.Min(workers.Value, 32) : DefaultWorkers;
+        var budget = workers is > 0 ? Min(workers.Value, 32) : DefaultWorkers;
         ct.ThrowIfCancellationRequested();
         var result = new ArchiveAnalysis("complete", null, [], [], verify);
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        deadline.CancelAfter(TimeSpan.FromMinutes(5));
+        deadline.CancelAfter(Mins(5));
         var token = deadline.Token;
         try {
-            // ZipArchive only performs synchronous reads, and so does the hash; omitting
-            // FileOptions.Asynchronous avoids Windows overlapped-wait overhead on each sequential read.
+
             await using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 65536, FileOptions.SequentialScan);
             if (verify) result = result with { Hash = knownHash ?? HashFile(file, token) };
             if (file.Length == 0) return result with { Problems = [new("empty", "error", "health.finding.empty")] };
             file.Position = 0;
             if (ComicFile.IsPdf(path)) return await AnalyzePdfAsync(path, result, verify, token);
-            // Constructing this reads the central directory and nothing else, which is the whole
-            // index layer. An archive that is not a zip throws here and is reported as corrupt.
+
             using var archive = new ZipArchive(file, ZipArchiveMode.Read, true);
             if (archive.Entries.Count > 10000 || archive.Entries.Sum(e => (double)e.Length) > MaxExpandedBytes)
                 return Partial(result, "health.finding.analysisLimits");
             var names = CbzReader.PageNames(archive);
             if (names.Count == 0) result.Problems.Add(new("noPages", "error", "health.finding.noPages"));
             if (names.Count > MaxPages) return Partial(result, "health.finding.pageLimit");
-            if (names.Distinct(StringComparer.OrdinalIgnoreCase).Count() != names.Count)
+            if (names.Distinct(OrdIgnoreCase).Count() != names.Count)
                 result.Problems.Add(new("ambiguousNames", "error", "health.finding.ambiguousNames"));
             if (!verify) {
-                // Names and order, taken at the directory's word. Dimensions and hashes are things
-                // only the bytes can answer.
+
                 foreach (var entry in archive.Entries.Where(e => CbzReader.IsImage(e.FullName)))
                     result.Pages.Add(new(entry.FullName, null, 0, 0));
                 result.Pages.Sort((a, b) => NaturalFileNameComparer.Instance.Compare(a.Name, b.Name));
@@ -55,14 +52,12 @@ public static class ArchiveHealthAnalyzer {
             string? stopped = null;
             long expanded = 0;
             var largestPooledEntry = archive.Entries.Where(e => CbzReader.IsImage(e.FullName) && !ShouldStreamLargeEntry(e))
-                .Aggregate(0L, (max, e) => Math.Max(max, e.Length));
-            var affordable = largestPooledEntry > 0 ? (int)Math.Min(budget, Math.Max(1, MaxInFlightBytes / largestPooledEntry)) : budget;
+                .Aggregate(0L, (max, e) => Max(max, e.Length));
+            var affordable = largestPooledEntry > 0 ? (int)Min(budget, Max(1, MaxInFlightBytes / largestPooledEntry)) : budget;
             using var bufferPool = new NativeEntryPool(MaxInFlightBytes);
             using var streamedHasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
             var streamScratch = ArrayPool<byte>.Shared.Rent(StreamingChunkBytes);
-            // ZipArchive is not thread-safe, so reads stay sequential inside this iterator while
-            // workers hash and parse headers in parallel; large non-container entries stream in 64 KB
-            // chunks and fall back sequentially only when their header exceeds 64 KB.
+
             IEnumerable<QueuedEntry> Entries() {
                 foreach (var entry in archive.Entries) {
                     token.ThrowIfCancellationRequested();
@@ -95,9 +90,7 @@ public static class ArchiveHealthAnalyzer {
                             filled = stream.ReadAtLeast(span, length, throwOnEndOfStream: false);
                             overrun = stream.ReadByte() != -1;
                         }
-                        // Sizing the buffer from the index means trusting it, so check the trust rather
-                        // than assume it: an entry that does not hold what the directory claims is a
-                        // damaged archive, and saying so beats failing the read.
+
                         if (filled != length || overrun) {
                             problems.Add(new("corrupt", "error", "health.finding.entrySizeMismatch", Params(new { entry = entry.FullName })));
                             continue;
@@ -142,14 +135,10 @@ public static class ArchiveHealthAnalyzer {
                                 if ((long)info.Width * info.Height > MaxPixels) incomplete.Add("health.finding.pixelLimit");
                                 fingerprints.Add(new(name, rawHash, info.Width, info.Height));
                             }
-                            // A malformed header surfaces as more than the two documented types (BMP throws
-                            // NotSupportedException, JPEG and PNG can throw NullReference or range errors),
-                            // and none of them should abort the whole archive's analysis.
+
                             catch (Exception ex) when (ex is not (OperationCanceledException or OutOfMemoryException)) {
-                                // libheif does not cover every AVIF a browser shows, so an unreadable one
-                                // says more about the decoder than about the file; so does a JPEG XL page on
-                                // an install without libjxl.
-                                if (Path.GetExtension(name).Equals(".avif", StringComparison.OrdinalIgnoreCase) ||
+
+                                if (Path.GetExtension(name).Equals(".avif", OrdinalIgnoreCase) ||
                                     (!JpegXl.IsAvailable && JpegXl.HasSignature(bytes)))
                                     incomplete.Add("health.finding.unsupportedDecoder");
                                 else problems.Add(new("damagedImage", "error", "health.finding.cannotRead", Params(new { name })));
@@ -169,17 +158,13 @@ public static class ArchiveHealthAnalyzer {
             foreach (var key in incomplete.Distinct()) result = Partial(result, key);
             if (stopped != null) return Partial(result, stopped);
         } catch (FileNotFoundException) { result.Problems.Add(new("missing", "error", "health.finding.missing")); } catch (DirectoryNotFoundException) { result.Problems.Add(new("missing", "error", "health.finding.missing")); } catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return Partial(result, "health.finding.timeLimit"); } catch (InvalidDataException) { result.Problems.Add(new("corrupt", "error", "health.finding.corrupt")); } catch (IOException) { return Partial(result, "health.finding.unreadable"); } catch (UnauthorizedAccessException) { return Partial(result, "health.finding.accessDenied"); } finally {
-            // A verify reads the whole archive - SHA256 over the file, then every entry - and a
-            // scan walks the entire library doing it. Leaving all of that in the page cache is what
-            // makes a verify look like a memory leak from outside the container. Only for a verify:
-            // a plain analysis reads the central directory and nothing else, and those pages are
-            // small and worth keeping.
+
             if (verify) PageCache.DropAfterScan(path);
         }
         return result;
     }
 
-    private static async Task<ArchiveAnalysis> AnalyzePdfAsync(string path, ArchiveAnalysis result, bool verify, CancellationToken token) {
+    static async Task<ArchiveAnalysis> AnalyzePdfAsync(string path, ArchiveAnalysis result, bool verify, CancellationToken token) {
         if (!PdfReader.TryPageCount(path, out var count)) {
             result.Problems.Add(new("corrupt", "error", "health.finding.pdfCorrupt"));
             return result;
@@ -193,15 +178,12 @@ public static class ArchiveHealthAnalyzer {
             for (var i = 0; i < count; i++) result.Pages.Add(new(PdfReader.PageName(i, count), null, 0, 0));
             return result;
         }
-        // Serial on purpose: PDFium is single-threaded behind one lock, so fanning out would only
-        // queue the same work while holding more decoded pages at once.
+
         for (var i = 0; i < count; i++) {
             token.ThrowIfCancellationRequested();
             var name = PdfReader.PageName(i, count);
             try {
-                // FingerprintEdge, not MaxEdge: the hash only has to be stable and comparable, and
-                // the health preview renders at the same edge so the two agree. A reader-sized
-                // render would cost four times the pixels on every page of the library.
+
                 var page = await PdfReader.RenderPageWithSizeAsync(path, i, PdfReader.FingerprintEdge, token);
                 using var rendered = page.Stream;
                 var bytes = rendered.GetBuffer().AsSpan(0, (int)rendered.Length);
@@ -215,14 +197,14 @@ public static class ArchiveHealthAnalyzer {
         return result;
     }
 
-    private static ArchiveAnalysis Partial(ArchiveAnalysis result, string key) {
+    static ArchiveAnalysis Partial(ArchiveAnalysis result, string key) {
         if (!result.Problems.Any(x => x.MessageKey == key)) result.Problems.Add(new("incomplete", "info", key));
         return result with { Status = "partial" };
     }
 
-    private static string Params(object args) => JsonSerializer.Serialize(args);
-    private readonly record struct QueuedEntry(ZipArchiveEntry Entry, NativeByteBuffer? Buffer, byte[]? Prefix, int Length, string? PrecomputedHash);
-    private static bool StreamLargeImageEntry(
+    static string Params(object args) => JsonSerializer.Serialize(args);
+    readonly record struct QueuedEntry(ZipArchiveEntry Entry, NativeByteBuffer? Buffer, byte[]? Prefix, int Length, string? PrecomputedHash);
+    static bool StreamLargeImageEntry(
         ZipArchiveEntry entry, byte[] scratch, IncrementalHash hasher, ConcurrentBag<ArchiveProblem> problems,
         ConcurrentBag<(ZipArchiveEntry Entry, string RawHash, bool HasJxlSignature)> headerFallbacks, CancellationToken token,
         out QueuedEntry queued) {
@@ -240,12 +222,12 @@ public static class ArchiveHealthAnalyzer {
                 using var stream = entry.Open();
                 while (total < expected) {
                     token.ThrowIfCancellationRequested();
-                    var toRead = (int)Math.Min(scratch.Length, expected - total);
+                    var toRead = (int)Min(scratch.Length, expected - total);
                     var read = stream.Read(scratch, 0, toRead);
                     if (read <= 0) break;
                     var chunk = scratch.AsSpan(0, read);
                     if (prefixLength < ImageCodec.HeaderPrefixBytes) {
-                        var copy = Math.Min(read, ImageCodec.HeaderPrefixBytes - prefixLength);
+                        var copy = Min(read, ImageCodec.HeaderPrefixBytes - prefixLength);
                         chunk[..copy].CopyTo(prefixBuffer.AsSpan(prefixLength));
                         prefixLength += copy;
                     }
@@ -274,7 +256,7 @@ public static class ArchiveHealthAnalyzer {
         } finally { if (!handedOff) ArrayPool<byte>.Shared.Return(prefixBuffer); }
     }
 
-    private static string HashFile(Stream file, CancellationToken token) {
+    static string HashFile(Stream file, CancellationToken token) {
         using var hasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         var chunk = ArrayPool<byte>.Shared.Rent(StreamingChunkBytes);
         try {
@@ -288,15 +270,15 @@ public static class ArchiveHealthAnalyzer {
         } finally { ArrayPool<byte>.Shared.Return(chunk); }
     }
 
-    private static bool ShouldStreamLargeEntry(ZipArchiveEntry entry) {
+    static bool ShouldStreamLargeEntry(ZipArchiveEntry entry) {
         if (entry.Length <= StreamingEntryThresholdBytes) return false;
         var ext = Path.GetExtension(entry.FullName);
-        return !ext.Equals(".webp", StringComparison.OrdinalIgnoreCase)
-            && !ext.Equals(".avif", StringComparison.OrdinalIgnoreCase)
-            && !ext.Equals(".gif", StringComparison.OrdinalIgnoreCase);
+        return !ext.Equals(".webp", OrdinalIgnoreCase)
+            && !ext.Equals(".avif", OrdinalIgnoreCase)
+            && !ext.Equals(".gif", OrdinalIgnoreCase);
     }
 
-    private static void IdentifyFallbackEntry(
+    static void IdentifyFallbackEntry(
         ZipArchiveEntry entry, string rawHash, bool hasJxlSignature, ConcurrentBag<ArchiveProblem> problems,
         ConcurrentBag<string> incomplete, ConcurrentBag<PageFingerprint> fingerprints) {
         var name = entry.FullName;
@@ -318,7 +300,7 @@ public static class ArchiveHealthAnalyzer {
             if ((long)info.Width * info.Height > MaxPixels) incomplete.Add("health.finding.pixelLimit");
             fingerprints.Add(new(name, rawHash, info.Width, info.Height));
         } catch (Exception ex) when (ex is not (OperationCanceledException or OutOfMemoryException)) {
-            if (Path.GetExtension(name).Equals(".avif", StringComparison.OrdinalIgnoreCase) ||
+            if (Path.GetExtension(name).Equals(".avif", OrdinalIgnoreCase) ||
                 (!JpegXl.IsAvailable && (hasJxlSignature || JpegXl.HasSignature(span))))
                 incomplete.Add("health.finding.unsupportedDecoder");
             else problems.Add(new("damagedImage", "error", "health.finding.cannotRead", Params(new { name })));
@@ -326,14 +308,14 @@ public static class ArchiveHealthAnalyzer {
         }
     }
 
-    private static void VerifyNonImageEntry(ZipArchiveEntry entry, byte[] scratch, ConcurrentBag<ArchiveProblem> problems) {
+    static void VerifyNonImageEntry(ZipArchiveEntry entry, byte[] scratch, ConcurrentBag<ArchiveProblem> problems) {
         var expected = entry.Length;
         long total = 0;
         var crc = uint.MaxValue;
         var overrun = false;
         using (var stream = entry.Open()) {
             while (total < expected) {
-                var toRead = (int)Math.Min(scratch.Length, expected - total);
+                var toRead = (int)Min(scratch.Length, expected - total);
                 var read = stream.Read(scratch, 0, toRead);
                 if (read <= 0) break;
                 crc = UpdateCrc32(crc, scratch.AsSpan(0, read));
@@ -355,10 +337,8 @@ public static class ArchiveHealthAnalyzer {
         return UpdateCrc32Software(crc, data);
     }
 
-    private static unsafe uint UpdateCrc32Pclmul(uint crc, ReadOnlySpan<byte> data) {
-        // Reflected IEEE 802.3 (0xEDB88320) folding constants:
-        // Fold4: low64 -> x^(512+64), high64 -> x^512
-        // Fold1: low64 -> x^(128+64), high64 -> x^128
+    static unsafe uint UpdateCrc32Pclmul(uint crc, ReadOnlySpan<byte> data) {
+
         var fold4 = Vector128.Create(0x0000_0001_5444_2BD4UL, 0x0000_0001_C6E4_1596UL);
         var fold1 = Vector128.Create(0x0000_0001_7519_97D0UL, 0x0000_0000_CCAA_009EUL);
         fixed (byte* start = data) {
@@ -398,7 +378,7 @@ public static class ArchiveHealthAnalyzer {
         }
     }
 
-    private static uint UpdateCrc32Arm(uint crc, ReadOnlySpan<byte> data) {
+    static uint UpdateCrc32Arm(uint crc, ReadOnlySpan<byte> data) {
         var i = 0;
         if (Crc32.Arm64.IsSupported) {
             var limit64 = data.Length - 8;
@@ -431,8 +411,8 @@ public static class ArchiveHealthAnalyzer {
         return crc;
     }
 
-    private static readonly uint[] CrcTables = BuildCrcTables();
-    private static uint[] BuildCrcTables() {
+    static readonly uint[] CrcTables = BuildCrcTables();
+    static uint[] BuildCrcTables() {
         var tables = new uint[8 * 256];
         for (uint i = 0; i < 256; i++) {
             var crc = i;
@@ -450,12 +430,12 @@ public static class ArchiveHealthAnalyzer {
         return tables;
     }
 
-    private sealed class NativeEntryPool(long maxRetainedBytes) : IDisposable {
-        private static readonly NativeByteBuffer Empty = NativeByteBuffer.Allocate(0);
-        private readonly Lock _gate = new();
-        private readonly List<NativeByteBuffer> _free = [];
-        private readonly HashSet<NativeByteBuffer> _all = [];
-        private long _retainedBytes;
+    class NativeEntryPool(long maxRetainedBytes) : IDisposable {
+        static readonly NativeByteBuffer Empty = NativeByteBuffer.Allocate(0);
+        readonly Lock _gate = new();
+        readonly List<NativeByteBuffer> _free = [];
+        readonly HashSet<NativeByteBuffer> _all = [];
+        long _retainedBytes;
         public NativeByteBuffer Rent(int required) {
             if (required <= 0) return Empty;
             NativeByteBuffer? buffer = null;

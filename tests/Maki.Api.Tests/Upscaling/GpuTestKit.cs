@@ -1,4 +1,3 @@
-using Maki.Api.Services.Upscaling;
 namespace Maki.Api.Tests.Upscaling;
 internal sealed class FakeGpuRuntime(string root) : IGpuRuntime {
     private readonly Lock _gate = new();
@@ -11,8 +10,9 @@ internal sealed class FakeGpuRuntime(string root) : IGpuRuntime {
     public int Released;
     public GpuRuntimeResolved? LeaseInstead { get; set; }
     public static GpuRuntimeResolved Folder(string root, string name, string? version = null) {
-        var vendors = Path.Combine(root, name, "vendors"); Directory.CreateDirectory(vendors);
-        return new GpuRuntimeResolved(version is null ? GpuRuntime.SourceFolder : GpuRuntime.SourceDownload, version is null ? $"folder:{name}" : $"intel:{version}", version, null, vendors, Path.Combine(root, name, "libigdrcl.so"));
+        var vendors = Combine(root, name, "vendors");
+        Directory.CreateDirectory(vendors);
+        return new GpuRuntimeResolved(version is null ? GpuRuntime.SourceFolder : GpuRuntime.SourceDownload, version is null ? $"folder:{name}" : $"intel:{version}", version, null, vendors, Combine(root, name, "libigdrcl.so"));
     }
     public GpuRuntimeResolved? Resolve() => Current;
     public GpuRuntimeLease? ResolveAndUse() {
@@ -40,7 +40,7 @@ internal sealed class FakeGpuRuntime(string root) : IGpuRuntime {
         lock (_gate) { SnapshotsNeeded.Add(needed); }
         return State ?? (Current is { } current ? new GpuRuntimeSnapshot("installed", null, current.Version, null, current.Source, null, null, null) : new GpuRuntimeSnapshot(needed ? "missing" : "notNeeded", null, null, null, null, null, null, null));
     }
-    public Task TryAgain() { Interlocked.Increment(ref TriedAgain); return Task.CompletedTask; }
+    public Task TryAgain() { Interlocked.Increment(ref TriedAgain); return CompletedTask; }
     public bool Remove() { Interlocked.Increment(ref Removed); return RemoveAnswer; }
 }
 internal static class GpuTestKit {
@@ -50,7 +50,7 @@ internal static class GpuTestKit {
     public static string DiscreteKey => UpscaleGpu.DeviceKey(DiscreteDevice);
     public static GpuWorkerLaunch Launch(string backend = UpscaleOptions.OnnxRuntimeEngine, int delayMs = 0, int hangAt = 0, Func<GpuRuntimeLease?>? lease = null, int skew = 0) {
         var (executable, prefix) = ProbeChild.Command() ?? throw new InvalidOperationException("Maki.Api is not in the test output.");
-        return new GpuWorkerLaunch(backend, Path.Combine(AppContext.BaseDirectory, OpenVinoRuntime.FolderName), lease, (executable, prefix), delayMs, hangAt, Device: "CPU", TestSkew: skew);
+        return new GpuWorkerLaunch(backend, Combine(AppContext.BaseDirectory, OpenVinoRuntime.FolderName), lease, (executable, prefix), delayMs, hangAt, Device: "CPU", TestSkew: skew);
     }
     public static GpuWorker Worker(string backend = UpscaleOptions.OnnxRuntimeEngine, int delayMs = 0, int hangAt = 0) => new("CPU", Launch(backend, delayMs, hangAt), NullLogger.Instance);
     public static bool Gone(int pid, int ms = 10_000) {

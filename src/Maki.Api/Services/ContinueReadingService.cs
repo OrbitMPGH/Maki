@@ -5,8 +5,7 @@ public record NextChapter(int ChapterId, string Label, int UnreadChapters, IRead
 public class ContinueReadingService(MakiDbContext db) {
     public async Task<Dictionary<int, NextChapter>> NextForAsync(IReadOnlyCollection<int> seriesIds, CancellationToken ct) {
         if (seriesIds.Count == 0) return [];
-        // A tombstone (explicitly marked unread) is Completed = false, so it correctly falls out of
-        // this set and the chapter is offered again as next-to-read.
+
         var completed = (await db.ChapterProgress.AsNoTracking().OwnedByScopeUser(db)
                 .Where(p => seriesIds.Contains(p.SeriesId) && p.Completed)
                 .Select(p => p.ChapterId)
@@ -17,11 +16,7 @@ public class ContinueReadingService(MakiDbContext db) {
                 .Select(s => s.Id)
                 .ToListAsync(ct))
             .ToHashSet();
-        // Every chapter, not just downloaded ones: a volume's chapter 0 sorts by where the rest of
-        // its volume sits, and those chapters may not be on disk. A chapter with Wanted off is never
-        // offered, though it can be on disk (specials inside a volume file); a None series has every
-        // switch off, so there they mean nothing. Title is omitted here and fetched only for the
-        // winning next chapter per series below.
+
         var chapters = await db.Chapters.AsNoTracking().Where(c => seriesIds.Contains(c.SeriesId))
             .Select(c => new { c.Id, c.SeriesId, c.Number, c.Volume, c.IsOneShot, HasFile = c.ChapterFileId != null, c.Wanted, })
             .ToListAsync(ct);

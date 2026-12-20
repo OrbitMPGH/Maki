@@ -1,15 +1,13 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor } from 'storybook/test'
 import type { HttpHandler } from 'msw'
-import { getFail, getHang } from '../../.storybook/mocks/api'
-import { inboxHandlers, inboxItems, longInbox } from '../../.storybook/mocks/shell/inbox'
-import { layerHandlers } from '../../.storybook/mocks/shell/use'
-import { bodyOf, clickBtn, noText, seeRole, seeText, textPlay, withBox, type Scope } from '../../.storybook/storyHelpers'
-import type { InboxItem } from '../api/inbox'
+import { getFail, getHang } from '@sb/mocks/api'
+import { inboxHandlers, inboxItems, longInbox } from '@sb/mocks/shell/inbox'
+import { layerHandlers } from '@sb/mocks/shell/use'
+import { bodyOf, clickBtn, expect, goneRole, noText, seeRole, seeText, textPlay, wf, withBox, type Meta, type Scope, type StoryObj } from '@sb/storyHelpers'
+import type { InboxItem } from '@/api/inbox'
 import { NotificationBell } from './NotificationBell'
 
 const withInbox = (items: InboxItem[], extra: HttpHandler[] = []) => layerHandlers(() => [...extra, ...inboxHandlers(items)])
-const visible = (s: Scope, text: string) => waitFor(async () => expect(await s.findByText(text)).toBeVisible())
+const visible = (s: Scope, text: string) => wf(async () => seeText(s, text))
 const meta = {
   component: NotificationBell, tags: ['ai-generated'], parameters: { layout: 'centered' },
   decorators: [withBox({ minHeight: 560, minWidth: 420, display: 'flex', justifyContent: 'flex-end', alignItems: 'flex-start' })], beforeEach: withInbox(inboxItems),
@@ -33,6 +31,6 @@ export const AchievementBadge = bell(async (b) => {
 }, inboxItems.map((i) => (i.type === 'achievementUnlocked' ? { ...i, badge: { icon: 'owl', tier: 3 } } : i)))
 export const ManyUnread: Story = { beforeEach: withInbox(longInbox.map((i) => ({ ...i, read: false }))), play: textPlay('99+') }
 export const Empty = bell((b) => visible(b, 'No notifications yet'), [])
-export const Loading = bell((b) => waitFor(async () => expect(await b.findByText('Loading…')).toBeInTheDocument()), inboxItems, [getHang('/inbox')])
+export const Loading = bell((b) => wf(async () => expect(await b.findByText('Loading…')).toBeInTheDocument()), inboxItems, [getHang('/inbox')])
 export const LoadFailed = bell(async (b) => { await seeText(b, "Couldn't load notifications"); await seeRole(b, 'button', 'Retry'); await noText(b, 'No notifications yet') }, inboxItems, [getFail('/inbox')])
-export const MarkAllRead = bell(async (b, u) => { await clickBtn(b, u, 'Mark all read'); await waitFor(() => expect(b.queryByRole('button', { name: 'Mark all read' })).toBeNull()) })
+export const MarkAllRead = bell(async (b, u) => { await clickBtn(b, u, 'Mark all read'); await goneRole(b, 'button', 'Mark all read') })

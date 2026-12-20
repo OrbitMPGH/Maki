@@ -1,8 +1,8 @@
 import { msg } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
 import { SelectCards, type SelectCardOption } from './SelectCards'
-import { CONTENT_RATING_LABELS, type ContentRating } from '../api/hooks'
-import { useLabel } from '../i18n-context'
+import { CONTENT_RATING_LABELS, type ContentRating } from '@/api/hooks'
+import { useLabel } from '@/i18n-context'
 
 export const CONTENT_RATINGS: ContentRating[] = ['safe', 'suggestive', 'erotica', 'pornographic']
 const SUBTITLES: Record<ContentRating, MessageDescriptor> = {

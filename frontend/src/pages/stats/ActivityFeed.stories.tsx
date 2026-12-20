@@ -1,7 +1,5 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor } from 'storybook/test'
-import { activityFor, feedAdded, longFeed } from '../../../.storybook/mocks/insights'
-import { clickBtn, noRole, seeRole, seeText, withMaxWidth } from '../../../.storybook/storyHelpers'
+import { activityFor, feedAdded, longFeed } from '@sb/mocks/insights'
+import { clickBtn, expect, noRole, roleCount, seeRole, seeText, withMaxWidth, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { ActivityFeed } from './ActivityFeed'
 
 const rich = activityFor('2026-09-20', '2026-10-19', 'rich')
@@ -10,7 +8,7 @@ export default meta
 type Story = StoryObj<typeof meta>
 export const Default: Story = {
   play: async ({ canvas }) => {
-    await waitFor(() => expect(canvas.getAllByRole('link', { name: 'Iron Petal Academy' })).toHaveLength(1))
+    await roleCount(canvas, 'link', 'Iron Petal Academy', 1)
     await seeText(canvas, /re-added 1×/)
     await noRole(canvas, 'button', /Show all/)
   },

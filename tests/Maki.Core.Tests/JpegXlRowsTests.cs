@@ -16,7 +16,11 @@ public class JpegXlRowsTests {
         public int MostOutstanding { get; private set; }
         public IntPtr Acquire(int top, int count, out int stride) {
             if (Asked.Count == failAt) { throw failure?.Invoke() ?? new TimeoutException("rows never came"); }
-            Asked.Add((top, count)); Threads.Add(Environment.CurrentManagedThreadId); MostOutstanding = Math.Max(MostOutstanding, ++Outstanding); stride = width * 3; return _pinned.AddrOfPinnedObject() + top * width * 3;
+            Asked.Add((top, count));
+            Threads.Add(Environment.CurrentManagedThreadId);
+            MostOutstanding = Math.Max(MostOutstanding, ++Outstanding);
+            stride = width * 3;
+            return _pinned.AddrOfPinnedObject() + top * width * 3;
         }
         public void Release(IntPtr rows) {
             Outstanding--;
@@ -32,14 +36,20 @@ public class JpegXlRowsTests {
     public void Rows_read_as_libjxl_asks_give_the_bytes_of_a_whole_buffer(int width, int height) {
         var pixels = Pattern(width, height);
         using var rows = new Rows(pixels, width);
-        var streamed = JpegXl.EncodeRows(rows, width, height, 3, 1.5f, 3); Assert.Equal(JpegXl.Encode(pixels, width, height, 3, 1.5f, 3), streamed); Assert.Equal(0, rows.Outstanding);
-        Assert.All(rows.Asked, asked => Assert.InRange(asked.Count, 1, 2048 + 16));
+        Equal(JpegXl.Encode(pixels, width, height, 3, 1.5f, 3), JpegXl.EncodeRows(rows, width, height, 3, 1.5f, 3));
+        Equal(0, rows.Outstanding);
+        All(rows.Asked, asked => InRange(asked.Count, 1, 2048 + 16));
     }
     [JpegXlFact] public void A_tall_image_is_asked_for_in_strips_from_the_top_one_at_a_time() {
         var (width, height) = (300, 7000);
         using var rows = new Rows(Pattern(width, height), width);
-        JpegXl.EncodeRows(rows, width, height, 3, 1.5f, 3); Assert.Equal(1, rows.MostOutstanding); Assert.Equal(rows.Asked.OrderBy(asked => asked.Top), rows.Asked); Assert.Equal(4, rows.Asked.Count); Assert.Equal((0, 2056), rows.Asked[0]);
-        Assert.Equal((2040, 2064), rows.Asked[1]); Assert.Equal(height, rows.Asked[^1].Top + rows.Asked[^1].Count);
+        JpegXl.EncodeRows(rows, width, height, 3, 1.5f, 3);
+        Equal(1, rows.MostOutstanding);
+        Equal(rows.Asked.OrderBy(asked => asked.Top), rows.Asked);
+        Equal(4, rows.Asked.Count);
+        Equal((0, 2056), rows.Asked[0]);
+        Equal((2040, 2064), rows.Asked[1]);
+        Equal(height, rows.Asked[^1].Top + rows.Asked[^1].Count);
     }
     [JpegXlThreadsTheory]
     [InlineData(300, 7000, 4)]
@@ -50,18 +60,26 @@ public class JpegXlRowsTests {
         var pixels = Pattern(width, height);
         using var one = new Rows(pixels, width);
         using var pool = new Rows(pixels, width);
-        var single = JpegXl.EncodeRows(one, width, height, 3, 1.5f, 3, threads: 1); var attached = JpegXl.RunnersAttachedOnThisThread; var pooled = JpegXl.EncodeRows(pool, width, height, 3, 1.5f, 3, threads);
-        Assert.Equal(attached + 1, JpegXl.RunnersAttachedOnThisThread); Assert.Equal(one.Asked, pool.Asked); Assert.Equal(1, pool.MostOutstanding); Assert.Equal([Environment.CurrentManagedThreadId], pool.Threads);
-        Assert.Equal(0, pool.Outstanding); Assert.Equal(single, pooled);
+        var single = JpegXl.EncodeRows(one, width, height, 3, 1.5f, 3, threads: 1);
+        var attached = JpegXl.RunnersAttachedOnThisThread;
+        var pooled = JpegXl.EncodeRows(pool, width, height, 3, 1.5f, 3, threads);
+        Equal(attached + 1, JpegXl.RunnersAttachedOnThisThread);
+        Equal(one.Asked, pool.Asked);
+        Equal(1, pool.MostOutstanding);
+        Equal([Environment.CurrentManagedThreadId], pool.Threads);
+        Equal(0, pool.Outstanding);
+        Equal(single, pooled);
     }
-    [JpegXlFact] public void Rows_that_never_come_fail_the_encode_with_their_reason() { var (width, height) = (300, 7000); using var rows = new Rows(Pattern(width, height), width, failAt: 1); Assert.Throws<TimeoutException>(() => JpegXl.EncodeRows(rows, width, height, 3, 1.5f, 3)); Assert.Equal(0, rows.Outstanding); }
+    [JpegXlFact] public void Rows_that_never_come_fail_the_encode_with_their_reason() { var (width, height) = (300, 7000); using var rows = new Rows(Pattern(width, height), width, failAt: 1); Throws<TimeoutException>(() => JpegXl.EncodeRows(rows, width, height, 3, 1.5f, 3)); Equal(0, rows.Outstanding); }
     [JpegXlFact] public void An_out_of_memory_in_a_callback_comes_back_to_the_caller_instead_of_crossing_into_libjxl() {
         var (width, height) = (300, 7000);
         using var rows = new Rows(Pattern(width, height), width, failAt: 2, failure: () => new OutOfMemoryException("strip"));
-        Assert.Throws<OutOfMemoryException>(() => JpegXl.EncodeRows(rows, width, height, 3, 1.5f, 3)); Assert.Equal(0, rows.Outstanding); Assert.Equal(2, rows.Asked.Count);
+        Throws<OutOfMemoryException>(() => JpegXl.EncodeRows(rows, width, height, 3, 1.5f, 3));
+        Equal(0, rows.Outstanding);
+        Equal(2, rows.Asked.Count);
     }
     [JpegXlFact]
-    public void A_release_that_throws_fails_the_encode_with_its_reason() { var (width, height) = (300, 7000); using var rows = new Rows(Pattern(width, height), width, failReleaseAt: 0); Assert.Throws<InvalidOperationException>(() => JpegXl.EncodeRows(rows, width, height, 3, 1.5f, 3)); Assert.Equal(0, rows.Outstanding); Assert.Single(rows.Asked); }
+    public void A_release_that_throws_fails_the_encode_with_its_reason() { var (width, height) = (300, 7000); using var rows = new Rows(Pattern(width, height), width, failReleaseAt: 0); Throws<InvalidOperationException>(() => JpegXl.EncodeRows(rows, width, height, 3, 1.5f, 3)); Equal(0, rows.Outstanding); Single(rows.Asked); }
 }
 public sealed class JpegXlTheoryAttribute : TheoryAttribute {
     public JpegXlTheoryAttribute() {

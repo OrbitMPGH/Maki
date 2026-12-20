@@ -5,21 +5,21 @@ public static partial class ReleaseLanguage {
     public const string English = "en";
     public const string Korean = "ko";
     public const string Chinese = "zh";
-    // Excludes middle dot and long vowel mark, which Chinese titles borrow.
+
     [GeneratedRegex(@"[ぁ-ゖァ-ヺｦ-ﾝ]")]
     private static partial Regex Kana();
     [GeneratedRegex(@"[가-힯ᄀ-ᇿ]")]
     private static partial Regex Hangul();
-    [GeneratedRegex(@"[\[(][^\[\]()]*\b(?:japanese|jpn|jp|raws?)\b[^\[\]()]*[\])]|[\[(]\s*ja\s*[\])]|日本語", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"[\[(][^\[\]()]*\b(?:japanese|jpn|jp|raws?)\b[^\[\]()]*[\])]|[\[(]\s*ja\s*[\])]|日本語", IgnoreCase | CultureInvariant)]
     private static partial Regex JapaneseTag();
-    [GeneratedRegex(@"[\[(][^\[\]()]*\b(?:english|eng)\b[^\[\]()]*[\])]|[\[(]\s*en\s*[\])]", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"[\[(][^\[\]()]*\b(?:english|eng)\b[^\[\]()]*[\])]|[\[(]\s*en\s*[\])]", IgnoreCase | CultureInvariant)]
     private static partial Regex EnglishTag();
-    [GeneratedRegex(@"中文|中国語|中國語|汉化|漢化|繁体|繁體|简体|簡體|[\[(][^\[\]()]*\b(?:chinese|chs|cht|zh|cn)\b[^\[\]()]*[\])]", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"中文|中国語|中國語|汉化|漢化|繁体|繁體|简体|簡體|[\[(][^\[\]()]*\b(?:chinese|chs|cht|zh|cn)\b[^\[\]()]*[\])]", IgnoreCase | CultureInvariant)]
     private static partial Regex ChineseTag();
-    [GeneratedRegex(@"[\[(][^\[\]()]*\b(?:japanese|jpn|jp|ja)\b[^\[\]()]*\b(?:english|eng|en)\b[^\[\]()]*[\])]|[\[(][^\[\]()]*\b(?:english|eng|en)\b[^\[\]()]*\b(?:japanese|jpn|jp|ja)\b[^\[\]()]*[\])]", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"[\[(][^\[\]()]*\b(?:japanese|jpn|jp|ja)\b[^\[\]()]*\b(?:english|eng|en)\b[^\[\]()]*[\])]|[\[(][^\[\]()]*\b(?:english|eng|en)\b[^\[\]()]*\b(?:japanese|jpn|jp|ja)\b[^\[\]()]*[\])]", IgnoreCase | CultureInvariant)]
     private static partial Regex BilingualTag();
     public static string? Detect(string? title) {
-        if (string.IsNullOrWhiteSpace(title)) return null;
+        if (Blank(title)) return null;
         if (ChineseTag().IsMatch(title)) return Chinese;
         if (BilingualTag().IsMatch(title)) return null;
         var japanese = JapaneseTag().IsMatch(title);
@@ -41,6 +41,6 @@ public static partial class ReleaseLanguage {
         return release == Japanese ? null : (false, SpanVerdictReasons.LanguageUnknown);
     }
 
-    private static string? Base(string? code) =>
-        string.IsNullOrWhiteSpace(code) ? null : code.Split('-', '_')[0].ToLowerInvariant();
+    static string? Base(string? code) =>
+        Blank(code) ? null : code.Split('-', '_')[0].ToLowerInvariant();
 }

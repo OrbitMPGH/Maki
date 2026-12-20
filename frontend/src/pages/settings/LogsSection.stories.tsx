@@ -1,9 +1,7 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
 import { http, HttpResponse } from 'msw'
-import { expect, waitFor } from 'storybook/test'
-import { api } from '../../../.storybook/mocks/api'
-import { settingsMsw } from '../../../.storybook/mocks/settings'
-import { clickBtn, openDialog, seeRole, seeText, withMaxWidth } from '../../../.storybook/storyHelpers'
+import { api } from '@sb/mocks/api'
+import { settingsMsw } from '@sb/mocks/settings'
+import { clickBtn, expect, openDialog, seeRole, seeText, wf, withMaxWidth, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { LogsSection } from './LogsSection'
 
 const meta = { component: LogsSection, tags: ['ai-generated'], parameters: { layout: 'padded', msw: settingsMsw() }, decorators: [withMaxWidth(860)] } satisfies Meta<typeof LogsSection>
@@ -13,8 +11,8 @@ type Story = StoryObj<typeof meta>
 export const Card: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     const keep = await canvas.findByRole('textbox', { name: 'Files to keep' })
-    await waitFor(() => expect(keep).toHaveValue('7'))
-    await waitFor(() => expect(canvasElement.querySelector('.mono-value')).toHaveTextContent('/config/logs'))
+    await wf(() => expect(keep).toHaveValue('7'))
+    await wf(() => expect(canvasElement.querySelector('.mono-value')).toHaveTextContent('/config/logs'))
     await userEvent.clear(keep)
     await userEvent.type(keep, '14')
     await seeRole(canvas, 'button', 'Save')

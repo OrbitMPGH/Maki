@@ -1,14 +1,13 @@
-using Microsoft.Data.Sqlite;
 namespace Maki.Metadata.Tests;
 public sealed class DumpDbBuilder : IDisposable {
     private static readonly Lazy<byte[]> EmptyDumpBytes = new(BuildEmptyDumpBytes);
     private SqliteConnection? _batchConn;
     private SqliteTransaction? _batchTx;
     public string Path { get; } =
-        System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"maki-test-{Guid.NewGuid():N}.db");
+        Combine(GetTempPath(), $"maki-test-{Guid.NewGuid():N}.db");
     public DumpDbBuilder() { File.WriteAllBytes(Path, EmptyDumpBytes.Value); }
     private static byte[] BuildEmptyDumpBytes() {
-        var temp = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"maki-dump-template-{Guid.NewGuid():N}.db");
+        var temp = Combine(GetTempPath(), $"maki-dump-template-{Guid.NewGuid():N}.db");
         try {
             using (var conn = new SqliteConnection($"Data Source={temp};Pooling=False")) {
                 conn.Open();
@@ -77,7 +76,9 @@ public sealed class DumpDbBuilder : IDisposable {
     }
     public IDisposable BeginBatch() {
         if (_batchConn is not null) { throw new InvalidOperationException("A batch is already open."); }
-        _batchConn = Open(); _batchTx = _batchConn.BeginTransaction(); return new BatchScope(this);
+        _batchConn = Open();
+        _batchTx = _batchConn.BeginTransaction();
+        return new BatchScope(this);
     }
     private void EndBatch() {
         try { _batchTx?.Commit(); }
@@ -109,7 +110,8 @@ public sealed class DumpDbBuilder : IDisposable {
         string? sequels = null,
         string? publishedStartDate = null,
         int? popularityType = null) {
-        var ownsConn = _batchConn is null; var conn = _batchConn ?? Open();
+        var ownsConn = _batchConn is null;
+        var conn = _batchConn ?? Open();
         try {
             using var cmd = conn.CreateCommand();
             cmd.Transaction = _batchTx;
@@ -130,22 +132,45 @@ public sealed class DumpDbBuilder : IDisposable {
                 $anime, $hasAnime, $anime_start, $anime_end,
                 $relationshipsV2, $sequels, $publishedStartDate, $popularityType)
             """;
-        cmd.Parameters.AddWithValue("$publishedStartDate", (object?)publishedStartDate ?? DBNull.Value); cmd.Parameters.AddWithValue("$popularityType", (object?)popularityType ?? DBNull.Value);
-        cmd.Parameters.AddWithValue("$relationshipsV2", (object?)relationshipsV2 ?? DBNull.Value); cmd.Parameters.AddWithValue("$sequels", (object?)sequels ?? DBNull.Value); cmd.Parameters.AddWithValue("$id", id);
-        cmd.Parameters.AddWithValue("$state", state); cmd.Parameters.AddWithValue("$mergedWith", (object?)mergedWith ?? DBNull.Value); cmd.Parameters.AddWithValue("$title", title);
-        cmd.Parameters.AddWithValue("$nativeTitle", (object?)nativeTitle ?? DBNull.Value); cmd.Parameters.AddWithValue("$romanizedTitle", (object?)romanizedTitle ?? DBNull.Value);
-        cmd.Parameters.AddWithValue("$titles", (object?)titlesJson ?? DBNull.Value); cmd.Parameters.AddWithValue("$description", (object?)description ?? DBNull.Value); cmd.Parameters.AddWithValue("$year", (object?)year ?? DBNull.Value);
-        cmd.Parameters.AddWithValue("$status", (object?)status ?? DBNull.Value); cmd.Parameters.AddWithValue("$type", (object?)type ?? DBNull.Value); cmd.Parameters.AddWithValue("$contentRating", (object?)contentRating ?? DBNull.Value);
-        cmd.Parameters.AddWithValue("$finalVolume", (object?)finalVolume ?? DBNull.Value); cmd.Parameters.AddWithValue("$totalChapters", (object?)totalChapters ?? DBNull.Value);
-        cmd.Parameters.AddWithValue("$authors", (object?)authorsJson ?? DBNull.Value); cmd.Parameters.AddWithValue("$artists", (object?)artistsJson ?? DBNull.Value);
-        cmd.Parameters.AddWithValue("$publishers", (object?)publishersJson ?? DBNull.Value); cmd.Parameters.AddWithValue("$rating", (object?)rating ?? DBNull.Value);
-        cmd.Parameters.AddWithValue("$genres", (object?)genresJson ?? DBNull.Value); cmd.Parameters.AddWithValue("$tags", (object?)tagsJson ?? DBNull.Value); cmd.Parameters.AddWithValue("$tagsV2", (object?)tagsV2Json ?? DBNull.Value);
-        cmd.Parameters.AddWithValue("$coverUrl", (object?)coverUrl ?? DBNull.Value); cmd.Parameters.AddWithValue("$aniListId", (object?)aniListId ?? DBNull.Value); cmd.Parameters.AddWithValue("$malId", (object?)malId ?? DBNull.Value);
-        cmd.Parameters.AddWithValue("$kitsuId", (object?)kitsuId ?? DBNull.Value); cmd.Parameters.AddWithValue("$mangaUpdatesId", (object?)mangaUpdatesId ?? DBNull.Value);
-        cmd.Parameters.AddWithValue("$popularity", (object?)popularity ?? DBNull.Value); cmd.Parameters.AddWithValue("$popularityHistory1W", (object?)popularityHistory1W ?? DBNull.Value);
-        cmd.Parameters.AddWithValue("$popularityHistory1Mo", (object?)popularityHistory1Mo ?? DBNull.Value); cmd.Parameters.AddWithValue("$popularityHistory3Mo", (object?)popularityHistory3Mo ?? DBNull.Value);
-        cmd.Parameters.AddWithValue("anime", (object?)anime ?? DBNull.Value); cmd.Parameters.AddWithValue("$hasAnime", (object?)(hasAnime ? 1 : 0) ?? DBNull.Value);
-        cmd.Parameters.AddWithValue("$anime_start", (object?)animeStart ?? DBNull.Value); cmd.Parameters.AddWithValue("$anime_end", (object?)animeEnd ?? DBNull.Value); cmd.ExecuteNonQuery();
+        cmd.Parameters.AddWithValue("$publishedStartDate", (object?)publishedStartDate ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$popularityType", (object?)popularityType ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$relationshipsV2", (object?)relationshipsV2 ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$sequels", (object?)sequels ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$id", id);
+        cmd.Parameters.AddWithValue("$state", state);
+        cmd.Parameters.AddWithValue("$mergedWith", (object?)mergedWith ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$title", title);
+        cmd.Parameters.AddWithValue("$nativeTitle", (object?)nativeTitle ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$romanizedTitle", (object?)romanizedTitle ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$titles", (object?)titlesJson ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$description", (object?)description ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$year", (object?)year ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$status", (object?)status ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$type", (object?)type ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$contentRating", (object?)contentRating ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$finalVolume", (object?)finalVolume ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$totalChapters", (object?)totalChapters ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$authors", (object?)authorsJson ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$artists", (object?)artistsJson ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$publishers", (object?)publishersJson ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$rating", (object?)rating ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$genres", (object?)genresJson ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$tags", (object?)tagsJson ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$tagsV2", (object?)tagsV2Json ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$coverUrl", (object?)coverUrl ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$aniListId", (object?)aniListId ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$malId", (object?)malId ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$kitsuId", (object?)kitsuId ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$mangaUpdatesId", (object?)mangaUpdatesId ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$popularity", (object?)popularity ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$popularityHistory1W", (object?)popularityHistory1W ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$popularityHistory1Mo", (object?)popularityHistory1Mo ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$popularityHistory3Mo", (object?)popularityHistory3Mo ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("anime", (object?)anime ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$hasAnime", (object?)(hasAnime ? 1 : 0) ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$anime_start", (object?)animeStart ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$anime_end", (object?)animeEnd ?? DBNull.Value);
+        cmd.ExecuteNonQuery();
         } finally {
             if (ownsConn) { conn.Dispose(); }
         }
@@ -158,24 +183,35 @@ public sealed class DumpDbBuilder : IDisposable {
         cmd.Transaction = tx;
         cmd.CommandText =
             "INSERT INTO series (id, state, title, type, content_rating) VALUES ($id, 'active', $title, 'manga', 'safe')";
-        var id = cmd.CreateParameter(); id.ParameterName = "$id"; cmd.Parameters.Add(id); var title = cmd.CreateParameter(); title.ParameterName = "$title"; cmd.Parameters.Add(title);
+        var id = cmd.CreateParameter();
+        id.ParameterName = "$id";
+        cmd.Parameters.Add(id);
+        var title = cmd.CreateParameter();
+        title.ParameterName = "$title";
+        cmd.Parameters.Add(title);
         for (var i = 0; i < count; i++) {
             id.Value = startId + i;
             title.Value = $"Filler Series {i}";
             cmd.ExecuteNonQuery();
         }
-        tx.Commit(); return this;
+        tx.Commit();
+        return this;
     }
     public DumpDbBuilder BuildSearchIndex() { using var conn = Open(); MangaBaka.MangaBakaDumpService.BuildSearchIndex(conn); return this; }
     public SqliteConnection Open() {
         var conn = new SqliteConnection($"Data Source={Path};Pooling=False");
         conn.Open();
         using var pragma = conn.CreateCommand();
-        pragma.CommandText = "PRAGMA synchronous = OFF; PRAGMA journal_mode = MEMORY;"; pragma.ExecuteNonQuery(); return conn;
+        pragma.CommandText = "PRAGMA synchronous = OFF; PRAGMA journal_mode = MEMORY;";
+        pragma.ExecuteNonQuery();
+        return conn;
     }
     public void Dispose() {
-        _batchTx?.Dispose(); _batchTx = null; _batchConn?.Dispose(); _batchConn = null;
-        foreach (var file in new[] { Path, System.IO.Path.ChangeExtension(Path, ".catalogue") }) {
+        _batchTx?.Dispose();
+        _batchTx = null;
+        _batchConn?.Dispose();
+        _batchConn = null;
+        foreach (var file in new[] { Path, ChangeExtension(Path, ".catalogue") }) {
             try { File.Delete(file); }
             catch (IOException) {
             }

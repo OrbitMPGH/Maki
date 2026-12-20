@@ -1,10 +1,8 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor } from 'storybook/test'
-import { getJson, hoursAgo, postJson } from '../../.storybook/mocks/api'
-import { animeResume, chaptersFor, providerDetail, seriesDto, seriesMsw, torrentProposal } from '../../.storybook/mocks/series'
-import { clickBtn, rolePlay, route, seeRole, seeText } from '../../.storybook/storyHelpers'
+import { getJson, hoursAgo, postJson } from '@sb/mocks/api'
+import { animeResume, chaptersFor, providerDetail, seriesDto, seriesMsw, torrentProposal } from '@sb/mocks/series'
+import { clickBtn, expect, rolePlay, route, seeRole, seeText, textCount, wf, type Meta, type StoryObj } from '@sb/storyHelpers'
 import SeriesDetailPage from './SeriesDetailPage'
-import type { QueueItemDto } from '../api/types'
+import type { QueueItemDto } from '@/api/types'
 
 const at = (id: number, query = '') => route('/series/:id', [`/series/${id}${query}`])
 const withSeries = (id: number, patch: Parameters<typeof seriesDto>[1], query = '', ...extra: Parameters<typeof seriesMsw>) => ({
@@ -64,10 +62,10 @@ export const DelistedChapters: Story = {
   play: async ({ canvas, userEvent }) => {
     await seeText(canvas, '2 downloaded chapters are no longer listed')
     await clickBtn(canvas, userEvent, 'Show them')
-    await waitFor(() => expect(canvas.getAllByText('Delisted')).toHaveLength(2))
+    await textCount(canvas, 'Delisted', 2)
   },
 }
 export const DelistedChaptersKept: Story = {
   parameters: { msw: seriesMsw(delistedHandler, postJson('/chapter/delisted/clear', { cleared: 2 })), ...at(6) },
-  play: async ({ canvas, userEvent }) => { await clickBtn(canvas, userEvent, 'Keep them'); await waitFor(() => expect(document.body).toHaveTextContent('Kept 2 chapters')) },
+  play: async ({ canvas, userEvent }) => { await clickBtn(canvas, userEvent, 'Keep them'); await wf(() => expect(document.body).toHaveTextContent('Kept 2 chapters')) },
 }

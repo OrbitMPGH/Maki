@@ -98,6 +98,26 @@ public static class EvalCli {
         return parts.Length == 2 && int.TryParse(parts[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out foldOut) && int.TryParse(parts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out foldCount)
             && foldCount >= 2 && foldOut >= 0 && foldOut < foldCount;
     }
+    public static T SetProp<T>(T rec, string propName, string val) where T : notnull {
+        var ctor = typeof(T).GetConstructors().OrderByDescending(c => c.GetParameters().Length).First();
+        var props = typeof(T).GetProperties().ToDictionary(p => p.Name, StringComparer.OrdinalIgnoreCase);
+        var args = ctor.GetParameters().Select(p => {
+            var cur = props[p.Name!].GetValue(rec);
+            if (!p.Name!.Equals(propName, StringComparison.OrdinalIgnoreCase)) return cur;
+            var pt = p.ParameterType;
+            if (pt == typeof(double)) return (object)double.Parse(val, CultureInfo.InvariantCulture);
+            if (pt == typeof(int)) return int.Parse(val, CultureInfo.InvariantCulture);
+            if (pt == typeof(bool)) return val is "1" or "true" || bool.Parse(val);
+            if (pt.IsEnum) return Enum.Parse(pt, val, true);
+            throw new InvalidOperationException($"Unsupported type {pt.Name} for {propName}");
+        }).ToArray();
+        return (T)ctor.Invoke(args);
+    }
+    public static bool TrySetProp<T>(T rec, string propName, string val, out T updated) where T : notnull {
+        if (typeof(T).GetProperty(propName, System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.IgnoreCase) is null) { updated = rec; return false; }
+        updated = SetProp(rec, propName, val);
+        return true;
+    }
 }
 public static class TitleMatch {
     public static bool Matches(string title, string expected) { var target = Normalize(expected); return Normalize(title) == target || Normalize(title.Split(':')[0]) == target; }

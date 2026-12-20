@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { msg } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
 import { apiDelete, apiPost } from './client'
-import { useApiMutation, useApiQuery } from './queryHelpers'
+import { useApiMutation, useApiQuery, postHook } from './queryHelpers'
 
 export const IMPORT_SKIP_REASONS: Record<string, MessageDescriptor> = {
   unreadable: msg`could not be read, the archive is corrupt or truncated`, noMatchingChapter: msg`no chapter with this number in the series`,
@@ -43,8 +43,7 @@ const ignoredKey = (rootFolderId: number | null) => ['libraryimport', 'ignored',
 const batchesKey = ['libraryimport', 'batches'] as const
 export const useIgnoredImportFolders = (rootFolderId: number | null) =>
   useApiQuery<IgnoredImportFolder[]>(ignoredKey(rootFolderId), `/libraryimport/ignored?rootFolderId=${rootFolderId}`, { enabled: rootFolderId !== null })
-export const useIgnoreImportFolder = () =>
-  useApiMutation((body: { rootFolderId: number; folderName: string }) => apiPost('/libraryimport/ignored', body), { invalidate: (_d, body) => [ignoredKey(body.rootFolderId)] })
+export const useIgnoreImportFolder = postHook<void, { rootFolderId: number; folderName: string }>('/libraryimport/ignored', { invalidate: (_d, body) => [ignoredKey(body.rootFolderId)] })
 export const useUnignoreImportFolder = (rootFolderId: number | null) =>
   useApiMutation((id: number) => apiDelete(`/libraryimport/ignored/${id}`), { invalidate: [ignoredKey(rootFolderId)] })
 export interface ImportBatchFolder {

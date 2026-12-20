@@ -31,7 +31,7 @@ public record DiscoverLayoutSpec(IReadOnlyList<PageSection>? Sections = null) {
     public DiscoverLayoutSpec Merge(IReadOnlyList<int> discoverRailIds) =>
         this with { Sections = PageLayouts.Merge(Sections, Definition, discoverRailIds) };
     public static DiscoverLayoutSpec Parse(string? json, IReadOnlyList<int> discoverRailIds) {
-        if (string.IsNullOrWhiteSpace(json)) return new DiscoverLayoutSpec().Merge(discoverRailIds);
+        if (Blank(json)) return new DiscoverLayoutSpec().Merge(discoverRailIds);
         try {
             return (JsonSerializer.Deserialize<DiscoverLayoutSpec>(json, PageLayouts.Json) ?? new DiscoverLayoutSpec())
                 .Merge(discoverRailIds);

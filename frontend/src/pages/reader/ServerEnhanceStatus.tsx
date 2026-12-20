@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { VisuallyHidden } from '@mantine/core'
 import { useLingui } from '@lingui/react/macro'
-import { useLabel } from '../../i18n-context'
+import { useLabel } from '@/i18n-context'
 import { enhanceMethodInfo } from './enhanceMethods'
 import type { EnhanceMethod, EnhanceProgress } from './prefs'
 import type { ServerEnhance } from './useServerEnhance'

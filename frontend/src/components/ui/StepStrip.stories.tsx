@@ -1,6 +1,5 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, userEvent } from 'storybook/test'
-import { clickBtn } from '../../../.storybook/storyHelpers'
+import { userEvent } from 'storybook/test'
+import { clickBtn, expect, fn, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { StepStrip } from './StepStrip'
 
 const meta = {

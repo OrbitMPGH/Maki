@@ -1,16 +1,17 @@
+import { DefBtn } from '@/components/ui/Text'
 import { useMemo } from 'react'
-import { Button, Skeleton, Stack, VisuallyHidden } from '@mantine/core'
+import { Skeleton, Stack, VisuallyHidden } from '@mantine/core'
 import { msg } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
-import type { MetadataField } from '../../api/types'
-import { type MetadataChange, useSeriesMetadataHistory } from '../../api/seriesMetadata'
+import type { MetadataField } from '@/api/types'
+import { type MetadataChange, useSeriesMetadataHistory } from '@/api/seriesMetadata'
 import { seriesStatusVisual } from '../ui/status'
-import { CONTENT_RATING_LABELS } from '../../api/hooks'
-import { SERIES_TYPE_LABELS } from '../../api/readingProfiles'
-import { useLabel } from '../../i18n-context'
-import { formatDateTime } from '../../format'
-import { IconArrowRight } from '../../lib/icons'
+import { CONTENT_RATING_LABELS } from '@/api/hooks'
+import { SERIES_TYPE_LABELS } from '@/api/readingProfiles'
+import { useLabel } from '@/i18n-context'
+import { formatDateTime } from '@/format'
+import { IconArrowRight } from '@/lib/icons'
 import { EmptyState } from '../ui/EmptyState'
 import { ListState } from '../ui/ListState'
 import { MODAL_SIZE } from '../ui/modalSizes'
@@ -40,7 +41,7 @@ export function MetadataHistoryModal({ seriesId, opened, onClose }:  { seriesId:
   const { data } = history
   const groups = useMemo(() => groupChanges(data ?? []), [data])
   return (
-    <FormModal opened={opened} onClose={onClose} size={MODAL_SIZE.default} title={t`Metadata history`} gap={false} status={data && data.length > 0 ? <Plural value={data.length} one="# change" other="# changes" /> : null} actions={<Button variant="default" onClick={onClose}><Trans>Close</Trans></Button>}>
+    <FormModal opened={opened} onClose={onClose} size={MODAL_SIZE.default} title={t`Metadata history`} gap={false} status={data && data.length > 0 ? <Plural value={data.length} one="# change" other="# changes" /> : null} actions={<DefBtn onClick={onClose}><Trans>Close</Trans></DefBtn>}>
       <ListState
         query={history}
         skeleton={ <Stack gap="md" aria-hidden>{[0, 1, 2].map((i) => (<Stack key={i} gap={6}> <Skeleton h={12} w="40%" /> <Skeleton h={10} w="75%" /> </Stack>))}</Stack>}

@@ -14,11 +14,11 @@ public class OpdsCatalogService(
     public const int SeriesPageSize = 50;
     public const int ChapterPageSize = 50;
     public const int ShelfSize = 60;
-    private const int RecentFileScan = 500;
-    private const int RecentProgressScan = 2000;
-    private const int OverviewLimit = 500;
+    const int RecentFileScan = 500;
+    const int RecentProgressScan = 2000;
+    const int OverviewLimit = 500;
     public OpdsFeed Root(OpdsContext ctx) {
-        var now = DateTime.UtcNow;
+        var now = UtcNow;
         OpdsEntry Nav(string slug, string title, string content) => new(
             $"urn:maki:opds:{slug}", title, now, content,
             Links: [new OpdsLink("subsection", $"{ctx.Base}/{slug}", OpdsXml.NavigationType)]);
@@ -36,16 +36,13 @@ public class OpdsCatalogService(
         SeriesListAsync(ctx, page, query: null, ct);
     public Task<OpdsFeed> SearchFeedAsync(OpdsContext ctx, string query, int page, CancellationToken ct) =>
         SeriesListAsync(ctx, page, query, ct);
-    private async Task<OpdsFeed> SeriesListAsync(OpdsContext ctx, int page, string? query, CancellationToken ct) {
-        // Series with nothing downloaded are omitted: an OPDS reader has no concept of a series
-        // Maki is merely tracking, so they would render as empty folders.
+    async Task<OpdsFeed> SeriesListAsync(OpdsContext ctx, int page, string? query, CancellationToken ct) {
+
         var source = db.Series.AsNoTracking().Active().Where(s => s.Chapters.Any(c => c.ChapterFileId != null));
         List<SeriesRow> rows;
         int total;
         if (query is { Length: > 0 }) {
-            // AltTitles is a JSON text column behind a value converter, so SQL cannot match it
-            // exactly. The real match runs in memory over a narrow projection; SQL only narrows the
-            // rows it has to load, and only for a needle LIKE and the stored JSON agree on.
+
             var needle = query.Trim();
             var filtered = source;
             if (SqlPrefilterable(needle)) {
@@ -60,7 +57,7 @@ public class OpdsCatalogService(
             var ids = candidates
                 .Where(
         s => Contains(s.SortTitle, needle) || Contains(s.Title, needle) || Contains(s.OriginalTitle, needle) || Contains(s.AuthorStory, needle) || Contains(s.AuthorArt, needle) || s.AltTitles.Any(a => Contains(a.Title, needle)))
-                .OrderBy(s => s.SortTitle, StringComparer.Ordinal)
+                .OrderBy(s => s.SortTitle, Ord)
                 .ThenBy(s => s.Id)
                 .Select(s => s.Id)
                 .ToList();
@@ -91,15 +88,15 @@ public class OpdsCatalogService(
         return new OpdsFeed(
             query is { Length: > 0 } ? $"urn:maki:opds:search:{query}" : "urn:maki:opds:series",
             query is { Length: > 0 } ? localizer.Get("opds.search.resultsTitle", new { query }) : localizer.Get("opds.series.title"),
-            DateTime.UtcNow, OpdsFeedKind.Navigation, PagingLinks(ctx, self, OpdsXml.NavigationType, page, SeriesPageSize, total),
+            UtcNow, OpdsFeedKind.Navigation, PagingLinks(ctx, self, OpdsXml.NavigationType, page, SeriesPageSize, total),
             entries, total, SeriesPageSize, page * SeriesPageSize);
     }
 
-    private static bool Contains(string? haystack, string needle) =>
-        haystack is not null && haystack.Contains(needle, StringComparison.OrdinalIgnoreCase);
+    static bool Contains(string? haystack, string needle) =>
+        haystack is not null && haystack.Contains(needle, OrdinalIgnoreCase);
     internal static bool SqlPrefilterable(string needle) =>
         needle.All(c => c is >= ' ' and <= '~' and not ('"' or '\\' or '&' or '\'' or '+' or '<' or '>' or '`'));
-    private record SeriesRow(
+    record SeriesRow(
         int Id, string Title, string? Overview, string? AuthorStory, List<string> Genres, string? CoverPath,
         DateTime Added, int? Year);
     public async Task<OpdsFeed?> ChaptersFeedAsync(OpdsContext ctx, int seriesId, int page, CancellationToken ct) {
@@ -117,8 +114,7 @@ public class OpdsCatalogService(
             c.Id, c.SeriesId, c.Number, c.Volume, c.Title, c.IsOneShot, c.Language, c.ChapterFile!.DateAdded, c.ReleaseDate,
             c.EditedAt, c.ChapterFile.Group, c.ChapterFile.ReleaseName, c.ChapterFile.RelativePath))
             .ToListAsync(ct);
-        // Ordered in memory, not in SQL: Chapter.Number is a decimal stored as REAL, and one-shots
-        // carry no number and must sort last rather than first on a null.
+
         var ordered = ChapterOrder.Sort(all, c => c.Number, c => c.Volume, c => c.Id);
         var slice = ordered.Skip(page * ChapterPageSize).Take(ChapterPageSize).ToList();
         var entries = await ChapterEntriesAsync(ctx, slice, new Dictionary<int, Series> { [series.Id] = series }, includeSeriesTitle: false, ct);
@@ -128,7 +124,7 @@ public class OpdsCatalogService(
             links.Add(new OpdsLink(OpdsXml.ThumbnailRel, ctx.Cover(series.Id), "image/jpeg"));
         }
         return new OpdsFeed(
-            $"urn:maki:series:{seriesId}", series.Title, DateTime.UtcNow, OpdsFeedKind.Acquisition, links, entries, ordered.Count,
+            $"urn:maki:series:{seriesId}", series.Title, UtcNow, OpdsFeedKind.Acquisition, links, entries, ordered.Count,
             ChapterPageSize, page * ChapterPageSize);
     }
 
@@ -171,12 +167,12 @@ public class OpdsCatalogService(
             c.EditedAt, c.ChapterFile.Group, c.ChapterFile.ReleaseName, c.ChapterFile.RelativePath))
                 .ToListAsync(ct))
             .ToDictionary(c => c.Id);
-        // Series order, not chapter order: the shelf is "what you were reading", most recent first.
+
         var ordered = chapterIds.Select(byId.GetValueOrDefault).OfType<ChapterRow>().ToList();
         return await ShelfAsync(ctx, "on-deck", localizer.Get("opds.onDeck.title"), ordered, ct);
     }
 
-    private async Task<OpdsFeed> ShelfAsync(OpdsContext ctx, string slug, string title, IReadOnlyList<ChapterRow> rows, CancellationToken ct) {
+    async Task<OpdsFeed> ShelfAsync(OpdsContext ctx, string slug, string title, IReadOnlyList<ChapterRow> rows, CancellationToken ct) {
         var seriesIds = rows.Select(r => r.SeriesId).Distinct().ToList();
         var seriesById = await db.Series.AsNoTracking().Where(s => seriesIds.Contains(s.Id))
             .Select(
@@ -187,12 +183,12 @@ public class OpdsCatalogService(
         rows = [.. rows.Where(r => seriesById.ContainsKey(r.SeriesId))];
         var entries = await ChapterEntriesAsync(ctx, rows, seriesById, includeSeriesTitle: true, ct);
         return new OpdsFeed(
-        $"urn:maki:opds:{slug}", title, DateTime.UtcNow, OpdsFeedKind.Acquisition,
+        $"urn:maki:opds:{slug}", title, UtcNow, OpdsFeedKind.Acquisition,
         [new OpdsLink("self", $"{ctx.Base}/{slug}", OpdsXml.AcquisitionType), new OpdsLink("start", ctx.Base, OpdsXml.NavigationType)],
         entries);
     }
 
-    private async Task<List<OpdsEntry>> ChapterEntriesAsync(
+    async Task<List<OpdsEntry>> ChapterEntriesAsync(
         OpdsContext ctx, IReadOnlyList<ChapterRow> rows, IReadOnlyDictionary<int, Series> seriesById, bool includeSeriesTitle,
         CancellationToken ct) {
         if (rows.Count == 0) return [];
@@ -223,15 +219,13 @@ public class OpdsCatalogService(
             int? lastRead = null;
             DateTime? lastReadDate = null;
             if (progress.TryGetValue(row.Id, out var saved)) {
-                lastRead = saved.Completed ? slice.PageCount : Math.Min(saved.PageIndex + 1, slice.PageCount);
+                lastRead = saved.Completed ? slice.PageCount : Min(saved.PageIndex + 1, slice.PageCount);
                 lastReadDate = saved.UpdatedAt;
             }
             var mimeType = OpdsXml.MimeType(slice.ArchivePath);
             var thumbnail = ctx.ChapterThumbnail(row.Id, OpdsContext.ThumbnailVersion(slice.ChapterFileId, slice.ArchiveVersion, slice.StartPage));
             var links = new List<OpdsLink> {
-                // open-access as well as plain acquisition: readers that only look for the
-                // open-access relation (there is no purchase model here) otherwise show no
-                // download button at all.
+
                 new(OpdsXml.AcquisitionRel, $"{ctx.Base}/chapter/{row.Id}/file", mimeType, Length: slice.ArchiveSize),
                 new(OpdsXml.OpenAccessRel, $"{ctx.Base}/chapter/{row.Id}/file", mimeType, Length: slice.ArchiveSize),
                 new(OpdsXml.ImageRel, thumbnail, "image/jpeg"),
@@ -243,7 +237,7 @@ public class OpdsCatalogService(
                 row.Updated,
                 Links: links,
                 Stream: new OpdsPseStream(
-                    // {pageNumber} is substituted by the client and must survive verbatim.
+
                     $"{ctx.Base}/chapter/{row.Id}/page/{{pageNumber}}",
                     slice.PageCount,
                     lastRead,
@@ -252,11 +246,11 @@ public class OpdsCatalogService(
         return entries;
     }
 
-    private static HashSet<(int, decimal?, int?, bool)> AmbiguousWithoutLanguage(IReadOnlyList<ChapterRow> rows) =>
+    static HashSet<(int, decimal?, int?, bool)> AmbiguousWithoutLanguage(IReadOnlyList<ChapterRow> rows) =>
         rows.GroupBy(Identity).Where(g => g.Select(r => r.Language).Distinct().Count() > 1).Select(g => g.Key)
             .ToHashSet();
-    private static (int, decimal?, int?, bool) Identity(ChapterRow row) => (row.SeriesId, row.Number, row.Volume, row.IsOneShot);
-    private static List<OpdsLink> PagingLinks(OpdsContext ctx, string self, string type, int page, int pageSize, int total) {
+    static (int, decimal?, int?, bool) Identity(ChapterRow row) => (row.SeriesId, row.Number, row.Volume, row.IsOneShot);
+    static List<OpdsLink> PagingLinks(OpdsContext ctx, string self, string type, int page, int pageSize, int total) {
         var separator = self.Contains('?') ? '&' : '?';
         var links = new List<OpdsLink> {
             new("self", page == 0 ? self : $"{self}{separator}page={page}", type), new("start", ctx.Base, OpdsXml.NavigationType)};
@@ -265,9 +259,9 @@ public class OpdsCatalogService(
         return links;
     }
 
-    private static string? Truncate(string? text) =>
+    static string? Truncate(string? text) =>
         text is { Length: > OverviewLimit } ? text[..OverviewLimit].TrimEnd() + "…" : text;
-    private record ChapterRow(
+    record ChapterRow(
         int Id, int SeriesId, decimal? Number, int? Volume, string? Title, bool IsOneShot, string Language, DateTime Updated,
         DateTime? ReleaseDate, DateTime? EditedAt, string? Group, string? ReleaseName, string? RelativePath);
 }

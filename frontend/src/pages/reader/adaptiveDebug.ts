@@ -1,4 +1,4 @@
-import { copyText } from '../../lib/clipboard'
+import { copyText } from '@/lib/clipboard'
 import type { StripBand } from './stripFraming'
 
 export const ADAPTIVE_DEBUG_STORAGE_KEY = 'maki-adaptive-debug'

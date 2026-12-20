@@ -1,7 +1,7 @@
 namespace Maki.Api.Services;
 
 internal static class CoverVersionCache {
-    private static readonly ConcurrentDictionary<string, long> Ticks = new();
+    static readonly ConcurrentDictionary<string, long> Ticks = new();
     public static long? Get(string coverPath) {
         if (Ticks.TryGetValue(coverPath, out var cached)) return cached;
         try {

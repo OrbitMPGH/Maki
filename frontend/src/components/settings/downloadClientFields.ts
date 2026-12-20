@@ -1,5 +1,5 @@
 import { useLingui } from '@lingui/react/macro'
-import { useDownloadClientKinds } from '../../api/hooks'
+import { useDownloadClientKinds } from '@/api/hooks'
 import type { ConnectionField } from '../ConnectionSettingsCard'
 
 export function useDownloadClientFields(): (values: Record<string, string | null>) => ConnectionField[] {

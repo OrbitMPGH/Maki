@@ -1,7 +1,7 @@
 namespace Maki.Api.Services;
 
 internal static class QueueItemCancellation {
-    private static readonly QueueStatus[] Unclaimed =
+    static readonly QueueStatus[] Unclaimed =
         [QueueStatus.Queued, QueueStatus.Failed, QueueStatus.RateLimited, QueueStatus.Resolving, QueueStatus.Waiting];
     public static async Task<IReadOnlyList<(int Id, int SeriesId)>> CancelAsync(MakiDbContext db, Expression<Func<DownloadQueueItem, bool>> scope, CancellationToken ct) {
         var active = await db.DownloadQueue.AsNoTracking()
@@ -24,8 +24,7 @@ internal static class QueueItemCancellation {
         for (var attempt = 0; attempt < 3; attempt++) {
             var status = await db.DownloadQueue.AsNoTracking().Where(q => q.Id == id).Select(q => (QueueStatus?)q.Status).FirstOrDefaultAsync(ct);
             if (status is null or QueueStatus.Completed or QueueStatus.Cancelled) return (RowCancellation.Settled, null);
-            // Read as Importing before asking: an import registers itself before it claims the row. The check and
-            // the write share the claims' gate, so an import claiming the row again in between cannot lose it.
+
             if (spareImporting && status == QueueStatus.Importing) {
                 var outcome = await TorrentImportService.UnderImportGateAsync(async () => {
                     if (TorrentImportService.IsImportRunning(id)) return RowCancellation.Importing;
@@ -52,7 +51,7 @@ internal static class QueueItemCancellation {
 
 internal enum RowCancellation { Settled, Removed, Cancelled, Importing }
 public static class QueueHistoryRuns {
-    public static readonly TimeSpan Gap = TimeSpan.FromMinutes(30);
+    public static readonly TimeSpan Gap = Mins(30);
     public enum Kind { Download, Upgrade, Alone }
     public sealed record Row(int Id, int SeriesId, QueueStatus Status, DateTime At, Kind Kind);
     public static List<List<int>> Group(IReadOnlyList<Row> rows) {
@@ -78,16 +77,14 @@ public static class QueueHistoryRuns {
 }
 
 public sealed class RemovedQueueRows(TimeProvider time) {
-    internal static readonly TimeSpan Keep = TimeSpan.FromMinutes(10);
+    internal static readonly TimeSpan Keep = Mins(10);
     internal const int MaxEntries = 200;
-    private static readonly QueueStatus[] KeptAsIs =
+    static readonly QueueStatus[] KeptAsIs =
         [QueueStatus.Queued, QueueStatus.Failed, QueueStatus.RateLimited, QueueStatus.Waiting];
-    private readonly ConcurrentDictionary<int, Entry> _rows = new();
+    readonly ConcurrentDictionary<int, Entry> _rows = new();
     public sealed record Entry(DownloadQueueItem Row, bool Deleted, DateTimeOffset Until);
     public void Remember(DownloadQueueItem row, QueueStatus removedFrom, bool deleted) {
-        // As it was only when the remove deleted it in the status it was read in. A cancelled download, or a row a
-        // worker moved on between that read and the remove, starts again from Queued: its run fields belong to a
-        // run nothing owns any more.
+
         if (!deleted || removedFrom != row.Status || !KeptAsIs.Contains(row.Status)) {
             row.Status = QueueStatus.Queued;
             row.PagesDone = 0;
@@ -113,7 +110,7 @@ public sealed class RemovedQueueRows(TimeProvider time) {
         return _rows.TryRemove(id, out entry!);
     }
 
-    private void Prune(DateTimeOffset now) {
+    void Prune(DateTimeOffset now) {
         foreach (var (id, entry) in _rows)
             if (entry.Until <= now) _rows.TryRemove(id, out _);
     }

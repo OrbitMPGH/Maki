@@ -1,4 +1,5 @@
-using System.Globalization; using Maki.Sources.GigaViewer;
+using System.Globalization;
+using Maki.Sources.GigaViewer;
 namespace Maki.Sources.Tests;
 public class GigaViewerChapterNumberTests {
     [Theory] [InlineData("140話", "140")]
@@ -12,6 +13,6 @@ public class GigaViewerChapterNumberTests {
     [InlineData("[特別読切] 昔フッた", null)]
     [InlineData("第60話 後編②", "60.32")]
     [InlineData("第73話②", "73.2")]
-    public void Parse_MatchesTheDocumentedSamples(string title, string? expected) { var expectedNumber = expected is null ? (decimal?)null : decimal.Parse(expected, CultureInfo.InvariantCulture); Assert.Equal(expectedNumber, GigaViewerChapterNumber.Parse(title)); }
-    [Fact] public void Parse_ReturnsNullForBlank() { Assert.Null(GigaViewerChapterNumber.Parse(null)); Assert.Null(GigaViewerChapterNumber.Parse("")); Assert.Null(GigaViewerChapterNumber.Parse("   ")); }
+    public void Parse_MatchesTheDocumentedSamples(string title, string? expected) { var expectedNumber = expected is null ? (decimal?)null : decimal.Parse(expected, CultureInfo.InvariantCulture); Equal(expectedNumber, GigaViewerChapterNumber.Parse(title)); }
+    [Fact] public void Parse_ReturnsNullForBlank() { Null(GigaViewerChapterNumber.Parse(null)); Null(GigaViewerChapterNumber.Parse("")); Null(GigaViewerChapterNumber.Parse("   ")); }
 }

@@ -2,7 +2,7 @@ namespace Maki.Metadata.Ease;
 
 public static class EaseScorer {
     public static Dictionary<long, double> Score(EaseTable table, IReadOnlyCollection<long> seedIds, IReadOnlyDictionary<long, double>? seedWeights, EaseTuning tuning) {
-        var scores = new Dictionary<long, double>();
+        Dictionary<long, double> scores = [];
         var seeds = new HashSet<long>(seedIds);
         foreach (var seedId in seeds) {
             if (!table.TryGetSeed(seedId, out var seed)) continue;
@@ -18,9 +18,9 @@ public static class EaseScorer {
             }
         }
         var max = 0.0;
-        foreach (var value in scores.Values) max = Math.Max(max, value);
+        foreach (var value in scores.Values) max = Max(max, value);
         if (max <= 0) return [];
-        foreach (var id in scores.Keys.ToArray()) scores[id] = Math.Max(-1, scores[id] / max);
+        foreach (var id in scores.Keys.ToArray()) scores[id] = Max(-1, scores[id] / max);
         return scores;
     }
 
@@ -47,14 +47,14 @@ public static class EaseScorer {
                 return PagedScoreBuffer.Empty;
             }
             var max = 0.0;
-            for (var i = 0; i < scores.TouchedCount; i++) max = Math.Max(max, scores.Get(scores.TouchedAt(i)));
+            for (var i = 0; i < scores.TouchedCount; i++) max = Max(max, scores.Get(scores.TouchedAt(i)));
             if (max <= 0) {
                 scores.Dispose();
                 return PagedScoreBuffer.Empty;
             }
             for (var i = 0; i < scores.TouchedCount; i++) {
                 var item = scores.TouchedAt(i);
-                scores.Set(item, Math.Max(-1, scores.Get(item) / max));
+                scores.Set(item, Max(-1, scores.Get(item) / max));
             }
             return scores;
         } catch {

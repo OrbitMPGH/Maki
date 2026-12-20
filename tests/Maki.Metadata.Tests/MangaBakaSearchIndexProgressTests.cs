@@ -14,22 +14,29 @@ public class MangaBakaSearchIndexProgressTests : IDisposable {
     }
     [Fact] public void Every_rangeIsIndexed_whenIdsSpanSeveralChunks() {
         _db.AddSeries(1, "Berserk").AddSeries(24_999, "Berserk Gaiden").AddSeries(25_000, "Berserk Origins", nativeTitle: "ベルセルク").AddSeries(25_001, "Berserk Rage").AddSeries(130_000, "Berserk Finale", titlesJson: """[{"title": "Guts Story", "language": "en"}]""").BuildSearchIndex();
-        Assert.Equal([1L, 24_999, 25_000, 25_001, 130_000], Search("berserk")); Assert.Equal([25_000L], Search("ベルセルク")); Assert.Equal([130_000L], Search("guts"));
+        Equal([1L, 24_999, 25_000, 25_001, 130_000], Search("berserk"));
+        Equal([25_000L], Search("ベルセルク"));
+        Equal([130_000L], Search("guts"));
     }
     [Fact] public void Progress_climbsToOne() {
-        _db.AddSeries(1, "Berserk").AddSeries(60_000, "Vagabond").AddSeries(120_000, "Monster"); var reports = new List<double>();
+        _db.AddSeries(1, "Berserk").AddSeries(60_000, "Vagabond").AddSeries(120_000, "Monster");
+        var reports = new List<double>();
         using (var conn = _db.Open()) { MangaBakaDumpService.BuildSearchIndex(conn, reports.Add); }
-        Assert.True(reports.Count > 4, $"only {reports.Count} reports");
-        Assert.All(reports.Zip(reports.Skip(1)), pair => Assert.True(pair.Second >= pair.First)); Assert.Equal(1, reports[^1]);
+        True(reports.Count > 4, $"only {reports.Count} reports");
+        All(reports.Zip(reports.Skip(1)), pair => True(pair.Second >= pair.First));
+        Equal(1, reports[^1]);
     }
     [Fact] public void Scanned_pagesAreDropped_everyFewRanges() {
-        _db.AddSeries(1, "Berserk").AddSeries(60_000, "Vagabond").AddSeries(120_000, "Monster"); var drops = 0;
+        _db.AddSeries(1, "Berserk").AddSeries(60_000, "Vagabond").AddSeries(120_000, "Monster");
+        var drops = 0;
         using (var conn = _db.Open()) { MangaBakaDumpService.BuildSearchIndex(conn, dropScanned: () => drops++); }
-        Assert.Equal(12 / MangaBakaDumpService.DropEveryChunks, drops); Assert.Equal([120_000L], Search("monster"));
+        Equal(12 / MangaBakaDumpService.DropEveryChunks, drops);
+        Equal([120_000L], Search("monster"));
     }
     [Fact] public void An_emptyTable_stillFinishes() {
         var reports = new List<double>();
         using (var conn = _db.Open()) { MangaBakaDumpService.BuildSearchIndex(conn, reports.Add); }
-        Assert.Equal([1.0], reports); Assert.Empty(Search("berserk"));
+        Equal([1.0], reports);
+        Empty(Search("berserk"));
     }
 }

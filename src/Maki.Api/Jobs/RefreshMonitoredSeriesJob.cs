@@ -11,12 +11,11 @@ public class RefreshMonitoredSeriesJob(
         List<int> seriesIds;
         using (var scope = scopeFactory.CreateScope()) {
             var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
-            seriesIds = await DueSeriesIdsAsync(db, await sourceAvailability.DisabledAsync(ct), DateTime.UtcNow + DueSlack, ct);
+            seriesIds = await DueSeriesIdsAsync(db, await sourceAvailability.DisabledAsync(ct), UtcNow + DueSlack, ct);
         }
         var done = 0;
         try {
-            // Each source has its own rate limiter, so a few series at once only overlap their waits.
-            // Most overdue first, so one slow or broken source can't keep starving the same tail.
+
             await Parallel.ForEachAsync(
                 seriesIds,
                 new ParallelOptions { MaxDegreeOfParallelism = MaxParallelSeries, CancellationToken = ct },
@@ -29,7 +28,7 @@ public class RefreshMonitoredSeriesJob(
                     }
                 });
         } catch (OperationCanceledException) when (ct.IsCancellationRequested) {
-            // Shutdown, not a broken series: end the pass rather than walking the rest of the library.
+
             logger.LogInformation("Refresh cancelled after {Done} of {Total} series", done, seriesIds.Count);
         } finally { if (seriesIds.Count > 0) await ReleaseBrowsersIfIdleAsync(); }
     }
@@ -76,7 +75,7 @@ public class RefreshMonitoredSeriesJob(
                     logger.LogWarning("Series {SeriesId}: could not queue chapters after the volume hold: {Error}", seriesId, result.Error);
                     continue;
                 }
-                // Already queued counts as settled: the enqueue drops a chapter with a live row.
+
                 deferrals.Settle(seriesId, due);
                 logger.LogInformation("Series {SeriesId}: queued {Count} chapter(s) the volume hold had kept back", seriesId, result.Queued.Count);
                 if (result.Queued.Count > 0)
@@ -86,12 +85,11 @@ public class RefreshMonitoredSeriesJob(
             }
     }
 
-    private const int MaxParallelSeries = 3;
+    const int MaxParallelSeries = 3;
     internal async Task RefreshSeriesAsync(int seriesId, CancellationToken ct, ChapterListingDepth depth = ChapterListingDepth.Full) {
         using var scope = scopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
-        // Checked here as well as in RefreshableSeriesIdsAsync, since health recovery calls this
-        // directly: until a library import links its files, every chapter it has reads as missing.
+
         if (await db.Series.AnyAsync(s => s.Id == seriesId && s.PendingImportLink != PendingImportLink.None, ct)) return;
         var chapterSync = scope.ServiceProvider.GetRequiredService<ChapterSyncService>();
         var newChapterIds = await chapterSync.SyncSeriesAsync(seriesId, depth, ct);
@@ -101,22 +99,14 @@ public class RefreshMonitoredSeriesJob(
             .ToListAsync(ct);
         if (wanted.Count == 0) return;
         var series = await db.Series.Where(s => s.Id == seriesId).Select(s => new { s.Title, s.RootFolderId, s.MonitorNewItems }).FirstOrDefaultAsync(ct);
-        // Smart drip-feeds against reading progress, so it must own its own queueing — bulk-grabbing
-        // everything the moment it is listed is the exact behaviour it exists to avoid. New chapters
-        // are still synced and still count toward the series total; SmartDownloadJob picks them up
-        // when the reader gets close. This gate used to be implicit: Chapter.MonitoredUnder returned
-        // false for Smart, so the predicate above simply never matched. It matches now.
+
         var smart = series?.MonitorNewItems == NewChapterMonitorMode.Smart;
-        // A burst this size is almost never a release. It is a source renumbering or backfilling its
-        // list, and queueing it downloads the whole series in one go. The chapters stay wanted, so
-        // "Search missing" still gets them once someone has looked.
+
         var threshold = smart ? 0 : await BulkHoldThresholdAsync(scope.ServiceProvider.GetRequiredService<IAppSettings>(), ct);
         var held = threshold > 0 && wanted.Count > threshold;
-        // With volume first on, chapters a pending volume release covers wait for it. They stay wanted,
-        // anything past the release's last volume is queued as usual, and the held ones are tried again
-        // once the hold ends (ReleaseDeferredAsync).
+
         var volumeHold = false;
-        if (!smart && !held && await scope.ServiceProvider.GetRequiredService<IAppSettings>().GetAsync(SettingKeys.DownloadsVolumeFirst, ct) == "true") {
+        if (!smart && !held && await scope.ServiceProvider.GetRequiredService<IAppSettings>().GetAsync(DownloadsVolumeFirst, ct) == "true") {
             var hold = await scope.ServiceProvider.GetRequiredService<VolumeFirstGate>().CheckAsync(seriesId, ct);
             if (hold.Active) {
                 var chapters = await db.Chapters.AsNoTracking().Where(c => wanted.Contains(c.Id)).ToListAsync(ct);
@@ -132,7 +122,7 @@ public class RefreshMonitoredSeriesJob(
             }
         }
         var deferred = smart || volumeHold;
-        var queuedItemIds = new List<int>();
+        List<int> queuedItemIds = [];
         string? enqueueError = null;
         if (!deferred && !held) {
             var result = await queue.EnqueueChaptersAsync(wanted, DownloadOrigin.MonitorRefresh, null, ct);
@@ -142,7 +132,7 @@ public class RefreshMonitoredSeriesJob(
                 enqueueError = result.Error;
             }
         }
-        // A partial enqueue announces only what actually went into the queue.
+
         var announced = enqueueError is null ? wanted.Count : queuedItemIds.Count;
         if (held)
             logger.LogWarning(
@@ -154,8 +144,7 @@ public class RefreshMonitoredSeriesJob(
                 seriesId, announced);
         var locale = await locales.DefaultAsync();
         var title = series?.Title ?? localizer.GetFor(locale, "inbox.unknownSeries");
-        // Two messages rather than one with a `select`, because "available" and "queued for
-        // download" are different sentences, not two words in the same one.
+
         var bodyKey = held ? "notify.chapters.held.body"
             : deferred ? "notify.chapters.available.body" : "notify.chapters.queued.body";
         notifications.Dispatch(
@@ -165,16 +154,14 @@ public class RefreshMonitoredSeriesJob(
             Body: localizer.GetFor(locale, bodyKey, new { series = title, count = announced }), SeriesTitle: title,
             SeriesId: seriesId));
         if (series is not null) {
-            // {series} is filled at read time from SeriesId, not from `title` here, so somebody
-            // whose ui.titlelanguage is Japanese reads the Japanese title in their bell.
+
             inbox.Raise(InboxEventType.NewChapterAvailable, new InboxMessage(
                 Key: held ? "inbox.chapters.held" : deferred ? "inbox.chapters.available" : "inbox.chapters.queued",
                 Params: InboxMessage.Args(new { count = announced }), SeriesId: seriesId, Url: $"/series/{seriesId}"),
                 InboxAudience.SeriesTrackers(seriesId, series.RootFolderId));
         }
         if (queuedItemIds.Count > 0) {
-            // The message above already announced the count, so the batch only owes a
-            // summary once every one of those chapters has finished (or failed).
+
             await batches.QueuedAsync(seriesId, title, queuedItemIds, DownloadOrigin.MonitorRefresh, announce: false);
         }
         if (enqueueError is not null) throw new InvalidOperationException(enqueueError);
@@ -182,14 +169,14 @@ public class RefreshMonitoredSeriesJob(
 
     internal const int DefaultBulkHoldThreshold = 5;
     internal static async Task<int> BulkHoldThresholdAsync(IAppSettings settings, CancellationToken ct) =>
-        int.TryParse(await settings.GetAsync(SettingKeys.MonitoringBulkHoldThreshold, ct),
-            NumberStyles.Integer, CultureInfo.InvariantCulture, out var threshold) && threshold >= 0
+        int.TryParse(await settings.GetAsync(MonitoringBulkHoldThreshold, ct),
+            Integer, Inv, out var threshold) && threshold >= 0
             ? threshold
             : DefaultBulkHoldThreshold;
     internal static Task<List<int>> RefreshableSeriesIdsAsync(MakiDbContext db, List<string> disabledSources, CancellationToken ct = default) =>
         Refreshable(db, disabledSources).Select(s => s.Id).ToListAsync(ct);
-    public static readonly TimeSpan Tick = TimeSpan.FromMinutes(15);
-    private static readonly TimeSpan DueSlack = Tick / 2;
+    public static readonly TimeSpan Tick = Mins(15);
+    static readonly TimeSpan DueSlack = Tick / 2;
     internal static async Task<List<int>> DueSeriesIdsAsync(MakiDbContext db, List<string> disabledSources, DateTime dueBy, CancellationToken ct = default) {
         var due = await Refreshable(db, disabledSources).Where(s => s.NextCheckAt == null || s.NextCheckAt <= dueBy)
             .Select(s => new { s.Id, s.NextCheckAt })

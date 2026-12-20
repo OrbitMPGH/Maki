@@ -3,7 +3,7 @@ namespace Maki.Api.Services;
 public enum AvifSupport { Full, NoGrid, None }
 public static class AvifPages {
     public static bool IsAvif(string entryName) =>
-        Path.GetExtension(entryName).Equals(".avif", StringComparison.OrdinalIgnoreCase);
+        Path.GetExtension(entryName).Equals(".avif", OrdinalIgnoreCase);
     public static AvifSupport SupportOf(HttpRequest request) => request.Query["avif"].ToString() switch {
         "nogrid" => AvifSupport.NoGrid,
         "none" => AvifSupport.None,

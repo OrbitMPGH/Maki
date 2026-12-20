@@ -15,21 +15,22 @@ public sealed class HubOriginPipelineTests : IDisposable {
         using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
         await CookieSession.SignInAsync(factory, client, new MakiUser { UserName = "reader", Permissions = MakiPermission.None }, "a long enough password");
         using var same = await client.SendAsync(Negotiate("http://localhost"));
-        Assert.Equal(HttpStatusCode.OK, same.StatusCode);
+        Equal(OK, same.StatusCode);
         using var other = await client.SendAsync(Negotiate("http://evil.localhost"));
-        Assert.Equal(HttpStatusCode.Forbidden, other.StatusCode); Assert.False(other.Headers.Contains("Set-Cookie"));
+        Equal(Forbidden, other.StatusCode);
+        False(other.Headers.Contains("Set-Cookie"));
         using var otherPort = await client.SendAsync(Negotiate("http://localhost:5173"));
-        Assert.Equal(HttpStatusCode.Forbidden, otherPort.StatusCode);
+        Equal(Forbidden, otherPort.StatusCode);
         using var me = new HttpRequestMessage(HttpMethod.Get, "/api/v1/auth/me");
         me.Headers.Add("Origin", "http://evil.localhost");
         using var meResponse = await client.SendAsync(me);
-        Assert.Equal(HttpStatusCode.OK, meResponse.StatusCode);
+        Equal(OK, meResponse.StatusCode);
     }
     [Fact] public async Task ASignedOutCallerStillGets401() {
         var factory = _shared.Factory;
         using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
         using var response = await client.SendAsync(Negotiate("http://evil.localhost"));
-        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Equal(Unauthorized, response.StatusCode);
     }
     [Fact] public async Task AnApiKeyWithoutAnOriginNegotiates() {
         var factory = _shared.Factory;
@@ -37,12 +38,14 @@ public sealed class HubOriginPipelineTests : IDisposable {
         using (var scope = factory.Services.CreateScope()) {
             var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
             var user = new MakiUser { UserName = "script", NormalizedUserName = "SCRIPT" };
-            db.Users.Add(user); await db.SaveChangesAsync();
+            db.Users.Add(user);
+            await db.SaveChangesAsync();
             const string secret = "hub-origin-test-key";
             db.UserApiKeys.Add(new UserApiKey { UserId = user.Id, Name = "script", KeyHash = ApiKeyCrypto.Hash(secret), Prefix = "huborg", Scope = UserApiKeyScope.Full, CreatedAt = DateTime.UtcNow });
-            await db.SaveChangesAsync(); client.DefaultRequestHeaders.Add(ApiKeyAuthenticationHandler.HeaderName, secret);
+            await db.SaveChangesAsync();
+            client.DefaultRequestHeaders.Add(ApiKeyAuthenticationHandler.HeaderName, secret);
         }
         using var response = await client.SendAsync(Negotiate(null));
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Equal(OK, response.StatusCode);
     }
 }

@@ -1,12 +1,13 @@
+import { XsBtn } from '@/components/ui/Text'
 import type { ReactNode } from 'react'
 import { Button, Skeleton, Stack } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { isOfflineUnavailable } from '../../api/client'
-import { errorText } from '../../api/errorText'
+import { isOfflineUnavailable } from '@/api/client'
+import { errorText } from '@/api/errorText'
 import { Callout } from './Callout'
 import { EmptyState } from './EmptyState'
 import { Note } from './Note'
-import { useShownInline } from '../../lib/inlineErrors'
+import { useShownInline } from '@/lib/inlineErrors'
 
 export type ListPhase = 'pending' | 'offline' | 'error' | 'empty' | 'ready'
 export interface ListQuery { data: unknown; isError?: boolean; error?: unknown; refetch?: () => unknown; isFetching?: boolean }
@@ -25,7 +26,7 @@ export function ListError({ title, error, onRetry, retrying }:  { title: string;
   return (
     <Callout
       tone="danger" role="alert" title={title}
-      actions={ onRetry && (<Button size="xs" variant="default" loading={retrying} onClick={() => void onRetry()}><Trans>Retry</Trans></Button>) }
+      actions={ onRetry && (<XsBtn loading={retrying} onClick={() => void onRetry()}><Trans>Retry</Trans></XsBtn>) }
     >
       {errorText(error)}
     </Callout>

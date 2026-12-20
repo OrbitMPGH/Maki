@@ -12,14 +12,14 @@ public record ImportListTrackerPrefs(
     public static readonly string[] DefaultStatuses = [nameof(ScrobbleStatus.Reading), nameof(ScrobbleStatus.PlanToRead)];
     public ImportListTrackerPrefs Sanitized() {
         var statuses = (Statuses ?? [])
-            .Select(s => AllowedStatuses.FirstOrDefault(a => string.Equals(a, s, StringComparison.OrdinalIgnoreCase)))
+            .Select(s => AllowedStatuses.FirstOrDefault(a => EqI(a, s)))
             .OfType<string>()
             .Distinct()
             .ToList();
         return this with {
             Statuses = statuses.Count > 0 ? statuses : DefaultStatuses,
             MonitorNewItems = Enum.TryParse<NewChapterMonitorMode>(MonitorNewItems, true, out var mode) ? mode.ToString() : DefaultMonitorNewItems,
-            MaxPerRun = Math.Clamp(MaxPerRun, 1, MaxPerRunLimit)};
+            MaxPerRun = Clamp(MaxPerRun, 1, MaxPerRunLimit)};
     }
 
     public IReadOnlyList<ScrobbleStatus> ParsedStatuses() =>
@@ -29,14 +29,14 @@ public record ImportListTrackerPrefs(
 public static class ImportListPrefs {
     public static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, PropertyNameCaseInsensitive = true, };
     public static Dictionary<string, ImportListTrackerPrefs> Parse(string? json) {
-        if (string.IsNullOrWhiteSpace(json)) return new(StringComparer.Ordinal);
+        if (Blank(json)) return new(Ord);
         try {
             var parsed = JsonSerializer.Deserialize<Dictionary<string, ImportListTrackerPrefs?>>(json, Json);
             return parsed is null
-                ? new(StringComparer.Ordinal)
+                ? new(Ord)
                 : parsed.Where(p => p.Value is not null)
-                    .ToDictionary(p => p.Key, p => p.Value!.Sanitized(), StringComparer.Ordinal);
-        } catch (JsonException) { return new(StringComparer.Ordinal); }
+                    .ToDictionary(p => p.Key, p => p.Value!.Sanitized(), Ord);
+        } catch (JsonException) { return new(Ord); }
     }
 
     public static ImportListTrackerPrefs For(IReadOnlyDictionary<string, ImportListTrackerPrefs> all, string service) =>
@@ -49,7 +49,7 @@ public record ImportListLastRun(
     DateTime At, int Added, int Requested, int Skipped, int Errors, bool DumpUnavailable = false,
     int Shortlisted = 0, bool ShortlistFull = false) {
     public static ImportListLastRun? Parse(string? json) {
-        if (string.IsNullOrWhiteSpace(json)) return null;
+        if (Blank(json)) return null;
         try { return JsonSerializer.Deserialize<ImportListLastRun>(json, ImportListPrefs.Json); } catch (JsonException) { return null; }
     }
 

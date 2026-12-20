@@ -1,10 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ComponentPropsWithRef, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, type Ref } from 'react'
 import { UnstyledButton } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { useRatingFormat, useRatingText } from '../../api/ratings'
-import { useRatingWord } from '../../lib/ratingWords'
-import { reduceMotion } from '../../lib/a11yPrefs'
-import { DUR, EASE_CSS, pacedMs } from '../../lib/motion'
+import { useRatingFormat, useRatingText } from '@/api/ratings'
+import { useRatingWord } from '@/lib/ratingWords'
+import { reduceMotion } from '@/lib/a11yPrefs'
+import { DUR, EASE_CSS, pacedMs } from '@/lib/motion'
 
 const SCORES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
 const OPEN_DELAY_MS = 250

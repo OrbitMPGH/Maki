@@ -1,7 +1,5 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect } from 'storybook/test'
 import { Badge } from '@mantine/core'
-import { bodyOf, noText, seeRole } from '../../../.storybook/storyHelpers'
+import { bodyOf, expect, noText, seeRole, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { HoverTooltip } from './HoverTooltip'
 
 const meta = { component: HoverTooltip, tags: ['ai-generated'], args: { label: 'Downloaded from MangaDex, 24 pages at 1200px', children: <Badge>Ch.12</Badge> } } satisfies Meta<typeof HoverTooltip>

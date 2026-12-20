@@ -19,11 +19,13 @@ internal sealed class FakeConnectProxy : IAsyncDisposable {
     private async Task ServeAsync(TcpClient client) {
         using (client) {
             try {
-                var stream = client.GetStream(); var head = await ReadHeadAsync(stream);
+                var stream = client.GetStream();
+                var head = await ReadHeadAsync(stream);
                 if (head is null) { return; }
                 lock (Requests) { Requests.Add(head.Split("\r\n")[0]); }
                 if (Status == 0) { return; }
-                var reason = Status == 407 ? "Proxy Authentication Required" : "Status"; var extra = Status == 407 ? "Proxy-Authenticate: Basic realm=\"test\"\r\n" : "";
+                var reason = Status == 407 ? "Proxy Authentication Required" : "Status";
+                var extra = Status == 407 ? "Proxy-Authenticate: Basic realm=\"test\"\r\n" : "";
                 var response = $"HTTP/1.1 {Status} {reason}\r\n{extra}Content-Length: 0\r\nConnection: close\r\n\r\n";
                 await stream.WriteAsync(Encoding.ASCII.GetBytes(response));
             } catch (Exception) {
@@ -31,17 +33,20 @@ internal sealed class FakeConnectProxy : IAsyncDisposable {
         }
     }
     private static async Task<string?> ReadHeadAsync(NetworkStream stream) {
-        var buffer = new byte[8192]; var total = 0;
+        var buffer = new byte[8192];
+        var total = 0;
         while (total < buffer.Length) {
             var read = await stream.ReadAsync(buffer.AsMemory(total));
             if (read == 0) { return null; }
-            total += read; var text = Encoding.ASCII.GetString(buffer, 0, total);
+            total += read;
+            var text = Encoding.ASCII.GetString(buffer, 0, total);
             if (text.Contains("\r\n\r\n")) { return text; }
         }
         return null;
     }
     public async ValueTask DisposeAsync() {
-        _stop.Cancel(); _listener.Stop();
+        _stop.Cancel();
+        _listener.Stop();
         try { await _loop; }
         catch (Exception) {
         }

@@ -1,11 +1,10 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
+import { userEvent } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
-import { api, getJson } from '../../../.storybook/mocks/api'
-import { catalogueItem, discoverPage, resetTabState } from '../../../.storybook/mocks/discover'
-import { detailFor, standingFor } from '../../../.storybook/mocks/discover/fixtures'
-import { upgradeProfiles } from '../../../.storybook/mocks/series/fixtures'
-import { bodyOf, clickBtn, dialogOf, noText, seeRole, seeText } from '../../../.storybook/storyHelpers'
+import { api, getJson } from '@sb/mocks/api'
+import { catalogueItem, discoverPage, resetTabState } from '@sb/mocks/discover'
+import { detailFor, standingFor } from '@sb/mocks/discover/fixtures'
+import { upgradeProfiles } from '@sb/mocks/series/fixtures'
+import { bodyOf, clickBtn, dialogOf, expect, fn, noText, seeRole, seeText, wf, within, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { DiscoverDetailModal } from './DiscoverDetailModal'
 
 const meta = {
@@ -59,7 +58,7 @@ export const CollapsedBar: Story = {
     const bar = dialog.querySelector('.discover-bar')
     await expect(bar).not.toHaveAttribute('data-shown')
     const scroller = dialog.querySelector('.discover-scroll')
-    await waitFor(() => { scroller?.scrollTo({ top: scroller.scrollHeight }); expect(bar).toHaveAttribute('data-shown') })
+    await wf(() => { scroller?.scrollTo({ top: scroller.scrollHeight }); expect(bar).toHaveAttribute('data-shown') })
     await seeRole(within(bar as HTMLElement), 'button', 'Add to library')
   },
 }
@@ -77,20 +76,20 @@ export const QualityProfilePage: Story = {
     const root = dialog.querySelector('.discover-modal-root') as HTMLElement
     const band = dialog.querySelector('.series-hero') as HTMLElement
     await d.findByText('quietpageturner')
-    await waitFor(() => expect(root).toHaveAttribute('data-card-rest'))
+    await wf(() => expect(root).toHaveAttribute('data-card-rest'))
     let bandHeight = 0
-    await waitFor(async () => { const b = band.offsetHeight; await new Promise((r) => setTimeout(r, 150)); expect(band.offsetHeight).toBe(b); bandHeight = b })
+    await wf(async () => { const b = band.offsetHeight; await new Promise((r) => setTimeout(r, 150)); expect(band.offsetHeight).toBe(b); bandHeight = b })
     await clickBtn(d, userEvent, /^Automation/)
     await clickBtn(d, userEvent, /^Quality profile/)
     await seeRole(d, 'radio', /Upgrade to digital volumes/)
     await expect(root).toHaveAttribute('data-card-deep')
-    if (window.matchMedia('(min-width: 56.3125em)').matches) await waitFor(() => expect(Math.abs(band.offsetHeight - bandHeight)).toBeLessThan(2))
+    if (window.matchMedia('(min-width: 56.3125em)').matches) await wf(() => expect(Math.abs(band.offsetHeight - bandHeight)).toBeLessThan(2))
     await userEvent.keyboard('{Escape}')
     await seeText(d, 'Monitor')
     await expect(dialog).toBeInTheDocument()
     await userEvent.click(d.getByText('Synopsis'))
     await seeRole(d, 'button', /^Folder/)
-    await waitFor(() => expect(root).not.toHaveAttribute('data-card-deep'))
+    await wf(() => expect(root).not.toHaveAttribute('data-card-deep'))
   },
 }
 const scoreStory = (rating: number, type: string, scoreStanding: ReturnType<typeof standingFor>, check: (dialog: HTMLElement) => Promise<unknown>): Story => ({

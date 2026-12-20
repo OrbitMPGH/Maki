@@ -1,9 +1,10 @@
-import { Stack, Switch, Text } from '@mantine/core'
+import { Hint } from '@/components/ui/Text'
+import { Stack, Switch } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { t as now } from '@lingui/core/macro'
-import { useRatingPromptsSettings, useSaveRatingPromptsSettings } from '../../api/hooks'
-import { okToast } from '../../lib/toast'
-import { SettingsSection } from '../../pages/settings/SettingsSection'
+import { useRatingPromptsSettings, useSaveRatingPromptsSettings } from '@/api/hooks'
+import { okToast } from '@/lib/toast'
+import { SettingsSection } from '@/pages/settings/SettingsSection'
 import { EmptyState } from '../ui/EmptyState'
 import { ListError, SkeletonRows, listState } from '../ui/ListState'
 
@@ -29,12 +30,12 @@ export function RatingPromptsSection() {
       <Stack gap="sm">
         <div>
           <Switch label={t`Ask how a series is going while I read it`} checked={enabled} onChange={(e) => update({ enabled: e.currentTarget.checked })} />
-          <Text size="xs" c="var(--ink-3)" mt={4}>
+          <Hint mt={4}>
             <Trans>
               About ten chapters in, and when you catch up on a series that's still running. At most once a day,
               and never once you've rated it.
             </Trans>
-          </Text>
+          </Hint>
         </div>
         <Switch label={t`Also ask at the end of each volume`} checked={enabled && volumes} disabled={!enabled} onChange={(e) => update({ volumes: e.currentTarget.checked })} />
       </Stack>

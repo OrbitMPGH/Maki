@@ -1,5 +1,5 @@
 import { Trans } from '@lingui/react/macro'
-import { IconArrowDown, IconArrowUp, IconCheck, IconLoader2 } from '../../lib/icons'
+import { IconArrowDown, IconArrowUp, IconCheck, IconLoader2 } from '@/lib/icons'
 
 const RING_RADIUS = 15.5
 const RING_LENGTH = 2 * Math.PI * RING_RADIUS

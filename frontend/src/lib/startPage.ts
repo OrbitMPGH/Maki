@@ -1,4 +1,4 @@
-import type { MetadataSettings, UiSettings } from '../api/hooks'
+import type { MetadataSettings, UiSettings } from '@/api/hooks'
 
 const START_ROUTE_KEY = 'maki-start-route'
 export type StartPageTarget = '/home' | '/library' | '/discover'

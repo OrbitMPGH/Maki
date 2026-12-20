@@ -1,14 +1,14 @@
-import type { HopLens, RabbitHole } from '../../../src/api/rabbitHole'
-import { READER_COHORT_FEED } from '../../../src/api/hooks'
+import type { HopLens, RabbitHole } from '@/api/rabbitHole'
+import { READER_COHORT_FEED } from '@/api/hooks'
 import type {
   BehaviourSeries, DiscoverPreset, DiscoverRail, HiddenContent, MangaBakaDetail, MangaReview, ReadingBehaviour, RecommendationDefaults,
   RecommendationIndexStatus, RecommendationItem, RecommendationsResult, ScoreShares, SearchDefaults, SeriesReviews, TagOption, TasteFacet,
   TasteGroup, TasteInsights, TasteMember, TasteProfile,
-} from '../../../src/api/hooks'
-import type { AnimeSignalEntry, AnimeSignalsData } from '../../../src/api/animeSignals'
-import type { FeedbackActivity, FeedbackLabData, FeedbackState, SignalOverrideState } from '../../../src/api/recommendationFeedback'
-import type { SeriesPreview } from '../../../src/api/preview'
-import type { FollowedCreators } from '../../../src/api/following'
+} from '@/api/hooks'
+import type { AnimeSignalEntry, AnimeSignalsData } from '@/api/animeSignals'
+import type { FeedbackActivity, FeedbackLabData, FeedbackState, SignalOverrideState } from '@/api/recommendationFeedback'
+import type { SeriesPreview } from '@/api/preview'
+import type { FollowedCreators } from '@/api/following'
 import { cover, daysAgo, hoursAgo } from '../api'
 import { catalogue } from '../shared'
 

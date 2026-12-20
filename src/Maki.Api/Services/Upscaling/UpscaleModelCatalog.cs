@@ -8,18 +8,18 @@ public readonly record struct UpscaleModelId {
     public static readonly UpscaleModelId SpanS = new("span-s");
     public static readonly UpscaleModelId RealEsrganAv3 = new("realesrgan-av3");
     public static readonly UpscaleModelId Maki2x = new("maki-2x");
-    // Maki 2x HQ was folded into Maki 2x; saved prefs naming it resolve to Maki2x.
-    private const string RetiredMaki2xHq = "maki-2x-hq";
-    private UpscaleModelId(string value) => Value = value;
+
+    const string RetiredMaki2xHq = "maki-2x-hq";
+    UpscaleModelId(string value) => Value = value;
     public string Value { get; }
     public static bool TryParse(string? text, out UpscaleModelId id) {
         var trimmed = text?.Trim();
-        if (string.Equals(RetiredMaki2xHq, trimmed, StringComparison.OrdinalIgnoreCase)) {
+        if (EqI(RetiredMaki2xHq, trimmed)) {
             id = Maki2x;
             return true;
         }
         foreach (var known in UpscaleModelCatalog.Ids)
-            if (string.Equals(known.Value, trimmed, StringComparison.OrdinalIgnoreCase)) {
+            if (EqI(known.Value, trimmed)) {
                 id = known;
                 return true;
             }
@@ -29,7 +29,7 @@ public readonly record struct UpscaleModelId {
 
     public static UpscaleModelId Parse(string text) =>
         TryParse(text, out var id) ? id : throw new FormatException($"Unknown upscale model id '{text}'.");
-    public override string ToString() => Value ?? string.Empty;
+    public override string ToString() => Value ?? "";
 }
 
 public sealed record UpscaleModelInfo(
@@ -37,7 +37,7 @@ public sealed record UpscaleModelInfo(
     string FileName, string DisplayName, string License, string Author, string SourceUrl);
 
 public sealed class UpscaleModelCatalog {
-    private static readonly UpscaleModelInfo[] Entries =
+    static readonly UpscaleModelInfo[] Entries =
     [
         new(
         UpscaleModelId.Maki2x, UpscaleAdapter.Plain2x, 2, 2, "input", UpscaleTensorType.Float32, "maki-2x.onnx", "Maki 2x",

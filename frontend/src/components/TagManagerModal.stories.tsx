@@ -1,9 +1,7 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, waitFor } from 'storybook/test'
 import { http, HttpResponse, type HttpHandler } from 'msw'
-import { api, failApi, getFail, getHang, getJson, spyJson } from '../../.storybook/mocks/api'
-import { libraryHandlers } from '../../.storybook/mocks/library'
-import { bodyOf, calledWith, clickBtn, clickText, dialogOf, noText, seeRole, seeText } from '../../.storybook/storyHelpers'
+import { api, failApi, getFail, getHang, getJson, spyJson } from '@sb/mocks/api'
+import { libraryHandlers } from '@sb/mocks/library'
+import { bodyOf, calledWith, clickBtn, clickText, dialogOf, expect, fn, goneRole, noText, roleVal, seeRole, seeText, wf, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { TagManagerModal } from './TagManagerModal'
 
 const tagMsw = (h: HttpHandler) => ({ parameters: { msw: [h, ...libraryHandlers] } })
@@ -26,7 +24,7 @@ export const CreateTag: Story = {
   play: async ({ canvasElement, userEvent }) => {
     const d = await modal(canvasElement)
     const add = await d.findByRole('button', { name: 'Add' })
-    await waitFor(() => expect(add).toBeDisabled())
+    await wf(() => expect(add).toBeDisabled())
     await userEvent.type(await d.findByRole('textbox', { name: 'New tag…' }), 'Read on the train')
     await userEvent.click(add)
     await calledWith(onCreate, { label: 'Read on the train' })
@@ -77,7 +75,7 @@ export const CreateFails: Story = {
     const d = await modal(canvasElement)
     await userEvent.type(await d.findByRole('textbox', { name: 'New tag…' }), 'Doomed')
     await clickBtn(d, userEvent, 'Add')
-    await waitFor(() => expect(d.getByRole('textbox', { name: 'New tag…' })).toHaveValue('Doomed'))
+    await roleVal(d, 'textbox', 'New tag…', 'Doomed')
   },
 }
 export const Closed: Story = { args: { opened: false } }
@@ -87,7 +85,7 @@ export const EscapeClosesOnlyTheConfirm: Story = {
     await clickBtn(await modal(canvasElement), userEvent, 'Delete Shared with Sam')
     await body.findByRole('dialog', { name: 'Delete Shared with Sam?' })
     await userEvent.keyboard('{Escape}')
-    await waitFor(() => expect(body.queryByRole('dialog', { name: 'Delete Shared with Sam?' })).toBeNull())
+    await goneRole(body, 'dialog', 'Delete Shared with Sam?')
     await expect(args.onClose).not.toHaveBeenCalled()
     await expect(body.getByRole('dialog', { name: 'Manage tags' })).toBeVisible()
   },
@@ -98,7 +96,7 @@ export const EscapeCancelsOnlyTheRename: Story = {
     await clickBtn(d, userEvent, 'Rename Favourites')
     await userEvent.type(await d.findByRole('textbox', { name: 'Rename Favourites' }), ' and more')
     await userEvent.keyboard('{Escape}')
-    await waitFor(() => expect(d.queryByRole('textbox', { name: 'Rename Favourites' })).toBeNull())
+    await goneRole(d, 'textbox', 'Rename Favourites')
     await expect(args.onClose).not.toHaveBeenCalled()
     await expect(body.getByRole('dialog', { name: 'Manage tags' })).toBeVisible()
   },

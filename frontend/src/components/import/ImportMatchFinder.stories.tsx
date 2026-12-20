@@ -1,7 +1,5 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, waitFor, within } from 'storybook/test'
-import { getFail } from '../../../.storybook/mocks/api'
-import { bodyOf, calledWith, clickBtn, dialogOf, noText, seeText } from '../../../.storybook/storyHelpers'
+import { getFail } from '@sb/mocks/api'
+import { bodyOf, called, calledWith, clickBtn, dialogOf, expect, fn, noText, seeText, within, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { ImportMatchFinder } from './ImportMatchFinder'
 
 const meta = { component: ImportMatchFinder, tags: ['ai-generated'], args: { name: 'zz_unsorted_scans_2019', initialQuery: 'Paper Crane', onPick: fn(), onClose: fn() } } satisfies Meta<typeof ImportMatchFinder>
@@ -37,7 +35,7 @@ export const PasteALink: Story = {
   args: { initialQuery: '' },
   play: async ({ args, canvasElement, userEvent }) => {
     await pasteLink(canvasElement, userEvent, 'https://anilist.co/manga/30013')
-    await waitFor(() => expect(args.onPick).toHaveBeenCalled())
+    await called(args.onPick)
     await expect(args.onPick.mock.calls[0][0]).toMatchObject({ title: 'Paper Crane Cartel' })
   },
 }

@@ -1,10 +1,11 @@
-import '../styles/setup-wizard.css'
+import { DefBtn } from '@/components/ui/Text'
+import '@/styles/setup-wizard.css'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { ActionIcon, Button, Collapse, Group, Modal, Radio, Select, Stack, Switch, Text, TextInput, UnstyledButton } from '@mantine/core'
 import {
   IconAlertTriangle, IconArrowLeft, IconArrowRight, IconCheck, IconChevronDown, IconFolder, IconFolderPlus, IconMinus, IconTrash,
-} from '../lib/icons'
+} from '@/lib/icons'
 import { useNavigate } from 'react-router-dom'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
@@ -13,12 +14,12 @@ import {
   useLibrarySettings, useMetadataSettings, useMonitoringSettings, useRecommendationIndex, useRootFolders, useSaveDiscoverSettings,
   useSaveLibrarySettings, useSaveMonitoringSettings, useSaveSourceLanguages, useSetEmbeddingModel, useSetupStatus, useSourceLanguages,
   useUiSettings, type ConnectionName, type FolderNamingMode, type LibrarySettings,
-} from '../api/hooks'
-import { languageName } from '../api/titles'
-import { formatBytes } from '../format'
-import { DUR, EASE_CSS, NO_TRANSITION, pacedMs } from '../lib/motion'
-import { useReduceMotion } from '../lib/a11yPrefs'
-import { useLanguageChoice } from '../i18n-context'
+} from '@/api/hooks'
+import { languageName } from '@/api/titles'
+import { formatBytes } from '@/format'
+import { DUR, EASE_CSS, NO_TRANSITION, pacedMs } from '@/lib/motion'
+import { useReduceMotion } from '@/lib/a11yPrefs'
+import { useLanguageChoice } from '@/i18n-context'
 import { AppearancePicker } from './AppearancePicker'
 import { ConnectionForm, type ConnectionFields } from './ConnectionSettingsCard'
 import { useDownloadClientFields } from './settings/downloadClientFields'
@@ -34,7 +35,7 @@ import { RecommendationModelSwitch } from './RecommendationModelSwitch'
 import { UnsavedSettingsContext } from './settings/SaveButton'
 import { ConfirmDialog } from './ui/ConfirmDialog'
 import { Note } from './ui/Note'
-import { errorText } from '../api/errorText'
+import { errorText } from '@/api/errorText'
 import { useApplyLanguage, useLanguageOptions } from './ui/language'
 
 const STEP_IDS = ['welcome', 'library', 'discovery', 'downloads', 'connections', 'finish'] as const
@@ -114,7 +115,7 @@ function LibraryStep() {
   return (
     <>
       <section className="setup-section">
-        <Text component="h3" className="setup-section-title"><IconFolder size={16} aria-hidden /><Trans>Library folders</Trans></Text>
+        <Text component="h3" className="setup-section-title"><IconFolder aria-hidden /><Trans>Library folders</Trans></Text>
         <Text className="setup-section-description"><Trans>If you use Kavita, point it at the same place.</Trans></Text>
         <SetupPanel>
           {rootFolders?.map((f) => {
@@ -128,7 +129,7 @@ function LibraryStep() {
                 </div>
                 <StatusDot tone={f.accessible ? 'ok' : 'danger'}>{f.accessible ? <Trans>Reachable</Trans> : <Trans>Unreachable</Trans>}</StatusDot>
                 <ActionIcon variant="subtle" color="var(--danger)" onClick={() => setDeleting({ id: f.id, path: f.path })} aria-label={t`Remove root folder`}>
-                  <IconTrash size={16} />
+                  <IconTrash />
                 </ActionIcon>
               </div>
             )
@@ -136,14 +137,14 @@ function LibraryStep() {
           {rootFolders?.length === 0 && (<div className="setup-folder-note"><Note tone="warn"><Trans>Series need a library folder to download into.</Trans></Note></div>)}
           <div className="setup-add-folder">
             <TextInput
-              aria-label={t`Folder path`} placeholder={t`C:\\Manga or /library`} leftSection={<IconFolderPlus size={16} />} value={newPath}
+              aria-label={t`Folder path`} placeholder={t`C:\\Manga or /library`} leftSection={<IconFolderPlus />} value={newPath}
               onChange={(e) => {
                 setNewPath(e.currentTarget.value)
                 if (addFolder.isError) addFolder.reset()
               }}
               onKeyDown={(e) => e.key === 'Enter' && add()} style={{ flex: '1 1 16rem' }}
             />
-            <Button variant="default" onClick={() => setBrowsing(true)}><Trans>Browse</Trans></Button>
+            <DefBtn onClick={() => setBrowsing(true)}><Trans>Browse</Trans></DefBtn>
             <Button onClick={add} loading={addFolder.isPending} disabled={!newPath.trim()}><Trans>Add folder</Trans></Button>
           </div>
           {addFolder.error && (<Note tone="danger" role="alert"> {errorText(addFolder.error)} </Note>)}
@@ -172,7 +173,7 @@ function LibraryStep() {
         </Stack>
       </ConfirmDialog>
       <section className="setup-section">
-        <Text component="h3" className="setup-section-title"><IconArrowRight size={16} aria-hidden /><Trans>Existing folders on import</Trans></Text>
+        <Text component="h3" className="setup-section-title"><IconArrowRight aria-hidden /><Trans>Existing folders on import</Trans></Text>
         <SetupPanel>
         <Radio.Group
           aria-label={t`Existing folders on import`} value={settings?.folderNamingMode ?? 'rename'} onChange={(value) => patch({ folderNamingMode: value as FolderNamingMode })}
@@ -329,7 +330,7 @@ function ServiceRow({ service }: { service: ServiceSpec }) {
           {service.description && <Text className="setup-row-description">{service.description}</Text>}
         </div>
         <StatusDot tone={connected ? 'ok' : 'neutral'}>{connected ? <Trans>Saved</Trans> : <Trans>Not set</Trans>}</StatusDot>
-        <IconChevronDown size={16} className="setup-service-chevron" />
+        <IconChevronDown className="setup-service-chevron" />
       </UnstyledButton>
       <Collapse expanded={open} id={bodyId}>
         <div className="setup-service-body">{service.fields ? (<ConnectionForm name={service.name} title={service.title} fields={service.fields} />) : (<IndexerForm />)}</div>
@@ -346,7 +347,7 @@ function ConnectionsStep() {
 function SummaryLine({ tone, children, action }: { tone: Tone; children: ReactNode; action?: ReactNode }) {
   return (
     <div className="setup-summary-line" data-tone={tone}>
-      <span className="setup-summary-icon">{tone === 'warn' ? <IconAlertTriangle size={16} /> : tone === 'neutral' ? <IconMinus size={16} /> : <IconCheck size={16} />}</span>
+      <span className="setup-summary-icon">{tone === 'warn' ? <IconAlertTriangle /> : tone === 'neutral' ? <IconMinus /> : <IconCheck />}</span>
       <Text className="setup-summary-text">{children}</Text>
       {action}
     </div>
@@ -554,9 +555,9 @@ function SetupGuide() {
                 {confirmLeave ? (<Text className="setup-footer-note" data-tone="warn" role="status"><Trans>A connection has unsaved changes.</Trans></Text>) : active === last && !ready ? (
                   <Text className="setup-footer-note" data-tone="warn" role="status"><Trans>Waiting for the metadata database.</Trans></Text>
                 ) : (<span className="setup-footer-note" aria-hidden />)}
-                {active > 0 && (<Button variant="default" leftSection={<IconArrowLeft size={16} />} onClick={() => confirmedGo(active - 1)}><Trans>Back</Trans></Button>)}
+                {active > 0 && (<DefBtn leftSection={<IconArrowLeft />} onClick={() => confirmedGo(active - 1)}><Trans>Back</Trans></DefBtn>)}
                 {active === last ? (<Button onClick={() => confirmedFinish()} loading={complete.isPending} disabled={!ready}><Trans>Finish setup</Trans></Button>) : (
-                  <Button rightSection={<IconArrowRight size={16} />} onClick={advance}>{confirmLeave ? <Trans>Continue without saving</Trans> : <Trans>Continue</Trans>}</Button>
+                  <Button rightSection={<IconArrowRight />} onClick={advance}>{confirmLeave ? <Trans>Continue without saving</Trans> : <Trans>Continue</Trans>}</Button>
                 )}
               </div>
             </footer>

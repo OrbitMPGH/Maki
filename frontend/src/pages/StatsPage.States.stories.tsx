@@ -1,11 +1,9 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor } from 'storybook/test'
-import { getFail, getHang, getJson } from '../../.storybook/mocks/api'
+import { getFail, getHang, getJson } from '@sb/mocks/api'
 import {
   activityHandler, insightsHandler, libraryGrowthHandler, libraryHandler,
   progressSummaryNewcomer, progressSummaryOff, standingHandler, statsPageBase, yearsHandler,
-} from '../../.storybook/mocks/insights'
-import { bodyOf, clickBtn, isDisabled, isEnabled, route, seeRole, textPlay } from '../../.storybook/storyHelpers'
+} from '@sb/mocks/insights'
+import { mswStory, bodyOf, clickBtn, isDisabled, isEnabled, route, seeAll, seeRole, textPlay, type Meta, type StoryObj } from '@sb/storyHelpers'
 import StatsPage from './StatsPage'
 
 const STATS_ENDPOINTS = ['/stats/activity', '/stats/insights', '/stats/standing', '/stats/library']
@@ -24,7 +22,7 @@ export const RewindOpens: Story = {
 }
 export const ReadTrackingOff: Story = {
   parameters: { msw: [...statsPageBase(), activityHandler('untracked'), getJson('/stats/years', [])] },
-  play: async ({ canvas }) => { await waitFor(() => expect(canvas.getAllByText('No reading tracked yet').length).toBeGreaterThan(0)); await isDisabled(canvas, 'button', 'Play Rewind') },
+  play: async ({ canvas }) => { await seeAll(canvas, 'No reading tracked yet'); await isDisabled(canvas, 'button', 'Play Rewind') },
 }
 export const NewReader: Story = {
   parameters: {
@@ -35,6 +33,6 @@ export const NewReader: Story = {
   },
   play: textPlay('Day by day', 'No timed reading yet'),
 }
-export const ProgressSwitchedOff: Story = { parameters: { msw: statsPageBase(progressSummaryOff) }, play: textPlay(/Progress tracking is switched off/) }
-export const Loading: Story = { parameters: { msw: [...statsPageBase(), ...[...STATS_ENDPOINTS, '/stats/years'].map(getHang)] } }
-export const ServerError: Story = { parameters: { msw: [...statsPageBase(), ...STATS_ENDPOINTS.map((p) => getFail(p, 500))] }, play: textPlay("Couldn't load library stats") }
+export const ProgressSwitchedOff = mswStory(statsPageBase(progressSummaryOff), textPlay(/Progress tracking is switched off/))
+export const Loading = mswStory([...statsPageBase(), ...[...STATS_ENDPOINTS, '/stats/years'].map(getHang)])
+export const ServerError = mswStory([...statsPageBase(), ...STATS_ENDPOINTS.map((p) => getFail(p, 500))], textPlay("Couldn't load library stats"))

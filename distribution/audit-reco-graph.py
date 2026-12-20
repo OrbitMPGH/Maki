@@ -142,11 +142,11 @@ def print_summary(r: dict[str, Any]) -> None:
             print(f"  {k:{kw}s}: indexed={d['indexed']:{nw}d}  al_unfetched={d.get('al_unfetched', 0):4d}  " f"any_edge={100.0 * d.get('edge_any', 0) / n:5.1f}%  live_edge={100.0 * d.get('edge_live', 0) / n:5.1f}%")
 def main() -> int:
     ap = argparse.ArgumentParser(description="Read-only local coverage audit of reco-graph.db and reco-edges.db.")
-    ap.add_argument("--graph", type=Path, required=True, help="Path to reco-graph.db")
-    ap.add_argument("--edges", type=Path, required=True, help="Path to reco-edges.db")
-    ap.add_argument("--dump", type=Path, required=True, help="Path to mangabaka.db")
-    ap.add_argument("--embeddings", type=Path, default=None, help="Optional path to embeddings.db")
-    ap.add_argument("--json-out", type=Path, default=None, help="Optional JSON output path")
+    ap.add_argument("--graph", type=Path, required=True)
+    ap.add_argument("--edges", type=Path, required=True)
+    ap.add_argument("--dump", type=Path, required=True)
+    ap.add_argument("--embeddings", type=Path, default=None)
+    ap.add_argument("--json-out", type=Path, default=None)
     args = ap.parse_args()
     if args.json_out is not None:
         out_res = args.json_out.resolve()

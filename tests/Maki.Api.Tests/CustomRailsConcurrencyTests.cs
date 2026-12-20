@@ -1,7 +1,7 @@
-using System.Data.Common; using Microsoft.EntityFrameworkCore.Diagnostics;
+using System.Data.Common;
 namespace Maki.Api.Tests;
 public sealed class CustomRailsConcurrencyTests : IDisposable {
-    private readonly string _dbPath = Path.Combine(Path.GetTempPath(), $"maki-customrails-{Guid.NewGuid():N}.db");
+    private readonly string _dbPath = Combine(GetTempPath(), $"maki-customrails-{Guid.NewGuid():N}.db");
     public void Dispose() {
         SqliteConnection.ClearAllPools();
         try { if (File.Exists(_dbPath)) File.Delete(_dbPath); }
@@ -19,17 +19,19 @@ public sealed class CustomRailsConcurrencyTests : IDisposable {
         var user = new MakiUser {
             UserName = userName,
             NormalizedUserName = userName.ToUpperInvariant(),
-            Permissions = Maki.Core.Security.MakiPermission.Admin,
+            Permissions = MakiPermission.Admin,
             AllRootFolders = true,
             MaxContentRating = "erotica",
             SecurityStamp = Guid.NewGuid().ToString(),
             ConcurrencyStamp = Guid.NewGuid().ToString(),
             LockoutEnabled = true,
-            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc),
+            CreatedAt = Utc(2026, 1, 1),
         };
-        db.Users.Add(user); db.SaveChanges(); return user.Id;
+        db.Users.Add(user);
+        db.SaveChanges();
+        return user.Id;
     }
-    private static CustomRailsController Controller(int userId, MakiDbContext db) { var service = new CustomRailService(db, new TestCurrentUser(userId), null!, null!, null!, null!, null!); return new CustomRailsController(new TestLocalizer(), db, service); }
+    private static CustomRailsController Controller(int userId, MakiDbContext db) { var service = new CustomRailService(db, new TestCurrentUser(userId), null!, null!, null!, null!, null!); return new CustomRailsController(Loc, db, service); }
     private MakiDbContext NewContext(int userId, params IInterceptor[] interceptors) { var scope = new DataScope(); scope.SetUser(userId, allRootFolders: true); return new MakiDbContext(Options(interceptors), scope); }
     private static SaveCustomRailRequest Request(string name) => new(name, CustomRailPlacements.Home, new CustomRailSpec(Source: CustomRailSources.Catalogue));
     private sealed class PauseAfterFirstCount : DbCommandInterceptor {
@@ -42,18 +44,23 @@ public sealed class CustomRailsConcurrencyTests : IDisposable {
         }
     }
     [Fact] public async Task Concurrent_creates_never_exceed_the_cap() {
-        MigrateToHead(); var alice = SeedUser("alice");
+        MigrateToHead();
+        var alice = SeedUser("alice");
         for (var i = 0; i < 29; i++) {
             using var seedDb = NewContext(alice);
-            Assert.IsType<OkObjectResult>(await Controller(alice, seedDb).Create(Request($"Rail {i}"), CancellationToken.None));
+            IsType<OkObjectResult>(await Controller(alice, seedDb).Create(Request($"Rail {i}"), default));
         }
         var pause = new PauseAfterFirstCount();
         using var dbA = NewContext(alice, pause);
         using var dbB = NewContext(alice);
-        var racerA = Task.Run(() => Controller(alice, dbA).Create(Request("Racer A"), CancellationToken.None)); await pause.Paused.Task.WaitAsync(TimeSpan.FromSeconds(10));
-        var racerB = Task.Run(() => Controller(alice, dbB).Create(Request("Racer B"), CancellationToken.None)); await Task.WhenAny(racerB, Task.Delay(TimeSpan.FromMilliseconds(500))); pause.Release.SetResult();
-        var results = await Task.WhenAll(racerA, racerB); Assert.Single(results, r => r is OkObjectResult);
+        var racerA = Task.Run(() => Controller(alice, dbA).Create(Request("Racer A"), default));
+        await pause.Paused.Task.WaitAsync(Secs(10));
+        var racerB = Task.Run(() => Controller(alice, dbB).Create(Request("Racer B"), default));
+        await WhenAny(racerB, Task.Delay(Ms(500)));
+        pause.Release.SetResult();
+        var results = await WhenAll(racerA, racerB);
+        Single(results, r => r is OkObjectResult);
         using var check = new MakiDbContext(Options());
-        Assert.True(check.SavedFilters.Count(f => f.UserId == alice) <= 30);
+        True(check.SavedFilters.Count(f => f.UserId == alice) <= 30);
     }
 }

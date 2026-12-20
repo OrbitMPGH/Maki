@@ -1,9 +1,7 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor, within } from 'storybook/test'
-import { getFail, getJson } from '../../../.storybook/mocks/api'
-import { continueReading, notStarted, progressSummary } from '../../../.storybook/mocks/home'
-import { heatmapDays } from '../../../.storybook/mocks/insights/stats'
-import { bodyOf, clickBtn, dialogOf, isEnabled, noRole, noText, rolePlay, seeRole, seeText } from '../../../.storybook/storyHelpers'
+import { getFail, getJson } from '@sb/mocks/api'
+import { continueReading, notStarted, progressSummary } from '@sb/mocks/home'
+import { heatmapDays } from '@sb/mocks/insights/stats'
+import { bodyOf, clickBtn, dialogOf, expect, isEnabled, noRole, noText, roleAttr, rolePlay, seeRole, seeText, within, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { ContinueHero } from './ContinueHero'
 import { ReadingWeeks } from './ReadingWeeks'
 
@@ -24,7 +22,7 @@ const lastPagesMsw = [
 export const Default: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole('heading', { level: 2, name: 'Lanterns Over Kasumi' })).toBeVisible()
-    await waitFor(() => expect(canvas.getByRole('progressbar', { name: 'Reading progress' })).toHaveAttribute('aria-valuenow', '12'))
+    await roleAttr(canvas, 'progressbar', 'Reading progress', 'aria-valuenow', '12')
   },
 }
 export const NextUpStrip: Story = {
@@ -73,7 +71,7 @@ export const LastPagesOpen: Story = {
     await expect(await canvas.findByRole('link', { name: 'Open Ch. 132 at page 12' })).toHaveAttribute('href', '/read/1132?page=12')
     await expect(canvas.getByRole('button', { name: 'Hide last pages' })).toHaveAttribute('aria-expanded', 'true')
     await userEvent.keyboard('{Escape}')
-    await waitFor(() => expect(canvas.getByRole('button', { name: 'Show last pages' })).toHaveAttribute('aria-expanded', 'false'))
+    await roleAttr(canvas, 'button', 'Show last pages', 'aria-expanded', 'false')
   },
 }
 export const ReadingMapOpen: Story = {

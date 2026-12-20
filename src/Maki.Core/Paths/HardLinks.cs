@@ -8,7 +8,7 @@ public static class HardLinks {
                 return GetFileInformationByHandle(handle, out var info) ? (int)info.NumberOfLinks : null;
             }
             if (OperatingSystem.IsLinux()) {
-                // x86_64 has 64-bit st_nlink at offset 16; arm64 has 32-bit st_nlink at offset 20.
+
                 var buffer = new byte[256];
                 if (stat(path, buffer) != 0) return null;
                 return RuntimeInformation.ProcessArchitecture switch {
@@ -23,7 +23,7 @@ public static class HardLinks {
 
     public static bool IsShared(string path) => Count(path) > 1;
     [StructLayout(LayoutKind.Sequential)]
-    private struct ByHandleFileInformation {
+    struct ByHandleFileInformation {
         public uint FileAttributes, CreationTimeLow, CreationTimeHigh, LastAccessTimeLow, LastAccessTimeHigh;
         public uint LastWriteTimeLow, LastWriteTimeHigh, VolumeSerialNumber, FileSizeHigh, FileSizeLow;
         public uint NumberOfLinks, FileIndexHigh, FileIndexLow;
@@ -33,8 +33,8 @@ public static class HardLinks {
     [SupportedOSPlatform("windows")]
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool GetFileInformationByHandle(SafeFileHandle file, out ByHandleFileInformation info);
+    static extern bool GetFileInformationByHandle(SafeFileHandle file, out ByHandleFileInformation info);
     [DllImport("libc", SetLastError = true, CharSet = CharSet.Ansi)]
-    private static extern int stat(string path, [Out] byte[] buffer);
+    static extern int stat(string path, [Out] byte[] buffer);
 #pragma warning restore SYSLIB1054, IDE1006
 }

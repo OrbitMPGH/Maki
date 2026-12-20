@@ -1,36 +1,38 @@
+import { onVal } from '@/lib/events'
+import { Muted, Hint, DefBtn } from '@/components/ui/Text'
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { Box, Button, Collapse, Group, Popover, ScrollArea, Skeleton, Stack, Table, Text, TextInput, VisuallyHidden } from '@mantine/core'
-import { IconAlertTriangle, IconHistory, IconListDetails, IconRefresh, IconSettings, IconUserQuestion } from '../lib/icons'
-import { notifications, okToast } from '../lib/toast'
+import { IconAlertTriangle, IconHistory, IconListDetails, IconRefresh, IconSettings, IconUserQuestion } from '@/lib/icons'
+import { notifications, okToast } from '@/lib/toast'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { t as now } from '@lingui/core/macro'
 import { Link, useSearchParams } from 'react-router-dom'
-import { errorText } from '../api/errorText'
-import { scrobbleOAuthErrorLabel, scrobbleOAuthTrackerName } from '../api/scrobbleOAuth'
-import { useAuth } from '../auth/AuthProvider'
-import { MetaList } from '../components/ui/MetaList'
-import { PageHeader } from '../components/ui/PageHeader'
-import { SectionHeader } from '../components/ui/SectionHeader'
-import { SeriesCell } from '../components/SeriesCell'
-import { EmptyState } from '../components/ui/EmptyState'
-import { Panel } from '../components/ui/Panel'
-import { TableSkeleton } from '../components/ui/TableSkeleton'
-import { statusToken, trackerConnectionVisual, trackerStatusVisual } from '../components/ui/status'
-import { StatusDot } from '../components/ui/StatusDot'
-import { useLabel } from '../i18n-context'
-import { TagChip } from '../components/ui/TagChip'
-import { relativeTime } from '../components/ui/time'
+import { errorText } from '@/api/errorText'
+import { scrobbleOAuthErrorLabel, scrobbleOAuthTrackerName } from '@/api/scrobbleOAuth'
+import { useAuth } from '@/auth/AuthProvider'
+import { MetaList } from '@/components/ui/MetaList'
+import { PageHeader } from '@/components/ui/PageHeader'
+import { SectionHeader } from '@/components/ui/SectionHeader'
+import { SeriesCell } from '@/components/SeriesCell'
+import { EmptyState } from '@/components/ui/EmptyState'
+import { Panel } from '@/components/ui/Panel'
+import { TableSkeleton } from '@/components/ui/TableSkeleton'
+import { statusToken, trackerConnectionVisual, trackerStatusVisual } from '@/components/ui/status'
+import { StatusDot } from '@/components/ui/StatusDot'
+import { useLabel } from '@/i18n-context'
+import { TagChip } from '@/components/ui/TagChip'
+import { relativeTime } from '@/components/ui/time'
 import {
   useScrobbleAuthStart, useScrobbleDisconnect, useScrobbleIgnore, useScrobbleMatch, useScrobbleStatus, useScrobbleSyncNow,
   type ScrobbleConnection, type ScrobbleSyncRow, type ScrobbleStatus, type ScrobbleUnmatchedItem,
-} from '../api/hooks'
-import { formatDateTime } from '../format'
-import { SurfaceFrame } from '../components/ui/SurfaceFrame'
-import { Thumb } from '../components/ui/Thumb'
-import { MetadataSiteIcon } from '../components/MetadataSiteIcon'
-import { TimeAgo } from '../components/ui/TimeAgo'
-import { Callout } from '../components/ui/Callout'
-import { Tooltip } from '../components/ui/Tooltip'
+} from '@/api/hooks'
+import { formatDateTime } from '@/format'
+import { SurfaceFrame } from '@/components/ui/SurfaceFrame'
+import { Thumb } from '@/components/ui/Thumb'
+import { MetadataSiteIcon } from '@/components/MetadataSiteIcon'
+import { TimeAgo } from '@/components/ui/TimeAgo'
+import { Callout } from '@/components/ui/Callout'
+import { Tooltip } from '@/components/ui/Tooltip'
 
 const TRACKER_SETTINGS = '/settings?tab=integrations&s=scrobbling'
 const KAVITA_SETTINGS = '/settings?tab=integrations&s=kavita'
@@ -139,9 +141,9 @@ function RecentSyncResult({ group, connections }: { group: ReturnType<typeof gro
           <span className="scrobble-result-what"> <Progress outcome={main} /> {main.status && <TrackerStatus status={main.status} />} </span>
           <span className="scrobble-result-who">
             <TrackerMarks services={main.services} connections={connections} />
-            <Text span size="sm" c="var(--ink-3)">
+            <Muted span>
               {count === 1 ? (names(main.services)) : everyone ? (<Plural value={count} _2="Both trackers" other="All # trackers" />) : (<Plural value={count} one="# tracker" other="# trackers" />)}
-            </Text>
+            </Muted>
           </span>
         </div>
       )}
@@ -153,12 +155,12 @@ function RecentSyncResult({ group, connections }: { group: ReturnType<typeof gro
               <li key={o.services.join()} className="scrobble-result-line" data-exception>
                 <span className="scrobble-result-what">
                   <Progress outcome={o} muted />
-                  {diff !== 0 && (<Text span size="xs" c="var(--ink-3)">{diff > 0 ? <Plural value={diff} other="# behind" /> : <Plural value={-diff} other="# ahead" />}</Text>)}
+                  {diff !== 0 && (<Hint span>{diff > 0 ? <Plural value={diff} other="# behind" /> : <Plural value={-diff} other="# ahead" />}</Hint>)}
                   {o.status && o.status !== main?.status && <TrackerStatus status={o.status} />}
                 </span>
                 <span className="scrobble-result-who">
                   <TrackerMarks services={o.services} connections={connections} />
-                  <Text span size="sm" c="var(--ink-3)">{names(o.services)}</Text>
+                  <Muted span>{names(o.services)}</Muted>
                 </span>
               </li>
             )
@@ -176,13 +178,13 @@ function FailureLine({ service, error, connections }: { service: string; error: 
   return (
     <li className="scrobble-result-line" data-exception>
       <span className="scrobble-result-what">
-        <Text span size="sm" fw={600} c="var(--danger-fg)" className="scrobble-not-updated"><IconAlertTriangle size={16} aria-hidden /><Trans>Not updated</Trans></Text>
+        <Text span size="sm" fw={600} c="var(--danger-fg)" className="scrobble-not-updated"><IconAlertTriangle aria-hidden /><Trans>Not updated</Trans></Text>
       </span>
       <span className="scrobble-result-who">
         <TrackerMarks services={[service]} connections={connections} />
-        <Text span size="sm" c="var(--ink-3)">{serviceLabel(connections, service)}</Text>
+        <Muted span>{serviceLabel(connections, service)}</Muted>
         {error && (
-          <Button size="compact-xs" variant="default" aria-expanded={open} onClick={() => setOpen((o) => !o)}>{open ? <Trans>Hide details</Trans> : <Trans>Details</Trans>}</Button>
+          <DefBtn size="compact-xs" aria-expanded={open} onClick={() => setOpen((o) => !o)}>{open ? <Trans>Hide details</Trans> : <Trans>Details</Trans>}</DefBtn>
         )}
       </span>
       {error && (
@@ -226,7 +228,7 @@ function ConnectionChip({ connection }: { connection: ScrobbleConnection }) {
         </button>
       </Popover.Target>
       <Popover.Dropdown>
-        <Text size="sm" c="var(--ink-3)" style={{ overflowWrap: 'anywhere' }}>{state}</Text>
+        <Muted style={{ overflowWrap: 'anywhere' }}>{state}</Muted>
         {connection.oAuth && connection.configured && (
           <Group mt="auto" pt="sm">
             {connection.connected ? (
@@ -312,7 +314,7 @@ function UnmatchedCard({ item }: { item: ScrobbleUnmatchedItem }) {
             {href ? (<Text component={Link} to={href} className="series-title">{item.title}</Text>) : (<Text className="series-title">{item.title}</Text>)}
             <TagChip size="sm">{serviceLabel(data?.connections, item.service)}</TagChip>
           </Group>
-          <Text size="sm" c="var(--ink-3)">{item.reason}</Text>
+          <Muted>{item.reason}</Muted>
           {item.candidates.length > 0 && (
             <Stack gap={4} mt="xs">
               {item.candidates.map((c) => (
@@ -326,12 +328,12 @@ function UnmatchedCard({ item }: { item: ScrobbleUnmatchedItem }) {
           <Group mt="sm" gap="xs">
             <TextInput
               aria-label={t`Paste series URL or id…`} size="xs" style={{ flex: '1 1 12rem' }} placeholder={t`Paste series URL or id…`}
-              value={input} onChange={(e) => setInput(e.currentTarget.value)} onKeyDown={(e) => e.key === 'Enter' && assign(input)}
+              value={input} onChange={onVal(setInput)} onKeyDown={(e) => e.key === 'Enter' && assign(input)}
             />
             <Button size="compact-sm" onClick={() => assign(input)} loading={match.isPending} disabled={!input.trim()}><Trans>Assign</Trans></Button>
-            <Button size="compact-sm" variant="default" loading={ignore.isPending} onClick={() => ignore.mutate({ kavitaSeriesId: item.kavitaSeriesId, service: item.service })}>
+            <DefBtn size="compact-sm" loading={ignore.isPending} onClick={() => ignore.mutate({ kavitaSeriesId: item.kavitaSeriesId, service: item.service })}>
               <Trans>Ignore</Trans>
-            </Button>
+            </DefBtn>
           </Group>
         </div>
       </div>
@@ -371,10 +373,10 @@ export default function ScrobblePage() {
       }
       actions={
         <>
-          {isAdmin && (<Button component={Link} to={TRACKER_SETTINGS} variant="default" leftSection={<IconSettings size={16} />}><Trans>Set up trackers</Trans></Button>)}
+          {isAdmin && (<Button component={Link} to={TRACKER_SETTINGS} variant="default" leftSection={<IconSettings />}><Trans>Set up trackers</Trans></Button>)}
           <Tooltip label={t`Connect a tracker first`} disabled={anyTrackerConnected} events={{ hover: true, focus: true, touch: true }}>
             <Button
-              leftSection={<IconRefresh size={16} />} loading={syncNow.isPending || data?.running} data-disabled={!anyTrackerConnected || undefined}
+              leftSection={<IconRefresh />} loading={syncNow.isPending || data?.running} data-disabled={!anyTrackerConnected || undefined}
               aria-disabled={!anyTrackerConnected} aria-describedby={showNoTrackerHint ? noTrackerHintId : undefined}
               onClick={() => anyTrackerConnected && syncNow.mutate(undefined, { onSuccess: (r) => notifications.show({ message: r.message }) })}
             >
@@ -433,10 +435,10 @@ export default function ScrobblePage() {
                         <Table.Td>
                           <div className="scrobble-result-cell">
                             <RecentSyncResult group={group} connections={data.connections} />
-                            <Text size="xs" c="var(--ink-3)" className="scrobble-recent-when"><TimeAgo value={group.at} /></Text>
+                            <Hint className="scrobble-recent-when"><TimeAgo value={group.at} /></Hint>
                           </div>
                         </Table.Td>
-                        <Table.Td data-priority="low"> <Text size="sm" c="var(--ink-3)"><TimeAgo value={group.at} /></Text> </Table.Td>
+                        <Table.Td data-priority="low"> <Muted><TimeAgo value={group.at} /></Muted> </Table.Td>
                       </Table.Tr>
                     ))}
                   </Table.Tbody>

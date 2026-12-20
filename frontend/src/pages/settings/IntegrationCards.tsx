@@ -1,28 +1,29 @@
+import { Hint, SubtleIcon } from '@/components/ui/Text'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { t as now } from '@lingui/core/macro'
-import { ActionIcon, MultiSelect, Select, Stack, Switch, Text, TextInput } from '@mantine/core'
-import { IconTrash } from '../../lib/icons'
-import { okToast } from '../../lib/toast'
+import { MultiSelect, Select, Stack, Switch, TextInput } from '@mantine/core'
+import { IconTrash } from '@/lib/icons'
+import { okToast } from '@/lib/toast'
 import { SettingsSection } from './SettingsSection'
-import { useAuth } from '../../auth/AuthProvider'
-import { useKavitaUser, useSetKavitaUser, useUsers } from '../../api/auth'
+import { useAuth } from '@/auth/AuthProvider'
+import { useKavitaUser, useSetKavitaUser, useUsers } from '@/api/auth'
 import {
   useConnectionSettings, useSaveScrobbleSettings, useImportListSettings, useSaveImportListSettings, type ImportListSettings,
   useKavitaLibraries, useScrobbleSettings, useScrobbleStatus, type ScrobbleConnection, type ScrobbleSecret, type ScrobbleSettings,
-} from '../../api/hooks'
-import { MetaList } from '../../components/ui/MetaList'
-import { MonoValue } from '../../components/ui/MonoValue'
-import { relativeTime } from '../../components/ui/time'
-import { SettingsRow, SettingsRows, SettingsRowsBlock, type RowStatus } from '../../components/settings/SettingsRow'
-import { SettingsHelp } from '../../components/settings/SettingsHelp'
-import { ImportListsSection } from '../../components/ImportListsSection'
-import { TrackerSyncControls } from '../../components/TrackerSyncControls'
-import { SettingsGroupTitle } from '../../components/settings/SettingsGroupTitle'
-import { ConnectionSettingsCard, type SaveGroup } from '../../components/ConnectionSettingsCard'
+} from '@/api/hooks'
+import { MetaList } from '@/components/ui/MetaList'
+import { MonoValue } from '@/components/ui/MonoValue'
+import { relativeTime } from '@/components/ui/time'
+import { SettingsRow, SettingsRows, SettingsRowsBlock, type RowStatus } from '@/components/settings/SettingsRow'
+import { SettingsHelp } from '@/components/settings/SettingsHelp'
+import { ImportListsSection } from '@/components/ImportListsSection'
+import { TrackerSyncControls } from '@/components/TrackerSyncControls'
+import { SettingsGroupTitle } from '@/components/settings/SettingsGroupTitle'
+import { ConnectionSettingsCard, type SaveGroup } from '@/components/ConnectionSettingsCard'
 import { savedToast } from './sharedRecord'
-import { SettingsNumberInput } from '../../components/settings/SettingsNumberInput'
-import { Tooltip } from '../../components/ui/Tooltip'
+import { SettingsNumberInput } from '@/components/settings/SettingsNumberInput'
+import { Tooltip } from '@/components/ui/Tooltip'
 
 const withoutLibraries = (s: ScrobbleSettings) => JSON.stringify({ ...s, libraryIds: null, aniListClientSecretSet: null, malClientSecretSet: null })
 const SETTINGS_STATUS_POLL_MS = 30_000
@@ -45,7 +46,7 @@ export function ScrobbleSection() {
   ) =>
     setForm((f) => (f ? { ...f, [secret]: null, [flag]: false, clearSecrets: [...(f.clearSecrets ?? []), secret] } : f))
   const removeSaved = (label: string, onClear: () => void) => (
-    <Tooltip label={label}><ActionIcon variant="subtle" color="var(--neutral)" size="sm" aria-label={label} onClick={onClear}> <IconTrash size={16} /> </ActionIcon></Tooltip>
+    <Tooltip label={label}><SubtleIcon size="sm" aria-label={label} onClick={onClear}> <IconTrash /> </SubtleIcon></Tooltip>
   )
   const appSecretSaved = (secret: 'aniListClientSecret' | 'malClientSecret') => !!data?.[`${secret}Set`] && !form?.clearSecrets?.includes(secret)
   const dirty = form !== null && data !== undefined && withoutLibraries(form) !== withoutLibraries(data)
@@ -81,12 +82,12 @@ export function ScrobbleSection() {
           true,
           isAdmin && (
             <>
-              <Text size="xs" c="var(--ink-3)">
+              <Hint>
                 <Trans>
                   Create an API client at anilist.co/settings/developer with redirect URL{' '}
                   <MonoValue value={`${origin}/api/v1/scrobble/oauth/anilist`} copy wrap />
                 </Trans>
-              </Text>
+              </Hint>
               <div className="settings-field-grid" data-pairs>
                 <TextInput label={t`Client ID`} autoComplete="off" value={form?.aniListClientId ?? ''} onChange={(e) => set({ aniListClientId: e.currentTarget.value })} />
                 <TextInput

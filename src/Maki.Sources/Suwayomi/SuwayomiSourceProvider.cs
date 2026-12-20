@@ -1,7 +1,7 @@
 namespace Maki.Sources.Suwayomi;
 
 public sealed class SuwayomiSourceProvider(SuwayomiSettings settings, SuwayomiClient client, SuwayomiMangaIdCache cache, ILogger<SuwayomiSourceProvider> logger) : ISourceProvider {
-    private volatile IReadOnlyList<ISource> _current = [];
+    volatile IReadOnlyList<ISource> _current = [];
     public IReadOnlyList<ISource> Current => _current;
     public async Task ReloadAsync(CancellationToken ct = default) {
         if (await settings.GetAsync(ct) is not { } connection) { _current = []; return; }
@@ -11,7 +11,7 @@ public sealed class SuwayomiSourceProvider(SuwayomiSettings settings, SuwayomiCl
             _current = [];
             return;
         }
-        var sources = new List<ISource>();
+        List<ISource> sources = [];
         foreach (var entry in stored.DistinctBy(e => e.Id)) {
             if (!entry.HasValidId) {
                 logger.LogWarning("Skipping Suwayomi source {Id} ({Name}): not a source id", entry.Id, entry.Name);

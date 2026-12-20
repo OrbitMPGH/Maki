@@ -1,10 +1,11 @@
+import { Muted } from '@/components/ui/Text'
 import { useMemo } from 'react'
 import { Progress, Table, Text } from '@mantine/core'
 import { useLingui } from '@lingui/react/macro'
-import type { SourceReliabilityDto } from '../../api/stats'
-import type { SourceUsage } from '../../api/hooks'
-import { EmptyState } from '../../components/ui/EmptyState'
-import { formatBytes, formatNumber, formatPercent, formatReadingTime } from '../../format'
+import type { SourceReliabilityDto } from '@/api/stats'
+import type { SourceUsage } from '@/api/hooks'
+import { EmptyState } from '@/components/ui/EmptyState'
+import { formatBytes, formatNumber, formatPercent, formatReadingTime } from '@/format'
 import { PROTOCOL_LABELS, useNameLabel } from './labels'
 
 interface SourceRow { name: string; files: number; bytes: number; completed: number; failed: number; medianSecondsToComplete: number | null }
@@ -52,11 +53,11 @@ export function SourceReliability({ sources, reliability }:  { sources: SourceUs
             return (
               <Table.Tr key={r.name}>
                 <Table.Td> <Text size="sm">{nameLabel(PROTOCOL_LABELS, r.name)}</Text> </Table.Td>
-                <Table.Td ta="right"> <Text size="sm" c="var(--ink-3)" className="tnum"> {formatNumber(r.files)} </Text> </Table.Td>
+                <Table.Td ta="right"> <Muted className="tnum"> {formatNumber(r.files)} </Muted> </Table.Td>
                 <Table.Td ta="right"> <Text size="sm" fw={600} className="tnum"> {formatBytes(r.bytes)} </Text> </Table.Td>
                 {showSuccess && (
                   <Table.Td ta="right">
-                    {successRate === null ? (<Text size="sm" c="var(--ink-3)">{t`n/a`}</Text>) : (
+                    {successRate === null ? (<Muted>{t`n/a`}</Muted>) : (
                       <div>
                         <Text size="sm" fw={600} className="tnum" c={low ? 'var(--warn)' : undefined}> {formatPercent(successRate)} </Text>
                         <Progress value={successRate * 100} size={4} color={low ? 'var(--warn)' : 'var(--ok)'} mt={4} aria-label={t`Success rate`} />
@@ -66,7 +67,7 @@ export function SourceReliability({ sources, reliability }:  { sources: SourceUs
                 )}
                 {showWait && (
                   <Table.Td ta="right">
-                    <Text size="sm" c="var(--ink-3)" className="tnum">{r.medianSecondsToComplete == null ? t`n/a` : formatReadingTime(r.medianSecondsToComplete)}</Text>
+                    <Muted className="tnum">{r.medianSecondsToComplete == null ? t`n/a` : formatReadingTime(r.medianSecondsToComplete)}</Muted>
                   </Table.Td>
                 )}
               </Table.Tr>

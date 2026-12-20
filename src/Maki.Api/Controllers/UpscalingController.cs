@@ -1,10 +1,10 @@
 namespace Maki.Api.Controllers;
 
-[ApiController, Route("api/v1/upscaling"), Authorize(Policy = Policies.Admin)]
+[ApiController, Route("api/v1/upscaling"), AdminOnly]
 public class UpscalingController(
     IAppSettings settings, UpscaleModelCatalog catalog, UpscaleModelStore store, OnnxPageUpscaler upscaler, UpscaleCache cache,
     UpscaleQueue queue, ILocalizer localizer, UpscalePrepareService? prepare = null, UpscaleCalibration? calibration = null,
-    UpscaleEngines? engines = null, UpscaleSetup? setup = null) : ControllerBase {
+    UpscaleEngines? engines = null, UpscaleSetup? setup = null) : MakiControllerBase(localizer) {
     public record SettingsDto(
         bool Enabled, IReadOnlyList<string> Models, int Threads, int CacheMb, int MaxThreads, bool JpegXl, bool JpegXlAvailable,
         PrepareDto Prepare, string Device, string CpuEngine);
@@ -34,68 +34,67 @@ public class UpscalingController(
         string? Device = null, string? CpuEngine = null);
     public record BenchmarkRequest(string? Model);
     public record BenchmarkDto(double Seconds, string Engine, string Device);
-    private static readonly string[] Devices = [UpscaleOptions.Auto, "cpu", "gpu:discrete", "gpu:integrated"];
-    private static readonly string[] CpuEngines = [UpscaleOptions.Auto, UpscaleOptions.OnnxRuntimeEngine, UpscaleOptions.OpenVinoEngine];
+    static readonly string[] Devices = [UpscaleOptions.Auto, "cpu", "gpu:discrete", "gpu:integrated"];
+    static readonly string[] CpuEngines = [UpscaleOptions.Auto, UpscaleOptions.OnnxRuntimeEngine, UpscaleOptions.OpenVinoEngine];
     [HttpGet]
     public async Task<IActionResult> Status(CancellationToken ct) {
-        // The wizard polls this while it measures; a run nobody polls is stopped (UpscaleSetup.Lease).
+
         setup?.Touch();
         return Ok(await StatusAsync(ct));
     }
 
     [HttpPut("settings")]
-    public async Task<IActionResult> Save([FromBody] SaveSettingsRequest request, CancellationToken ct) {
-        if (request.Threads < 1 || request.Threads > Math.Max(Environment.ProcessorCount, 1))
-            return this.Fail(localizer, "error.upscaling.invalidThreads", new { min = 1, max = Math.Max(Environment.ProcessorCount, 1) });
+    public async Task<IActionResult> Save(SaveSettingsRequest request, CancellationToken ct) {
+        if (request.Threads < 1 || request.Threads > Max(Environment.ProcessorCount, 1))
+            return Fail("error.upscaling.invalidThreads", new { min = 1, max = Max(Environment.ProcessorCount, 1) });
         if (request.CacheMb is < UpscaleOptions.MinCacheMb or > UpscaleOptions.MaxCacheMb)
-            return this.Fail(localizer, "error.upscaling.invalidCache", new { min = UpscaleOptions.MinCacheMb, max = UpscaleOptions.MaxCacheMb });
+            return Fail("error.upscaling.invalidCache", new { min = UpscaleOptions.MinCacheMb, max = UpscaleOptions.MaxCacheMb });
         if (request.Prepare is { } ahead && (ahead.Days is < 1 or > PrepareOptions.MaxDays || ahead.Series is < 1 or > PrepareOptions.MaxSeries
                 || ahead.Chapters is < 1 or > PrepareOptions.MaxChapters
                 || ahead.Mb is < PrepareOptions.MinMb or > PrepareOptions.MaxMb))
-            return this.Fail(localizer, "error.upscaling.invalidPrepare");
+            return Fail("error.upscaling.invalidPrepare");
         if ((request.Device is { } device && !Devices.Contains(device))
             || (request.CpuEngine is { } cpuEngine && !CpuEngines.Contains(cpuEngine)))
-            return this.Fail(localizer, "error.upscaling.invalidDevice");
-        var models = new List<UpscaleModelId>();
+            return Fail("error.upscaling.invalidDevice");
+        List<UpscaleModelId> models = [];
         foreach (var raw in request.Models ?? []) {
-            if (!UpscaleModelId.TryParse(raw, out var id)) return this.Fail(localizer, "error.upscaling.unknownModel");
+            if (!UpscaleModelId.TryParse(raw, out var id)) return Fail("error.upscaling.unknownModel");
             if (!models.Contains(id)) models.Add(id);
         }
-        // Stored empty, the setting would be deleted and read back as "never saved", which ticks Maki 2x.
-        if (models.Count == 0) return this.Fail(localizer, "error.upscaling.noModel");
+
+        if (models.Count == 0) return Fail("error.upscaling.noModel");
         bool firstSave;
         UpscaleOptions before;
         await UpscaleOptions.WriteGate.WaitAsync(ct);
         try {
-            firstSave = await settings.GetAsync(SettingKeys.UpscalingModels, ct) is null;
+            firstSave = await settings.GetAsync(UpscalingModels, ct) is null;
             before = await UpscaleOptions.LoadAsync(settings, ct);
-            await settings.SetAsync(SettingKeys.UpscalingEnabled, request.Enabled ? "true" : "false", ct);
-            await settings.SetAsync(SettingKeys.UpscalingModels, string.Join(',', models.Select(m => m.Value)), ct);
-            await settings.SetAsync(SettingKeys.UpscalingThreads, request.Threads.ToString(CultureInfo.InvariantCulture), ct);
-            await settings.SetAsync(SettingKeys.UpscalingCacheMb, request.CacheMb.ToString(CultureInfo.InvariantCulture), ct);
-            if (request.JpegXl is { } jpegXl) await settings.SetAsync(SettingKeys.UpscalingJpegXl, jpegXl ? "true" : "false", ct);
-            if (request.Device is { } newDevice) await settings.SetAsync(SettingKeys.UpscalingDevice, newDevice, ct);
-            if (request.CpuEngine is { } newCpuEngine) await settings.SetAsync(SettingKeys.UpscalingCpuEngine, newCpuEngine, ct);
+            await settings.SetAsync(UpscalingEnabled, request.Enabled ? "true" : "false", ct);
+            await settings.SetAsync(UpscalingModels, string.Join(',', models.Select(m => m.Value)), ct);
+            await settings.SetAsync(UpscalingThreads, request.Threads.ToString(Inv), ct);
+            await settings.SetAsync(UpscalingCacheMb, request.CacheMb.ToString(Inv), ct);
+            if (request.JpegXl is { } jpegXl) await settings.SetAsync(UpscalingJpegXl, jpegXl ? "true" : "false", ct);
+            if (request.Device is { } newDevice) await settings.SetAsync(UpscalingDevice, newDevice, ct);
+            if (request.CpuEngine is { } newCpuEngine) await settings.SetAsync(UpscalingCpuEngine, newCpuEngine, ct);
             if (request.Prepare is { } p) {
-                await settings.SetAsync(SettingKeys.UpscalingPrepare, p.Enabled ? "true" : "false", ct);
-                await settings.SetAsync(SettingKeys.UpscalingPrepareDays, p.Days.ToString(CultureInfo.InvariantCulture), ct);
-                await settings.SetAsync(SettingKeys.UpscalingPrepareSeries, p.Series.ToString(CultureInfo.InvariantCulture), ct);
-                await settings.SetAsync(SettingKeys.UpscalingPrepareChapters, p.Chapters.ToString(CultureInfo.InvariantCulture), ct);
-                await settings.SetAsync(SettingKeys.UpscalingPrepareMb, p.Mb.ToString(CultureInfo.InvariantCulture), ct);
+                await settings.SetAsync(UpscalingPrepare, p.Enabled ? "true" : "false", ct);
+                await settings.SetAsync(UpscalingPrepareDays, p.Days.ToString(Inv), ct);
+                await settings.SetAsync(UpscalingPrepareSeries, p.Series.ToString(Inv), ct);
+                await settings.SetAsync(UpscalingPrepareChapters, p.Chapters.ToString(Inv), ct);
+                await settings.SetAsync(UpscalingPrepareMb, p.Mb.ToString(Inv), ct);
             }
         } finally { UpscaleOptions.WriteGate.Release(); }
         await AfterSaveAsync(before, await UpscaleOptions.LoadAsync(settings, ct), firstSave, ct);
         return Ok(await StatusAsync(ct));
     }
 
-    private async Task AfterSaveAsync(UpscaleOptions before, UpscaleOptions after, bool firstSave, CancellationToken ct) {
+    async Task AfterSaveAsync(UpscaleOptions before, UpscaleOptions after, bool firstSave, CancellationToken ct) {
         foreach (var id in after.Models.Where(m => firstSave || !before.Models.Contains(m)))
             if (store.GetStatus(id).State is UpscaleModelState.Missing or UpscaleModelState.Failed) StartDownload(id);
-        // Measures the CPU engines for Maki 2x in the background when this machine has no valid result yet. A run
-        // measuring under the old settings, or with the tier now off, stops.
+
         calibration?.SettingsSaved(before, after);
         if (calibration is not null) await calibration.SettleSetupAsync(after, ct);
-        // Downloads Intel's GPU runtime in the background when a GPU would now be used and none is installed.
+
         engines?.SettingsSaved(after);
         queue.Wake();
         prepare?.Nudge();
@@ -109,45 +108,45 @@ public class UpscalingController(
     }
 
     [HttpPost("setup/measure")]
-    public async Task<IActionResult> StartMeasure([FromBody] SetupMeasureRequest request, CancellationToken ct) {
+    public async Task<IActionResult> StartMeasure(SetupMeasureRequest request, CancellationToken ct) {
         if (!UpscaleSetup.IsDevice(request.Device) || !ValidRunId(request.RunId))
-            return this.Fail(localizer, "error.upscaling.invalidDevice");
+            return Fail("error.upscaling.invalidDevice");
         setup?.Start(request.Device, request.RunId);
         return Ok(await StatusAsync(ct));
     }
 
     [HttpPost("setup/measure/skip")]
-    public async Task<IActionResult> SkipMeasure([FromQuery] string? runId, CancellationToken ct) {
+    public async Task<IActionResult> SkipMeasure(string? runId, CancellationToken ct) {
         setup?.Skip(runId);
         return Ok(await StatusAsync(ct));
     }
 
     [HttpDelete("setup/measure")]
-    public async Task<IActionResult> CancelMeasure([FromQuery] string? runId, CancellationToken ct) {
-        if (runId is not null && !ValidRunId(runId)) return this.Fail(localizer, "error.upscaling.invalidDevice");
+    public async Task<IActionResult> CancelMeasure(string? runId, CancellationToken ct) {
+        if (runId is not null && !ValidRunId(runId)) return Fail("error.upscaling.invalidDevice");
         setup?.Cancel(runId);
         return Ok(await StatusAsync(ct));
     }
 
-    private static bool ValidRunId(string? id) =>
+    static bool ValidRunId(string? id) =>
         id is { Length: > 0 and <= 64 } && id.All(c => char.IsAsciiLetterOrDigit(c) || c == '-');
     [HttpPost("setup/apply")]
-    public async Task<IActionResult> ApplySetup([FromBody] SetupApplyRequest request, CancellationToken ct) {
-        if (!UpscaleSetup.IsDevice(request.Device)) return this.Fail(localizer, "error.upscaling.invalidDevice");
-        var models = new List<UpscaleModelId>();
+    public async Task<IActionResult> ApplySetup(SetupApplyRequest request, CancellationToken ct) {
+        if (!UpscaleSetup.IsDevice(request.Device)) return Fail("error.upscaling.invalidDevice");
+        List<UpscaleModelId> models = [];
         foreach (var raw in request.Models ?? []) {
-            if (!UpscaleModelId.TryParse(raw, out var id)) return this.Fail(localizer, "error.upscaling.unknownModel");
+            if (!UpscaleModelId.TryParse(raw, out var id)) return Fail("error.upscaling.unknownModel");
             if (!models.Contains(id)) models.Add(id);
         }
-        if (models.Count == 0) return this.Fail(localizer, "error.upscaling.unknownModel");
+        if (models.Count == 0) return Fail("error.upscaling.unknownModel");
         var offered = request.Offered ?? [];
         if (offered.Count > 16 || offered.Any(p => !UpscaleSetup.PciAddress().IsMatch(p ?? "")))
-            return this.Fail(localizer, "error.upscaling.invalidDevice");
+            return Fail("error.upscaling.invalidDevice");
         bool firstSave;
         UpscaleOptions before, after;
         await UpscaleOptions.WriteGate.WaitAsync(ct);
         try {
-            firstSave = await settings.GetAsync(SettingKeys.UpscalingModels, ct) is null;
+            firstSave = await settings.GetAsync(UpscalingModels, ct) is null;
             (before, after) = setup is not null
                 ? await setup.ApplyAsync(request.Device, models, offered, request.RunId, ct)
                 : await UpscaleSetup.ApplyAsync(settings, request.Device, models, null, offered, DateTimeOffset.UtcNow, ct);
@@ -158,18 +157,18 @@ public class UpscalingController(
 
     [HttpPost("models/{id}/download")]
     public async Task<IActionResult> Download(string id, CancellationToken ct) {
-        if (!UpscaleModelId.TryParse(id, out var model)) return this.NotFoundMessage(localizer, "error.upscaling.unknownModel");
+        if (!UpscaleModelId.TryParse(id, out var model)) return NotFoundMsg("error.upscaling.unknownModel");
         StartDownload(model);
         return Ok(await StatusAsync(ct));
     }
 
     [HttpDelete("models/{id}")]
     public async Task<IActionResult> Delete(string id, CancellationToken ct) {
-        if (!UpscaleModelId.TryParse(id, out var model)) return this.NotFoundMessage(localizer, "error.upscaling.unknownModel");
-        if (store.IsBundled(model)) return this.Conflict(localizer, "error.upscaling.modelBundled");
+        if (!UpscaleModelId.TryParse(id, out var model)) return NotFoundMsg("error.upscaling.unknownModel");
+        if (store.IsBundled(model)) return ConflictMsg("error.upscaling.modelBundled");
         upscaler.ReleaseModel(model);
         try { await store.DeleteAsync(model); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
-            return this.Conflict(localizer, "error.upscaling.modelInUse");
+            return ConflictMsg("error.upscaling.modelInUse");
         }
         queue.ForgetModel(model.Value);
         await cache.RemoveModelAsync(model.Value, ct);
@@ -183,9 +182,9 @@ public class UpscalingController(
     }
 
     [HttpPost("benchmark")]
-    public async Task<IActionResult> Benchmark([FromBody] BenchmarkRequest request, CancellationToken ct) {
+    public async Task<IActionResult> Benchmark(BenchmarkRequest request, CancellationToken ct) {
         if (!UpscaleModelId.TryParse(request.Model, out var model) || !store.IsReady(model))
-            return this.Conflict(localizer, "error.enhance.modelUnavailable");
+            return ConflictMsg("error.enhance.modelUnavailable");
         var prepared = await upscaler.PrepareAsync(model, UpscaleSamplePage.Width, UpscaleSamplePage.Height, ct);
         var page = UpscaleSamplePage.Create();
         UpscaleStarted? started = null;
@@ -193,10 +192,10 @@ public class UpscalingController(
         var watch = Stopwatch.StartNew();
         var result = await upscaler.UpscaleAsync(page, model, run, ct);
         watch.Stop();
-        if (result.Outcome != UpscaleOutcome.Ready) return this.Conflict(localizer, "error.upscaling.benchmarkFailed");
+        if (result.Outcome != UpscaleOutcome.Ready) return ConflictMsg("error.upscaling.benchmarkFailed");
         var kind = Enum.TryParse<UpscaleEngineKind>(started?.Engine, out var ran) ? ran : prepared.Kind;
         var device = kind == UpscaleEngineKind.OpenVinoGpu && prepared.Kind == UpscaleEngineKind.OpenVinoGpu ? prepared.DeviceName : "CPU";
-        return Ok(new BenchmarkDto(Math.Round(watch.Elapsed.TotalSeconds, 2), EngineName(kind), device));
+        return Ok(new BenchmarkDto(Round(watch.Elapsed.TotalSeconds, 2), EngineName(kind), device));
     }
 
     [HttpPost("calibrate")]
@@ -215,16 +214,16 @@ public class UpscalingController(
     public async Task<IActionResult> RemoveGpuRuntime(CancellationToken ct) {
         var options = await UpscaleOptions.LoadAsync(settings, ct);
         if (options.Device != "cpu" || engines?.RemoveGpuRuntime() == false)
-            return this.Conflict(localizer, "error.upscaling.gpuRuntimeInUse");
+            return ConflictMsg("error.upscaling.gpuRuntimeInUse");
         return Ok(await StatusAsync(ct));
     }
 
-    private static string EngineName(UpscaleEngineKind kind) => kind switch {
+    static string EngineName(UpscaleEngineKind kind) => kind switch {
         UpscaleEngineKind.OpenVinoCpu => "openvino-cpu",
         UpscaleEngineKind.OpenVinoGpu => "openvino-gpu",
         _ => UpscaleOptions.OnnxRuntimeEngine,
     };
-    private EngineDto Engine(UpscaleOptions options) {
+    EngineDto Engine(UpscaleOptions options) {
         if (engines is null) return new EngineDto(false, null, [], null, [], "idle", UpscaleEngines.Platform);
         var status = engines.Status(options, catalog, store);
         return new EngineDto(
@@ -238,12 +237,12 @@ public class UpscalingController(
         status.Calibration, UpscaleEngines.Platform);
     }
 
-    private void StartDownload(UpscaleModelId id) {
+    void StartDownload(UpscaleModelId id) {
         queue.ForgetModel(id.Value);
         _ = store.DownloadAsync(id, CancellationToken.None);
     }
 
-    private async Task<StatusDto> StatusAsync(CancellationToken ct) {
+    async Task<StatusDto> StatusAsync(CancellationToken ct) {
         var options = await UpscaleOptions.LoadAsync(settings, ct);
         var entries = catalog.All.Select(info => {
             var status = store.GetStatus(info.Id);
@@ -260,7 +259,7 @@ public class UpscalingController(
                     UpscaleModelState.Failed => "failed",
                     _ => "missing"
                 },
-                status is { State: UpscaleModelState.Failed, ErrorKey: { } key } ? localizer.Get(key) : null,
+                status is { State: UpscaleModelState.Failed, ErrorKey: { } key } ? Localizer.Get(key) : null,
                 store.IsBundled(info.Id));
         }).ToList();
         var (bytes, files) = cache.Stats();
@@ -271,15 +270,15 @@ public class UpscalingController(
         return new StatusDto(
             new SettingsDto(
             options.Enabled, options.Models.Select(m => m.Value).ToList(), options.Threads, options.CacheMb,
-            Math.Max(Environment.ProcessorCount, 1), options.JpegXl, Maki.Core.Images.JpegXl.IsAvailable,
+            Max(Environment.ProcessorCount, 1), options.JpegXl, JpegXl.IsAvailable,
             new PrepareDto(ahead.Enabled, ahead.Days, ahead.Series, ahead.Chapters, ahead.Mb), options.Device, options.CpuEngine),
             entries, new CacheDto(bytes, files), new QueueDto(snapshot.Pending, snapshot.Working),
             new PreparedDto(last.Chapters, last.Pages, snapshot.Background, heldBytes), Engine(options),
             await SetupAsync(options, ct));
     }
 
-    private async Task<SetupDto> SetupAsync(UpscaleOptions options, CancellationToken ct) {
-        var record = UpscaleSetupRecord.Parse(await settings.GetAsync(SettingKeys.UpscalingSetup, ct));
+    async Task<SetupDto> SetupAsync(UpscaleOptions options, CancellationToken ct) {
+        var record = UpscaleSetupRecord.Parse(await settings.GetAsync(UpscalingSetup, ct));
         var defaultModel = await UpscaleSetup.DefaultModelAsync(settings, store, catalog, engines, ct);
         return new SetupDto(
             UpscaleSetup.StateOf(options.Enabled, record), record?.Device, record?.Engine, record?.Seconds, record?.Ratio,

@@ -1,7 +1,5 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { fn } from 'storybook/test'
-import { discoverPage, sideInterestRails } from '../../../.storybook/mocks/discover'
-import { calledWith } from '../../../.storybook/storyHelpers'
+import { discoverPage, sideInterestRails } from '@sb/mocks/discover'
+import { calledWith, fn, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { DiscoverThemeCards } from './DiscoverThemeCards'
 
 const meta = {

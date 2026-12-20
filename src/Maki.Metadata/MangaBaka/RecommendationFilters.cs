@@ -22,7 +22,7 @@ public record RecommendationFilters(
     }
 
     public string BuildClause(SqliteCommand cmd, string alias, string prefix = "f") {
-        var parts = new List<string>();
+        List<string> parts = [];
         if (YearMin is int ymin) {
             parts.Add($"{alias}.year >= ${prefix}_ymin");
             cmd.Parameters.AddWithValue($"${prefix}_ymin", ymin);
@@ -35,8 +35,7 @@ public record RecommendationFilters(
             parts.Add($"{alias}.rating >= ${prefix}_mr");
             cmd.Parameters.AddWithValue($"${prefix}_mr", mr);
         }
-        // total_chapters is TEXT and may be fractional; CAST for a numeric compare. Rows with a
-        // null/blank count fall out of a bounded range, which is the sensible thing for a filter.
+
         if (MinChapters is int cmin) {
             parts.Add($"CAST({alias}.total_chapters AS REAL) >= ${prefix}_cmin");
             cmd.Parameters.AddWithValue($"${prefix}_cmin", cmin);
@@ -45,17 +44,14 @@ public record RecommendationFilters(
             parts.Add($"CAST({alias}.total_chapters AS REAL) <= ${prefix}_cmax");
             cmd.Parameters.AddWithValue($"${prefix}_cmax", cmax);
         }
-        // genres is a JSON array of quoted strings; a case-insensitive LIKE on the quoted name is
-        // an exact membership test. All selected genres must be present (AND).
+
         if (Genres is { Count: > 0 })
             for (var i = 0; i < Genres.Count; i++) {
                 var name = $"${prefix}_g{i.ToString(CultureInfo.InvariantCulture)}";
                 parts.Add($"{alias}.genres LIKE {name}");
                 cmd.Parameters.AddWithValue(name, $"%\"{Genres[i]}\"%");
             }
-        // Tags cannot be tested in SQL, so every rule is reduced to its genre terms in the direction
-        // that widens: an "any" rule holding a tag is dropped whole, since its genres alone would
-        // narrow it. Callers that need tags exact route through the vector index instead.
+
         var ruleIndex = 0;
         foreach (var rule in Rules ?? []) {
             var genres = rule.Terms.Where(t => t.Kind == CatalogueRules.Genre).Select(t => t.Name).ToList();
@@ -79,8 +75,7 @@ public record RecommendationFilters(
             parts.Add($"({alias}.genres IS NULL OR {alias}.genres NOT LIKE {name})");
             cmd.Parameters.AddWithValue(name, $"%\"{hiddenGenres[i].Name}\"%");
         }
-        // One JSON parameter rather than an IN-list: a publisher's works run to thousands of ids,
-        // past what a parameter list should carry.
+
         if (CreditIds is not null) {
             parts.Add($"{alias}.id IN (SELECT value FROM json_each(${prefix}_cid))");
             cmd.Parameters.AddWithValue($"${prefix}_cid", System.Text.Json.JsonSerializer.Serialize(CreditIds));
@@ -90,12 +85,12 @@ public record RecommendationFilters(
         AppendIn(
             cmd, parts, alias, "content_rating", ContentRating.CoversAll(ContentRatings) ? null : ContentRatings,
             $"{prefix}_cr", emptyMatchesNothing: true);
-        return parts.Count > 0 ? " AND " + string.Join(" AND ", parts) : string.Empty;
+        return parts.Count > 0 ? " AND " + string.Join(" AND ", parts) : "";
     }
 
     public bool MatchesNames(IReadOnlyCollection<string> genres, IReadOnlyCollection<string> tags) {
         bool Held(CatalogueTerm term) =>
-            (term.Kind == CatalogueRules.Genre ? genres : tags).Contains(term.Name, StringComparer.OrdinalIgnoreCase);
+            (term.Kind == CatalogueRules.Genre ? genres : tags).Contains(term.Name, OrdIgnoreCase);
         foreach (var rule in Rules ?? []) {
             var pass = rule.Mode switch {
                 CatalogueRules.Any => rule.Terms.Any(Held),
@@ -110,7 +105,7 @@ public record RecommendationFilters(
     public bool NeedsTags =>
         Tags is { Count: > 0 } || (Rules?.Any(r => r.Terms.Any(t => t.Kind == CatalogueRules.Tag)) ?? false) ||
         (Hidden?.Any(t => t.Kind == CatalogueRules.Tag) ?? false);
-    private static void AppendIn(
+    static void AppendIn(
         SqliteCommand cmd, List<string> parts, string alias, string column,
         IReadOnlyList<string>? values, string prefix, bool emptyMatchesNothing = false) {
         if (values is null) return;

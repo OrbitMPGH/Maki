@@ -1,10 +1,11 @@
+import { Muted, Hint } from '@/components/ui/Text'
 import { Anchor, Group, Skeleton, Spoiler, Stack, Text } from '@mantine/core'
-import { IconExternalLink, IconMessage2, IconThumbUp } from '../../lib/icons'
+import { IconExternalLink, IconMessage2, IconThumbUp } from '@/lib/icons'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
-import { hasReviewIds, useCatalogueReviews, type MangaReview, type ReviewIds, type SeriesReviews } from '../../api/hooks'
-import { formatNumber } from '../../format'
-import { siteInfo } from '../../lib/metadataSites'
+import { hasReviewIds, useCatalogueReviews, type MangaReview, type ReviewIds, type SeriesReviews } from '@/api/hooks'
+import { formatNumber } from '@/format'
+import { siteInfo } from '@/lib/metadataSites'
 import { MetadataSiteIcon } from '../MetadataSiteIcon'
 import { Panel } from '../ui/Panel'
 import { ListError } from '../ui/ListState'
@@ -35,12 +36,12 @@ export function ReviewList({ data, isLoading, isError = false, error, onRetry }:
       {data && data.reviews.length > 0 && (<div className="review-list"> {data.reviews.map((review, i) => (<ReviewRow key={i} review={review} />))} </div>)}
       {data && data.quickTakes.length > 0 && (
         <div className="review-quick-takes">
-          <Text size="xs" fw={600} c="var(--ink-3)" mb={4}><Trans>Quick takes</Trans></Text>
+          <Hint fw={600} mb={4}><Trans>Quick takes</Trans></Hint>
           <div className="review-list">
             {data.quickTakes.map((take, i) => (
               <article key={i} className="review-row">
                 <ReviewByline review={take} />
-                <Text size="sm" c="var(--ink-3)" style={{ overflowWrap: 'anywhere', lineHeight: 1.6 }}> {take.text} </Text>
+                <Muted style={{ overflowWrap: 'anywhere', lineHeight: 1.6 }}> {take.text} </Muted>
               </article>
             ))}
           </div>
@@ -59,7 +60,7 @@ function ReviewRow({ review }: { review: MangaReview }) {
       <ReviewByline review={review} />
       {review.title && (<Text size="sm" fw={600} c="var(--ink-hi)" mb={4} style={{ overflowWrap: 'anywhere' }}> {review.title} </Text>)}
       <Spoiler maxHeight={72} showLabel={t`Show more`} hideLabel={t`Show less`} attributes={{ content: { 'aria-label': t`Review by ${author}` } }}>
-        <Text size="sm" c="var(--ink-3)" style={{ whiteSpace: 'pre-line', overflowWrap: 'anywhere', lineHeight: 1.6 }}> {review.text} </Text>
+        <Muted style={{ whiteSpace: 'pre-line', overflowWrap: 'anywhere', lineHeight: 1.6 }}> {review.text} </Muted>
       </Spoiler>
     </article>
   )

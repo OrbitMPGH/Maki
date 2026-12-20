@@ -1,36 +1,37 @@
-import { SearchInput } from '../../components/ui/SearchInput'
-import { errorText } from '../../api/errorText'
+import { Muted, Hint, DefBtn } from '@/components/ui/Text'
+import { SearchInput } from '@/components/ui/SearchInput'
+import { errorText } from '@/api/errorText'
 import { useEffect, useMemo, useState } from 'react'
-import { randomUUID } from '../../lib/uuid'
-import { fuzzyFilter, titleIndex } from '../../lib/fuzzySearch'
+import { randomUUID } from '@/lib/uuid'
+import { fuzzyFilter, titleIndex } from '@/lib/fuzzySearch'
 import { useQueryClient } from '@tanstack/react-query'
 import { Button, Group, Menu, Skeleton, Stack, Tabs, Text } from '@mantine/core'
 import {
   IconBan, IconBook, IconBooks, IconClockPause, IconCompass, IconEyeCheck, IconEyeOff, IconRestore,
   IconStarFilled, IconThumbDown, IconThumbUp, IconX, type Icon,
-} from '../../lib/icons'
-import { OverflowButton } from '../../components/ui/OverflowButton'
+} from '@/lib/icons'
+import { OverflowButton } from '@/components/ui/OverflowButton'
 import { SignalStatus, type SignalStatusInfo } from './SignalStatus'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { msg } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
-import type { FeedbackState } from '../../api/recommendationFeedback'
-import { useFeedbackLab, useFeedbackStates, useMutateFeedback, useMutateSignalOverride, useSignalOverrides } from '../../api/recommendationFeedback'
-import { useAnimeSignals, useSyncAnimeSignals } from '../../api/animeSignals'
+import type { FeedbackState } from '@/api/recommendationFeedback'
+import { useFeedbackLab, useFeedbackStates, useMutateFeedback, useMutateSignalOverride, useSignalOverrides } from '@/api/recommendationFeedback'
+import { useAnimeSignals, useSyncAnimeSignals } from '@/api/animeSignals'
 import { AnimeSignalRow, AnimeSignalsStatusLine, useAnimeRoleFilters } from './AnimeSignalsSection'
 import type { RoleFilter } from './AnimeSignalsSection'
 import { SeriesThumb } from '../stats/SeriesLink'
-import { formatRecentDate } from '../../format'
-import { useRatingFormat } from '../../api/ratings'
-import { useLabel } from '../../i18n-context'
-import { MODAL_SIZE } from '../../components/ui/modalSizes'
-import { ModalFooter } from '../../components/ui/ModalShell'
-import { Callout } from '../../components/ui/Callout'
-import { EmptyState } from '../../components/ui/EmptyState'
-import { ListState, SkeletonRows, listState } from '../../components/ui/ListState'
-import { TagChip, TagChips } from '../../components/ui/TagChip'
-import { SortControl } from '../../components/ListControls'
-import { FormModal } from '../../components/FormModal'
+import { formatRecentDate } from '@/format'
+import { useRatingFormat } from '@/api/ratings'
+import { useLabel } from '@/i18n-context'
+import { MODAL_SIZE } from '@/components/ui/modalSizes'
+import { ModalFooter } from '@/components/ui/ModalShell'
+import { Callout } from '@/components/ui/Callout'
+import { EmptyState } from '@/components/ui/EmptyState'
+import { ListState, SkeletonRows, listState } from '@/components/ui/ListState'
+import { TagChip, TagChips } from '@/components/ui/TagChip'
+import { SortControl } from '@/components/ListControls'
+import { FormModal } from '@/components/FormModal'
 
 const EXPOSURE_LABELS: Record<string, MessageDescriptor> = { manga: msg`manga`, anime: msg`anime`, unspecified: msg`unspecified`, }
 type Filter = 'all' | 'rated' | 'thumbs' | 'hidden' | 'exposed' | 'excluded' | 'added'
@@ -185,9 +186,9 @@ export function ManageSignalsModal({ opened, onClose, initialTab = 'titles' }:  
             </ListState>
             <ModalFooter status={titlesPhase === 'ready' && <Trans>Showing {shown} of {total}</Trans>}>
               {(titlesPhase === 'ready' || titlesPhase === 'empty') && states?.nextCursor && (
-                <Button variant="default" onClick={() => setCursor(states.nextCursor!)}><Trans>Load more</Trans></Button>
+                <DefBtn onClick={() => setCursor(states.nextCursor!)}><Trans>Load more</Trans></DefBtn>
               )}
-              <Button variant="default" onClick={onClose}><Trans>Close</Trans></Button>
+              <DefBtn onClick={onClose}><Trans>Close</Trans></DefBtn>
             </ModalFooter>
           </Stack>
         </Tabs.Panel>
@@ -224,7 +225,7 @@ function AnimeSignalsPanel({ onClose }: { onClose: () => void }) {
     setSyncError('')
     try { await sync.mutateAsync() } catch (cause) { setSyncError(errorText(cause)) }
   }
-  const closeOnly = (<ModalFooter> <Button variant="default" onClick={onClose}><Trans>Close</Trans></Button> </ModalFooter>)
+  const closeOnly = (<ModalFooter> <DefBtn onClick={onClose}><Trans>Close</Trans></DefBtn> </ModalFooter>)
   if (!data) {
     return (
       <Stack gap="sm">
@@ -251,7 +252,7 @@ function AnimeSignalsPanel({ onClose }: { onClose: () => void }) {
   return (
     <Stack gap="sm">
       <Group justify="space-between" align="center" wrap="wrap">
-        <Text size="xs" c="var(--ink-3)"><AnimeSignalsStatusLine data={data} /></Text>
+        <Hint><AnimeSignalsStatusLine data={data} /></Hint>
         <Button size="xs" variant="light" loading={sync.isPending} disabled={data.syncing} onClick={() => void runSync()}><Trans>Sync now</Trans></Button>
       </Group>
       {syncError && <Callout tone="danger" role="alert">{syncError}</Callout>}
@@ -266,7 +267,7 @@ function AnimeSignalsPanel({ onClose }: { onClose: () => void }) {
         )
       )}
       <div style={{ overflowX: 'hidden' }}><Stack gap={0}>{filtered.map((entry) => (<AnimeSignalRow key={entry.key} entry={entry} />))}</Stack></div>
-      <ModalFooter status={shown > 0 && <Trans>Showing {shown} of {total}</Trans>}><Button variant="default" onClick={onClose}><Trans>Close</Trans></Button></ModalFooter>
+      <ModalFooter status={shown > 0 && <Trans>Showing {shown} of {total}</Trans>}><DefBtn onClick={onClose}><Trans>Close</Trans></DefBtn></ModalFooter>
     </Stack>
   )
 }
@@ -333,11 +334,11 @@ function SignalRow({ row, busy, onClear, onExclude, onHide }:  {
       <SeriesThumb url={row.coverUrl} alt="" large />
       <div className="signals-row-main">
         <Text size="sm" fw={600} c="var(--ink-hi)" truncate>{title}</Text>
-        {row.genres.length > 0 && (<Text size="sm" c="var(--ink-3)" truncate>{row.genres.join(', ')}</Text>)}
+        {row.genres.length > 0 && (<Muted truncate>{row.genres.join(', ')}</Muted>)}
       </div>
       <div className="signals-col signals-col-state">
         <div className="signals-statuses">{statuses.map((status) => <SignalStatus key={status.label} {...status} />)}</div>
-        <Text size="sm" c="var(--ink-3)">{why}</Text>
+        <Muted>{why}</Muted>
       </div>
       <div className="signals-col signals-col-menu">
         {actions.length > 0 && (

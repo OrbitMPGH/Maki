@@ -1,13 +1,13 @@
 import { http, HttpResponse, type HttpHandler } from 'msw'
-import type { ArchivePreview, SeriesDto } from '../../src/api/types'
-import type { SeriesReadingStats } from '../../src/api/seriesReadingStats'
+import type { ArchivePreview, SeriesDto } from '@/api/types'
+import type { SeriesReadingStats } from '@/api/seriesReadingStats'
 import type { ChapterShape } from './series/fixtures'
 import {
   chaptersFor, compareSnapshot, filesFor, mappingsFor, progressFor, providerDetail, relatedItems, releases, relinkPlan, renamePlan,
   resolvedSourceUrl, rootFolders, scanStatusDone, scrobble, seriesConversionNone, seriesDto, similarItems, sourceInfos, sourceOrderFor,
   sourceSearchResults, tags, undoRestored, upgradeProfiles,
 } from './series/fixtures'
-import { api, daysAgo, emptyApi, failWith, getRoutes, hoursAgo, okRoutes, postJson, putJson } from './api'
+import { api, daysAgo, emptyApi, failWith, getRoutes, hoursAgo, okRoutes, postJson, postRoutes, putRoutes } from './api'
 import { catalogue, seriesLookupHandler } from './shared'
 import { notesHandlers } from './notes'
 import { outlookFor } from './operations/upcoming'
@@ -37,32 +37,22 @@ const seriesMutations: HttpHandler[] = [
   ...okRoutes('post', ['/series/:id/rating-checkpoint/dismiss', '/series/:id/archive-hint/dismiss', '/reader/chapter/:id/read', '/reader/chapter/:id/unread', '/upgrades/proposals/:id/dismiss', '/series/:id/anime-resume/dismiss', '/sourcemapping/nearmisses/:id/dismiss']),
   ...okRoutes('put', ['/chapter/:id/wanted', '/sourcemapping/ordermode']),
   ...getRoutes({ '/series/:id/rating-history': [], '/mediacover/:id/cover/chapter/:chapterId/pages': { pageCount: 18 }, '/sourcemapping/nearmisses': [] }),
-  postJson('/series/:id/refresh', { newChapters: 3 }),
-  postJson('/series/:id/rescan', { newFiles: 2, relinked: 1, removed: 0, unrecognized: 1 }),
-  postJson('/series/:id/rating/finalize', { rating: 7, provisionalRating: null }),
-  postJson('/series/:id/searchmissing', { queued: 6 }),
-  postJson('/series/:id/archive', { deleted: 0, failed: 0 }),
-  postJson('/series/:id/archive/removefiles', { deleted: 96, failed: 0 }),
-  postJson('/series/:id/restore', { queued: 0, queueError: null }),
-  postJson('/chapter/:id/search', { queueItemId: 9001 }),
-  postJson('/chapter/:id/download-from', { queueItemId: 9002 }),
-  putJson('/chapter/link', { fileId: 501, linked: 1 }),
-  postJson('/upgrades/volume-search', { started: true }),
-  postJson('/upgrades/proposals/:id/grab', { queueItemId: 9100 }),
-  postJson('/series/:id/anime-resume/apply', { updated: 38, resumeChapterId: 1390, coveredTo: 38 }),
-  putJson('/series/:id/metadata', { lockedFields: ['title'], refreshed: true, coverRestored: false }),
-  postJson('/series/:id/metadata/reset', { lockedFields: [], refreshed: true, coverRestored: true }),
+  ...putRoutes({ '/chapter/link': { fileId: 501, linked: 1 }, '/series/:id/metadata': { lockedFields: ['title'], refreshed: true, coverRestored: false }, '/sourcemapping/priority': [], '/sourcemapping/:id': () => mappingsFor(1)[0] }),
+  ...postRoutes({
+    '/series/:id/refresh': { newChapters: 3 }, '/series/:id/rescan': { newFiles: 2, relinked: 1, removed: 0, unrecognized: 1 },
+    '/series/:id/rating/finalize': { rating: 7, provisionalRating: null }, '/series/:id/searchmissing': { queued: 6 },
+    '/series/:id/archive': { deleted: 0, failed: 0 }, '/series/:id/archive/removefiles': { deleted: 96, failed: 0 },
+    '/series/:id/restore': { queued: 0, queueError: null }, '/chapter/:id/search': { queueItemId: 9001 },
+    '/chapter/:id/download-from': { queueItemId: 9002 }, '/upgrades/volume-search': { started: true },
+    '/upgrades/proposals/:id/grab': { queueItemId: 9100 }, '/series/:id/anime-resume/apply': { updated: 38, resumeChapterId: 1390, coveredTo: 38 },
+    '/series/:id/metadata/reset': { lockedFields: [], refreshed: true, coverRestored: true },
+    '/sourcemapping/scout': () => ({ running: true, probes: 6, done: 0, measured: 0, startedAtUtc: hoursAgo(0), finishedAtUtc: null, chapters: ['Ch. 12'], sources: [] }),
+    '/sourcemapping/automatch': { queued: 1 }, '/sourcemapping/snapshots/refresh': { newChapters: 0 },
+    '/sourcemapping/:id/remove': { removedChapters: 0, retainedChapters: 142, detachedFiles: 0, deletedFiles: 0, failedFileDeletions: 0, failedFileDeletionPaths: [] },
+    '/chapter/redownload': { queued: 12, unavailable: 2 }, '/scrobble/sync': { message: 'Sync started' },
+    '/scrobble/match': { message: 'Linked to the tracker entry' }, '/scrobble/ignore': { message: 'This series will be ignored for that tracker' },
+  }),
   ...['/mediacover/:id/cover', '/mediacover/:id/cover/from-page', '/mediacover/:id/cover/from-source', '/mediacover/:id/cover/from-url'].map((p) => postJson(p, { coverUrl: '/mock/cover/1.svg', lockedFields: ['cover'] })),
-  putJson('/sourcemapping/priority', []),
-  putJson('/sourcemapping/:id', () => mappingsFor(1)[0]),
-  postJson('/sourcemapping/scout', () => ({ running: true, probes: 6, done: 0, measured: 0, startedAtUtc: hoursAgo(0), finishedAtUtc: null, chapters: ['Ch. 12'], sources: [] })),
-  postJson('/sourcemapping/automatch', { queued: 1 }),
-  postJson('/sourcemapping/snapshots/refresh', { newChapters: 0 }),
-  postJson('/sourcemapping/:id/remove', { removedChapters: 0, retainedChapters: 142, detachedFiles: 0, deletedFiles: 0, failedFileDeletions: 0, failedFileDeletionPaths: [] }),
-  postJson('/chapter/redownload', { queued: 12, unavailable: 2 }),
-  postJson('/scrobble/sync', { message: 'Sync started' }),
-  postJson('/scrobble/match', { message: 'Linked to the tracker entry' }),
-  postJson('/scrobble/ignore', { message: 'This series will be ignored for that tracker' }),
   echoField('post', '/series/:id/monitormode', 'mode'),
   echoField('post', '/series/:id/readcleanup', 'readFileCleanup'),
   echoField('post', '/series/:id/pageconversion', 'pageConversion'),

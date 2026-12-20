@@ -8,9 +8,9 @@ public static class TasteClusters {
         var usable = seeds.Where(s => s.Weight > 0 && s.Vec.Length > 0).OrderByDescending(s => s.Weight).ThenBy(s => s.Id).ToList();
         if (usable.Count == 0) return [];
         var totalWeight = usable.Sum(s => s.Weight);
-        var k = Math.Min(maxClusters, usable.Count / Math.Max(1, minSeeds));
+        var k = Min(maxClusters, usable.Count / Max(1, minSeeds));
         if (k <= 1) return Single(usable, totalWeight);
-        // Deterministic farthest-point initialization from the heaviest seed.
+
         var centres = new List<float[]>(k) { (float[])usable[0].Vec.Clone() };
         var maxSim = new double[usable.Count];
         for (var i = 0; i < usable.Count; i++) maxSim[i] = EmbeddingMath.Cosine(usable[i].Vec, centres[0]);
@@ -27,7 +27,7 @@ public static class TasteClusters {
             if (best < 0 || bestDist <= 1e-6) break;
             var chosen = (float[])usable[best].Vec.Clone();
             centres.Add(chosen);
-            for (var i = 0; i < usable.Count; i++) maxSim[i] = Math.Max(maxSim[i], EmbeddingMath.Cosine(usable[i].Vec, chosen));
+            for (var i = 0; i < usable.Count; i++) maxSim[i] = Max(maxSim[i], EmbeddingMath.Cosine(usable[i].Vec, chosen));
         }
         if (centres.Count <= 1) return Single(usable, totalWeight);
         const int Iterations = 10;
@@ -49,15 +49,15 @@ public static class TasteClusters {
                 if (EmbeddingMath.WeightedMean(members) is { } mean) centres[c] = mean;
             }
         }
-        // Group members per cluster and prune/merge small or near-duplicate clusters.
+
         var groups = new List<List<int>>();
         for (var c = 0; c < centres.Count; c++) {
-            var g = new List<int>();
+            List<int> g = [];
             for (var i = 0; i < usable.Count; i++)
                 if (assignment[i] == c) g.Add(i);
             if (g.Count > 0) groups.Add(g);
         }
-        // Fold clusters under minSeeds or minShare into their nearest surviving cluster.
+
         while (groups.Count > 1) {
             var smallest = -1;
             var smallestWeight = double.PositiveInfinity;
@@ -77,7 +77,7 @@ public static class TasteClusters {
                 groups[target].Add(idx);
             }
         }
-        // Merge cluster pairs whose centroids sit at or above mergeCosine.
+
         while (groups.Count > 1) {
             var groupCentres = groups.Select(g => MeanOf(usable, g)).ToList();
             var bestA = -1;
@@ -116,11 +116,11 @@ public static class TasteClusters {
                 var top = float.NegativeInfinity;
                 for (var q = 0; q < channels.Length; q++)
                     if (channels[q][row] > top) top = channels[q][row];
-                result[row] = float.IsNegativeInfinity(top) ? float.NegativeInfinity : Math.Max(0f, top);
+                result[row] = float.IsNegativeInfinity(top) ? float.NegativeInfinity : Max(0f, top);
             }
             return result;
         }
-        var k = Math.Min(channels.Length, shares.Count);
+        var k = Min(channels.Length, shares.Count);
         var invTemp = 1.0 / temperature;
         var logShares = PrepareLogShares(shares, k);
         Span<float> rowBuf = k <= 64 ? stackalloc float[k] : new float[k];
@@ -139,8 +139,8 @@ public static class TasteClusters {
     internal static double[] PrepareLogShares(IReadOnlyList<double> shares, int k) {
         var logShares = new double[k];
         var shareSum = 0.0;
-        for (var q = 0; q < k; q++) shareSum += Math.Max(1e-12, shares[q]);
-        for (var q = 0; q < k; q++) logShares[q] = Math.Log(Math.Max(1e-12, shares[q]) / shareSum);
+        for (var q = 0; q < k; q++) shareSum += Max(1e-12, shares[q]);
+        for (var q = 0; q < k; q++) logShares[q] = Log(Max(1e-12, shares[q]) / shareSum);
         return logShares;
     }
 
@@ -156,21 +156,21 @@ public static class TasteClusters {
         }
         if (allZero) return 0f;
         var sumExp = 0.0;
-        for (var q = 0; q < k; q++) sumExp += Math.Exp(((rowCosines[q] * invTemp) + logShares[q]) - maxArg);
-        var combined = temperature * (maxArg + Math.Log(sumExp));
+        for (var q = 0; q < k; q++) sumExp += Exp(((rowCosines[q] * invTemp) + logShares[q]) - maxArg);
+        var combined = temperature * (maxArg + Log(sumExp));
         return combined <= 0 ? 0f : (float)combined;
     }
 
-    private static IReadOnlyList<Cluster> Single(List<(long Id, float[] Vec, double Weight)> usable, double totalWeight) {
+    static IReadOnlyList<Cluster> Single(List<(long Id, float[] Vec, double Weight)> usable, double totalWeight) {
         var mean = EmbeddingMath.WeightedMean(usable.Select(s => (s.Vec, s.Weight)).ToList());
         if (mean is null) return [];
         return [new Cluster(mean, usable.Select(s => s.Id).OrderBy(id => id).ToList(), totalWeight, 1.0)];
     }
 
-    private static float[] MeanOf(List<(long Id, float[] Vec, double Weight)> usable, List<int> indices) =>
+    static float[] MeanOf(List<(long Id, float[] Vec, double Weight)> usable, List<int> indices) =>
         EmbeddingMath.WeightedMean(indices.Select(i => (usable[i].Vec, usable[i].Weight)).ToList())
         ?? (float[])usable[indices[0]].Vec.Clone();
-    private static int Nearest(float[] vec, List<float[]> centres) {
+    static int Nearest(float[] vec, List<float[]> centres) {
         var best = 0;
         var bestSim = float.NegativeInfinity;
         for (var c = 0; c < centres.Count; c++) {

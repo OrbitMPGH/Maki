@@ -1,31 +1,33 @@
+import { onChk } from '@/lib/events'
+import { Hint, DefBtn, XsBtn } from '@/components/ui/Text'
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
-import { randomUUID } from '../../lib/uuid'
+import { randomUUID } from '@/lib/uuid'
 import { useNavigate } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { Badge, Button, Group, SegmentedControl, Stack, Switch, Text } from '@mantine/core'
-import { notifications, okToast } from '../../lib/toast'
-import { IconArrowRight, IconCheck, IconClock, IconEye, IconEyeOff, IconFolder, IconPlus, IconRanking } from '../../lib/icons'
-import { reduceMotion } from '../../lib/a11yPrefs'
-import { DUR, EASE_CSS, pacedMs } from '../../lib/motion'
-import { rememberCoverFlight } from '../../lib/pageTransition'
-import { useAddSeries, useLibrarySettings, type MangaBakaDetail, type RecommendationItem } from '../../api/hooks'
-import { ApiError, archivedExistsSeriesId } from '../../api/client'
-import { useUpgradeProfiles } from '../../api/upgrades'
-import { useRootFolderRoute } from '../../api/rootFolderRules'
-import { useCreateSeriesRequest, useSeriesRequests, type SeriesRequest } from '../../api/requests'
-import { useApplyAnimeResumeAfterAdd } from '../../api/animeResume'
-import { useAuth } from '../../auth/AuthProvider'
-import type { RootFolder } from '../../api/types'
+import { notifications, okToast } from '@/lib/toast'
+import { IconArrowRight, IconCheck, IconClock, IconEye, IconEyeOff, IconFolder, IconPlus, IconRanking } from '@/lib/icons'
+import { reduceMotion } from '@/lib/a11yPrefs'
+import { DUR, EASE_CSS, pacedMs } from '@/lib/motion'
+import { rememberCoverFlight } from '@/lib/pageTransition'
+import { useAddSeries, useLibrarySettings, type MangaBakaDetail, type RecommendationItem } from '@/api/hooks'
+import { ApiError, archivedExistsSeriesId } from '@/api/client'
+import { useUpgradeProfiles } from '@/api/upgrades'
+import { useRootFolderRoute } from '@/api/rootFolderRules'
+import { useCreateSeriesRequest, useSeriesRequests, type SeriesRequest } from '@/api/requests'
+import { useApplyAnimeResumeAfterAdd } from '@/api/animeResume'
+import { useAuth } from '@/auth/AuthProvider'
+import type { RootFolder } from '@/api/types'
 import { RequestForm } from '../RequestForm'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { useIncognitoOptions, type IncognitoMode } from '../ui/incognito'
-import { useLabel } from '../../i18n-context'
+import { useLabel } from '@/i18n-context'
 import { INCOGNITO_HELP, MONITOR_HELP, MONITOR_OPTIONS, MONITOR_SHORT } from '../series/SeriesActionsMenu'
 import { PanelTitle } from '../ui/PanelTitle'
 import { DrillPanes } from '../ui/DrillPanes'
 import { DrillBack, DrillChoices, DrillField, DrillRow, useDrillPages } from '../ui/DrillPanel'
-import { formatBytes } from '../../format'
+import { formatBytes } from '@/format'
 import { RestoreArchivedButton, useIsArchivedSeries } from './ArchivedRestore'
 import { Callout } from '../ui/Callout'
 import { Tooltip } from '../ui/Tooltip'
@@ -181,13 +183,13 @@ export function DiscoverLibraryRail({ item, detail, inLibrarySeriesId, rootFolde
   const automationValue = profileName ? t`${monitorShort}, ${profileName}` : monitorShort
   const barAction =
     showOwned ? (
-      <Button size="sm" variant="light" rightSection={<IconArrowRight size={16} />} onClick={() => goToLibrary(true)}>
+      <Button size="sm" variant="light" rightSection={<IconArrowRight />} onClick={() => goToLibrary(true)}>
         {addedSeriesId != null ? <Trans>Go to series</Trans> : <Trans>View in library</Trans>}
       </Button>
     ) : confirmingAdd ? (
-      <Button className="discover-bar-add" size="sm" color="var(--ok)" c="var(--ok-on)" leftSection={<IconCheck size={16} />} onClick={add}><Trans>Added</Trans></Button>
+      <Button className="discover-bar-add" size="sm" color="var(--ok)" c="var(--ok-on)" leftSection={<IconCheck />} onClick={add}><Trans>Added</Trans></Button>
     ) : canAdd && rootFolders !== undefined && rootFolders.length > 0 ? (
-      <Button className="discover-bar-add" size="sm" leftSection={<IconPlus size={16} />} onClick={add} loading={addSeries.isPending} disabled={!rootFolderId}>
+      <Button className="discover-bar-add" size="sm" leftSection={<IconPlus />} onClick={add} loading={addSeries.isPending} disabled={!rootFolderId}>
         <Trans>Add to library</Trans>
       </Button>
     ) : null
@@ -202,13 +204,13 @@ export function DiscoverLibraryRail({ item, detail, inLibrarySeriesId, rootFolde
           </Group>
           <Stack gap="xs" mt="md">
             <RestoreArchivedButton seriesId={seriesId} fullWidth />
-            <Button fullWidth variant="default" rightSection={<IconArrowRight size={16} />} onClick={() => goToLibrary(false)}><Trans>View series</Trans></Button>
+            <DefBtn fullWidth rightSection={<IconArrowRight />} onClick={() => goToLibrary(false)}><Trans>View series</Trans></DefBtn>
           </Stack>
         </>
       ) : showOwned ? (
         <div ref={ownedContentRef}>
           <PanelTitle order={2}><Trans>In your library</Trans></PanelTitle>
-          <Button mt="md" fullWidth variant="light" rightSection={<IconArrowRight size={16} />} onClick={() => goToLibrary(false)}>
+          <Button mt="md" fullWidth variant="light" rightSection={<IconArrowRight />} onClick={() => goToLibrary(false)}>
             {addedSeriesId != null ? <Trans>Go to series</Trans> : <Trans>View in library</Trans>}
           </Button>
         </div>
@@ -228,9 +230,9 @@ export function DiscoverLibraryRail({ item, detail, inLibrarySeriesId, rootFolde
           <Callout
             tone="warn" role="alert" mt="md"
             actions={
-              <Button size="xs" variant="default" onClick={() => { onClose(); navigate('/settings?tab=library&s=root-folders') }}>
+              <XsBtn onClick={() => { onClose(); navigate('/settings?tab=library&s=root-folders') }}>
                 <Trans>Open library settings</Trans>
-              </Button>
+              </XsBtn>
             }
           >
             <Trans>There is no root folder to add series to yet. Add one in Settings, Library.</Trans>
@@ -277,7 +279,7 @@ export function DiscoverLibraryRail({ item, detail, inLibrarySeriesId, rootFolde
                     onPick={(value) => { setIncognitoPinned(true); setIncognito(value as IncognitoMode); pages.back() }}
                   />
                   {!incognitoPinned && ratingRule && ratingRule !== 'Off' && (
-                    <Text size="xs" c="var(--ink-3)" px={10} pt={4} pb={6}><Trans>Picked by your content rating rule in Settings.</Trans></Text>
+                    <Hint px={10} pt={4} pb={6}><Trans>Picked by your content rating rule in Settings.</Trans></Hint>
                   )}
                 </>
               )}
@@ -360,7 +362,7 @@ function AnimeWatchedSwitch({ coveredTo, checked, onChange }:  { coveredTo: numb
   return (
     <Tooltip label={t`Ticks them off as soon as the chapter list arrives. Watched chapters don't count toward your reading stats.`} maw={260}>
       <Switch
-        label={t`Mark ch. 1 to ${coveredTo} watched`} checked={checked} onChange={(e) => onChange(e.currentTarget.checked)}
+        label={t`Mark ch. 1 to ${coveredTo} watched`} checked={checked} onChange={onChk(onChange)}
         labelPosition="left" size="sm" styles={{ body: { justifyContent: 'space-between' } }}
       />
     </Tooltip>

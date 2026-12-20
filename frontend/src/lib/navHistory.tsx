@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 import { useLocation, useNavigate, useNavigationType, type Location } from 'react-router-dom'
 import { msg } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
-import { pageTitle } from '../nav'
+import { pageTitle } from '@/nav'
 import { SCROLL_PREFIX, onTabStateCleared } from './pageState'
 import { onPageScroll, pageScrollTop, scrollPageTo } from './pageScroll'
 

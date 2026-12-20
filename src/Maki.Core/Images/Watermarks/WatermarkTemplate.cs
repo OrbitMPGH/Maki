@@ -1,7 +1,7 @@
 namespace Maki.Core.Images.Watermarks;
 
 public sealed class WatermarkTemplate {
-    private const int FormatVersion = 1;
+    const int FormatVersion = 1;
     public required int Width { get; init; }
     public required int Height { get; init; }
     public required int PageWidth { get; init; }

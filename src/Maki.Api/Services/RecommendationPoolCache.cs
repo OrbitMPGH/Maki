@@ -11,16 +11,16 @@ internal sealed record CachedRecommendationPool(
 }
 
 internal sealed class RecommendationPoolCache(int interactiveSlots, int railSlots, TimeSpan ttl, TimeProvider? clock = null, int weeklySlots = 4) {
-    private sealed class Entry(CachedRecommendationPool pool, PoolOrigin origin, DateTime lastUsed) {
+    class Entry(CachedRecommendationPool pool, PoolOrigin origin, DateTime lastUsed) {
         public CachedRecommendationPool Pool { get; set; } = pool;
         public PoolOrigin Origin { get; set; } = origin;
         public DateTime LastUsed { get; set; } = lastUsed;
     }
 
-    private readonly TimeProvider _clock = clock ?? TimeProvider.System;
-    private readonly Dictionary<string, Entry> _entries = [];
+    readonly TimeProvider _clock = clock ?? TimeProvider.System;
+    readonly Dictionary<string, Entry> _entries = [];
     public int Count => _entries.Count;
-    private DateTime Now => _clock.GetUtcNow().UtcDateTime;
+    DateTime Now => _clock.GetUtcNow().UtcDateTime;
     public bool TryGet(string key, PoolOrigin origin, out CachedRecommendationPool pool) {
         pool = null!;
         if (!_entries.TryGetValue(key, out var entry)) return false;
@@ -58,9 +58,9 @@ internal sealed class RecommendationPoolCache(int interactiveSlots, int railSlot
         return stale.Count;
     }
 
-    private void Trim(PoolOrigin origin, int slots) {
+    void Trim(PoolOrigin origin, int slots) {
         var held = _entries.Where(kv => kv.Value.Origin == origin).ToList();
-        foreach (var (key, _) in held.OrderBy(kv => kv.Value.LastUsed).Take(Math.Max(0, held.Count - slots)))
+        foreach (var (key, _) in held.OrderBy(kv => kv.Value.LastUsed).Take(Max(0, held.Count - slots)))
             _entries.Remove(key);
     }
 }

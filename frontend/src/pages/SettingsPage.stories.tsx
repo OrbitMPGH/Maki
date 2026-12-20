@@ -1,9 +1,7 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
-import { settingsMsw } from '../../.storybook/mocks/settings'
-import { api, getFail, getJson } from '../../.storybook/mocks/api'
-import { bodyOf, clickBtn, clickRole, isChecked, noRole, rolePlay, route, seeRole, seeRoles, seeText, textPlay, withAfterSignIn, type Scope } from '../../.storybook/storyHelpers'
+import { settingsMsw } from '@sb/mocks/settings'
+import { api, getFail, getJson } from '@sb/mocks/api'
+import { bodyOf, clickBtn, clickRole, expect, goneRole, goneText, isChecked, noRole, roleCount, rolePlay, route, seeRole, seeRoles, seeText, textPlay, wf, withAfterSignIn, type Meta, type Scope, type StoryObj } from '@sb/storyHelpers'
 import SettingsPage from './SettingsPage'
 
 const at = (q?: string) => route('/settings', [q ? `/settings?${q}` : '/settings'])
@@ -36,13 +34,13 @@ export const IntegrationsTab = tabHeadings('tab=integrations', 'Kavita', 'Suwayo
 export const UsersTab: Story = { parameters: at('tab=users'), play: textPlay('Noa') }
 export const SystemTab = signedInTab('tab=system', async ({ canvas }) => {
   await seeRole(canvas, 'heading', 'Backup & restore')
-  await waitFor(() => expect(canvas.getAllByRole('button', { name: 'Restore' })).toHaveLength(1))
+  await roleCount(canvas, 'button', 'Restore', 1)
   await seeRole(canvas, 'button', 'All backups (3)')
   await isChecked(canvas, 'switch', 'Analyze new files and run daily reconciliation')
 })
 export const DeepLinkToCard = signedInTab('s=backup', async ({ canvas }) => {
   await seeTab(canvas, 'System')
-  await waitFor(() => expect(canvas.getByRole('heading', { name: 'Backup & restore' })).toBeVisible())
+  await wf(() => expect(canvas.getByRole('heading', { name: 'Backup & restore' })).toBeVisible())
 })
 export const LegacyTabAlias = signedInTab('tab=connections', async ({ canvas }) => { await seeTab(canvas, 'Downloads') })
 export const Reader: Story = {
@@ -64,13 +62,13 @@ export const UnsavedChangesGuard: Story = {
     const body = bodyOf(canvasElement)
     await clickBtn(canvas, userEvent, /^Chapters at once.*2/)
     const field = await canvas.findByRole('textbox', { name: 'Concurrent chapter downloads' })
-    await waitFor(() => expect(field).toHaveValue('2'))
+    await wf(() => expect(field).toHaveValue('2'))
     await userEvent.clear(field)
     await userEvent.type(field, '4')
     await clickRole(canvas, userEvent, 'tab', 'Account')
     await seeText(body, 'Discard unsaved changes?')
     await clickBtn(body, userEvent, 'Keep editing')
-    await waitFor(() => expect(body.queryByText('Discard unsaved changes?')).toBeNull())
+    await goneText(body, 'Discard unsaved changes?')
     await seeTab(canvas, 'Downloads')
   },
 }
@@ -85,8 +83,8 @@ export const NewTab: Story = {
     await noRole(canvas, 'heading', /^Sign-in/)
     await seeRole(canvas, 'heading', 'Volume releases')
     const approve = await canvas.findByRole('button', { name: /^Approve automatically New/ })
-    await waitFor(() => expect(approve).toBeVisible())
-    await waitFor(() => expect(canvas.queryByRole('button', { name: /^Auto-grab size limit/ })).toBeNull())
+    await wf(() => expect(approve).toBeVisible())
+    await goneRole(canvas, 'button', /^Auto-grab size limit/)
     await userEvent.click(approve)
     await expect(await canvas.findByRole('switch', { name: /Approve volume releases automatically/ })).toHaveAccessibleName(/^Approve volume releases automatically New /)
     await userEvent.click(canvas.getByRole('button', { name: /^Back/ }))
@@ -106,9 +104,9 @@ export const NoNewTabOnFreshInstall: Story = {
     msw: settingsMsw(http.get(api('/system/status'), () => { freshStatusServed = true; return HttpResponse.json({ version: '0.37.0', upgradedFrom: null }) })),
   },
   beforeEach: () => { freshStatusServed = false },
-  play: async ({ canvas }) => { await waitFor(() => expect(freshStatusServed).toBe(true)); await seeRole(canvas, 'heading', 'Sign-in'); await noRole(canvas, 'tab', 'New') },
+  play: async ({ canvas }) => { await wf(() => expect(freshStatusServed).toBe(true)); await seeRole(canvas, 'heading', 'Sign-in'); await noRole(canvas, 'tab', 'New') },
 }
 export const NestedSettingDeepLink = signedInTab('s=hide-credit-pages', async ({ canvas }) => {
   await seeTab(canvas, 'Reading')
-  await waitFor(() => expect(canvas.getByRole('heading', { name: 'Reader profiles' })).toBeVisible())
+  await wf(() => expect(canvas.getByRole('heading', { name: 'Reader profiles' })).toBeVisible())
 }, { msw: upgraded })

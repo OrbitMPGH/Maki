@@ -1,7 +1,7 @@
-import { isOfflineUnavailable } from '../../api/client'
-import { useChapterNotes, useNoteActions, useSeriesIncognito } from '../../api/notes'
-import { useAuth } from '../../auth/AuthProvider'
-import { useConnectivity } from '../../lib/connectivity'
+import { isOfflineUnavailable } from '@/api/client'
+import { useChapterNotes, useNoteActions, useSeriesIncognito } from '@/api/notes'
+import { useAuth } from '@/auth/AuthProvider'
+import { useConnectivity } from '@/lib/connectivity'
 import type { ComposerValues } from './NoteComposer'
 import type { NoteThreadActions } from './NoteThread'
 

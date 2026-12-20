@@ -1,9 +1,9 @@
 import type {
   Achievement, ActivityDroppedSeries, ActivitySeriesEvent, ActivityStats, ActivityTimelinePoint,
   HeatmapDay, LeaderboardRow, LibraryComposition, LibraryGrowth, ProgressSettings, ProgressSummary, ReadingBehaviour,
-} from '../../../src/api/hooks'
-import type { StatsInsightsDto, StatsStandingDto } from '../../../src/api/stats'
-import type { UserSummary } from '../../../src/api/auth'
+} from '@/api/hooks'
+import type { StatsInsightsDto, StatsStandingDto } from '@/api/stats'
+import type { UserSummary } from '@/api/auth'
 import { adminMe, cover, daysAgo, readerMe } from '../api'
 import { catalogue, seriesById } from '../shared'
 

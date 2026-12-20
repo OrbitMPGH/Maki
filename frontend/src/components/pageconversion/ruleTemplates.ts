@@ -2,8 +2,8 @@ import { msg } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
 import {
   colourTargetOf, type PageConversionConditions, type PageConversionRule, type PageConversionSettings, type PageConversionStop,
-} from '../../api/pageConversion'
-import { randomUUID } from '../../lib/uuid'
+} from '@/api/pageConversion'
+import { randomUUID } from '@/lib/uuid'
 
 export type RuleDraft = PageConversionRule & { key: string }
 export const BYTES_PER_MB = 1024 * 1024

@@ -8,8 +8,8 @@ public sealed record VolumeHold(VolumeHoldReason Reason, decimal? Through = null
 }
 
 public sealed class VolumeFirstSearches(TimeProvider time) {
-    public static readonly TimeSpan Deadline = TimeSpan.FromMinutes(15);
-    private readonly ConcurrentDictionary<int, Run> running = new();
+    public static readonly TimeSpan Deadline = Mins(15);
+    readonly ConcurrentDictionary<int, Run> running = new();
     public bool IsRunning(int seriesId) =>
         running.TryGetValue(seriesId, out var run) && time.GetUtcNow() - run.Started < Deadline;
     public IDisposable Begin(int seriesId) {
@@ -18,15 +18,15 @@ public sealed class VolumeFirstSearches(TimeProvider time) {
         return run;
     }
 
-    private sealed class Run(VolumeFirstSearches owner, int seriesId, DateTimeOffset started) : IDisposable {
+    class Run(VolumeFirstSearches owner, int seriesId, DateTimeOffset started) : IDisposable {
         public DateTimeOffset Started { get; } = started;
-        // Only the latest run for a series clears it, so an older one ending never ends a newer hold.
+
         public void Dispose() => owner.running.TryRemove(new KeyValuePair<int, Run>(seriesId, this));
     }
 }
 
 public sealed class VolumeFirstDeferrals {
-    private readonly ConcurrentDictionary<int, HashSet<int>> held = new();
+    readonly ConcurrentDictionary<int, HashSet<int>> held = new();
     public void Add(int seriesId, IEnumerable<int> chapterIds) {
         var ids = chapterIds.ToList();
         if (ids.Count == 0) return;
@@ -52,11 +52,11 @@ public sealed class VolumeFirstDeferrals {
 }
 
 public class VolumeFirstGate(MakiDbContext db, IAppSettings settings, VolumeFirstSearches searches, TorrentUpgradeService torrents, TimeProvider time) {
-    public static readonly TimeSpan ProposalHold = TimeSpan.FromHours(48);
-    public static readonly TimeSpan SearchDueHold = TimeSpan.FromHours(24);
-    public static readonly TimeSpan DownloadHold = TimeSpan.FromHours(72);
+    public static readonly TimeSpan ProposalHold = Hours(48);
+    public static readonly TimeSpan SearchDueHold = Hours(24);
+    public static readonly TimeSpan DownloadHold = Hours(72);
     public async Task<VolumeHold> CheckAsync(int seriesId, CancellationToken ct) {
-        if (await settings.GetAsync(SettingKeys.DownloadsVolumeFirst, ct) != "true") return VolumeHold.None;
+        if (await settings.GetAsync(DownloadsVolumeFirst, ct) != "true") return VolumeHold.None;
         if (searches.IsRunning(seriesId)) return new VolumeHold(VolumeHoldReason.Searching);
         var now = time.GetUtcNow().UtcDateTime;
         var due = await db.Series.AsNoTracking().Where(s => s.Id == seriesId).Select(s => s.VolumeFirstPendingAt).FirstOrDefaultAsync(ct);
@@ -72,7 +72,7 @@ public class VolumeFirstGate(MakiDbContext db, IAppSettings settings, VolumeFirs
             return new VolumeHold(VolumeHoldReason.Proposal,
                 await torrents.CoveredThroughAsync(seriesId, proposal.Title, ct), proposal.Id,
                 proposal.CreatedAtUtc + ProposalHold);
-        // The flag lives in the row's JSON; a series has a handful of torrent rows at most.
+
         var download = (await db.DownloadQueue.AsNoTracking()
                 .Where(q => q.SeriesId == seriesId && q.Protocol == AcquisitionProtocol.Torrent && q.Status != QueueStatus.Completed && q.Status != QueueStatus.Failed &&
                             q.Status != QueueStatus.Cancelled && q.QueuedAt > now - DownloadHold)

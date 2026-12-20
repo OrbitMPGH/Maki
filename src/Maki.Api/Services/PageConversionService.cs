@@ -4,7 +4,7 @@ public enum FileConversionStatus { Converted, Unchanged, Hardlinked, Busy, Faile
 public sealed record FileConversion(FileConversionStatus Status, long SavedBytes = 0, ArchiveConversionOutcome? Outcome = null);
 
 public sealed class PageConversionPassCache {
-    public Dictionary<string, bool> Hardlinks { get; } = new(StringComparer.Ordinal);
+    public Dictionary<string, bool> Hardlinks { get; } = new(Ord);
     public Dictionary<int, HashSet<int>> CleanupDue { get; } = [];
     public string? PassId { get; init; }
 }
@@ -14,7 +14,7 @@ public class PageConversionService(
     InboxService inbox, ILogger<PageConversionService> logger) {
     public const string TrashPrefix = "conv-";
     public const int CleanupHorizonDays = 7;
-    public static readonly TimeSpan ReadingQuiet = TimeSpan.FromMinutes(10);
+    public static readonly TimeSpan ReadingQuiet = Mins(10);
     internal Func<string, string, bool> Hardlink { get; init; } = FileLinker.TryHardlink;
     internal Action<string, string> MoveOver { get; init; } = UpgradeTrash.ReplaceFile;
     internal Func<string, long?> FreeSpace { get; init; } = DiskSpace.AvailableFor;
@@ -46,12 +46,11 @@ public class PageConversionService(
             await MarkCheckedAsync(file, PlanAction.HardSkipName, ct);
             return new FileConversion(FileConversionStatus.Hardlinked);
         }
-        // A split renumbers pages under anyone reading, so the pass waits for a quiet chapter too.
+
         var watchReading = queued || plan.SplitHeight is not null;
         if (await BusyAsync(file, queued, ct) || (watchReading && archives.ReadWithin(path, ReadingQuiet)))
             return new FileConversion(FileConversionStatus.Busy);
-        // Only a split reaches a file conversion already rewrote. Its original is already in the trash
-        // (and its history row is extended) or was never kept, so this copy is not kept either.
+
         var converted = file.OriginalImageFormat is not null;
         var keepOriginal = !converted && (!queued || file.SourceChapterId is null);
         var candidate = PageConversionPlanService.Candidate(file, await PageConversionPlanService.SeriesFactsAsync(db, file.SeriesId, ct));
@@ -60,10 +59,9 @@ public class PageConversionService(
             await MarkCheckedAsync(file, action.Name, ct);
             return new FileConversion(FileConversionStatus.Unchanged);
         }
-        // Left unchecked: whether it is still due when the next pass comes round can change.
+
         if (await CleanupDueAsync(file, cache, ct)) return new FileConversion(FileConversionStatus.Unchanged);
-        // A pass reads each file end to end once and never again soon, so whatever it leaves as it was goes
-        // out of the page cache. A queued file is a fresh download, likely to be read next.
+
         void LeaveCold() {
             if (!queued) DropCache(path);
         }
@@ -96,9 +94,8 @@ public class PageConversionService(
                 if (source != path) {
                     Directory.CreateDirectory(Path.GetDirectoryName(source)!);
                     File.Copy(path, source, overwrite: true);
-                    // The copy keeps the library file's write time, which the housekeeping tmp sweep would
-                    // read as a day-old leftover and delete mid-conversion.
-                    File.SetLastWriteTimeUtc(source, DateTime.UtcNow);
+
+                    File.SetLastWriteTimeUtc(source, UtcNow);
                 }
                 result = await Converter(source, tmp, settings, probe.Pages, ct);
             } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
@@ -127,14 +124,13 @@ public class PageConversionService(
                 .Select(c => (int?)c.Id)
                 .FirstOrDefaultAsync(ct);
             var trashRelative = keepOriginal ? await NewTrashPathAsync(row.Root, current, path, ct) : null;
-            // Until the history row names it, the purge's orphan sweep must not read the trash copy as old.
+
             using var keptAside = trashRelative is null ? null : UpgradeTrash.KeepWhileSwapping(LibraryPaths.Resolve(row.Root, trashRelative)!);
             var swap = keepOriginal
                 ? Swap(row.Root, trashRelative!, path, tmp, hardlinks, (length, written))
                 : Replace(path, tmp) ? SwapResult.Swapped : SwapResult.LeftAsItWas;
             if (swap is SwapResult.OriginalInTrash or SwapResult.OriginalGone) {
-                // The library file is neither the original nor the converted copy. A later pass would convert it
-                // again and leave the real original in the trash with no row, so it waits for an admin.
+
                 await MarkCheckedAsync(current, PlanAction.HardSkipName, CancellationToken.None);
                 RaiseRestoreFailed(current, chapterId, trashRelative!, swap == SwapResult.OriginalInTrash);
             }
@@ -143,7 +139,7 @@ public class PageConversionService(
                 return new FileConversion(FileConversionStatus.Failed);
             }
             swapped = true;
-            // The bytes have changed: from here the row has to be saved whatever happens.
+
             archives.Invalidate(current.Id);
             var (pathBefore, sizeBefore) = (current.RelativePath, current.Size);
             try {
@@ -151,7 +147,7 @@ public class PageConversionService(
                 if (result.Split is { IsEmpty: false } split && result.PagesBefore is { } pagesBefore)
                     await PageSplitRemap.ApplyAsync(db, current.Id, pagesBefore, split, undo: false, CancellationToken.None);
                 var acquired = current.MeasuredAtUtc is null ? null : current.ImageFormat;
-                var now = DateTime.UtcNow;
+                var now = UtcNow;
                 var (formatBefore, savedBefore, splitBefore) =
                     (current.OriginalImageFormat, current.ConversionSavedBytes, current.SplitPageCount);
                 var history = converted && result.Split is not null
@@ -169,8 +165,7 @@ public class PageConversionService(
                 current.Size = new FileInfo(path).Length;
                 current.ConversionQueuedAtUtc = null;
                 if (history is not null) {
-                    // The trash still holds the original from before the first conversion, which an undo
-                    // restores, so the split map has to describe the way from there.
+
                     history.BytesAfter = current.Size;
                     history.ResultFormat = result.ResultFormat;
                     history.SplitPages = (PageSplitMap.Parse(history.SplitPages) is { } earlier ? earlier.Then(result.Split!) : result.Split!).ToString();
@@ -195,7 +190,7 @@ public class PageConversionService(
             }
         } finally {
             TryDelete(tmp);
-            // The converted copy was flushed before it was renamed in, so its pages are clean and can go.
+
             if (swapped) LeaveCold();
         }
         var topFolder = file.RelativePath.Split('/', '\\')[0];
@@ -205,46 +200,46 @@ public class PageConversionService(
         return new FileConversion(FileConversionStatus.Converted, result.SavedBytes, result.Outcome);
     }
 
-    private Task<string> NewTrashPathAsync(string root, ChapterFile file, string path, CancellationToken ct) {
+    Task<string> NewTrashPathAsync(string root, ChapterFile file, string path, CancellationToken ct) {
         UpgradeTrash.EnsureFolder(root, file.SeriesId);
         return UpgradeTrash.NewRelativePathAsync(db, root, file.SeriesId,
             $"{TrashPrefix}{file.Id.ToString(CultureInfo.InvariantCulture)}", Path.GetFileName(path), ct);
     }
 
-    private enum SwapResult { Swapped, LeftAsItWas, OriginalInTrash, OriginalGone }
+    enum SwapResult { Swapped, LeftAsItWas, OriginalInTrash, OriginalGone }
     internal const int MaxInterruptedEncodes = 2;
-    private async Task<bool> StartEncodingAsync(ChapterFile file, CancellationToken ct) {
+    async Task<bool> StartEncodingAsync(ChapterFile file, CancellationToken ct) {
         var attempts = 0;
-        if (await appSettings.GetAsync(SettingKeys.PageConversionEncoding, ct) is { } marker &&
+        if (await appSettings.GetAsync(PageConversionEncoding, ct) is { } marker &&
             marker.Split(':') is [var id, var count] &&
-            id == file.Id.ToString(CultureInfo.InvariantCulture) &&
-            int.TryParse(count, NumberStyles.None, CultureInfo.InvariantCulture, out var earlier))
+            id == file.Id.ToString(Inv) &&
+            int.TryParse(count, NumberStyles.None, Inv, out var earlier))
             attempts = earlier;
         if (attempts >= MaxInterruptedEncodes) {
             logger.LogWarning("Skipped converting {Path}: the process ended while encoding it {Attempts} times", file.RelativePath, attempts);
-            await appSettings.SetAsync(SettingKeys.PageConversionEncoding, null, ct);
+            await appSettings.SetAsync(PageConversionEncoding, null, ct);
             return false;
         }
-        await appSettings.SetAsync(SettingKeys.PageConversionEncoding, string.Create(CultureInfo.InvariantCulture, $"{file.Id}:{attempts + 1}"), ct);
+        await appSettings.SetAsync(PageConversionEncoding, string.Create(Inv, $"{file.Id}:{attempts + 1}"), ct);
         return true;
     }
 
-    private async Task EndEncodingAsync() {
-        try { await appSettings.SetAsync(SettingKeys.PageConversionEncoding, null, CancellationToken.None); } catch (Exception ex) when (ex is System.Data.Common.DbException or DbUpdateException or InvalidOperationException) {
+    async Task EndEncodingAsync() {
+        try { await appSettings.SetAsync(PageConversionEncoding, null, CancellationToken.None); } catch (Exception ex) when (ex is System.Data.Common.DbException or DbUpdateException or InvalidOperationException) {
             logger.LogWarning(ex, "Could not clear the page conversion encode marker");
         }
     }
 
-    private void RaiseInterrupted(ChapterFile file) =>
+    void RaiseInterrupted(ChapterFile file) =>
         inbox.Raise(InboxEventType.UpgradeRestoreFailed, new InboxMessage(
         Key: "inbox.conversion.interrupted", Params: InboxMessage.Args(new { file = file.RelativePath }),
         Level: NotificationLevel.Warning, SeriesId: file.SeriesId, Url: $"/series/{file.SeriesId}"), InboxAudience.Admins);
-    private void RaiseRestoreFailed(ChapterFile file, int? chapterId, string trashRelative, bool inTrash) =>
+    void RaiseRestoreFailed(ChapterFile file, int? chapterId, string trashRelative, bool inTrash) =>
         inbox.Raise(InboxEventType.UpgradeRestoreFailed, new InboxMessage(
         Key: inTrash ? "inbox.conversion.restoreFailed" : "inbox.conversion.restoreFailedGone",
         Params: inTrash ? InboxMessage.Args(new { file = file.RelativePath, trashPath = trashRelative }) : InboxMessage.Args(new { file = file.RelativePath }),
         Level: NotificationLevel.Error, SeriesId: file.SeriesId, ChapterId: chapterId, Url: $"/series/{file.SeriesId}"), InboxAudience.Admins);
-    private SwapResult Swap(string root, string trashRelative, string path, string converted, bool hardlinks,
+    SwapResult Swap(string root, string trashRelative, string path, string converted, bool hardlinks,
         (long Length, DateTime Written) original) {
         var trash = LibraryPaths.Resolve(root, trashRelative)!;
         if (UpgradeTrash.StampOf(converted) is not { } stamp) {
@@ -254,7 +249,7 @@ public class PageConversionService(
         try {
             if (!hardlinks || !Hardlink(path, trash)) {
                 File.Copy(path, trash);
-                // A copy is its own file, so it takes its trash time now; a hardlink waits for the rename.
+
                 StampTrash(trash);
             }
         } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
@@ -263,7 +258,7 @@ public class PageConversionService(
             return SwapResult.LeftAsItWas;
         }
         try { MoveOver(converted, path); }
-        // A share can report a failure for a rename that happened (an NFS retransmit).
+
         catch (Exception ex) when ((ex is IOException or UnauthorizedAccessException) && UpgradeTrash.LandedAs(converted, path, stamp)) {
             logger.LogDebug(ex, "Replacing {Path} reported a failure but the converted copy is in place", path);
         } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
@@ -289,20 +284,20 @@ public class PageConversionService(
             logger.LogError("Could not put {Trash} back at {Path}; the original is kept in the trash", trash, path);
             return SwapResult.OriginalInTrash;
         }
-        // Stamped only now: before the rename a hardlinked copy carried the library file's write time too.
+
         StampTrash(trash);
-        // The original, the same inode when hardlinked, is only read again by an undo.
+
         DropCache(trash);
         return SwapResult.Swapped;
     }
 
-    private void StampTrash(string trash, LogLevel failure = LogLevel.Debug) {
-        try { if (SameVolumeMove.Occupied(trash)) File.SetLastWriteTimeUtc(trash, DateTime.UtcNow); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
+    void StampTrash(string trash, LogLevel failure = LogLevel.Debug) {
+        try { if (SameVolumeMove.Occupied(trash)) File.SetLastWriteTimeUtc(trash, UtcNow); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
             logger.Log(failure, ex, "Could not stamp {Path} with its trash time", trash);
         }
     }
 
-    private SwapResult PutOriginalBack(string root, string trashRelative, string path) {
+    SwapResult PutOriginalBack(string root, string trashRelative, string path) {
         var trash = LibraryPaths.Resolve(root, trashRelative)!;
         if (UpgradeTrash.StampOf(trash) is not { } kept) {
             logger.LogError("Could not save the conversion of {Path} or put the original back: its trash copy {Trash} is gone", path, trash);
@@ -322,7 +317,7 @@ public class PageConversionService(
         return SwapResult.OriginalInTrash;
     }
 
-    private bool Replace(string path, string converted) {
+    bool Replace(string path, string converted) {
         if (UpgradeTrash.StampOf(converted) is not { } stamp) {
             logger.LogWarning("Could not replace {Path}: its converted copy {Converted} is gone", path, converted);
             return false;
@@ -339,21 +334,21 @@ public class PageConversionService(
         }
     }
 
-    private bool HasRoomToSwap(string root, string relativePath, long length, bool hardlinks) {
+    bool HasRoomToSwap(string root, string relativePath, long length, bool hardlinks) {
         if (!hardlinks)
             return HasRoomFor(root, relativePath, length, "this volume has no working hardlinks, so the original is copied into the trash");
         return !CopiesSource || HasRoomFor(root, relativePath, length, "the source is copied into .maki/tmp to be read");
     }
 
     internal bool HardlinksHoldUp(string root) => UpgradeTrash.HardlinksHoldUpCached(root, Hardlink, logger);
-    private bool HasRoomFor(string root, string relativePath, long length, string why) {
+    bool HasRoomFor(string root, string relativePath, long length, string why) {
         var needed = 2 * length + PageConversionWorker.DiskReserveBytes;
         if (FreeSpace(root) is not { } free || free >= needed) return true;
         logger.LogWarning("Skipped converting {Path}: {Why}, which needs {Needed} bytes free and {Free} are", relativePath, why, needed, free);
         return false;
     }
 
-    private Task<bool> BusyAsync(ChapterFile file, bool queued, CancellationToken ct) {
+    Task<bool> BusyAsync(ChapterFile file, bool queued, CancellationToken ct) {
         var inFlight = SeriesLocks.InFlight(db.DownloadQueue.IgnoreQueryFilters()).Where(q => q.SeriesId == file.SeriesId);
         return queued
             ? inFlight.AnyAsync(q => q.ChapterId == null ||
@@ -361,7 +356,7 @@ public class PageConversionService(
             : inFlight.AnyAsync(ct);
     }
 
-    private async Task<bool> CleanupDueAsync(ChapterFile file, PageConversionPassCache cache, CancellationToken ct) {
+    async Task<bool> CleanupDueAsync(ChapterFile file, PageConversionPassCache cache, CancellationToken ct) {
         if (!cache.CleanupDue.TryGetValue(file.SeriesId, out var due)) {
             due = await CleanupDueFilesAsync(db, appSettings, file.SeriesId, ct);
             cache.CleanupDue[file.SeriesId] = due;
@@ -370,7 +365,7 @@ public class PageConversionService(
     }
 
     public static async Task<HashSet<int>> CleanupDueFilesAsync(MakiDbContext db, IAppSettings appSettings, int seriesId, CancellationToken ct) {
-        var horizon = DateTime.UtcNow.AddDays(CleanupHorizonDays);
+        var horizon = UtcNow.AddDays(CleanupHorizonDays);
         var chapters = (await ReadFileCleanupService.PendingAsync(db, appSettings, seriesId, ct)).Where(c => c.Value <= horizon)
             .Select(c => c.Key)
             .ToList();
@@ -381,22 +376,22 @@ public class PageConversionService(
                 .ToListAsync(ct)).ToHashSet();
     }
 
-    private Task MarkCheckedAsync(ChapterFile file, string checkedWith, CancellationToken ct) =>
+    Task MarkCheckedAsync(ChapterFile file, string checkedWith, CancellationToken ct) =>
         db.ChapterFiles.IgnoreQueryFilters()
             .Where(f => f.Id == file.Id && f.RelativePath == file.RelativePath && f.Size == file.Size && f.ConversionCheckedAtUtc == null)
-            .ExecuteUpdateAsync(set => set.SetProperty(f => f.ConversionCheckedAtUtc, DateTime.UtcNow).SetProperty(f => f.CheckedWith, checkedWith), ct);
-    private async Task HardSkipAfterFailedCommitAsync(int fileId, string relativePath, long size, string path) {
+            .ExecuteUpdateAsync(set => set.SetProperty(f => f.ConversionCheckedAtUtc, UtcNow).SetProperty(f => f.CheckedWith, checkedWith), ct);
+    async Task HardSkipAfterFailedCommitAsync(int fileId, string relativePath, long size, string path) {
         try {
             await db.ChapterFiles.IgnoreQueryFilters()
                 .Where(f => f.Id == fileId && f.RelativePath == relativePath && f.Size == size && f.ConversionCheckedAtUtc == null)
-                .ExecuteUpdateAsync(set => set.SetProperty(f => f.ConversionCheckedAtUtc, DateTime.UtcNow)
+                .ExecuteUpdateAsync(set => set.SetProperty(f => f.ConversionCheckedAtUtc, UtcNow)
                     .SetProperty(f => f.CheckedWith, PlanAction.HardSkipName), CancellationToken.None);
         } catch (Exception ex) when (ex is System.Data.Common.DbException or DbUpdateException or InvalidOperationException) {
             logger.LogWarning(ex, "Could not mark {Path} so no pass converts it again", path);
         }
     }
 
-    private static void TryDelete(string path) {
+    static void TryDelete(string path) {
         try { File.Delete(path); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 }

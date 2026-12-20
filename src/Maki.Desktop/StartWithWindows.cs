@@ -32,7 +32,6 @@ internal static class StartWithWindows {
         } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SecurityException) { }
     }
 
-    // Point Run key at Velopack's parent stub so it stays valid across current\ updates.
     private static string LauncherPath() {
         var exe = Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "Maki.exe");
         var folder = Path.GetDirectoryName(exe)!;

@@ -4,23 +4,23 @@ public record ReadingProfileDto(int Id, string Name, ReaderPrefsSpec Prefs, List
 public record ReadingProfileRequest(string? Name, ReaderPrefsSpec? Prefs, List<string>? SeriesTypes);
 
 [ApiController, Route("api/v1/readingprofiles")]
-public class ReadingProfilesController(ILocalizer localizer, MakiDbContext db, ReadingProfileService profiles) : ControllerBase {
-    private const int MaxNameLength = 60;
+public class ReadingProfilesController(ILocalizer localizer, MakiDbContext db, ReadingProfileService profiles) : MakiControllerBase(localizer) {
+    const int MaxNameLength = 60;
     [HttpGet]
     public async Task<IActionResult> List(CancellationToken ct) => Ok((await profiles.ListAsync(ct)).Select(ToDto));
     [HttpGet("types")]
     public IActionResult Types() => Ok(SeriesTypes.All);
     [HttpPost]
-    public async Task<IActionResult> Create([FromBody] ReadingProfileRequest request, CancellationToken ct) {
+    public async Task<IActionResult> Create(ReadingProfileRequest request, CancellationToken ct) {
         if (Validate(request) is { } invalid) return invalid;
         var name = request.Name!.Trim();
         if (await db.ReadingProfiles.AnyAsync(p => p.Name == name, ct))
-            return this.Conflict(localizer, "error.readingProfiles.duplicateName", new { name });
+            return ConflictMsg("error.readingProfiles.duplicateName", new { name });
         var types = NormalizeTypes(request.SeriesTypes);
         if (await profiles.ConflictingClaimAsync(types, null, ct) is { } clash)
-            return this.Conflict(localizer, "error.readingProfiles.typeAlreadyClaimed",
+            return ConflictMsg("error.readingProfiles.typeAlreadyClaimed",
                 new { profileName = clash.ProfileName, type = clash.Type });
-        var now = DateTime.UtcNow;
+        var now = UtcNow;
         var profile = new ReadingProfile {
             Name = name, PrefsJson = ReaderPrefsSpec.Serialize(request.Prefs ?? new ReaderPrefsSpec()),
             SeriesTypes = string.Join(',', types), CreatedAt = now, UpdatedAt = now};
@@ -30,21 +30,21 @@ public class ReadingProfilesController(ILocalizer localizer, MakiDbContext db, R
     }
 
     [HttpPut("{id:int}")]
-    public async Task<IActionResult> Update(int id, [FromBody] ReadingProfileRequest request, CancellationToken ct) {
+    public async Task<IActionResult> Update(int id, ReadingProfileRequest request, CancellationToken ct) {
         var profile = await db.ReadingProfiles.FirstOrDefaultAsync(p => p.Id == id, ct);
         if (profile is null) return NotFound();
         if (Validate(request) is { } invalid) return invalid;
         var name = request.Name!.Trim();
         if (await db.ReadingProfiles.AnyAsync(p => p.Id != id && p.Name == name, ct))
-            return this.Conflict(localizer, "error.readingProfiles.duplicateName", new { name });
+            return ConflictMsg("error.readingProfiles.duplicateName", new { name });
         var types = NormalizeTypes(request.SeriesTypes);
         if (await profiles.ConflictingClaimAsync(types, id, ct) is { } clash)
-            return this.Conflict(localizer, "error.readingProfiles.typeAlreadyClaimed",
+            return ConflictMsg("error.readingProfiles.typeAlreadyClaimed",
                 new { profileName = clash.ProfileName, type = clash.Type });
         profile.Name = name;
         profile.PrefsJson = ReaderPrefsSpec.Serialize((request.Prefs ?? new ReaderPrefsSpec()).KeepingPick(profile.PrefsJson));
         profile.SeriesTypes = string.Join(',', types);
-        profile.UpdatedAt = DateTime.UtcNow;
+        profile.UpdatedAt = UtcNow;
         await db.SaveChangesAsync(ct);
         return Ok(ToDto(profile));
     }
@@ -58,20 +58,20 @@ public class ReadingProfilesController(ILocalizer localizer, MakiDbContext db, R
         return NoContent();
     }
 
-    private IActionResult? Validate(ReadingProfileRequest request) {
+    IActionResult? Validate(ReadingProfileRequest request) {
         var name = request.Name?.Trim();
-        if (string.IsNullOrEmpty(name)) return this.Fail(localizer, "error.readingProfiles.nameRequired");
+        if (Empty(name)) return Fail("error.readingProfiles.nameRequired");
         if (name.Length > MaxNameLength)
-            return this.Fail(localizer, "error.readingProfiles.nameTooLong", new { maxLength = MaxNameLength });
+            return Fail("error.readingProfiles.nameTooLong", new { maxLength = MaxNameLength });
         var unknown = (request.SeriesTypes ?? []).FirstOrDefault(t => SeriesTypes.Normalize(t) is null);
         return unknown is null
             ? null
-            : this.Fail(localizer, "error.readingProfiles.unknownType",
+            : Fail("error.readingProfiles.unknownType",
                 new { type = unknown, knownTypes = string.Join(", ", SeriesTypes.All) });
     }
 
-    private static List<string> NormalizeTypes(List<string>? types) =>
-        [.. (types ?? []).Select(SeriesTypes.Normalize).OfType<string>().Distinct(StringComparer.Ordinal)];
-    private static ReadingProfileDto ToDto(ReadingProfile p) =>
+    static List<string> NormalizeTypes(List<string>? types) =>
+        [.. (types ?? []).Select(SeriesTypes.Normalize).OfType<string>().Distinct(Ord)];
+    static ReadingProfileDto ToDto(ReadingProfile p) =>
         new(p.Id, p.Name, ReaderPrefsSpec.Parse(p.PrefsJson).WithAutoWebtoon(false), [.. p.Types()]);
 }

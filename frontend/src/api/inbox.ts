@@ -4,7 +4,7 @@ import {
 import { msg } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
 import { api, apiDelete, apiPost, qs } from './client'
-import { invalidateAll, useApiMutation, useApiQuery } from './queryHelpers'
+import { invalidateAll, delHook, qHook } from './queryHelpers'
 import { useSaveSettingsRecord } from './settingsRecord'
 
 export type InboxEventType =
@@ -65,7 +65,7 @@ export function useInbox(filter?: { unreadOnly?: boolean; type?: InboxEventType 
     getNextPageParam: (last) => last.nextCursor, enabled, placeholderData: keepPreviousData,
   })
 }
-export const useInboxUnread = () => useApiQuery<{ count: number }>(INBOX_UNREAD_KEY, '/inbox/unread-count', { refetchInterval: 300_000 })
+export const useInboxUnread = qHook<{ count: number }>(INBOX_UNREAD_KEY, '/inbox/unread-count', { refetchInterval: 300_000 })
 type FeedEntry = [readonly unknown[], InfiniteData<InboxPage> | undefined]
 type RemovedItem = { key: readonly unknown[]; pageIndex: number; itemIndex: number; item: InboxItem }
 let activeInboxMutations = 0
@@ -239,7 +239,7 @@ export function useDismissInbox() {
     meta: { inlineNotFound: true },
   })
 }
-export const useClearInbox = () => useApiMutation(() => apiDelete<{ deleted: number }>('/inbox'), { invalidate: INBOX_KEYS })
+export const useClearInbox = delHook<{ deleted: number }>('/inbox', { invalidate: INBOX_KEYS })
 export const inboxPrefsQuery = { queryKey: ['inbox', 'prefs'], queryFn: () => api<InboxPrefs>('/inbox/prefs'), staleTime: 60_000 } as const
 export const useInboxPrefs = () => useQuery(inboxPrefsQuery)
 export const useSaveInboxPrefs = () =>

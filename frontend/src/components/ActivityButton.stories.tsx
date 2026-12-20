@@ -1,9 +1,7 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor, within } from 'storybook/test'
-import { getFail, getJson } from '../../.storybook/mocks/api'
-import { awaitingImportItem, queueItems, queuePage } from '../../.storybook/mocks/operations/queue'
-import { bodyOf, clickBtn, noRole, noText, openDialog, seeText, withBox, type Scope } from '../../.storybook/storyHelpers'
-import type { QueueSummaryDto } from '../api/types'
+import { getFail, getJson } from '@sb/mocks/api'
+import { awaitingImportItem, queueItems, queuePage } from '@sb/mocks/operations/queue'
+import { bodyOf, clickBtn, expect, goneRole, noRole, noText, openDialog, seeAll, seeText, wf, withBox, within, type Meta, type Scope, type StoryObj } from '@sb/storyHelpers'
+import type { QueueSummaryDto } from '@/api/types'
 import { ActivityButton } from './ActivityButton'
 
 const withQueue = (summary: QueueSummaryDto, items = queueItems) => [getJson('/queue/summary', summary), getJson('/queue', queuePage(items))]
@@ -18,10 +16,10 @@ const popover = (btn: string, run: (d: Scope, ctx: PlayCtx) => Promise<void>, ms
   ...(msw ? { parameters: { msw } } : {}), play: async (ctx) => run(await openDialog(ctx.canvas, ctx.userEvent, btn, 'Activity', ctx.canvasElement), ctx),
 })
 export const Downloading = popover('Activity, 9 downloads in progress', async (d, { canvasElement, userEvent }) => {
-  await waitFor(() => expect(d.getAllByText('Lanterns Over Kasumi').length).toBeGreaterThan(0))
+  await seeAll(d, 'Lanterns Over Kasumi')
   await seeText(d, '14/22', /^and \d+ more$/)
   await clickBtn(d, userEvent, 'Open Activity')
-  await waitFor(() => expect(bodyOf(canvasElement).queryByRole('dialog', { name: 'Activity' })).toBeNull())
+  await goneRole(bodyOf(canvasElement), 'dialog', 'Activity')
 })
 export const WaitingForImport = popover('Activity, 1 download waiting for an import decision', async (d) => { await seeText(d, 'Needs review') }, withQueue({ active: 0, awaitingImport: 1, failed: 0 }, [awaitingImportItem]))
 export const SettledWithFailures = popover('Activity, 1 download in progress', async (d, { canvasElement }) => {
@@ -42,7 +40,7 @@ export const QueueLoadFailed = popover('Activity, 1 download in progress', async
 export const Idle: Story = {
   parameters: { msw: withQueue({ active: 0, awaitingImport: 0, failed: 3 }, []) },
   play: async ({ canvas }) => {
-    await waitFor(async () => expect(await canvas.findByRole('link', { name: 'Activity' })).toHaveAttribute('href', '/activity'))
+    await wf(async () => expect(await canvas.findByRole('link', { name: 'Activity' })).toHaveAttribute('href', '/activity'))
     await noRole(canvas, 'button', /activity/i)
   },
 }

@@ -1,10 +1,10 @@
 import { Avatar, Badge, Menu, Text, UnstyledButton } from '@mantine/core'
-import { IconLogout, IconSelector, IconSettings, IconShieldLock } from '../lib/icons'
+import { IconLogout, IconSelector, IconSettings, IconShieldLock } from '@/lib/icons'
 import { useNavigate } from 'react-router-dom'
 import { Trans } from '@lingui/react/macro'
-import { useLogout } from '../api/auth'
-import { useProgressSummary } from '../api/hooks'
-import { useAuth } from '../auth/AuthProvider'
+import { useLogout } from '@/api/auth'
+import { useProgressSummary } from '@/api/hooks'
+import { useAuth } from '@/auth/AuthProvider'
 
 function initials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean)
@@ -36,7 +36,7 @@ export function UserMenu({ onNavigate }: { onNavigate?: () => void }) {
               </span>
             )}
           </span>
-          <IconSelector size={16} className="nav-user-chevron" />
+          <IconSelector className="nav-user-chevron" />
         </UnstyledButton>
       </Menu.Target>
       <Menu.Dropdown>
@@ -45,10 +45,10 @@ export function UserMenu({ onNavigate }: { onNavigate?: () => void }) {
           {me.isAdmin && (<Badge size="xs" variant="light" mt={4} leftSection={<IconShieldLock size={10} />}><Trans>Administrator</Trans></Badge>)}
         </Menu.Label>
         <Menu.Divider />
-        <Menu.Item leftSection={<IconSettings size={16} />} onClick={() => { onNavigate?.(); navigate('/settings?tab=account&s=sign-in') }}>
+        <Menu.Item leftSection={<IconSettings />} onClick={() => { onNavigate?.(); navigate('/settings?tab=account&s=sign-in') }}>
           <Trans>My account</Trans>
         </Menu.Item>
-        <Menu.Item color="var(--danger)" leftSection={<IconLogout size={16} />} onClick={() => logout.mutate()}><Trans>Sign out</Trans></Menu.Item>
+        <Menu.Item color="var(--danger)" leftSection={<IconLogout />} onClick={() => logout.mutate()}><Trans>Sign out</Trans></Menu.Item>
       </Menu.Dropdown>
     </Menu>
   )

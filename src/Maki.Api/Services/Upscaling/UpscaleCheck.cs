@@ -1,6 +1,5 @@
 namespace Maki.Api.Services.Upscaling;
 
-// CLI entry for `Maki.Api --upscale-check <mode> [options]`. Exit codes: 0 passed/skipped, 1 failed, 2 bad args.
 public static partial class UpscaleCheck {
     public const string Argument = "--upscale-check";
     internal const string Runtime = "runtime";
@@ -15,14 +14,14 @@ public static partial class UpscaleCheck {
     internal const string Calibrate = "calibrate";
     internal const string MarkerFile = ".maki-upscale-check";
     internal static readonly string[] Modes = [Runtime, RuntimeOffline, RuntimeUpdate, Devices, Compare, Bench, Lifecycle, Mixed, Calibrate];
-    internal static readonly TimeSpan DefaultBudget = TimeSpan.FromMinutes(60);
+    internal static readonly TimeSpan DefaultBudget = Mins(60);
     internal static readonly JsonSerializerOptions Line = new(JsonSerializerDefaults.Web) { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
-    private const string MarkerContent = "Made by Maki.Api --upscale-check. Safe to delete.\n";
-    private const string Usage =
+    const string MarkerContent = "Made by Maki.Api --upscale-check. Safe to delete.\n";
+    const string Usage =
         "Usage: --upscale-check runtime|runtime-offline|runtime-update|devices|compare|bench|lifecycle|mixed|calibrate " +
         "[--config-dir <path>] [--pages <folder, image or .cbz>] [--models <id,id>] [--threads <n>] [--max-pages <n>] " +
         "[--rounds <n>] [--count <n>] [--engine <ort|ovcpu|ovcpu-pin|gpu>] [--deadline <unix seconds>] [--prepare]";
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
+    static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
     public static int Run(string[] args, TextWriter output) => Run(args, output, Environment.GetEnvironmentVariable, null);
     internal static int Run(string[] args, TextWriter output, Func<string, string?> environment, IHttpClientFactory? http, CheckHooks? hooks = null) {
         if (CheckArgs.Parse(args) is not { } parsed) {
@@ -77,13 +76,13 @@ public static partial class UpscaleCheck {
         return null;
     }
 
-    private static string TemporaryConfigDir() {
+    static string TemporaryConfigDir() {
         var dir = Directory.CreateTempSubdirectory("maki-upscale-check-").FullName;
         File.WriteAllText(Path.Combine(dir, MarkerFile), MarkerContent);
         return dir;
     }
 
-    private static void DeleteTemporary(string dir) {
+    static void DeleteTemporary(string dir) {
         try { Directory.Delete(dir, recursive: true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
@@ -94,7 +93,7 @@ public static partial class UpscaleCheck {
         }
     }
 
-    private static int RunRuntime(string? dir, TextWriter output, Func<string, string?> environment, IHttpClientFactory? http) {
+    static int RunRuntime(string? dir, TextWriter output, Func<string, string?> environment, IHttpClientFactory? http) {
         if (environment(GpuRuntime.GpuVariable)?.Trim() == "0") {
             output.WriteLine($"{GpuRuntime.GpuVariable} is 0, which turns the GPU path off, so nothing was installed.");
             return 1;
@@ -107,12 +106,12 @@ public static partial class UpscaleCheck {
         try { return RunRuntimeIn(configDir, output, environment, http); } finally { if (dir is null) DeleteTemporary(configDir); }
     }
 
-    private static int RunRuntimeIn(string configDir, TextWriter output, Func<string, string?> environment, IHttpClientFactory? http) {
+    static int RunRuntimeIn(string configDir, TextWriter output, Func<string, string?> environment, IHttpClientFactory? http) {
         var root = Path.Combine(configDir, GpuRuntime.FolderName);
         using var loggers = Loggers();
         var logger = loggers.CreateLogger<GpuRuntime>();
         var clock = Stopwatch.StartNew();
-        if (environment(GpuRuntime.RuntimeDirVariable) is { } folder && !string.IsNullOrWhiteSpace(folder)) {
+        if (environment(GpuRuntime.RuntimeDirVariable) is { } folder && !Blank(folder)) {
             using var given = new GpuRuntime(root, null, logger, folder);
             var found = given.Resolve();
             Print(
@@ -135,7 +134,7 @@ public static partial class UpscaleCheck {
             using var self = Process.GetCurrentProcess();
             Print(
         output,
-        new { configDir, install = new { outcome = runtime.LastOutcome, problem = failure?.Reason, detail = failure?.Detail, report = runtime.LastReport }, snapshot = runtime.Snapshot(), resolved, environment = resolved is null ? null : GpuRuntime.Environment(resolved, null), seconds = Math.Round(clock.Elapsed.TotalSeconds, 1), peakMemoryMb = self.PeakWorkingSet64 / 1048576});
+        new { configDir, install = new { outcome = runtime.LastOutcome, problem = failure?.Reason, detail = failure?.Detail, report = runtime.LastReport }, snapshot = runtime.Snapshot(), resolved, environment = resolved is null ? null : GpuRuntime.Environment(resolved, null), seconds = Round(clock.Elapsed.TotalSeconds, 1), peakMemoryMb = self.PeakWorkingSet64 / 1048576});
             code = runtime.LastOutcome is GpuRuntime.OutcomeFailed or null || resolved is null ? 1 : 0;
         }
         if (code == 0 && resolved?.LibraryFolder is { } libraries && IntelGpuDevices.Find().Count > 0)
@@ -143,7 +142,7 @@ public static partial class UpscaleCheck {
         return code;
     }
 
-    private static bool RunLibrariesChild(GpuRuntimeResolved runtime, string libraries, TextWriter output) {
+    static bool RunLibrariesChild(GpuRuntimeResolved runtime, string libraries, TextWriter output) {
         if (UpscaleProbe.DefaultCommand(Environment.ProcessPath, Assembly.GetEntryAssembly()?.Location) is not { } command) {
             Emit(output, new { mode = Runtime, step = "libraries", ok = false, detail = "This process cannot start a child." });
             return false;
@@ -164,10 +163,10 @@ public static partial class UpscaleCheck {
         return child.ExitCode == 0;
     }
 
-    private static int OpenLibraries(string folder, TextWriter output) {
-        var results = new List<object>();
+    static int OpenLibraries(string folder, TextWriter output) {
+        List<object> results = [];
         var failed = 0;
-        foreach (var path in Directory.GetFiles(folder).Order(StringComparer.Ordinal)) {
+        foreach (var path in Directory.GetFiles(folder).Order(Ord)) {
             if (NativeLibrary.TryLoad(path, out _)) {
                 results.Add(new { library = Path.GetFileName(path), ok = true });
                 continue;
@@ -181,14 +180,14 @@ public static partial class UpscaleCheck {
         return failed == 0 ? 0 : 1;
     }
 
-    private static void Print(TextWriter output, object value) => output.WriteLine(JsonSerializer.Serialize(value, Json));
-    // Logs go to stderr so stdout contains only JSON.
+    static void Print(TextWriter output, object value) => output.WriteLine(JsonSerializer.Serialize(value, Json));
+
     internal static ILoggerFactory Loggers() => LoggerFactory.Create(b => b.SetMinimumLevel(LogLevel.Information).AddSimpleConsole(o => o.TimestampFormat = "HH:mm:ss.fff ")
         .AddConsole(o => o.LogToStandardErrorThreshold = LogLevel.Trace));
-    internal sealed class CheckHttpClients : IHttpClientFactory, IDisposable {
-        private readonly HttpClient _client = Create();
-        private static HttpClient Create() {
-            var client = new HttpClient { Timeout = TimeSpan.FromMinutes(30) };
+    internal class CheckHttpClients : IHttpClientFactory, IDisposable {
+        readonly HttpClient _client = Create();
+        static HttpClient Create() {
+            var client = new HttpClient { Timeout = Mins(30) };
             client.DefaultRequestHeaders.UserAgent.ParseAdd("Maki/1.0 (+https://github.com/OrbitMPGH/Maki)");
             return client;
         }
@@ -196,9 +195,9 @@ public static partial class UpscaleCheck {
         public void Dispose() => _client.Dispose();
     }
 
-    internal sealed class CheckSettings : IAppSettings {
-        private readonly Dictionary<string, string?> _values = [];
-        private readonly Lock _gate = new();
+    internal class CheckSettings : IAppSettings {
+        readonly Dictionary<string, string?> _values = [];
+        readonly Lock _gate = new();
         public Task<string?> GetAsync(string key, CancellationToken ct = default) {
             lock (_gate) return Task.FromResult(_values.GetValueOrDefault(key));
         }
@@ -215,7 +214,7 @@ public static partial class UpscaleCheck {
     internal static async Task<IReadOnlyList<object>> DownloadPackagesAsync(GpuRuntimeRelease release, HttpClient client, string folder, CancellationToken ct) {
         Directory.CreateDirectory(folder);
         var sums = new StringBuilder();
-        var written = new List<object>();
+        List<object> written = [];
         var buffer = new byte[81920];
         foreach (var package in release.Packages) {
             var allowed = package.Kind is GpuRuntimePackageKind.IgcCore or GpuRuntimePackageKind.IgcOpenCl
@@ -238,7 +237,7 @@ public static partial class UpscaleCheck {
                     await file.WriteAsync(buffer.AsMemory(0, read), ct);
                 }
                 var sha = Convert.ToHexStringLower(hash.GetHashAndReset());
-                if (!string.Equals(sha, package.Sha256, StringComparison.OrdinalIgnoreCase))
+                if (!EqI(sha, package.Sha256))
                     throw new GpuRuntimeException(GpuRuntime.Checksum, $"{package.Name} has SHA-256 {sha}, Intel lists {package.Sha256}.");
             }
             sums.Append(package.Sha256.ToLowerInvariant()).Append("  ").Append(package.Name).Append('\n');
@@ -249,9 +248,9 @@ public static partial class UpscaleCheck {
     }
 
     internal static string OlderVersion(string version) {
-        var dot = version.IndexOf('.', StringComparison.Ordinal);
-        var first = int.Parse(version[..dot], CultureInfo.InvariantCulture);
-        return string.Create(CultureInfo.InvariantCulture, $"{Math.Max(0, first - 1)}{version[dot..]}");
+        var dot = version.IndexOf('.', Ordinal);
+        var first = int.Parse(version[..dot], Inv);
+        return string.Create(Inv, $"{Math.Max(0, first - 1)}{version[dot..]}");
     }
 }
 
@@ -268,11 +267,11 @@ internal sealed record CheckArgs(
                 parsed = parsed with { Prepare = true };
                 continue;
             }
-            if (i + 1 >= args.Length || string.IsNullOrWhiteSpace(args[i + 1])) return null;
+            if (i + 1 >= args.Length || Blank(args[i + 1])) return null;
             var value = args[++i];
             if (name == "--config-dir") { parsed = parsed with { ConfigDir = value }; continue; }
             if (name == "--deadline" && parsed.Mode != UpscaleCheck.RuntimeLibraries) {
-                if (!long.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var deadline) || deadline < 1 || deadline > 99_999_999_999)
+                if (!long.TryParse(value, NumberStyles.None, Inv, out var deadline) || deadline < 1 || deadline > 99_999_999_999)
                     return null;
                 parsed = parsed with { Deadline = deadline };
                 continue;
@@ -281,8 +280,8 @@ internal sealed record CheckArgs(
             switch (name) {
                 case "--pages": parsed = parsed with { Pages = value }; break;
                 case "--models":
-                    var models = new List<UpscaleModelId>();
-                    foreach (var id in value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)) {
+                    List<UpscaleModelId> models = [];
+                    foreach (var id in value.Split(',', RemoveEmptyEntries | TrimEntries)) {
                         if (!UpscaleModelId.TryParse(id, out var model)) return null;
                         models.Add(model);
                     }
@@ -299,12 +298,12 @@ internal sealed record CheckArgs(
         return parsed.Mode == UpscaleCheck.RuntimeLibraries && parsed.ConfigDir is null ? null : parsed;
     }
 
-    private static int? Number(string value, int min, int max) =>
-        int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var n) && n >= min && n <= max ? n : null;
+    static int? Number(string value, int min, int max) =>
+        int.TryParse(value, NumberStyles.None, Inv, out var n) && n >= min && n <= max ? n : null;
 }
 
 internal sealed record CheckHooks(
     UpscaleGpuDevice? GpuDevice = null, GpuWorkerLaunch? GpuLaunch = null,
     (string Executable, IReadOnlyList<string> Prefix)? ChildCommand = null,
-    IReadOnlyList<(string Name, Maki.Core.Images.Raster Source)>? SyntheticPages = null,
+    IReadOnlyList<(string Name, Raster Source)>? SyntheticPages = null,
     IReadOnlyList<(int Width, int Height)>? MixedSizes = null);

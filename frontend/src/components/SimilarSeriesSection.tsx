@@ -1,13 +1,13 @@
 import { useMemo, useState } from 'react'
-import { IconIntersect } from '../lib/icons'
+import { IconIntersect } from '@/lib/icons'
 import { useLingui } from '@lingui/react/macro'
 import {
   recommendationStub, useRootFolders, useSeriesDetail, useSeriesIdLookup, useSeriesRelated, useSeriesSimilar, useUiSettings,
   type RecommendationItem,
-} from '../api/hooks'
+} from '@/api/hooks'
 import { LazyDiscoverDetailModal } from './discover/LazyDiscoverDetailModal'
 import { EngineRailRow } from './ui/DiscoverRail'
-import { SERIES_SOURCE } from '../api/shortlist'
+import { SERIES_SOURCE } from '@/api/shortlist'
 import { SectionHeader } from './ui/SectionHeader'
 
 export function SimilarSeriesSection({ seriesId }: { seriesId: number }) {

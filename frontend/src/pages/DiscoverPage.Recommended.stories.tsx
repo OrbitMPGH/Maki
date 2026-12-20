@@ -1,12 +1,10 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
-import { api, failApi, failWith, getJson, getRoutes, neverResolve, postJson } from '../../.storybook/mocks/api'
+import { api, failApi, failWith, getJson, getRoutes, neverResolve, postJson } from '@sb/mocks/api'
 import {
   discoverPage, readingBehaviourEmpty, recommendationsPage, resetTabState,
   savedRecommendationDefaults, tasteInsightsUnavailable, tasteProfileEmpty,
-} from '../../.storybook/mocks/discover'
-import { bodyOf, clickBtn, noRole, route, seeRole, seeRoles, seeText, textPlay } from '../../.storybook/storyHelpers'
+} from '@sb/mocks/discover'
+import { bodyOf, clickBtn, expect, noRole, roleCount, route, seeRole, seeRoles, seeText, textPlay, type Meta, type StoryObj } from '@sb/storyHelpers'
 import DiscoverPage from './DiscoverPage'
 
 const at = (url: string) => route('/discover/:tab?', [url])
@@ -26,7 +24,7 @@ export const RecommendedRelatedTab = rec(async ({ canvas, userEvent }) => {
   await seeRole(canvas, 'tabpanel', /Related to your library/)
   await noRole(canvas, 'toolbar', 'Filters')
   await clickBtn(canvas, userEvent, /Sequels/)
-  await waitFor(() => expect(canvas.getAllByRole('button', { name: /^View and add / })).toHaveLength(1))
+  await roleCount(canvas, 'button', /^View and add /, 1)
 })
 export const RecommendedRelationsOnly = rec(
   async ({ canvas, userEvent }) => {

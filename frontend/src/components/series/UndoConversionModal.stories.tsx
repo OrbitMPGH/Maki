@@ -1,9 +1,7 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn } from 'storybook/test'
-import { spyJson } from '../../../.storybook/mocks/api'
-import { seriesConversionRestorable } from '../../../.storybook/mocks/series'
-import { bodyOf, calledTimes, clickBtn, clickRole, dialogOf, isChecked, isDisabled, isEnabled, seeText, type Scope } from '../../../.storybook/storyHelpers'
-import type { UndoConversionRequest } from '../../api/pageConversion'
+import { spyJson } from '@sb/mocks/api'
+import { seriesConversionRestorable } from '@sb/mocks/series'
+import { bodyOf, calledTimes, clickBtn, clickRole, dialogOf, expect, fn, isChecked, isDisabled, isEnabled, seeText, type Meta, type Scope, type StoryObj } from '@sb/storyHelpers'
+import type { UndoConversionRequest } from '@/api/pageConversion'
 import { UndoConversionModal } from './UndoConversionModal'
 
 const meta = { component: UndoConversionModal, tags: ['ai-generated'], args: { opened: true, onClose: fn(), seriesId: 1, history: seriesConversionRestorable } } satisfies Meta<typeof UndoConversionModal>

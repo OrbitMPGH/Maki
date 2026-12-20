@@ -1,7 +1,5 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, waitFor } from 'storybook/test'
-import { readerNotes } from '../../../.storybook/mocks/notes'
-import { bodyOf, calledWith, clickBtn, isDisabled, noRole, noText, openDialog, seeText, textPlay, withBox } from '../../../.storybook/storyHelpers'
+import { readerNotes } from '@sb/mocks/notes'
+import { bodyOf, calledWith, clickBtn, expect, fn, goneRole, isDisabled, noRole, noText, openDialog, seeText, textPlay, wf, withBox, type Meta, type StoryObj } from '@sb/storyHelpers'
 import NoteThread, { type NoteThreadActions } from './NoteThread'
 
 const remove = fn(async () => {})
@@ -15,7 +13,7 @@ export const SharedThread: Story = {
     await seeText(canvas, 'Rin', 'Another reader', 'Page 12')
     await clickBtn(canvas, userEvent, 'Reply')
     const box = await canvas.findByRole('textbox', { name: 'Write a reply' })
-    await waitFor(() => expect(box).toHaveFocus())
+    await wf(() => expect(box).toHaveFocus())
     await userEvent.type(box, 'Same here')
     await clickBtn(canvas, userEvent, 'Reply')
     await calledWith(args.actions.reply, 2, 'Same here')
@@ -32,12 +30,12 @@ export const DeleteAsksFirst: Story = {
     const d1 = await openDialog(canvas, userEvent, 'Delete', 'Delete this note?', canvasElement)
     await seeText(d1, "This can't be undone.")
     await clickBtn(d1, userEvent, 'Cancel')
-    await waitFor(() => expect(b.queryByRole('dialog', { name: 'Delete this note?' })).toBeNull())
+    await goneRole(b, 'dialog', 'Delete this note?')
     await expect(args.actions.remove).not.toHaveBeenCalled()
     const d2 = await openDialog(canvas, userEvent, 'Delete', 'Delete this note?', canvasElement)
     await clickBtn(d2, userEvent, 'Delete note')
     await calledWith(args.actions.remove, 1)
-    await waitFor(() => expect(b.queryByRole('dialog', { name: 'Delete this note?' })).toBeNull())
+    await goneRole(b, 'dialog', 'Delete this note?')
   },
 }
 export const EditingOwnNote: Story = {
@@ -45,7 +43,7 @@ export const EditingOwnNote: Story = {
   play: async ({ args, canvas, userEvent }) => {
     await clickBtn(canvas, userEvent, 'Edit')
     const box = await canvas.findByRole('textbox', { name: 'Write a note' })
-    await waitFor(() => expect(box).toHaveFocus())
+    await wf(() => expect(box).toHaveFocus())
     await userEvent.clear(box)
     await userEvent.type(box, 'Rewritten')
     await clickBtn(canvas, userEvent, 'Save')

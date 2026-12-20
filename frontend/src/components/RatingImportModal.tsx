@@ -1,17 +1,18 @@
-import { errorText } from '../api/errorText'
+import { Muted, DefBtn, XsBtn } from '@/components/ui/Text'
+import { errorText } from '@/api/errorText'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Button, Checkbox, Group, ScrollArea, Skeleton, Stack, Text } from '@mantine/core'
 import { Link } from 'react-router-dom'
-import { okToast } from '../lib/toast'
+import { okToast } from '@/lib/toast'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
-import { IconArrowRight } from '../lib/icons'
-import { formatDecimal } from '../format'
+import { IconArrowRight } from '@/lib/icons'
+import { formatDecimal } from '@/format'
 import { EmptyState } from './ui/EmptyState'
 import { ModalNote } from './ui/ModalShell'
 import { useQueryClient } from '@tanstack/react-query'
-import { useShownInline } from '../lib/inlineErrors'
-import { useApplyRatingImport, useRatingImport, useStartRatingImport } from '../api/hooks'
+import { useShownInline } from '@/lib/inlineErrors'
+import { useApplyRatingImport, useRatingImport, useStartRatingImport } from '@/api/hooks'
 import { MODAL_SIZE } from './ui/modalSizes'
 import { FormModal } from './FormModal'
 
@@ -60,7 +61,7 @@ export function RatingImportModal({ service, label, opened, onClose }:  { servic
         <Stack gap="xs" align="flex-start">
           <ModalNote tone="danger">{errorMessage}</ModalNote>
           <Group gap="xs">
-            <Button size="xs" variant="default" onClick={retry}><Trans>Retry</Trans></Button>
+            <XsBtn onClick={retry}><Trans>Retry</Trans></XsBtn>
             <Button size="xs" variant="subtle" component={Link} to="/scrobble"><Trans>Check the connection</Trans></Button>
           </Group>
         </Stack>
@@ -85,7 +86,7 @@ export function RatingImportModal({ service, label, opened, onClose }:  { servic
               <Skeleton h={10} w={28} />
             </div>
           ))}
-          <Text size="sm" c="var(--ink-3)" mt="xs"><Trans>Reading your ratings from {label}…</Trans></Text>
+          <Muted mt="xs"><Trans>Reading your ratings from {label}…</Trans></Muted>
         </Stack>
       )
     }
@@ -107,7 +108,7 @@ export function RatingImportModal({ service, label, opened, onClose }:  { servic
               <Checkbox aria-label={i.title} size="xs" checked={selected.has(i.seriesId)} onChange={() => toggle(i.seriesId)} />
               <Text size="sm" lineClamp={1} className="modal-row-grow" c="var(--ink-hi)"> {i.title} </Text>
               <span className="modal-score-old tnum">{i.localRating ? formatDecimal(i.localRating) : '-'}</span>
-              <IconArrowRight size={16} aria-hidden style={{ color: 'var(--ink-4)' }} />
+              <IconArrowRight aria-hidden style={{ color: 'var(--ink-4)' }} />
               <span className="modal-score-new tnum">{formatDecimal(i.remoteScore)}</span>
             </label>
           ))}
@@ -123,7 +124,7 @@ export function RatingImportModal({ service, label, opened, onClose }:  { servic
             onChange={() => setSelected(allChecked ? new Set() : new Set(items.map((i) => i.seriesId))) } mr="xs"
           />
         )}
-        <Button variant="default" onClick={onClose}><Trans>Cancel</Trans></Button>
+        <DefBtn onClick={onClose}><Trans>Cancel</Trans></DefBtn>
         <Button onClick={applyChosen} disabled={running || start.isPending || isFetching || selected.size === 0} loading={apply.isPending}>
           {selectedCount > 0 ? t`Apply ${selectedCount}` : t`Apply`}
         </Button></>}>

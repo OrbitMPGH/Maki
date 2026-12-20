@@ -1,35 +1,38 @@
-using System.Net.Sockets; using System.Security.Authentication;
+using System.Net.Sockets;
+using System.Security.Authentication;
 namespace Maki.Api.Tests;
 public class DownloadFailureReasonTests {
-    [Fact] public void A_site_error_body_keeps_the_sites_own_words() => Assert.Equal((DownloadFailureReason.SourceError, "Invalid user: Invalid user access(11302)"), DownloadFailureReason.Classify(new SourceErrorException("Invalid user: Invalid user access(11302)")));
+    [Fact] public void A_site_error_body_keeps_the_sites_own_words() => Equal((DownloadFailureReason.SourceError, "Invalid user: Invalid user access(11302)"), DownloadFailureReason.Classify(new SourceErrorException("Invalid user: Invalid user access(11302)")));
     [Fact] public void A_placeholder_chapter_is_its_own_reason_and_names_the_error_page() =>
-        Assert.Equal((DownloadFailureReason.GhostChapter, "HTTP 403, 5051 B, 10/20"), DownloadFailureReason.Classify(new Maki.Core.Download.GhostChapterException(new Maki.Core.Download.PageFailure(403, 5051), 10, 20, new HttpRequestException("boom", null, HttpStatusCode.Forbidden))));
-    [Theory] [InlineData(HttpStatusCode.Forbidden, DownloadFailureReason.SourceRejected, "HTTP 403")]
-    [InlineData(HttpStatusCode.BadGateway, DownloadFailureReason.SourceError, "HTTP 502")]
-    public void An_http_status_names_the_status(HttpStatusCode status, string key, string detail) => Assert.Equal((key, detail), DownloadFailureReason.Classify(new HttpRequestException("boom", null, status)));
+        Equal((DownloadFailureReason.GhostChapter, "HTTP 403, 5051 B, 10/20"), DownloadFailureReason.Classify(new Maki.Core.Download.GhostChapterException(new Maki.Core.Download.PageFailure(403, 5051), 10, 20, new HttpRequestException("boom", null, Forbidden))));
+    [Theory] [InlineData(Forbidden, DownloadFailureReason.SourceRejected, "HTTP 403")]
+    [InlineData(BadGateway, DownloadFailureReason.SourceError, "HTTP 502")]
+    public void An_http_status_names_the_status(HttpStatusCode status, string key, string detail) => Equal((key, detail), DownloadFailureReason.Classify(new HttpRequestException("boom", null, status)));
     [Fact] public void A_connection_failure_is_a_network_failure_and_says_what_broke() {
-        var ssl = new HttpRequestException("The SSL connection could not be established, see inner exception.", new AuthenticationException("The remote certificate is invalid"));
-        Assert.Equal((DownloadFailureReason.Network, "The remote certificate is invalid"), DownloadFailureReason.Classify(ssl));
-        Assert.Equal(DownloadFailureReason.Network, DownloadFailureReason.Classify(new HttpRequestException("refused", new SocketException())).Key);
-        Assert.Equal(DownloadFailureReason.Network, DownloadFailureReason.Classify(new TaskCanceledException("HttpClient.Timeout of 60 seconds elapsing")).Key);
+        Equal((DownloadFailureReason.Network, "The remote certificate is invalid"), DownloadFailureReason.Classify(new HttpRequestException("The SSL connection could not be established, see inner exception.", new AuthenticationException("The remote certificate is invalid"))));
+        Equal(DownloadFailureReason.Network, DownloadFailureReason.Classify(new HttpRequestException("refused", new SocketException())).Key);
+        Equal(DownloadFailureReason.Network, DownloadFailureReason.Classify(new TaskCanceledException("HttpClient.Timeout of 60 seconds elapsing")).Key);
     }
     [Fact] public void A_browser_navigation_timeout_or_network_error_is_a_network_failure() {
         var timeout = new PuppeteerSharp.NavigationException("Navigation timeout of 45000 ms exceeded", new TimeoutException("Navigation timeout of 45000 ms exceeded"));
-        Assert.Equal((DownloadFailureReason.Network, "Navigation timeout of 45000 ms exceeded"), DownloadFailureReason.Classify(timeout));
-        Assert.Equal(DownloadFailureReason.Network, DownloadFailureReason.Classify(new PuppeteerSharp.NavigationException("net::ERR_CONNECTION_RESET", "https://mangafire.to/")).Key);
-        Assert.Equal(DownloadFailureReason.Network, DownloadFailureReason.Classify(new PuppeteerSharp.WaitTaskTimeoutException("Waiting for selector `.x` failed: timeout 8000ms exceeded")).Key);
+        Equal((DownloadFailureReason.Network, "Navigation timeout of 45000 ms exceeded"), DownloadFailureReason.Classify(timeout));
+        Equal(DownloadFailureReason.Network, DownloadFailureReason.Classify(new PuppeteerSharp.NavigationException("net::ERR_CONNECTION_RESET", "https://mangafire.to/")).Key);
+        Equal(DownloadFailureReason.Network, DownloadFailureReason.Classify(new PuppeteerSharp.WaitTaskTimeoutException("Waiting for selector `.x` failed: timeout 8000ms exceeded")).Key);
     }
-    [Fact] public void A_browser_navigation_that_failed_for_another_reason_stays_unexpected() => Assert.Equal(DownloadFailureReason.Unexpected, DownloadFailureReason.Classify(new PuppeteerSharp.NavigationException("Protocol error", new PuppeteerSharp.TargetClosedException("Target closed", "gone"))).Key);
-    [Fact] public void A_write_failure_is_a_disk_failure() => Assert.Equal(DownloadFailureReason.Disk, DownloadFailureReason.Classify(new IOException("No space left on device")).Key);
+    [Fact] public void A_browser_navigation_that_failed_for_another_reason_stays_unexpected() => Equal(DownloadFailureReason.Unexpected, DownloadFailureReason.Classify(new PuppeteerSharp.NavigationException("Protocol error", new PuppeteerSharp.TargetClosedException("Target closed", "gone"))).Key);
+    [Fact] public void A_write_failure_is_a_disk_failure() => Equal(DownloadFailureReason.Disk, DownloadFailureReason.Classify(new IOException("No space left on device")).Key);
     [Fact] public void A_chapter_no_source_lists_says_what_each_source_answered() {
         var (key, detail) = DownloadFailureReason.Classify(new ChapterUnavailableException(ChapterUnavailableException.NotListed, "Chapter 3 unavailable on all sources (mangaplus: chapter not listed)"));
-        Assert.Equal("error.download.notListed", key); Assert.Contains("mangaplus: chapter not listed", detail);
+        Equal("error.download.notListed", key);
+        Contains("mangaplus: chapter not listed", detail);
     }
-    [Fact] public void Anything_else_is_unexpected_and_carries_its_message() { var (key, detail) = DownloadFailureReason.Classify(new InvalidOperationException(new string('x', 400))); Assert.Equal(DownloadFailureReason.Unexpected, key); Assert.Equal(303, detail!.Length); }
+    [Fact] public void Anything_else_is_unexpected_and_carries_its_message() { var (key, detail) = DownloadFailureReason.Classify(new InvalidOperationException(new string('x', 400))); Equal(DownloadFailureReason.Unexpected, key); Equal(303, detail!.Length); }
     [Theory] [InlineData(Maki.Core.Http.Proxy.SourceProxyFailure.Unreachable)]
     public void A_proxy_failure_is_the_proxy_not_the_site(Maki.Core.Http.Proxy.SourceProxyFailure failure) {
-        var inner = new HttpRequestException("Connection refused", null, HttpStatusCode.BadGateway);
+        var inner = new HttpRequestException("Connection refused", null, BadGateway);
         var (key, detail) = DownloadFailureReason.Classify(new Maki.Core.Http.Proxy.SourceProxyException("mangafire", failure, inner, "Could not go through the proxy http://192.168.1.20:3128"));
-        Assert.Equal(DownloadFailureReason.Proxy, key); Assert.Contains("192.168.1.20:3128", detail); Assert.True(SourceFailover.CountsAgainstSource(key));
+        Equal(DownloadFailureReason.Proxy, key);
+        Contains("192.168.1.20:3128", detail);
+        True(SourceFailover.CountsAgainstSource(key));
     }
 }

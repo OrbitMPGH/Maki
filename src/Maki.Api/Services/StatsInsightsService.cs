@@ -1,12 +1,12 @@
 namespace Maki.Api.Services;
 
 public class StatsInsightsService(MakiDbContext db, IUserSettingsStore userSettings, IMemoryCache cache, ICurrentUser currentUser) {
-    private static readonly TimeSpan CacheFor = TimeSpan.FromSeconds(60);
-    private const double LeanFloor = 0.03;
-    private const int LeanPerSide = 5;
-    private const int PrimeWindowHours = 3;
+    static readonly TimeSpan CacheFor = Secs(60);
+    const double LeanFloor = 0.03;
+    const int LeanPerSide = 5;
+    const int PrimeWindowHours = 3;
     public async Task<StatsInsightsDto> GetAsync(int userId, DateOnly from, DateOnly to, int utcOffsetMinutes, CancellationToken ct) {
-        var key = string.Create(CultureInfo.InvariantCulture,
+        var key = string.Create(Inv,
             $"insights:{currentUser.UserId}:{userId}:{from:yyyy-MM-dd}:{to:yyyy-MM-dd}:{utcOffsetMinutes}:{StatsEventService.VisibilityVersion}");
         if (cache.TryGetValue<StatsInsightsDto>(key, out var hit) && hit is not null) return hit;
         var zone = await UserTimeZone.TryResolveAsync(userSettings, userId, ct) ?? FixedOffset(utcOffsetMinutes);
@@ -37,13 +37,12 @@ public class StatsInsightsService(MakiDbContext db, IUserSettingsStore userSetti
     }
 
     internal static TimeZoneInfo FixedOffset(int utcOffsetMinutes) {
-        var offset = TimeSpan.FromMinutes(-utcOffsetMinutes);
+        var offset = Mins(-utcOffsetMinutes);
         if (offset == TimeSpan.Zero) return TimeZoneInfo.Utc;
         var id = $"UTC{(offset < TimeSpan.Zero ? "-" : "+")}{offset.Duration():hh\\:mm}";
         return TimeZoneInfo.CreateCustomTimeZone(id, offset, id, id);
     }
 
-    // Nudge forward an hour if a DST jump skips the local midnight.
     internal static DateTime ToUtc(DateTime local, TimeZoneInfo zone) {
         local = DateTime.SpecifyKind(local, DateTimeKind.Unspecified);
         if (zone.IsInvalidTime(local)) local = local.AddHours(1);
@@ -72,7 +71,7 @@ public class StatsInsightsService(MakiDbContext db, IUserSettingsStore userSetti
         return best;
     }
 
-    private async Task<SittingsDto?> SittingsAsync(int userId, DateTime utcStart, DateTime utcEnd, int windowDays, CancellationToken ct) {
+    async Task<SittingsDto?> SittingsAsync(int userId, DateTime utcStart, DateTime utcEnd, int windowDays, CancellationToken ct) {
         var loadFrom = utcStart.AddDays(-1);
         var loadTo = utcEnd.AddDays(1);
         var rows = await db.VisibleReadingSessions().AsNoTracking().IgnoreQueryFilters()
@@ -82,27 +81,27 @@ public class StatsInsightsService(MakiDbContext db, IUserSettingsStore userSetti
         if (sessions.Count == 0) return null;
         var longest = sessions.MaxBy(s => s.ActiveSeconds)!;
         return new SittingsDto(
-            sessions.Count, (int)Math.Round(Median(sessions.Select(s => (double)s.ActiveSeconds))), longest.ActiveSeconds,
+            sessions.Count, (int)Round(Median(sessions.Select(s => (double)s.ActiveSeconds))), longest.ActiveSeconds,
             DateTime.SpecifyKind(longest.StartedAt, DateTimeKind.Utc), sessions.Count / (windowDays / 7.0),
-            (int)Math.Round(Median(sessions.Select(s => (double)s.ChaptersCompleted))));
+            (int)Round(Median(sessions.Select(s => (double)s.ChaptersCompleted))));
     }
 
-    private static double Median(IEnumerable<double> source) {
+    static double Median(IEnumerable<double> source) {
         var values = source.OrderBy(v => v).ToList();
         var mid = values.Count / 2;
         return values.Count % 2 == 1 ? values[mid] : (values[mid - 1] + values[mid]) / 2;
     }
 
-    private sealed record ReadWeight(int? SeriesId, string? SeriesKey, int Value);
-    internal sealed record SeriesFacts(IReadOnlyList<string> Genres, string? Type, int? Year);
-    private async Task<TasteMixDto> TasteAsync(List<ReadWeight> reads, CancellationToken ct) {
+    record ReadWeight(int? SeriesId, string? SeriesKey, int Value);
+    internal record SeriesFacts(IReadOnlyList<string> Genres, string? Type, int? Year);
+    async Task<TasteMixDto> TasteAsync(List<ReadWeight> reads, CancellationToken ct) {
         var ids = reads.Where(r => r.SeriesId != null).Select(r => r.SeriesId!.Value).Distinct().ToList();
         var facts = (await db.Series.AsNoTracking().Where(s => ids.Contains(s.Id))
                 .Select(s => new { s.Id, s.Genres, s.Type, s.Year, s.Incognito }).ToListAsync(ct))
             .Where(s => s.Incognito != IncognitoMode.Full)
             .ToDictionary(s => s.Id, s => new SeriesFacts(s.Genres, s.Type, s.Year));
         var removedKeys = reads.Where(r => r.SeriesId == null && r.SeriesKey != null).Select(r => r.SeriesKey!).Distinct().ToList();
-        var snapshots = new Dictionary<string, SeriesFacts>();
+        Dictionary<string, SeriesFacts> snapshots = [];
         if (removedKeys.Count > 0) {
             var removals = await db.VisibleStatsEvents().AsNoTracking().IgnoreQueryFilters()
                 .Where(e => e.Type == StatsEventType.SeriesRemoved && e.SeriesKey != null && removedKeys.Contains(e.SeriesKey) && e.PayloadJson != null)
@@ -123,25 +122,25 @@ public class StatsInsightsService(MakiDbContext db, IUserSettingsStore userSetti
 
     internal static TasteMixDto Taste(IReadOnlyList<(SeriesFacts Facts, int Weight)> reads, IReadOnlyList<List<string>> libraryGenres) {
         var total = reads.Sum(r => r.Weight);
-        var readByGenre = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-        var types = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-        var demographics = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-        var eras = new Dictionary<int, int>();
+        var readByGenre = new Dictionary<string, int>(OrdIgnoreCase);
+        var types = new Dictionary<string, int>(OrdIgnoreCase);
+        var demographics = new Dictionary<string, int>(OrdIgnoreCase);
+        Dictionary<int, int> eras = [];
         var undated = 0;
         foreach (var (f, w) in reads) {
-            foreach (var g in f.Genres.Distinct(StringComparer.OrdinalIgnoreCase)) readByGenre[g] = readByGenre.GetValueOrDefault(g) + w;
+            foreach (var g in f.Genres.Distinct(OrdIgnoreCase)) readByGenre[g] = readByGenre.GetValueOrDefault(g) + w;
             var type = f.Type ?? "";
             types[type] = types.GetValueOrDefault(type) + w;
             var demographic = f.Genres.FirstOrDefault(TasteInsightsService.DemographicGenres.Contains) ?? "";
             demographics[demographic] = demographics.GetValueOrDefault(demographic) + w;
             if (f.Year is int year) { var decade = year / 10 * 10; eras[decade] = eras.GetValueOrDefault(decade) + w; } else undated += w;
         }
-        var libraryByGenre = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var libraryByGenre = new Dictionary<string, int>(OrdIgnoreCase);
         foreach (var genres in libraryGenres)
-            foreach (var g in genres.Distinct(StringComparer.OrdinalIgnoreCase)) libraryByGenre[g] = libraryByGenre.GetValueOrDefault(g) + 1;
+            foreach (var g in genres.Distinct(OrdIgnoreCase)) libraryByGenre[g] = libraryByGenre.GetValueOrDefault(g) + 1;
         List<GenreLeanDto> lean = [];
         if (total > 0 && libraryGenres.Count > 0) {
-            var shares = readByGenre.Keys.Union(libraryByGenre.Keys, StringComparer.OrdinalIgnoreCase)
+            var shares = readByGenre.Keys.Union(libraryByGenre.Keys, OrdIgnoreCase)
                 .Select(g => new GenreLeanDto(g, (double)readByGenre.GetValueOrDefault(g) / total, (double)libraryByGenre.GetValueOrDefault(g) / libraryGenres.Count))
                 .Where(l => l.ReadShare >= LeanFloor || l.LibraryShare >= LeanFloor).ToList();
             lean.AddRange(shares.Where(l => l.ReadShare > l.LibraryShare).OrderByDescending(l => l.ReadShare - l.LibraryShare).ThenBy(l => l.Name).Take(LeanPerSide));
@@ -154,12 +153,12 @@ public class StatsInsightsService(MakiDbContext db, IUserSettingsStore userSetti
         return new TasteMixDto(lean, Named(types), Named(demographics), eraList);
     }
 
-    private static RemovedSnapshot? ParseSnapshot(string? payloadJson) {
+    static RemovedSnapshot? ParseSnapshot(string? payloadJson) {
         if (payloadJson is null) return null;
         try { return JsonSerializer.Deserialize<RemovedSnapshot>(payloadJson); } catch (JsonException) { return null; }
     }
 
-    private sealed record RemovedSnapshot(
+    record RemovedSnapshot(
         [property: JsonPropertyName("genres")] List<string>? Genres,
         [property: JsonPropertyName("rootFolderId")] int? RootFolderId);
 }

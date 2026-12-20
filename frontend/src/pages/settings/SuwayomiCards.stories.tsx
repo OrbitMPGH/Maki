@@ -1,12 +1,8 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor, within } from 'storybook/test'
 import type { HttpHandler } from 'msw'
-import { settingsMsw } from '../../../.storybook/mocks/settings'
-import { failApi, getJson, hoursAgo } from '../../../.storybook/mocks/api'
-import { sources, suwayomiConnection } from '../../../.storybook/mocks/settings/data'
-import {
-  bodyOf, clickBtn, clickRole, isDisabled, isEnabled, noRole, seeRole, seeText, textPlay, withMaxWidth, type Scope,
-} from '../../../.storybook/storyHelpers'
+import { settingsMsw } from '@sb/mocks/settings'
+import { failApi, getJson, hoursAgo } from '@sb/mocks/api'
+import { sources, suwayomiConnection } from '@sb/mocks/settings/data'
+import { bodyOf, clickBtn, clickRole, expect, isDisabled, isEnabled, noRole, roleVal, seeRole, seeText, textPlay, wf, withMaxWidth, within, type Meta, type Scope, type StoryObj } from '@sb/storyHelpers'
 import { SuwayomiCard } from './SuwayomiCards'
 
 const meta = { component: SuwayomiCard, tags: ['ai-generated'], parameters: { layout: 'padded', msw: settingsMsw() }, decorators: [withMaxWidth(860)] } satisfies Meta<typeof SuwayomiCard>
@@ -16,21 +12,21 @@ type Story = StoryObj<typeof meta>
 type PlayCtx = Parameters<NonNullable<Story['play']>>[0]
 const story = (play: (ctx: PlayCtx) => Promise<unknown>, ...h: HttpHandler[]): Story => ({ ...(h.length ? { parameters: { msw: settingsMsw(...h) } } : {}), play: async (ctx) => { await play(ctx) } })
 const noSuwayomi = () => getJson('/search/sources', sources.filter((s) => s.provider !== 'suwayomi'))
-async function waitUrl(c: Scope) { const url = await c.findByRole('textbox', { name: 'URL' }); await waitFor(() => expect(url).toHaveValue('http://suwayomi:4567')); return url }
+async function waitUrl(c: Scope) { const url = await c.findByRole('textbox', { name: 'URL' }); await wf(() => expect(url).toHaveValue('http://suwayomi:4567')); return url }
 export const Connected = story(async ({ canvas }) => {
   await waitUrl(canvas)
-  await waitFor(() => expect(canvas.getByRole('textbox', { name: 'Username' })).toHaveValue('maki'))
+  await roleVal(canvas, 'textbox', 'Username', 'maki')
   await seeText(canvas, '3 Suwayomi sources, 1 switched on.')
   await isEnabled(canvas, 'button', 'Manage sources')
-  await waitFor(() => expect(canvas.getByRole('status')).toHaveTextContent('Connected'))
+  await wf(() => expect(canvas.getByRole('status')).toHaveTextContent('Connected'))
 })
 export const LastTestFailed = story(async ({ canvas }) => {
   const line = await canvas.findByRole('status')
-  await waitFor(() => expect(line).toHaveTextContent('Failing'))
+  await wf(() => expect(line).toHaveTextContent('Failing'))
   await seeText(canvas, 'Suwayomi refused the username or password.')
 }, getJson('/settings/connection-tests', [{ key: 'suwayomi', ok: false, message: 'Suwayomi refused the username or password.', testedAt: hoursAgo(3) }]))
 export const NotConnected = story(async ({ canvas }) => {
-  await waitFor(() => expect(canvas.getByRole('status')).toHaveTextContent('Not set up'))
+  await wf(() => expect(canvas.getByRole('status')).toHaveTextContent('Not set up'))
   await isDisabled(canvas, 'button', 'Test')
   await isDisabled(canvas, 'button', 'Manage sources')
   await noRole(canvas, 'textbox', 'Username')
@@ -57,6 +53,6 @@ export const ManageSourcesOpensModal = story(async ({ canvas, canvasElement, use
   await isEnabled(canvas, 'button', 'Manage sources')
   await clickBtn(canvas, userEvent, 'Manage sources')
   const dlg = await bodyOf(canvasElement).findByRole('dialog')
-  await waitFor(() => expect(dlg).toBeVisible())
+  await wf(() => expect(dlg).toBeVisible())
   await seeText(within(dlg), 'Multi Archive')
 })

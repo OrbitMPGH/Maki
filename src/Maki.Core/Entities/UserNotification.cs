@@ -9,8 +9,8 @@ public class UserNotification : IUserOwned {
     public NotificationLevel Level { get; set; }
     public string? MessageKey { get; set; }
     public string? ParamsJson { get; set; }
-    public string Title { get; set; } = string.Empty;
-    public string Body { get; set; } = string.Empty;
+    public string Title { get; set; } = "";
+    public string Body { get; set; } = "";
     public int? SeriesId { get; set; }
     public int? ChapterId { get; set; }
     public string? Url { get; set; }

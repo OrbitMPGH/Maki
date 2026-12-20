@@ -15,24 +15,29 @@ public class CreditRowCompareTests {
         return row;
     }
     private static float[] Near(Random random, float[] row) {
-        var left = Limit + random.Next(-64, 65) / 16f; var other = (float[])row.Clone();
+        var left = Limit + random.Next(-64, 65) / 16f;
+        var other = (float[])row.Clone();
         foreach (var x in Enumerable.Range(0, W).OrderBy(_ => random.Next())) { var step = MathF.Min(left, random.Next(0, 40 * 16) / 16f); other[x] = row[x] + step <= 255 ? row[x] + step : row[x] - step; left -= step; }
         return other;
     }
     [Fact] public void Matches_the_scalar_loop_on_random_rows() {
         var random = new Random(7);
-        for (var n = 0; n < 20_000; n++) { var a = Row(random); var b = random.Next(3) == 0 ? Row(random) : a.Select(v => Math.Clamp(v + random.Next(-300, 301) / 16f, 0, 255)).ToArray(); Assert.Equal(Reference(a, b), Fast(a, b)); }
+        for (var n = 0; n < 20_000; n++) { var a = Row(random); var b = random.Next(3) == 0 ? Row(random) : a.Select(v => Math.Clamp(v + random.Next(-300, 301) / 16f, 0, 255)).ToArray(); Equal(Reference(a, b), Fast(a, b)); }
     }
     [Fact] public void Matches_the_scalar_loop_near_the_limit() {
-        var random = new Random(11); var (accepted, rejected) = (0, 0);
+        var random = new Random(11);
+        var (accepted, rejected) = (0, 0);
         for (var n = 0; n < 20_000; n++) {
-            var a = Row(random); var b = Near(random, a); var expected = Reference(a, b); Assert.Equal(expected, Fast(a, b));
+            var a = Row(random);
+            var b = Near(random, a);
+            var expected = Reference(a, b);
+            Equal(expected, Fast(a, b));
             if (expected) { accepted++; }
             else { rejected++; }
         }
-        Assert.True(accepted > 1000 && rejected > 1000, $"{accepted} accepted, {rejected} rejected");
+        True(accepted > 1000 && rejected > 1000, $"{accepted} accepted, {rejected} rejected");
     }
     [Fact] public void Matches_the_scalar_loop_on_flat_rows_that_differ_in_level() {
-        for (var level = 0; level < 40 * 16; level++) { var a = Enumerable.Repeat(100f, W).ToArray(); var b = Enumerable.Repeat(100f + level / 16f, W).ToArray(); Assert.Equal(Reference(a, b), Fast(a, b)); }
+        for (var level = 0; level < 40 * 16; level++) { var a = Enumerable.Repeat(100f, W).ToArray(); var b = Enumerable.Repeat(100f + level / 16f, W).ToArray(); Equal(Reference(a, b), Fast(a, b)); }
     }
 }

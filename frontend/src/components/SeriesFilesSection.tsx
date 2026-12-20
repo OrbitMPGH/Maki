@@ -1,28 +1,29 @@
+import { Muted, SubtleIcon, XsBtn } from '@/components/ui/Text'
 import { useDeferredValue, useState } from 'react'
 import { useMediaQuery } from '@mantine/hooks'
 import { ActionIcon, Badge, Button, Checkbox, Group, Paper, Skeleton, Stack, Table, Text, VisuallyHidden } from '@mantine/core'
 import {
   IconFileTypePdf, IconFileUnknown, IconFileZip, IconFolder, IconLink, IconLock, IconLockOpen, IconRefresh, IconWand, IconListCheck,
   IconTrash, IconX,
-} from '../lib/icons'
-import { notifications } from '../lib/toast'
-import { useSeriesFiles, useSeriesFilesSummary, useDeleteSeriesFiles } from '../api/hooks'
-import { isOfflineUnavailable } from '../api/client'
-import { offersPermanentDelete, useRecycleBinDays } from '../api/recycleBin'
+} from '@/lib/icons'
+import { notifications } from '@/lib/toast'
+import { useSeriesFiles, useSeriesFilesSummary, useDeleteSeriesFiles } from '@/api/hooks'
+import { isOfflineUnavailable } from '@/api/client'
+import { offersPermanentDelete, useRecycleBinDays } from '@/api/recycleBin'
 import { PermanentDeleteFallback } from './PermanentDeleteFallback'
-import { useSetFileTrusted } from '../api/upgrades'
-import type { SeriesFileDto } from '../api/types'
-import { formatBytes, serverChapterLabel } from '../format'
+import { useSetFileTrusted } from '@/api/upgrades'
+import type { SeriesFileDto } from '@/api/types'
+import { formatBytes, serverChapterLabel } from '@/format'
 import { FileQualityBadge } from './series/FileQualityBadge'
 import { Trans, Plural, useLingui } from '@lingui/react/macro'
 import { plural, t as now } from '@lingui/core/macro'
-import { useLabel } from '../i18n-context'
-import { isPdfFile } from '../lib/files'
+import { useLabel } from '@/i18n-context'
+import { isPdfFile } from '@/lib/files'
 import { fileStatusVisual } from './ui/status'
 import { MonoValue, sharedPrefixLength, splitForTruncation, textWidthCh } from './ui/MonoValue'
 import { Callout } from './ui/Callout'
 import { Panel } from './ui/Panel'
-import { useAuth } from '../auth/AuthProvider'
+import { useAuth } from '@/auth/AuthProvider'
 import { LinkFileToChaptersModal } from './LinkFileToChaptersModal'
 import { RelinkFilesModal } from './RelinkFilesModal'
 import { SectionHeader } from './ui/SectionHeader'
@@ -151,34 +152,34 @@ export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
           isPhone ? (
             <Group gap="xs" wrap="nowrap">
               <ActionIcon size="input-xs" variant="default" aria-label={t`Refresh`} data-tip={t`Refresh`} loading={isFetching && !rendering} onClick={() => void refetch()}>
-                <IconRefresh size={16} />
+                <IconRefresh />
               </ActionIcon>
               {showRelink && (
-                <ActionIcon size="input-xs" variant="default" aria-label={t`Relink files`} data-tip={relinkTip} onClick={() => setRelinkOpen(true)}><IconWand size={16} /></ActionIcon>
+                <ActionIcon size="input-xs" variant="default" aria-label={t`Relink files`} data-tip={relinkTip} onClick={() => setRelinkOpen(true)}><IconWand /></ActionIcon>
               )}
               {showSelect && (
                 <ActionIcon size="input-xs" variant="default" aria-label={t`Select`} data-tip={t`Select`} disabled={!files} onClick={() => setSelectMode(true)}>
-                  <IconListCheck size={16} />
+                  <IconListCheck />
                 </ActionIcon>
               )}
             </Group>
           ) : (
             <Group gap="xs">
-              <Button size="xs" variant="default" leftSection={<IconRefresh size={16} />} loading={isFetching && !rendering} onClick={() => void refetch()}>
+              <XsBtn leftSection={<IconRefresh />} loading={isFetching && !rendering} onClick={() => void refetch()}>
                 <Trans>Refresh</Trans>
-              </Button>
+              </XsBtn>
               {showRelink && (
-                <Button size="xs" variant="default" leftSection={<IconWand size={16} />} data-tip={relinkTip} onClick={() => setRelinkOpen(true)}><Trans>Relink files</Trans></Button>
+                <XsBtn leftSection={<IconWand />} data-tip={relinkTip} onClick={() => setRelinkOpen(true)}><Trans>Relink files</Trans></XsBtn>
               )}
               {showSelect && (
-                <Button size="xs" variant="default" leftSection={<IconListCheck size={16} />} disabled={!files} onClick={() => setSelectMode(true)}><Trans>Select</Trans></Button>
+                <XsBtn leftSection={<IconListCheck />} disabled={!files} onClick={() => setSelectMode(true)}><Trans>Select</Trans></XsBtn>
               )}
             </Group>
           )
         }
       />
       {files && problems > 0 && !(mostlyMissing && !selectMode && problems === missingCount) && (
-        <Text size="sm" c="var(--ink-3)" className="tnum"><Plural value={problems} one="# needs attention" other="# need attention" /></Text>
+        <Muted className="tnum"><Plural value={problems} one="# needs attention" other="# need attention" /></Muted>
       )}
       {(rendering ? (
           <Panel p={0} className="table-panel" mt="sm">
@@ -192,7 +193,7 @@ export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
           {mostlyMissing && !selectMode && (
             <Callout
               icon={IconFileUnknown} role="status" style={{ marginTop: 'var(--mantine-spacing-sm)' }}
-              actions={ canLink && (<Button size="xs" variant="default" leftSection={<IconWand size={16} />} onClick={() => setRelinkOpen(true)}><Trans>Relink files</Trans></Button>) }
+              actions={ canLink && (<XsBtn leftSection={<IconWand />} onClick={() => setRelinkOpen(true)}><Trans>Relink files</Trans></XsBtn>) }
             >
               <Text size="sm" c="var(--ink-2)">
                 {missingCount === fileCount ? (
@@ -232,16 +233,16 @@ export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
             <Paper bg="var(--surface-sunken)" px="sm" py="xs" mt="sm" style={{ borderRadius: 'var(--radius-control)' }}>
               <Group gap="xs" justify="space-between">
                 <Group gap="xs">
-                  <Text size="sm" c="var(--ink-3)"><Plural value={selected.size} one="# selected" other="# selected" /></Text>
+                  <Muted><Plural value={selected.size} one="# selected" other="# selected" /></Muted>
                   <Button size="xs" variant="subtle" onClick={() => setSelected(new Set(files.filter((f) => f.onDisk).map((f) => f.relativePath))) }>
                     <Trans>Select all on disk</Trans>
                   </Button>
                 </Group>
                 <Group gap="xs">
-                  <Button size="xs" variant="light" color="var(--danger)" leftSection={<IconTrash size={16} />} disabled={selected.size === 0} onClick={() => setConfirmOpen(true)}>
+                  <Button size="xs" variant="light" color="var(--danger)" leftSection={<IconTrash />} disabled={selected.size === 0} onClick={() => setConfirmOpen(true)}>
                     <Trans>Delete selected</Trans>
                   </Button>
-                  <Button size="xs" variant="default" leftSection={<IconX size={16} />} onClick={exitSelectMode}><Trans>Done</Trans></Button>
+                  <XsBtn leftSection={<IconX />} onClick={exitSelectMode}><Trans>Done</Trans></XsBtn>
                 </Group>
               </Group>
             </Paper>
@@ -263,7 +264,7 @@ export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
                         )}
                         <Table.Td className="files-cell-name">
                           <Group gap={6} wrap="nowrap">
-                            {isPdfFile(f.fileName) ? (<IconFileTypePdf size={16} style={{ flexShrink: 0 }} />) : (<IconFileZip size={16} style={{ flexShrink: 0 }} />)}
+                            {isPdfFile(f.fileName) ? (<IconFileTypePdf style={{ flexShrink: 0 }} />) : (<IconFileZip style={{ flexShrink: 0 }} />)}
                             <MonoValue value={f.fileName} full={f.relativePath} splitAt={sharedPrefix || undefined} tailCh={fileNameTailCh} copy />
                           </Group>
                         </Table.Td>
@@ -273,9 +274,9 @@ export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
                               {serverChapterLabel(f.parsedLabel)}
                             </Badge>
                           ) : (
-                            <Text size="sm" c="var(--ink-3)">
+                            <Muted>
                               -
-                            </Text>
+                            </Muted>
                           )}
                         </Table.Td>
                         <Table.Td className="files-cell-status">
@@ -304,10 +305,10 @@ export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
                             <Tooltip label={mappedLabel(f)} maw={360} events={MAPPED_TOOLTIP_EVENTS}>
                               <Text size="sm" className="tnum mapped-to-label" truncate="end" tabIndex={0}> {mappedLabel(f)} </Text>
                             </Tooltip>
-                          ) : (<Text size="sm" c="var(--ink-3)" className="tnum" truncate="end"> {mappedLabel(f)} </Text>)}
+                          ) : (<Muted className="tnum" truncate="end"> {mappedLabel(f)} </Muted>)}
                         </Table.Td>
                         <Table.Td className="files-cell-size">
-                          <Text size="sm" c="var(--ink-3)" className="tnum" style={{ whiteSpace: 'nowrap' }}> {formatBytes(f.size)} </Text>
+                          <Muted className="tnum" style={{ whiteSpace: 'nowrap' }}> {formatBytes(f.size)} </Muted>
                         </Table.Td>
                         <Table.Td className="files-cell-quality"> <FileQualityBadge quality={f.quality} /> </Table.Td>
                         {!selectMode && (
@@ -315,23 +316,21 @@ export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
                             <Group gap={2} wrap="nowrap" justify="flex-end">
                             {canLink && hasLinks(f) && (
                               <Tooltip label={t`Change linked chapters`}>
-                                <ActionIcon
-                                  variant="subtle" color="var(--neutral)" data-row-action="" disabled={!f.onDisk}
+                                <SubtleIcon data-row-action="" disabled={!f.onDisk}
                                   onClick={() => setLinkFile(f)} aria-label={t`Change linked chapters of ${fileName}`}
                                 >
                                   <IconLink size={19} />
-                                </ActionIcon>
+                                </SubtleIcon>
                               </Tooltip>
                             )}
                             {canDownload && f.quality && (
                               <Tooltip label={f.quality.trusted ? t`Allow upgrades` : t`Protect from upgrades`}>
-                                <ActionIcon
-                                  variant="subtle" color="var(--neutral)" data-row-action=""
+                                <SubtleIcon data-row-action=""
                                   onClick={() => setFileTrusted.mutate({ fileId: f.quality!.fileId, trusted: !f.quality!.trusted }) }
                                   aria-label={ f.quality.trusted ? t`Allow upgrades to ${fileName}` : t`Protect ${fileName} from upgrades` }
                                 >
                                   {f.quality.trusted ? <IconLockOpen size={19} /> : <IconLock size={19} />}
-                                </ActionIcon>
+                                </SubtleIcon>
                               </Tooltip>
                             )}
                             <Tooltip label={f.onDisk ? t`Delete from disk` : t`File missing`}>
@@ -357,21 +356,21 @@ export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
             onConfirm={() => deleteSelected(false)} loading={deleteFiles.isPending} confirmDisabled={binRefused}
           >
             <Stack gap="md">
-              <Text size="sm" c="var(--ink-3)">
+              <Muted>
                 <Plural
                   value={selected.size}
                   one="This moves # file to the recycle bin."
                   other="This moves # files to the recycle bin."
                 />{' '}
                 <Trans>Chapters that share a volume archive will also lose their file.</Trans>
-              </Text>
-              <Text size="sm" c="var(--ink-3)">
+              </Muted>
+              <Muted>
                 <Plural
                   value={binDays}
                   one="Files can be restored from Settings for # day, then they are deleted for good."
                   other="Files can be restored from Settings for # days, then they are deleted for good."
                 />
-              </Text>
+              </Muted>
               {binRefused && (<PermanentDeleteFallback loading={deleteFiles.isPending} onConfirm={() => deleteSelected(true)} />)}
             </Stack>
           </ConfirmDialog>

@@ -1,16 +1,17 @@
+import { Hint, SubtleIcon } from '@/components/ui/Text'
 import { useCallback, useMemo, useRef } from 'react'
 import { Thumb } from './ui/Thumb'
 import { ActionIcon, Box, Button, Group, Popover, Progress, ScrollArea, Stack, Text, UnstyledButton, VisuallyHidden } from '@mantine/core'
 import { useDisclosure } from '@mantine/hooks'
-import { IconAlertOctagon, IconCircleCheck, IconDownload } from '../lib/icons'
+import { IconAlertOctagon, IconCircleCheck, IconDownload } from '@/lib/icons'
 import { Link, useNavigate } from 'react-router-dom'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
-import { useQueue, useQueuePause, useQueueSummary } from '../api/hooks'
-import { queueHold, queueItemLabel } from '../api/queue'
-import type { QueueItemDto } from '../api/types'
-import { useLabel } from '../i18n-context'
-import { useSourceLabel } from '../sourceLabels'
+import { useQueue, useQueuePause, useQueueSummary } from '@/api/hooks'
+import { queueHold, queueItemLabel } from '@/api/queue'
+import type { QueueItemDto } from '@/api/types'
+import { useLabel } from '@/i18n-context'
+import { useSourceLabel } from '@/sourceLabels'
 import { CountIndicator } from './ui/CountIndicator'
 import { isQueueActive, needsImportReview, queueStatusVisual } from './ui/status'
 import { MetaList } from './ui/MetaList'
@@ -60,7 +61,7 @@ export function ActivityButton({ position = 'bottom-end' }: { position?: 'bottom
     >
       <CountIndicator ref={triggerRef} count={count} tone={review > 0 ? 'warn' : 'brand'}>
         {interactive ? (
-          <ActionIcon variant="subtle" color="var(--neutral)" aria-label={accessibleName} onClick={() => (opened ? handleClose() : toggle())}><IconDownload size={19} /></ActionIcon>
+          <SubtleIcon aria-label={accessibleName} onClick={() => (opened ? handleClose() : toggle())}><IconDownload size={19} /></SubtleIcon>
         ) : (<ActionIcon component={Link} to="/activity" variant="subtle" color="var(--neutral)" aria-label={accessibleName}><IconDownload size={19} /></ActionIcon>)}
       </CountIndicator>
     </Tooltip>
@@ -91,7 +92,7 @@ function ActivityDropdown({ active, failed, onClose }: { active: number; failed:
     <>
       <Group justify="space-between" px="sm" py={8} wrap="nowrap">
         <Text fw={650} size="sm"><Trans>Activity</Trans></Text>
-        {active > 0 && (<Text size="xs" c="var(--ink-3)" className="tnum"><Plural value={active} one="# in progress" other="# in progress" /></Text>)}
+        {active > 0 && (<Hint className="tnum"><Plural value={active} one="# in progress" other="# in progress" /></Hint>)}
       </Group>
       {isPending ? (
         <Box px="sm" pb="sm" aria-busy className="delayed-fallback"><VisuallyHidden><Trans>Loading…</Trans></VisuallyHidden><SkeletonRows rows={3} height={52} gap={6} /></Box>
@@ -104,12 +105,12 @@ function ActivityDropdown({ active, failed, onClose }: { active: number; failed:
               <IconAlertOctagon size={22} color="var(--danger)" aria-hidden />
               <Text size="xs" c="var(--danger)"><Plural value={failed} one="# download failed" other="# downloads failed" /></Text>
             </>
-          ) : (<><IconCircleCheck size={22} color="var(--ok)" aria-hidden /><Text size="xs" c="var(--ink-3)"><Trans>All downloads finished</Trans></Text></>)}
+          ) : (<><IconCircleCheck size={22} color="var(--ok)" aria-hidden /><Hint><Trans>All downloads finished</Trans></Hint></>)}
         </Stack>
       ) : (
         <ScrollArea.Autosize mah={380} type="auto">
           <Stack gap={0}>{shown.map((item) => (<ActivityRow key={item.id} item={item} held={queueHold(pause, item)} onOpen={() => go(`/series/${item.seriesId}`)} />))}</Stack>
-          {rest > 0 && (<Text size="xs" c="var(--ink-3)" px="sm" pb={8}><Plural value={rest} one="and # more" other="and # more" /></Text>)}
+          {rest > 0 && (<Hint px="sm" pb={8}><Plural value={rest} one="and # more" other="and # more" /></Hint>)}
         </ScrollArea.Autosize>
       )}
       <Box px="sm" py={8} style={{ borderTop: '1px solid var(--mantine-color-default-border)' }}>
@@ -133,7 +134,7 @@ function ActivityRow({ item, held, onOpen }:  { item: QueueItemDto; held: 'pause
         <Thumb src={item.seriesCoverUrl} size="sm" data-series-cover={item.seriesId} style={{ marginTop: 2 }} />
         <Stack gap={2} style={{ minWidth: 0, flex: 1 }}>
           <Text className="series-title"> {item.seriesTitle} </Text>
-          <Text size="xs" c="var(--ink-3)" lineClamp={1}> <MetaList inline items={[queueItemLabel(item), source]} /> </Text>
+          <Hint lineClamp={1}> <MetaList inline items={[queueItemLabel(item), source]} /> </Hint>
           {working && item.pagesTotal > 0 ? (
             <Group gap="xs" wrap="nowrap">
               <Progress value={(item.pagesDone / item.pagesTotal) * 100} style={{ flex: 1 }} animated={item.status === 'Downloading'} aria-label={t`Download progress`} />

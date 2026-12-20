@@ -6,42 +6,41 @@ public sealed record PageConversionPassTotals(DateTime StartedAtUtc, DateTime? F
 
 public class PageConversionWorker(
     IServiceScopeFactory scopes, IAppSettings settings, ILogger<PageConversionWorker> logger,
-    Maki.Api.Jobs.ArtifactBuildGate? buildGate = null, Maki.Sources.Common.HeadlessBrowserLauncher? browsers = null,
-    Maki.Api.Services.Upscaling.UpscaleQueue? upscaleQueue = null) : BackgroundService {
-    internal TimeSpan QuietPoll { get; set; } = TimeSpan.FromSeconds(2);
+    ArtifactBuildGate? buildGate = null, HeadlessBrowserLauncher? browsers = null,
+    UpscaleQueue? upscaleQueue = null) : BackgroundService {
+    internal TimeSpan QuietPoll { get; set; } = Secs(2);
     internal Func<int> ResolveBrowserIdleMinutes { get; set; } = static () =>
-        Maki.Api.Jobs.BrowserIdleShutdownJob.Resolve(Environment.GetEnvironmentVariable(Maki.Api.Jobs.BrowserIdleShutdownJob.IdleMinutesVariable));
+        BrowserIdleShutdownJob.Resolve(Environment.GetEnvironmentVariable(BrowserIdleShutdownJob.IdleMinutesVariable));
     public const long DiskReserveBytes = 1L << 30;
     public const int MaxQueueAttempts = 5;
-    internal TimeSpan BusyRetry { get; set; } = TimeSpan.FromMinutes(2);
-    internal TimeSpan FailedRetry { get; set; } = TimeSpan.FromMinutes(5);
-    private static readonly TimeSpan LowDiskRetry = TimeSpan.FromMinutes(10);
-    internal static readonly TimeSpan IdleFallback = TimeSpan.FromMinutes(30);
-    private const int BatchSize = 20;
-    internal TimeSpan DelayBetweenFiles { get; set; } = TimeSpan.FromMilliseconds(250);
+    internal TimeSpan BusyRetry { get; set; } = Mins(2);
+    internal TimeSpan FailedRetry { get; set; } = Mins(5);
+    static readonly TimeSpan LowDiskRetry = Mins(10);
+    internal static readonly TimeSpan IdleFallback = Mins(30);
+    const int BatchSize = 20;
+    internal TimeSpan DelayBetweenFiles { get; set; } = Ms(250);
     internal static bool Encoded(FileConversion result) =>
         result.Status == FileConversionStatus.Converted || result.Outcome is not null;
-    // Static so a download or import can wake the worker without holding a reference to it.
-    private static readonly SemaphoreSlim Wake = new(0, 1);
-    private readonly Dictionary<int, (DateTime RetryAt, int Failures)> _queueRetry = [];
-    private DateTime _queueHeldUntil;
-    // The earliest retry among the files the last queue run saw; null while conversion is off.
-    private DateTime? _queueNextRetry;
-    private readonly Lock _sync = new();
-    private PageConversionPassTotals? _current;
-    private string? _currentFile;
-    private (string Path, DateTime StartedAtUtc)? _working;
-    private int? _workingFileId;
-    private PageConversionHold _hold;
-    // Bumped by every start and pause, so a run that outlives one (busy on a file while the wizard
-    // pauses, saves and starts again) stops after that file instead of finishing under the old plan.
-    private int _generation;
-    private TaskCompletionSource _generationChanged = new(TaskCreationOptions.RunContinuationsAsynchronously);
-    private (int Generation, Task Changed) GenerationSnapshot() {
+
+    static readonly SemaphoreSlim Wake = new(0, 1);
+    readonly Dictionary<int, (DateTime RetryAt, int Failures)> _queueRetry = [];
+    DateTime _queueHeldUntil;
+
+    DateTime? _queueNextRetry;
+    readonly Lock _sync = new();
+    PageConversionPassTotals? _current;
+    string? _currentFile;
+    (string Path, DateTime StartedAtUtc)? _working;
+    int? _workingFileId;
+    PageConversionHold _hold;
+
+    int _generation;
+    TaskCompletionSource _generationChanged = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    (int Generation, Task Changed) GenerationSnapshot() {
         lock (_sync) return (_generation, _generationChanged.Task);
     }
 
-    private void BumpGeneration() {
+    void BumpGeneration() {
         TaskCompletionSource prev;
         lock (_sync) {
             _generation++;
@@ -51,8 +50,7 @@ public class PageConversionWorker(
         prev.TrySetResult();
     }
 
-    // The file a run was busy with when it was stopped, decided by the old plan after the save's recheck ran.
-    private int? _recheckFileId;
+    int? _recheckFileId;
     public sealed record Snapshot(PageConversionPassState State, PageConversionHold Hold, string? CurrentFile, PageConversionPassTotals? Pass);
     public (string Path, DateTime StartedAtUtc)? Working {
         get {
@@ -74,7 +72,7 @@ public class PageConversionWorker(
 
     public async Task<Snapshot> SnapshotAsync(CancellationToken ct) {
         var state = await StateAsync(ct);
-        var last = LastPass(await settings.GetAsync(SettingKeys.PageConversionLastPass, ct));
+        var last = LastPass(await settings.GetAsync(PageConversionLastPass, ct));
         lock (_sync)
             return new Snapshot(state, state == PageConversionPassState.Paused ? _hold : PageConversionHold.None,
                 state == PageConversionPassState.Running ? _currentFile : null, _current ?? last);
@@ -83,7 +81,7 @@ public class PageConversionWorker(
     public async Task StartPassAsync(CancellationToken ct) {
         lock (_sync) _hold = PageConversionHold.None;
         BumpGeneration();
-        await settings.SetAsync(SettingKeys.PageConversionPass, "running", ct);
+        await settings.SetAsync(PageConversionPass, "running", ct);
         Signal();
     }
 
@@ -94,7 +92,7 @@ public class PageConversionWorker(
     public async Task PauseAsync(CancellationToken ct) {
         BumpGeneration();
         if (await StateAsync(ct) == PageConversionPassState.Running)
-            await settings.SetAsync(SettingKeys.PageConversionPass, "paused", ct);
+            await settings.SetAsync(PageConversionPass, "paused", ct);
     }
 
     public async Task PauseForSettingsAsync(PageConversionHold hold, CancellationToken ct) {
@@ -103,13 +101,13 @@ public class PageConversionWorker(
     }
 
     public async Task<PageConversionPassState> StateAsync(CancellationToken ct) =>
-        await settings.GetAsync(SettingKeys.PageConversionPass, ct) switch {
+        await settings.GetAsync(PageConversionPass, ct) switch {
             "running" => PageConversionPassState.Running,
             "paused" => PageConversionPassState.Paused,
             _ => PageConversionPassState.Idle
         };
     protected override async Task ExecuteAsync(CancellationToken stoppingToken) {
-        ImageWorkGate.SetConversionLimit(PageConversionOptions.ParseParallel(await settings.GetAsync(SettingKeys.PageConversionParallel, stoppingToken)));
+        ImageWorkGate.SetConversionLimit(PageConversionOptions.ParseParallel(await settings.GetAsync(PageConversionParallel, stoppingToken)));
         using var collect = new DeferredCollect();
         while (!stoppingToken.IsCancellationRequested)
             try {
@@ -120,10 +118,10 @@ public class PageConversionWorker(
                     if (await RunPassAsync(stoppingToken)) continue;
                 }
                 collect.Idle();
-                await Wake.WaitAsync(IdleWait(DateTime.UtcNow), stoppingToken);
+                await Wake.WaitAsync(IdleWait(UtcNow), stoppingToken);
             } catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { return; } catch (Exception ex) {
                 logger.LogError(ex, "Page conversion pass failed");
-                await Task.Delay(TimeSpan.FromMinutes(1), stoppingToken);
+                await Task.Delay(Mins(1), stoppingToken);
             }
     }
 
@@ -134,7 +132,7 @@ public class PageConversionWorker(
         return next > now ? next - now : TimeSpan.Zero;
     }
 
-    private void RetryNoLaterThan(DateTime retryAt) {
+    void RetryNoLaterThan(DateTime retryAt) {
         if (_queueNextRetry is not { } earliest || retryAt < earliest) _queueNextRetry = retryAt;
     }
 
@@ -142,11 +140,11 @@ public class PageConversionWorker(
         var (generation, generationChanged) = GenerationSnapshot();
         DateTime started;
         lock (_sync) {
-            _current ??= new PageConversionPassTotals(DateTime.UtcNow, null, 0, 0, 0, 0, 0);
+            _current ??= new PageConversionPassTotals(UtcNow, null, 0, 0, 0, 0, 0);
             started = _current.StartedAtUtc;
         }
         var lastId = 0;
-        var cache = new PageConversionPassCache { PassId = started.ToString("O", CultureInfo.InvariantCulture) };
+        var cache = new PageConversionPassCache { PassId = started.ToString("O", Inv) };
         PageConversionPlan? plan = null;
         try {
             while (true) {
@@ -170,7 +168,7 @@ public class PageConversionWorker(
                     lastId = file.Id;
                     if (Volatile.Read(ref _generation) != generation) return true;
                     if (await StateAsync(ct) != PageConversionPassState.Running) return false;
-                    // New downloads go first, so a pass over a large library does not hold them up for hours.
+
                     await RunQueueAsync(ct);
                     plan ??=await PageConversionOptions.LoadPlanAsync(db, ct);
                     if (plan is null) {
@@ -192,7 +190,7 @@ public class PageConversionWorker(
                         using var converting = Converting(file.Id, file.RelativePath);
                         result = await fileScope.ServiceProvider.GetRequiredService<PageConversionService>().ConvertAsync(file.Id, plan, cache, ct);
                     }
-                    // One file that throws every time must not restart the pass on it forever.
+
                     catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested) {
                         logger.LogError(ex, "Could not convert the pages of {Path}", file.RelativePath);
                         result = new FileConversion(FileConversionStatus.Failed);
@@ -212,13 +210,13 @@ public class PageConversionWorker(
         UncheckedQuery(db).Where(f => f.ConversionQueuedAtUtc == null);
     public static IQueryable<ChapterFile> QueuedQuery(MakiDbContext db) =>
         UncheckedQuery(db).Where(f => f.ConversionQueuedAtUtc != null);
-    private static IQueryable<ChapterFile> UncheckedQuery(MakiDbContext db) =>
+    static IQueryable<ChapterFile> UncheckedQuery(MakiDbContext db) =>
         db.ChapterFiles.IgnoreQueryFilters()
             .Where(
         f => f.ConversionCheckedAtUtc == null && (f.RelativePath.ToLower().EndsWith(".cbz") || f.RelativePath.ToLower().EndsWith(".zip")) && !db.Series.IgnoreQueryFilters().Any(s => s.Id == f.SeriesId && s.PendingImportLink != PendingImportLink.None));
     internal async Task<int> RunQueueAsync(CancellationToken ct) {
         _queueNextRetry = null;
-        if (DateTime.UtcNow < _queueHeldUntil) return 0;
+        if (UtcNow < _queueHeldUntil) return 0;
         var settled = 0;
         var lastId = 0;
         var cache = new PageConversionPassCache();
@@ -236,7 +234,7 @@ public class PageConversionWorker(
             if (plan is null) return settled;
             foreach (var file in batch) {
                 lastId = file.Id;
-                var now = DateTime.UtcNow;
+                var now = UtcNow;
                 if (_queueRetry.TryGetValue(file.Id, out var retry) && retry.RetryAt > now) {
                     RetryNoLaterThan(retry.RetryAt);
                     continue;
@@ -265,7 +263,7 @@ public class PageConversionWorker(
         }
     }
 
-    private bool BrowserBlocking => browsers is { Running: > 0 } && ResolveBrowserIdleMinutes() > 0;
+    bool BrowserBlocking => browsers is { Running: > 0 } && ResolveBrowserIdleMinutes() > 0;
     internal async Task<bool> WaitForQuietAsync(CancellationToken ct, Task? interrupt = null) {
         while (buildGate is { IsIdle: false } || BrowserBlocking ||
                upscaleQueue is { HasForegroundWork: true } or { HasBackground: true } or { IsWorking: true }) {
@@ -289,15 +287,15 @@ public class PageConversionWorker(
         return interrupt is not { IsCompleted: true };
     }
 
-    private Releaser Converting(int fileId, string path) {
+    Releaser Converting(int fileId, string path) {
         lock (_sync) {
-            _working = (path, DateTime.UtcNow);
+            _working = (path, UtcNow);
             _workingFileId = fileId;
         }
         return new Releaser(this);
     }
 
-    private readonly struct Releaser(PageConversionWorker worker) : IDisposable {
+    readonly struct Releaser(PageConversionWorker worker) : IDisposable {
         public void Dispose() {
             lock (worker._sync) {
                 worker._working = null;
@@ -306,8 +304,8 @@ public class PageConversionWorker(
         }
     }
 
-    private async Task<bool> SettleQueuedAsync(MakiDbContext db, int fileId, string path, FileConversionStatus status, CancellationToken ct) {
-        var now = DateTime.UtcNow;
+    async Task<bool> SettleQueuedAsync(MakiDbContext db, int fileId, string path, FileConversionStatus status, CancellationToken ct) {
+        var now = UtcNow;
         switch (status) {
             case FileConversionStatus.Busy:
                 _queueRetry[fileId] = (now + BusyRetry, _queueRetry.GetValueOrDefault(fileId).Failures);
@@ -329,7 +327,7 @@ public class PageConversionWorker(
         return true;
     }
 
-    private void Count(FileConversion result) {
+    void Count(FileConversion result) {
         lock (_sync) {
             var c = _current!;
             _current = result.Status switch {
@@ -341,28 +339,28 @@ public class PageConversionWorker(
         }
     }
 
-    private async Task HoldAsync(PageConversionHold hold, CancellationToken ct) {
+    async Task HoldAsync(PageConversionHold hold, CancellationToken ct) {
         lock (_sync) _hold = hold;
         logger.LogInformation("Page conversion paused: {Reason}", hold);
-        await settings.SetAsync(SettingKeys.PageConversionPass, "paused", ct);
+        await settings.SetAsync(PageConversionPass, "paused", ct);
     }
 
-    private async Task FinishAsync(CancellationToken ct) {
+    async Task FinishAsync(CancellationToken ct) {
         PageConversionPassTotals totals;
         lock (_sync) {
-            totals = _current! with { FinishedAtUtc = DateTime.UtcNow };
+            totals = _current! with { FinishedAtUtc = UtcNow };
             _current = null;
         }
-        await settings.SetAsync(SettingKeys.PageConversionLastPass, JsonSerializer.Serialize(totals, Json), ct);
-        await settings.SetAsync(SettingKeys.PageConversionPass, null, ct);
+        await settings.SetAsync(PageConversionLastPass, JsonSerializer.Serialize(totals, Json), ct);
+        await settings.SetAsync(PageConversionPass, null, ct);
         logger.LogInformation(
             "Page conversion pass finished: {Converted} converted, {Unchanged} left as they were, {Hardlinked} hardlinked, {Failed} passed over, {Saved} bytes saved",
             totals.Converted, totals.Unchanged, totals.Hardlinked, totals.Failed, totals.SavedBytes);
     }
 
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
-    private static PageConversionPassTotals? LastPass(string? json) {
-        if (string.IsNullOrEmpty(json)) return null;
+    static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    static PageConversionPassTotals? LastPass(string? json) {
+        if (Empty(json)) return null;
         try { return JsonSerializer.Deserialize<PageConversionPassTotals>(json, Json); } catch (JsonException) { return null; }
     }
 }

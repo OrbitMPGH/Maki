@@ -2,10 +2,10 @@ namespace Maki.Metadata;
 
 [CollectionBuilder(typeof(Column), nameof(Column.Create))]
 public readonly unsafe struct Column<T> where T : unmanaged {
-    private readonly T[]? _array;
-    private readonly SnapshotMapping? _mapping;
-    private readonly T* _pointer;
-    private readonly int _length;
+    readonly T[]? _array;
+    readonly SnapshotMapping? _mapping;
+    readonly T* _pointer;
+    readonly int _length;
     public Column(T[] array) {
         _array = array;
         _length = array.Length;

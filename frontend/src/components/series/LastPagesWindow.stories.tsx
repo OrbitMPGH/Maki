@@ -1,9 +1,7 @@
 import { useState } from 'react'
 import { useLocation } from 'react-router-dom'
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor } from 'storybook/test'
-import { clickBtn } from '../../../.storybook/storyHelpers'
-import type { LastPageDto, LastPagesDto } from '../../api/reader'
+import { clickBtn, expect, wf, type Meta, type StoryObj } from '@sb/storyHelpers'
+import type { LastPageDto, LastPagesDto } from '@/api/reader'
 import { LastPagesWindow } from './LastPagesWindow'
 
 const slices = (chapterId: number, chapterLabel: string, pages: number[], here?: number): LastPageDto[] => pages.map((page) => ({ chapterId, chapterLabel, page, here: page === here }))
@@ -29,7 +27,7 @@ const OPEN_CH11 = 'Open Ch. 11 where you stopped'
 export const MidChapter: Story = {
   play: async ({ canvas, userEvent }) => {
     const win = await canvas.findByRole('link', { name: OPEN_CH11 })
-    await waitFor(() => expect(win.scrollTop).toBeGreaterThan(0))
+    await wf(() => expect(win.scrollTop).toBeGreaterThan(0))
     win.focus()
     await userEvent.keyboard('{Enter}')
     await expect(canvas.getByTestId('location')).toHaveTextContent('/read/7702')
@@ -40,9 +38,9 @@ export const AcrossChapterBreak: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     await expect(await canvas.findByText('Ch. 11')).toBeInTheDocument()
     const win = await canvas.findByRole('link', { name: OPEN_CH11 })
-    await waitFor(() => expect(win.scrollTop).toBeGreaterThan(0))
+    await wf(() => expect(win.scrollTop).toBeGreaterThan(0))
     await userEvent.click(canvasElement.querySelector<HTMLElement>('[data-chapter="7701"][data-page="39"] img')!)
-    await waitFor(() => expect(canvas.getByTestId('location')).toHaveTextContent('/read/7701?page=40'))
+    await wf(() => expect(canvas.getByTestId('location')).toHaveTextContent('/read/7701?page=40'))
   },
 }
 export const Mature: Story = {
@@ -55,9 +53,9 @@ export const Mature: Story = {
     const win = () => canvasElement.querySelector('.lp-win')
     await expect(win()).toHaveAttribute('tabindex', '-1')
     await clickBtn(canvas, userEvent, /pages hidden/)
-    await waitFor(() => expect(win()).toHaveFocus())
+    await wf(() => expect(win()).toHaveFocus())
     await clickBtn(canvas, userEvent, 'Come back')
-    await waitFor(() => expect(win()).toHaveAttribute('tabindex', '-1'))
+    await wf(() => expect(win()).toHaveAttribute('tabindex', '-1'))
   },
 }
 export const CreditPagesLeftOut: Story = {
@@ -66,7 +64,7 @@ export const CreditPagesLeftOut: Story = {
     const slice = (chapter: number, page: number) => canvasElement.querySelector<HTMLElement>(`[data-chapter="${chapter}"][data-page="${page}"]`)!
     await expect(slice(7702, 2).querySelector('.lp-cut')).not.toBeNull();(await canvas.findByRole('link', { name: OPEN_CH11 })).scrollTop = 0
     for (const [chapter, page, share] of [[7702, 2, 0.7], [7701, 37, 0.75]] as const) {
-      await waitFor(() => expect(slice(chapter, page)).toHaveAttribute('data-loaded'))
+      await wf(() => expect(slice(chapter, page)).toHaveAttribute('data-loaded'))
       const shown = slice(chapter, page).getBoundingClientRect().height
       await expect(Math.abs(shown - slice(chapter, page).querySelector('img')!.getBoundingClientRect().height * share)).toBeLessThan(2)
     }

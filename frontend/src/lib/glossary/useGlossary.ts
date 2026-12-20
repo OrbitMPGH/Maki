@@ -1,7 +1,7 @@
 import { useEffect, useMemo } from 'react'
 import { useLingui } from '@lingui/react'
-import { useMe } from '../../api/auth'
-import { ensureCatalogGroup } from '../../i18n'
+import { useMe } from '@/api/auth'
+import { ensureCatalogGroup } from '@/i18n'
 import type { GlossaryOptions } from './match'
 
 const NATIVE_LOCALES = new Set(['ja', 'ko', 'zh-Hans'])

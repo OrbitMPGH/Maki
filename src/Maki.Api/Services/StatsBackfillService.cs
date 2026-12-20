@@ -1,6 +1,5 @@
 namespace Maki.Api.Services;
 
-// One-time startup backfill of SeriesAdded and daily ChapterDownloaded events.
 public class StatsBackfillService(MakiDbContext db, ILogger<StatsBackfillService> logger) {
     public const string MarkerKey = "stats.backfillDone";
     public async Task RunOnceAsync(CancellationToken ct = default) {
@@ -21,7 +20,7 @@ public class StatsBackfillService(MakiDbContext db, ILogger<StatsBackfillService
                 Type = StatsEventType.ChapterDownloaded, Timestamp = group.Key.Date, SeriesId = group.Key.SeriesId,
                 SeriesKey = keys.GetValueOrDefault(group.Key.SeriesId),
                 SeriesTitle = titles.GetValueOrDefault(group.Key.SeriesId, ""), Value = group.Count()});
-        db.AppConfig.Add(new AppConfigEntry { Key = MarkerKey, Value = DateTime.UtcNow.ToString("O") });
+        db.AppConfig.Add(new AppConfigEntry { Key = MarkerKey, Value = UtcNow.ToString("O") });
         await db.SaveChangesAsync(ct);
         logger.LogInformation(
             "Stats backfill complete: {Series} series-added event(s) and {Files} chapter file(s) seeded as daily download events",

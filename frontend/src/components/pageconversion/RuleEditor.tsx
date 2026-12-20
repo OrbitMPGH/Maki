@@ -1,18 +1,17 @@
+import { Muted, SubtleIcon, XsBtn } from '@/components/ui/Text'
 import { useState } from 'react'
-import {
-  ActionIcon, Button, Group, Input, Menu, MultiSelect, NumberInput, SegmentedControl, Stack, TagsInput, Text, TextInput,
-} from '@mantine/core'
+import { Group, Input, Menu, MultiSelect, NumberInput, SegmentedControl, Stack, TagsInput, Text, TextInput } from '@mantine/core'
 import { Note } from '../ui/Note'
-import { IconPlus, IconX } from '../../lib/icons'
+import { IconPlus, IconX } from '@/lib/icons'
 import { msg } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
-import type { PageConversionConditions, PageConversionFormat, ScopeBucket } from '../../api/pageConversion'
-import { useTags } from '../../api/hooks'
-import { SERIES_TYPES, SERIES_TYPE_LABELS } from '../../api/readingProfiles'
-import { QUALITY_TIERS, QUALITY_TIER_LABELS, type QualityTierName } from '../../api/upgrades'
-import { formatBytes } from '../../format'
-import { useLabel } from '../../i18n-context'
+import type { PageConversionConditions, PageConversionFormat, ScopeBucket } from '@/api/pageConversion'
+import { useTags } from '@/api/hooks'
+import { SERIES_TYPES, SERIES_TYPE_LABELS } from '@/api/readingProfiles'
+import { QUALITY_TIERS, QUALITY_TIER_LABELS, type QualityTierName } from '@/api/upgrades'
+import { formatBytes } from '@/format'
+import { useLabel } from '@/i18n-context'
 import { PAGE_FORMAT_LABELS, RULE_PAGE_FORMATS } from './labels'
 import { BYTES_PER_MB, hasConditions, type RuleDraft } from './ruleTemplates'
 
@@ -188,9 +187,9 @@ export function RuleEditor({ index, rule, defaultFormat, onChange }:  { index: n
             return (
               <Group key={kind} gap="xs" wrap="nowrap" align="flex-end">
                 {editor(kind)}
-                <ActionIcon variant="subtle" color="var(--neutral)" mb={2} aria-label={t`Remove condition: ${conditionLabel}`} onClick={() => removeCondition(kind)}>
-                  <IconX size={16} />
-                </ActionIcon>
+                <SubtleIcon mb={2} aria-label={t`Remove condition: ${conditionLabel}`} onClick={() => removeCondition(kind)}>
+                  <IconX />
+                </SubtleIcon>
               </Group>
             )
           })}
@@ -199,9 +198,9 @@ export function RuleEditor({ index, rule, defaultFormat, onChange }:  { index: n
       <Group gap="sm">
         <Menu position="bottom-start" withinPortal>
           <Menu.Target>
-            <Button variant="default" size="xs" leftSection={<IconPlus size={16} />} disabled={addable.length === 0} aria-label={t`Add condition to rule ${number}`}>
+            <XsBtn leftSection={<IconPlus />} disabled={addable.length === 0} aria-label={t`Add condition to rule ${number}`}>
               <Trans>Add condition</Trans>
-            </Button>
+            </XsBtn>
           </Menu.Target>
           <Menu.Dropdown>
             {addable.map((kind) => (<Menu.Item key={kind} onClick={() => setOpened((previous) => [...previous, kind])}>{renderLabel(CONDITION_LABELS[kind])}</Menu.Item>))}
@@ -224,7 +223,7 @@ export function RuleEditor({ index, rule, defaultFormat, onChange }:  { index: n
 }
 
 export function CountLine({ bucket, stale }: { bucket: ScopeBucket | undefined; stale: boolean }) {
-  if (!bucket) { return <Text size="sm" c="var(--ink-3)"><Trans>Counting files</Trans> </Text> }
+  if (!bucket) { return <Muted><Trans>Counting files</Trans> </Muted> }
   const size = formatBytes(bucket.bytes)
   return (
     <Text size="sm" c="var(--ink-3)" aria-live="polite" style={{ opacity: stale ? 0.55 : 1 }}>

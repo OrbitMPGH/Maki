@@ -2,22 +2,21 @@ namespace Maki.Core.Sources;
 
 public static class SourceLanguages {
     public const string Default = "en";
-    // Blank filter defaults to English, not all languages.
+
     public static IReadOnlyList<string> Parse(string? filter) {
-        if (string.IsNullOrWhiteSpace(filter)) return [Default];
-        var codes = filter.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+        if (Blank(filter)) return [Default];
+        var codes = filter.Split(',', RemoveEmptyEntries | TrimEntries)
             .Select(raw => raw.ToLowerInvariant())
-            .Distinct(StringComparer.Ordinal)
+            .Distinct(Ord)
             .ToList();
         return codes.Count > 0 ? codes : [Default];
     }
 
-    // Normalizes source language tags to one spelling (shipped casing, plain "zh" -> "zh-Hans", 4-letter script TitleCase).
     public static string Canonical(string? code) {
-        if (string.IsNullOrWhiteSpace(code)) return string.Empty;
+        if (Blank(code)) return "";
         var trimmed = code.Trim();
-        if (trimmed.Equals("zh", StringComparison.OrdinalIgnoreCase)) return "zh-Hans";
-        var shipped = Localization.SupportedLanguages.All.FirstOrDefault(c => c.Equals(trimmed, StringComparison.OrdinalIgnoreCase));
+        if (trimmed.Equals("zh", OrdinalIgnoreCase)) return "zh-Hans";
+        var shipped = Localization.SupportedLanguages.All.FirstOrDefault(c => c.Equals(trimmed, OrdinalIgnoreCase));
         if (shipped is not null) return shipped;
         var parts = trimmed.ToLowerInvariant().Split('-');
         for (var i = 1; i < parts.Length; i++)
@@ -27,12 +26,12 @@ public static class SourceLanguages {
     }
 
     public static bool Same(string? a, string? b) =>
-        string.Equals(a, b, StringComparison.Ordinal) ||
-        string.Equals(Canonical(a), Canonical(b), StringComparison.Ordinal);
+        Eq(a, b) ||
+        string.Equals(Canonical(a), Canonical(b), Ordinal);
     public static string? Serialize(IReadOnlyList<string> codes) =>
-        codes.Count == 1 && codes[0].Equals(Default, StringComparison.OrdinalIgnoreCase)
+        codes.Count == 1 && codes[0].Equals(Default, OrdinalIgnoreCase)
             ? null
             : string.Join(',', codes);
     public static bool Includes(IReadOnlyList<string> wanted, string? language) =>
-        !string.IsNullOrWhiteSpace(language) && wanted.Any(w => LocalizedTitle.Matches(language, w));
+        !Blank(language) && wanted.Any(w => LocalizedTitle.Matches(language, w));
 }

@@ -21,8 +21,7 @@ public static class PageSizeReader {
         return ImageCodec.TryUprightSize(buffer.AsSpan(0, length));
     }
 
-    // Only JPEG (large EXIF/ICC), AVIF (large meta box), and container JXL can place dimensions past FirstBytes.
-    private static bool MayNeedMoreBytes(ReadOnlySpan<byte> prefix) =>
+    static bool MayNeedMoreBytes(ReadOnlySpan<byte> prefix) =>
         (prefix.Length >= 2 && prefix[0] == 0xFF && prefix[1] == 0xD8) ||
         ImageValidator.SniffMediaType(prefix) == "image/avif" ||
         JpegXl.HasSignature(prefix);

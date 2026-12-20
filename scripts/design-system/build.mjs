@@ -202,7 +202,12 @@ const motion = [
   `- ${['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six'][durNotes.length] ?? durNotes.length} durations: ${durNotes.map(([k, v]) => `\`--${k}\` ${v} (${notes.motion[`--${k}`] ?? ''})`).join(', ')}. Entrance animations keep their own choreographed timings.`,
 ].join('\n')
 const readmeSrc = read(path.join(DS, 'README.md')), readme = readmeSrc.replace('{{REF}}', `\`${commit}\`${dirty ? ' plus uncommitted changes' : ''}`).replace('{{MOTION}}', motion)
-const icons = new Map([...read(path.join(SRC, 'lib/icons.tsx')).matchAll(/make\('(Icon\w+)', '([^']+)'(?:, '([^']+)')?\)/g)].map(([, n, regular, bold]) => [n, { regular, bold }]))
+const phosphorAssets = path.join(ROOT, 'frontend', 'node_modules', '@phosphor-icons', 'core', 'assets')
+const readPhosphorPath = (file, weight) => read(path.join(phosphorAssets, weight, weight === 'regular' ? `${file}.svg` : `${file}-${weight}.svg`)).match(/<path d="([^"]+)"\/>/)?.[1]
+const icons = new Map([...read(path.join(SRC, 'lib/icons.tsx')).matchAll(/export const (Icon\w+)\s*=\s*make\('([^']+)'(?:,\s*(1))?\)/g)].map(([, n, spec, b]) => {
+  const [file, fixed] = spec.split(':')
+  return [n, { regular: readPhosphorPath(file, fixed ?? 'regular'), bold: b ? readPhosphorPath(file, 'bold') : undefined }]
+}))
 const renderIcons = (html) => html.replace(/<svg data-icon="(Icon\w+)"(?: data-size="(\d+)")?([^>]*)><\/svg>/g, (tag, name, size = '16', attrs) => {
   const paths = icons.get(name); if (!paths) { warn(`unknown preview icon "${name}"`); return tag }
   return `<svg viewBox="0 0 256 256" width="${size}" height="${size}" fill="currentColor" aria-hidden="true"${attrs}><path d="${Number(size) < 14 ? paths.bold ?? paths.regular : paths.regular}"/></svg>`

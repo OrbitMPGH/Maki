@@ -1,10 +1,11 @@
+import { Muted } from '@/components/ui/Text'
 import { Button, Stack, Text } from '@mantine/core'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { plural, t as now } from '@lingui/core/macro'
-import { upgradeReasonLabel } from '../../api/upgrades'
-import type { UpgradeCandidateOutcomeDto, UpgradeScanResultDto } from '../../api/upgrades'
-import { useLabel } from '../../i18n-context'
-import { useSourceLabel } from '../../sourceLabels'
+import { upgradeReasonLabel } from '@/api/upgrades'
+import type { UpgradeCandidateOutcomeDto, UpgradeScanResultDto } from '@/api/upgrades'
+import { useLabel } from '@/i18n-context'
+import { useSourceLabel } from '@/sourceLabels'
 import { EmptyState } from '../ui/EmptyState'
 import { MODAL_SIZE } from '../ui/modalSizes'
 import { FormModal } from '../FormModal'
@@ -48,7 +49,7 @@ export function UpgradeNowResultModal({ opened, onClose, result }:  { opened: bo
                   <div key={`${candidate.mappingId}-${candidate.sourceChapterId}`} className="modal-row">
                     <Text size="sm" truncate style={{ flexShrink: 0, maxWidth: '45%' }}> {sourceLabel(candidate.sourceName)} </Text>
                     <div style={{ flex: 1, minWidth: 0, textAlign: 'right' }}>
-                      <Text size="sm" c="var(--ink-3)"> {reasonText} </Text>
+                      <Muted> {reasonText} </Muted>
                       {measurement && (<Text size="xs" c="var(--ink-4)" className="tnum"> {measurement} </Text>)}
                     </div>
                   </div>

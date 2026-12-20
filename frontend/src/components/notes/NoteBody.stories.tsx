@@ -1,6 +1,4 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor } from 'storybook/test'
-import { rolePlay, seeRole, seeText, textPlay, withBox } from '../../../.storybook/storyHelpers'
+import { expect, goneRole, hasFocus, rolePlay, seeRole, seeText, textPlay, withBox, type Meta, type StoryObj } from '@sb/storyHelpers'
 import NoteBody from './NoteBody'
 
 const meta = { component: NoteBody, tags: ['ai-generated'], args: { text: 'Plain text.' }, decorators: [withBox({ maxWidth: 420, padding: 16 })] } satisfies Meta<typeof NoteBody>
@@ -27,7 +25,7 @@ export const Spoiler: Story = {
     const content = canvasElement.querySelector('.note-spoiler-content')
     await expect(content).not.toBeNull()
     await userEvent.click(spoiler)
-    await waitFor(() => expect(canvas.queryByRole('button', { name: SPOILER_BTN })).toBeNull())
+    await goneRole(canvas, 'button', SPOILER_BTN)
     await seeText(canvas, 'The scarf was hers all along.')
     await expect(canvasElement.querySelector('.note-spoiler-content')).toBe(content)
   },
@@ -36,7 +34,7 @@ export const SpoilerFromKeyboard: Story = {
   args: { text: '||Hidden||' },
   play: async ({ canvas, userEvent }) => {
     await userEvent.tab()
-    await waitFor(() => expect(canvas.getByRole('button', { name: SPOILER_BTN })).toHaveFocus())
+    await hasFocus(canvas, 'button', SPOILER_BTN)
     await userEvent.keyboard('{Enter}')
     await seeText(canvas, 'Hidden')
   },

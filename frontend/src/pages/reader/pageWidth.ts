@@ -1,4 +1,4 @@
-import { api } from '../../api/client'
+import { api } from '@/api/client'
 import type { ReaderFit, ReaderMode } from './prefs'
 
 const saved = new Map<number, number>()

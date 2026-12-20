@@ -1,9 +1,10 @@
+import { Muted, SubtleIcon } from '@/components/ui/Text'
 import { useRef, useState, type DragEvent, type ReactNode } from 'react'
-import { ActionIcon, Divider, Group, Stack, Switch, Text } from '@mantine/core'
-import { IconChevronDown, IconChevronUp, IconGripVertical } from '../lib/icons'
+import { Divider, Group, Stack, Switch, Text } from '@mantine/core'
+import { IconChevronDown, IconChevronUp, IconGripVertical } from '@/lib/icons'
 import { useLingui } from '@lingui/react/macro'
-import { announce } from '../lib/announce'
-import { useReorderFocus } from '../lib/reorder'
+import { announce } from '@/lib/announce'
+import { useReorderFocus } from '@/lib/reorder'
 
 interface PriorityListProps {
   items: string[]; disabled: string[]; onChange: (order: string[], disabled: string[]) => void; renderLabel: (id: string) => string;
@@ -84,8 +85,8 @@ export function PriorityList({ items, disabled, onChange, renderLabel, renderExt
               onDragEnd={endDrag} style={{ cursor: 'grab', borderRadius: 'var(--mantine-radius-xs)', opacity: dragFromIndex === i ? 0 : 1 }}
             >
               <Group gap="sm" wrap="nowrap" miw={0} style={{ flex: 1 }}>
-                <IconGripVertical size={16} opacity={0.5} style={{ flexShrink: 0 }} />
-                <Text size="sm" c="var(--ink-3)" w={20} style={{ flexShrink: 0 }}> {i + 1} </Text>
+                <IconGripVertical opacity={0.5} style={{ flexShrink: 0 }} />
+                <Muted w={20} style={{ flexShrink: 0 }}> {i + 1} </Muted>
                 <Group gap="xs" miw={0} style={{ rowGap: 4 }}>
                   <Text size="sm" fw={500} truncate miw={0} maw="100%" c={disabled.includes(id) ? 'var(--ink-3)' : undefined}> {label} </Text>
                   {renderExtra?.(id)}
@@ -93,15 +94,14 @@ export function PriorityList({ items, disabled, onChange, renderLabel, renderExt
               </Group>
               <Group gap={4} wrap="nowrap">
                 <span className="priority-moves">
-                  <ActionIcon variant="subtle" color="var(--neutral)" aria-label={t`Move ${label} up`} {...moveButton(`${id}:up`, i === 0, () => move(i, -1, label))} draggable={false}>
-                    <IconChevronUp size={16} />
-                  </ActionIcon>
-                  <ActionIcon
-                    variant="subtle" color="var(--neutral)" aria-label={t`Move ${label} down`}
+                  <SubtleIcon aria-label={t`Move ${label} up`} {...moveButton(`${id}:up`, i === 0, () => move(i, -1, label))} draggable={false}>
+                    <IconChevronUp />
+                  </SubtleIcon>
+                  <SubtleIcon aria-label={t`Move ${label} down`}
                     {...moveButton(`${id}:down`, i === items.length - 1, () => move(i, 1, label))} draggable={false}
                   >
-                    <IconChevronDown size={16} />
-                  </ActionIcon>
+                    <IconChevronDown />
+                  </SubtleIcon>
                 </span>
                 {renderAction ? (renderAction(id, label)) : (
                   <Switch

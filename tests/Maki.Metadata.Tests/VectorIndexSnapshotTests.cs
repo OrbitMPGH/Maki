@@ -1,9 +1,8 @@
-using System.Collections.Concurrent;
 namespace Maki.Metadata.Tests;
 public class VectorIndexSnapshotTests : IDisposable {
-    private readonly string _dir = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "maki-vsnap-" + Guid.NewGuid().ToString("N"))).FullName;
-    private string DumpPath => Path.Combine(_dir, "mangabaka.db");
-    private string VectorPath => Path.Combine(_dir, "embeddings.db");
+    private readonly string _dir = Directory.CreateDirectory(Combine(GetTempPath(), "maki-vsnap-" + Guid.NewGuid().ToString("N"))).FullName;
+    private string DumpPath => Combine(_dir, "mangabaka.db");
+    private string VectorPath => Combine(_dir, "embeddings.db");
     public VectorIndexSnapshotTests() {
         using var conn = new SqliteConnection($"Data Source={DumpPath};Pooling=False");
         conn.Open();
@@ -27,7 +26,7 @@ public class VectorIndexSnapshotTests : IDisposable {
         }
     }
     private EmbeddingStore Store() { var store = new EmbeddingStore(new EmbeddingOptions(_dir, VectorPath, _dir, EmbeddingModelProfile.Base)); store.EnsureSchema(); return store; }
-    private VectorIndexCache Cache(RecordingLogger? logger = null) => new(new EmbeddingOptions(_dir, VectorPath, _dir, EmbeddingModelProfile.Base with { Dimensions = 4 }), new MangaBakaDumpOptions(DumpPath, _dir), (ILogger<VectorIndexCache>?)logger ?? Microsoft.Extensions.Logging.Abstractions.NullLogger<VectorIndexCache>.Instance);
+    private VectorIndexCache Cache(RecordingLogger<VectorIndexCache>? logger = null) => new(new EmbeddingOptions(_dir, VectorPath, _dir, EmbeddingModelProfile.Base with { Dimensions = 4 }), new MangaBakaDumpOptions(DumpPath, _dir), (ILogger<VectorIndexCache>?)logger ?? Microsoft.Extensions.Logging.Abstractions.NullLogger<VectorIndexCache>.Instance);
     private void Seed() { var store = Store(); store.UpsertBatch([(1L, "h", [1f, 0.5f, 0f, -0.25f]), (2L, "h", [0f, 1f, 0.75f, 0f]), (3L, "h", [0.1f, 0.2f, 0.3f, 0.4f]), (4L, "h", [-1f, 0f, 0f, 1f]),]); store.UpsertTagsBatch([(1L, [1, 2, 3, 4]), (3L, [9, 8])]); }
     private static string Fingerprint(VectorIndex index) {
         var sb = new StringBuilder();
@@ -42,19 +41,35 @@ public class VectorIndexSnapshotTests : IDisposable {
         return sb.ToString();
     }
     [Fact] public async Task A_fresh_cache_reads_the_snapshot_and_gets_the_index_a_build_would() {
-        Seed(); var first = Cache(); var built = (await first.GetAsync())!; await first.SnapshotSavedForTest; Assert.True(File.Exists(first.SnapshotPath)); var logger = new RecordingLogger();
-        var reloaded = (await Cache(logger).GetAsync())!; Assert.Contains(logger.Messages, m => m.Contains("from its snapshot")); Assert.DoesNotContain(logger.Messages, m => m.StartsWith("Built the search vector index"));
-        Assert.Equal(Fingerprint(built), Fingerprint(reloaded));
+        Seed();
+        var first = Cache();
+        var built = (await first.GetAsync())!;
+        await first.SnapshotSavedForTest;
+        True(File.Exists(first.SnapshotPath));
+        var logger = new RecordingLogger<VectorIndexCache>();
+        var reloaded = (await Cache(logger).GetAsync())!;
+        Contains(logger.Messages, m => m.Contains("from its snapshot"));
+        DoesNotContain(logger.Messages, m => m.StartsWith("Built the search vector index"));
+        Equal(Fingerprint(built), Fingerprint(reloaded));
     }
     [Fact] public async Task A_built_index_maps_the_streamed_snapshot_and_a_reload_maps_it() {
-        Seed(); var cache = Cache(); var built = (await cache.GetAsync())!; Assert.True(built.IsMapped); await cache.SnapshotSavedForTest; var published = (await cache.GetAsync())!; var reloaded = (await Cache().GetAsync())!;
-        Assert.Same(built, published); Assert.True(reloaded.IsMapped); Assert.Equal(Fingerprint(built), Fingerprint(reloaded));
+        Seed();
+        var cache = Cache();
+        var built = (await cache.GetAsync())!;
+        True(built.IsMapped);
+        await cache.SnapshotSavedForTest;
+        var published = (await cache.GetAsync())!;
+        var reloaded = (await Cache().GetAsync())!;
+        Same(built, published);
+        True(reloaded.IsMapped);
+        Equal(Fingerprint(built), Fingerprint(reloaded));
     }
-    [Fact] public async Task A_late_save_never_rehomes_an_index_it_did_not_build() { Seed(); var cache = Cache(); var built = (await cache.GetAsync())!; var replacement = built.Requantized(4, includeTaste: false, out _, out _); cache.ReplaceLoadedForEval(replacement); await cache.SnapshotSavedForTest; Assert.Same(replacement, await cache.GetAsync()); }
-    private string TastePath => Path.Combine(_dir, "taste-vectors.db");
+    [Fact] public async Task A_late_save_never_rehomes_an_index_it_did_not_build() { Seed(); var cache = Cache(); var built = (await cache.GetAsync())!; var replacement = built.Requantized(4, includeTaste: false, out _, out _); cache.ReplaceLoadedForEval(replacement); await cache.SnapshotSavedForTest; Same(replacement, await cache.GetAsync()); }
+    private string TastePath => Combine(_dir, "taste-vectors.db");
     private VectorIndexCache TasteCache() => new(new EmbeddingOptions(_dir, VectorPath, _dir, EmbeddingModelProfile.Base with { Dimensions = 4 }), new MangaBakaDumpOptions(DumpPath, _dir), Microsoft.Extensions.Logging.Abstractions.NullLogger<VectorIndexCache>.Instance, new Maki.Metadata.Taste.TasteVectorOptions(TastePath, _dir));
     private void WriteTaste(params (long Id, byte[] Vector)[] rows) {
-        SqliteConnection.ClearAllPools(); File.Delete(TastePath);
+        SqliteConnection.ClearAllPools();
+        File.Delete(TastePath);
         using var conn = new SqliteConnection($"Data Source={TastePath};Pooling=False");
         conn.Open();
         using (var create = conn.CreateCommand()) {
@@ -68,39 +83,93 @@ public class VectorIndexSnapshotTests : IDisposable {
         foreach (var (id, vector) in rows) { using var insert = conn.CreateCommand(); insert.CommandText = "INSERT INTO item_vectors VALUES ($id, 0.5, $vec)"; insert.Parameters.AddWithValue("$id", id); insert.Parameters.AddWithValue("$vec", vector); insert.ExecuteNonQuery(); }
     }
     [Fact] public async Task The_taste_layer_reloads_mapped_and_a_new_taste_file_rebuilds() {
-        Seed(); WriteTaste((1, [1, 2, 3, 4]), (3, [4, 3, 2, 1])); var first = TasteCache(); await first.GetAsync(); await first.SnapshotSavedForTest; var reloaded = (await TasteCache().GetAsync())!;
-        Assert.True(reloaded.Taste!.Data.IsMapped); Assert.Equal(2, reloaded.Taste.Covered); Assert.True(reloaded.TryGetRow(3, out var row));
-        Assert.Equal(new sbyte[] { 4, 3, 2, 1 }, reloaded.Taste.VectorAt(row).ToArray());
-        WriteTaste((2, [9, 9, 9, 9])); File.SetLastWriteTimeUtc(TastePath, DateTime.UtcNow.AddMinutes(1)); var rebuilt = (await TasteCache().GetAsync())!; Assert.Equal(1, rebuilt.Taste!.Covered);
-        Assert.True(rebuilt.TryGetRow(2, out var other)); Assert.True(rebuilt.HasTasteAt(other));
+        Seed();
+        WriteTaste((1, [1, 2, 3, 4]), (3, [4, 3, 2, 1]));
+        var first = TasteCache();
+        await first.GetAsync();
+        await first.SnapshotSavedForTest;
+        var reloaded = (await TasteCache().GetAsync())!;
+        True(reloaded.Taste!.Data.IsMapped);
+        Equal(2, reloaded.Taste.Covered);
+        True(reloaded.TryGetRow(3, out var row));
+        Equal(new sbyte[] { 4, 3, 2, 1 }, reloaded.Taste.VectorAt(row).ToArray());
+        WriteTaste((2, [9, 9, 9, 9]));
+        File.SetLastWriteTimeUtc(TastePath, DateTime.UtcNow.AddMinutes(1));
+        var rebuilt = (await TasteCache().GetAsync())!;
+        Equal(1, rebuilt.Taste!.Covered);
+        True(rebuilt.TryGetRow(2, out var other));
+        True(rebuilt.HasTasteAt(other));
     }
     [Fact] public async Task A_new_snapshot_replaces_one_that_is_still_mapped() {
-        Seed(); var first = Cache(); await first.GetAsync(); await first.SnapshotSavedForTest; var old = (await first.GetAsync())!; var before = Fingerprint(old); Store().UpsertBatch([(1L, "h2", [0f, 0f, 0f, 1f])]); var second = Cache();
-        await second.GetAsync(); await second.SnapshotSavedForTest; var fresh = (await second.GetAsync())!; Assert.True(fresh.IsMapped); Assert.True(fresh.TryGetRow(1, out var row)); Assert.Equal(0, fresh.VectorAt(row)[0], 3);
-        Assert.Equal(before, Fingerprint(old));
+        Seed();
+        var first = Cache();
+        await first.GetAsync();
+        await first.SnapshotSavedForTest;
+        var old = (await first.GetAsync())!;
+        var before = Fingerprint(old);
+        Store().UpsertBatch([(1L, "h2", [0f, 0f, 0f, 1f])]);
+        var second = Cache();
+        await second.GetAsync();
+        await second.SnapshotSavedForTest;
+        var fresh = (await second.GetAsync())!;
+        True(fresh.IsMapped);
+        True(fresh.TryGetRow(1, out var row));
+        Equal(0, fresh.VectorAt(row)[0], 3);
+        Equal(before, Fingerprint(old));
     }
     [Fact] public async Task A_write_to_the_vectors_makes_the_snapshot_stale_even_without_an_invalidate() {
-        Seed(); var first = Cache(); await first.GetAsync(); await first.SnapshotSavedForTest; Store().UpsertBatch([(1L, "h2", [0f, 0f, 0f, 1f])]); var logger = new RecordingLogger(); var rebuilt = (await Cache(logger).GetAsync())!;
-        Assert.DoesNotContain(logger.Messages, m => m.Contains("from its snapshot")); Assert.True(rebuilt.TryGetRow(1, out var row)); Assert.Equal(0, rebuilt.VectorAt(row)[0], 3);
+        Seed();
+        var first = Cache();
+        await first.GetAsync();
+        await first.SnapshotSavedForTest;
+        Store().UpsertBatch([(1L, "h2", [0f, 0f, 0f, 1f])]);
+        var logger = new RecordingLogger<VectorIndexCache>();
+        var rebuilt = (await Cache(logger).GetAsync())!;
+        DoesNotContain(logger.Messages, m => m.Contains("from its snapshot"));
+        True(rebuilt.TryGetRow(1, out var row));
+        Equal(0, rebuilt.VectorAt(row)[0], 3);
     }
     [Fact] public async Task A_new_dump_makes_the_snapshot_stale() {
-        Seed(); var first = Cache(); await first.GetAsync(); await first.SnapshotSavedForTest;
+        Seed();
+        var first = Cache();
+        await first.GetAsync();
+        await first.SnapshotSavedForTest;
         using (var conn = new SqliteConnection($"Data Source={DumpPath};Pooling=False")) { conn.Open(); using var cmd = conn.CreateCommand(); cmd.CommandText = "UPDATE series SET popularity_global_current = 77 WHERE id = 1"; cmd.ExecuteNonQuery(); }
-        File.SetLastWriteTimeUtc(DumpPath, DateTime.UtcNow.AddMinutes(1)); var reloaded = (await Cache().GetAsync())!; Assert.True(reloaded.TryGetRow(1, out var row)); Assert.Equal(77, reloaded.PopularityAt(row));
+        File.SetLastWriteTimeUtc(DumpPath, DateTime.UtcNow.AddMinutes(1));
+        var reloaded = (await Cache().GetAsync())!;
+        True(reloaded.TryGetRow(1, out var row));
+        Equal(77, reloaded.PopularityAt(row));
     }
-    [Fact] public async Task Invalidate_deletes_the_snapshot() { Seed(); var cache = Cache(); await cache.GetAsync(); await cache.SnapshotSavedForTest; cache.Invalidate(); Assert.False(File.Exists(cache.SnapshotPath)); }
+    [Fact] public async Task Invalidate_deletes_the_snapshot() { Seed(); var cache = Cache(); await cache.GetAsync(); await cache.SnapshotSavedForTest; cache.Invalidate(); False(File.Exists(cache.SnapshotPath)); }
     [Fact] public async Task A_damaged_snapshot_is_ignored_and_rebuilt_over() {
-        Seed(); var first = Cache(); var built = (await first.GetAsync())!; await first.SnapshotSavedForTest; var bytes = File.ReadAllBytes(first.SnapshotPath); File.Delete(first.SnapshotPath);
-        File.WriteAllBytes(first.SnapshotPath, bytes[..(bytes.Length / 2)]); var cache = Cache(); var rebuilt = (await cache.GetAsync())!; await cache.SnapshotSavedForTest; Assert.Equal(Fingerprint(built), Fingerprint(rebuilt));
-        Assert.Equal(bytes.Length, new FileInfo(cache.SnapshotPath).Length);
+        Seed();
+        var first = Cache();
+        var built = (await first.GetAsync())!;
+        await first.SnapshotSavedForTest;
+        var bytes = File.ReadAllBytes(first.SnapshotPath);
+        File.Delete(first.SnapshotPath);
+        File.WriteAllBytes(first.SnapshotPath, bytes[..(bytes.Length / 2)]);
+        var cache = Cache();
+        var rebuilt = (await cache.GetAsync())!;
+        await cache.SnapshotSavedForTest;
+        Equal(Fingerprint(built), Fingerprint(rebuilt));
+        Equal(bytes.Length, new FileInfo(cache.SnapshotPath).Length);
     }
     [Fact] public async Task An_invalidate_mid_streamed_build_does_not_publish_a_stale_snapshot() {
-        Seed(); WriteTaste((1, [1, 2, 3, 4]), (3, [4, 3, 2, 1])); var cache = TasteCache();
+        Seed();
+        WriteTaste((1, [1, 2, 3, 4]), (3, [4, 3, 2, 1]));
+        var cache = TasteCache();
         cache.DuringLayerReadForTest = label => {
             if (label == "behavioural") { cache.DuringLayerReadForTest = null; Store().UpsertBatch([(1L, "h2", [0f, 0f, 0f, 1f])]); cache.Invalidate(); }
         };
-        var built = (await cache.GetAsync())!; Assert.True(built.IsMapped); Assert.False(cache.IsLoaded); Assert.False(File.Exists(cache.SnapshotPath)); var rebuilt = (await cache.GetAsync())!;
-        Assert.True(rebuilt.TryGetRow(1, out var row)); Assert.Equal(0, rebuilt.VectorAt(row)[0], 3); Assert.True(File.Exists(cache.SnapshotPath));
+        var built = (await cache.GetAsync())!;
+        True(built.IsMapped);
+        False(cache.IsLoaded);
+        False(File.Exists(cache.SnapshotPath));
+        var rebuilt = (await cache.GetAsync())!;
+        True(rebuilt.TryGetRow(1, out var row));
+        Equal(0, rebuilt.VectorAt(row)[0], 3);
+        True(File.Exists(cache.SnapshotPath));
     }
     [Fact] public async Task Escaped_and_malformed_json_arrays_parse_identically_and_preserve_vocab_order() {
         Seed();
@@ -112,12 +181,26 @@ public class VectorIndexSnapshotTests : IDisposable {
                 UPDATE series SET authors = '["GhostAuthor", broken', genres = '["Action","Drama"]' WHERE id = 2;
                 UPDATE series SET authors = '["\uD800"]', genres = $nbsp WHERE id = 3;
                 """;
-            cmd.Parameters.AddWithValue("$nbsp", "[\u00A0\"BadSpace\"]"); cmd.ExecuteNonQuery();
+            cmd.Parameters.AddWithValue("$nbsp", "[\u00A0\"BadSpace\"]");
+            cmd.ExecuteNonQuery();
         }
-        var cache = Cache(); var index = (await cache.GetAsync())!; var dirtyBytes = File.ReadAllBytes(cache.SnapshotPath); Assert.True(index.TryGetAuthorId("Oda, \"Eiichiro\"", out var oda));
-        Assert.True(index.TryGetAuthorId("Miura\\u0020Kentaro", out _)); Assert.False(index.TryGetAuthorId("Anthology", out _)); Assert.False(index.TryGetAuthorId("GhostAuthor", out _)); Assert.True(index.TryGetRow(1, out var row1));
-        Assert.Contains(oda, index.AuthorsAt(row1).ToArray()); Assert.Empty(index.GenresAt(row1).ToArray()); Assert.True(index.TryGetRow(2, out var row2)); Assert.Empty(index.AuthorsAt(row2).ToArray());
-        Assert.Equal(2, index.GenresAt(row2).Length); Assert.True(index.TryGetRow(3, out var row3)); Assert.Empty(index.AuthorsAt(row3).ToArray()); Assert.Empty(index.GenresAt(row3).ToArray()); cache.Invalidate();
+        var cache = Cache();
+        var index = (await cache.GetAsync())!;
+        var dirtyBytes = File.ReadAllBytes(cache.SnapshotPath);
+        True(index.TryGetAuthorId("Oda, \"Eiichiro\"", out var oda));
+        True(index.TryGetAuthorId("Miura\\u0020Kentaro", out _));
+        False(index.TryGetAuthorId("Anthology", out _));
+        False(index.TryGetAuthorId("GhostAuthor", out _));
+        True(index.TryGetRow(1, out var row1));
+        Contains(oda, index.AuthorsAt(row1).ToArray());
+        Empty(index.GenresAt(row1).ToArray());
+        True(index.TryGetRow(2, out var row2));
+        Empty(index.AuthorsAt(row2).ToArray());
+        Equal(2, index.GenresAt(row2).Length);
+        True(index.TryGetRow(3, out var row3));
+        Empty(index.AuthorsAt(row3).ToArray());
+        Empty(index.GenresAt(row3).ToArray());
+        cache.Invalidate();
         using (var conn = new SqliteConnection($"Data Source={DumpPath};Pooling=False")) {
             conn.Open();
             using var cmd = conn.CreateCommand();
@@ -128,13 +211,23 @@ public class VectorIndexSnapshotTests : IDisposable {
                 """;
             cmd.ExecuteNonQuery();
         }
-        File.SetLastWriteTimeUtc(DumpPath, DateTime.UtcNow.AddMinutes(2)); var cleanCache = Cache(); await cleanCache.GetAsync(); var cleanBytes = File.ReadAllBytes(cleanCache.SnapshotPath);
+        File.SetLastWriteTimeUtc(DumpPath, DateTime.UtcNow.AddMinutes(2));
+        var cleanCache = Cache();
+        await cleanCache.GetAsync();
+        var cleanBytes = File.ReadAllBytes(cleanCache.SnapshotPath);
         static byte[] PayloadAfterKey(byte[] file) { using var ms = new MemoryStream(file); using var reader = new BinaryReader(ms); _ = reader.ReadUInt64(); _ = reader.ReadString(); return file[(int)ms.Position..]; }
-        Assert.Equal(PayloadAfterKey(cleanBytes), PayloadAfterKey(dirtyBytes));
+        Equal(PayloadAfterKey(cleanBytes), PayloadAfterKey(dirtyBytes));
     }
     [Fact] public async Task Authors_and_franchises_are_mapped_in_snapshot_and_missing_franchise_table_falls_back() {
-        Seed(); var withoutFranchises = Cache(); var builtNoF = (await withoutFranchises.GetAsync())!; await withoutFranchises.SnapshotSavedForTest; var reloadedNoF = (await Cache().GetAsync())!; Assert.True(builtNoF.AuthorsMapped);
-        Assert.True(reloadedNoF.AuthorsMapped); Assert.False(builtNoF.FranchisesMapped); Assert.False(reloadedNoF.FranchisesMapped);
+        Seed();
+        var withoutFranchises = Cache();
+        var builtNoF = (await withoutFranchises.GetAsync())!;
+        await withoutFranchises.SnapshotSavedForTest;
+        var reloadedNoF = (await Cache().GetAsync())!;
+        True(builtNoF.AuthorsMapped);
+        True(reloadedNoF.AuthorsMapped);
+        False(builtNoF.FranchisesMapped);
+        False(reloadedNoF.FranchisesMapped);
         using (var conn = new SqliteConnection($"Data Source={DumpPath};Pooling=False")) {
             conn.Open();
             using var cmd = conn.CreateCommand();
@@ -144,46 +237,74 @@ public class VectorIndexSnapshotTests : IDisposable {
                 """;
             cmd.ExecuteNonQuery();
         }
-        File.SetLastWriteTimeUtc(DumpPath, DateTime.UtcNow.AddMinutes(3)); var withFranchises = Cache(); var built = (await withFranchises.GetAsync())!; await withFranchises.SnapshotSavedForTest; var reloaded = (await Cache().GetAsync())!;
-        Assert.True(built.AuthorsMapped); Assert.True(built.FranchisesMapped); Assert.True(reloaded.AuthorsMapped); Assert.True(reloaded.FranchisesMapped); Assert.True(reloaded.TryGetRow(1, out var row1));
-        Assert.True(reloaded.TryGetRow(2, out var row2)); Assert.True(reloaded.TryGetRow(3, out var row3)); Assert.True(reloaded.TryGetRow(4, out var row4)); Assert.Equal(100, reloaded.FranchiseAt(row1));
-        Assert.Equal(100, reloaded.FranchiseAt(row2)); Assert.Equal(-1, reloaded.FranchiseAt(row3)); Assert.Equal(200, reloaded.FranchiseAt(row4)); Assert.Equal(built.FranchiseAt(row1), reloaded.FranchiseAt(row1));
-        Assert.Equal(100, reloaded.SharedFranchises()[row1]);
+        File.SetLastWriteTimeUtc(DumpPath, DateTime.UtcNow.AddMinutes(3));
+        var withFranchises = Cache();
+        var built = (await withFranchises.GetAsync())!;
+        await withFranchises.SnapshotSavedForTest;
+        var reloaded = (await Cache().GetAsync())!;
+        True(built.AuthorsMapped);
+        True(built.FranchisesMapped);
+        True(reloaded.AuthorsMapped);
+        True(reloaded.FranchisesMapped);
+        True(reloaded.TryGetRow(1, out var row1));
+        True(reloaded.TryGetRow(2, out var row2));
+        True(reloaded.TryGetRow(3, out var row3));
+        True(reloaded.TryGetRow(4, out var row4));
+        Equal(100, reloaded.FranchiseAt(row1));
+        Equal(100, reloaded.FranchiseAt(row2));
+        Equal(-1, reloaded.FranchiseAt(row3));
+        Equal(200, reloaded.FranchiseAt(row4));
+        Equal(built.FranchiseAt(row1), reloaded.FranchiseAt(row1));
+        Equal(100, reloaded.SharedFranchises()[row1]);
     }
     [Theory] [InlineData(0, 5)]
     [InlineData(1, 1)]
     [InlineData(1, 0)]
     public void Corrupt_name_map_order_is_rejected(int first, int second) {
-        var path = Path.Combine(_dir, $"corrupt-namemap-{first}-{second}.bin");
+        var path = Combine(_dir, $"corrupt-namemap-{first}-{second}.bin");
         SnapshotFile.Save(path, 0x3150414D4E4B4D50, "k", writer => { Maki.Metadata.Catalogue.TextBlob.WriteFromStrings(writer, ["Alpha", "Beta"]); SnapshotFile.WriteArray<int>(writer, [first, second]); });
-        var loaded = SnapshotFile.Load(path, 0x3150414D4E4B4D50, "k", NameMap.ReadFrom); Assert.Null(loaded);
+        Null(SnapshotFile.Load(path, 0x3150414D4E4B4D50, "k", NameMap.ReadFrom));
     }
     [Fact] public async Task Tag_vocabulary_and_subtrees_round_trip_in_snapshot_and_invalidate_on_vocab_update() {
         Seed();
         Store().UpsertVocab(new Dictionary<int, TagInfo> { [1] = new("Time Loop", 10, false, "Themes", "Themes > Time Loop"), [2] = new("Time Travel", 20, false, "Themes", "Themes > Time Loop > Time Travel"), });
-        var first = Cache(); var built = (await first.GetAsync())!; await first.SnapshotSavedForTest; var reloadLogger = new RecordingLogger(); var reloaded = (await Cache(reloadLogger).GetAsync())!;
-        Assert.Contains(reloadLogger.Messages, m => m.Contains("from its snapshot")); Assert.True(reloaded.TryGetTagIds("Time Loop", out var ids)); Assert.Equal([1], ids);
-        Assert.Equal(built.TagVocabulary.Count, reloaded.TagVocabulary.Count);
+        var first = Cache();
+        var built = (await first.GetAsync())!;
+        await first.SnapshotSavedForTest;
+        var reloadLogger = new RecordingLogger<VectorIndexCache>();
+        var reloaded = (await Cache(reloadLogger).GetAsync())!;
+        Contains(reloadLogger.Messages, m => m.Contains("from its snapshot"));
+        True(reloaded.TryGetTagIds("Time Loop", out var ids));
+        Equal([1], ids);
+        Equal(built.TagVocabulary.Count, reloaded.TagVocabulary.Count);
         Store().UpsertVocab(new Dictionary<int, TagInfo> { [1] = new("Time Loop", 10, false, "Themes", "Themes > Time Loop"), [2] = new("Time Travel", 20, false, "Themes", "Themes > Time Loop > Time Travel"), });
-        var noopLogger = new RecordingLogger(); _ = (await Cache(noopLogger).GetAsync())!; Assert.Contains(noopLogger.Messages, m => m.Contains("from its snapshot"));
+        var noopLogger = new RecordingLogger<VectorIndexCache>();
+        _ = (await Cache(noopLogger).GetAsync())!;
+        Contains(noopLogger.Messages, m => m.Contains("from its snapshot"));
         Store().UpsertVocab(new Dictionary<int, TagInfo> { [3] = new("Cooking", 5, false, "Activities", "Activities > Cooking"), });
-        var rebuildLogger = new RecordingLogger(); var rebuilt = (await Cache(rebuildLogger).GetAsync())!; Assert.Contains(rebuildLogger.Messages, m => m.StartsWith("Built the search vector index"));
-        Assert.True(rebuilt.TryGetTagIds("Cooking", out var cookingIds)); Assert.Equal([3], cookingIds);
+        var rebuildLogger = new RecordingLogger<VectorIndexCache>();
+        var rebuilt = (await Cache(rebuildLogger).GetAsync())!;
+        Contains(rebuildLogger.Messages, m => m.StartsWith("Built the search vector index"));
+        True(rebuilt.TryGetTagIds("Cooking", out var cookingIds));
+        Equal([3], cookingIds);
     }
     [Fact] public async Task Malformed_tag_vocabulary_counts_in_snapshot_are_rejected_without_allocating() {
         Seed();
         Store().UpsertVocab(new Dictionary<int, TagInfo> { [1] = new("Time Loop", 10, false, "Themes", "Themes > Time Loop"), });
-        var first = Cache(); _ = (await first.GetAsync())!; await first.SnapshotSavedForTest; var original = File.ReadAllBytes(first.SnapshotPath); var nameBytes = System.Text.Encoding.UTF8.GetBytes("Time Loop");
-        var namePos = original.AsSpan().IndexOf(nameBytes); Assert.True(namePos > 5); var countPos = namePos - 1 - sizeof(int); BitConverter.GetBytes(100_000_000).CopyTo(original, countPos);
-        var corruptPath = Path.Combine(_dir, "corrupt-vocab.vecindex"); File.WriteAllBytes(corruptPath, original);
+        var first = Cache();
+        _ = (await first.GetAsync())!;
+        await first.SnapshotSavedForTest;
+        var original = File.ReadAllBytes(first.SnapshotPath);
+        var nameBytes = UTF8.GetBytes("Time Loop");
+        var namePos = original.AsSpan().IndexOf(nameBytes);
+        True(namePos > 5);
+        var countPos = namePos - 1 - sizeof(int);
+        BitConverter.GetBytes(100_000_000).CopyTo(original, countPos);
+        var corruptPath = Combine(_dir, "corrupt-vocab.vecindex");
+        File.WriteAllBytes(corruptPath, original);
         using var ms = new MemoryStream(original);
         using var reader = new BinaryReader(ms);
-        _ = reader.ReadUInt64(); var key = reader.ReadString(); Assert.Null(VectorIndexSnapshot.TryRead(corruptPath, key));
-    }
-    private sealed class RecordingLogger : ILogger<VectorIndexCache> {
-        public ConcurrentQueue<string> Messages { get; } = new();
-        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
-        public bool IsEnabled(LogLevel logLevel) => true;
-        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) => Messages.Enqueue(formatter(state, exception));
+        _ = reader.ReadUInt64();
+        Null(VectorIndexSnapshot.TryRead(corruptPath, reader.ReadString()));
     }
 }

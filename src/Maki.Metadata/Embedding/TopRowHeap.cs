@@ -2,8 +2,8 @@ namespace Maki.Metadata.Embedding;
 
 internal sealed class TopRowHeap<T>(int capacity)
     where T : struct, IComparable<T> {
-    private readonly (T Score, int Row)[] _items = capacity > 0 ? new (T, int)[capacity] : [];
-    private int _count;
+    readonly (T Score, int Row)[] _items = capacity > 0 ? new (T, int)[capacity] : [];
+    int _count;
     public int Count => _count;
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void Offer(T score, int row) {
@@ -53,18 +53,18 @@ internal sealed class TopRowHeap<T>(int capacity)
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static bool IsStronger((T Score, int Row) a, (T Score, int Row) b) {
+    static bool IsStronger((T Score, int Row) a, (T Score, int Row) b) {
         var cmp = a.Score.CompareTo(b.Score);
         return cmp != 0 ? cmp > 0 : a.Row < b.Row;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static bool IsWeaker((T Score, int Row) a, (T Score, int Row) b) {
+    static bool IsWeaker((T Score, int Row) a, (T Score, int Row) b) {
         var cmp = a.Score.CompareTo(b.Score);
         return cmp != 0 ? cmp < 0 : a.Row > b.Row;
     }
 
-    private void SiftUp(int index) {
+    void SiftUp(int index) {
         var item = _items[index];
         while (index > 0) {
             var parent = (index - 1) >> 1;
@@ -75,7 +75,7 @@ internal sealed class TopRowHeap<T>(int capacity)
         _items[index] = item;
     }
 
-    private void SiftDown(int index) {
+    void SiftDown(int index) {
         var item = _items[index];
         var half = _count >> 1;
         while (index < half) {

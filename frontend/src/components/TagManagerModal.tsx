@@ -1,8 +1,10 @@
+import { onVal } from '@/lib/events'
+import { SubtleIcon } from '@/components/ui/Text'
 import { useState } from 'react'
 import { ActionIcon, Badge, Button, ColorSwatch, Group, Popover, Stack, TextInput } from '@mantine/core'
-import { IconCheck, IconPencil, IconPlus, IconTrash, IconX } from '../lib/icons'
+import { IconCheck, IconPencil, IconPlus, IconTrash, IconX } from '@/lib/icons'
 import { Trans, Plural, useLingui } from '@lingui/react/macro'
-import { useCreateTag, useDeleteTag, useTags, useUpdateTag } from '../api/hooks'
+import { useCreateTag, useDeleteTag, useTags, useUpdateTag } from '@/api/hooks'
 import { ConfirmDialog } from './ui/ConfirmDialog'
 import { EmptyState } from './ui/EmptyState'
 import { ListState, SkeletonRows } from './ui/ListState'
@@ -39,10 +41,10 @@ export function TagManagerModal({ opened, onClose }: { opened: boolean; onClose:
       <Stack gap="sm">
         <Group gap="xs">
           <TextInput
-            aria-label={t`New tag…`} placeholder={t`New tag…`} value={newLabel} onChange={(e) => setNewLabel(e.currentTarget.value)}
+            aria-label={t`New tag…`} placeholder={t`New tag…`} value={newLabel} onChange={onVal(setNewLabel)}
             onKeyDown={(e) => e.key === 'Enter' && create()} style={{ flex: 1 }}
           />
-          <Button leftSection={<IconPlus size={16} />} onClick={create} loading={createTag.isPending} disabled={!newLabel.trim()}><Trans>Add</Trans></Button>
+          <Button leftSection={<IconPlus />} onClick={create} loading={createTag.isPending} disabled={!newLabel.trim()}><Trans>Add</Trans></Button>
         </Group>
         <ListState
           query={tagsQuery} skeleton={<SkeletonRows rows={4} height={28} gap={12} />} errorTitle={t`Couldn't load your tags`}
@@ -56,15 +58,15 @@ export function TagManagerModal({ opened, onClose }: { opened: boolean; onClose:
                   {editingId === id ? (
                     <>
                       <TextInput
-                        aria-label={t`Rename ${label}`} data-mantine-stop-propagation="true" value={editLabel} onChange={(e) => setEditLabel(e.currentTarget.value)}
+                        aria-label={t`Rename ${label}`} data-mantine-stop-propagation="true" value={editLabel} onChange={onVal(setEditLabel)}
                         onKeyDown={(e) => {
                           if (e.key === 'Enter') saveLabel(id)
                           else if (e.key === 'Escape') { e.stopPropagation(); setEditingId(null) }
                         }}
                         size="xs" style={{ flex: 1 }} autoFocus
                       />
-                      <ActionIcon variant="subtle" color="var(--ok)" onClick={() => saveLabel(id)} aria-label={t`Save`}><IconCheck size={16} /></ActionIcon>
-                      <ActionIcon variant="subtle" color="var(--neutral)" onClick={() => setEditingId(null)} aria-label={t`Cancel`}><IconX size={16} /></ActionIcon>
+                      <ActionIcon variant="subtle" color="var(--ok)" onClick={() => saveLabel(id)} aria-label={t`Save`}><IconCheck /></ActionIcon>
+                      <SubtleIcon onClick={() => setEditingId(null)} aria-label={t`Cancel`}><IconX /></SubtleIcon>
                     </>
                   ) : (
                     <>
@@ -95,13 +97,13 @@ export function TagManagerModal({ opened, onClose }: { opened: boolean; onClose:
                       <span className="tag-manager-count tnum"><Plural value={seriesCount} one="# series" other="# series" /></span>
                       <Group gap={2} wrap="nowrap" className="tag-manager-actions">
                         <ActionIcon variant="subtle" color="var(--ink-3)" onClick={() => { setEditingId(id); setEditLabel(label) }} aria-label={t`Rename ${label}`}>
-                          <IconPencil size={16} />
+                          <IconPencil />
                         </ActionIcon>
                         <ActionIcon
                           variant="subtle" color="var(--danger)" className="tag-manager-delete"
                           onClick={() => setDeleting({ id, label, seriesCount })} aria-label={t`Delete ${label}`}
                         >
-                          <IconTrash size={16} />
+                          <IconTrash />
                         </ActionIcon>
                       </Group>
                     </>

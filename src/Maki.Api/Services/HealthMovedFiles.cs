@@ -7,16 +7,16 @@ public static class HealthMovedFiles {
     public const string NameOnly = "nameOnly";
     public static bool Strong(string evidence) => evidence is Identical or SamePages or Likely;
     public sealed record Found(int MissingId, int TargetId, string TargetVersion, string TargetPath, long TargetSize, int TargetPages, string Evidence);
-    private static readonly StringComparer NameComparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
-    private static int Rank(string evidence) => evidence switch { Identical => 0, SamePages => 1, Likely => 2, _ => 3 };
-    private static string FileName(string relativePath) => Path.GetFileName(relativePath.Replace('\\', '/'));
+    static readonly StringComparer NameComparer = OperatingSystem.IsWindows() ? OrdIgnoreCase : Ord;
+    static int Rank(string evidence) => evidence switch { Identical => 0, SamePages => 1, Likely => 2, _ => 3 };
+    static string FileName(string relativePath) => Path.GetFileName(relativePath.Replace('\\', '/'));
     public static async Task<Dictionary<int, Found>> FindAsync(MakiDbContext db, IReadOnlyCollection<int> missingIds, CancellationToken ct, ISet<int>? ambiguous = null) {
         var asking = await db.HealthFiles.AsNoTracking()
             .Where(f => missingIds.Contains(f.Id) && !f.Removed && f.Size < 0 && f.ChapterFileId != null)
             .Select(f => new { f.RootFolderId, f.RelativePath }).ToListAsync(ct);
         if (asking.Count == 0) return [];
         var rootIds = asking.Select(a => a.RootFolderId).Distinct().ToList();
-        // Only a record with the same file name can compete for a candidate.
+
         var askedNames = asking.Select(a => FileName(a.RelativePath)).ToHashSet(NameComparer);
         var missing = (await db.HealthFiles.AsNoTracking()
                 .Where(f => rootIds.Contains(f.RootFolderId) && !f.Removed && f.Size < 0 && f.ChapterFileId != null)
@@ -36,7 +36,7 @@ public static class HealthMovedFiles {
             .ToList();
         if (candidates.Count == 0) return [];
         var candidatesByName = candidates.ToLookup(c => FileName(c.RelativePath), NameComparer);
-        // A path a chapter file already names belongs to that record, whatever its inventory row says.
+
         var claimed = (await db.ChapterFiles.AsNoTracking()
                 .Join(db.Series, f => f.SeriesId, s => s.Id, (f, s) => new { s.RootFolderId, f.RelativePath })
                 .Where(x => rootIds.Contains(x.RootFolderId))
@@ -60,15 +60,15 @@ public static class HealthMovedFiles {
         var oldPages = (await db.HealthAnalyses.AsNoTracking().Where(a => allOld.Contains(a.ContentHash))
                 .Select(a => new { a.ContentHash, a.AnalysisJson }).ToListAsync(ct))
             .GroupBy(a => a.ContentHash).ToDictionary(g => g.Key, g => Pages(g.First().AnalysisJson));
-        var best = new Dictionary<int, Found>();
-        var unsettled = new HashSet<int>();
+        Dictionary<int, Found> best = [];
+        HashSet<int> unsettled = [];
         foreach (var m in missing) {
             if (!records.TryGetValue(m.ChapterFileId, out var record)) continue;
             var name = FileName(m.RelativePath);
-            var options = new List<Found>();
+            List<Found> options = [];
             foreach (var c in candidatesByName[name].Where(c => c.RootFolderId == m.RootFolderId)) {
                 if (claimed.Contains((c.RootFolderId, LibraryPaths.ComparisonKey(c.RelativePath)))) continue;
-                // Inside another series' folder it belongs to that series, however alike the names.
+
                 if (OwnerOf(c.RootFolderId, c.RelativePath) is { } owner && owner != record.SeriesId) continue;
                 var pages = candidatePages.GetValueOrDefault(c.Id) ?? [];
                 var hashes = oldHashes[m.Id].ToList();
@@ -77,7 +77,7 @@ public static class HealthMovedFiles {
                     : pages.Count > 0 && pages.All(p => p.RawHash != null) && hashes.Any(h =>
                         oldPages.GetValueOrDefault(h) is { Count: > 0 } old && old.Select(p => p.RawHash).SequenceEqual(pages.Select(p => p.RawHash))) ? SamePages
                     : pages.Count > 0 && record.Size > 0 && (record.PageCount == null || record.PageCount == pages.Count)
-                        && Math.Abs(c.Size - record.Size) <= Math.Max(64 * 1024, record.Size / 50) ? Likely
+                        && Abs(c.Size - record.Size) <= Max(64 * 1024, record.Size / 50) ? Likely
                     : NameOnly;
                 options.Add(new(m.Id, c.Id, c.Version, c.RelativePath, c.Size, pages.Count, evidence));
             }
@@ -87,7 +87,7 @@ public static class HealthMovedFiles {
             if (leaders.Count == 1) best[m.Id] = leaders[0];
             else unsettled.Add(m.Id);
         }
-        // One file can only be the new home of one record.
+
         foreach (var target in best.Values.GroupBy(f => f.TargetId).Where(g => g.Count() > 1).SelectMany(g => g).ToList()) {
             unsettled.Add(target.MissingId);
             best.Remove(target.MissingId);
@@ -97,7 +97,7 @@ public static class HealthMovedFiles {
         return best.Where(b => asked.Contains(b.Key)).ToDictionary();
     }
 
-    private static List<PageFingerprint> Pages(string analysisJson) {
+    static List<PageFingerprint> Pages(string analysisJson) {
         try { return JsonSerializer.Deserialize<ArchiveAnalysis>(analysisJson, HealthScanService.Json)?.Pages ?? []; } catch (JsonException) { return []; }
     }
 }

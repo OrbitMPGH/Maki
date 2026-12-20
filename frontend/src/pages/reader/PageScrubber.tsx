@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useElementSize } from '@mantine/hooks'
 import { useLingui } from '@lingui/react/macro'
-import { reduceMotion } from '../../lib/a11yPrefs'
-import { DUR, pacedMs } from '../../lib/motion'
+import { reduceMotion } from '@/lib/a11yPrefs'
+import { DUR, pacedMs } from '@/lib/motion'
 import { useLinger } from './useLinger'
 
 const MIN_SEGMENT_WITH_GAP = 6

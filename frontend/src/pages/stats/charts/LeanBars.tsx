@@ -1,6 +1,6 @@
 import { Fragment } from 'react'
 import { useLingui } from '@lingui/react/macro'
-import type { GenreLeanDto } from '../../../api/stats'
+import type { GenreLeanDto } from '@/api/stats'
 import { useNameLabel, GENRE_LABELS } from '../labels'
 
 export function LeanBars({ items, max = 8 }: { items: GenreLeanDto[]; max?: number }) {

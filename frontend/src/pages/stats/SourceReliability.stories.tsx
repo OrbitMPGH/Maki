@@ -1,7 +1,6 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { sourceReliability, sourceUsage } from '../../../.storybook/mocks/insights'
-import { noRole, seeRoles, seeText, textPlay } from '../../../.storybook/storyHelpers'
-import { Panel } from '../../components/ui/Panel'
+import { sourceReliability, sourceUsage } from '@sb/mocks/insights'
+import { noRole, seeRoles, seeText, textPlay, type Meta, type StoryObj } from '@sb/storyHelpers'
+import { Panel } from '@/components/ui/Panel'
 import { SourceReliability } from './SourceReliability'
 
 const meta = {

@@ -36,7 +36,7 @@ public sealed record ImportBuiltFile(
         try {
             using var zip = ZipFile.OpenRead(cbzPath);
             var pages = zip.Entries.Where(e => e.Name.Length > 0 && CbzReader.IsImage(e.FullName))
-                .OrderBy(e => e.FullName, StringComparer.Ordinal)
+                .OrderBy(e => e.FullName, Ord)
                 .Select(e => $"{e.FullName}\t{e.Crc32:x8}\t{e.Length}");
             return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\n', pages))));
         } catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException) { return null; }
@@ -60,7 +60,7 @@ public sealed class ImportOperations {
     public int? PreviousArchivedByUserId { get; set; }
     public int? ChapterIdFloor { get; set; }
     public int? ChapterIdCeiling { get; set; }
-    internal static async Task SetChapterIdCeilingAsync(Maki.Data.MakiDbContext db, int seriesId, CancellationToken ct) {
+    internal static async Task SetChapterIdCeilingAsync(MakiDbContext db, int seriesId, CancellationToken ct) {
         var rows = await db.ImportBatchFolders.Where(r => r.SeriesId == seriesId && r.UndoneAt == null && !r.CreatedSeries).ToListAsync(ct);
         int? ceiling = null;
         foreach (var row in rows) {
@@ -72,10 +72,10 @@ public sealed class ImportOperations {
         }
     }
 
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull, };
+    static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull, };
     public string Serialize() => JsonSerializer.Serialize(this, Json);
     public static ImportOperations Parse(string? json) {
-        if (string.IsNullOrWhiteSpace(json)) return new ImportOperations();
+        if (Blank(json)) return new ImportOperations();
         try { return JsonSerializer.Deserialize<ImportOperations>(json, Json) ?? new ImportOperations(); } catch (JsonException) { return new ImportOperations(); }
     }
 }

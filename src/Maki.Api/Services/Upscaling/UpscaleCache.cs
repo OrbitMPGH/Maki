@@ -1,28 +1,28 @@
 namespace Maki.Api.Services.Upscaling;
 
 public sealed partial class UpscaleCache(AppPaths paths, IAppSettings settings, ILogger<UpscaleCache> logger) {
-    private static readonly TimeSpan TmpGrace = TimeSpan.FromHours(1);
-    private static readonly string[] Extensions = ["webp", "jxl", "jpg"];
-    private readonly Lock _gate = new();
-    private readonly Dictionary<string, Entry> _index = new(StringComparer.Ordinal);
-    private HashSet<string> _held = new(StringComparer.Ordinal);
-    private readonly SemaphoreSlim _trim = new(1, 1);
-    private long _bytes;
-    private Task? _seeding;
-    // Bump with FileName() regex and frontend ENHANCE_GENERATION when output changes.
+    static readonly TimeSpan TmpGrace = Hours(1);
+    static readonly string[] Extensions = ["webp", "jxl", "jpg"];
+    readonly Lock _gate = new();
+    readonly Dictionary<string, Entry> _index = new(Ord);
+    HashSet<string> _held = new(Ord);
+    readonly SemaphoreSlim _trim = new(1, 1);
+    long _bytes;
+    Task? _seeding;
+
     internal const string Generation = "g8";
     [GeneratedRegex(@"^(\d+)-(\d+)(?:-w[0-9a-f]+)?-(\d+)\.([a-z0-9-]+)\.g8\.(webp|jxl|jpg)$")]
     internal static partial Regex FileName();
     public string Root { get; } = Path.GetFullPath(Path.Combine(paths.CacheDir, "upscale"));
     internal long? CapBytesOverride { get; set; }
-    internal Func<bool> JpegXlReadable { get; set; } = () => Maki.Core.Images.JpegXl.IsAvailable;
+    internal Func<bool> JpegXlReadable { get; set; } = () => JpegXl.IsAvailable;
     public string PathFor(UpscaleWorkKey key, string extension) => $"{Stem(key)}.{extension}";
-    private string Stem(UpscaleWorkKey key) => Path.Combine(
-        Root, key.ChapterFileId.ToString(CultureInfo.InvariantCulture),
+    string Stem(UpscaleWorkKey key) => Path.Combine(
+        Root, key.ChapterFileId.ToString(Inv),
         $"{key.ArchiveVersion}{key.Marks}-{key.AbsIndex.ToString(CultureInfo.InvariantCulture)}.{key.Model}.{Generation}");
-    private bool IsHeld(string path) => _held.Contains(path[..path.LastIndexOf('.')]);
+    bool IsHeld(string path) => _held.Contains(path[..path.LastIndexOf('.')]);
     public void Hold(IEnumerable<UpscaleWorkKey> keys) {
-        var held = keys.Select(Stem).ToHashSet(StringComparer.Ordinal);
+        var held = keys.Select(Stem).ToHashSet(Ord);
         lock (_gate) _held = held;
     }
 
@@ -49,7 +49,7 @@ public sealed partial class UpscaleCache(AppPaths paths, IAppSettings settings, 
         ".jxl" => "image/jxl",
         _ => "image/jpeg"
     };
-    public static bool IsJpegXl(string path) => path.EndsWith(".jxl", StringComparison.OrdinalIgnoreCase);
+    public static bool IsJpegXl(string path) => path.EndsWith(".jxl", OrdinalIgnoreCase);
     public Task EnsureSeededAsync() { lock (_gate) return _seeding ??= Task.Run(Seed); }
     public string? TryGet(UpscaleWorkKey key) {
         foreach (var ext in Extensions) {
@@ -73,14 +73,14 @@ public sealed partial class UpscaleCache(AppPaths paths, IAppSettings settings, 
         try {
             await File.WriteAllBytesAsync(tmp, bytes, ct);
             try { File.Move(tmp, path, overwrite: true); } catch (Exception moveError) when (moveError is IOException or UnauthorizedAccessException && File.Exists(path)) {
-                // File currently open on Windows; duplicate upscale produces identical bytes.
+
                 File.Delete(tmp);
             }
         } catch { TryDeleteFile(tmp); throw; }
         var length = new FileInfo(path).Length;
         lock (_gate) {
             if (_index.Remove(path, out var previous)) _bytes -= previous.Bytes;
-            _index[path] = new Entry(length, DateTime.UtcNow);
+            _index[path] = new Entry(length, UtcNow);
             _bytes += length;
         }
         await TrimAsync(path, ct);
@@ -102,7 +102,7 @@ public sealed partial class UpscaleCache(AppPaths paths, IAppSettings settings, 
         await EnsureSeededAsync();
         foreach (var id in chapterFileIds) {
             if (ct.IsCancellationRequested) return;
-            var dir = Path.Combine(Root, id.ToString(CultureInfo.InvariantCulture));
+            var dir = Path.Combine(Root, id.ToString(Inv));
             if (Directory.Exists(dir)) ClearDir(dir);
         }
     }
@@ -115,12 +115,12 @@ public sealed partial class UpscaleCache(AppPaths paths, IAppSettings settings, 
             if (ct.IsCancellationRequested) return;
             try {
                 var name = Path.GetFileName(dir);
-                if (!int.TryParse(name, NumberStyles.None, CultureInfo.InvariantCulture, out var fileId)
+                if (!int.TryParse(name, NumberStyles.None, Inv, out var fileId)
                     || !sizeByFileId.TryGetValue(fileId, out var size)) {
                     ClearDir(dir);
                     continue;
                 }
-                PruneDir(dir, size.ToString(CultureInfo.InvariantCulture));
+                PruneDir(dir, size.ToString(Inv));
             } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
                 logger.LogDebug(ex, "Could not clean upscale cache dir {Dir}", dir);
             }
@@ -128,7 +128,7 @@ public sealed partial class UpscaleCache(AppPaths paths, IAppSettings settings, 
         await EnforceCapAsync(ct);
     }
 
-    private void PruneDir(string dir, string currentSize) {
+    void PruneDir(string dir, string currentSize) {
         var files = new List<(string Path, bool Sized, long Stamp)>();
         foreach (var file in Directory.GetFiles(dir)) {
             var match = FileName().Match(Path.GetFileName(file));
@@ -137,14 +137,14 @@ public sealed partial class UpscaleCache(AppPaths paths, IAppSettings settings, 
                 continue;
             }
             files.Add((file, match.Groups[1].Value == currentSize,
-                long.TryParse(match.Groups[2].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var stamp) ? stamp : -1));
+                long.TryParse(match.Groups[2].Value, NumberStyles.None, Inv, out var stamp) ? stamp : -1));
         }
         var newest = files.Where(f => f.Sized).Select(f => f.Stamp).DefaultIfEmpty(-1).Max();
         foreach (var (path, sized, stamp) in files)
             if (!sized || stamp != newest) DeleteAndForget(path);
     }
 
-    private void ClearDir(string dir, Func<string, bool>? matches = null) {
+    void ClearDir(string dir, Func<string, bool>? matches = null) {
         try {
             foreach (var file in Directory.GetFiles(dir))
                 if (!IsFreshTmp(file) && (matches is null || matches(Path.GetFileName(file)))) DeleteAndForget(file);
@@ -154,9 +154,9 @@ public sealed partial class UpscaleCache(AppPaths paths, IAppSettings settings, 
         }
     }
 
-    private static bool IsFreshTmp(string file) =>
-        file.EndsWith(".tmp", StringComparison.Ordinal) && File.GetLastWriteTimeUtc(file) > DateTime.UtcNow - TmpGrace;
-    private async Task TrimAsync(string? keep, CancellationToken ct) {
+    static bool IsFreshTmp(string file) =>
+        file.EndsWith(".tmp", Ordinal) && File.GetLastWriteTimeUtc(file) > UtcNow - TmpGrace;
+    async Task TrimAsync(string? keep, CancellationToken ct) {
         var cap = CapBytesOverride ?? (await UpscaleOptions.LoadAsync(settings, ct)).CacheMb * 1024L * 1024L;
         await _trim.WaitAsync(ct);
         try {
@@ -174,7 +174,7 @@ public sealed partial class UpscaleCache(AppPaths paths, IAppSettings settings, 
         } finally { _trim.Release(); }
     }
 
-    private void DeleteWhere(Func<string, bool> matches, CancellationToken ct) {
+    void DeleteWhere(Func<string, bool> matches, CancellationToken ct) {
         if (!Directory.Exists(Root)) return;
         foreach (var dir in Directory.GetDirectories(Root)) {
             if (ct.IsCancellationRequested) return;
@@ -182,7 +182,7 @@ public sealed partial class UpscaleCache(AppPaths paths, IAppSettings settings, 
         }
     }
 
-    private void Seed() {
+    void Seed() {
         try {
             if (!Directory.Exists(Root)) return;
             foreach (var file in new DirectoryInfo(Root).EnumerateFiles("*", SearchOption.AllDirectories)) {
@@ -195,27 +195,27 @@ public sealed partial class UpscaleCache(AppPaths paths, IAppSettings settings, 
         }
     }
 
-    private void Touch(string path) {
+    void Touch(string path) {
         lock (_gate)
-            if (_index.TryGetValue(path, out var entry)) { _index[path] = entry with { LastAccessUtc = DateTime.UtcNow }; return; }
+            if (_index.TryGetValue(path, out var entry)) { _index[path] = entry with { LastAccessUtc = UtcNow }; return; }
         try {
             var length = new FileInfo(path).Length;
             lock (_gate)
-                if (_index.TryAdd(path, new Entry(length, DateTime.UtcNow))) _bytes += length;
+                if (_index.TryAdd(path, new Entry(length, UtcNow))) _bytes += length;
         } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
-    private void Forget(string path) {
+    void Forget(string path) {
         lock (_gate) if (_index.Remove(path, out var entry)) _bytes -= entry.Bytes;
     }
 
-    private void DeleteAndForget(string path) { if (TryDeleteFile(path)) Forget(path); }
-    private bool TryDeleteFile(string path) {
+    void DeleteAndForget(string path) { if (TryDeleteFile(path)) Forget(path); }
+    bool TryDeleteFile(string path) {
         try { File.Delete(path); return true; } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
             logger.LogDebug(ex, "Could not delete {Path}", path);
             return false;
         }
     }
 
-    private readonly record struct Entry(long Bytes, DateTime LastAccessUtc);
+    readonly record struct Entry(long Bytes, DateTime LastAccessUtc);
 }

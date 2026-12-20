@@ -1,5 +1,5 @@
 import { http, HttpResponse } from 'msw'
-import type { SeriesRequest } from '../../../src/api/requests'
+import type { SeriesRequest } from '@/api/requests'
 import { api, cover, daysAgo, emptyApi, hoursAgo } from '../api'
 
 const req = (id: number, over: Partial<SeriesRequest>): SeriesRequest => ({

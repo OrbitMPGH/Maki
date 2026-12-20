@@ -1,18 +1,18 @@
 import { queryOptions, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
-import type { ReaderPrefs } from '../pages/reader/prefs'
+import type { ReaderPrefs } from '@/pages/reader/prefs'
 import type { QualityTierName } from './upgrades'
 import { t } from '@lingui/core/macro'
-import { getConnectivity } from '../lib/connectivity'
-import { avifParam, avifSupport, avifSupportNow, type AvifSupport } from '../lib/avifSupport'
-import { jpegXlSupported, jpegXlSupportedNow } from '../lib/enhance/jpegXl'
-import { randomUUID } from '../lib/uuid'
-import { OFFLINE_HEADER } from '../pwa/contract'
-import { queueOfflineWrite } from '../pwa/progressQueue'
+import { getConnectivity } from '@/lib/connectivity'
+import { avifParam, avifSupport, avifSupportNow, type AvifSupport } from '@/lib/avifSupport'
+import { jpegXlSupported, jpegXlSupportedNow } from '@/lib/enhance/jpegXl'
+import { randomUUID } from '@/lib/uuid'
+import { OFFLINE_HEADER } from '@/pwa/contract'
+import { queueOfflineWrite } from '@/pwa/progressQueue'
 import { api, ApiError, apiDelete, apiPost, apiPut, apiRootNow, apiWithOrigin, authHeaders, getInitialize, takePreload, trackedFetch } from './client'
 import { optimistic } from './optimistic'
-import { invalidateAll, useApiMutation, useApiQuery, useOptimisticMutation } from './queryHelpers'
-import { whenIdle } from '../lib/routePreload'
+import { invalidateAll, useApiMutation, useApiQuery, useOptimisticMutation, qHook } from './queryHelpers'
+import { whenIdle } from '@/lib/routePreload'
 
 export interface ReaderManifest {
   chapterId: number; seriesId: number; seriesTitle: string; label: string; number: number | null; pageCount: number;
@@ -157,7 +157,7 @@ export async function prefetchReaderCredits(qc: QueryClient, chapterId: number):
   }
 }
 export const READER_USED_KEY = ['reader-used']
-export const useReaderUsed = () => useApiQuery<{ used: boolean; kavita?: boolean }>(READER_USED_KEY, '/reader/used', { staleTime: 60_000 })
+export const useReaderUsed = qHook<{ used: boolean; kavita?: boolean }>(READER_USED_KEY, '/reader/used', { staleTime: 60_000 })
 
 export function useReadTracking(): boolean { const { data: readerUsed } = useReaderUsed(); return Boolean(readerUsed?.kavita) || Boolean(readerUsed?.used) }
 const validId = (id: number) => Number.isFinite(id) && id > 0
@@ -260,7 +260,7 @@ export function useKavitaReadImport() {
   const query = useApiQuery<KavitaImportStatus>(['reader-kavita-import'], '/reader/import/kavita', { refetchInterval: polling ? 1500 : false })
   useEffect(() => { setPolling(query.data?.running ?? false) }, [query.data?.running])
   const qc = useQueryClient()
-  const start = useApiMutation(() => apiPost('/reader/import/kavita'), { invalidate: [['reader-kavita-import']], onSuccess: () => setPolling(true) })
+  const start = useApiMutation(() => apiPost('/reader/import/kavita'), { invalidate: 'reader-kavita-import', onSuccess: () => setPolling(true) })
   const finishedAt = query.data ? (query.data.finishedAt ?? null) : undefined
   const seenFinishedAt = useRef<string | null | undefined>(undefined)
   useEffect(() => {

@@ -1,8 +1,8 @@
 namespace Maki.Core.Notifications;
 
 public class PushoverNotificationProvider(IHttpClientFactory httpClientFactory, INotificationCoverStore? covers = null) : INotificationProvider {
-    private const string Endpoint = "https://api.pushover.net/1/messages.json";
-    private const int MessageLimit = 1024, TitleLimit = 250, UrlLimit = 512, UrlTitleLimit = 100, EmergencyPriority = 2;
+    const string Endpoint = "https://api.pushover.net/1/messages.json";
+    const int MessageLimit = 1024, TitleLimit = 250, UrlLimit = 512, UrlTitleLimit = 100, EmergencyPriority = 2;
     public NotificationType Type => NotificationType.Pushover;
     public NotificationProviderDescriptor Descriptor { get; } = new(
         NotificationType.Pushover,
@@ -24,7 +24,7 @@ public class PushoverNotificationProvider(IHttpClientFactory httpClientFactory, 
         if (fields["device"] is { } device) form.Add(new StringContent(device), "device");
         if (NotificationHttp.AbsoluteUrl(message, UrlLimit) is { } url) {
             form.Add(new StringContent(url), "url");
-            if (!string.IsNullOrWhiteSpace(message.SeriesTitle))
+            if (!Blank(message.SeriesTitle))
                 form.Add(new StringContent(NotificationHttp.Truncate(message.SeriesTitle, UrlTitleLimit)), "url_title");
         }
         if (NotificationPoster.Read(covers, message) is { } poster) NotificationHttp.AddPoster(form, poster, "attachment");

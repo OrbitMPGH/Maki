@@ -1,9 +1,7 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor } from 'storybook/test'
-import type { SeriesReviews } from '../../api/hooks'
-import { getFail, getHang, getJson } from '../../../.storybook/mocks/api'
-import { discoverPage, quickTakes, reviews, seriesReviews } from '../../../.storybook/mocks/discover'
-import { seeRole, seeRoles, seeText, textPlay, withMaxWidth } from '../../../.storybook/storyHelpers'
+import type { SeriesReviews } from '@/api/hooks'
+import { getFail, getHang, getJson } from '@sb/mocks/api'
+import { discoverPage, quickTakes, reviews, seriesReviews } from '@sb/mocks/discover'
+import { mswStory, goneText, roleCount, seeRole, seeRoles, seeText, textPlay, withMaxWidth, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { DiscoverReviews, ReviewList } from './DiscoverReviews'
 
 const meta = {
@@ -16,11 +14,11 @@ const serve = (body: SeriesReviews) => discoverPage(getJson('/recommendations/re
 export const Default: Story = {
   play: async ({ canvas }) => {
     await seeText(canvas, 'quietpageturner', 'A slow burn that earns its ending', 'Quick takes')
-    for (const src of ['From AniList', 'From MyAnimeList', 'From Kitsu']) await waitFor(() => expect(canvas.getAllByRole('img', { name: src })).toHaveLength(2))
+    for (const src of ['From AniList', 'From MyAnimeList', 'From Kitsu']) await roleCount(canvas, 'img', src, 2)
     await seeRoles(canvas, 'img', '214 readers found this helpful', '1 reader found this helpful')
   },
 }
-export const Loading: Story = { parameters: { msw: discoverPage(getHang('/recommendations/reviews/:id')) } }
+export const Loading = mswStory(discoverPage(getHang('/recommendations/reviews/:id')))
 export const OneSiteDidNotAnswer: Story = {
   parameters: { msw: serve({ reviews: reviews.filter((r) => r.source === 'anilist'), quickTakes, unavailable: ['myanimelist'] }) }, play: textPlay(/MyAnimeList didn't respond/, 'lanternlit'),
 }
@@ -32,7 +30,7 @@ export const RequestFailed: Story = {
   play: async ({ canvas }) => { await seeText(canvas, "Couldn't load reviews"); await seeRole(canvas, 'button', 'Retry') },
 }
 export const NoReviews: Story = {
-  parameters: { msw: serve({ reviews: [], quickTakes: [], unavailable: [] }) }, play: async ({ canvas }) => { await waitFor(() => expect(canvas.queryByText('Reviews')).toBeNull()) },
+  parameters: { msw: serve({ reviews: [], quickTakes: [], unavailable: [] }) }, play: async ({ canvas }) => { await goneText(canvas, 'Reviews') },
 }
 export const OnlyQuickTakes: Story = { parameters: { msw: serve({ reviews: [], quickTakes, unavailable: [] }) }, play: textPlay('Comfort reading with teeth.') }
 export const NoIds: Story = { args: { ids: { malId: null, aniListId: null, kitsuId: null } } }

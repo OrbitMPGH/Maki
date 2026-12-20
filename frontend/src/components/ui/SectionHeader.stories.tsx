@@ -1,9 +1,7 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
 import { Anchor } from '@mantine/core'
 import { Link } from 'react-router-dom'
-import { expect } from 'storybook/test'
-import { seeText } from '../../../.storybook/storyHelpers'
-import { IconBook, IconCompass } from '../../lib/icons'
+import { expect, seeText, type Meta, type StoryObj } from '@sb/storyHelpers'
+import { IconBook, IconCompass } from '@/lib/icons'
 import { SectionHeader } from './SectionHeader'
 
 const meta = { component: SectionHeader, tags: ['ai-generated'], args: { icon: IconBook, title: 'Continue reading' } } satisfies Meta<typeof SectionHeader>

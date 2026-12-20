@@ -1,11 +1,11 @@
-using System.Net.Http.Headers; using Maki.Api.Komga;
+using Maki.Api.Komga;
 namespace Maki.Api.Host.Tests;
 [Collection(ConfigDirCollection.Name)]
 public sealed class KomgaPipelineTests : IDisposable {
     private readonly ConfigDirCollection.SharedHostFixture _shared;
     private readonly string _libraryDir;
     private readonly ReadingAppSeed.Seeded _seeded;
-    public KomgaPipelineTests(ConfigDirCollection.SharedHostFixture shared) { _shared = shared; _shared.ResetDatabase(); _libraryDir = Path.Combine(_shared.ConfigDir, "komga-" + Guid.NewGuid().ToString("N")); _seeded = ReadingAppSeed.SeedAsync(_shared.Factory, _libraryDir, (SettingKeys.KomgaEnabled, "true")).GetAwaiter().GetResult(); }
+    public KomgaPipelineTests(ConfigDirCollection.SharedHostFixture shared) { _shared = shared; _shared.ResetDatabase(); _libraryDir = Combine(_shared.ConfigDir, "komga-" + Guid.NewGuid().ToString("N")); _seeded = ReadingAppSeed.SeedAsync(_shared.Factory, _libraryDir, (SettingKeys.KomgaEnabled, "true")).GetAwaiter().GetResult(); }
     public void Dispose() {
         try { Directory.Delete(_libraryDir, recursive: true); } catch (IOException) { }
     }
@@ -13,79 +13,95 @@ public sealed class KomgaPipelineTests : IDisposable {
     [Fact] public async Task The_opds_token_opens_the_api_and_nothing_else_does() {
         var factory = _shared.Factory;
         using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, HandleCookies = false });
-        var seeded = _seeded; string full;
+        var seeded = _seeded;
+        string full;
         using (var scope = factory.Services.CreateScope()) {
-            var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>(); full = ApiKeyCrypto.Generate();
+            var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
+            full = ApiKeyCrypto.Generate();
             db.UserApiKeys.Add(new UserApiKey { UserId = seeded.UserId, Name = "full", KeyHash = ApiKeyCrypto.Hash(full), Prefix = ApiKeyCrypto.Prefix(full), Scope = UserApiKeyScope.Full, CreatedAt = DateTime.UtcNow });
             await db.SaveChangesAsync();
         }
         const string series = "/komga/api/v1/series";
-        Assert.Equal(HttpStatusCode.Unauthorized, (await client.SendAsync(Get(series))).StatusCode);
-        Assert.Equal(HttpStatusCode.Unauthorized, (await client.SendAsync(Get(series, h => h.Add(KomgaAuthenticator.ApiKeyHeader, full)))).StatusCode);
-        var keyed = await client.SendAsync(Get(series, h => h.Add(KomgaAuthenticator.ApiKeyHeader, seeded.Token))); Assert.Equal(HttpStatusCode.OK, keyed.StatusCode);
-        Assert.Contains(keyed.Headers.GetValues("Set-Cookie"), c => c.StartsWith(KomgaAuthenticator.CookieName + "=", StringComparison.Ordinal));
-        Assert.Contains($"\"id\":\"{seeded.SeriesId}\"", await keyed.Content.ReadAsStringAsync());
-        var basic = Convert.ToBase64String(Encoding.UTF8.GetBytes("anyone:" + seeded.Token));
-        Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(Get(series, h => h.Authorization = new AuthenticationHeaderValue("Basic", basic)))).StatusCode);
+        Equal(Unauthorized, (await client.SendAsync(Get(series))).StatusCode);
+        Equal(Unauthorized, (await client.SendAsync(Get(series, h => h.Add(KomgaAuthenticator.ApiKeyHeader, full)))).StatusCode);
+        var keyed = await client.SendAsync(Get(series, h => h.Add(KomgaAuthenticator.ApiKeyHeader, seeded.Token)));
+        Equal(OK, keyed.StatusCode);
+        Contains(keyed.Headers.GetValues("Set-Cookie"), c => c.StartsWith(KomgaAuthenticator.CookieName + "=", Ordinal));
+        Contains($"\"id\":\"{seeded.SeriesId}\"", await keyed.Content.ReadAsStringAsync());
+        var basic = Convert.ToBase64String(UTF8.GetBytes("anyone:" + seeded.Token));
+        Equal(OK, (await client.SendAsync(Get(series, h => h.Authorization = new AuthenticationHeaderValue("Basic", basic)))).StatusCode);
     }
     [Fact] public async Task The_issued_cookie_alone_carries_the_trackers_put_and_patch_but_never_a_post() {
         var factory = _shared.Factory;
         using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
-        var seeded = _seeded; Assert.Equal(HttpStatusCode.NoContent, (await client.SendAsync(Get("/komga/api/v1/login/set-cookie", h => h.Add(KomgaAuthenticator.ApiKeyHeader, seeded.Token)))).StatusCode);
-        Assert.Equal(HttpStatusCode.Unauthorized, (await client.PostAsync($"/komga/api/v1/series/{seeded.SeriesId}/read-progress", null)).StatusCode);
+        var seeded = _seeded;
+        Equal(NoContent, (await client.SendAsync(Get("/komga/api/v1/login/set-cookie", h => h.Add(KomgaAuthenticator.ApiKeyHeader, seeded.Token)))).StatusCode);
+        Equal(Unauthorized, (await client.PostAsync($"/komga/api/v1/series/{seeded.SeriesId}/read-progress", null)).StatusCode);
         var patched = await client.PatchAsJsonAsync($"/komga/api/v1/books/{seeded.ChapterId}/read-progress", new { page = 1 });
-        Assert.Equal(HttpStatusCode.NoContent, patched.StatusCode);
+        Equal(NoContent, patched.StatusCode);
         var put = await client.PutAsJsonAsync($"/komga/api/v2/series/{seeded.SeriesId}/read-progress/tachiyomi", new { lastBookNumberSortRead = 1 });
-        Assert.Equal(HttpStatusCode.NoContent, put.StatusCode);
+        Equal(NoContent, put.StatusCode);
         using var scope = factory.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>(); Assert.True(await db.ChapterProgress.IgnoreQueryFilters().AnyAsync(p => p.ChapterId == seeded.ChapterId && p.UserId == seeded.UserId && p.Completed));
+        var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
+        True(await db.ChapterProgress.IgnoreQueryFilters().AnyAsync(p => p.ChapterId == seeded.ChapterId && p.UserId == seeded.UserId && p.Completed));
     }
     [Fact] public async Task The_issued_cookie_alone_carries_the_list_apis_read_only_posts() {
         var factory = _shared.Factory;
         using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
-        var seeded = _seeded; Assert.Equal(HttpStatusCode.NoContent, (await client.SendAsync(Get("/komga/api/v1/login/set-cookie", h => h.Add(KomgaAuthenticator.ApiKeyHeader, seeded.Token)))).StatusCode);
+        var seeded = _seeded;
+        Equal(NoContent, (await client.SendAsync(Get("/komga/api/v1/login/set-cookie", h => h.Add(KomgaAuthenticator.ApiKeyHeader, seeded.Token)))).StatusCode);
         HttpRequestMessage List(string path) => new(HttpMethod.Post, path + "?page=0&sort=lastModifiedDate%2Cdesc") {
-                Content = new StringContent("""{"condition":{"allOf":[{"deleted":{"operator":"isFalse"}}]}}""", Encoding.UTF8, "application/json")
+                Content = new StringContent("""{"condition":{"allOf":[{"deleted":{"operator":"isFalse"}}]}}""", UTF8, "application/json")
             };
-        var series = await client.SendAsync(List("/komga/api/v1/series/list")); Assert.Equal(HttpStatusCode.OK, series.StatusCode);
-        Assert.Contains($"\"id\":\"{seeded.SeriesId}\"", await series.Content.ReadAsStringAsync());
-        var books = await client.SendAsync(List("/komga/api/v1/books/list")); Assert.Equal(HttpStatusCode.OK, books.StatusCode);
-        Assert.Contains($"\"id\":\"{seeded.ChapterId}\"", await books.Content.ReadAsStringAsync());
-        Assert.Equal(HttpStatusCode.Unauthorized, (await client.PostAsync($"/komga/api/v1/series/{seeded.SeriesId}/read-progress", null)).StatusCode);
+        var series = await client.SendAsync(List("/komga/api/v1/series/list"));
+        Equal(OK, series.StatusCode);
+        Contains($"\"id\":\"{seeded.SeriesId}\"", await series.Content.ReadAsStringAsync());
+        var books = await client.SendAsync(List("/komga/api/v1/books/list"));
+        Equal(OK, books.StatusCode);
+        Contains($"\"id\":\"{seeded.ChapterId}\"", await books.Content.ReadAsStringAsync());
+        Equal(Unauthorized, (await client.PostAsync($"/komga/api/v1/series/{seeded.SeriesId}/read-progress", null)).StatusCode);
     }
     [Fact] public async Task A_maki_session_cookie_in_the_jar_does_not_refuse_komga_writes() {
         var factory = _shared.Factory;
         using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
         var seeded = _seeded;
         await CookieSession.SignInAsync(factory, client, new MakiUser { UserName = "web-reader", Permissions = MakiPermission.Admin }, "correct-horse-battery");
-        client.DefaultRequestHeaders.Remove(AntiforgeryCookieFilter.HeaderName); var basic = new AuthenticationHeaderValue("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes("mihon:" + seeded.Token)));
+        client.DefaultRequestHeaders.Remove(AntiforgeryCookieFilter.HeaderName);
+        var basic = new AuthenticationHeaderValue("Basic", Convert.ToBase64String(UTF8.GetBytes("mihon:" + seeded.Token)));
         var search = new HttpRequestMessage(HttpMethod.Post, "/komga/api/v1/series/list?page=0&sort=relevance%2Casc") {
-            Content = new StringContent("""{"condition":{"allOf":[{"deleted":{"operator":"isFalse"}}]},"fullTextSearch":"pipeline"}""", Encoding.UTF8, "application/json")
+            Content = new StringContent("""{"condition":{"allOf":[{"deleted":{"operator":"isFalse"}}]},"fullTextSearch":"pipeline"}""", UTF8, "application/json")
         };
-        search.Headers.Authorization = basic; var series = await client.SendAsync(search); Assert.Equal(HttpStatusCode.OK, series.StatusCode);
-        Assert.Contains($"\"id\":\"{seeded.SeriesId}\"", await series.Content.ReadAsStringAsync());
+        search.Headers.Authorization = basic;
+        var series = await client.SendAsync(search);
+        Equal(OK, series.StatusCode);
+        Contains($"\"id\":\"{seeded.SeriesId}\"", await series.Content.ReadAsStringAsync());
         var patch = new HttpRequestMessage(HttpMethod.Patch, $"/komga/api/v1/books/{seeded.ChapterId}/read-progress") {
             Content = JsonContent.Create(new { completed = true })
         };
-        patch.Headers.Authorization = basic; Assert.Equal(HttpStatusCode.NoContent, (await client.SendAsync(patch)).StatusCode);
+        patch.Headers.Authorization = basic;
+        Equal(NoContent, (await client.SendAsync(patch)).StatusCode);
     }
     [Fact] public async Task The_built_in_readers_offset_within_a_page_stays_out_of_komga() {
         var factory = _shared.Factory;
         using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, HandleCookies = false });
         var seeded = _seeded;
         using (var scope = factory.Services.CreateScope()) {
-            var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>(); var chapter = await db.Chapters.SingleAsync(c => c.Id == seeded.ChapterId);
-            db.ChapterProgress.Add(new Maki.Core.Entities.ChapterProgress { UserId = seeded.UserId, SeriesId = chapter.SeriesId, ChapterId = chapter.Id, PageIndex = 0, PageOffset = 0.75, StartedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow });
+            var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
+            var chapter = await db.Chapters.SingleAsync(c => c.Id == seeded.ChapterId);
+            db.ChapterProgress.Add(new ChapterProgress { UserId = seeded.UserId, SeriesId = chapter.SeriesId, ChapterId = chapter.Id, PageIndex = 0, PageOffset = 0.75, StartedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow });
             await db.SaveChangesAsync();
         }
         var book = await client.SendAsync(Get($"/komga/api/v1/books/{seeded.ChapterId}", h => h.Add(KomgaAuthenticator.ApiKeyHeader, seeded.Token)));
-        Assert.Equal(HttpStatusCode.OK, book.StatusCode); Assert.DoesNotContain("offset", await book.Content.ReadAsStringAsync(), StringComparison.OrdinalIgnoreCase);
+        Equal(OK, book.StatusCode);
+        DoesNotContain("offset", await book.Content.ReadAsStringAsync(), OrdinalIgnoreCase);
         var patch = new HttpRequestMessage(HttpMethod.Patch, $"/komga/api/v1/books/{seeded.ChapterId}/read-progress") {
             Content = JsonContent.Create(new { page = 1 })
         };
-        patch.Headers.Add(KomgaAuthenticator.ApiKeyHeader, seeded.Token); Assert.Equal(HttpStatusCode.NoContent, (await client.SendAsync(patch)).StatusCode);
+        patch.Headers.Add(KomgaAuthenticator.ApiKeyHeader, seeded.Token);
+        Equal(NoContent, (await client.SendAsync(patch)).StatusCode);
         using var after = factory.Services.CreateScope();
-        var row = await after.ServiceProvider.GetRequiredService<MakiDbContext>().ChapterProgress.IgnoreQueryFilters().SingleAsync(p => p.ChapterId == seeded.ChapterId && p.UserId == seeded.UserId); Assert.Equal(0, row.PageIndex);
-        Assert.Equal(0, row.PageOffset);
+        var row = await after.ServiceProvider.GetRequiredService<MakiDbContext>().ChapterProgress.IgnoreQueryFilters().SingleAsync(p => p.ChapterId == seeded.ChapterId && p.UserId == seeded.UserId);
+        Equal(0, row.PageIndex);
+        Equal(0, row.PageOffset);
     }
 }

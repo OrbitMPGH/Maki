@@ -1,7 +1,7 @@
 namespace Maki.Core.Kavita;
 
 public static class KavitaProgress {
-    private const double Sentinel = 10000;
+    const double Sentinel = 10000;
     public record SeriesProgress(double MaxChapter, double MaxVolume, int ReadPages) {
         public IReadOnlyList<(decimal From, decimal To)> Chapters { get; init; } = [];
         public IReadOnlyList<(int From, int To)> Volumes { get; init; } = [];
@@ -10,7 +10,6 @@ public static class KavitaProgress {
         public bool CoversVolume(int from, int to) => Volumes.Contains((from, to));
     }
 
-    // Id is last and defaulted to keep existing positional test construction working.
     public record KavitaChapterDto(
         [property: JsonPropertyName("number"), JsonConverter(typeof(LenientDoubleConverter))] double? Number,
         [property: JsonPropertyName("maxNumber"), JsonConverter(typeof(LenientDoubleConverter))] double? MaxNumber,
@@ -25,7 +24,7 @@ public static class KavitaProgress {
         public override double? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
             reader.TokenType switch {
                 JsonTokenType.Number => reader.GetDouble(),
-                JsonTokenType.String when double.TryParse(reader.GetString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var value) => value,
+                JsonTokenType.String when double.TryParse(reader.GetString(), Float, Inv, out var value) => value,
                 _ => null,
             };
         public override void Write(Utf8JsonWriter writer, double? value, JsonSerializerOptions options) {
@@ -34,7 +33,7 @@ public static class KavitaProgress {
         }
     }
 
-    private static bool Countable(double? n) => n is > 0 and < Sentinel;
+    static bool Countable(double? n) => n is > 0 and < Sentinel;
     public static SeriesProgress Compute(
         IEnumerable<KavitaVolumeDto> volumes,
         IReadOnlyDictionary<int, VolumeChapterProgress.ChapterFileBoundaries>? boundariesByVolume = null) {
@@ -51,18 +50,18 @@ public static class KavitaProgress {
                 if (!Countable(hi)) continue;
                 var lo = Countable(ch.Number) && ch.Number <= hi ? ch.Number!.Value : hi!.Value;
                 chapterRanges.Add(((decimal)lo, (decimal)hi!.Value));
-                maxCh = Math.Max(maxCh, hi.Value);
+                maxCh = Max(maxCh, hi.Value);
             }
             if (chapters.Count == 0) volPagesRead = vol.PagesRead;
             readPages += volPagesRead;
             var vnum = vol.MaxNumber ?? vol.Number;
             if (!Countable(vnum)) continue;
-            if (vol.Pages > 0 && Math.Max(volPagesRead, vol.PagesRead) >= vol.Pages) {
-                maxVol = Math.Max(maxVol, vnum!.Value);
+            if (vol.Pages > 0 && Max(volPagesRead, vol.PagesRead) >= vol.Pages) {
+                maxVol = Max(maxVol, vnum!.Value);
                 var vlo = Countable(vol.Number) && vol.Number <= vnum ? vol.Number!.Value : vnum!.Value;
-                if (vlo == Math.Floor(vlo) && vnum == Math.Floor(vnum!.Value)) volumeRanges.Add(((int)vlo, (int)vnum.Value));
+                if (vlo == Floor(vlo) && vnum == Floor(vnum!.Value)) volumeRanges.Add(((int)vlo, (int)vnum.Value));
             }
-            if (boundariesByVolume is null || vnum != Math.Floor(vnum!.Value)
+            if (boundariesByVolume is null || vnum != Floor(vnum!.Value)
                 || !boundariesByVolume.TryGetValue((int)vnum.Value, out var b) || b.Boundaries.Count == 0)
                 continue;
             var totalPages = b.TotalPages > 0 ? b.TotalPages : vol.Pages;
@@ -74,7 +73,7 @@ public static class KavitaProgress {
             }
             if (reached is { } r) {
                 chapterRanges.Add((b.Boundaries[0].Chapter, r));
-                maxCh = Math.Max(maxCh, (double)r);
+                maxCh = Max(maxCh, (double)r);
             }
         }
         return new(maxCh, maxVol, readPages) { Chapters = chapterRanges, Volumes = volumeRanges };

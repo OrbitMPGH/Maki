@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { trackedFetch } from '../../api/client'
-import { serverEnhancedUrl, serverEnhancedUrlNow } from '../../api/reader'
-import { useReduceMotion } from '../../lib/a11yPrefs'
-import { isSoftPage, knownSoft } from '../../lib/enhance/softness'
+import { trackedFetch } from '@/api/client'
+import { serverEnhancedUrl, serverEnhancedUrlNow } from '@/api/reader'
+import { useReduceMotion } from '@/lib/a11yPrefs'
+import { isSoftPage, knownSoft } from '@/lib/enhance/softness'
 import { useCompareHeld } from './compareHold'
 import {
   EnhanceScope, enhanceKey, isEnhanceError, markEnhanceBroken, measureTarget, regionBitmap, shownScale, type EnhanceTarget,

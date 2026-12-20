@@ -1,7 +1,5 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, within } from 'storybook/test'
-import { seriesReadingStats } from '../../../.storybook/mocks/series'
-import { noRole, noText, seeRole, seeText, withMaxWidth } from '../../../.storybook/storyHelpers'
+import { seriesReadingStats } from '@sb/mocks/series'
+import { expect, noRole, noText, seeRole, seeText, withMaxWidth, within, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { SeriesReadingPanel } from './SeriesReadingPanel'
 
 const meta = {

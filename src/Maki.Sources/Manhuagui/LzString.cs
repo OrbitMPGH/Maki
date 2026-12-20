@@ -1,9 +1,9 @@
 namespace Maki.Sources.Manhuagui;
 
 public static class LzString {
-    private const string Alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=";
+    const string Alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=";
     public static string DecompressFromBase64(string input) {
-        if (string.IsNullOrEmpty(input)) return "";
+        if (Empty(input)) return "";
         var reader = new BitReader(input);
         var dictionary = new List<string> { "", "", "" };
         var enlargeIn = 4;
@@ -52,11 +52,11 @@ public static class LzString {
         }
     }
 
-    private sealed class BitReader {
-        private readonly int[] _vals;
-        private int _val;
-        private int _position = 32;
-        private int _index = 1;
+    class BitReader {
+        readonly int[] _vals;
+        int _val;
+        int _position = 32;
+        int _index = 1;
         public BitReader(string input) {
             _vals = new int[input.Length];
             for (var i = 0; i < input.Length; i++) _vals[i] = Alphabet.IndexOf(input[i]);

@@ -3,8 +3,8 @@ namespace Maki.Api.Services;
 public sealed class CreditNoticeStore(IServiceScopeFactory scopes, CreditStore credits, ILogger<CreditNoticeStore> logger) {
     public const int MaxNotices = 20_000;
     public const int TrustedRejection = 2;
-    private const int MaxRows = 256;
-    public static readonly TimeSpan UnlinkedLifetime = TimeSpan.FromDays(1);
+    const int MaxRows = 256;
+    public static readonly TimeSpan UnlinkedLifetime = Days(1);
     public sealed record Query(
         byte[] Rows, int Height, bool Whole, double Share, uint Crc, long Length, bool Colour, bool FromBank, int ChapterId,
         bool Bottom = false);
@@ -12,7 +12,7 @@ public sealed class CreditNoticeStore(IServiceScopeFactory scopes, CreditStore c
         public static readonly Verdict Unread = new(false, null, null, true);
     }
 
-    private sealed class Notice {
+    class Notice {
         public required int Id;
         public required bool Whole;
         public required double Share;
@@ -23,32 +23,32 @@ public sealed class CreditNoticeStore(IServiceScopeFactory scopes, CreditStore c
         public CreditNoticeOverride Override;
     }
 
-    private readonly SemaphoreSlim _gate = new(1, 1);
-    private readonly Dictionary<int, CreditRegion> _rows = [];
-    private Dictionary<int, Notice>? _notices;
-    private long _lastUsedTicks;
-    private int _generation;
+    readonly SemaphoreSlim _gate = new(1, 1);
+    readonly Dictionary<int, CreditRegion> _rows = [];
+    Dictionary<int, Notice>? _notices;
+    long _lastUsedTicks;
+    int _generation;
     public bool ReleaseIfIdle(TimeSpan idleFor) {
         if (!_gate.Wait(0)) return false;
         try {
             if (_notices is null && _rows.Count == 0) return false;
-            if (DateTime.UtcNow.Ticks - Volatile.Read(ref _lastUsedTicks) < idleFor.Ticks) return false;
+            if (UtcNow.Ticks - Volatile.Read(ref _lastUsedTicks) < idleFor.Ticks) return false;
             _notices = null;
             _rows.Clear();
             return true;
         } finally { _gate.Release(); }
     }
 
-    private readonly ConcurrentDictionary<int, (int Generation, int? ChapterId)> _changed = new();
+    readonly ConcurrentDictionary<int, (int Generation, int? ChapterId)> _changed = new();
     public int Generation => Volatile.Read(ref _generation);
     public async Task<Verdict> JudgeAsync(Query query, Func<CancellationToken, Task<string?>> read, CancellationToken ct) {
         var share = Thousandths(query.Share);
         var region = new CreditRegion(query.Rows, query.Height);
         await _gate.WaitAsync(ct);
         try {
-            Volatile.Write(ref _lastUsedTicks, DateTime.UtcNow.Ticks);
+            Volatile.Write(ref _lastUsedTicks, UtcNow.Ticks);
             var notices = _notices ??= await LoadAsync(ct);
-            // The same bytes were read before: their text, judged with this candidate's colour, is no new read.
+
             if (query.Length > 0 && await ReadOfAsync(query.Crc, query.Length, share, query.Bottom && !query.Whole, ct) is { } known &&
                 notices.TryGetValue(known.NoticeId, out var twin)) {
                 if (Overridden(twin) is { } decided) return decided;
@@ -98,14 +98,14 @@ public sealed class CreditNoticeStore(IServiceScopeFactory scopes, CreditStore c
             await db.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
         } catch (DbUpdateException e) {
-            // The chapter went while the search ran, or housekeeping took a notice.
+
             logger.LogDebug(e, "Could not record the credit notices of chapter {ChapterId}", chapterId);
             return;
         }
         if (links.Count > 0) await PropagateAsync(links.Select(l => l.NoticeId).Distinct().ToList(), ct);
     }
 
-    private async Task<Verdict?> RereadAsync(Notice notice, Query query, int share, Func<CancellationToken, Task<string?>> read, CancellationToken ct) {
+    async Task<Verdict?> RereadAsync(Notice notice, Query query, int share, Func<CancellationToken, Task<string?>> read, CancellationToken ct) {
         if (await read(ct) is not { } text) return null;
         notice.Accepted = CreditText.IsScanlator(text, query.Colour);
         notice.Reads = 1;
@@ -124,14 +124,14 @@ public sealed class CreditNoticeStore(IServiceScopeFactory scopes, CreditStore c
         return true;
     }
 
-    private void MarkChanged(int noticeId, int? chapterId) =>
+    void MarkChanged(int noticeId, int? chapterId) =>
         _changed[noticeId] = (Interlocked.Increment(ref _generation), chapterId);
     public async Task<int> PruneAsync(CancellationToken ct) {
         await _gate.WaitAsync(ct);
         try {
             using var scope = scopes.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
-            var cutoff = DateTime.UtcNow - UnlinkedLifetime;
+            var cutoff = UtcNow - UnlinkedLifetime;
             var gone = await db.CreditNotices
                 .Where(n => n.UpdatedAtUtc < cutoff && !db.ChapterCreditNotices.IgnoreQueryFilters().Any(l => l.NoticeId == n.Id) &&
                     n.Override == CreditNoticeOverride.None && n.Kind != CreditNoticeKind.Site && n.GroupSource != CreditGroupSource.Confirmed)
@@ -152,15 +152,15 @@ public sealed class CreditNoticeStore(IServiceScopeFactory scopes, CreditStore c
     public async Task<bool> SetOverrideAsync(int noticeId, CreditNoticeOverride value, CancellationToken ct) {
         await _gate.WaitAsync(ct);
         try {
-            Volatile.Write(ref _lastUsedTicks, DateTime.UtcNow.Ticks);
+            Volatile.Write(ref _lastUsedTicks, UtcNow.Ticks);
             var notices = _notices ??= await LoadAsync(ct);
             List<int> chapters;
             using (var scope = scopes.CreateScope()) {
                 var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
-                var changed = await db.CreditNotices.Where(n => n.Id == noticeId).ExecuteUpdateAsync(u => u.SetProperty(n => n.Override, value).SetProperty(n => n.UpdatedAtUtc, DateTime.UtcNow), ct);
+                var changed = await db.CreditNotices.Where(n => n.Id == noticeId).ExecuteUpdateAsync(u => u.SetProperty(n => n.Override, value).SetProperty(n => n.UpdatedAtUtc, UtcNow), ct);
                 if (changed == 0) return false;
                 if (notices.TryGetValue(noticeId, out var notice)) notice.Override = value;
-                // Marked before the links are read: a search saving its links after this read sees the mark instead.
+
                 MarkChanged(noticeId, null);
                 chapters = await db.ChapterCreditNotices.AsNoTracking().IgnoreQueryFilters().Where(l => l.NoticeId == noticeId).Select(l => l.ChapterId).Distinct().ToListAsync(ct);
             }
@@ -178,18 +178,18 @@ public sealed class CreditNoticeStore(IServiceScopeFactory scopes, CreditStore c
         await SuggestAsync(db, await notices.Select(n => new NoticeText(n.Id, n.Text, n.SuggestedName, n.Invite, n.NameVersion)).ToListAsync(ct), known, ct);
     }
 
-    private sealed record NoticeText(int Id, string? Text, string? SuggestedName, string? Invite, int NameVersion);
-    private static async Task<List<string>> KnownNamesAsync(MakiDbContext db, CancellationToken ct) =>
+    record NoticeText(int Id, string? Text, string? SuggestedName, string? Invite, int NameVersion);
+    static async Task<List<string>> KnownNamesAsync(MakiDbContext db, CancellationToken ct) =>
         (await db.CreditNotices.AsNoTracking().Where(n => n.GroupSource != CreditGroupSource.None && n.GroupName != null)
             .Select(n => new { n.GroupName, n.GroupSource })
             .Distinct()
             .ToListAsync(ct))
         .OrderByDescending(n => n.GroupSource == CreditGroupSource.Confirmed)
-        .ThenBy(n => n.GroupName, StringComparer.Ordinal)
+        .ThenBy(n => n.GroupName, Ord)
         .Select(n => n.GroupName!)
-        .Distinct(StringComparer.Ordinal)
+        .Distinct(Ord)
         .ToList();
-    private static async Task SuggestAsync(MakiDbContext db, List<NoticeText> notices, List<string> known, CancellationToken ct) {
+    static async Task SuggestAsync(MakiDbContext db, List<NoticeText> notices, List<string> known, CancellationToken ct) {
         if (notices.Count == 0) return;
         var ids = notices.Select(n => n.Id).ToList();
         var reads = new Dictionary<int, List<string>>();
@@ -229,15 +229,15 @@ public sealed class CreditNoticeStore(IServiceScopeFactory scopes, CreditStore c
                 .ToListAsync(ct);
             foreach (var notice in notices) {
                 var groups = carried.Where(c => c.NoticeId == notice.Id).DistinctBy(c => c.ChapterId).Select(c => c.Group!.Trim())
-                    .GroupBy(g => g, StringComparer.OrdinalIgnoreCase)
-                    .Select(g => (Name: g.GroupBy(x => x, StringComparer.Ordinal).OrderByDescending(x => x.Count()).First().Key, Count: g.Count()))
+                    .GroupBy(g => g, OrdIgnoreCase)
+                    .Select(g => (Name: g.GroupBy(x => x, Ord).OrderByDescending(x => x.Count()).First().Key, Count: g.Count()))
                     .OrderByDescending(g => g.Count)
                     .ToList();
                 if (groups.Count == 0 || (groups.Count > 1 && groups[1].Count == groups[0].Count)) continue;
                 var name = groups[0].Name.Length <= CreditNotice.MaxNameLength ? groups[0].Name : groups[0].Name[..CreditNotice.MaxNameLength];
                 if (name == notice.GroupName && notice.GroupSource == CreditGroupSource.Propagated && notice.Kind == CreditNoticeKind.Group)
                     continue;
-                // Re-checked in the update, so a confirmation or a Site mark made meanwhile is never overwritten.
+
                 await db.CreditNotices
                     .Where(n => n.Id == notice.Id && n.Kind != CreditNoticeKind.Site && n.GroupSource != CreditGroupSource.Confirmed)
                     .ExecuteUpdateAsync(u => u.SetProperty(n => n.GroupName, name).SetProperty(n => n.GroupSource, CreditGroupSource.Propagated)
@@ -248,19 +248,19 @@ public sealed class CreditNoticeStore(IServiceScopeFactory scopes, CreditStore c
         }
     }
 
-    private async Task TryAsync(Func<Task> write, int noticeId) {
+    async Task TryAsync(Func<Task> write, int noticeId) {
         try { await write(); } catch (Exception e) when (e is not OperationCanceledException) {
             logger.LogDebug(e, "Could not suggest a group name for credit notice {Id}", noticeId);
         }
     }
 
-    private static Verdict? Overridden(Notice notice) => notice.Override switch {
-        CreditNoticeOverride.Hide => new Verdict(true, notice.Text ?? string.Empty, notice.Id, false, ByUser: true),
-        CreditNoticeOverride.Keep => new Verdict(false, notice.Text ?? string.Empty, notice.Id, false, ByUser: true),
+    static Verdict? Overridden(Notice notice) => notice.Override switch {
+        CreditNoticeOverride.Hide => new Verdict(true, notice.Text ?? "", notice.Id, false, ByUser: true),
+        CreditNoticeOverride.Keep => new Verdict(false, notice.Text ?? "", notice.Id, false, ByUser: true),
         _ => null,
     };
-    private static int Thousandths(double share) => (int)Math.Round(Math.Min(1, share) * 1000);
-    private async Task<Notice?> FindAsync(Dictionary<int, Notice> notices, Query query, CreditRegion region, float[] fingerprint, CancellationToken ct) {
+    static int Thousandths(double share) => (int)Round(Min(1, share) * 1000);
+    async Task<Notice?> FindAsync(Dictionary<int, Notice> notices, Query query, CreditRegion region, float[] fingerprint, CancellationToken ct) {
         var closest = notices.Values.Where(n => CreditNotices.SameKind(n.Whole, n.Share, query.Whole, query.Share))
             .Select(n => (Notice: n, Distance: CreditNotices.Distance(fingerprint, n.Fingerprint)))
             .Where(x => x.Distance <= CreditNotices.MaxDistance)
@@ -271,7 +271,7 @@ public sealed class CreditNoticeStore(IServiceScopeFactory scopes, CreditStore c
         return null;
     }
 
-    private async Task<CreditRegion?> RowsAsync(int id, CancellationToken ct) {
+    async Task<CreditRegion?> RowsAsync(int id, CancellationToken ct) {
         if (_rows.TryGetValue(id, out var cached)) return cached;
         using var scope = scopes.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
@@ -282,20 +282,20 @@ public sealed class CreditNoticeStore(IServiceScopeFactory scopes, CreditStore c
         return region;
     }
 
-    private void Keep(int id, CreditRegion region) {
+    void Keep(int id, CreditRegion region) {
         if (_rows.Count >= MaxRows) _rows.Clear();
         _rows[id] = region;
     }
 
-    private async Task<CreditNoticeRead?> ReadOfAsync(uint crc, long length, int share, bool bottom, CancellationToken ct) {
+    async Task<CreditNoticeRead?> ReadOfAsync(uint crc, long length, int share, bool bottom, CancellationToken ct) {
         using var scope = scopes.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
         return await db.CreditNoticeReads.AsNoTracking()
             .FirstOrDefaultAsync(r => r.Crc == crc && r.Length == length && r.Share == share && r.Bottom == bottom, ct);
     }
 
-    private async Task<Notice?> CreateAsync(Query query, CreditRegion region, float[] fingerprint, string text, bool accepted, CancellationToken ct) {
-        var now = DateTime.UtcNow;
+    async Task<Notice?> CreateAsync(Query query, CreditRegion region, float[] fingerprint, string text, bool accepted, CancellationToken ct) {
+        var now = UtcNow;
         var row = new CreditNotice {
             Whole = query.Whole, Share = query.Whole ? 1 : query.Share, Height = query.Height, Rows = query.Rows,
             Fingerprint = CreditNotices.ToBytes(fingerprint), Accepted = accepted, Reads = 1, Text = text,
@@ -317,7 +317,7 @@ public sealed class CreditNoticeStore(IServiceScopeFactory scopes, CreditStore c
         return notice;
     }
 
-    private async Task AddReadAsync(Query query, int share, string text, int noticeId, CancellationToken ct) {
+    async Task AddReadAsync(Query query, int share, string text, int noticeId, CancellationToken ct) {
         if (query.Length <= 0) return;
         try {
             using var scope = scopes.CreateScope();
@@ -325,14 +325,14 @@ public sealed class CreditNoticeStore(IServiceScopeFactory scopes, CreditStore c
             db.CreditNoticeReads.Add(
         new CreditNoticeRead {
                 Crc = query.Crc, Length = query.Length, Share = share, Bottom = query.Bottom && !query.Whole, Text = text,
-                Colour = query.Colour, NoticeId = noticeId, CreatedAtUtc = DateTime.UtcNow});
+                Colour = query.Colour, NoticeId = noticeId, CreatedAtUtc = UtcNow});
             await db.SaveChangesAsync(ct);
         } catch (DbUpdateException e) {
             logger.LogDebug(e, "Could not store a credit notice read for chapter {ChapterId}", query.ChapterId);
         }
     }
 
-    private async Task AcceptAsync(Notice notice, string text, int chapterId, bool countRead, CancellationToken ct) {
+    async Task AcceptAsync(Notice notice, string text, int chapterId, bool countRead, CancellationToken ct) {
         var was = notice.Accepted;
         notice.Accepted = true;
         notice.Text = text;
@@ -354,15 +354,15 @@ public sealed class CreditNoticeStore(IServiceScopeFactory scopes, CreditStore c
         }
     }
 
-    private async Task UpdateAsync(Notice notice, CancellationToken ct) {
+    async Task UpdateAsync(Notice notice, CancellationToken ct) {
         using var scope = scopes.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
         await db.CreditNotices.Where(n => n.Id == notice.Id).ExecuteUpdateAsync(u => u.SetProperty(n => n.Accepted, notice.Accepted).SetProperty(n => n.Reads, notice.Reads)
             .SetProperty(n => n.Text, notice.Text)
-            .SetProperty(n => n.UpdatedAtUtc, DateTime.UtcNow), ct);
+            .SetProperty(n => n.UpdatedAtUtc, UtcNow), ct);
     }
 
-    private async Task<Dictionary<int, Notice>> LoadAsync(CancellationToken ct) {
+    async Task<Dictionary<int, Notice>> LoadAsync(CancellationToken ct) {
         using var scope = scopes.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
         if (await db.CreditNotices.AnyAsync(n => n.OcrVersion != PageTextReader.Version, ct)) {
@@ -372,7 +372,7 @@ public sealed class CreditNoticeStore(IServiceScopeFactory scopes, CreditStore c
                 .Where(n => n.Override == CreditNoticeOverride.None && n.Kind != CreditNoticeKind.Site && n.GroupSource != CreditGroupSource.Confirmed)
                 .ExecuteDeleteAsync(ct);
             var kept = await db.CreditNotices.ExecuteUpdateAsync(
-        u => u.SetProperty(n => n.Accepted, false).SetProperty(n => n.Reads, 0).SetProperty(n => n.Text, (string?)null).SetProperty(n => n.SuggestedName, (string?)null).SetProperty(n => n.Invite, (string?)null).SetProperty(n => n.NameVersion, CreditGroupName.Version).SetProperty(n => n.OcrVersion, PageTextReader.Version).SetProperty(n => n.TextVersion, CreditText.Version).SetProperty(n => n.UpdatedAtUtc, DateTime.UtcNow),
+        u => u.SetProperty(n => n.Accepted, false).SetProperty(n => n.Reads, 0).SetProperty(n => n.Text, (string?)null).SetProperty(n => n.SuggestedName, (string?)null).SetProperty(n => n.Invite, (string?)null).SetProperty(n => n.NameVersion, CreditGroupName.Version).SetProperty(n => n.OcrVersion, PageTextReader.Version).SetProperty(n => n.TextVersion, CreditText.Version).SetProperty(n => n.UpdatedAtUtc, UtcNow),
         ct);
             logger.LogInformation("Credit notices were read by another OCR version; cleared, keeping {Count} a user decided on", kept);
         }
@@ -380,25 +380,25 @@ public sealed class CreditNoticeStore(IServiceScopeFactory scopes, CreditStore c
         foreach (var notice in stale) {
             var reads = await db.CreditNoticeReads.AsNoTracking().Where(r => r.NoticeId == notice.Id).OrderBy(r => r.Id)
                 .Select(r => new { r.Text, r.Colour }).ToListAsync(ct);
-            // A notice read from a page whose bytes were unknown has no stored read: its own text, without the colour hint.
+
             if (reads.Count == 0 && notice.Text is not null) reads.Add(new { Text = notice.Text, Colour = false });
             var accepting = reads.FirstOrDefault(r => CreditText.IsScanlator(r.Text, r.Colour));
             var text = accepting?.Text ?? reads.LastOrDefault()?.Text;
             await db.CreditNotices.Where(n => n.Id == notice.Id).ExecuteUpdateAsync(u => u.SetProperty(n => n.Accepted, accepting != null).SetProperty(n => n.Text, text)
                 .SetProperty(n => n.TextVersion, CreditText.Version), ct);
         }
-        // Suggestions from before this version of the name reader, or from before there was one.
+
         var unnamed = await db.CreditNotices.AsNoTracking().Where(n => n.NameVersion != CreditGroupName.Version)
             .Select(n => new NoticeText(n.Id, n.Text, n.SuggestedName, n.Invite, n.NameVersion)).ToListAsync(ct);
         if (unnamed.Count > 0)
             try { await SuggestAsync(db, unnamed, await KnownNamesAsync(db, ct), ct); } catch (Exception e) when (e is not OperationCanceledException) {
-                // Names are for the groups view; the verdicts must load without them.
+
                 logger.LogWarning(e, "Could not suggest group names for {Count} credit notices", unnamed.Count);
             }
         var rows = await db.CreditNotices.AsNoTracking()
             .Select(n => new { n.Id, n.Whole, n.Share, n.Fingerprint, n.Accepted, n.Reads, n.Text, n.Override })
             .ToListAsync(ct);
-        var notices = new Dictionary<int, Notice>();
+        Dictionary<int, Notice> notices = [];
         foreach (var row in rows)
             if (CreditNotices.FromBytes(row.Fingerprint) is { } fingerprint)
                 notices[row.Id] = new Notice {

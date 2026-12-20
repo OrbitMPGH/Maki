@@ -1,8 +1,6 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, waitFor, within } from 'storybook/test'
-import type { MetadataChange } from '../../api/seriesMetadata'
-import { daysAgo, getFail, getHang, getJson, hoursAgo } from '../../../.storybook/mocks/api'
-import { bodyOf, dialogOf, noText, seeRole, seeText } from '../../../.storybook/storyHelpers'
+import type { MetadataChange } from '@/api/seriesMetadata'
+import { daysAgo, getFail, getHang, getJson, hoursAgo } from '@sb/mocks/api'
+import { mswStory, bodyOf, dialogOf, expect, fn, noText, seeRole, seeText, wf, within, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { MetadataHistoryModal } from './MetadataHistoryModal'
 
 const PATH = '/series/:id/metadata/history'
@@ -20,12 +18,12 @@ type Story = StoryObj<typeof meta>
 export const WithChanges: Story = {
   play: async ({ canvasElement }) => {
     const dialog = await bodyOf(canvasElement).findByRole('dialog', { name: 'Metadata history' })
-    await waitFor(() => expect(within(dialog).getAllByText(/Metadata refresh/).length).toBeGreaterThanOrEqual(2))
-    await waitFor(() => expect(dialog).toHaveTextContent('Set by maki'))
+    await wf(() => expect(within(dialog).getAllByText(/Metadata refresh/).length).toBeGreaterThanOrEqual(2))
+    await wf(() => expect(dialog).toHaveTextContent('Set by maki'))
   },
 }
 export const Empty: Story = { parameters: { msw: [getJson(PATH, [])] }, play: async ({ canvasElement }) => { await seeText(bodyOf(canvasElement), 'No changes recorded yet.') } }
-export const Loading: Story = { parameters: { msw: [getHang(PATH)] } }
+export const Loading = mswStory([getHang(PATH)])
 export const Failed: Story = {
   parameters: { msw: [getFail(PATH, 500)] },
   play: async ({ canvasElement }) => {

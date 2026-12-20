@@ -2,18 +2,18 @@ namespace Maki.Metadata.Embedding;
 
 internal sealed class PagedScoreBuffer : IReadOnlyList<double>, IDisposable {
     public static readonly PagedScoreBuffer Empty = new(0);
-    private const int DoublePageShift = 12; // 4,096 doubles = 32 KB (< 85 KB LOH)
-    private const int DoublePageSize = 1 << DoublePageShift;
-    private const int DoublePageMask = DoublePageSize - 1;
-    private const int IntPageShift = 12; // 4,096 ints = 16 KB (< 85 KB LOH)
-    private const int IntPageSize = 1 << IntPageShift;
-    private double[]?[]? _pages;
-    private ulong[]? _touchedBits;
-    private List<int[]>? _touchedPages;
-    private int _touchedCount;
-    private int _touchedOffset;
-    private bool _disposed;
-    private PagedScoreBuffer(int capacity) => Capacity = capacity;
+    const int DoublePageShift = 12;
+    const int DoublePageSize = 1 << DoublePageShift;
+    const int DoublePageMask = DoublePageSize - 1;
+    const int IntPageShift = 12;
+    const int IntPageSize = 1 << IntPageShift;
+    double[]?[]? _pages;
+    ulong[]? _touchedBits;
+    List<int[]>? _touchedPages;
+    int _touchedCount;
+    int _touchedOffset;
+    bool _disposed;
+    PagedScoreBuffer(int capacity) => Capacity = capacity;
     public int Capacity { get; }
     public int TouchedCount => _touchedCount;
     public int Count => Capacity;
@@ -60,19 +60,19 @@ internal sealed class PagedScoreBuffer : IReadOnlyList<double>, IDisposable {
     public void Set(int index, double value) => EnsurePage(index >> DoublePageShift)[index & DoublePageMask] = value;
     public int TouchedAt(int ordinal) => _touchedPages![ordinal >> IntPageShift][ordinal & (IntPageSize - 1)];
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private double[] EnsurePage(int pageIndex) {
+    double[] EnsurePage(int pageIndex) {
         _pages ??= new double[(Capacity + DoublePageMask) >> DoublePageShift][];
         var page = _pages[pageIndex];
         if (page is null) {
             page = SohPools.Doubles.Rent(DoublePageSize);
-            var len = Math.Min(DoublePageSize, Capacity - (pageIndex << DoublePageShift));
+            var len = Min(DoublePageSize, Capacity - (pageIndex << DoublePageShift));
             Array.Clear(page, 0, len);
             _pages[pageIndex] = page;
         }
         return page;
     }
 
-    private void RecordTouched(int index) {
+    void RecordTouched(int index) {
         _touchedPages ??= [];
         if (_touchedPages.Count == 0 || _touchedOffset == IntPageSize) {
             _touchedPages.Add(SohPools.Ints.Rent(IntPageSize));

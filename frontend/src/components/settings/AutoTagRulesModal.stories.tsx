@@ -1,11 +1,7 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { fn } from 'storybook/test'
 import type { HttpHandler } from 'msw'
-import { getFail, getHang, getJson, spyJson } from '../../../.storybook/mocks/api'
-import { settingsMsw } from '../../../.storybook/mocks/settings'
-import {
-  calledWith, clickBtn, clickRole, dialogOf, isDisabled, isEnabled, noText, openDialog, seeRole, seeText, type Scope,
-} from '../../../.storybook/storyHelpers'
+import { getFail, getHang, getJson, spyJson } from '@sb/mocks/api'
+import { settingsMsw } from '@sb/mocks/settings'
+import { calledWith, clickBtn, clickRole, dialogOf, fn, isDisabled, isEnabled, noText, openDialog, seeRole, seeText, type Meta, type Scope, type StoryObj } from '@sb/storyHelpers'
 import { AutoTagRulesModal } from './AutoTagRulesModal'
 
 const meta = { component: AutoTagRulesModal, tags: ['ai-generated'], args: { opened: true, onClose: fn() }, parameters: { layout: 'fullscreen', msw: settingsMsw() } } satisfies Meta<typeof AutoTagRulesModal>

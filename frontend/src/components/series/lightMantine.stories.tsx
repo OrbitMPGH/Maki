@@ -1,7 +1,6 @@
 import { useState } from 'react'
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { isChecked } from '../../../.storybook/storyHelpers'
-import { IconDownload, IconSearch } from '../../lib/icons'
+import { isChecked, type Meta, type StoryObj } from '@sb/storyHelpers'
+import { IconDownload, IconSearch } from '@/lib/icons'
 import { LightActionIcon, LightBadge, LightGroup, LightStack, LightSwitch, LightText } from './lightMantine'
 
 const meta = { component: LightBadge, tags: ['ai-generated'], args: { color: 'teal', children: 'Downloaded' } } satisfies Meta<typeof LightBadge>
@@ -29,9 +28,9 @@ export const TextAndStacks: Story = {
 export const Actions: Story = {
   render: () => (
     <LightGroup gap={6} wrap="nowrap">
-      <LightActionIcon color="blue" variant="light" onClick={() => {}} aria-label="Search"><IconSearch size={16} /></LightActionIcon>
-      <LightActionIcon color="gray" variant="subtle" onClick={() => {}} loading aria-label="Working"><IconDownload size={16} /></LightActionIcon>
-      <LightActionIcon color="teal" variant="light" to="/series/1" aria-label="Open series"><IconSearch size={16} /></LightActionIcon>
+      <LightActionIcon color="blue" variant="light" onClick={() => {}} aria-label="Search"><IconSearch /></LightActionIcon>
+      <LightActionIcon color="gray" variant="subtle" onClick={() => {}} loading aria-label="Working"><IconDownload /></LightActionIcon>
+      <LightActionIcon color="teal" variant="light" to="/series/1" aria-label="Open series"><IconSearch /></LightActionIcon>
     </LightGroup>
   ),
 }

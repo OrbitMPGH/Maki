@@ -1,9 +1,9 @@
 namespace Maki.Api.Services;
 
 public static class SeriesLocks {
-    private static readonly KeyedAsyncLock<int> Series = new();
-    private static readonly KeyedAsyncLock<int> ProviderIds = new();
-    private static readonly KeyedAsyncLock<int> FolderNames = new();
+    static readonly KeyedAsyncLock<int> Series = new();
+    static readonly KeyedAsyncLock<int> ProviderIds = new();
+    static readonly KeyedAsyncLock<int> FolderNames = new();
     public static Task<IDisposable> SeriesAsync(int seriesId, CancellationToken ct) => Series.AcquireAsync(seriesId, ct);
     internal static int SeriesUsers(int seriesId) => Series.Users(seriesId);
     public static Task<IDisposable> ProviderIdAsync(int mangaBakaId, CancellationToken ct) =>
@@ -18,7 +18,7 @@ public static class SeriesLocks {
 }
 
 internal sealed class KeyedAsyncLock<TKey> where TKey : notnull {
-    private readonly Dictionary<TKey, Entry> _entries = new();
+    readonly Dictionary<TKey, Entry> _entries = new();
     public async Task<IDisposable> AcquireAsync(TKey key, CancellationToken ct) {
         Entry entry;
         lock (_entries) {
@@ -39,18 +39,18 @@ internal sealed class KeyedAsyncLock<TKey> where TKey : notnull {
         lock (_entries) return _entries.TryGetValue(key, out var entry) ? entry.Users : 0;
     }
 
-    private void Leave(TKey key, Entry entry) {
+    void Leave(TKey key, Entry entry) {
         lock (_entries)
             if (--entry.Users == 0) _entries.Remove(key);
     }
 
-    private sealed class Entry {
+    class Entry {
         public readonly SemaphoreSlim Gate = new(1, 1);
         public int Users;
     }
 
-    private sealed class Releaser(KeyedAsyncLock<TKey> owner, TKey key, Entry entry) : IDisposable {
-        private int _released;
+    class Releaser(KeyedAsyncLock<TKey> owner, TKey key, Entry entry) : IDisposable {
+        int _released;
         public void Dispose() {
             if (Interlocked.Exchange(ref _released, 1) == 0) {
                 entry.Gate.Release();

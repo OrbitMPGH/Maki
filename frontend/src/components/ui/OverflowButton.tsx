@@ -1,7 +1,7 @@
 import type { ComponentPropsWithRef } from 'react'
 import { ActionIcon, type ActionIconProps } from '@mantine/core'
 import { useLingui } from '@lingui/react/macro'
-import { IconDotsVertical } from '../../lib/icons'
+import { IconDotsVertical } from '@/lib/icons'
 
 export function OverflowButton({ ref, ...rest }: ActionIconProps & ComponentPropsWithRef<'button'>) {
   const { t } = useLingui()

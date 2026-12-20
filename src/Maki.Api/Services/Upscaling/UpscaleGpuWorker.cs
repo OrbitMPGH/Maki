@@ -2,7 +2,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Maki.Api.Services.Upscaling;
 
-// Out-of-process GPU worker child (--upscale-gpu-worker <json>); maps GpuTileMap and serves line-delimited IPC.
 internal static class UpscaleGpuWorker {
     public const string Argument = "--upscale-gpu-worker";
     internal const int ExitUnfinished = 3;
@@ -22,7 +21,7 @@ internal static class UpscaleGpuWorker {
             Console.Error.WriteLine($"The GPU worker could not start: {ex.GetType().Name}: {ex.Message}");
             return 1;
         }
-        // A hung driver call would block ordinary process exit.
+
         if (code == ExitUnfinished) Environment.Exit(code);
         return code;
     }
@@ -42,7 +41,7 @@ internal static class UpscaleGpuWorker {
         }) { IsBackground = true, Name = "gpu-worker-input" }.Start();
         ended.Wait();
         var stopped = Task.Run(session.Shutdown);
-        try { if (stopped.Wait(Math.Max(0, options.ShutdownMs))) return 0; } catch (AggregateException ex) {
+        try { if (stopped.Wait(Max(0, options.ShutdownMs))) return 0; } catch (AggregateException ex) {
             Console.Error.WriteLine($"The GPU worker did not stop cleanly: {ex.InnerException?.Message}");
             return 0;
         }
@@ -50,18 +49,18 @@ internal static class UpscaleGpuWorker {
         return ExitUnfinished;
     }
 
-    private sealed class Session(GpuWorkerOptions options, TextWriter output) : IDisposable {
-        private readonly GpuTileMap _map = GpuTileMap.Open(options.Map);
-        private readonly OpenVinoRuntime? _runtime = string.Equals(options.Backend, UpscaleOptions.OpenVinoEngine, StringComparison.OrdinalIgnoreCase)
+    class Session(GpuWorkerOptions options, TextWriter output) : IDisposable {
+        readonly GpuTileMap _map = GpuTileMap.Open(options.Map);
+        readonly OpenVinoRuntime? _runtime = EqI(options.Backend, UpscaleOptions.OpenVinoEngine)
             ? new OpenVinoRuntime(NullLogger<OpenVinoRuntime>.Instance, options.OpenVinoFolder ?? Path.Combine(AppContext.BaseDirectory, OpenVinoRuntime.FolderName))
             : null;
-        private readonly SemaphoreSlim _inFlight = new(Math.Max(1, options.InFlight));
-        private readonly Lock _order = new();
-        private readonly Task[] _tails = [.. Enumerable.Repeat(Task.CompletedTask, GpuTileMap.Slots)];
-        private readonly Dictionary<string, Loaded> _models = [];
-        private readonly UpscaleModelCatalog _catalog = new();
-        private int _inside, _most;
-        private long _runs;
+        readonly SemaphoreSlim _inFlight = new(Max(1, options.InFlight));
+        readonly Lock _order = new();
+        readonly Task[] _tails = [.. Enumerable.Repeat(Task.CompletedTask, GpuTileMap.Slots)];
+        readonly Dictionary<string, Loaded> _models = [];
+        readonly UpscaleModelCatalog _catalog = new();
+        int _inside, _most;
+        long _runs;
         public void Write(GpuWorkerReply reply) {
             var line = GpuWorkerProtocol.SerializeReply(reply);
             lock (output) { output.WriteLine(line); output.Flush(); }
@@ -91,20 +90,20 @@ internal static class UpscaleGpuWorker {
             try { all.Wait(); } catch (AggregateException) { }
             Dispose();
         }
-        private static Task Then(Task before, Action work) =>
+        static Task Then(Task before, Action work) =>
             before.ContinueWith(_ => work(), CancellationToken.None, TaskContinuationOptions.DenyChildAttach, TaskScheduler.Default);
-        private void AfterEveryRun(Action work) {
+        void AfterEveryRun(Action work) {
             lock (_order) {
                 var barrier = Then(Task.WhenAll(_tails), work);
                 Array.Fill(_tails, barrier);
             }
         }
-        private void Answer(GpuWorkerRequest request, Func<GpuWorkerReply> work) {
+        void Answer(GpuWorkerRequest request, Func<GpuWorkerReply> work) {
             GpuWorkerReply reply;
             try { reply = work(); } catch (Exception ex) { reply = new GpuWorkerReply(request.Id, false, $"{ex.GetType().Name}: {ex.Message}"); }
             Write(reply);
         }
-        private GpuWorkerReply Load(GpuWorkerRequest request) {
+        GpuWorkerReply Load(GpuWorkerRequest request) {
             var info = _catalog.Get(UpscaleModelId.Parse(request.Model ?? ""));
             var path = request.Path ?? throw new InvalidDataException("No model path.");
             lock (_models) {
@@ -125,14 +124,14 @@ internal static class UpscaleGpuWorker {
                 return held.Reply(request.Id);
             }
         }
-        private TileModel LoadModel(UpscaleModelInfo info, string path) {
+        TileModel LoadModel(UpscaleModelInfo info, string path) {
             if (_runtime is null) return OnnxTileModel.Load(path, info.InputName);
             var choice = EngineChoice.Gpu(options.Device, options.Device) with { InFlight = 0, Streams = options.InFlight, CacheDir = options.CacheDir };
             var model = OpenVinoTileModel.Load(_runtime, path, info, choice, NullLogger.Instance);
             model.KeepShapes = OpenVinoTileModel.GpuKeptShapes;
             return model;
         }
-        private void Run(GpuWorkerRequest request) {
+        void Run(GpuWorkerRequest request) {
             GpuWorkerReply reply;
             var slot = request.Slot;
             try {
@@ -151,7 +150,7 @@ internal static class UpscaleGpuWorker {
             } catch (Exception ex) { reply = new GpuWorkerReply(request.Id, false, $"{ex.GetType().Name}: {ex.Message}"); }
             Write(reply);
         }
-        private void Infer(TileRunner runner) {
+        void Infer(TileRunner runner) {
             _inFlight.Wait();
             try {
                 var now = Interlocked.Increment(ref _inside);
@@ -166,10 +165,10 @@ internal static class UpscaleGpuWorker {
                 _inFlight.Release();
             }
         }
-        private void Drop(string model) {
+        void Drop(string model) {
             if (_models.Remove(model, out var held)) held.Dispose();
         }
-        private GpuWorkerStats Stats() {
+        GpuWorkerStats Stats() {
             long rss;
             long? anon = null, file = null, peak;
             if (OperatingSystem.IsLinux()) {
@@ -183,22 +182,22 @@ internal static class UpscaleGpuWorker {
                 peak = self.PeakWorkingSet64;
             }
             string? gpu = null;
-            if (_runtime is not null && options.Device.StartsWith("GPU", StringComparison.Ordinal) && _runtime.HasCore) {
+            if (_runtime is not null && options.Device.StartsWith("GPU", Ordinal) && _runtime.HasCore) {
                 var core = _runtime.AcquireCore();
                 try { gpu = OpenVinoNative.CoreProperty(core, options.Device, "GPU_MEMORY_STATISTICS"); } finally { _runtime.ReleaseCore(); }
             }
             return new GpuWorkerStats(Environment.ProcessId, rss, anon, file, gpu, Volatile.Read(ref _most), Interlocked.Read(ref _runs), peak);
         }
-        private static long? Kilobytes(string path, string key) {
+        static long? Kilobytes(string path, string key) {
             try {
                 foreach (var line in File.ReadLines(path))
-                    if (line.StartsWith(key, StringComparison.Ordinal)
-                        && long.TryParse(line[key.Length..].Trim().Split(' ')[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out var kb))
+                    if (line.StartsWith(key, Ordinal)
+                        && long.TryParse(line[key.Length..].Trim().Split(' ')[0], Integer, Inv, out var kb))
                         return kb * 1024;
             } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
             return null;
         }
-        // OpenVINO requires freeing requests, compiles and models before releasing the core.
+
         public void Dispose() {
             lock (_models)
                 foreach (var model in _models.Keys.ToList()) Drop(model);
@@ -207,7 +206,7 @@ internal static class UpscaleGpuWorker {
         }
     }
 
-    private sealed class Loaded(TileModel model) : IDisposable {
+    class Loaded(TileModel model) : IDisposable {
         public TileModel Model { get; } = model;
         public TilePage? Page { get; private set; }
         public PinnedTileBuffers[]? Buffers { get; private set; }
@@ -248,7 +247,7 @@ internal static class UpscaleGpuWorker {
             Free(Runners, Buffers, Page);
             (Runners, Buffers, Page, Width, Height) = (null, null, null, 0, 0);
         }
-        private static void Free(TileRunner[]? runners, PinnedTileBuffers[]? buffers, TilePage? page) {
+        static void Free(TileRunner[]? runners, PinnedTileBuffers[]? buffers, TilePage? page) {
             if (runners is not null) foreach (var r in runners) r?.Dispose();
             if (buffers is not null) foreach (var b in buffers) b?.Dispose();
             page?.Dispose();

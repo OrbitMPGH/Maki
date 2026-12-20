@@ -1,22 +1,23 @@
+import { DefBtn, XsBtn } from '@/components/ui/Text'
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { LazyOverlay } from '../LazyOverlay'
 import { useNavigate } from 'react-router-dom'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { Button, Group, Menu, SimpleGrid, Skeleton } from '@mantine/core'
 import { useMediaQuery } from '@mantine/hooks'
-import { IconCopy, IconFilter, IconLibrary, IconPencil, IconPlus, IconCompass, IconTrash } from '../../lib/icons'
+import { IconCopy, IconFilter, IconLibrary, IconPencil, IconPlus, IconCompass, IconTrash } from '@/lib/icons'
 import { OverflowButton } from '../ui/OverflowButton'
 import { Note } from '../ui/Note'
 import { MODAL_SIZE } from '../ui/modalSizes'
-import { useSeries, useSeriesIdLookup, type DiscoverRail, type RecommendationApplyState } from '../../api/hooks'
-import { customRailAsDiscoverRail, useCustomRailItems, type CustomRail, type CustomRailPlacement } from '../../api/customRails'
-import { useReadTracking } from '../../api/reader'
-import type { SeriesDto } from '../../api/types'
+import { useSeries, useSeriesIdLookup, type DiscoverRail, type RecommendationApplyState } from '@/api/hooks'
+import { customRailAsDiscoverRail, useCustomRailItems, type CustomRail, type CustomRailPlacement } from '@/api/customRails'
+import { useReadTracking } from '@/api/reader'
+import type { SeriesDto } from '@/api/types'
 import { filtersFromSpec } from '../CatalogueFilters'
-import { activeSeries } from '../../lib/series'
+import { activeSeries } from '@/lib/series'
 import { CoverCard } from '../ui/CoverCard'
 import { DiscoverRailRow, EngineRailRow, type OpenItem } from '../ui/DiscoverRail'
-import type { ShortlistSource } from '../../api/shortlist'
+import type { ShortlistSource } from '@/api/shortlist'
 import { EmptyState } from '../ui/EmptyState'
 import { ListError, listState } from '../ui/ListState'
 import { Rail } from '../ui/Rail'
@@ -24,8 +25,8 @@ import { RailSkeleton } from '../ui/RailSkeleton'
 import { SectionHeader } from '../ui/SectionHeader'
 import { DensityMenu, POSTER_COLS_BY_DENSITY, useDensityPref } from '../ui/viewPrefs'
 import type { CustomRailDraft } from './CustomRailEditor'
-import { retryableLazy } from '../../lib/retryableLazy'
-import { ensureCatalogGroup } from '../../i18n'
+import { retryableLazy } from '@/lib/retryableLazy'
+import { ensureCatalogGroup } from '@/i18n'
 import { FormModal } from '../FormModal'
 
 const LazyCustomRailEditor = retryableLazy(() =>
@@ -83,15 +84,15 @@ export function CustomRailSection({ rail, limit, onOpen, onShowMoreCatalogue }: 
             <Menu position="bottom-end" withinPortal shadow="md">
               <Menu.Target><OverflowButton aria-label={t`Rail options`} /></Menu.Target>
               <Menu.Dropdown>
-                <Menu.Item leftSection={<IconPencil size={16} />} onClick={() => setEditing({ rail })}><Trans>Edit</Trans></Menu.Item>
-                <Menu.Item leftSection={<IconCopy size={16} />} onClick={() => duplicate(rail.placement)}><Trans>Duplicate</Trans></Menu.Item>
+                <Menu.Item leftSection={<IconPencil />} onClick={() => setEditing({ rail })}><Trans>Edit</Trans></Menu.Item>
+                <Menu.Item leftSection={<IconCopy />} onClick={() => duplicate(rail.placement)}><Trans>Duplicate</Trans></Menu.Item>
                 {canDuplicateAcross && (
-                  <Menu.Item leftSection={<IconCopy size={16} />} onClick={() => duplicate(otherPlacement)}>
+                  <Menu.Item leftSection={<IconCopy />} onClick={() => duplicate(otherPlacement)}>
                     {otherPlacement === 'home' ? <Trans>Copy to Home</Trans> : <Trans>Copy to Discover</Trans>}
                   </Menu.Item>
                 )}
                 <Menu.Divider />
-                <Menu.Item color="var(--danger)" leftSection={<IconTrash size={16} />} onClick={() => setConfirmDelete(true)}><Trans>Delete</Trans></Menu.Item>
+                <Menu.Item color="var(--danger)" leftSection={<IconTrash />} onClick={() => setConfirmDelete(true)}><Trans>Delete</Trans></Menu.Item>
               </Menu.Dropdown>
             </Menu>
           </Group>
@@ -99,7 +100,7 @@ export function CustomRailSection({ rail, limit, onOpen, onShowMoreCatalogue }: 
         chevron
       />
       {data?.unavailable === 'filterDeleted' ? (
-        <Note tone="warn" action={ <Button size="xs" variant="default" onClick={() => setEditing({ rail })}><Trans>Edit rail</Trans></Button>}>
+        <Note tone="warn" action={ <XsBtn onClick={() => setEditing({ rail })}><Trans>Edit rail</Trans></XsBtn>}>
           <Trans>The saved Library filter this rail showed was deleted. Edit the rail to pick another.</Trans>
         </Note>
       ) : data?.unavailable ? (<Note tone="warn"><Trans>This rail needs the local MangaBaka database, which is switched off or still downloading.</Trans></Note>) : phase === 'pending' ? (<RailSkeleton flush engine={source === 'recommendations'} />) : phase === 'offline' ? (<EmptyState compact framed title={t`Not available offline`} />) : phase === 'error' ? (<ListError title={t`Couldn't load this rail`} error={error} onRetry={refetch} />) : phase === 'empty' || !data ? (<EmptyState compact framed mood="asleep" title={t`Nothing matches this rail right now`} />) : source === 'library' ? (<LibraryRailRow ids={data.seriesIds} />) : source === 'recommendations' ? (<EngineRailRow items={data.items} seriesIdFor={seriesIdFor} onOpen={onOpen} savedFrom={savedFrom} />) : (<DiscoverRailRow items={data.items} seriesIdFor={seriesIdFor} onOpen={onOpen} savedFrom={savedFrom} />)}
@@ -152,7 +153,7 @@ function LibraryRailModal({ rail, opened, onExited, onClose }:  { rail: CustomRa
   const failedQuery = query.isError && !data ? query : !byId && seriesQuery.isError ? seriesQuery : null
   const phase = failedQuery ? listState(failedQuery) : byId ? listState(query, count) : 'pending'
   return (
-    <FormModal opened={opened} onExitTransitionEnd={onExited} onClose={onClose} size={MODAL_SIZE.xwide} fullScreen={phone} title={rail.name} gap={false} status={phase === 'ready' && <Plural value={count} one="# series" other="# series" />} actions={<Button variant="default" onClick={onClose}><Trans>Close</Trans></Button>}>
+    <FormModal opened={opened} onExitTransitionEnd={onExited} onClose={onClose} size={MODAL_SIZE.xwide} fullScreen={phone} title={rail.name} gap={false} status={phase === 'ready' && <Plural value={count} one="# series" other="# series" />} actions={<DefBtn onClick={onClose}><Trans>Close</Trans></DefBtn>}>
       {phase === 'offline' ? (<EmptyState compact title={t`Not available offline`} />) : phase === 'error' ? (<ListError title={t`Couldn't load this rail`} error={failedQuery?.error} onRetry={failedQuery?.refetch} />) : phase === 'pending' ? (
         <SimpleGrid cols={cols} spacing="md" aria-hidden>
           {Array.from({ length: 12 }, (_, i) => (<Skeleton key={i} radius="var(--radius-cover)" style={{ aspectRatio: '2 / 3' }} />))}
@@ -174,7 +175,7 @@ export function AddRailButton({ placement, label, onCreated }:  { placement: Cus
   const draft: CustomRailDraft = { placement, spec: { source: placement === 'home' ? 'library' : 'recommendations' } }
   return (
     <>
-      <Button variant="subtle" color="var(--neutral)" leftSection={<IconPlus size={16} />} onClick={() => setOpen(true)}>{label ?? <Trans>Add a rail</Trans>}</Button>
+      <Button variant="subtle" color="var(--neutral)" leftSection={<IconPlus />} onClick={() => setOpen(true)}>{label ?? <Trans>Add a rail</Trans>}</Button>
       {open && (<Suspense fallback={null}> <LazyCustomRailEditor draft={draft} onSaved={onCreated} onClose={() => setOpen(false)} /> </Suspense>)}
     </>
   )

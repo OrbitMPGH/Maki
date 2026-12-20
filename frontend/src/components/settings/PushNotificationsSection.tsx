@@ -1,16 +1,17 @@
+import { XsBtn } from '@/components/ui/Text'
 import { useCallback, useEffect, useState } from 'react'
-import { Button, Group, Stack, Switch, Text } from '@mantine/core'
-import { errToast, okToast } from '../../lib/toast'
+import { Group, Stack, Switch, Text } from '@mantine/core'
+import { errToast, okToast } from '@/lib/toast'
 import { useQueryClient } from '@tanstack/react-query'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { SettingsSection } from '../../pages/settings/SettingsSection'
+import { SettingsSection } from '@/pages/settings/SettingsSection'
 import { SecureContextNote } from './SecureContextNote'
-import { pushPublicKeyQuery, toSubscriptionBody, useSendPushTest, useSubscribePush, useUnsubscribePush } from '../../api/push'
+import { pushPublicKeyQuery, toSubscriptionBody, useSendPushTest, useSubscribePush, useUnsubscribePush } from '@/api/push'
 import {
   getPushSubscription, iosNeedsInstall, notificationPermission, pushSupported, requestNotificationPermission, subscribePush,
   unsubscribePush,
-} from '../../lib/pwa/push'
-import { pwaSupported } from '../../lib/pwa/serviceWorker'
+} from '@/lib/pwa/push'
+import { pwaSupported } from '@/lib/pwa/serviceWorker'
 import { Callout } from '../ui/Callout'
 
 export function PushNotificationsSection() {
@@ -91,7 +92,7 @@ function PushControls() {
           </Trans>
         </Callout>
       )}
-      {enabled && !blocked && (<Group><Button variant="default" size="xs" onClick={test} loading={sendTest.isPending}><Trans>Send test</Trans></Button></Group>)}
+      {enabled && !blocked && (<Group><XsBtn onClick={test} loading={sendTest.isPending}><Trans>Send test</Trans></XsBtn></Group>)}
     </Stack>
   )
 }

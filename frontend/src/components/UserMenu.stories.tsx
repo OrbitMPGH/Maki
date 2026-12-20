@@ -1,8 +1,6 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor } from 'storybook/test'
-import { getJson } from '../../.storybook/mocks/api'
-import { progressSummary } from '../../.storybook/mocks/shell'
-import { bodyOf, clickBtn, clickRole, noText, seeRole, seeText, textPlay, withBox } from '../../.storybook/storyHelpers'
+import { getJson } from '@sb/mocks/api'
+import { progressSummary } from '@sb/mocks/shell'
+import { bodyOf, clickBtn, clickRole, goneText, noText, seeRole, seeText, textPlay, wf, withBox, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { UserMenu } from './UserMenu'
 
 const meta = { component: UserMenu, tags: ['ai-generated'], parameters: { layout: 'centered' }, decorators: [withBox({ width: 260, paddingTop: 220 })] } satisfies Meta<typeof UserMenu>
@@ -17,7 +15,7 @@ export const MenuOpen: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     await clickBtn(canvas, userEvent, /Maki/)
     const body = bodyOf(canvasElement)
-    await waitFor(async () => expect(await body.findByRole('menuitem', { name: 'My account' })).toBeVisible())
+    await wf(async () => seeRole(body, 'menuitem', 'My account'))
     await seeText(body, 'Administrator')
     await seeRole(body, 'menuitem', 'Sign out')
   },
@@ -27,7 +25,7 @@ export const MenuOpenAsReader: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     await clickBtn(canvas, userEvent, /Rin/)
     const body = bodyOf(canvasElement)
-    await waitFor(async () => expect(await body.findByRole('menuitem', { name: 'My account' })).toBeVisible())
+    await wf(async () => seeRole(body, 'menuitem', 'My account'))
     await noText(body, 'Administrator')
   },
 }
@@ -35,6 +33,6 @@ export const SignOut: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     await clickBtn(canvas, userEvent, /Maki/)
     await clickRole(bodyOf(canvasElement), userEvent, 'menuitem', 'Sign out')
-    await waitFor(() => expect(canvas.queryByText('Maki')).toBeNull())
+    await goneText(canvas, 'Maki')
   },
 }

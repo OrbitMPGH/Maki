@@ -2,7 +2,7 @@ namespace Maki.Api.Services;
 
 public record SourceLanguagePreference(IReadOnlyList<string> Order, IReadOnlyList<string> Disabled) {
     public IReadOnlyList<string> EnabledInOrder { get; } =
-        Order.Where(code => !Disabled.Contains(code, StringComparer.OrdinalIgnoreCase)).ToList() is { Count: > 0 } enabled
+        Order.Where(code => !Disabled.Contains(code, OrdIgnoreCase)).ToList() is { Count: > 0 } enabled
             ? enabled
             : [SourceLanguages.Default];
     public bool Wants(string? language) => language is null || EnabledInOrder.Any(code => LocalizedTitle.Matches(language, code));
@@ -10,8 +10,8 @@ public record SourceLanguagePreference(IReadOnlyList<string> Order, IReadOnlyLis
         new(SourceAvailability.Parse(orderCsv), SourceAvailability.Parse(disabledCsv));
     public static async Task<SourceLanguagePreference> LoadAsync(IAppSettings settings, CancellationToken ct = default) =>
         Parse(
-            await settings.GetAsync(SettingKeys.SourceLanguageOrder, ct),
-            await settings.GetAsync(SettingKeys.SourceLanguagesDisabled, ct));
+            await settings.GetAsync(SourceLanguageOrder, ct),
+            await settings.GetAsync(SourceLanguagesDisabled, ct));
     public static List<ISource> Rank(IReadOnlyList<ISource> baseOrder, SourceLanguagePreference pref) =>
         baseOrder.Select((source, position) => (source, position, bucket: BucketOf(source, pref)))
             .Where(item => item.bucket >= 0)
@@ -28,23 +28,23 @@ public record SourceLanguagePreference(IReadOnlyList<string> Order, IReadOnlyLis
     }
 
     public static IReadOnlyList<string> Offered(IReadOnlyCollection<ISource> all) {
-        var seen = new List<string>();
+        List<string> seen = [];
         foreach (var code in all.SelectMany(s => s.SupportedLanguages))
-            if (!string.IsNullOrWhiteSpace(code) && !seen.Contains(code, StringComparer.OrdinalIgnoreCase)) seen.Add(code);
+            if (!Blank(code) && !seen.Contains(code, OrdIgnoreCase)) seen.Add(code);
         int Rank(string code) {
-            if (code.Equals(SourceLanguages.Default, StringComparison.OrdinalIgnoreCase)) return -1;
-            var index = Array.FindIndex(Core.Localization.SupportedLanguages.All, c => c.Equals(code, StringComparison.OrdinalIgnoreCase));
+            if (code.Equals(SourceLanguages.Default, OrdinalIgnoreCase)) return -1;
+            var index = Array.FindIndex(Core.Localization.SupportedLanguages.All, c => c.Equals(code, OrdinalIgnoreCase));
             return index < 0 ? int.MaxValue : index;
         }
-        return seen.OrderBy(Rank).ThenBy(code => code, StringComparer.OrdinalIgnoreCase).ToList();
+        return seen.OrderBy(Rank).ThenBy(code => code, OrdIgnoreCase).ToList();
     }
 
-    private static int BucketOf(ISource source, SourceLanguagePreference pref) {
+    static int BucketOf(ISource source, SourceLanguagePreference pref) {
         for (var i = 0; i < pref.EnabledInOrder.Count; i++)
             if (Publishes(source, pref.EnabledInOrder[i])) return i;
         return -1;
     }
 
-    private static bool Publishes(ISource source, string language) =>
+    static bool Publishes(ISource source, string language) =>
         source.SupportedLanguages.Any(declared => LocalizedTitle.Matches(declared, language));
 }

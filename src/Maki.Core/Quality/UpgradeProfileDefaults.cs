@@ -4,7 +4,7 @@ public static class UpgradeProfileDefaults {
     public static IReadOnlyList<QualityTier> DefaultOrder { get; } =
         [QualityTier.Volume, QualityTier.Official, QualityTier.Scanlator, QualityTier.Aggregator, QualityTier.Unknown];
     public static void Normalise(UpgradeProfile profile) {
-        var seen = new HashSet<QualityTier>();
+        HashSet<QualityTier> seen = [];
         var tiers = new List<ProfileTier>(DefaultOrder.Count);
         foreach (var tier in profile.Tiers)
             if (Enum.IsDefined(tier.Tier) && seen.Add(tier.Tier))

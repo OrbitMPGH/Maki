@@ -1,11 +1,13 @@
+import { onVal } from '@/lib/events'
+import { Hint, DefBtn } from '@/components/ui/Text'
 import { useMemo, useState } from 'react'
 import { Button, Group, Popover, Stack, Text, TextInput } from '@mantine/core'
-import { IconClockPlay, IconPlayerPause, IconPlayerPlay, IconWorld } from '../lib/icons'
-import { errToast } from '../lib/toast'
+import { IconClockPlay, IconPlayerPause, IconPlayerPlay, IconWorld } from '@/lib/icons'
+import { errToast } from '@/lib/toast'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { usePauseQueue, useQueuePause, useResumeQueue, useResumeSeriesQueue, useSources } from '../api/hooks'
-import { formatBytes, formatDateTime, formatTime } from '../format'
-import { useSourceLabel } from '../sourceLabels'
+import { usePauseQueue, useQueuePause, useResumeQueue, useResumeSeriesQueue, useSources } from '@/api/hooks'
+import { formatBytes, formatDateTime, formatTime } from '@/format'
+import { useSourceLabel } from '@/sourceLabels'
 import { DrillPanes } from './ui/DrillPanes'
 import { DrillBack, DrillChoices, DrillRow, useDrillPages } from './ui/DrillPanel'
 import { Callout } from './ui/Callout'
@@ -70,9 +72,9 @@ export function QueuePauseButton() {
   return (
     <Popover opened={open} onChange={setOpen} position="bottom-end" width={320} shadow="md" trapFocus returnFocus closeOnEscape={false}>
       <Popover.Target>
-        <Button variant="default" leftSection={<IconPlayerPause size={16} />} aria-expanded={open} onClick={() => (open ? setOpen(false) : openPanel())}>
+        <DefBtn leftSection={<IconPlayerPause />} aria-expanded={open} onClick={() => (open ? setOpen(false) : openPanel())}>
           <Trans>Pause downloads</Trans>
-        </Button>
+        </DefBtn>
       </Popover.Target>
       <Popover.Dropdown
         p={6} aria-label={t`Pause downloads`}
@@ -86,12 +88,12 @@ export function QueuePauseButton() {
         <DrillPanes page={pages.page} depth={pages.depth} bleed={6}>
           {pages.page === 'main' && (
             <>
-              <Text size="xs" c="var(--ink-3)" px={10} pt={4} pb={6}>
+              <Hint px={10} pt={4} pb={6}>
                 <Trans>
                   Chapters already downloading finish, and so do torrents already with the download client. Nothing
                   leaves the queue.
                 </Trans>
-              </Text>
+              </Hint>
               <DrillRow
                 ref={pages.rowRef('scope')} icon={IconWorld} label={<Trans>What to pause</Trans>}
                 value={scopeOptions.find((o) => o.value === scope)?.label} onClick={() => pages.open('scope')}
@@ -103,7 +105,7 @@ export function QueuePauseButton() {
               {choice === 'custom' && (
                 <div className="drill-field">
                   <TextInput
-                    type="datetime-local" size="xs" label={t`Resume at`} value={custom} onChange={(e) => setCustom(e.currentTarget.value)}
+                    type="datetime-local" size="xs" label={t`Resume at`} value={custom} onChange={onVal(setCustom)}
                     error={invalid ? t`Pick a time in the future` : undefined}
                   />
                 </div>
@@ -181,22 +183,22 @@ export function QueuePauseBanner({ canManage }: { canManage: boolean }) {
           <Group key={line.key} justify="space-between" wrap="nowrap">
             <Text size="sm" fw={600} style={{ overflowWrap: 'anywhere' }}> {line.text} </Text>
             {canManage && line.resume && (
-              <Button size="compact-sm" variant="light" leftSection={<IconPlayerPlay size={16} />} loading={line.pending} onClick={line.resume}><Trans>Resume</Trans></Button>
+              <Button size="compact-sm" variant="light" leftSection={<IconPlayerPlay />} loading={line.pending} onClick={line.resume}><Trans>Resume</Trans></Button>
             )}
           </Group>
         ))}
-        <Text size="xs" c="var(--ink-3)">
+        <Hint>
           <Trans>
             Chapters already downloading finish. Torrents already handed to the download client keep downloading.
           </Trans>
-        </Text>
+        </Hint>
         {diskHolds.length > 0 && (
-          <Text size="xs" c="var(--ink-3)">
+          <Hint>
             <Trans>
               Held folders resume by themselves once there is room again. The threshold is set per root folder in
               Settings, Library.
             </Trans>
-          </Text>
+          </Hint>
         )}
       </Stack>
     </Callout>

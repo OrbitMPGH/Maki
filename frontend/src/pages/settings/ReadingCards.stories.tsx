@@ -1,13 +1,9 @@
 import type { ComponentType } from 'react'
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor, within } from 'storybook/test'
 import type { HttpHandler } from 'msw'
-import { settingsMsw } from '../../../.storybook/mocks/settings'
-import { getHang, getJson, putJson } from '../../../.storybook/mocks/api'
-import * as d from '../../../.storybook/mocks/settings/data'
-import {
-  bodyOf, clickBtn, clickRole, isChecked, isDisabled, isEnabled, noRole, noText, seeRole, seeText, textPlay, withMaxWidth, type Scope,
-} from '../../../.storybook/storyHelpers'
+import { settingsMsw } from '@sb/mocks/settings'
+import { getHang, getJson, putJson } from '@sb/mocks/api'
+import * as d from '@sb/mocks/settings/data'
+import { bodyOf, clickBtn, clickRole, expect, goneRole, isChecked, isDisabled, isEnabled, noRole, noText, seeRole, seeText, textPlay, wf, withMaxWidth, within, type Meta, type Scope, type StoryObj } from '@sb/storyHelpers'
 import { KavitaSyncSection, KoreaderSyncSection, OpdsSection } from './ReadingCards'
 
 const meta = { component: KavitaSyncSection, tags: ['ai-generated'], parameters: { layout: 'padded', msw: settingsMsw() }, decorators: [withMaxWidth(820)] } satisfies Meta<typeof KavitaSyncSection>
@@ -21,7 +17,7 @@ const make = (Comp?: ComponentType) => (fn: (ctx: PlayCtx) => Promise<unknown>, 
 const reader = (patch: Partial<typeof d.readerSettings>) => getJson('/settings/reader', { ...d.readerSettings, ...patch })
 const opdsEnableRes = putJson('/settings/opds', { ...d.opdsOn, tokenPrefix: 'd4e8b1', feedUrl: '/api/v1/opds/d4e8b1aa90c25f73e6b0' })
 const hasCopy = async (c: Scope, re: RegExp) => expect(await c.findByRole('button', { name: re })).toBeInTheDocument()
-async function visibleDialog(el: HTMLElement) { const dlg = await bodyOf(el).findByRole('dialog'); await waitFor(() => expect(dlg).toBeVisible()); return within(dlg) }
+async function visibleDialog(el: HTMLElement) { const dlg = await bodyOf(el).findByRole('dialog'); await wf(() => expect(dlg).toBeVisible()); return within(dlg) }
 const kavita = make()
 export const KavitaSyncConnected = kavita(async ({ canvas }) => {
   await seeText(canvas, 'Connected to Kavita.', /912 chapters marked read across 38 series/)
@@ -44,7 +40,7 @@ export const KavitaImportFailed = kavita(textPlay(/Could not read progress for/,
   },
 }))
 export const KavitaSyncHiddenWithoutKavita = kavita(
-  ({ canvas }) => waitFor(() => expect(canvas.queryByRole('heading', { name: 'Kavita read sync' })).toBeNull()),
+  ({ canvas }) => goneRole(canvas, 'heading', 'Kavita read sync'),
   getJson('/reader/used', { used: true, kavita: false }),
 )
 const opds = make(OpdsSection)

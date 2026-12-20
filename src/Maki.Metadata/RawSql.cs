@@ -15,7 +15,7 @@ internal static class RawSql {
         return new Statement(db, stmt, ct);
     }
 
-    private static void Fail(int rc, sqlite3 db, CancellationToken ct) {
+    static void Fail(int rc, sqlite3 db, CancellationToken ct) {
         ct.ThrowIfCancellationRequested();
         SqliteException.ThrowExceptionForRC(rc, db);
     }

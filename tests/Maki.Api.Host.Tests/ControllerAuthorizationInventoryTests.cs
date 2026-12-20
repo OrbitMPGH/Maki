@@ -1,5 +1,7 @@
-using System.Reflection; using Microsoft.AspNetCore.Authorization; using Microsoft.AspNetCore.Mvc; using Microsoft.AspNetCore.Mvc.Abstractions; using Microsoft.AspNetCore.Mvc.Controllers; using Microsoft.AspNetCore.Mvc.Routing;
-using Microsoft.AspNetCore.Routing;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc.Abstractions;
+using Microsoft.AspNetCore.Mvc.Controllers;
+using Microsoft.AspNetCore.Mvc.Routing;
 namespace Maki.Api.Host.Tests;
 [Collection(ConfigDirCollection.Name)]
 public sealed class ControllerAuthorizationInventoryTests(ConfigDirCollection.SharedHostFixture shared) {
@@ -19,19 +21,19 @@ public sealed class ControllerAuthorizationInventoryTests(ConfigDirCollection.Sh
         }
     }
     private static string[] Names(IEnumerable<Action> actions) => actions.Select(a => a.Name).Distinct().Order(StringComparer.Ordinal).ToArray();
-    [Fact] public void Every_mutating_action_without_a_permission_policy_is_a_reviewed_self_service_action() { var found = Names(Actions().Where(a => !a.Anonymous && !a.HasPolicy && a.Verbs.Any(v => !ReadVerbs.Contains(v)))); Assert.True(found.SequenceEqual(SelfService), Diff(found, SelfService)); }
-    [Fact] public void Every_anonymous_action_is_a_reviewed_one() { var found = Names(Actions().Where(a => a.Anonymous)); Assert.True(found.SequenceEqual(Anonymous), Diff(found, Anonymous)); }
+    [Fact] public void Every_mutating_action_without_a_permission_policy_is_a_reviewed_self_service_action() { var found = Names(Actions().Where(a => !a.Anonymous && !a.HasPolicy && a.Verbs.Any(v => !ReadVerbs.Contains(v)))); True(found.SequenceEqual(SelfService), Diff(found, SelfService)); }
+    [Fact] public void Every_anonymous_action_is_a_reviewed_one() { var found = Names(Actions().Where(a => a.Anonymous)); True(found.SequenceEqual(Anonymous), Diff(found, Anonymous)); }
     [Fact] public void Settings_actions_are_admin_except_the_reviewed_ones() {
         var settings = Actions().Where(a => a.Name.StartsWith("SettingsController.")).ToList();
         var notAdmin = settings.Where(a => !a.Policies.SequenceEqual([Auth.Policies.Admin])).Select(a => $"{a.Name}={(a.HasPolicy ? string.Join("+", a.Policies) : "none")}").Distinct().Order(StringComparer.Ordinal).ToArray();
-        Assert.True(notAdmin.SequenceEqual(SettingsNotAdmin), Diff(notAdmin, SettingsNotAdmin));
+        True(notAdmin.SequenceEqual(SettingsNotAdmin), Diff(notAdmin, SettingsNotAdmin));
     }
     [Fact] public void Endpoints_outside_the_controllers_are_the_reviewed_ones() {
         var factory = shared.Factory;
         var found = factory.Services.GetServices<EndpointDataSource>().SelectMany(d => d.Endpoints).OfType<RouteEndpoint>().Where(e => e.Metadata.GetMetadata<ControllerActionDescriptor>() is null)
             .Select(e => { var verbs = e.Metadata.GetMetadata<IHttpMethodMetadata>()?.HttpMethods; var access = e.Metadata.GetMetadata<IAllowAnonymous>() is not null ? "anonymous" : e.Metadata.GetOrderedMetadata<IAuthorizeData>().Any() ? "authorize" : "fallback policy"; return $"{(verbs is null ? "ANY" : string.Join("/", verbs))} {e.RoutePattern.RawText} ({access})"; })
             .Distinct().Order(StringComparer.Ordinal).ToArray();
-        Assert.True(found.SequenceEqual(OtherEndpoints), Diff(found, OtherEndpoints));
+        True(found.SequenceEqual(OtherEndpoints), Diff(found, OtherEndpoints));
     }
     private static string Diff(string[] found, string[] expected) => "Authorization inventory changed. Review each new action and add it to the list if it is meant to be "
         + $"reachable that way.\nNew: [{string.Join(", ", found.Except(expected))}]\n"

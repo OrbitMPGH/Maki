@@ -1,6 +1,6 @@
 import { t as now } from '@lingui/core/macro'
-import { IconArrowBarToDown, IconCircleCheck, IconFeather, IconIntersect, IconThumbUp, type Icon } from '../../lib/icons'
-import type { HopLens } from '../../api/rabbitHole'
+import { IconArrowBarToDown, IconCircleCheck, IconFeather, IconIntersect, IconThumbUp, type Icon } from '@/lib/icons'
+import type { HopLens } from '@/api/rabbitHole'
 import type { TrailStop } from './hopTrail'
 
 export const LENS_GLYPH: Record<HopLens, Icon> = { feel: IconIntersect, votes: IconThumbUp, finished: IconCircleCheck, deeper: IconArrowBarToDown, author: IconFeather }

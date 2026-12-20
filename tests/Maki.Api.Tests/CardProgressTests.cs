@@ -9,18 +9,21 @@ public sealed class CardProgressTests : IDisposable {
         foreach (var t in stamps) db.StatsEvents.Add(new StatsEvent { UserId = userId, Type = type, Timestamp = t, Value = 60 });
         db.SaveChanges();
     }
-    private async Task<string> Auto(int userId = User, TimeZoneInfo? zone = null) { using var db = _db.NewContext(); return await CardProgress.ResolveAutoAsync(db, userId, zone ?? TimeZoneInfo.Utc, Now, CancellationToken.None); }
+    private async Task<string> Auto(int userId = User, TimeZoneInfo? zone = null) { using var db = _db.NewContext(); return await CardProgress.ResolveAutoAsync(db, userId, zone ?? TimeZoneInfo.Utc, Now, default); }
     [Theory] [InlineData("downloads", "downloads")]
     [InlineData("reading", "reading")]
     [InlineData(null, "auto")]
     [InlineData("ring", "auto")]
-    public void NormalizeKeepsKnownValues(string? stored, string expected) => Assert.Equal(expected, CardProgress.Normalize(stored));
-    [Fact] public async Task ThreeReaderDaysPickReading() { Add(User, StatsEventType.ReadingTime, Now.AddDays(-1), Now.AddDays(-5), Now.AddDays(-20)); Assert.Equal(CardProgress.Reading, await Auto()); }
-    [Fact] public async Task SeveralSessionsOnOneDayCountOnce() { Add(User, StatsEventType.ReadingTime, Now.AddDays(-1), Now.AddDays(-1).AddHours(-2), Now.AddDays(-2)); Assert.Equal(CardProgress.Downloads, await Auto()); }
+    public void NormalizeKeepsKnownValues(string? stored, string expected) => Equal(expected, CardProgress.Normalize(stored));
+    [Fact] public async Task ThreeReaderDaysPickReading() { Add(User, StatsEventType.ReadingTime, Now.AddDays(-1), Now.AddDays(-5), Now.AddDays(-20)); Equal(CardProgress.Reading, await Auto()); }
+    [Fact] public async Task SeveralSessionsOnOneDayCountOnce() { Add(User, StatsEventType.ReadingTime, Now.AddDays(-1), Now.AddDays(-1).AddHours(-2), Now.AddDays(-2)); Equal(CardProgress.Downloads, await Auto()); }
     [Fact] public async Task DaysAreTheReadersLocalDays() {
-        var evening = new DateTime(2026, 11, 18, 23, 30, 0, DateTimeKind.Utc); Add(User, StatsEventType.ReadingTime, evening, evening.AddHours(1), evening.AddDays(1).AddHours(1));
-        var newYork = TimeZoneInfo.FindSystemTimeZoneById("America/New_York"); Assert.Equal(CardProgress.Reading, await Auto()); Assert.Equal(CardProgress.Downloads, await Auto(zone: newYork));
+        var evening = Utc(2026, 11, 18, 23, 30, 0);
+        Add(User, StatsEventType.ReadingTime, evening, evening.AddHours(1), evening.AddDays(1).AddHours(1));
+        var newYork = TimeZoneInfo.FindSystemTimeZoneById("America/New_York");
+        Equal(CardProgress.Reading, await Auto());
+        Equal(CardProgress.Downloads, await Auto(zone: newYork));
     }
-    [Fact] public async Task ReadingOutsideTheWindowDoesNotCount() { Add(User, StatsEventType.ReadingTime, Now.AddDays(-1), Now.AddDays(-2), Now.AddDays(-31)); Assert.Equal(CardProgress.Downloads, await Auto()); }
-    [Fact] public async Task OnlyTheReaderAndOnlyThisUserCount() { Add(User, StatsEventType.ChaptersRead, Now.AddDays(-1), Now.AddDays(-2), Now.AddDays(-3)); var other = _db.SeedUser("other"); Add(other, StatsEventType.ReadingTime, Now.AddDays(-1), Now.AddDays(-2), Now.AddDays(-3)); Assert.Equal(CardProgress.Downloads, await Auto()); }
+    [Fact] public async Task ReadingOutsideTheWindowDoesNotCount() { Add(User, StatsEventType.ReadingTime, Now.AddDays(-1), Now.AddDays(-2), Now.AddDays(-31)); Equal(CardProgress.Downloads, await Auto()); }
+    [Fact] public async Task OnlyTheReaderAndOnlyThisUserCount() { Add(User, StatsEventType.ChaptersRead, Now.AddDays(-1), Now.AddDays(-2), Now.AddDays(-3)); var other = _db.SeedUser("other"); Add(other, StatsEventType.ReadingTime, Now.AddDays(-1), Now.AddDays(-2), Now.AddDays(-3)); Equal(CardProgress.Downloads, await Auto()); }
 }

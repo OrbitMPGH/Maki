@@ -1,6 +1,6 @@
 import { Component, Suspense, useCallback, useEffect, useState, type ReactNode } from 'react'
 import { t as now } from '@lingui/core/macro'
-import { errToast } from '../lib/toast'
+import { errToast } from '@/lib/toast'
 
 export class LazyBoundary extends Component<{ children: ReactNode; onError: () => void }, { failed: boolean }> {
   state = { failed: false }

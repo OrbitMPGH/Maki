@@ -4,8 +4,7 @@ public class ImageCacheRebuildService(
     MakiDbContext db, AppPaths paths, CoverService covers, SeriesMetadataRefreshService metadataRefresh,
     ImageCacheRebuildStatus status, ILogger<ImageCacheRebuildService> logger) {
     public async Task<bool> RunAsync(bool force, CancellationToken ct) {
-        // The claim is taken here rather than in the endpoint: a status left saying "running" by a
-        // trigger that never reached a job would need a restart to clear.
+
         if (!status.TryBegin(force)) return false;
         string? error = null;
         try {
@@ -16,8 +15,7 @@ public class ImageCacheRebuildService(
             DeleteOrphanedCoverDirs(ct);
             if (!ct.IsCancellationRequested) await RebuildCoversAsync(force, ct);
         } catch (OperationCanceledException) when (ct.IsCancellationRequested) {
-            // Shutdown mid-pass. Everything here is idempotent, so the next manual run picks up
-            // whatever this one did not reach.
+
             logger.LogInformation("Image cache rebuild cancelled by shutdown");
         } catch (Exception ex) {
             error = ex.Message;
@@ -40,7 +38,7 @@ public class ImageCacheRebuildService(
         return usage;
     }
 
-    private static (int Files, long Bytes) MeasureDir(string root) {
+    static (int Files, long Bytes) MeasureDir(string root) {
         if (!Directory.Exists(root)) return (0, 0);
         var files = 0;
         long bytes = 0;
@@ -49,12 +47,12 @@ public class ImageCacheRebuildService(
                 bytes += new FileInfo(file).Length;
                 files++;
             } catch (IOException) {
-                // Deleted between the enumeration and the stat, e.g. by a rebuild running now.
+
             }
         return (files, bytes);
     }
 
-    private int ClearCacheDir(string root) {
+    int ClearCacheDir(string root) {
         if (!Directory.Exists(root)) return 0;
         var removed = 0;
         foreach (var file in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories))
@@ -67,10 +65,10 @@ public class ImageCacheRebuildService(
         return removed;
     }
 
-    private void DeleteOrphanedCoverDirs(CancellationToken ct) {
+    void DeleteOrphanedCoverDirs(CancellationToken ct) {
         if (!Directory.Exists(paths.MediaCoverDir)) return;
-        // A folder written after this snapshot may belong to a series created since, so it is left alone.
-        var snapshotAt = DateTime.UtcNow;
+
+        var snapshotAt = UtcNow;
         var live = db.Series.IgnoreQueryFilters().Select(s => s.Id).ToHashSet();
         foreach (var dir in Directory.GetDirectories(paths.MediaCoverDir)) {
             if (ct.IsCancellationRequested) return;
@@ -81,12 +79,9 @@ public class ImageCacheRebuildService(
         }
     }
 
-    private async Task RebuildCoversAsync(bool force, CancellationToken ct) {
+    async Task RebuildCoversAsync(bool force, CancellationToken ct) {
         status.SetPhase("covers");
-        // IgnoreQueryFilters for the same reason as above: this is instance maintenance, and the
-        // set of series it covers must not depend on whose scope the job happens to run under.
-        // Project minimal columns untracked so the full Series table is never held in the EF change
-        // tracker across a multi-minute rebuild loop.
+
         var all = await db.Series.AsNoTracking().IgnoreQueryFilters()
             .Select(s => new { s.Id, s.Title, s.MangaBakaId, s.LockedFields })
             .ToListAsync(ct);
@@ -125,8 +120,7 @@ public class ImageCacheRebuildService(
                         status.ReportCover(downloaded: false, failed: true, skipped: false);
                     }
                 }
-                // Persist any completed downloads in this batch even if cancellation landed mid-batch
-                // (for example, after RefreshCoverAsync wrote the poster and set CoverPath).
+
                 if (db.ChangeTracker.HasChanges())
                     try { await db.SaveChangesAsync(CancellationToken.None); } catch (DbUpdateConcurrencyException) { }
             } catch (OperationCanceledException) when (ct.IsCancellationRequested) { break; } finally { db.ChangeTracker.Clear(); }
@@ -138,16 +132,15 @@ public class ImageCacheRebuildService(
         try {
             var info = new FileInfo(path);
             if (!info.Exists || info.Length == 0) return false;
-            // Maki writes every poster as a JPEG itself. A cut-off one still has a readable header,
-            // so the end marker is what tells it apart.
+
             var identified = ImageCodec.IdentifyFile(path);
             return identified.Format is not ImageFormat.Jpeg || EndsWithJpegMarker(path);
         } catch { return false; }
     }
 
-    private static bool EndsWithJpegMarker(string path) {
+    static bool EndsWithJpegMarker(string path) {
         using var stream = File.OpenRead(path);
-        var tail = Math.Min(stream.Length, 16);
+        var tail = Min(stream.Length, 16);
         stream.Seek(-tail, SeekOrigin.End);
         var bytes = new byte[tail];
         stream.ReadExactly(bytes);

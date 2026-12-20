@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { requestWakeLock, wakeLockSupported } from '../../lib/wakeLock'
+import { requestWakeLock, wakeLockSupported } from '@/lib/wakeLock'
 import { ACTIVITY_EVENTS, IDLE_MS, isProgrammaticScroll } from './useReadingClock'
 
 const MAX_REFUSALS = 3

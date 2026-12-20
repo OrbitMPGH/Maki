@@ -62,7 +62,7 @@ public record SourceQualityDto(
         var candidate = estimate.Apply(new QualityCandidate(QualityTier.Unknown, null, null, null, null, null, null, null, null, null));
         var points = profile is null ? ((int, int)?)null : MeasuredQuality.Points(profile, candidate);
         return new SourceQualityDto(mappingId, estimate.Samples, estimate.MedianWidth,
-            Math.Round(MeasuredQuality.BitsPerPixel(candidate) ?? 0, 2), estimate.ImageFormat, estimate.LatestUtc,
+            Round(MeasuredQuality.BitsPerPixel(candidate) ?? 0, 2), estimate.ImageFormat, estimate.LatestUtc,
             estimate.IsReliable(nowUtc), points?.Item1, points?.Item2);
     }
 }

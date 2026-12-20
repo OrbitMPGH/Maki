@@ -1,5 +1,4 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { seeRole, seeText, textPlay } from '../../.storybook/storyHelpers'
+import { seeRole, seeText, textPlay, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { SectionErrorBoundary } from './SectionErrorBoundary'
 
 function Broken(): never { throw new Error('Malformed rail payload') }

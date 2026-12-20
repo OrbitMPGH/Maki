@@ -1,6 +1,6 @@
 import type { MessageDescriptor } from '@lingui/core'
-import type { Icon } from '../../lib/icons'
-import { isRailKey, railIdOf, type PageSection, type RailKey } from '../../api/hooks'
+import type { Icon } from '@/lib/icons'
+import { isRailKey, railIdOf, type PageSection, type RailKey } from '@/api/hooks'
 
 export interface SectionOptionDef {
   key: string; label: MessageDescriptor; description?: MessageDescriptor; hero?: boolean; icon?: Icon;

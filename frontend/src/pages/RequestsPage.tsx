@@ -1,39 +1,41 @@
-import { errorText } from '../api/errorText'
-import { useTabFade } from '../lib/useTabSwitch'
-import { archivedExistsSeriesId } from '../api/client'
+import { onVal } from '@/lib/events'
+import { Muted, Hint, DefBtn, SubtleIcon } from '@/components/ui/Text'
+import { errorText } from '@/api/errorText'
+import { useTabFade } from '@/lib/useTabSwitch'
+import { archivedExistsSeriesId } from '@/api/client'
 import { useEffect, useState, type FormEvent } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { ActionIcon, Badge, Button, Group, NumberInput, Tabs, Select, Skeleton, Stack, Text, Textarea, Divider } from '@mantine/core'
-import { notifications, okToast } from '../lib/toast'
-import { IconCheck, IconExternalLink, IconPencil, IconTrash, IconX } from '../lib/icons'
+import { notifications, okToast } from '@/lib/toast'
+import { IconCheck, IconExternalLink, IconPencil, IconTrash, IconX } from '@/lib/icons'
 import { Trans, Plural, useLingui } from '@lingui/react/macro'
 import { t as now, plural, msg } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
-import { useLibrarySettings, useRootFolders } from '../api/hooks'
-import { useRootFolderRoute } from '../api/rootFolderRules'
-import { MONITOR_OPTIONS } from '../components/series/SeriesActionsMenu'
+import { useLibrarySettings, useRootFolders } from '@/api/hooks'
+import { useRootFolderRoute } from '@/api/rootFolderRules'
+import { MONITOR_OPTIONS } from '@/components/series/SeriesActionsMenu'
 import {
   chapterRangeInline, chapterRangeLabel, useApproveSeriesRequest, useDeleteSeriesRequest, useEditSeriesRequest, useRejectSeriesRequest,
   useSeriesRequests, seriesRequestsQuery, type RequestFilter, type SeriesRequest,
-} from '../api/requests'
-import { useAuth } from '../auth/AuthProvider'
-import { RestoreArchivedButton } from '../components/discover/ArchivedRestore'
-import { ConfirmDialog } from '../components/ui/ConfirmDialog'
-import { ModalFooter } from '../components/ui/ModalShell'
-import { MODAL_SIZE } from '../components/ui/modalSizes'
-import { EmptyState } from '../components/ui/EmptyState'
-import { ListError, StaleNote, listState } from '../components/ui/ListState'
-import { PageHeader } from '../components/ui/PageHeader'
-import { Panel } from '../components/ui/Panel'
-import { okButtonVars } from '../components/ui/status'
-import { useLabel } from '../i18n-context'
-import { SurfaceFrame } from '../components/ui/SurfaceFrame'
-import { Thumb } from '../components/ui/Thumb'
-import { TimeAgo } from '../components/ui/TimeAgo'
-import { Callout } from '../components/ui/Callout'
-import { Tooltip } from '../components/ui/Tooltip'
-import { FormModal } from '../components/FormModal'
+} from '@/api/requests'
+import { useAuth } from '@/auth/AuthProvider'
+import { RestoreArchivedButton } from '@/components/discover/ArchivedRestore'
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
+import { ModalFooter } from '@/components/ui/ModalShell'
+import { MODAL_SIZE } from '@/components/ui/modalSizes'
+import { EmptyState } from '@/components/ui/EmptyState'
+import { ListError, StaleNote, listState } from '@/components/ui/ListState'
+import { PageHeader } from '@/components/ui/PageHeader'
+import { Panel } from '@/components/ui/Panel'
+import { okButtonVars } from '@/components/ui/status'
+import { useLabel } from '@/i18n-context'
+import { SurfaceFrame } from '@/components/ui/SurfaceFrame'
+import { Thumb } from '@/components/ui/Thumb'
+import { TimeAgo } from '@/components/ui/TimeAgo'
+import { Callout } from '@/components/ui/Callout'
+import { Tooltip } from '@/components/ui/Tooltip'
+import { FormModal } from '@/components/FormModal'
 
 const STATUS_COLOR: Record<SeriesRequest['status'], string> = { Pending: 'var(--warn)', Processing: 'var(--info)', Approved: 'var(--ok)', Rejected: 'var(--danger)' }
 const STATUS_LABEL: Record<SeriesRequest['status'], MessageDescriptor> = {
@@ -187,37 +189,37 @@ export default function RequestsPage() {
                     <div className="requests-row-main">
                       <Group gap="xs">
                         <Text className="series-title"> {r.title} </Text>
-                        {r.year && (<Text size="sm" c="var(--ink-3)" className="tnum"> {r.year} </Text>)}
+                        {r.year && (<Muted className="tnum"> {r.year} </Muted>)}
                         <Badge size="sm" variant="light" color={STATUS_COLOR[r.status]}> {renderLabel(STATUS_LABEL[r.status])} </Badge>
                         <Badge size="sm" variant="light" color="var(--neutral)">{r.kind === 'NewSeries' ? t`New series` : t`Chapters`}</Badge>
                       </Group>
                       <Group gap="xs" mt={4}>
                         <Text size="sm" c={r.editedAt ? undefined : 'var(--ink-3)'} fw={r.editedAt ? 600 : undefined}>{chapterRangeLabel(r.chapterStart, r.chapterEnd)}</Text>
                         <Divider orientation="vertical" />
-                        <Text size="sm" c="var(--ink-3)">
+                        <Muted>
                           <Trans context="request byline">
                             {requestedBy}, <TimeAgo value={r.created} />
                           </Trans>
-                        </Text>
+                        </Muted>
                       </Group>
                       {r.editedAt && (
-                        <Text size="xs" c="var(--ink-3)" mt={2}>
+                        <Hint mt={2}>
                           {editedBy ? (
                             <Trans>
                               Adjusted by {editedBy}, asked for {askedFor}
                             </Trans>
                           ) : (<Trans>Adjusted, asked for {askedFor}</Trans>)}
-                        </Text>
+                        </Hint>
                       )}
                       {r.note && (<Text size="sm" mt={4} style={{ whiteSpace: 'pre-line' }}> {r.note} </Text>)}
                       {r.status !== 'Pending' && (r.status !== 'Processing' || r.resolutionNote) && (
-                        <Text size="xs" c="var(--ink-3)" mt={4}>
+                        <Hint mt={4}>
                           {resolutionNote && r.status !== 'Processing' ? (
                             <Trans context="request outcome">
                               {outcomeLine}. {resolutionNote}
                             </Trans>
                           ) : (outcomeLine)}
-                        </Text>
+                        </Hint>
                       )}
                     </div>
                     <div className="requests-row-actions">
@@ -231,15 +233,15 @@ export default function RequestsPage() {
                       {isAdmin && r.status === 'Pending' && (
                         <>
                           <Tooltip label={t`Change the chapter range`}>
-                            <ActionIcon variant="subtle" color="var(--neutral)" aria-label={t`Edit request for ${title}`} onClick={() => openEdit(r)}>
+                            <SubtleIcon aria-label={t`Edit request for ${title}`} onClick={() => openEdit(r)}>
                               <IconPencil size={17} />
-                            </ActionIcon>
+                            </SubtleIcon>
                           </Tooltip>
-                          <Button size="xs" variant="light" color="var(--ok)" leftSection={<IconCheck size={16} />} onClick={() => openApprove(r)} aria-label={t`Approve ${title}`}>
+                          <Button size="xs" variant="light" color="var(--ok)" leftSection={<IconCheck />} onClick={() => openApprove(r)} aria-label={t`Approve ${title}`}>
                             <Trans>Approve</Trans>
                           </Button>
                           <Button
-                            size="xs" variant="subtle" color="var(--danger)" leftSection={<IconX size={16} />}
+                            size="xs" variant="subtle" color="var(--danger)" leftSection={<IconX />}
                             onClick={() => { setRejecting(r); setRejectNote('') }} aria-label={t`Reject ${title}`}
                           >
                             <Trans>Reject</Trans>
@@ -303,10 +305,10 @@ export default function RequestsPage() {
             </Callout>
           )}
           <Textarea
-            label={t`Note (optional)`} placeholder={t`Shown to whoever asked`} value={approveNote} onChange={(e) => setApproveNote(e.currentTarget.value)} autosize minRows={2}
+            label={t`Note (optional)`} placeholder={t`Shown to whoever asked`} value={approveNote} onChange={onVal(setApproveNote)} autosize minRows={2}
           />
           <ModalFooter status={needsRootFolder ? <Trans>Adds the series to your library, then queues the chapters.</Trans> : null}>
-            <Button variant="default" onClick={() => setApproving(null)}><Trans>Cancel</Trans></Button>
+            <DefBtn onClick={() => setApproving(null)}><Trans>Cancel</Trans></DefBtn>
             <Button color="var(--ok)" vars={okButtonVars} onClick={submitApprove} loading={approve.isPending} disabled={needsRootFolder && !rootFolderValid}>
               <Trans>Approve and queue</Trans>
             </Button>
@@ -329,15 +331,15 @@ export default function RequestsPage() {
             />
           </Group>
           <ModalFooter status={<Trans>Leave a field blank for no bound. Approving queues exactly this range.</Trans>}>
-            <Button variant="default" onClick={() => setEditing(null)}><Trans>Cancel</Trans></Button>
+            <DefBtn onClick={() => setEditing(null)}><Trans>Cancel</Trans></DefBtn>
             <Button type="submit" loading={edit.isPending}><Trans>Save range</Trans></Button>
           </ModalFooter>
         </Stack>
       </FormModal>
       <FormModal opened={rejecting !== null} onClose={() => setRejecting(null)} size={MODAL_SIZE.narrow} title={t`Reject request`} description={rejecting?.title}>
-        <Textarea label={t`Reason (optional)`} placeholder={t`Shown to whoever asked`} value={rejectNote} onChange={(e) => setRejectNote(e.currentTarget.value)} autosize minRows={2} />
+        <Textarea label={t`Reason (optional)`} placeholder={t`Shown to whoever asked`} value={rejectNote} onChange={onVal(setRejectNote)} autosize minRows={2} />
           <ModalFooter>
-            <Button variant="default" onClick={() => setRejecting(null)}><Trans>Cancel</Trans></Button>
+            <DefBtn onClick={() => setRejecting(null)}><Trans>Cancel</Trans></DefBtn>
             <Button color="var(--danger-fill)" onClick={submitReject} loading={reject.isPending}><Trans>Reject</Trans></Button>
           </ModalFooter>
       </FormModal>

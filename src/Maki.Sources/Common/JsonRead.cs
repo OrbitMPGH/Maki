@@ -1,51 +1,66 @@
 namespace Maki.Sources.Common;
 
-// Readers for upstream JSON fields that may arrive as either strings or numbers.
 internal static class JsonRead {
-    public static string? Text(JsonElement el) => el.ValueKind switch {
+    public static string? Text(this JsonElement el) => el.ValueKind switch {
         JsonValueKind.String => el.GetString(),
         JsonValueKind.Number => el.GetRawText(),
         _ => null
     };
-    public static int? Int(JsonElement el) => el.ValueKind switch {
+
+    public static int? Int(this JsonElement el) => el.ValueKind switch {
         JsonValueKind.Number when el.TryGetInt32(out var whole) => whole,
-        JsonValueKind.Number when el.TryGetDouble(out var real) && real == Math.Truncate(real)
+        JsonValueKind.Number when el.TryGetDouble(out var real) && real == Truncate(real)
             && real is >= int.MinValue and <= int.MaxValue => (int)real,
-        JsonValueKind.String when int.TryParse(el.GetString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed) => parsed,
+        JsonValueKind.String when int.TryParse(el.GetString(), Integer, Inv, out var parsed) => parsed,
         _ => null
     };
-    public static long? Long(JsonElement el) => el.ValueKind switch {
+
+    public static long? Long(this JsonElement el) => el.ValueKind switch {
         JsonValueKind.Number when el.TryGetInt64(out var whole) => whole,
-        JsonValueKind.String when long.TryParse(el.GetString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed) => parsed,
+        JsonValueKind.String when long.TryParse(el.GetString(), Integer, Inv, out var parsed) => parsed,
         _ => null
     };
-    public static string? Property(JsonElement el, string name) =>
-        el.ValueKind == JsonValueKind.Object && el.TryGetProperty(name, out var v) ? Text(v) : null;
-    public static string? Property(JsonElement el, string a, string b) => Property(el, a) ?? Property(el, b);
-    public static string? Str(JsonElement el, string name) =>
-        el.ValueKind == JsonValueKind.Object && el.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
-    public static string? Str(JsonElement el, string a, string b) => Str(el, a) ?? Str(el, b);
-    public static string? NonEmpty(JsonElement el, string name) => SourceHelp.NonEmpty(Str(el, name));
-    public static int? Int(JsonElement el, string name) =>
-        el.ValueKind == JsonValueKind.Object && el.TryGetProperty(name, out var v) ? Int(v) : null;
-    public static long? Long(JsonElement el, string name) =>
-        el.ValueKind == JsonValueKind.Object && el.TryGetProperty(name, out var v) ? Long(v) : null;
-    public static bool? Bool(JsonElement el, string name) =>
-        el.ValueKind == JsonValueKind.Object && el.TryGetProperty(name, out var v) && v.ValueKind is JsonValueKind.True or JsonValueKind.False
-            ? v.GetBoolean()
-            : null;
-    public static JsonElement? Obj(JsonElement el, string name) =>
-        el.ValueKind == JsonValueKind.Object && el.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Object ? v : null;
-    public static JsonElement? Arr(JsonElement el, string name) =>
-        el.ValueKind == JsonValueKind.Object && el.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Array ? v : null;
-    public static DateTime? Date(JsonElement el, string name) =>
-        Str(el, name) is { } s && DateTime.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var dt)
-            ? dt
-            : null;
-    public static DateTimeOffset? DateOffset(JsonElement el, string name) =>
-        Str(el, name) is { } s && DateTimeOffset.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var dto)
+
+    public static decimal? Dec(this JsonElement el) => el.ValueKind switch {
+        JsonValueKind.Number when el.TryGetDecimal(out var d) => d,
+        JsonValueKind.String when decimal.TryParse(el.GetString(), Number, Inv, out var d) => d,
+        _ => null
+    };
+
+    public static JsonElement? Prop(this JsonElement el, string name) =>
+        el.ValueKind == JsonValueKind.Object && el.TryGetProperty(name, out var v) ? v : null;
+
+    public static string? Property(this JsonElement el, string name) => el.Prop(name) is { } v ? v.Text() : null;
+    public static string? Property(this JsonElement el, string a, string b) => el.Property(a) ?? el.Property(b);
+
+    public static string? Str(this JsonElement el, string name) =>
+        el.Prop(name) is { ValueKind: JsonValueKind.String } v ? v.GetString() : null;
+
+    public static string? Str(this JsonElement el, string a, string b) => el.Str(a) ?? el.Str(b);
+    public static string? NonEmpty(this JsonElement el, string name) => SourceHelp.NonEmpty(el.Str(name));
+    public static int? Int(this JsonElement el, string name) => el.Prop(name) is { } v ? v.Int() : null;
+    public static long? Long(this JsonElement el, string name) => el.Prop(name) is { } v ? v.Long() : null;
+    public static decimal? Dec(this JsonElement el, string name) => el.Prop(name) is { } v ? v.Dec() : null;
+
+    public static bool? Bool(this JsonElement el, string name) =>
+        el.Prop(name) is { ValueKind: JsonValueKind.True or JsonValueKind.False } v ? v.GetBoolean() : null;
+
+    public static JsonElement? Obj(this JsonElement el, string name) =>
+        el.Prop(name) is { ValueKind: JsonValueKind.Object } v ? v : null;
+
+    public static JsonElement? Arr(this JsonElement el, string name) =>
+        el.Prop(name) is { ValueKind: JsonValueKind.Array } v ? v : null;
+
+    public static IEnumerable<JsonElement> Items(this JsonElement el, string name) =>
+        el.Arr(name) is { } a ? a.EnumerateArray() : [];
+
+    public static DateTime? Date(this JsonElement el, string name) => SourceHelp.ParseUtc(el.Str(name));
+
+    public static DateTimeOffset? DateOffset(this JsonElement el, string name) =>
+        el.Str(name) is { } s && DateTimeOffset.TryParse(s, Inv, AssumeUniversal, out var dto)
             ? dto
             : null;
+
     public static JsonElement Parse(string json) {
         using var doc = JsonDocument.Parse(json);
         return doc.RootElement.Clone();

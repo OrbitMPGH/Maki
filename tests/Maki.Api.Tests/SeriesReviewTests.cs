@@ -25,14 +25,24 @@ public class SeriesReviewTests {
         ]}
         """;
     [Fact] public void AniList_markdown_is_reduced_to_prose_without_spoilers_or_media() {
-        var text = AniListReviewClient.CleanBody("# ~~~__Great__~~~\n\nThe art is _stunning_ and **bold**. ~!Griffith\nwins!~\n\nimg220(https://x/y.jpg)\n<br>\n---\n> Quoted [link](https://a.b) &amp; more");
-        Assert.Equal("Great\n\nThe art is stunning and bold.\n\nQuoted link & more", text);
+        Equal("Great\n\nThe art is stunning and bold.\n\nQuoted link & more", AniListReviewClient.CleanBody("# ~~~__Great__~~~\n\nThe art is _stunning_ and **bold**. ~!Griffith\nwins!~\n\nimg220(https://x/y.jpg)\n<br>\n---\n> Quoted [link](https://a.b) &amp; more"));
     }
-    [Fact] public void AniList_keeps_underscores_inside_words() { Assert.Equal("snake_case_name stays", AniListReviewClient.CleanBody("snake_case_name stays")); }
+    [Fact] public void AniList_keeps_underscores_inside_words() { Equal("snake_case_name stays", AniListReviewClient.CleanBody("snake_case_name stays")); }
     [Fact] public void AniList_reviews_carry_a_ten_point_score_headline_and_upvotes() {
-        var reviews = AniListReviewClient.ParseReviews(AniListPage); Assert.Equal(2, reviews.Count); var first = reviews[0]; Assert.Equal("c4e", first.Author); Assert.Equal(9.5, first.Score); Assert.Equal("A masterpiece", first.Title);
-        Assert.Equal(701, first.Likes); Assert.Equal("2021-05-21", first.Date); Assert.Equal(ReviewSource.AniList, first.Source); Assert.DoesNotContain("Griffith", first.Text); Assert.DoesNotContain("img", first.Text);
-        Assert.StartsWith("Great", first.Text); Assert.Null(reviews[1].Author); Assert.Null(reviews[1].Score);
+        var reviews = AniListReviewClient.ParseReviews(AniListPage);
+        Equal(2, reviews.Count);
+        var first = reviews[0];
+        Equal("c4e", first.Author);
+        Equal(9.5, first.Score);
+        Equal("A masterpiece", first.Title);
+        Equal(701, first.Likes);
+        Equal("2021-05-21", first.Date);
+        Equal(ReviewSource.AniList, first.Source);
+        DoesNotContain("Griffith", first.Text);
+        DoesNotContain("img", first.Text);
+        StartsWith("Great", first.Text);
+        Null(reviews[1].Author);
+        Null(reviews[1].Score);
     }
     [Fact] public void AniList_drops_a_body_heading_that_repeats_the_headline() {
         const string page = """
@@ -40,42 +50,60 @@ public class SeriesReviewTests {
               {"summary":"A Timeless Masterpiece","body":"# ~~~___A Timeless Masterpiece___~~~\n\n___\n\nThe first part is spoiler free.","score":100,"rating":1,"createdAt":1621621060,"siteUrl":"u","user":{"name":"c4e"}}
             ]}}}}
             """;
-        Assert.Equal("The first part is spoiler free.", AniListReviewClient.ParseReviews(page).Single().Text);
+        Equal("The first part is spoiler free.", AniListReviewClient.ParseReviews(page).Single().Text);
     }
     [Fact] public async Task AniList_looks_up_by_mal_id_and_treats_an_unknown_series_as_unreviewed() {
         string? sentBody = null;
-        using var handler = new StubHandler(async request => { sentBody = await request.Content!.ReadAsStringAsync(); return new HttpResponseMessage(HttpStatusCode.NotFound) { Content = new StringContent("""{"errors":[{"message":"Not Found.","status":404}],"data":{"Media":null}}"""), }; });
-        var client = new AniListReviewClient(Factory(handler, "https://graphql.anilist.co/"), NullLogger<AniListReviewClient>.Instance); var reviews = await client.GetReviewsAsync(null, 2); Assert.NotNull(reviews); Assert.Empty(reviews);
-        Assert.Contains("\"idMal\":2", sentBody); Assert.DoesNotContain("\"id\":", sentBody);
+        using var handler = new StubHandler(async request => { sentBody = await request.Content!.ReadAsStringAsync(); return new HttpResponseMessage(NotFound) { Content = new StringContent("""{"errors":[{"message":"Not Found.","status":404}],"data":{"Media":null}}"""), }; });
+        var client = new AniListReviewClient(Factory(handler, "https://graphql.anilist.co/"), NullLogger<AniListReviewClient>.Instance);
+        var reviews = await client.GetReviewsAsync(null, 2);
+        NotNull(reviews);
+        Empty(reviews);
+        Contains("\"idMal\":2", sentBody);
+        DoesNotContain("\"id\":", sentBody);
     }
     [Fact] public async Task AniList_rate_limit_is_a_failure_and_is_not_cached() {
         var calls = 0;
-        using var handler = new StubHandler(_ => { calls++; return Task.FromResult(new HttpResponseMessage(HttpStatusCode.TooManyRequests) { Content = new StringContent("{}") }); });
-        var client = new AniListReviewClient(Factory(handler, "https://graphql.anilist.co/"), NullLogger<AniListReviewClient>.Instance); Assert.Null(await client.GetReviewsAsync(30002, null));
-        Assert.Null(await client.GetReviewsAsync(30002, null)); Assert.Equal(2, calls);
+        using var handler = new StubHandler(_ => { calls++; return FromResult(new HttpResponseMessage(TooManyRequests) { Content = new StringContent("{}") }); });
+        var client = new AniListReviewClient(Factory(handler, "https://graphql.anilist.co/"), NullLogger<AniListReviewClient>.Instance);
+        Null(await client.GetReviewsAsync(30002, null));
+        Null(await client.GetReviewsAsync(30002, null));
+        Equal(2, calls);
     }
     [Fact] public void Kitsu_takes_the_two_most_liked_unheld_reactions_with_the_readers_score() {
-        var reactions = KitsuReactionClient.ParseReactions(KitsuPage); Assert.Equal(["The definition of dark fantasy.", "Eternal hiatus suffering."], reactions.Select(r => r.Text)); Assert.Equal("Josh", reactions[0].Author);
-        Assert.Equal(8.5, reactions[0].Score); Assert.Equal(98, reactions[0].Likes); Assert.Equal("2017-07-25", reactions[0].Date); Assert.Equal(ReviewSource.Kitsu, reactions[0].Source); Assert.Equal("Reposer", reactions[1].Author);
-        Assert.Null(reactions[1].Score);
+        var reactions = KitsuReactionClient.ParseReactions(KitsuPage);
+        Equal(["The definition of dark fantasy.", "Eternal hiatus suffering."], reactions.Select(r => r.Text));
+        Equal("Josh", reactions[0].Author);
+        Equal(8.5, reactions[0].Score);
+        Equal(98, reactions[0].Likes);
+        Equal("2017-07-25", reactions[0].Date);
+        Equal(ReviewSource.Kitsu, reactions[0].Source);
+        Equal("Reposer", reactions[1].Author);
+        Null(reactions[1].Score);
     }
     [Fact] public void Reviews_alternate_between_sites() {
         static MangaReview R(string text, string source) => new(null, null, text, null, null, [], source);
         var merged = SeriesReviewService.Interleave([R("mal1", ReviewSource.MyAnimeList), R("mal2", ReviewSource.MyAnimeList), R("mal3", ReviewSource.MyAnimeList)], [R("al1", ReviewSource.AniList)]);
-        Assert.Equal(["mal1", "al1", "mal2", "mal3"], merged.Select(r => r.Text));
+        Equal(["mal1", "al1", "mal2", "mal3"], merged.Select(r => r.Text));
     }
     [Fact] public async Task A_failed_site_is_named_and_the_others_still_answer() {
-        using var handler = new StubHandler(request => Task.FromResult(request.RequestUri!.Host switch { "graphql.anilist.co" => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(AniListPage) }, "kitsu.app" => new HttpResponseMessage(HttpStatusCode.InternalServerError), _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("<html></html>") }, }));
+        using var handler = new StubHandler(request => FromResult(request.RequestUri!.Host switch { "graphql.anilist.co" => new HttpResponseMessage(OK) { Content = new StringContent(AniListPage) }, "kitsu.app" => new HttpResponseMessage(InternalServerError), _ => new HttpResponseMessage(OK) { Content = new StringContent("<html></html>") }, }));
         var factory = new RoutingFactory(handler);
         var service = new SeriesReviewService(new MalReviewClient(factory, NullLogger<MalReviewClient>.Instance), new AniListReviewClient(factory, NullLogger<AniListReviewClient>.Instance), new KitsuReactionClient(factory, NullLogger<KitsuReactionClient>.Instance));
-        var result = await service.GetAsync(malId: 2, aniListId: 30002, kitsuId: 8); Assert.Equal([ReviewSource.Kitsu], result.Unavailable); Assert.Equal(2, result.Reviews.Count);
-        Assert.All(result.Reviews, r => Assert.Equal(ReviewSource.AniList, r.Source)); Assert.Empty(result.QuickTakes);
+        var result = await service.GetAsync(malId: 2, aniListId: 30002, kitsuId: 8);
+        Equal([ReviewSource.Kitsu], result.Unavailable);
+        Equal(2, result.Reviews.Count);
+        All(result.Reviews, r => Equal(ReviewSource.AniList, r.Source));
+        Empty(result.QuickTakes);
     }
     [Fact] public async Task No_ids_asks_nobody() {
         using var handler = new StubHandler(_ => throw new InvalidOperationException("no request expected"));
         var factory = new RoutingFactory(handler);
         var service = new SeriesReviewService(new MalReviewClient(factory, NullLogger<MalReviewClient>.Instance), new AniListReviewClient(factory, NullLogger<AniListReviewClient>.Instance), new KitsuReactionClient(factory, NullLogger<KitsuReactionClient>.Instance));
-        var result = await service.GetAsync(null, null, null); Assert.Empty(result.Reviews); Assert.Empty(result.QuickTakes); Assert.Empty(result.Unavailable);
+        var result = await service.GetAsync(null, null, null);
+        Empty(result.Reviews);
+        Empty(result.QuickTakes);
+        Empty(result.Unavailable);
     }
     private static IHttpClientFactory Factory(HttpMessageHandler handler, string baseAddress) => new SingleFactory(new HttpClient(handler, disposeHandler: false) { BaseAddress = new Uri(baseAddress) });
     private sealed class SingleFactory(HttpClient client) : IHttpClientFactory { public HttpClient CreateClient(string name) => client; }

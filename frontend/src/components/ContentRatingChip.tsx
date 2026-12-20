@@ -1,5 +1,5 @@
 import { useLingui } from '@lingui/react/macro'
-import { useLabel } from '../i18n-context'
+import { useLabel } from '@/i18n-context'
 import { contentRatingVisual } from './ui/status'
 import { Tooltip } from './ui/Tooltip'
 

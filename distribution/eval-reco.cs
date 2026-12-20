@@ -16,17 +16,17 @@ var variantArgs = new List<string>();
 for (var i = 0; i < args.Length; i++) {
     switch (args[i]) {
         case "spread" or "loo": mode = args[i]; break;
-        case "dial": mode = args[i]; dialTag = args[++i]; dialCount = int.Parse(args[++i], CultureInfo.InvariantCulture); break;
-        case "dial-pick": mode = args[i]; dialMinShare = double.Parse(args[++i], CultureInfo.InvariantCulture); break;
-        case "--limit": limit = int.Parse(args[++i], CultureInfo.InvariantCulture); break;
-        case "--profiles": profileCount = int.Parse(args[++i], CultureInfo.InvariantCulture); break;
-        case "--library": librarySize = int.Parse(args[++i], CultureInfo.InvariantCulture); break;
-        case "--core": coreSize = int.Parse(args[++i], CultureInfo.InvariantCulture); break;
-        case "--diversity": diversity = double.Parse(args[++i], CultureInfo.InvariantCulture); break;
-        case "--min-chapters": minChapters = int.Parse(args[++i], CultureInfo.InvariantCulture); break;
+        case "dial": mode = args[i]; dialTag = args[++i]; dialCount = int.Parse(args[++i]); break;
+        case "dial-pick": mode = args[i]; dialMinShare = double.Parse(args[++i]); break;
+        case "--limit": limit = int.Parse(args[++i]); break;
+        case "--profiles": profileCount = int.Parse(args[++i]); break;
+        case "--library": librarySize = int.Parse(args[++i]); break;
+        case "--core": coreSize = int.Parse(args[++i]); break;
+        case "--diversity": diversity = double.Parse(args[++i]); break;
+        case "--min-chapters": minChapters = int.Parse(args[++i]); break;
         case "--real": useRealProfile = true; break;
-        case "--seed": rngSeed = int.Parse(args[++i], CultureInfo.InvariantCulture); break;
-        case "--user": userId = int.Parse(args[++i], CultureInfo.InvariantCulture); break;
+        case "--seed": rngSeed = int.Parse(args[++i]); break;
+        case "--user": userId = int.Parse(args[++i]); break;
         default: variantArgs.Add(args[i]); break;
     }
 }
@@ -76,7 +76,7 @@ async Task<int> RunSpread() {
         int weighted = 0; double minW = double.NaN, maxW = double.NaN;
         for (var i = 0; i < profiles.Count; i++) {
             var applied = SeedWeights(profiles[i], v.Tuning); if (i == 0 && applied.Count > 0) (weighted, minW, maxW) = (applied.Count, applied.Values.Min(), applied.Values.Max()); var result = await Recommend(profiles[i], v, null);
-            var ids = result.Select(r => long.Parse(r.ProviderId, CultureInfo.InvariantCulture)).ToHashSet(); picks.Add(ids); coRec.Add(result.Count == 0 ? 0 : (double)result.Count(r => r.CoRecommended) / result.Count);
+            var ids = result.Select(r => long.Parse(r.ProviderId)).ToHashSet(); picks.Add(ids); coRec.Add(result.Count == 0 ? 0 : (double)result.Count(r => r.CoRecommended) / result.Count);
             coRead.Add(result.Count == 0 ? 0 : (double)result.Count(r => r.CoRead) / result.Count);
             var ranks = ids.Where(id => index.TryGetRow(id, out _)).Select(id => { index.TryGetRow(id, out var row); return index.PopularityAt(row); }).Where(r => r != VectorIndex.Unknown && r > 0).Order().ToList();
             if (ranks.Count > 0) popularity.Add(ranks[ranks.Count / 2]);
@@ -89,7 +89,7 @@ async Task<int> RunSpread() {
     }
     Console.WriteLine($"{"variant",-22} {"weights",16} {"genres",8} {"authors",8} {"tags",8} {"cohesion",9} {"overlap",8} {"co-rec",7} {"co-read",8} {"pop",8}\n{new string('-', 113)}");
     foreach (var r in rows) {
-        var ov = double.IsNaN(r.Overlap) ? "-" : r.Overlap.ToString("F3", CultureInfo.InvariantCulture);
+        var ov = double.IsNaN(r.Overlap) ? "-" : r.Overlap.ToString("F3");
         var wt = r.Weighted == 0 ? "none" : $"{r.Weighted} in {r.MinWeight:F1}-{r.MaxWeight:F1}";
         Console.WriteLine($"{r.Name,-22} {wt,16} {r.Genres,8:F2} {r.Authors,8:F2} {r.Tags,8:F2} {r.Cohesion,9:F4} {ov,8} {r.CoRec,7:P0} {r.CoRead,8:P0} {r.Popularity,8:F0}");
     }
@@ -106,7 +106,7 @@ async Task<int> RunLeaveOneOut() {
         for (var i = 0; i < holdouts.Count; i++) {
             var held = holdouts[i]; var seeded = new Profile(profile.Name, profile.Entries.Where(e => e.MangaBakaId != held.MangaBakaId).ToList());
             var result = await Recommend(seeded, v, seeded.Entries.Select(e => e.MangaBakaId).ToHashSet()); var rank = 0;
-            for (var r = 0; r < result.Count; r++) if (long.Parse(result[r].ProviderId, CultureInfo.InvariantCulture) == held.MangaBakaId) { rank = r + 1; break; }
+            for (var r = 0; r < result.Count; r++) if (long.Parse(result[r].ProviderId) == held.MangaBakaId) { rank = r + 1; break; }
             rr[i] = rank > 0 ? 1.0 / rank : 0;
             Console.Write($"\r  {v.Name}: {i + 1}/{holdouts.Count} holdouts, {clock.Elapsed.TotalSeconds:F0}s   ");
         }
@@ -125,7 +125,7 @@ async Task<int> RunDialPick() {
     var seeded = new Profile(profile.Name, profile.Entries.Where(e => index.TryGetRow(e.MangaBakaId, out _)).ToList());
     if (seeded.Entries.Count == 0) { Console.WriteLine("error: none of this library is in the vector index."); return 1; }
     var picks = await Recommend(seeded, variants[0], seeded.Entries.Select(e => e.MangaBakaId).ToHashSet(), null);
-    var pickRows = picks.Select(p => index.TryGetRow(long.Parse(p.ProviderId, CultureInfo.InvariantCulture), out var r) ? r : -1).Where(r => r >= 0).ToList();
+    var pickRows = picks.Select(p => index.TryGetRow(long.Parse(p.ProviderId), out var r) ? r : -1).Where(r => r >= 0).ToList();
     if (pickRows.Count == 0) { Console.WriteLine("error: the baseline page is empty, so no tag has a share of it."); return 1; }
     var vocab = store.GetVocab(); var counts = new Dictionary<int, int>();
     foreach (var row in pickRows)
@@ -156,7 +156,7 @@ async Task<int> RunDial() {
     Console.WriteLine($"user     : {chosen} ({seeded.Entries.Count} seeds in the index)\ntag      : {dialTag} (df {tagIds.Sum(id => vocab[id].SeriesCount)}, {carriers.Count} carriers outside the library)\ndislikes : {injected.Count} injected (most popular carriers)\n\n  NOT A QUALITY MEASUREMENT. eval-reco-labels.cs --negatives is where quality is decided.\n");
     var rows = new List<DialRow>(); HashSet<long>? baseline = null; Dictionary<int, double>? baselineTags = null;
     foreach (var v in variants) {
-        var picks = await Recommend(seeded, v, owned.ToHashSet(), avoidWeights); var ids = picks.Select(p => long.Parse(p.ProviderId, CultureInfo.InvariantCulture)).ToList();
+        var picks = await Recommend(seeded, v, owned.ToHashSet(), avoidWeights); var ids = picks.Select(p => long.Parse(p.ProviderId)).ToList();
         var pickRows = ids.Select(id => index.TryGetRow(id, out var r) ? r : -1).Where(r => r >= 0).ToList(); var named = pickRows.Count == 0 ? 0 : pickRows.Count(r => CarriesTag(r, tagIds)) / (double)pickRows.Count;
         var shares = new Dictionary<int, double>();
         foreach (var row in pickRows)
@@ -264,59 +264,15 @@ file static class Variants {
         foreach (var pair in overrides.Split(',', StringSplitOptions.RemoveEmptyEntries)) {
             var p = pair.Split('=', 2);
             if (p.Length != 2) throw new InvalidOperationException($"Malformed override '{pair}' (want key=value).");
-            string key = p[0].Trim(), val = p[1].Trim(), k = key.ToLowerInvariant(); double D() => double.Parse(val, CultureInfo.InvariantCulture); int I() => int.Parse(val, CultureInfo.InvariantCulture);
-            switch (k) {
-                case "avoidblend": reco = reco with { AvoidBlend = Enum.Parse<AvoidBlend>(val, true) }; break;
-                case "feelvectors": reco = reco with { UseFeelVectors = val is "1" or "true" }; break;
-                case "feelavoidfloor": reco = reco with { FeelAvoidFloor = D() }; break;
-                case "avoidweight" or "wavoid": weights = (weights ?? new EmbeddingMath.Weights()) with { Avoid = D() }; break;
-                case "avoidfloor": reco = reco with { AvoidFloor = D() }; break;
-                case "avoidtagfloor": reco = reco with { AvoidTagFloor = D() }; break;
-                case "avoidtagmargin": reco = reco with { AvoidTagMargin = D() }; break;
-                case "avoidtagminsupport": reco = reco with { AvoidTagMinSupport = I() }; break;
-                case "avoidneutralize": reco = reco with { AvoidNeutralize = Enum.Parse<AvoidNeutralize>(val, true) }; break;
-                case "avoidrelmargin": reco = reco with { AvoidRelativeMargin = D() }; break;
-                case "avoidpopbuckets": reco = reco with { AvoidPopBuckets = I() }; break;
-                case "avoidpopminbucket": reco = reco with { AvoidPopMinBucket = I() }; break;
-                case "avoidzfloor": reco = reco with { AvoidZFloor = D() }; break;
-                case "avoidzspan": reco = reco with { AvoidZSpan = D() }; break;
-                default:
-                    if (k.StartsWith("coread", StringComparison.Ordinal) && k.Length > 6)
-                        coReadTuning = k[6..] switch {
-                            "weight" => coReadTuning with { Weight = D() },
-                            "minstrength" => coReadTuning with { MinStrength = D() },
-                            "maxinjected" => coReadTuning with { MaxInjected = I() },
-                            "mininjectedscore" => coReadTuning with { MinInjectedScore = D() },
-                            _ => throw new InvalidOperationException($"Unknown co-read tuning key 'coread{key[6..]}'."),
-                        };
-                    else if (k.StartsWith("graph", StringComparison.Ordinal) && k.Length > 5)
-                        graph = k[5..] switch {
-                            "weight" => graph with { Weight = D() },
-                            "degreepenalty" => graph with { DegreePenalty = D() },
-                            "degreesmoothing" => graph with { DegreeSmoothing = D() },
-                            "minvotes" => graph with { MinVotes = I() },
-                            "maxinjected" => graph with { MaxInjected = I() },
-                            "mininjectedscore" => graph with { MinInjectedScore = D() },
-                            _ => throw new InvalidOperationException($"Unknown graph tuning key 'graph{key[5..]}'."),
-                        };
-                    else
-                        tuning = k switch {
-                            "depthweight" => tuning with { DepthWeight = D() },
-                            "ratioweight" => tuning with { RatioWeight = D() },
-                            "engageweight" => tuning with { EngageWeight = D() },
-                            "depthsaturationchapters" => tuning with { DepthSaturationChapters = D() },
-                            "engagesaturationminutes" => tuning with { EngageSaturationMinutes = D() },
-                            "recencyhalflifedays" => tuning with { RecencyHalfLifeDays = D() },
-                            "recencyfloor" => tuning with { RecencyFloor = D() },
-                            "minweight" => tuning with { MinWeight = D() },
-                            "maxweight" => tuning with { MaxWeight = D() },
-                            "neutralsignal" => tuning with { NeutralSignal = D() },
-                            "ratingblendalpha" => tuning with { RatingBlendAlpha = D() },
-                            "weightquantum" => tuning with { WeightQuantum = D() },
-                            _ => throw new InvalidOperationException($"Unknown tuning key '{key}'."),
-                        };
-                    break;
-            }
+            string key = p[0].Trim(), val = p[1].Trim(), k = key.ToLowerInvariant();
+            if (k is "avoidweight" or "wavoid") weights = EvalCli.SetProp(weights ?? new(), "Avoid", val);
+            else if (k == "feelvectors") reco = EvalCli.SetProp(reco, "UseFeelVectors", val);
+            else if (k == "avoidrelmargin") reco = EvalCli.SetProp(reco, "AvoidRelativeMargin", val);
+            else if (k.StartsWith("coread", StringComparison.Ordinal) && k.Length > 6 && EvalCli.TrySetProp(coReadTuning, k[6..], val, out var cr)) coReadTuning = cr;
+            else if (k.StartsWith("graph", StringComparison.Ordinal) && k.Length > 5 && EvalCli.TrySetProp(graph, k[5..], val, out var gr)) graph = gr;
+            else if (EvalCli.TrySetProp(reco, k, val, out var nr)) reco = nr;
+            else if (EvalCli.TrySetProp(tuning, k, val, out var nt)) tuning = nt;
+            else throw new InvalidOperationException($"Unknown tuning key '{key}'.");
         }
         return new(name, taste, tuning, graph, coGraph, coReadTuning, coRead, reco, weights);
     }

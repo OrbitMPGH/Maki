@@ -1,9 +1,9 @@
 import { memo } from 'react'
 import { Skeleton, Text } from '@mantine/core'
-import { smallCoverUrl } from '../../lib/coverSrcSet'
-import { thumbHashStyle } from '../../lib/thumbhash'
-import { fadeInImage } from '../../lib/useImageReveal'
-import type { DiscoverRail } from '../../api/hooks'
+import { smallCoverUrl } from '@/lib/coverSrcSet'
+import { thumbHashStyle } from '@/lib/thumbhash'
+import { fadeInImage } from '@/lib/useImageReveal'
+import type { DiscoverRail } from '@/api/hooks'
 
 const PEEK = 3
 

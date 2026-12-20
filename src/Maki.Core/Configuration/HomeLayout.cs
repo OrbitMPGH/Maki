@@ -13,9 +13,9 @@ public static class HomeSections {
     public static readonly string[] All = [ContinueReading, RecentlyAdded, Recommended, FromAnime, Following, Popular];
     internal static readonly string[][] ShippingOrderPredecessors =
     [
-        // Before Home opened on its hero.
+
         [Downloading, ContinueReading, FromAnime, RecentlyAdded, Following, Recommended, Popular],
-        // Hero first, with discovery shipping switched off.
+
         [ContinueReading, FromAnime, RecentlyAdded, Downloading, Following, Recommended, Popular],
     ];
     public static bool IsValid(string? key) => key is not null && All.Contains(key);
@@ -97,7 +97,7 @@ public record HomeLayoutSpec(bool Enabled = true, IReadOnlyList<PageSection>? Se
             .ToList();
     }
 
-    private static Dictionary<string, bool> WithOption(IReadOnlyDictionary<string, bool>? options, string key, bool value) {
+    static Dictionary<string, bool> WithOption(IReadOnlyDictionary<string, bool>? options, string key, bool value) {
         var next = options is null ? new Dictionary<string, bool>() : new Dictionary<string, bool>(options);
         next[key] = value;
         return next;
@@ -114,7 +114,7 @@ public record HomeLayoutSpec(bool Enabled = true, IReadOnlyList<PageSection>? Se
 
     public static HomeLayoutSpec Parse(string? json) => Parse(json, []);
     public static HomeLayoutSpec Parse(string? json, IReadOnlyList<int> homeRailIds) {
-        if (string.IsNullOrWhiteSpace(json)) return new HomeLayoutSpec().Merge(homeRailIds);
+        if (Blank(json)) return new HomeLayoutSpec().Merge(homeRailIds);
         try { return (JsonSerializer.Deserialize<HomeLayoutSpec>(json, Json) ?? new HomeLayoutSpec()).Merge(homeRailIds); } catch (JsonException) { return new HomeLayoutSpec().Merge(homeRailIds); }
     }
 

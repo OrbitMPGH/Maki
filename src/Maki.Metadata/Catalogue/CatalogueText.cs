@@ -5,17 +5,15 @@ namespace Maki.Metadata.Catalogue;
 public static partial class CatalogueText {
     public const int MaxComparableLength = 128;
     public static string Normalize(string? text) {
-        if (string.IsNullOrWhiteSpace(text)) return string.Empty;
-        // Pure ASCII needs no FormD decomposition and has no combining marks or surrogate pairs.
+        if (Blank(text)) return "";
+
         var span = text.AsSpan();
         if (Ascii.IsValid(span)) return NormalizeAscii(span);
-        // Runes, not chars: a CJK extension ideograph is a surrogate pair, and testing the halves
-        // individually reports "not a letter" and would shred the token into spaces.
+
         var builder = new StringBuilder(text.Length);
         var pendingSpace = false;
         foreach (var rune in text.Normalize(NormalizationForm.FormD).EnumerateRunes()) {
-            // FormD splits an accented letter into its base plus a combining mark; dropping the
-            // marks is what "remove_diacritics" means.
+
             if (Rune.GetUnicodeCategory(rune) == UnicodeCategory.NonSpacingMark) continue;
             if (Rune.IsLetterOrDigit(rune)) {
                 if (pendingSpace && builder.Length > 0) builder.Append(' ');
@@ -26,7 +24,7 @@ public static partial class CatalogueText {
         return builder.ToString();
     }
 
-    private static string NormalizeAscii(ReadOnlySpan<char> span) {
+    static string NormalizeAscii(ReadOnlySpan<char> span) {
         char[]? rented = span.Length > 256 ? System.Buffers.ArrayPool<char>.Shared.Rent(span.Length) : null;
         Span<char> buffer = rented ?? stackalloc char[256];
         try {
@@ -42,7 +40,7 @@ public static partial class CatalogueText {
                     pendingSpace = false;
                     buffer[len++] = (char)(c + 32);
                 } else pendingSpace = true;
-            return len == 0 ? string.Empty : new string(buffer[..len]);
+            return len == 0 ? "" : new string(buffer[..len]);
         } finally { if (rented is not null) System.Buffers.ArrayPool<char>.Shared.Return(rented); }
     }
 
@@ -57,13 +55,13 @@ public static partial class CatalogueText {
 
     public static string[] Tokenize(string? text) {
         var normalized = Normalize(text);
-        return normalized.Length == 0 ? [] : normalized.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return normalized.Length == 0 ? [] : normalized.Split(' ', RemoveEmptyEntries);
     }
 
     public static string TokenSortKey(string? text) {
         var tokens = Tokenize(text);
-        if (tokens.Length <= 1) return tokens.Length == 0 ? string.Empty : tokens[0];
-        Array.Sort(tokens, StringComparer.Ordinal);
+        if (tokens.Length <= 1) return tokens.Length == 0 ? "" : tokens[0];
+        Array.Sort(tokens, Ord);
         return string.Join(' ', tokens);
     }
 
@@ -82,10 +80,8 @@ public static partial class CatalogueText {
         return builder.ToString();
     }
 
-    private static bool HasMacron(string? text) => text is not null && text.AsSpan().IndexOfAny("āīūēōĀĪŪĒŌ") >= 0;
-    // Moras of Hepburn and Kunrei romaji: an optional doubled or digraph consonant plus a vowel (or
-    // the traditional "oh"), a bare "n" that does not start a following mora, or the traditional
-    // "m" written before b, m or p.
+    static bool HasMacron(string? text) => text is not null && text.AsSpan().IndexOfAny("āīūēōĀĪŪĒŌ") >= 0;
+
     [GeneratedRegex("^(?:(?:(?:kk|ss|tt|pp|tch|ssh|cch)|(?:ky|gy|ny|hy|by|py|my|ry|sy|zy|ty|dy|jy|sh|ch|ts|[kgsztdnhbpmyrwfj]))?(?:oh|[aiueo])|n(?![aiueoy])|m(?=[bmp]))+$")]
     private static partial Regex RomajiToken();
     internal static bool LooksJapaneseRomanized(string key) {
@@ -120,12 +116,12 @@ public static partial class CatalogueText {
     public static int BoundedDistance<T>(ReadOnlySpan<T> a, ReadOnlySpan<T> b, int max, Span<int> scratch)
         where T : IEquatable<T> {
         if (max < 0) return 1;
-        // Length alone can settle it, and this is the test that rejects most candidates.
-        if (Math.Abs(a.Length - b.Length) > max) return max + 1;
+
+        if (Abs(a.Length - b.Length) > max) return max + 1;
         if (a.Length > MaxComparableLength || b.Length > MaxComparableLength) return max + 1;
         if (a.SequenceEqual(b)) return 0;
         if (a.Length == 0 || b.Length == 0) {
-            var length = Math.Max(a.Length, b.Length);
+            var length = Max(a.Length, b.Length);
             return length <= max ? length : max + 1;
         }
         var width = b.Length + 1;
@@ -140,14 +136,13 @@ public static partial class CatalogueText {
             var rowMin = i;
             for (var j = 1; j <= b.Length; j++) {
                 var cost = a[i - 1].Equals(b[j - 1]) ? 0 : 1;
-                var value = Math.Min(Math.Min(current[j - 1] + 1, oneBack[j] + 1), oneBack[j - 1] + cost);
+                var value = Min(Min(current[j - 1] + 1, oneBack[j] + 1), oneBack[j - 1] + cost);
                 if (i > 1 && j > 1 && a[i - 1].Equals(b[j - 2]) && a[i - 2].Equals(b[j - 1]))
-                    value = Math.Min(value, twoBack[j - 2] + 1);
+                    value = Min(value, twoBack[j - 2] + 1);
                 current[j] = value;
                 if (value < rowMin) rowMin = value;
             }
-            // Every cell in this row is already over budget, and no later row can lower one, so no
-            // alignment through here can come in under max.
+
             if (rowMin > max) return max + 1;
             var recycled = twoBack;
             twoBack = oneBack;
@@ -160,7 +155,7 @@ public static partial class CatalogueText {
 
     public static int BoundedDistance<T>(ReadOnlySpan<T> a, ReadOnlySpan<T> b, int max)
         where T : IEquatable<T> {
-        if (Math.Abs(a.Length - b.Length) > max || a.Length > MaxComparableLength || b.Length > MaxComparableLength) return max + 1;
+        if (Abs(a.Length - b.Length) > max || a.Length > MaxComparableLength || b.Length > MaxComparableLength) return max + 1;
         return BoundedDistance(a, b, max, new int[(b.Length + 1) * 3]);
     }
 
@@ -178,5 +173,5 @@ public static partial class CatalogueText {
     }
 
     public static int MaskLowerBound(uint a, uint b) =>
-        Math.Max(System.Numerics.BitOperations.PopCount(a & ~b), System.Numerics.BitOperations.PopCount(b & ~a));
+        Max(System.Numerics.BitOperations.PopCount(a & ~b), System.Numerics.BitOperations.PopCount(b & ~a));
 }

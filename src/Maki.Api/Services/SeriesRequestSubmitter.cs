@@ -12,8 +12,7 @@ public class SeriesRequestSubmitter(MakiDbContext db, IEnumerable<IMetadataProvi
         if (maxContentRating is not null && !ContentRating.Permits(metadata.ContentRating, maxContentRating))
             return new(null, SeriesRequestSubmitError.ContentRatingTooHigh);
         if (metadata.MangaBakaId is int mangaBakaId) {
-            // IgnoreQueryFilters: the library is shared, and "already there" is true regardless of
-            // whether this user has been granted its root folder.
+
             var existing = await db.Series.IgnoreQueryFilters().Where(s => s.MangaBakaId == mangaBakaId).Select(s => (int?)s.Id)
                 .FirstOrDefaultAsync(ct);
             if (existing is not null) return new(null, SeriesRequestSubmitError.SeriesAlreadyExists, existing);
@@ -26,8 +25,7 @@ public class SeriesRequestSubmitter(MakiDbContext db, IEnumerable<IMetadataProvi
     }
 
     public async Task<SeriesRequestSubmitResult> SubmitAsync(SeriesRequest request, string userName, CancellationToken ct) {
-        // A second identical pending (or in-flight) request is noise in the admin queue, not a
-        // stronger signal.
+
         var duplicate = await db.SeriesRequests.AnyAsync(
             r => (r.Status == SeriesRequestStatus.Pending || r.Status == SeriesRequestStatus.Processing) && r.Kind == request.Kind && r.MetadataProviderId == request.MetadataProviderId && r.SeriesId == request.SeriesId && r.ChapterStart == request.ChapterStart && r.ChapterEnd == request.ChapterEnd,
             ct);
@@ -52,12 +50,12 @@ public class SeriesRequestSubmitter(MakiDbContext db, IEnumerable<IMetadataProvi
         return new(request, null);
     }
 
-    private static string RangeKind(decimal? start, decimal? end) => (start, end) switch {
+    static string RangeKind(decimal? start, decimal? end) => (start, end) switch {
         (null, null) => "all",
         (not null, null) => "from",
         (null, not null) => "upTo",
         _ => "between",
     };
-    private static string ChapterLabel(decimal? number) =>
-        number?.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty;
+    static string ChapterLabel(decimal? number) =>
+        number?.ToString("0.###", Inv) ?? "";
 }

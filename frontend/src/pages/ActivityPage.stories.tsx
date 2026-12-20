@@ -1,9 +1,7 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, waitFor, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
-import { api, getFail, getHang, getJson, getRoutes } from '../../.storybook/mocks/api'
-import { awaitingImportItem, cutoffUnmetPage, downloadingItem, failedItems, longTitleItem, pausedAll, pausedSeriesAndDisk, pausedSources, proposals, queueItems, queuePage, upgradeHistoryPage, upgradeSettings, upgradesSummary } from '../../.storybook/mocks/operations/queue'
-import { bodyOf, calledWith, clickBtn, clickRole, dialogOf, isDisabled, noRole, noText, phoneViewport, route, seeRole, seeText, textPlay } from '../../.storybook/storyHelpers'
+import { api, getFail, getHang, getJson, getRoutes } from '@sb/mocks/api'
+import { awaitingImportItem, cutoffUnmetPage, downloadingItem, failedItems, longTitleItem, pausedAll, pausedSeriesAndDisk, pausedSources, proposals, queueItems, queuePage, upgradeHistoryPage, upgradeSettings, upgradesSummary } from '@sb/mocks/operations/queue'
+import { mswStory, bodyOf, calledWith, clickBtn, clickRole, dialogOf, expect, fn, goneText, isChecked, isDisabled, noRole, noText, phoneViewport, route, seeAll, seeRole, seeText, textPlay, wf, within, type Meta, type StoryObj } from '@sb/storyHelpers'
 import ActivityPage from './ActivityPage'
 
 const meta = { component: ActivityPage, tags: ['ai-generated'], parameters: { layout: 'fullscreen', ...route('/activity', ['/activity']) } } satisfies Meta<typeof ActivityPage>
@@ -29,8 +27,8 @@ const emptyUpgradesParams = (summaryPatch: object) => ({
 })
 export const Default: Story = {
   play: async ({ canvas }) => {
-    await waitFor(() => expect(canvas.getAllByText('Lanterns Over Kasumi').length).toBeGreaterThan(0))
-    await waitFor(() => expect(canvas.getAllByText('Needs review').length).toBeGreaterThan(0))
+    await seeAll(canvas, 'Lanterns Over Kasumi')
+    await seeAll(canvas, 'Needs review')
     await seeText(canvas, 'The source returned no pages', 'History')
   },
 }
@@ -39,17 +37,17 @@ export const StripNeverUndercountsTheRows: Story = {
   play: async ({ canvasElement }) => {
     const figure = (label: string) =>
       [...canvasElement.querySelectorAll('.figure-strip-item')].find((c) => c.querySelector('.figure-strip-l')?.textContent === label)?.querySelector('.figure-strip-n')?.textContent
-    await waitFor(() => expect(figure('Failed')).toBe(String(queueItems.filter((q) => q.status === 'Failed').length)))
+    await wf(() => expect(figure('Failed')).toBe(String(queueItems.filter((q) => q.status === 'Failed').length)))
     await expect(figure('Needs review')).toBe(String(queueItems.filter((q) => q.status === 'AwaitingImport').length))
   },
 }
-export const EmptyQueue: Story = { parameters: { msw: emptyQueueMsw }, play: textPlay('Nothing in the queue', 'No history yet') }
-export const Loading: Story = { parameters: { msw: [getHang('/queue'), getHang('/queue/history/grouped')] } }
-export const SourcesPaused: Story = { parameters: { msw: [getJson('/queue/pause', pausedSources)] }, play: textPlay('Asura Scans paused') }
+export const EmptyQueue = mswStory(emptyQueueMsw, textPlay('Nothing in the queue', 'No history yet'))
+export const Loading = mswStory([getHang('/queue'), getHang('/queue/history/grouped')])
+export const SourcesPaused = mswStory([getJson('/queue/pause', pausedSources)], textPlay('Asura Scans paused'))
 export const TimeLeft: Story = { play: textPlay('Time left', 'About 10m left') }
-export const TruncatedList: Story = { parameters: { msw: [getJson('/queue', queuePage(queueItems, 1450))] }, play: textPlay(/Showing \d+ of 1450 queued items/) }
-export const LongTitles: Story = { parameters: { msw: [getJson('/queue', queuePage([longTitleItem, ...queueItems.slice(0, 4)]))] }, play: textPlay(/The Unabridged Account of the Lamp Keepers/) }
-export const HistoryFailed: Story = { parameters: { msw: [getFail('/queue/history/grouped', 500, 'The history could not be read')] }, play: textPlay('The history could not be read') }
+export const TruncatedList = mswStory([getJson('/queue', queuePage(queueItems, 1450))], textPlay(/Showing \d+ of 1450 queued items/))
+export const LongTitles = mswStory([getJson('/queue', queuePage([longTitleItem, ...queueItems.slice(0, 4)]))], textPlay(/The Unabridged Account of the Lamp Keepers/))
+export const HistoryFailed = mswStory([getFail('/queue/history/grouped', 500, 'The history could not be read')], textPlay('The history could not be read'))
 export const StatsStripHiddenAtZero: Story = {
   parameters: { msw: emptyQueueMsw },
   play: async ({ canvas, canvasElement }) => {
@@ -62,7 +60,7 @@ export const StatsStripHiddenAtZero: Story = {
 export const StatsStripShownWithValue: Story = {
   parameters: { msw: getRoutes({ '/queue': queuePage([failedItems[0]]), '/queue/history/grouped': emptyGroups, '/queue/history': emptyPage }) },
   play: async ({ canvasElement }) => {
-    const strip = await waitFor(() => { const f = canvasElement.querySelector('.figure-strip-reveal'); expect(f).not.toBeNull(); return f! })
+    const strip = await wf(() => { const f = canvasElement.querySelector('.figure-strip-reveal'); expect(f).not.toBeNull(); return f! })
     await expect(strip).not.toHaveAttribute('data-hidden')
     await expect(within(strip as HTMLElement).getByText('Failed')).toBeVisible()
   },
@@ -70,20 +68,20 @@ export const StatsStripShownWithValue: Story = {
 export const QueueLoadFailed: Story = {
   parameters: { msw: [getFail('/queue', 500, 'The queue could not be read'), getFail('/queue/history/grouped', 500, 'The history could not be read')] },
   play: async ({ canvas }) => {
-    await waitFor(() => expect(canvas.getAllByText("Couldn't load this section").length).toBeGreaterThan(0))
-    await waitFor(() => expect(canvas.getAllByRole('button', { name: 'Retry' }).length).toBeGreaterThan(0))
+    await seeAll(canvas, "Couldn't load this section")
+    await wf(() => expect(canvas.getAllByRole('button', { name: 'Retry' }).length).toBeGreaterThan(0))
   },
 }
 export const AllDownloadsPaused: Story = {
   parameters: { msw: [getJson('/queue/pause', pausedAll)] },
-  play: async ({ canvas }) => { await seeText(canvas, 'Downloads paused'); await waitFor(() => expect(canvas.getAllByText('Paused').length).toBeGreaterThan(0)) },
+  play: async ({ canvas }) => { await seeText(canvas, 'Downloads paused'); await seeAll(canvas, 'Paused') },
 }
 export const SeriesPausedAndDiskLow: Story = {
   parameters: { msw: [getJson('/queue/pause', pausedSeriesAndDisk)] },
   play: async ({ canvas }) => {
     await seeText(canvas, /^Downloads for .+ paused$/, /Downloads into \/mnt\/ssd\/manga wait for disk space/)
-    await waitFor(() => expect(canvas.getAllByText('Waiting for disk space').length).toBeGreaterThan(0))
-    await waitFor(() => expect(canvas.getAllByRole('button', { name: /^Resume downloads for / }).length).toBeGreaterThan(0))
+    await seeAll(canvas, 'Waiting for disk space')
+    await wf(() => expect(canvas.getAllByRole('button', { name: /^Resume downloads for / }).length).toBeGreaterThan(0))
   },
 }
 export const TimeLeftLinesUpWithTheTitle: Story = {
@@ -98,14 +96,14 @@ export const TimeLeftLinesUpWithTheTitle: Story = {
 export const UpgradeBadgeOnPhone: Story = {
   ...phoneViewport,
   play: async ({ canvas }) => {
-    await waitFor(() => expect(canvas.getAllByText('Upgrade').some((b) => b.checkVisibility())).toBe(true))
+    await wf(() => expect(canvas.getAllByText('Upgrade').some((b) => b.checkVisibility())).toBe(true))
     await expect(canvas.getAllByText('Replace').some((b) => b.checkVisibility())).toBe(true)
   },
 }
 export const TimeLeftHiddenWithoutHistory: Story = {
   parameters: { msw: [getJson('/queue/eta', { queueSeconds: null, series: [], held: false })] },
   play: async ({ canvas }) => {
-    await waitFor(() => expect(canvas.getAllByText('Lanterns Over Kasumi').length).toBeGreaterThan(0))
+    await seeAll(canvas, 'Lanterns Over Kasumi')
     await expect(canvas.queryByText('Time left')).not.toBeInTheDocument()
   },
 }
@@ -123,7 +121,7 @@ export const HistoryUpgradeOldCopyGone: Story = {
 export const ReaderView: Story = {
   parameters: { auth: 'reader' },
   play: async ({ canvas }) => {
-    await waitFor(() => expect(canvas.getAllByText('Lanterns Over Kasumi').length).toBeGreaterThan(0))
+    await seeAll(canvas, 'Lanterns Over Kasumi')
     for (const name of ['Pause downloads', 'More queue actions', 'Review']) await expect(canvas.queryByRole('button', { name })).not.toBeInTheDocument()
   },
 }
@@ -133,9 +131,9 @@ export const ClearQueueConfirm: Story = {
     const body = bodyOf(canvasElement)
     await clickRole(body, userEvent, 'menuitem', 'Clear queue')
     const dialog = await dialogOf(undefined, canvasElement)
-    await waitFor(() => expect(dialog.getByText(/Pending downloads will be removed/)).toBeVisible())
+    await wf(() => expect(dialog.getByText(/Pending downloads will be removed/)).toBeVisible())
     await clickBtn(dialog, userEvent, 'Cancel')
-    await waitFor(() => expect(body.queryByRole('dialog')).not.toBeInTheDocument())
+    await wf(() => expect(body.queryByRole('dialog')).not.toBeInTheDocument())
   },
 }
 export const RemoveTorrentRelease: Story = {
@@ -143,7 +141,7 @@ export const RemoveTorrentRelease: Story = {
     const row = (await canvas.findByText(awaitingImportItem.releaseTitle!)).closest('tr')!
     await clickBtn(within(row), userEvent, /^Remove .* from the queue$/)
     const dialog = await dialogOf(undefined, canvasElement)
-    await waitFor(() => expect(dialog.getByRole('checkbox', { name: "Don't grab this release again" })).toBeChecked())
+    await isChecked(dialog, 'checkbox', "Don't grab this release again")
   },
 }
 const restored = fn()
@@ -163,14 +161,14 @@ export const ReviewParkedDownload: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     await userEvent.click((await canvas.findAllByRole('button', { name: 'Review' }))[0])
     const dialog = await dialogOf('Review import', canvasElement)
-    await waitFor(async () => expect(await dialog.findByRole('checkbox', { name: 'Import Clockwork Tea House v01.cbz' })).toBeVisible())
+    await wf(async () => seeRole(dialog, 'checkbox', 'Import Clockwork Tea House v01.cbz'))
   },
 }
 export const HistoryPaging: Story = {
   play: async ({ canvas, userEvent }) => {
     await canvas.findAllByText('Lanterns Over Kasumi')
     await clickBtn(canvas, userEvent, '2')
-    await waitFor(() => expect(canvas.queryByRole('button', { name: '3' })).not.toBeInTheDocument())
+    await wf(() => expect(canvas.queryByRole('button', { name: '3' })).not.toBeInTheDocument())
   },
 }
 export const HistoryGroupedRun: Story = {
@@ -178,16 +176,16 @@ export const HistoryGroupedRun: Story = {
     await seeText(canvas, '10 chapters')
     await clickBtn(canvas, userEvent, /^Chapters of /)
     await seeText(canvas, 'Vol. 3')
-    await waitFor(() => expect(document.querySelectorAll('.history-chip').length).toBe(10))
-    await waitFor(() => expect(document.querySelectorAll('.history-chip-alt').length).toBe(1))
+    await wf(() => expect(document.querySelectorAll('.history-chip').length).toBe(10))
+    await wf(() => expect(document.querySelectorAll('.history-chip-alt').length).toBe(1))
   },
 }
 export const HistoryUngrouped: Story = {
   play: async ({ canvas, userEvent }) => {
     await canvas.findByText('10 chapters')
     await clickRole(canvas, userEvent, 'switch', 'Group chapters')
-    await waitFor(() => expect(canvas.queryByText('10 chapters')).toBeNull())
-    await waitFor(() => expect(localStorage.getItem('maki.activity.historyGrouped')).toBe('off'))
+    await goneText(canvas, '10 chapters')
+    await wf(() => expect(localStorage.getItem('maki.activity.historyGrouped')).toBe('off'))
   },
 }
 export const HistoryFilteredEmpty: Story = {

@@ -1,5 +1,5 @@
 import { http, HttpResponse, type HttpHandler } from 'msw'
-import type { InboxEventType, InboxItem, InboxPage, InboxPrefs } from '../../../src/api/inbox'
+import type { InboxEventType, InboxItem, InboxPage, InboxPrefs } from '@/api/inbox'
 import { api, cover, daysAgo, getJson, hoursAgo, minutesAgo } from '../api'
 import { seriesById } from '../shared'
 

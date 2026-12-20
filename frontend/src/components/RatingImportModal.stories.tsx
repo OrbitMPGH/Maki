@@ -1,8 +1,6 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, waitFor } from 'storybook/test'
-import { failApi } from '../../.storybook/mocks/api'
-import { importEmpty, importFailed, importReady, importRunning, ratingImportHandlers } from '../../.storybook/mocks/insights'
-import { bodyOf, clickBtn, clickRole, isDisabled, isEnabled, noRole, seeRole, seeText, type Scope } from '../../.storybook/storyHelpers'
+import { failApi } from '@sb/mocks/api'
+import { importEmpty, importFailed, importReady, importRunning, ratingImportHandlers } from '@sb/mocks/insights'
+import { bodyOf, called, clickBtn, clickRole, fn, isDisabled, isEnabled, noRole, seeRole, seeText, type Meta, type Scope, type StoryObj } from '@sb/storyHelpers'
 import { RatingImportModal } from './RatingImportModal'
 
 const meta = { component: RatingImportModal, tags: ['ai-generated'], parameters: { layout: 'fullscreen' }, args: { service: 'anilist', label: 'AniList', opened: true, onClose: fn() } } satisfies Meta<typeof RatingImportModal>
@@ -20,7 +18,7 @@ export const ApplyingASelection = modal(async (b, u, onClose) => {
   await b.findByText('6 of 6 selected')
   await clickRole(b, u, 'checkbox', 'Lanterns Over Kasumi'); await clickRole(b, u, 'checkbox', 'Snowfield Letters')
   await seeText(b, '4 of 6 selected'); await clickBtn(b, u, 'Apply 4'); await seeText(b, 'Imported 4 ratings')
-  await waitFor(() => expect(onClose).toHaveBeenCalled())
+  await called(onClose)
 })
 export const SelectNone = modal(async (b, u) => {
   await b.findByText('6 of 6 selected'); await clickRole(b, u, 'checkbox', 'Select all')

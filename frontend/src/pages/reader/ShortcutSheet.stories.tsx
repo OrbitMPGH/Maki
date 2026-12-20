@@ -1,7 +1,5 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, waitFor } from 'storybook/test'
-import { getJson } from '../../../.storybook/mocks/api'
-import { clickBtn } from '../../../.storybook/storyHelpers'
+import { getJson } from '@sb/mocks/api'
+import { clickBtn, expect, fn, wf, type Meta, type StoryObj } from '@sb/storyHelpers'
 import ShortcutSheet from './ShortcutSheet'
 
 const meta = {
@@ -14,11 +12,11 @@ type Story = StoryObj<typeof meta>
 export const RightToLeft: Story = {
   play: async ({ canvas }) => {
     const dialog = await canvas.findByRole('dialog', { name: 'Keyboard shortcuts' })
-    await waitFor(() => expect(dialog).toBeVisible())
-    await waitFor(() => expect(canvas.getByText('Next page').closest('div')).toHaveTextContent('←'))
+    await wf(() => expect(dialog).toBeVisible())
+    await wf(() => expect(canvas.getByText('Next page').closest('div')).toHaveTextContent('←'))
   },
 }
-export const LeftToRight: Story = { args: { rtl: false }, play: async ({ canvas }) => { await waitFor(() => expect(canvas.getByText('Next page').closest('div')).toHaveTextContent('→')) } }
+export const LeftToRight: Story = { args: { rtl: false }, play: async ({ canvas }) => { await wf(() => expect(canvas.getByText('Next page').closest('div')).toHaveTextContent('→')) } }
 export const ListsTheBookmarkKeys: Story = {
   play: async ({ canvas }) => {
     await expect((await canvas.findByText('Previous bookmark')).closest('div')).toHaveTextContent(',')
@@ -29,7 +27,7 @@ export const ListsTheBookmarkKeys: Story = {
 export const ShowsReboundKeys: Story = {
   parameters: { msw: [getJson('/settings/shortcuts', { bindings: { 'reader.next': ['j'], 'reader.bookmark': [] } })] },
   play: async ({ canvas }) => {
-    await waitFor(() => expect(canvas.getByText('Next page').closest('div')).toHaveTextContent('J'))
+    await wf(() => expect(canvas.getByText('Next page').closest('div')).toHaveTextContent('J'))
     await expect(canvas.getByText('Next page').closest('div')).not.toHaveTextContent('←')
     await expect(canvas.getByText('Bookmark this page').closest('div')).toHaveTextContent('No key')
   },
@@ -39,7 +37,7 @@ export const ClosesFromTheButton: Story = {
 }
 export const EvenColumns: Story = {
   play: async ({ canvas, canvasElement }) => {
-    await waitFor(() => expect(canvas.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeVisible())
+    await wf(() => expect(canvas.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeVisible())
     const heights = new Map<number, number>()
     for (const s of canvasElement.querySelectorAll<HTMLElement>('.reader-shortcuts-groups section')) {
       const box = s.getBoundingClientRect()

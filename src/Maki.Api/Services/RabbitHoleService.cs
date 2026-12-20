@@ -31,16 +31,16 @@ public class RabbitHoleService(
         RabbitHoleLens.Votes, RabbitHoleLens.Author];
     internal static readonly string[] Fallback =
     [RabbitHoleLens.Feel, RabbitHoleLens.Votes, RabbitHoleLens.Deeper, RabbitHoleLens.Finished, RabbitHoleLens.Author];
-    private const double Diversity = 0.15;
-    private const double FinishedDampCap = 0.9;
-    private static readonly TimeSpan Ttl = TimeSpan.FromHours(12);
-    private const int MaxEntries = 256;
-    private const int MaxConcurrentScans = 2;
-    internal sealed record Candidates(IReadOnlyDictionary<string, IReadOnlyList<long>> Lanes, string? Author, IReadOnlyDictionary<long, int> Franchises) {
+    const double Diversity = 0.15;
+    const double FinishedDampCap = 0.9;
+    static readonly TimeSpan Ttl = Hours(12);
+    const int MaxEntries = 256;
+    const int MaxConcurrentScans = 2;
+    internal record Candidates(IReadOnlyDictionary<string, IReadOnlyList<long>> Lanes, string? Author, IReadOnlyDictionary<long, int> Franchises) {
         public static readonly Candidates None = new(new Dictionary<string, IReadOnlyList<long>>(), null, new Dictionary<long, int>());
     }
 
-    private sealed class Entry {
+    class Entry {
         public readonly SemaphoreSlim Gate = new(1, 1);
         public Candidates? Value;
         public DateTime ComputedAt = DateTime.MinValue;
@@ -53,9 +53,9 @@ public class RabbitHoleService(
         public long LastUsedTicks;
     }
 
-    private readonly ConcurrentDictionary<string, Entry> _entries = new();
-    private readonly SemaphoreSlim _scans = new(MaxConcurrentScans, MaxConcurrentScans);
-    private static readonly ConditionalWeakTable<VectorIndex, HashSet<long>> Famous = new();
+    readonly ConcurrentDictionary<string, Entry> _entries = new();
+    readonly SemaphoreSlim _scans = new(MaxConcurrentScans, MaxConcurrentScans);
+    static readonly ConditionalWeakTable<VectorIndex, HashSet<long>> Famous = new();
     public async Task<RabbitHoleResult> GetAsync(
         long mangaBakaId, IReadOnlyCollection<long> visited, IReadOnlyList<string> allowedRatings,
         Func<IReadOnlyCollection<long>, CancellationToken, Task<IReadOnlySet<long>>> excludedFor,
@@ -64,7 +64,7 @@ public class RabbitHoleService(
         var candidates = await CandidatesAsync(mangaBakaId, allowedRatings, ct);
         if (candidates.Lanes.Count == 0) return RabbitHoleResult.Empty;
         var stops = visited.Append(mangaBakaId).ToHashSet();
-        var blockedFranchises = new HashSet<int>();
+        HashSet<int> blockedFranchises = [];
         foreach (var stop in stops)
             if (StopFranchise(stop, candidates) is { } franchise) blockedFranchises.Add(franchise);
         int? FranchiseOf(long id) => candidates.Franchises.TryGetValue(id, out var f) && f != VectorIndex.Unknown ? f : null;
@@ -74,7 +74,7 @@ public class RabbitHoleService(
         bool Allowed(long id) =>
             !stops.Contains(id) && !excluded.Contains(id) && hidden?.Invoke(id) != true &&
             !(FranchiseOf(id) is { } f && blockedFranchises.Contains(f));
-        // Facts for the seed, the visited stops and every candidate still allowed, in one read.
+
         var allowed = all.Where(Allowed).ToList();
         var facts = await store.GetHopFactsAsync([.. allowed, .. stops], ct);
         var stopFacts = stops.Select(s => facts.GetValueOrDefault(s)).OfType<HopFacts>().ToList();
@@ -87,7 +87,7 @@ public class RabbitHoleService(
             .ToDictionary(r => r.ProviderId);
         var seedTags = facts.GetValueOrDefault(mangaBakaId)?.Tags ?? [];
         MangaBakaRecommendation? Card(long id) {
-            if (!hydrated.TryGetValue(id.ToString(CultureInfo.InvariantCulture), out var item)) return null;
+            if (!hydrated.TryGetValue(id.ToString(Inv), out var item)) return null;
             var chip = SharedChip(seedTags, facts.GetValueOrDefault(id)?.Tags ?? []);
             return item with { MatchedGenres = [], MatchedTags = chip is null ? [] : [chip] };
         }
@@ -96,17 +96,17 @@ public class RabbitHoleService(
             .Where(lane => lane.Items.Count > 0)
             .ToList();
         var mixed = Mix(
-            answer.ToDictionary(l => l.Lens, l => (IReadOnlyList<long>)l.Items.Select(i => long.Parse(i.ProviderId, CultureInfo.InvariantCulture)).ToList()),
+            answer.ToDictionary(l => l.Lens, l => (IReadOnlyList<long>)l.Items.Select(i => long.Parse(i.ProviderId, Inv)).ToList()),
             FranchiseOf, facts);
         var byId = answer.SelectMany(l => l.Items).DistinctBy(i => i.ProviderId).ToDictionary(i => i.ProviderId);
         return new RabbitHoleResult(
-            answer, mixed.Select(p => new RabbitHolePick(p.Lens, byId[p.Id.ToString(CultureInfo.InvariantCulture)])).ToList(),
+            answer, mixed.Select(p => new RabbitHolePick(p.Lens, byId[p.Id.ToString(Inv)])).ToList(),
             answer.Any(l => l.Lens == RabbitHoleLens.Author) ? candidates.Author : null);
     }
 
-    private int? StopFranchise(long stop, Candidates current) {
+    int? StopFranchise(long stop, Candidates current) {
         if (current.Franchises.TryGetValue(stop, out var known)) return known == VectorIndex.Unknown ? null : known;
-        var now = DateTime.UtcNow;
+        var now = UtcNow;
         foreach (var entry in _entries.Values)
             if (IsFresh(entry, now) && entry.Value!.Franchises.TryGetValue(stop, out var found))
                 return found == VectorIndex.Unknown ? null : found;
@@ -116,10 +116,10 @@ public class RabbitHoleService(
             : null;
     }
 
-    private sealed class Claimed(IEnumerable<HopFacts> stops) {
-        private readonly HashSet<int> _franchises = [];
-        private readonly HashSet<string> _natives = new(stops.Select(s => NormalizeTitle(s.NativeTitle)).Where(t => t.Length > 0), StringComparer.Ordinal);
-        private readonly List<string> _titles = stops.Select(s => NormalizeTitle(s.Title)).Where(t => t.Length > 0).ToList();
+    class Claimed(IEnumerable<HopFacts> stops) {
+        readonly HashSet<int> _franchises = [];
+        readonly HashSet<string> _natives = new(stops.Select(s => NormalizeTitle(s.NativeTitle)).Where(t => t.Length > 0), Ord);
+        readonly List<string> _titles = stops.Select(s => NormalizeTitle(s.Title)).Where(t => t.Length > 0).ToList();
         public bool TryClaim(int? franchise, HopFacts? fact) {
             if (franchise is { } f && _franchises.Contains(f)) return false;
             var native = NormalizeTitle(fact?.NativeTitle);
@@ -137,7 +137,7 @@ public class RabbitHoleService(
         IReadOnlyDictionary<string, IReadOnlyList<long>> lanes, Func<long, int?> franchiseOf,
         IReadOnlyDictionary<long, HopFacts>? facts = null, int size = MixedSize) {
         var cursors = lanes.Keys.ToDictionary(k => k, _ => 0);
-        var placed = new HashSet<long>();
+        HashSet<long> placed = [];
         var claimed = new Claimed([]);
         var mixed = new List<(string, long)>();
         long? Next(string lens) {
@@ -175,61 +175,60 @@ public class RabbitHoleService(
 
     internal static bool ExtendsTitle(string a, string b) {
         var (shorter, longer) = a.Length <= b.Length ? (a, b) : (b, a);
-        if (longer.Length == shorter.Length) return string.Equals(longer, shorter, StringComparison.Ordinal);
-        return shorter.Contains(' ', StringComparison.Ordinal) && longer.StartsWith(shorter, StringComparison.Ordinal) && longer[shorter.Length] == ' ';
+        if (longer.Length == shorter.Length) return Eq(longer, shorter);
+        return shorter.Contains(' ', Ordinal) && longer.StartsWith(shorter, Ordinal) && longer[shorter.Length] == ' ';
     }
 
     internal static string NormalizeTitle(string? title) {
-        if (string.IsNullOrWhiteSpace(title)) return string.Empty;
+        if (Blank(title)) return "";
         var chars = title.ToLowerInvariant().Select(c => char.IsLetterOrDigit(c) ? c : ' ').ToArray();
-        return string.Join(' ', new string(chars).Split(' ', StringSplitOptions.RemoveEmptyEntries));
+        return string.Join(' ', new string(chars).Split(' ', RemoveEmptyEntries));
     }
 
     internal static string? SharedChip(IReadOnlyList<HopTag> stop, IReadOnlyList<HopTag> pick) {
-        var stopClass = new Dictionary<string, byte>(StringComparer.OrdinalIgnoreCase);
+        var stopClass = new Dictionary<string, byte>(OrdIgnoreCase);
         foreach (var tag in stop)
             if (tag.IsSpoiler) stopClass[tag.Name] = 0;
             else if (tag.Class >= TagMath.Defining && TagMath.IsStoryCategory(tag.Category) && !stopClass.ContainsKey(tag.Name))
                 stopClass[tag.Name] = tag.Class;
-        // Weight first: the tag both series are most about. Rarity only breaks ties, because the
-        // rarest shared tag alone is often a detail ("Smoking") rather than what either story is.
+
         return pick
             .Where(t => t.Class >= TagMath.Defining && !t.IsSpoiler && TagMath.IsStoryCategory(t.Category)
                 && stopClass.GetValueOrDefault(t.Name) >= TagMath.Defining)
             .OrderByDescending(t => t.Class + stopClass[t.Name])
             .ThenBy(t => t.SeriesCount)
-            .ThenBy(t => t.Name, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(t => t.Name, OrdIgnoreCase)
             .Select(t => t.Name)
             .FirstOrDefault();
     }
 
     internal static IReadOnlyList<long> RankFinished(IEnumerable<(long Id, double Strength)> partners, Func<long, double> shareOf, double maxShare) =>
         partners
-            .Select(p => (p.Id, Score: p.Strength * (1 - (maxShare > 0 ? Math.Min(FinishedDampCap, shareOf(p.Id) / maxShare) : 0))))
+            .Select(p => (p.Id, Score: p.Strength * (1 - (maxShare > 0 ? Min(FinishedDampCap, shareOf(p.Id) / maxShare) : 0))))
             .OrderByDescending(p => p.Score)
             .ThenBy(p => p.Id)
             .Select(p => p.Id)
             .ToList();
     internal static IReadOnlyList<long> RankVotes(IEnumerable<(long Id, double Votes, int Degree)> partners, RecoGraphTuning tuning) =>
         partners.Where(p => p.Votes >= tuning.MinVotes)
-            .Select(p => (p.Id, Score: Math.Log(1 + p.Votes) / Math.Pow(Math.Max(1, p.Degree) + tuning.DegreeSmoothing, tuning.DegreePenalty)))
+            .Select(p => (p.Id, Score: Log(1 + p.Votes) / Pow(Max(1, p.Degree) + tuning.DegreeSmoothing, tuning.DegreePenalty)))
             .OrderByDescending(p => p.Score)
             .ThenBy(p => p.Id)
             .Select(p => p.Id)
             .ToList();
-    private async Task<Candidates> CandidatesAsync(long seed, IReadOnlyList<string> allowedRatings, CancellationToken ct) {
-        var taste = await SwitchAsync(SettingKeys.RecommendationsTasteVectors, ct);
-        var feel = await SwitchAsync(SettingKeys.RecommendationsFeelVectors, ct);
-        var useVotes = await SwitchAsync(SettingKeys.RecommendationsCoGraph, ct);
-        var useCoRead = await SwitchAsync(SettingKeys.RecommendationsCoRead, ct);
+    async Task<Candidates> CandidatesAsync(long seed, IReadOnlyList<string> allowedRatings, CancellationToken ct) {
+        var taste = await SwitchAsync(RecommendationsTasteVectors, ct);
+        var feel = await SwitchAsync(RecommendationsFeelVectors, ct);
+        var useVotes = await SwitchAsync(RecommendationsCoGraph, ct);
+        var useCoRead = await SwitchAsync(RecommendationsCoRead, ct);
         var key = $"{seed}|{string.Join(',', allowedRatings)}|t:{B(taste)}|f:{B(feel)}|g:{B(useVotes)}|c:{B(useCoRead)}";
-        var entry = _entries.GetOrAdd(key, static _ => new Entry { LastUsedTicks = DateTime.UtcNow.Ticks });
-        Volatile.Write(ref entry.LastUsedTicks, DateTime.UtcNow.Ticks);
-        if (IsFresh(entry, DateTime.UtcNow)) return entry.Value!;
+        var entry = _entries.GetOrAdd(key, static _ => new Entry { LastUsedTicks = UtcNow.Ticks });
+        Volatile.Write(ref entry.LastUsedTicks, UtcNow.Ticks);
+        if (IsFresh(entry, UtcNow)) return entry.Value!;
         await entry.Gate.WaitAsync(ct);
         try {
-            if (IsFresh(entry, DateTime.UtcNow)) return entry.Value!;
-            // Read before the build, so an install that lands while it runs leaves the entry stale.
+            if (IsFresh(entry, UtcNow)) return entry.Value!;
+
             var generation = semantic.IndexGeneration;
             var stampBefore = semantic.IndexStamp;
             var voteGraph = semantic.VoteGraphGeneration;
@@ -246,14 +245,14 @@ public class RabbitHoleService(
             entry.CoRead = coReadGeneration;
             entry.PageShare = pageShareGeneration;
             entry.FeelPageShare = feelPageShareGeneration;
-            entry.ComputedAt = DateTime.UtcNow;
+            entry.ComputedAt = UtcNow;
             Trim();
             return value;
         } finally { entry.Gate.Release(); }
         static int B(bool on) => on ? 1 : 0;
     }
 
-    private bool IsFresh(Entry entry, DateTime now) {
+    bool IsFresh(Entry entry, DateTime now) {
         var stamp = semantic.IndexStamp;
         return entry.Value is not null && now - entry.ComputedAt < Ttl &&
             (stamp is null || entry.Stamp is null || entry.Stamp == stamp) &&
@@ -264,9 +263,9 @@ public class RabbitHoleService(
             entry.FeelPageShare == feelPageShare.Cache.Generation;
     }
 
-    private async Task<bool> SwitchAsync(string key, CancellationToken ct) =>
-        !string.Equals(await settings.GetAsync(key, ct), "false", StringComparison.OrdinalIgnoreCase);
-    private async Task<Candidates> BuildAsync(
+    async Task<bool> SwitchAsync(string key, CancellationToken ct) =>
+        !string.Equals(await settings.GetAsync(key, ct), "false", OrdinalIgnoreCase);
+    async Task<Candidates> BuildAsync(
         long seed, IReadOnlyList<string> allowedRatings, bool taste, bool feel, bool useVotes, bool useCoRead,
         CancellationToken ct) {
         var index = await vectors.GetAsync(ct);
@@ -274,14 +273,14 @@ public class RabbitHoleService(
         var filters = RecommendationFilters.None with { ContentRatings = allowedRatings };
         var plan = index.Plan(filters);
         if (plan.Impossible) return Candidates.None;
-        // A seed above the caller's ceiling gets no lanes: its author and its tags are not theirs to see.
+
         var seedFacts = (await store.GetHopFactsAsync([seed], ct)).GetValueOrDefault(seed);
         if (seedFacts is null ||
             !(ContentRating.CoversAll(allowedRatings) ||
-              (seedFacts.ContentRating is { } rating && allowedRatings.Contains(rating, StringComparer.OrdinalIgnoreCase))))
+              (seedFacts.ContentRating is { } rating && allowedRatings.Contains(rating, OrdIgnoreCase))))
             return Candidates.None;
         bool Eligible(long id) => id != seed && index.TryGetRow(id, out var row) && index.Matches(row, plan);
-        var started = DateTime.UtcNow;
+        var started = UtcNow;
         var lanes = new Dictionary<string, IReadOnlyList<long>>();
         var sameFeel = await semantic.GetSimilarPoolAsync(
             [seed], [], PoolPerLane, PoolPerLane, filters, diversity: Diversity,
@@ -301,7 +300,7 @@ public class RabbitHoleService(
         }
         string? author = null;
         if (await catalogue.GetAsync(ct) is { Credits: { IsEmpty: false } credits }) {
-            // Story credits first: an artist credit also lists the anthologies and covers they drew.
+
             var names = seedFacts.Authors.Select(n => (Name: n, Role: CreditRole.Author))
                 .Concat(seedFacts.Artists.Select(n => (Name: n, Role: CreditRole.Creator)))
                 .Where(c => CreditNames.IsPerson(c.Name));
@@ -316,16 +315,16 @@ public class RabbitHoleService(
         }
         logger.LogInformation(
             "Computed rabbit hole lanes for MangaBaka {Id} in {Elapsed} ms: {Lanes}", seed,
-            (int)(DateTime.UtcNow - started).TotalMilliseconds, string.Join(", ", lanes.Select(l => $"{l.Key} {l.Value.Count}")));
+            (int)(UtcNow - started).TotalMilliseconds, string.Join(", ", lanes.Select(l => $"{l.Key} {l.Value.Count}")));
         var kept = lanes.Where(l => l.Value.Count > 0).ToDictionary();
-        var franchises = new Dictionary<long, int>();
+        Dictionary<long, int> franchises = [];
         foreach (var id in kept.Values.SelectMany(ids => ids).Append(seed))
             if (index.TryGetRow(id, out var row)) franchises[id] = index.FranchiseAt(row);
         return new Candidates(kept, author, franchises);
     }
 
-    private static HashSet<long> FamousIn(VectorIndex index) {
-        var famous = new HashSet<long>();
+    static HashSet<long> FamousIn(VectorIndex index) {
+        HashSet<long> famous = [];
         for (var row = 0; row < index.Count; row++) {
             var rank = index.PopularityAt(row);
             if (rank > 0 && rank <= DeepRank) famous.Add(index.IdAt(row));
@@ -333,7 +332,7 @@ public class RabbitHoleService(
         return famous;
     }
 
-    private static List<(long Id, double Votes, int Degree)> VotePartners(PairGraphIndex graph, int node) {
+    static List<(long Id, double Votes, int Degree)> VotePartners(PairGraphIndex graph, int node) {
         var edges = graph.EdgesAt(node);
         var partners = new List<(long, double, int)>(edges.Length);
         for (var i = 0; i < edges.Length; i++) {
@@ -343,21 +342,21 @@ public class RabbitHoleService(
         return partners;
     }
 
-    private static List<(long Id, double Strength)> CoReadPartners(PairGraphIndex graph, int node) {
+    static List<(long Id, double Strength)> CoReadPartners(PairGraphIndex graph, int node) {
         var edges = graph.EdgesAt(node);
         var partners = new List<(long, double)>(edges.Length);
         for (var i = 0; i < edges.Length; i++) partners.Add((graph.IdAt(edges.Neighbour(i)), edges.Weight(i)));
         return partners;
     }
 
-    private void Trim() {
+    void Trim() {
         if (_entries.Count <= MaxEntries) return;
         foreach (var oldest in _entries.OrderBy(kv => Volatile.Read(ref kv.Value.LastUsedTicks)).Take(_entries.Count - MaxEntries).ToList())
             _entries.TryRemove(oldest);
     }
 
     public int ReleaseIdle(TimeSpan idleFor) {
-        var now = DateTime.UtcNow;
+        var now = UtcNow;
         var cutoff = (now - idleFor).Ticks;
         var removed = 0;
         bool Stale(Entry entry) =>
@@ -365,7 +364,7 @@ public class RabbitHoleService(
             && ((entry.Value is not null && now - entry.ComputedAt >= Ttl) || Volatile.Read(ref entry.LastUsedTicks) <= cutoff);
         foreach (var (key, entry) in _entries) {
             if (!Stale(entry) || !_entries.TryRemove(new KeyValuePair<string, Entry>(key, entry))) continue;
-            // A caller that found the entry just before it went keeps it cached.
+
             if (Stale(entry) || !_entries.TryAdd(key, entry)) removed++;
         }
         return removed;

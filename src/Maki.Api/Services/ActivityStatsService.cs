@@ -1,17 +1,16 @@
 namespace Maki.Api.Services;
 
-// Aggregates StatsEvents in memory for one activity window (Overview & Rewind).
 public class ActivityStatsService(
     MakiDbContext db, IAppSettings appSettings, IUserSettingsStore userSettings,
     ICurrentUser currentUser, IMemoryCache? cache = null) {
     internal const int TimelineDayBucketMaxDays = 62;
-    private const int WindowsPerReader = 4;
-    private static readonly TimeSpan CacheFor = TimeSpan.FromSeconds(60);
-    private static readonly TimeSpan MaxZoneShift = TimeSpan.FromHours(14);
-    // Explicit user predicate with filters off so admins can inspect another reader's year.
-    private IQueryable<StatsEvent> EventsFor(int userId) =>
+    const int WindowsPerReader = 4;
+    static readonly TimeSpan CacheFor = Secs(60);
+    static readonly TimeSpan MaxZoneShift = Hours(14);
+
+    IQueryable<StatsEvent> EventsFor(int userId) =>
         db.VisibleStatsEvents().AsNoTracking().IgnoreQueryFilters().Where(e => e.UserId == null || e.UserId == userId);
-    private async Task<TimeZoneInfo> ResolveZoneAsync(int userId, int utcOffsetMinutes, CancellationToken ct) =>
+    async Task<TimeZoneInfo> ResolveZoneAsync(int userId, int utcOffsetMinutes, CancellationToken ct) =>
         await UserTimeZone.TryResolveAsync(userSettings, userId, ct) ?? StatsInsightsService.FixedOffset(utcOffsetMinutes);
     public async Task<List<int>> YearsAsync(int userId, int utcOffsetMinutes, CancellationToken ct) {
         var zone = await ResolveZoneAsync(userId, utcOffsetMinutes, ct);
@@ -57,10 +56,10 @@ public class ActivityStatsService(
         if (cache is null) return await ComputeAsync(userId, from, to, zone, ct);
         var access = ReadingBehaviourService.AccessKey(currentUser.AllRootFolders, currentUser.RootFolderIds);
         var freshness = await FreshnessAsync(userId, ct);
-        var key = string.Create(CultureInfo.InvariantCulture,
+        var key = string.Create(Inv,
             $"{access}:{from:yyyy-MM-dd}:{to:yyyy-MM-dd}:{zone.Id}:{zone.BaseUtcOffset.Ticks}:{StatsEventService.VisibilityVersion}:{freshness}");
         var slot = cache.GetOrCreate(
-            string.Create(CultureInfo.InvariantCulture, $"activity:{currentUser.UserId}:{userId}"),
+            string.Create(Inv, $"activity:{currentUser.UserId}:{userId}"),
             entry => { entry.SlidingExpiration = CacheFor; return new RecentAnswers<ActivityStatsDto>(WindowsPerReader); })!;
         if (slot.TryGet(key) is { } hit) return hit;
         var dto = await ComputeAsync(userId, from, to, zone, ct);
@@ -68,12 +67,12 @@ public class ActivityStatsService(
         return dto;
     }
 
-    private sealed class RecentAnswers<T>(int capacity) where T : class {
-        private readonly LinkedList<(string Key, T Value, DateTime At)> _items = [];
+    class RecentAnswers<T>(int capacity) where T : class {
+        readonly LinkedList<(string Key, T Value, DateTime At)> _items = [];
         public T? TryGet(string key) {
             lock (_items) {
                 for (var node = _items.First; node is not null; node = node.Next)
-                    if (node.Value.Key == key && DateTime.UtcNow - node.Value.At < CacheFor) {
+                    if (node.Value.Key == key && UtcNow - node.Value.At < CacheFor) {
                         _items.Remove(node);
                         _items.AddFirst(node);
                         return node.Value.Value;
@@ -85,15 +84,15 @@ public class ActivityStatsService(
             lock (_items) {
                 for (var node = _items.First; node is not null; node = node.Next)
                     if (node.Value.Key == key) { _items.Remove(node); break; }
-                _items.AddFirst((key, value, DateTime.UtcNow));
+                _items.AddFirst((key, value, UtcNow));
                 while (_items.Count > capacity) _items.RemoveLast();
             }
         }
     }
 
-    private async Task<string> FreshnessAsync(int userId, CancellationToken ct) {
-        var kavita = !string.IsNullOrWhiteSpace(await appSettings.GetAsync(SettingKeys.KavitaUrl, ct)) &&
-                     !string.IsNullOrWhiteSpace(await appSettings.GetAsync(SettingKeys.KavitaApiKey, ct));
+    async Task<string> FreshnessAsync(int userId, CancellationToken ct) {
+        var kavita = !Blank(await appSettings.GetAsync(KavitaUrl, ct)) &&
+                     !Blank(await appSettings.GetAsync(KavitaApiKey, ct));
         var conn = db.Database.GetDbConnection();
         var openedHere = conn.State != System.Data.ConnectionState.Open;
         if (openedHere) await db.Database.OpenConnectionAsync(ct);
@@ -121,12 +120,12 @@ public class ActivityStatsService(
             AddParam("@allFolders", currentUser.AllRootFolders ? 1 : 0);
             await using var reader = await cmd.ExecuteReaderAsync(System.Data.CommandBehavior.SingleRow, ct);
             if (!await reader.ReadAsync(ct)) return kavita.ToString();
-            return string.Create(CultureInfo.InvariantCulture,
+            return string.Create(Inv,
                 $"{kavita}:{reader.GetInt64(0)}:{reader.GetInt64(1)}:{reader.GetInt64(2)}:{reader.GetInt64(3)}:{reader.GetInt64(4)}:{reader.GetString(5)}:{reader.GetInt64(6)}:{reader.GetInt64(7)}:{reader.GetInt64(8)}:{reader.GetString(9)}:{reader.GetInt64(10)}:{reader.GetString(11)}:{reader.GetDouble(12)}");
         } finally { if (openedHere) await db.Database.CloseConnectionAsync(); }
     }
 
-    private async Task<ActivityStatsDto> ComputeAsync(int userId, DateOnly from, DateOnly to, TimeZoneInfo zone, CancellationToken ct) {
+    async Task<ActivityStatsDto> ComputeAsync(int userId, DateOnly from, DateOnly to, TimeZoneInfo zone, CancellationToken ct) {
         var utcStart = StatsInsightsService.ToUtc(from.ToDateTime(TimeOnly.MinValue), zone);
         var utcEnd = StatsInsightsService.ToUtc(to.AddDays(1).ToDateTime(TimeOnly.MinValue), zone);
         var includeLiveReadPayloads = !currentUser.AllRootFolders;
@@ -137,7 +136,7 @@ public class ActivityStatsService(
             e.Type == StatsEventType.SeriesRemoved || e.Type == StatsEventType.SeriesAdded || e.Type == StatsEventType.SeriesFinished || ((e.Type == StatsEventType.ChaptersRead || e.Type == StatsEventType.VolumesRead) && (e.SeriesId == null || includeLiveReadPayloads)) ? e.PayloadJson : null))
             .ToListAsync(ct);
         DateTime Local(DateTime utc) => TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), zone);
-        // Query filter stays ON so series outside caller's root folders never leak covers or genres.
+
         var seriesIds = events.Where(e => e.SeriesId != null).Select(e => e.SeriesId!.Value).Distinct().ToList();
         var seriesMeta = await db.Series.AsNoTracking().Where(s => seriesIds.Contains(s.Id))
             .Select(s => new { s.Id, s.Genres, s.Tags, s.CoverPath, s.LastMetadataRefresh })
@@ -160,7 +159,7 @@ public class ActivityStatsService(
             .Where(e => e.Value > 0 && e.Type is StatsEventType.ChaptersRead or StatsEventType.VolumesRead or StatsEventType.ReadingTime)
             .Select(e => Local(e.Timestamp).Date).Distinct().Count();
         var useDayBuckets = to.DayNumber - from.DayNumber + 1 <= TimelineDayBucketMaxDays;
-        string Bucket(DateTime utc) => Local(utc).ToString(useDayBuckets ? "yyyy-MM-dd" : "yyyy-MM", CultureInfo.InvariantCulture);
+        string Bucket(DateTime utc) => Local(utc).ToString(useDayBuckets ? "yyyy-MM-dd" : "yyyy-MM", Inv);
         var timeline = events
             .Where(e => e.Type is StatsEventType.ChaptersRead or StatsEventType.ChapterDownloaded or StatsEventType.SeriesAdded or StatsEventType.ReadingTime)
             .GroupBy(e => Bucket(e.Timestamp)).OrderBy(g => g.Key)
@@ -180,8 +179,8 @@ public class ActivityStatsService(
             .OrderByDescending(s => s.Seconds).ThenBy(s => s.Title).Take(10).ToList();
         var topKeys = topRead.Select(s => (s.SeriesId, s.Title)).ToHashSet();
         var leastRead = perSeries.Where(s => s.Count >= 1 && !topKeys.Contains((s.SeriesId, s.Title))).OrderBy(s => s.Count).ThenBy(s => s.Title).Take(5).ToList();
-        var genreWeights = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-        var tagWeights = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var genreWeights = new Dictionary<string, int>(OrdIgnoreCase);
+        var tagWeights = new Dictionary<string, int>(OrdIgnoreCase);
         var weightSource = readEvents.Count > 0 ? readEvents : events.Where(e => e.Type is StatsEventType.SeriesAdded or StatsEventType.SeriesRemoved).ToList();
         foreach (var e in weightSource) {
             List<string>? genres = null, tags = null;
@@ -195,10 +194,10 @@ public class ActivityStatsService(
         List<ActivitySeriesEventDto> EventList(StatsEventType type) => events.Where(e => e.Type == type).OrderByDescending(e => e.Timestamp)
             .Select(e => {
                 var snapshot = ParseSnapshot(e.PayloadJson);
-                var providerId = snapshot?.ProviderId ?? (e.SeriesKey?.StartsWith("mb:", StringComparison.Ordinal) == true ? e.SeriesKey[3..] : null);
+                var providerId = snapshot?.ProviderId ?? (e.SeriesKey?.StartsWith("mb:", Ordinal) == true ? e.SeriesKey[3..] : null);
                 return new ActivitySeriesEventDto(e.SeriesId, e.SeriesTitle, Local(e.Timestamp), Cover(e.SeriesId) ?? snapshot?.CoverUrl, providerId);
             }).ToList();
-        // Two queries so Series keeps its query filter while UserSeriesStates bypasses it.
+
         var dropRows = await db.UserSeriesStates.AsNoTracking().IgnoreQueryFilters()
             .Where(s => s.UserId == userId && s.Status == ReadingStatus.Dropped && s.StatusChangedAt >= utcStart && s.StatusChangedAt < utcEnd)
             .Select(s => new { s.SeriesId, DroppedAt = s.StatusChangedAt!.Value }).ToListAsync(ct);
@@ -220,8 +219,8 @@ public class ActivityStatsService(
                 mark.MaxChapter, Cover(d.SeriesId) ?? SeriesDto.CoverUrlFor(d.SeriesId, d.CoverPath, d.LastMetadataRefresh), Local(d.DroppedAt));
         }).ToList();
         var readTrackingAvailable =
-            (!string.IsNullOrWhiteSpace(await appSettings.GetAsync(SettingKeys.KavitaUrl, ct)) &&
-             !string.IsNullOrWhiteSpace(await appSettings.GetAsync(SettingKeys.KavitaApiKey, ct))) ||
+            (!Blank(await appSettings.GetAsync(KavitaUrl, ct)) &&
+             !Blank(await appSettings.GetAsync(KavitaApiKey, ct))) ||
             await db.ReadingStates.AsNoTracking().IgnoreQueryFilters().AnyAsync(r => r.UserId == userId, ct);
         var (pagesRead, seriesStarted) = await PagesAndStartsAsync(userId, utcStart, utcEnd, ct);
         return new ActivityStatsDto(
@@ -234,24 +233,24 @@ public class ActivityStatsService(
             EventList(StatsEventType.SeriesAdded), EventList(StatsEventType.SeriesRemoved), dropped, topByTime);
     }
 
-    private async Task<(int PagesRead, int SeriesStarted)> PagesAndStartsAsync(int userId, DateTime utcStart, DateTime utcEnd, CancellationToken ct) {
+    async Task<(int PagesRead, int SeriesStarted)> PagesAndStartsAsync(int userId, DateTime utcStart, DateTime utcEnd, CancellationToken ct) {
         var visible = (await db.Series.AsNoTracking().Where(s => s.Incognito != IncognitoMode.Full).Select(s => s.Id).ToListAsync(ct)).ToHashSet();
         var own = db.ChapterProgress.AsNoTracking().IgnoreQueryFilters().Where(p => p.UserId == userId && !p.Watched && p.PageCount > 0);
         var pageRows = await own.Where(p => p.UnreadAt == null && p.ReadSeconds > 0 && p.UpdatedAt >= utcStart && p.UpdatedAt < utcEnd)
             .Select(p => new { p.SeriesId, p.Completed, p.PageCount, p.PageIndex }).ToListAsync(ct);
         var pages = pageRows.Where(p => visible.Contains(p.SeriesId))
-            .Sum(p => p.Completed ? p.PageCount : Math.Min(p.PageIndex + 1, p.PageCount));
+            .Sum(p => p.Completed ? p.PageCount : Min(p.PageIndex + 1, p.PageCount));
         var firstReads = await own.Where(p => !p.BulkMarked).GroupBy(p => p.SeriesId)
             .Select(g => new { SeriesId = g.Key, First = g.Min(p => p.StartedAt) }).ToListAsync(ct);
         return (pages, firstReads.Count(f => f.First >= utcStart && f.First < utcEnd && visible.Contains(f.SeriesId)));
     }
 
-    private static RemovedSeriesSnapshot? ParseSnapshot(string? payloadJson) {
+    static RemovedSeriesSnapshot? ParseSnapshot(string? payloadJson) {
         if (payloadJson is null) return null;
         try { return JsonSerializer.Deserialize<RemovedSeriesSnapshot>(payloadJson); } catch (JsonException) { return null; }
     }
 
-    private interface IFolderFilterableEvent {
+    interface IFolderFilterableEvent {
         StatsEventType Type { get; }
         int? UserId { get; }
         int? SeriesId { get; }
@@ -259,15 +258,15 @@ public class ActivityStatsService(
         string? PayloadJson { get; }
     }
 
-    private sealed record YearEventRow(StatsEventType Type, int? UserId, int? SeriesId, string? SeriesKey, DateTime Timestamp, string? PayloadJson) : IFolderFilterableEvent;
-    private sealed record StatsEventRow(
+    record YearEventRow(StatsEventType Type, int? UserId, int? SeriesId, string? SeriesKey, DateTime Timestamp, string? PayloadJson) : IFolderFilterableEvent;
+    record StatsEventRow(
         StatsEventType Type, int? UserId, int? SeriesId, string? SeriesKey, int? KavitaSeriesId,
         string SeriesTitle, int Value, DateTime Timestamp, string? PayloadJson) : IFolderFilterableEvent;
-    private async Task<List<T>> HideUnseenFoldersAsync<T>(List<T> events, HashSet<int> visibleSeriesIds, CancellationToken ct)
+    async Task<List<T>> HideUnseenFoldersAsync<T>(List<T> events, HashSet<int> visibleSeriesIds, CancellationToken ct)
         where T : IFolderFilterableEvent {
         if (currentUser.AllRootFolders) return events;
         var orphanKeys = events.Where(e => e.UserId == null && e.SeriesId == null && e.SeriesKey != null).Select(e => e.SeriesKey!).Distinct().ToList();
-        var folderByKey = new Dictionary<string, int>();
+        Dictionary<string, int> folderByKey = [];
         if (orphanKeys.Count > 0) {
             var removals = await db.VisibleStatsEvents().AsNoTracking().IgnoreQueryFilters()
                 .Where(e => e.Type == StatsEventType.SeriesRemoved && e.SeriesKey != null && orphanKeys.Contains(e.SeriesKey) && e.PayloadJson != null)
@@ -284,7 +283,7 @@ public class ActivityStatsService(
         }).ToList();
     }
 
-    private sealed record RemovedSeriesSnapshot(
+    record RemovedSeriesSnapshot(
         [property: JsonPropertyName("genres")] List<string>? Genres, [property: JsonPropertyName("tags")] List<string>? Tags,
         [property: JsonPropertyName("providerId")] string? ProviderId, [property: JsonPropertyName("coverUrl")] string? CoverUrl,
         [property: JsonPropertyName("rootFolderId")] int? RootFolderId = null);

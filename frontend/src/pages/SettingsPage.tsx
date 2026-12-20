@@ -1,27 +1,28 @@
-import '../styles/settings.css'
+import { DefBtn } from '@/components/ui/Text'
+import '@/styles/settings.css'
 import { memo, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { SETTINGS_TARGET_EVENT } from '../components/settings/SettingsDrill'
+import { SETTINGS_TARGET_EVENT } from '@/components/settings/SettingsDrill'
 import { Link, useSearchParams } from 'react-router-dom'
 import { msg } from '@lingui/core/macro'
-import { useLabel } from '../i18n-context'
+import { useLabel } from '@/i18n-context'
 import { Trans, Plural, useLingui } from '@lingui/react/macro'
-import { Button, Skeleton, Stack, Tabs } from '@mantine/core'
-import { PageHeader } from '../components/ui/PageHeader'
-import { SurfaceFrame } from '../components/ui/SurfaceFrame'
-import { useAuth } from '../auth/AuthProvider'
+import { Skeleton, Stack, Tabs } from '@mantine/core'
+import { PageHeader } from '@/components/ui/PageHeader'
+import { SurfaceFrame } from '@/components/ui/SurfaceFrame'
+import { useAuth } from '@/auth/AuthProvider'
 import { SETTINGS_ENTRY_ALIASES, SETTINGS_TAB_ALIASES, SETTINGS_TABS, settingsPath, type SettingsEntry } from './settings/registry'
 import { NewSettingsContext, SettingsFocusContext, useNewSettingIds } from './settings/newSettings'
-import { IconArrowRight } from '../lib/icons'
+import { IconArrowRight } from '@/lib/icons'
 import { useVisibleSettingsEntries } from './settings/useVisibleSettingsEntries'
-import { useCompleteSetup } from '../api/hooks'
-import { useReaderUsed } from '../api/reader'
-import { UnsavedSettingsContext } from '../components/settings/SaveButton'
-import { useLeaveGuard, type LeaveTarget } from '../lib/useLeaveGuard'
-import { useTabSwitched } from '../lib/useTabSwitch'
-import { SettingsIndex, SettingsJump } from '../components/settings/SettingsIndex'
-import { onPageScroll, pageScroller } from '../lib/pageScroll'
-import { scrollBehavior } from '../lib/scrollBehavior'
-import { ConfirmDialog } from '../components/ui/ConfirmDialog'
+import { useCompleteSetup } from '@/api/hooks'
+import { useReaderUsed } from '@/api/reader'
+import { UnsavedSettingsContext } from '@/components/settings/SaveButton'
+import { useLeaveGuard, type LeaveTarget } from '@/lib/useLeaveGuard'
+import { useTabSwitched } from '@/lib/useTabSwitch'
+import { SettingsIndex, SettingsJump } from '@/components/settings/SettingsIndex'
+import { onPageScroll, pageScroller } from '@/lib/pageScroll'
+import { scrollBehavior } from '@/lib/scrollBehavior'
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { TAB_CHUNKS, useWarmSettingsTabs } from './settings/tabChunks'
 import AccountTabSection from './settings/tabs/AccountTabSection'
 
@@ -80,7 +81,7 @@ function NewSettingHome({ card, jumpTo }: { card: SettingsEntry; jumpTo: Setting
   return (
     <Link to={settingsPath(jumpTo)} className="new-setting-home">
       <Trans comment="On the New tab of Settings: links to the tab where this card normally lives.">In {tabName}</Trans>
-      <IconArrowRight size={16} aria-hidden />
+      <IconArrowRight aria-hidden />
     </Link>
   )
 }
@@ -213,7 +214,7 @@ export default function SettingsPage() {
     <SurfaceFrame pageStyle="operational" className="settings-surface">
       <PageHeader
         compact title={t`Settings`}
-        actions={ isAdmin && (<Button variant="default" loading={completeSetup.isPending} onClick={() => completeSetup.mutate(false)}><Trans>Run setup guide</Trans></Button>) }
+        actions={ isAdmin && (<DefBtn loading={completeSetup.isPending} onClick={() => completeSetup.mutate(false)}><Trans>Run setup guide</Trans></DefBtn>) }
       />
       <Tabs
         value={activeTab} variant="unstyled" className="tab-stage" data-tab-switched={tabSwitched || undefined} classNames={{ list: 'series-tabs page-tabs', tab: 'series-tab' }}

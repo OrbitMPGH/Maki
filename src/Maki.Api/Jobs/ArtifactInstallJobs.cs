@@ -5,7 +5,7 @@ public abstract class ArtifactInstallJobBase(ArtifactBuildGate gate, IMessageCat
     public async Task Execute(IJobExecutionContext context) {
         var force = context.MergedJobDataMap.TryGetValue(ForceKey, out var flag) && flag is true;
         try {
-            // One heavy build at a time across every job here; see ArtifactBuildGate.
+
             using var build = await gate.EnterAsync(gateName, context.CancellationToken);
             var (installed, reason, args) = await InstallCoreAsync(force, context.CancellationToken);
             if (installed) {

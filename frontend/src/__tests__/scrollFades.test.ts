@@ -19,7 +19,7 @@ describe('scrollFades (#26)', () => {
   })
   afterEach(() => { document.body.innerHTML = ''; vi.unstubAllGlobals() })
   it('routes child resize to strip, observes later-mounted child, and unobserves removed strips', async () => {
-    const { adopt } = await import('../lib/scrollFades')
+    const { adopt } = await import('@/lib/scrollFades')
     const strip = document.createElement('div')
     strip.className = 'series-tabs'
     strip.style.width = '100px'

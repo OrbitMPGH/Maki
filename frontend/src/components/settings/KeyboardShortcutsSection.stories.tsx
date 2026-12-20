@@ -1,8 +1,6 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor } from 'storybook/test'
 import type { HttpHandler } from 'msw'
-import { getFail, getJson } from '../../../.storybook/mocks/api'
-import { bodyOf, clickBtn, dialogOf, isEnabled, noRole, seeRole, seeText, type ClickUser, type Scope } from '../../../.storybook/storyHelpers'
+import { getFail, getJson } from '@sb/mocks/api'
+import { bodyOf, clickBtn, dialogOf, expect, goneRole, hasFocus, isEnabled, noRole, seeRole, seeText, wf, type ClickUser, type Meta, type Scope, type StoryObj } from '@sb/storyHelpers'
 import { KeyboardShortcutsSection } from './KeyboardShortcutsSection'
 
 const meta = { component: KeyboardShortcutsSection, tags: ['ai-generated'] } satisfies Meta<typeof KeyboardShortcutsSection>
@@ -11,10 +9,10 @@ export default meta
 type Story = StoryObj<typeof meta>
 type PlayCtx = Parameters<NonNullable<Story['play']>>[0]
 
-async function addKey(c: Scope, label: string) { const btn = await c.findByRole('button', { name: `Add a key to ${label}` }); await waitFor(() => expect(btn).toBeEnabled()); return btn }
+async function addKey(c: Scope, label: string) { const btn = await c.findByRole('button', { name: `Add a key to ${label}` }); await wf(() => expect(btn).toBeEnabled()); return btn }
 const recorder = (c: Scope, label: string) => c.findByRole('button', { name: new RegExp(`^Press a key, Esc cancels.*${label}`) })
 const row = (c: Scope, label: string) => c.getByText(label, { selector: '.shortcut-label' }).closest('li') as HTMLElement
-const rowHas = (c: Scope, label: string, text: string) => waitFor(() => expect(row(c, label)).toHaveTextContent(text))
+const rowHas = (c: Scope, label: string, text: string) => wf(() => expect(row(c, label)).toHaveTextContent(text))
 const customNext = getJson('/settings/shortcuts', { bindings: { 'reader.next': ['j'] } })
 
 async function openList(c: Scope, u: ClickUser) {
@@ -52,8 +50,8 @@ export const RecordsAKey = listStory(async (list, { userEvent }) => {
   await expect(await recorder(list, 'Next page')).toHaveFocus()
   await userEvent.keyboard('j')
   await rowHas(list, 'Next page', 'J')
-  await waitFor(() => expect(list.getByRole('status')).toHaveTextContent('J added to Next page'))
-  await waitFor(() => expect(list.getByRole('button', { name: 'Add a key to Next page' })).toHaveFocus())
+  await wf(() => expect(list.getByRole('status')).toHaveTextContent('J added to Next page'))
+  await hasFocus(list, 'button', 'Add a key to Next page')
   await seeRole(list, 'button', 'Reset all')
 })
 export const KeepsShiftOnLetters = listStory(async (list, { userEvent }) => {
@@ -72,7 +70,7 @@ export const ResettingARowTakesItsKeyBack = listStory(async (list, { userEvent }
   await rowHas(list, 'Bookmark this page', 'No key')
   await clickBtn(list, userEvent, 'Reset Bookmark this page to its default keys')
   await rowHas(list, 'Bookmark this page', 'B')
-  await waitFor(() => expect(row(list, 'Page thumbnails')).not.toHaveTextContent('B'))
+  await wf(() => expect(row(list, 'Page thumbnails')).not.toHaveTextContent('B'))
 })
 export const ArrowsOnPageTurnsFollowTheDirection = listStory(async (list, { userEvent }) => {
   await addKey(list, 'Next page')
@@ -83,7 +81,7 @@ export const ArrowsOnPageTurnsFollowTheDirection = listStory(async (list, { user
 })
 export const RefusesASideArrowElsewhere = listStory(async (list, { userEvent }) => {
   await recordKey(list, userEvent, 'Zoom in', '{ArrowRight}')
-  await waitFor(() => expect(list.getByRole('status')).toHaveTextContent('The left and right arrows turn pages.'))
+  await wf(() => expect(list.getByRole('status')).toHaveTextContent('The left and right arrows turn pages.'))
   await expect(row(list, 'Zoom in')).not.toHaveTextContent('→')
   await expect(row(list, 'Next page')).toHaveTextContent('Forward arrow')
 })
@@ -91,13 +89,13 @@ export const RemovingKeepsFocusInTheRow = listStory(async (list, { userEvent }) 
   await addKey(list, 'Full screen')
   await clickBtn(list, userEvent, 'Remove F from Full screen')
   await rowHas(list, 'Full screen', 'No key')
-  await waitFor(() => expect(list.getByRole('button', { name: 'Add a key to Full screen' })).toHaveFocus())
+  await hasFocus(list, 'button', 'Add a key to Full screen')
 })
 export const ResetAllOffersUndo = listStory(async (list, { userEvent }) => {
   await rowHas(list, 'Next page', 'J')
   await clickBtn(list, userEvent, 'Reset all')
   await rowHas(list, 'Next page', 'Forward arrow')
-  await waitFor(() => expect(list.getByRole('button', { name: 'Undo reset' })).toHaveFocus())
+  await hasFocus(list, 'button', 'Undo reset')
   await clickBtn(bodyOf(), userEvent, 'Undo')
   await rowHas(list, 'Next page', 'J')
 }, customNext)
@@ -107,11 +105,11 @@ export const UndoResetInTheModal = listStory(async (list, { userEvent }) => {
   await rowHas(list, 'Next page', 'Forward arrow')
   await clickBtn(list, userEvent, 'Undo reset')
   await rowHas(list, 'Next page', 'J')
-  await waitFor(() => expect(list.queryByRole('button', { name: 'Undo reset' })).toBeNull())
+  await goneRole(list, 'button', 'Undo reset')
 }, customNext)
 export const EscapeCancels = listStory(async (list, { userEvent }) => {
   await recordKey(list, userEvent, 'Full screen', '{Escape}')
-  await waitFor(() => expect(list.queryByRole('button', { name: /^Press a key, Esc cancels/ })).toBeNull())
+  await goneRole(list, 'button', /^Press a key, Esc cancels/)
   await seeRole(bodyOf(), 'dialog', 'Keyboard shortcuts')
   await expect(row(list, 'Full screen')).toHaveTextContent('F')
 })

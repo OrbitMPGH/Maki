@@ -1,10 +1,11 @@
+import { Hint } from '@/components/ui/Text'
 import { DrillSwitch } from './ui/DrillControls'
 import { useState } from 'react'
-import { Button, Group, Stack, Text } from '@mantine/core'
-import { IconDownload } from '../lib/icons'
+import { Button, Group, Stack } from '@mantine/core'
+import { IconDownload } from '@/lib/icons'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { RatingImportModal } from './RatingImportModal'
-import { useScrobblePreferences, type ScrobbleConnection } from '../api/hooks'
+import { useScrobblePreferences, type ScrobbleConnection } from '@/api/hooks'
 
 export function TrackerSyncControls({ service, label, connection }:  { service: string; label: string; connection: ScrobbleConnection | undefined }) {
   const prefs = useScrobblePreferences()
@@ -35,8 +36,8 @@ export function TrackerSyncControls({ service, label, connection }:  { service: 
         )}
       </div>
       <Group gap="xs">
-        <Button size="xs" variant="light" leftSection={<IconDownload size={16} />} disabled={!connected} onClick={() => setImportOpen(true)}><Trans>Import ratings</Trans></Button>
-        {!connected && (<Text size="xs" c="var(--ink-3)"><Trans>Connect on the Scrobble page to sync and import.</Trans></Text>)}
+        <Button size="xs" variant="light" leftSection={<IconDownload />} disabled={!connected} onClick={() => setImportOpen(true)}><Trans>Import ratings</Trans></Button>
+        {!connected && (<Hint><Trans>Connect on the Scrobble page to sync and import.</Trans></Hint>)}
       </Group>
       <RatingImportModal service={service} label={label} opened={importOpen} onClose={() => setImportOpen(false)} />
     </Stack>

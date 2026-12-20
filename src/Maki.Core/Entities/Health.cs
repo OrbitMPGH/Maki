@@ -1,6 +1,5 @@
 namespace Maki.Core.Entities;
 
-// Instance-wide operational data. Only admin endpoints expose these records.
 public class HealthCheckRecord {
     public string Id { get; set; } = "";
     public string Category { get; set; } = "";
@@ -52,7 +51,7 @@ public class HealthAnalysis {
     public string ContentHash { get; set; } = "";
     public int AnalyzerVersion { get; set; }
     public string AnalysisJson { get; set; } = "{}";
-    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime CreatedAt { get; set; } = UtcNow;
 }
 
 public class HealthFileVersion {
@@ -63,7 +62,7 @@ public class HealthFileVersion {
     public DateTime ModifiedAt { get; set; }
     public int AnalyzerVersion { get; set; }
     public string RelativePath { get; set; } = "";
-    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime CreatedAt { get; set; } = UtcNow;
 }
 
 public class HealthScan {
@@ -77,7 +76,7 @@ public class HealthScan {
     public int Completed { get; set; }
     public int Total { get; set; }
     public string? Error { get; set; }
-    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime CreatedAt { get; set; } = UtcNow;
     public DateTime? FinishedAt { get; set; }
 }
 
@@ -93,7 +92,7 @@ public class HealthOperation {
     public string? ErrorKey { get; set; }
     public string? ErrorParamsJson { get; set; }
     public string? Error { get; set; }
-    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime CreatedAt { get; set; } = UtcNow;
     public DateTime? FinishedAt { get; set; }
     public DateTime? DismissedAt { get; set; }
     public int? RelinkFileId { get; set; }
@@ -101,7 +100,7 @@ public class HealthOperation {
 
 public class HealthHistory {
     public long Id { get; set; }
-    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime CreatedAt { get; set; } = UtcNow;
     public string Kind { get; set; } = "";
     public string? MessageKey { get; set; }
     public string? ParamsJson { get; set; }

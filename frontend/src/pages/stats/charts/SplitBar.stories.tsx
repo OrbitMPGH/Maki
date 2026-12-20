@@ -1,7 +1,5 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect } from 'storybook/test'
-import { textPlay } from '../../../../.storybook/storyHelpers'
-import { Panel } from '../../../components/ui/Panel'
+import { expect, textPlay, type Meta, type StoryObj } from '@sb/storyHelpers'
+import { Panel } from '@/components/ui/Panel'
 import { SplitBar } from './SplitBar'
 
 const meta = {

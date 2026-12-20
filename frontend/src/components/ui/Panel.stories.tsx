@@ -1,6 +1,5 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
+import { expect, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { Stack, Text } from '@mantine/core'
-import { expect } from 'storybook/test'
 import { Panel } from './Panel'
 
 const meta = {

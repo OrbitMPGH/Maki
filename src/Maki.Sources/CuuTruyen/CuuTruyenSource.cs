@@ -1,177 +1,137 @@
 namespace Maki.Sources.CuuTruyen;
 
-public class CuuTruyenSource(IHtmlFetcher htmlFetcher, IHttpClientFactory httpClientFactory) : ISource {
-    private readonly IHtmlFetcher _fetcher = htmlFetcher.For("cuutruyen");
+public class CuuTruyenSource(IHtmlFetcher htmlFetcher, IHttpClientFactory httpClientFactory) : FetcherSourceBase(htmlFetcher, "cuutruyen") {
     public const string HttpClientName = "source-cuutruyen";
-    private const int ReencodeQuality = 90;
-    // Frontend XOR key for drm_data (ASCII digits of pi).
-    private static readonly byte[] DrmKey = "3141592653589793"u8.ToArray();
-    private static readonly Regex SeriesUrlPattern = new(@"^/mangas/(\d+)/?$", RegexOptions.Compiled);
-    private static readonly (string From, string To)[] HostRewrites =
-    [("storage-ct.lrclib.net", "storage-bravo.cuutruyen.net"), ("storage-ct-riften.site", "storage-charlie.cuutruyen.net")];
-    private HttpClient ImageClient => httpClientFactory.CreateClient(HttpClientName);
-    public string Name => "cuutruyen";
-    public string DisplayName => "Cứu Truyện";
-    public string BaseUrl => Environment.GetEnvironmentVariable("MAKI_SOURCE_CUUTRUYEN_BASEURL")?.TrimEnd('/') ?? "https://cuutruyen.net";
-    public SourceCapabilities Capabilities => SourceCapabilities.None;
-    public SourceContent Content => SourceContent.Manga | SourceContent.Manhwa;
-    public IReadOnlyList<string> SupportedLanguages => ["vi"];
-    public IReadOnlyList<string> CoverHosts => ["cuutruyen.net"];
-    public string? ResolveSeriesIdFromUrl(Uri url) {
+    const int ReencodeQuality = 90;
+    static readonly byte[] DrmKey = "3141592653589793"u8.ToArray();
+    static readonly Regex SeriesUrlPattern = new(@"^/mangas/(\d+)/?$", Compiled);
+    static readonly (string From, string To)[] HostRewrites =
+        [("storage-ct.lrclib.net", "storage-bravo.cuutruyen.net"), ("storage-ct-riften.site", "storage-charlie.cuutruyen.net")];
+    HttpClient ImageClient => httpClientFactory.CreateClient(HttpClientName);
+
+    public override string Name => "cuutruyen";
+    public override string DisplayName => "Cứu Truyện";
+    public override string BaseUrl => Environment.GetEnvironmentVariable("MAKI_SOURCE_CUUTRUYEN_BASEURL")?.TrimEnd('/') ?? "https://cuutruyen.net";
+    public override SourceContent Content => SourceContent.Manga | SourceContent.Manhwa;
+    public override IReadOnlyList<string> SupportedLanguages => ["vi"];
+    public override IReadOnlyList<string> CoverHosts => ["cuutruyen.net"];
+
+    public override string? ResolveSeriesIdFromUrl(Uri url) {
         var baseHost = new Uri(BaseUrl).Host;
-        if (!url.Host.Equals(baseHost, StringComparison.OrdinalIgnoreCase) &&
-            !url.Host.Equals($"www.{baseHost}", StringComparison.OrdinalIgnoreCase) &&
-            !baseHost.Equals($"www.{url.Host}", StringComparison.OrdinalIgnoreCase))
-            return null;
+        if (!EqI(url.Host, baseHost) && !EqI(url.Host, $"www.{baseHost}") && !EqI(baseHost, $"www.{url.Host}")) return null;
         return SeriesUrlPattern.Match(url.AbsolutePath) is { Success: true } m ? m.Groups[1].Value : null;
     }
 
-    public async Task<IReadOnlyList<SourceSeriesResult>> SearchAsync(string title, CancellationToken ct = default) {
-        var root = await FetchJsonAsync($"{BaseUrl}/api/v2/mangas/search?q={Uri.EscapeDataString(title)}&page=1&per_page=24", ct);
-        if (JsonRead.Arr(root, "data") is not { } data) return [];
-        var results = new List<SourceSeriesResult>();
-        foreach (var item in data.EnumerateArray()) {
-            if (JsonRead.Property(item, "id") is not { Length: > 0 } id) continue;
-            var name = JsonRead.Str(item, "name");
-            results.Add(new SourceSeriesResult(
-                id, string.IsNullOrEmpty(name) ? id : name, $"{BaseUrl}/mangas/{id}", RewriteHost(JsonRead.Str(item, "cover_url"))));
-        }
-        return results;
+    public override async Task<IReadOnlyList<SourceSeriesResult>> SearchAsync(string title, CancellationToken ct = default) {
+        var root = await GetJsonAsync($"{BaseUrl}/api/v2/mangas/search?q={Uri.EscapeDataString(title)}&page=1&per_page=24", ct);
+        return root.Items("data").Select(item => item.Property("id") is { Length: > 0 } id
+            ? new SourceSeriesResult(id, item.NonEmpty("name") ?? id, $"{BaseUrl}/mangas/{id}", RewriteHost(item.Str("cover_url")))
+            : null).OfType<SourceSeriesResult>().ToList();
     }
 
-    public async Task<SourceSeriesDetail> GetSeriesAsync(string sourceSeriesId, CancellationToken ct = default) {
-        var data = (await FetchJsonAsync($"{BaseUrl}/api/v2/mangas/{sourceSeriesId}", ct)).GetProperty("data");
-        var title = JsonRead.Str(data, "name");
-        return new SourceSeriesDetail(
-            sourceSeriesId, string.IsNullOrEmpty(title) ? sourceSeriesId : title, $"{BaseUrl}/mangas/{sourceSeriesId}",
-            RewriteHost(JsonRead.Str(data, "cover_url")), Description(data), Status(data));
-    }
-
-    private static string? Description(JsonElement data) =>
-        JsonRead.NonEmpty(data, "full_description") is { } full && SourceHelp.Text(SourceHelp.ParseHtml(full).Body) is { } text
-            ? text
-            : JsonRead.Str(data, "description");
-    private static string Status(JsonElement data) {
-        if (JsonRead.Arr(data, "tags") is not { } tags) return "Ongoing";
-        foreach (var tag in tags.EnumerateArray()) {
-            var lower = JsonRead.Str(tag, "name")?.ToLowerInvariant();
+    public override async Task<SourceSeriesDetail> GetSeriesAsync(string sourceSeriesId, CancellationToken ct = default) {
+        var data = (await GetJsonAsync($"{BaseUrl}/api/v2/mangas/{sourceSeriesId}", ct)).GetProperty("data");
+        var desc = data.NonEmpty("full_description") is { } full && SourceHelp.ParseHtml(full).Body.Text() is { } text ? text : data.Str("description");
+        var status = "Ongoing";
+        foreach (var tag in data.Items("tags")) {
+            var lower = tag.Str("name")?.ToLowerInvariant();
             if (lower is null) continue;
-            if (lower.Contains("hoàn thành", StringComparison.Ordinal)) return "Completed";
-            if (lower.Contains("tạm ngưng", StringComparison.Ordinal)) return "Hiatus";
+            if (lower.Contains("hoàn thành", Ordinal)) { status = "Completed"; break; }
+            if (lower.Contains("tạm ngưng", Ordinal)) { status = "Hiatus"; break; }
         }
-        return "Ongoing";
+        return new SourceSeriesDetail(sourceSeriesId, data.NonEmpty("name") ?? sourceSeriesId,
+            $"{BaseUrl}/mangas/{sourceSeriesId}", RewriteHost(data.Str("cover_url")), desc, status);
     }
 
-    public async Task<IReadOnlyList<SourceChapter>> ListChaptersAsync(string sourceSeriesId, string? languageFilter = null, CancellationToken ct = default) {
-        var root = await FetchJsonAsync($"{BaseUrl}/api/v2/mangas/{sourceSeriesId}/chapters", ct);
-        if (JsonRead.Arr(root, "data") is not { } data)
-            throw new InvalidOperationException($"Unexpected response from {BaseUrl}/api/v2/mangas/{sourceSeriesId}/chapters: missing or non-array 'data'");
-        var chapters = new List<SourceChapter>();
+    public override async Task<IReadOnlyList<SourceChapter>> ListChaptersAsync(string sourceSeriesId, string? languageFilter = null, CancellationToken ct = default) {
+        var data = (await GetJsonAsync($"{BaseUrl}/api/v2/mangas/{sourceSeriesId}/chapters", ct)).Arr("data")
+            ?? throw new InvalidOperationException($"Unexpected response from {BaseUrl}/api/v2/mangas/{sourceSeriesId}/chapters: missing or non-array 'data'");
+        List<SourceChapter> chapters = [];
         foreach (var entry in data.EnumerateArray()) {
-            if (!string.Equals(JsonRead.Str(entry, "status"), "processed", StringComparison.OrdinalIgnoreCase)) continue;
-            if (ToChapter(sourceSeriesId, entry) is { } chapter) chapters.Add(chapter);
+            if (!EqI(entry.Str("status"), "processed") || entry.Property("id") is not { Length: > 0 } id) continue;
+            var raw = entry.Property("number");
+            var parsed = ChapterNumberParser.Parse(raw);
+            var title = entry.NonEmpty("name") ?? (parsed.Number is null ? raw : null);
+            DateTime? release = entry.Str("created_at") is { } c && DateTimeOffset.TryParse(c, Inv, DateTimeStyles.None, out var d) ? d.UtcDateTime : null;
+            chapters.Add(MakeChapter(sourceSeriesId, id, raw, parsed.Number, title: title, releaseDate: release, url: $"{BaseUrl}/mangas/{sourceSeriesId}/chapters/{id}"));
         }
-        return SourceChapterList.Normalize(chapters);
+        return Normalize(chapters);
     }
 
-    private SourceChapter? ToChapter(string sourceSeriesId, JsonElement entry) {
-        if (JsonRead.Property(entry, "id") is not { Length: > 0 } id) return null;
-        var numberRaw = JsonRead.Property(entry, "number");
-        var parsed = ChapterNumberParser.Parse(numberRaw);
-        var name = JsonRead.Str(entry, "name");
-        // Keep Title non-null for specials so ChapterIdentity doesn't collapse distinct ones.
-        var title = !string.IsNullOrEmpty(name) ? name : (parsed.Number is null ? numberRaw : null);
-        DateTime? releaseDate = JsonRead.Str(entry, "created_at") is { } created &&
-            DateTimeOffset.TryParse(created, CultureInfo.InvariantCulture, DateTimeStyles.None, out var d)
-            ? d.UtcDateTime
-            : null;
-        return new SourceChapter(
-            Name, sourceSeriesId, id, numberRaw, parsed.Number, Volume: null, title, Language: "vi", releaseDate,
-            Url: $"{BaseUrl}/mangas/{sourceSeriesId}/chapters/{id}");
-    }
-
-    public async Task<ChapterPages> GetPagesAsync(SourceChapter chapter, CancellationToken ct = default) {
-        var data = (await FetchJsonAsync($"{BaseUrl}/api/v2/chapters/{chapter.SourceChapterId}", ct)).GetProperty("data");
-        if (JsonRead.Arr(data, "pages") is not { } pagesEl)
-            throw new ChapterLockedException($"CuuTruyen chapter {chapter.SourceChapterId} has no pages");
-        var entries = pagesEl.EnumerateArray().OrderBy(p => JsonRead.Int(p, "order") ?? 0).ToList();
+    public override async Task<ChapterPages> GetPagesAsync(SourceChapter chapter, CancellationToken ct = default) {
+        var data = (await GetJsonAsync($"{BaseUrl}/api/v2/chapters/{chapter.SourceChapterId}", ct)).GetProperty("data");
+        var entries = data.Items("pages").OrderBy(p => p.Int("order") ?? 0).ToList();
         if (entries.Count == 0) throw new ChapterLockedException($"CuuTruyen chapter {chapter.SourceChapterId} has no pages");
         var headers = SourceHelp.Referer(BaseUrl);
-        var pages = new List<PageRequest>(entries.Count);
+        List<PageRequest> pages = new(entries.Count);
         foreach (var page in entries) {
-            var imageUrl = JsonRead.Str(page, "image_url");
-            if (string.IsNullOrEmpty(imageUrl)) continue;
+            if (page.Str("image_url") is not { Length: > 0 } imageUrl) continue;
             var url = RewriteHost(imageUrl)!;
-            var drmData = JsonRead.Str(page, "drm_data");
-            pages.Add(
-                string.IsNullOrWhiteSpace(drmData) ? new PageRequest(url, headers) : new PageRequest(url, headers, Fetch: async token => await UnscrambleAsync(await FetchBytesAsync(url, headers, token), drmData, token)));
+            var drm = page.Str("drm_data");
+            pages.Add(Blank(drm) ? new PageRequest(url, headers)
+                : new PageRequest(url, headers, Fetch: async token => await UnscrambleAsync(await FetchBytesAsync(url, headers, token), drm, token)));
         }
         return new ChapterPages(pages);
     }
 
-    private async Task<byte[]> FetchBytesAsync(string url, IReadOnlyDictionary<string, string> headers, CancellationToken ct) {
+    async Task<byte[]> FetchBytesAsync(string url, IReadOnlyDictionary<string, string> headers, CancellationToken ct) {
         PublicAddressGuard.EnsureAllowed(url);
-        using var request = new HttpRequestMessage(HttpMethod.Get, url);
-        foreach (var (key, value) in headers) request.Headers.TryAddWithoutValidation(key, value);
-        using var response = await ImageClient.SendAsync(request, ct);
-        response.EnsureSuccessStatusCode();
-        return await response.Content.ReadAsByteArrayAsync(ct);
+        using var req = new HttpRequestMessage(HttpMethod.Get, url);
+        foreach (var (k, v) in headers) req.Headers.TryAddWithoutValidation(k, v);
+        using var res = await ImageClient.SendAsync(req, ct);
+        res.EnsureSuccessStatusCode();
+        return await res.Content.ReadAsByteArrayAsync(ct);
     }
 
     internal static async Task<byte[]> UnscrambleAsync(byte[] imageBytes, string drmData, CancellationToken ct = default) {
-        var encrypted = Convert.FromBase64String(drmData.Replace("\n", string.Empty, StringComparison.Ordinal).Replace("\r", string.Empty, StringComparison.Ordinal));
+        var encrypted = Convert.FromBase64String(drmData.Replace("\n", "", Ordinal).Replace("\r", "", Ordinal));
         var decrypted = new byte[encrypted.Length];
         for (var i = 0; i < encrypted.Length; i++) decrypted[i] = (byte)(encrypted[i] ^ DrmKey[i % DrmKey.Length]);
         var map = Encoding.UTF8.GetString(decrypted);
-        if (!map.StartsWith("#v4|", StringComparison.Ordinal)) throw new InvalidDataException("unsupported CuuTruyen DRM");
+        if (!map.StartsWith("#v4|", Ordinal)) throw new InvalidDataException("unsupported CuuTruyen DRM");
         var strips = map.Split('|').Skip(1).Where(t => t.Length > 0).Select(t => {
             var dash = t.IndexOf('-');
             if (dash < 0) throw new InvalidDataException($"malformed CuuTruyen DRM strip '{t}'");
-            return (Dy: int.Parse(t[..dash], CultureInfo.InvariantCulture), H: int.Parse(t[(dash + 1)..], CultureInfo.InvariantCulture));
+            return (Dy: int.Parse(t[..dash], Inv), H: int.Parse(t[(dash + 1)..], Inv));
         }).ToList();
         var format = ImageCodec.DetectFormat(imageBytes);
-        var preserveAlpha = format is not (null or ImageFormat.Jpeg);
         return await ImageWorkGate.RunAsync(() => {
-            NativeRaster? destination = null;
+            NativeRaster? dest = null;
             try {
-                using (var source = Raster.DecodeNative(imageBytes, preserveAlpha)) {
-                    destination = NativeRaster.Allocate(source.Width, source.Height, source.Bands, zeroInitialize: true, opaqueAlpha: true);
-                    var sourceY = 0;
+                using (var src = Raster.DecodeNative(imageBytes, format is not (null or ImageFormat.Jpeg))) {
+                    dest = NativeRaster.Allocate(src.Width, src.Height, src.Bands, zeroInitialize: true, opaqueAlpha: true);
+                    var srcY = 0;
                     foreach (var (dy, h) in strips) {
-                        var height = Math.Min(h, Math.Min(source.Height - sourceY, destination.Height - dy));
-                        if (height > 0 && dy >= 0) destination.CopyFrom(source, 0, sourceY, source.Width, height, 0, dy);
-                        sourceY += h;
+                        var height = Min(h, Min(src.Height - srcY, dest.Height - dy));
+                        if (height > 0 && dy >= 0) dest.CopyFrom(src, 0, srcY, src.Width, height, 0, dy);
+                        srcY += h;
                     }
                 }
-                return Task.FromResult(Encode(destination, format, imageBytes));
-            } finally { destination?.Dispose(); }
+                return Task.FromResult(format switch {
+                    null or ImageFormat.Jpeg => Raster.EncodeJpeg(dest, ReencodeQuality),
+                    ImageFormat.Webp => IsLosslessWebp(imageBytes) ? Raster.EncodeWebpLossless(dest) : Raster.EncodeWebp(dest, ReencodeQuality, effort: 4),
+                    ImageFormat.Gif => Raster.EncodeGif(dest),
+                    _ => Raster.EncodePng(dest)
+                });
+            } finally { dest?.Dispose(); }
         }, 2 * ImageWorkGate.Weigh(imageBytes), ct);
     }
 
-    private static byte[] Encode(NativeRaster page, ImageFormat? format, byte[] original) => format switch {
-        null or ImageFormat.Jpeg => Raster.EncodeJpeg(page, ReencodeQuality),
-        ImageFormat.Webp => IsLosslessWebp(original) ? Raster.EncodeWebpLossless(page) : Raster.EncodeWebp(page, ReencodeQuality, effort: 4),
-        ImageFormat.Gif => Raster.EncodeGif(page),
-        _ => Raster.EncodePng(page),
-    };
     internal static bool IsLosslessWebp(ReadOnlySpan<byte> bytes) {
         for (var offset = 12; offset + 8 <= bytes.Length;) {
             var fourCc = bytes.Slice(offset, 4);
             if (fourCc.SequenceEqual("VP8L"u8)) return true;
             if (fourCc.SequenceEqual("VP8 "u8)) return false;
             var size = System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(bytes.Slice(offset + 4, 4));
-            offset += 8 + (int)Math.Min(size + (size & 1), int.MaxValue - 8);
+            offset += 8 + (int)Min(size + (size & 1), int.MaxValue - 8);
         }
         return false;
     }
 
-    private async Task<JsonElement> FetchJsonAsync(string url, CancellationToken ct) =>
-        JsonRead.Parse(await PreUnwrap.UnwrapAsync(await _fetcher.GetHtmlAsync(url, ct), url, ct));
-    private static string? RewriteHost(string? url) {
-        if (string.IsNullOrEmpty(url)) return url;
+    static string? RewriteHost(string? url) {
+        if (Empty(url)) return url;
         foreach (var (from, to) in HostRewrites)
-            if (url.Contains(from, StringComparison.OrdinalIgnoreCase))
-                return url.Replace(from, to, StringComparison.OrdinalIgnoreCase);
+            if (url.Contains(from, OrdinalIgnoreCase)) return url.Replace(from, to, OrdinalIgnoreCase);
         return url;
     }
 }

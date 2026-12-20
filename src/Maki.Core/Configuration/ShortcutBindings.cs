@@ -4,11 +4,11 @@ public static partial class ShortcutBindings {
     public const int MaxActions = 64;
     public const int MaxKeysPerAction = 4;
     public const int MaxKeyLength = 40;
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     public static IReadOnlyDictionary<string, IReadOnlyList<string>> Empty { get; } =
         new Dictionary<string, IReadOnlyList<string>>();
     public static IReadOnlyDictionary<string, IReadOnlyList<string>> Parse(string? json) {
-        if (string.IsNullOrWhiteSpace(json)) return Empty;
+        if (Blank(json)) return Empty;
         try {
             var raw = JsonSerializer.Deserialize<Dictionary<string, List<string>?>>(json, Json);
             return Normalize(raw) ?? Empty;
@@ -18,10 +18,10 @@ public static partial class ShortcutBindings {
     public static IReadOnlyDictionary<string, IReadOnlyList<string>>? Normalize(IReadOnlyDictionary<string, List<string>?>? bindings) {
         if (bindings is null) return Empty;
         if (bindings.Count > MaxActions) return null;
-        var result = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
+        var result = new Dictionary<string, IReadOnlyList<string>>(Ord);
         foreach (var (action, keys) in bindings) {
             if (!ActionIdRegex().IsMatch(action)) return null;
-            var cleaned = (keys ?? []).Select(k => k?.Trim() ?? "").Distinct(StringComparer.Ordinal).ToList();
+            var cleaned = (keys ?? []).Select(k => k?.Trim() ?? "").Distinct(Ord).ToList();
             if (cleaned.Count > MaxKeysPerAction) return null;
             if (cleaned.Any(k => k.Length is 0 or > MaxKeyLength || k.Any(char.IsControl))) return null;
             result[action] = cleaned;

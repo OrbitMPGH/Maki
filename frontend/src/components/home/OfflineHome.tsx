@@ -4,12 +4,12 @@ import { Button } from '@mantine/core'
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { plural } from '@lingui/core/macro'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { IconCloudDownload, IconSettings } from '../../lib/icons'
-import { api } from '../../api/client'
-import type { HomeReadingItem } from '../../api/hooks'
-import type { ReaderManifest } from '../../api/reader'
-import type { OfflineChapter } from '../../pwa/contract'
-import { queuedPositions } from '../../pwa/progressQueue'
+import { IconCloudDownload, IconSettings } from '@/lib/icons'
+import { api } from '@/api/client'
+import type { HomeReadingItem } from '@/api/hooks'
+import type { ReaderManifest } from '@/api/reader'
+import type { OfflineChapter } from '@/pwa/contract'
+import { queuedPositions } from '@/pwa/progressQueue'
 import { EmptyState } from '../ui/EmptyState'
 import { Rail } from '../ui/Rail'
 import { RailSkeleton } from '../ui/RailSkeleton'
@@ -54,7 +54,7 @@ export function OfflineHome({ supported, controlled, records, onRetry }:  { supp
           )
         }
         actionLabel={t`Try again`} onAction={onRetry} secondaryActionLabel={supported ? t`Offline reading` : undefined}
-        secondaryActionTo={OFFLINE_SETTINGS} secondaryActionIcon={<IconSettings size={16} />}
+        secondaryActionTo={OFFLINE_SETTINGS} secondaryActionIcon={<IconSettings />}
       />
     )
   }
@@ -68,7 +68,7 @@ export function OfflineHome({ supported, controlled, records, onRetry }:  { supp
           other: "# chapters are saved on this device, but this tab can't open them right now. That usually follows a hard reload: reload the page normally and they will be ready to read.",
         })}
         actionLabel={t`Reload`} onAction={() => window.location.reload()} secondaryActionLabel={t`Offline reading`}
-        secondaryActionTo={OFFLINE_SETTINGS} secondaryActionIcon={<IconSettings size={16} />}
+        secondaryActionTo={OFFLINE_SETTINGS} secondaryActionIcon={<IconSettings />}
       />
     )
   }

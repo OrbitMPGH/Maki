@@ -32,7 +32,7 @@ public static class SourceCompareQuality {
         var shared = file is not null &&
                      UpgradeCandidateRules.SharedFile(await db.Chapters.CountAsync(c => c.ChapterFileId == file.Id, ct));
         var formatNames = evaluator is null ? [] : await db.QualityFormats.AsNoTracking().ToDictionaryAsync(f => f.Id, f => f.Name, ct);
-        var fileName = file is null ? string.Empty : Path.GetFileName(file.RelativePath);
+        var fileName = file is null ? "" : Path.GetFileName(file.RelativePath);
         var currentCandidate = file is null || evaluator is null ? null : evaluator.CandidateFor(file, language);
         var currentBitsPerPixel = currentCandidate is null ? null : MeasuredQuality.BitsPerPixel(currentCandidate);
         var currentUpscaledFrom = UpscaledFrom(file?.MedianWidth, file?.UpscaleFactor);
@@ -79,18 +79,18 @@ public static class SourceCompareQuality {
         }
     }
 
-    private static (int? Height, string? Format, long? Size) Sample(ComparePanel panel) {
+    static (int? Height, string? Format, long? Size) Sample(ComparePanel panel) {
         var measured = panel.Pages.OfType<ComparePage>().Where(p => p is { Width: > 0, Height: > 0 }).ToList();
         if (measured.Count == 0 || panel.PageCount is not { } pages || pages <= 0) return (null, null, null);
-        var formats = measured.Select(p => p.Format).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var formats = measured.Select(p => p.Format).OfType<string>().Distinct(OrdIgnoreCase).ToList();
         var format = formats.Count switch { 0 => null, 1 => formats[0], _ => "mixed" };
         return (ChapterFileMeasurer.Median([.. measured.Select(p => p.Height!.Value)]), format,
             measured.Sum(p => p.Bytes) / measured.Count * pages);
     }
 
-    private static int? UpscaledFrom(int? width, double? upscaleFactor) =>
+    static int? UpscaledFrom(int? width, double? upscaleFactor) =>
         upscaleFactor is > UpscaleDetector.Native ? MeasuredQuality.EffectiveWidth(width, upscaleFactor) : null;
-    private static double? Round(double? value) => value is { } v ? Math.Round(v, 2) : null;
-    private static List<int> KnownWidths(ComparePanel panel) =>
+    static double? Round(double? value) => value is { } v ? Math.Round(v, 2) : null;
+    static List<int> KnownWidths(ComparePanel panel) =>
         [.. panel.Pages.Where(p => p?.Width is not null).Select(p => p!.Width!.Value)];
 }

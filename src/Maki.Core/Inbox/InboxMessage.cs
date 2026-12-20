@@ -6,7 +6,7 @@ public record InboxMessage(
     public static InboxMessage Unkeyed(
         string title, string body, NotificationLevel level = NotificationLevel.Info, string? url = null, int? seriesId = null,
         int? chapterId = null) =>
-        new(string.Empty, Level: level, SeriesId: seriesId, ChapterId: chapterId, Url: url, UnkeyedTitle: title, UnkeyedBody: body);
+        new("", Level: level, SeriesId: seriesId, ChapterId: chapterId, Url: url, UnkeyedTitle: title, UnkeyedBody: body);
     public static IReadOnlyDictionary<string, object?> Args(object values) =>
         values.GetType().GetProperties().ToDictionary(p => p.Name, p => p.GetValue(values));
 }

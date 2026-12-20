@@ -9,7 +9,7 @@ public static class ScoutChapters {
         if (pool.Count < count)
             pool = [.. candidates.OrderByDescending(c => c.MappingCount).ThenBy(c => c.Number ?? decimal.MaxValue).Take(count)];
         pool = [.. pool.OrderBy(c => c.Number ?? decimal.MaxValue).ThenBy(c => c.ChapterId)];
-        var buckets = Math.Min(count, pool.Count);
+        var buckets = Min(count, pool.Count);
         var picks = new List<int>(buckets);
         for (var i = 0; i < buckets; i++)
             picks.Add(pool[random.Next(pool.Count * i / buckets, pool.Count * (i + 1) / buckets)].ChapterId);

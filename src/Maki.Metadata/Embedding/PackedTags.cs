@@ -1,8 +1,8 @@
 namespace Maki.Metadata.Embedding;
 
 public sealed class PackedTags {
-    private readonly Column<byte> _data;
-    private readonly Column<int> _offsets;
+    readonly Column<byte> _data;
+    readonly Column<int> _offsets;
     public PackedTags(Column<byte> data, Column<int> offsets) {
         _data = data;
         _offsets = offsets;

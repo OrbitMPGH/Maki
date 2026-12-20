@@ -39,39 +39,45 @@ public class SeriesEmbeddingIndexerTests {
          {"name": "Shueisha", "type": "Original"},
          {"name": "KADOKAWA", "type": "Original"}]
         """;
-    [Fact] public void BuildFacets_NamesDemographicFormatHouseAndPremiseTags() { var facets = SeriesEmbeddingIndexer.BuildFacets(SeriesEmbeddingIndexer.ParseTags(FacetTagsV2), Publishers); Assert.Equal("Shounen. Longstrip, Webtoon. Published by Naver and Shueisha. Cohabitation, Revenge.", facets); }
-    [Fact] public void BuildFacets_IsEmptyWhenNothingIsKnown() { Assert.Equal(string.Empty, SeriesEmbeddingIndexer.BuildFacets([], null)); Assert.Equal(string.Empty, SeriesEmbeddingIndexer.BuildFacets([], "not json")); }
+    [Fact] public void BuildFacets_NamesDemographicFormatHouseAndPremiseTags() { var facets = SeriesEmbeddingIndexer.BuildFacets(SeriesEmbeddingIndexer.ParseTags(FacetTagsV2), Publishers); Equal("Shounen. Longstrip, Webtoon. Published by Naver and Shueisha. Cohabitation, Revenge.", facets); }
+    [Fact] public void BuildFacets_IsEmptyWhenNothingIsKnown() { Equal(string.Empty, SeriesEmbeddingIndexer.BuildFacets([], null)); Equal(string.Empty, SeriesEmbeddingIndexer.BuildFacets([], "not json")); }
     [Theory] [InlineData(null)]
     [InlineData("{}")]
     [InlineData("[{\"name\": \"Yen Press\", \"type\": \"English\"}]")]
-    public void OriginalPublishers_IsEmptyWithoutAnOriginalHouse(string? json) => Assert.Empty(SeriesEmbeddingIndexer.OriginalPublishers(json));
+    public void OriginalPublishers_IsEmptyWithoutAnOriginalHouse(string? json) => Empty(SeriesEmbeddingIndexer.OriginalPublishers(json));
     [Fact] public void OriginalPublishers_DeduplicatesAndCapsAtTwo() {
         var names = SeriesEmbeddingIndexer.OriginalPublishers(
             """
             [{"name": "Naver", "type": "Original"}, {"name": "naver", "type": "Original"},
              {"name": "Shueisha", "type": "Original"}, {"name": "KADOKAWA", "type": "Original"}]
             """);
-        Assert.Equal(["Naver", "Shueisha"], names);
+        Equal(["Naver", "Shueisha"], names);
     }
     [Fact] public void BuildText_PutsFacetsBetweenTitleAndDescription() {
-        Assert.Equal("Solo Leveling. Shounen. A hunter levels up.", SeriesEmbeddingIndexer.BuildText("Solo Leveling", "A hunter levels up.", "Shounen."));
-        Assert.Equal("Solo Leveling. A hunter levels up.", SeriesEmbeddingIndexer.BuildText("Solo Leveling", "A hunter levels up.")); Assert.Equal("A hunter levels up.", SeriesEmbeddingIndexer.BuildText(null, "A hunter levels up."));
+        Equal("Solo Leveling. Shounen. A hunter levels up.", SeriesEmbeddingIndexer.BuildText("Solo Leveling", "A hunter levels up.", "Shounen."));
+        Equal("Solo Leveling. A hunter levels up.", SeriesEmbeddingIndexer.BuildText("Solo Leveling", "A hunter levels up."));
+        Equal("A hunter levels up.", SeriesEmbeddingIndexer.BuildText(null, "A hunter levels up."));
     }
     [Fact] public void ParseTags_ReadsIdNameClassSpoilerCountAndCategory() {
-        var tags = SeriesEmbeddingIndexer.ParseTags(TagsV2); Assert.Equal(5, tags.Count); Assert.Equal(new SeriesEmbeddingIndexer.ParsedTag(1, "Time Travel", TagMath.Core, false, 800, "Themes", "Themes > Time Travel"), tags[0]);
-        Assert.True(tags[1].IsSpoiler); Assert.Equal(TagMath.Unweighted, tags[4].Class);
+        var tags = SeriesEmbeddingIndexer.ParseTags(TagsV2);
+        Equal(5, tags.Count);
+        Equal(new SeriesEmbeddingIndexer.ParsedTag(1, "Time Travel", TagMath.Core, false, 800, "Themes", "Themes > Time Travel"), tags[0]);
+        True(tags[1].IsSpoiler);
+        Equal(TagMath.Unweighted, tags[4].Class);
     }
-    [Fact] public void ParseTags_TakesTheCategoryFromTheRootOfNamePath() { var tags = SeriesEmbeddingIndexer.ParseTags(TagsV2); Assert.Equal("Narrative Tropes", tags[1].Category); Assert.Equal("Settings", tags[2].Category); Assert.Equal("Themes", tags[3].Category); Assert.Equal(string.Empty, tags[4].Category); }
-    [Fact] public void ParseTags_KeepsTheWholeNamePathAndNotOnlyItsRoot() { var tags = SeriesEmbeddingIndexer.ParseTags(TagsV2); Assert.Equal("Narrative Tropes > Death > Dead Friends", tags[1].NamePath); Assert.Equal("Themes", tags[3].NamePath); Assert.Equal(string.Empty, tags[4].NamePath); }
+    [Fact] public void ParseTags_TakesTheCategoryFromTheRootOfNamePath() { var tags = SeriesEmbeddingIndexer.ParseTags(TagsV2); Equal("Narrative Tropes", tags[1].Category); Equal("Settings", tags[2].Category); Equal("Themes", tags[3].Category); Equal(string.Empty, tags[4].Category); }
+    [Fact] public void ParseTags_KeepsTheWholeNamePathAndNotOnlyItsRoot() { var tags = SeriesEmbeddingIndexer.ParseTags(TagsV2); Equal("Narrative Tropes > Death > Dead Friends", tags[1].NamePath); Equal("Themes", tags[3].NamePath); Equal(string.Empty, tags[4].NamePath); }
     [Theory] [InlineData("Themes > Marriage > Arranged Marriage", "Themes")]
     [InlineData("Themes", "Themes")]
-    public void RootOf_TakesTheFirstSegment(string path, string expected) => Assert.Equal(expected, SeriesEmbeddingIndexer.RootOf(path));
+    public void RootOf_TakesTheFirstSegment(string path, string expected) => Equal(expected, SeriesEmbeddingIndexer.RootOf(path));
     [Fact] public void ParseTags_BadOrEmptyJson_IsEmpty() {
-        Assert.Empty(SeriesEmbeddingIndexer.ParseTags(null)); Assert.Empty(SeriesEmbeddingIndexer.ParseTags("")); Assert.Empty(SeriesEmbeddingIndexer.ParseTags("not json"));
-        Assert.Empty(SeriesEmbeddingIndexer.ParseTags("{\"a\":1}"));
+        Empty(SeriesEmbeddingIndexer.ParseTags(null));
+        Empty(SeriesEmbeddingIndexer.ParseTags(""));
+        Empty(SeriesEmbeddingIndexer.ParseTags("not json"));
+        Empty(SeriesEmbeddingIndexer.ParseTags("{\"a\":1}"));
     }
-    [Fact] public void BuildText_NoTitle_IsJustDescription() { Assert.Equal("Desc.", SeriesEmbeddingIndexer.BuildText(null, "Desc.")); Assert.Equal("Desc.", SeriesEmbeddingIndexer.BuildText("  ", "Desc.")); }
+    [Fact] public void BuildText_NoTitle_IsJustDescription() { Equal("Desc.", SeriesEmbeddingIndexer.BuildText(null, "Desc.")); Equal("Desc.", SeriesEmbeddingIndexer.BuildText("  ", "Desc.")); }
     [Theory] [InlineData("<p>From Kodansha:</p> giant <br>humanoids", "From Kodansha: giant humanoids")]
     [InlineData(null, null)]
-    public void CleanHtml_StripsTagsAndCollapsesWhitespace(string? input, string? expected) => Assert.Equal(expected, SeriesEmbeddingIndexer.CleanHtml(input));
+    public void CleanHtml_StripsTagsAndCollapsesWhitespace(string? input, string? expected) => Equal(expected, SeriesEmbeddingIndexer.CleanHtml(input));
 }

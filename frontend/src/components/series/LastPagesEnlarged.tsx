@@ -4,13 +4,13 @@ import {
 import { Link } from 'react-router-dom'
 import { FocusTrap, Portal } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { IconArrowsMaximize, IconBook, IconChevronLeft, IconChevronRight, IconPhotoScan, IconX } from '../../lib/icons'
-import { pageUrlNow, readerPageHref, type LastPagesDto } from '../../api/reader'
-import { serverChapterLabel } from '../../format'
-import { reduceMotion } from '../../lib/a11yPrefs'
-import { pageScroller } from '../../lib/pageScroll'
-import { scrollBehavior } from '../../lib/scrollBehavior'
-import { useModalHistory } from '../../lib/useModalHistory'
+import { IconArrowsMaximize, IconBook, IconChevronLeft, IconChevronRight, IconPhotoScan, IconX } from '@/lib/icons'
+import { pageUrlNow, readerPageHref, type LastPagesDto } from '@/api/reader'
+import { serverChapterLabel } from '@/format'
+import { reduceMotion } from '@/lib/a11yPrefs'
+import { pageScroller } from '@/lib/pageScroll'
+import { scrollBehavior } from '@/lib/scrollBehavior'
+import { useModalHistory } from '@/lib/useModalHistory'
 import { LastPagesWhere } from './LastPagesStrip'
 import { LastPagesStripScroll, lastPagesResumeHref } from './LastPagesWindow'
 
@@ -298,10 +298,10 @@ function LastPagesEnlargedDialog({ data, next, originRef, onClose }:  { data: La
       <div className="lpe-backdrop" role="dialog" aria-modal="true" aria-label={t`Last pages`} data-state={closing ? 'closing' : 'open'} onClick={onBackdropClick} onKeyDown={onKeyDown}>
         <div ref={scrimRef} className="lpe-scrim" aria-hidden />
         <div ref={barRef} className="lpe-bar">
-          <span className="lpe-title"><IconPhotoScan size={16} aria-hidden /><span className="lpe-where tnum"> <LastPagesWhere data={data} next={next} /> </span></span>
+          <span className="lpe-title"><IconPhotoScan aria-hidden /><span className="lpe-where tnum"> <LastPagesWhere data={data} next={next} /> </span></span>
           <div className="lpe-bar-actions">
-            <Link to={resumeHref} className="lpe-btn lpe-btn-read" onClick={leaveToReader}><IconBook size={16} aria-hidden /><Trans>Open in reader</Trans></Link>
-            <button type="button" className="lpe-btn lpe-btn-close" aria-label={t`Close`} onClick={requestClose}><IconX size={16} aria-hidden /></button>
+            <Link to={resumeHref} className="lpe-btn lpe-btn-read" onClick={leaveToReader}><IconBook aria-hidden /><Trans>Open in reader</Trans></Link>
+            <button type="button" className="lpe-btn lpe-btn-close" aria-label={t`Close`} onClick={requestClose}><IconX aria-hidden /></button>
           </div>
         </div>
         {data.strip ? (

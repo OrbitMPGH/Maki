@@ -5,7 +5,7 @@ public static class RatingCheckpointService {
     public const double HookedShare = 0.15;
     public const int HookedMinChapters = 3;
     public const int MaxDismissals = 3;
-    public static readonly TimeSpan StaleAfter = TimeSpan.FromDays(30);
+    public static readonly TimeSpan StaleAfter = Days(30);
     public const double StaleShare = 0.25;
     public static async Task ArmAsync(MakiDbContext db, int userId, Series series, DateTime nowUtc, CancellationToken ct, Chapter? completed = null) {
         if (series.Incognito == IncognitoMode.Full) return;
@@ -15,11 +15,11 @@ public static class RatingCheckpointService {
         if (state is { Rating: not null } or { PendingRatingCheckpoint: not RatingCheckpoints.None } ||
             state?.RatingPromptDismissals >= MaxDismissals)
             return;
-        var prompts = await db.UserSettings.Where(s => s.Key == SettingKeys.RatingPrompts || s.Key == SettingKeys.RatingPromptsVolumes)
+        var prompts = await db.UserSettings.Where(s => s.Key == RatingPrompts || s.Key == RatingPromptsVolumes)
             .ToDictionaryAsync(s => s.Key, s => s.Value, ct);
-        if (prompts.GetValueOrDefault(SettingKeys.RatingPrompts) == "off" || await FinishedAsync(db, userId, series.Id, ct))
+        if (prompts.GetValueOrDefault(RatingPrompts) == "off" || await FinishedAsync(db, userId, series.Id, ct))
             return;
-        var volumes = completed is { Volume: not null } && prompts.GetValueOrDefault(SettingKeys.RatingPromptsVolumes) == "on";
+        var volumes = completed is { Volume: not null } && prompts.GetValueOrDefault(RatingPromptsVolumes) == "on";
         var checkpoint = await DueAsync(db, userId, series, state, nowUtc, volumes ? completed : null, ct);
         if (checkpoint == RatingCheckpoints.None) return;
         if (state is null) {
@@ -32,7 +32,7 @@ public static class RatingCheckpointService {
         await db.SaveChangesAsync(ct);
     }
 
-    private static async Task<RatingCheckpoints> DueAsync(
+    static async Task<RatingCheckpoints> DueAsync(
         MakiDbContext db, int userId, Series series, UserSeriesState? state, DateTime nowUtc, Chapter? volumeChapter, CancellationToken ct) {
         var seen = state?.RatingCheckpointsSeen ?? RatingCheckpoints.None;
         if (!seen.HasFlag(RatingCheckpoints.Hooked) && state?.ProvisionalRating is null &&
@@ -52,7 +52,7 @@ public static class RatingCheckpointService {
             ? candidate : RatingCheckpoints.None;
     }
 
-    private static async Task<bool> EndsVolumeAsync(MakiDbContext db, int seriesId, Chapter chapter, CancellationToken ct) {
+    static async Task<bool> EndsVolumeAsync(MakiDbContext db, int seriesId, Chapter chapter, CancellationToken ct) {
         if (chapter.Volume is not { } volume) return false;
         if (chapter.Number is null) return Chapter.IsVolumeEntry(chapter);
         var numbers = await db.Chapters.Where(c => c.SeriesId == seriesId && c.Volume == volume && c.Number != null)
@@ -62,16 +62,16 @@ public static class RatingCheckpointService {
 
     public static int HookedThreshold(int? totalChapters) =>
         totalChapters is > 0
-            ? Math.Max(HookedMinChapters, Math.Min(HookedChapters, (int)Math.Ceiling(totalChapters.Value * HookedShare)))
+            ? Max(HookedMinChapters, Min(HookedChapters, (int)Ceiling(totalChapters.Value * HookedShare)))
             : HookedChapters;
-    private static async Task<bool> StaleAsync(MakiDbContext db, int seriesId, UserSeriesState? state, int wanted, DateTime nowUtc, CancellationToken ct) {
+    static async Task<bool> StaleAsync(MakiDbContext db, int seriesId, UserSeriesState? state, int wanted, DateTime nowUtc, CancellationToken ct) {
         if (state?.ProvisionalRating is null || state.ProvisionalRatedAt is not { } ratedAt ||
             nowUtc - ratedAt > StaleAfter || state.ProvisionalAtChapter is not { } at)
             return true;
         return (await HighestReadChapterAsync(db, seriesId, ct) ?? at) - at >= wanted * StaleShare;
     }
 
-    private static async Task<int> DistinctReadAsync(MakiDbContext db, int userId, int seriesId, CancellationToken ct) {
+    static async Task<int> DistinctReadAsync(MakiDbContext db, int userId, int seriesId, CancellationToken ct) {
         var numbers = await ReadCounts.ReadFor(db, userId).Where(p => p.SeriesId == seriesId)
             .Join(db.Chapters, p => p.ChapterId, c => c.Id, (_, c) => c.Number).ToListAsync(ct);
         return numbers.Count(n => n is null) + numbers.Where(n => n is not null).Distinct().Count();

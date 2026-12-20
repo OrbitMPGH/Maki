@@ -3,19 +3,19 @@ using System.Buffers.Text;
 namespace Maki.Api.Services;
 
 public sealed class WebPushKeys(IAppSettings settings) {
-    private readonly SemaphoreSlim _gate = new(1, 1);
-    private (string PublicKey, string PrivateKey)? _keys;
+    readonly SemaphoreSlim _gate = new(1, 1);
+    (string PublicKey, string PrivateKey)? _keys;
     public async Task<(string PublicKey, string PrivateKey)> GetAsync(CancellationToken ct) {
         if (_keys is { } known) return known;
         await _gate.WaitAsync(ct);
         try {
             if (_keys is { } raced) return raced;
-            var publicKey = await settings.GetAsync(SettingKeys.PushVapidPublicKey, ct);
-            var privateKey = await settings.GetAsync(SettingKeys.PushVapidPrivateKey, ct);
-            if (string.IsNullOrWhiteSpace(publicKey) || string.IsNullOrWhiteSpace(privateKey)) {
+            var publicKey = await settings.GetAsync(PushVapidPublicKey, ct);
+            var privateKey = await settings.GetAsync(PushVapidPrivateKey, ct);
+            if (Blank(publicKey) || Blank(privateKey)) {
                 (publicKey, privateKey) = Generate();
-                await settings.SetAsync(SettingKeys.PushVapidPrivateKey, privateKey, ct);
-                await settings.SetAsync(SettingKeys.PushVapidPublicKey, publicKey, ct);
+                await settings.SetAsync(PushVapidPrivateKey, privateKey, ct);
+                await settings.SetAsync(PushVapidPublicKey, publicKey, ct);
             }
             _keys = (publicKey, privateKey);
             return _keys.Value;

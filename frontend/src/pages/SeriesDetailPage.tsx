@@ -1,13 +1,15 @@
-import { LazyOverlay } from '../components/LazyOverlay'
-import { SearchInput } from '../components/ui/SearchInput'
-import { errorText } from '../api/errorText'
+import { onChk } from '@/lib/events'
+import { Muted, Hint, DefBtn, XsBtn } from '@/components/ui/Text'
+import { LazyOverlay } from '@/components/LazyOverlay'
+import { SearchInput } from '@/components/ui/SearchInput'
+import { errorText } from '@/api/errorText'
 import { Fragment, Suspense, startTransition, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { pruneSelection } from '../lib/pruneSelection'
-import { queueByChapter } from '../api/queuePatch'
-import { retryableLazy } from '../lib/retryableLazy'
-import { whenIdle } from '../lib/routePreload'
-import { reduceMotion } from '../lib/a11yPrefs'
-import { DUR, pacedMs } from '../lib/motion'
+import { pruneSelection } from '@/lib/pruneSelection'
+import { queueByChapter } from '@/api/queuePatch'
+import { retryableLazy } from '@/lib/retryableLazy'
+import { whenIdle } from '@/lib/routePreload'
+import { reduceMotion } from '@/lib/a11yPrefs'
+import { DUR, pacedMs } from '@/lib/motion'
 import type { CSSProperties, FormEvent, ReactNode, RefObject } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { msg, plural, t as staticT } from '@lingui/core/macro'
@@ -15,16 +17,16 @@ import { Trans, Plural, useLingui } from '@lingui/react/macro'
 import { useLingui as useLinguiReact } from '@lingui/react'
 import type { MessageDescriptor } from '@lingui/core'
 import { ActionIcon, Anchor, Box, Button, Checkbox, Divider, Group, Loader, Menu, NumberInput, Pagination, Paper, Radio, Select, Skeleton, Spoiler, Stack, Table, Tabs, Text, VisuallyHidden } from '@mantine/core'
-import { HoverTooltip } from '../components/series/HoverTooltip'
+import { HoverTooltip } from '@/components/series/HoverTooltip'
 import {
   IconArrowLeft, IconBook, IconChevronDown, IconCheck, IconFilter, IconCircleCheck, IconDownload, IconEye, IconEyeCheck, IconHistory,
   IconLink, IconPencil, IconHourglass, IconLinkOff, IconListCheck, IconSearch, IconSend, IconRowRemove, IconTrash, IconWand, IconX,
   IconDeviceTv, IconEyeOff, IconSortAscending, IconSortAscendingNumbers, IconSortDescending, IconSortDescendingNumbers, IconDatabase,
   IconFileText, IconFileUnknown,
-} from '../lib/icons'
+} from '@/lib/icons'
 import { useMediaQuery } from '@mantine/hooks'
-import { notifications, warnToast, errToast, okToast } from '../lib/toast'
-import { onRovingKeyDown } from '../lib/rovingFocus'
+import { notifications, warnToast, errToast, okToast } from '@/lib/toast'
+import { onRovingKeyDown } from '@/lib/rovingFocus'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   useChapters, useSourceMappings, useSources, useArchiveSeries, useDismissArchiveHint, useDismissCompleteHint, useDismissRateHint,
@@ -34,127 +36,127 @@ import {
   useSetUpgradeProfile, useSetReadFileCleanup, useSetSeriesPageConversion, useRateSeries, useSetRating, useFinalizeRating,
   useSetProvisionalRating, useDismissRatingCheckpoint, useToggleChapterWanted, useUnlinkChapters, useDeleteChapterFiles, useDeleteChapters,
   useSeriesQueue, useSeriesQueueChapters, useSeriesFilesSummary, useRecommendationDetail, hasReviewIds,
-} from '../api/hooks'
-import { useRatingFormat } from '../api/ratings'
+} from '@/api/hooks'
+import { useRatingFormat } from '@/api/ratings'
 import {
   useContinueReading, useReadTracking, useSeriesReadProgress, useSetChapterRead, useSetChaptersState, warmReaderCredits,
   type ChapterProgressDto, type ChapterReadState,
-} from '../api/reader'
-import { noteCountsKey, useSeriesNoteCounts } from '../api/notes'
-import { useApplyAnimeResume, useDismissAnimeResume, useSeriesAnimeResume } from '../api/animeResume'
-import { useCreateSeriesRequest } from '../api/requests'
-import { altTitleLabel, otherTitles, readableTitles } from '../api/titles'
-import type { ChapterDto } from '../api/types'
+} from '@/api/reader'
+import { noteCountsKey, useSeriesNoteCounts } from '@/api/notes'
+import { useApplyAnimeResume, useDismissAnimeResume, useSeriesAnimeResume } from '@/api/animeResume'
+import { useCreateSeriesRequest } from '@/api/requests'
+import { altTitleLabel, otherTitles, readableTitles } from '@/api/titles'
+import type { ChapterDto } from '@/api/types'
 import {
   isVolumeSearchStarted, volumeSearchResultText, useRunUpgradeScan, useSetFileTrusted, useTorrentProposals, useUpgradeChapterNow,
   scanReasonSummary, useSeriesUpgradeScanStatus, useUpgradeProfiles, useVolumeSearch,
-} from '../api/upgrades'
-import type { UpgradeScanResultDto } from '../api/upgrades'
-import { useSeriesChapterSummary, useSeriesPageBundle } from '../api/bundles'
-import { api, ApiError, isOfflineUnavailable } from '../api/client'
-import { useAuth } from '../auth/AuthProvider'
-import { useLabel } from '../i18n-context'
-import { useDocumentTitle } from '../lib/documentTitle'
-import { usePageLabel } from '../lib/navHistory'
-import { AnimeCoverageBar } from '../components/AnimeCoverageBar'
-import { TYPE_LABELS } from '../components/CatalogueFilters'
-import { EditChaptersModal } from '../components/EditChaptersModal'
-import { ScoreFigure } from '../components/discover/ScoreFigure'
-import { ScoredSiteChips } from '../components/ScoredSiteChips'
-import { RelatedSeriesSection } from '../components/RelatedSeriesSection'
-import { TagBuckets } from '../components/TagBuckets'
-import { SimilarSeriesSection } from '../components/SimilarSeriesSection'
-import { TorrentProposalCard } from '../components/upgrades/TorrentProposalCard'
-import { RequestForm } from '../components/RequestForm'
-import { AnimeResumeCallout } from '../components/series/AnimeResumeCallout'
-import { ChapterViewMenu } from '../components/series/ChapterViewMenu'
-import { ChapterTableBody, type RenderedRow } from '../components/series/ChapterTableBody'
-import { type ChapterRowActions, type ChapterSpanRowActions, type ChapterVolumeRowActions } from '../components/series/ChapterTableRows'
-import { CHAPTER_WINDOW_THRESHOLD } from '../components/series/useChapterTableWindow'
+} from '@/api/upgrades'
+import type { UpgradeScanResultDto } from '@/api/upgrades'
+import { useSeriesChapterSummary, useSeriesPageBundle } from '@/api/bundles'
+import { api, ApiError, isOfflineUnavailable } from '@/api/client'
+import { useAuth } from '@/auth/AuthProvider'
+import { useLabel } from '@/i18n-context'
+import { useDocumentTitle } from '@/lib/documentTitle'
+import { usePageLabel } from '@/lib/navHistory'
+import { AnimeCoverageBar } from '@/components/AnimeCoverageBar'
+import { TYPE_LABELS } from '@/components/CatalogueFilters'
+import { EditChaptersModal } from '@/components/EditChaptersModal'
+import { ScoreFigure } from '@/components/discover/ScoreFigure'
+import { ScoredSiteChips } from '@/components/ScoredSiteChips'
+import { RelatedSeriesSection } from '@/components/RelatedSeriesSection'
+import { TagBuckets } from '@/components/TagBuckets'
+import { SimilarSeriesSection } from '@/components/SimilarSeriesSection'
+import { TorrentProposalCard } from '@/components/upgrades/TorrentProposalCard'
+import { RequestForm } from '@/components/RequestForm'
+import { AnimeResumeCallout } from '@/components/series/AnimeResumeCallout'
+import { ChapterViewMenu } from '@/components/series/ChapterViewMenu'
+import { ChapterTableBody, type RenderedRow } from '@/components/series/ChapterTableBody'
+import { type ChapterRowActions, type ChapterSpanRowActions, type ChapterVolumeRowActions } from '@/components/series/ChapterTableRows'
+import { CHAPTER_WINDOW_THRESHOLD } from '@/components/series/useChapterTableWindow'
 import {
   CHAPTER_SORTS, chapterLabel, finishedHighWater, groupByVolume, isDescendingSort, isReleaseSort, isSkipped, mostHaveVolumes,
   parseHiddenColumns, readLanguagesOf, readStateOf, serializeHiddenColumns, sortChapters, volumeOf, volumeQueueState,
   type VolumeQueueState, type ChapterSort, type FileOrigin, type HidableChapterColumn, type VolumeGroup,
-} from '../components/series/chapterTable'
-import { ArchivedBanner } from '../components/series/ArchivedBanner'
-import { SeriesTorrentDownloads } from '../components/series/SeriesTorrentDownloads'
-import { ArchiveHint } from '../components/series/ArchiveHint'
-import { CompleteHint } from '../components/series/CompleteHint'
-import { RateHint } from '../components/series/RateHint'
-import { RatingCheckpointPrompt } from '../components/series/RatingCheckpointPrompt'
-import { ratesProvisionally } from '../lib/rating'
-import { useSeriesConversion } from '../api/pageConversion'
-import { SeriesActionsMenu } from '../components/series/SeriesActionsMenu'
-import { SeriesPausedButton, SeriesPauseMenuItem } from '../components/series/SeriesQueuePause'
-import { MetadataLock } from '../components/series/MetadataLock'
-import { useLinkSeriesMetadata } from '../api/seriesMetadata'
-import { SeriesHero, SeriesHeroSkeleton } from '../components/series/SeriesHero'
-import { SeriesReviews } from '../components/series/SeriesReviews'
-import { useChangeReadingStatus } from '../components/series/ReadingStatus'
-import { ReadingFootLine, SeriesReadingPanel } from '../components/series/SeriesReadingPanel'
-import { useSeriesReadingStats } from '../api/seriesReadingStats'
-import { SeriesTagsEditor } from '../components/SeriesTagsEditor'
-import { SeriesScrobbleSection } from '../components/SeriesScrobbleSection'
-import { SourceMappingsSection } from '../components/SourceMappingsSection'
-import { ReleaseOutlookSummary } from '../components/releases/ReleaseOutlookSummary'
-import type { PickChapter } from '../components/SourceCompareModal'
-import { formatDate, formatDateTime, formatDecimal, formatReadingTime } from '../format'
-import { contentRatingVisual, seriesProgressVisual, seriesStatusVisual } from '../components/ui/status'
-import { readStored, writeStored } from '../components/ui/viewPrefs'
-import { MonoValue } from '../components/ui/MonoValue'
-import { Callout } from '../components/ui/Callout'
-import { parseNumberingClash } from '../lib/numberingClash'
-import { ConfirmDialog } from '../components/ui/ConfirmDialog'
-import { RemoveOfflineSeriesDialog, useRemoveOfflineChapter } from '../components/OfflineRemoval'
-import { ModalFooter } from '../components/ui/ModalShell'
-import { MetaList } from '../components/ui/MetaList'
-import { SectionHeader } from '../components/ui/SectionHeader'
-import { useColumnWidths, type ColumnSpec } from '../lib/useColumnWidths'
-import { useStableActions } from '../lib/useStableActions'
-import { SurfaceFrame } from '../components/ui/SurfaceFrame'
-import { EmptyState } from '../components/ui/EmptyState'
-import { ListError } from '../components/ui/ListState'
-import { FigureStripReveal, HintLabel } from '../components/ui/FigureStrip'
-import { Panel } from '../components/ui/Panel'
-import { PanelTitle } from '../components/ui/PanelTitle'
-import { LuckyButton } from '../components/LuckyButton'
-import { isUnfinished } from '../lib/lucky'
-import { activeSeries } from '../lib/series'
-import { showRestoreResult } from '../components/series/restoreToast'
-import { buildAnimeSpans, mergeAnimeMarkers, pairAnimeMarkers, type AnimeSpan } from '../lib/animeCoverage'
-import { cleanSynopsis, splitSynopsis } from '../lib/synopsis'
-import { GlossedChip, GlossaryText } from '../components/glossary/Glossary'
-import { keyboardFocus } from '../components/glossary/glossName'
-import { useGlossaryOptions } from '../lib/glossary/useGlossary'
-import { useIncognitoOptions } from '../components/ui/incognito'
-import { useSeriesNotificationOptions } from '../components/ui/seriesNotifications'
-import { scrollBehavior } from '../lib/scrollBehavior'
-import { pageScrollTop, pageViewportHeight, scrollPageTo } from '../lib/pageScroll'
-import { LastPagesPanel, LastPagesSegment, useSeriesLastPages } from '../components/series/SeriesLastPages'
-import { useRowFold } from '../components/series/useRowFold'
-import { offersPermanentDelete, useRecycleBinDays } from '../api/recycleBin'
-import { PermanentDeleteFallback } from '../components/PermanentDeleteFallback'
-import { pwaSupported } from '../lib/pwa/serviceWorker'
+} from '@/components/series/chapterTable'
+import { ArchivedBanner } from '@/components/series/ArchivedBanner'
+import { SeriesTorrentDownloads } from '@/components/series/SeriesTorrentDownloads'
+import { ArchiveHint } from '@/components/series/ArchiveHint'
+import { CompleteHint } from '@/components/series/CompleteHint'
+import { RateHint } from '@/components/series/RateHint'
+import { RatingCheckpointPrompt } from '@/components/series/RatingCheckpointPrompt'
+import { ratesProvisionally } from '@/lib/rating'
+import { useSeriesConversion } from '@/api/pageConversion'
+import { SeriesActionsMenu } from '@/components/series/SeriesActionsMenu'
+import { SeriesPausedButton, SeriesPauseMenuItem } from '@/components/series/SeriesQueuePause'
+import { MetadataLock } from '@/components/series/MetadataLock'
+import { useLinkSeriesMetadata } from '@/api/seriesMetadata'
+import { SeriesHero, SeriesHeroSkeleton } from '@/components/series/SeriesHero'
+import { SeriesReviews } from '@/components/series/SeriesReviews'
+import { useChangeReadingStatus } from '@/components/series/ReadingStatus'
+import { ReadingFootLine, SeriesReadingPanel } from '@/components/series/SeriesReadingPanel'
+import { useSeriesReadingStats } from '@/api/seriesReadingStats'
+import { SeriesTagsEditor } from '@/components/SeriesTagsEditor'
+import { SeriesScrobbleSection } from '@/components/SeriesScrobbleSection'
+import { SourceMappingsSection } from '@/components/SourceMappingsSection'
+import { ReleaseOutlookSummary } from '@/components/releases/ReleaseOutlookSummary'
+import type { PickChapter } from '@/components/SourceCompareModal'
+import { formatDate, formatDateTime, formatDecimal, formatReadingTime } from '@/format'
+import { contentRatingVisual, seriesProgressVisual, seriesStatusVisual } from '@/components/ui/status'
+import { readStored, writeStored } from '@/components/ui/viewPrefs'
+import { MonoValue } from '@/components/ui/MonoValue'
+import { Callout } from '@/components/ui/Callout'
+import { parseNumberingClash } from '@/lib/numberingClash'
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
+import { RemoveOfflineSeriesDialog, useRemoveOfflineChapter } from '@/components/OfflineRemoval'
+import { ModalFooter } from '@/components/ui/ModalShell'
+import { MetaList } from '@/components/ui/MetaList'
+import { SectionHeader } from '@/components/ui/SectionHeader'
+import { useColumnWidths, type ColumnSpec } from '@/lib/useColumnWidths'
+import { useStableActions } from '@/lib/useStableActions'
+import { SurfaceFrame } from '@/components/ui/SurfaceFrame'
+import { EmptyState } from '@/components/ui/EmptyState'
+import { ListError } from '@/components/ui/ListState'
+import { FigureStripReveal, HintLabel } from '@/components/ui/FigureStrip'
+import { Panel } from '@/components/ui/Panel'
+import { PanelTitle } from '@/components/ui/PanelTitle'
+import { LuckyButton } from '@/components/LuckyButton'
+import { isUnfinished } from '@/lib/lucky'
+import { activeSeries } from '@/lib/series'
+import { showRestoreResult } from '@/components/series/restoreToast'
+import { buildAnimeSpans, mergeAnimeMarkers, pairAnimeMarkers, type AnimeSpan } from '@/lib/animeCoverage'
+import { cleanSynopsis, splitSynopsis } from '@/lib/synopsis'
+import { GlossedChip, GlossaryText } from '@/components/glossary/Glossary'
+import { keyboardFocus } from '@/components/glossary/glossName'
+import { useGlossaryOptions } from '@/lib/glossary/useGlossary'
+import { useIncognitoOptions } from '@/components/ui/incognito'
+import { useSeriesNotificationOptions } from '@/components/ui/seriesNotifications'
+import { scrollBehavior } from '@/lib/scrollBehavior'
+import { pageScrollTop, pageViewportHeight, scrollPageTo } from '@/lib/pageScroll'
+import { LastPagesPanel, LastPagesSegment, useSeriesLastPages } from '@/components/series/SeriesLastPages'
+import { useRowFold } from '@/components/series/useRowFold'
+import { offersPermanentDelete, useRecycleBinDays } from '@/api/recycleBin'
+import { PermanentDeleteFallback } from '@/components/PermanentDeleteFallback'
+import { pwaSupported } from '@/lib/pwa/serviceWorker'
 
-const LazyNotesPanel = retryableLazy(() => import('../components/notes/NotesPanel'))
-const LazyLinkChaptersModal = retryableLazy(() => import('../components/LinkChaptersModal').then((m) => ({ default: m.LinkChaptersModal })))
-const LazyRelinkFilesModal = retryableLazy(() => import('../components/RelinkFilesModal').then((m) => ({ default: m.RelinkFilesModal })))
-const LazyReleaseSearchModal = retryableLazy(() => import('../components/ReleaseSearchModal').then((m) => ({ default: m.ReleaseSearchModal })))
-const LazyRenameSeriesModal = retryableLazy(() => import('../components/RenameSeriesModal').then((m) => ({ default: m.RenameSeriesModal })))
-const LazyRemoveArchivedFilesDialog = retryableLazy(() => import('../components/series/RemoveArchivedFilesDialog').then((m) => ({ default: m.RemoveArchivedFilesDialog })))
-const LazyArchiveSeriesDialog = retryableLazy(() => import('../components/series/ArchiveSeriesDialog').then((m) => ({ default: m.ArchiveSeriesDialog })))
-const LazyRemoveSeriesDialog = retryableLazy(() => import('../components/series/RemoveSeriesDialog').then((m) => ({ default: m.RemoveSeriesDialog })))
-const LazyUndoConversionModal = retryableLazy(() => import('../components/series/UndoConversionModal').then((m) => ({ default: m.UndoConversionModal })))
-const LazyRestoreSeriesDialog = retryableLazy(() => import('../components/series/RestoreSeriesDialog').then((m) => ({ default: m.RestoreSeriesDialog })))
-const LazyEditMetadataModal = retryableLazy(() => import('../components/series/EditMetadataModal').then((m) => ({ default: m.EditMetadataModal })))
-const LazyMetadataHistoryModal = retryableLazy(() => import('../components/series/MetadataHistoryModal').then((m) => ({ default: m.MetadataHistoryModal })))
-const LazyImportMatchFinder = retryableLazy(() => import('../components/import/ImportMatchFinder').then((m) => ({ default: m.ImportMatchFinder })))
-const LazyUpgradeNowResultModal = retryableLazy(() => import('../components/series/UpgradeNowResultModal').then((m) => ({ default: m.UpgradeNowResultModal })))
-const LazySeriesFilesSection = retryableLazy(() => import('../components/SeriesFilesSection').then((m) => ({ default: m.SeriesFilesSection })))
-const LazySourceCompareModal = retryableLazy(() => import('../components/SourceCompareModal').then((m) => ({ default: m.SourceCompareModal })))
-const LazySeriesScanlationGroupsModal = retryableLazy(() => import('../components/ScanlationGroupsModal').then((m) => ({ default: m.SeriesScanlationGroupsModal })))
-import { removeSeriesOffline, saveChaptersOffline, saveUnreadOffline, useOfflineChapters } from '../pwa/offlineChapters'
-import { FormModal } from '../components/FormModal'
+const LazyNotesPanel = retryableLazy(() => import('@/components/notes/NotesPanel'))
+const LazyLinkChaptersModal = retryableLazy(() => import('@/components/LinkChaptersModal').then((m) => ({ default: m.LinkChaptersModal })))
+const LazyRelinkFilesModal = retryableLazy(() => import('@/components/RelinkFilesModal').then((m) => ({ default: m.RelinkFilesModal })))
+const LazyReleaseSearchModal = retryableLazy(() => import('@/components/ReleaseSearchModal').then((m) => ({ default: m.ReleaseSearchModal })))
+const LazyRenameSeriesModal = retryableLazy(() => import('@/components/RenameSeriesModal').then((m) => ({ default: m.RenameSeriesModal })))
+const LazyRemoveArchivedFilesDialog = retryableLazy(() => import('@/components/series/RemoveArchivedFilesDialog').then((m) => ({ default: m.RemoveArchivedFilesDialog })))
+const LazyArchiveSeriesDialog = retryableLazy(() => import('@/components/series/ArchiveSeriesDialog').then((m) => ({ default: m.ArchiveSeriesDialog })))
+const LazyRemoveSeriesDialog = retryableLazy(() => import('@/components/series/RemoveSeriesDialog').then((m) => ({ default: m.RemoveSeriesDialog })))
+const LazyUndoConversionModal = retryableLazy(() => import('@/components/series/UndoConversionModal').then((m) => ({ default: m.UndoConversionModal })))
+const LazyRestoreSeriesDialog = retryableLazy(() => import('@/components/series/RestoreSeriesDialog').then((m) => ({ default: m.RestoreSeriesDialog })))
+const LazyEditMetadataModal = retryableLazy(() => import('@/components/series/EditMetadataModal').then((m) => ({ default: m.EditMetadataModal })))
+const LazyMetadataHistoryModal = retryableLazy(() => import('@/components/series/MetadataHistoryModal').then((m) => ({ default: m.MetadataHistoryModal })))
+const LazyImportMatchFinder = retryableLazy(() => import('@/components/import/ImportMatchFinder').then((m) => ({ default: m.ImportMatchFinder })))
+const LazyUpgradeNowResultModal = retryableLazy(() => import('@/components/series/UpgradeNowResultModal').then((m) => ({ default: m.UpgradeNowResultModal })))
+const LazySeriesFilesSection = retryableLazy(() => import('@/components/SeriesFilesSection').then((m) => ({ default: m.SeriesFilesSection })))
+const LazySourceCompareModal = retryableLazy(() => import('@/components/SourceCompareModal').then((m) => ({ default: m.SourceCompareModal })))
+const LazySeriesScanlationGroupsModal = retryableLazy(() => import('@/components/ScanlationGroupsModal').then((m) => ({ default: m.SeriesScanlationGroupsModal })))
+import { removeSeriesOffline, saveChaptersOffline, saveUnreadOffline, useOfflineChapters } from '@/pwa/offlineChapters'
+import { FormModal } from '@/components/FormModal'
 
 const isSpecial = (c: ChapterDto) => c.number !== null && c.number % 1 !== 0
 const TABS = ['details', 'chapters', 'files'] as const
@@ -1307,7 +1309,7 @@ function SeriesDetailBody() {
           <EmptyState
             art="offline" headingOrder={1} title={t`Not available offline`}
             description={t`This series isn't saved on this device. It opens again as soon as Maki can reach the server.`}
-            actionLabel={t`Back to library`} actionTo="/library" actionIcon={<IconArrowLeft size={16} />}
+            actionLabel={t`Back to library`} actionTo="/library" actionIcon={<IconArrowLeft />}
           />
         </SurfaceFrame>
     )
@@ -1316,8 +1318,8 @@ function SeriesDetailBody() {
     return (
         <SurfaceFrame width="full" pageStyle="editorial">
           <EmptyState
-            art="missing" headingOrder={1} code={`#${id}`} title={t`Series not found`} actionLabel={t`Back to library`} actionTo="/library" actionIcon={<IconArrowLeft size={16} />}
-            secondaryActionLabel={can('AddSeries') ? t`Search MangaBaka` : undefined} secondaryActionTo="/add" secondaryActionIcon={<IconSearch size={16} />}
+            art="missing" headingOrder={1} code={`#${id}`} title={t`Series not found`} actionLabel={t`Back to library`} actionTo="/library" actionIcon={<IconArrowLeft />}
+            secondaryActionLabel={can('AddSeries') ? t`Search MangaBaka` : undefined} secondaryActionTo="/add" secondaryActionIcon={<IconSearch />}
           />
         </SurfaceFrame>
     )
@@ -1581,7 +1583,7 @@ function SeriesDetailBody() {
       ? [{
           key: 'download',
           label: <Trans>Download</Trans>,
-          icon: <IconDownload size={16} />,
+          icon: <IconDownload />,
           disabled: archived,
           loading: downloadChapters.isPending,
           run: () => {
@@ -1597,13 +1599,13 @@ function SeriesDetailBody() {
       : []),
     ...(readTracking
       ? [{
-        key: 'read', label: <Trans>Mark read</Trans>, icon: <IconEyeCheck size={16} />,
+        key: 'read', label: <Trans>Mark read</Trans>, icon: <IconEyeCheck />,
         loading: setChaptersState.isPending && setChaptersState.variables?.state === 'read', run: () => applyReadState([...selected], 'read'),
       }]
       : []),
     ...(canEditMetadata
       ? [{
-        key: 'want', label: <Trans>Want</Trans>, icon: <IconEye size={16} />,
+        key: 'want', label: <Trans>Want</Trans>, icon: <IconEye />,
         loading: setChaptersWanted.isPending && setChaptersWanted.variables?.wanted === true, run: () => applyWanted([...selected], true),
       }]
       : []),
@@ -1612,11 +1614,11 @@ function SeriesDetailBody() {
     readTracking
       ? [
           {
-            key: 'unread', label: <Trans>Mark unread</Trans>, icon: <IconEyeOff size={16} />,
+            key: 'unread', label: <Trans>Mark unread</Trans>, icon: <IconEyeOff />,
             loading: setChaptersState.isPending && setChaptersState.variables?.state === 'unread', run: () => applyReadState([...selected], 'unread'),
           },
           {
-            key: 'watched', label: <Trans>Mark watched</Trans>, icon: <IconDeviceTv size={16} />,
+            key: 'watched', label: <Trans>Mark watched</Trans>, icon: <IconDeviceTv />,
             loading: setChaptersState.isPending && setChaptersState.variables?.state === 'watched', run: () => applyReadState([...selected], 'watched'),
           },
         ]
@@ -1624,7 +1626,7 @@ function SeriesDetailBody() {
     canEditMetadata
       ? [
           {
-            key: 'unwant', label: <Trans>Don't want</Trans>, icon: <IconEyeOff size={16} />,
+            key: 'unwant', label: <Trans>Don't want</Trans>, icon: <IconEyeOff />,
             loading: setChaptersWanted.isPending && setChaptersWanted.variables?.wanted === false, run: () => applyWanted([...selected], false),
           },
         ]
@@ -1632,7 +1634,7 @@ function SeriesDetailBody() {
     canEditMetadata && selectionHasDelisted
       ? [
           {
-            key: 'keepDelisted', label: <Trans>Keep delisted chapters</Trans>, icon: <IconCircleCheck size={16} />,
+            key: 'keepDelisted', label: <Trans>Keep delisted chapters</Trans>, icon: <IconCircleCheck />,
             loading: clearDelisted.isPending && keepingFrom === 'select', run: () => keepDelisted([...selected], 'select'),
           },
         ]
@@ -1640,14 +1642,14 @@ function SeriesDetailBody() {
     canEditMetadata
       ? [
           {
-            key: 'edit', label: selected.size === 1 ? <Trans>Edit chapter</Trans> : <Trans>Renumber</Trans>, icon: <IconPencil size={16} />,
+            key: 'edit', label: selected.size === 1 ? <Trans>Edit chapter</Trans> : <Trans>Renumber</Trans>, icon: <IconPencil />,
             run: () => setEditChapterIds([...selected]),
           },
-          { key: 'link', label: <Trans>Link to file</Trans>, icon: <IconLink size={16} />, run: () => setLinkChapterIds([...selected]), },
+          { key: 'link', label: <Trans>Link to file</Trans>, icon: <IconLink />, run: () => setLinkChapterIds([...selected]), },
           {
             key: 'unlink',
             label: <Trans>Unlink</Trans>,
-            icon: <IconLinkOff size={16} />,
+            icon: <IconLinkOff />,
             loading: unlinkChapters.isPending,
             run: () =>
               unlinkChapters.mutate([...selected], {
@@ -1732,26 +1734,25 @@ function SeriesDetailBody() {
                       {!allWantedOnDisk && (
                         <Button.Group>
                         <HoverTooltip label={archivedReason} disabled={!archived} events={TOOLTIP_EVENTS}>
-                        <Button
-                          variant="default" size="md" radius="md" leftSection={<IconDownload size={17} />} loading={searchMissing.isPending || downloadNext.isPending}
+                        <DefBtn size="md" radius="md" leftSection={<IconDownload size={17} />} loading={searchMissing.isPending || downloadNext.isPending}
                           data-disabled={archived || undefined} aria-disabled={archived || undefined} aria-label={fold >= 2 ? downloadName : undefined}
                           data-tip={fold >= 2 && !archived ? downloadName : undefined} data-tip-delay={300} onClick={() => { if (!archived) requestQueueAllWanted() }}
                         >
                           {fold >= 4 ? (missingWanted > 0 ? missingWanted : <Trans>All</Trans>) : fold >= 2 ? (missingWanted > 0 ? <Trans>{missingWanted} wanted</Trans> : <Trans>All wanted</Trans>) : (downloadName)}
-                        </Button>
+                        </DefBtn>
                         </HoverTooltip>
                         {archived ? (
                         <HoverTooltip label={archivedReason} events={TOOLTIP_EVENTS}>
-                          <Button variant="default" size="md" radius="md" px={10} aria-label={t`More download options`} data-disabled aria-disabled>
-                            <IconChevronDown size={16} />
-                          </Button>
+                          <DefBtn size="md" radius="md" px={10} aria-label={t`More download options`} data-disabled aria-disabled>
+                            <IconChevronDown />
+                          </DefBtn>
                         </HoverTooltip>
                         ) : (
                         <Menu position="bottom-end" withinPortal>
                           <Menu.Target>
-                            <Button variant="default" size="md" radius="md" px={10} aria-label={t`More download options`} disabled={searchMissing.isPending || downloadNext.isPending}>
-                              <IconChevronDown size={16} />
-                            </Button>
+                            <DefBtn size="md" radius="md" px={10} aria-label={t`More download options`} disabled={searchMissing.isPending || downloadNext.isPending}>
+                              <IconChevronDown />
+                            </DefBtn>
                           </Menu.Target>
                           <Menu.Dropdown>
                             <Menu.Label><Trans>Download the next</Trans></Menu.Label>
@@ -1764,20 +1765,18 @@ function SeriesDetailBody() {
                         </Button.Group>
                       )}
                       <HoverTooltip label={archivedReason} disabled={!archived} events={TOOLTIP_EVENTS}>
-                      <Button
-                        variant="default" size="md" radius="md" leftSection={<IconSearch size={17} />} className="hero-search-btn"
+                      <DefBtn size="md" radius="md" leftSection={<IconSearch size={17} />} className="hero-search-btn"
                         aria-label={fold >= 1 ? t`Search releases` : undefined} data-tip={fold >= 1 && !archived ? t`Search releases` : undefined}
                         data-folded={fold >= 1 || undefined} data-tip-delay={300} data-disabled={archived || undefined} aria-disabled={archived || undefined}
                         onClick={() => { if (!archived) setReleaseModalOpen(true) }}
                       >
                         <Trans>Search releases</Trans>
-                      </Button>
+                      </DefBtn>
                       </HoverTooltip>
                     </>
                 ) : (
                     <HoverTooltip label={archivedReason} disabled={!archived} events={TOOLTIP_EVENTS}>
-                    <Button
-                      variant="default" size="md" radius="md" leftSection={<IconSend size={17} />} data-disabled={archived || undefined} aria-disabled={archived || undefined}
+                    <DefBtn size="md" radius="md" leftSection={<IconSend size={17} />} data-disabled={archived || undefined} aria-disabled={archived || undefined}
                       onClick={() => {
                           if (archived) return
                           setRequestStart('')
@@ -1787,7 +1786,7 @@ function SeriesDetailBody() {
                         }}
                     >
                       <Trans>Request chapters</Trans>
-                    </Button>
+                    </DefBtn>
                     </HoverTooltip>
                 )}
                 <SeriesActionsMenu
@@ -1968,21 +1967,21 @@ function SeriesDetailBody() {
                       expanded={openSynopsis === series.overview} onExpandedChange={(open) => setOpenSynopsis(open ? series.overview : null)}
                     >
                       <div onFocusCapture={(e) => { if (keyboardFocus(e)) setOpenSynopsis(series.overview) }}>
-                        <Text size="sm" c="var(--ink-3)" style={{ lineHeight: 1.66 }}><GlossaryText text={synopsis.body} tags={seriesTagNames} raw={series.overview} /></Text>
+                        <Muted style={{ lineHeight: 1.66 }}><GlossaryText text={synopsis.body} tags={seriesTagNames} raw={series.overview} /></Muted>
                         {synopsisExtras}
                       </div>
                     </Spoiler>
                 ) : series.overview ? (
                     <>
-                      <Text size="sm" mt="sm" c="var(--ink-3)" style={{ lineHeight: 1.66, maxWidth: '75ch' }}>
+                      <Muted mt="sm" style={{ lineHeight: 1.66, maxWidth: '75ch' }}>
                         <GlossaryText text={synopsis.body} tags={seriesTagNames} raw={series.overview} />
-                      </Text>
+                      </Muted>
                       {synopsisExtras}
                     </>
                 ) : (
-                    <Text size="sm" mt="sm" c="var(--ink-3)">
+                    <Muted mt="sm">
                       {series.mangaBakaId === null ? (<Trans>Edit metadata to add one.</Trans>) : (<Trans>Refresh metadata to fetch one.</Trans>)}
-                    </Text>
+                    </Muted>
                 )}
                 {(series.animeStart || series.animeEnd) && (
                     <>
@@ -2041,12 +2040,12 @@ function SeriesDetailBody() {
                           })}
                         actions={
                             <>
-                          <Button size="xs" variant="light" leftSection={<IconFilter size={16} />} onClick={() => { setChapterFilterPreference('delisted'); changeTab('chapters') }}>
+                          <Button size="xs" variant="light" leftSection={<IconFilter />} onClick={() => { setChapterFilterPreference('delisted'); changeTab('chapters') }}>
                             <Trans>Show them</Trans>
                           </Button>
                           {canEditMetadata && (
                               <Button
-                                size="xs" variant="subtle" leftSection={<IconCheck size={16} />} loading={clearDelisted.isPending && keepingFrom === 'alert'}
+                                size="xs" variant="subtle" leftSection={<IconCheck />} loading={clearDelisted.isPending && keepingFrom === 'alert'}
                                 onClick={() => keepDelisted(alertDelistedIds, 'alert')}
                               >
                                 <Trans>Keep them</Trans>
@@ -2087,7 +2086,7 @@ function SeriesDetailBody() {
                       }
                   />
                   )}
-                  <Text size="xs" c="var(--ink-3)">
+                  <Hint>
                     {scanning ? (<Group gap={6} component="span" wrap="nowrap"><Loader size={12} /><Trans>Scanning for upgrades…</Trans></Group>) : series.lastUpgradeScan ? (
                         (() => {
                           const at = formatDate(series.lastUpgradeScan.at)
@@ -2112,13 +2111,13 @@ function SeriesDetailBody() {
                           )
                         })()
                     ) : (<Trans>Never scanned for upgrades</Trans>)}
-                  </Text>
+                  </Hint>
                 </Panel>
                 {readingStats && (<SeriesReadingPanel stats={readingStats} estimate={series.readTimeEstimate ?? null} />)}
                 <Panel className="series-detail-metadata-panel series-machine">
                   <Group justify="space-between" align="baseline" mb="sm" wrap="nowrap">
                     <PanelTitle order={2} icon={IconDatabase}><Trans>Metadata</Trans></PanelTitle>
-                    <Button variant="default" size="compact-sm" leftSection={<IconHistory size={16} />} onClick={() => setMetadataHistoryOpen(true)}><Trans>History</Trans></Button>
+                    <DefBtn size="compact-sm" leftSection={<IconHistory />} onClick={() => setMetadataHistoryOpen(true)}><Trans>History</Trans></DefBtn>
                   </Group>
                   <div className="series-records">
                     {series.originalTitle && (<RecordRow label={t`Original title`}>{series.originalTitle}</RecordRow>)}
@@ -2160,14 +2159,14 @@ function SeriesDetailBody() {
                   })}>
           {canDownload && pendingProposal && (
                 <>
-                  <Text size="sm" c="var(--ink-3)">
+                  <Muted>
                     <Trans>A volume release for this series is waiting for your answer. Grabbing it instead may bring these chapters in one download.</Trans>
-                  </Text>
+                  </Muted>
                   <TorrentProposalCard proposal={pendingProposal} banner />
                 </>
             )}
             <ModalFooter>
-              <Button variant="default" onClick={() => setDownloadAllConfirmOpen(false)}><Trans>Cancel</Trans></Button>
+              <DefBtn onClick={() => setDownloadAllConfirmOpen(false)}><Trans>Cancel</Trans></DefBtn>
               <Button loading={searchMissing.isPending} onClick={() => { setDownloadAllConfirmOpen(false); queueAllWanted() }}>
                 {plural(missingWanted, { one: 'Download # chapter', other: 'Download # chapters' })}
               </Button>
@@ -2182,7 +2181,7 @@ function SeriesDetailBody() {
               min={1} value={nextCount} onChange={setNextCount} data-autofocus
             />
             <ModalFooter>
-              <Button variant="default" onClick={() => setNextCountOpen(false)}><Trans>Cancel</Trans></Button>
+              <DefBtn onClick={() => setNextCountOpen(false)}><Trans>Cancel</Trans></DefBtn>
               <Button type="submit" loading={downloadNext.isPending}><Trans>Download</Trans></Button>
             </ModalFooter>
           </Stack>
@@ -2193,11 +2192,11 @@ function SeriesDetailBody() {
         )}
         {renameModalOpen && (<Suspense fallback={null}> <LazyRenameSeriesModal seriesId={seriesId} opened onClose={() => setRenameModalOpen(false)} /> </Suspense>)}
         <LazyOverlay open={comicInfoModalOpen}>{(committed, onExited) => (
-          <FormModal opened={committed && comicInfoModalOpen} onExitTransitionEnd={onExited} onClose={() => { if (!updateComicInfo.isPending) setComicInfoModalOpen(false) }} closeOnClickOutside={!updateComicInfo.isPending} closeOnEscape={!updateComicInfo.isPending} withCloseButton={!updateComicInfo.isPending} title={t`Update ComicInfo`} description={t`Rewrites ComicInfo.xml inside each CBZ of this series. Hardlinked archives are skipped.`} gap={false} actions={<><Button variant="default" disabled={updateComicInfo.isPending} onClick={() => setComicInfoModalOpen(false)}>
+          <FormModal opened={committed && comicInfoModalOpen} onExitTransitionEnd={onExited} onClose={() => { if (!updateComicInfo.isPending) setComicInfoModalOpen(false) }} closeOnClickOutside={!updateComicInfo.isPending} closeOnEscape={!updateComicInfo.isPending} withCloseButton={!updateComicInfo.isPending} title={t`Update ComicInfo`} description={t`Rewrites ComicInfo.xml inside each CBZ of this series. Hardlinked archives are skipped.`} gap={false} actions={<><DefBtn disabled={updateComicInfo.isPending} onClick={() => setComicInfoModalOpen(false)}>
                 <Trans>Cancel</Trans>
-              </Button>
+              </DefBtn>
               <Button
-                leftSection={<IconFileText size={16} />} loading={updateComicInfo.isPending}
+                leftSection={<IconFileText />} loading={updateComicInfo.isPending}
                 onClick={() =>
                   updateComicInfo.mutate(
                     { seriesId, replaceTitles: replaceComicInfoTitles },
@@ -2223,7 +2222,7 @@ function SeriesDetailBody() {
               </Button></>}>
             <Checkbox
               mb="lg" label={t`Replace existing chapter titles`} description={t`Overwrites existing embedded titles with the current chapter title format.`}
-              checked={replaceComicInfoTitles} disabled={updateComicInfo.isPending} onChange={(e) => setReplaceComicInfoTitles(e.currentTarget.checked)}
+              checked={replaceComicInfoTitles} disabled={updateComicInfo.isPending} onChange={onChk(setReplaceComicInfoTitles)}
             />
           </FormModal>
         )}</LazyOverlay>
@@ -2271,7 +2270,7 @@ function SeriesDetailBody() {
               </Stack>
             </Radio.Group>
             <ModalFooter>
-              <Button variant="default" onClick={() => setMoveModalOpen(false)}><Trans>Cancel</Trans></Button>
+              <DefBtn onClick={() => setMoveModalOpen(false)}><Trans>Cancel</Trans></DefBtn>
               <Button
                 loading={moveSeries.isPending} disabled={!moveTarget}
                 onClick={() =>
@@ -2298,13 +2297,13 @@ function SeriesDetailBody() {
                   action={chapters && chapters.length > 0 && (
                       isMobile ? (
                           !selectMode && (
-                              <ActionIcon size="input-xs" variant="default" aria-label={t`Select`} onClick={() => setSelectMode(true)}><IconListCheck size={16} /></ActionIcon>
+                              <ActionIcon size="input-xs" variant="default" aria-label={t`Select`} onClick={() => setSelectMode(true)}><IconListCheck /></ActionIcon>
                           )
                       ) : (
                           <Group gap="xs" wrap="nowrap">
                             {chapterSearchInput}
                             {!selectMode && (
-                                <Button size="xs" variant="default" leftSection={<IconListCheck size={16} />} onClick={() => setSelectMode(true)}><Trans>Select</Trans></Button>
+                                <XsBtn leftSection={<IconListCheck />} onClick={() => setSelectMode(true)}><Trans>Select</Trans></XsBtn>
                             )}
                           </Group>
                       )
@@ -2349,8 +2348,8 @@ function SeriesDetailBody() {
                           onClick={toggleChapterSort}
                         >
                           {chapterSortedByRelease
-                              ? chapterSortDescending ? <IconSortDescending size={16} /> : <IconSortAscending size={16} />
-                              : chapterSortDescending ? <IconSortDescendingNumbers size={16} /> : <IconSortAscendingNumbers size={16} />}
+                              ? chapterSortDescending ? <IconSortDescending /> : <IconSortAscending />
+                              : chapterSortDescending ? <IconSortDescendingNumbers /> : <IconSortAscendingNumbers />}
                         </ActionIcon>
                       </HoverTooltip>
                       <ChapterViewMenu
@@ -2381,10 +2380,10 @@ function SeriesDetailBody() {
                         <div className="series-detail-chapter-selection" role="toolbar" aria-label={t`Selected chapters`}>
                       <Group justify="space-between" wrap="wrap" gap="xs">
                         <Group gap="xs">
-                          <ActionIcon hiddenFrom="sm" variant="default" onClick={exitSelectMode} aria-label={t`Done`}><IconX size={16} /></ActionIcon>
+                          <ActionIcon hiddenFrom="sm" variant="default" onClick={exitSelectMode} aria-label={t`Done`}><IconX /></ActionIcon>
                           <Text size="sm" fw={600} c="var(--ink-hi)" className="tnum"><Trans>{selectedCount} selected</Trans></Text>
                           <Menu shadow="md" position="bottom-start" withinPortal>
-                            <Menu.Target><Button size="xs" variant="subtle" rightSection={<IconChevronDown size={16} />}><Trans>Select all</Trans></Button></Menu.Target>
+                            <Menu.Target><Button size="xs" variant="subtle" rightSection={<IconChevronDown />}><Trans>Select all</Trans></Button></Menu.Target>
                             <Menu.Dropdown>
                               <Menu.Item className="tnum" onClick={() => selectAll(() => true)}><Trans>All ({visibleAllCount})</Trans></Menu.Item>
                               <Menu.Item className="tnum" disabled={visibleMain.length === 0} onClick={() => selectAll((c) => !isSpecial(c))}>
@@ -2399,7 +2398,7 @@ function SeriesDetailBody() {
                               </Menu.Item>
                             </Menu.Dropdown>
                           </Menu>
-                          <Text size="xs" c="var(--ink-3)" visibleFrom="sm"><Trans>Click a row to select, shift-click for a range</Trans></Text>
+                          <Hint visibleFrom="sm"><Trans>Click a row to select, shift-click for a range</Trans></Hint>
                         </Group>
                         <Group gap="xs">
                           {chapterPrimaryActions.map((a) => {
@@ -2416,13 +2415,12 @@ function SeriesDetailBody() {
                           {(chapterPrimaryActions.length > 0 || chapterMoreGroups.length > 0) && (
                               <Menu position="bottom-end" withinPortal>
                                 <Menu.Target>
-                                  <Button
-                                    size="xs" variant="default" rightSection={<IconChevronDown size={16} />} disabled={selected.size === 0}
+                                  <XsBtn rightSection={<IconChevronDown />} disabled={selected.size === 0}
                                     loading={chapterMoreBusy} className={chapterMoreGroups.length === 0 ? 'library-bulk-more-phone' : undefined}
                                   >
                                     <Text span inherit visibleFrom="sm"><Trans>More</Trans></Text>
                                     <Text span inherit hiddenFrom="sm"><Trans>Actions</Trans></Text>
-                                  </Button>
+                                  </XsBtn>
                                 </Menu.Target>
                                 <Menu.Dropdown>
                                   {chapterPrimaryActions.map((a) => (
@@ -2443,20 +2441,20 @@ function SeriesDetailBody() {
                                 <Menu position="bottom-end" withinPortal>
                                   <Menu.Target>
                                     <Button
-                                      size="xs" variant="light" color="var(--danger)" leftSection={<IconTrash size={16} />}
-                                      rightSection={<IconChevronDown size={16} />} disabled={selected.size === 0}
+                                      size="xs" variant="light" color="var(--danger)" leftSection={<IconTrash />}
+                                      rightSection={<IconChevronDown />} disabled={selected.size === 0}
                                     >
                                       <Trans>Delete</Trans>
                                     </Button>
                                   </Menu.Target>
                                   <Menu.Dropdown>
-                                    <Menu.Item leftSection={<IconTrash size={16} />} onClick={() => setDeleteFileIds([...selected])}><Trans>Delete files</Trans></Menu.Item>
-                                    <Menu.Item leftSection={<IconRowRemove size={16} />} onClick={() => setDeleteChaptersModalOpen(true)}><Trans>Remove chapters</Trans></Menu.Item>
+                                    <Menu.Item leftSection={<IconTrash />} onClick={() => setDeleteFileIds([...selected])}><Trans>Delete files</Trans></Menu.Item>
+                                    <Menu.Item leftSection={<IconRowRemove />} onClick={() => setDeleteChaptersModalOpen(true)}><Trans>Remove chapters</Trans></Menu.Item>
                                   </Menu.Dropdown>
                                 </Menu>
                               </>
                           )}
-                          <Button visibleFrom="sm" size="xs" variant="default" leftSection={<IconX size={16} />} onClick={exitSelectMode}><Trans>Done</Trans></Button>
+                          <XsBtn visibleFrom="sm" leftSection={<IconX />} onClick={exitSelectMode}><Trans>Done</Trans></XsBtn>
                         </Group>
                       </Group>
                         </div>
@@ -2470,7 +2468,7 @@ function SeriesDetailBody() {
                 <Callout
                   icon={IconFileUnknown} role="status"
                   actions={canEditMetadata && (
-                        <Button size="xs" variant="default" leftSection={<IconWand size={16} />} onClick={() => setRelinkOpen(true)}><Trans>Relink files</Trans></Button>
+                        <XsBtn leftSection={<IconWand />} onClick={() => setRelinkOpen(true)}><Trans>Relink files</Trans></XsBtn>
                     )}
                 >
                   <Text size="sm" c="var(--ink-2)" className="tnum">
@@ -2488,7 +2486,7 @@ function SeriesDetailBody() {
                     icon={IconLink}
                     actions={
                       <>
-                        <Button size="xs" variant="default" leftSection={<IconWand size={16} />} onClick={() => setRelinkOpen(true)}><Trans>Relink files</Trans></Button>
+                        <XsBtn leftSection={<IconWand />} onClick={() => setRelinkOpen(true)}><Trans>Relink files</Trans></XsBtn>
                         <Button size="xs" variant="subtle" color="var(--ink-3)" onClick={() => changeTab('files')}><Trans>Link by hand</Trans></Button>
                       </>
                     }
@@ -2546,12 +2544,12 @@ function SeriesDetailBody() {
                   )}
                   <Trans>Removing the rows and everyone's read history for them can't be undone.</Trans>
                 </Text>
-                <Text size="sm" c="var(--ink-3)">
+                <Muted>
                   <Trans>
                     A source that still lists them adds them back on its next refresh, without their history, so
                     fix or remove its mapping first.
                   </Trans>
-                </Text>
+                </Muted>
                 {binRefused === 'chapters' && (<PermanentDeleteFallback loading={deleteChapters.isPending} onConfirm={() => removeChapters(true)} />)}
               </Stack>
             </ConfirmDialog>
@@ -2560,8 +2558,8 @@ function SeriesDetailBody() {
               loading={deleteChapterFiles.isPending} confirmDisabled={!deleteFilesPlan || deleteFilesPlan.files === 0 || binRefused === 'files'}
             >
               <Stack gap="md">
-                {!deleteFilesPlan ? (<Stack gap={6} aria-hidden> <Skeleton h={12} w="90%" radius="sm" /> <Skeleton h={12} w="60%" radius="sm" /> </Stack>) : deleteFilesPlan.files === 0 ? (<Text size="sm" c="var(--ink-3)"><Trans>None of these chapters has a file on disk.</Trans></Text>) : (
-                    <Text size="sm" c="var(--ink-3)">
+                {!deleteFilesPlan ? (<Stack gap={6} aria-hidden> <Skeleton h={12} w="90%" radius="sm" /> <Skeleton h={12} w="60%" radius="sm" /> </Stack>) : deleteFilesPlan.files === 0 ? (<Muted><Trans>None of these chapters has a file on disk.</Trans></Muted>) : (
+                    <Muted>
                       <Plural
                           value={deleteFilesPlan.files}
                           one="Moves # file to the recycle bin."
@@ -2574,7 +2572,7 @@ function SeriesDetailBody() {
                       />{' '}
                       <Trans>The chapters stay in the list with their read history, and Maki won't download
                         them again unless you ask.</Trans>
-                    </Text>
+                    </Muted>
                 )}
                 {deleteFilesPlan && deleteFilesPlan.others > 0 && (
                     <Text size="sm" c="var(--warn)">
@@ -2684,7 +2682,7 @@ function SeriesDetailBody() {
                   </Paper>
                   {chapterPageCount > 1 && (
                       <Group justify="space-between" gap="xs" wrap="wrap">
-                        <Text size="xs" c="var(--ink-3)" className="tnum"><Trans>Chapters {currentPageLabel} of {visibleAllCount} matching</Trans></Text>
+                        <Hint className="tnum"><Trans>Chapters {currentPageLabel} of {visibleAllCount} matching</Trans></Hint>
                         <Pagination
                           size="sm" value={currentChapterPage} total={chapterPageCount} siblings={isMobile ? 0 : 1} boundaries={1}
                           getItemProps={(page) => { const range = chapterPageLabels[page - 1]; return { children: range, 'aria-label': t`Chapters ${range}` } }}
@@ -2807,9 +2805,9 @@ function ReadTimeEstimateText({ estimate }: { estimate: ReadTimeEstimate }) {
   return (
       <Stack gap={1}>
         <Text size="sm" fw={650} className="tnum"><Trans>About {readingTime}</Trans></Text>
-        <Text size="xs" c="var(--ink-3)">
+        <Hint>
           {style === 'scrolling' ? (<Trans>{chaptersLeft} at your scrolling pace, {basis}.</Trans>) : (<Trans>{chaptersLeft} at your paged pace, {basis}.</Trans>)}
-        </Text>
+        </Hint>
       </Stack>
   )
 }
@@ -2845,7 +2843,7 @@ function ListedChapters({ known, specials }: { known: number; specials: number }
 function RecordRow({ label, wide, children }: { label: string; wide?: boolean; children: ReactNode }) {
   return (
       <div className="series-record" data-wide={wide || undefined}>
-        <Text size="xs" c="var(--ink-3)"> {label} </Text>
+        <Hint> {label} </Hint>
         <Text size="sm" c="var(--ink-2)" component="div"> {children} </Text>
       </div>
   )

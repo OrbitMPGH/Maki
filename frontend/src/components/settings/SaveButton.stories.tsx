@@ -1,6 +1,4 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn } from 'storybook/test'
-import { clickBtn, isDisabled, isEnabled, noRole, noText, seeText } from '../../../.storybook/storyHelpers'
+import { clickBtn, expect, fn, isDisabled, isEnabled, noRole, noText, seeText, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { SaveButton } from './SaveButton'
 
 const meta = { component: SaveButton, tags: ['ai-generated'], args: { onClick: fn() } } satisfies Meta<typeof SaveButton>

@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react'
 import { VisuallyHidden } from '@mantine/core'
-import { useLabel } from '../../i18n-context'
+import { useLabel } from '@/i18n-context'
 import { seriesStatusGlyph, seriesStatusVisual, statusColor, statusOnColor } from '../ui/status'
 
 export function StatusMark({ status, word = true }: { status: string; word?: boolean }) {

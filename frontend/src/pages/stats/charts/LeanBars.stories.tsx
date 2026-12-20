@@ -1,7 +1,6 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { insightsFor } from '../../../../.storybook/mocks/insights'
-import { textPlay } from '../../../../.storybook/storyHelpers'
-import { Panel } from '../../../components/ui/Panel'
+import { insightsFor } from '@sb/mocks/insights'
+import { textPlay, type Meta, type StoryObj } from '@sb/storyHelpers'
+import { Panel } from '@/components/ui/Panel'
 import { LeanBars } from './LeanBars'
 
 const meta = {

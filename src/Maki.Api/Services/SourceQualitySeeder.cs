@@ -26,7 +26,7 @@ public class SourceQualitySeeder(MakiDbContext db, ILogger<SourceQualitySeeder> 
                 seeded++;
             }
         }
-        db.AppConfig.Add(new AppConfigEntry { Key = MarkerKey, Value = DateTime.UtcNow.ToString("O") });
+        db.AppConfig.Add(new AppConfigEntry { Key = MarkerKey, Value = UtcNow.ToString("O") });
         await db.SaveChangesAsync(ct);
         logger.LogInformation("Seeded {Count} source quality samples from measured library files", seeded);
     }

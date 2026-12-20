@@ -3,9 +3,9 @@ namespace Maki.Api.Services;
 public static class RecycleBin {
     public const string FolderName = "bin";
     public const int DefaultRetentionDays = 14;
-    public static readonly TimeSpan SettleTime = TimeSpan.FromMinutes(5);
+    public static readonly TimeSpan SettleTime = Mins(5);
     public static string Folder(string rootPath) => Path.Combine(rootPath, UpgradeTrash.FolderName, FolderName);
-    private const int MaxNameBytes = 255;
+    const int MaxNameBytes = 255;
     public static string NewRelativePath(int seriesId, string name) {
         var tag = Guid.NewGuid().ToString("N")[..12];
         return $"{UpgradeTrash.FolderName}/{FolderName}/{seriesId.ToString(CultureInfo.InvariantCulture)}/{tag}-{Fit(name, MaxNameBytes - tag.Length - 1)}";
@@ -14,7 +14,7 @@ public static class RecycleBin {
     public static string Fit(string name, int maxBytes) {
         if (Encoding.UTF8.GetByteCount(name) <= maxBytes) return name;
         var extension = Path.GetExtension(name);
-        if (Encoding.UTF8.GetByteCount(extension) > maxBytes / 2) extension = string.Empty;
+        if (Encoding.UTF8.GetByteCount(extension) > maxBytes / 2) extension = "";
         var budget = maxBytes - Encoding.UTF8.GetByteCount(extension);
         var stem = new StringBuilder();
         var elements = StringInfo.GetTextElementEnumerator(name[..^extension.Length]);
@@ -27,7 +27,7 @@ public static class RecycleBin {
         return stem + extension;
     }
 
-    private static readonly Regex Tag = new("^([0-9a-f]{12})-", RegexOptions.CultureInvariant);
+    static readonly Regex Tag = new("^([0-9a-f]{12})-", CultureInvariant);
     public static async Task<bool> TaggedAsync(MakiDbContext db, string fileName, CancellationToken ct) {
         if (Tag.Match(fileName) is not { Success: true } match) return false;
         var needle = $"/{match.Groups[1].Value}-";
@@ -35,9 +35,9 @@ public static class RecycleBin {
     }
 
     public static async Task<int> RetentionDaysAsync(IAppSettings settings, CancellationToken ct) =>
-        int.TryParse(await settings.GetAsync(SettingKeys.RecycleBinRetentionDays, ct), NumberStyles.Integer,
-            CultureInfo.InvariantCulture, out var days)
-            ? Math.Clamp(days, 0, 365)
+        int.TryParse(await settings.GetAsync(RecycleBinRetentionDays, ct), Integer,
+            Inv, out var days)
+            ? Clamp(days, 0, 365)
             : DefaultRetentionDays;
 }
 
@@ -48,7 +48,7 @@ public class RecycleBinMover {
 
 public class RecycleBinService(MakiDbContext db, IAppSettings settings, ICurrentUser currentUser,
     RecycleBinMover mover, TimeProvider time, ILogger<RecycleBinService> logger) {
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     public sealed record ChapterSnapshot(int Id, decimal? Number, int? Volume, string Language);
     public enum RestoreStatus { Linked, Unlinked, NotFound, FileMissing, TargetExists, TargetInvalid, CrossVolume, Failed }
     public sealed record RestoreResult(RestoreStatus Status, int ChaptersLinked = 0);
@@ -115,7 +115,7 @@ public class RecycleBinService(MakiDbContext db, IAppSettings settings, ICurrent
             logger.LogWarning(ex, "Could not create the recycle bin folder for {File}", entry.OriginalPath);
             return false;
         }
-        // The housekeeping purge removes empty bin folders, and may take this one before the move.
+
         var outcome = await MoveAsync(entry.RootPath, entry.OriginalPath, target, ct,
             () => UpgradeTrash.EnsureDirectory(entry.RootPath, Path.GetDirectoryName(target)!));
         if (outcome.Result != MoveResult.Moved)
@@ -130,8 +130,8 @@ public class RecycleBinService(MakiDbContext db, IAppSettings settings, ICurrent
         await db.RecycleBin.IgnoreQueryFilters().Where(e => ids.Contains(e.Id)).ExecuteDeleteAsync(CancellationToken.None);
     }
 
-    private bool LinkFallback(string rootPath) => UpgradeTrash.HardlinksHoldUpCached(rootPath, logger);
-    private async Task<MoveOutcome> MoveAsync(string rootPath, string from, string to, CancellationToken ct, Action? prepare = null) {
+    bool LinkFallback(string rootPath) => UpgradeTrash.HardlinksHoldUpCached(rootPath, logger);
+    async Task<MoveOutcome> MoveAsync(string rootPath, string from, string to, CancellationToken ct, Action? prepare = null) {
         var linkFallback = LinkFallback(rootPath);
         for (var attempt = 0; ; attempt++) {
             if (attempt > 0 && prepare is not null)
@@ -140,14 +140,14 @@ public class RecycleBinService(MakiDbContext db, IAppSettings settings, ICurrent
                 }
             var outcome = mover.Move(from, to, linkFallback);
             if (outcome.Racy) {
-                // Expected where the root's hardlinks do not hold up and the link fallback was turned down.
+
                 logger.Log(linkFallback ? LogLevel.Warning : LogLevel.Debug,
                     "Moved {From} with a check then a rename: the filesystem has no no-replace rename, and no hard links that hold up", from);
             }
-            // A share can report a failure for a rename that happened (an NFS retransmit).
+
             if (outcome.Result != MoveResult.Moved && SameVolumeMove.Done(outcome, from, to))
                 return new MoveOutcome(MoveResult.Moved);
-            // An indeterminate move left the target linked, so another try would only meet it as TargetExists.
+
             if (outcome.Result != MoveResult.Failed || outcome.Indeterminate || attempt >= UpgradeTrash.MoveBackoff.Length || !SameVolumeMove.Occupied(from))
                 return outcome;
             await Task.Delay(UpgradeTrash.MoveBackoff[attempt], ct);
@@ -162,7 +162,7 @@ public class RecycleBinService(MakiDbContext db, IAppSettings settings, ICurrent
         if (entry is null) return new RestoreResult(RestoreStatus.NotFound);
         using var seriesLock = await SeriesLocks.SeriesAsync(entry.SeriesId, ct);
         if (!await db.RecycleBin.AnyAsync(e => e.Id == id, ct)) return new RestoreResult(RestoreStatus.NotFound);
-        // Occupied rather than File.Exists: a binned symlink whose target is gone is still a file to put back.
+
         if (BinFile(entry) is not { } source || !SameVolumeMove.Occupied(source))
             return new RestoreResult(RestoreStatus.FileMissing);
         var candidates = (await RestorePathsAsync(entry, ct))
@@ -184,9 +184,7 @@ public class RecycleBinService(MakiDbContext db, IAppSettings settings, ICurrent
                 logger.LogWarning(outcome.Error, "Could not restore {File} from the recycle bin", target);
                 return new RestoreResult(RestoreStatus.Failed);
         }
-        // The file is back where it was. Whatever happens to the rows now, it is on disk, and at
-        // worst Health reports it as an unlinked file. The entry goes in its own statement: a purge
-        // or a bin delete may have taken it meanwhile, and that must not cost the relink.
+
         var linked = 0;
         var relinked = false;
         try {
@@ -204,7 +202,7 @@ public class RecycleBinService(MakiDbContext db, IAppSettings settings, ICurrent
         return new RestoreResult(relinked ? RestoreStatus.Linked : RestoreStatus.Unlinked, linked);
     }
 
-    private async Task<List<string>> RestorePathsAsync(RecycleBinEntry entry, CancellationToken ct) {
+    async Task<List<string>> RestorePathsAsync(RecycleBinEntry entry, CancellationToken ct) {
         if (LibraryPaths.TopFolder(entry.RelativePath) is not { } top) return [entry.RelativePath];
         var series = await db.Series.IgnoreQueryFilters().AsNoTracking()
             .FirstOrDefaultAsync(s => s.Id == entry.SeriesId && s.RootFolderId == entry.RootFolderId, ct);
@@ -220,13 +218,13 @@ public class RecycleBinService(MakiDbContext db, IAppSettings settings, ICurrent
             : [entry.RelativePath];
     }
 
-    private async Task<(bool Relinked, int Chapters)> RelinkAsync(RecycleBinEntry entry, string relativePath, CancellationToken ct) {
+    async Task<(bool Relinked, int Chapters)> RelinkAsync(RecycleBinEntry entry, string relativePath, CancellationToken ct) {
         var series = await db.Series.IgnoreQueryFilters()
             .FirstOrDefaultAsync(s => s.Id == entry.SeriesId && s.RootFolderId == entry.RootFolderId, ct);
         if (series is null) return (false, 0);
         var key = LibraryPaths.ComparisonKey(relativePath);
         var rows = await db.ChapterFiles.IgnoreQueryFilters().Where(f => f.SeriesId == series.Id).ToListAsync(ct);
-        // Binned but never settled (the save after the move failed): the row was never removed.
+
         if (rows.FirstOrDefault(f => f.Id == entry.ChapterFileId) is { } kept &&
             LibraryPaths.ComparisonKey(kept.RelativePath) == key)
             return (true, 0);
@@ -245,12 +243,12 @@ public class RecycleBinService(MakiDbContext db, IAppSettings settings, ICurrent
             file.RelativePath = relativePath;
             db.ChapterFiles.Add(file);
         }
-        // Linking clears FileRemovedAt (MakiDbContext.StampFileAndCompletion).
+
         foreach (var chapter in chapters) chapter.ChapterFile = file;
         return (true, chapters.Count);
     }
 
-    private async Task QueueHealthScanAsync(RecycleBinEntry entry, bool relinked) {
+    async Task QueueHealthScanAsync(RecycleBinEntry entry, bool relinked) {
         try {
             if (!await db.RootFolders.AnyAsync(r => r.Id == entry.RootFolderId)) return;
             int? seriesId = relinked ? entry.SeriesId : null;
@@ -264,7 +262,7 @@ public class RecycleBinService(MakiDbContext db, IAppSettings settings, ICurrent
         }
     }
 
-    private bool StillMoving(RecycleBinEntry entry) {
+    bool StillMoving(RecycleBinEntry entry) {
         if (entry.DeletedAtUtc <= time.GetUtcNow().UtcDateTime - RecycleBin.SettleTime || BinFile(entry) is not { } path
             || SameVolumeMove.Occupied(path))
             return false;
@@ -307,7 +305,7 @@ public class RecycleBinService(MakiDbContext db, IAppSettings settings, ICurrent
     }
 
     public Task<int> RetentionDaysAsync(CancellationToken ct) => RecycleBin.RetentionDaysAsync(settings, ct);
-    private void TryDelete(string path) {
+    void TryDelete(string path) {
         try { if (File.Exists(path)) File.Delete(path); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
             logger.LogDebug(ex, "Could not remove probe {Path}", path);
         }

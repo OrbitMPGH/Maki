@@ -1,8 +1,6 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor } from 'storybook/test'
-import { librarySeries, libraryTags } from '../../../.storybook/mocks/library'
-import { withWidth } from '../../../.storybook/storyHelpers'
-import type { SeriesDto } from '../../api/types'
+import { librarySeries, libraryTags } from '@sb/mocks/library'
+import { expect, wf, withWidth, type Meta, type StoryObj } from '@sb/storyHelpers'
+import type { SeriesDto } from '@/api/types'
 import type { LibraryColumn } from './libraryColumns'
 import { LibraryTableBody, LibraryTableFrame, LibraryTableHeader, LibraryTableRow } from './LibraryTable'
 
@@ -32,11 +30,11 @@ type Story = StoryObj<typeof meta>
 export const ChipOverflow: Story = {
   play: async ({ canvasElement }) => {
     const [sources, tags] = canvasElement.querySelectorAll<HTMLElement>('.library-table-row[data-series-id] .library-table-chips')
-    await waitFor(() => expect(tags.scrollWidth).toBeGreaterThan(tags.clientWidth))
+    await wf(() => expect(tags.scrollWidth).toBeGreaterThan(tags.clientWidth))
     const last = tags.lastElementChild as HTMLElement
     await expect(last.getBoundingClientRect().right).toBeGreaterThan(tags.getBoundingClientRect().right)
     tags.scrollLeft = tags.scrollWidth
-    await waitFor(() => expect(last.getBoundingClientRect().right).toBeLessThanOrEqual(tags.getBoundingClientRect().right + 1))
+    await wf(() => expect(last.getBoundingClientRect().right).toBeLessThanOrEqual(tags.getBoundingClientRect().right + 1))
     await expect(sources.dataset.tip).toBe('mangadex, comick (disabled), weebcentral, mangapill (disabled)')
     await expect(tags.dataset.tip).toBe(libraryTags.map((t) => t.label).join(', '))
     const [, lone, plain] = canvasElement.querySelectorAll<HTMLElement>('.library-table-row[data-series-id]')
@@ -44,7 +42,7 @@ export const ChipOverflow: Story = {
     await expect(q(plain, '[data-col="sources"] .library-table-chips').dataset.tip).toBe('mangadex')
   },
 }
-export const DisabledSourceLabel: Story = { play: async ({ canvas }) => { await waitFor(() => expect(canvas.getAllByText('Disabled', { exact: false })).toHaveLength(3)) } }
+export const DisabledSourceLabel: Story = { play: async ({ canvas }) => { await wf(() => expect(canvas.getAllByText('Disabled', { exact: false })).toHaveLength(3)) } }
 export const SelectedRow: Story = {
   args: { selectMode: true, selectedId: librarySeries[0].id },
   play: async ({ canvasElement }) => { await expect(getComputedStyle(q(canvasElement, '.library-table-row[data-selected]')).boxShadow).toBe('none') },
@@ -55,10 +53,10 @@ export const StickyTitle: Story = {
     const frame = q(canvasElement, '.library-table')
     const row = q(canvasElement, '.library-table-row[data-series-id]')
     const [title, added] = [q(row, '.library-table-title-cell'), q(row, '[data-col="added"]')]
-    await waitFor(() => expect(frame.scrollWidth).toBeGreaterThan(frame.clientWidth))
+    await wf(() => expect(frame.scrollWidth).toBeGreaterThan(frame.clientWidth))
     const [titleLeft, addedLeft] = [title.getBoundingClientRect().left, added.getBoundingClientRect().left]
     frame.scrollLeft = 200
-    await waitFor(() => expect(added.getBoundingClientRect().left).toBeLessThan(addedLeft - 100))
+    await wf(() => expect(added.getBoundingClientRect().left).toBeLessThan(addedLeft - 100))
     await expect(title.getBoundingClientRect().left).toBeCloseTo(titleLeft, 0)
   },
 }

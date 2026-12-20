@@ -1,7 +1,7 @@
 namespace Maki.Api.Services;
 
 public class TagService(MakiDbContext db) {
-    private static readonly string[] Palette =
+    static readonly string[] Palette =
         ["blue", "grape", "teal", "orange", "violet", "cyan", "pink", "lime", "indigo", "red"];
     public async Task<(Tag Tag, bool Created)> FindOrCreateAsync(string label, string? color, CancellationToken ct) {
         if (await db.Tags.FirstOrDefaultAsync(t => t.Label == label, ct) is { } existing) return (existing, false);
@@ -34,8 +34,8 @@ public class TagService(MakiDbContext db) {
 
     public static Task<List<string>> LabelsForSeriesAsync(MakiDbContext db, int seriesId, CancellationToken ct) =>
         db.SeriesTags.Where(st => st.SeriesId == seriesId).Join(db.Tags, st => st.TagId, t => t.Id, (_, t) => t.Label).ToListAsync(ct);
-    // Deterministic hash (string.GetHashCode is salted per process).
-    private static int ColorSlot(string label) {
+
+    static int ColorSlot(string label) {
         var sum = 0;
         foreach (var c in label.ToLowerInvariant()) sum = (sum * 31 + c) % Palette.Length;
         return sum;

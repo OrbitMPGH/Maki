@@ -1,9 +1,8 @@
 import { useState, type ComponentProps } from 'react'
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, userEvent, waitFor } from 'storybook/test'
-import { emptyApi, spreadImage } from '../../../.storybook/mocks/api'
-import { pageUrlsFor } from '../../../.storybook/mocks/entry/fixtures'
-import { calledWith, seeRole, seeText } from '../../../.storybook/storyHelpers'
+import { userEvent } from 'storybook/test'
+import { emptyApi, spreadImage } from '@sb/mocks/api'
+import { pageUrlsFor } from '@sb/mocks/entry/fixtures'
+import { calledWith, expect, fn, qCount, qHas, seeRole, seeText, wf, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { toneFilter } from './prefs'
 import PagedView from './PagedView'
 
@@ -20,8 +19,8 @@ const spreads = Array.from({ length: 6 }, (_, i) => spreadImage(77, i + 1))
 const spreadArgs = { urls: spreads, spread: [2], splitWide: 'split' as const, half: 0 as const, label: 'Chapter 7' }
 const compareKey = (type: 'keydown' | 'keyup') => window.dispatchEvent(new KeyboardEvent(type, { key: 'h' }))
 
-async function engineWorks(): Promise<boolean> { const { loadEnhanceEngine } = await import('../../lib/enhance'); const engine = await loadEnhanceEngine(); return engine.supported && !engine.broken }
-const waitEnhanced = (el: HTMLElement) => waitFor(() => { const c = el.querySelector<HTMLCanvasElement>('canvas.reader-enhanced'); expect(c?.dataset.enhanced).toBe('true'); return c! }, { timeout: ENGINE_TIMEOUT })
+async function engineWorks(): Promise<boolean> { const { loadEnhanceEngine } = await import('@/lib/enhance'); const engine = await loadEnhanceEngine(); return engine.supported && !engine.broken }
+const waitEnhanced = (el: HTMLElement) => wf(() => { const c = el.querySelector<HTMLCanvasElement>('canvas.reader-enhanced'); expect(c?.dataset.enhanced).toBe('true'); return c! }, { timeout: ENGINE_TIMEOUT })
 const softPage = `data:image/svg+xml,${encodeURIComponent(
   `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="1200"><defs><filter id="soft"><feGaussianBlur stdDeviation="3"/></filter></defs><rect width="800" height="1200" fill="#fff"/><g filter="url(#soft)" stroke="#111" stroke-width="4" fill="none">${Array.from({ length: 24 }, (_, i) => `<path d="M0 ${i * 50} L800 ${i * 50 + 300}"/>`).join('')}${Array.from({ length: 16 }, (_, i) => `<circle cx="${(i % 4) * 200 + 100}" cy="${Math.floor(i / 4) * 300 + 150}" r="70"/>`).join('')}</g></svg>`,
 )}`
@@ -55,8 +54,8 @@ export const SplitWidePageRightToLeft: Story = {
   args: spreadArgs,
   play: async ({ canvas: c, canvasElement: el }) => {
     const page = await c.findByRole('img', { name: 'Chapter 7 - page 3' })
-    await waitFor(() => expect(page).toBeVisible())
-    await waitFor(() => expect(page).toHaveClass('reader-region-image'))
+    await wf(() => expect(page).toBeVisible())
+    await wf(() => expect(page).toHaveClass('reader-region-image'))
     await expect(page.style.left).toBe('-100%')
     await expect(el.querySelector('canvas')?.width).toBe(800)
   },
@@ -79,7 +78,7 @@ export const RotatedWidePage: Story = {
 export const SplitLeavesPortraitPagesWhole: Story = {
   args: { splitWide: 'split' },
   play: async ({ canvas: c, canvasElement: el }) => {
-    await waitFor(() => expect(c.getByRole('img', { name: 'Chapter 132 - page 6' })).toHaveClass('reader-page'))
+    await wf(() => expect(c.getByRole('img', { name: 'Chapter 132 - page 6' })).toHaveClass('reader-page'))
     await expect(el.querySelector('.reader-region')).toBeNull()
   },
 }
@@ -99,7 +98,7 @@ export const CroppedDoublePage: Story = {
   play: async ({ canvas: c, canvasElement: el }) => {
     await c.findByRole('img', { name: 'Chapter 132 - page 4' })
     await c.findByRole('img', { name: 'Chapter 132 - page 5' })
-    await waitFor(() => expect(el.querySelectorAll('.reader-region')).toHaveLength(2))
+    await qCount(el, '.reader-region', 2)
   },
 }
 export const Enhanced: Story = {
@@ -108,16 +107,16 @@ export const Enhanced: Story = {
     if (!(await engineWorks())) { await seeRole(c, 'img', 'Chapter 132 - page 6'); return }
     const enhanced = await waitEnhanced(el)
     const orig = el.querySelector<HTMLImageElement>('img.reader-region-image')!
-    await waitFor(() => expect(c.getByRole('img', { name: 'Chapter 132 - page 6' })).toBe(enhanced))
-    await waitFor(() => expect(orig).not.toBeVisible())
+    await wf(() => expect(c.getByRole('img', { name: 'Chapter 132 - page 6' })).toBe(enhanced))
+    await wf(() => expect(orig).not.toBeVisible())
     await expect(enhanced.width).toBeGreaterThan(0)
     compareKey('keydown')
-    await waitFor(() => expect(orig).toBeVisible())
+    await wf(() => expect(orig).toBeVisible())
     await expect(enhanced).not.toBeVisible()
     await expect(c.getByRole('img', { name: 'Chapter 132 - page 6' })).toBe(orig)
     compareKey('keyup')
-    await waitFor(() => expect(enhanced).toBeVisible())
-    await waitFor(() => expect(orig).not.toBeVisible())
+    await wf(() => expect(enhanced).toBeVisible())
+    await wf(() => expect(orig).not.toBeVisible())
   },
 }
 export const EnhancedSplitHalf: Story = {
@@ -135,7 +134,7 @@ export const EnhanceAutoAtSourceSize: Story = {
   args: { enhance: 'auto', enhanceMethod: 'a4k-s' },
   play: async ({ canvas: c, canvasElement: el }) => {
     if (!(await engineWorks())) return
-    await waitFor(() => expect(el.querySelector('canvas.reader-enhanced')).not.toBeNull())
+    await qHas(el, 'canvas.reader-enhanced')
     await new Promise((r) => setTimeout(r, 500))
     await expect(el.querySelector<HTMLCanvasElement>('canvas.reader-enhanced')?.dataset.enhanced).toBe('false')
     await expect(c.getByRole('img', { name: 'Chapter 132 - page 6' })).toHaveClass('reader-region-image')
@@ -161,6 +160,6 @@ export const SingleToDoubleResetsScroll: Story = {
     await expect(s.scrollTop).toBeGreaterThan(0)
     await userEvent.click(c.getByRole('button', { name: 'Toggle spread' }))
     await c.findByRole('img', { name: 'Chapter 132 - page 5' })
-    await waitFor(() => expect(s.scrollTop).toBe(0))
+    await wf(() => expect(s.scrollTop).toBe(0))
   },
 }

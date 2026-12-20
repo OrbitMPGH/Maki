@@ -1,16 +1,16 @@
 namespace Maki.Sources.Common;
 
 internal static class MadaraParser {
-    private static readonly string[] LazyAttrs = ["data-src", "data-lazy-src", "data-lzl-src", "data-cfsrc", "data-manga-src"];
+    static readonly string[] LazyAttrs = ["data-src", "data-lazy-src", "data-lzl-src", "data-cfsrc", "data-manga-src"];
     public record ArchiveItem(string? PostId, string Href, string Title, string? CoverUrl);
     public record SeriesInfo(string? Title, string? CoverUrl, string? Description, string? Status);
     public record ChapterItem(string Href, string Name, string? DateText, string? VolumeRaw);
     public static IReadOnlyList<ArchiveItem> ParseArchive(IDocument doc) {
-        var items = new List<ArchiveItem>();
+        List<ArchiveItem> items = [];
         foreach (var card in doc.QuerySelectorAll("div.page-item-detail, .c-tabs-item__content, .manga__item")) {
             var link = card.QuerySelector(".post-title a");
             var href = link?.GetAttribute("href");
-            if (link is null || string.IsNullOrEmpty(href)) continue;
+            if (link is null || Empty(href)) continue;
             items.Add(
         new ArchiveItem(card.QuerySelector("[data-post-id]")?.GetAttribute("data-post-id"), href, link.TextContent.Trim(), ImageUrl(card.QuerySelector("img"))));
         }
@@ -26,21 +26,21 @@ internal static class MadaraParser {
             ?.QuerySelector("p")?.TextContent.Trim();
         string? status = null;
         foreach (var item in doc.QuerySelectorAll("div.post-content_item")) {
-            if (!string.Equals(item.QuerySelector(".summary-heading h5")?.TextContent.Trim(), "Status", StringComparison.OrdinalIgnoreCase)) continue;
+            if (!string.Equals(item.QuerySelector(".summary-heading h5")?.TextContent.Trim(), "Status", OrdinalIgnoreCase)) continue;
             status = item.QuerySelector(".summary-content")?.TextContent.Trim();
             break;
         }
         return new SeriesInfo(
-            string.IsNullOrEmpty(title) ? null : title, cover, string.IsNullOrEmpty(description) ? null : description,
-            string.IsNullOrEmpty(status) ? null : status);
+            Empty(title) ? null : title, cover, Empty(description) ? null : description,
+            Empty(status) ? null : status);
     }
 
     public static IReadOnlyList<ChapterItem> ParseChapters(IDocument doc) {
-        var chapters = new List<ChapterItem>();
-        var seen = new HashSet<IElement>();
+        List<ChapterItem> chapters = [];
+        HashSet<IElement> seen = [];
         foreach (var parent in doc.QuerySelectorAll("li.parent.has-child")) {
             var vol = parent.Children
-                .FirstOrDefault(c => c.TagName.Equals("A", StringComparison.OrdinalIgnoreCase) && c.ClassList.Contains("has-child"))
+                .FirstOrDefault(c => c.TagName.Equals("A", OrdinalIgnoreCase) && c.ClassList.Contains("has-child"))
                 ?.TextContent.Trim();
             foreach (var li in parent.QuerySelectorAll("ul.sub-chap li.wp-manga-chapter"))
                 if (seen.Add(li) && ChapterFromLi(li, vol) is { } item) chapters.Add(item);
@@ -50,28 +50,28 @@ internal static class MadaraParser {
         return chapters;
     }
 
-    private static ChapterItem? ChapterFromLi(IElement li, string? volumeRaw) {
+    static ChapterItem? ChapterFromLi(IElement li, string? volumeRaw) {
         var link = li.QuerySelector("a");
         var href = link?.GetAttribute("href");
-        if (link is null || string.IsNullOrEmpty(href)) return null;
-        var dateText = SourceHelp.Text(li.QuerySelector("span.chapter-release-date i"))
-            ?? SourceHelp.Attr(li.QuerySelector("span.chapter-release-date a[title]"), "title");
+        if (link is null || Empty(href)) return null;
+        var dateText = li.QuerySelector("span.chapter-release-date i").Text()
+            ?? li.QuerySelector("span.chapter-release-date a[title]").Attr("title");
         return new ChapterItem(href, link.TextContent.Trim(), dateText, volumeRaw);
     }
 
     public static string? ImageUrl(IElement? img) {
         if (img is null) return null;
         foreach (var attr in LazyAttrs)
-            if (SourceHelp.Attr(img, attr) is { } v) return v;
-        if (SourceHelp.Attr(img, "srcset") is { } srcset) {
+            if (img.Attr(attr) is { } v) return v;
+        if (img.Attr("srcset") is { } srcset) {
             var best = srcset.Split(',').Select(p => p.Trim().Split(' '))
-                .Where(p => p.Length > 0 && !string.IsNullOrWhiteSpace(p[0]))
+                .Where(p => p.Length > 0 && !Blank(p[0]))
                 .OrderByDescending(p => p.Length > 1 && p[1].EndsWith('w') && int.TryParse(p[1][..^1], out var w) ? w : 0)
                 .Select(p => p[0].Trim())
                 .FirstOrDefault();
-            if (!string.IsNullOrWhiteSpace(best)) return best;
+            if (!Blank(best)) return best;
         }
-        return SourceHelp.Attr(img, "src");
+        return img.Attr("src");
     }
 
     public static IReadOnlyList<IElement> ParsePages(IDocument doc) =>
@@ -82,6 +82,6 @@ internal static class MadaraParser {
         doc.QuerySelector("#manga-chapters-holder[data-id]")?.GetAttribute("data-id")
         ?? doc.QuerySelector("input.rating-post-id[value]")?.GetAttribute("value")
         ?? doc.QuerySelector("[data-post-id]")?.GetAttribute("data-post-id");
-    private static string OwnText(IElement element) =>
+    static string OwnText(IElement element) =>
         string.Concat(element.ChildNodes.Where(n => n.NodeType == NodeType.Text).Select(n => n.TextContent)).Trim();
 }

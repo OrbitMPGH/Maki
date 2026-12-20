@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, apiDelete, apiPost } from './client'
-import { useApiMutation, useApiQuery } from './queryHelpers'
+import { useApiMutation, useApiQuery, mHook, qEn } from './queryHelpers'
 import type { RecommendationItem } from './hooks'
 
 export interface AnimeResume {
@@ -29,19 +29,18 @@ export function useSeriesAnimeResume(seriesId: number, enabled = true) {
 export const useApplyAnimeResume = (seriesId: number) =>
   useApiMutation(
     (body: { markWatched: boolean; coveredTo?: number }) => apiPost<ApplyAnimeResumeResult>(`/series/${seriesId}/anime-resume/apply`, body),
-    { invalidate: [['reader-progress', seriesId], ['reader-continue', seriesId], ['chapters', seriesId, 'summary'], ['series', seriesId], ['series'], ['home'], ['anime-resume']] },
+    { invalidate: [['reader-progress', seriesId], ['reader-continue', seriesId], ['chapters', seriesId, 'summary'], ['series', seriesId], 'series', 'home', 'anime-resume'] },
   )
-export const useApplyAnimeResumeAfterAdd = () =>
-  useApiMutation(
+export const useApplyAnimeResumeAfterAdd = mHook(
     ({ seriesId, coveredTo }: { seriesId: number; coveredTo?: number }) => apiPost<ApplyAnimeResumeResult>(`/series/${seriesId}/anime-resume/apply`, { markWatched: true, coveredTo }),
-    { invalidate: [['home'], ['anime-resume']] },
+    { invalidate: ['home', 'anime-resume'] },
   )
 export const useDismissAnimeResume = (seriesId: number) =>
   useApiMutation(
     ({ undo = false }: { undo?: boolean } = {}) => (undo ? apiDelete : apiPost)<void>(`/series/${seriesId}/anime-resume/dismiss`),
-    { invalidate: [['anime-resume'], HOME_FROM_ANIME_KEY], meta: { silent: true } },
+    { invalidate: ['anime-resume', HOME_FROM_ANIME_KEY], meta: { silent: true } },
   )
-export const useHomeFromAnime = (enabled = true) => useApiQuery<HomeAnimeResumePage>(HOME_FROM_ANIME_KEY, '/home/from-anime', { enabled, staleTime: 60_000 })
+export const useHomeFromAnime = qEn<HomeAnimeResumePage>(HOME_FROM_ANIME_KEY, '/home/from-anime', {  staleTime: 60_000 })
 
 export function useDismissFromAnimeRail() {
   const qc = useQueryClient()

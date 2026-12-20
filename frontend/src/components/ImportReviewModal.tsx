@@ -1,15 +1,16 @@
+import { Muted, DefBtn } from '@/components/ui/Text'
 import { Badge, Button, Checkbox, Group, ScrollArea, SegmentedControl, Skeleton, Stack, Text, VisuallyHidden } from '@mantine/core'
-import { IconBan } from '../lib/icons'
+import { IconBan } from '@/lib/icons'
 import { useEffect, useMemo, useState } from 'react'
 import { Trans, Plural, useLingui } from '@lingui/react/macro'
 import { msg } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
-import { useImportPlan, useQueue, useSettleImport } from '../api/hooks'
-import { queueErrorMessage } from '../api/queue'
-import type { ImportDecision, ImportPlanFileDto, TorrentImportPlanDto } from '../api/types'
-import { useLabel } from '../i18n-context'
-import { formatBytes } from '../format'
-import { errorText } from '../api/errorText'
+import { useImportPlan, useQueue, useSettleImport } from '@/api/hooks'
+import { queueErrorMessage } from '@/api/queue'
+import type { ImportDecision, ImportPlanFileDto, TorrentImportPlanDto } from '@/api/types'
+import { useLabel } from '@/i18n-context'
+import { formatBytes } from '@/format'
+import { errorText } from '@/api/errorText'
 import { PendingLabel } from './ui/PendingLabel'
 import { AllNone, useRangeText } from './ChapterMapParts'
 import { MetaList } from './ui/MetaList'
@@ -85,7 +86,7 @@ export function ImportReviewModal({ queueItemId, onClose }: { queueItemId: numbe
       {isError ? (
         <>
           <ModalNote><b><Trans>Can't load this import</Trans></b>{' '} {errorText(error)}</ModalNote>
-          <ModalFooter><Button variant="default" onClick={onClose}><Trans>Close</Trans></Button><Button onClick={() => void refetch()}><Trans>Retry</Trans></Button></ModalFooter>
+          <ModalFooter><DefBtn onClick={onClose}><Trans>Close</Trans></DefBtn><Button onClick={() => void refetch()}><Trans>Retry</Trans></Button></ModalFooter>
         </>
       ) : isLoading || !plan || !map ? (
         <Stack gap="sm" aria-busy="true">
@@ -102,7 +103,7 @@ export function ImportReviewModal({ queueItemId, onClose }: { queueItemId: numbe
             <Button variant="subtle" color="var(--danger)" onClick={() => decide('Reject')} loading={settle.isPending}>
               <PendingLabel pending={<Trans>Discarding</Trans>}><Trans>Discard download</Trans></PendingLabel>
             </Button>
-            <Button variant="default" onClick={onClose}><Trans>Close</Trans></Button>
+            <DefBtn onClick={onClose}><Trans>Close</Trans></DefBtn>
           </ModalFooter>
         </>
       ) : (
@@ -172,7 +173,7 @@ function ReviewBody({ plan, map, mode, onMode, skipped, onSkip, guardMessage, on
             <Plural value={trashedCount} one="# file goes to the trash" other="# files go to the trash" />
             {', '}
             <span className="tnum">{trashedSize}</span>.{' '}
-            <Text span size="sm" c="var(--ink-3)"><Trans>You can undo this from Activity.</Trans></Text>
+            <Muted span><Trans>You can undo this from Activity.</Trans></Muted>
           </ModalNote>
         )}
         <div className="relink-groups" onMouseLeave={() => setLit(null)}>
@@ -195,7 +196,7 @@ function ReviewBody({ plan, map, mode, onMode, skipped, onSkip, guardMessage, on
           </Trans>
         }
       >
-        <Button variant="subtle" color="var(--danger)" onClick={() => onDecide('Reject')} {...pendingProps('Reject')} leftSection={<IconBan size={16} />}>
+        <Button variant="subtle" color="var(--danger)" onClick={() => onDecide('Reject')} {...pendingProps('Reject')} leftSection={<IconBan />}>
           <PendingLabel pending={<Trans>Ignoring</Trans>}><Trans>Ignore this download</Trans></PendingLabel>
         </Button>
         <Button variant="subtle" color="var(--neutral)" onClick={onClose}><Trans>Decide later</Trans></Button>
@@ -239,7 +240,7 @@ function FileRow({ file, skipped, imported, atCutoff, effects, lit, onLit, onTog
     <div className={`relink-row import-review-row ${lit ? 'is-lit' : ''}`} onMouseEnter={() => onLit(file.fileName)}>
       <Checkbox size="xs" className="import-review-tick" checked={!skipped} onChange={onToggle} aria-label={t`Import ${file.fileName}`} />
       <Text size="sm" c={imported ? 'var(--ink-hi)' : 'var(--ink-3)'} truncate fw={600} title={file.fileName} className="import-review-name">{file.label ?? file.fileName}</Text>
-      <Text size="sm" c="var(--ink-3)" className="tnum import-review-range">{range}</Text>
+      <Muted className="tnum import-review-range">{range}</Muted>
       <div className="import-review-effect">{effect}</div>
       <Text size="xs" c="var(--ink-4)" className="tnum import-review-size">{formatBytes(file.size > 0 ? file.size : null)}</Text>
     </div>

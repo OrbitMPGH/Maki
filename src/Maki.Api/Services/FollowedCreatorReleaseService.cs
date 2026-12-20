@@ -2,26 +2,25 @@ namespace Maki.Api.Services;
 
 public sealed record FollowedRelease(long MangaBakaId, CatalogueCredit Credit);
 
-// Announces new catalogue series above the instance watermark for followed creators; first run seeds silently.
 public class FollowedCreatorReleaseService(
     IServiceScopeFactory scopeFactory, IAppSettings settings, CatalogueIndexCache catalogueIndex, MangaBakaLocalStore store,
     InboxService inbox, TimeProvider time, ILogger<FollowedCreatorReleaseService> logger) {
     public const int MaxSingleNotifications = 3;
-    private const int MaxAgeYears = 1;
+    const int MaxAgeYears = 1;
     public async Task RunAsync(CancellationToken ct = default) {
         if (!await store.IsAvailableAsync(ct)) return;
         using var scope = scopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
-        var follows = (await db.UserSettings.IgnoreQueryFilters().AsNoTracking().Where(s => s.Key == SettingKeys.DiscoverFollowing)
+        var follows = (await db.UserSettings.IgnoreQueryFilters().AsNoTracking().Where(s => s.Key == DiscoverFollowing)
                 .Join(db.Users.Where(u => !u.Disabled && !u.PendingSetup), s => s.UserId, u => u.Id,
                     (s, u) => new { s.UserId, s.Value, u.MaxContentRating })
                 .ToListAsync(ct))
             .Select(f => (f.UserId, f.MaxContentRating, Spec: FollowedCreatorsSpec.Parse(f.Value)))
             .Where(f => !f.Spec.IsEmpty).ToList();
-        var stored = await settings.GetAsync(SettingKeys.DiscoverFollowingWatermark, ct);
-        var seeded = long.TryParse(stored, NumberStyles.Integer, CultureInfo.InvariantCulture, out var watermark);
+        var stored = await settings.GetAsync(DiscoverFollowingWatermark, ct);
+        var seeded = long.TryParse(stored, Integer, Inv, out var watermark);
         if (follows.Count == 0) {
-            // Advance watermark directly from dump to avoid building the catalogue index when nobody follows anyone.
+
             if (await store.GetHighestCreditedIdAsync(ct) is { } highest && (!seeded || highest > watermark))
                 await SetWatermarkAsync(highest, ct);
             return;
@@ -39,9 +38,9 @@ public class FollowedCreatorReleaseService(
         if (perUser.Count > 0) {
             var owned = (await db.Series.IgnoreQueryFilters().AsNoTracking().Where(s => s.MangaBakaId != null).Select(s => (long)s.MangaBakaId!.Value).ToListAsync(ct))
                 .ToHashSet();
-            var hiddenByUser = await db.UserSettings.IgnoreQueryFilters().AsNoTracking().Where(s => s.Key == SettingKeys.DiscoverHidden)
+            var hiddenByUser = await db.UserSettings.IgnoreQueryFilters().AsNoTracking().Where(s => s.Key == DiscoverHidden)
                 .ToDictionaryAsync(s => s.UserId, s => HiddenContentSpec.Parse(s.Value).Terms, ct);
-            var byCeiling = new Dictionary<string, Dictionary<long, MangaBakaRecommendation>>(StringComparer.Ordinal);
+            var byCeiling = new Dictionary<string, Dictionary<long, MangaBakaRecommendation>>(Ord);
             var releasedIds = perUser.SelectMany(u => u.Releases).Select(r => r.MangaBakaId).Distinct().ToList();
             var thisYear = time.GetUtcNow().Year;
             var known = await KnownAsync(db, perUser.Select(u => u.UserId).ToList(), releasedIds, ct);
@@ -49,7 +48,7 @@ public class FollowedCreatorReleaseService(
                 var allowed = ContentRating.Allowed(ceiling);
                 if (!byCeiling.TryGetValue(allowed[^1], out var hydrated)) {
                     hydrated = (await store.GetByIdsAsync(releasedIds, allowed, ct)).Where(r => long.TryParse(r.ProviderId, out _))
-                        .ToDictionary(r => long.Parse(r.ProviderId, CultureInfo.InvariantCulture));
+                        .ToDictionary(r => long.Parse(r.ProviderId, Inv));
                     byCeiling[allowed[^1]] = hydrated;
                 }
                 var hidden = new RecommendationFilters(Hidden: hiddenByUser.GetValueOrDefault(userId));
@@ -79,8 +78,8 @@ public class FollowedCreatorReleaseService(
         return found;
     }
 
-    private static async Task<HashSet<(int UserId, long MangaBakaId)>> KnownAsync(MakiDbContext db, IReadOnlyList<int> userIds, IReadOnlyList<long> ids, CancellationToken ct) {
-        var now = DateTime.UtcNow;
+    static async Task<HashSet<(int UserId, long MangaBakaId)>> KnownAsync(MakiDbContext db, IReadOnlyList<int> userIds, IReadOnlyList<long> ids, CancellationToken ct) {
+        var now = UtcNow;
         var rows = await db.RecommendationFeedback.IgnoreQueryFilters().AsNoTracking()
             .Where(
             x => userIds.Contains(x.UserId) && ids.Contains(x.ProviderId) && (x.Sentiment != RecommendationSentiment.None || x.Exposure != RecommendationExposure.None || x.Suppression == RecommendationSuppression.Hidden || (x.Suppression == RecommendationSuppression.Dismissed && x.DismissedUntilUtc > now)))
@@ -94,8 +93,7 @@ public class FollowedCreatorReleaseService(
         return known;
     }
 
-    // One retry then skip so a broken user write never stalls the watermark.
-    private async Task TryNotifyAsync(int userId, IReadOnlyList<(FollowedRelease Release, MangaBakaRecommendation Item)> releases, CancellationToken ct) {
+    async Task TryNotifyAsync(int userId, IReadOnlyList<(FollowedRelease Release, MangaBakaRecommendation Item)> releases, CancellationToken ct) {
         for (var attempt = 1; ; attempt++)
             try { await NotifyAsync(userId, releases, ct); return; } catch (Exception ex) when (ex is not OperationCanceledException) {
                 logger.LogWarning(ex, "Could not save follow notifications for user {UserId} (attempt {Attempt})", userId, attempt);
@@ -103,7 +101,7 @@ public class FollowedCreatorReleaseService(
             }
     }
 
-    private async Task NotifyAsync(int userId, IReadOnlyList<(FollowedRelease Release, MangaBakaRecommendation Item)> releases, CancellationToken ct) {
+    async Task NotifyAsync(int userId, IReadOnlyList<(FollowedRelease Release, MangaBakaRecommendation Item)> releases, CancellationToken ct) {
         if (releases.Count == 0) return;
         if (releases.Count > MaxSingleNotifications) {
             await inbox.RaiseOrThrowAsync(InboxEventType.FollowedCreatorRelease, new InboxMessage("inbox.followedReleases", new Dictionary<string, object?> { ["count"] = releases.Count }, Url: "/discover"),
@@ -112,7 +110,7 @@ public class FollowedCreatorReleaseService(
         }
         foreach (var (release, item) in releases) {
             var name = release.Credit.Name;
-            var role = release.Credit.Role is { } r ? $"&role={Uri.EscapeDataString(r)}" : string.Empty;
+            var role = release.Credit.Role is { } r ? $"&role={Uri.EscapeDataString(r)}" : "";
             await inbox.RaiseOrThrowAsync(InboxEventType.FollowedCreatorRelease, new InboxMessage(
                 "inbox.followedRelease", new Dictionary<string, object?> { ["creator"] = name, ["title"] = item.Title },
                 Url: $"/creator/{Uri.EscapeDataString(name)}?open={release.MangaBakaId}{role}"),
@@ -120,6 +118,6 @@ public class FollowedCreatorReleaseService(
         }
     }
 
-    private Task SetWatermarkAsync(long value, CancellationToken ct) =>
-        settings.SetAsync(SettingKeys.DiscoverFollowingWatermark, value.ToString(CultureInfo.InvariantCulture), ct);
+    Task SetWatermarkAsync(long value, CancellationToken ct) =>
+        settings.SetAsync(DiscoverFollowingWatermark, value.ToString(Inv), ct);
 }

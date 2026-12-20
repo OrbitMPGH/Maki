@@ -8,9 +8,9 @@ public class ChapterFile {
         f => f.SourceName != RelinkSourceName && (f.ReplacedAtUtc == null || f.ReplacedAtUtc != f.DateAdded);
     public int Id { get; set; }
     public int SeriesId { get; set; }
-    public string RelativePath { get; set; } = string.Empty;
+    public string RelativePath { get; set; } = "";
     public long Size { get; set; }
-    public string SourceName { get; set; } = string.Empty;
+    public string SourceName { get; set; } = "";
     public DateTime DateAdded { get; set; }
     public string? ReleaseHash { get; set; }
     public string? ReleaseName { get; set; }

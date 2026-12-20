@@ -5,13 +5,13 @@ public class AnimeSignalSources(ScrobbleService scrobbler, IUserSettingsStore us
         (await scrobbler.ActiveTrackersAsync(userId, ct)).OfType<IAnimeListSource>().ToList();
     public virtual async Task<IReadOnlyList<IAnimeListSource>> EnabledAsync(int userId, CancellationToken ct = default) {
         var sources = await ConnectedAsync(userId, ct);
-        var allowed = new List<IAnimeListSource>();
+        List<IAnimeListSource> allowed = [];
         foreach (var source in sources)
             if (await EnabledForAsync(userId, NameOf(source), ct)) allowed.Add(source);
         return allowed;
     }
 
     public virtual async Task<bool> EnabledForAsync(int userId, string service, CancellationToken ct = default) =>
-        await userSettings.GetAsync(userId, SettingKeys.RecommendationsAnimeSignalsSourceKey(service), ct) != "false";
+        await userSettings.GetAsync(userId, RecommendationsAnimeSignalsSourceKey(service), ct) != "false";
     public static string NameOf(IAnimeListSource source) => ((IScrobbleTracker)source).Name;
 }

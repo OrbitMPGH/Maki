@@ -8,85 +8,110 @@ public class SourceMappingControllerTests : IDisposable {
         var db = _db.NewContext();
         var registry = new SourceRegistry(sources.Length > 0 ? sources : [new FakeSource { Name = "fake" }]);
         availability ??= Sources.AllEnabled;
-        return new(new TestLocalizer(), db, registry, appSettings, availability, _queue, null!, Sync(db, registry, availability, appSettings), null!, null!, null!, new TestCurrentUser(1), NullLogger<SourceMappingController>.Instance);
+        return new(Loc, db, registry, appSettings, availability, _queue, null!, Sync(db, registry, availability, appSettings), null!, null!, null!, new TestCurrentUser(1), NullLogger<SourceMappingController>.Instance);
     }
-    private static ChapterSyncService Sync(Maki.Data.MakiDbContext db, SourceRegistry registry, SourceAvailability availability, FakeAppSettings settings) =>
+    private static ChapterSyncService Sync(MakiDbContext db, SourceRegistry registry, SourceAvailability availability, FakeAppSettings settings) =>
         new(db, registry, new DownloadQueueService(null!, TimeProvider.System, null!, NullLogger<DownloadQueueService>.Instance), availability, new SourceChapterListCache(TimeProvider.System, NullLogger<SourceChapterListCache>.Instance), settings, NullLogger<ChapterSyncService>.Instance);
     private List<int> Queued() {
         var ids = new List<int>();
         while (_queue.TryReadMatch(out var id)) { ids.Add(id); }
         return ids;
     }
-    private bool PendingOf(int seriesId) { using var db = _db.NewContext(); return db.Series.Single(s => s.Id == seriesId).SourceMatchPending; }
-    private static int QueuedCount(IActionResult result) => (int)Assert.IsType<OkObjectResult>(result).Value!.GetType().GetProperty("queued")!.GetValue(Assert.IsType<OkObjectResult>(result).Value)!;
+    private bool PendingOf(int seriesId) { return _db.Query(db => db.Series.Single(s => s.Id == seriesId).SourceMatchPending);}
+    private static int QueuedCount(IActionResult result) => (int)IsType<OkObjectResult>(result).Value!.GetType().GetProperty("queued")!.GetValue(IsType<OkObjectResult>(result).Value)!;
     [Fact] public async Task A_source_publishing_no_enabled_language_ranks_after_every_ranked_one() {
-        var seriesId = _db.SeedSeries("Hajime no Ippo"); var appSettings = new FakeAppSettings().Set(Core.Configuration.SettingKeys.SourcePriorityOrder, "senmanga,english");
+        var seriesId = _db.SeedSeries("Hajime no Ippo");
+        var appSettings = new FakeAppSettings().Set(Core.Configuration.SettingKeys.SourcePriorityOrder, "senmanga,english");
         var controller = BuildController(appSettings, null, new FakeSource { Name = "senmanga", SupportedLanguages = ["ja"] }, new FakeSource { Name = "english" });
-        var result = await controller.Create(new(seriesId, "senmanga", "sid", "https://senmanga.test/s"), default); var mapping = Assert.IsType<SourceMapping>(Assert.IsType<OkObjectResult>(result).Value); Assert.Equal(2, mapping.Priority);
+        var result = await controller.Create(new(seriesId, "senmanga", "sid", "https://senmanga.test/s"), default);
+        var mapping = Ok<SourceMapping>(result);
+        Equal(2, mapping.Priority);
     }
     [Fact] public async Task A_mapping_stores_the_registry_casing_so_a_second_casing_is_a_duplicate() {
         var seriesId = _db.SeedSeries("Berserk");
         var controller = BuildController(null, new FakeSource { Name = "MangaDex" });
-        var first = await controller.Create(new(seriesId, "mangadex", "sid", "https://md.test/s"), default); var second = await controller.Create(new(seriesId, "MANGADEX", "sid", "https://md.test/s"), default);
-        var mapping = Assert.IsType<SourceMapping>(Assert.IsType<OkObjectResult>(first).Value); Assert.Equal("MangaDex", mapping.SourceName); Assert.IsType<ConflictObjectResult>(second);
+        var first = await controller.Create(new(seriesId, "mangadex", "sid", "https://md.test/s"), default);
+        var second = await controller.Create(new(seriesId, "MANGADEX", "sid", "https://md.test/s"), default);
+        var mapping = Ok<SourceMapping>(first);
+        Equal("MangaDex", mapping.SourceName);
+        IsType<ConflictObjectResult>(second);
     }
     [Fact] public async Task A_mapping_can_be_linked_with_no_source_url() {
         var seriesId = _db.SeedSeries("Berserk");
         var controller = BuildController(null, new FakeSource { Name = "MangaDex" });
-        var result = await controller.Create(new(seriesId, "MangaDex", "sid", Url: null), default); var mapping = Assert.IsType<SourceMapping>(Assert.IsType<OkObjectResult>(result).Value); Assert.Equal(string.Empty, mapping.Url);
+        var result = await controller.Create(new(seriesId, "MangaDex", "sid", Url: null), default);
+        var mapping = Ok<SourceMapping>(result);
+        Equal(string.Empty, mapping.Url);
     }
     [Fact] public async Task Linking_a_source_by_hand_lists_its_chapters_and_no_other_sources() {
         var seriesId = _db.SeedSeries("Berserk", mappings: Mapping("linked", 1));
         var linked = new FakeSource { Name = "linked" };
         var chapters = new FakeSource { Name = "added" };
         var added = new FakeSource { Name = "added", OnListChapters = _ => [chapters.Chapter(1), chapters.Chapter(2)] };
-        var result = await BuildController(null, linked, added).Create(new(seriesId, "added", "sid", "https://added.test/s"), default); var mapping = Assert.IsType<SourceMapping>(Assert.IsType<OkObjectResult>(result).Value);
-        Assert.NotNull(mapping.ChapterSnapshotAt); Assert.Equal(1, added.ListCalls); Assert.Equal(0, linked.ListCalls);
+        var result = await BuildController(null, linked, added).Create(new(seriesId, "added", "sid", "https://added.test/s"), default);
+        var mapping = Ok<SourceMapping>(result);
+        NotNull(mapping.ChapterSnapshotAt);
+        Equal(1, added.ListCalls);
+        Equal(0, linked.ListCalls);
         using var db = _db.NewContext();
-        Assert.Equal(2, db.Chapters.Count(c => c.SeriesId == seriesId));
+        Equal(2, db.Chapters.Count(c => c.SeriesId == seriesId));
     }
     [Fact] public async Task A_failed_listing_still_keeps_the_hand_made_link() {
         var seriesId = _db.SeedSeries("Berserk");
         var added = new FakeSource { Name = "added", OnListChapters = _ => throw new HttpRequestException("down") };
-        var result = await BuildController(null, added).Create(new(seriesId, "added", "sid", "https://added.test/s"), default); Assert.IsType<OkObjectResult>(result);
+        IsType<OkObjectResult>(await BuildController(null, added).Create(new(seriesId, "added", "sid", "https://added.test/s"), default));
         using var db = _db.NewContext();
-        Assert.Single(db.SourceMappings, m => m.SeriesId == seriesId);
+        Single(db.SourceMappings, m => m.SeriesId == seriesId);
     }
-    [Fact] public async Task A_mapping_for_a_series_the_caller_cannot_see_is_not_found() { var result = await BuildController().Create(new(424242, "fake", "sid", "https://fake.test/s"), default); Assert.IsType<NotFoundResult>(result); }
+    [Fact] public async Task A_mapping_for_a_series_the_caller_cannot_see_is_not_found() { var result = await BuildController().Create(new(424242, "fake", "sid", "https://fake.test/s"), default); NotFoundRes(result); }
     [Fact] public async Task Flags_the_series_and_hands_it_to_the_worker() {
-        var first = _db.SeedSeries("Hajime no Ippo"); var second = _db.SeedSeries("Berserk"); var result = await BuildController().AutoMatch(new([first, second]), default); Assert.Equal(2, QueuedCount(result));
-        Assert.Equal([first, second], Queued()); Assert.True(PendingOf(first)); Assert.True(PendingOf(second));
+        var first = _db.SeedSeries("Hajime no Ippo");
+        var second = _db.SeedSeries("Berserk");
+        Equal(2, QueuedCount(await BuildController().AutoMatch(new([first, second]), default)));
+        Equal([first, second], Queued());
+        True(PendingOf(first));
+        True(PendingOf(second));
     }
-    [Fact] public async Task Series_already_matching_is_not_queued_again() { var seriesId = _db.SeedSeries("Hajime no Ippo", configure: s => s.SourceMatchPending = true); var result = await BuildController().AutoMatch(new([seriesId]), default); Assert.Equal(0, QueuedCount(result)); Assert.Empty(Queued()); }
-    [Fact] public async Task Duplicate_ids_in_one_request_queue_once() { var seriesId = _db.SeedSeries("Hajime no Ippo"); var result = await BuildController().AutoMatch(new([seriesId, seriesId]), default); Assert.Equal(1, QueuedCount(result)); Assert.Equal([seriesId], Queued()); }
-    [Fact] public async Task Unknown_ids_are_ignored_rather_than_failing_the_batch() { var seriesId = _db.SeedSeries("Hajime no Ippo"); var result = await BuildController().AutoMatch(new([seriesId, 9999]), default); Assert.Equal(1, QueuedCount(result)); Assert.Equal([seriesId], Queued()); }
-    [Fact] public async Task Empty_request_is_rejected() { var result = await BuildController().AutoMatch(new([]), default); Assert.IsType<BadRequestObjectResult>(result); Assert.Empty(Queued()); }
+    [Fact] public async Task Series_already_matching_is_not_queued_again() { var seriesId = _db.SeedSeries("Hajime no Ippo", configure: s => s.SourceMatchPending = true); var result = await BuildController().AutoMatch(new([seriesId]), default); Equal(0, QueuedCount(result)); Empty(Queued()); }
+    [Fact] public async Task Duplicate_ids_in_one_request_queue_once() { var seriesId = _db.SeedSeries("Hajime no Ippo"); var result = await BuildController().AutoMatch(new([seriesId, seriesId]), default); Equal(1, QueuedCount(result)); Equal([seriesId], Queued()); }
+    [Fact] public async Task Unknown_ids_are_ignored_rather_than_failing_the_batch() { var seriesId = _db.SeedSeries("Hajime no Ippo"); var result = await BuildController().AutoMatch(new([seriesId, 9999]), default); Equal(1, QueuedCount(result)); Equal([seriesId], Queued()); }
+    [Fact] public async Task Empty_request_is_rejected() { var result = await BuildController().AutoMatch(new([]), default); BadReq(result); Empty(Queued()); }
     [Fact] public async Task Changing_language_filter_invalidates_the_chapter_snapshot() {
-        var seriesId = _db.SeedSeries(mappings: Mapping("fake", 1)); SourceMapping mapping;
-        using (var db = _db.NewContext()) { mapping = db.SourceMappings.Single(m => m.SeriesId == seriesId); mapping.ChapterSnapshotAt = DateTime.UtcNow; db.SaveChanges(); }
-        mapping.LanguageFilter = "ja"; await BuildController().Update(mapping.Id, mapping, default);
+        var seriesId = _db.SeedSeries(mappings: Mapping("fake", 1));
+        SourceMapping mapping = null!;
+        _db.Do(db =>
+{
+mapping = db.SourceMappings.Single(m => m.SeriesId == seriesId); mapping.ChapterSnapshotAt = DateTime.UtcNow;
+});
+        mapping.LanguageFilter = "ja";
+        await BuildController().Update(mapping.Id, mapping, default);
         using var check = _db.NewContext();
-        Assert.Null(check.SourceMappings.Single(m => m.Id == mapping.Id).ChapterSnapshotAt);
+        Null(check.SourceMappings.Single(m => m.Id == mapping.Id).ChapterSnapshotAt);
     }
     [Fact] public async Task Deleting_files_during_cleanup_requires_delete_series_permission() {
-        var controller = new SourceMappingController(new TestLocalizer(), _db.NewContext(), new SourceRegistry([new FakeSource { Name = "fake" }]), new FakeAppSettings(), Sources.AllEnabled, _queue, null!, null!, null!, null!, null!, new TestCurrentUser(1, permissions: Maki.Core.Security.MakiPermission.ManageSources), NullLogger<SourceMappingController>.Instance);
-        var result = await controller.RemoveWithCleanup(123, new SourceMappingController.RemoveMappingRequest(DeleteFiles: true), default); Assert.IsType<ForbidResult>(result);
+        var controller = new SourceMappingController(Loc, _db.NewContext(), new SourceRegistry([new FakeSource { Name = "fake" }]), new FakeAppSettings(), Sources.AllEnabled, _queue, null!, null!, null!, null!, null!, new TestCurrentUser(1, permissions: MakiPermission.ManageSources), NullLogger<SourceMappingController>.Instance);
+        IsType<ForbidResult>(await controller.RemoveWithCleanup(123, new SourceMappingController.RemoveMappingRequest(DeleteFiles: true), default));
     }
     [Fact] public async Task Source_manager_can_refresh_cleanup_snapshots() {
         var seriesId = _db.SeedSeries(mappings: Mapping("fake", 1));
         var fake = new FakeSource { Name = "fake" };
         var source = new FakeSource { Name = "fake", OnListChapters = _ => [fake.Chapter(1, title: "Chapter one")] };
-        var registry = new SourceRegistry([source]); var availability = Sources.AllEnabled; var settings = new FakeAppSettings();
+        var registry = new SourceRegistry([source]);
+        var availability = Sources.AllEnabled;
+        var settings = new FakeAppSettings();
         using var db = _db.NewContext();
         var sync = new ChapterSyncService(db, registry, new DownloadQueueService(null!, TimeProvider.System, null!, NullLogger<DownloadQueueService>.Instance), availability, new SourceChapterListCache(TimeProvider.System, NullLogger<SourceChapterListCache>.Instance), settings, NullLogger<ChapterSyncService>.Instance);
-        var controller = new SourceMappingController(new TestLocalizer(), db, registry, settings, availability, _queue, null!, sync, null!, null!, null!, new TestCurrentUser(1, permissions: Maki.Core.Security.MakiPermission.ManageSources), NullLogger<SourceMappingController>.Instance);
-        var result = await controller.RefreshSnapshots(new SourceMappingController.RefreshSnapshotsRequest(seriesId, ExcludeMappingId: -1), default); Assert.IsType<OkObjectResult>(result);
-        Assert.NotNull(db.SourceMappings.Single(m => m.SeriesId == seriesId).ChapterSnapshotAt); Assert.Single(db.ChapterSourceLinks);
+        var controller = new SourceMappingController(Loc, db, registry, settings, availability, _queue, null!, sync, null!, null!, null!, new TestCurrentUser(1, permissions: MakiPermission.ManageSources), NullLogger<SourceMappingController>.Instance);
+        IsType<OkObjectResult>(await controller.RefreshSnapshots(new SourceMappingController.RefreshSnapshotsRequest(seriesId, ExcludeMappingId: -1), default));
+        NotNull(db.SourceMappings.Single(m => m.SeriesId == seriesId).ChapterSnapshotAt);
+        Single(db.ChapterSourceLinks);
     }
     [Fact] public async Task Cleanup_snapshot_refresh_only_calls_missing_remaining_sources() {
         var seriesId = _db.SeedSeries(mappings: [Mapping("target", 1), Mapping("ready", 2), Mapping("missing", 3)]);
         using var db = _db.NewContext();
-        var mappings = db.SourceMappings.Where(m => m.SeriesId == seriesId).ToList(); var target = mappings.Single(m => m.SourceName == "target"); mappings.Single(m => m.SourceName == "ready").ChapterSnapshotAt = DateTime.UtcNow;
+        var mappings = db.SourceMappings.Where(m => m.SeriesId == seriesId).ToList();
+        var target = mappings.Single(m => m.SourceName == "target");
+        mappings.Single(m => m.SourceName == "ready").ChapterSnapshotAt = DateTime.UtcNow;
         await db.SaveChangesAsync();
         var targetSource = new FakeSource { Name = "target" };
         var readySource = new FakeSource { Name = "ready" };
@@ -94,12 +119,17 @@ public class SourceMappingControllerTests : IDisposable {
             Name = "missing",
             OnListChapters = _ => [new FakeSource { Name = "missing" }.Chapter(1)]
         };
-        var registry = new SourceRegistry([targetSource, readySource, missingSource]); var availability = Sources.AllEnabled; var settings = new FakeAppSettings();
+        var registry = new SourceRegistry([targetSource, readySource, missingSource]);
+        var availability = Sources.AllEnabled;
+        var settings = new FakeAppSettings();
         var sync = new ChapterSyncService(db, registry, new DownloadQueueService(null!, TimeProvider.System, null!, NullLogger<DownloadQueueService>.Instance), availability, new SourceChapterListCache(TimeProvider.System, NullLogger<SourceChapterListCache>.Instance), settings, NullLogger<ChapterSyncService>.Instance);
-        var controller = new SourceMappingController(new TestLocalizer(), db, registry, settings, availability, _queue, null!, sync, null!, null!, null!, new TestCurrentUser(1, permissions: Maki.Core.Security.MakiPermission.ManageSources), NullLogger<SourceMappingController>.Instance);
-        var result = await controller.RefreshSnapshots(new SourceMappingController.RefreshSnapshotsRequest(seriesId, target.Id), default); Assert.IsType<OkObjectResult>(result); Assert.Equal(0, targetSource.ListCalls);
-        Assert.Equal(0, readySource.ListCalls); Assert.Equal(1, missingSource.ListCalls); Assert.Null(db.SourceMappings.Single(m => m.Id == target.Id).ChapterSnapshotAt);
-        Assert.NotNull(db.SourceMappings.Single(m => m.SourceName == "missing").ChapterSnapshotAt);
+        var controller = new SourceMappingController(Loc, db, registry, settings, availability, _queue, null!, sync, null!, null!, null!, new TestCurrentUser(1, permissions: MakiPermission.ManageSources), NullLogger<SourceMappingController>.Instance);
+        IsType<OkObjectResult>(await controller.RefreshSnapshots(new SourceMappingController.RefreshSnapshotsRequest(seriesId, target.Id), default));
+        Equal(0, targetSource.ListCalls);
+        Equal(0, readySource.ListCalls);
+        Equal(1, missingSource.ListCalls);
+        Null(db.SourceMappings.Single(m => m.Id == target.Id).ChapterSnapshotAt);
+        NotNull(db.SourceMappings.Single(m => m.SourceName == "missing").ChapterSnapshotAt);
     }
     private static SourceMapping Mapping(string name, int priority) => new() {
         SourceName = name,
@@ -107,24 +137,26 @@ public class SourceMappingControllerTests : IDisposable {
         Url = $"https://{name}.test/s",
         Priority = priority
     };
-    private Dictionary<string, int> PrioritiesOf(int seriesId) { using var db = _db.NewContext(); return db.SourceMappings.Where(m => m.SeriesId == seriesId).ToDictionary(m => m.SourceName, m => m.Priority); }
+    private Dictionary<string, int> PrioritiesOf(int seriesId) { return _db.Query(db => db.SourceMappings.Where(m => m.SeriesId == seriesId).ToDictionary(m => m.SourceName, m => m.Priority));}
     [Fact] public async Task Reorder_renumbers_the_series_sources_from_one() {
-        var seriesId = _db.SeedSeries("Hajime no Ippo", mappings: [Mapping("a", 1), Mapping("b", 2), Mapping("c", 3)]); var ids = PrioritiesOf(seriesId).Count == 3 ? IdsOf(seriesId) : [];
-        var result = await BuildController().Reorder(new(seriesId, [ids["c"], ids["a"], ids["b"]]), default); Assert.IsType<OkObjectResult>(result);
-        Assert.Equal(new Dictionary<string, int> { ["c"] = 1, ["a"] = 2, ["b"] = 3 }, PrioritiesOf(seriesId));
+        var seriesId = _db.SeedSeries("Hajime no Ippo", mappings: [Mapping("a", 1), Mapping("b", 2), Mapping("c", 3)]);
+        var ids = PrioritiesOf(seriesId).Count == 3 ? IdsOf(seriesId) : [];
+        IsType<OkObjectResult>(await BuildController().Reorder(new(seriesId, [ids["c"], ids["a"], ids["b"]]), default));
+        Equal(new Dictionary<string, int> { ["c"] = 1, ["a"] = 2, ["b"] = 3 }, PrioritiesOf(seriesId));
     }
     [Fact] public async Task Reorder_refuses_a_mapping_from_another_series() {
-        var mine = _db.SeedSeries("Hajime no Ippo", mappings: [Mapping("a", 1), Mapping("b", 2)]); var theirs = _db.SeedSeries("Berserk", mappings: [Mapping("a", 1)]);
-        var result = await BuildController().Reorder(new(mine, [IdsOf(mine)["a"], IdsOf(theirs)["a"]]), default); Assert.IsType<BadRequestObjectResult>(result);
-        Assert.Equal(new Dictionary<string, int> { ["a"] = 1, ["b"] = 2 }, PrioritiesOf(mine));
+        var mine = _db.SeedSeries("Hajime no Ippo", mappings: [Mapping("a", 1), Mapping("b", 2)]);
+        var theirs = _db.SeedSeries("Berserk", mappings: [Mapping("a", 1)]);
+        BadReq(await BuildController().Reorder(new(mine, [IdsOf(mine)["a"], IdsOf(theirs)["a"]]), default));
+        Equal(new Dictionary<string, int> { ["a"] = 1, ["b"] = 2 }, PrioritiesOf(mine));
     }
-    [Fact] public async Task Reorder_of_an_empty_list_is_rejected() { var seriesId = _db.SeedSeries("Hajime no Ippo", mappings: Mapping("a", 1)); Assert.IsType<BadRequestObjectResult>(await BuildController().Reorder(new(seriesId, []), default)); }
-    [Fact] public async Task Compare_needs_two_live_sources() { var seriesId = _db.SeedSeries("Hajime no Ippo", mappings: Mapping("fake", 1)); Assert.IsType<BadRequestObjectResult>(await BuildController().StartCompare(new(seriesId), default)); }
+    [Fact] public async Task Reorder_of_an_empty_list_is_rejected() { var seriesId = _db.SeedSeries("Hajime no Ippo", mappings: Mapping("a", 1)); BadReq(await BuildController().Reorder(new(seriesId, []), default)); }
+    [Fact] public async Task Compare_needs_two_live_sources() { var seriesId = _db.SeedSeries("Hajime no Ippo", mappings: Mapping("fake", 1)); BadReq(await BuildController().StartCompare(new(seriesId), default)); }
     [Fact] public async Task Compare_ignores_a_globally_switched_off_source() {
         var seriesId = _db.SeedSeries("Hajime no Ippo", mappings: [Mapping("fake", 1), Mapping("other", 2)]);
         var controller = BuildController(Sources.Disabled("other"), new FakeSource { Name = "fake" }, new FakeSource { Name = "other" });
-        Assert.IsType<BadRequestObjectResult>(await controller.StartCompare(new(seriesId), default));
+        BadReq(await controller.StartCompare(new(seriesId), default));
     }
-    [Fact] public async Task Compare_on_an_unknown_series_is_a_404() { Assert.IsType<NotFoundResult>(await BuildController().StartCompare(new(9999), default)); }
-    private Dictionary<string, int> IdsOf(int seriesId) { using var db = _db.NewContext(); return db.SourceMappings.Where(m => m.SeriesId == seriesId).ToDictionary(m => m.SourceName, m => m.Id); }
+    [Fact] public async Task Compare_on_an_unknown_series_is_a_404() { NotFoundRes(await BuildController().StartCompare(new(9999), default)); }
+    private Dictionary<string, int> IdsOf(int seriesId) { return _db.Query(db => db.SourceMappings.Where(m => m.SeriesId == seriesId).ToDictionary(m => m.SourceName, m => m.Id));}
 }

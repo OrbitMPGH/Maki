@@ -1,6 +1,6 @@
 import type { CSSProperties, ReactNode } from 'react'
 import { ActionIcon } from '@mantine/core'
-import { IconAlertOctagon, IconAlertTriangle, IconCheck, IconDeviceTv, IconInfoCircle, IconX, type Icon } from '../../lib/icons'
+import { IconAlertOctagon, IconAlertTriangle, IconCheck, IconDeviceTv, IconInfoCircle, IconX, type Icon } from '@/lib/icons'
 
 export type CalloutTone = 'info' | 'warn' | 'danger' | 'ok' | 'neutral' | 'brand' | 'anime'
 const CALLOUT_ICONS: Record<CalloutTone, Icon> = {
@@ -20,7 +20,7 @@ export function Callout({ tone = 'warn', icon, title, actions, role, className, 
       <CalloutIcon size={16} className="callout-icon" aria-hidden />
       <div className="callout-body"> {title && <div className="callout-title">{title}</div>} {children} </div>
       {actions && <div className="callout-actions">{actions}</div>}
-      {closeLabel && onClose && (<ActionIcon variant="subtle" color="var(--ink-3)" size="sm" aria-label={closeLabel} onClick={onClose}> <IconX size={16} /> </ActionIcon>)}
+      {closeLabel && onClose && (<ActionIcon variant="subtle" color="var(--ink-3)" size="sm" aria-label={closeLabel} onClick={onClose}> <IconX /> </ActionIcon>)}
     </div>
   )
 }

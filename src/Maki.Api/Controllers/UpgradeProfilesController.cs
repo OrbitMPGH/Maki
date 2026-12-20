@@ -1,7 +1,7 @@
 namespace Maki.Api.Controllers;
 
 [ApiController, Route("api/v1/upgrade-profiles")]
-public class UpgradeProfilesController(ILocalizer localizer, MakiDbContext db) : ControllerBase {
+public class UpgradeProfilesController(ILocalizer localizer, MakiDbContext db) : MakiControllerBase(localizer) {
     public const int MaxNameLength = 60;
     public const int MaxMeasuredWeight = 50;
     public const int MaxDescriptionLength = 300;
@@ -12,8 +12,8 @@ public class UpgradeProfilesController(ILocalizer localizer, MakiDbContext db) :
         return Ok(profiles.Select(p => UpgradeProfileDto.From(p, counts.GetValueOrDefault(p.Id))));
     }
 
-    [Authorize(Policy = Policies.Admin), HttpPost]
-    public async Task<IActionResult> Create([FromBody] UpgradeProfileWriteDto request, CancellationToken ct) {
+    [AdminOnly, HttpPost]
+    public async Task<IActionResult> Create(UpgradeProfileWriteDto request, CancellationToken ct) {
         var profile = new UpgradeProfile();
         if (await ApplyAsync(profile, request, null, ct) is { } invalid) return invalid;
         db.UpgradeProfiles.Add(profile);
@@ -21,8 +21,8 @@ public class UpgradeProfilesController(ILocalizer localizer, MakiDbContext db) :
         return StatusCode(StatusCodes.Status201Created, UpgradeProfileDto.From(profile, 0));
     }
 
-    [Authorize(Policy = Policies.Admin), HttpPut("{id:int}")]
-    public async Task<IActionResult> Update(int id, [FromBody] UpgradeProfileWriteDto request, CancellationToken ct) {
+    [AdminOnly, HttpPut("{id:int}")]
+    public async Task<IActionResult> Update(int id, UpgradeProfileWriteDto request, CancellationToken ct) {
         var profile = await db.UpgradeProfiles.FirstOrDefaultAsync(p => p.Id == id, ct);
         if (profile is null) return NotFound();
         if (await ApplyAsync(profile, request, id, ct) is { } invalid) return invalid;
@@ -32,54 +32,54 @@ public class UpgradeProfilesController(ILocalizer localizer, MakiDbContext db) :
         return Ok(UpgradeProfileDto.From(profile, counts.GetValueOrDefault(id)));
     }
 
-    [Authorize(Policy = Policies.Admin), HttpDelete("{id:int}")]
+    [AdminOnly, HttpDelete("{id:int}")]
     public async Task<IActionResult> Delete(int id, CancellationToken ct) {
         var profile = await db.UpgradeProfiles.FirstOrDefaultAsync(p => p.Id == id, ct);
         if (profile is null) return NotFound();
-        var defaultId = UpgradeEvaluationService.ParseId(await db.AppConfig.Where(c => c.Key == SettingKeys.UpgradesDefaultProfileId).Select(c => c.Value)
+        var defaultId = UpgradeEvaluationService.ParseId(await db.AppConfig.Where(c => c.Key == UpgradesDefaultProfileId).Select(c => c.Value)
             .FirstOrDefaultAsync(ct));
         if (defaultId == id || await db.Series.IgnoreQueryFilters().AnyAsync(s => s.UpgradeProfileId == id, ct))
-            return this.Conflict(localizer, "error.upgrades.profileInUse", new { name = profile.Name });
+            return ConflictMsg("error.upgrades.profileInUse", new { name = profile.Name });
         db.UpgradeProfiles.Remove(profile);
         await db.SaveChangesAsync(ct);
         return NoContent();
     }
 
-    private async Task<IActionResult?> ApplyAsync(UpgradeProfile profile, UpgradeProfileWriteDto request, int? id, CancellationToken ct) {
+    async Task<IActionResult?> ApplyAsync(UpgradeProfile profile, UpgradeProfileWriteDto request, int? id, CancellationToken ct) {
         var name = request.Name?.Trim();
-        if (string.IsNullOrEmpty(name)) return this.Fail(localizer, "error.upgrades.nameRequired");
+        if (Empty(name)) return Fail("error.upgrades.nameRequired");
         if (name.Length > MaxNameLength)
-            return this.Fail(localizer, "error.upgrades.nameTooLong", new { maxLength = MaxNameLength });
-        var description = string.IsNullOrWhiteSpace(request.Description) ? null : request.Description.Trim();
+            return Fail("error.upgrades.nameTooLong", new { maxLength = MaxNameLength });
+        var description = Blank(request.Description) ? null : request.Description.Trim();
         if (description?.Length > MaxDescriptionLength)
-            return this.Fail(localizer, "error.upgrades.descriptionTooLong", new { maxLength = MaxDescriptionLength });
-        var tiers = new List<ProfileTier>();
+            return Fail("error.upgrades.descriptionTooLong", new { maxLength = MaxDescriptionLength });
+        List<ProfileTier> tiers = [];
         foreach (var tier in request.Tiers ?? []) {
             if (!QualityNames.TryParseTier(tier.Tier, out var parsed))
-                return this.Fail(localizer, "error.upgrades.unknownTier", new { tier = tier.Tier });
+                return Fail("error.upgrades.unknownTier", new { tier = tier.Tier });
             tiers.Add(new ProfileTier(parsed, tier.Allowed, tier.Grouped));
         }
         if (!QualityNames.TryParseTier(request.Cutoff, out var cutoff))
-            return this.Fail(localizer, "error.upgrades.unknownTier", new { tier = request.Cutoff });
+            return Fail("error.upgrades.unknownTier", new { tier = request.Cutoff });
         var candidate = new UpgradeProfile { Tiers = tiers };
         UpgradeProfileDefaults.Normalise(candidate);
-        if (!QualityScorer.Allows(candidate, cutoff)) return this.Fail(localizer, "error.upgrades.cutoffNotAllowed");
-        if (request.MinScoreDelta < 0) return this.Fail(localizer, "error.upgrades.minScoreDeltaRange");
-        if (request.MaxTierScoreDrop < 0) return this.Fail(localizer, "error.upgrades.maxTierScoreDropRange");
-        if (request.UpgradeUntilScore < 0) return this.Fail(localizer, "error.upgrades.upgradeUntilScoreRange");
+        if (!QualityScorer.Allows(candidate, cutoff)) return Fail("error.upgrades.cutoffNotAllowed");
+        if (request.MinScoreDelta < 0) return Fail("error.upgrades.minScoreDeltaRange");
+        if (request.MaxTierScoreDrop < 0) return Fail("error.upgrades.maxTierScoreDropRange");
+        if (request.UpgradeUntilScore < 0) return Fail("error.upgrades.upgradeUntilScoreRange");
         if (request.PageTolerancePercent is < 0 or > 100)
-            return this.Fail(localizer, "error.upgrades.pageToleranceRange", new { min = 0, max = 100 });
+            return Fail("error.upgrades.pageToleranceRange", new { min = 0, max = 100 });
         if (request.ResolutionWeight is < 0 or > MaxMeasuredWeight || request.CompressionWeight is < 0 or > MaxMeasuredWeight)
-            return this.Fail(localizer, "error.upgrades.measuredWeightRange", new { min = 0, max = MaxMeasuredWeight });
+            return Fail("error.upgrades.measuredWeightRange", new { min = 0, max = MaxMeasuredWeight });
         var scores = (request.FormatScores ?? []).Where(s => s.Score != 0).DistinctBy(s => s.FormatId)
             .Select(s => new FormatScore(s.FormatId, s.Score))
             .ToList();
         var formatIds = scores.Select(s => s.FormatId).ToList();
         var known = await db.QualityFormats.Where(f => formatIds.Contains(f.Id)).Select(f => f.Id).ToListAsync(ct);
         var missing = formatIds.Except(known).ToList();
-        if (missing.Count > 0) return this.Fail(localizer, "error.upgrades.formatNotFound", new { formatId = missing[0] });
+        if (missing.Count > 0) return Fail("error.upgrades.formatNotFound", new { formatId = missing[0] });
         if (await db.UpgradeProfiles.AnyAsync(p => p.Id != id && p.Name == name, ct))
-            return this.Conflict(localizer, "error.upgrades.profileNameTaken", new { name });
+            return ConflictMsg("error.upgrades.profileNameTaken", new { name });
         profile.Name = name;
         profile.Description = description;
         profile.Tiers = candidate.Tiers;
@@ -96,7 +96,7 @@ public class UpgradeProfilesController(ILocalizer localizer, MakiDbContext db) :
         return null;
     }
 
-    private async Task<Dictionary<int, int>> SeriesCountsAsync(CancellationToken ct) =>
+    async Task<Dictionary<int, int>> SeriesCountsAsync(CancellationToken ct) =>
         await db.Series.IgnoreQueryFilters().Where(s => s.UpgradeProfileId != null).GroupBy(s => s.UpgradeProfileId!.Value)
             .Select(g => new { g.Key, Count = g.Count() })
             .ToDictionaryAsync(g => g.Key, g => g.Count, ct);

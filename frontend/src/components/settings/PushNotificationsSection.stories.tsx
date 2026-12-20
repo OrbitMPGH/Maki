@@ -1,7 +1,6 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { getJson } from '../../../.storybook/mocks/api'
-import { settingsMsw } from '../../../.storybook/mocks/settings'
-import { noRole, rolePlay, seeRole, withMaxWidth } from '../../../.storybook/storyHelpers'
+import { getJson } from '@sb/mocks/api'
+import { settingsMsw } from '@sb/mocks/settings'
+import { noRole, rolePlay, seeRole, withMaxWidth, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { PushNotificationsSection } from './PushNotificationsSection'
 
 const meta = { component: PushNotificationsSection, tags: ['ai-generated'], parameters: { layout: 'padded', msw: settingsMsw() }, decorators: [withMaxWidth(760)] } satisfies Meta<typeof PushNotificationsSection>

@@ -8,19 +8,18 @@ public static class CloudflareChallengeDetection {
         try {
             var title = await page.GetTitleAsync();
             var content = await page.GetContentAsync();
-            if (blockedTitleContains.Any(s => title.Contains(s, StringComparison.OrdinalIgnoreCase))
-                || blockedContentContains.Any(s => content.Contains(s, StringComparison.OrdinalIgnoreCase)))
+            if (blockedTitleContains.Any(s => title.Contains(s, OrdinalIgnoreCase))
+                || blockedContentContains.Any(s => content.Contains(s, OrdinalIgnoreCase)))
                 return PageVerdict.Blocked;
             return IsChallenge(title, content) ? PageVerdict.Challenge : PageVerdict.Unknown;
         } catch (PuppeteerException) { return PageVerdict.Unknown; }
     }
 
-    // Not "challenge-platform": Cloudflare injects that path into healthy pages.
     internal static bool IsChallenge(string title, string content) =>
-        title.Contains("Just a moment", StringComparison.OrdinalIgnoreCase)
-        || content.Contains("cf-challenge", StringComparison.OrdinalIgnoreCase)
-        || content.Contains("cf-chl", StringComparison.OrdinalIgnoreCase)
-        || content.Contains("__cf_chl", StringComparison.OrdinalIgnoreCase);
+        title.Contains("Just a moment", OrdinalIgnoreCase)
+        || content.Contains("cf-challenge", OrdinalIgnoreCase)
+        || content.Contains("cf-chl", OrdinalIgnoreCase)
+        || content.Contains("__cf_chl", OrdinalIgnoreCase);
     public static async Task<string> GetContentHtmlAsync(this IHtmlFetcher fetcher, string url, CancellationToken ct) {
         var html = await fetcher.GetHtmlAsync(url, ct);
         return ChallengeAwareFetcher.LooksLikeChallenge(html)

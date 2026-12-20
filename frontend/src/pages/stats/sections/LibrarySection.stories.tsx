@@ -1,9 +1,7 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect } from 'storybook/test'
 import '@mantine/charts/styles.css'
-import { getFail, getHang, getJson } from '../../../../.storybook/mocks/api'
-import { libraryFor, libraryGrowthHandler, libraryHandler, sectionProps } from '../../../../.storybook/mocks/insights'
-import { noText, seeRole, seeText, textPlay } from '../../../../.storybook/storyHelpers'
+import { getFail, getHang, getJson } from '@sb/mocks/api'
+import { libraryFor, libraryGrowthHandler, libraryHandler, sectionProps } from '@sb/mocks/insights'
+import { mswStory, expect, noText, seeRole, seeText, textPlay, type Meta, type StoryObj } from '@sb/storyHelpers'
 import LibrarySection from './LibrarySection'
 
 const lib = (patch: Partial<ReturnType<typeof libraryFor>>, play: Story['play']): Story => ({ parameters: { msw: [getJson('/stats/library', () => ({ ...libraryFor('rich'), ...patch }))] }, play })
@@ -21,7 +19,7 @@ export const EmptyLibrary: Story = {
   },
 }
 export const TwelveMonths: Story = { args: { range: { from: '2025-10-20', to: '2026-10-19' }, previous: { from: '2024-10-20', to: '2025-10-19' }, preset: '12m', windowLabel: 'the last 12 months' } }
-export const Loading: Story = { parameters: { msw: [getHang('/stats/library')] } }
+export const Loading = mswStory([getHang('/stats/library')])
 export const LoadFailed: Story = {
   parameters: { msw: [getFail('/stats/library', 500)] }, play: async ({ canvas }) => { await seeText(canvas, "Couldn't load library stats"); await seeRole(canvas, 'button', 'Retry') },
 }

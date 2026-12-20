@@ -6,33 +6,33 @@ internal sealed class UpscaleCheckEngines : IDisposable {
     internal const string OvCpuPinned = "ovcpu-pin";
     internal const string Gpu = "gpu";
     internal static readonly string[] EngineNames = [Ort, OvCpu, OvCpuPinned, Gpu];
-    private static readonly TimeSpan MaxChildTimeout = TimeSpan.FromMinutes(20);
-    private static readonly TimeSpan ParentReserve = TimeSpan.FromSeconds(20);
-    private static readonly TimeSpan ChildReserve = TimeSpan.FromSeconds(15);
-    private static readonly TimeSpan MinChildTime = TimeSpan.FromSeconds(30);
+    static readonly TimeSpan MaxChildTimeout = Mins(20);
+    static readonly TimeSpan ParentReserve = Secs(20);
+    static readonly TimeSpan ChildReserve = Secs(15);
+    static readonly TimeSpan MinChildTime = Secs(30);
     internal const long MaxPageBytes = 48L * 1024 * 1024;
     internal const long MaxPagesBytes = 256L * 1024 * 1024;
-    private readonly CheckArgs _args;
-    private readonly TextWriter _output;
-    private readonly Func<string, string?> _environment;
-    private readonly CheckHooks _hooks;
-    private readonly ILoggerFactory _loggers;
-    private readonly ILogger _logger;
-    private readonly UpscaleCheck.CheckHttpClients? _ownHttp;
-    private readonly IHttpClientFactory _http;
-    private readonly string _configDir;
-    private readonly AppPaths _paths;
-    private readonly UpscaleCheck.CheckSettings _settings;
-    private readonly UpscaleModelCatalog _catalog = new();
-    private readonly UpscaleModelStore _store;
-    private readonly OpenVinoRuntime _openVino;
-    private readonly List<IDisposable> _owned = [];
-    private readonly CancellationToken _stop;
-    private readonly DateTimeOffset _deadline;
-    private GpuRuntime? _gpuRuntime;
-    private UpscaleProbe? _probe;
-    private GpuSide? _gpu;
-    private sealed class GpuSide(UpscaleGpuDevice device, string identity, Func<GpuWorker> start) {
+    readonly CheckArgs _args;
+    readonly TextWriter _output;
+    readonly Func<string, string?> _environment;
+    readonly CheckHooks _hooks;
+    readonly ILoggerFactory _loggers;
+    readonly ILogger _logger;
+    readonly UpscaleCheck.CheckHttpClients? _ownHttp;
+    readonly IHttpClientFactory _http;
+    readonly string _configDir;
+    readonly AppPaths _paths;
+    readonly UpscaleCheck.CheckSettings _settings;
+    readonly UpscaleModelCatalog _catalog = new();
+    readonly UpscaleModelStore _store;
+    readonly OpenVinoRuntime _openVino;
+    readonly List<IDisposable> _owned = [];
+    readonly CancellationToken _stop;
+    readonly DateTimeOffset _deadline;
+    GpuRuntime? _gpuRuntime;
+    UpscaleProbe? _probe;
+    GpuSide? _gpu;
+    class GpuSide(UpscaleGpuDevice device, string identity, Func<GpuWorker> start) {
         public UpscaleGpuDevice Device { get; } = device;
         public string Identity { get; } = identity;
         public GpuWorker? Worker { get; private set; }
@@ -57,17 +57,17 @@ internal sealed class UpscaleCheckEngines : IDisposable {
         _ownHttp = http is null ? new UpscaleCheck.CheckHttpClients() : null;
         _http = http ?? _ownHttp!;
         _paths = new AppPaths(_configDir);
-        _settings = new UpscaleCheck.CheckSettings().Set(SettingKeys.UpscalingEnabled, "true")
-            .Set(SettingKeys.UpscalingThreads, Threads.ToString(CultureInfo.InvariantCulture))
-            .Set(SettingKeys.UpscalingModels, string.Join(',', _catalog.All.Select(m => m.Id.Value)));
+        _settings = new UpscaleCheck.CheckSettings().Set(UpscalingEnabled, "true")
+            .Set(UpscalingThreads, Threads.ToString(Inv))
+            .Set(UpscalingModels, string.Join(',', _catalog.All.Select(m => m.Id.Value)));
         _store = new UpscaleModelStore(_http, _paths, _settings, _catalog, _loggers.CreateLogger<UpscaleModelStore>(),
             Path.Combine(AppContext.BaseDirectory, UpscaleModelStore.BundledFolder));
         _openVino = new OpenVinoRuntime(_loggers.CreateLogger<OpenVinoRuntime>());
     }
 
-    private int Threads => _args.Threads ?? UpscaleOptions.DefaultThreads;
-    private string Mode => _args.Mode;
-    private void Emit(object value) => UpscaleCheck.Emit(_output, value);
+    int Threads => _args.Threads ?? UpscaleOptions.DefaultThreads;
+    string Mode => _args.Mode;
+    void Emit(object value) => UpscaleCheck.Emit(_output, value);
     public void Dispose() {
         _gpu?.Stop();
         foreach (var owned in Enumerable.Reverse(_owned)) owned.Dispose();
@@ -78,7 +78,6 @@ internal sealed class UpscaleCheckEngines : IDisposable {
         _loggers.Dispose();
     }
 
-    // ---- runtime-offline and runtime-update ----
     public async Task<int> RuntimeOfflineAsync() {
         var root = Path.Combine(_configDir, "offline-check", GpuRuntime.FolderName);
         if (_args.Prepare) {
@@ -104,7 +103,7 @@ internal sealed class UpscaleCheckEngines : IDisposable {
                 var resolved = runtime.Resolve();
                 installed = runtime.LastOutcome == GpuRuntime.OutcomeInstalled && runtime.LastReport is { Offline: true } && resolved is not null;
                 Emit(
-                    new { mode = Mode, step = "install-offline", ok = installed, outcome = runtime.LastOutcome, problem = runtime.LastFailure?.Reason, detail = runtime.LastFailure?.Detail, fromOfflineFolder = runtime.LastReport?.Offline, version = runtime.LastReport?.Version, bytesOnDisk = runtime.LastReport?.Bytes, seconds = Math.Round(clock.Elapsed.TotalSeconds, 1), resolved = resolved?.Identity, });
+                    new { mode = Mode, step = "install-offline", ok = installed, outcome = runtime.LastOutcome, problem = runtime.LastFailure?.Reason, detail = runtime.LastFailure?.Detail, fromOfflineFolder = runtime.LastReport?.Offline, version = runtime.LastReport?.Version, bytesOnDisk = runtime.LastReport?.Bytes, seconds = Round(clock.Elapsed.TotalSeconds, 1), resolved = resolved?.Identity, });
             }
             DeleteFolder(Path.GetDirectoryName(empty)!);
             bool failedToCpu;
@@ -123,7 +122,7 @@ internal sealed class UpscaleCheckEngines : IDisposable {
         }
     }
 
-    private EngineChoice? ChooseWithout(GpuRuntime runtime) {
+    EngineChoice? ChooseWithout(GpuRuntime runtime) {
         var info = _catalog.Get(UpscaleModelId.Maki2x);
         var state = new UpscaleEngineState(Path.Combine(_configDir, "offline-empty", UpscaleEngineState.FileName), () => _openVino.Identity,
             static () => CpuTopology.Current.Signature, _logger);
@@ -151,7 +150,7 @@ internal sealed class UpscaleCheckEngines : IDisposable {
         try {
             CopyFolder(main.VersionFolder(version), Path.Combine(root, "intel", older));
             File.WriteAllText(Path.Combine(root, "intel", "state.json"),
-                JsonSerializer.Serialize(new { current = older, rejected = Array.Empty<string>(), retired = Array.Empty<string>() }));
+                JsonSerializer.Serialize(new { current = older, rejected = Array.Empty<object>(), retired = Array.Empty<object>() }));
             using var runtime = new GpuRuntime(root, _http, _loggers.CreateLogger<GpuRuntime>(), null);
             var planted = runtime.Resolve();
             var ok = planted?.Identity == $"intel:{older}";
@@ -183,8 +182,8 @@ internal sealed class UpscaleCheckEngines : IDisposable {
             var after = await RunOnWorkerAsync(promotedGpu, info);
             ok &= after == latest;
             promotedGpu.Stop();
-            var deadline = DateTime.UtcNow.AddSeconds(10);
-            while (Directory.Exists(runtime.VersionFolder(older)) && DateTime.UtcNow < deadline) await Task.Delay(200);
+            var deadline = UtcNow.AddSeconds(10);
+            while (Directory.Exists(runtime.VersionFolder(older)) && UtcNow < deadline) await Task.Delay(200);
             var gone = !Directory.Exists(runtime.VersionFolder(older));
             ok &= gone;
             Emit(new { mode = Mode, step = "worker-after", ok = after == latest && gone, runtime = after, oldFolderDeleted = gone });
@@ -196,13 +195,13 @@ internal sealed class UpscaleCheckEngines : IDisposable {
         }
     }
 
-    private async Task<string?> RunOnWorkerAsync(GpuSide gpu, UpscaleModelInfo info) {
+    async Task<string?> RunOnWorkerAsync(GpuSide gpu, UpscaleModelInfo info) {
         using var upscaler = Upscaler(Gpu);
         await upscaler.UpscaleAsync(UpscaleSamplePage.Create(), info.Id, CancellationToken.None);
         return gpu.Worker?.Runtime;
     }
 
-    private static void CopyFolder(string from, string to) {
+    static void CopyFolder(string from, string to) {
         Directory.CreateDirectory(to);
         foreach (var entry in new DirectoryInfo(from).EnumerateFileSystemInfos()) {
             var target = Path.Combine(to, entry.Name);
@@ -212,11 +211,10 @@ internal sealed class UpscaleCheckEngines : IDisposable {
         }
     }
 
-    private static void DeleteFolder(string folder) {
+    static void DeleteFolder(string folder) {
         try { if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
-    // ---- devices ----
     public async Task<int> DevicesAsync() {
         Emit(new { mode = Mode, step = "process", ids = ProcessIds() });
         var gpus = IntelGpuDevices.Find();
@@ -230,23 +228,23 @@ internal sealed class UpscaleCheckEngines : IDisposable {
         var devices = result.Output?.Devices ?? [];
         var openable = UpscaleGpu.Openable(devices, gpus);
         Emit(
-        new { mode = Mode, step = "devices", ok = result.Passed, reason = result.Reason, detail = result.Detail, openVino = result.Output?.OpenVino, runtime = runtime.Identity, devices = devices.Select(d => new { d.Id, d.Name, d.Type, d.Pci, sysfsGuess = gpus.FirstOrDefault(g => string.Equals(g.PciAddress, d.Pci, StringComparison.OrdinalIgnoreCase)) is { } g ? g.Integrated ? UpscaleGpuDevice.Integrated : UpscaleGpuDevice.Discrete : null, openable = openable.Contains(d)}), automatic = UpscaleGpu.Pick(openable, UpscaleOptions.Auto)?.Name});
+        new { mode = Mode, step = "devices", ok = result.Passed, reason = result.Reason, detail = result.Detail, openVino = result.Output?.OpenVino, runtime = runtime.Identity, devices = devices.Select(d => new { d.Id, d.Name, d.Type, d.Pci, sysfsGuess = gpus.FirstOrDefault(g => EqI(g.PciAddress, d.Pci)) is { } g ? g.Integrated ? UpscaleGpuDevice.Integrated : UpscaleGpuDevice.Discrete : null, openable = openable.Contains(d)}), automatic = UpscaleGpu.Pick(openable, UpscaleOptions.Auto)?.Name});
         return result.Passed ? 0 : 1;
     }
 
-    private UpscaleProbeRequest DevicesRequest(int expected) =>
+    UpscaleProbeRequest DevicesRequest(int expected) =>
         new(UpscaleOptions.OpenVinoEngine, "", "", 1, Kind: UpscaleProbeRequest.DevicesKind, OpenVinoFolder: _openVino.Folder,
             ExpectedGpus: expected);
-    private static IReadOnlyDictionary<string, string>? ProcessIds() {
+    static IReadOnlyDictionary<string, string>? ProcessIds() {
         try {
             return File.ReadLines("/proc/self/status").Select(line => line.Split(':', 2))
                 .Where(parts => parts.Length == 2 && parts[0] is "Uid" or "Gid" or "Groups")
-                .ToDictionary(parts => parts[0], parts => string.Join(' ', parts[1].Split((char[])['\t', ' '], StringSplitOptions.RemoveEmptyEntries)));
+                .ToDictionary(parts => parts[0], parts => string.Join(' ', parts[1].Split((char[])['\t', ' '], RemoveEmptyEntries)));
         } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
     }
 
-    private UpscaleProbe Probe() => _probe ??= new UpscaleProbe(_loggers.CreateLogger<UpscaleProbe>());
-    private GpuRuntimeResolved? Runtime() {
+    UpscaleProbe Probe() => _probe ??= new UpscaleProbe(_loggers.CreateLogger<UpscaleProbe>());
+    GpuRuntimeResolved? Runtime() {
         if (!_openVino.Available) {
             Emit(new { mode = Mode, step = "gpu", ok = false, detail = $"OpenVINO is not beside the app in {_openVino.Folder}." });
             return null;
@@ -258,8 +256,8 @@ internal sealed class UpscaleCheckEngines : IDisposable {
         return null;
     }
 
-    private enum GpuState { Ready, None, Failed }
-    private async Task<(GpuSide? Side, GpuState State)> GpuAsync() {
+    enum GpuState { Ready, None, Failed }
+    async Task<(GpuSide? Side, GpuState State)> GpuAsync() {
         if (_gpu is not null) return (_gpu, GpuState.Ready);
         if (_hooks.GpuDevice is { } fake) {
             _gpu = new GpuSide(fake, "", () => new GpuWorker("check", _hooks.GpuLaunch!, _logger));
@@ -274,7 +272,7 @@ internal sealed class UpscaleCheckEngines : IDisposable {
         return (_gpu, _gpu is null ? GpuState.Failed : GpuState.Ready);
     }
 
-    private async Task<GpuSide?> OpenGpuAsync(GpuRuntime runtime) {
+    async Task<GpuSide?> OpenGpuAsync(GpuRuntime runtime) {
         if (_hooks.GpuDevice is { } fake)
             return _gpu = new GpuSide(fake, "", () => new GpuWorker("check", _hooks.GpuLaunch!, _logger));
         var gpus = IntelGpuDevices.Find();
@@ -292,7 +290,7 @@ internal sealed class UpscaleCheckEngines : IDisposable {
             new GpuWorkerLaunch(UpscaleOptions.OpenVinoEngine, _openVino.Folder, runtime.ResolveAndUse), _logger));
     }
 
-    private async Task<bool> GpuProbeAsync(UpscaleModelInfo info, string path) {
+    async Task<bool> GpuProbeAsync(UpscaleModelInfo info, string path) {
         if (_hooks.GpuDevice is not null || _gpu is null) return _gpu is not null;
         var result = await Probe().RunAsync(
             new UpscaleProbeRequest(
@@ -304,8 +302,7 @@ internal sealed class UpscaleCheckEngines : IDisposable {
         return result.Passed;
     }
 
-    // ---- engines, models and pages ----
-    private OnnxPageUpscaler Upscaler(string engine, bool gpuPlan = false) {
+    OnnxPageUpscaler Upscaler(string engine, bool gpuPlan = false) {
         var upscaler = new OnnxPageUpscaler(_catalog, _store, _settings, _loggers.CreateLogger<OnnxPageUpscaler>());
         switch (engine) {
             case Ort:
@@ -324,8 +321,8 @@ internal sealed class UpscaleCheckEngines : IDisposable {
         return upscaler;
     }
 
-    private IReadOnlyList<UpscaleModelId> Models(params UpscaleModelId[] fallback) => _args.Models ?? fallback;
-    private async Task<string?> ModelPathAsync(UpscaleModelId id) {
+    IReadOnlyList<UpscaleModelId> Models(params UpscaleModelId[] fallback) => _args.Models ?? fallback;
+    async Task<string?> ModelPathAsync(UpscaleModelId id) {
         if (!_store.IsReady(id))
             try { await _store.DownloadAsync(id); } catch (Exception ex) { _logger.LogInformation(ex, "Could not download {Model}", id); }
         if (_store.IsReady(id)) return _store.PathOf(id);
@@ -333,16 +330,16 @@ internal sealed class UpscaleCheckEngines : IDisposable {
         return null;
     }
 
-    private static readonly string[] ImageExtensions = [".jpg", ".jpeg", ".png", ".webp", ".avif", ".gif", ".bmp", ".jxl"];
-    private static bool IsImage(string name) => ImageExtensions.Contains(Path.GetExtension(name).ToLowerInvariant());
-    private static bool IsArchive(string name) => Path.GetExtension(name).ToLowerInvariant() is ".cbz" or ".zip";
-    private List<(string Name, byte[] Bytes)> Pages() {
+    static readonly string[] ImageExtensions = [".jpg", ".jpeg", ".png", ".webp", ".avif", ".gif", ".bmp", ".jxl"];
+    static bool IsImage(string name) => ImageExtensions.Contains(Path.GetExtension(name).ToLowerInvariant());
+    static bool IsArchive(string name) => Path.GetExtension(name).ToLowerInvariant() is ".cbz" or ".zip";
+    List<(string Name, byte[] Bytes)> Pages() {
         var pages = ReadPages();
         if (pages.Count == 0) pages.Add(("sample", UpscaleSamplePage.Create()));
         return pages;
     }
 
-    private List<(string Name, byte[] Bytes)> ReadPages() {
+    List<(string Name, byte[] Bytes)> ReadPages() {
         var pages = new List<(string Name, byte[] Bytes)>();
         if (_args.Pages is not { } path) return pages;
         long total = 0;
@@ -357,7 +354,7 @@ internal sealed class UpscaleCheckEngines : IDisposable {
                 break;
             }
             byte[]? bytes;
-            using (var stream = open()) bytes = ReadAtMost(stream, Math.Min(MaxPageBytes, MaxPagesBytes - total));
+            using (var stream = open()) bytes = ReadAtMost(stream, Min(MaxPageBytes, MaxPagesBytes - total));
             if (bytes is null) {
                 Emit(new { mode = Mode, step = "page-skipped", page = name, detail = "Longer than its size says, past the byte budget." });
                 continue;
@@ -379,22 +376,22 @@ internal sealed class UpscaleCheckEngines : IDisposable {
         return pages;
     }
 
-    private static IEnumerable<(string Name, long Length, Func<Stream> Open)> PageSources(string path) {
+    static IEnumerable<(string Name, long Length, Func<Stream> Open)> PageSources(string path) {
         IEnumerable<string> files = File.Exists(path)
             ? [path]
             : Directory.Exists(path)
-                ? Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal)
+                ? Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories).Order(Ord)
                 : [];
         foreach (var file in files)
             if (IsImage(file)) yield return (Path.GetFileName(file), new FileInfo(file).Length, () => File.OpenRead(file));
             else if (IsArchive(file)) {
                 using var zip = ZipFile.OpenRead(file);
-                foreach (var entry in zip.Entries.Where(e => IsImage(e.FullName)).OrderBy(e => e.FullName, StringComparer.Ordinal))
+                foreach (var entry in zip.Entries.Where(e => IsImage(e.FullName)).OrderBy(e => e.FullName, Ord))
                     yield return ($"{Path.GetFileName(file)}/{entry.FullName}", entry.Length, entry.Open);
             }
     }
 
-    private static byte[]? ReadAtMost(Stream stream, long limit) {
+    static byte[]? ReadAtMost(Stream stream, long limit) {
         using var copy = new MemoryStream();
         var buffer = new byte[81920];
         int read;
@@ -405,11 +402,10 @@ internal sealed class UpscaleCheckEngines : IDisposable {
         return copy.ToArray();
     }
 
-    // ---- compare ----
     public async Task<int> CompareAsync() {
         var (gpu, state) = await GpuAsync();
         if (gpu is null) return state == GpuState.None ? 0 : 1;
-        // Real pages stay encoded and are decoded one at a time, so only one source raster is held.
+
         var real = ReadPages();
         var synthetic = _hooks.SyntheticPages ?? CachedSyntheticPages.Value;
         IEnumerable<(string Name, Raster? Source)> Sources() {
@@ -422,8 +418,8 @@ internal sealed class UpscaleCheckEngines : IDisposable {
                 yield return (name, source);
         }
         var models = Models(UpscaleModelId.Maki2x, UpscaleModelId.SpanS, UpscaleModelId.RealEsrganAv3);
-        var ran = new List<string>();
-        var notLoaded = new List<string>();
+        List<string> ran = [];
+        List<string> notLoaded = [];
         var worst = 0;
         var stopped = false;
         foreach (var id in models) {
@@ -453,7 +449,7 @@ internal sealed class UpscaleCheckEngines : IDisposable {
                 var max = diffs.Max();
                 var at = Array.IndexOf(diffs, max);
                 var shape = $"{tiles[0].ContextWidth}x{tiles[0].ContextHeight}";
-                worst = Math.Max(worst, max);
+                worst = Max(worst, max);
                 Emit(
         new { mode = Mode, step = "page", model = id.Value, page = name, width = source.Width, height = source.Height, shape, tiles = tiles.Count, maxDifference = max, worstTile = at, tilesOver2 = diffs.Count(d => d > 2)});
                 if (max > UpscaleProbe.GpuLevels) {
@@ -478,12 +474,12 @@ internal sealed class UpscaleCheckEngines : IDisposable {
         for (var y = tile.Y * scale; y < (tile.Y + tile.Height) * scale; y++) {
             var start = y * rowBytes + tile.X * scale * a.Bands;
             var end = start + tile.Width * scale * a.Bands;
-            for (var i = start; i < end; i++) max = Math.Max(max, Math.Abs(a.Pixels[i] - b.Pixels[i]));
+            for (var i = start; i < end; i++) max = Max(max, Abs(a.Pixels[i] - b.Pixels[i]));
         }
         return max;
     }
 
-    private static readonly Lazy<IReadOnlyList<(string Name, Raster Source)>> CachedSyntheticPages =
+    static readonly Lazy<IReadOnlyList<(string Name, Raster Source)>> CachedSyntheticPages =
         new(() => SyntheticPages().ToList());
     internal static IEnumerable<(string Name, Raster Source)> SyntheticPages() {
         foreach (var (w, h) in new[] { (1, 1), (3, 300), (255, 257), (256, 256), (257, 255), (300, 513), (784, 1145) })
@@ -497,17 +493,16 @@ internal sealed class UpscaleCheckEngines : IDisposable {
         yield return ("white-one-line", Synthetic(600, 800, (x, y) => x == 300 ? new Rgba(0, 0, 0) : new Rgba(255, 255, 255)));
     }
 
-    private static Raster Synthetic(int width, int height, Func<int, int, Rgba> pixel) {
+    static Raster Synthetic(int width, int height, Func<int, int, Rgba> pixel) {
         var raster = new Raster(width, height, bands: 3);
         for (var y = 0; y < height; y++)
         for (var x = 0; x < width; x++) raster[x, y] = pixel(x, y);
         return raster;
     }
 
-    // ---- bench and lifecycle: a child per engine and model ----
     public Task<int> BenchAsync() => _args.Engine is { } engine ? BenchChildAsync(engine) : ParentAsync(rounds: _args.Rounds, reverse: true);
     public Task<int> LifecycleAsync() => _args.Engine is { } engine ? LifecycleChildAsync(engine) : ParentAsync(rounds: 1, reverse: false);
-    private List<string> Engines() {
+    List<string> Engines() {
         var engines = new List<string> { Ort };
         if (_openVino.Available) {
             engines.Add(OvCpu);
@@ -519,15 +514,15 @@ internal sealed class UpscaleCheckEngines : IDisposable {
         return engines;
     }
 
-    private async Task<int> ParentAsync(int rounds, bool reverse) {
+    async Task<int> ParentAsync(int rounds, bool reverse) {
         var engines = Engines();
         var models = Models(UpscaleModelId.Maki2x);
-        var order = new List<string>();
+        List<string> order = [];
         for (var round = 0; round < rounds; round++) {
             order.AddRange(engines);
             if (reverse) order.AddRange(Enumerable.Reverse(engines));
         }
-        var summaries = new List<JsonObject>();
+        List<JsonObject> summaries = [];
         var failed = 0;
         foreach (var id in models)
             foreach (var engine in order) {
@@ -548,24 +543,23 @@ internal sealed class UpscaleCheckEngines : IDisposable {
                     var tiles = Mean(runs, "tilesSeconds");
                     var page = Mean(runs, "pageSeconds");
                     Emit(
-        new { mode = Mode, step = "result", model = model.Key, engine, runs = runs.Count, tilesSeconds = Math.Round(tiles, 4), pageSeconds = Math.Round(page, 4), tilesSpeedup = baseline is null ? (double?)null : Math.Round(Mean(baseline, "tilesSeconds") / tiles, 2), pageSpeedup = baseline is null ? (double?)null : Math.Round(Mean(baseline, "pageSeconds") / page, 2), peakRssMb = runs.Max(r => r["memory"]?["peakRssMb"]?.GetValue<double>() ?? 0), workerPeakRssMb = runs.Max(r => r["worker"]?["peakRssBytes"]?.GetValue<long>() / 1048576.0) is { } worker ? Math.Round(worker, 1) : (double?)null});
+        new { mode = Mode, step = "result", model = model.Key, engine, runs = runs.Count, tilesSeconds = Round(tiles, 4), pageSeconds = Round(page, 4), tilesSpeedup = baseline is null ? (double?)null : Round(Mean(baseline, "tilesSeconds") / tiles, 2), pageSpeedup = baseline is null ? (double?)null : Round(Mean(baseline, "pageSeconds") / page, 2), peakRssMb = runs.Max(r => r["memory"]?["peakRssMb"]?.GetValue<double>() ?? 0), workerPeakRssMb = runs.Max(r => r["worker"]?["peakRssBytes"]?.GetValue<long>() / 1048576.0) is { } worker ? Round(worker, 1) : (double?)null});
                 }
             }
         EmitContainerPeak();
         return failed == 0 ? 0 : 1;
     }
 
-    private void EmitContainerPeak() {
+    void EmitContainerPeak() {
         if (CheckMemory.ContainerPeakMb() is { } peak)
             Emit(new { mode = Mode, step = "container", memoryPeakMb = peak,
                 detail = "memory.peak: the container's high-water mark since it started, every process in it." });
     }
 
-    private async Task<(int Code, List<JsonObject> Lines)> RunChildAsync(string engine, UpscaleModelId model) {
+    async Task<(int Code, List<JsonObject> Lines)> RunChildAsync(string engine, UpscaleModelId model) {
         var command = _hooks.ChildCommand ?? UpscaleProbe.DefaultCommand(Environment.ProcessPath, Assembly.GetEntryAssembly()?.Location)
             ?? throw new InvalidOperationException("This process cannot start a child.");
-        // The child gets what is left before the deadline less the parent's reserve, and stops itself a little before
-        // that, so one slow engine can neither run past the deadline nor lose its summary to the kill.
+
         var left = _deadline - DateTimeOffset.UtcNow - ParentReserve;
         if (left < MinChildTime) {
             Emit(new { mode = Mode, step = "child", engine, model = model.Value, ok = false,
@@ -577,15 +571,15 @@ internal sealed class UpscaleCheckEngines : IDisposable {
         var start = new ProcessStartInfo(command.Executable) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
         var arguments = new List<string>(command.Prefix) {
             UpscaleCheck.Argument, Mode, "--engine", engine, "--config-dir", _configDir, "--models", model.Value, "--threads",
-            Threads.ToString(CultureInfo.InvariantCulture), "--max-pages", _args.MaxPages.ToString(CultureInfo.InvariantCulture),
-            "--deadline", childDeadline.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture)};
+            Threads.ToString(Inv), "--max-pages", _args.MaxPages.ToString(Inv),
+            "--deadline", childDeadline.ToUnixTimeSeconds().ToString(Inv)};
         if (_args.Pages is { } pages) arguments.AddRange(["--pages", pages]);
-        if (_args.Count > 0) arguments.AddRange(["--count", _args.Count.ToString(CultureInfo.InvariantCulture)]);
+        if (_args.Count > 0) arguments.AddRange(["--count", _args.Count.ToString(Inv)]);
         foreach (var argument in arguments) start.ArgumentList.Add(argument);
         using var child = Process.Start(start) ?? throw new InvalidOperationException("The child did not start.");
         UpscaleProbe.PreferForOom(child);
         var errors = child.StandardError.ReadToEndAsync();
-        var lines = new List<JsonObject>();
+        List<JsonObject> lines = [];
         using var kill = new CancellationTokenSource(timeout);
         try {
             while (await child.StandardOutput.ReadLineAsync(kill.Token) is { } line) {
@@ -600,11 +594,11 @@ internal sealed class UpscaleCheckEngines : IDisposable {
             Emit(new { mode = Mode, step = "child", engine, model = model.Value, ok = false, detail = $"Killed after {(int)timeout.TotalSeconds} s." });
         }
         var stderr = await errors;
-        if (child.ExitCode != 0 && stderr.Length > 0) await Console.Error.WriteAsync(stderr[^Math.Min(stderr.Length, 4000)..]);
+        if (child.ExitCode != 0 && stderr.Length > 0) await Console.Error.WriteAsync(stderr[^Min(stderr.Length, 4000)..]);
         return (child.ExitCode, lines);
     }
 
-    private async Task<(bool Ok, string? Path)> PrepareEngineAsync(string engine, UpscaleModelId id) {
+    async Task<(bool Ok, string? Path)> PrepareEngineAsync(string engine, UpscaleModelId id) {
         if (engine is OvCpu or OvCpuPinned && (!_openVino.Available || !UpscaleEngines.SuitsOpenVino(id))) {
             Emit(new { mode = Mode, step = "summary-skipped", engine, model = id.Value, detail = "OpenVINO is missing or does not run this model." });
             return (false, null);
@@ -617,7 +611,7 @@ internal sealed class UpscaleCheckEngines : IDisposable {
         return (true, path);
     }
 
-    private async Task<int> BenchChildAsync(string engine) {
+    async Task<int> BenchChildAsync(string engine) {
         var failed = false;
         var pages = Pages();
         foreach (var id in Models(UpscaleModelId.Maki2x)) {
@@ -636,7 +630,7 @@ internal sealed class UpscaleCheckEngines : IDisposable {
             var stopped = false;
             try {
                 var first = await upscaler.UpscaleAsync(pages[0].Bytes, id, _stop);
-                Emit(new { mode = Mode, step = "warmup", engine, model = id.Value, seconds = Math.Round(clock.Elapsed.TotalSeconds, 3), outcome = first.Outcome.ToString() });
+                Emit(new { mode = Mode, step = "warmup", engine, model = id.Value, seconds = Round(clock.Elapsed.TotalSeconds, 3), outcome = first.Outcome.ToString() });
                 foreach (var (name, bytes) in pages) {
                     _stop.ThrowIfCancellationRequested();
                     counts[0] = counts[1] = 0;
@@ -653,7 +647,7 @@ internal sealed class UpscaleCheckEngines : IDisposable {
                     if (result.Outcome != UpscaleOutcome.Ready) failed = true;
                     runs.Add((decode, tiles, finish));
                     Emit(
-        new { mode = Mode, step = "page", engine, model = id.Value, page = name, width = decoded?.Width, height = decoded?.Height, outcome = result.Outcome.ToString(), reason = result.Reason, format = result.Extension, decodeSeconds = Math.Round(decode, 4), tilesSeconds = Math.Round(tiles, 4), finishSeconds = Math.Round(finish, 4), pageSeconds = Math.Round(decode + tiles + finish, 4), tiles = counts[0], skipped = counts[1]});
+        new { mode = Mode, step = "page", engine, model = id.Value, page = name, width = decoded?.Width, height = decoded?.Height, outcome = result.Outcome.ToString(), reason = result.Reason, format = result.Extension, decodeSeconds = Round(decode, 4), tilesSeconds = Round(tiles, 4), finishSeconds = Round(finish, 4), pageSeconds = Round(decode + tiles + finish, 4), tiles = counts[0], skipped = counts[1]});
                 }
             } catch (OperationCanceledException) when (_stop.IsCancellationRequested) {
                 stopped = true;
@@ -671,13 +665,13 @@ internal sealed class UpscaleCheckEngines : IDisposable {
         return failed ? 1 : 0;
     }
 
-    private static UpscaleEngineKind EngineKind(string engine) => engine switch {
+    static UpscaleEngineKind EngineKind(string engine) => engine switch {
         OvCpu or OvCpuPinned => UpscaleEngineKind.OpenVinoCpu,
         Gpu => UpscaleEngineKind.OpenVinoGpu,
         _ => UpscaleEngineKind.OnnxCpu,
     };
-    private static string? Shape(TileModel? model) => model?.CompiledShape is { } shape ? $"{shape.Width}x{shape.Height}" : null;
-    private async Task<int> LifecycleChildAsync(string engine) {
+    static string? Shape(TileModel? model) => model?.CompiledShape is { } shape ? $"{shape.Width}x{shape.Height}" : null;
+    async Task<int> LifecycleChildAsync(string engine) {
         var failed = false;
         var pages = Pages();
         var burst = _args.Count > 0 ? _args.Count : 8;
@@ -699,7 +693,7 @@ internal sealed class UpscaleCheckEngines : IDisposable {
                     failed |= result.Outcome != UpscaleOutcome.Ready;
                     return clock.Elapsed.TotalSeconds;
                 }
-                var times = new List<double>();
+                List<double> times = [];
                 for (var i = 0; i < burst; i++) times.Add(await PageAsync(i));
                 var working = engine == Gpu ? _gpu?.Worker?.Stats() : null;
                 NativeHeap.CollectAndTrim();
@@ -716,7 +710,7 @@ internal sealed class UpscaleCheckEngines : IDisposable {
                 var afterUnload = CheckMemory.Read();
                 var firstAfterUnload = await PageAsync(0);
                 Emit(
-        new { mode = Mode, step = "summary", engine, model = id.Value, burst, threads = Threads, firstPageSeconds = Math.Round(times[0], 4), burstPageSeconds = Math.Round(times.Skip(1).DefaultIfEmpty(times[0]).Average(), 4), idle, afterBurst, workerWhileWorking = working, releasedWorkingMemory = released, afterRelease, firstPageAfterReleaseSeconds = Math.Round(firstAfterRelease, 4), warmPageSeconds = Math.Round(warm, 4), afterUnload, workerExited = workerPid is null || ProcessGone(workerPid.Value), rssAfterUnloadOverIdleMb = Math.Round(afterUnload.RssMb - idle.RssMb, 1), firstPageAfterUnloadSeconds = Math.Round(firstAfterUnload, 4)});
+        new { mode = Mode, step = "summary", engine, model = id.Value, burst, threads = Threads, firstPageSeconds = Round(times[0], 4), burstPageSeconds = Round(times.Skip(1).DefaultIfEmpty(times[0]).Average(), 4), idle, afterBurst, workerWhileWorking = working, releasedWorkingMemory = released, afterRelease, firstPageAfterReleaseSeconds = Round(firstAfterRelease, 4), warmPageSeconds = Round(warm, 4), afterUnload, workerExited = workerPid is null || ProcessGone(workerPid.Value), rssAfterUnloadOverIdleMb = Round(afterUnload.RssMb - idle.RssMb, 1), firstPageAfterUnloadSeconds = Round(firstAfterUnload, 4)});
             } catch (OperationCanceledException) when (_stop.IsCancellationRequested) {
                 failed = true;
                 Emit(new { mode = Mode, step = "summary", engine, model = id.Value, burst, threads = Threads, stoppedEarly = true, idle,
@@ -729,14 +723,13 @@ internal sealed class UpscaleCheckEngines : IDisposable {
         return failed ? 1 : 0;
     }
 
-    private static bool ProcessGone(int pid) {
+    static bool ProcessGone(int pid) {
         try {
             using var process = Process.GetProcessById(pid);
             return process.WaitForExit(10_000);
         } catch (ArgumentException) { return true; }
     }
 
-    // ---- mixed ----
     internal static readonly (int Width, int Height)[] MixedSizes = [(1080, 1528), (800, 1200), (1200, 1700), (720, 4000), (960, 1360), (1100, 1600)];
     internal static int MixedSize(int i, int count) => (i < count / 2 ? i : (i - count / 2) / 4) % MixedSizes.Length;
     public async Task<int> MixedAsync() {
@@ -756,7 +749,7 @@ internal sealed class UpscaleCheckEngines : IDisposable {
         var kind = EngineKind(engine);
         var times = new List<(int Size, double Seconds, bool Compiled)>();
         var compiles = 0;
-        var readings = new List<object>();
+        List<object> readings = [];
         var stopped = false;
         for (var i = 0; i < count; i++) {
             var size = MixedSize(i, count) % mixedSizes.Count;
@@ -783,19 +776,18 @@ internal sealed class UpscaleCheckEngines : IDisposable {
             }
         }
         var steady = times.Where(t => !t.Compiled).GroupBy(t => t.Size).ToDictionary(g => g.Key, g => Median(g.Select(t => t.Seconds)));
-        var lost = times.Where(t => t.Compiled && steady.ContainsKey(t.Size)).Sum(t => Math.Max(0, t.Seconds - steady[t.Size]));
+        var lost = times.Where(t => t.Compiled && steady.ContainsKey(t.Size)).Sum(t => Max(0, t.Seconds - steady[t.Size]));
         Emit(
-        new { mode = Mode, step = "summary", engine, model = id.Value, pages = times.Count, compiles, pagesWithACompile = times.Count(t => t.Compiled), secondsLostToCompiles = Math.Round(lost, 3), totalSeconds = Math.Round(times.Sum(t => t.Seconds), 3), first = readings.FirstOrDefault(), last = readings.LastOrDefault(), stoppedEarly = stopped});
+        new { mode = Mode, step = "summary", engine, model = id.Value, pages = times.Count, compiles, pagesWithACompile = times.Count(t => t.Compiled), secondsLostToCompiles = Round(lost, 3), totalSeconds = Round(times.Sum(t => t.Seconds), 3), first = readings.FirstOrDefault(), last = readings.LastOrDefault(), stoppedEarly = stopped});
         EmitContainerPeak();
         return stopped ? 1 : 0;
     }
 
-    private static double Median(IEnumerable<double> values) {
+    static double Median(IEnumerable<double> values) {
         var sorted = values.Order().ToArray();
         return sorted.Length == 0 ? 0 : sorted[sorted.Length / 2];
     }
 
-    // ---- calibrate ----
     public async Task<int> CalibrateAsync() {
         if (!_openVino.Available) {
             Emit(new { mode = Mode, step = "calibrate", result = "skipped", detail = $"OpenVINO is not beside the app in {_openVino.Folder}." });
@@ -804,7 +796,7 @@ internal sealed class UpscaleCheckEngines : IDisposable {
         var models = Models(UpscaleModelId.Maki2x).Where(UpscaleEngines.SuitsOpenVino).ToList();
         foreach (var id in models) await ModelPathAsync(id);
         var winners = new Dictionary<string, HashSet<string>>();
-        var rounds = Math.Max(2, _args.Rounds);
+        var rounds = Max(2, _args.Rounds);
         var stopped = false;
         for (var round = 1; round <= rounds && !stopped; round++) {
             var folder = Path.Combine(_configDir, $"calibrate-{round}");
@@ -815,8 +807,8 @@ internal sealed class UpscaleCheckEngines : IDisposable {
                 _settings, null, _openVino, _environment(UpscaleEngines.EngineVariable), null, _logger) { QuietBefore = TimeSpan.Zero };
             var clock = Stopwatch.StartNew();
             foreach (var id in models) calibration.Request(id);
-            var deadline = DateTime.UtcNow.AddMinutes(15);
-            while ((calibration.Due.Count > 0 || !calibration.Loop.IsCompleted) && DateTime.UtcNow < deadline) {
+            var deadline = UtcNow.AddMinutes(15);
+            while ((calibration.Due.Count > 0 || !calibration.Loop.IsCompleted) && UtcNow < deadline) {
                 if (_stop.IsCancellationRequested) {
                     stopped = true;
                     break;
@@ -828,7 +820,7 @@ internal sealed class UpscaleCheckEngines : IDisposable {
                 if (entry is not null)
                     (winners.TryGetValue(id.Value, out var set) ? set : winners[id.Value] = []).Add(entry.Winner);
                 Emit(
-        new { mode = Mode, step = "calibration", round, model = id.Value, winner = entry?.Winner, tilesPerSecond = entry?.TilesPerSecond, threads = entry?.Threads, half = entry?.Half, seconds = Math.Round(clock.Elapsed.TotalSeconds, 1)});
+        new { mode = Mode, step = "calibration", round, model = id.Value, winner = entry?.Winner, tilesPerSecond = entry?.TilesPerSecond, threads = entry?.Threads, half = entry?.Half, seconds = Round(clock.Elapsed.TotalSeconds, 1)});
             }
         }
         var same = models.All(id => winners.TryGetValue(id.Value, out var set) && set.Count == 1);
@@ -855,21 +847,21 @@ internal sealed record CheckMemory(
     }
 
     public static double? ContainerPeakMb() => OperatingSystem.IsLinux() ? Cgroup("memory.peak") : null;
-    private static double Mb(long bytes) => Math.Round(bytes / 1048576.0, 1);
-    private static Dictionary<string, string> Fields(string path) {
+    static double Mb(long bytes) => Round(bytes / 1048576.0, 1);
+    static Dictionary<string, string> Fields(string path) {
         try {
             return File.ReadLines(path).Select(l => l.Split(':', 2)).Where(p => p.Length == 2).GroupBy(p => p[0]).ToDictionary(g => g.Key, g => g.First()[1].Trim());
         } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return []; }
     }
 
-    private static double? Kb(Dictionary<string, string> fields, string name) =>
-        fields.TryGetValue(name, out var value) && long.TryParse(value.Split(' ')[0], CultureInfo.InvariantCulture, out var kb)
-            ? Math.Round(kb / 1024.0, 1)
+    static double? Kb(Dictionary<string, string> fields, string name) =>
+        fields.TryGetValue(name, out var value) && long.TryParse(value.Split(' ')[0], Inv, out var kb)
+            ? Round(kb / 1024.0, 1)
             : null;
-    private static double? Cgroup(string file) {
+    static double? Cgroup(string file) {
         try {
             var path = Path.Combine("/sys/fs/cgroup", file);
-            return File.Exists(path) && long.TryParse(File.ReadAllText(path).Trim(), CultureInfo.InvariantCulture, out var bytes) ? Mb(bytes) : null;
+            return File.Exists(path) && long.TryParse(File.ReadAllText(path).Trim(), Inv, out var bytes) ? Mb(bytes) : null;
         } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
     }
 }

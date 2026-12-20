@@ -1,5 +1,5 @@
-import type { SeriesDto } from '../api/types'
-import { formatFixedDecimal, formatNumber } from '../format'
+import type { SeriesDto } from '@/api/types'
+import { formatFixedDecimal, formatNumber } from '@/format'
 
 type RatingState = Pick<SeriesDto, 'rating' | 'provisionalRating'>
 export const shownRating = (s: RatingState): number | null => s.rating ?? s.provisionalRating ?? null

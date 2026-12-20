@@ -7,13 +7,13 @@ public class DownloadQueueEta(IServiceScopeFactory scopeFactory, TimeProvider ti
     DownloadPauseService? pauses = null, DownloadDiskHold? diskHold = null) {
     public const int MinSourceSamples = 3;
     public const int MinPooledSamples = 5;
-    public static readonly TimeSpan HistoryWindow = TimeSpan.FromDays(7);
-    private const int MaxSamples = 500;
-    private const int DefaultWorkers = 2;
-    private const int MaxWorkers = 8;
+    public static readonly TimeSpan HistoryWindow = Days(7);
+    const int MaxSamples = 500;
+    const int DefaultWorkers = 2;
+    const int MaxWorkers = 8;
     public sealed record Sample(string? Source, int Pages, DateTime Start, DateTime End);
     public sealed record Work(int SeriesId, string? Source, int? PagesLeft, bool InFlight, DateTime? NotBefore);
-    private sealed record Rate(double PagesPerMinute, double PagesPerChapter, int Parallel);
+    record Rate(double PagesPerMinute, double PagesPerChapter, int Parallel);
     public async Task<QueueEtaDto> EstimateAsync(MakiDbContext db, CancellationToken ct = default) {
         var now = time.GetUtcNow().UtcDateTime;
         var pause = pauses is null ? DownloadPauseState.None : await pauses.ActiveAsync(ct);
@@ -36,8 +36,8 @@ public class DownloadQueueEta(IServiceScopeFactory scopeFactory, TimeProvider ti
             .Select(
         q => new { q.SeriesId, q.Series!.RootFolderId, Source = q.SourceMapping != null ? q.SourceMapping.SourceName : null, q.Status, q.PagesTotal, q.PagesDone, q.NextAttempt})
             .ToListAsync(ct);
-        var work = new List<Work>();
-        var heldSeries = new HashSet<int>();
+        List<Work> work = [];
+        HashSet<int> heldSeries = [];
         foreach (var row in rows) {
             var inFlight = row.Status is not (QueueStatus.Resolving or QueueStatus.Queued or QueueStatus.RateLimited);
             var held = !inFlight &&
@@ -50,7 +50,7 @@ public class DownloadQueueEta(IServiceScopeFactory scopeFactory, TimeProvider ti
             }
             work.Add(
         new Work(
-                row.SeriesId, row.Source, row.PagesTotal > 0 ? Math.Max(0, row.PagesTotal - row.PagesDone) : null, inFlight,
+                row.SeriesId, row.Source, row.PagesTotal > 0 ? Max(0, row.PagesTotal - row.PagesDone) : null, inFlight,
                 row.NextAttempt is { } next && next > now ? next : null));
         }
         var workers = await WorkersAsync(ct);
@@ -65,52 +65,52 @@ public class DownloadQueueEta(IServiceScopeFactory scopeFactory, TimeProvider ti
         return new QueueEtaDto(pause.All is not null ? null : queueSeconds, series, pause.All is not null);
     }
 
-    private async Task<int> WorkersAsync(CancellationToken ct) =>
-        int.TryParse(await settings.GetAsync(SettingKeys.DownloadConcurrentChapters, ct), out var configured)
-            ? Math.Clamp(configured, 1, MaxWorkers)
+    async Task<int> WorkersAsync(CancellationToken ct) =>
+        int.TryParse(await settings.GetAsync(DownloadConcurrentChapters, ct), out var configured)
+            ? Clamp(configured, 1, MaxWorkers)
             : DefaultWorkers;
     public static Dictionary<int, double>? Simulate(IReadOnlyList<Sample> samples, IReadOnlyList<Work> work, int workers, DateTime now) {
         var usable = samples.Where(s => s.End > s.Start && s.Pages > 0).ToList();
         if (usable.Count < MinPooledSamples) return null;
-        workers = Math.Max(1, workers);
+        workers = Max(1, workers);
         var pooled = RateOf(usable, workers);
         var rates = usable.Where(s => s.Source is not null).GroupBy(s => s.Source!).Where(g => g.Count() >= MinSourceSamples)
             .ToDictionary(g => g.Key, g => RateOf(g.ToList(), workers));
         var free = new double[workers];
         var running = new Dictionary<string, List<double>>();
-        var done = new Dictionary<int, double>();
-        // Rows already downloading hold a worker from the start, so they go first whatever their place.
+        Dictionary<int, double> done = [];
+
         foreach (var row in work.Where(w => w.InFlight).Concat(work.Where(w => !w.InFlight))) {
             var rate = row.Source is { } name && rates.TryGetValue(name, out var own) ? own : pooled;
             var pages = row.PagesLeft ?? rate.PagesPerChapter;
             var minutes = pages / rate.PagesPerMinute;
             var slot = Array.IndexOf(free, free.Min());
-            var start = Math.Max(free[slot], row.NotBefore is { } at ? (at - now).TotalMinutes : 0);
+            var start = Max(free[slot], row.NotBefore is { } at ? (at - now).TotalMinutes : 0);
             if (row.Source is { } source) {
                 if (!running.TryGetValue(source, out var ends)) running[source] = ends = [];
-                // No more of one source at once than it has been seen to run.
+
                 ends.RemoveAll(end => end <= start);
                 while (ends.Count >= rate.Parallel) {
-                    start = Math.Max(start, ends.Min());
+                    start = Max(start, ends.Min());
                     ends.RemoveAll(end => end <= start);
                 }
                 ends.Add(start + minutes);
             }
             free[slot] = start + minutes;
-            done[row.SeriesId] = Math.Max(done.GetValueOrDefault(row.SeriesId), (start + minutes) * 60);
+            done[row.SeriesId] = Max(done.GetValueOrDefault(row.SeriesId), (start + minutes) * 60);
         }
         return done;
     }
 
-    private static Rate RateOf(IReadOnlyList<Sample> samples, int workers) {
+    static Rate RateOf(IReadOnlyList<Sample> samples, int workers) {
         var pages = samples.Sum(s => (double)s.Pages);
         var minutes = samples.Sum(s => (s.End - s.Start).TotalMinutes);
         var busy = BusyMinutes(samples);
-        var parallel = busy > 0 ? (int)Math.Round(minutes / busy) : 1;
-        return new Rate(pages / minutes, pages / samples.Count, Math.Clamp(parallel, 1, workers));
+        var parallel = busy > 0 ? (int)Round(minutes / busy) : 1;
+        return new Rate(pages / minutes, pages / samples.Count, Clamp(parallel, 1, workers));
     }
 
-    private static double BusyMinutes(IEnumerable<Sample> samples) {
+    static double BusyMinutes(IEnumerable<Sample> samples) {
         double total = 0;
         DateTime? from = null, to = null;
         foreach (var s in samples.OrderBy(s => s.Start)) {

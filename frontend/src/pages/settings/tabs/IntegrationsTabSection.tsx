@@ -1,4 +1,4 @@
-import { NotificationsSection } from '../../../components/NotificationsSection'
+import { NotificationsSection } from '@/components/NotificationsSection'
 import { ImportListSettingsSection, KavitaCard, ScrobbleSection } from '../IntegrationCards'
 import { SuwayomiCard } from '../SuwayomiCards'
 

@@ -15,10 +15,10 @@ public sealed class GpuRuntimeException(string reason, string message, Exception
 }
 
 public sealed class GpuRuntimeLease : IDisposable {
-    private readonly GpuRuntime? _owner;
-    private readonly string? _version;
-    private readonly Action? _released;
-    private int _disposed;
+    readonly GpuRuntime? _owner;
+    readonly string? _version;
+    readonly Action? _released;
+    int _disposed;
     internal GpuRuntimeLease(GpuRuntimeResolved runtime, GpuRuntime? owner, string? version, Action? released = null) {
         Runtime = runtime;
         _owner = owner;
@@ -60,37 +60,37 @@ public sealed partial class GpuRuntime : IGpuRuntime, IDisposable {
     public const string OutcomeFailed = "failed";
     public const long RequiredFreeBytes = 700L * 1024 * 1024;
     internal const int FreeSpaceFactor = 6;
-    internal static readonly TimeSpan RetryAfterFailure = TimeSpan.FromMinutes(15);
-    internal static readonly TimeSpan ReleaseCacheFor = TimeSpan.FromHours(24);
-    private static readonly TimeSpan DefaultStallTimeout = TimeSpan.FromMinutes(1);
-    private static readonly TimeSpan DefaultOwnerWait = TimeSpan.FromMinutes(30);
-    private static readonly TimeSpan OwnerPoll = TimeSpan.FromMilliseconds(250);
-    private const int RejectedKept = 10;
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
-    private readonly string _root;
-    private readonly IHttpClientFactory? _http;
-    private readonly ILogger _logger;
-    private readonly string? _folderVariable;
-    private readonly string _systemVendors;
-    private readonly Func<string, long?> _freeSpace;
-    private readonly TimeSpan _stallTimeout;
-    private readonly TimeSpan _ownerWait;
-    private readonly Func<DateTimeOffset> _now;
-    private readonly Lock _gate = new();
-    private readonly CancellationTokenSource _shutdown = new();
-    private readonly Dictionary<string, int> _leases = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, long> _sizes = new(StringComparer.Ordinal);
-    private FileStream? _owner;
-    private int _holds;
-    private bool _disposed;
-    private Task? _install;
-    private bool _installing;
-    private bool _downloading;
-    private int? _percent;
-    private string? _problem;
-    private string? _detail;
-    private DateTimeOffset? _backoffFrom;
-    private DateTimeOffset? _checkedAt;
+    internal static readonly TimeSpan RetryAfterFailure = Mins(15);
+    internal static readonly TimeSpan ReleaseCacheFor = Hours(24);
+    static readonly TimeSpan DefaultStallTimeout = Mins(1);
+    static readonly TimeSpan DefaultOwnerWait = Mins(30);
+    static readonly TimeSpan OwnerPoll = Ms(250);
+    const int RejectedKept = 10;
+    static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
+    readonly string _root;
+    readonly IHttpClientFactory? _http;
+    readonly ILogger _logger;
+    readonly string? _folderVariable;
+    readonly string _systemVendors;
+    readonly Func<string, long?> _freeSpace;
+    readonly TimeSpan _stallTimeout;
+    readonly TimeSpan _ownerWait;
+    readonly Func<DateTimeOffset> _now;
+    readonly Lock _gate = new();
+    readonly CancellationTokenSource _shutdown = new();
+    readonly Dictionary<string, int> _leases = new(Ord);
+    readonly Dictionary<string, long> _sizes = new(Ord);
+    FileStream? _owner;
+    int _holds;
+    bool _disposed;
+    Task? _install;
+    bool _installing;
+    bool _downloading;
+    int? _percent;
+    string? _problem;
+    string? _detail;
+    DateTimeOffset? _backoffFrom;
+    DateTimeOffset? _checkedAt;
     public GpuRuntime(AppPaths paths, IHttpClientFactory http, ILogger<GpuRuntime> logger)
         : this(Path.Combine(paths.ConfigDir, FolderName), http, logger, System.Environment.GetEnvironmentVariable(RuntimeDirVariable)) { }
     internal GpuRuntime(
@@ -99,7 +99,7 @@ public sealed partial class GpuRuntime : IGpuRuntime, IDisposable {
         _root = root;
         _http = http;
         _logger = logger;
-        _folderVariable = string.IsNullOrWhiteSpace(folderVariable) ? null : folderVariable;
+        _folderVariable = Blank(folderVariable) ? null : folderVariable;
         _systemVendors = systemVendors ?? SystemVendorsFolder;
         _freeSpace = freeSpace ?? DiskSpace.AvailableFor;
         _stallTimeout = stallTimeout ?? DefaultStallTimeout;
@@ -111,8 +111,8 @@ public sealed partial class GpuRuntime : IGpuRuntime, IDisposable {
     internal string IntelFolder => Path.Combine(_root, "intel");
     internal string OfflineFolder => Path.Combine(_root, "offline");
     internal string ReleaseFile => Path.Combine(_root, "release.json");
-    private string StateFile => Path.Combine(IntelFolder, "state.json");
-    private string OwnerFile => Path.Combine(_root, OwnerFileName);
+    string StateFile => Path.Combine(IntelFolder, "state.json");
+    string OwnerFile => Path.Combine(_root, OwnerFileName);
     internal string VersionFolder(string version) => Path.Combine(IntelFolder, version);
     internal GpuRuntimeInstallReport? LastReport { get; private set; }
     internal string? LastOutcome { get; private set; }
@@ -120,7 +120,7 @@ public sealed partial class GpuRuntime : IGpuRuntime, IDisposable {
     internal Action<string>? WriteHook { get; set; }
     internal Action? AfterResolve { get; set; }
     public static bool Supported => OperatingSystem.IsLinux() && RuntimeInformation.ProcessArchitecture == Architecture.X64;
-    // ---- The trigger (7.7.4) ----
+
     internal static bool ShouldInstall(
         bool enabled, string device, IReadOnlyList<IntelGpu> gpus, string? gpuVariable, Architecture arch, bool linux,
         bool folderVariableSet, string? resolvedSource) {
@@ -155,7 +155,7 @@ public sealed partial class GpuRuntime : IGpuRuntime, IDisposable {
 
     public Task TryAgain() => Start(force: true) ?? Task.CompletedTask;
     public Task InstallAsync(bool force, CancellationToken ct = default) => (Start(force) ?? Task.CompletedTask).WaitAsync(ct);
-    private Task? Start(bool force) {
+    Task? Start(bool force) {
         lock (_gate) {
             if (_disposed) return null;
             if (_install is { IsCompleted: false }) return _install;
@@ -169,7 +169,7 @@ public sealed partial class GpuRuntime : IGpuRuntime, IDisposable {
         }
     }
 
-    private bool CachedUpToDate(DateTimeOffset now) {
+    bool CachedUpToDate(DateTimeOffset now) {
         var cache = Read<ReleaseCache>(ReleaseFile);
         if (cache?.Release is not { } release || !GpuRuntimeReleases.IsValid(release) || cache.CheckedAt is not { } at
             || now - at >= ReleaseCacheFor || at > now || !IsUpToDate(release.Version, ReadStore()))
@@ -178,7 +178,6 @@ public sealed partial class GpuRuntime : IGpuRuntime, IDisposable {
         return true;
     }
 
-    // ---- Resolve (7.7.3) ----
     public GpuRuntimeResolved? Resolve() {
         if (ResolveOther() is { } other) return other;
         if (_folderVariable is not null) return null;
@@ -193,7 +192,7 @@ public sealed partial class GpuRuntime : IGpuRuntime, IDisposable {
     }
 
     public GpuRuntimeLease? ResolveCandidateAndUse() => _folderVariable is null ? LeaseDownload(candidate: true) : null;
-    private GpuRuntimeLease? LeaseDownload(bool candidate) {
+    GpuRuntimeLease? LeaseDownload(bool candidate) {
         if (!File.Exists(StateFile)) return null;
         lock (_gate) {
             if (_disposed || !OwnLocked()) return null;
@@ -209,17 +208,17 @@ public sealed partial class GpuRuntime : IGpuRuntime, IDisposable {
         }
     }
 
-    private GpuRuntimeResolved? ResolveOther() => _folderVariable is { } folder ? FromFolder(folder) : FromSystem();
+    GpuRuntimeResolved? ResolveOther() => _folderVariable is { } folder ? FromFolder(folder) : FromSystem();
     public static IReadOnlyDictionary<string, string> Environment(GpuRuntimeResolved runtime, string? inheritedLibraryPath) {
-        var variables = new Dictionary<string, string>(StringComparer.Ordinal) { ["OCL_ICD_VENDORS"] = runtime.VendorsFolder };
+        var variables = new Dictionary<string, string>(Ord) { ["OCL_ICD_VENDORS"] = runtime.VendorsFolder };
         if (runtime.LibraryFolder is { } lib)
-            variables["LD_LIBRARY_PATH"] = string.IsNullOrEmpty(inheritedLibraryPath) ? lib : $"{lib}:{inheritedLibraryPath}";
+            variables["LD_LIBRARY_PATH"] = Empty(inheritedLibraryPath) ? lib : $"{lib}:{inheritedLibraryPath}";
         return variables;
     }
 
     public static IReadOnlyDictionary<string, string> Environment(GpuRuntimeResolved runtime) =>
         Environment(runtime, System.Environment.GetEnvironmentVariable("LD_LIBRARY_PATH"));
-    private GpuRuntimeResolved? FromFolder(string folder) {
+    GpuRuntimeResolved? FromFolder(string folder) {
         var lib = Path.Combine(folder, "lib");
         var driver = Path.Combine(lib, DriverName);
         if (!File.Exists(driver)) return null;
@@ -227,16 +226,16 @@ public sealed partial class GpuRuntime : IGpuRuntime, IDisposable {
         return vendors is null ? null : new GpuRuntimeResolved(SourceFolder, $"folder:{FolderHash(lib)}", null, lib, vendors, driver);
     }
 
-    private GpuRuntimeResolved? FromSystem() {
+    GpuRuntimeResolved? FromSystem() {
         string[] icds;
         try {
             if (!Directory.Exists(_systemVendors)) return null;
             icds = Directory.GetFiles(_systemVendors, "*.icd");
         } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
-        foreach (var icd in icds.Order(StringComparer.Ordinal))
+        foreach (var icd in icds.Order(Ord))
             try {
                 var driver = File.ReadLines(icd).FirstOrDefault()?.Trim();
-                if (driver is null || !driver.Contains("libigdrcl", StringComparison.Ordinal) || !Path.IsPathRooted(driver)
+                if (driver is null || !driver.Contains("libigdrcl", Ordinal) || !Path.IsPathRooted(driver)
                     || !File.Exists(driver))
                     continue;
                 var vendors = WriteIcd(Path.Combine(_root, SourceSystem, "vendors"), driver);
@@ -249,7 +248,7 @@ public sealed partial class GpuRuntime : IGpuRuntime, IDisposable {
         return null;
     }
 
-    private GpuRuntimeResolved? FromDownload(string version) {
+    GpuRuntimeResolved? FromDownload(string version) {
         if (!IsComplete(version)) return null;
         var folder = VersionFolder(version);
         var driver = Path.Combine(folder, "lib", DriverName);
@@ -259,7 +258,7 @@ public sealed partial class GpuRuntime : IGpuRuntime, IDisposable {
             : new GpuRuntimeResolved(SourceDownload, $"intel:{version}", version, Path.Combine(folder, "lib"), vendors, driver);
     }
 
-    private string? WriteIcd(string vendors, string driver) {
+    string? WriteIcd(string vendors, string driver) {
         try {
             var icd = Path.Combine(vendors, "intel.icd");
             var line = Path.GetFullPath(driver) + "\n";
@@ -274,9 +273,9 @@ public sealed partial class GpuRuntime : IGpuRuntime, IDisposable {
         }
     }
 
-    private static string FolderHash(string lib) {
+    static string FolderHash(string lib) {
         try {
-            var files = Directory.GetFiles(lib).Select(f => new FileInfo(f)).OrderBy(f => f.Name, StringComparer.Ordinal)
+            var files = Directory.GetFiles(lib).Select(f => new FileInfo(f)).OrderBy(f => f.Name, Ord)
                 .Select(f => $"{f.Name}:{f.Length}");
             return Convert.ToHexStringLower(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(string.Join('\n', files))))[..16];
         } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return "unreadable"; }
@@ -298,10 +297,10 @@ public sealed partial class GpuRuntime : IGpuRuntime, IDisposable {
         } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
     }
 
-    private static bool IsMarkerPath(string name) =>
-        name.StartsWith("lib/", StringComparison.Ordinal) && name.Length > 4 && name.IndexOfAny(['/', '\\'], 4) < 0
+    static bool IsMarkerPath(string name) =>
+        name.StartsWith("lib/", Ordinal) && name.Length > 4 && name.IndexOfAny(['/', '\\'], 4) < 0
         && name[4..] is not ("." or "..");
-    // ---- Snapshot (7.7.5) ----
+
     public GpuRuntimeSnapshot Snapshot(bool needed = true) {
         var candidate = ReadStore().Candidate;
         var resolved = Resolve();
@@ -322,7 +321,7 @@ public sealed partial class GpuRuntime : IGpuRuntime, IDisposable {
             : new GpuRuntimeSnapshot(needed ? "missing" : "notNeeded", null, null, null, null, null, null, candidate);
     }
 
-    private long SizeOf(string version) {
+    long SizeOf(string version) {
         lock (_gate)
             if (_sizes.TryGetValue(version, out var known)) return known;
         var size = FolderSize(VersionFolder(version));
@@ -337,7 +336,6 @@ public sealed partial class GpuRuntime : IGpuRuntime, IDisposable {
         } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return 0; }
     }
 
-    // ---- Owning the store ----
     internal IDisposable? TryTakeOwnership() {
         lock (_gate) {
             if (_disposed || !OwnLocked()) return null;
@@ -346,8 +344,8 @@ public sealed partial class GpuRuntime : IGpuRuntime, IDisposable {
         }
     }
 
-    private sealed class Hold(GpuRuntime owner) : IDisposable {
-        private int _disposed;
+    class Hold(GpuRuntime owner) : IDisposable {
+        int _disposed;
         public void Dispose() {
             if (Interlocked.Exchange(ref _disposed, 1) == 0)
                 lock (owner._gate) {
@@ -357,7 +355,7 @@ public sealed partial class GpuRuntime : IGpuRuntime, IDisposable {
         }
     }
 
-    private bool OwnLocked() {
+    bool OwnLocked() {
         if (_owner is not null) return true;
         if (_disposed) return false;
         try {
@@ -367,20 +365,20 @@ public sealed partial class GpuRuntime : IGpuRuntime, IDisposable {
         } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
     }
 
-    private void ReleaseOwnerIfIdleLocked() {
+    void ReleaseOwnerIfIdleLocked() {
         if (_owner is not null && _holds == 0 && !_installing && (_leases.Count == 0 || _disposed)) {
             _owner.Dispose();
             _owner = null;
         }
     }
 
-    private async Task OwnAsync(CancellationToken ct) {
-        var deadline = DateTime.UtcNow + _ownerWait;
+    async Task OwnAsync(CancellationToken ct) {
+        var deadline = UtcNow + _ownerWait;
         var waiting = false;
         while (true) {
             lock (_gate)
                 if (OwnLocked()) return;
-            if (DateTime.UtcNow >= deadline) throw new GpuRuntimeException(StoreBusy, $"Another Maki process is using {_root}.");
+            if (UtcNow >= deadline) throw new GpuRuntimeException(StoreBusy, $"Another Maki process is using {_root}.");
             if (!waiting) {
                 _logger.LogInformation("Another Maki process is using Intel's GPU runtime folder; waiting for it");
                 waiting = true;
@@ -389,7 +387,6 @@ public sealed partial class GpuRuntime : IGpuRuntime, IDisposable {
         }
     }
 
-    // ---- Versions: candidate, promote, reject, remove ----
     internal void Release(string version) {
         lock (_gate) {
             var left = _leases.GetValueOrDefault(version) - 1;
@@ -455,7 +452,7 @@ public sealed partial class GpuRuntime : IGpuRuntime, IDisposable {
         return true;
     }
 
-    private bool Mutate(Func<Store, bool> change) {
+    bool Mutate(Func<Store, bool> change) {
         lock (_gate) {
             if (_disposed || !OwnLocked()) return false;
             try { return MutateLocked(change); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
@@ -465,7 +462,7 @@ public sealed partial class GpuRuntime : IGpuRuntime, IDisposable {
         }
     }
 
-    private bool MutateLocked(Func<Store, bool> change) {
+    bool MutateLocked(Func<Store, bool> change) {
         var store = ReadStore();
         var changed = change(store);
         if (changed) WriteJson(StateFile, store);
@@ -473,20 +470,20 @@ public sealed partial class GpuRuntime : IGpuRuntime, IDisposable {
         return changed;
     }
 
-    private void SweepLocked() {
+    void SweepLocked() {
         var store = ReadStore();
         if (DeleteRetired(store)) TryWriteState(store);
     }
 
-    private void TryWriteState(Store store) {
+    void TryWriteState(Store store) {
         try { WriteJson(StateFile, store); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
             _logger.LogDebug(ex, "Could not save {File}", StateFile);
         }
     }
 
-    private bool DeleteRetired(Store store) {
+    bool DeleteRetired(Store store) {
         var changed = false;
-        foreach (var version in store.Retired.Distinct(StringComparer.Ordinal).ToList()) {
+        foreach (var version in store.Retired.Distinct(Ord).ToList()) {
             if (_leases.ContainsKey(version)) continue;
             if (version == store.Current || version == store.Candidate || !GpuRuntimeReleases.IsSafeVersion(version) || TryDeleteFolder(VersionFolder(version))) {
                 store.Retired.RemoveAll(v => v == version);
@@ -497,7 +494,7 @@ public sealed partial class GpuRuntime : IGpuRuntime, IDisposable {
         return changed;
     }
 
-    private bool TryDeleteFolder(string folder) {
+    bool TryDeleteFolder(string folder) {
         try {
             if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
             return true;
@@ -507,8 +504,7 @@ public sealed partial class GpuRuntime : IGpuRuntime, IDisposable {
         }
     }
 
-    // ---- The installer ----
-    private async Task RunInstallAsync(bool force, CancellationToken ct) {
+    async Task RunInstallAsync(bool force, CancellationToken ct) {
         try {
             await OwnAsync(ct);
             Directory.CreateDirectory(IntelFolder);
@@ -541,7 +537,7 @@ public sealed partial class GpuRuntime : IGpuRuntime, IDisposable {
         } finally { lock (_gate) { _installing = false; _downloading = false; _percent = null; ReleaseOwnerIfIdleLocked(); } }
     }
 
-    private async Task<(string Outcome, bool CheckedLatest)> InstallLatestAsync(bool force, CancellationToken ct) {
+    async Task<(string Outcome, bool CheckedLatest)> InstallLatestAsync(bool force, CancellationToken ct) {
         var offline = OfflinePackages();
         GpuRuntimeRelease release;
         Dictionary<GpuRuntimePackageKind, string>? local = null;
@@ -567,7 +563,7 @@ public sealed partial class GpuRuntime : IGpuRuntime, IDisposable {
             Register(version);
             return (OutcomeInstalled, checkedLatest);
         }
-        var needed = Math.Max(RequiredFreeBytes, release.TotalBytes * FreeSpaceFactor);
+        var needed = Max(RequiredFreeBytes, release.TotalBytes * FreeSpaceFactor);
         var free = _freeSpace(ExistingAncestor(IntelFolder));
         if (free is { } bytes && bytes < needed)
             throw new GpuRuntimeException(NoSpace, $"{bytes / 1048576} MB free at {IntelFolder}, {needed / 1048576} MB needed.");
@@ -583,7 +579,7 @@ public sealed partial class GpuRuntime : IGpuRuntime, IDisposable {
         try {
             TryDeleteFolder(downloads);
             Directory.CreateDirectory(downloads);
-            var files = new Dictionary<GpuRuntimePackageKind, string>();
+            Dictionary<GpuRuntimePackageKind, string> files = [];
             long done = 0;
             foreach (var package in release.Packages) {
                 var path = Path.Combine(downloads, package.Name);
@@ -613,13 +609,13 @@ public sealed partial class GpuRuntime : IGpuRuntime, IDisposable {
         }
     }
 
-    private bool IsUpToDate(string version, Store store) =>
+    bool IsUpToDate(string version, Store store) =>
         store.Rejected.Contains(version)
         || store.Current is { } current && AtMost(version, current) && IsComplete(current)
         || store.Candidate is { } candidate && AtMost(version, candidate) && IsComplete(candidate);
-    private static bool AtMost(string version, string other) =>
+    static bool AtMost(string version, string other) =>
         version == other || GpuRuntimeReleases.Compare(version, other) is <= 0;
-    private GpuRuntimeRelease? NewerOffline(Dictionary<GpuRuntimePackageKind, string> offline, GpuRuntimeRelease stale) {
+    GpuRuntimeRelease? NewerOffline(Dictionary<GpuRuntimePackageKind, string> offline, GpuRuntimeRelease stale) {
         if (!File.Exists(Path.Combine(OfflineFolder, SumsFileName))) return null;
         try {
             var release = OfflineRelease(offline, null);
@@ -630,7 +626,7 @@ public sealed partial class GpuRuntime : IGpuRuntime, IDisposable {
         }
     }
 
-    private void Register(string version) {
+    void Register(string version) {
         lock (_gate)
             try {
                 MutateLocked(store => {
@@ -649,7 +645,7 @@ public sealed partial class GpuRuntime : IGpuRuntime, IDisposable {
             }
     }
 
-    private async Task DownloadAsync(GpuRuntimePackage package, string path, long before, long total, CancellationToken ct) {
+    async Task DownloadAsync(GpuRuntimePackage package, string path, long before, long total, CancellationToken ct) {
         if (!GpuRuntimeReleases.IsDownloadUrl(
             package.Url,
             package.Kind is GpuRuntimePackageKind.IgcCore or GpuRuntimePackageKind.IgcOpenCl ? GpuRuntimeReleases.CompilerDownloads : GpuRuntimeReleases.ComputeRuntimeDownloads))
@@ -673,12 +669,12 @@ public sealed partial class GpuRuntime : IGpuRuntime, IDisposable {
         }
     }
 
-    private async Task CopyOfflineAsync(string source, GpuRuntimePackage package, string path, long before, long total, CancellationToken ct) {
+    async Task CopyOfflineAsync(string source, GpuRuntimePackage package, string path, long before, long total, CancellationToken ct) {
         await using var file = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 16, useAsync: true);
         await ReceiveAsync(file, package, path, before, total, null, ct);
     }
 
-    private async Task ReceiveAsync(
+    async Task ReceiveAsync(
         Stream source, GpuRuntimePackage package, string path, long before, long total, CancellationTokenSource? stall, CancellationToken ct) {
         try {
             using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
@@ -695,7 +691,7 @@ public sealed partial class GpuRuntime : IGpuRuntime, IDisposable {
                     hash.AppendData(buffer, 0, n);
                     await file.WriteAsync(buffer.AsMemory(0, n), ct);
                     if (total > 0) {
-                        var percent = (int)Math.Min(99, (before + read) * 100 / total);
+                        var percent = (int)Min(99, (before + read) * 100 / total);
                         lock (_gate) _percent = percent;
                     }
                 }
@@ -710,12 +706,11 @@ public sealed partial class GpuRuntime : IGpuRuntime, IDisposable {
         }
     }
 
-    private static void TryDeleteFile(string path) {
+    static void TryDeleteFile(string path) {
         try { File.Delete(path); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
-    // ---- Unpacking (7.7.2) ----
-    internal sealed record LibraryTarget(string Role, string Name, string? Link = null);
+    internal record LibraryTarget(string Role, string Name, string? Link = null);
     internal static readonly string[] RequiredRoles = ["driver", "gmm", "igc", "iga64", "fcl", "opencl-clang", "igc-clang"];
     [GeneratedRegex(@"^usr/(?:local/)?lib(?:64)?(?:/x86_64-linux-gnu)?(?:/intel-opencl)?/(?<file>[^/]+)$")]
     private static partial Regex LibraryPath();
@@ -772,8 +767,8 @@ public sealed partial class GpuRuntime : IGpuRuntime, IDisposable {
             : NoticesPath().IsMatch(entry) ? $"{prefix}.NOTICES.txt" : null;
     }
 
-    internal sealed class Marker {
-        public Dictionary<string, long> Files { get; set; } = new(StringComparer.Ordinal);
+    internal class Marker {
+        public Dictionary<string, long> Files { get; set; } = new(Ord);
         public List<string> Links { get; set; } = [];
     }
 
@@ -785,8 +780,8 @@ public sealed partial class GpuRuntime : IGpuRuntime, IDisposable {
         var licenses = Path.Combine(staging, "licenses");
         Directory.CreateDirectory(lib);
         Directory.CreateDirectory(licenses);
-        var roles = new HashSet<string>(StringComparer.Ordinal);
-        var written = new HashSet<string>(StringComparer.Ordinal);
+        var roles = new HashSet<string>(Ord);
+        var written = new HashSet<string>(Ord);
         var links = new List<(string Link, string Target)>();
         try {
             foreach (var (kind, package) in packages.OrderBy(p => p.Key))
@@ -835,14 +830,13 @@ public sealed partial class GpuRuntime : IGpuRuntime, IDisposable {
         NativeFiles.FlushDirectory(staging);
     }
 
-    private static void WriteDurably(string path, byte[] data) {
+    static void WriteDurably(string path, byte[] data) {
         using var file = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None);
         file.Write(data);
         file.Flush(flushToDisk: true);
     }
 
-    // ---- Discovery cache and the offline folder ----
-    private sealed class ReleaseCache {
+    class ReleaseCache {
         public DateTimeOffset? CheckedAt { get; set; }
         public GpuRuntimeRelease? Release { get; set; }
         public DateTimeOffset? RetryAfter { get; set; }
@@ -851,7 +845,7 @@ public sealed partial class GpuRuntime : IGpuRuntime, IDisposable {
         public bool RateLimited { get; set; }
     }
 
-    internal sealed record LatestRelease(GpuRuntimeRelease Release, bool Stale);
+    internal record LatestRelease(GpuRuntimeRelease Release, bool Stale);
     internal async Task<LatestRelease> LatestReleaseAsync(bool force, CancellationToken ct) {
         var cache = Read<ReleaseCache>(ReleaseFile) ?? new ReleaseCache();
         if (cache.Release is not null && !GpuRuntimeReleases.IsValid(cache.Release)) {
@@ -885,7 +879,7 @@ public sealed partial class GpuRuntime : IGpuRuntime, IDisposable {
         }
     }
 
-    private LatestRelease Fallback(ReleaseCache cache, string reason, string message, Exception? inner) {
+    LatestRelease Fallback(ReleaseCache cache, string reason, string message, Exception? inner) {
         if (reason != Checksum && cache.Release is { } stale) {
             _logger.LogInformation("Could not ask GitHub for Intel's latest GPU runtime ({Error}); using {Version}", message, stale.Version);
             return new LatestRelease(stale, true);
@@ -907,14 +901,14 @@ public sealed partial class GpuRuntime : IGpuRuntime, IDisposable {
         } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
     }
 
-    private GpuRuntimeRelease OfflineRelease(Dictionary<GpuRuntimePackageKind, string> files, GpuRuntimeException? discoveryFailure) {
+    GpuRuntimeRelease OfflineRelease(Dictionary<GpuRuntimePackageKind, string> files, GpuRuntimeException? discoveryFailure) {
         var sumsFile = Path.Combine(OfflineFolder, SumsFileName);
         if (!File.Exists(sumsFile))
             throw new GpuRuntimeException(Checksum,
                 $"Intel's release list could not be read ({discoveryFailure?.Message}), and {OfflineFolder} has no {SumsFileName} to check its packages against.",
                 discoveryFailure);
         var sums = GpuRuntimeReleases.ParseSums(File.ReadAllText(sumsFile));
-        var packages = new List<GpuRuntimePackage>();
+        List<GpuRuntimePackage> packages = [];
         foreach (var (kind, path) in files.OrderBy(f => f.Key)) {
             var name = Path.GetFileName(path);
             if (!sums.TryGetValue(name, out var sha))
@@ -923,12 +917,11 @@ public sealed partial class GpuRuntime : IGpuRuntime, IDisposable {
         }
         var version = GpuRuntimeReleases.VersionFromFiles(Path.GetFileName(files[GpuRuntimePackageKind.OpenClIcd]), Path.GetFileName(files[GpuRuntimePackageKind.IgcCore]))
             ?? throw new GpuRuntimeException(UnpackFailed, "The offline packages' names carry no usable version.");
-        var dash = version.IndexOf("-igc", StringComparison.Ordinal);
+        var dash = version.IndexOf("-igc", Ordinal);
         return new GpuRuntimeRelease(version, version[..dash], version[(dash + 4)..], packages);
     }
 
-    // ---- The state file ----
-    internal sealed class Store {
+    internal class Store {
         public string? Current { get; set; }
         public string? Candidate { get; set; }
         public List<string> Rejected { get; set; } = [];
@@ -936,14 +929,14 @@ public sealed partial class GpuRuntime : IGpuRuntime, IDisposable {
     }
 
     internal Store ReadStore() => Read<Store>(StateFile) ?? new Store();
-    private T? Read<T>(string path) where T : class {
+    T? Read<T>(string path) where T : class {
         try { return File.Exists(path) ? JsonSerializer.Deserialize<T>(File.ReadAllText(path), Json) : null; } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) {
             _logger.LogDebug(ex, "Could not read {Path}", path);
             return null;
         }
     }
 
-    private void WriteJson<T>(string path, T value) {
+    void WriteJson<T>(string path, T value) {
         WriteHook?.Invoke(path);
         var folder = Path.GetDirectoryName(path)!;
         Directory.CreateDirectory(folder);
@@ -958,13 +951,13 @@ public sealed partial class GpuRuntime : IGpuRuntime, IDisposable {
         }
     }
 
-    private void TryWriteJson<T>(string path, T value) {
+    void TryWriteJson<T>(string path, T value) {
         try { WriteJson(path, value); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
             _logger.LogDebug(ex, "Could not write {Path}", path);
         }
     }
 
-    private static string ExistingAncestor(string path) {
+    static string ExistingAncestor(string path) {
         var current = path;
         while (!Directory.Exists(current) && Path.GetDirectoryName(current) is { } parent) current = parent;
         return current;

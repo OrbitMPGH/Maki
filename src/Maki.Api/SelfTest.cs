@@ -1,7 +1,7 @@
 namespace Maki.Api;
 
 public static class SelfTest {
-    private const double SlowHalfPageThreadSeconds = 20;
+    const double SlowHalfPageThreadSeconds = 20;
     public static int Run(TextWriter output) {
         var failures = 0;
         void Check(string name, Func<string> probe) {
@@ -36,19 +36,19 @@ public static class SelfTest {
         Check("7zip", SevenZip);
         Check("headless browser", () => {
             var client = typeof(PuppeteerSharp.Puppeteer).Assembly.GetName().Version;
-            return Maki.Sources.Common.BrowserInstaller.DownloadUrl() is { } url
+            return BrowserInstaller.DownloadUrl() is { } url
                 ? $"PuppeteerSharp {client}, installs from {url}"
                 : throw new PlatformNotSupportedException("no headless browser build for this platform");
         });
-        if (Maki.Sources.Common.BrowserInstaller.ExecutablePath() is { } shell && File.Exists(shell))
-            Check("headless browser launch", () => LaunchBrowserAsync().WaitAsync(TimeSpan.FromMinutes(2)).GetAwaiter().GetResult());
+        if (BrowserInstaller.ExecutablePath() is { } shell && File.Exists(shell))
+            Check("headless browser launch", () => LaunchBrowserAsync().WaitAsync(Mins(2)).GetAwaiter().GetResult());
         Check("web ui", () => File.Exists(Path.Combine(AppContext.BaseDirectory, "wwwroot", "index.html"))
             ? "wwwroot/index.html present" : throw new FileNotFoundException("wwwroot/index.html is missing"));
         output.WriteLine(failures == 0 ? "selftest passed" : $"selftest failed: {failures} check(s)");
         return failures == 0 ? 0 : 1;
     }
 
-    private static string OpenVino() {
+    static string OpenVino() {
         if (!OpenVinoRuntime.Shipped) return "not shipped for this architecture; upscaling uses ONNX Runtime";
         var required = Environment.GetEnvironmentVariable("MAKI_REQUIRE_OPENVINO") == "1";
         var folder = Path.Combine(AppContext.BaseDirectory, OpenVinoRuntime.FolderName);
@@ -58,7 +58,7 @@ public static class SelfTest {
                 : "not bundled with this build; upscaling uses ONNX Runtime";
         var info = new UpscaleModelCatalog().Get(UpscaleModelId.Maki2x);
         var model = Path.Combine(AppContext.BaseDirectory, UpscaleModelStore.BundledFolder, info.FileName);
-        var threads = Math.Clamp(Environment.ProcessorCount, 1, 4);
+        var threads = Clamp(Environment.ProcessorCount, 1, 4);
         var choice = UpscaleEngines.OpenVinoCpu(info, threads, CpuTopology.PhysicalCoresAvailable, pinned: false);
         using var probe = new UpscaleProbe(Microsoft.Extensions.Logging.Abstractions.NullLogger<UpscaleProbe>.Instance);
         var result = probe.RunAsync(new UpscaleProbeRequest(UpscaleOptions.OpenVinoEngine, info.Id.Value, model, threads,
@@ -71,7 +71,7 @@ public static class SelfTest {
         throw new InvalidOperationException($"the probe child {result.Reason}: {result.Detail}");
     }
 
-    private static string NativeAllocator() {
+    static string NativeAllocator() {
         if (!OperatingSystem.IsLinux()) return "system default";
         NativeHeap.Trim();
         var allocator = NativeHeap.Allocator ?? "unknown";
@@ -85,9 +85,9 @@ public static class SelfTest {
             : $"{allocator} (inUse {info.InUseBytes / 1048576.0:F1} MiB, arena {info.ArenaBytes / 1048576.0:F1} MiB, trimmable {info.TrimmableBytes / 1048576.0:F1} MiB)";
     }
 
-    private static bool HasMetadata(string key) =>
+    static bool HasMetadata(string key) =>
         typeof(SelfTest).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Any(a => a.Key == key && a.Value == "true");
-    private static string SevenZip() {
+    static string SevenZip() {
         var required = Environment.GetEnvironmentVariable("MAKI_REQUIRE_7ZIP") == "1";
         var bundledPath = SevenZipExtractor.BundledExecutablePath();
         if (bundledPath is null)
@@ -103,8 +103,8 @@ public static class SelfTest {
         return $"{info.VersionLine ?? Path.GetFileName(bundledPath)} (7z, Rar, Rar5, extract ok)";
     }
 
-    private static async Task<string> LaunchBrowserAsync() {
-        var launcher = new Maki.Sources.Common.HeadlessBrowserLauncher();
+    static async Task<string> LaunchBrowserAsync() {
+        var launcher = new HeadlessBrowserLauncher();
         var browser = await launcher.LaunchAsync();
         try {
             var context = await browser.CreateBrowserContextAsync();
@@ -116,13 +116,13 @@ public static class SelfTest {
         } finally { await launcher.CloseAsync(browser); }
     }
 
-    private static byte[] OnePagePdf() {
+    static byte[] OnePagePdf() {
         string[] objects =
         [
             "<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
             "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 300] >>"];
         var pdf = new StringBuilder("%PDF-1.4\n");
-        var offsets = new List<int>();
+        List<int> offsets = [];
         for (var i = 0; i < objects.Length; i++) { offsets.Add(pdf.Length); pdf.Append($"{i + 1} 0 obj\n{objects[i]}\nendobj\n"); }
         var xref = pdf.Length;
         pdf.Append($"xref\n0 {objects.Length + 1}\n0000000000 65535 f \n");

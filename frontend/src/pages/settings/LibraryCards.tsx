@@ -1,57 +1,58 @@
+import { Muted, DefBtn, XsBtn } from '@/components/ui/Text'
 import { useMemo, useState, type FormEvent } from 'react'
-import { SettingsGroupTitle } from '../../components/settings/SettingsGroupTitle'
+import { SettingsGroupTitle } from '@/components/settings/SettingsGroupTitle'
 import { useQueryClient } from '@tanstack/react-query'
-import { useLabel } from '../../i18n-context'
+import { useLabel } from '@/i18n-context'
 import { useDebouncedValue } from '@mantine/hooks'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { plural, t as now } from '@lingui/core/macro'
 import { ActionIcon, Box, Button, Checkbox, Group, Input, Progress, SegmentedControl, Stack, Switch, Text, TextInput } from '@mantine/core'
-import { IconFolder, IconLanguage, IconPencil, IconRoute, IconTrash, IconUsers, IconWand } from '../../lib/icons'
-import { SettingsDrill, SettingsDrillPage } from '../../components/settings/SettingsDrill'
-import { DrillBack, DrillChoices, DrillRow, useDrillPages } from '../../components/ui/DrillPanel'
-import { MODAL_SIZE } from '../../components/ui/modalSizes'
-import { notifications, okToast } from '../../lib/toast'
+import { IconFolder, IconLanguage, IconPencil, IconRoute, IconTrash, IconUsers, IconWand } from '@/lib/icons'
+import { SettingsDrill, SettingsDrillPage } from '@/components/settings/SettingsDrill'
+import { DrillBack, DrillChoices, DrillRow, useDrillPages } from '@/components/ui/DrillPanel'
+import { MODAL_SIZE } from '@/components/ui/modalSizes'
+import { notifications, okToast } from '@/lib/toast'
 import { SettingsSection } from './SettingsSection'
-import { activeSeries } from '../../lib/series'
-import { ConfirmDialog } from '../../components/ui/ConfirmDialog'
-import { MonoValue } from '../../components/ui/MonoValue'
-import { Note } from '../../components/ui/Note'
-import { errorText } from '../../api/errorText'
-import { RecommendationModelSwitch } from '../../components/RecommendationModelSwitch'
-import { NamingFormatInput } from '../../components/NamingFormatInput'
-import { CONTENT_RATINGS } from '../../components/ContentRatingCards'
-import { useIncognitoOptions, type IncognitoMode } from '../../components/ui/incognito'
+import { activeSeries } from '@/lib/series'
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
+import { MonoValue } from '@/components/ui/MonoValue'
+import { Note } from '@/components/ui/Note'
+import { errorText } from '@/api/errorText'
+import { RecommendationModelSwitch } from '@/components/RecommendationModelSwitch'
+import { NamingFormatInput } from '@/components/NamingFormatInput'
+import { CONTENT_RATINGS } from '@/components/ContentRatingCards'
+import { useIncognitoOptions, type IncognitoMode } from '@/components/ui/incognito'
 import {
   useAddRootFolder, useDeleteRootFolder, useLibrarySettings, useNameParsingSettings, useNamingPreview, useSaveLibrarySettings,
   useSaveNameParsingSettings, useDumpProgress, useMetadataSettings, useMonitoringSettings, useRecommendationIndex, useRefreshMetadataDump,
   useRootFolders, useSaveMonitoringSettings, useSetEmbeddingModel, useRenameManySeries, useSeries, CONTENT_RATING_LABELS,
   type FolderNamingMode, type LibrarySettings, useCreditScanSettings, useSaveCreditScanSettings, useSaveWatermarkSettings,
   useWatermarkSettings,
-} from '../../api/hooks'
-import { SettingsRow, SettingsRows, SettingsRowsBlock } from '../../components/settings/SettingsRow'
-import { SettingsHelp } from '../../components/settings/SettingsHelp'
-import { SettingsSummaryRow } from '../../components/settings/SettingsSummaryRow'
-import { FolderBrowserModal } from '../../components/settings/FolderBrowserModal'
-import { RootFolderPathModal } from '../../components/settings/RootFolderPathModal'
-import { RootFolderMinFreeInput } from '../../components/settings/RootFolderMinFreeInput'
-import { NewSettingPill } from '../../components/settings/NewSettingPill'
+} from '@/api/hooks'
+import { SettingsRow, SettingsRows, SettingsRowsBlock } from '@/components/settings/SettingsRow'
+import { SettingsHelp } from '@/components/settings/SettingsHelp'
+import { SettingsSummaryRow } from '@/components/settings/SettingsSummaryRow'
+import { FolderBrowserModal } from '@/components/settings/FolderBrowserModal'
+import { RootFolderPathModal } from '@/components/settings/RootFolderPathModal'
+import { RootFolderMinFreeInput } from '@/components/settings/RootFolderMinFreeInput'
+import { NewSettingPill } from '@/components/settings/NewSettingPill'
 import { useNewControlMark } from './newSettings'
-import type { RootFolder } from '../../api/types'
-import { SUPPORTED_LOCALES } from '../../i18n'
-import { MONITOR_HELP, MONITOR_OPTIONS, MONITOR_SHORT } from '../../components/series/SeriesActionsMenu'
-import { DumpProgressBar } from '../../components/MetadataDumpProgress'
-import { formatBytes, formatDateTime, formatList, formatNumber } from '../../format'
-import { useAuth } from '../../auth/AuthProvider'
-import { SettingsNumberInput } from '../../components/settings/SettingsNumberInput'
-import { useRecycleBin, useSetRecycleBinRetention } from '../../api/recycleBin'
-import { RecycleBinModal } from '../../components/settings/RecycleBinModal'
-import { AutoTagRulesModal } from '../../components/settings/AutoTagRulesModal'
-import { useAutoTagRules } from '../../api/autoTagRules'
-import { RootFolderRulesModal } from '../../components/settings/RootFolderRulesModal'
-import { CreditGroupsModal } from '../../components/settings/CreditGroupsModal'
-import { useRootFolderRules } from '../../api/rootFolderRules'
-import { Tooltip } from '../../components/ui/Tooltip'
-import { FormModal } from '../../components/FormModal'
+import type { RootFolder } from '@/api/types'
+import { SUPPORTED_LOCALES } from '@/i18n'
+import { MONITOR_HELP, MONITOR_OPTIONS, MONITOR_SHORT } from '@/components/series/SeriesActionsMenu'
+import { DumpProgressBar } from '@/components/MetadataDumpProgress'
+import { formatBytes, formatDateTime, formatList, formatNumber } from '@/format'
+import { useAuth } from '@/auth/AuthProvider'
+import { SettingsNumberInput } from '@/components/settings/SettingsNumberInput'
+import { useRecycleBin, useSetRecycleBinRetention } from '@/api/recycleBin'
+import { RecycleBinModal } from '@/components/settings/RecycleBinModal'
+import { AutoTagRulesModal } from '@/components/settings/AutoTagRulesModal'
+import { useAutoTagRules } from '@/api/autoTagRules'
+import { RootFolderRulesModal } from '@/components/settings/RootFolderRulesModal'
+import { CreditGroupsModal } from '@/components/settings/CreditGroupsModal'
+import { useRootFolderRules } from '@/api/rootFolderRules'
+import { Tooltip } from '@/components/ui/Tooltip'
+import { FormModal } from '@/components/FormModal'
 
 export function RootFoldersSection() {
   const { t } = useLingui()
@@ -85,9 +86,9 @@ export function RootFoldersSection() {
                     >
                       <span> <RootFolderMinFreeInput folder={f} /> </span>
                     </Tooltip>
-                    <ActionIcon variant="subtle" onClick={() => setEditing(f)} aria-label={t`Change root folder path`}><IconPencil size={16} /></ActionIcon>
+                    <ActionIcon variant="subtle" onClick={() => setEditing(f)} aria-label={t`Change root folder path`}><IconPencil /></ActionIcon>
                     <ActionIcon variant="subtle" color="var(--danger)" onClick={() => setDeleting({ id: f.id, path: f.path })} aria-label={t`Remove root folder`}>
-                      <IconTrash size={16} />
+                      <IconTrash />
                     </ActionIcon>
                   </Group>
                 }
@@ -108,7 +109,7 @@ export function RootFoldersSection() {
               }}
               style={{ flex: '1 1 16rem' }}
             />
-            <Button variant="default" onClick={() => setBrowsing(true)}><Trans>Browse</Trans></Button>
+            <DefBtn onClick={() => setBrowsing(true)}><Trans>Browse</Trans></DefBtn>
             <Button type="submit" loading={addFolder.isPending}><Trans>Add</Trans></Button>
           </Group>
           {addFolder.error && (<Note tone="danger" role="alert" mt> {errorText(addFolder.error)} </Note>)}
@@ -155,7 +156,7 @@ export function MetadataSection() {
         {downloading && progress && <DumpProgressBar progress={progress} />}
         {!downloading && lastError && (<Text size="sm" c="var(--danger)"><Trans>Last download failed: {lastError}. The next scheduled run retries.</Trans></Text>)}
         <Group justify="space-between">
-          <Text size="sm" c="var(--ink-3)">
+          <Muted>
             {settings === undefined ? ('...') : settings.dumpPresent ? (
               refreshedAtLabel ? (
                 <Trans>
@@ -163,9 +164,8 @@ export function MetadataSection() {
                 </Trans>
               ) : (<Trans>Snapshot on disk: {snapshotSize}, refreshed at an unknown time</Trans>)
             ) : downloading ? (<Trans>First download in progress</Trans>) : (<Trans>No snapshot downloaded yet</Trans>)}
-          </Text>
-          <Button
-            variant="default" size="xs" loading={refresh.isPending} disabled={downloading}
+          </Muted>
+          <XsBtn loading={refresh.isPending} disabled={downloading}
             onClick={() =>
               refresh.mutate(undefined, {
                 onSuccess: (result) =>
@@ -177,7 +177,7 @@ export function MetadataSection() {
             }
           >
             <Trans>Refresh now</Trans>
-          </Button>
+          </XsBtn>
         </Group>
       </Stack>
     </SettingsSection>
@@ -348,7 +348,7 @@ export function WatermarkSection() {
                 })}
               </Text>
               <Progress value={(searched / total) * 100} size="sm" animated={moving} striped={moving} aria-label={t`Watermark search progress`} />
-              <Text size="sm" c="var(--ink-3)" mt="xs">
+              <Muted mt="xs">
                 {working == null ? (
                   left === 0 ? (<Trans>Every chapter file has been searched. New files are searched as they arrive.</Trans>) : data.idle ? (
                     <Plural
@@ -362,17 +362,17 @@ export function WatermarkSection() {
                     File {file} of {fileTotal} in {workingSeries}
                   </Trans>
                 ) : (<Trans>Searching {workingSeries}</Trans>)}
-              </Text>
+              </Muted>
             </>
           )}
-          <Text size="sm" c="var(--ink-3)" mt={total > 0 ? 4 : 0}>
+          <Muted mt={total > 0 ? 4 : 0}>
             {files > 0 ? (
               <Trans>
                 Found in {fileCount} <Plural value={files} one="chapter file" other="chapter files" /> of {seriesCount}{' '}
                 <Plural value={series} one="series" other="series" /> so far.
               </Trans>
             ) : (<Trans>No watermark found yet.</Trans>)}
-          </Text>
+          </Muted>
         </Box>
       )}
     </SettingsSection>
@@ -443,7 +443,7 @@ export function NamingSection() {
           />
         </div>
       </Stack>
-      <Button variant="default" size="xs" mb="sm" disabled={!allSeries.length} onClick={() => setConfirmRenameAll(true)}><Trans>Rename every series to current format</Trans></Button>
+      <XsBtn mb="sm" disabled={!allSeries.length} onClick={() => setConfirmRenameAll(true)}><Trans>Rename every series to current format</Trans></XsBtn>
       <ConfirmDialog
         opened={confirmRenameAll} onClose={() => setConfirmRenameAll(false)} title={t`Rename every series`}
         description={

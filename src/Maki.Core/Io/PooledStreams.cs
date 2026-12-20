@@ -3,8 +3,8 @@ using Microsoft.IO;
 namespace Maki.Core.Io;
 
 public static class PooledStreams {
-    private const int BlockBytes = 64 * 1024;
-    private static readonly RecyclableMemoryStreamManager Manager = new(
+    const int BlockBytes = 64 * 1024;
+    static readonly RecyclableMemoryStreamManager Manager = new(
         new RecyclableMemoryStreamManager.Options {
         BlockSize = BlockBytes, LargeBufferMultiple = 1024 * 1024, MaximumBufferSize = 64 * 1024 * 1024,
         MaximumSmallPoolFreeBytes = 4 * 1024 * 1024, MaximumLargePoolFreeBytes = 4 * 1024 * 1024, AggressiveBufferReturn = true});
@@ -14,7 +14,7 @@ public static class PooledStreams {
         if (stream.CanSeek) return stream;
         var copy = Get(tag);
         try {
-            // Close source inside try so a throwing dispose also releases the pooled copy.
+
             try { await stream.CopyToAsync(copy, ct); } finally { if (!leaveOpen) await stream.DisposeAsync(); }
             copy.Position = 0;
             return copy;
@@ -42,10 +42,10 @@ public static class PooledStreams {
         return copy.ToArray();
     }
 
-    private static MemoryStream? CreateCappedStream(long maxBytes, string tag, long? expectedLength) =>
+    static MemoryStream? CreateCappedStream(long maxBytes, string tag, long? expectedLength) =>
         expectedLength is > 0 and var declared && declared > maxBytes
             ? null
-            : Get(tag, expectedLength is > 0 ? Math.Min(expectedLength.Value, maxBytes) : 0);
+            : Get(tag, expectedLength is > 0 ? Min(expectedLength.Value, maxBytes) : 0);
     public static async Task<MemoryStream?> CopyCappedAsync(Stream stream, long maxBytes, string tag, CancellationToken ct, long? expectedLength = null) {
         if (CreateCappedStream(maxBytes, tag, expectedLength) is not { } copy) return null;
         var chunk = ArrayPool<byte>.Shared.Rent(BlockBytes);

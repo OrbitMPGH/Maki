@@ -1,4 +1,6 @@
-using Maki.Api.Auth; using System.Data.Common; using Microsoft.EntityFrameworkCore.Diagnostics; using Microsoft.EntityFrameworkCore.Infrastructure; using Microsoft.EntityFrameworkCore.Migrations;
+using System.Data.Common;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 namespace Maki.Api.Tests;
 public class OpdsKeyRotationTests : IDisposable {
     private const string BeforeUniqueIndex = "20260927221054_SeriesRequestPendingUnique";
@@ -16,43 +18,60 @@ public class OpdsKeyRotationTests : IDisposable {
     private int SeedKey(int userId, UserApiKeyScope scope, DateTime? revokedAt, DateTime created, string name = "key") {
         using var db = NewContext();
         var key = new UserApiKey { UserId = userId, Name = name, KeyHash = Guid.NewGuid().ToString("N"), Prefix = "abcdefgh", Scope = scope, CreatedAt = created, RevokedAt = revokedAt, };
-        db.UserApiKeys.Add(key); db.SaveChanges(); return key.Id;
+        db.UserApiKeys.Add(key);
+        db.SaveChanges();
+        return key.Id;
     }
     private List<int> LiveOpdsKeyIds(int userId) { using var db = NewContext(); return db.UserApiKeys.IgnoreQueryFilters().Where(k => k.UserId == userId && k.Scope == UserApiKeyScope.Opds && k.RevokedAt == null).Select(k => k.Id).ToList(); }
     [Fact] public void Migrating_dedupes_existing_live_opds_keys_keeping_the_newest() {
-        MigrateTo(BeforeUniqueIndex); var oldest = SeedKey(1, UserApiKeyScope.Opds, revokedAt: null, created: new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc));
-        var newest = SeedKey(1, UserApiKeyScope.Opds, revokedAt: null, created: new DateTime(2026, 1, 2, 0, 0, 0, DateTimeKind.Utc)); MigrateToHead(); Assert.Equal([newest], LiveOpdsKeyIds(1));
+        MigrateTo(BeforeUniqueIndex);
+        var oldest = SeedKey(1, UserApiKeyScope.Opds, revokedAt: null, created: Utc(2026, 1, 1));
+        var newest = SeedKey(1, UserApiKeyScope.Opds, revokedAt: null, created: Utc(2026, 1, 2));
+        MigrateToHead();
+        Equal([newest], LiveOpdsKeyIds(1));
         using var db = NewContext();
-        Assert.NotNull(db.UserApiKeys.IgnoreQueryFilters().Single(k => k.Id == oldest).RevokedAt);
+        NotNull(db.UserApiKeys.IgnoreQueryFilters().Single(k => k.Id == oldest).RevokedAt);
     }
     [Fact] public void Migrating_leaves_an_already_revoked_opds_key_alone() {
-        MigrateTo(BeforeUniqueIndex); var revoked = SeedKey(1, UserApiKeyScope.Opds, revokedAt: new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc), created: new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc));
-        var live = SeedKey(1, UserApiKeyScope.Opds, revokedAt: null, created: new DateTime(2026, 1, 2, 0, 0, 0, DateTimeKind.Utc)); MigrateToHead();
+        MigrateTo(BeforeUniqueIndex);
+        var revoked = SeedKey(1, UserApiKeyScope.Opds, revokedAt: Utc(2026, 1, 1), created: Utc(2026, 1, 1));
+        var live = SeedKey(1, UserApiKeyScope.Opds, revokedAt: null, created: Utc(2026, 1, 2));
+        MigrateToHead();
         using var db = NewContext();
-        Assert.Equal(revoked, db.UserApiKeys.IgnoreQueryFilters().Single(k => k.RevokedAt == new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc)).Id); Assert.Equal([live], LiveOpdsKeyIds(1));
+        Equal(revoked, db.UserApiKeys.IgnoreQueryFilters().Single(k => k.RevokedAt == Utc(2026, 1, 1)).Id);
+        Equal([live], LiveOpdsKeyIds(1));
     }
     [Fact] public void Migrating_does_not_touch_live_full_scope_keys() {
-        MigrateTo(BeforeUniqueIndex); var first = SeedKey(1, UserApiKeyScope.Full, revokedAt: null, created: new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc), name: "script a");
-        var second = SeedKey(1, UserApiKeyScope.Full, revokedAt: null, created: new DateTime(2026, 1, 2, 0, 0, 0, DateTimeKind.Utc), name: "script b"); MigrateToHead();
+        MigrateTo(BeforeUniqueIndex);
+        var first = SeedKey(1, UserApiKeyScope.Full, revokedAt: null, created: Utc(2026, 1, 1), name: "script a");
+        var second = SeedKey(1, UserApiKeyScope.Full, revokedAt: null, created: Utc(2026, 1, 2), name: "script b");
+        MigrateToHead();
         using var db = NewContext();
-        var live = db.UserApiKeys.IgnoreQueryFilters().Where(k => k.UserId == 1 && k.Scope == UserApiKeyScope.Full && k.RevokedAt == null).Select(k => k.Id).OrderBy(id => id).ToList(); Assert.Equal([first, second], live);
+        var live = db.UserApiKeys.IgnoreQueryFilters().Where(k => k.UserId == 1 && k.Scope == UserApiKeyScope.Full && k.RevokedAt == null).Select(k => k.Id).OrderBy(id => id).ToList();
+        Equal([first, second], live);
     }
     [Fact] public void The_index_refuses_a_second_live_opds_key_for_the_same_user() {
-        MigrateToHead(); SeedKey(1, UserApiKeyScope.Opds, revokedAt: null, created: DateTime.UtcNow); var ex = Assert.Throws<DbUpdateException>(() => SeedKey(1, UserApiKeyScope.Opds, revokedAt: null, created: DateTime.UtcNow));
-        Assert.Equal(2067, Assert.IsType<SqliteException>(ex.InnerException).SqliteExtendedErrorCode);
+        MigrateToHead();
+        SeedKey(1, UserApiKeyScope.Opds, revokedAt: null, created: DateTime.UtcNow);
+        var ex = Throws<DbUpdateException>(() => SeedKey(1, UserApiKeyScope.Opds, revokedAt: null, created: DateTime.UtcNow));
+        Equal(2067, IsType<SqliteException>(ex.InnerException).SqliteExtendedErrorCode);
     }
     [Fact] public void The_index_allows_two_live_full_scope_keys_for_the_same_user() {
-        MigrateToHead(); SeedKey(1, UserApiKeyScope.Full, revokedAt: null, created: DateTime.UtcNow, name: "script a"); SeedKey(1, UserApiKeyScope.Full, revokedAt: null, created: DateTime.UtcNow, name: "script b");
+        MigrateToHead();
+        SeedKey(1, UserApiKeyScope.Full, revokedAt: null, created: DateTime.UtcNow, name: "script a");
+        SeedKey(1, UserApiKeyScope.Full, revokedAt: null, created: DateTime.UtcNow, name: "script b");
         using var db = NewContext();
-        Assert.Equal(2, db.UserApiKeys.IgnoreQueryFilters().Count(k => k.UserId == 1 && k.Scope == UserApiKeyScope.Full && k.RevokedAt == null));
+        Equal(2, db.UserApiKeys.IgnoreQueryFilters().Count(k => k.UserId == 1 && k.Scope == UserApiKeyScope.Full && k.RevokedAt == null));
     }
     [Fact] public void A_live_opds_key_and_a_live_full_scope_key_coexist_for_the_same_user() {
-        MigrateToHead(); SeedKey(1, UserApiKeyScope.Opds, revokedAt: null, created: DateTime.UtcNow); SeedKey(1, UserApiKeyScope.Full, revokedAt: null, created: DateTime.UtcNow);
+        MigrateToHead();
+        SeedKey(1, UserApiKeyScope.Opds, revokedAt: null, created: DateTime.UtcNow);
+        SeedKey(1, UserApiKeyScope.Full, revokedAt: null, created: DateTime.UtcNow);
         using var db = NewContext();
-        Assert.Equal(2, db.UserApiKeys.IgnoreQueryFilters().Count(k => k.UserId == 1 && k.RevokedAt == null));
+        Equal(2, db.UserApiKeys.IgnoreQueryFilters().Count(k => k.UserId == 1 && k.RevokedAt == null));
     }
     private static SettingsController Controller(int userId, MakiDbContext db) =>
-        new(localizer: new TestLocalizer(), userLocales: new TestUserLocaleResolver(), settings: null!, naming: null!, flareSolverr: null!, indexers: null!, torrentClients: null!, kavita: null!, sourceRegistry: null!, sourceAvailability: null!, mangaBakaDump: null!, embeddingModel: null!, embeddingStore: null!, embeddingStatus: null!,
+        new(localizer: Loc, userLocales: LocaleRes, settings: null!, naming: null!, flareSolverr: null!, indexers: null!, torrentClients: null!, kavita: null!, sourceRegistry: null!, sourceAvailability: null!, mangaBakaDump: null!, embeddingModel: null!, embeddingStore: null!, embeddingStatus: null!,
             embeddingIndexer: null!, prebuiltIndex: null!, recoGraph: null!,
             recoGraphCache: null!, coReadInstaller: null!, coReadCache: null!, easeInstaller: null!, easeCache: null!, readerCohortInstaller: null!,
             readerCohortCache: null!, tasteVectorInstaller: null!, vectorIndexCache: null!,
@@ -66,8 +85,10 @@ public class OpdsKeyRotationTests : IDisposable {
     [Fact] public async Task Rotating_the_opds_token_revokes_the_previous_one_and_leaves_exactly_one_live_key() {
         MigrateToHead();
         using var db = ScopedContext(1);
-        var controller = Controller(1, db); Assert.IsType<OkObjectResult>(await controller.RotateOpdsToken(null, IdentityTestKit.UserManager(db), null!, new OidcRuntimeOptions(), CancellationToken.None));
-        Assert.IsType<OkObjectResult>(await controller.RotateOpdsToken(null, IdentityTestKit.UserManager(db), null!, new OidcRuntimeOptions(), CancellationToken.None)); Assert.Single(LiveOpdsKeyIds(1));
+        var controller = Controller(1, db);
+        IsType<OkObjectResult>(await controller.RotateOpdsToken(null, IdentityTestKit.UserManager(db), null!, new OidcRuntimeOptions(), default));
+        IsType<OkObjectResult>(await controller.RotateOpdsToken(null, IdentityTestKit.UserManager(db), null!, new OidcRuntimeOptions(), default));
+        Single(LiveOpdsKeyIds(1));
     }
     private sealed class CompetingLiveInsert(int userId) : DbCommandInterceptor {
         public bool Fired { get; private set; }
@@ -88,13 +109,16 @@ public class OpdsKeyRotationTests : IDisposable {
         }
     }
     [Fact] public async Task A_rotation_racing_a_concurrent_insert_never_leaves_zero_or_two_live_keys() {
-        MigrateToHead(); SeedKey(1, UserApiKeyScope.Opds, revokedAt: null, created: DateTime.UtcNow); var interceptor = new CompetingLiveInsert(1);
+        MigrateToHead();
+        SeedKey(1, UserApiKeyScope.Opds, revokedAt: null, created: DateTime.UtcNow);
+        var interceptor = new CompetingLiveInsert(1);
         var options = new DbContextOptionsBuilder<MakiDbContext>(_options).AddInterceptors(interceptor).Options;
         using var db = ScopedContext(1, options);
         var controller = Controller(1, db);
-        try { await controller.RotateOpdsToken(null, IdentityTestKit.UserManager(db), null!, new OidcRuntimeOptions(), CancellationToken.None); }
+        try { await controller.RotateOpdsToken(null, IdentityTestKit.UserManager(db), null!, new OidcRuntimeOptions(), default); }
         catch (DbUpdateException) {
         }
-        Assert.True(interceptor.Fired); Assert.Single(LiveOpdsKeyIds(1));
+        True(interceptor.Fired);
+        Single(LiveOpdsKeyIds(1));
     }
 }

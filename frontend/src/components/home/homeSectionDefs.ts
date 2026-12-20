@@ -1,6 +1,6 @@
 import { msg } from '@lingui/core/macro'
-import { IconBell, IconBookmarks, IconDeviceTv, IconFlame, IconPlayerPlay, IconPlayerTrackNext, IconCompass } from '../../lib/icons'
-import { HOME_HERO_DEFAULTS, HOME_SECTIONS, HOME_SECTION_LABELS, HOME_SECTION_OPTIONS } from '../../api/hooks'
+import { IconBell, IconBookmarks, IconDeviceTv, IconFlame, IconPlayerPlay, IconPlayerTrackNext, IconCompass } from '@/lib/icons'
+import { HOME_HERO_DEFAULTS, HOME_SECTIONS, HOME_SECTION_LABELS, HOME_SECTION_OPTIONS } from '@/api/hooks'
 import type { LayoutConfig, SectionRegistry } from '../layout/pageLayout'
 
 export const HOME_LAYOUT_CONFIG: LayoutConfig = { canonical: HOME_SECTIONS, heroDefaults: HOME_HERO_DEFAULTS, panels: {}, options: HOME_SECTION_OPTIONS, railAnchor: null }

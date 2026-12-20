@@ -1,16 +1,16 @@
 namespace Maki.Core.Tests;
 public class NumberingClashDetectorTests {
     private static IReadOnlyDictionary<string, IReadOnlyCollection<decimal?>> Sources(params (string Name, decimal?[] Numbers)[] sources) => sources.ToDictionary(s => s.Name, s => (IReadOnlyCollection<decimal?>)s.Numbers);
-    [Fact] public void OmakeDecimalsAreNotAClash() { Assert.Empty(NumberingClashDetector.Detect(Sources(("mangadex", [9m, 9.5m, 10m, 10.5m, 11m, 11.5m, 12m]), ("weebcentral", [9m, 10m, 11m, 12m])))); }
-    [Fact] public void SubChaptersAlongsideOwnWholesAreNotAClash() { Assert.Empty(NumberingClashDetector.Detect(Sources(("mangadex", [31m, 31.1m, 32m, 32.1m, 33m, 33.1m]), ("weebcentral", [31m, 32m, 33m])))); }
-    [Fact] public void RealWorldShape() { var clash = Assert.Single(NumberingClashDetector.Detect(Sources(("mangadex", [1.1m, 1.2m, 2.1m, 2.2m, 2.3m, 2.4m]), ("weebcentral", [1m, 2m, 3m, 4m, 5m, 6m, 7m, 8m, 9m, 10m, 11m, 12m, 13m, 14m])))); Assert.Equal("mangadex", clash.SubChapterSource); Assert.Equal("weebcentral", clash.WholeChapterSource); }
-    [Fact] public void OneSplitChapterIsNotAClash() { Assert.Empty(NumberingClashDetector.Detect(Sources(("mangadex", [8m, 9m, 10.1m, 10.2m, 10.3m, 11m]), ("weebcentral", [8m, 9m, 10m, 11m])))); }
-    [Fact] public void SingleSourceNeverClashes() { Assert.Empty(NumberingClashDetector.Detect(Sources(("mangadex", [1.1m, 1.2m, 2.1m, 2.2m, 3.1m, 3.2m])))); }
-    [Fact] public void OneShotsAreIgnored() { Assert.Empty(NumberingClashDetector.Detect(Sources(("mangadex", [null, null, null]), ("weebcentral", [1m, 2m, 3m])))); }
+    [Fact] public void OmakeDecimalsAreNotAClash() { Empty(NumberingClashDetector.Detect(Sources(("mangadex", [9m, 9.5m, 10m, 10.5m, 11m, 11.5m, 12m]), ("weebcentral", [9m, 10m, 11m, 12m])))); }
+    [Fact] public void SubChaptersAlongsideOwnWholesAreNotAClash() { Empty(NumberingClashDetector.Detect(Sources(("mangadex", [31m, 31.1m, 32m, 32.1m, 33m, 33.1m]), ("weebcentral", [31m, 32m, 33m])))); }
+    [Fact] public void RealWorldShape() { var clash = Single(NumberingClashDetector.Detect(Sources(("mangadex", [1.1m, 1.2m, 2.1m, 2.2m, 2.3m, 2.4m]), ("weebcentral", [1m, 2m, 3m, 4m, 5m, 6m, 7m, 8m, 9m, 10m, 11m, 12m, 13m, 14m])))); Equal("mangadex", clash.SubChapterSource); Equal("weebcentral", clash.WholeChapterSource); }
+    [Fact] public void OneSplitChapterIsNotAClash() { Empty(NumberingClashDetector.Detect(Sources(("mangadex", [8m, 9m, 10.1m, 10.2m, 10.3m, 11m]), ("weebcentral", [8m, 9m, 10m, 11m])))); }
+    [Fact] public void SingleSourceNeverClashes() { Empty(NumberingClashDetector.Detect(Sources(("mangadex", [1.1m, 1.2m, 2.1m, 2.2m, 3.1m, 3.2m])))); }
+    [Fact] public void OneShotsAreIgnored() { Empty(NumberingClashDetector.Detect(Sources(("mangadex", [null, null, null]), ("weebcentral", [1m, 2m, 3m])))); }
     [Fact] public void ReportsEveryClashingPair() {
         var clashes = NumberingClashDetector.Detect(Sources(("weebcentral", [1.1m, 1.2m, 2.1m, 2.2m, 3.1m]), ("mangadex", [1m, 2m, 3m, 4m]), ("suwayomi-1", [1m, 2m, 3m]), ("suwayomi-2", [1m, 2m, 3m])));
-        Assert.Equal([new NumberingClashDetector.Clash("weebcentral", "mangadex"), new NumberingClashDetector.Clash("weebcentral", "suwayomi-1"), new NumberingClashDetector.Clash("weebcentral", "suwayomi-2")], clashes);
-        Assert.Equal("weebcentral|mangadex;weebcentral|suwayomi-1;weebcentral|suwayomi-2", NumberingClashDetector.Format(clashes));
+        Equal([new NumberingClashDetector.Clash("weebcentral", "mangadex"), new NumberingClashDetector.Clash("weebcentral", "suwayomi-1"), new NumberingClashDetector.Clash("weebcentral", "suwayomi-2")], clashes);
+        Equal("weebcentral|mangadex;weebcentral|suwayomi-1;weebcentral|suwayomi-2", NumberingClashDetector.Format(clashes));
     }
-    [Fact] public void NoClashFormatsAsNull() => Assert.Null(NumberingClashDetector.Format([]));
+    [Fact] public void NoClashFormatsAsNull() => Null(NumberingClashDetector.Format([]));
 }

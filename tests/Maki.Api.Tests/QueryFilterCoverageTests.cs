@@ -9,6 +9,6 @@ public class QueryFilterCoverageTests {
         string[] seriesChildren = ["Series", "Chapter", "ChapterFile", "SourceMapping", "DownloadQueueItem"];
         var unfiltered = context.Model.GetEntityTypes().Where(t => t.BaseType is null && !t.IsOwned()).Where(t => seriesChildren.Contains(t.ClrType.Name) || t.FindProperty("UserId") is not null || t.FindProperty("SeriesId") is not null || t.FindProperty("ChapterId") is not null).Where(t => !t.GetDeclaredQueryFilters().Any()).Select(t => t.ClrType.Name)
             .Order(StringComparer.Ordinal).ToList();
-        Assert.Equal(Unfiltered, unfiltered);
+        Equal(Unfiltered, unfiltered);
     }
 }

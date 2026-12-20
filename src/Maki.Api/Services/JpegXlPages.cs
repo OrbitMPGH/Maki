@@ -5,15 +5,15 @@ namespace Maki.Api.Services;
 public static class JpegXlPages {
     public const string MediaType = "image/jxl";
     public static bool IsJpegXl(string entryName) =>
-        Path.GetExtension(entryName).Equals(".jxl", StringComparison.OrdinalIgnoreCase);
+        Path.GetExtension(entryName).Equals(".jxl", OrdinalIgnoreCase);
     public static bool Accepts(HttpRequest request) =>
         request.Query["jxl"] == "1" ||
-        request.GetTypedHeaders().Accept.Any(a => a.MediaType.Equals(MediaType, StringComparison.OrdinalIgnoreCase) && a.Quality is not 0);
+        request.GetTypedHeaders().Accept.Any(a => a.MediaType.Equals(MediaType, OrdinalIgnoreCase) && a.Quality is not 0);
     public static (string ContentType, string ETagSuffix) Representation(string entryName, bool acceptsJpegXl) =>
         !IsJpegXl(entryName) ? (CbzReader.ContentType(entryName), "")
         : acceptsJpegXl ? (MediaType, "-jxl") : ("image/webp", "-webp");
     public readonly record struct TranscodedPage(byte[]? Bytes, Stream? Stored, string ContentType);
-    private delegate ReadOnlySpan<byte> PageBytes();
+    delegate ReadOnlySpan<byte> PageBytes();
     public static Task<(byte[] Bytes, string ContentType)?> TranscodeAsync(byte[] page, CancellationToken ct) =>
         TryTranscodeAsync(() => page, ct);
     public static async Task<TranscodedPage> TranscodeAsync(Stream page, CancellationToken ct) {
@@ -31,7 +31,7 @@ public static class JpegXlPages {
         return new TranscodedPage(null, raw.OpenReadOwned(), MediaType);
     }
 
-    private static async Task<(byte[] Bytes, string ContentType)?> TryTranscodeAsync(PageBytes page, CancellationToken ct) {
+    static async Task<(byte[] Bytes, string ContentType)?> TryTranscodeAsync(PageBytes page, CancellationToken ct) {
         try {
             var (width, height) = JpegXl.ReadSize(page());
             var converted = await ImageWorkGate.RunAsync(

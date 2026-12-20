@@ -1,6 +1,5 @@
 namespace Maki.Sources.Common;
 
-// FlareSolverr wraps raw JSON responses in an HTML <pre>.
 internal static class PreUnwrap {
     public static async Task<string> UnwrapAsync(string body, string? url = null, CancellationToken ct = default) {
         var trimmed = body.TrimStart();
@@ -14,6 +13,6 @@ internal static class PreUnwrap {
         return !trimmed.StartsWith('<') ? body : PreOrThrow(SourceHelp.ParseHtml(body).QuerySelector("pre")?.TextContent, trimmed, url);
     }
 
-    private static string PreOrThrow(string? pre, string trimmed, string? url) =>
+    static string PreOrThrow(string? pre, string trimmed, string? url) =>
         pre ?? throw new InvalidOperationException($"Response for {url ?? "(unknown URL)"} looks like HTML with no <pre> to unwrap: \"{BodyText.Snippet(trimmed)}\"");
 }

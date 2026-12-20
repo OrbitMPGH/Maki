@@ -1,21 +1,20 @@
 namespace Maki.Api.Services;
 
 public sealed class DownloadBatchNotifier : IDisposable {
-    private const int MinBatchSize = 2;
-    private static readonly TimeSpan StaleAfter = TimeSpan.FromHours(1);
-    private static readonly TimeSpan SweepInterval = TimeSpan.FromMinutes(5);
-    private readonly NotificationService _notifications;
-    private readonly InboxService _inbox;
-    private readonly IMessageCatalog _localizer;
-    private readonly IUserLocaleResolver _locales;
-    private readonly TimeProvider _time;
-    private readonly ILogger<DownloadBatchNotifier> _logger;
-    private readonly IDownloadQueueLiveness? _liveness;
-    private readonly Lock _lock = new();
-    // Keyed by series and by whether the batch is an upgrade run: the two summarize differently
-    // (upgrades never reach chat), so one series can have both open at once.
-    private readonly Dictionary<(int SeriesId, bool Upgrade), Batch> _batches = [];
-    private readonly ITimer _sweeper;
+    const int MinBatchSize = 2;
+    static readonly TimeSpan StaleAfter = Hours(1);
+    static readonly TimeSpan SweepInterval = Mins(5);
+    readonly NotificationService _notifications;
+    readonly InboxService _inbox;
+    readonly IMessageCatalog _localizer;
+    readonly IUserLocaleResolver _locales;
+    readonly TimeProvider _time;
+    readonly ILogger<DownloadBatchNotifier> _logger;
+    readonly IDownloadQueueLiveness? _liveness;
+    readonly Lock _lock = new();
+
+    readonly Dictionary<(int SeriesId, bool Upgrade), Batch> _batches = [];
+    readonly ITimer _sweeper;
     public DownloadBatchNotifier(
         NotificationService notifications, InboxService inbox, IMessageCatalog localizer, IUserLocaleResolver locales,
         TimeProvider time, ILogger<DownloadBatchNotifier> logger, IDownloadQueueLiveness? liveness = null) {
@@ -33,11 +32,7 @@ public sealed class DownloadBatchNotifier : IDisposable {
         int seriesId, string seriesTitle, IReadOnlyCollection<int> queueItemIds, DownloadOrigin origin = DownloadOrigin.Unknown,
         bool announce = true) {
         if (queueItemIds.Count == 0) return;
-        // Joining refreshes LastActivity, so a series that keeps queueing (Smart, every few minutes)
-        // would keep a batch whose pending ids stopped reporting open forever, its summary never sent,
-        // and the sweep never looks at it. Once nothing in it has reported for StaleAfter, close it
-        // and start over, but only on the sweep's own terms: a batch whose items are still waiting
-        // in the queue is alive, and closing it hands every one of them back to per-chapter pings.
+
         var key = (seriesId, origin == DownloadOrigin.Upgrade);
         Batch? quiet = null;
         int[] quietPending = [];
@@ -75,8 +70,7 @@ public sealed class DownloadBatchNotifier : IDisposable {
                 seriesId, rotated.Pending.Count);
             await SummarizeAsync(seriesId, rotated);
         }
-        // Smart follows the reader, who is usually in the reader when it tops up, so a "queued" ping
-        // only lands beside the summary for the same chapters. The summary says it all.
+
         if (!opened || !announce || origin is DownloadOrigin.Upgrade or DownloadOrigin.SmartDownload) return;
         var locale = await _locales.DefaultAsync();
         _notifications.Dispatch(
@@ -101,7 +95,7 @@ public sealed class DownloadBatchNotifier : IDisposable {
         if (finished is not null) await SummarizeAsync(seriesId, finished);
     }
 
-    private async Task<bool> ReportAsync(int seriesId, int queueItemId, string? errorKey) {
+    async Task<bool> ReportAsync(int seriesId, int queueItemId, string? errorKey) {
         Batch? finished;
         lock (_lock) {
             if (!Owner(seriesId, queueItemId, out var key, out var batch)) return false;
@@ -118,7 +112,7 @@ public sealed class DownloadBatchNotifier : IDisposable {
         return true;
     }
 
-    private bool Owner(int seriesId, int queueItemId, out (int SeriesId, bool Upgrade) key, out Batch batch) {
+    bool Owner(int seriesId, int queueItemId, out (int SeriesId, bool Upgrade) key, out Batch batch) {
         foreach (var upgrade in (bool[])[false, true]) {
             key = (seriesId, upgrade);
             if (_batches.TryGetValue(key, out batch!) && batch.Pending.Contains(queueItemId)) return true;
@@ -128,7 +122,7 @@ public sealed class DownloadBatchNotifier : IDisposable {
         return false;
     }
 
-    private Batch? Close((int SeriesId, bool Upgrade) key, Batch batch) {
+    Batch? Close((int SeriesId, bool Upgrade) key, Batch batch) {
         if (batch.Pending.Count > 0) return null;
         _batches.Remove(key);
         return batch;
@@ -159,14 +153,12 @@ public sealed class DownloadBatchNotifier : IDisposable {
         }
     }
 
-    private async Task SummarizeAsync(int seriesId, Batch batch) {
+    async Task SummarizeAsync(int seriesId, Batch batch) {
         var unfinished = batch.Pending.Count;
         var automatic = batch.Origin is
             DownloadOrigin.SmartDownload or DownloadOrigin.MonitorRefresh or DownloadOrigin.RequestApproval or
             DownloadOrigin.Upgrade;
-        // Discord and webhooks go to a channel, not to a person, so there is nobody whose language
-        // to consult: they render once in the instance's own. The inbox copies below stay unrendered
-        // and are worded per reader instead.
+
         var locale = await _locales.DefaultAsync();
         if (batch.Origin == DownloadOrigin.Upgrade) {
             SummarizeUpgrades(seriesId, batch, unfinished);
@@ -185,21 +177,17 @@ public sealed class DownloadBatchNotifier : IDisposable {
                     SeriesId: seriesId, Url: $"/series/{seriesId}"), seriesId);
             return;
         }
-        // One message with every count in it, rather than a comma list assembled here, for the
-        // reason the inbox copy below already gives: a list built in this order is one no other
-        // language can reorder, and each count drops itself with `=0 {}`.
+
         var body = _localizer.GetFor(
         locale, "notify.downloads.finishedWithErrors.body",
-        new { series = batch.Title, completed = batch.Completed, failed = batch.Failed, cancelled = batch.Cancelled, unfinished, queued = batch.Queued, hasError = batch.FirstError is { Length: > 0 } ? "yes" : "no", error = batch.FirstError is { } firstError ? _localizer.GetFor(locale, firstError) : string.Empty});
-        // Routed to the failure toggle: a run that lost chapters is what that toggle is for, and it
-        // replaces the per-chapter failure pings the processor would otherwise have sent.
+        new { series = batch.Title, completed = batch.Completed, failed = batch.Failed, cancelled = batch.Cancelled, unfinished, queued = batch.Queued, hasError = batch.FirstError is { Length: > 0 } ? "yes" : "no", error = batch.FirstError is { } firstError ? _localizer.GetFor(locale, firstError) : ""});
+
         var level = batch.Completed > 0 ? NotificationLevel.Warning : NotificationLevel.Error;
         _notifications.Dispatch(NotificationEventType.DownloadFailed, new NotificationMessage(
             NotificationEventType.DownloadFailed, Title: _localizer.GetFor(locale, "notify.downloads.finishedWithErrors.title"),
             Body: body, Level: level, SeriesTitle: batch.Title, SeriesId: seriesId));
         if (automatic) {
-            // Every count is a parameter and the message omits the zeroes itself with `=0 {}`,
-            // rather than this assembling a comma list that no other language can reorder.
+
             _inbox.RaiseForSeries(InboxEventType.DownloadFailed, new InboxMessage(
         Key: "inbox.downloads.finishedWithErrors",
         Params: InboxMessage.Args(new { completed = batch.Completed, failed = batch.Failed, cancelled = batch.Cancelled, unfinished, queued = batch.Queued, hasError = batch.FirstError is { Length: > 0 } ? "yes" : "no", error = batch.FirstError}),
@@ -207,7 +195,7 @@ public sealed class DownloadBatchNotifier : IDisposable {
         }
     }
 
-    private void SummarizeUpgrades(int seriesId, Batch batch, int unfinished) {
+    void SummarizeUpgrades(int seriesId, Batch batch, int unfinished) {
         if (batch.Failed == 0 && unfinished == 0) {
             if (batch.Completed > 0)
                 _inbox.RaiseForSeries(InboxEventType.ChapterUpgraded, new InboxMessage(
@@ -226,7 +214,7 @@ public sealed class DownloadBatchNotifier : IDisposable {
     }
 
     public void Dispose() => _sweeper.Dispose();
-    private sealed class Batch {
+    class Batch {
         public required string Title { get; init; }
         public DownloadOrigin Origin { get; init; }
         public HashSet<int> Pending { get; } = [];

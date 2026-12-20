@@ -1,12 +1,10 @@
 import type { ComponentProps } from 'react'
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, waitFor } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
-import { useUiSettings, type PageSection } from '../../api/hooks'
-import type { CustomRail } from '../../api/customRails'
-import { api, cover } from '../../../.storybook/mocks/api'
-import { customRails, homePage, homeUi } from '../../../.storybook/mocks/home'
-import { bodyOf, calledTimes, clickBtn, clickRole, dialogOf, isChecked, phoneViewport, seeRole, seeText, textPlay, type ClickUser, type Scope } from '../../../.storybook/storyHelpers'
+import { useUiSettings, type PageSection } from '@/api/hooks'
+import type { CustomRail } from '@/api/customRails'
+import { api, cover } from '@sb/mocks/api'
+import { customRails, homePage, homeUi } from '@sb/mocks/home'
+import { bodyOf, calledTimes, clickBtn, clickRole, dialogOf, expect, fn, goneRole, isChecked, phoneViewport, seeRole, seeText, textCount, textPlay, wf, type ClickUser, type Meta, type Scope, type StoryObj } from '@sb/storyHelpers'
 import { HOME_LAYOUT_CONFIG, HOME_SECTION_DEFS } from '../home/homeSectionDefs'
 import { LayoutEditLoading, LayoutEditSurface } from './LayoutEditSurface'
 import { useLayoutDraft } from './useLayoutDraft'
@@ -35,8 +33,8 @@ const meta = {
 } satisfies Meta<typeof Harness>
 export default meta
 type Story = StoryObj<typeof meta>
-const inDoc = (c: Scope, text: string) => waitFor(() => expect(c.getByText(text)).toBeInTheDocument())
-const focusedBtn = (c: Scope, name: string) => waitFor(() => expect(c.getByRole('button', { name })).toHaveFocus())
+const inDoc = (c: Scope, text: string) => wf(() => expect(c.getByText(text)).toBeInTheDocument())
+const focusedBtn = (c: Scope, name: string) => wf(() => expect(c.getByRole('button', { name })).toHaveFocus())
 const openSettings = async (c: Scope, el: HTMLElement, user: ClickUser, name: string) => { await clickBtn(c, user, `Settings for ${name}`); return dialogOf(name, el) }
 const leaveOn = (name: 'Done' | 'Cancel'): Story => ({ play: async ({ args, canvas, userEvent }) => { await clickBtn(canvas, userEvent, name); await calledTimes(args.onExit, 1) } })
 export const Default: Story = {
@@ -51,8 +49,8 @@ export const Default: Story = {
 export const SectionsShrinkAndCut: Story = {
   play: async ({ canvas }) => {
     const frame = await canvas.findByRole('region', { name: 'Recently added' })
-    await waitFor(() => expect((frame.closest('.layout-frames') as HTMLElement).style.getPropertyValue('--sc')).toBe('0.85'))
-    await waitFor(() => expect(Number.parseFloat(frame.querySelector<HTMLElement>('.layout-frame-body')?.style.height ?? '0')).toBeLessThanOrEqual(220))
+    await wf(() => expect((frame.closest('.layout-frames') as HTMLElement).style.getPropertyValue('--sc')).toBe('0.85'))
+    await wf(() => expect(Number.parseFloat(frame.querySelector<HTMLElement>('.layout-frame-body')?.style.height ?? '0')).toBeLessThanOrEqual(220))
   },
 }
 export const ContentIsInert: Story = {
@@ -97,8 +95,8 @@ export const HideThenDone: Story = {
     await seeText(bodyOf(canvasElement), 'Layout saved')
   },
 }
-export const DoneWithoutChanges: Story = leaveOn('Done')
-export const Cancel: Story = leaveOn('Cancel')
+export const DoneWithoutChanges = leaveOn('Done')
+export const Cancel = leaveOn('Cancel')
 const deletedRails: string[] = []
 const addRailStory = (leave: 'Cancel' | 'Done', expectedDeleted: string[]): Story => ({
   parameters: { msw: [http.delete(api('/rails/:id'), ({ params }) => { deletedRails.push(String(params.id)); return new HttpResponse(null, { status: 204 }) }), ...homePage()] },
@@ -108,15 +106,15 @@ const addRailStory = (leave: 'Cancel' | 'Done', expectedDeleted: string[]): Stor
     const editor = await dialogOf('New rail', canvasElement)
     await userEvent.type(editor.getByRole('textbox', { name: 'Name' }), 'Weekend reads')
     await clickBtn(editor, userEvent, 'Add rail')
-    await waitFor(() => expect(bodyOf(canvasElement).queryByRole('dialog', { name: 'New rail' })).toBeNull())
+    await goneRole(bodyOf(canvasElement), 'dialog', 'New rail')
     await clickBtn(canvas, userEvent, leave)
     await calledTimes(args.onExit, 1)
-    if (expectedDeleted.length) await waitFor(() => expect(deletedRails).toEqual(expectedDeleted))
+    if (expectedDeleted.length) await wf(() => expect(deletedRails).toEqual(expectedDeleted))
     else await expect(deletedRails).toEqual([])
   },
 })
-export const CancelDeletesAddedRail: Story = addRailStory('Cancel', ['90'])
-export const DoneKeepsAddedRail: Story = addRailStory('Done', [])
+export const CancelDeletesAddedRail = addRailStory('Cancel', ['90'])
+export const DoneKeepsAddedRail = addRailStory('Done', [])
 export const HideKeepsFocus: Story = {
   play: async ({ canvas, userEvent }) => {
     ;(await canvas.findByRole('button', { name: 'Hide Currently popular' })).focus()
@@ -131,12 +129,12 @@ export const EscapeReturnsFocus: Story = {
     const button = await clickBtn(canvas, userEvent, 'Settings for Recently added')
     await dialogOf(undefined, canvasElement)
     await userEvent.keyboard('{Escape}')
-    await waitFor(() => expect(button).toHaveFocus())
+    await wf(() => expect(button).toHaveFocus())
   },
 }
 export const UnavailableSections: Story = {
   args: { unavailable: (k: string) => (k === 'recommended' || k === 'popular' ? { id: 'story.unavailable', message: 'Needs the local MangaBaka database' } : null) },
-  play: async ({ canvas }) => { await waitFor(() => expect(canvas.getAllByText('Needs the local MangaBaka database')).toHaveLength(2)) },
+  play: async ({ canvas }) => { await textCount(canvas, 'Needs the local MangaBaka database', 2) },
 }
 export const WithSummariesAndPreviews: Story = {
   args: { summary: (k: string) => (k === 'recent' ? '7 series with new chapters' : null), preview: (k: string) => (k === 'following' ? [1, 5, 9, 3, 10].map((id) => cover(id)) : []) },

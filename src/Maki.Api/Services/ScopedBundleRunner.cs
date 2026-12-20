@@ -3,7 +3,7 @@ using System.Collections;
 namespace Maki.Api.Services;
 
 internal static class ScopedBundleRunner {
-    private readonly record struct UserSnapshot(
+    readonly record struct UserSnapshot(
         int UserId, string UserName, MakiPermission Permissions, bool AllRootFolders, IReadOnlySet<int> RootFolderIds,
         string MaxContentRating) {
         public static UserSnapshot From(ICurrentUser user) =>
@@ -15,10 +15,7 @@ internal static class ScopedBundleRunner {
         IServiceScopeFactory scopeFactory, HttpContext parentContext, ICurrentUser currentUser, string resolvedLocale,
         Func<TController, IServiceProvider, Task<IActionResult>> invoke, CancellationToken ct)
         where TController : ControllerBase {
-        // Snapshot request-scoped identity before offloading to the thread pool: Microsoft.Data.Sqlite
-        // runs queries synchronously on the calling thread, so without Task.Run sibling bundle lanes
-        // serialize on the HTTP request thread, and a lane left warming past a soft deadline must not
-        // touch the parent HttpContext after the response completes.
+
         var snapshot = UserSnapshot.From(currentUser);
         var principal = parentContext.User;
         return Task.Run(async () => {
@@ -79,7 +76,7 @@ internal static class ScopedBundleRunner {
         }, ct);
     }
 
-    private static void ConfigureScope(IServiceProvider sp, UserSnapshot snapshot, string resolvedLocale) {
+    static void ConfigureScope(IServiceProvider sp, UserSnapshot snapshot, string resolvedLocale) {
         sp.GetRequiredService<CurrentUserContext>().Set(
             snapshot.UserId, snapshot.UserName, snapshot.Permissions, snapshot.AllRootFolders, snapshot.RootFolderIds,
             snapshot.MaxContentRating);
@@ -87,16 +84,15 @@ internal static class ScopedBundleRunner {
         sp.GetRequiredService<RequestLocaleContext>().SetRequested(resolvedLocale, null);
     }
 
-    private static object? Unwrap(IActionResult result) {
+    static object? Unwrap(IActionResult result) {
         var value = result switch {
             OkObjectResult ok => ok.Value,
             ObjectResult obj when obj.StatusCode is null or (>= 200 and < 300) => obj.Value,
             _ => null,
         };
-        // Materialize deferred LINQ sequences before any child DI scope is disposed so serialization
-        // cannot enumerate iterators that capture scoped services (e.g. ILocalizer or DbContext).
+
         if (value is IEnumerable seq and not string and not ICollection and not IDictionary) {
-            var list = new List<object?>();
+            List<object?> list = [];
             foreach (var item in seq) list.Add(item);
             return list;
         }

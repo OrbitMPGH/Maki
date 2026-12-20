@@ -2,7 +2,7 @@ namespace Maki.Core.Naming;
 
 public static class FileNameBuilder {
     public const string DefaultLanguage = "en";
-    private const string LanguageToken = "{Chapter Language}";
+    const string LanguageToken = "{Chapter Language}";
     public static string BuildChapterFileName(Series series, Chapter chapter) =>
         BuildChapterFileName(series, chapter, NamingDefaults.ChapterFormat);
     public static string BuildChapterFileName(Series series, Chapter chapter, string format, string? group = null) =>
@@ -15,16 +15,16 @@ public static class FileNameBuilder {
         NamingFormatter.Format(format, new(series, chapter, through, wholeVolumes, group, source, tier))
         + LanguageSuffix(chapter, format)
         + extension;
-    // Suffix only non-default languages when the format omits {Chapter Language}, avoiding renames of existing English files.
-    private static string LanguageSuffix(Chapter chapter, string format) =>
-        string.IsNullOrWhiteSpace(chapter.Language)
-        || chapter.Language.Equals(DefaultLanguage, StringComparison.OrdinalIgnoreCase)
+
+    static string LanguageSuffix(Chapter chapter, string format) =>
+        Blank(chapter.Language)
+        || chapter.Language.Equals(DefaultLanguage, OrdinalIgnoreCase)
         || NamingFormatter.UsesToken(format, LanguageToken)
-            ? string.Empty
+            ? ""
             : $" [{chapter.Language}]";
     public static string BuildRelativePath(Series series, Chapter chapter) =>
         BuildRelativePath(series, chapter, NamingDefaults.ChapterFormat);
-    // Uses stored Series.FolderName rather than re-deriving from the current folder format.
+
     public static string BuildRelativePath(
         Series series, Chapter chapter, string format, string? group = null, string? source = null,
         QualityTier tier = QualityTier.Unknown) =>

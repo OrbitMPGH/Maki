@@ -2,7 +2,7 @@ namespace Maki.Core.Xml;
 
 public static class XmlChars {
     public static string? Strip(string? value) {
-        if (string.IsNullOrEmpty(value) || FirstInvalid(value) < 0) return value;
+        if (Empty(value) || FirstInvalid(value) < 0) return value;
         var builder = new StringBuilder(value.Length);
         for (var i = 0; i < value.Length; i++) {
             var c = value[i];
@@ -22,7 +22,7 @@ public static class XmlChars {
             if (FirstInvalid(attribute.Value) >= 0) attribute.Value = Strip(attribute.Value)!;
     }
 
-    private static int FirstInvalid(string value) {
+    static int FirstInvalid(string value) {
         for (var i = 0; i < value.Length; i++) {
             if (XmlConvert.IsXmlChar(value[i])) continue;
             if (i + 1 < value.Length && XmlConvert.IsXmlSurrogatePair(value[i + 1], value[i])) {

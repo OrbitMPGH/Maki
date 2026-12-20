@@ -5,29 +5,31 @@ public class TrackerListTests {
     private sealed class Handler : HttpMessageHandler {
         private readonly List<(Func<string, string, bool> Match, HttpStatusCode Status, string Json)> _rules = [];
         public List<(string Url, string Body)> Requests { get; } = [];
-        public Handler On(Func<string, string, bool> match, string json, HttpStatusCode status = HttpStatusCode.OK) { _rules.Add((match, status, json)); return this; }
-        public Handler OnUrl(string contains, string json, HttpStatusCode status = HttpStatusCode.OK) => On((url, _) => url.Contains(contains, StringComparison.Ordinal), json, status);
+        public Handler On(Func<string, string, bool> match, string json, HttpStatusCode status = OK) { _rules.Add((match, status, json)); return this; }
+        public Handler OnUrl(string contains, string json, HttpStatusCode status = OK) => On((url, _) => url.Contains(contains, Ordinal), json, status);
         public Handler Always(HttpStatusCode status, string json) => On((_, _) => true, json, status);
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) {
-            var url = Uri.UnescapeDataString(request.RequestUri!.ToString()); var body = request.Content is null ? "" : await request.Content.ReadAsStringAsync(ct); Requests.Add((url, body));
+            var url = Uri.UnescapeDataString(request.RequestUri!.ToString());
+            var body = request.Content is null ? "" : await request.Content.ReadAsStringAsync(ct);
+            Requests.Add((url, body));
             foreach (var (match, status, json) in _rules) {
                 if (match(url, body)) {
-                    return new HttpResponseMessage(status) { Content = new StringContent(json, System.Text.Encoding.UTF8, "application/json"), };
+                    return new HttpResponseMessage(status) { Content = new StringContent(json, UTF8, "application/json"), };
                 }
             }
-            return new HttpResponseMessage(HttpStatusCode.NotFound) {
-                Content = new StringContent("""{"message":"unmatched"}""", System.Text.Encoding.UTF8, "application/json"),
+            return new HttpResponseMessage(NotFound) {
+                Content = new StringContent("""{"message":"unmatched"}""", UTF8, "application/json"),
             };
         }
     }
     private sealed class Factory(HttpMessageHandler handler) : IHttpClientFactory { public HttpClient CreateClient(string name) => new(handler, disposeHandler: false); }
-    private sealed class Settings(Dictionary<string, string>? values = null) : IAppSettings { public Task<string?> GetAsync(string key, CancellationToken ct = default) => Task.FromResult(values?.GetValueOrDefault(key)); public Task SetAsync(string key, string? value, CancellationToken ct = default) => Task.CompletedTask; }
-    private sealed class UserSettings(Dictionary<string, string> values) : IUserSettingsStore { public Task<string?> GetAsync(int userId, string key, CancellationToken ct = default) => Task.FromResult(values.GetValueOrDefault(key)); public Task SetAsync(int userId, string key, string? value, CancellationToken ct = default) => Task.CompletedTask; }
+    private sealed class Settings(Dictionary<string, string>? values = null) : IAppSettings { public Task<string?> GetAsync(string key, CancellationToken ct = default) => FromResult(values?.GetValueOrDefault(key)); public Task SetAsync(string key, string? value, CancellationToken ct = default) => CompletedTask; }
+    private sealed class UserSettings(Dictionary<string, string> values) : IUserSettingsStore { public Task<string?> GetAsync(int userId, string key, CancellationToken ct = default) => FromResult(values.GetValueOrDefault(key)); public Task SetAsync(int userId, string key, string? value, CancellationToken ct = default) => CompletedTask; }
     private sealed class TokenStore(string service) : IScrobbleTokenStore {
         public ScrobbleToken? Token { get; set; } = new() { UserId = UserId, Service = service, AccessToken = "access", ExpiresAt = DateTime.UtcNow.AddDays(20), };
-        public Task<ScrobbleToken?> GetAsync(int userId, string s, CancellationToken ct = default) => Task.FromResult(Token);
-        public Task SaveAsync(ScrobbleToken token, CancellationToken ct = default) { Token = token; return Task.CompletedTask; }
-        public Task DeleteAsync(int userId, string s, CancellationToken ct = default) { Token = null; return Task.CompletedTask; }
+        public Task<ScrobbleToken?> GetAsync(int userId, string s, CancellationToken ct = default) => FromResult(Token);
+        public Task SaveAsync(ScrobbleToken token, CancellationToken ct = default) { Token = token; return CompletedTask; }
+        public Task DeleteAsync(int userId, string s, CancellationToken ct = default) { Token = null; return CompletedTask; }
     }
     private static readonly ScrobbleStatus[] ReadingAndPlanned = [ScrobbleStatus.Reading, ScrobbleStatus.PlanToRead];
     private static AniListTracker AniList(Handler handler) => new(new Factory(handler), new Settings(), new TokenStore("anilist"), Options, NullLogger<AniListTracker>.Instance);
@@ -42,14 +44,18 @@ public class TrackerListTests {
               {"entries":[{"status":"PLANNING","media":{"id":85737,"idMal":null,"title":{"romaji":"Kaguya","english":"Love Is War"}}}]}]}}}
             """;
         var handler = new Handler().On((_, body) => body.Contains("Viewer"), """{"data":{"Viewer":{"id":77}}}""").On((_, body) => body.Contains("\"chunk\":1"), chunk1).On((_, body) => body.Contains("\"chunk\":2"), chunk2);
-        var list = await AniList(handler).ListAsync(UserId, ReadingAndPlanned); Assert.Equal(["30002", "85737"], list.Select(e => e.RemoteId)); var berserk = list[0];
-        Assert.Equal((ScrobbleStatus.Reading, "Berserk", 30002L, 2L), (berserk.Status, berserk.Title, berserk.AniListId, berserk.MalId));
-        Assert.Equal((ScrobbleStatus.PlanToRead, "Love Is War", (long?)null), (list[1].Status, list[1].Title, list[1].MalId)); var first = handler.Requests.Single(r => r.Body.Contains("\"chunk\":1")).Body;
-        Assert.Contains("\"userId\":77", first); Assert.Contains("\"statuses\":[\"CURRENT\",\"REPEATING\",\"PLANNING\"]", first);
+        var list = await AniList(handler).ListAsync(UserId, ReadingAndPlanned);
+        Equal(["30002", "85737"], list.Select(e => e.RemoteId));
+        var berserk = list[0];
+        Equal((ScrobbleStatus.Reading, "Berserk", 30002L, 2L), (berserk.Status, berserk.Title, berserk.AniListId, berserk.MalId));
+        Equal((ScrobbleStatus.PlanToRead, "Love Is War", (long?)null), (list[1].Status, list[1].Title, list[1].MalId));
+        var first = handler.Requests.Single(r => r.Body.Contains("\"chunk\":1")).Body;
+        Contains("\"userId\":77", first);
+        Contains("\"statuses\":[\"CURRENT\",\"REPEATING\",\"PLANNING\"]", first);
     }
     [Fact] public async Task AniList_401_is_a_tracker_exception() {
-        var handler = new Handler().Always(HttpStatusCode.Unauthorized, """{"errors":[{"message":"Invalid token"}]}""");
-        await Assert.ThrowsAsync<TrackerException>(() => AniList(handler).ListAsync(UserId, ReadingAndPlanned));
+        var handler = new Handler().Always(Unauthorized, """{"errors":[{"message":"Invalid token"}]}""");
+        await ThrowsAsync<TrackerException>(() => AniList(handler).ListAsync(UserId, ReadingAndPlanned));
     }
     [Fact] public async Task AniList_anime_list_reads_format_dates_episodes_and_progress() {
         const string page = """
@@ -66,9 +72,19 @@ public class TrackerListTests {
                         "relations":{"edges":[]}}}]}}}
             """;
         var handler = new Handler().On((_, body) => body.Contains("Viewer"), """{"data":{"Viewer":{"id":77}}}""").On((_, body) => body.Contains("mediaList"), page);
-        var list = (await AniList(handler).ListAnimeAsync(UserId)).Entries; Assert.Equal(2, list.Count); var aot = list[0]; Assert.Equal(("TV", 25, 25), (aot.Format, aot.Episodes, aot.Progress));
-        Assert.Equal(new DateOnly(2013, 4, 7), aot.StartDate); Assert.Equal(new DateOnly(2013, 9, 29), aot.EndDate); Assert.Equal(new DateTime(2025, 11, 3, 0, 0, 0, DateTimeKind.Utc), aot.ListUpdatedAtUtc); var airing = list[1];
-        Assert.Equal(("ONA", (int?)null, 3), (airing.Format, airing.Episodes, airing.Progress)); Assert.Null(airing.StartDate); Assert.Null(airing.EndDate); Assert.Null(airing.Score); Assert.Null(airing.ListUpdatedAtUtc);
+        var list = (await AniList(handler).ListAnimeAsync(UserId)).Entries;
+        Equal(2, list.Count);
+        var aot = list[0];
+        Equal(("TV", 25, 25), (aot.Format, aot.Episodes, aot.Progress));
+        Equal(new DateOnly(2013, 4, 7), aot.StartDate);
+        Equal(new DateOnly(2013, 9, 29), aot.EndDate);
+        Equal(Utc(2025, 11, 3), aot.ListUpdatedAtUtc);
+        var airing = list[1];
+        Equal(("ONA", (int?)null, 3), (airing.Format, airing.Episodes, airing.Progress));
+        Null(airing.StartDate);
+        Null(airing.EndDate);
+        Null(airing.Score);
+        Null(airing.ListUpdatedAtUtc);
     }
     private static MalTracker Mal(Handler handler) => new(new Factory(handler), new Settings(), new TokenStore("mal"), Options, NullLogger<MalTracker>.Instance);
     [Fact] public async Task Mal_pages_each_status_and_filters() {
@@ -81,14 +97,17 @@ public class TrackerListTests {
             {"data":[{"node":{"id":6000,"title":"Later"},"list_status":{"status":"plan_to_read"}}],"paging":{}}
             """;
         var handler = new Handler().OnUrl("status=reading&fields=list_status&nsfw=true&limit=1000&offset=0", page1).OnUrl("status=reading&fields=list_status&nsfw=true&limit=1000&offset=1000", page2).OnUrl("status=plan_to_read", planned);
-        var list = await Mal(handler).ListAsync(UserId, ReadingAndPlanned); Assert.Equal(1002, list.Count); Assert.Equal(1000, list.Count(e => e.Status == ScrobbleStatus.Reading && e.MalId <= 1000));
-        Assert.Contains(list, e => e is { RemoteId: "5000", MalId: 5000, Title: "Last", Status: ScrobbleStatus.Reading });
-        Assert.Contains(list, e => e is { RemoteId: "6000", Status: ScrobbleStatus.PlanToRead });
-        Assert.DoesNotContain(list, e => e.RemoteId == "5001"); Assert.DoesNotContain(handler.Requests, r => r.Url.Contains("status=completed"));
+        var list = await Mal(handler).ListAsync(UserId, ReadingAndPlanned);
+        Equal(1002, list.Count);
+        Equal(1000, list.Count(e => e.Status == ScrobbleStatus.Reading && e.MalId <= 1000));
+        Contains(list, e => e is { RemoteId: "5000", MalId: 5000, Title: "Last", Status: ScrobbleStatus.Reading });
+        Contains(list, e => e is { RemoteId: "6000", Status: ScrobbleStatus.PlanToRead });
+        DoesNotContain(list, e => e.RemoteId == "5001");
+        DoesNotContain(handler.Requests, r => r.Url.Contains("status=completed"));
     }
     [Fact] public async Task Mal_401_is_a_tracker_exception() {
-        var handler = new Handler().Always(HttpStatusCode.Unauthorized, """{"error":"invalid_token"}""");
-        await Assert.ThrowsAsync<TrackerException>(() => Mal(handler).ListAsync(UserId, ReadingAndPlanned));
+        var handler = new Handler().Always(Unauthorized, """{"error":"invalid_token"}""");
+        await ThrowsAsync<TrackerException>(() => Mal(handler).ListAsync(UserId, ReadingAndPlanned));
     }
     [Fact] public async Task Mal_anime_list_reads_format_dates_episodes_and_progress() {
         const string page = """
@@ -103,11 +122,25 @@ public class TrackerListTests {
                "list_status":{"status":"plan_to_watch","score":0,"num_episodes_watched":0}},
               {"node":{"id":4,"title":"Short","media_type":"tv_short","num_episodes":12}}],"paging":{}}
             """;
-        var handler = new Handler().OnUrl("/users/@me/animelist?fields=list_status,media_type,num_episodes,start_date,end_date&nsfw=true", page); var list = (await Mal(handler).ListAnimeAsync(UserId)).Entries; Assert.Equal(4, list.Count);
-        var aot = list[0]; Assert.Equal(("TV", 25, 25, 9), (aot.Format, aot.Episodes, aot.Progress, aot.Score)); Assert.Equal(new DateOnly(2013, 4, 7), aot.StartDate); Assert.Equal(new DateOnly(2013, 9, 29), aot.EndDate);
-        Assert.Equal(new DateTime(2025, 11, 3, 8, 30, 0, DateTimeKind.Utc), aot.ListUpdatedAtUtc); var film = list[1]; Assert.Equal(("MOVIE", 1, 0), (film.Format, film.Episodes, film.Progress)); Assert.Null(film.StartDate);
-        Assert.Null(film.EndDate); var mystery = list[2]; Assert.Null(mystery.Format); Assert.Null(mystery.Episodes); Assert.Null(mystery.StartDate); var shortOne = list[3]; Assert.Equal("TV_SHORT", shortOne.Format);
-        Assert.Null(shortOne.Progress);
+        var handler = new Handler().OnUrl("/users/@me/animelist?fields=list_status,media_type,num_episodes,start_date,end_date&nsfw=true", page);
+        var list = (await Mal(handler).ListAnimeAsync(UserId)).Entries;
+        Equal(4, list.Count);
+        var aot = list[0];
+        Equal(("TV", 25, 25, 9), (aot.Format, aot.Episodes, aot.Progress, aot.Score));
+        Equal(new DateOnly(2013, 4, 7), aot.StartDate);
+        Equal(new DateOnly(2013, 9, 29), aot.EndDate);
+        Equal(Utc(2025, 11, 3, 8, 30, 0), aot.ListUpdatedAtUtc);
+        var film = list[1];
+        Equal(("MOVIE", 1, 0), (film.Format, film.Episodes, film.Progress));
+        Null(film.StartDate);
+        Null(film.EndDate);
+        var mystery = list[2];
+        Null(mystery.Format);
+        Null(mystery.Episodes);
+        Null(mystery.StartDate);
+        var shortOne = list[3];
+        Equal("TV_SHORT", shortOne.Format);
+        Null(shortOne.Progress);
     }
     private static KitsuTracker Kitsu(Handler handler) => new(new Factory(handler), new Settings(new Dictionary<string, string> { [SettingKeys.ScrobbleKitsuClientId] = "client", [SettingKeys.ScrobbleKitsuClientSecret] = "secret", }), new UserSettings(new Dictionary<string, string> { [SettingKeys.ScrobbleKitsuEmail] = "reader@example.test", [SettingKeys.ScrobbleKitsuPassword] = "pw", }),
         new TokenStore("kitsu"),
@@ -134,14 +167,19 @@ public class TrackerListTests {
                           "relationships":{"mappings":{"data":[]}}}],
              "links":{}}
             """;
-        var handler = new Handler().OnUrl("/users?filter[self]=true", KitsuProfile).OnUrl("page[offset]=0", page1).OnUrl("page[offset]=500", page2); var list = await Kitsu(handler).ListAsync(UserId, ReadingAndPlanned);
-        Assert.Equal(["14916", "23815"], list.Select(e => e.RemoteId)); Assert.Equal((ScrobbleStatus.Reading, "Attack on Titan", 14916L, 23390L, 53390L), (list[0].Status, list[0].Title, list[0].KitsuId, list[0].MalId, list[0].AniListId));
-        Assert.Equal((ScrobbleStatus.PlanToRead, "Noblesse", (long?)null), (list[1].Status, list[1].Title, list[1].MalId)); var first = handler.Requests.First(r => r.Url.Contains("page[offset]=0")).Url;
-        Assert.Contains("filter[userId]=42603", first); Assert.Contains("filter[status]=current,planned", first); Assert.Contains("include=manga,manga.mappings", first);
+        var handler = new Handler().OnUrl("/users?filter[self]=true", KitsuProfile).OnUrl("page[offset]=0", page1).OnUrl("page[offset]=500", page2);
+        var list = await Kitsu(handler).ListAsync(UserId, ReadingAndPlanned);
+        Equal(["14916", "23815"], list.Select(e => e.RemoteId));
+        Equal((ScrobbleStatus.Reading, "Attack on Titan", 14916L, 23390L, 53390L), (list[0].Status, list[0].Title, list[0].KitsuId, list[0].MalId, list[0].AniListId));
+        Equal((ScrobbleStatus.PlanToRead, "Noblesse", (long?)null), (list[1].Status, list[1].Title, list[1].MalId));
+        var first = handler.Requests.First(r => r.Url.Contains("page[offset]=0")).Url;
+        Contains("filter[userId]=42603", first);
+        Contains("filter[status]=current,planned", first);
+        Contains("include=manga,manga.mappings", first);
     }
     [Fact] public async Task Kitsu_401_is_a_tracker_exception() {
-        var handler = new Handler().Always(HttpStatusCode.Unauthorized, """{"error":"invalid_grant"}""");
-        await Assert.ThrowsAsync<TrackerException>(() => Kitsu(handler).ListAsync(UserId, ReadingAndPlanned));
+        var handler = new Handler().Always(Unauthorized, """{"error":"invalid_grant"}""");
+        await ThrowsAsync<TrackerException>(() => Kitsu(handler).ListAsync(UserId, ReadingAndPlanned));
     }
     private static MangaBakaTracker MangaBaka(Handler handler) => new(new Factory(handler), new UserSettings(new Dictionary<string, string> { [SettingKeys.ScrobbleMangaBakaToken] = "pat" }), new TokenStore("mangabaka"), Options, NullLogger<MangaBakaTracker>.Instance);
     [Fact] public async Task MangaBaka_pages_v2_library_and_reads_source_ids() {
@@ -163,20 +201,25 @@ public class TrackerListTests {
                      {"entry":{"series_id":5,"state":"dropped"},"lists":[],"series":{"id":5,"title":"Dropped","source":{}}}]}
             """;
         var handler = new Handler().OnUrl("page=1&state=reading", reading1).OnUrl("page=2&state=reading", reading1).OnUrl("page=1&state=rereading", rereading1).OnUrl("page=1&state=plan_to_read", planned1);
-        var list = await MangaBaka(handler).ListAsync(UserId, ReadingAndPlanned); Assert.Equal(["84926", "7"], list.Select(e => e.RemoteId));
-        Assert.Equal((ScrobbleStatus.Reading, "Frieren", 84926L, 118586L, 126287L, 44052L), (list[0].Status, list[0].Title, list[0].MangaBakaId, list[0].AniListId, list[0].MalId, list[0].KitsuId));
-        Assert.Equal((ScrobbleStatus.PlanToRead, (long?)null), (list[1].Status, list[1].AniListId));
-        Assert.Equal(["https://mangabaka.test/v2/my/library?limit=100&page=1&state=reading", "https://mangabaka.test/v2/my/library?limit=100&page=2&state=reading", "https://mangabaka.test/v2/my/library?limit=100&page=1&state=rereading", "https://mangabaka.test/v2/my/library?limit=100&page=1&state=plan_to_read",], handler.Requests.Select(r => r.Url));
+        var list = await MangaBaka(handler).ListAsync(UserId, ReadingAndPlanned);
+        Equal(["84926", "7"], list.Select(e => e.RemoteId));
+        Equal((ScrobbleStatus.Reading, "Frieren", 84926L, 118586L, 126287L, 44052L), (list[0].Status, list[0].Title, list[0].MangaBakaId, list[0].AniListId, list[0].MalId, list[0].KitsuId));
+        Equal((ScrobbleStatus.PlanToRead, (long?)null), (list[1].Status, list[1].AniListId));
+        Equal(["https://mangabaka.test/v2/my/library?limit=100&page=1&state=reading", "https://mangabaka.test/v2/my/library?limit=100&page=2&state=reading", "https://mangabaka.test/v2/my/library?limit=100&page=1&state=rereading", "https://mangabaka.test/v2/my/library?limit=100&page=1&state=plan_to_read",], handler.Requests.Select(r => r.Url));
     }
     [Fact] public async Task MangaBaka_rereading_reads_as_repeating_and_survives_a_push() {
         var handler = new Handler().OnUrl("/v2/series/42", """{"status":200,"data":{"id":42,"title":"Again"}}""").OnUrl("/v1/my/library/42", """{"status":200,"data":{"state":"rereading","progress_chapter":3}}""");
-        var tracker = MangaBaka(handler); var entry = await tracker.GetEntryAsync(UserId, "42"); Assert.Equal((ScrobbleStatus.Reading, true), (entry.Status, entry.Repeating));
-        await tracker.UpdateAsync(UserId, "42", 4, 0, ScrobbleStatus.Reading, keepStatus: entry.Repeating); var patch = handler.Requests.Last(); Assert.Contains("\"state\":\"rereading\"", patch.Body);
-        Assert.Contains("\"progress_chapter\":4", patch.Body);
+        var tracker = MangaBaka(handler);
+        var entry = await tracker.GetEntryAsync(UserId, "42");
+        Equal((ScrobbleStatus.Reading, true), (entry.Status, entry.Repeating));
+        await tracker.UpdateAsync(UserId, "42", 4, 0, ScrobbleStatus.Reading, keepStatus: entry.Repeating);
+        var patch = handler.Requests.Last();
+        Contains("\"state\":\"rereading\"", patch.Body);
+        Contains("\"progress_chapter\":4", patch.Body);
     }
     [Fact] public async Task MangaBaka_401_is_a_tracker_exception() {
-        var handler = new Handler().Always(HttpStatusCode.Unauthorized, """{"message":"No session found","status":401}""");
-        await Assert.ThrowsAsync<TrackerException>(() => MangaBaka(handler).ListAsync(UserId, ReadingAndPlanned));
+        var handler = new Handler().Always(Unauthorized, """{"message":"No session found","status":401}""");
+        await ThrowsAsync<TrackerException>(() => MangaBaka(handler).ListAsync(UserId, ReadingAndPlanned));
     }
     private static MangaUpdatesTracker MangaUpdates(Handler handler) => new(new Factory(handler), new UserSettings(new Dictionary<string, string> { [SettingKeys.ScrobbleMangaUpdatesUsername] = "reader", [SettingKeys.ScrobbleMangaUpdatesPassword] = "pw", }), new TokenStore("mangaupdates"), Options with { MangaUpdatesApiUrl = "https://mu.test/v1" }, NullLogger<MangaUpdatesTracker>.Instance);
     private static string MuRow(long id, string title) => $$$"""{"record":{"series":{"id":{{{id}}},"url":"https://www.mangaupdates.com/series/x","title":"{{{title}}}"},"list_id":0,"status":{"chapter":1}},"metadata":{"user_rating":null}}""";
@@ -184,25 +227,32 @@ public class TrackerListTests {
         var handler = new Handler().On((url, body) => url.EndsWith("/lists/0/search") && body.Contains("\"page\":1"), $$"""{"total_hits":2,"page":1,"per_page":100,"results":[{{MuRow(55099564912, "One Piece")}}]}""")
             .On((url, body) => url.EndsWith("/lists/0/search") && body.Contains("\"page\":2"), $$"""{"total_hits":2,"page":2,"per_page":100,"results":[{{MuRow(36, "Berserk")}}]}""").On((url, body) => url.EndsWith("/lists/1/search") && body.Contains("\"page\":1"), $$"""{"page":1,"per_page":100,"results":[{{MuRow(1295, "Later")}}]}""")
             .On((url, body) => url.EndsWith("/lists/1/search") && body.Contains("\"page\":2"), """{"page":2,"per_page":100,"results":[]}""");
-        var list = await MangaUpdates(handler).ListAsync(UserId, ReadingAndPlanned); Assert.Equal(["pb8uwds", "10", "zz"], list.Select(e => e.RemoteId)); Assert.Equal(["pb8uwds", "10", "zz"], list.Select(e => e.MangaUpdatesId));
-        Assert.Equal([ScrobbleStatus.Reading, ScrobbleStatus.Reading, ScrobbleStatus.PlanToRead], list.Select(e => e.Status)); Assert.Equal("One Piece", list[0].Title); Assert.Equal(3, handler.Requests.Count);
-        Assert.Contains("\"perpage\":100", handler.Requests[0].Body); Assert.DoesNotContain(handler.Requests, r => r.Url.Contains("/lists/2/") || r.Url.Contains("/lists/3/"));
+        var list = await MangaUpdates(handler).ListAsync(UserId, ReadingAndPlanned);
+        Equal(["pb8uwds", "10", "zz"], list.Select(e => e.RemoteId));
+        Equal(["pb8uwds", "10", "zz"], list.Select(e => e.MangaUpdatesId));
+        Equal([ScrobbleStatus.Reading, ScrobbleStatus.Reading, ScrobbleStatus.PlanToRead], list.Select(e => e.Status));
+        Equal("One Piece", list[0].Title);
+        Equal(3, handler.Requests.Count);
+        Contains("\"perpage\":100", handler.Requests[0].Body);
+        DoesNotContain(handler.Requests, r => r.Url.Contains("/lists/2/") || r.Url.Contains("/lists/3/"));
     }
     [Fact] public async Task MangaUpdates_reads_the_unfinished_list_as_dropped_and_on_hold_as_paused() {
         var handler = new Handler().On((url, _) => url.EndsWith("/lists/3/search"), $$"""{"total_hits":1,"results":[{{MuRow(36, "Dropped")}}]}""").On((url, _) => url.EndsWith("/lists/4/search"), $$"""{"total_hits":1,"results":[{{MuRow(1295, "Paused")}}]}""");
-        var list = await MangaUpdates(handler).ListAsync(UserId, [ScrobbleStatus.Dropped, ScrobbleStatus.Paused]); Assert.Equal([ScrobbleStatus.Dropped, ScrobbleStatus.Paused], list.Select(e => e.Status));
-        Assert.Equal(["Dropped", "Paused"], list.Select(e => e.Title));
+        var list = await MangaUpdates(handler).ListAsync(UserId, [ScrobbleStatus.Dropped, ScrobbleStatus.Paused]);
+        Equal([ScrobbleStatus.Dropped, ScrobbleStatus.Paused], list.Select(e => e.Status));
+        Equal(["Dropped", "Paused"], list.Select(e => e.Title));
     }
     [Fact] public async Task MangaUpdates_401_is_a_tracker_exception() {
-        var handler = new Handler().Always(HttpStatusCode.Unauthorized, """{"status":"exception","reason":"no"}""");
-        await Assert.ThrowsAnyAsync<TrackerException>(() => MangaUpdates(handler).ListAsync(UserId, ReadingAndPlanned));
+        var handler = new Handler().Always(Unauthorized, """{"status":"exception","reason":"no"}""");
+        await ThrowsAnyAsync<TrackerException>(() => MangaUpdates(handler).ListAsync(UserId, ReadingAndPlanned));
     }
     [Fact] public async Task Mal_404_on_an_entry_is_entry_not_found() {
-        var handler = new Handler().OnUrl("/manga/42", """{"error":"not_found"}""", HttpStatusCode.NotFound);
-        await Assert.ThrowsAsync<TrackerEntryNotFoundException>(() => Mal(handler).GetEntryAsync(UserId, "42"));
+        var handler = new Handler().OnUrl("/manga/42", """{"error":"not_found"}""", NotFound);
+        await ThrowsAsync<TrackerEntryNotFoundException>(() => Mal(handler).GetEntryAsync(UserId, "42"));
     }
     [Fact] public async Task MangaBaka_404_on_the_library_entry_is_not_entry_not_found() {
-        var handler = new Handler().OnUrl("/v2/series/42", """{"status":200,"data":{"id":42,"title":"Frieren","total_chapters":"10"}}""").OnUrl("/v1/my/library/42", """{"status":404,"message":"not in library"}""", HttpStatusCode.NotFound);
-        var entry = await MangaBaka(handler).GetEntryAsync(UserId, "42"); Assert.Null(entry.Status);
+        var handler = new Handler().OnUrl("/v2/series/42", """{"status":200,"data":{"id":42,"title":"Frieren","total_chapters":"10"}}""").OnUrl("/v1/my/library/42", """{"status":404,"message":"not in library"}""", NotFound);
+        var entry = await MangaBaka(handler).GetEntryAsync(UserId, "42");
+        Null(entry.Status);
     }
 }

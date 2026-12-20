@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Text, Title } from '@mantine/core'
-import { getInitialize } from '../../api/client'
+import { getInitialize } from '@/api/client'
 import { IconBrandMark, type BrandMood } from '../IconBrandMark'
 import { Callout } from '../ui/Callout'
 

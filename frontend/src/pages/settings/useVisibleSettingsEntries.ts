@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
-import { useAuth } from '../../auth/AuthProvider'
-import { useReaderUsed } from '../../api/reader'
+import { useAuth } from '@/auth/AuthProvider'
+import { useReaderUsed } from '@/api/reader'
 import { SETTINGS_ENTRIES, entryVisible } from './registry'
 
 export function useVisibleSettingsEntries() {

@@ -1,7 +1,5 @@
 import { useState } from 'react'
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor } from 'storybook/test'
-import { clickBtn } from '../../.storybook/storyHelpers'
+import { clickBtn, expect, roleAttr, wf, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { ContentRatingCards } from './ContentRatingCards'
 
 const meta = {
@@ -12,9 +10,9 @@ export default meta
 type Story = StoryObj<typeof meta>
 export const Suggestive: Story = {
   play: async ({ canvas, userEvent }) => {
-    await waitFor(() => expect(canvas.getByRole('button', { name: /Suggestive/ })).toHaveAttribute('aria-pressed', 'true'))
+    await roleAttr(canvas, 'button', /Suggestive/, 'aria-pressed', 'true')
     await clickBtn(canvas, userEvent, /Erotica/)
-    await waitFor(() => {
+    await wf(() => {
       expect(canvas.getByRole('button', { name: /Erotica/ })).toHaveAttribute('aria-pressed', 'true')
       expect(canvas.getByRole('button', { name: /Suggestive/ })).toHaveAttribute('aria-pressed', 'false')
     })

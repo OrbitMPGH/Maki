@@ -4,10 +4,10 @@ public sealed class StartupIdleTrimService(
     IHostApplicationLifetime lifetime, AppIdleActivity activity, BackgroundWorkProbe background,
     ILogger<StartupIdleTrimService> logger) : IHostedService, IDisposable {
     public const string DisableVariable = "MAKI_POST_STARTUP_TRIM";
-    internal static readonly TimeSpan QuietDelay = TimeSpan.FromSeconds(3);
-    private CancellationTokenSource? _cts;
-    private CancellationTokenRegistration _startedRegistration;
-    private Task? _task;
+    internal static readonly TimeSpan QuietDelay = Secs(3);
+    CancellationTokenSource? _cts;
+    CancellationTokenRegistration _startedRegistration;
+    Task? _task;
     public Task StartAsync(CancellationToken cancellationToken) {
         if (!OperatingSystem.IsLinux() || Environment.GetEnvironmentVariable(DisableVariable) == "0"
             || ArtifactIdleUnloadJob.Resolve(Environment.GetEnvironmentVariable(ArtifactIdleUnloadJob.IdleMinutesVariable)) <= 0
@@ -32,7 +32,7 @@ public sealed class StartupIdleTrimService(
         _cts?.Dispose();
     }
 
-    private async Task RunAsync(CancellationToken ct) {
+    async Task RunAsync(CancellationToken ct) {
         try {
             await Task.Delay(QuietDelay, ct);
             if (ct.IsCancellationRequested || activity.HasPendingCleanup || activity.HasInFlightRequests || background.IsBusy)

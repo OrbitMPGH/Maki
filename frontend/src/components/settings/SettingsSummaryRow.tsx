@@ -1,5 +1,6 @@
+import { XsBtn } from '@/components/ui/Text'
 import type { ComponentType, ReactNode } from 'react'
-import { Button, Text } from '@mantine/core'
+import { Text } from '@mantine/core'
 
 type IconComponent = ComponentType<{ size?: number; 'aria-hidden'?: boolean }>
 
@@ -10,7 +11,7 @@ export function SettingsSummaryRow({ label, summary, icon: Icon, action, onClick
   return (
     <div className="settings-summary-row" {...attrs}>
       <div className="settings-summary"><Text size="sm" fw={500}> {label} </Text><Text component="div" size="sm" c="var(--ink-3)"> {summary} </Text></div>
-      <Button variant="default" size="xs" leftSection={<Icon size={16} aria-hidden />} disabled={disabled} onClick={onClick} className="settings-summary-action">{action}</Button>
+      <XsBtn leftSection={<Icon size={16} aria-hidden />} disabled={disabled} onClick={onClick} className="settings-summary-action">{action}</XsBtn>
     </div>
   )
 }

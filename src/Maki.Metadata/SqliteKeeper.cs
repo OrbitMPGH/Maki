@@ -1,15 +1,15 @@
 namespace Maki.Metadata;
 
 public sealed class SqliteKeeper {
-    private static readonly ConcurrentDictionary<string, SqliteKeeper> All = new(StringComparer.Ordinal);
-    private static readonly ConcurrentDictionary<string, bool> Allowed = new(StringComparer.Ordinal);
-    private readonly string _path;
-    private readonly bool _enabled;
-    private readonly object _gate = new();
-    private SqliteConnection? _connection;
-    private int _suspended;
-    private bool _attached;
-    private bool _released;
+    static readonly ConcurrentDictionary<string, SqliteKeeper> All = new(Ord);
+    static readonly ConcurrentDictionary<string, bool> Allowed = new(Ord);
+    readonly string _path;
+    readonly bool _enabled;
+    readonly object _gate = new();
+    SqliteConnection? _connection;
+    int _suspended;
+    bool _attached;
+    bool _released;
     internal SqliteKeeper(string path, bool enabled) {
         _path = path;
         _enabled = enabled;
@@ -47,7 +47,7 @@ public sealed class SqliteKeeper {
                     pragma.CommandTimeout = 1;
                     pragma.ExecuteNonQuery();
                 } catch (SqliteException ex) when ((ex.SqliteErrorCode & 0xFF) is 5 or 6) {
-                    // Busy or locked: a writer holds the file. Keep trying on the next call.
+
                     CloseLocked();
                     return;
                 } catch (SqliteException ex) {
@@ -62,13 +62,13 @@ public sealed class SqliteKeeper {
                 read.ExecuteScalar();
                 using var mode = _connection.CreateCommand();
                 mode.CommandText = "PRAGMA journal_mode";
-                var isWal = string.Equals(mode.ExecuteScalar() as string, "wal", StringComparison.OrdinalIgnoreCase);
+                var isWal = string.Equals(mode.ExecuteScalar() as string, "wal", OrdinalIgnoreCase);
                 using var shrink = _connection.CreateCommand();
                 shrink.CommandText = "PRAGMA shrink_memory;";
                 shrink.ExecuteNonQuery();
                 if (isWal) Volatile.Write(ref _attached, true);
             } catch (SqliteException ex) when ((ex.SqliteErrorCode & 0xFF) is 5 or 6) {
-                // Busy or locked: a writer holds the file. The next call tries the read again.
+
             } catch (SqliteException ex) {
                 Logger?.LogWarning("Could not keep {Path} open: {Error}", _path, ex.Message);
                 CloseLocked();
@@ -84,14 +84,14 @@ public sealed class SqliteKeeper {
         return new Resumer(this);
     }
 
-    private void CloseLocked() {
+    void CloseLocked() {
         _connection?.Dispose();
         _connection = null;
         Volatile.Write(ref _attached, false);
     }
 
-    private sealed class Resumer(SqliteKeeper keeper) : IDisposable {
-        private int _disposed;
+    class Resumer(SqliteKeeper keeper) : IDisposable {
+        int _disposed;
         public void Dispose() {
             if (Interlocked.Exchange(ref _disposed, 1) == 0) lock (keeper._gate) keeper._suspended--;
         }

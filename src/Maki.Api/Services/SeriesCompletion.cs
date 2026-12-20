@@ -27,14 +27,14 @@ public static class SeriesCompletion {
             return null;
         var leftOut = series.MonitorNewItems == NewChapterMonitorMode.None ? 0 : counts.LeftOut;
         var totals = await TotalsAsync(db, userId, series, unmonitorSpecials, reading, ct);
-        var unread = Math.Max(0, totals.Total - (totals.Read ?? 0));
+        var unread = Max(0, totals.Total - (totals.Read ?? 0));
         if (unread > leftOut) return null;
         if (unread == 0 && reading?.Number is { } number && SeriesFinishRule.Closes(series.Status, (double)number, await SeriesFinishRule.HighestNumberAsync(db, series.Id, ct)))
             return null;
         return await expectsMore() ? null : leftOut;
     }
 
-    private static async Task<SeriesProgressScope.Totals> TotalsAsync(MakiDbContext db, int userId, Series series, bool unmonitorSpecials, Chapter? reading, CancellationToken ct) {
+    static async Task<SeriesProgressScope.Totals> TotalsAsync(MakiDbContext db, int userId, Series series, bool unmonitorSpecials, Chapter? reading, CancellationToken ct) {
         var seen = ReadCounts.SeenFor(db, userId).Where(p => p.SeriesId == series.Id);
         var read = await seen.CountAsync(ct);
         var readSpecials = await seen.CountAsync(p => db.Chapters.IgnoreQueryFilters().Any(c => c.Id == p.ChapterId && c.Number != null && c.Number != (decimal)(long)c.Number), ct);
@@ -49,7 +49,7 @@ public static class SeriesCompletion {
 
 public static class SeriesFinishRule {
     public static bool Closes(SeriesStatus? status, double mark, decimal? highestNumber) =>
-        status == SeriesStatus.Completed && mark > 0 && highestNumber is { } highest && highest > 0 && Math.Floor(mark) >= Math.Floor((double)highest);
+        status == SeriesStatus.Completed && mark > 0 && highestNumber is { } highest && highest > 0 && Floor(mark) >= Floor((double)highest);
     public static Task<decimal?> HighestNumberAsync(MakiDbContext db, int seriesId, CancellationToken ct) =>
         db.Chapters.Where(c => c.SeriesId == seriesId && c.Number != null).OrderByDescending(c => c.Number)
             .Select(c => c.Number).FirstOrDefaultAsync(ct);
@@ -76,7 +76,7 @@ public class SeriesCompletionBackfillService(MakiDbContext db, IAppSettings appS
                 await db.PromoteToCompletedAsync(c.UserId, c.SeriesId, ct);
                 completed++;
             }
-        db.AppConfig.Add(new AppConfigEntry { Key = MarkerKey, Value = DateTime.UtcNow.ToString("O") });
+        db.AppConfig.Add(new AppConfigEntry { Key = MarkerKey, Value = UtcNow.ToString("O") });
         await db.SaveChangesAsync(ct);
         logger.LogInformation("Reading status backfill: {Completed} of {Candidates} finished series marked Completed", completed, candidates.Count);
     }
@@ -88,8 +88,8 @@ public static class SeriesProgressScope {
         int? Readable = null);
     public sealed record SwitchedOff(int Chapters, int Specials, double? HighestKeptMain);
     public static Totals Wanted(int wanted, int had, int? read, int listedSpecials, int switchedOff, int switchedOffSpecials, int unwantedHad = 0) =>
-        new(wanted, had, read is { } r ? Math.Clamp(r, 0, wanted) : null, true, listedSpecials,
-            switchedOff, Math.Max(0, listedSpecials - switchedOffSpecials), Math.Max(0, had - unwantedHad));
+        new(wanted, had, read is { } r ? Clamp(r, 0, wanted) : null, true, listedSpecials,
+            switchedOff, Max(0, listedSpecials - switchedOffSpecials), Max(0, had - unwantedHad));
     public static bool CountsSpecials(NewChapterMonitorMode mode, bool unmonitorSpecials) =>
         !unmonitorSpecials && mode != NewChapterMonitorMode.MainOnly;
     public static Totals Compute(
@@ -99,36 +99,28 @@ public static class SeriesProgressScope {
         var off = series.MonitorNewItems == NewChapterMonitorMode.None || switchedOff is null
             ? new SwitchedOff(0, 0, highestMain)
             : switchedOff;
-        var offMain = Math.Max(0, off.Chapters - off.Specials);
-        var mangaBaka = MangaBakaFloor(series, Math.Max(0, known - specials), highestMain, specials, highestSpecial);
-        var main = MainTotal(series, mangaBaka, Math.Max(0, known - specials - offMain), off.HighestKeptMain);
-        // What the switches actually took off: a MangaBaka total above the rows keeps its floor.
-        var mainOff = MainTotal(series, mangaBaka, Math.Max(0, known - specials), highestMain) - main;
-        var includedSpecials = countSpecials ? Math.Max(0, specials - off.Specials) : 0;
+        var offMain = Max(0, off.Chapters - off.Specials);
+        var mangaBaka = MangaBakaFloor(series, Max(0, known - specials), highestMain, specials, highestSpecial);
+        var main = MainTotal(series, mangaBaka, Max(0, known - specials - offMain), off.HighestKeptMain);
+
+        var mainOff = MainTotal(series, mangaBaka, Max(0, known - specials), highestMain) - main;
+        var includedSpecials = countSpecials ? Max(0, specials - off.Specials) : 0;
         var total = main + includedSpecials;
         return new Totals(
-            total, Math.Max(0, had - (countSpecials ? 0 : specialsHad)),
-            read is { } r ? Math.Clamp(r - (countSpecials ? 0 : readSpecials), 0, total) : null, countSpecials, specials,
-            Math.Max(0, mainOff) + (countSpecials ? off.Specials : 0), includedSpecials);
+            total, Max(0, had - (countSpecials ? 0 : specialsHad)),
+            read is { } r ? Clamp(r - (countSpecials ? 0 : readSpecials), 0, total) : null, countSpecials, specials,
+            Max(0, mainOff) + (countSpecials ? off.Specials : 0), includedSpecials);
     }
 
-    // Every main chapter listed is a floor too: a chapter 0, a one-shot or a volume entry is
-    // counted as had, and a total below the rows would read "100 of 99".
-    private static int MainTotal(Series series, int mangaBaka, int listedMain, double? highestMain) {
+    static int MainTotal(Series series, int mangaBaka, int listedMain, double? highestMain) {
         if (series.IsLocked(SeriesMetadataField.TotalChapters) && series.TotalChapters is { } locked) return locked;
-        var highest = highestMain is { } h ? (int)Math.Floor(h) : 0;
-        return Math.Max(Math.Max(mangaBaka, highest), listedMain);
+        var highest = highestMain is { } h ? (int)Floor(h) : 0;
+        return Max(Max(mangaBaka, highest), listedMain);
     }
 
-    // MangaBaka's total as a floor, or 0 when it counts the listed specials and so says nothing the rows
-    // don't. It counts them when the main chapters fall short of it and the specials make up exactly the
-    // difference, or make up more than the difference on a finished series where some of them come after
-    // the last main chapter (side stories after the ending). A source that is just missing the final
-    // chapters keeps MangaBaka's number unless it is finished and lists a special right after the last
-    // chapter it has; MangaBaka's final_chapter would settle that, but the dump leaves it empty.
-    private static int MangaBakaFloor(Series series, int listedMain, double? highestMain, int specials, double? highestSpecial) {
+    static int MangaBakaFloor(Series series, int listedMain, double? highestMain, int specials, double? highestSpecial) {
         if (series.TotalChapters is not { } t) return 0;
-        var main = Math.Max(listedMain, highestMain is { } h ? (int)Math.Floor(h) : 0);
+        var main = Max(listedMain, highestMain is { } h ? (int)Floor(h) : 0);
         if (specials == 0 || main >= t || main + specials < t) return t;
         var afterTheEnd = series.Status == SeriesStatus.Completed && highestSpecial is { } s && s > (highestMain ?? 0);
         return main + specials == t || afterTheEnd ? 0 : t;

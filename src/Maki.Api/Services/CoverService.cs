@@ -2,8 +2,8 @@ namespace Maki.Api.Services;
 
 public class CoverService(IHttpClientFactory httpClientFactory, AppPaths paths, IAppSettings settings, ILogger<CoverService> logger)
     : INotificationCoverStore {
-    private const int PosterWidth = 400;
-    private const int SmallPosterWidth = 240;
+    const int PosterWidth = 400;
+    const int SmallPosterWidth = 240;
     internal const long MaxDownloadBytes = 20 * 1024 * 1024;
     internal static async Task<MemoryStream> CopyCappedAsync(Stream stream, long? contentLength, long cap, CancellationToken ct) {
         if (contentLength > cap) throw new InvalidDataException($"Cover is {contentLength} bytes, over the {cap} byte limit");
@@ -23,16 +23,16 @@ public class CoverService(IHttpClientFactory httpClientFactory, AppPaths paths, 
             bytes => ImageCodec.WebpThumbnail(bytes, SmallPosterWidth, 80, enlarge: false), "small webp cover", ct);
     public Task<string?> EnsureSmallCoverAsync(int seriesId, CancellationToken ct = default) =>
         EnsureDerivedPosterAsync(seriesId, SmallCoverPathFor(seriesId), SmallPoster, "small cover", ct);
-    private sealed class InflightDerived {
+    class InflightDerived {
         public readonly CancellationTokenSource Cts = new();
         public int Waiters;
         public bool Done;
         public Task<string?> Task = null!;
     }
 
-    private readonly object _inflightLock = new();
-    private readonly Dictionary<string, InflightDerived> _inflightDerived = new(StringComparer.Ordinal);
-    private async Task<string?> EnsureDerivedPosterAsync(int seriesId, string target, Func<byte[], byte[]> render, string label, CancellationToken ct) {
+    readonly object _inflightLock = new();
+    readonly Dictionary<string, InflightDerived> _inflightDerived = new(Ord);
+    async Task<string?> EnsureDerivedPosterAsync(int seriesId, string target, Func<byte[], byte[]> render, string label, CancellationToken ct) {
         var cover = CoverPathFor(seriesId);
         var coverInfo = new FileInfo(cover);
         if (!coverInfo.Exists) return null;
@@ -58,7 +58,7 @@ public class CoverService(IHttpClientFactory httpClientFactory, AppPaths paths, 
         }
     }
 
-    private async Task<string?> RenderDerivedPosterAsync(string target, InflightDerived entry, int seriesId, string cover, Func<byte[], byte[]> render, string label) {
+    async Task<string?> RenderDerivedPosterAsync(string target, InflightDerived entry, int seriesId, string cover, Func<byte[], byte[]> render, string label) {
         try {
             var token = entry.Cts.Token;
             var coverInfo = new FileInfo(cover);
@@ -84,10 +84,10 @@ public class CoverService(IHttpClientFactory httpClientFactory, AppPaths paths, 
         }
     }
 
-    private static readonly object[] PosterLocks = Enumerable.Range(0, 64).Select(_ => new object()).ToArray();
-    private static object PosterLock(int seriesId) => PosterLocks[(uint)seriesId % (uint)PosterLocks.Length];
-    private static byte[] SmallPoster(byte[] source) => ImageCodec.JpegThumbnail(source, SmallPosterWidth, 85, enlarge: false);
-    private static void WriteAtomicFile(string target, byte[] poster) {
+    static readonly object[] PosterLocks = Enumerable.Range(0, 64).Select(_ => new object()).ToArray();
+    static object PosterLock(int seriesId) => PosterLocks[(uint)seriesId % (uint)PosterLocks.Length];
+    static byte[] SmallPoster(byte[] source) => ImageCodec.JpegThumbnail(source, SmallPosterWidth, 85, enlarge: false);
+    static void WriteAtomicFile(string target, byte[] poster) {
         var temp = $"{target}.{Guid.NewGuid():N}.tmp";
         try {
             File.WriteAllBytes(temp, poster);
@@ -113,7 +113,7 @@ public class CoverService(IHttpClientFactory httpClientFactory, AppPaths paths, 
         return File.Exists(path) ? path : null;
     }
 
-    private static bool SameBytes(string a, string b) {
+    static bool SameBytes(string a, string b) {
         var first = new FileInfo(a);
         var second = new FileInfo(b);
         return second.Exists && first.Length == second.Length && File.ReadAllBytes(a).AsSpan().SequenceEqual(File.ReadAllBytes(b));
@@ -135,7 +135,7 @@ public class CoverService(IHttpClientFactory httpClientFactory, AppPaths paths, 
 
     public Task<string> StoreUploadedCoverAsync(int seriesId, MemoryStream content, CancellationToken ct = default) =>
         ImageWorkGate.RunAsync(() => Task.FromResult(SavePoster(seriesId, content)), ct);
-    private string SavePoster(int seriesId, Stream source) {
+    string SavePoster(int seriesId, Stream source) {
         var posters = ImageCodec.RenderPosters(
             source, PosterWidth, jpegQuality: 90, webpQuality: 82, SmallPosterWidth, smallJpegQuality: 85, smallWebpQuality: 80,
             ex => logger.LogWarning(ex, "Could not make derived covers for series {SeriesId}", seriesId));
@@ -150,7 +150,7 @@ public class CoverService(IHttpClientFactory httpClientFactory, AppPaths paths, 
             try {
                 File.WriteAllBytes(temp, poster);
                 if (SameBytes(temp, target)) {
-                    // Keeps the write time, which is what the cover URL's cache-buster follows.
+
                     File.Delete(temp);
                 } else {
                     File.Move(temp, target, overwrite: true);
@@ -167,7 +167,7 @@ public class CoverService(IHttpClientFactory httpClientFactory, AppPaths paths, 
         return target;
     }
 
-    private void TryWriteDerived(int seriesId, string path, byte[]? bytes, string label) {
+    void TryWriteDerived(int seriesId, string path, byte[]? bytes, string label) {
         if (bytes is null) return;
         try { WriteAtomicFile(path, bytes); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
             logger.LogWarning(ex, "Could not write the {Label} for series {SeriesId}", label, seriesId);
@@ -178,9 +178,9 @@ public class CoverService(IHttpClientFactory httpClientFactory, AppPaths paths, 
         series.RootFolder is null
             ? Task.CompletedTask
             : WriteLibraryCoverAsync(series.Id, Path.Combine(series.RootFolder.Path, series.FolderName), ct);
-    private string LibraryCoverRecordFor(int seriesId) =>
+    string LibraryCoverRecordFor(int seriesId) =>
         Path.Combine(paths.MediaCoverDir, seriesId.ToString(), "library-cover.sha256");
-    private static bool WrittenByMaki(string cover, string record) =>
+    static bool WrittenByMaki(string cover, string record) =>
         File.Exists(record) && File.ReadAllText(record).Trim() == Sha256Of(cover);
     public bool IsMakiLibraryCover(int seriesId, string cover) {
         try {
@@ -200,7 +200,7 @@ public class CoverService(IHttpClientFactory httpClientFactory, AppPaths paths, 
     }
 
     public async Task WriteLibraryCoverAsync(int seriesId, string seriesFolder, CancellationToken ct = default) {
-        if (await settings.GetAsync(SettingKeys.LibraryWriteCoverToFolder, ct) != "true") return;
+        if (await settings.GetAsync(LibraryWriteCoverToFolder, ct) != "true") return;
         var source = CoverPathFor(seriesId);
         if (!File.Exists(source)) return;
         try {

@@ -1,13 +1,14 @@
-import '../../styles/reader.css'
+import { Muted } from '@/components/ui/Text'
+import '@/styles/reader.css'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
-import { Button, Stack, Text } from '@mantine/core'
+import { Button, Stack } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { reduceMotion } from '../../lib/a11yPrefs'
-import { DUR, EASE_CSS, pacedMs } from '../../lib/motion'
+import { reduceMotion } from '@/lib/a11yPrefs'
+import { DUR, EASE_CSS, pacedMs } from '@/lib/motion'
 import { cropRegion, FULL_REGION, isFull, partOf, type PagePart, type Region } from './pageShape'
 import EnhancedPage from './EnhancedPage'
 import { heldPageUrl, holdPage } from './pageBlobs'
-import { isSoftPage } from '../../lib/enhance/softness'
+import { isSoftPage } from '@/lib/enhance/softness'
 import { EnhanceScope, enhanceKey, regionBitmap, shownScale, type PageEnhance, type StretchedReport } from './enhanceRuntime'
 import { pageImageUrl, useViewEnhance } from './viewShared'
 import { useWarmServerPages, type ServerEnhance } from './useServerEnhance'
@@ -109,7 +110,7 @@ function PagedPage({ src, alt, className, style, tone, fit, shaping, enhance, pa
       )}
       {state === 'failed' && !standby && (
         <Stack align="center" gap="xs" onClick={(event) => event.stopPropagation()}>
-          <Text c="var(--ink-3)" size="sm"><Trans>This page failed to load.</Trans></Text>
+          <Muted><Trans>This page failed to load.</Trans></Muted>
           <Button variant="light" size="xs" onClick={() => { setState('loading'); setImage(null); setAttempt((n) => n + 1) }}>
             <Trans>Try again</Trans>
           </Button>

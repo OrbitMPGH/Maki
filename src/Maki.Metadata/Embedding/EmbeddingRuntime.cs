@@ -9,7 +9,7 @@ public static class EmbeddingRuntime {
     public const int DefaultCpuBatchSize = 32;
     public const int DefaultCudaBatchSize = 128;
     public static EmbeddingProvider ResolveProvider(string? value) =>
-        string.Equals(value?.Trim(), "cuda", StringComparison.OrdinalIgnoreCase)
+        string.Equals(value?.Trim(), "cuda", OrdinalIgnoreCase)
             ? EmbeddingProvider.Cuda
             : EmbeddingProvider.Cpu;
     public static EmbeddingPrecision ResolvePrecision(string? value, EmbeddingProvider provider) =>

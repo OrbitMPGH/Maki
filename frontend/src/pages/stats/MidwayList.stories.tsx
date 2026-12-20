@@ -1,8 +1,7 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { cover, daysAgo } from '../../../.storybook/mocks/api'
-import { seriesById } from '../../../.storybook/mocks/shared'
-import { textPlay } from '../../../.storybook/storyHelpers'
-import { Panel } from '../../components/ui/Panel'
+import { cover, daysAgo } from '@sb/mocks/api'
+import { seriesById } from '@sb/mocks/shared'
+import { textPlay, type Meta, type StoryObj } from '@sb/storyHelpers'
+import { Panel } from '@/components/ui/Panel'
 import { MidwayList } from './MidwayList'
 
 const item = (id: number, read: number, held: number, etaSeconds: number | null) => ({ seriesId: id, title: seriesById(id).title, coverUrl: cover(id), read, held, etaSeconds, lastReadAt: daysAgo(id) })

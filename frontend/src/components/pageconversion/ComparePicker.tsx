@@ -1,16 +1,17 @@
+import { Hint, DefBtn } from '@/components/ui/Text'
 import { useMemo, useState } from 'react'
-import { fuzzyFilter, titleIndex } from '../../lib/fuzzySearch'
+import { fuzzyFilter, titleIndex } from '@/lib/fuzzySearch'
 import { Button, Group, NumberInput, Stack, Text } from '@mantine/core'
 import { Callout } from '../ui/Callout'
 import { DelayedLoader } from '../ui/DelayedLoader'
 import { EmptyState } from '../ui/EmptyState'
 import { ListState, SkeletonRows } from '../ui/ListState'
 import { SearchInput } from '../ui/SearchInput'
-import { IconArrowLeft } from '../../lib/icons'
+import { IconArrowLeft } from '@/lib/icons'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
-import { useChapters, useSeries } from '../../api/hooks'
-import type { SeriesDto } from '../../api/types'
-import { usePageConversionSample, type PageConversionSample } from '../../api/pageConversion'
+import { useChapters, useSeries } from '@/api/hooks'
+import type { SeriesDto } from '@/api/types'
+import { usePageConversionSample, type PageConversionSample } from '@/api/pageConversion'
 import { chapterLabel } from '../series/chapterTable'
 import { MODAL_SIZE } from '../ui/modalSizes'
 import { ModalFooter } from '../ui/ModalShell'
@@ -62,7 +63,7 @@ function SeriesStage({ onPick }: { onPick: (series: SeriesDto) => void }) {
           </Stack>
         </div>
       </ListState>
-      {rows.length > MAX_SERIES_ROWS && (<Text size="xs" c="var(--ink-3)"><Trans>Showing the first {MAX_SERIES_ROWS}. Type more of the title to narrow it down.</Trans></Text>)}
+      {rows.length > MAX_SERIES_ROWS && (<Hint><Trans>Showing the first {MAX_SERIES_ROWS}. Type more of the title to narrow it down.</Trans></Hint>)}
     </Stack>
   )
 }
@@ -83,7 +84,7 @@ function ChapterStage({ series, onBack, onPick }:  { series: SeriesDto; onBack: 
   return (
     <Stack gap="sm">
       <Group gap="xs" wrap="nowrap">
-        <Button variant="subtle" color="var(--neutral)" size="xs" leftSection={<IconArrowLeft size={16} />} onClick={onBack}><Trans>Back</Trans></Button>
+        <Button variant="subtle" color="var(--neutral)" size="xs" leftSection={<IconArrowLeft />} onClick={onBack}><Trans>Back</Trans></Button>
         <Text fw={600} truncate="end"> {series.displayTitle} </Text>
       </Group>
       <ListState
@@ -95,7 +96,7 @@ function ChapterStage({ series, onBack, onPick }:  { series: SeriesDto; onBack: 
             {files.map(({ file, pages, format }) => (
               <Button
                 key={file.fileId} variant="subtle" color="var(--neutral)" justify="space-between" fullWidth onClick={() => onPick(file)}
-                rightSection={ <Text size="xs" c="var(--ink-3)"> <FileMeta pages={pages} format={format} /> </Text> }
+                rightSection={ <Hint> <FileMeta pages={pages} format={format} /> </Hint> }
               >
                 {file.label}
               </Button>
@@ -125,7 +126,7 @@ function PageStage({ file, onBack, onCancel, onPick }:  { file: PickedFile; onBa
   return (
     <Stack gap="sm">
       <Group gap="xs" wrap="nowrap">
-        <Button variant="subtle" color="var(--neutral)" size="xs" leftSection={<IconArrowLeft size={16} />} onClick={onBack}><Trans>Back</Trans></Button>
+        <Button variant="subtle" color="var(--neutral)" size="xs" leftSection={<IconArrowLeft />} onClick={onBack}><Trans>Back</Trans></Button>
         <Text fw={600} truncate="end"> {file.label} </Text>
       </Group>
       {isLoading && <DelayedLoader py={16} size="sm" />}
@@ -137,7 +138,7 @@ function PageStage({ file, onBack, onCancel, onPick }:  { file: PickedFile; onBa
             max={pageCount} allowDecimal={false} clampBehavior="strict" placeholder={String(suggested)} value={typed} onChange={setTyped}
           />
           <ModalFooter>
-            <Button variant="default" onClick={onCancel}><Trans>Cancel</Trans></Button>
+            <DefBtn onClick={onCancel}><Trans>Cancel</Trans></DefBtn>
             <Button disabled={!valid} onClick={() => onPick({ ...sample, page: pageNumber - 1, reason: 'custom' })}><Trans>Compare this page</Trans></Button>
           </ModalFooter>
         </>

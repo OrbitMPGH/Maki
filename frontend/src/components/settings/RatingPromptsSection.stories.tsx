@@ -1,9 +1,7 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor } from 'storybook/test'
-import { getFail, getHang } from '../../../.storybook/mocks/api'
-import { settingsMsw } from '../../../.storybook/mocks/settings'
-import { pastTheClaimWindow, toastsSaying } from '../../../.storybook/mocks/toasts'
-import { isEnabled, noRole, seeRole, seeText, withMaxWidth } from '../../../.storybook/storyHelpers'
+import { getFail, getHang } from '@sb/mocks/api'
+import { settingsMsw } from '@sb/mocks/settings'
+import { pastTheClaimWindow, toastsSaying } from '@sb/mocks/toasts'
+import { expect, isEnabled, noRole, qHas, seeRole, seeText, withMaxWidth, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { RatingPromptsSection } from './RatingPromptsSection'
 
 const meta = { component: RatingPromptsSection, tags: ['ai-generated'], parameters: { layout: 'padded', msw: settingsMsw() }, decorators: [withMaxWidth(760)] } satisfies Meta<typeof RatingPromptsSection>
@@ -20,7 +18,7 @@ export const Default: Story = {
 }
 export const Loading: Story = {
   parameters: { msw: [getHang('/settings/rating-prompts'), ...settingsMsw()] },
-  play: async ({ canvas, canvasElement }) => { await waitFor(() => expect(canvasElement.querySelector('[aria-busy]')).not.toBeNull()); await noRole(canvas, 'switch') },
+  play: async ({ canvas, canvasElement }) => { await qHas(canvasElement, '[aria-busy]'); await noRole(canvas, 'switch') },
 }
 export const LoadFailed: Story = {
   parameters: { msw: [getFail('/settings/rating-prompts', 500, 'Settings store is offline'), ...settingsMsw()] },

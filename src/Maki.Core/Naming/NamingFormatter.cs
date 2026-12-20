@@ -3,23 +3,23 @@ namespace Maki.Core.Naming;
 public sealed record NamingValidationError(string Key, object? Args = null);
 
 public static class NamingFormatter {
-    private static readonly Regex TokenPattern = new(@"\{([^{}]*)\}", RegexOptions.Compiled);
-    // Single-pass match so rendered values containing "{Foo}" are never re-scanned as tokens.
-    private static readonly Regex PartPattern = new(@"<([^<>]*)>|\{([^{}]*)\}", RegexOptions.Compiled);
-    private static readonly Regex OptionalBlock = new(@"<[^<>]*>", RegexOptions.Compiled);
-    private static readonly Regex Whitespace = new(@"\s+", RegexOptions.Compiled);
-    private static readonly Regex EmptyBrackets = new(@"\(\s*\)|\[\s*\]", RegexOptions.Compiled);
-    private static readonly char[] JoiningChars = [' ', '-', '_', ','];
-    private static readonly char[] DisplayJoiningChars = [' ', '-', '_', ',', ':', '\u2014', '\u2013', '|'];
+    static readonly Regex TokenPattern = new(@"\{([^{}]*)\}", Compiled);
+
+    static readonly Regex PartPattern = new(@"<([^<>]*)>|\{([^{}]*)\}", Compiled);
+    static readonly Regex OptionalBlock = new(@"<[^<>]*>", Compiled);
+    static readonly Regex Whitespace = new(@"\s+", Compiled);
+    static readonly Regex EmptyBrackets = new(@"\(\s*\)|\[\s*\]", Compiled);
+    static readonly char[] JoiningChars = [' ', '-', '_', ','];
+    static readonly char[] DisplayJoiningChars = [' ', '-', '_', ',', ':', '\u2014', '\u2013', '|'];
     public const int MaxDisplayFormatLength = 200;
-    private static readonly string LanguageTokenKey = NamingTokens.NormalizeKey("Chapter Language");
-    private static readonly HashSet<string> SeriesTitleTokenKeys = new(StringComparer.Ordinal) {
+    static readonly string LanguageTokenKey = NamingTokens.NormalizeKey("Chapter Language");
+    static readonly HashSet<string> SeriesTitleTokenKeys = new(Ord) {
         NamingTokens.NormalizeKey("Series Title"), NamingTokens.NormalizeKey("Series TitleYear"),
         NamingTokens.NormalizeKey("Series CleanTitle"), NamingTokens.NormalizeKey("Series SortTitle"),
         NamingTokens.NormalizeKey("Series OriginalTitle")};
     public static string Format(string template, NamingContext context) {
         var rendered = PartPattern.Replace(template, m => m.Groups[2].Success
-            ? RenderToken(m.Groups[2].Value, context, displayOnly: false, out _) ?? string.Empty
+            ? RenderToken(m.Groups[2].Value, context, displayOnly: false, out _) ?? ""
             : RenderBlock(m.Groups[1].Value, context));
         return FileNameSanitizer.Sanitize(Cleanup(rendered, JoiningChars));
     }
@@ -29,8 +29,8 @@ public static class NamingFormatter {
     public static bool TryFormatDisplay(string template, NamingContext context, out string result, out bool renderedLanguage, out bool renderedSeriesTitle) {
         renderedLanguage = false;
         renderedSeriesTitle = false;
-        if (string.IsNullOrWhiteSpace(template) || context.Chapter is not { IsOneShot: false, Number: not null }) {
-            result = string.Empty;
+        if (Blank(template) || context.Chapter is not { IsOneShot: false, Number: not null }) {
+            result = "";
             return false;
         }
         var displayContext = context.ForDisplay ? context : context with { ForDisplay = true };
@@ -39,13 +39,13 @@ public static class NamingFormatter {
             if (m.Groups[2].Success) {
                 var value = RenderToken(m.Groups[2].Value, displayContext, displayOnly: true, out var token);
                 if (value is not null && token is not null) TrackDisplayToken(token, ref resolvedId, ref hasLang, ref hasSeries);
-                return value ?? string.Empty;
+                return value ?? "";
             }
             return RenderDisplayBlock(m.Groups[1].Value, displayContext, ref resolvedId, ref hasLang, ref hasSeries);
         });
         var cleaned = Cleanup(rendered, DisplayJoiningChars);
         if (!resolvedId || cleaned.Length == 0) {
-            result = string.Empty;
+            result = "";
             return false;
         }
         result = cleaned;
@@ -54,24 +54,24 @@ public static class NamingFormatter {
         return true;
     }
 
-    private static void TrackDisplayToken(NamingToken token, ref bool hasId, ref bool hasLang, ref bool hasSeries) {
+    static void TrackDisplayToken(NamingToken token, ref bool hasId, ref bool hasLang, ref bool hasSeries) {
         if (token.IsChapterIdentifier) hasId = true;
         if (token.Key == LanguageTokenKey) hasLang = true;
         if (SeriesTitleTokenKeys.Contains(token.Key)) hasSeries = true;
     }
 
-    private static string RenderBlock(string body, NamingContext context) {
+    static string RenderBlock(string body, NamingContext context) {
         var tokens = TokenPattern.Matches(body);
         var values = new string[tokens.Count];
         for (var i = 0; i < tokens.Count; i++) {
-            if (RenderToken(tokens[i].Groups[1].Value, context, displayOnly: false, out _) is not { } value) return string.Empty;
+            if (RenderToken(tokens[i].Groups[1].Value, context, displayOnly: false, out _) is not { } value) return "";
             values[i] = value;
         }
         var next = 0;
         return TokenPattern.Replace(body, _ => values[next++]);
     }
 
-    private static string RenderDisplayBlock(string body, NamingContext context, ref bool resolvedId, ref bool renderedLang, ref bool renderedSeries) {
+    static string RenderDisplayBlock(string body, NamingContext context, ref bool resolvedId, ref bool renderedLang, ref bool renderedSeries) {
         foreach (var branch in SplitBranches(body)) {
             var tokens = TokenPattern.Matches(branch);
             var values = new string[tokens.Count];
@@ -91,16 +91,16 @@ public static class NamingFormatter {
             var next = 0;
             return TokenPattern.Replace(branch, _ => values[next++]);
         }
-        return string.Empty;
+        return "";
     }
 
-    private static string? RenderToken(string body, NamingContext context, bool displayOnly, out NamingToken? resolvedToken) {
+    static string? RenderToken(string body, NamingContext context, bool displayOnly, out NamingToken? resolvedToken) {
         resolvedToken = null;
         var (name, padding) = SplitPadding(body);
         var token = NamingTokens.Find(name);
         if (token is null || (displayOnly && !token.AllowInDisplay)) return null;
         var value = token.Resolve(context, token.SupportsPadding ? padding : null);
-        if (string.IsNullOrWhiteSpace(value)) return null;
+        if (Blank(value)) return null;
         resolvedToken = token;
         return ApplySpelling(value, name);
     }
@@ -114,8 +114,8 @@ public static class NamingFormatter {
         TokenPattern.Matches(template)
             .Any(m => NamingTokens.Find(SplitPadding(m.Groups[1].Value).Name) is { } token && SeriesTitleTokenKeys.Contains(token.Key));
     public static IReadOnlyList<NamingValidationError> Validate(string? template) {
-        var errors = new List<NamingValidationError>();
-        if (string.IsNullOrWhiteSpace(template)) {
+        List<NamingValidationError> errors = [];
+        if (Blank(template)) {
             errors.Add(new("error.naming.formatEmpty"));
             return errors;
         }
@@ -126,15 +126,15 @@ public static class NamingFormatter {
         errors.AddRange(blockErrors);
         var matches = TokenPattern.Matches(template);
         if (matches.Count == 0) errors.Add(new("error.naming.noTokens"));
-        else if (blockErrors.Count == 0 && !TokenPattern.IsMatch(OptionalBlock.Replace(template, string.Empty)))
+        else if (blockErrors.Count == 0 && !TokenPattern.IsMatch(OptionalBlock.Replace(template, "")))
             errors.Add(new("error.naming.allTokensOptional"));
         ValidateTokens(matches, displayOnly: false, errors, out _);
         return errors;
     }
 
     public static IReadOnlyList<NamingValidationError> ValidateDisplay(string? template) {
-        var errors = new List<NamingValidationError>();
-        if (string.IsNullOrWhiteSpace(template)) return errors;
+        List<NamingValidationError> errors = [];
+        if (Blank(template)) return errors;
         if (template.Length > MaxDisplayFormatLength)
             errors.Add(new("error.naming.formatTooLong", new { max = MaxDisplayFormatLength }));
         if (template.Any(char.IsControl)) errors.Add(new("error.naming.controlCharacters"));
@@ -150,7 +150,7 @@ public static class NamingFormatter {
         return errors;
     }
 
-    private static void ValidateTokens(MatchCollection matches, bool displayOnly, List<NamingValidationError> errors, out bool hasChapterId) {
+    static void ValidateTokens(MatchCollection matches, bool displayOnly, List<NamingValidationError> errors, out bool hasChapterId) {
         hasChapterId = false;
         foreach (Match match in matches) {
             var (name, padding) = SplitPadding(match.Groups[1].Value);
@@ -171,12 +171,12 @@ public static class NamingFormatter {
         }
     }
 
-    private static (string Name, string? Padding) SplitPadding(string body) {
+    static (string Name, string? Padding) SplitPadding(string body) {
         var colon = body.IndexOf(':');
         return colon < 0 ? (body.Trim(), null) : (body[..colon].Trim(), body[(colon + 1)..].Trim());
     }
 
-    private static string ApplySpelling(string value, string tokenName) {
+    static string ApplySpelling(string value, string tokenName) {
         var sep = tokenName.FirstOrDefault(c => NamingTokens.Separators.Contains(c) && c != ' ');
         if (sep != default) value = value.Replace(' ', sep);
         var letters = tokenName.Where(char.IsLetter).ToArray();
@@ -185,7 +185,7 @@ public static class NamingFormatter {
         return letters.All(char.IsUpper) ? value.ToUpperInvariant() : value;
     }
 
-    private static IEnumerable<NamingValidationError> BraceErrors(string template) {
+    static IEnumerable<NamingValidationError> BraceErrors(string template) {
         var open = false;
         foreach (var c in template)
             switch (c) {
@@ -197,7 +197,7 @@ public static class NamingFormatter {
         if (open) yield return new("error.naming.unmatchedOpenBrace");
     }
 
-    private static IEnumerable<NamingValidationError> BlockErrors(string template, bool allowAlternation) {
+    static IEnumerable<NamingValidationError> BlockErrors(string template, bool allowAlternation) {
         var inToken = false;
         var blockStart = -1;
         for (var i = 0; i < template.Length; i++)
@@ -219,7 +219,7 @@ public static class NamingFormatter {
                         }
                     } else
                         for (var b = 0; b < branches.Count; b++) {
-                            if (string.IsNullOrWhiteSpace(branches[b])) {
+                            if (Blank(branches[b])) {
                                 yield return new("error.naming.emptyAlternative", new { block });
                                 yield break;
                             }
@@ -235,18 +235,18 @@ public static class NamingFormatter {
     }
 
     public static string ExampleFor(NamingToken token, NamingContext context) =>
-        token.Resolve(context, null) is { } v && !string.IsNullOrWhiteSpace(v)
+        token.Resolve(context, null) is { } v && !Blank(v)
             ? FileNameSanitizer.Sanitize(Cleanup(v, JoiningChars))
-            : string.Empty;
+            : "";
     public static string ExampleForDisplay(NamingToken token, NamingContext context) =>
         token.Resolve(context.ForDisplay ? context : context with { ForDisplay = true }, null) is { } v
-        && !string.IsNullOrWhiteSpace(v)
+        && !Blank(v)
             ? Cleanup(v, DisplayJoiningChars)
-            : string.Empty;
-    private static string Cleanup(string rendered, char[] joiningChars) =>
-        Whitespace.Replace(EmptyBrackets.Replace(rendered, string.Empty), " ").Trim().Trim(joiningChars);
-    private static List<string> SplitBranches(string body) {
-        var branches = new List<string>();
+            : "";
+    static string Cleanup(string rendered, char[] joiningChars) =>
+        Whitespace.Replace(EmptyBrackets.Replace(rendered, ""), " ").Trim().Trim(joiningChars);
+    static List<string> SplitBranches(string body) {
+        List<string> branches = [];
         var inToken = false;
         var start = 0;
         for (var i = 0; i < body.Length; i++)

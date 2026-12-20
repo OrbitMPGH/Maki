@@ -33,8 +33,8 @@ public static class CustomRailSorts {
     public const string Rating = "rating";
     public const string Newest = "newest";
     public const string Oldest = "oldest";
-    private static readonly string[] LibrarySorts = [Added, Read, Title, Popular];
-    private static readonly string[] CatalogueSorts = [Popular, Rating, Newest, Oldest];
+    static readonly string[] LibrarySorts = [Added, Read, Title, Popular];
+    static readonly string[] CatalogueSorts = [Popular, Rating, Newest, Oldest];
     public static IReadOnlyList<string> For(string source) => source switch {
         CustomRailSources.Library => LibrarySorts,
         CustomRailSources.Catalogue => CatalogueSorts,
@@ -49,7 +49,7 @@ public record CustomRailSpec(
     int? LibraryFilterId = null) {
     public static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, PropertyNameCaseInsensitive = true, };
     public static readonly CustomRailSpec Empty = new();
-    private const int MaxSeeds = 100;
+    const int MaxSeeds = 100;
     public CustomRailSpec Normalize() {
         var source = Source?.ToLowerInvariant() is { } s && CustomRailSources.All.Contains(s) ? s : CustomRailSources.Catalogue;
         var sorts = CustomRailSorts.For(source);
@@ -61,13 +61,13 @@ public record CustomRailSpec(
             source, (Filters ?? SearchDefaultsSpec.Empty).Normalize(), sort,
             source == CustomRailSources.Catalogue && ExcludeOwned,
             recs ? Seeds?.Where(x => x.Id > 0).DistinctBy(x => x.Id).Take(MaxSeeds).ToList() : null,
-            recs ? Math.Clamp(double.IsFinite(Obscurity) ? Obscurity : 0, -1, 1) : 0,
-            recs ? Math.Clamp(double.IsFinite(Diversity) ? Diversity : 0, 0, 1) : 0,
+            recs ? Clamp(double.IsFinite(Obscurity) ? Obscurity : 0, -1, 1) : 0,
+            recs ? Clamp(double.IsFinite(Diversity) ? Diversity : 0, 0, 1) : 0,
             source == CustomRailSources.Library && LibraryFilterId > 0 ? LibraryFilterId : null);
     }
 
     public static CustomRailSpec Parse(string? json) {
-        if (string.IsNullOrWhiteSpace(json)) return Empty.Normalize();
+        if (Blank(json)) return Empty.Normalize();
         try { return (JsonSerializer.Deserialize<CustomRailSpec>(json, Json) ?? Empty).Normalize(); } catch (JsonException) { return Empty.Normalize(); }
     }
 

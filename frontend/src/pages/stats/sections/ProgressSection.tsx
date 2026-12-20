@@ -1,20 +1,21 @@
+import { Muted, Hint } from '@/components/ui/Text'
 import { useMemo } from 'react'
 import { Group, RingProgress, SimpleGrid, Skeleton, Stack, Table, Text } from '@mantine/core'
-import { IconCircleArrowUp, IconInfoCircle, IconRanking, IconTarget, IconTrophy } from '../../../lib/icons'
+import { IconCircleArrowUp, IconInfoCircle, IconRanking, IconTarget, IconTrophy } from '@/lib/icons'
 import { Trans, Plural, useLingui } from '@lingui/react/macro'
-import { useAchievements, useProgressSummary, useLeaderboard } from '../../../api/hooks'
-import { useAuth } from '../../../auth/AuthProvider'
-import type { ReadingGoal } from '../../../api/hooks'
-import { EmptyState } from '../../../components/ui/EmptyState'
-import { Panel } from '../../../components/ui/Panel'
-import { PanelTitle } from '../../../components/ui/PanelTitle'
-import { formatNumber } from '../../../format'
-import { useLabel } from '../../../i18n-context'
+import { useAchievements, useProgressSummary, useLeaderboard } from '@/api/hooks'
+import { useAuth } from '@/auth/AuthProvider'
+import type { ReadingGoal } from '@/api/hooks'
+import { EmptyState } from '@/components/ui/EmptyState'
+import { Panel } from '@/components/ui/Panel'
+import { PanelTitle } from '@/components/ui/PanelTitle'
+import { formatNumber } from '@/format'
+import { useLabel } from '@/i18n-context'
 import { AchievementGrid, closestToNextTier, formatAchievementValue } from '../AchievementGrid'
 import { StatsInsight } from '../StatsSection'
 import type { StatsSectionProps } from './types'
-import { Callout } from '../../../components/ui/Callout'
-import { GOAL_LABELS, metricProgress } from '../../../lib/readingMetrics'
+import { Callout } from '@/components/ui/Callout'
+import { GOAL_LABELS, metricProgress } from '@/lib/readingMetrics'
 export { GOAL_LABELS, metricProgress }
 
 function GoalRow({ goal }: { goal: ReadingGoal }) {
@@ -125,15 +126,15 @@ export default function ProgressSection({ userId }: StatsSectionProps) {
             />
             <Stack gap={2}>
               <PanelTitle icon={IconCircleArrowUp}><Trans>Level {currentLevel}</Trans></PanelTitle>
-              <Text size="sm" c="var(--ink-3)">
+              <Muted>
                 <Trans>
                   {intoLevel} / {levelSpan} XP to level {nextLevel}
                 </Trans>
-              </Text>
+              </Muted>
             </Stack>
           </Group>
           {summary.showStreaks && (
-            <Text size="xs" c="var(--ink-3)" mt="sm">
+            <Hint mt="sm">
               <Trans>
                 Current streak:{' '}
                 <b>
@@ -145,7 +146,7 @@ export default function ProgressSection({ userId }: StatsSectionProps) {
                 </b>
                 .
               </Trans>
-            </Text>
+            </Hint>
           )}
         </Panel>
         <Panel p="md">
@@ -190,7 +191,7 @@ export default function ProgressSection({ userId }: StatsSectionProps) {
         <Panel p="md">
           <Group justify="space-between" align="baseline" mb="xs">
             <PanelTitle icon={IconTrophy}><Trans>Badges</Trans></PanelTitle>
-            <Text size="sm" c="var(--ink-3)"><Trans>All {total}</Trans></Text>
+            <Muted><Trans>All {total}</Trans></Muted>
           </Group>
           <AchievementGrid achievements={achievements} />
         </Panel>

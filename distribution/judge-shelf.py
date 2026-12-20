@@ -124,10 +124,10 @@ def main() -> int:
     def common(p):
         p.add_argument("--model", default=jc.DEFAULT_MODEL)
         p.add_argument("--effort", default=jc.DEFAULT_EFFORT, choices=["low", "medium", "high", "xhigh", "max"])
-        p.add_argument("--queue", help="defaults to <artifacts>/eval/shelf-want-queue.tsv")
-        p.add_argument("--shelves", help="defaults to <artifacts>/eval/shelf-want-shelves.tsv")
-    for name, hlp, fn in (("estimate", "size and rough cost of the queue, no API call", cmd_estimate), ("show", "print the exact prompt for one pair, no API call", cmd_show), ("requests", "write the batch requests to a file, no API call", cmd_requests),):
-        sp = sub.add_parser(name, help=hlp)
+        p.add_argument("--queue")
+        p.add_argument("--shelves")
+    for name, fn in (("estimate", cmd_estimate), ("show", cmd_show), ("requests", cmd_requests)):
+        sp = sub.add_parser(name)
         if name == "show":
             sp.add_argument("shelf", type=int)
             sp.add_argument("candidate", type=int)

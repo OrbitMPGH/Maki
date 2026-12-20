@@ -17,7 +17,7 @@
     "jsx": "react-jsx",
     // Mirrors the `@locales` alias in vite.config.ts, which points past this package's root at the
     // repo-root `locales/` directory the API also reads.
-    "paths": { "@locales/*": ["../locales/*"] },
+    "paths": { "@locales/*": ["../locales/*"], "@/*": ["./src/*"], "@sb/*": ["./.storybook/*"] },
 
     /* Linting */
     "noUnusedLocals": true,

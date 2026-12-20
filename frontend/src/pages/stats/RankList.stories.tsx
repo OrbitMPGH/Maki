@@ -1,8 +1,7 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { IconBook2, IconClock, IconHourglassLow } from '../../lib/icons'
-import { cover } from '../../../.storybook/mocks/api'
-import { seriesById } from '../../../.storybook/mocks/shared'
-import { seeRole, seeText, textPlay, withMaxWidth } from '../../../.storybook/storyHelpers'
+import { IconBook2, IconClock, IconHourglassLow } from '@/lib/icons'
+import { cover } from '@sb/mocks/api'
+import { seriesById } from '@sb/mocks/shared'
+import { seeRole, seeText, textPlay, withMaxWidth, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { RankList } from './RankList'
 
 const row = (id: number, value: string) => ({ seriesId: id, title: seriesById(id).title, coverUrl: cover(id), value })

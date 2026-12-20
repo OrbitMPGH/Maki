@@ -9,11 +9,9 @@ public sealed class CustomSourceService(
     public record Refused(IReadOnlyList<CustomSourceProblem> Problems);
     public async Task<IReadOnlyList<StoredCustomSource>> ListAsync(CancellationToken ct) => await store.ReadAsync(ct);
     public async Task<StoredCustomSource?> FindAsync(string id, CancellationToken ct) =>
-        (await store.ReadAsync(ct)).FirstOrDefault(e => string.Equals(e.Id, id, StringComparison.OrdinalIgnoreCase));
+        (await store.ReadAsync(ct)).FirstOrDefault(e => EqI(e.Id, id));
     public static (CustomSourceDefinition? Definition, CustomSourceProblem? Problem) Parse(JsonElement body) {
-        // Where it came from is the server's to set and not part of the definition, so it neither
-        // counts against the size limit (an updated entry carries its whole previous version) nor
-        // gets read.
+
         var raw = body.GetRawText();
         if (body.ValueKind == JsonValueKind.Object && JsonNode.Parse(raw) is JsonObject node) {
             node.Remove("origin");
@@ -36,7 +34,7 @@ public sealed class CustomSourceService(
         var problems = CustomSourceValidator.Validate(definition);
         if (CustomSourceValidator.BaseUri(definition.BaseUrl) is not { } baseUri) return problems;
         foreach (var source in registry.All) {
-            if (source is SuwayomiSource || string.Equals(source.Name, definition.SourceName, StringComparison.OrdinalIgnoreCase))
+            if (source is SuwayomiSource || EqI(source.Name, definition.SourceName))
                 continue;
             if (Uri.TryCreate(source.BaseUrl, UriKind.Absolute, out var other) && CustomHost.Same(other.Host, baseUri.Host))
                 problems.Add(new CustomSourceProblem("error.customSource.hostTaken", new { source = source.DisplayName }));
@@ -53,7 +51,7 @@ public sealed class CustomSourceService(
         }
         var problems = Validate(definition);
         if (problems.Count > 0) return new Refused(problems);
-        // A stored entry this build can't read can't be compared either: with series linked to it, say so.
+
         if (!confirmed && existing is { Definition: null } && await LinkedSeriesAsync(definition.SourceName, ct) is var linkedToInvalid and > 0)
             return new NeedsConfirmation(["unverified"], linkedToInvalid, []);
         if (!confirmed && existing?.Definition is { } before && IdentityMayChange(before, definition)) {
@@ -63,7 +61,7 @@ public sealed class CustomSourceService(
         }
         var created = await store.UpdateAsync<bool?>(entries => {
             var json = CustomSourceStore.ToJson(definition);
-            var index = entries.FindIndex(e => string.Equals(CustomSourceStore.IdOf(e), definition.Id, StringComparison.OrdinalIgnoreCase));
+            var index = entries.FindIndex(e => string.Equals(CustomSourceStore.IdOf(e), definition.Id, OrdinalIgnoreCase));
             if (expected is not null && (index < 0 || !JsonNode.DeepEquals(entries[index], expected))) return (false, null);
             if (index >= 0) {
                 entries[index] = json;
@@ -80,12 +78,12 @@ public sealed class CustomSourceService(
 
     public async Task<bool> DeleteAsync(string id, CancellationToken ct) {
         var removed = await store.UpdateAsync(entries => {
-            var count = entries.RemoveAll(e => string.Equals(CustomSourceStore.IdOf(e), id, StringComparison.OrdinalIgnoreCase));
+            var count = entries.RemoveAll(e => string.Equals(CustomSourceStore.IdOf(e), id, OrdinalIgnoreCase));
             return (count > 0, count > 0);
         }, ct);
         if (!removed) return false;
         var name = CustomSourceDefinition.NamePrefix + id;
-        // A deleted source is not "disabled", so the health check would keep reporting these errors for good.
+
         await db.SourceMappings.Where(m => m.SourceName == name && m.LastError != null)
             .ExecuteUpdateAsync(s => s.SetProperty(m => m.LastError, (string?)null), ct);
         await AfterWriteAsync(name, ct, deleted: true);
@@ -95,32 +93,32 @@ public sealed class CustomSourceService(
     public Task<int> LinkedSeriesAsync(string sourceName, CancellationToken ct) =>
         db.SourceMappings.Where(m => m.SourceName == sourceName).Select(m => m.SeriesId).Distinct().CountAsync(ct);
     public CustomSource Build(CustomSourceDefinition definition) => factory.CreateDraft(definition);
-    private async Task AfterWriteAsync(string sourceName, CancellationToken ct, bool deleted = false) {
+    async Task AfterWriteAsync(string sourceName, CancellationToken ct, bool deleted = false) {
         await registry.ReloadAsync(ct);
         listings.EvictSource(sourceName);
         var row = db.HealthChecks.Where(r => r.Id == Jobs.CustomSourceHealthJob.Prefix + sourceName);
         if (deleted) await row.ExecuteDeleteAsync(ct);
         else {
-            var due = DateTime.UtcNow - Jobs.CustomSourceHealthJob.Every - TimeSpan.FromMinutes(1);
+            var due = UtcNow - Jobs.CustomSourceHealthJob.Every - Mins(1);
             await row.ExecuteUpdateAsync(r => r.SetProperty(x => x.CheckedAt, due), ct);
         }
     }
 
-    private static bool IdentityMayChange(CustomSourceDefinition before, CustomSourceDefinition after) =>
+    static bool IdentityMayChange(CustomSourceDefinition before, CustomSourceDefinition after) =>
         !SourceLanguages.Same(before.Language, after.Language) || !SameHost(before.BaseUrl, after.BaseUrl)
         || before.Engine != after.Engine
         || Json(before.EngineOptions) != Json(after.EngineOptions)
         || Json(before.Series.Url) != Json(after.Series.Url)
         || Json(before.Chapters) != Json(after.Chapters)
         || Json(before.Pages) != Json(after.Pages);
-    private static string Json<T>(T value) => JsonSerializer.Serialize(value, CustomSourceDefinition.Json);
-    private static bool SameHost(string a, string b) =>
+    static string Json<T>(T value) => JsonSerializer.Serialize(value, CustomSourceDefinition.Json);
+    static bool SameHost(string a, string b) =>
         Uri.TryCreate(a, UriKind.Absolute, out var x) && Uri.TryCreate(b, UriKind.Absolute, out var y) && CustomHost.Same(x.Host, y.Host);
-    private async Task<NeedsConfirmation> CompareAsync(CustomSourceDefinition before, CustomSourceDefinition after, CancellationToken ct) {
-        var reasons = new List<string>();
+    async Task<NeedsConfirmation> CompareAsync(CustomSourceDefinition before, CustomSourceDefinition after, CancellationToken ct) {
+        List<string> reasons = [];
         if (!SourceLanguages.Same(before.Language, after.Language)) reasons.Add("language");
         if (!SameHost(before.BaseUrl, after.BaseUrl)) reasons.Add("host");
-        var changes = new List<ChapterChange>();
+        List<ChapterChange> changes = [];
         try {
             var old = Build(before);
             var @new = Build(after);
@@ -141,8 +139,8 @@ public sealed class CustomSourceService(
             if (oldChapter is not null && newChapter is not null) {
                 using var oldPages = await old.GetPagesAsync(oldChapter, ct);
                 using var newPages = await @new.GetPagesAsync(newChapter, ct);
-                var oldHosts = oldPages.Pages.Select(p => new Uri(p.Url).Host).ToHashSet(StringComparer.OrdinalIgnoreCase);
-                var newHosts = newPages.Pages.Select(p => new Uri(p.Url).Host).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                var oldHosts = oldPages.Pages.Select(p => new Uri(p.Url).Host).ToHashSet(OrdIgnoreCase);
+                var newHosts = newPages.Pages.Select(p => new Uri(p.Url).Host).ToHashSet(OrdIgnoreCase);
                 if (!oldHosts.SetEquals(newHosts)) reasons.Add("imageHosts");
             }
         } catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested) {
@@ -156,9 +154,9 @@ public sealed class CustomSourceService(
         try { return entry.Raw["origin"] is JsonObject origin ? origin.Deserialize<CustomOrigin>(CustomRepository.Json) : null; } catch (JsonException) { return null; }
     }
 
-    private static JsonObject? PreviousOf(StoredCustomSource entry) =>
+    static JsonObject? PreviousOf(StoredCustomSource entry) =>
         entry.Definition?.Previous ?? entry.Raw["previous"]?.DeepClone() as JsonObject;
-    private static string IdentityKey(SourceChapter chapter) {
+    static string IdentityKey(SourceChapter chapter) {
         var labelled = ChapterIdentity.Labelled(chapter);
         var title = labelled.Number is null ? labelled.Title?.Trim().ToLowerInvariant() : null;
         return $"{labelled.Number}|{labelled.Volume}|{title}|{labelled.SourceChapterId}";
@@ -176,7 +174,7 @@ public sealed class CustomSourceService(
     public static bool SameUrl(string a, string b) =>
         Uri.TryCreate(a, UriKind.Absolute, out var x) && Uri.TryCreate(b, UriKind.Absolute, out var y)
         && CustomHost.Same(x.Host, y.Host)
-        && string.Equals(x.AbsolutePath.TrimEnd('/'), y.AbsolutePath.TrimEnd('/'), StringComparison.Ordinal)
+        && string.Equals(x.AbsolutePath.TrimEnd('/'), y.AbsolutePath.TrimEnd('/'), Ordinal)
         && x.Query == y.Query;
     public static JsonObject Export(StoredCustomSource entry) {
         var json = entry.Raw.DeepClone().AsObject();

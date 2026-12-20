@@ -1,11 +1,11 @@
 namespace Maki.Api.Services;
 
 public static class ScanlationGroupSettings {
-    private sealed record Stored(List<string>? Preferred, List<string>? Blocked);
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    record Stored(List<string>? Preferred, List<string>? Blocked);
+    static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     public static async Task<ScanlationGroupPreference> GlobalAsync(IAppSettings settings, CancellationToken ct) {
-        var raw = await settings.GetAsync(SettingKeys.ScanlationGroups, ct);
-        if (string.IsNullOrWhiteSpace(raw)) return ScanlationGroupPreference.None;
+        var raw = await settings.GetAsync(ScanlationGroups, ct);
+        if (Blank(raw)) return ScanlationGroupPreference.None;
         try {
             var stored = JsonSerializer.Deserialize<Stored>(raw, Json);
             return ScanlationGroupPreference.Of(stored?.Preferred, stored?.Blocked);
@@ -13,7 +13,7 @@ public static class ScanlationGroupSettings {
     }
 
     public static Task SaveGlobalAsync(IAppSettings settings, ScanlationGroupPreference groups, CancellationToken ct) =>
-        settings.SetAsync(SettingKeys.ScanlationGroups,
+        settings.SetAsync(ScanlationGroups,
             groups.IsEmpty ? null : JsonSerializer.Serialize(new Stored([.. groups.Preferred], [.. groups.Blocked]), Json), ct);
     public static ScanlationGroupPreference OfSeries(Series series) =>
         ScanlationGroupPreference.Of(series.PreferredGroups, series.BlockedGroups);
@@ -35,8 +35,8 @@ public static class ScanlationGroupSettings {
             .Select(
         l => new { l.SourceChapterId, l.Parts, HasFile = l.Chapter!.ChapterFileId != null, FileSource = l.Chapter!.ChapterFile!.SourceName, FileUpload = l.Chapter!.ChapterFile!.SourceChapterId})
             .ToListAsync(ct);
-        var ids = new HashSet<string>(StringComparer.Ordinal);
-        var files = new HashSet<string>(StringComparer.Ordinal);
+        var ids = new HashSet<string>(Ord);
+        var files = new HashSet<string>(Ord);
         foreach (var l in links) {
             var fileUpload = FileUpload(sourceName, l.FileSource, l.FileUpload);
             ids.UnionWith(ScanlationGroupChoice.Kept(l.SourceChapterId, l.Parts, l.HasFile, fileUpload));
@@ -46,7 +46,7 @@ public static class ScanlationGroupSettings {
     }
 
     public static string? FileUpload(string mappingSource, string? fileSource, string? fileUpload) =>
-        string.Equals(fileSource, mappingSource, StringComparison.OrdinalIgnoreCase) && !string.IsNullOrEmpty(fileUpload)
+        EqI(fileSource, mappingSource) && !Empty(fileUpload)
             ? fileUpload
             : null;
 }

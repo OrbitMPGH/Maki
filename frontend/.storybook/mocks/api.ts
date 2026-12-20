@@ -1,5 +1,5 @@
 import { http, HttpResponse } from 'msw'
-import type { Me } from '../../src/api/auth'
+import type { Me } from '@/api/auth'
 
 /** Matches `apiRoot` in the real `/initialize.json`, so mocked paths read like the server's routes. */
 export const API_ROOT = '/api/v1'
@@ -47,6 +47,9 @@ export const failApi = (method: HttpMethod, path: string, status = 500, error?: 
 export const emptyApi = (method: HttpMethod, path: string, status = 204) => http[method](api(path), () => new HttpResponse(null, { status }))
 export const okRoutes = (method: HttpMethod, paths: string[], status = 204) => paths.map((p) => emptyApi(method, p, status))
 export const getRoutes = (routes: Record<string, JsonBody | (() => JsonBody)>) => Object.entries(routes).map(([p, b]) => getJson(p, b))
+export const postRoutes = (routes: Record<string, JsonBody | (() => JsonBody)>) => Object.entries(routes).map(([p, b]) => postJson(p, b))
+export const putRoutes = (routes: Record<string, JsonBody | (() => JsonBody)>) => Object.entries(routes).map(([p, b]) => putJson(p, b))
+export const delRoutes = (routes: Record<string, JsonBody>) => Object.entries(routes).map(([p, b]) => delJson(p, b))
 export const getPutRoutes = (routes: Record<string, JsonBody | (() => JsonBody)>) => Object.entries(routes).flatMap(([p, b]) => [getJson(p, b), putJson(p)])
 export const spyJson = <T = unknown>(
   method: 'post' | 'put' | 'patch',

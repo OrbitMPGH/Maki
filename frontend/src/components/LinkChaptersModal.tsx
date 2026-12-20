@@ -1,15 +1,17 @@
+import { onVal } from '@/lib/events'
+import { DefBtn } from '@/components/ui/Text'
 import { useMemo, useState } from 'react'
 import { Badge, Button, Radio, ScrollArea, Skeleton, Text, UnstyledButton } from '@mantine/core'
 import { SearchInput } from './ui/SearchInput'
-import { IconLinkOff } from '../lib/icons'
+import { IconLinkOff } from '@/lib/icons'
 import { EmptyState } from './ui/EmptyState'
 import { ListError, listState } from './ui/ListState'
-import { okToast } from '../lib/toast'
+import { okToast } from '@/lib/toast'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { plural, t as now } from '@lingui/core/macro'
-import { useLinkChapters, useSeriesFiles } from '../api/hooks'
-import type { SeriesFileDto } from '../api/types'
-import { formatBytes } from '../format'
+import { useLinkChapters, useSeriesFiles } from '@/api/hooks'
+import type { SeriesFileDto } from '@/api/types'
+import { formatBytes } from '@/format'
 import { MODAL_SIZE } from './ui/modalSizes'
 import { FormModal } from './FormModal'
 
@@ -47,7 +49,7 @@ export function LinkChaptersModal({ seriesId, chapterIds, opened, onClose }:  { 
               {chapterPhrase} will read from {pickedName}
             </Trans>
           ) : (<Trans>Pick one file</Trans>)
-        } actions={<><Button variant="default" onClick={handleClose} disabled={link.isPending}><Trans>Cancel</Trans></Button>
+        } actions={<><DefBtn onClick={handleClose} disabled={link.isPending}><Trans>Cancel</Trans></DefBtn>
         <Button
           disabled={!picked} loading={link.isPending}
           onClick={() => {
@@ -64,7 +66,7 @@ export function LinkChaptersModal({ seriesId, chapterIds, opened, onClose }:  { 
         ) : phase === 'offline' ? (<EmptyState compact title={t`Not available offline`} />) : phase === 'error' ? (<ListError title={t`Couldn't load the series folder`} error={filesQuery.error} onRetry={filesQuery.refetch} />) : !files || files.length === 0 ? (<EmptyState compact mood="asleep" title={t`No files found in the series folder.`} />) : (
           <>
             <SearchInput
-              value={query} onChange={(e) => setQuery(e.currentTarget.value)} onClear={() => setQuery('')} placeholder={t`Find a file in the folder`} aria-label={t`Find a file`}
+              value={query} onChange={onVal(setQuery)} onClear={() => setQuery('')} placeholder={t`Find a file in the folder`} aria-label={t`Find a file`}
             />
             <ScrollArea.Autosize mah="min(420px, 45dvh)">
               <div className="modal-list">

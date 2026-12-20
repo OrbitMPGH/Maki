@@ -3,9 +3,9 @@ using Maki.Core;
 namespace Maki.Api.Services;
 
 public sealed class ReaderRecapCache(ReaderArchiveCache archives, ILogger<ReaderRecapCache> logger) {
-    private const int MaxEntries = 512;
-    private readonly ConcurrentDictionary<string, Lazy<Task<RecapEnd?>>> _results = new();
-    private readonly IdleStamp _idle = new();
+    const int MaxEntries = 512;
+    readonly ConcurrentDictionary<string, Lazy<Task<RecapEnd?>>> _results = new();
+    readonly IdleStamp _idle = new();
     public async Task<RecapEnd?> FindAsync(ReaderService.ChapterSlice chapter, ReaderService.ChapterSlice previous, CancellationToken ct) {
         _idle.Touch();
         if (ComicFile.IsPdf(chapter.ArchivePath) || ComicFile.IsPdf(previous.ArchivePath)) return null;
@@ -21,10 +21,10 @@ public sealed class ReaderRecapCache(ReaderArchiveCache archives, ILogger<Reader
 
     internal static string Key(ReaderService.ChapterSlice slice) =>
         $"{slice.ChapterFileId}-{slice.ArchiveVersion}-{slice.StartPage}-{slice.PageCount}";
-    private async Task<RecapEnd?> RunAsync(ReaderService.ChapterSlice chapter, ReaderService.ChapterSlice previous) {
+    async Task<RecapEnd?> RunAsync(ReaderService.ChapterSlice chapter, ReaderService.ChapterSlice previous) {
         var watch = Stopwatch.StartNew();
-        var head = await ShrinkAsync(chapter, 0, Math.Min(RecapDetector.HeadPages, chapter.PageCount));
-        var tailCount = Math.Min(RecapDetector.TailPages, previous.PageCount);
+        var head = await ShrinkAsync(chapter, 0, Min(RecapDetector.HeadPages, chapter.PageCount));
+        var tailCount = Min(RecapDetector.TailPages, previous.PageCount);
         var tail = await ShrinkAsync(previous, previous.PageCount - tailCount, tailCount);
         var end = RecapDetector.Find(head, tail);
         logger.LogDebug("Recap search for chapter {ChapterId} took {Ms} ms: {End}",
@@ -32,7 +32,7 @@ public sealed class ReaderRecapCache(ReaderArchiveCache archives, ILogger<Reader
         return end;
     }
 
-    private async Task<GreyPage?[]> ShrinkAsync(ReaderService.ChapterSlice slice, int from, int count) {
+    async Task<GreyPage?[]> ShrinkAsync(ReaderService.ChapterSlice slice, int from, int count) {
         var pages = new GreyPage?[count];
         await Parallel.ForAsync(0, count, new ParallelOptions { MaxDegreeOfParallelism = ImageWorkGate.Parallelism },
             async (index, token) => {

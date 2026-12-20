@@ -2,8 +2,8 @@ namespace Maki.Core.Entities;
 
 public class Series {
     public int Id { get; set; }
-    public string Title { get; set; } = string.Empty;
-    public string SortTitle { get; set; } = string.Empty;
+    public string Title { get; set; } = "";
+    public string SortTitle { get; set; } = "";
     public string? OriginalTitle { get; set; }
     public List<LocalizedTitle> AltTitles { get; set; } = [];
     public SeriesStatus Status { get; set; }
@@ -13,7 +13,7 @@ public class Series {
     public List<string> Genres { get; set; } = [];
     public List<string> Tags { get; set; } = [];
     public string? ContentRating { get; set; }
-    // Cross-provider IDs (populated from MangaBaka)
+
     public int? MangaBakaId { get; set; }
     public int? AniListId { get; set; }
     public int? MalId { get; set; }
@@ -43,7 +43,7 @@ public class Series {
     public DateTime? VolumeFirstPendingAt { get; set; }
     public int RootFolderId { get; set; }
     public RootFolder? RootFolder { get; set; }
-    public string FolderName { get; set; } = string.Empty;
+    public string FolderName { get; set; } = "";
     public string? CoverPath { get; set; }
     public int? TotalChapters { get; set; }
     public int? TotalVolumes { get; set; }
@@ -55,9 +55,7 @@ public class Series {
     public string? AnimeStart { get; set; }
     public string? AnimeEnd { get; set; }
     public string? NumberingClash { get; set; }
-    // Rating and the per-series reader override used to live here. They are per-reader, not per
-    // series, so they moved to UserSeriesState — a shared column meant one person's score was
-    // pushed to another person's tracker profile.
+
     public bool SourceMatchPending { get; set; }
     public PendingImportLink PendingImportLink { get; set; }
     public IncognitoMode Incognito { get; set; } = IncognitoMode.Off;

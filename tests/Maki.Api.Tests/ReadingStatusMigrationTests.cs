@@ -1,4 +1,5 @@
-using Microsoft.EntityFrameworkCore.Infrastructure; using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 namespace Maki.Api.Tests;
 public class ReadingStatusMigrationTests : IDisposable {
     private const string Previous = "20261112050435_EarlyAccessWaiting";
@@ -13,7 +14,9 @@ public class ReadingStatusMigrationTests : IDisposable {
             info.CommandText = $"PRAGMA table_info(\"{table}\")";
             using var reader = info.ExecuteReader();
             while (reader.Read()) {
-                var name = reader.GetString(1); var type = reader.GetString(2); var notNull = reader.GetInt64(3) == 1;
+                var name = reader.GetString(1);
+                var type = reader.GetString(2);
+                var notNull = reader.GetInt64(3) == 1;
                 if (notNull && reader.IsDBNull(4) && !columns.ContainsKey(name) && reader.GetInt64(5) == 0) { columns[name] = type is "INTEGER" or "REAL" ? 0 : ""; }
             }
         }
@@ -26,7 +29,8 @@ public class ReadingStatusMigrationTests : IDisposable {
         cmd.ExecuteNonQuery();
     }
     [Fact] public void Anime_resume_marks_do_not_start_a_series_as_reading() {
-        TestMigrations.CloneAt(_connection, Previous); Exec("PRAGMA foreign_keys = OFF");
+        TestMigrations.CloneAt(_connection, Previous);
+        Exec("PRAGMA foreign_keys = OFF");
         for (var id = 1; id <= 4; id++) {
             Insert("Series", new() { ["Id"] = id, ["Title"] = $"Series {id}" });
             Insert("ReadingStates", new() { ["Id"] = id, ["UserId"] = 1, ["SeriesId"] = id, ["Title"] = $"Series {id}", ["MaxChapter"] = 10.0, ["MaxVolume"] = 0.0, ["LastProgressAt"] = "2026-01-01 00:00:00", ["UpdatedAt"] = "2026-01-01 00:00:00", });
@@ -41,6 +45,6 @@ public class ReadingStatusMigrationTests : IDisposable {
         using var reader = cmd.ExecuteReader();
         var reading = new List<long>();
         while (reader.Read()) { reading.Add(reader.GetInt64(0)); }
-        Assert.Equal([1L, 4L], reading);
+        Equal([1L, 4L], reading);
     }
 }

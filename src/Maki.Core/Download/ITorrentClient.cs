@@ -41,6 +41,39 @@ public sealed class TorrentClientException(TorrentClientFailure failure, string 
     public TorrentClientFailure Failure { get; } = failure;
 }
 
+public abstract class TorrentClientBase : ITorrentClient {
+    protected TorrentClientBase(bool cookies = false) {
+        var handler = cookies
+            ? new HttpClientHandler { CookieContainer = new CookieContainer(), UseCookies = true }
+            : new HttpClientHandler();
+        Client = new HttpClient(new TransientRetryHandler { InnerHandler = handler }) { Timeout = Secs(30) };
+    }
+
+    protected TorrentClientBase(HttpMessageHandler handler) => Client = new HttpClient(handler);
+    protected HttpClient Client { get; }
+    public abstract TorrentClientKind Kind { get; }
+    public abstract bool UsesUsername { get; }
+    public abstract string DefaultUrl { get; }
+    public abstract Task PingAsync(TorrentClientSettings settings, CancellationToken ct = default);
+    public abstract Task<string?> AddAsync(TorrentClientSettings settings, string magnetOrUrl, CancellationToken ct = default);
+    public abstract Task AddFileAsync(TorrentClientSettings settings, byte[] torrent, string infoHash, CancellationToken ct = default);
+    public abstract Task<IReadOnlyList<ClientTorrent>> ListAsync(TorrentClientSettings settings, CancellationToken ct = default);
+    public abstract Task<TorrentRemoval> RemoveAsync(TorrentClientSettings settings, string hash, bool deleteData, CancellationToken ct = default);
+    public abstract Task<TorrentSeedLimits> GetSeedLimitsAsync(TorrentClientSettings settings, CancellationToken ct = default);
+
+    protected static string JoinPath(string directory, string name) {
+        if (directory.Length == 0) return name;
+        var sep = directory.Contains('\\') && !directory.Contains('/') ? '\\' : '/';
+        return directory.TrimEnd('/', '\\') + sep + name;
+    }
+
+    protected static TorrentClientException Fail(TorrentClientFailure failure, string message, Exception? inner = null) =>
+        new(failure, message, inner);
+
+    protected static bool IsNetworkFailure(Exception ex, CancellationToken ct) =>
+        ex is HttpRequestException or JsonException or UriFormatException || (ex is TaskCanceledException && !ct.IsCancellationRequested);
+}
+
 public interface ITorrentClient {
     TorrentClientKind Kind { get; }
     bool UsesUsername { get; }
@@ -56,12 +89,12 @@ public interface ITorrentClient {
 public static class DownloadClientSettingsStore {
     public static async Task<TorrentClientSettings> LoadAsync(IAppSettings settings, CancellationToken ct = default) => new(
         TorrentClientKinds.Parse(await settings.GetAsync(SettingKeys.DownloadClientKind, ct)) ?? TorrentClientKind.QBittorrent,
-        await settings.GetAsync(SettingKeys.DownloadClientUrl, ct) ?? string.Empty,
-        await settings.GetAsync(SettingKeys.DownloadClientUsername, ct) ?? string.Empty,
-        await settings.GetAsync(SettingKeys.DownloadClientPassword, ct) ?? string.Empty,
+        await settings.GetAsync(SettingKeys.DownloadClientUrl, ct) ?? "",
+        await settings.GetAsync(SettingKeys.DownloadClientUsername, ct) ?? "",
+        await settings.GetAsync(SettingKeys.DownloadClientPassword, ct) ?? "",
         LabelOrDefault(await settings.GetAsync(SettingKeys.DownloadClientLabel, ct)));
     public static string LabelOrDefault(string? label) =>
-        string.IsNullOrWhiteSpace(label) ? TorrentClientSettings.DefaultLabel : label;
+        Blank(label) ? TorrentClientSettings.DefaultLabel : label;
     public static string Fingerprint(TorrentClientSettings settings) =>
         $"{settings.Kind.Key()}|{settings.Url.Trim().TrimEnd('/').ToLowerInvariant()}|{settings.Label}";
 }
@@ -83,29 +116,29 @@ public sealed record TorrentSeedTargets(double? Ratio, int? Minutes) {
     public bool IsEmpty => Ratio is null && Minutes is null;
     public bool MetBy(ClientTorrent torrent) =>
         (Ratio is { } ratio && torrent.Ratio is { } has && has >= ratio) ||
-        (Minutes is { } minutes && torrent.SeedingTime is { } seeded && seeded >= TimeSpan.FromMinutes(minutes));
+        (Minutes is { } minutes && torrent.SeedingTime is { } seeded && seeded >= Mins(minutes));
     public static async Task<TorrentSeedTargets> LoadAsync(IAppSettings settings, CancellationToken ct = default) => new(
         ParseRatio(await settings.GetAsync(SettingKeys.DownloadClientSeedRatio, ct)),
         ParseMinutes(await settings.GetAsync(SettingKeys.DownloadClientSeedMinutes, ct)));
     public static async Task SaveAsync(IAppSettings settings, TorrentSeedTargets targets, CancellationToken ct = default) {
         await settings.SetAsync(SettingKeys.DownloadClientSeedRatio,
-            targets.Ratio?.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture), ct);
+            targets.Ratio?.ToString("0.###", Inv), ct);
         await settings.SetAsync(SettingKeys.DownloadClientSeedMinutes,
-            targets.Minutes?.ToString(System.Globalization.CultureInfo.InvariantCulture), ct);
+            targets.Minutes?.ToString(Inv), ct);
     }
 
     public static double? ParseRatio(string? value) =>
-        double.TryParse(value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var ratio) && ratio >= 0 && double.IsFinite(ratio)
+        double.TryParse(value, Float, Inv, out var ratio) && ratio >= 0 && double.IsFinite(ratio)
             ? ratio
             : null;
     public static int? ParseMinutes(string? value) =>
-        int.TryParse(value, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var minutes) && minutes >= 0
+        int.TryParse(value, Integer, Inv, out var minutes) && minutes >= 0
             ? minutes
             : null;
 }
 
 public sealed class TorrentClientRegistry(IEnumerable<ITorrentClient> clients) {
-    private readonly Dictionary<TorrentClientKind, ITorrentClient> _clients = clients.ToDictionary(c => c.Kind);
+    readonly Dictionary<TorrentClientKind, ITorrentClient> _clients = clients.ToDictionary(c => c.Kind);
     public IReadOnlyCollection<ITorrentClient> All => _clients.Values;
     public ITorrentClient For(TorrentClientKind kind) => _clients.TryGetValue(kind, out var client)
         ? client

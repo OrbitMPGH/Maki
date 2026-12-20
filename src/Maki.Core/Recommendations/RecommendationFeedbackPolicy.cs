@@ -7,26 +7,19 @@ public static class RecommendationFeedbackPolicy {
         var exposure = state.Exposure;
         var sentiment = state.Sentiment;
         switch (action) {
-            // Liking clears suppression because the two contradict: a reader who says they liked a
-            // title has answered the question hiding it was asking. Exposure is left alone, since
-            // "I read this and liked it" is both facts at once.
+
             case "like":
                 state.Sentiment = RecommendationSentiment.Liked;
                 state.Suppression = RecommendationSuppression.None;
                 state.DismissedUntilUtc = null;
                 break;
-            // Disliking hides, because continuing to recommend something the reader just rejected is
-            // the complaint this exists to answer. It also joins the avoided set, so titles that
-            // resemble this one rank lower. That resemblance is a vector neighbourhood: no genre,
-            // author or franchise is named, and nothing is excluded outright.
+
             case "dislike":
                 state.Sentiment = RecommendationSentiment.Disliked;
                 state.Suppression = RecommendationSuppression.Hidden;
                 state.DismissedUntilUtc = null;
                 break;
-            // Only the opinion. Clearing a dislike deliberately leaves the title hidden, the same way
-            // clearing exposure leaves a hide alone: one action, one dimension. Restoring it to the
-            // queue is clear-suppression, which the menu offers separately.
+
             case "clear-sentiment": state.Sentiment = RecommendationSentiment.None; break;
             case "hide":
                 state.Suppression = RecommendationSuppression.Hidden;
@@ -54,7 +47,7 @@ public static class RecommendationFeedbackPolicy {
         state.Exposure != RecommendationExposure.None || state.Suppression == RecommendationSuppression.Hidden ||
         state.Suppression == RecommendationSuppression.Dismissed && state.DismissedUntilUtc > nowUtc;
     public static double AddedWeight(DateTime addedAtUtc, DateTime nowUtc) =>
-        1 + 0.5 * Math.Pow(2, -Math.Max(0, (nowUtc - addedAtUtc).TotalDays) / 90);
+        1 + 0.5 * Pow(2, -Max(0, (nowUtc - addedAtUtc).TotalDays) / 90);
     public const double LikedWeight = 1.6;
     public const int AvoidRatingCeiling = 4;
     public static double AvoidStrength(double rating) => rating is >= 1 and <= AvoidRatingCeiling ? (5 - rating) / 4.0 : 0;

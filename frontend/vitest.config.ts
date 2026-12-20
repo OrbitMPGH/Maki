@@ -108,12 +108,12 @@ const unitProject = {
 
 export default defineConfig(async (env) => {
   if (unitOnly) {
-    const [{ default: babel }, { linguiTransformerBabelPreset }] = await Promise.all([import('@rolldown/plugin-babel'), import('@lingui/vite-plugin')])
+    const [{ default: babel }, { linguiTransformerBabelPreset }, { splitIcons }] = await Promise.all([import('@rolldown/plugin-babel'), import('@lingui/vite-plugin'), import('./vite/icon-split.ts')])
     const linguiBabel = await babel({ presets: [linguiTransformerBabelPreset()] })
     return {
-      cacheDir: path.resolve(dirname, 'node_modules/.vite-unit'), plugins: [wrapBabelPluginWithDiskCache(linguiBabel as unknown as Plugin)],
-      resolve: { alias: { '@locales': path.resolve(dirname, '../locales') } },
-      optimizeDeps: { include: ['react', 'react/jsx-dev-runtime', 'react-dom/client', '@tanstack/react-query', 'idb', '@microsoft/signalr', '@lingui/core', '@lingui/react'] },
+      cacheDir: path.resolve(dirname, 'node_modules/.vite-unit'), plugins: [splitIcons(), wrapBabelPluginWithDiskCache(linguiBabel as unknown as Plugin)],
+      resolve: { alias: { '@locales': path.resolve(dirname, '../locales'), '@': path.resolve(dirname, 'src'), '@sb': path.resolve(dirname, '.storybook') } },
+      optimizeDeps: { include: ['react', 'react/jsx-runtime', 'react/jsx-dev-runtime', 'react-dom/client', '@tanstack/react-query', 'idb', '@microsoft/signalr', '@lingui/core', '@lingui/react'] },
       test: { maxWorkers: workerCount, projects: [unitProject] },
     }
   }

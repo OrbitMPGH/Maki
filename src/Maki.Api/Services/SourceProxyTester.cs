@@ -7,8 +7,8 @@ public record SourceProxyTestResult(
 public record FlareSolverrProxyResult(bool Ok, string? Detail);
 
 public sealed class SourceProxyTester(FlareSolverrClient flareSolverr, IAppSettings settings, ILogger<SourceProxyTester> logger) {
-    private static readonly TimeSpan SiteTimeout = TimeSpan.FromSeconds(20);
-    private static readonly TimeSpan ProbeTimeout = TimeSpan.FromSeconds(5);
+    static readonly TimeSpan SiteTimeout = Secs(20);
+    static readonly TimeSpan ProbeTimeout = Secs(5);
     public async Task<SourceProxyTestResult> TestAsync(Uri proxy, ISource source, CancellationToken ct) {
         var route = ProxyRoute.Via(proxy);
         var (status, failure, outcome) = await ReachSiteAsync(route, source, ct);
@@ -16,14 +16,14 @@ public sealed class SourceProxyTester(FlareSolverrClient flareSolverr, IAppSetti
         var refusedHere = outcome == SiteOutcome.RefusedHere;
         var allowsPrivate = failure is SourceProxyFailure.Unreachable ? null : await AllowsPrivateAsync(proxy, ct);
         FlareSolverrProxyResult? flare = null;
-        var flareUrl = await settings.GetAsync(SettingKeys.FlareSolverrUrl, ct);
-        if (failure is null && outcome == SiteOutcome.Reached && source.Capabilities.HasFlag(SourceCapabilities.NeedsFlareSolverr) && !string.IsNullOrWhiteSpace(flareUrl))
+        var flareUrl = await settings.GetAsync(FlareSolverrUrl, ct);
+        if (failure is null && outcome == SiteOutcome.Reached && source.Capabilities.HasFlag(SourceCapabilities.NeedsFlareSolverr) && !Blank(flareUrl))
             flare = await TryFlareSolverrAsync(flareUrl, source, route, ct);
         return new SourceProxyTestResult(status, failure, allowsPrivate, flare, timedOut, refusedHere);
     }
 
-    private enum SiteOutcome { Reached, Failed, TimedOut, RefusedHere }
-    private async Task<(int? Status, SourceProxyFailure? Failure, SiteOutcome Outcome)> ReachSiteAsync(ProxyRoute route, ISource source, CancellationToken ct) {
+    enum SiteOutcome { Reached, Failed, TimedOut, RefusedHere }
+    async Task<(int? Status, SourceProxyFailure? Failure, SiteOutcome Outcome)> ReachSiteAsync(ProxyRoute route, ISource source, CancellationToken ct) {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(SiteTimeout);
         using var client = new HttpClient(new ProxyRoutingHandler(PublicAddressGuard.CreateManualRedirectHandler)) { Timeout = Timeout.InfiniteTimeSpan, };
@@ -37,26 +37,25 @@ public sealed class SourceProxyTester(FlareSolverrClient flareSolverr, IAppSetti
             logger.LogInformation("Source proxy test for {Source}: {Message}", source.Name, ex.Message);
             return (null, ex.Failure, SiteOutcome.Failed);
         } catch (OperationCanceledException) when (!ct.IsCancellationRequested) {
-            // A proxy that is not there fails fast with a connection error; a timeout means something
-            // accepted the connection and then the site, or the proxy, went quiet.
+
             return (null, null, SiteOutcome.TimedOut);
         } catch (HttpRequestException ex) when (IsRefusedHere(ex)) {
             logger.LogInformation("Source proxy test for {Source} was refused before the proxy: {Message}", source.Name, ex.Message);
             return (null, null, SiteOutcome.RefusedHere);
         } catch (HttpRequestException ex) {
-            // Through the proxy but not to the site (a TLS failure inside the tunnel): the proxy answered.
+
             logger.LogInformation("Source proxy test for {Source} reached the proxy but not the site: {Message}", source.Name, ex.Message);
             return (null, SourceProxyFailure.Rejected, SiteOutcome.Failed);
         }
     }
 
-    private static bool IsRefusedHere(Exception? ex) {
+    static bool IsRefusedHere(Exception? ex) {
         for (; ex is not null; ex = ex.InnerException)
             if (ex is BlockedDestinationException) return true;
         return false;
     }
 
-    private static async Task<bool?> AllowsPrivateAsync(Uri proxy, CancellationToken ct) {
+    static async Task<bool?> AllowsPrivateAsync(Uri proxy, CancellationToken ct) {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(ProbeTimeout);
         try {
@@ -75,7 +74,7 @@ public sealed class SourceProxyTester(FlareSolverrClient flareSolverr, IAppSetti
         }
     }
 
-    private async Task<FlareSolverrProxyResult> TryFlareSolverrAsync(string flareUrl, ISource source, ProxyRoute route, CancellationToken ct) {
+    async Task<FlareSolverrProxyResult> TryFlareSolverrAsync(string flareUrl, ISource source, ProxyRoute route, CancellationToken ct) {
         try {
             await flareSolverr.GetAsync(flareUrl, source.BaseUrl, route, ct);
             return new FlareSolverrProxyResult(true, null);

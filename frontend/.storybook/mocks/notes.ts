@@ -1,5 +1,5 @@
 import { http, HttpResponse, type HttpHandler } from 'msw'
-import type { NoteCountDto, NoteDto, NotePatch, NoteVisibility } from '../../src/api/notes'
+import type { NoteCountDto, NoteDto, NotePatch, NoteVisibility } from '@/api/notes'
 import { adminMe, api, emptyApi, failWith, getJson, hoursAgo } from './api'
 
 const me = { id: adminMe.id, name: adminMe.displayName }

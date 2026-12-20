@@ -1,6 +1,4 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { fn } from 'storybook/test'
-import { calledTimes, clickBtn, seeRole, seeText } from '../../../.storybook/storyHelpers'
+import { calledTimes, clickBtn, fn, seeRole, seeText, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { RateHint } from './RateHint'
 
 const meta = { component: RateHint, tags: ['ai-generated'], args: { onRate: fn(), onKeep: fn(), onDismiss: fn() } } satisfies Meta<typeof RateHint>

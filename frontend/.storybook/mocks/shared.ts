@@ -1,10 +1,10 @@
 import { http, HttpResponse } from 'msw'
 import {
   DISCOVER_SECTIONS, HOME_HERO_DEFAULTS, HOME_SECTIONS, type HealthIssue, type MetadataSettings, type SetupStatus, type UiSettings,
-} from '../../src/api/hooks'
-import type { QueueSummaryDto, SeriesDto } from '../../src/api/types'
+} from '@/api/hooks'
+import type { QueueSummaryDto, SeriesDto } from '@/api/types'
 import { adminMe, api, cover, daysAgo, emptyApi, getRoutes, putJson } from './api'
-import type { RatingSettings } from '../../src/api/ratings'
+import type { RatingSettings } from '@/api/ratings'
 import { imageHandlers } from './images'
 
 export interface CatalogueEntry {

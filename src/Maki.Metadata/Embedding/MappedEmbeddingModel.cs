@@ -1,8 +1,8 @@
 namespace Maki.Metadata.Embedding;
 
 internal sealed class MappedEmbeddingModel(string sourcePath) {
-    private const int Format = 1;
-    private const string TempSuffix = ".tmp";
+    const int Format = 1;
+    const string TempSuffix = ".tmp";
     public string SourcePath { get; } = sourcePath;
     public string GraphPath { get; } = Path.Combine(Path.GetDirectoryName(sourcePath) ?? ".", Path.GetFileNameWithoutExtension(sourcePath) + ".mapped.onnx");
     public string DataPath => GraphPath + "_data";
@@ -12,18 +12,18 @@ internal sealed class MappedEmbeddingModel(string sourcePath) {
             if (!File.Exists(StampPath) || !File.Exists(SourcePath) || !File.Exists(GraphPath) || !File.Exists(DataPath))
                 return false;
             var stamp = Stamp(SourceIdentity(), new FileInfo(GraphPath).Length, new FileInfo(DataPath).Length);
-            return string.Equals(File.ReadAllText(StampPath).Trim(), stamp, StringComparison.Ordinal);
+            return string.Equals(File.ReadAllText(StampPath).Trim(), stamp, Ordinal);
         } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
     }
 
-    private (long Length, long WriteTicks) SourceIdentity() {
+    (long Length, long WriteTicks) SourceIdentity() {
         var source = new FileInfo(SourcePath);
         return (source.Length, source.LastWriteTimeUtc.Ticks);
     }
 
-    private static string Stamp((long Length, long WriteTicks) source, long graphLength, long dataLength) =>
+    static string Stamp((long Length, long WriteTicks) source, long graphLength, long dataLength) =>
         string.Join(' ', new[] { Format, source.Length, source.WriteTicks, graphLength, dataLength }
-            .Select(v => v.ToString(CultureInfo.InvariantCulture)));
+            .Select(v => v.ToString(Inv)));
     public void Build() {
         var graphTemp = GraphPath + TempSuffix;
         var dataTemp = DataPath + TempSuffix;
@@ -56,7 +56,7 @@ internal sealed class MappedEmbeddingModel(string sourcePath) {
             TryDelete(stampTemp);
             throw;
         } finally {
-            // Read once and written once; the next load maps the weights back in as it needs them.
+
             PageCache.DropAfterScan(SourcePath);
             PageCache.DropAfterScan(DataPath);
         }
@@ -68,7 +68,7 @@ internal sealed class MappedEmbeddingModel(string sourcePath) {
         TryDelete(DataPath);
     }
 
-    private static void TryDelete(string path) {
+    static void TryDelete(string path) {
         try { File.Delete(path); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 }

@@ -29,7 +29,7 @@ public class Chapter {
             NewChapterMonitorMode.All => true,
             NewChapterMonitorMode.MainOnly => !IsSpecial(number),
             NewChapterMonitorMode.Smart => !skipSpecials || !IsSpecial(number),
-            _ => false // None
+            _ => false
         };
     public static List<int> NextWanted(IEnumerable<Chapter> chapters, int count, IReadOnlySet<int>? skip = null) =>
         chapters.Where(c => IsMissing(c) && (skip is null || !skip.Contains(c.Id)))

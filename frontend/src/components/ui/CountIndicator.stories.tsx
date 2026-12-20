@@ -1,8 +1,6 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
 import { ActionIcon } from '@mantine/core'
-import { expect } from 'storybook/test'
-import { noText } from '../../../.storybook/storyHelpers'
-import { IconBell } from '../../lib/icons'
+import { expect, noText, type Meta, type StoryObj } from '@sb/storyHelpers'
+import { IconBell } from '@/lib/icons'
 import { CountIndicator } from './CountIndicator'
 
 const meta = {

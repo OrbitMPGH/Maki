@@ -1,8 +1,6 @@
 import { useState } from 'react'
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn } from 'storybook/test'
-import { getJson } from '../../../.storybook/mocks/api'
-import { bodyOf, calledTimes, clickBtn, clickRole, dialogOf, seeText } from '../../../.storybook/storyHelpers'
+import { getJson } from '@sb/mocks/api'
+import { bodyOf, calledTimes, clickBtn, clickRole, dialogOf, expect, fn, seeText, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { RemoveSeriesDialog } from './RemoveSeriesDialog'
 
 const meta = {

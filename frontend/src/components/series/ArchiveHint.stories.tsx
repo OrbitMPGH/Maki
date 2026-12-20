@@ -1,6 +1,4 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { fn } from 'storybook/test'
-import { calledTimes, clickBtn, seeText } from '../../../.storybook/storyHelpers'
+import { calledTimes, clickBtn, fn, seeText, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { ArchiveHint } from './ArchiveHint'
 
 const meta = { component: ArchiveHint, tags: ['ai-generated'], args: { onArchive: fn(), onDismiss: fn() } } satisfies Meta<typeof ArchiveHint>

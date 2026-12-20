@@ -1,6 +1,7 @@
+import { Muted, DefBtn } from '@/components/ui/Text'
 import type { ReactNode } from 'react'
 import { Button, Group, Stack, Text, Title } from '@mantine/core'
-import { IconCloudOff, IconPlus, IconQuestionMark, type Icon } from '../../lib/icons'
+import { IconCloudOff, IconPlus, IconQuestionMark, type Icon } from '@/lib/icons'
 import { Link } from 'react-router-dom'
 import { IconBrandMark } from '../IconBrandMark'
 
@@ -51,9 +52,9 @@ export function EmptyState({
   const lines = (
     <>
       <Text className="empty-state-title">{title}</Text>
-      {description && (<Text c="var(--ink-3)" size="sm" maw={520}> {description} </Text>)}
+      {description && (<Muted maw={520}> {description} </Muted>)}
       {actionLabel &&
-        (actionTo ? (<Button component={Link} to={actionTo} mt="sm" variant="default" size="sm"> {actionLabel} </Button>) : (<Button onClick={onAction} loading={actionLoading} mt="sm" variant="default" size="sm"> {actionLabel} </Button>))}
+        (actionTo ? (<Button component={Link} to={actionTo} mt="sm" variant="default" size="sm"> {actionLabel} </Button>) : (<DefBtn onClick={onAction} loading={actionLoading} mt="sm" size="sm"> {actionLabel} </DefBtn>))}
     </>
   )
   const py = framed ? 'lg' : compact ? 'sm' : 'xl'

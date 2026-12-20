@@ -2,7 +2,6 @@ using System.IO.MemoryMappedFiles;
 
 namespace Maki.Api.Services.Upscaling;
 
-// Shared memory-mapped tile ring between server and GPU worker; each slot is page-aligned.
 internal sealed unsafe class GpuTileMap : IDisposable {
     public const int Slots = 4;
     public const int MaxContext = UpscaleTiling.GpuTileSize + 2 * UpscaleTiling.ContextPad;
@@ -11,12 +10,12 @@ internal sealed unsafe class GpuTileMap : IDisposable {
     public const int OutputBytes = MaxContext * MaxModelScale * MaxContext * MaxModelScale * 3;
     public const long SlotBytes = (InputBytes + OutputBytes + 4095L) / 4096 * 4096;
     public const long Length = Slots * SlotBytes;
-    private const long ShmRoom = 32L << 20;
-    private readonly FileStream _file;
-    private readonly MemoryMappedFile _map;
-    private readonly MemoryMappedViewAccessor _view;
-    private byte* _base;
-    private GpuTileMap(string path, FileStream file) {
+    const long ShmRoom = 32L << 20;
+    readonly FileStream _file;
+    readonly MemoryMappedFile _map;
+    readonly MemoryMappedViewAccessor _view;
+    byte* _base;
+    GpuTileMap(string path, FileStream file) {
         Path = path;
         _file = file;
         try {
@@ -49,7 +48,7 @@ internal sealed unsafe class GpuTileMap : IDisposable {
         new(path, new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete));
     public Span<byte> Input(int slot, int length) => Region(slot, 0, length, InputBytes);
     public Span<byte> Output(int slot, int length) => Region(slot, InputBytes, length, OutputBytes);
-    private Span<byte> Region(int slot, long offset, int length, int most) {
+    Span<byte> Region(int slot, long offset, int length, int most) {
         ArgumentOutOfRangeException.ThrowIfGreaterThan((uint)slot, (uint)(Slots - 1), nameof(slot));
         ArgumentOutOfRangeException.ThrowIfGreaterThan(length, most);
         ObjectDisposedException.ThrowIf(_base == null, this);
@@ -67,7 +66,7 @@ internal sealed unsafe class GpuTileMap : IDisposable {
         TryDelete(Path);
     }
 
-    private static void TryDelete(string path) {
+    static void TryDelete(string path) {
         try { File.Delete(path); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 }
@@ -81,9 +80,9 @@ internal sealed class SharedTileBacking(int resizedCapacity, int columnsCapacity
 }
 
 internal sealed class SharedTileBufferPool {
-    private readonly Lock _gate = new();
-    private readonly List<SharedTileBacking> _entries = [];
-    private bool _disposed;
+    readonly Lock _gate = new();
+    readonly List<SharedTileBacking> _entries = [];
+    bool _disposed;
     public int Count { get { lock (_gate) return _entries.Count; } }
     public SharedTileBuffers Rent(GpuTileMap map, int slot, int crop, int contextWidth, int contextHeight, int modelScale, int outputScale) {
         var reqResized = modelScale == outputScale
@@ -98,7 +97,7 @@ internal sealed class SharedTileBufferPool {
                         _entries.RemoveAt(i);
                         break;
                     }
-                // Drop the oldest non-fitting entry so incompatible shapes do not pin a slot.
+
                 if (backing is null && _entries.Count > 0) _entries.RemoveAt(0);
             }
         backing ??= new SharedTileBacking(reqResized, contextWidth);
@@ -124,11 +123,11 @@ internal sealed class SharedTileBufferPool {
 }
 
 internal sealed class SharedTileBuffers : TileBuffers {
-    private readonly GpuTileMap _map;
-    private readonly SharedTileBacking _backing;
-    private readonly SharedTileBufferPool? _pool;
-    private readonly int[] _columns;
-    private int _returned;
+    readonly GpuTileMap _map;
+    readonly SharedTileBacking _backing;
+    readonly SharedTileBufferPool? _pool;
+    readonly int[] _columns;
+    int _returned;
     public SharedTileBuffers(GpuTileMap map, int slot, int crop, int contextWidth, int contextHeight, int modelScale, int outputScale)
         : this(map, slot, new SharedTileBacking(
             modelScale == outputScale ? 0 : (contextWidth - 2 * crop) * outputScale * (contextHeight - 2 * crop) * outputScale * 3,
@@ -191,15 +190,14 @@ internal sealed class GpuWorkerException(string message, bool crash = true, Exce
 [JsonSerializable(typeof(GpuWorkerStats))]
 internal sealed partial class GpuWorkerJsonContext : JsonSerializerContext;
 
-// Zero-reflection fast-path JSON framing for hot run requests and ok replies; source-gen fallback for control ops.
 internal static class GpuWorkerProtocol {
-    private const string RunIdPrefix = "{\"id\":";
-    private const string RunOpMid = ",\"op\":\"run\",\"model\":\"";
-    private const string RunSlotMid = "\",\"slot\":";
-    private const string OkReplySuffix = ",\"ok\":true}";
+    const string RunIdPrefix = "{\"id\":";
+    const string RunOpMid = ",\"op\":\"run\",\"model\":\"";
+    const string RunSlotMid = "\",\"slot\":";
+    const string OkReplySuffix = ",\"ok\":true}";
     public static string SerializeRequest(GpuWorkerRequest request, long id) =>
         request.Op == GpuWorkerRequest.Run && request.Model is { Length: > 0 } model && IsSafeSlug(model)
-            ? string.Create(CultureInfo.InvariantCulture, $"{RunIdPrefix}{id}{RunOpMid}{model}{RunSlotMid}{request.Slot}}}")
+            ? string.Create(Inv, $"{RunIdPrefix}{id}{RunOpMid}{model}{RunSlotMid}{request.Slot}}}")
             : JsonSerializer.Serialize(request with { Id = id }, GpuWorkerJsonContext.Default.GpuWorkerRequest);
     public static GpuWorkerRequest? DeserializeRequest(string line) {
         if (TryParseRunRequest(line, out var fast)) return fast;
@@ -208,47 +206,47 @@ internal static class GpuWorkerProtocol {
 
     public static string SerializeReply(GpuWorkerReply reply) =>
         reply is { Ok: true, Error: null, Ready: false, CompileMs: 0, Compiled: false, Streams: null, Precision: null, OutputWidth: 0, OutputHeight: 0, Stats: null }
-            ? string.Create(CultureInfo.InvariantCulture, $"{RunIdPrefix}{reply.Id}{OkReplySuffix}")
+            ? string.Create(Inv, $"{RunIdPrefix}{reply.Id}{OkReplySuffix}")
             : JsonSerializer.Serialize(reply, GpuWorkerJsonContext.Default.GpuWorkerReply);
     public static GpuWorkerReply? DeserializeReply(string line) {
         if (TryParseOkReply(line, out var id)) return new GpuWorkerReply(id, true);
         try { return JsonSerializer.Deserialize(line, GpuWorkerJsonContext.Default.GpuWorkerReply); } catch (JsonException) { return null; }
     }
 
-    private static bool IsSafeSlug(string value) {
+    static bool IsSafeSlug(string value) {
         foreach (var ch in value)
             if (ch is '"' or '\\' or < (char)0x20) return false;
         return true;
     }
 
-    private static bool TryParseRunRequest(string line, out GpuWorkerRequest request) {
+    static bool TryParseRunRequest(string line, out GpuWorkerRequest request) {
         request = null!;
         var span = line.AsSpan();
-        if (!span.StartsWith(RunIdPrefix, StringComparison.Ordinal) || span.Length == 0 || span[^1] != '}') return false;
+        if (!span.StartsWith(RunIdPrefix, Ordinal) || span.Length == 0 || span[^1] != '}') return false;
         var pos = RunIdPrefix.Length;
-        var mid = span[pos..].IndexOf(RunOpMid, StringComparison.Ordinal);
-        if (mid <= 0 || !long.TryParse(span.Slice(pos, mid), NumberStyles.Integer, CultureInfo.InvariantCulture, out var id)) return false;
+        var mid = span[pos..].IndexOf(RunOpMid, Ordinal);
+        if (mid <= 0 || !long.TryParse(span.Slice(pos, mid), Integer, Inv, out var id)) return false;
         pos += mid + RunOpMid.Length;
-        var slotMid = span[pos..].IndexOf(RunSlotMid, StringComparison.Ordinal);
+        var slotMid = span[pos..].IndexOf(RunSlotMid, Ordinal);
         if (slotMid <= 0) return false;
         var modelSpan = span.Slice(pos, slotMid);
         foreach (var ch in modelSpan)
             if (ch is '"' or '\\') return false;
         pos += slotMid + RunSlotMid.Length;
-        if (!int.TryParse(span[pos..^1], NumberStyles.Integer, CultureInfo.InvariantCulture, out var slot)) return false;
+        if (!int.TryParse(span[pos..^1], Integer, Inv, out var slot)) return false;
         request = new GpuWorkerRequest(id, GpuWorkerRequest.Run, modelSpan.ToString(), Slot: slot);
         return true;
     }
 
-    private static bool TryParseOkReply(string line, out long id) {
+    static bool TryParseOkReply(string line, out long id) {
         id = 0;
         var span = line.AsSpan();
         if (span.Length <= RunIdPrefix.Length + OkReplySuffix.Length
-            || !span.StartsWith(RunIdPrefix, StringComparison.Ordinal)
-            || !span.EndsWith(OkReplySuffix, StringComparison.Ordinal))
+            || !span.StartsWith(RunIdPrefix, Ordinal)
+            || !span.EndsWith(OkReplySuffix, Ordinal))
             return false;
         return long.TryParse(
             span.Slice(RunIdPrefix.Length, span.Length - RunIdPrefix.Length - OkReplySuffix.Length),
-            NumberStyles.Integer, CultureInfo.InvariantCulture, out id);
+            Integer, Inv, out id);
     }
 }

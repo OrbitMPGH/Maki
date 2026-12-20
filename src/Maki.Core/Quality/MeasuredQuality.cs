@@ -7,8 +7,8 @@ public static class MeasuredQuality {
     public const double ReferenceBitsPerPixel = 1.5;
     public const double MinBitsPerPixel = ReferenceBitsPerPixel / 4;
     public const double MaxBitsPerPixel = ReferenceBitsPerPixel * 4;
-    public static double MaxResolutionUnits { get; } = Math.Log2((double)MaxWidth / ReferenceWidth);
-    public static double MaxCompressionUnits { get; } = Math.Log2(MaxBitsPerPixel / ReferenceBitsPerPixel);
+    public static double MaxResolutionUnits { get; } = Log2((double)MaxWidth / ReferenceWidth);
+    public static double MaxCompressionUnits { get; } = Log2(MaxBitsPerPixel / ReferenceBitsPerPixel);
     public static double FormatEfficiency(string? imageFormat) => imageFormat?.ToLowerInvariant() switch {
         "png" => 0.65,
         "webp" => 1.4,
@@ -23,16 +23,16 @@ public static class MeasuredQuality {
     public static int? EffectiveWidth(QualityCandidate c) => EffectiveWidth(c.MedianWidth, c.UpscaleFactor);
     public static int? EffectiveWidth(int? width, double? upscaleFactor) =>
         width is > 0 and var w
-            ? upscaleFactor is > UpscaleDetector.Native and var f ? (int)Math.Round(w / f) : w
+            ? upscaleFactor is > UpscaleDetector.Native and var f ? (int)Round(w / f) : w
             : null;
     public static bool IsUpscaled(QualityCandidate c) => c.UpscaleFactor is > UpscaleDetector.Native;
     public static double? ResolutionUnits(QualityCandidate c) =>
         EffectiveWidth(c) is { } width
-            ? Math.Log2((double)Math.Clamp(width, MinWidth, MaxWidth) / ReferenceWidth)
+            ? Log2((double)Clamp(width, MinWidth, MaxWidth) / ReferenceWidth)
             : null;
     public static double? CompressionUnits(QualityCandidate c) =>
         BitsPerPixel(c) is { } bpp
-            ? Math.Log2(Math.Clamp(bpp, MinBitsPerPixel, MaxBitsPerPixel) / ReferenceBitsPerPixel)
+            ? Log2(Clamp(bpp, MinBitsPerPixel, MaxBitsPerPixel) / ReferenceBitsPerPixel)
             : null;
     public static (int Resolution, int Compression) Points(UpgradeProfile profile, QualityCandidate c) =>
         (Weigh(profile.ResolutionWeight, ResolutionUnits(c)), Weigh(profile.CompressionWeight, CompressionUnits(c)));
@@ -40,8 +40,8 @@ public static class MeasuredQuality {
         (Weigh(profile.ResolutionWeight, ResolutionUnits(c) ?? MaxResolutionUnits),
          Weigh(profile.CompressionWeight, CompressionUnits(c) ?? MaxCompressionUnits));
     public static (int Resolution, int Compression) PessimisticPoints(UpgradeProfile profile) =>
-        (Weigh(profile.ResolutionWeight, Math.Log2((double)MinWidth / ReferenceWidth)),
-         Weigh(profile.CompressionWeight, Math.Log2(MinBitsPerPixel / ReferenceBitsPerPixel)));
-    private static int Weigh(int weight, double? units) =>
-        weight == 0 || units is null ? 0 : (int)Math.Round(weight * units.Value, MidpointRounding.AwayFromZero);
+        (Weigh(profile.ResolutionWeight, Log2((double)MinWidth / ReferenceWidth)),
+         Weigh(profile.CompressionWeight, Log2(MinBitsPerPixel / ReferenceBitsPerPixel)));
+    static int Weigh(int weight, double? units) =>
+        weight == 0 || units is null ? 0 : (int)Round(weight * units.Value, MidpointRounding.AwayFromZero);
 }

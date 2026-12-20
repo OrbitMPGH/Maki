@@ -29,7 +29,7 @@ public static class SourceQualitySamples {
 
     public static async Task<Dictionary<int, SourceQualityEstimate>> EstimatesAsync(MakiDbContext db, int seriesId, CancellationToken ct) {
         var samples = await db.SourceQualitySamples.AsNoTracking().Where(s => s.SeriesId == seriesId).ToListAsync(ct);
-        var estimates = new Dictionary<int, SourceQualityEstimate>();
+        Dictionary<int, SourceQualityEstimate> estimates = [];
         foreach (var group in samples.GroupBy(s => s.SourceMappingId))
             if (SourceQualityEstimate.From([.. group.OrderByDescending(s => s.MeasuredAtUtc).Take(Keep)]) is { } estimate)
                 estimates[group.Key] = estimate;
@@ -42,8 +42,8 @@ public static class SourceQualitySamples {
                 (s, m) => new { Sample = s, m.SourceName });
         if (sources is not null) query = query.Where(x => sources.Contains(x.SourceName));
         var samples = await query.ToListAsync(ct);
-        var result = new Dictionary<string, (SourceQualityEstimate, int)>(StringComparer.OrdinalIgnoreCase);
-        foreach (var group in samples.GroupBy(x => x.SourceName, StringComparer.OrdinalIgnoreCase)) {
+        var result = new Dictionary<string, (SourceQualityEstimate, int)>(OrdIgnoreCase);
+        foreach (var group in samples.GroupBy(x => x.SourceName, OrdIgnoreCase)) {
             var newest = group.Select(x => x.Sample).OrderByDescending(s => s.MeasuredAtUtc).Take(perSource).ToList();
             if (SourceQualityEstimate.From(newest) is { } estimate)
                 result[group.Key] = (estimate, newest.Select(s => s.SeriesId).Distinct().Count());
@@ -51,7 +51,7 @@ public static class SourceQualitySamples {
         return result;
     }
 
-    private static async Task PruneAsync(MakiDbContext db, int mappingId, CancellationToken ct) {
+    static async Task PruneAsync(MakiDbContext db, int mappingId, CancellationToken ct) {
         var saved = await db.SourceQualitySamples.IgnoreQueryFilters().Where(s => s.SourceMappingId == mappingId).ToListAsync(ct);
         var stale = saved.Concat(db.SourceQualitySamples.Local.Where(s => s.SourceMappingId == mappingId)).Distinct()
             .Where(s => db.Entry(s).State != EntityState.Deleted)

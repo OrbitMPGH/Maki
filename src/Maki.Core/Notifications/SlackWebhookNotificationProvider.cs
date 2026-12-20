@@ -8,7 +8,7 @@ public class SlackWebhookNotificationProvider(IHttpClientFactory httpClientFacto
     public Task SendAsync(Notification connection, NotificationMessage message, CancellationToken ct = default) {
         var fields = NotificationConfig.Fields(connection.ConfigJson);
         var webhookUrl = fields.Require("webhookUrl");
-        var headline = string.IsNullOrWhiteSpace(message.SeriesTitle) && NotificationHttp.AbsoluteUrl(message) is { } url
+        var headline = Blank(message.SeriesTitle) && NotificationHttp.AbsoluteUrl(message) is { } url
             ? $"<{url}|{Escape(message.Title)}>"
             : Escape(message.Title);
         var payload = new Dictionary<string, object?> { ["text"] = $"*{headline}*\n{Escape(message.Body)}" };
@@ -17,20 +17,20 @@ public class SlackWebhookNotificationProvider(IHttpClientFactory httpClientFacto
         return NotificationHttp.PostJsonAsync(httpClientFactory, "Slack", webhookUrl, payload, ct);
     }
 
-    private static object? Attachment(NotificationMessage message) {
-        var fields = new List<object>();
-        if (!string.IsNullOrWhiteSpace(message.SeriesTitle))
+    static object? Attachment(NotificationMessage message) {
+        List<object> fields = [];
+        if (!Blank(message.SeriesTitle))
             fields.Add(new { title = Escape(message.SeriesLabel), value = Escape(message.SeriesTitle), @short = true });
-        if (!string.IsNullOrWhiteSpace(message.ChapterNumber))
+        if (!Blank(message.ChapterNumber))
             fields.Add(new { title = Escape(message.ChapterLabel), value = Escape(message.ChapterNumber), @short = true });
         if (fields.Count == 0) return null;
         var attachment = new Dictionary<string, object?> { ["color"] = $"#{NotificationHttp.PaletteColor(message):x6}", ["fields"] = fields, };
-        if (!string.IsNullOrWhiteSpace(message.SeriesTitle)) {
+        if (!Blank(message.SeriesTitle)) {
             attachment["title"] = Escape(message.SeriesTitle);
             if (NotificationHttp.AbsoluteUrl(message) is { } url) attachment["title_link"] = url;
         }
         return attachment;
     }
 
-    private static string Escape(string value) => value.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;");
+    static string Escape(string value) => value.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;");
 }

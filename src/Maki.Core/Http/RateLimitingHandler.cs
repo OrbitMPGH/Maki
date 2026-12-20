@@ -12,5 +12,5 @@ public class RateLimitingHandler(RateLimiter limiter) : DelegatingHandler {
     }
 
     public static RateLimiter TokenBucket(int tokensPerPeriod, TimeSpan period, int burst = 0) =>
-        new LazyTokenBucket(tokensPerPeriod, period, Math.Max(burst, tokensPerPeriod));
+        new LazyTokenBucket(tokensPerPeriod, period, Max(burst, tokensPerPeriod));
 }

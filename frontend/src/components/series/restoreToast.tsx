@@ -1,6 +1,6 @@
-import { notifications, okToast } from '../../lib/toast'
+import { notifications, okToast } from '@/lib/toast'
 import { Plural, Trans } from '@lingui/react/macro'
-import type { RestoreSeriesResponse } from '../../api/types'
+import type { RestoreSeriesResponse } from '@/api/types'
 
 export function showRestoreResult({ queued, queueError }: RestoreSeriesResponse, redownload: boolean) {
   if (queueError) {

@@ -1,30 +1,32 @@
+import { onVal } from '@/lib/events'
+import { Hint } from '@/components/ui/Text'
 import { Box, Group, Modal, ScrollArea, Stack, Text } from '@mantine/core'
 import { useDisclosure } from '@mantine/hooks'
-import { IconAdjustments, IconArchive, IconBell, IconBooks, IconPlus, IconSend } from '../lib/icons'
+import { IconAdjustments, IconArchive, IconBell, IconBooks, IconPlus, IconSend } from '@/lib/icons'
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { fuzzyFilter, titleIndex } from '../lib/fuzzySearch'
-import { DUR, EASE_CSS, pacedMs } from '../lib/motion'
-import { reduceMotion } from '../lib/a11yPrefs'
+import { fuzzyFilter, titleIndex } from '@/lib/fuzzySearch'
+import { DUR, EASE_CSS, pacedMs } from '@/lib/motion'
+import { reduceMotion } from '@/lib/a11yPrefs'
 import { useNavigate } from 'react-router-dom'
-import { useSeries } from '../api/hooks'
-import { useAuth } from '../auth/AuthProvider'
-import { SETTINGS_TABS, matchesSettingsQuery, settingsPath } from '../pages/settings/registry'
-import { useVisibleSettingsEntries } from '../pages/settings/useVisibleSettingsEntries'
+import { useSeries } from '@/api/hooks'
+import { useAuth } from '@/auth/AuthProvider'
+import { SETTINGS_TABS, matchesSettingsQuery, settingsPath } from '@/pages/settings/registry'
+import { useVisibleSettingsEntries } from '@/pages/settings/useVisibleSettingsEntries'
 import { useLingui } from '@lingui/react'
 import { Trans, useLingui as useLinguiMacro } from '@lingui/react/macro'
 import { msg } from '@lingui/core/macro'
-import { useLabel } from '../i18n-context'
+import { useLabel } from '@/i18n-context'
 import { seriesStatusVisual } from './ui/status'
 import { Thumb } from './ui/Thumb'
 import { EmptyState } from './ui/EmptyState'
 import { Note } from './ui/Note'
 import { SearchInput } from './ui/SearchInput'
 import { ListError, SkeletonRows, listState } from './ui/ListState'
-import type { SettingsTabKey } from '../pages/settings/registry'
-import type { NavItem } from '../nav'
+import type { SettingsTabKey } from '@/pages/settings/registry'
+import type { NavItem } from '@/nav'
 import { MODAL_SIZE } from './ui/modalSizes'
-import { useShortcut } from '../lib/shortcuts'
-import { preloadRoute } from '../lib/routePreload'
+import { useShortcut } from '@/lib/shortcuts'
+import { preloadRoute } from '@/lib/routePreload'
 import { CommandPaletteTrigger } from './CommandPaletteTrigger'
 
 const LIST_MAX_HEIGHT = 360
@@ -235,7 +237,7 @@ export function CommandPaletteModal({ navItems, opened, onClose: close }: ModalP
       >
         <Stack gap={0}>
           <SearchInput
-            ref={inputRef} aria-label={t`Jump to a series, page or setting…`} autoFocus value={query} onChange={(e) => setQuery(e.currentTarget.value)}
+            ref={inputRef} aria-label={t`Jump to a series, page or setting…`} autoFocus value={query} onChange={onVal(setQuery)}
             onClear={() => { setQuery(''); inputRef.current?.focus() }} onKeyDown={onKeyDown} placeholder={t`Jump to a series, page or setting…`} role="combobox" aria-expanded
             aria-controls={listId} aria-autocomplete="list" aria-activedescendant={results.length > 0 ? optionId(selected) : undefined} variant="unstyled" size="lg" px="md" py={4}
             style={{ borderBottom: '1px solid var(--border)' }}
@@ -255,8 +257,8 @@ export function CommandPaletteModal({ navItems, opened, onClose: close }: ModalP
                       <Text {...(r.kind === 'series' ? { className: 'series-title', 'data-lines': 1 } : { size: 'sm', fw: 600, truncate: true })}>
                         {r.kind === 'search' ? r.label : markMatches(r.label, highlightTerms)}
                       </Text>
-                      {r.kind === 'series' && r.alt && (<Text size="xs" c="var(--ink-3)" truncate> {markMatches(r.alt, highlightTerms)} </Text>)}
-                      <Text size="xs" c="var(--ink-3)" truncate> {r.sub} </Text>
+                      {r.kind === 'series' && r.alt && (<Hint truncate> {markMatches(r.alt, highlightTerms)} </Hint>)}
+                      <Hint truncate> {r.sub} </Hint>
                     </Stack>
                   </Group>
                 ))}

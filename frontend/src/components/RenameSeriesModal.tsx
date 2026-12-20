@@ -1,12 +1,13 @@
+import { Muted, DefBtn } from '@/components/ui/Text'
 import { useState } from 'react'
 import { Anchor, Button, Skeleton, Stack, Text } from '@mantine/core'
 import { Link } from 'react-router-dom'
-import { warnToast, okToast } from '../lib/toast'
+import { warnToast, okToast } from '@/lib/toast'
 import { Trans, Plural, useLingui } from '@lingui/react/macro'
 import { t as now } from '@lingui/core/macro'
-import { useRenameSeries, useSeriesRenamePreview } from '../api/hooks'
-import { ApiError } from '../api/client'
-import { errorText } from '../api/errorText'
+import { useRenameSeries, useSeriesRenamePreview } from '@/api/hooks'
+import { ApiError } from '@/api/client'
+import { errorText } from '@/api/errorText'
 import { Callout } from './ui/Callout'
 import { MODAL_SIZE } from './ui/modalSizes'
 import { EmptyState } from './ui/EmptyState'
@@ -52,7 +53,7 @@ export function RenameSeriesModal({ seriesId, opened, onClose }:  { seriesId: nu
           plan?.hasChanges && !conflicted ? (
             fileCount > 0 ? (<Plural value={fileCount} one="# file will be renamed" other="# files will be renamed" />) : (<Trans>The folder will be renamed</Trans>)
           ) : null
-        } actions={<><Button variant="default" onClick={onClose}>{plan?.hasChanges ? <Trans>Cancel</Trans> : <Trans>Close</Trans>}</Button>
+        } actions={<><DefBtn onClick={onClose}>{plan?.hasChanges ? <Trans>Cancel</Trans> : <Trans>Close</Trans>}</DefBtn>
         {plan?.hasChanges && (
           <Button
             loading={rename.isPending} disabled={conflicted || refused !== null}
@@ -80,12 +81,12 @@ export function RenameSeriesModal({ seriesId, opened, onClose }:  { seriesId: nu
         {conflicted && (
           <Callout tone="warn" title={<Trans>Two chapters want one name</Trans>}>
             {plan?.conflicts.map((c) => (<Text key={c} size="sm"> {c} </Text>))}
-            <Text size="sm" c="var(--ink-3)" mt={4}>
+            <Muted mt={4}>
               <Trans>
                 Add {chapterLanguageToken} to the chapter format to tell them apart.
               </Trans>{' '}
               <Anchor component={Link} to={NAMING_SETTINGS} size="sm"><Trans>Open naming formats</Trans></Anchor>
-            </Text>
+            </Muted>
           </Callout>
         )}
         {refused && (<Callout tone="danger" title={<Trans>Nothing was renamed</Trans>}><Text size="sm">{refused}</Text></Callout>)}

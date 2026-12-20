@@ -2,8 +2,8 @@ namespace Maki.Api.Services;
 
 public static class MigrationErrorMarker {
     public const string FileName = "health-migration-error.txt";
-    public static readonly TimeSpan Lifetime = TimeSpan.FromDays(7);
-    private const int MaxErrorLength = 400;
+    public static readonly TimeSpan Lifetime = Days(7);
+    const int MaxErrorLength = 400;
     public static void Write(string configDir, Exception ex) {
         try {
             var error = $"{ex.GetType().Name}: {ex.Message}".ReplaceLineEndings(" ");

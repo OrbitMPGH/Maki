@@ -3,13 +3,13 @@ namespace Maki.Api.Services;
 public static class TasteClustering {
     public static double Dot(float[] a, float[] b) {
         var sum = 0.0;
-        var length = Math.Min(a.Length, b.Length);
+        var length = Min(a.Length, b.Length);
         for (var d = 0; d < length; d++) sum += a[d] * b[d];
         return sum;
     }
 
     public static bool Normalize(float[] vec) {
-        var norm = Math.Sqrt(vec.Sum(v => (double)v * v));
+        var norm = Sqrt(vec.Sum(v => (double)v * v));
         if (norm <= 1e-9) return false;
         for (var d = 0; d < vec.Length; d++) vec[d] = (float)(vec[d] / norm);
         return true;

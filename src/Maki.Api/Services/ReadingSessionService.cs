@@ -1,7 +1,7 @@
 namespace Maki.Api.Services;
 
 public class ReadingSessionService(MakiDbContext db) {
-    internal static readonly TimeSpan Gap = TimeSpan.FromMinutes(GapMinutes);
+    internal static readonly TimeSpan Gap = Mins(GapMinutes);
     internal const int GapMinutes = 10;
     public async Task RecordAsync(int userId, Series series, int seconds, bool completedChapter, DateTime nowUtc, CancellationToken ct) {
         if (await StageAsync(userId, series, seconds, completedChapter, nowUtc, ct)) await db.SaveChangesAsync(ct);
@@ -9,9 +9,7 @@ public class ReadingSessionService(MakiDbContext db) {
 
     public async Task<bool> StageAsync(int userId, Series series, int seconds, bool completedChapter, DateTime nowUtc, CancellationToken ct) {
         if (seconds <= 0 && !completedChapter) return false;
-        // Explicit user and no filters: the ambient scope is not always the reader's own. A report
-        // dated by the client can be older than the latest sitting, so the candidate is the latest
-        // one that started early enough to neighbour it; for a live report that is simply the latest.
+
         var latestStart = nowUtc + Gap;
         var latest = await db.ReadingSessions.IgnoreQueryFilters()
             .Where(s => s.UserId == userId && s.SeriesId == series.Id && s.StartedAt <= latestStart)
@@ -43,12 +41,11 @@ public class ReadingSessionService(MakiDbContext db) {
     }
 
     internal static ReadingSession? Stitch(ReadingSession? latest, int userId, int seconds, bool completedChapter, DateTime nowUtc) {
-        seconds = Math.Max(0, seconds);
+        seconds = Max(0, seconds);
         var start = nowUtc.AddSeconds(-seconds);
         if (latest is not null && latest.EndedAt >= start - Gap && nowUtc >= latest.StartedAt - Gap) {
             if (nowUtc > latest.EndedAt) latest.EndedAt = nowUtc;
-            // Overlapping reports (two tabs, backfill chunks) must widen the span too, or active
-            // time could outgrow it.
+
             if (start < latest.StartedAt) latest.StartedAt = start;
             latest.ActiveSeconds += seconds;
             if (completedChapter) latest.ChaptersCompleted++;

@@ -2,19 +2,19 @@ namespace Maki.Sources.Custom.Inference;
 
 public static partial class PageListGuesser {
     public sealed record Guess(CustomPages Pages, IReadOnlyList<string> Images);
-    private const int MinPages = 3;
-    private static readonly string[] ImageExtensions = [".jpg", ".jpeg", ".png", ".webp", ".avif", ".gif"];
-    private static readonly string[] OtherExtensions = [".js", ".css", ".json", ".svg", ".ico", ".woff", ".woff2", ".ttf", ".map", ".html", ".php", ".xml"];
+    const int MinPages = 3;
+    static readonly string[] ImageExtensions = [".jpg", ".jpeg", ".png", ".webp", ".avif", ".gif"];
+    static readonly string[] OtherExtensions = [".js", ".css", ".json", ".svg", ".ico", ".woff", ".woff2", ".ttf", ".map", ".html", ".php", ".xml"];
     [GeneratedRegex(@"(?:https?:\\?/\\?/[A-Za-z0-9.-]+)?(?:\\?/[A-Za-z0-9._~%-]+){2,}")]
     private static partial Regex PathToken();
-    [GeneratedRegex("(img|image|page|upload|cdn|media|scan|chapter)", RegexOptions.IgnoreCase)]
+    [GeneratedRegex("(img|image|page|upload|cdn|media|scan|chapter)", IgnoreCase)]
     private static partial Regex ImageishDirectory();
     public static Guess? Run(CustomPage chapter, CustomPage? series) {
         var known = series is null ? [] : KnownImages(series);
         return Markup(chapter, known) ?? Script(chapter, series);
     }
 
-    private static Guess? Markup(CustomPage chapter, HashSet<string> known) {
+    static Guess? Markup(CustomPage chapter, HashSet<string> known) {
         var groups = chapter.Document.QuerySelectorAll("img").Where(img => img.Closest("header, nav, footer") is null)
             .Select(img => (Img: img, Url: ChapterListGuesser.Resolve(chapter.Url, MadaraParser.ImageUrl(img))))
             .Where(x => x.Url is not null && !known.Contains(x.Url.AbsoluteUri))
@@ -34,11 +34,11 @@ public static partial class PageListGuesser {
         return null;
     }
 
-    private static Guess? Script(CustomPage chapter, CustomPage? series) {
+    static Guess? Script(CustomPage chapter, CustomPage? series) {
         var groups = PathToken().Matches(chapter.Body).Select(m => m.Value.Replace("\\/", "/"))
             .Select(v => (Value: v, Dir: v[..(v.LastIndexOf('/') + 1)], Ext: Extension(v)))
             .Where(x => !OtherExtensions.Contains(x.Ext) && (ImageExtensions.Contains(x.Ext) || ImageishDirectory().IsMatch(x.Dir)))
-            .Where(x => series is null || !series.Body.Contains(x.Value, StringComparison.Ordinal))
+            .Where(x => series is null || !series.Body.Contains(x.Value, Ordinal))
             .GroupBy(x => (x.Dir, x.Ext))
             .Select(g => (g.Key.Dir, g.Key.Ext, Count: g.Select(x => x.Value).Distinct().Count()))
             .Where(g => g.Count >= MinPages)
@@ -52,20 +52,20 @@ public static partial class PageListGuesser {
         return null;
     }
 
-    private static List<string> Images(CustomPages pages, CustomPage chapter) =>
+    static List<string> Images(CustomPages pages, CustomPage chapter) =>
         CustomExtractor.List(pages.List, chapter).Select(CustomExtractor.DefaultImage)
             .Select(raw => ChapterListGuesser.Resolve(chapter.Url, raw)?.AbsoluteUri)
             .OfType<string>()
-            .Distinct(StringComparer.Ordinal)
+            .Distinct(Ord)
             .Take(CustomSource.MaxPages)
             .ToList();
-    private static HashSet<string> KnownImages(CustomPage series) =>
+    static HashSet<string> KnownImages(CustomPage series) =>
         series.Document.QuerySelectorAll("img")
             .Select(img => ChapterListGuesser.Resolve(series.Url, MadaraParser.ImageUrl(img))?.AbsoluteUri)
             .OfType<string>()
-            .ToHashSet(StringComparer.Ordinal);
-    private static string Directory(Uri url) => url.Host + url.AbsolutePath[..(url.AbsolutePath.LastIndexOf('/') + 1)];
-    private static string Extension(string value) {
+            .ToHashSet(Ord);
+    static string Directory(Uri url) => url.Host + url.AbsolutePath[..(url.AbsolutePath.LastIndexOf('/') + 1)];
+    static string Extension(string value) {
         var last = value[(value.LastIndexOf('/') + 1)..];
         var dot = last.LastIndexOf('.');
         return dot < 0 ? "" : last[dot..].ToLowerInvariant();

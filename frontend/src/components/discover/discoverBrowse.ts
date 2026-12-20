@@ -1,8 +1,8 @@
 import type { MessageDescriptor } from '@lingui/core'
 import { useLingui } from '@lingui/react/macro'
-import type { DiscoverCohortGroup, DiscoverRail, RecommendationItem } from '../../api/hooks'
+import type { DiscoverCohortGroup, DiscoverRail, RecommendationItem } from '@/api/hooks'
 import { GENRE_LABELS } from '../CatalogueFilters'
-import { useLabel } from '../../i18n-context'
+import { useLabel } from '@/i18n-context'
 
 export function themeOf(rail: DiscoverRail): string { return rail.filters?.tags?.[0] ?? rail.filters?.genres?.[0] ?? rail.title }
 export interface CohortRow { item: RecommendationItem; share: number }

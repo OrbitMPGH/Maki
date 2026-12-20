@@ -1,7 +1,5 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor, within } from 'storybook/test'
-import { bodyOf, clickBtn, noRole, phoneViewport, seeRole, seeRoles } from '../../../.storybook/storyHelpers'
-import { SETTINGS_ENTRIES } from '../../pages/settings/registry'
+import { bodyOf, clickBtn, expect, noRole, phoneViewport, seeRole, seeRoles, wf, within, type Meta, type StoryObj } from '@sb/storyHelpers'
+import { SETTINGS_ENTRIES } from '@/pages/settings/registry'
 import { SettingsIndex, SettingsJump } from './SettingsIndex'
 
 const entries = SETTINGS_ENTRIES.filter((e) => e.tab === 'library')
@@ -21,7 +19,7 @@ export const Rail: Story = {
   play: async ({ canvas }) => {
     const nav = within(await canvas.findByRole('navigation', { name: 'Sections on this tab' }))
     await seeRoles(nav, 'button', 'Root folders', 'Recycle bin')
-    await waitFor(() => expect(nav.getAllByRole('button').filter((b) => b.getAttribute('aria-current') === 'location')).toHaveLength(1))
+    await wf(() => expect(nav.getAllByRole('button').filter((b) => b.getAttribute('aria-current') === 'location')).toHaveLength(1))
   },
 }
 export const SingleEntryHidesItself: Story = { args: { entries: entries.slice(0, 1) }, play: async ({ canvas }) => { await noRole(canvas, 'navigation', 'Sections on this tab') } }

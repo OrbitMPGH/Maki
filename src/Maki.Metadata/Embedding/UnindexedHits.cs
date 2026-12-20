@@ -2,7 +2,7 @@ namespace Maki.Metadata.Embedding;
 
 internal static class UnindexedHits {
     internal const int MaxCandidates = 300;
-    internal sealed record Hit(long Id, int Popularity);
+    internal record Hit(long Id, int Popularity);
     internal static bool NarrowsByPreference(RecommendationFilters? f) =>
         f is not null && (
             f.YearMin is not null || f.YearMax is not null || f.MinRating is not null || f.MinChapters is not null || f.MaxChapters is not null ||
@@ -31,7 +31,7 @@ internal static class UnindexedHits {
               AND content_rating IN ({string.Join(",", ratingParams)})
             """;
         var hidden = filters?.Hidden is { Count: > 0 } terms ? terms : null;
-        var visible = new Dictionary<long, Hit>();
+        Dictionary<long, Hit> visible = [];
         using var reader = await cmd.ExecuteReaderAsync(ct);
         while (await reader.ReadAsync(ct)) {
             var id = reader.GetInt64(0);
@@ -47,8 +47,8 @@ internal static class UnindexedHits {
         return ids.Where(visible.ContainsKey).Select(id => visible[id]).ToList();
     }
 
-    private static IReadOnlyList<string> ParseNames(string? json) {
-        if (string.IsNullOrWhiteSpace(json)) return [];
+    static IReadOnlyList<string> ParseNames(string? json) {
+        if (Blank(json)) return [];
         try { return JsonSerializer.Deserialize<List<string>>(json) ?? []; } catch (JsonException) { return []; }
     }
 }

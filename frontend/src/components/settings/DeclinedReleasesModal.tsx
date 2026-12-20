@@ -1,13 +1,14 @@
-import { Button, Text } from '@mantine/core'
+import { Hint, DefBtn, XsBtn } from '@/components/ui/Text'
+import { Text } from '@mantine/core'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { Link } from 'react-router-dom'
 import { ModalNote } from '../ui/ModalShell'
 import { EmptyState } from '../ui/EmptyState'
 import { ListState } from '../ui/ListState'
 import { TableSkeleton } from '../ui/TableSkeleton'
-import { errorText } from '../../api/errorText'
+import { errorText } from '@/api/errorText'
 import { TimeAgo } from '../ui/TimeAgo'
-import { useDeclinedReleases, useUnblockRelease } from '../../api/torrentLifecycle'
+import { useDeclinedReleases, useUnblockRelease } from '@/api/torrentLifecycle'
 import { MODAL_SIZE } from '../ui/modalSizes'
 import { FormModal } from '../FormModal'
 
@@ -17,7 +18,7 @@ export function DeclinedReleasesModal({ opened, onClose }: { opened: boolean; on
   const unblock = useUnblockRelease()
   const rows = declined.data ?? []
   return (
-    <FormModal opened={opened} onClose={onClose} size={MODAL_SIZE.wide} closeButtonProps={{ 'aria-label': t`Close` }} title={<Trans>Declined releases</Trans>} description={<Trans>The automatic search skips these. Allow one again to let the next search take it.</Trans>} status={rows.length > 0 && <Plural value={rows.length} one="# release skipped" other="# releases skipped" />} actions={<Button variant="default" onClick={onClose}><Trans>Close</Trans></Button>}>
+    <FormModal opened={opened} onClose={onClose} size={MODAL_SIZE.wide} closeButtonProps={{ 'aria-label': t`Close` }} title={<Trans>Declined releases</Trans>} description={<Trans>The automatic search skips these. Allow one again to let the next search take it.</Trans>} status={rows.length > 0 && <Plural value={rows.length} one="# release skipped" other="# releases skipped" />} actions={<DefBtn onClick={onClose}><Trans>Close</Trans></DefBtn>}>
       {unblock.error && <ModalNote tone="danger">{errorText(unblock.error)}</ModalNote>}
         <ListState
           query={declined} skeleton={<TableSkeleton columns={4} rows={3} />} errorTitle={t`Couldn't load declined releases`}
@@ -31,16 +32,15 @@ export function DeclinedReleasesModal({ opened, onClose }: { opened: boolean; on
               <tbody>
                 {rows.map((row) => (
                   <tr key={row.id}>
-                    <td><Text size="sm" style={{ overflowWrap: 'anywhere' }}>{row.title}</Text><Text size="xs" c="var(--ink-3)">{row.indexer}</Text></td>
+                    <td><Text size="sm" style={{ overflowWrap: 'anywhere' }}>{row.title}</Text><Hint>{row.indexer}</Hint></td>
                     <td><Text className="series-title" component={Link} to={`/series/${row.seriesId}`} onClick={onClose}> {row.seriesTitle} </Text></td>
                     <td><Text size="sm" c="var(--ink-2)" className="tnum"> <TimeAgo value={row.resolvedAtUtc ?? row.createdAtUtc} /> </Text></td>
                     <td style={{ textAlign: 'end' }}>
-                      <Button
-                        size="xs" variant="default" loading={unblock.isPending && unblock.variables === row.id}
+                      <XsBtn loading={unblock.isPending && unblock.variables === row.id}
                         onClick={() => unblock.mutate(row.id)} aria-label={t`Allow ${row.title} again`}
                       >
                         <Trans>Allow again</Trans>
-                      </Button>
+                      </XsBtn>
                     </td>
                   </tr>
                 ))}

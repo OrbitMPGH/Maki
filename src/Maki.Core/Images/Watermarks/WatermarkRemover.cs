@@ -1,16 +1,16 @@
 namespace Maki.Core.Images.Watermarks;
 
 public static class WatermarkRemover {
-    private const float Tiny = 0.03f;
-    private const int ChromaRadius = 6;
-    private const int ChromaSpan = 2 * ChromaRadius + 1;
-    private const int ChromaRangeLutSize = 2048;
-    private const float ChromaRangeLutScale = 32f; // covers |dl| in [0, 64)
-    private static readonly float[] ChromaSpatial = BuildChromaSpatial();
-    private static readonly float[] ChromaSpatialVecA = BuildChromaSpatialVec(firstHalf: true);
-    private static readonly float[] ChromaSpatialVecB = BuildChromaSpatialVec(firstHalf: false);
-    private static readonly float[] ChromaRangeLut = BuildChromaRangeLut();
-    private static float[] BuildChromaSpatial() {
+    const float Tiny = 0.03f;
+    const int ChromaRadius = 6;
+    const int ChromaSpan = 2 * ChromaRadius + 1;
+    const int ChromaRangeLutSize = 2048;
+    const float ChromaRangeLutScale = 32f;
+    static readonly float[] ChromaSpatial = BuildChromaSpatial();
+    static readonly float[] ChromaSpatialVecA = BuildChromaSpatialVec(firstHalf: true);
+    static readonly float[] ChromaSpatialVecB = BuildChromaSpatialVec(firstHalf: false);
+    static readonly float[] ChromaRangeLut = BuildChromaRangeLut();
+    static float[] BuildChromaSpatial() {
         var table = new float[ChromaSpan * ChromaSpan];
         for (var dy = -ChromaRadius; dy <= ChromaRadius; dy++)
             for (var dx = -ChromaRadius; dx <= ChromaRadius; dx++)
@@ -18,9 +18,8 @@ public static class WatermarkRemover {
         return table;
     }
 
-    private static float[] BuildChromaSpatialVec(bool firstHalf) {
-        // Two 8-wide vectors cover dx in [-6..+6]:
-        // A covers dx = -6..+1 (offsets 0..7); B is loaded at px - 1 and masks out dx = -1..+1 (lanes 0..2 = 0, lanes 3..7 = dx +2..+6).
+    static float[] BuildChromaSpatialVec(bool firstHalf) {
+
         var table = new float[ChromaSpan * 8];
         for (var row = 0; row < ChromaSpan; row++) {
             var srcRow = row * ChromaSpan;
@@ -31,7 +30,7 @@ public static class WatermarkRemover {
         return table;
     }
 
-    private static float[] BuildChromaRangeLut() {
+    static float[] BuildChromaRangeLut() {
         var lut = new float[ChromaRangeLutSize + 1];
         for (var i = 0; i <= ChromaRangeLutSize; i++) {
             var dl = i / ChromaRangeLutScale;
@@ -41,7 +40,7 @@ public static class WatermarkRemover {
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static float LookupChromaRange(float dl) {
+    static float LookupChromaRange(float dl) {
         var pos = MathF.Abs(dl) * ChromaRangeLutScale;
         var idx = (int)pos;
         if ((uint)idx >= ChromaRangeLutSize) return 0f;
@@ -53,9 +52,9 @@ public static class WatermarkRemover {
     public static bool Remove(byte[] rgb, int width, int height, WatermarkTemplate template, int x, int y) =>
         Remove(rgb.AsSpan(), width, height, template, x, y);
     public static bool Remove(Span<byte> rgb, int width, int height, WatermarkTemplate template, int x, int y) {
-        int cx = Math.Max(0, -x), cy = Math.Max(0, -y);
-        var cw = Math.Min(template.Width, width - x) - cx;
-        var ch = Math.Min(template.Height, height - y) - cy;
+        int cx = Max(0, -x), cy = Max(0, -y);
+        var cw = Min(template.Width, width - x) - cx;
+        var ch = Min(template.Height, height - y) - cy;
         if (cw < 8 || ch < 8) return false;
         var t = template.Crop(cx, cy, cw, ch);
         x += cx;
@@ -75,7 +74,7 @@ public static class WatermarkRemover {
                 if (!t.Support[r * t.Width + c]) continue;
                 var i = (r * t.Width + c) * 3;
                 if (!float.IsFinite(o[i]) || !float.IsFinite(o[i + 1]) || !float.IsFinite(o[i + 2])) continue;
-                for (var k = 0; k < 3; k++) rgb[dst + c * 3 + k] = (byte)Math.Clamp(MathF.Round(o[i + k]), 0, 255);
+                for (var k = 0; k < 3; k++) rgb[dst + c * 3 + k] = (byte)Clamp(MathF.Round(o[i + k]), 0, 255);
             }
         }
         return true;
@@ -116,7 +115,7 @@ public static class WatermarkRemover {
         }
         const int r = ChromaRadius;
         float[] uo = (float[])u.Clone(), vo = (float[])v.Clone();
-        // Multiply u and v by conf in place; uo/vo retain the unmodified non-support values.
+
         for (var p = 0; p < n; p++) {
             var c = conf[p];
             u[p] *= c;
@@ -132,8 +131,8 @@ public static class WatermarkRemover {
         fixed (float* pSpA = ChromaSpatialVecA)
         fixed (float* pSpB = ChromaSpatialVecB)
             for (var py = 0; py < h; py++) {
-                var qy0 = Math.Max(0, py - r);
-                var qy1 = Math.Min(h - 1, py + r);
+                var qy0 = Max(0, py - r);
+                var qy1 = Min(h - 1, py + r);
                 var rowOff = py * w;
                 for (var px = 0; px < w; px++) {
                     var p = rowOff + px;
@@ -170,8 +169,8 @@ public static class WatermarkRemover {
                         su = 0;
                         sv = 0;
                         sw = 0;
-                        var qx0 = Math.Max(0, px - r);
-                        var qx1 = Math.Min(w - 1, px + r);
+                        var qx0 = Max(0, px - r);
+                        var qx1 = Min(w - 1, px + r);
                         for (var qy = qy0; qy <= qy1; qy++) {
                             var qRow = qy * w;
                             var spRow = pSp + (qy - py + r) * ChromaSpan + (r - px);
@@ -220,14 +219,14 @@ public static class WatermarkRemover {
                 var row = py * w;
                 for (var px = 0; px < w; px++) {
                     if (!support[row + px]) continue;
-                    var x0 = Math.Max(0, px - 2);
-                    var x1 = Math.Min(w - 1, px + 2);
+                    var x0 = Max(0, px - 2);
+                    var x1 = Min(w - 1, px + 2);
                     for (var xx = x0; xx <= x1; xx++) horiz[row + xx] = true;
                 }
             }
             for (var py = 0; py < h; py++) {
-                var y0 = Math.Max(0, py - 2);
-                var y1 = Math.Min(h - 1, py + 2);
+                var y0 = Max(0, py - 2);
+                var y1 = Min(h - 1, py + 2);
                 var dstRow = py * w;
                 for (var yy = y0; yy <= y1; yy++) {
                     var srcRow = yy * w;
@@ -239,16 +238,16 @@ public static class WatermarkRemover {
             float nsd = 0;
             const int band = 32;
             const float flatEdge = 12f;
-            var ctx = new float[Math.Min(n, (band * 2) * h)];
-            var inside = new float[Math.Min(n, band * h)];
+            var ctx = new float[Min(n, (band * 2) * h)];
+            var inside = new float[Min(n, band * h)];
             var changed = false;
             for (var b0 = 0; b0 < w; b0 += band) {
-                var b1 = Math.Min(w, b0 + band);
+                var b1 = Min(w, b0 + band);
                 var ctxCount = 0;
                 var insideCount = 0;
                 double jxx = 0, jyy = 0, jxy = 0;
-                var px0 = Math.Max(0, b0 - band / 2);
-                var px1 = Math.Min(w, b1 + band / 2);
+                var px0 = Max(0, b0 - band / 2);
+                var px1 = Min(w, b1 + band / 2);
                 for (var py = 0; py < h; py++) {
                     var rowOff = py * w;
                     for (var px = px0; px < px1; px++) {
@@ -265,7 +264,7 @@ public static class WatermarkRemover {
                     }
                 }
                 if (ctxCount < 96 || insideCount < 32) continue;
-                var coherence = Math.Sqrt((jxx - jyy) * (jxx - jyy) + 4 * jxy * jxy) / Math.Max(1e-6, jxx + jyy);
+                var coherence = Sqrt((jxx - jyy) * (jxx - jyy) + 4 * jxy * jxy) / Max(1e-6, jxx + jyy);
                 var sc = Mad(ctx.AsSpan(0, ctxCount));
                 var si = Mad(inside.AsSpan(0, insideCount));
                 if (coherence > 0.3 || sc < 1.2f || sc <= si * 1.15f) continue;
@@ -289,7 +288,7 @@ public static class WatermarkRemover {
                     for (var px = b0; px < b1; px++) {
                         var p = rowOff + px;
                         if (!support[p]) continue;
-                        var flat = Math.Clamp(1.5f - edge[p] / flatEdge, 0, 1);
+                        var flat = Clamp(1.5f - edge[p] / flatEdge, 0, 1);
                         if (flat > 0) {
                             y[p] += amp * flat * noise[p];
                             changed = true;
@@ -313,7 +312,7 @@ public static class WatermarkRemover {
         }
     }
 
-    private static float Mad(Span<float> s) {
+    static float Mad(Span<float> s) {
         s.Sort();
         var med = s[s.Length / 2];
         for (var i = 0; i < s.Length; i++) s[i] = MathF.Abs(s[i] - med);
@@ -321,7 +320,7 @@ public static class WatermarkRemover {
         return s[s.Length / 2] * 1.4826f;
     }
 
-    private static float[] Declip(float[] crop, WatermarkTemplate t) {
+    static float[] Declip(float[] crop, WatermarkTemplate t) {
         var o = (float[])crop.Clone();
         for (var p = 0; p < t.Support.Length; p++) {
             if (!t.Support[p]) continue;
@@ -441,8 +440,8 @@ public static class WatermarkRemover {
                 Array.Clear(numB);
                 Array.Clear(den);
                 for (var dy = -rad; dy <= rad; dy++) {
-                    var minIntR = Math.Max(prad, prad - dy);
-                    var maxIntR = Math.Min(hh - 1 - prad, hh - 1 - prad - dy);
+                    var minIntR = Max(prad, prad - dy);
+                    var maxIntR = Min(hh - 1 - prad, hh - 1 - prad - dy);
                     for (var dx = -rad; dx <= rad; dx++) {
                         if (dy == 0 && dx == 0) {
                             for (var r = supMinY; r <= supMaxY; r++) {
@@ -460,11 +459,11 @@ public static class WatermarkRemover {
                             }
                             continue;
                         }
-                        var intCStart = Math.Max(0, -dx);
-                        var intCEnd = Math.Min(w, w - dx);
+                        var intCStart = Max(0, -dx);
+                        var intCEnd = Min(w, w - dx);
                         for (var c = 0; c < intCStart; c++) mx[c] = WatermarkMath.Mirror(c + dx, w);
                         for (var c = intCEnd; c < w; c++) mx[c] = WatermarkMath.Mirror(c + dx, w);
-                        // Compute squared pixel differences only on rows needed by BoxBlurRows
+
                         for (var r = blurMinY; r <= blurMaxY; r++) {
                             var rr = WatermarkMath.Mirror(r + dy, hh);
                             var dstRow = r * w;
@@ -502,9 +501,9 @@ public static class WatermarkRemover {
                             }
                         }
                         WatermarkMath.BoxBlurRows(diff, w, hh, k, d2, scratch, supMinY, supMaxY);
-                        // Interior region where BoxBlur(shifted sig2)[r, c] == s2[r + dy, c + dx] exactly.
-                        var minIntC = Math.Max(prad, prad - dx);
-                        var maxIntC = Math.Min(w - 1 - prad, w - 1 - prad - dx);
+
+                        var minIntC = Max(prad, prad - dx);
+                        var maxIntC = Min(w - 1 - prad, w - 1 - prad - dx);
                         for (var r = supMinY; r <= supMaxY; r++) {
                             var cMin = rowSupMinX[r];
                             var cMax = rowSupMaxX[r];
@@ -514,8 +513,8 @@ public static class WatermarkRemover {
                             var srcRow = rr * w;
                             var rowInterior = r >= minIntR && r <= maxIntR;
                             if (rowInterior && minIntC <= maxIntC) {
-                                var fastStart = Math.Max(cMin, minIntC);
-                                var fastEnd = Math.Min(cMax, maxIntC);
+                                var fastStart = Max(cMin, minIntC);
+                                var fastEnd = Min(cMax, maxIntC);
                                 for (var c = cMin; c < fastStart; c++) {
                                     var p = rowOff + c;
                                     if (!support[p]) continue;
@@ -555,7 +554,7 @@ public static class WatermarkRemover {
                                     pNumB[p] += wt * pXb[src];
                                     pDen[p] += wt;
                                 }
-                                var rightStart = Math.Max(cMin, fastEnd + 1);
+                                var rightStart = Max(cMin, fastEnd + 1);
                                 for (var c = rightStart; c <= cMax; c++) {
                                     var p = rowOff + c;
                                     if (!support[p]) continue;

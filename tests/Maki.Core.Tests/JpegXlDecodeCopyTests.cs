@@ -2,7 +2,8 @@ using Maki.Core.Images.Upscaling; using NetVips; using VipsImage = NetVips.Image
 namespace Maki.Core.Tests;
 public class JpegXlDecodeCopyTests {
     private static byte[] Jxl(int width, int height, int bands, int seed) {
-        var random = new Random(seed); var pixels = new byte[width * height * bands];
+        var random = new Random(seed);
+        var pixels = new byte[width * height * bands];
         for (var y = 0; y < height; y++)
         for (var x = 0; x < width; x++)
         for (var b = 0; b < bands; b++) { pixels[(y * width + x) * bands + b] = (byte)((x * (b + 1) + y * 3 + random.Next(24)) & 0xFF); }
@@ -22,8 +23,12 @@ public class JpegXlDecodeCopyTests {
     private static VipsImage ReferenceSplit(byte[] source) { using var loaded = ImageCodec.Load(source, failOn: Enums.FailOn.Error); using var rotated = loaded.Autorot(); using var image = rotated.Interpretation == Enums.Interpretation.Cmyk ? rotated.Colourspace(Enums.Interpretation.Srgb) : rotated.Copy(); return image.CopyMemory(); }
     [JpegXlFact] public void An_upscale_decode_matches_the_libvips_pipeline_for_colour_and_grey() {
         foreach (var (bands, preserveGrey) in new[] { (3, false), (3, true), (1, true), (1, false) }) {
-            var jxl = Jxl(301, 517, bands, bands); var expected = ReferenceUpscale(jxl, preserveGrey); var (raster, skip) = ImageCodec.DecodeForUpscale(jxl, preserveGrey); Assert.Null(skip);
-            Assert.Equal((expected.Width, expected.Height, expected.Bands), (raster!.Width, raster.Height, raster.Bands)); Assert.Equal(expected.Pixels, raster.Pixels);
+            var jxl = Jxl(301, 517, bands, bands);
+            var expected = ReferenceUpscale(jxl, preserveGrey);
+            var (raster, skip) = ImageCodec.DecodeForUpscale(jxl, preserveGrey);
+            Null(skip);
+            Equal((expected.Width, expected.Height, expected.Bands), (raster!.Width, raster.Height, raster.Bands));
+            Equal(expected.Pixels, raster.Pixels);
         }
     }
     [JpegXlFact] public void A_split_load_matches_the_copied_image_for_colour_and_grey() {
@@ -31,12 +36,13 @@ public class JpegXlDecodeCopyTests {
             var jxl = Jxl(240, 1900, bands, 10 + bands);
             using var expected = ReferenceSplit(jxl);
             using var actual = ImageCodec.LoadForSplit(jxl);
-            Assert.NotNull(actual); Assert.Equal((expected.Width, expected.Height, expected.Bands, expected.Interpretation), (actual.Width, actual.Height, actual.Bands, actual.Interpretation));
-            Assert.Equal(expected.WriteToMemory<byte>(), actual.WriteToMemory<byte>());
+            NotNull(actual);
+            Equal((expected.Width, expected.Height, expected.Bands, expected.Interpretation), (actual.Width, actual.Height, actual.Bands, actual.Interpretation));
+            Equal(expected.WriteToMemory<byte>(), actual.WriteToMemory<byte>());
             using var piece = actual.Crop(0, 1000, 240, 400);
             using var expectedPiece = expected.Crop(0, 1000, 240, 400);
-            Assert.Equal(expectedPiece.WriteToMemory<byte>(), piece.WriteToMemory<byte>());
+            Equal(expectedPiece.WriteToMemory<byte>(), piece.WriteToMemory<byte>());
         }
     }
-    [JpegXlFact] public void A_broken_jpeg_xl_page_is_still_unreadable() { var jxl = Jxl(200, 300, 3, 1); var cut = jxl[..(jxl.Length / 2)]; Assert.Equal((null, UpscaleReasons.Unreadable), ImageCodec.DecodeForUpscale(cut)); Assert.Throws<VipsException>(() => ImageCodec.LoadForSplit(cut)); }
+    [JpegXlFact] public void A_broken_jpeg_xl_page_is_still_unreadable() { var jxl = Jxl(200, 300, 3, 1); var cut = jxl[..(jxl.Length / 2)]; Equal((null, UpscaleReasons.Unreadable), ImageCodec.DecodeForUpscale(cut)); Throws<VipsException>(() => ImageCodec.LoadForSplit(cut)); }
 }

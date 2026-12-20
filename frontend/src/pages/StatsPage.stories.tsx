@@ -1,7 +1,5 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor } from 'storybook/test'
-import { statsPageBase } from '../../.storybook/mocks/insights'
-import { bodyOf, clickRole, isChecked, isEnabled, noRole, rolePlay, route, seeRole, seeText } from '../../.storybook/storyHelpers'
+import { statsPageBase } from '@sb/mocks/insights'
+import { bodyOf, clickRole, isChecked, isEnabled, noRole, rolePlay, roleVal, route, seeRole, seeText, type Meta, type StoryObj } from '@sb/storyHelpers'
 import StatsPage from './StatsPage'
 
 const meta = { component: StatsPage, tags: ['ai-generated'], parameters: { layout: 'fullscreen', ...route('/stats'), msw: statsPageBase() } } satisfies Meta<typeof StatsPage>
@@ -28,8 +26,8 @@ export const AllTime: Story = {
 export const YearDrillDown: Story = {
   play: async ({ canvas, userEvent }) => {
     await clickRole(canvas, userEvent, 'radio', 'Year')
-    await waitFor(() => expect(canvas.getByRole('combobox', { name: 'Year' })).toHaveValue('2026'))
-    await waitFor(() => expect(canvas.getByRole('combobox', { name: 'Month' })).toHaveValue('Whole year'))
+    await roleVal(canvas, 'combobox', 'Year', '2026')
+    await roleVal(canvas, 'combobox', 'Month', 'Whole year')
   },
 }
 export const DeepLinkedSection: Story = { parameters: { ...route('/stats?section=progress'), msw: statsPageBase() }, play: rolePlay('region', 'Progress') }

@@ -1,7 +1,5 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, waitFor } from 'storybook/test'
-import { spyJson } from '../../../.storybook/mocks/api'
-import { calledWith } from '../../../.storybook/storyHelpers'
+import { spyJson } from '@sb/mocks/api'
+import { calledWith, expect, fn, wf, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { RootFolderMinFreeInput } from './RootFolderMinFreeInput'
 
 const GB = 1024 ** 3
@@ -13,7 +11,7 @@ export default meta
 type Story = StoryObj<typeof meta>
 const onSave = fn()
 export const DefaultThreshold: Story = {
-  play: async ({ canvas }) => { const input = await canvas.findByRole('textbox', { name: label }); await waitFor(() => expect(input).toHaveValue('5 GB')) },
+  play: async ({ canvas }) => { const input = await canvas.findByRole('textbox', { name: label }); await wf(() => expect(input).toHaveValue('5 GB')) },
 }
 export const SavesOnBlur: Story = {
   parameters: { msw: [spyJson('put', '/rootfolder/:id/minfree', (b, p) => onSave(Number(p.id), b), { ...folder, minFreeBytes: 20 * GB })] },
@@ -28,5 +26,5 @@ export const SavesOnBlur: Story = {
 }
 export const ZeroNeverHolds: Story = {
   args: { folder: { ...folder, minFreeBytes: 0 } },
-  play: async ({ canvas }) => { const input = await canvas.findByRole('textbox', { name: label }); await waitFor(() => expect(input).toHaveValue('0 GB')) },
+  play: async ({ canvas }) => { const input = await canvas.findByRole('textbox', { name: label }); await wf(() => expect(input).toHaveValue('0 GB')) },
 }

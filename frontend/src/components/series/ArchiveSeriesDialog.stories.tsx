@@ -1,9 +1,7 @@
 import { useState } from 'react'
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, within } from 'storybook/test'
-import { getHang, getJson } from '../../../.storybook/mocks/api'
-import { archivePreview } from '../../../.storybook/mocks/series'
-import { bodyOf, calledTimes, calledWith, clickBtn, clickRole, dialogOf, isDisabled, noText, seeRole, seeText, type Scope } from '../../../.storybook/storyHelpers'
+import { getHang, getJson } from '@sb/mocks/api'
+import { archivePreview } from '@sb/mocks/series'
+import { bodyOf, calledTimes, calledWith, clickBtn, clickRole, dialogOf, expect, fn, isDisabled, noText, seeRole, seeText, within, type Meta, type Scope, type StoryObj } from '@sb/storyHelpers'
 import { ArchiveSeriesDialog } from './ArchiveSeriesDialog'
 
 const retention = getJson('/recyclebin/retention', { days: 14 })

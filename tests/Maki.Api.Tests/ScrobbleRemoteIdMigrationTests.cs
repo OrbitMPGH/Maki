@@ -11,7 +11,9 @@ public class ScrobbleRemoteIdMigrationTests : IDisposable {
             info.CommandText = $"PRAGMA table_info(\"{table}\")";
             using var reader = info.ExecuteReader();
             while (reader.Read()) {
-                var name = reader.GetString(1); var type = reader.GetString(2).ToUpperInvariant(); var required = reader.GetInt32(3) == 1 && reader.IsDBNull(4) && reader.GetInt32(5) == 0;
+                var name = reader.GetString(1);
+                var type = reader.GetString(2).ToUpperInvariant();
+                var required = reader.GetInt32(3) == 1 && reader.IsDBNull(4) && reader.GetInt32(5) == 0;
                 if (required && !row.ContainsKey(name)) row[name] = type.Contains("INT") || type.Contains("REAL") ? 0 : type.Contains("BLOB") ? Array.Empty<byte>() : "";
             }
         }
@@ -22,7 +24,8 @@ public class ScrobbleRemoteIdMigrationTests : IDisposable {
         cmd.ExecuteNonQuery();
     }
     [Fact] public void Rows_synced_before_the_upgrade_name_the_entry_the_series_is_matched_to() {
-        TestMigrations.CloneAt(_connection, Previous); Exec("PRAGMA foreign_keys = OFF");
+        TestMigrations.CloneAt(_connection, Previous);
+        Exec("PRAGMA foreign_keys = OFF");
         Insert("Series", new() { ["Id"] = 1, ["MalId"] = 11, ["AniListId"] = 22, ["MangaBakaId"] = 33, ["MangaUpdatesId"] = "mu4" });
         Insert("Series", new() { ["Id"] = 2 });
         var id = 0;
@@ -32,6 +35,8 @@ public class ScrobbleRemoteIdMigrationTests : IDisposable {
         using var cmd = _connection.CreateCommand();
         cmd.CommandText = "SELECT \"RemoteId\" FROM \"SeriesScrobbleStates\" ORDER BY \"Id\"";
         using var reader = cmd.ExecuteReader();
-        var ids = new List<string?>(); while (reader.Read()) ids.Add(reader.IsDBNull(0) ? null : reader.GetString(0)); Assert.Equal(["11", "22", "33", "mu4", null, null], ids);
+        var ids = new List<string?>();
+        while (reader.Read()) ids.Add(reader.IsDBNull(0) ? null : reader.GetString(0));
+        Equal(["11", "22", "33", "mu4", null, null], ids);
     }
 }

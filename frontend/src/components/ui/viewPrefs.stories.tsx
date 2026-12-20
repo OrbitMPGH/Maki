@@ -1,8 +1,6 @@
 import { useState } from 'react'
-import type { Meta, StoryObj } from '@storybook/react-vite'
 import { Group, Menu } from '@mantine/core'
-import { expect, fn, waitFor } from 'storybook/test'
-import { bodyOf, calledWith, clickBtn, clickRole, clickText, isChecked, noRole, seeText, type ClickUser, type Scope } from '../../../.storybook/storyHelpers'
+import { bodyOf, calledWith, clickBtn, clickRole, clickText, expect, fn, isChecked, noRole, roleAttr, seeText, wf, type ClickUser, type Meta, type Scope, type StoryObj } from '@sb/storyHelpers'
 import {
   DensityControl, DensityMenuItems, ToolbarMenuButton, ViewModeToggle, ViewPrefsControls, useViewPrefs, type Density, type TableViewMode,
 } from './viewPrefs'
@@ -21,7 +19,7 @@ export const GridToList: Story = {
   play: async ({ args, canvas, userEvent }) => {
     await isChecked(canvas, 'radio', 'Grid view')
     await pickView(canvas, userEvent, args.onChange, 'List view', 'list')
-    await waitFor(() => expect(canvas.getByRole('radio', { name: 'Grid view' }).getBoundingClientRect().height).toBe(30))
+    await wf(() => expect(canvas.getByRole('radio', { name: 'Grid view' }).getBoundingClientRect().height).toBe(30))
   },
 }
 export const WithTable: Story = { args: { withTable: true }, play: async ({ args, canvas, userEvent }) => pickView(canvas, userEvent, args.onChange, 'Table view', 'table') }
@@ -38,10 +36,10 @@ export const OverflowMenu: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     const menu = bodyOf(canvasElement)
     await clickBtn(canvas, userEvent, 'More options')
-    await waitFor(() => expect(menu.getByRole('menuitem', { name: 'Compact' })).toHaveAttribute('aria-current', 'true'))
+    await roleAttr(menu, 'menuitem', 'Compact', 'aria-current', 'true')
     await clickRole(menu, userEvent, 'menuitem', 'Comfortable')
     await clickBtn(canvas, userEvent, 'More options')
-    await waitFor(() => expect(menu.getByRole('menuitem', { name: 'Comfortable' })).toHaveAttribute('aria-current', 'true'))
+    await roleAttr(menu, 'menuitem', 'Comfortable', 'aria-current', 'true')
   },
 }
 export const WithStoredPrefs: Story = {

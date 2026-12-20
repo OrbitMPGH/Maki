@@ -2,8 +2,8 @@ namespace Maki.Api.Services;
 
 public class SeriesMetadataChangeLog(MakiDbContext db, InboxService inbox, NotificationService notifications,
     IUserLocaleResolver locales, ILocalizer localizer, TimeProvider time, ILogger<SeriesMetadataChangeLog> logger) {
-    private readonly List<StatusChange> _pending = [];
-    private sealed record StatusChange(int SeriesId, int RootFolderId, string Title, SeriesStatus From, SeriesStatus To);
+    readonly List<StatusChange> _pending = [];
+    record StatusChange(int SeriesId, int RootFolderId, string Title, SeriesStatus From, SeriesStatus To);
     public readonly record struct Snapshot(
         string Title, SeriesStatus Status, int? TotalChapters, int? TotalVolumes, string? Overview, string Genres,
         int? Year = null, string? AuthorStory = null, string? AuthorArt = null, string? Publisher = null,
@@ -22,7 +22,7 @@ public class SeriesMetadataChangeLog(MakiDbContext db, InboxService inbox, Notif
         Record(series, SeriesMetadataField.TotalVolumes, Text(before.TotalVolumes), Text(series.TotalVolumes), MetadataChangeSource.Refresh);
         Record(series, SeriesMetadataField.Genres, before.Genres, string.Join(", ", series.Genres), MetadataChangeSource.Refresh);
         RecordDetails(series, before, MetadataChangeSource.Refresh);
-        if (!string.Equals(before.Overview, series.Overview, StringComparison.Ordinal))
+        if (!Eq(before.Overview, series.Overview))
             RecordReplaced(series, SeriesMetadataField.Overview, null, MetadataChangeSource.Refresh);
         if (!SameTitles(before.AltTitles, series.AltTitles))
             RecordReplaced(series, SeriesMetadataField.AltTitles, null, MetadataChangeSource.Refresh);
@@ -50,16 +50,16 @@ public class SeriesMetadataChangeLog(MakiDbContext db, InboxService inbox, Notif
     }
 
     public void Record(Series series, SeriesMetadataField field, string? from, string? to, MetadataChangeSource source, int? userId = null) {
-        if (!string.Equals(from, to, StringComparison.Ordinal)) Add(series, field, from, to, source, userId);
+        if (!Eq(from, to)) Add(series, field, from, to, source, userId);
     }
 
     public void RecordReplaced(Series series, SeriesMetadataField field, int? userId, MetadataChangeSource source = MetadataChangeSource.User) =>
         Add(series, field, null, null, source, userId);
-    private void Add(Series series, SeriesMetadataField field, string? from, string? to, MetadataChangeSource source, int? userId) => db.SeriesMetadataChanges.Add(
+    void Add(Series series, SeriesMetadataField field, string? from, string? to, MetadataChangeSource source, int? userId) => db.SeriesMetadataChanges.Add(
         new SeriesMetadataChange {
         SeriesId = series.Id, Field = field, OldValue = from, NewValue = to, Source = source,
         UserId = source == MetadataChangeSource.User ? userId : null, ChangedAtUtc = time.GetUtcNow().UtcDateTime});
-    public static string? Text(int? value) => value?.ToString(CultureInfo.InvariantCulture);
+    public static string? Text(int? value) => value?.ToString(Inv);
     public async Task PublishAsync(CancellationToken ct = default) {
         if (_pending.Count == 0) return;
         var changes = _pending.ToList();
@@ -68,7 +68,7 @@ public class SeriesMetadataChangeLog(MakiDbContext db, InboxService inbox, Notif
         foreach (var change in changes) {
             var from = StatusKey(change.From);
             var to = StatusKey(change.To);
-            // {series} is filled at read time from SeriesId, so each reader sees their own display title.
+
             inbox.Raise(InboxEventType.SeriesStatusChanged, new InboxMessage(
                 Key: "inbox.series.statusChanged", Params: InboxMessage.Args(new { from, to }), SeriesId: change.SeriesId,
                 Url: $"/series/{change.SeriesId}"),

@@ -1,9 +1,8 @@
-import '../../styles/reader.css'
+import { expect, type Meta, type StoryObj } from '@sb/storyHelpers'
+import '@/styles/reader.css'
 import type { ComponentProps } from 'react'
-import type { Meta, StoryObj } from '@storybook/react-vite'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { expect } from 'storybook/test'
-import { IconArrowDown, IconArrowUp, IconCheck, IconLoader2, type Icon } from '../../lib/icons'
+import { IconArrowDown, IconArrowUp, IconCheck, IconLoader2, type Icon } from '@/lib/icons'
 import NextChapterHint from './NextChapterHint'
 
 const pathOf = (Glyph: Icon) => /\sd="([^"]+)"/.exec(renderToStaticMarkup(<Glyph size={16} />))?.[1]
@@ -30,11 +29,11 @@ const hint = (
     await expect(glyphOf(el)).toBe(pathOf(glyph))
   },
 })
-export const Scrolling: Story = hint({}, ['Scroll', 'Chapter 135'], IconArrowDown)
-export const Pulling: Story = hint({ pulling: true }, ['Pull up'], IconArrowUp)
-export const ReadyToRelease: Story = hint({ pulling: true, progress: 1 }, ['Release'], IconCheck, { ready: true })
-export const Opening: Story = hint({ opening: true, progress: 0.2 }, ['Opening'], IconLoader2, { ready: true, spin: true })
-export const LastChapter: Story = hint({ atEnd: true, nextLabel: null, progress: 0 }, ['No more chapters'], IconCheck, { spin: false })
+export const Scrolling = hint({}, ['Scroll', 'Chapter 135'], IconArrowDown)
+export const Pulling = hint({ pulling: true }, ['Pull up'], IconArrowUp)
+export const ReadyToRelease = hint({ pulling: true, progress: 1 }, ['Release'], IconCheck, { ready: true })
+export const Opening = hint({ opening: true, progress: 0.2 }, ['Opening'], IconLoader2, { ready: true, spin: true })
+export const LastChapter = hint({ atEnd: true, nextLabel: null, progress: 0 }, ['No more chapters'], IconCheck, { spin: false })
 export const ClearsTheBottomBar: Story = {
   args: { pulling: true },
   decorators: [(Story) => (<><Story /><div className="reader-bar reader-bar-bottom" data-visible="true" /></>)],

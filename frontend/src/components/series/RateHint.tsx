@@ -1,10 +1,10 @@
 import { Button } from '@mantine/core'
 import { RatingScoreButtons } from './RatingScoreButtons'
-import { useRatingFormat } from '../../api/ratings'
+import { useRatingFormat } from '@/api/ratings'
 import { RatingPanelOpener } from './RatingPanelOpener'
 import type { RatingPanel } from './RatingPanel'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { IconAdjustmentsHorizontal, IconStar } from '../../lib/icons'
+import { IconAdjustmentsHorizontal, IconStar } from '@/lib/icons'
 import { SeriesHint } from './SeriesHint'
 
 export function RateHint({ soFar: soFarScore = null, onRate, onKeep, onDismiss, panel, panelZIndex }:  {
@@ -26,7 +26,7 @@ export function RateHint({ soFar: soFarScore = null, onRate, onKeep, onDismiss, 
               <RatingPanelOpener
                 panel={panel} zIndex={panelZIndex}
                 target={(toggle) => (
-                  <Button size="compact-sm" variant="subtle" leftSection={<IconAdjustmentsHorizontal size={16} />} onClick={toggle}><Trans>Break it down</Trans></Button>
+                  <Button size="compact-sm" variant="subtle" leftSection={<IconAdjustmentsHorizontal />} onClick={toggle}><Trans>Break it down</Trans></Button>
                 )}
               />
             )}

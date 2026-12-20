@@ -1,9 +1,9 @@
 namespace Maki.Metadata;
 
 internal static class SnapshotFile {
-    private const ulong Trailer = 0x2E444E4549584449; // "IDXIEND."
-    private const int Alignment = 16;
-    private const int StreamBufferSize = 64 * 1024;
+    const ulong Trailer = 0x2E444E4549584449;
+    const int Alignment = 16;
+    const int StreamBufferSize = 64 * 1024;
     public static readonly string BuildIdentity = typeof(SnapshotFile).Assembly.ManifestModule.ModuleVersionId.ToString("N");
     public static bool IsMappingEnabled => BitConverter.IsLittleEndian && MappingEnabled;
     public static void Save(string path, ulong magic, string key, Action<BinaryWriter> body) {
@@ -30,11 +30,11 @@ internal static class SnapshotFile {
         }
     }
 
-    internal sealed class TempSnapshotWriter(string tempPath, FileStream stream, BinaryWriter writer) : IDisposable {
-        private bool _closed;
-        private bool _finished;
-        private bool _committed;
-        private bool _detached;
+    internal class TempSnapshotWriter(string tempPath, FileStream stream, BinaryWriter writer) : IDisposable {
+        bool _closed;
+        bool _finished;
+        bool _committed;
+        bool _detached;
         public string TempPath => tempPath;
         public BinaryWriter Writer => writer;
         public void Finish() {
@@ -49,15 +49,14 @@ internal static class SnapshotFile {
         public void Commit(string targetPath) {
             Finish();
             try { File.Move(tempPath, targetPath, overwrite: true); } catch (Exception ex) when (ex is UnauthorizedAccessException or IOException && ex is not FileNotFoundException && File.Exists(tempPath) && File.Exists(targetPath)) {
-                // Windows refuses to move over a file that is mapped, but lets it be deleted because
-                // every mapping opens it with FileShare.Delete; the old mapping keeps reading.
+
                 File.Delete(targetPath);
                 File.Move(tempPath, targetPath);
             }
             _committed = true;
         }
         public void Detach() => _detached = true;
-        private void CloseStreams() {
+        void CloseStreams() {
             if (_closed) return;
             _closed = true;
             try { writer.Dispose(); } finally { stream.Dispose(); }
@@ -105,7 +104,7 @@ internal static class SnapshotFile {
         return loaded;
     }
 
-    private static readonly bool MappingEnabled = Environment.GetEnvironmentVariable("MAKI_SNAPSHOT_MMAP") != "0";
+    static readonly bool MappingEnabled = Environment.GetEnvironmentVariable("MAKI_SNAPSHOT_MMAP") != "0";
     public static T? Load<T>(string path, ulong magic, string key, Func<BinaryReader, T?> body) where T : class {
         if (!BitConverter.IsLittleEndian || !File.Exists(path)) return null;
         SnapshotMapping? mapping = null;
@@ -114,7 +113,7 @@ internal static class SnapshotFile {
         return mapping is null ? LoadCopy(path, magic, key, body) : LoadMapped(mapping, magic, key, body);
     }
 
-    private static T? LoadCopy<T>(string path, ulong magic, string key, Func<BinaryReader, T?> body) where T : class {
+    static T? LoadCopy<T>(string path, ulong magic, string key, Func<BinaryReader, T?> body) where T : class {
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, StreamBufferSize, FileOptions.SequentialScan);
         using var reader = new BinaryReader(stream, Encoding.UTF8, leaveOpen: true);
         if (stream.Length < 16 || reader.ReadUInt64() != magic || reader.ReadString() != key) return null;
@@ -122,7 +121,7 @@ internal static class SnapshotFile {
         return value is not null && reader.ReadUInt64() == Trailer && stream.Position == stream.Length ? value : null;
     }
 
-    private static T? LoadMapped<T>(SnapshotMapping mapping, ulong magic, string key, Func<BinaryReader, T?> body) where T : class {
+    static T? LoadMapped<T>(SnapshotMapping mapping, ulong magic, string key, Func<BinaryReader, T?> body) where T : class {
         var keep = false;
         try {
             using var stream = mapping.CreateStream();
@@ -137,10 +136,10 @@ internal static class SnapshotFile {
         } finally { if (!keep) mapping.Dispose(); }
     }
 
-    private static void DeleteStaleTemps(string path) {
+    static void DeleteStaleTemps(string path) {
         try {
             var folder = Path.GetDirectoryName(Path.GetFullPath(path))!;
-            var cutoff = DateTime.UtcNow.AddHours(-1);
+            var cutoff = UtcNow.AddHours(-1);
             foreach (var stale in Directory.EnumerateFiles(folder, Path.GetFileName(path) + ".*.tmp"))
                 if (File.GetLastWriteTimeUtc(stale) < cutoff) TryDelete(stale);
         } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
@@ -184,8 +183,8 @@ internal static class SnapshotFile {
         return count >= 0 ? count : throw new InvalidDataException("Negative length in a snapshot");
     }
 
-    private static int Padding(long position) => (int)((Alignment - position % Alignment) % Alignment);
-    private sealed unsafe class SnapshotReader(UnmanagedMemoryStream stream, SnapshotMapping mapping)
+    static int Padding(long position) => (int)((Alignment - position % Alignment) % Alignment);
+    sealed unsafe class SnapshotReader(UnmanagedMemoryStream stream, SnapshotMapping mapping)
         : BinaryReader(stream, Encoding.UTF8, leaveOpen: true) {
         public bool Mapped { get; private set; }
         public Column<T> Column<T>(long offset, int length) where T : unmanaged {

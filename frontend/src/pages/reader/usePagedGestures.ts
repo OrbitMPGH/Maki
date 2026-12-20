@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
-import { reduceMotion } from '../../lib/a11yPrefs'
-import { DUR, EASE_CSS, pacedMs } from '../../lib/motion'
+import { reduceMotion } from '@/lib/a11yPrefs'
+import { DUR, EASE_CSS, pacedMs } from '@/lib/motion'
 import {
   cancelElementAnimations, clamp, listen, localPoint, settleZoom, useZoomedAttr, WHEEL_ZOOM_COMMIT_MS, WheelTurn, wheelPixels,
   wheelZoomScale,

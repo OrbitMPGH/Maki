@@ -1,11 +1,12 @@
 namespace Maki.Metadata.Tests;
 public sealed class MangaBakaDumpDiskSpaceTests : IDisposable {
-    private readonly string _dir = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "maki-dump-disk-" + Guid.NewGuid().ToString("N"))).FullName;
+    private readonly string _dir = Directory.CreateDirectory(Combine(GetTempPath(), "maki-dump-disk-" + Guid.NewGuid().ToString("N"))).FullName;
     public void Dispose() => Directory.Delete(_dir, recursive: true);
     [Fact] public async Task A_new_dump_is_not_downloaded_without_room_to_stage_it() {
         var http = new ChecksumOnlyHttp();
-        var service = new MangaBakaDumpService(http, new MangaBakaDumpOptions(Path.Combine(_dir, "mangabaka.db"), _dir), new FakeAppSettings(), new MangaBakaDumpStatus(), NullLogger<MangaBakaDumpService>.Instance) { FreeSpace = _ => MangaBakaDumpService.RequiredFreeBytes - 1, };
-        await Assert.ThrowsAsync<IOException>(() => service.RefreshAsync()); Assert.Equal(["/v1/database/series.sqlite.zst.sha1"], http.Paths);
+        var service = new MangaBakaDumpService(http, new MangaBakaDumpOptions(Combine(_dir, "mangabaka.db"), _dir), new FakeAppSettings(), new MangaBakaDumpStatus(), NullLogger<MangaBakaDumpService>.Instance) { FreeSpace = _ => MangaBakaDumpService.RequiredFreeBytes - 1, };
+        await ThrowsAsync<IOException>(() => service.RefreshAsync());
+        Equal(["/v1/database/series.sqlite.zst.sha1"], http.Paths);
     }
     private sealed class ChecksumOnlyHttp : IHttpClientFactory {
         public List<string> Paths { get; } = [];
@@ -13,7 +14,7 @@ public sealed class MangaBakaDumpDiskSpaceTests : IDisposable {
         private sealed class Handler(ChecksumOnlyHttp owner) : HttpMessageHandler {
             protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) {
                 owner.Paths.Add(request.RequestUri!.AbsolutePath);
-                return Task.FromResult(request.RequestUri.AbsolutePath.EndsWith(".sha1", StringComparison.Ordinal) ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("abc123  series.sqlite.zst") } : new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(new byte[16]) });
+                return FromResult(request.RequestUri.AbsolutePath.EndsWith(".sha1", Ordinal) ? new HttpResponseMessage(OK) { Content = new StringContent("abc123  series.sqlite.zst") } : new HttpResponseMessage(OK) { Content = new ByteArrayContent(new byte[16]) });
             }
         }
     }

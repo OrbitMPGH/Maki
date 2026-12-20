@@ -4,8 +4,8 @@ public sealed record TagInfo(string Name, long SeriesCount, bool IsSpoiler, stri
 
 public class EmbeddingStore(EmbeddingOptions options) {
     public string DbPath => options.VectorDbPath;
-    private bool _schemaEnsured;
-    private long _vocabVersion;
+    bool _schemaEnsured;
+    long _vocabVersion;
     public long VocabVersion => Volatile.Read(ref _vocabVersion);
     public void EnsureSchema() {
         if (_schemaEnsured) return;
@@ -43,17 +43,16 @@ public class EmbeddingStore(EmbeddingOptions options) {
                 """;
             cmd.ExecuteNonQuery();
         }
-        // While this connection still holds the -shm the WAL switch above may have created.
+
         Keeper.Attach();
-        // A file from before the version was recorded is taken to hold the running model's vectors,
-        // which is what every pass and install up to the release that started recording it wrote.
+
         using (var adopt = conn.CreateCommand()) {
             adopt.CommandText = "INSERT OR IGNORE INTO meta (key, value) VALUES ($key, $value)";
             adopt.Parameters.AddWithValue("$key", ModelVersionKey);
             adopt.Parameters.AddWithValue("$value", options.ModelVersion);
             adopt.ExecuteNonQuery();
         }
-        // An empty table starts counted, so a store that wrote every row itself never counts them.
+
         using (var seed = conn.CreateCommand()) {
             seed.CommandText = """
                 INSERT OR IGNORE INTO meta (key, value)
@@ -71,27 +70,26 @@ public class EmbeddingStore(EmbeddingOptions options) {
         _schemaEnsured = true;
     }
 
-    private static void AddTagVocabColumn(SqliteConnection conn, string column) {
+    static void AddTagVocabColumn(SqliteConnection conn, string column) {
         using (var columns = conn.CreateCommand()) {
             columns.CommandText = "PRAGMA table_info(tag_vocab)";
             using var reader = columns.ExecuteReader();
             while (reader.Read())
-                if (string.Equals(reader.GetString(1), column, StringComparison.OrdinalIgnoreCase)) return;
+                if (string.Equals(reader.GetString(1), column, OrdinalIgnoreCase)) return;
         }
         using var addColumn = conn.CreateCommand();
-        // Interpolated rather than parameterized because SQLite does not bind identifiers, and the
-        // only two call sites pass compile-time constants.
+
         addColumn.CommandText = $"ALTER TABLE tag_vocab ADD COLUMN {column} TEXT NOT NULL DEFAULT ''";
         addColumn.ExecuteNonQuery();
     }
 
-    private static void MigrateFloat32Vectors(SqliteConnection conn) {
+    static void MigrateFloat32Vectors(SqliteConnection conn) {
         var hasScale = false;
         using (var columns = conn.CreateCommand()) {
             columns.CommandText = "PRAGMA table_info(series_vectors)";
             using var reader = columns.ExecuteReader();
             while (reader.Read())
-                if (string.Equals(reader.GetString(1), "scale", StringComparison.OrdinalIgnoreCase)) {
+                if (string.Equals(reader.GetString(1), "scale", OrdinalIgnoreCase)) {
                     hasScale = true;
                     break;
                 }
@@ -101,9 +99,8 @@ public class EmbeddingStore(EmbeddingOptions options) {
             addColumn.CommandText = "ALTER TABLE series_vectors ADD COLUMN scale REAL NOT NULL DEFAULT 0";
             addColumn.ExecuteNonQuery();
         }
-        // Ids first, then convert in batches. Holding every float32 vector at once would spike
-        // ~300 MB on a full catalogue, which is a lot to ask of the small boxes this runs on.
-        var ids = new List<long>();
+
+        List<long> ids = [];
         using (var idCmd = conn.CreateCommand()) {
             idCmd.CommandText = "SELECT id FROM series_vectors";
             idCmd.CommandTimeout = 600;
@@ -111,9 +108,9 @@ public class EmbeddingStore(EmbeddingOptions options) {
             while (reader.Read()) ids.Add(reader.GetInt64(0));
         }
         const int batchSize = 2000;
-        var packed = Array.Empty<sbyte>();
+        sbyte[] packed = [];
         for (var offset = 0; offset < ids.Count; offset += batchSize) {
-            var batch = ids.GetRange(offset, Math.Min(batchSize, ids.Count - offset));
+            var batch = ids.GetRange(offset, Min(batchSize, ids.Count - offset));
             var converted = new List<(long Id, float Scale, byte[] Vec)>(batch.Count);
             using (var read = conn.CreateCommand()) {
                 read.CommandText = $"SELECT id, vec FROM series_vectors WHERE id IN ({string.Join(",", batch)})";
@@ -142,18 +139,16 @@ public class EmbeddingStore(EmbeddingOptions options) {
             BumpContentVersion(conn, tx);
             tx.Commit();
         }
-        // Shrinking a row in place doesn't return the space: the pages stay allocated to the
-        // table with the freed bytes stranded inside them, so without this the whole point of
-        // the conversion (~400 MB -> ~90 MB) is lost. One-time cost on the one-time migration.
+
         using var vacuum = conn.CreateCommand();
         vacuum.CommandText = "VACUUM";
         vacuum.CommandTimeout = 1800;
         vacuum.ExecuteNonQuery();
     }
 
-    private sealed record FileStamp(string Path, long Ticks, long Length, long WalTicks, long WalLength);
-    private sealed record CachedCount(FileStamp Stamp, int Value);
-    private volatile CachedCount? _count;
+    record FileStamp(string Path, long Ticks, long Length, long WalTicks, long WalLength);
+    record CachedCount(FileStamp Stamp, int Value);
+    volatile CachedCount? _count;
     public int Count() {
         var stamp = StampOf(DbPath);
         if (stamp is null) return 0;
@@ -161,40 +156,39 @@ public class EmbeddingStore(EmbeddingOptions options) {
         int? stored;
         using (var conn = OpenReadOnly()) stored = StoredVectorCount(conn);
         var value = stored ?? CountAndStore();
-        // A stored count is cached under the stamp read before it, so a write landing in between
-        // reads as stale next time. CountAndStore wrote, which moved the stamp.
+
         _count = new CachedCount(stored is null ? StampOf(DbPath) ?? stamp : stamp, value);
         return value;
     }
 
-    private int CountAndStore() {
+    int CountAndStore() {
         try {
             Keeper.Attach();
             using var conn = new SqliteConnection($"Data Source={DbPath};Pooling=False;Default Timeout=1");
             conn.Open();
             using var tx = conn.BeginTransaction();
             var value = CountRows(conn, tx);
-            WriteVectorCount(conn, tx, value, ReadMeta(conn, tx, ContentVersionKey) ?? string.Empty);
+            WriteVectorCount(conn, tx, value, ReadMeta(conn, tx, ContentVersionKey) ?? "");
             tx.Commit();
             return value;
         } catch (SqliteException) {
             using var conn = OpenReadOnly();
             return CountRows(conn, null);
         } finally {
-            // The count read the whole table; nothing reads it again until the next index build.
+
             PageCache.DropAfterScan(DbPath);
         }
     }
 
-    private static int CountRows(SqliteConnection conn, SqliteTransaction? tx) {
+    static int CountRows(SqliteConnection conn, SqliteTransaction? tx) {
         using var cmd = conn.CreateCommand();
         cmd.Transaction = tx;
         cmd.CommandText = "SELECT COUNT(*) FROM series_vectors";
         cmd.CommandTimeout = 600;
-        return Convert.ToInt32(cmd.ExecuteScalar(), System.Globalization.CultureInfo.InvariantCulture);
+        return Convert.ToInt32(cmd.ExecuteScalar(), Inv);
     }
 
-    private static FileStamp? StampOf(string path) {
+    static FileStamp? StampOf(string path) {
         if (!File.Exists(path)) return null;
         var db = new FileInfo(path);
         var wal = new FileInfo(path + "-wal");
@@ -204,7 +198,7 @@ public class EmbeddingStore(EmbeddingOptions options) {
     }
 
     public Dictionary<long, string> GetHashes() {
-        var map = new Dictionary<long, string>();
+        Dictionary<long, string> map = [];
         if (!File.Exists(DbPath)) return map;
         using var conn = OpenReadOnly();
         using var cmd = conn.CreateCommand();
@@ -225,20 +219,19 @@ public class EmbeddingStore(EmbeddingOptions options) {
         var pHash = cmd.Parameters.Add("$hash", SqliteType.Text);
         var pScale = cmd.Parameters.Add("$scale", SqliteType.Real);
         var pVec = cmd.Parameters.Add("$vec", SqliteType.Blob);
-        // INSERT OR REPLACE reports a change either way, so new rows are told apart by a primary
-        // key lookup first, and only while there is a stored count to keep right.
+
         using var exists = conn.CreateCommand();
         exists.Transaction = tx;
         exists.CommandText = "SELECT EXISTS(SELECT 1 FROM series_vectors WHERE id = $id)";
         var pExists = exists.Parameters.Add("$id", SqliteType.Integer);
         var counting = StoredVectorCount(conn, tx) is not null;
         var added = 0;
-        var packed = Array.Empty<sbyte>();
+        sbyte[] packed = [];
         foreach (var (id, hash, vector) in rows) {
             if (packed.Length != vector.Length) packed = new sbyte[vector.Length];
             if (counting) {
                 pExists.Value = id;
-                added += Convert.ToInt64(exists.ExecuteScalar(), System.Globalization.CultureInfo.InvariantCulture) == 0 ? 1 : 0;
+                added += Convert.ToInt64(exists.ExecuteScalar(), Inv) == 0 ? 1 : 0;
             }
             pId.Value = id;
             pHash.Value = hash;
@@ -251,7 +244,7 @@ public class EmbeddingStore(EmbeddingOptions options) {
     }
 
     public HashSet<long> GetTaggedIds() {
-        var ids = new HashSet<long>();
+        HashSet<long> ids = [];
         if (!File.Exists(DbPath)) return ids;
         using var conn = OpenReadOnly();
         using var cmd = conn.CreateCommand();
@@ -283,7 +276,7 @@ public class EmbeddingStore(EmbeddingOptions options) {
         if (vocab.Count == 0) return;
         using var conn = OpenWritable();
         using var tx = conn.BeginTransaction();
-        var existing = new Dictionary<int, TagInfo>();
+        Dictionary<int, TagInfo> existing = [];
         using (var readCmd = conn.CreateCommand()) {
             readCmd.Transaction = tx;
             readCmd.CommandText = "SELECT id, name, series_count, is_spoiler, category, name_path FROM tag_vocab";
@@ -321,7 +314,7 @@ public class EmbeddingStore(EmbeddingOptions options) {
     }
 
     public Dictionary<long, byte[]> GetTagBlobs(IReadOnlyCollection<long> ids) {
-        var map = new Dictionary<long, byte[]>();
+        Dictionary<long, byte[]> map = [];
         if (ids.Count == 0 || !File.Exists(DbPath)) return map;
         using var conn = OpenReadOnly();
         using var cmd = conn.CreateCommand();
@@ -342,7 +335,7 @@ public class EmbeddingStore(EmbeddingOptions options) {
         var pId = cmd.Parameters.Add("$id", SqliteType.Integer);
         var pScale = cmd.Parameters.Add("$scale", SqliteType.Real);
         var pVec = cmd.Parameters.Add("$vec", SqliteType.Blob);
-        var packed = Array.Empty<sbyte>();
+        sbyte[] packed = [];
         foreach (var (id, vector) in rows) {
             if (packed.Length != vector.Length) packed = new sbyte[vector.Length];
             pId.Value = id;
@@ -355,7 +348,7 @@ public class EmbeddingStore(EmbeddingOptions options) {
     }
 
     public Dictionary<int, float[]> GetTagVectors() {
-        var map = new Dictionary<int, float[]>();
+        Dictionary<int, float[]> map = [];
         if (!File.Exists(DbPath)) return map;
         using var conn = OpenReadOnly();
         using var cmd = conn.CreateCommand();
@@ -373,12 +366,12 @@ public class EmbeddingStore(EmbeddingOptions options) {
         cmd.CommandText = "SELECT id, scale, vec FROM tag_vectors";
         using var reader = cmd.ExecuteReader();
 
-        var ids = new List<int>();
-        var scales = new List<float>();
-        var chunks = new List<sbyte[]>();
+        List<int> ids = [];
+        List<float> scales = [];
+        List<sbyte[]> chunks = [];
         List<(int Id, float Scale, sbyte[] Vector)>? other = null;
         var dimensions = expectedDimensions > 0 ? expectedDimensions : 0;
-        var rowsPerChunk = dimensions > 0 ? Math.Max(1, (64 * 1024) / dimensions) : 0;
+        var rowsPerChunk = dimensions > 0 ? Max(1, (64 * 1024) / dimensions) : 0;
         var chunkRow = 0;
         sbyte[]? currentChunk = null;
         while (reader.Read()) {
@@ -387,7 +380,7 @@ public class EmbeddingStore(EmbeddingOptions options) {
             var scale = (float)reader.GetDouble(1);
             if (dimensions == 0 && blob.Length > 0) {
                 dimensions = blob.Length;
-                rowsPerChunk = Math.Max(1, (64 * 1024) / dimensions);
+                rowsPerChunk = Max(1, (64 * 1024) / dimensions);
             }
             if (blob.Length == 0 || blob.Length != dimensions) {
                 var copy = new sbyte[blob.Length];
@@ -406,13 +399,13 @@ public class EmbeddingStore(EmbeddingOptions options) {
             chunkRow++;
         }
         if (ids.Count == 0 && other is null) return CompactTagVectors.Empty;
-        // Trim the final partially-filled chunk so we never retain unused tail capacity.
+
         if (chunkRow < rowsPerChunk && chunks.Count > 0) {
             var tail = new sbyte[chunkRow * dimensions];
             Buffer.BlockCopy(chunks[^1], 0, tail, 0, tail.Length);
             chunks[^1] = tail;
         }
-        return new CompactTagVectors([.. ids], [.. scales], [.. chunks], dimensions, Math.Max(1, rowsPerChunk), other is null ? [] : [.. other]);
+        return new CompactTagVectors([.. ids], [.. scales], [.. chunks], dimensions, Max(1, rowsPerChunk), other is null ? [] : [.. other]);
     }
 
     internal TagSeriesCounts GetTagSeriesCounts() {
@@ -421,8 +414,8 @@ public class EmbeddingStore(EmbeddingOptions options) {
         using var cmd = conn.CreateCommand();
         cmd.CommandText = "SELECT id, series_count FROM tag_vocab ORDER BY id";
         using var reader = cmd.ExecuteReader();
-        var ids = new List<int>();
-        var counts = new List<long>();
+        List<int> ids = [];
+        List<long> counts = [];
         while (reader.Read()) {
             ids.Add(reader.GetInt32(0));
             counts.Add(reader.GetInt64(1));
@@ -431,7 +424,7 @@ public class EmbeddingStore(EmbeddingOptions options) {
     }
 
     internal Dictionary<int, string> GetTagNames(IEnumerable<int> ids) {
-        var map = new Dictionary<int, string>();
+        Dictionary<int, string> map = [];
         if (!File.Exists(DbPath)) return map;
         var idList = ids.Distinct().ToList();
         if (idList.Count == 0) return map;
@@ -443,7 +436,7 @@ public class EmbeddingStore(EmbeddingOptions options) {
         return map;
     }
 
-    private const string ModelVersionKey = "model_version";
+    const string ModelVersionKey = "model_version";
     public string? GetModelVersion() {
         if (!File.Exists(DbPath)) return null;
         Keeper.Attach();
@@ -465,8 +458,7 @@ public class EmbeddingStore(EmbeddingOptions options) {
         TruncateWal(conn);
     }
 
-    // The keeper never closes while Maki runs, so nothing else shrinks the -wal after a VACUUM.
-    private static void TruncateWal(SqliteConnection conn) {
+    static void TruncateWal(SqliteConnection conn) {
         using var cmd = conn.CreateCommand();
         cmd.CommandText = "PRAGMA wal_checkpoint(TRUNCATE)";
         cmd.ExecuteNonQuery();
@@ -489,11 +481,11 @@ public class EmbeddingStore(EmbeddingOptions options) {
         cmd.CommandText = "SELECT value FROM meta WHERE key = $key";
         cmd.Parameters.AddWithValue("$key", ModelVersionKey);
         try { return cmd.ExecuteScalar() as string; } catch (SqliteException) {
-            return null; // no meta table yet
+            return null;
         }
     }
 
-    private static void WriteModelVersion(SqliteConnection conn, string version) {
+    static void WriteModelVersion(SqliteConnection conn, string version) {
         using var cmd = conn.CreateCommand();
         cmd.CommandText = "INSERT INTO meta (key, value) VALUES ($key, $value) " +
             "ON CONFLICT(key) DO UPDATE SET value = excluded.value";
@@ -504,11 +496,11 @@ public class EmbeddingStore(EmbeddingOptions options) {
 
     internal const string ContentVersionKey = "content_version";
     internal const string VectorCountKey = "vector_count";
-    private static void BumpContentVersion(SqliteConnection conn, SqliteTransaction? tx, int vectorDelta = 0) {
+    static void BumpContentVersion(SqliteConnection conn, SqliteTransaction? tx, int vectorDelta = 0) {
         var count = StoredVectorCount(conn, tx);
         var version = Guid.NewGuid().ToString("N");
         WriteMeta(conn, tx, ContentVersionKey, version);
-        if (count is { } known) WriteVectorCount(conn, tx, Math.Max(0, known + vectorDelta), version);
+        if (count is { } known) WriteVectorCount(conn, tx, Max(0, known + vectorDelta), version);
     }
 
     internal static int? StoredVectorCount(SqliteConnection conn, SqliteTransaction? tx = null) {
@@ -524,12 +516,12 @@ public class EmbeddingStore(EmbeddingOptions options) {
                 if (reader.GetString(0) == ContentVersionKey) version = reader.GetString(1);
                 else stored = reader.GetString(1);
         } catch (SqliteException) {
-            return null; // no meta table yet
+            return null;
         }
         var at = stored?.IndexOf(':') ?? -1;
-        if (at < 0 || !string.Equals(stored![(at + 1)..], version ?? string.Empty, StringComparison.Ordinal)) return null;
+        if (at < 0 || !string.Equals(stored![(at + 1)..], version ?? "", Ordinal)) return null;
         return int.TryParse(stored.AsSpan(0, at), System.Globalization.NumberStyles.None,
-            System.Globalization.CultureInfo.InvariantCulture, out var count)
+            Inv, out var count)
             ? count
             : null;
     }
@@ -543,13 +535,13 @@ public class EmbeddingStore(EmbeddingOptions options) {
             cmd.CommandText = "CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)";
             cmd.ExecuteNonQuery();
         }
-        WriteVectorCount(conn, tx, checked((int)count), ReadMeta(conn, tx, ContentVersionKey) ?? string.Empty);
+        WriteVectorCount(conn, tx, checked((int)count), ReadMeta(conn, tx, ContentVersionKey) ?? "");
         tx.Commit();
     }
 
-    private static void WriteVectorCount(SqliteConnection conn, SqliteTransaction? tx, int count, string version) =>
-        WriteMeta(conn, tx, VectorCountKey, count.ToString(System.Globalization.CultureInfo.InvariantCulture) + ":" + version);
-    private static string? ReadMeta(SqliteConnection conn, SqliteTransaction? tx, string key) {
+    static void WriteVectorCount(SqliteConnection conn, SqliteTransaction? tx, int count, string version) =>
+        WriteMeta(conn, tx, VectorCountKey, count.ToString(Inv) + ":" + version);
+    static string? ReadMeta(SqliteConnection conn, SqliteTransaction? tx, string key) {
         using var cmd = conn.CreateCommand();
         cmd.Transaction = tx;
         cmd.CommandText = "SELECT value FROM meta WHERE key = $key";
@@ -557,7 +549,7 @@ public class EmbeddingStore(EmbeddingOptions options) {
         return cmd.ExecuteScalar() as string;
     }
 
-    private static void WriteMeta(SqliteConnection conn, SqliteTransaction? tx, string key, string value) {
+    static void WriteMeta(SqliteConnection conn, SqliteTransaction? tx, string key, string value) {
         using var cmd = conn.CreateCommand();
         cmd.Transaction = tx;
         cmd.CommandText = "INSERT INTO meta (key, value) VALUES ($key, $value) " +
@@ -576,7 +568,7 @@ public class EmbeddingStore(EmbeddingOptions options) {
     }
 
     public HashSet<int> GetTagVectorIds() {
-        var ids = new HashSet<int>();
+        HashSet<int> ids = [];
         if (!File.Exists(DbPath)) return ids;
         using var conn = OpenReadOnly();
         using var cmd = conn.CreateCommand();
@@ -587,7 +579,7 @@ public class EmbeddingStore(EmbeddingOptions options) {
     }
 
     public Dictionary<int, TagInfo> GetVocab() {
-        var map = new Dictionary<int, TagInfo>();
+        Dictionary<int, TagInfo> map = [];
         if (!File.Exists(DbPath)) return map;
         using var conn = OpenReadOnly();
         using var cmd = conn.CreateCommand();
@@ -596,7 +588,7 @@ public class EmbeddingStore(EmbeddingOptions options) {
         while (reader.Read())
             map[reader.GetInt32(0)] = new TagInfo(
                 reader.GetString(1), reader.GetInt64(2), reader.GetInt64(3) != 0,
-                reader.IsDBNull(4) ? string.Empty : reader.GetString(4), reader.IsDBNull(5) ? string.Empty : reader.GetString(5));
+                reader.IsDBNull(4) ? "" : reader.GetString(4), reader.IsDBNull(5) ? "" : reader.GetString(5));
         return map;
     }
 
@@ -611,7 +603,7 @@ public class EmbeddingStore(EmbeddingOptions options) {
     }
 
     public Dictionary<long, float[]> GetVectors(IReadOnlyCollection<long> ids) {
-        var map = new Dictionary<long, float[]>();
+        Dictionary<long, float[]> map = [];
         if (ids.Count == 0 || !File.Exists(DbPath)) return map;
         using var conn = OpenReadOnly();
         using var cmd = conn.CreateCommand();
@@ -627,7 +619,7 @@ public class EmbeddingStore(EmbeddingOptions options) {
         using var conn = OpenReadOnly();
         using var cmd = conn.CreateCommand();
         cmd.CommandText = $"SELECT scale, vec FROM series_vectors WHERE id IN ({string.Join(",", ids)})";
-        var vectors = new List<float[]>();
+        List<float[]> vectors = [];
         using var reader = cmd.ExecuteReader();
         while (reader.Read())
             if (Dequantize(reader, scaleOrdinal: 0, vecOrdinal: 1) is { } vec) vectors.Add(vec);
@@ -684,7 +676,7 @@ public class EmbeddingStore(EmbeddingOptions options) {
         return removed;
     }
 
-    private static float[]? Dequantize(SqliteDataReader reader, int scaleOrdinal, int vecOrdinal) {
+    static float[]? Dequantize(SqliteDataReader reader, int scaleOrdinal, int vecOrdinal) {
         if (reader.IsDBNull(scaleOrdinal) || reader.GetValue(vecOrdinal) is not byte[] blob) return null;
         var scale = (float)reader.GetDouble(scaleOrdinal);
         var vec = new float[blob.Length];
@@ -692,10 +684,10 @@ public class EmbeddingStore(EmbeddingOptions options) {
         return vec;
     }
 
-    private static byte[] ToBytes(sbyte[] packed) => MemoryMarshal.AsBytes(packed.AsSpan()).ToArray();
-    private SqliteKeeper Keeper => SqliteKeeper.For(DbPath);
+    static byte[] ToBytes(sbyte[] packed) => MemoryMarshal.AsBytes(packed.AsSpan()).ToArray();
+    SqliteKeeper Keeper => SqliteKeeper.For(DbPath);
     internal static bool DisableSynchronousForTests { get; set; }
-    private SqliteConnection OpenWritable() {
+    SqliteConnection OpenWritable() {
         _count = null;
         SqliteFiles.CreateIfMissing(DbPath);
         Keeper.Attach();
@@ -709,7 +701,7 @@ public class EmbeddingStore(EmbeddingOptions options) {
         return conn;
     }
 
-    private SqliteConnection OpenReadOnly() {
+    SqliteConnection OpenReadOnly() {
         Keeper.Attach();
         var conn = new SqliteConnection($"Data Source={DbPath};Mode=ReadOnly;Pooling=False");
         conn.Open();

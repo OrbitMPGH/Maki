@@ -1,9 +1,9 @@
 namespace Maki.Core.Quality;
 
 public static class ChapterFileMeasurer {
-    private static readonly HashSet<string> ArchiveExtensions = new(StringComparer.OrdinalIgnoreCase) { ".cbz", ".zip" };
+    static readonly HashSet<string> ArchiveExtensions = new(OrdIgnoreCase) { ".cbz", ".zip" };
     public const int HeaderBytes = 256 * 1024;
-    private static readonly ChapterFileMeasurement Unreadable = new(0, null, null, "unknown");
+    static readonly ChapterFileMeasurement Unreadable = new(0, null, null, "unknown");
     public static ChapterFileMeasurement Measure(IReadOnlyList<(string Name, byte[] Bytes)> pages) {
         var tally = new Tally();
         foreach (var (name, bytes) in pages)
@@ -23,18 +23,15 @@ public static class ChapterFileMeasurer {
         return indexes;
     }
 
-    private sealed class Tally {
-        private readonly List<int> _widths = [];
-        private readonly List<int> _heights = [];
-        private readonly List<string> _formats = [];
+    class Tally {
+        readonly List<int> _widths = [];
+        readonly List<int> _heights = [];
+        readonly List<string> _formats = [];
         public void Add(string name, byte[] buffer, int length, string? fullPath = null) {
             var bytes = buffer.AsSpan(0, length);
             if (IsAvif(bytes)) {
                 if (fullPath is null) {
-                    // A page from an archive is cut at HeaderBytes, which the HEIF loader cannot read, but
-                    // the meta box (ftyp, meta, then mdat as libavif writes them) is near the start and
-                    // carries the image's extent. Without it a volume of AVIF pages measured no width,
-                    // and every unattended upgrade of one parked as unmeasurable.
+
                     using var header = new MemoryStream(buffer, 0, length, writable: false);
                     if (AvifGrid.Inspect(header) is { Width: > 0, Height: > 0 } extent) {
                         _widths.Add(extent.Width);
@@ -48,13 +45,12 @@ public static class ChapterFileMeasurer {
                             _heights.Add(info.Height);
                         }
                     } catch { }
-                // The signature alone says what format the page is in.
+
                 _formats.Add("avif");
                 return;
             }
             if (JpegXl.HasSignature(bytes)) {
-                // The header is at the start, so a page cut short at HeaderBytes still gives its size,
-                // but only with libjxl; the signature names the format either way.
+
                 _formats.Add("jxl");
                 try {
                     var (width, height) = JpegXl.ReadSize(bytes);
@@ -65,7 +61,7 @@ public static class ChapterFileMeasurer {
             }
             ImageFormat? format = null;
             try { format = ImageCodec.DetectFormat(bytes); } catch {
-                // Sniffing failed; FormatFromExtension below is the fallback.
+
             }
             try {
                 var info = ImageCodec.Identify(bytes);
@@ -73,14 +69,12 @@ public static class ChapterFileMeasurer {
                 _heights.Add(info.Height);
                 _formats.Add(FormatName(format) ?? FormatFromExtension(name));
             } catch when (TryPngSize(bytes, out var width, out var height)) {
-                // A PNG whose chunks run past the end of the buffer, which is every PNG larger than
-                // HeaderBytes, may be refused. IHDR is always first, so read it directly.
+
                 _widths.Add(width);
                 _heights.Add(height);
                 _formats.Add("png");
             } catch when (TryWebpSize(bytes, out var width, out var height)) {
-                // Same for a WebP cut short at HeaderBytes: libvips wants the whole file before it
-                // reports a size, and the frame header that holds it is near the start.
+
                 _widths.Add(width);
                 _heights.Add(height);
                 _formats.Add("webp");
@@ -95,8 +89,7 @@ public static class ChapterFileMeasurer {
                             return;
                         }
                     } catch { }
-                // Undecodable, or a header cut short by HeaderBytes. The signature still names the
-                // format when it sniffed; otherwise the page is skipped entirely.
+
                 if (FormatName(format) is { } sniffed) _formats.Add(sniffed);
             }
         }
@@ -124,7 +117,7 @@ public static class ChapterFileMeasurer {
 
     public static async Task<double?> UpscaleFactorOfPageFilesAsync(IReadOnlyList<string> pagePaths, int? medianWidth, CancellationToken ct) {
         if (!UpscaleDetector.Judges(medianWidth)) return null;
-        var falloffs = new List<double>();
+        List<double> falloffs = [];
         foreach (var index in UpscaleSample(pagePaths.Count)) {
             ct.ThrowIfCancellationRequested();
             if (await UpscaleDetector.AnalyseFileAsync(pagePaths[index], ct) is { } falloff) falloffs.Add(falloff);
@@ -135,8 +128,7 @@ public static class ChapterFileMeasurer {
     public static ChapterFileMeasurement MeasureArchive(string path, int sampleSize, CancellationToken ct, byte[]? headerBuffer = null) {
         if (ComicFile.IsPdf(path)) {
             if (PdfReader.TryPageCount(path, out var count)) return new ChapterFileMeasurement(count, null, null, "pdf");
-            // pdfium reports a locked file the same as a corrupt one. Opening it here surfaces the
-            // IO error instead, so only a file that opens fine is recorded as unreadable.
+
             using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read)) { }
             return new ChapterFileMeasurement(0, null, null, "pdf");
         }
@@ -147,7 +139,7 @@ public static class ChapterFileMeasurer {
         try {
             var pageNames = CbzReader.PageNames(archive);
             var tally = new Tally();
-            // One buffer for every page, so a full pass over a large chapter holds 256 KB, not the chapter.
+
             var buffer = rented ?? headerBuffer!;
             foreach (var name in Sample(pageNames, sampleSize)) {
                 ct.ThrowIfCancellationRequested();
@@ -157,7 +149,7 @@ public static class ChapterFileMeasurer {
                     if (entry is null) continue;
                     length = entry.ReadAtLeast(buffer.AsSpan(0, HeaderBytes), HeaderBytes, throwOnEndOfStream: false);
                 } catch (InvalidDataException) {
-                    // A damaged entry is a corrupt page, skipped like one that will not decode.
+
                     continue;
                 }
                 tally.Add(name, buffer, length);
@@ -175,7 +167,7 @@ public static class ChapterFileMeasurer {
         try { archive = ZipFile.OpenRead(path); } catch (InvalidDataException) { return null; }
         using (archive) {
             var pageNames = CbzReader.PageNames(archive);
-            var falloffs = new List<double>();
+            List<double> falloffs = [];
             using var nativeBuffer = new NativePageBuffer();
             foreach (var index in UpscaleSample(pageNames.Count)) {
                 ct.ThrowIfCancellationRequested();
@@ -193,7 +185,7 @@ public static class ChapterFileMeasurer {
         }
     }
 
-    private static bool TryReadPageIntoNative(ZipArchiveEntry entry, NativePageBuffer buffer, out int length) {
+    static bool TryReadPageIntoNative(ZipArchiveEntry entry, NativePageBuffer buffer, out int length) {
         length = 0;
         if (entry.Length is <= 0 or > UpscaleDetector.MaxPageBytes) return false;
         var declared = (int)entry.Length;
@@ -209,9 +201,9 @@ public static class ChapterFileMeasurer {
         return false;
     }
 
-    private sealed unsafe class NativePageBuffer : MemoryManager<byte> {
-        private byte* _ptr;
-        private int _capacity;
+    sealed unsafe class NativePageBuffer : MemoryManager<byte> {
+        byte* _ptr;
+        int _capacity;
         public void EnsureCapacity(int required) {
             if (required <= _capacity) return;
             if (_ptr != null) {
@@ -249,11 +241,11 @@ public static class ChapterFileMeasurer {
         return bounded?.ToArray();
     }
 
-    private static List<string> Sample(List<string> pageNames, int sampleSize) =>
+    static List<string> Sample(List<string> pageNames, int sampleSize) =>
         sampleSize <= 0 || pageNames.Count <= sampleSize
             ? pageNames
             : [.. SampleIndexes(pageNames.Count, sampleSize).Select(i => pageNames[i])];
-    private static IEnumerable<int> SampleIndexes(int count, int sampleSize) {
+    static IEnumerable<int> SampleIndexes(int count, int sampleSize) {
         if (sampleSize <= 0 || count <= sampleSize) {
             for (var i = 0; i < count; i++) yield return i;
             yield break;
@@ -261,15 +253,15 @@ public static class ChapterFileMeasurer {
         for (var i = 0; i < sampleSize; i++) yield return (int)((long)i * count / sampleSize);
     }
 
-    private static bool IsAvif(ReadOnlySpan<byte> bytes) {
+    static bool IsAvif(ReadOnlySpan<byte> bytes) {
         if (bytes.Length < 12) return false;
         if (bytes[4] != (byte)'f' || bytes[5] != (byte)'t' || bytes[6] != (byte)'y' || bytes[7] != (byte)'p') return false;
         var brand = Encoding.ASCII.GetString(bytes.Slice(8, 4));
         return brand is "avif" or "avis";
     }
 
-    private static ReadOnlySpan<byte> PngSignature => [0x89, (byte)'P', (byte)'N', (byte)'G', 0x0D, 0x0A, 0x1A, 0x0A];
-    private static bool TryPngSize(ReadOnlySpan<byte> bytes, out int width, out int height) {
+    static ReadOnlySpan<byte> PngSignature => [0x89, (byte)'P', (byte)'N', (byte)'G', 0x0D, 0x0A, 0x1A, 0x0A];
+    static bool TryPngSize(ReadOnlySpan<byte> bytes, out int width, out int height) {
         width = height = 0;
         if (bytes.Length < 24 || !bytes.StartsWith(PngSignature) || !bytes.Slice(12, 4).SequenceEqual("IHDR"u8)) return false;
         width = BinaryPrimitives.ReadInt32BigEndian(bytes.Slice(16, 4));
@@ -277,7 +269,7 @@ public static class ChapterFileMeasurer {
         return width > 0 && height > 0;
     }
 
-    private static bool TryWebpSize(ReadOnlySpan<byte> bytes, out int width, out int height) {
+    static bool TryWebpSize(ReadOnlySpan<byte> bytes, out int width, out int height) {
         width = height = 0;
         if (bytes.Length < 30 || !bytes.StartsWith("RIFF"u8) || !bytes.Slice(8, 4).SequenceEqual("WEBP"u8)) return false;
         var chunk = bytes.Slice(12, 4);
@@ -306,7 +298,7 @@ public static class ChapterFileMeasurer {
         ImageFormat.Jxl => "jxl",
         _ => null
     };
-    private static string FormatFromExtension(string name) => Path.GetExtension(name).ToLowerInvariant() switch {
+    static string FormatFromExtension(string name) => Path.GetExtension(name).ToLowerInvariant() switch {
         ".jpg" or ".jpeg" => "jpg",
         ".png" => "png",
         ".webp" => "webp",
@@ -316,9 +308,9 @@ public static class ChapterFileMeasurer {
         ".pdf" => "pdf",
         _ => "unknown"
     };
-    private static string ResolveFormat(List<string> formats) {
+    static string ResolveFormat(List<string> formats) {
         if (formats.Count == 0) return "unknown";
-        var distinct = formats.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var distinct = formats.Distinct(OrdIgnoreCase).ToList();
         return distinct.Count == 1 ? distinct[0] : "mixed";
     }
 

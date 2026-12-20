@@ -13,7 +13,7 @@ public static class UpgradeReasons {
     public const string RevertedByUser = "reverted_by_user";
     public const string RepeatedFailure = "repeated_failure";
     public const string EstimateNotHigher = "estimate_not_higher";
-    public static readonly TimeSpan EstimateMemoLifetime = TimeSpan.FromDays(30);
+    public static readonly TimeSpan EstimateMemoLifetime = Days(30);
     public const string NoOtherSource = "no_other_source";
     public const string SharedFile = "shared_file";
     public const string SameCopy = "same_copy";

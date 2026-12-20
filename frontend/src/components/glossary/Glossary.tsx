@@ -2,10 +2,10 @@ import { useEffect, useId, useMemo, useRef, useState, type PointerEvent, type Re
 import { Popover } from '@mantine/core'
 import { msg } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
-import { useLabel } from '../../i18n-context'
-import { boldTitles, glossaryEntry, matchSynopsis, type GlossaryOptions } from '../../lib/glossary/match'
-import type { GlossaryEntry, GlossaryLanguage } from '../../lib/glossary/terms'
-import { useGlossaryOptions } from '../../lib/glossary/useGlossary'
+import { useLabel } from '@/i18n-context'
+import { boldTitles, glossaryEntry, matchSynopsis, type GlossaryOptions } from '@/lib/glossary/match'
+import type { GlossaryEntry, GlossaryLanguage } from '@/lib/glossary/terms'
+import { useGlossaryOptions } from '@/lib/glossary/useGlossary'
 import { glossName, keyboardFocus, underline } from './glossName'
 
 const LANGUAGE: Record<GlossaryLanguage, MessageDescriptor> = { ja: msg`Japanese`, ko: msg`Korean`, zh: msg`Chinese`, }

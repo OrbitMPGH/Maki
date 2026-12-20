@@ -1,4 +1,4 @@
-import type { PageConversionSample } from '../../api/pageConversion'
+import type { PageConversionSample } from '@/api/pageConversion'
 
 export interface CompareChoice { custom: PageConversionSample | null; active: string | null }
 export const emptyCompareChoice: CompareChoice = { custom: null, active: null }

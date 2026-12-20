@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { shortStamp } from '../components/ui/time'
+import { shortStamp } from '@/components/ui/time'
 
 const older = () => 'a date'
 const at = (day: number, hour: number, minute = 0) => new Date(2026, 11, day, hour, minute).getTime()

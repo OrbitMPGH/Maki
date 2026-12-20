@@ -2,12 +2,12 @@ import { http, HttpResponse, type HttpHandler } from 'msw'
 import type {
   CreatorProfile, CreatorRequest, DiscoverFeedRequest, DiscoverPreset, DiscoverSearchRequest,
   DiscoverSearchResponse, LibrarySettings, SearchDefaults,
-} from '../../src/api/hooks'
-import type { FeedbackMutation, FeedbackState } from '../../src/api/recommendationFeedback'
-import type { FollowedCreators } from '../../src/api/following'
-import type { CreateSeriesRequestBody, SeriesRequest } from '../../src/api/requests'
-import type { MetadataSearchResult, RootFolder, SeriesDto } from '../../src/api/types'
-import { DEFAULT_PREFS } from '../../src/pages/reader/prefs'
+} from '@/api/hooks'
+import type { FeedbackMutation, FeedbackState } from '@/api/recommendationFeedback'
+import type { FollowedCreators } from '@/api/following'
+import type { CreateSeriesRequestBody, SeriesRequest } from '@/api/requests'
+import type { MetadataSearchResult, RootFolder, SeriesDto } from '@/api/types'
+import { DEFAULT_PREFS } from '@/pages/reader/prefs'
 import { api, cover, emptyApi, failWith, getPutRoutes, getRoutes, hoursAgo, okRoutes, postJson, putJson } from './api'
 import { librarySeries } from './home/fixtures'
 import {

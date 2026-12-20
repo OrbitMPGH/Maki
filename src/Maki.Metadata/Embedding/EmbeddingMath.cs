@@ -74,7 +74,7 @@ public static class EmbeddingMath {
             return 0f;
         }
         var scale = max / 127f;
-        for (var i = 0; i < vec.Length; i++) dest[i] = (sbyte)Math.Clamp((int)MathF.Round(vec[i] / scale), -127, 127);
+        for (var i = 0; i < vec.Length; i++) dest[i] = (sbyte)Clamp((int)MathF.Round(vec[i] / scale), -127, 127);
         return scale;
     }
 
@@ -90,13 +90,13 @@ public static class EmbeddingMath {
     public const int PackMinimumDimensions = 256;
     public static bool ShouldPack(int dimensions) => dimensions >= PackMinimumDimensions;
     public static int PackedStride(int dimensions) => ShouldPack(dimensions) ? (dimensions + 1) / 2 : dimensions;
-    private static readonly byte[] PackLowLut = BuildPackLut(high: false);
-    private static readonly byte[] PackHighLut = BuildPackLut(high: true);
-    private static byte[] BuildPackLut(bool high) {
+    static readonly byte[] PackLowLut = BuildPackLut(high: false);
+    static readonly byte[] PackHighLut = BuildPackLut(high: true);
+    static byte[] BuildPackLut(bool high) {
         var step = 127f / PackedLevels;
         var lut = new byte[256];
         for (var b = 0; b < 256; b++) {
-            var level = Math.Clamp((int)MathF.Round((sbyte)b / step), -PackedLevels, PackedLevels);
+            var level = Clamp((int)MathF.Round((sbyte)b / step), -PackedLevels, PackedLevels);
             lut[b] = (byte)(high ? (level << 4) : (level & 0x0F));
         }
         return lut;
@@ -110,13 +110,10 @@ public static class EmbeddingMath {
             MemoryMarshal.AsBytes(row).CopyTo(dest);
             return 1f;
         }
-        // Byte i holds element i in the low nibble and element i + dest.Length in the high one,
-        // rather than the adjacent pair. Both halves of an unpacked row are then contiguous runs of
-        // one nibble each, which is what lets UnpackQuantized do it in vector lanes instead of
-        // interleaved scalar writes.
+
         var step = 127f / PackedLevels;
         var half = expected;
-        var fullPairs = Math.Min(half, row.Length - half);
+        var fullPairs = Min(half, row.Length - half);
         var bytes = MemoryMarshal.AsBytes(row);
         ref var srcRef = ref MemoryMarshal.GetReference(bytes);
         ref var dstRef = ref MemoryMarshal.GetReference(dest);
@@ -140,9 +137,7 @@ public static class EmbeddingMath {
         var i = 0;
         var width = Vector<sbyte>.Count;
         if (Vector.IsHardwareAccelerated && packed.Length >= width) {
-            // Shifting left then arithmetic-right is what sign-extends a nibble; the high half only
-            // needs the arithmetic shift. Both halves are whole lanes because of the layout
-            // PackQuantized writes.
+
             for (; i <= packed.Length - width && i + half + width <= dest.Length; i += width) {
                 var v = new Vector<sbyte>(signed.Slice(i, width));
                 Vector.ShiftRightArithmetic(Vector.ShiftLeft(v, 4), 4).CopyTo(dest.Slice(i, width));
@@ -151,8 +146,7 @@ public static class EmbeddingMath {
         }
         for (; i < packed.Length; i++) {
             var b = packed[i];
-            // Through sbyte in both halves: an int shift would not sign-extend a nibble, and every
-            // negative level would read back as a large positive one.
+
             dest[i] = (sbyte)((sbyte)(b << 4) >> 4);
             if (i + half < dest.Length) dest[i + half] = (sbyte)((sbyte)b >> 4);
         }
@@ -515,9 +509,9 @@ public static class EmbeddingMath {
     }
 
     public static IReadOnlyList<int> SelectDiverse(IReadOnlyList<double> relevance, Func<int, int, double> similarity, int take, double lambda) {
-        take = Math.Min(take, relevance.Count);
+        take = Min(take, relevance.Count);
         if (take <= 0) return [];
-        lambda = Math.Clamp(lambda, 0, 1);
+        lambda = Clamp(lambda, 0, 1);
         var sortedAlready = true;
         for (var i = 1; i < relevance.Count; i++)
             if (relevance[i] > relevance[i - 1]) {
@@ -555,7 +549,7 @@ public static class EmbeddingMath {
             remaining.RemoveAt(best);
             maxSimilarity.RemoveAt(best);
             for (var i = 0; i < remaining.Count; i++)
-                maxSimilarity[i] = Math.Max(maxSimilarity[i], similarity(remaining[i], chosen));
+                maxSimilarity[i] = Max(maxSimilarity[i], similarity(remaining[i], chosen));
         }
         return picked;
     }
@@ -590,17 +584,9 @@ public static class EmbeddingMath {
         double CoRead = 0.0,
         double Distinct = 0.0,
         double Taste = 0.0,
-        // 12, the `rel-p12` configuration: RecommenderTuning.AvoidNeutralize Relative,
-        // AvoidBlend Product, AvoidRelativeMargin 1.0, AvoidFloor 0.45, AvoidTagMinSupport 2,
-        // AvoidTagMargin 1.0. A large coefficient on a penalty that is almost always zero: the
-        // Product blend fires only where a neutralized semantic score and a contrastive tag score
-        // are both positive, which on a real page is a handful of rows. Measured at nDCG@40 +0.0003
-        // [+0.0001, +0.0006] and median pick popularity 1,522 against the default's 1,448, the
-        // first configuration in three phases inside that band. See distribution/history,
-        // "v5.2: negative signals, neutralized", including what it does NOT do.
+
         double Avoid = 12.0,
-        // The EASE item-item channel (Maki.Metadata.Ease). Set from EaseTuning.Weight only when its
-        // table returned evidence, like Graph and CoRead, so it is 0 here and 4 on a request that has it.
+
         double Ease = 0.0);
     public static double HybridScore(
         double cosine, double genreSum, double tagScore, bool authorMatch, double rating0To100, double obscuritySlider,

@@ -1,5 +1,5 @@
 import { useLingui } from '@lingui/react/macro'
-import { formatPercent } from '../../../format'
+import { formatPercent } from '@/format'
 
 export interface SplitBarItem { key: string; label: string; value: number; color?: string }
 const COLORS = ['var(--chart-1)', 'var(--chart-2)', 'var(--chart-3)', 'var(--chart-4)', 'var(--chart-5)', 'var(--chart-6)']

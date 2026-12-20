@@ -5,9 +5,9 @@ import {
   IconAdjustments, IconAdjustmentsHorizontal, IconBell, IconBook, IconBookmarks, IconBooks, IconCalendar, IconChecks, IconClock,
   IconDeviceTv, IconDownload, IconEye, IconEyeOff, IconFeather, IconFileText, IconFolder, IconPlugConnected, IconRanking, IconSettings,
   IconShield, IconSortAscendingNumbers, IconStar, IconTag, IconTags, IconWorld,
-} from '../../lib/icons'
-import { formatDecimal } from '../../format'
-import { useRatingFormat } from '../../api/ratings'
+} from '@/lib/icons'
+import { formatDecimal } from '@/format'
+import { useRatingFormat } from '@/api/ratings'
 import { DrillPanes } from '../ui/DrillPanes'
 import { DrillBack, DrillChoices, DrillField, DrillRow, useDrillPages, type DrillChoice } from '../ui/DrillPanel'
 import {

@@ -3,13 +3,13 @@ namespace Maki.Api.Services;
 public class StatsStandingService(
     MakiDbContext db, ReadingBehaviourService behaviour, UserMetricsService metrics,
     MangaBakaLocalStore mangaBaka, ICurrentUser currentUser, IMemoryCache cache, TimeProvider clock) {
-    internal static readonly TimeSpan MidwayRecent = TimeSpan.FromDays(60);
-    private static readonly TimeSpan CacheFor = TimeSpan.FromMinutes(5);
-    private const int BacklogTop = 8, MidwayTop = 6, CreatorsTop = 8, CreatorMinSeries = 2, RatedTop = 12, MinRatedPairs = 3;
-    private sealed record SeriesRow(
+    internal static readonly TimeSpan MidwayRecent = Days(60);
+    static readonly TimeSpan CacheFor = Mins(5);
+    const int BacklogTop = 8, MidwayTop = 6, CreatorsTop = 8, CreatorMinSeries = 2, RatedTop = 12, MinRatedPairs = 3;
+    record SeriesRow(
         int Id, string Title, string? CoverPath, DateTime? LastMetadataRefresh,
         string? AuthorStory, string? AuthorArt, int? MangaBakaId);
-    private sealed record ProgressRow(int SeriesId, int ChapterId, bool Watched, DateTime UpdatedAt);
+    record ProgressRow(int SeriesId, int ChapterId, bool Watched, DateTime UpdatedAt);
     public async Task<StatsStandingDto> GetAsync(int userId, CancellationToken ct) {
         var targetAllRootFolders = userId == currentUser.UserId
             ? currentUser.AllRootFolders
@@ -49,14 +49,14 @@ public class StatsStandingService(
             .ToDictionaryAsync(x => x.SeriesId, x => x.At, ct);
         var perSeries = progress.GroupBy(p => p.SeriesId).Select(g => {
             var read = g.Select(p => p.ChapterId).Distinct().Count();
-            var have = Math.Max(read, held.GetValueOrDefault(g.Key));
+            var have = Max(read, held.GetValueOrDefault(g.Key));
             return (SeriesId: g.Key, Read: read, Held: have, Unread: have - read,
                 LastReadAt: lastTouched.GetValueOrDefault(g.Key), ReadNotWatched: g.Count(p => !p.Watched));
         }).ToList();
         static string? Cover(SeriesRow s) => SeriesDto.CoverUrlFor(s.Id, s.CoverPath, s.LastMetadataRefresh);
         var readBySeries = perSeries.ToDictionary(p => p.SeriesId, p => p.Read);
         var libraryUnread = held.Where(h => series.ContainsKey(h.Key))
-            .Select(h => Math.Max(0, h.Value - readBySeries.GetValueOrDefault(h.Key))).Where(u => u > 0).ToList();
+            .Select(h => Max(0, h.Value - readBySeries.GetValueOrDefault(h.Key))).Where(u => u > 0).ToList();
         var unreadTotal = libraryUnread.Sum();
         var withUnread = perSeries.Where(p => p.Unread > 0).ToList();
         var backlog = new BacklogDto(
@@ -71,7 +71,7 @@ public class StatsStandingService(
             .Select(
             p => new MidwaySeriesDto(
             p.SeriesId, series[p.SeriesId].Title, Cover(series[p.SeriesId]), p.Read, p.Held,
-            pace is double s ? (int)Math.Round(p.Unread * s) : null, DateTime.SpecifyKind(p.LastReadAt, DateTimeKind.Utc)))
+            pace is double s ? (int)Round(p.Unread * s) : null, DateTime.SpecifyKind(p.LastReadAt, DateTimeKind.Utc)))
             .ToList();
         var creators = Creators(perSeries.Where(p => p.ReadNotWatched > 0)
             .Select(p => (series[p.SeriesId].AuthorStory, series[p.SeriesId].AuthorArt, p.ReadNotWatched)));
@@ -83,10 +83,10 @@ public class StatsStandingService(
     }
 
     internal static List<CreatorReturnDto> Creators(IEnumerable<(string? AuthorStory, string? AuthorArt, int ChaptersRead)> readSeries) {
-        var byName = new Dictionary<string, (string Name, bool Story, bool Art, int Series, int Chapters)>(StringComparer.OrdinalIgnoreCase);
+        var byName = new Dictionary<string, (string Name, bool Story, bool Art, int Series, int Chapters)>(OrdIgnoreCase);
         foreach (var (story, art, chapters) in readSeries) {
             var credits = Split(story).Select(n => (Name: n, Story: true)).Concat(Split(art).Select(n => (Name: n, Story: false)))
-                .GroupBy(c => c.Name, StringComparer.OrdinalIgnoreCase);
+                .GroupBy(c => c.Name, OrdIgnoreCase);
             foreach (var credit in credits) {
                 var cur = byName.TryGetValue(credit.Key, out var c0) ? c0 : (Name: credit.Key, Story: false, Art: false, Series: 0, Chapters: 0);
                 byName[credit.Key] = (cur.Name, cur.Story || credit.Any(c => c.Story), cur.Art || credit.Any(c => !c.Story), cur.Series + 1, cur.Chapters + chapters);
@@ -95,10 +95,10 @@ public class StatsStandingService(
         return [.. byName.Values.Where(c => c.Series >= CreatorMinSeries).OrderByDescending(c => c.Series).ThenByDescending(c => c.Chapters).ThenBy(c => c.Name).Take(CreatorsTop)
             .Select(c => new CreatorReturnDto(c.Name, c.Story, c.Art, c.Series, c.Chapters))];
         static IEnumerable<string> Split(string? credits) =>
-            (credits ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            (credits ?? "").Split(',', RemoveEmptyEntries | TrimEntries);
     }
 
-    private async Task<RatingGapDto?> RatingsAsync(int userId, Dictionary<int, SeriesRow> series, CancellationToken ct) {
+    async Task<RatingGapDto?> RatingsAsync(int userId, Dictionary<int, SeriesRow> series, CancellationToken ct) {
         var rated = (await db.UserSeriesStates.AsNoTracking().IgnoreQueryFilters().Where(s => s.UserId == userId && s.Rating != null)
                 .Select(s => new { s.SeriesId, Rating = s.Rating!.Value }).ToListAsync(ct))
             .Where(r => series.TryGetValue(r.SeriesId, out var s) && s.MangaBakaId != null).ToList();
@@ -106,11 +106,11 @@ public class StatsStandingService(
         var community = (await mangaBaka.GetByIdsAsync([.. rated.Select(r => (long)series[r.SeriesId].MangaBakaId!.Value).Distinct()], ct: ct))
             .Where(m => m.Rating != null).ToDictionary(m => m.ProviderId, m => m.Rating!.Value / 10.0);
         return RatingGap(
-            rated.Select(r => (Row: series[r.SeriesId], r.Rating, Key: series[r.SeriesId].MangaBakaId!.Value.ToString(CultureInfo.InvariantCulture))).Where(r => community.ContainsKey(r.Key)).Select(r => new RatedSeriesDto(r.Row.Id, r.Row.Title, SeriesDto.CoverUrlFor(r.Row.Id, r.Row.CoverPath, r.Row.LastMetadataRefresh), r.Rating, community[r.Key])).ToList());
+            rated.Select(r => (Row: series[r.SeriesId], r.Rating, Key: series[r.SeriesId].MangaBakaId!.Value.ToString(Inv))).Where(r => community.ContainsKey(r.Key)).Select(r => new RatedSeriesDto(r.Row.Id, r.Row.Title, SeriesDto.CoverUrlFor(r.Row.Id, r.Row.CoverPath, r.Row.LastMetadataRefresh), r.Rating, community[r.Key])).ToList());
     }
 
     internal static RatingGapDto? RatingGap(IReadOnlyList<RatedSeriesDto> pairs) =>
         pairs.Count < MinRatedPairs ? null : new RatingGapDto(
             pairs.Average(p => p.Yours - p.Community), pairs.Count,
-            [.. pairs.OrderByDescending(p => Math.Abs(p.Yours - p.Community)).ThenBy(p => p.Title).Take(RatedTop)]);
+            [.. pairs.OrderByDescending(p => Abs(p.Yours - p.Community)).ThenBy(p => p.Title).Take(RatedTop)]);
 }

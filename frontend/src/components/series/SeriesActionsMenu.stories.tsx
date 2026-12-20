@@ -1,9 +1,5 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, waitFor, within } from 'storybook/test'
-import { upgradeProfiles } from '../../../.storybook/mocks/series'
-import {
-  bodyOf, calledTimes, calledWith, clickBtn, clickRole, isDisabled, noRole, seeRole, seeRoles, seeText, withBox, type Scope, type TextMatch,
-} from '../../../.storybook/storyHelpers'
+import { upgradeProfiles } from '@sb/mocks/series'
+import { bodyOf, calledTimes, calledWith, clickBtn, clickRole, expect, fn, goneRole, isDisabled, noRole, seeRole, seeRoles, seeText, wf, withBox, within, type Meta, type Scope, type StoryObj, type TextMatch } from '@sb/storyHelpers'
 import { SeriesActionsMenu } from './SeriesActionsMenu'
 
 const meta = {
@@ -31,8 +27,8 @@ async function openAt({ canvas, canvasElement, userEvent }: PlayCtx, ...rows: Te
   return page
 }
 const groupOf = async (page: Scope, name: TextMatch) => within(await page.findByRole('group', { name }))
-const radioChecked = (scope: Scope, name: TextMatch) => waitFor(() => expect(scope.getByRole('menuitemradio', { name })).toHaveAttribute('aria-checked', 'true'))
-const radioFocused = (scope: Scope, name: TextMatch) => waitFor(() => expect(scope.getByRole('menuitemradio', { name })).toHaveFocus())
+const radioChecked = (scope: Scope, name: TextMatch) => wf(() => expect(scope.getByRole('menuitemradio', { name })).toHaveAttribute('aria-checked', 'true'))
+const radioFocused = (scope: Scope, name: TextMatch) => wf(() => expect(scope.getByRole('menuitemradio', { name })).toHaveFocus())
 const at = (rows: TextMatch[], run: (page: Scope, ctx: PlayCtx) => Promise<void>, args?: Props): Story => ({ ...(args ? { args } : {}), play: async (ctx) => run(await openAt(ctx, ...rows), ctx) })
 const clickTriggers = (rows: TextMatch[], item: TextMatch, spy: (a: PlayCtx['args']) => unknown, args?: Props) =>
   at(rows, async (p, c) => { await clickRole(p, c.userEvent, 'menuitem', item); await calledTimes(spy(c.args), 1) }, args)
@@ -84,14 +80,14 @@ export const BackReturnsToGroupRow = at(['Files'], async (p, c) => {
   await seeRole(p, 'menuitem', 'Rescan files');(await p.findByRole('menuitem', { name: /^Back/ })).focus()
   await c.userEvent.keyboard('{Enter}')
   const files = await p.findByRole('menuitem', { name: 'Files' })
-  await waitFor(() => expect(files).toHaveFocus())
+  await wf(() => expect(files).toHaveFocus())
   await noRole(p, 'menuitem', 'Rescan files')
 })
 export const PointerNavigationKeepsArrowKeys = at(['Files'], async (p, c) => {
   const menu = await p.findByRole('menu')
-  await waitFor(() => expect(menu).toHaveFocus())
+  await wf(() => expect(menu).toHaveFocus())
   await c.userEvent.keyboard('{ArrowDown}')
-  await waitFor(() => expect(menu.ownerDocument.activeElement?.getAttribute('role')).toBe('menuitem'))
+  await wf(() => expect(menu.ownerDocument.activeElement?.getAttribute('role')).toBe('menuitem'))
 })
 export const ArrowLeftGoesBack = at(['Files', /Page conversion/], async (p, c) => {
   await seeText(p, 'Files already converted stay as they are.')
@@ -103,7 +99,7 @@ export const ArrowLeftGoesBack = at(['Files', /Page conversion/], async (p, c) =
 export const ReopensAtRoot = at(['Upgrades'], async (p, c) => {
   await seeRole(p, 'menuitem', 'Scan for upgrades')
   await c.userEvent.keyboard('{Escape}')
-  await waitFor(() => expect(p.queryByRole('menu')).toBeNull())
+  await goneRole(p, 'menu')
   await openAt(c)
   await seeRole(p, 'menuitem', 'Edit metadata')
 })
@@ -161,7 +157,7 @@ export const RefreshRunning = at([], async (p, c) => {
   await clickRole(p, c.userEvent, 'menuitem', 'Edit metadata')
   await calledTimes(c.args.onEditMetadata, 1)
 }, { refreshingChapters: true })
-export const GroupBusy = at([], async () => { await waitFor(() => expect(document.querySelectorAll('.status-dot[data-live]').length).toBeGreaterThan(0)) }, { rescanning: true })
+export const GroupBusy = at([], async () => { await wf(() => expect(document.querySelectorAll('.status-dot[data-live]').length).toBeGreaterThan(0)) }, { rescanning: true })
 export const ScanlationGroups = clickTriggers(['Automation'], 'Scanlation groups...', (a) => a.onScanlationGroups, { onScanlationGroups: fn() })
 export const ScanlationGroupsHiddenWithoutAChoice = at(['Automation'], async (p) => {
   await expect((await p.findAllByRole('menuitemradio', { name: /^All/ })).length).toBeGreaterThan(0)

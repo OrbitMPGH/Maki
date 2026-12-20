@@ -1,42 +1,40 @@
-using Maki.Core.Images.Watermarks;
 
 namespace Maki.Api.Services.Watermarks;
 
-// Learns each series' translucent aggregator stamps and locates them per page ahead of time for WatermarkPages.
 public sealed class WatermarkScanWorker(
     IServiceScopeFactory scopes, IAppSettings settings, WatermarkPages pages, ReaderArchiveCache archives,
     ILogger<WatermarkScanWorker> logger, Upscaling.UpscaleCache? upscaleCache = null, Upscaling.UpscaleQueue? upscaleQueue = null,
-    Jobs.ArtifactBuildGate? buildGate = null, Maki.Sources.Common.HeadlessBrowserLauncher? browsers = null,
+    Jobs.ArtifactBuildGate? buildGate = null, HeadlessBrowserLauncher? browsers = null,
     PageConversionWorker? conversion = null, CreditScanWorker? creditScan = null) : BackgroundService {
     public const int Version = 2;
     internal const int SampleFiles = 8, SamplePages = 24, RetryFiles = 3;
     internal const float MaxOpacity = 0.85f;
     internal const long MaxSampleBytes = 192L * 1024 * 1024;
-    internal static readonly TimeSpan ReadingQuiet = TimeSpan.FromSeconds(10);
-    private static readonly TimeSpan StartDelay = TimeSpan.FromMinutes(2);
-    private static readonly TimeSpan IdleFallback = TimeSpan.FromMinutes(30);
-    private static readonly TimeSpan RetryAge = TimeSpan.FromDays(60);
-    private static readonly TimeSpan Backoff = TimeSpan.FromHours(1);
-    private static readonly SemaphoreSlim Wake = new(0, 1);
-    private static int _signals;
-    private readonly SemaphoreSlim _switch = new(1, 1);
-    private readonly SemaphoreSlim _counting = new(1, 1);
-    private readonly Lock _sync = new();
-    private readonly Dictionary<int, DateTime> _backoff = [];
-    private volatile bool _enabled;
-    private Snapshot _current = new(null, ScanPhase.Searching, 0, 0, false, false);
-    private (DateTime At, int Generation, int Searched, int Total)? _progress;
-    private int _generation;
+    internal static readonly TimeSpan ReadingQuiet = Secs(10);
+    static readonly TimeSpan StartDelay = Mins(2);
+    static readonly TimeSpan IdleFallback = Mins(30);
+    static readonly TimeSpan RetryAge = Days(60);
+    static readonly TimeSpan Backoff = Hours(1);
+    static readonly SemaphoreSlim Wake = new(0, 1);
+    static int _signals;
+    readonly SemaphoreSlim _switch = new(1, 1);
+    readonly SemaphoreSlim _counting = new(1, 1);
+    readonly Lock _sync = new();
+    readonly Dictionary<int, DateTime> _backoff = [];
+    volatile bool _enabled;
+    Snapshot _current = new(null, ScanPhase.Searching, 0, 0, false, false);
+    (DateTime At, int Generation, int Searched, int Total)? _progress;
+    int _generation;
     public enum ScanPhase { Learning, Searching }
     public sealed record Snapshot(string? Series, ScanPhase Phase, int File, int Files, bool Holding, bool Idle);
     public Snapshot Current { get { lock (_sync) return _current; } }
     public bool Enabled => _enabled;
-    internal TimeSpan QuietPoll { get; set; } = TimeSpan.FromSeconds(2);
+    internal TimeSpan QuietPoll { get; set; } = Secs(2);
     internal Action<string> DropCache { get; init; } = PageCache.DropAfterScan;
     internal Func<int> ResolveBrowserIdleMinutes { get; set; } = static () =>
         BrowserIdleShutdownJob.Resolve(Environment.GetEnvironmentVariable(BrowserIdleShutdownJob.IdleMinutesVariable));
-    private int Generation => _generation + Volatile.Read(ref _signals);
-    private void SetCurrent(Func<Snapshot, Snapshot> change) { lock (_sync) _current = change(_current); }
+    int Generation => _generation + Volatile.Read(ref _signals);
+    void SetCurrent(Func<Snapshot, Snapshot> change) { lock (_sync) _current = change(_current); }
     public async Task<(int Searched, int Total)> ProgressAsync(CancellationToken ct) {
         if (Cached() is { } hit) return hit;
         await _counting.WaitAsync(ct);
@@ -47,20 +45,20 @@ public sealed class WatermarkScanWorker(
             using var scope = scopes.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
             var total = await InScope(db).CountAsync(ct);
-            var searched = Math.Max(0, total - await Dirty(db).CountAsync(ct));
+            var searched = Max(0, total - await Dirty(db).CountAsync(ct));
             lock (_sync)
-                if (Generation == generation) _progress = (DateTime.UtcNow, generation, searched, total);
+                if (Generation == generation) _progress = (UtcNow, generation, searched, total);
             return (searched, total);
         } finally { _counting.Release(); }
     }
 
-    private (int, int)? Cached() {
+    (int, int)? Cached() {
         lock (_sync)
-            return _progress is { } c && c.Generation == Generation && DateTime.UtcNow - c.At < TimeSpan.FromSeconds(20)
+            return _progress is { } c && c.Generation == Generation && UtcNow - c.At < Secs(20)
                 ? (c.Searched, c.Total) : null;
     }
 
-    private void ForgetProgress() { lock (_sync) { _generation++; _progress = null; } }
+    void ForgetProgress() { lock (_sync) { _generation++; _progress = null; } }
     public static void Signal() {
         Interlocked.Increment(ref _signals);
         try { Wake.Release(); } catch (SemaphoreFullException) { }
@@ -69,7 +67,7 @@ public sealed class WatermarkScanWorker(
     public async Task SetEnabledAsync(bool enabled, CancellationToken ct) {
         await _switch.WaitAsync(ct);
         try {
-            await settings.SetAsync(SettingKeys.WatermarkRemoval, enabled ? "true" : "false", ct);
+            await settings.SetAsync(WatermarkRemoval, enabled ? "true" : "false", ct);
             var was = pages.Enabled;
             _enabled = enabled;
             pages.SetEnabled(enabled);
@@ -85,7 +83,7 @@ public sealed class WatermarkScanWorker(
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken) {
         try {
-            _enabled = await settings.GetAsync(SettingKeys.WatermarkRemoval, stoppingToken) == "true";
+            _enabled = await settings.GetAsync(WatermarkRemoval, stoppingToken) == "true";
             await Task.Delay(StartDelay, stoppingToken);
         } catch (OperationCanceledException) { return; }
         using var collect = new DeferredCollect();
@@ -103,7 +101,7 @@ public sealed class WatermarkScanWorker(
                 SetCurrent(c => c with { Idle = false });
             } catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { return; } catch (Exception e) {
                 logger.LogError(e, "Watermark scan failed");
-                await Task.Delay(TimeSpan.FromMinutes(1), stoppingToken);
+                await Task.Delay(Mins(1), stoppingToken);
             }
     }
 
@@ -115,7 +113,7 @@ public sealed class WatermarkScanWorker(
         InScope(db).Where(f => !db.WatermarkScans.IgnoreQueryFilters()
             .Any(r => r.ChapterFileId == f.Id && r.FileSize == f.Size && r.Version == Version));
     internal async Task<int?> NextSeriesAsync(CancellationToken ct) {
-        var now = DateTime.UtcNow;
+        var now = UtcNow;
         List<int> held;
         lock (_sync) {
             foreach (var (id, until) in _backoff.ToList())
@@ -144,11 +142,11 @@ public sealed class WatermarkScanWorker(
         } catch (Exception e) when (e is not OperationCanceledException) {
             logger.LogWarning(e, "Watermark scan of series {SeriesId} failed; trying it again in an hour", seriesId);
         }
-        lock (_sync) _backoff[seriesId] = DateTime.UtcNow + Backoff;
+        lock (_sync) _backoff[seriesId] = UtcNow + Backoff;
     }
 
-    private sealed record FileSlice(int FileId, long Size, DateTime Added, ReaderService.ChapterSlice Slice);
-    private async Task PassAsync(int seriesId, CancellationToken ct) {
+    record FileSlice(int FileId, long Size, DateTime Added, ReaderService.ChapterSlice Slice);
+    async Task PassAsync(int seriesId, CancellationToken ct) {
         using var scope = scopes.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
         var reader = scope.ServiceProvider.GetRequiredService<ReaderService>();
@@ -166,18 +164,18 @@ public sealed class WatermarkScanWorker(
         var unreadable = firsts.Where(r => !slices.ContainsKey(r.Id)).Select(r => (r.FileId, r.Size)).ToList();
         var stamps = await db.WatermarkStamps.IgnoreQueryFilters().Where(s => s.SeriesId == seriesId && s.Version == Version).ToListAsync(ct);
         var learning = await db.WatermarkLearnings.IgnoreQueryFilters().FirstOrDefaultAsync(l => l.SeriesId == seriesId, ct);
-        var touched = new HashSet<string>();
+        HashSet<string> touched = [];
         try { await LearnAndSearchAsync(db, seriesId, files, unreadable, stamps, learning, touched, ct); } finally { foreach (var path in touched) DropScanned(path); }
     }
 
-    private async Task LearnAndSearchAsync(
+    async Task LearnAndSearchAsync(
         MakiDbContext db, int seriesId, List<FileSlice> files, List<(int FileId, long Size)> unreadable,
         List<WatermarkStamp> stamps, WatermarkLearning? learning, HashSet<string> touched, CancellationToken ct) {
-        if (stamps.Count == 0 && files.Count > 0 && ShouldLearn(learning, files.Count, DateTime.UtcNow)) {
+        if (stamps.Count == 0 && files.Count > 0 && ShouldLearn(learning, files.Count, UtcNow)) {
             SetCurrent(c => c with { Phase = ScanPhase.Learning });
             stamps = await LearnAsync(db, seriesId, files, touched, ct);
             if (learning is null) db.WatermarkLearnings.Add(learning = new WatermarkLearning { SeriesId = seriesId });
-            (learning.TriedAtUtc, learning.Files, learning.Version) = (DateTime.UtcNow, files.Count, Version);
+            (learning.TriedAtUtc, learning.Files, learning.Version) = (UtcNow, files.Count, Version);
             await db.SaveChangesAsync(ct);
             if (stamps.Count > 0) {
                 var scanned = db.WatermarkScans.IgnoreQueryFilters().Where(r => r.SeriesId == seriesId);
@@ -187,7 +185,7 @@ public sealed class WatermarkScanWorker(
                 pages.ForgetTemplates();
             }
         }
-        // Save unreadable files after learning so learning's reset does not wipe them.
+
         foreach (var (fileId, size) in unreadable) await SaveAsync(db, seriesId, fileId, size, [], ct);
         var finders = stamps.Select(s => (Stamp: s, Template: WatermarkTemplate.Deserialize(s.Template)))
             .Where(s => s.Template is not null)
@@ -218,13 +216,13 @@ public sealed class WatermarkScanWorker(
         }
     }
 
-    private void DropScanned(string path) {
+    void DropScanned(string path) {
         if (!archives.ReadWithin(path, PageConversionService.ReadingQuiet)) DropCache(path);
     }
 
     internal static bool ShouldLearn(WatermarkLearning? learning, int files, DateTime now) =>
         learning is null || learning.Version != Version || files >= learning.Files + RetryFiles || now - learning.TriedAtUtc > RetryAge;
-    private async Task SaveAsync(
+    async Task SaveAsync(
         MakiDbContext db, int seriesId, int fileId, long size, List<(int Page, WatermarkPages.Hit Hit)> hits, CancellationToken ct) {
         var row = await db.WatermarkScans.IgnoreQueryFilters().FirstOrDefaultAsync(r => r.ChapterFileId == fileId, ct);
         var hadHits = row is { Hits.Length: > 0 };
@@ -233,23 +231,23 @@ public sealed class WatermarkScanWorker(
         row.FileSize = size;
         row.Version = Version;
         row.Hits = WatermarkPages.Format(hits);
-        row.ScannedAtUtc = DateTime.UtcNow;
+        row.ScannedAtUtc = UtcNow;
         await db.SaveChangesAsync(ct);
         pages.Update(row);
         if ((hadHits || hits.Count > 0) && _enabled && upscaleCache is not null)
             await upscaleCache.RemoveFilesAsync([fileId], ct);
     }
 
-    private async Task<List<WatermarkStamp>> LearnAsync(MakiDbContext db, int seriesId, List<FileSlice> files, HashSet<string> touched, CancellationToken ct) {
+    async Task<List<WatermarkStamp>> LearnAsync(MakiDbContext db, int seriesId, List<FileSlice> files, HashSet<string> touched, CancellationToken ct) {
         var sample = new List<(FileSlice File, int Page, int Width, int Height)>();
         var scratch = new WatermarkLearner.Scratch();
-        // Release scratch and page bytes before each wait so memory never accumulates across quiet pauses.
+
         IEnumerable<WatermarkBandedPage> Sampled() {
             long held = 0;
             foreach (var file in files.Where(f => !ComicFile.IsPdf(f.Slice.ArchivePath)).Take(SampleFiles)) {
                 touched.Add(file.Slice.ArchivePath);
                 var count = file.Slice.Pages.Count;
-                var step = Math.Max(1, count / SamplePages);
+                var step = Max(1, count / SamplePages);
                 for (int i = 0, taken = 0; i < count && taken < SamplePages && held < MaxSampleBytes; i += step) {
                     var bytes = Read(file, i, scratch.Release);
                     if (bytes is null) continue;
@@ -283,7 +281,7 @@ public sealed class WatermarkScanWorker(
             QuietAsync(ct, beforeWait).GetAwaiter().GetResult();
             try { return ReadAsync(file.Slice, index, ct).GetAwaiter().GetResult(); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
         }
-        var learned = new List<WatermarkStamp>();
+        List<WatermarkStamp> learned = [];
         var seeds = await Task.Run(() => WatermarkLearner.Discover(Sampled(), scratch), ct);
         scratch.Release();
         var seedGroups = new List<(List<WatermarkSeed> Seeds, int ColLeft, int ColRight)>();
@@ -293,10 +291,10 @@ public sealed class WatermarkScanWorker(
             for (var g = 0; g < seedGroups.Count; g++) {
                 var grp = seedGroups[g];
                 if (grp.Seeds[0].PageWidth != seed.PageWidth) continue;
-                // Only merge same-width seeds whose column strips overlap or sit within 64 px.
-                var unionLeft = Math.Min(grp.ColLeft, left);
-                var unionRight = Math.Max(grp.ColRight, right);
-                if (unionRight - unionLeft <= Math.Max(grp.ColRight - grp.ColLeft, right - left) + 64) {
+
+                var unionLeft = Min(grp.ColLeft, left);
+                var unionRight = Max(grp.ColRight, right);
+                if (unionRight - unionLeft <= Max(grp.ColRight - grp.ColLeft, right - left) + 64) {
                     grp.Seeds.Add(seed);
                     seedGroups[g] = (grp.Seeds, unionLeft, unionRight);
                     merged = true;
@@ -321,7 +319,7 @@ public sealed class WatermarkScanWorker(
                 }
                 var stamp = new WatermarkStamp {
                     SeriesId = seriesId, PageWidth = t.PageWidth, Template = t.Serialize(), Pages = seed.Pages,
-                    LearnedAtUtc = DateTime.UtcNow, Version = Version};
+                    LearnedAtUtc = UtcNow, Version = Version};
                 db.WatermarkStamps.Add(stamp);
                 learned.Add(stamp);
                 logger.LogInformation(
@@ -333,13 +331,13 @@ public sealed class WatermarkScanWorker(
         return learned;
     }
 
-    private async Task<List<(int Page, WatermarkPages.Hit Hit)>> FindAsync(
+    async Task<List<(int Page, WatermarkPages.Hit Hit)>> FindAsync(
         ReaderService.ChapterSlice slice, List<(int Id, WatermarkTemplate Template, WatermarkFinder Finder)> finders, CancellationToken ct) {
         var widths = finders.Select(f => f.Template.PageWidth).ToHashSet();
         var hits = new List<(int Page, WatermarkPages.Hit Hit)>();
         for (var i = 0; i < slice.Pages.Count; i++) {
             await QuietAsync(ct);
-            // Read failures throw so the file is not recorded as searched.
+
             if (await ReadAsync(slice, i, ct) is not { } bytes
                 || Raster.TryNonJxlShape(bytes) is not { Bands: 1 or 3, Width: >= 300, Height: >= 64 } shape
                 || !widths.Contains(shape.Width))
@@ -354,9 +352,9 @@ public sealed class WatermarkScanWorker(
 
     internal static List<WatermarkPages.Hit> Find(byte[] bytes, int width, List<(int Id, WatermarkTemplate Template, WatermarkFinder Finder)> finders) =>
         FindCore(bytes, width, finders, skipFormatCheck: false);
-    private static List<WatermarkPages.Hit> FindCore(
+    static List<WatermarkPages.Hit> FindCore(
         byte[] bytes, int width, List<(int Id, WatermarkTemplate Template, WatermarkFinder Finder)> finders, bool skipFormatCheck) {
-        var hits = new List<WatermarkPages.Hit>();
+        List<WatermarkPages.Hit> hits = [];
         var fitting = finders.Where(f => f.Template.PageWidth == width).ToList();
         if (fitting.Count == 0
             || DecodeColumns(bytes, fitting.Min(f => f.Finder.ColumnsRead.Left), fitting.Max(f => f.Finder.ColumnsRead.Right), skipFormatCheck) is not { } page)
@@ -369,7 +367,7 @@ public sealed class WatermarkScanWorker(
         return hits;
     }
 
-    private static (NativeRaster Columns, int X, int Width, int Height)? DecodeColumns(byte[] bytes, int left, int right, bool skipFormatCheck = false) {
+    static (NativeRaster Columns, int X, int Width, int Height)? DecodeColumns(byte[] bytes, int left, int right, bool skipFormatCheck = false) {
         try {
             if (!skipFormatCheck && !Raster.IsSupportedRasterFormat(bytes)) return null;
             var (columns, x, width, height) = Raster.DecodeColumnsNative(bytes, left, right);
@@ -391,20 +389,19 @@ public sealed class WatermarkScanWorker(
         } catch (Exception e) when (callbackError is null && e is not OperationCanceledException and not OutOfMemoryException) { return false; }
     }
 
-    // Read unmarked so scanning does not hold page conversion for the reading quiet window.
-    private async Task<byte[]?> ReadAsync(ReaderService.ChapterSlice slice, int index, CancellationToken ct) {
+    async Task<byte[]?> ReadAsync(ReaderService.ChapterSlice slice, int index, CancellationToken ct) {
         try {
             await using var source = await archives.OpenPageUnmarkedAsync(slice.ArchivePath, slice.Pages[index], ct);
             return source is null ? null : await PooledStreams.ReadAllBytesAsync(source, "watermark-page", ct);
         } catch (InvalidDataException) { return null; }
     }
 
-    private bool Busy =>
+    bool Busy =>
         archives.SinceLastServed < ReadingQuiet || buildGate is { IsIdle: false } ||
         (browsers is { Running: > 0 } && ResolveBrowserIdleMinutes() > 0) || conversion?.Working is not null ||
         upscaleQueue is { HasForegroundWork: true } or { HasBackground: true } or { IsWorking: true } ||
         creditScan?.Current.Working is not null;
-    private async Task QuietAsync(CancellationToken ct, Action? beforeWait = null) {
+    async Task QuietAsync(CancellationToken ct, Action? beforeWait = null) {
         while (true) {
             if (!_enabled) throw new ScanStoppedException();
             if (!Busy) { SetCurrent(c => c.Holding ? c with { Holding = false } : c); return; }
@@ -415,5 +412,5 @@ public sealed class WatermarkScanWorker(
         }
     }
 
-    private sealed class ScanStoppedException : Exception;
+    class ScanStoppedException : Exception;
 }

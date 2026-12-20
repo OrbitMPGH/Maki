@@ -1,10 +1,10 @@
 import { Button } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
-import type { DiscoverRail, RecommendationItem } from '../../api/hooks'
-import { sectionSource } from '../../api/shortlist'
+import type { DiscoverRail, RecommendationItem } from '@/api/hooks'
+import { sectionSource } from '@/api/shortlist'
 import { RecommendationCard, type OpenItem } from '../ui/DiscoverRail'
 import { PanelTitle } from '../ui/PanelTitle'
-import { formatNumber } from '../../format'
+import { formatNumber } from '@/format'
 import { DiscoverSeedStrip } from './DiscoverSeedStrip'
 import { themeOf } from './discoverBrowse'
 

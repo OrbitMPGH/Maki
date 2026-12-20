@@ -1,9 +1,7 @@
 import { useState } from 'react'
-import type { Meta, StoryObj } from '@storybook/react-vite'
 import { Paper } from '@mantine/core'
-import { expect, fn, waitFor } from 'storybook/test'
-import { clickBtn, clickRole, isChecked, seeRole, type Scope } from '../../../.storybook/storyHelpers'
-import { IconBook, IconCalendar } from '../../lib/icons'
+import { called, clickBtn, clickRole, expect, fn, isChecked, roleCount, roleVal, seeRole, wf, type Meta, type Scope, type StoryObj } from '@sb/storyHelpers'
+import { IconBook, IconCalendar } from '@/lib/icons'
 import {
   DrillFooter, DrillGroup, DrillMultiChoices, DrillNumberRange, DrillSearch, DrillSliderRange, DrillSwitch, DrillTriChoices,
 } from './DrillControls'
@@ -13,7 +11,7 @@ const TIERS = [{ value: 'small', label: 'Small pages', hint: 'Under 800 pixels w
 const GENRES = ['Action', 'Comedy', 'Drama', 'Fantasy', 'Horror', 'Romance'].map((g) => ({ value: g, label: g }))
 const GENRE_RE = /^(Action|Comedy|Drama|Fantasy|Horror|Romance)/
 const [onReset, onDone] = [fn(), fn()]
-const checkedAttr = (el: Element, val: 'true' | 'false') => waitFor(() => expect(el).toHaveAttribute('aria-checked', val))
+const checkedAttr = (el: Element, val: 'true' | 'false') => wf(() => expect(el).toHaveAttribute('aria-checked', val))
 const box = (c: Scope, name: string | RegExp) => c.findByRole('checkbox', { name })
 
 function Demo() {
@@ -66,19 +64,19 @@ export const IncludeAndLeaveOut: Story = {
 export const SearchNarrowsTheList: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.type(await canvas.findByRole('textbox', { name: 'Search genres' }), 'dra')
-    await waitFor(() => expect(canvas.getAllByRole('checkbox', { name: GENRE_RE })).toHaveLength(1))
+    await roleCount(canvas, 'checkbox', GENRE_RE, 1)
     await clickBtn(canvas, userEvent, 'Clear search')
-    await waitFor(() => expect(canvas.getAllByRole('checkbox', { name: GENRE_RE })).toHaveLength(6))
+    await roleCount(canvas, 'checkbox', GENRE_RE, 6)
   },
 }
 export const Ranges: Story = {
   play: async ({ canvas, userEvent }) => {
-    await waitFor(() => expect(canvas.getByRole('textbox', { name: 'Earliest year' })).toHaveValue('2010'))
+    await roleVal(canvas, 'textbox', 'Earliest year', '2010')
     await userEvent.type(await canvas.findByRole('textbox', { name: 'Latest year' }), '2024')
-    await waitFor(() => expect(canvas.getByRole('textbox', { name: 'Latest year' })).toHaveValue('2024'))
+    await roleVal(canvas, 'textbox', 'Latest year', '2024')
     const lo = await canvas.findByRole('slider', { name: 'Read from' })
     lo.focus(); await userEvent.keyboard('{ArrowRight}')
-    await waitFor(() => expect(lo).toHaveAttribute('aria-valuenow', '5'))
+    await wf(() => expect(lo).toHaveAttribute('aria-valuenow', '5'))
   },
 }
 export const SwitchAndFooter: Story = {
@@ -86,6 +84,6 @@ export const SwitchAndFooter: Story = {
     await clickRole(canvas, userEvent, 'switch', /Untagged only/); await isChecked(canvas, 'switch', /Untagged only/)
     await expect(await canvas.findByRole('status')).toHaveTextContent('128 series')
     await clickBtn(canvas, userEvent, 'Reset'); await clickBtn(canvas, userEvent, 'Done')
-    await waitFor(() => expect(onReset).toHaveBeenCalled()); await waitFor(() => expect(onDone).toHaveBeenCalled())
+    await called(onReset); await called(onDone)
   },
 }

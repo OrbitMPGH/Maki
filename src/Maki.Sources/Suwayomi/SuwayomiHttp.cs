@@ -27,10 +27,10 @@ public sealed class SuwayomiAuthHandler(SuwayomiTokenStore tokens) : DelegatingH
         return await base.SendAsync(request, ct);
     }
 
-    private static async Task<bool> IsRejectedAsync(HttpRequestMessage request, HttpResponseMessage response, CancellationToken ct) {
+    static async Task<bool> IsRejectedAsync(HttpRequestMessage request, HttpResponseMessage response, CancellationToken ct) {
         if (response.StatusCode == HttpStatusCode.Unauthorized) return true;
         if (request.Method != HttpMethod.Post || !response.IsSuccessStatusCode ||
-            !request.RequestUri!.AbsolutePath.EndsWith("/api/graphql", StringComparison.Ordinal))
+            !request.RequestUri!.AbsolutePath.EndsWith("/api/graphql", Ordinal))
             return false;
         await SuwayomiGraphQl.BufferBodyAsync(response.Content, ct);
         return SuwayomiGraphQl.IsUnauthorizedBody(await response.Content.ReadAsStringAsync(ct));
@@ -38,16 +38,16 @@ public sealed class SuwayomiAuthHandler(SuwayomiTokenStore tokens) : DelegatingH
 }
 
 public sealed class SuwayomiTokenStore(SuwayomiSettings settings, IHttpClientFactory httpClientFactory, TimeProvider? time = null) {
-    private sealed record Tokens(SuwayomiConnection For, string Access, string? Refresh);
-    private sealed record Refusal(SuwayomiConnection For, DateTimeOffset Until);
-    private static readonly TimeSpan RefusalHold = TimeSpan.FromSeconds(30);
-    private readonly TimeProvider _time = time ?? TimeProvider.System;
-    private readonly SemaphoreSlim _gate = new(1, 1);
-    private volatile Tokens? _tokens;
-    private volatile Refusal? _refused;
-    private const string LoginQuery =
+    record Tokens(SuwayomiConnection For, string Access, string? Refresh);
+    record Refusal(SuwayomiConnection For, DateTimeOffset Until);
+    static readonly TimeSpan RefusalHold = Secs(30);
+    readonly TimeProvider _time = time ?? TimeProvider.System;
+    readonly SemaphoreSlim _gate = new(1, 1);
+    volatile Tokens? _tokens;
+    volatile Refusal? _refused;
+    const string LoginQuery =
         "mutation Login($username: String!, $password: String!) { login(input: {username: $username, password: $password}) { accessToken refreshToken } }";
-    private const string RefreshQuery =
+    const string RefreshQuery =
         "mutation RefreshToken($refreshToken: String!) { refreshToken(input: {refreshToken: $refreshToken}) { accessToken } }";
     public async Task<AuthenticationHeaderValue?> CurrentAsync(CancellationToken ct = default) {
         var connection = await settings.GetAsync(ct) ?? throw new InvalidOperationException("Suwayomi is not configured");
@@ -82,29 +82,29 @@ public sealed class SuwayomiTokenStore(SuwayomiSettings settings, IHttpClientFac
     }
 
     public void Clear() { _tokens = null; _refused = null; }
-    private async Task<Tokens> LoginAsync(SuwayomiConnection connection, CancellationToken ct) {
+    async Task<Tokens> LoginAsync(SuwayomiConnection connection, CancellationToken ct) {
         if (_refused is { } refused && refused.For == connection && _time.GetUtcNow() < refused.Until) throw Refused();
         JsonElement data;
         try {
             data = await PostAsync(connection, "Login", LoginQuery,
                 new { username = connection.Username ?? "", password = connection.Password ?? "" }, ct);
         } catch (SuwayomiGraphQlException ex) when (!ex.IsUndefinedField("login")) { throw Refuse(connection); } catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.Unauthorized) { throw Refuse(connection); }
-        var login = JsonRead.Obj(data, "login");
-        var access = login is { } l ? JsonRead.Str(l, "accessToken") : null;
-        if (string.IsNullOrEmpty(access)) throw Refuse(connection);
+        var login = data.Obj("login");
+        var access = login is { } l ? l.Str("accessToken") : null;
+        if (Empty(access)) throw Refuse(connection);
         _refused = null;
         return new Tokens(connection, access, JsonRead.Str(login!.Value, "refreshToken"));
     }
 
-    private HttpRequestException Refuse(SuwayomiConnection connection) {
+    HttpRequestException Refuse(SuwayomiConnection connection) {
         _refused = new Refusal(connection, _time.GetUtcNow() + RefusalHold);
         return Refused();
     }
 
-    private static HttpRequestException Refused() =>
+    static HttpRequestException Refused() =>
         new("Suwayomi refused the username or password", null, HttpStatusCode.Unauthorized);
-    private Task<JsonElement> PostAsync(SuwayomiConnection connection, string operation, string query, object variables, CancellationToken ct) =>
+    Task<JsonElement> PostAsync(SuwayomiConnection connection, string operation, string query, object variables, CancellationToken ct) =>
         SuwayomiGraphQl.PostAsync(httpClientFactory.CreateClient(SuwayomiClient.HttpClientName),
             connection.GraphQlUri, operation, query, variables, ct, skipAuth: true);
-    private static AuthenticationHeaderValue Bearer(string token) => new("Bearer", token);
+    static AuthenticationHeaderValue Bearer(string token) => new("Bearer", token);
 }

@@ -12,7 +12,7 @@ public class AccountSecurityAlerts(InboxService inbox, TimeProvider clock) {
     public const string PermissionsChanged = "inbox.account.permissionsChanged";
     public const string FolderAccessChanged = "inbox.account.folderAccessChanged";
     public Task RaiseAsync(int userId, string key, string? name = null, CancellationToken ct = default, IReadOnlyList<PushDevice>? devices = null) {
-        var when = clock.GetUtcNow().UtcDateTime.ToString("yyyy-MM-dd HH:mm 'UTC'", CultureInfo.InvariantCulture);
+        var when = clock.GetUtcNow().UtcDateTime.ToString("yyyy-MM-dd HH:mm 'UTC'", Inv);
         var args = name is null ? InboxMessage.Args(new { when }) : InboxMessage.Args(new { when, name });
         return inbox.RaiseAsync(
             InboxEventType.AccountSecurity, new InboxMessage(key, args, NotificationLevel.Warning, Url: "/settings"),

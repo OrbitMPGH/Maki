@@ -1,4 +1,5 @@
-import '../../styles/discover-weekly.css'
+import { DefBtn, XsBtn } from '@/components/ui/Text'
+import '@/styles/discover-weekly.css'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent } from 'react'
 import { Button, Menu } from '@mantine/core'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
@@ -7,17 +8,17 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
   IconArrowBackUp, IconBook, IconBookmarkFilled, IconCalendar, IconCheck, IconChevronDown, IconChevronLeft, IconChevronRight, IconClock,
   IconIntersect, IconPlus, IconStarFilled,
-} from '../../lib/icons'
-import { useDiscoverWeekly, useDiscoverWeeklyHistory, type WeeklyIssue, type WeeklyPick, type WeeklyReason } from '../../api/discoverWeekly'
-import type { RecommendationItem } from '../../api/hooks'
-import { useShortlistIds, type ShortlistSource } from '../../api/shortlist'
-import { useAuth } from '../../auth/AuthProvider'
-import { useCoverColour } from '../../lib/coverTint'
-import { heroCoverUrl, smallCoverUrl } from '../../lib/coverSrcSet'
-import { thumbHashStyle } from '../../lib/thumbhash'
-import { cleanSynopsis } from '../../lib/synopsis'
-import { formatDay, formatFixedDecimal, formatWeekRange, parseDay, weekdayName } from '../../format'
-import { useLabel } from '../../i18n-context'
+} from '@/lib/icons'
+import { useDiscoverWeekly, useDiscoverWeeklyHistory, type WeeklyIssue, type WeeklyPick, type WeeklyReason } from '@/api/discoverWeekly'
+import type { RecommendationItem } from '@/api/hooks'
+import { useShortlistIds, type ShortlistSource } from '@/api/shortlist'
+import { useAuth } from '@/auth/AuthProvider'
+import { useCoverColour } from '@/lib/coverTint'
+import { heroCoverUrl, smallCoverUrl } from '@/lib/coverSrcSet'
+import { thumbHashStyle } from '@/lib/thumbhash'
+import { cleanSynopsis } from '@/lib/synopsis'
+import { formatDay, formatFixedDecimal, formatWeekRange, parseDay, weekdayName } from '@/format'
+import { useLabel } from '@/i18n-context'
 import { TYPE_LABELS } from '../CatalogueFilters'
 import { HeroChips } from '../series/HeroChips'
 import { ListError } from '../ui/ListState'
@@ -97,18 +98,17 @@ function WeeklyHeading({ issue, onWeek, shortlisted }:  { issue: WeeklyIssue | u
       {issue && (
         <div className="section-header-end weekly-heading-end">
           {archived && (
-            <Button size="xs" variant="default" className="weekly-now" leftSection={<IconArrowBackUp size={16} />} onClick={() => onWeek(null)}><Trans>Back to this week</Trans></Button>
+            <XsBtn className="weekly-now" leftSection={<IconArrowBackUp />} onClick={() => onWeek(null)}><Trans>Back to this week</Trans></XsBtn>
           )}
           <span className="weekly-step" role="group" aria-label={t`Change week`}>
-            <Button size="xs" variant="default" aria-label={t`Earlier week`} disabled={!issue.earlierWeek} onClick={() => issue.earlierWeek && onWeek(issue.earlierWeek)}>
-              <IconChevronLeft size={16} />
-            </Button>
-            <Button
-              size="xs" variant="default" aria-label={t`Later week`} disabled={!issue.laterWeek}
+            <XsBtn aria-label={t`Earlier week`} disabled={!issue.earlierWeek} onClick={() => issue.earlierWeek && onWeek(issue.earlierWeek)}>
+              <IconChevronLeft />
+            </XsBtn>
+            <XsBtn aria-label={t`Later week`} disabled={!issue.laterWeek}
               onClick={() => issue.laterWeek && onWeek(issue.laterWeek === issue.currentWeek ? null : issue.laterWeek)}
             >
-              <IconChevronRight size={16} />
-            </Button>
+              <IconChevronRight />
+            </XsBtn>
           </span>
           <WeekMenu issue={issue} onWeek={onWeek} shortlisted={shortlisted} />
         </div>
@@ -174,7 +174,7 @@ function WeeklyEmpty({ issue }: { issue: WeeklyIssue }) {
             <p><Trans>Discover Weekly chooses from series you read or rate. Read or rate a few and picks arrive with the next week.</Trans></p>
             <div className="weekly-empty-actions">
               <Button onClick={() => navigate('/discover/taste')}><Trans>Rate series</Trans></Button>
-              <Button variant="default" onClick={() => navigate('/add')}><Trans>Browse the catalogue</Trans></Button>
+              <DefBtn onClick={() => navigate('/add')}><Trans>Browse the catalogue</Trans></DefBtn>
             </div>
           </>
         ) : issue.state === 'CatalogueUnavailable' ? (
@@ -190,7 +190,7 @@ function WeeklyEmpty({ issue }: { issue: WeeklyIssue }) {
                 <Trans>Everything that fit was already in your library, on your shortlist or picked before. Exploring more titles gives next week more to choose from.</Trans>
               )}
             </p>
-            <div className="weekly-empty-actions"><Button variant="default" onClick={() => navigate('/add')}><Trans>Browse the catalogue</Trans></Button></div>
+            <div className="weekly-empty-actions"><DefBtn onClick={() => navigate('/add')}><Trans>Browse the catalogue</Trans></DefBtn></div>
           </>
         )}
       </div>
@@ -230,7 +230,7 @@ function PickInfo({ pick, ownedId, source, onDetails }:  { pick: WeeklyPick; own
   const chapters = item.totalChapters
   return (
     <div className="weekly-info">
-      <div className="weekly-why"><IconIntersect size={16} aria-hidden /><span>{reasonText(pick.reason)}</span></div>
+      <div className="weekly-why"><IconIntersect aria-hidden /><span>{reasonText(pick.reason)}</span></div>
       <h3 className="weekly-title">{item.title}</h3>
       <div className="weekly-pills">
         {ownedId != null && (<span className="series-hero-status" style={{ color: 'var(--ok)', background: 'var(--ok-soft)' }}><IconCheck size={13} /><Trans>In library</Trans></span>)}
@@ -249,12 +249,12 @@ function PickInfo({ pick, ownedId, source, onDetails }:  { pick: WeeklyPick; own
       {pick.genres.length > 0 && (<div className="weekly-chips">{pick.genres.slice(0, 4).map((g) => (<TagChip key={g} size="sm">{g}</TagChip>))}</div>)}
       <div className="weekly-actions">
         {ownedId != null ? (
-          <Button className="weekly-primary" leftSection={<IconBook size={16} />} onClick={() => navigate(`/series/${ownedId}`)} aria-label={t`Open series: ${item.title}`}>
+          <Button className="weekly-primary" leftSection={<IconBook />} onClick={() => navigate(`/series/${ownedId}`)} aria-label={t`Open series: ${item.title}`}>
             <Trans>Open series</Trans>
           </Button>
         ) : (
           <Button
-            className="weekly-primary" leftSection={<IconPlus size={16} />} onClick={onDetails}
+            className="weekly-primary" leftSection={<IconPlus />} onClick={onDetails}
             aria-label={can('AddSeries') ? t`Add to library: ${item.title}` : t`Request: ${item.title}`}
           >
             {can('AddSeries') ? <Trans>Add to library</Trans> : <Trans>Request</Trans>}

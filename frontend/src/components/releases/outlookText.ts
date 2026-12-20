@@ -1,6 +1,6 @@
 import { msg } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
-import type { ConfidenceLevel, RefreshTier } from '../../api/releases'
+import type { ConfidenceLevel, RefreshTier } from '@/api/releases'
 
 export const REFRESH_TIER_TEXT: Record<RefreshTier, MessageDescriptor> = {
   Fixed: msg`Checked every 30 minutes.`, Unknown: msg`Checked every 6 hours until it has some release history.`,

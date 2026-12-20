@@ -12,10 +12,10 @@ public class ChapterFold {
 }
 
 public sealed record ChapterFoldPart(string SourceChapterId, decimal Number, string? NumberRaw, int Pages) {
-    private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web);
+    static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web);
     public static string Format(IEnumerable<ChapterFoldPart> parts) => JsonSerializer.Serialize(parts.ToList(), Options);
     public static IReadOnlyList<ChapterFoldPart> Parse(string? json) {
-        if (string.IsNullOrWhiteSpace(json)) return [];
+        if (Blank(json)) return [];
         try { return JsonSerializer.Deserialize<List<ChapterFoldPart>>(json, Options) ?? []; } catch (JsonException) { return []; }
     }
 }

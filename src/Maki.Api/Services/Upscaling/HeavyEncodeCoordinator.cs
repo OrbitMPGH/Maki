@@ -1,21 +1,20 @@
 namespace Maki.Api.Services.Upscaling;
 
-// Coordinates encoderSlot -> (ImageWorkGate + heavyGate without circular hold), sharing the page's monitor.
 internal sealed class HeavyEncodeCoordinator(
     object pageLock, SemaphoreSlim encoderSlot, SemaphoreSlim? heavyGate, HeavyEncodeTracker? tracker,
     Func<int, CancellationToken, Task<IDisposable>> holdGate, int gateWeight, CancellationTokenSource stop) {
-    // Encoder thread only.
-    private IDisposable? _gate;
-    private bool _holdsSlot;
-    // Guarded by pageLock.
-    private bool _queued;
-    private bool _blockedOnExternal;
-    private bool _useHeavyGate;
-    private bool _tilesDone;
-    private bool _ended;
-    private bool _closed;
-    private IDisposable? _heavyLease;
-    private IDisposable? _trackerLease;
+
+    IDisposable? _gate;
+    bool _holdsSlot;
+
+    bool _queued;
+    bool _blockedOnExternal;
+    bool _useHeavyGate;
+    bool _tilesDone;
+    bool _ended;
+    bool _closed;
+    IDisposable? _heavyLease;
+    IDisposable? _trackerLease;
     public bool QueuedLocked => _queued;
     public bool EndedLocked => _ended || _closed;
     public void UseHeavyGateLocked(bool useHeavyGate) => _useHeavyGate = useHeavyGate && heavyGate is not null;
@@ -67,7 +66,7 @@ internal sealed class HeavyEncodeCoordinator(
         return true;
     }
 
-    private void AcquireSlotGateAndHeavy() {
+    void AcquireSlotGateAndHeavy() {
         if (!_holdsSlot) {
             if (!encoderSlot.Wait(0)) {
                 BeginExternalWait();
@@ -100,16 +99,16 @@ internal sealed class HeavyEncodeCoordinator(
         }
     }
 
-    private void BeginExternalWait() {
+    void BeginExternalWait() {
         lock (pageLock) { _queued = true; _blockedOnExternal = true; Monitor.PulseAll(pageLock); }
     }
 
-    private void EndExternalWait() {
+    void EndExternalWait() {
         lock (pageLock) { _queued = false; _blockedOnExternal = false; }
     }
 
-    private bool NeedsHeavyLease() { lock (pageLock) return _useHeavyGate && _tilesDone && _heavyLease is null; }
-    private void SetHeavyLease(IDisposable lease) {
+    bool NeedsHeavyLease() { lock (pageLock) return _useHeavyGate && _tilesDone && _heavyLease is null; }
+    void SetHeavyLease(IDisposable lease) {
         var disposeUnused = false;
         lock (pageLock)
             if (_ended || _closed || _heavyLease is not null) disposeUnused = true;
@@ -117,7 +116,7 @@ internal sealed class HeavyEncodeCoordinator(
         if (disposeUnused) lease.Dispose();
     }
 
-    private void ReleaseHeavyLease(bool markEnded) {
+    void ReleaseHeavyLease(bool markEnded) {
         IDisposable? heavy, trackerLease;
         lock (pageLock) {
             if (markEnded) _ended = true;
@@ -130,14 +129,14 @@ internal sealed class HeavyEncodeCoordinator(
 }
 
 internal sealed class SemaphoreLease(SemaphoreSlim gate) : IDisposable {
-    private int _released;
+    int _released;
     public void Dispose() { if (Interlocked.Exchange(ref _released, 1) == 0) gate.Release(); }
 }
 
 internal sealed class HeavyEncodeTracker {
-    private readonly Lock _lock = new();
-    private readonly List<Action> _waiters = [];
-    private int _active;
+    readonly Lock _lock = new();
+    readonly List<Action> _waiters = [];
+    int _active;
     public bool IsActive => Volatile.Read(ref _active) > 0;
     public IDisposable Enter() {
         lock (_lock) _active++;
@@ -152,19 +151,19 @@ internal sealed class HeavyEncodeTracker {
         return new OnceLease(() => { lock (_lock) _waiters.Remove(onIdle); });
     }
 
-    private void Exit() {
+    void Exit() {
         Action[]? callbacks = null;
         lock (_lock)
             if (--_active == 0 && _waiters.Count > 0) { callbacks = [.. _waiters]; _waiters.Clear(); }
         if (callbacks is not null) foreach (var callback in callbacks) callback();
     }
 
-    private sealed class OnceLease(Action onDispose) : IDisposable {
-        private int _disposed;
+    class OnceLease(Action onDispose) : IDisposable {
+        int _disposed;
         public void Dispose() { if (Interlocked.Exchange(ref _disposed, 1) == 0) onDispose(); }
     }
 
-    private sealed class Noop : IDisposable {
+    class Noop : IDisposable {
         public static readonly Noop Instance = new();
         public void Dispose() { }
     }

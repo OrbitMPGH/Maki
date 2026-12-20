@@ -13,30 +13,29 @@ public sealed record ParsedReleaseTitle(
 }
 
 public static partial class ReleaseTitleParser {
-    [GeneratedRegex(@"\s*\|\s*|\s+/\s+|\s+aka\s+", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\s*\|\s*|\s+/\s+|\s+aka\s+", IgnoreCase)]
     private static partial Regex TitleSeparators();
-    // A number or range with no marker. Only a span when it follows "+" or a volume span; the
-    // lookarounds keep it off the digits of a resolution ("1920x1080") or a longer word.
+
     [GeneratedRegex(@"(?<![\w.])([0-9]+(?:\.[0-9]+)?)(?:-([0-9]+(?:\.[0-9]+)?))?(?![\w.])")]
     private static partial Regex BareNumber();
     [GeneratedRegex(@"^(?:19|20)[0-9]{2}$")]
     private static partial Regex YearLike();
     [GeneratedRegex(@"\s+")]
     private static partial Regex Whitespace();
-    private static readonly char[] EdgePunctuation =
+    static readonly char[] EdgePunctuation =
         [' ', '-', (char)0x2013, (char)0x2014, '_', '.', ',', ':', ';', '+', '~', '|', '/', '「', '」', '『', '』', '、', '。'];
-    private enum TokenKind { Volume, Chapter }
-    private sealed record Token(int Start, int End, TokenKind Kind, NumberRange Range);
+    enum TokenKind { Volume, Chapter }
+    record Token(int Start, int End, TokenKind Kind, NumberRange Range);
     public static ParsedReleaseTitle Parse(string title, NameParsingProfile? profile = null) {
-        if (string.IsNullOrWhiteSpace(title)) return new ParsedReleaseTitle([], new ReleaseSpan(null, []), [], false, null, null);
+        if (Blank(title)) return new ParsedReleaseTitle([], new ReleaseSpan(null, []), [], false, null, null);
         profile ??= NameParsingProfile.Current;
         title = ReleaseNameParser.Normalize(title);
         var scene = ReleaseNameParser.IsSceneStyle(title);
         var tags = ReleaseNameParser.ExtractTags(title);
         var remainder = ReleaseNameParser.TagGroups().Replace(title, " ").Replace('_', ' ');
-        var candidates = new List<string>();
-        var volumes = new List<NumberRange>();
-        var chapters = new List<NumberRange>();
+        List<string> candidates = [];
+        List<NumberRange> volumes = [];
+        List<NumberRange> chapters = [];
         var halves = TitleSeparators().Split(remainder);
         decimal? trailingNumber = null;
         string? withoutTrailing = null;
@@ -44,15 +43,14 @@ public static partial class ReleaseTitleParser {
             var half = halves[i];
             var tokens = SpanTokens(half, profile);
             if (i == halves.Length - 1 && TrailingBareNumber(half, tokens) is { } trailing) {
-                // A trailing range is a chapter span only when the title names no other span: after
-                // "v01-10", "Extras 1-3" counts something else.
+
                 if (trailing.Groups[2].Success) {
                     if (tokens.Count == 0 && volumes.Count == 0 && chapters.Count == 0 && TrailingRange(trailing) is { } range)
                         tokens.Add(new Token(trailing.Index, trailing.Index + trailing.Length, TokenKind.Chapter, range));
                 } else if (tokens.Count == 0 && IsChapterLike(trailing.Groups[1].Value)) {
                     var stripped = Clean(half[..trailing.Index] + " " + half[(trailing.Index + trailing.Length)..]);
                     if (stripped.Length > 0) {
-                        trailingNumber = decimal.Parse(trailing.Groups[1].Value, CultureInfo.InvariantCulture);
+                        trailingNumber = decimal.Parse(trailing.Groups[1].Value, Inv);
                         withoutTrailing = stripped;
                     }
                 }
@@ -60,13 +58,12 @@ public static partial class ReleaseTitleParser {
             volumes.AddRange(tokens.Where(t => t.Kind == TokenKind.Volume).Select(t => t.Range));
             chapters.AddRange(tokens.Where(t => t.Kind == TokenKind.Chapter).Select(t => t.Range));
             var candidate = Clean(RemoveTokens(half, tokens));
-            if (candidate.Length > 0 && !candidates.Contains(candidate, StringComparer.OrdinalIgnoreCase))
+            if (candidate.Length > 0 && !candidates.Contains(candidate, OrdIgnoreCase))
                 candidates.Add(candidate);
-            // A scene name carries the author, language and group after the volume, and they drag the
-            // whole candidate under the match threshold. The title is what comes before the volume.
+
             if (scene && tokens.Count > 0) {
                 var leading = Clean(half[..tokens[0].Start].Replace('.', ' '));
-                if (leading.Length > 0 && !candidates.Contains(leading, StringComparer.OrdinalIgnoreCase))
+                if (leading.Length > 0 && !candidates.Contains(leading, OrdIgnoreCase))
                     candidates.Add(leading);
             }
         }
@@ -79,7 +76,7 @@ public static partial class ReleaseTitleParser {
         return new ParsedReleaseTitle(candidates, span, tags, ReleaseTags.IsDigital(tags), ReleaseTags.Group(tags), ReleaseTags.Year(tags)) { TrailingNumber = trailingNumber, TitleWithoutTrailingNumber = withoutTrailing };
     }
 
-    private static Match? TrailingBareNumber(string half, List<Token> tokens) {
+    static Match? TrailingBareNumber(string half, List<Token> tokens) {
         var last = BareNumber().Matches(half).LastOrDefault();
         if (last is null) return null;
         var start = last.Index;
@@ -91,7 +88,7 @@ public static partial class ReleaseTitleParser {
         return last;
     }
 
-    private static NumberRange? TrailingRange(Match bare) {
+    static NumberRange? TrailingRange(Match bare) {
         var first = bare.Groups[1].Value;
         var last = bare.Groups[2].Value;
         if (YearLike().IsMatch(first) || YearLike().IsMatch(last)) return null;
@@ -99,8 +96,8 @@ public static partial class ReleaseTitleParser {
         return end >= start ? new NumberRange(start, end) : null;
     }
 
-    private static bool IsChapterLike(string number) => number.Split('.')[0].Length <= 4 && !YearLike().IsMatch(number);
-    private static List<Token> SpanTokens(string half, NameParsingProfile profile) {
+    static bool IsChapterLike(string number) => number.Split('.')[0].Length <= 4 && !YearLike().IsMatch(number);
+    static List<Token> SpanTokens(string half, NameParsingProfile profile) {
         var marked = profile.VolumeMatches(half)
             .Select(
         m => ReleaseNameParser.VolumeRange(m) is var (start, end) ? new Token(m.Index, m.Index + m.Length, TokenKind.Volume, new NumberRange(start, end is { } e && e > start ? e : start)) : null)
@@ -108,7 +105,7 @@ public static partial class ReleaseTitleParser {
             m => ReleaseNameParser.ChapterRange(m) is var (start, end) ? new Token(m.Index, m.Index + m.Length, TokenKind.Chapter, new NumberRange(start, end ?? start)) : null))
             .OfType<Token>()
             .OrderBy(t => t.Start);
-        var tokens = new List<Token>();
+        List<Token> tokens = [];
         foreach (var token in marked)
             if (tokens.Count == 0 || token.Start >= tokens[^1].End) tokens.Add(token);
         foreach (Match bare in BareNumber().Matches(half)) {
@@ -127,10 +124,10 @@ public static partial class ReleaseTitleParser {
         return tokens;
     }
 
-    private static bool IsYear(Match bare) =>
+    static bool IsYear(Match bare) =>
         YearLike().IsMatch(bare.Groups[1].Value) &&
         (!bare.Groups[2].Success || YearLike().IsMatch(bare.Groups[2].Value));
-    private static string RemoveTokens(string half, List<Token> tokens) {
+    static string RemoveTokens(string half, List<Token> tokens) {
         if (tokens.Count == 0) return half;
         var chars = half.ToCharArray();
         for (var i = 0; i < tokens.Count; i++) {
@@ -141,5 +138,5 @@ public static partial class ReleaseTitleParser {
         return new string(chars);
     }
 
-    private static string Clean(string text) => Whitespace().Replace(text, " ").Trim(EdgePunctuation);
+    static string Clean(string text) => Whitespace().Replace(text, " ").Trim(EdgePunctuation);
 }

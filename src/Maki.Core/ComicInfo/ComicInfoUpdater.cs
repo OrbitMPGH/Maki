@@ -1,8 +1,8 @@
 namespace Maki.Core.ComicInfo;
 
 public static class ComicInfoUpdater {
-    private const long MaxComicInfoBytes = 1024 * 1024;
-    private static readonly HashSet<string> ImageExtensions = new(StringComparer.OrdinalIgnoreCase) { ".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif", ".bmp", ".jxl" };
+    const long MaxComicInfoBytes = 1024 * 1024;
+    static readonly HashSet<string> ImageExtensions = new(OrdIgnoreCase) { ".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif", ".bmp", ".jxl" };
     public static bool UpdateFile(
         string cbzPath, Series series, ParsedReleaseFile parsed, Chapter? chapter, string? group = null,
         IEnumerable<string>? userTags = null, ComicInfoProvenance? provenance = null,
@@ -33,7 +33,7 @@ public static class ComicInfoUpdater {
         return true;
     }
 
-    private static void Standardize(
+    static void Standardize(
         ComicInfo info, Series series, ParsedReleaseFile parsed, Chapter? chapter, int pageCount, string? group,
         IEnumerable<string>? userTags, ComicInfoProvenance? provenance,
         string? chapterTitleFormat, bool replaceChapterTitle, string? releaseName, string cbzPath) {
@@ -49,43 +49,43 @@ public static class ComicInfoUpdater {
         info.Web = SeriesWebLinks.Joined(series) ?? info.Web;
         info.AgeRating = ComicInfoBuilder.AgeRatingFor(series.ContentRating) ?? info.AgeRating;
         info.Manga = ComicInfoBuilder.MangaFor(series.Type)
-            ?? (string.IsNullOrWhiteSpace(info.Manga) ? ComicInfoBuilder.DefaultManga : info.Manga);
+            ?? (Blank(info.Manga) ? ComicInfoBuilder.DefaultManga : info.Manga);
         var number = chapter?.Number ?? parsed.Number;
-        if (number is decimal n) info.Number = n.ToString("0.###", CultureInfo.InvariantCulture);
+        if (number is decimal n) info.Number = n.ToString("0.###", Inv);
         var volume = chapter?.Volume ?? parsed.Volume;
-        if (volume is int v) info.VolumeSerialized = v.ToString(CultureInfo.InvariantCulture);
+        if (volume is int v) info.VolumeSerialized = v.ToString(Inv);
         info.CountSerialized = ComicInfoBuilder.CountFor(series, info.Number, info.VolumeSerialized);
         if (chapter is not null) {
-            var editedMatch = string.Equals(info.Title?.Trim(), chapter.Title?.Trim(), StringComparison.Ordinal) ? chapter.EditedAt : null;
+            var editedMatch = string.Equals(info.Title?.Trim(), chapter.Title?.Trim(), Ordinal) ? chapter.EditedAt : null;
             var existingIsJunk = ChapterTitles.IsJunk(chapter.Number, chapter.IsOneShot, info.Title, editedAt: editedMatch, group, releaseName, cbzPath);
-            if (replaceChapterTitle || string.IsNullOrWhiteSpace(info.Title) || existingIsJunk)
+            if (replaceChapterTitle || Blank(info.Title) || existingIsJunk)
                 info.Title = ChapterDisplayTitle.ForComicInfo(
                     chapterTitleFormat, series, chapter, group, releaseName, cbzPath,
                     fallbackNumber: parsed.Number, fallbackVolume: parsed.Volume);
-        } else if (string.IsNullOrWhiteSpace(info.Title) || ChapterTitles.IsCorroboratedBracketTag(info.Title, group, releaseName, cbzPath))
+        } else if (Blank(info.Title) || ChapterTitles.IsCorroboratedBracketTag(info.Title, group, releaseName, cbzPath))
             info.Title = number is decimal num
                 ? $"Chapter {num.ToString("0.###", CultureInfo.InvariantCulture)}"
                 : parsed.Volume is int vol ? $"Volume {vol}" : null;
         if (chapter?.ReleaseDate is DateTime released) {
-            info.Year = released.Year.ToString(CultureInfo.InvariantCulture);
-            info.Month = released.Month.ToString(CultureInfo.InvariantCulture);
-            info.Day = released.Day.ToString(CultureInfo.InvariantCulture);
+            info.Year = released.Year.ToString(Inv);
+            info.Month = released.Month.ToString(Inv);
+            info.Day = released.Day.ToString(Inv);
         }
         var scanInfo = ComicInfoBuilder.ScanInformationFor(group);
         info.ScanInformation = scanInfo ?? info.ScanInformation;
         info.Translator = scanInfo ?? info.Translator;
         if (ComicInfoPages.NotesFor(provenance) is { } notes
-            && (!string.IsNullOrWhiteSpace(provenance?.Source) || string.IsNullOrWhiteSpace(info.Notes)))
+            && (!Blank(provenance?.Source) || Blank(info.Notes)))
             info.Notes = notes;
         info.LanguageISO = chapter?.Language ?? info.LanguageISO;
-        info.PageCount = pageCount > 0 ? pageCount.ToString(CultureInfo.InvariantCulture) : info.PageCount;
+        info.PageCount = pageCount > 0 ? pageCount.ToString(Inv) : info.PageCount;
     }
 
-    private static ZipArchiveEntry? FindComicInfoEntry(ZipArchive archive) =>
-        archive.Entries.Where(e => string.Equals(e.Name, "ComicInfo.xml", StringComparison.OrdinalIgnoreCase))
-            .OrderBy(e => e.FullName.Length) // prefer root entry over nested copies
+    static ZipArchiveEntry? FindComicInfoEntry(ZipArchive archive) =>
+        archive.Entries.Where(e => EqI(e.Name, "ComicInfo.xml"))
+            .OrderBy(e => e.FullName.Length)
             .FirstOrDefault();
-    private static void RewriteArchive(string cbzPath, string comicInfoXml) {
+    static void RewriteArchive(string cbzPath, string comicInfoXml) {
         var partialPath = cbzPath + ".partial";
         try {
             using (var source = ZipFile.OpenRead(cbzPath))
@@ -93,7 +93,7 @@ public static class ComicInfoUpdater {
                 var comicInfo = target.CreateEntry("ComicInfo.xml", CompressionLevel.Optimal);
                 using (var writer = new StreamWriter(comicInfo.Open())) writer.Write(comicInfoXml);
                 foreach (var entry in source.Entries) {
-                    if (entry.Name.Length == 0 || string.Equals(entry.Name, "ComicInfo.xml", StringComparison.OrdinalIgnoreCase))
+                    if (entry.Name.Length == 0 || EqI(entry.Name, "ComicInfo.xml"))
                         continue;
                     if (entry.Length > CbzReader.MaxEntryBytes)
                         throw new InvalidDataException($"Zip entry '{entry.FullName}' exceeds the {CbzReader.MaxEntryBytes} byte limit.");
@@ -115,6 +115,6 @@ public static class ComicInfoUpdater {
         }
     }
 
-    private static bool XmlEquals(string a, string b) => string.Equals(Normalize(a), Normalize(b), StringComparison.Ordinal);
-    private static string Normalize(string xml) => xml.Replace("\r\n", "\n").TrimStart('\uFEFF').Trim();
+    static bool XmlEquals(string a, string b) => string.Equals(Normalize(a), Normalize(b), Ordinal);
+    static string Normalize(string xml) => xml.Replace("\r\n", "\n").TrimStart('\uFEFF').Trim();
 }

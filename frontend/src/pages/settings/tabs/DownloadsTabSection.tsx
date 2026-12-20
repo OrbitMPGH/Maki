@@ -1,4 +1,4 @@
-import { QualityFormatsSection, UpgradeProfilesSection } from '../../../components/settings/UpgradeProfilesSection'
+import { QualityFormatsSection, UpgradeProfilesSection } from '@/components/settings/UpgradeProfilesSection'
 import {
   DownloadClientCard, DownloadQueueSection, FlareSolverrCard, IndexerSection, ReadFileCleanupSection, SourceLanguageSection,
   SourcePrioritySection, SourceProxyCard, UpgradeScanSection, VolumeReleasesSection,

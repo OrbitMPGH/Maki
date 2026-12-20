@@ -2,16 +2,15 @@ using ArchiveEntry = Maki.Core.Import.SevenZipExtractor.ArchiveEntry;
 
 namespace Maki.Core.Import;
 
-// Validates archive entry names before native 7-Zip extraction and verifies staged files stay inside stagingDir.
 internal static class SevenZipPathValidator {
     internal const char Backslash = '\\';
-    private const int MaxWindowsPathLength = 240;
-    private const int MaxSegmentUtf8Bytes = 255;
-    private static readonly HashSet<string> WindowsReservedNames = new(StringComparer.OrdinalIgnoreCase) {
+    const int MaxWindowsPathLength = 240;
+    const int MaxSegmentUtf8Bytes = 255;
+    static readonly HashSet<string> WindowsReservedNames = new(OrdIgnoreCase) {
         "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9", "LPT1", "LPT2",
         "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9"};
-    private static bool IsCaseInsensitiveOs => OperatingSystem.IsWindows() || OperatingSystem.IsMacOS();
-    // Reject native extraction if ANY entry is a link/special file or uses traversal; fall back to SharpCompress.
+    static bool IsCaseInsensitiveOs => OperatingSystem.IsWindows() || OperatingSystem.IsMacOS();
+
     internal static bool AreAllArchiveEntriesSafeForNativeExtract(IReadOnlyList<ArchiveEntry> entries) {
         foreach (var entry in entries) {
             if (entry.IsLinkOrSpecial) return false;
@@ -21,7 +20,7 @@ internal static class SevenZipPathValidator {
     }
 
     internal static bool IsRelativePathSafe(string normalizedPath) {
-        if (string.IsNullOrEmpty(normalizedPath) || normalizedPath.IndexOf('\0') >= 0 ||
+        if (Empty(normalizedPath) || normalizedPath.IndexOf('\0') >= 0 ||
             normalizedPath[0] is '/' or Backslash || (normalizedPath.Length >= 2 && normalizedPath[1] == ':'))
             return false;
         foreach (var segment in normalizedPath.Split('/'))
@@ -29,22 +28,21 @@ internal static class SevenZipPathValidator {
         return true;
     }
 
-    // Ensures every selected entry round-trips cleanly through 7-Zip's listfile parser and host filesystem.
     internal static bool TryValidateSelectedPaths(
         IReadOnlyList<ArchiveEntry> selected, string stagingDir, out string[] relativeOsPaths, bool? isWindowsOverride = null,
         bool? isCaseInsensitiveOverride = null) {
         var isWindows = isWindowsOverride ?? OperatingSystem.IsWindows();
         var caseInsensitive = isCaseInsensitiveOverride ?? IsCaseInsensitiveOs;
-        var comparison = caseInsensitive ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        var comparison = caseInsensitive ? OrdinalIgnoreCase : Ordinal;
         relativeOsPaths = new string[selected.Count];
-        var seen = new HashSet<string>(caseInsensitive ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+        var seen = new HashSet<string>(caseInsensitive ? OrdIgnoreCase : Ord);
         var stagingFull = EnsureTrailingSeparator(Path.GetFullPath(stagingDir));
         for (var i = 0; i < selected.Count; i++) {
             var entry = selected[i];
             var raw = entry.RawPath;
             var normalized = entry.NormalizedPath;
             if (!IsRelativePathSafe(normalized)) return false;
-            // 7-Zip's listfile parser trims edge whitespace and interprets double quotes.
+
             if (char.IsWhiteSpace(raw[0]) || char.IsWhiteSpace(raw[^1]) || raw.Contains('"')) return false;
             foreach (var ch in raw)
                 if (ch < 0x20 || ch == 0x7F || ch == '\uFFFD') return false;
@@ -62,7 +60,7 @@ internal static class SevenZipPathValidator {
         return true;
     }
 
-    private static bool IsSafeWindowsSegment(string segment) {
+    static bool IsSafeWindowsSegment(string segment) {
         if (segment.Length == 0 || segment[^1] is '.' or ' ') return false;
         foreach (var ch in segment)
             if (ch is '<' or '>' or ':' or '"' or '|' or '?' or '*' or '\\' or '/' || ch < 0x20) return false;
@@ -72,7 +70,7 @@ internal static class SevenZipPathValidator {
 
     internal static string ResolveSafeExtractedFile(string stagingDir, string stagingRootWithSep, string relativeOsPath) {
         var fullPath = Path.GetFullPath(Path.Combine(stagingDir, relativeOsPath));
-        var comparison = IsCaseInsensitiveOs ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        var comparison = IsCaseInsensitiveOs ? OrdinalIgnoreCase : Ordinal;
         if (!fullPath.StartsWith(stagingRootWithSep, comparison))
             throw new InvalidDataException("Extracted path escaped staging directory");
         var current = stagingDir;

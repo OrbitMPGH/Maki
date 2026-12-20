@@ -20,14 +20,14 @@ internal static class ArtifactChecks {
         check.CommandText = "PRAGMA quick_check";
         check.CommandTimeout = 600;
         var result = check.ExecuteScalar()?.ToString();
-        if (!string.Equals(result, "ok", StringComparison.OrdinalIgnoreCase))
+        if (!EqI(result, "ok"))
             throw new InvalidOperationException($"downloaded {what} failed its integrity check ({result})");
     }
 
     public static void RequireCompatibleFormat(SqliteConnection conn, int maxSupportedFormatVersion, string what) {
         if (!TryReadMetaStrict(conn, "formatVersion", out var raw)) return;
-        if (string.IsNullOrWhiteSpace(raw)
-            || !int.TryParse(raw.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var version)
+        if (Blank(raw)
+            || !int.TryParse(raw.Trim(), Integer, Inv, out var version)
             || version < 1)
             throw new InvalidOperationException($"downloaded {what} declares invalid formatVersion '{raw ?? "<null>"}'");
         if (version > maxSupportedFormatVersion)
@@ -37,7 +37,7 @@ internal static class ArtifactChecks {
     public static void RefuseReservedBuild(SqliteConnection conn, string what) {
         foreach (var key in new[] { "reserveSpec", "tasteReserveSpec" }) {
             if (!TryReadMetaStrict(conn, key, out var raw)) continue;
-            if (string.IsNullOrWhiteSpace(raw) || !raw.Trim().Equals("none", StringComparison.OrdinalIgnoreCase))
+            if (Blank(raw) || !raw.Trim().Equals("none", OrdinalIgnoreCase))
                 throw new InvalidOperationException(
                     $"downloaded {what} declares {key}='{raw?.Trim() ?? "<null>"}' (reserve-excluded or malformed build) and cannot be installed");
         }
@@ -46,42 +46,42 @@ internal static class ArtifactChecks {
     public static bool IsManifestFormatNewer(int? formatVersion, int maxSupportedFormatVersion) =>
         formatVersion is not null && (formatVersion.Value < 1 || formatVersion.Value > maxSupportedFormatVersion);
     public static bool IsManifestReserveLimited(string? reserveSpec) =>
-        !string.IsNullOrWhiteSpace(reserveSpec)
-        && !reserveSpec.Trim().Equals("none", StringComparison.OrdinalIgnoreCase);
+        !Blank(reserveSpec)
+        && !reserveSpec.Trim().Equals("none", OrdinalIgnoreCase);
     public static ArtifactLineageInfo? ReadLineage(string dbPath) {
         if (!File.Exists(dbPath)) return null;
         try {
             using var conn = new SqliteConnection($"Data Source={dbPath};Mode=ReadOnly;Pooling=False");
             conn.Open();
             var hasFmt = TryReadMetaStrict(conn, "formatVersion", out var fmtRaw);
-            var fmt = hasFmt && int.TryParse(fmtRaw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed) && parsed >= 1
+            var fmt = hasFmt && int.TryParse(fmtRaw, Integer, Inv, out var parsed) && parsed >= 1
                 ? parsed
                 : 1;
             TryReadMetaStrict(conn, "bundleVersion", out var bundle);
             TryReadMetaStrict(conn, "trainingFold", out var fold);
             TryReadMetaStrict(conn, "reserveSpec", out var reserve);
             TryReadMetaStrict(conn, "tasteReserveSpec", out var tasteReserve);
-            if ((string.IsNullOrWhiteSpace(reserve) || reserve.Trim().Equals("none", StringComparison.OrdinalIgnoreCase))
-                && !string.IsNullOrWhiteSpace(tasteReserve)
-                && !tasteReserve.Trim().Equals("none", StringComparison.OrdinalIgnoreCase))
+            if ((Blank(reserve) || reserve.Trim().Equals("none", OrdinalIgnoreCase))
+                && !Blank(tasteReserve)
+                && !tasteReserve.Trim().Equals("none", OrdinalIgnoreCase))
                 reserve = tasteReserve.Trim();
             TryReadMetaStrict(conn, "generatedAt", out var genRaw);
             DateTime? gen = DateTime.TryParse(
-                genRaw, CultureInfo.InvariantCulture,
-                DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var dt)
+                genRaw, Inv,
+                AdjustToUniversal | AssumeUniversal, out var dt)
                 ? dt
                 : null;
             return new ArtifactLineageInfo(fmt, bundle, fold, reserve, gen);
         } catch (SqliteException) { return null; }
     }
 
-    private static bool HasMetaTable(SqliteConnection conn) {
+    static bool HasMetaTable(SqliteConnection conn) {
         using var cmd = conn.CreateCommand();
         cmd.CommandText = "SELECT 1 FROM sqlite_master WHERE type = 'table' AND LOWER(name) = 'meta'";
         return cmd.ExecuteScalar() is not null;
     }
 
-    private static bool TryReadMetaStrict(SqliteConnection conn, string key, out string? value) {
+    static bool TryReadMetaStrict(SqliteConnection conn, string key, out string? value) {
         if (!HasMetaTable(conn)) {
             value = null;
             return false;

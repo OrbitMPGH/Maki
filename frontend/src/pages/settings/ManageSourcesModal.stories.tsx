@@ -1,12 +1,8 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, waitFor, within } from 'storybook/test'
 import type { HttpHandler } from 'msw'
-import { settingsMsw } from '../../../.storybook/mocks/settings'
-import { getFail, getHang, getJson } from '../../../.storybook/mocks/api'
-import * as d from '../../../.storybook/mocks/settings/data'
-import {
-  bodyOf, clickBtn, clickRole, isChecked, isDisabled, isEnabled, noRole, phoneViewport, seeRole, seeText, type ClickUser, type Scope,
-} from '../../../.storybook/storyHelpers'
+import { settingsMsw } from '@sb/mocks/settings'
+import { getFail, getHang, getJson } from '@sb/mocks/api'
+import * as d from '@sb/mocks/settings/data'
+import { bodyOf, called, clickBtn, clickRole, expect, fn, goneRole, isChecked, isDisabled, isEnabled, noRole, phoneViewport, seeRole, seeText, wf, within, type ClickUser, type Meta, type Scope, type StoryObj } from '@sb/storyHelpers'
 import { ManageSourcesModal } from './ManageSourcesModal'
 
 const meta = { component: ManageSourcesModal, tags: ['ai-generated'], parameters: { layout: 'fullscreen', msw: settingsMsw() }, args: { opened: true, onClose: fn() } } satisfies Meta<typeof ManageSourcesModal>
@@ -15,7 +11,7 @@ export default meta
 type Story = StoryObj<typeof meta>
 type PlayCtx = Parameters<NonNullable<Story['play']>>[0]
 const msw = (...h: HttpHandler[]) => ({ parameters: { msw: settingsMsw(...h) } })
-async function openModal(el: HTMLElement) { const dlg = await bodyOf(el).findByRole('dialog'); await waitFor(() => expect(dlg).toBeVisible()); return within(dlg) }
+async function openModal(el: HTMLElement) { const dlg = await bodyOf(el).findByRole('dialog'); await wf(() => expect(dlg).toBeVisible()); return within(dlg) }
 const modal = (fnPlay: (dlg: Scope, ctx: PlayCtx) => Promise<unknown>, extra?: Omit<Story, 'play'>): Story => ({
   ...extra, play: async (ctx) => { await fnPlay(await openModal(ctx.canvasElement), ctx) },
 })
@@ -46,7 +42,7 @@ export const SuwayomiProvider = modal(async (dlg) => { await seeText(dlg, 'Multi
 export const SearchNarrowsTheList = modal(async (dlg, { userEvent }) => {
   await dlg.findByRole('switch', { name: 'Enable MangaDex' })
   await userEvent.type(await dlg.findByRole('textbox', { name: 'Search sources' }), 'comick')
-  await waitFor(() => expect(dlg.queryByRole('switch', { name: 'Enable MangaDex' })).toBeNull())
+  await goneRole(dlg, 'switch', 'Enable MangaDex')
   await expect(await dlg.findByRole('switch', { name: 'Enable Comick' })).toBeInTheDocument()
 })
 export const SearchWithNoMatches = modal(async (dlg, { userEvent }) => {
@@ -66,7 +62,7 @@ export const TurnASourceOff = modal(async (dlg, { userEvent }) => {
 export const SaveChanges = modal(async (dlg, { args, userEvent }) => {
   await clickRole(dlg, userEvent, 'switch', 'Enable Weeb Central')
   await clickBtn(dlg, userEvent, 'Save changes')
-  await waitFor(() => expect(args.onClose).toHaveBeenCalled())
+  await called(args.onClose)
 })
 export const DiscardPromptOnCancel = modal(async (dlg, { canvasElement, userEvent }) => {
   await clickRole(dlg, userEvent, 'switch', 'Enable Weeb Central')
@@ -75,7 +71,7 @@ export const DiscardPromptOnCancel = modal(async (dlg, { canvasElement, userEven
 })
 export const CancelWithoutChangesClosesStraightAway = modal(async (dlg, { args, userEvent }) => {
   await clickBtn(dlg, userEvent, 'Cancel')
-  await waitFor(() => expect(args.onClose).toHaveBeenCalled())
+  await called(args.onClose)
 })
 export const ResetToDefaults = modal(async (dlg, { userEvent }) => {
   await dlg.findByRole('switch', { name: 'Enable MangaDex' })
@@ -85,7 +81,7 @@ export const ResetToDefaults = modal(async (dlg, { userEvent }) => {
 export const FilterByState = modal(async (dlg, { userEvent }) => {
   await dlg.findByRole('switch', { name: 'Enable MangaDex' })
   await clickBtn(dlg, userEvent, /^Disabled\s*\d+$/)
-  await waitFor(() => expect(dlg.queryByRole('switch', { name: 'Enable MangaDex' })).toBeNull())
+  await goneRole(dlg, 'switch', 'Enable MangaDex')
   await expect(await dlg.findByRole('switch', { name: 'Enable Weeb Central' })).toBeInTheDocument()
 })
 export const PriorityRailMoveDown = modal(async (dlg, { userEvent }) => { await clickBtn(dlg, userEvent, 'Move MangaDex down'); await seeText(dlg, 'Order changed') })
@@ -111,7 +107,7 @@ export const CustomSourceProviderFilter = modal(async (dlg) => {
 }, { args: { initialProvider: 'custom' }, ...withCustomSources() })
 export const ImportACustomSource = modal(async (dlg, { canvasElement, userEvent }) => {
   const body = await openAddMenu(dlg, canvasElement, userEvent, 'Import definition')
-  await userEvent.click(await body.findByRole('textbox', { name: 'Definition' }))
+  await clickRole(body, userEvent, 'textbox', 'Definition')
   await userEvent.paste(JSON.stringify(d.customSourcesList[0].definition))
   await testThenEnableSave(body, userEvent)
 })
@@ -134,7 +130,7 @@ export const Repositories = modal(async (dlg, { canvasElement, userEvent }) => {
   await clickBtn(body, userEvent, 'Update to version 2')
   await seeText(body, 'Version 1 to 2. These parts of the definition change:')
   await clickBtn(body, userEvent, 'Apply update')
-  await waitFor(() => expect(body.queryByRole('button', { name: 'Apply update' })).toBeNull())
+  await goneRole(body, 'button', 'Apply update')
 })
 export const ReaderSeesNoAddButton = modal(async (dlg) => { await dlg.findByRole('switch', { name: 'Enable MangaDex' }); await noRole(dlg, 'button', 'Add source') }, { parameters: { auth: 'reader' } })
 export const Closed: Story = { args: { opened: false } }

@@ -14,32 +14,30 @@ public class CbzLinkService(MakiDbContext db, SourceRegistry sources, KavitaScan
         IReadOnlySet<int>? displaceableFileIds = null, string? language = null, bool queueConversion = false) {
         using var markerMemo = RememberMarkers();
         var chapters = (await db.Chapters.Where(c => c.SeriesId == series.Id).ToListAsync(ct))
-            .Where(c => language is null || string.Equals(ChapterFileLanguage.Of(c), language, StringComparison.OrdinalIgnoreCase))
+            .Where(c => language is null || string.Equals(ChapterFileLanguage.Of(c), language, OrdinalIgnoreCase))
             .ToList();
         var byNumber = ByNumber(chapters);
         var volumeFileIds = await VolumeFileIdsAsync(series.Id, ct);
         var linked = 0;
         var unrecognized = 0;
-        // The folder the files are actually in. Not always Series.FolderName: a keep-new-standard
-        // import links the original folder while FolderName already names the standard one.
+
         var folderName = Path.GetFileName(Path.TrimEndingDirectorySeparator(seriesDir));
         var ordered = files.OrderBy(f => f).ToList();
         var (existing, created) = await AddMissingRowsAsync(series, seriesDir, ordered, sourceName, releaseName, queueConversion, ct);
         var index = 0;
         var unlinkedVolumeFiles = new List<(ParsedReleaseFile Parsed, ChapterFile Record, string Path)>();
         var volumeFiles = new List<(int FileId, string AbsolutePath, ParsedReleaseFile Parsed)>();
-        var processed = new List<ChapterFromFilesService.FileOnDisk>();
+        List<ChapterFromFilesService.FileOnDisk> processed = [];
         var userTags = updateComicInfo ? await TagService.LabelsForSeriesAsync(db, series.Id, ct) : [];
         var chapterTitleFormat = updateComicInfo
-            ? NamingService.ValidChapterTitleFormat(await settings.GetAsync(SettingKeys.LibraryChapterTitleFormat, ct))
+            ? NamingService.ValidChapterTitleFormat(await settings.GetAsync(LibraryChapterTitleFormat, ct))
             : null;
         foreach (var file in ordered) {
             if (progress != null) await progress(++index, ordered.Count);
             var parsed = ReleaseNameParser.ParseFileName(file);
             var relativePath = Path.Combine(folderName, Path.GetRelativePath(seriesDir, file));
             var chapterFile = existing[LibraryPaths.ComparisonKey(relativePath)];
-            // The spelling on disk wins: a row written under the other separator, or with
-            // different casing, is repaired here rather than duplicated.
+
             chapterFile.RelativePath = relativePath;
             var size = new FileInfo(file).Length;
             if (chapterFile.Size != size) {
@@ -56,42 +54,34 @@ public class CbzLinkService(MakiDbContext db, SourceRegistry sources, KavitaScan
             else {
                 matched = LinkChapters(chapters, byNumber, parsed, chapterFile.Id, file, volumeFileIds, replaceExisting, displaceableFileIds);
                 if (matched.Count == 0 && parsed.IsVolume) {
-                    // No volume metadata to range-match against — read the chapters the
-                    // compilation actually contains from its page file names.
+
                     matched = LinkVolumeByContents(chapters, byNumber, parsed, file, chapterFile.Id, volumeFileIds, replaceExisting, displaceableFileIds);
                 }
                 if (parsed.IsVolume) volumeFiles.Add((chapterFile.Id, file, parsed));
                 if (matched.Count > 0) linked++;
                 else if (parsed.IsVolume) unlinkedVolumeFiles.Add((parsed, chapterFile, file));
             }
-            // The rewrite swaps a new archive over the name, which would turn a hardlinked file (a
-            // seeding torrent, an import's zip) into a second full copy.
+
             if (updateComicInfo && !HardLinks.IsShared(file))
                 StandardizeComicInfo(file, series, parsed, matched.Count == 1 ? matched[0] : null, chapterFile,
                     userTags, chapterTitleFormat: chapterTitleFormat);
         }
-        // Volume CBZs that matched nothing usually mean the chapter rows carry no
-        // volume info (scrape sources don't have it). Pull the chapter→volume map
-        // from a volume-capable source and retry those files with exact ranges.
+
         if (unlinkedVolumeFiles.Count > 0 && await TryBackfillChapterVolumesAsync(series, chapters, ct))
             linked += unlinkedVolumeFiles.Count(
                 x => LinkChapters(chapters, byNumber, x.Parsed, x.Record.Id, x.Path, volumeFileIds, replaceExisting, displaceableFileIds).Count > 0);
-        // A volume file that range-matched some chapters can still contain others the
-        // provider assigned to a different volume (compilation vs provider boundaries
-        // disagree). Link any still-missing chapter its page markers prove it contains.
+
         linked += FillVolumeContents(chapters, byNumber, volumeFiles, volumeFileIds, replaceExisting, displaceableFileIds);
         linked += await LinkLoneFileAsync(series, chapters, ct);
         await EstimateCompletedVolumeLinksAsync(series, chapters, Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(seriesDir))!, ct);
-        // An upgrade links against part of the chapter list, so it builds nothing from what it left over.
+
         if (fromFiles is not null && language is null && displaceableFileIds is null) {
             await fromFiles.RetireVolumeEntriesAsync(series, chapters, ct);
             linked += await fromFiles.BuildAsync(series, chapters, processed, ct, Markers);
         }
-        // Only a grabbed torrent is a download. Adopting files that were already on disk (rescan,
-        // library import) is linking, and counting it would credit a whole back catalogue as downloaded.
-        if (created > 0 && sourceName.StartsWith("torrent:", StringComparison.Ordinal)) {
-            // One event per adoption batch; value = ChapterFile rows created, so a file that
-            // already had a row is never counted as downloaded again.
+
+        if (created > 0 && sourceName.StartsWith("torrent:", Ordinal)) {
+
             await stats.StageAsync(StatsEventType.ChapterDownloaded, series.Id, series.Title, created, ct: ct);
         }
         await db.SaveChangesAsync(ct);
@@ -105,20 +95,17 @@ public class CbzLinkService(MakiDbContext db, SourceRegistry sources, KavitaScan
         return ordered.Count;
     }
 
-    private async Task<(Dictionary<string, ChapterFile> Existing, int Created)> AddMissingRowsAsync(
+    async Task<(Dictionary<string, ChapterFile> Existing, int Created)> AddMissingRowsAsync(
         Series series, string seriesDir, IReadOnlyList<string> ordered, string sourceName, string? releaseName,
         bool queueConversion, CancellationToken ct) {
         DateTime? queuedAt = queueConversion && ordered.Count > 0 &&
                              (await PageConversionOptions.ReadAsync(db, ct)).Active is not null
-            ? DateTime.UtcNow
+            ? UtcNow
             : null;
-        // Every row the series already has, keyed the way two paths count as one file. A torrent
-        // whose import is re-run (a poll cut off before the queue row was saved, a parked item the
-        // user settles after the job already placed its files) hands over paths that are already
-        // in the folder and already have a row; inserting again gave one file two rows.
+
         var existing = (await db.ChapterFiles.Where(f => f.SeriesId == series.Id).ToListAsync(ct))
-            .GroupBy(f => LibraryPaths.ComparisonKey(f.RelativePath), StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(g => g.Key, g => g.OrderBy(f => f.Id).First(), StringComparer.OrdinalIgnoreCase);
+            .GroupBy(f => LibraryPaths.ComparisonKey(f.RelativePath), OrdIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.OrderBy(f => f.Id).First(), OrdIgnoreCase);
         var folderName = Path.GetFileName(Path.TrimEndingDirectorySeparator(seriesDir));
         var created = 0;
         foreach (var file in ordered) {
@@ -127,14 +114,14 @@ public class CbzLinkService(MakiDbContext db, SourceRegistry sources, KavitaScan
             if (existing.ContainsKey(key)) continue;
             var adopted = new ChapterFile {
                 SeriesId = series.Id, RelativePath = relativePath, Size = new FileInfo(file).Length, SourceName = sourceName,
-                ReleaseName = releaseName, DateAdded = DateTime.UtcNow, ConversionQueuedAtUtc = queuedAt};
+                ReleaseName = releaseName, DateAdded = UtcNow, ConversionQueuedAtUtc = queuedAt};
             var (kind, group) = quality.ResolveProvenance(adopted, null);
             ChapterFileQualityService.StampTierOnly(adopted, kind, group);
             db.ChapterFiles.Add(adopted);
             existing[key] = adopted;
             created++;
         }
-        // New rows go in together so one save assigns every id the linking pass needs.
+
         if (created > 0) {
             await db.SaveChangesAsync(ct);
             if (queuedAt is not null) PageConversionWorker.Signal();
@@ -148,8 +135,6 @@ public class CbzLinkService(MakiDbContext db, SourceRegistry sources, KavitaScan
         _ = series.RootFolder ?? throw new InvalidOperationException("Series has no root folder loaded");
         using var seriesLock = await SeriesLocks.SeriesAsync(series.Id, ct);
 
-        // The caller read the series before the lock, so a move that held it first has changed the
-        // root or folder since. Listing the old place would read every file as deleted.
         var placed = await db.Series.AsNoTracking().Where(s => s.Id == series.Id && s.RootFolder != null)
             .Select(s => new { s.RootFolderId, s.FolderName, s.RootFolder!.Path })
             .FirstOrDefaultAsync(ct);
@@ -161,8 +146,6 @@ public class CbzLinkService(MakiDbContext db, SourceRegistry sources, KavitaScan
         var rootPath = placed.Path;
         using var markerMemo = RememberMarkers();
 
-        // An unmounted share looks exactly like every file having been deleted, so a missing root
-        // changes nothing, and step 1 below keeps the rows of any folder it could not list.
         var folders = await SeriesFolders.ForAsync(db, series, ct);
         if (!Directory.Exists(rootPath)) {
             logger.LogWarning("Skipping rescan of '{Title}': root folder {Root} is not reachable", series.Title, rootPath);
@@ -171,14 +154,12 @@ public class CbzLinkService(MakiDbContext db, SourceRegistry sources, KavitaScan
         var chapters = await db.Chapters.Where(c => c.SeriesId == series.Id).ToListAsync(ct);
         var dbFiles = await db.ChapterFiles.Where(f => f.SeriesId == series.Id).ToListAsync(ct);
         var volumeFileIds = dbFiles.Where(f => ReleaseNameParser.ParseFileName(f.RelativePath).IsVolume).Select(f => f.Id).ToHashSet();
-        // An empty root is usually an unmounted share's mount point, so a folder missing from it
-        // says nothing. Under a root that lists anything, a missing folder was deleted or renamed.
+
         var rootListable = Directory.EnumerateFileSystemEntries(rootPath).Any();
         var onDisk = new List<(string SeriesDir, string AbsolutePath, string RelativePath)>();
         var readableFolders = new HashSet<string>(LibraryPaths.FolderComparer);
         foreach (var folder in folders) {
-            // A symlink or junction anywhere below the root would have adoption read, and the
-            // ComicInfo rewrite modify, archives outside the library.
+
             if (LibraryPaths.ResolveNoLinks(rootPath, folder) is not { } seriesDir) continue;
             if (!Directory.Exists(seriesDir)) {
                 if (rootListable) readableFolders.Add(folder);
@@ -188,10 +169,9 @@ public class CbzLinkService(MakiDbContext db, SourceRegistry sources, KavitaScan
                 .Select(f => (seriesDir, f, Path.Combine(folder, Path.GetRelativePath(seriesDir, f)))));
             readableFolders.Add(folder);
         }
-        // A 7z or RAR under a ".cbz" name links fine and then reads as having no pages. A known file measured
-        // with pages at the size it still has was opened as a zip then, so it is not sniffed again.
-        var knownByKey = dbFiles.GroupBy(f => LibraryPaths.ComparisonKey(f.RelativePath), StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+
+        var knownByKey = dbFiles.GroupBy(f => LibraryPaths.ComparisonKey(f.RelativePath), OrdIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First(), OrdIgnoreCase);
         foreach (var file in onDisk.Where(f => ComicFile.IsCbz(f.AbsolutePath))) {
             ct.ThrowIfCancellationRequested();
             var known = knownByKey.GetValueOrDefault(LibraryPaths.ComparisonKey(file.RelativePath));
@@ -204,26 +184,21 @@ public class CbzLinkService(MakiDbContext db, SourceRegistry sources, KavitaScan
                 archives.Invalidate(known.Id);
             }
         }
-        var diskRelPaths = onDisk.Select(f => LibraryPaths.ComparisonKey(f.RelativePath)).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        // 1. Files deleted from disk: drop the record, free the chapters. Only rows whose folder
-        // was actually listed: a folder that is not there says nothing about the files in it, and a
-        // file directly in the root says nothing under a root that lists empty.
+        var diskRelPaths = onDisk.Select(f => LibraryPaths.ComparisonKey(f.RelativePath)).ToHashSet(OrdIgnoreCase);
+
         bool Gone(ChapterFile f) {
             if (LibraryPaths.TopFolder(f.RelativePath) is { } top
                     ? !readableFolders.Contains(top) || diskRelPaths.Contains(LibraryPaths.ComparisonKey(f.RelativePath))
                     : !rootListable)
                 return false;
-            // The listing above never returns a linked file, but one that is there was not deleted. A
-            // linked folder on the way still counts as gone, as it always has.
+
             return LibraryPaths.ResolveForDelete(rootPath, f.RelativePath) is not { } path ||
                    !(File.Exists(path) || LibraryPaths.IsLink(path));
         }
         var removed = 0;
         foreach (var dbFile in dbFiles.Where(Gone).ToList()) {
             foreach (var chapter in chapters.Where(c => c.ChapterFileId == dbFile.Id)) chapter.ChapterFileId = null;
-            // Drop the reader's cached page list with the record. SQLite reuses rowids after a
-            // delete, so a later adopt can land on this same id with a completely different
-            // archive behind it — and the cache's size guard would not notice.
+
             archives.Invalidate(dbFile.Id);
             db.ChapterFiles.Remove(dbFile);
             dbFiles.Remove(dbFile);
@@ -231,8 +206,7 @@ public class CbzLinkService(MakiDbContext db, SourceRegistry sources, KavitaScan
         }
         var byNumber = ByNumber(chapters);
         ReleaseUnmarkedChapters(chapters, dbFiles, rootPath);
-        // 2. Known files no chapter points at: retry matching with current chapter data. A file only a
-        // volume entry holds is retried too, so chapters a source lists since can take it over.
+
         var linkedFileIds = chapters.Where(c => c.ChapterFileId != null && !Chapter.IsVolumeEntry(c)).Select(c => c.ChapterFileId!.Value)
             .ToHashSet();
         var unlinkedFiles = dbFiles.Where(f => !linkedFileIds.Contains(f.Id))
@@ -242,20 +216,14 @@ public class CbzLinkService(MakiDbContext db, SourceRegistry sources, KavitaScan
         foreach (var (dbFile, parsed) in unlinkedFiles) {
             if (!parsed.IsRecognized) continue;
             var absolutePath = LibraryPaths.ResolveNoLinks(rootPath, LibraryPaths.ComparisonKey(dbFile.RelativePath));
-            // A spare single-chapter file only fills a chapter nothing backs. Taking one off another
-            // single file would hand it back on the next rescan, the two swapping ownership forever;
-            // deliberate replacement is relink and import's job.
+
             var matched = LinkChapters(chapters, byNumber, parsed, dbFile.Id, absolutePath, volumeFileIds, replaceExisting: !parsed.IsChapter);
             if (matched.Count == 0 && parsed.IsVolume)
                 if (absolutePath is not null)
                     matched = LinkVolumeByContents(chapters, byNumber, parsed, absolutePath, dbFile.Id, volumeFileIds);
             if (matched.Count > 0) relinked++;
         }
-        // Re-link chapters a volume file on disk demonstrably contains (per its embedded
-        // page markers) but that stayed missing or sit on a single-chapter file: chapters that
-        // appeared after the file was first linked, or that fell outside the provider's volume
-        // range for this file. Runs on already-linked volume files too, which the unlinked-file
-        // retry above skips.
+
         var volumeFilesOnDisk = dbFiles
             .Select(
             f => (f.Id, AbsolutePath: LibraryPaths.ResolveNoLinks(rootPath, LibraryPaths.ComparisonKey(f.RelativePath)), Parsed: ReleaseNameParser.ParseFileName(f.RelativePath)))
@@ -268,19 +236,19 @@ public class CbzLinkService(MakiDbContext db, SourceRegistry sources, KavitaScan
             relinked += await fromFiles.BuildAsync(series, chapters, present, ct, Markers);
         }
         await db.SaveChangesAsync(ct);
-        // 3. Files on disk we have no record of yet.
-        var knownRelPaths = dbFiles.Select(f => LibraryPaths.ComparisonKey(f.RelativePath)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        var knownRelPaths = dbFiles.Select(f => LibraryPaths.ComparisonKey(f.RelativePath)).ToHashSet(OrdIgnoreCase);
         var newFiles = onDisk.Where(f => !knownRelPaths.Contains(LibraryPaths.ComparisonKey(f.RelativePath))).ToList();
         var linkedNew = 0;
         var unrecognized = 0;
-        var writeComicInfo = newFiles.Count > 0 && await settings.GetAsync(SettingKeys.LibraryWriteComicInfo, ct) != "false";
+        var writeComicInfo = newFiles.Count > 0 && await settings.GetAsync(LibraryWriteComicInfo, ct) != "false";
         foreach (var group in newFiles.GroupBy(f => f.SeriesDir)) {
             var (linked, skipped) = await LinkFilesAsync(series, group.Key, group.Select(f => f.AbsolutePath), "rescan", updateComicInfo: writeComicInfo, ct: ct);
             linkedNew += linked;
             unrecognized += skipped;
         }
         if (newFiles.Count == 0) {
-            // LinkFilesAsync runs the estimator itself; cover the no-new-files path too.
+
             await EstimateCompletedVolumeLinksAsync(series, chapters, rootPath, ct);
             await db.SaveChangesAsync(ct);
         }
@@ -291,8 +259,6 @@ public class CbzLinkService(MakiDbContext db, SourceRegistry sources, KavitaScan
         _ = series.RootFolder ?? throw new InvalidOperationException("Series has no root folder loaded");
         using var seriesLock = await SeriesLocks.SeriesAsync(series.Id, ct);
 
-        // Re-read placement under the lock: a move or delete that held the lock first may have
-        // changed the series' root folder or folder name since the caller loaded it.
         var placed = await db.Series.AsNoTracking().Where(s => s.Id == series.Id && s.RootFolder != null)
             .Select(s => new { s.RootFolderId, s.FolderName, s.RootFolder!.Path })
             .FirstOrDefaultAsync(ct);
@@ -302,7 +268,7 @@ public class CbzLinkService(MakiDbContext db, SourceRegistry sources, KavitaScan
         var files = await db.ChapterFiles.Where(f => f.SeriesId == series.Id).ToListAsync(ct);
         var chapters = await db.Chapters.Where(c => c.SeriesId == series.Id && c.ChapterFileId != null).ToListAsync(ct);
         var userTags = await TagService.LabelsForSeriesAsync(db, series.Id, ct);
-        var chapterTitleFormat = NamingService.ValidChapterTitleFormat(await settings.GetAsync(SettingKeys.LibraryChapterTitleFormat, ct));
+        var chapterTitleFormat = NamingService.ValidChapterTitleFormat(await settings.GetAsync(LibraryChapterTitleFormat, ct));
         var urls = (await db.ChapterSourceLinks.Where(l => l.Chapter!.SeriesId == series.Id)
                 .Select(l => new { l.ChapterId, l.SourceMapping!.SourceName, Url = l.Url ?? l.SourceMapping.Url })
                 .ToListAsync(ct))
@@ -312,9 +278,7 @@ public class CbzLinkService(MakiDbContext db, SourceRegistry sources, KavitaScan
         try {
             foreach (var chapterFile in files) {
                 ct.ThrowIfCancellationRequested();
-                // Resolve, not Combine: this opens and rewrites the archive in place, so a stored path
-                // escaping the root, lexically or through a link, would turn an EditMetadata grant into
-                // arbitrary file modification.
+
                 var path = LibraryPaths.ResolveNoLinks(rootPath, chapterFile.RelativePath);
                 if (path is null || !File.Exists(path)) continue;
                 if (HardLinks.IsShared(path)) {
@@ -328,15 +292,14 @@ public class CbzLinkService(MakiDbContext db, SourceRegistry sources, KavitaScan
                     updated++;
             }
         } finally {
-            // Each rewrite changed an archive's size on disk. Saved whatever stopped the loop, or the rows
-            // rewritten before a cancelled request kept their old size and Health read each as changed.
+
             if (updated > 0) await db.SaveChangesAsync(CancellationToken.None);
         }
         if (updated > 0) kavitaScans.QueueScan(Path.Combine(rootPath, folderName), series.Id);
         return (updated, files.Count, skippedHardlinks);
     }
 
-    private async Task<bool> TryBackfillChapterVolumesAsync(Series series, List<Chapter> chapters, CancellationToken ct) {
+    async Task<bool> TryBackfillChapterVolumesAsync(Series series, List<Chapter> chapters, CancellationToken ct) {
         if (series.ArchivedAt is not null || !chapters.Any(c => c.Volume == null && c.Number != null && c.EditedAt == null))
             return false;
         var disabledSources = await sourceAvailability.DisabledAsync(ct);
@@ -366,7 +329,7 @@ public class CbzLinkService(MakiDbContext db, SourceRegistry sources, KavitaScan
         return false;
     }
 
-    private async Task<int> LinkLoneFileAsync(Series series, List<Chapter> chapters, CancellationToken ct) {
+    async Task<int> LinkLoneFileAsync(Series series, List<Chapter> chapters, CancellationToken ct) {
         if (chapters is not [{ ChapterFileId: null } chapter]) return 0;
         var files = await db.ChapterFiles.Where(f => f.SeriesId == series.Id).Take(2).ToListAsync(ct);
         if (files is not [{ } file] || ReleaseNameParser.ParseFileName(file.RelativePath).IsRecognized) return 0;
@@ -377,7 +340,7 @@ public class CbzLinkService(MakiDbContext db, SourceRegistry sources, KavitaScan
         return 1;
     }
 
-    private async Task EstimateCompletedVolumeLinksAsync(Series series, List<Chapter> chapters, string rootPath, CancellationToken ct) {
+    async Task EstimateCompletedVolumeLinksAsync(Series series, List<Chapter> chapters, string rootPath, CancellationToken ct) {
         if (series.Status is not (SeriesStatus.Completed or SeriesStatus.Cancelled) || series.TotalVolumes is not > 0 || series.TotalChapters is not > 0 ||
             !chapters.Any(c => c.ChapterFileId == null && c.Number != null))
             return;
@@ -388,7 +351,7 @@ public class CbzLinkService(MakiDbContext db, SourceRegistry sources, KavitaScan
             .ToList();
         var covered = volumeFiles.SelectMany(x => Enumerable.Range(x.Start, x.End - x.Start + 1)).ToHashSet();
         if (Enumerable.Range(1, series.TotalVolumes.Value).Any(v => !covered.Contains(v))) return;
-        var marked = new Dictionary<int, bool>();
+        Dictionary<int, bool> marked = [];
         bool HasMarkers(ChapterFile file) {
             if (!marked.TryGetValue(file.Id, out var has)) {
                 has = LibraryPaths.ResolveNoLinks(rootPath, file.RelativePath) is { } path && Markers(path).Count > 0;
@@ -399,13 +362,13 @@ public class CbzLinkService(MakiDbContext db, SourceRegistry sources, KavitaScan
         var chaptersPerVolume = (decimal)series.TotalChapters.Value / series.TotalVolumes.Value;
         foreach (var chapter in chapters.Where(c => c.ChapterFileId == null && c.Number is > 0)) {
             var volume = chapter.Volume
-                ?? Math.Clamp((int)Math.Ceiling(chapter.Number!.Value / chaptersPerVolume), 1, series.TotalVolumes.Value);
+                ?? Clamp((int)Ceiling(chapter.Number!.Value / chaptersPerVolume), 1, series.TotalVolumes.Value);
             if (volumeFiles.FirstOrDefault(x => volume >= x.Start && volume <= x.End).File is { } file && !HasMarkers(file))
                 chapter.ChapterFileId = file.Id;
         }
     }
 
-    private static bool ProvenZip(ChapterFile known, string absolutePath) {
+    static bool ProvenZip(ChapterFile known, string absolutePath) {
         if (known is not { MeasuredAtUtc: { } measuredAt, PageCount: > 0 }) return false;
         try {
             var info = new FileInfo(absolutePath);
@@ -413,10 +376,10 @@ public class CbzLinkService(MakiDbContext db, SourceRegistry sources, KavitaScan
         } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
     }
 
-    private static ILookup<decimal, Chapter> ByNumber(List<Chapter> chapters) =>
+    static ILookup<decimal, Chapter> ByNumber(List<Chapter> chapters) =>
         chapters.Where(c => c.Number is not null).ToLookup(c => c.Number!.Value);
-    private Dictionary<string, IReadOnlyList<decimal>>? _markers;
-    private IReadOnlyList<decimal> Markers(string cbzPath) {
+    Dictionary<string, IReadOnlyList<decimal>>? _markers;
+    IReadOnlyList<decimal> Markers(string cbzPath) {
         if (_markers is null || ComicFile.IsPdf(cbzPath)) return VolumeChapterScanner.ScanCbz(cbzPath);
         var key = Path.GetFullPath(cbzPath);
         if (_markers.TryGetValue(key, out var remembered)) return remembered;
@@ -425,26 +388,26 @@ public class CbzLinkService(MakiDbContext db, SourceRegistry sources, KavitaScan
             using var archive = System.IO.Compression.ZipFile.OpenRead(cbzPath);
             markers = VolumeChapterScanner.ChaptersInNames(CbzReader.PageNames(archive));
         } catch {
-            // What ScanCbz answers for an archive it cannot read, left out of the memo.
+
             return [];
         }
         _markers[key] = markers;
         return markers;
     }
 
-    private MarkerMemo RememberMarkers() {
+    MarkerMemo RememberMarkers() {
         if (_markers is not null) return new MarkerMemo(null);
-        _markers = new Dictionary<string, IReadOnlyList<decimal>>(StringComparer.Ordinal);
+        _markers = new Dictionary<string, IReadOnlyList<decimal>>(Ord);
         return new MarkerMemo(this);
     }
 
-    private readonly struct MarkerMemo(CbzLinkService? owner) : IDisposable {
+    readonly struct MarkerMemo(CbzLinkService? owner) : IDisposable {
         public void Dispose() {
             if (owner is not null) owner._markers = null;
         }
     }
 
-    private bool RepackMislabelled(string path, CancellationToken ct) {
+    bool RepackMislabelled(string path, CancellationToken ct) {
         try {
             if (ComicSourceConverter.RepackMislabelled(path, ct)) {
                 logger.LogInformation("Rebuilt {File} as a CBZ; it held a 7z, RAR or tar archive", path);
@@ -456,7 +419,7 @@ public class CbzLinkService(MakiDbContext db, SourceRegistry sources, KavitaScan
         return false;
     }
 
-    private bool StandardizeComicInfo(
+    bool StandardizeComicInfo(
         string file, Series series, ParsedReleaseFile parsed, Chapter? chapter, ChapterFile chapterFile,
         IReadOnlyList<string> userTags, IReadOnlyDictionary<(int, string), string?>? urls = null,
         string? chapterTitleFormat = null, bool replaceChapterTitle = false) {
@@ -465,12 +428,11 @@ public class CbzLinkService(MakiDbContext db, SourceRegistry sources, KavitaScan
             var url = source is not null && chapter is not null
                 ? urls?.GetValueOrDefault((chapter.Id, chapterFile.SourceName))
                 : null;
-            var provenance = new ComicInfoProvenance(source?.DisplayName, string.IsNullOrWhiteSpace(url) ? null : url, chapterFile.Tier);
+            var provenance = new ComicInfoProvenance(source?.DisplayName, Blank(url) ? null : url, chapterFile.Tier);
             if (ComicInfoUpdater.UpdateFile(file, series, parsed, chapter, chapterFile.Group, userTags, provenance,
                 chapterTitleFormat, replaceChapterTitle, chapterFile.ReleaseName)) {
-                chapterFile.Size = new FileInfo(file).Length; // rewrite changed the archive size
-                // Belt and braces: the new size already invalidates the cache entry, but a
-                // rewrite that happened to preserve the byte count would not.
+                chapterFile.Size = new FileInfo(file).Length;
+
                 archives.Invalidate(chapterFile.Id);
                 logger.LogInformation("Standardized ComicInfo.xml in {File}", chapterFile.RelativePath);
                 return true;
@@ -479,13 +441,13 @@ public class CbzLinkService(MakiDbContext db, SourceRegistry sources, KavitaScan
         return false;
     }
 
-    private async Task<HashSet<int>> VolumeFileIdsAsync(int seriesId, CancellationToken ct) =>
+    async Task<HashSet<int>> VolumeFileIdsAsync(int seriesId, CancellationToken ct) =>
         (await db.ChapterFiles.Where(f => f.SeriesId == seriesId).Select(f => new { f.Id, f.RelativePath }).ToListAsync(ct))
         .Where(f => ReleaseNameParser.ParseFileName(f.RelativePath).IsVolume).Select(f => f.Id).ToHashSet();
-    private static bool VolumeMayTake(Chapter chapter, HashSet<int> volumeFileIds, bool replaceExisting, IReadOnlySet<int>? displaceable = null) =>
+    static bool VolumeMayTake(Chapter chapter, HashSet<int> volumeFileIds, bool replaceExisting, IReadOnlySet<int>? displaceable = null) =>
         chapter.ChapterFileId is not { } fileId ||
         (replaceExisting && (displaceable?.Contains(fileId) ?? !volumeFileIds.Contains(fileId)));
-    private List<Chapter> LinkVolumeByContents(
+    List<Chapter> LinkVolumeByContents(
         List<Chapter> chapters, ILookup<decimal, Chapter> byNumber, ParsedReleaseFile parsed, string cbzPath, int chapterFileId,
         HashSet<int> volumeFileIds, bool replaceExisting = true, IReadOnlySet<int>? displaceable = null) {
         var numbers = Markers(cbzPath);
@@ -509,13 +471,13 @@ public class CbzLinkService(MakiDbContext db, SourceRegistry sources, KavitaScan
         return targets;
     }
 
-    private void ReleaseUnmarkedChapters(List<Chapter> chapters, List<ChapterFile> files, string rootPath) {
-        // Each file only ever releases its own chapters, so grouping once up front reads the same.
+    void ReleaseUnmarkedChapters(List<Chapter> chapters, List<ChapterFile> files, string rootPath) {
+
         var byFile = chapters.Where(c => c.ChapterFileId != null && c.Number is not null && !Chapter.IsVolumeEntry(c))
             .ToLookup(c => c.ChapterFileId!.Value);
         foreach (var file in files) {
             if (file.SourceName == "Manual") continue;
-            // Not only files named as volumes: a rename of such a span could name it "Ch.2.1-5".
+
             var held = byFile[file.Id].ToList();
             if ((held.Count < 2 && !ReleaseNameParser.ParseFileName(file.RelativePath).IsVolume) || held.Count == 0 || LibraryPaths.ResolveNoLinks(rootPath, file.RelativePath) is not { } path ||
                 !File.Exists(path))
@@ -531,7 +493,7 @@ public class CbzLinkService(MakiDbContext db, SourceRegistry sources, KavitaScan
         }
     }
 
-    private int FillVolumeContents(
+    int FillVolumeContents(
         List<Chapter> chapters, ILookup<decimal, Chapter> byNumber,
         IEnumerable<(int FileId, string AbsolutePath, ParsedReleaseFile Parsed)> files,
         HashSet<int> volumeFileIds, bool replaceExisting, IReadOnlySet<int>? displaceable = null) {
@@ -561,7 +523,7 @@ public class CbzLinkService(MakiDbContext db, SourceRegistry sources, KavitaScan
         return linked;
     }
 
-    private List<Chapter> LinkChapters(
+    List<Chapter> LinkChapters(
         List<Chapter> chapters, ILookup<decimal, Chapter> byNumber, ParsedReleaseFile parsed, int chapterFileId, string? filePath,
         HashSet<int> volumeFileIds, bool replaceExisting = true, IReadOnlySet<int>? displaceable = null) {
         List<Chapter> targets = [];
@@ -569,7 +531,7 @@ public class CbzLinkService(MakiDbContext db, SourceRegistry sources, KavitaScan
             ? null
             : ChapterFileLanguage.FromName(filePath, ChapterFileLanguage.SeriesLanguages(chapters));
         if (parsed.IsChapter) {
-            // A single file replaces another single file, never a volume.
+
             bool Fits(Chapter c) => ChapterFileLanguage.Allows(languages, c);
             var numbered = byNumber[parsed.Number!.Value];
             var match = numbered.FirstOrDefault(c => Fits(c) && c.ChapterFileId == null)
@@ -600,7 +562,7 @@ public class CbzLinkService(MakiDbContext db, SourceRegistry sources, KavitaScan
         return targets;
     }
 
-    private static void AdoptParsedVolume(Chapter chapter, ParsedReleaseFile parsed) {
+    static void AdoptParsedVolume(Chapter chapter, ParsedReleaseFile parsed) {
         if (parsed.VolumeEnd is null && parsed.Volume is int volume && chapter.EditedAt is null) chapter.Volume ??= volume;
     }
 }

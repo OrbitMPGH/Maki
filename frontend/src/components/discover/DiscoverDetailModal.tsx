@@ -1,17 +1,18 @@
+import { Muted, XsBtn } from '@/components/ui/Text'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { ActionIcon, Box, Button, CloseButton, Divider, Group, Modal, Skeleton, Spoiler, Stack, Text, Title } from '@mantine/core'
-import { IconArrowDown, IconClock, IconIntersect, IconFileText, IconStarFilled, IconTrendingDown, IconTrendingUp } from '../../lib/icons'
+import { IconArrowDown, IconClock, IconIntersect, IconFileText, IconStarFilled, IconTrendingDown, IconTrendingUp } from '@/lib/icons'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
-import { useCatalogueReviews, useReadingBehaviour, useRecommendationDetail, useSeriesIdLookup, type RecommendationItem } from '../../api/hooks'
-import type { RootFolder } from '../../api/types'
-import { formatFixedDecimal } from '../../format'
+import { useCatalogueReviews, useReadingBehaviour, useRecommendationDetail, useSeriesIdLookup, type RecommendationItem } from '@/api/hooks'
+import type { RootFolder } from '@/api/types'
+import { formatFixedDecimal } from '@/format'
 import { AnimeCoverageBar } from '../AnimeCoverageBar'
 import { AnimeResumeCallout } from '../series/AnimeResumeCallout'
 import { HeroBackdrop } from '../series/HeroBackdrop'
-import { heroCoverUrl, preferWebpCover } from '../../lib/coverSrcSet'
-import { thumbHashStyle } from '../../lib/thumbhash'
-import { useImageReveal } from '../../lib/useImageReveal'
+import { heroCoverUrl, preferWebpCover } from '@/lib/coverSrcSet'
+import { thumbHashStyle } from '@/lib/thumbhash'
+import { useImageReveal } from '@/lib/useImageReveal'
 import { HeroChips } from '../series/HeroChips'
 import { HeroLength } from './HeroLength'
 import { engineReason } from '../ui/DiscoverRail'
@@ -26,8 +27,8 @@ import { ScoreFigure, scoreWord } from './ScoreFigure'
 import { RecommendationFeedbackMenu } from './RecommendationFeedbackMenu'
 import { PreviewChapterButton } from './PreviewChapterButton'
 import { ShortlistButton, ShortlistNote } from './ShortlistButton'
-import { WHERE_NEXT_SOURCE, useIsShortlisted, type ShortlistSource } from '../../api/shortlist'
-import { useRabbitHole, type HopLens } from '../../api/rabbitHole'
+import { WHERE_NEXT_SOURCE, useIsShortlisted, type ShortlistSource } from '@/api/shortlist'
+import { useRabbitHole, type HopLens } from '@/api/rabbitHole'
 import { WhereNext, type LensChoice } from './WhereNext'
 import { hopReason } from './hopLens'
 import { TrailBar, TrailBarBack, TrailBarStops, type TrailActions } from './RabbitHoleTrail'
@@ -35,19 +36,19 @@ import { firstStop, goTo, hop, startOver, startTrail, visitedIds, type Trail } f
 import { SeriesPreviewReader } from './SeriesPreviewReader'
 import { DiscoverTags } from './DiscoverTags'
 import { DiceIcon } from '../LuckyButton'
-import { prefersReducedMotion, useDiceTumble } from '../../lib/lucky'
-import { reduceMotion } from '../../lib/a11yPrefs'
-import { DUR, EASE_CSS, pacedMs } from '../../lib/motion'
-import { cleanSynopsis } from '../../lib/synopsis'
-import { useGlossaryOptions } from '../../lib/glossary/useGlossary'
+import { prefersReducedMotion, useDiceTumble } from '@/lib/lucky'
+import { reduceMotion } from '@/lib/a11yPrefs'
+import { DUR, EASE_CSS, pacedMs } from '@/lib/motion'
+import { cleanSynopsis } from '@/lib/synopsis'
+import { useGlossaryOptions } from '@/lib/glossary/useGlossary'
 import { GlossaryText, GlossaryTip } from '../glossary/Glossary'
 import { glossName, keyboardFocus } from '../glossary/glossName'
-import type { GlossaryOptions } from '../../lib/glossary/match'
-import { useLabel } from '../../i18n-context'
+import type { GlossaryOptions } from '@/lib/glossary/match'
+import { useLabel } from '@/i18n-context'
 import { GENRE_LABELS, TYPE_LABELS } from '../CatalogueFilters'
 import { MetaList } from '../ui/MetaList'
 import { TagChip, TagChips } from '../ui/TagChip'
-import { useModalHistory } from '../../lib/useModalHistory'
+import { useModalHistory } from '@/lib/useModalHistory'
 import { Tooltip } from '../ui/Tooltip'
 
 const BAR_HEIGHT = 64
@@ -400,7 +401,7 @@ export function DiscoverDetailModal({ item: requestedItem, inLibrarySeriesId: op
                             })}
                           >
                             <span className="hero-length-time" tabIndex={0}>
-                              <IconClock size={16} />
+                              <IconClock />
                               {catchUpMinutes < 90 ? t`~${catchUpMinutes} min to read` : t`~${catchUpHours} h to read`}
                             </span>
                           </Tooltip>
@@ -431,7 +432,7 @@ export function DiscoverDetailModal({ item: requestedItem, inLibrarySeriesId: op
                         {inLibrarySeriesId == null && (<ShortlistButton key={`shortlist-${item.providerId}`} compact providerId={item.providerId} title={title} source={savedFrom} />)}
                         <RecommendationFeedbackMenu providerId={item.providerId} compact />
                         {!whereNextEmpty && (
-                          <Button className="where-next-jump" size="compact-sm" variant="subtle" leftSection={<IconArrowDown size={16} />} onClick={jumpToWhereNext}>
+                          <Button className="where-next-jump" size="compact-sm" variant="subtle" leftSection={<IconArrowDown />} onClick={jumpToWhereNext}>
                             <Trans>Where next</Trans>
                           </Button>
                         )}
@@ -452,8 +453,8 @@ export function DiscoverDetailModal({ item: requestedItem, inLibrarySeriesId: op
                     {isLoading && !detail && !item.description && (<Stack gap="xs"> <Skeleton h={12} /> <Skeleton h={12} /> <Skeleton h={12} w="70%" /> </Stack>)}
                     {isError && !detail && (
                       <Group gap="sm">
-                        <Text size="sm" c="var(--ink-3)"><Trans>Couldn't load the details for this title.</Trans></Text>
-                        <Button size="xs" variant="default" onClick={() => void refetch()}><Trans>Retry</Trans></Button>
+                        <Muted><Trans>Couldn't load the details for this title.</Trans></Muted>
+                        <XsBtn onClick={() => void refetch()}><Trans>Retry</Trans></XsBtn>
                       </Group>
                     )}
                     {(detail?.description || item.description) && (
@@ -461,12 +462,11 @@ export function DiscoverDetailModal({ item: requestedItem, inLibrarySeriesId: op
                         maxHeight={120} showLabel={t`Show more`} hideLabel={t`Show less`} attributes={{ content: { 'aria-label': t`Synopsis` } }}
                         expanded={openSynopsis !== null && openSynopsis === synopsisKey} onExpandedChange={(open) => setOpenSynopsis(open ? synopsisKey : null)}
                       >
-                        <Text
-                          size="sm" c="var(--ink-3)" style={{ whiteSpace: 'pre-line', lineHeight: 1.66 }}
+                        <Muted style={{ whiteSpace: 'pre-line', lineHeight: 1.66 }}
                           onFocusCapture={(e) => { if (keyboardFocus(e)) setOpenSynopsis(synopsisKey) }}
                         >
                           <GlossaryText text={cleanSynopsis(detail?.description ?? item.description) ?? ''} tags={glossaryTags} raw={detail?.description ?? item.description} />
-                        </Text>
+                        </Muted>
                       </Spoiler>
                     )}
                     {detail && !detail.description && !item.description && (<Text size="sm" c="var(--ink-4)"><Trans>The catalogue has no synopsis for this one.</Trans></Text>)}

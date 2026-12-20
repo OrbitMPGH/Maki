@@ -4,9 +4,9 @@ using Serilog.Core;
 namespace Maki.Api.Logging;
 
 public sealed class LogRuntime {
-    private readonly AppPaths paths;
-    private readonly Lock gate = new();
-    private LoggingOptions options;
+    readonly AppPaths paths;
+    readonly Lock gate = new();
+    LoggingOptions options;
     internal LogRuntime(AppPaths paths, LoggingOptions options) {
         this.paths = paths;
         this.options = options;
@@ -32,7 +32,7 @@ public sealed class LogRuntime {
         }
     }
 
-    private void TrimRetained(int retained) {
+    void TrimRetained(int retained) {
         if (!Directory.Exists(paths.LogDir)) return;
         var surplus = new DirectoryInfo(paths.LogDir).EnumerateFiles(MakiLogging.MainLogPrefix + "*.log")
             .Where(f => (f.Attributes & FileAttributes.ReparsePoint) == 0)
@@ -42,21 +42,21 @@ public sealed class LogRuntime {
             try { file.Delete(); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
-    private static LogEventLevel FloorFor(LogEventLevel level) => level > LogEventLevel.Warning ? level : LogEventLevel.Warning;
-    private static Logger BuildFileLogger(AppPaths paths, LoggingOptions options) =>
+    static LogEventLevel FloorFor(LogEventLevel level) => level > LogEventLevel.Warning ? level : LogEventLevel.Warning;
+    static Logger BuildFileLogger(AppPaths paths, LoggingOptions options) =>
         new LoggerConfiguration().MinimumLevel.Verbose()
             .WriteTo.File(
         Path.Combine(paths.LogDir, MakiLogging.MainLogPrefix + ".log"), outputTemplate: MakiLogging.FileTemplate,
-        formatProvider: CultureInfo.InvariantCulture, rollingInterval: RollingInterval.Day,
+        formatProvider: Inv, rollingInterval: RollingInterval.Day,
         fileSizeLimitBytes: options.FileSizeMb * 1024L * 1024L, rollOnFileSizeLimit: true,
         retainedFileCountLimit: options.RetainedFiles)
             .CreateLogger();
 }
 
 internal sealed class SwappableSink(Logger inner) : ILogEventSink, IDisposable {
-    private readonly Lock gate = new();
-    private Logger current = inner;
-    private bool disposed;
+    readonly Lock gate = new();
+    Logger current = inner;
+    bool disposed;
     public void Emit(LogEvent logEvent) {
         lock (gate)
             if (!disposed) current.Write(logEvent);

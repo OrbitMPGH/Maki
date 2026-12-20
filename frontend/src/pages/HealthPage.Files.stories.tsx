@@ -1,11 +1,9 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor, within } from 'storybook/test'
 import { http } from 'msw'
-import { api, getFail, getHang, getJson, neverResolve } from '../../.storybook/mocks/api'
-import type { FileDetail } from '../api/health'
-import { keptDuplicateDetail, spareDuplicateDetail } from '../../.storybook/mocks/operations/health'
-import { monoText } from '../../.storybook/monoText'
-import { bodyOf, clickBtn, clickRole, dialogOf, isDisabled, isEnabled, noRole, openDialog, route, seeRole, seeText, textPlay, withAfterSignIn, type ClickUser, type Scope } from '../../.storybook/storyHelpers'
+import { api, getFail, getHang, getJson, neverResolve } from '@sb/mocks/api'
+import type { FileDetail } from '@/api/health'
+import { keptDuplicateDetail, spareDuplicateDetail } from '@sb/mocks/operations/health'
+import { monoText } from '@sb/monoText'
+import { mswStory, bodyOf, clickBtn, clickRole, dialogOf, expect, goneRole, isDisabled, isEnabled, noRole, openDialog, route, seeAll, seeRole, seeText, textPlay, wf, withAfterSignIn, within, type ClickUser, type Meta, type Scope, type StoryObj } from '@sb/storyHelpers'
 import HealthPage from './HealthPage'
 
 const meta = {
@@ -23,19 +21,19 @@ const filterBy = async (canvas: Scope, user: ClickUser, finding: string) => clic
 export const FilesTab: Story = {
   play: async ({ canvas }) => {
     await seeText(canvas, monoText('Lanterns Over Kasumi/Lanterns Over Kasumi - Ch.57.cbz'))
-    await waitFor(() => expect(canvas.getAllByText('Not linked').length).toBeGreaterThan(0))
+    await seeAll(canvas, 'Not linked')
   },
 }
 export const FilesSearch: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.type(await canvas.findByRole('textbox', { name: 'Search file paths' }), 'Starlit')
-    await waitFor(() => expect(canvas.queryByText(monoText(/Lanterns Over Kasumi\/Lanterns/))).not.toBeInTheDocument())
+    await wf(() => expect(canvas.queryByText(monoText(/Lanterns Over Kasumi\/Lanterns/))).not.toBeInTheDocument())
     await seeText(canvas, monoText('Starlit Ferry/Starlit Ferry - Ch.4.cbz'))
   },
 }
 export const FilesEmpty: Story = { parameters: { msw: [getJson('/health/files', { items: [], total: 0 })] }, play: textPlay('No files match') }
-export const FilesLoading: Story = { parameters: { msw: [getHang('/health/files')] } }
-export const FilesLoadFailed: Story = { parameters: { msw: [getFail('/health/files', 500, 'The inventory could not be read')] }, play: textPlay('The inventory could not be read') }
+export const FilesLoading = mswStory([getHang('/health/files')])
+export const FilesLoadFailed = mswStory([getFail('/health/files', 500, 'The inventory could not be read')], textPlay('The inventory could not be read'))
 export const BulkSelectAndDelete: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     await clickRole(canvas, userEvent, 'checkbox', 'Select every file on this page')
@@ -51,28 +49,28 @@ export const ReviewDamagedArchive: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     const dialog = await openReview(canvas, userEvent, canvasElement, 0)
     await seeText(dialog, 'Archive is damaged')
-    await waitFor(async () => expect((await dialog.findAllByText('Page 12 failed its CRC check'))[0]).toBeVisible())
+    await wf(async () => expect((await dialog.findAllByText('Page 12 failed its CRC check'))[0]).toBeVisible())
     await isEnabled(dialog, 'button', 'Get a new copy')
     await noRole(dialog, 'button', 'Download candidate for review')
     await clickBtn(dialog, userEvent, 'Other actions')
-    await waitFor(async () => expect(await dialog.findByText('Request replacement', { selector: 'h3' })).toBeVisible())
+    await wf(async () => expect(await dialog.findByText('Request replacement', { selector: 'h3' })).toBeVisible())
     await isEnabled(dialog, 'button', 'Download candidate for review')
-    await waitFor(() => expect(dialog.getByRole('button', { name: 'Review permanent deletion' })).toBeVisible())
+    await wf(() => expect(dialog.getByRole('button', { name: 'Review permanent deletion' })).toBeVisible())
   },
 }
 export const ReviewUnlinkedArchive: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     const dialog = await openReview(canvas, userEvent, canvasElement, 1)
-    await waitFor(async () => expect(await dialog.findByText('Not linked to any chapter')).toBeVisible())
-    await waitFor(() => expect(dialog.getByRole('button', { name: 'Import this archive' })).toBeVisible())
+    await wf(async () => seeText(dialog, 'Not linked to any chapter'))
+    await wf(() => expect(dialog.getByRole('button', { name: 'Import this archive' })).toBeVisible())
   },
 }
 export const ReviewDuplicateAgainstLinkedFile: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     const dialog = await openReview(canvas, userEvent, canvasElement, 2)
-    await waitFor(async () => expect(await dialog.findByText('This archive')).toBeVisible())
-    await waitFor(() => expect(dialog.getByText('Linked file')).toBeVisible())
-    await waitFor(() => expect(dialog.getByRole('button', { name: 'Review linked file' })).toBeVisible())
+    await wf(async () => seeText(dialog, 'This archive'))
+    await wf(() => expect(dialog.getByText('Linked file')).toBeVisible())
+    await wf(() => expect(dialog.getByRole('button', { name: 'Review linked file' })).toBeVisible())
   },
 }
 export const FilesMissingFilter: Story = {
@@ -93,7 +91,7 @@ export const FilesUnlinkedCases: Story = {
     await clickBtn(canvas, userEvent, 'Import it')
     await seeText(bodyOf(canvasElement), 'Imported 1 archive')
     await clickBtn(canvas, userEvent, 'Show only: Chapter already has a file')
-    await waitFor(() => expect(canvas.queryByText(monoText('Starlit Ferry/Starlit Ferry - Ch.4.cbz'))).toBeNull())
+    await wf(() => expect(canvas.queryByText(monoText('Starlit Ferry/Starlit Ferry - Ch.4.cbz'))).toBeNull())
     await seeText(canvas, monoText('Clockwork Tea House/Clockwork Tea House - Ch.18.cbz'))
   },
 }
@@ -127,9 +125,9 @@ export const FilesPlaceholderDisablesActions: Story = {
   parameters: { msw: [http.get(api('/health/files'), ({ request }) => (new URL(request.url).searchParams.get('kind') === 'missing' ? neverResolve() : undefined))] },
   play: async ({ canvas, userEvent }) => {
     const selectAll = await canvas.findByRole('checkbox', { name: 'Select every file on this page' })
-    await waitFor(() => expect(selectAll).toBeEnabled())
+    await wf(() => expect(selectAll).toBeEnabled())
     await filterBy(canvas, userEvent, 'Missing')
-    await waitFor(() => expect(selectAll).toBeDisabled())
+    await wf(() => expect(selectAll).toBeDisabled())
     for (const checkbox of canvas.getAllByRole('checkbox')) await expect(checkbox).toBeDisabled()
   },
 }
@@ -142,7 +140,7 @@ export const ReviewKeptDuplicate: Story = {
     const confirm = await openDialog(dialog, userEvent, 'Delete the spare copy', 'Delete the spare copy?', canvasElement)
     await expect(confirm.getByText("This file stays and no chapter changes. This can't be undone.")).toBeVisible()
     await clickBtn(confirm, userEvent, 'Delete spare copy')
-    await waitFor(() => expect(bodyOf(canvasElement).queryByRole('dialog', { name: 'Delete the spare copy?' })).toBeNull())
+    await goneRole(bodyOf(canvasElement), 'dialog', 'Delete the spare copy?')
     await clickBtn(dialog, userEvent, 'Other actions')
     await seeRole(dialog, 'button', 'Download candidate for review')
   },
@@ -156,12 +154,12 @@ export const ReviewKeptDuplicateDeleteInstead: Story = {
     const confirm = await openDialog(dialog, userEvent, trigger, 'Delete this copy?', canvasElement)
     await seeText(confirm, /Ch\. 77–85 then read from Ashen Crown Regression\/Ashen Crown Regression - Volume 10/)
     await clickBtn(confirm, userEvent, 'Cancel')
-    await waitFor(() => expect(body.queryByRole('dialog', { name: 'Delete this copy?' })).toBeNull())
+    await goneRole(body, 'dialog', 'Delete this copy?')
     await expect(dialog.getByText('Identical copies')).toBeVisible()
     const again = await openDialog(dialog, userEvent, trigger, 'Delete this copy?', canvasElement)
     await clickBtn(again, userEvent, 'Delete this copy')
     await seeText(body, /^Deleted this copy\. Its chapters now read from /)
-    await waitFor(() => expect(body.queryByRole('dialog', { name: 'Review archive' })).toBeNull())
+    await goneRole(body, 'dialog', 'Review archive')
   },
 }
 export const ReviewSpareDuplicate: Story = {

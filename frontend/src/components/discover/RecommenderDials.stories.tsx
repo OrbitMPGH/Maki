@@ -1,7 +1,6 @@
 import { useState } from 'react'
-import type { Meta, StoryObj } from '@storybook/react-vite'
 import { SimpleGrid } from '@mantine/core'
-import { seeText, textPlay } from '../../../.storybook/storyHelpers'
+import { seeText, textPlay, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { RecommenderDials } from './RecommenderDials'
 
 const meta = {

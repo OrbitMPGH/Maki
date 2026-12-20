@@ -7,10 +7,10 @@ public record SeriesReadingStats(int Seconds, int TimedChapters, int? ChapterMed
     IReadOnlyList<SeriesReadingTimeBucket> Timeline);
 
 public class SeriesReadingStatsService(MakiDbContext db, IUserSettingsStore userSettings) {
-    private const int MinimumSamples = 3;
-    private const int MinimumWeeks = 8;
-    private const int MaximumWeeks = 26;
-    private const int MaximumMonths = 24;
+    const int MinimumSamples = 3;
+    const int MinimumWeeks = 8;
+    const int MaximumWeeks = 26;
+    const int MaximumMonths = 24;
     public async Task<SeriesReadingStats?> ForAsync(int userId, int seriesId, string? seriesType, DateTime nowUtc, CancellationToken ct = default) {
         var rows = await db.ChapterProgress.AsNoTracking()
             .Where(p => p.UserId == userId && p.SeriesId == seriesId && p.ReadSeconds > 0)
@@ -43,7 +43,7 @@ public class SeriesReadingStatsService(MakiDbContext db, IUserSettingsStore user
         if (events.Count > 0 && events[^1].Timestamp > lastRead) lastRead = events[^1].Timestamp;
         var zone = await UserTimeZone.ResolveAsync(userSettings, userId, ct);
         var (unit, timeline) = events.Count == 0
-            ? ("week", Array.Empty<SeriesReadingTimeBucket>())
+            ? ("week", [])
             : Timeline(events.Select(e => (e.Timestamp, e.Value)).ToList(), zone, nowUtc);
         return new SeriesReadingStats(
             rows.Sum(r => r.ReadSeconds), rows.Count, paced.Count >= MinimumSamples ? Median(paced) : null,
@@ -61,7 +61,7 @@ public class SeriesReadingStatsService(MakiDbContext db, IUserSettingsStore user
         var thisWeek = WeekOf(today);
         var weeks = (thisWeek.DayNumber - WeekOf(first).DayNumber) / 7 + 1;
         if (weeks <= MaximumWeeks) {
-            var count = Math.Max(MinimumWeeks, weeks);
+            var count = Max(MinimumWeeks, weeks);
             var start = thisWeek.AddDays(-7 * (count - 1));
             var sums = new int[count];
             foreach (var (at, seconds) in events) {
@@ -69,12 +69,12 @@ public class SeriesReadingStatsService(MakiDbContext db, IUserSettingsStore user
                 if (index >= 0 && index < count) sums[index] += seconds;
             }
             return ("week", sums
-                .Select((s, i) => new SeriesReadingTimeBucket(start.AddDays(7 * i).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), s))
+                .Select((s, i) => new SeriesReadingTimeBucket(start.AddDays(7 * i).ToString("yyyy-MM-dd", Inv), s))
                 .ToList());
         }
         var thisMonth = MonthOf(today);
         var months = (thisMonth.Year - first.Year) * 12 + thisMonth.Month - first.Month + 1;
-        var monthCount = Math.Min(MaximumMonths, months);
+        var monthCount = Min(MaximumMonths, months);
         var firstMonth = thisMonth.AddMonths(-(monthCount - 1));
         var monthSums = new int[monthCount];
         foreach (var (at, seconds) in events) {
@@ -83,13 +83,13 @@ public class SeriesReadingStatsService(MakiDbContext db, IUserSettingsStore user
             if (index >= 0 && index < monthCount) monthSums[index] += seconds;
         }
         return ("month", monthSums
-            .Select((s, i) => new SeriesReadingTimeBucket(firstMonth.AddMonths(i).ToString("yyyy-MM", CultureInfo.InvariantCulture), s))
+            .Select((s, i) => new SeriesReadingTimeBucket(firstMonth.AddMonths(i).ToString("yyyy-MM", Inv), s))
             .ToList());
     }
 
-    private static int Median(List<int> values) {
+    static int Median(List<int> values) {
         values.Sort();
         var middle = values.Count / 2;
-        return values.Count % 2 == 0 ? (int)Math.Round((values[middle - 1] + values[middle]) / 2d) : values[middle];
+        return values.Count % 2 == 0 ? (int)Round((values[middle - 1] + values[middle]) / 2d) : values[middle];
     }
 }

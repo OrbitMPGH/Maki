@@ -1,6 +1,6 @@
 import { msg, t as now } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
-import { monthName } from '../../format'
+import { monthName } from '@/format'
 
 export type RangePreset = '30d' | 'month' | '90d' | '12m' | 'year' | 'all'
 export interface DateRange { from: string; to: string }

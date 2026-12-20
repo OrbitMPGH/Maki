@@ -1,5 +1,5 @@
 import { useEffect, useSyncExternalStore } from 'react'
-import type { EnhanceEngine, EnhancePreset } from '../../lib/enhance'
+import type { EnhanceEngine, EnhancePreset } from '@/lib/enhance'
 import { isServerMethod } from './enhanceMethods'
 import type { Region } from './pageShape'
 import type { EnhanceFallback, EnhanceMethod } from './prefs'
@@ -27,7 +27,7 @@ function subscribe(listener: () => void) { listeners.add(listener); return () =>
 function start() {
   if (state.status !== 'off') return
   set({ status: 'loading' })
-  import('../../lib/enhance') .then((module) => module.loadEnhanceEngine())
+  import('@/lib/enhance') .then((module) => module.loadEnhanceEngine())
     .then(
       (engine) => set(!engine.supported ? { status: 'unsupported' } : engine.broken ? { status: 'broken' } : { status: 'ready', engine }),
       () => set({ status: 'unsupported' }),
@@ -47,7 +47,7 @@ function stop() {
   if (state.status === 'loading') { idleTimer = setTimeout(stop, IDLE_DISPOSE_MS); return }
   if (state.status !== 'ready' && state.status !== 'broken') return
   if (state.status === 'ready') set(OFF)
-  void import('../../lib/enhance')
+  void import('@/lib/enhance')
     .then((module) => {
       if (consumers > 0 || (state.status !== 'off' && state.status !== 'broken')) return
       module.disposeEnhanceEngine()

@@ -1,7 +1,6 @@
 import { useState } from 'react'
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, userEvent } from 'storybook/test'
-import { clickBtn, noRole } from '../../../.storybook/storyHelpers'
+import { userEvent } from 'storybook/test'
+import { clickBtn, expect, noRole, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { SearchInput, type SearchInputProps } from './SearchInput'
 
 function Controlled(args: SearchInputProps) {

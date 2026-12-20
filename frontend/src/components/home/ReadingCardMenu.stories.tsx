@@ -1,9 +1,7 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, waitFor } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
-import { api, failApi, spyJson } from '../../../.storybook/mocks/api'
-import { continueReading } from '../../../.storybook/mocks/home'
-import { bodyOf, calledWith, clickBtn, clickRole, seeRoles, seeText, type ClickUser, type Scope } from '../../../.storybook/storyHelpers'
+import { api, failApi, spyJson } from '@sb/mocks/api'
+import { continueReading } from '@sb/mocks/home'
+import { bodyOf, calledWith, clickBtn, clickRole, fn, goneRole, seeRoles, seeText, type ClickUser, type Meta, type Scope, type StoryObj } from '@sb/storyHelpers'
 import { ReadingCardMenu } from './ReadingCardMenu'
 
 const meta = { component: ReadingCardMenu, tags: ['ai-generated'], args: { item: continueReading[0], className: '', variant: 'default', size: 36 }, parameters: { layout: 'centered' } } satisfies Meta<typeof ReadingCardMenu>
@@ -31,7 +29,7 @@ export const RemoveShowsUndo: Story = {
     await seeText(b, /Removed Lanterns Over Kasumi/)
     await calledWith(hideRequested, '1')
     await clickBtn(b, userEvent, 'Undo')
-    await waitFor(() => expect(b.queryByRole('button', { name: 'Undo' })).toBeNull())
+    await goneRole(b, 'button', 'Undo')
   },
 }
 export const PutOnHold = statusStory('Put on hold', 'OnHold')

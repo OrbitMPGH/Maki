@@ -1,8 +1,8 @@
 namespace Maki.Sources.Custom;
 
 public sealed class CustomPage(string body, Uri url) {
-    private static readonly HtmlParser Parser = new();
-    private IDocument? _document;
+    static readonly HtmlParser Parser = new();
+    IDocument? _document;
     public string Body { get; } = body;
     public Uri Url { get; } = url;
     public IDocument Document => _document ??= Parser.ParseDocument(Body);
@@ -13,14 +13,14 @@ public readonly record struct CustomItem(IElement? Element, string? Text, JsonEl
 }
 
 public static class CustomExtractor {
-    public static readonly TimeSpan RegexTimeout = TimeSpan.FromMilliseconds(250);
+    public static readonly TimeSpan RegexTimeout = Ms(250);
     internal const int MaxCompiledPatterns = 512;
-    private static readonly ConcurrentDictionary<string, Regex> Compiled = new(StringComparer.Ordinal);
-    private static readonly ConcurrentQueue<string> CompiledOrder = new();
+    static readonly ConcurrentDictionary<string, Regex> Compiled = new(Ord);
+    static readonly ConcurrentQueue<string> CompiledOrder = new();
     internal static int CompiledCount => Compiled.Count;
     public static Regex Compile(string pattern) {
         if (Compiled.TryGetValue(pattern, out var cached)) return cached;
-        var created = new Regex(pattern, RegexOptions.CultureInvariant, RegexTimeout);
+        var created = new Regex(pattern, CultureInvariant, RegexTimeout);
         if (Compiled.TryAdd(pattern, created)) {
             CompiledOrder.Enqueue(pattern);
             while (Compiled.Count > MaxCompiledPatterns && CompiledOrder.TryDequeue(out var oldest))
@@ -76,8 +76,8 @@ public static class CustomExtractor {
         return raw is not null && (field.Regex is null ? Truthy(raw) : Compile(field.Regex).IsMatch(raw));
     }
 
-    private static bool Truthy(string? value) =>
-        !string.IsNullOrWhiteSpace(value) &&
+    static bool Truthy(string? value) =>
+        !Blank(value) &&
         value.Trim().ToLowerInvariant() is not ("false" or "0" or "no" or "null");
     public static string? PageField(FieldExtractor? field, CustomPage page) {
         if (field is null) return null;
@@ -101,24 +101,24 @@ public static class CustomExtractor {
         return item.Json is { } json ? Scalar(json) : item.Text;
     }
 
-    private static string? Read(IElement element, string? attr) {
+    static string? Read(IElement element, string? attr) {
         if (attr is null) {
             var text = element.TextContent;
-            return string.IsNullOrWhiteSpace(text) ? null : CollapseWhitespace(text);
+            return Blank(text) ? null : CollapseWhitespace(text);
         }
         if (attr == "src" && element.LocalName == "img") return MadaraParser.ImageUrl(element);
         return element.GetAttribute(attr)?.Trim();
     }
 
     public static string? Narrow(string? raw, string? pattern) {
-        if (raw is null || pattern is null) return string.IsNullOrWhiteSpace(raw) ? null : raw;
+        if (raw is null || pattern is null) return Blank(raw) ? null : raw;
         var match = Compile(pattern).Match(raw);
         if (!match.Success) return null;
         var value = match.Groups.Count > 1 ? match.Groups[1].Value : match.Value;
-        return string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+        return Blank(value) ? null : value.Trim();
     }
 
-    private static string? JsonBlob(JsonExtractor json, CustomPage page) {
+    static string? JsonBlob(JsonExtractor json, CustomPage page) {
         if (json.Css is { } css) {
             var element = page.Document.QuerySelector(css);
             return element is null ? null : json.Attr is { } attr ? element.GetAttribute(attr) : element.TextContent;
@@ -138,8 +138,8 @@ public static class CustomExtractor {
 
     public readonly record struct PathSegment(string? Name, int? Index, bool All);
     public static IReadOnlyList<PathSegment> Segments(string path) {
-        var segments = new List<PathSegment>();
-        foreach (var part in path.Split('.', StringSplitOptions.RemoveEmptyEntries)) {
+        List<PathSegment> segments = [];
+        foreach (var part in path.Split('.', RemoveEmptyEntries)) {
             var bracket = part.IndexOf('[');
             var name = bracket < 0 ? part : part[..bracket];
             if (name.Length > 0) segments.Add(new PathSegment(name, null, false));
@@ -156,7 +156,7 @@ public static class CustomExtractor {
         return segments;
     }
 
-    private static IEnumerable<JsonElement> Step(JsonElement element, PathSegment segment) {
+    static IEnumerable<JsonElement> Step(JsonElement element, PathSegment segment) {
         if (segment.Name is { } name) {
             if (element.ValueKind == JsonValueKind.Object && element.TryGetProperty(name, out var child)) yield return child;
             yield break;
@@ -166,15 +166,15 @@ public static class CustomExtractor {
         else if (segment.Index is { } index && index < element.GetArrayLength()) yield return element[index];
     }
 
-    private static string? Scalar(JsonElement element) => element.ValueKind switch {
+    static string? Scalar(JsonElement element) => element.ValueKind switch {
         JsonValueKind.String => element.GetString(),
         JsonValueKind.Number => element.GetRawText(),
         JsonValueKind.True => "true",
         JsonValueKind.False => "false",
         _ => null
     };
-    private static string Unescape(string value) =>
-        WebUtility.HtmlDecode(value.Replace("\\/", "/", StringComparison.Ordinal).Replace("\\u0026", "&", StringComparison.OrdinalIgnoreCase));
-    private static string CollapseWhitespace(string text) =>
-        string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+    static string Unescape(string value) =>
+        WebUtility.HtmlDecode(value.Replace("\\/", "/", Ordinal).Replace("\\u0026", "&", OrdinalIgnoreCase));
+    static string CollapseWhitespace(string text) =>
+        string.Join(' ', text.Split((char[]?)null, RemoveEmptyEntries));
 }

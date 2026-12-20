@@ -1,3 +1,10 @@
 global using System.Security.Cryptography;
 global using Maki.Core.Images;
 global using PuppeteerSharp;
+global using static System.StringComparison;
+global using static Maki.Core.MakiGlobals;
+global using static System.Globalization.NumberStyles;
+global using static System.Globalization.DateTimeStyles;
+global using static System.Text.RegularExpressions.RegexOptions;
+global using static System.Math;
+global using static System.StringSplitOptions;

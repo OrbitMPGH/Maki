@@ -13,18 +13,17 @@ public sealed class SignInMosaicService(IServiceScopeFactory scopes, IAppSetting
     internal const int TileHeight = 150;
     internal const int Gap = 10;
     internal const double BlurSigma = 2.5;
-    private readonly SemaphoreSlim _gate = new(1, 1);
-    private SignInMosaic? _cached;
-    private string? _failedEtag;
+    readonly SemaphoreSlim _gate = new(1, 1);
+    SignInMosaic? _cached;
+    string? _failedEtag;
     public async Task<SignInMosaic?> GetAsync(CancellationToken ct) {
-        if (await settings.GetAsync(SettingKeys.SignInCoverMosaic, ct) != "true") return null;
+        if (await settings.GetAsync(SignInCoverMosaic, ct) != "true") return null;
         List<int> ids;
         await using (var scope = scopes.CreateAsyncScope())
             ids = await PickAsync(scope.ServiceProvider.GetRequiredService<MakiDbContext>(), ct);
         var files = ids.Select(covers.CoverPathFor).Where(File.Exists).ToList();
         if (files.Count < MinCovers) return null;
-        // The set of files and when each was last written: a new series, a removed one or a replaced
-        // poster changes it, and nothing else should cost a re-render.
+
         var etag = Tag(files);
         if (_cached?.ETag == etag) return _cached;
         if (_failedEtag == etag) return null;
@@ -32,8 +31,7 @@ public sealed class SignInMosaicService(IServiceScopeFactory scopes, IAppSetting
         try {
             if (_cached?.ETag == etag) return _cached;
             if (_failedEtag == etag) return null;
-            // Not cancellable: the gate is held until the render ends, so a dropped request cannot
-            // leave a half-written cache or start a second render beside this one.
+
             var webp = await Task.Run(() => Render(files));
             if (webp is null) {
                 _failedEtag = etag;
@@ -63,7 +61,7 @@ public sealed class SignInMosaicService(IServiceScopeFactory scopes, IAppSetting
             foreach (var file in files) try { tiles.Add(Tile(file)); } catch (VipsException) { }
             if (tiles.Count < MinCovers) return null;
             using var grid = VipsImage.Arrayjoin([.. tiles], across: Columns, shim: Gap, background: [0, 0, 0, 0]);
-            // Blurred premultiplied, or the transparent gaps bleed black into every cover's edge.
+
             using var premultiplied = grid.Premultiply();
             using var blurred = premultiplied.Gaussblur(blurSigma);
             using var straight = blurred.Unpremultiply();
@@ -72,7 +70,7 @@ public sealed class SignInMosaicService(IServiceScopeFactory scopes, IAppSetting
         } finally { foreach (var tile in tiles) tile.Dispose(); }
     }
 
-    private static VipsImage Tile(string file) {
+    static VipsImage Tile(string file) {
         using var thumb = VipsImage.Thumbnail(file, TileWidth, height: TileHeight, size: Enums.Size.Both, crop: Enums.Interesting.Centre);
         using var srgb = thumb.Colourspace(Enums.Interpretation.Srgb);
         using var opaque = srgb.HasAlpha() ? srgb.Flatten(background: [0, 0, 0]) : srgb.Copy();
@@ -80,7 +78,7 @@ public sealed class SignInMosaicService(IServiceScopeFactory scopes, IAppSetting
         return withAlpha.CopyMemory();
     }
 
-    private static string Tag(IEnumerable<string> files) {
+    static string Tag(IEnumerable<string> files) {
         var key = string.Join('\n', files.Select(f => $"{f}|{File.GetLastWriteTimeUtc(f).Ticks}"));
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key)))[..16].ToLowerInvariant();
     }

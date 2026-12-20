@@ -15,16 +15,16 @@ public class CoReadInstaller(
     public const int SupportedSchemaVersion = 1;
     public const int SupportedFormatVersion = 1;
     public const string ReleaseTag = "coread-graph-latest";
-    private const long MinPairs = 1000;
-    private readonly SemaphoreSlim _installGate = new(1, 1);
+    const long MinPairs = 1000;
+    readonly SemaphoreSlim _installGate = new(1, 1);
     public string DefaultManifestUrl => ArtifactInstallerCore.ManifestUrlFor(ReleaseTag);
-    public async Task<bool> IsEnabledAsync(CancellationToken ct = default) => await settings.GetAsync(SettingKeys.RecommendationsCoRead, ct) != "false";
+    public async Task<bool> IsEnabledAsync(CancellationToken ct = default) => await settings.GetAsync(RecommendationsCoRead, ct) != "false";
     public Task<CoReadResult> InstallAsync(bool force = false, CancellationToken ct = default) =>
         ArtifactInstallerCore.InstallStandardAsync(
             IsEnabledAsync, httpClientFactory.CreateClient(HttpClientName), _installGate, settings, logger,
             new ArtifactInstallerCore.StandardInstallSpec<CoReadManifest, CoReadResult>(
-                "Co-read graph", "the co-read graph", SettingKeys.RecommendationsCoReadUrl, DefaultManifestUrl,
-                SettingKeys.RecommendationsCoReadGeneratedAt, options.DatabasePath, options.StagingDirectory, "coread-edges.db.partial",
+                "Co-read graph", "the co-read graph", RecommendationsCoReadUrl, DefaultManifestUrl,
+                RecommendationsCoReadGeneratedAt, options.DatabasePath, options.StagingDirectory, "coread-edges.db.partial",
                 SupportedSchemaVersion, SupportedFormatVersion, MinPairs, m => m.PairCount,
                 m => ArtifactChecks.IsManifestReserveLimited(m.ReserveSpec), ValidateStaged, cache.SwapDatabaseAsync,
                 r => new(false, r), pairs => new(true, "install.coread.installed", pairs, new { pairs }),

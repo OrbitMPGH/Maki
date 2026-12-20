@@ -1,6 +1,4 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect } from 'storybook/test'
-import { bodyOf, textPlay } from '../../../.storybook/storyHelpers'
+import { bodyOf, expect, textPlay, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { MetadataLock } from './MetadataLock'
 
 const meta = { component: MetadataLock, tags: ['ai-generated'], parameters: { layout: 'padded' } } satisfies Meta<typeof MetadataLock>

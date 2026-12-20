@@ -1,7 +1,5 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor } from 'storybook/test'
-import { noText } from '../../../../.storybook/storyHelpers'
-import { Panel } from '../../../components/ui/Panel'
+import { noText, textCount, type Meta, type StoryObj } from '@sb/storyHelpers'
+import { Panel } from '@/components/ui/Panel'
 import { StopHistogram } from './StopHistogram'
 
 const meta = {
@@ -10,6 +8,6 @@ const meta = {
 } satisfies Meta<typeof StopHistogram>
 export default meta
 type Story = StoryObj<typeof meta>
-export const Default: Story = { play: async ({ canvas }) => { await waitFor(() => expect(canvas.getAllByText('Median')).toHaveLength(1)) } }
+export const Default: Story = { play: async ({ canvas }) => { await textCount(canvas, 'Median', 1) } }
 export const LateStoppers: Story = { args: { buckets: [0, 0, 1, 0, 1, 2, 3, 5, 6, 2], medianFraction: 0.82 } }
 export const NoMedian: Story = { args: { medianFraction: null }, play: async ({ canvas }) => { await noText(canvas, 'Median') } }

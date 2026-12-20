@@ -24,11 +24,10 @@ public class SeriesCreationService(MakiDbContext db, IEnumerable<IMetadataProvid
         int? attributedUserId = null, string? addedFrom = null, Guid? clientMutationId = null,
         SeriesRequest? originatingRequest = null, int? upgradeProfileId = null,
         IReadOnlyCollection<int>? usableRootFolderIds = null) {
-        // The profile joins the hash only when set, so a receipt written before the field existed still matches its retry.
+
         var payloadHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
             $"{metadataProviderId}|{rootFolderId}|{monitored}|{monitorNewItems}|{incognito}|{addedFrom}" + (upgradeProfileId is { } profileId ? $"|{profileId}" : ""))));
-        // Checked again once the provider lock is held: a retry racing the first attempt finds no
-        // receipt yet, waits on the lock, and by then the receipt is committed.
+
         async Task<SeriesCreationResult?> ReplayAsync() {
             if (clientMutationId is not { } priorId || attributedUserId is not > 0) return null;
             var prior = await db.RecommendationMutationReceipts.IgnoreQueryFilters()
@@ -37,9 +36,7 @@ public class SeriesCreationService(MakiDbContext db, IEnumerable<IMetadataProvid
             if (prior.Operation != "add" || prior.PayloadHash != payloadHash)
                 return SeriesCreationResult.Failed(SeriesCreationError.MutationIdReused);
             if (int.TryParse(prior.ResultJson, out var priorSeriesId)) {
-                // Scoped, not IgnoreQueryFilters. The receipt proves this caller made the add; it
-                // does not prove they can still reach where it landed, and replaying a series
-                // out of a root folder their access was since revoked would hand it back anyway.
+
                 var priorSeries = await db.Series.FirstOrDefaultAsync(x => x.Id == priorSeriesId, ct);
                 if (priorSeries is { ArchivedAt: not null })
                     return SeriesCreationResult.ArchivedInLibrary(priorSeries.Id, priorSeries.Title);
@@ -56,12 +53,11 @@ public class SeriesCreationService(MakiDbContext db, IEnumerable<IMetadataProvid
         var provider = metadataProviders.First();
         var metadata = await provider.GetAsync(metadataProviderId, ct);
         if (metadata is null) return SeriesCreationResult.Failed(SeriesCreationError.MetadataNotFound);
-        // Held from the check below through the insert: an import or an import list can be adding
-        // the same work at this moment, and MangaBakaId has no unique index to stop the second copy.
+
         using var providerLock = metadata.MangaBakaId is int lockId ? await SeriesLocks.ProviderIdAsync(lockId, ct) : null;
         if (providerLock is not null && await ReplayAsync() is { } lockedReplay) return lockedReplay;
         if (metadata.MangaBakaId is int existingId) {
-            // Unfiltered: a copy in a root folder the caller was not granted is still a copy.
+
             var existing = await db.Series.IgnoreQueryFilters().Where(s => s.MangaBakaId == existingId)
                 .Select(s => new { s.Id, s.Title, Archived = s.ArchivedAt != null })
                 .FirstOrDefaultAsync(ct);
@@ -71,15 +67,13 @@ public class SeriesCreationService(MakiDbContext db, IEnumerable<IMetadataProvid
                     : SeriesCreationResult.AlreadyInLibrary(existing.Id, existing.Title);
         }
         var series = SeriesMetadataMapper.NewFromMetadata(metadata);
-        // Monitoring is only the mode now, so an unmonitored add is simply mode None —
-        // there's no separate flag left for it to contradict.
+
         series.MonitorNewItems = !monitored
             ? NewChapterMonitorMode.None
             : Enum.TryParse<NewChapterMonitorMode>(monitorNewItems, true, out var mode) && Enum.IsDefined(mode)
                 ? await DefaultedMonitorMode(mode, ct)
                 : await MonitorDefaults.ForNewSeriesAsync(appSettings, ct);
-        // An explicit choice from the add form wins, including an explicit "Off" over a rule that
-        // would have hidden it. Only an absent value consults the per-rating rules.
+
         series.Incognito = Enum.TryParse<IncognitoMode>(incognito, true, out var explicitMode) && Enum.IsDefined(explicitMode)
             ? explicitMode
             : await IncognitoRatingRules.ResolveAsync(appSettings, series.ContentRating, ct);
@@ -87,9 +81,7 @@ public class SeriesCreationService(MakiDbContext db, IEnumerable<IMetadataProvid
         if (rootFolder is null) return SeriesCreationResult.Failed(SeriesCreationError.RootFolderNotFound);
         series.RootFolderId = rootFolder.Id;
         series.UpgradeProfileId = upgradeProfileId;
-        // Two series in one folder rescan each other's files and delete them with their own, and a
-        // folder that already holds comics belongs to whatever put them there. Held through the insert
-        // so a parallel add or import of another work cannot pick the same free name.
+
         using var folderNameLock = await SeriesLocks.FolderNamesAsync(ct);
         var otherFolders = await SeriesFoldersInRootAsync(db, rootFolder.Id, null, ct);
         series.FolderName = FreeFolderName(
@@ -104,7 +96,7 @@ public class SeriesCreationService(MakiDbContext db, IEnumerable<IMetadataProvid
             originatingRequest.Title = series.Title;
         }
         if (attributedUserId is > 0 && series.Incognito != IncognitoMode.Full && series.MangaBakaId is not null) {
-            var now = DateTime.UtcNow;
+            var now = UtcNow;
             db.UserSeriesStates.Add(
         new UserSeriesState {
                 UserId = attributedUserId.Value, Series = series, AddedToLibraryAtUtc = now,
@@ -112,16 +104,14 @@ public class SeriesCreationService(MakiDbContext db, IEnumerable<IMetadataProvid
                 UpdatedAt = now});
             bumpSignalFor = attributedUserId.Value;
         }
-        // Outside the incognito guard, unfiltered (approval runs under the admin's scope) and tracked,
-        // so a failed insert keeps the entry. A direct read: this holds the provider lock already.
+
         if (attributedUserId is > 0 && series.MangaBakaId is int shortlisted) {
             var entry = await db.ShortlistEntries.IgnoreQueryFilters()
                 .FirstOrDefaultAsync(x => x.UserId == attributedUserId && x.MangaBakaId == shortlisted, ct);
             if (entry is not null) db.ShortlistEntries.Remove(entry);
         }
         await db.SaveChangesAsync(ct);
-        // After the save, so the provenance row the revision announces is already there. Inside the
-        // creation transaction when there is one, so a retry cannot see one without the other.
+
         if (bumpSignalFor is { } provenanceOwner)
             await RecommendationFeedbackService.BumpAsync( db, provenanceOwner, feedback: false, signal: true, ct);
         if (creationTransaction is not null && clientMutationId is { } mutationId) {
@@ -129,22 +119,20 @@ public class SeriesCreationService(MakiDbContext db, IEnumerable<IMetadataProvid
         new RecommendationMutationReceipt {
                 UserId = attributedUserId!.Value, ClientMutationId = mutationId, Operation = "add",
                 ProviderId = series.MangaBakaId ?? 0, PayloadHash = payloadHash, ResultJson = series.Id.ToString(),
-                ExpiresAtUtc = DateTime.UtcNow.AddDays(90)});
+                ExpiresAtUtc = UtcNow.AddDays(90)});
             await db.SaveChangesAsync(ct);
             await creationTransaction.CommitAsync(ct);
         }
         folderNameLock.Dispose();
         providerLock?.Dispose();
-        // Before the announcement, so a tag-scoped notification connection hears about a series a
-        // rule tagged.
+
         if (autoTags is not null)
             await autoTags.ApplyOnAddAsync(series, AutoTagAddedVia.FromAddedFrom(addedFrom), attributedUserId, ct);
         await NotifyAddedAsync(series, originatingRequest, ct);
-        // The series row is already committed, so these steps can't fail the request — but they
-        // can't be swallowed either. Collect what went wrong and hand it back with the result.
-        var warnings = new List<string>();
+
+        List<string> warnings = [];
         try {
-            // Before the add event, so a series removed and put back reads as one continuous history.
+
             await identity.AdoptOrphansAsync(series, ct);
             await stats.RecordAsync(StatsEventType.SeriesAdded, series.Id, series.Title, ct: ct);
         } catch (Exception ex) {
@@ -168,10 +156,7 @@ public class SeriesCreationService(MakiDbContext db, IEnumerable<IMetadataProvid
                 logger.LogWarning(ex, "Cover setup failed for {Title}", series.Title);
                 warnings.Add(localizer.Get("error.seriesCreation.coverFailed"));
             }
-        // Link site sources by title match, then pull the initial chapter list. Enqueued rather
-        // than awaited when the caller can live without the chapter list being there on return:
-        // the flag is already committed on the row above, so the worker picks it up even if it
-        // only starts running after a restart.
+
         if (deferSourceMatching)
             try { sourceMatchQueue.Enqueue(series.Id, matchLane); } catch (Exception ex) {
                 logger.LogWarning(ex, "Could not schedule source matching for {Title}", series.Title);
@@ -189,7 +174,7 @@ public class SeriesCreationService(MakiDbContext db, IEnumerable<IMetadataProvid
         return new SeriesCreationResult(series, null, warnings);
     }
 
-    private async Task<RootFolder?> RoutedRootFolderAsync(Series series, string? addedFrom, int? addedBy, IReadOnlyCollection<int>? usable, CancellationToken ct) {
+    async Task<RootFolder?> RoutedRootFolderAsync(Series series, string? addedFrom, int? addedBy, IReadOnlyCollection<int>? usable, CancellationToken ct) {
         int? folderId = routing is not null
             ? (await routing.RouteAsync(RootFolderRoutingService.SubjectFor(series, addedFrom, addedBy), usable, ct))?.RootFolderId
             : (await db.RootFolders.AsNoTracking().OrderBy(f => f.Id).Select(f => f.Id).ToListAsync(ct))
@@ -217,7 +202,7 @@ public class SeriesCreationService(MakiDbContext db, IEnumerable<IMetadataProvid
         } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return true; }
     }
 
-    private async Task NotifyAddedAsync(Series series, SeriesRequest? request, CancellationToken ct) {
+    async Task NotifyAddedAsync(Series series, SeriesRequest? request, CancellationToken ct) {
         try {
             var requester = request is null
                 ? null
@@ -227,16 +212,16 @@ public class SeriesCreationService(MakiDbContext db, IEnumerable<IMetadataProvid
         NotificationEventType.SeriesAdded,
         new NotificationMessage(
                 NotificationEventType.SeriesAdded, Title: catalog.GetFor(locale, "notify.series.added.title"),
-                Body: catalog.GetFor(locale, "notify.series.added.body", new { series = series.Title, hasRequester = requester is null ? "no" : "yes", user = requester ?? string.Empty }),
+                Body: catalog.GetFor(locale, "notify.series.added.body", new { series = series.Title, hasRequester = requester is null ? "no" : "yes", user = requester ?? "" }),
                 SeriesTitle: series.Title, SeriesId: series.Id, Url: $"/series/{series.Id}"));
         } catch (Exception ex) when (ex is not OperationCanceledException) {
             logger.LogWarning(ex, "Could not send the series added notification for {Title}", series.Title);
         }
     }
 
-    private async Task<NewChapterMonitorMode> DefaultedMonitorMode(NewChapterMonitorMode requested, CancellationToken ct) =>
+    async Task<NewChapterMonitorMode> DefaultedMonitorMode(NewChapterMonitorMode requested, CancellationToken ct) =>
         requested == NewChapterMonitorMode.All &&
-        await appSettings.GetAsync(SettingKeys.MonitoringUnmonitorSpecials, ct) == "true"
+        await appSettings.GetAsync(MonitoringUnmonitorSpecials, ct) == "true"
             ? NewChapterMonitorMode.MainOnly
             : requested;
 }
@@ -249,9 +234,9 @@ public static class MonitorDefaults {
             ? mode
             : NewChapterMonitorMode.All;
     public static async Task<NewChapterMonitorMode> ForNewSeriesAsync(IAppSettings settings, CancellationToken ct) {
-        var mode = Parse(await settings.GetAsync(SettingKeys.MonitoringDefaultMode, ct));
+        var mode = Parse(await settings.GetAsync(MonitoringDefaultMode, ct));
         return mode == NewChapterMonitorMode.All &&
-               await settings.GetAsync(SettingKeys.MonitoringUnmonitorSpecials, ct) == "true"
+               await settings.GetAsync(MonitoringUnmonitorSpecials, ct) == "true"
             ? NewChapterMonitorMode.MainOnly
             : mode;
     }

@@ -9,6 +9,25 @@ public interface IAppSettings {
     }
 }
 
+public static class AppSettingsExtensions {
+    public static async Task<bool> GetBoolAsync(this IAppSettings s, string key, bool fallback = false, CancellationToken ct = default) {
+        var v = await s.GetAsync(key, ct);
+        return fallback ? !EqI(v, "false") : EqI(v, "true");
+    }
+
+    public static async Task<int> GetIntAsync(this IAppSettings s, string key, int fallback, CancellationToken ct = default) =>
+        int.TryParse(await s.GetAsync(key, ct), out var n) ? n : fallback;
+
+    public static Task SetBoolAsync(this IAppSettings s, string key, bool value, CancellationToken ct = default) =>
+        s.SetAsync(key, value ? "true" : "false", ct);
+
+    public static Task SetIntAsync(this IAppSettings s, string key, long value, CancellationToken ct = default) =>
+        s.SetAsync(key, value.ToString(Inv), ct);
+
+    public static Task SetPairsAsync(this IAppSettings s, CancellationToken ct, params (string Key, string? Value)[] pairs) =>
+        s.SetManyAsync(pairs.Select(p => new KeyValuePair<string, string?>(p.Key, p.Value)).ToArray(), ct);
+}
+
 public static class SettingKeys {
     public const string FlareSolverrUrl = "flaresolverr.url";
     public const string SourceProxy = "sources.proxy";
@@ -199,7 +218,7 @@ public static class SettingKeys {
     public const string DiscoverFollowingWatermark = "discover.following.watermark";
     public const string DiscoverRelatedSeen = "discover.related.seen";
     public const string DiscoverWarmedStamp = "discover.warmedstamp";
-    // Scrobbling (Kavita reading progress → AniList / MyAnimeList / MangaBaka)
+
     public const string ScrobbleAniListClientId = "scrobble.anilistclientid";
     public const string ScrobbleAniListClientSecret = "scrobble.anilistclientsecret";
     public const string ScrobbleMalClientId = "scrobble.malclientid";

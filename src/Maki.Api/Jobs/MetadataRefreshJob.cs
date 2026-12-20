@@ -8,7 +8,7 @@ public class MetadataRefreshJob(IServiceScopeFactory scopeFactory, ILogger<Metad
         List<int> staleIds;
         using (var scope = scopeFactory.CreateScope()) {
             var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
-            var cutoff = DateTime.UtcNow.AddHours(-20);
+            var cutoff = UtcNow.AddHours(-20);
             staleIds = await db.Series
                 .Where(s => s.MangaBakaId != null && (s.LastMetadataRefresh == null || s.LastMetadataRefresh < cutoff))
                 .Select(s => s.Id)
@@ -24,8 +24,7 @@ public class MetadataRefreshJob(IServiceScopeFactory scopeFactory, ILogger<Metad
                 done += await RefreshChunkAsync(chunk, ct);
                 continue;
             } catch (OperationCanceledException) when (ct.IsCancellationRequested) {
-                // Shutdown, not a bad series. Without this the catch below reads it as a failure
-                // and carries straight on to the next one, so cancelling never ends the pass.
+
                 logger.LogInformation("Metadata refresh cancelled after {Done} of {Total} series", done, staleIds.Count);
                 return;
             } catch (Exception ex) {
@@ -72,7 +71,7 @@ public class MetadataRefreshJob(IServiceScopeFactory scopeFactory, ILogger<Metad
             await transaction.CommitAsync(ct);
         }
         try {
-            // Committed already: a shutdown must not drop the announcements of rows the next pass sees as fresh.
+
             await metadataRefresh.PublishChangesAsync(CancellationToken.None);
         } catch (Exception ex) {
             logger.LogWarning(ex, "Could not announce the status changes of {Count} refreshed series", series.Count);
@@ -86,8 +85,7 @@ public class MetadataRefreshJob(IServiceScopeFactory scopeFactory, ILogger<Metad
         var metadataRefresh = scope.ServiceProvider.GetRequiredService<SeriesMetadataRefreshService>();
         var series = await db.Series.FirstOrDefaultAsync(s => s.Id == seriesId, ct);
         if (series is null || await metadataRefresh.LookupAsync(series, ct) is not { } metadata) return false;
-        // The lookup is the slow part. A hand edit and its lock saved while it ran must be seen
-        // before applying, or the refresh would write over a field it loaded as unlocked.
+
         await db.Entry(series).ReloadAsync(ct);
         if (db.Entry(series).State == EntityState.Detached) return false;
         var (mangaBakaId, key) = (series.MangaBakaId, SeriesIdentity.For(series));

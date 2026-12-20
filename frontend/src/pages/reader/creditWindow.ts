@@ -1,4 +1,4 @@
-import type { ReaderCredits } from '../../api/reader'
+import type { ReaderCredits } from '@/api/reader'
 
 export interface PageWindow { first: number; last: number }
 

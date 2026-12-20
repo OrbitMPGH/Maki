@@ -1,9 +1,7 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, waitFor } from 'storybook/test'
-import { cover } from '../../../.storybook/mocks/api'
-import { catalogueItem, popularPicks, recommendedPicks } from '../../../.storybook/mocks/home'
-import { shortlistEntry, shortlistMock } from '../../../.storybook/mocks/shortlist'
-import { calledTimes, calledWith, clickBtn, noRole, noText, rolePlay, seeRole, seeText, textPlay, withBox, withWidth } from '../../../.storybook/storyHelpers'
+import { cover } from '@sb/mocks/api'
+import { catalogueItem, popularPicks, recommendedPicks } from '@sb/mocks/home'
+import { shortlistEntry, shortlistMock } from '@sb/mocks/shortlist'
+import { calledTimes, calledWith, clickBtn, expect, fn, noRole, noText, rolePlay, seeRole, seeText, textPlay, wf, withBox, withWidth, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { DiscoverRailRow, EngineCard, EngineRailRow, RecommendationCard, RecommendationRow } from './DiscoverRail'
 
 const item = catalogueItem(1)
@@ -31,7 +29,7 @@ export const SequelReason: Story = { args: { item: catalogueItem(2, { relationKi
 export const ReasonHidden: Story = { args: { reasonOverride: null } }
 export const NoRatingOrCover: Story = { args: { item: catalogueItem(3, { rating: null, thumbUrl: null, thumbUrlHiDpi: null, coverUrl: null, year: null, totalChapters: null }) } }
 export const LongTitle: Story = { args: { item: catalogueItem(4, { title: 'The Extremely Long Title of a Series That Keeps Going Past Every Reasonable Limit' }) } }
-export const ListRow: Story = listRow('default', null, {
+export const ListRow = listRow('default', null, {
   play: async ({ args, canvas, userEvent }) => {
     const open = await clickBtn(canvas, userEvent, `View and add ${item.title}`)
     await calledWith(args.onOpen, item); await expect(open.querySelector('button')).toBeNull()
@@ -55,27 +53,27 @@ export const SaveOnHover: Story = {
   play: async ({ args, canvas, userEvent }) => {
     const save = await canvas.findByRole('button', { name: `Shortlist ${item.title}` })
     await userEvent.tab(); await userEvent.tab(); await expect(save).toHaveFocus()
-    await waitFor(() => expect(save).toBeVisible()); await userEvent.click(save)
+    await wf(() => expect(save).toBeVisible()); await userEvent.click(save)
     await seeRole(canvas, 'button', `View ${item.title}, on your shortlist`)
-    await waitFor(() => expect(hoverCard.snapshot().map((e) => e.savedFrom)).toEqual(['rail:trending']))
+    await wf(() => expect(hoverCard.snapshot().map((e) => e.savedFrom)).toEqual(['rail:trending']))
     await expect(args.onOpen).not.toHaveBeenCalled()
   },
 }
-export const ListRowShortlisted: Story = listRow('default', null, {
+export const ListRowShortlisted = listRow('default', null, {
   ...withShortlist(savedCard),
   play: async ({ args, canvas, userEvent }) => {
     const save = await canvas.findByRole('button', { name: `Remove ${item.title} from your shortlist` })
     await expect(save).toHaveAttribute('aria-pressed', 'true'); await userEvent.click(save)
-    await waitFor(() => expect(canvas.queryByRole('button', { name: `Remove ${item.title} from your shortlist` })).toBeNull())
+    await wf(() => expect(canvas.queryByRole('button', { name: `Remove ${item.title} from your shortlist` })).toBeNull())
     await expect(args.onOpen).not.toHaveBeenCalled()
   },
 })
-export const ListRowOwnedCompact: Story = listRow('compact', 3)
-export const ListRowComfortable: Story = listRow('comfortable')
-export const EngineCardWithReasons: Story = engineStory(recommendedPicks[2], async ({ canvas }) => {
+export const ListRowOwnedCompact = listRow('compact', 3)
+export const ListRowComfortable = listRow('comfortable')
+export const EngineCardWithReasons = engineStory(recommendedPicks[2], async ({ canvas }) => {
   await seeText(canvas, 'Fans of'); await expect(await canvas.findByTitle(/Readers who finished .* also finished this/)).toBeVisible()
 })
-export const EngineCardAuthorMatch: Story = engineStory(recommendedPicks[1], textPlay('By an author you read'), 7)
+export const EngineCardAuthorMatch = engineStory(recommendedPicks[1], textPlay('By an author you read'), 7)
 const longCoRead = 'The Shy Transfer Student Keeps Leaving Notes in My Locker and I Cannot Tell Who'
 const longFeel = 'I Was Engaged to the Rival Heiress Who Hates Me More Than Anyone in Class'
 const seedPicks = [
@@ -86,13 +84,13 @@ const seedPicks = [
   { item: catalogueItem(35, { authorMatch: true, becauseOfTitle: null }), seed: null },
 ]
 const sharedSeedPicks = [40, 41, 42, 43, 44].map((n) => catalogueItem(n, { coRead: true, coReadWithTitle: 'Lanterns Over Kasumi', becauseOfTitle: null, authorMatch: false }))
-export const EngineCardSeedCoverCoRead: Story = engineStory(seedPicks[0].item, async ({ canvas, canvasElement }) => {
-  await seeText(canvas, 'Fans of', longCoRead); await waitFor(() => expect(canvasElement.querySelector('.engine-why-seed')).toBeVisible())
+export const EngineCardSeedCoverCoRead = engineStory(seedPicks[0].item, async ({ canvas, canvasElement }) => {
+  await seeText(canvas, 'Fans of', longCoRead); await wf(() => expect(canvasElement.querySelector('.engine-why-seed')).toBeVisible())
 }, null, seedPicks[0].seed)
-export const EngineCardSeedWithoutCover: Story = engineStory(seedPicks[1].item, async ({ canvas, canvasElement }) => {
+export const EngineCardSeedWithoutCover = engineStory(seedPicks[1].item, async ({ canvas, canvasElement }) => {
   await seeText(canvas, 'Feels like'); await expect(canvasElement.querySelector('.engine-why-seed')).toBeNull()
 })
-export const EngineCardReasonShapes: Story = wide(
+export const EngineCardReasonShapes = wide(
   (a) => (
     <div style={{ display: 'grid', gap: 24 }}>
       {[true, false].map((withSeed) => (
@@ -107,9 +105,9 @@ export const EngineCardReasonShapes: Story = wide(
       ))}
     </div>
   ),
-  async ({ canvas, canvasElement }) => { await seeRole(canvas, 'heading', 'With seed cover'); await waitFor(() => expect(canvasElement.querySelectorAll('.engine-why-seed').length).toBe(4)) },
+  async ({ canvas, canvasElement }) => { await seeRole(canvas, 'heading', 'With seed cover'); await wf(() => expect(canvasElement.querySelectorAll('.engine-why-seed').length).toBe(4)) },
 )
-export const RailOfCatalogueCards: Story = wide(
+export const RailOfCatalogueCards = wide(
   (a) => <DiscoverRailRow items={popularPicks} seriesIdFor={(i) => owned(i.providerId)} onOpen={a.onOpen} />,
   async ({ args, canvas, userEvent }) => {
     await seeRole(canvas, 'button', /View Iron Petal Academy/)
@@ -117,15 +115,15 @@ export const RailOfCatalogueCards: Story = wide(
     await expect(args.onOpen).toHaveBeenCalledOnce()
   },
 )
-export const RailWithReasons: Story = wide((a) => <DiscoverRailRow items={recommendedPicks} seriesIdFor={() => null} onOpen={a.onOpen} showReason />)
-export const EngineRail: Story = wide(
+export const RailWithReasons = wide((a) => <DiscoverRailRow items={recommendedPicks} seriesIdFor={() => null} onOpen={a.onOpen} showReason />)
+export const EngineRail = wide(
   (a) => <EngineRailRow items={recommendedPicks} seriesIdFor={() => null} onOpen={a.onOpen} />,
-  async ({ canvasElement }) => { await waitFor(() => expect(canvasElement.querySelectorAll('.engine-why-seed').length).toBe(2)) },
+  async ({ canvasElement }) => { await wf(() => expect(canvasElement.querySelectorAll('.engine-why-seed').length).toBe(2)) },
 )
-export const EngineRailSharedReason: Story = wide(
+export const EngineRailSharedReason = wide(
   (a) => <EngineRailRow items={sharedSeedPicks} seriesIdFor={() => null} onOpen={a.onOpen} />,
   async ({ canvas, canvasElement }) => {
     await seeText(canvas, 'Readers who finished Lanterns Over Kasumi also finished these'); await noText(canvas, 'Fans of')
-    await waitFor(() => expect(canvasElement.querySelectorAll('.engine-why-chips .tag-chip').length).toBeGreaterThan(0))
+    await wf(() => expect(canvasElement.querySelectorAll('.engine-why-chips .tag-chip').length).toBeGreaterThan(0))
   },
 )

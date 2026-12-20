@@ -18,7 +18,7 @@ public static class AnimeSignalPolicy {
         AnimeSignalStrength.Full => 1.0,
         _ => 0.5,
     };
-    private const double RatingSeedScale = 2.0;
+    const double RatingSeedScale = 2.0;
     public static double SeedScaleOf(AnimeSignalStrength strength) => RatingSeedScale * RatingShareOf(strength);
     public const int PositiveScoreFloor = 7;
     public const int AvoidScoreCeiling = 4;
@@ -31,12 +31,11 @@ public static class AnimeSignalPolicy {
 
     public static double AvoidStrengthOfScore(double score) =>
         score is >= 1 and <= AvoidScoreCeiling ? (AvoidScoreCeiling + 1 - score) / AvoidScoreCeiling : 0;
-    private static double RawAvoidStrengthOf(AnimeWatchStatus status, double score) {
-        // Planning is not evidence either way: nobody drops a show they never started, and a score
-        // on an unwatched entry is somebody rating the premise.
+    static double RawAvoidStrengthOf(AnimeWatchStatus status, double score) {
+
         if (status == AnimeWatchStatus.Planning) return 0;
         var rated = AvoidStrengthOfScore(score);
-        return status == AnimeWatchStatus.Dropped ? Math.Max(rated, DroppedStrength) : rated;
+        return status == AnimeWatchStatus.Dropped ? Max(rated, DroppedStrength) : rated;
     }
 
     public static double AvoidStrengthOf(AnimeWatchStatus status, double score, AnimeSignalStrength strength) =>

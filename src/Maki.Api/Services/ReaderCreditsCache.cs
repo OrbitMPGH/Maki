@@ -3,24 +3,24 @@ namespace Maki.Api.Services;
 public sealed class ReaderCreditsCache(
     ReaderArchiveCache archives, IPageTextReader text, CreditStore store, CreditStrips strips, CreditBank bank,
     CreditNoticeStore notices, ILogger<ReaderCreditsCache> logger) {
-    private const int MaxResults = 512;
-    private const int MaxStrips = 64;
-    private const int ProbePages = 2;
-    private const int MaxBankTries = 4;
-    private readonly ConcurrentDictionary<string, Lazy<Task<CreditPages>>> _results = new();
-    private readonly ConcurrentDictionary<string, Lazy<Task<CreditDetector.Edges>>> _strips = new();
-    private readonly ConcurrentQueue<KeyValuePair<string, Lazy<Task<CreditDetector.Edges>>>> _stripOrder = new();
-    private int _decoding;
-    private int _peakDecoding;
-    private long _lastUsedTicks;
-    private int _active;
+    const int MaxResults = 512;
+    const int MaxStrips = 64;
+    const int ProbePages = 2;
+    const int MaxBankTries = 4;
+    readonly ConcurrentDictionary<string, Lazy<Task<CreditPages>>> _results = new();
+    readonly ConcurrentDictionary<string, Lazy<Task<CreditDetector.Edges>>> _strips = new();
+    readonly ConcurrentQueue<KeyValuePair<string, Lazy<Task<CreditDetector.Edges>>>> _stripOrder = new();
+    int _decoding;
+    int _peakDecoding;
+    long _lastUsedTicks;
+    int _active;
     internal bool IsActive => Volatile.Read(ref _active) > 0;
-    private void Touch() => Volatile.Write(ref _lastUsedTicks, DateTime.UtcNow.Ticks);
+    void Touch() => Volatile.Write(ref _lastUsedTicks, UtcNow.Ticks);
     public bool ReleaseIfIdle(TimeSpan idleFor) {
         if (Volatile.Read(ref _active) > 0 || Volatile.Read(ref _decoding) > 0 || (_results.IsEmpty && _strips.IsEmpty))
             return false;
-        if (DateTime.UtcNow.Ticks - Volatile.Read(ref _lastUsedTicks) < idleFor.Ticks) return false;
-        // A shared run outlives the requests that cancelled out of it; keep it for whoever joins next.
+        if (UtcNow.Ticks - Volatile.Read(ref _lastUsedTicks) < idleFor.Ticks) return false;
+
         foreach (var entry in _results)
             if (!entry.Value.IsValueCreated || entry.Value.Value.IsCompleted) _results.TryRemove(entry);
         _strips.Clear();
@@ -50,28 +50,25 @@ public sealed class ReaderCreditsCache(
         }
     }
 
-    private async Task<(CreditPages Found, bool Failed)> SearchAppliedAsync(
+    async Task<(CreditPages Found, bool Failed)> SearchAppliedAsync(
         ReaderService.ChapterSlice chapter, IReadOnlyList<ReaderService.ChapterSlice> references, CancellationToken ct,
         int parallelism) {
-        // With no neighbours only the bank can find anything.
+
         var usable = references.Where(Usable).ToList();
         var entries = await bank.EntriesAsync(ct);
         if (usable.Count == 0 && entries.Count == 0) return (CreditPages.None, false);
-        // The bank's newest entry is part of the key: a run from before an entry arrived never answered for
-        // it. So is the notice store's generation: a notice accepted since sends chapters back to be searched.
+
         var key = string.Join('|', usable.Select(Key).Prepend(Key(chapter))) +
             $"|bank{CreditBank.NewestId(entries)}|n{notices.Generation}";
         if (_results.Count >= MaxResults) _results.Clear();
-        // A tall progressive JPEG holds its whole coefficient buffer while it decodes (about 40 MB for
-        // a 12 MP webtoon slice). Seven chapters' heads and tails decoding side by side stacked four of
-        // those, so the background scan loads them in turn; the reader, which waits, does not.
+
         var run = _results.GetOrAdd(key, _ => {
             var pace = new Pace { Sequential = parallelism == 1 };
             return new PacedRun(pace, async () => {
                 try { return await RunAsync(chapter, usable, parallelism > 0 ? parallelism : ImageWorkGate.Parallelism, pace); } finally { Touch(); }
             });
         });
-        // A reader that joins the scan's run is waiting on it, so the edges still to load go side by side.
+
         if (parallelism != 1 && run is PacedRun joined) joined.Pace.Sequential = false;
         try { return (await run.Value.WaitAsync(ct), false); } catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested) {
             _results.TryRemove(new KeyValuePair<string, Lazy<Task<CreditPages>>>(key, run));
@@ -81,7 +78,7 @@ public sealed class ReaderCreditsCache(
         }
     }
 
-    private int _warming;
+    int _warming;
     public bool Warm(ReaderService.ChapterSlice chapter, IReadOnlyList<ReaderService.ChapterSlice> references) {
         if (Interlocked.CompareExchange(ref _warming, 1, 0) != 0) return false;
         _ = Task.Run(async () => {
@@ -99,11 +96,11 @@ public sealed class ReaderCreditsCache(
         }
     }
 
-    private async Task<bool?> ProbeTextAsync(ReaderService.ChapterSlice slice, CancellationToken ct) {
+    async Task<bool?> ProbeTextAsync(ReaderService.ChapterSlice slice, CancellationToken ct) {
         if (!text.Available || ComicFile.IsPdf(slice.ArchivePath)) return false;
         var count = slice.Pages.Count;
-        var pages = Enumerable.Range(0, Math.Min(ProbePages, count))
-            .Concat(Enumerable.Range(Math.Max(0, count - ProbePages), Math.Min(ProbePages, count)))
+        var pages = Enumerable.Range(0, Min(ProbePages, count))
+            .Concat(Enumerable.Range(Max(0, count - ProbePages), Min(ProbePages, count)))
             .Distinct();
         foreach (var index in pages) {
             ct.ThrowIfCancellationRequested();
@@ -116,16 +113,16 @@ public sealed class ReaderCreditsCache(
         return false;
     }
 
-    private static string Key(ReaderService.ChapterSlice slice) => slice.EdgeKey ?? ReaderRecapCache.Key(slice);
-    private sealed class Pace {
+    static string Key(ReaderService.ChapterSlice slice) => slice.EdgeKey ?? ReaderRecapCache.Key(slice);
+    class Pace {
         public volatile bool Sequential;
     }
 
-    private sealed class PacedRun(Pace pace, Func<Task<CreditPages>> run) : Lazy<Task<CreditPages>>(run) {
+    class PacedRun(Pace pace, Func<Task<CreditPages>> run) : Lazy<Task<CreditPages>>(run) {
         public Pace Pace => pace;
     }
 
-    private async Task<CreditPages> RunAsync(ReaderService.ChapterSlice chapter, IReadOnlyList<ReaderService.ChapterSlice> references, int parallelism, Pace pace) {
+    async Task<CreditPages> RunAsync(ReaderService.ChapterSlice chapter, IReadOnlyList<ReaderService.ChapterSlice> references, int parallelism, Pace pace) {
         var watch = Stopwatch.StartNew();
         var generation = notices.Generation;
         var slices = references.Prepend(chapter).ToList();
@@ -138,15 +135,13 @@ public sealed class ReaderCreditsCache(
         var rest = await Task.WhenAll(slices.Skip(next).Select(s => EdgesAsync(s, parallelism, pace)));
         rest.CopyTo(edges, next);
         var repeated = CreditDetector.Candidates(chapter.PageCount, edges[0], edges[1..]);
-        // An edge nothing nearby repeats is offered to the bank: an entry from this chapter or one of
-        // the neighbours it was just compared with would only find what repetition already ruled on.
+
         var entries = await bank.EntriesAsync(CancellationToken.None);
         var nearby = references.Select(r => r.Chapter.Id).Append(chapter.Chapter.Id).ToHashSet();
         bool Eligible(CreditBank.Entry e) => e.SourceChapterId is not { } source || !nearby.Contains(source);
-        var judged = new List<JudgedCandidate>();
+        List<JudgedCandidate> judged = [];
         async Task<(IReadOnlyList<CreditCandidate> Candidates, int Accepted, CreditBank.Match? Bank)> JudgeEdgeAsync(bool tail, IReadOnlyList<CreditCandidate> fromRepetition) {
-            // A tail whose only repeated region is part of its last page asks the bank as it did before tails had
-            // partials, and an accepted bank answer wins over the cut: the bank proposes whole tail pages only.
+
             var lonePartial = tail && OnlyPartial(fromRepetition);
             if (fromRepetition.Count > 0 && !lonePartial)
                 return (fromRepetition, await AcceptedAsync(chapter, edges[0], fromRepetition, tail, judged, fromBank: false), null);
@@ -156,7 +151,7 @@ public sealed class ReaderCreditsCache(
                 : ([], 0, null);
         }
         async Task<(IReadOnlyList<CreditCandidate> Candidates, int Accepted, CreditBank.Match? Bank)?> BankAsync(bool tail) {
-            // Most proposals are margins the judge turns down, so a few are tried in turn.
+
             var tried = 0;
             await foreach (var match in bank.MatchesAsync(chapter.PageCount, edges[0], tail, entries, Eligible)) {
                 var accepted = await AcceptedAsync(chapter, edges[0], match.Candidates, tail, judged, fromBank: true);
@@ -168,7 +163,7 @@ public sealed class ReaderCreditsCache(
         var (headCandidates, head, headBank) = await JudgeEdgeAsync(tail: false, repeated.Head);
         var (tailCandidates, tail, tailBank) = await JudgeEdgeAsync(tail: true, repeated.Tail);
         var candidates = new CreditCandidates(chapter.PageCount, headCandidates, tailCandidates);
-        // Read after judging: the models are only known to be missing once a read tried them.
+
         var judge = text.Available ? CreditJudge.Ocr : CreditJudge.Colour;
         var found = CreditDetector.Settle(candidates, head, tail);
         logger.LogDebug("Credit page search for chapter {ChapterId} took {Ms} ms: {Found}",
@@ -176,14 +171,14 @@ public sealed class ReaderCreditsCache(
         await TryAsync(() => store.SaveAsync(chapter, CreditStore.ReferencesKey(references), found, judge, judged,
             CancellationToken.None, bankSeen: CreditBank.NewestId(entries)), chapter);
         await TryAsync(() => notices.SaveLinksAsync(chapter.Chapter.Id, chapter.Series.Id, judged, CancellationToken.None), chapter);
-        // A notice judged here may have changed verdict since this search started; its own requeue missed this chapter.
+
         await TryAsync(() => notices.RequeueIfChangedAsync(chapter.Chapter.Id, generation,
             judged.Where(j => j.NoticeId is not null).Select(j => j.NoticeId!.Value).ToList(), CancellationToken.None), chapter);
         await TryAsync(() => LearnAsync(chapter, edges[0], candidates, judged, (headBank, head), (tailBank, tail)), chapter);
         return found;
     }
 
-    private async Task LearnAsync(ReaderService.ChapterSlice chapter, CreditDetector.Edges edges, CreditCandidates candidates,
+    async Task LearnAsync(ReaderService.ChapterSlice chapter, CreditDetector.Edges edges, CreditCandidates candidates,
         List<JudgedCandidate> judged, params (CreditBank.Match? Bank, int Accepted)[] sides) {
         for (var side = 0; side < sides.Length; side++) {
             var tail = side == 1;
@@ -195,26 +190,26 @@ public sealed class ReaderCreditsCache(
             }
             var first = (tail ? candidates.Tail : candidates.Head)[0];
             var read = judged.FirstOrDefault(j => j.Tail == tail && j.Page == first.Page && !j.FromBank);
-            // Tail partials come from repetition only: the bank route was not measured for them, so none is learned.
+
             if (first.Page == 0 && (!tail || first.Share >= 1) && read is { Accepted: true, Text: not null })
                 await bank.SeedAsync(chapter, edges, tail, CancellationToken.None);
         }
     }
 
     internal static bool OnlyPartial(IReadOnlyList<CreditCandidate> edge) => edge is [{ Page: 0, Share: < 1 }];
-    private async Task TryAsync(Func<Task> write, ReaderService.ChapterSlice chapter) {
+    async Task TryAsync(Func<Task> write, ReaderService.ChapterSlice chapter) {
         try { await write(); } catch (Exception e) {
-            // The answer still reaches the reader; only the stored copy is lost.
+
             logger.LogDebug(e, "Could not store the credit answer for chapter {ChapterId}", chapter.Chapter.Id);
         }
     }
 
-    private async Task<int> AcceptedAsync(
+    async Task<int> AcceptedAsync(
         ReaderService.ChapterSlice slice, CreditDetector.Edges edges, IReadOnlyList<CreditCandidate> edge, bool tail,
         List<JudgedCandidate> judged, bool fromBank) {
         for (var c = 0; c < edge.Count; c++) {
             var (accepted, read, notice) = await IsScanlatorAsync(slice, edges, edge[c], tail, fromBank);
-            // A user's Hide on the notice carries the notice's text, so it passes: it is a decision, not a colour verdict.
+
             accepted &= !fromBank || read is not null;
             judged.Add(new JudgedCandidate(tail, edge[c].Page, edge[c].Share, edge[c].Colour, read, accepted, fromBank, notice));
             if (!accepted) return c;
@@ -222,10 +217,10 @@ public sealed class ReaderCreditsCache(
         return edge.Count;
     }
 
-    private async Task<(bool Accepted, string? Text, int? Notice)> IsScanlatorAsync(ReaderService.ChapterSlice slice, CreditDetector.Edges edges, CreditCandidate candidate, bool tail, bool fromBank) {
+    async Task<(bool Accepted, string? Text, int? Notice)> IsScanlatorAsync(ReaderService.ChapterSlice slice, CreditDetector.Edges edges, CreditCandidate candidate, bool tail, bool fromBank) {
         if (!text.Available) return (candidate.Colour, null, null);
         var at = slice.StartPage + (tail ? slice.PageCount - 1 - candidate.Page : candidate.Page);
-        // A tail's partial region is the bottom of its page.
+
         var bottom = tail && candidate.Share < 1;
         async Task<string?> ReadTextAsync(CancellationToken ct) {
             var bytes = await ReadAsync(slice.ArchivePath, slice.Pages[at], ct);
@@ -243,7 +238,7 @@ public sealed class ReaderCreditsCache(
                 new CreditNoticeStore.Query(region.Rows, region.Height, candidate.Share >= 1, candidate.Share, entry.Crc, entry.Length, candidate.Colour, fromBank, slice.Chapter.Id, bottom),
                 ReadTextAsync, CancellationToken.None);
         } catch (Exception e) when (e is not OperationCanceledException) {
-            // The store only saves reads; a candidate is judged on its own read as before there was one.
+
             logger.LogWarning(e, "The credit notice store failed for chapter {ChapterId}; reading the page instead", slice.Chapter.Id);
             var read = await ReadTextAsync(CancellationToken.None);
             return read is null ? (candidate.Colour, null, null) : (CreditText.IsScanlator(read, candidate.Colour), read, null);
@@ -251,13 +246,13 @@ public sealed class ReaderCreditsCache(
         return verdict.Text is null ? (candidate.Colour, null, null) : (verdict.Accepted, verdict.Text, verdict.NoticeId);
     }
 
-    private async Task<byte[]?> ReadAsync(string archivePath, string entry, CancellationToken ct) {
+    async Task<byte[]?> ReadAsync(string archivePath, string entry, CancellationToken ct) {
         await using var source = await archives.OpenPageUnmarkedAsync(archivePath, entry, ct);
         if (source is null) return null;
         return await PooledStreams.ReadAllBytesAsync(source, "credit-page", ct);
     }
 
-    private async Task<CreditDetector.Edges> EdgesAsync(ReaderService.ChapterSlice slice, int parallelism, Pace pace) {
+    async Task<CreditDetector.Edges> EdgesAsync(ReaderService.ChapterSlice slice, int parallelism, Pace pace) {
         var key = Key(slice);
         if (!_strips.TryGetValue(key, out var strip)) {
             var fresh = new Lazy<Task<CreditDetector.Edges>>(() => LoadEdgesAsync(slice, parallelism, pace));
@@ -273,7 +268,7 @@ public sealed class ReaderCreditsCache(
         }
     }
 
-    private async Task<CreditDetector.Edges> LoadEdgesAsync(ReaderService.ChapterSlice slice, int parallelism, Pace pace) {
+    async Task<CreditDetector.Edges> LoadEdgesAsync(ReaderService.ChapterSlice slice, int parallelism, Pace pace) {
         if (slice.EdgeKey is { } edgeKey && strips.Read(edgeKey) is { } stored) return stored;
         CreditDetector.Edges edges;
         if (pace.Sequential) {
@@ -288,15 +283,15 @@ public sealed class ReaderCreditsCache(
         return edges;
     }
 
-    private async Task<CreditDetector.Edge> ShrinkEdgeAsync(ReaderService.ChapterSlice slice, bool tail, int parallelism) {
-        var limit = Math.Min(CreditDetector.EdgePages, slice.PageCount);
-        var pages = new List<CreditPage?>();
+    async Task<CreditDetector.Edge> ShrinkEdgeAsync(ReaderService.ChapterSlice slice, bool tail, int parallelism) {
+        var limit = Min(CreditDetector.EdgePages, slice.PageCount);
+        List<CreditPage?> pages = [];
         var rows = 0;
         while (rows < CreditDetector.EdgeRows && pages.Count < limit) {
-            var typical = pages.Count == 0 ? 0 : Math.Max(1, rows / pages.Count);
+            var typical = pages.Count == 0 ? 0 : Max(1, rows / pages.Count);
             var want = typical == 0
                 ? 1
-                : Math.Clamp((CreditDetector.EdgeRows - rows + typical - 1) / typical, 1, limit - pages.Count);
+                : Clamp((CreditDetector.EdgeRows - rows + typical - 1) / typical, 1, limit - pages.Count);
             var batch = new CreditPage?[want];
             var from = pages.Count;
             await Parallel.ForAsync(0, want, new ParallelOptions { MaxDegreeOfParallelism = parallelism },
@@ -313,7 +308,7 @@ public sealed class ReaderCreditsCache(
         return CreditDetector.Edge.Of(pages, tail);
     }
 
-    private async Task<CreditPage?> ShrinkAsync(ReaderService.ChapterSlice slice, int index, CancellationToken ct) {
+    async Task<CreditPage?> ShrinkAsync(ReaderService.ChapterSlice slice, int index, CancellationToken ct) {
         var entry = slice.Pages[slice.StartPage + index];
         return await ImageWorkGate.RunAsync<CreditPage?>(async () => {
             var now = Interlocked.Increment(ref _decoding);

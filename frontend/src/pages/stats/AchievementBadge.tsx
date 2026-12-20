@@ -2,7 +2,7 @@ import { ThemeIcon } from '@mantine/core'
 import {
   IconArmchair, IconBook, IconCalendar, IconCheck, IconClock, IconCompass, IconConfetti, IconDownload, IconFlag, IconFlame, IconGhost,
   IconHelpHexagon, IconLibrary, IconMoon, IconMoonStars, IconMountain, IconPlant, IconSunrise, IconWorld, type Icon,
-} from '../../lib/icons'
+} from '@/lib/icons'
 const ICONS: Record<string, Icon> = {
   book: IconBook, clock: IconClock, flag: IconFlag, compass: IconCompass, calendar: IconCalendar, flame: IconFlame, sparkle: IconPlant,
   moon: IconMoon, sofa: IconArmchair, mountain: IconMountain, check: IconCheck, globe: IconWorld, owl: IconMoonStars, sunrise: IconSunrise,

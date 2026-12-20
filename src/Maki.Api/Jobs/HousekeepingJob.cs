@@ -4,10 +4,10 @@ namespace Maki.Api.Jobs;
 public class HousekeepingJob(
     MakiDbContext db, AppPaths paths, UpgradeTrashService upgradeTrash, UpscaleCache upscaleCache,
     ILogger<HousekeepingJob> logger, CreditNoticeStore? creditNotices = null, HealthOperationService? healthOperations = null) : IJob {
-    private const int InboxCap = 200;
-    // "*.cbz.*.partial" is CbzPackager's own partial name ("<id>.cbz.<guid>.partial").
-    private static readonly string[] TmpPatterns = ["*.cbz", "*.cbz.partial", "*.cbz.*.partial", "*.cbz.converted", "*.cbz.converted.partial"];
-    internal static readonly TimeSpan AsideRetention = TimeSpan.FromDays(30);
+    const int InboxCap = 200;
+
+    static readonly string[] TmpPatterns = ["*.cbz", "*.cbz.partial", "*.cbz.*.partial", "*.cbz.converted", "*.cbz.converted.partial"];
+    internal static readonly TimeSpan AsideRetention = Days(30);
     internal static IQueryable<DownloadQueueItem> SettledFailures(IQueryable<DownloadQueueItem> queue, DateTime now) =>
         queue.Where(q => q.Status == QueueStatus.Failed && (q.NextAttempt == null || q.NextAttempt <= now));
     internal static IQueryable<DownloadQueueItem> StaleFailures(IQueryable<DownloadQueueItem> queue, DateTime now, DateTime cutoff) =>
@@ -30,7 +30,7 @@ public class HousekeepingJob(
                     if (File.GetLastWriteTimeUtc(file) < cutoff && !liveTmp.Contains(Path.GetFileName(file).Split('.')[0]))
                         File.Delete(file);
                 }
-                // One file still held open must not keep the rest of the folder from being swept.
+
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
                     logger.LogDebug(ex, "Could not delete {File}", file);
                 }
@@ -38,7 +38,7 @@ public class HousekeepingJob(
         } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
             logger.LogDebug(ex, "Could not clean {Dir}", tmpDir);
         }
-        SevenZipExtractor.SweepStaleWorkspaces(tmpDir, TimeSpan.FromDays(1), ct);
+        SevenZipExtractor.SweepStaleWorkspaces(tmpDir, Days(1), ct);
         return !ct.IsCancellationRequested;
     }
 
@@ -62,7 +62,7 @@ public class HousekeepingJob(
 
     public async Task Execute(IJobExecutionContext context) {
         var ct = context.CancellationToken;
-        // Page caches whose queue item no longer exists or is finished.
+
         if (Directory.Exists(paths.DownloadCacheDir)) {
             var activeIds = (await db.DownloadQueue
                     .Where(q => q.Status != QueueStatus.Completed && q.Status != QueueStatus.Failed && q.Status != QueueStatus.Cancelled)
@@ -72,14 +72,13 @@ public class HousekeepingJob(
                 .ToHashSet();
             foreach (var dir in Directory.GetDirectories(paths.DownloadCacheDir)) {
                 if (ct.IsCancellationRequested) {
-                    // Shutdown mid-sweep. Every section here is independent and idempotent,
-                    // so the next run picks up whatever this one did not get to.
+
                     return;
                 }
-                // Something writing here now (a download, an upgrade probe's scratch) keeps its folder.
+
                 var name = Path.GetFileName(dir);
-                if (activeIds.Contains(name) || Directory.GetLastWriteTimeUtc(dir) > DateTime.UtcNow.AddHours(-1)) continue;
-                // The ids were read before the walk, and a retry may have requeued a row since.
+                if (activeIds.Contains(name) || Directory.GetLastWriteTimeUtc(dir) > UtcNow.AddHours(-1)) continue;
+
                 if (int.TryParse(name, out var id) && await db.DownloadQueue.IgnoreQueryFilters().AnyAsync(q =>
                         q.Id == id && q.Status != QueueStatus.Completed && q.Status != QueueStatus.Failed &&
                         q.Status != QueueStatus.Cancelled, ct))
@@ -87,8 +86,7 @@ public class HousekeepingJob(
                 try { Directory.Delete(dir, recursive: true); } catch (Exception ex) { logger.LogDebug(ex, "Could not delete cache dir {Dir}", dir); }
             }
         }
-        // Packaged chapters, their converted copies, and the .partial files of both from a kill mid-write,
-        // left in a library share's .maki/tmp by an item that was cleared or whose process died mid-import. Named after the queue row, so one still active is left alone.
+
         var liveTmp = (await db.DownloadQueue
                 .Where(q => q.Status != QueueStatus.Completed && q.Status != QueueStatus.Failed && q.Status != QueueStatus.Cancelled)
                 .Select(q => q.Id)
@@ -96,36 +94,27 @@ public class HousekeepingJob(
             .Select(id => id.ToString())
             .ToHashSet();
         foreach (var rootPath in await db.RootFolders.IgnoreQueryFilters().Select(r => r.Path).ToListAsync(ct))
-            if (!SweepTmp(Path.Combine(rootPath, ".maki", "tmp"), liveTmp, DateTime.UtcNow, logger, ct)) return;
-        SevenZipExtractor.SweepStaleWorkspaces(Path.GetTempPath(), TimeSpan.FromDays(1), ct);
-        // What a process killed mid-way leaves outside the library: page-hash downloads, backup snapshots and
-        // unfinished zips, restore staging folders. Each is removed by the work that made it when it finishes.
-        var dayAgo = DateTime.UtcNow.AddDays(-1);
+            if (!SweepTmp(Path.Combine(rootPath, ".maki", "tmp"), liveTmp, UtcNow, logger, ct)) return;
+        SevenZipExtractor.SweepStaleWorkspaces(Path.GetTempPath(), Days(1), ct);
+
+        var dayAgo = UtcNow.AddDays(-1);
         SweepLeftovers(Path.Combine(Path.GetTempPath(), ChapterPageHasher.TempFolder), ["*"], dayAgo, logger);
         SweepLeftovers(paths.BackupDir, BackupService.BackupLeftovers, dayAgo, logger);
         SweepLeftovers(Path.GetDirectoryName(paths.RestorePendingDir)!, BackupService.RestoreLeftovers, dayAgo, logger);
-        // Health operations an interruption left half done (startup skips one whose root was offline then),
-        // and the staging of finished ones. Under the gate every apply and delete holds, so an operation
-        // still in "applying" or "deleting" here is one that stopped, not one running.
+
         if (healthOperations is not null) {
             await HealthOperationService.MutationGate.WaitAsync(ct);
             try { await healthOperations.RecoverAsync(ct); } catch (Exception ex) when (ex is not OperationCanceledException) {
                 logger.LogDebug(ex, "Could not recover or clean health operations");
             } finally { HealthOperationService.MutationGate.Release(); }
         }
-        // Reader thumbnails. Regenerable on demand, so anything doubtful is safe to delete.
-        // Two kinds of garbage, and only the first used to be collected:
-        //   1. whole directories for ChapterFile rows that no longer exist;
-        //   2. files inside a *live* directory left by an earlier version of the same archive —
-        //      the name is "{ArchiveSize}-{stamp}-{page}[.full].jpg", so a re-download at a different
-        //      size or write time orphans every render it had without the directory ever going away.
+
         if (Directory.Exists(paths.ReaderCacheDir)) {
             var sizeByFileId = await db.ChapterFiles.Select(f => new { f.Id, f.Size })
                 .ToDictionaryAsync(f => f.Id.ToString(), f => f.Size.ToString(), ct);
             foreach (var dir in Directory.GetDirectories(paths.ReaderCacheDir)) {
                 if (ct.IsCancellationRequested) {
-                    // Shutdown mid-sweep. Every section here is independent and idempotent,
-                    // so the next run picks up whatever this one did not get to.
+
                     return;
                 }
                 try {
@@ -137,14 +126,13 @@ public class HousekeepingJob(
                 } catch (Exception ex) { logger.LogDebug(ex, "Could not clean reader cache dir {Dir}", dir); }
             }
         }
-        // Credit edge strips: a file whose edge key no stored answer names, a week after it was written,
-        // and any strip of an older strip version.
+
         var creditStrips = CreditStrips.RootOf(paths);
         if (Directory.Exists(creditStrips))
             try {
                 var named = (await db.ChapterCredits.IgnoreQueryFilters().Select(c => c.EdgeKey).ToListAsync(ct)).ToHashSet();
-                var stripCutoff = DateTime.UtcNow - CreditStrips.UnnamedLifetime;
-                var writing = DateTime.UtcNow - TimeSpan.FromHours(1);
+                var stripCutoff = UtcNow - CreditStrips.UnnamedLifetime;
+                var writing = UtcNow - Hours(1);
                 foreach (var file in Directory.EnumerateFiles(creditStrips, "*", SearchOption.AllDirectories))
                     try {
                         var written = File.GetLastWriteTimeUtc(file);
@@ -155,13 +143,12 @@ public class HousekeepingJob(
             } catch (Exception ex) when (ex is not OperationCanceledException) {
                 logger.LogDebug(ex, "Could not clean the credit strips");
             }
-        // Credit notices no chapter links to any more.
+
         if (creditNotices is not null)
             try { await creditNotices.PruneAsync(ct); } catch (Exception ex) when (ex is not OperationCanceledException) {
                 logger.LogDebug(ex, "Could not prune the credit notices");
             }
-        // Server upscales, under their own root. Same two kinds of garbage as the reader cache above,
-        // then the size cap.
+
         if (Directory.Exists(upscaleCache.Root))
             try {
                 var sizes = await db.ChapterFiles.Select(f => new { f.Id, f.Size }).ToDictionaryAsync(f => f.Id, f => f.Size, ct);
@@ -169,21 +156,19 @@ public class HousekeepingJob(
             } catch (Exception ex) when (ex is not OperationCanceledException) {
                 logger.LogDebug(ex, "Could not clean the upscale cache");
             }
-        // Source-comparison samples and Discover previews. Each job clears its own folder when it
-        // is superseded, so anything still here belongs to one somebody looked at and closed.
+
         foreach (var previewRoot in new[] { paths.SourcePreviewDir, paths.SeriesPreviewDir }.Where(Directory.Exists)) {
-            var stale = DateTime.UtcNow.AddDays(-1);
+            var stale = UtcNow.AddDays(-1);
             foreach (var dir in Directory.GetDirectories(previewRoot)) {
                 if (ct.IsCancellationRequested) {
-                    // Shutdown mid-sweep. Every section here is independent and idempotent,
-                    // so the next run picks up whatever this one did not get to.
+
                     return;
                 }
                 try { if (Directory.GetLastWriteTimeUtc(dir) < stale) Directory.Delete(dir, recursive: true); } catch (Exception ex) { logger.LogDebug(ex, "Could not clean preview dir {Dir}", dir); }
             }
         }
         if (Directory.Exists(paths.ConversionPreviewDir)) {
-            var stale = DateTime.UtcNow.AddDays(-1);
+            var stale = UtcNow.AddDays(-1);
             foreach (var file in Directory.EnumerateFiles(paths.ConversionPreviewDir))
                 try { if (File.GetLastWriteTimeUtc(file) < stale) File.Delete(file); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
                     logger.LogDebug(ex, "Could not delete {File}", file);
@@ -193,35 +178,29 @@ public class HousekeepingJob(
             var purged = await upgradeTrash.PurgeAsync(ct);
             if (purged > 0) logger.LogInformation("Purged {Count} replaced chapter file(s) from upgrade trash", purged);
         } catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogWarning(ex, "Upgrade trash purge failed"); }
-        RestoreBootstrap.PurgeStalePreRestoreCopies(paths, TimeSpan.FromDays(7), logger);
-        // Settled queue rows whose last activity is older than 30 days.
-        var now = DateTime.UtcNow;
+        RestoreBootstrap.PurgeStalePreRestoreCopies(paths, Days(7), logger);
+
+        var now = UtcNow;
         var cutoff = now.AddDays(-30);
         await StaleSettled(db.DownloadQueue, cutoff).ExecuteDeleteAsync(ct);
-        // Failed rows go too, or the downloads health check would stay yellow over a failure from months ago.
+
         await StaleFailures(db.DownloadQueue, now, cutoff).ExecuteDeleteAsync(ct);
         await db.SourceFailures.Where(f => f.OccurredAtUtc < now - SourceReliability.Window).ExecuteDeleteAsync(ct);
         await PruneUpgradeAttemptsAsync(db, ct);
         await PruneInboxAsync(ct);
-        // Discovery sightings only rule a card out of Discover Weekly for their retention window.
-        await Maki.Api.Services.DiscoverWeeklyService.PruneSightingsAsync(db, now, ct);
-        // Library import records past the window they can be undone in.
+
+        await DiscoverWeeklyService.PruneSightingsAsync(db, now, ct);
+
         var importCutoff = now.AddDays(-LibraryImportUndoService.RetentionDays);
         await db.ImportBatchFolders.Where(r => r.CreatedAt < importCutoff).ExecuteDeleteAsync(ct);
         var prunedScans = await PruneHealthScansAsync(db, cutoff, ct);
         if (prunedScans > 0) logger.LogDebug("Housekeeping removed {Count} old health scans", prunedScans);
         var prunedHistory = await PruneHealthHistoryAsync(db, now - HealthHistoryRetention, ct);
         if (prunedHistory > 0) logger.LogDebug("Housekeeping removed {Count} old health history rows", prunedHistory);
-        // 0x10002: consider every table, not only the ones this pooled connection happened to query.
+
         await db.Database.ExecuteSqlRawAsync("PRAGMA optimize=0x10002;", ct);
         await db.Database.ExecuteSqlRawAsync("PRAGMA wal_checkpoint(TRUNCATE);", ct);
-        // Microsoft.Data.Sqlite pools native handles per connection string with no upper bound, and
-        // each one keeps SQLite's own page cache (~2 MB by default) alive behind it. The pool
-        // therefore grows to the highest concurrency the process ever saw - a scan overlapping a
-        // download burst overlapping a request - and never gives any of it back. Clearing it daily
-        // makes that a sawtooth instead of a ratchet. Connections currently in use are untouched;
-        // they return to an empty pool. Nothing else in the app is affected: every other SQLite
-        // consumer here opens with Pooling=False so the nightly artifact swaps can replace a file.
+
         Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         logger.LogDebug("Housekeeping complete");
     }
@@ -231,7 +210,7 @@ public class HousekeepingJob(
             .Where(a => a.Reason != UpgradeReasons.RevertedByUser &&
                         !db.UpgradeProfiles.Any(p => p.Id == a.ProfileId && p.Version == a.ProfileVersion))
             .ExecuteDeleteAsync(ct);
-    internal static readonly TimeSpan HealthHistoryRetention = TimeSpan.FromDays(90);
+    internal static readonly TimeSpan HealthHistoryRetention = Days(90);
     internal const int HealthHistoryKeep = 300;
     internal static async Task<int> PruneHealthHistoryAsync(MakiDbContext db, DateTime cutoff, CancellationToken ct) {
         var oldestKept = await db.HealthHistory.OrderByDescending(h => h.Id).Skip(HealthHistoryKeep - 1).Select(h => (long?)h.Id)
@@ -248,8 +227,8 @@ public class HousekeepingJob(
             .ExecuteDeleteAsync(ct);
     }
 
-    private async Task PruneInboxAsync(CancellationToken ct) {
-        var inboxCutoff = DateTime.UtcNow.AddDays(-30);
+    async Task PruneInboxAsync(CancellationToken ct) {
+        var inboxCutoff = UtcNow.AddDays(-30);
         var aged = await db.UserNotifications.IgnoreQueryFilters().Where(n => n.ReadAt != null && n.CreatedAt < inboxCutoff)
             .ExecuteDeleteAsync(ct);
         var capped = await db.Database.ExecuteSqlRawAsync(
@@ -268,8 +247,8 @@ public class HousekeepingJob(
         if (aged + capped > 0) logger.LogDebug("Pruned {Aged} aged and {Capped} over-cap inbox notification(s)", aged, capped);
     }
 
-    private static readonly System.Text.RegularExpressions.Regex ReaderCacheName =
-        new(@"^(\d+)-(\d+)-\d+(\.full)?\.(?:jpg|webp)$", System.Text.RegularExpressions.RegexOptions.Compiled);
+    static readonly System.Text.RegularExpressions.Regex ReaderCacheName =
+        new(@"^(\d+)-(\d+)-\d+(\.full)?\.(?:jpg|webp)$", Compiled);
     internal static void PruneReaderCacheDir(string dir, string currentSize) {
         var files = new List<(string Path, bool Sized, long Stamp)>();
         foreach (var file in Directory.GetFiles(dir, "*.jpg").Concat(Directory.GetFiles(dir, "*.webp"))) {

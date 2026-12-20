@@ -6,7 +6,7 @@ public static class RecommendationReasons {
     public static IReadOnlyList<MangaBakaRecommendation> Balance(IReadOnlyList<MangaBakaRecommendation> ranked) {
         if (ranked.Count < 2) return ranked;
         var named = new string?[ranked.Count];
-        var counts = new Dictionary<string, int>(StringComparer.Ordinal);
+        var counts = new Dictionary<string, int>(Ord);
         var balanced = new List<MangaBakaRecommendation>(ranked.Count);
         for (var i = 0; i < ranked.Count; i++) {
             if (i >= Window && named[i - Window] is { } leaving) counts[leaving]--;
@@ -28,11 +28,11 @@ public static class RecommendationReasons {
 
     public static IReadOnlyList<RankedRecommendationPick> BalanceSlice(IReadOnlyList<RankedRecommendationPick> ranked, int skip, int take) {
         if (take <= 0 || skip >= ranked.Count) return [];
-        var start = Math.Max(0, skip);
-        var end = Math.Min(ranked.Count, start + take);
+        var start = Max(0, skip);
+        var end = Min(ranked.Count, start + take);
         if (end <= 1) return start < end ? [ranked[start]] : [];
         var named = new long?[end];
-        var counts = new Dictionary<long, int>();
+        Dictionary<long, int> counts = [];
         var slice = new List<RankedRecommendationPick>(end - start);
         for (var i = 0; i < end; i++) {
             if (i >= Window && named[i - Window] is { } leaving) counts[leaving]--;
@@ -56,13 +56,13 @@ public static class RecommendationReasons {
         return slice;
     }
 
-    private static (bool Feel, IReadOnlyList<long>? Seeds) CompactCandidates(RankedRecommendationPick pick) {
+    static (bool Feel, IReadOnlyList<long>? Seeds) CompactCandidates(RankedRecommendationPick pick) {
         if (pick.FeelSeedIds is { Count: > 0 } feel) return (true, feel);
         if (pick.AuthorMatch) return (false, null);
         return pick.CoRead && pick.CoReadSeedIds is { Count: > 0 } coRead ? (false, coRead) : (false, null);
     }
 
-    private static (bool Feel, IReadOnlyList<ReasonSeed>? Seeds) Candidates(MangaBakaRecommendation pick) {
+    static (bool Feel, IReadOnlyList<ReasonSeed>? Seeds) Candidates(MangaBakaRecommendation pick) {
         if (pick.RelationKind is not null && pick.RelatedToTitle is not null) return (false, null);
         if (pick.BecauseOfTitle is not null) return (true, pick.FeelSeeds is { Count: > 0 } feel ? feel : null);
         if (pick.AuthorMatch) return (false, null);
@@ -71,5 +71,5 @@ public static class RecommendationReasons {
             : (false, null);
     }
 
-    private static string Key(ReasonSeed seed) => seed.Id ?? $"t:{seed.Title}";
+    static string Key(ReasonSeed seed) => seed.Id ?? $"t:{seed.Title}";
 }

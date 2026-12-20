@@ -2,50 +2,81 @@ namespace Maki.Metadata.Tests;
 public class EmbeddingStoreTests : IDisposable {
     private readonly string _dir;
     private readonly EmbeddingStore _store;
-    public EmbeddingStoreTests() { _dir = Path.Combine(Path.GetTempPath(), "maki-embed-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(_dir); var options = new EmbeddingOptions(_dir, Path.Combine(_dir, "embeddings.db"), _dir, EmbeddingModelProfile.Base); _store = new EmbeddingStore(options); _store.EnsureSchema(); }
+    public EmbeddingStoreTests() { _dir = Combine(GetTempPath(), "maki-embed-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(_dir); var options = new EmbeddingOptions(_dir, Combine(_dir, "embeddings.db"), _dir, EmbeddingModelProfile.Base); _store = new EmbeddingStore(options); _store.EnsureSchema(); }
     [Fact] public void A_file_records_the_model_its_vectors_came_from() {
-        Assert.Equal(EmbeddingModelProfile.Base.Version, _store.GetModelVersion()); _store.SetModelVersion("older-model"); Assert.Equal("older-model", _store.GetModelVersion()); var other = Path.Combine(_dir, "other.db");
+        Equal(EmbeddingModelProfile.Base.Version, _store.GetModelVersion());
+        _store.SetModelVersion("older-model");
+        Equal("older-model", _store.GetModelVersion());
+        var other = Combine(_dir, "other.db");
         using (var conn = new SqliteConnection($"Data Source={other};Pooling=False")) { conn.Open(); }
-        EmbeddingStore.StampModelVersion(other, "artifact-model"); Assert.Equal("artifact-model", new EmbeddingStore(new EmbeddingOptions(_dir, other, _dir, EmbeddingModelProfile.Base)).GetModelVersion());
+        EmbeddingStore.StampModelVersion(other, "artifact-model");
+        Equal("artifact-model", new EmbeddingStore(new EmbeddingOptions(_dir, other, _dir, EmbeddingModelProfile.Base)).GetModelVersion());
     }
-    [Fact] public void ClearTagVectors_DropsEveryNameEmbedding() { _store.UpsertTagVectors([(1, [1f, 0f, 0f]), (2, [0f, 1f, 0f])]); _store.ClearTagVectors(); Assert.Empty(_store.GetTagVectorIds()); }
+    [Fact] public void ClearTagVectors_DropsEveryNameEmbedding() { _store.UpsertTagVectors([(1, [1f, 0f, 0f]), (2, [0f, 1f, 0f])]); _store.ClearTagVectors(); Empty(_store.GetTagVectorIds()); }
     [Fact]
-    public void Upsert_ThenReadVector_RoundTripsWithinQuantizationError() { _store.UpsertBatch([(7L, "h7", [0.1f, 0.2f, 0.3f])]); var vector = _store.GetVector(7); Assert.NotNull(vector); Assert.Equal(3, vector!.Length); Assert.Equal(0.1f, vector[0], 2); Assert.Equal(0.2f, vector[1], 2); Assert.Equal(0.3f, vector[2], 2); Assert.Null(_store.GetVector(999)); }
+    public void Upsert_ThenReadVector_RoundTripsWithinQuantizationError() { _store.UpsertBatch([(7L, "h7", [0.1f, 0.2f, 0.3f])]); var vector = _store.GetVector(7); NotNull(vector); Equal(3, vector!.Length); Equal(0.1f, vector[0], 2); Equal(0.2f, vector[1], 2); Equal(0.3f, vector[2], 2); Null(_store.GetVector(999)); }
     [Fact] public void Upsert_ThenReadVector_KeepsDirectionExactlyEnoughForCosine() {
-        var original = new float[64]; var random = new Random(99);
+        var original = new float[64];
+        var random = new Random(99);
         for (var i = 0; i < original.Length; i++) { original[i] = (float)((random.NextDouble() * 2) - 1); }
-        EmbeddingMath.NormalizeInPlace(original); _store.UpsertBatch([(1L, "h", original)]); var restored = _store.GetVector(1)!; EmbeddingMath.NormalizeInPlace(restored); Assert.Equal(1.0f, EmbeddingMath.Cosine(original, restored), 4);
+        EmbeddingMath.NormalizeInPlace(original);
+        _store.UpsertBatch([(1L, "h", original)]);
+        var restored = _store.GetVector(1)!;
+        EmbeddingMath.NormalizeInPlace(restored);
+        Equal(1.0f, EmbeddingMath.Cosine(original, restored), 4);
     }
-    [Fact] public void Upsert_ReplacesExistingRow() { _store.UpsertBatch([(7L, "h7", [1f, 0f])]); _store.UpsertBatch([(7L, "h7b", [0f, 1f])]); Assert.Equal([0f, 1f], _store.GetVector(7)!); Assert.Equal(1, _store.Count()); Assert.Equal("h7b", _store.GetHashes()[7]); }
-    [Fact] public void GetMeanVector_AveragesPresentIdsAndSkipsMissing() { _store.UpsertBatch([(1L, "a", [1f, 0f]), (2L, "b", [0f, 1f])]); var mean = _store.GetMeanVector([1, 2, 999]); Assert.NotNull(mean); var inv = 1f / MathF.Sqrt(2f); Assert.Equal(inv, mean![0], 3); Assert.Equal(inv, mean[1], 3); }
-    [Fact] public void GetMeanVector_NoKnownIds_IsNull() => Assert.Null(_store.GetMeanVector([999]));
-    [Fact] public void Tags_UpsertAndReadBack_RoundTrip() { var blob = TagMath.Pack([(1, TagMath.Core), (2, TagMath.Incidental)]); _store.UpsertTagsBatch([(7L, blob)]); Assert.Equal(blob, _store.GetTagBlobs([7, 999])[7]); Assert.Equal([7L], _store.GetTaggedIds()); }
+    [Fact] public void Upsert_ReplacesExistingRow() { _store.UpsertBatch([(7L, "h7", [1f, 0f])]); _store.UpsertBatch([(7L, "h7b", [0f, 1f])]); Equal([0f, 1f], _store.GetVector(7)!); Equal(1, _store.Count()); Equal("h7b", _store.GetHashes()[7]); }
+    [Fact] public void GetMeanVector_AveragesPresentIdsAndSkipsMissing() { _store.UpsertBatch([(1L, "a", [1f, 0f]), (2L, "b", [0f, 1f])]); var mean = _store.GetMeanVector([1, 2, 999]); NotNull(mean); var inv = 1f / MathF.Sqrt(2f); Equal(inv, mean![0], 3); Equal(inv, mean[1], 3); }
+    [Fact] public void GetMeanVector_NoKnownIds_IsNull() => Null(_store.GetMeanVector([999]));
+    [Fact] public void Tags_UpsertAndReadBack_RoundTrip() { var blob = TagMath.Pack([(1, TagMath.Core), (2, TagMath.Incidental)]); _store.UpsertTagsBatch([(7L, blob)]); Equal(blob, _store.GetTagBlobs([7, 999])[7]); Equal([7L], _store.GetTaggedIds()); }
     [Fact] public void Vocab_UpsertAndReadBack_RoundTrip() {
         _store.UpsertVocab(new Dictionary<int, TagInfo> { [1] = new("Time Travel", 800, false), [2] = new("Dead Friends", 300, true), });
-        var vocab = _store.GetVocab(); Assert.Equal(new TagInfo("Time Travel", 800, false), vocab[1]); Assert.True(vocab[2].IsSpoiler); var counts = _store.GetTagSeriesCounts(); Assert.True(counts.TryGetSeriesCount(1, out var c1));
-        Assert.Equal(800, c1); Assert.True(counts.TryGetSeriesCount(2, out var c2)); Assert.Equal(300, c2); Assert.False(counts.TryGetSeriesCount(999, out _)); var names = _store.GetTagNames([2, 1, 999]);
-        Assert.Equal("Time Travel", names[1]); Assert.Equal("Dead Friends", names[2]); Assert.False(names.ContainsKey(999));
+        var vocab = _store.GetVocab();
+        Equal(new TagInfo("Time Travel", 800, false), vocab[1]);
+        True(vocab[2].IsSpoiler);
+        var counts = _store.GetTagSeriesCounts();
+        True(counts.TryGetSeriesCount(1, out var c1));
+        Equal(800, c1);
+        True(counts.TryGetSeriesCount(2, out var c2));
+        Equal(300, c2);
+        False(counts.TryGetSeriesCount(999, out _));
+        var names = _store.GetTagNames([2, 1, 999]);
+        Equal("Time Travel", names[1]);
+        Equal("Dead Friends", names[2]);
+        False(names.ContainsKey(999));
     }
     [Fact] public void CompactTagVectors_MatchesDequantizedCosineAcrossChunks() {
-        var rng = new Random(42); var inputs = new List<(int Id, float[] Vec)>();
+        var rng = new Random(42);
+        var inputs = new List<(int Id, float[] Vec)>();
         const int dim = 256;
         for (var i = 1; i <= 300; i++) {
             var v = new float[dim];
             for (var d = 0; d < dim; d++) { v[d] = (float)((rng.NextDouble() * 2) - 1); }
-            EmbeddingMath.NormalizeInPlace(v); inputs.Add((i * 3, v));
+            EmbeddingMath.NormalizeInPlace(v);
+            inputs.Add((i * 3, v));
         }
-        _store.UpsertTagVectors(inputs); var query = inputs[17].Vec; var full = _store.GetTagVectors(); var compact = _store.GetTagVectorsCompact(dim); Assert.Equal(full.Count, compact.Count); Assert.Equal(dim, compact.Dimensions);
-        for (var i = 0; i < compact.Count; i++) { var tagId = compact.IdAt(i); var expected = EmbeddingMath.Cosine(query, full[tagId]); var actual = EmbeddingMath.DotFloatSbyte(query, compact.VectorAt(i), compact.ScaleAt(i)); Assert.Equal(expected, actual); }
+        _store.UpsertTagVectors(inputs);
+        var query = inputs[17].Vec;
+        var full = _store.GetTagVectors();
+        var compact = _store.GetTagVectorsCompact(dim);
+        Equal(full.Count, compact.Count);
+        Equal(dim, compact.Dimensions);
+        for (var i = 0; i < compact.Count; i++) { var tagId = compact.IdAt(i); var expected = EmbeddingMath.Cosine(query, full[tagId]); var actual = EmbeddingMath.DotFloatSbyte(query, compact.VectorAt(i), compact.ScaleAt(i)); Equal(expected, actual); }
     }
     [Fact] public void CompactTagVectors_PreservesCompatibleRowsWhenWrongWidthRowComesFirst() {
         const int dim = 16;
-        var valid = Enumerable.Range(0, dim).Select(i => (i + 1) / 16f).ToArray(); EmbeddingMath.NormalizeInPlace(valid);
+        var valid = Enumerable.Range(0, dim).Select(i => (i + 1) / 16f).ToArray();
+        EmbeddingMath.NormalizeInPlace(valid);
         var wrongWidth = new[] { 1f, 0f, 0f, 0f };
-        _store.UpsertTagVectors([(1, wrongWidth), (2, valid), (3, valid)]); var full = _store.GetTagVectors(); var compact = _store.GetTagVectorsCompact(dim); Assert.Equal(full.Count, compact.Count); Assert.Equal(3, compact.Count);
-        for (var i = 0; i < compact.Count; i++) { var tagId = compact.IdAt(i); var expected = EmbeddingMath.Cosine(valid, full[tagId]); var actual = EmbeddingMath.DotFloatSbyte(valid, compact.VectorAt(i), compact.ScaleAt(i)); Assert.Equal(expected, actual); }
+        _store.UpsertTagVectors([(1, wrongWidth), (2, valid), (3, valid)]);
+        var full = _store.GetTagVectors();
+        var compact = _store.GetTagVectorsCompact(dim);
+        Equal(full.Count, compact.Count);
+        Equal(3, compact.Count);
+        for (var i = 0; i < compact.Count; i++) { var tagId = compact.IdAt(i); var expected = EmbeddingMath.Cosine(valid, full[tagId]); var actual = EmbeddingMath.DotFloatSbyte(valid, compact.VectorAt(i), compact.ScaleAt(i)); Equal(expected, actual); }
     }
     [Fact] public void EnsureSchema_ConvertsAPreInt8DatabaseInPlace() {
-        var legacyPath = Path.Combine(_dir, "legacy.db");
+        var legacyPath = Combine(_dir, "legacy.db");
         var vector = new float[] { 0.5f, -0.25f, 1f };
         using (var conn = new SqliteConnection($"Data Source={legacyPath};Pooling=False")) {
             conn.Open();
@@ -55,22 +86,46 @@ public class EmbeddingStoreTests : IDisposable {
                 """;
             create.ExecuteNonQuery();
             using var insert = conn.CreateCommand();
-            insert.CommandText = "INSERT INTO series_vectors (id, hash, vec) VALUES (1, 'h1', $vec)"; insert.Parameters.AddWithValue("$vec", EmbeddingMath.ToBlob(vector)); insert.ExecuteNonQuery();
+            insert.CommandText = "INSERT INTO series_vectors (id, hash, vec) VALUES (1, 'h1', $vec)";
+            insert.Parameters.AddWithValue("$vec", EmbeddingMath.ToBlob(vector));
+            insert.ExecuteNonQuery();
         }
-        SqliteConnection.ClearAllPools(); var migrated = new EmbeddingStore(new EmbeddingOptions(_dir, legacyPath, _dir, EmbeddingModelProfile.Base)); migrated.EnsureSchema(); var restored = migrated.GetVector(1); Assert.NotNull(restored);
-        Assert.Equal(0.5f, restored![0], 2); Assert.Equal(-0.25f, restored[1], 2); Assert.Equal(1f, restored[2], 2); Assert.Equal("h1", migrated.GetHashes()[1]);
-        var again = new EmbeddingStore(new EmbeddingOptions(_dir, legacyPath, _dir, EmbeddingModelProfile.Base)); again.EnsureSchema(); Assert.Equal(1f, again.GetVector(1)![2], 2);
+        SqliteConnection.ClearAllPools();
+        var migrated = new EmbeddingStore(new EmbeddingOptions(_dir, legacyPath, _dir, EmbeddingModelProfile.Base));
+        migrated.EnsureSchema();
+        var restored = migrated.GetVector(1);
+        NotNull(restored);
+        Equal(0.5f, restored![0], 2);
+        Equal(-0.25f, restored[1], 2);
+        Equal(1f, restored[2], 2);
+        Equal("h1", migrated.GetHashes()[1]);
+        var again = new EmbeddingStore(new EmbeddingOptions(_dir, legacyPath, _dir, EmbeddingModelProfile.Base));
+        again.EnsureSchema();
+        Equal(1f, again.GetVector(1)![2], 2);
     }
     [Fact] public void PruneExcept_DropsVectorsAndTagsOfNonCandidates() {
-        _store.UpsertBatch([(1L, "a", [1f, 0f]), (2L, "b", [0f, 1f]), (3L, "c", [1f, 1f])]); _store.UpsertTagsBatch([(1L, TagMath.Pack([(5, TagMath.Core)])), (3L, TagMath.Pack([(6, TagMath.Core)]))]);
-        Assert.Equal(2, _store.PruneExcept([1L])); Assert.Equal(1, _store.Count()); Assert.NotNull(_store.GetVector(1)); Assert.Null(_store.GetVector(3)); Assert.Equal([1L], _store.GetTaggedIds());
+        _store.UpsertBatch([(1L, "a", [1f, 0f]), (2L, "b", [0f, 1f]), (3L, "c", [1f, 1f])]);
+        _store.UpsertTagsBatch([(1L, TagMath.Pack([(5, TagMath.Core)])), (3L, TagMath.Pack([(6, TagMath.Core)]))]);
+        Equal(2, _store.PruneExcept([1L]));
+        Equal(1, _store.Count());
+        NotNull(_store.GetVector(1));
+        Null(_store.GetVector(3));
+        Equal([1L], _store.GetTaggedIds());
     }
-    [Fact] public void PruneExcept_KeepsEverythingWhenAllStillCandidates() { _store.UpsertBatch([(1L, "a", [1f, 0f]), (2L, "b", [0f, 1f])]); Assert.Equal(0, _store.PruneExcept([1L, 2L, 99L])); Assert.Equal(2, _store.Count()); }
-    [Fact] public void PruneExcept_EmptyKeepSet_IsNoOp() { _store.UpsertBatch([(1L, "a", [1f, 0f])]); Assert.Equal(0, _store.PruneExcept([])); Assert.Equal(1, _store.Count()); }
+    [Fact] public void PruneExcept_KeepsEverythingWhenAllStillCandidates() { _store.UpsertBatch([(1L, "a", [1f, 0f]), (2L, "b", [0f, 1f])]); Equal(0, _store.PruneExcept([1L, 2L, 99L])); Equal(2, _store.Count()); }
+    [Fact] public void PruneExcept_EmptyKeepSet_IsNoOp() { _store.UpsertBatch([(1L, "a", [1f, 0f])]); Equal(0, _store.PruneExcept([])); Equal(1, _store.Count()); }
     [Fact] public void Count_is_kept_in_meta_through_every_writer() {
-        Assert.Equal(0, StoredCount(_store.DbPath)); _store.UpsertBatch([(1L, "a", [1f, 0f]), (2L, "b", [0f, 1f])]); _store.UpsertBatch([(2L, "b2", [1f, 1f]), (3L, "c", [1f, 0f]), (3L, "c2", [0f, 1f])]);
-        Assert.Equal(3, StoredCount(_store.DbPath)); _store.UpsertTagsBatch([(1L, TagMath.Pack([(5, TagMath.Core)]))]); _store.UpsertTagVectors([(1, [1f, 0f])]); Assert.Equal(3, StoredCount(_store.DbPath)); _store.PruneExcept([1L, 3L]);
-        Assert.Equal(2, StoredCount(_store.DbPath)); Assert.Equal(2, RealCount(_store.DbPath)); Assert.Equal(2, new EmbeddingStore(Options(_store.DbPath)).Count());
+        Equal(0, StoredCount(_store.DbPath));
+        _store.UpsertBatch([(1L, "a", [1f, 0f]), (2L, "b", [0f, 1f])]);
+        _store.UpsertBatch([(2L, "b2", [1f, 1f]), (3L, "c", [1f, 0f]), (3L, "c2", [0f, 1f])]);
+        Equal(3, StoredCount(_store.DbPath));
+        _store.UpsertTagsBatch([(1L, TagMath.Pack([(5, TagMath.Core)]))]);
+        _store.UpsertTagVectors([(1, [1f, 0f])]);
+        Equal(3, StoredCount(_store.DbPath));
+        _store.PruneExcept([1L, 3L]);
+        Equal(2, StoredCount(_store.DbPath));
+        Equal(2, RealCount(_store.DbPath));
+        Equal(2, new EmbeddingStore(Options(_store.DbPath)).Count());
     }
     [Fact] public void Count_reads_the_stored_value_instead_of_counting() {
         _store.UpsertBatch([(1L, "a", [1f, 0f]), (2L, "b", [0f, 1f])]);
@@ -83,11 +138,12 @@ public class EmbeddingStoreTests : IDisposable {
                 """;
             cmd.ExecuteNonQuery();
         }
-        Assert.Equal(41, new EmbeddingStore(Options(_store.DbPath)).Count());
+        Equal(41, new EmbeddingStore(Options(_store.DbPath)).Count());
     }
-    [Fact] public void A_file_with_no_stored_count_is_counted_once_and_stamped() { var path = Path.Combine(_dir, "artifact.db"); WriteForeignFile(path, rows: 3, contentVersion: null); Assert.Null(StoredCount(path)); Assert.Equal(3, new EmbeddingStore(Options(path)).Count()); Assert.Equal(3, StoredCount(path)); }
+    [Fact] public void A_file_with_no_stored_count_is_counted_once_and_stamped() { var path = Combine(_dir, "artifact.db"); WriteForeignFile(path, rows: 3, contentVersion: null); Null(StoredCount(path)); Equal(3, new EmbeddingStore(Options(path)).Count()); Equal(3, StoredCount(path)); }
     [Fact] public void A_write_that_does_not_know_the_count_retires_it() {
-        _store.UpsertBatch([(1L, "a", [1f, 0f])]); Assert.Equal(1, StoredCount(_store.DbPath));
+        _store.UpsertBatch([(1L, "a", [1f, 0f])]);
+        Equal(1, StoredCount(_store.DbPath));
         using (var conn = new SqliteConnection($"Data Source={_store.DbPath};Pooling=False")) {
             conn.Open();
             using var cmd = conn.CreateCommand();
@@ -97,19 +153,23 @@ public class EmbeddingStoreTests : IDisposable {
                 """;
             cmd.ExecuteNonQuery();
         }
-        Assert.Null(StoredCount(_store.DbPath)); Assert.Equal(2, new EmbeddingStore(Options(_store.DbPath)).Count()); Assert.Equal(2, StoredCount(_store.DbPath));
+        Null(StoredCount(_store.DbPath));
+        Equal(2, new EmbeddingStore(Options(_store.DbPath)).Count());
+        Equal(2, StoredCount(_store.DbPath));
     }
-    [Fact] public void A_staged_artifact_carries_its_count() { var path = Path.Combine(_dir, "staged.db"); WriteForeignFile(path, rows: 4, contentVersion: "publisher"); EmbeddingStore.StampVectorCount(path, 4); Assert.Equal(4, StoredCount(path)); }
+    [Fact] public void A_staged_artifact_carries_its_count() { var path = Combine(_dir, "staged.db"); WriteForeignFile(path, rows: 4, contentVersion: "publisher"); EmbeddingStore.StampVectorCount(path, 4); Equal(4, StoredCount(path)); }
     private EmbeddingOptions Options(string path) => new(_dir, path, _dir, EmbeddingModelProfile.Base);
     internal static int? StoredCount(string path) {
         using var conn = new SqliteConnection($"Data Source={path};Mode=ReadOnly;Pooling=False");
-        conn.Open(); return EmbeddingStore.StoredVectorCount(conn);
+        conn.Open();
+        return EmbeddingStore.StoredVectorCount(conn);
     }
     private static int RealCount(string path) {
         using var conn = new SqliteConnection($"Data Source={path};Mode=ReadOnly;Pooling=False");
         conn.Open();
         using var cmd = conn.CreateCommand();
-        cmd.CommandText = "SELECT COUNT(*) FROM series_vectors"; return Convert.ToInt32(cmd.ExecuteScalar());
+        cmd.CommandText = "SELECT COUNT(*) FROM series_vectors";
+        return Convert.ToInt32(cmd.ExecuteScalar());
     }
     private static void WriteForeignFile(string path, int rows, string? contentVersion) {
         using var conn = new SqliteConnection($"Data Source={path};Pooling=False");

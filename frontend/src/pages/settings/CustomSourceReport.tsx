@@ -1,13 +1,13 @@
 import { Stack, Text } from '@mantine/core'
 import { Plural, useLingui } from '@lingui/react/macro'
-import { ModalNote } from '../../components/ui/ModalShell'
-import { IconCheck, IconLock, IconMinus, IconX } from '../../lib/icons'
-import type { CustomSourceTestReport, CustomSourceTestStep } from '../../api/customSources'
+import { ModalNote } from '@/components/ui/ModalShell'
+import { IconCheck, IconLock, IconMinus, IconX } from '@/lib/icons'
+import type { CustomSourceTestReport, CustomSourceTestStep } from '@/api/customSources'
 
 function StepIcon({ status }: { status: CustomSourceTestStep['status'] }) {
-  if (status === 'ok') return <IconCheck size={16} color="var(--ok)" />
-  if (status === 'failed') return <IconX size={16} color="var(--danger)" />
-  return <IconMinus size={16} color="var(--ink-4)" />
+  if (status === 'ok') return <IconCheck color="var(--ok)" />
+  if (status === 'failed') return <IconX color="var(--danger)" />
+  return <IconMinus color="var(--ink-4)" />
 }
 
 function ChapterExtras({ detail }: { detail: Record<string, unknown> }) {

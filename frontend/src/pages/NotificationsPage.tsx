@@ -1,5 +1,7 @@
+import { onChk } from '@/lib/events'
+import { Hint, DefBtn, SubtleIcon } from '@/components/ui/Text'
 import { ActionIcon, Box, Button, Group, Stack, Skeleton, Switch, Tabs, Text, UnstyledButton } from '@mantine/core'
-import { IconChecks, IconSettings, IconTrash, IconX } from '../lib/icons'
+import { IconChecks, IconSettings, IconTrash, IconX } from '@/lib/icons'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { msg } from '@lingui/core/macro'
 import type { I18n } from '@lingui/core'
@@ -9,22 +11,22 @@ import { Link, useNavigate } from 'react-router-dom'
 import {
   visibleInboxCategories, useClearInbox, useDismissInbox, useInbox, useMarkAllInboxRead, useMarkInboxRead, type InboxEventType,
   type InboxItem,
-} from '../api/inbox'
-import { useAuth } from '../auth/AuthProvider'
-import { useLabel } from '../i18n-context'
-import { NotificationVisual, RepeatPill, UnreadMark } from '../components/NotificationBell'
-import { ConfirmDialog } from '../components/ui/ConfirmDialog'
-import { EmptyState } from '../components/ui/EmptyState'
-import { ListError, listState } from '../components/ui/ListState'
-import { PageHeader } from '../components/ui/PageHeader'
-import { Panel } from '../components/ui/Panel'
-import { relativeTime } from '../components/ui/time'
-import { formatTime } from '../format'
-import { SurfaceFrame } from '../components/ui/SurfaceFrame'
-import { reduceMotion } from '../lib/a11yPrefs'
-import { DUR, pacedMs } from '../lib/motion'
-import { useTabFade } from '../lib/useTabSwitch'
-import { Tooltip } from '../components/ui/Tooltip'
+} from '@/api/inbox'
+import { useAuth } from '@/auth/AuthProvider'
+import { useLabel } from '@/i18n-context'
+import { NotificationVisual, RepeatPill, UnreadMark } from '@/components/NotificationBell'
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
+import { EmptyState } from '@/components/ui/EmptyState'
+import { ListError, listState } from '@/components/ui/ListState'
+import { PageHeader } from '@/components/ui/PageHeader'
+import { Panel } from '@/components/ui/Panel'
+import { relativeTime } from '@/components/ui/time'
+import { formatTime } from '@/format'
+import { SurfaceFrame } from '@/components/ui/SurfaceFrame'
+import { reduceMotion } from '@/lib/a11yPrefs'
+import { DUR, pacedMs } from '@/lib/motion'
+import { useTabFade } from '@/lib/useTabSwitch'
+import { Tooltip } from '@/components/ui/Tooltip'
 
 type NotificationDateGroup =  { key: string; label: string; items: InboxItem[] }
 
@@ -81,7 +83,7 @@ export default function NotificationsPage() {
   const categories = visibleInboxCategories(isAdmin, singleUser)
   const phone = useMediaQuery('(max-width: 36em)') ?? false
   const unreadSwitch = (
-    <Switch className="notifications-unread-switch" size="xs" label={t`Unread only`} checked={unreadOnly} onChange={(e) => setUnreadOnly(e.currentTarget.checked)} />
+    <Switch className="notifications-unread-switch" size="xs" label={t`Unread only`} checked={unreadOnly} onChange={onChk(setUnreadOnly)} />
   )
   const wanted = useMemo(() => category ? new Set<InboxEventType>(categories.find((c) => c.id === category)?.types ?? []) : null, [category, categories])
   const all = useMemo(() => data?.pages.flatMap((p) => p.items) ?? [], [data])
@@ -157,12 +159,12 @@ export default function NotificationsPage() {
                 <IconSettings size={18} />
               </ActionIcon>
             </Tooltip>
-            <Button variant="default" leftSection={<IconChecks size={16} />} disabled={unread === 0} onClick={() => markAll.mutate()}>
+            <DefBtn leftSection={<IconChecks />} disabled={unread === 0} onClick={() => markAll.mutate()}>
               {category !== null ? <Trans>Mark everything read</Trans> : <Trans>Mark all read</Trans>}
-            </Button>
-            <Button variant="default" leftSection={<IconTrash size={16} />} disabled={all.length === 0 && !unreadOnly} onClick={() => setClearing(true)}>
+            </DefBtn>
+            <DefBtn leftSection={<IconTrash />} disabled={all.length === 0 && !unreadOnly} onClick={() => setClearing(true)}>
               {filtered ? <Trans>Clear everything</Trans> : <Trans>Clear all</Trans>}
-            </Button>
+            </DefBtn>
             {phone && unreadSwitch}
           </>
         }
@@ -252,7 +254,7 @@ function Row({ item, leaving, onLeaveEnd, onOpen, onDismiss }:  {
               <Text size="sm" fw={item.read ? 500 : 650} style={{ minWidth: 0 }}> <UnreadMark read={item.read} /> {item.title} </Text>
               <RepeatPill count={item.repeatCount} />
             </Group>
-            <Text size="xs" c="var(--ink-3)"> {item.body} </Text>
+            <Hint> {item.body} </Hint>
             <Text fz="var(--type-micro)" lh={1.5} c="var(--ink-4)">
               {new Date(item.createdAt).toDateString() === new Date().toDateString() ? relativeTime(item.createdAt, 'narrow') : formatTime(item.createdAt)}
             </Text>
@@ -260,11 +262,10 @@ function Row({ item, leaving, onLeaveEnd, onOpen, onDismiss }:  {
         </Group>
       </UnstyledButton>
       <Tooltip label={t`Dismiss`}>
-        <ActionIcon
-          variant="subtle" color="var(--neutral)" data-inbox-dismiss="" disabled={leaving} aria-label={t`Dismiss notification`} onClick={(e) => onDismiss(e.currentTarget)} m="sm"
+        <SubtleIcon data-inbox-dismiss="" disabled={leaving} aria-label={t`Dismiss notification`} onClick={(e) => onDismiss(e.currentTarget)} m="sm"
         >
-          <IconX size={16} />
-        </ActionIcon>
+          <IconX />
+        </SubtleIcon>
       </Tooltip>
     </Group>
   )

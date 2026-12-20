@@ -1,13 +1,15 @@
+import { onVal } from '@/lib/events'
+import { Muted, Hint, SubtleIcon, XsBtn } from '@/components/ui/Text'
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
-import { ActionIcon, Button, Group, Loader, Menu, SegmentedControl, Select, Stack, Text, TextInput, UnstyledButton } from '@mantine/core'
+import { ActionIcon, Group, Loader, Menu, SegmentedControl, Select, Stack, Text, TextInput, UnstyledButton } from '@mantine/core'
 import { useDebouncedValue } from '@mantine/hooks'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
-import { IconChevronRight, IconEyeOff, IconListTree, IconMinus, IconPlus, IconSearch, IconSitemap, IconTrash, IconX } from '../lib/icons'
-import { usePageState } from '../lib/pageState'
-import { useDiscoverCount, useHiddenContent, useRecommendationTags, useSaveHiddenContent, useTagLevels, type CatalogueRule, type CatalogueTerm, type RecommendationFilters, type RuleMode, type TagOption } from '../api/hooks'
-import { rankTagMatches } from '../lib/tagTree'
-import { formatNumber } from '../format'
-import { useGlossaryOptions } from '../lib/glossary/useGlossary'
+import { IconChevronRight, IconEyeOff, IconListTree, IconMinus, IconPlus, IconSearch, IconSitemap, IconTrash, IconX } from '@/lib/icons'
+import { usePageState } from '@/lib/pageState'
+import { useDiscoverCount, useHiddenContent, useRecommendationTags, useSaveHiddenContent, useTagLevels, type CatalogueRule, type CatalogueTerm, type RecommendationFilters, type RuleMode, type TagOption } from '@/api/hooks'
+import { rankTagMatches } from '@/lib/tagTree'
+import { formatNumber } from '@/format'
+import { useGlossaryOptions } from '@/lib/glossary/useGlossary'
 import { DrillBack, DrillChoices, type DrillChoice } from './ui/DrillPanel'
 import { DrillPanes } from './ui/DrillPanes'
 import { DrillSwitch } from './ui/DrillControls'
@@ -232,7 +234,7 @@ function SimpleTerms({ state, setState, onOpen }: TermFilterControls & { onOpen:
   return (
     <Stack gap="sm">
       <div>
-        <Text size="xs" c="var(--ink-3)" mb={6}><Trans>Click a genre once to require it, twice to exclude it.</Trans></Text>
+        <Hint mb={6}><Trans>Click a genre once to require it, twice to exclude it.</Trans></Hint>
         <div className="tag-chips">
           {genreOptions.map(({ value, label }) => {
             const mode = chipState(value)
@@ -313,14 +315,14 @@ function RuleBuilder({ rules, onChange, onOpen }: { rules: CatalogueRule[]; onCh
             className="rule-row-remove" variant="subtle" color="var(--danger)" size="lg" aria-label={t`Remove rule`}
             onClick={() => { rowKeys.current.splice(i, 1); onChange(rules.filter((_, j) => j !== i)) }}
           >
-            <IconTrash size={16} />
+            <IconTrash />
           </ActionIcon>
         </div>
       ))}
       <Group>
-        <Button size="xs" variant="default" leftSection={<IconPlus size={16} />} onClick={() => onChange([...rules, { mode: rules.length === 0 ? 'all' : 'any', terms: [] }])}>
+        <XsBtn leftSection={<IconPlus />} onClick={() => onChange([...rules, { mode: rules.length === 0 ? 'all' : 'any', terms: [] }])}>
           <Trans>Add rule</Trans>
-        </Button>
+        </XsBtn>
       </Group>
     </Stack>
   )
@@ -399,13 +401,13 @@ function TermSearch({ kinds, value, onPick, tone = 'include', allowExclude = fal
     <div className="term-search">
       <TextInput
         ref={inputRef} size="sm" value={search} aria-label={fieldName} placeholder={placeholder ?? fieldName}
-        data-mantine-stop-propagation={search ? 'true' : undefined} leftSection={<IconSearch size={16} aria-hidden />} rightSectionPointerEvents="all"
+        data-mantine-stop-propagation={search ? 'true' : undefined} leftSection={<IconSearch aria-hidden />} rightSectionPointerEvents="all"
         rightSection={!canBrowse ? undefined : browse.length > 1 ? (
           <Menu position="bottom-end" withinPortal>
-            <Menu.Target><ActionIcon variant="subtle" color="var(--neutral)" aria-label={t`Browse tags`}><IconListTree size={16} /></ActionIcon></Menu.Target>
+            <Menu.Target><SubtleIcon aria-label={t`Browse tags`}><IconListTree /></SubtleIcon></Menu.Target>
             <Menu.Dropdown>
               {browse.map((b) => (
-                <Menu.Item key={b.tone} leftSection={b.tone === 'include' ? <IconPlus size={16} /> : <IconMinus size={16} />} onClick={() => setBrowsing(b.tone)}>
+                <Menu.Item key={b.tone} leftSection={b.tone === 'include' ? <IconPlus /> : <IconMinus />} onClick={() => setBrowsing(b.tone)}>
                   {b.tone === 'include' ? t`Browse tags to include` : t`Browse tags to exclude`}
                 </Menu.Item>
               ))}
@@ -413,10 +415,10 @@ function TermSearch({ kinds, value, onPick, tone = 'include', allowExclude = fal
           </Menu>
         ) : (
           <Tooltip label={t`Browse tags`} openDelay={300}>
-            <ActionIcon variant="subtle" color="var(--neutral)" aria-label={t`Browse tags`} onClick={() => setBrowsing(browse[0].tone)}><IconListTree size={16} /></ActionIcon>
+            <SubtleIcon aria-label={t`Browse tags`} onClick={() => setBrowsing(browse[0].tone)}><IconListTree /></SubtleIcon>
           </Tooltip>
         )}
-        onChange={(e) => setSearch(e.currentTarget.value)}
+        onChange={onVal(setSearch)}
         onKeyDown={(e) => {
           if (e.nativeEvent.isComposing) return
           if (e.key === 'ArrowDown' && results.length > 0) { e.preventDefault(); step(-1, 1) }
@@ -446,11 +448,11 @@ function TermSearch({ kinds, value, onPick, tone = 'include', allowExclude = fal
                         {result.path && <span className="term-result-path">{result.path}</span>}
                       </span>
                       {result.count != null && <span className="term-result-count">{formatNumber(result.count)}</span>}
-                      {tone === 'exclude' ? <IconMinus size={16} className="term-result-exclude" aria-hidden /> : <IconPlus size={16} className="term-result-include" aria-hidden />}
+                      {tone === 'exclude' ? <IconMinus className="term-result-exclude" aria-hidden /> : <IconPlus className="term-result-include" aria-hidden />}
                     </UnstyledButton>
                     {allowExclude && (
                       <ActionIcon variant="subtle" color="var(--danger)" tabIndex={-1} aria-label={t`Exclude ${match}`} onClick={() => pick(result, 'exclude')}>
-                        <IconMinus size={16} />
+                        <IconMinus />
                       </ActionIcon>
                     )}
                   </li>
@@ -543,16 +545,16 @@ function TermRow({ term, tone, info, genre, openKey, onChange, onRemove, onOpen 
                 className="term-row-subtags" variant={term.subtags ? 'light' : 'subtle'} color={term.subtags ? 'var(--brand)' : 'var(--neutral)'}
                 aria-pressed={!!term.subtags} aria-label={t`Include subtags of ${name}`} onClick={() => onChange({ ...term, subtags: !term.subtags })}
               >
-                <IconSitemap size={16} />
+                <IconSitemap />
               </ActionIcon>
             </Tooltip>
           ) : <span className="term-row-subtags term-row-spacer" aria-hidden />}
-          <ActionIcon variant="subtle" color="var(--neutral)" data-term-open={openKey} aria-label={t`More options for ${name}`} onClick={onOpen}>
-            <IconChevronRight size={16} />
-          </ActionIcon>
+          <SubtleIcon data-term-open={openKey} aria-label={t`More options for ${name}`} onClick={onOpen}>
+            <IconChevronRight />
+          </SubtleIcon>
         </>
       )}
-      <ActionIcon className="term-row-remove" variant="subtle" color="var(--neutral)" aria-label={t`Remove ${name}`} onClick={onRemove}><IconX size={16} /></ActionIcon>
+      <SubtleIcon className="term-row-remove" aria-label={t`Remove ${name}`} onClick={onRemove}><IconX /></SubtleIcon>
     </div>
   )
 }
@@ -604,19 +606,19 @@ function TagPage({ backRef, term, tone, allowHide, onBack, onChange, onRemove, o
       )}
       {onFlip && (
         <UnstyledButton className="drill-row" onClick={onFlip}>
-          {tone === 'include' ? <IconMinus size={16} className="drill-row-icon" aria-hidden /> : <IconPlus size={16} className="drill-row-icon" aria-hidden />}
+          {tone === 'include' ? <IconMinus className="drill-row-icon" aria-hidden /> : <IconPlus className="drill-row-icon" aria-hidden />}
           <span className="drill-row-label">{tone === 'include' ? t`Exclude instead` : t`Include instead`}</span>
         </UnstyledButton>
       )}
       <UnstyledButton className="drill-row" onClick={onRemove}>
-        <IconX size={16} className="drill-row-icon" aria-hidden />
+        <IconX className="drill-row-icon" aria-hidden />
         <span className="drill-row-label">{t`Remove from filter`}</span>
       </UnstyledButton>
       {allowHide && (
         <>
           <div className="term-page-sep" />
           <UnstyledButton className="drill-row term-page-danger" disabled={!hideEverywhere.ready || hideEverywhere.isPending} onClick={() => hideEverywhere.hide({ kind: 'tag', name }, onRemove)}>
-            <IconEyeOff size={16} className="drill-row-icon" aria-hidden />
+            <IconEyeOff className="drill-row-icon" aria-hidden />
             <span className="drill-row-label">{t`Hide everywhere on Discover`}</span>
           </UnstyledButton>
         </>
@@ -664,5 +666,5 @@ export function FilterMatchCount({ filters, feed = 'Popular', genre }: { filters
   const { data, isFetching } = useDiscoverCount(request)
   const count = data?.count
   if (count == null) return isFetching ? <span className="delayed-fallback" style={{ display: 'inline-flex' }}><Loader size="xs" /></span> : null
-  return <Text size="sm" c="var(--ink-3)" style={{ opacity: isFetching ? 0.6 : 1 }}> <Plural value={count} one="# series matches" other="# series match" /> </Text>
+  return <Muted style={{ opacity: isFetching ? 0.6 : 1 }}> <Plural value={count} one="# series matches" other="# series match" /> </Muted>
 }

@@ -27,12 +27,16 @@ public sealed class ChapterSyncPartialListingTests : IDisposable {
         private List<SourceChapter> NewestFirst() => Listed.OrderByDescending(c => c.Number).ToList();
         public Task<IReadOnlyList<SourceChapter>> ListChaptersAsync(string sourceSeriesId, string? languageFilter = null, CancellationToken ct = default) { FullCalls++; PagesRead += (Listed.Count + PageSize - 1) / PageSize; return Task.FromResult<IReadOnlyList<SourceChapter>>(NewestFirst()); }
         public Task<ChapterListing> ListNewChaptersAsync(string sourceSeriesId, string? languageFilter, KnownChapters known, CancellationToken ct = default) {
-            PartialCalls++; var all = NewestFirst(); var taken = new List<SourceChapter>();
+            PartialCalls++;
+            var all = NewestFirst();
+            var taken = new List<SourceChapter>();
             for (var start = 0; start < all.Count; start += PageSize) {
-                var page = all.Skip(start).Take(PageSize).ToList(); taken.AddRange(page); PagesRead++;
-                if (known.CoversPage(page) && start + PageSize < all.Count) { return Task.FromResult(new ChapterListing(taken, Complete: false)); }
+                var page = all.Skip(start).Take(PageSize).ToList();
+                taken.AddRange(page);
+                PagesRead++;
+                if (known.CoversPage(page) && start + PageSize < all.Count) { return FromResult(new ChapterListing(taken, Complete: false)); }
             }
-            return Task.FromResult(new ChapterListing(taken, Complete: true));
+            return FromResult(new ChapterListing(taken, Complete: true));
         }
     }
     private ChapterSyncService Service(PagedSource source) => new(_db.NewContext(), new SourceRegistry([source]), new DownloadQueueService(null!, TimeProvider.System, null!, NullLogger<DownloadQueueService>.Instance), Sources.AllEnabled, _cache, new FakeAppSettings(), NullLogger<ChapterSyncService>.Instance, listingSchedule: _schedule);
@@ -44,67 +48,122 @@ public sealed class ChapterSyncPartialListingTests : IDisposable {
         return db.ChapterSourceLinks.Where(l => l.Chapter!.SeriesId == seriesId).Select(l => new { l.Chapter!.Number, l.SourceChapterId }).AsEnumerable().Select(l => (l.Number, l.SourceChapterId)).OrderBy(l => l.Number).ToList();
     }
     private async Task<PagedSource> SyncedSourceAsync(int seriesId, int chapters = 8) {
-        var source = new PagedSource(); source.Listed.AddRange(Enumerable.Range(1, chapters).Select(n => PagedSource.Chapter(n))); await Service(source).SyncSeriesAsync(seriesId, ChapterListingDepth.NewestFirst);
-        Assert.Equal(1, source.FullCalls); Assert.Equal(0, source.PartialCalls); return source;
+        var source = new PagedSource();
+        source.Listed.AddRange(Enumerable.Range(1, chapters).Select(n => PagedSource.Chapter(n)));
+        await Service(source).SyncSeriesAsync(seriesId, ChapterListingDepth.NewestFirst);
+        Equal(1, source.FullCalls);
+        Equal(0, source.PartialCalls);
+        return source;
     }
     [Fact] public async Task A_later_monitored_sync_reads_only_the_newest_pages_and_merges_the_new_chapter() {
-        var seriesId = SeedSeries(); var source = await SyncedSourceAsync(seriesId); source.Listed.Add(PagedSource.Chapter(9)); var pagesBefore = source.PagesRead;
-        var added = await Service(source).SyncSeriesAsync(seriesId, ChapterListingDepth.NewestFirst); Assert.Equal(1, source.PartialCalls); Assert.Equal(1, source.FullCalls); Assert.Equal(2, source.PagesRead - pagesBefore);
-        Assert.Single(added); Assert.Equal(9, LinksOf(seriesId).Count);
+        var seriesId = SeedSeries();
+        var source = await SyncedSourceAsync(seriesId);
+        source.Listed.Add(PagedSource.Chapter(9));
+        var pagesBefore = source.PagesRead;
+        var added = await Service(source).SyncSeriesAsync(seriesId, ChapterListingDepth.NewestFirst);
+        Equal(1, source.PartialCalls);
+        Equal(1, source.FullCalls);
+        Equal(2, source.PagesRead - pagesBefore);
+        Single(added);
+        Equal(9, LinksOf(seriesId).Count);
     }
     [Fact] public async Task A_partial_listing_delists_nothing_and_the_next_whole_walk_does() {
-        var seriesId = SeedSeries(); var source = await SyncedSourceAsync(seriesId); source.Listed.RemoveAll(c => c.Number <= 2); await Service(source).SyncSeriesAsync(seriesId, ChapterListingDepth.NewestFirst);
-        Assert.Equal(1, source.PartialCalls); Assert.Empty(DelistedOf(seriesId)); await Service(source).SyncSeriesAsync(seriesId); Assert.Equal([1m, 2m], DelistedOf(seriesId));
+        var seriesId = SeedSeries();
+        var source = await SyncedSourceAsync(seriesId);
+        source.Listed.RemoveAll(c => c.Number <= 2);
+        await Service(source).SyncSeriesAsync(seriesId, ChapterListingDepth.NewestFirst);
+        Equal(1, source.PartialCalls);
+        Empty(DelistedOf(seriesId));
+        await Service(source).SyncSeriesAsync(seriesId);
+        Equal([1m, 2m], DelistedOf(seriesId));
     }
-    private List<decimal?> DelistedOf(int seriesId) { using var db = _db.NewContext(); return db.Chapters.Where(c => c.SeriesId == seriesId && c.DelistedAt != null).Select(c => c.Number).AsEnumerable().OrderBy(n => n).ToList(); }
+    private List<decimal?> DelistedOf(int seriesId) { return _db.Query(db => db.Chapters.Where(c => c.SeriesId == seriesId && c.DelistedAt != null).Select(c => c.Number).AsEnumerable().OrderBy(n => n).ToList());}
     [Fact] public async Task A_partial_listing_removes_no_link_and_a_full_one_does() {
-        var seriesId = SeedSeries(); var source = await SyncedSourceAsync(seriesId); source.Listed.RemoveAll(c => c.Number == 1); await Service(source).SyncSeriesAsync(seriesId, ChapterListingDepth.NewestFirst);
-        Assert.Equal(1, source.PartialCalls); Assert.Contains(LinksOf(seriesId), l => l.Number == 1); await Service(source).SyncSeriesAsync(seriesId); Assert.Equal(2, source.FullCalls);
-        Assert.DoesNotContain(LinksOf(seriesId), l => l.Number == 1);
+        var seriesId = SeedSeries();
+        var source = await SyncedSourceAsync(seriesId);
+        source.Listed.RemoveAll(c => c.Number == 1);
+        await Service(source).SyncSeriesAsync(seriesId, ChapterListingDepth.NewestFirst);
+        Equal(1, source.PartialCalls);
+        Contains(LinksOf(seriesId), l => l.Number == 1);
+        await Service(source).SyncSeriesAsync(seriesId);
+        Equal(2, source.FullCalls);
+        DoesNotContain(LinksOf(seriesId), l => l.Number == 1);
     }
     [Fact] public async Task A_partial_listing_updates_the_id_of_a_reuploaded_chapter_it_reaches() {
-        var seriesId = SeedSeries(); var source = await SyncedSourceAsync(seriesId); source.Listed.RemoveAll(c => c.Number == 8); source.Listed.Add(PagedSource.Chapter(8, id: "reupload-8"));
-        await Service(source).SyncSeriesAsync(seriesId, ChapterListingDepth.NewestFirst); Assert.Equal(1, source.PartialCalls);
-        Assert.Contains(LinksOf(seriesId), l => l is { Number: 8, SourceChapterId: "reupload-8" });
+        var seriesId = SeedSeries();
+        var source = await SyncedSourceAsync(seriesId);
+        source.Listed.RemoveAll(c => c.Number == 8);
+        source.Listed.Add(PagedSource.Chapter(8, id: "reupload-8"));
+        await Service(source).SyncSeriesAsync(seriesId, ChapterListingDepth.NewestFirst);
+        Equal(1, source.PartialCalls);
+        Contains(LinksOf(seriesId), l => l is { Number: 8, SourceChapterId: "reupload-8" });
     }
     [Fact] public async Task A_partial_listing_is_not_cached_as_the_whole_list() {
-        var seriesId = SeedSeries(); var source = await SyncedSourceAsync(seriesId); source.Listed.Add(PagedSource.Chapter(9)); await Service(source).SyncSeriesAsync(seriesId, ChapterListingDepth.NewestFirst);
-        var cached = _cache.TryGetFresh(source, "series", null); Assert.NotNull(cached); Assert.Equal(8, cached.Count);
+        var seriesId = SeedSeries();
+        var source = await SyncedSourceAsync(seriesId);
+        source.Listed.Add(PagedSource.Chapter(9));
+        await Service(source).SyncSeriesAsync(seriesId, ChapterListingDepth.NewestFirst);
+        var cached = _cache.TryGetFresh(source, "series", null);
+        NotNull(cached);
+        Equal(8, cached.Count);
     }
     [Fact] public async Task The_whole_list_is_walked_again_after_a_day() {
-        var seriesId = SeedSeries(); var source = await SyncedSourceAsync(seriesId); _clock.Now += ChapterListingSchedule.FullEvery - TimeSpan.FromMinutes(1); await Service(source).SyncSeriesAsync(seriesId, ChapterListingDepth.NewestFirst);
-        Assert.Equal(1, source.PartialCalls); _clock.Now += TimeSpan.FromMinutes(1); await Service(source).SyncSeriesAsync(seriesId, ChapterListingDepth.NewestFirst); Assert.Equal(2, source.FullCalls);
+        var seriesId = SeedSeries();
+        var source = await SyncedSourceAsync(seriesId);
+        _clock.Now += ChapterListingSchedule.FullEvery - Mins(1);
+        await Service(source).SyncSeriesAsync(seriesId, ChapterListingDepth.NewestFirst);
+        Equal(1, source.PartialCalls);
+        _clock.Now += Mins(1);
+        await Service(source).SyncSeriesAsync(seriesId, ChapterListingDepth.NewestFirst);
+        Equal(2, source.FullCalls);
     }
     [Fact] public async Task A_new_chapter_found_by_a_partial_listing_is_stamped_as_an_arrival() {
-        var seriesId = SeedSeries(); var source = await SyncedSourceAsync(seriesId); source.Listed.Add(PagedSource.Chapter(9)); await Service(source).SyncSeriesAsync(seriesId, ChapterListingDepth.NewestFirst);
+        var seriesId = SeedSeries();
+        var source = await SyncedSourceAsync(seriesId);
+        source.Listed.Add(PagedSource.Chapter(9));
+        await Service(source).SyncSeriesAsync(seriesId, ChapterListingDepth.NewestFirst);
         using var db = _db.NewContext();
         var links = db.ChapterSourceLinks.Where(l => l.Chapter!.SeriesId == seriesId).Select(l => new { l.Chapter!.Number, l.FirstSeenAt }).ToList();
-        Assert.NotNull(links.Single(l => l.Number == 9).FirstSeenAt); Assert.All(links.Where(l => l.Number != 9), l => Assert.Null(l.FirstSeenAt));
+        NotNull(links.Single(l => l.Number == 9).FirstSeenAt);
+        All(links.Where(l => l.Number != 9), l => Null(l.FirstSeenAt));
     }
     [Fact] public async Task A_partial_listing_does_not_clear_a_numbering_clash() {
-        var seriesId = SeedSeries(); var source = await SyncedSourceAsync(seriesId);
-        using (var db = _db.NewContext()) { db.Series.Single(s => s.Id == seriesId).NumberingClash = "a|b"; db.SaveChanges(); }
+        var seriesId = SeedSeries();
+        var source = await SyncedSourceAsync(seriesId);
+        _db.Do(db => db.Series.Single(s => s.Id == seriesId).NumberingClash = "a|b");
         await Service(source).SyncSeriesAsync(seriesId, ChapterListingDepth.NewestFirst);
-        using (var db = _db.NewContext()) { Assert.Equal("a|b", db.Series.Single(s => s.Id == seriesId).NumberingClash); }
+        using (var db = _db.NewContext()) { Equal("a|b", db.Series.Single(s => s.Id == seriesId).NumberingClash); }
         await Service(source).SyncSeriesAsync(seriesId);
-        using (var db = _db.NewContext()) { Assert.Null(db.Series.Single(s => s.Id == seriesId).NumberingClash); }
+        using (var db = _db.NewContext()) { Null(db.Series.Single(s => s.Id == seriesId).NumberingClash); }
     }
     [Fact] public async Task A_restart_walks_the_whole_list_first() {
-        var seriesId = SeedSeries(); var source = await SyncedSourceAsync(seriesId); var restarted = new ChapterListingSchedule(_clock);
+        var seriesId = SeedSeries();
+        var source = await SyncedSourceAsync(seriesId);
+        var restarted = new ChapterListingSchedule(_clock);
         await new ChapterSyncService(_db.NewContext(), new SourceRegistry([source]), new DownloadQueueService(null!, TimeProvider.System, null!, NullLogger<DownloadQueueService>.Instance), Sources.AllEnabled, _cache, new FakeAppSettings(), NullLogger<ChapterSyncService>.Instance, listingSchedule: restarted).SyncSeriesAsync(seriesId, ChapterListingDepth.NewestFirst);
-        Assert.Equal(2, source.FullCalls);
+        Equal(2, source.FullCalls);
     }
     [Fact] public async Task The_resolver_uses_the_stored_link_of_a_newest_first_source_before_walking_its_list() {
-        var seriesId = SeedSeries(); var source = await SyncedSourceAsync(seriesId); source.Listed.Add(PagedSource.Chapter(9)); await Service(source).SyncSeriesAsync(seriesId, ChapterListingDepth.NewestFirst);
+        var seriesId = SeedSeries();
+        var source = await SyncedSourceAsync(seriesId);
+        source.Listed.Add(PagedSource.Chapter(9));
+        await Service(source).SyncSeriesAsync(seriesId, ChapterListingDepth.NewestFirst);
         var fullCalls = source.FullCalls;
         using var db = _db.NewContext();
-        var chapter = db.Chapters.Single(c => c.SeriesId == seriesId && c.Number == 9); var resolver = Sources.Resolver(new SourceRegistry([source]), listingSchedule: _schedule);
-        var resolved = await resolver.ResolveAsync(db, chapter, null, CancellationToken.None); Assert.Equal("id-9", resolved.SourceChapterId); Assert.Equal(fullCalls, source.FullCalls);
+        var chapter = db.Chapters.Single(c => c.SeriesId == seriesId && c.Number == 9);
+        var resolver = Sources.Resolver(new SourceRegistry([source]), listingSchedule: _schedule);
+        var resolved = await resolver.ResolveAsync(db, chapter, null, default);
+        Equal("id-9", resolved.SourceChapterId);
+        Equal(fullCalls, source.FullCalls);
     }
     [Fact] public async Task The_resolver_walks_the_list_when_the_mapping_had_no_recent_whole_walk() {
-        var seriesId = SeedSeries(); var source = await SyncedSourceAsync(seriesId); var fullCalls = source.FullCalls;
+        var seriesId = SeedSeries();
+        var source = await SyncedSourceAsync(seriesId);
+        var fullCalls = source.FullCalls;
         using var db = _db.NewContext();
-        var chapter = db.Chapters.First(c => c.SeriesId == seriesId && c.Number != null); var resolver = Sources.Resolver(new SourceRegistry([source]), listingSchedule: new ChapterListingSchedule(_clock));
-        await resolver.ResolveAsync(db, chapter, null, CancellationToken.None); Assert.Equal(fullCalls + 1, source.FullCalls);
+        var chapter = db.Chapters.First(c => c.SeriesId == seriesId && c.Number != null);
+        var resolver = Sources.Resolver(new SourceRegistry([source]), listingSchedule: new ChapterListingSchedule(_clock));
+        await resolver.ResolveAsync(db, chapter, null, default);
+        Equal(fullCalls + 1, source.FullCalls);
     }
 }

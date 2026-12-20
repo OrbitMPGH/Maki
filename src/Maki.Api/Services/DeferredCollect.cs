@@ -1,14 +1,14 @@
 namespace Maki.Api.Services;
 
 internal sealed class DeferredCollect : IDisposable {
-    public static readonly TimeSpan Quiet = TimeSpan.FromMinutes(2);
-    private readonly Action _collect;
-    private readonly TimeSpan _quiet;
-    private readonly Timer _timer;
-    private readonly Lock _sync = new();
-    private long _epoch;
-    private long _armed = -1;
-    private bool _pending;
+    public static readonly TimeSpan Quiet = Mins(2);
+    readonly Action _collect;
+    readonly TimeSpan _quiet;
+    readonly Timer _timer;
+    readonly Lock _sync = new();
+    long _epoch;
+    long _armed = -1;
+    bool _pending;
     public DeferredCollect(Action? collect = null, TimeSpan? quiet = null) {
         _collect = collect ?? NativeHeap.CollectAndTrim;
         _quiet = quiet ?? Quiet;
@@ -34,7 +34,7 @@ internal sealed class DeferredCollect : IDisposable {
             }
     }
 
-    private void Fire() {
+    void Fire() {
         lock (_sync) {
             if (!_pending || _armed != _epoch) return;
             _pending = false;

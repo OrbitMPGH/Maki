@@ -1,8 +1,6 @@
 import { useEffect, useState } from 'react'
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor } from 'storybook/test'
-import { clickBtn, seeRole } from '../../../.storybook/storyHelpers'
-import type { LastPagesDto } from '../../api/reader'
+import { clickBtn, expect, seeRole, wf, type Meta, type StoryObj } from '@sb/storyHelpers'
+import type { LastPagesDto } from '@/api/reader'
 import { LastPageTiles } from './LastPagesStrip'
 import { isMatureRating, useLastPagesOpen } from './heroViews'
 
@@ -22,7 +20,7 @@ function OpenState({ seriesId }: { seriesId: number }) {
 }
 export const MatureStartsClosed: Story = {
   render: () => <OpenState seriesId={9301} />, beforeEach: () => { localStorage.setItem('hero-last-pages-9301', '1'); return () => localStorage.removeItem('hero-last-pages-9301') },
-  play: async ({ canvas }) => { await waitFor(() => expect(canvas.getByTestId('state')).toHaveTextContent('erotica closed')) },
+  play: async ({ canvas }) => { await wf(() => expect(canvas.getByTestId('state')).toHaveTextContent('erotica closed')) },
 }
 export const RevealLastsOneVisit: Story = {
   args: { rating: 'erotica', seriesId: 9302 },
@@ -33,9 +31,9 @@ export const RevealLastsOneVisit: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     const tile = () => canvasElement.querySelector('a.pg')
     await clickBtn(canvas, userEvent, /pages hidden/)
-    await waitFor(() => expect(tile()).not.toHaveAttribute('tabindex', '-1'))
+    await wf(() => expect(tile()).not.toHaveAttribute('tabindex', '-1'))
     await clickBtn(canvas, userEvent, 'Come back')
-    await waitFor(() => expect(tile()).toHaveAttribute('tabindex', '-1'))
+    await wf(() => expect(tile()).toHaveAttribute('tabindex', '-1'))
     await seeRole(canvas, 'button', /pages hidden/)
   },
 }

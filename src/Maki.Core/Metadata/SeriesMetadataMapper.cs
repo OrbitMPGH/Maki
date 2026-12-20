@@ -2,7 +2,7 @@ namespace Maki.Core.Metadata;
 
 public static class SeriesMetadataMapper {
     public static Series NewFromMetadata(SeriesMetadata metadata) {
-        var now = DateTime.UtcNow;
+        var now = UtcNow;
         return new Series {
             Title = metadata.Title, SortTitle = SortTitleFor(metadata.Title), OriginalTitle = metadata.OriginalTitle,
             AltTitles = [.. metadata.AltTitles], Status = metadata.Status, Type = metadata.Type, Overview = metadata.Description,
@@ -18,7 +18,7 @@ public static class SeriesMetadataMapper {
     public static string SortTitleFor(string title) {
         var lowered = title.ToLowerInvariant();
         foreach (var article in (string[])["the ", "a ", "an "])
-            if (lowered.StartsWith(article, StringComparison.Ordinal)) return lowered[article.Length..];
+            if (lowered.StartsWith(article, Ordinal)) return lowered[article.Length..];
         return lowered;
     }
 

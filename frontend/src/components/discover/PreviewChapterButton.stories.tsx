@@ -1,10 +1,8 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
-import { api, failApi } from '../../../.storybook/mocks/api'
-import { discoverPage, previewFailed, previewFetching } from '../../../.storybook/mocks/discover'
-import { pastTheClaimWindow, toastsSaying } from '../../../.storybook/mocks/toasts'
-import { calledTimes, clickBtn, rolePlay, seeRole, seeText, withMaxWidth, type Scope } from '../../../.storybook/storyHelpers'
+import { api, failApi } from '@sb/mocks/api'
+import { discoverPage, previewFailed, previewFetching } from '@sb/mocks/discover'
+import { pastTheClaimWindow, toastsSaying } from '@sb/mocks/toasts'
+import { calledTimes, clickBtn, expect, fn, rolePlay, seeRole, seeText, withMaxWidth, type Meta, type Scope, type StoryObj } from '@sb/storyHelpers'
 import { PreviewChapterButton } from './PreviewChapterButton'
 
 const meta = {

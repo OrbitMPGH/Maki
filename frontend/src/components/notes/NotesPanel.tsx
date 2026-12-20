@@ -1,11 +1,12 @@
-import '../../styles/notes.css'
+import { Hint } from '@/components/ui/Text'
+import '@/styles/notes.css'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Drawer, Group, SegmentedControl, Skeleton, Stack, Text } from '@mantine/core'
-import { IconCloudOff } from '../../lib/icons'
+import { IconCloudOff } from '@/lib/icons'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { errorText } from '../../api/errorText'
-import { notePage } from '../../api/notes'
-import { reduceMotion } from '../../lib/a11yPrefs'
+import { errorText } from '@/api/errorText'
+import { notePage } from '@/api/notes'
+import { reduceMotion } from '@/lib/a11yPrefs'
 import NoteComposer, { type ComposerValues } from './NoteComposer'
 import NoteThread from './NoteThread'
 import { usePhoneSheet } from './phone'
@@ -134,7 +135,7 @@ export function NotesPanelBody({
         )}
       </div>
       <div className="notes-compose">
-        {readOnly && !(unavailable && notes.data === undefined) && (<Text size="xs" c="var(--ink-3)" mb={6}><Trans>Notes need a connection</Trans></Text>)}
+        {readOnly && !(unavailable && notes.data === undefined) && (<Hint mb={6}><Trans>Notes need a connection</Trans></Hint>)}
         <NoteComposer
           pinPage={pinPage} singleUser={singleUser} incognito={incognito} hasDisplayName={hasDisplayName} loginName={loginName}
           pending={mutations.create.isPending} disabled={readOnly} error={createError} onSubmit={create}

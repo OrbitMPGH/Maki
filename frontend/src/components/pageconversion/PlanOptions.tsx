@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Checkbox, NumberInput, SimpleGrid, Stack } from '@mantine/core'
 import { useLingui } from '@lingui/react/macro'
-import { DEFAULT_SPLIT_HEIGHT, MAX_SPLIT_HEIGHT, MIN_SPLIT_HEIGHT, type PageConversionSettings } from '../../api/pageConversion'
+import { DEFAULT_SPLIT_HEIGHT, MAX_SPLIT_HEIGHT, MIN_SPLIT_HEIGHT, type PageConversionSettings } from '@/api/pageConversion'
 import { SplitPreview } from './SplitPreview'
 
 export function PlanOptions({ value, onChange }:  { value: PageConversionSettings; onChange: (changes: Partial<PageConversionSettings>) => void }) {

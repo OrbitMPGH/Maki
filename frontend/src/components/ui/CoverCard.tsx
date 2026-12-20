@@ -1,15 +1,15 @@
 import { memo } from 'react'
-import { IconBellOff, IconDeviceMobileCheck, IconDownload, IconEyeOff } from '../../lib/icons'
+import { IconBellOff, IconDeviceMobileCheck, IconDownload, IconEyeOff } from '@/lib/icons'
 import { Link } from 'react-router-dom'
-import type { SeriesDto } from '../../api/types'
+import type { SeriesDto } from '@/api/types'
 import { seriesDownloadStateVisual, seriesProgressVisual, seriesStatusGlyph, seriesStatusVisual, statusColor, statusOnColor } from './status'
-import { coverSrcSet, COVER_CARD_SIZES } from '../../lib/coverSrcSet'
-import { useLabel } from '../../i18n-context'
+import { coverSrcSet, COVER_CARD_SIZES } from '@/lib/coverSrcSet'
+import { useLabel } from '@/i18n-context'
 import { useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
 import { CoverCardMenu } from './CoverCardMenu'
-import { useCardProgress } from '../../lib/cardProgress'
-import { imageLoadedBefore, useImageReveal } from '../../lib/useImageReveal'
+import { useCardProgress } from '@/lib/cardProgress'
+import { imageLoadedBefore, useImageReveal } from '@/lib/useImageReveal'
 
 export type OfflineAvailability = 'saved' | 'unavailable'
 export const CoverCard = memo(function CoverCard({ series, selectMode, selected, readTracking, onToggle, offline, menu = false, eager = false }:  {
@@ -97,10 +97,10 @@ export const CoverCard = memo(function CoverCard({ series, selectMode, selected,
           </div>
           <div className="cover-corner cover-corner-right">
             {!series.monitored && (
-              <span className="cover-badge cover-badge-circle" data-mark="unmonitored" data-tip={notMonitoredTip} role="img" aria-label={notMonitoredTip}><IconEyeOff size={16} /></span>
+              <span className="cover-badge cover-badge-circle" data-mark="unmonitored" data-tip={notMonitoredTip} role="img" aria-label={notMonitoredTip}><IconEyeOff /></span>
             )}
             {series.notificationMode === 'Muted' && (
-              <span className="cover-badge cover-badge-circle" data-dim data-tip={mutedTip} role="img" aria-label={mutedTip}><IconBellOff size={16} /></span>
+              <span className="cover-badge cover-badge-circle" data-dim data-tip={mutedTip} role="img" aria-label={mutedTip}><IconBellOff /></span>
             )}
             <span
               className="cover-state" data-tone="status" data-unmonitored={!series.monitored || undefined}

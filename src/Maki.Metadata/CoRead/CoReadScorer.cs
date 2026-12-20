@@ -4,7 +4,7 @@ public static class CoReadScorer {
     public static Dictionary<long, double> Score(
         PairGraphIndex graph, IReadOnlyCollection<long> seedIds, IReadOnlyDictionary<long, double>? seedWeights,
         CoReadTuning tuning, IDictionary<long, long>? strongestSeed = null) {
-        var scores = new Dictionary<long, double>();
+        Dictionary<long, double> scores = [];
         var strongest = strongestSeed is null ? null : new Dictionary<long, double>();
         if (seedIds.Count == 0) return scores;
         var seeds = new HashSet<long>(seedIds);
@@ -17,7 +17,7 @@ public static class CoReadScorer {
                 var strength = edges.Weight(i);
                 if (strength < tuning.MinStrength) continue;
                 var id = graph.IdAt(edges.Neighbour(i));
-                // A seed being read alongside another seed is not something the user can act on.
+
                 if (seeds.Contains(id)) continue;
                 var contribution = seedWeight * strength;
                 scores[id] = scores.GetValueOrDefault(id) + contribution;

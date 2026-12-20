@@ -1,6 +1,6 @@
 import { msg } from '@lingui/core/macro'
-import { IconBell, IconCalendar, IconCompass, IconFlame, IconLayoutGrid, IconLibrary, IconUsers, IconIntersect } from '../../lib/icons'
-import { DISCOVER_SECTIONS, DISCOVER_SECTION_LABELS } from '../../api/hooks'
+import { IconBell, IconCalendar, IconCompass, IconFlame, IconLayoutGrid, IconLibrary, IconUsers, IconIntersect } from '@/lib/icons'
+import { DISCOVER_SECTIONS, DISCOVER_SECTION_LABELS } from '@/api/hooks'
 import type { LayoutConfig, SectionRegistry } from '../layout/pageLayout'
 
 export const DISCOVER_LAYOUT_CONFIG: LayoutConfig = { canonical: DISCOVER_SECTIONS, heroDefaults: {}, panels: {}, options: {}, railAnchor: 'trending' }

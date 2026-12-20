@@ -9,7 +9,7 @@ public sealed record SourceOrderResult(
 
 public class SourceOrderService(SourceRegistry registry, ChapterFileQualityService quality) {
     public async Task<SourceOrderMode> DefaultModeAsync(MakiDbContext db, CancellationToken ct) =>
-        Parse(await db.AppConfig.AsNoTracking().Where(c => c.Key == SettingKeys.DownloadSourceOrder).Select(c => c.Value)
+        Parse(await db.AppConfig.AsNoTracking().Where(c => c.Key == DownloadSourceOrder).Select(c => c.Value)
             .FirstOrDefaultAsync(ct)) ?? SourceOrderMode.Manual;
     public async Task<SourceOrderResult> OrderAsync(
         MakiDbContext db, int seriesId, IReadOnlyCollection<SourceMapping> mappings, CancellationToken ct,
@@ -26,10 +26,10 @@ public class SourceOrderService(SourceRegistry registry, ChapterFileQualityServi
         var library = unmeasured.Count == 0
             ? []
             : await SourceQualitySamples.LibraryEstimatesAsync(db, ct, SourceQualitySamples.Keep * 5, unmeasured);
-        var scores = new Dictionary<int, QualityScore>();
+        Dictionary<int, QualityScore> scores = [];
         foreach (var mapping in mappings) {
             var group = ChapterFileQualityService.SiteGroup(registry.Find(mapping.SourceName));
-            var candidate = evaluator.CandidateFor(mapping.SourceName, group, string.Empty, null, null, null, null, null);
+            var candidate = evaluator.CandidateFor(mapping.SourceName, group, "", null, null, null, null, null);
             var estimate = estimates.GetValueOrDefault(mapping.Id)
                            ?? (library.TryGetValue(mapping.SourceName, out var known) ? known.Estimate : null);
             if (estimate is not null) {
@@ -46,7 +46,7 @@ public class SourceOrderService(SourceRegistry registry, ChapterFileQualityServi
         var outcomes = await OutcomesAsync(db, mappings, ct);
         var truncated = SourcePageCounts.Truncated(
         await db.SourceQualitySamples.AsNoTracking().Where(q => q.SeriesId == seriesId && q.PageCount > 0).Select(q => new SourcePageCounts.Sample(q.SourceMappingId, q.ChapterId, q.PageCount, q.MedianWidth, q.MedianHeight)).ToListAsync(ct));
-        var demoted = new Dictionary<int, SourceDemotion>();
+        Dictionary<int, SourceDemotion> demoted = [];
         foreach (var mapping in mappings)
             if (SourceReliability.IsUnreliable(outcomes[mapping.Id])) demoted[mapping.Id] = SourceDemotion.Unreliable;
             else if (truncated.Contains(mapping.Id)) demoted[mapping.Id] = SourceDemotion.Truncated;
@@ -54,9 +54,9 @@ public class SourceOrderService(SourceRegistry registry, ChapterFileQualityServi
         return new SourceOrderResult(seriesMode, defaultMode, ordered, scores, demoted);
     }
 
-    private static async Task<Dictionary<int, SourceReliability.Outcome>> OutcomesAsync(MakiDbContext db, IReadOnlyCollection<SourceMapping> mappings, CancellationToken ct) {
+    static async Task<Dictionary<int, SourceReliability.Outcome>> OutcomesAsync(MakiDbContext db, IReadOnlyCollection<SourceMapping> mappings, CancellationToken ct) {
         var names = mappings.Select(m => m.SourceName).Distinct().ToList();
-        var since = DateTime.UtcNow - SourceReliability.Window;
+        var since = UtcNow - SourceReliability.Window;
         var failed = await db.SourceFailures.AsNoTracking()
             .Where(f => f.OccurredAtUtc >= since && names.Contains(f.SourceMapping!.SourceName))
             .GroupBy(f => new { f.SourceMappingId, f.SourceMapping!.SourceName })
@@ -70,7 +70,7 @@ public class SourceOrderService(SourceRegistry registry, ChapterFileQualityServi
         List<Tally> counts = [.. failed, .. completed];
         static SourceReliability.Outcome Sum(IEnumerable<Tally> tallies) =>
             tallies.Aggregate(new SourceReliability.Outcome(0, 0), (sum, t) => new(sum.Completed + t.Completed, sum.Failed + t.Failed));
-        var result = new Dictionary<int, SourceReliability.Outcome>();
+        Dictionary<int, SourceReliability.Outcome> result = [];
         foreach (var mapping in mappings) {
             var here = Sum(counts.Where(c => c.MappingId == mapping.Id));
             result[mapping.Id] = here.Failed >= SourceReliability.MinFailures || here.Completed > here.Failed
@@ -80,14 +80,14 @@ public class SourceOrderService(SourceRegistry registry, ChapterFileQualityServi
         return result;
     }
 
-    private sealed record Tally(int MappingId, string SourceName, int Completed, int Failed);
+    record Tally(int MappingId, string SourceName, int Completed, int Failed);
     public static SourceOrderMode? Parse(string? value) => value?.Trim().ToLowerInvariant() switch {
         "manual" => SourceOrderMode.Manual,
         "quality" => SourceOrderMode.Quality,
         _ => null
     };
     public static string Name(SourceOrderMode mode) => mode == SourceOrderMode.Quality ? "quality" : "manual";
-    private static UpgradeProfile DefaultProfile() {
+    static UpgradeProfile DefaultProfile() {
         var profile = new UpgradeProfile { ResolutionWeight = UpgradeProfileSeeder.MeasuredWeight, CompressionWeight = UpgradeProfileSeeder.MeasuredWeight };
         UpgradeProfileDefaults.Normalise(profile);
         return profile;

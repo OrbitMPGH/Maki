@@ -1,14 +1,15 @@
+import { DefBtn } from '@/components/ui/Text'
 import { memo, useRef, useState, type ReactNode } from 'react'
 import { LazyOverlay } from '../LazyOverlay'
-import { coverSrcSet, RAIL_CARD_SIZES, smallCoverUrl } from '../../lib/coverSrcSet'
+import { coverSrcSet, RAIL_CARD_SIZES, smallCoverUrl } from '@/lib/coverSrcSet'
 import { Link } from 'react-router-dom'
 import { ActionIcon, Button, Group, Menu, Modal, SimpleGrid, Text } from '@mantine/core'
 import { useMediaQuery } from '@mantine/hooks'
-import { IconClock, IconDeviceTv, IconDots, IconEyeOff, IconPlus } from '../../lib/icons'
-import { useDismissFromAnimeRail, useHomeFromAnimeAll, type HomeAnimeResumeItem } from '../../api/animeResume'
-import { errorText } from '../../api/errorText'
-import { notifications, errToast } from '../../lib/toast'
-import type { RecommendationItem } from '../../api/hooks'
+import { IconClock, IconDeviceTv, IconDots, IconEyeOff, IconPlus } from '@/lib/icons'
+import { useDismissFromAnimeRail, useHomeFromAnimeAll, type HomeAnimeResumeItem } from '@/api/animeResume'
+import { errorText } from '@/api/errorText'
+import { notifications, errToast } from '@/lib/toast'
+import type { RecommendationItem } from '@/api/hooks'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { PosterSkeletons } from '../PosterSkeletons'
 import { EmptyState } from '../ui/EmptyState'
@@ -16,8 +17,8 @@ import { ModalFooter, ModalHeading } from '../ui/ModalShell'
 import { MODAL_SIZE } from '../ui/modalSizes'
 import { Rail } from '../ui/Rail'
 import { DensityMenu, useDensityPref } from '../ui/viewPrefs'
-import { chapterLabel, serverChapterLabel } from '../../format'
-import { fadeInImage } from '../../lib/useImageReveal'
+import { chapterLabel, serverChapterLabel } from '@/format'
+import { fadeInImage } from '@/lib/useImageReveal'
 
 export function AnimeResumeRail({ items, onOpen }:  { items: HomeAnimeResumeItem[]; onOpen: (item: RecommendationItem) => void }) {
   return (
@@ -39,7 +40,7 @@ export function AnimeResumeExpandModal({ opened, onClose, onOpen }:  { opened: b
     <Modal
       opened={opened} onClose={onClose} size={MODAL_SIZE.xwide} fullScreen={phone}
       title={
-        <span className="modal-heading-row"><IconDeviceTv size={16} className="panel-title-icon" aria-hidden /><ModalHeading title={<Trans>Continue from the anime</Trans>} /></span>
+        <span className="modal-heading-row"><IconDeviceTv className="panel-title-icon" aria-hidden /><ModalHeading title={<Trans>Continue from the anime</Trans>} /></span>
       }
     >
       {isError ? (<EmptyState title={t`Couldn't load this rail`} actionLabel={t`Retry`} onAction={() => void refetch()} />) : isLoading || !items ? (<PosterSkeletons density={density} />) : (
@@ -51,7 +52,7 @@ export function AnimeResumeExpandModal({ opened, onClose, onOpen }:  { opened: b
         </>
       )}
       <ModalFooter status={!isError && !!items?.length && <Plural value={items.length} one="# title" other="# titles" />}>
-        <Button variant="default" onClick={onClose}><Trans>Close</Trans></Button>
+        <DefBtn onClick={onClose}><Trans>Close</Trans></DefBtn>
       </ModalFooter>
     </Modal>
   )
@@ -80,7 +81,7 @@ function AnimeResumeCardMenu({ item }: { item: HomeAnimeResumeItem }) {
           setOpen(true)
         }}
       >
-        <IconDots size={16} />
+        <IconDots />
       </ActionIcon>
       <LazyOverlay open={open}>{(committed, onExited) => (<AnimeResumeCardMenuDropdown item={item} opened={committed && open} onExited={onExited} onClose={close} />)}</LazyOverlay>
     </>
@@ -122,8 +123,8 @@ function AnimeResumeCardMenuDropdown({ item, opened, onExited, onClose }:  { ite
     <Menu opened={opened} onChange={(next) => !next && onClose()} onExitTransitionEnd={onExited} withinPortal position="bottom-end" shadow="md">
       <Menu.Target><span className="reading-card-menu" style={{ width: 28, height: 28, visibility: 'hidden', pointerEvents: 'none' }} aria-hidden /></Menu.Target>
       <Menu.Dropdown>
-        <Menu.Item leftSection={<IconClock size={16} />} onClick={() => void remove(true)}><Trans>Hide until a new season</Trans></Menu.Item>
-        <Menu.Item leftSection={<IconEyeOff size={16} />} onClick={() => void remove(false)}><Trans>Not reading this one</Trans></Menu.Item>
+        <Menu.Item leftSection={<IconClock />} onClick={() => void remove(true)}><Trans>Hide until a new season</Trans></Menu.Item>
+        <Menu.Item leftSection={<IconEyeOff />} onClick={() => void remove(false)}><Trans>Not reading this one</Trans></Menu.Item>
       </Menu.Dropdown>
     </Menu>
   )
@@ -136,7 +137,7 @@ const AnimeResumeCard = memo(function AnimeResumeCard({ item, onOpen }:  { item:
     return (
       <div className="cover-card discover-card">
         <button type="button" className="discover-card-action" aria-label={t`View and add ${title}`} onClick={() => onOpen(catalogue)} />
-        <AnimeResumePoster item={item}><span className="discover-corner" data-add="true" data-tip={t`View and add`} aria-hidden="true"><IconPlus size={16} /></span></AnimeResumePoster>
+        <AnimeResumePoster item={item}><span className="discover-corner" data-add="true" data-tip={t`View and add`} aria-hidden="true"><IconPlus /></span></AnimeResumePoster>
       </div>
     )
   }

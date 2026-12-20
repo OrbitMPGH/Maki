@@ -8,6 +8,6 @@ public class SourceLanguagesCanonicalTests {
     [InlineData("es-LA", "es-la")]
     [InlineData("zh-hant", "zh-Hant")]
     [InlineData(null, "")]
-    public void Canonical_picks_one_spelling(string? code, string expected) { Assert.Equal(expected, SourceLanguages.Canonical(code)); }
-    [Fact] public void Same_ignores_spelling_but_not_language() { Assert.True(SourceLanguages.Same("pt-BR", "pt-br")); Assert.True(SourceLanguages.Same("zh", "zh-Hans")); Assert.False(SourceLanguages.Same("pt", "pt-br")); Assert.False(SourceLanguages.Same("zh-Hant", "zh")); }
+    public void Canonical_picks_one_spelling(string? code, string expected) { Equal(expected, SourceLanguages.Canonical(code)); }
+    [Fact] public void Same_ignores_spelling_but_not_language() { True(SourceLanguages.Same("pt-BR", "pt-br")); True(SourceLanguages.Same("zh", "zh-Hans")); False(SourceLanguages.Same("pt", "pt-br")); False(SourceLanguages.Same("zh-Hant", "zh")); }
 }

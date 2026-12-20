@@ -1,4 +1,4 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
+import { type Meta, type StoryObj } from '@sb/storyHelpers'
 import { MetadataSiteIcon } from './MetadataSiteIcon'
 
 const meta = { component: MetadataSiteIcon, tags: ['ai-generated'], args: { site: 'anilist', monogram: 'AL', size: 24 } } satisfies Meta<typeof MetadataSiteIcon>

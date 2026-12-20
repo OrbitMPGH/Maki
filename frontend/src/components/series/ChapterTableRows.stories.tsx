@@ -1,13 +1,11 @@
 import type { ComponentProps, ReactNode } from 'react'
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, waitFor } from 'storybook/test'
 import { Table, VisuallyHidden } from '@mantine/core'
-import { hoursAgo } from '../../../.storybook/mocks/api'
-import { chaptersFor, fileQuality, progressFor, seriesMsw } from '../../../.storybook/mocks/series'
-import { bodyOf, clickBtn, isChecked, isDisabled, isEnabled, noText, seeRole, seeText, textPlay } from '../../../.storybook/storyHelpers'
-import type { ChapterProgressDto } from '../../api/reader'
-import type { ChapterDto, QueueItemDto } from '../../api/types'
-import type { AnimeSpan } from '../../lib/animeCoverage'
+import { hoursAgo } from '@sb/mocks/api'
+import { chaptersFor, fileQuality, progressFor, seriesMsw } from '@sb/mocks/series'
+import { bodyOf, called, clickBtn, clickText, expect, fn, isChecked, isDisabled, isEnabled, noText, seeRole, seeText, textPlay, wf, type Meta, type StoryObj } from '@sb/storyHelpers'
+import type { ChapterProgressDto } from '@/api/reader'
+import type { ChapterDto, QueueItemDto } from '@/api/types'
+import type { AnimeSpan } from '@/lib/animeCoverage'
 import { ChapterRow, ChapterRowSkeletons, ChapterSpanRow, ChapterVolumeRow, ChunkedRows, type ChapterRowActions, type ChapterVolumeRowActions } from './ChapterTableRows'
 
 const chapters = chaptersFor(1, { missing: [4], specials: [3.5], upgradeable: 3, limit: 30 })
@@ -55,7 +53,7 @@ const delisted = (n: number, status: string) => chRow(n, { delistedAt: hoursAgo(
   await expect(await canvas.findByText('Delisted')).toBeInTheDocument()
   await expect(canvas.getByText(status)).toBeInTheDocument()
 })
-export const WithNotes: Story = row({ noteCounts: { chapterId: ch(5).id, mine: 2, shared: 3, total: 4 } }, async ({ args, canvas, canvasElement, userEvent }) => {
+export const WithNotes = row({ noteCounts: { chapterId: ch(5).id, mine: 2, shared: 3, total: 4 } }, async ({ args, canvas, canvasElement, userEvent }) => {
   const name = /^Notes on .*Ch\. 5: 2 yours, 3 shared$/
   await userEvent.hover(await canvas.findByRole('button', { name }))
   await clickBtn(canvas, userEvent, name)
@@ -85,7 +83,7 @@ export const SavingOffline = row({ canSaveOffline: true, offlineSaving: { done: 
 export const FileScheduledForDeletion = chRow(1, { fileDeleteDueAt: hoursAgo(-48) }, { progress: progress.get(ch(1).id) }, async ({ canvas, userEvent }) => {
   await expect(await canvas.findByText('Removed in 2 days')).toBeInTheDocument()
   await clickBtn(canvas, userEvent, /More actions/)
-  await waitFor(() => expect(document.body).toHaveTextContent('Delete file'))
+  await wf(() => expect(document.body).toHaveTextContent('Delete file'))
   await expect(document.body).not.toHaveTextContent('Upgrade now')
 })
 export const FileAutoRemoved = chRow(1, { ...noFile, fileRemovedAt: hoursAgo(30), fileAutoRemoved: true }, { progress: progress.get(ch(1).id) }, async ({ canvas }) => {
@@ -95,8 +93,8 @@ export const FileAutoRemoved = chRow(1, { ...noFile, fileRemovedAt: hoursAgo(30)
 export const DelistedWithFile = delisted(5, 'Downloaded')
 export const DelistedMissing = delisted(4, 'Not downloaded')
 export const SelectModeSelected = row({ selectMode: true, selected: true }, async ({ args, canvas, userEvent }) => {
-  await userEvent.click(await canvas.findByText(/Ch\. 5/))
-  await waitFor(() => expect(args.actions.clickRow).toHaveBeenCalled())
+  await clickText(canvas, userEvent, /Ch\. 5/)
+  await called(args.actions.clickRow)
 })
 export const ReaderRow = row({ canEditMetadata: false, canDownload: false, canDelete: false, canFindBetterCopy: false }, async ({ canvas }) => {
   await isDisabled(canvas, 'switch', /Want .*Ch\. 5/)

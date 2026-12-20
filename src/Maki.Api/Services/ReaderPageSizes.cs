@@ -5,13 +5,13 @@ namespace Maki.Api.Services;
 public sealed class ReaderPageSizes(ReaderArchiveCache archives, ILogger<ReaderPageSizes> logger, TimeProvider? time = null) {
     internal const int Capacity = 256;
     internal const int MaxConcurrentFills = 4;
-    private const int Batch = 16;
-    internal TimeSpan Budget { get; init; } = TimeSpan.FromMilliseconds(500);
-    private readonly TimeProvider _time = time ?? TimeProvider.System;
-    private readonly ConcurrentDictionary<int, FileSizes> _files = new();
-    private readonly SemaphoreSlim _fillGate = new(MaxConcurrentFills, MaxConcurrentFills);
-    private long _clock;
-    private int _reads;
+    const int Batch = 16;
+    internal TimeSpan Budget { get; init; } = Ms(500);
+    readonly TimeProvider _time = time ?? TimeProvider.System;
+    readonly ConcurrentDictionary<int, FileSizes> _files = new();
+    readonly SemaphoreSlim _fillGate = new(MaxConcurrentFills, MaxConcurrentFills);
+    long _clock;
+    int _reads;
     internal int Reads => Volatile.Read(ref _reads);
     public async Task<int[]?[]?> ForSliceAsync(ReaderService.ChapterSlice slice, CancellationToken ct) {
         if (ComicFile.IsPdf(slice.ArchivePath) || slice.PageCount <= 0) return null;
@@ -27,7 +27,7 @@ public sealed class ReaderPageSizes(ReaderArchiveCache archives, ILogger<ReaderP
         return sizes;
     }
 
-    private FileSizes FileFor(ReaderService.ChapterSlice slice) {
+    FileSizes FileFor(ReaderService.ChapterSlice slice) {
         var version = slice.ArchiveVersion;
         var file = _files.AddOrUpdate(
             slice.ChapterFileId, _ => new FileSizes(version, slice.Pages.Count),
@@ -37,7 +37,7 @@ public sealed class ReaderPageSizes(ReaderArchiveCache archives, ILogger<ReaderP
         return file;
     }
 
-    private Task FillAsync(FileSizes file, string path, IReadOnlyList<string> names) => Task.Run(async () => {
+    Task FillAsync(FileSizes file, string path, IReadOnlyList<string> names) => Task.Run(async () => {
         var started = Stopwatch.GetTimestamp();
         var totalRead = 0;
         var batch = new List<int>(Batch);
@@ -61,7 +61,7 @@ public sealed class ReaderPageSizes(ReaderArchiveCache archives, ILogger<ReaderP
                     } finally { ArrayPool<byte>.Shared.Return(buffer); }
                 } finally { _fillGate.Release(); }
                 if (readCount is null) {
-                    // Not a readable zip any more (replaced or held mid-read): the pages left stay unknown.
+
                     file.AbortFill();
                     return;
                 }
@@ -73,23 +73,23 @@ public sealed class ReaderPageSizes(ReaderArchiveCache archives, ILogger<ReaderP
                 logger.LogDebug("Read {Count} page sizes of {Path} in {Elapsed} ms",
                     totalRead, path, Stopwatch.GetElapsedTime(started).TotalMilliseconds);
         } catch (Exception e) {
-            // A share dropping mid-read, or a page the header reader trips on: the pages left stay unknown.
+
             file.AbortFill();
             logger.LogDebug(e, "Could not read page sizes of {Path}", path);
         }
     });
-    private void Trim() {
+    void Trim() {
         var excess = _files.Count - Capacity;
         if (excess <= 0) return;
         foreach (var entry in _files.ToArray().OrderBy(kv => kv.Value.LastUsed).Take(excess)) _files.TryRemove(entry);
     }
 
-    private sealed class FileSizes(string version, int count) {
-        private readonly int[] _values = Enumerable.Repeat(-1, count * 2).ToArray();
-        private readonly object _gate = new();
-        private readonly Queue<int> _pending = new();
-        private readonly HashSet<int> _queued = [];
-        private Task? _running;
+    class FileSizes(string version, int count) {
+        readonly int[] _values = Enumerable.Repeat(-1, count * 2).ToArray();
+        readonly object _gate = new();
+        readonly Queue<int> _pending = new();
+        readonly HashSet<int> _queued = [];
+        Task? _running;
         public string Version { get; } = version;
         public int Count { get; } = count;
         public long LastUsed { get; set; }

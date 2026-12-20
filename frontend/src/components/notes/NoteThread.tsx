@@ -1,11 +1,12 @@
+import { Muted, Hint } from '@/components/ui/Text'
 import { useEffect, useState } from 'react'
 import { Button, Group, Stack, Text, UnstyledButton } from '@mantine/core'
-import { IconLock, IconUsers } from '../../lib/icons'
+import { IconLock, IconUsers } from '@/lib/icons'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { LightBadge } from '../series/lightMantine'
-import { errorText } from '../../api/errorText'
-import { notePage, type NoteDto, type NotePatch } from '../../api/notes'
-import { formatDateTime } from '../../format'
+import { errorText } from '@/api/errorText'
+import { notePage, type NoteDto, type NotePatch } from '@/api/notes'
+import { formatDateTime } from '@/format'
 import NoteBody from './NoteBody'
 import NoteComposer, { type ComposerValues } from './NoteComposer'
 import { useAuthorLabel } from './useAuthorLabel'
@@ -106,9 +107,9 @@ export default function NoteThread({
               </UnstyledButton>
             ) : (<LightBadge color="var(--neutral)"><Trans>Page {pageNumber}</Trans></LightBadge>))}
           <Text size="xs" c="var(--ink-3)" component="time" dateTime={n.createdAt}> {when} </Text>
-          {n.editedAt !== null && n.deleted === null && (<Text size="xs" c="var(--ink-3)"><Trans>edited</Trans></Text>)}
+          {n.editedAt !== null && n.deleted === null && (<Hint><Trans>edited</Trans></Hint>)}
         </Group>
-        {n.deleted !== null ? (<Text size="sm" c="var(--ink-3)" fs="italic">{n.deleted === 'moderator' ? <Trans>Removed by an admin</Trans> : <Trans>Note deleted</Trans>}</Text>) : editing === n.id ? (
+        {n.deleted !== null ? (<Muted fs="italic">{n.deleted === 'moderator' ? <Trans>Removed by an admin</Trans> : <Trans>Note deleted</Trans>}</Muted>) : editing === n.id ? (
           <NoteComposer
             variant={isRoot ? 'note' : 'reply'} initial={{ body: n.body, pageIndex: n.pageIndex, visibility: n.visibility }} pinPage={null}
             singleUser={singleUser} incognito={incognito} hasDisplayName={hasDisplayName} loginName={loginName} pending={busy} disabled={readOnly} autoFocus

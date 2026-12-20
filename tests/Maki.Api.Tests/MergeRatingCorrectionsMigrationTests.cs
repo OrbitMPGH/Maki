@@ -1,4 +1,5 @@
-using Microsoft.EntityFrameworkCore.Infrastructure; using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 namespace Maki.Api.Tests;
 public class MergeRatingCorrectionsMigrationTests : IDisposable {
     private const string Before = "20261103221138_ChapterNotes";
@@ -19,7 +20,8 @@ public class MergeRatingCorrectionsMigrationTests : IDisposable {
         return rows;
     }
     [Fact] public void Merges_only_close_same_chapter_pairs_and_keeps_the_earlier_origin() {
-        TestMigrations.CloneAt(_connection, Before); Exec("PRAGMA foreign_keys = OFF;");
+        TestMigrations.CloneAt(_connection, Before);
+        Exec("PRAGMA foreign_keys = OFF;");
         Exec("""
             INSERT INTO "RatingSnapshots" ("Id", "UserId", "SeriesId", "Rating", "Final", "AtChapter", "Origin", "CreatedAt") VALUES
                 (1, 1, 1, 3, 0, 12.0, 1, '2026-11-01 10:00:00'),
@@ -27,6 +29,7 @@ public class MergeRatingCorrectionsMigrationTests : IDisposable {
                 (3, 1, 1, 9, 0, 12.0, 0, '2026-11-03 10:00:00'),
                 (4, 1, 1, 9, 0, 30.0, 0, '2026-11-03 10:02:00');
             """);
-        MigrateTo(Merge); Assert.Equal([(2L, 8, 1), (3L, 9, 0), (4L, 9, 0)], Rows());
+        MigrateTo(Merge);
+        Equal([(2L, 8, 1), (3L, 9, 0), (4L, 9, 0)], Rows());
     }
 }

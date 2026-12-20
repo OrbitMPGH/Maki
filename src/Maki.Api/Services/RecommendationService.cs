@@ -16,43 +16,43 @@ public record RecommendationRequest(
 public class RecommendationService(
     IServiceScopeFactory scopeFactory, MangaBakaLocalStore store, SemanticRecommender semantic, SeedWeightService seedWeights,
     IAppSettings settings, ILogger<RecommendationService> logger, KnownTitleTuning? knownTitles = null,
-    Maki.Metadata.PageShare.PageShareCache? pageShareCache = null, Maki.Metadata.Ease.EaseCache? easeCache = null,
-    Maki.Metadata.Feel.FeelVectorOptions? feelOptions = null, Maki.Metadata.PageShare.FeelPageShare? feelPageShare = null) {
-    private readonly KnownTitleTuning _known = knownTitles ?? KnownTitleTuning.Default;
-    private const int PageSize = 40;
-    private const int CalibrationLimit = 200;
+    PageShareCache? pageShareCache = null, EaseCache? easeCache = null,
+    FeelVectorOptions? feelOptions = null, FeelPageShare? feelPageShare = null) {
+    readonly KnownTitleTuning _known = knownTitles ?? KnownTitleTuning.Default;
+    const int PageSize = 40;
+    const int CalibrationLimit = 200;
     internal const int MaxSeeds = 100;
     internal const int MaxPage = 1000;
     internal static RecommendationRequest Normalize(RecommendationRequest request) => request with {
         SeedIds = request.SeedIds?.Distinct().Take(MaxSeeds).ToList(),
-        Obscurity = Math.Clamp(double.IsFinite(request.Obscurity) ? request.Obscurity : 0, -1, 1),
-        Diversity = Math.Clamp(double.IsFinite(request.Diversity) ? request.Diversity : 0, 0, 1),
-        Page = Math.Clamp(request.Page, 0, MaxPage),
-        Cursor = request.Cursor is int cursor ? Math.Clamp(cursor, 0, PoolSize) : null};
+        Obscurity = Clamp(double.IsFinite(request.Obscurity) ? request.Obscurity : 0, -1, 1),
+        Diversity = Clamp(double.IsFinite(request.Diversity) ? request.Diversity : 0, 0, 1),
+        Page = Clamp(request.Page, 0, MaxPage),
+        Cursor = request.Cursor is int cursor ? Clamp(cursor, 0, PoolSize) : null};
     internal const int PoolSize = 1000;
-    private const int FallbackPoolSize = 200;
-    private const int CacheSlots = 16;
-    private const int RailCacheSlots = 24;
-    private static readonly TimeSpan CacheFor = TimeSpan.FromHours(12);
-    private const int FranchiseSpacing = 8;
-    private readonly object _poolsGate = new();
-    private readonly SemaphoreSlim _scanGate = new(1, 1);
-    private readonly Dictionary<string, PoolBuild> _building = [];
-    private readonly string _instanceId = Guid.NewGuid().ToString("N")[..8];
-    private long _nextBuildId;
+    const int FallbackPoolSize = 200;
+    const int CacheSlots = 16;
+    const int RailCacheSlots = 24;
+    static readonly TimeSpan CacheFor = Hours(12);
+    const int FranchiseSpacing = 8;
+    readonly object _poolsGate = new();
+    readonly SemaphoreSlim _scanGate = new(1, 1);
+    readonly Dictionary<string, PoolBuild> _building = [];
+    readonly string _instanceId = Guid.NewGuid().ToString("N")[..8];
+    long _nextBuildId;
     internal int PendingBuilds {
         get {
             lock (_poolsGate) return _building.Count;
         }
     }
 
-    private sealed class PoolBuild {
+    class PoolBuild {
         public Task<CachedRecommendationPool> Task { get; set; } = null!;
         public int Waiters { get; set; }
         public bool Scanning { get; set; }
         public CancellationTokenSource Abandoned { get; } = new();
     }
-    private readonly RecommendationPoolCache _pools = new(CacheSlots, RailCacheSlots, CacheFor);
+    readonly RecommendationPoolCache _pools = new(CacheSlots, RailCacheSlots, CacheFor);
     public int ReleaseIdlePools(TimeSpan railIdleFor, TimeSpan interactiveIdleFor) {
         lock (_poolsGate) return _pools.ReleaseIdle(railIdleFor, interactiveIdleFor);
     }
@@ -61,7 +61,7 @@ public class RecommendationService(
         RecommendationRequest request, ICurrentUser scope, CancellationToken ct = default,
         PoolOrigin origin = PoolOrigin.Interactive) =>
         GetAsync(request, scope, ct, origin, skipRelated: false, poolSizeOverride: null);
-    private async Task<IReadOnlyList<long>> WithinCeilingAsync(IReadOnlyList<long> chosen, IReadOnlyCollection<long> owned, string? maxContentRating, CancellationToken ct) {
+    async Task<IReadOnlyList<long>> WithinCeilingAsync(IReadOnlyList<long> chosen, IReadOnlyCollection<long> owned, string? maxContentRating, CancellationToken ct) {
         var allowed = ContentRating.Allowed(maxContentRating);
         var shelf = owned.ToHashSet();
         var unowned = chosen.Where(id => !shelf.Contains(id)).ToList();
@@ -72,21 +72,17 @@ public class RecommendationService(
         return chosen.Where(id => shelf.Contains(id) || visible.Contains(id)).ToList();
     }
 
-    private sealed record PoolInputs(
+    record PoolInputs(
         RecommendationRequest Request, string BaseKey, IReadOnlyList<long> Seeds, IReadOnlyList<long> LibraryIds,
         RecommendationFilters Filters, IReadOnlyDictionary<long, double> SeedWeight, IReadOnlyDictionary<long, double> Avoided,
         bool CoGraph, bool CoRead, bool TasteVectors, bool Ease, bool PageShare, bool Lanes, bool FeelVectors,
         IReadOnlyDictionary<long, double> Demote, IReadOnlySet<long> KnownExcluded, int PoolSize, HashSet<long> Suppressed);
-    private async Task<PoolInputs?> PrepareAsync(
+    async Task<PoolInputs?> PrepareAsync(
         RecommendationRequest request, ICurrentUser scope, CancellationToken ct,
         PoolOrigin origin, bool skipRelated, int? poolSizeOverride) {
         request = Normalize(request);
         if (!await store.IsAvailableAsync(ct)) throw new LocalCatalogueUnavailableException("error.recommendation.needsLocalDb");
-        // MangaBaka id -> seed weight. A series rated 5 or better gets rating/5.0 (10→2.0, 5→1.0
-        // neutral); an unrated one gets whatever its reading history implies, or nothing at all if
-        // there is no history to read. Seeds absent from here default to 1.0 in the weighted mean.
-        // A rating of 4 or under is not a weak positive seed: it leaves this population entirely and
-        // joins snapshot.Avoided, which the recommender subtracts with rather than steers by.
+
         SeedSnapshot snapshot;
         HashSet<long> suppressed;
         using (var dbScope = scopeFactory.CreateScope()) {
@@ -94,26 +90,17 @@ public class RecommendationService(
             db.Scope.SetUser(scope.UserId, scope.AllRootFolders);
             snapshot = await seedWeights.SnapshotAsync(db, scope, ct);
             suppressed = await RecommendationFeedbackService.SuppressedAsync(db, scope.UserId, ct);
-            // A liked title is a seed on the automatic path, and seeds are never picks. Callers that
-            // choose their own seeds (recent activity, side interests, custom rails) would otherwise
-            // recommend it straight back.
+
             suppressed.UnionWith(await RecommendationFeedbackService.LikedAsync(db, scope.UserId, ct));
         }
         var seeded = snapshot.Effective;
         var libraryIds = seeded.LibraryIds;
         var seedWeight = seeded.Weights;
-        // Seeds default to the whole library. Owned series are always excluded from results.
+
         var filters = request.Filters ?? RecommendationFilters.None;
         filters = filters with {
             ContentRatings = filters.ContentRatings is { Count: > 0 } requested ? ContentRating.Clamp(requested, scope.MaxContentRating) : ContentRating.Allowed(scope.MaxContentRating)};
-        // Automatic seeds come from the effective population, which is what "stop using this as a
-        // taste signal" narrows. An explicitly chosen seed is checked against the observed one
-        // instead: asking "more like this" about a title is a deliberate one-off, and refusing it
-        // because that title is excluded from the inferred profile answers a question nobody asked.
-        // The weights below stay effective either way, so the seed steers at neutral weight and its
-        // excluded preference is not quietly reinstated. Only owned titles are checked: a chosen
-        // seed that is not on the shelf is a catalogue pick ("more like this" from the Discover
-        // hero), and dropping it would leave the request with no seeds at all.
+
         var hidden = snapshot.Observed.LibraryIds.ToHashSet();
         hidden.ExceptWith(snapshot.Observed.EligibleIds);
         IReadOnlyList<long> seeds = request.SeedIds is { Count: > 0 } chosen
@@ -122,67 +109,47 @@ public class RecommendationService(
                 snapshot.Observed.LibraryIds, scope.MaxContentRating, ct)
             : seeded.EligibleIds;
         if (seeds.Count == 0) return null;
-        // Only the weights of seeds actually in play affect this request; fold them into the key so
-        // re-rating a seed recomputes the pool but re-rating an unrelated series doesn't. The F1 here
-        // is the same resolution TasteTuning.WeightQuantum rounds a derived weight to, so a chapter
-        // read does not silently invalidate a 12-hour pool — see that constant's remarks.
+
         var weightKey = string.Join(",", seeds.Where(seedWeight.ContainsKey).Select(id => $"{id}:{seedWeight[id]:F1}"));
-        // The co-recommendation switch belongs in the key for the same reason everything else here
-        // does: flipping it changes the pool, and without it the change would sit invisible behind a
-        // 12-hour hit until the entry aged out.
+
         var coGraph = await CoGraphEnabledAsync(ct);
         var coRead = await CoReadEnabledAsync(ct);
-        // Named for the artifact, not "taste": SeedWeightService's behavioural channel weights
-        // SEEDS and is a different feature entirely.
+
         var tasteVectors = await TasteEnabledAsync(ct);
         var ease = await EaseEnabledAsync(ct);
         var pageShare = await PageShareEnabledAsync(ct);
         var feelVectors = await FeelEnabledAsync(ct);
-        // The table's generation, not just the switch: a pool built before the first download (or
-        // against a replaced table) must not be served for twelve hours, and the pool version
-        // derived from this key tells a reader paging the old pool to start over.
+
         var pageShareKey = pageShare ? $"1.{pageShareCache?.Generation ?? 0}.{feelPageShare?.Cache.Generation ?? 0}" : "0";
-        // The feel file's stamp for the same reason: installing it changes every pool's ranking.
+
         var feelKey = feelVectors ? $"1.{FeelArtifactStamp()}" : "0";
-        // Read before the build, like every part of the key: a taste or feel install (or an index
-        // swap) that lands while the pool builds bumps it, so the pool is stored under the old
-        // value and the next request misses. Unlike the index stamp it is readable while the index
-        // is idle-unloaded.
+
         var indexGeneration = semantic.IndexGeneration;
-        // Keyed on the inputs, not on who asked. The seed list already carries everything personal
-        // that reaches the pool (root-folder visibility, the content ceiling and ignored sources
-        // all narrow it before it gets here), so two readers with the same seeds want the same
-        // ranked pool. Naming the user instead would give every reader on a shared library a private
-        // pool and thrash CacheSlots. Suppression is not in here on purpose: it is a per-reader
-        // overlay applied to the finished pool below, so a hide costs a filter rather than a rebuild.
-        // The avoided set is an input to the pool, not a per-reader overlay on it like suppression,
-        // so it has to be in the key: without it a thumbs down sits invisible behind a 12-hour hit.
+
         var avoidKey = string.Join(",", snapshot.Avoided.OrderBy(x => x.Key).Select(x => $"{x.Key}:{x.Value:F1}"));
-        // Titles the reader most likely knows. Both go into the pool and so into the key. An
-        // exclusion leaves the scan itself rather than the finished pool, because the fame cap runs
-        // inside the scan and a watched title removed afterwards would have used its quota.
+
         var (knownExcluded, demote) = await KnownAsync(snapshot, ct);
         var demoteKey = demote.Count == 0
-            ? string.Empty
+            ? ""
             : Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join(",", demote.OrderBy(x => x.Key).Select(x => $"{x.Key}:{x.Value:F2}")))))[..16];
         var knownKey = knownExcluded.Count == 0
-            ? string.Empty
+            ? ""
             : Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join(",", knownExcluded.Order()))))[..16];
-        // Weekly's whole-shelf ranking must be the very pool Recommended shows, so it takes the lanes too.
+
         var lanes = request.SeedIds is not { Count: > 0 } && origin is PoolOrigin.Interactive or PoolOrigin.Weekly;
-        var effectivePoolSize = poolSizeOverride is int overrideSize ? Math.Clamp(overrideSize, PageSize, PoolSize) : PoolSize;
+        var effectivePoolSize = poolSizeOverride is int overrideSize ? Clamp(overrideSize, PageSize, PoolSize) : PoolSize;
         var baseKey = $"{string.Join(",", seeds)}|lib:{string.Join(",", libraryIds)}|{FilterKey(filters)}" +
                       $"|o:{request.Obscurity:F2}|d:{request.Diversity:F2}|w:{weightKey}" +
                       $"|g:{(coGraph ? 1 : 0)}|c:{(coRead ? 1 : 0)}|t:{(tasteVectors ? 1 : 0)}" +
                       $"|e:{(ease ? $"1.{easeCache?.Generation ?? 0}" : "0")}|p:{pageShareKey}|a:{avoidKey}|k:{demoteKey}|x:{knownKey}" +
                       $"|l:{(lanes ? 1 : 0)}|f:{feelKey}|ix:{indexGeneration}" +
-                      (skipRelated || effectivePoolSize != PoolSize ? $"|sr:{(skipRelated ? 1 : 0)}|sz:{effectivePoolSize}" : string.Empty);
+                      (skipRelated || effectivePoolSize != PoolSize ? $"|sr:{(skipRelated ? 1 : 0)}|sz:{effectivePoolSize}" : "");
         return new PoolInputs(
             request, baseKey, seeds, libraryIds, filters, seedWeight, snapshot.Avoided, coGraph, coRead,
             tasteVectors, ease, pageShare, lanes, feelVectors, demote, knownExcluded, effectivePoolSize, suppressed);
     }
 
-    private Task<CachedRecommendationPool> PoolAsync(PoolInputs inputs, PoolOrigin origin, bool refresh, bool skipRelated, CancellationToken ct) {
+    Task<CachedRecommendationPool> PoolAsync(PoolInputs inputs, PoolOrigin origin, bool refresh, bool skipRelated, CancellationToken ct) {
         var dumpStamp = store.DumpStamp();
         var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{inputs.BaseKey}|dump:{dumpStamp}")));
         return GetOrBuildPoolAsync(
@@ -197,7 +164,7 @@ public class RecommendationService(
         var inputs = await PrepareAsync(request, scope, ct, origin, skipRelated, poolSizeOverride);
         if (inputs is null) return null;
         var pool = await PoolAsync(inputs, origin, refresh: false, skipRelated, ct);
-        if (!string.Equals(store.DumpStamp(), pool.DumpStamp, StringComparison.Ordinal))
+        if (!string.Equals(store.DumpStamp(), pool.DumpStamp, Ordinal))
             pool = await PoolAsync(inputs, origin, refresh: false, skipRelated, ct);
         var suppressed = inputs.Suppressed;
         var related = pool.Related.Where(p => !suppressed.Contains(CatalogueId(p))).ToList();
@@ -223,12 +190,12 @@ public class RecommendationService(
         return await store.HydratePicksAsync(chosen, ranked.Seeds, ct);
     }
 
-    private static long? ParseId(string? id) => long.TryParse(id, out var parsed) && parsed > 0 ? parsed : null;
+    static long? ParseId(string? id) => long.TryParse(id, out var parsed) && parsed > 0 ? parsed : null;
     internal async Task<RecommendationsResult> GetAsync(
         RecommendationRequest request, ICurrentUser scope, CancellationToken ct,
         PoolOrigin origin, bool skipRelated, int? poolSizeOverride) {
         var inputs = await PrepareAsync(request, scope, ct, origin, skipRelated, poolSizeOverride);
-        if (inputs is null) return new RecommendationsResult([], [], DateTime.UtcNow);
+        if (inputs is null) return new RecommendationsResult([], [], UtcNow);
         request = inputs.Request;
         var baseKey = inputs.BaseKey;
         var suppressed = inputs.Suppressed;
@@ -241,18 +208,16 @@ public class RecommendationService(
                 inputs.SeedWeight, inputs.Avoided, inputs.CoGraph, inputs.CoRead, inputs.TasteVectors, inputs.Ease,
                 inputs.PageShare, inputs.Lanes, inputs.FeelVectors, inputs.Demote, inputs.KnownExcluded, dumpStamp,
                 skipRelated, inputs.PoolSize, ct);
-            // Keyed on inputs (including dump stamp), process instance, and this build's monotonic id,
-            // never on feedbackRevision. Process restarts, refresh, cache eviction, TTL expiry or a
-            // dump swap restart paging; hiding or dismissing a card keeps the same version.
+
             var version = $"{key[..16]}:{_instanceId}:{pool.BuildId}";
             var restart = forceRestart || (request.PoolVersion is { Length: > 0 } paging && paging != version);
-            var page = restart ? 0 : Math.Max(0, request.Page);
+            var page = restart ? 0 : Max(0, request.Page);
             var cursor = restart ? null : request.Cursor;
             var relatedVisible = pool.Related.Where(p => !suppressed.Contains(CatalogueId(p))).ToList();
             if (pool.CompactSimilar is { } compact) {
                 if (page == 0 && cursor is null && Volatile.Read(ref pool.Page0) is { } page0
                     && !SuppressedHitsPrefix(compact, page0.NextCursor, suppressed)) {
-                    if (attempt == 0 && !string.Equals(store.DumpStamp(), pool.DumpStamp, StringComparison.Ordinal)) {
+                    if (attempt == 0 && !string.Equals(store.DumpStamp(), pool.DumpStamp, Ordinal)) {
                         forceRestart = true;
                         continue;
                     }
@@ -265,7 +230,7 @@ public class RecommendationService(
                     SliceStablePool(compact, static p => p.SeriesId, suppressed, page, cursor);
                 var slice = RecommendationReasons.BalanceSlice(visiblePrefix, skipCount, takeCount);
                 var hydrated = await store.HydratePicksAsync(slice, pool.Seeds!, ct);
-                if (attempt == 0 && !string.Equals(store.DumpStamp(), pool.DumpStamp, StringComparison.Ordinal)) {
+                if (attempt == 0 && !string.Equals(store.DumpStamp(), pool.DumpStamp, Ordinal)) {
                     forceRestart = true;
                     continue;
                 }
@@ -286,10 +251,10 @@ public class RecommendationService(
         throw new InvalidOperationException("Unreachable recommendation pool retry state.");
     }
 
-    private static (List<T> VisiblePrefix, int Skip, int Take, int NextCursor, bool HasMore, int TotalVisible)
+    static (List<T> VisiblePrefix, int Skip, int Take, int NextCursor, bool HasMore, int TotalVisible)
         SliceStablePool<T>(IReadOnlyList<T> pool, Func<T, long> idOf, HashSet<long> suppressed, int page, int? cursor) {
-        var startIndex = cursor is int c ? Math.Clamp(c, 0, pool.Count) : (page == 0 ? 0 : -1);
-        var visiblePrefix = new List<T>();
+        var startIndex = cursor is int c ? Clamp(c, 0, pool.Count) : (page == 0 ? 0 : -1);
+        List<T> visiblePrefix = [];
         var skip = 0;
         var take = 0;
         var nextCursor = pool.Count;
@@ -321,31 +286,28 @@ public class RecommendationService(
         return (visiblePrefix, skip, take, nextCursor, hasMore, totalVisible);
     }
 
-    private static bool SuppressedHitsPrefix(IReadOnlyList<RankedRecommendationPick> compact, int prefixEnd, HashSet<long> suppressed) {
+    static bool SuppressedHitsPrefix(IReadOnlyList<RankedRecommendationPick> compact, int prefixEnd, HashSet<long> suppressed) {
         if (suppressed.Count == 0) return false;
-        var end = Math.Min(prefixEnd, compact.Count);
+        var end = Min(prefixEnd, compact.Count);
         for (var i = 0; i < end; i++)
             if (suppressed.Contains(compact[i].SeriesId)) return true;
         return false;
     }
 
-    private static int CountVisible(IReadOnlyList<RankedRecommendationPick> compact, HashSet<long> suppressed) {
+    static int CountVisible(IReadOnlyList<RankedRecommendationPick> compact, HashSet<long> suppressed) {
         var count = 0;
         for (var i = 0; i < compact.Count; i++)
             if (!suppressed.Contains(compact[i].SeriesId)) count++;
         return count;
     }
 
-    private async Task<CachedRecommendationPool> GetOrBuildPoolAsync(
+    async Task<CachedRecommendationPool> GetOrBuildPoolAsync(
         string key, PoolOrigin origin, bool refresh, IReadOnlyList<long> seeds, IReadOnlyList<long> libraryIds,
         RecommendationFilters filters, RecommendationRequest request, IReadOnlyDictionary<long, double> seedWeight,
         IReadOnlyDictionary<long, double> avoided, bool coGraph, bool coRead, bool tasteVectors, bool ease, bool pageShare,
         bool lanes, bool feelVectors, IReadOnlyDictionary<long, double> demote, IReadOnlySet<long> knownExcluded,
         string dumpStamp, bool skipRelated, int poolSize, CancellationToken ct) {
-        // Hits only need the pool lookup, so they never queue behind a scan. Builds are single-flight
-        // per key and run one at a time behind _scanGate. A scan that has started finishes on no
-        // caller's token, so a reader who leaves mid-scan neither throws the work away nor makes the
-        // next reader start it again; one still queued when its last reader leaves is dropped.
+
         CachedRecommendationPool? pool = null;
         PoolBuild? build = null;
         lock (_poolsGate)
@@ -372,14 +334,14 @@ public class RecommendationService(
         }
     }
 
-    private async Task<CachedRecommendationPool> BuildPoolAsync(
+    async Task<CachedRecommendationPool> BuildPoolAsync(
         string key, PoolBuild self, PoolOrigin origin, IReadOnlyList<long> seeds, IReadOnlyList<long> libraryIds,
         RecommendationFilters filters, RecommendationRequest request, IReadOnlyDictionary<long, double> seedWeight,
         IReadOnlyDictionary<long, double> avoided, bool coGraph, bool coRead, bool tasteVectors, bool ease, bool pageShare,
         bool lanes, bool feelVectors, IReadOnlyDictionary<long, double> demote, IReadOnlySet<long> known, string dumpStamp,
         bool skipRelated, int poolSize) {
         try {
-            var started = DateTime.UtcNow;
+            var started = UtcNow;
             var buildId = Interlocked.Increment(ref _nextBuildId);
             var exclude = new HashSet<long>(libraryIds.Concat(seeds));
             var owned = libraryIds.Concat(seeds).Concat(known).ToHashSet();
@@ -397,8 +359,7 @@ public class RecommendationService(
                 }
                 var semanticReady = semantic.IsReady();
                 if (semanticReady) {
-                    // Start loading the vector index, crowd graphs, EASE table, and page-share
-                    // table before the dump relation query so cold artifact builds overlap with it.
+
                     semantic.PrefetchCaches(
                         coGraph: coGraph, coRead: coRead, ease: ease, common: pageShare,
                         feel: feelVectors ? null : false, seedCount: seeds.Count);
@@ -407,11 +368,9 @@ public class RecommendationService(
                     related = await store.GetRelatedAsync(seeds, exclude, filters.ContentRatings, CancellationToken.None);
                     foreach (var r in related) exclude.Add(long.Parse(r.ProviderId));
                 }
-                // After the relations, which keep known titles: a sequel of something on the shelf is
-                // expected to be familiar.
+
                 exclude.UnionWith(known);
-                // Prefer semantic ("feel") matches once the embedding index is built; fall back to
-                // the genre/tag/author scan while it's still populating (or empty).
+
                 if (semanticReady && semantic.SupportsCompactPool)
                     compact = await semantic.GetSimilarPoolAsync(
                         seeds, exclude, CalibrationLimit, poolSize, filters, request.Obscurity,
@@ -429,14 +388,12 @@ public class RecommendationService(
                         : [];
                     mode = similar.Count > 0 ? "semantic" : "genre";
                     if (similar.Count == 0) {
-                        // The fallback scan has no vectors, so there is nothing to measure resemblance
-                        // against and the avoid channel simply cannot apply here.
+
                         similar = await store.GetSimilarAsync(seeds, exclude, FallbackPoolSize, filters, CancellationToken.None);
                     }
                 }
             } finally { if (entered) _scanGate.Release(); }
-            // Post-scan dump I/O (owned-edition filtering and franchise stamping) runs outside
-            // _scanGate so the next queued vector scan can proceed concurrently.
+
             if (compact is { Picks.Count: > 0 }) {
                 var editionsTask = store.GetOwnedEditionIdsAsync(owned, compact.Picks.Select(p => p.SeriesId).ToList(), CancellationToken.None);
                 var relatedFranchisesTask = related.Count > 0
@@ -449,9 +406,9 @@ public class RecommendationService(
                 if (relatedFranchisesTask is not null) related = WithFranchises(related, await relatedFranchisesTask);
                 logger.LogInformation(
                     "Computed recommendations for {SeedCount} seed(s) in {Elapsed:F1}s: {Related} related, {Similar} similar (semantic)",
-                    seeds.Count, (DateTime.UtcNow - started).TotalSeconds, related.Count, picks.Count);
+                    seeds.Count, (UtcNow - started).TotalSeconds, related.Count, picks.Count);
                 var spreadPicks = Spread(picks);
-                var compactPool = new CachedRecommendationPool(related, spreadPicks, compact.Seeds, HydratedSimilar: null, DateTime.UtcNow, buildId, dumpStamp);
+                var compactPool = new CachedRecommendationPool(related, spreadPicks, compact.Seeds, HydratedSimilar: null, UtcNow, buildId, dumpStamp);
                 lock (_poolsGate) _pools.Store(key, compactPool, origin);
                 return compactPool;
             }
@@ -460,13 +417,12 @@ public class RecommendationService(
             if (hydratedEditions.Count > 0) similar = similar.Where(p => !hydratedEditions.Contains(CatalogueId(p))).ToList();
             logger.LogInformation(
                 "Computed recommendations for {SeedCount} seed(s) in {Elapsed:F1}s: {Related} related, {Similar} similar ({Mode})",
-                seeds.Count, (DateTime.UtcNow - started).TotalSeconds, related.Count, similar.Count, mode);
-            // One index pass for both lists, so a relation and a similar pick that are the same
-            // work carry the same component and the surfaces can see that they are.
+                seeds.Count, (UtcNow - started).TotalSeconds, related.Count, similar.Count, mode);
+
             var franchises = await semantic.FranchisesAsync(related.Concat(similar).Select(CatalogueId).Where(id => id > 0).ToList(), CancellationToken.None);
             related = WithFranchises(related, franchises);
             similar = Spread(WithFranchises(similar, franchises));
-            var pool = new CachedRecommendationPool(related, CompactSimilar: null, Seeds: null, similar, DateTime.UtcNow, buildId, dumpStamp);
+            var pool = new CachedRecommendationPool(related, CompactSimilar: null, Seeds: null, similar, UtcNow, buildId, dumpStamp);
             lock (_poolsGate) _pools.Store(key, pool, origin);
             return pool;
         } finally {
@@ -475,9 +431,9 @@ public class RecommendationService(
         }
     }
 
-    private async Task<(IReadOnlySet<long> Excluded, IReadOnlyDictionary<long, double> Demote)> KnownAsync(SeedSnapshot snapshot, CancellationToken ct) {
-        var excluded = new HashSet<long>();
-        var demote = new Dictionary<long, double>();
+    async Task<(IReadOnlySet<long> Excluded, IReadOnlyDictionary<long, double> Demote)> KnownAsync(SeedSnapshot snapshot, CancellationToken ct) {
+        HashSet<long> excluded = [];
+        Dictionary<long, double> demote = [];
         var watched = snapshot.WatchedAnime;
         if (!_known.Active || watched.Count == 0) return (excluded, demote);
         if (_known.WatchedAnime == KnownTitleMode.Exclude) excluded.UnionWith(watched);
@@ -495,8 +451,8 @@ public class RecommendationService(
         return (excluded, demote);
     }
 
-    private static long CatalogueId(MangaBakaRecommendation pick) => long.TryParse(pick.ProviderId, out var id) ? id : 0;
-    private static IReadOnlyList<MangaBakaRecommendation> WithFranchises(IReadOnlyList<MangaBakaRecommendation> picks, IReadOnlyDictionary<long, int> franchises) =>
+    static long CatalogueId(MangaBakaRecommendation pick) => long.TryParse(pick.ProviderId, out var id) ? id : 0;
+    static IReadOnlyList<MangaBakaRecommendation> WithFranchises(IReadOnlyList<MangaBakaRecommendation> picks, IReadOnlyDictionary<long, int> franchises) =>
         franchises.Count == 0
             ? picks
             : picks
@@ -506,10 +462,10 @@ public class RecommendationService(
         Spread(ranked, static p => p.FranchiseId, static p => p.LaneFloor);
     internal static IReadOnlyList<RankedRecommendationPick> Spread(IReadOnlyList<RankedRecommendationPick> ranked) =>
         Spread(ranked, static p => p.FranchiseId, static p => p.LaneFloor);
-    private static IReadOnlyList<T> Spread<T>(IReadOnlyList<T> ranked, Func<T, int?> franchiseOf, Func<T, int> laneFloorOf) {
+    static IReadOnlyList<T> Spread<T>(IReadOnlyList<T> ranked, Func<T, int?> franchiseOf, Func<T, int> laneFloorOf) {
         if (ranked.Count < 2) return ranked;
         var remaining = new LinkedList<T>(ranked);
-        var placedAt = new Dictionary<int, int>();
+        Dictionary<int, int> placedAt = [];
         var ordered = new List<T>(ranked.Count);
         while (remaining.First is { } head) {
             LinkedListNode<T>? chosen = null;
@@ -531,44 +487,44 @@ public class RecommendationService(
         return ordered;
     }
 
-    private async Task<bool> CoGraphEnabledAsync(CancellationToken ct) {
-        var value = await settings.GetAsync(SettingKeys.RecommendationsCoGraph, ct);
-        return !string.Equals(value, "false", StringComparison.OrdinalIgnoreCase);
+    async Task<bool> CoGraphEnabledAsync(CancellationToken ct) {
+        var value = await settings.GetAsync(RecommendationsCoGraph, ct);
+        return !EqI(value, "false");
     }
 
-    private async Task<bool> CoReadEnabledAsync(CancellationToken ct) {
-        var value = await settings.GetAsync(SettingKeys.RecommendationsCoRead, ct);
-        return !string.Equals(value, "false", StringComparison.OrdinalIgnoreCase);
+    async Task<bool> CoReadEnabledAsync(CancellationToken ct) {
+        var value = await settings.GetAsync(RecommendationsCoRead, ct);
+        return !EqI(value, "false");
     }
 
-    private async Task<bool> TasteEnabledAsync(CancellationToken ct) {
-        var value = await settings.GetAsync(SettingKeys.RecommendationsTasteVectors, ct);
-        return !string.Equals(value, "false", StringComparison.OrdinalIgnoreCase);
+    async Task<bool> TasteEnabledAsync(CancellationToken ct) {
+        var value = await settings.GetAsync(RecommendationsTasteVectors, ct);
+        return !EqI(value, "false");
     }
 
-    private async Task<bool> EaseEnabledAsync(CancellationToken ct) {
-        var value = await settings.GetAsync(SettingKeys.RecommendationsEase, ct);
-        return !string.Equals(value, "false", StringComparison.OrdinalIgnoreCase);
+    async Task<bool> EaseEnabledAsync(CancellationToken ct) {
+        var value = await settings.GetAsync(RecommendationsEase, ct);
+        return !EqI(value, "false");
     }
 
-    private async Task<bool> PageShareEnabledAsync(CancellationToken ct) {
-        var value = await settings.GetAsync(SettingKeys.RecommendationsPageShare, ct);
-        return !string.Equals(value, "false", StringComparison.OrdinalIgnoreCase);
+    async Task<bool> PageShareEnabledAsync(CancellationToken ct) {
+        var value = await settings.GetAsync(RecommendationsPageShare, ct);
+        return !EqI(value, "false");
     }
 
-    private async Task<bool> FeelEnabledAsync(CancellationToken ct) {
-        var value = await settings.GetAsync(SettingKeys.RecommendationsFeelVectors, ct);
-        return !string.Equals(value, "false", StringComparison.OrdinalIgnoreCase);
+    async Task<bool> FeelEnabledAsync(CancellationToken ct) {
+        var value = await settings.GetAsync(RecommendationsFeelVectors, ct);
+        return !EqI(value, "false");
     }
 
-    private string FeelArtifactStamp() {
+    string FeelArtifactStamp() {
         var path = feelOptions?.DatabasePath;
-        if (string.IsNullOrWhiteSpace(path)) return "none";
+        if (Blank(path)) return "none";
         var file = new FileInfo(path);
         return file.Exists ? $"{file.LastWriteTimeUtc.Ticks}.{file.Length}" : "none";
     }
 
-    private static string FilterKey(RecommendationFilters f) =>
+    static string FilterKey(RecommendationFilters f) =>
         $"{f.YearMin}-{f.YearMax}-{f.MinRating}-{KeyPart.List(f.Types)}-{KeyPart.List(f.Statuses)}" +
         $"-{KeyPart.List(f.Genres)}-{f.MinChapters}-{f.MaxChapters}-{KeyPart.List(f.Tags)}" +
         $"-{KeyPart.List(f.ContentRatings)}-{CatalogueRules.Key(f.Rules)}-{CatalogueRules.TermsKey(f.Hidden)}" +

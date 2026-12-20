@@ -6,8 +6,8 @@ using Microsoft.Net.Http.Headers;
 namespace Maki.Api;
 
 public sealed class PrecompressedFileProvider(IFileProvider inner, IHttpContextAccessor accessor) : IFileProvider {
-    private const string HasSiblingKey = "Maki.Precompressed.HasSibling";
-    private static readonly (string Token, string Extension)[] Encodings = [("br", ".br"), ("gzip", ".gz")];
+    const string HasSiblingKey = "Maki.Precompressed.HasSibling";
+    static readonly (string Token, string Extension)[] Encodings = [("br", ".br"), ("gzip", ".gz")];
     public IDirectoryContents GetDirectoryContents(string subpath) => inner.GetDirectoryContents(subpath);
     public IChangeToken Watch(string filter) => inner.Watch(filter);
     public IFileInfo GetFileInfo(string subpath) {
@@ -31,14 +31,14 @@ public sealed class PrecompressedFileProvider(IFileProvider inner, IHttpContextA
             ? plain : chosen ?? plain;
     }
 
-    private static double QualityFor(IList<StringWithQualityHeaderValue> accepted, string token) =>
+    static double QualityFor(IList<StringWithQualityHeaderValue> accepted, string token) =>
         ExplicitQualityFor(accepted, token) ?? ExplicitQualityFor(accepted, "*") ?? 0.0;
-    private static double? ExplicitQualityFor(IList<StringWithQualityHeaderValue> accepted, string token) {
+    static double? ExplicitQualityFor(IList<StringWithQualityHeaderValue> accepted, string token) {
         double? best = null;
         foreach (var entry in accepted)
-            if (string.Equals(entry.Value.Value, token, StringComparison.OrdinalIgnoreCase)) {
+            if (EqI(entry.Value.Value, token)) {
                 var q = entry.Quality ?? 1.0;
-                best = best is { } cur ? Math.Max(cur, q) : q;
+                best = best is { } cur ? Max(cur, q) : q;
             }
         return best;
     }
@@ -52,7 +52,7 @@ public sealed class PrecompressedFileProvider(IFileProvider inner, IHttpContextA
             response.Headers.ContentEncoding = encoded.Encoding;
     }
 
-    private sealed class EncodedFileInfo(IFileInfo file, string encoding) : IFileInfo {
+    class EncodedFileInfo(IFileInfo file, string encoding) : IFileInfo {
         public string Encoding { get; } = encoding;
         public bool Exists => file.Exists;
         public long Length => file.Length;

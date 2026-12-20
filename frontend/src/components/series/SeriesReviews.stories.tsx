@@ -1,9 +1,7 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor } from 'storybook/test'
-import type { SeriesReviews as SeriesReviewsData } from '../../api/hooks'
-import { getFail, getHang, getJson } from '../../../.storybook/mocks/api'
-import { quickTakes, reviews } from '../../../.storybook/mocks/discover'
-import { clickBtn, noRole, openDialog, type Scope, type TextMatch } from '../../../.storybook/storyHelpers'
+import type { SeriesReviews as SeriesReviewsData } from '@/api/hooks'
+import { getFail, getHang, getJson } from '@sb/mocks/api'
+import { quickTakes, reviews } from '@sb/mocks/discover'
+import { clickBtn, expect, noRole, openDialog, roleAttr, roleCount, wf, type Meta, type Scope, type StoryObj, type TextMatch } from '@sb/storyHelpers'
 import { SeriesReviews } from './SeriesReviews'
 
 const PATH = '/recommendations/reviews'
@@ -13,23 +11,23 @@ export default meta
 type Story = StoryObj<typeof meta>
 type PlayCtx = Parameters<NonNullable<Story['play']>>[0]
 const open = (ctx: PlayCtx) => openDialog(ctx.canvas, ctx.userEvent, 'Reviews', undefined, ctx.canvasElement)
-const seeVisible = async (d: Scope, text: TextMatch) => { const el = await d.findByText(text); await waitFor(() => expect(el).toBeVisible()) }
+const seeVisible = async (d: Scope, text: TextMatch) => { const el = await d.findByText(text); await wf(() => expect(el).toBeVisible()) }
 const shows = (text: TextMatch, msw: ReturnType<typeof getJson>): Story => ({ parameters: { msw: [msw] }, play: async (ctx) => { await seeVisible(await open(ctx), text) } })
 export const OpensDialogWithReviews: Story = {
   play: async (ctx) => {
     const d = await open(ctx)
     await seeVisible(d, 'quietpageturner')
-    await waitFor(() => expect(d.getAllByRole('img', { name: 'From AniList' })).toHaveLength(2))
-    await waitFor(() => expect(d.getByText('Quick takes')).toBeVisible())
-    await waitFor(() => expect(d.getByRole('link', { name: /read more on myanimelist/i })).toHaveAttribute('href', 'https://myanimelist.net/manga/10201/_/reviews'))
-    await waitFor(() => expect(d.getByRole('link', { name: /read more on anilist/i })).toHaveAttribute('href', 'https://anilist.co/manga/20201'))
+    await roleCount(d, 'img', 'From AniList', 2)
+    await wf(() => expect(d.getByText('Quick takes')).toBeVisible())
+    await roleAttr(d, 'link', /read more on myanimelist/i, 'href', 'https://myanimelist.net/manga/10201/_/reviews')
+    await roleAttr(d, 'link', /read more on anilist/i, 'href', 'https://anilist.co/manga/20201')
   },
 }
 export const OnlyAniList: Story = {
   args: { ids: { malId: null, aniListId: 20201, kitsuId: null } },
   play: async (ctx) => {
     const d = await open(ctx)
-    await waitFor(() => expect(d.getByRole('link', { name: /read more on anilist/i })).toBeVisible())
+    await wf(() => expect(d.getByRole('link', { name: /read more on anilist/i })).toBeVisible())
     await noRole(d, 'link', /read more on myanimelist/i)
   },
 }

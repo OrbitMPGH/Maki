@@ -1,4 +1,5 @@
-import { ActionIcon, AppShell, Box, Burger, Group, Stack, Text } from '@mantine/core'
+import { SubtleIcon } from '@/components/ui/Text'
+import { AppShell, Box, Burger, Group, Stack, Text } from '@mantine/core'
 import { useDisclosure, useMediaQuery } from '@mantine/hooks'
 import { IconArrowLeft, IconLayoutSidebarLeftCollapse, IconLayoutSidebarLeftExpand } from './lib/icons'
 import { Suspense, useCallback, useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react'
@@ -98,7 +99,7 @@ function readNavChoice(): boolean | null {
 
 function NotFoundPage() {
   const { t } = useLingui()
-  return <EmptyState art="missing" headingOrder={1} title={t`Page not found`} actionLabel={t`Go to start page`} actionTo="/" actionIcon={<IconArrowLeft size={16} />} />
+  return <EmptyState art="missing" headingOrder={1} title={t`Page not found`} actionLabel={t`Go to start page`} actionTo="/" actionIcon={<IconArrowLeft />} />
 }
 
 function RouteFallback() { return <DelayedLoader /> }
@@ -388,9 +389,9 @@ function AppShellRoutes() {
           <BrandMark />
           <Text fz="var(--type-section)" lh={1} c="var(--ink-hi)" className="brand-wordmark">Maki</Text>
           <Tooltip label={sidebarToggleLabel}>
-            <ActionIcon visibleFrom="sm" variant="subtle" color="var(--neutral)" className="nav-collapse-toggle" onClick={toggleNavCollapsed} aria-label={sidebarToggleLabel}>
+            <SubtleIcon visibleFrom="sm" className="nav-collapse-toggle" onClick={toggleNavCollapsed} aria-label={sidebarToggleLabel}>
               {navCollapsed ? <IconLayoutSidebarLeftExpand size={19} /> : <IconLayoutSidebarLeftCollapse size={19} />}
-            </ActionIcon>
+            </SubtleIcon>
           </Tooltip>
         </Group>
         {!navCollapsed && (<Box visibleFrom="sm"> <CommandPaletteTrigger onOpen={openPalette} /> </Box>)}

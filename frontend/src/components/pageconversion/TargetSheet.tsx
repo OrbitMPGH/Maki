@@ -1,13 +1,14 @@
+import { Muted, Hint, XsBtn } from '@/components/ui/Text'
 import { useState } from 'react'
 import { Button, Group, SegmentedControl, Skeleton, Slider, Stack, Text, VisuallyHidden } from '@mantine/core'
 import { useDebouncedValue, useMediaQuery } from '@mantine/hooks'
-import { IconCircleCheckFilled, IconPhotoSearch } from '../../lib/icons'
+import { IconCircleCheckFilled, IconPhotoSearch } from '@/lib/icons'
 import { Trans, useLingui } from '@lingui/react/macro'
 import {
   PAGE_CONVERSION_STOPS, usePreviewPage, usePreviewSize, useRowSamples, type PageConversionFormat, type PageConversionSample,
   type PageConversionStop, type PageTarget, type RowSamplesRequest, type SampleKind,
-} from '../../api/pageConversion'
-import { formatBytes, formatPercent } from '../../format'
+} from '@/api/pageConversion'
+import { formatBytes, formatPercent } from '@/format'
 import { Callout } from '../ui/Callout'
 import { ListError, listState } from '../ui/ListState'
 import { SelectCards } from '../SelectCards'
@@ -106,15 +107,15 @@ function SheetBody({ kind, target, fallback, recommended, pngLossless, samplesRe
             />
           )}
           {(samplesPhase === 'empty' || samplesPhase === 'ready') && options.length === 0 && (
-            <Text size="sm" c="var(--ink-3)">
+            <Muted>
               <Trans>
                 Maki found no {kindName} pages in the files this row converts. Pick a page from your library to see the
                 target on.
               </Trans>
-            </Text>
+            </Muted>
           )}
           <Group justify="flex-end">
-            <Button variant="default" size="xs" leftSection={<IconPhotoSearch size={16} />} onClick={() => setPickerOpen(true)}><Trans>Pick another page</Trans></Button>
+            <XsBtn leftSection={<IconPhotoSearch />} onClick={() => setPickerOpen(true)}><Trans>Pick another page</Trans></XsBtn>
           </Group>
           {samplesPhase === 'pending' && !active && (<Skeleton className="pc-compare-skeleton" radius="md" aria-label={t`Loading the page`} />)}
           {active && (
@@ -132,9 +133,9 @@ function SheetBody({ kind, target, fallback, recommended, pngLossless, samplesRe
               fullWidth aria-label={t`Format`} value={formatChoice} data={formatData}
               onChange={(next) => onChange(next === 'same' ? null : { format: next as PageConversionFormat, stop: lossless ? 'high' : shown.stop }) }
             />
-            <Text size="xs" c="var(--ink-3)">
+            <Hint>
               {same ? (<Trans>Colour pages are stored like black-and-white pages in this row: {fallbackLabel}.</Trans>) : lossless ? (<Trans>Lossless is always stored as lossless WebP.</Trans>) : onRecommendedFormat ? (<><span className="pc-rec-line">{t(recommended.line)}</span> {t(FORMAT_HINTS[shown.format])}</>) : (t(FORMAT_HINTS[shown.format]))}
-            </Text>
+            </Hint>
           </Stack>
           <Stack gap={6}>
             <Group justify="space-between" gap={4}>
@@ -151,8 +152,8 @@ function SheetBody({ kind, target, fallback, recommended, pngLossless, samplesRe
               thumbLabel={t`Quality`} onChange={(index) => setStop(PAGE_CONVERSION_STOPS[index])}
             />
             <Group justify="space-between" gap={4}>
-              <Text size="xs" c="var(--ink-3)"><Trans>Smaller</Trans></Text>
-              <Text size="xs" c="var(--ink-3)"><Trans>Closer to the original</Trans></Text>
+              <Hint><Trans>Smaller</Trans></Hint>
+              <Hint><Trans>Closer to the original</Trans></Hint>
             </Group>
             <Text size="xs" c="var(--ink-3)" aria-live="polite">{t((kind === 'colour' ? COLOUR_STOP_HINTS : STOP_HINTS)[shown.stop])}</Text>
           </Stack>
@@ -179,7 +180,7 @@ function Sizes({ fileId, page, format, stop, pngLossless, encodedBytes, original
   return (
     <Stack gap={6} aria-live="polite">
       <Text size="sm" fw={600}><Trans>This page</Trans></Text>
-      {kept ? (<Text size="xs" c="var(--ink-3)">{t(KEPT_REASONS[keptReason ?? ''] ?? KEPT_FALLBACK)}</Text>) : (
+      {kept ? (<Hint>{t(KEPT_REASONS[keptReason ?? ''] ?? KEPT_FALLBACK)}</Hint>) : (
         <Group justify="space-between" gap={4}>
           <Text size="sm"><Trans>Converted</Trans></Text>
           <Text size="sm" fw={600}>{encodedBytes !== undefined && originalBytes !== undefined ? (<ShareOf bytes={encodedBytes} originalBytes={originalBytes} />) : ('…')}</Text>
@@ -187,8 +188,8 @@ function Sizes({ fileId, page, format, stop, pngLossless, encodedBytes, original
       )}
       {originalBytes !== undefined && (
         <Group justify="space-between" gap={4}>
-          <Text size="sm" c="var(--ink-3)"><Trans>Original</Trans></Text>
-          <Text size="sm" c="var(--ink-3)"> {formatBytes(originalBytes)} </Text>
+          <Muted><Trans>Original</Trans></Muted>
+          <Muted> {formatBytes(originalBytes)} </Muted>
         </Group>
       )}
       {others.map((other) => (<OtherFormatSize key={other} request={{ fileId, page, format: other, stop, pngLossless }} label={t(FORMAT_LABELS[other])} />))}
@@ -200,8 +201,8 @@ function OtherFormatSize({ request, label }:  { request: { fileId: number; page:
   const size = usePreviewSize(request)
   return (
     <Group justify="space-between" gap={4}>
-      <Text size="sm" c="var(--ink-3)"><Trans>As {label}</Trans></Text>
-      <Text size="sm" c="var(--ink-3)">{size.isError ? '–' : size.data === undefined ? '…' : size.data === null ? <Trans>Kept</Trans> : formatBytes(size.data)}</Text>
+      <Muted><Trans>As {label}</Trans></Muted>
+      <Muted>{size.isError ? '–' : size.data === undefined ? '…' : size.data === null ? <Trans>Kept</Trans> : formatBytes(size.data)}</Muted>
     </Group>
   )
 }

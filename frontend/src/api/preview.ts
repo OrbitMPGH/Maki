@@ -1,13 +1,12 @@
-import { apiDelete, apiPost, getInitialize } from './client'
-import { useApiMutation, useApiQuery } from './queryHelpers'
+import { apiDelete, getInitialize } from './client'
+import { useApiQuery, postHook } from './queryHelpers'
 
 export interface SeriesPreview {
   providerId: number; status: 'searching' | 'fetching' | 'ready' | 'failed'; error: string | null; sourceName: string | null;
   sourceDisplayName: string | null; chapterLabel: string | null; pageCount: number | null; version: string | null; ready: boolean[];
 }
 const key = (providerId: string) => ['series-preview', providerId]
-export const useStartSeriesPreview = () =>
-  useApiMutation((providerId: string) => apiPost<SeriesPreview>(`/preview/${encodeURIComponent(providerId)}`), {
+export const useStartSeriesPreview = postHook<SeriesPreview, string>((providerId) => `/preview/${encodeURIComponent(providerId)}`, {
     meta: { silent: true }, setQuery: (_snapshot, providerId) => key(providerId),
   })
 export const useSeriesPreview = (providerId: string, enabled: boolean) =>

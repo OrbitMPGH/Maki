@@ -3,12 +3,12 @@ namespace Maki.Api.Controllers;
 public partial class PageConversionController {
     public record RowSamplesRequest(ScopeRequest? Plan, int Row, string? Kind);
     [HttpPost("samples/row")]
-    public async Task<IActionResult> RowSamples([FromBody] RowSamplesRequest request, CancellationToken ct) {
+    public async Task<IActionResult> RowSamples(RowSamplesRequest request, CancellationToken ct) {
         if (request.Plan is null || request.Kind is not ("greyscale" or "colour"))
-            return this.Fail(localizer, "error.pageConversion.ruleInvalid");
+            return Fail("error.pageConversion.ruleInvalid");
         if (UnsavedPlan(request.Plan, out var plan) is { } refused) return refused;
         var rules = plan!.Rules.OrderBy(r => r.Order).ToList();
-        if (request.Row < -1 || request.Row >= rules.Count) return this.Fail(localizer, "error.pageConversion.ruleInvalid");
+        if (request.Row < -1 || request.Row >= rules.Count) return Fail("error.pageConversion.ruleInvalid");
         var files = await plans.ScopeFilesAsync(ct);
         var series = await PageConversionPlanService.SeriesFactsAsync(db, null, ct);
         var ids = files.Where(f => !f.PendingImport)

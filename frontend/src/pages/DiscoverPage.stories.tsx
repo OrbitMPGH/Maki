@@ -1,12 +1,10 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
-import { api, getFail, getHang, getJson, getRoutes, neverResolve, postJson } from '../../.storybook/mocks/api'
-import { metadataSettings } from '../../.storybook/mocks/shared'
-import { discoverPage, resetTabState, tasteProfileEmpty } from '../../.storybook/mocks/discover'
-import { shortlistEntries, shortlistMock } from '../../.storybook/mocks/shortlist'
-import { pastTheClaimWindow, toastsSaying } from '../../.storybook/mocks/toasts'
-import { bodyOf, clickBtn, clickRole, dialogOf, isDisabled, noRole, rolePlay, route, seeRole, seeRoles, seeText, textPlay, type ClickUser, type Scope } from '../../.storybook/storyHelpers'
+import { api, getFail, getHang, getJson, getRoutes, neverResolve, postJson } from '@sb/mocks/api'
+import { metadataSettings } from '@sb/mocks/shared'
+import { discoverPage, resetTabState, tasteProfileEmpty } from '@sb/mocks/discover'
+import { shortlistEntries, shortlistMock } from '@sb/mocks/shortlist'
+import { pastTheClaimWindow, toastsSaying } from '@sb/mocks/toasts'
+import { mswStory, bodyOf, clickBtn, clickRole, dialogOf, expect, goneRole, isDisabled, noRole, roleAttr, rolePlay, route, seeRole, seeRoles, seeText, textPlay, wf, within, type ClickUser, type Meta, type Scope, type StoryObj } from '@sb/storyHelpers'
 import DiscoverPage from './DiscoverPage'
 
 const at = (url: string) => route('/discover/:tab?', [url])
@@ -20,7 +18,7 @@ const nothingPersonal = [
   }),
   postJson('/recommendations/discover/cohort', null),
 ]
-const waitExpand = (el: HTMLElement) => waitFor(() => {
+const waitExpand = (el: HTMLElement) => wf(() => {
   const view = el.querySelector<HTMLElement>('section.rail-expand')
   if (!view) throw new Error('Show more view not open')
   return view
@@ -57,7 +55,7 @@ export const NoLocalDatabase: Story = {
 export const BrowseEmptyCatalogue: Story = {
   parameters: { msw: discoverPage(...getRoutes({ '/recommendations/discover': [], '/recommendations/discover/genres': [] }), ...nothingPersonal) }, play: textPlay('Nothing to browse yet'),
 }
-export const BrowseNewReader: Story = { parameters: { msw: discoverPage(...nothingPersonal) } }
+export const BrowseNewReader = mswStory(discoverPage(...nothingPersonal))
 export const BrowseReader: Story = { parameters: { auth: 'reader' }, play: rolePlay('heading', 'Trending this week') }
 export const DetailModal: Story = {
   play: async ({ canvas, canvasElement }) => {
@@ -68,7 +66,7 @@ export const DetailModal: Story = {
 export const ExpandedRail: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     const view = within(await openShowMore(canvas, canvasElement, userEvent))
-    await waitFor(() => expect(canvas.queryByRole('tab', { name: 'Recommended' })).toBeNull())
+    await goneRole(canvas, 'tab', 'Recommended')
     await seeRole(view, 'toolbar', 'Filters')
     await clickBtn(view, userEvent, 'More filter actions')
     await seeRole(bodyOf(canvasElement), 'menuitem', 'Hidden everywhere (2)')
@@ -110,15 +108,15 @@ export const DetailOverExpandedRail: Story = {
     const section = await dScope.findByRole('region', { name: 'Where next' })
     await userEvent.click((await within(section).findAllByRole('button', { name: /^View and add / }))[0])
     const trail = within(await dScope.findByRole('navigation', { name: 'Trail' }))
-    await waitFor(() => expect(trail.getByRole('button', { name: /^Stop 2:/ })).toHaveAttribute('aria-current', 'step'))
+    await roleAttr(trail, 'button', /^Stop 2:/, 'aria-current', 'step')
     history.back()
-    await waitFor(() => expect(trail.getByRole('button', { name: /^Stop 1:/ })).toHaveAttribute('aria-current', 'step'))
+    await roleAttr(trail, 'button', /^Stop 1:/, 'aria-current', 'step')
     await expect(body.getByRole('dialog')).toBe(detail)
     history.back()
-    await waitFor(() => expect(body.queryAllByRole('dialog')).toHaveLength(0))
+    await wf(() => expect(body.queryAllByRole('dialog')).toHaveLength(0))
     await expect(view).toBeVisible()
     history.back()
-    await waitFor(() => expect(view).not.toBeInTheDocument())
+    await wf(() => expect(view).not.toBeInTheDocument())
     await seeRole(canvas, 'tab', 'Recommended')
   },
 }

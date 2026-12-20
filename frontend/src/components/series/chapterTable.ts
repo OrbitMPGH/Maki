@@ -1,8 +1,8 @@
 import { t as staticT } from '@lingui/core/macro'
-import type { ChapterProgressDto } from '../../api/reader'
-import type { SourceInfo } from '../../api/hooks'
-import type { ChapterDto, SourceMappingDto } from '../../api/types'
-import { chapterLabel as houseChapterLabel } from '../../format'
+import type { ChapterProgressDto } from '@/api/reader'
+import type { SourceInfo } from '@/api/hooks'
+import type { ChapterDto, SourceMappingDto } from '@/api/types'
+import { chapterLabel as houseChapterLabel } from '@/format'
 
 export function chapterLabel(c: ChapterDto): string {
   if (!c.isOneShot && c.number === null && c.volume !== null) { const volume = c.volume; return staticT`Vol. ${volume}` }

@@ -8,10 +8,10 @@ public sealed class FeelPageShare(PageShareCache cache, PageShareInstaller insta
 }
 
 public sealed class PageShareCache(PageShareOptions options, ILogger<PageShareCache> logger) {
-    private readonly SemaphoreSlim _lock = new(1, 1);
-    private readonly LoadFailureMemo _failed = new();
-    private volatile PageFrequency? _table;
-    private int _generation;
+    readonly SemaphoreSlim _lock = new(1, 1);
+    readonly LoadFailureMemo _failed = new();
+    volatile PageFrequency? _table;
+    int _generation;
     public string DatabasePath => options.DatabasePath;
     public int Generation => Volatile.Read(ref _generation);
     public void Invalidate() {

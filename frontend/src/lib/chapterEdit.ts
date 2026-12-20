@@ -1,5 +1,5 @@
 import { t } from '@lingui/core/macro'
-import { chapterLabel } from '../format'
+import { chapterLabel } from '@/format'
 
 export const numberOrNull = (value: string | number): number | null => value === '' || Number.isNaN(Number(value)) ? null : Number(value)
 

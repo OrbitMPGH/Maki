@@ -1,9 +1,9 @@
 namespace Maki.Api.Controllers;
 
-[ApiController, Route("api/v1/importlists"), Authorize(Policy = Policies.UseTrackers)]
-public class ImportListsController(ILocalizer localizer, ImportListService importLists, IUserSettings userSettings, MakiDbContext db, ICurrentUser currentUser) : ControllerBase {
+[ApiController, Route("api/v1/importlists"), Authorize(UseTrackers)]
+public class ImportListsController(ILocalizer localizer, ImportListService importLists, IUserSettings userSettings, MakiDbContext db, ICurrentUser currentUser) : MakiControllerBase(localizer) {
     public const int SkippedLimit = 200;
-    private static readonly ConcurrentDictionary<int, SemaphoreSlim> PrefsLocks = new();
+    static readonly ConcurrentDictionary<int, SemaphoreSlim> PrefsLocks = new();
     public record TrackerPrefsDto(bool Enabled, IReadOnlyList<string> Statuses, int? RootFolderId, bool Monitored, string MonitorNewItems, int MaxPerRun);
     public record LastRunDto(
         DateTime At, int Added, int Requested, int Skipped, int Errors, bool DumpUnavailable, int Shortlisted, bool ShortlistFull);
@@ -17,12 +17,12 @@ public class ImportListsController(ILocalizer localizer, ImportListService impor
     [HttpGet]
     public async Task<IActionResult> Get(CancellationToken ct) {
         var userId = currentUser.UserId;
-        var prefs = ImportListPrefs.Parse(await userSettings.GetAsync(SettingKeys.ImportListPrefs, ct));
-        var lastRuns = await userSettings.GetManyAsync([.. importLists.Trackers.Select(t => SettingKeys.ImportListLastRunKey(t.Name))], ct);
-        var trackers = new List<TrackerDto>();
+        var prefs = Maki.Core.Configuration.ImportListPrefs.Parse(await userSettings.GetAsync(SettingKeys.ImportListPrefs, ct));
+        var lastRuns = await userSettings.GetManyAsync([.. importLists.Trackers.Select(t => ImportListLastRunKey(t.Name))], ct);
+        List<TrackerDto> trackers = [];
         foreach (var tracker in importLists.Trackers) {
-            var p = ImportListPrefs.For(prefs, tracker.Name);
-            var last = ImportListLastRun.Parse(lastRuns.GetValueOrDefault(SettingKeys.ImportListLastRunKey(tracker.Name)));
+            var p = Maki.Core.Configuration.ImportListPrefs.For(prefs, tracker.Name);
+            var last = ImportListLastRun.Parse(lastRuns.GetValueOrDefault(ImportListLastRunKey(tracker.Name)));
             trackers.Add(
         new TrackerDto(
                 tracker.Name, tracker.Label, await tracker.ConfiguredAsync(ct) && await tracker.AuthenticatedAsync(userId, ct),
@@ -41,38 +41,38 @@ public class ImportListsController(ILocalizer localizer, ImportListService impor
     }
 
     [HttpPut("prefs")]
-    public async Task<IActionResult> SetPrefs([FromBody] PrefsRequest request, CancellationToken ct) {
+    public async Task<IActionResult> SetPrefs(PrefsRequest request, CancellationToken ct) {
         if (request.Service is not { } service || importLists.FindTracker(service) is null)
-            return this.Fail(localizer, "error.importLists.unknownService");
+            return Fail("error.importLists.unknownService");
         var statuses = request.Statuses ?? [];
-        if (statuses.Length == 0 || statuses.Any(s => !ImportListTrackerPrefs.AllowedStatuses.Contains(s, StringComparer.OrdinalIgnoreCase)))
-            return this.Fail(localizer, "error.importLists.statusesInvalid");
+        if (statuses.Length == 0 || statuses.Any(s => !ImportListTrackerPrefs.AllowedStatuses.Contains(s, OrdIgnoreCase)))
+            return Fail("error.importLists.statusesInvalid");
         if (request.MaxPerRun is < 1 or > ImportListTrackerPrefs.MaxPerRunLimit)
-            return this.Fail(localizer, "error.importLists.maxPerRunInvalid", new { max = ImportListTrackerPrefs.MaxPerRunLimit });
+            return Fail("error.importLists.maxPerRunInvalid", new { max = ImportListTrackerPrefs.MaxPerRunLimit });
         var monitor = request.MonitorNewItems ?? ImportListTrackerPrefs.DefaultMonitorNewItems;
         if (!Enum.TryParse<NewChapterMonitorMode>(monitor, true, out var mode) || !Enum.IsDefined(mode))
-            return this.Fail(localizer, "error.importLists.monitorModeInvalid");
+            return Fail("error.importLists.monitorModeInvalid");
         if (request.RootFolderId is { } rootFolderId &&
             await ImportListService.RootFolderForAsync(db, currentUser.UserId, currentUser.AllRootFolders, rootFolderId, ct)
                 != rootFolderId)
-            return this.Fail(localizer, "error.importLists.rootFolderNotVisible");
+            return Fail("error.importLists.rootFolderNotVisible");
         var prefsLock = PrefsLocks.GetOrAdd(currentUser.UserId, _ => new SemaphoreSlim(1, 1));
         await prefsLock.WaitAsync(ct);
         try {
-            var all = ImportListPrefs.Parse(await userSettings.GetAsync(SettingKeys.ImportListPrefs, ct));
+            var all = Maki.Core.Configuration.ImportListPrefs.Parse(await userSettings.GetAsync(SettingKeys.ImportListPrefs, ct));
             all[service] = new ImportListTrackerPrefs(request.Enabled, statuses, request.RootFolderId, request.Monitored, mode.ToString(), request.MaxPerRun);
-            await userSettings.SetAsync(SettingKeys.ImportListPrefs, ImportListPrefs.Serialize(all), ct);
+            await userSettings.SetAsync(SettingKeys.ImportListPrefs, Maki.Core.Configuration.ImportListPrefs.Serialize(all), ct);
         } finally { prefsLock.Release(); }
         return NoContent();
     }
 
     [HttpPost("run")]
-    public async Task<IActionResult> Run([FromBody] RunRequest request, CancellationToken ct) {
+    public async Task<IActionResult> Run(RunRequest request, CancellationToken ct) {
         if (request.Service is { } service && importLists.FindTracker(service) is null)
-            return this.Fail(localizer, "error.importLists.unknownService");
-        if (!await importLists.EnabledAsync(ct)) return this.Conflict(localizer, "error.importLists.disabled");
+            return Fail("error.importLists.unknownService");
+        if (!await importLists.EnabledAsync(ct)) return ConflictMsg("error.importLists.disabled");
         return importLists.StartRun(currentUser.UserId, request.Service, request.Full) is null
-            ? this.Conflict(localizer, "error.importLists.running")
+            ? ConflictMsg("error.importLists.running")
             : Accepted(new { started = true });
     }
 
@@ -94,6 +94,6 @@ public class ImportListsController(ILocalizer localizer, ImportListService impor
         return NoContent();
     }
 
-    private Task<ImportListSkip?> OwnRowAsync(int id, ImportListSkipReason[] reasons, CancellationToken ct) =>
+    Task<ImportListSkip?> OwnRowAsync(int id, ImportListSkipReason[] reasons, CancellationToken ct) =>
         db.ImportListSkips.FirstOrDefaultAsync(x => x.Id == id && x.UserId == currentUser.UserId && reasons.Contains(x.Reason), ct);
 }

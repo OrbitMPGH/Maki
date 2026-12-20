@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import { Button, type ButtonProps } from '@mantine/core'
-import { IconArchiveOff } from '../../lib/icons'
+import { IconArchiveOff } from '@/lib/icons'
 import { Trans } from '@lingui/react/macro'
-import { useRestoreSeries, useSeriesDetail } from '../../api/hooks'
-import { useSeriesLookup } from '../../api/seriesLookup'
-import { useAuth } from '../../auth/AuthProvider'
+import { useRestoreSeries, useSeriesDetail } from '@/api/hooks'
+import { useSeriesLookup } from '@/api/seriesLookup'
+import { useAuth } from '@/auth/AuthProvider'
 import { RestoreSeriesDialog } from '../series/RestoreSeriesDialog'
 import { showRestoreResult } from '../series/restoreToast'
 
@@ -30,7 +30,7 @@ export function RestoreArchivedButton({ seriesId, onRestored, ...buttonProps }: 
   return (
     <>
       <Button
-        leftSection={<IconArchiveOff size={16} />} loading={restore.isPending}
+        leftSection={<IconArchiveOff />} loading={restore.isPending}
         onClick={() => series && series.chapterFileCount === 0 && series.removedChapterCount > 0 ? setAsking(true) : run(false) } {...buttonProps}
       >
         <Trans context="series">Restore</Trans>

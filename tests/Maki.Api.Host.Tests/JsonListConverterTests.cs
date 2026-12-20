@@ -3,7 +3,9 @@ namespace Maki.Api.Host.Tests;
 [Collection(ConfigDirCollection.Name)]
 public class JsonListConverterTests {
     [Fact] public async Task Unreadable_conditions_read_as_empty_and_log_a_warning() {
-        var logger = new CapturingLogger(); var previous = DataDiagnostics.Logger; DataDiagnostics.Logger = logger;
+        var logger = new CapturingLogger();
+        var previous = DataDiagnostics.Logger;
+        DataDiagnostics.Logger = logger;
         try {
             using var fixture = new TestDb();
             using (var db = fixture.NewContext()) {
@@ -11,11 +13,15 @@ public class JsonListConverterTests {
                 db.Database.ExecuteSql($"INSERT INTO QualityFormats (Name, Conditions, Version) VALUES ('Old', {stale}, 1)");
             }
             using var read = fixture.NewContext();
-            var format = await read.QualityFormats.SingleAsync(f => f.Name == "Old"); Assert.Empty(format.Conditions); Assert.Contains(logger.Warnings, w => w.Contains(nameof(FormatCondition)));
+            var format = await read.QualityFormats.SingleAsync(f => f.Name == "Old");
+            Empty(format.Conditions);
+            Contains(logger.Warnings, w => w.Contains(nameof(FormatCondition)));
         } finally { DataDiagnostics.Logger = previous; }
     }
     [Fact] public async Task Unreadable_genres_read_as_empty_and_log_a_warning() {
-        var logger = new CapturingLogger(); var previous = DataDiagnostics.Logger; DataDiagnostics.Logger = logger;
+        var logger = new CapturingLogger();
+        var previous = DataDiagnostics.Logger;
+        DataDiagnostics.Logger = logger;
         try {
             using var fixture = new TestDb();
             var id = fixture.SeedSeries();
@@ -23,7 +29,9 @@ public class JsonListConverterTests {
                 db.Database.ExecuteSql($"UPDATE Series SET Genres = 'not json' WHERE Id = {id}");
             }
             using var read = fixture.NewContext();
-            var loaded = await read.Series.SingleAsync(s => s.Id == id); Assert.Empty(loaded.Genres); Assert.Contains(logger.Warnings, w => w.Contains("string list"));
+            var loaded = await read.Series.SingleAsync(s => s.Id == id);
+            Empty(loaded.Genres);
+            Contains(logger.Warnings, w => w.Contains("string list"));
         } finally { DataDiagnostics.Logger = previous; }
     }
     private sealed class CapturingLogger : ILogger {

@@ -1,10 +1,8 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, waitFor } from 'storybook/test'
-import { getFail, getJson, hoursAgo, spyJson } from '../../.storybook/mocks/api'
-import { mappingsFor, seriesMsw, sourceOrderFor } from '../../.storybook/mocks/series'
-import { settingsHandlers } from '../../.storybook/mocks/settings'
-import { bodyOf, clickBtn, dialogOf, noRole, noText, phoneViewport, rolePlay, seeRole, seeText, textPlay, type ClickUser, type Scope } from '../../.storybook/storyHelpers'
-import type { ScoutSnapshot, SourceOrderDto } from '../api/upgrades'
+import { getFail, getJson, hoursAgo, spyJson } from '@sb/mocks/api'
+import { mappingsFor, seriesMsw, sourceOrderFor } from '@sb/mocks/series'
+import { settingsHandlers } from '@sb/mocks/settings'
+import { bodyOf, clickBtn, dialogOf, expect, fn, noRole, noText, phoneViewport, roleCount, rolePlay, seeAll, seeRole, seeText, textCount, textPlay, wf, type ClickUser, type Meta, type Scope, type StoryObj } from '@sb/storyHelpers'
+import type { ScoutSnapshot, SourceOrderDto } from '@/api/upgrades'
 import { SourceMappingsSection } from './SourceMappingsSection'
 
 type ScoutSrc = ScoutSnapshot['sources'][number]
@@ -17,7 +15,7 @@ const withOrder = (patch: Partial<SourceOrderDto>) => msw(getJson('/sourcemappin
 const sourceRows = (el: HTMLElement) => [...el.querySelectorAll('.sources-table tbody tr td:nth-child(2)')].map((td) => td.textContent ?? '')
 async function openLinkModal(canvas: Scope, u: ClickUser, el: HTMLElement) {
   const open = await canvas.findByRole('button', { name: /link source/i })
-  await waitFor(() => expect(open).toBeEnabled())
+  await wf(() => expect(open).toBeEnabled())
   await u.click(open)
   return dialogOf('Link a source', el)
 }
@@ -59,26 +57,26 @@ export const ManualPriorityOrder: Story = {
   beforeEach: () => { reordered.mockClear() },
   play: async ({ canvas, canvasElement, userEvent }) => {
     await seeText(canvas, 'Order')
-    await waitFor(() => expect(sourceRows(canvasElement).slice(0, 2).map((s) => s.slice(0, 6))).toEqual(['Comick', 'MangaD']))
+    await wf(() => expect(sourceRows(canvasElement).slice(0, 2).map((s) => s.slice(0, 6))).toEqual(['Comick', 'MangaD']))
     await clickBtn(canvas, userEvent, 'Move Comick down')
-    await waitFor(() => expect(reordered).toHaveBeenCalledWith({ seriesId: 1, orderedMappingIds: [11, 12, 13] }))
+    await wf(() => expect(reordered).toHaveBeenCalledWith({ seriesId: 1, orderedMappingIds: [11, 12, 13] }))
   },
 }
 export const BestQualityOrder: Story = {
   ...withOrder({ seriesMode: 'quality', mode: 'quality', order: [12, 11, 13], qualityOrder: [12, 11] }),
   play: async ({ canvas, canvasElement }) => {
     await seeText(canvas, 'Order')
-    await waitFor(() => expect(sourceRows(canvasElement).slice(0, 2).map((s) => s.slice(0, 6))).toEqual(['Comick', 'MangaD']))
+    await wf(() => expect(sourceRows(canvasElement).slice(0, 2).map((s) => s.slice(0, 6))).toEqual(['Comick', 'MangaD']))
     await noRole(canvas, 'spinbutton')
   },
 }
 export const DemotedSourcesTriedLast: Story = {
   ...withOrder({ seriesMode: 'quality', mode: 'quality', demoted: { 11: 'truncated', 12: 'unreliable' } }),
-  play: async ({ canvas }) => { await waitFor(() => expect(canvas.getAllByText('Tried last')).toHaveLength(2)) },
+  play: async ({ canvas }) => { await textCount(canvas, 'Tried last', 2) },
 }
 export const MeasurementRunning: Story = {
   ...withOrder({ scout: { ...finishedScout, running: true, done: 2, measured: 2, finishedAtUtc: null, sources: [src(11, 'measuring', 2), src(12, 'waiting', 0)] } }),
-  play: async ({ canvas }) => { await waitFor(() => expect(canvas.getAllByText(/Measuring/).length).toBeGreaterThan(0)) },
+  play: async ({ canvas }) => { await seeAll(canvas, /Measuring/) },
 }
 export const MeasurementFinishedSuggestsReorder: Story = { ...withOrder({ scout: finishedScout, order: [12, 11, 13], qualityOrder: [11, 12] }), play: rolePlay('button', 'Use best quality first') }
 export const MeasurementFailed: Story = {
@@ -89,7 +87,7 @@ export const RemoveAsksForCleanup: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     await userEvent.click((await canvas.findAllByRole('button', { name: /^Remove mapping/ }))[0])
     const dialog = await bodyOf(canvasElement).findByRole('dialog')
-    await waitFor(() => expect(dialog).toHaveTextContent(/Remove/))
+    await wf(() => expect(dialog).toHaveTextContent(/Remove/))
     await seeRole(await dialogOf(undefined, canvasElement), 'button', 'Remove and clean up')
   },
 }
@@ -97,7 +95,7 @@ export const LinkSourceSearch: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     const dialog = await openLinkModal(canvas, userEvent, canvasElement)
     await seeText(dialog, 'Lanterns Over Kasumi: Side Stories')
-    await waitFor(() => expect(dialog.getAllByRole('link', { name: 'Open source page' })).toHaveLength(2))
+    await roleCount(dialog, 'link', 'Open source page', 2)
   },
 }
 export const PastedUrlNoSourceKnows: Story = {
@@ -111,15 +109,15 @@ export const PastedUrlNoSourceKnows: Story = {
     await expect(await bodyOf(canvasElement).findByRole('textbox', { name: 'Series page' })).toHaveValue('https://quietpen.example/series/blue/')
   },
 }
-export const MappingsFailToLoad: Story = msw(getFail('/sourcemapping', 500))
+export const MappingsFailToLoad = msw(getFail('/sourcemapping', 500))
 export const RowDetails: Story = {
   play: async ({ canvas, userEvent }) => {
     await canvas.findByText('MangaDex')
     await noText(canvas, /Chapters last checked|Chapters never checked/)
     const toggle = await canvas.findByRole('button', { name: 'Details for MangaDex' })
-    await waitFor(() => expect(toggle).toHaveAttribute('aria-expanded', 'false'))
+    await wf(() => expect(toggle).toHaveAttribute('aria-expanded', 'false'))
     await userEvent.click(toggle)
-    await waitFor(() => expect(toggle).toHaveAttribute('aria-expanded', 'true'))
+    await wf(() => expect(toggle).toHaveAttribute('aria-expanded', 'true'))
     await seeText(canvas, 'Source ID', /Chapters last checked|Chapters never checked/)
     await expect(await canvas.findByRole('button', { name: /copy/i })).toBeInTheDocument()
     await userEvent.click(toggle)

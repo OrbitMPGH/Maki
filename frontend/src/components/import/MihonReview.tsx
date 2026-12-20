@@ -1,12 +1,14 @@
+import { onChk } from '@/lib/events'
+import { Hint } from '@/components/ui/Text'
 import { useMemo, useState } from 'react'
 import { Button, Checkbox, Group, Pagination, Select, Stack, Switch, Table, Text } from '@mantine/core'
-import { IconPackageImport, IconSearch } from '../../lib/icons'
+import { IconPackageImport, IconSearch } from '@/lib/icons'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
-import { useLibrarySettings, useRootFolders } from '../../api/hooks'
-import { useAuth } from '../../auth/AuthProvider'
-import { useLabel } from '../../i18n-context'
-import type { MihonParseResponse } from '../../api/mihonImport'
-import type { MetadataSearchResult } from '../../api/types'
+import { useLibrarySettings, useRootFolders } from '@/api/hooks'
+import { useAuth } from '@/auth/AuthProvider'
+import { useLabel } from '@/i18n-context'
+import type { MihonParseResponse } from '@/api/mihonImport'
+import type { MetadataSearchResult } from '@/api/types'
 import { EmptyState } from '../ui/EmptyState'
 import { Panel } from '../ui/Panel'
 import { TagChip } from '../ui/TagChip'
@@ -102,7 +104,7 @@ export function MihonReview({ parsed, rows, onStart }:  { parsed: MihonParseResp
             allowDeselect={false}
           />
           <Group gap="xl" align="flex-start">
-            <Switch label={t`Monitor for new chapters`} checked={monitored} onChange={(e) => setMonitored(e.currentTarget.checked)} />
+            <Switch label={t`Monitor for new chapters`} checked={monitored} onChange={onChk(setMonitored)} />
             <Select
               label={t`New chapters`}
               data={MONITOR_OPTIONS.map((o) => ({ value: o.value, label: label(o.label) }))}
@@ -117,12 +119,12 @@ export function MihonReview({ parsed, rows, onStart }:  { parsed: MihonParseResp
             <Switch
               label={t`Apply categories as tags`}
               description={ anyCategories ? t`Each Mihon category becomes a tag on the series. Manga in Mihon's Default category get no tag.` : t`This backup has no categories.` }
-              checked={applyTags} disabled={!anyCategories} onChange={(e) => setApplyTags(e.currentTarget.checked)}
+              checked={applyTags} disabled={!anyCategories} onChange={onChk(setApplyTags)}
             />
           )}
           <Switch
             label={t`Mark chapters read in Mihon as read`} description={t`Series read counts only include downloaded chapters.`}
-            checked={applyReadState} onChange={(e) => setApplyReadState(e.currentTarget.checked)}
+            checked={applyReadState} onChange={onChk(setApplyReadState)}
           />
         </Stack>
       </Panel>
@@ -137,26 +139,26 @@ export function MihonReview({ parsed, rows, onStart }:  { parsed: MihonParseResp
         <Checkbox
           label={<Plural value={selectable.length} one="Select all # in this view" other="Select all # in this view" />}
           checked={selectable.length > 0 && checkedInFilter === selectable.length} indeterminate={checkedInFilter > 0 && checkedInFilter < selectable.length}
-          disabled={selectable.length === 0} onChange={(e) => selectAllInFilter(e.currentTarget.checked)}
+          disabled={selectable.length === 0} onChange={onChk(selectAllInFilter)}
         />
-        <Button color="var(--ok)" vars={okButtonVars} leftSection={<IconPackageImport size={16} />} disabled={groups.length === 0 || !effectiveRoot} onClick={start}>
+        <Button color="var(--ok)" vars={okButtonVars} leftSection={<IconPackageImport />} disabled={groups.length === 0 || !effectiveRoot} onClick={start}>
           <Plural value={groups.length} one="Import # series" other="Import # series" />
         </Button>
       </Group>
       {!canAdd && (
-        <Text size="xs" c="var(--ink-3)">
+        <Hint>
           <Trans>
             You can't add series directly. New ones are sent to an admin as requests, and tags and read marks are only
             applied to series already in the library.
           </Trans>
-        </Text>
+        </Hint>
       )}
       {counts.inLibrary > 0 && (
-        <Text size="xs" c="var(--ink-3)">
+        <Hint>
           <Trans>
             Series already in your library are not added again. Importing them only applies tags and read state.
           </Trans>
-        </Text>
+        </Hint>
       )}
       {filtered.length === 0 && (<EmptyState compact framed mood="asleep" title={t`Nothing matches this filter`} />)}
       {filtered.length > 0 && (
@@ -188,7 +190,7 @@ export function MihonReview({ parsed, rows, onStart }:  { parsed: MihonParseResp
                         <Text size="sm" fw={600}> {title} </Text>
                         <Group gap={4} mt={2}>
                           {categories.map((c) => (<TagChip key={c} size="sm"> {c} </TagChip>))}
-                          {readCount > 0 && (<Text size="xs" c="var(--ink-3)"><Plural value={readCount} one="# chapter read" other="# chapters read" /></Text>)}
+                          {readCount > 0 && (<Hint><Plural value={readCount} one="# chapter read" other="# chapters read" /></Hint>)}
                         </Group>
                       </Table.Td>
                       <Table.Td>
@@ -223,7 +225,7 @@ export function MihonReview({ parsed, rows, onStart }:  { parsed: MihonParseResp
                         ) : (<Text size="sm" c="var(--danger)"><Trans>No match found.</Trans></Text>)}
                       </Table.Td>
                       <Table.Td>
-                        <Button size="xs" variant="light" leftSection={<IconSearch size={16} />} onClick={() => setFinderFor(row)}>
+                        <Button size="xs" variant="light" leftSection={<IconSearch />} onClick={() => setFinderFor(row)}>
                           {match ? <Trans>Change</Trans> : <Trans>Find match</Trans>}
                         </Button>
                       </Table.Td>

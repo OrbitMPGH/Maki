@@ -2,8 +2,8 @@ namespace Maki.Sources.ComicWalker;
 
 public partial class ComicWalkerSource(IHttpClientFactory httpClientFactory) : ISource {
     public const string HttpClientName = "source-comicwalker";
-    private const int SearchPageSize = 30;
-    private const int MaxPages = 500 / SearchPageSize;
+    const int SearchPageSize = 30;
+    const int MaxPages = 500 / SearchPageSize;
     [GeneratedRegex(@"^KC_\d+_S$")]
     private static partial Regex SeriesIdPattern();
     public string Name => "comicwalker";
@@ -13,28 +13,28 @@ public partial class ComicWalkerSource(IHttpClientFactory httpClientFactory) : I
     public SourceKind Kind => SourceKind.Official;
     public bool ReleaseDatesAreReliable => false;
     public IReadOnlyList<string> SupportedLanguages => ["ja"];
-    private HttpClient Client => httpClientFactory.CreateClient(HttpClientName);
+    HttpClient Client => httpClientFactory.CreateClient(HttpClientName);
     public string? ResolveSeriesIdFromUrl(Uri url) {
         var tail = SourceUrl.PathTail(url, BaseUrl, "/detail/", firstSegmentOnly: false);
         return tail is not null && !tail.Contains('/') && SeriesIdPattern().IsMatch(tail) ? tail : null;
     }
 
     public async Task<IReadOnlyList<SourceSeriesResult>> SearchAsync(string title, CancellationToken ct = default) {
-        var results = new List<SourceSeriesResult>();
-        var seen = new HashSet<string>();
+        List<SourceSeriesResult> results = [];
+        HashSet<string> seen = [];
         var encodedTitle = Uri.EscapeDataString(title);
         var offset = 0;
         for (var page = 0; page < MaxPages; page++) {
             var url = $"api/search/keywords?keywords={encodedTitle}&limit={SearchPageSize}&offset={offset}";
             var (body, root) = await GetJsonAsync(url, ct);
-            if (JsonRead.Arr(root, "result") is not { } result) throw Unexpected(url, body);
+            if (root.Arr("result") is not { } result) throw Unexpected(url, body);
             var (pageCount, added) = (0, 0);
             foreach (var item in result.EnumerateArray()) {
                 pageCount++;
-                var code = JsonRead.Str(item, "code");
-                if (string.IsNullOrEmpty(code) || !seen.Add(code)) continue;
+                var code = item.Str("code");
+                if (Empty(code) || !seen.Add(code)) continue;
                 added++;
-                results.Add(new SourceSeriesResult(code, JsonRead.Str(item, "title") ?? code, $"{BaseUrl}/detail/{code}", Cover(item)));
+                results.Add(new SourceSeriesResult(code, item.Str("title") ?? code, $"{BaseUrl}/detail/{code}", Cover(item)));
             }
             if (pageCount < SearchPageSize || added == 0) break;
             offset += pageCount;
@@ -47,11 +47,11 @@ public partial class ComicWalkerSource(IHttpClientFactory httpClientFactory) : I
         var work = root.GetProperty("work");
         return new SourceSeriesDetail(
             sourceSeriesId,
-            JsonRead.Str(work, "title") ?? sourceSeriesId,
+            work.Str("title") ?? sourceSeriesId,
             $"{BaseUrl}/detail/{sourceSeriesId}",
             Cover(work),
-            JsonRead.Str(work, "summary"),
-            JsonRead.Str(work, "serializationStatus") switch {
+            work.Str("summary"),
+            work.Str("serializationStatus") switch {
                 "ongoing" => "Ongoing",
                 "finished" => "Completed",
                 _ => null
@@ -61,28 +61,28 @@ public partial class ComicWalkerSource(IHttpClientFactory httpClientFactory) : I
     public async Task<IReadOnlyList<SourceChapter>> ListChaptersAsync(string sourceSeriesId, string? languageFilter = null, CancellationToken ct = default) {
         var (url, body, root) = await GetWorkAsync(sourceSeriesId, ct);
         var work = root.GetProperty("work");
-        var language = JsonRead.Str(work, "language") is { Length: > 0 } lang ? lang : "ja";
-        if (JsonRead.Obj(root, "latestEpisodes") is not { } latest || JsonRead.Arr(latest, "result") is not { } episodes)
+        var language = work.Str("language") is { Length: > 0 } lang ? lang : "ja";
+        if (root.Obj("latestEpisodes") is not { } latest || latest.Arr("result") is not { } episodes)
             throw Unexpected(url, body);
-        var chapters = new List<SourceChapter>();
+        List<SourceChapter> chapters = [];
         foreach (var ep in episodes.EnumerateArray()) {
-            if (JsonRead.Str(ep, "type") != "normal" || JsonRead.Bool(ep, "isActive") != true) continue;
-            var id = JsonRead.Str(ep, "id");
-            var code = JsonRead.Str(ep, "code");
-            if (string.IsNullOrEmpty(id) || string.IsNullOrEmpty(code)) throw Unexpected(url, body);
-            var epTitle = JsonRead.Str(ep, "title");
-            if (string.IsNullOrEmpty(epTitle)) {
-                var epNo = JsonRead.Obj(ep, "internal") is { } intEl && intEl.TryGetProperty("episodeNo", out var noEl) && noEl.ValueKind == JsonValueKind.Number
-                    ? noEl.GetInt32().ToString(CultureInfo.InvariantCulture)
+            if (ep.Str("type") != "normal" || ep.Bool("isActive") != true) continue;
+            var id = ep.Str("id");
+            var code = ep.Str("code");
+            if (Empty(id) || Empty(code)) throw Unexpected(url, body);
+            var epTitle = ep.Str("title");
+            if (Empty(epTitle)) {
+                var epNo = ep.Obj("internal") is { } intEl && intEl.TryGetProperty("episodeNo", out var noEl) && noEl.ValueKind == JsonValueKind.Number
+                    ? noEl.GetInt32().ToString(Inv)
                     : null;
                 epTitle = epNo ?? code;
             }
-            var subTitle = JsonRead.Str(ep, "subTitle");
-            var displayTitle = string.IsNullOrEmpty(subTitle) ? epTitle : $"{epTitle} - {subTitle}";
+            var subTitle = ep.Str("subTitle");
+            var displayTitle = Empty(subTitle) ? epTitle : $"{epTitle} - {subTitle}";
             chapters.Add(
                 new SourceChapter(
                 Name, sourceSeriesId, id, epTitle, ChapterNumberParser.Parse(epTitle).NumberWithPart, Volume: null,
-                Title: displayTitle, Language: language, ReleaseDate: JsonRead.Date(ep, "updateDate"),
+                Title: displayTitle, Language: language, ReleaseDate: ep.Date("updateDate"),
                 Url: $"{BaseUrl}/detail/{sourceSeriesId}/episodes/{code}"));
         }
         return SourceChapterList.Normalize(chapters);
@@ -91,35 +91,35 @@ public partial class ComicWalkerSource(IHttpClientFactory httpClientFactory) : I
     public async Task<ChapterPages> GetPagesAsync(SourceChapter chapter, CancellationToken ct = default) {
         var url = $"api/contents/viewer?episodeId={Uri.EscapeDataString(chapter.SourceChapterId)}&imageSizeType=width:1284";
         var (body, root) = await GetJsonAsync(url, ct);
-        if (JsonRead.Arr(root, "manuscripts") is not { } manuscripts) throw Unexpected(url, body);
+        if (root.Arr("manuscripts") is not { } manuscripts) throw Unexpected(url, body);
         if (manuscripts.GetArrayLength() == 0)
             throw new ChapterLockedException($"Episode {chapter.SourceChapterId} has no free pages (its free window closed)");
         var pages = new List<(int Page, PageRequest Request)>();
         foreach (var m in manuscripts.EnumerateArray()) {
-            var drmMode = JsonRead.Str(m, "drmMode");
+            var drmMode = m.Str("drmMode");
             if (drmMode != "xor")
                 throw new NotSupportedException($"Unsupported drmMode '{drmMode}' on episode {chapter.SourceChapterId}");
-            var imageUrl = JsonRead.Str(m, "drmImageUrl");
-            var drmHash = JsonRead.Str(m, "drmHash");
-            if (string.IsNullOrEmpty(imageUrl) || string.IsNullOrEmpty(drmHash)) throw Unexpected(url, body);
-            pages.Add((JsonRead.Int(m, "page") ?? 0, new PageRequest(imageUrl, Headers: null, XorKeyHex: drmHash)));
+            var imageUrl = m.Str("drmImageUrl");
+            var drmHash = m.Str("drmHash");
+            if (Empty(imageUrl) || Empty(drmHash)) throw Unexpected(url, body);
+            pages.Add((m.Int("page") ?? 0, new PageRequest(imageUrl, Headers: null, XorKeyHex: drmHash)));
         }
         return new ChapterPages(pages.OrderBy(p => p.Page).Select(p => p.Request).ToList());
     }
 
-    private static string? Cover(JsonElement item) =>
-        JsonRead.Str(item, "bookCover") is { Length: > 0 } c ? c : JsonRead.Str(item, "originalThumbnail");
-    private async Task<(string Url, string Body, JsonElement Root)> GetWorkAsync(string workCode, CancellationToken ct) {
+    static string? Cover(JsonElement item) =>
+        item.Str("bookCover") is { Length: > 0 } c ? c : item.Str("originalThumbnail");
+    async Task<(string Url, string Body, JsonElement Root)> GetWorkAsync(string workCode, CancellationToken ct) {
         var url = $"api/contents/details/work?workCode={Uri.EscapeDataString(workCode)}";
         var (body, root) = await GetJsonAsync(url, ct);
         return root.TryGetProperty("work", out _) ? (url, body, root) : throw Unexpected(url, body);
     }
 
-    private async Task<(string Body, JsonElement Root)> GetJsonAsync(string url, CancellationToken ct) {
+    async Task<(string Body, JsonElement Root)> GetJsonAsync(string url, CancellationToken ct) {
         var body = await Client.GetStringAsync(url, ct);
         try { return (body, JsonRead.Parse(body)); } catch (JsonException) { throw Unexpected(url, body); }
     }
 
-    private static InvalidOperationException Unexpected(string url, string body) =>
+    static InvalidOperationException Unexpected(string url, string body) =>
         new($"Unexpected response from {url}: {(body.Length <= 100 ? body : body[..100])}");
 }

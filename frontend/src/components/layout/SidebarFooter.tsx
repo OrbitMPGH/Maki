@@ -3,10 +3,10 @@ import { Menu, Text } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import {
   IconArrowUpRight, IconBook, IconBug, IconChevronUp, IconHelpCircle, IconMegaphone, IconMessages, IconStarFilled, IconX,
-} from '../../lib/icons'
-import { useAppVersion, useUpdateStatus } from '../../api/hooks'
-import { useAuth } from '../../auth/AuthProvider'
-import { getSkippedVersion, setSkippedVersion, subscribeSkippedVersion } from '../../lib/updateSkip'
+} from '@/lib/icons'
+import { useAppVersion, useUpdateStatus } from '@/api/hooks'
+import { useAuth } from '@/auth/AuthProvider'
+import { getSkippedVersion, setSkippedVersion, subscribeSkippedVersion } from '@/lib/updateSkip'
 import { UserMenu } from '../UserMenu'
 import { Tooltip } from '../ui/Tooltip'
 
@@ -48,7 +48,7 @@ export default function SidebarFooter({ onNavigate, actions }: { onNavigate?: ()
       <div className="nav-footer-account"> <UserMenu onNavigate={onNavigate} /> {actions} </div>
       {notice && (
         <div className="nav-footer-notice">
-          <a href={notice.href} target="_blank" rel="noreferrer" className="nav-footer-link" onClick={notice.onClick}>{notice.icon} {notice.label}<IconArrowUpRight size={16} /></a>
+          <a href={notice.href} target="_blank" rel="noreferrer" className="nav-footer-link" onClick={notice.onClick}>{notice.icon} {notice.label}<IconArrowUpRight /></a>
           <button type="button" className="nav-footer-dismiss" aria-label={notice.dismissLabel} title={notice.dismissLabel} onClick={notice.onDismiss}><IconX size={12} /></button>
         </div>
       )}
@@ -81,14 +81,14 @@ function HelpMenu({ version, runningVersion }: { version: string | null; running
         </button>
       </Menu.Target>
       <Menu.Dropdown>
-        {item(bugReportUrl, <IconBug size={16} />, <Trans>Report a bug</Trans>)}
-        {item(`${REPO_URL}/discussions`, <IconMessages size={16} />, <Trans>Ask or suggest</Trans>, <Trans>GitHub Discussions.</Trans>)}
-        {item(`${REPO_URL}#readme`, <IconBook size={16} />, <Trans>Documentation</Trans>)}
+        {item(bugReportUrl, <IconBug />, <Trans>Report a bug</Trans>)}
+        {item(`${REPO_URL}/discussions`, <IconMessages />, <Trans>Ask or suggest</Trans>, <Trans>GitHub Discussions.</Trans>)}
+        {item(`${REPO_URL}#readme`, <IconBook />, <Trans>Documentation</Trans>)}
         <Menu.Divider />
-        {item(REPO_URL, <IconStarFilled size={16} style={{ color: 'var(--rating)' }} />, <Trans>Star on GitHub</Trans>)}
+        {item(REPO_URL, <IconStarFilled style={{ color: 'var(--rating)' }} />, <Trans>Star on GitHub</Trans>)}
         {version
-          ? item(`${REPO_URL}/releases/tag/v${version}`, <IconMegaphone size={16} />, <Trans>What's new in v{version}</Trans>)
-          : item(`${REPO_URL}/releases`, <IconMegaphone size={16} />, <Trans>Release notes</Trans>)}
+          ? item(`${REPO_URL}/releases/tag/v${version}`, <IconMegaphone />, <Trans>What's new in v{version}</Trans>)
+          : item(`${REPO_URL}/releases`, <IconMegaphone />, <Trans>Release notes</Trans>)}
       </Menu.Dropdown>
     </Menu>
   )

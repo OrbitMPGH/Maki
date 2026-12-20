@@ -1,8 +1,8 @@
-import { HOME_HERO_DEFAULTS, HOME_SECTIONS, HOME_SECTION_OPTIONS } from '../../../src/api/hooks'
-import type { HomeReadingItem, HomeRecentSeriesItem, HomeSection, ProgressSummary, RecommendationItem, RecommendationsResult, UiSettings } from '../../../src/api/hooks'
-import type { CustomRail, CustomRailItems } from '../../../src/api/customRails'
-import type { HomeAnimeResumeItem, HomeAnimeResumePage } from '../../../src/api/animeResume'
-import type { SeriesDto } from '../../../src/api/types'
+import { HOME_HERO_DEFAULTS, HOME_SECTIONS, HOME_SECTION_OPTIONS } from '@/api/hooks'
+import type { HomeReadingItem, HomeRecentSeriesItem, HomeSection, ProgressSummary, RecommendationItem, RecommendationsResult, UiSettings } from '@/api/hooks'
+import type { CustomRail, CustomRailItems } from '@/api/customRails'
+import type { HomeAnimeResumeItem, HomeAnimeResumePage } from '@/api/animeResume'
+import type { SeriesDto } from '@/api/types'
 import { cover, daysAgo, hoursAgo, minutesAgo } from '../api'
 import { baseSeriesDto, catalogue, uiSettings, type CatalogueEntry } from '../shared'
 

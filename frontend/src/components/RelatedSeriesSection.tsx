@@ -1,12 +1,12 @@
 import { useState } from 'react'
-import { IconAffiliate } from '../lib/icons'
+import { IconAffiliate } from '@/lib/icons'
 import { useLingui } from '@lingui/react/macro'
 import { msg } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
-import { useRootFolders, useSeriesIdLookup, useSeriesRelated, useUiSettings, type RecommendationItem } from '../api/hooks'
+import { useRootFolders, useSeriesIdLookup, useSeriesRelated, useUiSettings, type RecommendationItem } from '@/api/hooks'
 import { LazyDiscoverDetailModal } from './discover/LazyDiscoverDetailModal'
 import { DiscoverRailRow } from './ui/DiscoverRail'
-import { SERIES_SOURCE } from '../api/shortlist'
+import { SERIES_SOURCE } from '@/api/shortlist'
 import { SectionHeader } from './ui/SectionHeader'
 
 const RELATION_LABELS: Record<string, MessageDescriptor> = {

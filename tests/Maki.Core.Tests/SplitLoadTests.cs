@@ -31,21 +31,27 @@ public class SplitLoadTests {
         var (_, bytes) = Fixture(name);
         using var expected = Reference(bytes);
         using var actual = ImageCodec.LoadForSplit(bytes);
-        Assert.NotNull(actual); Assert.Equal((expected.Width, expected.Height, expected.Bands, expected.Interpretation), (actual.Width, actual.Height, actual.Bands, actual.Interpretation));
-        Assert.Equal(expected.GetFields().Order(), actual.GetFields().Order());
-        Assert.Equal(expected.Contains("icc-profile-data") ? (byte[])expected.Get("icc-profile-data") : null, actual.Contains("icc-profile-data") ? (byte[])actual.Get("icc-profile-data") : null);
-        Assert.Equal(expected.WriteToMemory<byte>(), actual.WriteToMemory<byte>());
-        foreach (var encoding in new[] { Own(name), SplitEncoding.Webp }) { using var expectedPiece = expected.Crop(0, 2350, expected.Width, 2400); using var actualPiece = actual.Crop(0, 2350, actual.Width, 2400); Assert.Equal(ImageCodec.EncodePiece(expectedPiece, encoding, 85), ImageCodec.EncodePiece(actualPiece, encoding, 85)); }
+        NotNull(actual);
+        Equal((expected.Width, expected.Height, expected.Bands, expected.Interpretation), (actual.Width, actual.Height, actual.Bands, actual.Interpretation));
+        Equal(expected.GetFields().Order(), actual.GetFields().Order());
+        Equal(expected.Contains("icc-profile-data") ? (byte[])expected.Get("icc-profile-data") : null, actual.Contains("icc-profile-data") ? (byte[])actual.Get("icc-profile-data") : null);
+        Equal(expected.WriteToMemory<byte>(), actual.WriteToMemory<byte>());
+        foreach (var encoding in new[] { Own(name), SplitEncoding.Webp }) { using var expectedPiece = expected.Crop(0, 2350, expected.Width, 2400); using var actualPiece = actual.Crop(0, 2350, actual.Width, 2400); Equal(ImageCodec.EncodePiece(expectedPiece, encoding, 85), ImageCodec.EncodePiece(actualPiece, encoding, 85)); }
     }
     [Fact] public void A_cut_short_jpeg_fails_inside_the_split_load_as_the_random_access_load_did() {
-        var (extension, bytes) = Fixture("jpeg"); var cut = bytes[..(bytes.Length * 2 / 3)]; Assert.NotNull(ImageCodec.TryShape(cut)); Assert.Throws<VipsException>(() => Reference(cut));
-        Assert.Throws<VipsException>(() => ImageCodec.LoadForSplit(cut)); Assert.Throws<VipsException>(() => TallPageSplitter.Split(cut, extension, Split)); Assert.Null(TallPageSplitter.Preview(cut, 2500));
+        var (extension, bytes) = Fixture("jpeg");
+        var cut = bytes[..(bytes.Length * 2 / 3)];
+        NotNull(ImageCodec.TryShape(cut));
+        Throws<VipsException>(() => Reference(cut));
+        Throws<VipsException>(() => ImageCodec.LoadForSplit(cut));
+        Throws<VipsException>(() => TallPageSplitter.Split(cut, extension, Split));
+        Null(TallPageSplitter.Preview(cut, 2500));
     }
     [Fact] public void The_fixtures_carry_what_they_are_named_for() {
-        using (var cmyk = ImageCodec.Load(Fixture("cmyk").Bytes)) { Assert.Equal(Enums.Interpretation.Cmyk, cmyk.Interpretation); }
-        using (var icc = ImageCodec.Load(Fixture("icc").Bytes)) { Assert.True(icc.Contains("icc-profile-data")); }
-        using (var rotated = ImageCodec.Load(Fixture("rotated").Bytes)) { Assert.Equal(3, rotated.Get("orientation")); }
+        using (var cmyk = ImageCodec.Load(Fixture("cmyk").Bytes)) { Equal(Enums.Interpretation.Cmyk, cmyk.Interpretation); }
+        using (var icc = ImageCodec.Load(Fixture("icc").Bytes)) { True(icc.Contains("icc-profile-data")); }
+        using (var rotated = ImageCodec.Load(Fixture("rotated").Bytes)) { Equal(3, rotated.Get("orientation")); }
         var (extension, bytes) = Fixture("rotated");
-        Assert.Equal(3, TallPageSplitter.Split(bytes, extension, Split with { SplitOnly = true })!.Count);
+        Equal(3, TallPageSplitter.Split(bytes, extension, Split with { SplitOnly = true })!.Count);
     }
 }

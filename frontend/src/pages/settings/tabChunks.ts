@@ -1,5 +1,5 @@
 import { createElement, lazy, useEffect, type ComponentType } from 'react'
-import { realLoad, skipSpeculativeFetch, warmChunk, whenIdle } from '../../lib/routePreload'
+import { realLoad, skipSpeculativeFetch, warmChunk, whenIdle } from '@/lib/routePreload'
 import { SETTINGS_ENTRIES, SETTINGS_ENTRY_ALIASES, SETTINGS_TAB_ALIASES, type SettingsTabKey } from './registry'
 
 type TabSection = ComponentType<{ id: string }>

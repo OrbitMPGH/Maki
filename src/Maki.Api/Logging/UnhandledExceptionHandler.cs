@@ -5,7 +5,7 @@ namespace Maki.Api.Logging;
 public sealed class UnhandledExceptionHandler(ILogger<UnhandledExceptionHandler> logger) : IExceptionHandler {
     public const string Key = "error.server.unexpected";
     public async ValueTask<bool> TryHandleAsync(HttpContext context, Exception exception, CancellationToken ct) {
-        // Redact OPDS path so the token in the URL is never logged.
+
         var path = context.Request.Path.StartsWithSegments(HttpRequestLogPolicy.OpdsPrefix)
             ? HttpRequestLogPolicy.OpdsPrefix
             : context.Request.Path.Value;
@@ -20,7 +20,7 @@ public sealed class UnhandledExceptionHandler(ILogger<UnhandledExceptionHandler>
         return true;
     }
 
-    private static string Message(HttpContext context) {
+    static string Message(HttpContext context) {
         try { return context.RequestServices.GetRequiredService<ILocalizer>().Get(Key); } catch (Exception) { return Key; }
     }
 }

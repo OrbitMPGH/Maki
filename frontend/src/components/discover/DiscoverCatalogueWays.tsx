@@ -1,22 +1,23 @@
+import { Muted } from '@/components/ui/Text'
 import { useMemo, useState, type ReactNode } from 'react'
-import { Button, Group, SimpleGrid, Text } from '@mantine/core'
+import { Button, Group, SimpleGrid } from '@mantine/core'
 import { useIntersection } from '@mantine/hooks'
 import { useNavigate } from 'react-router-dom'
 import type { MessageDescriptor } from '@lingui/core'
 import { msg } from '@lingui/core/macro'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
-import { useDiscoverCount, useDiscoverFeed, type BrowseSort, type RecommendationFilters, type RecommendationItem } from '../../api/hooks'
-import { sectionSource } from '../../api/shortlist'
-import { useLabel } from '../../i18n-context'
-import { IconChevronRight } from '../../lib/icons'
+import { useDiscoverCount, useDiscoverFeed, type BrowseSort, type RecommendationFilters, type RecommendationItem } from '@/api/hooks'
+import { sectionSource } from '@/api/shortlist'
+import { useLabel } from '@/i18n-context'
+import { IconChevronRight } from '@/lib/icons'
 import { RecommendationCard, type OpenItem } from '../ui/DiscoverRail'
 import { TagChip } from '../ui/TagChip'
 import { GENRE_LABELS, normalizeFilters, useCatalogueFilters, useLiveApply } from '../CatalogueFilters'
 import { CatalogueFilterBar, useCatalogueFilterSlots } from '../CatalogueFilterBar'
-import { CATALOGUE_PAGE, useWholeRows } from '../../lib/wholeRows'
+import { CATALOGUE_PAGE, useWholeRows } from '@/lib/wholeRows'
 import { FilterMatchCount, normalizeTerms } from '../CatalogueRules'
 import type { CatalogueSeed } from '../CatalogueBrowser'
-import { smallCoverUrl } from '../../lib/coverSrcSet'
+import { smallCoverUrl } from '@/lib/coverSrcSet'
 import { FadeCover } from './FadeCover'
 
 interface Way {
@@ -86,12 +87,12 @@ export function DiscoverCatalogueWays({ cols, seriesIdFor, onOpen, children }:  
       {!filtered ? (children) : (
         <>
           <Group justify="space-between" mt="md" mb="sm">
-            <Text c="var(--ink-3)" size="sm">{sort === 'rating' ? <Trans>Top rated first</Trans> : <Trans>Most popular first</Trans>}</Text>
-            <Button variant="subtle" size="xs" rightSection={<IconChevronRight size={16} />} onClick={() => navigate('/add', { state: { catalogueSeed: seed } })}>
+            <Muted>{sort === 'rating' ? <Trans>Top rated first</Trans> : <Trans>Most popular first</Trans>}</Muted>
+            <Button variant="subtle" size="xs" rightSection={<IconChevronRight />} onClick={() => navigate('/add', { state: { catalogueSeed: seed } })}>
               <Trans>Show all</Trans>
             </Button>
           </Group>
-          {results.data && results.data.length === 0 ? (<Text c="var(--ink-3)" size="sm" py="lg"><Trans>No matches</Trans></Text>) : (
+          {results.data && results.data.length === 0 ? (<Muted py="lg"><Trans>No matches</Trans></Muted>) : (
             <SimpleGrid cols={cols} spacing="md" className="discover-cat-grid filter-results" data-stale={results.isPlaceholderData || undefined}>
               {shown.map((item) => (
                 <RecommendationCard

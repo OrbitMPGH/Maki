@@ -85,9 +85,9 @@ def licenses_text() -> str:
     return "\n".join(sections)
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--work", required=True, type=Path, help="folder for the upstream downloads")
-    parser.add_argument("--out", required=True, type=Path, help="folder that receives the release files")
-    parser.add_argument("--maki", type=Path, help="Maki's own exported model; left out of the release when absent")
+    parser.add_argument("--work", required=True, type=Path)
+    parser.add_argument("--out", required=True, type=Path)
+    parser.add_argument("--maki", type=Path)
     args = parser.parse_args()
     work: Path = args.work
     out: Path = args.out

@@ -1,9 +1,7 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, waitFor } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
-import { api } from '../../../.storybook/mocks/api'
-import { archivedLibrarySeries, libraryHandlers } from '../../../.storybook/mocks/library'
-import { bodyOf, calledWith, clickRole, noRole, seeText } from '../../../.storybook/storyHelpers'
+import { api } from '@sb/mocks/api'
+import { archivedLibrarySeries, libraryHandlers } from '@sb/mocks/library'
+import { bodyOf, calledWith, clickRole, expect, fn, noRole, seeAll, seeText, wf, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { ArchivedList } from './ArchivedList'
 
 const preview = http.get(api('/series/:id/archive-preview'), ({ params }) =>
@@ -20,9 +18,9 @@ export default meta
 type Story = StoryObj<typeof meta>
 export const Default: Story = {
   play: async ({ canvas }) => {
-    await waitFor(() => expect(canvas.getAllByRole('button', { name: /^Restore / })).toHaveLength(archivedLibrarySeries.length))
+    await wf(() => expect(canvas.getAllByRole('button', { name: /^Restore / })).toHaveLength(archivedLibrarySeries.length))
     await seeText(canvas, 'Removed')
-    await waitFor(() => expect(canvas.getAllByText(/GB on disk/).length).toBeGreaterThan(0))
+    await seeAll(canvas, /GB on disk/)
   },
 }
 export const RestoreFires: Story = {
@@ -38,7 +36,7 @@ export const ReadOnly: Story = {
 export const SelectMode: Story = {
   args: { selectMode: true, selectedIds: new Set([archivedLibrarySeries[0].id]) },
   play: async ({ canvas, canvasElement }) => {
-    await waitFor(() => expect(canvas.getAllByRole('checkbox')).toHaveLength(archivedLibrarySeries.length))
+    await wf(() => expect(canvas.getAllByRole('checkbox')).toHaveLength(archivedLibrarySeries.length))
     await noRole(canvas, 'button', /^Restore /)
     const actions = canvasElement.querySelector<HTMLElement>('.archived-row-actions')!
     await expect(getComputedStyle(actions).visibility).toBe('hidden')

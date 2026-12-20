@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ApiError, trackedFetch } from '../../api/client'
-import { cancelServerEnhance, requestServerEnhance, serverEnhancedUrl, type EnhanceServer, type ServerPageState } from '../../api/reader'
-import { PAGE_ENHANCED, useHubConnected, useHubEvent, type PageEnhancedEvent } from '../../api/signalr'
+import { ApiError, trackedFetch } from '@/api/client'
+import { cancelServerEnhance, requestServerEnhance, serverEnhancedUrl, type EnhanceServer, type ServerPageState } from '@/api/reader'
+import { PAGE_ENHANCED, useHubConnected, useHubEvent, type PageEnhancedEvent } from '@/api/signalr'
 import { serverModelId } from './enhanceMethods'
 import type { EnhanceMethod, ReaderEnhance } from './prefs'
 

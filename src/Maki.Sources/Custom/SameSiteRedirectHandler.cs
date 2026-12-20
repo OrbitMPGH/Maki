@@ -19,8 +19,8 @@ public sealed class SameSiteRedirectHandler : DelegatingHandler {
     public static bool SameSite(string a, string b) {
         var x = CustomHost.Strip(a);
         var y = CustomHost.Strip(b);
-        return string.Equals(x, y, StringComparison.OrdinalIgnoreCase)
-            || x.EndsWith("." + y, StringComparison.OrdinalIgnoreCase)
-            || y.EndsWith("." + x, StringComparison.OrdinalIgnoreCase);
+        return EqI(x, y)
+            || x.EndsWith("." + y, OrdinalIgnoreCase)
+            || y.EndsWith("." + x, OrdinalIgnoreCase);
     }
 }

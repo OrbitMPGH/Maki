@@ -1,9 +1,7 @@
 import { useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom'
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor, within } from 'storybook/test'
-import { bodyOf, clickBtn, noRole, seeRole } from '../../../.storybook/storyHelpers'
-import type { LastPageDto, LastPagesDto } from '../../api/reader'
+import { bodyOf, clickBtn, expect, noRole, seeRole, wf, within, type Meta, type StoryObj } from '@sb/storyHelpers'
+import type { LastPageDto, LastPagesDto } from '@/api/reader'
 import { LastPagesPanel, type SeriesLastPagesState } from './SeriesLastPages'
 
 const slices = (chapterId: number, chapterLabel: string, pages: number[], here?: number): LastPageDto[] => pages.map((page) => ({ chapterId, chapterLabel, page, here: page === here }))
@@ -35,15 +33,15 @@ export const PagedEnlarge: Story = {
     const body = bodyOf(canvasElement)
     const enlarge = await clickBtn(canvas, userEvent, 'Enlarge last pages')
     const dialog = await body.findByRole('dialog', { name: 'Last pages' })
-    await waitFor(() => expect(dialog).toHaveAttribute('data-state', 'open'))
+    await wf(() => expect(dialog).toHaveAttribute('data-state', 'open'))
     const d = within(dialog)
     await expect(d.getByRole('link', { name: 'Open in reader' })).toHaveAttribute('href', '/read/1132')
     await expect(d.getByRole('link', { name: 'Open Ch. 132 at page 8' })).toHaveAttribute('href', '/read/1132?page=8')
     await expect(d.getByRole('img', { name: 'Ch. 132, page 8' })).toHaveAttribute('src', expect.stringContaining('/reader/chapter/1132/page/7'))
     await userEvent.keyboard('{Escape}')
-    await waitFor(() => expect(body.queryByRole('dialog', { name: 'Last pages' })).not.toBeInTheDocument())
+    await wf(() => expect(body.queryByRole('dialog', { name: 'Last pages' })).not.toBeInTheDocument())
     await expect(canvas.queryByTestId('closed')).not.toBeInTheDocument()
-    await waitFor(() => expect(enlarge).toHaveFocus())
+    await wf(() => expect(enlarge).toHaveFocus())
   },
 }
 export const WebtoonEnlarge: Story = {
@@ -54,14 +52,14 @@ export const WebtoonEnlarge: Story = {
     const dialog = await body.findByRole('dialog', { name: 'Last pages' })
     const win = dialog.querySelector('.lpe-win') as HTMLElement
     const here = dialog.querySelector('.lp-here') as HTMLElement
-    await waitFor(() => {
+    await wf(() => {
       expect(win.scrollTop).toBeGreaterThan(0)
       const [wr, hr] = [win.getBoundingClientRect(), here.getBoundingClientRect()]
       expect(hr.top).toBeGreaterThanOrEqual(wr.top)
       expect(hr.bottom).toBeLessThanOrEqual(wr.bottom)
     })
     await userEvent.click(dialog)
-    await waitFor(() => expect(body.queryByRole('dialog', { name: 'Last pages' })).not.toBeInTheDocument())
+    await wf(() => expect(body.queryByRole('dialog', { name: 'Last pages' })).not.toBeInTheDocument())
   },
 }
 export const MatureHidesEnlargeUntilShown: Story = {

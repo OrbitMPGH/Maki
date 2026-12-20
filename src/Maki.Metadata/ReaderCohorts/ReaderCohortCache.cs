@@ -19,7 +19,7 @@ public sealed class ReaderCohortCache(ReaderCohortOptions options, ILogger<Reade
             var loaded = PublishStreamed(temp, key, generation, "reader cohort");
             if (loaded is null) return (false, null);
             Log.LogInformation("Loaded reader cohorts: {Cohorts} cohorts over {Readers} readers, {Series} series, {Rows} cohort rows in {Elapsed:F0}ms",
-                loaded.CohortCount, loaded.TotalReaders, loaded.Count, loaded.EntryCount, (DateTime.UtcNow - started).TotalMilliseconds);
+                loaded.CohortCount, loaded.TotalReaders, loaded.Count, loaded.EntryCount, (UtcNow - started).TotalMilliseconds);
             return (true, loaded);
         } catch (Exception ex) when (ex is SqliteException or ArgumentOutOfRangeException) {
             Log.LogWarning(ex, "Could not read reader cohorts at {Path}", DbPath);
@@ -36,7 +36,7 @@ public sealed class ReaderCohortCache(ReaderCohortOptions options, ILogger<Reade
             if (globalRows.Count == 0) return null;
             var index = ReaderCohortIndexBuilder.Build(globalRows, ReadCohortItems(conn, ct), cohortReaders, ReadInt(conn, "completionP99"), ReadGeneratedAt(conn));
             Log.LogInformation("Loaded reader cohorts: {Cohorts} cohorts over {Readers} readers, {Series} series, {Rows} cohort rows in {Elapsed:F0}ms",
-                index.CohortCount, index.TotalReaders, index.Count, index.EntryCount, (DateTime.UtcNow - started).TotalMilliseconds);
+                index.CohortCount, index.TotalReaders, index.Count, index.EntryCount, (UtcNow - started).TotalMilliseconds);
             return index;
         } catch (Exception ex) when (ex is SqliteException or ArgumentOutOfRangeException) {
             Log.LogWarning(ex, "Could not read reader cohorts at {Path}", DbPath);
@@ -44,7 +44,7 @@ public sealed class ReaderCohortCache(ReaderCohortOptions options, ILogger<Reade
         } finally { PageCache.DropAfterScan(DbPath); }
     }
 
-    private static int[] ReadCohorts(SqliteConnection conn) {
+    static int[] ReadCohorts(SqliteConnection conn) {
         var readers = new List<int>(32);
         using var cmd = conn.CreateCommand();
         cmd.CommandText = "SELECT cohort, readers FROM cohort ORDER BY cohort";
@@ -56,7 +56,7 @@ public sealed class ReaderCohortCache(ReaderCohortOptions options, ILogger<Reade
         return [.. readers];
     }
 
-    private static List<(long Id, int Completions, int Raters, float? Mean)> ReadGlobal(SqliteConnection conn, CancellationToken ct) {
+    static List<(long Id, int Completions, int Raters, float? Mean)> ReadGlobal(SqliteConnection conn, CancellationToken ct) {
         var rows = new List<(long, int, int, float?)>(80_000);
         using var cmd = conn.CreateCommand();
         cmd.CommandText = "SELECT id, completions, raters, mean FROM item_global";
@@ -69,7 +69,7 @@ public sealed class ReaderCohortCache(ReaderCohortOptions options, ILogger<Reade
         return rows;
     }
 
-    private static List<(long Id, int Cohort, int Completions, int Raters, float? Mean)> ReadCohortItems(SqliteConnection conn, CancellationToken ct) {
+    static List<(long Id, int Cohort, int Completions, int Raters, float? Mean)> ReadCohortItems(SqliteConnection conn, CancellationToken ct) {
         var rows = new List<(long, int, int, int, float?)>(200_000);
         using var cmd = conn.CreateCommand();
         cmd.CommandText = "SELECT id, cohort, completions, raters, mean FROM cohort_item";
@@ -82,6 +82,6 @@ public sealed class ReaderCohortCache(ReaderCohortOptions options, ILogger<Reade
         return rows;
     }
 
-    private static int ReadInt(SqliteConnection conn, string key) =>
-        ArtifactInstallerCore.ReadMetaScalar(conn, key) is string raw && int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var v) ? v : 0;
+    static int ReadInt(SqliteConnection conn, string key) =>
+        ArtifactInstallerCore.ReadMetaScalar(conn, key) is string raw && int.TryParse(raw, Integer, Inv, out var v) ? v : 0;
 }

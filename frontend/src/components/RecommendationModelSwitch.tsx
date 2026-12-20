@@ -1,11 +1,12 @@
+import { XsBtn } from '@/components/ui/Text'
 import { useMemo } from 'react'
-import { Button, Group, Progress, Switch, Text } from '@mantine/core'
-import { useDownloadPrebuiltIndex, type RecommendationIndexStatus } from '../api/hooks'
-import { notifications } from '../lib/toast'
+import { Group, Progress, Switch, Text } from '@mantine/core'
+import { useDownloadPrebuiltIndex, type RecommendationIndexStatus } from '@/api/hooks'
+import { notifications } from '@/lib/toast'
 import { Note } from './ui/Note'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { t as now, plural } from '@lingui/core/macro'
-import { formatDate, formatDateTime, formatNumber } from '../format'
+import { formatDate, formatDateTime, formatNumber } from '@/format'
 
 const ON_MODEL = 'base'
 
@@ -74,8 +75,7 @@ export function RecommendationModelSwitch({ status, onSelect, busy, description 
       )}
       <Group justify="space-between">
         <Text size="sm" mt="sm"> {line} </Text>
-        <Button
-          variant="default" size="xs" mt="sm" loading={download.isPending} disabled={!status || running || switching || download.isPending || off}
+        <XsBtn mt="sm" loading={download.isPending} disabled={!status || running || switching || download.isPending || off}
           onClick={() =>
             download.mutate(undefined, {
               onSuccess: (r) =>
@@ -94,7 +94,7 @@ export function RecommendationModelSwitch({ status, onSelect, busy, description 
           }
         >
           {download.isPending ? <Trans>Downloading…</Trans> : <Trans>Check for prebuilt now</Trans>}
-        </Button>
+        </XsBtn>
       </Group>
       {modelSwitchError && !switching && (<Note tone="danger"><Trans>Model switch: {modelSwitchError}</Trans></Note>)}
       {lastError && (<Note tone="danger"><Trans>Last error: {lastError}</Trans></Note>)}

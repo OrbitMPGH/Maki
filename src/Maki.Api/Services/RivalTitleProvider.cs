@@ -1,11 +1,10 @@
 namespace Maki.Api.Services;
 
-// Singleton cache of library titles + MangaBaka relations for ReleaseTitleMatcher.Rivals.
 public class RivalTitleProvider(MangaBakaLocalStore store, TimeProvider time, ILogger<RivalTitleProvider> logger) {
-    private static readonly TimeSpan MaxAge = TimeSpan.FromMinutes(5);
-    private sealed record LibraryEntry(int SeriesId, int? MangaBakaId, IReadOnlyList<string> Titles);
-    private sealed record Snapshot(int Count, int MaxId, DateTimeOffset ReadAt, IReadOnlyList<LibraryEntry> Series);
-    private volatile Snapshot? _library;
+    static readonly TimeSpan MaxAge = Mins(5);
+    record LibraryEntry(int SeriesId, int? MangaBakaId, IReadOnlyList<string> Titles);
+    record Snapshot(int Count, int MaxId, DateTimeOffset ReadAt, IReadOnlyList<LibraryEntry> Series);
+    volatile Snapshot? _library;
     public async Task<IReadOnlyList<string>> ForAsync(MakiDbContext db, Series series, IReadOnlyList<string> ourTitles, CancellationToken ct) {
         var related = await RelatedAsync(series, ct);
         var library = await LibraryAsync(db, ct);
@@ -15,7 +14,7 @@ public class RivalTitleProvider(MangaBakaLocalStore store, TimeProvider time, IL
         return ReleaseTitleMatcher.Rivals(ourTitles, related.Concat(others));
     }
 
-    private async Task<IReadOnlyList<string>> RelatedAsync(Series series, CancellationToken ct) {
+    async Task<IReadOnlyList<string>> RelatedAsync(Series series, CancellationToken ct) {
         if (series.MangaBakaId is not { } id) return [];
         try { return await store.GetRelatedTitlesAsync(id, ct); } catch (Exception ex) when (ex is not OperationCanceledException) {
             logger.LogWarning(ex, "Could not read MangaBaka relations for {MangaBakaId}, judging titles without them", id);
@@ -23,8 +22,7 @@ public class RivalTitleProvider(MangaBakaLocalStore store, TimeProvider time, IL
         }
     }
 
-    // Unfiltered on purpose: titles are compared, never shown.
-    private async Task<Snapshot> LibraryAsync(MakiDbContext db, CancellationToken ct) {
+    async Task<Snapshot> LibraryAsync(MakiDbContext db, CancellationToken ct) {
         var all = db.Series.AsNoTracking().IgnoreQueryFilters();
         var count = await all.CountAsync(ct);
         var maxId = await all.MaxAsync(s => (int?)s.Id, ct) ?? 0;

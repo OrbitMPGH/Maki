@@ -1,16 +1,15 @@
 namespace Maki.Core.Sources;
 
-// TTL-cached catalog + normalized-title search for sources without a server-side search endpoint.
 public sealed class SourceCatalog {
-    private static readonly TimeSpan EmptyTtl = TimeSpan.FromMinutes(1);
-    private static readonly Lock RegistryLock = new();
-    private static readonly List<WeakReference<SourceCatalog>> Instances = [];
-    private sealed record Snapshot(List<SourceSeriesResult> Entries, long FetchedAtTicks);
-    private static readonly Snapshot EmptySnapshot = new([], DateTimeOffset.MinValue.UtcTicks);
-    private readonly TimeSpan _ttl;
-    private readonly SemaphoreSlim _lock = new(1, 1);
-    private volatile Snapshot _snapshot = EmptySnapshot;
-    private readonly TimeProvider _time;
+    static readonly TimeSpan EmptyTtl = Mins(1);
+    static readonly Lock RegistryLock = new();
+    static readonly List<WeakReference<SourceCatalog>> Instances = [];
+    record Snapshot(List<SourceSeriesResult> Entries, long FetchedAtTicks);
+    static readonly Snapshot EmptySnapshot = new([], DateTimeOffset.MinValue.UtcTicks);
+    readonly TimeSpan _ttl;
+    readonly SemaphoreSlim _lock = new(1, 1);
+    volatile Snapshot _snapshot = EmptySnapshot;
+    readonly TimeProvider _time;
     public SourceCatalog(TimeSpan ttl, TimeProvider? time = null) {
         _ttl = ttl;
         _time = time ?? TimeProvider.System;
@@ -65,15 +64,15 @@ public sealed class SourceCatalog {
     }
 
     internal int CachedCount => _snapshot.Entries.Count;
-    private bool IsFresh(Snapshot snapshot) =>
+    bool IsFresh(Snapshot snapshot) =>
         snapshot.FetchedAtTicks != DateTimeOffset.MinValue.UtcTicks &&
         _time.GetUtcNow().UtcTicks - snapshot.FetchedAtTicks < (snapshot.Entries.Count > 0 ? _ttl : EmptyTtl).Ticks;
     internal static int ScoreOf(string query, string candidate) =>
         candidate.Length == 0 ? 0
         : candidate == query ? 3
-        : candidate.StartsWith(query, StringComparison.Ordinal) || query.StartsWith(candidate, StringComparison.Ordinal) ? 2
-        : candidate.Contains(query, StringComparison.Ordinal) || query.Contains(candidate, StringComparison.Ordinal) ? 1
+        : candidate.StartsWith(query, Ordinal) || query.StartsWith(candidate, Ordinal) ? 2
+        : candidate.Contains(query, Ordinal) || query.Contains(candidate, Ordinal) ? 1
         : 0;
     public static string Normalize(string? text) =>
-        text is null ? string.Empty : new string(text.Where(char.IsLetterOrDigit).Select(char.ToLowerInvariant).ToArray());
+        text is null ? "" : new string(text.Where(char.IsLetterOrDigit).Select(char.ToLowerInvariant).ToArray());
 }

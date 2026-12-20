@@ -1,7 +1,5 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor, within } from 'storybook/test'
-import { getJson } from '../../.storybook/mocks/api'
-import { bodyOf, clickBtn, dialogOf, noRole, seeText } from '../../.storybook/storyHelpers'
+import { getJson } from '@sb/mocks/api'
+import { bodyOf, clickBtn, dialogOf, expect, goneRole, noRole, seeText, wf, within, type Meta, type StoryObj } from '@sb/storyHelpers'
 import LanguageAnnouncementModal from './LanguageAnnouncementModal'
 
 const TITLE = 'Maki speaks your language'
@@ -12,7 +10,7 @@ type Story = StoryObj<typeof meta>
 export const Pending: Story = {
   play: async ({ canvasElement }) => {
     const dialog = await bodyOf(canvasElement).findByRole('dialog', { name: TITLE })
-    await waitFor(() => expect(dialog).toBeVisible())
+    await wf(() => expect(dialog).toBeVisible())
     const d = within(dialog)
     await seeText(d, /translated into \d+ languages/)
     await expect(await d.findByLabelText('Language')).toBeVisible()
@@ -21,7 +19,7 @@ export const Pending: Story = {
 export const DoneMarksItSeen: Story = {
   play: async ({ canvasElement, userEvent }) => {
     await clickBtn(await dialogOf(TITLE, canvasElement), userEvent, 'Done')
-    await waitFor(() => expect(bodyOf(canvasElement).queryByRole('dialog', { name: TITLE })).toBeNull())
+    await goneRole(bodyOf(canvasElement), 'dialog', TITLE)
   },
 }
 export const AlreadySeen: Story = {

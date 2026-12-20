@@ -25,54 +25,98 @@ public class SourceChapterListCacheTests {
     }
     private static SourceChapterListCache NewCache(TimeProvider? time = null) => new(time ?? TimeProvider.System, NullLogger<SourceChapterListCache>.Instance);
     [Fact] public async Task Expired_listings_are_dropped_well_below_the_cap() {
-        var clock = new StoppedClock(DateTimeOffset.UtcNow); var source = new CountingSource(); var cache = NewCache(clock); await cache.GetAsync(source, "series-1", "en"); await cache.GetAsync(source, "series-2", "en");
-        Assert.Equal(0, cache.DropExpired()); clock.Now += SourceChapterListCache.Ttl; await cache.GetAsync(source, "series-3", "en"); Assert.Equal(0, cache.DropExpired()); clock.Now += SourceChapterListCache.Ttl;
-        Assert.Equal(1, cache.DropExpired());
+        var clock = new StoppedClock(DateTimeOffset.UtcNow);
+        var source = new CountingSource();
+        var cache = NewCache(clock);
+        await cache.GetAsync(source, "series-1", "en");
+        await cache.GetAsync(source, "series-2", "en");
+        Equal(0, cache.DropExpired());
+        clock.Now += SourceChapterListCache.Ttl;
+        await cache.GetAsync(source, "series-3", "en");
+        Equal(0, cache.DropExpired());
+        clock.Now += SourceChapterListCache.Ttl;
+        Equal(1, cache.DropExpired());
     }
     [Fact] public async Task Repeated_lookups_for_one_series_list_it_once() {
-        var source = new CountingSource(); var cache = NewCache();
+        var source = new CountingSource();
+        var cache = NewCache();
         for (var i = 0; i < 50; i++) { await cache.GetAsync(source, "series-1", "en"); }
-        Assert.Equal(1, source.ListCalls);
+        Equal(1, source.ListCalls);
     }
     [Fact] public async Task Concurrent_lookups_for_one_series_share_a_single_listing() {
         var source = new CountingSource { Held = true };
-        var cache = NewCache(); var calls = Enumerable.Range(0, 25).Select(_ => cache.GetAsync(source, "series-1", "en")).ToList(); source.Hold.SetResult(); var results = await Task.WhenAll(calls); Assert.Equal(1, source.ListCalls);
-        Assert.All(results, r => Assert.Single(r));
+        var cache = NewCache();
+        var calls = Enumerable.Range(0, 25).Select(_ => cache.GetAsync(source, "series-1", "en")).ToList();
+        source.Hold.SetResult();
+        var results = await WhenAll(calls);
+        Equal(1, source.ListCalls);
+        All(results, r => Single(r));
     }
     [Fact] public async Task Different_series_and_language_are_cached_separately() {
-        var source = new CountingSource(); var cache = NewCache(); await cache.GetAsync(source, "series-1", "en"); await cache.GetAsync(source, "series-2", "en"); await cache.GetAsync(source, "series-1", "es");
-        await cache.GetAsync(source, "series-1", null); Assert.Equal(4, source.ListCalls);
+        var source = new CountingSource();
+        var cache = NewCache();
+        await cache.GetAsync(source, "series-1", "en");
+        await cache.GetAsync(source, "series-2", "en");
+        await cache.GetAsync(source, "series-1", "es");
+        await cache.GetAsync(source, "series-1", null);
+        Equal(4, source.ListCalls);
     }
     [Fact] public async Task A_listing_is_re_fetched_once_the_ttl_has_passed() {
-        var clock = new StoppedClock(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero)); var source = new CountingSource(); var cache = NewCache(clock); await cache.GetAsync(source, "series-1", "en");
-        clock.Now = clock.Now.Add(SourceChapterListCache.Ttl - TimeSpan.FromSeconds(1)); await cache.GetAsync(source, "series-1", "en"); Assert.Equal(1, source.ListCalls); clock.Now = clock.Now.AddSeconds(2);
-        await cache.GetAsync(source, "series-1", "en"); Assert.Equal(2, source.ListCalls);
+        var clock = new StoppedClock(UtcOff(2026, 1, 1));
+        var source = new CountingSource();
+        var cache = NewCache(clock);
+        await cache.GetAsync(source, "series-1", "en");
+        clock.Now = clock.Now.Add(SourceChapterListCache.Ttl - Secs(1));
+        await cache.GetAsync(source, "series-1", "en");
+        Equal(1, source.ListCalls);
+        clock.Now = clock.Now.AddSeconds(2);
+        await cache.GetAsync(source, "series-1", "en");
+        Equal(2, source.ListCalls);
     }
     [Fact] public async Task A_failed_listing_is_not_cached() {
         var source = new CountingSource { Throws = new HttpRequestException("boom") };
-        var cache = NewCache(); await Assert.ThrowsAsync<HttpRequestException>(() => cache.GetAsync(source, "series-1", "en")); await Assert.ThrowsAsync<HttpRequestException>(() => cache.GetAsync(source, "series-1", "en"));
-        Assert.Equal(2, source.ListCalls); source.Throws = null; var chapters = await cache.GetAsync(source, "series-1", "en"); Assert.Single(chapters); Assert.Equal(3, source.ListCalls);
+        var cache = NewCache();
+        await ThrowsAsync<HttpRequestException>(() => cache.GetAsync(source, "series-1", "en"));
+        await ThrowsAsync<HttpRequestException>(() => cache.GetAsync(source, "series-1", "en"));
+        Equal(2, source.ListCalls);
+        source.Throws = null;
+        Single(await cache.GetAsync(source, "series-1", "en"));
+        Equal(3, source.ListCalls);
     }
     [Fact] public async Task Callers_queued_behind_a_failing_listing_share_its_failure() {
-        var source = new CountingSource { Held = true, Throws = new RateLimitException("429", TimeSpan.FromSeconds(30)), };
-        var cache = NewCache(); var calls = Enumerable.Range(0, 5).Select(_ => cache.GetAsync(source, "series-1", "en")).ToList(); source.Hold.SetResult();
-        foreach (var call in calls) { await Assert.ThrowsAsync<RateLimitException>(() => call); }
-        Assert.Equal(1, source.ListCalls);
+        var source = new CountingSource { Held = true, Throws = new RateLimitException("429", Secs(30)), };
+        var cache = NewCache();
+        var calls = Enumerable.Range(0, 5).Select(_ => cache.GetAsync(source, "series-1", "en")).ToList();
+        source.Hold.SetResult();
+        foreach (var call in calls) { await ThrowsAsync<RateLimitException>(() => call); }
+        Equal(1, source.ListCalls);
     }
     [Fact] public async Task Callers_queued_behind_a_timed_out_listing_get_a_timeout_not_a_cancellation() {
         var source = new CountingSource { Held = true, Throws = new TaskCanceledException("HttpClient.Timeout", new TimeoutException()), };
-        var cache = NewCache(); var calls = Enumerable.Range(0, 4).Select(_ => cache.GetAsync(source, "series-1", "en")).ToList(); source.Hold.SetResult(); await Assert.ThrowsAsync<TaskCanceledException>(() => calls[0]);
-        foreach (var call in calls.Skip(1)) { await Assert.ThrowsAsync<TimeoutException>(() => call); }
-        Assert.Equal(1, source.ListCalls);
+        var cache = NewCache();
+        var calls = Enumerable.Range(0, 4).Select(_ => cache.GetAsync(source, "series-1", "en")).ToList();
+        source.Hold.SetResult();
+        await ThrowsAsync<TaskCanceledException>(() => calls[0]);
+        foreach (var call in calls.Skip(1)) { await ThrowsAsync<TimeoutException>(() => call); }
+        Equal(1, source.ListCalls);
     }
     [Fact] public async Task A_stored_listing_is_served_without_going_to_the_source() {
-        var source = new CountingSource(); var cache = NewCache();
+        var source = new CountingSource();
+        var cache = NewCache();
         var fresh = new SourceChapter[] { new(source.Name, "series-1", "99", "99", 99m, null, null, "en", null) };
-        cache.Store(source, "series-1", "en", fresh); var served = await cache.GetAsync(source, "series-1", "en"); Assert.Equal(0, source.ListCalls); Assert.Equal("99", Assert.Single(served).SourceChapterId);
+        cache.Store(source, "series-1", "en", fresh);
+        var served = await cache.GetAsync(source, "series-1", "en");
+        Equal(0, source.ListCalls);
+        Equal("99", Single(served).SourceChapterId);
     }
     [Fact] public async Task Store_replaces_an_already_cached_listing() {
-        var source = new CountingSource(); var cache = NewCache(); await cache.GetAsync(source, "series-1", "en"); cache.Store(source, "series-1", "en", [new(source.Name, "series-1", "99", "99", 99m, null, null, "en", null)]);
-        var served = await cache.GetAsync(source, "series-1", "en"); Assert.Equal(1, source.ListCalls); Assert.Equal("99", Assert.Single(served).SourceChapterId);
+        var source = new CountingSource();
+        var cache = NewCache();
+        await cache.GetAsync(source, "series-1", "en");
+        cache.Store(source, "series-1", "en", [new(source.Name, "series-1", "99", "99", 99m, null, null, "en", null)]);
+        var served = await cache.GetAsync(source, "series-1", "en");
+        Equal(1, source.ListCalls);
+        Equal("99", Single(served).SourceChapterId);
     }
     private sealed class GroupSource : IScanlationGroupSource {
         public string Name => "groups";
@@ -89,30 +133,49 @@ public class SourceChapterListCacheTests {
         public Task<ChapterPages> GetPagesAsync(SourceChapter chapter, CancellationToken ct = default) => throw new NotSupportedException();
     }
     [Fact] public async Task A_group_source_is_listed_once_and_each_read_picks_under_its_own_lists() {
-        var source = new GroupSource(); var cache = NewCache(); var plain = await cache.GetAsync(source, "s", null); var preferred = await cache.GetAsync(source, "s", null, ScanlationGroupPreference.Of(["Beta"], []));
+        var source = new GroupSource();
+        var cache = NewCache();
+        var plain = await cache.GetAsync(source, "s", null);
+        var preferred = await cache.GetAsync(source, "s", null, ScanlationGroupPreference.Of(["Beta"], []));
         var kept = await cache.GetAsync(source, "s", null, null, new HashSet<string> { "b" });
-        Assert.Equal("a", Assert.Single(plain).SourceChapterId); Assert.Equal("b", Assert.Single(preferred).SourceChapterId); Assert.Equal("b", Assert.Single(kept).SourceChapterId);
-        Assert.Equal("a", Assert.Single(cache.TryGetFresh(source, "s", null)!).SourceChapterId); Assert.Equal((1, 0), (source.UploadCalls, source.ChapterCalls));
-        Assert.Same(preferred, await cache.GetAsync(source, "s", null, ScanlationGroupPreference.Of(["beta"], [])));
+        Equal("a", Single(plain).SourceChapterId);
+        Equal("b", Single(preferred).SourceChapterId);
+        Equal("b", Single(kept).SourceChapterId);
+        Equal("a", Single(cache.TryGetFresh(source, "s", null)!).SourceChapterId);
+        Equal((1, 0), (source.UploadCalls, source.ChapterCalls));
+        Same(preferred, await cache.GetAsync(source, "s", null, ScanlationGroupPreference.Of(["beta"], [])));
     }
     [Fact] public async Task Two_lists_that_would_once_have_shared_a_key_get_their_own_pick() {
-        var source = new GroupSource(); var cache = NewCache(); cache.Store(source, "s", null, [GroupSource.Upload("x", "A|B", 1), GroupSource.Upload("y", "A", 2), GroupSource.Upload("z", "C", 3)]);
-        var oneName = await cache.GetAsync(source, "s", null, ScanlationGroupPreference.Of([], ["A|B"])); var twoNames = await cache.GetAsync(source, "s", null, ScanlationGroupPreference.Of([], ["A", "B"]));
-        Assert.Equal("y", Assert.Single(oneName).SourceChapterId); Assert.Equal("x", Assert.Single(twoNames).SourceChapterId);
+        var source = new GroupSource();
+        var cache = NewCache();
+        cache.Store(source, "s", null, [GroupSource.Upload("x", "A|B", 1), GroupSource.Upload("y", "A", 2), GroupSource.Upload("z", "C", 3)]);
+        var oneName = await cache.GetAsync(source, "s", null, ScanlationGroupPreference.Of([], ["A|B"]));
+        var twoNames = await cache.GetAsync(source, "s", null, ScanlationGroupPreference.Of([], ["A", "B"]));
+        Equal("y", Single(oneName).SourceChapterId);
+        Equal("x", Single(twoNames).SourceChapterId);
     }
     [Fact] public async Task A_fetch_that_began_before_a_store_does_not_replace_it() {
         var source = new CountingSource { Held = true };
-        var cache = NewCache(); var fetching = cache.GetAsync(source, "series-1", "en"); await WaitUntilAsync(() => Volatile.Read(ref source.ListCalls) == 1);
-        cache.Store(source, "series-1", "en", [new(source.Name, "series-1", "99", "99", 99m, null, null, "en", null)]); source.Hold.SetResult(); Assert.Equal("99", Assert.Single(await fetching).SourceChapterId);
-        Assert.Equal("99", Assert.Single(cache.TryGetFresh(source, "series-1", "en")!).SourceChapterId);
+        var cache = NewCache();
+        var fetching = cache.GetAsync(source, "series-1", "en");
+        await WaitUntilAsync(() => Volatile.Read(ref source.ListCalls) == 1);
+        cache.Store(source, "series-1", "en", [new(source.Name, "series-1", "99", "99", 99m, null, null, "en", null)]);
+        source.Hold.SetResult();
+        Equal("99", Single(await fetching).SourceChapterId);
+        Equal("99", Single(cache.TryGetFresh(source, "series-1", "en")!).SourceChapterId);
     }
     [Fact] public async Task A_new_listing_drops_the_picks_made_from_the_old_one() {
-        var source = new GroupSource(); var cache = NewCache(); var groups = ScanlationGroupPreference.Of(["Beta"], []); var before = await cache.GetAsync(source, "s", null, groups);
-        cache.Store(source, "s", null, [GroupSource.Upload("n", "Alpha", 1), GroupSource.Upload("m", "Beta", 2)]); var after = await cache.GetAsync(source, "s", null, groups); Assert.Equal("b", Assert.Single(before).SourceChapterId);
-        Assert.Equal("m", Assert.Single(after).SourceChapterId);
+        var source = new GroupSource();
+        var cache = NewCache();
+        var groups = ScanlationGroupPreference.Of(["Beta"], []);
+        var before = await cache.GetAsync(source, "s", null, groups);
+        cache.Store(source, "s", null, [GroupSource.Upload("n", "Alpha", 1), GroupSource.Upload("m", "Beta", 2)]);
+        var after = await cache.GetAsync(source, "s", null, groups);
+        Equal("b", Single(before).SourceChapterId);
+        Equal("m", Single(after).SourceChapterId);
     }
     private static async Task WaitUntilAsync(Func<bool> done) {
         for (var i = 0; i < 200 && !done(); i++) { await Task.Delay(10); }
-        Assert.True(done());
+        True(done());
     }
 }

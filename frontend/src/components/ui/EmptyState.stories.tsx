@@ -1,6 +1,5 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor } from 'storybook/test'
-import { IconArrowLeft, IconPlus } from '../../lib/icons'
+import { expect, roleAttr, type Meta, type StoryObj } from '@sb/storyHelpers'
+import { IconArrowLeft, IconPlus } from '@/lib/icons'
 import { EmptyState } from './EmptyState'
 
 const meta = { component: EmptyState, tags: ['ai-generated'] } satisfies Meta<typeof EmptyState>
@@ -20,14 +19,14 @@ export const WithMood: Story = {
 export const EmptyLibrary: Story = {
   args: {
     art: 'shelf', headingOrder: 1, title: 'Your library is empty', description: 'Add a series to start tracking new chapters.', actionLabel: 'Add series',
-    actionTo: '/add', actionIcon: <IconPlus size={16} />, secondaryActionLabel: 'Import a folder', secondaryActionTo: '/import',
+    actionTo: '/add', actionIcon: <IconPlus />, secondaryActionLabel: 'Import a folder', secondaryActionTo: '/import',
   },
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole('heading', { level: 1, name: /library is empty/i })).toBeVisible()
-    await waitFor(() => expect(canvas.getByRole('link', { name: /add series/i })).toHaveAttribute('href', '/add'))
-    await waitFor(() => expect(canvas.getByRole('link', { name: /import a folder/i })).toHaveAttribute('href', '/import'))
+    await roleAttr(canvas, 'link', /add series/i, 'href', '/add')
+    await roleAttr(canvas, 'link', /import a folder/i, 'href', '/import')
   },
 }
 export const NotFound: Story = {
-  args: { art: 'missing', headingOrder: 1, code: '/series/4040', title: 'Page not found', actionLabel: 'Go to start page', actionTo: '/', actionIcon: <IconArrowLeft size={16} /> },
+  args: { art: 'missing', headingOrder: 1, code: '/series/4040', title: 'Page not found', actionLabel: 'Go to start page', actionTo: '/', actionIcon: <IconArrowLeft /> },
 }

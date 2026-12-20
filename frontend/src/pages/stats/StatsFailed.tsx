@@ -1,7 +1,7 @@
 import { useLingui } from '@lingui/react/macro'
-import { isOfflineUnavailable } from '../../api/client'
-import { EmptyState } from '../../components/ui/EmptyState'
-import { ListError, type ListQuery } from '../../components/ui/ListState'
+import { isOfflineUnavailable } from '@/api/client'
+import { EmptyState } from '@/components/ui/EmptyState'
+import { ListError, type ListQuery } from '@/components/ui/ListState'
 
 export function StatsFailed({ title, query, inCard }: { title: string; query: ListQuery; inCard?: boolean }) {
   const { t } = useLingui()

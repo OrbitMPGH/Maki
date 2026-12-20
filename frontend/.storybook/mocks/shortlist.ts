@@ -1,6 +1,6 @@
 import { http, HttpResponse, type HttpHandler } from 'msw'
-import type { RecommendationItem } from '../../src/api/hooks'
-import type { RemovedShortlistEntry, ShortlistEntry, ShortlistIdsResponse, ShortlistList } from '../../src/api/shortlist'
+import type { RecommendationItem } from '@/api/hooks'
+import type { RemovedShortlistEntry, ShortlistEntry, ShortlistIdsResponse, ShortlistList } from '@/api/shortlist'
 import { api, daysAgo, emptyApi, getRoutes, okRoutes } from './api'
 import { catalogueItem } from './discover/fixtures'
 

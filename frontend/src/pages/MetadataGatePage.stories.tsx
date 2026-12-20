@@ -1,11 +1,9 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, waitFor, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
-import type { DumpProgress, MetadataSettings } from '../api/hooks'
-import { api, getHang, getJson, getRoutes } from '../../.storybook/mocks/api'
-import { continueReading } from '../../.storybook/mocks/home'
-import { downloadingDump, idleDump } from '../../.storybook/mocks/shell/wizard'
-import { calledTimes, clickBtn, noRole, noText, seeRole, seeRoles, seeText } from '../../.storybook/storyHelpers'
+import type { DumpProgress, MetadataSettings } from '@/api/hooks'
+import { api, getHang, getJson, getRoutes } from '@sb/mocks/api'
+import { continueReading } from '@sb/mocks/home'
+import { downloadingDump, idleDump } from '@sb/mocks/shell/wizard'
+import { calledTimes, clickBtn, expect, fn, goneRole, noRole, noText, roleCount, seeRole, seeRoles, seeText, within, type Meta, type StoryObj } from '@sb/storyHelpers'
 import MetadataGatePage from './MetadataGatePage'
 
 const missing: MetadataSettings = { dumpPresent: false, dumpSizeBytes: null, dumpRefreshedAt: null, dumpDownloadFailed: false }
@@ -51,11 +49,11 @@ export const ReaderCanPickUpReading = readerStory(async ({ canvas }) => {
   const list = within(await canvas.findByRole('region', { name: 'Continue reading' }))
   const first = continueReading[0]
   await expect(await list.findByRole('link', { name: new RegExp(first.seriesTitle) })).toHaveAttribute('href', `/read/${first.chapterId}`)
-  await waitFor(() => expect(list.getAllByRole('link')).toHaveLength(6))
+  await roleCount(list, 'link', undefined, 6)
 })
 export const NothingToResume = readerStory(async ({ canvas }) => {
   await seeText(canvas, /The server is downloading it now/)
-  await waitFor(() => expect(canvas.queryByRole('region', { name: 'Continue reading' })).toBeNull())
+  await goneRole(canvas, 'region', 'Continue reading')
 }, getJson('/home/reading', { continueReading: [] }))
 export const ReadingListLoading = readerStory(async ({ canvas }) => {
   const list = await canvas.findByRole('region', { name: 'Continue reading' })

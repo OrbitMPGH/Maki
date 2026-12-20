@@ -1,5 +1,5 @@
 import { apiPut } from './client'
-import { useApiQuery, useOptimisticMutation } from './queryHelpers'
+import { useOptimisticMutation, qEn } from './queryHelpers'
 import type { CatalogueCredit, DiscoverFeedRequest } from './hooks'
 
 export interface FollowedCreators { creators?: CatalogueCredit[] | null }
@@ -7,8 +7,7 @@ export const FOLLOWED_CREATORS_KEY = ['discover-following']
 export const FOLLOWING_RAIL_KEY = 'following'
 export const FOLLOWING_RAIL_SIZE = 40
 export const FOLLOWING_RAIL_MONTHS = 12
-export const useFollowedCreators = (enabled = true) =>
-  useApiQuery<FollowedCreators>(FOLLOWED_CREATORS_KEY, '/recommendations/discover/following', { enabled, staleTime: 60 * 60 * 1000 })
+export const useFollowedCreators = qEn<FollowedCreators>(FOLLOWED_CREATORS_KEY, '/recommendations/discover/following', {  staleTime: 60 * 60 * 1000 })
 export const useSaveFollowedCreators = () =>
   useOptimisticMutation(
     (creators: CatalogueCredit[]) => apiPut<FollowedCreators>('/recommendations/discover/following', { creators }),

@@ -16,27 +16,30 @@ public class MalReviewParsingTests {
         var html = Page("Positive opinion") + Page("Mixed opinion").Replace("tag recommended", "tag mixed-feelings") + Page("Negative opinion").Replace("tag recommended", "tag not-recommended");
         using var handler = new MainPageHandler(html);
         using var http = new HttpClient(handler) { BaseAddress = new Uri("https://myanimelist.net/") };
-        var client = new MalReviewClient(new ReviewHttpClientFactory(http), NullLogger<MalReviewClient>.Instance); var reviews = await client.GetReviewsAsync(2); Assert.NotNull(reviews);
-        Assert.Equal(new[] { "Positive opinion", "Mixed opinion", "Negative opinion" }, reviews.Select(r => r.Text));
-        Assert.Equal(new[] { "discover.review.recommended", "discover.review.mixedFeelings", "discover.review.notRecommended", }, reviews.Select(r => r.Tags.Single()));
+        var client = new MalReviewClient(new ReviewHttpClientFactory(http), NullLogger<MalReviewClient>.Instance);
+        var reviews = await client.GetReviewsAsync(2);
+        NotNull(reviews);
+        Equal(new[] { "Positive opinion", "Mixed opinion", "Negative opinion" }, reviews.Select(r => r.Text));
+        Equal(new[] { "discover.review.recommended", "discover.review.mixedFeelings", "discover.review.notRecommended", }, reviews.Select(r => r.Tags.Single()));
     }
     [Fact] public void Skips_reviews_marked_as_spoilers_without_filtering_prose() {
-        var html = Page("Safe review mentioning a spoiler warning.") + Page("Hidden review").Replace("tag recommended", "tag spoiler") + Page("Another safe review"); var reviews = MalReviewClient.ParseReviews(html);
-        Assert.Equal(["Safe review mentioning a spoiler warning.", "Another safe review"], reviews.Select(r => r.Text));
+        var html = Page("Safe review mentioning a spoiler warning.") + Page("Hidden review").Replace("tag recommended", "tag spoiler") + Page("Another safe review");
+        var reviews = MalReviewClient.ParseReviews(html);
+        Equal(["Safe review mentioning a spoiler warning.", "Another safe review"], reviews.Select(r => r.Text));
     }
     private sealed class ReviewHttpClientFactory(HttpClient client) : IHttpClientFactory { public HttpClient CreateClient(string name) => client; }
     private sealed class MainPageHandler(string html) : HttpMessageHandler {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) {
-            Assert.Equal("https://myanimelist.net/manga/2/_", request.RequestUri?.AbsoluteUri);
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(html) });
+            Equal("https://myanimelist.net/manga/2/_", request.RequestUri?.AbsoluteUri);
+            return FromResult(new HttpResponseMessage(OK) { Content = new StringContent(html) });
         }
     }
-    [Fact] public void Single_line_break_stays_a_single_line_break() { var text = TextOf("Story - 9<br />\nArt - 8<br />\nOverall - 9"); Assert.Equal("Story - 9\nArt - 8\nOverall - 9", text); }
-    [Fact] public void Runs_of_blank_lines_collapse_to_one() { var text = TextOf("Top.<br />\n<br />\n<br />\n<br />\nBottom."); Assert.Equal("Top.\n\nBottom.", text); }
-    [Fact] public void Read_more_seam_rejoins_the_sentence_it_cut() { const string body = "But by\n                  <span class=\"js-visible\" style=\"margin-left: -4px;\">...</span>\n" + "          <span class=\"js-hidden\" style=\"display: none;\">then the rhythm had changed."; Assert.Equal("But by then the rhythm had changed.", TextOf(body)); }
+    [Fact] public void Single_line_break_stays_a_single_line_break() { var text = TextOf("Story - 9<br />\nArt - 8<br />\nOverall - 9"); Equal("Story - 9\nArt - 8\nOverall - 9", text); }
+    [Fact] public void Runs_of_blank_lines_collapse_to_one() { var text = TextOf("Top.<br />\n<br />\n<br />\n<br />\nBottom."); Equal("Top.\n\nBottom.", text); }
+    [Fact] public void Read_more_seam_rejoins_the_sentence_it_cut() { const string body = "But by\n                  <span class=\"js-visible\" style=\"margin-left: -4px;\">...</span>\n" + "          <span class=\"js-hidden\" style=\"display: none;\">then the rhythm had changed."; Equal("But by then the rhythm had changed.", TextOf(body)); }
     [Fact]
-    public void Read_more_seam_at_a_paragraph_boundary_keeps_the_blank_line() { const string body = "End of one.<br />\n<br />\n                  <span class=\"js-visible\" style=\"margin-left: -4px;\">...</span>\n" + "          <span class=\"js-hidden\" style=\"display: none;\">Start of two."; Assert.Equal("End of one.\n\nStart of two.", TextOf(body)); }
-    [Fact] public void Markup_indentation_never_reaches_the_text() { var text = TextOf("\n                Story - 9.38<br />\n<br />\nIt is good.\n            "); Assert.Equal("Story - 9.38\n\nIt is good.", text); }
-    [Fact] public void Double_encoded_entities_decode_all_the_way() { Assert.Equal("I said \"hello\" & left.", TextOf("I said &amp;quot;hello&amp;quot; &amp;amp; left.")); }
-    [Fact] public void Single_encoded_entities_are_not_decoded_twice() { Assert.Equal("it's a 5 < 6 case", TextOf("it&#039;s a 5 &lt; 6 case")); }
+    public void Read_more_seam_at_a_paragraph_boundary_keeps_the_blank_line() { const string body = "End of one.<br />\n<br />\n                  <span class=\"js-visible\" style=\"margin-left: -4px;\">...</span>\n" + "          <span class=\"js-hidden\" style=\"display: none;\">Start of two."; Equal("End of one.\n\nStart of two.", TextOf(body)); }
+    [Fact] public void Markup_indentation_never_reaches_the_text() { var text = TextOf("\n                Story - 9.38<br />\n<br />\nIt is good.\n            "); Equal("Story - 9.38\n\nIt is good.", text); }
+    [Fact] public void Double_encoded_entities_decode_all_the_way() { Equal("I said \"hello\" & left.", TextOf("I said &amp;quot;hello&amp;quot; &amp;amp; left.")); }
+    [Fact] public void Single_encoded_entities_are_not_decoded_twice() { Equal("it's a 5 < 6 case", TextOf("it&#039;s a 5 &lt; 6 case")); }
 }

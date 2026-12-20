@@ -1,3 +1,4 @@
+import { Hint } from '@/components/ui/Text'
 import { SimpleGrid, Text, UnstyledButton } from '@mantine/core'
 
 export interface SelectCardOption<T extends string> { value: T; title: string; subtitle: string }
@@ -19,7 +20,7 @@ export function SelectCards<T extends string>({ options, value, onChange, disabl
             data-active={active || undefined} data-included={inRange || undefined}
           >
             <Text size="sm" fw={active ? 700 : 600}> {o.title} </Text>
-            <Text size="xs" c="var(--ink-3)" mt={2}> {o.subtitle} </Text>
+            <Hint mt={2}> {o.subtitle} </Hint>
           </UnstyledButton>
         )
       })}

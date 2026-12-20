@@ -1,6 +1,6 @@
 import { Fragment, type FocusEvent, type ReactNode } from 'react'
-import { matchTag, type GlossaryMatch, type GlossaryOptions } from '../../lib/glossary/match'
-import type { GlossaryEntry } from '../../lib/glossary/terms'
+import { matchTag, type GlossaryMatch, type GlossaryOptions } from '@/lib/glossary/match'
+import type { GlossaryEntry } from '@/lib/glossary/terms'
 
 export function underline(text: string, matches: readonly GlossaryMatch[], wrap: (word: string, m: GlossaryMatch) => ReactNode) {
   if (matches.length === 0) return text

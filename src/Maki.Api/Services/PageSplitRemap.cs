@@ -26,7 +26,7 @@ public static class PageSplitRemap {
                 .Select(b => new { b.Id, b.UserId, b.PageIndex })
                 .ToListAsync(ct);
             var landed = new HashSet<(int UserId, int Page)>();
-            var drop = new List<int>();
+            List<int> drop = [];
             var moves = new List<(int Id, int Page)>();
             foreach (var row in bookmarks) {
                 var page = slice.Move(row.PageIndex, 0).Page;
@@ -47,7 +47,7 @@ public static class PageSplitRemap {
         return moved;
     }
 
-    private static async Task<int> MoveBookmarksAsync(MakiDbContext db, List<int> drop, List<(int Id, int Page)> moves, CancellationToken ct) {
+    static async Task<int> MoveBookmarksAsync(MakiDbContext db, List<int> drop, List<(int Id, int Page)> moves, CancellationToken ct) {
         var changed = 0;
         if (drop.Count > 0)
             changed += await db.ReaderBookmarks.IgnoreQueryFilters().Where(b => drop.Contains(b.Id)).ExecuteDeleteAsync(ct);
@@ -61,7 +61,7 @@ public static class PageSplitRemap {
     }
 
     internal readonly struct Slice(PageSplitMap map, int start, int count, bool undo) {
-        private int NewStart => undo ? map.OldIndex(start) : map.NewStart(start);
+        int NewStart => undo ? map.OldIndex(start) : map.NewStart(start);
         public int NewCount => undo
             ? map.OldIndex(start + count - 1) + 1 - map.OldIndex(start)
             : map.NewStart(start + count) - map.NewStart(start);

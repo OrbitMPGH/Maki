@@ -1,14 +1,14 @@
 namespace Maki.Sources.WeebCentral;
 
 public partial class WeebCentralSource(IHtmlFetcher htmlFetcher) : ISource {
-    private readonly IHtmlFetcher _fetcher = htmlFetcher.For("weebcentral");
+    readonly IHtmlFetcher _fetcher = htmlFetcher.For("weebcentral");
     public string Name => "weebcentral";
     public string DisplayName => "Weeb Central";
     public string BaseUrl => "https://weebcentral.com";
     public SourceCapabilities Capabilities => SourceCapabilities.NeedsFlareSolverr;
     public SourceContent Content => SourceContent.Manga | SourceContent.Manhwa;
     public IReadOnlyList<string> CoverHosts => ["temp.compsci88.com"];
-    private async Task<IDocument> GetDocumentAsync(string path, CancellationToken ct) =>
+    async Task<IDocument> GetDocumentAsync(string path, CancellationToken ct) =>
         await SourceHelp.ParseHtmlAsync(await _fetcher.GetContentHtmlAsync($"{BaseUrl}/{path}", ct), ct);
     [GeneratedRegex(@"\s(\d+(?:\.\d+)?)\s*$")]
     private static partial Regex TrailingNumberRegex();
@@ -17,7 +17,7 @@ public partial class WeebCentralSource(IHtmlFetcher htmlFetcher) : ISource {
         if (parsed.Number is not null || parsed.Volume is not null) return parsed;
         var trailing = TrailingNumberRegex().Match(label);
         return trailing.Success
-            ? new ParsedChapter(decimal.Parse(trailing.Groups[1].Value, CultureInfo.InvariantCulture), null, false)
+            ? new ParsedChapter(decimal.Parse(trailing.Groups[1].Value, Inv), null, false)
             : parsed;
     }
 
@@ -25,25 +25,25 @@ public partial class WeebCentralSource(IHtmlFetcher htmlFetcher) : ISource {
         var doc = await GetDocumentAsync(
             $"search/data?limit=32&offset=0&text={Uri.EscapeDataString(title)}" +
             "&sort=Best%20Match&order=Ascending&official=Any&display_mode=Full%20Display", ct);
-        var covers = new Dictionary<string, string>();
+        Dictionary<string, string> covers = [];
         foreach (var link in doc.QuerySelectorAll("a[href*='/series/']")) {
             var seriesId = AfterMarker(link.GetAttribute("href")!, "/series/");
             if (link.QuerySelector("img")?.GetAttribute("src") is { } cover) covers.TryAdd(seriesId, cover);
         }
-        var results = new List<SourceSeriesResult>();
-        var seen = new HashSet<string>();
+        List<SourceSeriesResult> results = [];
+        HashSet<string> seen = [];
         foreach (var link in doc.QuerySelectorAll("a.link[href*='/series/'], a.link-hover[href*='/series/']")) {
             var href = link.GetAttribute("href")!;
             var seriesId = AfterMarker(href, "/series/");
-            var name = SourceHelp.Text(link);
+            var name = link.Text();
             if (name is null || !seen.Add(seriesId)) continue;
             results.Add(new SourceSeriesResult(seriesId, name, href, covers.GetValueOrDefault(seriesId)));
         }
         return results;
     }
 
-    private static string AfterMarker(string href, string marker) =>
-        href[(href.IndexOf(marker, StringComparison.Ordinal) + marker.Length)..];
+    static string AfterMarker(string href, string marker) =>
+        href[(href.IndexOf(marker, Ordinal) + marker.Length)..];
     public string? ResolveSeriesIdFromUrl(Uri url) => SourceUrl.PathTail(url, BaseUrl, "/series/");
     public async Task<SourceSeriesDetail> GetSeriesAsync(string sourceSeriesId, CancellationToken ct = default) {
         var doc = await GetDocumentAsync($"series/{sourceSeriesId}", ct);
@@ -55,20 +55,20 @@ public partial class WeebCentralSource(IHtmlFetcher htmlFetcher) : ISource {
     public async Task<IReadOnlyDictionary<string, string>?> GetExternalIdsAsync(string sourceSeriesId, CancellationToken ct = default) {
         var doc = await GetDocumentAsync($"series/{sourceSeriesId}", ct);
         var links = doc.QuerySelectorAll("a[href]").Select(a => a.GetAttribute("href"))
-            .Where(href => href is not null && href.StartsWith("http", StringComparison.OrdinalIgnoreCase));
+            .Where(href => href is not null && href.StartsWith("http", OrdinalIgnoreCase));
         return SourceExternalIds.FromUrls(links);
     }
 
     public async Task<IReadOnlyList<SourceChapter>> ListChaptersAsync(string sourceSeriesId, string? languageFilter = null, CancellationToken ct = default) {
         var doc = await GetDocumentAsync($"series/{sourceSeriesId.Split('/')[0]}/full-chapter-list", ct);
-        var chapters = new List<SourceChapter>();
+        List<SourceChapter> chapters = [];
         foreach (var link in doc.QuerySelectorAll("a[href*='/chapters/']")) {
             var href = link.GetAttribute("href")!;
             var chapterId = AfterMarker(href, "/chapters/");
             var label = link.QuerySelector("span.grow > span")?.TextContent.Trim() ?? link.TextContent.Trim();
             var parsed = ParseLabel(label);
             DateTime? releaseDate = link.QuerySelector("time")?.GetAttribute("datetime") is { } time
-                && DateTime.TryParse(time, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var dt)
+                && DateTime.TryParse(time, Inv, AssumeUniversal | AdjustToUniversal, out var dt)
                 ? dt : null;
             chapters.Add(
                 new SourceChapter(Name, sourceSeriesId, chapterId, label, parsed.Number, parsed.Volume, parsed.Number is null ? label : null, Language: "en", releaseDate, href));
@@ -79,7 +79,7 @@ public partial class WeebCentralSource(IHtmlFetcher htmlFetcher) : ISource {
     public async Task<ChapterPages> GetPagesAsync(SourceChapter chapter, CancellationToken ct = default) {
         var doc = await GetDocumentAsync($"chapters/{chapter.SourceChapterId}/images?is_prev=False&current_page=1&reading_style=long_strip", ct);
         var urls = doc.QuerySelectorAll("img").Select(img => img.GetAttribute("src"))
-            .Where(src => !string.IsNullOrEmpty(src) && src!.StartsWith("http", StringComparison.Ordinal))
+            .Where(src => !Empty(src) && src!.StartsWith("http", Ordinal))
             .Select(src => src!)
             .ToList();
         if (urls.Count == 0)

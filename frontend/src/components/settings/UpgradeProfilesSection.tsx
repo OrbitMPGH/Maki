@@ -1,9 +1,11 @@
+import { onChk, onVal } from '@/lib/events'
+import { Muted, Hint, SubtleIcon } from '@/components/ui/Text'
 import { useState } from 'react'
 import { SettingsGroupTitle } from './SettingsGroupTitle'
-import { ActionIcon, Button, Collapse, Group, MultiSelect, NumberInput, Select, Stack, Switch, Text, TextInput, Textarea } from '@mantine/core'
-import { okToast } from '../../lib/toast'
+import { ActionIcon, Button, Collapse, Group, MultiSelect, NumberInput, Select, Stack, Switch, TextInput, Textarea } from '@mantine/core'
+import { okToast } from '@/lib/toast'
 import { SettingsNumberInput } from './SettingsNumberInput'
-import { IconArrowDown, IconArrowUp, IconLink, IconLinkOff, IconPlus, IconTrash } from '../../lib/icons'
+import { IconArrowDown, IconArrowUp, IconLink, IconLinkOff, IconPlus, IconTrash } from '@/lib/icons'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { msg, t as now } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
@@ -16,15 +18,15 @@ import {
   useUpdateQualityFormat, useUpdateUpgradeProfile, useUpgradeProfiles, useUpgradeSettings, type FormatConditionDto,
   type FormatConditionType, type FormatScoreDto, type ProfileTierDto, type QualityFormatDto, type QualityFormatInput, type QualityTierName,
   type UpgradeProfileDto, type UpgradeProfileInput,
-} from '../../api/upgrades'
-import { useSources } from '../../api/hooks'
+} from '@/api/upgrades'
+import { useSources } from '@/api/hooks'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
-import { SettingsSection } from '../../pages/settings/SettingsSection'
+import { SettingsSection } from '@/pages/settings/SettingsSection'
 import { SettingsHelp } from './SettingsHelp'
 import { useReportUnsaved } from './SaveButton'
-import { useLabel } from '../../i18n-context'
-import { announce } from '../../lib/announce'
-import { useReorderFocus } from '../../lib/reorder'
+import { useLabel } from '@/i18n-context'
+import { announce } from '@/lib/announce'
+import { useReorderFocus } from '@/lib/reorder'
 import { Tooltip } from '../ui/Tooltip'
 
 /** Highest priority first, matches `UpgradeProfileDefaults.DefaultOrder` on the server. */
@@ -81,7 +83,7 @@ export function UpgradeProfilesSection() {
   return (
     <SettingsSection
       id="profiles" title={<Trans>Quality profiles</Trans>} description={ <Trans>Pin one to a series from its Quality profile menu.</Trans>}
-      actions={ <Button size="xs" variant="light" leftSection={<IconPlus size={16} />} onClick={() => setCreating((open) => !open)}><Trans>New profile</Trans></Button>}
+      actions={ <Button size="xs" variant="light" leftSection={<IconPlus />} onClick={() => setCreating((open) => !open)}><Trans>New profile</Trans></Button>}
       panelProps={{ p: 0 }}
     >
       <Collapse expanded={creating} keepMounted={false}>
@@ -205,18 +207,18 @@ function ProfileEditor({ initial, formats, submitLabel, busy, onSubmit, onCancel
       <tr key={row.tier}>
         <td>
           <Group gap={2} wrap="nowrap">
-            <ActionIcon
-              size="sm" variant="subtle" color="var(--neutral)"
+            <SubtleIcon
+              size="sm"
               {...moveButton(`${row.tier}:up`, index === 0, () => moveTierBy(index, -1, tierLabel))} aria-label={t`Move ${tierLabel} up`}
             >
-              <IconArrowUp size={16} />
-            </ActionIcon>
-            <ActionIcon
-              size="sm" variant="subtle" color="var(--neutral)"
+              <IconArrowUp />
+            </SubtleIcon>
+            <SubtleIcon
+              size="sm"
               {...moveButton(`${row.tier}:down`, index === tiers.length - 1, () => moveTierBy(index, 1, tierLabel))} aria-label={t`Move ${tierLabel} down`}
             >
-              <IconArrowDown size={16} />
-            </ActionIcon>
+              <IconArrowDown />
+            </SubtleIcon>
           </Group>
         </td>
         <td data-hi>{tierLabel}</td>
@@ -228,7 +230,7 @@ function ProfileEditor({ initial, formats, submitLabel, busy, onSubmit, onCancel
                 size="sm" variant={row.grouped ? 'light' : 'subtle'} color={row.grouped ? undefined : 'var(--neutral)'} onClick={() => toggleGrouped(index)}
                 aria-label={row.grouped ? t`Split from the tier above` : t`Group with the tier above`} aria-pressed={row.grouped}
               >
-                {row.grouped ? <IconLink size={16} /> : <IconLinkOff size={16} />}
+                {row.grouped ? <IconLink /> : <IconLinkOff />}
               </ActionIcon>
             </Tooltip>
           )}
@@ -239,8 +241,8 @@ function ProfileEditor({ initial, formats, submitLabel, busy, onSubmit, onCancel
   }
   return (
     <Stack gap="md">
-      <TextInput label={t`Name`} value={name} maxLength={60} onChange={(e) => setName(e.currentTarget.value)} />
-      <Textarea label={t`Description`} value={description} maxLength={300} autosize minRows={2} onChange={(e) => setDescription(e.currentTarget.value)} />
+      <TextInput label={t`Name`} value={name} maxLength={60} onChange={onVal(setName)} />
+      <Textarea label={t`Description`} value={description} maxLength={300} autosize minRows={2} onChange={onVal(setDescription)} />
       <div>
         <SettingsGroupTitle mb={4}><Trans>Tier order</Trans></SettingsGroupTitle>
         <SettingsHelp mb="xs"><Trans>Highest priority first. Grouped tiers rank the same.</Trans></SettingsHelp>
@@ -261,7 +263,7 @@ function ProfileEditor({ initial, formats, submitLabel, busy, onSubmit, onCancel
         data={cutoffData}
         w={260}
       />
-      <Switch label={t`Let the daily scan upgrade this profile's series`} checked={upgradesEnabled} onChange={(e) => setUpgradesEnabled(e.currentTarget.checked)} />
+      <Switch label={t`Let the daily scan upgrade this profile's series`} checked={upgradesEnabled} onChange={onChk(setUpgradesEnabled)} />
       <Group grow align="flex-start">
         <SettingsNumberInput label={t`Minimum score gain`} description={t`Within the same tier.`} min={0} value={minScoreDelta} onChange={setMinScoreDelta} />
         <NumberInput
@@ -283,11 +285,11 @@ function ProfileEditor({ initial, formats, submitLabel, busy, onSubmit, onCancel
           <SettingsNumberInput label={t`Compression weight`} min={0} max={50} value={compressionWeight} onChange={setCompressionWeight} />
         </Group>
       </div>
-      <Switch label={t`Allow replacing unknown-tier files`} checked={allowReplacingUnknown} onChange={(e) => setAllowReplacingUnknown(e.currentTarget.checked)} />
+      <Switch label={t`Allow replacing unknown-tier files`} checked={allowReplacingUnknown} onChange={onChk(setAllowReplacingUnknown)} />
       <div>
         <SettingsGroupTitle mb={4}><Trans>Format scores</Trans></SettingsGroupTitle>
         <SettingsHelp mb="xs"><Trans>0 means the format isn't scored.</Trans></SettingsHelp>
-        {formats.length === 0 ? (<Text size="sm" c="var(--ink-3)"><Trans>No quality formats yet.</Trans></Text>) : (
+        {formats.length === 0 ? (<Muted><Trans>No quality formats yet.</Trans></Muted>) : (
           <div className="hair-table-wrap">
             <table className="hair-table">
               <thead><tr><th><Trans>Format</Trans></th><th data-end><Trans>Score</Trans></th></tr></thead>
@@ -311,10 +313,10 @@ function ProfileEditor({ initial, formats, submitLabel, busy, onSubmit, onCancel
       <div className="settings-row-foot">
         {onDelete ? (
           <Group gap="xs" wrap="nowrap">
-            <Button size="xs" variant="subtle" color="var(--danger)" leftSection={<IconTrash size={16} />} loading={deleting} disabled={Boolean(deleteBlocker)} onClick={onDelete}>
+            <Button size="xs" variant="subtle" color="var(--danger)" leftSection={<IconTrash />} loading={deleting} disabled={Boolean(deleteBlocker)} onClick={onDelete}>
               <Trans>Delete profile</Trans>
             </Button>
-            {deleteBlocker && (<Text size="xs" c="var(--ink-3)">{deleteBlocker}</Text>)}
+            {deleteBlocker && (<Hint>{deleteBlocker}</Hint>)}
           </Group>
         ) : (<span />)}
         <Group gap="xs">
@@ -336,7 +338,7 @@ export function QualityFormatsSection() {
   return (
     <SettingsSection
       id="formats" title={<Trans>Quality formats</Trans>} description={ <Trans>Scores are set inside each profile.</Trans>}
-      actions={ <Button size="xs" variant="light" leftSection={<IconPlus size={16} />} onClick={() => setCreating((open) => !open)}><Trans>New format</Trans></Button>}
+      actions={ <Button size="xs" variant="light" leftSection={<IconPlus />} onClick={() => setCreating((open) => !open)}><Trans>New format</Trans></Button>}
       panelProps={{ p: 0 }}
     >
       <Collapse expanded={creating} keepMounted={false}>
@@ -417,7 +419,7 @@ function FormatEditor({ initial, submitLabel, busy, onSubmit, onCancel, onDelete
   const addCondition = () => setConditions((current) => [...current, { type: 'minWidth', value: '', required: true, negate: false }])
   return (
     <Stack gap="md">
-      <TextInput label={t`Name`} value={name} maxLength={60} onChange={(e) => setName(e.currentTarget.value)} />
+      <TextInput label={t`Name`} value={name} maxLength={60} onChange={onVal(setName)} />
       <div>
         <SettingsGroupTitle mb={4}><Trans>Conditions</Trans></SettingsGroupTitle>
         <Stack gap="xs">
@@ -468,17 +470,17 @@ function FormatEditor({ initial, submitLabel, busy, onSubmit, onCancel, onDelete
                 <Switch label={t`Required`} checked={condition.required} onChange={(e) => updateCondition(index, { required: e.currentTarget.checked })} />
                 <Switch label={t`Negate`} checked={condition.negate} onChange={(e) => updateCondition(index, { negate: e.currentTarget.checked })} />
                 <ActionIcon variant="subtle" color="var(--danger)" onClick={() => removeCondition(index)} disabled={conditions.length <= 1} aria-label={t`Remove condition`}>
-                  <IconTrash size={16} />
+                  <IconTrash />
                 </ActionIcon>
               </Group>
             </div>
           ))}
         </Stack>
-        <Button size="xs" variant="subtle" mt="xs" leftSection={<IconPlus size={16} />} onClick={addCondition}><Trans>Add condition</Trans></Button>
+        <Button size="xs" variant="subtle" mt="xs" leftSection={<IconPlus />} onClick={addCondition}><Trans>Add condition</Trans></Button>
       </div>
       <div className="settings-row-foot">
         {onDelete ? (
-          <Button size="xs" variant="subtle" color="var(--danger)" leftSection={<IconTrash size={16} />} loading={deleting} onClick={onDelete}><Trans>Delete format</Trans></Button>
+          <Button size="xs" variant="subtle" color="var(--danger)" leftSection={<IconTrash />} loading={deleting} onClick={onDelete}><Trans>Delete format</Trans></Button>
         ) : (<span />)}
         <Group gap="xs">
           <Button size="xs" variant="subtle" color="var(--neutral)" onClick={onCancel}><Trans>Cancel</Trans></Button>

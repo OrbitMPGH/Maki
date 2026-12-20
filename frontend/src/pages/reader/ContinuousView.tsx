@@ -1,13 +1,14 @@
-import '../../styles/reader.css'
+import { Muted } from '@/components/ui/Text'
+import '@/styles/reader.css'
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Button, Stack, Text } from '@mantine/core'
+import { Button, Stack } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { enhanceBudget } from '../../lib/enhance/budget'
+import { enhanceBudget } from '@/lib/enhance/budget'
 import type { EnhanceFallback, EnhanceMethod, ReaderEnhance, ReaderFit } from './prefs'
 import EnhancedPage from './EnhancedPage'
 import NextChapterHint from './NextChapterHint'
 import { useLinger } from './useLinger'
-import { scrollBehavior } from '../../lib/scrollBehavior'
+import { scrollBehavior } from '@/lib/scrollBehavior'
 import type { PageEnhance, StretchedReport } from './enhanceRuntime'
 import { pageImageUrl, useViewEnhance } from './viewShared'
 import { FULL_REGION } from './pageShape'
@@ -188,7 +189,7 @@ const StripPage = memo(function StripPage({
       )}
       {failed && (
         <Stack align="center" gap="xs" py="xl">
-          <Text c="var(--ink-3)" size="sm"><Trans>This page failed to load.</Trans></Text>
+          <Muted><Trans>This page failed to load.</Trans></Muted>
           <Button variant="light" size="xs" onClick={retry}><Trans>Try again</Trans></Button>
         </Stack>
       )}

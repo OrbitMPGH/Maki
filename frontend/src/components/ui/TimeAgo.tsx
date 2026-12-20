@@ -1,5 +1,5 @@
 import { VisuallyHidden } from '@mantine/core'
-import { formatDateTime, formatRecentDate } from '../../format'
+import { formatDateTime, formatRecentDate } from '@/format'
 import { shortStamp } from './time'
 
 export function TimeAgo({ value, className, tip }: { value: string | null | undefined; className?: string; tip?: string }) {

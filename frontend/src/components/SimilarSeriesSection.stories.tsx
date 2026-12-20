@@ -1,11 +1,9 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect } from 'storybook/test'
 import { delay, http, HttpResponse } from 'msw'
-import { api, getFail, getJson } from '../../.storybook/mocks/api'
-import { similarItems } from '../../.storybook/mocks/series/fixtures'
-import { seriesMsw } from '../../.storybook/mocks/series'
-import { uiSettings } from '../../.storybook/mocks/shared'
-import { noRole, noText, rolePlay, seeRole } from '../../.storybook/storyHelpers'
+import { api, getFail, getJson } from '@sb/mocks/api'
+import { similarItems } from '@sb/mocks/series/fixtures'
+import { seriesMsw } from '@sb/mocks/series'
+import { uiSettings } from '@sb/mocks/shared'
+import { mswStory, expect, noRole, noText, rolePlay, seeRole, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { SimilarSeriesSection } from './SimilarSeriesSection'
 
 const noHeading: Story['play'] = async ({ canvas }) => { await noRole(canvas, 'heading', 'More like this') }
@@ -33,4 +31,4 @@ export const WaitsForRelated: Story = {
 }
 export const NothingSimilar: Story = { parameters: { msw: seriesMsw(getJson('/series/:id/similar', [])) }, play: noHeading }
 export const HiddenInSettings: Story = { parameters: { msw: seriesMsw(getJson('/settings/ui', { ...uiSettings, seriesSections: { related: true, similar: false } })) }, play: noHeading }
-export const RequestFails: Story = { parameters: { msw: seriesMsw(getFail('/series/:id/similar', 500)) } }
+export const RequestFails = mswStory(seriesMsw(getFail('/series/:id/similar', 500)))

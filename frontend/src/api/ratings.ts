@@ -7,8 +7,8 @@ import { apiPut } from './client'
 import { optimistic } from './optimistic'
 import { useApiMutation, useApiQuery, useOptimisticMutation } from './queryHelpers'
 import type { SeriesDto } from './types'
-import { formatRating, type RatingCategory, type RatingPrecision } from '../lib/rating'
-import { ratingWordFor } from '../lib/ratingWords'
+import { formatRating, type RatingCategory, type RatingPrecision } from '@/lib/rating'
+import { ratingWordFor } from '@/lib/ratingWords'
 
 export interface RatingSettings { precision: RatingPrecision; categories: RatingCategory[] }
 export const MAX_ENABLED_CATEGORIES = 8
@@ -30,7 +30,7 @@ export const useSaveRatingSettings = () =>
     (settings: RatingSettings) => apiPut<RatingSettings>('/settings/ratings', settings),
     RATING_SETTINGS_KEY,
     (settings) => settings,
-    { seededBySave: true, setQuery: RATING_SETTINGS_KEY, invalidate: [['series']] },
+    { seededBySave: true, setQuery: RATING_SETTINGS_KEY, invalidate: 'series' },
   )
 
 export function useRatingFormat(enabled = true) {

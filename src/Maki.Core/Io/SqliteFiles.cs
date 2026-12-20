@@ -1,9 +1,9 @@
 namespace Maki.Core.Io;
 
 public static class SqliteFiles {
-    // SQLite unix VFS UNIX_SHM_DMS attach-lock byte.
-    private const long AttachLockOffset = 128;
-    // Call only before this process opens any database in directory: closing the probe handle drops our POSIX locks.
+
+    const long AttachLockOffset = 128;
+
     public static IReadOnlyList<string> DeleteStaleSharedMemory(string directory) =>
         Directory.Exists(directory)
             ? [.. Directory.EnumerateFiles(directory, "*-shm").Where(TryDeleteStaleSharedMemory)]
@@ -29,7 +29,6 @@ public static class SqliteFiles {
         } catch (FileNotFoundException) { return true; } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
     }
 
-    // Sets file length up front so virtiofs assigns the final inode before SQLite opens it.
     public static void CreateIfMissing(string databasePath) {
         if (File.Exists(databasePath)) return;
         using var handle = File.OpenHandle(databasePath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.ReadWrite);

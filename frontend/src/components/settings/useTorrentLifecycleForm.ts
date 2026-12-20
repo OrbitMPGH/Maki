@@ -1,7 +1,7 @@
 import { useReducer, useState } from 'react'
-import { useSliceSync } from '../../pages/settings/sharedRecord'
+import { useSliceSync } from '@/pages/settings/sharedRecord'
 import type { SaveGroup } from '../ConnectionSettingsCard'
-import { useSaveTorrentLifecycle, useTorrentLifecycle } from '../../api/torrentLifecycle'
+import { useSaveTorrentLifecycle, useTorrentLifecycle } from '@/api/torrentLifecycle'
 
 export type NumberDraft = number | string
 export interface TorrentLifecycleForm {

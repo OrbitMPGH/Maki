@@ -5,7 +5,7 @@ public static class CustomSourceTester {
     public record Report(bool Passed, IReadOnlyList<Step> Steps);
     public static async Task<Report> RunAsync(CustomSource source, CancellationToken ct) {
         var definition = source.Definition;
-        var steps = new List<Step>();
+        List<Step> steps = [];
         var seriesId = source.ResolveSeriesIdFromUrl(new Uri(definition.Sample.SeriesUrl));
         if (!definition.HasSearch) steps.Add(new Step("search", "skipped"));
         else
@@ -27,8 +27,7 @@ public static class CustomSourceTester {
         steps.Add(await RunStep("chapters", ct, async () => {
             listed = await source.ListEntriesAsync(seriesId, ct);
             var chapters = SourceChapterList.Normalize(listed.Select(e => e.Chapter));
-            // Downloads rebuild a chapter's URL from its ids alone, so the template must give back
-            // exactly the link the row carried.
+
             var mismatched = listed
                 .Where(e => e.ItemHref is not null && e.Chapter.Url is not null && !CustomSourceService.SameUrl(e.ItemHref, e.Chapter.Url))
                 .Select(e => new { link = e.ItemHref, built = e.Chapter.Url })
@@ -37,7 +36,7 @@ public static class CustomSourceTester {
             var detail = new {
                 count = chapters.Count, unnumbered = chapters.Count(c => c.Number is null),
                 locked = chapters.Count(c => c.Locked),
-                groups = chapters.Select(c => c.Group).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase).Take(10).ToList(),
+                groups = chapters.Select(c => c.Group).OfType<string>().Distinct(OrdIgnoreCase).Take(10).ToList(),
                 first = chapters.Take(5).Select(Summary).ToList(),
                 last = chapters.Count > 5 ? chapters.TakeLast(5).Select(Summary).ToList() : [], mismatched};
             return mismatched.Count > 0 ? ("error.customSource.test.urlTemplateMismatch", detail) : (null, detail);
@@ -77,9 +76,9 @@ public static class CustomSourceTester {
         return new Report(steps.All(s => s.Status != "failed"), steps);
     }
 
-    private static object Summary(SourceChapter c) =>
+    static object Summary(SourceChapter c) =>
         new { c.SourceChapterId, c.NumberRaw, c.Number, c.Volume, c.Title, c.ReleaseDate, c.Url, c.Group, c.Locked };
-    private static async Task<Step> RunStep(string name, CancellationToken ct, Func<Task<(string? ErrorKey, object? Detail)>> run) {
+    static async Task<Step> RunStep(string name, CancellationToken ct, Func<Task<(string? ErrorKey, object? Detail)>> run) {
         try {
             var (errorKey, detail) = await run();
             return new Step(name, errorKey is null ? "ok" : "failed", errorKey, Detail: detail);

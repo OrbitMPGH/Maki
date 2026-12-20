@@ -1,26 +1,25 @@
 namespace Maki.Api.Services.Upscaling;
 
-// Streams colour pages into libjxl in 2048-row DC strips (+Border overlap) using native chunks.
 internal sealed class StreamedJpegXlPage : OnnxPageUpscaler.IStitchTarget, IJpegXlRows, IDisposable {
     internal const int StripRows = 2048;
     internal const int Border = 8;
     internal const int Ahead = 2;
-    private readonly object _lock = new();
-    private readonly int _width, _height, _scale, _rowBytes;
-    private readonly IntPtr[] _chunks;
-    private readonly bool[] _freed;
-    private readonly int[] _lent;
-    private readonly UpscaleColourRows _colour;
-    private readonly HeavyEncodeCoordinator _encode;
-    private readonly Func<int> _threads;
-    private readonly CancellationTokenSource _stop = new();
-    private readonly UpscaleColourRows.OutputRow _ownRow;
-    private readonly Dictionary<IntPtr, IntPtr> _copies = [];
-    private int[] _tileRowTops = [], _remaining = [];
-    private int _nextTileRow, _stitched, _coloured, _requested, _chunksHeld, _encodeThreads;
-    private bool _deferred, _disposed;
-    private Exception? _failure;
-    private Task<UpscaledImage>? _encoded;
+    readonly object _lock = new();
+    readonly int _width, _height, _scale, _rowBytes;
+    readonly IntPtr[] _chunks;
+    readonly bool[] _freed;
+    readonly int[] _lent;
+    readonly UpscaleColourRows _colour;
+    readonly HeavyEncodeCoordinator _encode;
+    readonly Func<int> _threads;
+    readonly CancellationTokenSource _stop = new();
+    readonly UpscaleColourRows.OutputRow _ownRow;
+    readonly Dictionary<IntPtr, IntPtr> _copies = [];
+    int[] _tileRowTops = [], _remaining = [];
+    int _nextTileRow, _stitched, _coloured, _requested, _chunksHeld, _encodeThreads;
+    bool _deferred, _disposed;
+    Exception? _failure;
+    Task<UpscaledImage>? _encoded;
     public StreamedJpegXlPage(UpscaleSource source, int scale, SemaphoreSlim encoderSlot, Func<int> threads,
         Func<int, CancellationToken, Task<IDisposable>> holdGate, SemaphoreSlim? heavyEncodeGate = null,
         HeavyEncodeTracker? heavyTracker = null) {
@@ -52,7 +51,7 @@ internal sealed class StreamedJpegXlPage : OnnxPageUpscaler.IStitchTarget, IJpeg
         var disposeUnused = false;
         lock (_lock)
             if (_encodeThreads == 0 && !_encode.EndedLocked) {
-                _encodeThreads = Math.Max(1, encodeThreads);
+                _encodeThreads = Max(1, encodeThreads);
                 _encode.UseHeavyGateLocked(useHeavyGate);
                 if ((heavyLease is not null || markTilesDone) && !_encode.TilesDoneLocked(heavyLease))
                     disposeUnused = heavyLease is not null;
@@ -63,14 +62,14 @@ internal sealed class StreamedJpegXlPage : OnnxPageUpscaler.IStitchTarget, IJpeg
 
     internal void TransferHeavyGate(IDisposable? lease) => _encode.TransferHeavyGate(lease);
     internal int EncodeThreads { get { lock (_lock) return _encodeThreads; } }
-    private int WaitForEngine() {
+    int WaitForEngine() {
         bool preColour;
         lock (_lock) {
             while (_encodeThreads == 0 && !_deferred) { ThrowIfFailed(); Monitor.Wait(_lock); }
             ThrowIfFailed();
             preColour = _deferred && _encodeThreads == 0;
         }
-        if (preColour) ColourTo(Math.Min(StripRows + Border, _height), preColour: true);
+        if (preColour) ColourTo(Min(StripRows + Border, _height), preColour: true);
         lock (_lock) {
             while (_encodeThreads == 0) { ThrowIfFailed(); Monitor.Wait(_lock); }
             return _encodeThreads;
@@ -114,10 +113,10 @@ internal sealed class StreamedJpegXlPage : OnnxPageUpscaler.IStitchTarget, IJpeg
     public void Stopped() => Fail(new OperationCanceledException("The page's tiles stopped."));
     public Span<byte> Row(int y) => RowIn(y / StripRows, y);
     public IntPtr Acquire(int top, int count, out int stride) {
-        var chunk = Math.Min(_chunks.Length - 1, (top + Border) / StripRows);
+        var chunk = Min(_chunks.Length - 1, (top + Border) / StripRows);
         lock (_lock) {
             ThrowIfFailed();
-            _requested = Math.Max(_requested, chunk);
+            _requested = Max(_requested, chunk);
             Monitor.PulseAll(_lock);
         }
         _encode.ReleaseGate();
@@ -170,14 +169,14 @@ internal sealed class StreamedJpegXlPage : OnnxPageUpscaler.IStitchTarget, IJpeg
         }
     }
 
-    private void ColourTo(int end, bool preColour = false) {
+    void ColourTo(int end, bool preColour = false) {
         var needed = _colour.RowsNeededFor(end);
         lock (_lock) {
             while (_stitched < needed && _failure is null) Monitor.Wait(_lock);
             ThrowIfFailed();
         }
         var threads = _threads();
-        if (preColour) threads = Math.Clamp(threads / 2, 1, 8);
+        if (preColour) threads = Clamp(threads / 2, 1, 8);
         _colour.AddGuide(needed, _ownRow, threads);
         _colour.Colour(_coloured, end, _ownRow, threads);
         for (var y = _coloured; y < end; y++) {
@@ -189,9 +188,9 @@ internal sealed class StreamedJpegXlPage : OnnxPageUpscaler.IStitchTarget, IJpeg
         if (_coloured >= _height) _colour.Dispose();
     }
 
-    private unsafe Span<byte> RowIn(int chunk, int y) =>
+    unsafe Span<byte> RowIn(int chunk, int y) =>
         new((void*)(Chunk(chunk) + (y - ChunkTop(chunk)) * _rowBytes), _rowBytes);
-    private IntPtr Chunk(int chunk) {
+    IntPtr Chunk(int chunk) {
         var memory = Volatile.Read(ref _chunks[chunk]);
         if (memory != IntPtr.Zero) return memory;
         lock (_lock) {
@@ -202,13 +201,13 @@ internal sealed class StreamedJpegXlPage : OnnxPageUpscaler.IStitchTarget, IJpeg
                 throw new InvalidOperationException($"Rows of strip {chunk} were asked for after it was encoded.");
             if (_chunks[chunk] == IntPtr.Zero) {
                 Volatile.Write(ref _chunks[chunk], Marshal.AllocHGlobal(ChunkBytes(chunk)));
-                MostChunksHeld = Math.Max(MostChunksHeld, ++_chunksHeld);
+                MostChunksHeld = Max(MostChunksHeld, ++_chunksHeld);
             }
             return _chunks[chunk];
         }
     }
 
-    private void FreeChunk(int chunk) {
+    void FreeChunk(int chunk) {
         if (_chunks[chunk] != IntPtr.Zero) {
             Marshal.FreeHGlobal(_chunks[chunk]);
             Volatile.Write(ref _chunks[chunk], IntPtr.Zero);
@@ -217,7 +216,7 @@ internal sealed class StreamedJpegXlPage : OnnxPageUpscaler.IStitchTarget, IJpeg
         _freed[chunk] = true;
     }
 
-    private unsafe IntPtr Copy(int top, int count) {
+    unsafe IntPtr Copy(int top, int count) {
         var copy = Marshal.AllocHGlobal(count * _rowBytes);
         try {
             for (var y = top; y < top + count; y++)
@@ -227,10 +226,10 @@ internal sealed class StreamedJpegXlPage : OnnxPageUpscaler.IStitchTarget, IJpeg
         return copy;
     }
 
-    private int ChunkTop(int chunk) => Math.Max(0, chunk * StripRows - Border);
-    private int ChunkEnd(int chunk) => Math.Min(_height, (chunk + 1) * StripRows + Border);
-    private int ChunkBytes(int chunk) => (ChunkEnd(chunk) - ChunkTop(chunk)) * _rowBytes;
-    private void ThrowIfFailed() {
+    int ChunkTop(int chunk) => Max(0, chunk * StripRows - Border);
+    int ChunkEnd(int chunk) => Min(_height, (chunk + 1) * StripRows + Border);
+    int ChunkBytes(int chunk) => (ChunkEnd(chunk) - ChunkTop(chunk)) * _rowBytes;
+    void ThrowIfFailed() {
         if (_failure is not null)
             throw _failure as OperationCanceledException ?? new OperationCanceledException("The page's tiles did not finish.", _failure);
     }

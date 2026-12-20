@@ -1,14 +1,16 @@
+import { onChk, onVal } from '@/lib/events'
+import { SubtleIcon } from '@/components/ui/Text'
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { ActionIcon, Button, Checkbox, Skeleton, UnstyledButton } from '@mantine/core'
 import { useDebouncedValue } from '@mantine/hooks'
 import { SearchInput } from './ui/SearchInput'
 import { DrillPanes } from './ui/DrillPanes'
-import { IconArrowLeft, IconChevronRight, IconFolder, IconListTree, IconX } from '../lib/icons'
-import { useRecommendationTags, type CatalogueTerm } from '../api/hooks'
-import { buildTagTree, PATH_SEPARATOR, rankTagMatches, tagKey, type TagNode } from '../lib/tagTree'
+import { IconArrowLeft, IconChevronRight, IconFolder, IconListTree, IconX } from '@/lib/icons'
+import { useRecommendationTags, type CatalogueTerm } from '@/api/hooks'
+import { buildTagTree, PATH_SEPARATOR, rankTagMatches, tagKey, type TagNode } from '@/lib/tagTree'
 import { useGenreOptions } from './CatalogueFilters'
-import { formatNumber } from '../format'
+import { formatNumber } from '@/format'
 import { ModalFooter } from './ui/ModalShell'
 import { MODAL_SIZE } from './ui/modalSizes'
 import { FormModal } from './FormModal'
@@ -181,7 +183,7 @@ export function TagBrowserModal({ opened, onClose, kinds, tone, value, onChange 
       <div className="tag-browser" data-tone={tone}>
         <SearchInput
           data-autofocus placeholder={withGenres ? t`Search genres, tags or groups like Character Traits` : t`Search tags or groups like Character Traits`}
-          value={search} onChange={(e) => setSearch(e.currentTarget.value)}
+          value={search} onChange={onVal(setSearch)}
           onKeyDown={(e) => {
             if (e.key !== 'Enter' || !needle || e.nativeEvent.isComposing) return
             e.preventDefault()
@@ -191,10 +193,10 @@ export function TagBrowserModal({ opened, onClose, kinds, tone, value, onChange 
           }}
           onClear={() => setSearch('')}
         />
-        <Checkbox size="xs" label={t`Include subtags when adding`} checked={withSubtags} onChange={(e) => setWithSubtags(e.currentTarget.checked)} />
+        <Checkbox size="xs" label={t`Include subtags when adding`} checked={withSubtags} onChange={onChk(setWithSubtags)} />
         <div className="tag-browser-trail">
           <ActionIcon ref={backRef} variant="subtle" color="var(--ink-2)" disabled={trail.length === 0 || searching} aria-label={t`Back`} onClick={back} className="tag-browser-back">
-            {trail.length === 0 || searching ? <IconListTree size={16} /> : <IconArrowLeft size={16} />}
+            {trail.length === 0 || searching ? <IconListTree /> : <IconArrowLeft />}
           </ActionIcon>
           <nav className="tag-browser-crumbs" aria-label={t`Path`}>
             {searching ? (<span className="tag-browser-crumb" aria-current="page"><Plural value={results.length} one="# match" other="# matches" /></span>) : (
@@ -251,11 +253,11 @@ function GroupTile({ row, inside, onOpen }: { row: Row; inside: number; onOpen: 
   const openKey = row.id === `genre:${GENRES_KEY}` ? GENRES_KEY : row.id
   return (
     <UnstyledButton className="tag-browser-tile" data-open-key={openKey} onClick={onOpen} aria-label={t`Open ${label}`}>
-      <IconFolder size={16} className="tag-browser-folder" aria-hidden />
+      <IconFolder className="tag-browser-folder" aria-hidden />
       <span className="tag-browser-tile-name">{row.label}</span>
       {inside > 0 && (<span className="tag-browser-inside"><Plural value={inside} one="# picked" other="# picked" /></span>)}
       <span className="tag-browser-tile-count"><Plural value={row.children} one="# tag" other="# tags" /></span>
-      <IconChevronRight size={16} className="tag-browser-tile-chevron" aria-hidden />
+      <IconChevronRight className="tag-browser-tile-chevron" aria-hidden />
     </UnstyledButton>
   )
 }
@@ -275,7 +277,7 @@ function BrowseRow({ row, tone, self, showPath, revealed, picked, inside, onTogg
           size="sm" color={tone === 'include' ? 'var(--ok)' : 'var(--danger-fill)'}
           iconColor={tone === 'include' ? 'var(--ok-on)' : undefined} checked={picked} onChange={onToggle} aria-label={toggleLabel}
         />
-      ) : (<IconFolder size={16} className="tag-browser-folder tag-browser-spacer" aria-hidden />)}
+      ) : (<IconFolder className="tag-browser-folder tag-browser-spacer" aria-hidden />)}
       <UnstyledButton className="tag-browser-name" onClick={row.addable ? onToggle : onOpen}>
         <span className="tag-browser-label">
           <span className="tag-browser-label-name" data-group={!row.addable || undefined}> {label} </span>
@@ -285,11 +287,11 @@ function BrowseRow({ row, tone, self, showPath, revealed, picked, inside, onTogg
         {inside > 0 && (<span className="tag-browser-inside"><Plural value={inside} one="# picked" other="# picked" /></span>)}
         {row.count != null && <span className="tag-browser-count">{formatNumber(row.count)}</span>}
       </UnstyledButton>
-      {onShowInTree ? (<ActionIcon variant="subtle" color="var(--neutral)" onClick={onShowInTree} aria-label={t`Show ${label} in the tree`}><IconListTree size={16} /></ActionIcon>) : canOpen ? (
+      {onShowInTree ? (<SubtleIcon onClick={onShowInTree} aria-label={t`Show ${label} in the tree`}><IconListTree /></SubtleIcon>) : canOpen ? (
         <UnstyledButton className="tag-browser-open" data-open-key={row.id} onClick={onOpen} aria-label={t`Open ${label}`}>
           <span className="tag-browser-open-count">{formatNumber(row.children)}</span>
           <span className="tag-browser-open-word"><Plural value={row.children} one="subtag" other="subtags" /></span>
-          <IconChevronRight size={16} aria-hidden />
+          <IconChevronRight aria-hidden />
         </UnstyledButton>
       ) : (<span className="tag-browser-open-slot" aria-hidden />)}
     </div>

@@ -1,13 +1,14 @@
+import { Muted, Hint } from '@/components/ui/Text'
 import { Badge, Group, Progress, SimpleGrid, Stack, Text } from '@mantine/core'
-import { IconBook, IconBooks, IconLock } from '../../lib/icons'
+import { IconBook, IconBooks, IconLock } from '@/lib/icons'
 import { AchievementBadge, tierColor } from './AchievementBadge'
-import { Panel } from '../../components/ui/Panel'
-import { PanelTitle } from '../../components/ui/PanelTitle'
+import { Panel } from '@/components/ui/Panel'
+import { PanelTitle } from '@/components/ui/PanelTitle'
 import { Trans, useLingui } from '@lingui/react/macro'
-import type { Achievement } from '../../api/hooks'
-import { useAuth } from '../../auth/AuthProvider'
-import { formatNumber, formatReadingTime } from '../../format'
-import { Tooltip } from '../../components/ui/Tooltip'
+import type { Achievement } from '@/api/hooks'
+import { useAuth } from '@/auth/AuthProvider'
+import { formatNumber, formatReadingTime } from '@/format'
+import { Tooltip } from '@/components/ui/Tooltip'
 
 const TIER_SOFT_COLORS = ['var(--tier-1-soft)', 'var(--tier-2-soft)', 'var(--tier-3-soft)', 'var(--tier-4-soft)', 'var(--tier-5-soft)', 'var(--tier-6-soft)']
 
@@ -72,15 +73,15 @@ function AchievementCard({ achievement }: { achievement: Achievement }) {
                 {achievement.tierName}
               </Badge>
             ) : (<Badge size="sm" variant="light" color="var(--ok)" style={{ flexShrink: 0 }}><Trans>Earned</Trans></Badge>)
-          ) : (<IconLock size={16} opacity={0.5} />)}
+          ) : (<IconLock opacity={0.5} />)}
         </Group>
-        <Text size="xs" c="var(--ink-3)" lineClamp={2}> {achievement.description} </Text>
+        <Hint lineClamp={2}> {achievement.description} </Hint>
         {achievement.graded && (
           <>
             <Progress value={progress * 100} color={earned ? tierColor(achievement.tier) : 'var(--neutral)'} aria-label={achievement.name} />
             <Group justify="space-between" gap="xs">
-              <Text size="xs" c="var(--ink-3)"> {formatValue(achievement, achievement.value)} </Text>
-              {next !== null && (<Tooltip label={t`Next tier at ${nextValue}`}><Text size="xs" c="var(--ink-3)"> / {nextValue} </Text></Tooltip>)}
+              <Hint> {formatValue(achievement, achievement.value)} </Hint>
+              {next !== null && (<Tooltip label={t`Next tier at ${nextValue}`}><Hint> / {nextValue} </Hint></Tooltip>)}
             </Group>
           </>
         )}
@@ -102,9 +103,9 @@ export function AchievementGrid({ achievements }: { achievements: Achievement[] 
       {library.length > 0 && (
         <Stack gap="xs">
           <PanelTitle icon={IconBooks}><Trans>The library</Trans></PanelTitle>
-          <Text size="sm" c="var(--ink-3)">
+          <Muted>
             {singleUser ? (<Trans>Earned by the library itself, not by your reading.</Trans>) : (<Trans>Earned by the library itself, so everyone on this instance shares them.</Trans>)}
-          </Text>
+          </Muted>
           <SimpleGrid cols={{ base: 1, sm: 2, lg: 4 }} spacing="sm">{library.map((a) => (<AchievementCard key={a.key} achievement={a} />))}</SimpleGrid>
         </Stack>
       )}

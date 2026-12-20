@@ -13,10 +13,7 @@ public sealed record SeriesMoveResult(SeriesMoveFailure Failure, string? ErrorKe
 public class SeriesMoveService(MakiDbContext db, ICurrentUser currentUser, KavitaScanService kavitaScans,
     ILogger logger, ReaderArchiveCache? archives = null) {
     public async Task<SeriesMoveResult> MoveAsync(int id, int rootFolderId, bool moveFiles, CancellationToken ct) {
-        // Read under the lock: a move or rename that held it first may have changed the root or the
-        // folder, or a delete removed the series, and acting on the old values moves the wrong place.
-        // The caller's context may already track the series (the bulk worker loads it first), and a
-        // query hands back that instance as it was, so it is reloaded.
+
         using var seriesLock = await SeriesLocks.SeriesAsync(id, ct);
         var series = await db.Series.Include(s => s.RootFolder).FirstOrDefaultAsync(s => s.Id == id, ct);
         if (series is not null) {
@@ -32,32 +29,23 @@ public class SeriesMoveService(MakiDbContext db, ICurrentUser currentUser, Kavit
         if (destination is null) return SeriesMoveResult.Fail("error.series.rootFolderNotFound");
         if (!currentUser.AllRootFolders && !currentUser.RootFolderIds.Contains(rootFolderId))
             return SeriesMoveResult.Fail("error.series.rootFolderNotFound");
-        // Every folder the series has files in moves with it, or the stored paths of a
-        // keep-new-standard import's original folder would point into the old root.
+
         var folders = await SeriesFolders.ForAsync(db, series, ct);
         var newFolder = Path.Combine(destination.Path, series.FolderName);
-        // Add and import never give two series of one root the same folder, so a move must not
-        // either. Checked again under the folder-name lock just before the save, once the files
-        // have moved and a racing add could have claimed the name.
+
         if ((await SeriesCreationService.SeriesFoldersInRootAsync(db, destination.Id, id, ct)).Contains(series.FolderName))
             return SeriesMoveResult.Conflict("error.series.destinationExists", new { folder = newFolder });
-        // A failure part way through puts back whatever already moved, since RootFolderId is
-        // not updated and would otherwise resolve it under the old root. The series' own folder
-        // moves whole; a folder it only has some files in gives up just those files, the same
-        // line Delete draws, so anything else living there stays put.
+
         var undo = new List<(string From, string To, bool IsDirectory)>();
-        var emptiedFolders = new List<string>();
-        // Directories the partial-folder branch below created for a single file's destination,
-        // deepest first. A failed later file rolls the moved files back but leaves these behind;
-        // left in place, the next attempt's Directory.Exists(target) pre-check sees a directory
-        // that already exists and fails with error.series.destinationExists.
-        var createdDirs = new List<string>();
+        List<string> emptiedFolders = [];
+
+        List<string> createdDirs = [];
         void CreateDirectoryTracked(string path) {
             var dir = path;
             while (!Directory.Exists(dir)) {
                 createdDirs.Add(dir);
                 var parent = Path.GetDirectoryName(dir);
-                if (string.IsNullOrEmpty(parent) || parent == dir) break;
+                if (Empty(parent) || parent == dir) break;
                 dir = parent;
             }
             Directory.CreateDirectory(path);
@@ -89,9 +77,7 @@ public class SeriesMoveService(MakiDbContext db, ICurrentUser currentUser, Kavit
                 var target = Path.Combine(destination.Path, folder);
                 if (Directory.Exists(target))
                     return SeriesMoveResult.Conflict("error.series.destinationExists", new { folder = target });
-                // The cross-volume fallback copies and then deletes the source, so a link anywhere in
-                // the tree would either pull outside files into the library or be dropped along with
-                // whatever rows reach through it.
+
                 if (Directory.Exists(Path.Combine(series.RootFolder.Path, folder))
                     && (LibraryPaths.ResolveNoLinks(series.RootFolder.Path, folder) is not { } sourceFolder
                         || (index == 0 ? LibraryPaths.ContainsLink(sourceFolder) : TrackedPathTraversesLink(folder))))
@@ -127,9 +113,7 @@ public class SeriesMoveService(MakiDbContext db, ICurrentUser currentUser, Kavit
         } else {
             if (!folders.Any(f => Directory.Exists(Path.Combine(destination.Path, f))))
                 return SeriesMoveResult.Fail("error.series.filesNotMoved", new { folder = newFolder });
-            // A series can span several folders. Repointing it while one is still under the old root
-            // strands those chapters, so every tracked file still sitting there must also be present
-            // at the destination. A file missing from both was already gone and does not block.
+
             var trackedPaths = await db.ChapterFiles.Where(f => f.SeriesId == id).Select(f => f.RelativePath).ToListAsync(ct);
             foreach (var path in trackedPaths) {
                 var key = LibraryPaths.ComparisonKey(path);
@@ -148,11 +132,9 @@ public class SeriesMoveService(MakiDbContext db, ICurrentUser currentUser, Kavit
                 return SeriesMoveResult.Conflict("error.series.destinationExists", new { folder = newFolder });
             }
             series.RootFolderId = destination.Id;
-            var healthRows = new List<object>();
+            List<object> healthRows = [];
             try {
-                // Cancellation must not be observed here: every file has already moved, so a
-                // cancelled save would leave the DB pointing at the old root while the files sit
-                // in the new one. CancellationToken.None keeps this write unconditional.
+
                 await HealthInventory.MoveSeriesAsync(db, id, destination.Id, healthRows, CancellationToken.None);
                 await db.SaveChangesAsync(CancellationToken.None);
                 archives?.InvalidateSeriesPageSlices(id);
@@ -164,8 +146,7 @@ public class SeriesMoveService(MakiDbContext db, ICurrentUser currentUser, Kavit
                 return SeriesMoveResult.ServerError("error.series.moveSaveFailed", new { message = ex.Message });
             }
         }
-        // Best-effort only: the move and the DB save both already succeeded, so a stray empty
-        // source folder left behind is cosmetic and must not fail the request.
+
         foreach (var emptied in emptiedFolders)
             try { if (!Directory.EnumerateFileSystemEntries(emptied).Any()) Directory.Delete(emptied, recursive: false); } catch (Exception ex) {
                 logger.LogWarning(ex, "Could not remove emptied folder {Folder} after moving series {Title}", emptied, series.Title);
@@ -177,32 +158,30 @@ public class SeriesMoveService(MakiDbContext db, ICurrentUser currentUser, Kavit
         return new SeriesMoveResult(SeriesMoveFailure.None, Series: series, FromPath: oldRootFolderPath, ToPath: destination.Path);
     }
 
-    private Task<bool> HasActiveDownloadAsync(int seriesId, CancellationToken ct) =>
+    Task<bool> HasActiveDownloadAsync(int seriesId, CancellationToken ct) =>
         db.DownloadQueue.AnyAsync(q => q.SeriesId == seriesId && q.Status != QueueStatus.Completed && q.Status != QueueStatus.Failed &&
             q.Status != QueueStatus.Cancelled && q.Status != QueueStatus.Waiting, ct);
-    private static void MoveDirectory(string source, string destination) {
+    static void MoveDirectory(string source, string destination) {
         try {
             Directory.Move(source, destination);
             return;
         } catch (IOException) {
-            // Likely cross-volume; fall through to copy+delete.
+
         }
         try { CopyDirectory(source, destination); } catch {
-            // The source is untouched until the copy completes, so a half-written copy can go.
+
             if (Directory.Exists(destination)) Directory.Delete(destination, recursive: true);
             throw;
         }
         try { Directory.Delete(source, recursive: true); } catch {
-            // Some of the source is already gone. The copy is complete, so restore what is missing
-            // from it and drop the copy, leaving the folder whole at its old path for the caller's
-            // rollback rather than split across two roots.
+
             RestoreMissing(destination, source);
             Directory.Delete(destination, recursive: true);
             throw;
         }
     }
 
-    private static void RestoreMissing(string copy, string original) {
+    static void RestoreMissing(string copy, string original) {
         Directory.CreateDirectory(original);
         foreach (var file in Directory.GetFiles(copy)) {
             var target = Path.Combine(original, Path.GetFileName(file));
@@ -212,11 +191,11 @@ public class SeriesMoveService(MakiDbContext db, ICurrentUser currentUser, Kavit
             RestoreMissing(dir, Path.Combine(original, Path.GetFileName(dir)));
     }
 
-    private static void RefuseLink(string path) {
+    static void RefuseLink(string path) {
         if (LibraryPaths.IsLink(path)) throw new IOException($"Refusing to copy the symbolic link or junction {path}");
     }
 
-    private static void CopyDirectory(string source, string destination) {
+    static void CopyDirectory(string source, string destination) {
         Directory.CreateDirectory(destination);
         foreach (var file in Directory.GetFiles(source)) {
             RefuseLink(file);

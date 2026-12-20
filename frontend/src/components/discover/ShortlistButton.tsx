@@ -1,10 +1,11 @@
+import { onVal } from '@/lib/events'
 import { useEffect, useRef, useState } from 'react'
 import { Button, TextInput } from '@mantine/core'
-import { IconBookmark, IconBookmarkFilled } from '../../lib/icons'
+import { IconBookmark, IconBookmarkFilled } from '@/lib/icons'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { useShortlist, useUpdateShortlistNote, type ShortlistSource } from '../../api/shortlist'
-import { reduceMotion } from '../../lib/a11yPrefs'
-import { DUR, pacedMs } from '../../lib/motion'
+import { useShortlist, useUpdateShortlistNote, type ShortlistSource } from '@/api/shortlist'
+import { reduceMotion } from '@/lib/a11yPrefs'
+import { DUR, pacedMs } from '@/lib/motion'
 import { useShortlistToggle } from './shortlistActions'
 
 export function ShortlistButton({ providerId, title, source, compact = false, inline = false }:  { providerId: string; title: string; source?: ShortlistSource; compact?: boolean; inline?: boolean }) {
@@ -16,7 +17,7 @@ export function ShortlistButton({ providerId, title, source, compact = false, in
     <Button
       className="shortlist-button" data-compact={compact || undefined} variant={saved ? 'light' : compact ? 'subtle' : 'default'}
       size={compact ? 'sm' : undefined} fullWidth={!compact && !inline} aria-pressed={saved}
-      leftSection={ <span key={popTick} className="shortlist-icon" data-pop={popTick > 0 || undefined}>{saved ? <IconBookmarkFilled size={16} /> : <IconBookmark size={16} />}</span>}
+      leftSection={ <span key={popTick} className="shortlist-icon" data-pop={popTick > 0 || undefined}>{saved ? <IconBookmarkFilled /> : <IconBookmark />}</span>}
       onClick={() => {
         if (!reduceMotion()) setPop((cur) => ({ id: providerId, tick: cur.id === providerId ? cur.tick + 1 : 1 }))
         toggle()
@@ -66,7 +67,7 @@ function NoteField({ id, saved }: { id: number; saved: string }) {
   return (
     <TextInput
       size="xs" aria-label={t`Note for later`} placeholder={t`Note for later`} maxLength={500} value={value}
-      onChange={(e) => setValue(e.currentTarget.value)} onBlur={() => { if (value.trim() !== saved.trim()) update.mutate({ id, note: value }) }}
+      onChange={onVal(setValue)} onBlur={() => { if (value.trim() !== saved.trim()) update.mutate({ id, note: value }) }}
     />
   )
 }

@@ -1,7 +1,5 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor } from 'storybook/test'
-import { noText, seeText } from '../../../.storybook/storyHelpers'
-import { Panel } from '../../components/ui/Panel'
+import { noText, roleAttr, seeText, type Meta, type StoryObj } from '@sb/storyHelpers'
+import { Panel } from '@/components/ui/Panel'
 import { CreatorList } from './CreatorList'
 
 const meta = {
@@ -18,7 +16,7 @@ export default meta
 type Story = StoryObj<typeof meta>
 export const Default: Story = {
   play: async ({ canvas }) => {
-    await waitFor(() => expect(canvas.getByRole('link', { name: 'Aoi Mizuhara' })).toHaveAttribute('href', '/creator/Aoi%20Mizuhara'))
+    await roleAttr(canvas, 'link', 'Aoi Mizuhara', 'href', '/creator/Aoi%20Mizuhara')
     await seeText(canvas, 'Story and art')
   },
 }

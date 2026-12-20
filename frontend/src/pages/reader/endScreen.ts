@@ -1,6 +1,6 @@
-import type { ReaderEnding, ReaderManifest } from '../../api/reader'
-import type { ReleaseOutlookDto } from '../../api/releases'
-import type { QueueItemDto } from '../../api/types'
+import type { ReaderEnding, ReaderManifest } from '@/api/reader'
+import type { ReleaseOutlookDto } from '@/api/releases'
+import type { QueueItemDto } from '@/api/types'
 
 const DAY_MS = 86_400_000
 

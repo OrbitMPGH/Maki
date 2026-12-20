@@ -8,11 +8,11 @@ public class ChallengeAwareFetcher(
     IHttpClientFactory httpClientFactory, FlareSolverrClient flareSolverr, IAppSettings settings,
     ILogger<ChallengeAwareFetcher> logger, ISourceProxyResolver? proxies = null) : IHtmlFetcher {
     public const string HttpClientName = "challenge-fetcher";
-    private record HostSession(string CookieHeader, string UserAgent);
-    private readonly ConcurrentDictionary<SessionKey, HostSession> _sessions = new();
-    private readonly ConcurrentDictionary<SessionKey, SemaphoreSlim> _solveGates = new();
-    private readonly ISourceProxyResolver _proxies = proxies ?? NoSourceProxies.Instance;
-    private readonly record struct SessionKey(string Host, string Route) {
+    record HostSession(string CookieHeader, string UserAgent);
+    readonly ConcurrentDictionary<SessionKey, HostSession> _sessions = new();
+    readonly ConcurrentDictionary<SessionKey, SemaphoreSlim> _solveGates = new();
+    readonly ISourceProxyResolver _proxies = proxies ?? NoSourceProxies.Instance;
+    readonly record struct SessionKey(string Host, string Route) {
         public static SessionKey Of(string host, ProxyRoute? route) => new(host.ToLowerInvariant(), (route ?? ProxyRoute.Direct).Fingerprint);
     }
 
@@ -35,22 +35,20 @@ public class ChallengeAwareFetcher(
         var gate = _solveGates.GetOrAdd(key, _ => new SemaphoreSlim(1, 1));
         await gate.WaitAsync(ct);
         try {
-            // Another caller may have solved this host while this one queued; reuse its clearance
-            // instead of starting a second solve.
+
             if (_sessions.TryGetValue(key, out var solved) && !ReferenceEquals(solved, session)) {
                 if (await TryDirectAsync(request, route, solved, ct) is { } retried) return new HtmlFetchResult(retried, false);
                 _sessions.TryRemove(KeyValuePair.Create(key, solved));
             }
             var flareUrl = await settings.GetAsync(SettingKeys.FlareSolverrUrl, ct);
-            if (string.IsNullOrWhiteSpace(flareUrl))
+            if (Blank(flareUrl))
                 throw new ChallengeNotSolvedException(host, $"{host} requires solving an anti-bot challenge; configure a FlareSolverr URL in Settings");
             await BeforeFlareSolverrAsync(new Uri(url), ct);
             logger.LogInformation("Solving challenge for {Host} via FlareSolverr{Via}", host, ViaText(route));
             var solution = await flareSolverr.SolveAsync(flareUrl, url, request.FormBody, request.Cookies, route, ct);
             await AfterFlareSolverrAsync(new Uri(url), Uri.TryCreate(solution.Url, UriKind.Absolute, out var landed) ? landed : null, ct);
             StoreSession(key, solution);
-            // FlareSolverr says "ok" for whatever the origin served, so a ban or 404 page would
-            // otherwise reach the parser as content.
+
             if (solution.Status >= 400)
                 throw new HttpRequestException($"{host} answered HTTP {solution.Status} through FlareSolverr", null, (HttpStatusCode)solution.Status);
             return new HtmlFetchResult(solution.Html, true);
@@ -69,7 +67,7 @@ public class ChallengeAwareFetcher(
             if (_sessions.TryGetValue(key, out cached))
                 return new BrowserSession(ParseCookieHeader(cached.CookieHeader), cached.UserAgent);
             var flareUrl = await settings.GetAsync(SettingKeys.FlareSolverrUrl, ct);
-            if (string.IsNullOrWhiteSpace(flareUrl))
+            if (Blank(flareUrl))
                 throw new ChallengeNotSolvedException(host, $"{host} requires a browser session; configure a FlareSolverr URL in Settings");
             await BeforeFlareSolverrAsync(new Uri(url), ct);
             logger.LogInformation("Solving challenge for {Host} via FlareSolverr (browser session){Via}", host, ViaText(route));
@@ -80,9 +78,9 @@ public class ChallengeAwareFetcher(
     }
 
     public void InvalidateSession(string host, ProxyRoute route) => _sessions.TryRemove(SessionKey.Of(host, route), out _);
-    private static string ViaText(ProxyRoute route) => route.IsDirect ? "" : $" through proxy {route.Fingerprint}";
-    private void StoreSession(SessionKey key, FlareSolverrClient.FlareSolution solution) {
-        if (solution.Cookies.Count > 0 && !string.IsNullOrEmpty(solution.UserAgent)) {
+    static string ViaText(ProxyRoute route) => route.IsDirect ? "" : $" through proxy {route.Fingerprint}";
+    void StoreSession(SessionKey key, FlareSolverrClient.FlareSolution solution) {
+        if (solution.Cookies.Count > 0 && !Empty(solution.UserAgent)) {
             var cookieHeader = string.Join("; ", solution.Cookies.Select(c => $"{c.Key}={c.Value}"));
             _sessions[key] = new HostSession(cookieHeader, solution.UserAgent);
             foreach (var stale in _sessions.Keys.Where(k => k.Host == key.Host && k.Route != key.Route))
@@ -90,9 +88,9 @@ public class ChallengeAwareFetcher(
         }
     }
 
-    private static IReadOnlyDictionary<string, string> ParseCookieHeader(string header) {
-        var cookies = new Dictionary<string, string>();
-        foreach (var part in header.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)) {
+    static IReadOnlyDictionary<string, string> ParseCookieHeader(string header) {
+        Dictionary<string, string> cookies = [];
+        foreach (var part in header.Split(';', RemoveEmptyEntries | TrimEntries)) {
             var eq = part.IndexOf('=');
             if (eq > 0) cookies[part[..eq]] = part[(eq + 1)..];
         }
@@ -108,7 +106,7 @@ public class ChallengeAwareFetcher(
         return headers;
     }
 
-    private async Task<string?> TryDirectAsync(HtmlFetchRequest fetch, ProxyRoute route, HostSession? session, CancellationToken ct) {
+    async Task<string?> TryDirectAsync(HtmlFetchRequest fetch, ProxyRoute route, HostSession? session, CancellationToken ct) {
         var client = httpClientFactory.CreateClient(ClientName);
         using var request = new HttpRequestMessage(fetch.FormBody is null ? HttpMethod.Get : HttpMethod.Post, fetch.Url);
         route.ApplyTo(request);
@@ -116,10 +114,11 @@ public class ChallengeAwareFetcher(
             request.Content = new StringContent(fetch.FormBody, System.Text.Encoding.UTF8, "application/x-www-form-urlencoded");
         var cookieHeader = MergeCookies(session?.CookieHeader, fetch.Cookies);
         if (cookieHeader is not null) request.Headers.TryAddWithoutValidation("Cookie", cookieHeader);
-        foreach (var (name, value) in fetch.Headers ?? new Dictionary<string, string>()) {
-            request.Headers.Remove(name);
-            request.Headers.TryAddWithoutValidation(name, value);
-        }
+        if (fetch.Headers is not null)
+            foreach (var (name, value) in fetch.Headers) {
+                request.Headers.Remove(name);
+                request.Headers.TryAddWithoutValidation(name, value);
+            }
         if (session != null) {
             request.Headers.Remove("User-Agent");
             request.Headers.TryAddWithoutValidation("User-Agent", session.UserAgent);
@@ -131,10 +130,10 @@ public class ChallengeAwareFetcher(
         return LooksLikeChallenge(html) ? null : html;
     }
 
-    private static bool IsMitigated(HttpResponseMessage response) =>
+    static bool IsMitigated(HttpResponseMessage response) =>
         response.Headers.TryGetValues("cf-mitigated", out var values)
-        && values.Any(v => v.Contains("challenge", StringComparison.OrdinalIgnoreCase));
-    private static string? MergeCookies(string? sessionHeader, IReadOnlyDictionary<string, string>? extra) {
+        && values.Any(v => v.Contains("challenge", OrdinalIgnoreCase));
+    static string? MergeCookies(string? sessionHeader, IReadOnlyDictionary<string, string>? extra) {
         if (extra is not { Count: > 0 }) return sessionHeader;
         var merged = sessionHeader is null
             ? new Dictionary<string, string>()
@@ -144,15 +143,13 @@ public class ChallengeAwareFetcher(
         return string.Join("; ", merged.Select(c => $"{c.Key}={c.Value}"));
     }
 
-    // No "challenge-platform": Cloudflare's JS detections inject /cdn-cgi/challenge-platform/ into
-    // healthy pages too.
     public static bool LooksLikeChallenge(string html) {
-        if (html.Length > 20_000) return false; // real pages are big; challenge shells are tiny
-        return html.Contains("Just a moment", StringComparison.OrdinalIgnoreCase)
-            || html.Contains("cf-challenge", StringComparison.OrdinalIgnoreCase)
-            || html.Contains("cf-chl", StringComparison.OrdinalIgnoreCase)
-            || html.Contains("__cf_chl_", StringComparison.OrdinalIgnoreCase)
-            || html.Contains("document.write(\"<scr\"+\"ipt>", StringComparison.OrdinalIgnoreCase);
+        if (html.Length > 20_000) return false;
+        return html.Contains("Just a moment", OrdinalIgnoreCase)
+            || html.Contains("cf-challenge", OrdinalIgnoreCase)
+            || html.Contains("cf-chl", OrdinalIgnoreCase)
+            || html.Contains("__cf_chl_", OrdinalIgnoreCase)
+            || html.Contains("document.write(\"<scr\"+\"ipt>", OrdinalIgnoreCase);
     }
 }
 

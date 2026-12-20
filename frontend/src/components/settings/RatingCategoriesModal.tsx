@@ -1,10 +1,12 @@
+import { onVal } from '@/lib/events'
+import { DefBtn, SubtleIcon } from '@/components/ui/Text'
 import { useState } from 'react'
-import { ActionIcon, Badge, Button, Group, SegmentedControl, Switch, Text, TextInput } from '@mantine/core'
+import { Badge, Group, SegmentedControl, Switch, Text, TextInput } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { MAX_CUSTOM_CATEGORIES, MAX_ENABLED_CATEGORIES, useCategoryLabel, useRatingSettings, useSaveRatingSettings } from '../../api/ratings'
-import type { RatingCategory } from '../../lib/rating'
-import { randomUUID } from '../../lib/uuid'
-import { IconPlus, IconTrash } from '../../lib/icons'
+import { MAX_CUSTOM_CATEGORIES, MAX_ENABLED_CATEGORIES, useCategoryLabel, useRatingSettings, useSaveRatingSettings } from '@/api/ratings'
+import type { RatingCategory } from '@/lib/rating'
+import { randomUUID } from '@/lib/uuid'
+import { IconPlus, IconTrash } from '@/lib/icons'
 import { MODAL_SIZE } from '../ui/modalSizes'
 import { FormModal } from '../FormModal'
 
@@ -47,9 +49,9 @@ export function RatingCategoriesEditor() {
                 <SegmentedControl size="xs" data={weights} value={String(c.weight)} aria-label={t`How much ${text} counts`} onChange={(v) => patch(c.key, { weight: Number(v) })} />
               ) : (<span />)}
               {c.name != null ? (
-                <ActionIcon size="sm" variant="subtle" color="var(--neutral)" aria-label={t`Remove ${text}`} onClick={() => write(categories.filter((x) => x.key !== c.key))}>
-                  <IconTrash size={16} />
-                </ActionIcon>
+                <SubtleIcon size="sm" aria-label={t`Remove ${text}`} onClick={() => write(categories.filter((x) => x.key !== c.key))}>
+                  <IconTrash />
+                </SubtleIcon>
               ) : (<span />)}
             </div>
           )
@@ -58,9 +60,9 @@ export function RatingCategoriesEditor() {
       <Group mt="md" gap="xs" wrap="nowrap" align="flex-end">
         <TextInput
           style={{ flex: 1 }} label={t`New category`} value={name} maxLength={NAME_MAX} disabled={customCount >= MAX_CUSTOM_CATEGORIES}
-          onChange={(e) => setName(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === 'Enter') add() }}
+          onChange={onVal(setName)} onKeyDown={(e) => { if (e.key === 'Enter') add() }}
         />
-        <Button variant="default" leftSection={<IconPlus size={16} />} disabled={!canAdd} onClick={add}><Trans>Add</Trans></Button>
+        <DefBtn leftSection={<IconPlus />} disabled={!canAdd} onClick={add}><Trans>Add</Trans></DefBtn>
       </Group>
       <Text size="xs" c="var(--ink-4)" mt="sm">
         <Trans>
@@ -75,7 +77,7 @@ export function RatingCategoriesModal({ opened, onClose }: { opened: boolean; on
   const { settings } = useRatingSettings()
   const enabledCount = settings.categories.filter((c) => c.enabled).length
   return (
-    <FormModal opened={opened} onClose={onClose} size={MODAL_SIZE.default} title={<Trans>Breakdown categories</Trans>} gap={false} status={<Trans>{enabledCount} of {MAX_ENABLED_CATEGORIES} on</Trans>} actions={<Button variant="default" onClick={onClose}><Trans>Done</Trans></Button>}>
+    <FormModal opened={opened} onClose={onClose} size={MODAL_SIZE.default} title={<Trans>Breakdown categories</Trans>} gap={false} status={<Trans>{enabledCount} of {MAX_ENABLED_CATEGORIES} on</Trans>} actions={<DefBtn onClick={onClose}><Trans>Done</Trans></DefBtn>}>
       <RatingCategoriesEditor />
     </FormModal>
   )

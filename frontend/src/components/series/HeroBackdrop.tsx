@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
-import { reduceMotion } from '../../lib/a11yPrefs'
-import { smallCoverUrl } from '../../lib/coverSrcSet'
-import { CINEMATIC, DUR, pacedMs } from '../../lib/motion'
+import { reduceMotion } from '@/lib/a11yPrefs'
+import { smallCoverUrl } from '@/lib/coverSrcSet'
+import { CINEMATIC, DUR, pacedMs } from '@/lib/motion'
 
 interface BackdropLayerState { shown: string | null; prev: string | null; entering: boolean }
 

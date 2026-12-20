@@ -1,14 +1,15 @@
+import { Muted } from '@/components/ui/Text'
 import { Fragment, useLayoutEffect, useRef } from 'react'
 import { Link } from 'react-router-dom'
-import { Text, VisuallyHidden } from '@mantine/core'
+import { VisuallyHidden } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
-import type { TasteDriftPoint } from '../../../api/hooks'
-import { Panel } from '../../../components/ui/Panel'
-import { TagChip } from '../../../components/ui/TagChip'
-import { formatPercent } from '../../../format'
-import { smallCoverUrl } from '../../../lib/coverSrcSet'
-import { fadeInImage } from '../../../lib/useImageReveal'
+import type { TasteDriftPoint } from '@/api/hooks'
+import { Panel } from '@/components/ui/Panel'
+import { TagChip } from '@/components/ui/TagChip'
+import { formatPercent } from '@/format'
+import { smallCoverUrl } from '@/lib/coverSrcSet'
+import { fadeInImage } from '@/lib/useImageReveal'
 
 const TAGS = 3
 
@@ -25,7 +26,7 @@ function Quarter({ point }: { point: TasteDriftPoint }) {
   const examples = point.examples?.length ? point.examples : point.example ? [point.example] : []
   return (
     <Panel className="taste-quarter">
-      <div className="taste-quarter-head"><span className="taste-quarter-name tnum">{point.bucket}</span><Text span size="sm" c="var(--ink-3)" className="tnum"> {count} </Text></div>
+      <div className="taste-quarter-head"><span className="taste-quarter-name tnum">{point.bucket}</span><Muted span className="tnum"> {count} </Muted></div>
       {point.distinctiveTags.length > 0 && (
         <div className="taste-quarter-tags">{point.distinctiveTags.slice(0, TAGS).map((tag) => (<TagChip key={tag} dot="var(--neutral)" size="sm"> {tag} </TagChip>))}</div>
       )}
@@ -78,7 +79,7 @@ export function TasteDrift({ drift }: { drift: TasteDriftPoint[] }) {
           <div className="taste-quarter-link taste-quarter-link-next" aria-hidden> <span className="taste-quarter-line" /> </div>
           <div className="taste-quarter-item taste-quarter-next" aria-hidden>
             <span className="taste-quarter-name tnum">{upcoming}</span>
-            <Text size="sm" c="var(--ink-3)"><Trans>Fills in as you read.</Trans></Text>
+            <Muted><Trans>Fills in as you read.</Trans></Muted>
           </div>
         </>
       )}

@@ -1,9 +1,7 @@
 import { useLocation } from 'react-router-dom'
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, waitFor, within } from 'storybook/test'
-import { getJson, spyJson } from '../../.storybook/mocks/api'
-import { bulkJobHandlers, libraryHandlers, savedFilters, seedLibraryPrefs } from '../../.storybook/mocks/library'
-import { bodyOf, calledWith, clickBtn, clickRole, clickText, dialogOf, isDisabled, isEnabled, openDialog, route, seeRole, seeText, textPlay, type ClickUser, type Scope } from '../../.storybook/storyHelpers'
+import { getJson, spyJson } from '@sb/mocks/api'
+import { bulkJobHandlers, libraryHandlers, savedFilters, seedLibraryPrefs } from '@sb/mocks/library'
+import { bodyOf, calledWith, clickBtn, clickRole, clickText, dialogOf, expect, fn, isDisabled, isEnabled, noText, openDialog, qHas, route, seeRole, seeText, textPlay, wf, within, type ClickUser, type Meta, type Scope, type StoryObj } from '@sb/storyHelpers'
 import LibraryPage from './LibraryPage'
 
 const meta = {
@@ -90,18 +88,18 @@ export const ViewWritesTheLink: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     await clickBtn(canvas, userEvent, 'Ongoing and behind')
     const probe = () => canvasElement.ownerDocument.querySelector('[data-testid="location"]')
-    for (const part of ['status=Ongoing', 'completeness=behind', 'sort=incomplete']) await waitFor(() => expect(probe()?.textContent).toContain(part))
+    for (const part of ['status=Ongoing', 'completeness=behind', 'sort=incomplete']) await wf(() => expect(probe()?.textContent).toContain(part))
     await clickBtn(canvas, userEvent, 'Clear')
-    await waitFor(() => expect(probe()?.textContent).toBe(''))
+    await wf(() => expect(probe()?.textContent).toBe(''))
   },
 }
 export const ViewFromTheLink: Story = {
   beforeEach: () => seedLibraryPrefs({ page: { status: 'Hiatus' } }), parameters: route('/library?status=Completed&sort=title&sortDir=desc&bogus=1'),
-  play: async ({ canvas, canvasElement }) => { await seeText(canvas, '4 of 14'); await waitFor(() => expect(canvasElement.querySelector('.cover-title')).not.toBeNull()) },
+  play: async ({ canvas, canvasElement }) => { await seeText(canvas, '4 of 14'); await qHas(canvasElement, '.cover-title') },
 }
 export const UnusableLinkParamsAreIgnored: Story = {
   parameters: route('/library?sort=bogus&status=&tagIds=x&readMin=80&readMax=20&yearMin=abc'),
-  play: async ({ canvas }) => { await seeRole(canvas, 'link', /Lanterns Over Kasumi/); expect(canvas.queryByText(/ of 14$/)).toBeNull() },
+  play: async ({ canvas }) => { await seeRole(canvas, 'link', /Lanterns Over Kasumi/); noText(canvas, / of 14$/) },
 }
 export const DefaultSavedFilterApplies: Story = { parameters: withMsw(getJson('/library/filters', savedFilters.map((f) => ({ ...f, isDefault: f.id === 1 })))), play: textPlay('5 of 14') }
 export const ReorderSavedFilters: Story = {
@@ -129,7 +127,7 @@ export const SelectMode: Story = {
 export const SelectRangeWithShift: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     await enterSelectMode(canvas, userEvent)
-    await waitFor(() => expect(canvasElement.querySelectorAll('.cover-card').length).toBeGreaterThan(5))
+    await wf(() => expect(canvasElement.querySelectorAll('.cover-card').length).toBeGreaterThan(5))
     const cards = () => [...canvasElement.querySelectorAll<HTMLElement>('.cover-card')]
     await userEvent.click(cards()[1])
     await seeText(canvas, '1 selected')
@@ -137,11 +135,11 @@ export const SelectRangeWithShift: Story = {
     await userEvent.click(cards()[4])
     await userEvent.keyboard('{/Shift}')
     await seeText(canvas, '4 selected')
-    await waitFor(() => expect(cards().slice(1, 5).every((c) => c.getAttribute('aria-checked') === 'true')).toBe(true))
-    await waitFor(() => expect(cards()[0]).toHaveAttribute('aria-checked', 'false'))
+    await wf(() => expect(cards().slice(1, 5).every((c) => c.getAttribute('aria-checked') === 'true')).toBe(true))
+    await wf(() => expect(cards()[0]).toHaveAttribute('aria-checked', 'false'))
   },
 }
-export const SelectModeList: Story = bulkStory(['Paper Moon Detective'], async ({ canvas }) => { await seeText(canvas, '1 selected') }, { beforeEach: () => seedLibraryPrefs({ view: 'list' }) })
+export const SelectModeList = bulkStory(['Paper Moon Detective'], async ({ canvas }) => { await seeText(canvas, '1 selected') }, { beforeEach: () => seedLibraryPrefs({ view: 'list' }) })
 export const SelectFiltered: Story = {
   beforeEach: () => seedLibraryPrefs({ page: { status: 'Completed' } }),
   play: async ({ canvas, userEvent }) => {
@@ -150,12 +148,12 @@ export const SelectFiltered: Story = {
     await seeText(canvas, '4 selected')
   },
 }
-export const ReaderSelectMode: Story = bulkStory(['Lanterns Over Kasumi'], async ({ canvas }) => {
+export const ReaderSelectMode = bulkStory(['Lanterns Over Kasumi'], async ({ canvas }) => {
   await expect(canvas.queryByRole('button', { name: 'Tags' })).not.toBeInTheDocument()
   await expect(canvas.queryByRole('button', { name: 'Remove' })).not.toBeInTheDocument()
   await isEnabled(canvas, 'button', 'Notifications')
 }, { parameters: { auth: 'reader' } })
-export const BulkTagDialog: Story = bulkStory(['Lanterns Over Kasumi', 'The Ninth Kitchen'], async ({ canvas, canvasElement, userEvent }) => {
+export const BulkTagDialog = bulkStory(['Lanterns Over Kasumi', 'The Ninth Kitchen'], async ({ canvas, canvasElement, userEvent }) => {
   const d = await openDialog(canvas, userEvent, 'Tags', 'Tag 2 series', canvasElement)
   await userEvent.click(await d.findByLabelText('Add'))
   await clickRole(bodyOf(canvasElement), userEvent, 'option', /^To re-read/)
@@ -163,16 +161,16 @@ export const BulkTagDialog: Story = bulkStory(['Lanterns Over Kasumi', 'The Nint
   await calledWith(onBulkTag, { seriesIds: [1, 2], add: [2], remove: [] })
   await seeText(bodyOf(canvasElement), 'Tagged 2 series')
 }, { parameters: withMsw(spyJson('post', '/tags/bulk', (b) => onBulkTag(b), { updated: 2 })) })
-export const BulkRemoveDialog: Story = bulkStory(['Bluefin Boys'], async ({ canvas, canvasElement, userEvent }) => {
+export const BulkRemoveDialog = bulkStory(['Bluefin Boys'], async ({ canvas, canvasElement, userEvent }) => {
   const d = await openDialog(canvas, userEvent, 'Remove', 'Remove 1 series?', canvasElement)
   await clickRole(d, userEvent, 'checkbox', 'Also delete files on disk')
   await seeText(d, /recycle bin for 14 days/)
 })
-export const BulkRemoveRuns: Story = bulkStory(['Bluefin Boys', 'Under the Willow Gate'], async ({ canvas, canvasElement, userEvent }) => {
+export const BulkRemoveRuns = bulkStory(['Bluefin Boys', 'Under the Willow Gate'], async ({ canvas, canvasElement, userEvent }) => {
   await clickBtn(await openDialog(canvas, userEvent, 'Remove', 'Remove 2 series?', canvasElement), userEvent, 'Remove 2 series')
   await seeText(bodyOf(canvasElement), /Remove: 2\/2 succeeded/)
 })
-export const BulkMonitoringDialog: Story = bulkStory(['Clockwork Tea House'], async ({ canvas, canvasElement, userEvent }) => {
+export const BulkMonitoringDialog = bulkStory(['Clockwork Tea House'], async ({ canvas, canvasElement, userEvent }) => {
   const d = await openDialog(canvas, userEvent, 'Monitoring', 'Set monitoring for 1 series', canvasElement)
   await clickText(d, userEvent, 'Smart')
   await clickBtn(d, userEvent, 'Apply')
@@ -183,27 +181,27 @@ const bulkSearch = (toast: RegExp, extra?: Omit<Story, 'play'>) =>
     await clickBtn(canvas, userEvent, 'Search missing')
     await seeText(bodyOf(canvasElement), toast)
   }, extra)
-export const BulkSearchMissing: Story = bulkSearch(/Search missing: 2\/2 succeeded/)
-export const BulkSearchMissingPartlyFails: Story = bulkSearch(/Search missing: 1\/2 succeeded, first error/, {
+export const BulkSearchMissing = bulkSearch(/Search missing: 2\/2 succeeded/)
+export const BulkSearchMissingPartlyFails = bulkSearch(/Search missing: 1\/2 succeeded, first error/, {
   parameters: withMsw(...bulkJobHandlers((id) => (id === 3 ? 'A download for this series is already running' : null))),
 })
-export const BulkAutoMatchDialog: Story = bulkStory(['Bluefin Boys', 'Grave Robber of the Seventh Hall', 'Neon Shrine Maiden'], async ({ canvas, canvasElement, userEvent }) => {
+export const BulkAutoMatchDialog = bulkStory(['Bluefin Boys', 'Grave Robber of the Seventh Hall', 'Neon Shrine Maiden'], async ({ canvas, canvasElement, userEvent }) => {
   await clickBtn(await openMoreDialog(canvas, canvasElement, userEvent, 'Auto-match', 'Auto-match sources for 3 series'), userEvent, 'Auto-match')
   await seeText(bodyOf(canvasElement), 'Auto-matching 3 series in the background.')
 })
-export const BulkQualityProfileDialog: Story = bulkStory(['Snowfield Letters'], async ({ canvas, canvasElement, userEvent }) => {
+export const BulkQualityProfileDialog = bulkStory(['Snowfield Letters'], async ({ canvas, canvasElement, userEvent }) => {
   const d = await openMoreDialog(canvas, canvasElement, userEvent, 'Quality profile', 'Set quality profile for 1 series')
   const official = await d.findByRole('radio', { name: /^Official first/ })
   await expect(within(official).getByText(/Prefers official and volume releases/)).toBeVisible()
   await userEvent.click(official)
-  await waitFor(() => expect(official).toHaveAttribute('aria-checked', 'true'))
+  await wf(() => expect(official).toHaveAttribute('aria-checked', 'true'))
   await clickBtn(d, userEvent, 'Apply')
   await seeText(bodyOf(canvasElement), 'Quality profile set for 1 series')
 })
-export const BulkNotificationsDialog: Story = bulkStory(['Snowfield Letters', 'Summer at Shiokaze Station'], async ({ canvas, canvasElement, userEvent }) => {
+export const BulkNotificationsDialog = bulkStory(['Snowfield Letters', 'Summer at Shiokaze Station'], async ({ canvas, canvasElement, userEvent }) => {
   await seeRole(await openMoreDialog(canvas, canvasElement, userEvent, 'Notifications', 'Set notifications for 2 series'), 'radiogroup', 'Notifications')
 })
-export const BulkMoveDialog: Story = bulkStory(['Iron Petal Academy'], async ({ canvas, canvasElement, userEvent }) => {
+export const BulkMoveDialog = bulkStory(['Iron Petal Academy'], async ({ canvas, canvasElement, userEvent }) => {
   const d = await openMoreDialog(canvas, canvasElement, userEvent, 'Move', 'Move 1 series')
   await isDisabled(d, 'button', 'Move')
   await clickRole(d, userEvent, 'combobox', 'Destination root folder')

@@ -1,22 +1,22 @@
 namespace Maki.Core.Parsing;
 
 public sealed class NameParsingProfile {
-    private const RegexOptions Options = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled;
-    private const string WordStart = @"(?<![\p{L}\p{N}])";
-    private const string LetterStart = @"(?<![\p{L}\p{N}'’])";
-    private const string Integer = "((?>[0-9]+))";
-    private const string Number = @"((?>[0-9]+(?:\.[0-9]+)?))";
-    private const string NoLetterAfter = @"(?!\p{L})";
-    // CJK character numerals only match straight after 第, 全 or 제 so title words do not false-match.
-    private const string SuffixInteger = $@"((?>[0-9]+|(?<=[第全제]\s*)[{CjkNumeral.Characters}]+))";
-    private const string SuffixNumber = $@"((?>[0-9]+(?:\.[0-9]+)?|(?<=[第全제]\s*)[{CjkNumeral.Characters}]+))";
-    private const string SuffixEnd = $@"((?>[0-9]+|[{CjkNumeral.Characters}]+))";
-    private const string SuffixNumberEnd = $@"((?>[0-9]+(?:\.[0-9]+)?|[{CjkNumeral.Characters}]+))";
+    const RegexOptions Options = IgnoreCase | CultureInvariant | Compiled;
+    const string WordStart = @"(?<![\p{L}\p{N}])";
+    const string LetterStart = @"(?<![\p{L}\p{N}'’])";
+    const string Integer = "((?>[0-9]+))";
+    const string Number = @"((?>[0-9]+(?:\.[0-9]+)?))";
+    const string NoLetterAfter = @"(?!\p{L})";
+
+    const string SuffixInteger = $@"((?>[0-9]+|(?<=[第全제]\s*)[{CjkNumeral.Characters}]+))";
+    const string SuffixNumber = $@"((?>[0-9]+(?:\.[0-9]+)?|(?<=[第全제]\s*)[{CjkNumeral.Characters}]+))";
+    const string SuffixEnd = $@"((?>[0-9]+|[{CjkNumeral.Characters}]+))";
+    const string SuffixNumberEnd = $@"((?>[0-9]+(?:\.[0-9]+)?|[{CjkNumeral.Characters}]+))";
     public static NameParsingProfile Default { get; } = new([]);
     public static NameParsingProfile AllLanguages { get; } = new(ReleaseMarkers.Languages);
-    private static NameParsingProfile current = Default;
+    static NameParsingProfile current = Default;
     public static NameParsingProfile Current { get => Volatile.Read(ref current); set => Volatile.Write(ref current, value); }
-    private readonly Regex? volume, weakVolume, chapter, volumeSuffix, chapterSuffix, anchoredVolumeSuffix, anchoredChapterSuffix;
+    readonly Regex? volume, weakVolume, chapter, volumeSuffix, chapterSuffix, anchoredVolumeSuffix, anchoredChapterSuffix;
     public NameParsingProfile(IEnumerable<string> languages) {
         var wanted = languages.Select(ReleaseMarkers.Language).OfType<string>().ToHashSet();
         Languages = ReleaseMarkers.Languages.Where(wanted.Contains).ToList();
@@ -36,7 +36,7 @@ public sealed class NameParsingProfile {
             $@"(?<!\p{{N}})(?<all>全)?(?:第|제)?\s*{SuffixInteger}(?:\s*[-~〜]\s*{SuffixEnd})?\s*(?:{vs})");
         chapterSuffix = Build(Alt(words, MarkerKind.ChapterSuffix), cs =>
             $@"(?<![\p{{N}}.])(?:第|제)?\s*{SuffixNumber}(?:\s*[-~〜]\s*{SuffixNumberEnd})?\s*(?:{cs})");
-        // Anchored 第/全/제 CJK forms are unambiguous and always active regardless of enabled languages.
+
         var rest = ReleaseMarkers.Words.Where(w => !words.Contains(w));
         anchoredVolumeSuffix = Build(Alt(rest, MarkerKind.VolumeSuffix), avs =>
             $@"(?:(?<all>全)|第|제)\s*{SuffixInteger}(?:\s*[-~〜]\s*{SuffixEnd})?\s*(?:{avs})");
@@ -45,10 +45,10 @@ public sealed class NameParsingProfile {
     }
 
     public static NameParsingProfile FromSetting(string? csv) =>
-        string.IsNullOrWhiteSpace(csv) ? Default : new NameParsingProfile(csv.Split(','));
+        Blank(csv) ? Default : new NameParsingProfile(csv.Split(','));
     public IReadOnlyList<string> Languages { get; }
     public string Fingerprint { get; }
-    // Weak single-letter markers only apply when no full volume marker is present ("Terminator T2 v05").
+
     internal IReadOnlyList<Match> VolumeMatches(string text) {
         var strong = InOrder(text, ReleaseNameParser.VolumePattern(), volume, volumeSuffix, anchoredVolumeSuffix);
         return strong.Count > 0 || weakVolume is null ? strong : weakVolume.Matches(text).ToList();
@@ -56,6 +56,6 @@ public sealed class NameParsingProfile {
 
     internal IReadOnlyList<Match> ChapterMatches(string text) =>
         InOrder(text, ReleaseNameParser.ChapterPattern(), chapter, chapterSuffix, anchoredChapterSuffix);
-    private static List<Match> InOrder(string text, params Regex?[] patterns) =>
+    static List<Match> InOrder(string text, params Regex?[] patterns) =>
         patterns.OfType<Regex>().SelectMany(p => p.Matches(text)).OrderBy(m => m.Index).ToList();
 }

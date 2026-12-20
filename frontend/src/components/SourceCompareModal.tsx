@@ -1,22 +1,24 @@
+import { onChk } from '@/lib/events'
+import { Hint, DefBtn, SubtleIcon, XsBtn } from '@/components/ui/Text'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ActionIcon, Badge, Box, Button, Group, Image, Modal, ScrollArea, Select, Skeleton, Stack, Switch, Text, UnstyledButton, VisuallyHidden } from '@mantine/core'
 import {
   IconChevronDown, IconChevronLeft, IconChevronRight, IconChevronUp, IconGripVertical, IconPhotoCheck, IconRefresh, IconX,
-} from '../lib/icons'
-import { notifications, okToast } from '../lib/toast'
+} from '@/lib/icons'
+import { notifications, okToast } from '@/lib/toast'
 import {
   useChapters, useDownloadChapterFrom, useRedownloadFromSource, useReorderMappings, useSaveSourcePriority, useSourceCompare,
   useSourcePriority, useSources, useStartSourceCompare,
-} from '../api/hooks'
-import { useAuth } from '../auth/AuthProvider'
-import type { ComparePanel, ComparePanelQualityDto } from '../api/types'
+} from '@/api/hooks'
+import { useAuth } from '@/auth/AuthProvider'
+import type { ComparePanel, ComparePanelQualityDto } from '@/api/types'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { t as now, plural } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
-import { QUALITY_TIER_COLOR, QUALITY_TIER_LABELS, upgradeReasonLabel } from '../api/upgrades'
-import type { QualityTierName } from '../api/upgrades'
-import { formatBytes } from '../format'
-import { useLabel } from '../i18n-context'
+import { QUALITY_TIER_COLOR, QUALITY_TIER_LABELS, upgradeReasonLabel } from '@/api/upgrades'
+import type { QualityTierName } from '@/api/upgrades'
+import { formatBytes } from '@/format'
+import { useLabel } from '@/i18n-context'
 import { MetaList } from './ui/MetaList'
 import { Note } from './ui/Note'
 import { Callout } from './ui/Callout'
@@ -278,7 +280,7 @@ export function SourceCompareModal({ seriesId, opened, onClose, mode = 'compare'
               )}
               disabled={currentQuality.currentScore == null} maw={260}
             >
-              <Text size="xs" c="var(--ink-3)" fw={500}> {currentQualityLine} </Text>
+              <Hint fw={500}> {currentQualityLine} </Hint>
             </Tooltip>
           )}
           <Group justify="space-between" wrap="wrap" gap="sm">
@@ -305,7 +307,7 @@ export function SourceCompareModal({ seriesId, opened, onClose, mode = 'compare'
                   <Badge size="sm" variant="light" color="var(--ok)" leftSection={<IconPhotoCheck size={12} />}><Trans>Pages matched</Trans></Badge>
                 </Tooltip>
               )}
-              <Switch size="xs" checked={blind} label={t`Hide source names`} onChange={(e) => setBlind(e.currentTarget.checked)} />
+              <Switch size="xs" checked={blind} label={t`Hide source names`} onChange={onChk(setBlind)} />
             </Group>
           </Group>
           {snapshot?.mixedChapters && (
@@ -329,7 +331,7 @@ export function SourceCompareModal({ seriesId, opened, onClose, mode = 'compare'
                       })} ${t`Chapters ${winnerDisplayName} doesn't carry are left alone, as are files imported from disk.`}`}
                       maw={280}
                     >
-                      <Button size="xs" variant="light" leftSection={<IconRefresh size={16} />} loading={redownload.isPending} onClick={runRedownload}>
+                      <Button size="xs" variant="light" leftSection={<IconRefresh />} loading={redownload.isPending} onClick={runRedownload}>
                         <Trans>
                           Re-download {staleChapters} from {winnerDisplayName}
                         </Trans>
@@ -338,7 +340,7 @@ export function SourceCompareModal({ seriesId, opened, onClose, mode = 'compare'
                   )}
                   {isAdmin && (
                     <Tooltip label={t`Puts these sources, in this order, at the front of the global priority list used when new series auto-match.`} maw={260}>
-                      <Button size="xs" variant="default" loading={saveGlobal.isPending} onClick={applyGlobally}><Trans>Also make this my default order</Trans></Button>
+                      <XsBtn loading={saveGlobal.isPending} onClick={applyGlobally}><Trans>Also make this my default order</Trans></XsBtn>
                     </Tooltip>
                   )}
                 </>
@@ -387,7 +389,7 @@ export function SourceCompareModal({ seriesId, opened, onClose, mode = 'compare'
                       onDragEnd={pick ? undefined : commitDrag} style={{ cursor: pick ? undefined : 'grab' }}
                     >
                       <Group gap={6} wrap="nowrap" mb="xs">
-                        {!pick && <IconGripVertical size={16} style={{ opacity: 0.5 }} />}
+                        {!pick && <IconGripVertical style={{ opacity: 0.5 }} />}
                         <span className="compare-rank tnum">{i + 1}</span>
                         <Text size="sm" fw={500} truncate> {name} </Text>
                         {pick && pick.currentSourceName === panel.sourceName && (<Badge size="sm" variant="light" color="var(--neutral)"><Trans>Current copy</Trans></Badge>)}
@@ -402,18 +404,16 @@ export function SourceCompareModal({ seriesId, opened, onClose, mode = 'compare'
                         )}
                         {!pick && (
                           <span className="compare-moves">
-                            <ActionIcon
-                              variant="subtle" color="var(--neutral)" size="sm" aria-label={t`Move ${name} left`} disabled={i === 0}
+                            <SubtleIcon size="sm" aria-label={t`Move ${name} left`} disabled={i === 0}
                               draggable={false} onClick={() => moveColumn(i, -1, name)}
                             >
-                              <IconChevronLeft size={16} />
-                            </ActionIcon>
-                            <ActionIcon
-                              variant="subtle" color="var(--neutral)" size="sm" aria-label={t`Move ${name} right`}
+                              <IconChevronLeft />
+                            </SubtleIcon>
+                            <SubtleIcon size="sm" aria-label={t`Move ${name} right`}
                               disabled={i === panels.length - 1} draggable={false} onClick={() => moveColumn(i, 1, name)}
                             >
-                              <IconChevronRight size={16} />
-                            </ActionIcon>
+                              <IconChevronRight />
+                            </SubtleIcon>
                           </span>
                         )}
                       </Group>
@@ -425,20 +425,20 @@ export function SourceCompareModal({ seriesId, opened, onClose, mode = 'compare'
                               <Badge size="sm" variant="light" color="var(--warn)"><Trans>Upscaled</Trans></Badge>
                             </Tooltip>
                           )}
-                          <Tooltip label={scoreBreakdown(quality)} maw={260}><Text size="xs" c="var(--ink-3)"><Trans>Score {score}</Trans></Text></Tooltip>
+                          <Tooltip label={scoreBreakdown(quality)} maw={260}><Hint><Trans>Score {score}</Trans></Hint></Tooltip>
                           {pick &&
-                            (quality.isUpgrade ? (<Badge size="sm" variant="light" color="var(--ok)"><Trans>Upgrade</Trans></Badge>) : (quality.reason && (<Text size="xs" c="var(--ink-3)"> {upgradeReasonLabel(renderLabel, quality.reason)} </Text>)))}
+                            (quality.isUpgrade ? (<Badge size="sm" variant="light" color="var(--ok)"><Trans>Upgrade</Trans></Badge>) : (quality.reason && (<Hint> {upgradeReasonLabel(renderLabel, quality.reason)} </Hint>)))}
                         </Group>
                       )}
-                      {quality && quality.matchedFormats.length > 0 && (<Text size="xs" c="var(--ink-3)" mb={4} truncate> {quality.matchedFormats.join(', ')} </Text>)}
+                      {quality && quality.matchedFormats.length > 0 && (<Hint mb={4} truncate> {quality.matchedFormats.join(', ')} </Hint>)}
                       {panel.status === 'ready' && panel.pages.some((x) => x !== null) && (
                         <Tooltip label={t`Total bytes across the pages shown. Bigger is not always better.`} maw={280}>
-                          <Text size="xs" c="var(--ink-3)" mb={6}><Trans>{weight} total</Trans></Text>
+                          <Hint mb={6}><Trans>{weight} total</Trans></Hint>
                         </Tooltip>
                       )}
                       {pick && panel.status === 'ready' && (
                         <Stack gap={6} mb="xs">
-                          {panel.pageCount !== null && (<Text size="xs" c="var(--ink-3)">{plural(panel.pageCount, { one: '# page', other: '# pages' })}</Text>)}
+                          {panel.pageCount !== null && (<Hint>{plural(panel.pageCount, { one: '# page', other: '# pages' })}</Hint>)}
                           <Tooltip
                             label={t`The current file moves to trash rather than being deleted outright, so this can be undone from Activity if the new copy turns out worse.`}
                             maw={260}
@@ -473,7 +473,7 @@ export function SourceCompareModal({ seriesId, opened, onClose, mode = 'compare'
                                 key={`gap-${pageIndex}`} h={120}
                                 style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', border: '1px dashed var(--border-strong)', borderRadius: 'var(--mantine-radius-xs)' }}
                               >
-                                <Text size="xs" c="var(--ink-3)"><Trans>No matching page</Trans></Text>
+                                <Hint><Trans>No matching page</Trans></Hint>
                               </Box>
                             )
                           })}
@@ -481,7 +481,7 @@ export function SourceCompareModal({ seriesId, opened, onClose, mode = 'compare'
                       ) : (
                         <Stack gap="xs">
                           <Skeleton height={320} radius="sm" />
-                          <Text size="xs" c="var(--ink-3)" ta="center">{panel.status === 'listing' ? (<Trans>Looking up chapters…</Trans>) : (<Trans>Fetching pages…</Trans>)}</Text>
+                          <Hint ta="center">{panel.status === 'listing' ? (<Trans>Looking up chapters…</Trans>) : (<Trans>Fetching pages…</Trans>)}</Hint>
                         </Stack>
                       )}
                     </div>
@@ -491,7 +491,7 @@ export function SourceCompareModal({ seriesId, opened, onClose, mode = 'compare'
             </Group>
           </ScrollArea>
           <ModalFooter status={!pick && <Trans>Maki downloads from the first column first.</Trans>}>
-            <Button variant="default" onClick={onClose}><Trans>Close</Trans></Button>
+            <DefBtn onClick={onClose}><Trans>Close</Trans></DefBtn>
             {!pick && (<Button loading={reorder.isPending} disabled={panels.length === 0} onClick={save}><Trans>Save order</Trans></Button>)}
           </ModalFooter>
         </Stack>
@@ -509,14 +509,14 @@ export function SourceCompareModal({ seriesId, opened, onClose, mode = 'compare'
                     variant="subtle" size="sm" data-disabled={zoomRank <= 0 || undefined} aria-disabled={zoomRank <= 0 || undefined}
                     onClick={() => zoomStep('source', -1)} aria-label={t`Previous source`}
                   >
-                    <IconChevronLeft size={16} />
+                    <IconChevronLeft />
                   </ActionIcon>
                   <Text size="sm" fw={500} miw={110} ta="center"> {zoomName} </Text>
                   <ActionIcon
                     variant="subtle" size="sm" data-disabled={zoomRank < 0 || zoomRank >= zoomRow.length - 1 || undefined}
                     aria-disabled={zoomRank < 0 || zoomRank >= zoomRow.length - 1 || undefined} onClick={() => zoomStep('source', 1)} aria-label={t`Next source`}
                   >
-                    <IconChevronRight size={16} />
+                    <IconChevronRight />
                   </ActionIcon>
                 </Group>
                 <Group gap={4} wrap="nowrap">
@@ -524,16 +524,16 @@ export function SourceCompareModal({ seriesId, opened, onClose, mode = 'compare'
                     variant="subtle" size="sm" data-disabled={!zoomHasPage(-1) || undefined} aria-disabled={!zoomHasPage(-1) || undefined}
                     onClick={() => zoomStep('page', -1)} aria-label={t`Previous page`}
                   >
-                    <IconChevronUp size={16} />
+                    <IconChevronUp />
                   </ActionIcon>
                   <ActionIcon
                     variant="subtle" size="sm" data-disabled={!zoomHasPage(1) || undefined} aria-disabled={!zoomHasPage(1) || undefined}
                     onClick={() => zoomStep('page', 1)} aria-label={t`Next page`}
                   >
-                    <IconChevronDown size={16} />
+                    <IconChevronDown />
                   </ActionIcon>
                 </Group>
-                <Text size="xs" c="var(--ink-3)">
+                <Hint>
                   <MetaList
                     inline
                     items={[
@@ -544,9 +544,9 @@ export function SourceCompareModal({ seriesId, opened, onClose, mode = 'compare'
                       formatBytes(zoomPage.bytes),
                     ]}
                   />
-                </Text>
+                </Hint>
               </Group>
-              <ActionIcon variant="subtle" size="sm" style={{ flex: 'none' }} onClick={() => setZoom(null)} aria-label={t`Close`}><IconX size={16} /></ActionIcon>
+              <ActionIcon variant="subtle" size="sm" style={{ flex: 'none' }} onClick={() => setZoom(null)} aria-label={t`Close`}><IconX /></ActionIcon>
             </Group>
             <VisuallyHidden aria-live="polite" aria-atomic>
               <Trans>
@@ -554,9 +554,9 @@ export function SourceCompareModal({ seriesId, opened, onClose, mode = 'compare'
               </Trans>
             </VisuallyHidden>
             <Box style={{ maxHeight: '80vh', overflow: 'auto' }}><img src={zoomPage.url} alt="" style={{ maxWidth: '90vw', display: 'block' }} /></Box>
-            <Text size="xs" c="var(--ink-3)" ta="center" px="sm" py={6}>
+            <Hint ta="center" px="sm" py={6}>
               <MetaList inline items={[<Trans key="swap">← → swap source</Trans>, <Trans key="page">↑ ↓ change page</Trans>, <Trans key="esc">Esc closes</Trans>,]} />
-            </Text>
+            </Hint>
           </Stack>
         )}
       </Modal>

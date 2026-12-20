@@ -1,10 +1,8 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor, within } from 'storybook/test'
-import { getJson } from '../../.storybook/mocks/api'
-import { chaptersFor, scenarios, seriesMsw } from '../../.storybook/mocks/series'
-import { noteCounts, readerNotes } from '../../.storybook/mocks/notes'
-import { monoText } from '../../.storybook/monoText'
-import { bodyOf, clickBtn, clickRole, dialogOf, isEnabled, noRole, noText, phoneViewport, route, seeRole, seeText, textPlay } from '../../.storybook/storyHelpers'
+import { getJson } from '@sb/mocks/api'
+import { chaptersFor, scenarios, seriesMsw } from '@sb/mocks/series'
+import { noteCounts, readerNotes } from '@sb/mocks/notes'
+import { monoText } from '@sb/monoText'
+import { bodyOf, clickBtn, clickRole, dialogOf, expect, goneRole, isEnabled, noRole, noText, phoneViewport, route, seeRole, seeText, textPlay, wf, within, type Meta, type StoryObj } from '@sb/storyHelpers'
 import SeriesDetailPage from './SeriesDetailPage'
 
 const at = (id: number, query = '') => route('/series/:id', [`/series/${id}${query}`])
@@ -25,7 +23,7 @@ export const ChapterFilesMissing: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     await seeText(canvas, /chapters have no file on disk/)
     await clickRole(canvas, userEvent, 'radio', /^File missing/)
-    await waitFor(() => expect(canvas.getAllByText('File missing').length).toBeGreaterThan(5))
+    await wf(() => expect(canvas.getAllByText('File missing').length).toBeGreaterThan(5))
     await userEvent.click(canvas.getAllByRole('button', { name: 'Relink files' })[0])
     await seeRole(bodyOf(canvasElement), 'dialog')
   },
@@ -62,7 +60,7 @@ export const SelectModeDeleteMenu: Story = {
     await expect(dialog.getByText(/Removing the rows and everyone's read history for them can't be undone\.$/)).toBeVisible()
     await expect(dialog.getByRole('button', { name: 'Remove 3 chapters' })).toBeVisible()
     await clickBtn(dialog, ctx.userEvent, 'Cancel')
-    await waitFor(() => expect(page.queryByRole('dialog', { name: 'Remove 3 chapters?' })).toBeNull())
+    await goneRole(page, 'dialog', 'Remove 3 chapters?')
     await expect(ctx.canvas.getByRole('button', { name: 'Delete' })).toBeVisible()
   },
 }
@@ -91,7 +89,7 @@ export const ChapterNoteDeleteKeepsPopover: Story = {
     await userEvent.click((await popover.findAllByRole('button', { name: 'Delete' }))[0])
     const confirm = await dialogOf(/^Delete this (note|reply)\?$/, canvasElement)
     await clickBtn(confirm, userEvent, 'Cancel')
-    await waitFor(() => expect(docBody.queryByRole('dialog', { name: /^Delete this (note|reply)\?$/ })).toBeNull())
+    await goneRole(docBody, 'dialog', /^Delete this (note|reply)\?$/)
     await expect(docBody.getByRole('dialog', { name })).toBeVisible()
   },
 }

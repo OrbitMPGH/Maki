@@ -1,6 +1,6 @@
-import type { SourceInfo, TagOption } from '../../../src/api/hooks'
-import type { UpgradeProfileDto } from '../../../src/api/upgrades'
-import type { LibraryFilterSpec, RootFolder, SavedFilterDto, SeriesDto, TagDto } from '../../../src/api/types'
+import type { SourceInfo, TagOption } from '@/api/hooks'
+import type { UpgradeProfileDto } from '@/api/upgrades'
+import type { LibraryFilterSpec, RootFolder, SavedFilterDto, SeriesDto, TagDto } from '@/api/types'
 import { daysAgo, hoursAgo } from '../api'
 import { baseSeriesDto, catalogue, type CatalogueEntry } from '../shared'
 

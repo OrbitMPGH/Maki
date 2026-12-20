@@ -1,7 +1,5 @@
 import { useState } from 'react'
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, waitFor } from 'storybook/test'
-import { clickBtn, seeText, withMaxWidth } from '../../.storybook/storyHelpers'
+import { clickBtn, expect, fn, seeText, wf, withMaxWidth, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { RequestForm } from './RequestForm'
 
 const meta = {
@@ -22,7 +20,7 @@ export const Default: Story = {
     await userEvent.type(await canvas.findByLabelText('Note (optional)'), 'The scanlation group is the one I follow')
     await clickBtn(canvas, userEvent, 'Request series')
     await expect(args.onSubmit).toHaveBeenCalledOnce()
-    await waitFor(() => expect(args.onChapterStart).toHaveBeenLastCalledWith(12))
+    await wf(() => expect(args.onChapterStart).toHaveBeenLastCalledWith(12))
   },
 }
 export const Prefilled: Story = { args: { chapterStart: 5, chapterEnd: 5, note: 'Just this one chapter, please.', label: 'Request chapter' } }

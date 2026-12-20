@@ -1,30 +1,30 @@
 namespace Maki.Api.Services;
 
 public class ReaderArchiveCache(ILogger<ReaderArchiveCache> logger, TimeProvider? time = null) {
-    private const int Capacity = 256;
-    private const int PageSliceCapacity = 64;
-    internal static readonly TimeSpan PageSliceLifetime = TimeSpan.FromSeconds(15);
-    internal static readonly TimeSpan EmptyEntryLifetime = TimeSpan.FromSeconds(30);
+    const int Capacity = 256;
+    const int PageSliceCapacity = 64;
+    internal static readonly TimeSpan PageSliceLifetime = Secs(15);
+    internal static readonly TimeSpan EmptyEntryLifetime = Secs(30);
     public record ArchiveInfo(
         IReadOnlyList<string> Pages, IReadOnlyList<(decimal Chapter, int PageIndex)> Boundaries,
         IReadOnlyList<PageEntry>? Entries = null);
-    private sealed record Entry(long Size, string Path, ArchiveInfo Info, long StoredAt) {
+    record Entry(long Size, string Path, ArchiveInfo Info, long StoredAt) {
         public long LastUsed { get; set; }
     }
 
-    internal sealed record CachedPageSlice(ReaderService.PageSlice Slice, int SeriesId, int RootFolderId, long StoredAt) {
+    internal record CachedPageSlice(ReaderService.PageSlice Slice, int SeriesId, int RootFolderId, long StoredAt) {
         public long LastUsed { get; set; }
     }
 
-    private readonly ConcurrentDictionary<int, Entry> _cache = new();
-    private readonly ConcurrentDictionary<int, CachedPageSlice> _pageSlices = new();
-    private readonly object _pageSliceLock = new();
-    private readonly ConcurrentDictionary<(int Id, long Size), Task<ArchiveInfo>> _loading = new();
-    private readonly ReaderArchiveHandles _handles = new(time);
-    private readonly ConcurrentDictionary<string, long> _lastRead = new(StringComparer.Ordinal);
-    private long _clock;
-    private long _invalidations;
-    private int _loads;
+    readonly ConcurrentDictionary<int, Entry> _cache = new();
+    readonly ConcurrentDictionary<int, CachedPageSlice> _pageSlices = new();
+    readonly object _pageSliceLock = new();
+    readonly ConcurrentDictionary<(int Id, long Size), Task<ArchiveInfo>> _loading = new();
+    readonly ReaderArchiveHandles _handles = new(time);
+    readonly ConcurrentDictionary<string, long> _lastRead = new(Ord);
+    long _clock;
+    long _invalidations;
+    int _loads;
     internal int Loads => Volatile.Read(ref _loads);
     internal long InvalidationGeneration => Interlocked.Read(ref _invalidations);
     internal ReaderArchiveHandles Handles => _handles;
@@ -72,8 +72,7 @@ public class ReaderArchiveCache(ILogger<ReaderArchiveCache> logger, TimeProvider
         if (pending != load.Task) return await pending.WaitAsync(ct);
         try {
             if (!TryGetCached(chapterFileId, size, out var info)) {
-                // A load that an Invalidate overtook may have read the old file, so it answers
-                // the callers already waiting on it but is not kept.
+
                 var generation = Interlocked.Read(ref _invalidations);
                 info = await LoadAsync(absolutePath);
                 if (Interlocked.Read(ref _invalidations) == generation) {
@@ -85,7 +84,7 @@ public class ReaderArchiveCache(ILogger<ReaderArchiveCache> logger, TimeProvider
             return info;
         } catch (Exception e) {
             load.SetException(e);
-            _ = load.Task.Exception; // observed, so an unawaited faulted load doesn't raise UnobservedTaskException
+            _ = load.Task.Exception;
             throw;
         } finally { _loading.TryRemove(new KeyValuePair<(int, long), Task<ArchiveInfo>>(key, load.Task)); }
     }
@@ -104,10 +103,10 @@ public class ReaderArchiveCache(ILogger<ReaderArchiveCache> logger, TimeProvider
         _lastRead.TryGetValue(Path.GetFullPath(absolutePath), out var at) && Clock.GetElapsedTime(at) < window;
     public TimeSpan SinceLastServed =>
         Interlocked.Read(ref _lastServed) is var at and > 0 ? Clock.GetElapsedTime(at) : TimeSpan.MaxValue;
-    private long _lastServed;
-    private const int MaxReadMarks = 512;
-    private static readonly TimeSpan ReadMarkLifetime = TimeSpan.FromHours(1);
-    private void MarkRead(string absolutePath, bool forReader) {
+    long _lastServed;
+    const int MaxReadMarks = 512;
+    static readonly TimeSpan ReadMarkLifetime = Hours(1);
+    void MarkRead(string absolutePath, bool forReader) {
         var now = Clock.GetTimestamp();
         if (forReader) Interlocked.Exchange(ref _lastServed, now);
         _lastRead[Path.GetFullPath(absolutePath)] = now;
@@ -129,7 +128,7 @@ public class ReaderArchiveCache(ILogger<ReaderArchiveCache> logger, TimeProvider
             else _handles.Invalidate(entry.Path);
     }
 
-    private bool TryGetCached(int chapterFileId, long size, out ArchiveInfo info) {
+    bool TryGetCached(int chapterFileId, long size, out ArchiveInfo info) {
         if (_cache.TryGetValue(chapterFileId, out var cached) && cached.Size == size &&
             (cached.Info.Pages.Count > 0 || Clock.GetElapsedTime(cached.StoredAt) < EmptyEntryLifetime)) {
             cached.LastUsed = Interlocked.Increment(ref _clock);
@@ -140,8 +139,8 @@ public class ReaderArchiveCache(ILogger<ReaderArchiveCache> logger, TimeProvider
         return false;
     }
 
-    private TimeProvider Clock => time ?? TimeProvider.System;
-    private async Task<ArchiveInfo> LoadAsync(string absolutePath) {
+    TimeProvider Clock => time ?? TimeProvider.System;
+    async Task<ArchiveInfo> LoadAsync(string absolutePath) {
         Interlocked.Increment(ref _loads);
         List<string> pages;
         List<PageEntry>? entries = null;
@@ -165,15 +164,14 @@ public class ReaderArchiveCache(ILogger<ReaderArchiveCache> logger, TimeProvider
         return new ArchiveInfo(pages, VolumeChapterScanner.BoundariesInNames(pages), entries);
     }
 
-    private void Trim() {
+    void Trim() {
         if (_cache.Count <= Capacity) return;
-        // ToArray copies under the dictionary's locks. Sorting the live dictionary sized its buffer from
-        // one Count and filled it later, so a concurrent add or remove threw out of a page request.
+
         foreach (var key in _cache.ToArray().OrderBy(kv => kv.Value.LastUsed).Take(_cache.Count - Capacity).Select(kv => kv.Key).ToList())
             _cache.TryRemove(key, out _);
     }
 
-    private void TrimPageSlices() {
+    void TrimPageSlices() {
         if (_pageSlices.Count <= PageSliceCapacity) return;
         foreach (var key in _pageSlices.ToArray().OrderBy(kv => kv.Value.LastUsed).Take(_pageSlices.Count - PageSliceCapacity)
                      .Select(kv => kv.Key)

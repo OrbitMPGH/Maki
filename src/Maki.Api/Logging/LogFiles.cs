@@ -4,27 +4,27 @@ public sealed record LogFileInfo(string Name, long Size, DateTimeOffset Modified
 public sealed record LogSlice(List<LogEntry> Entries, int Total, List<string> Components);
 
 public sealed record LogFilter(string? MinLevel, string? Component, string? Search) {
-    private readonly int minRank = MinLevel is { Length: > 0 } level ? LogBuffer.LevelRank(level.ToUpperInvariant()) : 0;
+    readonly int minRank = MinLevel is { Length: > 0 } level ? LogBuffer.LevelRank(level.ToUpperInvariant()) : 0;
     public bool Matches(LogEntry entry) =>
         LogBuffer.LevelRank(entry.Level) >= minRank
-        && (string.IsNullOrEmpty(Component) || string.Equals(entry.Component, Component, StringComparison.Ordinal))
-        && (string.IsNullOrEmpty(Search) || entry.Message.Contains(Search, StringComparison.OrdinalIgnoreCase)
-            || entry.Component.Contains(Search, StringComparison.OrdinalIgnoreCase)
-            || (entry.Exception?.Contains(Search, StringComparison.OrdinalIgnoreCase) ?? false));
+        && (Empty(Component) || Eq(entry.Component, Component))
+        && (Empty(Search) || entry.Message.Contains(Search, OrdinalIgnoreCase)
+            || entry.Component.Contains(Search, OrdinalIgnoreCase)
+            || (entry.Exception?.Contains(Search, OrdinalIgnoreCase) ?? false));
 }
 
 public sealed partial class LogFiles(AppPaths paths) {
-    private const long MaxReadBytes = 32L * 1024 * 1024;
+    const long MaxReadBytes = 32L * 1024 * 1024;
     [GeneratedRegex(@"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3} [+-]\d{2}:\d{2}) \[([A-Z]{3})\] ([^:]*): (.*)$")]
     private static partial Regex LinePattern();
-    private static bool IsSafeLogFile(FileInfo f) => (f.Attributes & FileAttributes.ReparsePoint) == 0 && f.LinkTarget is null;
+    static bool IsSafeLogFile(FileInfo f) => (f.Attributes & FileAttributes.ReparsePoint) == 0 && f.LinkTarget is null;
     public IReadOnlyList<LogFileInfo> List() {
         if (!Directory.Exists(paths.LogDir)) return [];
-        var seenPrefix = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var seenPrefix = new HashSet<string>(OrdIgnoreCase);
         return new DirectoryInfo(paths.LogDir).EnumerateFiles("*.log").Where(IsSafeLogFile)
             .OrderByDescending(f => f.LastWriteTimeUtc)
             .Select(f => {
-                var main = f.Name.StartsWith(MakiLogging.MainLogPrefix, StringComparison.OrdinalIgnoreCase);
+                var main = f.Name.StartsWith(MakiLogging.MainLogPrefix, OrdinalIgnoreCase);
                 var prefix = main ? MakiLogging.MainLogPrefix : f.Name.Split('-')[0];
                 var size = seenPrefix.Add(prefix) ? CurrentLength(f) : f.Length;
                 return new LogFileInfo(f.Name, size, new DateTimeOffset(f.LastWriteTimeUtc, TimeSpan.Zero), main);
@@ -32,8 +32,7 @@ public sealed partial class LogFiles(AppPaths paths) {
             .ToList();
     }
 
-    // Windows directory metadata lags for open log files; opening the handle returns the live length.
-    private static long CurrentLength(FileInfo file) {
+    static long CurrentLength(FileInfo file) {
         try {
             using var stream = OpenShared(file.FullName);
             return stream.Length;
@@ -43,7 +42,7 @@ public sealed partial class LogFiles(AppPaths paths) {
     public string? Resolve(string name) =>
         Directory.Exists(paths.LogDir)
             ? new DirectoryInfo(paths.LogDir).EnumerateFiles("*.log")
-                .FirstOrDefault(f => string.Equals(f.Name, name, StringComparison.Ordinal) && IsSafeLogFile(f))?.FullName
+                .FirstOrDefault(f => Eq(f.Name, name) && IsSafeLogFile(f))?.FullName
             : null;
     public static FileStream OpenShared(string path) =>
         new(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
@@ -53,17 +52,17 @@ public sealed partial class LogFiles(AppPaths paths) {
         if (skipped) stream.Seek(-MaxReadBytes, SeekOrigin.End);
         using var reader = new StreamReader(stream, Encoding.UTF8);
         if (skipped) reader.ReadLine();
-        var kept = new Queue<LogEntry>(Math.Min(take, 1024));
-        var components = new HashSet<string>(StringComparer.Ordinal);
+        var kept = new Queue<LogEntry>(Min(take, 1024));
+        var components = new HashSet<string>(Ord);
         var total = 0;
         string? time = null, level = null, component = null, message = null;
         StringBuilder? exception = null;
         long id = 0;
         void Flush() {
             if (time is null) return;
-            DateTimeOffset.TryParseExact(time, "yyyy-MM-dd HH:mm:ss.fff zzz", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed);
+            DateTimeOffset.TryParseExact(time, "yyyy-MM-dd HH:mm:ss.fff zzz", Inv, DateTimeStyles.None, out var parsed);
             var text = exception?.ToString().TrimEnd();
-            var entry = new LogEntry(++id, parsed, level!, component!, message!, string.IsNullOrEmpty(text) ? null : text);
+            var entry = new LogEntry(++id, parsed, level!, component!, message!, Empty(text) ? null : text);
             components.Add(entry.Component);
             if (filter.Matches(entry)) {
                 total++;
@@ -81,6 +80,6 @@ public sealed partial class LogFiles(AppPaths paths) {
             } else if (time is not null && line.Length > 0) (exception ??= new StringBuilder()).AppendLine(line);
         }
         Flush();
-        return new LogSlice([.. kept], total, components.Order(StringComparer.OrdinalIgnoreCase).ToList());
+        return new LogSlice([.. kept], total, components.Order(OrdIgnoreCase).ToList());
     }
 }

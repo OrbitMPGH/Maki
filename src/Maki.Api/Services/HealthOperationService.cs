@@ -89,7 +89,7 @@ public class HealthOperationService(MakiDbContext db, DownloadQueueService queue
         try { await ApplyAsync(op.Id, version, true, false, ct, spare); } catch (Exception ex) when (op.Status == "review" && ex is InvalidOperationException or IOException or UnauthorizedAccessException) {
             op.Status = "failed";
             op.ErrorKey = ex is HealthRefusedException refused ? refused.Key : "health.operation.error.deleteFailed";
-            op.FinishedAt = DateTime.UtcNow;
+            op.FinishedAt = UtcNow;
             await db.SaveChangesAsync(CancellationToken.None);
             throw;
         }
@@ -121,7 +121,7 @@ public class HealthOperationService(MakiDbContext db, DownloadQueueService queue
                 throw new HealthRefusedException("error.health.downloadsActive");
             using var seriesLock = await SeriesLocks.SeriesAsync(record.SeriesId, ct);
             var oldPath = record.RelativePath;
-            // Other bytes under the same row: whatever was measured or converted was about the old file.
+
             if (found.Evidence != HealthMovedFiles.Identical || record.Size != target.Size) {
                 record.MeasuredAtUtc = null;
                 record.ResetConversion();
@@ -155,7 +155,7 @@ public class HealthOperationService(MakiDbContext db, DownloadQueueService queue
             .Select(f => new { f.Id, f.Version }).ToListAsync(ct);
         if (missing.Count == 0) return 0;
         var found = await HealthMovedFiles.FindAsync(db, missing.Select(m => m.Id).ToList(), ct);
-        var relinked = new List<int>();
+        List<int> relinked = [];
         foreach (var m in missing) {
             if (!found.TryGetValue(m.Id, out var move) || !HealthMovedFiles.Strong(move.Evidence)) continue;
             try {
@@ -176,9 +176,9 @@ public class HealthOperationService(MakiDbContext db, DownloadQueueService queue
         var series = await db.Series.FindAsync([moved.SeriesId], ct);
         var from = LibraryPaths.TopFolder(oldPath);
         var to = LibraryPaths.TopFolder(moved.RelativePath);
-        if (series == null || from == null || to == null || string.Equals(from, to, StringComparison.Ordinal)) return;
-        // A rename that only changed case has to tell the two spellings apart.
-        var names = LibraryPaths.FolderComparer.Equals(from, to) ? StringComparer.Ordinal : LibraryPaths.FolderComparer;
+        if (series == null || from == null || to == null || Eq(from, to)) return;
+
+        var names = LibraryPaths.FolderComparer.Equals(from, to) ? Ord : LibraryPaths.FolderComparer;
         var oldFolder = HealthPaths.Resolve(root.Path, from);
         if (!names.Equals(series.FolderName, from)
             || (Directory.Exists(oldFolder) && !LibraryPaths.IsSameDirectory(oldFolder, HealthPaths.Resolve(root.Path, to)))) return;
@@ -198,7 +198,7 @@ public class HealthOperationService(MakiDbContext db, DownloadQueueService queue
         try {
             var files = await db.HealthFiles.Where(f => fileIds.Contains(f.Id) && !f.Removed && f.ChapterFileId != null && f.Size >= 0).ToListAsync(ct);
             var roots = await db.RootFolders.ToDictionaryAsync(r => r.Id, ct);
-            var updated = new List<int>();
+            List<int> updated = [];
             foreach (var file in files) {
                 if (!roots.TryGetValue(file.RootFolderId, out var root) || !Directory.Exists(root.Path)) continue;
                 var info = new FileInfo(HealthPaths.Resolve(root.Path, file.RelativePath));
@@ -232,7 +232,7 @@ public class HealthOperationService(MakiDbContext db, DownloadQueueService queue
         var next = op.Kind == "delete"
             ? await PreviewDeleteAsync(op.FileId, op.Version, userId, ct)
             : await RequestAsync(op.FileId, op.Version, op.SourceMappingId, userId, ct);
-        op.DismissedAt = DateTime.UtcNow;
+        op.DismissedAt = UtcNow;
         await db.SaveChangesAsync(ct);
         return next;
     }
@@ -248,8 +248,7 @@ public class HealthOperationService(MakiDbContext db, DownloadQueueService queue
                 if (spare) await RequireSpareAsync(file, root, chapters, ct);
                 if (file.Size >= 0) await RefuseIfAnotherRecordReadsItAsync(file, root, ct);
                 if (op.RelinkFileId is { } relinkId) {
-                    // The chapters were promised a home. If that copy changed or found another use
-                    // since the review, unlinking them instead is not what was confirmed.
+
                     var target = await HealthDuplicates.RelinkTargetAsync(db, file, ct, SameFile);
                     var targetPath = target == null ? null : HealthPaths.Resolve(root.Path, target.RelativePath);
                     var targetInfo = targetPath == null ? null : new FileInfo(targetPath);
@@ -260,11 +259,7 @@ public class HealthOperationService(MakiDbContext db, DownloadQueueService queue
                 }
                 op.Status = "deleting";
                 await db.SaveChangesAsync(ct);
-                // An archive the inventory recorded as missing has nothing to delete, so the
-                // operation is only the record cleanup. Validation has already confirmed it is
-                // still absent - a file that came back fails the size check and never reaches
-                // here - and attempting the delete anyway would fail the whole operation when the
-                // series folder went with it, leaving chapters pointing at a file that is gone.
+
                 if (file.Size >= 0)
                     try { File.Delete(HealthPaths.Resolve(root.Path, file.RelativePath)); } catch {
                         op.Status = "failed"; op.ErrorKey = "health.operation.error.deleteFailed";
@@ -272,11 +267,7 @@ public class HealthOperationService(MakiDbContext db, DownloadQueueService queue
                         throw;
                     }
                 TestHookAfterFileDeleted?.Invoke();
-                // Past this point the archive is gone; a client disconnect or request cancellation
-                // must not stop the DB cleanup from finishing, or the chapter links point at nothing
-                // until the next restart's recovery pass. CancellationToken.None makes the cleanup
-                // itself uninterruptible; the catch is a second net for anything upstream that still
-                // throws OperationCanceledException, so recovery runs now instead of waiting.
+
                 try { await CompleteDeletionAsync(op, file, root, CancellationToken.None); } catch (OperationCanceledException) { await RecoverAsync(CancellationToken.None); throw; }
                 return;
             }
@@ -306,7 +297,7 @@ public class HealthOperationService(MakiDbContext db, DownloadQueueService queue
             op.Status = "applying";
             await db.SaveChangesAsync(ct);
             try {
-                // The rollback name is an operation journal, not user-visible quarantine.
+
                 if (File.Exists(original)) File.Move(original, rollback);
                 foreach (var candidate in candidates)
                     File.Move(HealthPaths.Resolve(root.Path, candidate.RelativePath), HealthPaths.Resolve(root.Path, candidate.FinalPath!));
@@ -315,14 +306,13 @@ public class HealthOperationService(MakiDbContext db, DownloadQueueService queue
                     chapter.ChapterFileId = null;
                     if (op.Kind == "repair") {
                         var candidate = candidates.Single(c => c.ChapterId == chapter.Id);
-                        // The candidate's own mapping first: an automatic request has none on the
-                        // operation, and its chapters need not share one.
+
                         var mappingId = candidate.SourceMappingId ?? op.SourceMappingId;
                         var mapping = mappingId == null ? null : await db.SourceMappings.FindAsync([mappingId], ct);
                         var replacement = new ChapterFile {
                             SeriesId = chapter.SeriesId, RelativePath = candidate.FinalPath!,
                             Size = new FileInfo(HealthPaths.Resolve(root.Path, candidate.FinalPath!)).Length,
-                            SourceName = mapping?.SourceName ?? "health", DateAdded = DateTime.UtcNow};
+                            SourceName = mapping?.SourceName ?? "health", DateAdded = UtcNow};
                         replacement.ReplacedAtUtc = replacement.DateAdded;
                         var group = mapping == null ? null : await db.ChapterSourceLinks.Where(l => l.ChapterId == chapter.Id && l.SourceMappingId == mapping.Id)
                             .Select(l => l.Group)
@@ -333,30 +323,29 @@ public class HealthOperationService(MakiDbContext db, DownloadQueueService queue
                         chapter.ChapterFileId = replacement.Id;
                         if (reset) {
                             db.ReaderBookmarks.RemoveRange(await db.ReaderBookmarks.IgnoreQueryFilters().Where(b => b.ChapterId == chapter.Id).ToListAsync(ct));
-                            // Unlike a bookmark, a note is still worth keeping when its page moved.
+
                             foreach (var note in await db.ChapterNotes.IgnoreQueryFilters().Where(n => n.ChapterId == chapter.Id && n.PageIndex != null).ToListAsync(ct))
                                 note.PageIndex = null;
                             foreach (var progress in await db.ChapterProgress.IgnoreQueryFilters().Where(p => p.ChapterId == chapter.Id).ToListAsync(ct)) { progress.PageIndex = 0; progress.PageOffset = 0; progress.PageCount = candidate.Analysis.Pages.Count; }
                         }
                     }
                 }
-                // Include stale file rows even if no chapter still references them.
+
                 var oldFiles = await HealthInventory.RecordsAtAsync(db, root.Id, file.RelativePath, ct);
-                // Same pages in the same places: a copy of the old archive on a KOReader device still reads true.
+
                 if (op.Kind == "repair" && !reset && chapters.Single().ChapterFileId is { } replacementId)
                     await KoreaderDocumentIndexer.MoveAsync(db, oldFiles.Select(f => f.Id).ToList(), replacementId, ct);
                 db.ChapterFiles.RemoveRange(oldFiles);
                 foreach (var old in oldFiles) Invalidate(old.Id);
                 file.Removed = true;
                 foreach (var finding in await db.HealthFindings.Where(f => f.FileId == file.Id).ToListAsync(ct)) finding.State = "resolved";
-                op.Status = "completed"; op.FinishedAt = DateTime.UtcNow;
+                op.Status = "completed"; op.FinishedAt = UtcNow;
                 db.HealthHistory.Add(new() {
                     Kind = op.Kind,
                     FileId = file.Id,
                     UserId = op.UserId,
                     MessageKey = "health.history.operationCompleted",
-                    // {kind} is the operation's own name ("repair", "delete"), a stored value the
-                    // frontend already has its own words for. Named, not translated here.
+
                     ParamsJson = JsonSerializer.Serialize(new { kind = op.Kind, path = file.RelativePath }),
                 });
                 db.HealthScans.Add(new() { RootFolderId = root.Id });
@@ -368,7 +357,7 @@ public class HealthOperationService(MakiDbContext db, DownloadQueueService queue
                 await RecoverAsync(CancellationToken.None);
                 throw;
             }
-            // A failed cleanup is retried on startup; the committed replacement remains authoritative.
+
             try { if (File.Exists(rollback)) File.Delete(rollback); } catch (IOException) { }
             foreach (var chapter in chapters) await events.ChapterImported(chapter.SeriesId, chapter.Id, root.Id);
             if (file.SeriesId is {} seriesId) kavita.QueueScan(Path.GetDirectoryName(original)!, seriesId);
@@ -393,14 +382,14 @@ public class HealthOperationService(MakiDbContext db, DownloadQueueService queue
     public async Task RecoverAsync(CancellationToken ct) {
         foreach (var id in await db.HealthOperations.Where(o => o.Status == "deleting").Select(o => o.Id).ToListAsync(ct))
             await RecoverOneAsync(id, "deleting", RecoverDeletionAsync, ct);
-        // After the deletion journals: nothing in the sweep may stand between a crash and them.
+
         await SweepFinishedStagingAsync(ct);
         foreach (var id in await db.HealthOperations.Where(o => o.Status == "applying").Select(o => o.Id).ToListAsync(ct))
             await RecoverOneAsync(id, "applying", RecoverApplyAsync, ct);
     }
 
-    private sealed class RootOfflineException() : IOException("Root folder unavailable");
-    private async Task RecoverOneAsync(int id, string status, Func<HealthOperation, CancellationToken, Task> recover, CancellationToken ct) {
+    class RootOfflineException() : IOException("Root folder unavailable");
+    async Task RecoverOneAsync(int id, string status, Func<HealthOperation, CancellationToken, Task> recover, CancellationToken ct) {
         try {
             var op = await db.HealthOperations.FindAsync([id], ct);
             if (op?.Status != status) return;
@@ -409,7 +398,7 @@ public class HealthOperationService(MakiDbContext db, DownloadQueueService queue
             logger?.LogWarning("Health operation {OperationId} was interrupted while {Status}; its root folder is offline, so it is left for the next recovery pass", id, status);
         } catch (Exception ex) {
             logger?.LogError(ex, "Could not recover health operation {OperationId} interrupted while {Status}; marking it failed", id, status);
-            // A half-done recovery may have left tracked changes; only the status change is saved.
+
             db.ChangeTracker.Clear();
             try {
                 if (await db.HealthOperations.FindAsync([id], CancellationToken.None) is { } op && op.Status == status) {
@@ -424,14 +413,14 @@ public class HealthOperationService(MakiDbContext db, DownloadQueueService queue
         }
     }
 
-    private async Task RecoverDeletionAsync(HealthOperation op, CancellationToken ct) {
+    async Task RecoverDeletionAsync(HealthOperation op, CancellationToken ct) {
         var file = await db.HealthFiles.FindAsync([op.FileId], ct) ?? throw new IOException("Missing deletion journal file");
         var root = await db.RootFolders.FindAsync([file.RootFolderId], ct) ?? throw new IOException("Missing deletion journal root");
         if (!Directory.Exists(root.Path)) throw new RootOfflineException();
         if (File.Exists(HealthPaths.Resolve(root.Path, file.RelativePath))) { op.Status = "failed"; op.ErrorKey = "health.operation.error.deleteInterrupted"; await db.SaveChangesAsync(ct); } else await CompleteDeletionAsync(op, file, root, ct);
     }
 
-    private async Task RecoverApplyAsync(HealthOperation op, CancellationToken ct) {
+    async Task RecoverApplyAsync(HealthOperation op, CancellationToken ct) {
         var file = await db.HealthFiles.FindAsync([op.FileId], ct) ?? throw new IOException("Missing repair journal file");
         var root = await db.RootFolders.FindAsync([file.RootFolderId], ct) ?? throw new IOException("Missing repair journal root");
         var original = HealthPaths.Resolve(root.Path, file.RelativePath);
@@ -467,7 +456,7 @@ public class HealthOperationService(MakiDbContext db, DownloadQueueService queue
                 var stage = HealthPaths.Resolve(root.Path, ".maki/health");
                 if (!Directory.Exists(stage)) continue;
                 foreach (var folder in Directory.EnumerateDirectories(stage))
-                    if (int.TryParse(Path.GetFileName(folder), NumberStyles.None, CultureInfo.InvariantCulture, out var id))
+                    if (int.TryParse(Path.GetFileName(folder), NumberStyles.None, Inv, out var id))
                         staged.Add((id, root));
             } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { }
         if (staged.Count == 0) return;
@@ -480,7 +469,7 @@ public class HealthOperationService(MakiDbContext db, DownloadQueueService queue
             .ToDictionaryAsync(f => f.Id, f => f.RootFolderId, ct);
         foreach (var (id, root) in staged.OrderBy(s => s.Id)) {
             if (!finished.TryGetValue(id, out var op) || !rootOfFile.TryGetValue(op.FileId, out var rootId) || root.Id != rootId) continue;
-            // A locked or unreadable leftover waits for the next start rather than stopping this one.
+
             try {
                 if (op.Status == "cancelled") {
                     var staging = HealthPaths.Resolve(root.Path, $".maki/health/{op.Id}");
@@ -500,21 +489,20 @@ public class HealthOperationService(MakiDbContext db, DownloadQueueService queue
         }
     }
 
-    private async Task CompleteDeletionAsync(HealthOperation op, HealthFile file, RootFolder root, CancellationToken ct) {
+    async Task CompleteDeletionAsync(HealthOperation op, HealthFile file, RootFolder root, CancellationToken ct) {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         var oldFiles = await HealthInventory.RecordsAtAsync(db, root.Id, file.RelativePath, ct);
         var ids = oldFiles.Select(f => f.Id).ToArray();
         var chapters = await db.Chapters.Where(c => c.ChapterFileId != null && ids.Contains(c.ChapterFileId.Value)).ToListAsync(ct);
-        // Recovery after a crash lands here too, by which time the copy may have gone as well.
+
         var target = op.RelinkFileId is { } relinkId ? await db.HealthFiles.FindAsync([relinkId], ct) : null;
         if (target != null && (target.Removed || !File.Exists(HealthPaths.Resolve(root.Path, target.RelativePath)))) target = null;
         if (target != null && chapters.Count > 0) {
-            // The row moves rather than being rebuilt, so the chapters keep their file id and with it
-            // everything keyed on it: quality, conversion state, KOReader documents.
+
             var kept = oldFiles.First(f => chapters.Any(c => c.ChapterFileId == f.Id));
             kept.NamedByMaki &= SameFileName(kept.RelativePath, target.RelativePath);
             kept.RelativePath = target.RelativePath;
-            // Whether a file is hardlinked belongs to the path, so conversion has to look again.
+
             if (kept.CheckedWith == PlanAction.HardSkipName) { kept.CheckedWith = null; kept.ConversionCheckedAtUtc = null; }
             foreach (var chapter in chapters) chapter.ChapterFileId = kept.Id;
             target.ChapterFileId = kept.Id;
@@ -531,7 +519,7 @@ public class HealthOperationService(MakiDbContext db, DownloadQueueService queue
         foreach (var old in oldFiles) Invalidate(old.Id);
         file.Removed = true;
         foreach (var finding in await db.HealthFindings.Where(f => f.FileId == file.Id).ToListAsync(ct)) finding.State = "resolved";
-        op.Status = "completed"; op.FinishedAt = DateTime.UtcNow;
+        op.Status = "completed"; op.FinishedAt = UtcNow;
         db.HealthHistory.Add(
         new() {
             Kind = "delete", FileId = file.Id, UserId = op.UserId,
@@ -542,7 +530,7 @@ public class HealthOperationService(MakiDbContext db, DownloadQueueService queue
         await transaction.CommitAsync(ct);
     }
 
-    private async Task RequireSpareAsync(HealthFile file, RootFolder root, List<Chapter> chapters, CancellationToken ct) {
+    async Task RequireSpareAsync(HealthFile file, RootFolder root, List<Chapter> chapters, CancellationToken ct) {
         if (chapters.Count > 0 || file.ChapterFileId != null) throw new HealthRefusedException("error.health.spareInUse");
         if (file.Size < 0 || file.ContentHash == null) throw new HealthRefusedException("error.health.spareLastCopy");
         var path = HealthPaths.Resolve(root.Path, file.RelativePath);
@@ -565,11 +553,11 @@ public class HealthOperationService(MakiDbContext db, DownloadQueueService queue
         throw new HealthRefusedException(undistinguished ? "error.health.spareNotDistinct" : "error.health.spareLastCopy");
     }
 
-    private bool Distinct(RootFolder root, string relative, string path, RootFolder otherRoot, string otherRelative, string otherPath) =>
+    bool Distinct(RootFolder root, string relative, string path, RootFolder otherRoot, string otherRelative, string otherPath) =>
         SameFile(path, otherPath) == FileSameness.Different
         && (otherRoot.Id == root.Id || !SharesStorage(root, relative, otherRoot, otherRelative));
-    private readonly Dictionary<(int, int, string), bool> sharedStorage = [];
-    private bool SharesStorage(RootFolder root, string relative, RootFolder other, string otherRelative) {
+    readonly Dictionary<(int, int, string), bool> sharedStorage = [];
+    bool SharesStorage(RootFolder root, string relative, RootFolder other, string otherRelative) {
         if (Probe(root, other, "")) return true;
         var mine = LibraryPaths.ComparisonKey(relative).Split('/');
         var theirs = LibraryPaths.ComparisonKey(otherRelative).Split('/');
@@ -577,16 +565,16 @@ public class HealthOperationService(MakiDbContext db, DownloadQueueService queue
         return Prefix(mine, theirs) is { } otherInRoot && Probe(other, root, otherInRoot);
     }
 
-    private static string? Prefix(string[] longer, string[] shorter) =>
-        longer.Length > shorter.Length && longer.TakeLast(shorter.Length).SequenceEqual(shorter, StringComparer.OrdinalIgnoreCase)
+    static string? Prefix(string[] longer, string[] shorter) =>
+        longer.Length > shorter.Length && longer.TakeLast(shorter.Length).SequenceEqual(shorter, OrdIgnoreCase)
             ? string.Join('/', longer.Take(longer.Length - shorter.Length))
             : null;
-    private bool Probe(RootFolder writeIn, RootFolder lookIn, string folder) {
+    bool Probe(RootFolder writeIn, RootFolder lookIn, string folder) {
         var key = (writeIn.Id, lookIn.Id, folder.ToUpperInvariant());
         if (sharedStorage.TryGetValue(key, out var known)) return known;
         var name = $"probe-{Guid.NewGuid():N}.tmp";
         string? probe = null;
-        var created = new List<string>();
+        List<string> created = [];
         var shared = true;
         try {
             probe = HealthPaths.Resolve(writeIn.Path, $".maki/tmp/{name}");
@@ -597,7 +585,7 @@ public class HealthOperationService(MakiDbContext db, DownloadQueueService queue
             if (!Directory.Exists(tmp)) created.Insert(0, tmp);
             Directory.CreateDirectory(tmp);
             File.WriteAllBytes(probe, []);
-            try { shared = Directory.EnumerateFiles(seenIn).Any(f => string.Equals(Path.GetFileName(f), name, StringComparison.OrdinalIgnoreCase)); } catch (DirectoryNotFoundException) { shared = false; }
+            try { shared = Directory.EnumerateFiles(seenIn).Any(f => string.Equals(Path.GetFileName(f), name, OrdinalIgnoreCase)); } catch (DirectoryNotFoundException) { shared = false; }
         } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { } finally {
             try {
                 if (probe != null) File.Delete(probe);
@@ -608,7 +596,7 @@ public class HealthOperationService(MakiDbContext db, DownloadQueueService queue
         return sharedStorage[key] = shared;
     }
 
-    private async Task RefuseIfAnotherRecordReadsItAsync(HealthFile file, RootFolder root, CancellationToken ct) {
+    async Task RefuseIfAnotherRecordReadsItAsync(HealthFile file, RootFolder root, CancellationToken ct) {
         var path = HealthPaths.Resolve(root.Path, file.RelativePath);
         var own = (await HealthInventory.RecordsAtAsync(db, root.Id, file.RelativePath, ct)).Select(f => f.Id).ToHashSet();
         if (file.ContentHash == null) {
@@ -618,8 +606,7 @@ public class HealthOperationService(MakiDbContext db, DownloadQueueService queue
             }
             return;
         }
-        // Twins by the current hash, by a hash an earlier version had (a scan of an empty mount point
-        // records the file missing and can drop its hash), and, for rows never verified, by name and size.
+
         var hash = file.ContentHash;
         var name = Path.GetFileName(LibraryPaths.ComparisonKey(file.RelativePath));
         var twins = (await db.HealthFiles.AsNoTracking()
@@ -628,32 +615,30 @@ public class HealthOperationService(MakiDbContext db, DownloadQueueService queue
                 .Select(f => new { f.RootFolderId, f.RelativePath, f.Size, f.ContentHash, ChapterFileId = f.ChapterFileId!.Value })
                 .ToListAsync(ct))
             .Where(t => t.ContentHash != null || t.Size != file.Size
-                || string.Equals(Path.GetFileName(LibraryPaths.ComparisonKey(t.RelativePath)), name, StringComparison.OrdinalIgnoreCase))
+                || string.Equals(Path.GetFileName(LibraryPaths.ComparisonKey(t.RelativePath)), name, OrdinalIgnoreCase))
             .Where(t => !own.Contains(t.ChapterFileId));
         foreach (var twin in twins) {
             var twinRoot = twin.RootFolderId == root.Id ? root : await db.RootFolders.FindAsync([twin.RootFolderId], ct);
             if (twinRoot == null) continue;
-            // A root that cannot be looked at may be this one under another name, and a twin that reads
-            // as missing may be this file behind a mount that was not there when it was looked for.
+
             if (twin.Size < 0 || !Directory.Exists(twinRoot.Path) || LibraryPaths.Resolve(twinRoot.Path, twin.RelativePath) is not { } other
                 || !File.Exists(other) || !Distinct(root, file.RelativePath, path, twinRoot, twin.RelativePath, other))
                 throw new HealthRefusedException("error.health.fileBacksChapters");
         }
     }
 
-    private static async Task<bool> HashMatchesAsync(string path, string hash, CancellationToken ct) {
+    static async Task<bool> HashMatchesAsync(string path, string hash, CancellationToken ct) {
         await using var stream = File.OpenRead(path);
         return Convert.ToHexString(await SHA256.HashDataAsync(stream, ct)) == hash;
     }
 
-    private void Invalidate(int id) {
+    void Invalidate(int id) {
         archives.Invalidate(id);
         if (paths == null) return;
         var directory = Path.Combine(paths.ReaderCacheDir, id.ToString());
         if (Directory.Exists(directory)) Directory.Delete(directory, true);
     }
 
-    // A file found under another name was named by whoever moved it, not by Maki.
-    private static bool SameFileName(string from, string to) =>
-        string.Equals(Path.GetFileName(from), Path.GetFileName(to), StringComparison.Ordinal);
+    static bool SameFileName(string from, string to) =>
+        string.Equals(Path.GetFileName(from), Path.GetFileName(to), Ordinal);
 }

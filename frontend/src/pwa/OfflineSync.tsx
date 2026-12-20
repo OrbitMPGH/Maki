@@ -1,8 +1,8 @@
 import { useEffect, useRef } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { useAuth } from '../auth/AuthProvider'
-import { useConnectivity } from '../lib/connectivity'
-import { pwaSupported } from '../lib/pwa/serviceWorker'
+import { useAuth } from '@/auth/AuthProvider'
+import { useConnectivity } from '@/lib/connectivity'
+import { pwaSupported } from '@/lib/pwa/serviceWorker'
 import { loadOfflineChapters, requestOfflineMaintenance, resumeOfflineSaves } from './offlineChapters'
 import { replayProgress, setQueueUser } from './progressQueue'
 

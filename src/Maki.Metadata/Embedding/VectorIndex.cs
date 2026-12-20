@@ -32,9 +32,9 @@ public sealed record VectorIndexVocabularies(
     IReadOnlyDictionary<string, byte> ContentRatings, IReadOnlyDictionary<string, int[]>? TagSubtrees = null);
 
 public sealed class TasteLayer {
-    private readonly Column<int> _slots;
-    private readonly Column<sbyte> _data;
-    private readonly Column<float> _scales;
+    readonly Column<int> _slots;
+    readonly Column<sbyte> _data;
+    readonly Column<float> _scales;
     public TasteLayer(Column<int> slots, Column<sbyte> data, Column<float> scales, int dimensions) {
         _slots = slots;
         _data = data;
@@ -69,13 +69,13 @@ public readonly record struct SpaceMap(float Offset, float Slope) {
     public const int SampleSize = 1024;
     public const int MinSample = 32;
     public static SpaceMap Identity => new(0, 1);
-    public float Apply(float text) => Math.Clamp(Offset + (Slope * text), -1f, 1f);
+    public float Apply(float text) => Clamp(Offset + (Slope * text), -1f, 1f);
     public sealed class Builder {
-        private int _n;
-        private double _text;
-        private double _textSq;
-        private double _feel;
-        private double _feelSq;
+        int _n;
+        double _text;
+        double _textSq;
+        double _feel;
+        double _feelSq;
         public void Add(float text, float feel) {
             _n++;
             _text += text;
@@ -87,8 +87,8 @@ public readonly record struct SpaceMap(float Offset, float Slope) {
             if (_n < MinSample) return Identity;
             var textMean = _text / _n;
             var feelMean = _feel / _n;
-            var textSd = Math.Sqrt(Math.Max(0, (_textSq / _n) - (textMean * textMean)));
-            var feelSd = Math.Sqrt(Math.Max(0, (_feelSq / _n) - (feelMean * feelMean)));
+            var textSd = Sqrt(Max(0, (_textSq / _n) - (textMean * textMean)));
+            var feelSd = Sqrt(Max(0, (_feelSq / _n) - (feelMean * feelMean)));
             if (textSd < 1e-6) return new SpaceMap((float)feelMean, 0);
             var slope = feelSd / textSd;
             return new SpaceMap((float)(feelMean - (slope * textMean)), (float)slope);
@@ -115,11 +115,9 @@ public sealed class VectorIndex(
         return new VectorIndex(ids, packed, packedScales, dimensions, columns, vocabularies, taste, franchiseLoader, feel);
     }
 
-    // Null when the ids are sorted, which is how the cache builds them: a binary search over the id
-    // array then replaces a 128k-entry dictionary.
-    private readonly Dictionary<long, int>? _rowById = IsSorted(ids) ? null : BuildRowMap(ids);
-    private readonly Column<int> _preloadedFranchises = columns.Franchise.Length == ids.Length ? columns.Franchise : default;
-    private readonly Lazy<Column<int>> _franchises = new(() => franchiseLoader?.Invoke() ?? columns.Franchise);
+    readonly Dictionary<long, int>? _rowById = IsSorted(ids) ? null : BuildRowMap(ids);
+    readonly Column<int> _preloadedFranchises = columns.Franchise.Length == ids.Length ? columns.Franchise : default;
+    readonly Lazy<Column<int>> _franchises = new(() => franchiseLoader?.Invoke() ?? columns.Franchise);
     public int Count => ids.Length;
     internal bool IsMapped => data.IsMapped;
     internal (long Ticks, long Length) DumpStamp { get; set; }
@@ -140,12 +138,12 @@ public sealed class VectorIndex(
         return FromQuantized(ids.Span.ToArray(), rows, scales.Span.ToArray(), dimensions, columns, vocabularies, layer, SharedFranchises);
     }
 
-    private static (long Total, long Changed) Requantize(sbyte[] values, int bits) {
+    static (long Total, long Changed) Requantize(sbyte[] values, int bits) {
         var levels = (1 << (bits - 1)) - 1;
         var step = 127 / levels;
         long changed = 0;
         for (var i = 0; i < values.Length; i++) {
-            var level = Math.Clamp((int)MathF.Round(values[i] / (float)step), -levels, levels);
+            var level = Clamp((int)MathF.Round(values[i] / (float)step), -levels, levels);
             var rounded = (sbyte)(level * step);
             if (rounded != values[i]) changed++;
             values[i] = rounded;
@@ -217,7 +215,7 @@ public sealed class VectorIndex(
         return EmbeddingMath.QuantizedDot(a, scales[rowA], b, scales[rowB]);
     }
 
-    private ReadOnlySpan<byte> PackedRow(int row) =>
+    ReadOnlySpan<byte> PackedRow(int row) =>
         data.AsSpan(row * EmbeddingMath.PackedStride(dimensions), EmbeddingMath.PackedStride(dimensions));
     public TasteLayer? Taste => taste;
     public bool HasTasteAt(int row) => taste is not null && taste.Has(row);
@@ -262,27 +260,26 @@ public sealed class VectorIndex(
     }
 
     public bool FeelCoversEveryRow => feel is not null && feel.Covered >= ids.Length;
-    // Boxed so a concurrent reader never sees a half-written struct; a race measures twice, harmlessly.
-    private StrongBox<SpaceMap>? _textToFeelPairs;
+
+    StrongBox<SpaceMap>? _textToFeelPairs;
     public SpaceMap TextToFeelPairMap =>
         LazyInitializer.EnsureInitialized(ref _textToFeelPairs, () => new StrongBox<SpaceMap>(MeasurePairMap())).Value;
     public int[] FeelSampleRows(int max) {
         if (feel is null || max <= 0) return [];
-        var step = Math.Max(1, ids.Length / max);
-        var rows = new List<int>(Math.Min(max, ids.Length));
+        var step = Max(1, ids.Length / max);
+        var rows = new List<int>(Min(max, ids.Length));
         for (var row = 0; row < ids.Length && rows.Count < max; row += step)
             if (feel.Has(row)) rows.Add(row);
         return [.. rows];
     }
 
-    private SpaceMap MeasurePairMap() {
+    SpaceMap MeasurePairMap() {
         var sample = FeelSampleRows(SpaceMap.SampleSize);
         if (sample.Length < SpaceMap.MinSample) return SpaceMap.Identity;
         var stats = new SpaceMap.Builder();
         var half = sample.Length / 2;
         for (var i = 0; i < sample.Length; i++) {
-            // Rows half the sample apart, so a pair is two unrelated titles rather than neighbours
-            // in id order.
+
             var a = sample[i];
             var b = sample[(i + half) % sample.Length];
             if (a == b) continue;
@@ -307,8 +304,7 @@ public sealed class VectorIndex(
         byte[]? ResolveBytes(IReadOnlyList<string>? names, IReadOnlyDictionary<string, byte> vocab, bool emptyMatchesNothing = false) {
             if (names is null || (names.Count == 0 && !emptyMatchesNothing)) return null;
             var resolved = names.Where(vocab.ContainsKey).Select(n => vocab[n]).Distinct().ToArray();
-            // An IN-list of names none of which exist can still match nothing, but one that
-            // resolves partially is fine — IN is a disjunction.
+
             impossible |= resolved.Length == 0;
             return resolved;
         }
@@ -316,7 +312,7 @@ public sealed class VectorIndex(
         if (filters.Genres is { Count: > 0 } wanted) {
             resolvedGenres = new int[wanted.Count];
             for (var i = 0; i < wanted.Count; i++) {
-                // Genres are ANDed, so a single unknown name means nothing can match.
+
                 if (!vocabularies.Genres.TryGetValue(wanted[i], out var id)) {
                     impossible = true;
                     break;
@@ -334,8 +330,7 @@ public sealed class VectorIndex(
         if (filters.Tags is { Count: > 0 } wantedTags) {
             resolvedTags = new int[wantedTags.Count][];
             for (var i = 0; i < wantedTags.Count; i++) {
-                // Tags are ANDed like genres, so an unknown name means nothing can match. Each
-                // name resolves to the set of ids sharing it; carrying any one of them satisfies it.
+
                 if (!vocabularies.Tags.TryGetValue(wantedTags[i], out var ids) || ids.Length == 0) {
                     impossible = true;
                     break;
@@ -353,8 +348,7 @@ public sealed class VectorIndex(
             ResolveBytes(filters.Statuses, vocabularies.Statuses),
             resolvedGenres,
             resolvedTags,
-            // A ceiling-resolved rating list is never empty, so an empty one here means something
-            // upstream dropped every rating; matching nothing is the only safe reading of that.
+
             ResolveBytes(
                 ContentRating.CoversAll(filters.ContentRatings) ? null : filters.ContentRatings,
                 vocabularies.ContentRatings, emptyMatchesNothing: true),
@@ -364,7 +358,7 @@ public sealed class VectorIndex(
             Hidden: hidden);
     }
 
-    private PlannedRule? PlanRule(string mode, IReadOnlyList<CatalogueTerm> terms, ref bool impossible) {
+    PlannedRule? PlanRule(string mode, IReadOnlyList<CatalogueTerm> terms, ref bool impossible) {
         var planned = new List<PlannedTerm>(terms.Count);
         foreach (var term in terms)
             if (ResolveTerm(term) is { } resolved) planned.Add(resolved);
@@ -379,7 +373,7 @@ public sealed class VectorIndex(
         return new PlannedRule(mode, planned.ToArray());
     }
 
-    private PlannedTerm? ResolveTerm(CatalogueTerm term) {
+    PlannedTerm? ResolveTerm(CatalogueTerm term) {
         if (term.Kind == CatalogueRules.Genre)
             return vocabularies.Genres.TryGetValue(term.Name, out var genre) ? new PlannedTerm(genre, null, 0) : null;
         int[]? ids = null;
@@ -410,7 +404,7 @@ public sealed class VectorIndex(
         return new TermLevelCounts(any, defining, core);
     }
 
-    private bool Passes(int row, PlannedRule rule) {
+    bool Passes(int row, PlannedRule rule) {
         var genres = columns.Genres[row];
         var blob = columns.Tags[row];
         foreach (var term in rule.Terms) {
@@ -432,13 +426,13 @@ public sealed class VectorIndex(
         IReadOnlyList<(int Id, string Name, byte Class)> tags) {
         foreach (var term in hidden) {
             if (term.Kind == CatalogueRules.Genre) {
-                if (genres.Contains(term.Name, StringComparer.OrdinalIgnoreCase)) return true;
+                if (genres.Contains(term.Name, OrdIgnoreCase)) return true;
                 continue;
             }
             var ids = ResolveTerm(term)?.TagIds;
             var minClass = MinClassOf(term);
             if (tags.Any(
-                t => t.Class >= minClass && ((ids is not null && Array.BinarySearch(ids, t.Id) >= 0) || string.Equals(t.Name, term.Name, StringComparison.OrdinalIgnoreCase))))
+                t => t.Class >= minClass && ((ids is not null && Array.BinarySearch(ids, t.Id) >= 0) || EqI(t.Name, term.Name))))
                 return true;
         }
         return false;
@@ -453,8 +447,7 @@ public sealed class VectorIndex(
 
     public bool Matches(int row, FilterPlan plan) {
         if (plan.Impossible) return false;
-        // First, and an array index rather than a set probe: this runs inside the parallel scan
-        // over every row, twice per search, so it is the one filter test worth making branch-cheap.
+
         if (plan.CreditMask is { } credits && !credits[row]) return false;
         if (plan.Exclude is { } excluded && excluded[row]) return false;
         if (plan.MinStartDay is int since && StartDayAt(row) is var day && (day == Unknown || day < since)) return false;
@@ -481,19 +474,18 @@ public sealed class VectorIndex(
         var packedQuery = EmbeddingMath.QuantizeQuery(query, out var queryScale);
         var wideQuery = new short[dimensions];
         EmbeddingMath.WidenSbytesToShorts(packedQuery, wideQuery);
-        // Chunked SOH scan + bounded min-heap: keeps per-search working memory at 16 KB off the
-        // LOH instead of three catalogue-sized (~1.5 MB) arrays per concurrent query.
+
         const int chunkRows = 4096;
-        var heap = new TopRowHeap<float>(Math.Min(take, Count));
+        var heap = new TopRowHeap<float>(Min(take, Count));
         var parallelOpts = new ParallelOptions { CancellationToken = ct };
         var chunk = SohPools.Floats.Rent(chunkRows);
         try {
             for (var chunkStart = 0; chunkStart < Count; chunkStart += chunkRows) {
-                var chunkLen = Math.Min(chunkRows, Count - chunkStart);
+                var chunkLen = Min(chunkRows, Count - chunkStart);
                 var blockCount = (chunkLen + 63) >> 6;
                 Parallel.For(0, blockCount, parallelOpts, b => {
                     var localStart = b << 6;
-                    var blockLen = Math.Min(64, chunkLen - localStart);
+                    var blockLen = Min(64, chunkLen - localStart);
                     Span<sbyte> unpacked = stackalloc sbyte[dimensions];
                     var wideSpan = wideQuery.AsSpan();
                     for (var i = 0; i < blockLen; i++) {
@@ -521,7 +513,7 @@ public sealed class VectorIndex(
         return true;
     }
 
-    private static Dictionary<long, int> BuildRowMap(Column<long> ids) {
+    static Dictionary<long, int> BuildRowMap(Column<long> ids) {
         var map = new Dictionary<long, int>(ids.Length);
         for (var i = 0; i < ids.Length; i++) map[ids[i]] = i;
         return map;

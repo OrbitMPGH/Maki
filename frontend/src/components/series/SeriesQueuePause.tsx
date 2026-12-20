@@ -1,10 +1,10 @@
 import { Button, Menu } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { IconPlayerPause, IconPlayerPlay } from '../../lib/icons'
-import { errToast } from '../../lib/toast'
-import { usePauseSeriesQueue, useQueuePause, useResumeSeriesQueue } from '../../api/hooks'
-import { isSeriesPaused } from '../../api/queue'
-import { useAuth } from '../../auth/AuthProvider'
+import { IconPlayerPause, IconPlayerPlay } from '@/lib/icons'
+import { errToast } from '@/lib/toast'
+import { usePauseSeriesQueue, useQueuePause, useResumeSeriesQueue } from '@/api/hooks'
+import { isSeriesPaused } from '@/api/queue'
+import { useAuth } from '@/auth/AuthProvider'
 import { Tooltip } from '../ui/Tooltip'
 
 function useSeriesQueuePause(seriesId: number) {
@@ -50,7 +50,7 @@ export function SeriesPauseMenuItem({ seriesId }: { seriesId: number }) {
   return (
     <>
       <Menu.Divider />
-      <Menu.Item leftSection={paused ? <IconPlayerPlay size={16} /> : <IconPlayerPause size={16} />} onClick={toggle}>
+      <Menu.Item leftSection={paused ? <IconPlayerPlay /> : <IconPlayerPause />} onClick={toggle}>
         {paused ? <Trans>Resume downloads for this series</Trans> : <Trans>Pause downloads for this series</Trans>}
       </Menu.Item>
     </>

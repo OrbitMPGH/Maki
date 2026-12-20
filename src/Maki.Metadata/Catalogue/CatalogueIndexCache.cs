@@ -3,27 +3,27 @@ namespace Maki.Metadata.Catalogue;
 public sealed record CatalogueIndexes(CreditIndex Credits, FuzzyTermIndex Terms);
 
 public sealed class CatalogueIndexCache(MangaBakaDumpOptions dumpOptions, ILogger<CatalogueIndexCache> logger) {
-    private readonly SemaphoreSlim _lock = new(1, 1);
-    // Publish the indexes, their file stamp, and invalidation generation together so readers cannot mix generations.
-    private sealed record CacheEntry(CatalogueIndexes Indexes, long StampTicks, long StampLength, long Generation);
-    private volatile CacheEntry? _entry;
-    private readonly object _publish = new();
-    private long _generation;
-    private readonly IdleStamp _idle = new();
-    private readonly LoadFailureMemo _failed = new();
-    private readonly SharedBuild<CacheEntry> _builds = new();
+    readonly SemaphoreSlim _lock = new(1, 1);
+
+    record CacheEntry(CatalogueIndexes Indexes, long StampTicks, long StampLength, long Generation);
+    volatile CacheEntry? _entry;
+    readonly object _publish = new();
+    long _generation;
+    readonly IdleStamp _idle = new();
+    readonly LoadFailureMemo _failed = new();
+    readonly SharedBuild<CacheEntry> _builds = new();
     internal Action? AfterCreditsBuiltForTest { get; set; }
     internal Action? BeforeFuzzyOpenForTest { get; set; }
     internal Action? BeforeCreditsScanForTest { get; set; }
     public bool IsLoaded => _entry is not null;
     public bool IsCurrent => _entry is { } entry && DumpInfo() is { } info && Matches(entry, info);
-    private FileInfo? DumpInfo() => File.Exists(dumpOptions.DatabasePath) ? new FileInfo(dumpOptions.DatabasePath) : null;
+    FileInfo? DumpInfo() => File.Exists(dumpOptions.DatabasePath) ? new FileInfo(dumpOptions.DatabasePath) : null;
     public TimeSpan IdleFor => _idle.Idle;
     public bool UsedWithin(TimeSpan window) => _idle.UsedWithin(window);
     internal string SnapshotPath =>
         Path.Combine(dumpOptions.SnapshotDirectory ?? Path.GetDirectoryName(dumpOptions.DatabasePath) ?? ".",
             Path.GetFileNameWithoutExtension(dumpOptions.DatabasePath) + ".catalogue");
-    internal const ulong SnapshotMagic = 0x3254414345494B4D; // "MKIECAT2"
+    internal const ulong SnapshotMagic = 0x3254414345494B4D;
     internal Task SnapshotSavedForTest { get; private set; } = Task.CompletedTask;
     public void Invalidate() {
         lock (_publish) {
@@ -43,7 +43,7 @@ public sealed class CatalogueIndexCache(MangaBakaDumpOptions dumpOptions, ILogge
         return true;
     }
 
-    private int _warming;
+    int _warming;
     public CatalogueIndexes? GetIfReady() {
         if (!File.Exists(dumpOptions.DatabasePath)) return null;
         var info = new FileInfo(dumpOptions.DatabasePath);
@@ -73,8 +73,7 @@ public sealed class CatalogueIndexCache(MangaBakaDumpOptions dumpOptions, ILogge
             bool started;
             await _lock.WaitAsync(ct);
             try {
-                // Another caller may have rebuilt against a newer dump while this one waited. Read
-                // the stamp again so an old observation cannot trigger a redundant rebuild.
+
                 info.Refresh();
                 if (!info.Exists) return null;
                 if (_entry is { } raced && Matches(raced, info)) {
@@ -88,17 +87,16 @@ public sealed class CatalogueIndexCache(MangaBakaDumpOptions dumpOptions, ILogge
             } finally { _lock.Release(); }
             var entry = await build.WaitAsync(ct);
             if (entry is null) return null;
-            // A build this caller joined part way through may have read an older dump than the one
-            // on disk now, or started before an invalidation; go round again rather than hand that out.
+
             info.Refresh();
             if (started || !info.Exists || (Matches(entry, info) && entry.Generation == Interlocked.Read(ref _generation)))
                 return entry.Indexes;
         }
     }
 
-    private static bool Matches(CacheEntry entry, FileInfo info) =>
+    static bool Matches(CacheEntry entry, FileInfo info) =>
         info.LastWriteTimeUtc.Ticks == entry.StampTicks && info.Length == entry.StampLength;
-    private CacheEntry? BuildAndPublish() {
+    CacheEntry? BuildAndPublish() {
         for (var attempt = 0; attempt < 2; attempt++) {
             var info = new FileInfo(dumpOptions.DatabasePath);
             if (!info.Exists) return null;
@@ -111,13 +109,11 @@ public sealed class CatalogueIndexCache(MangaBakaDumpOptions dumpOptions, ILogge
             string? unsavedKey;
             bool dumpChanged;
             try {
-                // First attempt overlaps CreditIndex and FuzzyTermIndex on multi-core hosts. If the
-                // dump swaps between the two opens, retry once on a single connection so both parts
-                // come from the exact same file inode.
+
                 var allowConcurrent = attempt == 0 && AfterCreditsBuiltForTest is null && Environment.ProcessorCount > 1;
                 (built, unsavedKey, dumpChanged) = Build(ticks, length, generation, allowConcurrent, CancellationToken.None);
             } catch (Exception ex) {
-                // Logged here because every caller may have stopped waiting by now.
+
                 logger.LogWarning(ex, "Building the catalogue indexes failed");
                 lock (_publish)
                     if (generation == _generation) _failed.Record(observed);
@@ -147,16 +143,16 @@ public sealed class CatalogueIndexCache(MangaBakaDumpOptions dumpOptions, ILogge
         return null;
     }
 
-    private bool StampChanged(long ticks, long length) {
+    bool StampChanged(long ticks, long length) {
         var info = new FileInfo(dumpOptions.DatabasePath);
         return !info.Exists || info.LastWriteTimeUtc.Ticks != ticks || info.Length != length;
     }
 
-    private (CatalogueIndexes? Indexes, string? UnsavedKey, bool DumpChanged) Build(long ticks, long length, long generation, bool allowConcurrent, CancellationToken ct) {
+    (CatalogueIndexes? Indexes, string? UnsavedKey, bool DumpChanged) Build(long ticks, long length, long generation, bool allowConcurrent, CancellationToken ct) {
         var key = $"{SnapshotFile.BuildIdentity}|{ticks}:{length}";
-        var started = DateTime.UtcNow;
+        var started = UtcNow;
         if (TryReadSnapshot(SnapshotPath, key) is { } saved) {
-            logger.LogInformation("Loaded the catalogue indexes from their snapshot in {Elapsed:F2}s", (DateTime.UtcNow - started).TotalSeconds);
+            logger.LogInformation("Loaded the catalogue indexes from their snapshot in {Elapsed:F2}s", (UtcNow - started).TotalSeconds);
             return (saved, null, false);
         }
         using var fuzzyCts = allowConcurrent ? CancellationTokenSource.CreateLinkedTokenSource(ct) : null;
@@ -187,32 +183,30 @@ public sealed class CatalogueIndexCache(MangaBakaDumpOptions dumpOptions, ILogge
                 fuzzyCts?.Cancel();
                 DrainScannedTask(fuzzyTask);
             }
-            // Two full scans of a multi-gigabyte dump, and nothing reads those pages again until
-            // the next rebuild. Ordinary searches re-cache the handful of pages they touch.
+
             PageCache.DropAfterScan(dumpOptions.DatabasePath);
         }
     }
 
-    private CatalogueIndexes? TryReadSnapshot(string path, string key) {
+    CatalogueIndexes? TryReadSnapshot(string path, string key) {
         try { return SnapshotFile.Load(path, SnapshotMagic, key, ReadSnapshot); } catch (Exception ex) {
-            // A damaged or half-written file only costs this load its shortcut.
+
             logger.LogInformation(ex, "Ignoring an unreadable catalogue snapshot; rebuilding");
             return null;
         }
     }
 
-    private static CatalogueIndexes? ReadSnapshot(BinaryReader reader) =>
+    static CatalogueIndexes? ReadSnapshot(BinaryReader reader) =>
         CreditIndex.ReadFrom(reader) is { } credits && FuzzyTermIndex.ReadFrom(reader) is { } terms
             ? new CatalogueIndexes(credits, terms)
             : null;
-    private (bool Handled, CatalogueIndexes? Indexes, bool DumpChanged) BuildStreamed(
+    (bool Handled, CatalogueIndexes? Indexes, bool DumpChanged) BuildStreamed(
         string key, long ticks, long length, long generation, ref Task<FuzzyTermIndex.ScannedTerms?>? fuzzyTask,
         CancellationToken ct) {
         try {
             var usedConcurrentFuzzy = fuzzyTask is not null;
             BeforeCreditsScanForTest?.Invoke();
-            // Pooling=False for the same reason every other reader here uses it: the nightly swap
-            // has to be able to replace the file.
+
             using var conn = new SqliteConnection($"Data Source={dumpOptions.DatabasePath};Mode=ReadOnly;Pooling=False");
             conn.Open();
             using var temp = SnapshotFile.BeginSave(SnapshotPath, SnapshotMagic, key);
@@ -233,25 +227,24 @@ public sealed class CatalogueIndexCache(MangaBakaDumpOptions dumpOptions, ILogge
             if (abandoned) return (false, null, true);
             return loaded is not null ? (true, loaded, false) : (false, null, false);
         } catch (SqliteException ex) when (StampChanged(ticks, length)) {
-            // The dump was replaced mid-read, so the error is about the old file, not the new one.
+
             logger.LogInformation(ex, "Dump file changed while the catalogue indexes were read; retrying");
             return (false, null, true);
         } catch (SqliteException ex) {
-            // An older or half-written dump missing a column this needs. Creator search and typo
-            // tolerance go quiet; ordinary search carries on.
+
             logger.LogWarning(ex, "Could not build the catalogue indexes from the dump");
             return (true, null, false);
         }
     }
 
-    private static void DrainScannedTask(Task<FuzzyTermIndex.ScannedTerms?>? task) {
+    static void DrainScannedTask(Task<FuzzyTermIndex.ScannedTerms?>? task) {
         if (task is null) return;
         try { task.GetAwaiter().GetResult()?.Dispose(); } catch {
-            // Original build failure or cancellation is already propagating.
+
         }
     }
 
-    private void SaveSnapshot(CacheEntry entry, string key) {
+    void SaveSnapshot(CacheEntry entry, string key) {
         SnapshotSavedForTest = Task.Run(() => {
             try {
                 using var temp = SnapshotFile.BeginSave(SnapshotPath, SnapshotMagic, key);
@@ -261,8 +254,7 @@ public sealed class CatalogueIndexCache(MangaBakaDumpOptions dumpOptions, ILogge
                 lock (_publish) {
                     if (entry.Generation != _generation) return;
                     temp.Commit(SnapshotPath);
-                    // A heap reread (mapping off or unavailable) would only be a second copy.
-                    // CAS preserves any concurrent ReleaseIfIdle() unload instead of resurrecting _entry.
+
                     if (ReferenceEquals(_entry, entry) && SnapshotFile.IsMappingEnabled
                         && TryReadSnapshot(SnapshotPath, key) is { Credits.IsMapped: true } mapped)
                         Interlocked.CompareExchange(ref _entry, entry with { Indexes = mapped }, entry);
@@ -271,11 +263,10 @@ public sealed class CatalogueIndexCache(MangaBakaDumpOptions dumpOptions, ILogge
         });
     }
 
-    private (CatalogueIndexes? Indexes, bool DumpChanged) BuildFromDump(long ticks, long length, ref Task<FuzzyTermIndex.ScannedTerms?>? fuzzyTask, CancellationToken ct) {
+    (CatalogueIndexes? Indexes, bool DumpChanged) BuildFromDump(long ticks, long length, ref Task<FuzzyTermIndex.ScannedTerms?>? fuzzyTask, CancellationToken ct) {
         try {
             BeforeCreditsScanForTest?.Invoke();
-            // Pooling=False for the same reason every other reader here uses it: the nightly swap
-            // has to be able to replace the file.
+
             using var conn = new SqliteConnection($"Data Source={dumpOptions.DatabasePath};Mode=ReadOnly;Pooling=False");
             conn.Open();
             var credits = CreditIndex.Build(conn, logger, ct);
@@ -293,8 +284,7 @@ public sealed class CatalogueIndexCache(MangaBakaDumpOptions dumpOptions, ILogge
             logger.LogInformation(ex, "Dump file changed while the catalogue indexes were read; retrying");
             return (null, true);
         } catch (SqliteException ex) {
-            // An older or half-written dump missing a column this needs. Creator search and typo
-            // tolerance go quiet; ordinary search carries on.
+
             logger.LogWarning(ex, "Could not build the catalogue indexes from the dump");
             return (null, false);
         }

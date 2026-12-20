@@ -1,17 +1,16 @@
 namespace Maki.Core.Import;
 
-// Assigns Windows 7-Zip children to a kill-on-close Job Object so a hard kill of Maki leaves no stray 7z.exe.
 [SupportedOSPlatform("windows")]
 internal static class WindowsChildJob {
-    private const uint JobObjectExtendedLimitInformation = 9;
-    private const uint JobObjectLimitKillOnJobClose = 0x00002000;
-    private static readonly IntPtr JobHandle = CreateKillOnCloseJob();
+    const uint JobObjectExtendedLimitInformation = 9;
+    const uint JobObjectLimitKillOnJobClose = 0x00002000;
+    static readonly IntPtr JobHandle = CreateKillOnCloseJob();
     public static void Assign(Process process) {
         if (JobHandle == IntPtr.Zero) return;
         try { AssignProcessToJobObject(JobHandle, process.Handle); } catch { }
     }
 
-    private static IntPtr CreateKillOnCloseJob() {
+    static IntPtr CreateKillOnCloseJob() {
         var handle = CreateJobObjectW(IntPtr.Zero, null);
         if (handle == IntPtr.Zero) return IntPtr.Zero;
         var info = new ExtendedLimitInformation { BasicLimitInformation = new BasicLimitInformation { LimitFlags = JobObjectLimitKillOnJobClose } };
@@ -28,7 +27,7 @@ internal static class WindowsChildJob {
     }
 
     [StructLayout(LayoutKind.Sequential)]
-    private struct BasicLimitInformation {
+    struct BasicLimitInformation {
         public long PerProcessUserTimeLimit, PerJobUserTimeLimit;
         public uint LimitFlags;
         public nuint MinimumWorkingSetSize, MaximumWorkingSetSize;
@@ -38,27 +37,27 @@ internal static class WindowsChildJob {
     }
 
     [StructLayout(LayoutKind.Sequential)]
-    private struct IoCounters {
+    struct IoCounters {
         public ulong ReadOperationCount, WriteOperationCount, OtherOperationCount;
         public ulong ReadTransferCount, WriteTransferCount, OtherTransferCount;
     }
 
     [StructLayout(LayoutKind.Sequential)]
-    private struct ExtendedLimitInformation {
+    struct ExtendedLimitInformation {
         public BasicLimitInformation BasicLimitInformation;
         public IoCounters IoInfo;
         public nuint ProcessMemoryLimit, JobMemoryLimit, PeakProcessMemoryUsed, PeakJobMemoryUsed;
     }
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    private static extern IntPtr CreateJobObjectW(IntPtr lpJobAttributes, string? lpName);
+    static extern IntPtr CreateJobObjectW(IntPtr lpJobAttributes, string? lpName);
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool SetInformationJobObject(IntPtr hJob, uint jobObjectInfoClass, IntPtr lpJobObjectInfo, uint cbJobObjectInfoLength);
+    static extern bool SetInformationJobObject(IntPtr hJob, uint jobObjectInfoClass, IntPtr lpJobObjectInfo, uint cbJobObjectInfoLength);
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool AssignProcessToJobObject(IntPtr hJob, IntPtr hProcess);
+    static extern bool AssignProcessToJobObject(IntPtr hJob, IntPtr hProcess);
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool CloseHandle(IntPtr hObject);
+    static extern bool CloseHandle(IntPtr hObject);
 }

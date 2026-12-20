@@ -1,8 +1,8 @@
 import { useCallback, useState } from 'react'
 import { msg } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
-import { IconFolder, IconTag, type Icon } from '../../lib/icons'
-import type { RootFolder, SeriesDto, TagDto } from '../../api/types'
+import { IconFolder, IconTag, type Icon } from '@/lib/icons'
+import type { RootFolder, SeriesDto, TagDto } from '@/api/types'
 import { seriesStatusVisual } from '../ui/status'
 import { TYPE_LABELS, TYPE_OPTIONS } from '../CatalogueFilters'
 

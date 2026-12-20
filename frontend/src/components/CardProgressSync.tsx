@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
-import { useUiSettings } from '../api/hooks'
-import { setCardProgress } from '../lib/cardProgress'
+import { useUiSettings } from '@/api/hooks'
+import { setCardProgress } from '@/lib/cardProgress'
 
 export function CardProgressSync() {
   const { data: ui } = useUiSettings()

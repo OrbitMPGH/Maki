@@ -1,7 +1,6 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
 import { Button, Group, Text } from '@mantine/core'
-import { expect, userEvent, waitFor, within } from 'storybook/test'
-import { bodyOf, clickBtn, noText } from '../../.storybook/storyHelpers'
+import { userEvent } from 'storybook/test'
+import { bodyOf, clickBtn, expect, noText, qCount, roleCount, wf, within, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { notifications } from './toast'
 import { setA11yPref, toastDuration } from './a11yPrefs'
 
@@ -20,8 +19,8 @@ export const Tones: Story = {
   play: async ({ canvas }) => {
     for (const [name] of DEMOS) await clickBtn(canvas, userEvent, name)
     await bodyOf().findByText('Library scan started.')
-    await waitFor(() => expect(document.querySelectorAll('.maki-toast')).toHaveLength(4))
-    await waitFor(() => expect(bodyOf().getAllByRole('alert')).toHaveLength(1))
+    await qCount(document, '.maki-toast', 4)
+    await roleCount(bodyOf(), 'alert', undefined, 1)
   },
 }
 export const WithTitle: Story = {
@@ -47,7 +46,7 @@ export const LoadingThenDone: Story = {
     await bodyOf().findByText('Rebuilding missing images…')
     notifications.update({ id: 'job', color: 'var(--ok)', message: 'Rebuilt 12 images.' })
     await bodyOf().findByText('Rebuilt 12 images.')
-    await waitFor(() => noText(bodyOf(), 'Rebuilding missing images…'))
+    await wf(() => noText(bodyOf(), 'Rebuilding missing images…'))
   },
 }
 export const ClosedByButton: Story = {
@@ -55,8 +54,8 @@ export const ClosedByButton: Story = {
     let closed = false
     notifications.show({ message: 'Close me', autoClose: false, onClose: () => { closed = true } })
     await userEvent.click(within((await bodyOf().findByText('Close me')).closest('.maki-toast') as HTMLElement).getByRole('button'))
-    await waitFor(() => noText(bodyOf(), 'Close me'))
-    await waitFor(() => expect(closed).toBe(true))
+    await wf(() => noText(bodyOf(), 'Close me'))
+    await wf(() => expect(closed).toBe(true))
   },
 }
 export const UntilDismissed: Story = {

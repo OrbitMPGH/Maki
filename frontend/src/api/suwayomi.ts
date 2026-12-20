@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { apiPost, apiPut } from './client'
-import { useApiMutation, useApiQuery } from './queryHelpers'
+import { useApiMutation, mHook, postHook, putHook, qEn } from './queryHelpers'
 import { invalidateConnectionTests } from './hooks'
 
 export type SuwayomiAuthMode = 'none' | 'basic' | 'uilogin'
@@ -10,9 +10,8 @@ export interface SuwayomiTestResult { success: boolean; version: string; buildTy
 export interface SuwayomiRefreshResult { reachable: boolean; error: string | null; installed: number }
 const connectionKey = ['settings', 'suwayomi'] as const
 const SOURCE_KEYS = [['sources'], ['settings', 'sources']] as const
-export const useSuwayomiConnection = (enabled = true) => useApiQuery<SuwayomiConnection>(connectionKey, '/settings/suwayomi', { enabled })
-export const useSaveSuwayomiConnection = () =>
-  useApiMutation((value: SuwayomiConnectionInput) => apiPut<SuwayomiConnection>('/settings/suwayomi', value), {
+export const useSuwayomiConnection = qEn<SuwayomiConnection>(connectionKey, '/settings/suwayomi', {  })
+export const useSaveSuwayomiConnection = putHook<SuwayomiConnection, SuwayomiConnectionInput>('/settings/suwayomi', {
     setQuery: connectionKey, invalidate: SOURCE_KEYS, onSuccess: (_s, _v, qc) => invalidateConnectionTests(qc),
   })
 
@@ -20,9 +19,8 @@ export function useTestSuwayomiConnection() {
   const qc = useQueryClient()
   return useApiMutation((value: SuwayomiConnectionInput) => apiPost<SuwayomiTestResult>('/settings/suwayomi/test', value), { onSettled: () => invalidateConnectionTests(qc) })
 }
-export const useRefreshSuwayomiSources = () => useApiMutation(() => apiPost<SuwayomiRefreshResult>('/settings/suwayomi/sources/refresh'), { invalidate: SOURCE_KEYS })
-export const useSetSuwayomiSourceLanguage = () =>
-  useApiMutation(
+export const useRefreshSuwayomiSources = postHook<SuwayomiRefreshResult>('/settings/suwayomi/sources/refresh', { invalidate: SOURCE_KEYS })
+export const useSetSuwayomiSourceLanguage = mHook(
     ({ id, chapterLanguage }: { id: string; chapterLanguage: string }) => apiPut(`/settings/suwayomi/sources/${encodeURIComponent(id)}`, { chapterLanguage }),
     { invalidate: SOURCE_KEYS },
   )

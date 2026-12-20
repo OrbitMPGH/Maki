@@ -1,37 +1,39 @@
+import { onChk } from '@/lib/events'
+import { Muted, Hint, DefBtn, SubtleIcon, XsBtn } from '@/components/ui/Text'
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { getSkippedVersion, setSkippedVersion, subscribeSkippedVersion } from '../../lib/updateSkip'
+import { getSkippedVersion, setSkippedVersion, subscribeSkippedVersion } from '@/lib/updateSkip'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { plural, t as now } from '@lingui/core/macro'
 import { ActionIcon, Button, Code, Divider, FileButton, Group, Progress, Skeleton, Stack, Switch, Table, Text, TextInput, UnstyledButton, VisuallyHidden } from '@mantine/core'
 import {
   IconArchive, IconClock, IconDatabase, IconDownload, IconGauge, IconHistory, IconMegaphone, IconRestore, IconTrash, IconUpload,
-} from '../../lib/icons'
-import { notifications, errToast, okToast } from '../../lib/toast'
-import { ConfirmDialog } from '../../components/ui/ConfirmDialog'
-import { Note } from '../../components/ui/Note'
-import { MODAL_SIZE } from '../../components/ui/modalSizes'
-import { FigureStrip } from '../../components/ui/FigureStrip'
-import { TagChip } from '../../components/ui/TagChip'
-import { relativeTime } from '../../components/ui/time'
+} from '@/lib/icons'
+import { notifications, errToast, okToast } from '@/lib/toast'
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
+import { Note } from '@/components/ui/Note'
+import { MODAL_SIZE } from '@/components/ui/modalSizes'
+import { FigureStrip } from '@/components/ui/FigureStrip'
+import { TagChip } from '@/components/ui/TagChip'
+import { relativeTime } from '@/components/ui/time'
 import { SettingsSection } from './SettingsSection'
 import {
   useBackups, useBackupSettings, useCreateBackup, useDeleteBackup, useRestoreBackup, useSaveBackupSettings, useUploadRestore,
   downloadBackup, useApplyUpdate, useCheckForUpdatesNow, useImageCache, useRebuildImageCache, useSaveUpdateSettings, useUpdateSettings,
   useUpdateStatus,
-} from '../../api/hooks'
-import { formatBytes, formatDateTime, formatHour, formatNumber, formatPercent } from '../../format'
-import { SettingsNumberInput } from '../../components/settings/SettingsNumberInput'
-import { SettingsDrill, SettingsDrillPage } from '../../components/settings/SettingsDrill'
-import { DrillBack, DrillRow, useDrillPages } from '../../components/ui/DrillPanel'
-import { useHealthAction, useHealthData, type HealthOptions } from '../../api/health'
-import { TimeAgo } from '../../components/ui/TimeAgo'
-import { StatusDot } from '../../components/ui/StatusDot'
-import { Callout } from '../../components/ui/Callout'
-import { EmptyState } from '../../components/ui/EmptyState'
-import { ListState } from '../../components/ui/ListState'
-import { ReleaseNotesModal } from '../../components/ReleaseNotesModal'
-import { FormModal } from '../../components/FormModal'
+} from '@/api/hooks'
+import { formatBytes, formatDateTime, formatHour, formatNumber, formatPercent } from '@/format'
+import { SettingsNumberInput } from '@/components/settings/SettingsNumberInput'
+import { SettingsDrill, SettingsDrillPage } from '@/components/settings/SettingsDrill'
+import { DrillBack, DrillRow, useDrillPages } from '@/components/ui/DrillPanel'
+import { useHealthAction, useHealthData, type HealthOptions } from '@/api/health'
+import { TimeAgo } from '@/components/ui/TimeAgo'
+import { StatusDot } from '@/components/ui/StatusDot'
+import { Callout } from '@/components/ui/Callout'
+import { EmptyState } from '@/components/ui/EmptyState'
+import { ListState } from '@/components/ui/ListState'
+import { ReleaseNotesModal } from '@/components/ReleaseNotesModal'
+import { FormModal } from '@/components/FormModal'
 
 type RestoreTarget = { kind: 'existing'; name: string } | { kind: 'upload'; file: File }
 
@@ -98,17 +100,17 @@ export function BackupSection() {
           {latest && (
             <Group justify="space-between" wrap="wrap" gap="sm">
               <Group gap="sm" wrap="nowrap" miw={0}>
-                <Text size="sm" c="var(--ink-3)"><Trans>Latest</Trans></Text>
+                <Muted><Trans>Latest</Trans></Muted>
                 <Text size="sm" fw={500} className="tnum" style={{ whiteSpace: 'nowrap' }}><TimeAgo value={latest.manifest.createdUtc} /></Text>
                 <TagChip size="sm">{kindLabel(latest.manifest.kind)}</TagChip>
                 <Text size="sm" c="var(--ink-2)" className="tnum"> {formatBytes(latest.sizeBytes)} </Text>
               </Group>
               <Group gap={4} wrap="nowrap">
                 <Button size="xs" variant="subtle" color="var(--ink-hi)" onClick={() => setTarget({ kind: 'existing', name: latest.name })}><Trans>Restore</Trans></Button>
-                <ActionIcon variant="subtle" color="var(--neutral)" onClick={() => void downloadBackup(latest.name)} aria-label={t`Download backup`}>
-                  <IconDownload size={16} />
-                </ActionIcon>
-                <Button size="xs" variant="default" leftSection={<IconArchive size={16} />} onClick={() => setListing(true)}><Trans>All backups ({backupCount})</Trans></Button>
+                <SubtleIcon onClick={() => void downloadBackup(latest.name)} aria-label={t`Download backup`}>
+                  <IconDownload />
+                </SubtleIcon>
+                <XsBtn leftSection={<IconArchive />} onClick={() => setListing(true)}><Trans>All backups ({backupCount})</Trans></XsBtn>
               </Group>
             </Group>
           )}
@@ -117,13 +119,13 @@ export function BackupSection() {
         <Group>
           <Button onClick={() => create.mutate(undefined, { onSuccess: () => okToast(now`Backup created`), }) } loading={create.isPending}><Trans>Back up now</Trans></Button>
           <FileButton onChange={(f) => f && setTarget({ kind: 'upload', file: f })} accept=".zip">
-            {(props) => (<Button {...props} variant="default" leftSection={<IconUpload size={16} />}><Trans>Restore from file…</Trans></Button>)}
+            {(props) => (<DefBtn {...props} leftSection={<IconUpload />}><Trans>Restore from file…</Trans></DefBtn>)}
           </FileButton>
         </Group>
         <div className="settings-field-grid" data-pairs>
           <Switch
             label={t`Back up on a schedule`} description={t`Follows the backup freshness set on the Health page.`} checked={scheduled}
-            onChange={(e) => setScheduled(e.currentTarget.checked)}
+            onChange={onChk(setScheduled)}
           />
           <SettingsNumberInput label={t`Backups to keep`} description={t`Per kind: automatic, manual and scheduled.`} min={1} max={50} value={retention} onChange={setRetention} />
         </div>
@@ -146,15 +148,15 @@ export function BackupSection() {
                   <Table.Tr key={b.name}>
                     <Table.Td className="tnum" style={{ whiteSpace: 'nowrap' }}><TimeAgo value={b.manifest.createdUtc} /></Table.Td>
                     <Table.Td> <TagChip size="sm">{kindLabel(b.manifest.kind)}</TagChip> </Table.Td>
-                    <Table.Td className="tnum"> <Text size="xs" c="var(--ink-3)"> {b.manifest.appVersion} </Text> </Table.Td>
+                    <Table.Td className="tnum"> <Hint> {b.manifest.appVersion} </Hint> </Table.Td>
                     <Table.Td className="tnum">{formatBytes(b.sizeBytes)}</Table.Td>
                     <Table.Td>
                       <Group gap={4} justify="flex-end" wrap="nowrap">
                         <Button size="xs" variant="subtle" color="var(--ink-hi)" onClick={() => setTarget({ kind: 'existing', name: b.name })}><Trans>Restore</Trans></Button>
-                        <ActionIcon variant="subtle" color="var(--neutral)" onClick={() => void downloadBackup(b.name)} aria-label={t`Download backup`}>
-                          <IconDownload size={16} />
-                        </ActionIcon>
-                        <ActionIcon variant="subtle" color="var(--danger)" onClick={() => setDeleting(b.name)} aria-label={t`Delete backup`}><IconTrash size={16} /></ActionIcon>
+                        <SubtleIcon onClick={() => void downloadBackup(b.name)} aria-label={t`Download backup`}>
+                          <IconDownload />
+                        </SubtleIcon>
+                        <ActionIcon variant="subtle" color="var(--danger)" onClick={() => setDeleting(b.name)} aria-label={t`Delete backup`}><IconTrash /></ActionIcon>
                       </Group>
                     </Table.Td>
                   </Table.Tr>
@@ -175,13 +177,13 @@ export function BackupSection() {
               those afterwards; API keys you revoked stay revoked.
             </Trans>
           </Text>
-          <Text size="sm" c="var(--ink-3)">
+          <Muted>
             <Trans>
               The current database stays in the config folder for 7 days as maki.db.pre-restore, but
               putting it back is done by hand, so back up first if you want an easy way back. Docker and
               systemd start Maki again on their own; otherwise start it yourself.
             </Trans>
-          </Text>
+          </Muted>
         </Stack>
       </ConfirmDialog>
       <ConfirmDialog
@@ -198,7 +200,7 @@ function ReleaseNotesButton({ version, notes, releaseUrl }: { version: string; n
   const [open, setOpen] = useState(false)
   return (
     <>
-      <Group><Button variant="default" size="xs" leftSection={<IconMegaphone size={16} />} onClick={() => setOpen(true)}><Trans>What's new in {version}</Trans></Button></Group>
+      <Group><XsBtn leftSection={<IconMegaphone />} onClick={() => setOpen(true)}><Trans>What's new in {version}</Trans></XsBtn></Group>
       <ReleaseNotesModal opened={open} onClose={() => setOpen(false)} version={version} notes={notes} releaseUrl={releaseUrl} />
     </>
   )
@@ -229,11 +231,10 @@ export function UpdatesSection() {
           onChange={(e) => save.mutate(e.currentTarget.checked)}
         />
         <Group justify="space-between">
-          <Text size="sm" c="var(--ink-3)">
+          <Muted>
             {status?.isDevBuild ? (<Trans>Unofficial build, update checks are skipped.</Trans>) : status?.updateAvailable ? (<Trans>Update available: {latestVersion}</Trans>) : checkedAtLabel ? (<Trans>Up to date, last checked {checkedAtLabel}</Trans>) : (<Trans>Not checked yet</Trans>)}
-          </Text>
-          <Button
-            variant="default" size="xs" loading={checkNow.isPending} disabled={status?.isDevBuild}
+          </Muted>
+          <XsBtn loading={checkNow.isPending} disabled={status?.isDevBuild}
             onClick={() =>
               checkNow.mutate(undefined, {
                 onSuccess: (r) => {
@@ -246,13 +247,13 @@ export function UpdatesSection() {
             }
           >
             <Trans>Check now</Trans>
-          </Button>
+          </XsBtn>
         </Group>
         {desktop && status?.updateAvailable && !status.isDevBuild && (
           <Group justify="space-between">
-            <Text size="sm" c="var(--ink-3)">
+            <Muted>
               {status.updateReady ? (<Trans>The update is downloaded. Maki is offline for about a minute while it installs.</Trans>) : (<Trans>Downloading the update in the background.</Trans>)}
-            </Text>
+            </Muted>
             <Button
               size="xs" disabled={!status.updateReady} loading={applyUpdate.isPending}
               onClick={() => applyUpdate.mutate(undefined, { onSuccess: () => okToast(now`Installing the update. This page reconnects when Maki is back.`), }) }
@@ -266,7 +267,7 @@ export function UpdatesSection() {
         )}
         {isSkipped && (
           <Group gap={6}>
-            <Text size="xs" c="var(--ink-3)"><Trans>Skipped {latestVersion}</Trans></Text>
+            <Hint><Trans>Skipped {latestVersion}</Trans></Hint>
             <UnstyledButton fz="xs" c="var(--brand-fg)" td="underline" onClick={() => setSkippedVersion(null)}><Trans>Show again</Trans></UnstyledButton>
           </Group>
         )}
@@ -353,8 +354,8 @@ export function ImageCacheSection() {
         <Progress mt="sm" value={pct ?? 100} animated={running} striped={running} color={status?.lastError ? 'var(--danger)' : undefined} aria-label={t`Cache progress`} />
       )}
       <Group gap="xs" mt="md">
-        <Button variant="default" size="xs" loading={rebuild.isPending} disabled={running} onClick={() => start(false)}><Trans>Rebuild missing</Trans></Button>
-        <Button variant="default" size="xs" disabled={running || rebuild.isPending} onClick={() => setConfirmForce(true)}><Trans>Rebuild all</Trans></Button>
+        <XsBtn loading={rebuild.isPending} disabled={running} onClick={() => start(false)}><Trans>Rebuild missing</Trans></XsBtn>
+        <XsBtn disabled={running || rebuild.isPending} onClick={() => setConfirmForce(true)}><Trans>Rebuild all</Trans></XsBtn>
       </Group>
       <ConfirmDialog
         opened={confirmForce} onClose={() => setConfirmForce(false)} title={t`Rebuild every poster`}

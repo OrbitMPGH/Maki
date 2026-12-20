@@ -1,9 +1,7 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor } from 'storybook/test'
 import { http } from 'msw'
-import { api, emptyApi, failApi, neverResolve, postJson } from '../../.storybook/mocks/api'
-import { discoverPage, resetTabState } from '../../.storybook/mocks/discover'
-import { bodyOf, clickBtn, clickRole, dialogOf, isEnabled, rolePlay, route, seeRole, seeText, textPlay } from '../../.storybook/storyHelpers'
+import { api, emptyApi, failApi, neverResolve, postJson } from '@sb/mocks/api'
+import { discoverPage, resetTabState } from '@sb/mocks/discover'
+import { bodyOf, clickBtn, clickRole, dialogOf, expect, isEnabled, qHas, roleAttr, rolePlay, route, seeRole, seeText, textPlay, type Meta, type StoryObj } from '@sb/storyHelpers'
 import CreatorPage from './CreatorPage'
 
 const at = (url: string) => route('/creator/:name', [url])
@@ -25,7 +23,7 @@ export const FollowThisCreator = atStory('/creator/Haru%20Takeda?role=author', a
 export const ScopedToOneRole = creatorMsw(
   postJson('/recommendations/creator', { name: 'Aoi Mizuhara', roles: ['author', 'artist'], workCount: 0, items: [] }),
   async ({ canvasElement }) => {
-    await waitFor(() => expect(canvasElement.querySelector('.creator-header-meta [aria-current="true"]')).not.toBeNull())
+    await qHas(canvasElement, '.creator-header-meta [aria-current="true"]')
     const marked = canvasElement.querySelector('.creator-header-meta [aria-current="true"]')
     await expect(marked).toHaveTextContent('Story')
     await expect(marked).toHaveAttribute('data-active', 'true')
@@ -66,6 +64,6 @@ export const DensityHasItsOwnButton: Story = {
     const body = bodyOf(canvasElement)
     await clickRole(body, userEvent, 'menuitem', 'Comfortable')
     await userEvent.click(density)
-    await waitFor(() => expect(body.getByRole('menuitem', { name: 'Comfortable' })).toHaveAttribute('aria-current', 'true'))
+    await roleAttr(body, 'menuitem', 'Comfortable', 'aria-current', 'true')
   },
 }

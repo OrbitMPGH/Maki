@@ -8,8 +8,7 @@ public class BootstrapController(IServiceScopeFactory scopeFactory, ICurrentUser
         var isAdmin = currentUser.Has(MakiPermission.Admin);
         var canAddSeries = currentUser.Has(MakiPermission.AddSeries);
         var sp = HttpContext.RequestServices;
-        // Health inspects disk/background checks, so run it on a parallel scope while all
-        // lightweight maki.db and in-memory shell reads share the request's single warm DbContext.
+
         var healthTask = isAdmin
             ? ScopedBundleRunner.RunAsync<SystemController>(scopeFactory, HttpContext, currentUser, locale, (c, _) => c.Health(ct), ct)
             : Task.FromResult<object?>(null);

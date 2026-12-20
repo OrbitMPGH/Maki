@@ -1,18 +1,19 @@
-import '../../styles/stats.css'
+import { Muted, Hint } from '@/components/ui/Text'
+import '@/styles/stats.css'
 import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
-import { Box, Group, Text, VisuallyHidden } from '@mantine/core'
+import { Box, Group, VisuallyHidden } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
-import type { HeatmapDay } from '../../api/hooks'
-import { Panel } from '../../components/ui/Panel'
-import { PanelTitle } from '../../components/ui/PanelTitle'
-import { IconCalendar } from '../../lib/icons'
-import { formatDate, monthName } from '../../format'
+import type { HeatmapDay } from '@/api/hooks'
+import { Panel } from '@/components/ui/Panel'
+import { PanelTitle } from '@/components/ui/PanelTitle'
+import { IconCalendar } from '@/lib/icons'
+import { formatDate, monthName } from '@/format'
 import { isoDate } from './StatsRange'
 
 const WEEKS = 53
 const DAYS_IN_WEEK = 7
-import { HEAT_SHADES, heatLevel } from '../../lib/readingMetrics'
+import { HEAT_SHADES, heatLevel } from '@/lib/readingMetrics'
 export { HEAT_SHADES, heatLevel }
 const EMPTY_RING = 'inset 0 0 0 1px color-mix(in srgb, var(--ink-3) 45%, transparent)'
 
@@ -81,7 +82,7 @@ export function ReadingHeatmap({ days }: { days: HeatmapDay[] }) {
   return (
     <Panel p="md">
       <PanelTitle order={3} icon={IconCalendar}><Trans>Reading days</Trans></PanelTitle>
-      {daysRead === 0 ? (<Text size="sm" c="var(--ink-3)" mt={4}>{plural(daysSoFar, { one: 'Nothing read in the last day.', other: 'Nothing read in the last # days.' })}</Text>) : (
+      {daysRead === 0 ? (<Muted mt={4}>{plural(daysSoFar, { one: 'Nothing read in the last day.', other: 'Nothing read in the last # days.' })}</Muted>) : (
         <VisuallyHidden>
           {t`Read on ${daysRead} of the last ${daysSoFar} days.`}{' '}
           {plural(chaptersRead, { one: '# chapter in total.', other: '# chapters in total.' })}
@@ -121,14 +122,14 @@ export function ReadingHeatmap({ days }: { days: HeatmapDay[] }) {
         </div>
       </Box>
       <Group justify="flex-end" gap={4} mt="xs">
-        <Text size="xs" c="var(--ink-3)"><Trans>Less</Trans></Text>
+        <Hint><Trans>Less</Trans></Hint>
         {HEAT_SHADES.map((shade) => (
           <Box
             key={shade} aria-hidden
             style={{ width: 11, height: 11, borderRadius: 'var(--radius-2xs)', background: shade, boxShadow: shade === HEAT_SHADES[0] ? EMPTY_RING : undefined }}
           />
         ))}
-        <Text size="xs" c="var(--ink-3)"><Trans>More</Trans></Text>
+        <Hint><Trans>More</Trans></Hint>
       </Group>
     </Panel>
   )

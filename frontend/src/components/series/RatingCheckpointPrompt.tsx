@@ -1,9 +1,9 @@
 import { Button } from '@mantine/core'
 import { RatingScoreButtons } from './RatingScoreButtons'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { IconStar } from '../../lib/icons'
-import type { RatingCheckpoint } from '../../api/hooks'
-import { useRatingFormat } from '../../api/ratings'
+import { IconStar } from '@/lib/icons'
+import type { RatingCheckpoint } from '@/api/hooks'
+import { useRatingFormat } from '@/api/ratings'
 import { SeriesHint } from './SeriesHint'
 
 export function RatingCheckpointPrompt({ checkpoint, soFar: soFarScore = null, onRate, onDismiss }:  { checkpoint: RatingCheckpoint; soFar?: number | null; onRate: (rating: number) => void; onDismiss: () => void }) {

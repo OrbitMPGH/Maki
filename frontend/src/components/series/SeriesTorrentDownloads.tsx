@@ -1,11 +1,12 @@
+import { Hint } from '@/components/ui/Text'
 import { useState } from 'react'
 import { Button, Group, Progress, Stack, Text } from '@mantine/core'
 import { Link } from 'react-router-dom'
 import { Trans, useLingui } from '@lingui/react/macro'
-import type { QueueItemDto } from '../../api/types'
-import { queueErrorMessage } from '../../api/queue'
-import { useLabel } from '../../i18n-context'
-import { IconDownload } from '../../lib/icons'
+import type { QueueItemDto } from '@/api/types'
+import { queueErrorMessage } from '@/api/queue'
+import { useLabel } from '@/i18n-context'
+import { IconDownload } from '@/lib/icons'
 import { ImportReviewModal } from '../ImportReviewModal'
 import { Callout, type CalloutTone } from '../ui/Callout'
 import { StatusDot } from '../ui/StatusDot'
@@ -41,13 +42,13 @@ export function SeriesTorrentDownloads({ items, canReview }:  { items: QueueItem
                     {showProgress && (
                       <Group gap="xs" wrap="nowrap" style={{ flex: 1, minWidth: 140, maxWidth: 290 }}>
                         <Progress value={percent} animated style={{ flex: 1 }} aria-label={t`Download progress`} />
-                        <Text size="xs" c="var(--ink-3)" className="tnum">
+                        <Hint className="tnum">
                           {percent}%
-                        </Text>
+                        </Hint>
                       </Group>
                     )}
                   </Group>
-                  {failure && (<Text size="xs" c="var(--ink-3)" lineClamp={2}> {failure} </Text>)}
+                  {failure && (<Hint lineClamp={2}> {failure} </Hint>)}
                 </Stack>
           </Callout>
         )

@@ -4,8 +4,8 @@ import { hashKey, matchQuery, partialMatchKey, useQuery, useQueryClient } from '
 import { api, currentSession, getInitialize, servedOffline, takePreload } from './client'
 import { useApiQuery } from './queryHelpers'
 import { ME_QUERY_KEY, type Me } from './auth'
-import { noteSignedInUser } from '../lib/pageState'
-import { setConnectivity } from '../lib/connectivity'
+import { noteSignedInUser } from '@/lib/pageState'
+import { setConnectivity } from '@/lib/connectivity'
 import { SERIES_LOOKUP_KEY, type SeriesLookupRow } from './seriesLookup'
 import {
   ANNOUNCEMENTS_KEY, DUMP_PROGRESS_KEY, HEALTH_KEY, HOME_RAIL_LIMIT, METADATA_SETTINGS_KEY, QUEUE_PAUSE_KEY, QUEUE_SUMMARY_KEY,
@@ -19,7 +19,7 @@ import {
 import { CUSTOM_RAILS_KEY, type CustomRail } from './customRails'
 import { FOLLOWED_CREATORS_KEY, followingFeedRequest, type FollowedCreators } from './following'
 import { SHORTLIST_IDS_KEY, type ShortlistIdsResponse } from './shortlist'
-import { SHORTCUTS_KEY } from '../lib/shortcuts'
+import { SHORTCUTS_KEY } from '@/lib/shortcuts'
 import { INBOX_UNREAD_KEY } from './inbox'
 import { type LastPagesDto, READER_USED_KEY, lastPagesKey, readerContinueKey } from './reader'
 import { PENDING_REQUEST_COUNT_KEY } from './requests'
@@ -30,8 +30,8 @@ import { seriesOutlookKey } from './releases'
 import { seriesReadingStatsKey } from './seriesReadingStats'
 import { seriesConversionKey } from './pageConversion'
 import type { SeriesDto } from './types'
-import { skipSpeculativeFetch } from '../lib/routePreload'
-import { isDiscoverAvailable, rememberStartPageTarget, resolveStartPageTarget } from '../lib/startPage'
+import { skipSpeculativeFetch } from '@/lib/routePreload'
+import { isDiscoverAvailable, rememberStartPageTarget, resolveStartPageTarget } from '@/lib/startPage'
 
 export interface NextChapterInfo {
   id: number; number: number | null; numberRaw: string | null; volume: number | null; title: string | null; isOneShot: boolean;

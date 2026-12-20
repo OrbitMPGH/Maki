@@ -1,5 +1,5 @@
 import { useLingui } from '@lingui/react/macro'
-import type { NoteDto } from '../../api/notes'
+import type { NoteDto } from '@/api/notes'
 
 export function useAuthorLabel() {
   const { t } = useLingui()

@@ -14,11 +14,11 @@ public sealed record PageLayoutDefinition(
 
 public static class LayoutRails {
     public const string Prefix = "rail:";
-    public static string Key(int id) => Prefix + id.ToString(CultureInfo.InvariantCulture);
+    public static string Key(int id) => Prefix + id.ToString(Inv);
     public static bool TryParse(string? key, out int id) {
         id = 0;
-        return key is not null && key.StartsWith(Prefix, StringComparison.Ordinal) &&
-            int.TryParse(key.AsSpan(Prefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out id) &&
+        return key is not null && key.StartsWith(Prefix, Ordinal) &&
+            int.TryParse(key.AsSpan(Prefix.Length), NumberStyles.None, Inv, out id) &&
             id > 0;
     }
 }
@@ -34,7 +34,7 @@ public static class PageLayouts {
                 .Select(s => s.Panels is null ? s : s with { Panels = s.Panels.Where(p => p?.Key is not null).ToList() })
                 .ToList();
         if (def.Upgrade is { } upgrade) sections = upgrade(sections);
-        var seen = new HashSet<string>();
+        HashSet<string> seen = [];
         var ordered = new List<PageSection>(def.Keys.Count + railIds.Count);
         foreach (var section in sections) {
             if (section?.Key is not { } key) continue;
@@ -51,7 +51,7 @@ public static class PageLayouts {
         return ordered;
     }
 
-    private static int RailInsertAt(List<PageSection> ordered, string? anchor) {
+    static int RailInsertAt(List<PageSection> ordered, string? anchor) {
         if (anchor is null) return ordered.Count;
         var lastRail = ordered.FindLastIndex(s => LayoutRails.TryParse(s.Key, out _));
         if (lastRail >= 0) return lastRail + 1;
@@ -59,7 +59,7 @@ public static class PageLayouts {
         return at >= 0 ? at : ordered.Count;
     }
 
-    private static PageSection Normalize(PageSection section, PageLayoutDefinition def) => section with {
+    static PageSection Normalize(PageSection section, PageLayoutDefinition def) => section with {
         Hero = def.HeroDefaults.TryGetValue(section.Key, out var hero) ? section.Hero ?? hero : null,
         Panels = def.Panels.TryGetValue(section.Key, out var panels) ? MergePanels(section.Panels, panels) : null,
         Options = def.Options is not null && def.Options.TryGetValue(section.Key, out var options) ? MergeOptions(section.Options, options) : null};
@@ -71,7 +71,7 @@ public static class PageLayouts {
     }
 
     public static List<PagePanel> MergePanels(IReadOnlyList<PagePanel>? stored, IReadOnlyList<string> canonical) {
-        var seen = new HashSet<string>();
+        HashSet<string> seen = [];
         var merged = new List<PagePanel>(canonical.Count);
         foreach (var panel in stored ?? [])
             if (panel?.Key is { } key && canonical.Contains(key) && seen.Add(key)) merged.Add(panel);

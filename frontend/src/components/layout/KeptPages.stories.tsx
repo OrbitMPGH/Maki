@@ -1,9 +1,7 @@
 import { useState } from 'react'
 import { Button, Modal } from '@mantine/core'
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor } from 'storybook/test'
 import { Route, Routes, useNavigate } from 'react-router-dom'
-import { bodyOf, clickBtn, dialogOf, route, seeRole, type ClickUser, type Scope } from '../../../.storybook/storyHelpers'
+import { bodyOf, clickBtn, dialogOf, expect, goneRole, route, seeRole, wf, type ClickUser, type Meta, type Scope, type StoryObj } from '@sb/storyHelpers'
 import { KeptPages } from './KeptPages'
 
 function MockDiscoverWithModal() {
@@ -44,8 +42,8 @@ async function roundTrip(canvas: Scope, el: HTMLElement, user: ClickUser, leaveB
 export const ClosingModalDoesNotBlockNextRoute: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     await roundTrip(canvas, canvasElement, userEvent, 'Go to series')
-    await waitFor(() => expect(bodyOf(canvasElement).queryByRole('dialog', { name: 'Series details' })).toBeNull())
-    await waitFor(() => expect(canvasElement.ownerDocument.querySelector('.mantine-Modal-overlay')).toBeNull())
+    await goneRole(bodyOf(canvasElement), 'dialog', 'Series details')
+    await wf(() => expect(canvasElement.ownerDocument.querySelector('.mantine-Modal-overlay')).toBeNull())
   },
 }
 export const OpenModalHidesWhileAway: Story = {

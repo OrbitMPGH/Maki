@@ -1,7 +1,8 @@
+import { Hint, XsBtn } from '@/components/ui/Text'
 import { useEffect, useRef, useState } from 'react'
-import { Button, Checkbox, Group, SegmentedControl, Stack, Text, Textarea } from '@mantine/core'
+import { Button, Checkbox, Group, SegmentedControl, Stack, Textarea } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { MAX_NOTE_LENGTH, type NoteVisibility } from '../../api/notes'
+import { MAX_NOTE_LENGTH, type NoteVisibility } from '@/api/notes'
 import { Note } from '../ui/Note'
 
 export interface ComposerValues { body: string; pageIndex: number | null; visibility: NoteVisibility }
@@ -66,7 +67,7 @@ export default function NoteComposer({
         }}
         autosize minRows={variant === 'reply' ? 1 : 2} maxRows={8} maxLength={MAX_NOTE_LENGTH} disabled={disabled} error={error}
       />
-      {body.length > MAX_NOTE_LENGTH * 0.9 && (<Text size="xs" c="var(--ink-3)" className="tnum" ta="end"> {body.length} / {MAX_NOTE_LENGTH} </Text>)}
+      {body.length > MAX_NOTE_LENGTH * 0.9 && (<Hint className="tnum" ta="end"> {body.length} / {MAX_NOTE_LENGTH} </Hint>)}
       {showPin && (<Checkbox size="xs" checked={pin} disabled={disabled} onChange={(event) => setPin(event.currentTarget.checked)} label={<Trans>Pin to page {pageNumber}</Trans>} />)}
       {showAudience && (
         <div>
@@ -74,19 +75,19 @@ export default function NoteComposer({
             size="xs" fullWidth aria-label={t`Who can see this note`} value={visibility} disabled={disabled} onChange={(value) => setVisibility(value as NoteVisibility)}
             data={[{ label: t`Private`, value: 'private' }, { label: t`Shared`, value: 'shared' },]}
           />
-          <Text size="xs" c="var(--ink-3)" mt={4}>{visibility === 'private' ? (<Trans>Only you</Trans>) : (<Trans>Everyone who can see this series</Trans>)}</Text>
+          <Hint mt={4}>{visibility === 'private' ? (<Trans>Only you</Trans>) : (<Trans>Everyone who can see this series</Trans>)}</Hint>
           {visibility === 'shared' && incognito && (
             <div style={{ marginTop: 4 }}><Note tone="warn"><Trans>This series is incognito. A shared note tells everyone you read this chapter.</Trans></Note></div>
           )}
           {visibility === 'shared' && !hasDisplayName && (
-            <Text size="xs" c="var(--ink-3)" mt={4}>
+            <Hint mt={4}>
               {loginName ? (<Trans>Others will see your login name, {loginName}.</Trans>) : (<Trans>Others will see you as "Another reader" until an admin gives your account a display name.</Trans>)}
-            </Text>
+            </Hint>
           )}
         </div>
       )}
       <Group gap="xs" justify="flex-end">
-        {onCancel && (<Button variant="default" size="xs" onClick={onCancel} disabled={pending}><Trans>Cancel</Trans></Button>)}
+        {onCancel && (<XsBtn onClick={onCancel} disabled={pending}><Trans>Cancel</Trans></XsBtn>)}
         <Button size="xs" onClick={() => void submit()} disabled={!canSubmit} loading={pending}>{submitLabel ?? (variant === 'reply' ? t`Reply` : t`Add note`)}</Button>
       </Group>
     </Stack>

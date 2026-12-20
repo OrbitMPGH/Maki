@@ -1,11 +1,9 @@
 import type { ComponentType } from 'react'
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor } from 'storybook/test'
 import type { HttpHandler } from 'msw'
-import { settingsMsw } from '../../../.storybook/mocks/settings'
-import { getFail, getJson } from '../../../.storybook/mocks/api'
-import { importListsSettings, scrobbleSettings } from '../../../.storybook/mocks/settings/data'
-import { bodyOf, clickBtn, isChecked, noRole, seeText, textPlay, withMaxWidth } from '../../../.storybook/storyHelpers'
+import { settingsMsw } from '@sb/mocks/settings'
+import { getFail, getJson } from '@sb/mocks/api'
+import { importListsSettings, scrobbleSettings } from '@sb/mocks/settings/data'
+import { bodyOf, clickBtn, expect, goneText, isChecked, noRole, roleVal, seeText, textPlay, wf, withMaxWidth, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { ImportListSettingsSection, KavitaCard, ScrobbleSection } from './IntegrationCards'
 
 const meta = { component: ScrobbleSection, tags: ['ai-generated'], parameters: { layout: 'padded', msw: settingsMsw() }, decorators: [withMaxWidth(860)] } satisfies Meta<typeof ScrobbleSection>
@@ -20,8 +18,8 @@ const scrobble = make()
 export const TrackersAdmin = scrobble(async ({ canvas, userEvent }) => {
   await clickBtn(canvas, userEvent, /^AniList/)
   const clientId = await canvas.findAllByRole('textbox', { name: 'Client ID' })
-  await waitFor(() => expect(clientId[0]).toHaveValue('48211'))
-  await waitFor(() => expect(canvas.getByRole('textbox', { name: 'Sync interval (minutes)' })).toHaveValue('30'))
+  await wf(() => expect(clientId[0]).toHaveValue('48211'))
+  await roleVal(canvas, 'textbox', 'Sync interval (minutes)', '30')
 })
 export const TrackersSecretSaved = scrobble(async ({ canvas, userEvent }) => {
   await clickBtn(canvas, userEvent, /^AniList/)
@@ -31,9 +29,9 @@ export const TrackersSecretSaved = scrobble(async ({ canvas, userEvent }) => {
   await userEvent.type(anilistSecret, 'x')
   await seeText(canvas, 'Unsaved')
   await userEvent.clear(anilistSecret)
-  await waitFor(() => expect(canvas.queryByText('Unsaved')).toBeNull())
+  await goneText(canvas, 'Unsaved')
   await clickBtn(canvas, userEvent, /^MyAnimeList/)
-  await waitFor(() => expect(canvas.getAllByLabelText('Client secret').some((f) => !f.hasAttribute('placeholder'))).toBe(true))
+  await wf(() => expect(canvas.getAllByLabelText('Client secret').some((f) => !f.hasAttribute('placeholder'))).toBe(true))
 })
 export const TrackersReader: Story = {
   parameters: { auth: 'reader', msw: settingsMsw(getJson('/settings/scrobble', { ...scrobbleSettings, isAdmin: false })) },
@@ -46,7 +44,7 @@ export const TrackersReader: Story = {
 export const TrackersEditShowsSave = scrobble(async ({ canvas, userEvent }) => {
   await clickBtn(canvas, userEvent, /^Kitsu/)
   const email = await canvas.findByRole('textbox', { name: 'Email' })
-  await waitFor(() => expect(email).toHaveValue('rin@example.test'))
+  await wf(() => expect(email).toHaveValue('rin@example.test'))
   await userEvent.type(email, '.au')
   await seeText(canvas, 'Unsaved')
 })
@@ -56,9 +54,9 @@ export const TrackersPlanToRead = scrobble(
 )
 const kavita = make(KavitaCard)
 export const KavitaConnected = kavita(async ({ canvas }) => {
-  await waitFor(() => expect(canvas.getByRole('textbox', { name: 'URL' })).toHaveValue('http://192.168.1.20:5000'))
-  await waitFor(() => expect(canvas.getByRole('textbox', { name: 'Path as Maki sees it' })).toHaveValue('/library'))
-  await waitFor(() => expect(canvas.getByLabelText("Attribute Kavita's reading to")).toHaveValue('Maki'))
+  await roleVal(canvas, 'textbox', 'URL', 'http://192.168.1.20:5000')
+  await roleVal(canvas, 'textbox', 'Path as Maki sees it', '/library')
+  await wf(() => expect(canvas.getByLabelText("Attribute Kavita's reading to")).toHaveValue('Maki'))
 })
 export const KavitaLibraryFilter = kavita(textPlay('Manga'))
 export const KavitaNotSetUp = kavita(
@@ -70,7 +68,7 @@ export const KavitaLibrariesUnavailable = kavita(
   getFail('/settings/kavita/libraries', 502, 'Kavita did not answer.'),
 )
 export const KavitaTestConnection = kavita(async ({ canvas, userEvent }) => {
-  await waitFor(() => expect(canvas.getByRole('textbox', { name: 'URL' })).toHaveValue('http://192.168.1.20:5000'))
+  await roleVal(canvas, 'textbox', 'URL', 'http://192.168.1.20:5000')
   await clickBtn(canvas, userEvent, 'Test')
   await seeText(bodyOf(), 'Kavita is reachable')
 })

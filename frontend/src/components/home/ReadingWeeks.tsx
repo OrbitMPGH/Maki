@@ -1,12 +1,12 @@
 import { Fragment, useId, useMemo } from 'react'
 import { Link } from 'react-router-dom'
-import { IconChevronRight, IconFlame } from '../../lib/icons'
+import { IconChevronRight, IconFlame } from '@/lib/icons'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
-import type { HeatmapDay, ProgressSummary, ReadingGoal } from '../../api/hooks'
-import { formatDate, formatNumber, formatTimeSpent, monthName, weekdayName } from '../../format'
-import { useLabel } from '../../i18n-context'
-import { GOAL_LABELS, HEAT_SHADES, heatLevel, metricProgress } from '../../lib/readingMetrics'
+import type { HeatmapDay, ProgressSummary, ReadingGoal } from '@/api/hooks'
+import { formatDate, formatNumber, formatTimeSpent, monthName, weekdayName } from '@/format'
+import { useLabel } from '@/i18n-context'
+import { GOAL_LABELS, HEAT_SHADES, heatLevel, metricProgress } from '@/lib/readingMetrics'
 
 const WEEKS = 5
 interface WeekCell { date: string; chapters: number; seconds: number; future: boolean; today: boolean; monthStart: number | null }
@@ -80,7 +80,7 @@ export function ReadingWeeks({ days, summary, hosted, loading }:  { days: Heatma
           </div>
           {showStreaks && (
             <span role="img" className="reading-weeks-streak" data-lit={weeks.readToday || undefined} aria-label={currentStreakLabel}>
-              <IconFlame size={16} aria-hidden />
+              <IconFlame aria-hidden />
               <span aria-hidden><Plural value={currentStreak} one="#-day streak" other="#-day streak" /></span>
             </span>
           )}

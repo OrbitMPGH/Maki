@@ -10,17 +10,17 @@ public readonly record struct WatermarkColumnPage(int Width, int Height, int Cro
 public sealed record WatermarkSeed(int PageWidth, int MarkX, int MarkWidth, int MarkHeight, float[] OverWhite, float[]? OverBlack, int Pages, int Chapters);
 
 public static class WatermarkLearner {
-    private const int Margin = 14;
-    private const int Reach = 6;
-    private const int MaxInstances = 600;
+    const int Margin = 14;
+    const int Reach = 6;
+    const int MaxInstances = 600;
     public const double MinFlatShare = 0.06;
     public const int MinFlatPages = 4;
     public const int MinFitInstances = 12;
-    private const int MaxBlobHeight = 200;
-    private const int DilateRadius = 3;
+    const int MaxBlobHeight = 200;
+    const int DilateRadius = 3;
     public const int BandHeight = 1024;
     public const int BandOverlap = 224;
-    private sealed class Blob {
+    class Blob {
         public required int Page;
         public required int PageWidth;
         public required int Chapter;
@@ -30,7 +30,7 @@ public static class WatermarkLearner {
         public required int CropX, CropY, CropW, CropH;
     }
 
-    private sealed class Cluster {
+    class Cluster {
         public required Blob Rep;
         public readonly List<Blob> Members = [];
     }
@@ -55,7 +55,7 @@ public static class WatermarkLearner {
         }
         internal void EnsureLabelCapacity(int needed) {
             if (Parent.Length >= needed) return;
-            var next = Math.Max(256, Parent.Length == 0 ? 1024 : Parent.Length * 2);
+            var next = Max(256, Parent.Length == 0 ? 1024 : Parent.Length * 2);
             while (next < needed) next *= 2;
             Array.Resize(ref Parent, next);
             Array.Resize(ref Stats, next);
@@ -71,8 +71,8 @@ public static class WatermarkLearner {
     public static List<WatermarkSeed> Discover(IEnumerable<WatermarkPage> pages, Scratch scratch) =>
         Discover(pages.Select(WrapBanded), scratch);
     public static List<WatermarkSeed> Discover(IEnumerable<WatermarkBandedPage> pages, Scratch scratch) {
-        var blobs = new List<Blob>();
-        var counts = new Dictionary<int, int>();
+        List<Blob> blobs = [];
+        Dictionary<int, int> counts = [];
         var index = 0;
         var whitePage = new List<(long Pos, Blob Blob)>();
         var blackPage = new List<(long Pos, Blob Blob)>();
@@ -99,14 +99,14 @@ public static class WatermarkLearner {
                 blobs.Add(b);
             index++;
         }
-        var seeds = new List<WatermarkSeed>();
+        List<WatermarkSeed> seeds = [];
         foreach (var (width, total) in counts) {
-            var need = Math.Max(MinFlatPages, (int)Math.Ceiling(total * MinFlatShare));
+            var need = Max(MinFlatPages, (int)Ceiling(total * MinFlatShare));
             var white = ClusterBlobs(blobs.Where(b => b.White && b.PageWidth == width));
             var black = ClusterBlobs(blobs.Where(b => !b.White && b.PageWidth == width));
             foreach (var c in white.Where(c => PageCount(c) >= need && Repeats(c)).OrderByDescending(PageCount)) {
                 var r = c.Rep;
-                if (seeds.Any(s => s.PageWidth == width && Math.Abs(s.MarkX - r.X0) < r.X1 - r.X0)) continue;
+                if (seeds.Any(s => s.PageWidth == width && Abs(s.MarkX - r.X0) < r.X1 - r.X0)) continue;
                 var dark = black.Where(k => PageCount(k) >= 2 && Overlaps(k.Rep, r)).OrderByDescending(PageCount).FirstOrDefault();
                 var overWhite = Median(c, r);
                 int ww = r.X1 - r.X0 + 1, wh = r.Y1 - r.Y0 + 1;
@@ -115,12 +115,11 @@ public static class WatermarkLearner {
                     seeds.Add(new WatermarkSeed(width, r.X0, ww, wh, overWhite, null, PageCount(c), chapters));
                     continue;
                 }
-                // Parts of a stamp can show over one background only (a white fill over white), so the box
-                // is what either shows; outside its own box each look is its background.
+
                 var (dy, overBlack, kw, kh) = Register(overWhite, r, dark);
                 var dx = dark.Rep.X0 - r.X0;
-                int ux0 = Math.Min(0, dx), uy0 = Math.Min(0, dy);
-                int uw = Math.Max(ww, dx + kw) - ux0, uh = Math.Max(wh, dy + kh) - uy0;
+                int ux0 = Min(0, dx), uy0 = Min(0, dy);
+                int uw = Max(ww, dx + kw) - ux0, uh = Max(wh, dy + kh) - uy0;
                 var white2 = new float[uw * uh];
                 var black2 = new float[uw * uh];
                 for (var y = 0; y < uh; y++)
@@ -135,15 +134,15 @@ public static class WatermarkLearner {
         return seeds.OrderByDescending(s => s.Pages).ToList();
     }
 
-    private static bool Overlaps(Blob a, Blob b) {
-        var overlap = Math.Min(a.X1, b.X1) - Math.Max(a.X0, b.X0) + 1;
-        return overlap >= 0.5 * Math.Min(a.X1 - a.X0 + 1, b.X1 - b.X0 + 1);
+    static bool Overlaps(Blob a, Blob b) {
+        var overlap = Min(a.X1, b.X1) - Max(a.X0, b.X0) + 1;
+        return overlap >= 0.5 * Min(a.X1 - a.X0 + 1, b.X1 - b.X0 + 1);
     }
 
-    private static int PageCount(Cluster c) => c.Members.Select(m => m.Page).Distinct().Count();
-    private static bool Repeats(Cluster c) =>
+    static int PageCount(Cluster c) => c.Members.Select(m => m.Page).Distinct().Count();
+    static bool Repeats(Cluster c) =>
         c.Members.GroupBy(m => m.Chapter).Any(g => g.Select(m => m.Page).Distinct().Count() >= 2);
-    private static (int Dy, float[] Look, int Width, int Height) Register(float[] white, Blob r, Cluster dark) {
+    static (int Dy, float[] Look, int Width, int Height) Register(float[] white, Blob r, Cluster dark) {
         var k = dark.Rep;
         var dm = Median(dark, k);
         int kw = k.X1 - k.X0 + 1, kh = k.Y1 - k.Y0 + 1, w = r.X1 - r.X0 + 1, h = r.Y1 - r.Y0 + 1;
@@ -167,15 +166,15 @@ public static class WatermarkLearner {
             }
             if (n < w * h / 2) continue;
             var cov = sab - sa * sb / n;
-            var score = cov / Math.Sqrt(Math.Max(1e-9, (saa - sa * sa / n) * (sbb - sb * sb / n)));
+            var score = cov / Sqrt(Max(1e-9, (saa - sa * sa / n) * (sbb - sb * sb / n)));
             if (score > best.Score) best = (dy, score);
         }
         return (best.Dy, dm, kw, kh);
     }
 
-    private static float[] Median(Cluster c, Blob r) {
+    static float[] Median(Cluster c, Blob r) {
         int w = r.X1 - r.X0 + 1, h = r.Y1 - r.Y0 + 1;
-        var stack = new List<float[]>();
+        List<float[]> stack = [];
         foreach (var m in c.Members) {
             var a = new float[w * h];
             var ok = true;
@@ -200,9 +199,9 @@ public static class WatermarkLearner {
         return o;
     }
 
-    private static List<Cluster> ClusterBlobs(IEnumerable<Blob> blobs) {
-        var clusters = new List<Cluster>();
-        var nextInBucket = new List<int>();
+    static List<Cluster> ClusterBlobs(IEnumerable<Blob> blobs) {
+        List<Cluster> clusters = [];
+        List<int> nextInBucket = [];
         var buckets = new Dictionary<(int Bx, int Bw), (int Head, int Tail)>();
         foreach (var b in blobs) {
             var bx = b.X0 >> 2;
@@ -234,9 +233,9 @@ public static class WatermarkLearner {
         return clusters;
     }
 
-    private static bool Same(Blob a, Blob b) {
-        if (Math.Abs(a.X0 - b.X0) > 2 || Math.Abs(a.X1 - b.X1) > 2 || Math.Abs((a.Y1 - a.Y0) - (b.Y1 - b.Y0)) > 2) return false;
-        int w = Math.Min(a.X1 - a.X0, b.X1 - b.X0) + 1, h = Math.Min(a.Y1 - a.Y0, b.Y1 - b.Y0) + 1;
+    static bool Same(Blob a, Blob b) {
+        if (Abs(a.X0 - b.X0) > 2 || Abs(a.X1 - b.X1) > 2 || Abs((a.Y1 - a.Y0) - (b.Y1 - b.Y0)) > 2) return false;
+        int w = Min(a.X1 - a.X0, b.X1 - b.X0) + 1, h = Min(a.Y1 - a.Y0, b.Y1 - b.Y0) + 1;
         var minN = w * h / 2;
         int ax0 = a.X0 - a.CropX, ay0 = a.Y0 - a.CropY;
         int bxBase = b.X0 - b.CropX, byBase = b.Y0 - b.CropY;
@@ -244,12 +243,12 @@ public static class WatermarkLearner {
         var bCrop = b.Crop;
         int aW = a.CropW, bW = b.CropW, bH = b.CropH;
         for (var dy = -1; dy <= 1; dy++) {
-            var yStart = Math.Max(0, -(byBase + dy));
-            var yEnd = Math.Min(h, bH - (byBase + dy));
+            var yStart = Max(0, -(byBase + dy));
+            var yEnd = Min(h, bH - (byBase + dy));
             if (yEnd <= yStart) continue;
             for (var dx = -1; dx <= 1; dx++) {
-                var xStart = Math.Max(0, -(bxBase + dx));
-                var xEnd = Math.Min(w, bW - (bxBase + dx));
+                var xStart = Max(0, -(bxBase + dx));
+                var xEnd = Min(w, bW - (bxBase + dx));
                 if (xEnd <= xStart) continue;
                 var n = (yEnd - yStart) * (xEnd - xStart);
                 if (n <= minN) continue;
@@ -258,7 +257,7 @@ public static class WatermarkLearner {
                 for (var y = yStart; y < yEnd; y++) {
                     var aRow = (ay0 + y) * aW + ax0;
                     var bRow = (byBase + dy + y) * bW + (bxBase + dx);
-                    for (var x = xStart; x < xEnd; x++) sum += Math.Abs(aCrop[aRow + x] - bCrop[bRow + x]);
+                    for (var x = xStart; x < xEnd; x++) sum += Abs(aCrop[aRow + x] - bCrop[bRow + x]);
                     if (sum > limit) break;
                 }
                 if (sum <= limit) return true;
@@ -267,7 +266,7 @@ public static class WatermarkLearner {
         return false;
     }
 
-    private static WatermarkBandedPage WrapBanded(WatermarkPage page) =>
+    static WatermarkBandedPage WrapBanded(WatermarkPage page) =>
         new(page.Chapter, page.Width, page.Height, (bandHeight, overlap, onBand) => {
             int w = page.Width, h = page.Height, stride = w * 3;
             if (h <= bandHeight) {
@@ -276,13 +275,13 @@ public static class WatermarkLearner {
             }
             var step = bandHeight - overlap;
             for (var top = 0; ; top += step) {
-                var rows = Math.Min(bandHeight, h - top);
+                var rows = Min(bandHeight, h - top);
                 onBand(page.Rgb.AsSpan(top * stride, rows * stride), w, h, top, rows);
                 if (top + rows >= h) break;
             }
             return true;
         });
-    private static void BlobsInBand(
+    static void BlobsInBand(
         ReadOnlySpan<byte> rgb, int w, int h, int bandTop, int bandH, int ownerY0Start, int ownerY0End, int index, int chapter,
         bool white, Scratch scratch, List<(long Pos, Blob Blob)> output) {
         if (bandH <= 0 || w <= 0) return;
@@ -291,7 +290,7 @@ public static class WatermarkLearner {
         EmitBlobs(rgb, w, h, bandTop, bandH, ownerY0Start, ownerY0End, index, chapter, white, scratch.Parent, scratch.Stats, labelCount, output);
     }
 
-    private static int LabelBand(ReadOnlySpan<byte> rgb, int w, int bandTop, int bandH, bool white, Scratch scratch) {
+    static int LabelBand(ReadOnlySpan<byte> rgb, int w, int bandTop, int bandH, bool white, Scratch scratch) {
         scratch.HoldWidth(w);
         scratch.EnsureLabelCapacity(1024);
         var colMask = scratch.ColMask;
@@ -313,7 +312,7 @@ public static class WatermarkLearner {
                 for (var x = 0; x < width; x++) mask[x] = (byte)(((mask[x] << 1) | horiz[x]) & 0x7F);
             } else for (var x = 0; x < width; x++) mask[x] = (byte)((mask[x] << 1) & 0x7F);
         }
-        // Preload local rows 0..2 so that feeding y + 3 at row y leaves bits 0..6 covering [y - 3, y + 3].
+
         for (var r = 0; r < DilateRadius; r++) FeedRow(rgb, r, bandH, w, white, inkRing, hRow, colMask);
         for (var y = 0; y < bandH; y++) {
             FeedRow(rgb, y + DilateRadius, bandH, w, white, inkRing, hRow, colMask);
@@ -369,7 +368,7 @@ public static class WatermarkLearner {
         return labelCount;
     }
 
-    private static int FindRoot(int[] parent, int i) {
+    static int FindRoot(int[] parent, int i) {
         while (parent[i] != i) {
             parent[i] = parent[parent[i]];
             i = parent[i];
@@ -377,7 +376,7 @@ public static class WatermarkLearner {
         return i;
     }
 
-    private static void FoldLabels(int[] parent, CompStats[] stats, int labelCount) {
+    static void FoldLabels(int[] parent, CompStats[] stats, int labelCount) {
         for (var i = 1; i < labelCount; i++) {
             if (parent[i] == i) continue;
             var root = FindRoot(parent, i);
@@ -404,24 +403,23 @@ public static class WatermarkLearner {
         }
     }
 
-    private static void EmitBlobs(
+    static void EmitBlobs(
         ReadOnlySpan<byte> rgb, int w, int h, int bandTop, int bandH, int ownerY0Start, int ownerY0End, int index, int chapter,
         bool white, int[] parent, CompStats[] stats, int labelCount, List<(long Pos, Blob Blob)> output) {
         var bandBottom = bandTop + bandH;
-        var maxBw = Math.Min(600, w * 3 / 4);
+        var maxBw = Min(600, w * 3 / 4);
         for (var i = 1; i < labelCount; i++) {
             if (parent[i] != i) continue;
             ref var bb = ref stats[i];
             if (bb.Count < 40) continue;
-            // Reject components touching the top or bottom dilation margin of an interior band:
-            // they may connect across the band edge and are captured cleanly by the adjacent band.
+
             if ((bandTop > 0 && bb.GrownY0 <= DilateRadius) || (bandBottom < h && bb.GrownY1 >= bandH - DilateRadius - 1))
                 continue;
             if (bb.Y0 < ownerY0Start || bb.Y0 >= ownerY0End) continue;
             int bw = bb.X1 - bb.X0 + 1, bh = bb.Y1 - bb.Y0 + 1;
             if (bw < 12 || bw > maxBw || bh < 8 || bh > MaxBlobHeight || bb.Y0 <= 0 || bb.Y1 >= h - 1) continue;
-            int cx = Math.Max(0, bb.X0 - 2), cy = Math.Max(0, bb.Y0 - 2);
-            int cw = Math.Min(w, bb.X1 + 3) - cx, ch = Math.Min(h, bb.Y1 + 3) - cy;
+            int cx = Max(0, bb.X0 - 2), cy = Max(0, bb.Y0 - 2);
+            int cw = Min(w, bb.X1 + 3) - cx, ch = Min(h, bb.Y1 + 3) - cy;
             var crop = new float[cw * ch];
             for (var y = 0; y < ch; y++) {
                 var rowBase = ((cy - bandTop + y) * w + cx) * 3;
@@ -437,7 +435,7 @@ public static class WatermarkLearner {
         }
     }
 
-    private static void ComputeHorizontalDilate(ReadOnlySpan<byte> rowRgb, int w, bool white, Span<byte> inkDst, Span<byte> hDst) {
+    static void ComputeHorizontalDilate(ReadOnlySpan<byte> rowRgb, int w, bool white, Span<byte> inkDst, Span<byte> hDst) {
         var last = -1_000_000;
         if (white)
             for (var x = 0; x < w; x++) {
@@ -462,16 +460,16 @@ public static class WatermarkLearner {
     }
 
     public sealed record FitResult(WatermarkTemplate? Template, int Found, int Flat, string? Reason);
-    private const int FitTolerance = 2;
+    const int FitTolerance = 2;
     public static (int Left, int Right) FitColumns(WatermarkSeed seed) {
         var left = seed.MarkX - Margin;
         left -= left & 1;
-        left = Math.Max(0, left);
-        var bw = Math.Min(seed.PageWidth, seed.MarkX + seed.MarkWidth + Margin) - left;
+        left = Max(0, left);
+        var bw = Min(seed.PageWidth, seed.MarkX + seed.MarkWidth + Margin) - left;
         var (finderLeft, finderRight) = WatermarkFinder.ColumnsFor(seed.PageWidth, seed.MarkX, seed.MarkWidth, FitTolerance);
-        var copyLeft = Math.Max(0, left - FitTolerance - Shift);
-        var copyRight = Math.Min(seed.PageWidth, left + bw + FitTolerance + Shift);
-        return (Math.Min(finderLeft, copyLeft), Math.Max(finderRight, copyRight));
+        var copyLeft = Max(0, left - FitTolerance - Shift);
+        var copyRight = Min(seed.PageWidth, left + bw + FitTolerance + Shift);
+        return (Min(finderLeft, copyLeft), Max(finderRight, copyRight));
     }
 
     public static FitResult Fit(IEnumerable<WatermarkPage> pages, WatermarkSeed seed) =>
@@ -497,8 +495,8 @@ public static class WatermarkLearner {
         });
     }
 
-    private delegate void ScanPageAction(ReadOnlySpan<byte> rgb, int width, int height, int cropX, int cropWidth);
-    private sealed class SeedFitState {
+    delegate void ScanPageAction(ReadOnlySpan<byte> rgb, int width, int height, int cropX, int cropWidth);
+    class SeedFitState {
         public required WatermarkSeed Seed;
         public required WatermarkFinder Finder;
         public required int Left, Bw, Bh, Ew, Eh, ColLeft, ColRight;
@@ -508,9 +506,9 @@ public static class WatermarkLearner {
         public List<Copy> Flat = [];
     }
 
-    private static FitResult FitCore(WatermarkSeed seed, Action<ScanPageAction> enumeratePages) =>
+    static FitResult FitCore(WatermarkSeed seed, Action<ScanPageAction> enumeratePages) =>
         FitCoreMany([seed], enumeratePages)[0];
-    private static List<FitResult> FitCoreMany(IReadOnlyList<WatermarkSeed> seeds, Action<ScanPageAction> enumeratePages) {
+    static List<FitResult> FitCoreMany(IReadOnlyList<WatermarkSeed> seeds, Action<ScanPageAction> enumeratePages) {
         const int e = Shift;
         var states = new SeedFitState[seeds.Count];
         for (var i = 0; i < seeds.Count; i++) {
@@ -518,8 +516,8 @@ public static class WatermarkLearner {
             var finder = new WatermarkFinder(seed.OverWhite, seed.OverBlack, seed.MarkWidth, seed.MarkHeight, seed.PageWidth, seed.MarkX) { MinScore = 0.55f, Tolerance = FitTolerance, };
             var left = seed.MarkX - Margin;
             left -= left & 1;
-            left = Math.Max(0, left);
-            var bw = Math.Min(seed.PageWidth, seed.MarkX + seed.MarkWidth + Margin) - left;
+            left = Max(0, left);
+            var bw = Min(seed.PageWidth, seed.MarkX + seed.MarkWidth + Margin) - left;
             var bh = seed.MarkHeight + 2 * Margin;
             var mark = (X: seed.MarkX - left, Y: Margin, Width: seed.MarkWidth, Height: seed.MarkHeight);
             var (colLeft, colRight) = FitColumns(seed);
@@ -549,7 +547,7 @@ public static class WatermarkLearner {
             }
         });
         var results = new FitResult[states.Length];
-        // Drop finder/ring buffers before regression, and process largest copy list first to free it sooner.
+
         for (var i = 0; i < states.Length; i++) {
             states[i].Finder = null!;
             states[i].BigRing = [];
@@ -580,11 +578,11 @@ public static class WatermarkLearner {
         return [.. results];
     }
 
-    private const int Shift = 2;
-    private sealed class Copy {
+    const int Shift = 2;
+    class Copy {
         public readonly byte[] Rgb;
         public readonly int Width, Left, Top, PageWidth, PageHeight;
-        private Copy(byte[] rgb, int width, int left, int top, int pageWidth, int pageHeight) {
+        Copy(byte[] rgb, int width, int left, int top, int pageWidth, int pageHeight) {
             Rgb = rgb;
             Width = width;
             Left = left;
@@ -603,7 +601,7 @@ public static class WatermarkLearner {
             for (var y = 0; y < height; y++) {
                 var py = top + y;
                 if (py < 0 || py >= pageHeight) continue;
-                int x0 = Math.Max(0, -left), x1 = Math.Min(width, pageWidth - left);
+                int x0 = Max(0, -left), x1 = Min(width, pageWidth - left);
                 if (x1 > x0)
                     pageRgb.Slice((py * cropWidth + (left + x0 - cropX)) * 3, (x1 - x0) * 3)
                         .CopyTo(rgb.AsSpan((y * width + x0) * 3, (x1 - x0) * 3));
@@ -623,13 +621,13 @@ public static class WatermarkLearner {
         public float UnderLuma(int x, int y) => WatermarkMath.Luma(Under(x, y, 0), Under(x, y, 1), Under(x, y, 2));
     }
 
-    private static unsafe void Align(List<Copy> flat, int bw, int bh, (int X, int Y, int Width, int Height) mark) {
+    static unsafe void Align(List<Copy> flat, int bw, int bh, (int X, int Y, int Width, int Height) mark) {
         var bright = flat.Where(f => f.Luma >= 200).ToList();
         var dark = flat.Where(f => f.Luma < 60).ToList();
         var reference = bright.Count >= dark.Count ? bright : dark;
         if (reference.Count == 0) return;
-        int x0 = Math.Max(0, mark.X - Reach), y0 = Math.Max(0, mark.Y - Reach);
-        int x1 = Math.Min(bw, mark.X + mark.Width + Reach), y1 = Math.Min(bh, mark.Y + mark.Height + Reach);
+        int x0 = Max(0, mark.X - Reach), y0 = Max(0, mark.Y - Reach);
+        int x1 = Min(bw, mark.X + mark.Width + Reach), y1 = Min(bh, mark.Y + mark.Height + Reach);
         var refY = new float[bw * bh];
         var refB = new float[bw * bh];
         var col = new List<float>(reference.Count);
@@ -650,7 +648,7 @@ public static class WatermarkLearner {
             }
         var refSet = new HashSet<Copy>(reference);
         var refLuma = Median(reference.Select(f => f.Luma).ToList());
-        var far = flat.Where(f => !refSet.Contains(f) && Math.Abs(f.Luma - refLuma) >= 80).ToList();
+        var far = flat.Where(f => !refSet.Contains(f) && Abs(f.Luma - refLuma) >= 80).ToList();
         int ew = bw + 2 * Shift, eh = bh + 2 * Shift;
         var seenBuf = new float[ew * eh];
         var underBuf = new float[ew * eh];
@@ -748,7 +746,7 @@ public static class WatermarkLearner {
         }
     }
 
-    private static void FillSeenUnder(Copy f, int ew, int eh, float[] seen, float[] under) {
+    static void FillSeenUnder(Copy f, int ew, int eh, float[] seen, float[] under) {
         var rgb = f.Rgb;
         var plane = f.Plane;
         double p0 = plane[0], p1 = plane[1], p2 = plane[2];
@@ -762,8 +760,8 @@ public static class WatermarkLearner {
                 continue;
             }
             var rowOff = cy * copyW;
-            var xStart = Math.Max(0, -left);
-            var xEnd = Math.Min(ew, pw - left);
+            var xStart = Max(0, -left);
+            var xEnd = Min(ew, pw - left);
             for (var cx = 0; cx < xStart; cx++) seen[dstRow + cx] = float.NaN;
             for (var cx = xStart; cx < xEnd; cx++) {
                 var idx = (rowOff + cx) * 3;
@@ -777,12 +775,12 @@ public static class WatermarkLearner {
         }
     }
 
-    private static float Median(List<float> v) {
+    static float Median(List<float> v) {
         v.Sort();
         return v[v.Count / 2];
     }
 
-    private static double Misfit(WatermarkTemplate t, float[] seenBuf, float[] underBuf, int ew, int x0, int y0) {
+    static double Misfit(WatermarkTemplate t, float[] seenBuf, float[] underBuf, int ew, int x0, int y0) {
         double err = 0;
         var n = 0;
         var support = t.Support;
@@ -805,9 +803,9 @@ public static class WatermarkLearner {
         return n == 0 ? double.MaxValue : err / n;
     }
 
-    private static List<Copy> Balance(List<Copy> flat, int max) {
+    static List<Copy> Balance(List<Copy> flat, int max) {
         var bins = flat.GroupBy(f => Bin(f.Luma)).ToDictionary(g => g.Key, g => g.ToList());
-        var o = new List<Copy>();
+        List<Copy> o = [];
         var i = 0;
         while (o.Count < max && bins.Values.Any(b => i < b.Count)) {
             foreach (var b in bins.Values)
@@ -817,8 +815,8 @@ public static class WatermarkLearner {
         return o;
     }
 
-    private static int Bin(float luma) => luma < 40 ? 0 : luma < 100 ? 1 : luma < 180 ? 2 : luma < 225 ? 3 : 4;
-    private static bool PlaneBackground(Copy copy, int w, int h, bool[] ring) {
+    static int Bin(float luma) => luma < 40 ? 0 : luma < 100 ? 1 : luma < 180 ? 2 : luma < 225 ? 3 : 4;
+    static bool PlaneBackground(Copy copy, int w, int h, bool[] ring) {
         double s00 = 0, s01 = 0, s02 = 0, s11 = 0, s12 = 0, s22 = 0;
         var b = new double[3, 3];
         for (var y = 0; y < h; y++)
@@ -850,7 +848,7 @@ public static class WatermarkLearner {
                     cnt++;
                 }
             }
-        if (cnt < 600 || Math.Sqrt(err / cnt) > 3.5) return false;
+        if (cnt < 600 || Sqrt(err / cnt) > 3.5) return false;
         var luma = 0f;
         for (var y = 0; y < h; y++)
             for (var x = 0; x < w; x++)
@@ -860,20 +858,20 @@ public static class WatermarkLearner {
         return true;
     }
 
-    private static (double A, double B, double C)? Solve3(double[,] m, double r0, double r1, double r2) {
+    static (double A, double B, double C)? Solve3(double[,] m, double r0, double r1, double r2) {
         double a = m[0, 0], b = m[0, 1], c = m[0, 2], d = m[1, 0], e = m[1, 1], f = m[1, 2], g = m[2, 0], h = m[2, 1], i = m[2, 2];
         var det = a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g);
-        if (Math.Abs(det) < 1e-9) return null;
+        if (Abs(det) < 1e-9) return null;
         var x = (r0 * (e * i - f * h) - b * (r1 * i - f * r2) + c * (r1 * h - e * r2)) / det;
         var y = (a * (r1 * i - f * r2) - r0 * (d * i - f * g) + c * (d * r2 - r1 * g)) / det;
         var z = (a * (e * r2 - r1 * h) - b * (d * r2 - r1 * g) + r0 * (d * h - e * g)) / det;
         return (x, y, z);
     }
 
-    private static WatermarkTemplate? Regress(List<Copy> flat, int w, int h, int left, (int X, int Y, int Width, int Height) mark, int pageWidth) {
+    static WatermarkTemplate? Regress(List<Copy> flat, int w, int h, int left, (int X, int Y, int Width, int Height) mark, int pageWidth) {
         int n = w * h, m = flat.Count;
         var bins = flat.GroupBy(f => Bin(f.Luma)).ToDictionary(g => g.Key, g => g.Count());
-        var sw = flat.Select(f => 1f / MathF.Sqrt(Math.Max(bins[Bin(f.Luma)], 8))).ToArray();
+        var sw = flat.Select(f => 1f / MathF.Sqrt(Max(bins[Bin(f.Luma)], 8))).ToArray();
         var swMean = sw.Average();
         for (var i = 0; i < m; i++) sw[i] /= swMean;
         var rgbs = new byte[m][];
@@ -903,9 +901,7 @@ public static class WatermarkLearner {
         var ks = new double[n];
         var ds = new double[n];
         var useAvx = Avx.IsSupported;
-        // Single-threaded 4-pixel Vector256<double> tiles iterate i = 0..m-1 in exact serial order
-        // without FMA, keeping every float output bit-identical while staying within the background
-        // single-thread CPU budget and using ~31 KB of scratch (vs ~172 KB previously).
+
         var ys4 = new float[4 * m];
         var yb4 = new float[4 * m];
         var wts4 = new float[4 * m];
@@ -928,18 +924,18 @@ public static class WatermarkLearner {
         for (var y = 0; y < h; y++)
             for (var x = 0; x < w; x++) {
                 var p = y * w + x;
-                var overWhite = Math.Abs(dy[p] - ay[p] * WatermarkMath.WhiteLuma);
-                var overBlack = Math.Abs(dy[p] - ay[p] * WatermarkMath.BlackLuma);
+                var overWhite = Abs(dy[p] - ay[p] * WatermarkMath.WhiteLuma);
+                var overBlack = Abs(dy[p] - ay[p] * WatermarkMath.BlackLuma);
                 var inside = x >= mark.X - Reach && x < mark.X + mark.Width + Reach && y >= mark.Y - Reach && y < mark.Y + mark.Height + Reach;
-                strong[p] = inside && Math.Max(Math.Max(overWhite, overBlack), Math.Max(Math.Abs(du[p]), Math.Abs(dv[p]))) > 2;
+                strong[p] = inside && Max(Max(overWhite, overBlack), Max(Abs(du[p]), Abs(dv[p]))) > 2;
             }
         var support = new bool[n];
         for (var y = 0; y < h; y++)
             for (var x = 0; x < w; x++) {
                 var inside = x >= mark.X - Reach && x < mark.X + mark.Width + Reach && y >= mark.Y - Reach && y < mark.Y + mark.Height + Reach;
                 if (!inside) continue;
-                for (var yy = Math.Max(0, y - 2); yy <= Math.Min(h - 1, y + 2) && !support[y * w + x]; yy++)
-                    for (var xx = Math.Max(0, x - 2); xx <= Math.Min(w - 1, x + 2); xx++)
+                for (var yy = Max(0, y - 2); yy <= Min(h - 1, y + 2) && !support[y * w + x]; yy++)
+                    for (var xx = Max(0, x - 2); xx <= Min(w - 1, x + 2); xx++)
                         if (strong[yy * w + xx]) {
                             support[y * w + x] = true;
                             break;
@@ -958,7 +954,7 @@ public static class WatermarkLearner {
             Noise = noise, Support = support};
     }
 
-    private static unsafe void RegressLumaRow(
+    static unsafe void RegressLumaRow(
         int y, int w, int m, bool useAvx, float[] sw, byte[][] rgbs, double[][] planes, int[] copyW, int[] offX, int[] offY,
         int[] copyLeft, int[] copyTop, int[] copyPageW, int[] copyPageH, float[] ys4, float[] yb4, float[] wts4, byte[] valid4,
         float[] ay, float[] dy, float[] noise, double[] ks, double[] ds) {
@@ -1098,13 +1094,13 @@ public static class WatermarkLearner {
                         var dv = vD.GetElement(lane);
                         ks[p] = kv;
                         ds[p] = dv;
-                        var ayv = (float)Math.Clamp(1 - kv, 0, 0.95);
+                        var ayv = (float)Clamp(1 - kv, 0, 0.95);
                         ay[p] = ayv;
                         dy[p] = (float)dv;
-                        noise[p] = (float)(Math.Sqrt(vRs.GetElement(lane) / Math.Max(vWs.GetElement(lane), 1e-6)) / Math.Max(0.03, 1 - ayv));
+                        noise[p] = (float)(Sqrt(vRs.GetElement(lane) / Max(vWs.GetElement(lane), 1e-6)) / Max(0.03, 1 - ayv));
                     }
                 }
-            // Scalar tail for remaining columns (or non-AVX fallback)
+
             for (; x0 < w; x0++) {
                 var p = rowBase + x0;
                 var anyValid = false;
@@ -1150,17 +1146,17 @@ public static class WatermarkLearner {
                         sxy += wt * dxv * (ys4[i] - my);
                         sxx += wt * dxv * dxv;
                     }
-                    k = sxy / Math.Max(1e-3, sxx);
+                    k = sxy / Max(1e-3, sxx);
                     d = my - k * mx;
                     for (var i = 0; i < m; i++) {
                         if (wts4[i] == 0) continue;
-                        var res = Math.Abs(ys4[i] - (k * yb4[i] + d));
-                        wts4[i] = sw[i] / (float)Math.Max(1, res / 4);
+                        var res = Abs(ys4[i] - (k * yb4[i] + d));
+                        wts4[i] = sw[i] / (float)Max(1, res / 4);
                     }
                 }
                 ks[p] = k;
                 ds[p] = d;
-                ay[p] = (float)Math.Clamp(1 - k, 0, 0.95);
+                ay[p] = (float)Clamp(1 - k, 0, 0.95);
                 dy[p] = (float)d;
                 double rs = 0, ws = 0;
                 for (var i = 0; i < m; i++) {
@@ -1170,12 +1166,12 @@ public static class WatermarkLearner {
                     rs += wt * res * res;
                     ws += wt;
                 }
-                noise[p] = (float)(Math.Sqrt(rs / Math.Max(ws, 1e-6)) / Math.Max(0.03, 1 - ay[p]));
+                noise[p] = (float)(Sqrt(rs / Max(ws, 1e-6)) / Max(0.03, 1 - ay[p]));
             }
         }
     }
 
-    private static unsafe void RegressChromaRow(
+    static unsafe void RegressChromaRow(
         int y, int w, int m, bool useAvx, float[] sw, byte[][] rgbs, double[][] planes,
         int[] copyW, int[] offX, int[] offY, int[] copyLeft, int[] copyTop, int[] copyPageW, int[] copyPageH,
         double[] ks, double[] ds, float[] ac, double[] su, double[] sv, double[] swSum, float[] du, float[] dv) {
@@ -1210,8 +1206,8 @@ public static class WatermarkLearner {
                 if ((uint)py >= (uint)copyPageH[i]) continue;
                 var ox = offX[i];
                 var cl = copyLeft[i];
-                var xStart = Math.Max(0, -cl - ox);
-                var xEnd = Math.Min(w, copyPageW[i] - cl - ox);
+                var xStart = Max(0, -cl - ox);
+                var xEnd = Min(w, copyPageW[i] - cl - ox);
                 if (xStart >= xEnd) continue;
                 var rgb = rgbs[i];
                 var plane = planes[i];
@@ -1275,8 +1271,8 @@ public static class WatermarkLearner {
                     var p = rowBase + x;
                     var ys = WatermarkMath.Luma(sr, sg, sb);
                     var yb = WatermarkMath.Luma(br, bg, bb);
-                    var res = Math.Abs(ys - (pKs[p] * yb + pDs[p]));
-                    var wt = swi / (float)Math.Max(1, res / 4);
+                    var res = Abs(ys - (pKs[p] * yb + pDs[p]));
+                    var wt = swi / (float)Max(1, res / 4);
                     if (wt == 0) continue;
                     var us = WatermarkMath.ChromaU(sr, sg, sb);
                     var vs = WatermarkMath.ChromaV(sr, sg, sb);

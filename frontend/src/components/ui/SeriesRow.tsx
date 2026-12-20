@@ -1,15 +1,15 @@
 import { memo, useMemo } from 'react'
-import { IconBellOff, IconCircleCheckFilled, IconCloudOff, IconDeviceMobileCheck, IconEye, IconEyeOff } from '../../lib/icons'
+import { IconBellOff, IconCircleCheckFilled, IconCloudOff, IconDeviceMobileCheck, IconEye, IconEyeOff } from '@/lib/icons'
 import { Link } from 'react-router-dom'
 import { Thumb } from './Thumb'
-import type { SeriesDto } from '../../api/types'
+import type { SeriesDto } from '@/api/types'
 import type { OfflineAvailability } from './CoverCard'
 import { seriesDownloadStateVisual, seriesProgressVisual, seriesStatusVisual, statusColor } from './status'
 import { LightBadge } from '../series/lightMantine'
-import { useLabel } from '../../i18n-context'
+import { useLabel } from '@/i18n-context'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
-import { cleanSynopsis, splitSynopsis } from '../../lib/synopsis'
+import { cleanSynopsis, splitSynopsis } from '@/lib/synopsis'
 
 export const SeriesRow = memo(function SeriesRow({ series, selectMode, selected, readTracking, density, onToggle, offline }:  {
   series: SeriesDto; selectMode: boolean; selected: boolean; readTracking: boolean; density: 'compact' | 'default' | 'comfortable';

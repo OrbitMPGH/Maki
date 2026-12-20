@@ -10,8 +10,8 @@ public sealed class TestLocalizer : ILocalizer, IMessageCatalog {
     }
 }
 public sealed class TestUserLocaleResolver : IUserLocaleResolver {
-    public Task<string> ResolveAsync(int userId, CancellationToken ct = default) => Task.FromResult("en");
-    public Task<string> DefaultAsync(CancellationToken ct = default) => Task.FromResult("en");
+    public Task<string> ResolveAsync(int userId, CancellationToken ct = default) => FromResult("en");
+    public Task<string> DefaultAsync(CancellationToken ct = default) => FromResult("en");
     public void Forget(int userId) { }
 }
 public sealed class TestRequestLocale : IRequestLocale { public string Locale => "en"; }

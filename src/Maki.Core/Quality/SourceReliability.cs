@@ -1,7 +1,7 @@
 namespace Maki.Core.Quality;
 
 public static class SourceReliability {
-    public static readonly TimeSpan Window = TimeSpan.FromDays(30);
+    public static readonly TimeSpan Window = Days(30);
     public const int MinFailures = 3;
     public const int FailuresPerSuccess = 3;
     public readonly record struct Outcome(int Completed, int Failed) {

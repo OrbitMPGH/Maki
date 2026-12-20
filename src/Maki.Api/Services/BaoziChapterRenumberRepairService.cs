@@ -2,10 +2,10 @@ namespace Maki.Api.Services;
 
 public partial class BaoziChapterRenumberRepairService(MakiDbContext db, ILogger<BaoziChapterRenumberRepairService> logger) {
     public const string MarkerKey = "library.baoziChapterRenumberRepairDone";
-    private const string BaoziSourceName = "baozimanhua";
+    const string BaoziSourceName = "baozimanhua";
     [GeneratedRegex(@"第(\d+(?:\.\d+)?)[话話]")]
     private static partial Regex ChapterLabelNumberRegex();
-    private sealed record Rewrite(Chapter Chapter, decimal? Target, string Label);
+    record Rewrite(Chapter Chapter, decimal? Target, string Label);
     public async Task RunOnceAsync(CancellationToken ct = default) {
         if (await db.AppConfig.AnyAsync(c => c.Key == MarkerKey, ct)) return;
         var (shifted, series, skipped) = await RepairAsync(ct);
@@ -18,7 +18,7 @@ public partial class BaoziChapterRenumberRepairService(MakiDbContext db, ILogger
         var mappings = await db.SourceMappings.IgnoreQueryFilters().Select(m => new { m.Id, m.SeriesId, m.SourceName }).ToListAsync(ct);
         var shiftedChapters = 0;
         var skippedSeries = 0;
-        var renumberedSeriesIds = new List<int>();
+        List<int> renumberedSeriesIds = [];
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         foreach (var group in mappings.GroupBy(m => m.SeriesId)) {
             var seriesId = group.Key;
@@ -31,11 +31,11 @@ public partial class BaoziChapterRenumberRepairService(MakiDbContext db, ILogger
             if (links.Count == 0) continue;
             var allChapters = await db.Chapters.IgnoreQueryFilters().Where(c => c.SeriesId == seriesId).ToListAsync(ct);
             var chaptersById = allChapters.ToDictionary(c => c.Id);
-            var rewrites = new List<Rewrite>();
+            List<Rewrite> rewrites = [];
             var rematched = false;
             foreach (var byChapter in links.GroupBy(l => l.ChapterId)) {
                 if (!chaptersById.TryGetValue(byChapter.Key, out var chapter) || chapter.Number is null) continue;
-                var parsed = byChapter.Select(l => (Slot: ParseSlot(l.SourceChapterId), Label: l.NumberRaw?.Trim() ?? string.Empty))
+                var parsed = byChapter.Select(l => (Slot: ParseSlot(l.SourceChapterId), Label: l.NumberRaw?.Trim() ?? ""))
                     .Distinct().ToList();
                 if (parsed.Count != 1 || parsed[0].Slot is not { } slot) continue;
                 if (chapter.Number != slot) {
@@ -45,11 +45,10 @@ public partial class BaoziChapterRenumberRepairService(MakiDbContext db, ILogger
                 var label = parsed[0].Label;
                 var labelMatch = ChapterLabelNumberRegex().Match(label);
                 if (labelMatch.Success) {
-                    var target = decimal.Parse(labelMatch.Groups[1].Value, CultureInfo.InvariantCulture);
+                    var target = decimal.Parse(labelMatch.Groups[1].Value, Inv);
                     if (target != chapter.Number) rewrites.Add(new Rewrite(chapter, target, label));
                 } else if (label.Length > 0) {
-                    // An unnumbered extra: the fixed source lists it as a one-shot titled by its
-                    // label, so the row takes that shape or the next sync duplicates it.
+
                     rewrites.Add(new Rewrite(chapter, null, label));
                 }
             }
@@ -87,7 +86,7 @@ public partial class BaoziChapterRenumberRepairService(MakiDbContext db, ILogger
             }
             renumberedSeriesIds.Add(seriesId);
         }
-        db.AppConfig.Add(new AppConfigEntry { Key = MarkerKey, Value = DateTime.UtcNow.ToString("O") });
+        db.AppConfig.Add(new AppConfigEntry { Key = MarkerKey, Value = UtcNow.ToString("O") });
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         if (renumberedSeriesIds.Count > 0)
@@ -97,9 +96,9 @@ public partial class BaoziChapterRenumberRepairService(MakiDbContext db, ILogger
         return (shiftedChapters, renumberedSeriesIds.Count, skippedSeries);
     }
 
-    private static decimal? ParseSlot(string sourceChapterId) {
+    static decimal? ParseSlot(string sourceChapterId) {
         var parts = sourceChapterId.Split('_', 2);
-        return parts.Length == 2 && decimal.TryParse(parts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out var slot)
+        return parts.Length == 2 && decimal.TryParse(parts[1], Integer, Inv, out var slot)
             ? slot
             : null;
     }

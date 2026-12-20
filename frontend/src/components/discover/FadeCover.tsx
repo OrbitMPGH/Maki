@@ -1,6 +1,6 @@
 import type { ImgHTMLAttributes } from 'react'
-import { thumbHashStyle } from '../../lib/thumbhash'
-import { fadeInImage } from '../../lib/useImageReveal'
+import { thumbHashStyle } from '@/lib/thumbhash'
+import { fadeInImage } from '@/lib/useImageReveal'
 
 type FadeCoverProps = Omit<ImgHTMLAttributes<HTMLImageElement>, 'className' | 'style'> &  { thumbHash?: string | null; className?: string }
 

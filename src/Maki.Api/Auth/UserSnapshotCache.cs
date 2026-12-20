@@ -12,9 +12,9 @@ public interface IUserSnapshotCache {
 }
 
 public sealed class UserSnapshotCache(IMemoryCache cache) : IUserSnapshotCache {
-    private static readonly TimeSpan Ttl = TimeSpan.FromSeconds(10);
-    private readonly Lock _gate = new();
-    private long _generation;
+    static readonly TimeSpan Ttl = Secs(10);
+    readonly Lock _gate = new();
+    long _generation;
     public long Generation => Interlocked.Read(ref _generation);
     public UserSnapshot? Get(int userId) => cache.TryGetValue(Key(userId), out UserSnapshot? snapshot) ? snapshot : null;
     public void Set(UserSnapshot snapshot, long generation) {
@@ -29,5 +29,5 @@ public sealed class UserSnapshotCache(IMemoryCache cache) : IUserSnapshotCache {
         }
     }
 
-    private static string Key(int userId) => $"user-snapshot:{userId}";
+    static string Key(int userId) => $"user-snapshot:{userId}";
 }

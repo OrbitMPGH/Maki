@@ -1,6 +1,6 @@
 import { msg } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
-import type { ColumnSpec } from '../../lib/useColumnWidths'
+import type { ColumnSpec } from '@/lib/useColumnWidths'
 
 export const LIBRARY_COLUMNS = ['status', 'chapters', 'unread', 'added', 'lastRead', 'released', 'size', 'sources', 'quality', 'nextCheck', 'year', 'author', 'score', 'rating', 'tags'] as const
 export type LibraryColumn = (typeof LIBRARY_COLUMNS)[number]

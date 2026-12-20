@@ -1,5 +1,4 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor } from 'storybook/test'
+import { expect, wf, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { Creators, DetailRecord } from './DiscoverRecord'
 
 const meta = {
@@ -14,6 +13,6 @@ export const WithCreatorLinks: Story = {
   render: (args) => <DetailRecord label={args.label}><Creators values={['Aoi Mizuhara', 'Haru Takeda']} role="author" onNavigate={() => {}} /></DetailRecord>,
   play: async ({ canvas }) => {
     const link = await canvas.findByRole('link', { name: 'Aoi Mizuhara' })
-    await waitFor(() => expect(link).toHaveAttribute('href', '/creator/Aoi%20Mizuhara?role=author'))
+    await wf(() => expect(link).toHaveAttribute('href', '/creator/Aoi%20Mizuhara?role=author'))
   },
 }

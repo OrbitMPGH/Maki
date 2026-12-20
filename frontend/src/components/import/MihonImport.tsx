@@ -1,15 +1,16 @@
+import { Muted, Hint, DefBtn } from '@/components/ui/Text'
 import { useEffect, useRef, useState } from 'react'
 import { Button, FileInput, Group, Progress, Stack, Text } from '@mantine/core'
-import { IconFileZip } from '../../lib/icons'
+import { IconFileZip } from '@/lib/icons'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
-import { ApiError } from '../../api/client'
-import { errorText } from '../../api/errorText'
-import { IMPORT_BATCH_SIZE } from '../../api/libraryImport'
+import { ApiError } from '@/api/client'
+import { errorText } from '@/api/errorText'
+import { IMPORT_BATCH_SIZE } from '@/api/libraryImport'
 import {
   importMihon, parseMihonBackup, resolveMihon, type MihonImportResult, type MihonParseResponse, type MihonResolveResult,
-} from '../../api/mihonImport'
-import { randomUUID } from '../../lib/uuid'
+} from '@/api/mihonImport'
+import { randomUUID } from '@/lib/uuid'
 import { Callout } from '../ui/Callout'
 import { Panel } from '../ui/Panel'
 import { PanelTitle } from '../ui/PanelTitle'
@@ -156,7 +157,7 @@ export function MihonImport() {
           </Text>
           <Group>
             <Button onClick={retryResolve}><Trans>Retry</Trans></Button>
-            <Button variant="default" onClick={continueWithPartial}><Trans>Continue to review with what resolved</Trans></Button>
+            <DefBtn onClick={continueWithPartial}><Trans>Continue to review with what resolved</Trans></DefBtn>
             <Button variant="subtle" onClick={cancelResolve}><Trans>Cancel</Trans></Button>
           </Group>
         </Stack>
@@ -170,13 +171,13 @@ export function MihonImport() {
         <Stack gap="sm">
           <PanelTitle>{phase.kind === 'resolving' ? <Trans>Matching your library to MangaBaka</Trans> : <Trans>Importing</Trans>}</PanelTitle>
           <Progress value={total === 0 ? 0 : (100 * done) / total} animated />
-          <Text size="sm" c="var(--ink-3)">
+          <Muted>
             <Trans>
               {done} of {total}
             </Trans>
-          </Text>
-          {phase.kind === 'resolving' ? (<div><Button variant="default" onClick={cancelResolve}><Trans>Cancel</Trans></Button></div>) : (
-            <Text size="xs" c="var(--ink-3)"><Trans>Keep this page open until it finishes. Leaving it stops the import; run it again to carry on.</Trans></Text>
+          </Muted>
+          {phase.kind === 'resolving' ? (<div><DefBtn onClick={cancelResolve}><Trans>Cancel</Trans></DefBtn></div>) : (
+            <Hint><Trans>Keep this page open until it finishes. Leaving it stops the import; run it again to carry on.</Trans></Hint>
           )}
         </Stack>
       </Panel>
@@ -188,7 +189,7 @@ export function MihonImport() {
         <FileInput
           label={t`Mihon backup`}
           description={t`In Mihon, open More > Settings > Data and storage > Create backup, then choose the .tachibk file it makes. Only manga in your library are imported.`}
-          placeholder={t`Choose a .tachibk file`} accept=".tachibk,.proto.gz,.gz" leftSection={<IconFileZip size={16} />} value={file}
+          placeholder={t`Choose a .tachibk file`} accept=".tachibk,.proto.gz,.gz" leftSection={<IconFileZip />} value={file}
           onChange={(f) => { setFile(f); setError(null); setParsed(null) }} clearable
         />
         {error && (<Callout tone="danger" role="alert"> {error} </Callout>)}

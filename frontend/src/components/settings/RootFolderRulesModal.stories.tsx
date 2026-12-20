@@ -1,11 +1,7 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, waitFor } from 'storybook/test'
 import type { HttpHandler } from 'msw'
-import { getFail, getHang, getJson, spyJson } from '../../../.storybook/mocks/api'
-import { settingsMsw } from '../../../.storybook/mocks/settings'
-import {
-  calledWith, clickBtn, clickRole, dialogOf, isDisabled, isEnabled, noText, openDialog, seeRole, seeText, type Scope,
-} from '../../../.storybook/storyHelpers'
+import { getFail, getHang, getJson, spyJson } from '@sb/mocks/api'
+import { settingsMsw } from '@sb/mocks/settings'
+import { calledWith, clickBtn, clickRole, dialogOf, expect, fn, isDisabled, isEnabled, noText, openDialog, roleCount, seeRole, seeText, wf, type Meta, type Scope, type StoryObj } from '@sb/storyHelpers'
 import { RootFolderRulesModal } from './RootFolderRulesModal'
 
 const meta = { component: RootFolderRulesModal, tags: ['ai-generated'], args: { opened: true, onClose: fn() }, parameters: { layout: 'fullscreen', msw: settingsMsw() } } satisfies Meta<typeof RootFolderRulesModal>
@@ -19,7 +15,7 @@ const story = (run: (d: Scope, ctx: PlayCtx) => Promise<void>, ...h: HttpHandler
 export const Default = story(async (d) => {
   await expect(await d.findByRole('button', { name: 'Copy /library/webtoons' })).toBeInTheDocument()
   await seeText(d, 'Type: Manhwa or Type: Manhua')
-  await waitFor(() => expect(d.getAllByRole('button', { name: /^Move rule \d+ up$/ })[0]).toHaveAttribute('aria-disabled', 'true'))
+  await wf(() => expect(d.getAllByRole('button', { name: /^Move rule \d+ up$/ })[0]).toHaveAttribute('aria-disabled', 'true'))
 })
 export const Empty = story(async (d) => { await seeText(d, 'No rules yet') }, getJson('/rootfolder/rules', []))
 export const Loading = story(async (d) => { await seeRole(d, 'button', 'Add rule'); await noText(d, 'No rules yet') }, getHang('/rootfolder/rules'))
@@ -35,7 +31,7 @@ export const AddRuleWithAlternatives = story(async (d, { canvasElement, userEven
   await clickBtn(editor, userEvent, /^Type/)
   await clickRole(editor, userEvent, 'radio', 'Manhwa')
   await clickBtn(editor, userEvent, 'Or match other conditions')
-  await waitFor(() => expect(editor.getAllByRole('button', { name: /^Type/ })).toHaveLength(2))
+  await roleCount(editor, 'button', /^Type/, 2)
   await userEvent.click(editor.getAllByRole('button', { name: /^Type/ })[1])
   await clickRole(editor, userEvent, 'radio', 'Manhua')
   await isEnabled(editor, 'button', 'Save rule')

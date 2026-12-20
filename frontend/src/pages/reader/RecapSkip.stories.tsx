@@ -1,6 +1,5 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, userEvent } from 'storybook/test'
-import { clickBtn, noRole } from '../../../.storybook/storyHelpers'
+import { userEvent } from 'storybook/test'
+import { clickBtn, expect, fn, noRole, type Meta, type StoryObj } from '@sb/storyHelpers'
 import RecapSkip from './RecapSkip'
 
 const meta = {

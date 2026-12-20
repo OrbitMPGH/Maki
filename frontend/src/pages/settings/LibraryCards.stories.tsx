@@ -1,14 +1,9 @@
 import type { ComponentType } from 'react'
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor, within } from 'storybook/test'
 import type { HttpHandler } from 'msw'
-import { settingsMsw } from '../../../.storybook/mocks/settings'
-import { failApi, getJson } from '../../../.storybook/mocks/api'
-import * as d from '../../../.storybook/mocks/settings/data'
-import {
-  bodyOf, clickBtn, isChecked, isDisabled, isEnabled, noRole, noText, openDialog, phoneViewport, rolePlay, seeRole,
-  seeText, textPlay, withMaxWidth, type TextMatch,
-} from '../../../.storybook/storyHelpers'
+import { settingsMsw } from '@sb/mocks/settings'
+import { failApi, getJson } from '@sb/mocks/api'
+import * as d from '@sb/mocks/settings/data'
+import { bodyOf, clickBtn, expect, hasFocus, isChecked, isDisabled, isEnabled, noRole, noText, openDialog, phoneViewport, roleAttr, roleCount, rolePlay, roleVal, seeRole, seeText, textPlay, wf, withMaxWidth, within, type Meta, type StoryObj, type TextMatch } from '@sb/storyHelpers'
 import {
   CreditScanSection, LibraryFilesSection, MetadataSection, NameParsingSection, NamingSection, NewSeriesDefaultsSection,
   RecommendationIndexSection, RecycleBinSection, RootFoldersSection, WatermarkSection,
@@ -21,11 +16,11 @@ type PlayCtx = Parameters<NonNullable<Story['play']>>[0]
 const make = (Comp?: ComponentType) => (fn: (ctx: PlayCtx) => Promise<unknown>, ...h: HttpHandler[]): Story => ({
   ...(Comp ? { render: () => <Comp /> } : {}), ...(h.length ? { parameters: { msw: settingsMsw(...h) } } : {}), play: async (ctx) => { await fn(ctx) },
 })
-async function visibleDialog(el: HTMLElement) { const dlg = await bodyOf(el).findByRole('dialog'); await waitFor(() => expect(dlg).toBeVisible()); return within(dlg) }
+async function visibleDialog(el: HTMLElement) { const dlg = await bodyOf(el).findByRole('dialog'); await wf(() => expect(dlg).toBeVisible()); return within(dlg) }
 const rf = make()
 export const RootFolders = rf(async ({ canvas }) => {
   await seeText(canvas, '/library/manga', 'Inaccessible')
-  await waitFor(() => expect(canvas.getAllByRole('button', { name: 'Remove root folder' })).toHaveLength(3))
+  await roleCount(canvas, 'button', 'Remove root folder', 3)
 })
 export const RootFoldersLongPathOnPhone: Story = {
   parameters: {
@@ -36,7 +31,7 @@ export const RootFoldersLongPathOnPhone: Story = {
   play: async ({ canvas, canvasElement }) => {
     const remove = await canvas.findByRole('button', { name: 'Remove root folder' })
     const edge = canvasElement.querySelector('.settings-row')!.getBoundingClientRect().right
-    await waitFor(() => expect(canvasElement.querySelector('.mono-value')!.getBoundingClientRect().right).toBeLessThanOrEqual(edge))
+    await wf(() => expect(canvasElement.querySelector('.mono-value')!.getBoundingClientRect().right).toBeLessThanOrEqual(edge))
     await expect(remove.getBoundingClientRect().right).toBeLessThanOrEqual(edge)
     await expect(canvas.getByRole('button', { name: /^Copy C:\\Users/ }).getBoundingClientRect().right).toBeLessThanOrEqual(edge)
     const head = canvasElement.querySelector<HTMLElement>('.mono-value-head')!
@@ -50,16 +45,16 @@ export const RootFolderAdd = rf(async ({ canvas, userEvent }) => {
   const path = await canvas.findByRole('textbox', { name: 'Path' })
   await userEvent.type(path, '/library/new-shelf')
   await clickBtn(canvas, userEvent, 'Add')
-  await waitFor(() => expect(path).toHaveValue(''))
+  await wf(() => expect(path).toHaveValue(''))
 })
 export const RootFolderBrowse = rf(async ({ canvas, canvasElement, userEvent }) => {
   await clickBtn(canvas, userEvent, 'Browse')
   const dlg = await visibleDialog(canvasElement)
   for (const dir of ['data', 'media', 'manga']) await clickBtn(dlg, userEvent, dir)
-  await waitFor(() => expect(dlg.getByRole('textbox', { name: 'Folder path' })).toHaveValue('/data/media/manga'))
+  await roleVal(dlg, 'textbox', 'Folder path', '/data/media/manga')
   await seeText(dlg, 'No folders in here.')
   await clickBtn(dlg, userEvent, 'Use this folder')
-  await waitFor(() => expect(canvas.getByRole('textbox', { name: 'Path' })).toHaveValue('/data/media/manga'))
+  await roleVal(canvas, 'textbox', 'Path', '/data/media/manga')
 })
 export const RootFolderBrowseMissing = rf(async ({ canvas, canvasElement, userEvent }) => {
   await userEvent.type(await canvas.findByRole('textbox', { name: 'Path' }), '/nope')
@@ -73,7 +68,7 @@ export const RootFolderAddRejected = rf(async ({ canvas, userEvent }) => {
   const path = await canvas.findByRole('textbox', { name: 'Path' })
   await userEvent.type(path, '/nope')
   await clickBtn(canvas, userEvent, 'Add')
-  await waitFor(() => expect(path).toHaveValue('/nope'))
+  await wf(() => expect(path).toHaveValue('/nope'))
 }, failApi('post', '/rootfolder', 400, 'That folder does not exist or Maki cannot write to it.'))
 export const RootFolderRemoveConfirm = rf(async ({ canvas, canvasElement, userEvent }) => {
   await userEvent.click((await canvas.findAllByRole('button', { name: 'Remove root folder' }))[0])
@@ -121,16 +116,16 @@ export const NewSeriesDefaultsSkipSpecials = defaults(
 )
 export const LibraryFiles = make(LibraryFilesSection)(async ({ canvas, userEvent }) => {
   const cover = await canvas.findByRole('switch', { name: /^Save a cover.jpg/ })
-  await waitFor(() => expect(cover).not.toBeChecked())
+  await wf(() => expect(cover).not.toBeChecked())
   await userEvent.click(cover)
-  await waitFor(() => expect(cover).toBeChecked())
+  await wf(() => expect(cover).toBeChecked())
 })
 export const CreditScan = make(CreditScanSection)(async ({ canvas, userEvent }) => {
   const scan = await canvas.findByRole('switch', { name: /^Find credit pages in the background/ })
-  await waitFor(() => expect(scan).toBeEnabled())
-  await waitFor(() => expect(scan).not.toBeChecked())
+  await wf(() => expect(scan).toBeEnabled())
+  await wf(() => expect(scan).not.toBeChecked())
   await userEvent.click(scan)
-  await waitFor(() => expect(scan).toBeChecked())
+  await wf(() => expect(scan).toBeChecked())
 })
 const naming = make(NamingSection)
 export const Naming = naming(async ({ canvas, canvasElement, userEvent }) => {
@@ -146,15 +141,15 @@ export const Naming = naming(async ({ canvas, canvasElement, userEvent }) => {
   await clickBtn(canvas, userEvent, /^Folders on import.*Rename the folder/)
   await isChecked(canvas, 'radio', /^Rename the folder/)
   await isChecked(canvas, 'radio', /^Keep the name for everything/, false)
-  await waitFor(() => expect(canvas.getByRole('radio', { name: /^Rename the folder/ })).toHaveAttribute('tabindex', '0'))
+  await roleAttr(canvas, 'radio', /^Rename the folder/, 'tabindex', '0')
   await expect(canvas.getByRole('radio', { name: /^Keep the name for everything/ })).toHaveAttribute('tabindex', '-1')
   canvas.getByRole('radio', { name: /^Rename the folder/ }).focus()
   await userEvent.keyboard('{ArrowDown}')
-  await waitFor(() => expect(canvas.getByRole('radio', { name: /^Keep the name, new downloads elsewhere/ })).toHaveFocus())
+  await hasFocus(canvas, 'radio', /^Keep the name, new downloads elsewhere/)
 })
 export const NamingInvalidFormat = naming(async ({ canvas, userEvent }) => {
   const folder = await canvas.findByRole('textbox', { name: 'Series folder format' })
-  await waitFor(() => expect(folder).toHaveValue('{Series TitleYear}'))
+  await wf(() => expect(folder).toHaveValue('{Series TitleYear}'))
   await userEvent.clear(folder)
   await userEvent.type(folder, '{{Series Title')
   await expect(await canvas.findByText('The token is not closed.', {}, { timeout: 4000 })).toBeVisible()

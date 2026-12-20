@@ -1,7 +1,7 @@
 import { http, HttpResponse, type HttpHandler } from 'msw'
-import type { ProgressSummary, RatingImportState, ReadingGoal, ScrobbleStatus } from '../../src/api/hooks'
-import type { RootFolder } from '../../src/api/types'
-import type { StatsSectionProps } from '../../src/pages/stats/sections/types'
+import type { ProgressSummary, RatingImportState, ReadingGoal, ScrobbleStatus } from '@/api/hooks'
+import type { RootFolder } from '@/api/types'
+import type { StatsSectionProps } from '@/pages/stats/sections/types'
 import { api, emptyApi, getJson, getPutRoutes, getRoutes, postJson, putJson } from './api'
 import {
   achievements, activityFor, heatmapDays, insightsFor, leaderboard, libraryFor,

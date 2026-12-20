@@ -1,4 +1,4 @@
-import type { RecommendationFilters, TasteProfile } from '../../api/hooks'
+import type { RecommendationFilters, TasteProfile } from '@/api/hooks'
 
 const OVER_INDEX_THRESHOLD = 1.3
 const YEAR_PAD_BACK = 3

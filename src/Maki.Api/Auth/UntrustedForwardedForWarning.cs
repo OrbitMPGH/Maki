@@ -1,7 +1,7 @@
 namespace Maki.Api.Auth;
 
 public class UntrustedForwardedForWarning(RequestDelegate next, ILogger<UntrustedForwardedForWarning> logger) {
-    private int _warned;
+    int _warned;
     public Task InvokeAsync(HttpContext context) {
         if (context.Request.Headers.ContainsKey("X-Forwarded-For")
             && !context.Request.Headers.ContainsKey("X-Original-For")

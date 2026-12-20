@@ -5,13 +5,13 @@ public sealed record DownloadPauseEntry(DateTime? Until);
 public sealed record DownloadPauseState(DownloadPauseEntry? All,
     IReadOnlyDictionary<string, DownloadPauseEntry> Sources,
     IReadOnlyDictionary<int, DownloadPauseEntry>? Series = null) {
-    private static readonly IReadOnlyDictionary<int, DownloadPauseEntry> NoSeries = new Dictionary<int, DownloadPauseEntry>();
+    static readonly IReadOnlyDictionary<int, DownloadPauseEntry> NoSeries = new Dictionary<int, DownloadPauseEntry>();
     public static readonly DownloadPauseState None = new(null, new Dictionary<string, DownloadPauseEntry>(), NoSeries);
     [JsonIgnore]
     public IReadOnlyDictionary<int, DownloadPauseEntry> PausedSeries => Series ?? NoSeries;
     [JsonIgnore]
     public bool IsEmpty => All is null && Sources.Count == 0 && PausedSeries.Count == 0;
-    private static bool Lapsed(DownloadPauseEntry entry, DateTime now) => entry.Until is { } until && until <= now;
+    static bool Lapsed(DownloadPauseEntry entry, DateTime now) => entry.Until is { } until && until <= now;
     public bool HasLapsed(DateTime now) =>
         (All is { } all && Lapsed(all, now)) || Sources.Values.Any(e => Lapsed(e, now)) ||
         PausedSeries.Values.Any(e => Lapsed(e, now));
@@ -25,11 +25,11 @@ public sealed record DownloadPauseState(DownloadPauseEntry? All,
 }
 
 public class DownloadPauseService(IAppSettings settings, TimeProvider time) {
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
-    private sealed record Parsed(string? Raw, DownloadPauseState State);
-    private readonly SemaphoreSlim _write = new(1, 1);
-    private volatile Parsed _parsed = new(null, DownloadPauseState.None);
-    private DateTime Now => time.GetUtcNow().UtcDateTime;
+    static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    record Parsed(string? Raw, DownloadPauseState State);
+    readonly SemaphoreSlim _write = new(1, 1);
+    volatile Parsed _parsed = new(null, DownloadPauseState.None);
+    DateTime Now => time.GetUtcNow().UtcDateTime;
     public async Task<DownloadPauseState> ActiveAsync(CancellationToken ct = default) => (await LoadAsync(ct)).WithoutLapsed(Now);
     public async Task<DownloadPauseState> PauseAsync(string? source, DateTime? until, CancellationToken ct = default) {
         await _write.WaitAsync(ct);
@@ -48,7 +48,7 @@ public class DownloadPauseService(IAppSettings settings, TimeProvider time) {
         ChangeSeriesAsync(seriesId, new DownloadPauseEntry(until), ct);
     public Task<DownloadPauseState> ResumeSeriesAsync(int seriesId, CancellationToken ct = default) =>
         ChangeSeriesAsync(seriesId, null, ct);
-    private async Task<DownloadPauseState> ChangeSeriesAsync(int seriesId, DownloadPauseEntry? entry, CancellationToken ct) {
+    async Task<DownloadPauseState> ChangeSeriesAsync(int seriesId, DownloadPauseEntry? entry, CancellationToken ct) {
         await _write.WaitAsync(ct);
         try {
             var state = (await LoadAsync(ct)).WithoutLapsed(Now);
@@ -84,8 +84,8 @@ public class DownloadPauseService(IAppSettings settings, TimeProvider time) {
         } finally { _write.Release(); }
     }
 
-    private async Task<DownloadPauseState> LoadAsync(CancellationToken ct) {
-        var raw = await settings.GetAsync(SettingKeys.DownloadPause, ct);
+    async Task<DownloadPauseState> LoadAsync(CancellationToken ct) {
+        var raw = await settings.GetAsync(DownloadPause, ct);
         var cached = _parsed;
         if (cached.Raw == raw) return cached.State;
         var state = Parse(raw);
@@ -93,8 +93,8 @@ public class DownloadPauseService(IAppSettings settings, TimeProvider time) {
         return state;
     }
 
-    private static DownloadPauseState Parse(string? raw) {
-        if (string.IsNullOrWhiteSpace(raw)) return DownloadPauseState.None;
+    static DownloadPauseState Parse(string? raw) {
+        if (Blank(raw)) return DownloadPauseState.None;
         try {
             var state = JsonSerializer.Deserialize<DownloadPauseState>(raw, Json);
             return state is null
@@ -103,9 +103,9 @@ public class DownloadPauseService(IAppSettings settings, TimeProvider time) {
         } catch (JsonException) { return DownloadPauseState.None; }
     }
 
-    private async Task SaveAsync(DownloadPauseState state, CancellationToken ct) {
+    async Task SaveAsync(DownloadPauseState state, CancellationToken ct) {
         var raw = state.IsEmpty ? null : JsonSerializer.Serialize(state, Json);
-        await settings.SetAsync(SettingKeys.DownloadPause, raw, ct);
+        await settings.SetAsync(DownloadPause, raw, ct);
         _parsed = new Parsed(raw, state);
     }
 }

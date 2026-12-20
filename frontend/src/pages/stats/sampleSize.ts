@@ -1,4 +1,4 @@
-import type { ActivityTotals } from '../../api/hooks'
+import type { ActivityTotals } from '@/api/hooks'
 
 export const MIN_SITTINGS = 3
 export const MIN_TIMED_SECONDS = 15 * 60

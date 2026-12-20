@@ -1,21 +1,22 @@
-import '../../styles/taste.css'
+import { Hint } from '@/components/ui/Text'
+import '@/styles/taste.css'
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Group, Skeleton, Stack, Text } from '@mantine/core'
-import { IconAlertCircle, IconBooks, IconClock, IconCompass, IconRoute, IconTarget } from '../../lib/icons'
+import { Group, Skeleton, Stack } from '@mantine/core'
+import { IconAlertCircle, IconBooks, IconClock, IconCompass, IconRoute, IconTarget } from '@/lib/icons'
 import { Trans, useLingui } from '@lingui/react/macro'
-import type { RecommendationFilters, RecommendationItem, TasteGroup, TasteView } from '../../api/hooks'
-import { useReadingBehaviour, useRootFolders, useSeriesIdLookup, useTasteInsights, useTasteProfile } from '../../api/hooks'
-import { LazyDiscoverDetailModal as DiscoverDetailModal } from '../../components/discover/LazyDiscoverDetailModal'
-import { sectionSource } from '../../api/shortlist'
-import { SectionHeader } from '../../components/ui/SectionHeader'
-import { Panel } from '../../components/ui/Panel'
+import type { RecommendationFilters, RecommendationItem, TasteGroup, TasteView } from '@/api/hooks'
+import { useReadingBehaviour, useRootFolders, useSeriesIdLookup, useTasteInsights, useTasteProfile } from '@/api/hooks'
+import { LazyDiscoverDetailModal as DiscoverDetailModal } from '@/components/discover/LazyDiscoverDetailModal'
+import { sectionSource } from '@/api/shortlist'
+import { SectionHeader } from '@/components/ui/SectionHeader'
+import { Panel } from '@/components/ui/Panel'
 import { buildFiltersFromProfile, hasAnyFilter } from './tasteFilters'
 import { SignalsCard } from './FeedbackLab'
-import { Callout } from '../../components/ui/Callout'
-import { EmptyState } from '../../components/ui/EmptyState'
-import { ListError, listState } from '../../components/ui/ListState'
-import { isOfflineUnavailable } from '../../api/client'
+import { Callout } from '@/components/ui/Callout'
+import { EmptyState } from '@/components/ui/EmptyState'
+import { ListError, listState } from '@/components/ui/ListState'
+import { isOfflineUnavailable } from '@/api/client'
 import { TastePortrait } from './taste/TastePortrait'
 import { SideLanes, TasteThemes } from './taste/TasteThemes'
 import { StatsLink, TasteHabits } from './taste/TasteHabits'
@@ -145,7 +146,7 @@ export function TasteTab() {
         </section>
       )}
       <section className="taste-section"> <SignalsCard layout="feed" /> </section>
-      <Text c="var(--ink-3)" size="xs" mt="xs"><Trans>Reading history stays visible when a source is excluded from recommendations.</Trans></Text>
+      <Hint mt="xs"><Trans>Reading history stays visible when a source is excluded from recommendations.</Trans></Hint>
       <DiscoverDetailModal
         item={detailItem} feedbackContext={{ surface: 'taste' }} inLibrarySeriesId={detailItem ? seriesIdFor(detailItem) : null}
         rootFolders={rootFolders} onClose={() => setDetailItem(null)} savedFrom={sectionSource('taste')}

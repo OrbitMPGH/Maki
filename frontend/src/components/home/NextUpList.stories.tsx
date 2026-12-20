@@ -1,7 +1,5 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor, within } from 'storybook/test'
-import { continueReading } from '../../../.storybook/mocks/home'
-import { rolePlay, withBox } from '../../../.storybook/storyHelpers'
+import { continueReading } from '@sb/mocks/home'
+import { expect, rolePlay, wf, withBox, within, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { NextUpList } from './NextUpList'
 
 const meta = { component: NextUpList, tags: ['ai-generated'], args: { items: continueReading.slice(1) }, parameters: { layout: 'padded' }, decorators: [withBox({ maxWidth: 340, height: 420 })] } satisfies Meta<typeof NextUpList>
@@ -20,7 +18,7 @@ export const ProgressUsesTheAccent: Story = {
     await canvas.findByRole('region', { name: 'Next up' })
     const fills = [...canvasElement.querySelectorAll<HTMLElement>('.next-up-bar > span')]
     const counts = [...canvasElement.querySelectorAll<HTMLElement>('.next-up-unread')]
-    await waitFor(() => expect(fills.length).toBeGreaterThan(1))
+    await wf(() => expect(fills.length).toBeGreaterThan(1))
     const probe = document.createElement('span')
     probe.style.background = 'var(--brand)'
     canvasElement.appendChild(probe)

@@ -1,9 +1,9 @@
 namespace Maki.Metadata.Embedding;
 
 public sealed class JaggedInts {
-    private readonly Column<int> _values;
-    private readonly Column<int> _offsets;
-    private JaggedInts(Column<int> values, Column<int> offsets) {
+    readonly Column<int> _values;
+    readonly Column<int> _offsets;
+    JaggedInts(Column<int> values, Column<int> offsets) {
         _values = values;
         _offsets = offsets;
     }

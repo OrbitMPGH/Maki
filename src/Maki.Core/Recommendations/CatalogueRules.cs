@@ -11,11 +11,11 @@ public static class CatalogueRules {
     public const string None = "none";
     public const string Defining = "defining";
     public const string Core = "core";
-    private const int MaxRules = 20;
-    private const int MaxTerms = 60;
+    const int MaxRules = 20;
+    const int MaxTerms = 60;
     public static IReadOnlyList<CatalogueRule>? Normalize(IReadOnlyList<CatalogueRule>? rules) {
         if (rules is null) return null;
-        var kept = new List<CatalogueRule>();
+        List<CatalogueRule> kept = [];
         foreach (var rule in rules) {
             var mode = rule?.Mode?.ToLowerInvariant();
             if (mode is not (All or Any or None)) continue;
@@ -28,11 +28,11 @@ public static class CatalogueRules {
 
     public static IReadOnlyList<CatalogueTerm>? NormalizeTerms(IReadOnlyList<CatalogueTerm>? terms) {
         if (terms is null) return null;
-        var kept = new List<CatalogueTerm>();
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        List<CatalogueTerm> kept = [];
+        var seen = new HashSet<string>(OrdIgnoreCase);
         foreach (var term in terms) {
             var kind = term?.Kind?.ToLowerInvariant();
-            if (kind is not (Genre or Tag) || string.IsNullOrWhiteSpace(term!.Name)) continue;
+            if (kind is not (Genre or Tag) || Blank(term!.Name)) continue;
             var name = term.Name.Trim();
             if (!seen.Add($"{kind}:{name}")) continue;
             var level = LevelOf(term);
@@ -50,12 +50,12 @@ public static class CatalogueRules {
             _ => term.Central ? Defining : null,
         };
     public static string Key(IReadOnlyList<CatalogueRule>? rules) =>
-        rules is null ? string.Empty : string.Join('|', rules.Select(r => $"{r.Mode}:{TermsKey(r.Terms)}"));
+        rules is null ? "" : string.Join('|', rules.Select(r => $"{r.Mode}:{TermsKey(r.Terms)}"));
     public static string TermsKey(IReadOnlyList<CatalogueTerm>? terms) =>
         terms is null
-            ? string.Empty
+            ? ""
             : string.Join(',', terms.Select(t => $"{t.Kind}/{KeyPart.Of(t.Name)}/{(t.Subtags ? 1 : 0)}{LevelKey(t)}"));
-    private static int LevelKey(CatalogueTerm term) => LevelOf(term) switch {
+    static int LevelKey(CatalogueTerm term) => LevelOf(term) switch {
         Core => 2,
         Defining => 1,
         _ => 0,

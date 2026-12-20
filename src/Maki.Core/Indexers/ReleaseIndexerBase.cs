@@ -2,8 +2,8 @@ namespace Maki.Core.Indexers;
 
 public abstract class ReleaseIndexerBase(IHttpClientFactory httpClientFactory, string httpClientName) : IReleaseIndexer {
     public const string DownloadHttpClientName = "indexer-download";
-    private const int MaxTorrentFileBytes = 20 * 1024 * 1024;
-    private const int MaxRedirects = 5;
+    const int MaxTorrentFileBytes = 20 * 1024 * 1024;
+    const int MaxRedirects = 5;
     public abstract IndexerBackend Backend { get; }
     public abstract Task<IReadOnlyList<IndexerRelease>> SearchAsync(IndexerSettings s, string query, CancellationToken ct = default);
     public abstract Task<IReadOnlyList<IndexerInfo>> GetIndexersAsync(IndexerSettings s, CancellationToken ct = default);
@@ -19,7 +19,6 @@ public abstract class ReleaseIndexerBase(IHttpClientFactory httpClientFactory, s
         return client;
     }
 
-    // SocketsHttpHandler throws UriFormatException on redirects to magnet:, so redirects are followed manually.
     public static SocketsHttpHandler CreateDownloadLinkHandler() => new() { AllowAutoRedirect = false };
     public virtual async Task<TorrentLink> FetchTorrentAsync(string downloadUrl, CancellationToken ct = default) {
         var client = httpClientFactory.CreateClient(DownloadHttpClientName);
@@ -27,7 +26,7 @@ public abstract class ReleaseIndexerBase(IHttpClientFactory httpClientFactory, s
         for (var hop = 0; ; hop++) {
             using var response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct);
             if (RawLocation(response) is { } location) {
-                if (location.StartsWith("magnet:", StringComparison.OrdinalIgnoreCase)) return new(null, location);
+                if (location.StartsWith("magnet:", OrdinalIgnoreCase)) return new(null, location);
                 if ((int)response.StatusCode is >= 300 and < 400) {
                     if (hop >= MaxRedirects || !Uri.TryCreate(url, location, out var next)
                         || (next.Scheme != Uri.UriSchemeHttp && next.Scheme != Uri.UriSchemeHttps))
@@ -41,12 +40,11 @@ public abstract class ReleaseIndexerBase(IHttpClientFactory httpClientFactory, s
         }
     }
 
-    // Raw Location header because magnets with unescaped characters fail Uri parsing.
-    private static string? RawLocation(HttpResponseMessage response) =>
+    static string? RawLocation(HttpResponseMessage response) =>
         response.Headers.NonValidated.TryGetValues("Location", out var values) && values.FirstOrDefault() is { Length: > 0 } value
             ? value.Trim()
             : null;
-    private static async Task<byte[]> ReadTorrentFileAsync(HttpResponseMessage response, CancellationToken ct) {
+    static async Task<byte[]> ReadTorrentFileAsync(HttpResponseMessage response, CancellationToken ct) {
         if (response.Content.Headers.ContentLength > MaxTorrentFileBytes)
             throw new InvalidDataException("The download link served more than a torrent file");
         await using var stream = await response.Content.ReadAsStreamAsync(ct);

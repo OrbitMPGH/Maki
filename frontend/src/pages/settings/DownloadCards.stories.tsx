@@ -1,14 +1,9 @@
 import type { ComponentType } from 'react'
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, waitFor } from 'storybook/test'
 import { http, HttpResponse, type HttpHandler } from 'msw'
-import { settingsMsw } from '../../../.storybook/mocks/settings'
-import { api, failApi, getFail, getJson, postJson, spyJson } from '../../../.storybook/mocks/api'
-import * as d from '../../../.storybook/mocks/settings/data'
-import {
-  bodyOf, calledWith, clickBtn, clickRole, isChecked, isDisabled, isEnabled, noRole, noText, openDialog, seeRole,
-  seeText, textPlay, withMaxWidth, type ClickUser, type Scope, type TextMatch,
-} from '../../../.storybook/storyHelpers'
+import { settingsMsw } from '@sb/mocks/settings'
+import { api, failApi, getFail, getJson, postJson, spyJson } from '@sb/mocks/api'
+import * as d from '@sb/mocks/settings/data'
+import { bodyOf, calledWith, clickBtn, clickRole, expect, fn, goneText, hasFocus, isChecked, isDisabled, isEnabled, noRole, noText, openDialog, seeRole, seeText, textPlay, wf, withMaxWidth, type ClickUser, type Meta, type Scope, type StoryObj, type TextMatch } from '@sb/storyHelpers'
 import {
   DownloadClientCard, DownloadQueueSection, FlareSolverrCard, IndexerSection, ReadFileCleanupSection,
   SourceLanguageSection, SourcePrioritySection, SourceProxyCard, UpgradeScanSection, VolumeReleasesSection,
@@ -31,12 +26,12 @@ const spyStory = (
   const spy = fn()
   return { ...(Comp ? { render: () => <Comp /> } : {}), ...msw(spyJson('put', path, (b) => spy(b)), ...extra), beforeEach: () => spy.mockClear(), play: async (ctx) => { await fnPlay(ctx, spy) } }
 }
-const hasVal = (s: Scope, role: string, name: TextMatch, v: string) => waitFor(() => expect(s.getByRole(role, { name })).toHaveValue(v))
-const labelVal = (s: Scope, label: TextMatch, v: string, opts?: Parameters<Scope['getByLabelText']>[1]) => waitFor(() => expect(s.getByLabelText(label, opts)).toHaveValue(v))
+const hasVal = (s: Scope, role: string, name: TextMatch, v: string) => wf(() => expect(s.getByRole(role, { name })).toHaveValue(v))
+const labelVal = (s: Scope, label: TextMatch, v: string, opts?: Parameters<Scope['getByLabelText']>[1]) => wf(() => expect(s.getByLabelText(label, opts)).toHaveValue(v))
 
 async function openRow(c: Scope, u: ClickUser, row: RegExp) {
   const btn = await c.findByRole('button', { name: row })
-  await waitFor(() => expect(btn).toBeEnabled())
+  await wf(() => expect(btn).toBeEnabled())
   await u.click(btn)
   await c.findByRole('button', { name: /^Back/ })
 }
@@ -44,7 +39,7 @@ async function editConcurrent(c: Scope, u: EditUser, value: string) {
   await seeRole(c, 'button', /^Chapters at once.*2/)
   await openRow(c, u, /^Chapters at once/)
   const field = await c.findByRole('textbox', { name: 'Concurrent chapter downloads' })
-  await waitFor(() => expect(field).toHaveValue('2'))
+  await wf(() => expect(field).toHaveValue('2'))
   await u.clear(field)
   await u.type(field, value)
   return field
@@ -60,7 +55,7 @@ export const DownloadQueueEditShowsSave = queue(async ({ canvas, userEvent }) =>
   const field = await editConcurrent(canvas, userEvent, '4')
   await seeText(canvas, 'Unsaved')
   await clickBtn(canvas, userEvent, 'Discard')
-  await waitFor(() => expect(field).toHaveValue('2'))
+  await wf(() => expect(field).toHaveValue('2'))
   await noText(canvas, 'Unsaved')
 })
 export const DownloadQueueSave = spyStory(undefined, '/settings/download', async ({ canvas, userEvent }, spy) => {
@@ -81,12 +76,12 @@ export const DownloadQueueRangeErrorOnField = queue(async ({ canvas, userEvent }
   await clickBtn(canvas, userEvent, /^Back/)
   await clickBtn(canvas, userEvent, 'Save')
   const refused = await canvas.findByRole('textbox', { name: 'Concurrent chapter downloads' })
-  await waitFor(() => expect(refused).toHaveAttribute('aria-invalid', 'true'))
+  await wf(() => expect(refused).toHaveAttribute('aria-invalid', 'true'))
   await seeText(canvas, 'Concurrent downloads must be between 1 and 8.')
   await new Promise((r) => setTimeout(r, 400))
   await expect(bodyOf().getAllByText('Concurrent downloads must be between 1 and 8.')).toHaveLength(1)
   await clickBtn(canvas, userEvent, 'Discard')
-  await waitFor(() => expect(refused).not.toHaveAttribute('aria-invalid', 'true'))
+  await wf(() => expect(refused).not.toHaveAttribute('aria-invalid', 'true'))
   await userEvent.clear(refused)
   await userEvent.type(refused, '3')
   await expect(refused).not.toHaveAttribute('aria-invalid', 'true')
@@ -116,14 +111,14 @@ export const LanguagesToggleMarksUnsaved = langs(async ({ canvas, userEvent }) =
 export const LanguagesNoneEnabledBlocksSave = langs(async ({ canvas, userEvent }) => {
   await seeText(canvas, 'At least one language must stay enabled.')
   await clickBtn(canvas, userEvent, 'Add French')
-  await waitFor(() => expect(canvas.queryByText('At least one language must stay enabled.')).toBeNull())
+  await goneText(canvas, 'At least one language must stay enabled.')
   await isEnabled(canvas, 'button', 'Save')
 }, getJson('/settings/sources/languages', { ...d.sourceLanguages, order: ['en', 'fr'], disabled: ['en', 'fr'] }))
 export const LanguagesKeepFocus = langs(async ({ canvas, userEvent }) => {
   await clickBtn(canvas, userEvent, 'Add French')
-  await waitFor(() => expect(canvas.getByRole('button', { name: 'Remove French' })).toHaveFocus())
+  await hasFocus(canvas, 'button', 'Remove French')
   await clickBtn(canvas, userEvent, 'Remove French')
-  await waitFor(() => expect(canvas.getByRole('button', { name: 'Add French' })).toHaveFocus())
+  await hasFocus(canvas, 'button', 'Add French')
 })
 export const LanguagesKeepsTheLastOne = langs(
   ({ canvas }) => isDisabled(canvas, 'button', 'Remove English'),
@@ -139,7 +134,7 @@ export const SourcesPickByQuality = sourcesCard(async ({ canvas, userEvent }) =>
 export const SourcesManageOpensModal = sourcesCard(async ({ canvas, canvasElement, userEvent }) => {
   await clickBtn(canvas, userEvent, 'Manage sources')
   const dlg = await bodyOf(canvasElement).findByRole('dialog')
-  await waitFor(() => expect(dlg).toBeVisible())
+  await wf(() => expect(dlg).toBeVisible())
 })
 const flare = make(FlareSolverrCard)
 export const FlareSolverr = flare(({ canvas }) => hasVal(canvas, 'textbox', 'URL', 'http://192.168.1.10:8191'))
@@ -158,7 +153,7 @@ export const SourceProxyAllowsPrivate = proxy(async ({ canvas, userEvent }) => {
 }, postJson('/settings/source-proxy/test', { success: true, status: 200, allowsPrivate: true, flareSolverr: null }))
 export const SourceProxySave = spyStory(SourceProxyCard, '/settings/source-proxy', async ({ canvas, userEvent }, spy) => {
   const url = await canvas.findByRole('textbox', { name: 'URL' })
-  await waitFor(() => expect(url).toHaveValue('http://192.168.1.20:3128'))
+  await wf(() => expect(url).toHaveValue('http://192.168.1.20:3128'))
   await userEvent.clear(url)
   await userEvent.type(url, 'http://10.0.0.9:8888')
   await clickBtn(canvas, userEvent, 'Save')
@@ -203,7 +198,7 @@ export const VolumeReleasesSearchOffLocksOpenPage = volumes(async ({ canvas, use
 export const VolumeReleasesSaveMinimumSeeders = spyStory(VolumeReleasesSection, '/settings/upgrades', async ({ canvas, userEvent }, spy) => {
   await openRow(canvas, userEvent, /^Minimum seeders/)
   const field = await canvas.findByRole('textbox', { name: 'Minimum seeders' })
-  await waitFor(() => expect(field).toHaveValue('1'))
+  await wf(() => expect(field).toHaveValue('1'))
   await userEvent.clear(field)
   await userEvent.type(field, '5')
   await clickBtn(canvas, userEvent, /^Back/)
@@ -244,7 +239,7 @@ export const DownloadClientRemovesRightAfterImport = client(async ({ canvas, use
 export const DownloadClientSeedTargetSaves = spyStory(DownloadClientCard, '/settings/downloadclient/lifecycle', async ({ canvas, userEvent }, spy) => {
   await openRow(canvas, userEvent, /^Finished torrents/)
   const ratio = await canvas.findByRole('textbox', { name: 'Seed ratio' })
-  await waitFor(() => expect(ratio).toHaveValue('2'))
+  await wf(() => expect(ratio).toHaveValue('2'))
   await userEvent.clear(ratio)
   await userEvent.type(ratio, '1.5')
   await seeText(canvas, 'Unsaved')

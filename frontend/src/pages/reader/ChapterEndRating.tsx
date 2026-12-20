@@ -2,12 +2,12 @@ import { useEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { ActionIcon, Button, Group } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { useDismissRateHint, useFinalizeRating, useSeriesDetail, useSetRating } from '../../api/hooks'
-import { useRatingFormat } from '../../api/ratings'
-import { RateHint } from '../../components/series/RateHint'
-import { RatingPanelOpener } from '../../components/series/RatingPanelOpener'
-import { RATING_STEP, roundRating } from '../../lib/rating'
-import { IconAdjustmentsHorizontal, IconMinus, IconPlus } from '../../lib/icons'
+import { useDismissRateHint, useFinalizeRating, useSeriesDetail, useSetRating } from '@/api/hooks'
+import { useRatingFormat } from '@/api/ratings'
+import { RateHint } from '@/components/series/RateHint'
+import { RatingPanelOpener } from '@/components/series/RatingPanelOpener'
+import { RATING_STEP, roundRating } from '@/lib/rating'
+import { IconAdjustmentsHorizontal, IconMinus, IconPlus } from '@/lib/icons'
 import { OVERLAY_Z } from './overlayZ'
 
 const NUDGE_DELAY_MS = 600
@@ -37,7 +37,7 @@ export default function ChapterEndRating({ seriesId, soFar }: { seriesId: number
   const breakDown = panel && (
     <RatingPanelOpener
       panel={panel} zIndex={OVERLAY_Z}
-      target={(toggle) => (<Button size="compact-sm" variant="subtle" leftSection={<IconAdjustmentsHorizontal size={16} />} onClick={toggle}><Trans>Break it down</Trans></Button>)}
+      target={(toggle) => (<Button size="compact-sm" variant="subtle" leftSection={<IconAdjustmentsHorizontal />} onClick={toggle}><Trans>Break it down</Trans></Button>)}
     />
   )
   if (answer) {
@@ -57,10 +57,10 @@ export default function ChapterEndRating({ seriesId, soFar }: { seriesId: number
         {precision === 'decimal' && (
           <>
             <ActionIcon size="md" radius="xl" variant="default" aria-label={t`Lower by 0.1`} disabled={current <= 1} onClick={() => nudge(-RATING_STEP)}>
-              <IconMinus size={16} />
+              <IconMinus />
             </ActionIcon>
             <ActionIcon size="md" radius="xl" variant="default" aria-label={t`Raise by 0.1`} disabled={current >= 10} onClick={() => nudge(RATING_STEP)}>
-              <IconPlus size={16} />
+              <IconPlus />
             </ActionIcon>
           </>
         )}

@@ -1,58 +1,60 @@
-import '../styles/health.css'
-import { SearchInput } from '../components/ui/SearchInput'
-import { TagChip, TagChips } from '../components/ui/TagChip'
-import { FilterMenuButton } from '../components/ListControls'
-import { useTabSwitched } from '../lib/useTabSwitch'
+import { onChk } from '@/lib/events'
+import { Muted, Hint, DefBtn, XsBtn } from '@/components/ui/Text'
+import '@/styles/health.css'
+import { SearchInput } from '@/components/ui/SearchInput'
+import { TagChip, TagChips } from '@/components/ui/TagChip'
+import { FilterMenuButton } from '@/components/ListControls'
+import { useTabSwitched } from '@/lib/useTabSwitch'
 import { ActionIcon, Anchor, Badge, Box, Button, Checkbox, Collapse, Divider, Group, Image, Menu, Pagination, Popover, Progress, Select, SimpleGrid, Skeleton, Stack, Switch, Table, Tabs, Text, VisuallyHidden } from '@mantine/core'
 import {
   IconActivity, IconAlertOctagon, IconAlertTriangle, IconBooks, IconCircleCheck, IconChevronDown, IconCloudOff, IconClock, IconClockPlay,
   IconCloudDownload, IconCopy, IconDatabase, IconDownload, IconEye, IconFileImport, IconFileOff, IconFileZip, IconFolder, IconLink,
   IconLinkOff, IconListCheck, IconLock, IconPencil, IconPlugConnected, IconPhotoScan, IconPlayerPause, IconPlayerPlay, IconPlayerStop,
   IconRefresh, IconRowRemove, IconScan, IconServer, IconSettings, IconStethoscope, IconTrash, type Icon,
-} from '../lib/icons'
+} from '@/lib/icons'
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useDebouncedValue, useMediaQuery } from '@mantine/hooks'
 import { useQueryClient } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router-dom'
-import { useImageCache, usePauseQueue, useRebuildImageCache, useResumeQueue } from '../api/hooks'
-import { usePausePageConversion } from '../api/pageConversion'
-import { chapterRangeLabel } from '../api/requests'
-import { notifications, okToast, errToast } from '../lib/toast'
+import { useImageCache, usePauseQueue, useRebuildImageCache, useResumeQueue } from '@/api/hooks'
+import { usePausePageConversion } from '@/api/pageConversion'
+import { chapterRangeLabel } from '@/api/requests'
+import { notifications, okToast, errToast } from '@/lib/toast'
 import {
   useHealthAction, useHealthData, type Analysis, type FileDetail, type FileRef, type HealthCheck, type HealthFile, type HealthFilesPage,
   type HealthOperation, type HealthOverview, type RunningItem, type RunningWork, type ScheduledJob, type MatchCounterpart,
   type MissingSummary, type MoveEvidence, type OperationDetail, type OperationGroup as OperationGroupData, type SourceFailures,
   type UnlinkedCase, type UnlinkedMatch, type UnlinkedSummary,
-} from '../api/health'
-import { MetaList } from '../components/ui/MetaList'
-import { PageHeader } from '../components/ui/PageHeader'
-import { SectionHeader } from '../components/ui/SectionHeader'
-import { EmptyState } from '../components/ui/EmptyState'
-import { Panel } from '../components/ui/Panel'
-import { PanelTitle } from '../components/ui/PanelTitle'
-import { ModalFooter } from '../components/ui/ModalShell'
-import { ConfirmDialog } from '../components/ui/ConfirmDialog'
-import { Note } from '../components/ui/Note'
-import { TableSkeleton } from '../components/ui/TableSkeleton'
-import { ListError } from '../components/ui/ListState'
-import { PendingLabel } from '../components/ui/PendingLabel'
-import { FigureStrip } from '../components/ui/FigureStrip'
-import { IconBrandMark } from '../components/IconBrandMark'
-import { StatusDot } from '../components/ui/StatusDot'
+} from '@/api/health'
+import { MetaList } from '@/components/ui/MetaList'
+import { PageHeader } from '@/components/ui/PageHeader'
+import { SectionHeader } from '@/components/ui/SectionHeader'
+import { EmptyState } from '@/components/ui/EmptyState'
+import { Panel } from '@/components/ui/Panel'
+import { PanelTitle } from '@/components/ui/PanelTitle'
+import { ModalFooter } from '@/components/ui/ModalShell'
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
+import { Note } from '@/components/ui/Note'
+import { TableSkeleton } from '@/components/ui/TableSkeleton'
+import { ListError } from '@/components/ui/ListState'
+import { PendingLabel } from '@/components/ui/PendingLabel'
+import { FigureStrip } from '@/components/ui/FigureStrip'
+import { IconBrandMark } from '@/components/IconBrandMark'
+import { StatusDot } from '@/components/ui/StatusDot'
 import { SignalStatus } from './discover/SignalStatus'
-import { MonoValue } from '../components/ui/MonoValue'
-import { SeriesCell } from '../components/SeriesCell'
-import { formatBytes, formatDateTime, formatNumber, formatPercent, formatTime, formatWeekdayDate } from '../format'
-import { useLabel } from '../i18n-context'
+import { MonoValue } from '@/components/ui/MonoValue'
+import { SeriesCell } from '@/components/SeriesCell'
+import { formatBytes, formatDateTime, formatNumber, formatPercent, formatTime, formatWeekdayDate } from '@/format'
+import { useLabel } from '@/i18n-context'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { msg, plural } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
-import { SurfaceFrame } from '../components/ui/SurfaceFrame'
-import { relativeTime } from '../components/ui/time'
-import { TimeAgo } from '../components/ui/TimeAgo'
-import { MODAL_SIZE } from '../components/ui/modalSizes'
-import { Tooltip } from '../components/ui/Tooltip'
-import { FormModal } from '../components/FormModal'
+import { SurfaceFrame } from '@/components/ui/SurfaceFrame'
+import { relativeTime } from '@/components/ui/time'
+import { TimeAgo } from '@/components/ui/TimeAgo'
+import { MODAL_SIZE } from '@/components/ui/modalSizes'
+import { Tooltip } from '@/components/ui/Tooltip'
+import { FormModal } from '@/components/FormModal'
 
 const AUTOMATIC = 'automatic'
 const ISSUE = ['error', 'warning', 'unavailable']
@@ -248,14 +250,14 @@ export default function HealthPage() {
         compact title={t`Health`}
         actions={
           <>
-            <Button variant="default" leftSection={<IconRefresh size={16} />} loading={refresh.isPending} onClick={() => refresh.mutate({ path: '/refresh', body: {} })}>
+            <DefBtn leftSection={<IconRefresh />} loading={refresh.isPending} onClick={() => refresh.mutate({ path: '/refresh', body: {} })}>
               <Trans>Check now</Trans>
-            </Button>
+            </DefBtn>
             <Tooltip label={t`Health settings`}>
               <ActionIcon component={Link} to="/settings?tab=system&s=health" variant="default" size="lg" aria-label={t`Health settings`}><IconSettings size={18} /></ActionIcon>
             </Tooltip>
             <Menu position="bottom-end" withinPortal width={320}>
-              <Menu.Target><Button leftSection={<IconScan size={16} />} rightSection={<IconChevronDown size={16} />}><Trans>Scan files</Trans></Button></Menu.Target>
+              <Menu.Target><Button leftSection={<IconScan />} rightSection={<IconChevronDown />}><Trans>Scan files</Trans></Button></Menu.Target>
               <Menu.Dropdown>
                 {scanRootPath && (<Menu.Label><Trans>Only {scanRootPath}, the root chosen on the Files tab</Trans></Menu.Label>)}
                 <Menu.Item onClick={() => run('/scans', { rootFolderId: scanRoot })}>
@@ -299,14 +301,14 @@ export default function HealthPage() {
                 <Group justify="space-between" wrap="nowrap" gap="md">
                   <Group gap="sm" wrap="wrap" style={{ minWidth: 0 }}>
                     <StatusDot tone="info" live>{scanTitle}</StatusDot>
-                    <Text size="sm" c="var(--ink-3)" className="tnum">
+                    <Muted className="tnum">
                       {plural(total, {
                         one: `${completed} / # file inspected`,
                         other: `${completed} / # files inspected`,
                       })}
-                    </Text>
+                    </Muted>
                   </Group>
-                  <Button size="xs" variant="default" onClick={() => run(`/scans/${scan.id}/cancel`)}><Trans>Cancel scan</Trans></Button>
+                  <XsBtn onClick={() => run(`/scans/${scan.id}/cancel`)}><Trans>Cancel scan</Trans></XsBtn>
                 </Group>
                 {indeterminate ? (
                   <Progress.Root size="sm" radius="xl" data-indeterminate="" role="progressbar" aria-label={scanTitle}>
@@ -367,19 +369,18 @@ export default function HealthPage() {
               <Panel p="xs" className="health-bulk-bar">
                 <Text size="sm" fw={600} className="tnum"><Trans>{selectedCount} selected</Trans></Text>
                 <Group gap="xs" wrap="wrap">
-                  <Button size="xs" variant="default" {...bulkPending('rescan')} onClick={() => bulk('/scans', { fileIds: ids, force: true })}><Trans>Rescan</Trans></Button>
-                  <Button size="xs" variant="default" {...bulkPending('verify')} onClick={() => bulk('/scans', { fileIds: ids, force: true, verify: true })}>
+                  <XsBtn {...bulkPending('rescan')} onClick={() => bulk('/scans', { fileIds: ids, force: true })}><Trans>Rescan</Trans></XsBtn>
+                  <XsBtn {...bulkPending('verify')} onClick={() => bulk('/scans', { fileIds: ids, force: true, verify: true })}>
                     <Trans>Verify</Trans>
-                  </Button>
-                  <Button size="xs" variant="default" {...bulkPending('/imports')} onClick={() => bulk('/imports', { fileIds: ids })}><Trans>Import unlinked</Trans></Button>
+                  </XsBtn>
+                  <XsBtn {...bulkPending('/imports')} onClick={() => bulk('/imports', { fileIds: ids })}><Trans>Import unlinked</Trans></XsBtn>
                   {(['acknowledged', 'ignored', 'open'] as const).map((next) => (
-                    <Button key={next} size="xs" variant="default" {...bulkPending(next)} onClick={() => bulk('/findings/review', { fileIds: ids, state: next })}>
+                    <XsBtn key={next} {...bulkPending(next)} onClick={() => bulk('/findings/review', { fileIds: ids, state: next })}>
                       {next === 'open' ? (<Trans>Reopen</Trans>) : next === 'ignored' ? (<Trans>Ignore</Trans>) : (<Trans>Acknowledge</Trans>)}
-                    </Button>
+                    </XsBtn>
                   ))}
                   {damagedCount > 0 && (
-                    <Button
-                      size="xs" variant="default" leftSection={<IconDownload size={16} />} {...bulkPending('/repairs/bulk')}
+                    <XsBtn leftSection={<IconDownload />} {...bulkPending('/repairs/bulk')}
                       onClick={() =>
                         bulkWithReport(
                           '/repairs/bulk',
@@ -395,11 +396,10 @@ export default function HealthPage() {
                       }
                     >
                       <Plural value={damagedCount} one="Get a new copy" other="Get # new copies" />
-                    </Button>
+                    </XsBtn>
                   )}
                   {resizedCount > 0 && (
-                    <Button
-                      size="xs" variant="default" leftSection={<IconRefresh size={16} />} {...bulkPending('/records/refresh')}
+                    <XsBtn leftSection={<IconRefresh />} {...bulkPending('/records/refresh')}
                       onClick={() =>
                         bulkWithReport('/records/refresh', { fileIds: resized.map(([id]) => id) }, ({ updated = 0 }) =>
                           plural(updated, { one: 'Updated # record', other: 'Updated # records' }),
@@ -407,15 +407,15 @@ export default function HealthPage() {
                       }
                     >
                       <Plural value={resizedCount} one="Update the record" other="Update # records" />
-                    </Button>
+                    </XsBtn>
                   )}
                   <Button
-                    size="xs" color="var(--danger)" variant="light" leftSection={<IconTrash size={16} />} disabled={deletable.length === 0}
+                    size="xs" color="var(--danger)" variant="light" leftSection={<IconTrash />} disabled={deletable.length === 0}
                     onClick={() => setDeleteTargets({ files: deletable, spares: grouped })}
                   >
                     {grouped ? (<Plural value={deletableCount} one="Delete # spare copy" other="Delete # spare copies" />) : (<Trans>Delete</Trans>)}
                   </Button>
-                  <Button size="xs" variant="default" onClick={() => setSelected(new Map())}><Trans>Clear</Trans></Button>
+                  <XsBtn onClick={() => setSelected(new Map())}><Trans>Clear</Trans></XsBtn>
                 </Group>
               </Panel>
             )}
@@ -429,7 +429,7 @@ export default function HealthPage() {
                   />
                 </Text>
                 <Button
-                  size="xs" color="var(--danger)" variant="light" leftSection={<IconTrash size={16} />} disabled={filesStale}
+                  size="xs" color="var(--danger)" variant="light" leftSection={<IconTrash />} disabled={filesStale}
                   onClick={() => {
                     const current = currentFiles?.spares
                     if (current) setDeleteTargets({ files: current.items, spares: true })
@@ -526,7 +526,7 @@ export default function HealthPage() {
                             <MonoValue value={file.relativePath} copy fz="var(--type-meta)" />
                             {grouped ? (
                               <ul className="health-copy-list">
-                                {others.length === 0 && (<li><Text size="xs" c="var(--ink-3)"><Trans>No other copy is left. Verify this file to clear the finding.</Trans></Text></li>)}
+                                {others.length === 0 && (<li><Hint><Trans>No other copy is left. Verify this file to clear the finding.</Trans></Hint></li>)}
                                 {others.map((copy) => {
                                   const { relativePath: copyPath } = copy
                                   return (
@@ -542,17 +542,17 @@ export default function HealthPage() {
                                   )
                                 })}
                               </ul>
-                            ) : (<Text size="xs" c="var(--ink-3)">{file.analyzedAt ? <TimeAgo value={file.analyzedAt} /> : <Trans>Not analyzed</Trans>}</Text>)}
+                            ) : (<Hint>{file.analyzedAt ? <TimeAgo value={file.analyzedAt} /> : <Trans>Not analyzed</Trans>}</Hint>)}
                             {foundAt && (
-                              <Text size="xs" c="var(--ink-3)" className="health-row-note">
+                              <Hint className="health-row-note">
                                 <span className="health-copy-role" data-role={foundAt.evidence === 'nameOnly' ? 'spare' : 'keep'}>
                                   {foundAt.evidence === 'nameOnly' ? <Trans>Possible match</Trans> : <Trans>Found</Trans>}
                                 </span>
                                 <span className="health-row-path">{foundAt.targetPath}</span>
-                              </Text>
+                              </Hint>
                             )}
                             {fileCaseOf && (
-                              <Text size="xs" c="var(--ink-3)" className="health-row-note"><span className="health-copy-role">{renderLabel(CASE_LABEL[fileCaseOf])}</span></Text>
+                              <Hint className="health-row-note"><span className="health-copy-role">{renderLabel(CASE_LABEL[fileCaseOf])}</span></Hint>
                             )}
                           </Table.Td>
                           <Table.Td>{bytes(file.size, t`Missing`)}</Table.Td>
@@ -562,7 +562,7 @@ export default function HealthPage() {
                               {file.findings.map((f) => (<StatusDot key={f.id} tone={tone(f.severity)}>{renderLabel(FINDING_LABEL[f.kind] ?? f.kind)}</StatusDot>))}
                             </Group>
                           </Table.Td>
-                          <Table.Td><Button size="xs" variant="default" disabled={filesStale} onClick={() => setFileId(file.id)}><Trans>Review</Trans></Button></Table.Td>
+                          <Table.Td><XsBtn disabled={filesStale} onClick={() => setFileId(file.id)}><Trans>Review</Trans></XsBtn></Table.Td>
                         </Table.Tr>
                         )
                       })}
@@ -641,15 +641,15 @@ function MissingBar({ moves, action, disabled, onRelinkAll, onFetch, onClear }: 
         <div className="health-summary-row">
           <div>
             <Text size="sm" fw={600}><Plural value={total} one="# file found at a new path" other="# files found at a new path" /></Text>
-            <Text size="xs" c="var(--ink-3)">
+            <Hint>
               <Trans>
                 Most likely a folder renamed or reorganised outside Maki. Relinking points the records at the files
                 where they are now; nothing on disk moves.
               </Trans>
-            </Text>
+            </Hint>
           </div>
           <Button
-            size="xs" leftSection={<IconLink size={16} />} loading={action.isPending && action.variables?.path === '/moves/bulk'}
+            size="xs" leftSection={<IconLink />} loading={action.isPending && action.variables?.path === '/moves/bulk'}
             disabled={disabled || (action.isPending && action.variables?.path !== '/moves/bulk')} onClick={onRelinkAll}
           >
             {shown < total ? <Trans>Relink the first {shown}</Trans> : <Plural value={shown} one="Relink it" other="Relink all #" />}
@@ -657,13 +657,13 @@ function MissingBar({ moves, action, disabled, onRelinkAll, onFetch, onClear }: 
         </div>
       )}
       {weak > 0 && (
-        <Text size="xs" c="var(--ink-3)" className="health-summary-row">
+        <Hint className="health-summary-row">
           <Plural
             value={weak}
             one="# more matches a file by name only. Open it to compare before relinking."
             other="# more match a file by name only. Open each to compare before relinking."
           />
-        </Text>
+        </Hint>
       )}
       {gone.map((group) => {
         const { folder, count } = group
@@ -671,12 +671,12 @@ function MissingBar({ moves, action, disabled, onRelinkAll, onFetch, onClear }: 
           <div key={folder} className="health-summary-row">
             <div className="health-summary-label">
               <MonoValue value={folder || '/'} fz="var(--type-meta)" />
-              <Text size="xs" c="var(--ink-3)"><Plural value={count} one="# file gone, nowhere else in the library" other="# files gone, nowhere else in the library" /></Text>
+              <Hint><Plural value={count} one="# file gone, nowhere else in the library" other="# files gone, nowhere else in the library" /></Hint>
             </div>
             <Group gap="xs" wrap="nowrap">
-              <Button size="xs" variant="default" leftSection={<IconDownload size={16} />} disabled={disabled || action.isPending} onClick={() => onFetch(group.items)}>
+              <XsBtn leftSection={<IconDownload />} disabled={disabled || action.isPending} onClick={() => onFetch(group.items)}>
                 <Trans>Download again</Trans>
-              </Button>
+              </XsBtn>
               <Button size="xs" color="var(--danger)" variant="light" disabled={disabled} onClick={() => onClear(group.items)}><Trans>Clear records</Trans></Button>
             </Group>
           </div>
@@ -706,7 +706,7 @@ function CasesBar({ cases, active, select, pending, disabled, onImportAll }:  {
           <div key={c} className="health-summary-row" data-active={active === c || undefined}>
             <div>
               <Text size="sm" fw={600}><span className="tnum">{formatNumber(n)}</span> {label}</Text>
-              <Text size="xs" c="var(--ink-3)">{renderLabel(CASE_HINT[c])}</Text>
+              <Hint>{renderLabel(CASE_HINT[c])}</Hint>
               {c === 'outside' && (
                 <ul className="health-copy-list">
                   {cases.outside.map((o) => {
@@ -718,7 +718,7 @@ function CasesBar({ cases, active, select, pending, disabled, onImportAll }:  {
             </div>
             <Group gap="xs" wrap="nowrap">
               {c === 'import' && (
-                <Button size="xs" leftSection={<IconFileImport size={16} />} loading={pending} disabled={disabled} onClick={onImportAll}>
+                <Button size="xs" leftSection={<IconFileImport />} loading={pending} disabled={disabled} onClick={onImportAll}>
                   {importShown < importTotal ? (<Trans>Import the first {importShown}</Trans>) : (<Plural value={importShown} one="Import it" other="Import all #" />)}
                 </Button>
               )}
@@ -774,12 +774,12 @@ function HistoryTimeline({ entries }: { entries: HistoryEntry[] }) {
                   <span className="health-history-icon" aria-hidden><KindIcon size={16} /></span>
                   <div className="health-history-body">
                     <Text size="sm" className="health-history-message">{entry.message}</Text>
-                    <Text size="xs" c="var(--ink-3)" className="health-history-meta">
+                    <Hint className="health-history-meta">
                       <span>{renderLabel(HISTORY_KIND_LABEL[entry.kind] ?? entry.kind)}</span>
                       {change && (
                         <><span className="health-history-status">{renderLabel(STATUS_LABEL[change] ?? change)}</span>{previous && (<span><Trans>from {previous}</Trans></span>)}</>
                       )}
-                    </Text>
+                    </Hint>
                   </div>
                   <time dateTime={entry.createdAt} title={formatDateTime(entry.createdAt)} className="health-history-time">{formatTime(entry.createdAt)}</time>
                 </li>
@@ -838,14 +838,14 @@ function BulkDeleteModal({ opened, close, files, spares, pending, onConfirm }:  
         </Text>
         <div className="confirm-files">{files.map((file) => (<div key={file.id} className="confirm-file">{file.relativePath}</div>))}</div>
         {!spares && (
-          <Text size="sm" c="var(--ink-3)">
+          <Muted>
             <Trans>
               A file with an identical copy in the same series folder hands its chapters to that copy, and an
               archive already gone from disk only loses the record that says its chapters are downloaded.
             </Trans>
-          </Text>
+          </Muted>
         )}
-        {!spares && (<Checkbox checked={confirmed} onChange={(e) => setConfirmed(e.currentTarget.checked)} label={confirmLabel} />)}
+        {!spares && (<Checkbox checked={confirmed} onChange={onChk(setConfirmed)} label={confirmLabel} />)}
       </Stack>
     </ConfirmDialog>
   )
@@ -877,7 +877,7 @@ function ChecksPanel({ checks, loading, run }:  { checks: HealthCheck[]; loading
                   <Trans>Acknowledge all issues</Trans>
                 </Button>
               )}
-              <Switch size="xs" label={t`Show passing`} checked={showPassing} onChange={(e) => setShowPassing(e.currentTarget.checked)} />
+              <Switch size="xs" label={t`Show passing`} checked={showPassing} onChange={onChk(setShowPassing)} />
             </Group>
           }
         />
@@ -1003,7 +1003,7 @@ function CheckGroup({ checks, run, variant, primary = false }:  { checks: Health
   const actions = (
     <div className="health-check-actions">
       {sources.length > 0 && (
-        <Button size="xs" variant={actionVariant(variant, primary, 0)} leftSection={<IconRefresh size={16} />} onClick={() => run('/sources/refresh', { names: sources })}>
+        <Button size="xs" variant={actionVariant(variant, primary, 0)} leftSection={<IconRefresh />} onClick={() => run('/sources/refresh', { names: sources })}>
           <Trans>Refresh all</Trans>
         </Button>
       )}
@@ -1070,7 +1070,7 @@ function CheckRow({ check, run, variant, primary = false, groupStatus }:  { chec
     <div className="health-check-actions">
       {source !== null && (
         <Button
-          size="xs" variant={style('refresh')} leftSection={<IconRefresh size={16} />} className="tnum" loading={failures.data?.refreshing}
+          size="xs" variant={style('refresh')} leftSection={<IconRefresh />} className="tnum" loading={failures.data?.refreshing}
           disabled={count === 0} onClick={() => run(`/sources/${source}/refresh`)}
         >
           <PendingLabel
@@ -1160,22 +1160,21 @@ function FileReview({ id, close, openFile, openOperation }:  { id: number; close
                 </Text>
                 <Text size="xs" c="var(--ink-4)" mt={4} style={{ overflowWrap: 'anywhere' }}>SHA-256: {data.file.contentHash ?? <Trans>Unavailable</Trans>}</Text>
                 {data.analysis.problems .filter((p) => p.kind === 'incomplete') .map((p, i) => (<Text key={i} size="xs" c="var(--info)" mt={4}> {p.message} </Text>))}
-                <Text size="sm" c="var(--ink-3)" mt="sm">
+                <Muted mt="sm">
                   <Trans>Affected chapters:</Trans>{' '}
                   {span ?? (data.chapters.map((c) => c.title ?? c.id).join(', ') || <Trans>None linked</Trans>)}
-                </Text>
+                </Muted>
                 <Divider my="md" color="var(--hairline)" />
                 <Group gap="xs">
                   {data.file.seriesId && (<Button component={Link} to={`/series/${data.file.seriesId}`} size="xs" variant="default"><Trans>Open series</Trans></Button>)}
                   {!data.file.chapterFileId && (<Button component={Link} to="/import" size="xs" variant="default"><Trans>Import archive</Trans></Button>)}
-                  <Button size="xs" variant="default" onClick={() => action.mutate({ path: '/scans', body: { fileIds: [id], force: true } })}><Trans>Rescan</Trans></Button>
+                  <XsBtn onClick={() => action.mutate({ path: '/scans', body: { fileIds: [id], force: true } })}><Trans>Rescan</Trans></XsBtn>
                   {!data.analysis.verified && (
-                    <Button
-                      size="xs" variant="default" leftSection={<IconPhotoScan size={16} />}
+                    <XsBtn leftSection={<IconPhotoScan />}
                       onClick={() => action.mutate({ path: '/scans', body: { fileIds: [id], force: true, verify: true } }) }
                     >
                       <Trans>Verify this file</Trans>
-                    </Button>
+                    </XsBtn>
                   )}
                 </Group>
               </Panel>
@@ -1186,11 +1185,11 @@ function FileReview({ id, close, openFile, openOperation }:  { id: number; close
                     <Text size="xs" c="var(--ink-4)">{renderLabel(STATUS_LABEL[f.state] ?? f.state)}</Text>
                     {['acknowledged', 'ignored', 'open'] .filter((s) => s !== f.state)
                       .map((state) => (
-                        <Button
-                          key={state} size="xs" variant="default" onClick={() => action.mutate({ path: `/findings/${f.id}`, method: 'PUT', body: { version: f.version, state } }) }
+                        <XsBtn
+                          key={state} onClick={() => action.mutate({ path: `/findings/${f.id}`, method: 'PUT', body: { version: f.version, state } }) }
                         >
                           {state === 'open' ? (<Trans>Reopen</Trans>) : state === 'ignored' ? (<Trans>Ignore this version</Trans>) : (<Trans>Acknowledge</Trans>)}
-                        </Button>
+                        </XsBtn>
                       ))}
                   </Group>
                 </Panel>
@@ -1202,7 +1201,7 @@ function FileReview({ id, close, openFile, openOperation }:  { id: number; close
                 <Panel p="md">
                   <Button
                     variant="subtle" size="xs" px={0} aria-expanded={moreOpen}
-                    rightSection={ <IconChevronDown size={16} className="health-disclosure-chevron" data-open={moreOpen || undefined} />}
+                    rightSection={ <IconChevronDown className="health-disclosure-chevron" data-open={moreOpen || undefined} />}
                     onClick={() => setMoreOpen((open) => !open)}
                   >
                     <Trans>Other actions</Trans>
@@ -1268,7 +1267,7 @@ function FileReview({ id, close, openFile, openOperation }:  { id: number; close
                   ) : (<Trans>Opens a deletion review. Nothing is removed until you confirm it there.</Trans>)}
                 </Text>
                 <Button
-                  color="var(--danger)" variant="light" fullWidth leftSection={<IconTrash size={16} />}
+                  color="var(--danger)" variant="light" fullWidth leftSection={<IconTrash />}
                   loading={action.isPending && action.variables?.path === '/deletions/preview'}
                   onClick={() => action.mutate({ path: '/deletions/preview', body: { fileId: id, version: data.file.version } }, { onSuccess: (op) => openOperation(op.id) }) }
                 >
@@ -1334,11 +1333,11 @@ function MissingPanel({ detail, openFile, openOperation, close }:  { detail: Fil
         <PanelTitle icon={IconFileOff}><Trans>File is gone from disk</Trans></PanelTitle>
         <Badge variant="light" color="var(--neutral)">{span}</Badge>
       </Group>
-      <Text size="sm" c="var(--ink-3)" mb="md">
+      <Muted mb="md">
         <Trans>
           {span} still read from this file, so they show as downloaded but cannot be opened.
         </Trans>
-      </Text>
+      </Muted>
       {moved && (
         <div className="health-copy" data-this>
           <div className="health-copy-head">
@@ -1356,12 +1355,12 @@ function MissingPanel({ detail, openFile, openOperation, close }:  { detail: Fil
       <div className="health-copy-actions">
         <Group gap="xs">
           {moved && (
-            <Button leftSection={<IconLink size={16} />} loading={action.isPending && action.variables?.path === '/moves'} onClick={() => (weak ? setConfirming('relink') : relink())}>
+            <Button leftSection={<IconLink />} loading={action.isPending && action.variables?.path === '/moves'} onClick={() => (weak ? setConfirming('relink') : relink())}>
               <Trans>Relink to this file</Trans>
             </Button>
           )}
           <Button
-            variant={moved ? 'default' : 'filled'} leftSection={<IconDownload size={16} />} disabled={!canFetch} loading={action.isPending && action.variables?.path === '/repairs'}
+            variant={moved ? 'default' : 'filled'} leftSection={<IconDownload />} disabled={!canFetch} loading={action.isPending && action.variables?.path === '/repairs'}
             onClick={() => action.mutate({ path: '/repairs', body: { fileId: file.id, version: file.version, sourceMappingId: null } }, { onSuccess: (op) => openOperation(op.id) }) }
           >
             <Trans>Download it again</Trans>
@@ -1421,15 +1420,15 @@ function DamagedPanel({ detail, openOperation }: { detail: FileDetail; openOpera
         {problems.map((p) => (<Group key={p.id} gap="sm" wrap="nowrap" align="flex-start"><Status value={p.severity} /><Text size="sm">{p.message}</Text></Group>))}
       </Stack>
       {pdf ? (
-        <Text size="sm" c="var(--ink-3)">
+        <Muted>
           <Trans>
             A PDF was placed as it is, so there is no source to fetch it from again. Replace the file by hand, or
             delete it under Other actions.
           </Trans>
-        </Text>
-      ) : chapters.length === 0 ? (<Text size="sm" c="var(--ink-3)"><Trans>No chapter reads from this file, so there is nothing to download in its place.</Trans></Text>) : (
+        </Muted>
+      ) : chapters.length === 0 ? (<Muted><Trans>No chapter reads from this file, so there is nothing to download in its place.</Trans></Muted>) : (
         <>
-          <Text size="sm" c="var(--ink-3)" mb="sm">
+          <Muted mb="sm">
             {analysis.verified ? (
               <Trans>
                 A new copy is downloaded from the series' sources and shown to you before it replaces this one.
@@ -1440,9 +1439,9 @@ function DamagedPanel({ detail, openOperation }: { detail: FileDetail; openOpera
                 read confirms the damage.
               </Trans>
             )}
-          </Text>
+          </Muted>
           <Button
-            leftSection={<IconDownload size={16} />} disabled={!canFetch} loading={action.isPending}
+            leftSection={<IconDownload />} disabled={!canFetch} loading={action.isPending}
             onClick={() =>
               action.mutate(
                 { path: '/repairs/auto', body: { fileId: file.id, version: file.version } },
@@ -1476,15 +1475,15 @@ function SizePanel({ detail }: { detail: FileDetail }) {
   return (
     <Panel p="md">
       <Box mb="sm"><PanelTitle icon={IconPencil}><Trans>File changed outside Maki</Trans></PanelTitle></Box>
-      <Text size="sm" c="var(--ink-3)" mb="md">
+      <Muted mb="md">
         <Trans>
           Maki's record says {recorded}, the file on disk is {onDisk}. Usually a tagger or another library tool
           rewrote its metadata. Updating the record makes Maki measure the file again; the file itself is not
           touched.
         </Trans>
-      </Text>
+      </Muted>
       <Button
-        leftSection={<IconRefresh size={16} />} loading={action.isPending}
+        leftSection={<IconRefresh />} loading={action.isPending}
         onClick={() => action.mutate({ path: '/records/refresh', body: { fileIds: [file.id] } }, { onSuccess: () => okToast(t`Maki's record now matches the file on disk.`) },) }
       >
         <Trans>Update the record</Trans>
@@ -1502,18 +1501,17 @@ function UnreadablePanel({ detail }: { detail: FileDetail }) {
     <Panel p="md">
       <Box mb="sm"><PanelTitle icon={IconLock}><Trans>Maki cannot open this file</Trans></PanelTitle></Box>
       {message && (<Text size="sm" mb="xs">{message}</Text>)}
-      <Text size="sm" c="var(--ink-3)" mb="md">
+      <Muted mb="md">
         <Trans>
           The file is there but could not be read. Check that the account Maki runs as can read it, and that the
           drive or share it is on is mounted, then rescan.
         </Trans>
-      </Text>
-      <Button
-        variant="default" leftSection={<IconRefresh size={16} />} loading={action.isPending}
+      </Muted>
+      <DefBtn leftSection={<IconRefresh />} loading={action.isPending}
         onClick={() => action.mutate({ path: '/scans', body: { fileIds: [file.id], force: true } })}
       >
         <Trans>Rescan</Trans>
-      </Button>
+      </DefBtn>
       {action.error && (<Note tone="danger" role="alert" mt>{action.error.message}</Note>)}
     </Panel>
   )
@@ -1575,7 +1573,7 @@ function DuplicatePanel({ detail, openFile, close }: { detail: FileDetail; openF
         <PanelTitle icon={IconCopy}><Trans>Identical copies</Trans></PanelTitle>
         <Badge variant="light" color="var(--neutral)"><Plural value={copyCount} one="# copy" other="# copies" /></Badge>
       </Group>
-      <Text size="sm" c="var(--ink-3)" mb="md">
+      <Muted mb="md">
         {selfSpare ? (
           <Trans>
             This file is byte for byte the same as the copy marked Keep, and no chapter reads from it. Deleting it
@@ -1593,7 +1591,7 @@ function DuplicatePanel({ detail, openFile, close }: { detail: FileDetail; openF
             Open a copy to compare it before deciding.
           </Trans>
         ) : (<Trans>The other copy is no longer on disk. Open it to clear its record.</Trans>)}
-      </Text>
+      </Muted>
       <ul className="health-copies">
         {copies.map((copy) => {
           const role = copyRole(copy)
@@ -1625,7 +1623,7 @@ function DuplicatePanel({ detail, openFile, close }: { detail: FileDetail; openF
       )}
       {spareCount > 0 && (
         <div className="health-copy-actions">
-          <Button color="var(--danger)" variant="light" leftSection={<IconTrash size={16} />} onClick={() => setConfirming('spares')}>
+          <Button color="var(--danger)" variant="light" leftSection={<IconTrash />} onClick={() => setConfirming('spares')}>
             {selfSpare ? (<Trans>Delete this copy</Trans>) : (<Plural value={spareCount} one="Delete the spare copy" other="Delete # spare copies" />)}
           </Button>
         </div>
@@ -1672,7 +1670,7 @@ function UnlinkedPanel({ file, analysis, match, action, openFile }:  { file: Hea
         <Badge variant="light" color="var(--neutral)">{label}</Badge>
       </Group>
       {seriesId != null && (
-        <Text size="sm" c="var(--ink-3)" mb="sm">
+        <Muted mb="sm">
           {chapterCount > 0 ? (
             <Trans>
               Sits in{' '}
@@ -1690,7 +1688,7 @@ function UnlinkedPanel({ file, analysis, match, action, openFile }:  { file: Hea
               .
             </Trans>
           )}
-        </Text>
+        </Muted>
       )}
       {!recognized && (
         <Note tone="warn">
@@ -1726,7 +1724,7 @@ function UnlinkedPanel({ file, analysis, match, action, openFile }:  { file: Hea
           </Note>
           <Group gap="xs">
             <Button
-              leftSection={<IconFileImport size={16} />} loading={action.isPending && action.variables?.path === '/imports'}
+              leftSection={<IconFileImport />} loading={action.isPending && action.variables?.path === '/imports'}
               onClick={() => action.mutate({ path: '/imports', body: { fileIds: [file.id] } })}
             >
               <Trans>Import this archive</Trans>
@@ -1891,7 +1889,7 @@ function OperationGroup({ group, onReview }: { group: OperationGroupData; onRevi
             </Button>
           )}
         </Group>
-        {group.error && (<Text size="sm" c="var(--ink-3)">{group.error}</Text>)}
+        {group.error && (<Muted>{group.error}</Muted>)}
         {dismiss.error && (<Text size="sm" c="var(--danger)">{dismiss.error.message}</Text>)}
       </div>
       <ul className="health-op-rows">
@@ -1906,8 +1904,8 @@ function OperationGroup({ group, onReview }: { group: OperationGroupData; onRevi
                 }
                 small
               />
-              <Text size="xs" c="var(--ink-3)" className="health-op-when"><TimeAgo value={op.createdAt} /></Text>
-              <Button size="compact-sm" variant="default" onClick={() => onReview(op.id)}>{op.status === 'review' ? <Trans>Review</Trans> : <Trans>Details</Trans>}</Button>
+              <Hint className="health-op-when"><TimeAgo value={op.createdAt} /></Hint>
+              <DefBtn size="compact-sm" onClick={() => onReview(op.id)}>{op.status === 'review' ? <Trans>Review</Trans> : <Trans>Details</Trans>}</DefBtn>
             </li>
           )
         })}
@@ -1973,7 +1971,7 @@ function OperationReview({ id, close, open }: { id: number; close: () => void; o
                 </Note>
               ) : (
                 <>
-                  <Text size="sm" c="var(--ink-3)"><Trans>Review every candidate before applying. Originals remain unchanged until approval.</Trans></Text>
+                  <Muted><Trans>Review every candidate before applying. Originals remain unchanged until approval.</Trans></Muted>
                   {data.candidates.map((candidate) => {
                     const { chapterId } = candidate
                     const pageCount = candidate.analysis.pages.length
@@ -2019,13 +2017,13 @@ function OperationReview({ id, close, open }: { id: number; close: () => void; o
                   <Stack gap="sm">
                     {data.operation.kind === 'repair' && data.requiresReset && (
                       <Checkbox
-                        checked={reset} onChange={(e) => setReset(e.currentTarget.checked)}
+                        checked={reset} onChange={onChk(setReset)}
                         label={t`Reset bookmarks and resume positions for affected chapters across all users. Completed status and reading history are preserved.`}
                       />
                     )}
                     {data.operation.status === 'review' && (
                       <Checkbox
-                        checked={confirm} onChange={(e) => setConfirm(e.currentTarget.checked)}
+                        checked={confirm} onChange={onChk(setConfirm)}
                         label={
                           data.operation.kind !== 'delete'
                             ? t`I approve applying these replacement files.`
@@ -2046,12 +2044,11 @@ function OperationReview({ id, close, open }: { id: number; close: () => void; o
         <ModalFooter status={<Plural value={chaptersCount} one="# affected chapter" other="# affected chapters" />}>
           {finished ? (
             <>
-              <Button
-                variant="default" loading={action.isPending && action.variables?.path.endsWith('/dismiss')}
+              <DefBtn loading={action.isPending && action.variables?.path.endsWith('/dismiss')}
                 onClick={() => action.mutate({ path: `/operations/${id}/dismiss` }, { onSuccess: close })}
               >
                 <Trans>Dismiss</Trans>
-              </Button>
+              </DefBtn>
               {data.retryable && (
                 <Button
                   loading={action.isPending && action.variables?.path.endsWith('/retry')}
@@ -2063,7 +2060,7 @@ function OperationReview({ id, close, open }: { id: number; close: () => void; o
             </>
           ) : (
             <>
-              <Button variant="default" onClick={() => action.mutate({ path: `/operations/${id}/cancel` }, { onSuccess: close })}><Trans>Cancel operation</Trans></Button>
+              <DefBtn onClick={() => action.mutate({ path: `/operations/${id}/cancel` }, { onSuccess: close })}><Trans>Cancel operation</Trans></DefBtn>
               {data.operation.status === 'review' && (
                 <Button
                   color={data.operation.kind === 'delete' ? 'var(--danger-fill)' : undefined} loading={action.isPending && action.variables?.path.endsWith('/apply')}
@@ -2095,17 +2092,17 @@ function OperationOutcome({ detail }: { detail: OperationDetail }) {
         ) : operation.status === 'cancelled' ? (<Trans>Cancelled. Nothing in the library was changed.</Trans>) : (<Trans>Nothing in the library was changed.</Trans>)}
       </Text>
       {operation.status === 'failed' && (
-        <Text size="sm" c="var(--ink-3)">
+        <Muted>
           {retryable ? (<Trans>The file has not changed since, so you can run this again.</Trans>) : (<Trans>The file has changed or is gone since, so this cannot run again.</Trans>)}
-        </Text>
+        </Muted>
       )}
-      <Text size="sm" c="var(--ink-3)">
+      <Muted>
         {finishedAt ? (
           <Trans>
             Requested {requested}, finished {finishedAt}
           </Trans>
         ) : (<Trans>Requested {requested}</Trans>)}
-      </Text>
+      </Muted>
     </Stack>
   )
 }
@@ -2196,7 +2193,7 @@ function RunningRow({ item }: { item: RunningItem }) {
       <div style={{ minWidth: 0 }}>
         <Text size="sm" c="var(--ink-hi)" fw={600}>{title}</Text>
         {(item.kind === 'pageConversion' || item.kind === 'creditScan' || item.kind === 'watermarkScan') && item.detail && (
-          <Text size="xs" c="var(--ink-3)" mt={2} truncate="start" title={item.detail}>{item.detail}</Text>
+          <Hint mt={2} truncate="start" title={item.detail}>{item.detail}</Hint>
         )}
         {facts.length > 0 && (<Text component="div" size="xs" c="var(--ink-3)" mt={2} className="tnum"><MetaList items={facts} /></Text>)}
       </div>
@@ -2225,8 +2222,8 @@ function RunningControl({ item }: { item: RunningItem }) {
   if (item.control === 'stop' && item.stopId) {
     const path = item.kind === 'bulk' ? `/running/bulk/${item.stopId}/stop` : `/running/jobs/${encodeURIComponent(item.stopId)}/stop`
     return (
-      <Button
-        size="compact-xs" variant="default" leftSection={<IconPlayerStop size={16} />} loading={stop.isPending} disabled={stopping}
+      <DefBtn
+        size="compact-xs" leftSection={<IconPlayerStop />} loading={stop.isPending} disabled={stopping}
         aria-label={jobLabel ? (stopping ? t`Stopping ${jobLabel}` : t`Stop ${jobLabel}`) : undefined}
         onClick={() =>
           stop.mutate(
@@ -2238,42 +2235,42 @@ function RunningControl({ item }: { item: RunningItem }) {
         }
       >
         {stopping ? <Trans>Stopping</Trans> : <Trans>Stop</Trans>}
-      </Button>
+      </DefBtn>
     )
   }
   if (item.control === 'pause' && item.kind === 'pageConversion') {
     return (
-      <Button
-        size="compact-xs" variant="default" leftSection={<IconPlayerPause size={16} />} loading={pauseConversion.isPending}
+      <DefBtn
+        size="compact-xs" leftSection={<IconPlayerPause />} loading={pauseConversion.isPending}
         onClick={() => pauseConversion.mutate(undefined, settled)}
       >
         <Trans>Pause pass</Trans>
-      </Button>
+      </DefBtn>
     )
   }
   if (item.kind === 'creditScan' && (item.control === 'pause' || item.control === 'resume')) {
     const pausing = item.control === 'pause'
     return (
-      <Button
-        size="compact-xs" variant="default" leftSection={pausing ? <IconPlayerPause size={16} /> : <IconPlayerPlay size={16} />}
+      <DefBtn
+        size="compact-xs" leftSection={pausing ? <IconPlayerPause /> : <IconPlayerPlay />}
         loading={stop.isPending} onClick={() => stop.mutate({ path: `/running/creditscan/${pausing ? 'pause' : 'resume'}` }, settled)}
       >
         {pausing ? <Trans>Pause</Trans> : <Trans>Resume</Trans>}
-      </Button>
+      </DefBtn>
     )
   }
   if (item.kind === 'downloads' && item.control === 'pause') {
     return (
-      <Button size="compact-xs" variant="default" leftSection={<IconPlayerPause size={16} />} loading={pauseQueue.isPending} onClick={() => pauseQueue.mutate({}, settled)}>
+      <DefBtn size="compact-xs" leftSection={<IconPlayerPause />} loading={pauseQueue.isPending} onClick={() => pauseQueue.mutate({}, settled)}>
         <Trans>Pause downloads</Trans>
-      </Button>
+      </DefBtn>
     )
   }
   if (item.kind === 'downloads' && item.control === 'resume') {
     return (
-      <Button size="compact-xs" variant="default" leftSection={<IconPlayerPlay size={16} />} loading={resumeQueue.isPending} onClick={() => resumeQueue.mutate(undefined, settled)}>
+      <DefBtn size="compact-xs" leftSection={<IconPlayerPlay />} loading={resumeQueue.isPending} onClick={() => resumeQueue.mutate(undefined, settled)}>
         <Trans>Resume downloads</Trans>
-      </Button>
+      </DefBtn>
     )
   }
   return null
@@ -2328,12 +2325,12 @@ function RunNowButton({ label, heavy, loading, disabled, onRun }:  { label: stri
   const { t } = useLingui()
   const [asking, setAsking] = useState(false)
   const button = (
-    <Button
-      size="compact-xs" variant="default" leftSection={<IconPlayerPlay size={16} />} loading={loading} disabled={disabled}
+    <DefBtn
+      size="compact-xs" leftSection={<IconPlayerPlay />} loading={loading} disabled={disabled}
       onClick={heavy ? () => setAsking((v) => !v) : onRun} aria-label={t`Run now: ${label}`} aria-expanded={heavy ? asking : undefined}
     >
       <Trans>Run now</Trans>
-    </Button>
+    </DefBtn>
   )
   if (!heavy) return button
   return (
@@ -2342,7 +2339,7 @@ function RunNowButton({ label, heavy, loading, disabled, onRun }:  { label: stri
       <Popover.Dropdown>
         <Text size="sm"><Trans>This builds the search index on this server and can keep the processor busy for an hour or more.</Trans></Text>
         <Group justify="flex-end" gap="xs" mt="sm">
-          <Button size="xs" variant="default" onClick={() => setAsking(false)}><Trans>Cancel</Trans></Button>
+          <XsBtn onClick={() => setAsking(false)}><Trans>Cancel</Trans></XsBtn>
           <Button size="xs" onClick={() => { setAsking(false); onRun() }}>
             <Trans>Start building</Trans>
           </Button>
@@ -2406,7 +2403,7 @@ function ScheduledPanel() {
                     <Table.Tr key={`${job.group}.${job.name}`}>
                       <Table.Td data-stack="lead"><Text size="sm" c="var(--ink-hi)" fw={600} truncate>{job.label}</Text></Table.Td>
                       <Table.Td>
-                        <Text size="sm" c="var(--ink-3)" truncate>{job.intervalSeconds ? <RepeatLabel seconds={job.intervalSeconds} /> : <Trans>On demand</Trans>}</Text>
+                        <Muted truncate>{job.intervalSeconds ? <RepeatLabel seconds={job.intervalSeconds} /> : <Trans>On demand</Trans>}</Muted>
                       </Table.Td>
                       <Table.Td data-label={t`Last run`}>
                         <Text size="sm" c={job.lastFailed ? 'var(--danger)' : 'var(--ink-3)'} truncate>
@@ -2414,9 +2411,9 @@ function ScheduledPanel() {
                         </Text>
                       </Table.Td>
                       <Table.Td data-label={job.running || job.paused || !job.nextRunUtc ? undefined : t`Next run`}>
-                        <Text size="sm" c="var(--ink-3)" truncate>
+                        <Muted truncate>
                           {job.running ? (<StatusDot tone="info" live><Trans>Running</Trans></StatusDot>) : job.paused ? (<Trans>Paused</Trans>) : job.nextRunUtc ? (<NextRun at={job.nextRunUtc} />) : ('-')}
-                        </Text>
+                        </Muted>
                       </Table.Td>
                       <Table.Td ta="right" data-stack="end">
                         {!job.running && (
@@ -2465,7 +2462,7 @@ function CachePanel() {
           </div>
         )}
         <Group gap="xs">
-          <Button variant="default" loading={rebuild.isPending || cache.data?.status.running} onClick={() => rebuild.mutate(false)}><Trans>Rebuild missing images</Trans></Button>
+          <DefBtn loading={rebuild.isPending || cache.data?.status.running} onClick={() => rebuild.mutate(false)}><Trans>Rebuild missing images</Trans></DefBtn>
           <Button component={Link} to="/settings?tab=system" variant="default"><Trans>Backup and cache tools</Trans></Button>
         </Group>
       </Group>

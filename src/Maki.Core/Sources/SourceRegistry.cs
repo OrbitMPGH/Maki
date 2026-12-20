@@ -1,11 +1,10 @@
 namespace Maki.Core.Sources;
 
-// Thread-safe snapshot registry merging static ISource registrations with dynamic ISourceProviders.
 public class SourceRegistry {
-    private readonly IReadOnlyList<ISource> _static;
-    private readonly IReadOnlyList<ISourceProvider> _providers;
-    private readonly SemaphoreSlim _reloadGate = new(1, 1);
-    private Dictionary<string, ISource> _byName;
+    readonly IReadOnlyList<ISource> _static;
+    readonly IReadOnlyList<ISourceProvider> _providers;
+    readonly SemaphoreSlim _reloadGate = new(1, 1);
+    Dictionary<string, ISource> _byName;
     public SourceRegistry(IEnumerable<ISource> sources) : this(sources, []) { }
     public SourceRegistry(IEnumerable<ISource> sources, IEnumerable<ISourceProvider> providers) {
         _static = [.. sources];
@@ -24,9 +23,8 @@ public class SourceRegistry {
         } finally { _reloadGate.Release(); }
     }
 
-    // Registered sources first (preserving registration order); provider sources never override built-ins.
-    private Dictionary<string, ISource> Build() {
-        var byName = _static.ToDictionary(s => s.Name, StringComparer.OrdinalIgnoreCase);
+    Dictionary<string, ISource> Build() {
+        var byName = _static.ToDictionary(s => s.Name, OrdIgnoreCase);
         foreach (var source in _providers.SelectMany(p => p.Current)) byName.TryAdd(source.Name, source);
         return byName;
     }

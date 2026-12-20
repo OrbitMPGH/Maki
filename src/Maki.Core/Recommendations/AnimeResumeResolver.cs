@@ -6,17 +6,17 @@ public record AnimeResume(
     string? CoveredLabel, string? NextLabel, decimal? NextFrom, decimal? NextTo);
 
 public static class AnimeResumeResolver {
-    private static readonly string[] TvFormats = ["TV", "TV_SHORT", "ONA"];
-    private static readonly string[] FilmFormats = ["MOVIE", "OVA"];
-    private const int SplitCourGapDays = 31;
-    private static readonly Regex PartNumber = new(@"(?<![a-z])(?:p|part\s*|cour\s*)(\d+)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
-    private sealed class TvGroup {
+    static readonly string[] TvFormats = ["TV", "TV_SHORT", "ONA"];
+    static readonly string[] FilmFormats = ["MOVIE", "OVA"];
+    const int SplitCourGapDays = 31;
+    static readonly Regex PartNumber = new(@"(?<![a-z])(?:p|part\s*|cour\s*)(\d+)", IgnoreCase | CultureInvariant | Compiled);
+    class TvGroup {
         public List<AnimeWatchedSeason> Parts { get; } = [];
         public AnimeWatchedSeason Last => Parts[^1];
         public bool Finished => Parts.All(IsFinished);
     }
 
-    private record Frontier(decimal CoveredTo, string? CoveredLabel);
+    record Frontier(decimal CoveredTo, string? CoveredLabel);
     public static AnimeResume? Resolve(IReadOnlyList<AnimeWatchedSeason> seasons, IReadOnlyList<AnimeSpan> spans, decimal? lastKnownChapter) {
         var seasonSpans = SeasonSpans(spans);
         if (seasonSpans.Count == 0) return null;
@@ -53,14 +53,14 @@ public static class AnimeResumeResolver {
             next?.Label, next?.From, next?.To);
     }
 
-    private static List<AnimeSpan> SeasonSpans(IReadOnlyList<AnimeSpan> spans) {
+    static List<AnimeSpan> SeasonSpans(IReadOnlyList<AnimeSpan> spans) {
         var seasons = SpansOfKind(spans, AnimeSpanKind.Season);
         return seasons.Count > 0 ? seasons : SpansOfKind(spans, AnimeSpanKind.Other);
     }
 
-    private static List<AnimeSpan> SpansOfKind(IReadOnlyList<AnimeSpan> spans, AnimeSpanKind kind) =>
+    static List<AnimeSpan> SpansOfKind(IReadOnlyList<AnimeSpan> spans, AnimeSpanKind kind) =>
         spans.Where(s => s.Kind == kind && s.From is not null).OrderBy(s => s.From).ToList();
-    private static int[] SlotEnds(List<AnimeSpan> seasonSpans) {
+    static int[] SlotEnds(List<AnimeSpan> seasonSpans) {
         var ends = new int[seasonSpans.Count];
         var total = 0;
         for (var i = 0; i < seasonSpans.Count; i++) {
@@ -70,7 +70,7 @@ public static class AnimeResumeResolver {
         return ends;
     }
 
-    private static int SlotsOf(AnimeSpan span) {
+    static int SlotsOf(AnimeSpan span) {
         if (span.EndLabel is null || !TryPart(span.Label, out var startSeason, out var startPart)
             || !TryPart(span.EndLabel, out var endSeason, out var endPart))
             return 1;
@@ -78,7 +78,7 @@ public static class AnimeResumeResolver {
         return endPart - startPart + 1;
     }
 
-    private static bool TryPart(string label, out string season, out int part) {
+    static bool TryPart(string label, out string season, out int part) {
         season = "";
         part = 0;
         var match = PartNumber.Match(label);
@@ -87,11 +87,11 @@ public static class AnimeResumeResolver {
         return true;
     }
 
-    private static List<TvGroup>? TvGroups(IReadOnlyList<AnimeWatchedSeason> seasons) {
+    static List<TvGroup>? TvGroups(IReadOnlyList<AnimeWatchedSeason> seasons) {
         var rows = seasons.Where(s => s.Format is null || TvFormats.Contains(s.Format)).ToList();
         if (rows.Count == 0) return [];
         if (rows.Any(r => r.Format is null || r.StartDate is null)) return null;
-        var groups = new List<TvGroup>();
+        List<TvGroup> groups = [];
         foreach (var row in rows.OrderBy(r => r.StartDate)) {
             var current = groups.Count > 0 ? groups[^1] : null;
             if (current is not null && ContinuesSplitCour(current.Last, row)) {
@@ -105,18 +105,18 @@ public static class AnimeResumeResolver {
         return groups;
     }
 
-    private static bool ContinuesSplitCour(AnimeWatchedSeason previous, AnimeWatchedSeason next) =>
+    static bool ContinuesSplitCour(AnimeWatchedSeason previous, AnimeWatchedSeason next) =>
         previous.EndDate is { } end && next.StartDate <= end.AddDays(SplitCourGapDays);
-    private static bool IsFinished(AnimeWatchedSeason row) =>
+    static bool IsFinished(AnimeWatchedSeason row) =>
         row.Status == AnimeWatchStatus.Completed
         || (row.Status == AnimeWatchStatus.Watching && row.Episodes > 0 && row.Progress >= row.Episodes);
-    private static int FinishedPrefixLength(List<TvGroup> groups) {
+    static int FinishedPrefixLength(List<TvGroup> groups) {
         var k = 0;
         while (k < groups.Count && groups[k].Finished) k++;
         return k;
     }
 
-    private static bool HasOverlap(List<AnimeSpan> seasonSpans) {
+    static bool HasOverlap(List<AnimeSpan> seasonSpans) {
         for (var i = 1; i < seasonSpans.Count; i++) {
             var previous = seasonSpans[i - 1];
             if (previous.To is null || seasonSpans[i].From < previous.To) return true;
@@ -124,7 +124,7 @@ public static class AnimeResumeResolver {
         return false;
     }
 
-    private static Frontier? CaughtUpFrontier(List<AnimeSpan> seasonSpans) {
+    static Frontier? CaughtUpFrontier(List<AnimeSpan> seasonSpans) {
         AnimeSpan? furthest = null;
         foreach (var span in seasonSpans) {
             if (span.OpenEnded || span.To is null) return null;
@@ -133,7 +133,7 @@ public static class AnimeResumeResolver {
         return furthest is null ? null : new Frontier(furthest.To!.Value, furthest.Label);
     }
 
-    private static Frontier ExtendWithFilms(
+    static Frontier ExtendWithFilms(
         Frontier frontier, IReadOnlyList<AnimeSpan> spans, IReadOnlyList<AnimeWatchedSeason> seasons,
         AnimeWatchedSeason lastFinished, AnimeWatchedSeason? nextTv, decimal? nextSeasonFrom) {
         if (lastFinished.StartDate is not { } after) return frontier;
@@ -150,18 +150,18 @@ public static class AnimeResumeResolver {
         return new Frontier(film.To.Value, film.Label);
     }
 
-    private static bool IsFilmInWindow(AnimeWatchedSeason row, DateOnly after, DateOnly? before) =>
+    static bool IsFilmInWindow(AnimeWatchedSeason row, DateOnly after, DateOnly? before) =>
         row.Format is not null && FilmFormats.Contains(row.Format) && row.StartDate is { } start && start > after
         && (before is null || start < before);
-    private static List<string> ServicesOf(List<AnimeWatchedSeason> rows) {
-        var services = new List<string>();
+    static List<string> ServicesOf(List<AnimeWatchedSeason> rows) {
+        List<string> services = [];
         foreach (var row in rows)
             foreach (var service in row.Services)
                 if (!services.Contains(service)) services.Add(service);
         return services;
     }
 
-    private static double? AverageScore(List<AnimeWatchedSeason> rows) {
+    static double? AverageScore(List<AnimeWatchedSeason> rows) {
         var scores = rows.Where(r => r.Score is not null).Select(r => (double)r.Score!.Value).ToList();
         return scores.Count == 0 ? null : scores.Average();
     }

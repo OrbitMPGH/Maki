@@ -1,4 +1,6 @@
-import '../../styles/settings-modals.css'
+import { onVal } from '@/lib/events'
+import { Muted, Hint, DefBtn } from '@/components/ui/Text'
+import '@/styles/settings-modals.css'
 import { createContext, useCallback, useContext, useEffect, useState, type FormEvent } from 'react'
 import { Badge, Button, Group, Popover, SegmentedControl, Skeleton, Stack, Switch, Text, TextInput, UnstyledButton } from '@mantine/core'
 import { useMediaQuery } from '@mantine/hooks'
@@ -7,15 +9,15 @@ import { msg, plural } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
 import {
   IconArrowsMerge, IconBrandDiscord, IconChevronRight, IconEye, IconEyeOff, IconMegaphone, IconPencil, IconPhoto, IconUsers,
-} from '../../lib/icons'
-import { okToast, errToast } from '../../lib/toast'
-import { useLabel } from '../../i18n-context'
-import { formatNumber } from '../../format'
+} from '@/lib/icons'
+import { okToast, errToast } from '@/lib/toast'
+import { useLabel } from '@/i18n-context'
+import { formatNumber } from '@/format'
 import {
   creditNoticeImageUrl, useApplyCreditGroups, useCreditGroupDetail, useCreditGroups, useNameCreditNotices, useUpdateCreditNotice,
   type ApplyCreditGroupsResult, type CreditGroup, type CreditGroupSeries, type CreditNameSource, type CreditNotice,
   type CreditNoticeOverride,
-} from '../../api/creditGroups'
+} from '@/api/creditGroups'
 import { DrillBack } from '../ui/DrillPanel'
 import { EmptyState } from '../ui/EmptyState'
 import { ListError, listState } from '../ui/ListState'
@@ -120,7 +122,7 @@ export function CreditGroupsModal({ opened, onClose }: { opened: boolean; onClos
           }
         >
           {showDetail && current && applyState(current) !== 'never' && (
-            <Button leftSection={<IconUsers size={16} />} disabled={applyState(current) !== 'ready'} onClick={() => setApplying(current)}>
+            <Button leftSection={<IconUsers />} disabled={applyState(current) !== 'ready'} onClick={() => setApplying(current)}>
               <Plural
                 value={currentMissing}
                 _0="Give to chapters"
@@ -172,7 +174,7 @@ function GroupList({ groups, current, onSelect }:  { groups: CreditGroup[]; curr
             >
               <span className="credit-group-row-text">
                 <span className="credit-group-row-line">
-                  {group.kind === 'site' && <IconMegaphone size={16} className="credit-group-row-icon" aria-hidden />}
+                  {group.kind === 'site' && <IconMegaphone className="credit-group-row-icon" aria-hidden />}
                   <Text component="span" size="sm" fw={600} truncate c={group.name || group.kind === 'site' ? undefined : 'var(--ink-3)'}>{titleOf(group)}</Text>
                   <NameSourcePill source={group.nameSource} />
                 </span>
@@ -191,7 +193,7 @@ function GroupList({ groups, current, onSelect }:  { groups: CreditGroup[]; curr
                   />
                 </Text>
               </span>
-              <IconChevronRight size={16} className="credit-group-row-chevron" aria-hidden />
+              <IconChevronRight className="credit-group-row-chevron" aria-hidden />
             </UnstyledButton>
           )
         })}
@@ -219,7 +221,7 @@ function GroupDetail({ group, groups }: { group: CreditGroup; groups: CreditGrou
           <Text fw={600} size="lg" className="credit-group-title"> {groupTitle} </Text>
           <NameSourcePill source={group.nameSource} />
         </Group>
-        <Text size="xs" c="var(--ink-3)">
+        <Hint>
           <MetaList
             inline
             items={[
@@ -227,13 +229,13 @@ function GroupDetail({ group, groups }: { group: CreditGroup; groups: CreditGrou
               plural(chapters, { one: '# chapter', other: '# chapters' }),
             ]}
           />
-        </Text>
+        </Hint>
         {group.kind === 'site' ? (
           <ModalNote tone="neutral"><Trans>Ads an aggregator site pastes into chapters. They never name a group, so they never give one to chapters.</Trans></ModalNote>
         ) : group.key === 'unnamed' ? (<ModalNote tone="neutral"><Trans>Maki could not read a group name off these. Name each notice below, or mark it as a site ad.</Trans></ModalNote>) : (
           <>
             {group.nameSource !== 'none' && (<Text size="sm" c="var(--ink-2)"> {renderLabel(NAME_SOURCES[group.nameSource].hint)} </Text>)}
-            {alsoReadAs && (<Text size="xs" c="var(--ink-3)" className="credit-group-variants"><Trans>Also read as {alsoReadAs}</Trans></Text>)}
+            {alsoReadAs && (<Hint className="credit-group-variants"><Trans>Also read as {alsoReadAs}</Trans></Hint>)}
             <GroupNameForm key={group.name ?? ''} group={group} />
             <MergeGroup group={group} groups={groups} />
           </>
@@ -251,7 +253,7 @@ function GroupDetail({ group, groups }: { group: CreditGroup; groups: CreditGrou
           </section>
           <section aria-label={t`Where it appears`}>
             <Text size="sm" fw={500} mb="xs"><Trans>Where it appears</Trans></Text>
-            {data.series.length === 0 ? (<Text size="sm" c="var(--ink-3)"><Trans>No chapter in the library carries these any more.</Trans></Text>) : (<Stack gap="md"> {data.series.map((series) => (<SeriesChapters key={series.seriesId} series={series} />))} </Stack>)}
+            {data.series.length === 0 ? (<Muted><Trans>No chapter in the library carries these any more.</Trans></Muted>) : (<Stack gap="md"> {data.series.map((series) => (<SeriesChapters key={series.seriesId} series={series} />))} </Stack>)}
           </section>
         </>
       )}
@@ -276,7 +278,7 @@ function GroupNameForm({ group }: { group: CreditGroup }) {
   }
   return (
     <Group component="form" onSubmit={submit} gap="xs" align="flex-end" wrap="wrap" className="credit-group-name-form">
-      <TextInput label={t`Group name`} value={draft} maxLength={100} onChange={(e) => setDraft(e.currentTarget.value)} style={{ flex: '1 1 14rem' }} />
+      <TextInput label={t`Group name`} value={draft} maxLength={100} onChange={onVal(setDraft)} style={{ flex: '1 1 14rem' }} />
       {(changed || !confirmed || group.unconfirmed > 0) && (
         <Button type="submit" variant={changed ? 'filled' : 'default'} disabled={!typed} loading={name.isPending}>
           {changed ? <Trans>Save name</Trans> : <Trans>Confirm name</Trans>}
@@ -331,7 +333,7 @@ function MergeGroup({ group, groups }: { group: CreditGroup; groups: CreditGroup
   return (
     <Popover opened={opened} onChange={toggle} position="bottom-start" width={320} withinPortal trapFocus>
       <Popover.Target>
-        <Button size="compact-xs" variant="subtle" className="credit-group-merge" leftSection={<IconArrowsMerge size={16} />} onClick={() => toggle(!opened)}>
+        <Button size="compact-xs" variant="subtle" className="credit-group-merge" leftSection={<IconArrowsMerge />} onClick={() => toggle(!opened)}>
           <Trans>Merge into another group</Trans>
         </Button>
       </Popover.Target>
@@ -339,24 +341,24 @@ function MergeGroup({ group, groups }: { group: CreditGroup; groups: CreditGroup
         <Stack gap="xs">
           <Text size="sm" fw={500} id="credit-merge-title"><Trans>Merge {from} into</Trans></Text>
           {targets.length > MERGE_FILTER_FROM && (
-            <TextInput size="xs" aria-label={t`Find a group`} placeholder={t`Find a group`} value={query} data-autofocus onChange={(e) => setQuery(e.currentTarget.value)} />
+            <TextInput size="xs" aria-label={t`Find a group`} placeholder={t`Find a group`} value={query} data-autofocus onChange={onVal(setQuery)} />
           )}
           <div className="credit-merge-list" role="group" aria-labelledby="credit-merge-title">
-            {shown.length === 0 && (<Text size="xs" c="var(--ink-3)"><Trans>No group by that name.</Trans></Text>)}
+            {shown.length === 0 && (<Hint><Trans>No group by that name.</Trans></Hint>)}
             {shown.map((g) => (
               <Button
                 key={g.key} size="xs" fullWidth justify="space-between" variant={g.key === targetKey ? 'light' : 'default'} aria-pressed={g.key === targetKey}
-                onClick={() => setTargetKey(g.key)} rightSection={ <Text size="xs" c="var(--ink-3)" span><Plural value={g.chapters} one="# chapter" other="# chapters" /></Text>}
+                onClick={() => setTargetKey(g.key)} rightSection={ <Hint span><Plural value={g.chapters} one="# chapter" other="# chapters" /></Hint>}
               >
                 {g.name}
               </Button>
             ))}
           </div>
-          <Text size="xs" c="var(--ink-3)">
+          <Hint>
             <Trans>
               The notices of both groups take that name, set by you. Chapters that already carry a group keep it.
             </Trans>
-          </Text>
+          </Hint>
           <Group justify="flex-end">
             <Button size="xs" disabled={!target} loading={name.isPending} onClick={merge}>{target ? <Trans>Merge into {into}</Trans> : <Trans>Merge</Trans>}</Button>
           </Group>
@@ -376,7 +378,7 @@ function NoticeImage({ notice }: { notice: CreditNotice }) {
     return (
       <div className="credit-notice-image" data-empty>
         <IconPhoto size={20} aria-hidden />
-        <Text size="xs" c="var(--ink-3)"><Trans>No chapter that carries it can be read right now.</Trans></Text>
+        <Hint><Trans>No chapter that carries it can be read right now.</Trans></Hint>
       </div>
     )
   }
@@ -435,7 +437,7 @@ function NoticeCard({ notice, knownNames, readsLike }:  { notice: CreditNotice; 
           </Text>
         </Group>
         {excerpt && (<Text size="xs" className="credit-notice-excerpt" lineClamp={3} title={excerpt}> {excerpt} </Text>)}
-        {invite && (<Text size="xs" c="var(--ink-3)" className="credit-notice-invite"><IconBrandDiscord size={16} aria-hidden /> discord.gg/{invite}</Text>)}
+        {invite && (<Hint className="credit-notice-invite"><IconBrandDiscord aria-hidden /> discord.gg/{invite}</Hint>)}
         <NoticeName notice={notice} knownNames={knownNames} readsLike={readsLike} onSave={(groupName) => change({ groupName })} busy={update.isPending} />
         <div className="credit-notice-controls">
           <div>
@@ -448,7 +450,7 @@ function NoticeCard({ notice, knownNames, readsLike }:  { notice: CreditNotice; 
           </div>
           <Switch size="sm" label={t`Site ad`} checked={site} onChange={(e) => change({ kind: e.currentTarget.checked ? 'Site' : 'Unknown' })} />
         </div>
-        <Text size="xs" c="var(--ink-3)"><Trans>A change reaches readers once Maki has searched its chapters again in the background.</Trans></Text>
+        <Hint><Trans>A change reaches readers once Maki has searched its chapters again in the background.</Trans></Hint>
       </div>
     </article>
   )
@@ -476,7 +478,7 @@ function NoticeName({ notice, knownNames, readsLike, onSave, busy }:  { notice: 
       {likeGroup && (<Button size="compact-xs" variant="light" onClick={() => onSave(likeGroup)} loading={busy}><Trans>Confirm</Trans></Button>)}
       <Popover opened={opened} onChange={setOpened} position="bottom-start" withinPortal trapFocus>
         <Popover.Target>
-          <Button size="compact-xs" variant="subtle" leftSection={<IconPencil size={16} />} onClick={open}>
+          <Button size="compact-xs" variant="subtle" leftSection={<IconPencil />} onClick={open}>
             {groupName || suggested || likeGroup ? <Trans>Change group</Trans> : <Trans>Name group</Trans>}
           </Button>
         </Popover.Target>
@@ -488,10 +490,10 @@ function NoticeName({ notice, knownNames, readsLike, onSave, busy }:  { notice: 
             }}
           >
             <Stack gap="xs">
-              <TextInput label={t`Group name for this notice`} value={draft} maxLength={100} data-autofocus onChange={(e) => setDraft(e.currentTarget.value)} />
+              <TextInput label={t`Group name for this notice`} value={draft} maxLength={100} data-autofocus onChange={onVal(setDraft)} />
               {picks.length > 0 && (
                 <Group gap={4} wrap="wrap" aria-label={t`Other groups`} role="group">
-                  {picks.map((name) => (<Button key={name} size="compact-xs" variant="default" onClick={() => setDraft(name)}> {name} </Button>))}
+                  {picks.map((name) => (<DefBtn key={name} size="compact-xs" onClick={() => setDraft(name)}> {name} </DefBtn>))}
                 </Group>
               )}
               <Group gap="xs" justify="space-between">
@@ -516,7 +518,7 @@ function SeriesChapters({ series }: { series: CreditGroupSeries }) {
     <div className="credit-series">
       <div className="credit-series-head">
         <Text size="sm" fw={600} className="credit-series-title"> {series.title} </Text>
-        <Text size="xs" c="var(--ink-3)">
+        <Hint>
           <MetaList
             inline
             items={[
@@ -524,7 +526,7 @@ function SeriesChapters({ series }: { series: CreditGroupSeries }) {
               missing > 0 && (<span key="missing" className="credit-group-missing">{plural(missing, { one: '# without a group', other: '# without a group' })}</span>),
             ]}
           />
-        </Text>
+        </Hint>
       </div>
       <div className="modal-list">
         {shown.map((chapter) => (
@@ -581,7 +583,7 @@ function ApplyDialog({ group, title, onClose }: { group: CreditGroup | null; tit
         <Stack gap="sm">
           <Text size="sm"><Trans>Where your file naming format uses the group, Maki renames these files on disk.</Trans></Text>
           <ModalFooter>
-            <Button variant="default" onClick={close}><Trans>Cancel</Trans></Button>
+            <DefBtn onClick={close}><Trans>Cancel</Trans></DefBtn>
             <Button loading={apply.isPending} onClick={() => group && apply.mutate(group.noticeIds, { onSuccess: setResult, onError: (error) => errToast(error.message) }) }>
               <Plural value={count} one="Give to # chapter" other="Give to # chapters" />
             </Button>

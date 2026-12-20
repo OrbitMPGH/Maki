@@ -1,7 +1,7 @@
 import { useEffect, useReducer, useState } from 'react'
-import { okToast } from '../../lib/toast'
+import { okToast } from '@/lib/toast'
 import { t as now } from '@lingui/core/macro'
-import { useIndexerSettings, useSaveIndexerSettings, useTestIndexerSettings, type IndexerBackend } from '../../api/hooks'
+import { useIndexerSettings, useSaveIndexerSettings, useTestIndexerSettings, type IndexerBackend } from '@/api/hooks'
 
 export const INDEXER_BACKENDS: { value: IndexerBackend; label: string; placeholder: string }[] = [
   { value: 'prowlarr', label: 'Prowlarr', placeholder: 'http://localhost:9696' }, { value: 'jackett', label: 'Jackett', placeholder: 'http://localhost:9117' },

@@ -1,8 +1,9 @@
+import { Muted } from '@/components/ui/Text'
 import type { ReactNode } from 'react'
-import { Stack, Text } from '@mantine/core'
+import { Stack } from '@mantine/core'
 import { Plural, Trans } from '@lingui/react/macro'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
-import { useRecycleBinDays } from '../../api/recycleBin'
+import { useRecycleBinDays } from '@/api/recycleBin'
 import { PermanentDeleteFallback } from '../PermanentDeleteFallback'
 
 export function RemoveArchivedFilesDialog({ opened, onClose, title, onConfirm, onConfirmPermanent, loading }:  { opened: boolean; onClose: () => void; title: ReactNode; onConfirm: () => void; onConfirmPermanent?: () => void; loading?: boolean }) {
@@ -10,19 +11,19 @@ export function RemoveArchivedFilesDialog({ opened, onClose, title, onConfirm, o
   return (
     <ConfirmDialog opened={opened} onClose={onClose} title={title} confirmLabel={<Trans>Remove files</Trans>} onConfirm={onConfirm} loading={loading}>
       <Stack gap="md">
-        <Text size="sm" c="var(--ink-3)">
+        <Muted>
           <Trans context="series">
             The series stays in Archived with its chapters, reading history and rating. Restoring it later
             can download the chapters again.
           </Trans>
-        </Text>
-        <Text size="sm" c="var(--ink-3)">
+        </Muted>
+        <Muted>
           <Plural
             value={binDays}
             one="The files go to the recycle bin for # day and can be restored from Settings until then."
             other="The files go to the recycle bin for # days and can be restored from Settings until then."
           />
-        </Text>
+        </Muted>
         {onConfirmPermanent && <PermanentDeleteFallback loading={loading} onConfirm={onConfirmPermanent} />}
       </Stack>
     </ConfirmDialog>

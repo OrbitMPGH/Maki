@@ -1,6 +1,6 @@
 import { Text, type MantineSpacing } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { useConnectionTest, type ConnectionTestKey, type ConnectionTestStatus } from '../api/hooks'
+import { useConnectionTest, type ConnectionTestKey, type ConnectionTestStatus } from '@/api/hooks'
 import { MetaList } from './ui/MetaList'
 import { StatusDot } from './ui/StatusDot'
 import { TimeAgo } from './ui/TimeAgo'

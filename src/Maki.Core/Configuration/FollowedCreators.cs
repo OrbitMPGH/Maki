@@ -9,7 +9,7 @@ public record FollowedCreatorsSpec(IReadOnlyList<CatalogueCredit>? Creators = nu
     public bool IsEmpty => (Creators?.Count ?? 0) == 0;
     public FollowedCreatorsSpec Normalize() => new(CatalogueCredits.Normalize(Creators));
     public static FollowedCreatorsSpec Parse(string? json) {
-        if (string.IsNullOrWhiteSpace(json)) return Empty;
+        if (Blank(json)) return Empty;
         try { return (JsonSerializer.Deserialize<FollowedCreatorsSpec>(json, Json) ?? Empty).Normalize(); } catch (JsonException) { return Empty; }
     }
 

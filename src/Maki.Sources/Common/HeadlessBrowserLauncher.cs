@@ -3,25 +3,25 @@ using Maki.Core.Io;
 namespace Maki.Sources.Common;
 
 public sealed class HeadlessBrowserLauncher : IAsyncDisposable {
-    private const int LaunchTimeoutMs = 60_000;
-    private const int MaxAcquireRetries = 3;
-    private static readonly TimeSpan DefaultCloseTimeout = TimeSpan.FromSeconds(15);
-    private readonly BrowserInstaller? _installer;
-    private readonly Func<LaunchOptions, Task<IBrowser>> _launch;
-    private readonly Action _dropBinaryCache;
-    private readonly TimeSpan _closeTimeout;
-    private readonly TimeProvider _timeProvider;
-    private readonly ConcurrentDictionary<IIdleBrowser, byte> _owners = new(ReferenceEqualityComparer.Instance);
-    private readonly Lock _poolLock = new();
-    private readonly HashSet<IBrowser> _open = new(ReferenceEqualityComparer.Instance);
-    private readonly Dictionary<IBrowser, Task> _closingBrowsers = new(ReferenceEqualityComparer.Instance);
-    private readonly HashSet<Task> _dedicatedLaunches = new(ReferenceEqualityComparer.Instance);
-    private readonly Dictionary<string, PoolSlot> _pool = new(StringComparer.Ordinal);
-    private readonly CancellationTokenSource _shutdownCts = new();
-    private int _running;
-    private bool _disposed;
-    private Task? _disposeTask;
-    public static readonly TimeSpan DefaultReleaseOthersIdleFor = TimeSpan.FromSeconds(20);
+    const int LaunchTimeoutMs = 60_000;
+    const int MaxAcquireRetries = 3;
+    static readonly TimeSpan DefaultCloseTimeout = Secs(15);
+    readonly BrowserInstaller? _installer;
+    readonly Func<LaunchOptions, Task<IBrowser>> _launch;
+    readonly Action _dropBinaryCache;
+    readonly TimeSpan _closeTimeout;
+    readonly TimeProvider _timeProvider;
+    readonly ConcurrentDictionary<IIdleBrowser, byte> _owners = new(ReferenceEqualityComparer.Instance);
+    readonly Lock _poolLock = new();
+    readonly HashSet<IBrowser> _open = new(ReferenceEqualityComparer.Instance);
+    readonly Dictionary<IBrowser, Task> _closingBrowsers = new(ReferenceEqualityComparer.Instance);
+    readonly HashSet<Task> _dedicatedLaunches = new(ReferenceEqualityComparer.Instance);
+    readonly Dictionary<string, PoolSlot> _pool = new(Ord);
+    readonly CancellationTokenSource _shutdownCts = new();
+    int _running;
+    bool _disposed;
+    Task? _disposeTask;
+    public static readonly TimeSpan DefaultReleaseOthersIdleFor = Secs(20);
     public TimeSpan? ReleaseOthersIdleFor { get; init; } = DefaultReleaseOthersIdleFor;
     public TimeSpan IdleTimeout { get; init; } = TimeSpan.Zero;
     public HeadlessBrowserLauncher(BrowserInstaller? installer = null)
@@ -38,9 +38,9 @@ public sealed class HeadlessBrowserLauncher : IAsyncDisposable {
 
     public int Running => Volatile.Read(ref _running);
     public sealed class BrowserLease : IAsyncDisposable {
-        private readonly HeadlessBrowserLauncher _launcher;
-        private readonly PoolSlot _slot;
-        private int _released;
+        readonly HeadlessBrowserLauncher _launcher;
+        readonly PoolSlot _slot;
+        int _released;
         internal BrowserLease(HeadlessBrowserLauncher launcher, PoolSlot slot, IBrowser browser) {
             _launcher = launcher;
             _slot = slot;
@@ -149,7 +149,7 @@ public sealed class HeadlessBrowserLauncher : IAsyncDisposable {
         }
     }
 
-    private async Task DisposeCoreAsync() {
+    async Task DisposeCoreAsync() {
         List<Task> inFlight = [];
         List<(IBrowser Browser, EventHandler? Handler)> pooledBrowsers = [];
         lock (_poolLock) {
@@ -182,19 +182,19 @@ public sealed class HeadlessBrowserLauncher : IAsyncDisposable {
 
     internal static (string Key, string[] NormalizedArgs) NormalizeLaunchSignature(string executable, IEnumerable<string>? extraArgs) {
         if (extraArgs is null) return (executable, []);
-        var args = extraArgs.Where(a => !string.IsNullOrWhiteSpace(a)).Select(a => a.Trim()).ToList();
+        var args = extraArgs.Where(a => !Blank(a)).Select(a => a.Trim()).ToList();
         if (args.Count == 0) return (executable, []);
-        if (args.Count > 1 && HasDistinctFlagNames(args)) args.Sort(StringComparer.Ordinal);
+        if (args.Count > 1 && HasDistinctFlagNames(args)) args.Sort(Ord);
         var normalized = args.ToArray();
         return (string.Join('\0', [executable, .. normalized]), normalized);
     }
 
-    private static bool HasDistinctFlagNames(List<string> args) {
-        var seen = new HashSet<string>(StringComparer.Ordinal);
+    static bool HasDistinctFlagNames(List<string> args) {
+        var seen = new HashSet<string>(Ord);
         return args.All(arg => seen.Add(arg.IndexOf('=') is >= 0 and var eq ? arg[..eq] : arg));
     }
 
-    private async Task<string> ResolveExecutableAsync(CancellationToken ct) {
+    async Task<string> ResolveExecutableAsync(CancellationToken ct) {
         if (_installer is not null) await _installer.EnsureInstalledAsync(ct);
         var executable = _installer?.Executable ?? BrowserInstaller.ExecutablePath();
         return executable is not null && File.Exists(executable)
@@ -202,8 +202,8 @@ public sealed class HeadlessBrowserLauncher : IAsyncDisposable {
             : throw new BrowserUnavailableException("The headless browser is not installed.");
     }
 
-    private async Task<IBrowser> LaunchInternalAsync(string executable, string[] extraArgs, CancellationToken ct, IIdleBrowser? owner) {
-        // Counted before closing other owners' browsers so _running cannot drop to zero mid-launch.
+    async Task<IBrowser> LaunchInternalAsync(string executable, string[] extraArgs, CancellationToken ct, IIdleBrowser? owner) {
+
         Interlocked.Increment(ref _running);
         IBrowser browser;
         try {
@@ -219,7 +219,7 @@ public sealed class HeadlessBrowserLauncher : IAsyncDisposable {
                 Args = [.. BrowserSupport.ChromiumArgs, .. extraArgs.Select(BrowserSupport.QuoteArgument)],
                 DefaultViewport = null,
                 WaitForInitialPage = false,
-                // Pipe ties Chromium lifetime to Maki (port transport outlived hard kills on Windows).
+
                 Pipe = true,
                 Timeout = LaunchTimeoutMs,
             };
@@ -239,7 +239,7 @@ public sealed class HeadlessBrowserLauncher : IAsyncDisposable {
         return browser;
     }
 
-    private async Task CloseCoreAsync(IBrowser browser, TaskCompletionSource completion) {
+    async Task CloseCoreAsync(IBrowser browser, TaskCompletionSource completion) {
         try {
             try { await browser.CloseAsync().WaitAsync(_closeTimeout); } catch (Exception ex) when (ex is not OperationCanceledException) { } finally {
                 try { if (browser.Process is { HasExited: false } process) process.Kill(entireProcessTree: true); } catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { }
@@ -252,7 +252,7 @@ public sealed class HeadlessBrowserLauncher : IAsyncDisposable {
         }
     }
 
-    private async Task CompletePooledLaunchAsync(PoolSlot slot, TaskCompletionSource<IBrowser> launchTcs, string executable, string[] normalizedArgs, IIdleBrowser? owner) {
+    async Task CompletePooledLaunchAsync(PoolSlot slot, TaskCompletionSource<IBrowser> launchTcs, string executable, string[] normalizedArgs, IIdleBrowser? owner) {
         IBrowser? browser = null;
         EventHandler? onDisconnected = null;
         try {
@@ -298,7 +298,7 @@ public sealed class HeadlessBrowserLauncher : IAsyncDisposable {
         }
     }
 
-    private async Task<BrowserLease?> WaitForSlotLaunchAsync(PoolSlot slot, Task<IBrowser> waitTask, CancellationToken ct) {
+    async Task<BrowserLease?> WaitForSlotLaunchAsync(PoolSlot slot, Task<IBrowser> waitTask, CancellationToken ct) {
         try { await waitTask.WaitAsync(ct); } catch (OperationCanceledException) when (ct.IsCancellationRequested) {
             IBrowser? browserToClose = null;
             EventHandler? handlerToDetach = null;
@@ -338,7 +338,7 @@ public sealed class HeadlessBrowserLauncher : IAsyncDisposable {
         return null;
     }
 
-    private async Task ReleaseLeaseAsync(PoolSlot slot, IBrowser browser, bool faulted) {
+    async Task ReleaseLeaseAsync(PoolSlot slot, IBrowser browser, bool faulted) {
         IBrowser? browserToClose = null;
         EventHandler? handlerToDetach = null;
         var siblingsHoldRetired = false;
@@ -364,7 +364,7 @@ public sealed class HeadlessBrowserLauncher : IAsyncDisposable {
         foreach (var owner in _owners.Keys) try { await owner.ReleaseIfEvictedAsync(); } catch (Exception) { }
     }
 
-    private void HandleBrowserDisconnected(PoolSlot slot, IBrowser browser) {
+    void HandleBrowserDisconnected(PoolSlot slot, IBrowser browser) {
         IBrowser? browserToClose = null;
         EventHandler? handlerToDetach = null;
         lock (_poolLock)
@@ -377,7 +377,7 @@ public sealed class HeadlessBrowserLauncher : IAsyncDisposable {
         if (browserToClose is not null) _ = CloseDetachedSafeAsync(browserToClose, handlerToDetach);
     }
 
-    private (IBrowser? Browser, EventHandler? Handler) HandleUnreferencedLocked(PoolSlot slot) {
+    (IBrowser? Browser, EventHandler? Handler) HandleUnreferencedLocked(PoolSlot slot) {
         if (slot.Closing || slot.Browser is null) return (null, null);
         if (_disposed || slot.Evicted || IdleTimeout <= TimeSpan.Zero || !IsConnected(slot.Browser))
             return DetachForCloseLocked(slot);
@@ -385,11 +385,11 @@ public sealed class HeadlessBrowserLauncher : IAsyncDisposable {
         return (null, null);
     }
 
-    private void RemoveFromPoolLocked(PoolSlot slot) {
+    void RemoveFromPoolLocked(PoolSlot slot) {
         if (_pool.TryGetValue(slot.Key, out var current) && ReferenceEquals(current, slot)) _pool.Remove(slot.Key);
     }
 
-    private (IBrowser Browser, EventHandler? Handler) DetachForCloseLocked(PoolSlot slot, IBrowser? fallback = null) {
+    (IBrowser Browser, EventHandler? Handler) DetachForCloseLocked(PoolSlot slot, IBrowser? fallback = null) {
         RemoveFromPoolLocked(slot);
         slot.Evicted = true;
         slot.Closing = true;
@@ -401,13 +401,13 @@ public sealed class HeadlessBrowserLauncher : IAsyncDisposable {
         return (browser, handler);
     }
 
-    private static void ClearLaunchLocked(PoolSlot slot) {
+    static void ClearLaunchLocked(PoolSlot slot) {
         slot.LaunchTask = null;
         slot.LaunchCts?.Dispose();
         slot.LaunchCts = null;
     }
 
-    private void ArmIdleTimerLocked(PoolSlot slot) {
+    void ArmIdleTimerLocked(PoolSlot slot) {
         var generation = ++slot.IdleGeneration;
         slot.IdleTimer?.Dispose();
         slot.IdleTimer = _timeProvider.CreateTimer(
@@ -420,13 +420,13 @@ public sealed class HeadlessBrowserLauncher : IAsyncDisposable {
             Timeout.InfiniteTimeSpan);
     }
 
-    private static void CancelIdleTimerLocked(PoolSlot slot) {
+    static void CancelIdleTimerLocked(PoolSlot slot) {
         slot.IdleGeneration++;
         slot.IdleTimer?.Dispose();
         slot.IdleTimer = null;
     }
 
-    private async Task TryCloseIdleSlotSafeAsync(PoolSlot slot, int generation) {
+    async Task TryCloseIdleSlotSafeAsync(PoolSlot slot, int generation) {
         IBrowser? browserToClose;
         EventHandler? handlerToDetach;
         lock (_poolLock) {
@@ -437,28 +437,28 @@ public sealed class HeadlessBrowserLauncher : IAsyncDisposable {
         await CloseDetachedSafeAsync(browserToClose, handlerToDetach);
     }
 
-    private async Task CloseDetachedSafeAsync(IBrowser browser, EventHandler? handler) {
+    async Task CloseDetachedSafeAsync(IBrowser browser, EventHandler? handler) {
         try { await CloseDetachedAsync(browser, handler); } catch (Exception) { }
     }
 
-    private Task CloseDetachedAsync(IBrowser browser, EventHandler? handler) {
+    Task CloseDetachedAsync(IBrowser browser, EventHandler? handler) {
         if (handler is not null) try { browser.Disconnected -= handler; } catch (Exception) { }
         return CloseAsync(browser);
     }
 
-    private bool IsSlotEvicted(PoolSlot slot) {
+    bool IsSlotEvicted(PoolSlot slot) {
         lock (_poolLock) return slot.Evicted || slot.Closing;
     }
 
-    private static bool IsConnected(IBrowser browser) {
+    static bool IsConnected(IBrowser browser) {
         try { return browser.IsConnected; } catch (ObjectDisposedException) { return false; }
     }
 
-    private void ThrowIfDisposed() {
+    void ThrowIfDisposed() {
         lock (_poolLock) ObjectDisposedException.ThrowIf(_disposed, this);
     }
 
-    private async Task ReleaseOthersAsync(IIdleBrowser owner) {
+    async Task ReleaseOthersAsync(IIdleBrowser owner) {
         if (ReleaseOthersIdleFor is not { } idleFor) return;
         foreach (var other in _owners.Keys) {
             if (ReferenceEquals(other, owner) || !other.IsRunning) continue;
@@ -466,18 +466,17 @@ public sealed class HeadlessBrowserLauncher : IAsyncDisposable {
         }
     }
 
-    private void Release() {
+    void Release() {
         if (Interlocked.Decrement(ref _running) == 0) _dropBinaryCache();
     }
 
-    // Chromium uses PartitionAlloc; inheriting Maki's LD_PRELOAD jemalloc conflicts with it.
     internal static void StripAllocatorEnvironment(IDictionary<string, string> env, IEnumerable<KeyValuePair<string, string>>? currentEnvironment = null) {
         string? ldPreload = null;
         var hasMallocConf = false;
         foreach (var (key, value) in currentEnvironment ?? ReadCurrentEnvironment())
-            if (key.Equals("LD_PRELOAD", StringComparison.Ordinal)) ldPreload = value;
-            else if (key.Equals("MALLOC_CONF", StringComparison.Ordinal) && !string.IsNullOrEmpty(value)) hasMallocConf = true;
-        if (string.IsNullOrWhiteSpace(ldPreload)) return;
+            if (key.Equals("LD_PRELOAD", Ordinal)) ldPreload = value;
+            else if (key.Equals("MALLOC_CONF", Ordinal) && !Empty(value)) hasMallocConf = true;
+        if (Blank(ldPreload)) return;
         var tokens = NativeHeap.PreloadEntries(ldPreload);
         var remaining = new List<string>(tokens.Length);
         var stripped = false;
@@ -485,17 +484,17 @@ public sealed class HeadlessBrowserLauncher : IAsyncDisposable {
             if (NativeHeap.IsJemallocLibrary(token)) stripped = true;
             else remaining.Add(token);
         if (!stripped) return;
-        // Setting empty string overrides inherited env vars in PuppeteerSharp's merged ProcessStartInfo.Environment.
+
         env["LD_PRELOAD"] = string.Join(':', remaining);
-        if (hasMallocConf) env["MALLOC_CONF"] = string.Empty;
+        if (hasMallocConf) env["MALLOC_CONF"] = "";
     }
 
-    private static IEnumerable<KeyValuePair<string, string>> ReadCurrentEnvironment() {
+    static IEnumerable<KeyValuePair<string, string>> ReadCurrentEnvironment() {
         foreach (System.Collections.DictionaryEntry entry in Environment.GetEnvironmentVariables())
             if (entry.Key is string key && entry.Value is string value) yield return new KeyValuePair<string, string>(key, value);
     }
 
-    private static void DropBinaryCache() {
+    static void DropBinaryCache() {
         if (!OperatingSystem.IsLinux() || BrowserInstaller.BrowserDirectory() is not { } root || !Directory.Exists(root)) return;
         try {
             foreach (var file in new DirectoryInfo(root).EnumerateFiles("*", SearchOption.AllDirectories))
@@ -503,7 +502,7 @@ public sealed class HeadlessBrowserLauncher : IAsyncDisposable {
         } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
-    internal sealed class PoolSlot {
+    internal class PoolSlot {
         public required string Key { get; init; }
         public IBrowser? Browser { get; set; }
         public Task<IBrowser>? LaunchTask { get; set; }

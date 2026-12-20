@@ -1,11 +1,15 @@
-using Maki.Api.Hubs; using Maki.Core.Download; using Maki.Core.Inbox; using Maki.Core.Indexers; using Maki.Core.Notifications; using Microsoft.AspNetCore.SignalR;
+using Maki.Core.Download;
+using Maki.Core.Indexers;
+using Maki.Core.Notifications;
+using Microsoft.AspNetCore.SignalR;
 namespace Maki.Api.Tests;
 internal static class TestSessions {
-    public static Microsoft.AspNetCore.Http.HttpContext SignedInAt(DateTimeOffset at) {
+    public static HttpContext SignedInAt(DateTimeOffset at) {
         var properties = new Microsoft.AspNetCore.Authentication.AuthenticationProperties();
-        properties.Items[Maki.Api.Auth.AccountCredentials.SignedInAtItem] =
+        properties.Items[AccountCredentials.SignedInAtItem] =
             at.ToString("O", System.Globalization.CultureInfo.InvariantCulture);
-        var ticket = new Microsoft.AspNetCore.Authentication.AuthenticationTicket(new System.Security.Claims.ClaimsPrincipal(), properties, "test"); var http = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+        var ticket = new Microsoft.AspNetCore.Authentication.AuthenticationTicket(new System.Security.Claims.ClaimsPrincipal(), properties, "test");
+        var http = new DefaultHttpContext();
         http.Features.Set<Microsoft.AspNetCore.Authentication.IAuthenticateResultFeature>(new ResultFeature { AuthenticateResult = Microsoft.AspNetCore.Authentication.AuthenticateResult.Success(ticket) });
         return http;
     }
@@ -15,12 +19,12 @@ internal static class TestSessions {
 }
 internal static class Wait {
     public static async Task UntilAsync(Func<bool> condition, string because, TimeSpan? timeout = null) {
-        var deadline = DateTime.UtcNow + (timeout ?? TimeSpan.FromSeconds(10));
-        while (!condition()) { Assert.True(DateTime.UtcNow < deadline, because); await Task.Delay(5); }
+        var deadline = DateTime.UtcNow + (timeout ?? Secs(10));
+        while (!condition()) { True(DateTime.UtcNow < deadline, because); await Task.Delay(5); }
     }
     public static async Task UntilAsync(Func<Task<bool>> condition, string because, TimeSpan? timeout = null) {
-        var deadline = DateTime.UtcNow + (timeout ?? TimeSpan.FromSeconds(10));
-        while (!await condition()) { Assert.True(DateTime.UtcNow < deadline, because); await Task.Delay(5); }
+        var deadline = DateTime.UtcNow + (timeout ?? Secs(10));
+        while (!await condition()) { True(DateTime.UtcNow < deadline, because); await Task.Delay(5); }
     }
 }
 internal sealed class RecordingNotifications() : NotificationService(new ServiceCollection().BuildServiceProvider().GetRequiredService<IServiceScopeFactory>(), [], NullLogger<NotificationService>.Instance) {
@@ -37,12 +41,12 @@ internal sealed class RecordingInbox() : InboxService(new ServiceCollection().Bu
         lock (RaisedForSeries) { RaisedForSeries.Add((type, message, seriesId)); }
     }
     public int DurableRaiseFailures { get; set; }
-    public override Task RaiseOrThrowAsync(InboxEventType type, InboxMessage message, InboxAudience audience, CancellationToken ct = default, IReadOnlyList<PushDevice>? pushDevices = null) { if (DurableRaiseFailures-- > 0) throw new InvalidOperationException("inbox write failed"); Raised.Add((type, message, audience)); return Task.CompletedTask; }
-    public override Task RaiseAsync(InboxEventType type, InboxMessage message, InboxAudience audience, CancellationToken ct = default, IReadOnlyList<PushDevice>? pushDevices = null) { Raised.Add((type, message, audience)); return Task.CompletedTask; }
+    public override Task RaiseOrThrowAsync(InboxEventType type, InboxMessage message, InboxAudience audience, CancellationToken ct = default, IReadOnlyList<PushDevice>? pushDevices = null) { if (DurableRaiseFailures-- > 0) throw new InvalidOperationException("inbox write failed"); Raised.Add((type, message, audience)); return CompletedTask; }
+    public override Task RaiseAsync(InboxEventType type, InboxMessage message, InboxAudience audience, CancellationToken ct = default, IReadOnlyList<PushDevice>? pushDevices = null) { Raised.Add((type, message, audience)); return CompletedTask; }
     public IServiceScopeFactory? Scopes { get; set; }
-    public override async Task RaiseAlongsideAsync(InboxEventType type, InboxMessage message, InboxAudience audience, Action<Maki.Data.MakiDbContext> alongside, CancellationToken ct = default) {
+    public override async Task RaiseAlongsideAsync(InboxEventType type, InboxMessage message, InboxAudience audience, Action<MakiDbContext> alongside, CancellationToken ct = default) {
         if (DurableRaiseFailures-- > 0) throw new InvalidOperationException("inbox write failed");
-        if (Scopes is not null) { using var scope = Scopes.CreateScope(); var db = scope.ServiceProvider.GetRequiredService<Maki.Data.MakiDbContext>(); alongside(db); await db.SaveChangesAsync(ct); }
+        if (Scopes is not null) { using var scope = Scopes.CreateScope(); var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>(); alongside(db); await db.SaveChangesAsync(ct); }
         lock (Raised) { Raised.Add((type, message, audience)); }
     }
 }
@@ -72,11 +76,11 @@ internal static class Sources {
 internal sealed class FakeAppSettings : IAppSettings {
     private readonly Dictionary<string, string> _values = new();
     public FakeAppSettings Set(string key, string value) { _values[key] = value; return this; }
-    public Task<string?> GetAsync(string key, CancellationToken ct = default) => Task.FromResult(_values.GetValueOrDefault(key));
+    public Task<string?> GetAsync(string key, CancellationToken ct = default) => FromResult(_values.GetValueOrDefault(key));
     public Task SetAsync(string key, string? value, CancellationToken ct = default) {
         if (string.IsNullOrWhiteSpace(value)) { _values.Remove(key); }
         else { _values[key] = value; }
-        return Task.CompletedTask;
+        return CompletedTask;
     }
 }
 internal sealed class NoopHubContext : IHubContext<EventsHub> {
@@ -94,15 +98,15 @@ internal sealed class NoopHubContext : IHubContext<EventsHub> {
         public IClientProxy User(string userId) => Proxy;
         public IClientProxy Users(IReadOnlyList<string> userIds) => Proxy;
     }
-    private sealed class NoopClientProxy : IClientProxy { public Task SendCoreAsync(string method, object?[] args, CancellationToken ct = default) => Task.CompletedTask; }
+    private sealed class NoopClientProxy : IClientProxy { public Task SendCoreAsync(string method, object?[] args, CancellationToken ct = default) => CompletedTask; }
 }
-internal sealed class StubHttpClientFactory(string body, HttpStatusCode status = HttpStatusCode.OK) : IHttpClientFactory {
+internal sealed class StubHttpClientFactory(string body, HttpStatusCode status = OK) : IHttpClientFactory {
     public string? LastRequestUri { get; private set; }
     public HttpClient CreateClient(string name) => new(new Handler(this, body, status));
     private sealed class Handler(StubHttpClientFactory owner, string body, HttpStatusCode status) : HttpMessageHandler {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) {
             owner.LastRequestUri = request.RequestUri?.ToString();
-            return Task.FromResult(new HttpResponseMessage(status) { Content = new StringContent(body) });
+            return FromResult(new HttpResponseMessage(status) { Content = new StringContent(body) });
         }
     }
 }
@@ -115,14 +119,15 @@ internal sealed class FakeTorrentClient : ITorrentClient {
     public TorrentClientKind Kind => TorrentClientKind.QBittorrent;
     public bool UsesUsername => true;
     public string DefaultUrl => "http://localhost:8080";
-    public Task PingAsync(TorrentClientSettings settings, CancellationToken ct = default) => Task.CompletedTask;
-    public Task<string?> AddAsync(TorrentClientSettings settings, string magnetOrUrl, CancellationToken ct = default) { AddedLinks.Add(magnetOrUrl); return Task.FromResult(HashToReturn); }
-    public Task AddFileAsync(TorrentClientSettings settings, byte[] torrent, string infoHash, CancellationToken ct = default) { AddedFiles.Add((torrent, infoHash)); return Task.CompletedTask; }
+    public Task PingAsync(TorrentClientSettings settings, CancellationToken ct = default) => CompletedTask;
+    public Task<string?> AddAsync(TorrentClientSettings settings, string magnetOrUrl, CancellationToken ct = default) { AddedLinks.Add(magnetOrUrl); return FromResult(HashToReturn); }
+    public Task AddFileAsync(TorrentClientSettings settings, byte[] torrent, string infoHash, CancellationToken ct = default) { AddedFiles.Add((torrent, infoHash)); return CompletedTask; }
     public Exception? ListFailure { get; set; }
     public int ListCalls { get; private set; }
     public Action? OnList { get; set; }
     public Task<IReadOnlyList<ClientTorrent>> ListAsync(TorrentClientSettings settings, CancellationToken ct = default) {
-        ListCalls++; OnList?.Invoke();
+        ListCalls++;
+        OnList?.Invoke();
         return ListFailure is { } failure ? Task.FromException<IReadOnlyList<ClientTorrent>>(failure) : Task.FromResult<IReadOnlyList<ClientTorrent>>(Torrents.ToList());
     }
     public List<(string Hash, bool DeleteData)> Removed { get; } = [];
@@ -130,15 +135,16 @@ internal sealed class FakeTorrentClient : ITorrentClient {
     public HashSet<string> OutsideLabel { get; } = new(StringComparer.OrdinalIgnoreCase);
     public Task<TorrentRemoval> RemoveAsync(TorrentClientSettings settings, string hash, bool deleteData, CancellationToken ct = default) {
         if (RemoveFailure is { } failure) { return Task.FromException<TorrentRemoval>(failure); }
-        if (OutsideLabel.Contains(hash)) { return Task.FromResult(TorrentRemoval.HeldOutsideLabel); }
-        if (Torrents.RemoveAll(t => t.Hash.Equals(hash, StringComparison.OrdinalIgnoreCase)) == 0) { return Task.FromResult(TorrentRemoval.Absent); }
-        Removed.Add((hash, deleteData)); return Task.FromResult(TorrentRemoval.Removed);
+        if (OutsideLabel.Contains(hash)) { return FromResult(TorrentRemoval.HeldOutsideLabel); }
+        if (Torrents.RemoveAll(t => t.Hash.Equals(hash, OrdinalIgnoreCase)) == 0) { return FromResult(TorrentRemoval.Absent); }
+        Removed.Add((hash, deleteData));
+        return FromResult(TorrentRemoval.Removed);
     }
     public TorrentSeedLimits? SeedLimits { get; set; } = TorrentSeedLimits.None;
-    public Task<TorrentSeedLimits> GetSeedLimitsAsync(TorrentClientSettings settings, CancellationToken ct = default) => SeedLimits is { } limits ? Task.FromResult(limits) : Task.FromException<TorrentSeedLimits>(new TorrentClientException(TorrentClientFailure.Unreachable, "down"));
+    public Task<TorrentSeedLimits> GetSeedLimitsAsync(TorrentClientSettings settings, CancellationToken ct = default) => SeedLimits is { } limits ? FromResult(limits) : Task.FromException<TorrentSeedLimits>(new TorrentClientException(TorrentClientFailure.Unreachable, "down"));
     public TorrentClientRegistry Registry() => new([this]);
 }
 internal static class TestRecycleBin {
-    public static RecycleBinService For(Maki.Data.MakiDbContext db, IAppSettings? settings = null, RecycleBinMover? mover = null, ICurrentUser? user = null) => new(db, settings ?? new FakeAppSettings(), user ?? new TestCurrentUser(1), mover ?? new RecycleBinMover(), TimeProvider.System, NullLogger<RecycleBinService>.Instance);
+    public static RecycleBinService For(MakiDbContext db, IAppSettings? settings = null, RecycleBinMover? mover = null, ICurrentUser? user = null) => new(db, settings ?? new FakeAppSettings(), user ?? new TestCurrentUser(1), mover ?? new RecycleBinMover(), TimeProvider.System, NullLogger<RecycleBinService>.Instance);
 }
-internal static class TestDeletion { public static ChapterFileDeletion For(Maki.Data.MakiDbContext db, RecycleBinService? bin = null) => new(db, new ReaderArchiveCache(NullLogger<ReaderArchiveCache>.Instance), TimeProvider.System, bin ?? TestRecycleBin.For(db), NullLogger<ChapterFileDeletion>.Instance); }
+internal static class TestDeletion { public static ChapterFileDeletion For(MakiDbContext db, RecycleBinService? bin = null) => new(db, new ReaderArchiveCache(NullLogger<ReaderArchiveCache>.Instance), TimeProvider.System, bin ?? TestRecycleBin.For(db), NullLogger<ChapterFileDeletion>.Instance); }

@@ -1,15 +1,16 @@
-import { errorText } from '../api/errorText'
+import { Muted, Hint, DefBtn, XsBtn } from '@/components/ui/Text'
+import { errorText } from '@/api/errorText'
 import { useEffect, useRef, useState } from 'react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { t as now } from '@lingui/core/macro'
 import { ActionIcon, Button, Group, Menu, Text, TextInput } from '@mantine/core'
-import { notifications, errToast, okToast } from '../lib/toast'
-import { IconBookmark, IconDeviceFloppy, IconEyeOff, IconLayoutRows, IconTrash } from '../lib/icons'
+import { notifications, errToast, okToast } from '@/lib/toast'
+import { IconBookmark, IconDeviceFloppy, IconEyeOff, IconLayoutRows, IconTrash } from '@/lib/icons'
 import {
   useCreateDiscoverPreset, useDeleteDiscoverPreset, useDiscoverPresets, type DiscoverPreset, useHiddenContent, useSaveHiddenContent,
   type CatalogueTerm, type RecommendationFilters,
-} from '../api/hooks'
-import type { CustomRailSpec } from '../api/customRails'
+} from '@/api/hooks'
+import type { CustomRailSpec } from '@/api/customRails'
 import { filtersFromSpec } from './CatalogueFilters'
 import { TermPicker } from './CatalogueRules'
 import { ModalFooter } from './ui/ModalShell'
@@ -61,24 +62,24 @@ export function PresetMenu({ current, onLoad, railDraft, compact = false }:   {
     <>
       <Menu position="bottom-start" withinPortal shadow="md" width={280}>
         <Menu.Target>
-          {compact ? (<Tooltip label={t`Saved filters`}><ActionIcon variant="default" size="input-xs" aria-label={t`Saved filters`}><IconBookmark size={16} /></ActionIcon></Tooltip>) : (<Button size="xs" variant="default" leftSection={<IconBookmark size={16} />}><Trans>Saved filters</Trans></Button>)}
+          {compact ? (<Tooltip label={t`Saved filters`}><ActionIcon variant="default" size="input-xs" aria-label={t`Saved filters`}><IconBookmark /></ActionIcon></Tooltip>) : (<XsBtn leftSection={<IconBookmark />}><Trans>Saved filters</Trans></XsBtn>)}
         </Menu.Target>
         <Menu.Dropdown>
-          {(presets ?? []).length === 0 && (<Text size="xs" c="var(--ink-3)" px="sm" py={6}><Trans>Nothing saved yet.</Trans></Text>)}
+          {(presets ?? []).length === 0 && (<Hint px="sm" py={6}><Trans>Nothing saved yet.</Trans></Hint>)}
           {(presets ?? []).map((preset) => {
             const presetName = preset.name
             return (
             <Group key={preset.id} gap={2} wrap="nowrap" pr={4}>
               <Menu.Item style={{ flex: 1, minWidth: 0 }} onClick={() => onLoad(filtersFromSpec(preset.spec))}><Text size="sm" truncate> {preset.name} </Text></Menu.Item>
               <ActionIcon variant="subtle" color="var(--danger)" aria-label={t`Delete saved filter ${presetName}`} onClick={() => removePreset(preset)}>
-                <IconTrash size={16} />
+                <IconTrash />
               </ActionIcon>
             </Group>
             )
           })}
           <Menu.Divider />
-          <Menu.Item leftSection={<IconDeviceFloppy size={16} />} onClick={() => setSaveOpen(true)}><Trans>Save these filters…</Trans></Menu.Item>
-          <Menu.Item leftSection={<IconLayoutRows size={16} />} onClick={() => setRailSpec(railDraft ? railDraft() : { source: 'catalogue', filters: current() })}>
+          <Menu.Item leftSection={<IconDeviceFloppy />} onClick={() => setSaveOpen(true)}><Trans>Save these filters…</Trans></Menu.Item>
+          <Menu.Item leftSection={<IconLayoutRows />} onClick={() => setRailSpec(railDraft ? railDraft() : { source: 'catalogue', filters: current() })}>
             <Trans>Save as a rail…</Trans>
           </Menu.Item>
         </Menu.Dropdown>
@@ -111,7 +112,7 @@ function SavePresetModal({ opened, onClose, current }:  { opened: boolean; onClo
         onChange={(e) => { setName(e.currentTarget.value); setError(null) }} onKeyDown={(e) => { if (e.key === 'Enter') submit() }}
       />
         <ModalFooter>
-          <Button variant="default" onClick={onClose}><Trans>Cancel</Trans></Button>
+          <DefBtn onClick={onClose}><Trans>Cancel</Trans></DefBtn>
           <Button loading={create.isPending} onClick={submit}><Trans>Save</Trans></Button>
         </ModalFooter>
     </FormModal>
@@ -121,7 +122,7 @@ function SavePresetModal({ opened, onClose, current }:  { opened: boolean; onClo
 export function HiddenContentMenuItem({ onOpen }: { onOpen: () => void }) {
   const { data } = useHiddenContent()
   const count = data?.terms?.length ?? 0
-  return <Menu.Item leftSection={<IconEyeOff size={16} />} onClick={onOpen}> {count > 0 ? <Trans>Hidden everywhere ({count})</Trans> : <Trans>Hidden everywhere</Trans>} </Menu.Item>
+  return <Menu.Item leftSection={<IconEyeOff />} onClick={onOpen}> {count > 0 ? <Trans>Hidden everywhere ({count})</Trans> : <Trans>Hidden everywhere</Trans>} </Menu.Item>
 }
 
 export function HiddenContentModal({ opened, onExited, onClose }:  { opened: boolean; onExited: () => void; onClose: () => void }) {
@@ -138,11 +139,11 @@ export function HiddenContentModal({ opened, onExited, onClose }:  { opened: boo
               or creator pages. Only you see this list.
             </Trans>
           }>
-      {isLoading ? (<Text size="sm" c="var(--ink-3)"><Trans>Loading…</Trans></Text>) : (
+      {isLoading ? (<Muted><Trans>Loading…</Trans></Muted>) : (
           <TermPicker kinds={['genre', 'tag']} tone="exclude" value={terms} onChange={(next) => { dirty.current = true; setTerms(next) }} allowHide={false} />
         )}
         <ModalFooter>
-          <Button variant="default" onClick={onClose}><Trans>Cancel</Trans></Button>
+          <DefBtn onClick={onClose}><Trans>Cancel</Trans></DefBtn>
           <Button
             loading={save.isPending} disabled={isLoading || isError}
             onClick={() =>

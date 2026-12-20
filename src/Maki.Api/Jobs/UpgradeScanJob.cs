@@ -22,34 +22,31 @@ public class UpgradeScanJob(
         }
         var force = context.MergedJobDataMap.TryGetBooleanValue(ForceKey, out var forced) && forced;
         var options = await UpgradeOptions.LoadAsync(settings, ct);
-        // A forced run is an admin pressing "Scan now", so it overrides the switch as well as the
-        // schedule. The timer honours both.
+
         var local = UpgradeOptions.LocalNow(time);
         var date = UpgradeOptions.MarkerDate(local);
         if (!force && (!options.Enabled || local.Hour < options.ScanHour ||
-                       await settings.GetAsync(SettingKeys.UpgradesLastScanDate, ct) == date))
+                       await settings.GetAsync(UpgradesLastScanDate, ct) == date))
             return;
         try { await scans.ScanAllAsync(ct, ignoreGlobalSwitch: force); } catch (UpgradeScanBusyException) {
             logger.LogDebug("Upgrade scan skipped; one is already running");
             return;
         } catch (OperationCanceledException) when (ct.IsCancellationRequested && !JobOutcome.StoppedByAdmin(context)) {
-            // Shutdown mid-scan: leave the day open so the next boot runs it. An admin's Stop falls
-            // through and closes the day, or the next 15-minute tick would start the scan again.
+
             return;
         } catch (OperationCanceledException) when (ct.IsCancellationRequested) { } catch (Exception ex) {
             logger.LogError(ex, "Upgrade scan failed");
             context.ReportFailure(ex);
         }
-        // Written even when the scan threw, so a scan that crashes is retried tomorrow rather than
-        // every 15 minutes. A busy gate returns above and leaves the day open.
-        await settings.SetAsync(SettingKeys.UpgradesLastScanDate, date, CancellationToken.None);
+
+        await settings.SetAsync(UpgradesLastScanDate, date, CancellationToken.None);
     }
 
     public static Task<bool> TriggerAsync(ISchedulerFactory schedulerFactory, ILogger logger) =>
         TriggerAsync(schedulerFactory, logger, new JobDataMap { [ForceKey] = true });
     public static Task<bool> TriggerSeriesAsync(ISchedulerFactory schedulerFactory, ILogger logger, int seriesId) =>
         TriggerAsync(schedulerFactory, logger, new JobDataMap { [SeriesKey] = seriesId });
-    private static async Task<bool> TriggerAsync(ISchedulerFactory schedulerFactory, ILogger logger, JobDataMap data) {
+    static async Task<bool> TriggerAsync(ISchedulerFactory schedulerFactory, ILogger logger, JobDataMap data) {
         try {
             var scheduler = await schedulerFactory.GetScheduler();
             await scheduler.TriggerJob(Key, data);

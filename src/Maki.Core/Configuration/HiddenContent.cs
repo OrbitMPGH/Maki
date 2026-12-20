@@ -9,7 +9,7 @@ public record HiddenContentSpec(IReadOnlyList<CatalogueTerm>? Terms = null) {
     public bool IsEmpty => (Terms?.Count ?? 0) == 0;
     public HiddenContentSpec Normalize() => new(CatalogueRules.NormalizeTerms(Terms));
     public static HiddenContentSpec Parse(string? json) {
-        if (string.IsNullOrWhiteSpace(json)) return Empty;
+        if (Blank(json)) return Empty;
         try { return (JsonSerializer.Deserialize<HiddenContentSpec>(json, Json) ?? Empty).Normalize(); } catch (JsonException) { return Empty; }
     }
 

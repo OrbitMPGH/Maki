@@ -1,4 +1,5 @@
-using Microsoft.EntityFrameworkCore.Infrastructure; using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 namespace Maki.Api.Tests;
 public class AdaptiveScrollOnMigrationTests : IDisposable {
     private const string Previous = "20261202001900_UpscaleFactor";
@@ -16,7 +17,8 @@ public class AdaptiveScrollOnMigrationTests : IDisposable {
         return values;
     }
     [Fact] public void Saved_prefs_with_adaptive_scroll_off_are_turned_on() {
-        TestMigrations.CloneAt(_connection, Previous); Exec("PRAGMA foreign_keys = OFF");
+        TestMigrations.CloneAt(_connection, Previous);
+        Exec("PRAGMA foreign_keys = OFF");
         Exec("""
             INSERT INTO "UserSettings" ("UserId", "Key", "Value") VALUES
                 (1, 'reader.prefs', '{"mode":"vertical","adaptiveScroll":false}'),
@@ -35,8 +37,8 @@ public class AdaptiveScrollOnMigrationTests : IDisposable {
                 (2, 1, 2, NULL, 0, 0, 0, 0, 0, 0, '2026-01-01 00:00:00');
             """);
         TestMigrations.Migrate(_connection);
-        Assert.Equal(["{\"mode\":\"vertical\",\"adaptiveScroll\":true}", "{\"mode\":\"paged\"}", "not json", "{\"adaptiveScroll\":false}"], Column("SELECT \"Value\" FROM \"UserSettings\" ORDER BY \"Key\" = 'ui.startpage', \"UserId\""));
-        Assert.Equal(["{\"mode\":\"vertical\",\"adaptiveScroll\":true}"], Column("SELECT \"PrefsJson\" FROM \"ReadingProfiles\" WHERE \"Id\" = 100"));
-        Assert.Equal(["{\"adaptiveScroll\":true}", null], Column("SELECT \"ReaderPrefsJson\" FROM \"UserSeriesStates\" ORDER BY \"Id\""));
+        Equal(["{\"mode\":\"vertical\",\"adaptiveScroll\":true}", "{\"mode\":\"paged\"}", "not json", "{\"adaptiveScroll\":false}"], Column("SELECT \"Value\" FROM \"UserSettings\" ORDER BY \"Key\" = 'ui.startpage', \"UserId\""));
+        Equal(["{\"mode\":\"vertical\",\"adaptiveScroll\":true}"], Column("SELECT \"PrefsJson\" FROM \"ReadingProfiles\" WHERE \"Id\" = 100"));
+        Equal(["{\"adaptiveScroll\":true}", null], Column("SELECT \"ReaderPrefsJson\" FROM \"UserSeriesStates\" ORDER BY \"Id\""));
     }
 }

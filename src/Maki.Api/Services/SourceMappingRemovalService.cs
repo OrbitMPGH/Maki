@@ -38,12 +38,10 @@ public class SourceMappingRemovalService(
                 .ToListAsync(ct))
             .ToHashSet();
         var chapters = await db.Chapters.Where(c => c.SeriesId == mapping.SeriesId).Include(c => c.ChapterFile).ToListAsync(ct);
-        // A chapter number can be valid on both the wrong and correct series. Its row survives,
-        // but a CBZ acquired through the mapping being removed must not remain readable as if it
-        // were the correct content.
+
         var wrongSourceFileIds = chapters
             .Where(c => c.ChapterFile is not null &&
-                        string.Equals(c.ChapterFile.SourceName, mapping.SourceName, StringComparison.OrdinalIgnoreCase))
+                        EqI(c.ChapterFile.SourceName, mapping.SourceName))
             .Select(c => c.ChapterFileId!.Value)
             .ToHashSet();
         var keptIds = await KeptWithoutSupportAsync(mapping.SeriesId, mappingId, chapters, supportedIds, wrongSourceFileIds, ct);
@@ -56,8 +54,8 @@ public class SourceMappingRemovalService(
             .ToHashSet();
         var stillReferencedFileIds = retained.Where(c => c.ChapterFileId is not null).Select(c => c.ChapterFileId!.Value).ToHashSet();
         var detachedFileIds = affectedFileIds.Except(stillReferencedFileIds).ToList();
-        var failedFileDeletions = new List<string>();
-        var toDelete = new List<ChapterFileDeletion.DiskTarget>();
+        List<string> failedFileDeletions = [];
+        List<ChapterFileDeletion.DiskTarget> toDelete = [];
         if (deleteFiles && detachedFileIds.Count > 0) {
             var files = await db.ChapterFiles.Where(f => detachedFileIds.Contains(f.Id)).ToListAsync(ct);
             var targets = mapping.Series.RootFolder is null
@@ -78,12 +76,11 @@ public class SourceMappingRemovalService(
         var finished = progress is null
             ? new Dictionary<int, double>()
             : await progress.FinishedAmongAsync(removed.Select(c => c.Id).ToList(), ct);
-        // The request decides up to here. Past this point a dropped request must not roll the sweep back after
-        // the workers were told, so the transaction runs to its end.
+
         ct.ThrowIfCancellationRequested();
         IReadOnlyList<(int Id, int SeriesId)> cancelled;
         await using (var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, CancellationToken.None)) {
-            // Under the write lock up to the commit, so a worker cannot claim a row between the sweep and the save.
+
             cancelled = await CancelAffectedQueueItemsAsync(mapping, removed, CancellationToken.None);
             db.Chapters.RemoveRange(removed);
             db.SourceMappings.Remove(mapping);
@@ -96,8 +93,7 @@ public class SourceMappingRemovalService(
             await batches.DiscardAsync(seriesIdOfRow, id);
         }
         if (progress is not null) await progress.WithdrawMarksAsync(mapping.SeriesId, finished, CancellationToken.None);
-        // Rows are committed first, so a failure here orphans a file for Health to find rather than
-        // leaving a row behind for a file that is gone.
+
         var deletedFiles = 0;
         foreach (var target in toDelete)
             if (deletion.DeleteFromDisk(target.AbsolutePath!)) deletedFiles++;
@@ -105,7 +101,7 @@ public class SourceMappingRemovalService(
         return new SourceMappingRemovalResult(removed.Count, retained.Count, detachedFileIds.Count, deletedFiles, failedFileDeletions.Count, failedFileDeletions);
     }
 
-    private async Task<HashSet<int>> KeptWithoutSupportAsync(
+    async Task<HashSet<int>> KeptWithoutSupportAsync(
         int seriesId, int mappingId, IReadOnlyCollection<Chapter> chapters,
         IReadOnlySet<int> supportedIds, IReadOnlySet<int> wrongSourceFileIds, CancellationToken ct) {
         var listedByRemoved = (await db.ChapterSourceLinks.Where(l => l.SourceMappingId == mappingId).Select(l => l.ChapterId).Distinct()
@@ -125,7 +121,7 @@ public class SourceMappingRemovalService(
             .ToHashSet();
     }
 
-    private async Task RebuildMetadataAsync(IReadOnlyCollection<Chapter> chapters, IReadOnlyCollection<int> remainingMappingIds, CancellationToken ct) {
+    async Task RebuildMetadataAsync(IReadOnlyCollection<Chapter> chapters, IReadOnlyCollection<int> remainingMappingIds, CancellationToken ct) {
         if (chapters.Count == 0) return;
         var chapterIds = chapters.Select(c => c.Id).ToList();
         var links = await db.ChapterSourceLinks.AsNoTracking()
@@ -133,7 +129,7 @@ public class SourceMappingRemovalService(
             .Include(l => l.SourceMapping)
             .ToListAsync(ct);
         var byChapter = links.ToLookup(l => l.ChapterId);
-        // A chapter the user numbered by hand keeps what they set; only its release date follows the sources.
+
         foreach (var chapter in chapters) {
             var preferred = byChapter[chapter.Id].OrderBy(l => l.SourceMapping!.Priority).ThenBy(l => l.SourceMappingId).ToList();
             if (chapter.EditedAt is not null) {
@@ -149,7 +145,7 @@ public class SourceMappingRemovalService(
         }
     }
 
-    private async Task<IReadOnlyList<(int Id, int SeriesId)>> CancelAffectedQueueItemsAsync(SourceMapping mapping, IReadOnlyCollection<Chapter> removedChapters, CancellationToken ct) {
+    async Task<IReadOnlyList<(int Id, int SeriesId)>> CancelAffectedQueueItemsAsync(SourceMapping mapping, IReadOnlyCollection<Chapter> removedChapters, CancellationToken ct) {
         var mappingId = mapping.Id;
         var removedIds = removedChapters.Select(c => c.Id).ToList();
         return await QueueItemCancellation.CancelAsync(db, q => q.SourceMappingId == mappingId || (q.ChapterId != null && removedIds.Contains(q.ChapterId.Value)), ct);

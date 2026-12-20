@@ -16,7 +16,7 @@ public sealed class TorrentUpgradeInfo {
     public Guid? HistoryGroupId { get; set; }
     public string Serialize() => JsonSerializer.Serialize(this, QualitySnapshot.Json);
     public static TorrentUpgradeInfo? Parse(string? json) {
-        if (string.IsNullOrEmpty(json)) return null;
+        if (Empty(json)) return null;
         try {
             using (var doc = JsonDocument.Parse(json))
                 if (doc.RootElement.ValueKind != JsonValueKind.Object ||

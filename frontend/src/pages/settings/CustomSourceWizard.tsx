@@ -1,22 +1,24 @@
+import { onVal } from '@/lib/events'
+import { Muted, Hint, DefBtn, XsBtn } from '@/components/ui/Text'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Button, Collapse, FileButton, Group, List, MultiSelect, NumberInput, Radio, Select, Stack, Switch, Text, TextInput, Textarea } from '@mantine/core'
-import { ModalNote } from '../../components/ui/ModalShell'
-import { StepStrip } from '../../components/ui/StepStrip'
-import { IconChevronDown, IconChevronRight, IconFileImport } from '../../lib/icons'
+import { ModalNote } from '@/components/ui/ModalShell'
+import { StepStrip } from '@/components/ui/StepStrip'
+import { IconChevronDown, IconChevronRight, IconFileImport } from '@/lib/icons'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
-import { errorText } from '../../api/errorText'
-import { languageName } from '../../api/titles'
-import { useSourceLanguages, type CustomSourceState } from '../../api/hooks'
+import { errorText } from '@/api/errorText'
+import { languageName } from '@/api/titles'
+import { useSourceLanguages, type CustomSourceState } from '@/api/hooks'
 import { CustomSourceUpdateDialog } from './CustomRepositoriesPanel'
 import { CustomSourceReport as Report } from './CustomSourceReport'
 import {
   compact, identityChangeOf, problemsOf, useProbeSearch, useProbeSite, useRevertCustomSource, useSaveCustomSource, useTestCustomSource,
   type CustomSourceDefinition, type IdentityReason, type ProbeSearchResult, type ProbeSiteResult, type Section,
-} from '../../api/customSources'
+} from '@/api/customSources'
 import { COMMON_LANGUAGES } from './sourceLanguages'
-import { MODAL_SIZE } from '../../components/ui/modalSizes'
-import { FormModal } from '../../components/FormModal'
-import { ChoiceField } from '../../components/settings/SettingsPrimitives'
+import { MODAL_SIZE } from '@/components/ui/modalSizes'
+import { FormModal } from '@/components/FormModal'
+import { ChoiceField } from '@/components/settings/SettingsPrimitives'
 
 export type WizardMode = 'setup' | 'import' | 'edit'
 const STEPS = ['site', 'chapters', 'pages', 'search', 'details'] as const
@@ -44,17 +46,17 @@ function Advanced({ value, onApply, label }: { value: unknown; onApply: (section
     <Stack gap={6}>
       <Button
         variant="subtle" size="compact-sm" color="var(--ink-2)" justify="flex-start"
-        leftSection={open ? <IconChevronDown size={16} /> : <IconChevronRight size={16} />} onClick={() => setOpen((o) => !o)}
+        leftSection={open ? <IconChevronDown /> : <IconChevronRight />} onClick={() => setOpen((o) => !o)}
       >
         <Trans>Advanced</Trans>
       </Button>
       <Collapse expanded={open}>
         <Stack gap={6}>
           <Textarea
-            value={text} onChange={(e) => setText(e.currentTarget.value)} autosize minRows={6} maxRows={18} spellCheck={false} aria-label={label}
+            value={text} onChange={onVal(setText)} autosize minRows={6} maxRows={18} spellCheck={false} aria-label={label}
             styles={{ input: { fontFamily: 'var(--mantine-font-family-monospace)', fontSize: 'var(--type-micro)' } }} error={invalid ? t`This is not valid JSON.` : undefined}
           />
-          <Group justify="flex-end"><Button size="xs" variant="default" disabled={invalid || text === external} onClick={() => onApply(parsed)}><Trans>Apply</Trans></Button></Group>
+          <Group justify="flex-end"><XsBtn disabled={invalid || text === external} onClick={() => onApply(parsed)}><Trans>Apply</Trans></XsBtn></Group>
         </Stack>
       </Collapse>
     </Stack>
@@ -81,7 +83,7 @@ function ChapterTable({ rows, count }: { rows: { number: number | null; text: st
           </tbody>
         </table>
       </div>
-      {rest > 0 && <Text size="xs" c="var(--ink-3)"><Trans>and {rest} more</Trans></Text>}
+      {rest > 0 && <Hint><Trans>and {rest} more</Trans></Hint>}
     </Stack>
   )
 }
@@ -222,12 +224,12 @@ export function CustomSourceWizard({ opened, onClose, mode, editingId, initial, 
     imageHosts: t`Page images come from different hosts.`, unverified: t`Maki could not list the sample series under both versions to compare them.`,
   }
   const engineLabel = engine ? engineName(engine) : ''
-  const presetNote = (<Text size="sm" c="var(--ink-3)"><Trans>The {engineLabel} preset reads this part of the site. Nothing to set up here.</Trans></Text>)
+  const presetNote = (<Muted><Trans>The {engineLabel} preset reads this part of the site. Nothing to set up here.</Trans></Muted>)
   const siteEngine = site?.engine ? engineName(site.engine.engine) : ''
   const stepBody: Record<(typeof STEPS)[number], ReactNode> = {
     site: mode !== 'setup' ? (
       <Stack gap="sm">
-        <Text size="sm" c="var(--ink-3)"><Trans>The test runs against this series and chapter. Replace them if the site took them down.</Trans></Text>
+        <Muted><Trans>The test runs against this series and chapter. Replace them if the site took them down.</Trans></Muted>
         <TextInput
           label={t`Sample series page`} value={definition?.sample?.seriesUrl ?? ''}
           onChange={(e) => update({ sample: { ...definition?.sample, seriesUrl: e.currentTarget.value } })}
@@ -239,13 +241,13 @@ export function CustomSourceWizard({ opened, onClose, mode, editingId, initial, 
       </Stack>
     ) : (
       <Stack gap="sm">
-        <Text size="sm" c="var(--ink-3)">
+        <Muted>
           <Trans>Paste a series page from the site, and a chapter page of that series. Maki reads both and guesses where the chapters and pages are.</Trans>
-        </Text>
-        <TextInput label={t`Series page`} placeholder="https://example.com/series/some-title/" value={seriesUrl} onChange={(e) => setSeriesUrl(e.currentTarget.value)} />
+        </Muted>
+        <TextInput label={t`Series page`} placeholder="https://example.com/series/some-title/" value={seriesUrl} onChange={onVal(setSeriesUrl)} />
         <TextInput
           label={t`Chapter page`} description={t`Optional, but the guess is far better with one.`}
-          placeholder="https://example.com/some-title-chapter-1/" value={chapterUrl} onChange={(e) => setChapterUrl(e.currentTarget.value)}
+          placeholder="https://example.com/some-title-chapter-1/" value={chapterUrl} onChange={onVal(setChapterUrl)}
         />
         <Group justify="flex-end"><Button onClick={readSite} loading={probe.isPending} disabled={!seriesUrl.trim()}><Trans>Read the site</Trans></Button></Group>
         {probe.error && <ModalNote tone="danger">{errorText(probe.error)}</ModalNote>}
@@ -262,7 +264,7 @@ export function CustomSourceWizard({ opened, onClose, mode, editingId, initial, 
                 <Group justify="space-between" gap="xs">
                   <span><Trans>{site.hostTaken.displayName} already reads this site.</Trans></span>
                   {site.hostTaken.custom && onEditExisting && (
-                    <Button size="compact-xs" variant="default" onClick={() => onEditExisting(site.hostTaken!.custom!)}><Trans>Edit {site.hostTaken.displayName}</Trans></Button>
+                    <DefBtn size="compact-xs" onClick={() => onEditExisting(site.hostTaken!.custom!)}><Trans>Edit {site.hostTaken.displayName}</Trans></DefBtn>
                   )}
                 </Group>
               </ModalNote>
@@ -286,7 +288,7 @@ export function CustomSourceWizard({ opened, onClose, mode, editingId, initial, 
         {report && <Report report={report} only={['series', 'chapters']} />}
         <Advanced label={t`Chapters section`} value={definition?.chapters} onApply={(section) => update({ chapters: section ?? {} })} />
         <Group justify="flex-end">
-          <Button size="xs" variant="default" onClick={runTest} loading={test.isPending} disabled={!definition}><Trans>Check against the site</Trans></Button>
+          <XsBtn onClick={runTest} loading={test.isPending} disabled={!definition}><Trans>Check against the site</Trans></XsBtn>
         </Group>
       </Stack>
     ),
@@ -319,7 +321,7 @@ export function CustomSourceWizard({ opened, onClose, mode, editingId, initial, 
         {report && <Report report={report} only={['pages', 'image']} />}
         <Advanced label={t`Pages section`} value={definition?.pages} onApply={(section) => update({ pages: section ?? {} })} />
         <Group justify="flex-end">
-          <Button size="xs" variant="default" onClick={runTest} loading={test.isPending} disabled={!definition}><Trans>Check against the site</Trans></Button>
+          <XsBtn onClick={runTest} loading={test.isPending} disabled={!definition}><Trans>Check against the site</Trans></XsBtn>
         </Group>
       </Stack>
     ),
@@ -328,7 +330,7 @@ export function CustomSourceWizard({ opened, onClose, mode, editingId, initial, 
         <Group align="flex-end" gap="xs" wrap="nowrap">
           <TextInput
             style={{ flex: 1 }} label={t`Search for`} description={t`The sample series' title. Maki looks for a search that finds it.`}
-            value={query} onChange={(e) => setQuery(e.currentTarget.value)}
+            value={query} onChange={onVal(setQuery)}
           />
           <Button onClick={findSearch} loading={probeSearch.isPending} disabled={!query.trim() || !definition}><Trans>Find search</Trans></Button>
         </Group>
@@ -367,25 +369,25 @@ export function CustomSourceWizard({ opened, onClose, mode, editingId, initial, 
           <ModalNote tone="info">
             <Group justify="space-between" gap="xs">
               <span><Trans>Version {origin.latestVersion} is available from {repositoryName}.</Trans></span>
-              <Button size="compact-xs" variant="default" onClick={() => setUpdateOpen(true)}><Trans>Review update</Trans></Button>
+              <DefBtn size="compact-xs" onClick={() => setUpdateOpen(true)}><Trans>Review update</Trans></DefBtn>
             </Group>
           </ModalNote>
         )}
         {origin && !state?.detached && (
-          <Text size="xs" c="var(--ink-3)">
+          <Hint>
             <Trans>Installed from {repositoryName}, version {origin.version}. Saving changes here detaches it, and its updates stop applying.</Trans>
-          </Text>
+          </Hint>
         )}
         {origin && state?.detached && (
-          <Text size="xs" c="var(--ink-3)">
+          <Hint>
             <Trans>Edited locally, so updates from {repositoryName} no longer apply. Replace it from the repository panel to follow it again.</Trans>
-          </Text>
+          </Hint>
         )}
         {mode === 'edit' && state?.canRevert && (
           <Group gap="xs">
-            <Button size="xs" variant="default" loading={revert.isPending && !identityChangeOf(revert.error)} onClick={() => runRevert(false)}>
+            <XsBtn loading={revert.isPending && !identityChangeOf(revert.error)} onClick={() => runRevert(false)}>
               <Trans>Revert to the previous version</Trans>
-            </Button>
+            </XsBtn>
             {revert.error && !identityChangeOf(revert.error) && <Text size="xs" c="var(--danger)">{errorText(revert.error)}</Text>}
           </Group>
         )}
@@ -394,20 +396,20 @@ export function CustomSourceWizard({ opened, onClose, mode, editingId, initial, 
             <Text size="sm" fw={600}>{identityChangeOf(revert.error)!.error}</Text>
             <List size="sm" spacing={2}>{identityChangeOf(revert.error)!.reasons.map((r) => <List.Item key={r}>{reasonLabels[r] ?? r}</List.Item>)}</List>
             <Group justify="flex-end" mt="xs">
-              <Button size="xs" variant="default" loading={revert.isPending} onClick={() => runRevert(true)}><Trans>Revert anyway</Trans></Button>
+              <XsBtn loading={revert.isPending} onClick={() => runRevert(true)}><Trans>Revert anyway</Trans></XsBtn>
             </Group>
           </ModalNote>
         )}
         {jsonMode ? (
           <Stack gap="xs">
             <Group justify="space-between">
-              <Text size="sm" c="var(--ink-3)"><Trans>Paste a definition or open a .json file. A definition only describes where Maki reads the site; nothing in it runs.</Trans></Text>
+              <Muted><Trans>Paste a definition or open a .json file. A definition only describes where Maki reads the site; nothing in it runs.</Trans></Muted>
               <FileButton onChange={(file) => void file?.text().then(applyJson)} accept="application/json,.json">
-                {(props) => (<Button {...props} variant="default" size="xs" leftSection={<IconFileImport size={16} />}><Trans>Open file</Trans></Button>)}
+                {(props) => (<XsBtn {...props} leftSection={<IconFileImport />}><Trans>Open file</Trans></XsBtn>)}
               </FileButton>
             </Group>
             <Textarea
-              value={jsonText} onChange={(e) => applyJson(e.currentTarget.value)} autosize minRows={14} maxRows={24} spellCheck={false}
+              value={jsonText} onChange={onVal(applyJson)} autosize minRows={14} maxRows={24} spellCheck={false}
               aria-label={t`Definition`} styles={{ input: { fontFamily: 'var(--mantine-font-family-monospace)', fontSize: 'var(--type-micro)' } }}
               error={parseJson(jsonText).invalid ? t`This is not valid JSON.` : undefined}
             />
@@ -483,7 +485,7 @@ export function CustomSourceWizard({ opened, onClose, mode, editingId, initial, 
           <ModalNote tone="warn">
             <Text size="sm" fw={600}>{identity.error}</Text>
             <List size="sm" spacing={2}> {identity.reasons.map((r) => <List.Item key={r}>{reasonLabels[r] ?? r}</List.Item>)} </List>
-            <Group justify="flex-end" mt="xs"><Button size="xs" variant="default" loading={save.isPending} onClick={() => runSave(true)}><Trans>Save anyway</Trans></Button></Group>
+            <Group justify="flex-end" mt="xs"><XsBtn loading={save.isPending} onClick={() => runSave(true)}><Trans>Save anyway</Trans></XsBtn></Group>
           </ModalNote>
         )}
       </Stack>
@@ -498,11 +500,11 @@ export function CustomSourceWizard({ opened, onClose, mode, editingId, initial, 
   return (
     <FormModal opened={opened} onClose={onClose} size={MODAL_SIZE.wide} closeButtonProps={{ 'aria-label': t`Close` }} title={title} gap={false} status={
           step === DETAILS && mode !== 'edit' && definition && !report?.passed ? <Trans>Saving a new source needs a test that passes.</Trans> : null
-        } actions={<>{step > 0 && (<Button variant="default" onClick={previousStep}><Trans>Back</Trans></Button>)}
-        <Button variant="default" onClick={onClose}><Trans>Cancel</Trans></Button>
+        } actions={<>{step > 0 && (<DefBtn onClick={previousStep}><Trans>Back</Trans></DefBtn>)}
+        <DefBtn onClick={onClose}><Trans>Cancel</Trans></DefBtn>
         {step < DETAILS ? (<Button onClick={nextStep} disabled={!definition || (mode === 'setup' && step === 0 && !site)}><Trans>Continue</Trans></Button>) : (
           <>
-            <Button variant="default" onClick={runTest} disabled={!definition} loading={test.isPending}><Trans>Test</Trans></Button>
+            <DefBtn onClick={runTest} disabled={!definition} loading={test.isPending}><Trans>Test</Trans></DefBtn>
             <Button onClick={() => runSave(false)} disabled={!canSave || identity !== null} loading={save.isPending && !identity}>
               {mode === 'edit' && report && !report.passed ? <Trans>Save anyway</Trans> : <Trans>Save</Trans>}
             </Button>

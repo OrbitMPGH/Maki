@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, apiBlob, apiPost, apiPut, qs } from './client'
-import { useApiMutation, useApiQuery } from './queryHelpers'
+import { useApiMutation, useApiQuery, mHook, postHook, qHook } from './queryHelpers'
 import type { QualityTierName } from './upgrades'
-import { jpegXlAccept } from '../lib/enhance/jpegXl'
+import { jpegXlAccept } from '@/lib/enhance/jpegXl'
 
 export type PageConversionFormat = 'webp' | 'avif' | 'jxl'
 export type PageConversionStop = 'smallest' | 'compact' | 'balanced' | 'high' | 'lossless'
@@ -58,9 +58,9 @@ export function usePageConversion() {
     refetchInterval: (q) => q.state.data?.pass.state === 'running' ? 3000 : q.state.data?.library.queuedFiles ? 10_000 : false,
   })
 }
-export const useStartPageConversion = () => useApiMutation(() => apiPost<PageConversionStatus>('/pageconversion/start'), { setQuery: key })
-export const useSavePageConversionParallel = () => useApiMutation((limit: number | null) => apiPut<PageConversionStatus>('/pageconversion/parallel', { limit }), { setQuery: key })
-export const usePausePageConversion = () => useApiMutation(() => apiPost<PageConversionStatus>('/pageconversion/pause'), { setQuery: key })
+export const useStartPageConversion = postHook<PageConversionStatus>('/pageconversion/start', { setQuery: key })
+export const useSavePageConversionParallel = mHook((limit: number | null) => apiPut<PageConversionStatus>('/pageconversion/parallel', { limit }), { setQuery: key })
+export const usePausePageConversion = postHook<PageConversionStatus>('/pageconversion/pause', { setQuery: key })
 export interface PageConversionConditions {
   tiers?: QualityTierName[]; sources?: string[]; formats?: string[]; seriesTypes?: string[]; tags?: string[]; bppUnder?: number;
   bppOver?: number; sizeOverBytes?: number; sizeUnderBytes?: number;
@@ -77,7 +77,7 @@ export interface PageConversionScope {
 }
 export const MAX_PAGE_CONVERSION_RULES = 50
 const rulesKey = [...key, 'rules']
-export const usePageConversionRules = () => useApiQuery<PageConversionRules>(rulesKey, '/pageconversion/rules')
+export const usePageConversionRules = qHook<PageConversionRules>(rulesKey, '/pageconversion/rules')
 
 export function useSavePageConversionPlan() {
   return useApiMutation(
@@ -223,6 +223,6 @@ export const useSeriesConversion = (seriesId: number, enabled = true) =>
 export function useUndoSeriesConversion() {
   return useApiMutation(
     ({ seriesId, ...request }: UndoConversionRequest & { seriesId: number }) => apiPost<UndoConversionResult>(`/series/${seriesId}/pageconversion/undo`, request),
-    { invalidate: (_r, { seriesId }) => [['series'], ['chapters'], seriesConversionKey(seriesId)], onSuccess: (_r, _v, qc) => void qc.invalidateQueries({ queryKey: key, exact: true }) },
+    { invalidate: (_r, { seriesId }) => ['series', 'chapters', seriesConversionKey(seriesId)], onSuccess: (_r, _v, qc) => void qc.invalidateQueries({ queryKey: key, exact: true }) },
   )
 }

@@ -1,10 +1,10 @@
 namespace Maki.Metadata.Embedding;
 
 public static class TagSubtrees {
-    private const string Separator = " > ";
+    const string Separator = " > ";
     public static IReadOnlyDictionary<string, int[]> Build(IEnumerable<(int Id, string Name, string Path)> tags) {
         var list = tags.ToList();
-        var byPrefix = new Dictionary<string, List<int>>(StringComparer.OrdinalIgnoreCase);
+        var byPrefix = new Dictionary<string, List<int>>(OrdIgnoreCase);
         foreach (var (id, _, path) in list) {
             if (path.Length == 0) continue;
             var segments = path.Split(Separator);
@@ -14,9 +14,9 @@ public static class TagSubtrees {
                 ids.Add(id);
             }
         }
-        var result = new Dictionary<string, int[]>(StringComparer.OrdinalIgnoreCase);
-        foreach (var group in list.GroupBy(t => t.Name, StringComparer.OrdinalIgnoreCase)) {
-            var ids = new HashSet<int>();
+        var result = new Dictionary<string, int[]>(OrdIgnoreCase);
+        foreach (var group in list.GroupBy(t => t.Name, OrdIgnoreCase)) {
+            HashSet<int> ids = [];
             foreach (var (id, _, path) in group) {
                 ids.Add(id);
                 if (path.Length > 0 && byPrefix.TryGetValue(path, out var below)) ids.UnionWith(below);

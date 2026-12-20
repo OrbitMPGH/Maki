@@ -18,15 +18,15 @@ public static class ShelfFame {
     }
 
     public static List<T> Defer<T>(IReadOnlyList<T> ranked, Func<T, int> rankOf, double[] limits, int take) {
-        var result = new List<T>(Math.Min(take, ranked.Count));
-        var deferred = new List<T>();
+        var result = new List<T>(Min(take, ranked.Count));
+        List<T> deferred = [];
         var counts = new int[Thresholds.Length];
         bool Fits(T pick) {
             var rank = rankOf(pick);
             if (rank <= 0) return true;
             var slot = result.Count + 1;
             for (var t = 0; t < Thresholds.Length; t++)
-                if (rank <= Thresholds[t] && counts[t] + 1 > Math.Ceiling(limits[t] * slot)) return false;
+                if (rank <= Thresholds[t] && counts[t] + 1 > Ceiling(limits[t] * slot)) return false;
             return true;
         }
         void Place(T pick) {

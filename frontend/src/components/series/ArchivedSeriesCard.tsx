@@ -1,16 +1,17 @@
+import { Hint, SubtleIcon } from '@/components/ui/Text'
 import { memo, useMemo } from 'react'
-import { ActionIcon, Group, Menu, Text } from '@mantine/core'
+import { Group, Menu } from '@mantine/core'
 import { RatingPanelOpener } from './RatingPanelOpener'
 import { RatingPill } from './RatingPill'
-import { IconArchiveOff, IconArrowRight, IconTrash, IconTrashX, IconX } from '../../lib/icons'
+import { IconArchiveOff, IconArrowRight, IconTrash, IconTrashX, IconX } from '@/lib/icons'
 import { OverflowButton } from '../ui/OverflowButton'
 import { Link } from 'react-router-dom'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
-import { useChapters } from '../../api/hooks'
-import { useSeriesReadProgress } from '../../api/reader'
-import type { SeriesDto } from '../../api/types'
-import { formatDate } from '../../format'
-import { isProvisional, shownRating } from '../../lib/rating'
+import { useChapters } from '@/api/hooks'
+import { useSeriesReadProgress } from '@/api/reader'
+import type { SeriesDto } from '@/api/types'
+import { formatDate } from '@/format'
+import { isProvisional, shownRating } from '@/lib/rating'
 import { CoverCard, type OfflineAvailability } from '../ui/CoverCard'
 import { countSkipped } from './chapterTable'
 import { LightBadge } from './lightMantine'
@@ -49,13 +50,13 @@ export const ArchivedSeriesCard = memo(function ArchivedSeriesCard({
     <Menu withinPortal position="bottom-end" shadow="md">
       <Menu.Target><OverflowButton size="sm" aria-label={t`Actions for ${displayTitle}`} /></Menu.Target>
       <Menu.Dropdown>
-        <Menu.Item component={Link} to={`/series/${series.id}`} leftSection={<IconArrowRight size={16} />}><Trans>Open</Trans></Menu.Item>
-        {canRestore && (<Menu.Item leftSection={<IconArchiveOff size={16} />} onClick={() => onAction('restore', series)}><Trans context="series">Restore to library</Trans></Menu.Item>)}
+        <Menu.Item component={Link} to={`/series/${series.id}`} leftSection={<IconArrowRight />}><Trans>Open</Trans></Menu.Item>
+        {canRestore && (<Menu.Item leftSection={<IconArchiveOff />} onClick={() => onAction('restore', series)}><Trans context="series">Restore to library</Trans></Menu.Item>)}
         {canRemoveFiles && series.chapterFileCount > 0 && (
-          <Menu.Item leftSection={<IconTrashX size={16} />} onClick={() => onAction('removeFiles', series)}><Trans>Remove files</Trans></Menu.Item>
+          <Menu.Item leftSection={<IconTrashX />} onClick={() => onAction('removeFiles', series)}><Trans>Remove files</Trans></Menu.Item>
         )}
         {canDelete && (
-          <><Menu.Divider /><Menu.Item color="var(--danger)" leftSection={<IconTrash size={16} />} onClick={() => onAction('delete', series)}><Trans>Delete</Trans></Menu.Item></>
+          <><Menu.Divider /><Menu.Item color="var(--danger)" leftSection={<IconTrash />} onClick={() => onAction('delete', series)}><Trans>Delete</Trans></Menu.Item></>
         )}
       </Menu.Dropdown>
     </Menu>
@@ -68,15 +69,15 @@ export const ArchivedSeriesCard = memo(function ArchivedSeriesCard({
         target={(toggle, opened) => (<RatingPill size="sm" value={score} soFar={isProvisional(series)} opened={opened} disabled={selectMode} onClick={toggle} />)}
       />
       {score && !selectMode ? (
-        <ActionIcon size="xs" variant="subtle" color="var(--neutral)" onClick={() => onRate(series.id, null)} aria-label={t`Clear rating`} data-tip={t`Clear rating`}>
+        <SubtleIcon size="xs" onClick={() => onRate(series.id, null)} aria-label={t`Clear rating`} data-tip={t`Clear rating`}>
           <IconX size={12} />
-        </ActionIcon>
+        </SubtleIcon>
       ) : null}
     </Group>
   )
   const facts = (
     <>
-      {date && (<Text size="xs" c="var(--ink-3)">{t({ message: `Archived ${date}`, context: 'series' })}</Text>)}
+      {date && (<Hint>{t({ message: `Archived ${date}`, context: 'series' })}</Hint>)}
       {filesRemoved && (<LightBadge color="var(--neutral)"><Trans>Files removed</Trans></LightBadge>)}
       {skipped > 0 && (<LightBadge color="var(--neutral)"><Plural value={skipped} one="# skipped" other="# skipped" /></LightBadge>)}
     </>

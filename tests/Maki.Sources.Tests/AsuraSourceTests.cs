@@ -13,8 +13,10 @@ public class AsuraSourceTests {
                 ]}
                 """
         });
-        var results = await source.SearchAsync("nano"); Assert.Equal(["nano-machine-1a2b", "bare-slug"], results.Select(r => r.SourceSeriesId)); Assert.Equal("https://asurascans.com/comics/nano-machine-1a2b", results[0].Url);
-        Assert.Equal("https://c/1.webp", results[0].CoverUrl);
+        var results = await source.SearchAsync("nano");
+        Equal(["nano-machine-1a2b", "bare-slug"], results.Select(r => r.SourceSeriesId));
+        Equal("https://asurascans.com/comics/nano-machine-1a2b", results[0].Url);
+        Equal("https://c/1.webp", results[0].CoverUrl);
     }
     [Fact] public async Task ListChapters_keeps_premium_rows_and_packs_series_and_number_into_the_id() {
         var source = SourceFor(new() {
@@ -27,12 +29,15 @@ public class AsuraSourceTests {
                 ]}
                 """
         });
-        var chapters = await source.ListChaptersAsync("nano-machine-1a2b"); Assert.Equal([1m, 2.5m, 3m], chapters.Select(c => c.Number!.Value)); Assert.Equal("nano-machine-1a2b|3", chapters[2].SourceChapterId);
-        Assert.Equal("Start", chapters[0].Title); Assert.Null(chapters[1].Title);
+        var chapters = await source.ListChaptersAsync("nano-machine-1a2b");
+        Equal([1m, 2.5m, 3m], chapters.Select(c => c.Number!.Value));
+        Equal("nano-machine-1a2b|3", chapters[2].SourceChapterId);
+        Equal("Start", chapters[0].Title);
+        Null(chapters[1].Title);
     }
     [Fact] public async Task ListChapters_without_an_array_throws_instead_of_reading_as_empty() {
         var source = SourceFor(new() { ["chapters"] = """{"message":"nope"}""" });
-        await Assert.ThrowsAsync<InvalidOperationException>(() => source.ListChaptersAsync("nano-machine-1a2b"));
+        await ThrowsAsync<InvalidOperationException>(() => source.ListChaptersAsync("nano-machine-1a2b"));
     }
     [Fact] public async Task GetPages_reads_string_and_object_pages_with_a_referer() {
         var source = SourceFor(new() {
@@ -40,8 +45,9 @@ public class AsuraSourceTests {
                 {"data":{"chapter":{"pages":["https://i/1.webp",{"url":"https://i/2.webp"},{"url":""}]}}}
                 """
         });
-        var pages = await source.GetPagesAsync(ChapterOf("7")); Assert.Equal(["https://i/1.webp", "https://i/2.webp"], pages.Pages.Select(p => p.Url));
-        Assert.All(pages.Pages, p => Assert.Equal("https://asurascans.com/", p.Headers!["Referer"]));
+        var pages = await source.GetPagesAsync(ChapterOf("7"));
+        Equal(["https://i/1.webp", "https://i/2.webp"], pages.Pages.Select(p => p.Url));
+        All(pages.Pages, p => Equal("https://asurascans.com/", p.Headers!["Referer"]));
     }
     [Fact] public async Task GetPages_of_an_early_access_chapter_throws_locked_with_the_unlock_time() {
         var source = SourceFor(new() {
@@ -49,10 +55,11 @@ public class AsuraSourceTests {
                 {"data":{"chapter":{"pages":[],"is_premium":true,"early_access_until":"2026-05-03T12:00:00Z"}}}
                 """
         });
-        var ex = await Assert.ThrowsAsync<ChapterLockedException>(() => source.GetPagesAsync(ChapterOf("7"))); Assert.Equal(new DateTimeOffset(2026, 5, 3, 12, 0, 0, TimeSpan.Zero), ex.UnlockAt);
+        var ex = await ThrowsAsync<ChapterLockedException>(() => source.GetPagesAsync(ChapterOf("7")));
+        Equal(UtcOff(2026, 5, 3, 12, 0, 0), ex.UnlockAt);
     }
     [Fact] public async Task GetPages_without_a_chapter_payload_throws() {
         var source = SourceFor(new() { ["chapters/7"] = """{"data":{}}""" });
-        await Assert.ThrowsAsync<InvalidOperationException>(() => source.GetPagesAsync(ChapterOf("7")));
+        await ThrowsAsync<InvalidOperationException>(() => source.GetPagesAsync(ChapterOf("7")));
     }
 }

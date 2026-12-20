@@ -1,12 +1,12 @@
 import { ActionIcon, Anchor, FocusTrap } from '@mantine/core'
 import { Link } from 'react-router-dom'
-import { IconX } from '../../lib/icons'
+import { IconX } from '@/lib/icons'
 import { useEffect, useMemo } from 'react'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { reduceMotion } from '../../lib/a11yPrefs'
-import { DUR, pacedMs } from '../../lib/motion'
-import { SHORTCUT_ACTIONS, SHORTCUT_GROUP_LABELS, SHORTCUT_GROUPS, useShortcutBindings, type ShortcutGroup } from '../../lib/shortcuts'
-import { useFormatCombo } from '../../lib/shortcutLabels'
+import { reduceMotion } from '@/lib/a11yPrefs'
+import { DUR, pacedMs } from '@/lib/motion'
+import { SHORTCUT_ACTIONS, SHORTCUT_GROUP_LABELS, SHORTCUT_GROUPS, useShortcutBindings, type ShortcutGroup } from '@/lib/shortcuts'
+import { useFormatCombo } from '@/lib/shortcutLabels'
 import { useLinger } from './useLinger'
 
 interface Shortcut { id: string; keys: string[]; label: string }
@@ -42,7 +42,7 @@ function ShortcutSheetContent({ opened, rtl, onClose }:  { opened: boolean; rtl:
         >
           <div className="reader-shortcuts-head">
             <h2 id="reader-shortcuts-title"><Trans>Keyboard shortcuts</Trans></h2>
-            <ActionIcon variant="subtle" color="gray" className="reader-end-quiet" onClick={onClose} aria-label={t`Close`}><IconX size={16} /></ActionIcon>
+            <ActionIcon variant="subtle" color="gray" className="reader-end-quiet" onClick={onClose} aria-label={t`Close`}><IconX /></ActionIcon>
           </div>
           <div className="reader-shortcuts-groups">
             {columns.map((groups, index) => (

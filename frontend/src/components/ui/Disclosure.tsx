@@ -1,6 +1,6 @@
 import { useId, type ReactNode } from 'react'
 import { Collapse, UnstyledButton, VisuallyHidden } from '@mantine/core'
-import { IconChevronDown } from '../../lib/icons'
+import { IconChevronDown } from '@/lib/icons'
 
 export function Disclosure({ title, count, countLabel, summary, opened, onToggle, children }:  { title: ReactNode; count?: number; countLabel?: string; summary?: ReactNode; opened: boolean; onToggle: () => void; children: ReactNode }) {
   const bodyId = useId()
@@ -14,7 +14,7 @@ export function Disclosure({ title, count, countLabel, summary, opened, onToggle
           </span>
           {summary && !opened && <span className="disclosure-summary">{summary}</span>}
         </span>
-        <IconChevronDown size={16} className="disclosure-chevron" aria-hidden />
+        <IconChevronDown className="disclosure-chevron" aria-hidden />
       </UnstyledButton>
       <Collapse expanded={opened} id={bodyId}> <div className="disclosure-body">{children}</div> </Collapse>
     </div>

@@ -1,8 +1,8 @@
 import { useNavigate } from 'react-router-dom'
 import { msg } from '@lingui/core/macro'
 import { useLingui } from '@lingui/react/macro'
-import { useLabel } from '../../i18n-context'
-import { useBackTarget, type BackTarget } from '../../lib/navHistory'
+import { useLabel } from '@/i18n-context'
+import { useBackTarget, type BackTarget } from '@/lib/navHistory'
 
 export interface ReaderBack { to: string; onClick: BackTarget['onClick']; label: string; go: () => void }
 

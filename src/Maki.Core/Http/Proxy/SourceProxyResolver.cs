@@ -5,8 +5,8 @@ public interface ISourceProxyResolver {
 }
 
 public sealed class SourceProxyResolver(IAppSettings settings) : ISourceProxyResolver {
-    // One reference, swapped whole, so a reader never pairs a new raw value with the old config.
-    private Parsed _parsed = new(null, SourceProxyConfig.Empty);
+
+    Parsed _parsed = new(null, SourceProxyConfig.Empty);
     public async Task<ProxyRoute> ResolveAsync(string sourceName, CancellationToken ct = default) {
         var config = await CurrentAsync(ct);
         if (!config.Sources.TryGetValue(sourceName, out var id)) return ProxyRoute.Direct;
@@ -26,7 +26,7 @@ public sealed class SourceProxyResolver(IAppSettings settings) : ISourceProxyRes
         return config;
     }
 
-    private sealed record Parsed(string? Raw, SourceProxyConfig Config);
+    record Parsed(string? Raw, SourceProxyConfig Config);
 }
 
 public sealed class NoSourceProxies : ISourceProxyResolver {

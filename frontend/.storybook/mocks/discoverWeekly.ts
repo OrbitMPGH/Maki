@@ -1,5 +1,5 @@
 import { http, HttpResponse, type HttpHandler } from 'msw'
-import type { WeeklyIssue, WeeklyPick, WeeklyReason } from '../../src/api/discoverWeekly'
+import type { WeeklyIssue, WeeklyPick, WeeklyReason } from '@/api/discoverWeekly'
 import { api, emptyApi, getRoutes, NOW } from './api'
 import { catalogueItem } from './discover/fixtures'
 

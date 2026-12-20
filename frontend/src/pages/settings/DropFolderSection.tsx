@@ -1,18 +1,19 @@
+import { DefBtn, XsBtn } from '@/components/ui/Text'
 import { useState } from 'react'
-import { Button, Group, Stack, Switch, Text, TextInput } from '@mantine/core'
+import { Group, Stack, Switch, Text, TextInput } from '@mantine/core'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { t as now } from '@lingui/core/macro'
 import { Link } from 'react-router-dom'
 import {
   useDropFolderSettings, useDropFolderStatus, useRunDropFolder, useSaveDropFolderSettings, type DropFolderSettings,
-} from '../../api/dropFolder'
-import { SettingsDrill, SettingsDrillPage } from '../../components/settings/SettingsDrill'
-import { DrillBack, DrillChoices, DrillRow, useDrillPages } from '../../components/ui/DrillPanel'
-import { FolderBrowserModal } from '../../components/settings/FolderBrowserModal'
-import { SettingsNumberInput } from '../../components/settings/SettingsNumberInput'
-import { formatDateTime } from '../../format'
-import { IconClock, IconCopy, IconFolder, IconFolderSearch, IconRefresh } from '../../lib/icons'
-import { okToast } from '../../lib/toast'
+} from '@/api/dropFolder'
+import { SettingsDrill, SettingsDrillPage } from '@/components/settings/SettingsDrill'
+import { DrillBack, DrillChoices, DrillRow, useDrillPages } from '@/components/ui/DrillPanel'
+import { FolderBrowserModal } from '@/components/settings/FolderBrowserModal'
+import { SettingsNumberInput } from '@/components/settings/SettingsNumberInput'
+import { formatDateTime } from '@/format'
+import { IconClock, IconCopy, IconFolder, IconFolderSearch, IconRefresh } from '@/lib/icons'
+import { okToast } from '@/lib/toast'
 import { SettingsSection } from './SettingsSection'
 
 type Page = 'main' | 'folder' | 'interval' | 'files'
@@ -77,7 +78,7 @@ export function DropFolderSection() {
                   style={{ flex: 1 }} label={t`Folder`} description={t`A folder on the server. It must not hold a root folder.`}
                   value={current.path ?? ''} onChange={(e) => patch({ path: e.currentTarget.value })}
                 />
-                <Button variant="default" leftSection={<IconFolderSearch size={16} />} onClick={() => setBrowsing(true)}><Trans>Browse</Trans></Button>
+                <DefBtn leftSection={<IconFolderSearch />} onClick={() => setBrowsing(true)}><Trans>Browse</Trans></DefBtn>
               </Group>
             </SettingsDrillPage>
           )}
@@ -105,9 +106,9 @@ export function DropFolderSection() {
               {status?.lastError ? (<Trans>Maki couldn't read the drop folder: {status.lastError}</Trans>) : status?.lastRunAt ? (<Trans>Last checked {formatDateTime(status.lastRunAt)}.</Trans>) : (<Trans>Not checked yet.</Trans>)}{' '}
               {pendingCount > 0 && (<Link to="/import?mode=manual"><Plural value={pendingCount} one="# item waits for review" other="# items wait for review" /></Link>)}
             </Text>
-            <Button size="xs" variant="default" leftSection={<IconRefresh size={16} />} loading={run.isPending} disabled={dirty} onClick={() => run.mutate()}>
+            <XsBtn leftSection={<IconRefresh />} loading={run.isPending} disabled={dirty} onClick={() => run.mutate()}>
               <Trans>Check now</Trans>
-            </Button>
+            </XsBtn>
           </Group>
         )}
       </Stack>

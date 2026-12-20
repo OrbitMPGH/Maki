@@ -1,9 +1,10 @@
+import { Hint } from '@/components/ui/Text'
 import { type ReactNode, type RefObject } from 'react'
-import { ActionIcon, Button, Group, Text } from '@mantine/core'
+import { ActionIcon, Button, Group } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { IconPlus, IconTrash } from '../../lib/icons'
-import { AUTO_TAG_FIELD_LABELS, type AutoTagCondition, type AutoTagField } from '../../api/autoTagRules'
-import { useLabel } from '../../i18n-context'
+import { IconPlus, IconTrash } from '@/lib/icons'
+import { AUTO_TAG_FIELD_LABELS, type AutoTagCondition, type AutoTagField } from '@/api/autoTagRules'
+import { useLabel } from '@/i18n-context'
 import { DrillBack, DrillChoices, DrillRow, type DrillChoice } from '../ui/DrillPanel'
 import { FIELD_ICONS, MAX_GROUPS, conditionPage, useFieldChoices } from './conditionGroups'
 import { Tooltip } from '../ui/Tooltip'
@@ -33,11 +34,11 @@ export function ConditionGroupRows({ groups, fields, heading, pages, onChange }:
         return (
         <div key={g} role="group" aria-label={g === 0 ? t`Conditions` : t`Alternative ${number}`}>
           <Group justify="space-between" wrap="nowrap" px={10} pt={10} pb={4} gap="xs">
-            <Text size="xs" c="var(--ink-3)">{g === 0 ? heading : <Trans>Or all of these</Trans>}</Text>
+            <Hint>{g === 0 ? heading : <Trans>Or all of these</Trans>}</Hint>
             {g > 0 && (
               <Tooltip label={t`Remove these conditions`}>
                 <ActionIcon variant="subtle" size="sm" color="var(--danger)" aria-label={t`Remove these conditions`} onClick={() => onChange(shown.filter((_, i) => i !== g))}>
-                  <IconTrash size={16} />
+                  <IconTrash />
                 </ActionIcon>
               </Tooltip>
             )}
@@ -57,7 +58,7 @@ export function ConditionGroupRows({ groups, fields, heading, pages, onChange }:
       })}
       {canAddGroup && (
         <Group px={10} pt={6}>
-          <Button variant="subtle" size="xs" leftSection={<IconPlus size={16} />} onClick={() => onChange([...shown, []])}><Trans>Or match other conditions</Trans></Button>
+          <Button variant="subtle" size="xs" leftSection={<IconPlus />} onClick={() => onChange([...shown, []])}><Trans>Or match other conditions</Trans></Button>
         </Group>
       )}
     </>

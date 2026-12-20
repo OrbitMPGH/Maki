@@ -3,7 +3,7 @@ namespace Maki.Api.Services;
 public sealed class CreditStrips(AppPaths paths, ILogger<CreditStrips> logger) {
     public string Root => RootOf(paths);
     public static string RootOf(AppPaths paths) => Path.Combine(paths.CacheDir, "credits");
-    public static readonly TimeSpan UnnamedLifetime = TimeSpan.FromDays(7);
+    public static readonly TimeSpan UnnamedLifetime = Days(7);
     public CreditDetector.Edges? Read(string edgeKey) {
         var path = PathOf(edgeKey);
         if (!File.Exists(path)) return null;
@@ -36,12 +36,12 @@ public sealed class CreditStrips(AppPaths paths, ILogger<CreditStrips> logger) {
 
     public static string? KeyOf(string fileName) {
         var suffix = $".s{CreditDetector.StripVersion}.edges";
-        return fileName.EndsWith(suffix, StringComparison.Ordinal) ? fileName[..^suffix.Length] : null;
+        return fileName.EndsWith(suffix, Ordinal) ? fileName[..^suffix.Length] : null;
     }
 
-    private string PathOf(string edgeKey) =>
-        Path.Combine(Root, edgeKey[..Math.Min(2, edgeKey.Length)], $"{edgeKey}.s{CreditDetector.StripVersion}.edges");
-    private static void TryDelete(string path) {
+    string PathOf(string edgeKey) =>
+        Path.Combine(Root, edgeKey[..Min(2, edgeKey.Length)], $"{edgeKey}.s{CreditDetector.StripVersion}.edges");
+    static void TryDelete(string path) {
         try { File.Delete(path); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 }

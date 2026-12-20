@@ -7,11 +7,11 @@ public class CustomRailService(
     HiddenContentService hidden, MangaBakaLocalStore store, VectorIndexCache vectorIndex, IMemoryCache? cache = null,
     SourceAvailability? sourceAvailability = null, IAppSettings? appSettings = null, IUserSettings? userSettings = null,
     ILogger<CustomRailService>? logger = null, CoverAccentCache? coverAccents = null) {
-    private static readonly TimeSpan LibraryRowsFor = TimeSpan.FromSeconds(10);
-    private const int RecentProgressScan = 2000;
+    static readonly TimeSpan LibraryRowsFor = Secs(10);
+    const int RecentProgressScan = 2000;
     public const string CatalogueUnavailable = "catalogue";
     public const string FilterDeleted = "filterDeleted";
-    private static readonly JsonSerializerOptions LibrarySpecJson = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, PropertyNameCaseInsensitive = true, };
+    static readonly JsonSerializerOptions LibrarySpecJson = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, PropertyNameCaseInsensitive = true, };
     public async Task<CustomRailItems> ItemsAsync(CustomRailSpec spec, int limit, CancellationToken ct = default) {
         spec = spec.Normalize();
         switch (spec.Source) {
@@ -63,12 +63,10 @@ public class CustomRailService(
         return excluded;
     }
 
-    private async Task<IReadOnlyList<int>> LibraryAsync(CustomRailSpec spec, CancellationToken ct) {
+    async Task<IReadOnlyList<int>> LibraryAsync(CustomRailSpec spec, CancellationToken ct) {
         var filters = HiddenContentService.Sanitize(RecommendationFilters.FromSpec(spec.Filters));
         var rows = await LibraryRowsAsync(ct);
-        // The index answers tags with their subtags and weights, and knows each title's score and
-        // rank. It is only worth loading for a filter or sort that needs one of those; genres, years
-        // and the rest are on the series already.
+
         var needsIndex = filters.NeedsTags || filters.MinRating is not null || spec.Sort == CustomRailSorts.Popular;
         var index = needsIndex && await store.IsAvailableAsync(ct) ? await vectorIndex.GetAsync(ct) : null;
         var plan = index?.Plan(filters);
@@ -83,7 +81,7 @@ public class CustomRailService(
             RowOf(r) is int row && index!.PopularityAt(row) is var rank && rank != VectorIndex.Unknown ? rank : null);
     }
 
-    private async Task<IReadOnlyList<int>?> SavedLibraryFilterAsync(int filterId, CancellationToken ct) {
+    async Task<IReadOnlyList<int>?> SavedLibraryFilterAsync(int filterId, CancellationToken ct) {
         var stored = await db.SavedFilters.AsNoTracking()
             .Where(f => f.Id == filterId && f.UserId == user.UserId && f.Scope == SavedFilter.LibraryScope)
             .Select(f => f.Spec)
@@ -92,35 +90,35 @@ public class CustomRailService(
         LibraryFilterSpec filter;
         try { filter = JsonSerializer.Deserialize<LibraryFilterSpec>(stored, LibrarySpecJson) ?? new LibraryFilterSpec(); } catch (JsonException) { filter = new LibraryFilterSpec(); }
         var (rows, readTracking) = await LibraryListAsync(ct);
-        var context = new LibraryFilterContext(readTracking, user.MaxContentRating, DateTime.UtcNow);
+        var context = new LibraryFilterContext(readTracking, user.MaxContentRating, UtcNow);
         return LibraryFilterEvaluator.Apply(rows, filter, context).Select(s => s.Id).ToList();
     }
 
-    private static readonly KeyedAsyncLock<string> LibraryListBuilds = new();
-    private async Task<(IReadOnlyList<SeriesDto> Rows, bool ReadTracking)> LibraryListAsync(CancellationToken ct) {
+    static readonly KeyedAsyncLock<string> LibraryListBuilds = new();
+    async Task<(IReadOnlyList<SeriesDto> Rows, bool ReadTracking)> LibraryListAsync(CancellationToken ct) {
         var key = (Kind: "library-list-rows", user.UserId, user.AllRootFolders,
             Folders: string.Join(',', user.RootFolderIds.Order()));
         if (cache is not null && cache.TryGetValue(key, out (IReadOnlyList<SeriesDto>, bool) hit) && hit.Item1 is not null)
             return hit;
-        // Several rails on Home load at once, and each would otherwise build the whole list.
+
         using var building = await LibraryListBuilds.AcquireAsync(key.ToString(), ct);
         if (cache is not null && cache.TryGetValue(key, out hit) && hit.Item1 is not null) return hit;
         if (sourceAvailability is null || appSettings is null)
             throw new InvalidOperationException("Saved Library filter rails need SourceAvailability and IAppSettings.");
-        var titleLanguage = userSettings is null ? null : await userSettings.GetAsync(SettingKeys.UiTitleLanguage, ct);
+        var titleLanguage = userSettings is null ? null : await userSettings.GetAsync(UiTitleLanguage, ct);
         var rows = await LibraryListRows.BuildAsync(
             db, sourceAvailability, store, appSettings, titleLanguage,
             (ILogger?)logger ?? Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance, null, ct, coverAccents);
-        // The client's useReadTracking: the built-in reader has been used, or Kavita is connected.
+
         var readTracking = await db.ChapterProgress.AnyAsync(ct) ||
-                           (!string.IsNullOrWhiteSpace(await appSettings.GetAsync(SettingKeys.KavitaUrl, ct)) &&
-                            !string.IsNullOrWhiteSpace(await appSettings.GetAsync(SettingKeys.KavitaApiKey, ct)));
+                           (!Blank(await appSettings.GetAsync(KavitaUrl, ct)) &&
+                            !Blank(await appSettings.GetAsync(KavitaApiKey, ct)));
         (IReadOnlyList<SeriesDto>, bool) result = (rows, readTracking);
         cache?.Set(key, result, LibraryRowsFor);
         return result;
     }
 
-    private async Task<IReadOnlyList<LibraryRailRow>> LibraryRowsAsync(CancellationToken ct) {
+    async Task<IReadOnlyList<LibraryRailRow>> LibraryRowsAsync(CancellationToken ct) {
         var key = (Kind: "library-rail-rows", user.UserId, user.AllRootFolders,
             Folders: string.Join(',', user.RootFolderIds.Order()));
         if (cache is not null && cache.TryGetValue(key, out IReadOnlyList<LibraryRailRow>? hit) && hit is not null) return hit;
@@ -134,7 +132,7 @@ public class CustomRailService(
         return rows;
     }
 
-    private async Task<Dictionary<int, DateTime>> LastReadAsync(CancellationToken ct) {
+    async Task<Dictionary<int, DateTime>> LastReadAsync(CancellationToken ct) {
         var recent = await db.ChapterProgress.AsNoTracking().OwnedByScopeUser(db).OrderByDescending(p => p.UpdatedAt)
             .Take(RecentProgressScan)
             .Select(p => new { p.SeriesId, p.UpdatedAt })

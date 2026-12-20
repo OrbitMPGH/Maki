@@ -48,7 +48,7 @@ public sealed class CoReadCache(CoReadOptions options, ILogger<CoReadCache> logg
                     degrees.RefAt(idxB)++;
                     provA.Add(idxA);
                     provB.Add(idxB);
-                    edgeW.Add((Half)Math.Min(strength, (float)Half.MaxValue));
+                    edgeW.Add((Half)Min(strength, (float)Half.MaxValue));
                 }
             }
             nodeMap.Dispose();
@@ -59,7 +59,7 @@ public sealed class CoReadCache(CoReadOptions options, ILogger<CoReadCache> logg
             var loaded = PublishStreamed(temp, key, generation, "co-read");
             if (loaded is null) return (false, null);
             Log.LogInformation("Loaded co-read graph: {Series} series, {Pairs} pairs in {Elapsed:F0}ms",
-                loaded.Count, loaded.EdgeCount / 2, (DateTime.UtcNow - started).TotalMilliseconds);
+                loaded.Count, loaded.EdgeCount / 2, (UtcNow - started).TotalMilliseconds);
             return (true, loaded);
         } catch (SqliteException ex) {
             Log.LogWarning(ex, "Could not read the co-read graph at {Path}", DbPath);
@@ -73,7 +73,7 @@ public sealed class CoReadCache(CoReadOptions options, ILogger<CoReadCache> logg
             var graph = PairGraphBuilder.Build(() => ReadPairs(conn, ct), ReadGeneratedAt(conn));
             if (graph.Count == 0) return null;
             Log.LogInformation("Loaded co-read graph: {Series} series, {Pairs} pairs in {Elapsed:F0}ms",
-                graph.Count, graph.EdgeCount / 2, (DateTime.UtcNow - started).TotalMilliseconds);
+                graph.Count, graph.EdgeCount / 2, (UtcNow - started).TotalMilliseconds);
             return graph;
         } catch (SqliteException ex) {
             Log.LogWarning(ex, "Could not read the co-read graph at {Path}", DbPath);
@@ -81,7 +81,7 @@ public sealed class CoReadCache(CoReadOptions options, ILogger<CoReadCache> logg
         } finally { PageCache.DropAfterScan(DbPath); }
     }
 
-    private static IEnumerable<(long A, long B, float Weight)> ReadPairs(SqliteConnection conn, CancellationToken ct) {
+    static IEnumerable<(long A, long B, float Weight)> ReadPairs(SqliteConnection conn, CancellationToken ct) {
         using var cmd = conn.CreateCommand();
         cmd.CommandText = "SELECT a_id, b_id, strength FROM pair";
         cmd.CommandTimeout = 120;

@@ -3,7 +3,7 @@ namespace Maki.Core.Quality;
 public enum SourceQualityRating { Low, Fair, Good, High }
 public static class SourceQualityBaseline {
     public static IReadOnlyDictionary<string, double> BitsPerPixel { get; } =
-        new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase) {
+        new Dictionary<string, double>(OrdIgnoreCase) {
         ["mangadex"] = 2.6, ["webtoons"] = 2.15, ["mangapill"] = 1.73, ["asura"] = 1.13, ["weebcentral"] = 0.92,
         ["mangafire"] = 0.85, ["atsumaru"] = 0.71, ["topmanhua"] = 0.66};
     public const string DefaultPriorityOrder =

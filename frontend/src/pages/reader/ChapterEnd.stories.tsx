@@ -1,14 +1,12 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, waitFor } from 'storybook/test'
 import type { HttpHandler } from 'msw'
-import { getJson, postJson, putJson } from '../../../.storybook/mocks/api'
-import { chapters, makeManifest } from '../../../.storybook/mocks/entry/fixtures'
-import { downloadingItem, queuedItems, queuePage } from '../../../.storybook/mocks/operations/queue'
-import { finishedOutlook, lateOutlook } from '../../../.storybook/mocks/operations/upcoming'
-import { clickBtn, noRole, noText, phoneViewport, seeRole, seeText, textPlay } from '../../../.storybook/storyHelpers'
-import type { ReaderEnding } from '../../api/reader'
+import { getJson, postJson, putJson } from '@sb/mocks/api'
+import { chapters, makeManifest } from '@sb/mocks/entry/fixtures'
+import { downloadingItem, queuedItems, queuePage } from '@sb/mocks/operations/queue'
+import { finishedOutlook, lateOutlook } from '@sb/mocks/operations/upcoming'
+import { clickBtn, expect, fn, hasFocus, noRole, noText, phoneViewport, seeRole, seeText, textPlay, wf, type Meta, type StoryObj } from '@sb/storyHelpers'
+import type { ReaderEnding } from '@/api/reader'
 import ChapterEnd from './ChapterEnd'
-import { RatingCheckpointPrompt } from '../../components/series/RatingCheckpointPrompt'
+import { RatingCheckpointPrompt } from '@/components/series/RatingCheckpointPrompt'
 
 const ending = (over: Partial<ReaderEnding> = {}): ReaderEnding => ({
   nextChapterId: null, nextChapterLabel: null, nextChapterNumber: null, seriesChapterCount: 96, seriesReadCount: 95, seriesWantedCount: 96,
@@ -33,7 +31,7 @@ const keptChaptersRead = [
 ]
 export const NextChapterAvailable: Story = {
   play: async ({ args, canvas: c, userEvent: u }) => {
-    await waitFor(() => expect(c.getByRole('heading', { name: 'Chapter 132' })).toHaveFocus())
+    await hasFocus(c, 'heading', 'Chapter 132')
     await seeText(c, '132 of 142 read')
     await clickBtn(c, u, /Read Chapter 133/)
     await expect(args.onNext).toHaveBeenCalledOnce()
@@ -41,99 +39,99 @@ export const NextChapterAvailable: Story = {
     await expect(args.onStay).toHaveBeenCalledOnce()
   },
 }
-export const CaughtUpRatingPrompt: Story = end(
+export const CaughtUpRatingPrompt = end(
   { ratingPrompt: <RatingCheckpointPrompt checkpoint="caughtUp" soFar={7} onRate={fn()} onDismiss={fn()} /> },
   async ({ canvas: c }) => { await seeText(c, "You're caught up. How is it so far?"); await seeRole(c, 'button', 'Still a 7') },
 )
-export const LeftToRightHint: Story = end({ rtl: false }, textPlay(/→ or Space opens it/))
-export const SkipsOneChapter: Story = end(
+export const LeftToRightHint = end({ rtl: false }, textPlay(/→ or Space opens it/))
+export const SkipsOneChapter = end(
   { manifest: makeManifest({ ...chapters[1132], number: 19, nextChapterNumber: 21, nextChapterLabel: 'Chapter 21' }) },
   textPlay("Chapter 20 isn't downloaded, so this skips it."),
 )
-export const SkipsSeveralChapters: Story = end({ manifest: chapters[6019] }, textPlay("Chapters 20 to 21 aren't downloaded, so this skips them."))
-export const ReadingNotCounted: Story = end({ readingCounted: false }, textPlay('131 of 142 read'))
-export const MoreChaptersWanted: Story = end({ manifest: chapters[1142] }, async ({ canvas: c }) => {
+export const SkipsSeveralChapters = end({ manifest: chapters[6019] }, textPlay("Chapters 20 to 21 aren't downloaded, so this skips them."))
+export const ReadingNotCounted = end({ readingCounted: false }, textPlay('131 of 142 read'))
+export const MoreChaptersWanted = end({ manifest: chapters[1142] }, async ({ canvas: c }) => {
   await seeText(c, "You're caught up", '8 more chapters are wanted. They show up here once they download.')
   await seeRole(c, 'link', 'Back to series')
 })
-export const EveryChapterRead: Story = end({ manifest: chapters[2096] }, textPlay("You're caught up"))
-export const EveryKeptChapterReadAsksIfDone: Story = end(
+export const EveryChapterRead = end({ manifest: chapters[2096] }, textPlay("You're caught up"))
+export const EveryKeptChapterReadAsksIfDone = end(
   { manifest: chapters[2096] },
   async ({ canvas: c }) => { await seeText(c, "You've read every chapter you kept. 3 chapters were left out. Done with this series?"); await seeRole(c, 'button', 'Not yet') },
   keptChaptersRead,
 )
-export const MarkCompletedFromTheEndScreen: Story = end(
+export const MarkCompletedFromTheEndScreen = end(
   { manifest: chapters[2096] },
-  async ({ canvas: c, userEvent: u }) => { await clickBtn(c, u, 'Mark completed'); await waitFor(() => noRole(c, 'button', 'Mark completed')) },
+  async ({ canvas: c, userEvent: u }) => { await clickBtn(c, u, 'Mark completed'); await wf(() => noRole(c, 'button', 'Mark completed')) },
   keptChaptersRead,
 )
-export const EarlierChaptersStillUnread: Story = end(
+export const EarlierChaptersStillUnread = end(
   { manifest: makeManifest({ ...chapters[1142], seriesId: 3, seriesTitle: 'Iron Petal Academy', seriesChapterCount: 88, seriesReadCount: 40, seriesWantedCount: 88 }) },
   textPlay('Last chapter on disk', '47 earlier chapters are still unread.'),
 )
-export const OneMoreWanted: Story = end({ manifest: makeManifest({ ...chapters[1142], seriesWantedCount: 143 }) }, textPlay('1 more chapter is wanted. It shows up here once it downloads.'))
-export const NoCover: Story = end({ manifest: makeManifest({ ...chapters[1132], seriesCoverUrl: null }) })
+export const OneMoreWanted = end({ manifest: makeManifest({ ...chapters[1142], seriesWantedCount: 143 }) }, textPlay('1 more chapter is wanted. It shows up here once it downloads.'))
+export const NoCover = end({ manifest: makeManifest({ ...chapters[1132], seriesCoverUrl: null }) })
 export const Mobile: Story = phoneViewport
 export const SharedNotesOnTheChapter: Story = {
   play: async ({ args, canvas: c, userEvent: u }) => {
     await seeText(c, /The last line reads differently/, /Best fight so far/)
     await clickBtn(c, u, 'See all 2 notes')
-    await waitFor(() => expect(args.onOpenNotes).toHaveBeenCalledOnce())
+    await wf(() => expect(args.onOpenNotes).toHaveBeenCalledOnce())
   },
 }
-export const NoNotesInvitesTheFirst: Story = end({ manifest: chapters[1142] }, async ({ args, canvas: c, userEvent: u }) => {
+export const NoNotesInvitesTheFirst = end({ manifest: chapters[1142] }, async ({ args, canvas: c, userEvent: u }) => {
   await clickBtn(c, u, 'Add a note')
-  await waitFor(() => expect(args.onOpenNotes).toHaveBeenCalledOnce())
+  await wf(() => expect(args.onOpenNotes).toHaveBeenCalledOnce())
 })
-export const FinishedAsksForTheFinalRating: Story = finished({}, async ({ canvas: c }) => {
+export const FinishedAsksForTheFinalRating = finished({}, async ({ canvas: c }) => {
   await seeText(c, 'You finished the series', "You've finished this. How was it?")
   await noText(c, /About .* left in the series/)
 })
-export const FinishedKeepsTheSoFarScore: Story = finished(
+export const FinishedKeepsTheSoFarScore = finished(
   { provisionalRating: 8 },
   async ({ canvas: c, userEvent: u }) => { await seeText(c, 'You had this at 8 so far. Keep it?'); await clickBtn(c, u, 'Keep 8'); await seeText(c, 'Rated 8/10') },
   [postJson('/series/:id/rating/finalize', { rating: 8, provisionalRating: null })],
 )
-export const FinishedAlreadyRated: Story = finished({ rating: 9 }, async ({ canvas: c }) => {
+export const FinishedAlreadyRated = finished({ rating: 9 }, async ({ canvas: c }) => {
   await seeText(c, 'You finished the series')
-  await waitFor(() => noText(c, "You've finished this. How was it?"))
+  await wf(() => noText(c, "You've finished this. How was it?"))
 })
-export const FinishedBeforeTheWriteLands: Story = finished(
+export const FinishedBeforeTheWriteLands = finished(
   { completed: true, finished: true, seriesReadCount: 96 },
   textPlay('96 of 96 read', "You've finished this. How was it?"),
   [],
   { readingCounted: true },
 )
-export const FinishedIncognitoAsksNothing: Story = finished(
+export const FinishedIncognitoAsksNothing = finished(
   { seriesReadCount: 96 },
   async ({ canvas: c }) => { await seeText(c, "You're caught up"); await noText(c, 'You finished the series') },
   [],
   { readingCounted: false },
 )
-export const TimeLeftInTheSeries: Story = end(
+export const TimeLeftInTheSeries = end(
   { manifest: makeManifest({ ...chapters[1132], readingPace: { chapterSeconds: 480, style: 'paged', totalChapters: 150 } }) },
   textPlay('About 2h 24m left in the series'),
 )
-export const CaughtUpWithReleaseOutlook: Story = end(
+export const CaughtUpWithReleaseOutlook = end(
   { manifest: makeManifest({ ...chapters[1142], seriesWantedCount: 142 }) },
   textPlay("You're caught up", /The next chapter usually comes in 3 to 5 days/, /High confidence/),
 )
-export const CaughtUpButLate: Story = end(
+export const CaughtUpButLate = end(
   { manifest: makeManifest({ ...chapters[1142], seriesWantedCount: 142 }) },
   textPlay('The next chapter is later than usual'),
   [getJson('/series/:id/outlook', lateOutlook)],
 )
-export const NextChapterFinishesDownloading: Story = end(
+export const NextChapterFinishesDownloading = end(
   { manifest: chapters[1142] },
   async ({ args, canvas: c, userEvent: u }) => { await clickBtn(c, u, /Read Chapter 143/); await expect(args.onNext).toHaveBeenCalledWith(1143) },
   [withEnding({ nextChapterId: 1143, nextChapterLabel: 'Chapter 143', nextChapterNumber: 143, seriesChapterCount: 143, seriesReadCount: 141, seriesWantedCount: 150 })],
 )
-export const NextChapterIsDownloading: Story = end(
+export const NextChapterIsDownloading = end(
   { manifest: chapters[1142] },
   async ({ canvas: c }) => { await seeText(c, "You're caught up", /Downloading Ch. 143, 64%./, /1 more is queued\./); await noText(c, /more chapters are wanted/) },
   [getJson('/queue', queuePage([downloadingItem, queuedItems[0]]))],
 )
-export const NextChaptersAreQueued: Story = end(
+export const NextChaptersAreQueued = end(
   { manifest: chapters[1142] },
   textPlay('2 chapters are queued to download.'),
   [getJson('/queue', queuePage([queuedItems[0], queuedItems[1]].map((q) => ({ ...q, seriesId: 1 }))))],

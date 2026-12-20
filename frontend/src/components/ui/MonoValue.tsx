@@ -1,8 +1,8 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { ActionIcon } from '@mantine/core'
-import { IconCheck, IconCopy } from '../../lib/icons'
+import { IconCheck, IconCopy } from '@/lib/icons'
 import { useLingui } from '@lingui/react/macro'
-import { announce } from '../../lib/announce'
+import { announce } from '@/lib/announce'
 import { useCopyText } from './useCopyText'
 import { Tooltip } from './Tooltip'
 

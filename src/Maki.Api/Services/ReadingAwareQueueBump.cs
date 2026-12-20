@@ -3,8 +3,8 @@ namespace Maki.Api.Services;
 public class ReadingAwareQueueBump(IServiceScopeFactory scopeFactory, EventBroadcaster events, TimeProvider time, ILogger<ReadingAwareQueueBump> logger) {
     public const int DownloadsAhead = 1;
     public const int BumpCount = 3;
-    public static readonly TimeSpan Window = TimeSpan.FromMinutes(2);
-    private readonly ConcurrentDictionary<int, (int ChapterId, DateTime At)> _lastLook = new();
+    public static readonly TimeSpan Window = Mins(2);
+    readonly ConcurrentDictionary<int, (int ChapterId, DateTime At)> _lastLook = new();
     public void Notify(int seriesId, int chapterId) {
         if (!Due(seriesId, chapterId)) return;
         _ = Task.Run(async () => {
@@ -33,7 +33,7 @@ public class ReadingAwareQueueBump(IServiceScopeFactory scopeFactory, EventBroad
             .ToListAsync(ct);
         var reading = chapters.FirstOrDefault(c => c.Id == chapterId);
         if (reading?.Number is not { } place || !reading.HasFile) return 0;
-        // Another language's copies are other chapters to the reader (ReaderService.NeighboursAsync).
+
         chapters = chapters.Where(c => c.Language == reading.Language).ToList();
         var candidates = await db.DownloadQueue
             .Where(q => q.SeriesId == seriesId && q.Protocol == AcquisitionProtocol.Scraper && q.ChapterId != null &&
@@ -48,8 +48,7 @@ public class ReadingAwareQueueBump(IServiceScopeFactory scopeFactory, EventBroad
             .Take(BumpCount)
             .ToList();
         if (nextRows.Count == 0) return 0;
-        // Only what the reader can get through before the first queued gap counts as ahead, and
-        // distinct numbers, so two copies of one chapter count once.
+
         var gap = byId[nextRows[0].ChapterId].Number!.Value;
         var ahead = chapters.Where(c => c.HasFile && c.Number is { } n && n > place && n < gap).Select(c => c.Number!.Value)
             .Distinct()
@@ -66,9 +65,7 @@ public class ReadingAwareQueueBump(IServiceScopeFactory scopeFactory, EventBroad
             .Take(next.Count)
             .ToListAsync(ct);
         if (front.Select(q => q.Id).SequenceEqual(next)) return 0;
-        // Below the lowest SortOrder in the queue, so nobody else is renumbered, and into the High
-        // class, so a backlog row the reader is about to reach passes new releases too. A row a worker
-        // claimed since the read no longer matches the status filter and keeps its place.
+
         var floor = await db.DownloadQueue
             .Where(q => q.Protocol == AcquisitionProtocol.Scraper &&
                         (q.Status == QueueStatus.Queued || q.Status == QueueStatus.RateLimited))

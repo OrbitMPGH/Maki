@@ -1,8 +1,6 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, waitFor } from 'storybook/test'
-import { getFail, getHang, getJson } from '../../.storybook/mocks/api'
-import { releases, seriesMsw } from '../../.storybook/mocks/series'
-import { clickBtn, dialogOf, noRole, seeText, type Scope } from '../../.storybook/storyHelpers'
+import { getFail, getHang, getJson } from '@sb/mocks/api'
+import { releases, seriesMsw } from '@sb/mocks/series'
+import { clickBtn, dialogOf, expect, fn, noRole, seeText, wf, type Meta, type Scope, type StoryObj } from '@sb/storyHelpers'
 import { ReleaseSearchModal } from './ReleaseSearchModal'
 
 const meta = { component: ReleaseSearchModal, tags: ['ai-generated'], args: { seriesId: 1, opened: true, onClose: fn() }, parameters: { msw: seriesMsw() } } satisfies Meta<typeof ReleaseSearchModal>
@@ -15,18 +13,18 @@ const search = (run: (d: Scope, u: PlayCtx['userEvent']) => Promise<unknown>, ex
 })
 export const Results = search(async (d) => {
   await seeText(d, /Northwind\] Lanterns Over Kasumi v01-v05/, /results? from \d+ indexers?/)
-  await waitFor(() => expect(d.getAllByRole('button', { name: 'Grab' }).length).toBe(releases.length))
+  await wf(() => expect(d.getAllByRole('button', { name: 'Grab' }).length).toBe(releases.length))
 })
 export const UnderMinimumSeeders = search(async (d) => {
   await seeText(d, 'Under minimum')
   await expect(d.getAllByText('Under minimum')).toHaveLength(1)
-  await waitFor(() => expect(d.getAllByRole('button', { name: 'Grab' }).length).toBe(releases.length))
+  await wf(() => expect(d.getAllByRole('button', { name: 'Grab' }).length).toBe(releases.length))
   for (const grab of d.getAllByRole('button', { name: 'Grab' })) await expect(grab).toBeEnabled()
 }, { parameters: { msw: rel({ query: 'Lanterns Over Kasumi', releases, minSeeders: 10 }) } })
 export const GrabOne = search(async (d, u) => { await u.click((await d.findAllByRole('button', { name: 'Grab' }))[0]) })
 export const EditedQueryRunsAgain = search(async (d, u) => {
   const box = await d.findByRole('textbox', { name: 'Search query' })
-  await waitFor(() => expect(box).toHaveValue('Lanterns Over Kasumi'))
+  await wf(() => expect(box).toHaveValue('Lanterns Over Kasumi'))
   await u.clear(box); await u.type(box, 'Kasumi digital{Enter}')
   await expect(await d.findByDisplayValue('Kasumi digital')).toBeVisible()
 })
@@ -40,7 +38,7 @@ export const NoReleasesAfterFallbacks = search(async (d) => {
 })
 export const TitleButtonFillsTheBox = search(async (d, u) => {
   const box = await d.findByRole('textbox', { name: 'Search query' })
-  await waitFor(() => expect(box).toHaveValue('Lanterns Over Kasumi'))
+  await wf(() => expect(box).toHaveValue('Lanterns Over Kasumi'))
   await clickBtn(d, u, 'Kasumi no Tomoshibi')
   await expect(box).toHaveValue('Kasumi no Tomoshibi'); await expect(box).toHaveFocus()
 }, { args: { titles: ['Lanterns Over Kasumi', 'Kasumi no Tomoshibi'] } })

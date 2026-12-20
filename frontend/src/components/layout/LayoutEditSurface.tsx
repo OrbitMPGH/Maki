@@ -1,27 +1,28 @@
+import { Muted, Hint, XsBtn } from '@/components/ui/Text'
 import {
   Fragment, startTransition, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent,
   type PointerEvent as ReactPointerEvent, type ReactNode,
 } from 'react'
-import { useReduceMotion } from '../../lib/a11yPrefs'
-import { DUR, EASE_CSS, pacedMs } from '../../lib/motion'
+import { useReduceMotion } from '@/lib/a11yPrefs'
+import { DUR, EASE_CSS, pacedMs } from '@/lib/motion'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { t as now } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
 import { ActionIcon, Button, Drawer, Group, Popover, Text, VisuallyHidden } from '@mantine/core'
 import { DelayedLoader } from '../ui/DelayedLoader'
 import { LazyOverlay } from '../LazyOverlay'
-import { useKeptValue } from '../../lib/useKeptValue'
+import { useKeptValue } from '@/lib/useKeptValue'
 import { useMediaQuery } from '@mantine/hooks'
-import { okToast } from '../../lib/toast'
+import { okToast } from '@/lib/toast'
 import {
   IconCompass, IconEye, IconEyeOff, IconFilter, IconGripVertical, IconLayoutDashboard, IconLibrary, IconPlus, IconSettings, IconX,
   type Icon,
-} from '../../lib/icons'
-import { isRailKey, railIdOf, useSavePageLayout, type PageSection } from '../../api/hooks'
-import { RAIL_SOURCE_LABELS, useCustomRailItems, useDeleteCustomRail, type CustomRail, type CustomRailPlacement } from '../../api/customRails'
-import { useLabel } from '../../i18n-context'
-import { pendingScrollRestore } from '../../lib/navHistory'
-import { onPageScroll, pageScrollTop, pageScroller, pageViewportHeight, scrollPageTo } from '../../lib/pageScroll'
+} from '@/lib/icons'
+import { isRailKey, railIdOf, useSavePageLayout, type PageSection } from '@/api/hooks'
+import { RAIL_SOURCE_LABELS, useCustomRailItems, useDeleteCustomRail, type CustomRail, type CustomRailPlacement } from '@/api/customRails'
+import { useLabel } from '@/i18n-context'
+import { pendingScrollRestore } from '@/lib/navHistory'
+import { onPageScroll, pageScrollTop, pageScroller, pageViewportHeight, scrollPageTo } from '@/lib/pageScroll'
 import { SectionErrorBoundary } from '../SectionErrorBoundary'
 import { CustomRailEditor, type CustomRailDraft } from '../rails/CustomRailEditor'
 import { DeleteRailDialog } from '../rails/DeleteRailDialog'
@@ -734,19 +735,19 @@ export function LayoutEditSurface({
             <IconLayoutDashboard size={18} />
             <div style={{ minWidth: 0 }}>
               <Text fw={600} size="sm"><Trans>Editing layout</Trans></Text>
-              <Text size="xs" c="var(--ink-3)" truncate>
+              <Hint truncate>
                 {moving ? (
                   <Trans>
                     Moving {movingLabel}, {movingPosition} of {total}
                   </Trans>
                 ) : (<Trans>Drag a section to move it. Select one to change it.</Trans>)}
-              </Text>
+              </Hint>
             </div>
           </Group>
           <Group gap="xs" wrap="nowrap">
-            {dirty && (<Text size="xs" c="var(--ink-3)" className="tnum" visibleFrom="sm"><Plural value={draft.changes} one="# change" other="# changes" /></Text>)}
-            <Button variant="subtle" size="xs" leftSection={<IconPlus size={16} />} onClick={() => setAdding({ at: null })} disabled={save.isPending}><Trans>Add a rail</Trans></Button>
-            <Button variant="default" size="xs" onClick={cancel} disabled={save.isPending}><Trans>Cancel</Trans></Button>
+            {dirty && (<Hint className="tnum" visibleFrom="sm"><Plural value={draft.changes} one="# change" other="# changes" /></Hint>)}
+            <Button variant="subtle" size="xs" leftSection={<IconPlus />} onClick={() => setAdding({ at: null })} disabled={save.isPending}><Trans>Add a rail</Trans></Button>
+            <XsBtn onClick={cancel} disabled={save.isPending}><Trans>Cancel</Trans></XsBtn>
             <Button size="xs" onClick={done} loading={save.isPending}><Trans>Done</Trans></Button>
           </Group>
         </div>
@@ -787,7 +788,7 @@ export function LayoutEditSurface({
       </div>
       {editActive && (
         <button ref={addBtnRef} type="button" className="layout-edit-add" onClick={() => setAdding({ at: null })} disabled={save.isPending}>
-          <IconPlus size={16} />
+          <IconPlus />
           <Trans>Add a rail</Trans>
         </button>
       )}
@@ -928,7 +929,7 @@ function LayoutFrame({
       {editing && (
         <div className="layout-frame-head">
           <button type="button" className="layout-frame-grip" aria-label={t`Move ${label}`} aria-keyshortcuts="ArrowUp ArrowDown" onKeyDown={onGripKey}>
-            <IconGripVertical size={16} />
+            <IconGripVertical />
           </button>
           {SectionIcon && (<span className="layout-frame-icon" aria-hidden> <SectionIcon size={16} /> </span>)}
           <span className="layout-frame-name">{label}</span>
@@ -938,12 +939,12 @@ function LayoutFrame({
             {!visible && <Covers urls={covers} />}
             {visible ? (
               <Tooltip label={t`Hide`}>
-                <ActionIcon variant="subtle" color="var(--ink-2)" aria-label={t`Hide ${label}`} onClick={toggle} data-layout-toggle><IconEyeOff size={16} /></ActionIcon>
+                <ActionIcon variant="subtle" color="var(--ink-2)" aria-label={t`Hide ${label}`} onClick={toggle} data-layout-toggle><IconEyeOff /></ActionIcon>
               </Tooltip>
-            ) : (<Button size="xs" variant="default" leftSection={<IconEye size={16} />} onClick={toggle} aria-label={t`Show ${label}`} data-layout-toggle><Trans>Show</Trans></Button>)}
+            ) : (<XsBtn leftSection={<IconEye />} onClick={toggle} aria-label={t`Show ${label}`} data-layout-toggle><Trans>Show</Trans></XsBtn>)}
             <Tooltip label={t`Settings`}>
               <ActionIcon ref={settingsRef} variant="default" aria-label={t`Settings for ${label}`} aria-expanded={anchor != null} onClick={openFromButton}>
-                <IconSettings size={16} />
+                <IconSettings />
               </ActionIcon>
             </Tooltip>
           </span>
@@ -974,7 +975,7 @@ function LayoutFrame({
             <div className="layout-settings-head">
               {SectionIcon && (<span className="layout-frame-icon" aria-hidden> <SectionIcon size={16} /> </span>)}
               <span id={titleId} className="layout-settings-title" tabIndex={-1} data-autofocus> {label} </span>
-              <ActionIcon variant="subtle" color="var(--ink-2)" aria-label={t`Close`} onClick={closeToButton}><IconX size={16} /></ActionIcon>
+              <ActionIcon variant="subtle" color="var(--ink-2)" aria-label={t`Close`} onClick={closeToButton}><IconX /></ActionIcon>
             </div>
             {renderSettings()}
           </Popover.Dropdown>
@@ -985,15 +986,15 @@ function LayoutFrame({
 }
 
 function RailInserter({ onAdd }: { onAdd: () => void }) {
-  return <div className="layout-insert"> <button type="button" className="layout-insert-button" onClick={onAdd}><IconPlus size={16} /><Trans>Add a rail here</Trans></button> </div>
+  return <div className="layout-insert"> <button type="button" className="layout-insert-button" onClick={onAdd}><IconPlus /><Trans>Add a rail here</Trans></button> </div>
 }
 
 export function LayoutEditLoading({ failed, onExit }: { failed?: boolean; onExit: () => void }) {
   if (failed) {
     return (
       <Group justify="center" py="xl" gap="sm">
-        <Text size="sm" c="var(--ink-3)"><Trans>The layout could not be loaded.</Trans></Text>
-        <Button variant="default" size="xs" onClick={onExit}><Trans>Exit editing</Trans></Button>
+        <Muted><Trans>The layout could not be loaded.</Trans></Muted>
+        <XsBtn onClick={onExit}><Trans>Exit editing</Trans></XsBtn>
       </Group>
     )
   }

@@ -5,7 +5,7 @@ import { useLingui } from '@lingui/react/macro'
 import {
   colourTargetOf, type PageConversionFormat, type PageConversionSample, type PageConversionSettings, type PageConversionStop,
   type PageTarget,
-} from '../../api/pageConversion'
+} from '@/api/pageConversion'
 export const STOP_LABELS: Record<PageConversionStop, MessageDescriptor> = {
   smallest: msg`Smallest`, compact: msg`Compact`, balanced: msg`Balanced`, high: msg`High`, lossless: msg`Lossless`,
 }

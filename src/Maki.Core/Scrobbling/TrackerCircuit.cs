@@ -4,10 +4,10 @@ public class TrackerUnreachableException(string message, Exception? inner = null
 
 public sealed class TrackerCircuit(string label) {
     internal const int Threshold = 3;
-    internal static readonly TimeSpan OpenFor = TimeSpan.FromMinutes(15);
-    private readonly Lock _lock = new();
-    private int _failures;
-    private DateTimeOffset _openUntil = DateTimeOffset.MinValue;
+    internal static readonly TimeSpan OpenFor = Mins(15);
+    readonly Lock _lock = new();
+    int _failures;
+    DateTimeOffset _openUntil = DateTimeOffset.MinValue;
     public async Task<T> RunAsync<T>(Func<Task<T>> call) {
         DateTimeOffset until;
         lock (_lock) until = _openUntil;
@@ -23,7 +23,7 @@ public sealed class TrackerCircuit(string label) {
         }
     }
 
-    private TrackerException Unreachable(TrackerUnreachableException e) {
+    TrackerException Unreachable(TrackerUnreachableException e) {
         lock (_lock) {
             if (++_failures < Threshold) return e;
             _failures = 0;

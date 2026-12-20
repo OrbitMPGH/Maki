@@ -5,7 +5,6 @@ namespace Maki.Core.Sources;
 public enum PageMatchVerdict { Match, Differ, Unsure }
 public sealed record PageMatchResult(PageMatchVerdict Verdict, IReadOnlyList<double> Shares, double Cover);
 
-// Aligns part uploads against a whole upload using perceptual page hashes or strip hashes in reading order.
 public static class ChapterPageMatch {
     public const int MaxDistance = 10;
     public const double MinShare = 0.5;
@@ -13,18 +12,18 @@ public static class ChapterPageMatch {
     public const int MinPages = 3;
     public const int StripMaxDistance = 12;
     public const int MinWindows = 12;
-    private const int FlatBits = 10;
-    private const int MaxGap = 4;
-    private const double MaxGapShare = 0.25;
-    private const int HexDigits = 16;
-    private const int MaxWindowGap = 92;
-    // Cap sparse alignment pairs so repetitive screentone strips return Unsure rather than OOMing.
-    private const int MaxSparseNodes = 4_000_000;
-    private const int StripVerdictsKept = 4096;
-    private sealed record Rules(int MaxDistance, int MinUnits, int MaxGap, bool Sparse);
-    private static readonly Rules PageRules = new(MaxDistance, MinPages, MaxGap, Sparse: false);
-    private static readonly Rules StripRules = new(StripMaxDistance, MinWindows, MaxWindowGap, Sparse: true);
-    private static readonly ConcurrentDictionary<string, PageMatchResult> StripVerdicts = new(StringComparer.Ordinal);
+    const int FlatBits = 10;
+    const int MaxGap = 4;
+    const double MaxGapShare = 0.25;
+    const int HexDigits = 16;
+    const int MaxWindowGap = 92;
+
+    const int MaxSparseNodes = 4_000_000;
+    const int StripVerdictsKept = 4096;
+    record Rules(int MaxDistance, int MinUnits, int MaxGap, bool Sparse);
+    static readonly Rules PageRules = new(MaxDistance, MinPages, MaxGap, Sparse: false);
+    static readonly Rules StripRules = new(StripMaxDistance, MinWindows, MaxWindowGap, Sparse: true);
+    static readonly ConcurrentDictionary<string, PageMatchResult> StripVerdicts = new(Ord);
     public static PageMatchResult Compare(IReadOnlyList<ulong> whole, IReadOnlyList<IReadOnlyList<ulong>> parts) =>
         Compare(whole, parts, PageRules);
     public static PageMatchResult CompareStrips(IReadOnlyList<ulong> whole, IReadOnlyList<IReadOnlyList<ulong>> parts) {
@@ -36,7 +35,7 @@ public static class ChapterPageMatch {
         return result;
     }
 
-    private static string StripKey(IReadOnlyList<ulong> whole, IReadOnlyList<IReadOnlyList<ulong>> parts) {
+    static string StripKey(IReadOnlyList<ulong> whole, IReadOnlyList<IReadOnlyList<ulong>> parts) {
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         foreach (var strip in parts.Prepend(whole)) {
             hash.AppendData(BitConverter.GetBytes(strip.Count));
@@ -45,7 +44,7 @@ public static class ChapterPageMatch {
         return Convert.ToHexString(hash.GetHashAndReset());
     }
 
-    private static PageMatchResult Compare(IReadOnlyList<ulong> whole, IReadOnlyList<IReadOnlyList<ulong>> parts, Rules rules) {
+    static PageMatchResult Compare(IReadOnlyList<ulong> whole, IReadOnlyList<IReadOnlyList<ulong>> parts, Rules rules) {
         var sequence = new List<(int Part, ulong Hash)>();
         var counts = new int[parts.Count];
         for (var i = 0; i < parts.Count; i++)
@@ -66,22 +65,22 @@ public static class ChapterPageMatch {
         var run = new int[parts.Count];
         for (var i = 0; i < sequence.Count; i++) {
             var part = sequence[i].Part;
-            if (matched[i]) { hits[part]++; run[part] = 0; } else gaps[part] = Math.Max(gaps[part], ++run[part]);
+            if (matched[i]) { hits[part]++; run[part] = 0; } else gaps[part] = Max(gaps[part], ++run[part]);
         }
         var shares = hits.Select((h, i) => (double)h / counts[i]).ToList();
         var cover = (double)hits.Sum() / wholePages.Length;
         var match = cover >= MinCover && shares.All(s => s >= MinShare) &&
-                    gaps.Select((g, i) => g <= Math.Max(rules.MaxGap, MaxGapShare * counts[i])).All(ok => ok);
+                    gaps.Select((g, i) => g <= Max(rules.MaxGap, MaxGapShare * counts[i])).All(ok => ok);
         return new PageMatchResult(match ? PageMatchVerdict.Match : PageMatchVerdict.Differ, shares, cover);
     }
 
-    private static bool[] Align(ulong[] parts, ulong[] whole, int maxDistance) {
+    static bool[] Align(ulong[] parts, ulong[] whole, int maxDistance) {
         int n = parts.Length, m = whole.Length;
         var best = new int[n + 1, m + 1];
         for (var a = n - 1; a >= 0; a--)
             for (var b = m - 1; b >= 0; b--) {
-                var value = Math.Max(best[a + 1, b], best[a, b + 1]);
-                if (Same(parts[a], whole[b], maxDistance)) value = Math.Max(value, best[a + 1, b + 1] + 1);
+                var value = Max(best[a + 1, b], best[a, b + 1]);
+                if (Same(parts[a], whole[b], maxDistance)) value = Max(value, best[a + 1, b + 1] + 1);
                 best[a, b] = value;
             }
         var matched = new bool[n];
@@ -94,12 +93,11 @@ public static class ChapterPageMatch {
         return matched;
     }
 
-    // Hunt-Szymanski sparse LCS for long webtoon strips where a dense N*M DP table would not fit.
-    private static bool[]? AlignSparse(ulong[] parts, ulong[] whole, int maxDistance) {
-        var ends = new List<int>();
-        var tails = new List<int>();
+    static bool[]? AlignSparse(ulong[] parts, ulong[] whole, int maxDistance) {
+        List<int> ends = [];
+        List<int> tails = [];
         var nodes = new List<(int A, int Parent)>();
-        var matches = new List<int>();
+        List<int> matches = [];
         for (var a = 0; a < parts.Length; a++) {
             matches.Clear();
             for (var b = 0; b < whole.Length; b++)
@@ -120,8 +118,8 @@ public static class ChapterPageMatch {
         return matched;
     }
 
-    private static bool Same(ulong a, ulong b, int maxDistance) => BitOperations.PopCount(a ^ b) <= maxDistance;
-    private static bool Detailed(ulong hash) => BitOperations.PopCount(hash) is >= FlatBits and <= 64 - FlatBits;
+    static bool Same(ulong a, ulong b, int maxDistance) => BitOperations.PopCount(a ^ b) <= maxDistance;
+    static bool Detailed(ulong hash) => BitOperations.PopCount(hash) is >= FlatBits and <= 64 - FlatBits;
     public static string FormatStrip(IReadOnlyCollection<ulong> windows) {
         var bytes = new byte[windows.Count * sizeof(ulong)];
         var i = 0;
@@ -142,12 +140,12 @@ public static class ChapterPageMatch {
     }
 
     public static string Format(IEnumerable<ulong> hashes) =>
-        string.Concat(hashes.Select(h => h.ToString("x16", CultureInfo.InvariantCulture)));
+        string.Concat(hashes.Select(h => h.ToString("x16", Inv)));
     public static IReadOnlyList<ulong>? Parse(string? stored) {
-        if (string.IsNullOrEmpty(stored) || stored.Length % HexDigits != 0) return null;
+        if (Empty(stored) || stored.Length % HexDigits != 0) return null;
         var hashes = new ulong[stored.Length / HexDigits];
         for (var i = 0; i < hashes.Length; i++)
-            if (!ulong.TryParse(stored.AsSpan(i * HexDigits, HexDigits), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out hashes[i]))
+            if (!ulong.TryParse(stored.AsSpan(i * HexDigits, HexDigits), NumberStyles.AllowHexSpecifier, Inv, out hashes[i]))
                 return null;
         return hashes;
     }

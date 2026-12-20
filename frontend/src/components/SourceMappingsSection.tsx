@@ -1,28 +1,30 @@
-import { errorText } from '../api/errorText'
+import { onVal } from '@/lib/events'
+import { Muted, Hint, DefBtn, SubtleIcon, XsBtn } from '@/components/ui/Text'
+import { errorText } from '@/api/errorText'
 import { Fragment, Suspense, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent } from 'react'
 import { ActionIcon, Box, Button, Checkbox, Group, Image, Loader, Menu, MultiSelect, Popover, Select, Skeleton, Stack, Switch, Table, Text, VisuallyHidden } from '@mantine/core'
 import { HoverTooltip } from './series/HoverTooltip'
 import {
   IconAlertTriangle, IconArrowDown, IconArrowUp, IconChevronDown, IconChevronUp, IconColumns, IconDots, IconGripVertical, IconRuler,
   IconSortAscendingNumbers, IconExternalLink, IconLink, IconPencil, IconPlugConnected, IconPower, IconRefresh, IconTrash, IconWand,
-} from '../lib/icons'
+} from '@/lib/icons'
 import { useDebouncedValue } from '@mantine/hooks'
 import { useQueryClient } from '@tanstack/react-query'
-import { notifications, okToast, warnToast } from '../lib/toast'
+import { notifications, okToast, warnToast } from '@/lib/toast'
 import {
   useAutoMatchSources, useCreateMapping, useDeleteMapping, useDismissNearMiss, useRefreshSourceSnapshots, useRemoveMapping,
   useResolveSourceUrl, useSourceMappings, useSourceMatchFailures, useSourceMatchProgress, useSourceNearMisses, useSources,
   useSourceSearch, useReorderMappings, useUpdateMapping, type SourceOrderMode,
-} from '../api/hooks'
+} from '@/api/hooks'
 import { FoldCheckProgress, MeasureProgress, MeasureResult, ScoutCell } from './SourceMeasurePanel'
-import type { LocalizedTitle, SourceMappingDto } from '../api/types'
-import { englishSearchTitles } from '../api/titles'
+import type { LocalizedTitle, SourceMappingDto } from '@/api/types'
+import { englishSearchTitles } from '@/api/titles'
 import {
   QUALITY_TIER_COLOR, QUALITY_TIER_LABELS, useMeasureSources, useSetSourceOrderMode, useSourceOrder, type QualityTierName,
   type SourceQualityDto,
-} from '../api/upgrades'
-import { useAuth } from '../auth/AuthProvider'
-import { formatDateTime, formatRecentDate } from '../format'
+} from '@/api/upgrades'
+import { useAuth } from '@/auth/AuthProvider'
+import { formatDateTime, formatRecentDate } from '@/format'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { EmptyState } from './ui/EmptyState'
 import { ConfirmDialog } from './ui/ConfirmDialog'
@@ -35,29 +37,29 @@ import { Thumb } from './ui/Thumb'
 import { useLingui as useLinguiReact } from '@lingui/react'
 import { msg, t as now, plural } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
-import { useLabel } from '../i18n-context'
-import { pressable } from '../lib/pressable'
-import { SOURCE_ICONS, sourceHost } from '../sourceIcons'
-import { ApiError } from '../api/client'
-import type { WizardRequest } from '../pages/settings/ManageSourcesModal'
-import { retryableLazy } from '../lib/retryableLazy'
-import { ensureCatalogGroup } from '../i18n'
+import { useLabel } from '@/i18n-context'
+import { pressable } from '@/lib/pressable'
+import { SOURCE_ICONS, sourceHost } from '@/sourceIcons'
+import { ApiError } from '@/api/client'
+import type { WizardRequest } from '@/pages/settings/ManageSourcesModal'
+import { retryableLazy } from '@/lib/retryableLazy'
+import { ensureCatalogGroup } from '@/i18n'
 
 const LazySourceCompareModal = retryableLazy(() => import('./SourceCompareModal').then((m) => ({ default: m.SourceCompareModal })))
 const LazyManageSourcesModal = retryableLazy(() =>
-  Promise.all([import('../pages/settings/ManageSourcesModal'), ensureCatalogGroup('settings')]).then(([m]) => ({ default: m.ManageSourcesModal })),
+  Promise.all([import('@/pages/settings/ManageSourcesModal'), ensureCatalogGroup('settings')]).then(([m]) => ({ default: m.ManageSourcesModal })),
 )
-import { useSourceLabel } from '../sourceLabels'
+import { useSourceLabel } from '@/sourceLabels'
 import { MonoValue } from './ui/MonoValue'
 import { PanelTitle } from './ui/PanelTitle'
 import { MODAL_SIZE } from './ui/modalSizes'
 import { Callout } from './ui/Callout'
 import { DrillChoices } from './ui/DrillPanel'
 import { LightBadge } from './series/lightMantine'
-import type { NumberingClashPair } from '../lib/numberingClash'
-import { formatList } from '../lib/listFormat'
-import { announce } from '../lib/announce'
-import { useReorderFocus } from '../lib/reorder'
+import type { NumberingClashPair } from '@/lib/numberingClash'
+import { formatList } from '@/lib/listFormat'
+import { announce } from '@/lib/announce'
+import { useReorderFocus } from '@/lib/reorder'
 import { FormModal } from './FormModal'
 
 const ORIGIN_LABELS: Record<string, MessageDescriptor> = { TitleSearch: msg`Title search`, CrossId: msg`Cross-id`, Manual: msg`Manual`, }
@@ -227,12 +229,11 @@ export function SourceMappingsSection({ seriesId, seriesTitle, altTitles = [], m
           {sourceOrder && (
             <Popover opened={orderOpen} onChange={setOrderOpen} position="bottom-end" width={300} shadow="md" trapFocus returnFocus>
               <Popover.Target>
-                <Button
-                  size="xs" variant="default" leftSection={<IconSortAscendingNumbers size={16} />} rightSection={<IconChevronDown size={16} />}
+                <XsBtn leftSection={<IconSortAscendingNumbers />} rightSection={<IconChevronDown />}
                   aria-label={t`Download order: ${orderLabel}`} aria-expanded={orderOpen} onClick={() => setOrderOpen((o) => !o)}
                 >
                   {orderLabel}
-                </Button>
+                </XsBtn>
               </Popover.Target>
               <Popover.Dropdown p={6}>
                 <DrillChoices
@@ -248,7 +249,7 @@ export function SourceMappingsSection({ seriesId, seriesTitle, altTitles = [], m
           <HoverTooltip label={t`Auto-matching is still running. It'll be free in a moment.`} disabled={!matching}>
             <Box component="span" display="inline-flex">
               <Button
-                size="xs" variant="light" leftSection={<IconLink size={16} />} disabled={matching || nothingLeftToMatch}
+                size="xs" variant="light" leftSection={<IconLink />} disabled={matching || nothingLeftToMatch}
                 onClick={() => { setSourceName(unmappedSources?.[0]?.name ?? null); setQuery(seriesTitle); setModalOpen(true) }}
               >
                 <Trans>Link source</Trans>
@@ -264,22 +265,21 @@ export function SourceMappingsSection({ seriesId, seriesTitle, altTitles = [], m
             maw={240}
           >
             <Box component="span" display="inline-flex">
-              <Button
-                size="xs" variant="default" leftSection={<IconWand size={16} />} disabled={matching || nothingLeftToMatch} loading={autoMatch.isPending}
+              <XsBtn leftSection={<IconWand />} disabled={matching || nothingLeftToMatch} loading={autoMatch.isPending}
                 onClick={() => autoMatch.mutate([seriesId], { onSuccess: () => notifications.show({ message: now`Searching sources for a match…`, }), }) }
               >
                 <Trans>Auto-match</Trans>
-              </Button>
+              </XsBtn>
             </Box>
           </HoverTooltip>
           <Menu position="bottom-end" width={280} withinPortal>
             <Menu.Target>
               <ActionIcon variant="default" size={30} aria-label={t`More source actions`}>
-                {scouting || measureSources.isPending ? <Loader size={12} /> : <IconDots size={16} />}
+                {scouting || measureSources.isPending ? <Loader size={12} /> : <IconDots />}
               </ActionIcon>
             </Menu.Target>
             <Menu.Dropdown>
-              <Menu.Item leftSection={<IconColumns size={16} />} disabled={matching || comparable < 2} onClick={() => setCompareOpen(true)} aria-describedby={`${hintId}-compare`}>
+              <Menu.Item leftSection={<IconColumns />} disabled={matching || comparable < 2} onClick={() => setCompareOpen(true)} aria-describedby={`${hintId}-compare`}>
                 <Trans>Compare</Trans>
                 <Text component="span" id={`${hintId}-compare`} aria-hidden {...menuHint}>
                   {matching
@@ -288,7 +288,7 @@ export function SourceMappingsSection({ seriesId, seriesTitle, altTitles = [], m
                 </Text>
               </Menu.Item>
               <Menu.Item
-                leftSection={<IconRuler size={16} />} disabled={matching || scouting || measureSources.isPending || (mappings?.length ?? 0) === 0}
+                leftSection={<IconRuler />} disabled={matching || scouting || measureSources.isPending || (mappings?.length ?? 0) === 0}
                 onClick={() => measureSources.mutate()} aria-describedby={`${hintId}-measure`}
               >
                 {scouting ? <Trans>Measuring…</Trans> : <Trans>Measure</Trans>}
@@ -403,7 +403,7 @@ export function SourceMappingsSection({ seriesId, seriesTitle, altTitles = [], m
               <Table.Th w={112}><Trans>Quality</Trans></Table.Th>
               <Table.Th w={48} ta="center">
                 <HoverTooltip label={t`Enabled for this series`} events={HEADER_TIP_EVENTS}>
-                  <span className="sources-table-icon-head" tabIndex={0}><VisuallyHidden><Trans>Enabled</Trans></VisuallyHidden><IconPower size={16} aria-hidden /></span>
+                  <span className="sources-table-icon-head" tabIndex={0}><VisuallyHidden><Trans>Enabled</Trans></VisuallyHidden><IconPower aria-hidden /></span>
                 </HoverTooltip>
               </Table.Th>
               <Table.Th w={byQuality ? 80 : 144}><VisuallyHidden><Trans>Actions</Trans></VisuallyHidden></Table.Th>
@@ -430,7 +430,7 @@ export function SourceMappingsSection({ seriesId, seriesTitle, altTitles = [], m
                     )
                   ) : (
                     <Group gap={4} wrap="nowrap">
-                      <span className="sources-drag-handle" aria-hidden {...reorder.handleProps(index)}> <IconGripVertical size={16} /> </span>
+                      <span className="sources-drag-handle" aria-hidden {...reorder.handleProps(index)}> <IconGripVertical /> </span>
                       <Text size="sm" fw={600}> {tryOrder.has(m.id) ? i18n.number(tryOrder.get(m.id)!) : null} </Text>
                     </Group>
                   )}
@@ -512,17 +512,16 @@ export function SourceMappingsSection({ seriesId, seriesTitle, altTitles = [], m
                   <Group gap={0} wrap="nowrap" justify="flex-end">
                   {!byQuality && (
                     <span className="sources-moves">
-                      <ActionIcon variant="subtle" color="var(--neutral)" {...reorder.moveButton(m.id, index, -1, sourceName)}><IconArrowUp size={19} /></ActionIcon>
-                      <ActionIcon variant="subtle" color="var(--neutral)" {...reorder.moveButton(m.id, index, 1, sourceName)}><IconArrowDown size={19} /></ActionIcon>
+                      <SubtleIcon {...reorder.moveButton(m.id, index, -1, sourceName)}><IconArrowUp size={19} /></SubtleIcon>
+                      <SubtleIcon {...reorder.moveButton(m.id, index, 1, sourceName)}><IconArrowDown size={19} /></SubtleIcon>
                     </span>
                   )}
                   <HoverTooltip label={open ? t`Hide details` : t`Details`}>
-                    <ActionIcon
-                      variant="subtle" color="var(--neutral)" data-row-action="" aria-expanded={open} aria-controls={open ? detailsId : undefined}
+                    <SubtleIcon data-row-action="" aria-expanded={open} aria-controls={open ? detailsId : undefined}
                       aria-label={t`Details for ${sourceName}`} onClick={() => setExpanded((prev) => ({ ...prev, [m.id]: !open }))}
                     >
                       {open ? <IconChevronUp size={19} /> : <IconChevronDown size={19} />}
-                    </ActionIcon>
+                    </SubtleIcon>
                   </HoverTooltip>
                   <HoverTooltip label={t`Remove mapping`}>
                     <ActionIcon
@@ -584,25 +583,25 @@ export function SourceMappingsSection({ seriesId, seriesTitle, altTitles = [], m
                   <Stack gap={2} miw={0} style={{ flex: 1 }}>
                     <Group gap={6} wrap="nowrap">
                       {SOURCE_ICONS[n.sourceName] && (<Image src={SOURCE_ICONS[n.sourceName]} alt="" w={16} h={16} fit="contain" style={{ flex: '0 0 auto' }} />)}
-                      <Text size="xs" c="var(--ink-3)" fw={600} truncate> {label} </Text>
+                      <Hint fw={600} truncate> {label} </Hint>
                       <StatusDot tone="neutral" style={{ flexShrink: 0 }}><Trans>No match</Trans></StatusDot>
                     </Group>
                     <Text fw={600} size="sm" lineClamp={2} {...(n.url ? { component: 'a', href: n.url, target: '_blank', rel: 'noreferrer', className: 'source-name-link' } : {})}>
                       {n.title}
                     </Text>
-                    {(n.author || n.language) && (<Text size="xs" c="var(--ink-3)" truncate> {[n.author, n.language?.toUpperCase()].filter(Boolean).join(' · ')} </Text>)}
-                    {n.description && (<Text size="xs" c="var(--ink-3)" lineClamp={2}> {n.description} </Text>)}
+                    {(n.author || n.language) && (<Hint truncate> {[n.author, n.language?.toUpperCase()].filter(Boolean).join(' · ')} </Hint>)}
+                    {n.description && (<Hint lineClamp={2}> {n.description} </Hint>)}
                   </Stack>
                   <Group gap={6} wrap="nowrap" style={{ flexShrink: 0 }}>
                     <Button
-                      size="xs" variant="light" leftSection={<IconLink size={16} />} disabled={createMapping.isPending}
+                      size="xs" variant="light" leftSection={<IconLink />} disabled={createMapping.isPending}
                       aria-label={t`Link ${n.title} on ${label}`} onClick={() => link(n.sourceName, n.sourceSeriesId, n.url)}
                     >
                       <Trans>Link</Trans>
                     </Button>
-                    <Button size="xs" variant="default" disabled={dismissNearMiss.isPending} aria-label={t`Dismiss ${n.title} on ${label}`} onClick={() => dismissNearMiss.mutate(n.id)}>
+                    <XsBtn disabled={dismissNearMiss.isPending} aria-label={t`Dismiss ${n.title} on ${label}`} onClick={() => dismissNearMiss.mutate(n.id)}>
                       <Trans>Dismiss</Trans>
-                    </Button>
+                    </XsBtn>
                   </Group>
                 </Group>
               </Panel>
@@ -647,13 +646,13 @@ export function SourceMappingsSection({ seriesId, seriesTitle, altTitles = [], m
         }
       >
         <Stack gap="md">
-          <Text size="sm" c="var(--ink-3)">
+          <Muted>
             <Trans>
               Chapters not listed by another enabled source will be removed. Files downloaded from
               this source will be detached so they cannot be read as the correct chapter.
             </Trans>
-          </Text>
-          <Text size="sm" c="var(--ink-3)"><Trans>Detached CBZs stay in the Files section unless you choose to delete them.</Trans></Text>
+          </Muted>
+          <Muted><Trans>Detached CBZs stay in the Files section unless you choose to delete them.</Trans></Muted>
           {missingSnapshots.length > 0 && (
             <ModalNote tone="warn">
               <Stack gap="xs" align="flex-start">
@@ -666,7 +665,7 @@ export function SourceMappingsSection({ seriesId, seriesTitle, altTitles = [], m
                   </Trans>
                 </Text>
                 <Button
-                  size="xs" variant="light" leftSection={<IconRefresh size={16} />} loading={refreshSnapshots.isPending}
+                  size="xs" variant="light" leftSection={<IconRefresh />} loading={refreshSnapshots.isPending}
                   onClick={() => {
                     if (!removing) return
                     refreshSnapshots.mutate({ seriesId, excludeMappingId: removing.id }, { onSuccess: () => okToast(now`Chapter snapshots refreshed`), })
@@ -684,7 +683,7 @@ export function SourceMappingsSection({ seriesId, seriesTitle, altTitles = [], m
             </Trans>
           </Text>
           <Group gap={6} wrap="wrap">
-            <Text size="sm" c="var(--ink-3)"><Trans>Only want the mapping gone?</Trans></Text>
+            <Muted><Trans>Only want the mapping gone?</Trans></Muted>
             <Button variant="subtle" size="compact-sm" color="var(--danger)" onClick={() => setFallbackOpen(true)}><Trans>Remove without cleanup</Trans></Button>
           </Group>
         </Stack>
@@ -714,7 +713,7 @@ export function SourceMappingsSection({ seriesId, seriesTitle, altTitles = [], m
       </ConfirmDialog>
       )}
       {modalOpen && (
-      <FormModal opened onClose={() => setModalOpen(false)} size={MODAL_SIZE.default} title={t`Link a source`} gap={false} status={createMapping.isPending ? <Trans>Linking and listing chapters…</Trans> : undefined} actions={<Button variant="default" onClick={() => setModalOpen(false)}><Trans>Close</Trans></Button>}>
+      <FormModal opened onClose={() => setModalOpen(false)} size={MODAL_SIZE.default} title={t`Link a source`} gap={false} status={createMapping.isPending ? <Trans>Linking and listing chapters…</Trans> : undefined} actions={<DefBtn onClick={() => setModalOpen(false)}><Trans>Close</Trans></DefBtn>}>
         <Stack>
           <Group grow>
             <Select
@@ -725,11 +724,11 @@ export function SourceMappingsSection({ seriesId, seriesTitle, altTitles = [], m
               value={sourceName}
               onChange={setSourceName}
             />
-            <SearchInput label={t`Search or paste a series URL`} value={query} onClear={() => setQuery('')} onChange={(e) => setQuery(e.currentTarget.value)} />
+            <SearchInput label={t`Search or paste a series URL`} value={query} onClear={() => setQuery('')} onChange={onVal(setQuery)} />
           </Group>
           {otherEnglishTitles.length > 0 && (
             <Group gap={6} wrap="wrap">
-              <Text size="xs" c="var(--ink-3)"><Trans>Search for</Trans></Text>
+              <Hint><Trans>Search for</Trans></Hint>
               {[seriesTitle, ...otherEnglishTitles].map((title) => (
                 <Button key={title} size="compact-xs" variant={query.trim() === title ? 'light' : 'default'} onClick={() => setQuery(title)} maw="100%">
                   <Text span size="xs" truncate>{title}</Text>
@@ -753,7 +752,7 @@ export function SourceMappingsSection({ seriesId, seriesTitle, altTitles = [], m
                   {resolved.coverUrl && <Thumb src={resolved.coverUrl} width={40} />}
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <Group gap="xs"><Text fw={600} size="sm"> {resolved.title} </Text><LightBadge color="var(--neutral)">{resolved.displayName}</LightBadge></Group>
-                    {resolved.url && (<Text size="xs" c="var(--ink-3)" lineClamp={1}> {resolved.url} </Text>)}
+                    {resolved.url && (<Hint lineClamp={1}> {resolved.url} </Hint>)}
                   </div>
                 </Group>
               </Panel>
@@ -762,21 +761,21 @@ export function SourceMappingsSection({ seriesId, seriesTitle, altTitles = [], m
             {pastedUrl && unrecognised && can('Admin') && (
               <Group>
                 {ownerOfHost?.custom ? (
-                  <Button size="xs" variant="default" leftSection={<IconPencil size={16} />} onClick={() => setSetupSite({ editId: ownerOfHost.custom!.id })}>
+                  <XsBtn leftSection={<IconPencil />} onClick={() => setSetupSite({ editId: ownerOfHost.custom!.id })}>
                     <Trans>Edit {ownerOfHost.displayName}</Trans>
-                  </Button>
-                ) : (<Button size="xs" variant="default" onClick={() => setSetupSite({ setupUrl: pastedUrl })}><Trans>Set up this site as a source</Trans></Button>)}
+                  </XsBtn>
+                ) : (<XsBtn onClick={() => setSetupSite({ setupUrl: pastedUrl })}><Trans>Set up this site as a source</Trans></XsBtn>)}
               </Group>
             )}
             {!searching && !pastedUrl && results?.map((r) => (
               <Panel key={r.sourceSeriesId} p="xs" style={{ cursor: 'pointer' }} {...pressable(() => sourceName && link(sourceName, r.sourceSeriesId, r.url), { role: false })}>
                 <Group wrap="nowrap">
                   {r.coverUrl && <Thumb src={r.coverUrl} width={40} />}
-                  <div style={{ flex: 1, minWidth: 0 }}><Text fw={600} size="sm"> {r.title} </Text>{r.url && (<Text size="xs" c="var(--ink-3)" lineClamp={1}> {r.url} </Text>)}</div>
+                  <div style={{ flex: 1, minWidth: 0 }}><Text fw={600} size="sm"> {r.title} </Text>{r.url && (<Hint lineClamp={1}> {r.url} </Hint>)}</div>
                   {r.url && (
                     <HoverTooltip label={t`Open the page to check it's the right series`}>
                       <ActionIcon component="a" href={r.url} target="_blank" rel="noreferrer" variant="subtle" onClick={(e) => e.stopPropagation()} aria-label={t`Open source page`}>
-                        <IconExternalLink size={16} />
+                        <IconExternalLink />
                       </ActionIcon>
                     </HoverTooltip>
                   )}
@@ -806,12 +805,12 @@ function SourceMappingDetails({ mapping }: { mapping: SourceMappingDto }) {
   return (
     <Stack gap={6} py={4} style={{ position: 'sticky', insetInlineStart: 8, width: 'fit-content', maxWidth: 'min(100%, calc(100vw - 112px))' }}>
       <Group gap="xs" wrap="nowrap" miw={0}>
-        <Text size="xs" c="var(--ink-3)" style={{ flexShrink: 0 }}><Trans>Source ID</Trans></Text>
+        <Hint style={{ flexShrink: 0 }}><Trans>Source ID</Trans></Hint>
         <MonoValue value={mapping.sourceSeriesId} href={mapping.url ?? undefined} copy fz="var(--mantine-font-size-xs)" />
       </Group>
-      <Text size="xs" c="var(--ink-3)" title={mapping.lastRefresh ? formatDateTime(mapping.lastRefresh) : undefined}>
+      <Hint title={mapping.lastRefresh ? formatDateTime(mapping.lastRefresh) : undefined}>
         {checked ? <Trans>Chapters last checked {checked}</Trans> : <Trans>Chapters never checked</Trans>}
-      </Text>
+      </Hint>
       {mapping.lastError && <Note tone="danger">{mapping.lastError}</Note>}
     </Stack>
   )
@@ -837,9 +836,9 @@ function MappingMeasurement({ quality }: { quality: SourceQualityDto | undefined
   if (!quality) {
     return (
       <HoverTooltip label={t`Nothing downloaded or sampled from this source yet.`}>
-        <Text size="xs" c="var(--ink-3)">
+        <Hint>
           –
-        </Text>
+        </Hint>
       </HoverTooltip>
     )
   }
@@ -953,7 +952,7 @@ function MappingLanguages({ mapping, supported, onChange }:  { mapping: SourceMa
   if (!supported) {
     return (
       <HoverTooltip label={t`${sourceName} publishes one language per series, so there is nothing to filter.`} maw={240}>
-        <Text size="xs" c="var(--ink-3)"> {selected.join(', ') || 'en'} </Text>
+        <Hint> {selected.join(', ') || 'en'} </Hint>
       </HoverTooltip>
     )
   }

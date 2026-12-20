@@ -13,7 +13,9 @@ public class SenMangaSourceTests {
                 ]}
                 """
         });
-        var result = Assert.Single(await source.SearchAsync("one")); Assert.Equal("one-piece", result.SourceSeriesId); Assert.Equal("https://raw.senmanga.com/manga/one-piece", result.Url);
+        var result = Single(await source.SearchAsync("one"));
+        Equal("one-piece", result.SourceSeriesId);
+        Equal("https://raw.senmanga.com/manga/one-piece", result.Url);
     }
     [Fact] public async Task ListChapters_uses_the_url_field_as_id_and_the_number_field_as_number() {
         var source = SourceFor(new() {
@@ -25,18 +27,23 @@ public class SenMangaSourceTests {
                 ]}
                 """
         });
-        var chapters = await source.ListChaptersAsync("one-piece"); Assert.Equal([37.3m, 1193m], chapters.Select(c => c.Number!.Value)); var latest = chapters[1]; Assert.Equal("1193.407873", latest.SourceChapterId);
-        Assert.Equal("https://raw.senmanga.com/one-piece/1193.407873", latest.Url); Assert.Equal(new DateTime(2026, 5, 3, 0, 0, 0, DateTimeKind.Utc), latest.ReleaseDate); Assert.All(chapters, c => Assert.Equal("ja", c.Language));
+        var chapters = await source.ListChaptersAsync("one-piece");
+        Equal([37.3m, 1193m], chapters.Select(c => c.Number!.Value));
+        var latest = chapters[1];
+        Equal("1193.407873", latest.SourceChapterId);
+        Equal("https://raw.senmanga.com/one-piece/1193.407873", latest.Url);
+        Equal(Utc(2026, 5, 3), latest.ReleaseDate);
+        All(chapters, c => Equal("ja", c.Language));
     }
     [Fact] public async Task ListChapters_without_a_chapter_list_throws() {
         var source = SourceFor(new() { ["api/manga/one-piece"] = """{"title":"One Piece"}""" });
-        await Assert.ThrowsAsync<InvalidOperationException>(() => source.ListChaptersAsync("one-piece"));
+        await ThrowsAsync<InvalidOperationException>(() => source.ListChaptersAsync("one-piece"));
     }
     [Fact] public async Task GetPages_drops_blank_urls_and_throws_when_the_payload_has_no_pages() {
         var chapter = new SourceChapter("senmanga", "one-piece", "1193.407873", "1193", 1193m, null, null, "ja", null);
         var ok = SourceFor(new() { ["api/read/one-piece/1193.407873"] = """{"pages":["https://p/1.jpg","","https://p/2.jpg"]}""" });
-        Assert.Equal(["https://p/1.jpg", "https://p/2.jpg"], (await ok.GetPagesAsync(chapter)).Pages.Select(p => p.Url));
+        Equal(["https://p/1.jpg", "https://p/2.jpg"], (await ok.GetPagesAsync(chapter)).Pages.Select(p => p.Url));
         var missing = SourceFor(new() { ["api/read/one-piece/1193.407873"] = "{}" });
-        await Assert.ThrowsAsync<InvalidOperationException>(() => missing.GetPagesAsync(chapter));
+        await ThrowsAsync<InvalidOperationException>(() => missing.GetPagesAsync(chapter));
     }
 }

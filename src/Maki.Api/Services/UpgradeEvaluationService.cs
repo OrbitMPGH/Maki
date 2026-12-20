@@ -1,9 +1,9 @@
 namespace Maki.Api.Services;
 
 public sealed class UpgradeEvaluator {
-    private readonly ChapterFileQualityService _quality;
-    private readonly IReadOnlyList<QualityFormat> _formats;
-    private readonly RegexCache _regexes;
+    readonly ChapterFileQualityService _quality;
+    readonly IReadOnlyList<QualityFormat> _formats;
+    readonly RegexCache _regexes;
     public UpgradeEvaluator(
         UpgradeProfile profile, IEnumerable<QualityFormat> formats, ChapterFileQualityService quality, RegexCache? regexes = null) {
         Profile = profile;
@@ -47,7 +47,7 @@ public sealed class UpgradeEvaluator {
         ConversionSavedBytes = file.OriginalImageFormat is null ? null : file.ConversionSavedBytes,
         CheckedWith = file.ConversionCheckedAtUtc is null ? null : file.CheckedWith, SplitPageCount = file.SplitPageCount,
         Score = score, ReleaseName = file.ReleaseName, ReleaseHash = file.ReleaseHash};
-    private QualityCandidate Candidate(ChapterFile file, string? language) => new(
+    QualityCandidate Candidate(ChapterFile file, string? language) => new(
         file.Tier, file.SourceName, _quality.KindOf(file.SourceName), file.Group,
         file.ReleaseName ?? Path.GetFileName(file.RelativePath), file.PageCount, file.MedianWidth, file.QualityImageFormat,
         file.QualitySize, language, file.MedianHeight, UpscaleFactor: file.UpscaleFactor);
@@ -56,11 +56,11 @@ public sealed class UpgradeEvaluator {
 public class UpgradeEvaluationService(MakiDbContext db, ChapterFileQualityService quality, IMemoryCache? cache = null) {
     public const int DefaultPageSize = 50;
     public const int MaxPageSize = 200;
-    private static readonly TimeSpan CutoffCacheFor = TimeSpan.FromSeconds(60);
+    static readonly TimeSpan CutoffCacheFor = Secs(60);
     public async Task<UpgradeEvaluator?> ForSeriesAsync(int seriesId, CancellationToken ct) {
         var row = await db.Series.AsNoTracking().Where(s => s.Id == seriesId)
             .Select(
-        s => new { s.UpgradeProfile, Default = db.AppConfig.Where(c => c.Key == SettingKeys.UpgradesDefaultProfileId).Select(c => c.Value).FirstOrDefault(), Formats = db.QualityFormats.ToList()})
+        s => new { s.UpgradeProfile, Default = db.AppConfig.Where(c => c.Key == UpgradesDefaultProfileId).Select(c => c.Value).FirstOrDefault(), Formats = db.QualityFormats.ToList()})
             .FirstOrDefaultAsync(ct);
         if (row is null) return null;
         var profile = row.UpgradeProfile;
@@ -71,22 +71,22 @@ public class UpgradeEvaluationService(MakiDbContext db, ChapterFileQualityServic
     }
 
     public async Task<CutoffUnmetPageDto> CutoffUnmetAsync(int? seriesId, int page, int pageSize, CancellationToken ct) {
-        pageSize = Math.Clamp(pageSize, 1, MaxPageSize);
-        page = Math.Clamp(page, 1, int.MaxValue / pageSize);
+        pageSize = Clamp(pageSize, 1, MaxPageSize);
+        page = Clamp(page, 1, int.MaxValue / pageSize);
         var rows = await EvaluateAsync(seriesId, ct);
-        var ordered = rows.OrderBy(r => r.SortTitle, StringComparer.OrdinalIgnoreCase)
-            .ThenBy(r => r.SeriesTitle, StringComparer.OrdinalIgnoreCase).ThenBy(r => r.ChapterNumber is null)
+        var ordered = rows.OrderBy(r => r.SortTitle, OrdIgnoreCase)
+            .ThenBy(r => r.SeriesTitle, OrdIgnoreCase).ThenBy(r => r.ChapterNumber is null)
             .ThenBy(r => r.ChapterNumber).ThenBy(r => r.Dto.FileId).Skip((page - 1) * pageSize).Take(pageSize)
             .Select(r => r.Dto).ToList();
         return new CutoffUnmetPageDto(ordered, rows.Count, page, pageSize);
     }
 
     public async Task<UpgradeSummaryDto> SummaryAsync(CancellationToken ct) => new((await ResolutionAsync(ct)).Configured);
-    private sealed record Unmet(string SortTitle, string SeriesTitle, decimal? ChapterNumber, CutoffUnmetRowDto Dto);
-    private async Task<(Dictionary<int, UpgradeProfile> Profiles, int? DefaultId, bool Configured)> ResolutionAsync(CancellationToken ct) {
+    record Unmet(string SortTitle, string SeriesTitle, decimal? ChapterNumber, CutoffUnmetRowDto Dto);
+    async Task<(Dictionary<int, UpgradeProfile> Profiles, int? DefaultId, bool Configured)> ResolutionAsync(CancellationToken ct) {
         var profiles = await db.UpgradeProfiles.AsNoTracking().ToDictionaryAsync(p => p.Id, ct);
         if (profiles.Count == 0) return (profiles, null, false);
-        var defaultId = ParseId(await db.AppConfig.Where(c => c.Key == SettingKeys.UpgradesDefaultProfileId).Select(c => c.Value)
+        var defaultId = ParseId(await db.AppConfig.Where(c => c.Key == UpgradesDefaultProfileId).Select(c => c.Value)
             .FirstOrDefaultAsync(ct));
         if (defaultId is { } id && !profiles.ContainsKey(id)) defaultId = null;
         var configured = defaultId is not null
@@ -95,7 +95,7 @@ public class UpgradeEvaluationService(MakiDbContext db, ChapterFileQualityServic
         return (profiles, defaultId, configured);
     }
 
-    private async Task<List<Unmet>> EvaluateAsync(int? seriesId, CancellationToken ct) {
+    async Task<List<Unmet>> EvaluateAsync(int? seriesId, CancellationToken ct) {
         var (profiles, defaultId, configured) = await ResolutionAsync(ct);
         if (!configured) return [];
         var formats = await db.QualityFormats.AsNoTracking().ToListAsync(ct);
@@ -104,8 +104,7 @@ public class UpgradeEvaluationService(MakiDbContext db, ChapterFileQualityServic
         if (seriesId is { } onlySeries) query = query.Where(c => c.SeriesId == onlySeries);
         if (defaultId is null) query = query.Where(c => c.Series!.UpgradeProfileId != null);
         if (cache is null) return await EvaluateRowsAsync(query, profiles, defaultId, formats, ct);
-        // An aggregate over the same rows, run under the same filters: far cheaper than loading and
-        // scoring them, and it moves when a file is measured, trusted, removed, re-pinned or hidden.
+
         var stamp = await query.GroupBy(_ => 1)
             .Select(
         g => new { Count = g.Count(), Measured = g.Max(c => c.ChapterFile!.MeasuredAtUtc), Pins = g.Sum(c => (long)(c.Series!.UpgradeProfileId ?? 0))})
@@ -121,7 +120,7 @@ public class UpgradeEvaluationService(MakiDbContext db, ChapterFileQualityServic
         return rows;
     }
 
-    private async Task<List<Unmet>> EvaluateRowsAsync(IQueryable<Chapter> query,
+    async Task<List<Unmet>> EvaluateRowsAsync(IQueryable<Chapter> query,
         Dictionary<int, UpgradeProfile> profiles, int? defaultId, List<QualityFormat> formats, CancellationToken ct) {
         var regexes = new RegexCache();
         var evaluators = profiles.Values.ToDictionary(p => p.Id, p => new UpgradeEvaluator(p, formats, quality, regexes));
@@ -138,7 +137,7 @@ public class UpgradeEvaluationService(MakiDbContext db, ChapterFileQualityServic
             SplitPageCount = c.ChapterFile.SplitPageCount, MeasuredAtUtc = c.ChapterFile.MeasuredAtUtc,
             Trusted = c.ChapterFile.Trusted}})
             .ToListAsync(ct);
-        var rows = new List<Unmet>();
+        List<Unmet> rows = [];
         foreach (var group in chapters.GroupBy(c => c.File.Id)) {
             var first = group.OrderBy(c => c.Number is null).ThenBy(c => c.Number).ThenBy(c => c.ChapterId).First();
             var profileId = first.UpgradeProfileId is { } own && evaluators.ContainsKey(own) ? own : defaultId;
@@ -157,5 +156,5 @@ public class UpgradeEvaluationService(MakiDbContext db, ChapterFileQualityServic
     }
 
     public static int? ParseId(string? value) =>
-        int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var id) ? id : null;
+        int.TryParse(value, NumberStyles.None, Inv, out var id) ? id : null;
 }

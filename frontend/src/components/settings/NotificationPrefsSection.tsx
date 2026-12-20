@@ -1,23 +1,24 @@
+import { Hint } from '@/components/ui/Text'
 import { useState } from 'react'
 import { Button, Checkbox, Divider, Group, SegmentedControl, Stack, Switch, Text } from '@mantine/core'
 import { useMediaQuery } from '@mantine/hooks'
 import { SettingsSummaryRow } from './SettingsSummaryRow'
 import { SettingsGroupTitle } from './SettingsGroupTitle'
-import { IconBell, IconDeviceMobile, IconListCheck } from '../../lib/icons'
-import { SettingsSection } from '../../pages/settings/SettingsSection'
-import { newControlMark, useNewSettingSet } from '../../pages/settings/newSettings'
+import { IconBell, IconDeviceMobile, IconListCheck } from '@/lib/icons'
+import { SettingsSection } from '@/pages/settings/SettingsSection'
+import { newControlMark, useNewSettingSet } from '@/pages/settings/newSettings'
 import { NewSettingPill } from './NewSettingPill'
 import { MODAL_SIZE } from '../ui/modalSizes'
 import {
   INBOX_ADMIN_ONLY, visibleInboxCategories, INBOX_TYPE_DESCRIPTIONS, INBOX_TYPE_LABELS, useInboxPrefs, useSaveInboxPrefs,
   type InboxEventType,
-} from '../../api/inbox'
-import { usePushPrefs, useSavePushPrefs } from '../../api/push'
+} from '@/api/inbox'
+import { usePushPrefs, useSavePushPrefs } from '@/api/push'
 import { useSeriesDefaultOptions } from '../ui/seriesNotifications'
-import { useAuth } from '../../auth/AuthProvider'
-import { useLabel } from '../../i18n-context'
-import { formatList } from '../../format'
-import { twoColumns } from '../../lib/columns'
+import { useAuth } from '@/auth/AuthProvider'
+import { useLabel } from '@/i18n-context'
+import { formatList } from '@/format'
+import { twoColumns } from '@/lib/columns'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { FormModal } from '../FormModal'
 
@@ -55,8 +56,8 @@ export function NotificationPrefsSection() {
       <thead>
         <tr>
           <th scope="col"><Trans>Event</Trans></th>
-          <th scope="col" className="notify-matrix-check"><span className="notify-matrix-head"><IconBell size={16} aria-hidden /><Trans>Bell</Trans></span></th>
-          <th scope="col" className="notify-matrix-check"><span className="notify-matrix-head"><IconDeviceMobile size={16} aria-hidden /><Trans>Push</Trans></span></th>
+          <th scope="col" className="notify-matrix-check"><span className="notify-matrix-head"><IconBell aria-hidden /><Trans>Bell</Trans></span></th>
+          <th scope="col" className="notify-matrix-check"><span className="notify-matrix-head"><IconDeviceMobile aria-hidden /><Trans>Push</Trans></span></th>
         </tr>
       </thead>
       {cats.map((category) => (
@@ -71,7 +72,7 @@ export function NotificationPrefsSection() {
               <tr key={type}>
                 <th scope="row">
                   <Text size="sm"> {label} {entryId && <NewSettingPill id={entryId} />} </Text>
-                  {description && (<Text size="xs" c="var(--ink-3)"> {renderLabel(description)} </Text>)}
+                  {description && (<Hint> {renderLabel(description)} </Hint>)}
                 </th>
                 <td className="notify-matrix-check">
                   <label className="notify-matrix-hit">
@@ -100,7 +101,7 @@ export function NotificationPrefsSection() {
       <Switch label={t`Show a popup when a notification arrives`} checked={prefs.toasts} onChange={(e) => save.mutate({ toasts: e.currentTarget.checked })} />
       <Divider my="md" />
       <SettingsGroupTitle><Trans>Which series notify me</Trans></SettingsGroupTitle>
-      <Text size="xs" c="var(--ink-3)" mb="xs"><Trans>Any series can be set differently from its own page.</Trans></Text>
+      <Hint mb="xs"><Trans>Any series can be set differently from its own page.</Trans></Hint>
       <SegmentedControl
         aria-label={t`Which series notify me`} value={seriesDefaultOptions.some((o) => o.value === prefs.seriesDefault) ? prefs.seriesDefault : 'All'}
         onChange={(seriesDefault) => save.mutate({ seriesDefault })} data={seriesDefaultOptions}
@@ -111,12 +112,12 @@ export function NotificationPrefsSection() {
         summary={
           <Stack gap={2}>
             <Group gap="sm" wrap="nowrap">
-              <IconBell size={16} aria-hidden className="notify-summary-icon" />
+              <IconBell aria-hidden className="notify-summary-icon" />
               <span className="notify-summary-name"><Trans>Bell</Trans></span>
               <span><Plural value={total} one={`${bellCount} of # event`} other={`${bellCount} of # events`} /></span>
             </Group>
             <Group gap="sm" wrap="nowrap" miw={0}>
-              <IconDeviceMobile size={16} aria-hidden className="notify-summary-icon" />
+              <IconDeviceMobile aria-hidden className="notify-summary-icon" />
               <span className="notify-summary-name"><Trans>Push</Trans></span>
               <Text span size="sm" lineClamp={1}>
                 {pushedTypes.length === 0 ? (<Trans>Off</Trans>) : pushedTypes.length <= 3 ? (formatList(pushedTypes.map((type) => renderLabel(INBOX_TYPE_LABELS[type])))) : (<Plural value={pushedTypes.length} one="# event" other="# events" />)}

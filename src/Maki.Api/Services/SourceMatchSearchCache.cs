@@ -2,19 +2,19 @@ namespace Maki.Api.Services;
 
 public sealed class SourceMatchSearchCache(TimeProvider clock) {
     internal const int MaxEntries = 32;
-    private static readonly TimeSpan Lifetime = TimeSpan.FromHours(1);
-    private readonly Lock _gate = new();
-    private readonly Dictionary<int, Entry> _entries = new();
+    static readonly TimeSpan Lifetime = Hours(1);
+    readonly Lock _gate = new();
+    readonly Dictionary<int, Entry> _entries = new();
     internal int Count {
         get { lock (_gate) return _entries.Count; }
     }
 
-    internal sealed record Entry(SourceMatchService.MatchTarget Target, IReadOnlyList<SourceMatchService.SourceOutcome> Outcomes, DateTimeOffset StoredAt);
+    internal record Entry(SourceMatchService.MatchTarget Target, IReadOnlyList<SourceMatchService.SourceOutcome> Outcomes, DateTimeOffset StoredAt);
     public int DropExpired() {
         lock (_gate) return DropExpiredLocked(clock.GetUtcNow());
     }
 
-    private int DropExpiredLocked(DateTimeOffset now) {
+    int DropExpiredLocked(DateTimeOffset now) {
         List<int>? stale = null;
         foreach (var (id, entry) in _entries)
             if (now - entry.StoredAt > Lifetime) (stale ??= []).Add(id);
@@ -41,7 +41,7 @@ public sealed class SourceMatchSearchCache(TimeProvider clock) {
                     if (!found) break;
                     _entries.Remove(oldestKey);
                 }
-            // A source that threw is left out so the add searches it again rather than trusting a blip.
+
             _entries[mangaBakaId] = entry;
         }
     }
@@ -51,6 +51,6 @@ public sealed class SourceMatchSearchCache(TimeProvider clock) {
         lock (_gate)
             if (!_entries.Remove(mangaBakaId, out entry)) return null;
         if (clock.GetUtcNow() - entry.StoredAt > Lifetime || !entry.Target.SameAs(target)) return null;
-        return entry.Outcomes.ToDictionary(o => o.Source.Name, StringComparer.OrdinalIgnoreCase);
+        return entry.Outcomes.ToDictionary(o => o.Source.Name, OrdIgnoreCase);
     }
 }

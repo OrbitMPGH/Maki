@@ -3,25 +3,25 @@ namespace Maki.Sources.TopManhua;
 public sealed class TopManhuaImageBrowser(
     ChallengeAwareFetcher fetcher, HeadlessBrowserLauncher launcher, ILogger<TopManhuaImageBrowser> logger,
     string? stagingRoot = null) : IAsyncDisposable, IIdleBrowser {
-    private const string BaseUrl = "https://www.topmanhua.fan";
-    private const string Host = "www.topmanhua.fan";
-    private const string SourceName = "topmanhua";
-    private const int NavTimeoutMs = 30_000;
-    private const int BatchTimeoutMs = 15_000;
-    private const int CaptureTimeoutMs = 45_000;
-    private const int MaxCaptureTimeoutMs = 180_000;
-    private const int ImageBatchSize = 4;
-    private const int MaxBodiesInFlight = 2;
+    const string BaseUrl = "https://www.topmanhua.fan";
+    const string Host = "www.topmanhua.fan";
+    const string SourceName = "topmanhua";
+    const int NavTimeoutMs = 30_000;
+    const int BatchTimeoutMs = 15_000;
+    const int CaptureTimeoutMs = 45_000;
+    const int MaxCaptureTimeoutMs = 180_000;
+    const int ImageBatchSize = 4;
+    const int MaxBodiesInFlight = 2;
     internal const int ViewportWidth = 1280;
     internal const int ViewportHeight = 900;
-    private static readonly TimeSpan StaleStagingAge = TimeSpan.FromHours(1);
-    private static readonly ConcurrentDictionary<string, byte> ActiveStagingDirs = new(StringComparer.OrdinalIgnoreCase);
-    private readonly string _stagingRoot = string.IsNullOrWhiteSpace(stagingRoot) ? Path.Combine(Path.GetTempPath(), "maki-topmanhua") : stagingRoot;
+    static readonly TimeSpan StaleStagingAge = Hours(1);
+    static readonly ConcurrentDictionary<string, byte> ActiveStagingDirs = new(OrdIgnoreCase);
+    readonly string _stagingRoot = Blank(stagingRoot) ? Path.Combine(Path.GetTempPath(), "maki-topmanhua") : stagingRoot;
     public sealed class StagedImages : IDisposable {
-        private readonly string _directory;
-        private readonly string _fullPath;
-        private readonly IReadOnlyDictionary<string, string> _paths;
-        private int _disposed;
+        readonly string _directory;
+        readonly string _fullPath;
+        readonly IReadOnlyDictionary<string, string> _paths;
+        int _disposed;
         public StagedImages(string directory, IReadOnlyDictionary<string, string> paths) {
             _directory = directory;
             _fullPath = Path.GetFullPath(directory);
@@ -37,7 +37,7 @@ public sealed class TopManhuaImageBrowser(
         }
     }
 
-    private readonly LeasedBrowserSession _session = new(
+    readonly LeasedBrowserSession _session = new(
         "TopManhua", SourceName, Host, $"{BaseUrl}/", fetcher, launcher, logger, _ => Task.FromResult<IEnumerable<string>?>(null),
         ProfileFor);
     public string BrowserName => _session.BrowserName;
@@ -49,15 +49,15 @@ public sealed class TopManhuaImageBrowser(
         return _session.RunAsync(page => CaptureAsync(page, chapterUrl, imageUrls, ct), ct);
     }
 
-    private async Task<StagedImages> CaptureAsync(IPage page, string chapterUrl, IReadOnlyList<string> imageUrls, CancellationToken ct) {
-        var wanted = new HashSet<string>(imageUrls, StringComparer.Ordinal);
+    async Task<StagedImages> CaptureAsync(IPage page, string chapterUrl, IReadOnlyList<string> imageUrls, CancellationToken ct) {
+        var wanted = new HashSet<string>(imageUrls, Ord);
         var stagingDir = Path.Combine(_stagingRoot, Guid.NewGuid().ToString("N"));
         var fullStagingDir = Path.GetFullPath(stagingDir);
         Directory.CreateDirectory(stagingDir);
         ActiveStagingDirs[fullStagingDir] = 0;
-        var captured = new ConcurrentDictionary<string, string>(StringComparer.Ordinal);
-        var claimed = new ConcurrentDictionary<string, byte>(StringComparer.Ordinal);
-        var failed = new ConcurrentDictionary<string, byte>(StringComparer.Ordinal);
+        var captured = new ConcurrentDictionary<string, string>(Ord);
+        var claimed = new ConcurrentDictionary<string, byte>(Ord);
+        var failed = new ConcurrentDictionary<string, byte>(Ord);
         var activeCaptures = new ConcurrentDictionary<Task, byte>(ReferenceEqualityComparer.Instance);
         var fileIndex = 0;
         var admitting = 1;
@@ -65,8 +65,6 @@ public sealed class TopManhuaImageBrowser(
         try {
         using var captureCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
 
-        // Each body travels from Chromium as base64 JSON, so a 1 MB page is several MB of transient
-        // garbage; bounding in-flight reads and streaming each one to disk keeps managed heap flat.
         var inFlight = new SemaphoreSlim(MaxBodiesInFlight);
         async Task CaptureBodyAsync(IResponse response) {
             if (Volatile.Read(ref admitting) == 0 || !wanted.Contains(response.Url) || captured.ContainsKey(response.Url)) return;
@@ -89,7 +87,7 @@ public sealed class TopManhuaImageBrowser(
                     stored = true;
                 } finally { inFlight.Release(); }
             } catch (Exception) {
-                // best-effort capture: the body may be gone (page closed or navigated away); skip it
+
                 if (!captured.ContainsKey(response.Url)) failed[response.Url] = 0;
             } finally { if (!stored) claimed.TryRemove(response.Url, out _); }
         }
@@ -117,7 +115,7 @@ public sealed class TopManhuaImageBrowser(
             page.RequestFailed -= OnRequestFailed;
             if (!succeeded) captureCts.Cancel();
             var pending = activeCaptures.Keys.ToArray();
-            if (pending.Length > 0) try { await Task.WhenAll(pending).WaitAsync(TimeSpan.FromSeconds(5)); } catch (Exception) { }
+            if (pending.Length > 0) try { await Task.WhenAll(pending).WaitAsync(Secs(5)); } catch (Exception) { }
             if (!succeeded) {
                 ActiveStagingDirs.TryRemove(fullStagingDir, out _);
                 TryDeleteDirectory(stagingDir);
@@ -127,13 +125,13 @@ public sealed class TopManhuaImageBrowser(
             logger.LogWarning(
                 "TopManhua browser captured {Captured}/{Wanted} images for {Chapter}; missing ones will fall back to a plain fetch",
                 captured.Count, wanted.Count, chapterUrl);
-        staged = new StagedImages(stagingDir, captured.ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal));
+        staged = new StagedImages(stagingDir, captured.ToDictionary(kv => kv.Key, kv => kv.Value, Ord));
         return staged;
         } finally { if (staged is null) { ActiveStagingDirs.TryRemove(fullStagingDir, out _); TryDeleteDirectory(stagingDir); } }
     }
 
     internal static bool IsFailureStatus(int statusCode) => statusCode is < 200 or >= 400;
-    internal sealed record ActivationBatch(string[] Urls, int Remaining);
+    internal record ActivationBatch(string[] Urls, int Remaining);
     internal const string ActivateImagesScript =
         """
         (needed) => {
@@ -155,12 +153,12 @@ public sealed class TopManhuaImageBrowser(
             return { urls, remaining };
         }
         """;
-    private static async Task NavigateAndCaptureAsync(
+    static async Task NavigateAndCaptureAsync(
         IPage page, string chapterUrl, HashSet<string> wanted, ConcurrentDictionary<string, string> captured,
         ConcurrentDictionary<string, byte> failed, CancellationToken ct) {
         await page.GoToAsync(chapterUrl, new NavigationOptions { WaitUntil = [WaitUntilNavigation.DOMContentLoaded], Timeout = NavTimeoutMs, CancellationToken = ct, });
         if (await ClassifyAsync(page) == PageVerdict.Challenge) throw new ChallengeException();
-        var overallTimeout = TimeSpan.FromMilliseconds(Math.Clamp(Math.Max(CaptureTimeoutMs, wanted.Count * 2_000), CaptureTimeoutMs, MaxCaptureTimeoutMs));
+        var overallTimeout = Ms(Clamp(Max(CaptureTimeoutMs, wanted.Count * 2_000), CaptureTimeoutMs, MaxCaptureTimeoutMs));
         await DriveSlidingWindowAsync(
             wanted,
             captured,
@@ -193,9 +191,9 @@ public sealed class TopManhuaImageBrowser(
                     }
                 })()
                 """),
-            TimeSpan.FromMilliseconds(BatchTimeoutMs),
+            Ms(BatchTimeoutMs),
             overallTimeout,
-            TimeSpan.FromMilliseconds(50),
+            Ms(50),
             TimeProvider.System,
             ct);
     }
@@ -205,12 +203,10 @@ public sealed class TopManhuaImageBrowser(
         Func<int, Task<ActivationBatch>> activateNext, Func<IReadOnlyList<string>, Task> removeImages, Func<Task> removeAllImages,
         TimeSpan imageTimeout, TimeSpan overallTimeout, TimeSpan pollInterval, TimeProvider time, CancellationToken ct) {
         var overallDeadline = time.GetUtcNow() + overallTimeout;
-        var inFlight = new Dictionary<string, DateTimeOffset>(StringComparer.Ordinal);
+        var inFlight = new Dictionary<string, DateTimeOffset>(Ord);
         var domExhausted = false;
         bool AllSettled() => wanted.All(u => captured.ContainsKey(u) || failed.ContainsKey(u));
-        // Keep up to ImageBatchSize native <img> fetches in flight as a sliding window, removing
-        // each <img> node as soon as it settles so Chromium drops decoded bitmaps without one slow
-        // image stalling the rest of its batch.
+
         while (!AllSettled() && time.GetUtcNow() < overallDeadline) {
             ct.ThrowIfCancellationRequested();
             var now = time.GetUtcNow();
@@ -229,7 +225,7 @@ public sealed class TopManhuaImageBrowser(
                 var imageDeadline = now + imageTimeout;
                 if (imageDeadline > overallDeadline) imageDeadline = overallDeadline;
                 foreach (var url in batch.Urls) {
-                    if (string.IsNullOrWhiteSpace(url)) continue;
+                    if (Blank(url)) continue;
                     if (!wanted.Contains(url) || captured.ContainsKey(url) || failed.ContainsKey(url)) {
                         (discard ??= []).Add(url);
                         continue;
@@ -242,7 +238,7 @@ public sealed class TopManhuaImageBrowser(
             await Task.Delay(pollInterval, time, ct);
         }
         await removeAllImages();
-        // Wait briefly for any non-lazy images that were already in flight before the loop ended.
+
         var tailDeadline = time.GetUtcNow() + imageTimeout;
         if (tailDeadline > overallDeadline) tailDeadline = overallDeadline;
         while (!AllSettled() && time.GetUtcNow() < tailDeadline) {
@@ -253,7 +249,7 @@ public sealed class TopManhuaImageBrowser(
 
     internal static void SweepStaleStagingDirs(string root, DateTime? nowUtc = null) {
         if (!Directory.Exists(root)) return;
-        var cutoff = (nowUtc ?? DateTime.UtcNow) - StaleStagingAge;
+        var cutoff = (nowUtc ?? UtcNow) - StaleStagingAge;
         try {
             foreach (var dir in Directory.EnumerateDirectories(root)) {
                 if (ActiveStagingDirs.ContainsKey(Path.GetFullPath(dir))) continue;
@@ -262,31 +258,25 @@ public sealed class TopManhuaImageBrowser(
         } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
-    private static void TryDeleteDirectory(string path) {
+    static void TryDeleteDirectory(string path) {
         try { if (Directory.Exists(path)) Directory.Delete(path, recursive: true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
-    // Lazy images are activated in JS batches and removed from the DOM as they settle, so a
-    // taller viewport only enlarges Blink's compositor and raster tile cache. 1280x900 also
-    // matches landscapePrimary orientation and MangaFire's desktop viewport.
-    private static BrowserProfile ProfileFor(ChallengeAwareFetcher.BrowserSession session) =>
+    static BrowserProfile ProfileFor(ChallengeAwareFetcher.BrowserSession session) =>
         new(
             session.UserAgent,
             ViewportWidth,
             ViewportHeight,
-            // The headless shell advertises itself in the client hints ("HeadlessChrome") even
-            // though the UA header is overridden; restate them so they agree with the UA
-            // FlareSolverr earned the clearance cookie with (see MangaFireBrowser for the same fix).
+
             BrowserSupport.ClientHintsFor(session.UserAgent, brandSecond: true),
             [BrowserSupport.HideWebDriver],
-            // Images are the point here, so they pass; fonts, media, frames and the tag manager are
-            // renderer work for nothing. Verified live: every page image still arrives.
+
             request => request.ResourceType is ResourceType.Font or ResourceType.Media ||
                        (request.IsNavigationRequest && request.Frame?.ParentFrame is not null) ||
                        BrowserSupport.IsUnneeded(request.Url));
-    private static readonly string[] BlockedTitleContains = ["Attention Required"];
-    private static readonly string[] BlockedContentContains = ["you have been blocked", "used Cloudflare to restrict access"];
-    private static Task<PageVerdict> ClassifyAsync(IPage page) =>
+    static readonly string[] BlockedTitleContains = ["Attention Required"];
+    static readonly string[] BlockedContentContains = ["you have been blocked", "used Cloudflare to restrict access"];
+    static Task<PageVerdict> ClassifyAsync(IPage page) =>
         CloudflareChallengeDetection.ClassifyAsync(page, BlockedTitleContains, BlockedContentContains);
     public ValueTask DisposeAsync() => _session.DisposeAsync();
 }

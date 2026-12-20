@@ -1,9 +1,7 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect } from 'storybook/test'
-import { getFail, getJson } from '../../.storybook/mocks/api'
-import { scrobble, seriesMsw } from '../../.storybook/mocks/series'
-import { bodyOf, clickBtn, isEnabled, seeText, textPlay } from '../../.storybook/storyHelpers'
-import type { SeriesScrobbleDto } from '../api/types'
+import { getFail, getJson } from '@sb/mocks/api'
+import { scrobble, seriesMsw } from '@sb/mocks/series'
+import { mswStory, bodyOf, clickBtn, expect, isEnabled, seeText, textPlay, type Meta, type StoryObj } from '@sb/storyHelpers'
+import type { SeriesScrobbleDto } from '@/api/types'
 import { SeriesScrobbleSection } from './SeriesScrobbleSection'
 
 const serving = (body: SeriesScrobbleDto) => ({ parameters: { msw: seriesMsw(getJson('/series/:id/scrobble', body)) } })
@@ -25,7 +23,7 @@ export const ReviewIgnore: Story = {
 export const ReviewManualLink: Story = {
   play: async ({ canvas, userEvent }) => { await userEvent.type(await canvas.findByRole('textbox', { name: 'Paste id or URL' }), '5521'); await isEnabled(canvas, 'button', 'Link') },
 }
-export const AllSynced: Story = serving({
+export const AllSynced = serving({
   ...scrobble,
   services: scrobble.services.map((s) => ({ ...s, connected: true, reviewReason: null, reviewCandidates: [], chapter: 131, volume: 14, status: 'reading', syncedAt: '2026-10-19T06:00:00Z' })),
 })
@@ -43,6 +41,6 @@ export const NoTrackersConnected: Story = {
   ...serving({ ...scrobble, services: scrobble.services.map((s) => ({ ...s, connected: false, reviewReason: null, reviewCandidates: [] })) }),
   play: async ({ canvas }) => { await expect(await canvas.findAllByText('Not connected')).toHaveLength(scrobble.services.length) },
 }
-export const NotConfigured: Story = serving({ configured: false, matched: false, kavitaSeriesId: null, services: [] })
-export const NotMatchedInKavita: Story = serving({ ...scrobble, matched: false, kavitaSeriesId: null, services: [] })
-export const Failed: Story = { parameters: { msw: seriesMsw(getFail('/series/:id/scrobble', 500)) } }
+export const NotConfigured = serving({ configured: false, matched: false, kavitaSeriesId: null, services: [] })
+export const NotMatchedInKavita = serving({ ...scrobble, matched: false, kavitaSeriesId: null, services: [] })
+export const Failed = mswStory(seriesMsw(getFail('/series/:id/scrobble', 500)))

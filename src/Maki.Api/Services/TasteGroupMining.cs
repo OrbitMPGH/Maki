@@ -4,32 +4,31 @@ public static class TasteGroupMining {
     public const int MinPoints = 8;
     public const int MinMembers = 3;
     public const int MaxGroups = 12;
-    private const double MaxShare = 0.45;
+    const double MaxShare = 0.45;
     internal const double MinSingleSpecificity = 2.0;
-    internal static readonly double MaxSpecificity = Math.Log(1 / 0.005);
-    private const int MaxFacetsPerWork = 12;
-    private const double PairMinorWeight = 0.5;
-    private const double MaxOverlap = 0.6;
-    private const bool PairsNeedAnUnselectedHalf = true;
-    private const int MaxGroupsPerFacet = 2;
-    private const int SelectionPool = 800;
+    internal static readonly double MaxSpecificity = Log(1 / 0.005);
+    const int MaxFacetsPerWork = 12;
+    const double PairMinorWeight = 0.5;
+    const double MaxOverlap = 0.6;
+    const bool PairsNeedAnUnselectedHalf = true;
+    const int MaxGroupsPerFacet = 2;
+    const int SelectionPool = 800;
     public readonly record struct Facet(int Key, double Specificity);
     public sealed record Group(IReadOnlyList<int> Keys, IReadOnlyList<int> Members, double Score);
     public static IReadOnlyList<Group> Mine(IReadOnlyList<IReadOnlyList<Facet>> works, int maxGroups = MaxGroups) {
         if (works.Count < MinPoints) return [];
-        var specificity = new Dictionary<int, double>();
+        Dictionary<int, double> specificity = [];
         var singles = new Dictionary<int, List<int>>();
         for (var i = 0; i < works.Count; i++)
             foreach (var facet in works[i].DistinctBy(f => f.Key)) {
-                specificity[facet.Key] = Math.Min(facet.Specificity, MaxSpecificity);
+                specificity[facet.Key] = Min(facet.Specificity, MaxSpecificity);
                 if (!singles.TryGetValue(facet.Key, out var members)) singles[facet.Key] = members = [];
                 members.Add(i);
             }
-        // Apriori's one useful property: a pair cannot recur more often than its rarer half, so
-        // pairing anything that did not recur on its own is work that can only produce rejects.
+
         var frequent = singles.Where(kv => kv.Value.Count >= MinMembers).ToDictionary(kv => kv.Key, kv => kv.Value);
         var ceiling = works.Count * MaxShare;
-        var candidates = new List<Group>();
+        List<Group> candidates = [];
         foreach (var (key, members) in frequent) {
             if (members.Count > ceiling || specificity[key] < MinSingleSpecificity) continue;
             candidates.Add(new Group([key], members, Score(members.Count, specificity[key])));
@@ -40,12 +39,12 @@ public static class TasteGroupMining {
             candidates.Add(
         new Group(
                 [a, b], members,
-                Score(members.Count, PairSpecificity(specificity[a], specificity[b], members.Count, Math.Min(frequent[a].Count, frequent[b].Count)))));
+                Score(members.Count, PairSpecificity(specificity[a], specificity[b], members.Count, Min(frequent[a].Count, frequent[b].Count)))));
         }
         return Select(candidates, maxGroups);
     }
 
-    private static Dictionary<(int, int), List<int>> Pairs(IReadOnlyList<IReadOnlyList<Facet>> works, Dictionary<int, List<int>> frequent, Dictionary<int, double> specificity) {
+    static Dictionary<(int, int), List<int>> Pairs(IReadOnlyList<IReadOnlyList<Facet>> works, Dictionary<int, List<int>> frequent, Dictionary<int, double> specificity) {
         var pairs = new Dictionary<(int, int), List<int>>();
         for (var i = 0; i < works.Count; i++) {
             var keys = works[i].Select(f => f.Key).Distinct().Where(frequent.ContainsKey).OrderByDescending(k => specificity[k])
@@ -63,10 +62,10 @@ public static class TasteGroupMining {
         return pairs.Where(kv => kv.Value.Count >= MinMembers).ToDictionary(kv => kv.Key, kv => kv.Value);
     }
 
-    private static List<Group> Select(List<Group> candidates, int maxGroups) {
-        var selected = new List<Group>();
-        var facetUses = new Dictionary<int, int>();
-        var namedAlone = new HashSet<int>();
+    static List<Group> Select(List<Group> candidates, int maxGroups) {
+        List<Group> selected = [];
+        Dictionary<int, int> facetUses = [];
+        HashSet<int> namedAlone = [];
         foreach (var candidate in candidates.OrderByDescending(c => c.Score).ThenByDescending(c => c.Members.Count).ThenBy(c => c.Keys.Count)
                      .ThenBy(c => c.Keys[0])
                      .ThenBy(c => c.Keys[^1])
@@ -82,13 +81,13 @@ public static class TasteGroupMining {
         return selected;
     }
 
-    private static double PairSpecificity(double a, double b, int members, int narrowest) {
+    static double PairSpecificity(double a, double b, int members, int narrowest) {
         var narrowing = narrowest <= 0 ? 0 : 1 - ((double)members / narrowest);
-        return Math.Max(a, b) + (PairMinorWeight * Math.Min(a, b) * narrowing);
+        return Max(a, b) + (PairMinorWeight * Min(a, b) * narrowing);
     }
 
-    private static double Score(int members, double specificity) => Math.Sqrt(members) * specificity;
-    private static double Jaccard(IReadOnlyList<int> a, IReadOnlyList<int> b) {
+    static double Score(int members, double specificity) => Sqrt(members) * specificity;
+    static double Jaccard(IReadOnlyList<int> a, IReadOnlyList<int> b) {
         int i = 0, j = 0, both = 0;
         while (i < a.Count && j < b.Count)
             if (a[i] == b[j]) {

@@ -1,11 +1,12 @@
-using System.Security.Claims; using Maki.Api.Auth; using Microsoft.AspNetCore.Identity;
+using System.Security.Claims;
+using Microsoft.AspNetCore.Identity;
 namespace Maki.Api.Tests;
 public class AntiforgeryIssueTests {
     private static HttpContext Context(string path, string? authenticationType) { var http = new DefaultHttpContext(); http.Request.Path = path; http.User = authenticationType is null ? new ClaimsPrincipal(new ClaimsIdentity()) : new ClaimsPrincipal(new ClaimsIdentity(authenticationType)); return http; }
     [Theory] [InlineData("/api/v1/series")]
     [InlineData("/api/v1/reader/chapter/5")]
     [InlineData("/api/v1/creditgroups")]
-    public void JsonGetsKeepReissuing(string path) { Assert.True(AntiforgeryTokenMiddleware.ShouldIssue(Context(path, IdentityConstants.ApplicationScheme))); Assert.True(AntiforgeryTokenMiddleware.ShouldIssue(Context(path, null))); }
+    public void JsonGetsKeepReissuing(string path) { True(AntiforgeryTokenMiddleware.ShouldIssue(Context(path, IdentityConstants.ApplicationScheme))); True(AntiforgeryTokenMiddleware.ShouldIssue(Context(path, null))); }
     [Theory] [InlineData("/api/v1/mediacover/3/cover.jpg")]
     [InlineData("/api/v1/reader/chapter/5/page/2")]
     [InlineData("/api/v1/reader/chapter/5/thumb/2")]
@@ -15,6 +16,6 @@ public class AntiforgeryIssueTests {
     [InlineData("/api/v1/signin/mosaic.webp")]
     [InlineData("/api/v1/sourcemapping/compare/image")]
     [InlineData("/api/v1/preview/42/page/1")]
-    public void ImageGetsSkipTheToken(string path) { Assert.False(AntiforgeryTokenMiddleware.ShouldIssue(Context(path, IdentityConstants.ApplicationScheme))); }
-    [Fact] public void ApiKeyRequestsSkipTheToken() { Assert.False(AntiforgeryTokenMiddleware.ShouldIssue(Context("/api/v1/series", AuthSchemes.ApiKey))); }
+    public void ImageGetsSkipTheToken(string path) { False(AntiforgeryTokenMiddleware.ShouldIssue(Context(path, IdentityConstants.ApplicationScheme))); }
+    [Fact] public void ApiKeyRequestsSkipTheToken() { False(AntiforgeryTokenMiddleware.ShouldIssue(Context("/api/v1/series", AuthSchemes.ApiKey))); }
 }

@@ -1,10 +1,8 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor } from 'storybook/test'
-import { layerHandlers } from '../../.storybook/mocks/shell/use'
-import { getFail, getHang } from '../../.storybook/mocks/api'
-import { inboxHandlers, inboxItems, longInbox, readerInboxItems } from '../../.storybook/mocks/shell/inbox'
-import { clickBtn, clickRole, isDisabled, isEnabled, noRole, noText, openDialog, route, seeRole, seeText } from '../../.storybook/storyHelpers'
-import type { InboxItem } from '../api/inbox'
+import { layerHandlers } from '@sb/mocks/shell/use'
+import { getFail, getHang } from '@sb/mocks/api'
+import { inboxHandlers, inboxItems, longInbox, readerInboxItems } from '@sb/mocks/shell/inbox'
+import { clickBtn, clickRole, expect, goneRole, goneText, isDisabled, isEnabled, noRole, noText, openDialog, route, seeRole, seeText, type Meta, type StoryObj } from '@sb/storyHelpers'
+import type { InboxItem } from '@/api/inbox'
 import NotificationsPage from './NotificationsPage'
 
 const FIRST = 'New chapters: Lanterns Over Kasumi'
@@ -28,7 +26,7 @@ export const LoadMore: Story = {
     await noText(canvas, 'Import list finished')
     await clickBtn(canvas, userEvent, 'Load more')
     await seeText(canvas, 'Import list finished')
-    await waitFor(() => expect(canvas.queryByRole('button', { name: 'Load more' })).toBeNull())
+    await goneRole(canvas, 'button', 'Load more')
   },
 }
 export const UnreadOnly: Story = {
@@ -43,7 +41,7 @@ export const DownloadsFilter: Story = {
   play: async ({ canvas, userEvent }) => {
     await canvas.findByText(FIRST)
     await clickRole(canvas, userEvent, 'tab', 'Downloads')
-    await waitFor(() => expect(canvas.queryByText(FIRST)).toBeNull())
+    await goneText(canvas, FIRST)
     await seeText(canvas, 'Download failed: Iron Petal Academy', 'Downloaded: Summer at Shiokaze Station')
     await noText(canvas, FIRST)
   },
@@ -98,7 +96,7 @@ export const DismissOne: Story = {
   play: async ({ canvas, userEvent }) => {
     await canvas.findByText(FIRST)
     await userEvent.click((await canvas.findAllByRole('button', { name: 'Dismiss notification' }))[0])
-    await waitFor(() => expect(canvas.queryByText(FIRST)).toBeNull())
+    await goneText(canvas, FIRST)
     await seeText(canvas, 'Downloaded: Summer at Shiokaze Station')
   },
 }

@@ -1,17 +1,19 @@
+import { onVal } from '@/lib/events'
+import { Hint, DefBtn } from '@/components/ui/Text'
 import { SearchInput } from '../ui/SearchInput'
 import { useMemo, useState } from 'react'
 import { ActionIcon, Badge, Button, Group, Menu, Stack, Switch, Text, VisuallyHidden } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { t as now } from '@lingui/core/macro'
-import { announce } from '../../lib/announce'
-import { useReorderFocus } from '../../lib/reorder'
-import { IconArrowDown, IconArrowUp, IconFolder, IconFolderSearch, IconPencil, IconPlus, IconTrash } from '../../lib/icons'
-import { errToast } from '../../lib/toast'
-import { useRootFolders, useSeries } from '../../api/hooks'
+import { announce } from '@/lib/announce'
+import { useReorderFocus } from '@/lib/reorder'
+import { IconArrowDown, IconArrowUp, IconFolder, IconFolderSearch, IconPencil, IconPlus, IconTrash } from '@/lib/icons'
+import { errToast } from '@/lib/toast'
+import { useRootFolders, useSeries } from '@/api/hooks'
 import {
   ROOT_FOLDER_RULE_FIELDS, useDeleteRootFolderRule, useReorderRootFolderRules, useRootFolderRuleTest, useRootFolderRules,
   useSaveRootFolderRule, type RootFolderRule, type SaveRootFolderRule,
-} from '../../api/rootFolderRules'
+} from '@/api/rootFolderRules'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { DrillPanes } from '../ui/DrillPanes'
 import { DrillBack, DrillChoices, DrillRow, useDrillPages } from '../ui/DrillPanel'
@@ -94,26 +96,26 @@ function RuleList({ onAdd, onEdit, onCheck }:  { onAdd: (rootFolderId: number) =
                 <Group gap={6} wrap="nowrap">
                   <Badge variant="light" size="sm" circle aria-hidden> {position} </Badge>
                   <VisuallyHidden>{t`Rule ${position}`}</VisuallyHidden>
-                  <IconFolder size={16} aria-hidden />
+                  <IconFolder aria-hidden />
                   <MonoValue value={pathOf(rule.rootFolderId)} copy wrap />
                 </Group>
-                <Text size="xs" c="var(--ink-3)"> {summary(rule.groups)} </Text>
+                <Hint> {summary(rule.groups)} </Hint>
               </Stack>
               <Group gap={2} wrap="nowrap">
                 <ActionIcon variant="subtle" aria-label={t`Move rule ${position} up`} {...moveButton(`${rule.id}:up`, index === 0 || reorder.isPending, () => move(index, -1))}>
-                  <IconArrowUp size={16} />
+                  <IconArrowUp />
                 </ActionIcon>
                 <ActionIcon
                   variant="subtle" aria-label={t`Move rule ${position} down`}
                   {...moveButton(`${rule.id}:down`, index === list.length - 1 || reorder.isPending, () => move(index, 1))}
                 >
-                  <IconArrowDown size={16} />
+                  <IconArrowDown />
                 </ActionIcon>
                 <Menu position="bottom-end" withinPortal>
                   <Menu.Target><OverflowButton aria-label={t`Actions for rule ${position}`} /></Menu.Target>
                   <Menu.Dropdown>
-                    <Menu.Item leftSection={<IconPencil size={16} />} onClick={() => onEdit(rule)}><Trans>Edit</Trans></Menu.Item>
-                    <Menu.Item color="var(--danger)" leftSection={<IconTrash size={16} />} onClick={() => setDeleting(rule)}><Trans>Delete</Trans></Menu.Item>
+                    <Menu.Item leftSection={<IconPencil />} onClick={() => onEdit(rule)}><Trans>Edit</Trans></Menu.Item>
+                    <Menu.Item color="var(--danger)" leftSection={<IconTrash />} onClick={() => setDeleting(rule)}><Trans>Delete</Trans></Menu.Item>
                   </Menu.Dropdown>
                 </Menu>
               </Group>
@@ -122,9 +124,9 @@ function RuleList({ onAdd, onEdit, onCheck }:  { onAdd: (rootFolderId: number) =
         })}
       </ListState>
       <ModalFooter>
-        {list.length > 0 && (<Button variant="default" leftSection={<IconFolderSearch size={16} />} onClick={onCheck}><Trans>Check a series</Trans></Button>)}
+        {list.length > 0 && (<DefBtn leftSection={<IconFolderSearch />} onClick={onCheck}><Trans>Check a series</Trans></DefBtn>)}
         <Tooltip label={t`Add a root folder first`} disabled={(folders ?? []).length > 0}>
-          <Button leftSection={<IconPlus size={16} />} disabled={(folders ?? []).length === 0} onClick={() => folders?.[0] && onAdd(folders[0].id)}><Trans>Add rule</Trans></Button>
+          <Button leftSection={<IconPlus />} disabled={(folders ?? []).length === 0} onClick={() => folders?.[0] && onAdd(folders[0].id)}><Trans>Add rule</Trans></Button>
         </Tooltip>
       </ModalFooter>
       <ConfirmDialog
@@ -176,8 +178,8 @@ function RuleEditor({ id, initial, onDone }:  { id: number | null; initial: Save
           {pages.page.includes(':') && (<ConditionFieldPage page={pages.page} groups={draft.groups} fields={ROOT_FOLDER_RULE_FIELDS} pages={pages} onChange={setGroups} />)}
         </DrillPanes>
       </div>
-      <ModalFooter status={ !ready && (<Text size="xs" c="var(--ink-3)">{folder ? <Trans>Pick at least one condition.</Trans> : <Trans>Pick a root folder.</Trans>}</Text>) }>
-        <Button variant="default" onClick={onDone}><Trans>Cancel</Trans></Button>
+      <ModalFooter status={ !ready && (<Hint>{folder ? <Trans>Pick at least one condition.</Trans> : <Trans>Pick a root folder.</Trans>}</Hint>) }>
+        <DefBtn onClick={onDone}><Trans>Cancel</Trans></DefBtn>
         <Button onClick={submit} disabled={!ready} loading={save.isPending}><Trans>Save rule</Trans></Button>
       </ModalFooter>
     </Stack>
@@ -204,7 +206,7 @@ function SeriesCheck({ onDone }: { onDone: () => void }) {
   const title = picked?.displayTitle ?? ''
   return (
     <Stack gap="sm">
-      <SearchInput placeholder={t`Search the library`} aria-label={t`Search the library`} value={query} onClear={() => setQuery('')} onChange={(e) => setQuery(e.currentTarget.value)} />
+      <SearchInput placeholder={t`Search the library`} aria-label={t`Search the library`} value={query} onClear={() => setQuery('')} onChange={onVal(setQuery)} />
       <div className="auto-tag-rule-pages drill-scroll" style={{ maxHeight: 280 }}>
         <DrillChoices
           label={t`Series`} value={seriesId == null ? '' : String(seriesId)}
@@ -224,7 +226,7 @@ function SeriesCheck({ onDone }: { onDone: () => void }) {
           )}
         </Text>
       )}
-      <ModalFooter><Button variant="default" onClick={onDone}><Trans>Back to rules</Trans></Button></ModalFooter>
+      <ModalFooter><DefBtn onClick={onDone}><Trans>Back to rules</Trans></DefBtn></ModalFooter>
     </Stack>
   )
 }

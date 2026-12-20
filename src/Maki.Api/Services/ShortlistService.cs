@@ -28,14 +28,14 @@ public sealed record ShortlistInsertResult(ShortlistInsertOutcome Outcome, Short
 public class ShortlistService(MakiDbContext db, MangaBakaLocalStore store, ICurrentUser currentUser, HiddenContentService hidden) {
     public const string FromImportList = "importlist";
     public const string FromOther = "other";
-    private static readonly HashSet<string> PlainSources = new(StringComparer.Ordinal) { "search", "catalogue", "creator", "series", "anime", "wherenext", FromImportList, FromOther, };
-    private sealed record Visible(ShortlistEntry Entry, long CanonicalId, MangaBakaShortlistRow Row) {
+    static readonly HashSet<string> PlainSources = new(Ord) { "search", "catalogue", "creator", "series", "anime", "wherenext", FromImportList, FromOther, };
+    record Visible(ShortlistEntry Entry, long CanonicalId, MangaBakaShortlistRow Row) {
         public MangaBakaRecommendation? Item => Row.Item;
     }
 
     public async Task<ShortlistIds> IdsAsync(CancellationToken ct = default) {
         var visible = await VisibleAsync(ct);
-        var ids = new List<int>();
+        List<int> ids = [];
         foreach (var v in visible) {
             ids.Add(v.Entry.MangaBakaId);
             if (v.CanonicalId != v.Entry.MangaBakaId && v.CanonicalId is > 0 and <= int.MaxValue) ids.Add((int)v.CanonicalId);
@@ -47,7 +47,7 @@ public class ShortlistService(MakiDbContext db, MangaBakaLocalStore store, ICurr
         if (!await store.IsAvailableAsync(ct)) return new ShortlistList(false, []);
         var visible = await VisibleAsync(ct);
         var canonical = visible.Select(v => v.CanonicalId).Where(id => id is > 0 and <= int.MaxValue).Select(id => (int?)(int)id).Distinct().ToList();
-        // Unfiltered, archived included: the add refuses either, so either is "in the library".
+
         var owned = await db.Series.IgnoreQueryFilters().AsNoTracking().Where(s => canonical.Contains(s.MangaBakaId))
             .Select(s => new { s.Id, s.MangaBakaId, Archived = s.ArchivedAt != null })
             .ToListAsync(ct);
@@ -70,7 +70,7 @@ public class ShortlistService(MakiDbContext db, MangaBakaLocalStore store, ICurr
         if (await FindAsync(mangaBakaId, ct) is { } existing) {
             if (note is not null) {
                 existing.Note = NormalizeNote(note);
-                existing.UpdatedAtUtc = DateTime.UtcNow;
+                existing.UpdatedAtUtc = UtcNow;
                 await db.SaveChangesAsync(ct);
             }
             return new ShortlistInsertResult(ShortlistInsertOutcome.Existing, existing);
@@ -109,14 +109,14 @@ public class ShortlistService(MakiDbContext db, MangaBakaLocalStore store, ICurr
             SavedFromDetail = Cap(savedFromDetail, ShortlistEntry.SavedFromDetailMaxLength),
             Note = note is null ? null : NormalizeNote(note)},
         keepSnapshot: false, ct);
-        // The caller's map is reused for its next insert, so a later id for the same work finds this one.
+
         if (result.Outcome == ShortlistInsertOutcome.Inserted && canonical != mangaBakaId) mergedKeys![mangaBakaId] = canonical;
         return result;
     }
 
     public async Task<Dictionary<int, int>> MergedKeysAsync(int userId, CancellationToken ct = default) {
         var keys = await Entries(userId).AsNoTracking().Select(x => (long)x.MangaBakaId).ToListAsync(ct);
-        if (keys.Count == 0) return new Dictionary<int, int>();
+        if (keys.Count == 0) return [];
         return (await store.ResolveCanonicalIdsAsync(keys, ct))
             .Where(r => r.Value != r.Key && r.Value is > 0 and <= int.MaxValue)
             .ToDictionary(r => (int)r.Key, r => (int)r.Value);
@@ -126,7 +126,7 @@ public class ShortlistService(MakiDbContext db, MangaBakaLocalStore store, ICurr
         using var _ = await SeriesLocks.ProviderIdAsync(mangaBakaId, ct);
         if (await FindAsync(mangaBakaId, ct) is { } existing)
             return new ShortlistInsertResult(ShortlistInsertOutcome.Existing, existing);
-        var now = DateTime.UtcNow;
+        var now = UtcNow;
         var created = body.CreatedAtUtc == default
             ? now
             : body.CreatedAtUtc.Kind == DateTimeKind.Local ? body.CreatedAtUtc.ToUniversalTime() : body.CreatedAtUtc;
@@ -145,7 +145,7 @@ public class ShortlistService(MakiDbContext db, MangaBakaLocalStore store, ICurr
     public async Task<ShortlistEntry?> UpdateNoteAsync(int mangaBakaId, string? note, CancellationToken ct = default) {
         if (await FindAsync(mangaBakaId, ct) is not { } entry) return null;
         entry.Note = NormalizeNote(note);
-        entry.UpdatedAtUtc = DateTime.UtcNow;
+        entry.UpdatedAtUtc = UtcNow;
         await db.SaveChangesAsync(ct);
         return entry;
     }
@@ -156,7 +156,7 @@ public class ShortlistService(MakiDbContext db, MangaBakaLocalStore store, ICurr
         if (rows.GetValueOrDefault(entry.MangaBakaId)?.Item is { } item) {
             entry.SavedStatus = Snapshot(item.Status);
             entry.SavedTotalChapters = item.TotalChapters;
-            entry.UpdatedAtUtc = DateTime.UtcNow;
+            entry.UpdatedAtUtc = UtcNow;
             await db.SaveChangesAsync(ct);
         }
         return entry;
@@ -169,19 +169,19 @@ public class ShortlistService(MakiDbContext db, MangaBakaLocalStore store, ICurr
         return entry;
     }
 
-    private async Task<IReadOnlyList<Visible>> VisibleAsync(CancellationToken ct) {
+    async Task<IReadOnlyList<Visible>> VisibleAsync(CancellationToken ct) {
         var entries = await Entries(currentUser.UserId).AsNoTracking().ToListAsync(ct);
         if (entries.Count == 0 || !await store.IsAvailableAsync(ct)) return [];
         var rows = await store.GetShortlistRowsAsync(entries.Select(e => (long)e.MangaBakaId).ToList(), Allowed, ct);
         var kept = entries.Where(e => rows.ContainsKey(e.MangaBakaId))
             .Select(e => new Visible(e, rows[e.MangaBakaId].CanonicalId, rows[e.MangaBakaId]))
             .ToList();
-        // On the canonical ids: the loaded vector index has no row for a merged key and would never hide it.
+
         var isHidden = await hidden.PredicateAsync(kept.Select(v => v.CanonicalId).Distinct(), ct);
         return isHidden is null ? kept : kept.Where(v => !isHidden(v.CanonicalId)).ToList();
     }
 
-    private async Task<ShortlistEntry?> FindAsync(int mangaBakaId, CancellationToken ct) {
+    async Task<ShortlistEntry?> FindAsync(int mangaBakaId, CancellationToken ct) {
         var userId = currentUser.UserId;
         if (await Entries(userId).FirstOrDefaultAsync(x => x.MangaBakaId == mangaBakaId, ct) is { } stored) return stored;
         var merged = (await VisibleAsync(ct))
@@ -189,10 +189,10 @@ public class ShortlistService(MakiDbContext db, MangaBakaLocalStore store, ICurr
         return merged is null ? null : await Entries(userId).FirstOrDefaultAsync(x => x.Id == merged.Entry.Id, ct);
     }
 
-    private async Task<ShortlistInsertResult> InsertUnlockedAsync(
+    async Task<ShortlistInsertResult> InsertUnlockedAsync(
         int userId, IReadOnlyList<string> allowed, int mangaBakaId, ShortlistEntry entry, bool keepSnapshot, CancellationToken ct) {
         if (userId <= 0) return new ShortlistInsertResult(ShortlistInsertOutcome.NotInCatalogue);
-        // One answer for "no such row" and "above your ceiling", so a 404 does not confirm a title exists.
+
         var row = (await store.GetShortlistRowsAsync([mangaBakaId], allowed, ct)).GetValueOrDefault(mangaBakaId);
         if (row?.Item is not { } item) return new ShortlistInsertResult(ShortlistInsertOutcome.NotInCatalogue);
         int? canonical = row.CanonicalId is > 0 and <= int.MaxValue ? (int)row.CanonicalId : null;
@@ -201,7 +201,7 @@ public class ShortlistService(MakiDbContext db, MangaBakaLocalStore store, ICurr
             return new ShortlistInsertResult(ShortlistInsertOutcome.InLibrary);
         if (await Entries(userId).CountAsync(ct) >= ShortlistEntry.MaxPerUser)
             return new ShortlistInsertResult(ShortlistInsertOutcome.Full);
-        var now = DateTime.UtcNow;
+        var now = UtcNow;
         entry.UserId = userId;
         entry.MangaBakaId = mangaBakaId;
         if (!keepSnapshot) {
@@ -209,28 +209,28 @@ public class ShortlistService(MakiDbContext db, MangaBakaLocalStore store, ICurr
             entry.SavedTotalChapters = item.TotalChapters;
             entry.CreatedAtUtc = now;
         }
-        if (string.IsNullOrWhiteSpace(entry.Title)) entry.Title = Cap(item.Title, ShortlistEntry.TitleMaxLength) ?? "";
+        if (Blank(entry.Title)) entry.Title = Cap(item.Title, ShortlistEntry.TitleMaxLength) ?? "";
         entry.UpdatedAtUtc = now;
         db.ShortlistEntries.Add(entry);
         await db.SaveChangesAsync(ct);
         return new ShortlistInsertResult(ShortlistInsertOutcome.Inserted, entry);
     }
 
-    private IQueryable<ShortlistEntry> Entries(int userId) =>
+    IQueryable<ShortlistEntry> Entries(int userId) =>
         db.ShortlistEntries.OwnedByScopeUser(db).Where(x => x.UserId == userId);
-    private IReadOnlyList<string> Allowed => ContentRating.Allowed(currentUser.MaxContentRating);
-    private static ShortlistStatusChange? StatusChange(ShortlistEntry entry, MangaBakaRecommendation? item) =>
+    IReadOnlyList<string> Allowed => ContentRating.Allowed(currentUser.MaxContentRating);
+    static ShortlistStatusChange? StatusChange(ShortlistEntry entry, MangaBakaRecommendation? item) =>
         item is not null && entry.SavedStatus is { } saved && item.Status != SeriesStatus.Unknown && saved != item.Status
             ? new ShortlistStatusChange(saved, item.Status)
             : null;
-    private static int? NewChapters(ShortlistEntry entry, MangaBakaRecommendation? item) =>
+    static int? NewChapters(ShortlistEntry entry, MangaBakaRecommendation? item) =>
         item?.TotalChapters is { } now && entry.SavedTotalChapters is { } then && now > then ? now - then : null;
-    private static SeriesStatus? Snapshot(SeriesStatus status) => status == SeriesStatus.Unknown ? null : status;
+    static SeriesStatus? Snapshot(SeriesStatus status) => status == SeriesStatus.Unknown ? null : status;
     public static string NormalizeSource(string? savedFrom) {
         var value = savedFrom?.Trim();
         if (value is null) return FromOther;
         if (PlainSources.Contains(value)) return value;
-        if (value.StartsWith(LayoutRails.Prefix, StringComparison.Ordinal)) {
+        if (value.StartsWith(LayoutRails.Prefix, Ordinal)) {
             var key = value[LayoutRails.Prefix.Length..];
             if (DiscoverSections.All.Contains(key) || HomeSections.All.Contains(key) || LayoutRails.TryParse(value, out _))
                 return value;
@@ -238,10 +238,10 @@ public class ShortlistService(MakiDbContext db, MangaBakaLocalStore store, ICurr
         return FromOther;
     }
 
-    private static string? NormalizeNote(string? note) => Cap(note, ShortlistEntry.NoteMaxLength);
-    private static string? Cap(string? value, int max) {
+    static string? NormalizeNote(string? note) => Cap(note, ShortlistEntry.NoteMaxLength);
+    static string? Cap(string? value, int max) {
         var trimmed = value?.Trim();
-        if (string.IsNullOrEmpty(trimmed)) return null;
+        if (Empty(trimmed)) return null;
         return trimmed.Length <= max ? trimmed : trimmed[..max].TrimEnd();
     }
 }

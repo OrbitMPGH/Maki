@@ -1,12 +1,11 @@
 namespace Maki.Core.Images.Upscaling;
 
-// Separable 0.5x Lanczos3 downscaler for interleaved 8-bit RGB matching libvips vertical-then-horizontal pass.
 public static unsafe class Lanczos3 {
-    private const int Shift = 14, Half = 1 << (Shift - 1), EvenLeftPad = 6, EvenRightPad = 6, MaxStackWidth = 512;
-    // 12 symmetric Q14 taps for even axes: 2 * (60 + 247 - 557 - 1092 + 2220 + 7314) = 16384 exact.
-    private const short W0 = 60, W1 = 247, W2 = -557, W3 = -1092, W4 = 2220, W5 = 7314;
-    // 7 non-zero symmetric Q14 taps for odd axes (offsets -5,-3,-1,0,+1,+3,+5): 8216 + 2 * (4994 - 1110 + 200) = 16384 exact.
-    private const short OddW0 = 200, OddW1 = -1110, OddW2 = 4994, OddW3 = 8216;
+    const int Shift = 14, Half = 1 << (Shift - 1), EvenLeftPad = 6, EvenRightPad = 6, MaxStackWidth = 512;
+
+    const short W0 = 60, W1 = 247, W2 = -557, W3 = -1092, W4 = 2220, W5 = 7314;
+
+    const short OddW0 = 200, OddW1 = -1110, OddW2 = 4994, OddW3 = 8216;
     internal enum Isa { Scalar, Sse41, Avx2, AdvSimd }
     internal static readonly Isa BestIsa =
         Avx2.IsSupported ? Isa.Avx2 : Sse41.IsSupported ? Isa.Sse41 : AdvSimd.IsSupported ? Isa.AdvSimd : Isa.Scalar;
@@ -77,20 +76,20 @@ public static unsafe class Lanczos3 {
         return (outWidth, outHeight);
     }
 
-    private static void VerticalRowEven(byte* srcPtr, int srcHeight, int srcStride, int dy, byte* midRgb, Isa isa) {
+    static void VerticalRowEven(byte* srcPtr, int srcHeight, int srcStride, int dy, byte* midRgb, Isa isa) {
         int maxY = srcHeight - 1, baseY = (dy << 1) - 5;
-        byte* r0 = srcPtr + (long)Math.Clamp(baseY, 0, maxY) * srcStride;
-        byte* r1 = srcPtr + (long)Math.Clamp(baseY + 1, 0, maxY) * srcStride;
-        byte* r2 = srcPtr + (long)Math.Clamp(baseY + 2, 0, maxY) * srcStride;
-        byte* r3 = srcPtr + (long)Math.Clamp(baseY + 3, 0, maxY) * srcStride;
-        byte* r4 = srcPtr + (long)Math.Clamp(baseY + 4, 0, maxY) * srcStride;
-        byte* r5 = srcPtr + (long)Math.Clamp(baseY + 5, 0, maxY) * srcStride;
-        byte* r6 = srcPtr + (long)Math.Clamp(baseY + 6, 0, maxY) * srcStride;
-        byte* r7 = srcPtr + (long)Math.Clamp(baseY + 7, 0, maxY) * srcStride;
-        byte* r8 = srcPtr + (long)Math.Clamp(baseY + 8, 0, maxY) * srcStride;
-        byte* r9 = srcPtr + (long)Math.Clamp(baseY + 9, 0, maxY) * srcStride;
-        byte* r10 = srcPtr + (long)Math.Clamp(baseY + 10, 0, maxY) * srcStride;
-        byte* r11 = srcPtr + (long)Math.Clamp(baseY + 11, 0, maxY) * srcStride;
+        byte* r0 = srcPtr + (long)Clamp(baseY, 0, maxY) * srcStride;
+        byte* r1 = srcPtr + (long)Clamp(baseY + 1, 0, maxY) * srcStride;
+        byte* r2 = srcPtr + (long)Clamp(baseY + 2, 0, maxY) * srcStride;
+        byte* r3 = srcPtr + (long)Clamp(baseY + 3, 0, maxY) * srcStride;
+        byte* r4 = srcPtr + (long)Clamp(baseY + 4, 0, maxY) * srcStride;
+        byte* r5 = srcPtr + (long)Clamp(baseY + 5, 0, maxY) * srcStride;
+        byte* r6 = srcPtr + (long)Clamp(baseY + 6, 0, maxY) * srcStride;
+        byte* r7 = srcPtr + (long)Clamp(baseY + 7, 0, maxY) * srcStride;
+        byte* r8 = srcPtr + (long)Clamp(baseY + 8, 0, maxY) * srcStride;
+        byte* r9 = srcPtr + (long)Clamp(baseY + 9, 0, maxY) * srcStride;
+        byte* r10 = srcPtr + (long)Clamp(baseY + 10, 0, maxY) * srcStride;
+        byte* r11 = srcPtr + (long)Clamp(baseY + 11, 0, maxY) * srcStride;
         var i = 0;
         if (isa != Isa.Scalar)
             if (isa == Isa.Avx2 && Avx2.IsSupported) {
@@ -177,7 +176,7 @@ public static unsafe class Lanczos3 {
         }
     }
 
-    private static void HorizontalPlaneEven(byte* plane, int outWidth, byte* dst, Isa isa) {
+    static void HorizontalPlaneEven(byte* plane, int outWidth, byte* dst, Isa isa) {
         var dx = 0;
         if (isa != Isa.Scalar)
             if (isa == Isa.Avx2 && Avx2.IsSupported) {
@@ -267,7 +266,7 @@ public static unsafe class Lanczos3 {
         }
     }
 
-    private static void DeinterleavePadded(byte* rgb, int width, byte* r, byte* g, byte* b) {
+    static void DeinterleavePadded(byte* rgb, int width, byte* r, byte* g, byte* b) {
         byte* rOut = r + EvenLeftPad, gOut = g + EvenLeftPad, bOut = b + EvenLeftPad;
         for (var x = 0; x < width; x++) {
             var o = x * 3;
@@ -282,7 +281,7 @@ public static unsafe class Lanczos3 {
         for (var p = 0; p < EvenRightPad; p++) { r[right + p] = rLast; g[right + p] = gLast; b[right + p] = bLast; }
     }
 
-    private static void Interleave(byte* r, byte* g, byte* b, int width, byte* dst) {
+    static void Interleave(byte* r, byte* g, byte* b, int width, byte* dst) {
         for (var x = 0; x < width; x++) {
             var o = x * 3;
             dst[o] = r[x];
@@ -291,29 +290,29 @@ public static unsafe class Lanczos3 {
         }
     }
 
-    private static void VerticalRowOdd(byte* srcPtr, int srcHeight, int srcStride, int dy, byte* midRgb) {
+    static void VerticalRowOdd(byte* srcPtr, int srcHeight, int srcStride, int dy, byte* midRgb) {
         int maxY = srcHeight - 1, center = dy << 1;
-        byte* rm5 = srcPtr + (long)Math.Clamp(center - 5, 0, maxY) * srcStride;
-        byte* rm3 = srcPtr + (long)Math.Clamp(center - 3, 0, maxY) * srcStride;
-        byte* rm1 = srcPtr + (long)Math.Clamp(center - 1, 0, maxY) * srcStride;
-        byte* r0 = srcPtr + (long)Math.Clamp(center, 0, maxY) * srcStride;
-        byte* rp1 = srcPtr + (long)Math.Clamp(center + 1, 0, maxY) * srcStride;
-        byte* rp3 = srcPtr + (long)Math.Clamp(center + 3, 0, maxY) * srcStride;
-        byte* rp5 = srcPtr + (long)Math.Clamp(center + 5, 0, maxY) * srcStride;
+        byte* rm5 = srcPtr + (long)Clamp(center - 5, 0, maxY) * srcStride;
+        byte* rm3 = srcPtr + (long)Clamp(center - 3, 0, maxY) * srcStride;
+        byte* rm1 = srcPtr + (long)Clamp(center - 1, 0, maxY) * srcStride;
+        byte* r0 = srcPtr + (long)Clamp(center, 0, maxY) * srcStride;
+        byte* rp1 = srcPtr + (long)Clamp(center + 1, 0, maxY) * srcStride;
+        byte* rp3 = srcPtr + (long)Clamp(center + 3, 0, maxY) * srcStride;
+        byte* rp5 = srcPtr + (long)Clamp(center + 5, 0, maxY) * srcStride;
         for (var i = 0; i < srcStride; i++) {
             var acc = Half + OddW0 * (rm5[i] + rp5[i]) + OddW1 * (rm3[i] + rp3[i]) + OddW2 * (rm1[i] + rp1[i]) + OddW3 * r0[i];
             midRgb[i] = ClampByte(acc >> Shift);
         }
     }
 
-    private static void HorizontalRowOdd(byte* midRgb, int srcWidth, int outWidth, byte* dstRow) {
+    static void HorizontalRowOdd(byte* midRgb, int srcWidth, int outWidth, byte* dstRow) {
         var maxX = srcWidth - 1;
         for (var dx = 0; dx < outWidth; dx++) {
             var center = dx << 1;
-            int xm5 = Math.Clamp(center - 5, 0, maxX) * 3, xm3 = Math.Clamp(center - 3, 0, maxX) * 3;
-            int xm1 = Math.Clamp(center - 1, 0, maxX) * 3, x0 = Math.Clamp(center, 0, maxX) * 3;
-            int xp1 = Math.Clamp(center + 1, 0, maxX) * 3, xp3 = Math.Clamp(center + 3, 0, maxX) * 3;
-            int xp5 = Math.Clamp(center + 5, 0, maxX) * 3, o = dx * 3;
+            int xm5 = Clamp(center - 5, 0, maxX) * 3, xm3 = Clamp(center - 3, 0, maxX) * 3;
+            int xm1 = Clamp(center - 1, 0, maxX) * 3, x0 = Clamp(center, 0, maxX) * 3;
+            int xp1 = Clamp(center + 1, 0, maxX) * 3, xp3 = Clamp(center + 3, 0, maxX) * 3;
+            int xp5 = Clamp(center + 5, 0, maxX) * 3, o = dx * 3;
             for (var c = 0; c < 3; c++) {
                 var acc = Half + OddW0 * (midRgb[xm5 + c] + midRgb[xp5 + c]) + OddW1 * (midRgb[xm3 + c] + midRgb[xp3 + c])
                     + OddW2 * (midRgb[xm1 + c] + midRgb[xp1 + c]) + OddW3 * midRgb[x0 + c];
@@ -323,5 +322,5 @@ public static unsafe class Lanczos3 {
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static byte ClampByte(int value) => (uint)value <= 255u ? (byte)value : value < 0 ? (byte)0 : (byte)255;
+    static byte ClampByte(int value) => (uint)value <= 255u ? (byte)value : value < 0 ? (byte)0 : (byte)255;
 }

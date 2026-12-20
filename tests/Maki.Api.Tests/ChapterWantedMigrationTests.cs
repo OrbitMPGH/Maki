@@ -1,4 +1,5 @@
-using Microsoft.EntityFrameworkCore.Infrastructure; using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 namespace Maki.Api.Tests;
 public class ChapterWantedMigrationTests : IDisposable {
     private const string PreRename = "20260902182132_AddChapterFileReleaseName";
@@ -42,9 +43,9 @@ public class ChapterWantedMigrationTests : IDisposable {
                    (6, 2, 1.5, 'en', 0, 0);
             """);
     }
-    [Fact] public void Smart_series_chapters_come_back_wanted() { MigrateTo(PreRename); SeedPreRename(unmonitorSpecials: false); MigrateToHead(); Assert.True(WantedOf(1)); Assert.True(WantedOf(2)); Assert.True(WantedOf(3)); Assert.True(WantedOf(4)); }
-    [Fact] public void Smart_series_specials_stay_unwanted_when_the_setting_is_on() { MigrateTo(PreRename); SeedPreRename(unmonitorSpecials: true); MigrateToRename(); Assert.True(WantedOf(2)); Assert.False(WantedOf(3)); Assert.True(WantedOf(4)); }
-    [Fact] public void Non_smart_series_keeps_every_flag_exactly_as_it_was() { MigrateTo(PreRename); SeedPreRename(unmonitorSpecials: false); MigrateToRename(); Assert.True(WantedOf(5)); Assert.False(WantedOf(6)); }
+    [Fact] public void Smart_series_chapters_come_back_wanted() { MigrateTo(PreRename); SeedPreRename(unmonitorSpecials: false); MigrateToHead(); True(WantedOf(1)); True(WantedOf(2)); True(WantedOf(3)); True(WantedOf(4)); }
+    [Fact] public void Smart_series_specials_stay_unwanted_when_the_setting_is_on() { MigrateTo(PreRename); SeedPreRename(unmonitorSpecials: true); MigrateToRename(); True(WantedOf(2)); False(WantedOf(3)); True(WantedOf(4)); }
+    [Fact] public void Non_smart_series_keeps_every_flag_exactly_as_it_was() { MigrateTo(PreRename); SeedPreRename(unmonitorSpecials: false); MigrateToRename(); True(WantedOf(5)); False(WantedOf(6)); }
     [Fact] public void Missing_specials_setting_reads_as_off() {
         MigrateTo(PreRename);
         Exec("""
@@ -56,6 +57,7 @@ public class ChapterWantedMigrationTests : IDisposable {
             INSERT INTO "Chapters" ("Id", "SeriesId", "Number", "Language", "IsOneShot", "Monitored")
             VALUES (1, 1, 2.5, 'en', 0, 0);
             """);
-        MigrateToRename(); Assert.True(WantedOf(1));
+        MigrateToRename();
+        True(WantedOf(1));
     }
 }

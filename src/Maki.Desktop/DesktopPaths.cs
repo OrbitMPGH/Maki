@@ -10,7 +10,7 @@ internal static class DesktopPaths {
             ? configured
             : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Maki");
     public static string LogDir => Path.Combine(ConfigDir, "logs");
-    // Must match HostRuntime.UpdateReadyFile in Maki.Api.
+
     public static string UpdateReadyFile => Path.Combine(ConfigDir, "update-ready");
     public static string ServerExecutable =>
         Environment.GetEnvironmentVariable("MAKI_DESKTOP_SERVER") is { Length: > 0 } dev

@@ -1,7 +1,5 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor } from 'storybook/test'
-import { recentlyAdded } from '../../../.storybook/mocks/home'
-import { noRole } from '../../../.storybook/storyHelpers'
+import { recentlyAdded } from '@sb/mocks/home'
+import { expect, noRole, wf, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { RecentlyAddedRail } from './RecentlyAddedRail'
 
 const meta = { component: RecentlyAddedRail, tags: ['ai-generated'], args: { items: recentlyAdded }, parameters: { layout: 'padded' } } satisfies Meta<typeof RecentlyAddedRail>
@@ -10,7 +8,7 @@ type Story = StoryObj<typeof meta>
 export const Default: Story = {
   play: async ({ canvas }) => {
     const withRead = recentlyAdded.filter((i) => i.readChapterId != null).length
-    await waitFor(() => expect(canvas.getAllByRole('button', { name: /^Read next chapter: / })).toHaveLength(withRead))
+    await wf(() => expect(canvas.getAllByRole('button', { name: /^Read next chapter: / })).toHaveLength(withRead))
   },
 }
 export const SingleItem: Story = { args: { items: recentlyAdded.slice(0, 1) } }

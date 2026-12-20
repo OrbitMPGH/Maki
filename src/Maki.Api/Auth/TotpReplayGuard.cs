@@ -3,10 +3,10 @@ using System.Buffers.Binary;
 namespace Maki.Api.Auth;
 
 public static class TotpReplayGuard {
-    private const string TokenProvider = "Maki";
-    private const string TokenName = "TotpLastStep";
-    private const int StepSeconds = 30;
-    private const int Window = 2;
+    const string TokenProvider = "Maki";
+    const string TokenName = "TotpLastStep";
+    const int StepSeconds = 30;
+    const int Window = 2;
     public static async Task<bool> IsReplayAsync(UserManager<MakiUser> users, MakiUser user, string code) {
         var step = await StepOfAsync(users, user, code);
         return step is { } s && await LastStepAsync(users, user) is { } last && s <= last;
@@ -15,17 +15,17 @@ public static class TotpReplayGuard {
     public static async Task RecordAsync(UserManager<MakiUser> users, MakiUser user, string code) {
         if (await StepOfAsync(users, user, code) is { } step
             && (await LastStepAsync(users, user) is not { } last || step > last))
-            await users.SetAuthenticationTokenAsync(user, TokenProvider, TokenName, step.ToString(CultureInfo.InvariantCulture));
+            await users.SetAuthenticationTokenAsync(user, TokenProvider, TokenName, step.ToString(Inv));
     }
 
     public static Task ClearAsync(UserManager<MakiUser> users, MakiUser user) =>
         users.RemoveAuthenticationTokenAsync(user, TokenProvider, TokenName);
-    private static async Task<long?> LastStepAsync(UserManager<MakiUser> users, MakiUser user) =>
+    static async Task<long?> LastStepAsync(UserManager<MakiUser> users, MakiUser user) =>
         long.TryParse(await users.GetAuthenticationTokenAsync(user, TokenProvider, TokenName),
-            NumberStyles.None, CultureInfo.InvariantCulture, out var last) ? last : null;
-    private static async Task<long?> StepOfAsync(UserManager<MakiUser> users, MakiUser user, string code) {
+            NumberStyles.None, Inv, out var last) ? last : null;
+    static async Task<long?> StepOfAsync(UserManager<MakiUser> users, MakiUser user, string code) {
         var key = await users.GetAuthenticatorKeyAsync(user);
-        return string.IsNullOrEmpty(key) ? null : MatchStep(key, code, DateTimeOffset.UtcNow);
+        return Empty(key) ? null : MatchStep(key, code, DateTimeOffset.UtcNow);
     }
 
     public static long? MatchStep(string base32Key, string code, DateTimeOffset now) {
@@ -43,11 +43,11 @@ public static class TotpReplayGuard {
         HMACSHA1.HashData(key, counter, hash);
         var offset = hash[^1] & 0x0F;
         var binary = BinaryPrimitives.ReadInt32BigEndian(hash.Slice(offset, 4)) & 0x7FFFFFFF;
-        return (binary % 1_000_000).ToString("D6", CultureInfo.InvariantCulture);
+        return (binary % 1_000_000).ToString("D6", Inv);
     }
 
     public static byte[]? Base32Decode(string value) {
-        var bytes = new List<byte>();
+        List<byte> bytes = [];
         var buffer = 0;
         var bits = 0;
         foreach (var c in value.TrimEnd('=').ToUpperInvariant()) {

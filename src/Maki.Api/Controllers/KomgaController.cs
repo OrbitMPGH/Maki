@@ -6,17 +6,15 @@ namespace Maki.Api.Controllers;
 
 [ApiController]
 [Route("komga/api")]
-// Authenticated by KomgaAuthFilter on every action, with the user's OPDS token, because a reading
-// app holds that token and nothing else. Off unless the owner turned on both OPDS and the Komga API.
+
 [AllowAnonymous]
 [ServiceFilter(typeof(KomgaAuthFilter))]
-// Maki's session cookie is never the credential here, so its antiforgery check guards nothing. Mihon
-// shares its cookie jar with its WebView, and a Maki sign-in there made every Komga POST a 400.
+
 [IgnoreAntiforgeryToken]
 public class KomgaController(KomgaCatalogService catalog, ReaderService reader, MakiDbContext db, AppPaths paths, ReaderThumbnailCache thumbnails) : ControllerBase {
-    private const int DefaultPageSize = 20;
-    private const int MaxPageSize = 1000;
-    private OpdsAccess Access => (OpdsAccess)HttpContext.Items[typeof(OpdsAccess)]!;
+    const int DefaultPageSize = 20;
+    const int MaxPageSize = 1000;
+    OpdsAccess Access => (OpdsAccess)HttpContext.Items[typeof(OpdsAccess)]!;
     [HttpGet("v1/users/me"), HttpGet("v2/users/me")]
     public async Task<IActionResult> Me(CancellationToken ct) =>
         Ok(await catalog.UserAsync(Access.UserId, Access.AllRootFolders, ct));
@@ -31,10 +29,10 @@ public class KomgaController(KomgaCatalogService catalog, ReaderService reader, 
             : NotFound();
     [HttpGet("v1/series")]
     public async Task<IActionResult> Series(
-        [FromQuery] string? search, [FromQuery(Name = "library_id")] string[]? libraryId,
+        string? search, [FromQuery(Name = "library_id")] string[]? libraryId,
         [FromQuery(Name = "read_status")] string[]? readStatus, [FromQuery] string[]? status, [FromQuery] string[]? genre,
         [FromQuery] string[]? tag, [FromQuery] string[]? publisher, [FromQuery] string[]? author, [FromQuery] string[]? sort,
-        [FromQuery] int page = 0, [FromQuery] int? size = null, [FromQuery] bool unpaged = false, CancellationToken ct = default) =>
+        int page = 0, int? size = null, bool unpaged = false, CancellationToken ct = default) =>
         Ok(
         await catalog.SeriesAsync(new KomgaSeriesQuery(
         search, Ids(libraryId), Values(readStatus), Values(status), Group(Values(genre)), Group(Values(tag)), Values(publisher),
@@ -42,19 +40,19 @@ public class KomgaController(KomgaCatalogService catalog, ReaderService reader, 
     [HttpPost("v1/series/list"), KomgaReadOnlyPost]
     public async Task<IActionResult> SeriesList(
         [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] KomgaSearch? search, [FromQuery] string[]? sort,
-        [FromQuery] int page = 0, [FromQuery] int? size = null, [FromQuery] bool unpaged = false, CancellationToken ct = default) =>
+        int page = 0, int? size = null, bool unpaged = false, CancellationToken ct = default) =>
         Ok(await catalog.SeriesAsync(KomgaSearchQuery.Series(search, sort?.FirstOrDefault()), PageNumber(page), PageSize(size, unpaged), ct));
     [HttpGet("v1/series/new")]
     public Task<IActionResult> NewSeries(
-        [FromQuery(Name = "library_id")] string[]? libraryId, [FromQuery] int page = 0, [FromQuery] int? size = null,
-        [FromQuery] bool unpaged = false, CancellationToken ct = default) =>
+        [FromQuery(Name = "library_id")] string[]? libraryId, int page = 0, int? size = null,
+        bool unpaged = false, CancellationToken ct = default) =>
         SortedSeries(libraryId, "createdDate,desc", page, size, unpaged, ct);
     [HttpGet("v1/series/updated"), HttpGet("v1/series/latest")]
     public Task<IActionResult> UpdatedSeries(
-        [FromQuery(Name = "library_id")] string[]? libraryId, [FromQuery] int page = 0, [FromQuery] int? size = null,
-        [FromQuery] bool unpaged = false, CancellationToken ct = default) =>
+        [FromQuery(Name = "library_id")] string[]? libraryId, int page = 0, int? size = null,
+        bool unpaged = false, CancellationToken ct = default) =>
         SortedSeries(libraryId, "lastModifiedDate,desc", page, size, unpaged, ct);
-    private async Task<IActionResult> SortedSeries(string[]? libraryId, string sort, int page, int? size, bool unpaged, CancellationToken ct) =>
+    async Task<IActionResult> SortedSeries(string[]? libraryId, string sort, int page, int? size, bool unpaged, CancellationToken ct) =>
         Ok(await catalog.SeriesAsync(new KomgaSeriesQuery(LibraryIds: Ids(libraryId), Sort: sort), PageNumber(page), PageSize(size, unpaged), ct));
     [HttpGet("v1/series/{id}")]
     public async Task<IActionResult> OneSeries(string id, CancellationToken ct) =>
@@ -70,8 +68,8 @@ public class KomgaController(KomgaCatalogService catalog, ReaderService reader, 
 
     [HttpGet("v1/series/{id}/books")]
     public async Task<IActionResult> SeriesBooks(
-        string id, [FromQuery(Name = "read_status")] string[]? readStatus, [FromQuery] string[]? sort, [FromQuery] int page = 0,
-        [FromQuery] int? size = null, [FromQuery] bool unpaged = false, CancellationToken ct = default) {
+        string id, [FromQuery(Name = "read_status")] string[]? readStatus, [FromQuery] string[]? sort, int page = 0,
+        int? size = null, bool unpaged = false, CancellationToken ct = default) {
         if (!int.TryParse(id, out var seriesId)) return NotFound();
         var books = await catalog.SeriesBooksAsync(seriesId, Values(readStatus), sort?.FirstOrDefault(), PageNumber(page), PageSize(size, unpaged), ct);
         return books is null ? NotFound() : Ok(books);
@@ -104,7 +102,7 @@ public class KomgaController(KomgaCatalogService catalog, ReaderService reader, 
             ? Ok(progress)
             : NotFound();
     [HttpPut("v1/series/{id}/read-progress/tachiyomi")]
-    public async Task<IActionResult> SetTachiyomiProgress(string id, [FromBody] KomgaTachiyomiUpdate request, CancellationToken ct) {
+    public async Task<IActionResult> SetTachiyomiProgress(string id, KomgaTachiyomiUpdate request, CancellationToken ct) {
         if (!int.TryParse(id, out var seriesId) || request.LastBookRead is not { } count) return BadRequest();
         if (await catalog.SeriesChapterIdsAsync(seriesId, ct) is null) return NotFound();
         return await catalog.NumberSortOfBookAsync(seriesId, count, ct) is { } upTo
@@ -113,17 +111,14 @@ public class KomgaController(KomgaCatalogService catalog, ReaderService reader, 
     }
 
     [HttpPut("v2/series/{id}/read-progress/tachiyomi")]
-    public async Task<IActionResult> SetTachiyomiProgressV2(string id, [FromBody] KomgaTachiyomiUpdateV2 request, CancellationToken ct) =>
+    public async Task<IActionResult> SetTachiyomiProgressV2(string id, KomgaTachiyomiUpdateV2 request, CancellationToken ct) =>
         int.TryParse(id, out var seriesId) && request.LastBookNumberSortRead is { } upTo
             ? await ApplyTrackerProgressAsync(seriesId, upTo, ct)
             : BadRequest();
-    private async Task<IActionResult> ApplyTrackerProgressAsync(int seriesId, double upTo, CancellationToken ct) {
+    async Task<IActionResult> ApplyTrackerProgressAsync(int seriesId, double upTo, CancellationToken ct) {
         if (await catalog.NewlyReadAsync(seriesId, upTo, ct) is not { } groups) return NotFound();
         if (groups.Count == 1) {
-            // Several books share a group when they share a numberSort: the same chapter in several
-            // languages, or a volume's chapter 0 sorted after higher numbers, which repeats the previous
-            // value. The first readable one is the read; the others are ticked off with it, silently, and
-            // so is every copy when none can be opened, rather than leaving the chapter unread.
+
             var rest = groups[0];
             foreach (var chapterId in groups[0])
                 if (await reader.SliceAsync(chapterId, ct) is { } slice) {
@@ -138,23 +133,23 @@ public class KomgaController(KomgaCatalogService catalog, ReaderService reader, 
 
     [HttpGet("v1/books")]
     public async Task<IActionResult> Books(
-        [FromQuery] string? search, [FromQuery(Name = "library_id")] string[]? libraryId,
-        [FromQuery(Name = "read_status")] string[]? readStatus, [FromQuery] string[]? sort, [FromQuery] int page = 0,
-        [FromQuery] int? size = null, [FromQuery] bool unpaged = false, CancellationToken ct = default) =>
+        string? search, [FromQuery(Name = "library_id")] string[]? libraryId,
+        [FromQuery(Name = "read_status")] string[]? readStatus, [FromQuery] string[]? sort, int page = 0,
+        int? size = null, bool unpaged = false, CancellationToken ct = default) =>
         Ok(
         await catalog.BooksAsync(new KomgaBookQuery(search, Ids(libraryId), Values(readStatus), sort?.FirstOrDefault()), PageNumber(page), PageSize(size, unpaged), ct));
     [HttpPost("v1/books/list"), KomgaReadOnlyPost]
     public async Task<IActionResult> BooksList(
         [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] KomgaSearch? search, [FromQuery] string[]? sort,
-        [FromQuery] int page = 0, [FromQuery] int? size = null, [FromQuery] bool unpaged = false, CancellationToken ct = default) =>
+        int page = 0, int? size = null, bool unpaged = false, CancellationToken ct = default) =>
         Ok(await catalog.BooksAsync(KomgaSearchQuery.Books(search, sort?.FirstOrDefault()), PageNumber(page), PageSize(size, unpaged), ct));
     [HttpGet("v1/books/latest")]
     public async Task<IActionResult> LatestBooks(
-        [FromQuery(Name = "library_id")] string[]? libraryId, [FromQuery] int page = 0, [FromQuery] int? size = null,
-        [FromQuery] bool unpaged = false, CancellationToken ct = default) =>
+        [FromQuery(Name = "library_id")] string[]? libraryId, int page = 0, int? size = null,
+        bool unpaged = false, CancellationToken ct = default) =>
         Ok(await catalog.BooksAsync(new KomgaBookQuery(LibraryIds: Ids(libraryId), Sort: "createdDate,desc"), PageNumber(page), PageSize(size, unpaged), ct));
     [HttpGet("v1/books/ondeck")]
-    public async Task<IActionResult> OnDeck([FromQuery] int page = 0, [FromQuery] int? size = null, [FromQuery] bool unpaged = false, CancellationToken ct = default) =>
+    public async Task<IActionResult> OnDeck(int page = 0, int? size = null, bool unpaged = false, CancellationToken ct = default) =>
         Ok(await catalog.OnDeckAsync(PageNumber(page), PageSize(size, unpaged), ct));
     [HttpGet("v1/books/{id}")]
     public async Task<IActionResult> Book(string id, CancellationToken ct) =>
@@ -197,7 +192,7 @@ public class KomgaController(KomgaCatalogService catalog, ReaderService reader, 
             ? Ok(pages)
             : NotFound();
     [HttpGet("v1/books/{id}/pages/{number:int}")]
-    public async Task<IActionResult> Page(string id, int number, [FromQuery] string? convert = null, CancellationToken ct = default) {
+    public async Task<IActionResult> Page(string id, int number, string? convert = null, CancellationToken ct = default) {
         if (!int.TryParse(id, out var chapterId)) return NotFound();
         TranscodeFormat? target;
         switch (convert?.Trim().ToLowerInvariant()) {
@@ -213,7 +208,7 @@ public class KomgaController(KomgaCatalogService catalog, ReaderService reader, 
     public async Task<IActionResult> PageThumbnail(string id, int number, CancellationToken ct = default) =>
         int.TryParse(id, out var chapterId) ? await ThumbnailAsync(chapterId, number, null, ct) : NotFound();
     [HttpPatch("v1/books/{id}/read-progress")]
-    public async Task<IActionResult> SetBookProgress(string id, [FromBody] KomgaReadProgressUpdate request, CancellationToken ct) {
+    public async Task<IActionResult> SetBookProgress(string id, KomgaReadProgressUpdate request, CancellationToken ct) {
         if (request.Page is null && request.Completed is null) return BadRequest();
         if (!int.TryParse(id, out var chapterId) || !await catalog.ServesChapterAsync(chapterId, ct) ||
             await reader.SliceAsync(chapterId, ct) is not { } slice)
@@ -221,8 +216,7 @@ public class KomgaController(KomgaCatalogService catalog, ReaderService reader, 
         if (request.Completed == true)
             await reader.SaveProgressAsync(slice, slice.PageCount - 1, true, ReaderService.TimeReport.None, ct);
         else if (request.Page is { } page) {
-            // Null leaves the reader's own rule in charge, "the last page means finished", which is
-            // Komga's too; an explicit false never un-reads a finished chapter, DELETE does that.
+
             await reader.SaveProgressAsync(slice, ReaderService.ClampPage(page - 1, slice.PageCount), request.Completed, ReaderService.TimeReport.None, ct);
         }
         return NoContent();
@@ -248,11 +242,11 @@ public class KomgaController(KomgaCatalogService catalog, ReaderService reader, 
     public async Task<IActionResult> Authors(CancellationToken ct) => Ok(await catalog.AuthorsAsync(ct));
     [HttpGet("v2/authors")]
     public async Task<IActionResult> AuthorsPaged(
-        [FromQuery] string? search, [FromQuery] int page = 0, [FromQuery] int? size = null,
-        [FromQuery] bool unpaged = false, CancellationToken ct = default) {
+        string? search, int page = 0, int? size = null,
+        bool unpaged = false, CancellationToken ct = default) {
         var authors = await catalog.AuthorsAsync(ct);
         if (search is { Length: > 0 })
-            authors = authors.Where(a => a.Name.Contains(search, StringComparison.OrdinalIgnoreCase)).ToList();
+            authors = authors.Where(a => a.Name.Contains(search, OrdinalIgnoreCase)).ToList();
         return Ok(KomgaPage<KomgaAuthor>.Of(authors, PageNumber(page), PageSize(size, unpaged)));
     }
 
@@ -260,7 +254,7 @@ public class KomgaController(KomgaCatalogService catalog, ReaderService reader, 
     public IActionResult EmptyList() => Ok(KomgaPage<object>.Of([], 0, DefaultPageSize));
     [HttpGet("{**rest}", Order = int.MaxValue)]
     public IActionResult Unsupported() => NotFound();
-    private async Task<IActionResult> ThumbnailAsync(int chapterId, int number, TranscodeFormat? fallback, CancellationToken ct) {
+    async Task<IActionResult> ThumbnailAsync(int chapterId, int number, TranscodeFormat? fallback, CancellationToken ct) {
         var slice = await catalog.ServesChapterAsync(chapterId, ct) ? await reader.PageSliceAsync(chapterId, ct) : null;
         var index = number - 1;
         if (slice is null || index < 0 || index >= slice.PageCount) return NotFound();
@@ -273,7 +267,7 @@ public class KomgaController(KomgaCatalogService catalog, ReaderService reader, 
         return PhysicalFile(cached, "image/jpeg", lastModified: null, entityTag: etag, enableRangeProcessing: false);
     }
 
-    private async Task<IActionResult> PageAsync(int chapterId, int number, TranscodeFormat? target, CancellationToken ct) {
+    async Task<IActionResult> PageAsync(int chapterId, int number, TranscodeFormat? target, CancellationToken ct) {
         var slice = await catalog.ServesChapterAsync(chapterId, ct) ? await reader.PageSliceAsync(chapterId, ct) : null;
         var index = number - 1;
         if (slice is null || index < 0 || index >= slice.PageCount) return NotFound();
@@ -296,7 +290,7 @@ public class KomgaController(KomgaCatalogService catalog, ReaderService reader, 
         var stream = rendered is null ? await reader.OpenPageAsync(slice, entry, ct) : System.IO.File.OpenRead(rendered);
         if (stream is null) return NotFound();
         if (target is not { } format) {
-            // Pages lists a JPEG XL page as WebP: most Komga clients cannot decode JPEG XL.
+
             if (JpegXlPages.IsJpegXl(entry)) {
                 var transcoded = await JpegXlPages.TranscodeAsync(stream, ct);
                 return transcoded.Stored is { } stored
@@ -308,7 +302,7 @@ public class KomgaController(KomgaCatalogService catalog, ReaderService reader, 
         return await ConvertedAsync(stream, format, etag, ct);
     }
 
-    private async Task<IActionResult> ConvertedAsync(Stream stream, TranscodeFormat format, EntityTagHeaderValue etag, CancellationToken ct) {
+    async Task<IActionResult> ConvertedAsync(Stream stream, TranscodeFormat format, EntityTagHeaderValue etag, CancellationToken ct) {
         var src = await PooledStreams.EnsureSeekableAsync(stream, "komga-convert", ct);
         var wanted = format == TranscodeFormat.Png ? "image/png" : "image/jpeg";
         try {
@@ -327,7 +321,7 @@ public class KomgaController(KomgaCatalogService catalog, ReaderService reader, 
         } catch (NetVips.VipsException) { return StatusCode(StatusCodes.Status415UnsupportedMediaType); } finally { if (src is not null) await src.DisposeAsync(); }
     }
 
-    private PhysicalFileResult? Cover(int seriesId) {
+    PhysicalFileResult? Cover(int seriesId) {
         var path = Path.Combine(paths.MediaCoverDir, seriesId.ToString(), "cover.jpg");
         if (!System.IO.File.Exists(path)) return null;
         var info = new FileInfo(path);
@@ -336,15 +330,15 @@ public class KomgaController(KomgaCatalogService catalog, ReaderService reader, 
         return PhysicalFile(path, "image/jpeg", lastModified: info.LastWriteTimeUtc, entityTag: etag);
     }
 
-    private static int? PageSize(int? size, bool unpaged) => unpaged ? null : Math.Clamp(size ?? DefaultPageSize, 1, MaxPageSize);
-    // Capped so page times size cannot wrap past int.MaxValue into a negative offset, which reads as 0.
-    private static int PageNumber(int page) => Math.Clamp(page, 0, int.MaxValue / MaxPageSize);
-    private static List<string>? Values(string[]? raw) =>
+    static int? PageSize(int? size, bool unpaged) => unpaged ? null : Clamp(size ?? DefaultPageSize, 1, MaxPageSize);
+
+    static int PageNumber(int page) => Clamp(page, 0, int.MaxValue / MaxPageSize);
+    static List<string>? Values(string[]? raw) =>
         raw is null
             ? null
-            : raw.SelectMany(v => v.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            : raw.SelectMany(v => v.Split(',', RemoveEmptyEntries | TrimEntries))
                 .ToList();
-    private static List<IReadOnlyCollection<string>>? Group(List<string>? values) => values is { Count: > 0 } ? [values] : null;
-    private static List<int>? Ids(string[]? raw) => Values(raw)?.Select(v => int.TryParse(v, out var id) ? id : -1).ToList();
-    private static int? OneId(string? raw) => int.TryParse(raw, out var id) ? id : null;
+    static List<IReadOnlyCollection<string>>? Group(List<string>? values) => values is { Count: > 0 } ? [values] : null;
+    static List<int>? Ids(string[]? raw) => Values(raw)?.Select(v => int.TryParse(v, out var id) ? id : -1).ToList();
+    static int? OneId(string? raw) => int.TryParse(raw, out var id) ? id : null;
 }

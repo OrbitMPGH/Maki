@@ -1,9 +1,7 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor, within } from 'storybook/test'
-import { richRhythm } from '../../../../.storybook/mocks/insights'
-import { seeText } from '../../../../.storybook/storyHelpers'
-import { Panel } from '../../../components/ui/Panel'
-import { formatHour } from '../../../format'
+import { richRhythm } from '@sb/mocks/insights'
+import { expect, qCount, seeText, within, type Meta, type StoryObj } from '@sb/storyHelpers'
+import { Panel } from '@/components/ui/Panel'
+import { formatHour } from '@/format'
 import { HourMatrix } from './HourMatrix'
 
 const meta = {
@@ -14,7 +12,7 @@ export default meta
 type Story = StoryObj<typeof meta>
 export const Evenings: Story = {
   play: async ({ canvasElement, canvas }) => {
-    await waitFor(() => expect(canvasElement.querySelectorAll('.stats-matrix-cell')).toHaveLength(168))
+    await qCount(canvasElement, '.stats-matrix-cell', 168)
     await seeText(canvas, /Less/)
   },
 }

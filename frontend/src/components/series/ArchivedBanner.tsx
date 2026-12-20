@@ -1,7 +1,7 @@
 import { Button, Text } from '@mantine/core'
 import { Trans } from '@lingui/react/macro'
-import { IconArchive, IconArchiveOff, IconTrash } from '../../lib/icons'
-import { formatDate } from '../../format'
+import { IconArchive, IconArchiveOff, IconTrash } from '@/lib/icons'
+import { formatDate } from '@/format'
 import { Callout } from '../ui/Callout'
 
 export function ArchivedBanner({ archivedAt, archivedBy, onRestore, restoring, onRemoveFiles }:  { archivedAt: string; archivedBy: string | null; onRestore?: () => void; restoring?: boolean; onRemoveFiles?: () => void }) {
@@ -12,11 +12,11 @@ export function ArchivedBanner({ archivedAt, archivedBy, onRestore, restoring, o
       actions={
         <>
           {onRestore && (
-            <Button size="xs" variant="light" leftSection={<IconArchiveOff size={16} />} loading={restoring} onClick={onRestore}>
+            <Button size="xs" variant="light" leftSection={<IconArchiveOff />} loading={restoring} onClick={onRestore}>
               <Trans context="series">Restore to library</Trans>
             </Button>
           )}
-          {onRemoveFiles && (<Button size="xs" variant="subtle" color="var(--danger)" leftSection={<IconTrash size={16} />} onClick={onRemoveFiles}><Trans>Remove files</Trans></Button>)}
+          {onRemoveFiles && (<Button size="xs" variant="subtle" color="var(--danger)" leftSection={<IconTrash />} onClick={onRemoveFiles}><Trans>Remove files</Trans></Button>)}
         </>
       }
     >

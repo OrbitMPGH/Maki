@@ -1,5 +1,5 @@
 import { UnstyledButton } from '@mantine/core'
-import { IconCheck } from '../../lib/icons'
+import { IconCheck } from '@/lib/icons'
 
 export interface Step { label: string; hint?: string; state: 'todo' | 'current' | 'done'; tone?: 'warn'; disabled?: boolean }
 interface StepStripProps { steps: Step[]; label: string; layout?: 'strip' | 'rail'; onSelect?: (index: number) => void }

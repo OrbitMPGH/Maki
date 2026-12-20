@@ -1,5 +1,5 @@
-import { api, apiPut, getInitialize, qs } from './client'
-import { useApiMutation, useApiQuery } from './queryHelpers'
+import { api, getInitialize, qs } from './client'
+import { useApiQuery, putHook } from './queryHelpers'
 
 export type LogLevelCode = 'VRB' | 'DBG' | 'INF' | 'WRN' | 'ERR' | 'FTL'
 export type LogLevelName = 'Verbose' | 'Debug' | 'Information' | 'Warning' | 'Error' | 'Fatal'
@@ -16,7 +16,7 @@ export const fetchLiveLogs = (after: number, runId: string | undefined, query: L
 export const fetchLogFile = (name: string, query: LogQuery) => api<LogPage>(`/logs/files/${encodeURIComponent(name)}${qs({ ...query })}`)
 export const useLogFiles = (enabled: boolean) => useApiQuery<LogFileInfo[]>(['logs', 'files'], '/logs/files', { enabled })
 export const useLogSettings = () => useApiQuery<LogSettings>(['logs', 'settings'], '/logs/settings')
-export const useSaveLogSettings = () => useApiMutation((settings: LogSettings) => apiPut<LogSettings>('/logs/settings', settings), { setQuery: ['logs', 'settings'] })
+export const useSaveLogSettings = putHook<LogSettings, LogSettings>('/logs/settings', { setQuery: ['logs', 'settings'] })
 
 export async function downloadLogs(name?: string): Promise<void> {
   const init = await getInitialize()

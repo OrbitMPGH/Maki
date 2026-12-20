@@ -1,12 +1,11 @@
 namespace Maki.Api.Services.Upscaling;
 
-// Reads ONNX metadata_props directly so callers avoid loading weights twice.
 internal static class OnnxModelMetadata {
-    private const int MetadataPropsField = 14;
+    const int MetadataPropsField = 14;
     internal const int MaxEntryBytes = 64 * 1024;
     public static IReadOnlyDictionary<string, string> Read(string path) {
         using var stream = File.OpenRead(path);
-        var map = new Dictionary<string, string>(StringComparer.Ordinal);
+        var map = new Dictionary<string, string>(Ord);
         while (stream.Position < stream.Length) {
             var tag = ReadVarint(stream);
             var field = (int)(tag >> 3);
@@ -29,9 +28,9 @@ internal static class OnnxModelMetadata {
         return map;
     }
 
-    private static (string Key, string Value) ReadEntry(byte[] entry) {
+    static (string Key, string Value) ReadEntry(byte[] entry) {
         using var stream = new MemoryStream(entry, writable: false);
-        string key = string.Empty, value = string.Empty;
+        string key = "", value = "";
         while (stream.Position < stream.Length) {
             var tag = ReadVarint(stream);
             if ((tag & 7) != 2) throw new InvalidDataException("A metadata entry holds something other than strings.");
@@ -45,17 +44,17 @@ internal static class OnnxModelMetadata {
         return (key, value);
     }
 
-    private static long Length(Stream stream, ulong length) =>
+    static long Length(Stream stream, ulong length) =>
         length <= (ulong)(stream.Length - stream.Position)
             ? (long)length
             : throw new InvalidDataException("A protobuf field runs past the end of the file.");
-    private static void Skip(Stream stream, long count) {
+    static void Skip(Stream stream, long count) {
         if (stream.Position + count > stream.Length)
             throw new InvalidDataException("A protobuf field runs past the end of the file.");
         stream.Seek(count, SeekOrigin.Current);
     }
 
-    private static ulong ReadVarint(Stream stream) {
+    static ulong ReadVarint(Stream stream) {
         ulong value = 0;
         for (var shift = 0; shift < 64; shift += 7) {
             var b = stream.ReadByte();

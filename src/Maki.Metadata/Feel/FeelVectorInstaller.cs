@@ -19,15 +19,15 @@ public class FeelVectorInstaller(
     public const long MinItems = 1000;
     public const int MinDimensions = 16;
     public const int MaxDimensions = 2048;
-    private readonly SemaphoreSlim _installGate = new(1, 1);
+    readonly SemaphoreSlim _installGate = new(1, 1);
     public string DefaultManifestUrl => ArtifactInstallerCore.ManifestUrlFor(ReleaseTag);
-    public async Task<bool> IsEnabledAsync(CancellationToken ct = default) => await settings.GetAsync(SettingKeys.RecommendationsFeelVectors, ct) != "false";
+    public async Task<bool> IsEnabledAsync(CancellationToken ct = default) => await settings.GetAsync(RecommendationsFeelVectors, ct) != "false";
     public Task<FeelVectorResult> InstallAsync(bool force = false, CancellationToken ct = default) =>
         ArtifactInstallerCore.InstallStandardAsync(
             IsEnabledAsync, httpClientFactory.CreateClient(HttpClientName), _installGate, settings, logger,
             new ArtifactInstallerCore.StandardInstallSpec<FeelVectorManifest, FeelVectorResult>(
-                "Feel vector", "feel vectors", SettingKeys.RecommendationsFeelVectorsUrl, DefaultManifestUrl,
-                SettingKeys.RecommendationsFeelVectorsGeneratedAt, options.DatabasePath, options.StagingDirectory, "feel-vectors.db.partial",
+                "Feel vector", "feel vectors", RecommendationsFeelVectorsUrl, DefaultManifestUrl,
+                RecommendationsFeelVectorsGeneratedAt, options.DatabasePath, options.StagingDirectory, "feel-vectors.db.partial",
                 SupportedSchemaVersion, SupportedFormatVersion, MinItems, m => m.ItemCount,
                 m => !ArtifactInstallerCore.IsFullPopulation(m.TrainingFold) || ArtifactChecks.IsManifestReserveLimited(m.ReserveSpec),
                 (s, _) => ValidateStaged(s), (s, c) => index.ReplaceLayerAsync(s, options.DatabasePath, c),

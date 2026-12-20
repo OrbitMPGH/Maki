@@ -5,7 +5,7 @@ public class ChapterSourceLink {
     public Chapter? Chapter { get; set; }
     public int SourceMappingId { get; set; }
     public SourceMapping? SourceMapping { get; set; }
-    public string SourceChapterId { get; set; } = string.Empty;
+    public string SourceChapterId { get; set; } = "";
     public string? NumberRaw { get; set; }
     public int? Volume { get; set; }
     public string? Title { get; set; }

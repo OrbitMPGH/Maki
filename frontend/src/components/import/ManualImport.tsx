@@ -1,16 +1,18 @@
+import { onChk } from '@/lib/events'
+import { Hint, XsBtn } from '@/components/ui/Text'
 import { useEffect, useMemo, useState } from 'react'
 import { Badge, Button, Checkbox, Group, Loader, SegmentedControl, Select, Stack, Table, Text, UnstyledButton } from '@mantine/core'
 import { t as staticT } from '@lingui/core/macro'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
-import { useSeries } from '../../api/hooks'
-import { useAuth } from '../../auth/AuthProvider'
-import { useDropFolderStatus, type DropFolderPending, type DropFolderPendingReason } from '../../api/dropFolder'
-import { useManualImport, useManualImportBrowse, useManualImportPlan, type ManualImportFile } from '../../api/manualImport'
-import { errorText } from '../../api/errorText'
-import { formatBytes } from '../../format'
-import { IconArrowUp, IconFileImport, IconFileZip, IconFolder, IconInbox } from '../../lib/icons'
-import { okToast } from '../../lib/toast'
-import { useShownInline } from '../../lib/inlineErrors'
+import { useSeries } from '@/api/hooks'
+import { useAuth } from '@/auth/AuthProvider'
+import { useDropFolderStatus, type DropFolderPending, type DropFolderPendingReason } from '@/api/dropFolder'
+import { useManualImport, useManualImportBrowse, useManualImportPlan, type ManualImportFile } from '@/api/manualImport'
+import { errorText } from '@/api/errorText'
+import { formatBytes } from '@/format'
+import { IconArrowUp, IconFileImport, IconFileZip, IconFolder, IconInbox } from '@/lib/icons'
+import { okToast } from '@/lib/toast'
+import { useShownInline } from '@/lib/inlineErrors'
 import { DelayedLoader } from '../ui/DelayedLoader'
 import { EmptyState } from '../ui/EmptyState'
 import { Note } from '../ui/Note'
@@ -111,30 +113,30 @@ export function ManualImport({ initialPath = null }: { initialPath?: string | nu
         <Stack gap="sm">
           <SectionHeader icon={IconFolder} title={t`Pick a folder or file`} />
           <Group gap="xs" wrap="nowrap">
-            <Button size="xs" variant="default" leftSection={<IconArrowUp size={16} />} disabled={!listing || listing.parent === null} onClick={() => open(listing?.parent ?? null)}>
+            <XsBtn leftSection={<IconArrowUp />} disabled={!listing || listing.parent === null} onClick={() => open(listing?.parent ?? null)}>
               <Trans>Up</Trans>
-            </Button>
+            </XsBtn>
             <Text size="sm" className="modal-mono-text" style={{ overflowWrap: 'anywhere' }}>{listing?.path || t`Top`}</Text>
             {browse.isFetching && (<span className="delayed-fallback" style={{ display: 'inline-flex' }}> <Loader size="xs" /> </span>)}
           </Group>
           {browse.isError && (
-            <Note tone="danger" role="alert" action={ <Button size="xs" variant="default" onClick={() => void browse.refetch()}><Trans>Retry</Trans></Button>}>
+            <Note tone="danger" role="alert" action={ <XsBtn onClick={() => void browse.refetch()}><Trans>Retry</Trans></XsBtn>}>
               {errorText(browse.error)}
             </Note>
           )}
           <Stack gap={2} className="manual-import-browser" style={{ maxHeight: 320, overflowY: 'auto' }}>
             {listing?.folders.map((f) => (
               <UnstyledButton key={f.path} onClick={() => open(f.path)} className="manual-import-entry">
-                <Group gap="xs" wrap="nowrap"> <IconFolder size={16} color="var(--brand)" /> <Text size="sm">{f.name}</Text> </Group>
+                <Group gap="xs" wrap="nowrap"> <IconFolder color="var(--brand)" /> <Text size="sm">{f.name}</Text> </Group>
               </UnstyledButton>
             ))}
             {listing?.files.map((f) => (
               <UnstyledButton key={f.path} onClick={() => setPicked(f.path)} className="manual-import-entry" data-active={picked === f.path || undefined}>
                 <Group gap="xs" wrap="nowrap" justify="space-between">
-                  <Group gap="xs" wrap="nowrap"><IconFileZip size={16} color="var(--ink-3)" /><Text size="sm" fw={picked === f.path ? 600 : undefined}> {f.name} </Text></Group>
+                  <Group gap="xs" wrap="nowrap"><IconFileZip color="var(--ink-3)" /><Text size="sm" fw={picked === f.path ? 600 : undefined}> {f.name} </Text></Group>
                   <Group gap="xs" wrap="nowrap">
                     {fileLabel(f) ? (<Badge size="sm" variant="light"> {fileLabel(f)} </Badge>) : (<Badge size="sm" variant="light" color="var(--warn)"><Trans>unrecognized</Trans></Badge>)}
-                    <Text size="xs" c="var(--ink-3)"> {formatBytes(f.size)} </Text>
+                    <Hint> {formatBytes(f.size)} </Hint>
                   </Group>
                 </Group>
               </UnstyledButton>
@@ -153,7 +155,7 @@ export function ManualImport({ initialPath = null }: { initialPath?: string | nu
         </Stack>
       </Panel>
       {picked === null || seriesId === null ? (<EmptyState compact framed mood="asking" title={t`Pick a path and a series`} />) : plan.isLoading ? (<DelayedLoader py={24} size="sm" />) : plan.isError ? (
-        <Note tone="danger" role="alert" action={ <Button size="xs" variant="default" onClick={() => void plan.refetch()}><Trans>Retry</Trans></Button>}>{errorText(plan.error)}</Note>
+        <Note tone="danger" role="alert" action={ <XsBtn onClick={() => void plan.refetch()}><Trans>Retry</Trans></XsBtn>}>{errorText(plan.error)}</Note>
       ) : plan.data?.error ? (<Note tone="danger" role="alert"> {plan.data.error} </Note>) : (
         plan.data && (
           <Panel p="md">
@@ -204,7 +206,7 @@ export function ManualImport({ initialPath = null }: { initialPath?: string | nu
                               }}
                             />
                           </Table.Td>
-                          <Table.Td><Text size="sm">{fileName}</Text>{f.label && (<Text size="xs" c="var(--ink-3)"> {f.label} </Text>)}</Table.Td>
+                          <Table.Td><Text size="sm">{fileName}</Text>{f.label && (<Hint> {f.label} </Hint>)}</Table.Td>
                           <Table.Td> <Text size="sm">{f.chapters.join(', ') || '-'}</Text> </Table.Td>
                           <Table.Td>
                             {f.chapters.length === 0 ? (<Badge size="sm" variant="light" color="var(--warn)"><Trans>no matching chapter</Trans></Badge>) : (
@@ -229,21 +231,21 @@ export function ManualImport({ initialPath = null }: { initialPath?: string | nu
                     data={[{ value: 'SkipExisting', label: t`Only missing chapters` }, { value: 'Replace', label: t`Replace existing files` },]}
                   />
                 )}
-                <Checkbox label={t`Move the files instead of copying them`} checked={move} onChange={(e) => setMove(e.currentTarget.checked)} />
+                <Checkbox label={t`Move the files instead of copying them`} checked={move} onChange={onChk(setMove)} />
                 <Button
-                  ml="auto" color="var(--ok)" vars={okButtonVars} leftSection={<IconFileImport size={16} />} loading={doImport.isPending}
+                  ml="auto" color="var(--ok)" vars={okButtonVars} leftSection={<IconFileImport />} loading={doImport.isPending}
                   disabled={imported.length === 0} onClick={run}
                 >
                   <Plural value={imported.length} one="Import # file" other="Import # files" />
                 </Button>
               </Group>
               {move && (
-                <Text size="xs" c="var(--ink-3)">
+                <Hint>
                   <Trans>
                     Moved files leave the source folder. Archives that have to be converted are built in the series
                     folder and their originals stay where they are.
                   </Trans>
-                </Text>
+                </Hint>
               )}
             </Stack>
           </Panel>

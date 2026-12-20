@@ -1,8 +1,6 @@
 import { useEffect } from 'react'
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor } from 'storybook/test'
-import { noRole } from '../../.storybook/storyHelpers'
-import { getConnectivity, onConnectivityChange, setConnectivity } from '../lib/connectivity'
+import { expect, noRole, roleAttr, wf, type Meta, type StoryObj } from '@sb/storyHelpers'
+import { getConnectivity, onConnectivityChange, setConnectivity } from '@/lib/connectivity'
 import { OfflineBanner } from './OfflineBanner'
 
 function ForceOffline({ children }: { children: React.ReactNode }) {
@@ -20,8 +18,8 @@ type Story = StoryObj<typeof meta>
 export const Offline: Story = {
   decorators: [(Story) => <ForceOffline><Story /></ForceOffline>],
   play: async ({ canvas }) => {
-    await waitFor(() => expect(canvas.getByRole('status')).toHaveTextContent("You're offline"))
-    await waitFor(() => expect(canvas.getByRole('link', { name: 'Offline reading' })).toHaveAttribute('href', '/settings?tab=reading&s=offline-reading'))
+    await wf(() => expect(canvas.getByRole('status')).toHaveTextContent("You're offline"))
+    await roleAttr(canvas, 'link', 'Offline reading', 'href', '/settings?tab=reading&s=offline-reading')
   },
 }
 export const Online: Story = { play: async ({ canvas }) => { await noRole(canvas, 'status') } }

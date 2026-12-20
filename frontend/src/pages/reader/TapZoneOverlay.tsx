@@ -1,5 +1,5 @@
 import { useLingui } from '@lingui/react/macro'
-import { IconArrowDown, IconArrowLeft, IconArrowRight, IconArrowUp } from '../../lib/icons'
+import { IconArrowDown, IconArrowLeft, IconArrowRight, IconArrowUp } from '@/lib/icons'
 import type { ReaderPrefs } from './prefs'
 import { tapZoneCells, type TapAction, type TapZoneCell } from './tapZones'
 

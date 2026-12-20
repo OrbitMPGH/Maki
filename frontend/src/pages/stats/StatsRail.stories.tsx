@@ -1,7 +1,5 @@
 import { useState } from 'react'
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor } from 'storybook/test'
-import { clickBtn, isChecked, route, seeRole, seeText } from '../../../.storybook/storyHelpers'
+import { clickBtn, isChecked, roleAttr, route, seeRole, seeText, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { RangeControl } from './RangeControl'
 import { StatsRail } from './StatsRail'
 import { StatsSection } from './StatsSection'
@@ -26,21 +24,21 @@ type Story = StoryObj<typeof meta>
 export const Default: Story = {
   play: async ({ canvas }) => {
     await seeRole(canvas, 'navigation', 'Stats sections')
-    await waitFor(() => expect(canvas.getByRole('button', { name: /Reading/ })).toHaveAttribute('aria-current', 'location'))
+    await roleAttr(canvas, 'button', /Reading/, 'aria-current', 'location')
   },
 }
 export const WithWindowPicker: Story = {
   args: { end: <Window /> },
   play: async ({ canvas, userEvent }) => {
     await clickBtn(canvas, userEvent, /Taste/)
-    await waitFor(() => expect(canvas.getByRole('button', { name: /Taste/ })).toHaveAttribute('aria-current', 'location'))
+    await roleAttr(canvas, 'button', /Taste/, 'aria-current', 'location')
     await isChecked(canvas, 'radio', '30 days')
   },
 }
 export const DeepLinked: Story = {
   parameters: route('/stats?section=library'),
   play: async ({ canvas }) => {
-    await waitFor(() => expect(canvas.getByRole('button', { name: /Library/ })).toHaveAttribute('aria-current', 'location'))
+    await roleAttr(canvas, 'button', /Library/, 'aria-current', 'location')
     await seeText(canvas, 'everyone')
   },
 }

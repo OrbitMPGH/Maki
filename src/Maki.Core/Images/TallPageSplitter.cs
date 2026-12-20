@@ -3,22 +3,22 @@ using VipsImage = NetVips.Image;
 namespace Maki.Core.Images;
 
 public enum SplitEncoding { Jpeg, Png, Webp, LosslessWebp, Avif, Jxl }
-// Cuts tall webtoon strips along quiet gutters into bounded-height pages; short remainders stay on the prior piece.
+
 public static class TallPageSplitter {
     public const int DefaultHeight = 5000;
     public const int MinHeight = 1000;
-    public const int MaxHeight = 13000; // Must stay below PageConversion.MaxEdge even with a 1/5 tail remainder.
+    public const int MaxHeight = 13000;
     public const double MinAspect = 2.5;
     public const double SearchWindow = 0.4;
     public const int TailDivisor = 5;
     public const double QuietDeviation = 4;
     public const int MinQuietRows = 4;
-    private const int GoodGutterRows = 64;
+    const int GoodGutterRows = 64;
     public const int JpegQuality = 90;
     public static bool IsTall(int width, int height, int maxHeight) => height > maxHeight && height >= width * MinAspect;
     public static IReadOnlyList<int> PlanCuts(ReadOnlySpan<double> rowDeviation, int maxHeight) {
         var height = rowDeviation.Length;
-        var cuts = new List<int>();
+        List<int> cuts = [];
         var window = (int)(maxHeight * SearchWindow);
         var minTail = maxHeight / TailDivisor;
         var start = 0;
@@ -32,9 +32,9 @@ public static class TallPageSplitter {
         return cuts;
     }
 
-    private static int? QuietCut(ReadOnlySpan<double> rows, int low, int high) {
-        low = Math.Max(1, low);
-        var end = Math.Min(rows.Length, high + GoodGutterRows);
+    static int? QuietCut(ReadOnlySpan<double> rows, int low, int high) {
+        low = Max(1, low);
+        var end = Min(rows.Length, high + GoodGutterRows);
         int? best = null;
         var bestScore = 0;
         var y = low;
@@ -45,8 +45,8 @@ public static class TallPageSplitter {
             if (runStart > high) break;
             var length = y - runStart;
             if (length < MinQuietRows) continue;
-            var score = Math.Min(length, GoodGutterRows);
-            if (score >= bestScore) { bestScore = score; best = Math.Min(runStart + length / 2, high); }
+            var score = Min(length, GoodGutterRows);
+            if (score >= bestScore) { bestScore = score; best = Min(runStart + length / 2, high); }
         }
         return best;
     }
@@ -95,11 +95,11 @@ public static class TallPageSplitter {
         return Encode(own, ownQuality, ownDistance, extension);
     }
 
-    private readonly record struct PieceEncoding(SplitEncoding Encoding, int Quality, float Distance, string Extension, string SourceFormat, bool Colour);
-    private static List<PageConversion.Page> EncodePieces(VipsImage image, IReadOnlyList<int> cuts, PieceEncoding how, int jxlThreads, int maxPieceParallelism) {
+    readonly record struct PieceEncoding(SplitEncoding Encoding, int Quality, float Distance, string Extension, string SourceFormat, bool Colour);
+    static List<PageConversion.Page> EncodePieces(VipsImage image, IReadOnlyList<int> cuts, PieceEncoding how, int jxlThreads, int maxPieceParallelism) {
         var pieceCount = cuts.Count + 1;
         var parallelism = maxPieceParallelism > 1
-            ? Math.Min(ImageWorkGate.SplitPieceParallelism(how.Encoding, maxPieceParallelism), pieceCount)
+            ? Min(ImageWorkGate.SplitPieceParallelism(how.Encoding, maxPieceParallelism), pieceCount)
             : 1;
         var results = new PageConversion.Page[pieceCount];
         PageConversion.Page Piece(VipsImage piece, int threads) => new(
@@ -115,7 +115,7 @@ public static class TallPageSplitter {
             }
             return [.. results];
         }
-        // Pre-create cropped views sequentially on the memory-backed image, then encode pieces concurrently.
+
         var crops = new VipsImage[pieceCount];
         try {
             var top = 0;
@@ -124,7 +124,7 @@ public static class TallPageSplitter {
                 crops[i] = image.Crop(0, top, image.Width, bottom - top);
                 top = bottom;
             }
-            var pieceJxlThreads = Math.Max(1, jxlThreads / parallelism);
+            var pieceJxlThreads = Max(1, jxlThreads / parallelism);
             try {
                 Parallel.For(0, pieceCount, new ParallelOptions { MaxDegreeOfParallelism = parallelism },
                     i => results[i] = Piece(crops[i], pieceJxlThreads));
@@ -157,5 +157,5 @@ public static class TallPageSplitter {
             SplitEncoding.Png or SplitEncoding.LosslessWebp => PageEncoding.LosslessWebp,
             _ => PageEncoding.Webp
         };
-    private static bool IsLosslessWebp(ReadOnlySpan<byte> bytes) => bytes.Length >= 16 && bytes[12..16].SequenceEqual("VP8L"u8);
+    static bool IsLosslessWebp(ReadOnlySpan<byte> bytes) => bytes.Length >= 16 && bytes[12..16].SequenceEqual("VP8L"u8);
 }

@@ -1,15 +1,16 @@
+import { Hint } from '@/components/ui/Text'
 import { useEffect, useRef, useState } from 'react'
-import { errorText } from '../../api/errorText'
+import { errorText } from '@/api/errorText'
 import { ActionIcon, Button, Group, Menu, Text } from '@mantine/core'
 import { useQueryClient } from '@tanstack/react-query'
-import { randomUUID } from '../../lib/uuid'
-import { ApiError } from '../../api/client'
-import { notifications, errToast } from '../../lib/toast'
-import { IconDots, IconEye, IconEyeOff, IconClock, IconThumbUp, IconThumbDown } from '../../lib/icons'
+import { randomUUID } from '@/lib/uuid'
+import { ApiError } from '@/api/client'
+import { notifications, errToast } from '@/lib/toast'
+import { IconDots, IconEye, IconEyeOff, IconClock, IconThumbUp, IconThumbDown } from '@/lib/icons'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import {
   useFeedbackState, useMutateFeedback, useMutateFranchiseFeedback, useUndoFeedback, type FeedbackState,
-} from '../../api/recommendationFeedback'
+} from '@/api/recommendationFeedback'
 import { Tooltip } from '../ui/Tooltip'
 
 type Command =  { id: number; action: string; medium?: string; expectedRevision: number; clientMutationId: string }
@@ -69,8 +70,8 @@ export function RecommendationFeedbackMenu({ providerId, compact = false }:  { p
         message: <Group gap="xs" wrap="wrap">
           <Text size="sm">{describe(result.feedbackEffect, result.queueEffect, result.shortlistRemoved)}</Text>
           {offerOpinion && <>
-            <Button size="xs" variant="subtle" leftSection={<IconThumbUp size={16} />} onClick={() => opinion('like')}><Trans>Liked it</Trans></Button>
-            <Button size="xs" variant="subtle" leftSection={<IconThumbDown size={16} />} onClick={() => opinion('dislike')}><Trans>Disliked it</Trans></Button>
+            <Button size="xs" variant="subtle" leftSection={<IconThumbUp />} onClick={() => opinion('like')}><Trans>Liked it</Trans></Button>
+            <Button size="xs" variant="subtle" leftSection={<IconThumbDown />} onClick={() => opinion('dislike')}><Trans>Disliked it</Trans></Button>
           </>}
           {eventId && <Button size="xs" variant="subtle" onClick={() => {
             undo.mutateAsync({ eventId, expectedRevision: revision, clientMutationId: randomUUID() }).catch((error: unknown) => {
@@ -159,20 +160,20 @@ export function RecommendationFeedbackMenu({ providerId, compact = false }:  { p
         </Menu.Target>
         <Menu.Dropdown>
           <Menu.Label>{t`Change this title only`}</Menu.Label>
-          <Menu.Item leftSection={<IconEyeOff size={16} />} disabled={suppression === 'hidden'} onClick={() => void submit('hide')}>{t`Hide this title`}</Menu.Item>
-          <Menu.Item leftSection={<IconClock size={16} />} disabled={suppression === 'dismissed'} onClick={() => void submit('dismiss')}>{t`Dismiss for 30 days`}</Menu.Item>
+          <Menu.Item leftSection={<IconEyeOff />} disabled={suppression === 'hidden'} onClick={() => void submit('hide')}>{t`Hide this title`}</Menu.Item>
+          <Menu.Item leftSection={<IconClock />} disabled={suppression === 'dismissed'} onClick={() => void submit('dismiss')}>{t`Dismiss for 30 days`}</Menu.Item>
           <Menu.Divider />
           <Menu.Label>{t`Whole franchise`}</Menu.Label>
-          <Menu.Item leftSection={<IconEyeOff size={16} />} onClick={() => void submitFranchise()}>{t`Hide this and its franchise`}</Menu.Item>
+          <Menu.Item leftSection={<IconEyeOff />} onClick={() => void submitFranchise()}>{t`Hide this and its franchise`}</Menu.Item>
           <Menu.Divider />
           <Menu.Label>{t`Already read or seen`}</Menu.Label>
-          <Menu.Item leftSection={<IconEye size={16} />} onClick={() => void submit('mark-exposed', 'manga')}>{t`Read manga elsewhere`}</Menu.Item>
-          <Menu.Item leftSection={<IconEye size={16} />} onClick={() => void submit('mark-exposed', 'anime')}>{t`Seen anime`}</Menu.Item>
-          <Menu.Item leftSection={<IconEye size={16} />} onClick={() => void submit('mark-exposed', 'both')}>{t`Both`}</Menu.Item>
+          <Menu.Item leftSection={<IconEye />} onClick={() => void submit('mark-exposed', 'manga')}>{t`Read manga elsewhere`}</Menu.Item>
+          <Menu.Item leftSection={<IconEye />} onClick={() => void submit('mark-exposed', 'anime')}>{t`Seen anime`}</Menu.Item>
+          <Menu.Item leftSection={<IconEye />} onClick={() => void submit('mark-exposed', 'both')}>{t`Both`}</Menu.Item>
           <Menu.Divider />
           <Menu.Item disabled={!suppressed} onClick={() => void submit('clear-suppression')}>{t`Restore hidden or dismissed title`}</Menu.Item>
           <Menu.Item disabled={!exposed} onClick={() => void submit('clear-exposure')}>{t`Clear read or seen`}</Menu.Item>
-          <Text size="xs" c="var(--ink-3)" px="sm" py="xs">{t`A thumbs down hides this title and pushes down titles closer to it than to what you kept. Hide only removes it.`}</Text>
+          <Hint px="sm" py="xs">{t`A thumbs down hides this title and pushes down titles closer to it than to what you kept. Hide only removes it.`}</Hint>
         </Menu.Dropdown>
       </Menu>
     </Group>

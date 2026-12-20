@@ -31,10 +31,10 @@ def read_rows(path: str, depth: int) -> list[tuple[int, list[int]]]:
     return rows
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("picks", help="TSV: seed_id<TAB>pick1,pick2,... (or eval-reco-labels picks-*-single.tsv)")
+    p.add_argument("picks")
     p.add_argument("--dump", default=str(config_dir() / "mangabaka.db"))
     p.add_argument("--depth", type=int, default=10)
-    p.add_argument("--pack", type=Path, default=None, help="optional regression-seeds.json for per-seed invariant assertions")
+    p.add_argument("--pack", type=Path, default=None)
     p.add_argument("--verbose", action="store_true")
     a = p.parse_args()
     pack_rules: dict[int, dict] = {}

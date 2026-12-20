@@ -1,7 +1,5 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
 import { Button } from '@mantine/core'
-import { expect, fn } from 'storybook/test'
-import { noRole, rolePlay } from '../../../.storybook/storyHelpers'
+import { expect, fn, noRole, rolePlay, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { Note } from './Note'
 
 const meta = { component: Note, tags: ['ai-generated'], args: { children: 'Two chapters want one name. Add the chapter language to the format.' } } satisfies Meta<typeof Note>

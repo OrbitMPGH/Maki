@@ -5,22 +5,22 @@ public record EmbeddingIndexSnapshot(
     int LastEmbedded, int LastSkipped, string? LastError, int? EstimatedSecondsRemaining);
 
 public class EmbeddingIndexStatus(Func<DateTime>? clock = null) {
-    private const double RateSmoothing = 0.3;
-    private readonly Func<DateTime> _clock = clock ?? (() => DateTime.UtcNow);
-    private readonly object _gate = new();
-    private double _rowsPerSecond;
-    private DateTime? _lastReportAt;
-    private int _lastReportScanned;
-    private bool _running;
-    private string _phase = "idle";
-    private int _embedded;
-    private int _scanned;
-    private int? _total;
-    private DateTime? _startedAt;
-    private DateTime? _finishedAt;
-    private int _lastEmbedded;
-    private int _lastSkipped;
-    private string? _lastError;
+    const double RateSmoothing = 0.3;
+    readonly Func<DateTime> _clock = clock ?? (() => UtcNow);
+    readonly object _gate = new();
+    double _rowsPerSecond;
+    DateTime? _lastReportAt;
+    int _lastReportScanned;
+    bool _running;
+    string _phase = "idle";
+    int _embedded;
+    int _scanned;
+    int? _total;
+    DateTime? _startedAt;
+    DateTime? _finishedAt;
+    int _lastEmbedded;
+    int _lastSkipped;
+    string? _lastError;
     public bool Running {
         get {
             lock (_gate) return _running;
@@ -87,15 +87,13 @@ public class EmbeddingIndexStatus(Func<DateTime>? clock = null) {
                 EstimateSecondsRemaining());
     }
 
-    private int? EstimateSecondsRemaining() {
+    int? EstimateSecondsRemaining() {
         if (!_running || _phase != "indexing" || _total is not { } total || _rowsPerSecond <= 0) return null;
         var remaining = total - _scanned;
         if (remaining <= 0) return 0;
-        // Progress reports only land on a flush, so a long stretch of skipped rows leaves the
-        // last one stale. Charge that silence against the estimate rather than reporting a
-        // countdown that has visibly stopped moving.
+
         var sinceLastReport = _lastReportAt is { } last ? (_clock() - last).TotalSeconds : 0;
         var seconds = (remaining / _rowsPerSecond) - sinceLastReport;
-        return (int)Math.Max(0, Math.Min(seconds, TimeSpan.FromDays(1).TotalSeconds));
+        return (int)Max(0, Min(seconds, Days(1).TotalSeconds));
     }
 }

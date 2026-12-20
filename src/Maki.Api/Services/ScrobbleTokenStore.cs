@@ -1,6 +1,5 @@
 namespace Maki.Api.Services;
 
-// Explicit UserId predicates: fresh background scopes bypass global query filters.
 public class ScrobbleTokenStore(IServiceScopeFactory scopeFactory) : IScrobbleTokenStore {
     public Task<ScrobbleToken?> GetAsync(int userId, string service, CancellationToken ct = default) =>
         scopeFactory.WithScopedDbAsync(db => db.ScrobbleTokens.AsNoTracking().FirstOrDefaultAsync(t => t.UserId == userId && t.Service == service, ct));

@@ -8,15 +8,15 @@ public static partial class RatingCategoryDefaults {
     public const int MaxNameLength = 40;
     public static readonly IReadOnlyList<string> BuiltInKeys =
         ["story", "characters", "art", "enjoyment", "pacing", "world", "originality", "ending"];
-    private const int DefaultEnabledCount = 4;
-    private static readonly double[] Weights = [0.5, 1, 2];
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    const int DefaultEnabledCount = 4;
+    static readonly double[] Weights = [0.5, 1, 2];
+    static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     public static IReadOnlyList<RatingCategory> Defaults { get; } =
         BuiltInKeys.Select((key, i) => new RatingCategory(key, null, i < DefaultEnabledCount, 1)).ToList();
     public static bool IsBuiltIn(string key) => BuiltInKeys.Contains(key);
     public static bool IsCustomKey(string key) => CustomKeyRegex().IsMatch(key);
     public static IReadOnlyList<RatingCategory> Parse(string? json) {
-        if (string.IsNullOrWhiteSpace(json)) return Defaults;
+        if (Blank(json)) return Defaults;
         try {
             var stored = JsonSerializer.Deserialize<List<RatingCategory>>(json, Json);
             return stored is not null && Normalize(stored) is { } valid ? valid : Defaults;
@@ -27,7 +27,7 @@ public static partial class RatingCategoryDefaults {
     public static IReadOnlyList<RatingCategory>? Normalize(IReadOnlyList<RatingCategory?>? categories) {
         if (categories is null) return null;
         var result = new List<RatingCategory>(categories.Count);
-        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var seen = new HashSet<string>(Ord);
         foreach (var category in categories) {
             if (category?.Key is not { } key || !seen.Add(key) || !Weights.Contains(category.Weight)) return null;
             if (IsBuiltIn(key)) result.Add(category with { Name = null });

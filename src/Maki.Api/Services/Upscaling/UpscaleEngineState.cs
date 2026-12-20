@@ -21,22 +21,21 @@ public sealed record UpscaleGpuCrash(DateTimeOffset At, string? Worker);
 public sealed record UpscaleGpuUnusable(string Reason, DateTimeOffset At);
 public sealed record UpscaleLoadingEntry(string Key, int Pid, string Process, DateTimeOffset At, string? Model = null);
 
-// Persists machine-local probe, calibration, crash-tripwire, and GPU state in {ConfigDir}/upscale-engines.json.
 public sealed class UpscaleEngineState : IDisposable {
     public const int SchemaVersion = 1;
     public const int CpuConfigVersion = 2;
     public const string FileName = "upscale-engines.json";
     public const string CrashedServer = "crashedServer";
     public const string FailedAtRuntime = "failedAtRuntime";
-    private static readonly JsonSerializerOptions Indented = new(UpscaleProbe.Json) { WriteIndented = true };
-    private readonly Lock _gate = new();
-    private readonly string _path;
-    private readonly Func<string> _openVino;
-    private readonly Func<string> _cpu;
-    private readonly ILogger _logger;
-    private readonly string _process = Guid.NewGuid().ToString("N");
-    private StateFile? _file;
-    private bool _writeFailed;
+    static readonly JsonSerializerOptions Indented = new(UpscaleProbe.Json) { WriteIndented = true };
+    readonly Lock _gate = new();
+    readonly string _path;
+    readonly Func<string> _openVino;
+    readonly Func<string> _cpu;
+    readonly ILogger _logger;
+    readonly string _process = Guid.NewGuid().ToString("N");
+    StateFile? _file;
+    bool _writeFailed;
     public UpscaleEngineState(AppPaths paths, OpenVinoRuntime runtime, ILogger<UpscaleEngineState> logger)
         : this(Path.Combine(paths.ConfigDir, FileName), () => runtime.Identity, static () => CpuTopology.Current.Signature, logger) { }
     internal UpscaleEngineState(string path, Func<string> openVino, Func<string> cpu, ILogger logger) {
@@ -57,7 +56,7 @@ public sealed class UpscaleEngineState : IDisposable {
     public UpscaleCalibrationEntry? Calibration(UpscaleModelId model) { lock (_gate) return Current().Calibration.GetValueOrDefault(model.Value); }
     public bool SetCalibration(UpscaleModelId model, UpscaleCalibrationEntry entry, string? cpu = null) =>
         UpdateCpu(cpu, file => file.Calibration[model.Value] = entry);
-    private bool UpdateCpu(string? cpu, Action<StateFile> change) {
+    bool UpdateCpu(string? cpu, Action<StateFile> change) {
         lock (_gate) {
             var file = Current();
             if (cpu is not null && file.Cpu != cpu) return false;
@@ -86,7 +85,7 @@ public sealed class UpscaleEngineState : IDisposable {
         }
     }
 
-    private static GpuView ViewOf(StateFile file, string runtime) =>
+    static GpuView ViewOf(StateFile file, string runtime) =>
         new(runtime, file.GpuDevices, new Dictionary<string, UpscaleProbeEntry>(file.GpuProbes),
             new Dictionary<string, UpscaleProbeEntry>(file.GpuShapes),
             file.GpuCrashes.ToDictionary(c => c.Key, c => (IReadOnlyList<UpscaleGpuCrash>)[.. c.Value]),
@@ -132,8 +131,7 @@ public sealed class UpscaleEngineState : IDisposable {
         }
     }
 
-    // Drops results for a runtime that is no longer active so stale probes never reset a newer runtime.
-    private bool GpuChange(string runtime, Action<StateFile> change) {
+    bool GpuChange(string runtime, Action<StateFile> change) {
         lock (_gate) {
             if (Current().GpuRuntime is { } held && held != runtime) return false;
             var file = GpuFor(runtime);
@@ -142,7 +140,7 @@ public sealed class UpscaleEngineState : IDisposable {
         }
     }
 
-    private StateFile GpuFor(string runtime) {
+    StateFile GpuFor(string runtime) {
         var file = Current();
         if (file.GpuRuntime == runtime) return file;
         if (file.GpuRuntime is not null)
@@ -188,7 +186,7 @@ public sealed class UpscaleEngineState : IDisposable {
             if (_file is not null && _file.Loading.RemoveAll(l => l.Process == _process) > 0) Write(_file);
     }
 
-    private StateFile Current() {
+    StateFile Current() {
         var openVino = _openVino();
         var cpu = _cpu();
         if (_file is null) {
@@ -202,7 +200,7 @@ public sealed class UpscaleEngineState : IDisposable {
         return _file;
     }
 
-    private StateFile Read(string openVino, string cpu) {
+    StateFile Read(string openVino, string cpu) {
         StateFile? file = null;
         try { if (File.Exists(_path)) file = JsonSerializer.Deserialize<StateFile>(File.ReadAllText(_path), UpscaleProbe.Json); } catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException or NotSupportedException) {
             _logger.LogDebug(ex, "Could not read {Path}; starting over", _path);
@@ -219,7 +217,7 @@ public sealed class UpscaleEngineState : IDisposable {
         file.GpuShapes ??= [];
         file.GpuCrashes ??= [];
         file.GpuUnusable ??= [];
-        // Keep GPU state intact when only CPU engine configuration changes.
+
         if (file.CpuConfigVersion != CpuConfigVersion) {
             _logger.LogInformation(
                 "CPU upscale engine measurements were reset: CPU configuration version changed ({From} to {To})",
@@ -233,7 +231,7 @@ public sealed class UpscaleEngineState : IDisposable {
         return file;
     }
 
-    private void Trip(StateFile file) {
+    void Trip(StateFile file) {
         var left = file.Loading.Where(l => l.Process != _process).ToList();
         if (left.Count == 0) return;
         foreach (var entry in left) {
@@ -247,13 +245,13 @@ public sealed class UpscaleEngineState : IDisposable {
         Write(file);
     }
 
-    private static string Why(StateFile file, string openVino, string cpu) =>
+    static string Why(StateFile file, string openVino, string cpu) =>
         file.Version != SchemaVersion ? $"the file's version is {file.Version}, not {SchemaVersion}"
         : file.OpenVino != openVino ? $"the OpenVINO libraries changed ({file.OpenVino} to {openVino})"
         : $"the CPUs changed ({file.Cpu} to {cpu})";
-    private static StateFile Fresh(string openVino, string cpu) =>
+    static StateFile Fresh(string openVino, string cpu) =>
         new() { Version = SchemaVersion, CpuConfigVersion = CpuConfigVersion, OpenVino = openVino, Cpu = cpu };
-    private bool Write(StateFile file) {
+    bool Write(StateFile file) {
         var temp = _path + ".tmp";
         try {
             Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
@@ -273,13 +271,13 @@ public sealed class UpscaleEngineState : IDisposable {
         }
     }
 
-    internal sealed record View(IReadOnlyDictionary<string, UpscaleProbeEntry> Probes, IReadOnlyDictionary<string, UpscaleCalibrationEntry> Calibration);
-    internal sealed record GpuView(
+    internal record View(IReadOnlyDictionary<string, UpscaleProbeEntry> Probes, IReadOnlyDictionary<string, UpscaleCalibrationEntry> Calibration);
+    internal record GpuView(
         string Runtime, UpscaleGpuDevicesEntry? Devices, IReadOnlyDictionary<string, UpscaleProbeEntry> Probes,
         IReadOnlyDictionary<string, UpscaleProbeEntry> Shapes,
         IReadOnlyDictionary<string, IReadOnlyList<UpscaleGpuCrash>> Crashes,
         IReadOnlyDictionary<string, UpscaleGpuUnusable> Unusable);
-    private sealed class StateFile {
+    class StateFile {
         public int Version { get; set; }
         public int CpuConfigVersion { get; set; }
         public string? OpenVino { get; set; }

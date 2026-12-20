@@ -2,7 +2,7 @@ namespace Maki.Sources.GigaViewer;
 
 public abstract class GigaViewerSource(IHttpClientFactory httpClientFactory, GigaViewerSite site) : ISource {
     public static string ImageClientNameFor(GigaViewerSite site) => $"source-{site.Name}-img";
-    private static readonly HtmlParser Parser = new();
+    static readonly HtmlParser Parser = new();
     public string Name => site.Name;
     public string DisplayName => site.DisplayName;
     public string BaseUrl => site.BaseUrl;
@@ -11,36 +11,33 @@ public abstract class GigaViewerSource(IHttpClientFactory httpClientFactory, Gig
     public IReadOnlyList<string> SupportedLanguages => ["ja"];
     public IReadOnlyList<string> CoverHosts => ["gigaviewer.com"];
     public string HttpClientName => $"source-{site.Name}";
-    private HttpClient Client => httpClientFactory.CreateClient(HttpClientName);
-    private HttpClient ImageClient => httpClientFactory.CreateClient(ImageClientNameFor(site));
+    HttpClient Client => httpClientFactory.CreateClient(HttpClientName);
+    HttpClient ImageClient => httpClientFactory.CreateClient(ImageClientNameFor(site));
     public string? ResolveSeriesIdFromUrl(Uri url) {
         var tail = SourceUrl.PathTail(url, BaseUrl, "/episode/", firstSegmentOnly: true);
         return tail is { Length: > 0 } && tail.All(char.IsAsciiDigit) ? tail : null;
     }
 
     public async Task<IReadOnlyList<SourceSeriesResult>> SearchAsync(string title, CancellationToken ct = default) {
-        if (string.IsNullOrWhiteSpace(title)) return [];
+        if (Blank(title)) return [];
         var html = await Client.GetStringAsync($"search?q={Uri.EscapeDataString(title)}", ct);
         var doc = await Parser.ParseDocumentAsync(html, ct);
-        var results = new List<SourceSeriesResult>();
-        var seen = new HashSet<string>();
-        // Classic markup (ul.search-series-list on Jump+/Zenon, ul.series-list on Days/Webry/
-        // Tonari) and the Next.js markup (MAGCOMI and most follow-ups) both land in this one
-        // query; their class names don't overlap so there's no risk of double-matching an item.
+        List<SourceSeriesResult> results = [];
+        HashSet<string> seen = [];
+
         foreach (var item in doc.QuerySelectorAll("ul.search-series-list > li, ul.series-list > li, li[class^='SearchResultItem_li__']")) {
             var link = item.QuerySelector("a[href*='/episode/']");
             var href = link?.GetAttribute("href");
-            if (string.IsNullOrEmpty(href)) {
-                // Some results (a colour-version edition) link only /volume/{id}; skip them,
-                // there is no episode entry point to build a series id from.
+            if (Empty(href)) {
+
                 continue;
             }
-            var index = href.IndexOf("/episode/", StringComparison.OrdinalIgnoreCase);
+            var index = href.IndexOf("/episode/", OrdinalIgnoreCase);
             var seriesId = EpisodeIdFromTail(href[(index + "/episode/".Length)..]);
             if (seriesId is null || !seen.Add(seriesId)) continue;
             var resultTitle = ExtractSearchTitle(item);
-            if (string.IsNullOrEmpty(resultTitle)) continue;
-            var url = href.StartsWith("http", StringComparison.OrdinalIgnoreCase) ? href : $"{BaseUrl}{href}";
+            if (Empty(resultTitle)) continue;
+            var url = href.StartsWith("http", OrdinalIgnoreCase) ? href : $"{BaseUrl}{href}";
             var cover = item.QuerySelector("img")?.GetAttribute("src");
             results.Add(new SourceSeriesResult(seriesId, resultTitle, url, cover));
         }
@@ -51,7 +48,7 @@ public abstract class GigaViewerSource(IHttpClientFactory httpClientFactory, Gig
         var doc = await GetEpisodeDocumentAsync(sourceSeriesId, ct);
         var title = doc.QuerySelector("h1.series-header-title")?.TextContent.Trim() ?? sourceSeriesId;
         var description = doc.QuerySelector("p.series-header-description")?.TextContent.Trim();
-        if (string.IsNullOrEmpty(description))
+        if (Empty(description))
             description = doc.QuerySelector("meta[property='og:description']")?.GetAttribute("content")?.Trim();
         var cover = doc.QuerySelector("meta[property='og:image']")?.GetAttribute("content");
         return new SourceSeriesDetail(sourceSeriesId, title, $"{BaseUrl}/episode/{sourceSeriesId}", cover, description);
@@ -60,8 +57,8 @@ public abstract class GigaViewerSource(IHttpClientFactory httpClientFactory, Gig
     public async Task<IReadOnlyList<SourceChapter>> ListChaptersAsync(string sourceSeriesId, string? languageFilter = null, CancellationToken ct = default) {
         var doc = await GetEpisodeDocumentAsync(sourceSeriesId, ct);
         var aggregateId = ReadAggregateId(doc, sourceSeriesId);
-        var chapters = new List<SourceChapter>();
-        var seen = new HashSet<string>(StringComparer.Ordinal);
+        List<SourceChapter> chapters = [];
+        var seen = new HashSet<string>(Ord);
         var offset = 0;
         var firstPageCount = -1;
         for (var page = 0; page < 100; page++) {
@@ -95,9 +92,8 @@ public abstract class GigaViewerSource(IHttpClientFactory httpClientFactory, Gig
         var html = await Client.GetStringAsync($"episode/{chapter.SourceChapterId}", ct);
         var doc = await Parser.ParseDocumentAsync(html, ct);
         var raw = doc.QuerySelector("script#episode-json")?.GetAttribute("data-value");
-        if (string.IsNullOrEmpty(raw)) {
-            // Missing entirely means the markup changed under us, not that the episode is
-            // locked (a locked episode still ships #episode-json, just with pageStructure null).
+        if (Empty(raw)) {
+
             throw new InvalidOperationException($"{Name}: episode {chapter.SourceChapterId} has no episode-json");
         }
         using var json = JsonDocument.Parse(raw);
@@ -109,11 +105,11 @@ public abstract class GigaViewerSource(IHttpClientFactory httpClientFactory, Gig
             throw new ChapterLockedException($"{Name}: episode {chapter.SourceChapterId} is locked");
         var choJuGiga = pageStructure.TryGetProperty("choJuGiga", out var choJuGigaEl) ? choJuGigaEl.GetString() : null;
         var headers = new Dictionary<string, string> { ["Referer"] = episodeUrl };
-        var pages = new List<PageRequest>();
+        List<PageRequest> pages = [];
         foreach (var pageEl in pageArray.EnumerateArray()) {
             if (pageEl.TryGetProperty("type", out var typeEl) && typeEl.GetString() != "main") continue;
             var src = pageEl.TryGetProperty("src", out var srcEl) ? srcEl.GetString() : null;
-            if (string.IsNullOrEmpty(src)) continue;
+            if (Empty(src)) continue;
             if (choJuGiga == "baku")
                 pages.Add(new PageRequest(src, headers, Fetch: token => FetchAndDescrambleAsync(src, episodeUrl, token)));
             else pages.Add(new PageRequest(src, headers));
@@ -121,44 +117,38 @@ public abstract class GigaViewerSource(IHttpClientFactory httpClientFactory, Gig
         return new ChapterPages(pages);
     }
 
-    // A search result's href is raw scraped text, not a parsed Uri, so it can carry a trailing
-    // slash, query string or fragment that ResolveSeriesIdFromUrl never sees (Uri.AbsolutePath
-    // already strips those). Same digits-only rule either way: an id is the episode's numeric
-    // readable-product id, nothing else.
-    private static string? EpisodeIdFromTail(string tail) {
+    static string? EpisodeIdFromTail(string tail) {
         var end = tail.IndexOfAny(['/', '?', '#']);
         var id = end < 0 ? tail : tail[..end];
         return id.Length > 0 && id.All(char.IsAsciiDigit) ? id : null;
     }
 
-    // Title: .series-title (classic), then the Next.js title paragraph, then the <li>'s own
-    // data-title, then the thumbnail's alt text, in the order the plan lists them.
-    private static string? ExtractSearchTitle(AngleSharp.Dom.IElement item) {
+    static string? ExtractSearchTitle(AngleSharp.Dom.IElement item) {
         var classic = item.QuerySelector(".series-title")?.TextContent.Trim();
-        if (!string.IsNullOrEmpty(classic)) return classic;
+        if (!Empty(classic)) return classic;
         var next = item.QuerySelector("p[class^='SearchResultItem_series_title__']")?.TextContent.Trim();
-        if (!string.IsNullOrEmpty(next)) return next;
+        if (!Empty(next)) return next;
         var dataTitle = item.GetAttribute("data-title");
-        return !string.IsNullOrEmpty(dataTitle) ? dataTitle : item.QuerySelector("img")?.GetAttribute("alt");
+        return !Empty(dataTitle) ? dataTitle : item.QuerySelector("img")?.GetAttribute("alt");
     }
 
-    private async Task<AngleSharp.Dom.IDocument> GetEpisodeDocumentAsync(string episodeId, CancellationToken ct) {
+    async Task<AngleSharp.Dom.IDocument> GetEpisodeDocumentAsync(string episodeId, CancellationToken ct) {
         var html = await Client.GetStringAsync($"episode/{episodeId}", ct);
         return await Parser.ParseDocumentAsync(html, ct);
     }
 
-    private string ReadAggregateId(AngleSharp.Dom.IDocument doc, string episodeId) {
+    string ReadAggregateId(AngleSharp.Dom.IDocument doc, string episodeId) {
         var aggregateId = doc.QuerySelector("script.js-valve")?.GetAttribute("data-giga_series");
-        if (string.IsNullOrEmpty(aggregateId))
+        if (Empty(aggregateId))
             aggregateId = doc.QuerySelector(".js-readable-products-pagination")?.GetAttribute("data-aggregate-id");
-        if (string.IsNullOrEmpty(aggregateId))
+        if (Empty(aggregateId))
             throw new InvalidOperationException($"{Name}: no aggregate id found on episode {episodeId}");
         return aggregateId;
     }
 
-    private SourceChapter? ParseChapterItem(JsonElement item, string sourceSeriesId) {
+    SourceChapter? ParseChapterItem(JsonElement item, string sourceSeriesId) {
         var id = item.TryGetProperty("readable_product_id", out var idEl) ? idEl.GetString() : null;
-        if (string.IsNullOrEmpty(id)) return null;
+        if (Empty(id)) return null;
         var isFree = item.TryGetProperty("purchase_info", out var purchaseInfo) &&
                      purchaseInfo.ValueKind == JsonValueKind.Object &&
                      purchaseInfo.TryGetProperty("is_free", out var isFreeEl) &&
@@ -168,16 +158,15 @@ public abstract class GigaViewerSource(IHttpClientFactory httpClientFactory, Gig
                      status.TryGetProperty("label", out var labelEl) &&
                      labelEl.GetString() == "is_free";
         if (!isFree) {
-            // Rentable/purchasable episodes never unlock on a schedule, so listing one would
-            // just retry forever; drop it here instead of surfacing it as permanently locked.
+
             return null;
         }
         var title = item.TryGetProperty("title", out var titleEl) ? titleEl.GetString() : null;
         DateTime? releaseDate = null;
         if (item.TryGetProperty("display_open_at", out var dateEl) && dateEl.ValueKind == JsonValueKind.String &&
             DateTime.TryParse(
-                dateEl.GetString(), CultureInfo.InvariantCulture,
-                DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var parsedDate))
+                dateEl.GetString(), Inv,
+                AdjustToUniversal | AssumeUniversal, out var parsedDate))
             releaseDate = parsedDate;
         var number = GigaViewerChapterNumber.Parse(title);
         return new SourceChapter(
@@ -185,7 +174,7 @@ public abstract class GigaViewerSource(IHttpClientFactory httpClientFactory, Gig
             ReleaseDate: releaseDate, Url: $"{BaseUrl}/episode/{id}");
     }
 
-    private async Task<byte[]> FetchAndDescrambleAsync(string src, string episodeUrl, CancellationToken ct) {
+    async Task<byte[]> FetchAndDescrambleAsync(string src, string episodeUrl, CancellationToken ct) {
         PublicAddressGuard.EnsureAllowed(src);
         using var request = new HttpRequestMessage(HttpMethod.Get, src);
         request.Headers.Referrer = new Uri(episodeUrl);

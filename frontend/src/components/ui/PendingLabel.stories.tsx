@@ -1,6 +1,5 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
+import { expect, wf, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { Button, Group } from '@mantine/core'
-import { expect, waitFor } from 'storybook/test'
 import { PendingLabel } from './PendingLabel'
 
 const meta = {
@@ -13,9 +12,9 @@ type Story = StoryObj<typeof meta>
 export const IdleAndLoading: Story = {
   play: async ({ canvas }) => {
     const buttons = await canvas.findAllByRole('button')
-    await waitFor(() => expect(buttons).toHaveLength(2))
-    await waitFor(() => expect(buttons[1]).toHaveAttribute('data-loading', 'true'))
-    await waitFor(() => expect(buttons[0]).not.toHaveAttribute('data-loading'))
+    await wf(() => expect(buttons).toHaveLength(2))
+    await wf(() => expect(buttons[1]).toHaveAttribute('data-loading', 'true'))
+    await wf(() => expect(buttons[0]).not.toHaveAttribute('data-loading'))
     await expect(getComputedStyle(buttons[1].querySelector('.mantine-Button-label')!).opacity).toBe('1')
   },
 }

@@ -1,16 +1,16 @@
 namespace Maki.Metadata.Ease;
 
 public sealed class EaseTable {
-    private const int NarrowLimit = ushort.MaxValue + 1;
-    private readonly Column<long> _seeds;
-    private readonly Column<int> _offsets;
-    private readonly Column<long> _items;
-    private readonly bool _isNarrow;
-    private readonly Column<ushort> _narrow;
-    private readonly Column<int> _wide;
-    private readonly Column<float> _weights;
-    private readonly DateTime? _generatedAt;
-    private EaseTable(
+    const int NarrowLimit = ushort.MaxValue + 1;
+    readonly Column<long> _seeds;
+    readonly Column<int> _offsets;
+    readonly Column<long> _items;
+    readonly bool _isNarrow;
+    readonly Column<ushort> _narrow;
+    readonly Column<int> _wide;
+    readonly Column<float> _weights;
+    readonly DateTime? _generatedAt;
+    EaseTable(
         Column<long> seeds, Column<int> offsets, Column<long> items, bool isNarrow, Column<ushort> narrow,
         Column<int> wide, Column<float> weights, DateTime? generatedAt) {
         _seeds = seeds;
@@ -61,9 +61,9 @@ public sealed class EaseTable {
     }
 
     public readonly ref struct Targets(ReadOnlySpan<long> items, ReadOnlySpan<ushort> narrow, ReadOnlySpan<int> wide, int length) {
-        private readonly ReadOnlySpan<long> _items = items;
-        private readonly ReadOnlySpan<ushort> _narrow = narrow;
-        private readonly ReadOnlySpan<int> _wide = wide;
+        readonly ReadOnlySpan<long> _items = items;
+        readonly ReadOnlySpan<ushort> _narrow = narrow;
+        readonly ReadOnlySpan<int> _wide = wide;
         public int Length { get; } = length;
         internal int ItemIndexAt(int i) => _wide.IsEmpty ? _narrow[i] : _wide[i];
         public long this[int i] => _items[_wide.IsEmpty ? _narrow[i] : _wide[i]];
@@ -86,10 +86,10 @@ public sealed class EaseTable {
         return builder.ToTable(generatedAt);
     }
 
-    private static IEnumerable<(long Seed, long Target, float Weight)> Sorted(IEnumerable<(long Seed, long Target, float Weight)> read, IEnumerator<(long Seed, long Target, float Weight)> rest) {
-        var seedCol = new List<long>();
-        var targetCol = new List<long>();
-        var weightCol = new List<float>();
+    static IEnumerable<(long Seed, long Target, float Weight)> Sorted(IEnumerable<(long Seed, long Target, float Weight)> read, IEnumerator<(long Seed, long Target, float Weight)> rest) {
+        List<long> seedCol = [];
+        List<long> targetCol = [];
+        List<float> weightCol = [];
         foreach (var (seed, target, weight) in read) {
             seedCol.Add(seed);
             targetCol.Add(target);
@@ -117,15 +117,15 @@ public sealed class EaseTable {
         }
     }
 
-    private sealed class Builder(int expectedRows) {
-        private readonly Dictionary<long, int> _slots = [];
-        private readonly List<long> _items = [];
-        private readonly List<long> _seeds = [];
-        private readonly List<int> _offsets = [0];
-        private ushort[]? _narrow = new ushort[Math.Max(16, expectedRows)];
-        private int[]? _wide;
-        private float[] _weights = new float[Math.Max(16, expectedRows)];
-        private int _count;
+    class Builder(int expectedRows) {
+        readonly Dictionary<long, int> _slots = [];
+        readonly List<long> _items = [];
+        readonly List<long> _seeds = [];
+        readonly List<int> _offsets = [0];
+        ushort[]? _narrow = new ushort[Max(16, expectedRows)];
+        int[]? _wide;
+        float[] _weights = new float[Max(16, expectedRows)];
+        int _count;
         public bool TryAdd(long seed, long target, float weight) {
             if (_count > 0) {
                 var lastSeed = _seeds[^1];
@@ -156,7 +156,7 @@ public sealed class EaseTable {
             _weights[_count++] = weight;
             return true;
         }
-        private int SlotAt(int row) => _narrow is not null ? _narrow[row] : _wide![row];
+        int SlotAt(int row) => _narrow is not null ? _narrow[row] : _wide![row];
         public IEnumerable<(long Seed, long Target, float Weight)> Rows() {
             for (var seed = 0; seed < _seeds.Count; seed++) {
                 var end = seed + 1 < _offsets.Count ? _offsets[seed + 1] : _count;
@@ -222,7 +222,7 @@ public sealed class EaseTable {
                     var slot = slots.GetOrAddDense(target, out var added);
                     if (added) items.Add(target);
                     if (narrow is not null && slot >= NarrowLimit) {
-                        wide = new NativeList<int>(Math.Max(initialCapacity, count + 1));
+                        wide = new NativeList<int>(Max(initialCapacity, count + 1));
                         var narrowSpan = narrow.AsSpan();
                         for (var i = 0; i < narrowSpan.Length; i++) wide.Add(narrowSpan[i]);
                         narrow.Dispose();
@@ -245,7 +245,7 @@ public sealed class EaseTable {
         }
     }
 
-    private static void WriteStreamedBuffers(
+    static void WriteStreamedBuffers(
         BinaryWriter writer, NativeList<long> seeds, NativeList<int> offsets, NativeList<long> items, NativeList<ushort>? narrow,
         NativeList<int>? wide, NativeList<float> weights, DateTime? generatedAt) {
         var itemCount = items.Count;
@@ -312,13 +312,13 @@ public sealed class EaseTable {
             : null;
     }
 
-    private static bool Ascending(ReadOnlySpan<long> ids) {
+    static bool Ascending(ReadOnlySpan<long> ids) {
         for (var i = 1; i < ids.Length; i++)
             if (ids[i] <= ids[i - 1]) return false;
         return true;
     }
 
-    private static bool SlicesInRange<T>(ReadOnlySpan<int> offsets, ReadOnlySpan<T> targets, int items)
+    static bool SlicesInRange<T>(ReadOnlySpan<int> offsets, ReadOnlySpan<T> targets, int items)
         where T : unmanaged, System.Numerics.IBinaryInteger<T> {
         if (offsets[0] != 0) return false;
         for (var seed = 1; seed < offsets.Length; seed++) {

@@ -13,8 +13,8 @@ public static partial class SuwayomiVersion {
         var (major, minor, label) = mode == SuwayomiAuthMode.UiLogin ? (2, 2, "v2.2") : (2, 1, "v2.1");
         var match = Pattern().Match(version);
         if (!match.Success) return null;
-        var actual = (int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture),
-            int.Parse(match.Groups[2].Value, CultureInfo.InvariantCulture));
+        var actual = (int.Parse(match.Groups[1].Value, Inv),
+            int.Parse(match.Groups[2].Value, Inv));
         return actual.CompareTo((major, minor)) < 0 ? label : null;
     }
 
@@ -23,15 +23,15 @@ public static partial class SuwayomiVersion {
 }
 
 public class SuwayomiConnectionTester(Func<HttpMessageHandler>? primary = null) {
-    private static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(20);
+    static readonly TimeSpan RequestTimeout = Secs(20);
     public async Task<SuwayomiTestResult> TestAsync(SuwayomiConnection connection, CancellationToken ct = default) {
-        using var handler = primary?.Invoke() ?? new SocketsHttpHandler { AllowAutoRedirect = false, ConnectTimeout = TimeSpan.FromSeconds(10) };
+        using var handler = primary?.Invoke() ?? new SocketsHttpHandler { AllowAutoRedirect = false, ConnectTimeout = Secs(10) };
         var settings = new SuwayomiSettings(new FixedSettings(connection));
         var factory = new ChainFactory(settings, handler);
         var tokens = new SuwayomiTokenStore(settings, factory);
         factory.Tokens = tokens;
         var client = new SuwayomiClient(factory, settings, TimeProvider.System);
-        // Check version before login: pre-v2.2 lacks the login mutation.
+
         var about = await client.AboutAsync(ct, anonymous: connection.AuthMode == SuwayomiAuthMode.UiLogin);
         if (SuwayomiVersion.Unmet(about.Version, connection.AuthMode) is { } minimum)
             throw new SuwayomiVersionException(about.Version, minimum);
@@ -39,7 +39,7 @@ public class SuwayomiConnectionTester(Func<HttpMessageHandler>? primary = null) 
         return new SuwayomiTestResult(about, (await client.ListSourcesAsync(ct)).Count);
     }
 
-    private sealed class FixedSettings(SuwayomiConnection connection) : IAppSettings {
+    class FixedSettings(SuwayomiConnection connection) : IAppSettings {
         public Task<string?> GetAsync(string key, CancellationToken ct = default) => Task.FromResult(key switch {
             SettingKeys.SuwayomiUrl => connection.BaseUri.ToString(),
             SettingKeys.SuwayomiAuthMode => connection.AuthMode switch {
@@ -54,7 +54,7 @@ public class SuwayomiConnectionTester(Func<HttpMessageHandler>? primary = null) 
         public Task SetAsync(string key, string? value, CancellationToken ct = default) => throw new NotSupportedException();
     }
 
-    private sealed class ChainFactory(SuwayomiSettings settings, HttpMessageHandler primary) : IHttpClientFactory {
+    class ChainFactory(SuwayomiSettings settings, HttpMessageHandler primary) : IHttpClientFactory {
         public SuwayomiTokenStore? Tokens { get; set; }
         public HttpClient CreateClient(string name) =>
             new(new SuwayomiOriginHandler(settings) { InnerHandler = new SuwayomiAuthHandler(Tokens!) { InnerHandler = primary } },

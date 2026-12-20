@@ -1,6 +1,6 @@
 import type { HttpHandler } from 'msw'
-import type { Announcements, ProgressSummary } from '../../src/api/hooks'
-import type { UpdateStatusDto } from '../../src/api/types'
+import type { Announcements, ProgressSummary } from '@/api/hooks'
+import type { UpdateStatusDto } from '@/api/types'
 import { daysAgo, getRoutes, okRoutes, putJson } from './api'
 import { inboxHandlers } from './shell/inbox'
 import { idleDump } from './shell/wizard'

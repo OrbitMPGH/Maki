@@ -5,9 +5,9 @@ public record KoreaderProgress(string Progress, double Percentage, string Device
 public class KoreaderSyncService(MakiDbContext db, ReaderService reader, IMemoryCache cache) {
     public const string MakiDevice = "Maki";
     public const string MakiDeviceId = "maki";
-    private static readonly TimeSpan EchoFor = TimeSpan.FromDays(7);
-    private sealed record Echo(KoreaderProgress Body, int? ChapterId, DateTime? UpdatedAt);
-    private sealed record Document(int FileId, List<ReaderService.ChapterSlice> Slices, int PageCount) {
+    static readonly TimeSpan EchoFor = Days(7);
+    record Echo(KoreaderProgress Body, int? ChapterId, DateTime? UpdatedAt);
+    record Document(int FileId, List<ReaderService.ChapterSlice> Slices, int PageCount) {
         public bool SharedWhole(ReaderService.ChapterSlice slice) =>
             Slices.Count > 1 && slice.StartPage == 0 && slice.PageCount == PageCount;
     }
@@ -18,14 +18,14 @@ public class KoreaderSyncService(MakiDbContext db, ReaderService reader, IMemory
         if (page < 0) return null;
         var rows = await RowsAsync(doc, ct);
         foreach (var slice in doc.Slices) {
-            // A watched chapter is ticked off, not read: reaching past it is the genuine read.
+
             var completed = rows.FirstOrDefault(r => r.ChapterId == slice.Chapter.Id) is { Completed: true, Watched: false };
             if (WriteFor(slice.StartPage, slice.PageCount, doc.SharedWhole(slice), page, doc.PageCount, completed) is { } write)
                 await reader.SaveProgressAsync(slice, write.PageIndex, write.Completed, ReaderService.TimeReport.None, ct);
         }
         var latest = Latest(await RowsAsync(doc, ct));
         var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-        var body = new KoreaderProgress(progress ?? string.Empty, percentage ?? 0, device ?? string.Empty, deviceId ?? string.Empty, now);
+        var body = new KoreaderProgress(progress ?? "", percentage ?? 0, device ?? "", deviceId ?? "", now);
         cache.Set(EchoKey(userId, doc.FileId), new Echo(body, latest?.ChapterId, latest?.UpdatedAt), EchoFor);
         return now;
     }
@@ -38,12 +38,12 @@ public class KoreaderSyncService(MakiDbContext db, ReaderService reader, IMemory
         if (latest is null || doc.Slices.FirstOrDefault(s => s.Chapter.Id == latest.ChapterId) is not { } slice) return null;
         var page = PageFor(slice.StartPage, slice.PageCount, doc.PageCount, latest.PageIndex, latest.Completed);
         return new KoreaderProgress(
-            (page + 1).ToString(CultureInfo.InvariantCulture), Math.Round((page + 1) / (double)doc.PageCount, 4), MakiDevice,
+            (page + 1).ToString(Inv), Round((page + 1) / (double)doc.PageCount, 4), MakiDevice,
             MakiDeviceId, new DateTimeOffset(DateTime.SpecifyKind(latest.UpdatedAt, DateTimeKind.Utc)).ToUnixTimeSeconds());
     }
 
-    private static (Type, int, int) EchoKey(int userId, int fileId) => (typeof(Echo), userId, fileId);
-    private async Task<Document?> ResolveAsync(string digest, CancellationToken ct) {
+    static (Type, int, int) EchoKey(int userId, int fileId) => (typeof(Echo), userId, fileId);
+    async Task<Document?> ResolveAsync(string digest, CancellationToken ct) {
         var normalized = digest.Trim().ToLowerInvariant();
         var fileIds = await db.KoreaderDocuments.AsNoTracking().Where(d => d.Digest == normalized).Select(d => d.ChapterFileId).Distinct()
             .Take(2)
@@ -56,22 +56,22 @@ public class KoreaderSyncService(MakiDbContext db, ReaderService reader, IMemory
         return new Document(fileIds[0], ordered, ordered[0].Pages.Count);
     }
 
-    private async Task<List<ChapterProgress>> RowsAsync(Document doc, CancellationToken ct) {
+    async Task<List<ChapterProgress>> RowsAsync(Document doc, CancellationToken ct) {
         var ids = doc.Slices.Select(s => s.Chapter.Id).ToList();
         return await db.ChapterProgress.AsNoTracking().Where(p => ids.Contains(p.ChapterId)).ToListAsync(ct);
     }
 
-    private static ChapterProgress? Latest(List<ChapterProgress> rows) =>
+    static ChapterProgress? Latest(List<ChapterProgress> rows) =>
         rows.Where(r => r.Completed || r.UnreadAt == null).OrderByDescending(r => r.UpdatedAt)
             .ThenByDescending(r => r.ChapterId)
             .FirstOrDefault();
     internal static int ArchivePageFor(string? progress, double? percentage, int total) {
         if (total <= 0) return -1;
-        var pct = percentage is { } p && double.IsFinite(p) && p > 0 ? Math.Min(p, 1) : (double?)null;
-        if (int.TryParse(progress, NumberStyles.Integer, CultureInfo.InvariantCulture, out var page) && page >= 1 &&
-            (pct is null || Math.Abs(page / pct.Value - total) <= Math.Max(1, total * 0.02)))
-            return Math.Min(page, total) - 1;
-        return pct is { } known ? Math.Clamp((int)Math.Round(known * total), 1, total) - 1 : -1;
+        var pct = percentage is { } p && double.IsFinite(p) && p > 0 ? Min(p, 1) : (double?)null;
+        if (int.TryParse(progress, Integer, Inv, out var page) && page >= 1 &&
+            (pct is null || Abs(page / pct.Value - total) <= Max(1, total * 0.02)))
+            return Min(page, total) - 1;
+        return pct is { } known ? Clamp((int)Round(known * total), 1, total) - 1 : -1;
     }
 
     internal readonly record struct Write(int PageIndex, bool? Completed);
@@ -83,6 +83,6 @@ public class KoreaderSyncService(MakiDbContext db, ReaderService reader, IMemory
 
     internal static int PageFor(int start, int count, int total, int pageIndex, bool completed) =>
         completed
-            ? Math.Min(start + count, total - 1)
-            : Math.Clamp(start + Math.Clamp(pageIndex, 0, Math.Max(0, count - 1)), 0, total - 1);
+            ? Min(start + count, total - 1)
+            : Clamp(start + Clamp(pageIndex, 0, Max(0, count - 1)), 0, total - 1);
 }

@@ -1,8 +1,9 @@
+import { DefBtn } from '@/components/ui/Text'
 import { useState } from 'react'
-import { Button, Skeleton, Text } from '@mantine/core'
+import { Skeleton, Text } from '@mantine/core'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
-import { formatDate } from '../../format'
-import { useIgnoredImportFolders, useUnignoreImportFolder } from '../../api/libraryImport'
+import { formatDate } from '@/format'
+import { useIgnoredImportFolders, useUnignoreImportFolder } from '@/api/libraryImport'
 import { EmptyState } from '../ui/EmptyState'
 import { ListState } from '../ui/ListState'
 import { MODAL_SIZE } from '../ui/modalSizes'
@@ -21,7 +22,7 @@ export function IgnoredFoldersModal({ rootFolderId, onClose }: { rootFolderId: n
             {count > 0 && <Plural value={count} one="# ignored" other="# ignored" />}
             {restored > 0 && count > 0 && (<span style={{ color: 'var(--ok)', marginInlineStart: 12 }}><Trans>Scan again to list the folders you brought back.</Trans></span>)}
           </>
-        } actions={<Button variant="default" onClick={onClose}><Trans>Close</Trans></Button>}>
+        } actions={<DefBtn onClick={onClose}><Trans>Close</Trans></DefBtn>}>
       <ListState
         query={ignoredQuery}
         skeleton={ <div className="modal-rows" aria-hidden>{[62, 44].map((w) => (<div key={w} className="modal-row"> <Skeleton h={10} w={`${w}%`} /> </div>))}</div>}
@@ -43,12 +44,12 @@ export function IgnoredFoldersModal({ rootFolderId, onClose }: { rootFolderId: n
                   <Text size="sm" fw={600} c="var(--ink-hi)" style={{ overflowWrap: 'anywhere' }}> {folderName} </Text>
                   <Text size="xs" c="var(--ink-4)" className="tnum"><Trans>Ignored on {since}</Trans></Text>
                 </div>
-                <Button
-                  size="compact-sm" variant="default" loading={unignore.isPending && unignore.variables === f.id}
+                <DefBtn
+                  size="compact-sm" loading={unignore.isPending && unignore.variables === f.id}
                   onClick={() => unignore.mutate(f.id, { onSuccess: () => setRestored((n) => n + 1) })}
                 >
                   <Trans>Stop ignoring</Trans>
-                </Button>
+                </DefBtn>
               </div>
             )
           })}

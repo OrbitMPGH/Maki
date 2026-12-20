@@ -1,9 +1,9 @@
 namespace Maki.Metadata.Catalogue;
 
 internal sealed unsafe class NativeList<T> : IDisposable where T : unmanaged {
-    private T* _ptr;
-    private int _count;
-    private int _capacity;
+    T* _ptr;
+    int _count;
+    int _capacity;
     public NativeList(int initialCapacity = 0) {
         if (initialCapacity > 0) Allocate(initialCapacity);
     }
@@ -28,13 +28,13 @@ internal sealed unsafe class NativeList<T> : IDisposable where T : unmanaged {
     }
 
     public void Clear() => _count = 0;
-    private void Allocate(int capacity) {
+    void Allocate(int capacity) {
         var bytes = checked((nuint)capacity * (nuint)Unsafe.SizeOf<T>());
         _ptr = (T*)NativeMemory.Alloc(bytes);
         _capacity = capacity;
     }
 
-    private void Grow(int minCapacity) {
+    void Grow(int minCapacity) {
         var next = _capacity == 0 ? 1024 : _capacity * 2;
         if ((uint)next > (uint)Array.MaxLength) next = Array.MaxLength;
         if (next < minCapacity) {
@@ -57,9 +57,9 @@ internal sealed unsafe class NativeList<T> : IDisposable where T : unmanaged {
 }
 
 internal sealed unsafe class NativeBuffer : IDisposable {
-    private void* _ptr;
-    private long _byteLength;
-    private NativeBuffer(void* ptr, long byteLength) {
+    void* _ptr;
+    long _byteLength;
+    NativeBuffer(void* ptr, long byteLength) {
         _ptr = ptr;
         _byteLength = byteLength;
     }
@@ -85,10 +85,10 @@ internal sealed unsafe class NativeBuffer : IDisposable {
 }
 
 internal sealed class PagedBuffer<T> where T : unmanaged {
-    private static readonly int ChunkLength = Math.Max(1, (64 * 1024) / Unsafe.SizeOf<T>());
-    private readonly List<T[]> _chunks = [];
-    private T[]? _current;
-    private int _offset;
+    static readonly int ChunkLength = Max(1, (64 * 1024) / Unsafe.SizeOf<T>());
+    readonly List<T[]> _chunks = [];
+    T[]? _current;
+    int _offset;
     public int Count { get; private set; }
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void Add(T value) {
@@ -108,7 +108,7 @@ internal sealed class PagedBuffer<T> where T : unmanaged {
                 _chunks.Add(_current);
                 _offset = 0;
             }
-            var take = Math.Min(values.Length, _current.Length - _offset);
+            var take = Min(values.Length, _current.Length - _offset);
             values[..take].CopyTo(_current.AsSpan(_offset, take));
             _offset += take;
             Count += take;
@@ -147,11 +147,11 @@ internal sealed class PagedBuffer<T> where T : unmanaged {
 }
 
 internal sealed class PagedList<T> : IReadOnlyList<T> {
-    private const int Shift = 12;
-    private const int ChunkSize = 1 << Shift;
-    private const int Mask = ChunkSize - 1;
-    private readonly List<T[]> _chunks = [];
-    private int _count;
+    const int Shift = 12;
+    const int ChunkSize = 1 << Shift;
+    const int Mask = ChunkSize - 1;
+    readonly List<T[]> _chunks = [];
+    int _count;
     public int Count => _count;
     public T this[int index] {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -193,13 +193,13 @@ internal sealed class PagedList<T> : IReadOnlyList<T> {
 }
 
 internal sealed class ShardedStringMap<TValue>(int initialShardCapacity = 0, bool ignoreCase = false) {
-    private const int ShardCount = 256;
-    private const int ShardMask = ShardCount - 1;
-    private readonly StringComparison _comparison = ignoreCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-    private readonly StringComparer _comparer = ignoreCase ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
-    private readonly Dictionary<string, TValue>?[] _shards = new Dictionary<string, TValue>?[ShardCount];
+    const int ShardCount = 256;
+    const int ShardMask = ShardCount - 1;
+    readonly StringComparison _comparison = ignoreCase ? OrdinalIgnoreCase : Ordinal;
+    readonly StringComparer _comparer = ignoreCase ? OrdIgnoreCase : Ord;
+    readonly Dictionary<string, TValue>?[] _shards = new Dictionary<string, TValue>?[ShardCount];
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private Dictionary<string, TValue> GetOrCreateShard(string key) {
+    Dictionary<string, TValue> GetOrCreateShard(string key) {
         var index = (uint)key.GetHashCode(_comparison) & ShardMask;
         return _shards[index] ??= new Dictionary<string, TValue>(initialShardCapacity, _comparer);
     }
@@ -239,13 +239,13 @@ internal sealed class ShardedStringMap<TValue>(int initialShardCapacity = 0, boo
 }
 
 internal sealed class ShardedLongMap<TValue>(int initialShardCapacity = 0) {
-    private const int ShardCount = 256;
-    private const int ShardMask = ShardCount - 1;
-    private readonly Dictionary<long, TValue>?[] _shards = new Dictionary<long, TValue>?[ShardCount];
-    private int _count;
+    const int ShardCount = 256;
+    const int ShardMask = ShardCount - 1;
+    readonly Dictionary<long, TValue>?[] _shards = new Dictionary<long, TValue>?[ShardCount];
+    int _count;
     public int Count => _count;
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static int ShardIndex(long key) {
+    static int ShardIndex(long key) {
         var u = (ulong)key;
         u ^= u >> 33;
         u *= 0xff51afd7ed558ccdUL;
@@ -254,7 +254,7 @@ internal sealed class ShardedLongMap<TValue>(int initialShardCapacity = 0) {
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private Dictionary<long, TValue> GetOrCreateShard(long key) =>
+    Dictionary<long, TValue> GetOrCreateShard(long key) =>
         _shards[ShardIndex(key)] ??= new Dictionary<long, TValue>(initialShardCapacity);
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool TryGetValue(long key, out TValue value) {
@@ -305,19 +305,19 @@ internal sealed class ShardedLongMap<TValue>(int initialShardCapacity = 0) {
 }
 
 internal sealed unsafe class NativeLongIntMap : IDisposable {
-    private struct Entry {
+    struct Entry {
         public long Key;
         public int Value;
     }
 
-    private Entry* _entries;
-    private int _capacity;
-    private int _mask;
-    private int _threshold;
-    private int _count;
+    Entry* _entries;
+    int _capacity;
+    int _mask;
+    int _threshold;
+    int _count;
     public NativeLongIntMap(int expectedItems = 1024) {
         var capacity = 16;
-        var minCapacity = (long)Math.Max(16, expectedItems) * 2;
+        var minCapacity = (long)Max(16, expectedItems) * 2;
         while (capacity < minCapacity && capacity < (1 << 29)) capacity <<= 1;
         Allocate(capacity);
     }
@@ -327,13 +327,13 @@ internal sealed unsafe class NativeLongIntMap : IDisposable {
     internal static int ClampInitialHint(int hint, int defaultCapacity, int maxCapacity, long fileLength, int minBytesPerEntry = 8) {
         var maxFromFile = fileLength <= 0
             ? maxCapacity
-            : (int)Math.Min(maxCapacity, Math.Max(16L, fileLength / Math.Max(1, minBytesPerEntry)));
-        var cap = Math.Min(maxCapacity, maxFromFile);
-        return hint > 0 ? Math.Clamp(hint, 16, cap) : Math.Clamp(defaultCapacity, 16, cap);
+            : (int)Min(maxCapacity, Max(16L, fileLength / Max(1, minBytesPerEntry)));
+        var cap = Min(maxCapacity, maxFromFile);
+        return hint > 0 ? Clamp(hint, 16, cap) : Clamp(defaultCapacity, 16, cap);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static int Hash(long key, int mask) {
+    static int Hash(long key, int mask) {
         var u = (ulong)key;
         u ^= u >> 33;
         u *= 0xff51afd7ed558ccdUL;
@@ -365,7 +365,7 @@ internal sealed unsafe class NativeLongIntMap : IDisposable {
         }
     }
 
-    private void Allocate(int capacity) {
+    void Allocate(int capacity) {
         var bytes = checked((nuint)capacity * (nuint)sizeof(Entry));
         _entries = (Entry*)NativeMemory.Alloc(bytes);
         NativeMemory.Fill(_entries, bytes, 0xFF);
@@ -374,7 +374,7 @@ internal sealed unsafe class NativeLongIntMap : IDisposable {
         _threshold = (int)((long)capacity * 5 / 8);
     }
 
-    private void Grow() {
+    void Grow() {
         var oldEntries = _entries;
         var oldCapacity = _capacity;
         var newCapacity = checked(oldCapacity * 2);

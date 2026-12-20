@@ -1,4 +1,5 @@
-import { Button, Group, Text } from '@mantine/core'
+import { Hint } from '@/components/ui/Text'
+import { Button, Group } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 
 export function useRangeText(labels: string[]): string {
@@ -23,5 +24,5 @@ export function AllNone({ onAll, onNone }: { onAll: () => void; onNone: () => vo
 }
 
 export function MapLegend({ className, label }: { className: string; label: string }) {
-  return <Group gap={6} wrap="nowrap"> <span className={`relink-swatch ${className}`} aria-hidden /> <Text size="xs" c="var(--ink-3)"> {label} </Text> </Group>
+  return <Group gap={6} wrap="nowrap"> <span className={`relink-swatch ${className}`} aria-hidden /> <Hint> {label} </Hint> </Group>
 }

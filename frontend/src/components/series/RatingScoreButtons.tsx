@@ -1,5 +1,5 @@
 import { useState, type CSSProperties } from 'react'
-import { useRatingText } from '../../api/ratings'
+import { useRatingText } from '@/api/ratings'
 
 const SCORES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
 

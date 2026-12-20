@@ -3,7 +3,7 @@ namespace Maki.Api.Services;
 public class NotificationService(
     IServiceScopeFactory scopeFactory, IEnumerable<INotificationProvider> providers, ILogger<NotificationService> logger,
     IUserLocaleResolver? locales = null, IMessageCatalog? catalog = null, TimeProvider? time = null) {
-    private readonly Dictionary<NotificationType, INotificationProvider> _providers = providers.ToDictionary(p => p.Type);
+    readonly Dictionary<NotificationType, INotificationProvider> _providers = providers.ToDictionary(p => p.Type);
     public IReadOnlyList<NotificationProviderDescriptor> Descriptors =>
         _providers.Values.Select(p => p.Descriptor).OrderBy(d => d.Type).ToList();
     public NotificationProviderDescriptor? DescriptorFor(NotificationType type) =>
@@ -36,7 +36,7 @@ public class NotificationService(
             }
     }
 
-    private static async Task<HashSet<int>?> SeriesTagsAsync(MakiDbContext db, NotificationMessage message, CancellationToken ct) {
+    static async Task<HashSet<int>?> SeriesTagsAsync(MakiDbContext db, NotificationMessage message, CancellationToken ct) {
         if (message.SeriesTagIds is { } carried) return [.. carried];
         if (message.SeriesId is not { } seriesId) return null;
         return [.. await db.SeriesTags.Where(st => st.SeriesId == seriesId).Select(st => st.TagId).ToListAsync(ct)];
@@ -65,13 +65,13 @@ public class NotificationService(
 
     public async Task SendToAsync(Notification connection, NotificationMessage message, CancellationToken ct = default) =>
         await SendCoreAsync(connection, await LabelAsync(message, ct), ct);
-    private async Task SendCoreAsync(Notification connection, NotificationMessage message, CancellationToken ct) {
+    async Task SendCoreAsync(Notification connection, NotificationMessage message, CancellationToken ct) {
         if (!_providers.TryGetValue(connection.Type, out var provider))
             throw new InvalidOperationException($"No provider for notification type {connection.Type}");
         await provider.SendAsync(connection, message, ct);
     }
 
-    private async Task<NotificationMessage> LabelAsync(NotificationMessage message, CancellationToken ct) {
+    async Task<NotificationMessage> LabelAsync(NotificationMessage message, CancellationToken ct) {
         if (locales is null || catalog is null) return message;
         try {
             var locale = await locales.DefaultAsync(ct);
@@ -84,7 +84,7 @@ public class NotificationService(
         }
     }
 
-    private static bool WantsEvent(Notification c, NotificationEventType type) => type switch {
+    static bool WantsEvent(Notification c, NotificationEventType type) => type switch {
         NotificationEventType.ChapterDownloaded => c.OnChapterDownloaded,
         NotificationEventType.DownloadFailed => c.OnDownloadFailed,
         NotificationEventType.NewChapterAvailable => c.OnNewChapterAvailable,

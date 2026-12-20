@@ -1,8 +1,8 @@
 namespace Maki.Api.Controllers;
 
 [ApiController, Route("api/v1/library/filters")]
-public class LibraryFiltersController(ILocalizer localizer, MakiDbContext db, ILogger<LibraryFiltersController> logger) : ControllerBase {
-    private static readonly JsonSerializerOptions SpecJson = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, PropertyNameCaseInsensitive = true, };
+public class LibraryFiltersController(ILocalizer localizer, MakiDbContext db, ILogger<LibraryFiltersController> logger) : MakiControllerBase(localizer) {
+    static readonly JsonSerializerOptions SpecJson = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, PropertyNameCaseInsensitive = true, };
     [HttpGet]
     public async Task<IActionResult> List(CancellationToken ct) {
         var filters = await db.SavedFilters.Where(f => f.Scope == SavedFilter.LibraryScope).OrderBy(f => f.SortOrder).ThenBy(f => f.Id)
@@ -11,16 +11,15 @@ public class LibraryFiltersController(ILocalizer localizer, MakiDbContext db, IL
     }
 
     [HttpPost]
-    public async Task<IActionResult> Create([FromBody] SaveFilterRequest request, CancellationToken ct) {
+    public async Task<IActionResult> Create(SaveFilterRequest request, CancellationToken ct) {
         var name = request.Name?.Trim();
-        if (string.IsNullOrEmpty(name)) return this.Fail(localizer, "error.libraryFilters.nameRequired");
+        if (Empty(name)) return Fail("error.libraryFilters.nameRequired");
         var filter = new SavedFilter {
             Name = name,
             Spec = JsonSerializer.Serialize(request.Spec, SpecJson),
-            // Per-user count: the query filter narrows it, so two users' presets don't interleave
-            // their sort order.
+
             SortOrder = await db.SavedFilters.CountAsync(f => f.Scope == SavedFilter.LibraryScope, ct),
-            Created = DateTime.UtcNow,
+            Created = UtcNow,
         };
         db.SavedFilters.Add(filter);
         await db.SaveChangesAsync(ct);
@@ -28,7 +27,7 @@ public class LibraryFiltersController(ILocalizer localizer, MakiDbContext db, IL
     }
 
     [HttpPut("{id:int}")]
-    public async Task<IActionResult> Update(int id, [FromBody] SaveFilterRequest request, CancellationToken ct) {
+    public async Task<IActionResult> Update(int id, SaveFilterRequest request, CancellationToken ct) {
         var filter = await db.SavedFilters.FindAsync([id], ct);
         if (filter is null || filter.Scope != SavedFilter.LibraryScope) return NotFound();
         if (request.Name?.Trim() is { Length: > 0 } name) filter.Name = name;
@@ -38,7 +37,7 @@ public class LibraryFiltersController(ILocalizer localizer, MakiDbContext db, IL
     }
 
     [HttpPut("{id:int}/default")]
-    public async Task<IActionResult> SetDefault(int id, [FromBody] SetDefaultFilterRequest request, CancellationToken ct) {
+    public async Task<IActionResult> SetDefault(int id, SetDefaultFilterRequest request, CancellationToken ct) {
         var owned = await db.SavedFilters.Where(f => f.Scope == SavedFilter.LibraryScope).ToListAsync(ct);
         var filter = owned.FirstOrDefault(f => f.Id == id);
         if (filter is null) return NotFound();
@@ -48,7 +47,7 @@ public class LibraryFiltersController(ILocalizer localizer, MakiDbContext db, IL
     }
 
     [HttpPut("order")]
-    public async Task<IActionResult> Reorder([FromBody] ReorderFiltersRequest request, CancellationToken ct) {
+    public async Task<IActionResult> Reorder(ReorderFiltersRequest request, CancellationToken ct) {
         var owned = await db.SavedFilters.Where(f => f.Scope == SavedFilter.LibraryScope).OrderBy(f => f.SortOrder).ThenBy(f => f.Id)
             .ToListAsync(ct);
         var ids = (request.Ids ?? []).Distinct().ToList();
@@ -60,21 +59,20 @@ public class LibraryFiltersController(ILocalizer localizer, MakiDbContext db, IL
     }
 
     [HttpPost("restore")]
-    public async Task<IActionResult> Restore([FromBody] RestoreFilterRequest request, CancellationToken ct) {
+    public async Task<IActionResult> Restore(RestoreFilterRequest request, CancellationToken ct) {
         var name = request.Name?.Trim();
-        if (string.IsNullOrEmpty(name)) return this.Fail(localizer, "error.libraryFilters.nameRequired");
+        if (Empty(name)) return Fail("error.libraryFilters.nameRequired");
         var owned = await db.SavedFilters.Where(f => f.Scope == SavedFilter.LibraryScope).OrderBy(f => f.SortOrder).ThenBy(f => f.Id)
             .ToListAsync(ct);
-        // Only an id the table has issued: one past it would move the AUTOINCREMENT sequence there, and at
-        // int.MaxValue every later preset insert, anyone's, would fail.
+
         var issued = await db.Database.SqlQueryRaw<long>("SELECT seq AS \"Value\" FROM sqlite_sequence WHERE name = 'SavedFilters'")
             .FirstOrDefaultAsync(ct);
         var idTaken = request.Id <= 0 || request.Id > issued ||
                       await db.SavedFilters.IgnoreQueryFilters().AnyAsync(f => f.Id == request.Id, ct);
         var filter = new SavedFilter {
             Id = idTaken ? 0 : request.Id, Name = name, Spec = JsonSerializer.Serialize(request.Spec, SpecJson),
-            IsDefault = request.IsDefault, Created = DateTime.UtcNow};
-        owned.Insert(Math.Clamp(request.SortOrder, 0, owned.Count), filter);
+            IsDefault = request.IsDefault, Created = UtcNow};
+        owned.Insert(Clamp(request.SortOrder, 0, owned.Count), filter);
         for (var i = 0; i < owned.Count; i++) {
             owned[i].SortOrder = i;
             if (request.IsDefault && owned[i] != filter) owned[i].IsDefault = false;
@@ -93,10 +91,10 @@ public class LibraryFiltersController(ILocalizer localizer, MakiDbContext db, IL
         return NoContent();
     }
 
-    private SavedFilterDto ToDto(SavedFilter f) {
+    SavedFilterDto ToDto(SavedFilter f) {
         LibraryFilterSpec spec;
         try { spec = JsonSerializer.Deserialize<LibraryFilterSpec>(f.Spec, SpecJson) ?? new LibraryFilterSpec(); } catch (JsonException ex) {
-            // A spec written by an older/newer build shouldn't take the whole filter bar down.
+
             logger.LogWarning(ex, "Saved filter {Id} has an unreadable spec; serving an empty one", f.Id);
             spec = new LibraryFilterSpec();
         }

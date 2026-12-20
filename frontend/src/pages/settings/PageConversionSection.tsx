@@ -1,19 +1,20 @@
-import '../../styles/page-conversion.css'
+import { Muted, Hint, XsBtn } from '@/components/ui/Text'
+import '@/styles/page-conversion.css'
 import { Button, Divider, Group, Select, Skeleton, Stack, Text } from '@mantine/core'
-import { SettingsGroupTitle } from '../../components/settings/SettingsGroupTitle'
-import { IconPlayerPause, IconPlayerPlay, IconSettings } from '../../lib/icons'
+import { SettingsGroupTitle } from '@/components/settings/SettingsGroupTitle'
+import { IconPlayerPause, IconPlayerPlay, IconSettings } from '@/lib/icons'
 import { Link } from 'react-router-dom'
-import { okToast } from '../../lib/toast'
+import { okToast } from '@/lib/toast'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { t as now } from '@lingui/core/macro'
 import { SettingsSection } from './SettingsSection'
-import { useSettingsSummary } from '../../components/pageconversion/labels'
-import { formatBytes, formatDateTime, formatNumber } from '../../format'
-import { EmptyState } from '../../components/ui/EmptyState'
-import { ListError, listState } from '../../components/ui/ListState'
+import { useSettingsSummary } from '@/components/pageconversion/labels'
+import { formatBytes, formatDateTime, formatNumber } from '@/format'
+import { EmptyState } from '@/components/ui/EmptyState'
+import { ListError, listState } from '@/components/ui/ListState'
 import {
   usePageConversion, usePausePageConversion, useSavePageConversionParallel, useStartPageConversion, type PageConversionStatus,
-} from '../../api/pageConversion'
+} from '@/api/pageConversion'
 
 export function PageConversionSection() {
   const { t } = useLingui()
@@ -32,21 +33,21 @@ export function PageConversionSection() {
             <Stack gap={2}>
               <SettingsGroupTitle><Trans>Current setting</Trans></SettingsGroupTitle>
               <Text size="sm">{summarize(status.settings, status.library.ruleCount)}</Text>
-              {status.settings.format && status.settings.pngLossless && (<Text size="xs" c="var(--ink-3)"><Trans>PNG pages are kept lossless.</Trans></Text>)}
+              {status.settings.format && status.settings.pngLossless && (<Hint><Trans>PNG pages are kept lossless.</Trans></Hint>)}
               {status.settings.format && status.settings.splitHeight != null && (<SplitLine height={status.settings.splitHeight} />)}
               {status.settings.format && status.library.overrideSeries > 0 && (
-                <Text size="xs" c="var(--ink-3)">
+                <Hint>
                   <Plural
                     value={status.library.overrideSeries}
                     one="# series has its own setting in its menu."
                     other="# series have their own setting in their menus."
                   />
-                </Text>
+                </Hint>
               )}
             </Stack>
             {status.settings.format ? (
-              <Button component={Link} to="/settings/page-conversion" variant="default" size="xs" leftSection={<IconSettings size={16} />}><Trans>Change settings</Trans></Button>
-            ) : (<Button component={Link} to="/settings/page-conversion" size="xs" leftSection={<IconSettings size={16} />}><Trans>Set up conversion</Trans></Button>)}
+              <Button component={Link} to="/settings/page-conversion" variant="default" size="xs" leftSection={<IconSettings />}><Trans>Change settings</Trans></Button>
+            ) : (<Button component={Link} to="/settings/page-conversion" size="xs" leftSection={<IconSettings />}><Trans>Set up conversion</Trans></Button>)}
           </Group>
           {status.settings.format && (<> <Divider /> <NewDownloads queued={status.library.queuedFiles} /> </>)}
           <Divider />
@@ -79,7 +80,7 @@ function NewDownloads({ queued }: { queued: number }) {
   return (
     <Stack gap={2}>
       <SettingsGroupTitle><Trans>New downloads</Trans></SettingsGroupTitle>
-      <Text size="sm" c="var(--ink-3)">
+      <Muted>
         {queued > 0 ? (
           <Plural
             value={queued}
@@ -87,7 +88,7 @@ function NewDownloads({ queued }: { queued: number }) {
             other="# files waiting to be converted. A chapter someone is reading is converted once they stop."
           />
         ) : (<Trans>Downloads and torrent imports are converted in the background once they finish.</Trans>)}
-      </Text>
+      </Muted>
     </Stack>
   )
 }
@@ -107,17 +108,16 @@ function LibraryPass({ status }: { status: PageConversionStatus }) {
       <Group justify="space-between" wrap="wrap" gap="sm">
         <SettingsGroupTitle><Trans>Existing library</Trans></SettingsGroupTitle>
         {pass.state === 'running' ? (
-          <Button variant="default" size="xs" leftSection={<IconPlayerPause size={16} />} loading={pause.isPending} onClick={() => pause.mutate(undefined)}><Trans>Pause</Trans></Button>
+          <XsBtn leftSection={<IconPlayerPause />} loading={pause.isPending} onClick={() => pause.mutate(undefined)}><Trans>Pause</Trans></XsBtn>
         ) : (
-          <Button
-            variant="default" size="xs" leftSection={<IconPlayerPlay size={16} />} disabled={off || pendingFiles === 0}
+          <XsBtn leftSection={<IconPlayerPlay />} disabled={off || pendingFiles === 0}
             loading={start.isPending} onClick={() => start.mutate(undefined)}
           >
             {pass.state === 'paused' ? <Trans>Resume</Trans> : <Trans>Convert library</Trans>}
-          </Button>
+          </XsBtn>
         )}
       </Group>
-      <Text size="sm" c="var(--ink-3)">
+      <Muted>
         {pass.state === 'running' ? (
           <Plural
             value={pendingFiles}
@@ -137,8 +137,8 @@ function LibraryPass({ status }: { status: PageConversionStatus }) {
             other="# files have not been checked yet."
           />
         )}
-      </Text>
-      {pass.currentFile && (<Text size="xs" c="var(--ink-3)" truncate="end" title={pass.currentFile}> {pass.currentFile} </Text>)}
+      </Muted>
+      {pass.currentFile && (<Hint truncate="end" title={pass.currentFile}> {pass.currentFile} </Hint>)}
       {totals && <PassTotals totals={totals} running={pass.state !== 'idle'} />}
       <Text size="sm" c="var(--ink-2)">
         <Plural
@@ -148,13 +148,13 @@ function LibraryPass({ status }: { status: PageConversionStatus }) {
         />
       </Text>
       {library.trashFiles > 0 && (
-        <Text size="sm" c="var(--ink-3)">
+        <Muted>
           <Plural
             value={days}
             one={`The originals (${trash}) wait in the upgrade trash for # day, then are deleted.`}
             other={`The originals (${trash}) wait in the upgrade trash for # days, then are deleted.`}
           />
-        </Text>
+        </Muted>
       )}
     </Stack>
   )
@@ -196,17 +196,17 @@ function PassTotals({ totals, running }:  { totals: NonNullable<PageConversionSt
   const { converted, unchanged, hardlinked, failed } = totals
   const finished = totals.finishedAtUtc ? formatDateTime(totals.finishedAtUtc) : null
   return (
-    <Text size="sm" c="var(--ink-3)">
+    <Muted>
       {running || !finished ? <Trans>This pass:</Trans> : <Trans>Last pass, finished {finished}:</Trans>}{' '}
       <Trans>
         {converted} converted ({saved} saved), {unchanged} left as they were, {hardlinked} hardlinked, {failed} passed
         over for now.
       </Trans>
-    </Text>
+    </Muted>
   )
 }
 
 function SplitLine({ height }: { height: number }) {
   const pixels = formatNumber(height)
-  return <Text size="xs" c="var(--ink-3)"><Trans>Pages taller than {pixels} px are split.</Trans> </Text>
+  return <Hint><Trans>Pages taller than {pixels} px are split.</Trans> </Hint>
 }

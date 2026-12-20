@@ -5,7 +5,7 @@ internal sealed class ProtoWriter {
     public ProtoWriter Bool(int field, bool value) => Varint(field, value ? 1 : 0);
     public ProtoWriter Float(int field, float value) { Tag(field, 5); _bytes.AddRange(BitConverter.GetBytes(value)); return this; }
     public ProtoWriter Fixed64(int field, ulong value) { Tag(field, 1); _bytes.AddRange(BitConverter.GetBytes(value)); return this; }
-    public ProtoWriter String(int field, string value) => Bytes(field, Encoding.UTF8.GetBytes(value));
+    public ProtoWriter String(int field, string value) => Bytes(field, UTF8.GetBytes(value));
     public ProtoWriter Message(int field, ProtoWriter inner) => Bytes(field, inner.ToArray());
     public ProtoWriter Packed(int field, params long[] values) {
         var inner = new ProtoWriter();

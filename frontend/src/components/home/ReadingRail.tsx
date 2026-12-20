@@ -1,15 +1,15 @@
 import { memo, type CSSProperties } from 'react'
 import { Link } from 'react-router-dom'
-import { IconBookFilled } from '../../lib/icons'
-import { coverChapterLabel } from '../../lib/chapterLabel'
-import type { HomeReadingItem } from '../../api/hooks'
-import { warmReaderCredits } from '../../api/reader'
+import { IconBookFilled } from '@/lib/icons'
+import { coverChapterLabel } from '@/lib/chapterLabel'
+import type { HomeReadingItem } from '@/api/hooks'
+import { warmReaderCredits } from '@/api/reader'
 import { useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
 import { Rail } from '../ui/Rail'
-import { coverSrcSet, RAIL_CARD_SIZES } from '../../lib/coverSrcSet'
+import { coverSrcSet, RAIL_CARD_SIZES } from '@/lib/coverSrcSet'
 import { ReadingCardMenu } from './ReadingCardMenu'
-import { fadeInImage } from '../../lib/useImageReveal'
+import { fadeInImage } from '@/lib/useImageReveal'
 
 export const ReadingRail = memo(function ReadingRail({ items }: { items: HomeReadingItem[] }) {
   return (

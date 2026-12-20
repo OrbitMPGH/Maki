@@ -52,32 +52,25 @@ public static class SpanVerdicts {
             upgrade, Count(ChapterSpanState.AlreadyMet), Count(ChapterSpanState.Skipped),
             Count(ChapterSpanState.Missing), Count(ChapterSpanState.Unknown), replaced);
         if (!input.TitleMatched) return Verdict(SpanOutcome.Ignore, [SpanVerdictReasons.TitleUncertain]);
-        // A release that only adds chapters is of no use to an upgrade scan, but it is exactly what a
-        // series with no files is looking for when volume releases are tried first.
-        // Chapter rows with no volume number cannot say which chapters a volume covers, so such a release
-        // looks like it replaces nothing; where adding is welcome it waits for a click instead (the
-        // volume_span_unknown reason below, which automatic approval never accepts).
+
         var mappingUnknown = input.MissingOnlyOk && input.Span.Volumes is not null && !input.VolumeMappingKnown;
         if (upgrade == 0 && !(input.MissingOnlyOk && Count(ChapterSpanState.Missing) > 0) && !mappingUnknown)
             return Verdict(SpanOutcome.Ignore, [SpanVerdictReasons.NothingToUpgrade]);
         if (input.Span.IsEmpty && !input.WholeSeries) return Verdict(SpanOutcome.Ignore, [SpanVerdictReasons.NoSpan]);
-        // A pack with no span in its name claims the whole series, which nothing can check before the
-        // download, so it always waits for a click.
-        var reasons = new List<string>();
+
+        List<string> reasons = [];
         if (input.WholeSeries) reasons.Add(SpanVerdictReasons.WholeSeriesPack);
         if (chapters.Any(c => c.State == ChapterSpanState.Unknown)) reasons.Add(SpanVerdictReasons.UnknownChapters);
         if (input.Span.Volumes is not null && !input.VolumeMappingKnown) reasons.Add(SpanVerdictReasons.VolumeSpanUnknown);
         if (AddsMissingChapters(input)) reasons.Add(SpanVerdictReasons.AddsMissingChapters);
-        // An indexer that gives no size reports 0, and an unknown size cannot be shown to fit the ceiling.
+
         if (input.SizeBytes <= 0 || input.SizeBytes > input.AutoGrabMaxBytes) reasons.Add(SpanVerdictReasons.OverBudget);
         return reasons.Count > 0 ? Verdict(SpanOutcome.Proposal, reasons) : Verdict(SpanOutcome.AutoGrab, []);
     }
 
-    // A missing chapter in a loose chapter segment always counts; inside a volume only past the
-    // tolerance. One that sits in neither can't be shown to belong to a volume, so it counts too.
-    private static bool AddsMissingChapters(SpanVerdictInput input) {
+    static bool AddsMissingChapters(SpanVerdictInput input) {
         var volumes = input.Span.Volumes;
-        var perVolume = new Dictionary<int, int>();
+        Dictionary<int, int> perVolume = [];
         foreach (var chapter in input.Chapters.Where(c => c.State == ChapterSpanState.Missing)) {
             if (input.Span.ChapterSegments.Any(s => chapter.Number >= s.Start && chapter.Number <= s.End)) return true;
             if (chapter.Volume is not { } volume || volumes is null || volume < volumes.Start || volume > volumes.End)

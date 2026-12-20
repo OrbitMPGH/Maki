@@ -5,24 +5,22 @@ public class EmbeddingIndexJob(SeriesEmbeddingIndexer indexer, VectorIndexCache 
     public static readonly JobKey Key = new("embedding-index");
     public const string ManualTriggerKey = "manual";
     public async Task Execute(IJobExecutionContext context) {
-        // The local pass is CPU-heavy for an hour or more and the prebuilt artifact covers most
-        // instances, so a stray schedule must not start it unprompted.
+
         if (!(context.MergedJobDataMap.TryGetBooleanValue(ManualTriggerKey, out var manual) && manual)) {
             logger.LogDebug("Skipping embedding index pass; it only runs when started from settings.");
             return;
         }
-        if (EmbeddingModelProfile.IsOff(await settings.GetAsync(SettingKeys.RecommendationsEmbeddingModel, context.CancellationToken))) {
+        if (EmbeddingModelProfile.IsOff(await settings.GetAsync(RecommendationsEmbeddingModel, context.CancellationToken))) {
             logger.LogDebug("Skipping embedding index pass; embeddings are turned off.");
             return;
         }
         try { await indexer.RunAsync(ct: context.CancellationToken); } catch (OperationCanceledException) when (context.CancellationToken.IsCancellationRequested) {
-            // Shutdown mid-pass; the next run resumes (unchanged rows are skipped).
+
         } catch (Exception ex) {
             logger.LogWarning(ex, "Embedding index pass failed");
             context.ReportFailure(ex);
         } finally {
-            // New vectors may be on disk even when the pass stopped early, so the in-memory
-            // search index is stale either way.
+
             searchIndex.Invalidate();
         }
     }

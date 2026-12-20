@@ -1,9 +1,10 @@
 namespace Maki.Api.Tests;
 public class LibraryImportLanesTests {
-    [Fact] public void Unrelated_items_each_get_their_own_lane() { var lanes = LibraryImportService.ImportLanes([new ImportRequestItem("A", "1"), new ImportRequestItem("B", "2"), new ImportRequestItem("C", "3"),]); Assert.Equal([[0], [1], [2]], lanes); }
-    [Fact] public void Same_series_shares_a_lane_in_request_order() { var lanes = LibraryImportService.ImportLanes([new ImportRequestItem("A", "1"), new ImportRequestItem("B", "2"), new ImportRequestItem("C", "1"),]); Assert.Equal([[0, 2], [1]], lanes); }
+    [Fact] public void Unrelated_items_each_get_their_own_lane() { var lanes = LibraryImportService.ImportLanes([new ImportRequestItem("A", "1"), new ImportRequestItem("B", "2"), new ImportRequestItem("C", "3"),]); Equal([[0], [1], [2]], lanes); }
+    [Fact] public void Same_series_shares_a_lane_in_request_order() { var lanes = LibraryImportService.ImportLanes([new ImportRequestItem("A", "1"), new ImportRequestItem("B", "2"), new ImportRequestItem("C", "1"),]); Equal([[0, 2], [1]], lanes); }
     [Fact] public void Same_folder_shares_a_lane_and_chains_through_series() {
-        var lanes = LibraryImportService.ImportLanes([new ImportRequestItem("A", "1"), new ImportRequestItem("B", "1"), new ImportRequestItem("B", "2"), new ImportRequestItem("D", "3"),]); Assert.Contains(lanes, l => l.SequenceEqual([3]));
-        Assert.Contains(lanes, l => l.Count == 3 && l.Contains(0) && l.Contains(1) && l.Contains(2) && l[0] == 0);
+        var lanes = LibraryImportService.ImportLanes([new ImportRequestItem("A", "1"), new ImportRequestItem("B", "1"), new ImportRequestItem("B", "2"), new ImportRequestItem("D", "3"),]);
+        Contains(lanes, l => l.SequenceEqual([3]));
+        Contains(lanes, l => l.Count == 3 && l.Contains(0) && l.Contains(1) && l.Contains(2) && l[0] == 0);
     }
 }

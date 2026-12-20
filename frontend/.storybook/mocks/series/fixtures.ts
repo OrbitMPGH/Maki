@@ -1,13 +1,13 @@
 import type {
   ChapterDto, ChapterFileQualityDto, CompareSnapshot, MetadataLink, SeriesDto, SeriesFileDto, SeriesScrobbleDto, SourceMappingDto, TagDto,
-} from '../../../src/api/types'
+} from '@/api/types'
 import type {
   MangaBakaDetail, RecommendationItem, ReleaseRowDto, RelinkPlan, ResolvedSourceUrl, SeriesRenamePlan, SourceInfo, SourceSearchResult,
-} from '../../../src/api/hooks'
-import type { ChapterProgressDto } from '../../../src/api/reader'
-import type { SeriesAnimeResume } from '../../../src/api/animeResume'
-import type { SeriesScanStatus, SourceOrderDto, TorrentProposalDto, UpgradeProfileDto } from '../../../src/api/upgrades'
-import type { SeriesConversion, UndoConversionResult } from '../../../src/api/pageConversion'
+} from '@/api/hooks'
+import type { ChapterProgressDto } from '@/api/reader'
+import type { SeriesAnimeResume } from '@/api/animeResume'
+import type { SeriesScanStatus, SourceOrderDto, TorrentProposalDto, UpgradeProfileDto } from '@/api/upgrades'
+import type { SeriesConversion, UndoConversionResult } from '@/api/pageConversion'
 import { baseSeriesDto, catalogue, seriesById, type CatalogueEntry } from '../shared'
 import { cover, daysAgo, hoursAgo } from '../api'
 

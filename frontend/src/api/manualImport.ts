@@ -1,6 +1,6 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { apiPost, qs } from './client'
-import { useApiMutation, useApiQuery } from './queryHelpers'
+import { useApiQuery, postHook } from './queryHelpers'
 import type { ImportDecision, ImportDecisionResultDto, ImportPlanChapterDto, ImportPlanFileDto } from './types'
 
 export interface ManualImportFolder { name: string; path: string }
@@ -19,15 +19,13 @@ export const useManualImportPlan = (path: string | null, seriesId: number | null
     queryKey: ['manualimport', 'plan', path, seriesId],
     queryFn: () => apiPost<ManualImportPlanDto>('/manualimport/plan', { path, seriesId }), enabled: path !== null && seriesId !== null,
   })
-export const useManualImport = () =>
-  useApiMutation(
-    (body: {
+export const useManualImport = postHook<ImportDecisionResultDto, {
       path: string; seriesId: number; mode: Exclude<ImportDecision, 'Reject'>
       skipFiles?: string[]; move: boolean; parsingFingerprint?: string
-    }) => apiPost<ImportDecisionResultDto>('/manualimport/import', body),
+    }>('/manualimport/import',
     {
       invalidate: (_d, { seriesId }) => [
-        ['manualimport'], ['queue-history'], ['series'], ['chapters', seriesId], ['series-files', seriesId], ['reader-continue', seriesId],
+        'manualimport', 'queue-history', 'series', ['chapters', seriesId], ['series-files', seriesId], ['reader-continue', seriesId],
         ['reader-ending', seriesId], ['home', 'recently-added'],
       ],
     },

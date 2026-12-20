@@ -1,11 +1,9 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, waitFor } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
-import { api, daysAgo, getFail, hoursAgo } from '../../../.storybook/mocks/api'
-import { makeManifest } from '../../../.storybook/mocks/entry/fixtures'
-import { clickBtn, noRole, seeRole, seeText, textPlay } from '../../../.storybook/storyHelpers'
-import type { ReaderManifest } from '../../api/reader'
-import type { OfflineChapter } from '../../pwa/contract'
+import { api, daysAgo, getFail, hoursAgo } from '@sb/mocks/api'
+import { makeManifest } from '@sb/mocks/entry/fixtures'
+import { mswStory, called, clickBtn, expect, fn, noRole, roleCount, seeRole, seeText, textPlay, type Meta, type StoryObj } from '@sb/storyHelpers'
+import type { ReaderManifest } from '@/api/reader'
+import type { OfflineChapter } from '@/pwa/contract'
 import { OfflineHome } from './OfflineHome'
 
 const manifests: ReaderManifest[] = [
@@ -30,13 +28,13 @@ type Story = StoryObj<typeof meta>
 export const SavedChapters: Story = {
   play: async ({ canvas, args, userEvent }) => {
     await expect(await canvas.findByRole('heading', { level: 2, name: /saved on this device/i })).toBeVisible()
-    await waitFor(() => expect(canvas.getAllByRole('link', { name: /chapter|volume/i })).toHaveLength(3))
+    await roleCount(canvas, 'link', /chapter|volume/i, 3)
     const [first] = canvas.getAllByRole('link', { name: /chapter|volume/i })
     await expect(first).toHaveAttribute('href', '/read/9012')
     await expect(first).toHaveTextContent('Resume')
     await expect(first).toHaveTextContent('3 saved')
     await clickBtn(canvas, userEvent, 'Try again')
-    await waitFor(() => expect(args.onRetry).toHaveBeenCalled())
+    await called(args.onRetry)
   },
 }
 export const NothingSaved: Story = {
@@ -51,7 +49,7 @@ export const SavedButTabUncontrolled: Story = {
     await noRole(canvas, 'heading', /saved on this device/i)
   },
 }
-export const SavedButUnreadable: Story = { parameters: { msw: [getFail('/reader/chapter/:id', 503, undefined, 'offline.unavailable')] }, play: textPlay("The saved chapters wouldn't open") }
+export const SavedButUnreadable = mswStory([getFail('/reader/chapter/:id', 503, undefined, 'offline.unavailable')], textPlay("The saved chapters wouldn't open"))
 export const OfflineUnsupported: Story = {
   args: { supported: false, records: new Map() }, play: async ({ canvas }) => { await seeText(canvas, /needs Maki opened over HTTPS/i); await noRole(canvas, 'link', 'Offline reading') },
 }

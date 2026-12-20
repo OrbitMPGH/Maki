@@ -1,26 +1,24 @@
 namespace Maki.Api.Services.Upscaling;
 
-// Picks GPU -> OpenVINO CPU (Maki 2x only, probed in a child first) -> ONNX Runtime.
-// Choose never blocks on a probe; unknown configurations are scheduled and the page takes the next engine.
 public sealed class UpscaleEngines {
     public const string EngineVariable = "MAKI_UPSCALE_ENGINE";
     public const string OrtKey = "ort";
-    // Beyond 12 streams each extra stream adds ~10 MiB while competing for L2/L3 cache.
+
     internal const int MaxOpenVinoStreams = 12;
-    private readonly OpenVinoRuntime _runtime;
-    private readonly ILogger<UpscaleEngines> _logger;
-    private readonly string? _variable;
-    private readonly Func<CpuTopology.Snapshot> _topology;
-    private readonly Func<CpuTopology.Snapshot> _freshTopology;
-    private readonly UpscaleEngineState? _state;
-    private readonly UpscaleCalibration? _calibration;
-    private readonly Func<UpscaleModelInfo, string?> _modelPath;
-    private readonly UpscaleGpu? _gpu;
-    private readonly ConcurrentDictionary<(string Key, string? Model), bool> _confirmed = new();
-    private readonly ConcurrentDictionary<string, bool> _failed = new();
-    private readonly Lock _tripwire = new();
-    private readonly Dictionary<string, int> _armed = [];
-    private int _tripwireUnsaved;
+    readonly OpenVinoRuntime _runtime;
+    readonly ILogger<UpscaleEngines> _logger;
+    readonly string? _variable;
+    readonly Func<CpuTopology.Snapshot> _topology;
+    readonly Func<CpuTopology.Snapshot> _freshTopology;
+    readonly UpscaleEngineState? _state;
+    readonly UpscaleCalibration? _calibration;
+    readonly Func<UpscaleModelInfo, string?> _modelPath;
+    readonly UpscaleGpu? _gpu;
+    readonly ConcurrentDictionary<(string Key, string? Model), bool> _confirmed = new();
+    readonly ConcurrentDictionary<string, bool> _failed = new();
+    readonly Lock _tripwire = new();
+    readonly Dictionary<string, int> _armed = [];
+    int _tripwireUnsaved;
     public UpscaleEngines(
         OpenVinoRuntime runtime, UpscaleEngineState state, UpscaleCalibration calibration, UpscaleModelStore store, UpscaleGpu gpu,
         ILogger<UpscaleEngines> logger)
@@ -47,18 +45,18 @@ public sealed class UpscaleEngines {
     internal static bool OpenVinoAvailable(OpenVinoRuntime runtime, string? variable) =>
         runtime.Available && variable != UpscaleOptions.OnnxRuntimeEngine;
     internal static bool SuitsOpenVino(UpscaleModelId id) => id == UpscaleModelId.Maki2x;
-    // 1:1 up to 4 threads; above 4, largest exact divisor <= min(MaxOpenVinoStreams, threads/2) to cut per-stream activation memory.
+
     internal static int OpenVinoStreams(int inferenceThreads) {
-        if (inferenceThreads <= 4) return Math.Max(1, inferenceThreads);
-        for (var streams = Math.Min(MaxOpenVinoStreams, inferenceThreads / 2); streams >= 2; streams--)
+        if (inferenceThreads <= 4) return Max(1, inferenceThreads);
+        for (var streams = Min(MaxOpenVinoStreams, inferenceThreads / 2); streams >= 2; streams--)
             if (inferenceThreads % streams == 0) return streams;
-        return Math.Min(inferenceThreads, MaxOpenVinoStreams);
+        return Min(inferenceThreads, MaxOpenVinoStreams);
     }
 
-    private static string StreamTag(EngineChoice choice) =>
+    static string StreamTag(EngineChoice choice) =>
         choice.InferenceThreads > 0 && choice.InferenceThreads != choice.Streams
-            ? string.Create(CultureInfo.InvariantCulture, $"s{choice.Streams}t{choice.InferenceThreads}")
-            : string.Create(CultureInfo.InvariantCulture, $"s{choice.Streams}");
+            ? string.Create(Inv, $"s{choice.Streams}t{choice.InferenceThreads}")
+            : string.Create(Inv, $"s{choice.Streams}");
     internal static string ProbeKey(UpscaleModelId id, EngineChoice choice) =>
         $"ovcpu|{id.Value}|{StreamTag(choice)}|{(choice.Pinned ? "pin" : "nopin")}";
     internal static string CandidateKey(EngineChoice choice) => choice.Kind == UpscaleEngineKind.OnnxCpu
@@ -66,7 +64,7 @@ public sealed class UpscaleEngines {
         : $"ovcpu|{StreamTag(choice)}|{(choice.Pinned ? "pin" : "nopin")}";
     internal static EngineChoice OpenVinoCpu(UpscaleModelInfo info, int threads, int physicalCores, bool pinned) {
         var tile = UpscaleTiling.Plan(UpscaleTiling.TileSize, UpscaleTiling.TileSize, multiple: 4, square: true)[0];
-        var inferenceThreads = Math.Max(1, Math.Min(threads, Math.Min(physicalCores, OnnxPageUpscaler.MaxWorkers(tile, info, openVino: true))));
+        var inferenceThreads = Max(1, Min(threads, Min(physicalCores, OnnxPageUpscaler.MaxWorkers(tile, info, openVino: true))));
         return new EngineChoice(UpscaleEngineKind.OpenVinoCpu, "CPU", UpscaleTiling.TileSize, SquareContext: true, InFlight: 0,
             Streams: OpenVinoStreams(inferenceThreads), Pinned: pinned, InferenceThreads: inferenceThreads);
     }
@@ -76,7 +74,6 @@ public sealed class UpscaleEngines {
         return topology.MayPin ? [unpinned with { Pinned = true }, unpinned] : [unpinned];
     }
 
-    // OpenVINO must beat ONNX Runtime by 5% to justify its memory footprint.
     internal static string Winner(IReadOnlyDictionary<string, double> scores) {
         var ort = scores.GetValueOrDefault(OrtKey);
         var best = scores.Where(s => s.Key != OrtKey).OrderByDescending(s => s.Value)
@@ -88,7 +85,7 @@ public sealed class UpscaleEngines {
         entry is null || entry.Model != model || entry.RetryAfter <= now ? null : entry;
     internal static bool IsValid(UpscaleCalibrationEntry entry, int threads, string? model, DateTimeOffset now) =>
         entry.Threads == threads && model is not null && entry.Model == model && !(entry.RetryAfter <= now);
-    internal static TimeSpan Backoff(int attempts) => TimeSpan.FromHours(Math.Min(168, Math.Pow(4, Math.Max(0, attempts - 1))));
+    internal static TimeSpan Backoff(int attempts) => Hours(Min(168, Pow(4, Max(0, attempts - 1))));
     internal string? Fingerprint(UpscaleModelInfo info) => ModelFingerprint.Of(_modelPath(info));
     internal EngineChoice Choose(UpscaleModelInfo info, int threads, string? cpuEngine = null, GpuPage? page = null, bool schedule = true) {
         if (page is not null && _gpu?.Choose(info, threads, page, schedule) is { } onGpu) return onGpu;
@@ -220,7 +217,7 @@ public sealed class UpscaleEngines {
             engines.Add(new ModelEngineStatus(info.Id, choice, measured));
             fallback |= choice.Kind == UpscaleEngineKind.OnnxCpu && file is not null && mode != UpscaleOptions.OnnxRuntimeEngine
                 && OpenVinoAvailable(_runtime, _variable)
-                && view!.Probes.Any(p => p.Key.StartsWith($"ovcpu|{info.Id.Value}|", StringComparison.Ordinal) && p.Value.Model == file
+                && view!.Probes.Any(p => p.Key.StartsWith($"ovcpu|{info.Id.Value}|", Ordinal) && p.Value.Model == file
                     && p.Value.Reason is UpscaleProbe.Crashed or UpscaleEngineState.CrashedServer);
         }
         var calibration = _calibration is null ? "idle" : _calibration.Running ? "running" : _calibration.Due.Count > 0 ? "due" : "idle";

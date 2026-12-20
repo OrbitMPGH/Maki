@@ -11,12 +11,12 @@ public class WebPushSender(
     IServiceScopeFactory scopeFactory, IHttpClientFactory httpClients, WebPushKeys keys, TimeProvider time,
     ILogger<WebPushSender> logger) : BackgroundService {
     public const string HttpClientName = "webpush";
-    private const string Subject = "https://github.com/OrbitMPGH/Maki";
+    const string Subject = "https://github.com/OrbitMPGH/Maki";
     internal const int MaxFailures = 5;
-    private const int Capacity = 256;
-    private static readonly int TimeToLiveSeconds = (int)TimeSpan.FromHours(24).TotalSeconds;
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
-    private readonly Channel<WebPushNotification> _queue = Channel.CreateBounded<WebPushNotification>(new BoundedChannelOptions(Capacity) { SingleReader = true, FullMode = BoundedChannelFullMode.Wait });
+    const int Capacity = 256;
+    static readonly int TimeToLiveSeconds = (int)Hours(24).TotalSeconds;
+    static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    readonly Channel<WebPushNotification> _queue = Channel.CreateBounded<WebPushNotification>(new BoundedChannelOptions(Capacity) { SingleReader = true, FullMode = BoundedChannelFullMode.Wait });
     public static async Task<IReadOnlyList<PushDevice>> DropSubscriptionsAsync(MakiDbContext db, int userId, CancellationToken ct) {
         var rows = db.PushSubscriptions.IgnoreQueryFilters().Where(s => s.UserId == userId);
         var devices = await rows.Select(s => new PushDevice(s.Endpoint, s.P256dh, s.Auth)).ToListAsync(ct);
@@ -37,7 +37,7 @@ public class WebPushSender(
     }
 
     public async Task<(int Sent, int Failed, string? Error)> SendAsync(WebPushNotification notification, CancellationToken ct) {
-        // An unrestricted scope, so any user's rows load and delete without a filter bypass.
+
         using var scope = scopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
         var subscriptions = notification.Devices is null
@@ -54,7 +54,7 @@ public class WebPushSender(
         var failed = 0;
         string? error = null;
         for (var i = 0; i < devices.Count; i++) {
-            // Null for a device a revocation already forgot: there is no row left to keep score on.
+
             var subscription = i < subscriptions.Count ? subscriptions[i] : null;
             var target = new LibSubscription { Endpoint = devices[i].Endpoint };
             target.SetKey(PushEncryptionKeyName.P256DH, devices[i].P256dh);
@@ -93,7 +93,7 @@ public class WebPushSender(
         if (e is not PushServiceClientException push) return e.Message;
         var status = (int)push.StatusCode;
         var body = push.Body?.Trim();
-        if (string.IsNullOrEmpty(body)) return $"{status} {push.Message}";
+        if (Empty(body)) return $"{status} {push.Message}";
         try {
             using var json = JsonDocument.Parse(body);
             if (json.RootElement.ValueKind == JsonValueKind.Object &&

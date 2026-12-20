@@ -2,19 +2,17 @@ using Maki.Core.Download;
 namespace Maki.Api.Tests;
 public class SeriesPreviewTests : IDisposable {
     private readonly TestDb _db = new();
-    private readonly string _configDir = Path.Combine(Path.GetTempPath(), "maki-preview-tests", Guid.NewGuid().ToString("N"));
+    private readonly TempDir _configDir = new();
     public void Dispose() {
         _db.Dispose();
-        try { Directory.Delete(_configDir, recursive: true); }
-        catch (IOException) {
-        }
-    }
+        _configDir.Dispose();}
     private static SourceChapter Chapter(decimal? number, string id = "") => new("fake", "s", id == "" ? number?.ToString() ?? "x" : id, number?.ToString(), number, null, null, "en", null);
-    [Fact] public void Picks_chapter_one_even_when_a_prologue_is_listed() { var picked = SeriesPreviewService.PickFirstChapter([Chapter(3), Chapter(0), Chapter(1), Chapter(2)]); Assert.Equal(1m, picked?.Number); }
-    [Fact] public void Falls_back_to_the_lowest_numbered_chapter() { var picked = SeriesPreviewService.PickFirstChapter([Chapter(52), Chapter(48), Chapter(50)]); Assert.Equal(48m, picked?.Number); }
-    [Fact] public void Unnumbered_extras_are_never_picked() { Assert.Equal(7m, SeriesPreviewService.PickFirstChapter([Chapter(null, "oneshot"), Chapter(7)])?.Number); Assert.Null(SeriesPreviewService.PickFirstChapter([Chapter(null, "oneshot")])); }
+    [Fact] public void Picks_chapter_one_even_when_a_prologue_is_listed() { var picked = SeriesPreviewService.PickFirstChapter([Chapter(3), Chapter(0), Chapter(1), Chapter(2)]); Equal(1m, picked?.Number); }
+    [Fact] public void Falls_back_to_the_lowest_numbered_chapter() { var picked = SeriesPreviewService.PickFirstChapter([Chapter(52), Chapter(48), Chapter(50)]); Equal(48m, picked?.Number); }
+    [Fact] public void Unnumbered_extras_are_never_picked() { Equal(7m, SeriesPreviewService.PickFirstChapter([Chapter(null, "oneshot"), Chapter(7)])?.Number); Null(SeriesPreviewService.PickFirstChapter([Chapter(null, "oneshot")])); }
     private SeriesPreviewService Service(params FakeSource[] sources) {
-        var services = new ServiceCollection(); services.AddScoped(_ => _db.NewContext());
+        var services = new ServiceCollection();
+        services.AddScoped(_ => _db.NewContext());
         services.AddScoped(sp => new SourceMatchService(sp.GetRequiredService<MakiDbContext>(), new SourceRegistry(sources), new FakeAppSettings().Set(SettingKeys.SourcePriorityOrder, string.Join(",", sources.Select(s => s.Name))), Sources.AllEnabled, new SourceExternalIdCache(TimeProvider.System), new SourceMatchSearchCache(TimeProvider.System), new FakeRelatedTitles().Provider(),
             NullLogger<SourceMatchService>.Instance));
         var queue = new DownloadQueueService(null!, TimeProvider.System, null!, NullLogger<DownloadQueueService>.Instance);
@@ -25,7 +23,7 @@ public class SeriesPreviewTests : IDisposable {
     private static SourceSeriesResult Hit() => new(SourceSeriesId: "series", Title: "Hajime no Ippo", Url: "https://x.test/s");
     private static async Task<SeriesPreviewSnapshot> Settled(SeriesPreviewService service, long providerId, int userId) {
         for (var i = 0; i < 500; i++) {
-            var snapshot = service.Snapshot(providerId, userId, new TestLocalizer());
+            var snapshot = service.Snapshot(providerId, userId, Loc);
             if (snapshot is { Status: "failed" or "ready" }) { return snapshot; }
             await Task.Delay(10);
         }
@@ -40,7 +38,11 @@ public class SeriesPreviewTests : IDisposable {
             OnListChapters = _ => [Chapter(1)],
             OnGetPages = _ => { Interlocked.Increment(ref asked); return new ChapterPages([]); },
         };
-        var service = Service(slow, next); service.Start(1, Ippo, 1, new TestLocalizer()); var snapshot = await Settled(service, 1, 1); Assert.Equal(1, asked); Assert.Equal("error.preview.noChapter", snapshot.Error);
+        var service = Service(slow, next);
+        service.Start(1, Ippo, 1, Loc);
+        var snapshot = await Settled(service, 1, 1);
+        Equal(1, asked);
+        Equal("error.preview.noChapter", snapshot.Error);
     }
     [Fact] public async Task A_source_whose_listing_times_out_does_not_end_the_preview() {
         var asked = 0;
@@ -51,13 +53,18 @@ public class SeriesPreviewTests : IDisposable {
             OnListChapters = _ => [Chapter(1)],
             OnGetPages = _ => { Interlocked.Increment(ref asked); return new ChapterPages([]); },
         };
-        var service = Service(slow, next); service.Start(1, Ippo, 1, new TestLocalizer()); var snapshot = await Settled(service, 1, 1); Assert.Equal(1, asked); Assert.Equal("error.preview.noChapter", snapshot.Error);
+        var service = Service(slow, next);
+        service.Start(1, Ippo, 1, Loc);
+        var snapshot = await Settled(service, 1, 1);
+        Equal(1, asked);
+        Equal("error.preview.noChapter", snapshot.Error);
     }
     [Fact] public async Task The_first_source_with_chapter_one_is_fetched_without_waiting_for_slower_searches() {
-        var fastAsked = new TaskCompletionSource(); var slowAsked = 0;
+        var fastAsked = new TaskCompletionSource();
+        var slowAsked = 0;
         var slow = new FakeSource {
             Name = "slow",
-            OnSearchAsync = async (_, ct) => { await fastAsked.Task.WaitAsync(TimeSpan.FromSeconds(5), ct); return [Hit()]; },
+            OnSearchAsync = async (_, ct) => { await fastAsked.Task.WaitAsync(Secs(5), ct); return [Hit()]; },
             OnListChapters = _ => [Chapter(1)],
             OnGetPages = _ => { Interlocked.Increment(ref slowAsked); return new ChapterPages([]); },
         };
@@ -67,8 +74,12 @@ public class SeriesPreviewTests : IDisposable {
             OnListChapters = _ => [Chapter(1)],
             OnGetPages = _ => { fastAsked.TrySetResult(); return new ChapterPages([]); },
         };
-        var service = Service(slow, fast); service.Start(1, Ippo, 1, new TestLocalizer()); var snapshot = await Settled(service, 1, 1); Assert.True(fastAsked.Task.IsCompletedSuccessfully); Assert.Equal(1, slowAsked);
-        Assert.Equal("error.preview.noChapter", snapshot.Error);
+        var service = Service(slow, fast);
+        service.Start(1, Ippo, 1, Loc);
+        var snapshot = await Settled(service, 1, 1);
+        True(fastAsked.Task.IsCompletedSuccessfully);
+        Equal(1, slowAsked);
+        Equal("error.preview.noChapter", snapshot.Error);
     }
     [Fact] public async Task A_source_that_starts_later_waits_until_no_source_has_chapter_one() {
         var asked = new List<string>();
@@ -81,18 +92,23 @@ public class SeriesPreviewTests : IDisposable {
                 return new ChapterPages([]);
             },
         };
-        var service = Service(Source("webtoons", 3, 0), Source("comikey", 5, 0), Source("mangadex", 1, 200)); service.Start(1, Ippo, 1, new TestLocalizer()); await Settled(service, 1, 1);
-        Assert.Equal(["mangadex", "webtoons", "comikey"], asked);
+        var service = Service(Source("webtoons", 3, 0), Source("comikey", 5, 0), Source("mangadex", 1, 200));
+        service.Start(1, Ippo, 1, Loc);
+        await Settled(service, 1, 1);
+        Equal(["mangadex", "webtoons", "comikey"], asked);
     }
     [Fact] public async Task A_series_no_source_carries_reports_no_source() {
         var service = Service(new FakeSource { Name = "miss", OnSearch = _ => [] });
-        service.Start(1, Ippo, 1, new TestLocalizer()); var snapshot = await Settled(service, 1, 1); Assert.Equal("error.preview.noSource", snapshot.Error);
+        service.Start(1, Ippo, 1, Loc);
+        var snapshot = await Settled(service, 1, 1);
+        Equal("error.preview.noSource", snapshot.Error);
     }
     [Fact] public async Task Finished_previews_past_the_cap_are_dropped_oldest_first() {
-        var service = Service(); var count = SeriesPreviewService.MaxFinishedJobs + 1;
-        for (var id = 1; id <= count; id++) { service.Start(id, Ippo, id, new TestLocalizer()); await Settled(service, id, id); }
-        for (var i = 0; i < 500 && service.Snapshot(1, 1, new TestLocalizer()) is not null; i++) { await Task.Delay(10); }
-        Assert.Null(service.Snapshot(1, 1, new TestLocalizer()));
-        for (var id = 2; id <= count; id++) { Assert.NotNull(service.Snapshot(id, id, new TestLocalizer())); }
+        var service = Service();
+        var count = SeriesPreviewService.MaxFinishedJobs + 1;
+        for (var id = 1; id <= count; id++) { service.Start(id, Ippo, id, Loc); await Settled(service, id, id); }
+        for (var i = 0; i < 500 && service.Snapshot(1, 1, Loc) is not null; i++) { await Task.Delay(10); }
+        Null(service.Snapshot(1, 1, Loc));
+        for (var id = 2; id <= count; id++) { NotNull(service.Snapshot(id, id, Loc)); }
     }
 }

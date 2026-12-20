@@ -1,14 +1,15 @@
+import { DefBtn } from '@/components/ui/Text'
 import { useReducer, useState } from 'react'
 import type { ReactNode } from 'react'
-import { Button, Group, PasswordInput, Select, TextInput } from '@mantine/core'
-import { SettingsSection } from '../pages/settings/SettingsSection'
+import { Group, PasswordInput, Select, TextInput } from '@mantine/core'
+import { SettingsSection } from '@/pages/settings/SettingsSection'
 import { SaveButton } from './settings/SaveButton'
 import { FieldAction } from './settings/FieldAction'
 import { ConnectionStatus, ConnectionTestDetail } from './ConnectionSettingsCardStatus'
-import { okToast } from '../lib/toast'
+import { okToast } from '@/lib/toast'
 import { Trans } from '@lingui/react/macro'
 import { t as now } from '@lingui/core/macro'
-import { useConnectionSettings, useSaveConnectionSettings, useTestConnectionSettings, type ConnectionName } from '../api/hooks'
+import { useConnectionSettings, useSaveConnectionSettings, useTestConnectionSettings, type ConnectionName } from '@/api/hooks'
 
 export interface ConnectionField {
   key: string; label: string; placeholder?: string; description?: string; secret?: boolean; options?: { value: string; label: string }[];
@@ -93,7 +94,7 @@ function ConnectionFieldRow({ form, children }:  { form: ReturnType<typeof useCo
           />
         ),
       )}
-      <FieldAction><Button variant="default" loading={form.testing} onClick={form.test}><Trans>Test</Trans></Button>{children}</FieldAction>
+      <FieldAction><DefBtn loading={form.testing} onClick={form.test}><Trans>Test</Trans></DefBtn>{children}</FieldAction>
     </Group>
   )
 }

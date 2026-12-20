@@ -17,14 +17,14 @@ for (var i = 0; i < args.Length; i++) {
         case "--work": workPath = args[++i]; break;
         case "--dump": dumpPath = args[++i]; break;
         case "--out": outPath = args[++i]; break;
-        case "--dims": dims = int.Parse(args[++i], CultureInfo.InvariantCulture); break;
-        case "--iterations": iterations = int.Parse(args[++i], CultureInfo.InvariantCulture); break;
-        case "--lambda": lambda = float.Parse(args[++i], CultureInfo.InvariantCulture); break;
-        case "--alpha": alpha = float.Parse(args[++i], CultureInfo.InvariantCulture); break;
-        case "--min-interactions": minInteractions = int.Parse(args[++i], CultureInfo.InvariantCulture); break;
-        case "--min-reader-entries": minReaderEntries = int.Parse(args[++i], CultureInfo.InvariantCulture); break;
-        case "--threads": threads = int.Parse(args[++i], CultureInfo.InvariantCulture); break;
-        case "--rng": seed = int.Parse(args[++i], CultureInfo.InvariantCulture); break;
+        case "--dims": dims = int.Parse(args[++i]); break;
+        case "--iterations": iterations = int.Parse(args[++i]); break;
+        case "--lambda": lambda = float.Parse(args[++i]); break;
+        case "--alpha": alpha = float.Parse(args[++i]); break;
+        case "--min-interactions": minInteractions = int.Parse(args[++i]); break;
+        case "--min-reader-entries": minReaderEntries = int.Parse(args[++i]); break;
+        case "--threads": threads = int.Parse(args[++i]); break;
+        case "--rng": seed = int.Parse(args[++i]); break;
         case "--all-statuses": statuses = new(StringComparer.OrdinalIgnoreCase) { "COMPLETED", "REPEATING", "CURRENT", "DROPPED", "PAUSED", "PLANNING" }; break;
         case "--statuses": statuses = new(args[++i].Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries), StringComparer.OrdinalIgnoreCase); break;
         case "--fold-out":
@@ -138,7 +138,7 @@ static void Write(string outPath, List<(long Id, float Scale, byte[] Blob)> vect
     }
     var trainedOn = foldCount == 0 ? "all" : string.Join(',', Enumerable.Range(0, foldCount).Where(f => f != foldOut));
     var metaRows = new List<(string, string)> {
-        ("schemaVersion", "1"), ("formatVersion", "1"), ("generatedAt", DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture)),
+        ("schemaVersion", "1"), ("formatVersion", "1"), ("generatedAt", DateTime.UtcNow.ToString("O")),
         ("dimensions", dims.ToString(CultureInfo.InvariantCulture)), ("itemCount", vectors.Count.ToString(CultureInfo.InvariantCulture)),
         ("trainedItems", items.ToString(CultureInfo.InvariantCulture)), ("trainedReaders", users.ToString(CultureInfo.InvariantCulture)),
         ("trainingFold", trainedOn), ("reserveSpec", reserveSpec), ("statuses", statusList),

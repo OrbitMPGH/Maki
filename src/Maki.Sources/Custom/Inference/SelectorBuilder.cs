@@ -14,7 +14,7 @@ public static partial class SelectorBuilder {
         return null;
     }
 
-    public static string Signature(IElement e) => e.LocalName + "." + string.Join(".", e.ClassList.Order(StringComparer.Ordinal));
+    public static string Signature(IElement e) => e.LocalName + "." + string.Join(".", e.ClassList.Order(Ord));
     public static string? ForList(IElement item) {
         var self = Simple(item, idAllowed: false);
         if (item.LocalName == "a") self += "[href]";
@@ -28,7 +28,7 @@ public static partial class SelectorBuilder {
             var part = Simple(ancestor, idAllowed: true);
             selector = depth == 0 ? $"{part} > {self}" : $"{part} {selector}";
             if (part.StartsWith('#')) {
-                // An id is unique on the page; nothing further up makes it more precise.
+
                 var final = Matches(item.Owner!, selector);
                 return final.Contains(item) ? selector : null;
             }
@@ -38,13 +38,13 @@ public static partial class SelectorBuilder {
     }
 
     public static string Relative(IElement element) => Simple(element, idAllowed: false);
-    private static string Simple(IElement e, bool idAllowed) {
+    static string Simple(IElement e, bool idAllowed) {
         if (idAllowed && e.Id is { } id && SafeId().IsMatch(id)) return "#" + id;
         var classes = e.ClassList.Where(c => SafeClass().IsMatch(c)).Take(2).ToList();
         return e.LocalName + string.Concat(classes.Select(c => "." + c));
     }
 
-    private static HashSet<IElement> Matches(IDocument doc, string selector) {
+    static HashSet<IElement> Matches(IDocument doc, string selector) {
         try { return doc.QuerySelectorAll(selector).ToHashSet(); } catch (DomException) { return []; }
     }
 }

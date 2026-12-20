@@ -24,7 +24,7 @@ public sealed class EaseCache(EaseOptions options, ILogger<EaseCache> logger)
             var loaded = PublishStreamed(temp, key, generation, "readers-also-finished");
             if (loaded is null) return (false, null);
             Log.LogInformation("Loaded readers-also-finished table: {Seeds} seeds, {Weights} weights in {Elapsed:F0}ms",
-                loaded.Count, loaded.WeightCount, (DateTime.UtcNow - started).TotalMilliseconds);
+                loaded.Count, loaded.WeightCount, (UtcNow - started).TotalMilliseconds);
             return (true, loaded);
         } catch (SqliteException ex) {
             Log.LogWarning(ex, "Could not read the readers-also-finished table at {Path}", DbPath);
@@ -38,7 +38,7 @@ public sealed class EaseCache(EaseOptions options, ILogger<EaseCache> logger)
             var table = EaseTable.Build(ReadWeights(conn), ReadGeneratedAt(conn, toUtc: true), CountWeights(conn));
             if (table.Count == 0) return null;
             Log.LogInformation("Loaded readers-also-finished table: {Seeds} seeds, {Weights} weights in {Elapsed:F0}ms",
-                table.Count, table.WeightCount, (DateTime.UtcNow - started).TotalMilliseconds);
+                table.Count, table.WeightCount, (UtcNow - started).TotalMilliseconds);
             return table;
         } catch (SqliteException ex) {
             Log.LogWarning(ex, "Could not read the readers-also-finished table at {Path}", DbPath);
@@ -46,7 +46,7 @@ public sealed class EaseCache(EaseOptions options, ILogger<EaseCache> logger)
         } finally { PageCache.DropAfterScan(DbPath); }
     }
 
-    private static IEnumerable<(long Seed, long Target, float Weight)> ReadWeights(SqliteConnection conn) {
+    static IEnumerable<(long Seed, long Target, float Weight)> ReadWeights(SqliteConnection conn) {
         using var cmd = conn.CreateCommand();
         cmd.CommandText = "SELECT seed_id, item_id, weight FROM weight";
         cmd.CommandTimeout = 120;
@@ -55,10 +55,10 @@ public sealed class EaseCache(EaseOptions options, ILogger<EaseCache> logger)
             yield return (reader.GetInt64(0), reader.GetInt64(1), reader.IsDBNull(2) ? 0 : reader.GetFloat(2));
     }
 
-    private static int CountWeights(SqliteConnection conn) {
+    static int CountWeights(SqliteConnection conn) {
         using var cmd = conn.CreateCommand();
         cmd.CommandText = "SELECT COUNT(*) FROM weight";
         cmd.CommandTimeout = 120;
-        return (int)Math.Min(int.MaxValue, Convert.ToInt64(cmd.ExecuteScalar(), CultureInfo.InvariantCulture));
+        return (int)Min(int.MaxValue, Convert.ToInt64(cmd.ExecuteScalar(), Inv));
     }
 }

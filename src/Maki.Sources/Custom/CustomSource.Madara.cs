@@ -1,18 +1,18 @@
 namespace Maki.Sources.Custom;
 
 public sealed partial class CustomSource {
-    private static readonly string[] MadaraDateFormats =
+    static readonly string[] MadaraDateFormats =
         ["MMMM d, yyyy", "MMM d, yyyy", "MMM d, yy", "d MMMM yyyy", "d MMM yyyy", "dd/MM/yyyy", "yyyy-MM-dd", "dd.MM.yyyy"];
-    private async Task<IReadOnlyList<SourceSeriesResult>> MadaraSearchAsync(string title, CancellationToken ct) {
+    async Task<IReadOnlyList<SourceSeriesResult>> MadaraSearchAsync(string title, CancellationToken ct) {
         var page = await FetchAsync(new Uri(_base, $"?s={Uri.EscapeDataString(title)}&post_type=wp-manga"), ct);
-        var results = new List<SourceSeriesResult>();
+        List<SourceSeriesResult> results = [];
         foreach (var item in MadaraParser.ParseArchive(page.Document))
             if (Resolve(page.Url, item.Href) is { } href && ResolveSeriesIdFromUrl(href) is { } id)
                 results.Add(new SourceSeriesResult(id, item.Title, SeriesUrl(id).AbsoluteUri, Resolve(page.Url, item.CoverUrl)?.AbsoluteUri));
         return results.DistinctBy(r => r.SourceSeriesId).ToList();
     }
 
-    private async Task<SourceSeriesDetail> MadaraSeriesAsync(string seriesId, CancellationToken ct) {
+    async Task<SourceSeriesDetail> MadaraSeriesAsync(string seriesId, CancellationToken ct) {
         var url = SeriesUrl(seriesId);
         var page = await FetchAsync(url, ct);
         var info = MadaraParser.ParseSeries(page.Document);
@@ -22,7 +22,7 @@ public sealed partial class CustomSource {
             info.Description ?? Meta(page, "og:description"), CustomSourceEnums.Status(info.Status));
     }
 
-    private async Task<IReadOnlyList<ListedChapter>> MadaraEntriesAsync(string seriesId, CustomEngineOptions options, CancellationToken ct) {
+    async Task<IReadOnlyList<ListedChapter>> MadaraEntriesAsync(string seriesId, CustomEngineOptions options, CancellationToken ct) {
         var seriesUrl = SeriesUrl(seriesId);
         var page = options.ChapterList == CustomEngineOptions.Ajax
             ? await MadaraAjaxChaptersAsync(seriesUrl, ct)
@@ -30,13 +30,13 @@ public sealed partial class CustomSource {
         var items = MadaraParser.ParseChapters(page.Document);
         if (items.Count == 0) throw new SourceErrorException($"{DisplayName}: no Madara chapter list on {page.Url.AbsolutePath}");
         var seriesPath = seriesUrl.AbsolutePath;
-        var entries = new List<ListedChapter>();
+        List<ListedChapter> entries = [];
         foreach (var item in items.Take(MaxChapters)) {
             if (Resolve(page.Url, item.Href) is not { } href
-                || !href.AbsolutePath.StartsWith(seriesPath, StringComparison.Ordinal)
+                || !href.AbsolutePath.StartsWith(seriesPath, Ordinal)
                 || CustomTemplate.Match(_base, ChapterTemplate, href, CustomTemplate.ChapterId) is not { } chapterId)
                 continue;
-            // A name with no number is the chapter's title, and the number then comes from the URL.
+
             var parsed = ChapterNumberParser.Parse(item.Name, item.VolumeRaw);
             var title = parsed.Number is null ? item.Name : null;
             parsed = parsed.OrSlugNumber(href.AbsoluteUri);
@@ -48,12 +48,12 @@ public sealed partial class CustomSource {
         return entries;
     }
 
-    private async Task<CustomPage> MadaraAjaxChaptersAsync(Uri seriesUrl, CancellationToken ct) {
+    async Task<CustomPage> MadaraAjaxChaptersAsync(Uri seriesUrl, CancellationToken ct) {
         try {
             var page = await FetchAsync(new Uri(seriesUrl, "ajax/chapters/"), ct, formBody: "");
             if (MadaraParser.ParseChapters(page.Document).Count > 0) return page;
         } catch (HttpRequestException) {
-            // Older installs answer 404 or 400 here and only have the admin-ajax endpoint.
+
         }
         var series = await FetchAsync(seriesUrl, ct);
         if (MadaraParser.ParseChapters(series.Document).Count > 0) return series;
@@ -62,7 +62,7 @@ public sealed partial class CustomSource {
         return await FetchAsync(new Uri(_base, "wp-admin/admin-ajax.php"), ct, $"action=manga_get_chapters&manga={Uri.EscapeDataString(postId)}");
     }
 
-    private async Task<List<string>> MadaraPagesAsync(Uri chapterUrl, CancellationToken ct) {
+    async Task<List<string>> MadaraPagesAsync(Uri chapterUrl, CancellationToken ct) {
         var page = await FetchAsync(chapterUrl, ct);
         if (page.Document.QuerySelector("#chapter-protector-data") is not null)
             throw new SourceErrorException($"{DisplayName}: this chapter is behind Madara's chapter protector, which Maki can't read");
@@ -71,11 +71,11 @@ public sealed partial class CustomSource {
         return urls;
     }
 
-    private DateTime? MadaraDate(string? text) {
-        if (string.IsNullOrWhiteSpace(text)) return null;
+    DateTime? MadaraDate(string? text) {
+        if (Blank(text)) return null;
         if (RelativeDate.Parse(text) is { } relative) return relative;
-        const DateTimeStyles styles = DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal;
-        foreach (var culture in new[] { CustomSourceEnums.Culture(Definition.Language), CultureInfo.InvariantCulture })
+        const DateTimeStyles styles = AssumeUniversal | AdjustToUniversal;
+        foreach (var culture in new[] { CustomSourceEnums.Culture(Definition.Language), Inv })
             if (DateTime.TryParseExact(text.Trim(), MadaraDateFormats, culture, styles, out var date)) return date;
         return null;
     }

@@ -52,12 +52,12 @@ if (args is [UpscaleProbe.Argument, var probeRequest]) { Environment.ExitCode = 
 if (args is [UpscaleGpuWorker.Argument, var workerOptions]) { Environment.ExitCode = UpscaleGpuWorker.RunChild(workerOptions); return; }
 if (args is [UpscaleCheck.Argument, .. var checkArgs]) { Environment.ExitCode = UpscaleCheck.Run(checkArgs, Console.Out); return; }
 if (args.Contains("--selftest")) { Environment.ExitCode = SelfTest.Run(Console.Out); return; }
+
 AppPaths paths;
 ConfigFileProvider configFile;
 LoggingOptions loggingOptions;
 LogRuntime logRuntime;
 Microsoft.Extensions.Logging.ILogger startupLog;
-
 try {
     paths = new AppPaths();
     MakiLogging.Bootstrap(paths);
@@ -70,41 +70,47 @@ try {
 } catch (Exception ex) when (ex is not HostAbortedException) {
     Console.Error.WriteLine($"Maki could not start: {ex.Message}");
     try { MakiLogging.CreateLogger("Startup").LogCritical(ex, "Maki terminated unexpectedly"); } catch { }
-    Log.CloseAndFlush();
+    Serilog.Log.CloseAndFlush();
     Environment.ExitCode = 1;
     return;
 }
 
 var hostAborted = false;
 try {
-    const string MakiRepoUa = "Maki/1.0 (+https://github.com/OrbitMPGH/Maki)";
-    const string MakiUa = "Maki/1.0 (+https://github.com/Maki)";
+    const string MakiRepoUa = "Maki/1.0 (+https://github.com/OrbitMPGH/Maki)", MakiUa = "Maki/1.0 (+https://github.com/Maki)";
     const string BrowserUa = BrowserUserAgent.Value;
-    var builder = WebApplication.CreateBuilder(
-        new WebApplicationOptions { Args = args, ContentRootPath = Directory.Exists(Path.Combine(AppContext.BaseDirectory, "wwwroot")) ? AppContext.BaseDirectory : null});
+    static TimeSpan Sec(double v) => Secs(v);
+    static TimeSpan Min(double v) => Mins(v);
+    static TimeSpan Hr(double v) => Hours(v);
+    static string Env(string key, string fallback) => Environment.GetEnvironmentVariable(key) ?? fallback;
+
+    var builder = WebApplication.CreateBuilder(new WebApplicationOptions {
+        Args = args,
+        ContentRootPath = Directory.Exists(Path.Combine(AppContext.BaseDirectory, "wwwroot")) ? AppContext.BaseDirectory : null
+    });
     var s = builder.Services;
     builder.Host.UseSerilog();
     builder.WebHost.UseUrls(ConfigFileProvider.ListenUrl(configFile.Config));
-    void AddHostedSingleton<T>() where T : class, IHostedService =>
-        s.AddSingleton<T>().AddHostedService(sp => sp.GetRequiredService<T>());
-    void AddArtifactHttp(string name, int timeoutMinutes = 30) =>
-        s.AddHttpClient(name, c => { c.DefaultRequestHeaders.UserAgent.ParseAdd(MakiRepoUa); c.Timeout = TimeSpan.FromMinutes(timeoutMinutes); });
-    void AddReviewHttp(string name, string baseUrl, string ua, int periodSeconds, string? accept = null) {
-        var limiter = RateLimitingHandler.TokenBucket(1, TimeSpan.FromSeconds(periodSeconds), burst: 3);
-        s.AddHttpClient(name, c => {
-                c.BaseAddress = new Uri(baseUrl);
-                c.DefaultRequestHeaders.UserAgent.ParseAdd(ua);
-                if (accept is not null) c.DefaultRequestHeaders.Accept.ParseAdd(accept);
-                c.Timeout = TimeSpan.FromSeconds(20);
-            })
-            .AddHttpMessageHandler(() => new TransientRetryHandler())
-            .AddHttpMessageHandler(() => new RateLimitingHandler(limiter));
-    }
 
-    void AddSourceHttp(string name, string? baseUrl, string source, int rps = 1, int burst = 2, int timeoutSeconds = 30,
+    void Singletons(params Type[] types) { foreach (var t in types) s.AddSingleton(t); }
+    void Scoped(params Type[] types) { foreach (var t in types) s.AddScoped(t); }
+    void HostedSingleton<T>() where T : class, IHostedService => s.AddSingleton<T>().AddHostedService(sp => sp.GetRequiredService<T>());
+    void ArtifactHttp(string name, int mins = 30) =>
+        s.AddHttpClient(name, c => { c.DefaultRequestHeaders.UserAgent.ParseAdd(MakiRepoUa); c.Timeout = Min(mins); });
+    void ArtifactInstaller<T>(string clientName, int mins = 30) where T : class { ArtifactHttp(clientName, mins); s.AddSingleton<T>(); }
+    void ReviewHttp(string name, string baseUrl, string ua, int periodSeconds, string? accept = null) {
+        var limiter = RateLimitingHandler.TokenBucket(1, Sec(periodSeconds), burst: 3);
+        s.AddHttpClient(name, c => {
+            c.BaseAddress = new Uri(baseUrl);
+            c.DefaultRequestHeaders.UserAgent.ParseAdd(ua);
+            if (accept is not null) c.DefaultRequestHeaders.Accept.ParseAdd(accept);
+            c.Timeout = Sec(20);
+        }).AddHttpMessageHandler(() => new TransientRetryHandler()).AddHttpMessageHandler(() => new RateLimitingHandler(limiter));
+    }
+    void SourceHttp(string name, string? baseUrl, string source, int rps = 1, int burst = 2, int timeoutSeconds = 30,
         string? referrer = null, string ua = BrowserUa, int periodSeconds = 1, bool publicGuard = false, bool sameSite = false,
         Action<HttpClient>? configure = null) {
-        var limiter = RateLimitingHandler.TokenBucket(rps, TimeSpan.FromSeconds(periodSeconds), burst: burst);
+        var limiter = RateLimitingHandler.TokenBucket(rps, Sec(periodSeconds), burst: burst);
         var http = s.AddHttpClient(name, c => {
             if (baseUrl is not null) c.BaseAddress = new Uri(baseUrl);
             c.DefaultRequestHeaders.UserAgent.ParseAdd(ua);
@@ -116,275 +122,149 @@ try {
                 .AddHttpMessageHandler(() => new ProxiedTargetGuardHandler(followRedirects: true));
             if (sameSite) http.AddHttpMessageHandler(() => new SameSiteRedirectHandler());
         } else http.ForSource(source);
-        http.RateLimited(limiter, TimeSpan.FromSeconds(timeoutSeconds));
+        http.RateLimited(limiter, Sec(timeoutSeconds));
     }
+    void Header(HttpClient c, string k, string v) => c.DefaultRequestHeaders.TryAddWithoutValidation(k, v);
 
     s.AddSingleton(paths).AddSingleton(configFile).AddSingleton(logRuntime).AddSingleton(LogBuffer.Shared);
     if (loggingOptions.AccessLog) s.AddSingleton(_ => new AccessLogWriter(MakiLogging.BuildAccessLog(paths, loggingOptions)));
-    // No Cache=Shared: shared-cache table locks cause SQLITE_LOCKED stalls against WAL.
     s.AddDbContext<MakiDbContext>(o => o.UseSqlite($"Data Source={paths.DatabasePath}"));
-    s.AddScoped<BackupService>();
-    s.ConfigureHttpClientDefaults(http => http.ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AutomaticDecompression = DecompressionMethods.All }));
-    // Manual redirects so SearchController's cover proxy validates every hop against its allowlist + public IP guard.
-    s.AddHttpClient("covers", c => { c.DefaultRequestHeaders.UserAgent.ParseAdd(MakiRepoUa); c.Timeout = TimeSpan.FromSeconds(60); })
+    s.ConfigureHttpClientDefaults(h => h.ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AutomaticDecompression = DecompressionMethods.All }));
+
+    s.AddHttpClient("covers", c => { c.DefaultRequestHeaders.UserAgent.ParseAdd(MakiRepoUa); c.Timeout = Sec(60); })
         .RoutesByProxy(PublicAddressGuard.CreateManualRedirectHandler)
         .AddHttpMessageHandler(() => new ProxiedTargetGuardHandler())
         .AddHttpMessageHandler(() => new TransientRetryHandler());
     s.AddHttpClient(MangaBakaDumpService.HttpClientName, c => {
         c.BaseAddress = new Uri("https://api.mangabaka.org/");
         c.DefaultRequestHeaders.UserAgent.ParseAdd(MakiUa);
-        c.Timeout = TimeSpan.FromMinutes(30);
+        c.Timeout = Min(30);
     });
-    AddReviewHttp(MalReviewClient.HttpClientName, "https://myanimelist.net/",
+    ReviewHttp(MalReviewClient.HttpClientName, "https://myanimelist.net/",
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36", 1);
-    AddReviewHttp(AniListReviewClient.HttpClientName, "https://graphql.anilist.co/", MakiUa, 2);
-    AddReviewHttp(KitsuReactionClient.HttpClientName, "https://kitsu.app/api/edge/", MakiUa, 1, "application/vnd.api+json");
-    s.AddSingleton<MalReviewClient>().AddSingleton<AniListReviewClient>().AddSingleton<KitsuReactionClient>().AddSingleton<SeriesReviewService>();
+    ReviewHttp(AniListReviewClient.HttpClientName, "https://graphql.anilist.co/", MakiUa, 2);
+    ReviewHttp(KitsuReactionClient.HttpClientName, "https://kitsu.app/api/edge/", MakiUa, 1, "application/vnd.api+json");
+
     s.AddSingleton(new MangaBakaDumpOptions(paths.MangaBakaDbPath, paths.CacheDir, paths.SharesMangaBakaDump, paths.ConfigDir))
-        .AddSingleton<MangaBakaDumpStatus>().AddSingleton<MangaBakaDumpService>()
-        .AddSingleton<MangaBakaDumpRetry>().AddSingleton<MangaBakaLocalStore>()
         .AddSingleton(sp => new ScoreStandings(sp.GetRequiredService<MangaBakaDumpOptions>()))
-        .AddSingleton<CatalogueIndexCache>().AddSingleton(SearchTuning.Default.Catalogue)
-        .AddSingleton<IMetadataProvider, MangaBakaProvider>()
-        .AddSingleton<CoverService>().AddSingleton<CoverFetcher>()
-        .AddSingleton<SignInMosaicService>().AddSingleton<CoverAccentCache>()
-        .AddSingleton(TasteTuning.Default).AddSingleton<BehavioralTasteService>()
-        .AddSingleton(new RecoGraphOptions(paths.RecoGraphDbPath, paths.CacheDir))
-        .AddSingleton<RecoGraphCache>().AddSingleton(RecoGraphTuning.Default)
-        .AddSingleton(RecommenderTuning.Default);
-    AddArtifactHttp(RecoGraphInstaller.HttpClientName, 10);
-    s.AddSingleton<RecoGraphInstaller>();
-    s.AddSingleton(new CoReadOptions(paths.CoReadDbPath, paths.CacheDir)).AddSingleton<CoReadCache>().AddSingleton(CoReadTuning.Default)
-        .AddSingleton(new TasteVectorOptions(paths.TasteVectorsDbPath, paths.CacheDir))
-        .AddSingleton(TasteVectorTuning.Default);
-    AddArtifactHttp(TasteVectorInstaller.HttpClientName);
-    s.AddSingleton<TasteVectorInstaller>();
-    s.AddSingleton(new FeelVectorOptions(paths.FeelVectorsDbPath, paths.CacheDir));
-    AddArtifactHttp(FeelVectorInstaller.HttpClientName);
-    s.AddSingleton<FeelVectorInstaller>();
-    AddArtifactHttp(CoReadInstaller.HttpClientName);
-    s.AddSingleton<CoReadInstaller>();
-    s.AddSingleton(new EaseOptions(paths.EaseDbPath, paths.CacheDir)).AddSingleton<EaseCache>().AddSingleton(EaseTuning.Default).AddSingleton(KnownTitleTuning.Default);
-    AddArtifactHttp(EaseInstaller.HttpClientName);
-    s.AddSingleton<EaseInstaller>();
-    s.AddSingleton(new PageShareOptions(paths.PageShareDbPath, paths.CacheDir)).AddSingleton<PageShareCache>();
-    AddArtifactHttp(PageShareInstaller.HttpClientName, 5);
-    s.AddSingleton<PageShareInstaller>();
-    s.AddSingleton(sp => {
-        var feelOptions = new PageShareOptions(paths.PageShareFeelDbPath, paths.CacheDir, Feel: true);
-        var feelCache = new PageShareCache(feelOptions, sp.GetRequiredService<ILogger<PageShareCache>>());
-        return new FeelPageShare(feelCache, new PageShareInstaller(
-            sp.GetRequiredService<IHttpClientFactory>(), feelOptions, feelCache,
-            sp.GetRequiredService<IAppSettings>(), sp.GetRequiredService<ILogger<PageShareInstaller>>()));
-    });
-    s.AddSingleton(new ReaderCohortOptions(paths.ReaderCohortsDbPath, paths.CacheDir))
-        .AddSingleton(ReaderCohortTuning.Default).AddSingleton<ReaderCohortCache>();
-    AddArtifactHttp(ReaderCohortInstaller.HttpClientName);
-    s.AddSingleton<ReaderCohortInstaller>();
-    s.AddSingleton<SeedWeightService>().AddScoped<RecommendationFeedbackService>()
-        .AddHostedService<RecommendationFeedbackPruneService>()
-        .AddSingleton<RecommendationService>().AddSingleton<RecentActivityRailService>()
-        .AddSingleton<SideInterestRailService>().AddSingleton<DiscoverWeeklyService>()
-        .AddSingleton<ReaderCohortService>().AddSingleton<ReaderCohortRailService>()
-        .AddSingleton<TasteProfileService>().AddSingleton<TasteInsightsService>()
-        .AddSingleton<TasteAvoidanceService>().AddSingleton<ReadingBehaviourService>()
-        .AddSingleton<SimilarSeriesService>().AddSingleton<RabbitHoleService>()
-        .AddSingleton<DiscoverService>().AddSingleton<SemanticSearchState>()
-        .AddScoped<HiddenContentService>().AddScoped<ShortlistService>()
-        .AddSingleton<ShortlistMergeService>().AddScoped<CustomRailService>();
-    AddArtifactHttp(EmbeddingModelStore.HttpClientName);
-    s.AddSingleton(sp => {
-        var settings = sp.GetRequiredService<IAppSettings>();
-        var kind = settings.GetAsync(SettingKeys.RecommendationsEmbeddingModel).GetAwaiter().GetResult();
-        if (string.Equals(kind, "large", StringComparison.OrdinalIgnoreCase)) {
-            kind = "base";
-            settings.SetAsync(SettingKeys.RecommendationsEmbeddingModel, kind).GetAwaiter().GetResult();
-        }
-        return new EmbeddingOptions(paths.ModelsDir, paths.EmbeddingsDbPath, paths.CacheDir, EmbeddingModelProfile.Resolve(kind)) { Enabled = !EmbeddingModelProfile.IsOff(kind), };
-    });
-    s.AddSingleton<EmbeddingModelStore>().AddSingleton<TextEmbedder>().AddSingleton<EmbeddingStore>()
-        .AddSingleton<EmbeddingIndexStatus>().AddSingleton<SeriesEmbeddingIndexer>().AddSingleton<SemanticRecommender>()
-        .AddSingleton<VectorIndexCache>().AddSingleton<MemoryDiagnostics>().AddSingleton<AppIdleActivity>()
-        .AddSingleton<BackgroundWorkProbe>().AddSingleton<CoreIdleCleanup>().AddHostedService<StartupIdleTrimService>()
-        .AddSingleton<ProcessCpuSampler>().AddScoped<HealthRunningWork>().AddSingleton<ArtifactBuildGate>()
-        .AddSingleton(SearchTuning.Default).AddSingleton<SemanticSearcher>();
-    AddArtifactHttp(PrebuiltIndexInstaller.HttpClientName);
-    s.AddSingleton<PrebuiltIndexInstaller>();
-    AddArtifactHttp(UpscaleModelStore.HttpClientName);
-    AddArtifactHttp(GpuRuntime.HttpClientName);
-    s.AddSingleton<EmbeddingModelSwitcher>();
-    // Source HTTP clients. Rate-limited clients keep Timeout.InfiniteTimeSpan via RateLimited().
-    AddSourceHttp(MangaDexSource.HttpClientName, "https://api.mangadex.org/", "mangadex", rps: 4, burst: 4, ua: MakiUa);
-    s.AddHttpClient(PageDownloader.HttpClientName, c => {
-            c.DefaultRequestHeaders.UserAgent.ParseAdd(MakiUa);
-            c.Timeout = TimeSpan.FromMinutes(2);
+        .AddSingleton(SearchTuning.Default.Catalogue).AddSingleton<IMetadataProvider, MangaBakaProvider>()
+        .AddSingleton(TasteTuning.Default).AddSingleton(new RecoGraphOptions(paths.RecoGraphDbPath, paths.CacheDir))
+        .AddSingleton(RecoGraphTuning.Default).AddSingleton(RecommenderTuning.Default)
+        .AddSingleton(new CoReadOptions(paths.CoReadDbPath, paths.CacheDir)).AddSingleton(CoReadTuning.Default)
+        .AddSingleton(new TasteVectorOptions(paths.TasteVectorsDbPath, paths.CacheDir)).AddSingleton(TasteVectorTuning.Default)
+        .AddSingleton(new FeelVectorOptions(paths.FeelVectorsDbPath, paths.CacheDir))
+        .AddSingleton(new EaseOptions(paths.EaseDbPath, paths.CacheDir)).AddSingleton(EaseTuning.Default).AddSingleton(KnownTitleTuning.Default)
+        .AddSingleton(new PageShareOptions(paths.PageShareDbPath, paths.CacheDir))
+        .AddSingleton(new ReaderCohortOptions(paths.ReaderCohortsDbPath, paths.CacheDir)).AddSingleton(ReaderCohortTuning.Default)
+        .AddSingleton(SearchTuning.Default)
+        .AddSingleton(sp => {
+            var feelOptions = new PageShareOptions(paths.PageShareFeelDbPath, paths.CacheDir, Feel: true);
+            var feelCache = new PageShareCache(feelOptions, sp.GetRequiredService<ILogger<PageShareCache>>());
+            return new FeelPageShare(feelCache, new PageShareInstaller(sp.GetRequiredService<IHttpClientFactory>(), feelOptions, feelCache,
+                sp.GetRequiredService<IAppSettings>(), sp.GetRequiredService<ILogger<PageShareInstaller>>()));
         })
+        .AddSingleton(sp => {
+            var settings = sp.GetRequiredService<IAppSettings>();
+            var kind = settings.GetAsync(RecommendationsEmbeddingModel).GetAwaiter().GetResult();
+            if (EqI(kind, "large")) { kind = "base"; settings.SetAsync(RecommendationsEmbeddingModel, kind).GetAwaiter().GetResult(); }
+            return new EmbeddingOptions(paths.ModelsDir, paths.EmbeddingsDbPath, paths.CacheDir, EmbeddingModelProfile.Resolve(kind)) {
+                Enabled = !EmbeddingModelProfile.IsOff(kind)
+            };
+        });
+
+    ArtifactInstaller<RecoGraphInstaller>(RecoGraphInstaller.HttpClientName, 10);
+    ArtifactInstaller<TasteVectorInstaller>(TasteVectorInstaller.HttpClientName);
+    ArtifactInstaller<FeelVectorInstaller>(FeelVectorInstaller.HttpClientName);
+    ArtifactInstaller<CoReadInstaller>(CoReadInstaller.HttpClientName);
+    ArtifactInstaller<EaseInstaller>(EaseInstaller.HttpClientName);
+    ArtifactInstaller<PageShareInstaller>(PageShareInstaller.HttpClientName, 5);
+    ArtifactInstaller<ReaderCohortInstaller>(ReaderCohortInstaller.HttpClientName);
+    ArtifactInstaller<PrebuiltIndexInstaller>(PrebuiltIndexInstaller.HttpClientName);
+    ArtifactHttp(EmbeddingModelStore.HttpClientName);
+    ArtifactHttp(UpscaleModelStore.HttpClientName);
+    ArtifactHttp(GpuRuntime.HttpClientName);
+    ArtifactHttp(BrowserInstaller.HttpClientName);
+
+    SourceHttp(MangaDexSource.HttpClientName, "https://api.mangadex.org/", "mangadex", rps: 4, burst: 4, ua: MakiUa);
+    s.AddHttpClient(PageDownloader.HttpClientName, c => { c.DefaultRequestHeaders.UserAgent.ParseAdd(MakiUa); c.Timeout = Min(2); })
         .RoutesByProxy(PublicAddressGuard.CreateManualRedirectHandler)
         .AddHttpMessageHandler(() => new ProxiedTargetGuardHandler(followRedirects: true))
         .AddHttpMessageHandler(() => new TransientRetryHandler());
     foreach (var (name, baseUrl, source) in new[] {
         (MangaPillSource.HttpClientName, "https://mangapill.com/", "mangapill"),
         (MangaKatanaSource.HttpClientName, "https://mangakatana.com/", "mangakatana"),
-        ($"source-{GigaViewerSites.ShonenJumpPlus.Name}", $"{GigaViewerSites.ShonenJumpPlus.BaseUrl}/", GigaViewerSites.ShonenJumpPlus.Name),
-        ($"source-{GigaViewerSites.ComicDays.Name}", $"{GigaViewerSites.ComicDays.BaseUrl}/", GigaViewerSites.ComicDays.Name),
-        ($"source-{GigaViewerSites.SundayWebry.Name}", $"{GigaViewerSites.SundayWebry.BaseUrl}/", GigaViewerSites.SundayWebry.Name),
-        ($"source-{GigaViewerSites.Magcomi.Name}", $"{GigaViewerSites.Magcomi.BaseUrl}/", GigaViewerSites.Magcomi.Name),
-        ($"source-{GigaViewerSites.TonarinoYj.Name}", $"{GigaViewerSites.TonarinoYj.BaseUrl}/", GigaViewerSites.TonarinoYj.Name),
-        ($"source-{GigaViewerSites.ComicZenon.Name}", $"{GigaViewerSites.ComicZenon.BaseUrl}/", GigaViewerSites.ComicZenon.Name),
-        ($"source-{GigaViewerSites.KurageBunch.Name}", $"{GigaViewerSites.KurageBunch.BaseUrl}/", GigaViewerSites.KurageBunch.Name),
         (DynastySource.HttpClientName, "https://dynasty-scans.com/", "dynasty"),
         (ManhwaWebSource.HttpClientName, ManhwaWebSource.ApiUrl + "/", "manhwaweb"),
         (MangaDeniziSource.HttpClientName, "https://mangadenizi.net", "mangadenizi"),
-        (ComicWalkerSource.HttpClientName, "https://comic-walker.com/", "comicwalker")})
-        AddSourceHttp(name, baseUrl, source);
-    AddSourceHttp(MangaDeniziSource.ImageHttpClientName, null, "mangadenizi", publicGuard: true);
-    var gigaViewerImageLimiter = RateLimitingHandler.TokenBucket(2, TimeSpan.FromSeconds(1), burst: 4);
-    foreach (var site in GigaViewerSites.All)
+        (ComicWalkerSource.HttpClientName, "https://comic-walker.com/", "comicwalker")
+    }) SourceHttp(name, baseUrl, source);
+    var gigaViewerImageLimiter = RateLimitingHandler.TokenBucket(2, Sec(1), burst: 4);
+    foreach (var site in GigaViewerSites.All) {
+        SourceHttp($"source-{site.Name}", $"{site.BaseUrl}/", site.Name);
         s.AddHttpClient(GigaViewerSource.ImageClientNameFor(site), c => c.DefaultRequestHeaders.UserAgent.ParseAdd(BrowserUa))
             .ForSource(site.Name, PublicAddressGuard.CreateManualRedirectHandler)
             .AddHttpMessageHandler(() => new ProxiedTargetGuardHandler(followRedirects: true))
-            .RateLimited(gigaViewerImageLimiter, TimeSpan.FromSeconds(30));
-    var shinigamiApiUrl = Environment.GetEnvironmentVariable("MAKI_SOURCE_SHINIGAMI_APIURL")?.TrimEnd('/') ?? "https://api.shngm.io";
-    AddSourceHttp(ShinigamiSource.HttpClientName, $"{shinigamiApiUrl}/", "shinigami",
+            .RateLimited(gigaViewerImageLimiter, Sec(30));
+    }
+    SourceHttp(MangaDeniziSource.ImageHttpClientName, null, "mangadenizi", publicGuard: true);
+    SourceHttp(ShinigamiSource.HttpClientName, $"{Env("MAKI_SOURCE_SHINIGAMI_APIURL", "https://api.shngm.io").TrimEnd('/')}/", "shinigami",
         configure: c => c.DefaultRequestHeaders.Accept.ParseAdd("application/json"));
-    AddSourceHttp(TopManhuaSource.HttpClientName, "https://www.topmanhua.fan/", "topmanhua", referrer: "https://www.topmanhua.fan/");
-    AddSourceHttp(WebtoonsSource.HttpClientName, "https://www.webtoons.com/", "webtoons", rps: 2, burst: 4, referrer: "https://www.webtoons.com/",
-        configure: c => c.DefaultRequestHeaders.TryAddWithoutValidation("Cookie", "needGDPR=false; needCCPA=false; needCOPPA=false; ageGatePass=true"));
+    SourceHttp(TopManhuaSource.HttpClientName, "https://www.topmanhua.fan/", "topmanhua", referrer: "https://www.topmanhua.fan/");
+    SourceHttp(WebtoonsSource.HttpClientName, "https://www.webtoons.com/", "webtoons", rps: 2, burst: 4, referrer: "https://www.webtoons.com/",
+        configure: c => Header(c, "Cookie", "needGDPR=false; needCCPA=false; needCOPPA=false; ageGatePass=true"));
     var tcbBaseUrl = TCBScansSource.DefaultBaseUrl(Environment.GetEnvironmentVariable("MAKI_SOURCE_TCBSCANS_BASEURL")) + "/";
-    AddSourceHttp(TCBScansSource.HttpClientName, tcbBaseUrl, "tcbscans", referrer: tcbBaseUrl);
-    AddSourceHttp(AsuraSource.HttpClientName, "https://api.asurascans.com/", "asura", rps: 2, burst: 3, referrer: "https://asurascans.com/",
-        configure: c => c.DefaultRequestHeaders.TryAddWithoutValidation("Origin", "https://asurascans.com"));
-    AddSourceHttp(MangaTaroSource.HttpClientName, "https://mangataro.org/", "mangataro", rps: 2, burst: 3, referrer: "https://mangataro.org/",
-        configure: c => {
-            c.DefaultRequestHeaders.TryAddWithoutValidation("Origin", "https://mangataro.org");
-            c.DefaultRequestHeaders.TryAddWithoutValidation("X-Requested-With", "XMLHttpRequest");
-        });
-    AddSourceHttp(VoyceMeSource.HttpClientName, "https://hasura.voyce.me/v1/graphql", "voyceme", referrer: "https://www.voyce.me/",
-        configure: c => c.DefaultRequestHeaders.TryAddWithoutValidation("Origin", "https://www.voyce.me"));
-    AddSourceHttp(TapasSource.HttpClientName, "https://tapas.io/", "tapas", rps: 2, burst: 3, referrer: "https://tapas.io/",
-        publicGuard: true, sameSite: true,
-        configure: c => {
-            c.DefaultRequestHeaders.TryAddWithoutValidation("X-Requested-With", "XMLHttpRequest");
-            c.DefaultRequestHeaders.TryAddWithoutValidation("Cookie", "birthDate=1990-01-01; adjustedBirthDate=1990-01-01");
-        });
-    AddSourceHttp(SenMangaSource.HttpClientName, "https://raw.senmanga.com/", "senmanga", rps: 2, burst: 3, referrer: "https://raw.senmanga.com/");
-    AddSourceHttp(BaoziManhuaSource.HttpClientName, "https://cn.baozimh.com/", "baozimanhua", rps: 2, burst: 3, referrer: "https://cn.baozimh.com/");
-    AddSourceHttp(MangaLivreSource.HttpClientName, "https://mangalivre.to/", "mangalivre", rps: 2, burst: 3, referrer: "https://mangalivre.to/");
-    AddSourceHttp(NaverWebtoonSource.HttpClientName, "https://comic.naver.com/", "naverwebtoon", rps: 2, burst: 4);
-    AddSourceHttp(AtsumaruSource.HttpClientName, "https://atsu.moe/api/", "atsumaru", rps: 2, burst: 3, referrer: "https://atsu.moe/");
+    SourceHttp(TCBScansSource.HttpClientName, tcbBaseUrl, "tcbscans", referrer: tcbBaseUrl);
+    SourceHttp(AsuraSource.HttpClientName, "https://api.asurascans.com/", "asura", rps: 2, burst: 3, referrer: "https://asurascans.com/",
+        configure: c => Header(c, "Origin", "https://asurascans.com"));
+    SourceHttp(MangaTaroSource.HttpClientName, "https://mangataro.org/", "mangataro", rps: 2, burst: 3, referrer: "https://mangataro.org/",
+        configure: c => { Header(c, "Origin", "https://mangataro.org"); Header(c, "X-Requested-With", "XMLHttpRequest"); });
+    SourceHttp(VoyceMeSource.HttpClientName, "https://hasura.voyce.me/v1/graphql", "voyceme", referrer: "https://www.voyce.me/",
+        configure: c => Header(c, "Origin", "https://www.voyce.me"));
+    SourceHttp(TapasSource.HttpClientName, "https://tapas.io/", "tapas", rps: 2, burst: 3, referrer: "https://tapas.io/", publicGuard: true, sameSite: true,
+        configure: c => { Header(c, "X-Requested-With", "XMLHttpRequest"); Header(c, "Cookie", "birthDate=1990-01-01; adjustedBirthDate=1990-01-01"); });
+    SourceHttp(SenMangaSource.HttpClientName, "https://raw.senmanga.com/", "senmanga", rps: 2, burst: 3, referrer: "https://raw.senmanga.com/");
+    SourceHttp(BaoziManhuaSource.HttpClientName, "https://cn.baozimh.com/", "baozimanhua", rps: 2, burst: 3, referrer: "https://cn.baozimh.com/");
+    SourceHttp(MangaLivreSource.HttpClientName, "https://mangalivre.to/", "mangalivre", rps: 2, burst: 3, referrer: "https://mangalivre.to/");
+    SourceHttp(NaverWebtoonSource.HttpClientName, "https://comic.naver.com/", "naverwebtoon", rps: 2, burst: 4);
+    SourceHttp(AtsumaruSource.HttpClientName, "https://atsu.moe/api/", "atsumaru", rps: 2, burst: 3, referrer: "https://atsu.moe/");
     var mangaPlusToken = Guid.NewGuid().ToString();
-    AddSourceHttp(MangaPlusSource.HttpClientName, "https://jumpg-webapi.tokyo-cdn.com/api/", "mangaplus", rps: 2, burst: 3, timeoutSeconds: 60,
+    SourceHttp(MangaPlusSource.HttpClientName, "https://jumpg-webapi.tokyo-cdn.com/api/", "mangaplus", rps: 2, burst: 3, timeoutSeconds: 60,
         referrer: "https://mangaplus.shueisha.co.jp/",
-        configure: c => {
-            c.DefaultRequestHeaders.TryAddWithoutValidation("SESSION-TOKEN", mangaPlusToken);
-            c.DefaultRequestHeaders.TryAddWithoutValidation("Origin", "https://mangaplus.shueisha.co.jp");
-        });
-    var mangaLibApiUrl = (Environment.GetEnvironmentVariable("MAKI_SOURCE_MANGALIB_APIURL") ?? "https://api.cdnlibs.org").TrimEnd('/');
-    AddSourceHttp(MangaLibSource.HttpClientName, $"{mangaLibApiUrl}/", "mangalib", referrer: "https://mangalib.me/",
-        configure: c => {
-            c.DefaultRequestHeaders.TryAddWithoutValidation("Site-Id", "1");
-            c.DefaultRequestHeaders.Accept.ParseAdd("application/json");
-        });
-    var manhuaguiBaseUrl = (Environment.GetEnvironmentVariable("MAKI_SOURCE_MANHUAGUI_BASEURL")?.TrimEnd('/') ?? "https://www.manhuagui.com") + "/";
-    AddSourceHttp(ManhuaguiSource.HttpClientName, manhuaguiBaseUrl, "manhuagui", rps: 1, burst: 1, periodSeconds: 2, referrer: manhuaguiBaseUrl,
-        configure: c => {
-            c.DefaultRequestHeaders.AcceptLanguage.ParseAdd("zh-CN,zh;q=0.9");
-            c.DefaultRequestHeaders.TryAddWithoutValidation("Cookie", "isAdult=1");
-        });
-    // UseCookies=false so MangaTubeSession's manual __mtbpass Cookie header is not merged by CookieContainer.
-    var mangaTubeLimiter = RateLimitingHandler.TokenBucket(1, TimeSpan.FromSeconds(1), burst: 2);
-    s.AddHttpClient(MangaTubeSource.HttpClientName, c => {
-            c.BaseAddress = new Uri("https://manga-tube.me/");
-            c.DefaultRequestHeaders.UserAgent.ParseAdd(BrowserUa);
-        })
-        .ForSource(
-        "mangatube",
-        proxy => new SocketsHttpHandler { UseCookies = false, AutomaticDecompression = DecompressionMethods.All, Proxy = proxy is null ? null : new WebProxy(proxy), UseProxy = true})
-        .RateLimited(mangaTubeLimiter, TimeSpan.FromSeconds(30));
-    var challengeLimiters = new HostRateLimiters(() => RateLimitingHandler.TokenBucket(1, TimeSpan.FromSeconds(1), burst: 2));
+        configure: c => { Header(c, "SESSION-TOKEN", mangaPlusToken); Header(c, "Origin", "https://mangaplus.shueisha.co.jp"); });
+    SourceHttp(MangaLibSource.HttpClientName, $"{Env("MAKI_SOURCE_MANGALIB_APIURL", "https://api.cdnlibs.org").TrimEnd('/')}/", "mangalib",
+        referrer: "https://mangalib.me/", configure: c => { Header(c, "Site-Id", "1"); c.DefaultRequestHeaders.Accept.ParseAdd("application/json"); });
+    var manhuaguiBaseUrl = Env("MAKI_SOURCE_MANHUAGUI_BASEURL", "https://www.manhuagui.com").TrimEnd('/') + "/";
+    SourceHttp(ManhuaguiSource.HttpClientName, manhuaguiBaseUrl, "manhuagui", rps: 1, burst: 1, periodSeconds: 2, referrer: manhuaguiBaseUrl,
+        configure: c => { c.DefaultRequestHeaders.AcceptLanguage.ParseAdd("zh-CN,zh;q=0.9"); Header(c, "Cookie", "isAdult=1"); });
+    SourceHttp(CuuTruyenSource.HttpClientName, null, "cuutruyen", rps: 2, burst: 4, timeoutSeconds: 60, publicGuard: true);
+    SourceHttp(TaiyoSource.HttpClientName, null, "taiyo", publicGuard: true);
+
+    var mangaTubeLimiter = RateLimitingHandler.TokenBucket(1, Sec(1), burst: 2);
+    s.AddHttpClient(MangaTubeSource.HttpClientName, c => { c.BaseAddress = new Uri("https://manga-tube.me/"); c.DefaultRequestHeaders.UserAgent.ParseAdd(BrowserUa); })
+        .ForSource("mangatube", proxy => new SocketsHttpHandler { UseCookies = false, AutomaticDecompression = DecompressionMethods.All, Proxy = proxy is null ? null : new WebProxy(proxy), UseProxy = true })
+        .RateLimited(mangaTubeLimiter, Sec(30));
+    var challengeLimiters = new HostRateLimiters(() => RateLimitingHandler.TokenBucket(1, Sec(1), burst: 2));
     s.AddHttpClient(ChallengeAwareFetcher.HttpClientName, c => c.DefaultRequestHeaders.UserAgent.ParseAdd(BrowserUa))
-        .RoutesByProxy()
-        .RateLimited(() => new PerHostRateLimitingHandler(challengeLimiters), TimeSpan.FromSeconds(30), treat503AsRateLimit: false);
-    s.AddHttpClient(CustomSourceFetcher.HttpClientName, c => {
-            c.DefaultRequestHeaders.UserAgent.ParseAdd(BrowserUa);
-            c.Timeout = TimeSpan.FromSeconds(30);
-            c.MaxResponseContentBufferSize = CustomSourceFetcher.MaxDocumentBytes;
-        })
+        .RoutesByProxy().RateLimited(() => new PerHostRateLimitingHandler(challengeLimiters), Sec(30), treat503AsRateLimit: false);
+    s.AddHttpClient(CustomSourceFetcher.HttpClientName, c => { c.DefaultRequestHeaders.UserAgent.ParseAdd(BrowserUa); c.Timeout = Sec(30); c.MaxResponseContentBufferSize = CustomSourceFetcher.MaxDocumentBytes; })
         .RoutesByProxy(PublicAddressGuard.CreateManualRedirectHandler)
         .AddHttpMessageHandler(() => new ProxiedTargetGuardHandler(followRedirects: true))
         .AddHttpMessageHandler(() => new SameSiteRedirectHandler())
         .AddHttpMessageHandler(() => new RateLimitDetectingHandler(treat503AsRateLimit: false));
-    s.AddHttpClient(CustomSourceFetcher.RepositoryHttpClientName, c => {
-            c.DefaultRequestHeaders.UserAgent.ParseAdd(BrowserUa);
-            c.Timeout = TimeSpan.FromSeconds(30);
-            c.MaxResponseContentBufferSize = CustomSourceFetcher.MaxDocumentBytes;
-        })
+    s.AddHttpClient(CustomSourceFetcher.RepositoryHttpClientName, c => { c.DefaultRequestHeaders.UserAgent.ParseAdd(BrowserUa); c.Timeout = Sec(30); c.MaxResponseContentBufferSize = CustomSourceFetcher.MaxDocumentBytes; })
         .ConfigurePrimaryHttpMessageHandler(PublicAddressGuard.CreateManualRedirectHandler)
         .AddHttpMessageHandler(() => new ProxiedTargetGuardHandler(followRedirects: true));
-    s.AddHttpClient(CustomSource.PagesHttpClientName, c => {
-            c.DefaultRequestHeaders.UserAgent.ParseAdd(BrowserUa);
-            c.Timeout = TimeSpan.FromMinutes(2);
-            c.MaxResponseContentBufferSize = 64 * 1024 * 1024;
-        })
+    s.AddHttpClient(CustomSource.PagesHttpClientName, c => { c.DefaultRequestHeaders.UserAgent.ParseAdd(BrowserUa); c.Timeout = Min(2); c.MaxResponseContentBufferSize = 64 * 1024 * 1024; })
         .RoutesByProxy(PublicAddressGuard.CreateManualRedirectHandler)
         .AddHttpMessageHandler(() => new ProxiedTargetGuardHandler(followRedirects: true))
         .AddHttpMessageHandler(() => new TransientRetryHandler());
-    s.AddHttpClient(FlareSolverrClient.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(90));
-    AddSourceHttp(CuuTruyenSource.HttpClientName, null, "cuutruyen", rps: 2, burst: 4, timeoutSeconds: 60, publicGuard: true);
-    AddSourceHttp(TaiyoSource.HttpClientName, null, "taiyo", publicGuard: true);
-    s.AddSingleton<SettingsService>().AddSingleton<IAppSettings>(sp => sp.GetRequiredService<SettingsService>())
-        .AddScoped<IUserSettings, UserSettingsService>().AddSingleton<IUserSettingsStore, UserSettingsStoreService>()
-        // No UseRequestLocalization: keep ambient culture invariant for chapter/size/date parsing; locale is scoped state.
-        .AddSingleton<ServerCatalogs>().AddSingleton<IMessageFormatter>(_ => new MessageFormatter(useCache: true))
-        .AddSingleton<IUserLocaleResolver, UserLocaleResolver>()
-        .AddScoped<RequestLocaleContext>().AddScoped<IRequestLocale>(sp => sp.GetRequiredService<RequestLocaleContext>())
-        .AddSingleton<IMessageCatalog, MessageCatalog>().AddScoped<ILocalizer, Localizer>().AddScoped<InboxRenderer>()
-        .AddSingleton<KavitaUserResolver>()
-        .AddSingleton<SourceProxyResolver>().AddSingleton<ISourceProxyResolver>(sp => sp.GetRequiredService<SourceProxyResolver>())
-        .AddSingleton<FlareSolverrClient>()
-        .AddSingleton<ChallengeAwareFetcher>().AddSingleton<IHtmlFetcher>(sp => sp.GetRequiredService<ChallengeAwareFetcher>());
-    AddArtifactHttp(BrowserInstaller.HttpClientName);
-    s.AddSingleton<BrowserInstaller>()
-        .AddSingleton(
-        sp => new HeadlessBrowserLauncher(sp.GetRequiredService<BrowserInstaller>()) { ReleaseOthersIdleFor = BrowserIdleShutdownJob.Resolve(Environment.GetEnvironmentVariable(BrowserIdleShutdownJob.IdleMinutesVariable)) > 0 ? HeadlessBrowserLauncher.DefaultReleaseOthersIdleFor : null})
-        .AddSingleton<MangaFireBrowser>()
-        .AddSingleton(
-        sp => new TopManhuaImageBrowser(
-        sp.GetRequiredService<ChallengeAwareFetcher>(), sp.GetRequiredService<HeadlessBrowserLauncher>(),
-        sp.GetRequiredService<ILogger<TopManhuaImageBrowser>>(),
-        Path.Combine(sp.GetRequiredService<AppPaths>().DownloadCacheDir, "topmanhua")))
-        .AddSingleton<IIdleBrowser>(sp => sp.GetRequiredService<MangaFireBrowser>())
-        .AddSingleton<IIdleBrowser>(sp => sp.GetRequiredService<TopManhuaImageBrowser>());
-    foreach (var sourceType in new[] {
-        typeof(MangaDexSource), typeof(TCBScansSource), typeof(AsuraSource), typeof(WebtoonsSource), typeof(FlameComicsSource),
-        typeof(MangaPlusSource), typeof(MangaFireSource), typeof(MangaPillSource), typeof(WeebCentralSource),
-        typeof(MangaKatanaSource), typeof(MangakakalotSource), typeof(TopManhuaSource), typeof(AtsumaruSource),
-        typeof(SenMangaSource), typeof(BaoziManhuaSource), typeof(MangaLivreSource), typeof(ShonenJumpPlusSource),
-        typeof(ComicDaysSource), typeof(SundayWebrySource), typeof(MagcomiSource), typeof(TonarinoYjSource),
-        typeof(ComicZenonSource), typeof(KurageBunchSource), typeof(ToonilySource), typeof(MangaLibSource), typeof(DynastySource),
-        typeof(AnimeSamaSource), typeof(ManhwaWebSource), typeof(OlympusSource), typeof(ShinigamiSource),
-        typeof(Manhwa18NetSource), typeof(CuuTruyenSource), typeof(MangaWorldSource), typeof(NaverWebtoonSource),
-        typeof(ManhuaguiSource), typeof(MangaTubeSource), typeof(MangaDeniziSource), typeof(TaiyoSource),
-        typeof(ComicWalkerSource), typeof(RawkumaSource), typeof(TeamXSource), typeof(MangaTaroSource), typeof(VoyceMeSource),
-        typeof(TapasSource)})
-        s.AddSingleton(typeof(ISource), sourceType);
-    s.AddSingleton<SuwayomiSettings>().AddSingleton<SuwayomiTokenStore>().AddSingleton<SuwayomiClient>()
-        .AddSingleton<SuwayomiMangaIdCache>().AddSingleton(_ => new SuwayomiConnectionTester())
-        .AddSingleton<ISourceProvider, SuwayomiSourceProvider>()
-        .AddSingleton<CustomSourceFetcher>().AddSingleton<CustomSourceThrottle>().AddSingleton<CustomSourceStore>()
-        .AddSingleton<CustomSourceFactory>().AddSingleton<ISourceProvider, CustomSourceProvider>()
-        .AddScoped<CustomSourceService>().AddSingleton<CustomSourceProbe>().AddSingleton<SourceProxyTester>()
-        .AddSingleton<CustomRepositoryStore>().AddSingleton<CustomRepositoryClient>().AddScoped<CustomRepositoryService>();
-    AddSuwayomiClient(SuwayomiClient.HttpClientName, TimeSpan.FromSeconds(60), perRequest: true);
-    AddSuwayomiClient(SuwayomiClient.PagesHttpClientName, TimeSpan.FromMinutes(2), perRequest: false);
+    s.AddHttpClient(FlareSolverrClient.HttpClientName, c => c.Timeout = Sec(90));
+
     void AddSuwayomiClient(string name, TimeSpan timeout, bool perRequest) {
-        var limiter = new ConcurrencyLimiter(new ConcurrencyLimiterOptions { PermitLimit = 4, QueueLimit = int.MaxValue, QueueProcessingOrder = QueueProcessingOrder.OldestFirst });
-        var http = s.AddHttpClient(name, c => {
-                c.DefaultRequestHeaders.UserAgent.ParseAdd(MakiUa);
-                c.Timeout = perRequest ? Timeout.InfiniteTimeSpan : timeout;
-            })
+        var limiter = new ConcurrencyLimiter(new() { PermitLimit = 4, QueueLimit = int.MaxValue, QueueProcessingOrder = QueueProcessingOrder.OldestFirst });
+        var http = s.AddHttpClient(name, c => { c.DefaultRequestHeaders.UserAgent.ParseAdd(MakiUa); c.Timeout = perRequest ? Timeout.InfiniteTimeSpan : timeout; })
             .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
-        if (perRequest) http.AddHttpMessageHandler(() => new RequestTimeoutHandler(TimeSpan.FromMinutes(10)));
+        if (perRequest) http.AddHttpMessageHandler(() => new RequestTimeoutHandler(Min(10)));
         http.AddHttpMessageHandler(sp => new SuwayomiOriginHandler(sp.GetRequiredService<SuwayomiSettings>()))
             .AddHttpMessageHandler(sp => new SuwayomiAuthHandler(sp.GetRequiredService<SuwayomiTokenStore>()))
             .AddHttpMessageHandler(() => new TransientRetryHandler())
@@ -392,173 +272,195 @@ try {
             .AddHttpMessageHandler(() => new RateLimitingHandler(limiter));
         if (perRequest) http.AddHttpMessageHandler(() => new RequestTimeoutHandler(timeout));
     }
+    AddSuwayomiClient(SuwayomiClient.HttpClientName, Sec(60), true);
+    AddSuwayomiClient(SuwayomiClient.PagesHttpClientName, Min(2), false);
 
-    s.AddSingleton<SourceRegistry>().AddSingleton<SourceAvailability>().AddSingleton<PageDownloader>().AddSingleton<EventBroadcaster>();
-    s.AddHttpClient(DiscordNotificationProvider.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(15))
-        .AddHttpMessageHandler(() => new TransientRetryHandler());
-    s.AddSingleton<INotificationCoverStore>(sp => sp.GetRequiredService<CoverService>());
-    foreach (var providerType in new[] {
-        typeof(DiscordNotificationProvider), typeof(WebhookNotificationProvider), typeof(TelegramNotificationProvider),
-        typeof(NotifiarrNotificationProvider), typeof(NtfyNotificationProvider), typeof(GotifyNotificationProvider),
-        typeof(PushoverNotificationProvider), typeof(AppriseNotificationProvider), typeof(SlackWebhookNotificationProvider)})
-        s.AddSingleton(typeof(INotificationProvider), providerType);
-    s.AddSingleton<NotificationService>().AddSingleton<InboxAudienceResolver>().AddSingleton<InboxService>()
-        .AddSingleton<WebPushKeys>();
-    AddHostedSingleton<WebPushSender>();
-    s.AddHttpClient(WebPushSender.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(30))
-        .ConfigurePrimaryHttpMessageHandler(PublicAddressGuard.CreateManualRedirectHandler);
-    s.AddSingleton<AccountSecurityAlerts>().AddSingleton<FollowedCreatorReleaseService>()
-        .AddSingleton<RelatedWorkWatchService>().AddSingleton<ReadingStatusAutoService>();
+    s.AddHttpClient(DiscordNotificationProvider.HttpClientName, c => c.Timeout = Sec(15)).AddHttpMessageHandler(() => new TransientRetryHandler());
+    s.AddHttpClient(WebPushSender.HttpClientName, c => c.Timeout = Sec(30)).ConfigurePrimaryHttpMessageHandler(PublicAddressGuard.CreateManualRedirectHandler);
     s.AddHttpClient(UpdateCheckService.HttpClientName, c => {
         c.BaseAddress = new Uri("https://api.github.com/");
         c.DefaultRequestHeaders.UserAgent.ParseAdd(MakiRepoUa);
         c.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
-        c.Timeout = TimeSpan.FromSeconds(15);
+        c.Timeout = Sec(15);
     });
     s.AddHttpClient(UpdateCheckService.ReleasePageClientName, c => {
         c.BaseAddress = new Uri("https://github.com/");
         c.DefaultRequestHeaders.UserAgent.ParseAdd(MakiRepoUa);
-        c.Timeout = TimeSpan.FromSeconds(15);
+        c.Timeout = Sec(15);
     }).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
-    s.AddSingleton<UpdateCheckService>().AddSingleton<HostRestarter>();
-    if (DesktopParentWatcher.Applies) s.AddHostedService<DesktopParentWatcher>();
-    s.AddSingleton<HealthState>().AddScoped<HealthCheckService>().AddScoped<HealthMonitor>().AddScoped<ConnectionTestStore>();
-    AddHostedSingleton<HealthSourceRecovery>();
-    s.AddScoped<HealthScanService>().AddScoped<HealthMatchService>().AddScoped<HealthOperationService>()
-        .AddScoped<ChapterFileDeletion>().AddScoped<RecycleBinService>().AddSingleton<RecycleBinMover>()
-        .AddScoped<ReadFileCleanupService>().AddHostedService<HealthWorker>()
-        .AddSingleton(TimeProvider.System)
-        .AddSingleton<SourceChapterListCache>().AddSingleton<SourceExternalIdCache>().AddSingleton<SourceMatchSearchCache>()
-        .AddSingleton<SourceOrderService>().AddSingleton<SourceScoutService>().AddSingleton<UpgradeScanTracker>()
-        .AddSingleton<ChapterSourceResolver>().AddSingleton<DownloadPauseService>()
-        .AddSingleton(
-        sp => new DownloadDiskHold(sp.GetRequiredService<IServiceScopeFactory>(), sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<ILogger<DownloadDiskHold>>()))
-        .AddSingleton<DownloadQueueEta>().AddSingleton<DownloadQueueService>()
-        .AddSingleton<IDownloadQueueLiveness, DownloadQueueLiveness>().AddSingleton<DownloadBatchNotifier>()
-        .AddSingleton<RemovedQueueRows>().AddSingleton<IDownloadCooldown>(sp => sp.GetRequiredService<DownloadQueueService>())
-        .AddSingleton<ChapterListingSchedule>().AddScoped<ChapterSyncService>().AddScoped<ReleaseOutlookService>()
-        .AddScoped<ChapterFoldPreviewService>().AddScoped<ChapterPageCountService>()
-        .AddScoped<IChapterPageHasher, ChapterPageHasher>().AddScoped<ChapterPageHashService>()
-        .AddScoped<ChapterFoldService>().AddSingleton<ChapterFoldChecks>().AddSingleton<PageCountFailures>()
-        .AddScoped<SourceMappingRemovalService>().AddScoped<SeriesArchiveService>().AddSingleton<RivalTitleProvider>()
-        .AddScoped<SourceMatchService>().AddSingleton<SourceMatchQueue>()
-        .AddSingleton<SourceComparePreviewService>().AddSingleton<SeriesPreviewService>()
-        .AddHostedService<SourceMatchWorkerHostedService>()
-        .AddScoped<ChapterDownloadProcessor>().AddScoped<LibraryImportService>().AddScoped<LibraryImportResolver>()
-        .AddScoped<ManualImportService>().AddScoped<DropFolderImportService>().AddSingleton<DropFolderState>()
-        .AddScoped<LibraryImportUndoService>().AddScoped<CbzLinkService>().AddScoped<ChapterFromFilesService>()
-        .AddScoped<FileRelinkPlanner>().AddSingleton<ChapterFileQualityService>().AddScoped<ChapterFileMeasureService>()
-        .AddScoped<PageConversionService>().AddScoped<PageConversionPlanService>().AddScoped<PageConversionPreviewService>()
-        .AddScoped<PageConversionUndoService>().AddSingleton<PageConversionEstimateService>();
-    AddHostedSingleton<PageConversionWorker>();
-    AddHostedSingleton<CreditScanWorker>();
-    AddHostedSingleton<WatermarkPages>();
-    AddHostedSingleton<WatermarkScanWorker>();
-    s.AddScoped<UpgradeEvaluationService>().AddScoped<UpgradeProfileSeeder>().AddScoped<SourceQualitySeeder>()
-        .AddSingleton<SourceProbeService>().AddScoped<UpgradeScanService>().AddScoped<UpgradeRevertService>()
-        .AddScoped<UpgradeTrashService>().AddScoped<TorrentUpgradeService>()
-        .AddSingleton<VolumeFirstSearches>().AddSingleton<VolumeFirstDeferrals>().AddScoped<VolumeFirstGate>()
-        .AddScoped<SeriesCreationService>().AddScoped<TagService>().AddScoped<AutoTagRuleService>()
-        .AddScoped<RootFolderRoutingService>().AddScoped<NamingService>().AddScoped<SeriesRenameService>()
-        .AddSingleton<SeriesBulkOperations>().AddScoped<RootFolderPathService>().AddHostedService<SeriesBulkWorker>()
-        .AddScoped(
-        sp => new SeriesMoveService(
-        sp.GetRequiredService<MakiDbContext>(), sp.GetRequiredService<ICurrentUser>(), sp.GetRequiredService<KavitaScanService>(),
-        sp.GetRequiredService<ILogger<SeriesMoveService>>(), sp.GetRequiredService<ReaderArchiveCache>()))
-        .AddScoped<TorrentImportService>().AddScoped<SeriesMetadataRefreshService>().AddScoped<SeriesMetadataChangeLog>()
-        .AddScoped<ImageCacheRebuildService>().AddSingleton<ImageCacheRebuildStatus>()
-        .AddScoped<ReleaseService>().AddSingleton<TorrentPollState>()
-        .AddSingleton<IStalledDownloadResearch, StalledDownloadResearch>().AddSingleton<ReleaseSearchCache>()
-        .AddScoped<StatsEventService>().AddScoped<StatsBackfillService>().AddScoped<SeriesIdentityService>()
-        .AddScoped<SeriesIdentityRepairService>().AddScoped<ImportPathRepairService>()
-        .AddScoped<ChapterFileDuplicateRepairService>().AddScoped<BaoziChapterRenumberRepairService>()
-        .AddScoped<ActivityStatsService>().AddScoped<UserViewResolver>().AddScoped<LibraryCompositionService>()
-        .AddScoped<StatsInsightsService>().AddScoped<StatsStandingService>().AddScoped<ReadingSessionService>()
-        .AddScoped<ReadingSessionBackfillService>().AddScoped<SeriesCompletionBackfillService>()
-        .AddMemoryCache().AddSingleton<IUserSnapshotCache, UserSnapshotCache>()
-        .AddScoped<UserMetricsService>().AddScoped<AchievementService>();
-    AddHostedSingleton<AchievementEvaluationQueue>();
-    s.AddSingleton<ReadingProgressGate>().AddScoped<ReadingProgressService>().AddSingleton<ReaderArchiveCache>().AddSingleton<ReaderPageSizes>()
-        .AddSingleton<KavitaProgressPusher>().AddSingleton<ExternalReadSyncService>()
-        .AddSingleton<VolumeBoundaryService>().AddSingleton<KavitaReadImportService>().AddSingleton<KavitaLiveCoverage>();
-    AddHostedSingleton<KavitaLiveReadSync>();
-    s.AddSingleton<ReadingAwareQueueBump>().AddScoped<ReaderService>().AddScoped<ReaderThumbnailCache>()
-        .AddSingleton<ReaderRecapCache>().AddSingleton<ReaderCreditsCache>().AddSingleton<CreditStore>()
-        .AddSingleton<CreditStrips>().AddSingleton<CreditBank>().AddSingleton<CreditNoticeStore>()
-        .AddScoped<CreditGroupsService>()
-        .AddSingleton(sp => new PageTextReader(sp.GetRequiredService<ILogger<PageTextReader>>()))
-        .AddSingleton<IPageTextReader>(sp => sp.GetRequiredService<PageTextReader>())
-        .AddScoped<ContinueReadingService>().AddScoped<ReadingTrailService>().AddScoped<ReadingStatusService>()
-        .AddScoped<ReadingProfileService>()
-        .AddScoped<EnhanceAvailability>().AddSingleton<UpscaleModelCatalog>()
-        .AddSingleton(sp => ActivatorUtilities.CreateInstance<UpscaleModelStore>(sp, Path.Combine(AppContext.BaseDirectory, UpscaleModelStore.BundledFolder)))
-        .AddSingleton<OpenVinoRuntime>().AddSingleton<GpuRuntime>()
-        .AddSingleton<UpscaleProbe>().AddSingleton<IUpscaleProbe>(sp => sp.GetRequiredService<UpscaleProbe>())
-        .AddSingleton<UpscaleEngineState>().AddSingleton<UpscaleCalibration>().AddSingleton<UpscaleGpu>()
-        .AddSingleton<UpscaleEngines>().AddSingleton<OnnxPageUpscaler>().AddSingleton<UpscaleSetup>()
-        .AddSingleton<IPageUpscaler>(sp => sp.GetRequiredService<OnnxPageUpscaler>())
-        .AddSingleton<UpscaleCache>().AddSingleton<UpscaleQueue>();
-    AddHostedSingleton<UpscaleWorker>();
-    AddHostedSingleton<UpscalePrepareService>();
-    s.AddScoped<ReadingTimeEstimateService>().AddScoped<SeriesReadingStatsService>()
-        .AddScoped<OpdsCatalogService>().AddScoped<OpdsAccessService>()
-        .AddScoped<KomgaAuthenticator>().AddScoped<KomgaAuthFilter>().AddScoped<KomgaCatalogService>();
-    AddHostedSingleton<OpdsProgressWriter>();
-    s.AddScoped<KoreaderDocumentIndexer>().AddScoped<KoreaderSyncService>();
-    AddHostedSingleton<KoreaderPushWriter>();
-    foreach (var indexerClient in new[] { ProwlarrClient.HttpClientName, JackettClient.HttpClientName })
-        s.AddHttpClient(indexerClient, c => c.Timeout = TimeSpan.FromSeconds(100))
-            .AddHttpMessageHandler(() => new TransientRetryHandler());
+    foreach (var ic in new[] { ProwlarrClient.HttpClientName, JackettClient.HttpClientName })
+        s.AddHttpClient(ic, c => c.Timeout = Sec(100)).AddHttpMessageHandler(() => new TransientRetryHandler());
     s.AddHttpClient(ReleaseIndexerBase.DownloadHttpClientName)
         .ConfigurePrimaryHttpMessageHandler(ReleaseIndexerBase.CreateDownloadLinkHandler)
         .AddHttpMessageHandler(() => new TransientRetryHandler());
-    s.AddSingleton<IReleaseIndexer, ProwlarrClient>().AddSingleton<IReleaseIndexer, JackettClient>()
-        .AddSingleton<IndexerRegistry>()
-        .AddSingleton<ITorrentClient, QBittorrentClient>().AddSingleton<ITorrentClient, TransmissionClient>()
-        .AddSingleton<ITorrentClient, DelugeClient>().AddSingleton<TorrentClientRegistry>()
-        .AddHostedService<DownloadWorkerHostedService>();
-    s.AddHttpClient(KavitaClient.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(30))
+    s.AddHttpClient(KavitaClient.HttpClientName, c => c.Timeout = Sec(30)).AddHttpMessageHandler(() => new TransientRetryHandler());
+    s.AddHttpClient(AniListTracker.HttpClientName, c => { c.DefaultRequestHeaders.UserAgent.ParseAdd(MakiUa); c.Timeout = Sec(30); })
         .AddHttpMessageHandler(() => new TransientRetryHandler());
-    s.AddSingleton<KavitaClient>();
-    AddHostedSingleton<KavitaScanService>();
-    s.AddHttpClient(AniListTracker.HttpClientName, c => {
-            c.DefaultRequestHeaders.UserAgent.ParseAdd(MakiUa);
-            c.Timeout = TimeSpan.FromSeconds(30);
+
+    Singletons(
+        typeof(MalReviewClient), typeof(AniListReviewClient), typeof(KitsuReactionClient), typeof(SeriesReviewService),
+        typeof(MangaBakaDumpStatus), typeof(MangaBakaDumpService), typeof(MangaBakaDumpRetry), typeof(MangaBakaLocalStore),
+        typeof(CatalogueIndexCache), typeof(CoverService), typeof(CoverFetcher), typeof(SignInMosaicService), typeof(CoverAccentCache),
+        typeof(BehavioralTasteService), typeof(RecoGraphCache), typeof(CoReadCache), typeof(EaseCache), typeof(PageShareCache),
+        typeof(ReaderCohortCache), typeof(SeedWeightService), typeof(RecommendationService), typeof(RecentActivityRailService),
+        typeof(SideInterestRailService), typeof(DiscoverWeeklyService), typeof(ReaderCohortService), typeof(ReaderCohortRailService),
+        typeof(TasteProfileService), typeof(TasteInsightsService), typeof(TasteAvoidanceService), typeof(ReadingBehaviourService),
+        typeof(SimilarSeriesService), typeof(RabbitHoleService), typeof(DiscoverService), typeof(SemanticSearchState),
+        typeof(ShortlistMergeService), typeof(EmbeddingModelStore), typeof(TextEmbedder), typeof(EmbeddingStore),
+        typeof(EmbeddingIndexStatus), typeof(SeriesEmbeddingIndexer), typeof(SemanticRecommender), typeof(VectorIndexCache),
+        typeof(MemoryDiagnostics), typeof(AppIdleActivity), typeof(BackgroundWorkProbe), typeof(CoreIdleCleanup),
+        typeof(ProcessCpuSampler), typeof(ArtifactBuildGate), typeof(SemanticSearcher), typeof(EmbeddingModelSwitcher),
+        typeof(SettingsService), typeof(ServerCatalogs), typeof(KavitaUserResolver), typeof(SourceProxyResolver),
+        typeof(FlareSolverrClient), typeof(ChallengeAwareFetcher), typeof(BrowserInstaller), typeof(MangaFireBrowser),
+        typeof(SuwayomiSettings), typeof(SuwayomiTokenStore), typeof(SuwayomiClient), typeof(SuwayomiMangaIdCache),
+        typeof(CustomSourceFetcher), typeof(CustomSourceThrottle), typeof(CustomSourceStore), typeof(CustomSourceFactory),
+        typeof(CustomSourceProbe), typeof(SourceProxyTester), typeof(CustomRepositoryStore), typeof(CustomRepositoryClient),
+        typeof(SourceRegistry), typeof(SourceAvailability), typeof(PageDownloader), typeof(EventBroadcaster),
+        typeof(NotificationService), typeof(InboxAudienceResolver), typeof(InboxService), typeof(WebPushKeys),
+        typeof(AccountSecurityAlerts), typeof(FollowedCreatorReleaseService), typeof(RelatedWorkWatchService),
+        typeof(ReadingStatusAutoService), typeof(UpdateCheckService), typeof(HostRestarter), typeof(HealthState),
+        typeof(RecycleBinMover), typeof(SourceChapterListCache), typeof(SourceExternalIdCache), typeof(SourceMatchSearchCache),
+        typeof(SourceOrderService), typeof(SourceScoutService), typeof(UpgradeScanTracker), typeof(ChapterSourceResolver),
+        typeof(DownloadPauseService), typeof(DownloadQueueEta), typeof(DownloadQueueService), typeof(DownloadBatchNotifier),
+        typeof(RemovedQueueRows), typeof(ChapterListingSchedule), typeof(ChapterFoldChecks), typeof(PageCountFailures),
+        typeof(RivalTitleProvider), typeof(SourceMatchQueue), typeof(SourceComparePreviewService), typeof(SeriesPreviewService),
+        typeof(DropFolderState), typeof(ChapterFileQualityService), typeof(PageConversionEstimateService), typeof(SourceProbeService),
+        typeof(VolumeFirstSearches), typeof(VolumeFirstDeferrals), typeof(SeriesBulkOperations), typeof(ImageCacheRebuildStatus),
+        typeof(TorrentPollState), typeof(ReleaseSearchCache), typeof(ReadingProgressGate), typeof(ReaderArchiveCache),
+        typeof(ReaderPageSizes), typeof(KavitaProgressPusher), typeof(ExternalReadSyncService), typeof(VolumeBoundaryService),
+        typeof(KavitaReadImportService), typeof(KavitaLiveCoverage), typeof(ReadingAwareQueueBump),
+        typeof(ReaderRecapCache), typeof(ReaderCreditsCache), typeof(CreditStore), typeof(CreditStrips), typeof(CreditBank),
+        typeof(CreditNoticeStore), typeof(UpscaleModelCatalog), typeof(OpenVinoRuntime), typeof(GpuRuntime), typeof(UpscaleProbe),
+        typeof(UpscaleEngineState), typeof(UpscaleCalibration), typeof(UpscaleGpu), typeof(UpscaleEngines),
+        typeof(OnnxPageUpscaler), typeof(UpscaleSetup), typeof(UpscaleCache), typeof(UpscaleQueue), typeof(IndexerRegistry),
+        typeof(TorrentClientRegistry), typeof(KavitaClient), typeof(AniListTracker), typeof(MalTracker), typeof(MangaBakaTracker),
+        typeof(KitsuTracker), typeof(MangaUpdatesTracker), typeof(ScrobbleService), typeof(ImportListService),
+        typeof(AnimeSignalSources), typeof(AnimeSignalSyncService), typeof(AnimeResumePendingService),
+        typeof(PendingReadImportService), typeof(StartupSequence));
+
+    Scoped(
+        typeof(BackupService), typeof(RecommendationFeedbackService), typeof(HiddenContentService), typeof(ShortlistService),
+        typeof(CustomRailService), typeof(HealthRunningWork), typeof(RequestLocaleContext), typeof(InboxRenderer),
+        typeof(CustomSourceService), typeof(CustomRepositoryService), typeof(HealthCheckService), typeof(HealthMonitor),
+        typeof(ConnectionTestStore), typeof(HealthScanService), typeof(HealthMatchService), typeof(HealthOperationService),
+        typeof(ChapterFileDeletion), typeof(RecycleBinService), typeof(ReadFileCleanupService), typeof(ChapterSyncService),
+        typeof(ReleaseOutlookService), typeof(ChapterFoldPreviewService), typeof(ChapterPageCountService), typeof(ChapterPageHashService),
+        typeof(ChapterFoldService), typeof(SourceMappingRemovalService), typeof(SeriesArchiveService), typeof(SourceMatchService),
+        typeof(ChapterDownloadProcessor), typeof(LibraryImportService), typeof(LibraryImportResolver), typeof(ManualImportService),
+        typeof(DropFolderImportService), typeof(LibraryImportUndoService), typeof(CbzLinkService), typeof(ChapterFromFilesService),
+        typeof(FileRelinkPlanner), typeof(ChapterFileMeasureService), typeof(PageConversionService), typeof(PageConversionPlanService),
+        typeof(PageConversionPreviewService), typeof(PageConversionUndoService), typeof(UpgradeEvaluationService),
+        typeof(UpgradeProfileSeeder), typeof(SourceQualitySeeder), typeof(UpgradeScanService), typeof(UpgradeRevertService),
+        typeof(UpgradeTrashService), typeof(TorrentUpgradeService), typeof(VolumeFirstGate), typeof(SeriesCreationService),
+        typeof(TagService), typeof(AutoTagRuleService), typeof(RootFolderRoutingService), typeof(NamingService),
+        typeof(SeriesRenameService), typeof(RootFolderPathService), typeof(TorrentImportService), typeof(SeriesMetadataRefreshService),
+        typeof(SeriesMetadataChangeLog), typeof(ImageCacheRebuildService), typeof(ReleaseService), typeof(StatsEventService),
+        typeof(StatsBackfillService), typeof(SeriesIdentityService), typeof(SeriesIdentityRepairService),
+        typeof(ImportPathRepairService), typeof(ChapterFileDuplicateRepairService), typeof(BaoziChapterRenumberRepairService),
+        typeof(ActivityStatsService), typeof(UserViewResolver), typeof(LibraryCompositionService), typeof(StatsInsightsService),
+        typeof(StatsStandingService), typeof(ReadingSessionService), typeof(ReadingSessionBackfillService),
+        typeof(SeriesCompletionBackfillService), typeof(UserMetricsService), typeof(AchievementService), typeof(ReadingProgressService),
+        typeof(ReaderService), typeof(ReaderThumbnailCache), typeof(CreditGroupsService), typeof(ContinueReadingService), typeof(ReadingTrailService),
+        typeof(ReadingStatusService), typeof(ReadingProfileService), typeof(EnhanceAvailability), typeof(ReadingTimeEstimateService),
+        typeof(SeriesReadingStatsService), typeof(OpdsCatalogService), typeof(OpdsAccessService), typeof(KomgaAuthenticator),
+        typeof(KomgaAuthFilter), typeof(KomgaCatalogService), typeof(KoreaderDocumentIndexer), typeof(KoreaderSyncService),
+        typeof(SeriesRequestSubmitter), typeof(AnimeResumeService), typeof(MihonImportService));
+
+    s.AddMemoryCache().AddSingleton(TimeProvider.System)
+        .AddSingleton<IAppSettings>(sp => sp.GetRequiredService<SettingsService>())
+        .AddScoped<IUserSettings, UserSettingsService>().AddSingleton<IUserSettingsStore, UserSettingsStoreService>()
+        .AddSingleton<IMessageFormatter>(_ => new MessageFormatter(useCache: true))
+        .AddSingleton<IUserLocaleResolver, UserLocaleResolver>()
+        .AddScoped<IRequestLocale>(sp => sp.GetRequiredService<RequestLocaleContext>())
+        .AddSingleton<IMessageCatalog, MessageCatalog>().AddScoped<ILocalizer, Localizer>()
+        .AddSingleton<ISourceProxyResolver>(sp => sp.GetRequiredService<SourceProxyResolver>())
+        .AddSingleton<IHtmlFetcher>(sp => sp.GetRequiredService<ChallengeAwareFetcher>())
+        .AddSingleton(sp => new HeadlessBrowserLauncher(sp.GetRequiredService<BrowserInstaller>()) {
+            ReleaseOthersIdleFor = BrowserIdleShutdownJob.Resolve(Environment.GetEnvironmentVariable(BrowserIdleShutdownJob.IdleMinutesVariable)) > 0
+                ? HeadlessBrowserLauncher.DefaultReleaseOthersIdleFor : null
         })
-        .AddHttpMessageHandler(() => new TransientRetryHandler());
-    s.AddSingleton(
-        new ScrobbleTrackerOptions(
-        AniListApiUrl: Environment.GetEnvironmentVariable("MAKI_SCROBBLE_ANILIST_API") ?? "https://graphql.anilist.co",
-        AniListOAuthUrl: Environment.GetEnvironmentVariable("MAKI_SCROBBLE_ANILIST_OAUTH") ?? "https://anilist.co/api/v2/oauth",
-        MalApiUrl: Environment.GetEnvironmentVariable("MAKI_SCROBBLE_MAL_API") ?? "https://api.myanimelist.net/v2",
-        MalOAuthUrl: Environment.GetEnvironmentVariable("MAKI_SCROBBLE_MAL_OAUTH") ?? "https://myanimelist.net/v1/oauth2",
-        MangaBakaApiUrl: Environment.GetEnvironmentVariable("MAKI_SCROBBLE_MANGABAKA_API") ?? "https://api.mangabaka.org",
-        KitsuApiUrl: Environment.GetEnvironmentVariable("MAKI_SCROBBLE_KITSU_API") ?? "https://kitsu.app/api/edge",
-        KitsuOAuthUrl: Environment.GetEnvironmentVariable("MAKI_SCROBBLE_KITSU_OAUTH") ?? "https://kitsu.app/api/oauth",
-        MangaUpdatesApiUrl: Environment.GetEnvironmentVariable("MAKI_SCROBBLE_MANGAUPDATES_API") ?? "https://api.mangaupdates.com/v1"));
-    s.AddSingleton<IScrobbleTokenStore, ScrobbleTokenStore>().AddSingleton<AniListTracker>().AddSingleton<MalTracker>().AddSingleton<MangaBakaTracker>()
-        .AddSingleton<KitsuTracker>().AddSingleton<MangaUpdatesTracker>().AddSingleton<ScrobbleService>()
-        .AddSingleton<IScrobbleTracker>(sp => sp.GetRequiredService<AniListTracker>())
-        .AddSingleton<IScrobbleTracker>(sp => sp.GetRequiredService<MalTracker>())
-        .AddSingleton<IScrobbleTracker>(sp => sp.GetRequiredService<MangaBakaTracker>())
-        .AddSingleton<IScrobbleTracker>(sp => sp.GetRequiredService<KitsuTracker>())
-        .AddSingleton<IScrobbleTracker>(sp => sp.GetRequiredService<MangaUpdatesTracker>())
-        .AddSingleton<ImportListService>().AddScoped<SeriesRequestSubmitter>()
-        .AddSingleton<AnimeSignalSources>().AddSingleton<AnimeSignalSyncService>()
-        .AddScoped<AnimeResumeService>().AddSingleton<AnimeResumePendingService>()
-        .AddSingleton<PendingReadImportService>().AddScoped<MihonImportService>();
+        .AddSingleton(sp => new TopManhuaImageBrowser(sp.GetRequiredService<ChallengeAwareFetcher>(),
+            sp.GetRequiredService<HeadlessBrowserLauncher>(), sp.GetRequiredService<ILogger<TopManhuaImageBrowser>>(),
+            Path.Combine(sp.GetRequiredService<AppPaths>().DownloadCacheDir, "topmanhua")))
+        .AddSingleton<IIdleBrowser>(sp => sp.GetRequiredService<MangaFireBrowser>())
+        .AddSingleton<IIdleBrowser>(sp => sp.GetRequiredService<TopManhuaImageBrowser>())
+        .AddSingleton(_ => new SuwayomiConnectionTester())
+        .AddSingleton<ISourceProvider, SuwayomiSourceProvider>().AddSingleton<ISourceProvider, CustomSourceProvider>()
+        .AddSingleton<INotificationCoverStore>(sp => sp.GetRequiredService<CoverService>())
+        .AddSingleton(sp => new DownloadDiskHold(sp.GetRequiredService<IServiceScopeFactory>(), sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<ILogger<DownloadDiskHold>>()))
+        .AddSingleton<IDownloadQueueLiveness, DownloadQueueLiveness>()
+        .AddSingleton<IDownloadCooldown>(sp => sp.GetRequiredService<DownloadQueueService>())
+        .AddScoped<IChapterPageHasher, ChapterPageHasher>()
+        .AddScoped(sp => new SeriesMoveService(sp.GetRequiredService<MakiDbContext>(), sp.GetRequiredService<ICurrentUser>(),
+            sp.GetRequiredService<KavitaScanService>(), sp.GetRequiredService<ILogger<SeriesMoveService>>(), sp.GetRequiredService<ReaderArchiveCache>()))
+        .AddSingleton<IStalledDownloadResearch, StalledDownloadResearch>()
+        .AddSingleton<IUserSnapshotCache, UserSnapshotCache>()
+        .AddSingleton(sp => new PageTextReader(sp.GetRequiredService<ILogger<PageTextReader>>()))
+        .AddSingleton<IPageTextReader>(sp => sp.GetRequiredService<PageTextReader>())
+        .AddSingleton(sp => ActivatorUtilities.CreateInstance<UpscaleModelStore>(sp, Path.Combine(AppContext.BaseDirectory, UpscaleModelStore.BundledFolder)))
+        .AddSingleton<IUpscaleProbe>(sp => sp.GetRequiredService<UpscaleProbe>())
+        .AddSingleton<IPageUpscaler>(sp => sp.GetRequiredService<OnnxPageUpscaler>())
+        .AddSingleton<IReleaseIndexer, ProwlarrClient>().AddSingleton<IReleaseIndexer, JackettClient>()
+        .AddSingleton<ITorrentClient, QBittorrentClient>().AddSingleton<ITorrentClient, TransmissionClient>().AddSingleton<ITorrentClient, DelugeClient>()
+        .AddSingleton<IScrobbleTokenStore, ScrobbleTokenStore>()
+        .AddSingleton(new ScrobbleTrackerOptions(
+            Env("MAKI_SCROBBLE_ANILIST_API", "https://graphql.anilist.co"),
+            Env("MAKI_SCROBBLE_ANILIST_OAUTH", "https://anilist.co/api/v2/oauth"),
+            Env("MAKI_SCROBBLE_MAL_API", "https://api.myanimelist.net/v2"),
+            Env("MAKI_SCROBBLE_MAL_OAUTH", "https://myanimelist.net/v1/oauth2"),
+            Env("MAKI_SCROBBLE_MANGABAKA_API", "https://api.mangabaka.org"),
+            Env("MAKI_SCROBBLE_KITSU_API", "https://kitsu.app/api/edge"),
+            Env("MAKI_SCROBBLE_KITSU_OAUTH", "https://kitsu.app/api/oauth"),
+            Env("MAKI_SCROBBLE_MANGAUPDATES_API", "https://api.mangaupdates.com/v1")));
+
+    foreach (var t in new[] { typeof(AniListTracker), typeof(MalTracker), typeof(MangaBakaTracker), typeof(KitsuTracker), typeof(MangaUpdatesTracker) })
+        s.AddSingleton(typeof(IScrobbleTracker), sp => sp.GetRequiredService(t));
+    foreach (var t in new[] {
+        typeof(MangaDexSource), typeof(TCBScansSource), typeof(AsuraSource), typeof(WebtoonsSource), typeof(FlameComicsSource),
+        typeof(MangaPlusSource), typeof(MangaFireSource), typeof(MangaPillSource), typeof(WeebCentralSource), typeof(MangaKatanaSource),
+        typeof(MangakakalotSource), typeof(TopManhuaSource), typeof(AtsumaruSource), typeof(SenMangaSource), typeof(BaoziManhuaSource),
+        typeof(MangaLivreSource), typeof(ShonenJumpPlusSource), typeof(ComicDaysSource), typeof(SundayWebrySource), typeof(MagcomiSource),
+        typeof(TonarinoYjSource), typeof(ComicZenonSource), typeof(KurageBunchSource), typeof(ToonilySource), typeof(MangaLibSource),
+        typeof(DynastySource), typeof(AnimeSamaSource), typeof(ManhwaWebSource), typeof(OlympusSource), typeof(ShinigamiSource),
+        typeof(Manhwa18NetSource), typeof(CuuTruyenSource), typeof(MangaWorldSource), typeof(NaverWebtoonSource), typeof(ManhuaguiSource),
+        typeof(MangaTubeSource), typeof(MangaDeniziSource), typeof(TaiyoSource), typeof(ComicWalkerSource), typeof(RawkumaSource),
+        typeof(TeamXSource), typeof(MangaTaroSource), typeof(VoyceMeSource), typeof(TapasSource)
+    }) s.AddSingleton(typeof(ISource), t);
+    foreach (var t in new[] {
+        typeof(DiscordNotificationProvider), typeof(WebhookNotificationProvider), typeof(TelegramNotificationProvider),
+        typeof(NotifiarrNotificationProvider), typeof(NtfyNotificationProvider), typeof(GotifyNotificationProvider),
+        typeof(PushoverNotificationProvider), typeof(AppriseNotificationProvider), typeof(SlackWebhookNotificationProvider)
+    }) s.AddSingleton(typeof(INotificationProvider), t);
+
+    s.AddHostedService<RecommendationFeedbackPruneService>().AddHostedService<StartupIdleTrimService>()
+        .AddHostedService<HealthWorker>().AddHostedService<SourceMatchWorkerHostedService>().AddHostedService<SeriesBulkWorker>()
+        .AddHostedService<DownloadWorkerHostedService>();
+    if (DesktopParentWatcher.Applies) s.AddHostedService<DesktopParentWatcher>();
+    HostedSingleton<WebPushSender>();
+    HostedSingleton<HealthSourceRecovery>();
+    HostedSingleton<PageConversionWorker>();
+    HostedSingleton<CreditScanWorker>();
+    HostedSingleton<WatermarkPages>();
+    HostedSingleton<WatermarkScanWorker>();
+    HostedSingleton<AchievementEvaluationQueue>();
+    HostedSingleton<KavitaLiveReadSync>();
+    HostedSingleton<UpscaleWorker>();
+    HostedSingleton<UpscalePrepareService>();
+    HostedSingleton<OpdsProgressWriter>();
+    HostedSingleton<KoreaderPushWriter>();
+    HostedSingleton<KavitaScanService>();
+
     var oidcOptions = new OidcRuntimeOptions();
     oidcOptions.Load(paths.DatabasePath);
     s.AddMakiAuth(paths, oidcOptions);
     s.AddControllers(o => {
-            o.Filters.Add<AntiforgeryCookieFilter>();
-            if (o.OutputFormatters.OfType<HttpNoContentOutputFormatter>().FirstOrDefault() is { } f)
-                f.TreatNullValueAsNoContent = false;
-        })
-        .AddJsonOptions(o => Maki.Api.Json.MakiJson.ApplyConverters(o.JsonSerializerOptions));
+        o.Filters.Add<AntiforgeryCookieFilter>();
+        if (o.OutputFormatters.OfType<HttpNoContentOutputFormatter>().FirstOrDefault() is { } f) f.TreatNullValueAsNoContent = false;
+    }).AddJsonOptions(o => Maki.Api.Json.MakiJson.ApplyConverters(o.JsonSerializerOptions));
     s.AddSignalR().AddJsonProtocol(o => Maki.Api.Json.MakiJson.ApplyConverters(o.PayloadSerializerOptions));
     s.AddExceptionHandler<UnhandledExceptionHandler>().AddHttpContextAccessor();
     if (builder.Environment.IsDevelopment()) s.AddEndpointsApiExplorer().AddSwaggerGen();
+
     s.AddQuartz(q => {
         q.UseDefaultThreadPool(tp => tp.MaxConcurrency = 20);
         q.AddJobListener<HealthJobListener>();
@@ -570,78 +472,67 @@ try {
             }));
         void Keyed<TJob>(JobKey key, string triggerId, TimeSpan delay, TimeSpan interval,
             bool fireNow = false, bool nextRemaining = false, bool durable = false, Action<IJobConfigurator>? cfg = null) where TJob : IJob {
-            q.AddJob<TJob>(j => {
-                j.WithIdentity(key);
-                if (durable) j.StoreDurably();
-                cfg?.Invoke(j);
-            });
+            q.AddJob<TJob>(j => { j.WithIdentity(key); if (durable) j.StoreDurably(); cfg?.Invoke(j); });
             q.AddTrigger(t => t.ForJob(key).WithIdentity(triggerId).StartAt(DateTimeOffset.UtcNow + delay).WithSimpleSchedule(sc => {
                 sc.WithInterval(interval).RepeatForever();
                 if (fireNow) sc.WithMisfireHandlingInstructionFireNow();
                 else if (nextRemaining) sc.WithMisfireHandlingInstructionNextWithRemainingCount();
             }));
         }
-        Simple<RefreshMonitoredSeriesJob>("refresh-monitored", TimeSpan.FromMinutes(20), RefreshMonitoredSeriesJob.Tick);
-        Simple<MetadataRefreshJob>("metadata-refresh", TimeSpan.FromMinutes(15), TimeSpan.FromHours(24), fireNow: true);
-        Simple<HousekeepingJob>("housekeeping", TimeSpan.FromHours(1), TimeSpan.FromHours(24), fireNow: true);
-        Simple<ReadFileCleanupJob>("read-file-cleanup", TimeSpan.FromMinutes(30), TimeSpan.FromHours(6), fireNow: true);
-        Simple<CustomSourceHealthJob>("custom-source-health", TimeSpan.FromMinutes(10), TimeSpan.FromHours(1));
-        Simple<CustomSourceRepositoryJob>("custom-source-repositories", TimeSpan.FromMinutes(20), TimeSpan.FromHours(24));
-        Keyed<HealthCheckJob>(HealthCheckJob.Key, "health-check", TimeSpan.FromSeconds(10), TimeSpan.FromMinutes(15));
-        Simple<CompletedDownloadJob>("completed-downloads", TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(15));
-        Simple<TorrentRemovalJob>("torrent-removal", TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(2));
-        Simple<RetryFailedDownloadsJob>("retry-failed-downloads", TimeSpan.FromMinutes(2), TimeSpan.FromMinutes(5));
-        Keyed<SmartDownloadJob>(SmartDownloadJob.Key, "smart-download-trigger", TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(5), durable: true);
-        Keyed<ScrobbleJob>(ScrobbleJob.Key, "scrobble-trigger", TimeSpan.FromMinutes(3), TimeSpan.FromMinutes(1),
-            cfg: j => j.SetJobData(new JobDataMap { { ScrobbleJob.ForceKey, false } }));
-        Keyed<DropFolderImportJob>(DropFolderImportJob.Key, "drop-folder-import-trigger", TimeSpan.FromMinutes(2), TimeSpan.FromMinutes(1));
-        Keyed<ImportListJob>(ImportListJob.Key, "import-lists-trigger", TimeSpan.FromMinutes(10), TimeSpan.FromMinutes(1));
-        Keyed<AnimeSignalJob>(AnimeSignalJob.Key, "anime-signal-trigger", TimeSpan.FromMinutes(5), TimeSpan.FromHours(1), fireNow: true,
-            cfg: j => j.SetJobData(new JobDataMap { { AnimeSignalJob.ForceKey, false } }));
-        var downloadAtBoot = !File.Exists(paths.MangaBakaDbPath) && !paths.SharesMangaBakaDump &&
-                             Environment.GetEnvironmentVariable("MAKI_DUMP_BOOT_DOWNLOAD") != "0";
-        q.AddJob<MangaBakaDumpRefreshJob>(j => j.WithIdentity(MangaBakaDumpRefreshJob.Key));
-        q.AddTrigger(
-            t => t.ForJob(MangaBakaDumpRefreshJob.Key).WithIdentity(MangaBakaDumpRetry.ScheduleTriggerKey).StartAt(downloadAtBoot ? DateTimeOffset.UtcNow.AddSeconds(5) : DateTimeOffset.UtcNow.AddMinutes(2)).WithSimpleSchedule(sc => sc.WithIntervalInHours(6).RepeatForever().WithMisfireHandlingInstructionFireNow()));
-        q.AddJob<MangaBakaTableBackfillJob>(j => j.WithIdentity(MangaBakaTableBackfillJob.Key));
-        q.AddTrigger(t => t.ForJob(MangaBakaTableBackfillJob.Key).WithIdentity("mangabaka-table-backfill-trigger")
-            .StartAt(DateTimeOffset.UtcNow.AddSeconds(10)));
-        q.AddJob<ScoreStandingsWarmJob>(j => j.WithIdentity(ScoreStandingsWarmJob.Key).StoreDurably());
-        q.AddTrigger(t => t.ForJob(ScoreStandingsWarmJob.Key).WithIdentity("score-standings-warm-trigger")
-            .StartAt(DateTimeOffset.UtcNow.AddSeconds(15)));
-        Keyed<PrebuiltIndexJob>(PrebuiltIndexJob.Key, "prebuilt-index-trigger", TimeSpan.FromMinutes(3), TimeSpan.FromHours(24), fireNow: true);
-        Keyed<RecoGraphJob>(RecoGraphJob.Key, "reco-graph-trigger", TimeSpan.FromMinutes(4), TimeSpan.FromHours(24), fireNow: true);
-        Keyed<CoReadJob>(CoReadJob.Key, "coread-graph-trigger", TimeSpan.FromMinutes(5), TimeSpan.FromHours(24), fireNow: true);
-        Keyed<TasteVectorJob>(TasteVectorJob.Key, "taste-vectors-trigger", TimeSpan.FromMinutes(6), TimeSpan.FromHours(24), fireNow: true);
-        Keyed<FeelVectorJob>(FeelVectorJob.Key, "feel-vectors-trigger", TimeSpan.FromMinutes(6.5), TimeSpan.FromHours(24), fireNow: true);
-        Keyed<EaseJob>(EaseJob.Key, "ease-table-trigger", TimeSpan.FromMinutes(7), TimeSpan.FromHours(24), fireNow: true);
-        Keyed<PageShareJob>(PageShareJob.Key, "page-share-trigger", TimeSpan.FromMinutes(7.5), TimeSpan.FromHours(24), fireNow: true);
-        Keyed<ReaderCohortJob>(ReaderCohortJob.Key, "reader-cohorts-trigger", TimeSpan.FromMinutes(8), TimeSpan.FromHours(24), fireNow: true);
-        Keyed<FollowedCreatorReleaseJob>(FollowedCreatorReleaseJob.Key, "followed-creator-releases-trigger", TimeSpan.FromMinutes(20), TimeSpan.FromHours(24), fireNow: true);
-        Keyed<DiscoverWeeklyJob>(DiscoverWeeklyJob.Key, "discover-weekly-trigger", TimeSpan.FromMinutes(12), TimeSpan.FromMinutes(30), nextRemaining: true);
-        Keyed<RelatedWorkWatchJob>(RelatedWorkWatchJob.Key, "related-work-watch-trigger", TimeSpan.FromMinutes(22), TimeSpan.FromHours(24), fireNow: true);
-        Keyed<ReadingStatusAutoJob>(ReadingStatusAutoJob.Key, "reading-status-rules-trigger", TimeSpan.FromMinutes(25), TimeSpan.FromHours(6), fireNow: true);
-        Keyed<DiscoverCacheWarmJob>(DiscoverCacheWarmJob.Key, DiscoverCacheWarmJob.ScheduledTriggerName, TimeSpan.FromMinutes(5), TimeSpan.FromHours(12), fireNow: true);
-        Keyed<EmbedderIdleUnloadJob>(EmbedderIdleUnloadJob.Key, "embedder-idle-unload-trigger", TimeSpan.FromMinutes(2), TimeSpan.FromMinutes(1));
-        Keyed<UpscalerIdleUnloadJob>(UpscalerIdleUnloadJob.Key, "upscaler-idle-unload-trigger", TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(1));
-        Keyed<ArtifactIdleUnloadJob>(ArtifactIdleUnloadJob.Key, "artifact-idle-unload-trigger", TimeSpan.FromMinutes(2), TimeSpan.FromMinutes(1));
-        Keyed<BrowserIdleShutdownJob>(BrowserIdleShutdownJob.Key, "browser-idle-shutdown-trigger", TimeSpan.FromMinutes(6), TimeSpan.FromMinutes(1));
-        Keyed<ScheduledBackupJob>(ScheduledBackupJob.Key, "scheduled-backup-trigger", TimeSpan.FromMinutes(25), TimeSpan.FromHours(1), fireNow: true);
+        void Once<TJob>(JobKey key, string triggerId, TimeSpan delay, bool durable = false) where TJob : IJob {
+            q.AddJob<TJob>(j => { j.WithIdentity(key); if (durable) j.StoreDurably(); });
+            q.AddTrigger(t => t.ForJob(key).WithIdentity(triggerId).StartAt(DateTimeOffset.UtcNow + delay));
+        }
+        Simple<RefreshMonitoredSeriesJob>("refresh-monitored", Min(20), RefreshMonitoredSeriesJob.Tick);
+        Simple<MetadataRefreshJob>("metadata-refresh", Min(15), Hr(24), true);
+        Simple<HousekeepingJob>("housekeeping", Hr(1), Hr(24), true);
+        Simple<ReadFileCleanupJob>("read-file-cleanup", Min(30), Hr(6), true);
+        Simple<CustomSourceHealthJob>("custom-source-health", Min(10), Hr(1));
+        Simple<CustomSourceRepositoryJob>("custom-source-repositories", Min(20), Hr(24));
+        Keyed<HealthCheckJob>(HealthCheckJob.Key, "health-check", Sec(10), Min(15));
+        Simple<CompletedDownloadJob>("completed-downloads", Sec(15), Sec(15));
+        Simple<TorrentRemovalJob>("torrent-removal", Min(1), Min(2));
+        Simple<RetryFailedDownloadsJob>("retry-failed-downloads", Min(2), Min(5));
+        Keyed<SmartDownloadJob>(SmartDownloadJob.Key, "smart-download-trigger", Min(1), Min(5), durable: true);
+        Keyed<ScrobbleJob>(ScrobbleJob.Key, "scrobble-trigger", Min(3), Min(1), cfg: j => j.SetJobData(new JobDataMap { { ScrobbleJob.ForceKey, false } }));
+        Keyed<DropFolderImportJob>(DropFolderImportJob.Key, "drop-folder-import-trigger", Min(2), Min(1));
+        Keyed<ImportListJob>(ImportListJob.Key, "import-lists-trigger", Min(10), Min(1));
+        Keyed<AnimeSignalJob>(AnimeSignalJob.Key, "anime-signal-trigger", Min(5), Hr(1), true, cfg: j => j.SetJobData(new JobDataMap { { AnimeSignalJob.ForceKey, false } }));
+        var downloadAtBoot = !File.Exists(paths.MangaBakaDbPath) && !paths.SharesMangaBakaDump && Environment.GetEnvironmentVariable("MAKI_DUMP_BOOT_DOWNLOAD") != "0";
+        Keyed<MangaBakaDumpRefreshJob>(MangaBakaDumpRefreshJob.Key, MangaBakaDumpRetry.ScheduleTriggerKey.Name, downloadAtBoot ? Sec(5) : Min(2), Hr(6), true);
+        Once<MangaBakaTableBackfillJob>(MangaBakaTableBackfillJob.Key, "mangabaka-table-backfill-trigger", Sec(10));
+        Once<ScoreStandingsWarmJob>(ScoreStandingsWarmJob.Key, "score-standings-warm-trigger", Sec(15), true);
+        Keyed<PrebuiltIndexJob>(PrebuiltIndexJob.Key, "prebuilt-index-trigger", Min(3), Hr(24), true);
+        Keyed<RecoGraphJob>(RecoGraphJob.Key, "reco-graph-trigger", Min(4), Hr(24), true);
+        Keyed<CoReadJob>(CoReadJob.Key, "coread-graph-trigger", Min(5), Hr(24), true);
+        Keyed<TasteVectorJob>(TasteVectorJob.Key, "taste-vectors-trigger", Min(6), Hr(24), true);
+        Keyed<FeelVectorJob>(FeelVectorJob.Key, "feel-vectors-trigger", Min(6.5), Hr(24), true);
+        Keyed<EaseJob>(EaseJob.Key, "ease-table-trigger", Min(7), Hr(24), true);
+        Keyed<PageShareJob>(PageShareJob.Key, "page-share-trigger", Min(7.5), Hr(24), true);
+        Keyed<ReaderCohortJob>(ReaderCohortJob.Key, "reader-cohorts-trigger", Min(8), Hr(24), true);
+        Keyed<FollowedCreatorReleaseJob>(FollowedCreatorReleaseJob.Key, "followed-creator-releases-trigger", Min(20), Hr(24), true);
+        Keyed<DiscoverWeeklyJob>(DiscoverWeeklyJob.Key, "discover-weekly-trigger", Min(12), Min(30), nextRemaining: true);
+        Keyed<RelatedWorkWatchJob>(RelatedWorkWatchJob.Key, "related-work-watch-trigger", Min(22), Hr(24), true);
+        Keyed<ReadingStatusAutoJob>(ReadingStatusAutoJob.Key, "reading-status-rules-trigger", Min(25), Hr(6), true);
+        Keyed<DiscoverCacheWarmJob>(DiscoverCacheWarmJob.Key, DiscoverCacheWarmJob.ScheduledTriggerName, Min(5), Hr(12), true);
+        Keyed<EmbedderIdleUnloadJob>(EmbedderIdleUnloadJob.Key, "embedder-idle-unload-trigger", Min(2), Min(1));
+        Keyed<UpscalerIdleUnloadJob>(UpscalerIdleUnloadJob.Key, "upscaler-idle-unload-trigger", Min(1), Min(1));
+        Keyed<ArtifactIdleUnloadJob>(ArtifactIdleUnloadJob.Key, "artifact-idle-unload-trigger", Min(2), Min(1));
+        Keyed<BrowserIdleShutdownJob>(BrowserIdleShutdownJob.Key, "browser-idle-shutdown-trigger", Min(6), Min(1));
+        Keyed<ScheduledBackupJob>(ScheduledBackupJob.Key, "scheduled-backup-trigger", Min(25), Hr(1), true);
         q.AddJob<ImageCacheRebuildJob>(j => j.WithIdentity(ImageCacheRebuildJob.Key).StoreDurably());
         q.AddJob<EmbeddingIndexJob>(j => j.WithIdentity(EmbeddingIndexJob.Key).StoreDurably());
-        Keyed<ChapterFileMeasureJob>(ChapterFileMeasureJob.Key, "chapter-file-measure-trigger", TimeSpan.FromMinutes(15), TimeSpan.FromHours(6), fireNow: true, durable: true);
-        Keyed<ChapterPageCountJob>(ChapterPageCountJob.Key, "chapter-page-count-trigger", TimeSpan.FromMinutes(30), TimeSpan.FromHours(2), nextRemaining: true, durable: true);
-        Keyed<KoreaderDocumentIndexJob>(KoreaderDocumentIndexJob.Key, "koreader-document-index-trigger", TimeSpan.FromMinutes(18), TimeSpan.FromHours(24), fireNow: true, durable: true);
-        Keyed<UpgradeScanJob>(UpgradeScanJob.Key, "upgrade-scan-trigger", TimeSpan.FromMinutes(25), TimeSpan.FromMinutes(15), durable: true);
-        Keyed<UpgradeVolumeSearchJob>(UpgradeVolumeSearchJob.Key, "upgrade-volume-search-trigger", TimeSpan.FromMinutes(40), TimeSpan.FromMinutes(30), durable: true);
-        Keyed<CheckForUpdatesJob>(CheckForUpdatesJob.Key, "check-for-updates-trigger", TimeSpan.FromMinutes(1), TimeSpan.FromHours(24), fireNow: true);
+        Keyed<ChapterFileMeasureJob>(ChapterFileMeasureJob.Key, "chapter-file-measure-trigger", Min(15), Hr(6), true, durable: true);
+        Keyed<ChapterPageCountJob>(ChapterPageCountJob.Key, "chapter-page-count-trigger", Min(30), Hr(2), nextRemaining: true, durable: true);
+        Keyed<KoreaderDocumentIndexJob>(KoreaderDocumentIndexJob.Key, "koreader-document-index-trigger", Min(18), Hr(24), true, durable: true);
+        Keyed<UpgradeScanJob>(UpgradeScanJob.Key, "upgrade-scan-trigger", Min(25), Min(15), durable: true);
+        Keyed<UpgradeVolumeSearchJob>(UpgradeVolumeSearchJob.Key, "upgrade-volume-search-trigger", Min(40), Min(30), durable: true);
+        Keyed<CheckForUpdatesJob>(CheckForUpdatesJob.Key, "check-for-updates-trigger", Min(1), Hr(24), true);
     });
     s.AddQuartzHostedService(o => o.WaitForJobsToComplete = true).AddHostedService<QuartzShutdownInterrupter>()
-        .AddSingleton<StartupSequence>().AddHostedService<StartupSequenceService>();
-    // Registered last so OutboundHttpLoggingHandler sits innermost (inside retries and below rate limiters).
-    s.AddTransient<OutboundHttpLoggingHandler>();
-    s.ConfigureAll<HttpClientFactoryOptions>(options =>
-        options.HttpMessageHandlerBuilderActions.Add(hb => hb.AdditionalHandlers.Add(hb.Services.GetRequiredService<OutboundHttpLoggingHandler>())));
+        .AddHostedService<StartupSequenceService>().AddTransient<OutboundHttpLoggingHandler>();
+    s.ConfigureAll<HttpClientFactoryOptions>(o =>
+        o.HttpMessageHandlerBuilderActions.Add(hb => hb.AdditionalHandlers.Add(hb.Services.GetRequiredService<OutboundHttpLoggingHandler>())));
     s.AddResponseCompression(o => {
         o.EnableForHttps = true;
         o.Providers.Add<BrotliCompressionProvider>();
@@ -651,6 +542,7 @@ try {
     s.Configure<BrotliCompressionProviderOptions>(o => o.Level = CompressionLevel.Optimal);
     s.Configure<GzipCompressionProviderOptions>(o => o.Level = CompressionLevel.Optimal);
     s.Configure<HostOptions>(o => o.ServicesStartConcurrently = true);
+
     var app = builder.Build();
     DataDiagnostics.Logger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Maki.Data");
     app.Lifetime.ApplicationStopped.Register(() => SqliteStartup.Release(paths));
@@ -659,13 +551,14 @@ try {
         var db = sp.GetRequiredService<MakiDbContext>();
         var applied = db.Database.GetAppliedMigrations().ToList();
         var allMigrations = db.Database.GetMigrations().ToList();
-        var pending = allMigrations.Except(applied, StringComparer.OrdinalIgnoreCase).ToList();
+        var pending = allMigrations.Except(applied, OrdIgnoreCase).ToList();
         BackupInfo? preMigrationBackup = null;
         var freshDatabase = applied.Count == 0;
-        var newerThanBuild = applied.Except(allMigrations, StringComparer.OrdinalIgnoreCase).ToList();
+        var newerThanBuild = applied.Except(allMigrations, OrdIgnoreCase).ToList();
         if (newerThanBuild.Count > 0)
             startupLog.LogError(
-                "The database has {Count} migration(s) this build does not know (latest {Latest}). It was written by a newer version, " + "and running this older one against it can corrupt data. Restore the pre-upgrade backup from the backups folder, or upgrade again",
+                "The database has {Count} migration(s) this build does not know (latest {Latest}). It was written by a newer version, " +
+                "and running this older one against it can corrupt data. Restore the pre-upgrade backup from the backups folder, or upgrade again",
                 newerThanBuild.Count, newerThanBuild[^1]);
         if (pending.Count > 0 && !freshDatabase) {
             startupLog.LogInformation("{Count} pending migration(s); taking pre-migration backup", pending.Count);
@@ -682,35 +575,32 @@ try {
         db.Database.ExecuteSqlRaw("PRAGMA journal_mode=WAL;");
         if (pending.Count > 0 || freshDatabase)
             try { db.Database.Migrate(); } catch (Exception ex) { MigrationErrorMarker.Write(sp.GetRequiredService<AppPaths>().ConfigDir, ex); throw; }
-        try { sp.GetRequiredService<HealthOperationService>().RecoverAsync(CancellationToken.None).GetAwaiter().GetResult(); } catch (Exception ex) { startupLog.LogError(ex, "Recovering interrupted health operations failed; continuing startup"); }
+        try { sp.GetRequiredService<HealthOperationService>().RecoverAsync(CancellationToken.None).GetAwaiter().GetResult(); }
+        catch (Exception ex) { startupLog.LogError(ex, "Recovering interrupted health operations failed; continuing startup"); }
         SqliteStartup.KeepAttached(paths);
         VersionHistory.RecordAsync(sp.GetRequiredService<IAppSettings>(), VersionInfo.Version, freshDatabase).GetAwaiter().GetResult();
         if (preMigrationBackup is { } backup)
             sp.GetRequiredService<InboxService>().RaiseAsync(InboxEventType.BackupFinished,
                 new InboxMessage("inbox.backup.preUpgrade", InboxMessage.Args(new { name = backup.Name, count = pending.Count }), Url: "/settings?tab=system&s=backup"),
                 InboxAudience.Admins).GetAwaiter().GetResult();
-        sp.GetRequiredService<StatsBackfillService>().RunOnceAsync(CancellationToken.None).GetAwaiter().GetResult();
-        sp.GetRequiredService<UpgradeProfileSeeder>().RunOnceAsync(CancellationToken.None).GetAwaiter().GetResult();
-        sp.GetRequiredService<SourceQualitySeeder>().RunOnceAsync(CancellationToken.None).GetAwaiter().GetResult();
-        sp.GetRequiredService<ReadingSessionBackfillService>().RunOnceAsync(CancellationToken.None).GetAwaiter().GetResult();
-        sp.GetRequiredService<SeriesCompletionBackfillService>().RunOnceAsync(CancellationToken.None).GetAwaiter().GetResult();
-        sp.GetRequiredService<SeriesIdentityRepairService>().RunOnceAsync(CancellationToken.None).GetAwaiter().GetResult();
-        sp.GetRequiredService<ImportPathRepairService>().RunOnceAsync(CancellationToken.None).GetAwaiter().GetResult();
-        try {
-            sp.GetRequiredService<ShortlistMergeService>()
-                .RekeyIfChangedAsync(sp.GetRequiredService<IAppSettings>(), CancellationToken.None).GetAwaiter().GetResult();
-        } catch (Exception ex) {
-            sp.GetRequiredService<ILogger<ShortlistMergeService>>()
-                .LogWarning(ex, "Could not move shortlist entries onto merged MangaBaka ids at startup");
-        }
-        sp.GetRequiredService<OidcLoginIssuerRepairService>().RunOnceAsync(CancellationToken.None).GetAwaiter().GetResult();
-        sp.GetRequiredService<ChapterFileDuplicateRepairService>().RunOnceAsync(CancellationToken.None).GetAwaiter().GetResult();
-        sp.GetRequiredService<BaoziChapterRenumberRepairService>().RunOnceAsync(CancellationToken.None).GetAwaiter().GetResult();
-        app.Services.GetRequiredService<AuthRuntimeOptions>().LoadAsync(db, CancellationToken.None).GetAwaiter().GetResult();
+        static void Run(Task t) => t.GetAwaiter().GetResult();
+        var ct = CancellationToken.None;
+        Run(sp.GetRequiredService<StatsBackfillService>().RunOnceAsync(ct));
+        Run(sp.GetRequiredService<UpgradeProfileSeeder>().RunOnceAsync(ct));
+        Run(sp.GetRequiredService<SourceQualitySeeder>().RunOnceAsync(ct));
+        Run(sp.GetRequiredService<ReadingSessionBackfillService>().RunOnceAsync(ct));
+        Run(sp.GetRequiredService<SeriesCompletionBackfillService>().RunOnceAsync(ct));
+        Run(sp.GetRequiredService<SeriesIdentityRepairService>().RunOnceAsync(ct));
+        Run(sp.GetRequiredService<ImportPathRepairService>().RunOnceAsync(ct));
+        try { Run(sp.GetRequiredService<ShortlistMergeService>().RekeyIfChangedAsync(sp.GetRequiredService<IAppSettings>(), ct)); }
+        catch (Exception ex) { sp.GetRequiredService<ILogger<ShortlistMergeService>>().LogWarning(ex, "Could not move shortlist entries onto merged MangaBaka ids at startup"); }
+        Run(sp.GetRequiredService<OidcLoginIssuerRepairService>().RunOnceAsync(ct));
+        Run(sp.GetRequiredService<ChapterFileDuplicateRepairService>().RunOnceAsync(ct));
+        Run(sp.GetRequiredService<BaoziChapterRenumberRepairService>().RunOnceAsync(ct));
+        Run(app.Services.GetRequiredService<AuthRuntimeOptions>().LoadAsync(db, ct));
         app.Services.GetRequiredService<SettingsService>().Invalidate();
-        app.Services.GetRequiredService<SourceRegistry>().ReloadAsync(CancellationToken.None).GetAwaiter().GetResult();
-        var parsingProfile = NameParsingProfile.FromSetting(app.Services.GetRequiredService<SettingsService>()
-            .GetAsync(SettingKeys.ParsingLanguages, CancellationToken.None).GetAwaiter().GetResult());
+        Run(app.Services.GetRequiredService<SourceRegistry>().ReloadAsync(ct));
+        var parsingProfile = NameParsingProfile.FromSetting(app.Services.GetRequiredService<SettingsService>().GetAsync(ParsingLanguages, ct).GetAwaiter().GetResult());
         if (parsingProfile.Languages.Count > 0) NameParsingProfile.Current = parsingProfile;
     }
 
@@ -719,17 +609,13 @@ try {
     var idleActivity = app.Services.GetRequiredService<AppIdleActivity>();
     var authOptions = app.Services.GetRequiredService<AuthRuntimeOptions>();
     if (oidcOptions.Enabled) {
-        startupLog.LogInformation("Single sign-on enabled against {Authority}{Only}{Provision}",
-            oidcOptions.Authority,
-            oidcOptions.OidcOnly ? "; local password login is admin-only" : string.Empty,
-            oidcOptions.AutoProvision ? "; auto-provisioning is on" : string.Empty);
+        startupLog.LogInformation("Single sign-on enabled against {Authority}{Only}{Provision}", oidcOptions.Authority,
+            oidcOptions.OidcOnly ? "; local password login is admin-only" : "", oidcOptions.AutoProvision ? "; auto-provisioning is on" : "");
         if (!oidcOptions.AuthorityIsHttps)
-            startupLog.LogWarning(
-                "The single sign-on issuer is plain HTTP. The id_token is signed either way, " + "but the discovery document and signing keys are fetched in the clear; anyone who " + "can rewrite them chooses the key that signs your users' identities");
+            startupLog.LogWarning("The single sign-on issuer is plain HTTP. The id_token is signed either way, but the discovery document and signing keys are fetched in the clear; anyone who can rewrite them chooses the key that signs your users' identities");
         if (OidcRuntimeOptions.BreakGlassSet)
             startupLog.LogWarning("{Variable} is set; local password login is available to every account", OidcRuntimeOptions.BreakGlassVariable);
     }
-
     if (authOptions.TrustedProxies.Count > 0) {
         var forwarded = new ForwardedHeadersOptions { ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto };
         forwarded.KnownProxies.Clear();
@@ -751,7 +637,6 @@ try {
     });
     if (authOptions.RequireHttps) app.UseHsts();
     app.UseMiddleware<SecurityHeadersMiddleware>();
-    // Restore HSTS and security headers cleared by ExceptionHandlerMiddleware.
     app.Use(async (context, next) => {
         var kept = context.Response.Headers.ToList();
         context.Response.OnStarting(() => {
@@ -765,11 +650,12 @@ try {
         return Task.CompletedTask;
     }));
     app.Use(async (context, next) => {
-        try { await next(); } catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested) {
+        try { await next(); }
+        catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested) {
             if (!context.Response.HasStarted) context.Response.StatusCode = StatusCodes.Status499ClientClosedRequest;
         }
     });
-    // Static SPA assets must precede auth so the fail-closed fallback policy does not 401 /assets/*.
+
     var spaFiles = new StaticFileOptions {
         FileProvider = new PrecompressedFileProvider(app.Environment.WebRootFileProvider, app.Services.GetRequiredService<IHttpContextAccessor>()),
         OnPrepareResponse = c => {
@@ -781,8 +667,8 @@ try {
     app.UseStaticFiles(spaFiles);
     app.Use(next => context => AppIdleActivity.ClassifyPath(context.Request.Path) switch {
         RequestTrackingMode.Bypass => next(context),
-        RequestTrackingMode.InFlightOnly => TrackInFlightAsync(context, next, idleActivity),
-        _ => TrackActivityAsync(context, next, idleActivity),
+        RequestTrackingMode.InFlightOnly => TrackAsync(context, next, idleActivity, false),
+        _ => TrackAsync(context, next, idleActivity, true)
     });
     app.UseResponseCompression();
     app.UseMiddleware<LoginRateLimitMiddleware>();
@@ -796,25 +682,21 @@ try {
     if (app.Environment.IsDevelopment()) { app.UseSwagger(); app.UseSwaggerUI(); }
     app.MapControllers();
     app.MapHub<EventsHub>(HubOriginMiddleware.HubPath);
-    app.MapGet("/initialize.json", async (MakiDbContext db, IAppSettings settings, CancellationToken ct) => Results.Json(
-        new { apiRoot = "/api/v1", signInCovers = await settings.GetAsync(SettingKeys.SignInCoverMosaic, ct) == "true", setupNeeded = await db.Users.AnyAsync(u => u.PendingSetup, ct), oidc = new { enabled = oidcOptions.Enabled, displayName = oidcOptions.DisplayNameIsCustom ? oidcOptions.DisplayName : string.Empty, localLoginRestricted = oidcOptions.OidcOnly}})).AllowAnonymous();
+    app.MapGet("/initialize.json", async (MakiDbContext db, IAppSettings settings, CancellationToken ct) => Results.Json(new {
+        apiRoot = "/api/v1",
+        signInCovers = await settings.GetAsync(SignInCoverMosaic, ct) == "true",
+        setupNeeded = await db.Users.AnyAsync(u => u.PendingSetup, ct),
+        oidc = new { enabled = oidcOptions.Enabled, displayName = oidcOptions.DisplayNameIsCustom ? oidcOptions.DisplayName : "", localLoginRestricted = oidcOptions.OidcOnly }
+    })).AllowAnonymous();
     app.MapFallbackToFile("index.html", spaFiles).AllowAnonymous();
     app.Run();
-} catch (HostAbortedException) {
-    hostAborted = true;
-    throw;
-} catch (Exception ex) {
-    startupLog.LogCritical(ex, "Maki terminated unexpectedly");
-    Environment.ExitCode = 1;
-} finally { if (!hostAborted) Log.CloseAndFlush(); }
-static async Task TrackInFlightAsync(HttpContext context, RequestDelegate next, AppIdleActivity activity) {
-    activity.BeginInFlight();
-    try { await next(context); } finally { activity.EndInFlight(); }
-}
+} catch (HostAbortedException) { hostAborted = true; throw; }
+catch (Exception ex) { startupLog.LogCritical(ex, "Maki terminated unexpectedly"); Environment.ExitCode = 1; }
+finally { if (!hostAborted) Serilog.Log.CloseAndFlush(); }
 
-static async Task TrackActivityAsync(HttpContext context, RequestDelegate next, AppIdleActivity activity) {
-    activity.BeginRequest();
-    try { await next(context); } finally { activity.EndRequest(); }
+static async Task TrackAsync(HttpContext context, RequestDelegate next, AppIdleActivity activity, bool full) {
+    if (full) activity.BeginRequest(); else activity.BeginInFlight();
+    try { await next(context); } finally { if (full) activity.EndRequest(); else activity.EndInFlight(); }
 }
 
 public partial class Program;

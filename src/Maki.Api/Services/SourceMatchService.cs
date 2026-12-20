@@ -5,38 +5,37 @@ public readonly record struct SourceMatchStep(string SourceName, SourceMatchStat
 public sealed record SourceCandidate(ISource Source, string SourceSeriesId, string? LanguageFilter, int Priority = 0);
 
 public partial class SourceMatchService(
-    MakiDbContext db, SourceRegistry sourceRegistry, Maki.Core.Configuration.IAppSettings settings,
+    MakiDbContext db, SourceRegistry sourceRegistry, IAppSettings settings,
     SourceAvailability sourceAvailability, SourceExternalIdCache externalIdCache, SourceMatchSearchCache searchCache,
     RivalTitleProvider rivalTitles, ILogger<SourceMatchService> logger, DownloadQueueService? queue = null) {
-    private const double MatchThreshold = 0.6;
+    const double MatchThreshold = 0.6;
     internal const double NearMissFloor = 0.4;
-    private const double NearMissWordSimilarity = 0.8;
-    private static readonly HashSet<string> FillerWords =
+    const double NearMissWordSimilarity = 0.8;
+    static readonly HashSet<string> FillerWords =
     [
         "the", "a", "an", "of", "and", "to", "in", "on", "at", "for", "with", "is", "my", "x", "no", "wa", "ga", "wo", "o", "ni",
         "de", "mo", "na", "e"];
-    private const int NearMissDescriptionLength = 280;
-    private const int MaxExternalIdLookups = 3;
-    private const int MaxParallelSources = 6;
+    const int NearMissDescriptionLength = 280;
+    const int MaxExternalIdLookups = 3;
+    const int MaxParallelSources = 6;
     [GeneratedRegex(@"[^a-z0-9]")]
     private static partial Regex NonAlphanumeric();
-    public static string Normalize(string title) => NonAlphanumeric().Replace(title.ToLowerInvariant(), string.Empty);
-    private static string? DisambiguatingOriginalTitle(Series series) {
-        if (string.IsNullOrWhiteSpace(series.OriginalTitle)) return null;
-        // Unicode-aware, unlike Normalize: a native-script title would otherwise normalize to
-        // nothing, and the empty string is a prefix of every title.
+    public static string Normalize(string title) => NonAlphanumeric().Replace(title.ToLowerInvariant(), "");
+    static string? DisambiguatingOriginalTitle(Series series) {
+        if (Blank(series.OriginalTitle)) return null;
+
         var normalizedOriginal = Compact(series.OriginalTitle);
         var normalizedTitle = Compact(series.Title);
         var isGenericPrefix = normalizedOriginal.Length > 0 && normalizedOriginal.Length < normalizedTitle.Length
-            && normalizedTitle.StartsWith(normalizedOriginal, StringComparison.Ordinal);
+            && normalizedTitle.StartsWith(normalizedOriginal, Ordinal);
         return isGenericPrefix ? null : series.OriginalTitle;
     }
 
-    private static string Compact(string title) => ScrobbleMatching.NormalizeTitle(title).Replace(" ", string.Empty);
+    static string Compact(string title) => ScrobbleMatching.NormalizeTitle(title).Replace(" ", "");
     public static List<ISource> OrderSources(IReadOnlyCollection<ISource> all, string? priorityCsv) {
-        var preferred = (string.IsNullOrWhiteSpace(priorityCsv) ? SourceQualityBaseline.DefaultPriorityOrder : priorityCsv)
-            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Select(name => all.FirstOrDefault(s => string.Equals(s.Name, name, StringComparison.OrdinalIgnoreCase)))
+        var preferred = (Blank(priorityCsv) ? SourceQualityBaseline.DefaultPriorityOrder : priorityCsv)
+            .Split(',', RemoveEmptyEntries | TrimEntries)
+            .Select(name => all.FirstOrDefault(s => EqI(s.Name, name)))
             .Where(s => s is not null)
             .Cast<ISource>()
             .ToList();
@@ -48,10 +47,10 @@ public partial class SourceMatchService(
         (ExternalIdService.MangaBaka, series.MangaBakaId?.ToString()), (ExternalIdService.Mal, series.MalId?.ToString()),
         (ExternalIdService.AniList, series.AniListId?.ToString()), (ExternalIdService.Kitsu, series.KitsuId?.ToString()),
         (ExternalIdService.MangaUpdates, series.MangaUpdatesId), (ExternalIdService.MangaDex, series.MangaDexUuid));
-    internal sealed record MatchTarget(
+    internal record MatchTarget(
         string Title, string? OriginalTitle, IReadOnlyDictionary<string, string> ExternalIds, IReadOnlyList<string> Authors,
         IReadOnlyList<LocalizedTitle> AltTitles, IReadOnlyList<string> Rivals) {
-        private static readonly IReadOnlyDictionary<string, IReadOnlySet<string>> NoDismissals =
+        static readonly IReadOnlyDictionary<string, IReadOnlySet<string>> NoDismissals =
             new Dictionary<string, IReadOnlySet<string>>();
         public IReadOnlyDictionary<string, IReadOnlySet<string>> Dismissed { get; init; } = NoDismissals;
         public static MatchTarget For(Series series, IReadOnlyList<string> rivals) =>
@@ -61,38 +60,31 @@ public partial class SourceMatchService(
         public bool SameAs(MatchTarget other) =>
             Title == other.Title && OriginalTitle == other.OriginalTitle && AltTitles.SequenceEqual(other.AltTitles) &&
             Authors.SequenceEqual(other.Authors) &&
-            Rivals.ToHashSet(StringComparer.Ordinal).SetEquals(other.Rivals) &&
+            Rivals.ToHashSet(Ord).SetEquals(other.Rivals) &&
             ExternalIds.Count == other.ExternalIds.Count &&
             ExternalIds.All(pair => other.ExternalIds.TryGetValue(pair.Key, out var value) && value == pair.Value);
     }
 
-    // Read before the fan-out, on the caller's thread: the searches run in parallel and may not
-    // touch the DbContext.
-    private Task<IReadOnlyList<string>> RivalTitlesAsync(Series series, CancellationToken ct) =>
+    Task<IReadOnlyList<string>> RivalTitlesAsync(Series series, CancellationToken ct) =>
         rivalTitles.ForAsync(db, series, ReleaseTitleMatcher.Titles(series.Title, series.OriginalTitle, series.AltTitles), ct);
-    private async Task<CrossIdVerdict> CrossIdPassAsync(ISource source, MatchTarget target, IReadOnlyList<SourceSeriesResult> results, CancellationToken ct) {
-        var rejected = new HashSet<string>(StringComparer.Ordinal);
+    async Task<CrossIdVerdict> CrossIdPassAsync(ISource source, MatchTarget target, IReadOnlyList<SourceSeriesResult> results, CancellationToken ct) {
+        var rejected = new HashSet<string>(Ord);
         var ours = target.ExternalIds;
         if (ours.Count == 0 || results.Count == 0) return new CrossIdVerdict(null, null, rejected);
-        // Results whose ids arrived with the search itself. No request to make, so every one is read.
+
         foreach (var result in results)
             switch (SourceExternalIds.Compare(ours, result.ExternalIds)) {
                 case ExternalIdVerdict.Match: return new CrossIdVerdict(result, result.ExternalIds, rejected);
                 case ExternalIdVerdict.Mismatch: rejected.Add(result.SourceSeriesId); break;
             }
-        // Anything the inline ids settled is already out (a match returned, a mismatch is in the set).
-        // Carrying *some* ids is not a reason to skip the lookup: a source can publish one set with
-        // its search results and a different one on the series page, and Atsumaru does exactly that.
-        // A source with no lookup to make answers the default instantly and costs nothing.
+
         var lookups = results.Where(r => !rejected.Contains(r.SourceSeriesId)).OrderByDescending(r => TitleScore(target, r.Title))
             .Take(MaxExternalIdLookups)
             .ToList();
         foreach (var result in lookups) {
             IReadOnlyDictionary<string, string>? theirs;
             try { theirs = await externalIdCache.GetAsync(source, result.SourceSeriesId, ct); } catch (Exception ex) when (!ct.IsCancellationRequested) {
-                // One candidate's page failing says nothing about the others and nothing about the
-                // title pass, which can still match. Swallowing it here rather than letting it reach
-                // the caller's catch is what keeps a single bad page from skipping the whole source.
+
                 logger.LogDebug(ex, "Cross-id lookup failed on {Source} for {SourceId}", source.Name, result.SourceSeriesId);
                 continue;
             }
@@ -110,39 +102,37 @@ public partial class SourceMatchService(
         return new CrossIdVerdict(null, null, rejected);
     }
 
-    private sealed record CrossIdVerdict(SourceSeriesResult? Confirmed, IReadOnlyDictionary<string, string>? ConfirmedIds, HashSet<string> Rejected);
+    record CrossIdVerdict(SourceSeriesResult? Confirmed, IReadOnlyDictionary<string, string>? ConfirmedIds, HashSet<string> Rejected);
     internal static IEnumerable<string> AuthorNames(string? credits) =>
         (credits ?? "")
-            .Split([',', '/', '&', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Select(name => string.Join(' ', AuthorWord().Matches(name.ToLowerInvariant()).Select(m => m.Value).Order(StringComparer.Ordinal)))
+            .Split([',', '/', '&', ';'], RemoveEmptyEntries | TrimEntries)
+            .Select(name => string.Join(' ', AuthorWord().Matches(name.ToLowerInvariant()).Select(m => m.Value).Order(Ord)))
             .Where(name => name.Length > 0);
     internal static bool AuthorsAgree(IReadOnlyList<string> ours, string? theirs) =>
         ours.Count > 0 && AuthorNames(theirs).Any(ours.Contains);
     [GeneratedRegex(@"[\p{L}\p{N}]+")]
     private static partial Regex AuthorWord();
-    private static double TitleScore(MatchTarget target, string candidateTitle) {
+    static double TitleScore(MatchTarget target, string candidateTitle) {
         var score = ScrobbleMatching.TitleSimilarity(target.Title, candidateTitle);
         return target.OriginalTitle is null
             ? score
-            : Math.Max(score, ScrobbleMatching.TitleSimilarity(target.OriginalTitle, candidateTitle));
+            : Max(score, ScrobbleMatching.TitleSimilarity(target.OriginalTitle, candidateTitle));
     }
 
-    private async Task<List<string>> SeedFromCrossRefsAsync(
+    async Task<List<string>> SeedFromCrossRefsAsync(
         Series series, List<ISource> orderedSources, IReadOnlyCollection<string> disabledSources, List<string> alreadyMapped,
         IReadOnlyDictionary<string, string> crossRefs, SourceLanguagePreference languages, CancellationToken ct) {
-        var seeded = new List<string>();
+        List<string> seeded = [];
         if (crossRefs.Count == 0) return seeded;
         foreach (var (source, priority) in orderedSources.Select((s, i) => (s, i + 1))) {
             if (!ExternalIdService.SourceSeriesIdServices.Contains(source.Name) ||
                 !crossRefs.TryGetValue(source.Name, out var sourceSeriesId) ||
                 alreadyMapped.Contains(source.Name) ||
-                disabledSources.Contains(source.Name, StringComparer.OrdinalIgnoreCase))
+                disabledSources.Contains(source.Name, OrdIgnoreCase))
                 continue;
             if (await db.SourceMappings.AnyAsync(m => m.SeriesId == series.Id && m.SourceName == source.Name, ct)) continue;
             try {
-                // One call, which both proves the id still resolves — sites delete entries, and a
-                // dead mapping would only surface later as a failed chapter sync — and gives the
-                // canonical series URL, which there is no other way to build from an id here.
+
                 var detail = await source.GetSeriesAsync(sourceSeriesId, ct);
                 db.SourceMappings.Add(
         new SourceMapping {
@@ -161,29 +151,25 @@ public partial class SourceMatchService(
         return seeded;
     }
 
-    internal sealed record SourceOutcome(
+    internal record SourceOutcome(
         ISource Source, int Priority, SourceSeriesResult? Match, SourceMappingOrigin Origin,
         IReadOnlyDictionary<string, string>? ConfirmedIds, bool Failed = false, SourceSeriesResult? NearMiss = null,
         double NearMissScore = 0);
-    private async Task<SourceOutcome> SearchOneAsync(
+    async Task<SourceOutcome> SearchOneAsync(
         ISource source, int priority, MatchTarget target, SourceLanguagePreference languages,
         IProgress<SourceMatchStep>? progress, CancellationToken ct) {
         var nothing = new SourceOutcome(source, priority, null, SourceMappingOrigin.TitleSearch, null);
-        // A source cooling down after a 429 is not searched; asking again is what gets an address banned. It reads
-        // as failed, which keeps its near misses as they were.
+
         if (queue?.CooldownRemaining(source.Name) > TimeSpan.Zero) {
             progress?.Report(new SourceMatchStep(source.Name, SourceMatchState.Failed));
             return nothing with { Failed = true };
         }
         try {
-            // An edition in a language nobody enabled would list chapters that never merge with the
-            // rest: the French WEBTOON "The Infinite Mage" duplicated every English chapter.
+
             var results = Wanted(await source.SearchAsync(target.Title, ct), languages);
-            var namedRivals = new Dictionary<string, string?>(StringComparer.Ordinal);
+            var namedRivals = new Dictionary<string, string?>(Ord);
             var outcome = await JudgeAsync(source, priority, target, results, namedRivals, ct);
-            // A source with no English in it often has no use for the English title. Its own
-            // spelling of the work is only tried once that has found nothing, so a source the
-            // English title already finds costs no extra request.
+
             if (outcome.Match is null)
                 foreach (var term in NativeSearchTerms(source, target)) {
                     try {
@@ -200,7 +186,7 @@ public partial class SourceMatchService(
             return outcome;
         } catch (Exception ex) {
             if (!ct.IsCancellationRequested && RateLimitDetector.IsRateLimit(ex, out var retryAfter)) {
-                // The same cooldown a download or sync enters, so neither walks into the 429 next.
+
                 queue?.EnterRateLimitCooldown(source.Name, retryAfter);
             }
             logger.LogWarning(ex, "Source search failed on {Source} for {Title}", source.Name, target.Title);
@@ -209,24 +195,21 @@ public partial class SourceMatchService(
         }
     }
 
-    private static List<SourceSeriesResult> Wanted(IReadOnlyList<SourceSeriesResult> results, SourceLanguagePreference languages) =>
+    static List<SourceSeriesResult> Wanted(IReadOnlyList<SourceSeriesResult> results, SourceLanguagePreference languages) =>
         [.. results.Where(r => languages.Wants(r.Language))];
-    private async Task<SourceOutcome> JudgeAsync(
+    async Task<SourceOutcome> JudgeAsync(
         ISource source, int priority, MatchTarget target, IReadOnlyList<SourceSeriesResult> results,
         Dictionary<string, string?> namedRivals, CancellationToken ct) {
         var verdict = await CrossIdPassAsync(source, target, results, ct);
         if (verdict.Confirmed is not null)
             return new SourceOutcome(source, priority, verdict.Confirmed, SourceMappingOrigin.CrossId, verdict.ConfirmedIds);
-        // A result the cross-id pass ruled out is a different work, whatever its title
-        // scores, which is the whole reason to run that pass before this one. A user-made
-        // comic needs its credited author to agree as well: "Look Back" on WEBTOON CANVAS is
-        // somebody's office drama, not Fujimoto's one-shot, and the titles are identical.
+
         var usable = results.Where(r => !verdict.Rejected.Contains(r.SourceSeriesId))
             .Where(r => !r.UserGenerated || AuthorsAgree(target.Authors, r.Author))
             .ToList();
-        // Dropped before the pick, so a weaker result naming the series itself can still win.
+
         string[] queries = [target.Title, .. NativeTitles(source, target)];
-        var candidates = new List<ScrobbleCandidate>();
+        List<ScrobbleCandidate> candidates = [];
         foreach (var result in usable) {
             if (!namedRivals.TryGetValue(result.SourceSeriesId, out var rival)) {
                 rival = NamesRival(queries, target.Rivals, result.Title);
@@ -244,7 +227,7 @@ public partial class SourceMatchService(
             return new SourceOutcome(source, priority, usable.First(r => r.SourceSeriesId == best.Id), SourceMappingOrigin.TitleSearch, null);
         string[] allTitles =
         [
-            .. new[] { target.Title, target.OriginalTitle }.Concat(target.AltTitles.Select(t => t.Title)).OfType<string>().Where(t => !string.IsNullOrWhiteSpace(t)).Distinct(StringComparer.OrdinalIgnoreCase),
+            .. new[] { target.Title, target.OriginalTitle }.Concat(target.AltTitles.Select(t => t.Title)).OfType<string>().Where(t => !Blank(t)).Distinct(OrdIgnoreCase),
         ];
         if (candidates.FirstOrDefault(c => JoinsTwoOfItsTitles(allTitles, c.Title)) is { } joined)
             return new SourceOutcome(source, priority, usable.First(r => r.SourceSeriesId == joined.Id), SourceMappingOrigin.TitleSearch, null);
@@ -262,7 +245,7 @@ public partial class SourceMatchService(
     }
 
     internal static bool JoinsTwoOfItsTitles(IReadOnlyList<string> titles, string resultTitle) {
-        var words = ScrobbleMatching.NormalizeTitle(resultTitle).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var words = ScrobbleMatching.NormalizeTitle(resultTitle).Split(' ', RemoveEmptyEntries);
         for (var k = 1; k < words.Length; k++)
             if (ScrobbleMatching.MatchScore(titles, string.Join(' ', words[..k]), JoinedHalfThreshold) > 0 &&
                 ScrobbleMatching.MatchScore(titles, string.Join(' ', words[k..]), JoinedHalfThreshold) > 0)
@@ -270,13 +253,13 @@ public partial class SourceMatchService(
         return false;
     }
 
-    private const double JoinedHalfThreshold = 0.85;
+    const double JoinedHalfThreshold = 0.85;
     internal static bool SharesItsWords(string a, string b) {
         var wa = MeaningfulWords(a);
         var wb = MeaningfulWords(b);
         if (wa.Count == 0 || wb.Count == 0) return false;
         var (fewer, more) = wa.Count <= wb.Count ? (wa, wb) : (wb, wa);
-        // One-to-one, exact pairs first, so "Witch" can't stand in for both "Witch" and "Watch".
+
         var unpaired = more.Except(fewer).ToList();
         var matched = fewer.Count(more.Contains);
         foreach (var word in fewer.Where(w => !more.Contains(w))) {
@@ -289,8 +272,8 @@ public partial class SourceMatchService(
         return matched * 3 >= fewer.Count * 2 && matched * 2 >= more.Count;
     }
 
-    private static List<string> MeaningfulWords(string title) {
-        var words = ScrobbleMatching.NormalizeTitle(title).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+    static List<string> MeaningfulWords(string title) {
+        var words = ScrobbleMatching.NormalizeTitle(title).Split(' ', RemoveEmptyEntries);
         var meaningful = words.Where(w => w.Length > 1 && !FillerWords.Contains(w)).Distinct().ToList();
         return meaningful.Count > 0 ? meaningful : [.. words.Distinct()];
     }
@@ -304,27 +287,27 @@ public partial class SourceMatchService(
         return score > ours ? rival : null;
     }
 
-    private static List<string> NativeTitles(ISource source, MatchTarget target) {
-        var titles = new List<string>();
+    static List<string> NativeTitles(ISource source, MatchTarget target) {
+        List<string> titles = [];
         if (target.OriginalTitle is not null) titles.Add(target.OriginalTitle);
         if (PublishesEnglish(source)) titles.AddRange(EnglishAltTitles(target));
         else if (LocalizedTitle.Pick(target.AltTitles, source.SupportedLanguages) is { } alt &&
-            !titles.Contains(alt, StringComparer.OrdinalIgnoreCase))
+            !titles.Contains(alt, OrdIgnoreCase))
             titles.Insert(0, alt);
         return titles;
     }
 
-    private static List<string> NativeSearchTerms(ISource source, MatchTarget target) {
+    static List<string> NativeSearchTerms(ISource source, MatchTarget target) {
         if (PublishesEnglish(source)) return EnglishAltTitles(target);
-        var terms = new List<string>();
+        List<string> terms = [];
         if (LocalizedTitle.Pick(target.AltTitles, source.SupportedLanguages) is { } alt) terms.Add(alt);
         if (target.OriginalTitle is { } original && ScriptFits(original, source) &&
-            !terms.Contains(original, StringComparer.OrdinalIgnoreCase))
+            !terms.Contains(original, OrdIgnoreCase))
             terms.Add(original);
-        return [.. terms.Where(t => !string.Equals(t, target.Title, StringComparison.OrdinalIgnoreCase))];
+        return [.. terms.Where(t => !EqI(t, target.Title))];
     }
 
-    private static bool ScriptFits(string title, ISource source) {
+    static bool ScriptFits(string title, ISource source) {
         var kana = title.Any(c => c is >= '\u3040' and <= '\u30FF');
         var hangul = title.Any(c => c is (>= '\uAC00' and <= '\uD7AF') or (>= '\u1100' and <= '\u11FF') or (>= '\u3130' and <= '\u318F'));
         var han = title.Any(c => c is (>= '\u4E00' and <= '\u9FFF') or (>= '\u3400' and <= '\u4DBF'));
@@ -337,50 +320,46 @@ public partial class SourceMatchService(
     }
 
     internal static List<string> EnglishAltTitles(MatchTarget target) {
-        var seen = new HashSet<string>(StringComparer.Ordinal) { Compact(target.Title) };
-        return [.. target.AltTitles.Where(t => LocalizedTitle.Matches(t.Language, "en") && !string.IsNullOrWhiteSpace(t.Title))
+        var seen = new HashSet<string>(Ord) { Compact(target.Title) };
+        return [.. target.AltTitles.Where(t => LocalizedTitle.Matches(t.Language, "en") && !Blank(t.Title))
             .Select(t => t.Title.Trim())
             .Where(t => Compact(t).Length > 0 && seen.Add(Compact(t)))
             .Take(MaxEnglishAltSearches)];
     }
 
-    private const int MaxEnglishAltSearches = 2;
-    private static bool PublishesEnglish(ISource source) => source.SupportedLanguages.Any(l => LocalizedTitle.Matches(l, "en"));
-    private static async Task<T> WithGate<T>(SemaphoreSlim gate, Func<Task<T>> work, CancellationToken ct) {
+    const int MaxEnglishAltSearches = 2;
+    static bool PublishesEnglish(ISource source) => source.SupportedLanguages.Any(l => LocalizedTitle.Matches(l, "en"));
+    static async Task<T> WithGate<T>(SemaphoreSlim gate, Func<Task<T>> work, CancellationToken ct) {
         await gate.WaitAsync(ct);
         try { return await work(); } finally { gate.Release(); }
     }
 
-    private sealed record SearchRun(List<ISource> OrderedSources, List<string> DisabledSources, SourceLanguagePreference Languages, SourceOutcome[] Outcomes);
-    private async Task<SearchRun> SearchSourcesAsync(
+    record SearchRun(List<ISource> OrderedSources, List<string> DisabledSources, SourceLanguagePreference Languages, SourceOutcome[] Outcomes);
+    async Task<SearchRun> SearchSourcesAsync(
         MatchTarget target, IReadOnlySet<string> skip, IReadOnlyDictionary<string, SourceOutcome>? known,
         IProgress<SourceMatchStep>? progress, CancellationToken ct,
         Action<SourceOutcome, SourceLanguagePreference>? settled = null) {
-        var baseOrder = OrderSources(sourceRegistry.All, await settings.GetAsync(Maki.Core.Configuration.SettingKeys.SourcePriorityOrder, ct));
-        // Sources publishing none of the enabled languages are dropped here rather than filtered
-        // later: a mapping for one could only ever list chapters in a language nobody asked for.
+        var baseOrder = OrderSources(sourceRegistry.All, await settings.GetAsync(SourcePriorityOrder, ct));
+
         var languages = await SourceLanguagePreference.LoadAsync(settings, ct);
         var orderedSources = SourceLanguagePreference.Rank(baseOrder, languages);
         var disabledSources = await sourceAvailability.DisabledAsync(ct);
-        // Priority is the position in the *full* ordered list, so switching a source off
-        // (or back on) never renumbers the mappings around it, and matches what
-        // SourceMappingController assigns when a mapping is added by hand.
+
         var work = orderedSources.Select((source, index) => (Source: source, Priority: index + 1))
-            .Where(item => !disabledSources.Contains(item.Source.Name, StringComparer.OrdinalIgnoreCase)
+            .Where(item => !disabledSources.Contains(item.Source.Name, OrdIgnoreCase)
                            && !skip.Contains(item.Source.Name)
-                           // A custom source with no search is linked by URL only; asking it would just read "No match".
-                           && item.Source is not Maki.Sources.Custom.CustomSource { HasSearch: false })
+
+                           && item.Source is not CustomSource { HasSearch: false })
             .ToList();
         foreach (var (source, _) in work)
             progress?.Report(new SourceMatchStep(source.Name, SourceMatchState.Searching));
-        // Every source has its own host and its own rate limiter, so waiting for one before starting
-        // the next was costing the sum of every site's latency for nothing.
+
         using var gate = new SemaphoreSlim(MaxParallelSources, MaxParallelSources);
         var outcomes = await Task.WhenAll(work.Select(async item => {
             SourceOutcome outcome;
             if (known?.TryGetValue(item.Source.Name, out var earlier) == true && languages.Wants(earlier.Match?.Language)) {
                 progress?.Report(new SourceMatchStep(item.Source.Name, earlier.Match is null ? SourceMatchState.NoMatch : SourceMatchState.Matched));
-                // Priority is re-read rather than reused, in case the order changed in between.
+
                 outcome = earlier with { Priority = item.Priority };
             } else
                 outcome = await WithGate(gate, () => SearchOneAsync(item.Source, item.Priority, target, languages, progress, ct), ct);
@@ -395,7 +374,7 @@ public partial class SourceMatchService(
         try {
             var target = MatchTarget.For(series, await RivalTitlesAsync(series, ct));
             var run = await SearchSourcesAsync(
-                target, new HashSet<string>(StringComparer.OrdinalIgnoreCase), null, null, ct,
+                target, new HashSet<string>(OrdIgnoreCase), null, null, ct,
                 (outcome, languages) => {
                     if (outcome.Match is { } match)
                         found.TryWrite(
@@ -405,18 +384,18 @@ public partial class SourceMatchService(
         } catch (Exception ex) { error = ex; } finally { found.TryComplete(error); }
     }
 
-    private async Task RecordNearMissesAsync(
+    async Task RecordNearMissesAsync(
         Series series, SourceOutcome[] outcomes, List<string> mapped,
         IReadOnlyDictionary<string, IReadOnlySet<string>> dismissed, CancellationToken ct) {
         if (!await db.Series.AnyAsync(s => s.Id == series.Id, ct)) return;
         var existing = await db.SourceNearMisses.Where(n => n.SeriesId == series.Id).ToListAsync(ct);
-        var now = DateTime.UtcNow;
+        var now = UtcNow;
         foreach (var outcome in outcomes.Where(o => !o.Failed)) {
             var name = outcome.Source.Name;
             var live = existing
-                .Where(n => n.DismissedAt is null && string.Equals(n.SourceName, name, StringComparison.OrdinalIgnoreCase))
+                .Where(n => n.DismissedAt is null && EqI(n.SourceName, name))
                 .ToList();
-            var linked = outcome.Match is not null || mapped.Contains(name, StringComparer.OrdinalIgnoreCase);
+            var linked = outcome.Match is not null || mapped.Contains(name, OrdIgnoreCase);
             var fresh = linked ? null : outcome.NearMiss;
             if (fresh is not null && dismissed.GetValueOrDefault(name)?.Contains(fresh.SourceSeriesId) == true) fresh = null;
             if (fresh is not null && live.Any(n => n.SourceSeriesId == fresh.SourceSeriesId)) continue;
@@ -430,49 +409,39 @@ public partial class SourceMatchService(
                 Description = description is { Length: > NearMissDescriptionLength } ? description[..NearMissDescriptionLength].TrimEnd() + "..." : description,
                 Score = outcome.NearMissScore, CreatedAt = now});
         }
-        db.SourceNearMisses.RemoveRange(existing.Where(n => n.DismissedAt is null && mapped.Contains(n.SourceName, StringComparer.OrdinalIgnoreCase)));
+        db.SourceNearMisses.RemoveRange(existing.Where(n => n.DismissedAt is null && mapped.Contains(n.SourceName, OrdIgnoreCase)));
     }
 
     public async Task<List<string>> AutoMatchAsync(Series series, CancellationToken ct = default, IProgress<SourceMatchStep>? progress = null) {
-        var mapped = new List<string>();
-        // Cross-site ids gathered from confirmed matches, spent on the sources nothing matched.
-        var crossRefs = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        // One read for every source instead of one each: the searches below run in parallel and are
-        // not allowed near the DbContext. A stale answer here only ever costs a wasted search — the
-        // authoritative guard is the re-check in the apply loop, which runs back on this thread.
+        List<string> mapped = [];
+
+        var crossRefs = new Dictionary<string, string>(OrdIgnoreCase);
+
         var alreadyMapped = new HashSet<string>(
             await db.SourceMappings.Where(m => m.SeriesId == series.Id).Select(m => m.SourceName).ToListAsync(ct),
-            StringComparer.OrdinalIgnoreCase);
-        // A Discover preview of this series may have searched every source minutes ago.
+            OrdIgnoreCase);
+
         var dismissed = (await db.SourceNearMisses.Where(n => n.SeriesId == series.Id && n.DismissedAt != null)
                 .Select(n => new { n.SourceName, n.SourceSeriesId })
                 .ToListAsync(ct))
-            .GroupBy(n => n.SourceName, StringComparer.OrdinalIgnoreCase)
+            .GroupBy(n => n.SourceName, OrdIgnoreCase)
             .ToDictionary(
-                g => g.Key, g => (IReadOnlySet<string>)g.Select(n => n.SourceSeriesId).ToHashSet(StringComparer.Ordinal),
-                StringComparer.OrdinalIgnoreCase);
+                g => g.Key, g => (IReadOnlySet<string>)g.Select(n => n.SourceSeriesId).ToHashSet(Ord),
+                OrdIgnoreCase);
         var target = MatchTarget.For(series, await RivalTitlesAsync(series, ct)) with { Dismissed = dismissed };
         var known = series.MangaBakaId is { } mangaBakaId ? searchCache.Take(mangaBakaId, target) : null;
         if (known is not null)
             logger.LogInformation("Reusing {Count} source result(s) from the preview of {Title}", known.Count, series.Title);
         var (orderedSources, disabledSources, languages, outcomes) =
             await SearchSourcesAsync(target, alreadyMapped, known, progress, ct);
-        // Back in priority order and back on one thread. Everything from here is order-sensitive:
-        // the highest-ranked source has to win a cross-reference disagreement, the mappings have to
-        // come out in priority order, and the DbContext is single-threaded.
+
         foreach (var outcome in outcomes.OrderBy(o => o.Priority)) {
             if (outcome.Match is null) continue;
-            // The snapshot above is a few seconds old by now; a source linked by hand while the
-            // searches ran would otherwise collide on (SeriesId, SourceName) and fail the batch.
+
             if (await db.SourceMappings.AnyAsync(m => m.SeriesId == series.Id && m.SourceName == outcome.Source.Name, ct))
                 continue;
             if (outcome.Origin == SourceMappingOrigin.CrossId) {
-                // Only a confirmed match's ids are worth acting on. A title match is as
-                // trustworthy as the title was, and seeding a second source off one would take a
-                // single wrong guess and write it into two mappings.
-                //
-                // Ids already held win a disagreement: outcomes are applied in priority order, so
-                // the first source to name a title is the one the user ranked highest.
+
                 crossRefs = SourceExternalIds.Merge(outcome.ConfirmedIds, crossRefs);
                 logger.LogInformation(
                     "Matched {Title} to {Source} ({SourceId}) by cross-site id",
@@ -492,9 +461,7 @@ public partial class SourceMatchService(
             await SaveNearMissesAsync(series, outcomes, mapped, dismissed, ct);
             return mapped;
         }
-        // Matching every source is a series of network searches and can run for a minute; deleting
-        // the series in the meantime leaves these mappings pointing at a row that is gone, and the
-        // insert dies on the foreign key. There is nothing left to link, so drop them quietly.
+
         if (!await db.Series.AnyAsync(s => s.Id == series.Id, ct)) {
             foreach (var entry in db.ChangeTracker.Entries()
                          .Where(e => e.State == EntityState.Added && e.Entity is SourceMapping or SourceNearMiss)
@@ -509,7 +476,7 @@ public partial class SourceMatchService(
         return mapped;
     }
 
-    private async Task SaveNearMissesAsync(
+    async Task SaveNearMissesAsync(
         Series series, SourceOutcome[] outcomes, List<string> mapped,
         IReadOnlyDictionary<string, IReadOnlySet<string>> dismissed, CancellationToken ct) {
         await RecordNearMissesAsync(series, outcomes, mapped, dismissed, ct);

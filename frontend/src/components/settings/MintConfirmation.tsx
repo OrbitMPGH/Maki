@@ -1,7 +1,8 @@
+import { onVal } from '@/lib/events'
 import { useEffect, useState } from 'react'
 import { Button, PasswordInput, Stack, Text } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { useMintProof } from '../../api/auth'
+import { useMintProof } from '@/api/auth'
 import { Callout } from '../ui/Callout'
 
 export function useMintConfirmation() {
@@ -25,7 +26,7 @@ export function useMintConfirmation() {
 
 export function MintPasswordField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
   const { t } = useLingui()
-  return <PasswordInput label={t`Your password`} autoComplete="current-password" value={value} onChange={(e) => onChange(e.currentTarget.value)} />
+  return <PasswordInput label={t`Your password`} autoComplete="current-password" value={value} onChange={onVal(onChange)} />
 }
 
 export function RecentSignInNotice({ canSignInAgain, anchor }: { canSignInAgain: boolean; anchor: string }) {

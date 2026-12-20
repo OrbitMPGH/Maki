@@ -1,4 +1,5 @@
-using Microsoft.Extensions.DependencyInjection.Extensions; using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 namespace Maki.Api.Host.Tests;
 [CollectionDefinition(Name, DisableParallelization = true)]
 public sealed class ConfigDirCollection : ICollectionFixture<ConfigDirCollection.SharedHostFixture> {
@@ -9,13 +10,20 @@ public sealed class ConfigDirCollection : ICollectionFixture<ConfigDirCollection
         public string ConfigDir { get; }
         public WebApplicationFactory<Program> Factory { get; }
         public SharedHostFixture() {
-            CookieSession.EnsureWebRoot(); ConfigDir = Path.Combine(Path.GetTempPath(), "maki-shared-host-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(ConfigDir);
-            TestMigrations.WriteHeadDatabaseFile(Path.Combine(ConfigDir, "maki.db")); _previousConfigDir = Environment.GetEnvironmentVariable("MAKI_CONFIG_DIR"); Environment.SetEnvironmentVariable("MAKI_CONFIG_DIR", ConfigDir);
-            Factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b => b.ConfigureServices(s => s.Configure<Quartz.QuartzHostedServiceOptions>(o => o.StartDelay = TimeSpan.FromHours(1)))); _ = Factory.Services;
+            CookieSession.EnsureWebRoot();
+            ConfigDir = Combine(GetTempPath(), "maki-shared-host-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(ConfigDir);
+            TestMigrations.WriteHeadDatabaseFile(Combine(ConfigDir, "maki.db"));
+            _previousConfigDir = Environment.GetEnvironmentVariable("MAKI_CONFIG_DIR");
+            Environment.SetEnvironmentVariable("MAKI_CONFIG_DIR", ConfigDir);
+            Factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b => b.ConfigureServices(s => s.Configure<Quartz.QuartzHostedServiceOptions>(o => o.StartDelay = Hours(1))));
+            _ = Factory.Services;
         }
         public void ResetDatabase() {
             using var scope = Factory.Services.CreateScope();
-            var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>(); var userIds = db.Users.AsNoTracking().Select(u => u.Id).ToList(); var conn = db.Database.GetDbConnection();
+            var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
+            var userIds = db.Users.AsNoTracking().Select(u => u.Id).ToList();
+            var conn = db.Database.GetDbConnection();
             if (conn.State != System.Data.ConnectionState.Open) { conn.Open(); }
             var tables = new List<string>();
             using (var list = conn.CreateCommand()) {
@@ -31,16 +39,19 @@ public sealed class ConfigDirCollection : ICollectionFixture<ConfigDirCollection
             var sb = new System.Text.StringBuilder("PRAGMA foreign_keys = OFF;\n");
             foreach (var table in tables) {
                 var escaped = table.Replace("\"", "\"\"");
-                if (string.Equals(table, "AspNetUsers", StringComparison.Ordinal)) { sb.AppendLine("DELETE FROM \"AspNetUsers\" WHERE \"Id\" <> 1;"); }
+                if (string.Equals(table, "AspNetUsers", Ordinal)) { sb.AppendLine("DELETE FROM \"AspNetUsers\" WHERE \"Id\" <> 1;"); }
                 else {
                     sb.AppendLine($"DELETE FROM \"{escaped}\";");
                 }
             }
-            sb.AppendLine("PRAGMA foreign_keys = ON;"); db.Database.ExecuteSqlRaw(sb.ToString()); var cache = Factory.Services.GetRequiredService<IUserSnapshotCache>();
+            sb.AppendLine("PRAGMA foreign_keys = ON;");
+            db.Database.ExecuteSqlRaw(sb.ToString());
+            var cache = Factory.Services.GetRequiredService<IUserSnapshotCache>();
             foreach (var id in userIds) { cache.Evict(id); }
         }
         public void Dispose() {
-            Factory.Dispose(); Environment.SetEnvironmentVariable("MAKI_CONFIG_DIR", _previousConfigDir);
+            Factory.Dispose();
+            Environment.SetEnvironmentVariable("MAKI_CONFIG_DIR", _previousConfigDir);
             try { Directory.Delete(ConfigDir, recursive: true); } catch (IOException) { }
             GC.SuppressFinalize(this);
         }

@@ -1,33 +1,33 @@
-import '../../styles/reader.css'
+import '@/styles/reader.css'
 import { ActionIcon, Divider, Group, Progress, Text, VisuallyHidden } from '@mantine/core'
 import {
   IconArrowLeft, IconBookmark, IconBookmarkFilled, IconChevronLeft, IconChevronRight, IconEyeOff, IconKeyboard, IconLayoutGrid,
   IconMaximize, IconMinimize, IconMinus, IconNote, IconPlayerPause, IconPlayerPlay, IconPlus, IconSettings, IconSquareHalf, IconZoomIn,
   IconZoomOut, IconZoomReset,
-} from '../../lib/icons'
+} from '@/lib/icons'
 import { memo, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useMediaQuery } from '@mantine/hooks'
 import { Link } from 'react-router-dom'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
-import type { PrefsSource, ReaderManifest } from '../../api/reader'
-import type { ReadingProfile } from '../../api/readingProfiles'
+import type { PrefsSource, ReaderManifest } from '@/api/reader'
+import type { ReadingProfile } from '@/api/readingProfiles'
 import type { PrefsSelection, ReaderPrefs } from './prefs'
 import { setCompareHeld, useCompareHeld } from './compareHold'
 import { useEnhanceEngine } from './enhanceRuntime'
 import PageScrubber from './PageScrubber'
-import { retryableLazy } from '../../lib/retryableLazy'
-import { LazyBoundary } from '../../components/LazyOverlay'
+import { retryableLazy } from '@/lib/retryableLazy'
+import { LazyBoundary } from '@/components/LazyOverlay'
 
 const LazyReaderSettings = retryableLazy(() => import('./ReaderSettings'))
 import { isPendingPhase, useEnhancePhaseLabel, type EnhancePhase } from './ServerEnhanceStatus'
-import { formatReadingTime, serverChapterLabel } from '../../format'
+import { formatReadingTime, serverChapterLabel } from '@/format'
 import { timeLeft } from './endScreen'
 import { AUTO_SCROLL_MAX, AUTO_SCROLL_MIN } from './useAutoScroll'
 import { useReaderBack } from './useReaderBack'
-import { useShortcutBindings, type ShortcutActionId } from '../../lib/shortcuts'
-import { useFormatCombo } from '../../lib/shortcutLabels'
-import { Tooltip } from '../../components/ui/Tooltip'
+import { useShortcutBindings, type ShortcutActionId } from '@/lib/shortcuts'
+import { useFormatCombo } from '@/lib/shortcutLabels'
+import { Tooltip } from '@/components/ui/Tooltip'
 
 function inert(off: boolean, onClick: () => void) { return { 'data-disabled': off || undefined, 'aria-disabled': off || undefined, onClick: off ? undefined : onClick } }
 export interface AutoScrollControls { on: boolean; level: number; onToggle: () => void; onLevel: (level: number) => void }

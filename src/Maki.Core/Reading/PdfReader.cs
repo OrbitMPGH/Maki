@@ -6,31 +6,31 @@ namespace Maki.Core.Reading;
 public static class PdfReader {
     public const int MaxEdge = 2000;
     public const int FingerprintEdge = 800;
-    private const int MaxCachedDocuments = 2;
-    private const int MaxPooledBuffers = 1;
-    private const int MaxPendingEvictions = 64;
-    private const int MaxRetainedBufferBytes = 16 * 1024 * 1024;
-    private const long MaxBytesReadPerDocument = 12L * 1024 * 1024;
-    private const int MaxRendersPerDocument = 16;
-    private static readonly TimeSpan IdleTimeout = TimeSpan.FromSeconds(5);
-    private static readonly StringComparer PathComparer =
-        OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
-    // Always acquire PdfiumLock before PoolLock when both are needed.
-    private static readonly Lock PdfiumLock = new();
-    private static readonly Lock PoolLock = new();
-    private static readonly List<CachedDocument> DocumentCache = new(MaxCachedDocuments);
-    private static readonly List<NativeByteBuffer> BufferPool = new(MaxPooledBuffers);
-    private static readonly ConcurrentDictionary<string, byte> PendingEvictions = new(PathComparer);
-    private static readonly Timer IdleTimer = new(OnIdleTimer);
-    private static bool _initialized;
-    private static long _lastBufferReturnTick;
-    private static bool _idleTimerArmed;
-    private static long _evictAllGeneration;
-    private static long _observedEvictAllGeneration;
+    const int MaxCachedDocuments = 2;
+    const int MaxPooledBuffers = 1;
+    const int MaxPendingEvictions = 64;
+    const int MaxRetainedBufferBytes = 16 * 1024 * 1024;
+    const long MaxBytesReadPerDocument = 12L * 1024 * 1024;
+    const int MaxRendersPerDocument = 16;
+    static readonly TimeSpan IdleTimeout = Secs(5);
+    static readonly StringComparer PathComparer =
+        OperatingSystem.IsWindows() ? OrdIgnoreCase : Ord;
+
+    static readonly Lock PdfiumLock = new();
+    static readonly Lock PoolLock = new();
+    static readonly List<CachedDocument> DocumentCache = new(MaxCachedDocuments);
+    static readonly List<NativeByteBuffer> BufferPool = new(MaxPooledBuffers);
+    static readonly ConcurrentDictionary<string, byte> PendingEvictions = new(PathComparer);
+    static readonly Timer IdleTimer = new(OnIdleTimer);
+    static bool _initialized;
+    static long _lastBufferReturnTick;
+    static bool _idleTimerArmed;
+    static long _evictAllGeneration;
+    static long _observedEvictAllGeneration;
     public static int PageCount(string path) => TryPageCount(path, out var count) ? count : 0;
     internal static bool TryPageCount(string path, out int count) {
         try {
-            if (string.IsNullOrEmpty(path)) {
+            if (Empty(path)) {
                 count = 0;
                 return false;
             }
@@ -95,9 +95,9 @@ public static class PdfReader {
         } finally { Release(); }
     }
 
-    private static readonly SemaphoreSlim RenderGate = new(1, 1);
+    static readonly SemaphoreSlim RenderGate = new(1, 1);
     public static void Evict(string path) {
-        if (string.IsNullOrEmpty(path)) return;
+        if (Empty(path)) return;
         var fullPath = Path.GetFullPath(path);
         if (PdfiumLock.TryEnter()) {
             try {
@@ -148,16 +148,16 @@ public static class PdfReader {
     }
 
     internal readonly record struct RenderedPdfPage(MemoryStream Stream, int Width, int Height);
-    private readonly record struct RasterizedPage(NativeByteBuffer Buffer, int Width, int Height);
-    private readonly record struct FileStamp(long Length, DateTime LastWriteTimeUtc, long ChangeTimeTicks, (ulong Device, ulong Index)? Identity, ulong EdgeHash);
-    private static RenderedPdfPage RenderPageWithSize(string path, int index, int maxEdge) {
+    readonly record struct RasterizedPage(NativeByteBuffer Buffer, int Width, int Height);
+    readonly record struct FileStamp(long Length, DateTime LastWriteTimeUtc, long ChangeTimeTicks, (ulong Device, ulong Index)? Identity, ulong EdgeHash);
+    static RenderedPdfPage RenderPageWithSize(string path, int index, int maxEdge) {
         var raw = Rasterize(path, index, maxEdge);
         try { return Encode(raw); } finally { ReturnBuffer(raw.Buffer); }
     }
 
-    private static RasterizedPage Rasterize(string path, int index, int maxEdge) {
+    static RasterizedPage Rasterize(string path, int index, int maxEdge) {
         ArgumentException.ThrowIfNullOrEmpty(path);
-        var edge = Math.Max(1, maxEdge);
+        var edge = Max(1, maxEdge);
         var fullPath = Path.GetFullPath(path);
         lock (PdfiumLock) {
             DrainPendingEvictionsLocked();
@@ -194,7 +194,7 @@ public static class PdfReader {
         }
     }
 
-    private static unsafe RasterizedPage RasterizePageLocked(nint doc, int index, int edge) {
+    static unsafe RasterizedPage RasterizePageLocked(nint doc, int index, int edge) {
         var page = PdfiumNative.LoadPage(doc, index);
         if (page == 0) throw new InvalidDataException($"Failed to load PDF page {index}.");
         try {
@@ -202,14 +202,14 @@ public static class PdfReader {
             var pageHeight = PdfiumNative.GetPageHeight(page);
             if (pageWidth <= 0 || pageHeight <= 0 || double.IsNaN(pageWidth) || double.IsNaN(pageHeight))
                 throw new InvalidDataException($"Invalid PDF page dimensions ({pageWidth}x{pageHeight}).");
-            var minRatio = edge / Math.Min(pageWidth, pageHeight);
-            var maxRatio = edge / Math.Max(pageWidth, pageHeight);
-            var scaling = Math.Min(minRatio, maxRatio);
+            var minRatio = edge / Min(pageWidth, pageHeight);
+            var maxRatio = edge / Max(pageWidth, pageHeight);
+            var scaling = Min(minRatio, maxRatio);
             var width = (int)(pageWidth * scaling);
             var height = (int)(pageHeight * scaling);
             if (width <= 0 || height <= 0)
                 throw new InvalidDataException($"Scaled PDF page dimensions are empty ({width}x{height}).");
-            // Keep the full BGRA raster within Int32 byte indexing so SIMD/scalar flatten offsets cannot overflow.
+
             var totalBytes = (long)width * height * 4L;
             if (totalBytes <= 0 || totalBytes > int.MaxValue)
                 throw new InvalidDataException($"Scaled PDF page raster is too large ({width}x{height}).");
@@ -220,8 +220,7 @@ public static class PdfReader {
             try {
                 bitmap = PdfiumNative.BitmapCreateEx(width, height, PdfiumNative.FormatBgra, buffer.Pointer, stride);
                 if (bitmap == 0) throw new InvalidOperationException("Failed to create PDFium bitmap.");
-                // FPDFBitmap_FillRect alpha-blends with the fill color, so 0x00000000 is a no-op;
-                // zero the reused native buffer directly before rendering.
+
                 NativeMemory.Clear(buffer.Pointer, byteCount);
                 var matrix = new PdfiumNative.FsMatrix { A = (float)scaling, B = 0f, C = 0f, D = (float)scaling, E = 0f, F = 0f, };
                 var clipping = new PdfiumNative.FsRectF { Left = 0f, Top = 0f, Right = width, Bottom = height, };
@@ -234,10 +233,8 @@ public static class PdfReader {
         } finally { PdfiumNative.ClosePage(page); }
     }
 
-    private static unsafe RenderedPdfPage Encode(RasterizedPage raw) {
-        // Flattened in place onto white, BGRA to RGB, directly inside the pooled native buffer.
-        // PDFium leaves unpainted areas transparent, and JPEG has no alpha, so unflattened pixels
-        // would encode as black; matching exact alpha compositing preserves health RawHash parity.
+    static unsafe RenderedPdfPage Encode(RasterizedPage raw) {
+
         FlattenBgraToRgbInPlace(raw.Buffer.Pointer, raw.Width, raw.Height);
         var rgbBytes = checked((ulong)((long)raw.Width * raw.Height * 3));
         using var image = VipsImage.NewFromMemory((IntPtr)raw.Buffer.Pointer, rgbBytes, raw.Width, raw.Height, 3, Enums.BandFormat.Uchar);
@@ -247,7 +244,7 @@ public static class PdfReader {
             using var rgb = image.Copy(interpretation: Enums.Interpretation.Srgb);
             jpeg = ImageCodec.SaveJpeg(rgb, 90);
         }
-        // Publicly visible: the health analyzer hashes the page straight out of GetBuffer().
+
         var stream = new MemoryStream(jpeg, 0, jpeg.Length, writable: true, publiclyVisible: true);
         return new RenderedPdfPage(stream, raw.Width, raw.Height);
     }
@@ -325,7 +322,7 @@ public static class PdfReader {
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static unsafe void FlattenScalar(byte* bgra, int from, int to, int o) {
+    static unsafe void FlattenScalar(byte* bgra, int from, int to, int o) {
         for (var i = from; i < to; i++, o += 3) {
             var s = i * 4;
             var alpha = bgra[s + 3];
@@ -352,7 +349,7 @@ public static class PdfReader {
         }
     }
 
-    private static SafeFileHandle OpenReadHandle(string fullPath, out FileStamp stamp) {
+    static SafeFileHandle OpenReadHandle(string fullPath, out FileStamp stamp) {
         var handle = File.OpenHandle(fullPath, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
         try {
             var length = RandomAccess.GetLength(handle);
@@ -368,7 +365,7 @@ public static class PdfReader {
         }
     }
 
-    private static ulong? KnownEdgeHash(string fullPath, long length, DateTime written, long changeTicks, (ulong Device, ulong Index)? identity) {
+    static ulong? KnownEdgeHash(string fullPath, long length, DateTime written, long changeTicks, (ulong Device, ulong Index)? identity) {
         if (changeTicks == 0 || identity is null) return null;
         foreach (var entry in DocumentCache)
             if (PathComparer.Equals(entry.Path, fullPath) && entry.Stamp is var known && known.Length == length && known.LastWriteTimeUtc == written &&
@@ -377,17 +374,17 @@ public static class PdfReader {
         return null;
     }
 
-    private static ulong ComputeEdgeFingerprint(SafeFileHandle handle, long length) {
+    static ulong ComputeEdgeFingerprint(SafeFileHandle handle, long length) {
         if (length <= 0) return 0;
         Span<byte> sample = stackalloc byte[192];
-        var headLen = (int)Math.Min(64L, length);
+        var headLen = (int)Min(64L, length);
         var total = ReadFully(handle, sample[..headLen], 0);
         if (length > 128) {
             var midStart = (length - 64) / 2;
             total += ReadFully(handle, sample.Slice(total, 64), midStart);
         }
         if (length > headLen) {
-            var tailStart = Math.Max(headLen, length - 64);
+            var tailStart = Max(headLen, length - 64);
             var tailLen = (int)(length - tailStart);
             total += ReadFully(handle, sample.Slice(total, tailLen), tailStart);
         }
@@ -399,7 +396,7 @@ public static class PdfReader {
         return hash;
     }
 
-    private static int ReadFully(SafeFileHandle handle, Span<byte> destination, long fileOffset) {
+    static int ReadFully(SafeFileHandle handle, Span<byte> destination, long fileOffset) {
         var total = 0;
         while (total < destination.Length) {
             var read = RandomAccess.Read(handle, destination.Slice(total), fileOffset + total);
@@ -409,23 +406,21 @@ public static class PdfReader {
         return total;
     }
 
-    // FPDF_FILEACCESS.m_FileLen is C `unsigned long` (32-bit on Windows, 64-bit on 64-bit Unix).
-    // Files above 4 GiB on Windows fall back to FPDF_LoadDocument (UTF-8 path, uncached).
-    private static bool NeedsUnbufferedPathLoad(long length) => OperatingSystem.IsWindows() && length > uint.MaxValue;
-    private static unsafe nint LoadDirectDocument(string fullPath) {
+    static bool NeedsUnbufferedPathLoad(long length) => OperatingSystem.IsWindows() && length > uint.MaxValue;
+    static unsafe nint LoadDirectDocument(string fullPath) {
         var utf8 = Encoding.UTF8.GetBytes(fullPath + '\0');
         fixed (byte* p = utf8)
             return PdfiumNative.LoadDocument(p, null);
     }
 
-    private static void EnsureInitialized() {
+    static void EnsureInitialized() {
         if (!_initialized) {
             PdfiumNative.InitLibrary();
             _initialized = true;
         }
     }
 
-    private static void DrainPendingEvictionsLocked() {
+    static void DrainPendingEvictionsLocked() {
         var generation = Volatile.Read(ref _evictAllGeneration);
         if (generation != _observedEvictAllGeneration) {
             _observedEvictAllGeneration = generation;
@@ -439,7 +434,7 @@ public static class PdfReader {
             if (PendingEvictions.TryRemove(path, out _)) RemoveByPathLocked(path);
     }
 
-    private static CachedDocument? AcquireDocumentLocked(string fullPath, SafeFileHandle handle, FileStamp stamp) {
+    static CachedDocument? AcquireDocumentLocked(string fullPath, SafeFileHandle handle, FileStamp stamp) {
         var now = Environment.TickCount64;
         for (var i = 0; i < DocumentCache.Count; i++) {
             var entry = DocumentCache[i];
@@ -469,12 +464,12 @@ public static class PdfReader {
         return loaded;
     }
 
-    private static void RemoveCachedDocumentLocked(CachedDocument entry) {
+    static void RemoveCachedDocumentLocked(CachedDocument entry) {
         DocumentCache.Remove(entry);
         entry.Dispose();
     }
 
-    private static void RemoveByPathLocked(string fullPath) {
+    static void RemoveByPathLocked(string fullPath) {
         for (var i = DocumentCache.Count - 1; i >= 0; i--)
             if (PathComparer.Equals(DocumentCache[i].Path, fullPath)) {
                 var entry = DocumentCache[i];
@@ -483,7 +478,7 @@ public static class PdfReader {
             }
     }
 
-    private static NativeByteBuffer RentBuffer(int requiredBytes) {
+    static NativeByteBuffer RentBuffer(int requiredBytes) {
         NativeByteBuffer? candidate = null;
         lock (PoolLock)
             if (BufferPool.Count > 0) {
@@ -501,7 +496,7 @@ public static class PdfReader {
         return NativeByteBuffer.Allocate(requiredBytes);
     }
 
-    private static void ReturnBuffer(NativeByteBuffer buffer) {
+    static void ReturnBuffer(NativeByteBuffer buffer) {
         if (buffer.Length > MaxRetainedBufferBytes) {
             buffer.Dispose();
             return;
@@ -517,7 +512,7 @@ public static class PdfReader {
         else buffer.Dispose();
     }
 
-    private static void ArmIdleTimer() {
+    static void ArmIdleTimer() {
         lock (PoolLock)
             if (!_idleTimerArmed) {
                 _idleTimerArmed = true;
@@ -525,13 +520,12 @@ public static class PdfReader {
             }
     }
 
-    private static void OnIdleTimer(object? _) {
+    static void OnIdleTimer(object? _) {
         try {
             var now = Environment.TickCount64;
             var idleMs = (long)IdleTimeout.TotalMilliseconds;
             var released = false;
-            // Acquire PdfiumLock before PoolLock so document expiry, buffer expiry, and timer
-            // re-arm/disarm decisions are atomic with AcquireDocumentLocked and ReturnBuffer.
+
             lock (PdfiumLock) {
                 DrainPendingEvictionsLocked();
                 var nextDueMs = long.MaxValue;
@@ -542,7 +536,7 @@ public static class PdfReader {
                         DocumentCache.RemoveAt(i);
                         doc.Dispose();
                         released = true;
-                    } else nextDueMs = Math.Min(nextDueMs, idleMs - elapsed);
+                    } else nextDueMs = Min(nextDueMs, idleMs - elapsed);
                 }
                 lock (PoolLock) {
                     if (BufferPool.Count > 0) {
@@ -551,28 +545,28 @@ public static class PdfReader {
                             foreach (var buf in BufferPool) buf.Dispose();
                             BufferPool.Clear();
                             released = true;
-                        } else nextDueMs = Math.Min(nextDueMs, idleMs - bufElapsed);
+                        } else nextDueMs = Min(nextDueMs, idleMs - bufElapsed);
                     }
                     if (nextDueMs < long.MaxValue) {
                         _idleTimerArmed = true;
-                        IdleTimer.Change(TimeSpan.FromMilliseconds(Math.Max(1000, nextDueMs)), Timeout.InfiniteTimeSpan);
+                        IdleTimer.Change(Ms(Max(1000, nextDueMs)), Timeout.InfiniteTimeSpan);
                     } else _idleTimerArmed = false;
                 }
             }
             if (released) NativeHeap.Trim();
         } catch {
-            // Never let an unhandled exception escape a ThreadPool timer callback.
+
         }
     }
 
     public static string PageName(int index, int count) {
-        var digits = Math.Max(4, Math.Max(count, 1).ToString().Length);
+        var digits = Max(4, Max(count, 1).ToString().Length);
         return (index + 1).ToString(new string('0', digits)) + ".jpg";
     }
 
     public static bool TryParsePageIndex(string pageName, out int index) {
         index = -1;
-        if (!Path.GetExtension(pageName).Equals(".jpg", StringComparison.OrdinalIgnoreCase)) return false;
+        if (!Path.GetExtension(pageName).Equals(".jpg", OrdinalIgnoreCase)) return false;
         var stem = Path.GetFileNameWithoutExtension(pageName);
         if (stem.Length == 0 || !stem.All(char.IsAsciiDigit)) return false;
         if (!int.TryParse(stem, out var number) || number < 1) return false;
@@ -580,21 +574,21 @@ public static class PdfReader {
         return true;
     }
 
-    private sealed class FileHandleSlot(long length) {
+    class FileHandleSlot(long length) {
         public SafeFileHandle? Handle;
         public long Length { get; } = length;
         public long BytesRead;
         public bool Failed;
     }
 
-    private sealed unsafe class CachedDocument : IDisposable {
-        private readonly GCHandle _slotHandle;
-        private readonly FileHandleSlot _slot;
-        private readonly FileStamp _stamp;
-        private PdfiumNative.PdfFileAccess* _fileAccess;
-        private nint _document;
-        private int _renders;
-        private CachedDocument(string path, FileStamp stamp, long now,
+    sealed unsafe class CachedDocument : IDisposable {
+        readonly GCHandle _slotHandle;
+        readonly FileHandleSlot _slot;
+        readonly FileStamp _stamp;
+        PdfiumNative.PdfFileAccess* _fileAccess;
+        nint _document;
+        int _renders;
+        CachedDocument(string path, FileStamp stamp, long now,
             FileHandleSlot slot, GCHandle slotHandle, PdfiumNative.PdfFileAccess* fileAccess, nint document, int pageCount) {
             Path = path;
             _stamp = stamp;
@@ -658,8 +652,8 @@ public static class PdfReader {
         }
     }
 
-    private static unsafe class PdfiumNative {
-        private const string Library = "pdfium";
+    static unsafe class PdfiumNative {
+        const string Library = "pdfium";
         public const int FormatBgra = 4;
         public const int RenderLimitImageCacheSize = 0x200;
         public static readonly nint GetBlockCallback = OperatingSystem.IsWindows()
@@ -667,7 +661,7 @@ public static class PdfReader {
             : (nint)(delegate* unmanaged[Cdecl]<nint, nuint, byte*, nuint, int>)&GetBlockUnix;
         [StructLayout(LayoutKind.Sequential)]
         public struct PdfFileAccess {
-            // C `unsigned long` is 4 bytes (padded to 8) on Windows x64 and 8 bytes on 64-bit Unix.
+
             public nuint FileLen;
             public nint GetBlock;
             public nint Param;
@@ -689,20 +683,20 @@ public static class PdfReader {
             public float Bottom;
         }
         [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-        private static int GetBlockWindows(nint param, uint position, byte* pBuf, uint size) =>
+        static int GetBlockWindows(nint param, uint position, byte* pBuf, uint size) =>
             ReadBlock(param, position, pBuf, size);
         [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-        private static int GetBlockUnix(nint param, nuint position, byte* pBuf, nuint size) {
+        static int GetBlockUnix(nint param, nuint position, byte* pBuf, nuint size) {
             if (position > long.MaxValue || size > int.MaxValue) {
                 MarkFailed(param);
                 return 0;
             }
             return ReadBlock(param, (long)position, pBuf, (int)size);
         }
-        private static void MarkFailed(nint param) {
+        static void MarkFailed(nint param) {
             try { if (param != 0 && GCHandle.FromIntPtr(param).Target is FileHandleSlot slot) slot.Failed = true; } catch { }
         }
-        private static int ReadBlock(nint param, long position, byte* pBuf, long size) {
+        static int ReadBlock(nint param, long position, byte* pBuf, long size) {
             if (param == 0 || pBuf == null || size <= 0 || size > int.MaxValue || position < 0) {
                 MarkFailed(param);
                 return 0;

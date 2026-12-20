@@ -1,12 +1,12 @@
 namespace Maki.Api.Tests;
 public class DiscoverRailCacheTests {
-    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan Timeout = Secs(10);
     private sealed class CountingStore() : MangaBakaLocalStore(new MangaBakaDumpOptions("", ""), NullLogger<MangaBakaLocalStore>.Instance) {
         private int _queries;
         public int Queries => _queries;
         public TaskCompletionSource? Gate { get; set; }
         public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public override Task<bool> IsAvailableAsync(CancellationToken ct = default) => Task.FromResult(true);
+        public override Task<bool> IsAvailableAsync(CancellationToken ct = default) => FromResult(true);
         public override async Task<IReadOnlyList<MangaBakaRecommendation>> GetBrowseAsync(BrowseFeed feed, int limit, string? genre = null, RecommendationFilters? filters = null, CancellationToken ct = default, DateOnly? releasedSince = null) {
             Interlocked.Increment(ref _queries);
             if (Gate is { } gate) { Entered.TrySetResult(); await gate.Task.WaitAsync(ct); }
@@ -15,24 +15,49 @@ public class DiscoverRailCacheTests {
     }
     private static DiscoverService Service(CountingStore store) => new(store, null!, null!, null!, NullLogger<DiscoverService>.Instance);
     [Fact] public async Task One_build_serves_both_rail_depths() {
-        var store = new CountingStore(); var discover = Service(store); var shallow = await discover.GetFeedsAsync(refresh: false, ContentRating.Safe); var queries = store.Queries;
-        var deep = await discover.GetFeedsAsync(refresh: false, ContentRating.Safe, depth: DiscoverService.RefillRailSize); Assert.Equal(queries, store.Queries);
-        Assert.All(shallow, r => Assert.Equal(DiscoverService.RailSize, r.Items.Count)); Assert.All(deep, r => Assert.Equal(DiscoverService.RefillRailSize, r.Items.Count));
+        var store = new CountingStore();
+        var discover = Service(store);
+        var shallow = await discover.GetFeedsAsync(refresh: false, ContentRating.Safe);
+        var queries = store.Queries;
+        var deep = await discover.GetFeedsAsync(refresh: false, ContentRating.Safe, depth: DiscoverService.RefillRailSize);
+        Equal(queries, store.Queries);
+        All(shallow, r => Equal(DiscoverService.RailSize, r.Items.Count));
+        All(deep, r => Equal(DiscoverService.RefillRailSize, r.Items.Count));
     }
     [Fact] public async Task A_rebuild_in_progress_does_not_stall_readers_of_the_previous_set() {
-        var store = new CountingStore(); var discover = Service(store); var before = await discover.GetFeedsAsync(refresh: false, ContentRating.Safe); var perBuild = store.Queries;
-        store.Gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously); var rebuild = discover.GetFeedsAsync(refresh: true, ContentRating.Safe); await store.Entered.Task.WaitAsync(Timeout);
-        var during = await discover.GetFeedsAsync(refresh: false, ContentRating.Safe).WaitAsync(Timeout); var refreshDuring = discover.GetFeedsAsync(refresh: true, ContentRating.Safe); Assert.Equal(before.Count, during.Count);
-        Assert.False(rebuild.IsCompleted); store.Gate.SetResult(); await rebuild.WaitAsync(Timeout); await refreshDuring.WaitAsync(Timeout); Assert.Equal(perBuild * 2, store.Queries);
+        var store = new CountingStore();
+        var discover = Service(store);
+        var before = await discover.GetFeedsAsync(refresh: false, ContentRating.Safe);
+        var perBuild = store.Queries;
+        store.Gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var rebuild = discover.GetFeedsAsync(refresh: true, ContentRating.Safe);
+        await store.Entered.Task.WaitAsync(Timeout);
+        var during = await discover.GetFeedsAsync(refresh: false, ContentRating.Safe).WaitAsync(Timeout);
+        var refreshDuring = discover.GetFeedsAsync(refresh: true, ContentRating.Safe);
+        Equal(before.Count, during.Count);
+        False(rebuild.IsCompleted);
+        store.Gate.SetResult();
+        await rebuild.WaitAsync(Timeout);
+        await refreshDuring.WaitAsync(Timeout);
+        Equal(perBuild * 2, store.Queries);
     }
     [Fact] public async Task A_refresh_rebuilds_even_while_another_ceilings_build_runs() {
-        var store = new CountingStore(); var discover = Service(store); await discover.GetFeedsAsync(refresh: false, ContentRating.Suggestive); var warm = store.Queries;
-        store.Gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously); var cold = discover.GetFeedsAsync(refresh: false, ContentRating.Safe); await store.Entered.Task.WaitAsync(Timeout);
-        var refresh = discover.GetFeedsAsync(refresh: true, ContentRating.Suggestive); Assert.False(refresh.IsCompleted); store.Gate.SetResult(); await cold.WaitAsync(Timeout); await refresh.WaitAsync(Timeout);
-        Assert.Equal(warm * 3, store.Queries);
+        var store = new CountingStore();
+        var discover = Service(store);
+        await discover.GetFeedsAsync(refresh: false, ContentRating.Suggestive);
+        var warm = store.Queries;
+        store.Gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var cold = discover.GetFeedsAsync(refresh: false, ContentRating.Safe);
+        await store.Entered.Task.WaitAsync(Timeout);
+        var refresh = discover.GetFeedsAsync(refresh: true, ContentRating.Suggestive);
+        False(refresh.IsCompleted);
+        store.Gate.SetResult();
+        await cold.WaitAsync(Timeout);
+        await refresh.WaitAsync(Timeout);
+        Equal(warm * 3, store.Queries);
     }
     private sealed class RichBrowseStore() : MangaBakaLocalStore(new MangaBakaDumpOptions("", ""), NullLogger<MangaBakaLocalStore>.Instance) {
-        public override Task<bool> IsAvailableAsync(CancellationToken ct = default) => Task.FromResult(true);
+        public override Task<bool> IsAvailableAsync(CancellationToken ct = default) => FromResult(true);
         private static List<MangaBakaRecommendation> MakeItems(int limit, string prefix) =>
             [.. Enumerable.Range(1, limit).Select(i => new MangaBakaRecommendation(ProviderId: $"{i}", Title: $"{prefix} {i}", CoverUrl: $"https://cdn.mangabaka.dev/covers/{i}.jpg", Year: 2024, Description: $"Full synopsis for {prefix} {i}", Status: SeriesStatus.Completed, Rating: 85, TotalChapters: 50, MatchedGenres: ["Action"], MatchedTags: [], AuthorMatch: false, RelationKind: null,
                 RelatedToTitle: null,
@@ -46,16 +71,21 @@ public class DiscoverRailCacheTests {
         var discover = new DiscoverService(new RichBrowseStore(), null!, null!, null!, NullLogger<DiscoverService>.Instance);
         var feeds = await discover.GetFeedsAsync(refresh: false, ContentRating.Safe, depth: DiscoverService.RefillRailSize);
         var genres = await discover.GetGenreFeedsAsync(refresh: false, ContentRating.Safe, depth: DiscoverService.RefillRailSize);
-        foreach (var item in feeds.SelectMany(r => r.Items).Concat(genres.SelectMany(r => r.Items))) { Assert.Null(item.CoverUrl); Assert.Null(item.ThumbUrlHiDpi); Assert.NotNull(item.ThumbUrl); }
-        var trending = feeds.Single(r => r.Key == "trending"); Assert.All(trending.Items, i => Assert.NotNull(i.Description));
-        foreach (var other in feeds.Where(r => r.Key != "trending")) { Assert.All(other.Items, i => Assert.Null(i.Description)); }
+        foreach (var item in feeds.SelectMany(r => r.Items).Concat(genres.SelectMany(r => r.Items))) { Null(item.CoverUrl); Null(item.ThumbUrlHiDpi); NotNull(item.ThumbUrl); }
+        var trending = feeds.Single(r => r.Key == "trending");
+        All(trending.Items, i => NotNull(i.Description));
+        foreach (var other in feeds.Where(r => r.Key != "trending")) { All(other.Items, i => Null(i.Description)); }
         for (var idx = 0; idx < genres.Count; idx++) {
-            if (idx < DiscoverService.GenreLeadRails) { Assert.All(genres[idx].Items, i => Assert.NotNull(i.Description)); }
-            else { Assert.All(genres[idx].Items, i => Assert.Null(i.Description)); }
+            if (idx < DiscoverService.GenreLeadRails) { All(genres[idx].Items, i => NotNull(i.Description)); }
+            else { All(genres[idx].Items, i => Null(i.Description)); }
         }
-        var suppressed = Enumerable.Range(1, 50).Select(i => (long)i).ToHashSet(); var filteredTrending = trending.Items.Where(i => !suppressed.Contains(long.Parse(i.ProviderId))).Take(DiscoverService.RailSize).ToList();
-        Assert.Equal(30, filteredTrending.Count); Assert.Equal("Full synopsis for Trending 51", filteredTrending[0].Description); Assert.Equal("Full synopsis for Trending 52", filteredTrending[1].Description);
-        Assert.Equal("Full synopsis for Trending 53", filteredTrending[2].Description); Assert.Same(filteredTrending[0], filteredTrending[0].SlimForWire(keepDescription: true));
-        Assert.Same(feeds[1].Items[0], feeds[1].Items[0].SlimForWire(keepDescription: false));
+        var suppressed = Enumerable.Range(1, 50).Select(i => (long)i).ToHashSet();
+        var filteredTrending = trending.Items.Where(i => !suppressed.Contains(long.Parse(i.ProviderId))).Take(DiscoverService.RailSize).ToList();
+        Equal(30, filteredTrending.Count);
+        Equal("Full synopsis for Trending 51", filteredTrending[0].Description);
+        Equal("Full synopsis for Trending 52", filteredTrending[1].Description);
+        Equal("Full synopsis for Trending 53", filteredTrending[2].Description);
+        Same(filteredTrending[0], filteredTrending[0].SlimForWire(keepDescription: true));
+        Same(feeds[1].Items[0], feeds[1].Items[0].SlimForWire(keepDescription: false));
     }
 }

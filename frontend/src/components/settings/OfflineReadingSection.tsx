@@ -1,28 +1,29 @@
+import { Hint, DefBtn, SubtleIcon } from '@/components/ui/Text'
 import { useEffect, useMemo, useState } from 'react'
 import { SettingsGroupTitle } from './SettingsGroupTitle'
 import { ActionIcon, Anchor, Badge, Button, Group, Progress, Select, Stack, Text } from '@mantine/core'
-import { IconDeviceMobileOff, IconRefresh, IconTrash } from '../../lib/icons'
+import { IconDeviceMobileOff, IconRefresh, IconTrash } from '@/lib/icons'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { plural } from '@lingui/core/macro'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { EmptyState } from '../ui/EmptyState'
-import { api } from '../../api/client'
-import { SERIES_LIST_KEY } from '../../api/hooks'
-import type { ChapterDto, SeriesDto } from '../../api/types'
-import { useAuth } from '../../auth/AuthProvider'
-import { formatBytes } from '../../format'
-import { useConnectivity } from '../../lib/connectivity'
-import { iosNeedsInstall } from '../../lib/pwa/push'
-import { pwaSupported } from '../../lib/pwa/serviceWorker'
-import { estimate, isPersisted, requestPersistence, type StorageEstimate } from '../../lib/pwa/storage'
-import { SettingsSection } from '../../pages/settings/SettingsSection'
-import type { OfflineChapter } from '../../pwa/contract'
+import { api } from '@/api/client'
+import { SERIES_LIST_KEY } from '@/api/hooks'
+import type { ChapterDto, SeriesDto } from '@/api/types'
+import { useAuth } from '@/auth/AuthProvider'
+import { formatBytes } from '@/format'
+import { useConnectivity } from '@/lib/connectivity'
+import { iosNeedsInstall } from '@/lib/pwa/push'
+import { pwaSupported } from '@/lib/pwa/serviceWorker'
+import { estimate, isPersisted, requestPersistence, type StorageEstimate } from '@/lib/pwa/storage'
+import { SettingsSection } from '@/pages/settings/SettingsSection'
+import type { OfflineChapter } from '@/pwa/contract'
 import {
   AUTO_KEEP_CHOICES, getAutoKeep, removeEverythingOffline, removeSeriesOffline, saveChaptersOffline, setAutoKeep, useOfflineChapters,
   type SaveProgress,
-} from '../../pwa/offlineChapters'
-import { queuedProgressCount, replayProgress } from '../../pwa/progressQueue'
+} from '@/pwa/offlineChapters'
+import { queuedProgressCount, replayProgress } from '@/pwa/progressQueue'
 import { chapterLabel } from '../series/chapterTable'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { RemoveOfflineSeriesDialog, useRemoveOfflineChapter } from '../OfflineRemoval'
@@ -84,17 +85,17 @@ function OfflineControls() {
         <SettingsGroupTitle><Trans>Storage on this device</Trans></SettingsGroupTitle>
         {usage && usage.quota > 0 && (<Progress value={Math.min(100, (usage.usage / usage.quota) * 100)} color="var(--neutral)" aria-label={t`Storage used`} />)}
         {used && quota && (
-          <Text size="xs" c="var(--ink-3)" className="tnum">
+          <Hint className="tnum">
             <Trans>
               {used} of {quota} used
             </Trans>
-          </Text>
+          </Hint>
         )}
         <Group gap="xs" wrap="wrap">
-          <Text size="xs" c="var(--ink-3)">
+          <Hint>
             {persisted ? (<Trans>The browser keeps saved chapters even when space runs low.</Trans>) : (<Trans>The browser may clear saved chapters when the device runs low on space.</Trans>)}
-          </Text>
-          {persisted === false && (<Button size="compact-xs" variant="default" onClick={() => void requestPersistence().then(setPersisted)}><Trans>Ask to keep them</Trans></Button>)}
+          </Hint>
+          {persisted === false && (<DefBtn size="compact-xs" onClick={() => void requestPersistence().then(setPersisted)}><Trans>Ask to keep them</Trans></DefBtn>)}
         </Group>
       </Stack>
       <Select
@@ -116,13 +117,13 @@ function OfflineControls() {
         {groups.length === 0 ? (<EmptyState compact title={t`Nothing is saved on this device yet`} description={t`Use Save for offline on a chapter or a series.`} />) : (groups.map(([seriesId, list]) => (<SavedSeriesGroup key={seriesId} seriesId={seriesId} title={titles.get(seriesId) ?? null} records={list} progress={progress} />)))}
       </Stack>
       <Stack gap="xs">
-        <Text size="xs" c="var(--ink-3)">
+        <Hint>
           <Trans>
             Signing out keeps saved chapters on this device. They come back when you sign in again.
           </Trans>
-        </Text>
+        </Hint>
         <Group>
-          <Button variant="light" color="var(--danger)" leftSection={<IconDeviceMobileOff size={16} />} onClick={() => void openRemoveAll()}>
+          <Button variant="light" color="var(--danger)" leftSection={<IconDeviceMobileOff />} onClick={() => void openRemoveAll()}>
             <Trans>Remove everything from this device</Trans>
           </Button>
         </Group>
@@ -171,11 +172,11 @@ function SavedSeriesGroup({ seriesId, title, records, progress }:  { seriesId: n
       <Group justify="space-between" wrap="nowrap" gap="xs">
         <Group gap="xs" wrap="nowrap" style={{ minWidth: 0 }}>
           <Anchor component={Link} to={`/series/${seriesId}`} className="series-title" underline="hover"> {seriesTitle} </Anchor>
-          <Text size="xs" c="var(--ink-3)" className="tnum" style={{ flexShrink: 0 }}> {size} </Text>
+          <Hint className="tnum" style={{ flexShrink: 0 }}> {size} </Hint>
         </Group>
         <Tooltip label={t`Remove this series from the device`}>
           <ActionIcon variant="subtle" color="var(--danger)" onClick={() => setConfirmSeries(true)} aria-label={t`Remove ${seriesTitle} from this device`}>
-            <IconTrash size={16} />
+            <IconTrash />
           </ActionIcon>
         </Tooltip>
       </Group>
@@ -194,16 +195,15 @@ function SavedSeriesGroup({ seriesId, title, records, progress }:  { seriesId: n
               <OfflineStateText record={record} saving={saving} />
               {record.state === 'error' && (
                 <Tooltip label={t`Try again`}>
-                  <ActionIcon
-                    variant="subtle" color="var(--neutral)"
+                  <SubtleIcon
                     onClick={() => void saveChaptersOffline([{ chapterId: record.chapterId, seriesId }])} aria-label={t`Save ${label} again`}
                   >
-                    <IconRefresh size={16} />
-                  </ActionIcon>
+                    <IconRefresh />
+                  </SubtleIcon>
                 </Tooltip>
               )}
               <ActionIcon variant="subtle" color="var(--danger)" onClick={() => removeChapter(record.chapterId, label, seriesTitle)} aria-label={t`Remove ${label} from this device`}>
-                <IconTrash size={16} />
+                <IconTrash />
               </ActionIcon>
             </Group>
           </Group>
@@ -233,5 +233,5 @@ function OfflineStateText({ record, saving }: { record: OfflineChapter; saving: 
     )
   }
   const size = formatBytes(record.bytes)
-  return <Text size="xs" c="var(--ink-3)" className="tnum"> {size} </Text>
+  return <Hint className="tnum"> {size} </Hint>
 }

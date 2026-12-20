@@ -7,12 +7,12 @@ public sealed record PrepareSnapshot(int Chapters, int Pages, int Waiting) {
 public sealed class UpscalePrepareService(
     IServiceScopeFactory scopes, IAppSettings settings, UpscaleModelStore store, UpscaleQueue queue, UpscaleCache cache,
     TimeProvider clock, ILogger<UpscalePrepareService> logger) : BackgroundService {
-    private static readonly TimeSpan Interval = TimeSpan.FromMinutes(10);
-    private static readonly TimeSpan Settle = TimeSpan.FromSeconds(20);
-    private static readonly TimeSpan FirstRun = TimeSpan.FromMinutes(2);
+    static readonly TimeSpan Interval = Mins(10);
+    static readonly TimeSpan Settle = Secs(20);
+    static readonly TimeSpan FirstRun = Mins(2);
     internal const long FallbackPageBytes = 1_500_000;
-    private readonly SemaphoreSlim _nudge = new(0, 1);
-    private volatile bool _planned;
+    readonly SemaphoreSlim _nudge = new(0, 1);
+    volatile bool _planned;
     public PrepareSnapshot Last { get; private set; } = PrepareSnapshot.Empty;
     public void Nudge() {
         try { _nudge.Release(); } catch (SemaphoreFullException) { }
@@ -30,15 +30,15 @@ public sealed class UpscalePrepareService(
         } catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
     }
 
-    private async Task WaitAsync(TimeSpan timeout, CancellationToken ct) {
+    async Task WaitAsync(TimeSpan timeout, CancellationToken ct) {
         if (await _nudge.WaitAsync(timeout, ct)) await Task.Delay(Settle, ct);
     }
 
-    internal sealed record Target(int UserId, int ChapterId, string Model, int FromPage);
+    internal record Target(int UserId, int ChapterId, string Model, int FromPage);
     internal async Task<PrepareSnapshot> PlanAsync(CancellationToken ct) {
         var options = await UpscaleOptions.LoadAsync(settings, ct);
         var prepare = options.PrepareAhead;
-        var models = options.Models.Where(store.IsReady).Select(m => m.Value).ToHashSet(StringComparer.Ordinal);
+        var models = options.Models.Where(store.IsReady).Select(m => m.Value).ToHashSet(Ord);
         string? defaultModel;
         using (var services = scopes.CreateScope())
             defaultModel = (await UpscaleSetup.DefaultModelAsync(settings, store,
@@ -75,7 +75,7 @@ public sealed class UpscalePrepareService(
         var budget = prepare.Mb * 1024L * 1024L;
         var (_, _, average) = cache.HeldStats();
         var guess = average > 0 ? average : FallbackPageBytes;
-        var held = new HashSet<UpscaleWorkKey>();
+        HashSet<UpscaleWorkKey> held = [];
         var owners = new Dictionary<UpscaleWorkKey, HashSet<int>>();
         var missing = new List<(UpscaleWorkKey Key, ReaderService.PageSlice Slice)>();
         long used = 0;
@@ -86,7 +86,7 @@ public sealed class UpscalePrepareService(
             foreach (var target in ordered) {
                 var slice = await reader.PageSliceAsync(target.ChapterId, ct);
                 if (slice is null) continue;
-                var from = Math.Clamp(target.FromPage, 0, slice.PageCount - 1);
+                var from = Clamp(target.FromPage, 0, slice.PageCount - 1);
                 var marks = watermarks?.Suffix(slice.ChapterFileId, slice.ArchiveSize);
                 var all = Enumerable.Range(from, slice.PageCount - from)
                     .Select(page => UpscaleWorkKey.Of(slice, page, target.Model, marks))
@@ -115,7 +115,7 @@ public sealed class UpscalePrepareService(
     }
 
     internal static List<Target> BreadthFirst(IReadOnlyList<List<List<Target>>> perUser) {
-        var result = new List<Target>();
+        List<Target> result = [];
         var depth = perUser.SelectMany(u => u).Select(s => s.Count).DefaultIfEmpty(0).Max();
         var longest = perUser.Select(u => u.Count).DefaultIfEmpty(0).Max();
         for (var round = 0; round < depth; round++)
@@ -125,7 +125,7 @@ public sealed class UpscalePrepareService(
         return result;
     }
 
-    private async Task<List<List<Target>>> TargetsForAsync(
+    async Task<List<List<Target>>> TargetsForAsync(
         int userId, bool allRootFolders, PrepareOptions prepare, IReadOnlySet<string> models, string? defaultModel, CancellationToken ct) {
         using var scope = scopes.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
@@ -183,10 +183,10 @@ public sealed class UpscalePrepareService(
 
     internal static string? ServerModel(ReaderPrefsSpec prefs, string? defaultModel = null) =>
         prefs.Enhance == "always" && prefs.EffectiveEnhanceMethod(defaultModel) is var method
-            && method.StartsWith("server:", StringComparison.Ordinal)
+            && method.StartsWith("server:", Ordinal)
             ? method["server:".Length..]
             : null;
-    private sealed class FixedUserSettings(MakiDbContext db, int userId) : IUserSettings {
+    class FixedUserSettings(MakiDbContext db, int userId) : IUserSettings {
         public int UserId => userId;
         public Task<string?> GetAsync(string key, CancellationToken ct = default) => UserSettingsStore.GetAsync(db, userId, key, ct);
         public Task<Dictionary<string, string>> GetManyAsync(IReadOnlyCollection<string> keys, CancellationToken ct = default) => UserSettingsStore.GetManyAsync(db, userId, keys, ct);

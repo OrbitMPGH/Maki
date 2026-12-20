@@ -1,18 +1,20 @@
+import { onVal } from '@/lib/events'
+import { Muted, Hint, DefBtn, XsBtn } from '@/components/ui/Text'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Badge, Button, Checkbox, Group, NumberInput, ScrollArea, Stack, Text, TextInput, Skeleton, UnstyledButton } from '@mantine/core'
 import { SearchInput } from './ui/SearchInput'
-import { IconCheck, IconFileZip, IconPlus } from '../lib/icons'
+import { IconCheck, IconFileZip, IconPlus } from '@/lib/icons'
 import { Panel } from './ui/Panel'
 import { EmptyState } from './ui/EmptyState'
 import { ListError, listState } from './ui/ListState'
-import { okToast } from '../lib/toast'
+import { okToast } from '@/lib/toast'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { plural, t as now } from '@lingui/core/macro'
-import { chapterLabel as houseChapterLabel, serverChapterLabel } from '../format'
-import { enteredChapterLabel, numberOrNull } from '../lib/chapterEdit'
-import { useAddChapter, useChapters, useLinkChapters, useUnlinkChapters } from '../api/hooks'
-import type { ChapterDto, SeriesFileDto } from '../api/types'
-import { displayChapterTitle } from '../lib/chapterTitle'
+import { chapterLabel as houseChapterLabel, serverChapterLabel } from '@/format'
+import { enteredChapterLabel, numberOrNull } from '@/lib/chapterEdit'
+import { useAddChapter, useChapters, useLinkChapters, useUnlinkChapters } from '@/api/hooks'
+import type { ChapterDto, SeriesFileDto } from '@/api/types'
+import { displayChapterTitle } from '@/lib/chapterTitle'
 import { MODAL_SIZE } from './ui/modalSizes'
 import { MonoValue } from './ui/MonoValue'
 import { FormModal } from './FormModal'
@@ -65,11 +67,11 @@ function AddChapterForm({ id, seriesId, file, autoFocus, onAdded, onStatus }:  {
             <NumberInput size="xs" label={t`Chapter`} value={number} onChange={setNumber} min={0} decimalScale={3} allowNegative={false} autoFocus={autoFocus} />
             <NumberInput size="xs" label={t`Volume`} value={volume} onChange={setVolume} min={0} allowDecimal={false} allowNegative={false} />
           </Group>
-          <TextInput size="xs" label={t`Title`} value={title} onChange={(e) => setTitle(e.currentTarget.value)} />
+          <TextInput size="xs" label={t`Title`} value={title} onChange={onVal(setTitle)} />
           <Group justify="space-between" gap="xs" wrap="nowrap">
-            <Text size="xs" c="var(--ink-3)">{invalid ? <Trans>A chapter with no number or volume needs a title.</Trans> : null}</Text>
+            <Hint>{invalid ? <Trans>A chapter with no number or volume needs a title.</Trans> : null}</Hint>
             {!onStatus && (
-              <Button size="xs" variant="light" type="submit" loading={add.isPending} disabled={invalid} leftSection={<IconPlus size={16} />}><Trans>Add and link</Trans></Button>
+              <Button size="xs" variant="light" type="submit" loading={add.isPending} disabled={invalid} leftSection={<IconPlus />}><Trans>Add and link</Trans></Button>
             )}
           </Group>
         </Stack>
@@ -168,9 +170,9 @@ export function LinkFileToChaptersModal({ seriesId, file, onClose }:  { seriesId
                 one: '# chapter selected',
                 other: '# chapters selected',
               })
-        } actions={<><Button variant="default" onClick={onClose} disabled={pending || addStatus.pending}><Trans>Cancel</Trans></Button>
+        } actions={<><DefBtn onClick={onClose} disabled={pending || addStatus.pending}><Trans>Cancel</Trans></DefBtn>
         {addingFirst && (
-          <Button type="submit" form={addFormId} loading={addStatus.pending} disabled={addStatus.invalid} leftSection={<IconPlus size={16} />}><Trans>Add and link</Trans></Button>
+          <Button type="submit" form={addFormId} loading={addStatus.pending} disabled={addStatus.invalid} leftSection={<IconPlus />}><Trans>Add and link</Trans></Button>
         )}
         {sorted.length > 0 && (
           <Button disabled={selected.size === 0 && removed.length === 0} loading={pending} onClick={() => void confirm()}>
@@ -180,7 +182,7 @@ export function LinkFileToChaptersModal({ seriesId, file, onClose }:  { seriesId
       {file && (
           <Panel p="xs">
             <Group gap="xs" wrap="nowrap">
-              <IconFileZip size={16} style={{ flexShrink: 0 }} />
+              <IconFileZip style={{ flexShrink: 0 }} />
               <MonoValue value={file.fileName} />
               {file.parsedLabel && (<Badge size="sm" variant="light" color={file.isVolume ? 'var(--volume)' : 'var(--neutral)'} className="tnum">{file.parsedLabel}</Badge>)}
             </Group>
@@ -196,11 +198,10 @@ export function LinkFileToChaptersModal({ seriesId, file, onClose }:  { seriesId
           <>
             <Group gap="xs" wrap="wrap">
               <SearchInput
-                style={{ flex: '1 1 8rem', minWidth: 120 }} value={query} onChange={(e) => setQuery(e.currentTarget.value)}
+                style={{ flex: '1 1 8rem', minWidth: 120 }} value={query} onChange={onVal(setQuery)}
                 onClear={() => setQuery('')} placeholder={t`Filter chapters`} aria-label={t`Filter chapters`}
               />
-              <Button
-                size="xs" variant="default" disabled={missingCount === 0}
+              <XsBtn disabled={missingCount === 0}
                 onClick={() =>
                   setSelected((prev) => {
                     const next = new Set(prev)
@@ -210,9 +211,9 @@ export function LinkFileToChaptersModal({ seriesId, file, onClose }:  { seriesId
                 }
               >
                 <Trans>Select missing ({missingCount})</Trans>
-              </Button>
+              </XsBtn>
               <Button size="xs" variant="subtle" color="var(--neutral)" disabled={selected.size === 0} onClick={() => setSelected(new Set())}><Trans>Clear</Trans></Button>
-              <Button size="xs" variant={adding ? 'light' : 'subtle'} leftSection={<IconPlus size={16} />} aria-expanded={adding} onClick={() => setAdding((open) => !open)}>
+              <Button size="xs" variant={adding ? 'light' : 'subtle'} leftSection={<IconPlus />} aria-expanded={adding} onClick={() => setAdding((open) => !open)}>
                 <Trans>New chapter</Trans>
               </Button>
             </Group>
@@ -235,7 +236,7 @@ export function LinkFileToChaptersModal({ seriesId, file, onClose }:  { seriesId
                     >
                       <Checkbox.Indicator checked={checked} size="xs" />
                       <Text size="sm" fw={500} c="var(--ink-hi)" className="tnum" style={{ whiteSpace: 'nowrap', minWidth: 56 }}>{chapterLabel(c)}</Text>
-                      {!c.isOneShot && displayChapterTitle(c) ? (<Text size="sm" c="var(--ink-3)" truncate style={{ flex: 1, minWidth: 0 }}>{displayChapterTitle(c)}</Text>) : (<span style={{ flex: 1 }} />)}
+                      {!c.isOneShot && displayChapterTitle(c) ? (<Muted truncate style={{ flex: 1, minWidth: 0 }}>{displayChapterTitle(c)}</Muted>) : (<span style={{ flex: 1 }} />)}
                       {onOtherFile ? (<Badge size="sm" variant="outline" color="var(--neutral)" style={{ flexShrink: 0 }}><Trans>On another file</Trans></Badge>) : linkedHere ? (
                         <Badge size="sm" variant="light" color="var(--ok)" leftSection={<IconCheck size={11} />} style={{ flexShrink: 0 }}><Trans>Linked here</Trans></Badge>
                       ) : (<Badge size="sm" variant="light" color="var(--neutral)" style={{ flexShrink: 0 }}><Trans>Missing</Trans></Badge>)}

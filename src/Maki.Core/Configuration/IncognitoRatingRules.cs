@@ -2,13 +2,13 @@ namespace Maki.Core.Configuration;
 
 public static class IncognitoRatingRules {
     public static readonly IReadOnlyDictionary<string, IncognitoMode> Default =
-        new Dictionary<string, IncognitoMode>(StringComparer.OrdinalIgnoreCase) { ["pornographic"] = IncognitoMode.Full, };
+        new Dictionary<string, IncognitoMode>(OrdIgnoreCase) { ["pornographic"] = IncognitoMode.Full, };
     public static IReadOnlyDictionary<string, IncognitoMode> Parse(string? json) {
-        if (string.IsNullOrWhiteSpace(json)) return Default;
+        if (Blank(json)) return Default;
         Dictionary<string, string>? raw;
         try { raw = JsonSerializer.Deserialize<Dictionary<string, string>>(json); } catch (JsonException) { return Default; }
         if (raw is null) return Default;
-        var parsed = new Dictionary<string, IncognitoMode>(StringComparer.OrdinalIgnoreCase);
+        var parsed = new Dictionary<string, IncognitoMode>(OrdIgnoreCase);
         foreach (var (rating, mode) in raw)
             if (Enum.TryParse<IncognitoMode>(mode, true, out var parsedMode)) parsed[rating] = parsedMode;
         return parsed;

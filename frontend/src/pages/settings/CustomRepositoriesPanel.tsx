@@ -1,25 +1,27 @@
+import { onVal } from '@/lib/events'
+import { Muted, Hint, DefBtn, XsBtn } from '@/components/ui/Text'
 import { useEffect, useState } from 'react'
 import { Button, Group, List, Stack, Switch, Text, TextInput } from '@mantine/core'
-import { IconRefresh, IconTrash } from '../../lib/icons'
-import { ModalFooter, ModalNote } from '../../components/ui/ModalShell'
-import { Panel } from '../../components/ui/Panel'
-import { EmptyState } from '../../components/ui/EmptyState'
-import { ListState, SkeletonRows } from '../../components/ui/ListState'
+import { IconRefresh, IconTrash } from '@/lib/icons'
+import { ModalFooter, ModalNote } from '@/components/ui/ModalShell'
+import { Panel } from '@/components/ui/Panel'
+import { EmptyState } from '@/components/ui/EmptyState'
+import { ListState, SkeletonRows } from '@/components/ui/ListState'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
-import { errorText } from '../../api/errorText'
-import { languageName } from '../../api/titles'
-import { formatDateTime } from '../../format'
-import { ConfirmDialog } from '../../components/ui/ConfirmDialog'
+import { errorText } from '@/api/errorText'
+import { languageName } from '@/api/titles'
+import { formatDateTime } from '@/format'
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import {
   failedStepsOf, identityChangeOf, useAddRepository, useApplyCustomSourceUpdate, useCustomRepositories,
   useCustomSourceUpdatePreview, useInstallFromRepository, useRefreshRepositories, useRemoveRepository,
   useSetRepositoryAutoUpdate, type CustomRepository, type CustomRepositoryEntry, type IdentityReason,
-} from '../../api/customSources'
-import { MetaList } from '../../components/ui/MetaList'
-import { MonoValue } from '../../components/ui/MonoValue'
-import { MODAL_SIZE } from '../../components/ui/modalSizes'
-import { Tooltip } from '../../components/ui/Tooltip'
-import { FormModal } from '../../components/FormModal'
+} from '@/api/customSources'
+import { MetaList } from '@/components/ui/MetaList'
+import { MonoValue } from '@/components/ui/MonoValue'
+import { MODAL_SIZE } from '@/components/ui/modalSizes'
+import { Tooltip } from '@/components/ui/Tooltip'
+import { FormModal } from '@/components/FormModal'
 
 function useReasonLabels(): Record<IdentityReason, string> {
   const { t } = useLingui()
@@ -37,7 +39,7 @@ function IdentityConfirm({ error, onConfirm, loading }: { error: unknown; onConf
     <ModalNote tone="warn">
       <Text size="sm" fw={600}>{identity.error}</Text>
       <List size="sm" spacing={2}> {identity.reasons.map((r) => <List.Item key={r}>{reasons[r] ?? r}</List.Item>)} </List>
-      <Group justify="flex-end" mt="xs"><Button size="xs" variant="default" loading={loading} onClick={onConfirm}><Trans>Go ahead anyway</Trans></Button></Group>
+      <Group justify="flex-end" mt="xs"><XsBtn loading={loading} onClick={onConfirm}><Trans>Go ahead anyway</Trans></XsBtn></Group>
     </ModalNote>
   )
 }
@@ -57,7 +59,7 @@ export function CustomSourceUpdateDialog({ id, opened, onClose, onApplied }:  {
     })
   }
   return (
-    <FormModal opened={opened} onClose={onClose} size={MODAL_SIZE.default} closeButtonProps={{ 'aria-label': t`Close` }} title={<Trans>Update {id}</Trans>} actions={<><Button variant="default" onClick={onClose}><Trans>Cancel</Trans></Button>
+    <FormModal opened={opened} onClose={onClose} size={MODAL_SIZE.default} closeButtonProps={{ 'aria-label': t`Close` }} title={<Trans>Update {id}</Trans>} actions={<><DefBtn onClick={onClose}><Trans>Cancel</Trans></DefBtn>
         <Button onClick={() => run(false)} loading={apply.isPending && !identity} disabled={!preview.data || identity !== null}><Trans>Apply update</Trans></Button></>}>
       {preview.error && <ModalNote tone="danger">{errorText(preview.error)}</ModalNote>}
         {preview.data && (
@@ -99,10 +101,10 @@ function EntryAction({ repository, entry, onUpdate }:  {
   let action
   switch (entry.state) {
     case 'available':
-      action = <Button size="compact-xs" variant="default" loading={install.isPending} onClick={() => run(false)}><Trans>Install</Trans></Button>
+      action = <DefBtn size="compact-xs" loading={install.isPending} onClick={() => run(false)}><Trans>Install</Trans></DefBtn>
       break
     case 'installed':
-      action = <Text size="xs" c="var(--ink-3)"><Trans>Installed, version {entry.installedVersion}</Trans></Text>
+      action = <Hint><Trans>Installed, version {entry.installedVersion}</Trans></Hint>
       break
     case 'updateAvailable':
       action = (<Button size="compact-xs" variant="light" onClick={() => onUpdate(entry.id)}><Trans>Update to version {entry.version}</Trans></Button>)
@@ -110,8 +112,8 @@ function EntryAction({ repository, entry, onUpdate }:  {
     case 'detached':
       action = (
         <Group gap={6} justify="flex-end">
-          <Text size="xs" c="var(--ink-3)"><Trans>Edited locally</Trans></Text>
-          <Button size="compact-xs" variant="default" loading={install.isPending} onClick={() => run(false)}><Trans>Replace with repository version</Trans></Button>
+          <Hint><Trans>Edited locally</Trans></Hint>
+          <DefBtn size="compact-xs" loading={install.isPending} onClick={() => run(false)}><Trans>Replace with repository version</Trans></DefBtn>
         </Group>
       )
       break
@@ -119,7 +121,7 @@ function EntryAction({ repository, entry, onUpdate }:  {
       action = <Text size="xs" c="var(--warn)"><Trans>Another custom source already has this id</Trans></Text>
       break
     default:
-      action = <Text size="xs" c="var(--ink-3)"><Trans>Needs a newer Maki</Trans></Text>
+      action = <Hint><Trans>Needs a newer Maki</Trans></Hint>
   }
   return (
     <Stack gap={4} align="flex-end">
@@ -162,9 +164,9 @@ function RepositoryCard({ repository, onUpdate }: { repository: CustomRepository
             <MonoValue value={repository.url} copy wrap fz="var(--mantine-font-size-xs)" c="var(--ink-3)" />
           </div>
           <Group gap={6} wrap="nowrap">
-            <Button size="compact-xs" variant="default" leftSection={<IconRefresh size={12} />} loading={refresh.isPending} onClick={() => refresh.mutate(repository.url)}>
+            <DefBtn size="compact-xs" leftSection={<IconRefresh size={12} />} loading={refresh.isPending} onClick={() => refresh.mutate(repository.url)}>
               <Trans>Check now</Trans>
-            </Button>
+            </DefBtn>
             <Button size="compact-xs" variant="subtle" color="var(--danger)" leftSection={<IconTrash size={12} />} onClick={() => setRemoving(true)}><Trans>Remove</Trans></Button>
           </Group>
         </Group>
@@ -176,10 +178,10 @@ function RepositoryCard({ repository, onUpdate }: { repository: CustomRepository
             />
           </div>
         </Tooltip>
-        <Text size="xs" c="var(--ink-3)">{repository.lastCheckedUtc ? <Trans>Last checked {formatDateTime(repository.lastCheckedUtc)}</Trans>: <Trans>Not checked yet</Trans>}</Text>
+        <Hint>{repository.lastCheckedUtc ? <Trans>Last checked {formatDateTime(repository.lastCheckedUtc)}</Trans>: <Trans>Not checked yet</Trans>}</Hint>
         {repository.lastError && <ModalNote tone="warn">{repository.lastError}</ModalNote>}
         {(autoUpdate.error || refresh.error || remove.error) && (<ModalNote tone="danger">{errorText(autoUpdate.error ?? refresh.error ?? remove.error)}</ModalNote>)}
-        {repository.definitions.length === 0 ? (<Text size="sm" c="var(--ink-3)"><Trans>This repository lists no definitions.</Trans></Text>) : (
+        {repository.definitions.length === 0 ? (<Muted><Trans>This repository lists no definitions.</Trans></Muted>) : (
           <div className="hair-table-wrap">
             <table className="hair-table">
               <tbody>
@@ -231,7 +233,7 @@ export function CustomRepositoriesPanel({ opened, onClose }: { opened: boolean; 
         </ModalNote>
         <Group align="flex-end" gap="xs" wrap="nowrap">
           <TextInput
-            style={{ flex: 1 }} label={t`Repository address`} placeholder="https://example.com/maki-sources/index.json" value={url} onChange={(e) => setUrl(e.currentTarget.value)}
+            style={{ flex: 1 }} label={t`Repository address`} placeholder="https://example.com/maki-sources/index.json" value={url} onChange={onVal(setUrl)}
           />
           <Button onClick={() => add.mutate(url.trim(), { onSuccess: () => setUrl('') })} loading={add.isPending} disabled={!url.trim()}><Trans>Add</Trans></Button>
         </Group>
@@ -244,7 +246,7 @@ export function CustomRepositoriesPanel({ opened, onClose }: { opened: boolean; 
         </ListState>
       </Stack>
       <ModalFooter status={ repositories && repositories.length > 0 ? <Plural value={repositories.length} one="# repository" other="# repositories" />: null }>
-        <Button variant="default" onClick={onClose}><Trans>Done</Trans></Button>
+        <DefBtn onClick={onClose}><Trans>Done</Trans></DefBtn>
       </ModalFooter>
       <CustomSourceUpdateDialog id={updating} opened={updating !== null} onClose={() => setUpdating(null)} />
     </FormModal>

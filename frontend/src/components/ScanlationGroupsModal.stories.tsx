@@ -1,8 +1,6 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, waitFor } from 'storybook/test'
-import { getJson, putJson, spyJson } from '../../.storybook/mocks/api'
-import { bodyOf, calledWith, clickBtn } from '../../.storybook/storyHelpers'
-import type { GlobalScanlationGroups, ScanlationGroupLists, SeriesScanlationGroups } from '../api/scanlationGroups'
+import { getJson, putJson, spyJson } from '@sb/mocks/api'
+import { bodyOf, called, calledWith, clickBtn, expect, fn, type Meta, type StoryObj } from '@sb/storyHelpers'
+import type { GlobalScanlationGroups, ScanlationGroupLists, SeriesScanlationGroups } from '@/api/scanlationGroups'
 import { GlobalScanlationGroupsModal, SeriesScanlationGroupsModal } from './ScanlationGroupsModal'
 
 const grp = (name: string, chapters: number, mainGroup = false, machineTranslation = false) => ({ name, chapters, preferred: false, mainGroup, machineTranslation })
@@ -49,7 +47,7 @@ export const Series = seriesStory(7, seriesGroups, {
     await expect(d.getByText(/Also blocked everywhere: Rushjob TL/)).toBeInTheDocument()
     await userEvent.type(await inputLabelled('Block a group'), 'Paper Lantern{Enter}')
     await userEvent.click(d.getByRole('button', { name: 'Save' }))
-    await waitFor(() => expect(args.onSaved).toHaveBeenCalled())
+    await called(args.onSaved)
   },
 })
 export const SeriesOverview = seriesStory(9, {

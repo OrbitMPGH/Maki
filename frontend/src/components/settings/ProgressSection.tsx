@@ -1,15 +1,16 @@
+import { Hint } from '@/components/ui/Text'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { SettingsGroupTitle } from './SettingsGroupTitle'
 import { ActionIcon, Button, Group, NumberInput, SegmentedControl, Select, Skeleton, Stack, Switch, Text } from '@mantine/core'
-import { IconTrash } from '../../lib/icons'
-import { useDeleteReadingGoal, useProgressSettings, useProgressSummary, useSaveProgressSettings, useSaveReadingGoal } from '../../api/hooks'
-import type { ProgressSettings, ReadingGoal } from '../../api/hooks'
+import { IconTrash } from '@/lib/icons'
+import { useDeleteReadingGoal, useProgressSettings, useProgressSummary, useSaveProgressSettings, useSaveReadingGoal } from '@/api/hooks'
+import type { ProgressSettings, ReadingGoal } from '@/api/hooks'
 import { useLingui } from '@lingui/react'
 import { Trans, useLingui as useLinguiMacro } from '@lingui/react/macro'
 import { msg, plural } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
-import { useAuth } from '../../auth/AuthProvider'
-import { SettingsSection } from '../../pages/settings/SettingsSection'
+import { useAuth } from '@/auth/AuthProvider'
+import { SettingsSection } from '@/pages/settings/SettingsSection'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { EmptyState } from '../ui/EmptyState'
 import { ListError, listState } from '../ui/ListState'
@@ -123,11 +124,11 @@ export function ProgressSection() {
           {(summary?.goals ?? []).map((goal) => (
             <Group key={goal.id} justify="space-between" wrap="nowrap">
               <Text size="sm"> {periods.find((p) => p.value === goal.period)?.label}: {goalAmount(goal)} </Text>
-              <ActionIcon variant="subtle" color="var(--danger)" onClick={() => setDeletingGoal(goal)} aria-label={t`Remove goal`}><IconTrash size={16} /></ActionIcon>
+              <ActionIcon variant="subtle" color="var(--danger)" onClick={() => setDeletingGoal(goal)} aria-label={t`Remove goal`}><IconTrash /></ActionIcon>
             </Group>
           ))}
           <div role="group" aria-labelledby={newGoalId}>
-            <Text id={newGoalId} size="xs" c="var(--ink-3)" mb={4}><Trans>New goal</Trans></Text>
+            <Hint id={newGoalId} mb={4}><Trans>New goal</Trans></Hint>
             <Group gap="xs" align="flex-end" wrap="wrap">
               <SegmentedControl data={periods} value={period} onChange={(v) => setPeriod(v as ReadingGoal['period'])} aria-label={t`Goal period`} disabled={!settings.enabled} />
               <NumberInput value={target} onChange={setTarget} min={1} w={100} aria-label={t`Goal target`} disabled={!settings.enabled} />

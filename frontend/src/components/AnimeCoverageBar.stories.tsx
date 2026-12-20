@@ -1,6 +1,4 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, within } from 'storybook/test'
-import { withMaxWidth } from '../../.storybook/storyHelpers'
+import { expect, withMaxWidth, within, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { AnimeCoverageBar } from './AnimeCoverageBar'
 
 const meta = {

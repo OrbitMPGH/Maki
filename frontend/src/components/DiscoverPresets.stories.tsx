@@ -1,10 +1,8 @@
 import { useState } from 'react'
-import type { Meta, StoryObj } from '@storybook/react-vite'
 import { Menu, UnstyledButton } from '@mantine/core'
-import { expect, fn, within } from 'storybook/test'
-import { failApi, getJson } from '../../.storybook/mocks/api'
-import { discoverPage } from '../../.storybook/mocks/discover'
-import { bodyOf, calledWith, clickBtn, clickRole, clickText, dialogOf, isChecked, seeRole, seeText, type Scope } from '../../.storybook/storyHelpers'
+import { failApi, getJson } from '@sb/mocks/api'
+import { discoverPage } from '@sb/mocks/discover'
+import { bodyOf, calledWith, clickBtn, clickRole, clickText, dialogOf, expect, fn, isChecked, seeRole, seeText, within, type Meta, type Scope, type StoryObj } from '@sb/storyHelpers'
 import { HiddenContentMenuItem, HiddenContentModal, PresetMenu } from './DiscoverPresets'
 
 const meta = { component: PresetMenu, tags: ['ai-generated'], args: { current: () => ({ types: ['manhwa'], minRating: 70 }), onLoad: fn() }, parameters: { layout: 'padded', msw: discoverPage() } } satisfies Meta<typeof PresetMenu>

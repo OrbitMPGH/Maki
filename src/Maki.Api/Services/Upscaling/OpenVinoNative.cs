@@ -1,15 +1,14 @@
 namespace Maki.Api.Services.Upscaling;
 
-// P/Invoke bindings for shipped openvino_c, loaded lazily by absolute path via Load().
 internal static class OpenVinoNative {
-    private const string Library = "openvino_c";
+    const string Library = "openvino_c";
     public const int Ok = 0;
     public const int InferCancelled = -13;
     public const uint ElementF16 = 3;
     public const uint ElementF32 = 4;
-    private static readonly Lock Gate = new();
-    private static IntPtr _handle;
-    private static bool _resolverSet;
+    static readonly Lock Gate = new();
+    static IntPtr _handle;
+    static bool _resolverSet;
     internal static string FileName => OperatingSystem.IsWindows() ? "openvino_c.dll" : "libopenvino_c.so.2641";
     internal static bool IsLoaded { get { lock (Gate) return _handle != IntPtr.Zero; } }
     public static void Load(string folder) {
@@ -25,8 +24,7 @@ internal static class OpenVinoNative {
         }
     }
 
-    // Returning zero would let the runtime probe system paths and load another OpenVINO.
-    private static IntPtr Resolve(string name, Assembly assembly, DllImportSearchPath? path) =>
+    static IntPtr Resolve(string name, Assembly assembly, DllImportSearchPath? path) =>
         name != Library ? IntPtr.Zero
         : _handle != IntPtr.Zero ? _handle : throw new DllNotFoundException("OpenVINO is not loaded.");
     public static string Version() {

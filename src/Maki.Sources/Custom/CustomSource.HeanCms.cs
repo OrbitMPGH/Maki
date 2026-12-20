@@ -1,29 +1,29 @@
 namespace Maki.Sources.Custom;
 
 public sealed partial class CustomSource {
-    private const int HeanPageSize = 100;
+    const int HeanPageSize = 100;
     public static Uri? HeanApi(CustomEngineOptions options, Uri baseUri) {
         var raw = options.ApiUrl ?? $"https://api.{CustomHost.Strip(baseUri.Host)}";
         if (!Uri.TryCreate(raw, UriKind.Absolute, out var api) || api.Scheme is not ("https" or "http")) return null;
         var site = CustomHost.Strip(baseUri.Host);
         var host = CustomHost.Strip(api.Host);
-        return string.Equals(host, site, StringComparison.OrdinalIgnoreCase) || host.EndsWith("." + site, StringComparison.OrdinalIgnoreCase)
+        return EqI(host, site) || host.EndsWith("." + site, OrdinalIgnoreCase)
             ? new Uri(api.GetLeftPart(UriPartial.Authority) + api.AbsolutePath.TrimEnd('/') + "/")
             : null;
     }
 
-    private Uri Api(string relative) =>
+    Uri Api(string relative) =>
         new(_api ?? throw new SourceErrorException($"{DisplayName}: engineOptions.apiUrl is not on the site's host"), relative);
-    private async Task<JsonDocument> HeanJsonAsync(string relative, CancellationToken ct) {
+    async Task<JsonDocument> HeanJsonAsync(string relative, CancellationToken ct) {
         var page = await FetchAsync(Api(relative), ct);
         try { return JsonDocument.Parse(PreUnwrap.Unwrap(page.Body, page.Url.AbsoluteUri)); } catch (JsonException ex) {
             throw new SourceErrorException($"{DisplayName}: the API answered {relative} with something that isn't JSON ({ex.Message})");
         }
     }
 
-    private async Task<IReadOnlyList<SourceSeriesResult>> HeanSearchAsync(string title, CancellationToken ct) {
+    async Task<IReadOnlyList<SourceSeriesResult>> HeanSearchAsync(string title, CancellationToken ct) {
         using var json = await HeanJsonAsync($"query?query_string={Uri.EscapeDataString(title)}&perPage=30&page=1", ct);
-        var results = new List<SourceSeriesResult>();
+        List<SourceSeriesResult> results = [];
         foreach (var item in Array(json.RootElement, "data")) {
             if (Str(item, "series_slug") is not { } slug || Str(item, "series_type") is "Novel") continue;
             results.Add(new SourceSeriesResult(slug, Str(item, "title") ?? slug, SeriesUrl(slug).AbsoluteUri, Str(item, "thumbnail")));
@@ -31,7 +31,7 @@ public sealed partial class CustomSource {
         return results;
     }
 
-    private async Task<SourceSeriesDetail> HeanSeriesAsync(string seriesId, CancellationToken ct) {
+    async Task<SourceSeriesDetail> HeanSeriesAsync(string seriesId, CancellationToken ct) {
         using var json = await HeanJsonAsync($"series/{Uri.EscapeDataString(seriesId)}", ct);
         var root = json.RootElement;
         return new SourceSeriesDetail(
@@ -39,13 +39,13 @@ public sealed partial class CustomSource {
             Clean(Str(root, "description")), CustomSourceEnums.Status(Str(root, "status")));
     }
 
-    private async Task<IReadOnlyList<ListedChapter>> HeanEntriesAsync(string seriesId, CancellationToken ct) {
+    async Task<IReadOnlyList<ListedChapter>> HeanEntriesAsync(string seriesId, CancellationToken ct) {
         int seriesKey;
         using (var series = await HeanJsonAsync($"series/{Uri.EscapeDataString(seriesId)}", ct))
             seriesKey = series.RootElement.TryGetProperty("id", out var id) && id.TryGetInt32(out var value)
                 ? value
                 : throw new SourceErrorException($"{DisplayName}: the API's series {seriesId} has no id");
-        var entries = new List<ListedChapter>();
+        List<ListedChapter> entries = [];
         var seen = 0;
         for (var page = 1; page <= MaxListPages && entries.Count < MaxChapters; page++) {
             using var json = await HeanJsonAsync($"chapter/query?page={page}&perPage={HeanPageSize}&series_id={seriesKey}", ct);
@@ -70,7 +70,7 @@ public sealed partial class CustomSource {
         return entries;
     }
 
-    private async Task<List<string>> HeanPagesAsync(SourceChapter chapter, CancellationToken ct) {
+    async Task<List<string>> HeanPagesAsync(SourceChapter chapter, CancellationToken ct) {
         using var json = await HeanJsonAsync($"chapter/{Uri.EscapeDataString(chapter.SourceSeriesId)}/{Uri.EscapeDataString(chapter.SourceChapterId)}", ct);
         var root = json.RootElement.TryGetProperty("chapter", out var c) ? c : json.RootElement;
         var images = root.TryGetProperty("chapter_data", out var data) && data.ValueKind == JsonValueKind.Object
@@ -84,16 +84,16 @@ public sealed partial class CustomSource {
         return resolved;
     }
 
-    private static IEnumerable<JsonElement> Array(JsonElement element, string property) =>
+    static IEnumerable<JsonElement> Array(JsonElement element, string property) =>
         element.ValueKind == JsonValueKind.Object && element.TryGetProperty(property, out var value) && value.ValueKind == JsonValueKind.Array
             ? value.EnumerateArray()
             : [];
-    private static string? Str(JsonElement element, string property) =>
+    static string? Str(JsonElement element, string property) =>
         element.ValueKind == JsonValueKind.Object && element.TryGetProperty(property, out var value) && value.ValueKind == JsonValueKind.String
             ? value.GetString()
             : null;
-    private static DateTime? Date(string? iso) =>
-        DateTime.TryParse(iso, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var date)
+    static DateTime? Date(string? iso) =>
+        DateTime.TryParse(iso, Inv, AdjustToUniversal | AssumeUniversal, out var date)
             ? date
             : null;
 }

@@ -1,9 +1,11 @@
-using System.Collections.Concurrent; using Maki.Core.Images;
+using System.Collections.Concurrent;
 namespace Maki.Core.Tests;
 public static class TallStrips {
     private static readonly ConcurrentDictionary<string, byte[]> JpegCache = new(StringComparer.Ordinal);
     public static Raster Strip(int width, int height, IReadOnlyList<(int Start, int End)> gutters, int seed = 1) {
-        var raster = new Raster(width, height, bands: 3); var random = new Random(seed); var pixels = raster.Pixels;
+        var raster = new Raster(width, height, bands: 3);
+        var random = new Random(seed);
+        var pixels = raster.Pixels;
         for (var y = 0; y < height; y++) {
             var row = pixels.AsSpan(y * raster.Stride, raster.Stride);
             if (gutters.Any(g => y >= g.Start && y < g.End)) { row.Fill(255); continue; }

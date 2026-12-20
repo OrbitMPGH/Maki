@@ -10,7 +10,7 @@ public sealed class FloorDecision(decimal floor) {
     public decimal Floor { get; } = floor;
     public FoldState State { get; internal set; } = FoldState.Plain;
     public bool Fold { get; internal set; }
-    public string Reason { get; internal set; } = string.Empty;
+    public string Reason { get; internal set; } = "";
     public string? Certified { get; internal set; }
     public Dictionary<string, IReadOnlyList<decimal>> Parts { get; } = [];
     public List<string> Wholes { get; } = [];
@@ -29,31 +29,29 @@ public sealed record PageCheck(
 
 public sealed record PageEvidence(IReadOnlyList<ulong> Pages, IReadOnlyList<ulong>? Strip);
 
-// Pure per-floor sub-chapter reconciliation (port of reconcile.py; tests hold it to the labelled corpus).
-// Page counts nominate a merge; CheckPages confirms it against actual page/strip hashes.
 public static partial class ChapterReconciler {
     public const double Low = 0.75;
     public const double High = 1.45;
     public const double HighCertified = 1.75;
-    private const double WholeOverPart = 1.15;
-    private const int AliasPages = 2;
-    private const int PairFloors = 3;
-    private const double TinyTail = 0.5;
-    private const int ScaleFloors = 3;
-    private const int ScaleFloorsMax = 6;
-    private const double ScaleSpread = 1.35;
-    private const double ScaleSame = 1.15;
+    const double WholeOverPart = 1.15;
+    const int AliasPages = 2;
+    const int PairFloors = 3;
+    const double TinyTail = 0.5;
+    const int ScaleFloors = 3;
+    const int ScaleFloorsMax = 6;
+    const double ScaleSpread = 1.35;
+    const double ScaleSame = 1.15;
     [GeneratedRegex(
         @"\b(omake|extras?|special|bonus|side[- ]?story|gaiden|twitter|afterword|illustrations?|4-?koma|interlude|preview|pilot|prototype)\b|番外|おまけ|特別|卷末",
-        RegexOptions.IgnoreCase)]
+        IgnoreCase)]
     private static partial Regex ExtraTitle();
-    [GeneratedRegex(@"\b(?:part|pt)\.?\s*(\d+)\b|\((\d)\)\s*$|\[(\d)\]\s*$|[-–]\s*(\d)\s*$|前編|中編|後編", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\b(?:part|pt)\.?\s*(\d+)\b|\((\d)\)\s*$|\[(\d)\]\s*$|[-–]\s*(\d)\s*$|前編|中編|後編", IgnoreCase)]
     private static partial Regex PartMarker();
-    [GeneratedRegex(@"^\s*(?:chapter|ch\.?|episode|ep\.?)\s*\d+(?:\.\d+)?\s*[:\-–]?\s*", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^\s*(?:chapter|ch\.?|episode|ep\.?)\s*\d+(?:\.\d+)?\s*[:\-–]?\s*", IgnoreCase)]
     private static partial Regex ChapterLabel();
     [GeneratedRegex(@"^[(\[][^()\[\]]*[)\]]\z")]
     private static partial Regex BracketTag();
-    private static readonly char[] StemTrim = [' ', '-', '–', ':', '(', ')', '[', ']'];
+    static readonly char[] StemTrim = [' ', '-', '–', ':', '(', ')', '[', ']'];
     public static IReadOnlyDictionary<decimal, FloorDecision> Decide(
         IReadOnlyList<ReconcileListing> listings, IReadOnlyCollection<decimal>? publisherNumbers = null,
         decimal? settledBelow = null) {
@@ -62,7 +60,7 @@ public static partial class ChapterReconciler {
         var floors = listings.SelectMany(l => l.Entries).Select(e => decimal.Floor(e.Number)).Distinct().Order().ToList();
         var lastFloor = floors.Count > 0 ? floors[^1] : 0m;
         var settled = settledBelow ?? lastFloor;
-        var decisions = new Dictionary<decimal, FloorDecision>();
+        Dictionary<decimal, FloorDecision> decisions = [];
         var scales = new Scales(listings, lastFloor);
         var pairVotes = new Dictionary<(string Whole, string Parts), int[]>();
         var pending = new List<(FloorDecision Decision, List<string> Wholes, OrderedDictionary<string, List<ReconcileEntry>> Runs)>();
@@ -90,7 +88,7 @@ public static partial class ChapterReconciler {
                 var (verdict, k, ratio) = Verify(whole, run, high, scale.Factor);
                 return (verdict, k, ratio, scale.Factor);
             }
-            // "f, f.2" with no f.1: treat f as part 1 when another source's whole matches or titles have part markers.
+
             var aliasPending = new OrderedDictionary<string, List<ReconcileEntry>>();
             foreach (var (mapping, firstRun) in firstRuns) {
                 var titled = firstRun.Any(e => IsPartMarker(e.Title));
@@ -122,13 +120,13 @@ public static partial class ChapterReconciler {
             var certified = Certified(publisher, floor, longRuns);
             var high = certified is null ? High : HighCertified;
             if (floor >= lastFloor && certified is null) {
-                // Trailing x.1/x.2 on the newest floor are often epilogues/specials.
+
                 Settle(d, FoldState.Keep, "lastChapter");
                 continue;
             }
             var merged = new List<(string Mapping, int K)>();
-            var against = new List<string>();
-            var repeats = new List<string>();
+            List<string> against = [];
+            List<string> repeats = [];
             int unscaled = 0, waits = 0;
             foreach (var (wholeMapping, whole) in wholes) {
                 var verdicts = new List<(Verdict Verdict, int K)>();
@@ -137,7 +135,7 @@ public static partial class ChapterReconciler {
                     if (check.Verdict == Verdict.Unscaled) { unscaled++; continue; }
                     if (check.Verdict == Verdict.Unknown) waits++;
                     if (check.Ratio is { } ratio)
-                        d.Ratios.Add(new PageRatio(wholeMapping, partsMapping, Math.Round(ratio, 2), check.Verdict.ToString(), Math.Round(check.Scale, 2)));
+                        d.Ratios.Add(new PageRatio(wholeMapping, partsMapping, Round(ratio, 2), check.Verdict.ToString(), Round(check.Scale, 2)));
                     verdicts.Add((check.Verdict, check.K));
                     if (check.Verdict == Verdict.Merged) Votes(pairVotes, wholeMapping, partsMapping)[0]++;
                     else if (check.Verdict != Verdict.Unknown) Votes(pairVotes, wholeMapping, partsMapping)[1]++;
@@ -168,7 +166,7 @@ public static partial class ChapterReconciler {
                 AddParts(d, longRuns, merged.Max(m => m.K));
                 continue;
             }
-            // Even certified parts wait for a page count because a "whole" may actually be part 1 again.
+
             d.Certified = certified;
             pending.Add((d, [.. wholes.Keys], longRuns));
         }
@@ -195,11 +193,10 @@ public static partial class ChapterReconciler {
             .Where(w => entries.TryGetValue(w.Item1, out var list) && list.FirstOrDefault(e => e.Number == w.Item2) is { } entry && Pages(entry) is null)];
     }
 
-    // Verifies nominated merges against page/strip hashes, asking for at most one unhashed whole at a time.
     public static void CheckPages(FloorDecision d, Func<string, decimal, PageEvidence?> hashesOf) {
         if (d.State != FoldState.Merged) return;
         d.Nominated = d.Reason;
-        var waiting = new List<string>();
+        List<string> waiting = [];
         var folds = 0;
         foreach (var (mapping, numbers) in d.Parts.ToList()) {
             var parts = numbers.Select(n => hashesOf(mapping, n)).ToList();
@@ -250,44 +247,44 @@ public static partial class ChapterReconciler {
             Settle(d, FoldState.Keep, d.PageChecks.All(c => c.Verdict == nameof(PageMatchVerdict.Unsure)) ? "pagesUnsure" : "pagesDiffer", fold: false);
     }
 
-    private static PageCheck Check(string whole, string mapping, PageMatchResult result, string method) =>
-        new(whole, mapping, result.Verdict.ToString(), [.. result.Shares.Select(s => Math.Round(s, 2))], Math.Round(result.Cover, 2), method);
-    private static void Settle(FloorDecision d, FoldState state, string reason, bool? fold = null) {
+    static PageCheck Check(string whole, string mapping, PageMatchResult result, string method) =>
+        new(whole, mapping, result.Verdict.ToString(), [.. result.Shares.Select(s => Round(s, 2))], Round(result.Cover, 2), method);
+    static void Settle(FloorDecision d, FoldState state, string reason, bool? fold = null) {
         d.State = state;
         d.Reason = reason;
         if (fold is { } f) d.Fold = f;
     }
 
-    private static void AddParts(FloorDecision d, OrderedDictionary<string, List<ReconcileEntry>> runs, int k) {
+    static void AddParts(FloorDecision d, OrderedDictionary<string, List<ReconcileEntry>> runs, int k) {
         foreach (var (mapping, run) in runs) d.Parts[mapping] = [.. run.Take(k).Select(e => e.Number)];
     }
 
-    private static int[] Votes(Dictionary<(string, string), int[]> votes, string whole, string parts) =>
+    static int[] Votes(Dictionary<(string, string), int[]> votes, string whole, string parts) =>
         votes.TryGetValue((whole, parts), out var counts) ? counts : votes[(whole, parts)] = new int[2];
-    private enum Verdict { Unknown, Junk, Merged, Alias, Mismatch, Unscaled }
-    private static (Verdict Verdict, int K, double? Ratio) Verify(ReconcileEntry whole, List<ReconcileEntry> run, double high, double factor) {
+    enum Verdict { Unknown, Junk, Merged, Alias, Mismatch, Unscaled }
+    static (Verdict Verdict, int K, double? Ratio) Verify(ReconcileEntry whole, List<ReconcileEntry> run, double high, double factor) {
         if (Pages(whole) is not { } counted || run.Count < 2 || run.Any(e => Pages(e) is null))
             return (Verdict.Unknown, run.Count, null);
         var pages = run.Select(e => Pages(e)!.Value).ToList();
         var wholePages = counted / factor;
         var ratio = wholePages / pages.Sum();
         if (pages.Count >= 3 && pages.Distinct().Count() == 1) return (Verdict.Junk, run.Count, ratio);
-        // Whole run or nothing; prefix-matching previously folded epilogues onto a finale.
+
         if (ratio >= Low && ratio <= high && wholePages >= WholeOverPart * pages.Max()) return (Verdict.Merged, run.Count, ratio);
-        if (ratio < Low && Math.Abs(wholePages - pages[0]) <= Math.Max(AliasPages, 0.12 * pages[0]))
+        if (ratio < Low && Abs(wholePages - pages[0]) <= Max(AliasPages, 0.12 * pages[0]))
             return (Verdict.Alias, run.Count, ratio);
         return (Verdict.Mismatch, run.Count, ratio);
     }
 
-    private static int? Pages(ReconcileEntry entry) => entry.Pages is > 0 ? entry.Pages : null;
-    private enum ScaleState { Same, Assumed, Known, Pending, Unstable }
-    private sealed record Scale(ScaleState State, double Factor, IReadOnlyList<(string Mapping, decimal Number)> Needed);
-    // Learns per-pair page-count ratio on shared plain chapters (accounts for strip-slicing / doubled uploads).
-    private sealed class Scales(IReadOnlyList<ReconcileListing> listings, decimal lastFloor) {
-        private readonly Dictionary<string, Dictionary<decimal, ReconcileEntry>> _plain = listings.ToDictionary(
+    static int? Pages(ReconcileEntry entry) => entry.Pages is > 0 ? entry.Pages : null;
+    enum ScaleState { Same, Assumed, Known, Pending, Unstable }
+    record Scale(ScaleState State, double Factor, IReadOnlyList<(string Mapping, decimal Number)> Needed);
+
+    class Scales(IReadOnlyList<ReconcileListing> listings, decimal lastFloor) {
+        readonly Dictionary<string, Dictionary<decimal, ReconcileEntry>> _plain = listings.ToDictionary(
         l => l.Mapping,
         l => l.Entries.GroupBy(e => decimal.Floor(e.Number)).Where(g => g.Count() == 1 && g.Single().Number == g.Key).ToDictionary(g => g.Key, g => g.Single()));
-        private readonly Dictionary<(string, string), Scale> _learnt = [];
+        readonly Dictionary<(string, string), Scale> _learnt = [];
         public Scale Of(string a, string b) {
             if (a == b) return new Scale(ScaleState.Same, 1, []);
             if (string.CompareOrdinal(a, b) > 0) {
@@ -296,7 +293,7 @@ public static partial class ChapterReconciler {
             }
             return _learnt.TryGetValue((a, b), out var scale) ? scale : _learnt[(a, b)] = Learn(a, b);
         }
-        private Scale Learn(string a, string b) {
+        Scale Learn(string a, string b) {
             var (pa, pb) = (_plain[a], _plain[b]);
             var shared = pa.Keys.Where(f => pb.ContainsKey(f) && f != lastFloor).OrderDescending().ToList();
             if (shared.Count < ScaleFloors) return new Scale(ScaleState.Assumed, 1, []);
@@ -310,8 +307,8 @@ public static partial class ChapterReconciler {
                     var factor = Median(agree);
                     return new Scale(ScaleState.Known, factor >= 1 / ScaleSame && factor <= ScaleSame ? 1 : factor, []);
                 }
-                if (ratios.Count >= Math.Min(ScaleFloorsMax, shared.Count)) return new Scale(ScaleState.Unstable, 1, []);
-                want = Math.Min(ScaleFloorsMax, ratios.Count + ScaleFloors);
+                if (ratios.Count >= Min(ScaleFloorsMax, shared.Count)) return new Scale(ScaleState.Unstable, 1, []);
+                want = Min(ScaleFloorsMax, ratios.Count + ScaleFloors);
             }
             var needed = new List<(string, decimal)>();
             foreach (var f in shared.Where(f => !counted.Contains(f))
@@ -323,19 +320,19 @@ public static partial class ChapterReconciler {
             }
             return new Scale(ScaleState.Pending, 1, needed);
         }
-        private static double Median(List<double> values) {
+        static double Median(List<double> values) {
             var sorted = values.Order().ToList();
             var half = sorted.Count / 2;
             return sorted.Count % 2 == 1 ? sorted[half] : (sorted[half - 1] + sorted[half]) / 2;
         }
     }
 
-    private static HashSet<decimal> ExtraNumbers(IReadOnlyList<ReconcileListing> listings) {
+    static HashSet<decimal> ExtraNumbers(IReadOnlyList<ReconcileListing> listings) {
         var extras = listings.SelectMany(l => l.Entries).Where(e => IsExtraTitle(e.Title)).Select(e => Key(e.Number)).ToHashSet();
         foreach (var listing in listings)
             foreach (var floor in listing.Entries.Select(e => decimal.Floor(e.Number)).Distinct()) {
                 var (_, run, _) = RunOf(listing.Entries, floor, extras, keepTail: true);
-                var sized = new List<int>();
+                List<int> sized = [];
                 for (var i = 0; i < run.Count; i++) {
                     if (Pages(run[i]) is not { } pages) break;
                     if (i >= 2 && pages <= TinyTail * Middle(sized)) { extras.Add(Key(run[i].Number)); break; }
@@ -345,13 +342,13 @@ public static partial class ChapterReconciler {
         return extras;
     }
 
-    private static int Middle(List<int> values) {
+    static int Middle(List<int> values) {
         var sorted = values.Order().ToList();
         return sorted[sorted.Count / 2];
     }
 
-    private static (ReconcileEntry? Whole, List<ReconcileEntry> Run, List<ReconcileEntry> FirstRun) RunOf(IReadOnlyList<ReconcileEntry> entries, decimal floor, HashSet<decimal> extras, bool keepTail) {
-        var byTenth = new Dictionary<int, ReconcileEntry>();
+    static (ReconcileEntry? Whole, List<ReconcileEntry> Run, List<ReconcileEntry> FirstRun) RunOf(IReadOnlyList<ReconcileEntry> entries, decimal floor, HashSet<decimal> extras, bool keepTail) {
+        Dictionary<int, ReconcileEntry> byTenth = [];
         ReconcileEntry? whole = null;
         foreach (var e in entries) {
             if (decimal.Floor(e.Number) != floor) continue;
@@ -374,32 +371,32 @@ public static partial class ChapterReconciler {
         return (whole, Consecutive(1, []), firstRun);
     }
 
-    private static int? Tenth(decimal number) {
+    static int? Tenth(decimal number) {
         var hundredths = (int)decimal.Round((number - decimal.Floor(number)) * 100, MidpointRounding.ToEven);
         return hundredths % 10 == 0 && hundredths > 0 ? hundredths / 10 : null;
     }
 
-    private static decimal Key(decimal number) => decimal.Round(number, 2, MidpointRounding.ToEven);
-    private static string? Certified(Dictionary<decimal, int> publisher, decimal floor, OrderedDictionary<string, List<ReconcileEntry>> runs) {
+    static decimal Key(decimal number) => decimal.Round(number, 2, MidpointRounding.ToEven);
+    static string? Certified(Dictionary<decimal, int> publisher, decimal floor, OrderedDictionary<string, List<ReconcileEntry>> runs) {
         if (publisher.GetValueOrDefault(floor) >= 2) return "publisherNumbering";
         foreach (var (_, run) in runs) {
             if (run.Count < 2) continue;
             var titles = run.Select(e => CleanTitle(e.Title)).ToList();
             if (titles.Count(IsPartMarker) >= 2) return "partTitles";
-            var stems = titles.OfType<string>().Select(TitleStem).ToHashSet(StringComparer.Ordinal);
-            if (titles.All(t => t is not null) && stems.Count == 1 && !stems.Contains(string.Empty)) return "sharedTitle";
+            var stems = titles.OfType<string>().Select(TitleStem).ToHashSet(Ord);
+            if (titles.All(t => t is not null) && stems.Count == 1 && !stems.Contains("")) return "sharedTitle";
         }
         return null;
     }
 
-    private static bool IsExtraTitle(string? title) => !string.IsNullOrEmpty(title) && ExtraTitle().IsMatch(title);
-    private static bool IsPartMarker(string? title) => !string.IsNullOrEmpty(title) && PartMarker().IsMatch(title);
-    private static string? CleanTitle(string? title) {
-        if (string.IsNullOrEmpty(title)) return null;
-        var cleaned = ChapterLabel().Replace(title, string.Empty, 1).Trim();
+    static bool IsExtraTitle(string? title) => !Empty(title) && ExtraTitle().IsMatch(title);
+    static bool IsPartMarker(string? title) => !Empty(title) && PartMarker().IsMatch(title);
+    static string? CleanTitle(string? title) {
+        if (Empty(title)) return null;
+        var cleaned = ChapterLabel().Replace(title, "", 1).Trim();
         return cleaned.Length == 0 || BracketTag().IsMatch(cleaned) ? null : cleaned;
     }
 
-    private static string TitleStem(string title) =>
-        PartMarker().Replace(CleanTitle(title) ?? string.Empty, string.Empty).Trim(StemTrim).ToLowerInvariant();
+    static string TitleStem(string title) =>
+        PartMarker().Replace(CleanTitle(title) ?? "", "").Trim(StemTrim).ToLowerInvariant();
 }

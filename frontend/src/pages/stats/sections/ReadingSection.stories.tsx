@@ -1,9 +1,7 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect } from 'storybook/test'
 import '@mantine/charts/styles.css'
-import { getFail, getHang } from '../../../../.storybook/mocks/api'
-import { activityHandler, insightsHandler, sectionProps, standingHandler } from '../../../../.storybook/mocks/insights'
-import { clickRole, isChecked, noText, seeText, textPlay } from '../../../../.storybook/storyHelpers'
+import { getFail, getHang } from '@sb/mocks/api'
+import { activityHandler, insightsHandler, sectionProps, standingHandler } from '@sb/mocks/insights'
+import { mswStory, clickRole, expect, isChecked, noText, seeText, textPlay, type Meta, type StoryObj } from '@sb/storyHelpers'
 import ReadingSection from './ReadingSection'
 
 const meta = { component: ReadingSection, tags: ['ai-generated'], parameters: { layout: 'padded' }, decorators: [(Story) => <div className="stats-layout"><Story /></div>], args: sectionProps } satisfies Meta<typeof ReadingSection>
@@ -23,8 +21,8 @@ export const AllTime: Story = {
 export const NewReader: Story = {
   parameters: { msw: [activityHandler('sparse'), insightsHandler('sparse'), standingHandler('sparse')] }, play: textPlay('Day by day', 'Nothing sits half read right now.'),
 }
-export const ReadTrackingOff: Story = { parameters: { msw: [activityHandler('untracked')] }, play: textPlay('No reading tracked yet') }
-export const Loading: Story = { parameters: { msw: [getHang('/stats/activity')] } }
+export const ReadTrackingOff = mswStory([activityHandler('untracked')], textPlay('No reading tracked yet'))
+export const Loading = mswStory([getHang('/stats/activity')])
 export const LoadFailed: Story = {
   parameters: { msw: [getFail('/stats/activity', 500)] },
   play: async ({ canvas }) => { await seeText(canvas, "Couldn't load your reading"); await expect(canvas.getByRole('button', { name: 'Retry' })).toBeVisible() },

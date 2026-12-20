@@ -1,8 +1,6 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, waitFor } from 'storybook/test'
-import { spyJson } from '../../.storybook/mocks/api'
-import { connectedConnections, disconnectedConnections } from '../../.storybook/mocks/insights'
-import { bodyOf, calledWith, clickBtn, clickRole, isChecked, isDisabled, isEnabled, noRole, seeText } from '../../.storybook/storyHelpers'
+import { spyJson } from '@sb/mocks/api'
+import { connectedConnections, disconnectedConnections } from '@sb/mocks/insights'
+import { bodyOf, calledWith, clickBtn, clickRole, expect, fn, isChecked, isDisabled, isEnabled, noRole, seeText, wf, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { TrackerSyncControls } from './TrackerSyncControls'
 
 const saved = fn()
@@ -34,7 +32,7 @@ export const RatingsSyncOff: Story = {
 export const SoFarSync: Story = {
   play: async ({ canvas, userEvent }) => {
     const soFar = await canvas.findByRole('switch', { name: 'Also sync "so far" ratings' })
-    await waitFor(() => expect(soFar).not.toBeChecked())
+    await wf(() => expect(soFar).not.toBeChecked())
     await userEvent.click(soFar)
     await calledWith(saved, { reading: true, ratings: true, anime: true, soFar: true })
   },
@@ -49,7 +47,7 @@ export const OpensRatingImport: Story = {
     await clickBtn(canvas, userEvent, 'Import ratings')
     const body = bodyOf(canvasElement)
     const dialog = await body.findByRole('dialog', { name: 'Import ratings from AniList' })
-    await waitFor(() => expect(dialog).toBeVisible())
+    await wf(() => expect(dialog).toBeVisible())
     await seeText(body, '6 of 6 selected')
   },
 }

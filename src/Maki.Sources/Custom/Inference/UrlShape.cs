@@ -2,7 +2,7 @@ namespace Maki.Sources.Custom.Inference;
 
 public static class UrlShape {
     public static (string Template, string SeriesId)? Series(Uri seriesUrl) {
-        var segments = seriesUrl.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        var segments = seriesUrl.AbsolutePath.Split('/', RemoveEmptyEntries);
         if (segments.Length == 0 || seriesUrl.Query.Length > 0) return null;
         var trailing = seriesUrl.AbsolutePath.EndsWith('/') ? "/" : "";
         var template = "/" + string.Join("/", segments[..^1].Append(CustomTemplate.SeriesId)) + trailing;
@@ -11,16 +11,16 @@ public static class UrlShape {
 
     public sealed record Shape(string Template, string IdRegex, IReadOnlyList<string?> Ids);
     public static Shape? Chapters(IReadOnlyList<Uri> links, string seriesId) {
-        var split = links.Select(l => l.Query.Length > 0 ? null : l.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries)).ToList();
+        var split = links.Select(l => l.Query.Length > 0 ? null : l.AbsolutePath.Split('/', RemoveEmptyEntries)).ToList();
         var length = split.Where(s => s is { Length: > 0 }).GroupBy(s => s!.Length).MaxBy(g => g.Count())?.Key;
         if (length is not { } n) return null;
         var fitting = split.Where(s => s?.Length == n).Select(s => s!).ToList();
         var kinds = new Kind[n];
         for (var i = 0; i < n; i++) {
-            var values = fitting.Select(s => Uri.UnescapeDataString(s[i])).Distinct(StringComparer.Ordinal).ToList();
+            var values = fitting.Select(s => Uri.UnescapeDataString(s[i])).Distinct(Ord).ToList();
             kinds[i] = values.Count == 1 && fitting.Count > 1 ? values[0] == seriesId ? Kind.SeriesId : Kind.Literal : Kind.Varying;
         }
-        // One link alone can't show what changes: its series-id segment is the series, its last is the chapter.
+
         if (fitting.Count == 1)
             for (var i = 0; i < n; i++)
                 kinds[i] = i == n - 1 ? Kind.Varying : Uri.UnescapeDataString(fitting[0][i]) == seriesId ? Kind.SeriesId : Kind.Literal;
@@ -28,8 +28,8 @@ public static class UrlShape {
         var last = Array.LastIndexOf(kinds, Kind.Varying);
         if (first < 0 || kinds[first..(last + 1)].Any(k => k != Kind.Varying)) return null;
         var trailing = links.Count(l => l.AbsolutePath.EndsWith('/')) * 2 >= links.Count ? "/" : "";
-        var template = new List<string>();
-        var regex = new List<string>();
+        List<string> template = [];
+        List<string> regex = [];
         for (var i = 0; i < n; i++) {
             if (i == first) {
                 template.Add(CustomTemplate.ChapterId);
@@ -45,5 +45,5 @@ public static class UrlShape {
         return new Shape("/" + string.Join("/", template) + trailing, "^/" + string.Join("/", regex) + "/?$", ids);
     }
 
-    private enum Kind { Literal, SeriesId, Varying }
+    enum Kind { Literal, SeriesId, Varying }
 }

@@ -15,10 +15,10 @@ def served_name(source: str) -> str:
     return f"{prefix}_served_{split}" if prefix else f"served_{split}"
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("source", help="set name, e.g. train or col_train")
+    parser.add_argument("source")
     parser.add_argument("--copies", type=int, default=2)
     parser.add_argument("--seed", type=int, default=101)
-    parser.add_argument("--grid-offset", action="store_true", help="JPEG saves at a random 0-7 px block offset")
+    parser.add_argument("--grid-offset", action="store_true")
     args = parser.parse_args()
     device = torch.device("cuda")
     teacher = load_teacher(device)

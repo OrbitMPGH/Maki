@@ -1,14 +1,12 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor } from 'storybook/test'
 import { http } from 'msw'
-import { api, failApi, getJson, neverResolve, postJson, readerMe, signedInAs } from '../../.storybook/mocks/api'
-import { addSeriesHandlers, requestOnlyHandlers } from '../../.storybook/mocks/entry'
-import { catalogue } from '../../.storybook/mocks/shared'
-import { catalogueDetail, catalogueItem } from '../../.storybook/mocks/entry/fixtures'
-import { bodyOf, clickBtn, isEnabled, noRole, phoneViewport, rolePlay, route, seeRole, seeRoles, seeText, textPlay, type Scope } from '../../.storybook/storyHelpers'
-import { notifications } from '../lib/toast'
-import { clearTabState } from '../lib/pageState'
-import type { RecommendationIndexStatus } from '../api/hooks'
+import { api, failApi, getJson, neverResolve, postJson, readerMe, signedInAs } from '@sb/mocks/api'
+import { addSeriesHandlers, requestOnlyHandlers } from '@sb/mocks/entry'
+import { catalogue } from '@sb/mocks/shared'
+import { catalogueDetail, catalogueItem } from '@sb/mocks/entry/fixtures'
+import { bodyOf, clickBtn, expect, isEnabled, noRole, phoneViewport, rolePlay, route, seeRole, seeRoles, seeText, textPlay, wf, type Meta, type Scope, type StoryObj } from '@sb/storyHelpers'
+import { notifications } from '@/lib/toast'
+import { clearTabState } from '@/lib/pageState'
+import type { RecommendationIndexStatus } from '@/api/hooks'
 import AddSeriesPage from './AddSeriesPage'
 
 const meta = {
@@ -105,35 +103,35 @@ export const Loading: Story = {
 export const EmptyCatalogue: Story = { parameters: withMsw(postJson('/recommendations/discover/feed', [])), play: textPlay('Nothing here') }
 export const BrowseFails: Story = { parameters: withMsw(failApi('post', '/recommendations/discover/feed', 500, 'The catalogue index is unavailable')), play: textPlay('The catalogue index is unavailable') }
 export const RequestInsteadOfAdd: Story = { parameters: readerMsw(...requestOnlyHandlers), play: rolePlay('heading', 'Request series') }
-export const DetailWithAddForm: Story = cardStory(async (body) => {
+export const DetailWithAddForm = cardStory(async (body) => {
   await seeRole(body, 'dialog')
   await isEnabled(body, 'button', 'Add to library')
-  await waitFor(() => expect(body.getByRole('button', { name: /^Folder/ })).toHaveTextContent('/library/manga'))
+  await wf(() => expect(body.getByRole('button', { name: /^Folder/ })).toHaveTextContent('/library/manga'))
 })
-export const AddingASeries: Story = cardStory(async (body, { userEvent }) => {
+export const AddingASeries = cardStory(async (body, { userEvent }) => {
   const add = await body.findByRole('button', { name: 'Add to library' })
-  await waitFor(() => expect(add).toBeEnabled())
+  await wf(() => expect(add).toBeEnabled())
   await userEvent.click(add)
   await seeRole(body, 'button', 'Go to series')
   await seeText(body, 'Added Iron Petal Academy')
 })
-export const AddFails: Story = cardStory(async (body, { userEvent }) => {
+export const AddFails = cardStory(async (body, { userEvent }) => {
   const add = await body.findByRole('button', { name: 'Add to library' })
-  await waitFor(() => expect(add).toBeEnabled())
+  await wf(() => expect(add).toBeEnabled())
   await userEvent.click(add)
   await isEnabled(body, 'button', 'Add to library')
   await expect(body.queryByRole('button', { name: 'Go to series' })).not.toBeInTheDocument()
 }, { parameters: withMsw(failApi('post', '/series', 409, 'That folder is not writable', 'error.series.folderNotWritable')) })
-export const DetailForOwnedSeries: Story = cardStory(async (body) => { await seeText(body, 'In your library'); await seeRole(body, 'button', 'View in library') }, { btn: 'View Lanterns Over Kasumi' })
-export const DetailWithoutRootFolders: Story = cardStory(async (body) => {
+export const DetailForOwnedSeries = cardStory(async (body) => { await seeText(body, 'In your library'); await seeRole(body, 'button', 'View in library') }, { btn: 'View Lanterns Over Kasumi' })
+export const DetailWithoutRootFolders = cardStory(async (body) => {
   await seeText(body, /There is no root folder to add series to yet/)
   await expect(body.getByRole('button', { name: 'Open library settings' })).toBeVisible()
   await noRole(body, 'button', 'Add to library')
 }, { parameters: withMsw(getJson('/rootfolder', [])) })
-export const AddWithoutAGrantedRootFolder: Story = cardStory(async (body) => {
-  await waitFor(async () => expect(await body.findByText(/no root folder has been granted to you yet/)).toBeVisible())
+export const AddWithoutAGrantedRootFolder = cardStory(async (body) => {
+  await wf(async () => seeText(body, /no root folder has been granted to you yet/))
 }, { beforeEach: ({ msw }) => { msw.use(signedInAs({ ...readerMe, permissions: 'AddSeries', permissionNames: ['AddSeries'] })) }, parameters: withMsw(getJson('/rootfolder', [])) })
-export const AddFormForAnimeAdaptedTitle: Story = cardStory(async (body) => { await seeText(body, 'Mark ch. 1 to 52 watched') }, {
+export const AddFormForAnimeAdaptedTitle = cardStory(async (body) => { await seeText(body, 'Mark ch. 1 to 52 watched') }, {
   parameters: withMsw(getJson('/recommendations/detail/:id', {
     ...detailFor(3), hasAnime: true, animeStart: 'Vol 1, Chap 1 (S1)', animeEnd: 'Vol 6, Chap 52 (S1)',
     animeResume: {
@@ -146,7 +144,7 @@ export const ListView: Story = {
   play: async ({ canvas, userEvent }) => {
     await canvas.findByRole('button', { name: IRON_PETAL })
     await userEvent.click(await canvas.findByLabelText('List view'))
-    await waitFor(() => expect(canvas.getByRole('button', { name: IRON_PETAL })).toHaveClass('discover-row-action'))
+    await wf(() => expect(canvas.getByRole('button', { name: IRON_PETAL })).toHaveClass('discover-row-action'))
   },
 }
 export const Mobile: Story = {
@@ -158,21 +156,21 @@ export const Mobile: Story = {
     await expect(tops[2]).toBeGreaterThan(tops[0])
   },
 }
-export const RequestingATitle: Story = cardStory(async (body, { userEvent }) => {
+export const RequestingATitle = cardStory(async (body, { userEvent }) => {
   await seeText(body, 'Ask for this')
   await userEvent.type(await body.findByLabelText('From'), '1')
   await userEvent.type(await body.findByLabelText('To'), '20')
   await clickBtn(body, userEvent, 'Request series')
   await seeText(body, 'Requested Iron Petal Academy', 'An admin decides where it lands and what gets downloaded.')
 }, { parameters: readerMsw(getJson('/requests', [])) })
-export const RequestAlreadyPending: Story = cardStory(async (body) => { await seeText(body, 'Requested') }, {
+export const RequestAlreadyPending = cardStory(async (body) => { await seeText(body, 'Requested') }, {
   btn: 'View and add Grave Robber of the Seventh Hall', parameters: readerMsw(...requestOnlyHandlers),
 })
-export const RequestWasRejected: Story = cardStory(async (body) => {
+export const RequestWasRejected = cardStory(async (body) => {
   await seeText(body, 'Your last request was rejected: Already coming through another title.')
   await seeRole(body, 'button', 'Request series')
 }, { btn: 'View and add Neon Shrine Maiden', parameters: readerMsw(...requestOnlyHandlers) })
-export const RequestFails: Story = cardStory(async (body, { userEvent }) => {
+export const RequestFails = cardStory(async (body, { userEvent }) => {
   await clickBtn(body, userEvent, 'Request series')
   await isEnabled(body, 'button', 'Request series')
   await expect(body.queryByText('Requested Iron Petal Academy')).not.toBeInTheDocument()

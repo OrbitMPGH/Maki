@@ -7,9 +7,9 @@ public class ReadFileCleanupService(MakiDbContext db, IAppSettings settings, Cha
     public sealed record Options(bool Enabled, int Days, bool KeepLast);
     public Task<Options> OptionsAsync(CancellationToken ct) => OptionsAsync(settings, ct);
     public static async Task<Options> OptionsAsync(IAppSettings settings, CancellationToken ct) => new(
-        await settings.GetAsync(SettingKeys.ReadFileCleanupEnabled, ct) == "true",
-        int.TryParse(await settings.GetAsync(SettingKeys.ReadFileCleanupDays, ct), NumberStyles.Integer, CultureInfo.InvariantCulture, out var days) && days is >= 1 and <= MaxDays ? days : DefaultDays,
-        await settings.GetAsync(SettingKeys.ReadFileCleanupKeepLast, ct) != "false");
+        await settings.GetAsync(ReadFileCleanupEnabled, ct) == "true",
+        int.TryParse(await settings.GetAsync(ReadFileCleanupDays, ct), Integer, Inv, out var days) && days is >= 1 and <= MaxDays ? days : DefaultDays,
+        await settings.GetAsync(ReadFileCleanupKeepLast, ct) != "false");
     public static bool AppliesTo(ReadFileCleanup mode, Options options) =>
         mode == ReadFileCleanup.On || (mode == ReadFileCleanup.Default && options.Enabled);
     public static async Task<Dictionary<int, DateTime>> PendingAsync(MakiDbContext db, IAppSettings settings, int seriesId, CancellationToken ct) {
@@ -30,18 +30,13 @@ public class ReadFileCleanupService(MakiDbContext db, IAppSettings settings, Cha
             .ToListAsync(ct);
         var readers = progress.Select(p => p.UserId).Distinct().ToList();
         if (readers.Count == 0) return [];
-        // A watched tick is "seen elsewhere", not read here, so it never makes a file due.
-        // A re-read to the end keeps the first completion stamp but moves UpdatedAt, so for a row
-        // sitting at its end the later of the two is when the chapter was last read. Any other save
-        // on a completed row (a chapter merely opened, an OPDS prefetch) says nothing about that.
+
         var read = progress.Where(p => p.Completed && !p.Watched && p.CompletedAt != null)
             .Select(
         p => new { p.UserId, p.ChapterId, LastRead = p.PageCount > 0 && p.PageIndex >= p.PageCount - 1 && p.UpdatedAt > p.CompletedAt!.Value ? p.UpdatedAt : p.CompletedAt!.Value})
             .ToList();
         var finished = read.ToLookup(p => p.ChapterId);
-        // Each reader's most recent finish, so they can look back at where they stopped. A bulk write
-        // stamps its rows a few ticks apart in no useful order, so finishes inside the same second
-        // are told apart by chapter number.
+
         HashSet<int> kept = [];
         if (options.KeepLast) {
             var numbers = await db.Chapters.IgnoreQueryFilters().AsNoTracking().Where(c => c.SeriesId == seriesId)
@@ -51,7 +46,7 @@ public class ReadFileCleanupService(MakiDbContext db, IAppSettings settings, Cha
                 .Select(g => g.MaxBy(p => (p.LastRead.Ticks / TimeSpan.TicksPerSecond, numbers.GetValueOrDefault(p.ChapterId, decimal.MinValue)))!.ChapterId)
                 .ToHashSet();
         }
-        var due = new Dictionary<int, DateTime>();
+        Dictionary<int, DateTime> due = [];
         foreach (var file in chapters.GroupBy(c => c.FileId)) {
             DateTime? fileDue = null;
             foreach (var chapter in file) {
@@ -85,10 +80,9 @@ public class ReadFileCleanupService(MakiDbContext db, IAppSettings settings, Cha
         return total;
     }
 
-    private async Task<int> CleanSeriesAsync(int seriesId, Options options, CancellationToken ct) {
+    async Task<int> CleanSeriesAsync(int seriesId, Options options, CancellationToken ct) {
         using var seriesLock = await SeriesLocks.SeriesAsync(seriesId, ct);
 
-        // Planned again under the lock: a rescan or download may have moved files since.
         var now = time.GetUtcNow().UtcDateTime;
         var dueChapters = (await ScheduleAsync(seriesId, options, ct)).Where(d => d.Value <= now).Select(d => d.Key).ToList();
         if (dueChapters.Count == 0 || await SeriesLocks.InFlight(db.DownloadQueue).AnyAsync(q => q.SeriesId == seriesId, ct))

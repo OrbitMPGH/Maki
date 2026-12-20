@@ -1,8 +1,6 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect } from 'storybook/test'
-import { getFail, getHang, getJson, getRoutes } from '../../../.storybook/mocks/api'
-import { discoverPage, readingBehaviourEmpty, resetTabState, tasteInsightsUnavailable, tasteProfileEmpty } from '../../../.storybook/mocks/discover'
-import { clickText, seeText, textPlay } from '../../../.storybook/storyHelpers'
+import { getFail, getHang, getJson, getRoutes } from '@sb/mocks/api'
+import { discoverPage, readingBehaviourEmpty, resetTabState, tasteInsightsUnavailable, tasteProfileEmpty } from '@sb/mocks/discover'
+import { mswStory, clickText, expect, seeText, textPlay, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { TasteTab } from './TasteTab'
 
 const meta = { component: TasteTab, tags: ['ai-generated'], beforeEach: resetTabState, parameters: { layout: 'padded', msw: discoverPage() } } satisfies Meta<typeof TasteTab>
@@ -25,7 +23,7 @@ export const Default: Story = {
 export const ShelfView: Story = {
   play: async ({ canvas, userEvent }) => { await clickText(canvas, userEvent, 'Everything you own'); await seeText(canvas, /across all 10 series you own/) },
 }
-export const Loading: Story = { parameters: { msw: discoverPage(...['/recommendations/taste-insights', '/recommendations/reading-behaviour', '/recommendations/taste-profile'].map(getHang)) } }
+export const Loading = mswStory(discoverPage(...['/recommendations/taste-insights', '/recommendations/reading-behaviour', '/recommendations/taste-profile'].map(getHang)))
 export const ProfileError: Story = {
   parameters: { msw: discoverPage(getFail('/recommendations/taste-profile', 500, 'The profile service is down')) },
   play: async ({ canvas }) => { await seeText(canvas, "Couldn't read your profile"); await expect(canvas.getByRole('button', { name: 'Retry' })).toBeVisible() },

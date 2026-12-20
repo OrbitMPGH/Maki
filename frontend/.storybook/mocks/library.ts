@@ -1,6 +1,6 @@
 import { http, HttpResponse, type HttpHandler } from 'msw'
-import type { LibraryFilterSpec, SavedFilterDto, TagDto } from '../../src/api/types'
-import type { SeriesBulkStatus } from '../../src/api/seriesBulk'
+import type { LibraryFilterSpec, SavedFilterDto, TagDto } from '@/api/types'
+import type { SeriesBulkStatus } from '@/api/seriesBulk'
 import { api, emptyApi, getRoutes, okRoutes, postJson } from './api'
 import { librarySeries, librarySeriesWithArchived, libraryTags, rootFolders, savedFilters, sources, upgradeProfiles } from './library/fixtures'
 import { chaptersFor, progressFor } from './series/fixtures'

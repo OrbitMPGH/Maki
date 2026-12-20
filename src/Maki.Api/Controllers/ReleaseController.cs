@@ -2,15 +2,14 @@ namespace Maki.Api.Controllers;
 
 [ApiController]
 [Route("api/v1/release")]
-// Both actions: the search hits the instance's indexers, and the grab pushes a torrent to
-// the download client. Neither is something a read-only account should reach.
-[Authorize(Policy = Policies.DownloadChapters)]
+
+[Authorize(DownloadChapters)]
 public class ReleaseController(ReleaseService releaseService, ReleaseSearchCache searches, ILocalizer localizer, ILogger<ReleaseController> logger)
-    : ControllerBase {
+    : MakiControllerBase(localizer) {
     public record GrabRelease(string Guid);
     public record GrabRequest(int SeriesId, GrabRelease Release);
     [HttpGet]
-    public async Task<IActionResult> Search([FromQuery] int seriesId, [FromQuery] string? query, [FromServices] TorrentUpgradeService torrents, CancellationToken ct) {
+    public async Task<IActionResult> Search(int seriesId, string? query, [FromServices] TorrentUpgradeService torrents, CancellationToken ct) {
         try {
             var result = await releaseService.SearchAsync(seriesId, query, ct);
             searches.Remember(seriesId, result.Backend, result.Releases);
@@ -25,31 +24,31 @@ public class ReleaseController(ReleaseService releaseService, ReleaseSearchCache
                 minSeeders));
         } catch (ReleaseRefusedException ex) { return Refused(ex); } catch (Exception ex) when (ex is InvalidOperationException or HttpRequestException) {
             logger.LogWarning(ex, "Release search failed for series {SeriesId}", seriesId);
-            return this.BadGateway(localizer, "error.release.searchFailed");
+            return BadGatewayMsg("error.release.searchFailed");
         }
     }
 
     [HttpPost("grab")]
-    public async Task<IActionResult> Grab([FromBody] GrabRequest request, [FromServices] ICurrentUser user, [FromServices] MakiDbContext db, CancellationToken ct) {
+    public async Task<IActionResult> Grab(GrabRequest request, [FromServices] ICurrentUser user, [FromServices] MakiDbContext db, CancellationToken ct) {
         if (await db.Series.AnyAsync(s => s.Id == request.SeriesId && s.ArchivedAt != null, ct))
-            return this.Conflict(localizer, ReleaseRefusedException.SeriesArchived);
+            return ConflictMsg(ReleaseRefusedException.SeriesArchived);
         var backend = await releaseService.ActiveBackendAsync(ct);
         if (searches.Find(request.SeriesId, backend, request.Release.Guid) is not { } release)
-            return this.Fail(localizer, "error.release.searchExpired");
+            return Fail("error.release.searchExpired");
         try {
             var item = await releaseService.GrabAsync(request.SeriesId, release, DownloadOrigin.Manual, user.UserId, null, ct);
-            // Grabbed by hand from the search: a pending proposal for the same release is settled by it.
+
             if (await db.TorrentProposals.FirstOrDefaultAsync(p => p.SeriesId == request.SeriesId && p.ReleaseGuid == release.Guid && p.Status == TorrentProposalStatus.Pending, ct) is { } proposal) {
                 proposal.Status = TorrentProposalStatus.Accepted;
                 proposal.QueueItemId = item.Id;
                 proposal.ResolvedByUserId = user.UserId;
-                proposal.ResolvedAtUtc = DateTime.UtcNow;
+                proposal.ResolvedAtUtc = UtcNow;
                 await db.SaveChangesAsync(ct);
             }
             return Ok(new { queueItemId = item.Id });
         } catch (ReleaseRefusedException ex) { return Refused(ex); } catch (TorrentClientException ex) {
             logger.LogWarning(ex, "The download client refused the grab for series {SeriesId}", request.SeriesId);
-            return this.BadGateway(localizer, ex.Failure switch {
+            return BadGatewayMsg(ex.Failure switch {
                 TorrentClientFailure.LoginFailed => "error.release.downloadClientLoginFailed",
                 TorrentClientFailure.Rejected => "error.release.downloadClientRejected",
                 TorrentClientFailure.HeldOutsideLabel => "error.release.downloadClientHeldOutsideLabel",
@@ -57,14 +56,14 @@ public class ReleaseController(ReleaseService releaseService, ReleaseSearchCache
             });
         } catch (Exception ex) when (ex is InvalidOperationException or HttpRequestException) {
             logger.LogWarning(ex, "Release grab failed for series {SeriesId}", request.SeriesId);
-            return this.BadGateway(localizer, "error.release.grabFailed");
+            return BadGatewayMsg("error.release.grabFailed");
         }
     }
 
-    private IActionResult Refused(ReleaseRefusedException ex) => ex.Key == ReleaseRefusedException.SeriesArchived
-        ? this.Conflict(localizer, ex.Key)
-        : this.Fail(localizer, ex.Key);
-    private static ReleaseParsedDto Parsed(TorrentCandidateView v) => new(
+    IActionResult Refused(ReleaseRefusedException ex) => ex.Key == ReleaseRefusedException.SeriesArchived
+        ? ConflictMsg(ex.Key)
+        : Fail(ex.Key);
+    static ReleaseParsedDto Parsed(TorrentCandidateView v) => new(
         ReleaseSpanDto.From(v.Parsed.Span, v.WholeSeries),
         QualityNames.Tier(v.Tier),
         v.Score,

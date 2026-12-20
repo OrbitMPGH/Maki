@@ -1,12 +1,13 @@
-import '../../styles/page-conversion.css'
+import { Muted, Hint } from '@/components/ui/Text'
+import '@/styles/page-conversion.css'
 import { useState, type ReactNode } from 'react'
 import { Box, Button, Group, Skeleton, Stack, Text } from '@mantine/core'
 import { useDebouncedValue } from '@mantine/hooks'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
-import { ApiError } from '../../api/client'
-import { errorText } from '../../api/errorText'
-import { usePageSplitPreview, usePreviewPage } from '../../api/pageConversion'
-import { formatNumber } from '../../format'
+import { ApiError } from '@/api/client'
+import { errorText } from '@/api/errorText'
+import { usePageSplitPreview, usePreviewPage } from '@/api/pageConversion'
+import { formatNumber } from '@/format'
 import { EmptyState } from '../ui/EmptyState'
 import { ListError, listState } from '../ui/ListState'
 import { Note } from '../ui/Note'
@@ -81,18 +82,18 @@ export function SplitPreview({ height }: { height: number }) {
           </Box>
         </Box>
         {overflows && (
-          <Text size="xs" c="var(--ink-3)" ta="center" style={{ visibility: cutsBelow > 0 ? 'visible' : 'hidden' }}>
+          <Hint ta="center" style={{ visibility: cutsBelow > 0 ? 'visible' : 'hidden' }}>
             <Plural value={cutsBelow} one="# more cut below" other="# more cuts below" />
-          </Text>
+          </Hint>
         )}
       </Stack>
       <Stack gap={4}>
         <Text size="sm" fw={500}> {seriesTitle} </Text>
-        <Text size="sm" c="var(--ink-3)">
+        <Muted>
           <Trans>
             {chapterLabel}, page {pageNumber}, {pageHeight} px tall
           </Trans>
-        </Text>
+        </Muted>
         <Text size="sm">
           {data.cuts.length === 0 ? (<Trans>Stays one page at this height.</Trans>) : (<Plural value={pieces} one="Becomes # page." other="Becomes # pages. Each dashed line is a cut." />)}
         </Text>

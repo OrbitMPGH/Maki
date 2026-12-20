@@ -1,11 +1,11 @@
 import { http, HttpResponse } from 'msw'
 import type {
   QueueEtaDto, QueueFailureGroupDto, QueueHistoryDto, QueueHistoryGroupsDto, QueueItemDto, QueuePauseDto, TorrentImportPlanDto,
-} from '../../../src/api/types'
+} from '@/api/types'
 import type {
   CutoffUnmetPageDto, CutoffUnmetRowDto, QualitySnapshotDto, TorrentProposalDto,
   UpgradeHistoryPageDto, UpgradeHistoryRowDto, UpgradeSettings, UpgradesSummaryDto,
-} from '../../../src/api/upgrades'
+} from '@/api/upgrades'
 import { api, daysAgo, delJson, emptyApi, getRoutes, hoursAgo, minutesAgo, okRoutes, postJson } from '../api'
 import { catalogue } from '../shared'
 import { sources, title } from './common'

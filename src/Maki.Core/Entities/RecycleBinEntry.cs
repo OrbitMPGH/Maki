@@ -4,12 +4,12 @@ public enum RecycleReason { DeleteFile, RemoveChapter, SeriesDelete, SeriesArchi
 public class RecycleBinEntry {
     public int Id { get; set; }
     public int RootFolderId { get; set; }
-    public string RootPath { get; set; } = string.Empty;
-    public string RelativePath { get; set; } = string.Empty;
-    public string OriginalPath { get; set; } = string.Empty;
-    public string BinPath { get; set; } = string.Empty;
+    public string RootPath { get; set; } = "";
+    public string RelativePath { get; set; } = "";
+    public string OriginalPath { get; set; } = "";
+    public string BinPath { get; set; } = "";
     public int SeriesId { get; set; }
-    public string SeriesTitle { get; set; } = string.Empty;
+    public string SeriesTitle { get; set; } = "";
     public int? ChapterFileId { get; set; }
     public string? FileJson { get; set; }
     public string ChaptersJson { get; set; } = "[]";

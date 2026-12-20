@@ -1,16 +1,11 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor, within } from 'storybook/test'
 import { http, HttpResponse, type HttpHandler } from 'msw'
-import { settingsMsw } from '../../../.storybook/mocks/settings'
-import { api, delJson, getFail, getHang, getJson, postJson } from '../../../.storybook/mocks/api'
-import * as d from '../../../.storybook/mocks/settings/data'
-import {
-  bodyOf, clickBtn, clickRole, dialogOf, isChecked, isDisabled, isEnabled, noRole, noText, openDialog, seeRole,
-  seeRoles, seeText, textPlay, withMaxWidth, type ClickUser, type Scope, type TextMatch,
-} from '../../../.storybook/storyHelpers'
-import type { UpscalingState } from '../../api/upscaling'
+import { settingsMsw } from '@sb/mocks/settings'
+import { api, delJson, getFail, getHang, getJson, postJson } from '@sb/mocks/api'
+import * as d from '@sb/mocks/settings/data'
+import { bodyOf, clickBtn, clickRole, dialogOf, expect, goneRole, isChecked, isDisabled, isEnabled, noRole, noText, openDialog, roleAttr, roleCount, seeRole, seeRoles, seeText, textCount, textPlay, wf, withMaxWidth, within, type ClickUser, type Meta, type Scope, type StoryObj, type TextMatch } from '@sb/storyHelpers'
+import type { UpscalingState } from '@/api/upscaling'
 import { UpscalingSection } from './UpscalingSection'
-import { SETTINGS_TARGET_EVENT } from '../../components/settings/SettingsDrill'
+import { SETTINGS_TARGET_EVENT } from '@/components/settings/SettingsDrill'
 
 const meta = { component: UpscalingSection, tags: ['ai-generated'], parameters: { layout: 'padded', msw: settingsMsw() }, decorators: [withMaxWidth(860)] } satisfies Meta<typeof UpscalingSection>
 
@@ -28,11 +23,11 @@ const openWizard = async (c: Scope, u: ClickUser) => {
   return dialogOf('Set up server upscaling')
 }
 const next = async (w: Scope, u: ClickUser, steps = 1) => {
-  for (let i = 0; i < steps; i++) { const b = await w.findByRole('button', { name: 'Next' }); await waitFor(() => expect(b).toBeEnabled()); await u.click(b) }
+  for (let i = 0; i < steps; i++) { const b = await w.findByRole('button', { name: 'Next' }); await wf(() => expect(b).toBeEnabled()); await u.click(b) }
 }
-const hasVal = (s: Scope, role: string, name: TextMatch, v: string) => waitFor(() => expect(s.getByRole(role, { name })).toHaveValue(v))
-const labelVal = (s: Scope, label: TextMatch, v: string) => waitFor(() => expect(s.getByLabelText(label)).toHaveValue(v))
-const radioChecked = (s: Scope, name: TextMatch, checked = true) => waitFor(() => expect(s.getByRole('radio', { name })).toHaveAttribute('aria-checked', String(checked)))
+const hasVal = (s: Scope, role: string, name: TextMatch, v: string) => wf(() => expect(s.getByRole(role, { name })).toHaveValue(v))
+const labelVal = (s: Scope, label: TextMatch, v: string) => wf(() => expect(s.getByLabelText(label)).toHaveValue(v))
+const radioChecked = (s: Scope, name: TextMatch, checked = true) => wf(() => expect(s.getByRole('radio', { name })).toHaveAttribute('aria-checked', String(checked)))
 type Json = Parameters<typeof HttpResponse.json>[0]
 const statusMsw = (state?: Json | null, ...extra: HttpHandler[]) => state || extra.length ? { parameters: { msw: settingsMsw(...(state ? [getJson('/upscaling', state)] : []), ...extra) } } : {}
 const story = (state: Json | null, fn: (ctx: PlayCtx) => Promise<unknown>, ...extra: HttpHandler[]): Story => ({ ...statusMsw(state, ...extra), play: async (ctx) => { await fn(ctx) } })
@@ -88,9 +83,9 @@ export const ReadyAndDownloading = story(null, async ({ canvas, userEvent }) => 
   for (const name of ['Maki 2x', 'SPAN-S', 'Real-ESRGAN']) await isChecked(m, 'checkbox', name)
   await seeText(m, 'Recommended', 'Downloading')
   await seeRole(m, 'img', 'Speed: Very fast')
-  await waitFor(() => expect(m.getAllByRole('img', { name: 'Quality: Best' })).toHaveLength(1))
-  await waitFor(() => expect(m.getAllByText('Ready')).toHaveLength(1))
-  await waitFor(() => expect(m.getAllByText('Included')).toHaveLength(1))
+  await roleCount(m, 'img', 'Quality: Best', 1)
+  await textCount(m, 'Ready', 1)
+  await textCount(m, 'Included', 1)
   await expect(m.getAllByRole('button', { name: /^Delete / })).toHaveLength(1)
   await isEnabled(m, 'button', 'Delete SPAN-S')
   await isEnabled(m, 'button', 'Test speed of Maki 2x')
@@ -116,7 +111,7 @@ export const AdvancedModal = adv(null, async (a, _, u) => {
   await isChecked(a, 'switch', /JPEG XL for colour pages/)
   await seeRole(a, 'button', 'Run setup again')
   await clickBtn(a, u, 'Done')
-  await waitFor(() => expect(bodyOf().queryByRole('dialog', { name: 'Advanced' })).toBeNull())
+  await goneRole(bodyOf(), 'dialog', 'Advanced')
 })
 export const AdvancedOnGpu = adv(d.upscalingSetupGpu, async (a) => {
   await labelVal(a, /^Runs on/, 'Intel Arc A310 LP')
@@ -126,7 +121,7 @@ export const DeepLinkOpensAdvanced = story(null, async ({ canvas, userEvent }) =
   await openPage(canvas, userEvent, /^Page cache/)
   document.dispatchEvent(new CustomEvent(SETTINGS_TARGET_EVENT, { detail: 'upscaling-jpeg-xl' }))
   await seeRole(bodyOf(), 'dialog', 'Advanced')
-  await waitFor(() => expect(canvas.queryByRole('button', { name: /^Back/ })).toBeNull())
+  await goneRole(canvas, 'button', /^Back/)
 })
 export const PrepareAhead = story(d.upscalingPrepare, async ({ canvas, userEvent }) => {
   await seeRoles(canvas, 'button', /^Prepare ahead.*On, 9 chapters held/, /^Page cache.*312 MB of 1,024 MB, 912 pages/)
@@ -148,7 +143,7 @@ export const SwitchingOnAfterSetupMarksUnsaved = story({ ...d.upscalingOff, setu
   const m = await openModels(canvas, userEvent)
   await isChecked(m, 'checkbox', 'SPAN-S', false)
   const unsized = (await m.findByRole('link', { name: 'xinntao (Real-ESRGAN)' })).closest('.meta-list')!
-  await waitFor(() => { expect(unsized).toHaveTextContent('BSD-3-Clause'); expect([...unsized.children].every((item) => item.textContent?.trim())).toBe(true) })
+  await wf(() => { expect(unsized).toHaveTextContent('BSD-3-Clause'); expect([...unsized.children].every((item) => item.textContent?.trim())).toBe(true) })
   await clickRole(m, userEvent, 'checkbox', 'SPAN-S')
   await clickBtn(m, userEvent, 'Done')
   await isEnabled(canvas, 'button', 'Save')
@@ -202,7 +197,7 @@ export const Calibrating = story(d.upscalingCalibrating, async ({ canvas, userEv
 })
 export const ForcedByEnvironment = adv(d.upscalingForced, async (a) => {
   await seeText(a, 'Set by MAKI_UPSCALE_ENGINE.')
-  await waitFor(() => {
+  await wf(() => {
     expect(a.getByLabelText(/^CPU engine/)).toBeDisabled()
     expect(a.getByLabelText(/^CPU engine/)).toHaveValue('OpenVINO')
   })
@@ -229,13 +224,13 @@ export const GpuRuntimeFailed = flipAdv(d.upscalingGpuRuntimeFailed, d.upscaling
 export const GpuWithoutPermission = adv(d.upscalingGpuNoAccess, async (a, _, u) => {
   await seeText(a, "Intel graphics card can't be used: Maki has no permission to open /dev/dri.")
   await u.click(a.getByLabelText(/^Runs on/))
-  await waitFor(() => expect(bodyOf().getByRole('option', { name: 'Intel graphics card' })).toHaveAttribute('data-combobox-disabled'))
+  await roleAttr(bodyOf(), 'option', 'Intel graphics card', 'data-combobox-disabled')
 })
 export const RuntimeOnDiskOnCpu = flipAdv(d.upscalingGpuOnCpu, d.upscalingGpuRemoved, 'delete', '/upscaling/gpu-runtime', async (a, _, u) => {
   await labelVal(a, /^Runs on/, 'CPU')
   await seeText(a, /^Intel's GPU runtime is installed \(409 MB\)\./)
   await clickBtn(a, u, 'Remove')
-  await waitFor(() => expect(a.queryByRole('button', { name: 'Remove' })).toBeNull())
+  await goneRole(a, 'button', 'Remove')
 })
 export const PickingTheGpuNamesTheDownload = adv({
   ...d.upscalingGpuOnCpu,
@@ -281,7 +276,7 @@ export const SetupArm = wizard(d.setupArm, 0, async (w) => {
 })
 export const SetupClosedLeavesItOff = wizard(d.setupNoGpu, 0, async (w, c, u) => {
   await clickBtn(w, u, 'Cancel')
-  await waitFor(() => expect(bodyOf().queryByRole('dialog', { name: 'Set up server upscaling' })).toBeNull())
+  await goneRole(bodyOf(), 'dialog', 'Set up server upscaling')
   await isChecked(c, 'switch', /Enable server upscaling/, false)
   await noText(c, 'Unsaved')
 })
@@ -325,16 +320,16 @@ export const SetupClosedWhileMeasuringThenReopened = wizard(d.setupCpuMeasured, 
   await seeText(w, 'Maki uses OpenVINO')
   const first = setupCalls.starts[0]
   await clickBtn(w, u, 'Close')
-  await waitFor(() => expect(setupCalls.cancels).toContain(first))
+  await wf(() => expect(setupCalls.cancels).toContain(first))
   const w2 = await openWizard(c, u)
   await seeText(w2, 'Where should pages be upscaled?')
   await next(w2, u)
-  await waitFor(() => expect(setupCalls.starts).toHaveLength(2))
+  await wf(() => expect(setupCalls.starts).toHaveLength(2))
   await expect(setupCalls.starts[1]).not.toBe(first)
 })
 export const SetupDeviceCardsAreARadioGroup = wizard(d.setupGpuNoAccess, 0, async (w) => {
   const group = await w.findByRole('radiogroup', { name: 'Where should pages be upscaled?' })
-  await waitFor(() => expect(within(group).getAllByRole('radio')).toHaveLength(1))
+  await wf(() => expect(within(group).getAllByRole('radio')).toHaveLength(1))
   await seeRole(w, 'region', /Intel GPU/)
   const check = w.getByRole('button', { name: 'Check again' })
   await expect(check.closest('[role="radio"], [aria-disabled="true"]')).toBeNull()

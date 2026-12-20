@@ -1,5 +1,4 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { noRole, seeText, withMaxWidth } from '../../../.storybook/storyHelpers'
+import { noRole, seeText, withMaxWidth, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { SettingsHelp } from './SettingsHelp'
 
 const meta = { component: SettingsHelp, tags: ['ai-generated'], parameters: { layout: 'padded' }, decorators: [withMaxWidth(520)] } satisfies Meta<typeof SettingsHelp>

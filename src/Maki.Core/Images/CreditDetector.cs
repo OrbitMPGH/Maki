@@ -20,7 +20,7 @@ public sealed record CreditPage(GreyPage Grey, byte[] Colour, byte[] White) {
 
 public static class CreditDetector {
     public const int Width = RecapDetector.Width;
-    private const byte RowCountCeiling = Width;
+    const byte RowCountCeiling = Width;
     public const int Version = 2;
     public const int StripVersion = 1;
     public const int EdgePages = 4;
@@ -28,24 +28,24 @@ public static class CreditDetector {
     public const int References = 3;
     public const int MinReferencePages = 4;
     public const int MinPages = 6;
-    private const float MatchTolerance = 12f;
-    private const float InfoSpread = 8f;
-    private const int MinRun = 6;
-    private const int Support = 2;
-    private const int MaxGap = 4;
-    private const int MaxRows = 160;
-    private const int EdgeSlack = 2;
-    private const int DuplicateSlack = 4;
-    private const double DuplicateShare = 0.9;
-    private const int EndSlack = 2;
-    private const double WholeShare = 0.9;
-    private const int MaxPagesPerEdge = 3;
-    private const double MinOffset = 0.03;
-    private const int ColourSpread = 40;
-    private const int WhiteFloor = 235;
-    private const double ColourShare = 0.02;
-    private const int MinChapterRows = 64;
-    private const double MaxWhiteShare = 0.5;
+    const float MatchTolerance = 12f;
+    const float InfoSpread = 8f;
+    const int MinRun = 6;
+    const int Support = 2;
+    const int MaxGap = 4;
+    const int MaxRows = 160;
+    const int EdgeSlack = 2;
+    const int DuplicateSlack = 4;
+    const double DuplicateShare = 0.9;
+    const int EndSlack = 2;
+    const double WholeShare = 0.9;
+    const int MaxPagesPerEdge = 3;
+    const double MinOffset = 0.03;
+    const int ColourSpread = 40;
+    const int WhiteFloor = 235;
+    const double ColourShare = 0.02;
+    const int MinChapterRows = 64;
+    const double MaxWhiteShare = 0.5;
     public sealed record Edges(Edge Head, Edge Tail) {
         public int Bytes => Head.Bytes + Tail.Bytes;
         public void Write(BinaryWriter writer) {
@@ -56,12 +56,12 @@ public static class CreditDetector {
     }
 
     public sealed class Edge {
-        private readonly byte[] _rows;
-        private readonly byte[] _colour;
-        private readonly byte[] _white;
-        private readonly int[] _kept;
-        private readonly int[] _full;
-        private Edge(byte[] rows, byte[] colour, byte[] white, int[] kept, int[] full) {
+        readonly byte[] _rows;
+        readonly byte[] _colour;
+        readonly byte[] _white;
+        readonly int[] _kept;
+        readonly int[] _full;
+        Edge(byte[] rows, byte[] colour, byte[] white, int[] kept, int[] full) {
             _rows = rows;
             _colour = colour;
             _white = white;
@@ -112,14 +112,14 @@ public static class CreditDetector {
             return ((double)colour / (count * Width), (double)white / (count * Width));
         }
         public static Edge Of(IReadOnlyList<CreditPage?> pages, bool tail) {
-            var kept = new List<int>();
-            var full = new List<int>();
-            var rows = new List<byte>();
-            var colour = new List<byte>();
-            var white = new List<byte>();
-            for (var p = 0; p < Math.Min(EdgePages, pages.Count) && colour.Count < EdgeRows; p++) {
+            List<int> kept = [];
+            List<int> full = [];
+            List<byte> rows = [];
+            List<byte> colour = [];
+            List<byte> white = [];
+            for (var p = 0; p < Min(EdgePages, pages.Count) && colour.Count < EdgeRows; p++) {
                 if (pages[p] is not { } page || page.Height <= 0) break;
-                var keep = Math.Min(page.Height, EdgeRows - colour.Count);
+                var keep = Min(page.Height, EdgeRows - colour.Count);
                 for (var r = 0; r < keep; r++) {
                     var source = tail ? page.Height - 1 - r : r;
                     rows.AddRange(page.Grey.Pixels.AsSpan(source * Width, Width));
@@ -150,7 +150,7 @@ public static class CreditDetector {
         }
     }
 
-    private static CreditPage ShrinkThumb(VipsImage thumb) {
+    static CreditPage ShrinkThumb(VipsImage thumb) {
         using var srgb = thumb.Colourspace(Enums.Interpretation.Srgb);
         using var flat = srgb.HasAlpha() ? srgb.Flatten(background: [255, 255, 255]) : srgb.Copy();
         using var exact = flat.Width == Width ? flat.Copy() : flat.Resize((double)Width / flat.Width, vscale: 1.0);
@@ -173,8 +173,8 @@ public static class CreditDetector {
                         if (r > WhiteFloor) rowWhite++;
                     } else {
                         hasChroma = true;
-                        var max = Math.Max(r, Math.Max(g, b));
-                        var min = Math.Min(r, Math.Min(g, b));
+                        var max = Max(r, Max(g, b));
+                        var min = Min(r, Min(g, b));
                         if (max - min > ColourSpread) rowColour++;
                         if (min > WhiteFloor) rowWhite++;
                     }
@@ -190,8 +190,8 @@ public static class CreditDetector {
                 for (var x = 0; x < Width; x++, at += bands) {
                     int max = pixels[at], min = pixels[at];
                     for (var c = 1; c < bands; c++) {
-                        max = Math.Max(max, pixels[at + c]);
-                        min = Math.Min(min, pixels[at + c]);
+                        max = Max(max, pixels[at + c]);
+                        min = Min(min, pixels[at + c]);
                     }
                     if (max - min > ColourSpread) rowColour++;
                     if (min > WhiteFloor) rowWhite++;
@@ -202,8 +202,7 @@ public static class CreditDetector {
         }
         byte[] grey;
         if (hasChroma) {
-            // Keep colour-to-grey conversion bit-identical to libvips Colourspace(Bw) so stored StripVersion 1
-            // strips, bank entries and notice fingerprints match across installs and versions.
+
             using var fromMem = VipsImage.NewFromMemory(pixels, Width, height, bands, Enums.BandFormat.Uchar);
             using var tagged = fromMem.Copy(interpretation: Enums.Interpretation.Srgb);
             using var bw = tagged.Colourspace(Enums.Interpretation.Bw);
@@ -211,7 +210,7 @@ public static class CreditDetector {
             using var greyImg = band.Format == Enums.BandFormat.Uchar ? band.Copy() : band.Cast(Enums.BandFormat.Uchar);
             grey = greyImg.WriteToMemory<byte>();
         } else {
-            // Every pixel is neutral, so its grey level is any one channel.
+
             grey = new byte[height * Width];
             for (int i = 0, at = 0; i < grey.Length; i++, at += bands) grey[i] = pixels[at];
         }
@@ -223,7 +222,7 @@ public static class CreditDetector {
         return Settle(candidates, Leading(candidates.Head), Leading(candidates.Tail));
     }
 
-    private static int Leading(IReadOnlyList<CreditCandidate> edge) {
+    static int Leading(IReadOnlyList<CreditCandidate> edge) {
         var count = 0;
         while (count < edge.Count && edge[count].Colour) count++;
         return count;
@@ -234,19 +233,19 @@ public static class CreditDetector {
         var head = Covered(chapter.Head, references.Select(r => r.Head));
         var tail = Covered(chapter.Tail, references.Select(r => r.Tail));
         var grey = IsGrey((chapter.Head, head), (chapter.Tail, tail));
-        var limit = Math.Min(MaxPagesPerEdge, pageCount / 3);
+        var limit = Min(MaxPagesPerEdge, pageCount / 3);
         return new CreditCandidates(pageCount, EdgeCandidates(chapter.Head, head, grey, limit), EdgeCandidates(chapter.Tail, tail, grey, limit));
     }
 
     public static IReadOnlyList<CreditCandidate> BankCandidates(int pageCount, Edges chapter, Edge entry, bool tail) {
         var pair = tail ? new Edges(Edge.Of([], tail: false), entry) : new Edges(entry, Edge.Of([], tail: true));
         var found = Candidates(pageCount, chapter, [pair, pair]);
-        // Tail partials come from repetition only: the bank route was not measured for them.
+
         return tail ? [.. found.Tail.Where(c => c.Share >= 1)] : found.Head;
     }
 
     public const int SignatureRows = 12;
-    private const double SignatureSpread = 12;
+    const double SignatureSpread = 12;
     public static BankSignature? SignatureOf(Edge edge) {
         var rows = edge.Rows;
         for (var r = 0; r + SignatureRows <= edge.RowCount; r++)
@@ -256,14 +255,14 @@ public static class CreditDetector {
     }
 
     public static bool Alike(BankSignature a, BankSignature b) {
-        if (Math.Abs(a.First - b.First) > 6) return false;
+        if (Abs(a.First - b.First) > 6) return false;
         for (var shift = -2; shift <= 2; shift++) {
             var bad = 0;
             for (var i = 0; i < SignatureRows && bad <= 3; i++) {
                 var j = i + shift;
                 if (j < 0 || j >= SignatureRows) continue;
                 var d = 0;
-                for (var x = 0; x < Width; x++) d += Math.Abs(a.Rows[i * Width + x] - b.Rows[j * Width + x]);
+                for (var x = 0; x < Width; x++) d += Abs(a.Rows[i * Width + x] - b.Rows[j * Width + x]);
                 if (d > 24 * Width) bad++;
             }
             if (bad <= 3) return true;
@@ -271,14 +270,14 @@ public static class CreditDetector {
         return false;
     }
 
-    private static double Spread(ReadOnlySpan<byte> row) {
+    static double Spread(ReadOnlySpan<byte> row) {
         double sum = 0, squares = 0;
         foreach (var v in row) {
             sum += v;
             squares += v * (double)v;
         }
         var mean = sum / row.Length;
-        return Math.Sqrt(Math.Max(0, squares / row.Length - mean * mean));
+        return Sqrt(Max(0, squares / row.Length - mean * mean));
     }
 
     public static CreditPages Settle(CreditCandidates candidates, int headAccepted, int tailAccepted) {
@@ -293,53 +292,53 @@ public static class CreditDetector {
             headPages = allowed;
             headShare = 0;
         }
-        var cappedTail = Math.Max(0, Math.Min(Math.Min(tailPages, MaxPagesPerEdge), allowed - headPages));
+        var cappedTail = Max(0, Min(Min(tailPages, MaxPagesPerEdge), allowed - headPages));
         if (cappedTail != tailPages) {
             tailPages = cappedTail;
             tailShare = 0;
         }
         if (headShare < MinOffset) headShare = 0;
         if (tailShare < MinOffset) tailShare = 0;
-        return new CreditPages(headPages, Math.Round(headShare, 4), tailPages, Math.Round(tailShare, 4));
+        return new CreditPages(headPages, Round(headShare, 4), tailPages, Round(tailShare, 4));
     }
 
-    private static (int Pages, double Share) Accepted(IReadOnlyList<CreditCandidate> edge, int accepted) {
+    static (int Pages, double Share) Accepted(IReadOnlyList<CreditCandidate> edge, int accepted) {
         var pages = 0;
         var share = 0.0;
-        for (var c = 0; c < Math.Min(accepted, edge.Count); c++)
+        for (var c = 0; c < Min(accepted, edge.Count); c++)
             if (edge[c].Share >= 1) pages++;
             else share = edge[c].Share;
         return (pages, share);
     }
 
-    private static int Covered(Edge edge, IEnumerable<Edge> references) =>
+    static int Covered(Edge edge, IEnumerable<Edge> references) =>
         Region(Strip.Of(edge, 0, 0), references.Select(Placements)) * 2;
-    private static List<Strip> Placements(Edge reference) =>
+    static List<Strip> Placements(Edge reference) =>
         [.. Enumerable.Range(0, Down).SelectMany(down => Across.Select(across => Strip.Of(reference, down, across)))];
-    private const int Down = 4;
-    private static readonly float[] Across = [0, -0.25f, 0.25f, -0.5f, 0.5f];
-    private static bool IsGrey(params (Edge Edge, int Covered)[] edges) {
+    const int Down = 4;
+    static readonly float[] Across = [0, -0.25f, 0.25f, -0.5f, 0.5f];
+    static bool IsGrey(params (Edge Edge, int Covered)[] edges) {
         double? lowest = null;
         foreach (var (edge, covered) in edges) {
             var left = edge.RowCount - covered;
             if (left < MinChapterRows) continue;
             var share = edge.Shares(covered, left).Colour;
-            lowest = lowest is { } low ? Math.Min(low, share) : share;
+            lowest = lowest is { } low ? Min(low, share) : share;
         }
         return lowest < ColourShare;
     }
 
-    private static bool Scanlator(Edge edge, int from, int count, bool grey) {
+    static bool Scanlator(Edge edge, int from, int count, bool grey) {
         var (colour, white) = edge.Shares(from, count);
         return colour > ColourShare && (grey || white < MaxWhiteShare);
     }
 
-    private static List<CreditCandidate> EdgeCandidates(Edge edge, int covered, bool grey, int limit) {
-        var found = new List<CreditCandidate>();
+    static List<CreditCandidate> EdgeCandidates(Edge edge, int covered, bool grey, int limit) {
+        List<CreditCandidate> found = [];
         if (covered == 0) return found;
         var start = 0;
         for (var p = 0; p < edge.Pages; p++) {
-            var count = Math.Clamp(covered - start, 0, edge.Kept(p));
+            var count = Clamp(covered - start, 0, edge.Kept(p));
             if (count == 0) return found;
             var whole = edge.Kept(p) == edge.Full(p) && count >= WholeShare * edge.Full(p);
             if (!whole) {
@@ -348,7 +347,7 @@ public static class CreditDetector {
                 return found;
             }
             if (found.Count == limit) {
-                // A further whole page would be capped away, and so would the banner behind it.
+
                 return found;
             }
             found.Add(new CreditCandidate(p, 1, Scanlator(edge, start, edge.Kept(p), grey)));
@@ -357,9 +356,9 @@ public static class CreditDetector {
         return found;
     }
 
-    private static int Region(Strip a, IEnumerable<List<Strip>> references) {
+    static int Region(Strip a, IEnumerable<List<Strip>> references) {
         var support = new int[a.Count];
-        var repeats = new List<bool[]>();
+        List<bool[]> repeats = [];
         foreach (var placements in references) {
             var covered = new bool[a.Count];
             var duplicate = false;
@@ -381,10 +380,10 @@ public static class CreditDetector {
         return end == 0 || end >= a.Count - EndSlack ? 0 : end;
     }
 
-    private static int Reach(Strip a, int from, Func<int, bool> repeated) {
+    static int Reach(Strip a, int from, Func<int, bool> repeated) {
         var end = from;
         var gap = 0;
-        for (var i = from; i < Math.Min(a.Count, MaxRows); i++) {
+        for (var i = from; i < Min(a.Count, MaxRows); i++) {
             if (!a.Informative(i)) continue;
             if (repeated(i)) {
                 end = i + 1;
@@ -394,14 +393,14 @@ public static class CreditDetector {
         return end;
     }
 
-    private static (bool[] Cover, bool Duplicate) Runs(Strip a, Strip b) {
+    static (bool[] Cover, bool Duplicate) Runs(Strip a, Strip b) {
         var cover = new bool[a.Count];
         if (a.Count == 0 || b.Count == 0) return (cover, false);
         var fromEdge = 0;
         for (var offset = -(a.Count - 1); offset < b.Count; offset++) {
             var start = -1;
             var score = 0;
-            for (int i = Math.Max(0, -offset), j = i + offset; i <= a.Count && j <= b.Count; i++, j++) {
+            for (int i = Max(0, -offset), j = i + offset; i <= a.Count && j <= b.Count; i++, j++) {
                 var matched = false;
                 var counts = false;
                 if (i < a.Count && j < b.Count && a.Informative(i) == b.Informative(j) && a.Close(i, b, j)) {
@@ -418,7 +417,7 @@ public static class CreditDetector {
                 }
                 if (start >= 0 && score >= MinRun) {
                     Array.Fill(cover, true, start, i - start);
-                    if (start <= EdgeSlack && Math.Abs(offset) <= EdgeSlack) fromEdge = Math.Max(fromEdge, i - start);
+                    if (start <= EdgeSlack && Abs(offset) <= EdgeSlack) fromEdge = Max(fromEdge, i - start);
                 }
                 start = -1;
             }
@@ -430,12 +429,12 @@ public static class CreditDetector {
                 informative++;
                 covered += cover[i] ? 1 : 0;
             }
-        var duplicate = fromEdge >= Math.Min(a.Count, b.Count) - DuplicateSlack
+        var duplicate = fromEdge >= Min(a.Count, b.Count) - DuplicateSlack
             || (informative >= MinRun && covered >= DuplicateShare * informative);
         return (cover, duplicate);
     }
 
-    private const int BlockWidth = Width / Blocks;
+    const int BlockWidth = Width / Blocks;
     internal const int Blocks = 8;
     internal static bool Close(
         ReadOnlySpan<float> a, float sumA, ReadOnlySpan<float> blocksA,
@@ -466,12 +465,12 @@ public static class CreditDetector {
         return total;
     }
 
-    private sealed class Strip {
-        private readonly float[] _rows;
-        private readonly bool[] _informative;
-        private readonly float[] _sums;
-        private readonly float[] _blocks;
-        private Strip(float[] rows, bool[] informative) {
+    class Strip {
+        readonly float[] _rows;
+        readonly bool[] _informative;
+        readonly float[] _sums;
+        readonly float[] _blocks;
+        Strip(float[] rows, bool[] informative) {
             _rows = rows;
             _informative = informative;
             _sums = new float[informative.Length];
@@ -487,7 +486,7 @@ public static class CreditDetector {
         public static Strip Of(Edge edge, int down, float across) {
             var full = edge.Rows;
             var (skip, half) = (down / 2, down % 2 == 1);
-            var count = Math.Max(0, full.Length / Width - skip - (half ? 1 : 0)) / 2;
+            var count = Max(0, full.Length / Width - skip - (half ? 1 : 0)) / 2;
             var rows = new float[count * Width];
             var informative = new bool[count];
             var paired = new float[Width];
@@ -501,7 +500,7 @@ public static class CreditDetector {
                 var sum = 0f;
                 var squares = 0f;
                 for (var x = 0; x < Width; x++) {
-                    var value = paired[x] * keep + paired[Math.Clamp(x + step, 0, Width - 1)] * (1 - keep);
+                    var value = paired[x] * keep + paired[Clamp(x + step, 0, Width - 1)] * (1 - keep);
                     rows[i * Width + x] = value;
                     sum += value;
                     squares += value * value;

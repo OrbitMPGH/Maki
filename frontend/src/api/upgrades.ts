@@ -2,8 +2,8 @@ import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-quer
 import { i18n } from '@lingui/core'
 import { msg, plural, t as now } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
-import { api, apiDelete, apiPost, apiPut, ApiError, qs } from './client'
-import { invalidateAll, useApiMutation, useApiQuery } from './queryHelpers'
+import { api, apiPost, apiPut, ApiError, qs } from './client'
+import { invalidateAll, useApiMutation, useApiQuery, delHook, mHook, postHook, qEn, qHook } from './queryHelpers'
 import { useSaveSettingsRecord } from './settingsRecord'
 import type { ChapterFileQualityDto } from './types'
 import type { SourceOrderMode } from './hooks'
@@ -241,19 +241,17 @@ export const useMeasureSources = (seriesId: number) =>
 export const useSetSourceOrderMode = (seriesId: number) =>
   useApiMutation((mode: SourceOrderMode | null) => apiPut('/sourcemapping/ordermode', { seriesId, mode }), { invalidate: [['source-order', seriesId]] })
 export const UPGRADE_PROFILES_KEY = ['upgrade-profiles']
-export const useUpgradeProfiles = (enabled = true) => useApiQuery<UpgradeProfileDto[]>(UPGRADE_PROFILES_KEY, '/upgrade-profiles', { staleTime: 5 * 60 * 1000, enabled })
+export const useUpgradeProfiles = qEn<UpgradeProfileDto[]>(UPGRADE_PROFILES_KEY, '/upgrade-profiles', { staleTime: 5 * 60 * 1000 })
 const PROFILE_KEYS = [['upgrade-profiles'], ['upgrades'], ['series'], ['chapters'], ['series-files'], ['source-order']] as const
 const FORMAT_KEYS = [['quality-formats'], ['upgrade-profiles'], ['upgrades'], ['series-files']] as const
 const UPGRADE_KEYS = [['upgrades'], ['chapters'], ['series-files'], ['queue'], ['queue-summary'], ['queue-history']] as const
-export const useCreateUpgradeProfile = () => useApiMutation((input: UpgradeProfileInput) => apiPost<UpgradeProfileDto>('/upgrade-profiles', input), { invalidate: PROFILE_KEYS })
-export const useUpdateUpgradeProfile = () =>
-  useApiMutation(({ id, ...input }: UpgradeProfileInput & { id: number }) => apiPut<UpgradeProfileDto>(`/upgrade-profiles/${id}`, input), { invalidate: PROFILE_KEYS })
-export const useDeleteUpgradeProfile = () => useApiMutation((id: number) => apiDelete(`/upgrade-profiles/${id}`), { invalidate: PROFILE_KEYS })
-export const useQualityFormats = () => useApiQuery<QualityFormatDto[]>(['quality-formats'], '/quality-formats')
-export const useCreateQualityFormat = () => useApiMutation((input: QualityFormatInput) => apiPost<QualityFormatDto>('/quality-formats', input), { invalidate: FORMAT_KEYS })
-export const useUpdateQualityFormat = () =>
-  useApiMutation(({ id, ...input }: QualityFormatInput & { id: number }) => apiPut<QualityFormatDto>(`/quality-formats/${id}`, input), { invalidate: FORMAT_KEYS })
-export const useDeleteQualityFormat = () => useApiMutation((id: number) => apiDelete(`/quality-formats/${id}`), { invalidate: FORMAT_KEYS })
+export const useCreateUpgradeProfile = postHook<UpgradeProfileDto, UpgradeProfileInput>('/upgrade-profiles', { invalidate: PROFILE_KEYS })
+export const useUpdateUpgradeProfile = mHook(({ id, ...input }: UpgradeProfileInput & { id: number }) => apiPut<UpgradeProfileDto>(`/upgrade-profiles/${id}`, input), { invalidate: PROFILE_KEYS })
+export const useDeleteUpgradeProfile = delHook<void, number>((id) => `/upgrade-profiles/${id}`, { invalidate: PROFILE_KEYS })
+export const useQualityFormats = qHook<QualityFormatDto[]>('quality-formats', '/quality-formats')
+export const useCreateQualityFormat = postHook<QualityFormatDto, QualityFormatInput>('/quality-formats', { invalidate: FORMAT_KEYS })
+export const useUpdateQualityFormat = mHook(({ id, ...input }: QualityFormatInput & { id: number }) => apiPut<QualityFormatDto>(`/quality-formats/${id}`, input), { invalidate: FORMAT_KEYS })
+export const useDeleteQualityFormat = delHook<void, number>((id) => `/quality-formats/${id}`, { invalidate: FORMAT_KEYS })
 export const useCutoffUnmet = (page: number, pageSize = 50, seriesId?: number, enabled = true) =>
   useQuery({
     queryKey: ['upgrades', 'cutoff-unmet', { page, pageSize, seriesId }],
@@ -272,10 +270,8 @@ export const useUpgradeHistory = (page: number, pageSize = 25, seriesId?: number
     queryKey: ['upgrades', 'history', { page, pageSize, seriesId }],
     queryFn: ({ signal }) => api<UpgradeHistoryPageDto>(`/upgrades/history${qs({ page, pageSize, seriesId })}`, { signal }), placeholderData: keepPreviousData, enabled,
   })
-export const useRevertUpgrade = () =>
-  useApiMutation((historyId: number) => apiPost<UpgradeHistoryRowDto>(`/upgrades/history/${historyId}/revert`), { invalidate: UPGRADE_KEYS, meta: { silent: true } })
-export const useRevertUpgradeGroup = () =>
-  useApiMutation((groupId: string) => apiPost<unknown>(`/upgrades/history/group/${groupId}/revert`), { invalidate: UPGRADE_KEYS, meta: { silent: true } })
+export const useRevertUpgrade = postHook<UpgradeHistoryRowDto, number>((historyId) => `/upgrades/history/${historyId}/revert`, { invalidate: UPGRADE_KEYS, meta: { silent: true } })
+export const useRevertUpgradeGroup = postHook<unknown, string>((groupId) => `/upgrades/history/group/${groupId}/revert`, { invalidate: UPGRADE_KEYS, meta: { silent: true } })
 export const useTorrentProposals = (seriesId?: number, enabled = true) =>
   useApiQuery<TorrentProposalDto[]>(['upgrades', 'proposals', seriesId], `/upgrades/proposals${qs({ status: 'pending', seriesId })}`, { enabled })
 export const proposalSettledElsewhere = (error: unknown): boolean => error instanceof ApiError && (error.status === 409 || error.status === 404)
@@ -290,22 +286,18 @@ function useProposalMutation(action: 'grab' | 'dismiss') {
 }
 export const useGrabProposal = () => useProposalMutation('grab')
 export const useDismissProposal = () => useProposalMutation('dismiss')
-export const useVolumeSearch = () =>
-  useApiMutation(
+export const useVolumeSearch = mHook(
     (seriesId?: number) => apiPost<SeriesVolumeSearchResultDto | { started: true }>('/upgrades/volume-search', { seriesId: seriesId ?? null }),
-    { invalidate: [['upgrades'], ['queue'], ['queue-summary'], ['series']], meta: { silent: true } },
+    { invalidate: ['upgrades', 'queue', 'queue-summary', 'series'], meta: { silent: true } },
   )
 export const isVolumeSearchStarted = (result: SeriesVolumeSearchResultDto | { started: true }): result is { started: true } => 'started' in result
-export const useSetFileTrusted = () =>
-  useApiMutation(
+export const useSetFileTrusted = mHook(
     ({ fileId, trusted }: { fileId: number; trusted: boolean }) => apiPost<{ trusted: boolean }>(`/chapter-files/${fileId}/trusted`, { trusted }),
     { invalidate: UPGRADE_KEYS, meta: { silent: false } },
   )
-export const useRunUpgradeScan = () =>
-  useApiMutation((seriesId?: number) => apiPost<{ started: true }>('/upgrades/scan', { seriesId: seriesId ?? null }), {
-    invalidate: [['upgrades'], ['queue'], ['queue-summary'], ['queue-history'], ['series'], ['chapters'], ['upgrade-scan-status']], meta: { silent: true },
+export const useRunUpgradeScan = mHook((seriesId?: number) => apiPost<{ started: true }>('/upgrades/scan', { seriesId: seriesId ?? null }), {
+    invalidate: ['upgrades', 'queue', 'queue-summary', 'queue-history', 'series', 'chapters', 'upgrade-scan-status'], meta: { silent: true },
   })
-export const useUpgradeChapterNow = () =>
-  useApiMutation((chapterId: number) => apiPost<UpgradeScanResultDto>('/upgrades/scan', { chapterId }), {
-    invalidate: [['upgrades'], ['queue'], ['queue-summary'], ['queue-history'], ['chapters'], ['series']], meta: { silent: true },
+export const useUpgradeChapterNow = mHook((chapterId: number) => apiPost<UpgradeScanResultDto>('/upgrades/scan', { chapterId }), {
+    invalidate: ['upgrades', 'queue', 'queue-summary', 'queue-history', 'chapters', 'series'], meta: { silent: true },
   })

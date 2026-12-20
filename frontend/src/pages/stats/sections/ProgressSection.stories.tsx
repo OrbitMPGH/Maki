@@ -1,10 +1,8 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor } from 'storybook/test'
-import { getFail, getHang, getRoutes } from '../../../../.storybook/mocks/api'
+import { getFail, getHang, getRoutes } from '@sb/mocks/api'
 import {
   leaderboard, progressSummaryHandler, progressSummaryNewcomer, progressSummaryOff, progressSummaryRich, sectionProps,
-} from '../../../../.storybook/mocks/insights'
-import { noRole, noText, seeText, textPlay } from '../../../../.storybook/storyHelpers'
+} from '@sb/mocks/insights'
+import { mswStory, expect, noRole, noText, qCount, qHas, seeText, textPlay, wf, type Meta, type StoryObj } from '@sb/storyHelpers'
 import ProgressSection from './ProgressSection'
 
 const meta = {
@@ -29,19 +27,19 @@ export const ViewingAnotherReader: Story = {
     await seeText(canvas, 'Level 12')
     await noText(canvas, 'Leaderboard')
     const grid = (await canvas.findByText('Goals')).closest('.mantine-SimpleGrid-root')!
-    await waitFor(() => expect(getComputedStyle(grid).gridTemplateColumns.split(' ')).toHaveLength(2))
+    await wf(() => expect(getComputedStyle(grid).gridTemplateColumns.split(' ')).toHaveLength(2))
   },
 }
 export const AnotherReaderWithoutGoals: Story = {
   args: { userId: 2 }, parameters: { msw: [progressSummaryHandler(progressSummaryNewcomer)] },
   play: async ({ canvas }) => { await seeText(canvas, 'No goals set yet.'); await noRole(canvas, 'link', 'Set a goal') },
 }
-export const SwitchedOff: Story = { parameters: { msw: [progressSummaryHandler(progressSummaryOff)] }, play: textPlay(/Progress tracking is switched off/) }
+export const SwitchedOff = mswStory([progressSummaryHandler(progressSummaryOff)], textPlay(/Progress tracking is switched off/))
 export const Loading: Story = {
   parameters: { msw: [getHang('/progress/summary')] },
   play: async ({ canvasElement }) => {
-    await waitFor(() => expect(canvasElement.querySelector('.stats-insight')).not.toBeNull())
-    await waitFor(() => expect(canvasElement.querySelectorAll('.panel')).toHaveLength(4))
+    await qHas(canvasElement, '.stats-insight')
+    await qCount(canvasElement, '.panel', 4)
   },
 }
-export const LoadFailed: Story = { parameters: { msw: [getFail('/progress/summary', 500)] }, play: textPlay(/Could not load your progress/) }
+export const LoadFailed = mswStory([getFail('/progress/summary', 500)], textPlay(/Could not load your progress/))

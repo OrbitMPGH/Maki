@@ -14,17 +14,15 @@ public class UpgradeRevertService(MakiDbContext db, ReaderArchiveCache archives,
         return await RevertLockedAsync(historyId, userId, ct);
     }
 
-    private async Task<(UpgradeHistory? Row, UpgradeRevertError Error)> RevertLockedAsync(int historyId, int? userId, CancellationToken ct) {
+    async Task<(UpgradeHistory? Row, UpgradeRevertError Error)> RevertLockedAsync(int historyId, int? userId, CancellationToken ct) {
         var history = await db.UpgradeHistory.FirstOrDefaultAsync(h => h.Id == historyId, ct);
         if (history is null) return (null, UpgradeRevertError.NotFound);
         if (history.RevertedAtUtc is not null) return (history, UpgradeRevertError.AlreadyReverted);
-        // An older upgrade's trash holds a copy from before the newer one, so putting it back would
-        // skip over the newer upgrade's own before-state. Only the newest standing upgrade unwinds.
+
         if (await db.UpgradeHistory.AnyAsync(h => h.ChapterFileId == history.ChapterFileId && h.Id > history.Id && h.RevertedAtUtc == null, ct))
             return (history, UpgradeRevertError.NotLatest);
         var file = await db.ChapterFiles.FirstOrDefaultAsync(f => f.Id == history.ChapterFileId, ct);
-        // A re-download at the same path keeps the row and only moves DateAdded. Reverting then would
-        // trash that later copy for the one the upgrade replaced.
+
         if (file is not null && file.DateAdded > history.CreatedAtUtc) return (history, UpgradeRevertError.FileChanged);
         if (await DownloadInFlightAsync([history.ChapterId], ct)) return (history, UpgradeRevertError.DownloadInFlight);
         var rootPath = await db.Series.Where(s => s.Id == history.SeriesId).Select(s => s.RootFolder!.Path).FirstOrDefaultAsync(ct);
@@ -47,7 +45,7 @@ public class UpgradeRevertService(MakiDbContext db, ReaderArchiveCache archives,
                 return (history, UpgradeRevertError.MoveFailed);
             logger.LogDebug("Moved {Current} aside to {Aside}", currentPath, asidePath);
         }
-        // Disk has started changing: nothing below may be cancelled, or the rows stop describing it.
+
         try { File.Move(trashPath, currentPath); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
             logger.LogWarning(ex, "Could not restore {Trash} to {Path}", trashPath, currentPath);
             if (hadCurrent)
@@ -58,7 +56,7 @@ public class UpgradeRevertService(MakiDbContext db, ReaderArchiveCache archives,
         }
         archives.Invalidate(file.Id);
         var before = QualitySnapshot.Parse(history.BeforeJson) ?? new QualitySnapshot();
-        var now = DateTime.UtcNow;
+        var now = UtcNow;
         file.Tier = before.ParsedTier();
         file.Group = before.Group;
         file.PageCount = before.PageCount;
@@ -72,9 +70,9 @@ public class UpgradeRevertService(MakiDbContext db, ReaderArchiveCache archives,
         file.SourceChapterId = before.SourceChapterId;
         file.ReleaseName = before.ReleaseName;
         file.ReleaseHash = before.ReleaseHash;
-        // Never measured stays unmeasured, so the backfill picks it up.
+
         file.MeasuredAtUtc = before.PageCount is null && before.MedianWidth is null ? null : now;
-        // The swap back starts the quiet period too, or the next scan replaces what the user restored.
+
         file.ReplacedAtUtc = now;
         history.RevertedAtUtc = now;
         history.TrashPath = hadCurrent ? asideRelative : null;
@@ -95,10 +93,10 @@ public class UpgradeRevertService(MakiDbContext db, ReaderArchiveCache archives,
         return await RevertGroupLockedAsync(groupId, userId, ct);
     }
 
-    private Task<bool> DownloadInFlightAsync(List<int> chapterIds, CancellationToken ct) =>
+    Task<bool> DownloadInFlightAsync(List<int> chapterIds, CancellationToken ct) =>
         SeriesLocks.InFlight(db.DownloadQueue.IgnoreQueryFilters())
             .AnyAsync(q => q.ChapterId != null && chapterIds.Contains(q.ChapterId.Value), ct);
-    private async Task<(IReadOnlyList<UpgradeHistory> Rows, UpgradeRevertError Error)> RevertGroupLockedAsync(Guid groupId, int? userId, CancellationToken ct) {
+    async Task<(IReadOnlyList<UpgradeHistory> Rows, UpgradeRevertError Error)> RevertGroupLockedAsync(Guid groupId, int? userId, CancellationToken ct) {
         var rows = await db.UpgradeHistory.Where(h => h.GroupId == groupId).OrderBy(h => h.Id).ToListAsync(ct);
         if (rows.Count == 0) return (rows, UpgradeRevertError.NotFound);
         if (rows.Any(r => r.RevertedAtUtc is not null)) return (rows, UpgradeRevertError.AlreadyReverted);
@@ -124,7 +122,7 @@ public class UpgradeRevertService(MakiDbContext db, ReaderArchiveCache archives,
             .Where(c => c.SeriesId == seriesId && c.ChapterFileId != null && volumeIds.Contains(c.ChapterFileId.Value))
             .Select(c => c.Id).ToListAsync(ct);
         if (await DownloadInFlightAsync([.. touched.Union(chapterIds)], ct)) return (rows, UpgradeRevertError.DownloadInFlight);
-        // Disk starts changing here: nothing below may be cancelled, or the rows stop describing it.
+
         UpgradeTrash.EnsureFolder(rootPath!, seriesId);
         var asides = new Dictionary<int, (string Relative, string Path, long Bytes)>();
         var restored = new List<(string From, string To)>();
@@ -153,13 +151,13 @@ public class UpgradeRevertService(MakiDbContext db, ReaderArchiveCache archives,
                 RollBack();
                 return (rows, UpgradeRevertError.MoveFailed);
             }
-        var now = DateTime.UtcNow;
+        var now = UtcNow;
         var created = new List<(VolumeReplacementDetail Detail, ChapterFile File)>();
         foreach (var plan in plans) {
             var before = QualitySnapshot.Parse(plan.Row.BeforeJson) ?? new QualitySnapshot();
             var file = new ChapterFile {
                 SeriesId = seriesId, RelativePath = plan.Detail.RelativePath, Size = new FileInfo(plan.Target).Length,
-                SourceName = before.SourceName ?? string.Empty, SourceChapterId = before.SourceChapterId,
+                SourceName = before.SourceName ?? "", SourceChapterId = before.SourceChapterId,
                 DateAdded = plan.Detail.DateAdded, ReleaseName = before.ReleaseName, ReleaseHash = before.ReleaseHash,
                 Tier = before.ParsedTier(), Group = before.Group, PageCount = before.PageCount, MedianWidth = before.MedianWidth,
                 MedianHeight = before.MedianHeight, UpscaleFactor = before.UpscaleFactor,
@@ -174,8 +172,7 @@ public class UpgradeRevertService(MakiDbContext db, ReaderArchiveCache archives,
             foreach (var chapterId in detail.ChapterIds) chapters[chapterId].ChapterFileId = file.Id;
             archives.Invalidate(file.Id);
         }
-        // Chapters the volume took from a file this import did not supersede go back to that file when
-        // it still exists; ones that had no file before have none again once the volume is set aside.
+
         var previous = plans.SelectMany(p => p.Detail.TakenChapters).GroupBy(t => t.ChapterId)
             .ToDictionary(g => g.Key, g => g.First().PreviousFileId);
         var previousIds = previous.Values.OfType<int>().Where(id => !volumeIds.Contains(id)).Distinct().ToList();
@@ -200,13 +197,12 @@ public class UpgradeRevertService(MakiDbContext db, ReaderArchiveCache archives,
             plan.Row.TrashPath = aside.Relative;
             plan.Row.TrashBytes = aside.Relative is null ? 0 : aside.Bytes;
         }
-        // Undone by the user, so the weekly volume search must not grab the same release again.
+
         var queueIds = rows.Select(r => r.QueueItemId).OfType<int>().Distinct().ToList();
         var releaseInfo = await db.DownloadQueue.IgnoreQueryFilters().Where(q => queueIds.Contains(q.Id) && q.ReleaseInfoJson != null).Select(q => q.ReleaseInfoJson)
             .FirstOrDefaultAsync(CancellationToken.None);
         await TorrentUpgradeService.DeclineAsync(db, seriesId, releaseInfo, userId, now, CancellationToken.None);
-        // The restored files keep their original DateAdded, which the health worker's baseline may
-        // already be past, so they are queued here instead of waiting to be found.
+
         if (!await db.HealthScans.AnyAsync(s => s.SeriesId == seriesId && (s.Status == "pending" || s.Status == "running"), CancellationToken.None))
             db.HealthScans.Add(new() { SeriesId = seriesId, Verify = true });
         await db.SaveChangesAsync(CancellationToken.None);

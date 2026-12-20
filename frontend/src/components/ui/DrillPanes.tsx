@@ -1,6 +1,6 @@
-import { useReduceMotion } from '../../lib/a11yPrefs'
+import { useReduceMotion } from '@/lib/a11yPrefs'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { DUR, EASE_CSS, pacedMs } from '../../lib/motion'
+import { DUR, EASE_CSS, pacedMs } from '@/lib/motion'
 
 const SHIFT = 24
 interface PaneEntry { id: number; page: string; dir: number; node: ReactNode; exiting: boolean; animateIn: boolean }

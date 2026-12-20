@@ -17,13 +17,13 @@ for (var i = 0; i < args.Length; i++) {
         case "--dump": dumpPath = Path.GetFullPath(args[++i]); break;
         case "--graph": graphPath = Path.GetFullPath(args[++i]); graphPathGiven = true; break;
         case "--out-db": exportPath = Path.GetFullPath(args[++i]); break;
-        case "--top": top = int.Parse(args[++i], CultureInfo.InvariantCulture); break;
-        case "--rpm": rpm = int.Parse(args[++i], CultureInfo.InvariantCulture); break;
-        case "--batch": batchSize = int.Parse(args[++i], CultureInfo.InvariantCulture); break;
-        case "--pages": pages = int.Parse(args[++i], CultureInfo.InvariantCulture); break;
-        case "--min-votes": minVotes = int.Parse(args[++i], CultureInfo.InvariantCulture); break;
+        case "--top": top = int.Parse(args[++i]); break;
+        case "--rpm": rpm = int.Parse(args[++i]); break;
+        case "--batch": batchSize = int.Parse(args[++i]); break;
+        case "--pages": pages = int.Parse(args[++i]); break;
+        case "--min-votes": minVotes = int.Parse(args[++i]); break;
         case "--retry-errors": retryErrors = true; break;
-        case "--max-requests": maxRequests = int.Parse(args[++i], CultureInfo.InvariantCulture); break;
+        case "--max-requests": maxRequests = int.Parse(args[++i]); break;
         default: Console.WriteLine($"error: unknown argument '{args[i]}'"); return 2;
     }
 }

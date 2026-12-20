@@ -1,6 +1,6 @@
 import { http, HttpResponse, type HttpHandler } from 'msw'
-import type { CustomRail, CustomRailSpec } from '../../src/api/customRails'
-import type { HomeReadingResponse } from '../../src/api/hooks'
+import type { CustomRail, CustomRailSpec } from '@/api/customRails'
+import type { HomeReadingResponse } from '@/api/hooks'
 import { api, getJson, getRoutes, okRoutes, postJson, putJson } from './api'
 import { heatmapDays } from './insights/stats'
 import {

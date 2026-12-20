@@ -1,8 +1,8 @@
 import { useState, type ReactNode } from 'react'
 import { Anchor, Button, Group, Modal, Stack } from '@mantine/core'
-import { IconExternalLink, IconMessage2 } from '../../lib/icons'
+import { IconExternalLink, IconMessage2 } from '@/lib/icons'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { useSeriesReviews, type ReviewIds } from '../../api/hooks'
+import { useSeriesReviews, type ReviewIds } from '@/api/hooks'
 import { ReviewList } from '../discover/DiscoverReviews'
 import { ModalHeading } from '../ui/ModalShell'
 import { EmptyState } from '../ui/EmptyState'
@@ -16,12 +16,12 @@ export function SeriesReviews({ ids }: { ids: ReviewIds }) {
   const empty = data && data.reviews.length === 0 && data.quickTakes.length === 0 && data.unavailable.length === 0
   return (
     <>
-      <Button size="xs" h={28} variant="light" leftSection={<IconMessage2 size={16} />} onClick={() => { setRequested(true); setOpened(true) }}>
+      <Button size="xs" h={28} variant="light" leftSection={<IconMessage2 />} onClick={() => { setRequested(true); setOpened(true) }}>
         <Trans>Reviews</Trans>
       </Button>
       <Modal
         opened={opened} onClose={() => setOpened(false)} size={MODAL_SIZE.default}
-        title={ <span className="modal-heading-row"><IconMessage2 size={16} className="panel-title-icon" aria-hidden /><ModalHeading title={<Trans>Reviews</Trans>} /></span>}
+        title={ <span className="modal-heading-row"><IconMessage2 className="panel-title-icon" aria-hidden /><ModalHeading title={<Trans>Reviews</Trans>} /></span>}
         closeButtonProps={{ 'aria-label': t`Close` }}
       >
         <Stack gap="md">
@@ -40,5 +40,5 @@ export function SeriesReviews({ ids }: { ids: ReviewIds }) {
 }
 
 function MoreLink({ href, children }: { href: string; children: ReactNode }) {
-  return <Anchor href={href} target="_blank" rel="noopener noreferrer" size="sm"> <Group gap={4}> {children} <IconExternalLink size={16} /> </Group> </Anchor>
+  return <Anchor href={href} target="_blank" rel="noopener noreferrer" size="sm"> <Group gap={4}> {children} <IconExternalLink /> </Group> </Anchor>
 }

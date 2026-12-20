@@ -1,7 +1,7 @@
 import { http, HttpResponse } from 'msw'
-import type { LibrarySettings } from '../../../src/api/hooks'
-import type { IgnoredImportFolder, ImportBatch, ImportCandidateKind, ImportPlan, ImportUndoOutcome } from '../../../src/api/libraryImport'
-import type { MetadataSearchResult } from '../../../src/api/types'
+import type { LibrarySettings } from '@/api/hooks'
+import type { IgnoredImportFolder, ImportBatch, ImportCandidateKind, ImportPlan, ImportUndoOutcome } from '@/api/libraryImport'
+import type { MetadataSearchResult } from '@/api/types'
 import { api, daysAgo, emptyApi, getRoutes, hoursAgo } from '../api'
 import { metadataHit, rootFolders } from './common'
 

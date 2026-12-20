@@ -1,6 +1,5 @@
 namespace Maki.Core.ComicInfo;
 
-// String attributes keep parsing resilient to non-standard casing/blanks from third-party tools.
 public class ComicPageInfo {
     [XmlAttribute] public string? Image { get; set; }
     [XmlAttribute] public string? Type { get; set; }
@@ -16,7 +15,7 @@ public static class ComicInfoPages {
             ? null
             : [.. Enumerable.Range(0, pageCount).Select(
         i => new ComicPageInfo {
-        Image = i.ToString(CultureInfo.InvariantCulture), Type = i == 0 ? "FrontCover" : null,
+        Image = i.ToString(Inv), Type = i == 0 ? "FrontCover" : null,
         DoublePage = widePages is not null && i < widePages.Count && widePages[i] ? "true" : null})];
     public static List<bool> WideFromFiles(IReadOnlyList<string> pageFiles) => [.. pageFiles.Select(IsWideFile)];
     public static bool IsWideFile(string file) {
@@ -36,7 +35,7 @@ public static class ComicInfoPages {
                         result.Add(false);
                         continue;
                     }
-                    var toRead = (int)Math.Min(ImageCodec.HeaderPrefixBytes, entry.Length);
+                    var toRead = (int)Min(ImageCodec.HeaderPrefixBytes, entry.Length);
                     using var stream = entry.Open();
                     var read = stream.ReadAtLeast(buffer.AsSpan(0, toRead), toRead, throwOnEndOfStream: false);
                     var header = ImageCodec.TryIdentify(buffer.AsSpan(0, read));
@@ -49,8 +48,8 @@ public static class ComicInfoPages {
     public static string? NotesFor(ComicInfoProvenance? provenance) {
         if (provenance is null) return null;
         List<string> parts = [];
-        if (!string.IsNullOrWhiteSpace(provenance.Source)) parts.Add($"Source: {provenance.Source.Trim()}");
-        if (!string.IsNullOrWhiteSpace(provenance.Url)) parts.Add($"URL: {provenance.Url.Trim()}");
+        if (!Blank(provenance.Source)) parts.Add($"Source: {provenance.Source.Trim()}");
+        if (!Blank(provenance.Url)) parts.Add($"URL: {provenance.Url.Trim()}");
         if (provenance.Tier != QualityTier.Unknown) parts.Add($"Quality: {provenance.Tier}");
         return parts.Count == 0 ? null : string.Join("; ", parts);
     }

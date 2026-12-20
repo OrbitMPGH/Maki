@@ -1,16 +1,16 @@
 namespace Maki.Metadata.RecoGraph;
 
 public sealed class PairGraphIndex {
-    private readonly Column<long> _ids;
-    private readonly Column<int> _offsets;
-    private readonly bool _isNarrow;
-    private readonly Column<ushort> _narrow;
-    private readonly Column<int> _wide;
-    private readonly Column<Half> _weights;
-    private readonly DateTime? _generatedAt;
+    readonly Column<long> _ids;
+    readonly Column<int> _offsets;
+    readonly bool _isNarrow;
+    readonly Column<ushort> _narrow;
+    readonly Column<int> _wide;
+    readonly Column<Half> _weights;
+    readonly DateTime? _generatedAt;
     internal PairGraphIndex(Column<long> ids, Column<int> offsets, ushort[]? narrow, int[]? wide, Column<Half> weights, DateTime? generatedAt)
         : this(ids, offsets, narrow is not null, narrow, wide, weights, generatedAt) { }
-    private PairGraphIndex(
+    PairGraphIndex(
         Column<long> ids, Column<int> offsets, bool isNarrow, Column<ushort> narrow, Column<int> wide,
         Column<Half> weights, DateTime? generatedAt) {
         _ids = ids;
@@ -68,9 +68,9 @@ public sealed class PairGraphIndex {
     }
 
     public readonly ref struct Edges(ReadOnlySpan<ushort> narrow, ReadOnlySpan<int> wide, ReadOnlySpan<Half> weights) {
-        private readonly ReadOnlySpan<ushort> _narrow = narrow;
-        private readonly ReadOnlySpan<int> _wide = wide;
-        private readonly ReadOnlySpan<Half> _weights = weights;
+        readonly ReadOnlySpan<ushort> _narrow = narrow;
+        readonly ReadOnlySpan<int> _wide = wide;
+        readonly ReadOnlySpan<Half> _weights = weights;
         public int Length => _weights.Length;
         public int Neighbour(int i) => _wide.IsEmpty ? _narrow[i] : _wide[i];
         public float Weight(int i) => (float)_weights[i];

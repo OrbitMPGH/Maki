@@ -1,9 +1,9 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { msg } from '@lingui/core/macro'
 import { useLocation } from 'react-router-dom'
-import { useInboxUnread } from '../api/inbox'
-import { useLabel } from '../i18n-context'
-import { pageTitle } from '../nav'
+import { useInboxUnread } from '@/api/inbox'
+import { useLabel } from '@/i18n-context'
+import { pageTitle } from '@/nav'
 
 const APP_NAME = 'Maki'
 const DetailValue = createContext<string | null>(null)

@@ -1,5 +1,5 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { onPageScroll, pageScrollTop, pageViewportHeight } from '../../lib/pageScroll'
+import { onPageScroll, pageScrollTop, pageViewportHeight } from '@/lib/pageScroll'
 
 export const CHAPTER_WINDOW_THRESHOLD = 80
 const OVERSCAN_PX = 1000

@@ -13,23 +13,20 @@ public record HomeRecentSeriesItem(
 [ApiController, Route("api/v1/home")]
 public class HomeController(MakiDbContext db, ContinueReadingService continueReading, CoverAccentCache accents)
     : ControllerBase {
-    private const int RecentFileScan = 1500;
-    private const int MinRecentChunk = 10;
-    private const int RecentProgressScan = 2000;
+    const int RecentFileScan = 1500;
+    const int MinRecentChunk = 10;
+    const int RecentProgressScan = 2000;
     public const int MaxRailItems = 100;
     [HttpGet("reading")]
-    public async Task<IActionResult> Reading([FromQuery] int limit = MaxRailItems, CancellationToken ct = default) {
-        limit = Math.Clamp(limit, 1, MaxRailItems);
-        // One bounded, index-ordered pass over the newest progress rows, grouped in memory. The list
-        // is "most recently read first", so the newest RecentProgressScan rows contain every series
-        // it could show; see the constant for why this is not a GROUP BY. Watched ticks are not
-        // reading, so they neither put a series on the list nor bring back a hidden one.
+    public async Task<IActionResult> Reading(int limit = MaxRailItems, CancellationToken ct = default) {
+        limit = Clamp(limit, 1, MaxRailItems);
+
         var recent = await db.ChapterProgress.AsNoTracking().OwnedByScopeUser(db).Where(p => !p.Watched)
             .OrderByDescending(p => p.UpdatedAt)
             .Take(RecentProgressScan)
             .Select(p => new { p.SeriesId, p.ChapterId, p.Completed, p.UnreadAt, p.PageIndex, p.PageCount, p.UpdatedAt })
             .ToListAsync(ct);
-        // On hold, Dropped and hidden-from-home rows in one pass over UserSeriesStates.
+
         var stateRows = await db.UserSeriesStates.AsNoTracking().OwnedByScopeUser(db)
             .Where(s => s.Status == ReadingStatus.OnHold || s.Status == ReadingStatus.Dropped || s.HiddenFromHomeAt != null)
             .Select(s => new { s.SeriesId, s.Status, s.HiddenFromHomeAt })
@@ -38,19 +35,13 @@ public class HomeController(MakiDbContext db, ContinueReadingService continueRea
             .Select(s => s.SeriesId)
             .ToHashSet();
         if (shelved.Count > 0) recent = recent.Where(p => !shelved.Contains(p.SeriesId)).ToList();
-        // A removed series stays off the list until any of its progress rows moves past the
-        // removal. The scan is newest-first, so its first row per series is that series' latest.
+
         var hiddenAt = stateRows.Where(s => s.HiddenFromHomeAt != null).ToDictionary(s => s.SeriesId, s => s.HiddenFromHomeAt!.Value);
         if (hiddenAt.Count > 0) {
             var lastTouched = recent.GroupBy(p => p.SeriesId).ToDictionary(g => g.Key, g => g.First().UpdatedAt);
             recent = recent.Where(p => !hiddenAt.TryGetValue(p.SeriesId, out var at) || lastTouched[p.SeriesId] > at).ToList();
         }
-        // Tombstones excluded: a chapter the user just marked unread is the most recently touched
-        // incomplete row, and resuming into it would hijack the list. It is still unread, so the
-        // next-chapter resolver below offers it in its proper place.
-        //
-        // A part-read chapter whose file is gone (deleted or removed on purpose) has nothing to
-        // resume into, so its series moves on to the next chapter that is actually there.
+
         var partReadIds = recent.Where(p => !p.Completed && p.UnreadAt == null && p.PageIndex > 0).Select(p => p.ChapterId).Distinct()
             .ToList();
         var onDiskChapters = partReadIds.Count == 0
@@ -63,10 +54,7 @@ public class HomeController(MakiDbContext db, ContinueReadingService continueRea
         var resumable = recent.Where(p => !p.Completed && p.UnreadAt == null && p.PageIndex > 0 && onDisk.Contains(p.ChapterId))
             .GroupBy(p => p.ChapterId)
             .ToDictionary(g => g.Key, g => g.First());
-        // Each series' newest reading row. Over-fetched: a candidate is dropped below when every
-        // downloaded chapter in it is already read, and a user who finishes series outright would
-        // otherwise get a short list. Bounded all the same, since each survivor costs a chapter
-        // lookup in NextForAsync below.
+
         var candidates = recent.Where(p => p.Completed || (p.UnreadAt == null && p.PageIndex > 0)).GroupBy(p => p.SeriesId)
             .Select(g => g.First())
             .OrderByDescending(p => p.UpdatedAt)
@@ -77,10 +65,9 @@ public class HomeController(MakiDbContext db, ContinueReadingService continueRea
         var titles = await db.Series.AsNoTracking().Active().Where(s => seriesIds.Contains(s.Id))
             .Select(s => new { s.Id, s.Title, s.CoverPath, s.LastMetadataRefresh, s.ContentRating })
             .ToDictionaryAsync(s => s.Id, ct);
-        // Resolved a chunk at a time, in the same newest-first order, so the chapter lists of the
-        // later candidates are only read when the list is still short of `limit`.
-        var items = new List<HomeReadingItem>();
-        foreach (var chunk in candidates.Chunk(Math.Min(candidates.Count, limit + 24))) {
+
+        List<HomeReadingItem> items = [];
+        foreach (var chunk in candidates.Chunk(Min(candidates.Count, limit + 24))) {
             var next = await continueReading.NextForAsync(chunk.Select(c => c.SeriesId).ToList(), ct);
             foreach (var latest in chunk) {
                 if (!titles.TryGetValue(latest.SeriesId, out var series)) continue;
@@ -93,7 +80,7 @@ public class HomeController(MakiDbContext db, ContinueReadingService continueRea
                 } else if (upNext is not null) {
                     chapterId = upNext.ChapterId;
                     label = upNext.Label;
-                } else continue; // nothing left to read in this series
+                } else continue;
                 var started = resumable.GetValueOrDefault(chapterId);
                 items.Add(
         new HomeReadingItem(
@@ -109,22 +96,21 @@ public class HomeController(MakiDbContext db, ContinueReadingService continueRea
 
     [HttpPost("reading/{seriesId:int}/hide")]
     public Task<IActionResult> HideFromReading(int seriesId, CancellationToken ct) =>
-        SetHiddenFromHomeAsync(seriesId, DateTime.UtcNow, ct);
+        SetHiddenFromHomeAsync(seriesId, UtcNow, ct);
     [HttpDelete("reading/{seriesId:int}/hide")]
     public Task<IActionResult> UnhideFromReading(int seriesId, CancellationToken ct) =>
         SetHiddenFromHomeAsync(seriesId, null, ct);
-    private async Task<IActionResult> SetHiddenFromHomeAsync(int seriesId, DateTime? at, CancellationToken ct) {
+    async Task<IActionResult> SetHiddenFromHomeAsync(int seriesId, DateTime? at, CancellationToken ct) {
         if (!await db.Series.AnyAsync(s => s.Id == seriesId, ct)) return NotFound();
         try { await WriteHiddenFromHomeAsync(seriesId, at, ct); } catch (DbUpdateException e) when (DbErrors.IsUniqueViolation(e)) {
-            // A double click inserts twice for a series with no state row yet; the loser updates
-            // the row the winner created.
+
             db.ChangeTracker.Clear();
             await WriteHiddenFromHomeAsync(seriesId, at, ct);
         }
         return NoContent();
     }
 
-    private async Task WriteHiddenFromHomeAsync(int seriesId, DateTime? at, CancellationToken ct) {
+    async Task WriteHiddenFromHomeAsync(int seriesId, DateTime? at, CancellationToken ct) {
         var state = await db.UserSeriesStates.FirstOrDefaultAsync(s => s.SeriesId == seriesId, ct);
         if (state is null) {
             if (at is null) return;
@@ -132,14 +118,14 @@ public class HomeController(MakiDbContext db, ContinueReadingService continueRea
             db.UserSeriesStates.Add(state);
         }
         state.HiddenFromHomeAt = at;
-        state.UpdatedAt = DateTime.UtcNow;
+        state.UpdatedAt = UtcNow;
         await db.SaveChangesAsync(ct);
     }
 
     [HttpGet("recently-added")]
-    public async Task<IActionResult> RecentlyAdded([FromQuery] int limit = MaxRailItems, CancellationToken ct = default) {
-        limit = Math.Clamp(limit, 1, MaxRailItems);
-        // Archived series are left out before the take, or a burst of their files would crowd the rail.
+    public async Task<IActionResult> RecentlyAdded(int limit = MaxRailItems, CancellationToken ct = default) {
+        limit = Clamp(limit, 1, MaxRailItems);
+
         var recentFiles = await db.ChapterFiles.AsNoTracking().Where(ChapterFile.IsNewContent)
             .Where(f => db.Series.Active().Any(s => s.Id == f.SeriesId))
             .OrderByDescending(f => f.DateAdded)
@@ -156,15 +142,12 @@ public class HomeController(MakiDbContext db, ContinueReadingService continueRea
         var titles = await db.Series.AsNoTracking().Where(s => seriesIds.Contains(s.Id))
             .Select(s => new { s.Id, s.Title, s.CoverPath, s.LastMetadataRefresh })
             .ToDictionaryAsync(s => s.Id, ct);
-        // Resolved a chunk at a time, like Reading: series with nothing new left to read drop out,
-        // so later candidates are only looked at while the rail is still short. The first chunk is
-        // the rail itself, since most candidates have something unread; each later one covers twice
-        // the cards still missing.
-        var items = new List<HomeRecentSeriesItem>();
+
+        List<HomeRecentSeriesItem> items = [];
         var start = 0;
         var chunkSize = limit;
         while (start < candidates.Count && items.Count < limit) {
-            var chunk = candidates.GetRange(start, Math.Min(chunkSize, candidates.Count - start));
+            var chunk = candidates.GetRange(start, Min(chunkSize, candidates.Count - start));
             start += chunk.Count;
             var next = await continueReading.NextForAsync(chunk.Select(c => c.SeriesId).ToList(), ct);
             var batchFileIds = chunk.SelectMany(c => c.Batch).ToList();
@@ -189,19 +172,19 @@ public class HomeController(MakiDbContext db, ContinueReadingService continueRea
                     accents.AccentFor(series.Id)));
                 if (items.Count == limit) break;
             }
-            chunkSize = Math.Max(2 * (limit - items.Count), MinRecentChunk);
+            chunkSize = Max(2 * (limit - items.Count), MinRecentChunk);
         }
         return Ok(items);
     }
 
     [HttpGet("from-anime")]
     public async Task<IActionResult> FromAnime(
-        [FromServices] AnimeResumeService animeResume, [FromQuery] int limit = AnimeResumeService.RailLimit,
-        CancellationToken ct = default) => Ok(await animeResume.RailAsync(ct, Math.Clamp(limit, 1, AnimeResumeService.MaxRailLimit)));
+        [FromServices] AnimeResumeService animeResume, int limit = AnimeResumeService.RailLimit,
+        CancellationToken ct = default) => Ok(await animeResume.RailAsync(ct, Clamp(limit, 1, AnimeResumeService.MaxRailLimit)));
     public record FromAnimeDismissRequest(decimal? CoveredTo);
     [HttpPost("from-anime/{mangaBakaId:int}/dismiss")]
     public async Task<IActionResult> DismissFromAnime(
-        int mangaBakaId, [FromBody] FromAnimeDismissRequest request, [FromServices] AnimeResumeService animeResume,
+        int mangaBakaId, FromAnimeDismissRequest request, [FromServices] AnimeResumeService animeResume,
         CancellationToken ct) {
         if (mangaBakaId <= 0 || request.CoveredTo is <= 0) return BadRequest();
         await animeResume.DismissFromRailAsync(mangaBakaId, request.CoveredTo, ct);
@@ -214,7 +197,7 @@ public class HomeController(MakiDbContext db, ContinueReadingService continueRea
         return NoContent();
     }
 
-    internal static readonly TimeSpan SlowSectionBudget = TimeSpan.FromMilliseconds(150);
+    internal static readonly TimeSpan SlowSectionBudget = Ms(150);
     [HttpGet("bundle")]
     public async Task<IActionResult> Bundle(
         [FromServices] IServiceScopeFactory scopeFactory, [FromServices] ICurrentUser currentUser,
@@ -222,7 +205,7 @@ public class HomeController(MakiDbContext db, ContinueReadingService continueRea
         [FromServices] MangaBakaLocalStore mangaBakaStore, [FromServices] IHostApplicationLifetime hostLifetime,
         CancellationToken ct) {
         var locale = requestLocale.Locale;
-        var layoutJson = await userSettings.GetAsync(SettingKeys.UiHomeSections, ct);
+        var layoutJson = await userSettings.GetAsync(UiHomeSections, ct);
         var layout = HomeLayoutSpec.Parse(layoutJson);
         if (!layout.Enabled)
             return Ok(
@@ -232,7 +215,7 @@ public class HomeController(MakiDbContext db, ContinueReadingService continueRea
             return Ok(
         new { reading = (object?)null, recentlyAdded = (object?)null, fromAnime = (object?)null, popular = (object?)null, recommended = (object?)null, heatmap = (object?)null, following = (object?)null, followingFeed = (object?)null, shortlistIds = (object?)null});
         var dumpPresentTask = mangaBakaStore.IsAvailableAsync(ct);
-        var followingJson = await userSettings.GetAsync(SettingKeys.DiscoverFollowing, ct);
+        var followingJson = await userSettings.GetAsync(DiscoverFollowing, ct);
         var sections = layout.Sections ?? [];
         bool On(string key) => sections.FirstOrDefault(s => s.Key == key)?.Enabled ?? false;
         var continueSection = sections.FirstOrDefault(s => s.Key == HomeSections.ContinueReading);
@@ -242,9 +225,7 @@ public class HomeController(MakiDbContext db, ContinueReadingService continueRea
             : HomeHeroOptions.ContinueDefaults[HomeHeroOptions.Glance]);
         var dumpPresent = await dumpPresentTask;
         var followingSpec = dumpPresent && On(HomeSections.Following) ? FollowedCreatorsSpec.Parse(followingJson) : null;
-        // Cold catalogue/recommendation lanes use ApplicationStopping rather than request cancellation
-        // so returning early on the soft deadline leaves them warming the shared caches for the
-        // client's immediate follow-up requests to coalesce onto.
+
         var bgCt = hostLifetime.ApplicationStopping;
         var recentTask = On(HomeSections.RecentlyAdded)
             ? ScopedBundleRunner.RunAsync<HomeController>(scopeFactory, HttpContext, currentUser, locale, (c, _) => c.RecentlyAdded(MaxRailItems, ct), ct)
@@ -269,7 +250,7 @@ public class HomeController(MakiDbContext db, ContinueReadingService continueRea
         bgCt)
             : Task.FromResult<object?>(null);
         var reading = continueOn ? ScopedBundleRunner.UnwrapResult(await Reading(MaxRailItems, ct)) : null;
-        // The lead card's Last pages, so its pill draws with the card instead of a round trip later.
+
         var lead = (reading as HomeReadingResponse)?.ContinueReading.FirstOrDefault();
         var leadLastPages = lead is null
             ? null

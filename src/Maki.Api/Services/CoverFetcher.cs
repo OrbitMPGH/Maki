@@ -4,7 +4,7 @@ namespace Maki.Api.Services;
 
 public class CoverFetcher(IHttpClientFactory httpClientFactory, ILogger<CoverFetcher> logger) {
     internal const int MaxRedirects = 3;
-    internal static readonly TimeSpan Timeout = TimeSpan.FromSeconds(15);
+    internal static readonly TimeSpan Timeout = Secs(15);
     public enum Outcome { Fetched, Refused, Failed, TooLarge }
     public readonly record struct Result(Outcome Outcome, byte[]? Bytes = null, string? Reason = null, int? Status = null);
     public static bool IsWebAddress(Uri uri) =>
@@ -51,7 +51,7 @@ public class CoverFetcher(IHttpClientFactory httpClientFactory, ILogger<CoverFet
         return new Result(Outcome.Failed, Reason: "redirects");
     }
 
-    private static bool IsBlocked(Exception? ex) {
+    static bool IsBlocked(Exception? ex) {
         for (; ex is not null; ex = ex.InnerException)
             if (ex is BlockedDestinationException) return true;
         return false;

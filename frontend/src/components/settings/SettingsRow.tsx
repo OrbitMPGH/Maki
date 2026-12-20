@@ -1,8 +1,8 @@
-import '../../styles/settings.css'
+import '@/styles/settings.css'
 import { useId, type ReactNode } from 'react'
 import { Collapse, Skeleton, UnstyledButton } from '@mantine/core'
 import { useLingui } from '@lingui/react/macro'
-import { IconChevronDown } from '../../lib/icons'
+import { IconChevronDown } from '@/lib/icons'
 import { EmptyState } from '../ui/EmptyState'
 import { ListError, listState, type ListQuery } from '../ui/ListState'
 import { StatusDot } from '../ui/StatusDot'
@@ -53,7 +53,7 @@ export function SettingsRow({ title, chips, status, summary, opened = false, onT
         <UnstyledButton className="settings-row-head" aria-expanded={opened} aria-controls={bodyId} onClick={onToggle}>
           {text}
           {state}
-          <IconChevronDown size={16} className="settings-row-chevron" aria-hidden />
+          <IconChevronDown className="settings-row-chevron" aria-hidden />
         </UnstyledButton>
       ) : (<div className="settings-row-head"> {text} {state} {aside} </div>)}
       {expandable && (<Collapse expanded={opened} id={bodyId}> <div className="settings-row-body">{lazy && !opened ? null : children}</div> </Collapse>)}

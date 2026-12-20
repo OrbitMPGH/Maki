@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fuzzyFilter, titleIndex } from '../lib/fuzzySearch'
+import { fuzzyFilter, titleIndex } from '@/lib/fuzzySearch'
 
 const series = [
   { id: 1, titles: ['One Piece', 'ワンピース'] }, { id: 2, titles: ['One Punch-Man'] },

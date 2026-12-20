@@ -1,8 +1,6 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn } from 'storybook/test'
-import { failApi, postJson } from '../../.storybook/mocks/api'
-import { discoverPage, indexStatusBuilding, indexStatusMissing, indexStatusOff, indexStatusReady } from '../../.storybook/mocks/discover'
-import { bodyOf, calledWith, clickBtn, clickRole, isChecked, isDisabled, isEnabled, seeRole, seeText, textPlay, withMaxWidth, type Scope } from '../../.storybook/storyHelpers'
+import { failApi, postJson } from '@sb/mocks/api'
+import { discoverPage, indexStatusBuilding, indexStatusMissing, indexStatusOff, indexStatusReady } from '@sb/mocks/discover'
+import { bodyOf, calledWith, clickBtn, clickRole, expect, fn, isChecked, isDisabled, isEnabled, seeRole, seeText, textPlay, withMaxWidth, type Meta, type Scope, type StoryObj } from '@sb/storyHelpers'
 import { RecommendationModelSwitch } from './RecommendationModelSwitch'
 
 const meta = {

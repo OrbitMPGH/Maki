@@ -1,7 +1,8 @@
+import { DefBtn } from '@/components/ui/Text'
 import { useEffect, useRef, type ReactNode } from 'react'
 import { Button, Modal, Stack, Text } from '@mantine/core'
 import { Trans } from '@lingui/react/macro'
-import { IconTrash, type Icon } from '../../lib/icons'
+import { IconTrash, type Icon } from '@/lib/icons'
 import { openConfirm } from './confirmEscape'
 import { ModalFooter, ModalHeading } from './ModalShell'
 
@@ -41,7 +42,7 @@ export function ConfirmDialog({
       <Stack gap="sm">
         {children && <Text size="sm" component="div">{children}</Text>}
         <ModalFooter status={status}>
-          <Button variant="default" onClick={onClose}>{cancelLabel ?? <Trans>Cancel</Trans>}</Button>
+          <DefBtn onClick={onClose}>{cancelLabel ?? <Trans>Cancel</Trans>}</DefBtn>
           <Button color={tone === 'danger' ? 'var(--danger-fill)' : undefined} loading={loading} disabled={confirmDisabled} onClick={onConfirm}>{confirmLabel}</Button>
         </ModalFooter>
       </Stack>

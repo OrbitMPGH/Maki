@@ -9,7 +9,7 @@ import { forwardRef } from 'react'
 import { jsx } from 'react/jsx-runtime'
 
 export function make(name, regular, bold) {
-  const C = forwardRef(({ size = 24, ...rest }, ref) => {
+  const C = forwardRef(({ size = 16, ...rest }, ref) => {
     const named = rest['aria-label'] != null || rest['aria-labelledby'] != null
     return jsx('svg', {
       ref,
@@ -30,20 +30,32 @@ export function make(name, regular, bold) {
 }
 `
 
+function readSvgPath(assetsDir: string, file: string, weight: string): string {
+  const svg = readFileSync(path.join(assetsDir, weight, weight === 'regular' ? `${file}.svg` : `${file}-${weight}.svg`), 'utf8')
+  const m = svg.match(/<path d="([^"]+)"\/>/)
+  if (!m) throw new Error(`@phosphor-icons/core: missing path in ${file}-${weight}.svg`)
+  return m[1]
+}
+
 export function splitIcons(): Plugin {
   const iconDefs = new Map<string, { regular: string; bold?: string }>()
   let iconsFile = ''
+  let isBuild = false
   return {
     name: 'maki:split-icons',
-    apply: 'build',
     enforce: 'pre',
     configResolved(config) {
+      isBuild = config.command === 'build'
       iconsFile = path.resolve(config.root, 'src/lib/icons.tsx').replaceAll('\\', '/')
+      const assetsDir = path.resolve(config.root, 'node_modules/@phosphor-icons/core/assets')
       iconDefs.clear()
       const src = readFileSync(iconsFile, 'utf8')
       for (const m of src.matchAll(
-        /export const (Icon\w+)\s*=\s*\/\*#__PURE__\*\/\s*make\('(Icon\w+)',\s*'([^']+)'(?:,\s*'([^']+)')?\)/g,
-      )) { iconDefs.set(m[1], { regular: m[3], bold: m[4] }) }
+        /export const (Icon\w+)\s*=\s*make\('([^']+)'(?:,\s*(1))?\)/g,
+      )) {
+        const [file, fixed] = m[2].split(':')
+        iconDefs.set(m[1], { regular: readSvgPath(assetsDir, file, fixed ?? 'regular'), bold: m[3] ? readSvgPath(assetsDir, file, 'bold') : undefined })
+      }
     },
     resolveId: {
       filter: { id: /^\0maki-icon:/ },
@@ -70,8 +82,15 @@ export function splitIcons(): Plugin {
       filter: { id: /[\\/]src[\\/]lib[\\/]icons\.tsx$/ },
       handler(_code, id) {
         if (id.replaceAll('\\', '/') !== iconsFile || iconDefs.size === 0) return null
-        const lines = [...iconDefs.keys()].map((name) => `export { ${name} } from ${JSON.stringify(`${PREFIX}${name}`)}`)
-        return { code: lines.join('\n') + '\n', map: null, moduleSideEffects: false }
+        if (isBuild) {
+          const lines = [...iconDefs.keys()].map((name) => `export { ${name} } from ${JSON.stringify(`${PREFIX}${name}`)}`)
+          return { code: lines.join('\n') + '\n', map: null, moduleSideEffects: false }
+        }
+        const lines = [...iconDefs.entries()].map(([name, def]) => {
+          const args = def.bold ? `${JSON.stringify(name)}, ${JSON.stringify(def.regular)}, ${JSON.stringify(def.bold)}` : `${JSON.stringify(name)}, ${JSON.stringify(def.regular)}`
+          return `export const ${name} = /*#__PURE__*/ make(${args})`
+        })
+        return { code: `${MAKE_SOURCE}\n${lines.join('\n')}\n`, map: null, moduleSideEffects: false }
       },
     },
   }

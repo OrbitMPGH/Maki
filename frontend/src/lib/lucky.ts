@@ -1,9 +1,9 @@
 import { useCallback, useRef } from 'react'
-import { missingCount } from '../api/hooks'
+import { missingCount } from '@/api/hooks'
 import { obtainedCount } from './chapterCounts'
 import { EASE_CSS } from './motion'
 import { reduceMotion } from './a11yPrefs'
-import type { SeriesDto } from '../api/types'
+import type { SeriesDto } from '@/api/types'
 
 export function isUnfinished(s: SeriesDto): boolean { const have = obtainedCount(s); return missingCount(s) > 0 || (have > 0 && (s.readChapterCount ?? 0) < have) }
 

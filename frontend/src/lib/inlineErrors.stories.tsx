@@ -1,8 +1,7 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
+import { expect, wf, within, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { useQuery } from '@tanstack/react-query'
 import { Text } from '@mantine/core'
-import { expect, waitFor, within } from 'storybook/test'
-import { ListState, SkeletonRows } from '../components/ui/ListState'
+import { ListState, SkeletonRows } from '@/components/ui/ListState'
 
 const meta: Meta = { title: 'Lib/Inline errors', tags: ['ai-generated'], parameters: { layout: 'padded' } }
 export default meta
@@ -31,7 +30,7 @@ function NoInlineError() {
 export const NothingInlineStillToasts: Story = {
   render: () => <NoInlineError />,
   play: async ({ canvasElement }) => {
-    await waitFor(() => expect(toastsSaying('The shelf could not be read')).toHaveLength(1))
+    await wf(() => expect(toastsSaying('The shelf could not be read')).toHaveLength(1))
     await expect(within(canvasElement).getByText('Nothing here says it failed')).toBeVisible()
   },
 }

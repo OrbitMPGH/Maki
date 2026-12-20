@@ -1,13 +1,9 @@
 import type { ComponentType } from 'react'
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, waitFor } from 'storybook/test'
 import type { HttpHandler } from 'msw'
-import { getFail, getHang, getJson, spyJson } from '../../../.storybook/mocks/api'
-import { settingsMsw } from '../../../.storybook/mocks/settings'
-import { hostDesktop, oidcSettings, securitySettings } from '../../../.storybook/mocks/settings/data'
-import {
-  bodyOf, calledWith, clickBtn, isChecked, noRole, noText, openDialog, seeRole, seeText, withMaxWidth, type ClickUser, type Scope,
-} from '../../../.storybook/storyHelpers'
+import { getFail, getHang, getJson, spyJson } from '@sb/mocks/api'
+import { settingsMsw } from '@sb/mocks/settings'
+import { hostDesktop, oidcSettings, securitySettings } from '@sb/mocks/settings/data'
+import { bodyOf, calledWith, clickBtn, expect, fn, isChecked, noRole, noText, openDialog, seeRole, seeText, wf, withMaxWidth, type ClickUser, type Meta, type Scope, type StoryObj } from '@sb/storyHelpers'
 import { NetworkSection, OidcSection, SecuritySection, SignInPageSection } from './SecuritySection'
 
 const meta = { component: SecuritySection, tags: ['ai-generated'], parameters: { layout: 'padded', msw: settingsMsw() }, decorators: [withMaxWidth(820)] } satisfies Meta<typeof SecuritySection>
@@ -20,7 +16,7 @@ const sec = make()
 const net = make(NetworkSection)
 const oidc = make(OidcSection)
 const openProvider = (c: Scope, u: ClickUser) => clickBtn(c, u, /OpenID Connect provider/)
-const hasVal = (c: Scope, name: string | RegExp, val: string) => waitFor(() => expect(c.getByRole('textbox', { name })).toHaveValue(val))
+const hasVal = (c: Scope, name: string | RegExp, val: string) => wf(() => expect(c.getByRole('textbox', { name })).toHaveValue(val))
 export const SignInPolicy = sec(async ({ canvas }) => {
   await canvas.findByRole('textbox', { name: /Failed sign-ins before lockout/ })
   await hasVal(canvas, /Failed sign-ins before lockout/, '5')
@@ -29,12 +25,12 @@ export const SignInPolicy = sec(async ({ canvas }) => {
 })
 export const SignInPolicyEditSaveDiscard = sec(async ({ canvas, userEvent }) => {
   const attempts = await canvas.findByRole('textbox', { name: /Failed sign-ins before lockout/ })
-  await waitFor(() => expect(attempts).toHaveValue('5'))
+  await wf(() => expect(attempts).toHaveValue('5'))
   await userEvent.clear(attempts)
   await userEvent.type(attempts, '8')
   await seeText(canvas, 'Unsaved')
   await clickBtn(canvas, userEvent, 'Discard')
-  await waitFor(() => expect(attempts).toHaveValue('5'))
+  await wf(() => expect(attempts).toHaveValue('5'))
 })
 export const SignInPolicyLockoutOff = sec(async ({ canvas }) => {
   await canvas.findByRole('textbox', { name: /Failed sign-ins before lockout/ })
@@ -55,7 +51,7 @@ export const NetworkRequireHttpsOn = net(async ({ canvas }) => {
 }, getJson('/settings/security', { ...securitySettings, requireHttps: true }))
 export const NetworkEditShowsSave = net(async ({ canvas, userEvent }) => {
   const proxies = await canvas.findByRole('textbox', { name: /^Trusted proxies/ })
-  await waitFor(() => expect(proxies).toHaveValue('172.18.0.0/16'))
+  await wf(() => expect(proxies).toHaveValue('172.18.0.0/16'))
   await userEvent.type(proxies, ', 10.0.0.5')
   await seeText(canvas, 'Unsaved')
 })
@@ -65,7 +61,7 @@ export const NetworkDockerHasNoAccessSwitch = net(async ({ canvas }) => {
 })
 export const NetworkDesktopAllowOtherDevices = net(async ({ canvas, userEvent }) => {
   const toggle = await canvas.findByRole('switch', { name: /^Allow other devices on your network/ })
-  await waitFor(() => expect(toggle).not.toBeChecked())
+  await wf(() => expect(toggle).not.toBeChecked())
   await userEvent.click(toggle)
   await seeText(canvas, 'Unsaved')
   await clickBtn(canvas, userEvent, 'Save')
@@ -74,7 +70,7 @@ export const NetworkDesktopAllowOtherDevices = net(async ({ canvas, userEvent })
 }, getJson('/system/host', hostDesktop))
 export const SignInPageTurnOnCovers = make(SignInPageSection)(async ({ canvas, userEvent }) => {
   const toggle = await canvas.findByRole('switch', { name: /^Show covers from the library/ })
-  await waitFor(() => expect(toggle).not.toBeChecked())
+  await wf(() => expect(toggle).not.toBeChecked())
   await userEvent.click(toggle)
   await seeText(canvas, 'Unsaved')
 })
@@ -111,7 +107,7 @@ export const SingleSignOnNotConfigured = oidc(async ({ canvas, userEvent }) => {
 export const SingleSignOnIssuerChangeAsksFirst = oidc(async ({ canvas, canvasElement, userEvent }) => {
   await openProvider(canvas, userEvent)
   const issuer = await canvas.findByRole('textbox', { name: 'Issuer URL' })
-  await waitFor(() => expect(issuer).toHaveValue('https://sso.example.test/application/o/maki/'))
+  await wf(() => expect(issuer).toHaveValue('https://sso.example.test/application/o/maki/'))
   await userEvent.clear(issuer)
   await userEvent.type(issuer, 'https://login.other.test/')
   const d = await openDialog(canvas, userEvent, 'Save', undefined, canvasElement)
@@ -124,7 +120,7 @@ export const SingleSignOnSaveWithoutIssuerChange: Story = {
   ...oidc(async ({ canvas, userEvent }) => {
     await openProvider(canvas, userEvent)
     const name = await canvas.findByRole('textbox', { name: 'Button label' })
-    await waitFor(() => expect(name).toHaveValue('Authentik'))
+    await wf(() => expect(name).toHaveValue('Authentik'))
     await userEvent.type(name, ' SSO')
     await clickBtn(canvas, userEvent, 'Save')
     await seeText(bodyOf(), 'Single sign-on saved. Restart Maki to apply it.')

@@ -1,4 +1,5 @@
-using Maki.Core.Download; using Maki.Core.Indexers; using Microsoft.Extensions.Caching.Memory;
+using Maki.Core.Download;
+using Maki.Core.Indexers;
 namespace Maki.Api.Tests;
 public class ReleaseServiceTests : IDisposable {
     private readonly TestDb _db = new();
@@ -10,9 +11,9 @@ public class ReleaseServiceTests : IDisposable {
         public HttpClient CreateClient(string name) => new(new Handler(body, location));
         private sealed class Handler(byte[] body, string? location) : HttpMessageHandler {
             protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) {
-                var response = location is null ? new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new ByteArrayContent(body) }
-                    : new HttpResponseMessage(System.Net.HttpStatusCode.MovedPermanently) { Headers = { Location = new Uri(location) } };
-                return Task.FromResult(response);
+                var response = location is null ? new HttpResponseMessage(OK) { Content = new ByteArrayContent(body) }
+                    : new HttpResponseMessage(MovedPermanently) { Headers = { Location = new Uri(location) } };
+                return FromResult(response);
             }
         }
     }
@@ -27,141 +28,216 @@ public class ReleaseServiceTests : IDisposable {
              + $"\"protocol\":\"{protocol}\",\"infoUrl\":null,\"ageMinutes\":10}}";
     }
     [Fact] public async Task Indexer_config_throws_until_both_url_and_key_are_set() {
-        await Assert.ThrowsAnyAsync<InvalidOperationException>(() => Build().GetIndexerSettingsAsync(CancellationToken.None)); await _settings.SetAsync(SettingKeys.ProwlarrUrl, "http://prowlarr.test");
-        await Assert.ThrowsAnyAsync<InvalidOperationException>(() => Build().GetIndexerSettingsAsync(CancellationToken.None)); await _settings.SetAsync(SettingKeys.ProwlarrApiKey, "key");
-        var config = await Build().GetIndexerSettingsAsync(CancellationToken.None); Assert.Equal(IndexerBackend.Prowlarr, config.Backend); Assert.Equal("http://prowlarr.test", config.Url); Assert.Equal("key", config.ApiKey);
+        await ThrowsAnyAsync<InvalidOperationException>(() => Build().GetIndexerSettingsAsync(default));
+        await _settings.SetAsync(SettingKeys.ProwlarrUrl, "http://prowlarr.test");
+        await ThrowsAnyAsync<InvalidOperationException>(() => Build().GetIndexerSettingsAsync(default));
+        await _settings.SetAsync(SettingKeys.ProwlarrApiKey, "key");
+        var config = await Build().GetIndexerSettingsAsync(default);
+        Equal(IndexerBackend.Prowlarr, config.Backend);
+        Equal("http://prowlarr.test", config.Url);
+        Equal("key", config.ApiKey);
     }
     [Fact] public async Task Indexer_config_reads_the_active_backends_own_keys() {
-        await ConfigureProwlarr(); await _settings.SetAsync(SettingKeys.ProwlarrIndexerIds, "1,2"); await _settings.SetAsync(SettingKeys.IndexerBackend, "jackett");
-        await Assert.ThrowsAnyAsync<InvalidOperationException>(() => Build().GetIndexerSettingsAsync(CancellationToken.None)); await _settings.SetAsync(SettingKeys.JackettUrl, "http://jackett.test:9117");
-        await _settings.SetAsync(SettingKeys.JackettApiKey, "jkey"); await _settings.SetAsync(SettingKeys.JackettIndexerIds, "nyaasi, animebytes"); await _settings.SetAsync(SettingKeys.JackettCategories, "7030,x,8000");
-        var config = await Build().GetIndexerSettingsAsync(CancellationToken.None); Assert.Equal(IndexerBackend.Jackett, config.Backend); Assert.Equal("http://jackett.test:9117", config.Url);
-        Assert.Equal(["nyaasi", "animebytes"], config.IndexerIds); Assert.Equal([7030, 8000], config.Categories);
+        await ConfigureProwlarr();
+        await _settings.SetAsync(SettingKeys.ProwlarrIndexerIds, "1,2");
+        await _settings.SetAsync(SettingKeys.IndexerBackend, "jackett");
+        await ThrowsAnyAsync<InvalidOperationException>(() => Build().GetIndexerSettingsAsync(default));
+        await _settings.SetAsync(SettingKeys.JackettUrl, "http://jackett.test:9117");
+        await _settings.SetAsync(SettingKeys.JackettApiKey, "jkey");
+        await _settings.SetAsync(SettingKeys.JackettIndexerIds, "nyaasi, animebytes");
+        await _settings.SetAsync(SettingKeys.JackettCategories, "7030,x,8000");
+        var config = await Build().GetIndexerSettingsAsync(default);
+        Equal(IndexerBackend.Jackett, config.Backend);
+        Equal("http://jackett.test:9117", config.Url);
+        Equal(["nyaasi", "animebytes"], config.IndexerIds);
+        Equal([7030, 8000], config.Categories);
     }
     [Fact] public async Task Search_goes_to_jackett_when_it_is_the_active_backend() {
-        var seriesId = _db.SeedSeries("Berserk"); await _settings.SetAsync(SettingKeys.IndexerBackend, "jackett"); await _settings.SetAsync(SettingKeys.JackettUrl, "http://jackett.test:9117");
+        var seriesId = _db.SeedSeries("Berserk");
+        await _settings.SetAsync(SettingKeys.IndexerBackend, "jackett");
+        await _settings.SetAsync(SettingKeys.JackettUrl, "http://jackett.test:9117");
         await _settings.SetAsync(SettingKeys.JackettApiKey, "jkey");
         var http = new StubHttpClientFactory("""
             {"Results":[{"Title":"Berserk v01","Guid":"http://nyaa/1","Link":"http://jackett.test:9117/dl/nyaasi/?jackett_apikey=jkey&path=x",
               "Size":1000,"Seeders":7,"Peers":10,"InfoHash":"0123456789ABCDEF0123456789ABCDEF01234567","Tracker":"Nyaa.si"}],
              "Indexers":[{"ID":"nyaasi","Name":"Nyaa.si","Status":2,"Results":1,"Error":null}]}
             """);
-        var result = await Build(http).SearchAsync(seriesId, "berserk"); var release = Assert.Single(result.Releases); Assert.Equal(IndexerBackend.Jackett, result.Backend); Assert.Equal("Nyaa.si", release.Indexer);
-        Assert.Equal(3, release.Leechers); Assert.Equal("0123456789ABCDEF0123456789ABCDEF01234567", release.InfoHash); Assert.StartsWith("http://jackett.test:9117/api/v2.0/indexers/all/results?", http.LastRequestUri);
+        var result = await Build(http).SearchAsync(seriesId, "berserk");
+        var release = Single(result.Releases);
+        Equal(IndexerBackend.Jackett, result.Backend);
+        Equal("Nyaa.si", release.Indexer);
+        Equal(3, release.Leechers);
+        Equal("0123456789ABCDEF0123456789ABCDEF01234567", release.InfoHash);
+        StartsWith("http://jackett.test:9117/api/v2.0/indexers/all/results?", http.LastRequestUri);
     }
     [Fact] public async Task Client_settings_throw_without_url_then_fill_defaults() {
-        await Assert.ThrowsAnyAsync<InvalidOperationException>(() => Build().GetClientSettingsAsync(CancellationToken.None)); await _settings.SetAsync(SettingKeys.DownloadClientUrl, "http://qbt.test");
-        var config = await Build().GetClientSettingsAsync(CancellationToken.None); Assert.Equal(TorrentClientKind.QBittorrent, config.Kind); Assert.Equal("http://qbt.test", config.Url); Assert.Equal(string.Empty, config.Username);
-        Assert.Equal("maki", config.Label);
+        await ThrowsAnyAsync<InvalidOperationException>(() => Build().GetClientSettingsAsync(default));
+        await _settings.SetAsync(SettingKeys.DownloadClientUrl, "http://qbt.test");
+        var config = await Build().GetClientSettingsAsync(default);
+        Equal(TorrentClientKind.QBittorrent, config.Kind);
+        Equal("http://qbt.test", config.Url);
+        Equal(string.Empty, config.Username);
+        Equal("maki", config.Label);
     }
     [Theory] [InlineData("transmission", TorrentClientKind.Transmission)]
     [InlineData("Deluge", TorrentClientKind.Deluge)]
     [InlineData("utorrent", TorrentClientKind.QBittorrent)]
     public async Task Client_settings_read_the_stored_kind_and_fall_back_to_qbittorrent(string stored, TorrentClientKind expected) {
-        await _settings.SetAsync(SettingKeys.DownloadClientUrl, "http://client.test"); await _settings.SetAsync(SettingKeys.DownloadClientKind, stored);
-        Assert.Equal(expected, (await Build().GetClientSettingsAsync(CancellationToken.None)).Kind);
+        await _settings.SetAsync(SettingKeys.DownloadClientUrl, "http://client.test");
+        await _settings.SetAsync(SettingKeys.DownloadClientKind, stored);
+        Equal(expected, (await Build().GetClientSettingsAsync(default)).Kind);
     }
     [Fact] public async Task Search_returns_only_torrents_ordered_by_seeders() {
-        var seriesId = _db.SeedSeries("Berserk"); await ConfigureProwlarr(); var json = "[" + string.Join(",", Release("low", "torrent", 5), Release("usenet", "usenet", 999), Release("high", "torrent", 50)) + "]";
-        var result = await Build(json).SearchAsync(seriesId, "berserk"); Assert.Equal(["high", "low"], result.Releases.Select(r => r.Guid)); Assert.All(result.Releases, r => Assert.Equal("torrent", r.Protocol));
+        var seriesId = _db.SeedSeries("Berserk");
+        await ConfigureProwlarr();
+        var json = "[" + string.Join(",", Release("low", "torrent", 5), Release("usenet", "usenet", 999), Release("high", "torrent", 50)) + "]";
+        var result = await Build(json).SearchAsync(seriesId, "berserk");
+        Equal(["high", "low"], result.Releases.Select(r => r.Guid));
+        All(result.Releases, r => Equal("torrent", r.Protocol));
     }
     [Fact] public async Task Search_without_a_query_retries_alternate_titles_up_to_the_cap() {
         var seriesId = _db.SeedSeries("Main Title");
-        using (var db = _db.NewContext()) {
-            var series = db.Series.First(s => s.Id == seriesId); series.OriginalTitle = "Original";
+        _db.Do(db =>
+{
+var series = db.Series.First(s => s.Id == seriesId);
+            series.OriginalTitle = "Original";
             series.AltTitles = [.. Enumerable.Range(1, 6).Select(i => new LocalizedTitle($"Alt {i}", "en"))];
-            db.SaveChanges();
-        }
-        await ConfigureProwlarr(); var result = await Build().SearchAsync(seriesId); Assert.Empty(result.Releases); Assert.Equal("Main Title", result.Query); Assert.Equal(["Main Title", "Alt 1", "Alt 2", "Alt 3", "Original"], result.Tried);
+});
+        await ConfigureProwlarr();
+        var result = await Build().SearchAsync(seriesId);
+        Empty(result.Releases);
+        Equal("Main Title", result.Query);
+        Equal(["Main Title", "Alt 1", "Alt 2", "Alt 3", "Original"], result.Tried);
     }
     private sealed class QueryStub(params (string Term, string Body)[] answers) : IHttpClientFactory {
         public List<string> Queries { get; } = [];
         public HttpClient CreateClient(string name) => new(new Handler(this));
         private sealed class Handler(QueryStub owner) : HttpMessageHandler {
             protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) {
-                var query = Uri.UnescapeDataString(request.RequestUri?.Query ?? ""); owner.Queries.Add(query); var body = owner.AnswerFor(query);
-                return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new StringContent(body) });
+                var query = Uri.UnescapeDataString(request.RequestUri?.Query ?? "");
+                owner.Queries.Add(query);
+                var body = owner.AnswerFor(query);
+                return FromResult(new HttpResponseMessage(OK) { Content = new StringContent(body) });
             }
         }
-        private string AnswerFor(string query) => answers.FirstOrDefault(a => query.Contains(a.Term, StringComparison.OrdinalIgnoreCase)).Body ?? "[]";
+        private string AnswerFor(string query) => answers.FirstOrDefault(a => query.Contains(a.Term, OrdinalIgnoreCase)).Body ?? "[]";
     }
     private int SeedSeriesWithFiles(string title, string original, string language) {
         var seriesId = _db.SeedSeries(title);
         using var db = _db.NewContext();
         db.Series.First(s => s.Id == seriesId).OriginalTitle = original;
         db.Chapters.Add(new Chapter { SeriesId = seriesId, Number = 1, NumberRaw = "1", Language = language });
-        db.SaveChanges(); return seriesId;
+        db.SaveChanges();
+        return seriesId;
     }
     [Fact] public async Task A_japanese_series_keeps_searching_past_an_english_hit_until_a_japanese_release_turns_up() {
-        var seriesId = SeedSeriesWithFiles("The Witch and the Mercenary", "魔女と傭兵", "ja"); await ConfigureProwlarr();
-        var http = new QueryStub(("Witch", "[" + Release("Witch EN pack", "torrent", 9) + "]"), ("魔女と傭兵", "[" + Release("魔女と傭兵 第01-04巻", "torrent", 7) + "]")); var result = await Build(http).SearchAsync(seriesId);
-        Assert.Equal(2, result.Releases.Count); Assert.Contains(result.Releases, r => r.Title.StartsWith("魔女と傭兵")); Assert.Contains(result.Releases, r => r.Title.StartsWith("Witch EN pack")); Assert.Equal("魔女と傭兵", result.Query);
-        Assert.Contains(http.Queries, q => q.Contains("魔女と傭兵"));
+        var seriesId = SeedSeriesWithFiles("The Witch and the Mercenary", "魔女と傭兵", "ja");
+        await ConfigureProwlarr();
+        var http = new QueryStub(("Witch", "[" + Release("Witch EN pack", "torrent", 9) + "]"), ("魔女と傭兵", "[" + Release("魔女と傭兵 第01-04巻", "torrent", 7) + "]"));
+        var result = await Build(http).SearchAsync(seriesId);
+        Equal(2, result.Releases.Count);
+        Contains(result.Releases, r => r.Title.StartsWith("魔女と傭兵"));
+        Contains(result.Releases, r => r.Title.StartsWith("Witch EN pack"));
+        Equal("魔女と傭兵", result.Query);
+        Contains(http.Queries, q => q.Contains("魔女と傭兵"));
     }
     [Fact] public async Task An_english_series_stops_at_its_first_hit_as_before() {
-        var seriesId = SeedSeriesWithFiles("The Witch and the Mercenary", "魔女と傭兵", "en"); await ConfigureProwlarr();
-        var http = new QueryStub(("Witch", "[" + Release("Witch EN pack", "torrent", 9) + "]"), ("魔女と傭兵", "[" + Release("魔女と傭兵 第01-04巻", "torrent", 7) + "]")); var result = await Build(http).SearchAsync(seriesId);
-        Assert.Single(result.Releases); Assert.Single(http.Queries); Assert.Equal("The Witch and the Mercenary", result.Query);
+        var seriesId = SeedSeriesWithFiles("The Witch and the Mercenary", "魔女と傭兵", "en");
+        await ConfigureProwlarr();
+        var http = new QueryStub(("Witch", "[" + Release("Witch EN pack", "torrent", 9) + "]"), ("魔女と傭兵", "[" + Release("魔女と傭兵 第01-04巻", "torrent", 7) + "]"));
+        var result = await Build(http).SearchAsync(seriesId);
+        Single(result.Releases);
+        Single(http.Queries);
+        Equal("The Witch and the Mercenary", result.Query);
     }
     [Fact] public async Task A_series_in_another_language_stops_at_its_first_hit_as_before() {
-        var seriesId = SeedSeriesWithFiles("The Witch and the Mercenary", "魔女と傭兵", "fr"); await ConfigureProwlarr();
-        var http = new QueryStub(("Witch", "[" + Release("Witch EN pack", "torrent", 9) + "]"), ("魔女と傭兵", "[" + Release("魔女と傭兵 第01-04巻", "torrent", 7) + "]")); var result = await Build(http).SearchAsync(seriesId);
-        Assert.Single(result.Releases); Assert.Single(http.Queries);
+        var seriesId = SeedSeriesWithFiles("The Witch and the Mercenary", "魔女と傭兵", "fr");
+        await ConfigureProwlarr();
+        var http = new QueryStub(("Witch", "[" + Release("Witch EN pack", "torrent", 9) + "]"), ("魔女と傭兵", "[" + Release("魔女と傭兵 第01-04巻", "torrent", 7) + "]"));
+        var result = await Build(http).SearchAsync(seriesId);
+        Single(result.Releases);
+        Single(http.Queries);
     }
     [Fact] public async Task A_japanese_series_that_finds_nothing_in_japanese_still_returns_the_english_hit() {
-        var seriesId = SeedSeriesWithFiles("The Witch and the Mercenary", "魔女と傭兵", "ja"); await ConfigureProwlarr(); var http = new QueryStub(("Witch", "[" + Release("Witch EN pack", "torrent", 9) + "]"));
-        var result = await Build(http).SearchAsync(seriesId); Assert.Single(result.Releases); Assert.True(http.Queries.Count >= 2); Assert.Equal("The Witch and the Mercenary", result.Query);
+        var seriesId = SeedSeriesWithFiles("The Witch and the Mercenary", "魔女と傭兵", "ja");
+        await ConfigureProwlarr();
+        var http = new QueryStub(("Witch", "[" + Release("Witch EN pack", "torrent", 9) + "]"));
+        var result = await Build(http).SearchAsync(seriesId);
+        Single(result.Releases);
+        True(http.Queries.Count >= 2);
+        Equal("The Witch and the Mercenary", result.Query);
     }
     [Fact] public async Task Search_with_an_explicit_query_does_not_fall_back() {
         var seriesId = _db.SeedSeries("Main Title");
-        using (var db = _db.NewContext()) { db.Series.First(s => s.Id == seriesId).AltTitles = [new LocalizedTitle("Alt One", "en")]; db.SaveChanges(); }
-        await ConfigureProwlarr(); var result = await Build().SearchAsync(seriesId, "typed"); Assert.Equal("typed", result.Query);
+        _db.Do(db => db.Series.First(s => s.Id == seriesId).AltTitles = [new LocalizedTitle("Alt One", "en")]);
+        await ConfigureProwlarr();
+        var result = await Build().SearchAsync(seriesId, "typed");
+        Equal("typed", result.Query);
     }
     [Fact] public async Task Grab_extracts_the_magnet_infohash_and_persists_a_torrent_item() {
-        var seriesId = _db.SeedSeries("Berserk"); await _settings.SetAsync(SettingKeys.DownloadClientUrl, "http://qbt.test");
+        var seriesId = _db.SeedSeries("Berserk");
+        await _settings.SetAsync(SettingKeys.DownloadClientUrl, "http://qbt.test");
         var release = new ReleaseDto("g", "Berserk v01", 1000, "Nyaa", 10, 1, "torrent", DownloadUrl: null, MagnetUrl: "magnet:?xt=urn:btih:0123456789ABCDEF0123456789ABCDEF01234567&dn=x", InfoUrl: null);
-        var item = await Build().GrabAsync(seriesId, release, DownloadOrigin.Manual, null, null); Assert.Equal(AcquisitionProtocol.Torrent, item.Protocol); Assert.Equal(QueueStatus.Downloading, item.Status);
-        Assert.Equal([release.MagnetUrl!], _client.AddedLinks); Assert.Contains("0123456789abcdef0123456789abcdef01234567", item.ReleaseInfoJson);
+        var item = await Build().GrabAsync(seriesId, release, DownloadOrigin.Manual, null, null);
+        Equal(AcquisitionProtocol.Torrent, item.Protocol);
+        Equal(QueueStatus.Downloading, item.Status);
+        Equal([release.MagnetUrl!], _client.AddedLinks);
+        Contains("0123456789abcdef0123456789abcdef01234567", item.ReleaseInfoJson);
         using var db = _db.NewContext();
-        Assert.Equal(1, db.DownloadQueue.Count(q => q.SeriesId == seriesId));
+        Equal(1, db.DownloadQueue.Count(q => q.SeriesId == seriesId));
     }
     [Fact] public async Task Grab_uploads_a_torrent_file_and_records_its_infohash() {
-        var seriesId = _db.SeedSeries("Berserk"); await _settings.SetAsync(SettingKeys.DownloadClientUrl, "http://qbt.test");
+        var seriesId = _db.SeedSeries("Berserk");
+        await _settings.SetAsync(SettingKeys.DownloadClientUrl, "http://qbt.test");
         var torrent = System.Text.Encoding.ASCII.GetBytes("d4:infod6:lengthi12345e4:name8:test.cbz12:piece lengthi16384e6:pieces20:aaaaaaaaaaaaaaaaaaaaee");
         var release = new ReleaseDto("g", "Berserk v01", 1000, "Nyaa", 10, 1, "torrent", "http://prowlarr.test/1/download", null, null);
-        var item = await Build(new DownloadLinkFactory(torrent)).GrabAsync(seriesId, release, DownloadOrigin.Manual, null, null); Assert.Empty(_client.AddedLinks); var added = Assert.Single(_client.AddedFiles);
-        Assert.Equal(torrent, added.File); Assert.Equal("b0d01790a719342ff42de4fd924dea04a8286157", added.Hash);
-        Assert.Equal("b0d01790a719342ff42de4fd924dea04a8286157", System.Text.Json.JsonSerializer.Deserialize<ReleaseInfo>(item.ReleaseInfoJson!)!.TorrentHash);
+        var item = await Build(new DownloadLinkFactory(torrent)).GrabAsync(seriesId, release, DownloadOrigin.Manual, null, null);
+        Empty(_client.AddedLinks);
+        var added = Single(_client.AddedFiles);
+        Equal(torrent, added.File);
+        Equal("b0d01790a719342ff42de4fd924dea04a8286157", added.Hash);
+        Equal("b0d01790a719342ff42de4fd924dea04a8286157", JsonSerializer.Deserialize<ReleaseInfo>(item.ReleaseInfoJson!)!.TorrentHash);
     }
     [Fact] public async Task Grab_follows_a_download_link_that_redirects_to_a_magnet() {
-        var seriesId = _db.SeedSeries("Berserk"); await _settings.SetAsync(SettingKeys.DownloadClientUrl, "http://qbt.test");
+        var seriesId = _db.SeedSeries("Berserk");
+        await _settings.SetAsync(SettingKeys.DownloadClientUrl, "http://qbt.test");
         const string magnet = "magnet:?xt=urn:btih:AERUKZ4JVPG66AJDIVTYTK6N54ASGRLH&dn=x";
         var release = new ReleaseDto("g", "Berserk v01", 1000, "Nyaa", 10, 1, "torrent", "http://prowlarr.test/1/download", null, null);
-        var item = await Build(new DownloadLinkFactory([], magnet)).GrabAsync(seriesId, release, DownloadOrigin.Manual, null, null); Assert.Equal([magnet], _client.AddedLinks);
-        Assert.Equal("0123456789abcdef0123456789abcdef01234567", System.Text.Json.JsonSerializer.Deserialize<ReleaseInfo>(item.ReleaseInfoJson!)!.TorrentHash);
+        var item = await Build(new DownloadLinkFactory([], magnet)).GrabAsync(seriesId, release, DownloadOrigin.Manual, null, null);
+        Equal([magnet], _client.AddedLinks);
+        Equal("0123456789abcdef0123456789abcdef01234567", JsonSerializer.Deserialize<ReleaseInfo>(item.ReleaseInfoJson!)!.TorrentHash);
     }
     [Fact] public async Task Grab_hands_the_client_the_link_when_it_does_not_serve_a_torrent_file() {
-        var seriesId = _db.SeedSeries("Berserk"); await _settings.SetAsync(SettingKeys.DownloadClientUrl, "http://qbt.test");
+        var seriesId = _db.SeedSeries("Berserk");
+        await _settings.SetAsync(SettingKeys.DownloadClientUrl, "http://qbt.test");
         var release = new ReleaseDto("g", "Berserk v01", 1000, "Nyaa", 10, 1, "torrent", "http://prowlarr.test/1/download", null, null);
-        var item = await Build(new DownloadLinkFactory("<html>busy</html>"u8.ToArray())).GrabAsync(seriesId, release, DownloadOrigin.Manual, null, null); Assert.Equal([release.DownloadUrl!], _client.AddedLinks);
-        Assert.Empty(_client.AddedFiles); Assert.Null(System.Text.Json.JsonSerializer.Deserialize<ReleaseInfo>(item.ReleaseInfoJson!)!.TorrentHash);
+        var item = await Build(new DownloadLinkFactory("<html>busy</html>"u8.ToArray())).GrabAsync(seriesId, release, DownloadOrigin.Manual, null, null);
+        Equal([release.DownloadUrl!], _client.AddedLinks);
+        Empty(_client.AddedFiles);
+        Null(JsonSerializer.Deserialize<ReleaseInfo>(item.ReleaseInfoJson!)!.TorrentHash);
     }
     [Fact] public async Task Grab_keeps_the_hash_a_client_reports_for_a_url_add() {
-        var seriesId = _db.SeedSeries("Berserk"); await _settings.SetAsync(SettingKeys.DownloadClientUrl, "http://client.test"); _client.HashToReturn = "fedcba9876543210fedcba9876543210fedcba98";
+        var seriesId = _db.SeedSeries("Berserk");
+        await _settings.SetAsync(SettingKeys.DownloadClientUrl, "http://client.test");
+        _client.HashToReturn = "fedcba9876543210fedcba9876543210fedcba98";
         var release = new ReleaseDto("g", "Berserk v01", 1000, "Nyaa", 10, 1, "torrent", "http://prowlarr.test/1/download", null, null);
-        var item = await Build(new DownloadLinkFactory("<html>busy</html>"u8.ToArray())).GrabAsync(seriesId, release, DownloadOrigin.Manual, null, null); Assert.Equal([release.DownloadUrl!], _client.AddedLinks);
-        Assert.Equal("fedcba9876543210fedcba9876543210fedcba98", System.Text.Json.JsonSerializer.Deserialize<ReleaseInfo>(item.ReleaseInfoJson!)!.TorrentHash);
+        var item = await Build(new DownloadLinkFactory("<html>busy</html>"u8.ToArray())).GrabAsync(seriesId, release, DownloadOrigin.Manual, null, null);
+        Equal([release.DownloadUrl!], _client.AddedLinks);
+        Equal("fedcba9876543210fedcba9876543210fedcba98", JsonSerializer.Deserialize<ReleaseInfo>(item.ReleaseInfoJson!)!.TorrentHash);
     }
     [Fact] public async Task Grab_endpoint_sends_the_link_the_search_returned() {
-        var seriesId = _db.SeedSeries("Berserk"); await ConfigureProwlarr(); await _settings.SetAsync(SettingKeys.DownloadClientUrl, "http://qbt.test");
+        var seriesId = _db.SeedSeries("Berserk");
+        await ConfigureProwlarr();
+        await _settings.SetAsync(SettingKeys.DownloadClientUrl, "http://qbt.test");
         const string magnet = "magnet:?xt=urn:btih:0123456789ABCDEF0123456789ABCDEF01234567";
         var service = Build("[" + Release("g", "torrent", 5, magnet: magnet) + "]");
-        var controller = new ReleaseController(service, new ReleaseSearchCache(new MemoryCache(new MemoryCacheOptions())), new TestLocalizer(), NullLogger<ReleaseController>.Instance); var forged = new ReleaseController.GrabRelease("g");
+        var controller = new ReleaseController(service, new ReleaseSearchCache(new MemoryCache(new MemoryCacheOptions())), Loc, NullLogger<ReleaseController>.Instance);
+        var forged = new ReleaseController.GrabRelease("g");
         using var db = _db.NewContext();
-        var torrents = new TorrentUpgradeService(db, new UpgradeEvaluationService(db, TestQuality.Create()), service, null!, new FakeAppSettings(), TimeProvider.System, new FakeRelatedTitles().Provider(), NullLogger<TorrentUpgradeService>.Instance);
-        Assert.IsType<OkObjectResult>(await controller.Search(seriesId, "berserk", torrents, CancellationToken.None));
-        var result = await controller.Grab(new ReleaseController.GrabRequest(seriesId, forged), new TestCurrentUser(1), db, CancellationToken.None); Assert.IsType<OkObjectResult>(result); Assert.Equal([magnet], _client.AddedLinks);
-        Assert.Equal("g title", db.DownloadQueue.Single(q => q.SeriesId == seriesId).Title);
+        IsType<OkObjectResult>(await controller.Search(seriesId, "berserk", new TorrentUpgradeService(db, new UpgradeEvaluationService(db, TestQuality.Create()), service, null!, new FakeAppSettings(), TimeProvider.System, new FakeRelatedTitles().Provider(), NullLogger<TorrentUpgradeService>.Instance), default));
+        IsType<OkObjectResult>(await controller.Grab(new ReleaseController.GrabRequest(seriesId, forged), new TestCurrentUser(1), db, default));
+        Equal([magnet], _client.AddedLinks);
+        Equal("g title", db.DownloadQueue.Single(q => q.SeriesId == seriesId).Title);
     }
     private sealed class RoutedFactory(string searchJson, byte[] torrent) : IHttpClientFactory {
         public string SearchJson { get; } = searchJson;
@@ -171,75 +247,103 @@ public class ReleaseServiceTests : IDisposable {
         private sealed class Handler(RoutedFactory owner) : HttpMessageHandler {
             protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) {
                 var uri = request.RequestUri!.ToString();
-                if (uri.Contains("/search", StringComparison.Ordinal) || uri.Contains("/results?", StringComparison.Ordinal)) {
-                    return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new StringContent(owner.SearchJson) });
+                if (uri.Contains("/search", Ordinal) || uri.Contains("/results?", Ordinal)) {
+                    return FromResult(new HttpResponseMessage(OK) { Content = new StringContent(owner.SearchJson) });
                 }
                 owner.Fetched.Add(uri);
-                return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new ByteArrayContent(owner.Torrent) });
+                return FromResult(new HttpResponseMessage(OK) { Content = new ByteArrayContent(owner.Torrent) });
             }
         }
     }
     private static readonly byte[] TorrentFile = System.Text.Encoding.ASCII.GetBytes("d4:infod6:lengthi12345e4:name8:test.cbz12:piece lengthi16384e6:pieces20:aaaaaaaaaaaaaaaaaaaaee");
-    private static string Wire(object? value) => System.Text.Json.JsonSerializer.Serialize(value, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
+    private static string Wire(object? value) => JsonSerializer.Serialize(value, new JsonSerializerOptions(JsonSerializerDefaults.Web));
     private (ReleaseController Controller, TorrentUpgradeService Torrents, MakiDbContext Db) ControllerOver(IHttpClientFactory http) {
-        var service = Build(http); var db = _db.NewContext();
+        var service = Build(http);
+        var db = _db.NewContext();
         var torrents = new TorrentUpgradeService(db, new UpgradeEvaluationService(db, TestQuality.Create()), service, null!, new FakeAppSettings(), TimeProvider.System, new FakeRelatedTitles().Provider(), NullLogger<TorrentUpgradeService>.Instance);
-        var controller = new ReleaseController(service, new ReleaseSearchCache(new MemoryCache(new MemoryCacheOptions())), new TestLocalizer(), NullLogger<ReleaseController>.Instance); return (controller, torrents, db);
+        var controller = new ReleaseController(service, new ReleaseSearchCache(new MemoryCache(new MemoryCacheOptions())), Loc, NullLogger<ReleaseController>.Instance);
+        return (controller, torrents, db);
     }
     [Fact] public async Task Search_response_hides_the_indexer_key_and_a_grab_still_fetches_the_stored_link() {
-        var seriesId = _db.SeedSeries("Berserk"); await ConfigureProwlarr(); await _settings.SetAsync(SettingKeys.DownloadClientUrl, "http://qbt.test");
+        var seriesId = _db.SeedSeries("Berserk");
+        await ConfigureProwlarr();
+        await _settings.SetAsync(SettingKeys.DownloadClientUrl, "http://qbt.test");
         const string download = "http://prowlarr.test/1/download?apikey=SECRETKEY&link=abc&file=x";
         var http = new RoutedFactory("[{\"guid\":\"http://nyaa.test/1?apikey=SECRETKEY&n=1\",\"title\":\"Berserk v01\",\"size\":1000,\"indexer\":\"Nyaa\"," + "\"seeders\":5,\"leechers\":0,\"protocol\":\"torrent\",\"magnetUrl\":null," + $"\"downloadUrl\":\"{download}\",\"infoUrl\":\"http://nyaa.test/view/1?apikey=SECRETKEY\"}}]", TorrentFile);
         var (controller, torrents, db) = ControllerOver(http);
         using var _ = db;
-        var search = await controller.Search(seriesId, "berserk", torrents, CancellationToken.None); var body = Wire(Assert.IsType<OkObjectResult>(search).Value); Assert.DoesNotContain("SECRETKEY", body);
-        Assert.DoesNotContain("apikey", body, StringComparison.OrdinalIgnoreCase); Assert.DoesNotContain("downloadUrl", body, StringComparison.OrdinalIgnoreCase);
-        var row = Assert.Single(Assert.IsType<ReleaseSearchResponse>(((OkObjectResult)search).Value).Releases); Assert.Equal("http://nyaa.test/1?n=1", row.Guid); Assert.Equal("http://nyaa.test/view/1", row.InfoUrl);
-        var grab = await controller.Grab(new ReleaseController.GrabRequest(seriesId, new ReleaseController.GrabRelease(row.Guid)), new TestCurrentUser(1), db, CancellationToken.None); Assert.IsType<OkObjectResult>(grab);
-        Assert.Equal([download], http.Fetched); Assert.Single(_client.AddedFiles);
+        var search = await controller.Search(seriesId, "berserk", torrents, default);
+        var body = Wire(IsType<OkObjectResult>(search).Value);
+        DoesNotContain("SECRETKEY", body);
+        DoesNotContain("apikey", body, OrdinalIgnoreCase);
+        DoesNotContain("downloadUrl", body, OrdinalIgnoreCase);
+        var row = Single(IsType<ReleaseSearchResponse>(((OkObjectResult)search).Value).Releases);
+        Equal("http://nyaa.test/1?n=1", row.Guid);
+        Equal("http://nyaa.test/view/1", row.InfoUrl);
+        IsType<OkObjectResult>(await controller.Grab(new ReleaseController.GrabRequest(seriesId, new ReleaseController.GrabRelease(row.Guid)), new TestCurrentUser(1), db, default));
+        Equal([download], http.Fetched);
+        Single(_client.AddedFiles);
     }
     [Fact] public async Task A_prowlarr_proxy_magnet_stays_out_of_the_response_and_the_grab_hashes_the_fetched_file() {
-        var seriesId = _db.SeedSeries("Berserk"); await ConfigureProwlarr(); await _settings.SetAsync(SettingKeys.DownloadClientUrl, "http://qbt.test");
+        var seriesId = _db.SeedSeries("Berserk");
+        await ConfigureProwlarr();
+        await _settings.SetAsync(SettingKeys.DownloadClientUrl, "http://qbt.test");
         const string download = "http://prowlarr.test/1/download?apikey=SECRETKEY&link=abc&file=x";
         const string proxyMagnet = "http://prowlarr.test/1/download?apikey=SECRETKEY&link=mag&file=x";
         var http = new RoutedFactory("[{\"guid\":\"http://nyaa.test/1\",\"title\":\"Berserk v01\",\"size\":1000,\"indexer\":\"Nyaa\"," + $"\"seeders\":5,\"leechers\":0,\"protocol\":\"torrent\",\"magnetUrl\":\"{proxyMagnet}\"," + $"\"downloadUrl\":\"{download}\",\"infoHash\":\"FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF\",\"infoUrl\":null}}]", TorrentFile);
         var (controller, torrents, db) = ControllerOver(http);
         using var _ = db;
-        var search = await controller.Search(seriesId, "berserk", torrents, CancellationToken.None); var body = Wire(Assert.IsType<OkObjectResult>(search).Value); Assert.DoesNotContain("SECRETKEY", body);
-        Assert.DoesNotContain("apikey", body, StringComparison.OrdinalIgnoreCase); Assert.DoesNotContain("magnetUrl", body, StringComparison.OrdinalIgnoreCase);
-        var row = Assert.Single(Assert.IsType<ReleaseSearchResponse>(((OkObjectResult)search).Value).Releases);
-        var grab = await controller.Grab(new ReleaseController.GrabRequest(seriesId, new ReleaseController.GrabRelease(row.Guid)), new TestCurrentUser(1), db, CancellationToken.None); Assert.IsType<OkObjectResult>(grab);
-        Assert.Equal([download], http.Fetched); Assert.Empty(_client.AddedLinks); Assert.Equal("b0d01790a719342ff42de4fd924dea04a8286157", Assert.Single(_client.AddedFiles).Hash);
+        var search = await controller.Search(seriesId, "berserk", torrents, default);
+        var body = Wire(IsType<OkObjectResult>(search).Value);
+        DoesNotContain("SECRETKEY", body);
+        DoesNotContain("apikey", body, OrdinalIgnoreCase);
+        DoesNotContain("magnetUrl", body, OrdinalIgnoreCase);
+        var row = Single(IsType<ReleaseSearchResponse>(((OkObjectResult)search).Value).Releases);
+        IsType<OkObjectResult>(await controller.Grab(new ReleaseController.GrabRequest(seriesId, new ReleaseController.GrabRelease(row.Guid)), new TestCurrentUser(1), db, default));
+        Equal([download], http.Fetched);
+        Empty(_client.AddedLinks);
+        Equal("b0d01790a719342ff42de4fd924dea04a8286157", Single(_client.AddedFiles).Hash);
     }
     [Fact] public async Task A_magnet_without_a_btih_falls_back_to_the_indexers_infohash() {
-        var seriesId = _db.SeedSeries("Berserk"); await _settings.SetAsync(SettingKeys.DownloadClientUrl, "http://qbt.test");
+        var seriesId = _db.SeedSeries("Berserk");
+        await _settings.SetAsync(SettingKeys.DownloadClientUrl, "http://qbt.test");
         var release = new ReleaseDto("g", "Berserk v01", 1000, "Nyaa", 10, 1, "torrent", DownloadUrl: null, MagnetUrl: "magnet:?dn=x", InfoUrl: null, InfoHash: "0123456789ABCDEF0123456789ABCDEF01234567");
         var item = await Build().GrabAsync(seriesId, release, DownloadOrigin.Manual, null, null);
-        Assert.Equal("0123456789abcdef0123456789abcdef01234567", System.Text.Json.JsonSerializer.Deserialize<ReleaseInfo>(item.ReleaseInfoJson!)!.TorrentHash);
+        Equal("0123456789abcdef0123456789abcdef01234567", JsonSerializer.Deserialize<ReleaseInfo>(item.ReleaseInfoJson!)!.TorrentHash);
     }
     [Fact] public async Task Jackett_search_response_keeps_the_proxy_key_out_of_the_guid_and_the_link() {
-        var seriesId = _db.SeedSeries("Berserk"); await _settings.SetAsync(SettingKeys.IndexerBackend, "jackett"); await _settings.SetAsync(SettingKeys.JackettUrl, "http://jackett.test:9117");
-        await _settings.SetAsync(SettingKeys.JackettApiKey, "JKEY"); await _settings.SetAsync(SettingKeys.DownloadClientUrl, "http://qbt.test");
+        var seriesId = _db.SeedSeries("Berserk");
+        await _settings.SetAsync(SettingKeys.IndexerBackend, "jackett");
+        await _settings.SetAsync(SettingKeys.JackettUrl, "http://jackett.test:9117");
+        await _settings.SetAsync(SettingKeys.JackettApiKey, "JKEY");
+        await _settings.SetAsync(SettingKeys.DownloadClientUrl, "http://qbt.test");
         const string link = "http://jackett.test:9117/dl/nyaasi/?jackett_apikey=JKEY&path=x";
         var http = new RoutedFactory("{\"Results\":[{\"Title\":\"Berserk v01\",\"Link\":\"" + link + "\",\"Details\":\"http://nyaa.test/view/1?jackett_apikey=JKEY\"," + "\"Size\":1000,\"Seeders\":7,\"Peers\":10,\"Tracker\":\"Nyaa.si\"}],\"Indexers\":[]}", TorrentFile);
         var (controller, torrents, db) = ControllerOver(http);
         using var _ = db;
-        var search = await controller.Search(seriesId, "berserk", torrents, CancellationToken.None); var body = Wire(Assert.IsType<OkObjectResult>(search).Value); Assert.DoesNotContain("JKEY", body);
-        Assert.DoesNotContain("jackett_apikey", body, StringComparison.OrdinalIgnoreCase); Assert.DoesNotContain("downloadUrl", body, StringComparison.OrdinalIgnoreCase);
-        var row = Assert.Single(Assert.IsType<ReleaseSearchResponse>(((OkObjectResult)search).Value).Releases);
-        var grab = await controller.Grab(new ReleaseController.GrabRequest(seriesId, new ReleaseController.GrabRelease(row.Guid)), new TestCurrentUser(1), db, CancellationToken.None); Assert.IsType<OkObjectResult>(grab);
-        Assert.Equal([link], http.Fetched);
+        var search = await controller.Search(seriesId, "berserk", torrents, default);
+        var body = Wire(IsType<OkObjectResult>(search).Value);
+        DoesNotContain("JKEY", body);
+        DoesNotContain("jackett_apikey", body, OrdinalIgnoreCase);
+        DoesNotContain("downloadUrl", body, OrdinalIgnoreCase);
+        var row = Single(IsType<ReleaseSearchResponse>(((OkObjectResult)search).Value).Releases);
+        IsType<OkObjectResult>(await controller.Grab(new ReleaseController.GrabRequest(seriesId, new ReleaseController.GrabRelease(row.Guid)), new TestCurrentUser(1), db, default));
+        Equal([link], http.Fetched);
     }
     [Fact] public async Task A_grab_settles_the_pending_proposal_by_the_stored_guid_not_the_redacted_one() {
-        var seriesId = _db.SeedSeries("Berserk"); await ConfigureProwlarr(); await _settings.SetAsync(SettingKeys.DownloadClientUrl, "http://qbt.test");
+        var seriesId = _db.SeedSeries("Berserk");
+        await ConfigureProwlarr();
+        await _settings.SetAsync(SettingKeys.DownloadClientUrl, "http://qbt.test");
         const string guid = "http://nyaa.test/1?apikey=SECRETKEY&n=1";
         var http = new RoutedFactory("[{\"guid\":\"" + guid + "\",\"title\":\"Berserk v01\",\"size\":1000,\"indexer\":\"Nyaa\"," + "\"seeders\":5,\"leechers\":0,\"protocol\":\"torrent\",\"downloadUrl\":\"http://prowlarr.test/1/download\"}]", TorrentFile);
         var (controller, torrents, db) = ControllerOver(http);
         using var _ = db;
         db.TorrentProposals.Add(new TorrentProposal { SeriesId = seriesId, ReleaseGuid = guid, Status = TorrentProposalStatus.Pending });
-        db.SaveChanges(); var search = await controller.Search(seriesId, "berserk", torrents, CancellationToken.None); var row = Assert.Single(Assert.IsType<ReleaseSearchResponse>(((OkObjectResult)search).Value).Releases);
-        await controller.Grab(new ReleaseController.GrabRequest(seriesId, new ReleaseController.GrabRelease(row.Guid)), new TestCurrentUser(1), db, CancellationToken.None);
-        Assert.Equal(TorrentProposalStatus.Accepted, db.TorrentProposals.Single().Status);
+        db.SaveChanges();
+        var search = await controller.Search(seriesId, "berserk", torrents, default);
+        var row = Single(IsType<ReleaseSearchResponse>(((OkObjectResult)search).Value).Releases);
+        await controller.Grab(new ReleaseController.GrabRequest(seriesId, new ReleaseController.GrabRelease(row.Guid)), new TestCurrentUser(1), db, default);
+        Equal(TorrentProposalStatus.Accepted, db.TorrentProposals.Single().Status);
     }
     [Theory] [InlineData("http://h/dl?apikey=K&x=1", "http://h/dl?x=1")]
     [InlineData("http://h/dl?x=1&jackett_apikey=K", "http://h/dl?x=1")]
@@ -247,44 +351,61 @@ public class ReleaseServiceTests : IDisposable {
     [InlineData("http://h/dl?apikeys=K", "http://h/dl?apikeys=K")]
     [InlineData("magnet:?xt=urn:btih:abc&apikey=K", "magnet:?xt=urn:btih:abc&apikey=K")]
     [InlineData("http://h/dl", "http://h/dl")]
-    public void Api_key_parameters_are_removed_from_a_link_and_nothing_else(string link, string expected) => Assert.Equal(expected, IndexerLinks.WithoutApiKey(link));
+    public void Api_key_parameters_are_removed_from_a_link_and_nothing_else(string link, string expected) => Equal(expected, IndexerLinks.WithoutApiKey(link));
     [Fact] public async Task Grab_falls_back_to_the_indexers_hash_when_the_url_add_reports_none() {
-        var seriesId = _db.SeedSeries("Berserk"); await _settings.SetAsync(SettingKeys.DownloadClientUrl, "http://qbt.test");
+        var seriesId = _db.SeedSeries("Berserk");
+        await _settings.SetAsync(SettingKeys.DownloadClientUrl, "http://qbt.test");
         var release = new ReleaseDto("g", "Berserk v01", 1000, "Nyaa", 10, 1, "torrent", "http://jackett.test/dl/nyaasi", null, null, InfoHash: "0123456789ABCDEF0123456789ABCDEF01234567");
-        var item = await Build(new DownloadLinkFactory("<html>busy</html>"u8.ToArray())).GrabAsync(seriesId, release, DownloadOrigin.Manual, null, null); Assert.Equal([release.DownloadUrl!], _client.AddedLinks);
-        Assert.Equal("0123456789abcdef0123456789abcdef01234567", System.Text.Json.JsonSerializer.Deserialize<ReleaseInfo>(item.ReleaseInfoJson!)!.TorrentHash);
+        var item = await Build(new DownloadLinkFactory("<html>busy</html>"u8.ToArray())).GrabAsync(seriesId, release, DownloadOrigin.Manual, null, null);
+        Equal([release.DownloadUrl!], _client.AddedLinks);
+        Equal("0123456789abcdef0123456789abcdef01234567", JsonSerializer.Deserialize<ReleaseInfo>(item.ReleaseInfoJson!)!.TorrentHash);
     }
     [Fact] public async Task Grab_endpoint_refuses_a_release_the_previous_backend_returned() {
-        var seriesId = _db.SeedSeries("Berserk"); await ConfigureProwlarr(); await _settings.SetAsync(SettingKeys.DownloadClientUrl, "http://qbt.test");
+        var seriesId = _db.SeedSeries("Berserk");
+        await ConfigureProwlarr();
+        await _settings.SetAsync(SettingKeys.DownloadClientUrl, "http://qbt.test");
         var service = Build("[" + Release("g", "torrent", 5, magnet: "magnet:?xt=urn:btih:0123456789ABCDEF0123456789ABCDEF01234567") + "]");
-        var controller = new ReleaseController(service, new ReleaseSearchCache(new MemoryCache(new MemoryCacheOptions())), new TestLocalizer(), NullLogger<ReleaseController>.Instance);
+        var controller = new ReleaseController(service, new ReleaseSearchCache(new MemoryCache(new MemoryCacheOptions())), Loc, NullLogger<ReleaseController>.Instance);
         using var db = _db.NewContext();
-        var torrents = new TorrentUpgradeService(db, new UpgradeEvaluationService(db, TestQuality.Create()), service, null!, new FakeAppSettings(), TimeProvider.System, new FakeRelatedTitles().Provider(), NullLogger<TorrentUpgradeService>.Instance);
-        Assert.IsType<OkObjectResult>(await controller.Search(seriesId, "berserk", torrents, CancellationToken.None)); await _settings.SetAsync(SettingKeys.IndexerBackend, "jackett");
-        var result = await controller.Grab(new ReleaseController.GrabRequest(seriesId, new ReleaseController.GrabRelease("g")), new TestCurrentUser(1), db, CancellationToken.None);
-        Assert.Equal(400, Assert.IsAssignableFrom<ObjectResult>(result).StatusCode); Assert.Empty(_client.AddedLinks);
+        IsType<OkObjectResult>(await controller.Search(seriesId, "berserk", new TorrentUpgradeService(db, new UpgradeEvaluationService(db, TestQuality.Create()), service, null!, new FakeAppSettings(), TimeProvider.System, new FakeRelatedTitles().Provider(), NullLogger<TorrentUpgradeService>.Instance), default));
+        await _settings.SetAsync(SettingKeys.IndexerBackend, "jackett");
+        Equal(400, IsAssignableFrom<ObjectResult>(await controller.Grab(new ReleaseController.GrabRequest(seriesId, new ReleaseController.GrabRelease("g")), new TestCurrentUser(1), db, default)).StatusCode);
+        Empty(_client.AddedLinks);
     }
     [Fact] public async Task Grab_endpoint_refuses_a_release_no_search_returned() {
-        var seriesId = _db.SeedSeries("Berserk"); await _settings.SetAsync(SettingKeys.DownloadClientUrl, "http://qbt.test"); var forged = new ReleaseController.GrabRelease("g");
+        var seriesId = _db.SeedSeries("Berserk");
+        await _settings.SetAsync(SettingKeys.DownloadClientUrl, "http://qbt.test");
+        var forged = new ReleaseController.GrabRelease("g");
         using var db = _db.NewContext();
-        var result = await new ReleaseController(Build(), new ReleaseSearchCache(new MemoryCache(new MemoryCacheOptions())), new TestLocalizer(), NullLogger<ReleaseController>.Instance).Grab(new ReleaseController.GrabRequest(seriesId, forged), new TestCurrentUser(1), db, CancellationToken.None);
-        Assert.Equal(400, Assert.IsAssignableFrom<ObjectResult>(result).StatusCode); Assert.Empty(_client.AddedLinks); Assert.Empty(db.DownloadQueue);
+        Equal(400, IsAssignableFrom<ObjectResult>(await new ReleaseController(Build(), new ReleaseSearchCache(new MemoryCache(new MemoryCacheOptions())), Loc, NullLogger<ReleaseController>.Instance).Grab(new ReleaseController.GrabRequest(seriesId, forged), new TestCurrentUser(1), db, default)).StatusCode);
+        Empty(_client.AddedLinks);
+        Empty(db.DownloadQueue);
     }
     [Fact] public async Task Grab_records_the_origin_the_user_and_the_upgrade_info() {
-        var seriesId = _db.SeedSeries("Berserk"); await _settings.SetAsync(SettingKeys.DownloadClientUrl, "http://qbt.test");
-        var release = new ReleaseDto("g", "Berserk v01", 1000, "Nyaa", 10, 1, "torrent", "http://x/t.torrent", null, null); var manual = await Build().GrabAsync(seriesId, release, DownloadOrigin.Manual, 7, null);
+        var seriesId = _db.SeedSeries("Berserk");
+        await _settings.SetAsync(SettingKeys.DownloadClientUrl, "http://qbt.test");
+        var release = new ReleaseDto("g", "Berserk v01", 1000, "Nyaa", 10, 1, "torrent", "http://x/t.torrent", null, null);
+        var manual = await Build().GrabAsync(seriesId, release, DownloadOrigin.Manual, 7, null);
         var upgrade = await Build().GrabAsync(seriesId, release, DownloadOrigin.Upgrade, null, "{\"kind\":\"torrent\"}");
         using var db = _db.NewContext();
-        var manualRow = db.DownloadQueue.Single(q => q.Id == manual.Id); Assert.Equal(DownloadOrigin.Manual, manualRow.Origin); Assert.Equal(7, manualRow.QueuedByUserId); Assert.Null(manualRow.UpgradeInfoJson);
-        var upgradeRow = db.DownloadQueue.Single(q => q.Id == upgrade.Id); Assert.Equal(DownloadOrigin.Upgrade, upgradeRow.Origin); Assert.Null(upgradeRow.QueuedByUserId);
-        Assert.Equal("{\"kind\":\"torrent\"}", upgradeRow.UpgradeInfoJson);
+        var manualRow = db.DownloadQueue.Single(q => q.Id == manual.Id);
+        Equal(DownloadOrigin.Manual, manualRow.Origin);
+        Equal(7, manualRow.QueuedByUserId);
+        Null(manualRow.UpgradeInfoJson);
+        var upgradeRow = db.DownloadQueue.Single(q => q.Id == upgrade.Id);
+        Equal(DownloadOrigin.Upgrade, upgradeRow.Origin);
+        Null(upgradeRow.QueuedByUserId);
+        Equal("{\"kind\":\"torrent\"}", upgradeRow.UpgradeInfoJson);
     }
     [Fact] public async Task Grab_without_a_download_link_throws() {
-        var seriesId = _db.SeedSeries("Berserk"); await _settings.SetAsync(SettingKeys.DownloadClientUrl, "http://qbt.test"); var release = new ReleaseDto("g", "t", 1, "Nyaa", 1, 0, "torrent", null, null, null);
-        await Assert.ThrowsAnyAsync<InvalidOperationException>(() => Build().GrabAsync(seriesId, release, DownloadOrigin.Manual, null, null));
+        var seriesId = _db.SeedSeries("Berserk");
+        await _settings.SetAsync(SettingKeys.DownloadClientUrl, "http://qbt.test");
+        var release = new ReleaseDto("g", "t", 1, "Nyaa", 1, 0, "torrent", null, null, null);
+        await ThrowsAnyAsync<InvalidOperationException>(() => Build().GrabAsync(seriesId, release, DownloadOrigin.Manual, null, null));
     }
     [Fact] public async Task Grab_for_a_missing_series_throws() {
-        await _settings.SetAsync(SettingKeys.DownloadClientUrl, "http://qbt.test"); var release = new ReleaseDto("g", "t", 1, "Nyaa", 1, 0, "torrent", "http://x/t.torrent", null, null);
-        await Assert.ThrowsAnyAsync<InvalidOperationException>(() => Build().GrabAsync(404, release, DownloadOrigin.Manual, null, null));
+        await _settings.SetAsync(SettingKeys.DownloadClientUrl, "http://qbt.test");
+        var release = new ReleaseDto("g", "t", 1, "Nyaa", 1, 0, "torrent", "http://x/t.torrent", null, null);
+        await ThrowsAnyAsync<InvalidOperationException>(() => Build().GrabAsync(404, release, DownloadOrigin.Manual, null, null));
     }
 }

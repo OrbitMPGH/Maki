@@ -12,15 +12,15 @@ public sealed class LoginRateLimitMiddleware(RequestDelegate next, LoginRateLimi
         }
         context.Response.StatusCode = StatusCodes.Status429TooManyRequests;
         context.Response.Headers.RetryAfter =
-            Math.Max(1, (int)Math.Ceiling(retryAfter.TotalSeconds)).ToString(CultureInfo.InvariantCulture);
+            Max(1, (int)Ceiling(retryAfter.TotalSeconds)).ToString(Inv);
     }
 }
 
 public sealed class LoginRateLimiter(TimeProvider time) {
     public const int PermitLimit = 10;
-    public static readonly TimeSpan Window = TimeSpan.FromMinutes(1);
-    private readonly ConcurrentDictionary<string, Bucket> _byAddress = new();
-    private long _lastSweep;
+    public static readonly TimeSpan Window = Mins(1);
+    readonly ConcurrentDictionary<string, Bucket> _byAddress = new();
+    long _lastSweep;
     internal int TrackedAddresses => _byAddress.Count;
     internal static string KeyFor(IPAddress? address) {
         if (address is null) return "unknown";
@@ -37,7 +37,7 @@ public sealed class LoginRateLimiter(TimeProvider time) {
         while (true) {
             var bucket = _byAddress.GetOrAdd(address, _ => new Bucket());
             lock (bucket) {
-                if (bucket.Removed) continue; // swept between the lookup and the lock; take the fresh one
+                if (bucket.Removed) continue;
                 if (now - bucket.Start >= Window.Ticks) {
                     bucket.Start = now;
                     bucket.Count = 0;
@@ -53,7 +53,7 @@ public sealed class LoginRateLimiter(TimeProvider time) {
         }
     }
 
-    private void Sweep(long now) {
+    void Sweep(long now) {
         var last = Interlocked.Read(ref _lastSweep);
         if (now - last < Window.Ticks || Interlocked.CompareExchange(ref _lastSweep, now, last) != last) return;
         foreach (var (address, bucket) in _byAddress)
@@ -64,7 +64,7 @@ public sealed class LoginRateLimiter(TimeProvider time) {
                 }
     }
 
-    private sealed class Bucket {
+    class Bucket {
         public long Start;
         public int Count;
         public bool Removed;

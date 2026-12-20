@@ -1,5 +1,4 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor } from 'storybook/test'
+import { expect, wf, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { IconBrandMark, type BrandMood } from './IconBrandMark'
 
 const MOODS: BrandMood[] = ['awake', 'asleep', 'asking', 'pleased']
@@ -17,6 +16,6 @@ export const AllMoods: Story = {
       ))}
     </div>
   ),
-  play: async ({ canvasElement }) => { await waitFor(() => expect(canvasElement.querySelectorAll('svg')).toHaveLength(MOODS.length)) },
+  play: async ({ canvasElement }) => { await wf(() => expect(canvasElement.querySelectorAll('svg')).toHaveLength(MOODS.length)) },
 }
 export const SidebarSize: Story = { args: { size: 30 } }

@@ -1,14 +1,15 @@
+import { onVal } from '@/lib/events'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { ActionIcon, Button, Menu, NumberInput, Popover, RangeSlider, TextInput, UnstyledButton, VisuallyHidden } from '@mantine/core'
 import { useDebouncedValue, useElementSize } from '@mantine/hooks'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { afterPaint } from '../lib/afterPaint'
-import { IconActivity, IconBook, IconCalendar, IconCheck, IconChevronDown, IconDeviceFloppy, IconDots, IconPlus, IconRuler, IconSearch, IconShield, IconSitemap, IconStar, IconTag, IconUsers, type Icon } from '../lib/icons'
-import { allowedContentRatings, CONTENT_RATING_LABELS, useMetadataSearch, useSeries, type CatalogueRule, type CatalogueTerm } from '../api/hooks'
-import { useLibraryCoverLookup } from '../api/seriesLookup'
-import { useAuth } from '../auth/AuthProvider'
-import { useLabel } from '../i18n-context'
-import { formatFixedDecimal } from '../format'
+import { afterPaint } from '@/lib/afterPaint'
+import { IconActivity, IconBook, IconCalendar, IconCheck, IconChevronDown, IconDeviceFloppy, IconDots, IconPlus, IconRuler, IconSearch, IconShield, IconSitemap, IconStar, IconTag, IconUsers, type Icon } from '@/lib/icons'
+import { allowedContentRatings, CONTENT_RATING_LABELS, useMetadataSearch, useSeries, type CatalogueRule, type CatalogueTerm } from '@/api/hooks'
+import { useLibraryCoverLookup } from '@/api/seriesLookup'
+import { useAuth } from '@/auth/AuthProvider'
+import { useLabel } from '@/i18n-context'
+import { formatFixedDecimal } from '@/format'
 import { levelOf, liveRules, TermFilters, TermPageNest, TierDot, useLevelLabels } from './CatalogueRules'
 import { CreditPicker } from './CreditPicker'
 import { HiddenContentMenuItem, HiddenContentModal } from './DiscoverPresets'
@@ -97,10 +98,10 @@ export function CatalogueFilterBar({ slots, isCustomized, onReset, saved, count,
         {isCustomized && <Button variant="subtle" size="xs" onClick={onReset}><Trans>Reset</Trans></Button>}
         {menu && (
           <Menu position="bottom-end" withinPortal>
-            <Menu.Target><ActionIcon variant="default" size="input-xs" aria-label={t`More filter actions`}><IconDots size={16} /></ActionIcon></Menu.Target>
+            <Menu.Target><ActionIcon variant="default" size="input-xs" aria-label={t`More filter actions`}><IconDots /></ActionIcon></Menu.Target>
             <Menu.Dropdown>
               {onSaveAsDefault && (
-                <Menu.Item leftSection={<IconDeviceFloppy size={16} />} disabled={savingDefault} onClick={onSaveAsDefault}>
+                <Menu.Item leftSection={<IconDeviceFloppy />} disabled={savingDefault} onClick={onSaveAsDefault}>
                   {isCustomized ? <Trans>Save as default</Trans> : <Trans>Clear default</Trans>}
                 </Menu.Item>
               )}
@@ -170,7 +171,7 @@ function FilterButton({ slot, opened, onOpen, onClose }: { slot: FilterSlot; ope
         <UnstyledButton ref={ref} className="filter-bar-button" data-slot={set ? `${slot.id}:set` : slot.id} data-active={set || undefined} data-open={opened || undefined} aria-expanded={opened} onClick={() => (opened ? onClose() : onOpen())}>
           {set && slot.thumb ? slot.thumb : <SlotIcon size={16} aria-hidden className="filter-bar-button-icon" />}
           {set ? <span className="filter-bar-button-value"><VisuallyHidden>{slot.label}: </VisuallyHidden>{slot.value}</span> : <span>{slot.label}</span>}
-          <IconChevronDown size={16} aria-hidden className="filter-bar-button-chevron" />
+          <IconChevronDown aria-hidden className="filter-bar-button-chevron" />
         </UnstyledButton>
       )}
     >
@@ -198,7 +199,7 @@ function AddFilterButton({ slots, opened, onOpen, onClose }: { slots: FilterSlot
       opened={opened} width={Math.max(current?.width ?? 320, 320)} dropdownClass="filter-bar-pop filter-bar-pop-drill" onOpen={onOpen} onClose={close}
       trigger={(ref) => (
         <UnstyledButton ref={ref} className="filter-bar-button filter-bar-add" data-open={opened || undefined} aria-expanded={opened} onClick={() => (opened ? close() : onOpen())}>
-          <IconPlus size={16} aria-hidden />
+          <IconPlus aria-hidden />
           <span><Trans>Add filter</Trans></span>
         </UnstyledButton>
       )}
@@ -414,7 +415,7 @@ export function SeedPicker({ value, labels, covers, onPick, onRemove }: { value:
   }, [value, labels, covers, coverFor, q, library, found])
   return (
     <div className="seed-picker">
-      <TextInput size="xs" data-autofocus leftSection={<IconSearch size={16} />} placeholder={t`Search series`} aria-label={t`Search series`} value={query} onChange={(e) => setQuery(e.currentTarget.value)} />
+      <TextInput size="xs" data-autofocus leftSection={<IconSearch />} placeholder={t`Search series`} aria-label={t`Search series`} value={query} onChange={onVal(setQuery)} />
       {rows.length > 0 && (
         <div className="seed-list">
           {rows.map((row) => {
@@ -423,7 +424,7 @@ export function SeedPicker({ value, labels, covers, onPick, onRemove }: { value:
               <UnstyledButton key={row.id} className="seed-row" data-on={on || undefined} aria-pressed={on} onClick={() => (on ? onRemove(row.id) : onPick(row))}>
                 <SeedThumb url={row.cover} />
                 <span className="seed-row-title">{row.title}</span>
-                {on ? <IconCheck size={16} aria-hidden /> : <IconPlus size={16} aria-hidden />}
+                {on ? <IconCheck aria-hidden /> : <IconPlus aria-hidden />}
               </UnstyledButton>
             )
           })}

@@ -38,7 +38,7 @@ public class ChapterSourceResolver(SourceRegistry sourceRegistry, SourceAvailabi
         var mappings = await CandidatesAsync(db, chapter.SeriesId, preferMappingId, excludeMappingIds, onlyPreferred, lastResortSources, ct);
         if (mappings.Count == 0)
             throw new ChapterUnavailableException(EnqueueRefusedException.NoMapping, "Series has no enabled source mappings");
-        var errors = new List<string>();
+        List<string> errors = [];
         SourceRateLimitedException? rateLimited = null;
         ResolvedChapterSource? locked = null;
         foreach (var mapping in mappings) {
@@ -47,15 +47,14 @@ public class ChapterSourceResolver(SourceRegistry sourceRegistry, SourceAvailabi
             try {
                 var listed = await ResolveSourceChapterAsync(db, source, mapping, chapter, ct, requireExactMatch);
                 if (listed is { Locked: true }) {
-                    // Another source may have it free now; a locked copy is only the answer when none does.
+
                     locked ??= new ResolvedChapterSource(mapping, source, listed.SourceChapterId, Locked: true);
                     continue;
                 }
                 if (listed != null) return new ResolvedChapterSource(mapping, source, listed.SourceChapterId);
                 errors.Add($"{source.Name}: chapter not listed");
             } catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; } catch (Exception ex) when (RateLimitDetector.IsRateLimit(ex, out var retryAfter)) {
-                // Another mapping may still have it; only when none does is the rate limit the answer,
-                // so the caller backs the source off instead of spending a retry attempt on it.
+
                 rateLimited ??= new SourceRateLimitedException(mapping.SourceName, retryAfter);
                 errors.Add($"{source.Name}: {ex.Message}");
             } catch (Exception ex) { errors.Add($"{source.Name}: {ex.Message}"); }
@@ -69,7 +68,7 @@ public class ChapterSourceResolver(SourceRegistry sourceRegistry, SourceAvailabi
     public async Task<List<SourceMapping>> CandidateOrderAsync(MakiDbContext db, int seriesId, IReadOnlySet<string>? lastResortSources, CancellationToken ct) =>
         [.. (await CandidatesAsync(db, seriesId, null, null, false, lastResortSources, ct))
             .Where(m => sourceRegistry.Find(m.SourceName) is not null)];
-    private async Task<List<SourceMapping>> CandidatesAsync(
+    async Task<List<SourceMapping>> CandidatesAsync(
         MakiDbContext db, int seriesId, int? preferMappingId, IReadOnlyCollection<int>? excludeMappingIds,
         bool onlyPreferred, IReadOnlySet<string>? lastResortSources, CancellationToken ct) {
         var disabledSources = await sourceAvailability.DisabledAsync(ct);
@@ -81,7 +80,7 @@ public class ChapterSourceResolver(SourceRegistry sourceRegistry, SourceAvailabi
             .ThenBy(m => lastResortSources?.Contains(m.SourceName) == true ? 1 : 0).ToList();
     }
 
-    private async Task<SourceChapter?> ResolveSourceChapterAsync(
+    async Task<SourceChapter?> ResolveSourceChapterAsync(
         MakiDbContext db, ISource source, SourceMapping mapping, Chapter chapter, CancellationToken ct,
         bool requireExactMatch = false) {
         if (source is INewestFirstChapterSource && listingSchedule is not null && !listingSchedule.FullDue(mapping.Id)) {
@@ -91,11 +90,11 @@ public class ChapterSourceResolver(SourceRegistry sourceRegistry, SourceAvailabi
                 return listed;
             var stored = await db.ChapterSourceLinks.AsNoTracking().Where(l => l.SourceMappingId == mapping.Id && l.ChapterId == chapter.Id)
                 .Select(l => l.SourceChapterId).FirstOrDefaultAsync(ct);
-            if (!string.IsNullOrEmpty(stored))
+            if (!Empty(stored))
                 return new SourceChapter(source.Name, mapping.SourceSeriesId, stored, chapter.NumberRaw,
                     chapter.Number, chapter.Volume, chapter.Title, chapter.Language, chapter.ReleaseDate);
         }
-        // A renumbered chapter is listed under the source's own number, so its link says which entry it is.
+
         if (chapter.EditedAt is not null &&
             await db.ChapterSourceLinks.AsNoTracking()
                 .FirstOrDefaultAsync(l => l.SourceMappingId == mapping.Id && l.ChapterId == chapter.Id, ct) is { } link) {
@@ -105,18 +104,18 @@ public class ChapterSourceResolver(SourceRegistry sourceRegistry, SourceAvailabi
             if (link.SourceChapterId.Length > 0 &&
                 sameLanguage.FirstOrDefault(c => c.SourceChapterId == link.SourceChapterId) is { } byId)
                 return byId;
-            // An upload another chapter's link names is that chapter's, whatever number it is listed under now.
+
             var taken = (await db.ChapterSourceLinks.AsNoTracking().Where(l => l.SourceMappingId == mapping.Id && l.ChapterId != chapter.Id)
                     .Select(l => l.SourceChapterId)
                     .ToListAsync(ct))
-                .ToHashSet(StringComparer.Ordinal);
+                .ToHashSet(Ord);
             return sameLanguage.FirstOrDefault(c => !taken.Contains(c.SourceChapterId) && ChapterSyncService.ListedAs(link, c));
         }
         var listing = await ListingAsync(db, source, mapping, chapter.SeriesId, chapter.Id, ct);
         return Match(listing, chapter, requireExactMatch) ?? await FoldedAsync(db, listing, mapping, chapter, ct);
     }
 
-    private static async Task<SourceChapter?> FoldedAsync(MakiDbContext db, IReadOnlyList<SourceChapter> listing, SourceMapping mapping, Chapter chapter, CancellationToken ct) {
+    static async Task<SourceChapter?> FoldedAsync(MakiDbContext db, IReadOnlyList<SourceChapter> listing, SourceMapping mapping, Chapter chapter, CancellationToken ct) {
         var stored = await db.ChapterSourceLinks.AsNoTracking()
             .Where(l => l.SourceMappingId == mapping.Id && l.ChapterId == chapter.Id && l.Parts != null)
             .Select(l => l.Parts).FirstOrDefaultAsync(ct);
@@ -127,7 +126,7 @@ public class ChapterSourceResolver(SourceRegistry sourceRegistry, SourceAvailabi
         return listed[0]! with { Number = chapter.Number, NumberRaw = chapter.NumberRaw, Locked = listed.Any(l => l!.Locked), };
     }
 
-    private async Task<IReadOnlyList<SourceChapter>> ListingAsync(MakiDbContext db, ISource source, SourceMapping mapping, int seriesId, int? chapterId, CancellationToken ct) {
+    async Task<IReadOnlyList<SourceChapter>> ListingAsync(MakiDbContext db, ISource source, SourceMapping mapping, int seriesId, int? chapterId, CancellationToken ct) {
         var groups = appSettings is null
             ? null
             : await ScanlationGroupSettings.ForSeriesAsync(appSettings, db, source, seriesId, ct);
@@ -151,19 +150,18 @@ public class ChapterSourceResolver(SourceRegistry sourceRegistry, SourceAvailabi
         return listing.FirstOrDefault(c => c.Locked && c.SourceChapterId == sourceChapterId);
     }
 
-    private static SourceChapter? Match(IReadOnlyList<SourceChapter> chapters, Chapter chapter, bool requireExactMatch) {
+    static SourceChapter? Match(IReadOnlyList<SourceChapter> chapters, Chapter chapter, bool requireExactMatch) {
         if (requireExactMatch) {
             var exact = chapters.Where(c => SourceLanguages.Same(c.Language, chapter.Language) &&
                 (chapter.Number != null ? c.Number == chapter.Number && (chapter.Volume == null || c.Volume == chapter.Volume) : c.Number == null && c.Title == chapter.Title)).ToList();
             return exact.Count == 1 ? exact[0] : null;
         }
-        // A mapping listing two languages carries both under one number, so language is part of every
-        // match; a same-number hit in another language is "not listed", never a stand-in.
+
         var sameLanguage = chapters.Where(c => SourceLanguages.Same(c.Language, chapter.Language)).ToList();
         var match = chapter.Number is not null
             ? sameLanguage.FirstOrDefault(c => c.Number == chapter.Number && c.Volume == chapter.Volume)
               ?? sameLanguage.FirstOrDefault(c => c.Number == chapter.Number)
-            : sameLanguage.FirstOrDefault(c => c.Number is null && string.Equals(c.Title, chapter.Title, StringComparison.OrdinalIgnoreCase));
+            : sameLanguage.FirstOrDefault(c => c.Number is null && EqI(c.Title, chapter.Title));
         return match;
     }
 }

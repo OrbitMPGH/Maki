@@ -5,24 +5,24 @@ import {
 import { msg, t } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
 import { ApiError, api, apiDelete, apiPost, apiPut, getInitialize, qs, xsrfHeader } from './client'
-import { invalidateAll, useApiMutation, useApiQuery, useOptimisticMutation, useSeriesMutation } from './queryHelpers'
+import { invalidateAll, useApiMutation, useApiQuery, useSeriesMutation, delHook, mHook, postHook, putHook, qEn, qHook, settingsPair } from './queryHelpers'
 import { STATUS_STALE_MS } from './health'
 import { useSaveSettingsRecord } from './settingsRecord'
-import { useAuth } from '../auth/AuthProvider'
+import { useAuth } from '@/auth/AuthProvider'
 import { useHubConnected } from './signalr'
 import type { AnimeResume } from './animeResume'
 import { affectedKeys } from './recommendationFeedback'
 import type { RequestSummaryDto, SourceReliabilityDto } from './stats'
-import type { IncognitoMode } from '../components/ui/incognito'
-import type { ReadingStatus } from '../components/ui/status'
+import type { IncognitoMode } from '@/components/ui/incognito'
+import type { ReadingStatus } from '@/components/ui/status'
 import type { ReleaseParsedDto } from './upgrades'
 import type { SeriesQueueChapterDto } from './queuePatch'
-import { obtainedCount } from '../lib/chapterCounts'
+import { obtainedCount } from '@/lib/chapterCounts'
 import { optimistic, optimisticMerge, optimisticSeries } from './optimistic'
 import { refreshMintProofOn } from './auth'
-import { activeSeries } from '../lib/series'
-import { isProvisional, ratesProvisionally } from '../lib/rating'
-import { askSoFarSync } from '../lib/soFarSyncAsk'
+import { activeSeries } from '@/lib/series'
+import { isProvisional, ratesProvisionally } from '@/lib/rating'
+import { askSoFarSync } from '@/lib/soFarSyncAsk'
 import type {
   AddSeriesRequest, ArchivePreview, ArchiveSeriesRequest, ArchiveSeriesResponse, BulkArchiveSeriesRequest, BulkArchiveSeriesResponse,
   RestoreSeriesRequest, RestoreSeriesResponse, ChapterDto, LocalizedTitle, CompareSnapshot, ImportListRunResponse, ImportListsStatusDto,
@@ -34,7 +34,7 @@ import type {
 } from './types'
 const affectedKeyTuples = affectedKeys.map((k) => [k] as const)
 export const SERIES_LIST_KEY = ['series'] as const
-export const useSeries = (enabled = true) => useApiQuery<SeriesDto[]>(SERIES_LIST_KEY, '/series', { staleTime: 30_000, enabled })
+export const useSeries = qEn<SeriesDto[]>(SERIES_LIST_KEY, '/series', { staleTime: 30_000 })
 export const missingCount = (s: SeriesDto): number => (s.wantedChapterCount || s.knownChapterCount || 0) - obtainedCount(s)
 export interface LibraryStats { total: number; monitored: number; downloaded: number; missing: number; inQueue: number; read: number | null }
 
@@ -408,7 +408,7 @@ export interface UiSettings {
   cardProgressAuto?: 'downloads' | 'reading' | null;
 }
 export const UI_SETTINGS_KEY = ['settings', 'ui']
-export const useUiSettings = () => useApiQuery<UiSettings>(UI_SETTINGS_KEY, '/settings/ui', { staleTime: 5 * 60 * 1000 })
+export const useUiSettings = qHook<UiSettings>(UI_SETTINGS_KEY, '/settings/ui', { staleTime: 5 * 60 * 1000 })
 
 export function useSaveUiSettings() {
   const qc = useQueryClient()
@@ -446,7 +446,7 @@ export function useSavePageLayout() {
 }
 export interface Announcements { language: boolean; appearance: boolean }
 export const ANNOUNCEMENTS_KEY = ['settings', 'announcements']
-export const useAnnouncements = () => useApiQuery<Announcements>(ANNOUNCEMENTS_KEY, '/settings/announcements', { staleTime: Infinity })
+export const useAnnouncements = qHook<Announcements>(ANNOUNCEMENTS_KEY, '/settings/announcements', { staleTime: Infinity })
 const useSeenAnnouncement = (key: keyof Announcements) =>
   useApiMutation(() => apiPost(`/settings/announcements/${key}/seen`), {
     onSuccess: (_d, _v, qc) => qc.setQueryData(['settings', 'announcements'], (old?: Announcements) => (old ? { ...old, [key]: false } : old)),
@@ -454,7 +454,7 @@ const useSeenAnnouncement = (key: keyof Announcements) =>
 export const useSeenLanguageAnnouncement = () => useSeenAnnouncement('language')
 export const useSeenAppearanceAnnouncement = () => useSeenAnnouncement('appearance')
 export interface TagOption { name: string; path: string; count: number; hasSubtags: boolean }
-export const useRecommendationTags = () => useApiQuery<TagOption[]>(['recommendation-tags-v2'], '/recommendations/tags', { staleTime: 12 * 60 * 60 * 1000 })
+export const useRecommendationTags = qHook<TagOption[]>('recommendation-tags-v2', '/recommendations/tags', { staleTime: 12 * 60 * 60 * 1000 })
 export interface TagLevelCounts { any: number; defining: number; core: number }
 export const useTagLevels = (name: string | null, subtags: boolean) =>
   useApiQuery<{ counts: TagLevelCounts | null }>(
@@ -468,14 +468,13 @@ export const useDiscoverCount = (request: DiscoverFeedRequest | null) =>
     enabled: request != null, staleTime: 5 * 60 * 1000, placeholderData: keepPreviousData, retry: false,
   })
 export interface HiddenContent { terms?: CatalogueTerm[] | null }
-export const useHiddenContent = () => useApiQuery<HiddenContent>(['discover-hidden'], '/recommendations/discover/hidden', { staleTime: 60 * 60 * 1000 })
+export const useHiddenContent = qHook<HiddenContent>('discover-hidden', '/recommendations/discover/hidden', { staleTime: 60 * 60 * 1000 })
 const HIDDEN_SHAPED = new Set([
   'discover-rails', 'discover-genres', 'discover-recent-activity', 'discover-side-interests', 'discover-cohort', 'discover-feed',
   'discover-search', 'discover-count', 'creator', 'recommendations', 'custom-rail-items', 'custom-rail-count', 'rabbit-hole',
 ])
-export const useSaveHiddenContent = () =>
-  useApiMutation((spec: HiddenContent) => apiPut<HiddenContent>('/recommendations/discover/hidden', spec), {
-    setQuery: ['discover-hidden'],
+export const useSaveHiddenContent = putHook<HiddenContent, HiddenContent>('/recommendations/discover/hidden', {
+    setQuery: 'discover-hidden',
     onSuccess: (_saved, _v, qc) => {
       for (const [key, data] of qc.getQueriesData<InfiniteData<unknown>>({ queryKey: ['recommendations'] })) {
         if (data && Array.isArray(data.pages) && data.pages.length > 1) {
@@ -486,31 +485,27 @@ export const useSaveHiddenContent = () =>
     },
   })
 export interface DiscoverPreset { id: number; name: string; spec: SearchDefaults; sortOrder: number }
-export const useDiscoverPresets = () => useApiQuery<DiscoverPreset[]>(['discover-presets'], '/discover/filters', { staleTime: 60 * 60 * 1000 })
-export const useCreateDiscoverPreset = () =>
-  useApiMutation((body: { name: string; spec: SearchDefaults }) => apiPost<DiscoverPreset>('/discover/filters', body), { invalidate: [['discover-presets']], meta: { silent: true } })
-export const useUpdateDiscoverPreset = () =>
-  useApiMutation(({ id, ...body }: { id: number; name?: string; spec?: SearchDefaults }) => apiPut<DiscoverPreset>(`/discover/filters/${id}`, body), {
-    invalidate: [['discover-presets']],
+export const useDiscoverPresets = qHook<DiscoverPreset[]>('discover-presets', '/discover/filters', { staleTime: 60 * 60 * 1000 })
+export const useCreateDiscoverPreset = postHook<DiscoverPreset, { name: string; spec: SearchDefaults }>('/discover/filters', { invalidate: 'discover-presets', meta: { silent: true } })
+export const useUpdateDiscoverPreset = mHook(({ id, ...body }: { id: number; name?: string; spec?: SearchDefaults }) => apiPut<DiscoverPreset>(`/discover/filters/${id}`, body), {
+    invalidate: 'discover-presets',
   })
-export const useDeleteDiscoverPreset = () => useApiMutation((id: number) => apiDelete(`/discover/filters/${id}`), { invalidate: [['discover-presets']] })
+export const useDeleteDiscoverPreset = delHook<void, number>((id) => `/discover/filters/${id}`, { invalidate: 'discover-presets' })
 export interface RecommendationSeed { id: number; title: string | null }
 export interface RecommendationDefaults {
   seeds?: RecommendationSeed[] | null; yearMin?: number | null; yearMax?: number | null; types?: string[] | null;
   statuses?: string[] | null; genres?: string[] | null; tags?: string[] | null; minChapters?: number | null; maxChapters?: number | null;
   minRating?: number | null; obscurity: number; diversity: number; contentRatings?: string[] | null; rules?: CatalogueRule[] | null;
 }
-export const useRecommendationDefaults = () => useApiQuery<RecommendationDefaults>(['recommendation-defaults'], '/recommendations/defaults', { staleTime: 60 * 60 * 1000 })
-export const useSaveRecommendationDefaults = () =>
-  useApiMutation((spec: RecommendationDefaults) => apiPut<RecommendationDefaults>('/recommendations/defaults', spec), { setQuery: ['recommendation-defaults'], meta: { silent: true } })
+export const useRecommendationDefaults = qHook<RecommendationDefaults>('recommendation-defaults', '/recommendations/defaults', { staleTime: 60 * 60 * 1000 })
+export const useSaveRecommendationDefaults = putHook<RecommendationDefaults, RecommendationDefaults>('/recommendations/defaults', { setQuery: 'recommendation-defaults', meta: { silent: true } })
 export interface SearchDefaults {
   yearMin?: number | null; yearMax?: number | null; types?: string[] | null; statuses?: string[] | null; genres?: string[] | null;
   tags?: string[] | null; minChapters?: number | null; maxChapters?: number | null; minRating?: number | null;
   contentRatings?: string[] | null; rules?: CatalogueRule[] | null; credits?: CatalogueCredit[] | null;
 }
-export const useDiscoverSearchDefaults = () => useApiQuery<SearchDefaults>(['discover-search-defaults'], '/recommendations/discover/searchdefaults', { staleTime: 60 * 60 * 1000 })
-export const useSaveDiscoverSearchDefaults = () =>
-  useApiMutation((spec: SearchDefaults) => apiPut<SearchDefaults>('/recommendations/discover/searchdefaults', spec), { setQuery: ['discover-search-defaults'], meta: { silent: true } })
+export const useDiscoverSearchDefaults = qHook<SearchDefaults>('discover-search-defaults', '/recommendations/discover/searchdefaults', { staleTime: 60 * 60 * 1000 })
+export const useSaveDiscoverSearchDefaults = putHook<SearchDefaults, SearchDefaults>('/recommendations/discover/searchdefaults', { setQuery: 'discover-search-defaults', meta: { silent: true } })
 export interface MangaBakaTag { name: string; weight: string; description: string | null; isSpoiler: boolean }
 export interface MangaBakaSourceRating { source: string; rating: number }
 export interface MangaBakaDetail {
@@ -567,24 +562,18 @@ export const useRecommendationIndex = (enabled = true) =>
       return d.running || d.modelSwitching || counting ? 2000 : false
     },
   })
-export const useBuildRecommendationIndex = () =>
-  useApiMutation(() => apiPost<{ started: boolean; message?: string }>('/settings/recommendations/build'), { invalidate: [['recommendation-index']] })
-export const useDownloadPrebuiltIndex = () =>
-  useApiMutation(() => apiPost<PrebuiltIndexResult>('/settings/recommendations/prebuilt/download'), { invalidate: [['recommendation-index']] })
-export const useSetPrebuiltIndexEnabled = () =>
-  useApiMutation((enabled: boolean) => apiPut<{ enabled: boolean }>('/settings/recommendations/prebuilt', { enabled }), { invalidate: [['recommendation-index']] })
-export const useSetEmbeddingModel = () =>
-  useApiMutation((model: string) => apiPut<{ model: string; switching: boolean; reason: string }>('/settings/recommendations/model', { model }), {
-    invalidate: [['recommendation-index']],
+export const useBuildRecommendationIndex = postHook<{ started: boolean; message?: string }>('/settings/recommendations/build', { invalidate: 'recommendation-index' })
+export const useDownloadPrebuiltIndex = postHook<PrebuiltIndexResult>('/settings/recommendations/prebuilt/download', { invalidate: 'recommendation-index' })
+export const useSetPrebuiltIndexEnabled = mHook((enabled: boolean) => apiPut<{ enabled: boolean }>('/settings/recommendations/prebuilt', { enabled }), { invalidate: 'recommendation-index' })
+export const useSetEmbeddingModel = mHook((model: string) => apiPut<{ model: string; switching: boolean; reason: string }>('/settings/recommendations/model', { model }), {
+    invalidate: 'recommendation-index',
   })
-export const useSetUseFullDump = () =>
-  useApiMutation((useFullDump: boolean) => apiPut<{ useFullDump: boolean }>('/settings/recommendations/fulldump', { useFullDump }), { invalidate: [['recommendation-index']] })
-export const useAddSeries = () => useApiMutation((request: AddSeriesRequest) => apiPost<SeriesDto>('/series', request), { invalidate: [['series'], ...affectedKeyTuples] })
-export const useDeleteSeries = () =>
-  useApiMutation(
+export const useSetUseFullDump = mHook((useFullDump: boolean) => apiPut<{ useFullDump: boolean }>('/settings/recommendations/fulldump', { useFullDump }), { invalidate: 'recommendation-index' })
+export const useAddSeries = postHook<SeriesDto, AddSeriesRequest>('/series', { invalidate: ['series', ...affectedKeyTuples] })
+export const useDeleteSeries = mHook(
     ({ id, deleteFiles, permanent = false }: { id: number; deleteFiles: boolean; permanent?: boolean }) => apiDelete(`/series/${id}?deleteFiles=${deleteFiles}&permanent=${permanent}`),
     {
-      invalidate: [['series'], ['recycle-bin'], ...affectedKeyTuples],
+      invalidate: ['series', 'recycle-bin', ...affectedKeyTuples],
       onSuccess: (_d, { id }, qc) => qc.setQueryData<SeriesDto[]>(['series'], (list) => list?.filter((s) => s.id !== id)),
     },
   )
@@ -593,27 +582,22 @@ const archiveKeys = (seriesIds: number[]) => [
 ]
 export const useArchivePreview = (id: number | null, enabled = true) =>
   useApiQuery<ArchivePreview>(['archive-preview', id], `/series/${id}/archive-preview`, { enabled: enabled && id !== null, staleTime: 0 })
-export const useArchiveSeries = () =>
-  useApiMutation(
+export const useArchiveSeries = mHook(
     ({ id, removeFiles, permanent = false }: { id: number } & ArchiveSeriesRequest) => apiPost<ArchiveSeriesResponse>(`/series/${id}/archive`, { removeFiles, permanent }),
     { invalidate: (_d, { id }) => archiveKeys([id]) },
   )
-export const useBulkArchiveSeries = () =>
-  useApiMutation(
+export const useBulkArchiveSeries = mHook(
     ({ seriesIds, removeFiles, permanent = false }: BulkArchiveSeriesRequest) => apiPost<BulkArchiveSeriesResponse>('/series/archive/bulk', { seriesIds, removeFiles, permanent }),
     { invalidate: (_d, { seriesIds }) => archiveKeys(seriesIds) },
   )
-export const useRestoreSeries = () =>
-  useApiMutation(
+export const useRestoreSeries = mHook(
     ({ id, redownloadRemoved = false }: { id: number } & Partial<RestoreSeriesRequest>) => apiPost<RestoreSeriesResponse>(`/series/${id}/restore`, { redownloadRemoved }),
     { invalidate: (_d, { id }) => archiveKeys([id]) },
   )
-export const useDismissArchiveHint = () => useApiMutation((id: number) => apiPost(`/series/${id}/archive-hint/dismiss`), { invalidate: (_d, id) => [['series', id]] })
-export const useDismissCompleteHint = () =>
-  useApiMutation((id: number) => apiPost(`/series/${id}/complete-hint/dismiss`), { invalidate: (_d, id) => [['series', id], ['reader-ending', id]] })
-export const useDismissRateHint = () => useApiMutation((id: number) => apiPost(`/series/${id}/rate-hint/dismiss`), { invalidate: (_d, id) => [['series', id]] })
-export const useRemoveArchivedFiles = () =>
-  useApiMutation(
+export const useDismissArchiveHint = postHook<void, number>((id) => `/series/${id}/archive-hint/dismiss`, { invalidate: (_d, id) => [['series', id]] })
+export const useDismissCompleteHint = postHook<void, number>((id) => `/series/${id}/complete-hint/dismiss`, { invalidate: (_d, id) => [['series', id], ['reader-ending', id]] })
+export const useDismissRateHint = postHook<void, number>((id) => `/series/${id}/rate-hint/dismiss`, { invalidate: (_d, id) => [['series', id]] })
+export const useRemoveArchivedFiles = mHook(
     ({ id, permanent = false }: { id: number; permanent?: boolean }) => apiPost<ArchiveSeriesResponse>(`/series/${id}/archive/removefiles`, { permanent }),
     { invalidate: (_d, { id }) => archiveKeys([id]) },
   )
@@ -645,20 +629,15 @@ export const seriesSimilarKey = (seriesId: number) => ['series-similar', seriesI
 export const useSeriesSimilar = (seriesId: number, enabled = true) =>
   useApiQuery<RecommendationItem[]>(seriesSimilarKey(seriesId), `/series/${seriesId}/similar`, { enabled, staleTime: 60 * 60 * 1000 })
 const refreshSeriesKeys = (seriesId: number) => [['chapters', seriesId], ['sourcemappings', seriesId], ['source-order', seriesId], ['series']]
-export const useRefreshSeries = () =>
-  useApiMutation((seriesId: number) => apiPost<{ newChapters: number }>(`/series/${seriesId}/refresh`), { invalidate: (_d, seriesId) => refreshSeriesKeys(seriesId) })
-export const useRefreshSourceSnapshots = () =>
-  useApiMutation(
-    (body: { seriesId: number; excludeMappingId: number }) => apiPost<{ newChapters: number }>('/sourcemapping/snapshots/refresh', body),
+export const useRefreshSeries = postHook<{ newChapters: number }, number>((seriesId) => `/series/${seriesId}/refresh`, { invalidate: (_d, seriesId) => refreshSeriesKeys(seriesId) })
+export const useRefreshSourceSnapshots = postHook<{ newChapters: number }, { seriesId: number; excludeMappingId: number }>('/sourcemapping/snapshots/refresh',
     { invalidate: (_d, { seriesId }) => refreshSeriesKeys(seriesId) },
   )
-export const useRefreshMetadata = () =>
-  useApiMutation((seriesId: number) => apiPost<SeriesDto>(`/series/${seriesId}/refreshmetadata`), { invalidate: (_d, seriesId) => [['series', seriesId], ['series']] })
-export const useMoveSeries = () =>
-  useApiMutation(
+export const useRefreshMetadata = postHook<SeriesDto, number>((seriesId) => `/series/${seriesId}/refreshmetadata`, { invalidate: (_d, seriesId) => [['series', seriesId], 'series'] })
+export const useMoveSeries = mHook(
     ({ seriesId, rootFolderId, moveFiles = true }: { seriesId: number; rootFolderId: number; moveFiles?: boolean }) =>
       apiPost<SeriesDto>(`/series/${seriesId}/move`, { rootFolderId, moveFiles }),
-    { invalidate: (_d, { seriesId }) => [['series', seriesId], ['series-files', seriesId], ['series']] },
+    { invalidate: (_d, { seriesId }) => [['series', seriesId], ['series-files', seriesId], 'series'] },
   )
 export interface RelinkChapterRef { id: number; label: string }
 export interface RelinkOptions { excludedPaths: string[]; pinnedChapterIds: number[] }
@@ -680,15 +659,13 @@ export const useRelinkPlan = (seriesId: number, options: RelinkOptions, enabled:
 export const useApplyRelink = (seriesId: number) =>
   useApiMutation(
     (request: RelinkOptions & { deleteSuperseded: boolean; confirmedSuperseded: string[] }) => apiPost<RelinkResult>(`/series/${seriesId}/relink`, request),
-    { invalidate: [['chapters', seriesId], ['series-files', seriesId], ['series']], onSuccess: (_d, _v, qc) => void qc.removeQueries({ queryKey: ['relink-plan', seriesId] }) },
+    { invalidate: [['chapters', seriesId], ['series-files', seriesId], 'series'], onSuccess: (_d, _v, qc) => void qc.removeQueries({ queryKey: ['relink-plan', seriesId] }) },
   )
 export interface RescanResult { newFiles: number; relinked: number; removed: number; unrecognized: number }
-export const useRescanSeries = () =>
-  useApiMutation((seriesId: number) => apiPost<RescanResult>(`/series/${seriesId}/rescan`), {
-    invalidate: (_d, seriesId) => [['chapters', seriesId], ['series-files', seriesId], ['series']],
+export const useRescanSeries = postHook<RescanResult, number>((seriesId) => `/series/${seriesId}/rescan`, {
+    invalidate: (_d, seriesId) => [['chapters', seriesId], ['series-files', seriesId], 'series'],
   })
-export const useSearchChapter = () =>
-  useApiMutation((chapterId: number) => apiPost<{ queueItemId: number }>(`/chapter/${chapterId}/search`), { invalidate: [['queue'], ['queue-summary']] })
+export const useSearchChapter = postHook<{ queueItemId: number }, number>((chapterId) => `/chapter/${chapterId}/search`, { invalidate: ['queue', 'queue-summary'] })
 interface WantedChapterFlight {
   token: symbol; baseSnapshots: { queryKey: readonly unknown[]; prev: Pick<ChapterDto, 'wanted' | 'fileRemovedAt' | 'fileAutoRemoved'> }[];
   chain: Promise<unknown>;
@@ -745,49 +722,37 @@ export function useToggleChapterWanted() {
     },
   })
 }
-export const useSetChaptersWanted = () =>
-  useApiMutation((body: { chapterIds: number[]; wanted: boolean }) => apiPut<{ updated: number }>('/chapter/wanted', body), { invalidate: [['chapters'], ['series']] })
-export const useClearDelisted = () => useApiMutation((chapterIds: number[]) => apiPost<{ cleared: number }>('/chapter/delisted/clear', { chapterIds }), { invalidate: [['chapters']] })
+export const useSetChaptersWanted = putHook<{ updated: number }, { chapterIds: number[]; wanted: boolean }>('/chapter/wanted', { invalidate: ['chapters', 'series'] })
+export const useClearDelisted = mHook((chapterIds: number[]) => apiPost<{ cleared: number }>('/chapter/delisted/clear', { chapterIds }), { invalidate: 'chapters' })
 const CHAPTER_QUEUE_KEYS = [['chapters'], ['queue'], ['queue-summary'], ['series']] as const
 const CHAPTER_FILE_KEYS = [['chapters'], ['series-files'], ['series']] as const
 const CHAPTER_DELETE_KEYS = [['recycle-bin'], ['chapters'], ['series-files'], ['series']] as const
-export const useDownloadChapters = () =>
-  useApiMutation((chapterIds: number[]) => apiPost<{ queued: number; error: string | null }>('/chapter/download', { chapterIds }), { invalidate: CHAPTER_QUEUE_KEYS })
-export const useDownloadChapterFrom = () =>
-  useApiMutation(
+export const useDownloadChapters = mHook((chapterIds: number[]) => apiPost<{ queued: number; error: string | null }>('/chapter/download', { chapterIds }), { invalidate: CHAPTER_QUEUE_KEYS })
+export const useDownloadChapterFrom = mHook(
     ({ chapterId, sourceMappingId }: { chapterId: number; sourceMappingId: number }) => apiPost<{ queueItemId: number }>(`/chapter/${chapterId}/download-from`, { sourceMappingId }),
     { invalidate: CHAPTER_QUEUE_KEYS },
   )
-export const useDownloadNext = () =>
-  useApiMutation(
+export const useDownloadNext = mHook(
     ({ seriesId, count }: { seriesId: number; count: number }) => apiPost<{ queued: number }>(`/series/${seriesId}/download/next`, { count }),
     { invalidate: CHAPTER_QUEUE_KEYS },
   )
-export const useLinkChapters = () =>
-  useApiMutation((body: { chapterIds: number[]; relativePath: string }) => apiPut<{ fileId: number; linked: number }>('/chapter/link', body), { invalidate: CHAPTER_FILE_KEYS })
-export const useAddChapter = () =>
-  useApiMutation(
-    (body: { seriesId: number; number: number | null; volume: number | null; title: string | null; relativePath: string | null }) => apiPost<{ id: number }>('/chapter', body),
+export const useLinkChapters = putHook<{ fileId: number; linked: number }, { chapterIds: number[]; relativePath: string }>('/chapter/link', { invalidate: CHAPTER_FILE_KEYS })
+export const useAddChapter = postHook<{ id: number }, { seriesId: number; number: number | null; volume: number | null; title: string | null; relativePath: string | null }>('/chapter',
     { invalidate: CHAPTER_FILE_KEYS },
   )
-export const useEditChapter = () =>
-  useApiMutation(
+export const useEditChapter = mHook(
     ({ id, ...body }: { id: number; number: number | null; volume: number | null; title: string | null }) => apiPut<{ edited: number }>(`/chapter/${id}`, body),
     { invalidate: CHAPTER_FILE_KEYS, meta: { silent: true } },
   )
-export const useRenumberChapters = () =>
-  useApiMutation(
-    (body: { chapterIds: number[]; shift: number | null; setVolume: boolean; volume: number | null }) => apiPut<{ edited: number }>('/chapter/renumber', body),
+export const useRenumberChapters = putHook<{ edited: number }, { chapterIds: number[]; shift: number | null; setVolume: boolean; volume: number | null }>('/chapter/renumber',
     { invalidate: CHAPTER_FILE_KEYS, meta: { silent: true } },
   )
-export const useUnlinkChapters = () => useApiMutation((chapterIds: number[]) => apiPut<{ unlinked: number }>('/chapter/unlink', chapterIds), { invalidate: CHAPTER_FILE_KEYS })
-export const useDeleteChapters = () =>
-  useApiMutation(
+export const useUnlinkChapters = putHook<{ unlinked: number }, number[]>('/chapter/unlink', { invalidate: CHAPTER_FILE_KEYS })
+export const useDeleteChapters = mHook(
     ({ chapterIds, permanent = false }: { chapterIds: number[]; permanent?: boolean }) => apiDelete<{ deleted: number }>(`/chapter?permanent=${permanent}`, chapterIds),
     { invalidate: CHAPTER_DELETE_KEYS },
   )
-export const useDeleteChapterFiles = () =>
-  useApiMutation(
+export const useDeleteChapterFiles = mHook(
     ({ chapterIds, permanent = false }: { chapterIds: number[]; permanent?: boolean }) =>
       apiPost<{ deleted: number; kept: number; failed: number; chaptersRemoved: number }>(`/chapter/deletefiles?permanent=${permanent}`, chapterIds),
     { invalidate: CHAPTER_DELETE_KEYS },
@@ -796,7 +761,7 @@ export const useDeleteSeriesFiles = (seriesId: number) =>
   useApiMutation(
     ({ relativePaths, permanent = false }: { relativePaths: string[]; permanent?: boolean }) =>
       apiDelete<{ deleted: number; failed: number }>(`/series/${seriesId}/files?permanent=${permanent}`, relativePaths),
-    { invalidate: [['recycle-bin'], ['series-files', seriesId], ['chapters', seriesId], ['series']] },
+    { invalidate: ['recycle-bin', ['series-files', seriesId], ['chapters', seriesId], 'series'] },
   )
 
 function useQueuePushed() { const pushed = useAuth().can('Admin'); const connected = useHubConnected(); return { pushed, connected, live: pushed && connected } }
@@ -858,12 +823,11 @@ export function useGroupedQueueHistory(page: number, pageSize = 25, status: Queu
   })
 }
 const QUEUE_MUTATION_KEYS = [['queue'], ['queue-summary'], ['queue-failed']] as const
-export const useRetryQueueItem = () => useApiMutation((id: number) => apiPost(`/queue/${id}/retry`), { invalidate: QUEUE_MUTATION_KEYS })
+export const useRetryQueueItem = postHook<void, number>((id) => `/queue/${id}/retry`, { invalidate: QUEUE_MUTATION_KEYS })
 export const useImportPlan = (id: number | null) => useApiQuery<TorrentImportPlanDto>(['import-plan', id], `/queue/${id}/import-plan`, { enabled: id !== null, meta: { silent: true } })
-export const useSettleImport = () =>
-  useApiMutation(
+export const useSettleImport = mHook(
     ({ id, ...body }: { id: number; mode: ImportDecision; skipFiles?: string[]; parsingFingerprint?: string }) => apiPost<ImportDecisionResultDto | void>(`/queue/${id}/import`, body),
-    { invalidate: [['queue'], ['queue-summary'], ['queue-history'], ['series'], ['chapters'], ['series-files'], ['reader-continue'], ['reader-ending'], ['home', 'recently-added']] },
+    { invalidate: ['queue', 'queue-summary', 'queue-history', 'series', 'chapters', 'series-files', 'reader-continue', 'reader-ending', ['home', 'recently-added']] },
   )
 const pendingQueueRemovals = new Set<number>()
 let activeQueueRemovals = 0
@@ -929,10 +893,9 @@ export function useRestoreQueueItem() {
   const qc = useQueryClient()
   return useApiMutation((id: number) => apiPost(`/queue/${id}/restore`), { meta: { silent: true }, onSettled: () => invalidateAll(qc, QUEUE_MUTATION_KEYS) })
 }
-export const useFailedQueueGroups = (enabled = true) => useApiQuery<QueueFailureGroupDto[]>(['queue-failed'], '/queue/failed', { enabled, refetchInterval: 10_000 })
-export const useRetryFailedQueue = () => useApiMutation((filter: QueueFailedAction) => apiPost<{ affected: number }>('/queue/retry-failed', filter), { invalidate: QUEUE_MUTATION_KEYS })
-export const useRemoveFailedQueue = () =>
-  useApiMutation((filter: QueueFailedAction) => apiPost<{ affected: number }>('/queue/remove-failed', filter), { invalidate: QUEUE_MUTATION_KEYS })
+export const useFailedQueueGroups = qEn<QueueFailureGroupDto[]>('queue-failed', '/queue/failed', {  refetchInterval: 10_000 })
+export const useRetryFailedQueue = postHook<{ affected: number }, QueueFailedAction>('/queue/retry-failed', { invalidate: QUEUE_MUTATION_KEYS })
+export const useRemoveFailedQueue = postHook<{ affected: number }, QueueFailedAction>('/queue/remove-failed', { invalidate: QUEUE_MUTATION_KEYS })
 export const QUEUE_PAUSE_KEY = ['queue-pause']
 
 export function useQueuePause() {
@@ -940,16 +903,13 @@ export function useQueuePause() {
   const connected = useHubConnected()
   return useQuery({ queryKey: QUEUE_PAUSE_KEY, queryFn: ({ signal }) => api<QueuePauseDto>('/queue/pause', { signal }), refetchInterval: !pushed ? 30_000 : connected ? false : 60_000 })
 }
-export const usePauseQueue = () => useApiMutation((request: QueuePauseRequest) => apiPut<QueuePauseDto>('/queue/pause', request), { setQuery: ['queue-pause'] })
-export const useResumeQueue = () =>
-  useApiMutation((source?: string) => apiDelete<QueuePauseDto>(`/queue/pause${source ? `?source=${encodeURIComponent(source)}` : ''}`), { setQuery: ['queue-pause'] })
-export const usePauseSeriesQueue = () =>
-  useApiMutation((body: { seriesId: number; resumeAt?: string }) => apiPut<QueuePauseDto>('/queue/pause/series', body), { setQuery: ['queue-pause'], invalidate: [['queue-eta']] })
-export const useResumeSeriesQueue = () =>
-  useApiMutation((seriesId: number) => apiDelete<QueuePauseDto>(`/queue/pause/series/${seriesId}`), { setQuery: ['queue-pause'], invalidate: [['queue-eta']] })
+export const usePauseQueue = putHook<QueuePauseDto, QueuePauseRequest>('/queue/pause', { setQuery: 'queue-pause' })
+export const useResumeQueue = mHook((source?: string) => apiDelete<QueuePauseDto>(`/queue/pause${source ? `?source=${encodeURIComponent(source)}` : ''}`), { setQuery: 'queue-pause' })
+export const usePauseSeriesQueue = putHook<QueuePauseDto, { seriesId: number; resumeAt?: string }>('/queue/pause/series', { setQuery: 'queue-pause', invalidate: 'queue-eta' })
+export const useResumeSeriesQueue = delHook<QueuePauseDto, number>((seriesId) => `/queue/pause/series/${seriesId}`, { setQuery: 'queue-pause', invalidate: 'queue-eta' })
 export const useQueueEta = (enabled = true) =>
   useQuery({ queryKey: ['queue-eta'], queryFn: ({ signal }) => api<QueueEtaDto>('/queue/eta', { signal }), enabled, refetchInterval: 30_000, meta: { silent: true } })
-export const useClearQueue = () => useApiMutation(() => apiDelete<{ cleared: number }>('/queue'), { invalidate: [['queue'], ['queue-summary'], ['queue-history']] })
+export const useClearQueue = delHook<{ cleared: number }>('/queue', { invalidate: ['queue', 'queue-summary', 'queue-history'] })
 
 export function useReorderQueue() {
   const qc = useQueryClient()
@@ -981,50 +941,39 @@ export const useSetMonitorMode = () =>
   useSeriesMutation<MonitorModeResult, { seriesId: number; mode: string }, SeriesDto>(
     ({ seriesId, mode }) => apiPost<MonitorModeResult>(`/series/${seriesId}/monitormode`, { mode }),
     ({ mode }) => ({ monitorNewItems: mode, monitored: mode !== 'None' }),
-    { invalidate: [['series']] },
+    { invalidate: 'series' },
   )
 export interface SetUpgradeProfileResult { upgradeProfileId: number | null }
-export const useSetReadFileCleanup = () =>
-  useApiMutation(
+export const useSetReadFileCleanup = mHook(
     ({ seriesId, mode }: { seriesId: number; mode: string }) => apiPost<{ readFileCleanup: string }>(`/series/${seriesId}/readcleanup`, { mode }),
-    { invalidate: [['series'], ['chapters']] },
+    { invalidate: ['series', 'chapters'] },
   )
-export const useSetSeriesPageConversion = () =>
-  useApiMutation(
+export const useSetSeriesPageConversion = mHook(
     ({ seriesId, mode }: { seriesId: number; mode: string }) => apiPost<{ pageConversion: string }>(`/series/${seriesId}/pageconversion`, { mode }),
-    { invalidate: [['series']], onSuccess: (_d, _v, qc) => void qc.invalidateQueries({ queryKey: ['page-conversion'], exact: true }) },
+    { invalidate: 'series', onSuccess: (_d, _v, qc) => void qc.invalidateQueries({ queryKey: ['page-conversion'], exact: true }) },
   )
 export interface ReadFileCleanupSettings { enabled: boolean; days: number; keepLast: boolean }
-export const useReadFileCleanupSettings = () => useApiQuery<ReadFileCleanupSettings>(['settings', 'readcleanup'], '/settings/readcleanup')
-export const useSaveReadFileCleanupSettings = () =>
-  useOptimisticMutation<ReadFileCleanupSettings, ReadFileCleanupSettings, ReadFileCleanupSettings>(
-    (body) => apiPut<ReadFileCleanupSettings>('/settings/readcleanup', body),
-    ['settings', 'readcleanup'],
-    (body) => body,
-    { invalidate: [['settings', 'readcleanup'], ['series'], ['chapters']] },
-  )
-export const useSetUpgradeProfile = () =>
-  useApiMutation(
+export const [useReadFileCleanupSettings, useSaveReadFileCleanupSettings] = settingsPair<ReadFileCleanupSettings>('readcleanup', { invalidate: [['settings', 'readcleanup'], 'series', 'chapters'] })
+export const useSetUpgradeProfile = mHook(
     ({ seriesId, upgradeProfileId }: { seriesId: number; upgradeProfileId: number | null }) =>
       apiPost<SetUpgradeProfileResult>(`/series/${seriesId}/upgradeprofile`, { upgradeProfileId }),
-    { invalidate: [['series'], ['chapters'], ['upgrades'], ['series-files'], ['source-order']] },
+    { invalidate: ['series', 'chapters', 'upgrades', 'series-files', 'source-order'] },
   )
 export interface SetIncognitoResult { incognito: string }
 
 export function invalidateActivityVisibility(qc: QueryClient) {
   invalidateAll(qc, [['stats'], ['progress'], ['reading-behaviour'], ['taste-insights'], ['taste-profile'], ['recommendations']])
 }
-export const useSetIncognito = () =>
-  useApiMutation(
+export const useSetIncognito = mHook(
     ({ seriesId, mode }: { seriesId: number; mode: string }) => apiPost<SetIncognitoResult>(`/series/${seriesId}/incognito`, { mode }),
-    { invalidate: (_d, { seriesId }) => [['series', seriesId], ['series']], onSuccess: (_d, _v, qc) => invalidateActivityVisibility(qc) },
+    { invalidate: (_d, { seriesId }) => [['series', seriesId], 'series'], onSuccess: (_d, _v, qc) => invalidateActivityVisibility(qc) },
   )
 export interface SetSeriesNotificationsResult { notificationMode: string }
 export const useSetSeriesNotificationMode = () =>
   useSeriesMutation<SetSeriesNotificationsResult, { seriesId: number; mode: string }, SeriesDto>(
     ({ seriesId, mode }) => apiPost<SetSeriesNotificationsResult>(`/series/${seriesId}/notifications`, { mode }),
     ({ mode }) => ({ notificationMode: mode }),
-    { invalidate: (_d, { seriesId }) => [['series', seriesId], ['series']] },
+    { invalidate: (_d, { seriesId }) => [['series', seriesId], 'series'] },
   )
 
 export function useSetSeriesPrepareAhead() {
@@ -1077,21 +1026,16 @@ export function useSetReadingStatus() {
     onSuccess: (_d, { seriesId }) => invalidateAll(qc, [['series', seriesId], ['series'], ['reader-ending', seriesId]]),
   })
 }
-export const useBulkSetReadingStatus = () =>
-  useApiMutation(
-    (body: { seriesIds: number[]; status: ReadingStatus }) => apiPost<{ updated: number }>('/series/reading-status/bulk', body),
+export const useBulkSetReadingStatus = postHook<{ updated: number }, { seriesIds: number[]; status: ReadingStatus }>('/series/reading-status/bulk',
     {
-      invalidate: [['series'], ['home', 'reading']], meta: { silent: true },
+      invalidate: ['series', ['home', 'reading']], meta: { silent: true },
       onSuccess: (_d, { seriesIds }) => { for (const id of seriesIds) readingStatusVersions.set(id, (readingStatusVersions.get(id) ?? 0) + 1) },
     },
   )
-export const useBulkSetUpgradeProfile = () =>
-  useApiMutation(
-    (body: { seriesIds: number[]; upgradeProfileId: number | null }) => apiPost<{ updated: number }>('/series/upgradeprofile/bulk', body),
-    { invalidate: [['series'], ['upgrades'], ['source-order']], meta: { silent: true } },
+export const useBulkSetUpgradeProfile = postHook<{ updated: number }, { seriesIds: number[]; upgradeProfileId: number | null }>('/series/upgradeprofile/bulk',
+    { invalidate: ['series', 'upgrades', 'source-order'], meta: { silent: true } },
   )
-export const useBulkSetSeriesNotificationMode = () =>
-  useApiMutation((body: { seriesIds: number[]; mode: string }) => apiPost<{ updated: number }>('/series/notifications/bulk', body), { invalidate: [['series']], meta: { silent: true } })
+export const useBulkSetSeriesNotificationMode = postHook<{ updated: number }, { seriesIds: number[]; mode: string }>('/series/notifications/bulk', { invalidate: 'series', meta: { silent: true } })
 export interface SetRatingResult {
   rating: number | null; provisionalRating?: number | null; provisionalAtChapter?: number | null;
   soFarSyncAsk?: { service: string; label: string }[];
@@ -1127,38 +1071,21 @@ export const useRatingCheckpoint = (seriesId: number | undefined, chapterId: num
     `/series/${seriesId}/rating-checkpoint`,
     { enabled: enabled && seriesId != null, staleTime: 0, refetchInterval: (q) => (q.state.data?.checkpoint == null && q.state.dataUpdateCount < 4 ? 1500 : false) },
   )
-export const useDismissRatingCheckpoint = () =>
-  useApiMutation((seriesId: number) => apiPost(`/series/${seriesId}/rating-checkpoint/dismiss`), {
+export const useDismissRatingCheckpoint = postHook<void, number>((seriesId) => `/series/${seriesId}/rating-checkpoint/dismiss`, {
     invalidate: (_d, seriesId) => [['series', seriesId]],
     onSuccess: (_d, seriesId, qc) => qc.setQueriesData<RatingCheckpointState>({ queryKey: ['rating-checkpoint', seriesId] }, (old) => old ? { ...old, checkpoint: null } : old),
   })
 export interface RatingPromptsSettings { enabled: boolean; volumes: boolean }
-export const useRatingPromptsSettings = () => useApiQuery<RatingPromptsSettings>(['settings', 'rating-prompts'], '/settings/rating-prompts')
-export const useSaveRatingPromptsSettings = () =>
-  useOptimisticMutation<RatingPromptsSettings, RatingPromptsSettings, RatingPromptsSettings>(
-    (settings) => apiPut<RatingPromptsSettings>('/settings/rating-prompts', settings),
-    ['settings', 'rating-prompts'],
-    (settings) => settings,
-    { seededBySave: true, setQuery: ['settings', 'rating-prompts'] },
-  )
+export const [useRatingPromptsSettings, useSaveRatingPromptsSettings] = settingsPair<RatingPromptsSettings>('rating-prompts', { seededBySave: true })
 export interface ReadingStatusSettings { autoHoldDays: number | null; autoDropDays: number | null }
-export const useReadingStatusSettings = () => useApiQuery<ReadingStatusSettings>(['settings', 'reading-status'], '/settings/reading-status')
-export const useSaveReadingStatusSettings = () =>
-  useOptimisticMutation<ReadingStatusSettings, ReadingStatusSettings, ReadingStatusSettings>(
-    (settings) => apiPut<ReadingStatusSettings>('/settings/reading-status', settings),
-    ['settings', 'reading-status'],
-    (settings) => settings,
-    { seededBySave: true, setQuery: ['settings', 'reading-status'] },
-  )
+export const [useReadingStatusSettings, useSaveReadingStatusSettings] = settingsPair<ReadingStatusSettings>('reading-status', { seededBySave: true })
 export const useSetProvisionalRating = () =>
   useRatingMutation(
     ({ seriesId, rating }: { seriesId: number; rating: number | null }) => apiPut<SetRatingResult>(`/series/${seriesId}/rating/provisional`, { rating }),
     (data, { seriesId }) => { if (data.soFarSyncAsk?.length) askSoFarSync({ trackers: data.soFarSyncAsk, seriesId }) },
     ({ rating }) => ({ provisionalRating: rating }),
   )
-export const useSetSoFarSync = () =>
-  useApiMutation(
-    (body: { services: string[]; enabled: boolean; seriesId?: number }) => apiPut<{ services: string[]; enabled: boolean }>('/scrobble/sofar', body),
+export const useSetSoFarSync = putHook<{ services: string[]; enabled: boolean }, { services: string[]; enabled: boolean; seriesId?: number }>('/scrobble/sofar',
     { invalidate: [['scrobble', 'status']] },
   )
 export const useFinalizeRating = () => useRatingMutation(({ seriesId }: { seriesId: number }) => apiPost<SetRatingResult>(`/series/${seriesId}/rating/finalize`))
@@ -1188,37 +1115,31 @@ export function useRateSeries() {
   }
 }
 export const TAGS_KEY = ['tags']
-export const useTags = (enabled = true) => useApiQuery<TagDto[]>(TAGS_KEY, '/tags', { staleTime: 60 * 1000, enabled })
+export const useTags = qEn<TagDto[]>(TAGS_KEY, '/tags', { staleTime: 60 * 1000 })
 export const useCreateTag = ({ silent = false }: { silent?: boolean } = {}) =>
-  useApiMutation((body: { label: string; color?: string }) => apiPost<TagDto>('/tags', body), { meta: { silent }, invalidate: [['tags']] })
-export const useUpdateTag = () =>
-  useApiMutation(({ id, ...body }: { id: number; label?: string; color?: string }) => apiPut<TagDto>(`/tags/${id}`, body), { invalidate: [['tags'], ['series']] })
-export const useDeleteTag = () => useApiMutation((id: number) => apiDelete(`/tags/${id}`), { invalidate: [['tags'], ['series']] })
-export const useSetSeriesTags = () =>
-  useApiMutation(
+  useApiMutation((body: { label: string; color?: string }) => apiPost<TagDto>('/tags', body), { meta: { silent }, invalidate: 'tags' })
+export const useUpdateTag = mHook(({ id, ...body }: { id: number; label?: string; color?: string }) => apiPut<TagDto>(`/tags/${id}`, body), { invalidate: ['tags', 'series'] })
+export const useDeleteTag = delHook<void, number>((id) => `/tags/${id}`, { invalidate: ['tags', 'series'] })
+export const useSetSeriesTags = mHook(
     ({ seriesId, tagIds }: { seriesId: number; tagIds: number[] }) => apiPut<{ tagIds: number[] }>(`/series/${seriesId}/tags`, { tagIds }),
     {
-      meta: { silent: true }, invalidate: (_d, { seriesId }) => [['series', seriesId], ['series'], ['tags']],
+      meta: { silent: true }, invalidate: (_d, { seriesId }) => [['series', seriesId], 'series', 'tags'],
       onSuccess: (data, { seriesId }, qc) => qc.setQueryData<SeriesDto>(seriesDetailKey(seriesId), (series) => series && { ...series, tagIds: data.tagIds }),
     },
   )
-export const useBulkTag = () =>
-  useApiMutation(
-    (body: { seriesIds: number[]; add: number[]; remove: number[] }) => apiPost<{ updated: number }>('/tags/bulk', body),
-    { invalidate: [['series'], ['tags']], meta: { silent: true } },
+export const useBulkTag = postHook<{ updated: number }, { seriesIds: number[]; add: number[]; remove: number[] }>('/tags/bulk',
+    { invalidate: ['series', 'tags'], meta: { silent: true } },
   )
 export const SAVED_FILTERS_KEY = ['library-filters']
-export const useSavedFilters = (enabled = true) => useApiQuery<SavedFilterDto[]>(SAVED_FILTERS_KEY, '/library/filters', { staleTime: 60 * 1000, enabled })
-export const useSaveFilter = () =>
-  useApiMutation(
+export const useSavedFilters = qEn<SavedFilterDto[]>(SAVED_FILTERS_KEY, '/library/filters', { staleTime: 60 * 1000 })
+export const useSaveFilter = mHook(
     ({ id, name, spec }: { id?: number; name: string; spec: LibraryFilterSpec }) =>
       id ? apiPut<SavedFilterDto>(`/library/filters/${id}`, { name, spec }) : apiPost<SavedFilterDto>('/library/filters', { name, spec }),
-    { invalidate: [['library-filters']], meta: { silent: true } },
+    { invalidate: 'library-filters', meta: { silent: true } },
   )
-export const useSetDefaultSavedFilter = () =>
-  useApiMutation(
+export const useSetDefaultSavedFilter = mHook(
     ({ id, isDefault }: { id: number; isDefault: boolean }) => apiPut<SavedFilterDto>(`/library/filters/${id}/default`, { isDefault }),
-    { invalidate: [['library-filters']] },
+    { invalidate: 'library-filters' },
   )
 
 export function useReorderSavedFilters() {
@@ -1232,20 +1153,18 @@ export function useReorderSavedFilters() {
     onSettled: () => void qc.invalidateQueries({ queryKey: ['library-filters'] }),
   })
 }
-export const useRestoreSavedFilter = () =>
-  useApiMutation((filter: SavedFilterDto) => apiPost<SavedFilterDto>('/library/filters/restore', filter), { invalidate: [['library-filters'], ['custom-rail-items']] })
-export const useDeleteSavedFilter = () => useApiMutation((id: number) => apiDelete(`/library/filters/${id}`), { invalidate: [['library-filters']] })
-export const useSearchMissing = () =>
-  useApiMutation((seriesId: number) => apiPost<{ queued: number }>(`/series/${seriesId}/searchmissing`), { invalidate: [['queue'], ['queue-summary'], ['series']] })
+export const useRestoreSavedFilter = postHook<SavedFilterDto, SavedFilterDto>('/library/filters/restore', { invalidate: ['library-filters', 'custom-rail-items'] })
+export const useDeleteSavedFilter = delHook<void, number>((id) => `/library/filters/${id}`, { invalidate: 'library-filters' })
+export const useSearchMissing = postHook<{ queued: number }, number>((seriesId) => `/series/${seriesId}/searchmissing`, { invalidate: ['queue', 'queue-summary', 'series'] })
 export interface HealthIssue { type: string; severity: string; message: string }
 export const HEALTH_KEY = ['health']
-export const useHealth = (enabled = true) => useApiQuery<HealthIssue[]>(HEALTH_KEY, '/system/health', { staleTime: STATUS_STALE_MS, refetchInterval: 180_000, enabled })
+export const useHealth = qEn<HealthIssue[]>(HEALTH_KEY, '/system/health', { staleTime: STATUS_STALE_MS, refetchInterval: 180_000 })
 export const UPDATE_STATUS_KEY = ['system', 'update']
-export const useUpdateStatus = (enabled = true) => useApiQuery<UpdateStatusDto>(UPDATE_STATUS_KEY, '/system/update', { enabled })
+export const useUpdateStatus = qEn<UpdateStatusDto>(UPDATE_STATUS_KEY, '/system/update', {  })
 export interface OpdsSettings {
   enabled: boolean; trackProgress: boolean; hasToken: boolean; tokenPrefix: string | null; feedUrl: string | null; komga: boolean;
 }
-export const useOpdsSettings = () => useApiQuery<OpdsSettings>(['settings', 'opds'], '/settings/opds')
+export const useOpdsSettings = qHook<OpdsSettings>(['settings', 'opds'], '/settings/opds')
 
 export function useSaveOpdsSettings() {
   const qc = useQueryClient()
@@ -1268,19 +1187,12 @@ export function useRotateOpdsToken() {
     { setQuery: ['settings', 'opds'], onError: (error) => refreshMintProofOn(qc, error) },
   )
 }
-export const useUpdateSettings = () => useApiQuery<UpdateSettingsDto>(['settings', 'updates'], '/settings/updates')
-export const useSaveUpdateSettings = () =>
-  useOptimisticMutation<UpdateSettingsDto, boolean, UpdateSettingsDto>(
-    (checkForUpdates) => apiPut<UpdateSettingsDto>('/settings/updates', { checkForUpdates }),
-    ['settings', 'updates'],
-    (checkForUpdates) => ({ checkForUpdates }),
-    { invalidate: [['settings', 'updates']] },
-  )
+export const [useUpdateSettings, useSaveUpdateSettings] = settingsPair<UpdateSettingsDto, boolean>('updates', { toPatch: (checkForUpdates) => ({ checkForUpdates }), toBody: (checkForUpdates) => ({ checkForUpdates }) })
 export const useHostInfo = (enabled = true) => useApiQuery<HostInfoDto>(['system', 'host'], '/system/host', { enabled })
-export const useSetNetworkAccess = () => useApiMutation((allowNetwork: boolean) => apiPut<HostInfoDto>('/system/host/network', { allowNetwork }), { setQuery: ['system', 'host'] })
-export const useRestartMaki = () => useApiMutation(() => apiPost('/system/restart'))
-export const useApplyUpdate = () => useApiMutation(() => apiPost('/system/update/apply'))
-export const useCheckForUpdatesNow = () => useApiMutation(() => apiPost<UpdateStatusDto>('/settings/updates/check'), { setQuery: ['system', 'update'] })
+export const useSetNetworkAccess = mHook((allowNetwork: boolean) => apiPut<HostInfoDto>('/system/host/network', { allowNetwork }), { setQuery: ['system', 'host'] })
+export const useRestartMaki = postHook('/system/restart')
+export const useApplyUpdate = postHook('/system/update/apply')
+export const useCheckForUpdatesNow = postHook<UpdateStatusDto>('/settings/updates/check', { setQuery: ['system', 'update'] })
 export type SourceMatchState = 'Searching' | 'Matched' | 'NoMatch' | 'Failed'
 export type SourceMatchProgress = Record<string, SourceMatchState>
 export interface SourceInfo {
@@ -1305,7 +1217,7 @@ export type SourceKind = 'official' | 'scanlator' | 'aggregator'
 export type SourceContent = 'manga' | 'manhwa' | 'manhua' | 'webtoon' | 'doujinshi'
 export type SourceRating = 'general' | 'mature' | 'adult'
 export const SOURCES_KEY = ['sources']
-export const useSources = (enabled = true) => useApiQuery<SourceInfo[]>(SOURCES_KEY, '/search/sources', { staleTime: Infinity, enabled })
+export const useSources = qEn<SourceInfo[]>(SOURCES_KEY, '/search/sources', { staleTime: Infinity })
 export const useSourceMatchFailures = (seriesId: number) =>
   useQuery<string[]>({ queryKey: ['sourcematch-failed', seriesId], queryFn: () => [], enabled: false, initialData: [], staleTime: Infinity })
 export const useSourceMatchProgress = (seriesId: number) =>
@@ -1321,12 +1233,10 @@ export interface ResolvedSourceUrl {
 }
 export const useResolveSourceUrl = (url: string) =>
   useApiQuery<ResolvedSourceUrl>(['resolve-source', url], `/search/resolvesource?url=${encodeURIComponent(url)}`, { enabled: url.length > 0, retry: false, staleTime: 5 * 60 * 1000 })
-export const useCreateMapping = () =>
-  useApiMutation(
-    (mapping: { seriesId: number; sourceName: string; sourceSeriesId: string; url: string; priority?: number }) => apiPost<SourceMappingDto>('/sourcemapping', mapping),
+export const useCreateMapping = postHook<SourceMappingDto, { seriesId: number; sourceName: string; sourceSeriesId: string; url: string; priority?: number }>('/sourcemapping',
     { invalidate: (_d, v) => [['sourcemappings', v.seriesId], ['sourcenearmisses', v.seriesId], ['source-order', v.seriesId], ['chapters', v.seriesId], ['series', v.seriesId]] },
   )
-export const useAutoMatchSources = () => useApiMutation((seriesIds: number[]) => apiPost<{ queued: number }>('/sourcemapping/automatch', { seriesIds }), { invalidate: [['series']] })
+export const useAutoMatchSources = mHook((seriesIds: number[]) => apiPost<{ queued: number }>('/sourcemapping/automatch', { seriesIds }), { invalidate: 'series' })
 
 export function useUpdateMapping() {
   const qc = useQueryClient()
@@ -1343,40 +1253,32 @@ export function useUpdateMapping() {
     onSettled: (_d, _e, v) => { if (qc.isMutating({ mutationKey }) === 1) { invalidateAll(qc, [['sourcemappings', v.seriesId], ['source-order', v.seriesId], ['series', v.seriesId]]) } },
   })
 }
-export const useReorderMappings = () =>
-  useApiMutation(
-    (value: { seriesId: number; orderedMappingIds: number[] }) => apiPut<SourceMappingDto[]>('/sourcemapping/priority', value),
+export const useReorderMappings = putHook<SourceMappingDto[], { seriesId: number; orderedMappingIds: number[] }>('/sourcemapping/priority',
     { invalidate: (_d, v) => [['sourcemappings', v.seriesId], ['source-order', v.seriesId]] },
   )
-export const useStartSourceCompare = () =>
-  useApiMutation(
-    (value: { seriesId: number; chapterNumber?: number }) => apiPost<CompareSnapshot>('/sourcemapping/compare', value),
+export const useStartSourceCompare = postHook<CompareSnapshot, { seriesId: number; chapterNumber?: number }>('/sourcemapping/compare',
     { setQuery: (_d, v) => ['source-compare', v.seriesId] },
   )
 export const useSourceCompare = (seriesId: number, enabled: boolean) =>
   useApiQuery<CompareSnapshot>(['source-compare', seriesId], `/sourcemapping/compare?seriesId=${seriesId}`, {
     enabled, retry: false, refetchInterval: (q) => (q.state.data?.running ? 1500 : false),
   })
-export const useRedownloadFromSource = () =>
-  useApiMutation(
-    (value: { seriesId: number; sourceName: string }) => apiPost<{ queued: number; unavailable: number }>('/chapter/redownload', value),
-    { invalidate: (_d, v) => [['chapters', v.seriesId], ['queue'], ['queue-summary']] },
+export const useRedownloadFromSource = postHook<{ queued: number; unavailable: number }, { seriesId: number; sourceName: string }>('/chapter/redownload',
+    { invalidate: (_d, v) => [['chapters', v.seriesId], 'queue', 'queue-summary'] },
   )
-export const useDeleteMapping = () =>
-  useApiMutation(({ id }: { id: number; seriesId: number }) => apiDelete(`/sourcemapping/${id}`), {
+export const useDeleteMapping = mHook(({ id }: { id: number; seriesId: number }) => apiDelete(`/sourcemapping/${id}`), {
     invalidate: (_d, v) => [['sourcemappings', v.seriesId], ['source-order', v.seriesId], ['series', v.seriesId]],
   })
 export interface SourceMappingRemovalResult {
   removedChapters: number; retainedChapters: number; detachedFiles: number; deletedFiles: number; failedFileDeletions: number;
   failedFileDeletionPaths: string[];
 }
-export const useRemoveMapping = () =>
-  useApiMutation(
+export const useRemoveMapping = mHook(
     ({ id, deleteFiles }: { id: number; seriesId: number; deleteFiles: boolean }) => apiPost<SourceMappingRemovalResult>(`/sourcemapping/${id}/remove`, { deleteFiles }),
     {
       invalidate: (_d, v) => [
         ['sourcemappings', v.seriesId], ['source-order', v.seriesId], ['chapters', v.seriesId], ['series-files', v.seriesId],
-        ['reader-progress', v.seriesId], ['series'], ['queue'], ['queue-summary'], ['queue-history'],
+        ['reader-progress', v.seriesId], 'series', 'queue', 'queue-summary', 'queue-history',
       ],
     },
   )
@@ -1388,12 +1290,12 @@ export interface DownloadClientSettings {
   pathMapFrom: string | null; pathMapTo: string | null;
 }
 export interface DownloadClientKindInfo { kind: DownloadClientKind; name: string; usesUsername: boolean; defaultUrl: string }
-export const useDownloadClientKinds = () => useApiQuery<DownloadClientKindInfo[]>(['downloadclient-kinds'], '/settings/downloadclient/kinds', { staleTime: Infinity })
+export const useDownloadClientKinds = qHook<DownloadClientKindInfo[]>('downloadclient-kinds', '/settings/downloadclient/kinds', { staleTime: Infinity })
 export type ConnectionName = 'indexer' | 'downloadclient' | 'kavita' | 'flaresolverr'
 export type ConnectionTestKey = Exclude<ConnectionName, 'indexer'> | 'suwayomi' | 'sourceproxy' | `indexer:${IndexerBackend}`
 export interface ConnectionTestStatus { key: ConnectionTestKey; ok: boolean; message: string | null; testedAt: string }
 export const CONNECTION_TESTS_KEY = ['settings', 'connection-tests'] as const
-export const useConnectionTests = () => useApiQuery<ConnectionTestStatus[]>(CONNECTION_TESTS_KEY, '/settings/connection-tests')
+export const useConnectionTests = qHook<ConnectionTestStatus[]>(CONNECTION_TESTS_KEY, '/settings/connection-tests')
 
 export function useConnectionTest(key: ConnectionTestKey | undefined) {
   const { data, isSuccess } = useConnectionTests()
@@ -1413,9 +1315,8 @@ export function useTestConnectionSettings<T>(name: ConnectionName) {
 export interface SourceProxySettings { url: string | null; sources: string[] }
 export interface SourceProxyTestResult { success: boolean; status: number | null; allowsPrivate: boolean | null; flareSolverr: boolean | null }
 const SOURCE_PROXY_KEY = ['settings', 'source-proxy'] as const
-export const useSourceProxy = (enabled = true) => useApiQuery<SourceProxySettings>(SOURCE_PROXY_KEY, '/settings/source-proxy', { enabled })
-export const useSaveSourceProxy = () =>
-  useApiMutation((value: SourceProxySettings) => apiPut<SourceProxySettings>('/settings/source-proxy', value), { setQuery: SOURCE_PROXY_KEY, invalidate: [CONNECTION_TESTS_KEY] })
+export const useSourceProxy = qEn<SourceProxySettings>(SOURCE_PROXY_KEY, '/settings/source-proxy', {  })
+export const useSaveSourceProxy = putHook<SourceProxySettings, SourceProxySettings>('/settings/source-proxy', { setQuery: SOURCE_PROXY_KEY, invalidate: [CONNECTION_TESTS_KEY] })
 
 export function useTestSourceProxy() {
   const qc = useQueryClient()
@@ -1428,9 +1329,8 @@ export interface IndexerOptions { indexerIds: string | null; categories: string 
 export interface IndexerEntry { id: string; name: string; enabled: boolean; protocol: string | null; categories: { id: number; name: string }[] }
 export const useIndexerSettings = (backend?: IndexerBackend) =>
   useApiQuery<IndexerSettings>(backend ? ['settings', 'indexer', backend] : ['settings', 'indexer'], backend ? `/settings/indexer?backend=${backend}` : '/settings/indexer')
-export const useSaveIndexerSettings = () =>
-  useApiMutation((value: IndexerSettings) => apiPut<IndexerSettings>('/settings/indexer', value), {
-    invalidate: [['settings', 'indexer'], ['settings', 'indexer-options'], ['indexer-indexers'], CONNECTION_TESTS_KEY],
+export const useSaveIndexerSettings = putHook<IndexerSettings, IndexerSettings>('/settings/indexer', {
+    invalidate: [['settings', 'indexer'], ['settings', 'indexer-options'], 'indexer-indexers', CONNECTION_TESTS_KEY],
   })
 
 export function useTestIndexerSettings() {
@@ -1439,8 +1339,7 @@ export function useTestIndexerSettings() {
 }
 export const useIndexerOptions = (backend: IndexerBackend | undefined) =>
   useApiQuery<IndexerOptions>(['settings', 'indexer-options', backend], `/settings/indexer/options?backend=${backend}`, { enabled: backend !== undefined })
-export const useSaveIndexerOptions = () =>
-  useApiMutation((value: IndexerOptions & { backend: IndexerBackend }) => apiPut<IndexerOptions>('/settings/indexer/options', value), { invalidate: [['settings', 'indexer-options']] })
+export const useSaveIndexerOptions = putHook<IndexerOptions, IndexerOptions & { backend: IndexerBackend }>('/settings/indexer/options', { invalidate: [['settings', 'indexer-options']] })
 export interface KavitaLibrary { id: number; name: string | null }
 export const useKavitaLibraries = (enabled: boolean) =>
   useApiQuery<KavitaLibrary[]>(['kavita-libraries'], '/settings/kavita/libraries', { enabled, retry: false, staleTime: 5 * 60 * 1000 })
@@ -1467,7 +1366,7 @@ export function useGrabRelease() {
     (payload: { seriesId: number; release: Pick<ReleaseDto, 'guid'> }) =>
       apiPost<{ queueItemId: number }>('/release/grab', { seriesId: payload.seriesId, release: { guid: payload.release.guid } }),
     {
-      invalidate: [['queue'], ['queue-summary']],
+      invalidate: ['queue', 'queue-summary'],
       onError: (error, { seriesId }) => {
         if (error instanceof ApiError && error.code === 'error.release.searchExpired') { void qc.invalidateQueries({ queryKey: ['releases', seriesId] }) }
       },
@@ -1478,8 +1377,7 @@ export interface MetadataSettings {
   dumpPresent: boolean; dumpSizeBytes: number | null; dumpRefreshedAt: string | null; dumpDownloadFailed: boolean;
 }
 export const METADATA_SETTINGS_KEY = ['settings', 'metadata']
-export const useMetadataSettings = () =>
-  useApiQuery<MetadataSettings>(METADATA_SETTINGS_KEY, '/settings/metadata', {
+export const useMetadataSettings = qHook<MetadataSettings>(METADATA_SETTINGS_KEY, '/settings/metadata', {
     refetchOnWindowFocus: (q) => q.state.status === 'error', refetchInterval: (q) => (q.state.data?.dumpPresent === false ? 5000 : false),
   })
 export interface DumpProgress {
@@ -1488,19 +1386,10 @@ export interface DumpProgress {
   lastInstalled: boolean; lastError: string | null;
 }
 export const DUMP_PROGRESS_KEY = ['settings', 'metadata', 'dump-progress']
-export const useDumpProgress = (enabled = true) =>
-  useApiQuery<DumpProgress>(DUMP_PROGRESS_KEY, '/settings/metadata/dump-progress', {
-    enabled, staleTime: STATUS_STALE_MS, refetchInterval: (q) => (q.state.data?.running ? 5000 : false),
-  })
+export const useDumpProgress = qEn<DumpProgress>(DUMP_PROGRESS_KEY, '/settings/metadata/dump-progress', {
+     staleTime: STATUS_STALE_MS, refetchInterval: (q) => (q.state.data?.running ? 5000 : false)})
 export interface MonitoringSettings { unmonitorSpecials: boolean; defaultMode: string; skipChapterZero: boolean }
-export const useMonitoringSettings = () => useApiQuery<MonitoringSettings>(['settings', 'monitoring'], '/settings/monitoring')
-export const useSaveMonitoringSettings = () =>
-  useOptimisticMutation<MonitoringSettings, Partial<MonitoringSettings>, MonitoringSettings>(
-    (patch) => apiPut<MonitoringSettings>('/settings/monitoring', patch),
-    ['settings', 'monitoring'],
-    (patch) => patch,
-    { invalidate: [['settings', 'monitoring']] },
-  )
+export const [useMonitoringSettings, useSaveMonitoringSettings] = settingsPair<MonitoringSettings, Partial<MonitoringSettings>>('monitoring')
 export type ContentRating = 'safe' | 'suggestive' | 'erotica' | 'pornographic'
 export const CONTENT_RATINGS: ContentRating[] = ['safe', 'suggestive', 'erotica', 'pornographic']
 
@@ -1510,76 +1399,29 @@ export function allowedContentRatings(max: ContentRating | string | undefined | 
 }
 export const CONTENT_RATING_LABELS: Record<string, MessageDescriptor> = { safe: msg`Safe`, suggestive: msg`Suggestive`, erotica: msg`Erotica`, pornographic: msg`Pornographic`, }
 export interface DiscoverSettings { maxContentRating: ContentRating }
-export const useDiscoverSettings = () => useApiQuery<DiscoverSettings>(['settings', 'discover'], '/settings/discover')
-export const useSaveDiscoverSettings = () =>
-  useOptimisticMutation<DiscoverSettings, ContentRating, DiscoverSettings>(
-    (maxContentRating) => apiPut<DiscoverSettings>('/settings/discover', { maxContentRating }),
-    ['settings', 'discover'],
-    (maxContentRating) => ({ maxContentRating }),
-    { invalidate: [['settings', 'discover']] },
-  )
+export const [useDiscoverSettings, useSaveDiscoverSettings] = settingsPair<DiscoverSettings, ContentRating>('discover', { toPatch: (maxContentRating) => ({ maxContentRating }), toBody: (maxContentRating) => ({ maxContentRating }) })
 export type FolderNamingMode = 'rename' | 'keep-new-standard' | 'keep-original'
 export interface LibrarySettings {
   writeComicInfo: boolean; folderNamingMode: FolderNamingMode; incognitoByRating?: Record<string, IncognitoMode>;
   writeCoverToFolder?: boolean; seriesFolderFormat?: string; chapterFormat?: string; chapterTitleFormat?: string;
   renameImportedFiles?: boolean; newSeriesMonitorMode?: string;
 }
-export const useLibrarySettings = () => useApiQuery<LibrarySettings>(['settings', 'library'], '/settings/library')
-
-function useOptimisticSettingsPut<TData, TVars extends object>(
-  key: readonly unknown[],
-  path: string,
-  extraInvalidate: readonly (readonly unknown[])[] = [],
-  merge: (old: TData | undefined, vars: TVars) => TData | undefined = (old, vars) => (old ? { ...old, ...vars } : (vars as unknown as TData)),
-) {
-  const qc = useQueryClient()
-  return useMutation({
-    mutationFn: (vars: TVars) => apiPut<TData>(path, vars),
-    onMutate: async (vars) => {
-      await qc.cancelQueries({ queryKey: key })
-      const previous = qc.getQueryData<TData>(key)
-      const next = merge(previous, vars)
-      if (next !== undefined) qc.setQueryData<TData>(key, next)
-      return { previous }
-    },
-    onError: (_err, _vars, ctx) => { if (ctx) qc.setQueryData(key, ctx.previous) },
-    onSettled: () => invalidateAll(qc, [key, ...extraInvalidate]),
-  })
-}
-export const useSaveLibrarySettings = () => useOptimisticSettingsPut<LibrarySettings, LibrarySettings>(['settings', 'library'], '/settings/library')
+export const [useLibrarySettings, useSaveLibrarySettings] = settingsPair<LibrarySettings>('library')
 export interface WatermarkWorking { series: string; phase: 'learning' | 'searching'; file: number; files: number; holding: boolean }
 export interface WatermarkSettings {
   enabled: boolean; series: number; files: number; searched: number; total: number; working: WatermarkWorking | null; idle: boolean;
 }
-export const useWatermarkSettings = () =>
-  useApiQuery<WatermarkSettings>(['settings', 'watermarks'], '/settings/watermarks', {
-    refetchInterval: (q) => {
-      const data = q.state.data
-      if (!data?.enabled) return false
-      return data.working || (!data.idle && data.searched < data.total) ? 5_000 : 30_000
-    },
-  })
-export const useSaveWatermarkSettings = () =>
-  useOptimisticSettingsPut<WatermarkSettings, { enabled: boolean }>(
-    ['settings', 'watermarks'],
-    '/settings/watermarks',
-    [['health-workspace', '/running']],
-    (prev, vars) => (prev ? { ...prev, enabled: vars.enabled } : undefined),
-  )
+export const [useWatermarkSettings, useSaveWatermarkSettings] = settingsPair<WatermarkSettings, { enabled: boolean }>('watermarks', {
+  invalidate: [['settings', 'watermarks'], ['health-workspace', '/running']],
+  queryOpts: { refetchInterval: (q) => (!q.state.data?.enabled ? false : q.state.data.working || (!q.state.data.idle && q.state.data.searched < q.state.data.total) ? 5_000 : 30_000) },
+})
 export interface CreditScanSettings { enabled: boolean }
-export const useCreditScanSettings = () => useApiQuery<CreditScanSettings>(['settings', 'creditscan'], '/settings/creditscan')
-export const useSaveCreditScanSettings = () =>
-  useOptimisticSettingsPut<CreditScanSettings, CreditScanSettings>(['settings', 'creditscan'], '/settings/creditscan', [['health-workspace', '/running']], (_prev, vars) => vars)
+export const [useCreditScanSettings, useSaveCreditScanSettings] = settingsPair<CreditScanSettings>('creditscan', { invalidate: [['settings', 'creditscan'], ['health-workspace', '/running']] })
 export interface NameParsingLanguage { code: string; volumeWords: string[]; chapterWords: string[] }
 export interface NameParsingSettings { languages: string[]; available: NameParsingLanguage[] }
-export const useNameParsingSettings = () => useApiQuery<NameParsingSettings>(['settings', 'nameparsing'], '/settings/nameparsing')
-export const useSaveNameParsingSettings = () =>
-  useOptimisticMutation<NameParsingSettings, string[], NameParsingSettings>(
-    (languages) => apiPut<NameParsingSettings>('/settings/nameparsing', { languages }),
-    ['settings', 'nameparsing'],
-    (languages) => ({ languages }),
-    { seededBySave: true, setQuery: ['settings', 'nameparsing'] },
-  )
+export const [useNameParsingSettings, useSaveNameParsingSettings] = settingsPair<NameParsingSettings, string[]>('nameparsing', {
+  seededBySave: true, toPatch: (languages) => ({ languages }), toBody: (languages) => ({ languages }),
+})
 export interface NamingToken {
   token: string; category: string; description: string; example: string; allowInDisplay?: boolean; displayExample?: string | null;
 }
@@ -1587,7 +1429,7 @@ export interface NamingPreview {
   seriesFolder: string; chapterFile: string; seriesFolderErrors: string[]; chapterErrors: string[]; chapterTitleTitled?: string;
   chapterTitleUntitled?: string; chapterTitleOneShot?: string; chapterTitleErrors?: string[];
 }
-export const useNamingTokens = () => useApiQuery<NamingToken[]>(['settings', 'naming', 'tokens'], '/settings/naming/tokens', { staleTime: Infinity })
+export const useNamingTokens = qHook<NamingToken[]>(['settings', 'naming', 'tokens'], '/settings/naming/tokens', { staleTime: Infinity })
 export const useNamingPreview = (seriesFolderFormat: string, chapterFormat: string, chapterTitleFormat?: string) =>
   useQuery({
     queryKey: ['settings', 'naming', 'preview', seriesFolderFormat, chapterFormat, chapterTitleFormat ?? ''],
@@ -1595,8 +1437,7 @@ export const useNamingPreview = (seriesFolderFormat: string, chapterFormat: stri
     enabled: seriesFolderFormat.length > 0 && chapterFormat.length > 0, placeholderData: (previous) => previous,
   })
 export interface UpdateComicInfoResult { updated: number; total: number; skippedHardlinks: number }
-export const useUpdateComicInfo = () =>
-  useApiMutation(({ seriesId, replaceTitles = false }: { seriesId: number; replaceTitles?: boolean }) =>
+export const useUpdateComicInfo = mHook(({ seriesId, replaceTitles = false }: { seriesId: number; replaceTitles?: boolean }) =>
     apiPost<UpdateComicInfoResult>(`/series/${seriesId}/updatecomicinfo`, { replaceTitles }),
   )
 export interface SeriesRenameFile { chapterFileId: number; from: string; to: string }
@@ -1609,14 +1450,13 @@ export const useSeriesRenamePreview = (seriesId: number, enabled: boolean) =>
   useApiQuery<SeriesRenamePlan>(['series', seriesId, 'rename-preview'], `/series/${seriesId}/rename/preview`, { enabled })
 export const useRenameSeries = (seriesId: number) =>
   useApiMutation((fingerprint: string) => apiPost<SeriesRenameResult>(`/series/${seriesId}/rename`, { fingerprint }), {
-    meta: { silent: true }, invalidate: [['series'], ['chapters', seriesId], ['series-files', seriesId]],
+    meta: { silent: true }, invalidate: ['series', ['chapters', seriesId], ['series-files', seriesId]],
   })
-export const useRenameManySeries = () =>
-  useApiMutation((seriesIds: number[]) => apiPost<SeriesRenameResult[]>('/series/rename', { seriesIds }), { invalidate: [['series'], ['chapters'], ['series-files']] })
+export const useRenameManySeries = mHook((seriesIds: number[]) => apiPost<SeriesRenameResult[]>('/series/rename', { seriesIds }), { invalidate: ['series', 'chapters', 'series-files'] })
 export interface SetupStatus { completed: boolean }
 export const SETUP_STATUS_KEY = ['settings', 'setup']
-export const useSetupStatus = () => useApiQuery<SetupStatus>(SETUP_STATUS_KEY, '/settings/setup', { staleTime: Infinity })
-export const useCompleteSetup = () => useApiMutation((completed: boolean) => apiPut<SetupStatus>('/settings/setup', { completed }), { invalidate: [['settings', 'setup']] })
+export const useSetupStatus = qHook<SetupStatus>(SETUP_STATUS_KEY, '/settings/setup', { staleTime: Infinity })
+export const useCompleteSetup = mHook((completed: boolean) => apiPut<SetupStatus>('/settings/setup', { completed }), { invalidate: [['settings', 'setup']] })
 export interface DownloadSettings {
   concurrentChapters: number; retryEnabled: boolean; retryMaxAttempts: number; smartDownloadChaptersLeft: number;
   smartDownloadChapters: number; itemTimeoutMinutes: number; useHardlinks: boolean; bulkHoldThreshold: number; sourceOrder: SourceOrderMode;
@@ -1624,7 +1464,7 @@ export interface DownloadSettings {
 }
 export type TorrentRemovalMode = 'never' | 'afterimport' | 'afterseeding'
 export type SourceOrderMode = 'manual' | 'quality'
-export const useDownloadSettings = () => useApiQuery<DownloadSettings>(['settings', 'download'], '/settings/download')
+export const useDownloadSettings = qHook<DownloadSettings>(['settings', 'download'], '/settings/download')
 
 export function useSaveDownloadSettings(silentCodes?: string[]) {
   const qc = useQueryClient()
@@ -1637,30 +1477,27 @@ export function useSaveDownloadSettings(silentCodes?: string[]) {
 }
 export interface SourcePrioritySettings { order: string[]; disabled: string[] }
 export const SOURCE_PRIORITY_KEY = ['settings', 'sources', 'priority']
-export const useSourcePriority = (enabled = true) => useApiQuery<SourcePrioritySettings>(SOURCE_PRIORITY_KEY, '/settings/sources/priority', { enabled, staleTime: 5 * 60 * 1000 })
-export const useSaveSourcePriority = () =>
-  useApiMutation((value: SourcePrioritySettings) => apiPut<SourcePrioritySettings>('/settings/sources/priority', value), {
-    setQuery: SOURCE_PRIORITY_KEY, invalidate: [SOURCE_PRIORITY_KEY, ['sources'], ['settings', 'sources', 'languages']],
+export const useSourcePriority = qEn<SourcePrioritySettings>(SOURCE_PRIORITY_KEY, '/settings/sources/priority', {  staleTime: 5 * 60 * 1000 })
+export const useSaveSourcePriority = putHook<SourcePrioritySettings, SourcePrioritySettings>('/settings/sources/priority', {
+    setQuery: SOURCE_PRIORITY_KEY, invalidate: [SOURCE_PRIORITY_KEY, 'sources', ['settings', 'sources', 'languages']],
   })
 export interface SourceLanguageSettings { order: string[]; disabled: string[]; available: string[] }
 export const useSourceLanguages = (enabled = true) => useApiQuery<SourceLanguageSettings>(['settings', 'sources', 'languages'], '/settings/sources/languages', { enabled })
-export const useSaveSourceLanguages = () =>
-  useApiMutation((value: SourceLanguageSettings) => apiPut<SourceLanguageSettings>('/settings/sources/languages', value), {
-    invalidate: [['settings', 'sources', 'languages'], ['sources']],
+export const useSaveSourceLanguages = putHook<SourceLanguageSettings, SourceLanguageSettings>('/settings/sources/languages', {
+    invalidate: [['settings', 'sources', 'languages'], 'sources'],
   })
-export const useRefreshMetadataDump = () => useApiMutation(() => apiPost<{ started: boolean; alreadyRunning: boolean }>('/settings/metadata/refresh'))
+export const useRefreshMetadataDump = postHook<{ started: boolean; alreadyRunning: boolean }>('/settings/metadata/refresh')
 export const ROOT_FOLDERS_KEY = ['rootfolders']
 
 export function useRootFolders() {
   const { can } = useAuth()
   return useApiQuery<RootFolder[]>(ROOT_FOLDERS_KEY, '/rootfolder', { enabled: can('AddSeries'), staleTime: 2 * 60 * 1000 })
 }
-export const useSetRootFolderMinFree = () =>
-  useApiMutation(
+export const useSetRootFolderMinFree = mHook(
     ({ id, minFreeBytes }: { id: number; minFreeBytes: number | null }) => apiPut<RootFolder>(`/rootfolder/${id}/minfree`, { minFreeBytes }),
-    { invalidate: [['rootfolders'], ['queue-pause']] },
+    { invalidate: ['rootfolders', 'queue-pause'] },
   )
-export const useAddRootFolder = () => useApiMutation((path: string) => apiPost<RootFolder>('/rootfolder', { path }), { meta: { silent: true }, invalidate: [['rootfolders']] })
+export const useAddRootFolder = mHook((path: string) => apiPost<RootFolder>('/rootfolder', { path }), { meta: { silent: true }, invalidate: 'rootfolders' })
 export interface FolderListing { path: string; parent: string | null; folders: { name: string; path: string }[] }
 export const useBrowseFolders = (path: string | null) =>
   useApiQuery<FolderListing>(
@@ -1672,13 +1509,11 @@ export interface RootFolderPathCheck {
   id: number; oldPath: string; path: string; series: number; foldersFound: number; foldersMissing: number; missingFolders: string[];
   busy: ('downloads' | 'imports' | 'moves' | 'scans' | 'conversions')[]; warnings: ('kavitaPathMap' | 'downloadPathMap' | 'overlapsRoot')[];
 }
-export const useCheckRootFolderPath = () =>
-  useApiMutation(({ id, path }: { id: number; path: string }) => apiPost<RootFolderPathCheck>(`/rootfolder/${id}/path/check`, { path }), { meta: { silent: true } })
-export const useChangeRootFolderPath = () =>
-  useApiMutation(({ id, path }: { id: number; path: string }) => apiPut<RootFolder>(`/rootfolder/${id}/path`, { path }), {
-    meta: { silent: true }, invalidate: [['rootfolders'], ['series']],
+export const useCheckRootFolderPath = mHook(({ id, path }: { id: number; path: string }) => apiPost<RootFolderPathCheck>(`/rootfolder/${id}/path/check`, { path }), { meta: { silent: true } })
+export const useChangeRootFolderPath = mHook(({ id, path }: { id: number; path: string }) => apiPut<RootFolder>(`/rootfolder/${id}/path`, { path }), {
+    meta: { silent: true }, invalidate: ['rootfolders', 'series'],
   })
-export const useDeleteRootFolder = () => useApiMutation((id: number) => apiDelete(`/rootfolder/${id}`), { invalidate: [['rootfolders']] })
+export const useDeleteRootFolder = delHook<void, number>((id) => `/rootfolder/${id}`, { invalidate: 'rootfolders' })
 export interface ScrobbleConnection {
   service: string; label: string; configured: boolean; connected: boolean; username: string | null; oAuth: boolean; syncReading: boolean;
   syncRatings: boolean; syncSoFar?: boolean; animeList: boolean; animeSignals: boolean; savedDetails?: boolean | null;
@@ -1705,32 +1540,26 @@ export const useSystemStatus = () => useQuery(systemStatusQuery)
 export const useAppVersion = () => useQuery({ ...systemStatusQuery, select: (s: SystemStatus) => s.version })
 export const useScrobbleStatus = (refetchInterval = 5000) => useApiQuery<ScrobbleStatus>(['scrobble', 'status'], '/scrobble/status', { refetchInterval })
 const SCROBBLE_KEYS = [['scrobble'], ['series-scrobble']] as const
-export const useScrobbleSyncNow = () => useApiMutation(() => apiPost<{ message: string }>('/scrobble/sync'), { invalidate: SCROBBLE_KEYS })
-export const useScrobbleMatch = () =>
-  useApiMutation((req: { kavitaSeriesId: number; service: string; remoteId: string }) => apiPost<{ message: string }>('/scrobble/match', req), { invalidate: SCROBBLE_KEYS })
-export const useScrobbleIgnore = () =>
-  useApiMutation((req: { kavitaSeriesId: number; service: string }) => apiPost<{ message: string }>('/scrobble/ignore', req), { invalidate: SCROBBLE_KEYS })
-export const useScrobbleAuthStart = () =>
-  useApiMutation((service: string) => api<{ url: string }>(`/scrobble/auth/${service}/start?origin=${encodeURIComponent(window.location.origin)}`))
-export const useScrobbleDisconnect = () => useApiMutation((service: string) => apiPost<{ message: string }>(`/scrobble/auth/${service}/disconnect`), { invalidate: [['scrobble']] })
-export const useScrobblePreferences = () =>
-  useApiMutation(
+export const useScrobbleSyncNow = postHook<{ message: string }>('/scrobble/sync', { invalidate: SCROBBLE_KEYS })
+export const useScrobbleMatch = postHook<{ message: string }, { kavitaSeriesId: number; service: string; remoteId: string }>('/scrobble/match', { invalidate: SCROBBLE_KEYS })
+export const useScrobbleIgnore = postHook<{ message: string }, { kavitaSeriesId: number; service: string }>('/scrobble/ignore', { invalidate: SCROBBLE_KEYS })
+export const useScrobbleAuthStart = mHook((service: string) => api<{ url: string }>(`/scrobble/auth/${service}/start?origin=${encodeURIComponent(window.location.origin)}`))
+export const useScrobbleDisconnect = postHook<{ message: string }, string>((service) => `/scrobble/auth/${service}/disconnect`, { invalidate: 'scrobble' })
+export const useScrobblePreferences = mHook(
     ({ service, ...body }: { service: string; reading: boolean; ratings: boolean; anime?: boolean; soFar?: boolean }) =>
       apiPut<{ service: string; reading: boolean; ratings: boolean; anime: boolean | null; soFar: boolean | null }>(`/scrobble/preferences/${service}`, body),
     { invalidate: [['scrobble', 'status']] },
   )
 export interface RatingImportItem { seriesId: number; title: string; localRating: number | null; remoteScore: number }
 export interface RatingImportState { running: boolean; computedAt: string | null; error: string | null; items: RatingImportItem[] }
-export const useStartRatingImport = () =>
-  useApiMutation((service: string) => apiPost<{ started: boolean }>(`/scrobble/import-ratings/${service}/preview`), {
+export const useStartRatingImport = postHook<{ started: boolean }, string>((service) => `/scrobble/import-ratings/${service}/preview`, {
     meta: { silent: true }, invalidate: (_d, service) => [['rating-import', service]],
   })
 export const useRatingImport = (service: string, enabled: boolean) =>
   useApiQuery<RatingImportState>(['rating-import', service], `/scrobble/import-ratings/${service}`, { enabled, refetchInterval: (q) => (q.state.data?.running ? 1500 : false) })
-export const useApplyRatingImport = () =>
-  useApiMutation(
+export const useApplyRatingImport = mHook(
     ({ service, seriesIds }: { service: string; seriesIds: number[] }) => apiPost<{ applied: number }>(`/scrobble/import-ratings/${service}/apply`, { seriesIds }),
-    { invalidate: [['series'], ['recommendations']] },
+    { invalidate: ['series', 'recommendations'] },
   )
 export interface ScrobbleSettings {
   aniListClientId: string | null; aniListClientSecret: string | null; malClientId: string | null; malClientSecret: string | null;
@@ -1740,17 +1569,16 @@ export interface ScrobbleSettings {
   intervalMinutes: number; planToRead: boolean; libraryIds: string | null; isAdmin: boolean; clearSecrets?: ScrobbleSecret[];
 }
 export type ScrobbleSecret = 'mangaBakaToken' | 'kitsuPassword' | 'mangaUpdatesPassword' | 'aniListClientSecret' | 'malClientSecret'
-export const useScrobbleSettings = () => useApiQuery<ScrobbleSettings>(['settings', 'scrobble'], '/settings/scrobble')
+export const useScrobbleSettings = qHook<ScrobbleSettings>(['settings', 'scrobble'], '/settings/scrobble')
 
 export function useSaveScrobbleSettings() {
   const qc = useQueryClient()
   return useSaveSettingsRecord<ScrobbleSettings>(['settings', 'scrobble'], '/settings/scrobble', () => { void qc.invalidateQueries({ queryKey: ['scrobble'] }) })
 }
 export interface ImportListSettings { enabled: boolean; intervalMinutes: number }
-export const useImportListSettings = () => useApiQuery<ImportListSettings>(['settings', 'importlists'], '/settings/importlists')
-export const useSaveImportListSettings = () =>
-  useApiMutation((value: ImportListSettings) => apiPut<ImportListSettings>('/settings/importlists', value), { setQuery: ['settings', 'importlists'], invalidate: [['importlists']] })
-export const useImportLists = () => useApiQuery<ImportListsStatusDto>(['importlists'], '/importlists')
+export const useImportListSettings = qHook<ImportListSettings>(['settings', 'importlists'], '/settings/importlists')
+export const useSaveImportListSettings = putHook<ImportListSettings, ImportListSettings>('/settings/importlists', { setQuery: ['settings', 'importlists'], invalidate: 'importlists' })
+export const useImportLists = qHook<ImportListsStatusDto>('importlists', '/importlists')
 
 export function useSaveImportListPrefs() {
   const qc = useQueryClient()
@@ -1772,16 +1600,15 @@ export function useSaveImportListPrefs() {
     onSettled: () => { if (qc.isMutating({ mutationKey }) === 1) void qc.invalidateQueries({ queryKey: key }) },
   })
 }
-export const useRunImportList = () =>
-  useApiMutation((value: { service?: string; full: boolean }) => apiPost<ImportListRunResponse>('/importlists/run', value), { invalidate: [['importlists']] })
-export const useRetryImportListSkip = () => useApiMutation((id: number) => apiDelete(`/importlists/skipped/${id}`), { invalidate: [['importlists']] })
-export const useIgnoreImportListSkip = () => useApiMutation((id: number) => apiPost(`/importlists/skipped/${id}/ignore`), { invalidate: [['importlists']] })
+export const useRunImportList = postHook<ImportListRunResponse, { service?: string; full: boolean }>('/importlists/run', { invalidate: 'importlists' })
+export const useRetryImportListSkip = delHook<void, number>((id) => `/importlists/skipped/${id}`, { invalidate: 'importlists' })
+export const useIgnoreImportListSkip = postHook<void, number>((id) => `/importlists/skipped/${id}/ignore`, { invalidate: 'importlists' })
 export interface BackupManifest { appVersion: string; createdUtc: string; lastMigration: string | null; kind: string }
 export interface BackupInfo { name: string; sizeBytes: number; manifest: BackupManifest }
-export const useBackups = () => useApiQuery<BackupInfo[]>(['backups'], '/system/backups')
-export const useCreateBackup = () => useApiMutation(() => apiPost<BackupInfo>('/system/backups'), { invalidate: [['backups']] })
-export const useDeleteBackup = () => useApiMutation((name: string) => apiDelete(`/system/backups/${encodeURIComponent(name)}`), { invalidate: [['backups']] })
-export const useRestoreBackup = () => useApiMutation((name: string) => apiPost<{ message: string }>(`/system/backups/${encodeURIComponent(name)}/restore`), { meta: { silent: true } })
+export const useBackups = qHook<BackupInfo[]>('backups', '/system/backups')
+export const useCreateBackup = postHook<BackupInfo>('/system/backups', { invalidate: 'backups' })
+export const useDeleteBackup = delHook<void, string>((name) => `/system/backups/${encodeURIComponent(name)}`, { invalidate: 'backups' })
+export const useRestoreBackup = postHook<{ message: string }, string>((name) => `/system/backups/${encodeURIComponent(name)}/restore`, { meta: { silent: true } })
 
 export async function downloadBackup(name: string): Promise<void> {
   const init = await getInitialize()
@@ -1796,8 +1623,7 @@ export async function downloadBackup(name: string): Promise<void> {
   a.remove()
   URL.revokeObjectURL(url)
 }
-export const useUploadRestore = () =>
-  useApiMutation(
+export const useUploadRestore = mHook(
     async (file: File) => {
       const init = await getInitialize()
       const form = new FormData()
@@ -1809,14 +1635,7 @@ export const useUploadRestore = () =>
     { meta: { silent: true } },
   )
 export interface BackupRetentionSettings { retention: number; scheduled: boolean }
-export const useBackupSettings = () => useApiQuery<BackupRetentionSettings>(['settings', 'backup'], '/settings/backup')
-export const useSaveBackupSettings = () =>
-  useOptimisticMutation<BackupRetentionSettings, BackupRetentionSettings, BackupRetentionSettings>(
-    (value) => apiPut<BackupRetentionSettings>('/settings/backup', value),
-    ['settings', 'backup'],
-    (value) => value,
-    { invalidate: [['settings', 'backup']] },
-  )
+export const [useBackupSettings, useSaveBackupSettings] = settingsPair<BackupRetentionSettings>('backup')
 export interface ImageCacheStatus {
   running: boolean; phase: string; force: boolean; processed: number; total: number; downloaded: number; failed: number; skipped: number;
   thumbnailsCleared: number; startedAt: string | null; finishedAt: string | null; lastError: string | null;
@@ -1827,8 +1646,7 @@ export interface ImageCacheUsage {
 export interface ImageCacheInfo { status: ImageCacheStatus; usage: ImageCacheUsage }
 export const useImageCache = (awaitingStart = false) =>
   useApiQuery<ImageCacheInfo>(['image-cache'], '/system/image-cache', { refetchInterval: (q) => (q.state.data?.status.running || awaitingStart ? 1500 : false) })
-export const useRebuildImageCache = () =>
-  useApiMutation((force: boolean) => apiPost<{ started: boolean; message?: string }>('/system/image-cache/rebuild', { force }), { invalidate: [['image-cache']] })
+export const useRebuildImageCache = mHook((force: boolean) => apiPost<{ started: boolean; message?: string }>('/system/image-cache/rebuild', { force }), { invalidate: 'image-cache' })
 const forUser = (userId?: number) => (userId ? `?userId=${userId}` : '')
 export interface ActivityTotals {
   chaptersRead: number; volumesRead: number; chaptersDownloaded: number; seriesAdded: number; seriesRemoved: number; seriesFinished: number;
@@ -1902,27 +1720,23 @@ export const readingHeatmapKey = (userId?: number, days?: number) => days != nul
 export const useReadingHeatmap = (userId?: number, enabled = true, days?: number) =>
   useApiQuery<HeatmapDay[]>(readingHeatmapKey(userId, days), `/progress/heatmap${qs({ userId, days })}`, { enabled, placeholderData: keepPreviousData })
 export const useLeaderboard = (enabled = true) => useApiQuery<LeaderboardRow[]>(['progress', 'leaderboard'], '/progress/leaderboard', { enabled, staleTime: 60_000 })
-export const useProgressSettings = () => useApiQuery<ProgressSettings>(['progress', 'settings'], '/progress/settings', { staleTime: 5 * 60_000 })
+export const useProgressSettings = qHook<ProgressSettings>(['progress', 'settings'], '/progress/settings', { staleTime: 5 * 60_000 })
 
 export function useSaveProgressSettings() {
   const qc = useQueryClient()
   return useSaveSettingsRecord<ProgressSettings>(['progress', 'settings'], '/progress/settings', () => void qc.invalidateQueries({ queryKey: ['progress'] }), { optimistic: true })
 }
-export const useSaveReadingGoal = () =>
-  useApiMutation((goal: { period: string; metric: string; target: number }) => apiPut<ReadingGoal[]>('/progress/goals', goal), { invalidate: [['progress']] })
-export const useDeleteReadingGoal = () => useApiMutation((id: number) => apiDelete(`/progress/goals/${id}`), { invalidate: [['progress']] })
-export const useNotifications = () => useApiQuery<NotificationDto[]>(['notifications'], '/notifications')
-export const useNotificationProviders = () => useApiQuery<NotificationProviderDescriptor[]>(['notifications', 'providers'], '/notifications/providers', { staleTime: Infinity })
-export const useCreateNotification = () =>
-  useApiMutation((value: NotificationRequest) => apiPost<NotificationDto>('/notifications', value), {
+export const useSaveReadingGoal = putHook<ReadingGoal[], { period: string; metric: string; target: number }>('/progress/goals', { invalidate: 'progress' })
+export const useDeleteReadingGoal = delHook<void, number>((id) => `/progress/goals/${id}`, { invalidate: 'progress' })
+export const useNotifications = qHook<NotificationDto[]>('notifications', '/notifications')
+export const useNotificationProviders = qHook<NotificationProviderDescriptor[]>(['notifications', 'providers'], '/notifications/providers', { staleTime: Infinity })
+export const useCreateNotification = postHook<NotificationDto, NotificationRequest>('/notifications', {
     meta: { silent: true }, onSuccess: (_d, _v, qc) => void qc.invalidateQueries({ queryKey: ['notifications'], exact: true }),
   })
-export const useUpdateNotification = () =>
-  useApiMutation(({ id, value }: { id: number; value: NotificationRequest }) => apiPut<NotificationDto>(`/notifications/${id}`, value), {
+export const useUpdateNotification = mHook(({ id, value }: { id: number; value: NotificationRequest }) => apiPut<NotificationDto>(`/notifications/${id}`, value), {
     meta: { silent: true }, onSuccess: (_d, _v, qc) => void qc.invalidateQueries({ queryKey: ['notifications'], exact: true }),
   })
-export const useDeleteNotification = () =>
-  useApiMutation((id: number) => apiDelete(`/notifications/${id}`), { onSuccess: (_d, _v, qc) => void qc.invalidateQueries({ queryKey: ['notifications'], exact: true }) })
+export const useDeleteNotification = delHook<void, number>((id) => `/notifications/${id}`, { onSuccess: (_d, _v, qc) => void qc.invalidateQueries({ queryKey: ['notifications'], exact: true }) })
 
 export function useTestNotification() {
   const qc = useQueryClient()

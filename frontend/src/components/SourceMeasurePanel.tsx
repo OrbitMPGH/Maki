@@ -1,8 +1,9 @@
+import { Hint, XsBtn } from '@/components/ui/Text'
 import { Button, Group, Loader, Progress, Text } from '@mantine/core'
-import { IconArrowsMerge, IconCheck, IconRuler } from '../lib/icons'
+import { IconArrowsMerge, IconCheck, IconRuler } from '@/lib/icons'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
-import type { FoldCheckSnapshot, ScoutSourceProgress, SourceOrderDto } from '../api/upgrades'
+import type { FoldCheckSnapshot, ScoutSourceProgress, SourceOrderDto } from '@/api/upgrades'
 import { StatusDot } from './ui/StatusDot'
 import { Callout } from './ui/Callout'
 import { Tooltip } from './ui/Tooltip'
@@ -20,7 +21,7 @@ function useProblemText() {
 export function ScoutCell({ progress, needsFlareSolverr }: { progress: ScoutSourceProgress; needsFlareSolverr: boolean }) {
   const problemText = useProblemText()
   const { done, planned } = progress
-  if (progress.state === 'waiting') { return <Text size="xs" c="var(--ink-3)"><Trans>Waiting</Trans> </Text> }
+  if (progress.state === 'waiting') { return <Hint><Trans>Waiting</Trans> </Hint> }
   if (progress.state === 'measuring') {
     return (
       <Group gap={6} wrap="nowrap">
@@ -61,7 +62,7 @@ export function FoldCheckProgress({ foldCheck }: { foldCheck: FoldCheckSnapshot 
     <Callout tone="info" role="status" icon={IconArrowsMerge} mt="sm" mb="sm">
       <Text size="sm" fw={500}><Trans>Merging split chapters…</Trans></Text>
       <Progress value={100} mt={6} mb={4} animated aria-hidden />
-      <Text size="xs" c="var(--ink-3)"> {parts.join(' · ')} </Text>
+      <Hint> {parts.join(' · ')} </Hint>
     </Callout>
   )
 }
@@ -82,11 +83,11 @@ export function MeasureProgress({ order }: { order: SourceOrderDto }) {
         })}
       </Text>
       <Progress value={probes > 0 ? (done / probes) * 100 : 0} mt={6} mb={4} animated aria-label={t`Measuring progress`} />
-      <Text size="xs" c="var(--ink-3)">
+      <Hint>
         <Trans>
           {done} of {probes} chapter samples.
         </Trans>
-      </Text>
+      </Hint>
     </Callout>
   )
 }
@@ -121,12 +122,12 @@ export function MeasureResult({ order, label, needsFlareSolverr, busy, onUseQual
           {failed.length > 0 ? (<Trans>Downloads now try {bestName} first. Sources that could not be measured are tried last.</Trans>) : (<Trans>Downloads now try {bestName} first.</Trans>)}
         </Text>
       ) : (<Text size="sm" mt={4}><Trans>{bestName} is already tried first, so nothing needs to change.</Trans></Text>)}
-      {failed.map((s) => (<Text key={s.mappingId} size="xs" c="var(--ink-3)" mt={4}> {label(s.mappingId)}: {problemText(s, needsFlareSolverr(s.mappingId))} </Text>))}
+      {failed.map((s) => (<Hint key={s.mappingId} mt={4}> {label(s.mappingId)}: {problemText(s, needsFlareSolverr(s.mappingId))} </Hint>))}
       {measured > 0 && differs && (
         <Group gap="xs" mt="sm">
           <Button size="xs" onClick={onUseQuality} loading={busy === 'quality'} disabled={busy === 'reorder'}><Trans>Use best quality first</Trans></Button>
           <Tooltip label={<Trans>Keep manual priority, but renumber it to follow the measured order.</Trans>} maw={240}>
-            <Button size="xs" variant="default" onClick={onReorder} loading={busy === 'reorder'} disabled={busy === 'quality'}><Trans>Reorder priority to match</Trans></Button>
+            <XsBtn onClick={onReorder} loading={busy === 'reorder'} disabled={busy === 'quality'}><Trans>Reorder priority to match</Trans></XsBtn>
           </Tooltip>
           <Button size="xs" variant="subtle" color="var(--neutral)" onClick={onDismiss}><Trans>Keep as is</Trans></Button>
         </Group>

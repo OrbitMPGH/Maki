@@ -1,5 +1,5 @@
 import type { HttpHandler } from 'msw'
-import type { ReleaseOutlookDto, UpcomingSeriesDto } from '../../../src/api/releases'
+import type { ReleaseOutlookDto, UpcomingSeriesDto } from '@/api/releases'
 import { cover, daysAgo, daysAhead, getJson, hoursAgo } from '../api'
 import { catalogue } from '../shared'
 

@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useState } from 'react'
-import { useThemeChoice } from '../theme-context'
+import { useThemeChoice } from '@/theme-context'
 import { smallCoverUrl } from './coverSrcSet'
 import { EASE_LOOP_CSS, PAGE, pacedMs } from './motion'
 import { prefersReducedMotion } from './motionPrefs'

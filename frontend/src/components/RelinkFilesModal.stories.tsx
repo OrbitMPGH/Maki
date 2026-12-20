@@ -1,9 +1,7 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, waitFor } from 'storybook/test'
 import { http } from 'msw'
-import { api, failApi, neverResolve, postJson } from '../../.storybook/mocks/api'
-import { relinkPlan, seriesMsw } from '../../.storybook/mocks/series'
-import { bodyOf, clickBtn, clickRole, dialogOf, isChecked, seeText, type ClickUser, type Scope } from '../../.storybook/storyHelpers'
+import { api, failApi, neverResolve, postJson } from '@sb/mocks/api'
+import { relinkPlan, seriesMsw } from '@sb/mocks/series'
+import { bodyOf, clickBtn, clickRole, dialogOf, expect, fn, goneRole, isChecked, seeText, wf, type ClickUser, type Meta, type Scope, type StoryObj } from '@sb/storyHelpers'
 import { RelinkFilesModal } from './RelinkFilesModal'
 
 const meta = { component: RelinkFilesModal, tags: ['ai-generated'], args: { seriesId: 1, opened: true, onClose: fn() }, parameters: { msw: seriesMsw() } } satisfies Meta<typeof RelinkFilesModal>
@@ -42,15 +40,15 @@ export const DeleteLeftoversAsksFirst = relink(async (d, u, el) => {
   await expect(confirm.getByText(/ - Ch\.1\.cbz$/)).toBeVisible()
   await expect(confirm.getByText(/can be restored from Settings until the bin empties\.$/)).toBeVisible()
   await clickBtn(confirm, u, 'Cancel')
-  await waitFor(() => expect(b.queryByRole('dialog', { name: 'Move 1 file to the recycle bin?' })).toBeNull())
+  await goneRole(b, 'dialog', 'Move 1 file to the recycle bin?')
   await expect(applied).not.toHaveBeenCalled()
   await clickBtn(await openConfirm(d, u, el, false), u, 'Relink and remove 1 file')
-  await waitFor(() => expect(applied).toHaveBeenCalledOnce())
+  await wf(() => expect(applied).toHaveBeenCalledOnce())
 }, { parameters: { msw: seriesMsw(postJson('/series/:id/relink', () => { applied(); return { moved: 2, superseded: 1, deleted: 1, kept: 0, failed: 0, freedBytes: 18_000_000 } })) } })
 export const EscapeClosesOnlyTheConfirm = relink(async (d, u, el, args) => {
   const b = bodyOf(el)
   await openConfirm(d, u, el); await u.keyboard('{Escape}')
-  await waitFor(() => expect(b.queryByRole('dialog', { name: 'Move 1 file to the recycle bin?' })).toBeNull())
+  await goneRole(b, 'dialog', 'Move 1 file to the recycle bin?')
   await expect(args.onClose).not.toHaveBeenCalled()
   await expect(b.getByRole('dialog', { name: 'Relink files' })).toBeVisible()
 })

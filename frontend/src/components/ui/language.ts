@@ -1,8 +1,8 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useLingui } from '@lingui/react/macro'
-import { useSaveUiSettings, useUiSettings, type UiSettings } from '../../api/hooks'
-import { useLanguageChoice } from '../../i18n-context'
-import type { LocaleCode } from '../../i18n'
+import { useSaveUiSettings, useUiSettings, type UiSettings } from '@/api/hooks'
+import { useLanguageChoice } from '@/i18n-context'
+import type { LocaleCode } from '@/i18n'
 
 export function useLanguageOptions(): { value: string; label: string }[] {
   const { t } = useLingui()

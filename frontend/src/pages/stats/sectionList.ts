@@ -1,6 +1,6 @@
 import { msg } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
-import { IconBook2, IconBooks, IconChartLine, IconClock, IconHeart, IconTrophy, type Icon } from '../../lib/icons'
+import { IconBook2, IconBooks, IconChartLine, IconClock, IconHeart, IconTrophy, type Icon } from '@/lib/icons'
 
 export type StatsSectionKey = 'reading' | 'rhythm' | 'taste' | 'habits' | 'library' | 'progress'
 export interface StatsSectionDef { key: StatsSectionKey; label: MessageDescriptor; icon: Icon; railChip?: MessageDescriptor }

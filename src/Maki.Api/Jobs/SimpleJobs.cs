@@ -81,7 +81,7 @@ public class ScrobbleJob(ScrobbleService scrobbler, ILogger<ScrobbleJob> logger)
 public class CheckForUpdatesJob(UpdateCheckService updateCheck, IAppSettings settings, ILogger<CheckForUpdatesJob> logger) : IJob {
     public static readonly JobKey Key = new("check-for-updates");
     public async Task Execute(IJobExecutionContext context) {
-        if (await settings.GetAsync(SettingKeys.UpdatesCheckForUpdates, context.CancellationToken) == "false") return;
+        if (await settings.GetAsync(UpdatesCheckForUpdates, context.CancellationToken) == "false") return;
         await JobRun.GuardedAsync(context, logger, "Update check failed", updateCheck.CheckAsync);
     }
 }

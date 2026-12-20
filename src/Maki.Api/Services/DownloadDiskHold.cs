@@ -3,17 +3,17 @@ namespace Maki.Api.Services;
 public sealed record DiskHold(int RootFolderId, string Path, long FreeBytes, long MinFreeBytes);
 
 public class DownloadDiskHold {
-    public static readonly TimeSpan ReadInterval = TimeSpan.FromMinutes(1);
-    private readonly IServiceScopeFactory _scopeFactory;
-    private readonly TimeProvider _time;
-    private readonly Func<string, long?> _freeSpace;
-    private readonly ILogger<DownloadDiskHold> _logger;
-    private readonly SemaphoreSlim _refresh = new(1, 1);
-    private volatile Snapshot _snapshot = new([], []);
-    private long _readAtTicks = -1;
-    private volatile bool _expired;
-    private int _version;
-    private sealed record Snapshot(IReadOnlyList<DiskHold> Holds, IReadOnlyList<int> RootIds);
+    public static readonly TimeSpan ReadInterval = Mins(1);
+    readonly IServiceScopeFactory _scopeFactory;
+    readonly TimeProvider _time;
+    readonly Func<string, long?> _freeSpace;
+    readonly ILogger<DownloadDiskHold> _logger;
+    readonly SemaphoreSlim _refresh = new(1, 1);
+    volatile Snapshot _snapshot = new([], []);
+    long _readAtTicks = -1;
+    volatile bool _expired;
+    int _version;
+    record Snapshot(IReadOnlyList<DiskHold> Holds, IReadOnlyList<int> RootIds);
     public DownloadDiskHold(
         IServiceScopeFactory scopeFactory, TimeProvider time, ILogger<DownloadDiskHold> logger,
         Func<string, long?>? freeSpace = null) {
@@ -40,7 +40,7 @@ public class DownloadDiskHold {
                 var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
                 roots = await db.RootFolders.AsNoTracking().ToListAsync(ct);
             }
-            var holds = new List<DiskHold>();
+            List<DiskHold> holds = [];
             foreach (var root in roots) {
                 var min = root.EffectiveMinFreeBytes;
                 if (min <= 0) continue;

@@ -2,25 +2,23 @@ using NetVips;
 
 namespace Maki.Core.Images;
 
-// Supplies pixels to VipsStream on libvips worker threads as strips are pulled for encoding.
 public interface IVipsRows {
     void CopyRows(int left, int top, int width, int height, IntPtr dest, int destStride);
 }
 
-// Streams rows into libvips JPEG/WebP savers via vips_image_generate using non-variadic GObject/VipsOperation calls.
 public static unsafe class VipsStream {
-    private const int FormatUchar = 0;
-    private const int CodingNone = 0;
-    private const int InterpretationBw = 1;
-    private const int InterpretationSrgb = 22;
-    private const int DemandFatStrip = 1;
+    const int FormatUchar = 0;
+    const int CodingNone = 0;
+    const int InterpretationBw = 1;
+    const int InterpretationSrgb = 22;
+    const int DemandFatStrip = 1;
     [StructLayout(LayoutKind.Sequential)]
-    private struct VipsRect { public int Left, Top, Width, Height; }
+    struct VipsRect { public int Left, Top, Width, Height; }
     [StructLayout(LayoutKind.Sequential)]
-    private struct GTypeQuery { public nuint Type; public IntPtr TypeName; public uint ClassSize, InstanceSize; }
+    struct GTypeQuery { public nuint Type; public IntPtr TypeName; public uint ClassSize, InstanceSize; }
     [StructLayout(LayoutKind.Sequential)]
-    private struct GValueRaw { public nuint Type; public ulong Data0, Data1, Pad; }
-    private sealed class Api {
+    struct GValueRaw { public nuint Type; public ulong Data0, Data1, Pad; }
+    class Api {
         public int ValidOffset { get; init; }
         public int DataOffset { get; init; }
         public int BplOffset { get; init; }
@@ -46,15 +44,15 @@ public static unsafe class VipsStream {
         public delegate* unmanaged[Cdecl]<IntPtr, void> GObjectUnref { get; init; }
     }
 
-    private static readonly Lazy<Api?> Loaded = new(Probe);
+    static readonly Lazy<Api?> Loaded = new(Probe);
     public static bool IsAvailable => Loaded.Value is not null;
     public static byte[] EncodeJpeg(IVipsRows rows, int width, int height, int bands, int quality) =>
         Encode(rows, width, height, bands, "jpegsave_buffer\0"u8,
-            string.Create(CultureInfo.InvariantCulture, $"Q={quality},subsample_mode=on,keep=none\0"));
+            string.Create(Inv, $"Q={quality},subsample_mode=on,keep=none\0"));
     public static byte[] EncodeWebp(IVipsRows rows, int width, int height, int bands, int quality, int effort) =>
         Encode(rows, width, height, bands, "webpsave_buffer\0"u8,
-            string.Create(CultureInfo.InvariantCulture, $"Q={quality},effort={effort},smart_subsample=false,keep=none\0"));
-    private static byte[] Encode(IVipsRows rows, int width, int height, int bands, ReadOnlySpan<byte> operationName, string options) {
+            string.Create(Inv, $"Q={quality},effort={effort},smart_subsample=false,keep=none\0"));
+    static byte[] Encode(IVipsRows rows, int width, int height, int bands, ReadOnlySpan<byte> operationName, string options) {
         if (bands is not (1 or 3)) throw new ArgumentOutOfRangeException(nameof(bands), bands, "1 or 3");
         if (width <= 0 || height <= 0) throw new ArgumentOutOfRangeException(nameof(width), "Width and height must be positive.");
         var api = Loaded.Value ?? throw new VipsException("libvips streaming API is not available.");
@@ -91,7 +89,7 @@ public static unsafe class VipsStream {
                 state.ThrowIfFailed();
                 throw vipsErr;
             }
-            // vips_cache_operation_build adds its own ref before returning built, so both built and op must be unreffed.
+
             state.ThrowIfFailed();
             var outVal = default(GValueRaw);
             api.GValueInit(&outVal, api.VipsBlobGetType());
@@ -118,8 +116,8 @@ public static unsafe class VipsStream {
         }
     }
 
-    private sealed class StreamState(IVipsRows rows, Api api) {
-        private Exception? _failure;
+    class StreamState(IVipsRows rows, Api api) {
+        Exception? _failure;
         public IVipsRows Rows => rows;
         public Api Api => api;
         public bool HasFailed => Volatile.Read(ref _failure) is not null;
@@ -129,9 +127,8 @@ public static unsafe class VipsStream {
         }
     }
 
-    // No managed exception may cross back into libvips; record it and stop the sink cleanly.
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    private static int GenerateCallback(IntPtr outRegion, IntPtr seq, IntPtr a, IntPtr b, int* stop) {
+    static int GenerateCallback(IntPtr outRegion, IntPtr seq, IntPtr a, IntPtr b, int* stop) {
         StreamState? state = null;
         try {
             state = (StreamState)GCHandle.FromIntPtr(a).Target!;
@@ -152,16 +149,16 @@ public static unsafe class VipsStream {
         }
     }
 
-    private static VipsException TakeVipsError(Api api, string fallback) {
+    static VipsException TakeVipsError(Api api, string fallback) {
         var ptr = api.VipsErrorBuffer();
         var message = ptr != IntPtr.Zero ? Marshal.PtrToStringUTF8(ptr) : null;
         api.VipsErrorClear();
-        return new VipsException(string.IsNullOrWhiteSpace(message) ? fallback : message.Trim());
+        return new VipsException(Blank(message) ? fallback : message.Trim());
     }
 
-    private static Api? Probe() {
+    static Api? Probe() {
         try {
-            // Ensure ImageCodec's static constructor has initialized libvips and loaded the bundled library.
+
             _ = ImageCodec.TrackedMemoryBytes;
             var name = RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? "libvips-42.dll"
                 : RuntimeInformation.IsOSPlatform(OSPlatform.OSX) ? "libvips.42.dylib" : "libvips.so.42";
@@ -210,7 +207,7 @@ public static unsafe class VipsStream {
             var regWidth = (delegate* unmanaged[Cdecl]<IntPtr, int>)pRegWidth;
             var regHeight = (delegate* unmanaged[Cdecl]<IntPtr, int>)pRegHeight;
             var unref = (delegate* unmanaged[Cdecl]<IntPtr, void>)pGObjUnref;
-            // Self-verify VipsRegion field offsets on a small synthetic region before trusting them.
+
             var im = imageNew();
             if (im == IntPtr.Zero) return null;
             try {
@@ -254,6 +251,6 @@ public static unsafe class VipsStream {
         } catch { return null; }
     }
 
-    private static bool TryExport(IntPtr library, string symbol, out IntPtr address) =>
+    static bool TryExport(IntPtr library, string symbol, out IntPtr address) =>
         NativeLibrary.TryGetExport(library, symbol, out address);
 }

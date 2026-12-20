@@ -4,7 +4,7 @@ namespace Maki.Api.Jobs;
 public class DiscoverWeeklyJob(
     IServiceScopeFactory scopeFactory, DiscoverWeeklyService weekly, MangaBakaLocalStore store, ILogger<DiscoverWeeklyJob> logger) : IJob {
     public static readonly JobKey Key = new("discover-weekly");
-    private sealed record Reader(
+    record Reader(
         int UserId, string UserName, MakiPermission Permissions, bool AllRootFolders,
         IReadOnlySet<int> RootFolderIds, string MaxContentRating) : ICurrentUser {
         public bool IsAuthenticated => true;
@@ -17,40 +17,39 @@ public class DiscoverWeeklyJob(
             foreach (var reader in await DueReadersAsync(ct)) {
                 ct.ThrowIfCancellationRequested();
                 try {
-                    // Whichever path published it, the notification goes out once (NotifyAsync claims it).
+
                     var (issue, _) = await weekly.EnsureCurrentAsync(reader, ct, background: true);
                     await weekly.NotifyAsync(issue, ct);
                 } catch (LocalCatalogueUnavailableException) {
-                    // Nothing was stored; the next due check tries again.
+
                     return;
                 } catch (Exception ex) when (ex is not OperationCanceledException) {
                     logger.LogWarning(ex, "Discover Weekly failed for user {UserId}", reader.UserId);
                 }
             }
         } catch (OperationCanceledException) when (ct.IsCancellationRequested) {
-            // Shutdown. Nothing half-written: an issue is published in one write.
+
         } catch (Exception ex) {
             logger.LogWarning(ex, "Discover Weekly due check failed");
             context.ReportFailure(ex);
         }
     }
 
-    private async Task<IReadOnlyList<Reader>> DueReadersAsync(CancellationToken ct) {
+    async Task<IReadOnlyList<Reader>> DueReadersAsync(CancellationToken ct) {
         using var scope = scopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
         var users = await db.Users.AsNoTracking().Where(u => !u.Disabled && !u.PendingSetup)
             .Select(u => new { u.Id, u.UserName, u.Permissions, u.AllRootFolders, u.MaxContentRating })
             .ToListAsync(ct);
-        var layouts = await db.UserSettings.IgnoreQueryFilters().AsNoTracking().Where(s => s.Key == SettingKeys.UiDiscoverSections)
+        var layouts = await db.UserSettings.IgnoreQueryFilters().AsNoTracking().Where(s => s.Key == UiDiscoverSections)
             .Select(s => new { s.UserId, s.Key, s.Value })
             .ToListAsync(ct);
         var folders = await db.UserRootFolders.AsNoTracking().Select(g => new { g.UserId, g.RootFolderId }).ToListAsync(ct);
-        var due = new List<Reader>();
+        List<Reader> due = [];
         foreach (var user in users) {
             var mine = layouts.Where(l => l.UserId == user.Id).ToDictionary(l => l.Key, l => l.Value);
-            if (!ShowsWeekly(mine.GetValueOrDefault(SettingKeys.UiDiscoverSections))) continue;
-            // Settled once published and notified, or found empty for the week. An issue a reader's
-            // first visit published still needs its notification; one short of signals may get them.
+            if (!ShowsWeekly(mine.GetValueOrDefault(UiDiscoverSections))) continue;
+
             var week = await weekly.WeekOfAsync(user.Id, ct);
             if (await db.WeeklyIssues.IgnoreQueryFilters().AnyAsync(i => i.UserId == user.Id && i.WeekStart == week.Monday
                     && (i.Outcome == WeeklyIssueOutcome.NoMatches
@@ -58,7 +57,7 @@ public class DiscoverWeeklyJob(
                 continue;
             due.Add(
         new Reader(
-                user.Id, user.UserName ?? string.Empty, user.Permissions, user.AllRootFolders,
+                user.Id, user.UserName ?? "", user.Permissions, user.AllRootFolders,
                 folders.Where(f => f.UserId == user.Id).Select(f => f.RootFolderId).ToHashSet(), user.MaxContentRating));
         }
         return due;

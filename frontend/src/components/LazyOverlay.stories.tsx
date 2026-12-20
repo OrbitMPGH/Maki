@@ -1,8 +1,6 @@
 import { lazy, useState } from 'react'
-import type { Meta, StoryObj } from '@storybook/react-vite'
 import { Button } from '@mantine/core'
-import { expect, fn, waitFor } from 'storybook/test'
-import { bodyOf, clickBtn, seeRole, seeText } from '../../.storybook/storyHelpers'
+import { bodyOf, called, clickBtn, fn, seeRole, seeText, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { LazyOverlay } from './LazyOverlay'
 
 const Loads = lazy(async () => ({ default: () => <div role="dialog" aria-label="Loaded overlay">Loaded</div> }))
@@ -22,6 +20,6 @@ export const ChunkFails: Story = {
   play: async ({ canvas, canvasElement, args, userEvent }) => {
     await clickBtn(canvas, userEvent, 'Open')
     await seeText(bodyOf(canvasElement), /didn't load/)
-    await waitFor(() => expect(args.onFailed).toHaveBeenCalled())
+    await called(args.onFailed)
   },
 }

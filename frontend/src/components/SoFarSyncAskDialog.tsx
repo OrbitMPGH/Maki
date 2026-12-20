@@ -1,7 +1,8 @@
+import { DefBtn } from '@/components/ui/Text'
 import { Button } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { useSetSoFarSync } from '../api/hooks'
-import { closeSoFarSyncAsk, useSoFarSyncAsk } from '../lib/soFarSyncAsk'
+import { useSetSoFarSync } from '@/api/hooks'
+import { closeSoFarSyncAsk, useSoFarSyncAsk } from '@/lib/soFarSyncAsk'
 import { ModalFooter } from './ui/ModalShell'
 import { MODAL_SIZE } from './ui/modalSizes'
 import { FormModal } from './FormModal'
@@ -23,7 +24,7 @@ export function SoFarSyncAskDialog() {
             </Trans>
           }>
       <ModalFooter>
-          <Button variant="default" disabled={save.isPending} onClick={() => answer(false)}><Trans>Keep them in Maki</Trans></Button>
+          <DefBtn disabled={save.isPending} onClick={() => answer(false)}><Trans>Keep them in Maki</Trans></DefBtn>
           <Button loading={save.isPending} onClick={() => answer(true)}><Trans>Send them</Trans></Button>
         </ModalFooter>
     </FormModal>

@@ -20,7 +20,7 @@ public sealed partial class CustomSourceProbe(CustomSourceFetcher fetcher, Custo
             || CustomSourceValidator.BaseUri(series.GetLeftPart(UriPartial.Authority)) is not { } baseUri)
             throw new ProbeFailed("error.customSource.probe.urlInvalid");
         Uri? chapter = null;
-        if (!string.IsNullOrWhiteSpace(chapterUrl)
+        if (!Blank(chapterUrl)
             && (!Uri.TryCreate(chapterUrl.Trim(), UriKind.Absolute, out chapter) || !CustomHost.Same(chapter.Host, baseUri.Host)))
             throw new ProbeFailed("error.customSource.probe.otherHost", new { host = baseUri.Host });
         if (UrlShape.Series(series) is not { } shape) throw new ProbeFailed("error.customSource.probe.seriesUrlShape");
@@ -33,7 +33,7 @@ public sealed partial class CustomSourceProbe(CustomSourceFetcher fetcher, Custo
                 (chapterPage, var chapterVia) = await FetchAsync(chapter, baseUri, gate, ct);
                 viaFlare |= chapterVia;
             } catch (ProbeFailed ex) { chapterError = ex.InnerException?.Message ?? ex.Message; }
-        // SilentQuill links the root form of a chapter while the pasted URL may be another one.
+
         var canonical = chapterPage is null
             ? null
             : ChapterListGuesser.Resolve(chapter!, chapterPage.Document.QuerySelector("link[rel='canonical']")?.GetAttribute("href"));
@@ -61,10 +61,10 @@ public sealed partial class CustomSourceProbe(CustomSourceFetcher fetcher, Custo
     }
 
     public async Task<SearchGuesser.Guess> ProbeSearchAsync(string? baseUrl, string? seriesTemplate, string? seriesUrl, string? query, CancellationToken ct) {
-        if (CustomSourceValidator.BaseUri(baseUrl) is not { } baseUri || string.IsNullOrWhiteSpace(seriesTemplate) || !CustomTemplate.Mentions(seriesTemplate, CustomTemplate.SeriesId)
+        if (CustomSourceValidator.BaseUri(baseUrl) is not { } baseUri || Blank(seriesTemplate) || !CustomTemplate.Mentions(seriesTemplate, CustomTemplate.SeriesId)
             || !Uri.TryCreate(seriesUrl, UriKind.Absolute, out var series))
             throw new ProbeFailed("error.customSource.probe.urlInvalid");
-        if (string.IsNullOrWhiteSpace(query)) throw new ProbeFailed("error.customSource.sampleQueryRequired");
+        if (Blank(query)) throw new ProbeFailed("error.customSource.sampleQueryRequired");
         var seriesId = CustomTemplate.Match(baseUri, seriesTemplate, series, CustomTemplate.SeriesId)
             ?? throw new ProbeFailed("error.customSource.test.sampleSeriesUnresolved");
         var gate = Gate(baseUri);
@@ -73,19 +73,19 @@ public sealed partial class CustomSourceProbe(CustomSourceFetcher fetcher, Custo
         }, ct);
     }
 
-    private async Task<EngineDetector.Match?> DetectHeanCmsAsync(Uri baseUri, Uri series, SpacingGate gate, CancellationToken ct) {
-        var segments = series.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries);
+    async Task<EngineDetector.Match?> DetectHeanCmsAsync(Uri baseUri, Uri series, SpacingGate gate, CancellationToken ct) {
+        var segments = series.AbsolutePath.Split('/', RemoveEmptyEntries);
         if (segments.Length != 2 || CustomSource.HeanApi(new CustomEngineOptions(), baseUri) is not { } api) return null;
         await gate.WaitAsync(ct);
         try {
             var body = (await fetcher.FetchDetailedAsync(new HtmlFetchRequest(new Uri(api, "series/" + segments[1]).AbsoluteUri), ct)).Html;
-            return body.Contains("\"series_slug\"", StringComparison.Ordinal)
+            return body.Contains("\"series_slug\"", Ordinal)
                 ? new EngineDetector.Match(CustomEngines.HeanCms, new CustomEngineOptions { SeriesPath = segments[0] })
                 : null;
         } catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested) { return null; }
     }
 
-    private async Task<List<string>> CoverHostsAsync(CustomSourceDefinition draft, string seriesId, Uri baseUri, CancellationToken ct) {
+    async Task<List<string>> CoverHostsAsync(CustomSourceDefinition draft, string seriesId, Uri baseUri, CancellationToken ct) {
         try {
             var cover = (await factory.CreateDraft(draft).GetSeriesAsync(seriesId, ct)).CoverUrl;
             return Uri.TryCreate(cover, UriKind.Absolute, out var uri) && !CustomHost.Same(uri.Host, baseUri.Host)
@@ -94,9 +94,9 @@ public sealed partial class CustomSourceProbe(CustomSourceFetcher fetcher, Custo
         } catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested) { return []; }
     }
 
-    private SpacingGate Gate(Uri baseUri) =>
+    SpacingGate Gate(Uri baseUri) =>
         throttle.For("probe:" + CustomHost.Strip(baseUri.Host), CustomSourceDefinition.DefaultIntervalMs);
-    private async Task<(CustomPage Page, bool ViaFlareSolverr)> FetchAsync(Uri url, Uri baseUri, SpacingGate gate, CancellationToken ct) {
+    async Task<(CustomPage Page, bool ViaFlareSolverr)> FetchAsync(Uri url, Uri baseUri, SpacingGate gate, CancellationToken ct) {
         if (!CustomHost.Same(url.Host, baseUri.Host))
             throw new ProbeFailed("error.customSource.probe.otherHost", new { host = baseUri.Host });
         await gate.WaitAsync(ct);
@@ -109,7 +109,7 @@ public sealed partial class CustomSourceProbe(CustomSourceFetcher fetcher, Custo
         }
     }
 
-    private async Task<ImageResult> CheckImageAsync(CustomSourceDefinition draft, string url, CancellationToken ct) {
+    async Task<ImageResult> CheckImageAsync(CustomSourceDefinition draft, string url, CancellationToken ct) {
         try {
             var bytes = await factory.CreateDraft(draft).FetchImageAsync(url, ct);
             var format = CustomSourceTester.Sniff(bytes);
@@ -119,29 +119,29 @@ public sealed partial class CustomSourceProbe(CustomSourceFetcher fetcher, Custo
         }
     }
 
-    private static string? Title(CustomPage page) =>
+    static string? Title(CustomPage page) =>
         Text(page.Document.QuerySelector("h1")?.TextContent)
         ?? Text(page.Document.QuerySelector("meta[property='og:title']")?.GetAttribute("content"))
         ?? Text(page.Document.Title);
-    private static string IdFor(Uri baseUri) {
+    static string IdFor(Uri baseUri) {
         var label = CustomHost.Strip(baseUri.Host).Split('.')[0].ToLowerInvariant();
         var id = NotIdChar().Replace(label, "-").Trim('-');
         return id.Length < 2 ? "site-" + id : id.Length > 40 ? id[..40] : id;
     }
 
-    private static string NameFor(CustomPage page, Uri baseUri) {
+    static string NameFor(CustomPage page, Uri baseUri) {
         if (Text(page.Document.QuerySelector("meta[property='og:site_name']")?.GetAttribute("content")) is { Length: <= 60 } siteName)
             return siteName;
         var label = CustomHost.Strip(baseUri.Host).Split('.')[0];
         return char.ToUpperInvariant(label[0]) + label[1..];
     }
 
-    private static string LanguageOf(CustomPage page) {
+    static string LanguageOf(CustomPage page) {
         var lang = page.Document.DocumentElement.GetAttribute("lang");
-        var canonical = string.IsNullOrWhiteSpace(lang) ? "" : SourceLanguages.Canonical(lang.Split('-', '_')[0]);
+        var canonical = Blank(lang) ? "" : SourceLanguages.Canonical(lang.Split('-', '_')[0]);
         return canonical.Length is 2 or 3 ? canonical : "en";
     }
 
-    private static string? Text(string? value) =>
-        string.IsNullOrWhiteSpace(value) ? null : string.Join(' ', value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+    static string? Text(string? value) =>
+        Blank(value) ? null : string.Join(' ', value.Split((char[]?)null, RemoveEmptyEntries));
 }

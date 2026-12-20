@@ -20,11 +20,11 @@ public class AnimeResumePendingService(IServiceScopeFactory scopes, ILogger<Anim
             }
     }
 
-    private async Task ApplyForUserAsync(int seriesId, int userId, decimal pendingTo, CancellationToken ct) {
+    async Task ApplyForUserAsync(int seriesId, int userId, decimal pendingTo, CancellationToken ct) {
         using var scope = scopes.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
         db.Scope.SetUser(userId, allRootFolders: true);
-        // In memory: Chapter.Number is REAL and EF's SQLite provider cannot compare decimals.
+
         var chapterIds = (await db.Chapters.AsNoTracking().Where(c => c.SeriesId == seriesId && c.Number != null)
                 .Select(c => new { c.Id, c.Number })
                 .ToListAsync(ct))
@@ -33,13 +33,12 @@ public class AnimeResumePendingService(IServiceScopeFactory scopes, ILogger<Anim
             .Select(c => c.Id)
             .Take(ReaderController.MaxBulkChapters)
             .ToList();
-        // Cleared even with nothing to tick: chapters that all sit past the frontier mean the mark
-        // has nothing to land on, and keeping it would tick older chapters whenever they turn up.
+
         if (chapterIds.Count > 0)
             await scope.ServiceProvider.GetRequiredService<ReaderService>().MarkWatchedAsync(chapterIds, ct);
         var state = await db.UserSeriesStates.FirstAsync(s => s.SeriesId == seriesId, ct);
         state.AnimeWatchPendingTo = null;
-        state.UpdatedAt = DateTime.UtcNow;
+        state.UpdatedAt = UtcNow;
         await db.SaveChangesAsync(ct);
     }
 }

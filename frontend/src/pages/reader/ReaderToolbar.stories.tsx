@@ -1,8 +1,6 @@
 import { useState, type ComponentProps } from 'react'
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, waitFor, within } from 'storybook/test'
-import { chapters, doublePrefs, makeManifest, mangaPrefs, readingProfiles, webtoonPrefs } from '../../../.storybook/mocks/entry/fixtures'
-import { bodyOf, calledWith, clickBtn, clickText, phoneViewport, seeRole, seeText, type Scope } from '../../../.storybook/storyHelpers'
+import { chapters, doublePrefs, makeManifest, mangaPrefs, readingProfiles, webtoonPrefs } from '@sb/mocks/entry/fixtures'
+import { bodyOf, calledWith, clickBtn, clickText, expect, fn, phoneViewport, roleAttr, seeRole, seeText, wf, within, type Meta, type Scope, type StoryObj } from '@sb/storyHelpers'
 import ReaderToolbar from './ReaderToolbar'
 
 function StatefulToolbar(props: ComponentProps<typeof ReaderToolbar>) {
@@ -46,7 +44,7 @@ async function bottomBar(canvas: Scope) {
     await expect(b.left).toBeGreaterThanOrEqual(0); await expect(b.right).toBeLessThanOrEqual(window.innerWidth)
     await expect(b.top).toBeGreaterThanOrEqual(barBox.top); await expect(b.bottom).toBeLessThanOrEqual(barBox.bottom)
   }
-  await waitFor(() => expect(getComputedStyle(bar).getPropertyValue('--reader-bottom-bar').trim()).toBe(`${Math.round(bar.offsetHeight)}px`))
+  await wf(() => expect(getComputedStyle(bar).getPropertyValue('--reader-bottom-bar').trim()).toBe(`${Math.round(bar.offsetHeight)}px`))
   return { scrub: (slider.closest('.reader-scrub') as HTMLElement).getBoundingClientRect(), bar, slider }
 }
 const scrubberFirst = async (bar: HTMLElement, slider: HTMLElement) => expect(slider.compareDocumentPosition(within(bar).getAllByRole('button')[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
@@ -71,14 +69,14 @@ export const SettingsOpen: Story = {
     await seeRole(b, 'radiogroup', 'Layout')
     await clickText(b, u, 'Continuous'); await calledWith(args.onPrefs, { mode: 'vertical' })
     await clickBtn(b, u, 'Incognito'); await calledWith(args.onIncognito, true)
-    await waitFor(() => expect(b.getByRole('button', { name: 'Incognito' })).toHaveAttribute('aria-pressed', 'true'))
+    await roleAttr(b, 'button', 'Incognito', 'aria-pressed', 'true')
   },
 }
 export const FirstChapterOfSeries: Story = {
   args: { manifest: makeManifest({ ...chapters[1132], previousChapterId: null }), prefs: { ...mangaPrefs, direction: 'ltr' } },
   play: async ({ args, canvas: c, userEvent: u }) => {
     const prev = c.getByRole('button', { name: 'Previous chapter' })
-    await waitFor(() => expect(prev).toHaveAttribute('aria-disabled', 'true'))
+    await wf(() => expect(prev).toHaveAttribute('aria-disabled', 'true'))
     await expect(c.getByRole('button', { name: 'Next chapter' })).not.toHaveAttribute('aria-disabled')
     await u.hover(prev); await expect(await bodyOf().findByRole('tooltip')).toHaveTextContent('Previous chapter')
     await u.click(prev); await expect(args.onPrevChapter).not.toHaveBeenCalled()
@@ -86,7 +84,7 @@ export const FirstChapterOfSeries: Story = {
 }
 export const LastChapterOnDisk: Story = {
   args: { manifest: chapters[1142], page: 11, pageLabel: '12' },
-  play: async ({ canvas: c }) => { await waitFor(() => expect(c.getByRole('button', { name: 'Next chapter' })).toHaveAttribute('aria-disabled', 'true')) },
+  play: async ({ canvas: c }) => { await roleAttr(c, 'button', 'Next chapter', 'aria-disabled', 'true') },
 }
 export const NextChapterFromTheToolbar: Story = {
   play: async ({ args, canvas: c, userEvent: u }) => { await clickBtn(c, u, 'Next chapter'); await expect(args.onNextChapter).toHaveBeenCalledOnce() },
@@ -100,7 +98,7 @@ export const BookmarksNeedConnection: Story = {
   args: { bookmarkDisabled: true },
   play: async ({ args, canvas: c, userEvent: u }) => {
     const bm = c.getByRole('button', { name: 'Toggle bookmark' })
-    await waitFor(() => expect(bm).toHaveAttribute('aria-disabled', 'true'))
+    await wf(() => expect(bm).toHaveAttribute('aria-disabled', 'true'))
     await u.hover(bm); await expect(await bodyOf().findByRole('tooltip')).toHaveTextContent('Bookmarks need a connection')
     bm.focus(); await expect(bm).toHaveFocus()
     await u.click(bm); await u.keyboard('{Enter}'); await expect(args.onToggleBookmark).not.toHaveBeenCalled()

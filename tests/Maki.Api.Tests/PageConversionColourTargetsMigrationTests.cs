@@ -1,4 +1,5 @@
-using Maki.Core.Images; using Microsoft.EntityFrameworkCore.Infrastructure; using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 namespace Maki.Api.Tests;
 public class PageConversionColourTargetsMigrationTests {
     private const string PreMigration = "20261114051403_ChapterFileNamedByMaki";
@@ -8,7 +9,9 @@ public class PageConversionColourTargetsMigrationTests {
     [InlineData(null, null)]
     public void Convert_rules_take_the_plans_format(string? planFormat, PageConversionFormat? expected) {
         using var connection = new SqliteConnection("DataSource=:memory:");
-        connection.Open(); var options = new DbContextOptionsBuilder<MakiDbContext>().UseSqlite(connection).Options; TestMigrations.CloneAt(connection, PreMigration);
+        connection.Open();
+        var options = new DbContextOptionsBuilder<MakiDbContext>().UseSqlite(connection).Options;
+        TestMigrations.CloneAt(connection, PreMigration);
         if (planFormat is not null) {
             Exec(connection, $"""INSERT INTO AppConfig ("Key", "Value") VALUES ('library.pageconversion.format', '{planFormat}')""");
         }
@@ -20,7 +23,10 @@ public class PageConversionColourTargetsMigrationTests {
             """);
         TestMigrations.Migrate(connection);
         using var after = new MakiDbContext(options);
-        var rules = after.PageConversionRules.AsNoTracking().OrderBy(r => r.Order).ToList(); Assert.Equal(expected, rules[0].Format); Assert.Null(rules[1].Format); Assert.Null(rules[2].Format);
-        Assert.All(rules, r => Assert.Equal((null, null), (r.ColourFormat, r.ColourStop)));
+        var rules = after.PageConversionRules.AsNoTracking().OrderBy(r => r.Order).ToList();
+        Equal(expected, rules[0].Format);
+        Null(rules[1].Format);
+        Null(rules[2].Format);
+        All(rules, r => Equal((null, null), (r.ColourFormat, r.ColourStop)));
     }
 }

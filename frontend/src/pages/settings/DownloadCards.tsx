@@ -1,48 +1,50 @@
-import { EmptyState } from '../../components/ui/EmptyState'
-import { Note } from '../../components/ui/Note'
-import { errorText } from '../../api/errorText'
+import { onChk, onVal } from '@/lib/events'
+import { Muted, DefBtn, SubtleIcon, XsBtn } from '@/components/ui/Text'
+import { EmptyState } from '@/components/ui/EmptyState'
+import { Note } from '@/components/ui/Note'
+import { errorText } from '@/api/errorText'
 import { useEffect, useReducer, useRef, useState } from 'react'
-import { ApiError } from '../../api/client'
+import { ApiError } from '@/api/client'
 import { Trans, Plural, useLingui } from '@lingui/react/macro'
 import { plural, t as now } from '@lingui/core/macro'
-import { ActionIcon, Button, Checkbox, Group, MultiSelect, Stack, Switch, Text, TextInput } from '@mantine/core'
+import { Button, Checkbox, Group, MultiSelect, Stack, Switch, Text, TextInput } from '@mantine/core'
 import {
   IconAdjustments, IconBook, IconCircleCheck, IconClock, IconDownload, IconEyeOff, IconGauge, IconLightning, IconListCheck, IconPlus,
   IconRefresh, IconSearch, IconTrash, IconTrophy, IconUsers, IconX,
-} from '../../lib/icons'
-import { SettingsDrill, SettingsDrillPage } from '../../components/settings/SettingsDrill'
-import { DrillBack, DrillChoices, DrillRow, useDrillPages } from '../../components/ui/DrillPanel'
-import { formatHour, formatNumber } from '../../format'
-import { okToast, warnToast, errToast } from '../../lib/toast'
+} from '@/lib/icons'
+import { SettingsDrill, SettingsDrillPage } from '@/components/settings/SettingsDrill'
+import { DrillBack, DrillChoices, DrillRow, useDrillPages } from '@/components/ui/DrillPanel'
+import { formatHour, formatNumber } from '@/format'
+import { okToast, warnToast, errToast } from '@/lib/toast'
 import { SettingsSection } from './SettingsSection'
-import { PriorityList } from '../../components/PriorityList'
-import { SourceIcon, baseLanguage } from '../../sourceIcons'
+import { PriorityList } from '@/components/PriorityList'
+import { SourceIcon, baseLanguage } from '@/sourceIcons'
 import type { WizardRequest } from './ManageSourcesModal'
-import { LazyOverlay } from '../../components/LazyOverlay'
-import { retryableLazy } from '../../lib/retryableLazy'
+import { LazyOverlay } from '@/components/LazyOverlay'
+import { retryableLazy } from '@/lib/retryableLazy'
 import { useSearchParams } from 'react-router-dom'
-import { useUpgradeProfiles, useRunUpgradeScan, useSaveUpgradeSettings, useUpgradeSettings } from '../../api/upgrades'
-import { savedToast, useSliceSync, useSettingsForm } from '../../components/settings/useSettingsForm'
+import { useUpgradeProfiles, useRunUpgradeScan, useSaveUpgradeSettings, useUpgradeSettings } from '@/api/upgrades'
+import { savedToast, useSliceSync, useSettingsForm } from '@/components/settings/useSettingsForm'
 import {
   useDownloadSettings, useIndexerList, useIndexerOptions, useIndexerSettings, useReadFileCleanupSettings, useSaveDownloadSettings,
   useSaveIndexerOptions, useSaveReadFileCleanupSettings, useSaveSourceLanguages, useSaveSourceProxy, useSourceProxy, useTestSourceProxy,
   type SourceOrderMode, useSourceLanguages, useSourcePriority, useSources,
-} from '../../api/hooks'
-import { ConnectionSettingsCard } from '../../components/ConnectionSettingsCard'
-import { ConnectionStatus, ConnectionTestDetail } from '../../components/ConnectionSettingsCardStatus'
-import { IndexerFieldRow } from '../../components/settings/IndexerForm'
-import { FieldAction } from '../../components/settings/FieldAction'
-import { indexerBackendName, useIndexerForm } from '../../components/settings/useIndexerForm'
-import { useDownloadClientFields } from '../../components/settings/downloadClientFields'
-import { TorrentLifecycleFields } from '../../components/settings/TorrentLifecycleFields'
-import { NewSettingPill } from '../../components/settings/NewSettingPill'
+} from '@/api/hooks'
+import { ConnectionSettingsCard } from '@/components/ConnectionSettingsCard'
+import { ConnectionStatus, ConnectionTestDetail } from '@/components/ConnectionSettingsCardStatus'
+import { IndexerFieldRow } from '@/components/settings/IndexerForm'
+import { FieldAction } from '@/components/settings/FieldAction'
+import { indexerBackendName, useIndexerForm } from '@/components/settings/useIndexerForm'
+import { useDownloadClientFields } from '@/components/settings/downloadClientFields'
+import { TorrentLifecycleFields } from '@/components/settings/TorrentLifecycleFields'
+import { NewSettingPill } from '@/components/settings/NewSettingPill'
 import { useNewControlMark } from './newSettings'
-import { useTorrentLifecycleForm } from '../../components/settings/useTorrentLifecycleForm'
-import { SettingsNumberInput } from '../../components/settings/SettingsNumberInput'
-import { SettingsHelp } from '../../components/settings/SettingsHelp'
-import { languageName } from '../../api/titles'
-import { Tooltip } from '../../components/ui/Tooltip'
-import { ChoiceField } from '../../components/settings/SettingsPrimitives'
+import { useTorrentLifecycleForm } from '@/components/settings/useTorrentLifecycleForm'
+import { SettingsNumberInput } from '@/components/settings/SettingsNumberInput'
+import { SettingsHelp } from '@/components/settings/SettingsHelp'
+import { languageName } from '@/api/titles'
+import { Tooltip } from '@/components/ui/Tooltip'
+import { ChoiceField } from '@/components/settings/SettingsPrimitives'
 
 const LazyManageSourcesModal = retryableLazy(() => import('./ManageSourcesModal').then((m) => ({ default: m.ManageSourcesModal })))
 
@@ -85,25 +87,24 @@ export function SourceLanguageSection() {
             renderAction={(code, name) => {
               const removeLabel = t`Remove ${name}`
               return (
-                <ActionIcon
-                  variant="subtle" color="var(--neutral)" aria-label={removeLabel} disabled={order.filter((c) => !disabled.includes(c)).length <= 1} data-language-remove={code}
+                <SubtleIcon aria-label={removeLabel} disabled={order.filter((c) => !disabled.includes(c)).length <= 1} data-language-remove={code}
                   onClick={() => { refocus.current = `[data-language-add="${code}"]`; setDisabled([...disabled, code]) }} draggable={false}
                 >
-                  <IconX size={16} />
-                </ActionIcon>
+                  <IconX />
+                </SubtleIcon>
               )
             }}
           />
           {disabled.length > 0 && (
             <Stack gap="xs">
-              <Text size="sm" c="var(--ink-3)"><Trans>Add a language</Trans></Text>
+              <Muted><Trans>Add a language</Trans></Muted>
               <Group gap="xs">
                 {order .filter((code) => disabled.includes(code))
                   .map((code) => {
                     const name = languageName(code) ?? code
                     return (
-                      <Button
-                        key={code} variant="default" size="xs" leftSection={<IconPlus size={16} />} data-language-add={code} aria-label={t`Add ${name}`}
+                      <XsBtn
+                        key={code} leftSection={<IconPlus />} data-language-add={code} aria-label={t`Add ${name}`}
                         onClick={() => {
                           refocus.current = `[data-language-remove="${code}"]`
                           const enabled = order.filter((c) => !disabled.includes(c))
@@ -113,7 +114,7 @@ export function SourceLanguageSection() {
                         }}
                       >
                         {name}
-                      </Button>
+                      </XsBtn>
                     )
                   })}
               </Group>
@@ -159,7 +160,7 @@ export function SourcePrioritySection() {
   return (
     <SettingsSection
       id="sources" title={<Trans>Sources</Trans>}
-      actions={ <Button size="xs" variant="light" leftSection={<IconAdjustments size={16} />} onClick={() => setManaging(true)}><Trans>Manage sources</Trans></Button>}
+      actions={ <Button size="xs" variant="light" leftSection={<IconAdjustments />} onClick={() => setManaging(true)}><Trans>Manage sources</Trans></Button>}
       dirty={dirty} saving={save.isPending} onDiscard={discard} onSave={() => save.mutate({ sourceOrder, scoutOnMatch, volumeFirst }, { onSuccess: savedToast })}
     >
       <ChoiceField label={t`Pick a source by`} mb="sm" ariaLabel={t`Pick a source by`} data={[{ value: 'manual', label: t`Your priority order` }, { value: 'quality', label: t`Best measured quality` },]} value={sourceOrder} onChange={(value) => set('sourceOrder', value as SourceOrderMode)} />
@@ -287,7 +288,7 @@ export function DownloadQueueSection() {
       }}
     >
       <Stack gap="sm">
-        <Switch label={t`Check quiet series less often`} checked={adaptiveRefresh} onChange={(e) => setAdaptiveRefresh(e.currentTarget.checked)} />
+        <Switch label={t`Check quiet series less often`} checked={adaptiveRefresh} onChange={onChk(setAdaptiveRefresh)} />
         <SettingsDrill page={pages.page} depth={pages.depth} targets={['smart-download']} onTarget={pages.reset}>
           {pages.page === 'main' && (
             <>
@@ -466,11 +467,11 @@ export function SourceProxyCard() {
         <Group align="flex-end" wrap="wrap" className="settings-field-row">
           <TextInput
             autoComplete="off" label={t`URL`} description={t`FlareSolverr must be able to reach this address too.`}
-            placeholder="http://192.168.1.20:3128" value={url} onChange={(e) => setUrl(e.currentTarget.value)} style={{ flex: 1, minWidth: 180 }}
+            placeholder="http://192.168.1.20:3128" value={url} onChange={onVal(setUrl)} style={{ flex: 1, minWidth: 180 }}
           />
           <FieldAction>
             <Tooltip label={t`Pick a source to test against`} disabled={Boolean(testSource)}>
-              <span><Button variant="default" loading={test.isPending} disabled={!testSource || !url.trim()} onClick={runTest}><Trans>Test</Trans></Button></span>
+              <span><DefBtn loading={test.isPending} disabled={!testSource || !url.trim()} onClick={runTest}><Trans>Test</Trans></DefBtn></span>
             </Tooltip>
           </FieldAction>
         </Group>
@@ -550,7 +551,7 @@ export function UpgradeScanSection() {
   return (
     <SettingsSection
       id="upgrades" title={<Trans>Upgrade scan</Trans>}
-      actions={ <Button size="xs" variant="light" leftSection={<IconSearch size={16} />} loading={scan.isPending} onClick={runScan}><Trans>Scan now</Trans></Button>}
+      actions={ <Button size="xs" variant="light" leftSection={<IconSearch />} loading={scan.isPending} onClick={runScan}><Trans>Scan now</Trans></Button>}
       dirty={dirty} saving={save.isPending} onDiscard={discard}
       onSave={() =>
         save.mutate(
@@ -563,7 +564,7 @@ export function UpgradeScanSection() {
       }
     >
       <Stack gap="sm">
-        <Switch label={t`Run the daily scan`} checked={enabled} onChange={(e) => setEnabled(e.currentTarget.checked)} />
+        <Switch label={t`Run the daily scan`} checked={enabled} onChange={onChk(setEnabled)} />
         <SettingsDrill page={pages.page} depth={pages.depth} targets={['upgrade-unread-only']} onTarget={pages.reset}>
           {pages.page === 'main' && (
             <>
@@ -741,14 +742,14 @@ export function VolumeReleasesSection() {
       <div {...autoApproveMark}>
         <Switch
           label={t`Search torrents for volume releases`} description={t`Also needs the daily scan on.`} checked={volumeSearch}
-          onChange={(e) => setVolumeSearch(e.currentTarget.checked)} mb="md"
+          onChange={onChk(setVolumeSearch)} mb="md"
         />
       </div>
       <div id="setting-missing-chapter-search" {...missingMark}>
         <Switch
           label={ <>{t`Search torrents for chapters no source has`}<NewSettingPill id="missing-chapter-search" /></>}
           description={t`Each series is searched at most once a week, even with the daily scan off.`} checked={missingSearch}
-          onChange={(e) => setMissingSearch(e.currentTarget.checked)} mb="sm"
+          onChange={onChk(setMissingSearch)} mb="sm"
         />
       </div>
       <SettingsDrill page={pages.page} depth={pages.depth} targets={['minimum-seeders', 'auto-approve-volumes']} onTarget={pages.reset}>
@@ -802,7 +803,7 @@ export function VolumeReleasesSection() {
             <Switch
               label={ <>{t`Approve volume releases automatically`}<NewSettingPill id="auto-approve-volumes" /></>}
               description={t`Grabs a proposed digital release within the size ceiling on its own when the only reasons to wait are a missing volume range, chapters you don't have, or the auto-grab size. Anything Maki is unsure about still waits for you. It only replaces files the release is at least as good as, and they go to the trash. Checked on the next daily run or Search now.`}
-              checked={autoApprove} onChange={(e) => setAutoApprove(e.currentTarget.checked)} disabled={!volumeSearch}
+              checked={autoApprove} onChange={onChk(setAutoApprove)} disabled={!volumeSearch}
             />
             <SettingsNumberInput
               label={t`Automatic approval size ceiling (MB)`}
@@ -867,7 +868,7 @@ export function IndexerSection() {
       onDiscard={() => { form.reset(); options.reset() }}
     >
       <IndexerFieldRow form={form} status={<ConnectionTestDetail testKey={testKey} mt={0} />} />
-      {form.switching ? (<Text size="sm" c="var(--ink-3)" mt="md"><Trans>Save to switch to {selectedName}.</Trans></Text>) : (<IndexerOptionsSection form={options} />)}
+      {form.switching ? (<Muted mt="md"><Trans>Save to switch to {selectedName}.</Trans></Muted>) : (<IndexerOptionsSection form={options} />)}
     </SettingsSection>
   )
 }
@@ -886,7 +887,7 @@ function IndexerOptionsSection({ form }: { form: ReturnType<typeof useIndexerOpt
   ].sort((a, b) => Number(a.value) - Number(b.value))
   return (
     <Stack gap="sm" mt="md">
-      {configured && (<Text size="sm" c="var(--ink-3)"><Trans>Nothing selected searches them all.</Trans></Text>)}
+      {configured && (<Muted><Trans>Nothing selected searches them all.</Trans></Muted>)}
       {configured && indexersErrorMessage != null && (<Note tone="danger"><Trans>Could not load indexers from {backendName}: {indexersErrorMessage}</Trans></Note>)}
       {configured && indexers && (
         <Stack gap="sm">

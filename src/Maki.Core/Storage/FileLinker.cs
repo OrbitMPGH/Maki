@@ -8,7 +8,7 @@ public static class FileLinker {
         return FilePlacement.Copied;
     }
 
-    private static void CopyThroughPartial(string source, string target) {
+    static void CopyThroughPartial(string source, string target) {
         if (File.Exists(target)) throw new IOException($"The file '{target}' already exists.");
         var partial = target + ".partial";
         try {
@@ -31,10 +31,10 @@ public static class FileLinker {
     [SupportedOSPlatform("windows")]
     [DllImport("kernel32.dll", EntryPoint = "CreateHardLinkW", CharSet = CharSet.Unicode, SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool CreateHardLink(string fileName, string existingFileName, IntPtr securityAttributes);
+    static extern bool CreateHardLink(string fileName, string existingFileName, IntPtr securityAttributes);
 
-#pragma warning disable SYSLIB1054, IDE1006 // libc name kept as-is
+#pragma warning disable SYSLIB1054, IDE1006
     [DllImport("libc", SetLastError = true, CharSet = CharSet.Ansi)]
-    private static extern int link(string oldPath, string newPath);
+    static extern int link(string oldPath, string newPath);
 #pragma warning restore SYSLIB1054, IDE1006
 }

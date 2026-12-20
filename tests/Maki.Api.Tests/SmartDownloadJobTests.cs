@@ -1,4 +1,3 @@
-using Maki.Api.Jobs;
 namespace Maki.Api.Tests;
 public class SeriesNeedingTopUpTests : IDisposable {
     private readonly TestDb _db = new();
@@ -8,38 +7,51 @@ public class SeriesNeedingTopUpTests : IDisposable {
         using var db = _db.NewContext();
         foreach (var n in numbers) {
             var file = new ChapterFile { SeriesId = seriesId, RelativePath = $"ch-{n}.cbz", DateAdded = DateTime.UtcNow };
-            db.ChapterFiles.Add(file); db.SaveChanges();
+            db.ChapterFiles.Add(file);
+            db.SaveChanges();
             db.Chapters.Add(new Chapter { SeriesId = seriesId, Number = n, Language = "en", Wanted = !unwanted.Contains(n), ChapterFileId = file.Id, });
         }
-        db.SaveChanges(); return seriesId;
+        db.SaveChanges();
+        return seriesId;
     }
     private void SeedReadingState(int seriesId, double maxChapter) {
         using var db = _db.NewContext();
         db.ReadingStates.Add(new ReadingState { UserId = 1, KavitaSeriesId = seriesId, SeriesId = seriesId, Title = "t", MaxChapter = maxChapter, UpdatedAt = DateTime.UtcNow });
         db.SaveChanges();
     }
-    private async Task<List<int>> Due(int limit = 5) { using var db = _db.NewContext(); var due = await SmartDownloadJob.SeriesNeedingTopUpAsync(db, limit, CancellationToken.None); return due.Select(t => t.Series.Id).ToList(); }
-    [Fact] public async Task Not_due_without_reading_once_something_is_on_disk() { var id = _db.SeedSeries(monitor: NewChapterMonitorMode.Smart); SeedDownloaded(id, 1m, 2m, 3m); Assert.DoesNotContain(id, await Due()); }
-    [Fact] public async Task A_new_series_with_nothing_read_or_downloaded_gets_its_first_batch() { var id = _db.SeedSeries(monitor: NewChapterMonitorMode.Smart); using var db = _db.NewContext(); var due = Assert.Single(await SmartDownloadJob.SeriesNeedingTopUpAsync(db, 5, CancellationToken.None)); Assert.Equal(id, due.Series.Id); Assert.Null(due.After); }
-    [Fact] public async Task A_library_import_still_owing_its_link_is_not_due() { var id = _db.SeedSeries(monitor: NewChapterMonitorMode.Smart, configure: s => s.PendingImportLink = PendingImportLink.Link); Assert.DoesNotContain(id, await Due()); }
+    private async Task<List<int>> Due(int limit = 5) { using var db = _db.NewContext(); var due = await SmartDownloadJob.SeriesNeedingTopUpAsync(db, limit, default); return due.Select(t => t.Series.Id).ToList(); }
+    [Fact] public async Task Not_due_without_reading_once_something_is_on_disk() { var id = _db.SeedSeries(monitor: NewChapterMonitorMode.Smart); SeedDownloaded(id, 1m, 2m, 3m); DoesNotContain(id, await Due()); }
+    [Fact] public async Task A_new_series_with_nothing_read_or_downloaded_gets_its_first_batch() { var id = _db.SeedSeries(monitor: NewChapterMonitorMode.Smart); using var db = _db.NewContext(); var due = Single(await SmartDownloadJob.SeriesNeedingTopUpAsync(db, 5, default)); Equal(id, due.Series.Id); Null(due.After); }
+    [Fact] public async Task A_library_import_still_owing_its_link_is_not_due() { var id = _db.SeedSeries(monitor: NewChapterMonitorMode.Smart, configure: s => s.PendingImportLink = PendingImportLink.Link); DoesNotContain(id, await Due()); }
     [Fact] public async Task Due_with_reading_and_nothing_downloaded_starting_after_the_reader() {
-        var id = _db.SeedSeries(monitor: NewChapterMonitorMode.Smart); SeedReadingState(id, maxChapter: 40);
+        var id = _db.SeedSeries(monitor: NewChapterMonitorMode.Smart);
+        SeedReadingState(id, maxChapter: 40);
         using var db = _db.NewContext();
-        var due = Assert.Single(await SmartDownloadJob.SeriesNeedingTopUpAsync(db, 5, CancellationToken.None)); Assert.Equal(id, due.Series.Id); Assert.Equal(40m, due.After);
+        var due = Single(await SmartDownloadJob.SeriesNeedingTopUpAsync(db, 5, default));
+        Equal(id, due.Series.Id);
+        Equal(40m, due.After);
     }
     [Fact] public void A_batch_skips_chapters_at_or_below_the_reader() {
         Chapter Ch(int id, decimal? n) => new() { Id = id, Number = n, Language = "en" };
-        Chapter[] chapters = [Ch(1, 1m), Ch(2, 40m), Ch(3, 41m), Ch(4, 42m), Ch(5, null)]; Assert.Equal([3, 4], Chapter.NextWanted(SmartDownloadJob.Ahead(chapters, 40m), 2));
-        Assert.Equal([1, 2], Chapter.NextWanted(SmartDownloadJob.Ahead(chapters, null), 2)); Assert.Equal([3, 4, 5], Chapter.NextWanted(SmartDownloadJob.Ahead(chapters, 40m), 10));
+        Chapter[] chapters = [Ch(1, 1m), Ch(2, 40m), Ch(3, 41m), Ch(4, 42m), Ch(5, null)];
+        Equal([3, 4], Chapter.NextWanted(SmartDownloadJob.Ahead(chapters, 40m), 2));
+        Equal([1, 2], Chapter.NextWanted(SmartDownloadJob.Ahead(chapters, null), 2));
+        Equal([3, 4, 5], Chapter.NextWanted(SmartDownloadJob.Ahead(chapters, 40m), 10));
     }
-    [Fact] public async Task A_mark_outside_decimal_range_skips_only_its_series() { var broken = _db.SeedSeries(monitor: NewChapterMonitorMode.Smart); SeedReadingState(broken, maxChapter: 1e30); var fine = _db.SeedSeries(monitor: NewChapterMonitorMode.Smart); SeedReadingState(fine, maxChapter: 4); Assert.Equal([fine], await Due()); }
-    [Fact] public async Task Due_when_unread_backlog_is_within_limit() { var id = _db.SeedSeries(monitor: NewChapterMonitorMode.Smart); SeedDownloaded(id, 1m, 2m, 3m, 4m, 5m); SeedReadingState(id, maxChapter: 3); Assert.Contains(id, await Due(limit: 2)); }
-    [Fact] public async Task Not_due_when_unread_backlog_exceeds_limit() { var id = _db.SeedSeries(monitor: NewChapterMonitorMode.Smart); SeedDownloaded(id, 1m, 2m, 3m, 4m, 5m); SeedReadingState(id, maxChapter: 1); Assert.DoesNotContain(id, await Due(limit: 2)); }
+    [Fact] public async Task A_mark_outside_decimal_range_skips_only_its_series() { var broken = _db.SeedSeries(monitor: NewChapterMonitorMode.Smart); SeedReadingState(broken, maxChapter: 1e30); var fine = _db.SeedSeries(monitor: NewChapterMonitorMode.Smart); SeedReadingState(fine, maxChapter: 4); Equal([fine], await Due()); }
+    [Fact] public async Task Due_when_unread_backlog_is_within_limit() { var id = _db.SeedSeries(monitor: NewChapterMonitorMode.Smart); SeedDownloaded(id, 1m, 2m, 3m, 4m, 5m); SeedReadingState(id, maxChapter: 3); Contains(id, await Due(limit: 2)); }
+    [Fact] public async Task Not_due_when_unread_backlog_exceeds_limit() { var id = _db.SeedSeries(monitor: NewChapterMonitorMode.Smart); SeedDownloaded(id, 1m, 2m, 3m, 4m, 5m); SeedReadingState(id, maxChapter: 1); DoesNotContain(id, await Due(limit: 2)); }
     [Fact] public async Task Unwanted_chapters_are_excluded_from_the_backlog() {
-        var id = _db.SeedSeries(monitor: NewChapterMonitorMode.Smart); SeedDownloaded(id, [1m, 2m, 2.5m, 3m], unwanted: []); SeedReadingState(id, maxChapter: 1); Assert.DoesNotContain(id, await Due(limit: 2));
-        var other = _db.SeedSeries(monitor: NewChapterMonitorMode.Smart); SeedDownloaded(other, [1m, 2m, 2.5m, 3m], unwanted: [2.5m]); SeedReadingState(other, maxChapter: 1); Assert.Contains(other, await Due(limit: 2));
+        var id = _db.SeedSeries(monitor: NewChapterMonitorMode.Smart);
+        SeedDownloaded(id, [1m, 2m, 2.5m, 3m], unwanted: []);
+        SeedReadingState(id, maxChapter: 1);
+        DoesNotContain(id, await Due(limit: 2));
+        var other = _db.SeedSeries(monitor: NewChapterMonitorMode.Smart);
+        SeedDownloaded(other, [1m, 2m, 2.5m, 3m], unwanted: [2.5m]);
+        SeedReadingState(other, maxChapter: 1);
+        Contains(other, await Due(limit: 2));
     }
-    [Fact] public async Task Non_smart_series_is_never_a_candidate() { var id = _db.SeedSeries(monitor: NewChapterMonitorMode.All); SeedDownloaded(id, 1m, 2m, 3m); SeedReadingState(id, maxChapter: 1); Assert.DoesNotContain(id, await Due()); }
+    [Fact] public async Task Non_smart_series_is_never_a_candidate() { var id = _db.SeedSeries(monitor: NewChapterMonitorMode.All); SeedDownloaded(id, 1m, 2m, 3m); SeedReadingState(id, maxChapter: 1); DoesNotContain(id, await Due()); }
 }
 public class SmartDownloadJobRunTests : IDisposable {
     private readonly TestDb _db = new();
@@ -47,7 +59,8 @@ public class SmartDownloadJobRunTests : IDisposable {
     private sealed class Statements : Microsoft.EntityFrameworkCore.Diagnostics.DbCommandInterceptor {
         public List<string> Seen { get; } = [];
         public override Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<System.Data.Common.DbDataReader> ReaderExecuting(System.Data.Common.DbCommand command, Microsoft.EntityFrameworkCore.Diagnostics.CommandEventData eventData, Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<System.Data.Common.DbDataReader> result) {
-            Seen.Add(command.CommandText); return result;
+            Seen.Add(command.CommandText);
+            return result;
         }
         public override ValueTask<Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<System.Data.Common.DbDataReader>> ReaderExecutingAsync(System.Data.Common.DbCommand command, Microsoft.EntityFrameworkCore.Diagnostics.CommandEventData eventData,
             Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<System.Data.Common.DbDataReader> result, CancellationToken cancellationToken = default) { Seen.Add(command.CommandText); return ValueTask.FromResult(result); }
@@ -57,42 +70,61 @@ public class SmartDownloadJobRunTests : IDisposable {
         ChapterFile? file = null;
         if (onDisk) {
             file = new ChapterFile { SeriesId = seriesId, RelativePath = $"ch-{number}.cbz", DateAdded = DateTime.UtcNow };
-            db.ChapterFiles.Add(file); db.SaveChanges();
+            db.ChapterFiles.Add(file);
+            db.SaveChanges();
         }
         var chapter = new Chapter { SeriesId = seriesId, Number = number, Language = "en", Wanted = true, ChapterFileId = file?.Id };
-        db.Chapters.Add(chapter); db.SaveChanges(); return chapter.Id;
+        db.Chapters.Add(chapter);
+        db.SaveChanges();
+        return chapter.Id;
     }
-    private async Task<(List<string> Statements, Maki.Api.Services.SourceScoutService Scout)> RunAsync(Maki.Api.Services.SourceScoutService? scout = null) {
-        var statements = new Statements(); var options = new Microsoft.EntityFrameworkCore.DbContextOptionsBuilder<Maki.Data.MakiDbContext>(_db.Options).AddInterceptors(statements).Options;
-        using var db = new Maki.Data.MakiDbContext(options);
-        var settings = new FakeAppSettings(); settings.Set(Maki.Core.Configuration.SettingKeys.DownloadsVolumeFirst, "true");
-        scout ??= new Maki.Api.Services.SourceScoutService(_db.ScopeFactory(), new Maki.Core.Sources.SourceRegistry([]), Sources.AllEnabled, null!, null!, Microsoft.Extensions.Logging.Abstractions.NullLogger<Maki.Api.Services.SourceScoutService>.Instance);
-        var job = new SmartDownloadJob(db, null!, null!, new Maki.Api.Services.SettingsService(_db.ScopeFactory()), scout, new Maki.Api.Services.VolumeFirstGate(db, settings, new Maki.Api.Services.VolumeFirstSearches(TimeProvider.System), null!, TimeProvider.System),
-            new Maki.Api.Services.ChapterFoldChecks(_db.ScopeFactory(), Microsoft.Extensions.Logging.Abstractions.NullLogger<Maki.Api.Services.ChapterFoldChecks>.Instance),
+    private async Task<(List<string> Statements, SourceScoutService Scout)> RunAsync(SourceScoutService? scout = null) {
+        var statements = new Statements();
+        var options = new Microsoft.EntityFrameworkCore.DbContextOptionsBuilder<MakiDbContext>(_db.Options).AddInterceptors(statements).Options;
+        using var db = new MakiDbContext(options);
+        var settings = new FakeAppSettings();
+        settings.Set(SettingKeys.DownloadsVolumeFirst, "true");
+        scout ??= new SourceScoutService(_db.ScopeFactory(), new SourceRegistry([]), Sources.AllEnabled, null!, null!, Microsoft.Extensions.Logging.Abstractions.NullLogger<SourceScoutService>.Instance);
+        var job = new SmartDownloadJob(db, null!, null!, new SettingsService(_db.ScopeFactory()), scout, new VolumeFirstGate(db, settings, new VolumeFirstSearches(TimeProvider.System), null!, TimeProvider.System),
+            new ChapterFoldChecks(_db.ScopeFactory(), Microsoft.Extensions.Logging.Abstractions.NullLogger<ChapterFoldChecks>.Instance),
             Microsoft.Extensions.Logging.Abstractions.NullLogger<SmartDownloadJob>.Instance);
-        await job.Execute(new TestJobContext()); return (statements.Seen, scout);
+        await job.Execute(new TestJobContext());
+        return (statements.Seen, scout);
     }
     [Fact] public async Task A_caught_up_series_reads_its_chapters_and_nothing_else() {
-        var id = _db.SeedSeries(monitor: NewChapterMonitorMode.Smart); SeedChapter(id, 1m, onDisk: true); SeedChapter(id, 2m, onDisk: true);
-        using (var db = _db.NewContext()) {
-            db.ReadingStates.Add(new ReadingState { UserId = 1, KavitaSeriesId = id, SeriesId = id, Title = "t", MaxChapter = 2, UpdatedAt = DateTime.UtcNow });
-            db.SaveChanges();
-        }
-        var (caughtUp, _) = await RunAsync(); Assert.Contains(caughtUp, s => s.Contains("\"Chapters\"", StringComparison.Ordinal)); Assert.DoesNotContain(caughtUp, s => s.Contains("\"DownloadQueue\"", StringComparison.Ordinal));
-        Assert.DoesNotContain(caughtUp, s => s.Contains("\"TorrentProposals\"", StringComparison.Ordinal)); Assert.DoesNotContain(caughtUp, s => s.Contains("VolumeFirstPendingAt", StringComparison.Ordinal));
+        var id = _db.SeedSeries(monitor: NewChapterMonitorMode.Smart);
+        SeedChapter(id, 1m, onDisk: true);
+        SeedChapter(id, 2m, onDisk: true);
+        _db.Do(db =>
+{
+db.ReadingStates.Add(new ReadingState { UserId = 1, KavitaSeriesId = id, SeriesId = id, Title = "t", MaxChapter = 2, UpdatedAt = DateTime.UtcNow });
+});
+        var (caughtUp, _) = await RunAsync();
+        Contains(caughtUp, s => s.Contains("\"Chapters\"", Ordinal));
+        DoesNotContain(caughtUp, s => s.Contains("\"DownloadQueue\"", Ordinal));
+        DoesNotContain(caughtUp, s => s.Contains("\"TorrentProposals\"", Ordinal));
+        DoesNotContain(caughtUp, s => s.Contains("VolumeFirstPendingAt", Ordinal));
         var next = SeedChapter(id, 3m, onDisk: false);
-        using (var db = _db.NewContext()) {
-            db.DownloadQueue.Add(new DownloadQueueItem { SeriesId = id, ChapterId = next, Protocol = AcquisitionProtocol.Scraper, Status = QueueStatus.Queued, QueuedAt = DateTime.UtcNow, Origin = DownloadOrigin.SmartDownload, });
-            db.SaveChanges();
-        }
-        var (behind, _) = await RunAsync(); Assert.Contains(behind, s => s.Contains("\"DownloadQueue\"", StringComparison.Ordinal));
+        _db.Do(db =>
+{
+db.DownloadQueue.Add(new DownloadQueueItem { SeriesId = id, ChapterId = next, Protocol = AcquisitionProtocol.Scraper, Status = QueueStatus.Queued, QueuedAt = DateTime.UtcNow, Origin = DownloadOrigin.SmartDownload, });
+});
+        var (behind, _) = await RunAsync();
+        Contains(behind, s => s.Contains("\"DownloadQueue\"", Ordinal));
     }
     [Fact] public async Task A_new_series_with_missing_chapters_and_nothing_on_disk_still_starts_a_scout() {
-        _db.SetConfig((Maki.Core.Configuration.SettingKeys.SourcesScoutOnMatch, "true")); var id = _db.SeedSeries(monitor: NewChapterMonitorMode.Smart); SeedChapter(id, 1m, onDisk: false); var (statements, scout) = await RunAsync();
-        Assert.NotNull(scout.Snapshot(id)); Assert.DoesNotContain(statements, s => s.Contains("\"DownloadQueue\"", StringComparison.Ordinal));
+        _db.SetConfig((SettingKeys.SourcesScoutOnMatch, "true"));
+        var id = _db.SeedSeries(monitor: NewChapterMonitorMode.Smart);
+        SeedChapter(id, 1m, onDisk: false);
+        var (statements, scout) = await RunAsync();
+        NotNull(scout.Snapshot(id));
+        DoesNotContain(statements, s => s.Contains("\"DownloadQueue\"", Ordinal));
     }
     [Fact] public async Task A_new_series_with_no_chapters_yet_still_starts_a_scout() {
-        _db.SetConfig((Maki.Core.Configuration.SettingKeys.SourcesScoutOnMatch, "true")); var id = _db.SeedSeries(monitor: NewChapterMonitorMode.Smart); var (statements, scout) = await RunAsync(); Assert.NotNull(scout.Snapshot(id));
-        Assert.DoesNotContain(statements, s => s.Contains("\"DownloadQueue\"", StringComparison.Ordinal));
+        _db.SetConfig((SettingKeys.SourcesScoutOnMatch, "true"));
+        var id = _db.SeedSeries(monitor: NewChapterMonitorMode.Smart);
+        var (statements, scout) = await RunAsync();
+        NotNull(scout.Snapshot(id));
+        DoesNotContain(statements, s => s.Contains("\"DownloadQueue\"", Ordinal));
     }
 }

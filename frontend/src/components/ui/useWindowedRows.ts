@@ -1,6 +1,6 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
-import { onScrollRestored, pendingScrollRestore } from '../../lib/navHistory'
-import { onPageScroll, pageScrollTop, pageViewportHeight } from '../../lib/pageScroll'
+import { onScrollRestored, pendingScrollRestore } from '@/lib/navHistory'
+import { onPageScroll, pageScrollTop, pageViewportHeight } from '@/lib/pageScroll'
 
 export const WINDOW_MIN_ITEMS = 600
 const OVERSCAN_ROWS = 3

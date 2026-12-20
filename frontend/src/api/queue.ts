@@ -1,6 +1,6 @@
 import { msg, t as now } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
-import { chapterLabel, formatTimeSpent } from '../format'
+import { chapterLabel, formatTimeSpent } from '@/format'
 import type { QueueItemDto, QueueOrigin, QueuePauseDto } from './types'
 import { upgradeReasonLabel } from './upgrades'
 

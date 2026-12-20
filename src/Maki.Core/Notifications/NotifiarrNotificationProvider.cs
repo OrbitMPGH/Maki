@@ -7,16 +7,16 @@ public class NotifiarrNotificationProvider(IHttpClientFactory httpClientFactory)
     [
         new("apiKey", NotificationFieldKind.Secret, Required: true), new("channelId", NotificationFieldKind.Text, Required: true)]);
     public string? Validate(NotificationFields fields) =>
-        fields["channelId"] is { } id && !long.TryParse(id, NumberStyles.Integer, CultureInfo.InvariantCulture, out _) ? ChannelIdKey : null;
+        fields["channelId"] is { } id && !long.TryParse(id, Integer, Inv, out _) ? ChannelIdKey : null;
     public Task SendAsync(Notification connection, NotificationMessage message, CancellationToken ct = default) {
         var fields = NotificationConfig.Fields(connection.ConfigJson);
         var apiKey = fields.Require("apiKey");
-        if (!long.TryParse(fields.Require("channelId"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var channelId))
+        if (!long.TryParse(fields.Require("channelId"), Integer, Inv, out var channelId))
             throw new InvalidOperationException("Notifiarr channel id is not a valid number");
-        var embedFields = new List<object>();
-        if (!string.IsNullOrWhiteSpace(message.SeriesTitle))
+        List<object> embedFields = [];
+        if (!Blank(message.SeriesTitle))
             embedFields.Add(new { title = message.SeriesLabel, text = message.SeriesTitle, inline = true });
-        if (!string.IsNullOrWhiteSpace(message.ChapterNumber))
+        if (!Blank(message.ChapterNumber))
             embedFields.Add(new { title = message.ChapterLabel, text = message.ChapterNumber, inline = true });
         var payload = new {
         notification = new { name = "Maki", @event = message.EventType.ToString(), update = false },

@@ -2,9 +2,9 @@ namespace Maki.Api.Services;
 
 public partial class AniListReviewClient(IHttpClientFactory httpClientFactory, ILogger<AniListReviewClient> logger) {
     public const string HttpClientName = "anilist-reviews";
-    private const int MaxReviews = 3;
-    // Fetch 6 spares because spoiler-only reviews clean down to empty.
-    private const string Query = """
+    const int MaxReviews = 3;
+
+    const string Query = """
         query ($id: Int, $idMal: Int) {
           Media(id: $id, idMal: $idMal, type: MANGA) {
             reviews(sort: [RATING_DESC], perPage: 6) {
@@ -13,7 +13,7 @@ public partial class AniListReviewClient(IHttpClientFactory httpClientFactory, I
           }
         }
         """;
-    private readonly ReviewCache<string> _cache = new(TimeSpan.FromHours(12));
+    readonly ReviewCache<string> _cache = new(Hours(12));
     internal int DropExpired() => _cache.DropExpired();
     public Task<IReadOnlyList<MangaReview>?> GetReviewsAsync(int? aniListId, int? malId, CancellationToken ct = default) {
         if (aniListId is null && malId is null) return Task.FromResult<IReadOnlyList<MangaReview>?>([]);
@@ -21,16 +21,16 @@ public partial class AniListReviewClient(IHttpClientFactory httpClientFactory, I
         return _cache.GetOrFetchAsync(key, () => FetchAsync(aniListId, malId, ct));
     }
 
-    private async Task<IReadOnlyList<MangaReview>?> FetchAsync(int? aniListId, int? malId, CancellationToken ct) {
+    async Task<IReadOnlyList<MangaReview>?> FetchAsync(int? aniListId, int? malId, CancellationToken ct) {
         var variables = aniListId is int al
             ? new Dictionary<string, int> { ["id"] = al }
             : new Dictionary<string, int> { ["idMal"] = malId!.Value };
         try {
             var client = httpClientFactory.CreateClient(HttpClientName);
-            using var response = await client.PostAsJsonAsync(string.Empty, new { query = Query, variables }, ct);
+            using var response = await client.PostAsJsonAsync("", new { query = Query, variables }, ct);
             var body = await response.Content.ReadAsStringAsync(ct);
-            // Unknown id returns 404 with "Media":null -> empty, not outage.
-            if (response.StatusCode == HttpStatusCode.NotFound && body.Contains("\"Media\":null", StringComparison.Ordinal))
+
+            if (response.StatusCode == HttpStatusCode.NotFound && body.Contains("\"Media\":null", Ordinal))
                 return [];
             if (!response.IsSuccessStatusCode) {
                 logger.LogWarning("AniList reviews for {Key} returned {Status}", aniListId ?? malId, (int)response.StatusCode);
@@ -53,13 +53,13 @@ public partial class AniListReviewClient(IHttpClientFactory httpClientFactory, I
         foreach (var node in nodes.EnumerateArray()) {
             if (reviews.Count >= MaxReviews) break;
             var title = ReviewText.JsonString(node, "summary")?.Trim();
-            var text = CleanBody(ReviewText.JsonString(node, "body") ?? string.Empty);
-            if (title is { Length: > 0 } && text.StartsWith(title, StringComparison.OrdinalIgnoreCase))
+            var text = CleanBody(ReviewText.JsonString(node, "body") ?? "");
+            if (title is { Length: > 0 } && text.StartsWith(title, OrdinalIgnoreCase))
                 text = text[title.Length..].TrimStart();
-            if (string.IsNullOrWhiteSpace(text)) continue;
+            if (Blank(text)) continue;
             double? score = ReviewText.JsonInt(node, "score") is int s and > 0 ? s / 10.0 : null;
             var date = ReviewText.JsonInt(node, "createdAt") is int unix
-                ? DateTimeOffset.FromUnixTimeSeconds(unix).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : null;
+                ? DateTimeOffset.FromUnixTimeSeconds(unix).ToString("yyyy-MM-dd", Inv) : null;
             var author = node.TryGetProperty("user", out var user) && user.ValueKind == JsonValueKind.Object
                 ? ReviewText.JsonString(user, "name") : null;
             reviews.Add(
@@ -71,30 +71,30 @@ public partial class AniListReviewClient(IHttpClientFactory httpClientFactory, I
     }
 
     internal static string CleanBody(string body) {
-        var text = SpoilerRegex().Replace(body, string.Empty);
-        text = EmbedRegex().Replace(text, string.Empty);
+        var text = SpoilerRegex().Replace(body, "");
+        text = EmbedRegex().Replace(text, "");
         text = LineBreakTagRegex().Replace(text, "\n");
-        text = HtmlTagRegex().Replace(text, string.Empty);
+        text = HtmlTagRegex().Replace(text, "");
         text = LinkRegex().Replace(text, "$1");
-        text = text.Replace("~~~", string.Empty, StringComparison.Ordinal);
-        text = RuleLineRegex().Replace(text, string.Empty);
-        text = HeadingRegex().Replace(text, string.Empty);
-        text = QuoteRegex().Replace(text, string.Empty);
-        text = StrongRegex().Replace(text, string.Empty);
+        text = text.Replace("~~~", "", Ordinal);
+        text = RuleLineRegex().Replace(text, "");
+        text = HeadingRegex().Replace(text, "");
+        text = QuoteRegex().Replace(text, "");
+        text = StrongRegex().Replace(text, "");
         text = ItalicRegex().Replace(text, "$1");
         text = WebUtility.HtmlDecode(text);
         text = TrailingSpaceRegex().Replace(text, "\n");
         return BlankLinesRegex().Replace(text, "\n\n").Trim();
     }
 
-    [GeneratedRegex(@"~!.*?!~", RegexOptions.Singleline)] private static partial Regex SpoilerRegex();
-    [GeneratedRegex(@"\b(?:img|webm|youtube)\d*%?\s*\([^)]*\)", RegexOptions.IgnoreCase)] private static partial Regex EmbedRegex();
-    [GeneratedRegex(@"<br\s*/?>", RegexOptions.IgnoreCase)] private static partial Regex LineBreakTagRegex();
+    [GeneratedRegex(@"~!.*?!~", Singleline)] private static partial Regex SpoilerRegex();
+    [GeneratedRegex(@"\b(?:img|webm|youtube)\d*%?\s*\([^)]*\)", IgnoreCase)] private static partial Regex EmbedRegex();
+    [GeneratedRegex(@"<br\s*/?>", IgnoreCase)] private static partial Regex LineBreakTagRegex();
     [GeneratedRegex(@"<[^>\n]+>")] private static partial Regex HtmlTagRegex();
     [GeneratedRegex(@"\[([^\]\n]*)\]\([^)\s]*\)")] private static partial Regex LinkRegex();
-    [GeneratedRegex(@"^[ \t]*(?:[-_*][ \t]*){3,}$", RegexOptions.Multiline)] private static partial Regex RuleLineRegex();
-    [GeneratedRegex(@"^[ \t]*#{1,6}[ \t]*", RegexOptions.Multiline)] private static partial Regex HeadingRegex();
-    [GeneratedRegex(@"^[ \t]*>[ \t]?", RegexOptions.Multiline)] private static partial Regex QuoteRegex();
+    [GeneratedRegex(@"^[ \t]*(?:[-_*][ \t]*){3,}$", Multiline)] private static partial Regex RuleLineRegex();
+    [GeneratedRegex(@"^[ \t]*#{1,6}[ \t]*", Multiline)] private static partial Regex HeadingRegex();
+    [GeneratedRegex(@"^[ \t]*>[ \t]?", Multiline)] private static partial Regex QuoteRegex();
     [GeneratedRegex(@"\*{2,}|_{2,}|~~")] private static partial Regex StrongRegex();
     [GeneratedRegex(@"(?<![\w*])[*_](?=\S)([^*_\n]+?)(?<=\S)[*_](?![\w*])")] private static partial Regex ItalicRegex();
     [GeneratedRegex(@"[ \t]+\r?\n|\r\n")] private static partial Regex TrailingSpaceRegex();

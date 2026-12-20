@@ -1,14 +1,16 @@
+import { onChk } from '@/lib/events'
+import { DefBtn } from '@/components/ui/Text'
 import { useMemo, useState } from 'react'
 import { ActionIcon, Button, Checkbox, Menu, Select, Stack, Text } from '@mantine/core'
-import { IconDots, IconRefresh, IconTrash } from '../lib/icons'
-import { notifications, errToast } from '../lib/toast'
+import { IconDots, IconRefresh, IconTrash } from '@/lib/icons'
+import { notifications, errToast } from '@/lib/toast'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { plural, t as now } from '@lingui/core/macro'
-import { useFailedQueueGroups, useRemoveFailedQueue, useRetryFailedQueue } from '../api/hooks'
-import { queueFailureKeyLabel } from '../api/queue'
-import type { QueueFailedAction, QueueFailureGroupDto } from '../api/types'
-import { useLabel } from '../i18n-context'
-import { useSourceLabel } from '../sourceLabels'
+import { useFailedQueueGroups, useRemoveFailedQueue, useRetryFailedQueue } from '@/api/hooks'
+import { queueFailureKeyLabel } from '@/api/queue'
+import type { QueueFailedAction, QueueFailureGroupDto } from '@/api/types'
+import { useLabel } from '@/i18n-context'
+import { useSourceLabel } from '@/sourceLabels'
 import { ModalFooter } from './ui/ModalShell'
 import { ConfirmDialog } from './ui/ConfirmDialog'
 import { FormModal } from './FormModal'
@@ -105,7 +107,7 @@ export function QueueActions({ onClearQueue }: { onClearQueue?: () => void }) {
       <FormModal opened={mode === 'retry'} onClose={close} centered title={<Trans>Retry failed downloads</Trans>} description={<Trans>Ignores the automatic retry limit.</Trans>}>
         {pickers}
           <ModalFooter status={status}>
-            <Button variant="default" onClick={close}><Trans>Cancel</Trans></Button>
+            <DefBtn onClick={close}><Trans>Cancel</Trans></DefBtn>
             <Button loading={retry.isPending} disabled={matchingCount === 0} onClick={() => runRetry(filter())}><Trans>Retry</Trans></Button>
           </ModalFooter>
       </FormModal>
@@ -117,7 +119,7 @@ export function QueueActions({ onClearQueue }: { onClearQueue?: () => void }) {
         <Stack gap="sm">
           <Text size="sm"><Trans>They leave the queue with their failure details. This can't be undone.</Trans></Text>
           {pickers}
-          {includesTorrents && (<Checkbox checked={blockReleases} onChange={(e) => setBlockReleases(e.currentTarget.checked)} label={t`Don't grab removed torrent releases again`} />)}
+          {includesTorrents && (<Checkbox checked={blockReleases} onChange={onChk(setBlockReleases)} label={t`Don't grab removed torrent releases again`} />)}
         </Stack>
       </ConfirmDialog>
     </>
@@ -125,12 +127,12 @@ export function QueueActions({ onClearQueue }: { onClearQueue?: () => void }) {
   if (total === 0 && !onClearQueue) return null
   return (
     <>
-      {retryable && (<Button variant="default" leftSection={<IconRefresh size={16} />} loading={retry.isPending} onClick={openRetry}><Trans>Retry failed</Trans></Button>)}
+      {retryable && (<DefBtn leftSection={<IconRefresh />} loading={retry.isPending} onClick={openRetry}><Trans>Retry failed</Trans></DefBtn>)}
       <Menu position="bottom-end" withinPortal>
         <Menu.Target><ActionIcon variant="default" size="input-sm" aria-label={t`More queue actions`}><IconDots size={18} /></ActionIcon></Menu.Target>
         <Menu.Dropdown>
-          {total > 0 && (<Menu.Item color="var(--danger)" leftSection={<IconTrash size={16} />} onClick={() => setMode('remove')}><Trans>Remove failed</Trans></Menu.Item>)}
-          {onClearQueue && (<Menu.Item color="var(--danger)" leftSection={<IconTrash size={16} />} onClick={onClearQueue}><Trans>Clear queue</Trans></Menu.Item>)}
+          {total > 0 && (<Menu.Item color="var(--danger)" leftSection={<IconTrash />} onClick={() => setMode('remove')}><Trans>Remove failed</Trans></Menu.Item>)}
+          {onClearQueue && (<Menu.Item color="var(--danger)" leftSection={<IconTrash />} onClick={onClearQueue}><Trans>Clear queue</Trans></Menu.Item>)}
         </Menu.Dropdown>
       </Menu>
       {dialog}

@@ -2,13 +2,13 @@ namespace Maki.Core.Reading;
 
 public static class CbzReader {
     public const long MaxEntryBytes = 64 * 1024 * 1024;
-    public static readonly IReadOnlySet<string> ImageExtensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { ".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif", ".bmp", ".jxl" };
+    public static readonly IReadOnlySet<string> ImageExtensions = new HashSet<string>(OrdIgnoreCase) { ".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif", ".bmp", ".jxl" };
     public static bool IsImage(string entryName) =>
         ImageExtensions.Contains(Path.GetExtension(entryName)) && !IsMacMetadata(entryName);
-    // Finder __MACOSX/ entries and AppleDouble/dot files are stubs, not image pages.
+
     public static bool IsMacMetadata(string entryName) {
         var segments = entryName.Split('/', '\\');
-        return segments[^1].StartsWith('.') || segments.Any(s => s.Equals("__MACOSX", StringComparison.OrdinalIgnoreCase));
+        return segments[^1].StartsWith('.') || segments.Any(s => s.Equals("__MACOSX", OrdinalIgnoreCase));
     }
 
     public static List<PageEntry> PageEntries(ZipArchive archive) =>
@@ -35,7 +35,7 @@ public static class CbzReader {
             if (!PdfReader.TryParsePageIndex(entryName, out var index)) return null;
             try { return PdfReader.RenderPage(cbzPath, index); } catch { return null; }
         }
-        // ZipArchive is not thread-safe; hot reader paths use ReaderArchiveCache instead.
+
         ZipArchive archive;
         try { archive = ZipFile.OpenRead(cbzPath); } catch (InvalidDataException) { return null; }
         try {
@@ -58,7 +58,7 @@ public static class CbzReader {
         var copy = PooledStreams.Get("page", entry.Length is > 0 and < MaxEntryBytes ? entry.Length : 0);
         try {
             using var source = entry.Open();
-            // Bound actual decompressed bytes independently of untrusted declared length.
+
             if (CopyBounded(source, copy, MaxEntryBytes)) {
                 copy.Position = 0;
                 return copy;
@@ -97,7 +97,7 @@ public static class CbzReader {
         ".jxl" => "image/jxl",
         _ => "image/jpeg"
     };
-    private sealed class OwningStream(Stream inner, IDisposable owned) : Stream {
+    class OwningStream(Stream inner, IDisposable owned) : Stream {
         public override bool CanRead => inner.CanRead;
         public override bool CanSeek => false;
         public override bool CanWrite => false;

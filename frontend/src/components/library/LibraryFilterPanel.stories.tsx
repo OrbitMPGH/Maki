@@ -1,7 +1,5 @@
 import { useState } from 'react'
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, waitFor, within } from 'storybook/test'
-import { clickBtn, clickRole, dialogOf, isDisabled, phoneViewport, seeRole, type ClickUser } from '../../../.storybook/storyHelpers'
+import { called, clickBtn, clickRole, dialogOf, expect, fn, hasFocus, isDisabled, phoneViewport, roleCount, seeRole, wf, within, type ClickUser, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { LibraryFilterPanel, type FilterOption, type LibraryFilterOptions, type LibraryFilterSetters, type LibraryFilterValues } from './LibraryFilterPanel'
 
 const pairs = (...entries: [string, string][]): FilterOption[] => entries.map(([value, label]) => ({ value, label }))
@@ -50,7 +48,7 @@ export const Root: Story = {
     await userEvent.click(await d.findByRole('button', { name: 'Fantasy', pressed: false }))
     await seeRole(d, 'button', /^Genres Fantasy/)
     await clickBtn(d, userEvent, 'Done')
-    await waitFor(() => expect(onClose).toHaveBeenCalled())
+    await called(onClose)
   },
 }
 export const SinglePickPage: Story = {
@@ -58,7 +56,7 @@ export const SinglePickPage: Story = {
     const d = await openPage(canvasElement, userEvent, /^Completeness/)
     await seeRole(d, 'radiogroup', 'Completeness')
     await clickRole(d, userEvent, 'radio', 'Complete')
-    await waitFor(() => expect(d.getByRole('button', { name: /^Completeness Complete/ })).toHaveFocus())
+    await hasFocus(d, 'button', /^Completeness Complete/)
   },
 }
 export const GenresIncludeAndLeaveOut: Story = {
@@ -66,10 +64,10 @@ export const GenresIncludeAndLeaveOut: Story = {
     const d = await openPage(canvasElement, userEvent, /^Genres/)
     await seeRole(d, 'textbox', 'Search Genres')
     const box = (name: RegExp) => d.getByRole('checkbox', { name })
-    const check = async (re: RegExp) => { await clickRole(d, userEvent, 'checkbox', re); await waitFor(() => expect(box(re)).toHaveAttribute('aria-checked', 'true')) }
+    const check = async (re: RegExp) => { await clickRole(d, userEvent, 'checkbox', re); await wf(() => expect(box(re)).toHaveAttribute('aria-checked', 'true')) }
     await check(/^Horror/)
     await userEvent.click(box(/^Horror/))
-    await waitFor(() => expect(box(/^Horror/)).toHaveAccessibleName(/Left out$/))
+    await wf(() => expect(box(/^Horror/)).toHaveAccessibleName(/Left out$/))
     await expect(box(/^Horror/)).toHaveAttribute('aria-checked', 'false')
     await expect(d.getByRole('group', { name: 'Genres' })).toHaveAccessibleDescription(/Tap once to include/)
     await expect(box(/^Horror/)).toHaveAccessibleName(/Left out/)
@@ -77,7 +75,7 @@ export const GenresIncludeAndLeaveOut: Story = {
     await check(/^Drama/)
     await expect(await d.findByRole('radio', { name: 'All' })).toBeInTheDocument()
     await userEvent.type(await d.findByRole('textbox', { name: 'Search Genres' }), 'sci')
-    await waitFor(() => expect(d.getAllByRole('checkbox')).toHaveLength(1))
+    await roleCount(d, 'checkbox', undefined, 1)
     await clickBtn(d, userEvent, 'Back Genres')
     await seeRole(d, 'button', /^Genres 2 in, 1 out/)
   },
@@ -99,7 +97,7 @@ export const YourTagsPage: Story = {
     await clickRole(d, userEvent, 'switch', /Untagged only/)
     await isDisabled(d, 'checkbox', /^Favourites/)
     await clickBtn(d, userEvent, 'Manage tags')
-    await waitFor(() => expect(onManageTags).toHaveBeenCalled())
+    await called(onManageTags)
   },
 }
 export const PhoneWidth: Story = {
@@ -108,7 +106,7 @@ export const PhoneWidth: Story = {
     const doc = canvasElement.ownerDocument
     const dialog = await within(doc.body).findByRole('dialog', { name: 'Filters' })
     const content = dialog.closest('.library-filter-drawer') ?? dialog
-    await waitFor(() => expect(Math.round(content.getBoundingClientRect().width)).toBe(doc.documentElement.clientWidth))
+    await wf(() => expect(Math.round(content.getBoundingClientRect().width)).toBe(doc.documentElement.clientWidth))
     await expect(doc.documentElement.scrollWidth).toBeLessThanOrEqual(doc.documentElement.clientWidth)
     await seeRole(within(dialog), 'button', 'Done')
   },

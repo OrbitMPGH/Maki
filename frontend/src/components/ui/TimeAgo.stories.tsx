@@ -1,6 +1,4 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect } from 'storybook/test'
-import { rolePlay, textPlay } from '../../../.storybook/storyHelpers'
+import { expect, rolePlay, textPlay, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { TimeAgo } from './TimeAgo'
 
 const ago = (min: number) => new Date(Date.now() - min * 60_000).toISOString()

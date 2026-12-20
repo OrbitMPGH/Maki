@@ -1,7 +1,7 @@
 import { Text } from '@mantine/core'
 import { Link } from 'react-router-dom'
 import { Plural, Select, Trans } from '@lingui/react/macro'
-import type { CreatorReturnDto } from '../../api/stats'
+import type { CreatorReturnDto } from '@/api/stats'
 
 function initials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean)

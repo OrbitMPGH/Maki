@@ -1,4 +1,6 @@
-using System.Data.Common; using Maki.Api.Hubs; using Maki.Core.Metadata; using Microsoft.EntityFrameworkCore.Diagnostics; using Microsoft.EntityFrameworkCore.Infrastructure; using Microsoft.EntityFrameworkCore.Migrations;
+using System.Data.Common;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 namespace Maki.Api.Tests;
 public class SeriesRequestPendingUniqueTests : IDisposable {
     private const string BeforeUniqueIndex = "20260927214918_DownloadQueueActiveChapter";
@@ -15,8 +17,10 @@ public class SeriesRequestPendingUniqueTests : IDisposable {
     }
     private int SeedUser(string userName) {
         using var db = NewContext();
-        var user = new Maki.Data.Identity.MakiUser { UserName = userName, NormalizedUserName = userName.ToUpperInvariant(), AllRootFolders = true, MaxContentRating = "erotica", SecurityStamp = Guid.NewGuid().ToString(), ConcurrencyStamp = Guid.NewGuid().ToString(), LockoutEnabled = true, CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc), };
-        db.Users.Add(user); db.SaveChanges(); return user.Id;
+        var user = new MakiUser { UserName = userName, NormalizedUserName = userName.ToUpperInvariant(), AllRootFolders = true, MaxContentRating = "erotica", SecurityStamp = Guid.NewGuid().ToString(), ConcurrencyStamp = Guid.NewGuid().ToString(), LockoutEnabled = true, CreatedAt = Utc(2026, 1, 1), };
+        db.Users.Add(user);
+        db.SaveChanges();
+        return user.Id;
     }
     private int SeedPendingRequest(int userId, string metadataProviderId, DateTime created) {
         using var db = NewContext();
@@ -28,41 +32,58 @@ public class SeriesRequestPendingUniqueTests : IDisposable {
             Title = $"Series {metadataProviderId}",
             Created = created,
         };
-        db.SeriesRequests.Add(request); db.SaveChanges(); return request.Id;
+        db.SeriesRequests.Add(request);
+        db.SaveChanges();
+        return request.Id;
     }
     [Fact] public void Migrating_dedupes_existing_pending_duplicates_keeping_the_oldest() {
-        MigrateTo(BeforeUniqueIndex); var secondUserId = SeedUser("reader2"); var oldest = SeedPendingRequest(1, "1", new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc));
-        var newer = SeedPendingRequest(1, "1", new DateTime(2026, 1, 2, 0, 0, 0, DateTimeKind.Utc)); var otherUser = SeedPendingRequest(secondUserId, "1", new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc)); MigrateToHead();
+        MigrateTo(BeforeUniqueIndex);
+        var secondUserId = SeedUser("reader2");
+        var oldest = SeedPendingRequest(1, "1", Utc(2026, 1, 1));
+        var newer = SeedPendingRequest(1, "1", Utc(2026, 1, 2));
+        var otherUser = SeedPendingRequest(secondUserId, "1", Utc(2026, 1, 1));
+        MigrateToHead();
         using var db = NewContext();
-        var remaining = db.SeriesRequests.IgnoreQueryFilters().Select(r => r.Id).OrderBy(id => id).ToList(); Assert.Equal([oldest, otherUser], remaining); Assert.DoesNotContain(newer, remaining);
+        var remaining = db.SeriesRequests.IgnoreQueryFilters().Select(r => r.Id).OrderBy(id => id).ToList();
+        Equal([oldest, otherUser], remaining);
+        DoesNotContain(newer, remaining);
     }
     [Fact] public void Resolved_duplicates_survive_the_dedupe() {
         MigrateTo(BeforeUniqueIndex);
         using (var db = NewContext()) {
-            var created = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+            var created = Utc(2026, 1, 1);
             db.SeriesRequests.AddRange(new SeriesRequest { UserId = 1, Kind = SeriesRequestKind.NewSeries, Status = SeriesRequestStatus.Rejected, MetadataProviderId = "1", Title = "Series 1", Created = created, }, new SeriesRequest { UserId = 1, Kind = SeriesRequestKind.NewSeries, Status = SeriesRequestStatus.Approved, MetadataProviderId = "1", Title = "Series 1", Created = created, });
             db.SaveChanges();
         }
         MigrateToHead();
         using var check = NewContext();
-        Assert.Equal(2, check.SeriesRequests.IgnoreQueryFilters().Count());
+        Equal(2, check.SeriesRequests.IgnoreQueryFilters().Count());
     }
-    [Fact] public void The_index_refuses_a_second_identical_pending_request_at_the_database_level() { MigrateToHead(); SeedPendingRequest(1, "1", DateTime.UtcNow); var ex = Assert.Throws<DbUpdateException>(() => SeedPendingRequest(1, "1", DateTime.UtcNow)); Assert.Equal(2067, Assert.IsType<SqliteException>(ex.InnerException).SqliteExtendedErrorCode); }
+    [Fact] public void The_index_refuses_a_second_identical_pending_request_at_the_database_level() { MigrateToHead(); SeedPendingRequest(1, "1", DateTime.UtcNow); var ex = Throws<DbUpdateException>(() => SeedPendingRequest(1, "1", DateTime.UtcNow)); Equal(2067, IsType<SqliteException>(ex.InnerException).SqliteExtendedErrorCode); }
     [Fact] public void A_second_request_after_the_first_is_resolved_is_not_a_duplicate() {
-        MigrateToHead(); var firstId = SeedPendingRequest(1, "1", DateTime.UtcNow);
+        MigrateToHead();
+        var firstId = SeedPendingRequest(1, "1", DateTime.UtcNow);
         using (var db = NewContext()) { db.SeriesRequests.IgnoreQueryFilters().Single(r => r.Id == firstId).Status = SeriesRequestStatus.Rejected; db.SaveChanges(); }
         SeedPendingRequest(1, "1", DateTime.UtcNow);
         using var check = NewContext();
-        Assert.Equal(2, check.SeriesRequests.IgnoreQueryFilters().Count());
+        Equal(2, check.SeriesRequests.IgnoreQueryFilters().Count());
     }
     [Fact] public async Task Two_concurrent_identical_submits_yield_one_row_and_the_second_reads_as_already_pending() {
-        MigrateToHead(); var metadata = new FakeMetadataProvider(); var events = new EventBroadcaster(new NoopHubContext(), null!); var inbox = new RecordingInbox(); var notifications = new RecordingNotifications();
-        var competitor = new CompetingInsert(); var options = new DbContextOptionsBuilder<MakiDbContext>(_options).AddInterceptors(competitor).Options; var db = new MakiDbContext(options);
-        var submitter = new SeriesRequestSubmitter(db, [metadata], events, inbox, notifications, new TestUserLocaleResolver(), new TestLocalizer(), NullLogger<SeriesRequestSubmitter>.Instance);
+        MigrateToHead();
+        var metadata = new FakeMetadataProvider();
+        var events = new EventBroadcaster(new NoopHubContext(), null!);
+        var inbox = new RecordingInbox();
+        var notifications = new RecordingNotifications();
+        var competitor = new CompetingInsert();
+        var options = new DbContextOptionsBuilder<MakiDbContext>(_options).AddInterceptors(competitor).Options;
+        var db = new MakiDbContext(options);
+        var submitter = new SeriesRequestSubmitter(db, [metadata], events, inbox, notifications, LocaleRes, Loc, NullLogger<SeriesRequestSubmitter>.Instance);
         var request = new SeriesRequest { UserId = 1, Kind = SeriesRequestKind.NewSeries, Status = SeriesRequestStatus.Pending, MetadataProviderId = "1", Title = "Series 1", Created = DateTime.UtcNow, };
-        var result = await submitter.SubmitAsync(request, "reader", default); Assert.True(competitor.Fired); Assert.Equal(SeriesRequestSubmitError.AlreadyPending, result.Error);
+        var result = await submitter.SubmitAsync(request, "reader", default);
+        True(competitor.Fired);
+        Equal(SeriesRequestSubmitError.AlreadyPending, result.Error);
         using var check = NewContext();
-        Assert.Single(check.SeriesRequests.IgnoreQueryFilters());
+        Single(check.SeriesRequests.IgnoreQueryFilters());
     }
     private sealed class FakeMetadataProvider : IMetadataProvider {
         public string Name => "fake";

@@ -1,4 +1,4 @@
-import type { SeriesDto } from '../api/types'
+import type { SeriesDto } from '@/api/types'
 
 export const isArchived = (s: Pick<SeriesDto, 'archivedAt'>): boolean => s.archivedAt != null
 

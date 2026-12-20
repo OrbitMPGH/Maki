@@ -1,7 +1,7 @@
 namespace Maki.Metadata.Embedding;
 
 public static class ShelfCalibration {
-    private const double Smoothing = 0.01;
+    const double Smoothing = 0.01;
     public static double[] Facets(VectorIndex index, int row, int typeCount, int dims, bool joint = false) {
         var v = new double[dims];
         var genres = index.GenresAt(row);
@@ -30,7 +30,7 @@ public static class ShelfCalibration {
     public static IReadOnlyList<int> Order(
         IReadOnlyList<double> relevance, IReadOnlyList<double[]> facets, double[] target, int take,
         double lambda, Func<int, int, double>? similarity = null, double diversity = 0) {
-        take = Math.Min(take, relevance.Count);
+        take = Min(take, relevance.Count);
         if (take <= 0) return [];
         var dims = target.Length;
         var support = Enumerable.Range(0, dims).Where(d => target[d] > 0).ToArray();
@@ -53,7 +53,7 @@ public static class ShelfCalibration {
                 foreach (var d in support) {
                     var p = target[d];
                     var q = ((1 - Smoothing) * (acc[d] + f[d]) / n) + (Smoothing * p);
-                    kl += p * Math.Log(p / q);
+                    kl += p * Log(p / q);
                 }
                 var value = ((1 - lambda) * (total + rel) / n) - (lambda * kl);
                 if (value > bestValue) {
@@ -68,7 +68,7 @@ public static class ShelfCalibration {
             total += bestRelevance;
             var chosenFacets = facets[chosen];
             for (var d = 0; d < dims; d++) acc[d] += chosenFacets[d];
-            if (mmr) foreach (var c in remaining) maxSimilarity![c] = Math.Max(maxSimilarity[c], similarity!(c, chosen));
+            if (mmr) foreach (var c in remaining) maxSimilarity![c] = Max(maxSimilarity[c], similarity!(c, chosen));
         }
         return picked;
     }

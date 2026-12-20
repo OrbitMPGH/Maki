@@ -1,7 +1,7 @@
 namespace Maki.Api.Services;
 
 public sealed class ReaderThumbnailCache(AppPaths paths, ReaderService reader, ILogger<ReaderThumbnailCache> logger) {
-    private const int ThumbnailWidth = 200;
+    const int ThumbnailWidth = 200;
     internal static byte[] Render(byte[] page) => ImageCodec.JpegThumbnail(page, ThumbnailWidth, 80, enlarge: true);
     internal static byte[] Render(Stream page) => ImageCodec.JpegThumbnail(page, ThumbnailWidth, 80, enlarge: true);
     internal static byte[] RenderWebp(byte[] page) => ImageCodec.WebpThumbnail(page, ThumbnailWidth, 78, enlarge: true, effort: 1);
@@ -16,25 +16,18 @@ public sealed class ReaderThumbnailCache(AppPaths paths, ReaderService reader, I
         return await ReaderPageCache.SingleFlightAsync(cached, token => RenderAsync(slice, page, absoluteIndex, dir, cached, webp, token), ct);
     }
 
-    private async Task<string?> RenderAsync(ReaderService.PageSlice slice, int page, int absoluteIndex, string dir, string cached, bool webp, CancellationToken ct) {
+    async Task<string?> RenderAsync(ReaderService.PageSlice slice, int page, int absoluteIndex, string dir, string cached, bool webp, CancellationToken ct) {
         if (File.Exists(cached)) return cached;
         var entry = slice.Pages[absoluteIndex];
         try {
-            // A PDF page is resized from its own cached full render rather than re-rendered,
-            // so opening a chapter's thumbnail strip does not re-run PDFium for every page it
-            // already rendered full-size. That render is already gated by ImageWorkGate on its
-            // own (PdfReader.RenderPageAsync), so it stays outside the gate below - nesting
-            // would be a reentrant wait on a semaphore that is not reentrant.
+
             string? fullCached = null;
             if (ComicFile.IsPdf(slice.ArchivePath)) {
                 fullCached = await ReaderPageCache.GetOrRenderFullPageAsync(paths, slice, absoluteIndex, entry, ct);
                 if (fullCached is null) return null;
             }
             var missing = false;
-            // Gated. A client prefetching a chapter's whole thumbnail strip arrives as dozens
-            // of concurrent requests, each decoding a full page to produce a 200px JPEG, and
-            // nothing else in this path bounds them. The source page is opened inside the gate
-            // too, so a request queued behind it holds no page buffer until its turn comes.
+
             await ImageWorkGate.RunAsync(async () => {
                 var source = fullCached is not null ? File.OpenRead(fullCached) : await reader.OpenPageAsync(slice, entry, ct);
                 if (source is null) {
@@ -43,15 +36,13 @@ public sealed class ReaderThumbnailCache(AppPaths paths, ReaderService reader, I
                 }
                 byte[] thumbnail;
                 await using (source) thumbnail = webp ? RenderWebp(source) : Render(source);
-                // Written aside and moved into place: an aborted request would otherwise leave a
-                // truncated JPEG at the final path, served as immutable for a year.
+
                 Directory.CreateDirectory(dir);
                 var tmp = Path.Combine(dir, $"{Guid.NewGuid():N}.tmp");
                 try {
                     await File.WriteAllBytesAsync(tmp, thumbnail, ct);
                     try { File.Move(tmp, cached, overwrite: true); } catch (Exception moveError) when (moveError is IOException or UnauthorizedAccessException && File.Exists(cached)) {
-                        // Another request finished the same thumbnail and is serving it (Windows
-                        // refuses to replace an open file); the bytes match, so use that one.
+
                         File.Delete(tmp);
                     }
                 } catch {
@@ -61,7 +52,7 @@ public sealed class ReaderThumbnailCache(AppPaths paths, ReaderService reader, I
             }, ct);
             return missing ? null : cached;
         } catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested) {
-            // A page format libvips is not allowed to open (BMP among them) has no thumbnail.
+
             logger.LogDebug(e, "Thumbnail failed for chapter {ChapterId} page {Page}", slice.ChapterId, page);
             return null;
         }

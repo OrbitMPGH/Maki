@@ -1,7 +1,7 @@
 import { type ComponentPropsWithRef, type CSSProperties, type ReactNode, useMemo, useState } from 'react'
 import { ActionIcon, Menu, SegmentedControl } from '@mantine/core'
-import { IconCheck, IconDots, IconDotsNine, IconLayoutGrid, IconLayoutList, IconTable } from '../../lib/icons'
-import { onRovingKeyDown } from '../../lib/rovingFocus'
+import { IconCheck, IconDots, IconDotsNine, IconLayoutGrid, IconLayoutList, IconTable } from '@/lib/icons'
+import { onRovingKeyDown } from '@/lib/rovingFocus'
 import { msg } from '@lingui/core/macro'
 import { useLingui as useLinguiMacro } from '@lingui/react/macro'
 import { useLingui } from '@lingui/react'
@@ -57,8 +57,8 @@ export type ViewPrefs = ReturnType<typeof useViewPrefs>
 export function ViewModeToggle({ value, onChange, size = 'sm', withTable = false }:  { value: TableViewMode; onChange(mode: TableViewMode): void; size?: string; withTable?: boolean }) {
   const { t } = useLinguiMacro()
   const options: Array<{ mode: TableViewMode; label: string; icon: ReactNode }> = [
-    { mode: 'grid', label: t`Grid view`, icon: <IconLayoutGrid size={16} /> }, { mode: 'list', label: t`List view`, icon: <IconLayoutList size={16} /> },
-    ...(withTable ? [{ mode: 'table' as const, label: t`Table view`, icon: <IconTable size={16} /> }] : []),
+    { mode: 'grid', label: t`Grid view`, icon: <IconLayoutGrid /> }, { mode: 'list', label: t`List view`, icon: <IconLayoutList /> },
+    ...(withTable ? [{ mode: 'table' as const, label: t`Table view`, icon: <IconTable /> }] : []),
   ]
   return (
     <div
@@ -87,7 +87,7 @@ export function DensityMenuItems({ value, onChange }: { value: Density; onChange
     <>
       <Menu.Label>{t`Density`}</Menu.Label>
       {options.map((o) => (
-        <Menu.Item key={o.value} onClick={() => onChange(o.value)} rightSection={o.value === value ? <IconCheck size={16} /> : undefined} aria-current={o.value === value || undefined}>
+        <Menu.Item key={o.value} onClick={() => onChange(o.value)} rightSection={o.value === value ? <IconCheck /> : undefined} aria-current={o.value === value || undefined}>
           {o.label}
         </Menu.Item>
       ))}
@@ -97,12 +97,12 @@ export function DensityMenuItems({ value, onChange }: { value: Density; onChange
 
 export function ToolbarMenuButton({ size = 'input-sm', ...rest }: { size?: string | number } & ComponentPropsWithRef<'button'>) {
   const { t } = useLinguiMacro()
-  return <Tooltip label={t`More options`}><ActionIcon {...rest} variant="default" size={size} aria-label={t`More options`}><IconDots size={16} /></ActionIcon></Tooltip>
+  return <Tooltip label={t`More options`}><ActionIcon {...rest} variant="default" size={size} aria-label={t`More options`}><IconDots /></ActionIcon></Tooltip>
 }
 
 function DensityMenuButton({ size, ...rest }: { size: string } & ComponentPropsWithRef<'button'>) {
   const { t } = useLinguiMacro()
-  return <Tooltip label={t`Density`}><ActionIcon {...rest} variant="default" size={size} aria-label={t`Density`}><IconDotsNine size={16} /></ActionIcon></Tooltip>
+  return <Tooltip label={t`Density`}><ActionIcon {...rest} variant="default" size={size} aria-label={t`Density`}><IconDotsNine /></ActionIcon></Tooltip>
 }
 
 export function DensityMenu({ value, onChange, size = 'sm' }:  { value: Density; onChange: (density: Density) => void; size?: string }) {

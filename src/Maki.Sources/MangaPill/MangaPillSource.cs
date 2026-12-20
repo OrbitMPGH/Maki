@@ -8,15 +8,15 @@ public class MangaPillSource(IHttpClientFactory httpClientFactory) : ISource {
     public SourceCapabilities Capabilities => SourceCapabilities.None;
     public SourceContent Content => SourceContent.Manga | SourceContent.Manhwa | SourceContent.Manhua;
     public IReadOnlyList<string> CoverHosts => ["cdn.readdetectiveconan.com"];
-    private HttpClient Client => httpClientFactory.CreateClient(HttpClientName);
+    HttpClient Client => httpClientFactory.CreateClient(HttpClientName);
     public string? ResolveSeriesIdFromUrl(Uri url) => SourceUrl.PathTail(url, BaseUrl, "/manga/");
     public async Task<IReadOnlyList<SourceSeriesResult>> SearchAsync(string title, CancellationToken ct = default) {
         var doc = await GetHtmlAsync($"search?q={Uri.EscapeDataString(title)}", ct);
-        var results = new List<SourceSeriesResult>();
+        List<SourceSeriesResult> results = [];
         foreach (var link in doc.QuerySelectorAll("a.mb-2[href^='/manga/']")) {
             var href = link.GetAttribute("href")!;
             var name = link.TextContent.Trim();
-            if (string.IsNullOrEmpty(name)) continue;
+            if (Empty(name)) continue;
             var cover = link.ParentElement?.ParentElement?.QuerySelector("figure img")?.GetAttribute("data-src");
             results.Add(new SourceSeriesResult(href["/manga/".Length..], name, $"{BaseUrl}{href}", cover));
         }
@@ -32,7 +32,7 @@ public class MangaPillSource(IHttpClientFactory httpClientFactory) : ISource {
 
     public async Task<IReadOnlyList<SourceChapter>> ListChaptersAsync(string sourceSeriesId, string? languageFilter = null, CancellationToken ct = default) {
         var doc = await GetHtmlAsync($"manga/{sourceSeriesId}", ct);
-        var chapters = new List<SourceChapter>();
+        List<SourceChapter> chapters = [];
         foreach (var link in doc.QuerySelectorAll("a[href^='/chapters/']")) {
             var href = link.GetAttribute("href")!;
             var label = (link.GetAttribute("title") ?? link.TextContent).Trim();
@@ -50,7 +50,7 @@ public class MangaPillSource(IHttpClientFactory httpClientFactory) : ISource {
     public async Task<ChapterPages> GetPagesAsync(SourceChapter chapter, CancellationToken ct = default) {
         var doc = await GetHtmlAsync($"chapters/{chapter.SourceChapterId}", ct);
         var urls = doc.QuerySelectorAll("img.js-page").Select(img => img.GetAttribute("data-src") ?? img.GetAttribute("src"))
-            .Where(src => !string.IsNullOrEmpty(src))
+            .Where(src => !Empty(src))
             .Select(src => src!)
             .ToList();
         return urls.Count > 0
@@ -58,6 +58,6 @@ public class MangaPillSource(IHttpClientFactory httpClientFactory) : ISource {
             : throw new InvalidOperationException($"No page images found for MangaPill chapter {chapter.SourceChapterId}");
     }
 
-    private async Task<IDocument> GetHtmlAsync(string path, CancellationToken ct) =>
+    async Task<IDocument> GetHtmlAsync(string path, CancellationToken ct) =>
         await SourceHelp.ParseHtmlAsync(await Client.GetStringAsync(path, ct), ct);
 }

@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient, type InfiniteData, type QueryClient } from '@tanstack/react-query'
 import { ApiError, api, apiPost, apiPut, qs } from './client'
-import { useApiMutation, useApiQuery } from './queryHelpers'
+import { useApiMutation, qHook } from './queryHelpers'
 import type { RabbitHole } from './rabbitHole'
 
 export interface FeedbackState {
@@ -131,7 +131,7 @@ async function fetchFeedbackState(id: number): Promise<FeedbackState | null> {
     throw error
   }
 }
-export const useFeedbackLab = () => useApiQuery<FeedbackLabData>(['feedback-lab'], '/recommendations/feedback-lab')
+export const useFeedbackLab = qHook<FeedbackLabData>('feedback-lab', '/recommendations/feedback-lab')
 export const useFeedbackStates = (cursor?: number, sort?: 'recent' | 'title') =>
   useQuery({
     queryKey: ['feedback-states', cursor, sort],
@@ -148,7 +148,7 @@ export const useFeedbackActivity = (cursor?: number) =>
     queryKey: ['feedback-activity', cursor],
     queryFn: ({ signal }) => api<FeedbackPage<FeedbackActivity>>(`/recommendations/feedback/activity${qs({ limit: 40, cursor: cursor || undefined })}`, { signal }),
   })
-export const useSignalOverrides = () => useApiQuery<SignalOverrideState[]>(['signal-overrides'], '/recommendations/signal-overrides')
+export const useSignalOverrides = qHook<SignalOverrideState[]>('signal-overrides', '/recommendations/signal-overrides')
 
 function useRefreshRecommendations() {
   const client = useQueryClient()

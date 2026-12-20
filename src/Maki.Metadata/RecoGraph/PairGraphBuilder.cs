@@ -2,7 +2,7 @@ namespace Maki.Metadata.RecoGraph;
 
 internal static class PairGraphBuilder {
     public static PairGraphIndex Build(Func<IEnumerable<(long A, long B, float Weight)>> pairs, DateTime? generatedAt) {
-        var degrees = new Dictionary<long, int>();
+        Dictionary<long, int> degrees = [];
         var edges = 0;
         foreach (var (a, b, _) in pairs()) {
             degrees[a] = degrees.GetValueOrDefault(a) + 1;
@@ -15,7 +15,7 @@ internal static class PairGraphBuilder {
         for (var i = 0; i < ids.Length; i++) {
             var id = ids[i];
             offsets[i + 1] = offsets[i] + degrees[id];
-            // Reuse the degree map as the node-id lookup instead of allocating a second dictionary.
+
             degrees[id] = i;
         }
         var narrow = ids.Length <= ushort.MaxValue + 1 ? new ushort[edges] : null;
@@ -25,7 +25,7 @@ internal static class PairGraphBuilder {
         foreach (var (a, b, weight) in pairs()) {
             var na = degrees[a];
             var nb = degrees[b];
-            var stored = (Half)Math.Min(weight, (float)Half.MaxValue);
+            var stored = (Half)Min(weight, (float)Half.MaxValue);
             var slotA = offsets[na] + cursor[na]++;
             var slotB = offsets[nb] + cursor[nb]++;
             if (narrow is not null) {

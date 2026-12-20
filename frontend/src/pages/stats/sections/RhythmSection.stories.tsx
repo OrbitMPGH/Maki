@@ -1,11 +1,9 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect } from 'storybook/test'
 import '@mantine/charts/styles.css'
-import { getFail, getHang, getJson } from '../../../../.storybook/mocks/api'
+import { getFail, getHang, getJson } from '@sb/mocks/api'
 import {
   activityHandler, insightsHandler, progressSummaryHandler, progressSummaryOff, progressSummaryRich, sectionProps, standingHandler,
-} from '../../../../.storybook/mocks/insights'
-import { noText, seeText, textPlay } from '../../../../.storybook/storyHelpers'
+} from '@sb/mocks/insights'
+import { mswStory, expect, noText, seeText, textPlay, type Meta, type StoryObj } from '@sb/storyHelpers'
 import RhythmSection from './RhythmSection'
 
 const rich = progressSummaryHandler(progressSummaryRich)
@@ -25,8 +23,8 @@ export const NoTimedReading: Story = {
 export const NothingReadYet: Story = {
   parameters: { msw: [rich, insightsHandler('sparse'), standingHandler('sparse'), getJson('/progress/heatmap', [])] }, play: textPlay('No timed reading yet', /^Nothing read in the last/),
 }
-export const ReadTrackingOff: Story = { parameters: { msw: [rich, activityHandler('untracked')] }, play: textPlay('No reading tracked yet') }
-export const Loading: Story = { parameters: { msw: [rich, getHang('/stats/insights')] } }
+export const ReadTrackingOff = mswStory([rich, activityHandler('untracked')], textPlay('No reading tracked yet'))
+export const Loading = mswStory([rich, getHang('/stats/insights')])
 export const LoadFailed: Story = {
   parameters: { msw: [rich, getFail('/stats/insights', 500)] },
   play: async ({ canvas }) => { await seeText(canvas, "Couldn't load your reading rhythm"); await expect(canvas.getByRole('button', { name: 'Retry' })).toBeVisible() },

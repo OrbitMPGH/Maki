@@ -1,12 +1,12 @@
 namespace Maki.Core.Download;
 
 public static class CbzPackager {
-    private const int CopyBufferSize = 65536;
+    const int CopyBufferSize = 65536;
     public static string EntryName(int index, int count, string sourcePath) =>
         EntryName(index, FormatForCount(count), sourcePath);
-    private static string EntryName(int index, string format, string sourcePath) =>
+    static string EntryName(int index, string format, string sourcePath) =>
         $"{(index + 1).ToString(format)}{Path.GetExtension(sourcePath)}";
-    private static string FormatForCount(int count) => count switch {
+    static string FormatForCount(int count) => count switch {
         < 1000 => "D3",
         < 10000 => "D4",
         < 100000 => "D5",

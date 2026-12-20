@@ -1,20 +1,20 @@
-import '../../styles/reader.css'
+import '@/styles/reader.css'
 import { ActionIcon, Button, Group, Menu, Popover, SegmentedControl, Slider, Stack, Text, UnstyledButton, VisuallyHidden } from '@mantine/core'
 import {
   IconArrowAutofitHeight, IconArrowAutofitWidth, IconArrowRight, IconArrowsMaximize, IconBooks, IconChevronDown, IconEyeOff, IconHandTap,
   IconListCheck, IconMoon, IconPalette, IconSettings, IconAdjustmentsHorizontal, IconAperture, IconBan, IconGauge, IconServer, IconSquare,
   IconSun, IconUserCircle, IconViewportWide, IconWand, IconZoomIn,
-} from '../../lib/icons'
+} from '@/lib/icons'
 import { Fragment, useEffect, useState, type ComponentProps, type ReactNode } from 'react'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
-import type { PrefsSource, ReaderManifest } from '../../api/reader'
-import type { ReadingProfile } from '../../api/readingProfiles'
-import { reduceMotion } from '../../lib/a11yPrefs'
-import { wakeLockSupported } from '../../lib/wakeLock'
-import { useLabel } from '../../i18n-context'
-import { DrillPanes } from '../../components/ui/DrillPanes'
-import { DrillMultiChoices, DrillSwitch } from '../../components/ui/DrillControls'
-import { DrillBack, DrillChoices, DrillField, DrillRow, useDrillPages, type DrillChoice } from '../../components/ui/DrillPanel'
+import type { PrefsSource, ReaderManifest } from '@/api/reader'
+import type { ReadingProfile } from '@/api/readingProfiles'
+import { reduceMotion } from '@/lib/a11yPrefs'
+import { wakeLockSupported } from '@/lib/wakeLock'
+import { useLabel } from '@/i18n-context'
+import { DrillPanes } from '@/components/ui/DrillPanes'
+import { DrillMultiChoices, DrillSwitch } from '@/components/ui/DrillControls'
+import { DrillBack, DrillChoices, DrillField, DrillRow, useDrillPages, type DrillChoice } from '@/components/ui/DrillPanel'
 import {
   BROWSER_ENHANCE_METHODS, ENHANCE_FALLBACKS, ENHANCE_PROGRESS_STYLES, ENHANCE_LEVELS, ENHANCE_SKIP_TIERS, SERVER_ENHANCE_METHODS,
   effectiveEnhanceMethod, enhanceMethodInfo, isServerMethod, serverModelId, shownEnhanceMethod,
@@ -26,9 +26,9 @@ import {
 import { useEnhanceEngine } from './enhanceRuntime'
 import TapZoneSettings from './TapZoneSettings'
 import { TAP_LAYOUTS } from './tapZones'
-import { formatList } from '../../lib/listFormat'
+import { formatList } from '@/lib/listFormat'
 import { OVERLAY_Z } from './overlayZ'
-import { Tooltip } from '../../components/ui/Tooltip'
+import { Tooltip } from '@/components/ui/Tooltip'
 export { OVERLAY_Z }
 const NESTED_COMBOBOX = { zIndex: OVERLAY_Z + 1, withinPortal: false, floatingStrategy: 'fixed' } as const
 type View = 'main' | 'wide' | 'look' | 'enhance' | 'method' | 'skip' | 'chapters' | 'reading' | 'taps'
@@ -247,7 +247,7 @@ export default function ReaderSettings({
                     <Menu opened={profileMenu} onChange={setProfileMenu} position="bottom-start" width={260} offset={6} {...NESTED_COMBOBOX}>
                       <Menu.Target>
                         <UnstyledButton className="reader-settings-chip" data-expanded={profileMenu || undefined} aria-label={t`Reading profile: ${profileName}`}>
-                          <IconUserCircle size={16} aria-hidden />
+                          <IconUserCircle aria-hidden />
                           <Text fz="xs" fw={600} c="inherit" truncate> {profileName} </Text>
                           <IconChevronDown size={12} aria-hidden className="reader-settings-chip-caret" />
                         </UnstyledButton>
@@ -262,7 +262,7 @@ export default function ReaderSettings({
                     <Tooltip label={incognito ? t`Incognito, this session isn't being recorded` : t`Don't record this session`}>
                       <Button
                         className="reader-settings-pill" size="xs" radius="xl" variant={incognito ? 'filled' : 'default'}
-                        leftSection={<IconEyeOff size={16} />} aria-pressed={incognito} onClick={() => onIncognito(!incognito)}
+                        leftSection={<IconEyeOff />} aria-pressed={incognito} onClick={() => onIncognito(!incognito)}
                       >
                         <Trans>Incognito</Trans>
                       </Button>
@@ -360,12 +360,12 @@ export default function ReaderSettings({
                     </div>
                   </Group>
                   <Group gap={8} wrap="nowrap">
-                    <IconMoon size={16} color="var(--ink-3)" aria-hidden />
+                    <IconMoon color="var(--ink-3)" aria-hidden />
                     <Slider
                       style={{ flex: 1 }} thumbLabel={t`Brightness`} size="xs" min={20} max={100} step={5} label={(value) => `${value}%`}
                       value={100 - prefs.dim} onChange={(value) => onPrefs({ dim: 100 - value })}
                     />
-                    <IconSun size={16} color="var(--ink-3)" aria-hidden />
+                    <IconSun color="var(--ink-3)" aria-hidden />
                   </Group>
                 </Field>
                 <Stack gap={0} className="reader-settings-rows">

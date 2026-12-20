@@ -1,25 +1,26 @@
+import { onVal } from '@/lib/events'
 import { useState, type ReactNode } from 'react'
 import { Button, Collapse, Group, MultiSelect, Select, Stack, Switch, TextInput, VisuallyHidden } from '@mantine/core'
-import { okToast } from '../../lib/toast'
-import { IconPlus, IconTrash } from '../../lib/icons'
+import { okToast } from '@/lib/toast'
+import { IconPlus, IconTrash } from '@/lib/icons'
 import {
   SERIES_TYPES, SERIES_TYPE_LABELS, useCreateReadingProfile, useDeleteReadingProfile, useReadingProfiles, useUpdateReadingProfile,
   type ReadingProfile, type ReadingProfileInput,
-} from '../../api/readingProfiles'
+} from '@/api/readingProfiles'
 import {
   BACKGROUNDS, DEFAULT_PREFS, MAX_WIDTH_MAX, MAX_WIDTH_MIN, backgroundChoice, type BackgroundChoice, type ReaderPrefs,
-} from '../../pages/reader/prefs'
-import TapZoneSettings from '../../pages/reader/TapZoneSettings'
-import { useReaderSettings, useSaveReaderSettings } from '../../api/reader'
+} from '@/pages/reader/prefs'
+import TapZoneSettings from '@/pages/reader/TapZoneSettings'
+import { useReaderSettings, useSaveReaderSettings } from '@/api/reader'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { TagChip } from '../ui/TagChip'
-import { useShownInline } from '../../lib/inlineErrors'
+import { useShownInline } from '@/lib/inlineErrors'
 import { SettingsRow, SettingsRows, SettingsRowsBlock, SettingsRowsState } from './SettingsRow'
 import type { ListQuery } from '../ui/ListState'
-import { SettingsSection } from '../../pages/settings/SettingsSection'
-import { useNewControlMark } from '../../pages/settings/newSettings'
+import { SettingsSection } from '@/pages/settings/SettingsSection'
+import { useNewControlMark } from '@/pages/settings/newSettings'
 import { NewSettingPill } from './NewSettingPill'
-import { useLabel } from '../../i18n-context'
+import { useLabel } from '@/i18n-context'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { msg, t as now } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
@@ -28,7 +29,7 @@ import { useReportUnsaved } from './SaveButton'
 import {
   ENHANCE_FALLBACKS, ENHANCE_PROGRESS_STYLES, ENHANCE_LEVELS, BROWSER_ENHANCE_METHODS, SERVER_ENHANCE_METHODS, ENHANCE_SKIP_TIERS,
   effectiveEnhanceMethod, enhanceMethodInfo, isServerMethod,
-} from '../../pages/reader/enhanceMethods'
+} from '@/pages/reader/enhanceMethods'
 import { ChoiceField } from './SettingsPrimitives'
 
 const MODE_LABELS: Record<ReaderPrefs['mode'], MessageDescriptor> = { paged: msg`Single page`, double: msg`Two pages`, vertical: msg`Continuous`, }
@@ -65,7 +66,7 @@ export function ReadingProfilesSection() {
   return (
     <SettingsSection
       id="reader" title={<Trans>Reader profiles</Trans>} description={ <Trans>Series types no profile covers use Default.</Trans>}
-      actions={ <Button size="xs" variant="light" leftSection={<IconPlus size={16} />} onClick={() => setCreating((open) => !open)}><Trans>New profile</Trans></Button>}
+      actions={ <Button size="xs" variant="light" leftSection={<IconPlus />} onClick={() => setCreating((open) => !open)}><Trans>New profile</Trans></Button>}
       panelProps={{ p: 0 }}
     >
       <Collapse expanded={creating} keepMounted={false}>
@@ -168,7 +169,7 @@ function ProfileEditor({ fixed = false, initial, taken, submitLabel, busy, onSub
     <Stack gap="sm">
       {!fixed && (
         <>
-          <TextInput label={t`Name`} value={name} maxLength={60} onChange={(e) => setName(e.currentTarget.value)} />
+          <TextInput label={t`Name`} value={name} maxLength={60} onChange={onVal(setName)} />
           <MultiSelect
             label={t`Applies automatically to`} description={t`Leave empty to use this profile only on series you pin it to.`} value={types} onChange={setTypes}
             data={SERIES_TYPES.map((type) => {
@@ -351,7 +352,7 @@ function ProfileEditor({ fixed = false, initial, taken, submitLabel, busy, onSub
       <Switch size="sm" label={t`Show notes beside the page when there is room`} checked={prefs.notesBeside} onChange={(e) => set({ notesBeside: e.currentTarget.checked })} />
       <div className="settings-row-foot">
         {onDelete ? (
-          <Button size="xs" variant="subtle" color="var(--danger)" leftSection={<IconTrash size={16} />} loading={deleting} onClick={onDelete}><Trans>Delete profile</Trans></Button>
+          <Button size="xs" variant="subtle" color="var(--danger)" leftSection={<IconTrash />} loading={deleting} onClick={onDelete}><Trans>Delete profile</Trans></Button>
         ) : (<span />)}
         <Group gap="xs">
           <Button size="xs" variant="subtle" color="var(--neutral)" onClick={onCancel}><Trans>Cancel</Trans></Button>

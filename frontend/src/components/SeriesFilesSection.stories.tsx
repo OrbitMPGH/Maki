@@ -1,10 +1,8 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor } from 'storybook/test'
 import type { HttpHandler } from 'msw'
-import { delJson, getFail, getHang, getJson } from '../../.storybook/mocks/api'
-import { chaptersFor, filesFor, seriesMsw } from '../../.storybook/mocks/series'
-import { monoText } from '../../.storybook/monoText'
-import { clickBtn, dialogOf, noRole, noText, seeRole, seeText, textPlay, type ClickUser, type Scope } from '../../.storybook/storyHelpers'
+import { delJson, getFail, getHang, getJson } from '@sb/mocks/api'
+import { chaptersFor, filesFor, seriesMsw } from '@sb/mocks/series'
+import { monoText } from '@sb/monoText'
+import { clickBtn, dialogOf, expect, noRole, noText, seeRole, seeText, textPlay, wf, type ClickUser, type Meta, type Scope, type StoryObj } from '@sb/storyHelpers'
 import { SeriesFilesSection } from './SeriesFilesSection'
 
 const files = () => filesFor(1, chaptersFor(1))
@@ -12,7 +10,7 @@ const linked = () => files().filter((f) => f.status === 'linked')
 const filesMsw = (...h: HttpHandler[]) => ({ parameters: { msw: seriesMsw(...h) } })
 async function openDeleteSelected(canvas: Scope, u: ClickUser, el: HTMLElement) {
   const select = await canvas.findByRole('button', { name: 'Select' })
-  await waitFor(() => expect(select).toBeEnabled())
+  await wf(() => expect(select).toBeEnabled())
   await u.click(select)
   await clickBtn(canvas, u, /select all on disk/i)
   await clickBtn(canvas, u, /delete selected/i)

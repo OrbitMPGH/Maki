@@ -11,7 +11,10 @@ public class TCBScansSourceTests {
             </body></html>
             """;
         var chapters = await SourceFor(new() { ["mangas/"] = html }).ListChaptersAsync("5/one-piece");
-        Assert.Equal(2, chapters.Count); Assert.Equal(1186m, chapters[0].Number); Assert.Equal(1187m, chapters[1].Number); Assert.All(chapters, c => Assert.Equal("en", c.Language));
+        Equal(2, chapters.Count);
+        Equal(1186m, chapters[0].Number);
+        Equal(1187m, chapters[1].Number);
+        All(chapters, c => Equal("en", c.Language));
     }
     [Fact] public async Task ListChapters_keeps_distinct_unnumbered_specials() {
         const string html =
@@ -22,10 +25,13 @@ public class TCBScansSourceTests {
             </body></html>
             """;
         var chapters = await SourceFor(new() { ["mangas/"] = html }).ListChaptersAsync("5/one-piece");
-        Assert.Equal(2, chapters.Count); Assert.Contains(chapters, c => c.Title == "Oneshot"); Assert.Contains(chapters, c => c.Title == "Extra"); Assert.All(chapters, c => Assert.Null(c.Number));
+        Equal(2, chapters.Count);
+        Contains(chapters, c => c.Title == "Oneshot");
+        Contains(chapters, c => c.Title == "Extra");
+        All(chapters, c => Null(c.Number));
     }
     [Fact] public async Task Search_throws_when_the_catalog_page_lists_no_series() {
         var source = SourceFor(new() { ["projects"] = "<html><body>Just a moment...</body></html>" });
-        await Assert.ThrowsAsync<InvalidOperationException>(() => source.SearchAsync("one piece"));
+        await ThrowsAsync<InvalidOperationException>(() => source.SearchAsync("one piece"));
     }
 }

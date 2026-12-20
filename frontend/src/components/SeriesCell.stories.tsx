@@ -1,6 +1,4 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect } from 'storybook/test'
-import { noRole, seeText } from '../../.storybook/storyHelpers'
+import { expect, noRole, seeText, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { SeriesCell } from './SeriesCell'
 
 const meta = {

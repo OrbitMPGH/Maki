@@ -1,25 +1,26 @@
+import { Hint } from '@/components/ui/Text'
 import { useMemo, useState } from 'react'
-import { Group, SegmentedControl, SimpleGrid, Skeleton, Stack, Text } from '@mantine/core'
+import { Group, SegmentedControl, SimpleGrid, Skeleton, Stack } from '@mantine/core'
 import { AreaChart, BarChart } from '@mantine/charts'
 import '@mantine/charts/styles.css'
 import { statsChartProps, statsGridProps, statsSeriesColor, statsXAxisProps } from '../chartTheme'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
-import { useLibraryComposition, useLibraryGrowth } from '../../../api/hooks'
-import type { LibraryCompositionTotals } from '../../../api/hooks'
-import { EmptyState } from '../../../components/ui/EmptyState'
-import { listState } from '../../../components/ui/ListState'
+import { useLibraryComposition, useLibraryGrowth } from '@/api/hooks'
+import type { LibraryCompositionTotals } from '@/api/hooks'
+import { EmptyState } from '@/components/ui/EmptyState'
+import { listState } from '@/components/ui/ListState'
 import { StatsFailed } from '../StatsFailed'
-import { FigureStrip } from '../../../components/ui/FigureStrip'
-import { Panel } from '../../../components/ui/Panel'
-import { PanelTitle } from '../../../components/ui/PanelTitle'
-import { TagChip, TagChips } from '../../../components/ui/TagChip'
-import { formatBytes, formatNumber, formatPercent, formatStatsBucket } from '../../../format'
+import { FigureStrip } from '@/components/ui/FigureStrip'
+import { Panel } from '@/components/ui/Panel'
+import { PanelTitle } from '@/components/ui/PanelTitle'
+import { TagChip, TagChips } from '@/components/ui/TagChip'
+import { formatBytes, formatNumber, formatPercent, formatStatsBucket } from '@/format'
 import { ChartSkeleton } from '../ChartSkeleton'
-import { seriesStatusVisual, statusColor } from '../../../components/ui/status'
+import { seriesStatusVisual, statusColor } from '@/components/ui/status'
 import { SplitBar } from '../charts/SplitBar'
 import type { SplitBarItem } from '../charts/SplitBar'
-import { IconChartPie, IconCloudDownload, IconDatabase, IconTags, IconTrendingUp } from '../../../lib/icons'
+import { IconChartPie, IconCloudDownload, IconDatabase, IconTags, IconTrendingUp } from '@/lib/icons'
 import { CONTENT_RATING_LABELS, PROTOCOL_LABELS, STATUS_LABELS, TYPE_LABELS, useNameLabel } from '../labels'
 import { SeriesLink, SeriesThumb } from '../SeriesLink'
 import { SourceReliability } from '../SourceReliability'
@@ -134,13 +135,13 @@ export default function LibrarySection({ range }: StatsSectionProps) {
             </Group>
             {growthQuery.isError && !growth ? (<StatsFailed inCard title={t`Couldn't load library growth`} query={growthQuery} />) : !growth ? (<ChartSkeleton h={240} />) : growthData.length > 0 ? (
               <>
-                <Text size="xs" fw={600} c="var(--ink-3)" mb={4}>{t`Total`}</Text>
+                <Hint fw={600} mb={4}>{t`Total`}</Hint>
                 <AreaChart
                   h={170} data={growthData} dataKey="bucket" curveType="monotone" withGradient withXAxis={false} {...statsChartProps} gridProps={statsGridProps}
                   xAxisProps={growthXAxis} yAxisProps={growthYAxis} valueFormatter={growthMetric === 'size' ? formatBytes : undefined}
                   series={[{ name: 'Total', label: t`Total`, color: statsSeriesColor.you }]}
                 />
-                <Text size="xs" fw={600} c="var(--ink-3)" mt="xs" mb={4}>{t`Added`}</Text>
+                <Hint fw={600} mt="xs" mb={4}>{t`Added`}</Hint>
                 <BarChart
                   h={110} data={growthData} dataKey="bucket" {...statsChartProps} gridProps={statsGridProps} xAxisProps={growthXAxis} yAxisProps={growthYAxis}
                   valueFormatter={growthMetric === 'size' ? formatBytes : undefined} series={[{ name: 'Added', label: t`Added`, color: statsSeriesColor.you }]}
@@ -152,7 +153,7 @@ export default function LibrarySection({ range }: StatsSectionProps) {
             <PanelTitle icon={IconChartPie}>{t`Composition`}</PanelTitle>
             {composition.length === 0 ? (<EmptyState compact mood="asleep" title={t`No status, type or rating data yet.`} />) : (
               <Stack gap="md" mt="xs">
-                {composition.map((part) => (<div key={part.key}><Text size="xs" fw={600} c="var(--ink-3)" mb={6}> {part.label} </Text><SplitBar items={part.items} /></div>))}
+                {composition.map((part) => (<div key={part.key}><Hint fw={600} mb={6}> {part.label} </Hint><SplitBar items={part.items} /></div>))}
               </Stack>
             )}
           </Panel>

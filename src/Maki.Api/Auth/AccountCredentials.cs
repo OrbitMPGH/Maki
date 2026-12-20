@@ -4,21 +4,21 @@ public static class AccountCredentials {
     public static async Task<string?> ConfirmPasswordAsync(
         UserManager<MakiUser> users, SignInManager<MakiUser> signIn, MakiUser user, string? password, bool requirePassword = false) {
         if (!requirePassword && !await users.HasPasswordAsync(user)) return null;
-        if (string.IsNullOrEmpty(password)) return "error.account.incorrectPassword";
+        if (Empty(password)) return "error.account.incorrectPassword";
         var check = await signIn.CheckPasswordSignInAsync(user, password, lockoutOnFailure: true);
         if (check.IsLockedOut) return "error.account.lockedOut";
         return check.Succeeded ? null : "error.account.incorrectPassword";
     }
 
     public const string RecentSignInRequiredKey = "error.account.recentSignInRequired";
-    public static readonly TimeSpan PasswordlessSignInWindow = TimeSpan.FromMinutes(10);
+    public static readonly TimeSpan PasswordlessSignInWindow = Mins(10);
     public static async Task<MintProof> MintProofForAsync(UserManager<MakiUser> users, OidcRuntimeOptions oidc, MakiUser user) =>
         await PasswordLoginAvailableAsync(users, oidc, user) ? MintProof.Password : MintProof.RecentSignIn;
     public const string SignedInAtItem = ".maki.signedInAt";
     public const string RefreshingSignInItem = "maki.refreshingSignIn";
     public static void StampSignIn(HttpContext http, AuthenticationProperties properties, TimeProvider clock) {
         if (http.Items.ContainsKey(RefreshingSignInItem)) return;
-        properties.Items.TryAdd(SignedInAtItem, clock.GetUtcNow().ToString("O", CultureInfo.InvariantCulture));
+        properties.Items.TryAdd(SignedInAtItem, clock.GetUtcNow().ToString("O", Inv));
     }
 
     public static async Task RefreshSessionAsync(this SignInManager<MakiUser> signIn, MakiUser user, HttpContext http) {
@@ -31,7 +31,7 @@ public static class AccountCredentials {
         var items = http?.Features.Get<Microsoft.AspNetCore.Authentication.IAuthenticateResultFeature>()?
             .AuthenticateResult?.Properties?.Items;
         return items is not null && items.TryGetValue(SignedInAtItem, out var raw) &&
-               DateTimeOffset.TryParse(raw, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var at)
+               DateTimeOffset.TryParse(raw, Inv, RoundtripKind, out var at)
             ? at
             : null;
     }

@@ -1,6 +1,6 @@
 import { msg, plural } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
-import type { ReadingGoal } from '../api/hooks'
+import type { ReadingGoal } from '@/api/hooks'
 
 export const GOAL_LABELS: Record<ReadingGoal['period'], MessageDescriptor> = { Day: msg`Today`, Week: msg`This week`, Month: msg`This month`, Year: msg`This year`, }
 

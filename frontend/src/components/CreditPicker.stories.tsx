@@ -1,11 +1,9 @@
 import { useState } from 'react'
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn } from 'storybook/test'
-import { getFail } from '../../.storybook/mocks/api'
-import { discoverPage } from '../../.storybook/mocks/discover'
-import { pastTheClaimWindow, toastsSaying } from '../../.storybook/mocks/toasts'
-import { bodyOf, calledWith, noText, textPlay, withMaxWidth } from '../../.storybook/storyHelpers'
-import type { CatalogueCredit } from '../api/hooks'
+import { getFail } from '@sb/mocks/api'
+import { discoverPage } from '@sb/mocks/discover'
+import { pastTheClaimWindow, toastsSaying } from '@sb/mocks/toasts'
+import { bodyOf, calledWith, expect, fn, noText, textPlay, withMaxWidth, type Meta, type StoryObj } from '@sb/storyHelpers'
+import type { CatalogueCredit } from '@/api/hooks'
 import { CreditPicker } from './CreditPicker'
 
 const meta = {

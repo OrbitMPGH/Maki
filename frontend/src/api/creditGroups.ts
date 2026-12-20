@@ -1,6 +1,6 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { api, apiPost, apiPut, apiRootNow } from './client'
-import { useApiMutation } from './queryHelpers'
+import { mHook, putHook } from './queryHelpers'
 
 export type CreditNameSource = 'confirmed' | 'propagated' | 'suggested' | 'none'
 export type CreditNoticeKind = 'unknown' | 'group' | 'site'
@@ -37,8 +37,7 @@ export function useCreditGroupDetail(noticeIds: number[] | null) {
   })
 }
 export const creditNoticeImageUrl = (id: number, large = false): string => `${apiRootNow() ?? '/api/v1'}/creditgroups/notices/${id}/image${large ? '?large=true' : ''}`
-export const useUpdateCreditNotice = () =>
-  useApiMutation(
+export const useUpdateCreditNotice = mHook(
     ({ id, change }: { id: number; change: UpdateCreditNotice }) => apiPut<CreditNotice>(`/creditgroups/notices/${id}`, change),
     {
       invalidate: [KEY],
@@ -49,6 +48,5 @@ export const useUpdateCreditNotice = () =>
       },
     },
   )
-export const useNameCreditNotices = () => useApiMutation((body: { noticeIds: number[]; name: string }) => apiPut<{ named: number }>('/creditgroups/name', body), { invalidate: [KEY] })
-export const useApplyCreditGroups = () =>
-  useApiMutation((noticeIds: number[]) => apiPost<ApplyCreditGroupsResult>('/creditgroups/apply', { noticeIds }), { invalidate: [KEY, ['series']] })
+export const useNameCreditNotices = putHook<{ named: number }, { noticeIds: number[]; name: string }>('/creditgroups/name', { invalidate: [KEY] })
+export const useApplyCreditGroups = mHook((noticeIds: number[]) => apiPost<ApplyCreditGroupsResult>('/creditgroups/apply', { noticeIds }), { invalidate: [KEY, 'series'] })

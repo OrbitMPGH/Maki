@@ -8,16 +8,16 @@ internal sealed record GpuWorkerLaunch(
 internal readonly record struct GpuTarget(string Device, string Runtime);
 
 internal sealed class GpuDeviceGate {
-    private readonly Lock _lock = new();
-    private int _pages;
-    private bool _probe;
-    private TaskCompletionSource? _idle;
-    private CancellationTokenSource? _background;
-    private TaskCompletionSource? _released;
-    private long _lastPage = Stopwatch.GetTimestamp();
-    private int _waiting;
-    private readonly SemaphoreSlim _foreground = new(1, 1);
-    internal TimeSpan BackgroundYield { get; set; } = TimeSpan.FromSeconds(15);
+    readonly Lock _lock = new();
+    int _pages;
+    bool _probe;
+    TaskCompletionSource? _idle;
+    CancellationTokenSource? _background;
+    TaskCompletionSource? _released;
+    long _lastPage = Stopwatch.GetTimestamp();
+    int _waiting;
+    readonly SemaphoreSlim _foreground = new(1, 1);
+    internal TimeSpan BackgroundYield { get; set; } = Secs(15);
     public bool Probing {
         get {
             lock (_lock) return _probe && _background is null;
@@ -45,7 +45,7 @@ internal sealed class GpuDeviceGate {
         } finally { Wait(-1); }
     }
 
-    private void Wait(int delta) {
+    void Wait(int delta) {
         lock (_lock) {
             _waiting += delta;
             _lastPage = Stopwatch.GetTimestamp();
@@ -67,7 +67,7 @@ internal sealed class GpuDeviceGate {
         }
     }
 
-    private async Task<IDisposable> ProbeTurnAsync(CancellationToken ct) {
+    async Task<IDisposable> ProbeTurnAsync(CancellationToken ct) {
         Task idle;
         Wait(+1);
         try {
@@ -105,8 +105,8 @@ internal sealed class GpuDeviceGate {
         try { stop?.Cancel(); } catch (ObjectDisposedException) { }
     }
 
-    private bool StopBackground(CancellationToken ct) => Stopping() is not { } released || released.Wait(BackgroundYield, ct);
-    private async Task<bool> StopBackgroundAsync(CancellationToken ct) {
+    bool StopBackground(CancellationToken ct) => Stopping() is not { } released || released.Wait(BackgroundYield, ct);
+    async Task<bool> StopBackgroundAsync(CancellationToken ct) {
         if (Stopping() is not { } released) return true;
         try {
             await released.WaitAsync(BackgroundYield, ct);
@@ -114,7 +114,7 @@ internal sealed class GpuDeviceGate {
         } catch (TimeoutException) { return false; }
     }
 
-    private Task? Stopping() {
+    Task? Stopping() {
         CancellationTokenSource? stop;
         Task released;
         lock (_lock) {
@@ -126,8 +126,8 @@ internal sealed class GpuDeviceGate {
         return released;
     }
 
-    private sealed class ForegroundHold(IDisposable hold, SemaphoreSlim turn) : IDisposable {
-        private int _disposed;
+    class ForegroundHold(IDisposable hold, SemaphoreSlim turn) : IDisposable {
+        int _disposed;
         public void Dispose() {
             if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
             hold.Dispose();
@@ -135,13 +135,13 @@ internal sealed class GpuDeviceGate {
         }
     }
 
-    internal sealed class BackgroundHold(IDisposable hold, CancellationToken stop) : IDisposable {
+    internal class BackgroundHold(IDisposable hold, CancellationToken stop) : IDisposable {
         public CancellationToken Stop { get; } = stop;
         public void Dispose() => hold.Dispose();
     }
 
-    private sealed class Hold(GpuDeviceGate owner, TaskCompletionSource? released) : IDisposable {
-        private int _disposed;
+    class Hold(GpuDeviceGate owner, TaskCompletionSource? released) : IDisposable {
+        int _disposed;
         public void Dispose() {
             if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
             CancellationTokenSource? background;
@@ -161,16 +161,16 @@ internal sealed class GpuDeviceGate {
 }
 
 internal sealed class GpuWorker : IDisposable {
-    private readonly GpuWorkerLaunch _launch;
-    private readonly GpuDeviceGate _device;
-    private readonly ILogger _logger;
-    private readonly Lock _gate = new();
-    private readonly SemaphoreSlim _page = new(1);
-    private readonly Dictionary<string, int> _models = [];
-    private Child? _child;
-    private GpuTileMap? _lastMap;
-    private bool _disposed;
-    private int _starts;
+    readonly GpuWorkerLaunch _launch;
+    readonly GpuDeviceGate _device;
+    readonly ILogger _logger;
+    readonly Lock _gate = new();
+    readonly SemaphoreSlim _page = new(1);
+    readonly Dictionary<string, int> _models = [];
+    Child? _child;
+    GpuTileMap? _lastMap;
+    bool _disposed;
+    int _starts;
     public GpuWorker(string key, GpuWorkerLaunch launch, ILogger logger, GpuDeviceGate? device = null) {
         Device = key;
         _launch = launch;
@@ -179,11 +179,11 @@ internal sealed class GpuWorker : IDisposable {
     }
 
     public string Device { get; }
-    internal TimeSpan StartTimeout { get; set; } = TimeSpan.FromSeconds(60);
-    internal TimeSpan LoadTimeout { get; set; } = TimeSpan.FromSeconds(120);
-    internal TimeSpan RunTimeout { get; set; } = TimeSpan.FromSeconds(30);
-    internal TimeSpan QuitWait { get; set; } = TimeSpan.FromSeconds(5);
-    internal TimeSpan StopWait { get; set; } = TimeSpan.FromSeconds(10);
+    internal TimeSpan StartTimeout { get; set; } = Secs(60);
+    internal TimeSpan LoadTimeout { get; set; } = Secs(120);
+    internal TimeSpan RunTimeout { get; set; } = Secs(30);
+    internal TimeSpan QuitWait { get; set; } = Secs(5);
+    internal TimeSpan StopWait { get; set; } = Secs(10);
     internal Func<GpuTileMap> CreateMap { get; set; } = static () => GpuTileMap.Create(GpuTileMap.Folder());
     internal Action<Process>? Started { get; set; }
     internal int Starts => Volatile.Read(ref _starts);
@@ -256,7 +256,7 @@ internal sealed class GpuWorker : IDisposable {
         lock (_gate) child = _child is { Failed: null } running ? running : null;
         if (child is null) return null;
         var (id, reply) = Post(child, new GpuWorkerRequest(0, GpuWorkerRequest.Stats));
-        try { return reply is not null && reply.Wait(TimeSpan.FromSeconds(5)) && reply.Result.Ok ? reply.Result.Stats : null; } catch (AggregateException) { return null; } finally { child.Pending.TryRemove(id, out _); }
+        try { return reply is not null && reply.Wait(Secs(5)) && reply.Result.Ok ? reply.Result.Stats : null; } catch (AggregateException) { return null; } finally { child.Pending.TryRemove(id, out _); }
     }
 
     public void ModelOpened(string model) {
@@ -284,7 +284,7 @@ internal sealed class GpuWorker : IDisposable {
         lock (child.Shapes)
             if (!child.Shapes.Remove(model)) return;
         try {
-            Send(child, new GpuWorkerRequest(0, GpuWorkerRequest.Unload, model), TimeSpan.FromSeconds(10), CancellationToken.None);
+            Send(child, new GpuWorkerRequest(0, GpuWorkerRequest.Unload, model), Secs(10), CancellationToken.None);
         } catch (GpuWorkerException ex) { _logger.LogDebug(ex, "The GPU worker did not unload {Model}", model); }
     }
 
@@ -309,20 +309,20 @@ internal sealed class GpuWorker : IDisposable {
         Stop();
     }
 
-    private void ExitPage() {
+    void ExitPage() {
         try { Drain(); } finally {
             _page.Release();
             _device.ExitPage();
         }
     }
 
-    private void Drain() {
+    void Drain() {
         Child? child;
         lock (_gate) child = _child is { Failed: null } running ? running : null;
         foreach (var run in child?.Runs.Values ?? []) {
             var left = run.Posted + (long)RunTimeout.TotalMilliseconds - Environment.TickCount64;
             bool answered;
-            try { answered = run.Reply.Task.Wait(TimeSpan.FromMilliseconds(Math.Max(0, left))); } catch (AggregateException) { answered = true; }
+            try { answered = run.Reply.Task.Wait(Ms(Max(0, left))); } catch (AggregateException) { answered = true; }
             if (!answered) {
                 Fail(child!, $"no answer to a cancelled page's run in {RunTimeout.TotalSeconds:F0} s");
                 return;
@@ -330,14 +330,14 @@ internal sealed class GpuWorker : IDisposable {
         }
     }
 
-    private Child Ensure(GpuTarget target) {
+    Child Ensure(GpuTarget target) {
         Child? old;
         lock (_gate) {
             if (_disposed) throw new GpuWorkerException("The GPU worker was stopped.", crash: false);
             if (_child is { Failed: null } running && Serves(running, target)) return running;
             old = _child is { Failed: null } live ? live : null;
             _child = null;
-            // Under the page lease: no page's buffers still point into the old map.
+
             _lastMap?.Dispose();
             _lastMap = null;
         }
@@ -347,7 +347,7 @@ internal sealed class GpuWorker : IDisposable {
             Quit(old);
             old.Map.Dispose();
         }
-        // Outside the lock, which diagnostics and shutdown take; the page lease keeps starts one at a time.
+
         var child = Start(target);
         bool disposed;
         lock (_gate) {
@@ -365,10 +365,10 @@ internal sealed class GpuWorker : IDisposable {
         return child;
     }
 
-    private bool Serves(Child child, GpuTarget target) =>
+    bool Serves(Child child, GpuTarget target) =>
         child.Device == (_launch.Device ?? target.Device)
         && (_launch.Lease is null || target.Runtime.Length == 0 || child.Runtime == target.Runtime);
-    private Child Start(GpuTarget target) {
+    Child Start(GpuTarget target) {
         GpuRuntimeLease? lease = null;
         GpuTileMap? map = null;
         Child? child = null;
@@ -411,7 +411,7 @@ internal sealed class GpuWorker : IDisposable {
             GpuChildLifetime.Adopt(process);
             UpscaleProbe.PreferForOom(process);
             process.ErrorDataReceived += (_, e) => {
-                if (!string.IsNullOrWhiteSpace(e.Data)) _logger.LogDebug("GPU worker: {Line}", e.Data);
+                if (!Blank(e.Data)) _logger.LogDebug("GPU worker: {Line}", e.Data);
             };
             process.BeginErrorReadLine();
             var reader = child;
@@ -442,7 +442,7 @@ internal sealed class GpuWorker : IDisposable {
         }
     }
 
-    private GpuWorkerReply Send(Child child, GpuWorkerRequest request, TimeSpan timeout, CancellationToken ct) {
+    GpuWorkerReply Send(Child child, GpuWorkerRequest request, TimeSpan timeout, CancellationToken ct) {
         var (id, reply) = Post(child, request);
         try {
             if (reply is null)
@@ -461,7 +461,7 @@ internal sealed class GpuWorker : IDisposable {
         } finally { child.Pending.TryRemove(id, out _); }
     }
 
-    private static (long Id, Task<GpuWorkerReply>? Reply) Post(Child child, GpuWorkerRequest request) {
+    static (long Id, Task<GpuWorkerReply>? Reply) Post(Child child, GpuWorkerRequest request) {
         var id = Interlocked.Increment(ref child.NextId);
         var reply = new TaskCompletionSource<GpuWorkerReply>(TaskCreationOptions.RunContinuationsAsynchronously);
         child.Pending[id] = reply;
@@ -483,7 +483,7 @@ internal sealed class GpuWorker : IDisposable {
         return (id, reply.Task);
     }
 
-    private void ReadLoop(Child child) {
+    void ReadLoop(Child child) {
         try {
             while (child.Process.StandardOutput.ReadLine() is { } line) {
                 if (!line.StartsWith('{')) continue;
@@ -500,13 +500,13 @@ internal sealed class GpuWorker : IDisposable {
         var code = "unknown";
         try {
             if (child.Process.WaitForExit(2000))
-                code = child.Process.ExitCode.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                code = child.Process.ExitCode.ToString(Inv);
         } catch (Exception ex) when (ex is InvalidOperationException or ObjectDisposedException) { }
         Fail(child, $"it exited with code {code}");
         child.Release();
     }
 
-    private void Fail(Child child, string why) {
+    void Fail(Child child, string why) {
         lock (child) {
             if (child.Failed is not null) return;
             child.Failed = why;
@@ -523,7 +523,7 @@ internal sealed class GpuWorker : IDisposable {
         child.Release();
     }
 
-    private void Quit(Child child) {
+    void Quit(Child child) {
         child.Quitting = true;
         if (child.Failed is null) {
             try {
@@ -538,13 +538,13 @@ internal sealed class GpuWorker : IDisposable {
         Fail(child, "it was stopped");
     }
 
-    private static void Kill(Process process) {
+    static void Kill(Process process) {
         try { if (!process.HasExited) { process.Kill(entireProcessTree: true); process.WaitForExit(5000); } } catch (Exception ex) when (ex is InvalidOperationException or ObjectDisposedException or System.ComponentModel.Win32Exception) {
         }
     }
 
-    private sealed class Child(Process process, GpuTileMap map, GpuRuntimeLease? lease, string device, string? runtime) {
-        private int _holds = 2;
+    class Child(Process process, GpuTileMap map, GpuRuntimeLease? lease, string device, string? runtime) {
+        int _holds = 2;
         public Process Process { get; } = process;
         public int Pid { get; } = process.Id;
         public GpuTileMap Map { get; } = map;
@@ -565,8 +565,8 @@ internal sealed class GpuWorker : IDisposable {
         }
     }
 
-    private sealed class PageLease(GpuWorker owner) : IDisposable {
-        private int _disposed;
+    class PageLease(GpuWorker owner) : IDisposable {
+        int _disposed;
         public void Dispose() {
             if (Interlocked.Exchange(ref _disposed, 1) == 0) owner.ExitPage();
         }
@@ -574,15 +574,15 @@ internal sealed class GpuWorker : IDisposable {
 }
 
 internal sealed class GpuWorkerTileModel : TileModel {
-    private readonly GpuWorker _worker;
-    private readonly string _model;
-    private readonly string _path;
-    private readonly GpuTarget _target;
-    private readonly SharedTileBufferPool _sharedPool = new();
-    private readonly Lock _pageGate = new();
-    private int _activePages;
-    private int _loads;
-    private int _disposed;
+    readonly GpuWorker _worker;
+    readonly string _model;
+    readonly string _path;
+    readonly GpuTarget _target;
+    readonly SharedTileBufferPool _sharedPool = new();
+    readonly Lock _pageGate = new();
+    int _activePages;
+    int _loads;
+    int _disposed;
     public GpuWorkerTileModel(GpuWorker worker, UpscaleModelInfo info, string path, GpuTarget? target = null) {
         _worker = worker;
         _model = info.Id.Value;
@@ -620,7 +620,7 @@ internal sealed class GpuWorkerTileModel : TileModel {
         }
     }
 
-    private void ReleasePage() {
+    void ReleasePage() {
         lock (_pageGate) _activePages--;
     }
 
@@ -632,9 +632,9 @@ internal sealed class GpuWorkerTileModel : TileModel {
         }
     }
 
-    private sealed class Page(GpuWorkerTileModel owner, IDisposable lease, GpuTileMap map, int workers) : TilePage {
-        private int _slots;
-        private int _disposed;
+    class Page(GpuWorkerTileModel owner, IDisposable lease, GpuTileMap map, int workers) : TilePage {
+        int _slots;
+        int _disposed;
         public override int Concurrency => workers;
         public override TileBuffers CreateBuffers(TileModel model, int contextWidth, int contextHeight, int modelScale, int outputScale) {
             var slot = Interlocked.Increment(ref _slots) - 1;
@@ -649,7 +649,7 @@ internal sealed class GpuWorkerTileModel : TileModel {
         }
     }
 
-    private sealed class Runner(GpuWorkerTileModel owner, int slot) : TileRunner {
+    class Runner(GpuWorkerTileModel owner, int slot) : TileRunner {
         public override void Run(CancellationToken ct) {
             ct.ThrowIfCancellationRequested();
             owner._worker.Run(owner._model, slot, ct);

@@ -1,11 +1,11 @@
 namespace Maki.Sources.Common;
 
 internal static partial class EpisodeTitles {
-    [GeneratedRegex(@"(?<![a-z])(?:season\s*|s)(\d{1,2})(?![0-9])", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"(?<![a-z])(?:season\s*|s)(\d{1,2})(?![0-9])", IgnoreCase)]
     private static partial Regex SeasonPattern();
     public static int? Season(string title) =>
         SeasonPattern().Match(title) is { Success: true } m
-            ? int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture)
+            ? int.Parse(m.Groups[1].Value, Inv)
             : null;
     public static List<(decimal? Number, int? Season)> Numbers(IReadOnlyList<string> titles) {
         var seen = new HashSet<(decimal, int?)>();

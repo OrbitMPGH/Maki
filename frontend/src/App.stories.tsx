@@ -1,8 +1,6 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor, within } from 'storybook/test'
-import { getJson } from '../.storybook/mocks/api'
-import { metadataSettings, setupStatus, uiSettings } from '../.storybook/mocks/shared'
-import { noRole, phoneViewport, rolePlay, route, seeRole, seeText } from '../.storybook/storyHelpers'
+import { getJson } from '@sb/mocks/api'
+import { metadataSettings, setupStatus, uiSettings } from '@sb/mocks/shared'
+import { expect, noRole, phoneViewport, rolePlay, route, seeRole, seeText, wf, within, type Meta, type StoryObj } from '@sb/storyHelpers'
 import App from './App'
 import * as ActivityStories from './pages/ActivityPage.stories'
 import * as AddSeriesStories from './pages/AddSeriesPage.stories'
@@ -52,27 +50,27 @@ const home = (extra?: Handlers[], params?: Record<string, unknown>, play?: Story
 const library = (extra?: Handlers[], params?: Record<string, unknown>, play?: Story['play']) => mirror('/library', LibraryStories, LibraryStories.Grid, extra, params, play)
 const dumpMissing: Handlers[] = [getJson('/settings/metadata', { ...metadataSettings, dumpPresent: false, dumpSizeBytes: null, dumpRefreshedAt: null })]
 const gateHeading = 'Getting the metadata database ready'
-export const Home: Story = home(undefined, undefined, rolePlay('link', /library/i))
-export const StartPageRedirect: Story = mirror('/', LibraryStories, LibraryStories.Grid, [getJson('/settings/ui', { ...uiSettings, startPage: 'library' })])
-export const Library: Story = library()
-export const LibraryArchived: Story = mirror('/library/archived', LibraryStories, LibraryStories.ArchivedView)
-export const Series: Story = mirror('/series/1', SeriesStories, SeriesStories.Ongoing)
-export const AddSeries: Story = mirror('/add', AddSeriesStories, AddSeriesStories.BrowsingTheCatalogue)
-export const Creator: Story = mirror('/creator/Aoi%20Mizuhara', CreatorStories, CreatorStories.Default)
-export const Discover: Story = mirror('/discover', DiscoverStories, DiscoverStories.Browse)
-export const DiscoverRecommended: Story = mirror('/discover/recommended', DiscoverStories, DiscoverStories.Recommended)
-export const DiscoverTaste: Story = mirror('/discover/taste', DiscoverStories, DiscoverStories.YourTaste)
-export const DiscoverShortlist: Story = mirror('/discover/shortlist', DiscoverStories, DiscoverStories.Shortlist)
-export const Import: Story = mirror('/import', ImportStories, ImportStories.BeforeScanning)
-export const Activity: Story = mirror('/activity', ActivityStories, ActivityStories.Default)
-export const Requests: Story = mirror('/requests', RequestsStories, RequestsStories.PendingQueue)
-export const Scrobble: Story = mirror('/scrobble', ScrobbleStories, ScrobbleStories.Default)
-export const Stats: Story = mirror('/stats', StatsStories, StatsStories.Default)
-export const Notifications: Story = mirror('/notifications', NotificationsStories, NotificationsStories.Default)
-export const Settings: Story = mirror('/settings', SettingsStories, SettingsStories.AdminAllTabs)
-export const Health: Story = mirror('/health', HealthStories, HealthStories.Healthy)
-export const PageConversion: Story = mirror('/settings/page-conversion', PageConversionStories, PageConversionStories.Plan)
-export const FirstRun: Story = home([getJson('/settings/setup', { ...setupStatus, completed: false })])
+export const Home = home(undefined, undefined, rolePlay('link', /library/i))
+export const StartPageRedirect = mirror('/', LibraryStories, LibraryStories.Grid, [getJson('/settings/ui', { ...uiSettings, startPage: 'library' })])
+export const Library = library()
+export const LibraryArchived = mirror('/library/archived', LibraryStories, LibraryStories.ArchivedView)
+export const Series = mirror('/series/1', SeriesStories, SeriesStories.Ongoing)
+export const AddSeries = mirror('/add', AddSeriesStories, AddSeriesStories.BrowsingTheCatalogue)
+export const Creator = mirror('/creator/Aoi%20Mizuhara', CreatorStories, CreatorStories.Default)
+export const Discover = mirror('/discover', DiscoverStories, DiscoverStories.Browse)
+export const DiscoverRecommended = mirror('/discover/recommended', DiscoverStories, DiscoverStories.Recommended)
+export const DiscoverTaste = mirror('/discover/taste', DiscoverStories, DiscoverStories.YourTaste)
+export const DiscoverShortlist = mirror('/discover/shortlist', DiscoverStories, DiscoverStories.Shortlist)
+export const Import = mirror('/import', ImportStories, ImportStories.BeforeScanning)
+export const Activity = mirror('/activity', ActivityStories, ActivityStories.Default)
+export const Requests = mirror('/requests', RequestsStories, RequestsStories.PendingQueue)
+export const Scrobble = mirror('/scrobble', ScrobbleStories, ScrobbleStories.Default)
+export const Stats = mirror('/stats', StatsStories, StatsStories.Default)
+export const Notifications = mirror('/notifications', NotificationsStories, NotificationsStories.Default)
+export const Settings = mirror('/settings', SettingsStories, SettingsStories.AdminAllTabs)
+export const Health = mirror('/health', HealthStories, HealthStories.Healthy)
+export const PageConversion = mirror('/settings/page-conversion', PageConversionStories, PageConversionStories.Plan)
+export const FirstRun = home([getJson('/settings/setup', { ...setupStatus, completed: false })])
 export const SignedOut: Story = { parameters: { ...route('/library'), auth: 'signedOut' }, play: rolePlay('heading', /sign in/i) }
 export const NotFound: Story = {
   parameters: route('/no/such/page'),
@@ -80,28 +78,28 @@ export const NotFound: Story = {
     await expect(await canvas.findByRole('heading', { level: 1, name: /page not found/i })).toBeVisible()
   },
 }
-export const AsReader: Story = library(undefined, { auth: 'reader' }, async ({ canvas }) => {
+export const AsReader = library(undefined, { auth: 'reader' }, async ({ canvas }) => {
   await canvas.findByRole('link', { name: /library/i })
   await expect(canvas.queryByRole('button', { name: /health issues/i })).not.toBeInTheDocument()
 })
-export const GateKeepsHomeClosed: Story = home(dumpMissing, undefined, async ({ canvas }) => {
+export const GateKeepsHomeClosed = home(dumpMissing, undefined, async ({ canvas }) => {
   await seeRole(canvas, 'heading', gateHeading)
   await expect(await canvas.findByRole('link', { name: 'Open settings' })).toHaveAttribute('href', '/settings?tab=library&s=metadata')
   await expect(await canvas.findByRole('link', { name: 'Open health' })).toHaveAttribute('href', '/health')
 })
-export const GateLetsAdminsIntoSettings: Story = mirror('/settings', SettingsStories, SettingsStories.AdminAllTabs, dumpMissing, undefined, async ({ canvas }) => {
+export const GateLetsAdminsIntoSettings = mirror('/settings', SettingsStories, SettingsStories.AdminAllTabs, dumpMissing, undefined, async ({ canvas }) => {
   await seeRole(canvas, 'tab', 'Library')
   await noRole(canvas, 'heading', gateHeading)
 })
-export const GateLetsAdminsIntoHealth: Story = mirror('/health', HealthStories, HealthStories.Healthy, dumpMissing, undefined, async ({ canvas }) => {
+export const GateLetsAdminsIntoHealth = mirror('/health', HealthStories, HealthStories.Healthy, dumpMissing, undefined, async ({ canvas }) => {
   await seeText(canvas, 'System checks')
   await noRole(canvas, 'heading', gateHeading)
 })
-export const GateKeepsSettingsClosedToReaders: Story = mirror('/settings', SettingsStories, SettingsStories.AdminAllTabs, dumpMissing, { auth: 'reader' }, async ({ canvas }) => {
+export const GateKeepsSettingsClosedToReaders = mirror('/settings', SettingsStories, SettingsStories.AdminAllTabs, dumpMissing, { auth: 'reader' }, async ({ canvas }) => {
   await seeRole(canvas, 'heading', gateHeading)
   await noRole(canvas, 'link', 'Open settings')
 })
-export const GateLetsReadersRead: Story = mirror('/read/1132', ReaderStories, ReaderStories.PagedManga, dumpMissing, { auth: 'reader' }, async ({ canvas }) => {
+export const GateLetsReadersRead = mirror('/read/1132', ReaderStories, ReaderStories.PagedManga, dumpMissing, { auth: 'reader' }, async ({ canvas }) => {
   await seeRole(canvas, 'img', 'Chapter 132 - page 6')
   await noRole(canvas, 'heading', gateHeading)
 })
@@ -111,7 +109,7 @@ export const MobileNavOpen: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     const burger = await canvas.findByRole('button', { name: /menu/i })
     await userEvent.click(burger)
-    await waitFor(() => expect(burger).toHaveAttribute('aria-expanded', 'true'))
+    await wf(() => expect(burger).toHaveAttribute('aria-expanded', 'true'))
     await expect((await within(canvasElement).findAllByRole('link', { name: /settings/i }))[0]).toBeVisible()
   },
 }

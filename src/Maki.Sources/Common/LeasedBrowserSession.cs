@@ -6,17 +6,17 @@ internal sealed class LeasedBrowserSession(
     string browserName, string sourceName, string host, string sessionUrl, ChallengeAwareFetcher fetcher,
     HeadlessBrowserLauncher launcher, ILogger logger, Func<CancellationToken, Task<IEnumerable<string>?>> launchArgs,
     Func<ChallengeAwareFetcher.BrowserSession, BrowserProfile> profileFor) : IIdleBrowser, IAsyncDisposable {
-    private readonly SemaphoreSlim _gate = new(1, 1);
-    private readonly IdleStamp _idle = new();
-    private HeadlessBrowserLauncher.BrowserLease? _lease;
-    private IBrowserContext? _context;
-    private BrowserProfile? _profile;
-    private ProxyRoute _route = ProxyRoute.Direct;
+    readonly SemaphoreSlim _gate = new(1, 1);
+    readonly IdleStamp _idle = new();
+    HeadlessBrowserLauncher.BrowserLease? _lease;
+    IBrowserContext? _context;
+    BrowserProfile? _profile;
+    ProxyRoute _route = ProxyRoute.Direct;
     public string BrowserName => browserName;
     public bool IsRunning => _lease is not null;
     public async Task<bool> ReleaseIfIdleAsync(TimeSpan idleFor) {
         bool NotIdle() => _lease is null || (idleFor > TimeSpan.Zero && _idle.Idle < idleFor);
-        // Zero timeout: failing the gate means a scrape is running.
+
         if (NotIdle() || !await _gate.WaitAsync(0)) return false;
         try {
             if (NotIdle()) return false;
@@ -43,7 +43,7 @@ internal sealed class LeasedBrowserSession(
         try { return await WithPageAsync(action, ct); } finally { _gate.Release(); }
     }
 
-    private async Task<T> WithPageAsync<T>(Func<IPage, Task<T>> action, CancellationToken ct) {
+    async Task<T> WithPageAsync<T>(Func<IPage, Task<T>> action, CancellationToken ct) {
         _idle.Touch();
         bool challenged = false, resetContext = false, relaunched = false;
         while (true) {
@@ -69,7 +69,7 @@ internal sealed class LeasedBrowserSession(
                     await ShutdownAsync(faulted: true);
                     continue;
                 }
-                // Retry a context-local failure on the connected shared process before retiring it.
+
                 if (!resetContext) {
                     resetContext = true;
                     logger.LogWarning("{Browser:l} browser could not open a page; resetting its context", browserName);
@@ -99,7 +99,7 @@ internal sealed class LeasedBrowserSession(
         }
     }
 
-    private async Task<(IBrowserContext Context, BrowserProfile Profile)> EnsureContextAsync(CancellationToken ct) {
+    async Task<(IBrowserContext Context, BrowserProfile Profile)> EnsureContextAsync(CancellationToken ct) {
         if (_lease is { Browser.IsConnected: false }) {
             logger.LogWarning("The {Browser:l} browser process is gone; relaunching it", browserName);
             await ShutdownAsync(faulted: true);
@@ -124,7 +124,7 @@ internal sealed class LeasedBrowserSession(
         return (_context, _profile);
     }
 
-    private async Task ResetContextAsync() {
+    async Task ResetContextAsync() {
         var context = _context;
         _context = null;
         _profile = null;
@@ -134,7 +134,7 @@ internal sealed class LeasedBrowserSession(
         }
     }
 
-    private async Task ShutdownAsync(bool faulted = false) {
+    async Task ShutdownAsync(bool faulted = false) {
         var (context, lease) = (_context, _lease);
         _context = null;
         _lease = null;
@@ -142,7 +142,7 @@ internal sealed class LeasedBrowserSession(
         var closed = false;
         try { closed = await BrowserSupport.TryCloseAsync(context); } finally {
             if (lease is not null) {
-                // Retire the shared slot if context disposal could not be confirmed.
+
                 if (faulted || !closed) await lease.InvalidateAsync();
                 else await lease.DisposeAsync();
             }

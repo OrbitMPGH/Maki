@@ -1,9 +1,9 @@
 import { startTransition, useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { VisuallyHidden } from '@mantine/core'
 import { plural } from '@lingui/core/macro'
-import { IconChevronDown } from '../../lib/icons'
-import { useLabel } from '../../i18n-context'
-import { formatNumber } from '../../format'
+import { IconChevronDown } from '@/lib/icons'
+import { useLabel } from '@/i18n-context'
+import { formatNumber } from '@/format'
 import { useWindowedRows } from '../ui/useWindowedRows'
 import type { LibraryGroup } from './libraryGroups'
 
@@ -13,7 +13,7 @@ export function LibraryGroupHeader({ group, collapsed, onToggle, asRow }:  { gro
   const shown = formatNumber(count)
   const button = (
     <button type="button" className="library-group-header" aria-expanded={!collapsed} onClick={onToggle} style={{ '--group-color': group.color } as CSSProperties}>
-      <IconChevronDown size={16} className="library-group-chevron" data-collapsed={collapsed || undefined} aria-hidden />
+      <IconChevronDown className="library-group-chevron" data-collapsed={collapsed || undefined} aria-hidden />
       {group.Icon ? (<group.Icon size={16} className="library-group-icon" aria-hidden />) : (<span className="library-group-dot" aria-hidden />)}
       <span className="library-group-name">{renderLabel(group.label)}</span>
       <span className="library-group-count tnum"><span aria-hidden>{shown}</span><VisuallyHidden>{plural(count, { one: '# series', other: '# series' })}</VisuallyHidden></span>

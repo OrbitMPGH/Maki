@@ -1,11 +1,9 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, waitFor, within } from 'storybook/test'
-import { getJson } from '../../../.storybook/mocks/api'
-import { discoverPage, resetTabState } from '../../../.storybook/mocks/discover'
-import { LAST_WEEK, weeklyHandlers, weeklyIssue } from '../../../.storybook/mocks/discoverWeekly'
-import { bodyOf, calledWith, clickBtn, isDisabled, seeRole, seeText, textPlay } from '../../../.storybook/storyHelpers'
-import type { ShortlistIdsResponse } from '../../api/shortlist'
-import type { RecommendationItem } from '../../api/hooks'
+import { getJson } from '@sb/mocks/api'
+import { discoverPage, resetTabState } from '@sb/mocks/discover'
+import { LAST_WEEK, weeklyHandlers, weeklyIssue } from '@sb/mocks/discoverWeekly'
+import { bodyOf, calledWith, clickBtn, expect, fn, goneText, isDisabled, seeRole, seeText, textPlay, wf, within, type Meta, type StoryObj } from '@sb/storyHelpers'
+import type { ShortlistIdsResponse } from '@/api/shortlist'
+import type { RecommendationItem } from '@/api/hooks'
 import { DiscoverWeeklySection } from './DiscoverWeekly'
 
 const five = weeklyIssue(5)
@@ -21,11 +19,11 @@ type Story = StoryObj<typeof meta>
 export const FivePicks: Story = {
   play: async ({ args, canvas, userEvent }) => {
     const first = await canvas.findByRole('button', { name: new RegExp(`^${five.picks[0].item.title}\\.`) })
-    await waitFor(() => expect(first).toHaveAttribute('aria-pressed', 'true'))
+    await wf(() => expect(first).toHaveAttribute('aria-pressed', 'true'))
     first.focus()
     for (let i = 0; i < 4; i++) await userEvent.keyboard('{ArrowRight}')
     const last = canvas.getByRole('button', { name: new RegExp(`^${five.picks[4].item.title}\\.`) })
-    await waitFor(() => expect(last).toHaveAttribute('aria-pressed', 'true'))
+    await wf(() => expect(last).toHaveAttribute('aria-pressed', 'true'))
     await expect(last).toHaveFocus()
     await seeRole(canvas, 'heading', five.picks[4].item.title)
     await userEvent.click(last)
@@ -49,7 +47,7 @@ export const EarlierWeek: Story = {
     await userEvent.click(rows[1])
     await seeText(canvas, 'Earlier week', /Picked for you on/)
     await clickBtn(canvas, userEvent, 'Back to this week')
-    await waitFor(() => expect(canvas.queryByText('Earlier week')).toBeNull())
+    await goneText(canvas, 'Earlier week')
   },
 }
 export const ArchivedWeek: Story = { beforeEach: () => { resetTabState(); sessionStorage.setItem('maki.discoverWeekly.week', LAST_WEEK) } }

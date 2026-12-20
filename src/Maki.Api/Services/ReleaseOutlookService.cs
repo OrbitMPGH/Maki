@@ -20,18 +20,18 @@ public class ReleaseOutlookService(MakiDbContext db, SourceRegistry sources, Sou
 
     public static bool ExpectsMore(ReleaseOutlookDto? outlook) =>
         outlook is not null && (outlook.AnnouncedAt is not null || outlook.State is CadenceState.Expected or CadenceState.Late);
-    private async Task<Dictionary<int, ReleaseOutlookDto>> BuildAsync(List<Series> series, HashSet<int> refreshable, List<string> disabled, CancellationToken ct) {
+    async Task<Dictionary<int, ReleaseOutlookDto>> BuildAsync(List<Series> series, HashSet<int> refreshable, List<string> disabled, CancellationToken ct) {
         var now = time.GetUtcNow().UtcDateTime;
         var ids = series.Select(s => s.Id).ToList();
         var sightings = await ReleaseSightings.ForSeriesAsync(db, sources, ids, ct);
-        var adaptive = await settings.GetAsync(SettingKeys.MonitoringAdaptiveRefresh, ct) != "false";
+        var adaptive = await settings.GetAsync(MonitoringAdaptiveRefresh, ct) != "false";
         var announcements = (await db.SourceMappings.AsNoTracking()
                 .Where(m => ids.Contains(m.SeriesId) && m.Enabled && m.AnnouncedNextReleaseAt != null)
                 .Select(m => new { m.SeriesId, m.SourceName, At = m.AnnouncedNextReleaseAt!.Value })
                 .ToListAsync(ct))
-            .Where(m => !disabled.Contains(m.SourceName, StringComparer.OrdinalIgnoreCase) && m.At > now - RefreshSchedule.AnnouncedWatch)
+            .Where(m => !disabled.Contains(m.SourceName, OrdIgnoreCase) && m.At > now - RefreshSchedule.AnnouncedWatch)
             .GroupBy(m => m.SeriesId).ToDictionary(g => g.Key, g => g.MinBy(m => m.At)!);
-        var result = new Dictionary<int, ReleaseOutlookDto>();
+        Dictionary<int, ReleaseOutlookDto> result = [];
         foreach (var s in series) {
             var seen = sightings.GetValueOrDefault(s.Id) ?? [];
             var cadence = ReleaseCadence.Estimate(ReleaseHistory.ReleaseTimes(seen, now), now);

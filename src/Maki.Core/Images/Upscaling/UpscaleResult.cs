@@ -1,7 +1,7 @@
 namespace Maki.Core.Images.Upscaling;
 
 public enum UpscaleOutcome { Ready, Skipped, Failed }
-// Short machine codes for skipped/failed pages (not user-facing text).
+
 public static class UpscaleReasons {
     public const string Unreadable = "unreadable";
     public const string TooLarge = "tooLarge";

@@ -20,7 +20,7 @@ public static class IndexerBackends {
 }
 
 public sealed record IndexerSettings(IndexerBackend Backend, string Url, string ApiKey, IReadOnlyList<string>? IndexerIds, IReadOnlyList<int>? Categories) {
-    public bool IsConfigured => !string.IsNullOrWhiteSpace(Url) && !string.IsNullOrWhiteSpace(ApiKey);
+    public bool IsConfigured => !Blank(Url) && !Blank(ApiKey);
 }
 
 public sealed record IndexerRelease(
@@ -40,7 +40,7 @@ public interface IReleaseIndexer {
 }
 
 public sealed class IndexerRegistry(IEnumerable<IReleaseIndexer> indexers) {
-    private readonly Dictionary<IndexerBackend, IReleaseIndexer> _indexers = indexers.ToDictionary(i => i.Backend);
+    readonly Dictionary<IndexerBackend, IReleaseIndexer> _indexers = indexers.ToDictionary(i => i.Backend);
     public IReadOnlyCollection<IReleaseIndexer> All => _indexers.Values;
     public IReleaseIndexer For(IndexerBackend backend) => _indexers.TryGetValue(backend, out var indexer)
         ? indexer
@@ -60,20 +60,20 @@ public static class IndexerSettingsStore {
         var chosen = backend ?? await ActiveBackendAsync(settings, ct);
         var keys = KeysFor(chosen);
         return new(
-            chosen, await settings.GetAsync(keys.Url, ct) ?? string.Empty,
-            await settings.GetAsync(keys.ApiKey, ct) ?? string.Empty, ParseIds(await settings.GetAsync(keys.IndexerIds, ct)),
+            chosen, await settings.GetAsync(keys.Url, ct) ?? "",
+            await settings.GetAsync(keys.ApiKey, ct) ?? "", ParseIds(await settings.GetAsync(keys.IndexerIds, ct)),
             ParseCategories(await settings.GetAsync(keys.Categories, ct)));
     }
 
     public static IReadOnlyList<string>? ParseIds(string? csv) =>
-        Split(csv).Distinct(StringComparer.Ordinal).ToList() is { Count: > 0 } ids ? ids : null;
+        Split(csv).Distinct(Ord).ToList() is { Count: > 0 } ids ? ids : null;
     public static IReadOnlyList<int>? ParseCategories(string? csv) =>
         Split(csv)
-            .Select(p => int.TryParse(p, NumberStyles.Integer, CultureInfo.InvariantCulture, out var id) ? id : (int?)null)
+            .Select(p => int.TryParse(p, Integer, Inv, out var id) ? id : (int?)null)
             .OfType<int>()
             .Distinct()
             .ToList() is { Count: > 0 } ids ? ids : null;
-    private static IEnumerable<string> Split(string? csv) => string.IsNullOrWhiteSpace(csv)
+    static IEnumerable<string> Split(string? csv) => Blank(csv)
         ? []
-        : csv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        : csv.Split(',', RemoveEmptyEntries | TrimEntries);
 }

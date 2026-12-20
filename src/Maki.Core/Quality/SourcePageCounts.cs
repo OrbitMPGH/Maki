@@ -14,9 +14,9 @@ public static class SourcePageCounts {
     public const double PageAspect = 1.4;
     public const double LongStripAspect = 2.0;
     public static IReadOnlySet<int> Truncated(IReadOnlyCollection<Sample> samples) {
-        var truncated = new HashSet<int>();
-        var shortCopies = new Dictionary<int, int>();
-        var compared = new Dictionary<int, int>();
+        HashSet<int> truncated = [];
+        Dictionary<int, int> shortCopies = [];
+        Dictionary<int, int> compared = [];
         var byChapter = samples.GroupBy(s => s.ChapterId)
             .ToDictionary(g => g.Key, g => g.GroupBy(s => s.MappingId).Select(m => m.First()).ToList());
         foreach (var copies in byChapter.Values) {
@@ -43,7 +43,7 @@ public static class SourcePageCounts {
         return truncated;
     }
 
-    private static bool LongerElsewhere(List<Sample> chapters, Dictionary<int, List<Sample>> byChapter, IReadOnlyCollection<Sample> samples) {
+    static bool LongerElsewhere(List<Sample> chapters, Dictionary<int, List<Sample>> byChapter, IReadOnlyCollection<Sample> samples) {
         int shared = 0, longer = 0;
         foreach (var copy in chapters) {
             var others = byChapter[copy.ChapterId].Where(c => c.MappingId != copy.MappingId).ToList();
@@ -62,9 +62,9 @@ public static class SourcePageCounts {
         return IsShort(chapters.Max(FullLength), Median(elsewhere.Select(FullLength)));
     }
 
-    private static bool IsShort(double length, double reference) =>
+    static bool IsShort(double length, double reference) =>
         length < reference * ShortShare && reference - length >= MinPagesShort;
-    private static double Median(IEnumerable<double> values) {
+    static double Median(IEnumerable<double> values) {
         var sorted = values.Order().ToList();
         return sorted.Count % 2 == 1 ? sorted[sorted.Count / 2] : (sorted[sorted.Count / 2 - 1] + sorted[sorted.Count / 2]) / 2.0;
     }

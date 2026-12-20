@@ -1,5 +1,4 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, waitFor } from 'storybook/test'
+import { expect, fn, roleAttr, wf, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { TagChip } from './TagChip'
 
 const meta = { component: TagChip, tags: ['ai-generated'] } satisfies Meta<typeof TagChip>
@@ -13,7 +12,7 @@ export const Toggle: Story = {
   args: { children: 'Comedy', active: false, onClick: fn() },
   play: async ({ args, canvas, userEvent }) => {
     const chip = await canvas.findByRole('button', { name: /comedy/i })
-    await waitFor(() => expect(chip).toHaveAttribute('aria-pressed', 'false'))
+    await wf(() => expect(chip).toHaveAttribute('aria-pressed', 'false'))
     await userEvent.click(chip); await expect(args.onClick).toHaveBeenCalledOnce()
   },
 }
@@ -33,7 +32,7 @@ export const KeyboardFocus: Story = {
 }
 export const AsLink: Story = {
   args: { children: 'Drama', href: '/library?tag=drama' },
-  play: async ({ canvas }) => { await waitFor(() => expect(canvas.getByRole('link', { name: /drama/i })).toHaveAttribute('href', '/library?tag=drama')) },
+  play: async ({ canvas }) => { await roleAttr(canvas, 'link', /drama/i, 'href', '/library?tag=drama') },
 }
 export const CssCheck: Story = {
   args: { children: 'Fantasy' },

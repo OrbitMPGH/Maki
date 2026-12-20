@@ -1,7 +1,7 @@
 namespace Maki.Api.Controllers;
 
 [ApiController, Route("api/v1/quality-formats")]
-public class QualityFormatsController(ILocalizer localizer, MakiDbContext db) : ControllerBase {
+public class QualityFormatsController(ILocalizer localizer, MakiDbContext db) : MakiControllerBase(localizer) {
     [HttpGet]
     public async Task<IActionResult> List(CancellationToken ct) {
         var formats = await db.QualityFormats.AsNoTracking().OrderBy(f => f.Name).ToListAsync(ct);
@@ -9,8 +9,8 @@ public class QualityFormatsController(ILocalizer localizer, MakiDbContext db) : 
         return Ok(formats.Select(f => QualityFormatDto.From(f, ProfileCount(profiles, f.Id))));
     }
 
-    [Authorize(Policy = Policies.Admin), HttpPost]
-    public async Task<IActionResult> Create([FromBody] QualityFormatWriteDto request, CancellationToken ct) {
+    [AdminOnly, HttpPost]
+    public async Task<IActionResult> Create(QualityFormatWriteDto request, CancellationToken ct) {
         var format = new QualityFormat();
         if (await ApplyAsync(format, request, null, ct) is { } invalid) return invalid;
         db.QualityFormats.Add(format);
@@ -18,8 +18,8 @@ public class QualityFormatsController(ILocalizer localizer, MakiDbContext db) : 
         return StatusCode(StatusCodes.Status201Created, QualityFormatDto.From(format, 0));
     }
 
-    [Authorize(Policy = Policies.Admin), HttpPut("{id:int}")]
-    public async Task<IActionResult> Update(int id, [FromBody] QualityFormatWriteDto request, CancellationToken ct) {
+    [AdminOnly, HttpPut("{id:int}")]
+    public async Task<IActionResult> Update(int id, QualityFormatWriteDto request, CancellationToken ct) {
         var format = await db.QualityFormats.FirstOrDefaultAsync(f => f.Id == id, ct);
         if (format is null) return NotFound();
         var before = format.Conditions.ToList();
@@ -27,14 +27,14 @@ public class QualityFormatsController(ILocalizer localizer, MakiDbContext db) : 
         format.Version++;
         var profiles = await db.UpgradeProfiles.ToListAsync(ct);
         if (!before.SequenceEqual(format.Conditions)) {
-            // Matching changed, so every memo keyed on a profile that scores this format is stale.
+
             foreach (var profile in profiles.Where(p => p.FormatScores.Any(s => s.FormatId == id))) profile.Version++;
         }
         await db.SaveChangesAsync(ct);
         return Ok(QualityFormatDto.From(format, ProfileCount(profiles, id)));
     }
 
-    [Authorize(Policy = Policies.Admin), HttpDelete("{id:int}")]
+    [AdminOnly, HttpDelete("{id:int}")]
     public async Task<IActionResult> Delete(int id, CancellationToken ct) {
         var format = await db.QualityFormats.FirstOrDefaultAsync(f => f.Id == id, ct);
         if (format is null) return NotFound();
@@ -48,31 +48,31 @@ public class QualityFormatsController(ILocalizer localizer, MakiDbContext db) : 
         return NoContent();
     }
 
-    private async Task<IActionResult?> ApplyAsync(QualityFormat format, QualityFormatWriteDto request, int? id, CancellationToken ct) {
+    async Task<IActionResult?> ApplyAsync(QualityFormat format, QualityFormatWriteDto request, int? id, CancellationToken ct) {
         var name = request.Name?.Trim();
-        if (string.IsNullOrEmpty(name)) return this.Fail(localizer, "error.upgrades.nameRequired");
+        if (Empty(name)) return Fail("error.upgrades.nameRequired");
         if (name.Length > UpgradeProfilesController.MaxNameLength)
-            return this.Fail(localizer, "error.upgrades.nameTooLong", new { maxLength = UpgradeProfilesController.MaxNameLength });
-        if (request.Conditions is not { Count: > 0 }) return this.Fail(localizer, "error.upgrades.conditionsRequired");
-        var conditions = new List<FormatCondition>();
+            return Fail("error.upgrades.nameTooLong", new { maxLength = UpgradeProfilesController.MaxNameLength });
+        if (request.Conditions is not { Count: > 0 }) return Fail("error.upgrades.conditionsRequired");
+        List<FormatCondition> conditions = [];
         foreach (var condition in request.Conditions) {
             if (!QualityNames.TryParseConditionType(condition.Type, out var type))
-                return this.Fail(localizer, "error.upgrades.unknownConditionType", new { type = condition.Type });
+                return Fail("error.upgrades.unknownConditionType", new { type = condition.Type });
             var value = condition.Value?.Trim() ?? "";
-            if (value.Length == 0) return this.Fail(localizer, "error.upgrades.conditionValueRequired");
+            if (value.Length == 0) return Fail("error.upgrades.conditionValueRequired");
             if (QualityScorer.IsRegexType(type) && !QualityScorer.IsValidRegex(value))
-                return this.Fail(localizer, "error.upgrades.invalidRegex", new { pattern = value });
+                return Fail("error.upgrades.invalidRegex", new { pattern = value });
             if (QualityScorer.IsNumericType(type) && !QualityScorer.TryParseNumber(value, out _))
-                return this.Fail(localizer, "error.upgrades.invalidNumber", new { value });
+                return Fail("error.upgrades.invalidNumber", new { value });
             conditions.Add(new FormatCondition(type, value, condition.Required, condition.Negate));
         }
         if (await db.QualityFormats.AnyAsync(f => f.Id != id && f.Name == name, ct))
-            return this.Conflict(localizer, "error.upgrades.formatNameTaken", new { name });
+            return ConflictMsg("error.upgrades.formatNameTaken", new { name });
         format.Name = name;
         format.Conditions = conditions;
         return null;
     }
 
-    private static int ProfileCount(List<UpgradeProfile> profiles, int formatId) =>
+    static int ProfileCount(List<UpgradeProfile> profiles, int formatId) =>
         profiles.Count(p => p.FormatScores.Any(s => s.FormatId == formatId));
 }

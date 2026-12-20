@@ -5,19 +5,20 @@ internal sealed class SuwayomiChainFactory(SuwayomiSettings settings, Func<Suway
 }
 internal sealed class FakeSuwayomiServer : HttpMessageHandler {
     public Dictionary<string, Func<JsonElement, HttpResponseMessage>> Ops { get; } = [];
-    public Func<HttpRequestMessage, HttpResponseMessage> OnGet { get; set; } = _ => new HttpResponseMessage(HttpStatusCode.NotFound);
+    public Func<HttpRequestMessage, HttpResponseMessage> OnGet { get; set; } = _ => new HttpResponseMessage(NotFound);
     public List<string> Calls { get; } = [];
     public int Count(string op) => Calls.Count(c => c == op);
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) {
         if (request.Method == HttpMethod.Get) { Calls.Add("GET " + request.RequestUri!.AbsolutePath); return OnGet(request); }
         using var doc = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(ct));
-        var op = doc.RootElement.GetProperty("operationName").GetString()!; Calls.Add(op);
+        var op = doc.RootElement.GetProperty("operationName").GetString()!;
+        Calls.Add(op);
         return Ops.TryGetValue(op, out var respond) ? respond(doc.RootElement.GetProperty("variables").Clone()) : throw new InvalidOperationException($"No answer for {op}");
     }
     public static HttpResponseMessage Data(object data) => Json(new { data });
     public const string LoginRefused = "Exception while fetching data (/login) : Incorrect username or password.";
     public static HttpResponseMessage Errors(params string[] messages) => Json(new { data = (object?)null, errors = messages.Select(m => new { message = m }).ToArray() });
-    private static HttpResponseMessage Json(object body) => new(HttpStatusCode.OK) { Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json") };
+    private static HttpResponseMessage Json(object body) => new(OK) { Content = new StringContent(JsonSerializer.Serialize(body), UTF8, "application/json") };
     public void Sources(params (string Id, string Name, string DisplayName, string Lang)[] sources) => Ops["Sources"] = _ => Data(new { sources = new { nodes = sources.Select(s => new { id = s.Id, name = s.Name, displayName = s.DisplayName, lang = s.Lang, isNsfw = false, contentWarning = "SAFE" }).ToArray() } });
     protected override void Dispose(bool disposing) {
     }

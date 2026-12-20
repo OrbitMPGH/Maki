@@ -34,7 +34,7 @@ public class ReadingTrailService(MakiDbContext db, ContinueReadingService contin
             .Where(c => CreditStore.CurrentVersions(c, ocrAvailable))
             .ToDictionary(c => c.ChapterId);
         var progress = rows.GroupBy(r => r.ChapterId).ToDictionary(g => g.Key, g => g.OrderByDescending(r => r.UpdatedAt).First());
-        var lengths = new Dictionary<int, int?>();
+        Dictionary<int, int?> lengths = [];
         async Task<int?> LengthOf(int chapterId) {
             if (!lengths.TryGetValue(chapterId, out var length)) {
                 length = await sliceLength(chapterId, ct) is > 0 and var n ? n : null;
@@ -46,9 +46,7 @@ public class ReadingTrailService(MakiDbContext db, ContinueReadingService contin
             var c = onDisk[chapterId];
             return ChapterLabel.For(c.Number, c.Volume, c.Title, c.IsOneShot);
         }
-        // The pages the reader shows when it hides credit pages, as the window `creditWindow.ts` keeps.
-        // A stored answer counts only while it was found in this file as it is now; the edge key would
-        // need the archive opened, so the file id, size and page count stand in for it.
+
         Shown ShownOf(int chapterId, int length) {
             var whole = new Shown(0, length - 1, 0, 0);
             if (!credits.TryGetValue(chapterId, out var row) || row.ChapterFileId != onDisk[chapterId].FileId ||
@@ -58,14 +56,13 @@ public class ReadingTrailService(MakiDbContext db, ContinueReadingService contin
             if (first < 0 || first > last) return whole;
             var top = row.HeadOffset is > 0 and < 1 ? row.HeadOffset : 0;
             var bottom = row.TailOffset is > 0 and < 1 ? row.TailOffset : 0;
-            // One page shown with banners at both ends that meet: keep the page whole rather than clip it away.
+
             return first == last && top + bottom >= 1 ? new Shown(first, last, 0, 0) : new Shown(first, last, top, bottom);
         }
         LastPageDto PageOf(int chapterId, int page, Shown shown) => new(
             chapterId, LabelOf(chapterId), page, false, page == shown.First, page == shown.First ? shown.Top : 0,
             page == shown.Last ? shown.Bottom : 0);
-        // Where Continue reading resumes first, then the newest finished chapter; the first one whose
-        // archive can be read anchors the strip.
+
         var candidates = progress.Values.Where(r => !r.Completed && r.PageIndex > 0 && onDisk.ContainsKey(r.ChapterId))
             .OrderByDescending(r => r.UpdatedAt)
             .Select(r => (Row: r, Finished: false))
@@ -78,21 +75,18 @@ public class ReadingTrailService(MakiDbContext db, ContinueReadingService contin
         foreach (var (row, done) in candidates) {
             if (await LengthOf(row.ChapterId) is not { } length) continue;
             (anchorId, anchorLength, finished, found) = (row.ChapterId, length, done, true);
-            anchorPage = done ? length - 1 : Math.Min(row.PageIndex, length - 1);
-            anchorOffset = done || row.PageIndex > anchorPage ? 1 : Math.Clamp(row.PageOffset, 0, 1);
+            anchorPage = done ? length - 1 : Min(row.PageIndex, length - 1);
+            anchorOffset = done || row.PageIndex > anchorPage ? 1 : Clamp(row.PageOffset, 0, 1);
             break;
         }
         if (!found) return null;
-        var take = Math.Clamp(count, 1, MaxPages);
+        var take = Clamp(count, 1, MaxPages);
         var pages = new List<LastPageDto>(take);
         var anchorShown = ShownOf(anchorId, anchorLength);
-        // Stopped on a credit page: the strip ends on the nearest page shown before it, here or in an
-        // earlier chapter.
-        for (var p = Math.Min(anchorPage, anchorShown.Last); p >= anchorShown.First && pages.Count < take; p--)
+
+        for (var p = Min(anchorPage, anchorShown.Last); p >= anchorShown.First && pages.Count < take; p--)
             pages.Add(PageOf(anchorId, p, anchorShown));
-        // Earlier chapters in reading order, one step per chapter number so other languages' copies
-        // count as one chapter. A step takes its newest finished copy that can be read and stops the
-        // walk when no copy qualifies.
+
         var ordered = ChapterOrder.Sort(chapters, c => c.Number, c => c.Volume, c => c.Id);
         var anchorIndex = ordered.FindIndex(c => c.Id == anchorId);
         var walked = new HashSet<(decimal, int?)>();
@@ -124,8 +118,8 @@ public class ReadingTrailService(MakiDbContext db, ContinueReadingService contin
             await ReadsAsStripAsync(anchorId, layout, ct));
     }
 
-    private readonly record struct Shown(int First, int Last, double Top, double Bottom);
-    private async Task<bool> ReadsAsStripAsync(int chapterId, ReaderPrefsSpec layout, CancellationToken ct) {
+    readonly record struct Shown(int First, int Last, double Top, double Bottom);
+    async Task<bool> ReadsAsStripAsync(int chapterId, ReaderPrefsSpec layout, CancellationToken ct) {
         if (layout.Mode == ReaderPrefsSpec.ModeVertical) return true;
         if (layout.AutoWebtoon != true) return false;
         var size = await db.Chapters.AsNoTracking().Where(c => c.Id == chapterId)
@@ -147,7 +141,7 @@ public class ReadingTrailService(MakiDbContext db, ContinueReadingService contin
             .Select(c => new { c.Id, c.Number, c.Volume, c.Title, c.IsOneShot, OnDisk = c.ChapterFileId != null })
             .ToListAsync(ct);
         var ordered = ChapterOrder.Sort(chapters, c => c.Number, c => c.Volume, c => c.Id);
-        // One cell per read chapter number, drawn from a copy on disk when there is one so the cell opens.
+
         var readCopy = ordered.Where(c => completed.Contains(c.Id) && ContinueReadingService.SlotOf(c.Number, c.Volume) is not null)
             .GroupBy(c => ContinueReadingService.SlotOf(c.Number, c.Volume)!.Value)
             .ToDictionary(g => g.Key, g => (g.FirstOrDefault(c => c.OnDisk) ?? g.First()).Id);

@@ -1,10 +1,10 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { stopConnection } from './signalr'
-import { api, apiDelete, apiPost, apiPut, ApiError, beginSession, currentSession, invalidateInitialize } from './client'
-import { useApiMutation, useApiQuery } from './queryHelpers'
-import { noteSignedInUser, noteSignedOut } from '../lib/pageState'
+import { api, apiPost, apiPut, ApiError, beginSession, currentSession, invalidateInitialize } from './client'
+import { useApiMutation, useApiQuery, delHook, mHook, postHook, putHook, qEn, qHook } from './queryHelpers'
+import { noteSignedInUser, noteSignedOut } from '@/lib/pageState'
 import { useSaveSettingsRecord } from './settingsRecord'
-import { postToWorker } from '../lib/pwa/serviceWorker'
+import { postToWorker } from '@/lib/pwa/serviceWorker'
 import { dropPushSubscription, repostPushSubscription } from './push'
 
 type SetupDoneHandler = () => void
@@ -104,26 +104,19 @@ export function useLogout() {
     },
   })
 }
-export const useChangePassword = () =>
-  useApiMutation((body: { currentPassword: string; newPassword: string }) => apiPost('/account/password', body), { onSuccess: () => void repostPushSubscription() })
-export const useTwoFactorStatus = () =>
-  useApiQuery< {
+export const useChangePassword = postHook<void, { currentPassword: string; newPassword: string }>('/account/password', { onSuccess: () => void repostPushSubscription() })
+export const useTwoFactorStatus = qHook< {
     enabled: boolean; hasAuthenticator: boolean; recoveryCodesLeft: number; available: boolean; hasPassword: boolean; ssoDelegated: boolean;
   }>(TWO_FA_KEY, '/account/2fa')
-export const useStartTwoFactorSetup = () =>
-  useApiMutation(() => apiPost<{ sharedKey: string; authenticatorUri: string }>('/account/2fa/setup'), { onSuccess: () => void repostPushSubscription() })
-export const useEnableTwoFactor = () =>
-  useApiMutation(
-    (body: { code: string; password: string }) => apiPost<{ recoveryCodes: string[] }>('/account/2fa/enable', body),
+export const useStartTwoFactorSetup = postHook<{ sharedKey: string; authenticatorUri: string }>('/account/2fa/setup', { onSuccess: () => void repostPushSubscription() })
+export const useEnableTwoFactor = postHook<{ recoveryCodes: string[] }, { code: string; password: string }>('/account/2fa/enable',
     { invalidate: [TWO_FA_KEY, ME_QUERY_KEY], onSuccess: () => void repostPushSubscription() },
   )
-export const useRegenerateRecoveryCodes = () =>
-  useApiMutation((body: { code: string; password: string }) => apiPost<{ recoveryCodes: string[] }>('/account/2fa/recovery-codes', body), { invalidate: [TWO_FA_KEY] })
-export const useDisableTwoFactor = () =>
-  useApiMutation((password: string) => apiPost('/account/2fa/disable', { password }), { invalidate: [TWO_FA_KEY, ME_QUERY_KEY], onSuccess: () => void repostPushSubscription() })
-export const useApiKeys = () => useApiQuery<ApiKey[]>(API_KEYS_KEY, '/account/apikeys')
+export const useRegenerateRecoveryCodes = postHook<{ recoveryCodes: string[] }, { code: string; password: string }>('/account/2fa/recovery-codes', { invalidate: [TWO_FA_KEY] })
+export const useDisableTwoFactor = mHook((password: string) => apiPost('/account/2fa/disable', { password }), { invalidate: [TWO_FA_KEY, ME_QUERY_KEY], onSuccess: () => void repostPushSubscription() })
+export const useApiKeys = qHook<ApiKey[]>(API_KEYS_KEY, '/account/apikeys')
 export interface MintProof { proof: 'Password' | 'RecentSignIn'; recentSignInSecondsLeft: number; canSignInAgain: boolean }
-export const useMintProof = (enabled = true) => useApiQuery<MintProof>(MINT_PROOF_QUERY_KEY, '/account/mint-proof', { enabled })
+export const useMintProof = qEn<MintProof>(MINT_PROOF_QUERY_KEY, '/account/mint-proof', {  })
 
 export function refreshMintProofOn(qc: QueryClient, error: unknown) {
   if (error instanceof ApiError && error.code === 'error.account.recentSignInRequired') { void qc.invalidateQueries({ queryKey: MINT_PROOF_QUERY_KEY }) }
@@ -136,37 +129,32 @@ export function useCreateApiKey() {
     { invalidate: [API_KEYS_KEY], onError: (error) => refreshMintProofOn(qc, error) },
   )
 }
-export const useRevokeApiKey = () => useApiMutation((id: number) => apiDelete(`/account/apikeys/${id}`), { invalidate: [API_KEYS_KEY] })
-export const useConfirmOidcLink = () => useApiMutation((password: string) => apiPost('/auth/oidc/link', { password }))
-export const useUnlinkOidc = () => useApiMutation(() => apiDelete('/account/oidc'), { invalidate: [ME_QUERY_KEY], onSuccess: () => void repostPushSubscription() })
-export const useRevokeSessions = () => useApiMutation(() => apiPost('/account/sessions/revoke-all'), { onSuccess: () => void repostPushSubscription() })
+export const useRevokeApiKey = delHook<void, number>((id) => `/account/apikeys/${id}`, { invalidate: [API_KEYS_KEY] })
+export const useConfirmOidcLink = mHook((password: string) => apiPost('/auth/oidc/link', { password }))
+export const useUnlinkOidc = delHook('/account/oidc', { invalidate: [ME_QUERY_KEY], onSuccess: () => void repostPushSubscription() })
+export const useRevokeSessions = postHook('/account/sessions/revoke-all', { onSuccess: () => void repostPushSubscription() })
 export const useKavitaUser = () => useApiQuery<{ userId: number | null }>(['settings', 'kavita', 'user'], '/settings/kavita')
-export const useSetKavitaUser = () =>
-  useApiMutation((userId: number | null) => apiPut<{ userId: number | null }>('/settings/kavita/user', { userId }), {
+export const useSetKavitaUser = mHook((userId: number | null) => apiPut<{ userId: number | null }>('/settings/kavita/user', { userId }), {
     invalidate: [['settings', 'kavita', 'user'], ['settings', 'reader']],
   })
-export const useUsers = (enabled = true) => useApiQuery<UserSummary[]>(['users'], '/users', { enabled })
+export const useUsers = qEn<UserSummary[]>('users', '/users', {  })
 export interface SaveUserBody {
   username?: string; password?: string; displayName?: string; permissions?: number
   maxContentRating?: string; allRootFolders?: boolean; rootFolderIds?: number[]; disabled?: boolean
 }
 export interface UserMode { singleUser: boolean; available: boolean }
-export const useUserMode = () => useApiQuery<UserMode>(USER_MODE_KEY, '/settings/usermode')
-export const useSetUserMode = () =>
-  useApiMutation((singleUser: boolean) => apiPut<UserMode>('/settings/usermode', { singleUser }), { setQuery: USER_MODE_KEY, invalidate: [ME_QUERY_KEY] })
-export const useLoginNames = () => useApiQuery<{ visible: boolean }>(LOGIN_NAMES_KEY, '/settings/loginnames')
-export const useSetLoginNames = () =>
-  useApiMutation((visible: boolean) => apiPut<{ visible: boolean }>('/settings/loginnames', { visible }), { setQuery: LOGIN_NAMES_KEY, invalidate: [ME_QUERY_KEY, ['notes']] })
-export const useCreateUser = () => useApiMutation((body: SaveUserBody) => apiPost<UserSummary>('/users', body), { invalidate: ACCOUNT_COUNT_KEYS })
-export const useUpdateUser = () =>
-  useApiMutation(({ id, ...body }: SaveUserBody & { id: number }) => apiPut<UserSummary>(`/users/${id}`, body), {
+export const useUserMode = qHook<UserMode>(USER_MODE_KEY, '/settings/usermode')
+export const useSetUserMode = mHook((singleUser: boolean) => apiPut<UserMode>('/settings/usermode', { singleUser }), { setQuery: USER_MODE_KEY, invalidate: [ME_QUERY_KEY] })
+export const useLoginNames = qHook<{ visible: boolean }>(LOGIN_NAMES_KEY, '/settings/loginnames')
+export const useSetLoginNames = mHook((visible: boolean) => apiPut<{ visible: boolean }>('/settings/loginnames', { visible }), { setQuery: LOGIN_NAMES_KEY, invalidate: [ME_QUERY_KEY, 'notes'] })
+export const useCreateUser = postHook<UserSummary, SaveUserBody>('/users', { invalidate: ACCOUNT_COUNT_KEYS })
+export const useUpdateUser = mHook(({ id, ...body }: SaveUserBody & { id: number }) => apiPut<UserSummary>(`/users/${id}`, body), {
     invalidate: ACCOUNT_COUNT_KEYS, onSuccess: (_, { id }, qc) => { if (qc.getQueryData<Me | null>(ME_QUERY_KEY)?.id === id) void repostPushSubscription() },
   })
-export const useDeleteUser = () => useApiMutation((id: number) => apiDelete(`/users/${id}`), { invalidate: ACCOUNT_COUNT_KEYS })
-export const useResetUserTwoFactor = () => useApiMutation((id: number) => apiPost(`/users/${id}/2fa/reset`), { invalidate: [['users']] })
-export const useUnlinkUserOidc = () =>
-  useApiMutation((id: number) => apiDelete(`/users/${id}/oidc`), {
-    invalidate: [['users']],
+export const useDeleteUser = delHook<void, number>((id) => `/users/${id}`, { invalidate: ACCOUNT_COUNT_KEYS })
+export const useResetUserTwoFactor = postHook<void, number>((id) => `/users/${id}/2fa/reset`, { invalidate: 'users' })
+export const useUnlinkUserOidc = delHook<void, number>((id) => `/users/${id}/oidc`, {
+    invalidate: 'users',
     onSuccess: (_, id, qc) => {
       if (qc.getQueryData<Me | null>(ME_QUERY_KEY)?.id === id) { void repostPushSubscription(); void qc.invalidateQueries({ queryKey: ME_QUERY_KEY }) }
     },
@@ -185,4 +173,4 @@ export interface OidcSettings {
   autoProvision: boolean; usernameClaim: string; adminClaim: string; permissionClaim: string; redirectPath: string; breakGlassActive: boolean;
 }
 export const useOidcSettings = () => useApiQuery<OidcSettings>(['settings', 'oidc'], '/settings/oidc')
-export const useSaveOidcSettings = () => useApiMutation((body: OidcSettings) => apiPut<OidcSettings>('/settings/oidc', body), { invalidate: [['settings', 'oidc']] })
+export const useSaveOidcSettings = putHook<OidcSettings, OidcSettings>('/settings/oidc', { invalidate: [['settings', 'oidc']] })

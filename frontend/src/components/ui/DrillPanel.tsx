@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type ComponentType, type KeyboardEvent, type ReactNode, type Ref } from 'react'
 import { UnstyledButton, VisuallyHidden } from '@mantine/core'
 import { useLingui } from '@lingui/react/macro'
-import { IconArrowLeft, IconCheck, IconChevronRight } from '../../lib/icons'
+import { IconArrowLeft, IconCheck, IconChevronRight } from '@/lib/icons'
 
 type IconComponent = ComponentType<{ size?: number; className?: string; 'aria-hidden'?: boolean }>
 
@@ -14,7 +14,7 @@ export function DrillRow({ icon: Icon, label, value, active, chevron = true, dis
       <Icon size={16} className="drill-row-icon" aria-hidden />
       <span className="drill-row-label">{label}</span>
       {value != null && (<span className="drill-row-value" data-active={active || undefined}> {value} </span>)}
-      {chevron && <IconChevronRight size={16} className="drill-row-chevron" aria-hidden />}
+      {chevron && <IconChevronRight className="drill-row-chevron" aria-hidden />}
     </UnstyledButton>
   )
 }
@@ -23,7 +23,7 @@ export function DrillBack({ title, onBack, ref, className = 'drill-panel-back' }
   const { t } = useLingui()
   return (
     <UnstyledButton ref={ref} className={`drill-back ${className}`} onClick={onBack}>
-      <span className="drill-back-icon" aria-hidden> <IconArrowLeft size={16} /> </span>
+      <span className="drill-back-icon" aria-hidden> <IconArrowLeft /> </span>
       <VisuallyHidden>{t`Back`}</VisuallyHidden>
       <span>{title}</span>
     </UnstyledButton>
@@ -56,7 +56,7 @@ export function DrillChoices({ label, heading, value, options, onPick }:  { labe
             key={o.value} role="radio" aria-checked={checked} data-checked={checked || undefined} data-value={o.value}
             tabIndex={o.value === tabStop ? 0 : -1} disabled={o.disabled} className="drill-choice" onClick={() => onPick(o.value)}
           >
-            <span className="drill-choice-check" aria-hidden> {checked && <IconCheck size={16} />} </span>
+            <span className="drill-choice-check" aria-hidden> {checked && <IconCheck />} </span>
             <span className="drill-choice-text"><span className="drill-choice-label">{o.label}</span>{o.hint && <span className="drill-choice-hint">{o.hint}</span>}</span>
           </UnstyledButton>
         )

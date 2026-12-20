@@ -1,6 +1,5 @@
 namespace Maki.Api.Localization;
 
-// Localized API error helpers returning { code, error } (matching client errorMessage()).
 public static class ApiResults {
     public static IActionResult Fail(this ControllerBase controller, ILocalizer localizer, string key, object? args = null) =>
         controller.BadRequest(Body(localizer, key, args));
@@ -25,6 +24,6 @@ public static class ApiResults {
         controller.StatusCode(StatusCodes.Status502BadGateway, Body(localizer, key, args));
     public static IActionResult BinRefused(this ControllerBase controller, ILocalizer localizer, string key) =>
         controller.BadRequest(new { code = key, error = localizer.Get(key, null), permanentDeleteAvailable = true });
-    private static object Body(ILocalizer localizer, string key, object? args) =>
+    static object Body(ILocalizer localizer, string key, object? args) =>
         new { code = key, error = localizer.Get(key, args) };
 }

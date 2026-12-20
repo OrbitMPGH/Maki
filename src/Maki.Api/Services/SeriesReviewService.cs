@@ -5,14 +5,14 @@ public record SeriesReviews(IReadOnlyList<MangaReview> Reviews, IReadOnlyList<Ma
 }
 
 public class SeriesReviewService(MalReviewClient mal, AniListReviewClient aniList, KitsuReactionClient kitsu) {
-    private static readonly Task<IReadOnlyList<MangaReview>?> None = Task.FromResult<IReadOnlyList<MangaReview>?>([]);
+    static readonly Task<IReadOnlyList<MangaReview>?> None = Task.FromResult<IReadOnlyList<MangaReview>?>([]);
     internal int DropExpired() => mal.DropExpired() + aniList.DropExpired() + kitsu.DropExpired();
     public async Task<SeriesReviews> GetAsync(int? malId, int? aniListId, int? kitsuId, CancellationToken ct = default) {
         var malTask = malId is int m ? mal.GetReviewsAsync(m, ct) : None;
         var aniListTask = aniListId is not null || malId is not null ? aniList.GetReviewsAsync(aniListId, malId, ct) : None;
         var kitsuTask = kitsuId is int k ? kitsu.GetReactionsAsync(k, ct) : None;
         await Task.WhenAll(malTask, aniListTask, kitsuTask);
-        var unavailable = new List<string>();
+        List<string> unavailable = [];
         if (malTask.Result is null) unavailable.Add(ReviewSource.MyAnimeList);
         if (aniListTask.Result is null) unavailable.Add(ReviewSource.AniList);
         if (kitsuTask.Result is null) unavailable.Add(ReviewSource.Kitsu);
@@ -21,7 +21,7 @@ public class SeriesReviewService(MalReviewClient mal, AniListReviewClient aniLis
 
     internal static List<MangaReview> Interleave(IReadOnlyList<MangaReview> first, IReadOnlyList<MangaReview> second) {
         var merged = new List<MangaReview>(first.Count + second.Count);
-        for (var i = 0; i < Math.Max(first.Count, second.Count); i++) {
+        for (var i = 0; i < Max(first.Count, second.Count); i++) {
             if (i < first.Count) merged.Add(first[i]);
             if (i < second.Count) merged.Add(second[i]);
         }

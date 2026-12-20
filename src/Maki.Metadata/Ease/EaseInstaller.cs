@@ -17,16 +17,16 @@ public class EaseInstaller(
     public const int SupportedFormatVersion = 1;
     public const string ReleaseTag = "ease-table-latest";
     internal const long MinWeights = 100_000;
-    private readonly SemaphoreSlim _installGate = new(1, 1);
+    readonly SemaphoreSlim _installGate = new(1, 1);
     public string DefaultManifestUrl => ArtifactInstallerCore.ManifestUrlFor(ReleaseTag);
     public async Task<bool> IsEnabledAsync(CancellationToken ct = default) =>
-        !string.Equals(await settings.GetAsync(SettingKeys.RecommendationsEase, ct), "false", StringComparison.OrdinalIgnoreCase);
+        !string.Equals(await settings.GetAsync(RecommendationsEase, ct), "false", OrdinalIgnoreCase);
     public Task<EaseResult> InstallAsync(bool force = false, CancellationToken ct = default) =>
         ArtifactInstallerCore.InstallStandardAsync(
             IsEnabledAsync, httpClientFactory.CreateClient(HttpClientName), _installGate, settings, logger,
             new ArtifactInstallerCore.StandardInstallSpec<EaseManifest, EaseResult>(
-                "Also-finished table", "the also-finished table", SettingKeys.RecommendationsEaseUrl, DefaultManifestUrl,
-                SettingKeys.RecommendationsEaseGeneratedAt, options.DatabasePath,
+                "Also-finished table", "the also-finished table", RecommendationsEaseUrl, DefaultManifestUrl,
+                RecommendationsEaseGeneratedAt, options.DatabasePath,
                 options.StagingDirectory ?? Path.GetDirectoryName(Path.GetFullPath(options.DatabasePath))!, "ease-table.db.partial",
                 SupportedSchemaVersion, SupportedFormatVersion, MinWeights, m => m.WeightCount,
                 m => ArtifactInstallerCore.IsFoldLimited(m.TrainingFold) || ArtifactChecks.IsManifestReserveLimited(m.ReserveSpec),
@@ -43,7 +43,7 @@ public class EaseInstaller(
         ArtifactChecks.RefuseReservedBuild(conn, "EASE table");
         ArtifactInstallerCore.RequireTable(conn, "weight");
         var trained = ArtifactInstallerCore.ReadMetaScalar(conn, "trainingFold", missingTableError: "downloaded file has no meta table");
-        if (string.IsNullOrWhiteSpace(trained)) throw new InvalidOperationException("downloaded table does not say which readers it was trained on");
+        if (Blank(trained)) throw new InvalidOperationException("downloaded table does not say which readers it was trained on");
         if (ArtifactInstallerCore.IsFoldLimited(trained)) throw new InvalidOperationException($"downloaded table is a fold-limited evaluation build (trained on folds '{trained}')");
         using var stats = conn.CreateCommand();
         stats.CommandText = "SELECT COUNT(*), COALESCE(SUM(CASE WHEN seed_id = item_id THEN 1 ELSE 0 END), 0), COALESCE(SUM(CASE WHEN weight IS NULL OR weight = 0 OR ABS(weight) > 3.4028234663852886e38 THEN 1 ELSE 0 END), 0) FROM weight";

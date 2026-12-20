@@ -14,12 +14,12 @@ public sealed record ScheduledJob(
 
 public enum ManualRunResult { Started, NotFound, AlreadyRunning }
 public sealed class ProcessCpuSampler(TimeProvider? time = null) {
-    private static readonly TimeSpan MinWindow = TimeSpan.FromSeconds(1);
-    private static readonly TimeSpan MaxWindow = TimeSpan.FromMinutes(1);
-    private static readonly TimeSpan ColdWindow = TimeSpan.FromMilliseconds(500);
-    private readonly Lock _gate = new();
-    private (long Ticks, TimeSpan Cpu)? _last;
-    private double _percent;
+    static readonly TimeSpan MinWindow = Secs(1);
+    static readonly TimeSpan MaxWindow = Mins(1);
+    static readonly TimeSpan ColdWindow = Ms(500);
+    readonly Lock _gate = new();
+    (long Ticks, TimeSpan Cpu)? _last;
+    double _percent;
     public async Task<double> ReadAsync(CancellationToken ct) {
         var clock = time ?? TimeProvider.System;
         lock (_gate)
@@ -30,7 +30,7 @@ public sealed class ProcessCpuSampler(TimeProvider? time = null) {
         if (clock.GetElapsedTime(startTicks) < MinWindow) await Task.Delay(ColdWindow, ct);
         var (endTicks, endCpu) = Sample(clock);
         var wall = clock.GetElapsedTime(startTicks, endTicks);
-        var percent = wall <= TimeSpan.Zero ? 0 : Math.Clamp((endCpu - startCpu) / wall / Environment.ProcessorCount * 100, 0, 100);
+        var percent = wall <= TimeSpan.Zero ? 0 : Clamp((endCpu - startCpu) / wall / Environment.ProcessorCount * 100, 0, 100);
         lock (_gate) {
             _last = (endTicks, endCpu);
             _percent = percent;
@@ -38,7 +38,7 @@ public sealed class ProcessCpuSampler(TimeProvider? time = null) {
         return percent;
     }
 
-    private static (long Ticks, TimeSpan Cpu) Sample(TimeProvider clock) {
+    static (long Ticks, TimeSpan Cpu) Sample(TimeProvider clock) {
         using var process = Process.GetCurrentProcess();
         return (clock.GetTimestamp(), process.TotalProcessorTime);
     }
@@ -48,26 +48,26 @@ public sealed class HealthRunningWork(
     ISchedulerFactory schedulers, UpscaleQueue upscale, PageConversionWorker conversion, SeriesBulkOperations bulk,
     ImageCacheRebuildStatus imageCache, SourceMatchQueue matches, DownloadPauseService pauses, ProcessCpuSampler cpu,
     MakiDbContext db, ILocalizer localizer, CreditScanWorker creditScan, Watermarks.WatermarkScanWorker watermarkScan) {
-    private static readonly QueueStatus[] InFlight =
+    static readonly QueueStatus[] InFlight =
     [
         QueueStatus.FetchingPages, QueueStatus.Downloading, QueueStatus.Validating, QueueStatus.Packaging, QueueStatus.Importing,
         QueueStatus.Resolving];
-    private static readonly HashSet<Type> Unstoppable =
+    static readonly HashSet<Type> Unstoppable =
     [
         typeof(ArtifactIdleUnloadJob), typeof(BrowserIdleShutdownJob), typeof(EmbedderIdleUnloadJob),
         typeof(UpscalerIdleUnloadJob)];
-    private static readonly Dictionary<Type, Func<JobDataMap>> ManualData = new() {
+    static readonly Dictionary<Type, Func<JobDataMap>> ManualData = new() {
         [typeof(ScrobbleJob)] = () => new JobDataMap { { ScrobbleJob.ForceKey, true } },
         [typeof(EmbeddingIndexJob)] = () => new JobDataMap { { EmbeddingIndexJob.ManualTriggerKey, true } },
     };
-    private static readonly HashSet<Type> Heavy = [typeof(EmbeddingIndexJob)];
+    static readonly HashSet<Type> Heavy = [typeof(EmbeddingIndexJob)];
     public async Task<IReadOnlyList<ScheduledJob>> ScheduledAsync(CancellationToken ct) {
         var scheduler = await schedulers.GetScheduler(ct);
         var running = (await scheduler.GetCurrentlyExecutingJobs(ct)).Select(c => c.JobDetail.Key).ToHashSet();
         var rows = await db.HealthChecks.AsNoTracking().Where(c => c.Category == "job")
             .Select(c => new { c.Id, c.Status, c.CheckedAt })
             .ToDictionaryAsync(c => c.Id, ct);
-        var jobs = new List<ScheduledJob>();
+        List<ScheduledJob> jobs = [];
         foreach (var key in await scheduler.GetJobKeys(Quartz.Impl.Matchers.GroupMatcher<JobKey>.AnyGroup(), ct)) {
             var detail = await scheduler.GetJobDetail(key, ct);
             if (detail is null) continue;
@@ -100,11 +100,11 @@ public sealed class HealthRunningWork(
         return ManualRunResult.Started;
     }
 
-    private static readonly TimeSpan CountsFor = TimeSpan.FromSeconds(20);
-    private static readonly Lock CountsGate = new();
-    private static (DateTime At, bool Pass, int Waiting)? _conversionCounts;
+    static readonly TimeSpan CountsFor = Secs(20);
+    static readonly Lock CountsGate = new();
+    static (DateTime At, bool Pass, int Waiting)? _conversionCounts;
     public async Task<RunningWork> ReadAsync(CancellationToken ct) {
-        var items = new List<RunningItem>();
+        List<RunningItem> items = [];
         await AddJobsAsync(items, ct);
         AddEnhance(items);
         await AddConversionAsync(items, ct);
@@ -116,10 +116,10 @@ public sealed class HealthRunningWork(
         long memory;
         using (var process = Process.GetCurrentProcess()) memory = process.WorkingSet64;
         var percent = await cpu.ReadAsync(ct);
-        return new RunningWork(new RunningProcess(Math.Round(percent, 1), memory, Environment.ProcessorCount), items);
+        return new RunningWork(new RunningProcess(Round(percent, 1), memory, Environment.ProcessorCount), items);
     }
 
-    private async Task AddJobsAsync(List<RunningItem> items, CancellationToken ct) {
+    async Task AddJobsAsync(List<RunningItem> items, CancellationToken ct) {
         var scheduler = await schedulers.GetScheduler(ct);
         var running = await scheduler.GetCurrentlyExecutingJobs(ct);
         foreach (var context in running.OrderBy(c => c.FireTimeUtc)) {
@@ -134,7 +134,7 @@ public sealed class HealthRunningWork(
         }
     }
 
-    private void AddEnhance(List<RunningItem> items) {
+    void AddEnhance(List<RunningItem> items) {
         var snapshot = upscale.Snapshot();
         var forReaders = snapshot.Working - snapshot.BackgroundWorking;
         if (forReaders > 0 || snapshot.Pending > 0)
@@ -143,7 +143,7 @@ public sealed class HealthRunningWork(
             items.Add(new RunningItem("prepareAhead", Active: snapshot.BackgroundWorking, Waiting: snapshot.Background));
     }
 
-    private async Task AddCreditScanAsync(List<RunningItem> items, CancellationToken ct) {
+    async Task AddCreditScanAsync(List<RunningItem> items, CancellationToken ct) {
         var scan = creditScan.Current;
         if (!scan.Enabled) return;
         var waiting = await creditScan.WaitingAsync(ct);
@@ -154,7 +154,7 @@ public sealed class HealthRunningWork(
             Detail: scan.Paused ? null : scan.Working, Control: scan.Paused ? "resume" : "pause"));
     }
 
-    private async Task AddWatermarkScanAsync(List<RunningItem> items, CancellationToken ct) {
+    async Task AddWatermarkScanAsync(List<RunningItem> items, CancellationToken ct) {
         var scan = watermarkScan.Current;
         if (!watermarkScan.Enabled || scan.Series is null || scan.Idle) return;
         var (searched, total) = await watermarkScan.ProgressAsync(ct);
@@ -162,8 +162,8 @@ public sealed class HealthRunningWork(
         items.Add(new RunningItem("watermarkScan", Done: searched, Total: total, Detail: scan.Series, Phase: phase));
     }
 
-    private async Task AddConversionAsync(List<RunningItem> items, CancellationToken ct) {
-        // A running pass shows between files too (the pause, the build gate), or the row would blink.
+    async Task AddConversionAsync(List<RunningItem> items, CancellationToken ct) {
+
         var working = conversion.Working;
         var passRunning = await conversion.StateAsync(ct) == PageConversionPassState.Running;
         if (working is null && !passRunning) return;
@@ -175,8 +175,8 @@ public sealed class HealthRunningWork(
             Waiting: await ConversionWaitingAsync(passRunning, ct), Detail: working?.Path, Control: passRunning ? "pause" : null));
     }
 
-    private async Task<int> ConversionWaitingAsync(bool pass, CancellationToken ct) {
-        var now = DateTime.UtcNow;
+    async Task<int> ConversionWaitingAsync(bool pass, CancellationToken ct) {
+        var now = UtcNow;
         lock (CountsGate)
             if (_conversionCounts is { } cached && cached.Pass == pass && now - cached.At < CountsFor) return cached.Waiting;
         var waiting = await PageConversionWorker.QueuedQuery(db).CountAsync(ct);
@@ -185,7 +185,7 @@ public sealed class HealthRunningWork(
         return waiting;
     }
 
-    private async Task AddDownloadsAsync(List<RunningItem> items, CancellationToken ct) {
+    async Task AddDownloadsAsync(List<RunningItem> items, CancellationToken ct) {
         var counts = await db.DownloadQueue.IgnoreQueryFilters()
             .Where(q => q.Protocol == AcquisitionProtocol.Scraper && (InFlight.Contains(q.Status) || q.Status == QueueStatus.Queued))
             .GroupBy(q => q.Status == QueueStatus.Queued)
@@ -194,14 +194,13 @@ public sealed class HealthRunningWork(
         var active = counts.FirstOrDefault(c => !c.Queued)?.Count ?? 0;
         var queued = counts.FirstOrDefault(c => c.Queued)?.Count ?? 0;
         if (active == 0 && queued == 0) return;
-        // A paused queue with work waiting keeps its row, so Resume stays on the page after the
-        // downloads in flight have finished.
+
         var paused = (await pauses.ActiveAsync(ct)).All is not null;
         if (active > 0 || paused)
             items.Add(new RunningItem("downloads", Active: active, Waiting: queued, Control: paused ? "resume" : "pause"));
     }
 
-    private void AddBulk(List<RunningItem> items) {
+    void AddBulk(List<RunningItem> items) {
         foreach (var operation in bulk.Active()) {
             var status = operation.Snapshot(maxFailures: 0);
             if (status.State != "running") continue;

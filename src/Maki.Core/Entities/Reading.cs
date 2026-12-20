@@ -25,13 +25,13 @@ public class ChapterProgress : IUserOwned {
 public class ReadingProfile : IUserOwned {
     public int Id { get; set; }
     public int UserId { get; set; }
-    public string Name { get; set; } = string.Empty;
-    public string PrefsJson { get; set; } = string.Empty;
-    public string SeriesTypes { get; set; } = string.Empty;
+    public string Name { get; set; } = "";
+    public string PrefsJson { get; set; } = "";
+    public string SeriesTypes { get; set; } = "";
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
     public IReadOnlyList<string> Types() =>
-        SeriesTypes.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        SeriesTypes.Split(',', RemoveEmptyEntries | TrimEntries);
 }
 
 public class ReaderBookmark : IUserOwned {

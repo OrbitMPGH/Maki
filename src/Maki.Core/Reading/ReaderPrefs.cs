@@ -17,7 +17,7 @@ public record ReaderPrefsSpec(
     bool KeepAwake = true,
     string SplitWide = ReaderPrefsSpec.SplitOff,
     bool CropBorders = false,
-    bool? AutoWebtoon = null, // null = unset on this layer (on for global, off for profile/series via WithAutoWebtoon)
+    bool? AutoWebtoon = null,
     string Enhance = ReaderPrefsSpec.EnhanceOff,
     string EnhanceMethod = ReaderPrefsSpec.EnhanceMethodDefault,
     string EnhanceFallback = ReaderPrefsSpec.EnhanceFallbackDefault,
@@ -54,32 +54,32 @@ public record ReaderPrefsSpec(
     public const string FitScreen = "screen";
     public const string FitOriginal = "original";
     public static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, PropertyNameCaseInsensitive = true, };
-    private static readonly string[] Modes = [ModePaged, ModeDouble, ModeVertical];
-    private static readonly string[] Directions = [DirectionLtr, DirectionRtl];
-    private static readonly string[] Fits = [FitWidth, FitHeight, FitScreen, FitOriginal];
-    private static readonly string[] Filters = [FilterNone, "grayscale", "sepia", "invert"];
-    private static readonly string[] SplitModes = [SplitOff, "split", "rotate"];
-    private static readonly string[] EnhanceModes = [EnhanceOff, "auto", "always"];
-    private static readonly string[] EnhanceMethods =
+    static readonly string[] Modes = [ModePaged, ModeDouble, ModeVertical];
+    static readonly string[] Directions = [DirectionLtr, DirectionRtl];
+    static readonly string[] Fits = [FitWidth, FitHeight, FitScreen, FitOriginal];
+    static readonly string[] Filters = [FilterNone, "grayscale", "sepia", "invert"];
+    static readonly string[] SplitModes = [SplitOff, "split", "rotate"];
+    static readonly string[] EnhanceModes = [EnhanceOff, "auto", "always"];
+    static readonly string[] EnhanceMethods =
         ["a4k-s", EnhanceFallbackDefault, "a4k-a", "server:span-s", "server:realesrgan-av3", EnhanceMethodDefault];
-    private static readonly string[] EnhanceFallbacks = ["a4k-s", EnhanceFallbackDefault, "a4k-a", EnhanceOff];
-    private static readonly string[] EnhanceProgressStyles = [EnhanceProgressDefault, "detailed", "off"];
-    private static readonly string[] TapLayouts = [TapLayoutDefault, "l-shape", "kindle", "edges"];
-    private static readonly string[] Tiers = [.. Enum.GetValues<QualityTier>().Select(QualitySnapshot.TierName)];
+    static readonly string[] EnhanceFallbacks = ["a4k-s", EnhanceFallbackDefault, "a4k-a", EnhanceOff];
+    static readonly string[] EnhanceProgressStyles = [EnhanceProgressDefault, "detailed", "off"];
+    static readonly string[] TapLayouts = [TapLayoutDefault, "l-shape", "kindle", "edges"];
+    static readonly string[] Tiers = [.. Enum.GetValues<QualityTier>().Select(QualitySnapshot.TierName)];
     public static readonly IReadOnlyList<string> DefaultEnhanceSkipTiers = ["volume"];
-    private static string Pick(string value, string[] allowed, string fallback) => allowed.Contains(value) ? value : fallback;
+    static string Pick(string value, string[] allowed, string fallback) => allowed.Contains(value) ? value : fallback;
     public ReaderPrefsSpec Sanitized() => this with {
         Mode = Pick(Mode, Modes, ModePaged), Direction = Pick(Direction, Directions, DirectionRtl),
-        Fit = Pick(Fit, Fits, FitHeight), PageGap = Math.Clamp(PageGap, 0, 64), Preload = Math.Clamp(Preload, 0, 10),
-        Scale = Math.Clamp(Scale, 25, 400), Dim = Math.Clamp(Dim, 0, 80), Filter = Pick(Filter, Filters, FilterNone),
+        Fit = Pick(Fit, Fits, FitHeight), PageGap = Clamp(PageGap, 0, 64), Preload = Clamp(Preload, 0, 10),
+        Scale = Clamp(Scale, 25, 400), Dim = Clamp(Dim, 0, 80), Filter = Pick(Filter, Filters, FilterNone),
         SplitWide = Pick(SplitWide, SplitModes, SplitOff), Enhance = Pick(Enhance, EnhanceModes, EnhanceOff),
         EnhanceMethod = Pick(EnhanceMethod, EnhanceMethods, EnhanceMethodDefault),
         EnhanceFallback = Pick(EnhanceFallback, EnhanceFallbacks, EnhanceFallbackDefault),
         EnhanceSkipTiers = EnhanceSkipTiers is null ? DefaultEnhanceSkipTiers : [.. Tiers.Where(EnhanceSkipTiers.Contains)],
         EnhanceProgress = Pick(EnhanceProgress, EnhanceProgressStyles, EnhanceProgressDefault),
-        TapLayout = Pick(TapLayout, TapLayouts, TapLayoutDefault), TapWidth = Math.Clamp(TapWidth, 15, 45),
-        MaxWidth = MaxWidth is <= 0 or >= MaxWidthMax ? 0 : Math.Max(MaxWidth, MaxWidthMin)};
-    // Unpicked default method follows the instance default model; any other saved method counts as an explicit pick.
+        TapLayout = Pick(TapLayout, TapLayouts, TapLayoutDefault), TapWidth = Clamp(TapWidth, 15, 45),
+        MaxWidth = MaxWidth is <= 0 or >= MaxWidthMax ? 0 : Max(MaxWidth, MaxWidthMin)};
+
     public string EffectiveEnhanceMethod(string? instanceDefault) =>
         EnhanceMethodPicked == true || EnhanceMethod != EnhanceMethodDefault || instanceDefault is null
             || !EnhanceMethods.Contains("server:" + instanceDefault)
@@ -87,13 +87,13 @@ public record ReaderPrefsSpec(
             : "server:" + instanceDefault;
     public ReaderPrefsSpec KeepingPick(string? storedJson) {
         if (EnhanceMethodPicked is not null) return this;
-        var stored = string.IsNullOrWhiteSpace(storedJson) ? null : Parse(storedJson);
+        var stored = Blank(storedJson) ? null : Parse(storedJson);
         return this with { EnhanceMethodPicked = stored is { EnhanceMethodPicked: true } && stored.EnhanceMethod == EnhanceMethod ? true : null };
     }
 
     public ReaderPrefsSpec WithAutoWebtoon(bool globalLayer) => this with { AutoWebtoon = AutoWebtoon ?? globalLayer };
     public static ReaderPrefsSpec Parse(string? json) {
-        if (string.IsNullOrWhiteSpace(json)) return new ReaderPrefsSpec().Sanitized();
+        if (Blank(json)) return new ReaderPrefsSpec().Sanitized();
         try { return (JsonSerializer.Deserialize<ReaderPrefsSpec>(json, Json) ?? new ReaderPrefsSpec()).Sanitized(); } catch (JsonException) { return new ReaderPrefsSpec().Sanitized(); }
     }
 

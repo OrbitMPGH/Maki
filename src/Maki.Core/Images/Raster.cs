@@ -27,7 +27,7 @@ public sealed class Raster {
         for (var x = 0; x < width; x++) this[x, y] = fill;
     }
 
-    private Raster(int width, int height, int bands, byte[] pixels) {
+    Raster(int width, int height, int bands, byte[] pixels) {
         Width = width;
         Height = height;
         Bands = bands;
@@ -78,8 +78,8 @@ public sealed class Raster {
     public static (Raster? Columns, int X, int Width, int Height) DecodeColumns(byte[] bytes, int left, int right) {
         using var loaded = ImageCodec.Open(bytes);
         int fullWidth = loaded.Width, fullHeight = loaded.Height;
-        var x0 = Math.Clamp(left, 0, fullWidth);
-        var x1 = Math.Clamp(right, x0, fullWidth);
+        var x0 = Clamp(left, 0, fullWidth);
+        var x1 = Clamp(right, x0, fullWidth);
         if (x1 == x0) return (null, x0, fullWidth, fullHeight);
         using var cut = loaded.Crop(x0, 0, x1 - x0, fullHeight);
         using var srgb = ToSrgb(cut);
@@ -118,7 +118,7 @@ public sealed class Raster {
         return NativeRaster.FromVipsMemory(srgbPtr, srgbSize, srgb.Width, srgb.Height, 3);
     }
 
-    private static VipsImage OpenWhole(byte[] bytes) {
+    static VipsImage OpenWhole(byte[] bytes) {
         var loaded = ImageCodec.Open(bytes);
         if ((long)loaded.Width * loaded.Height > Reading.ArchiveHealthAnalyzer.MaxPixels) {
             var (width, height) = (loaded.Width, loaded.Height);
@@ -144,8 +144,8 @@ public sealed class Raster {
     public static (NativeRaster? Columns, int X, int Width, int Height) DecodeColumnsNative(byte[] bytes, int left, int right) {
         using var loaded = ImageCodec.Open(bytes);
         int fullWidth = loaded.Width, fullHeight = loaded.Height;
-        var x0 = Math.Clamp(left, 0, fullWidth);
-        var x1 = Math.Clamp(right, x0, fullWidth);
+        var x0 = Clamp(left, 0, fullWidth);
+        var x1 = Clamp(right, x0, fullWidth);
         if (x1 == x0) return (null, x0, fullWidth, fullHeight);
         using var cut = loaded.Crop(x0, 0, x1 - x0, fullHeight);
         using var srgb = ToSrgb(cut);
@@ -188,14 +188,14 @@ public sealed class Raster {
         var step = bandHeight - overlap;
         var bandBuf = (byte*)NativeMemory.Alloc((nuint)bandBytes);
         try {
-            var firstRows = Math.Min(bandHeight, height);
+            var firstRows = Min(bandHeight, height);
             using (acquireGate?.Invoke()) CopyStrip(shaped, 0, firstRows, width, bandBuf);
             onBand(new ReadOnlySpan<byte>(bandBuf, (int)(firstRows * stride)), width, height, 0, firstRows);
             var bandTop = 0;
             var bandRows = firstRows;
             while (bandTop + bandRows < height) {
                 var fetchTop = bandTop + bandRows;
-                var fetchRows = Math.Min(step, height - fetchTop);
+                var fetchRows = Min(step, height - fetchTop);
                 var nextTop = bandTop + step;
                 var keepRows = fetchTop - nextTop;
                 if (keepRows > 0) {
@@ -246,7 +246,7 @@ public sealed class Raster {
         return image.GifsaveBuffer(keep: Enums.ForeignKeep.None);
     }
 
-    private static VipsImage ToVips(NativeRaster raster, bool dropAlpha) {
+    static VipsImage ToVips(NativeRaster raster, bool dropAlpha) {
         if (raster.Bands is not (3 or 4)) throw new ArgumentOutOfRangeException(nameof(raster), raster.Bands, "3 or 4 bands");
         using var raw = VipsImage.NewFromMemory(raster.Pointer, (ulong)raster.ByteLength, raster.Width, raster.Height, raster.Bands, Enums.BandFormat.Uchar);
         if (dropAlpha && raster.Bands == 4) {
@@ -267,12 +267,12 @@ public sealed class Raster {
     public byte[] EncodePng(int compression = 6) =>
         Save(image => image.PngsaveBuffer(compression: compression, keep: Enums.ForeignKeep.None));
     public byte[] EncodeGif() => Save(image => image.GifsaveBuffer(keep: Enums.ForeignKeep.None));
-    private byte[] Save(Func<VipsImage, byte[]> save) {
+    byte[] Save(Func<VipsImage, byte[]> save) {
         using var image = ToVips(dropAlpha: false);
         return save(image);
     }
 
-    private VipsImage ToVips(bool dropAlpha) {
+    VipsImage ToVips(bool dropAlpha) {
         using var raw = ImageCodec.FromMemory(Pixels, Width, Height, Bands);
         if (dropAlpha && Bands == 4) {
             using var rgb = raw.ExtractBand(0, n: 3);
@@ -284,7 +284,7 @@ public sealed class Raster {
     internal static VipsImage ToSrgb(VipsImage image) {
         if (image.Contains("icc-profile-data"))
             try { return image.IccTransform("srgb", embedded: true, depth: 8); } catch (VipsException) {
-                // A broken profile is ignored, the way a browser does.
+
             }
         if (image.Interpretation == Enums.Interpretation.Srgb && image.Format == Enums.BandFormat.Uchar) return image.Copy();
         using var converted = image.Colourspace(Enums.Interpretation.Srgb);
@@ -292,7 +292,7 @@ public sealed class Raster {
     }
 
     public static (byte[] Bytes, string ContentType)? CleanWatermarksEncoded(byte[] page, IReadOnlyList<(Watermarks.WatermarkTemplate Template, int X, int Y)> hits, int quality, int webpEffort = 2) {
-        if (ImageCodec.TryShape(page) is { } shape && Math.Max(shape.Width, shape.Height) <= ImageCodec.MaxWebpEdge) {
+        if (ImageCodec.TryShape(page) is { } shape && Max(shape.Width, shape.Height) <= ImageCodec.MaxWebpEdge) {
             using var raster = DecodeNative(page, out _);
             var changed = false;
             foreach (var (t, hx, hy) in hits)
@@ -300,7 +300,7 @@ public sealed class Raster {
                     changed |= Watermarks.WatermarkRemover.Remove(raster.WritableSpan, raster.Width, raster.Height, t, hx, hy);
             return changed ? (EncodeWebp(raster, quality, webpEffort), "image/webp") : null;
         }
-        // Random access allows materializing stamp bands first before Join streams untouched regions for >16k JPEG.
+
         using var loaded = ImageCodec.Load(page, access: Enums.Access.Random);
         using var srgb = ToSrgb(loaded);
         using var rgb = srgb.HasAlpha() ? srgb.ExtractBand(0, n: 3) : srgb.Copy();
@@ -308,13 +308,13 @@ public sealed class Raster {
         var applicable = new List<(Watermarks.WatermarkTemplate Template, int X, int Y, int Y0, int Y1)>();
         foreach (var (t, hx, hy) in hits) {
             if (width != t.PageWidth) continue;
-            int cx = Math.Max(0, -hx), cy = Math.Max(0, -hy);
-            var cw = Math.Min(t.Width, width - hx) - cx;
-            var ch = Math.Min(t.Height, height - hy) - cy;
+            int cx = Max(0, -hx), cy = Max(0, -hy);
+            var cw = Min(t.Width, width - hx) - cx;
+            var ch = Min(t.Height, height - hy) - cy;
             if (cw < 8 || ch < 8) continue;
-            // Align band bounds to even rows so WatermarkRemover's 2x2 chroma grid parity and Shifted(+1) stay in-bounds.
-            var y0 = Math.Max(0, hy + cy) & ~1;
-            var y1 = Math.Min(height, hy + cy + ch + 1);
+
+            var y0 = Max(0, hy + cy) & ~1;
+            var y1 = Min(height, hy + cy + ch + 1);
             if (y1 > y0) applicable.Add((t, hx, hy, y0, y1));
         }
         if (applicable.Count == 0) return null;
@@ -324,7 +324,7 @@ public sealed class Raster {
             if (bands.Count > 0 && item.Y0 <= bands[^1].Y1) {
                 var last = bands[^1];
                 last.Hits.Add((item.Template, item.X, item.Y));
-                bands[^1] = (last.Y0, Math.Max(last.Y1, item.Y1), last.Hits);
+                bands[^1] = (last.Y0, Max(last.Y1, item.Y1), last.Hits);
             } else bands.Add((item.Y0, item.Y1, [(item.Template, item.X, item.Y)]));
         var rasters = new List<NativeRaster>(bands.Count);
         var parts = new List<VipsImage>(bands.Count * 2 + 1);
@@ -357,7 +357,7 @@ public sealed class Raster {
                     joined.Dispose();
                     joined = next;
                 }
-                return Math.Max(width, height) > ImageCodec.MaxWebpEdge
+                return Max(width, height) > ImageCodec.MaxWebpEdge
                     ? (joined.JpegsaveBuffer(q: quality, subsampleMode: Enums.ForeignSubsample.On, keep: Enums.ForeignKeep.None), "image/jpeg")
                     : (joined.WebpsaveBuffer(q: quality, effort: webpEffort, smartSubsample: false, keep: Enums.ForeignKeep.None), "image/webp");
             } finally { joined.Dispose(); }
@@ -367,7 +367,7 @@ public sealed class Raster {
         }
     }
 
-    private int Offset(int x, int y) {
+    int Offset(int x, int y) {
         if ((uint)x >= (uint)Width || (uint)y >= (uint)Height) throw new ArgumentOutOfRangeException(nameof(x), $"({x}, {y}) outside {Width}x{Height}");
         return (y * Width + x) * Bands;
     }

@@ -1,15 +1,16 @@
+import { SubtleIcon } from '@/components/ui/Text'
 import {type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type Ref, useEffect, useMemo, useRef, useState} from 'react'
-import { ActionIcon, Box, Group, Skeleton, Stack, Text, Title, VisuallyHidden } from '@mantine/core'
-import { IconAlertTriangle, IconArrowLeft, IconBook, IconChartHistogram, IconCheck, IconChevronDown, IconCircleCheck, IconDownload, IconLayoutGrid } from '../../lib/icons'
+import { Box, Group, Skeleton, Stack, Text, Title, VisuallyHidden } from '@mantine/core'
+import { IconAlertTriangle, IconArrowLeft, IconBook, IconChartHistogram, IconCheck, IconChevronDown, IconCircleCheck, IconDownload, IconLayoutGrid } from '@/lib/icons'
 import { Link } from 'react-router-dom'
-import type { SeriesDto } from '../../api/types'
+import type { SeriesDto } from '@/api/types'
 import { seriesProgressVisual } from '../ui/status'
 import { HeroChips } from './HeroChips'
 import { ChapterCountsInfo } from './ChapterCountsInfo'
-import { useReadTracking } from '../../api/reader'
-import { useChapters } from '../../api/hooks'
-import { useSeriesChapterSummary } from '../../api/bundles'
-import { isProvisional, ratesProvisionally, shownRating } from '../../lib/rating'
+import { useReadTracking } from '@/api/reader'
+import { useChapters } from '@/api/hooks'
+import { useSeriesChapterSummary } from '@/api/bundles'
+import { isProvisional, ratesProvisionally, shownRating } from '@/lib/rating'
 import { RatingPill } from './RatingPill'
 import { RatingPanelOpener } from './RatingPanelOpener'
 import { RatingHistoryButton } from './RatingHistoryButton'
@@ -17,9 +18,9 @@ import { ReadingStatusMenu } from './ReadingStatus'
 import type { ReadingStatus } from '../ui/status'
 import { msg } from '@lingui/core/macro'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
-import { useLabel } from '../../i18n-context'
-import { useBackTarget } from '../../lib/navHistory'
-import { useCoverColour, useCoverTint } from '../../lib/coverTint'
+import { useLabel } from '@/i18n-context'
+import { useBackTarget } from '@/lib/navHistory'
+import { useCoverColour, useCoverTint } from '@/lib/coverTint'
 import {HeroBackdrop} from './HeroBackdrop'
 import { MetadataLock } from './MetadataLock'
 import { TYPE_LABELS } from '../CatalogueFilters'
@@ -28,8 +29,8 @@ import { PanelTitle } from '../ui/PanelTitle'
 import { OfflineBanner } from '../OfflineBanner'
 import { SeriesChapterMap } from './SeriesChapterMap'
 import { useChapterMapOpen } from './heroViews'
-import { reduceMotion } from '../../lib/a11yPrefs'
-import { fadeInImage } from '../../lib/useImageReveal'
+import { reduceMotion } from '@/lib/a11yPrefs'
+import { fadeInImage } from '@/lib/useImageReveal'
 import { Tooltip } from '../ui/Tooltip'
 
 const LIBRARY_FALLBACK = { to: '/library', label: msg`Library` }
@@ -171,7 +172,7 @@ export function SeriesHero({
             <HeroBackdrop coverUrl={series.coverUrl} fullCover />
             <div className="series-hero-body">
                 <OfflineBanner />
-                <Text component={Link} to={back.to} onClick={back.onClick} className="series-hero-back" mb="md" size="sm" fw={600}><IconArrowLeft size={16} />{label(back.label)}</Text>
+                <Text component={Link} to={back.to} onClick={back.onClick} className="series-hero-back" mb="md" size="sm" fw={600}><IconArrowLeft />{label(back.label)}</Text>
                 <Group className={"series-hero-content"}>
                     <Group align="flex-end" gap={32} wrap="nowrap" className="series-hero-row">
                         {series.coverUrl && (<img {...fadeInImage} className="series-hero-poster" src={series.coverUrl} alt={series.displayTitle} fetchPriority="high" />)}
@@ -202,9 +203,9 @@ export function SeriesHero({
                                             {soFar && (
                                                 <>
                                                     <Tooltip label={t`Make this my rating`}>
-                                                        <ActionIcon size="sm" variant="subtle" color="var(--neutral)" onClick={onFinalize} aria-label={t`Make this my rating`}>
-                                                            <IconCheck size={16} />
-                                                        </ActionIcon>
+                                                        <SubtleIcon size="sm" onClick={onFinalize} aria-label={t`Make this my rating`}>
+                                                            <IconCheck />
+                                                        </SubtleIcon>
                                                     </Tooltip>
                                                 </>
                                             )}
@@ -258,7 +259,7 @@ export function SeriesHero({
                         <div className="hero-bars" data-bars-click={showMap || undefined} onClick={showMap && !mapShown ? () => toggleMap(true) : undefined}>
                             {readTracking && readChapters != null && haveCount > 0 && (
                                 <div className="hero-bar-row">
-                                    <span className="hero-bar-label"><IconBook size={16} /><Trans>Read</Trans></span>
+                                    <span className="hero-bar-label"><IconBook /><Trans>Read</Trans></span>
                                     <span className="hero-bar-figures">
                                         <span className="hero-bar-value tnum">
                                             <Trans>
@@ -273,12 +274,12 @@ export function SeriesHero({
                                 </div>
                             )}
                             <div className="hero-bar-row">
-                                <span className="hero-bar-label"><IconDownload size={16} /><Trans>On disk</Trans></span>
+                                <span className="hero-bar-label"><IconDownload /><Trans>On disk</Trans></span>
                                 <span className="hero-bar-figures">
                                     {downloads.complete && series.knownChapterCount > 0 && (
                                         <Tooltip label={t`Every wanted chapter is already on disk`}>
                                             <span className="hero-bar-done" role="img" aria-label={t`Every wanted chapter is already on disk`} tabIndex={0}>
-                                                <IconCircleCheck size={16} />
+                                                <IconCircleCheck />
                                             </span>
                                         </Tooltip>
                                     )}
@@ -338,7 +339,7 @@ export function SeriesHero({
                         )}
                         {(noFileCount > 0 || sourceGap) && (
                             <Text component="div" size="xs" className="series-source-gap tnum">
-                                <IconAlertTriangle size={16} aria-hidden />
+                                <IconAlertTriangle aria-hidden />
                                 <span>
                                     {noFileCount > 0 && (
                                         <Plural

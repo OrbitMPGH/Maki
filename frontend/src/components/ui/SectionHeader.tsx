@@ -1,7 +1,7 @@
 import { createContext, useContext } from 'react'
 import { Title } from '@mantine/core'
-import type { Icon } from '../../lib/icons'
-import { formatNumber } from '../../format'
+import type { Icon } from '@/lib/icons'
+import { formatNumber } from '@/format'
 
 export const SectionTagContext = createContext<string | null>(null)
 

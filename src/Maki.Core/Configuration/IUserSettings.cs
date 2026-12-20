@@ -27,8 +27,8 @@ public static class UserSettingKeys {
         SettingKeys.ReadingAutoDropDays, SettingKeys.NotificationsInbox, SettingKeys.NotificationsPush,
         SettingKeys.ProgressLastNotifiedLevel, SettingKeys.ImportListPrefs];
     public static bool IsPerUser(string key) =>
-        Fixed.Contains(key) || key.StartsWith(SettingKeys.ImportListLastRunPrefix, StringComparison.Ordinal) ||
-        (key.StartsWith("scrobble.", StringComparison.Ordinal) &&
-         (key.EndsWith(".reading", StringComparison.Ordinal) || key.EndsWith(".ratings", StringComparison.Ordinal) ||
-          key.EndsWith(".sofar", StringComparison.Ordinal)));
+        Fixed.Contains(key) || key.StartsWith(SettingKeys.ImportListLastRunPrefix, Ordinal) ||
+        (key.StartsWith("scrobble.", Ordinal) &&
+         (key.EndsWith(".reading", Ordinal) || key.EndsWith(".ratings", Ordinal) ||
+          key.EndsWith(".sofar", Ordinal)));
 }

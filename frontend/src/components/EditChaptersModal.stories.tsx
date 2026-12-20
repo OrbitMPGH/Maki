@@ -1,8 +1,6 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, waitFor } from 'storybook/test'
-import { failApi, putJson } from '../../.storybook/mocks/api'
-import { chaptersFor, seriesMsw } from '../../.storybook/mocks/series'
-import { clickBtn, clickRole, dialogOf, isDisabled, seeText, type Scope } from '../../.storybook/storyHelpers'
+import { failApi, putJson } from '@sb/mocks/api'
+import { chaptersFor, seriesMsw } from '@sb/mocks/series'
+import { called, clickBtn, clickRole, dialogOf, expect, fn, isDisabled, seeText, wf, type Meta, type Scope, type StoryObj } from '@sb/storyHelpers'
 import { EditChaptersModal } from './EditChaptersModal'
 
 const chapters = chaptersFor(1, { limit: 12 })
@@ -22,7 +20,7 @@ async function setField(d: Scope, u: PlayCtx['userEvent'], name: string, val?: s
   if (clear) await u.clear(box)
   if (val) await u.type(box, val)
 }
-const saveAndClose = async (d: Scope, { args, userEvent }: PlayCtx) => { await clickBtn(d, userEvent, 'Save'); await waitFor(() => expect(args.onClose).toHaveBeenCalled()) }
+const saveAndClose = async (d: Scope, { args, userEvent }: PlayCtx) => { await clickBtn(d, userEvent, 'Save'); await called(args.onClose) }
 const modalStory = (title: string, run: (d: Scope, ctx: PlayCtx) => Promise<void>, extra?: Omit<Story, 'play'>): Story => ({
   ...extra, play: async (ctx) => run(await dialogOf(title, ctx.canvasElement), ctx),
 })
@@ -65,7 +63,7 @@ export const NumberTaken = modalStory('Renumber chapters', async (d, { args, use
   await new Promise((r) => setTimeout(r, 400))
   await expect([...document.querySelectorAll('.maki-toast')].filter((t) => t.textContent?.includes('Ch. 41 is already'))).toHaveLength(0)
   const save = await d.findByRole('button', { name: 'Save' })
-  await waitFor(() => { expect(save).toBeEnabled(); expect(args.onClose).not.toHaveBeenCalled() })
+  await wf(() => { expect(save).toBeEnabled(); expect(args.onClose).not.toHaveBeenCalled() })
 }, { args: { chapters: secondVolume }, parameters: { msw: seriesMsw(failApi('put', '/chapter/renumber', 409, 'Ch. 41 is already a chapter of this series', 'error.chapter.numberTaken')) } })
 export const NoNumberNeedsATitle = modalStory('Edit chapter', async (d, { userEvent }) => {
   await setField(d, userEvent, 'Title', undefined, true)

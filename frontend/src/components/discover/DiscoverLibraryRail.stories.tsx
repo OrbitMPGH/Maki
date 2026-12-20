@@ -1,9 +1,7 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, waitFor } from 'storybook/test'
-import { failApi, getJson, postJson } from '../../../.storybook/mocks/api'
-import { ANIME_PROVIDER_ID, catalogueItem, detailFor, discoverPage, resetTabState } from '../../../.storybook/mocks/discover'
-import { librarySeries } from '../../../.storybook/mocks/home/fixtures'
-import { bodyOf, clickBtn, clickRole, isEnabled, noRole, rolePlay, seeRole, seeRoles, seeText, textPlay, withMaxWidth } from '../../../.storybook/storyHelpers'
+import { failApi, getJson, postJson } from '@sb/mocks/api'
+import { ANIME_PROVIDER_ID, catalogueItem, detailFor, discoverPage, resetTabState } from '@sb/mocks/discover'
+import { librarySeries } from '@sb/mocks/home/fixtures'
+import { bodyOf, clickBtn, clickRole, expect, fn, isEnabled, noRole, rolePlay, seeRole, seeRoles, seeText, textPlay, wf, withMaxWidth, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { DiscoverLibraryRail } from './DiscoverLibraryRail'
 
 const item = catalogueItem(0)
@@ -31,7 +29,7 @@ export const AdminAdd: Story = {
 }
 export const RoutedByRule: Story = {
   parameters: { msw: discoverPage(getJson('/rootfolder/route', { rootFolderId: 2, ruleId: 1 })) },
-  play: async ({ canvas }) => { await waitFor(async () => expect(await canvas.findByRole('button', { name: /^Folder/ })).toHaveTextContent('/library/manhwa')) },
+  play: async ({ canvas }) => { await wf(async () => expect(await canvas.findByRole('button', { name: /^Folder/ })).toHaveTextContent('/library/manhwa')) },
 }
 export const ChangeSettingsBeforeAdding: Story = {
   play: async ({ canvas, userEvent }) => {

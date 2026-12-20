@@ -37,13 +37,13 @@ public static class UserSettingsStore {
 
     public static async Task SetAsync(MakiDbContext db, int userId, string key, string? value, CancellationToken ct = default) {
         var row = await db.UserSettings.FirstOrDefaultAsync(s => s.UserId == userId && s.Key == key, ct);
-        if (string.IsNullOrWhiteSpace(value)) {
+        if (Blank(value)) {
             if (row is not null) db.UserSettings.Remove(row);
         } else if (row is null) {
             var added = new UserSetting { UserId = userId, Key = key, Value = value };
             db.UserSettings.Add(added);
             try { await db.SaveChangesAsync(ct); } catch (DbUpdateException) {
-                // A concurrent first write of the same key won the insert; write over theirs.
+
                 db.Entry(added).State = EntityState.Detached;
                 var raced = await db.UserSettings.FirstOrDefaultAsync(s => s.UserId == userId && s.Key == key, ct);
                 if (raced is null) throw;

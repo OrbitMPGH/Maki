@@ -8,6 +8,6 @@ public sealed record LoggingOptions(
     public static LoggingOptions From(ConfigFile config) => new(
         Enum.TryParse<LogEventLevel>(config.LogLevel, ignoreCase: true, out var level) ? level : Defaults.Level,
         Enum.TryParse<HttpRequestLogMode>(config.HttpRequestLogging, ignoreCase: true, out var mode) ? mode : Defaults.HttpRequests,
-        config.SlowRequestMs > 0 ? config.SlowRequestMs : Defaults.SlowRequestMs, Math.Clamp(config.LogFileSizeMb, 1, 1024),
-        Math.Clamp(config.RetainedLogFiles, 1, 365), config.AccessLog);
+        config.SlowRequestMs > 0 ? config.SlowRequestMs : Defaults.SlowRequestMs, Clamp(config.LogFileSizeMb, 1, 1024),
+        Clamp(config.RetainedLogFiles, 1, 365), config.AccessLog);
 }

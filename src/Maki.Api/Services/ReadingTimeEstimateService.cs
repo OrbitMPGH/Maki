@@ -4,17 +4,17 @@ public record ReadingTimeEstimate(int Seconds, int RemainingChapters, string Sty
 public record ReadingPace(double MedianSeconds, string Style, int SampleChapters, bool SeriesSpecific);
 
 public class ReadingTimeEstimateService(MakiDbContext db) {
-    private const int MinimumSamples = 3;
-    private const int MaximumSamples = 100;
+    const int MinimumSamples = 3;
+    const int MaximumSamples = 100;
     public static string ModeFor(string? seriesType, ResolvedReaderPrefs resolved) =>
         resolved.Source == ReaderPrefsSource.Global && seriesType is SeriesTypes.Manhua or SeriesTypes.Manhwa
             ? ReaderPrefsSpec.ModeVertical
             : resolved.Prefs.Mode;
     public async Task<ReadingTimeEstimate?> EstimateAsync(int seriesId, int totalChapters, int readChapters, string readerMode, CancellationToken ct = default) {
-        var remaining = Math.Max(0, totalChapters - readChapters);
+        var remaining = Max(0, totalChapters - readChapters);
         if (remaining == 0) return null;
         if (await PaceAsync(seriesId, readerMode, ct) is not { } pace) return null;
-        var seconds = (int)Math.Min(int.MaxValue, Math.Round(pace.MedianSeconds * remaining));
+        var seconds = (int)Min(int.MaxValue, Round(pace.MedianSeconds * remaining));
         return new ReadingTimeEstimate(seconds, remaining, pace.Style, pace.SampleChapters, pace.SeriesSpecific);
     }
 
@@ -26,10 +26,7 @@ public class ReadingTimeEstimateService(MakiDbContext db) {
             .ToListAsync(ct);
         var seriesSpecific = samples.Count >= MinimumSamples;
         if (!seriesSpecific) {
-            // Reader mode was not stored with old progress rows. Series type is the durable signal
-            // available for that history: manhua/manhwa are the long-strip cohort, while manga and
-            // the default/unknown types are paged. A current series override still chooses which
-            // cohort is used through the resolved readerMode above.
+
             samples = await TimedChapters()
                 .Join(
                 db.Series.Where(s => s.Incognito != IncognitoMode.Full), progress => progress.SeriesId, series => series.Id,
@@ -48,6 +45,6 @@ public class ReadingTimeEstimateService(MakiDbContext db) {
         return new ReadingPace(median, scrolling ? "scrolling" : "paged", samples.Count, seriesSpecific);
     }
 
-    private IQueryable<ChapterProgress> TimedChapters() =>
+    IQueryable<ChapterProgress> TimedChapters() =>
         db.ChapterProgress.OwnedByScopeUser(db).Where(progress => progress.Completed && !progress.Watched && progress.ReadSeconds > 0);
 }

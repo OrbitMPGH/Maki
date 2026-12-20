@@ -1,7 +1,7 @@
 namespace Maki.Metadata.Taste;
 
 public static class TasteFoldIn {
-    private static readonly ConditionalWeakTable<VectorIndex, double[]> Grams = new();
+    static readonly ConditionalWeakTable<VectorIndex, double[]> Grams = new();
     public static float[]? Solve(VectorIndex index, IReadOnlyList<(float[] Vec, double Weight)> seeds, double lambda, double alpha) {
         if (index.Taste is null || seeds.Count == 0) return null;
         var dim = index.Taste.Dimensions;
@@ -22,7 +22,7 @@ public static class TasteFoldIn {
         return x;
     }
 
-    private static double[] Gram(VectorIndex index) {
+    static double[] Gram(VectorIndex index) {
         var dim = index.Taste!.Dimensions;
         var gram = new double[dim * dim];
         var unit = new double[dim];
@@ -38,11 +38,11 @@ public static class TasteFoldIn {
         return gram;
     }
 
-    private static bool Normalize(float[] vec, double[] into) {
+    static bool Normalize(float[] vec, double[] into) {
         var norm = 0.0;
         foreach (var v in vec) norm += (double)v * v;
         if (norm <= 0) return false;
-        norm = Math.Sqrt(norm);
+        norm = Sqrt(norm);
         for (var i = 0; i < vec.Length; i++) into[i] = vec[i] / norm;
         return true;
     }
@@ -52,7 +52,7 @@ public static class TasteFoldIn {
             var d = a[(j * n) + j];
             for (var k = 0; k < j; k++) d -= a[(j * n) + k] * a[(j * n) + k];
             if (d <= 0) return false;
-            d = Math.Sqrt(d);
+            d = Sqrt(d);
             a[(j * n) + j] = d;
             for (var i = j + 1; i < n; i++) {
                 var s = a[(i * n) + j];

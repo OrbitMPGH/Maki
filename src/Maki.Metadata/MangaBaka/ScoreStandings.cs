@@ -8,11 +8,11 @@ public class ScoreStandings(MangaBakaDumpOptions options, int minGroupSize = Sco
     public const int MinGroupSize = 1000;
     public const string AllGroup = "all";
     public const int Bins = 10;
-    private sealed record Snapshot(
+    record Snapshot(
         IReadOnlyDictionary<string, double[]> Groups, IReadOnlyDictionary<string, int[]> Histograms, long StampTicks,
         long StampLength);
-    private readonly SemaphoreSlim _lock = new(1, 1);
-    private volatile Snapshot? _snapshot;
+    readonly SemaphoreSlim _lock = new(1, 1);
+    volatile Snapshot? _snapshot;
     internal Action<string> DropCache { get; init; } = PageCache.DropAfterScan;
     internal int BusyTimeoutMs { get; init; } = RawSql.StandingsBusyTimeoutMs;
     internal Action? OnBuildLockAcquiredForTest { get; set; }
@@ -36,7 +36,7 @@ public class ScoreStandings(MangaBakaDumpOptions options, int minGroupSize = Sco
         return new ScoreShares(sorted.Length, shares);
     }
 
-    private async Task<Snapshot?> LoadAsync(CancellationToken ct, bool dropAfterBuild = false) {
+    async Task<Snapshot?> LoadAsync(CancellationToken ct, bool dropAfterBuild = false) {
         var info = new FileInfo(options.DatabasePath);
         if (!info.Exists) return null;
         if (_snapshot is { } cached && Matches(cached, info)) return cached;
@@ -54,15 +54,14 @@ public class ScoreStandings(MangaBakaDumpOptions options, int minGroupSize = Sco
         } finally { _lock.Release(); }
     }
 
-    private static bool Matches(Snapshot snapshot, FileInfo info) =>
+    static bool Matches(Snapshot snapshot, FileInfo info) =>
         info.LastWriteTimeUtc.Ticks == snapshot.StampTicks && info.Length == snapshot.StampLength;
-    private Snapshot Build(FileInfo info, CancellationToken ct) {
-        var byType = new Dictionary<string, List<(long Rank, int Order, double Rating)>>(StringComparer.Ordinal);
+    Snapshot Build(FileInfo info, CancellationToken ct) {
+        var byType = new Dictionary<string, List<(long Rank, int Order, double Rating)>>(Ord);
         using (var conn = new SqliteConnection($"Data Source={options.DatabasePath};Mode=ReadOnly;Pooling=False")) {
             conn.Open();
             var source = MangaBakaDumpService.BrowseSource(conn);
-            // Without NOT INDEXED the planner walks the partial title index and reads each row by id,
-            // random reads across the table that take seconds on a cold disk. Storage order is one pass.
+
             var sql = $"""
                 SELECT type, rating, popularity_type_current FROM {source} NOT INDEXED
                 WHERE state = 'active' AND type IS NOT NULL AND type != 'novel'
@@ -85,10 +84,10 @@ public class ScoreStandings(MangaBakaDumpOptions options, int minGroupSize = Sco
                 }
             } finally { if (ct.CanBeCanceled) raw.sqlite3_progress_handler(handle, 0, null, null); }
         }
-        var groups = new Dictionary<string, double[]>(StringComparer.Ordinal);
-        var all = new List<double>();
+        var groups = new Dictionary<string, double[]>(Ord);
+        List<double> all = [];
         foreach (var (type, rows) in byType) {
-            var keep = (int)Math.Ceiling(rows.Count * PopularShare);
+            var keep = (int)Ceiling(rows.Count * PopularShare);
             var span = CollectionsMarshal.AsSpan(rows);
             span.Sort(default(RankOrder));
             var popular = new double[keep];
@@ -102,11 +101,11 @@ public class ScoreStandings(MangaBakaDumpOptions options, int minGroupSize = Sco
         var allSorted = all.ToArray();
         Array.Sort(allSorted);
         groups[AllGroup] = allSorted;
-        var histograms = groups.ToDictionary(g => g.Key, g => Histogram(g.Value), StringComparer.Ordinal);
+        var histograms = groups.ToDictionary(g => g.Key, g => Histogram(g.Value), Ord);
         return new Snapshot(groups, histograms, info.LastWriteTimeUtc.Ticks, info.Length);
     }
 
-    private readonly struct RankOrder : IComparer<(long Rank, int Order, double Rating)> {
+    readonly struct RankOrder : IComparer<(long Rank, int Order, double Rating)> {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public int Compare((long Rank, int Order, double Rating) a, (long Rank, int Order, double Rating) b) {
             var byRank = a.Rank.CompareTo(b.Rank);
@@ -115,8 +114,8 @@ public class ScoreStandings(MangaBakaDumpOptions options, int minGroupSize = Sco
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static string InternTypeUtf8(utf8z text, int len) {
-        if (len <= 0) return string.Empty;
+    static string InternTypeUtf8(utf8z text, int len) {
+        if (len <= 0) return "";
         ref readonly var first = ref text.GetPinnableReference();
         var utf8 = MemoryMarshal.CreateReadOnlySpan(ref Unsafe.AsRef(in first), len);
         if (utf8.SequenceEqual("manga"u8)) return "manga";
@@ -128,16 +127,16 @@ public class ScoreStandings(MangaBakaDumpOptions options, int minGroupSize = Sco
         return Encoding.UTF8.GetString(utf8);
     }
 
-    private static int[] Histogram(double[] ratings) {
+    static int[] Histogram(double[] ratings) {
         var bins = new int[Bins];
         foreach (var rating in ratings) {
             if (rating < 50) continue;
-            bins[Math.Min(Bins - 1, (int)((rating - 50) / 5))]++;
+            bins[Min(Bins - 1, (int)((rating - 50) / 5))]++;
         }
         return bins;
     }
 
-    private static int LowerBound(double[] sorted, double value) {
+    static int LowerBound(double[] sorted, double value) {
         int lo = 0, hi = sorted.Length;
         while (lo < hi) {
             var mid = (lo + hi) >>> 1;

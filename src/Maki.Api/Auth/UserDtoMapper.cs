@@ -8,11 +8,11 @@ public static class UserDtoMapper {
     public static MeDto ToMe(
         MakiUser user, IReadOnlyList<int> rootFolderIds, bool oidcLinked, string? oidcUserName, bool singleUser,
         bool loginNamesVisible) => new(
-        user.Id, user.UserName ?? string.Empty, user.DisplayName, user.Permissions, Names(user.Permissions),
+        user.Id, user.UserName ?? "", user.DisplayName, user.Permissions, Names(user.Permissions),
         user.Permissions.Grants(MakiPermission.Admin), user.MaxContentRating, user.AllRootFolders, rootFolderIds,
         user.TwoFactorEnabled, oidcLinked, oidcUserName, singleUser, loginNamesVisible);
     public static UserSummaryDto ToSummary(MakiUser user, IReadOnlyList<int> rootFolderIds, bool oidcLinked = false) => new(
-        user.Id, user.UserName ?? string.Empty, user.DisplayName, user.Permissions, Names(user.Permissions),
+        user.Id, user.UserName ?? "", user.DisplayName, user.Permissions, Names(user.Permissions),
         user.Permissions.Grants(MakiPermission.Admin), user.MaxContentRating, user.AllRootFolders, rootFolderIds, user.Disabled,
         user.PendingSetup, user.TwoFactorEnabled, user.CreatedAt, user.LastLoginAt, oidcLinked);
 }

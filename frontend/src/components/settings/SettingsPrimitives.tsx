@@ -1,8 +1,8 @@
 import type { ComponentProps, ReactNode } from 'react'
 import { ActionIcon, Group, Input, SegmentedControl, TextInput, type ActionIconProps, type InputWrapperProps, type SegmentedControlProps, type TextInputProps } from '@mantine/core'
-import { IconArrowDown, IconArrowUp, IconTrash } from '../../lib/icons'
+import { IconArrowDown, IconArrowUp, IconTrash } from '@/lib/icons'
 import { Tooltip } from '../ui/Tooltip'
-import type { useReorderFocus } from '../../lib/reorder'
+import type { useReorderFocus } from '@/lib/reorder'
 export { FormModal, type FormModalProps } from '../FormModal'
 type MoveButton = ReturnType<typeof useReorderFocus>
 
@@ -43,9 +43,9 @@ export function ReorderButtons({ moveButton, itemKey, index, total, upLabel, dow
 }) {
   return (
     <Group gap={2} wrap="nowrap">
-      <ActionIcon variant="subtle" size={size} color={color} aria-label={upLabel} {...moveButton(`${itemKey}:up`, index === 0, () => onMove(-1))}><IconArrowUp size={16} /></ActionIcon>
+      <ActionIcon variant="subtle" size={size} color={color} aria-label={upLabel} {...moveButton(`${itemKey}:up`, index === 0, () => onMove(-1))}><IconArrowUp /></ActionIcon>
       <ActionIcon variant="subtle" size={size} color={color} aria-label={downLabel} {...moveButton(`${itemKey}:down`, index === total - 1, () => onMove(1))}>
-        <IconArrowDown size={16} />
+        <IconArrowDown />
       </ActionIcon>
     </Group>
   )

@@ -1,7 +1,5 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, waitFor } from 'storybook/test'
-import { activityFor } from '../../../.storybook/mocks/insights'
-import { bodyOf } from '../../../.storybook/storyHelpers'
+import { activityFor } from '@sb/mocks/insights'
+import { bodyOf, expect, fn, wf, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { RewindIntro } from './RewindIntro'
 
 const stats = activityFor('2026-01-01', '2026-12-31', 'rich')
@@ -23,19 +21,19 @@ export const AllSlides: Story = {
     const b = await stepTo(canvasElement, userEvent, 0)
     for (const [i, text] of SLIDES.entries()) {
       if (i > 0) await userEvent.keyboard('{ArrowRight}')
-      await waitFor(() => expect(b.getByText(text, { ignore: 'script, style, [aria-live]' })).toBeVisible())
+      await wf(() => expect(b.getByText(text, { ignore: 'script, style, [aria-live]' })).toBeVisible())
     }
   },
 }
 export const SingleFinish: Story = {
   args: { stats: { ...stats, finished: stats.finished.slice(0, 1) } },
-  play: async ({ canvasElement, userEvent }) => { const b = await stepTo(canvasElement, userEvent, 7); await waitFor(() => expect(b.getByText('The Ninth Kitchen')).toBeVisible()) },
+  play: async ({ canvasElement, userEvent }) => { const b = await stepTo(canvasElement, userEvent, 7); await wf(() => expect(b.getByText('The Ninth Kitchen')).toBeVisible()) },
 }
 export const SingleDrop: Story = {
   args: { stats: { ...stats, dropped: stats.dropped.slice(0, 1) } },
   play: async ({ canvasElement, userEvent }) => {
     const b = await stepTo(canvasElement, userEvent, 8)
-    await waitFor(() => expect(b.getByText('1 series dropped', { ignore: 'script, style, [aria-live]' })).toBeVisible())
-    await waitFor(() => expect(canvasElement.ownerDocument.querySelector('.rewind-poster[data-muted]')).not.toBeNull())
+    await wf(() => expect(b.getByText('1 series dropped', { ignore: 'script, style, [aria-live]' })).toBeVisible())
+    await wf(() => expect(canvasElement.ownerDocument.querySelector('.rewind-poster[data-muted]')).not.toBeNull())
   },
 }

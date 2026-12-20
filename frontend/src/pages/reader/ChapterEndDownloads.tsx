@@ -1,6 +1,6 @@
 import { Plural, Trans } from '@lingui/react/macro'
-import { queueItemLabel } from '../../api/queue'
-import type { QueueItemDto } from '../../api/types'
+import { queueItemLabel } from '@/api/queue'
+import type { QueueItemDto } from '@/api/types'
 import { activeDownloads } from './endScreen'
 
 export default function ChapterEndDownloads({ items }: { items: QueueItemDto[] }) {

@@ -2,29 +2,28 @@ using System.Reflection;
 
 namespace Maki.Core.Images;
 
-// Direct libjxl P/Invoke wrapper (bundled beside the app; libvips has no JPEG XL).
 public static unsafe class JpegXl {
-    private const string Library = "jxl";
-    // Every field of JxlBasicInfo is 4 bytes, passed as int[] at these indices.
-    private const int BasicInfoInts = 51;
-    private const int InfoXSize = 1;
-    private const int InfoYSize = 2;
-    private const int InfoBitsPerSample = 3;
-    private const int InfoUsesOriginalProfile = 9;
-    private const int InfoColorChannels = 13;
-    private const int InfoExtraChannels = 14;
-    private const int StatusSuccess = 0;
-    private const int FrameSettingEffort = 0;
-    private const int FrameSettingOutputMode = 40;
-    private const long OutputModeSeekable = 1;
-    private const uint OutputModeMinVersion = 12_000;
-    private const int DecNeedImageOutBuffer = 5;
-    private const int DecBasicInfo = 0x40;
-    private const int DecFullImage = 0x1000;
-    private const int TypeUint8 = 2;
-    private const int ColorEncodingBytes = 256; // Larger than JxlColorEncoding (~104 bytes).
-    private const uint MinVersion = 11_000;
-    private static readonly Lazy<uint> LoadedVersion = new(Probe);
+    const string Library = "jxl";
+
+    const int BasicInfoInts = 51;
+    const int InfoXSize = 1;
+    const int InfoYSize = 2;
+    const int InfoBitsPerSample = 3;
+    const int InfoUsesOriginalProfile = 9;
+    const int InfoColorChannels = 13;
+    const int InfoExtraChannels = 14;
+    const int StatusSuccess = 0;
+    const int FrameSettingEffort = 0;
+    const int FrameSettingOutputMode = 40;
+    const long OutputModeSeekable = 1;
+    const uint OutputModeMinVersion = 12_000;
+    const int DecNeedImageOutBuffer = 5;
+    const int DecBasicInfo = 0x40;
+    const int DecFullImage = 0x1000;
+    const int TypeUint8 = 2;
+    const int ColorEncodingBytes = 256;
+    const uint MinVersion = 11_000;
+    static readonly Lazy<uint> LoadedVersion = new(Probe);
     static JpegXl() => NativeLibrary.SetDllImportResolver(typeof(JpegXl).Assembly, Resolve);
     public static bool IsAvailable => LoadedVersion.Value >= MinVersion;
     public static string? Version => IsAvailable
@@ -43,7 +42,7 @@ public static unsafe class JpegXl {
         return EncodeRows(new BufferRows(pixels, width * bands), width, height, bands, distance, effort, threads);
     }
 
-    private sealed class BufferRows(IntPtr pixels, int stride) : IJpegXlRows {
+    class BufferRows(IntPtr pixels, int stride) : IJpegXlRows {
         public IntPtr Acquire(int top, int count, out int rowStride) {
             rowStride = stride;
             return pixels + (nint)((long)top * stride);
@@ -63,11 +62,11 @@ public static unsafe class JpegXl {
             runner = AttachRunner(encoder, threads, isDecode: false);
             if (LoadedVersion.Value >= OutputModeMinVersion)
                 _ = JxlEncoderFrameSettingsSetOption(settings, FrameSettingOutputMode, OutputModeSeekable);
-            var initialOutput = (int)Math.Min(int.MaxValue, Math.Max(64 * 1024L, (long)width * height / 4));
+            var initialOutput = (int)Min(int.MaxValue, Max(64 * 1024L, (long)width * height / 4));
             stream = new RowStream(rows, width, bands, initialOutput);
             handle = GCHandle.Alloc(stream);
             var opaque = GCHandle.ToIntPtr(handle);
-            // libjxl only streams input when it can also stream output.
+
             Check(JxlEncoderSetOutputProcessor(encoder, new OutputProcessor(opaque)), "JxlEncoderSetOutputProcessor");
             var status = JxlEncoderAddChunkedFrame(settings, 1, new ChunkedSource(opaque));
             stream.ThrowIfFailed();
@@ -87,16 +86,16 @@ public static unsafe class JpegXl {
     }
 
     public static bool ThreadsAvailable => IsAvailable && Threads.Value is not null;
-    private sealed class ThreadsLibrary(IntPtr create, IntPtr destroy, IntPtr runner) {
+    class ThreadsLibrary(IntPtr create, IntPtr destroy, IntPtr runner) {
         public delegate* unmanaged<IntPtr, nuint, IntPtr> Create { get; } = (delegate* unmanaged<IntPtr, nuint, IntPtr>)create;
         public delegate* unmanaged<IntPtr, void> Destroy { get; } = (delegate* unmanaged<IntPtr, void>)destroy;
         public IntPtr Runner { get; } = runner;
     }
 
-    private static readonly Lazy<ThreadsLibrary?> Threads = new(LoadThreads);
-    private static readonly string[] ThreadsFileNames =
+    static readonly Lazy<ThreadsLibrary?> Threads = new(LoadThreads);
+    static readonly string[] ThreadsFileNames =
         ["jxl_threads.dll", "libjxl_threads.so.0.12", "libjxl_threads.so.0.11", "libjxl_threads.0.12.dylib", "libjxl_threads.0.11.dylib"];
-    private static ThreadsLibrary? LoadThreads() {
+    static ThreadsLibrary? LoadThreads() {
         foreach (var path in ThreadsFileNames.Select(file => Path.Combine(AppContext.BaseDirectory, file)).Where(File.Exists)) {
             if (!NativeLibrary.TryLoad(path, out var library)) continue;
             if (NativeLibrary.TryGetExport(library, "JxlThreadParallelRunnerCreate", out var create)
@@ -108,13 +107,13 @@ public static unsafe class JpegXl {
         return null;
     }
 
-    private const int MaxPooledRunners = 2;
-    private const long ParallelDecodeMinPixels = 2_000_000;
-    private static readonly TimeSpan RunnerIdleTimeout = TimeSpan.FromSeconds(15);
-    private static readonly Lock RunnerPoolGate = new();
-    private static readonly List<(int Threads, IntPtr Runner)> RunnerPool = [];
-    private static Timer? s_runnerIdleTimer;
-    private static int s_trimHookRegistered;
+    const int MaxPooledRunners = 2;
+    const long ParallelDecodeMinPixels = 2_000_000;
+    static readonly TimeSpan RunnerIdleTimeout = Secs(15);
+    static readonly Lock RunnerPoolGate = new();
+    static readonly List<(int Threads, IntPtr Runner)> RunnerPool = [];
+    static Timer? s_runnerIdleTimer;
+    static int s_trimHookRegistered;
     [ThreadStatic] private static int t_runnersAttached;
     [ThreadStatic] private static int t_decodeRunnersAttached;
     [ThreadStatic] private static bool t_withoutThreadsLibrary;
@@ -124,13 +123,13 @@ public static unsafe class JpegXl {
         get { lock (RunnerPoolGate) return RunnerPool.Count; }
     }
 
-    internal static int DecodeThreads => Math.Clamp(Environment.ProcessorCount, 1, 4);
+    internal static int DecodeThreads => Clamp(Environment.ProcessorCount, 1, 4);
     internal static IDisposable WithoutThreadsLibraryOnThisThread() {
         t_withoutThreadsLibrary = true;
         return new ThreadsLibraryRestore();
     }
 
-    private sealed class ThreadsLibraryRestore : IDisposable {
+    class ThreadsLibraryRestore : IDisposable {
         public void Dispose() => t_withoutThreadsLibrary = false;
     }
 
@@ -147,7 +146,7 @@ public static unsafe class JpegXl {
         foreach (var runner in toDestroy) library.Destroy(runner);
     }
 
-    private static IntPtr RentRunner(ThreadsLibrary library, int threads) {
+    static IntPtr RentRunner(ThreadsLibrary library, int threads) {
         lock (RunnerPoolGate)
             for (var i = RunnerPool.Count - 1; i >= 0; i--)
                 if (RunnerPool[i].Threads == threads) {
@@ -158,8 +157,7 @@ public static unsafe class JpegXl {
         return library.Create(IntPtr.Zero, (nuint)threads);
     }
 
-    // Call only after the encoder or decoder using runner has been destroyed.
-    private static void ReleaseRunner(IntPtr runner, int threads, bool destroy) {
+    static void ReleaseRunner(IntPtr runner, int threads, bool destroy) {
         if (runner == IntPtr.Zero || Threads.Value is not { } library) return;
         if (destroy || threads <= 1) {
             library.Destroy(runner);
@@ -179,7 +177,7 @@ public static unsafe class JpegXl {
         if (evicted != IntPtr.Zero) library.Destroy(evicted);
     }
 
-    private static IntPtr AttachRunner(IntPtr handle, int threads, bool isDecode) {
+    static IntPtr AttachRunner(IntPtr handle, int threads, bool isDecode) {
         if (threads <= 1 || t_withoutThreadsLibrary || Threads.Value is not { } library) return IntPtr.Zero;
         var runner = RentRunner(library, threads);
         if (runner == IntPtr.Zero) return IntPtr.Zero;
@@ -195,7 +193,7 @@ public static unsafe class JpegXl {
         return runner;
     }
 
-    private static IntPtr CreateEncoder(int width, int height, int bands, float distance, int effort, out IntPtr settings) {
+    static IntPtr CreateEncoder(int width, int height, int bands, float distance, int effort, out IntPtr settings) {
         var encoder = JxlEncoderCreate(IntPtr.Zero);
         if (encoder == IntPtr.Zero) throw new JpegXlException("JxlEncoderCreate");
         try {
@@ -222,17 +220,16 @@ public static unsafe class JpegXl {
         }
     }
 
-    // Holds rows, lent buffers, growing output buffer, and first callback failure (callbacks must never throw into libjxl).
-    private sealed class RowStream : IDisposable {
-        private readonly IJpegXlRows _rows;
-        private readonly int _bands;
-        private readonly List<(IntPtr At, IntPtr Rows)> _lent = new(8);
-        private readonly byte[] _blank;
-        private Exception? _failure;
-        private IntPtr _output;
-        private long _capacity;
-        private long _position;
-        private long _length;
+    class RowStream : IDisposable {
+        readonly IJpegXlRows _rows;
+        readonly int _bands;
+        readonly List<(IntPtr At, IntPtr Rows)> _lent = new(8);
+        readonly byte[] _blank;
+        Exception? _failure;
+        IntPtr _output;
+        long _capacity;
+        long _position;
+        long _length;
         public RowStream(IJpegXlRows rows, int width, int bands, int initialOutput) {
             _rows = rows;
             _bands = bands;
@@ -257,7 +254,7 @@ public static unsafe class JpegXl {
             }
             return Blank(out rowBytes);
         }
-        // Zeroed row lent with stride 0 after a failure until libjxl next requests output and is stopped.
+
         public IntPtr Blank(out nuint rowBytes) {
             rowBytes = 0;
             return Marshal.UnsafeAddrOfPinnedArrayElement(_blank, 0);
@@ -269,18 +266,18 @@ public static unsafe class JpegXl {
             _lent.RemoveAt(i);
             ReleaseRows(start);
         }
-        private void ReleaseRows(IntPtr start) {
+        void ReleaseRows(IntPtr start) {
             try { _rows.Release(start); } catch (Exception ex) { _failure ??= ex; }
         }
-        // libjxl holds at most one output buffer at a time, so ReAllocHGlobal never moves a live buffer.
+
         public IntPtr OutputBuffer(ref nuint size) {
             if (_failure is not null) {
                 size = 0;
                 return IntPtr.Zero;
             }
-            var wanted = _position + (long)Math.Max(size, 4096);
+            var wanted = _position + (long)Max(size, 4096);
             if (wanted > _capacity) {
-                var capacity = Math.Max(wanted, _capacity * 2);
+                var capacity = Max(wanted, _capacity * 2);
                 if (capacity > Array.MaxLength) throw new JpegXlException("The codestream does not fit in one buffer.");
                 _output = Marshal.ReAllocHGlobal(_output, (IntPtr)capacity);
                 _capacity = capacity;
@@ -290,7 +287,7 @@ public static unsafe class JpegXl {
         }
         public void Written(nuint bytes) {
             _position += (long)bytes;
-            _length = Math.Max(_length, _position);
+            _length = Max(_length, _position);
         }
         public void Seek(ulong position) => _position = (long)position;
         public void Fail(Exception ex) => _failure ??= ex;
@@ -307,82 +304,82 @@ public static unsafe class JpegXl {
         }
     }
 
-    private static RowStream StreamOf(IntPtr opaque) => (RowStream)GCHandle.FromIntPtr(opaque).Target!;
-    private static readonly byte[] NoStreamBlank = GC.AllocateArray<byte>(64 * 1024, pinned: true);
-    private static void Fail(IntPtr opaque, Exception ex) {
-        try { StreamOf(opaque).Fail(ex); } catch { /* Nothing to record it in; the encode still ends on the refused output. */ }
+    static RowStream StreamOf(IntPtr opaque) => (RowStream)GCHandle.FromIntPtr(opaque).Target!;
+    static readonly byte[] NoStreamBlank = GC.AllocateArray<byte>(64 * 1024, pinned: true);
+    static void Fail(IntPtr opaque, Exception ex) {
+        try { StreamOf(opaque).Fail(ex); } catch {  }
     }
 
-    private delegate void FormatCallback(IntPtr opaque, ref PixelFormat format);
-    private delegate void ExtraFormatCallback(IntPtr opaque, nuint index, ref PixelFormat format);
-    private delegate IntPtr DataCallback(IntPtr opaque, nuint x, nuint y, nuint columns, nuint count, out nuint rowBytes);
-    private delegate IntPtr ExtraDataCallback(IntPtr opaque, nuint index, nuint x, nuint y, nuint columns, nuint count, out nuint rowBytes);
-    private delegate void ReleaseBufferCallback(IntPtr opaque, IntPtr buffer);
-    private delegate IntPtr GetBufferCallback(IntPtr opaque, ref nuint size);
-    private delegate void WrittenCallback(IntPtr opaque, nuint bytes);
-    private delegate void SeekCallback(IntPtr opaque, ulong position);
-    // Static delegates outlive every encode holding their function pointers; none may throw.
-    private static readonly FormatCallback ColourFormat = (IntPtr opaque, ref PixelFormat format) => {
+    delegate void FormatCallback(IntPtr opaque, ref PixelFormat format);
+    delegate void ExtraFormatCallback(IntPtr opaque, nuint index, ref PixelFormat format);
+    delegate IntPtr DataCallback(IntPtr opaque, nuint x, nuint y, nuint columns, nuint count, out nuint rowBytes);
+    delegate IntPtr ExtraDataCallback(IntPtr opaque, nuint index, nuint x, nuint y, nuint columns, nuint count, out nuint rowBytes);
+    delegate void ReleaseBufferCallback(IntPtr opaque, IntPtr buffer);
+    delegate IntPtr GetBufferCallback(IntPtr opaque, ref nuint size);
+    delegate void WrittenCallback(IntPtr opaque, nuint bytes);
+    delegate void SeekCallback(IntPtr opaque, ulong position);
+
+    static readonly FormatCallback ColourFormat = (IntPtr opaque, ref PixelFormat format) => {
         try { format = new PixelFormat((uint)StreamOf(opaque).Bands, TypeUint8, 0, 0); } catch (Exception ex) { Fail(opaque, ex); }
     };
-    private static readonly DataCallback ColourData = (IntPtr opaque, nuint x, nuint y, nuint _, nuint count, out nuint rowBytes) => {
+    static readonly DataCallback ColourData = (IntPtr opaque, nuint x, nuint y, nuint _, nuint count, out nuint rowBytes) => {
         try { return StreamOf(opaque).Lend((int)x, (int)y, (int)count, out rowBytes); } catch (Exception ex) { return BlankAfter(opaque, ex, out rowBytes); }
     };
-    private static readonly ExtraFormatCallback ExtraFormat = (IntPtr _, nuint _, ref PixelFormat format) =>
+    static readonly ExtraFormatCallback ExtraFormat = (IntPtr _, nuint _, ref PixelFormat format) =>
         format = new PixelFormat(1, TypeUint8, 0, 0);
-    private static readonly ExtraDataCallback ExtraData = (IntPtr opaque, nuint _, nuint _, nuint _, nuint _, nuint _, out nuint rowBytes) => {
+    static readonly ExtraDataCallback ExtraData = (IntPtr opaque, nuint _, nuint _, nuint _, nuint _, nuint _, out nuint rowBytes) => {
         try { return StreamOf(opaque).Blank(out rowBytes); } catch (Exception ex) { return BlankAfter(opaque, ex, out rowBytes); }
     };
-    private static IntPtr BlankAfter(IntPtr opaque, Exception ex, out nuint rowBytes) {
+    static IntPtr BlankAfter(IntPtr opaque, Exception ex, out nuint rowBytes) {
         Fail(opaque, ex);
         rowBytes = 0;
         return Marshal.UnsafeAddrOfPinnedArrayElement(NoStreamBlank, 0);
     }
 
-    private static readonly ReleaseBufferCallback ReleaseBuffer = (opaque, buffer) => {
+    static readonly ReleaseBufferCallback ReleaseBuffer = (opaque, buffer) => {
         try { StreamOf(opaque).Return(buffer); } catch (Exception ex) { Fail(opaque, ex); }
     };
-    // Returning null + size 0 tells libjxl to stop.
-    private static readonly GetBufferCallback GetBuffer = (IntPtr opaque, ref nuint size) => {
+
+    static readonly GetBufferCallback GetBuffer = (IntPtr opaque, ref nuint size) => {
         try { return StreamOf(opaque).OutputBuffer(ref size); } catch (Exception ex) {
             Fail(opaque, ex);
             size = 0;
             return IntPtr.Zero;
         }
     };
-    private static readonly WrittenCallback Written = (opaque, bytes) => {
+    static readonly WrittenCallback Written = (opaque, bytes) => {
         try { StreamOf(opaque).Written(bytes); } catch (Exception ex) { Fail(opaque, ex); }
     };
-    private static readonly SeekCallback Seek = (opaque, position) => {
+    static readonly SeekCallback Seek = (opaque, position) => {
         try { StreamOf(opaque).Seek(position); } catch (Exception ex) { Fail(opaque, ex); }
     };
-    private static readonly SeekCallback Finalized = (_, _) => { };
-    private static readonly IntPtr[] InputCallbacks =
+    static readonly SeekCallback Finalized = (_, _) => { };
+    static readonly IntPtr[] InputCallbacks =
     [
         Marshal.GetFunctionPointerForDelegate(ColourFormat), Marshal.GetFunctionPointerForDelegate(ColourData),
         Marshal.GetFunctionPointerForDelegate(ExtraFormat), Marshal.GetFunctionPointerForDelegate(ExtraData),
         Marshal.GetFunctionPointerForDelegate(ReleaseBuffer)];
-    private static readonly IntPtr[] OutputCallbacks =
+    static readonly IntPtr[] OutputCallbacks =
     [
         Marshal.GetFunctionPointerForDelegate(GetBuffer), Marshal.GetFunctionPointerForDelegate(Written),
         Marshal.GetFunctionPointerForDelegate(Seek), Marshal.GetFunctionPointerForDelegate(Finalized)];
     [StructLayout(LayoutKind.Sequential)]
-    private readonly struct ChunkedSource(IntPtr opaque) {
-        private readonly IntPtr _opaque = opaque;
-        private readonly IntPtr _colourFormat = InputCallbacks[0];
-        private readonly IntPtr _colourData = InputCallbacks[1];
-        private readonly IntPtr _extraFormat = InputCallbacks[2];
-        private readonly IntPtr _extraData = InputCallbacks[3];
-        private readonly IntPtr _release = InputCallbacks[4];
+    readonly struct ChunkedSource(IntPtr opaque) {
+        readonly IntPtr _opaque = opaque;
+        readonly IntPtr _colourFormat = InputCallbacks[0];
+        readonly IntPtr _colourData = InputCallbacks[1];
+        readonly IntPtr _extraFormat = InputCallbacks[2];
+        readonly IntPtr _extraData = InputCallbacks[3];
+        readonly IntPtr _release = InputCallbacks[4];
     }
 
     [StructLayout(LayoutKind.Sequential)]
-    private readonly struct OutputProcessor(IntPtr opaque) {
-        private readonly IntPtr _opaque = opaque;
-        private readonly IntPtr _getBuffer = OutputCallbacks[0];
-        private readonly IntPtr _releaseBuffer = OutputCallbacks[1];
-        private readonly IntPtr _seek = OutputCallbacks[2];
-        private readonly IntPtr _finalized = OutputCallbacks[3];
+    readonly struct OutputProcessor(IntPtr opaque) {
+        readonly IntPtr _opaque = opaque;
+        readonly IntPtr _getBuffer = OutputCallbacks[0];
+        readonly IntPtr _releaseBuffer = OutputCallbacks[1];
+        readonly IntPtr _seek = OutputCallbacks[2];
+        readonly IntPtr _finalized = OutputCallbacks[3];
     }
 
     public static (byte[] Pixels, int Width, int Height, int Bands) Decode(byte[] data, long maxPixels, int maxThreads = 0) =>
@@ -406,7 +403,7 @@ public static unsafe class JpegXl {
         var runner = IntPtr.Zero;
         var runnerThreads = 0;
         var failed = true;
-        var desiredThreads = maxThreads > 0 ? Math.Clamp(maxThreads, 1, 4) : DecodeThreads;
+        var desiredThreads = maxThreads > 0 ? Clamp(maxThreads, 1, 4) : DecodeThreads;
         fixed (byte* inputPtr = data)
             try {
                 Check(JxlDecoderSubscribeEvents(decoder, DecBasicInfo | DecFullImage), "JxlDecoderSubscribeEvents");
@@ -467,8 +464,8 @@ public static unsafe class JpegXl {
 
     public static bool HasSignature(ReadOnlySpan<byte> bytes) =>
         bytes.StartsWith(CodestreamSignature) || bytes.StartsWith(ContainerSignature);
-    private static ReadOnlySpan<byte> CodestreamSignature => [0xFF, 0x0A];
-    private static ReadOnlySpan<byte> ContainerSignature => [0, 0, 0, 0x0C, (byte)'J', (byte)'X', (byte)'L', (byte)' ', 0x0D, 0x0A, 0x87, 0x0A];
+    static ReadOnlySpan<byte> CodestreamSignature => [0xFF, 0x0A];
+    static ReadOnlySpan<byte> ContainerSignature => [0, 0, 0, 0x0C, (byte)'J', (byte)'X', (byte)'L', (byte)' ', 0x0D, 0x0A, 0x87, 0x0A];
     public static (int Width, int Height) ReadSize(byte[] data) => ReadSize(data.AsSpan());
     public static (int Width, int Height) ReadSize(ReadOnlySpan<byte> data) {
         var (width, height, _) = ReadHeader(data);
@@ -493,30 +490,30 @@ public static unsafe class JpegXl {
             } finally { JxlDecoderDestroy(decoder); }
     }
 
-    private static void Check(int status, string call) {
+    static void Check(int status, string call) {
         if (status != StatusSuccess) throw new JpegXlException($"{call} returned {status}");
     }
 
-    private static void EnsureAvailable() {
+    static void EnsureAvailable() {
         if (!IsAvailable) throw new JpegXlException("libjxl 0.11 or newer is not installed beside Maki");
     }
 
-    private static uint Probe() {
+    static uint Probe() {
         try { return JxlEncoderVersion() == JxlDecoderVersion() ? JxlEncoderVersion() : 0; } catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException) { return 0; }
     }
 
-    private static readonly string[] FileNames = ["jxl.dll", "libjxl.so.0.12", "libjxl.so.0.11", "libjxl.0.12.dylib", "libjxl.0.11.dylib"];
+    static readonly string[] FileNames = ["jxl.dll", "libjxl.so.0.12", "libjxl.so.0.11", "libjxl.0.12.dylib", "libjxl.0.11.dylib"];
     public static string? LibraryFile =>
         FileNames.Select(file => Path.Combine(AppContext.BaseDirectory, file)).FirstOrDefault(File.Exists);
-    // Throws instead of returning zero so the runtime never probes system paths for an untested distro libjxl.
-    private static IntPtr Resolve(string name, Assembly assembly, DllImportSearchPath? searchPath) {
+
+    static IntPtr Resolve(string name, Assembly assembly, DllImportSearchPath? searchPath) {
         if (name != Library) return IntPtr.Zero;
         if (LibraryFile is { } path && NativeLibrary.TryLoad(path, out var handle)) return handle;
         throw new DllNotFoundException($"libjxl is not beside Maki in {AppContext.BaseDirectory}");
     }
 
     [StructLayout(LayoutKind.Sequential)]
-    private readonly record struct PixelFormat(uint NumChannels, int DataType, int Endianness, nuint Align);
+    readonly record struct PixelFormat(uint NumChannels, int DataType, int Endianness, nuint Align);
     [DllImport(Library)] private static extern uint JxlEncoderVersion();
     [DllImport(Library)] private static extern uint JxlDecoderVersion();
     [DllImport(Library)] private static extern IntPtr JxlEncoderCreate(IntPtr memoryManager);

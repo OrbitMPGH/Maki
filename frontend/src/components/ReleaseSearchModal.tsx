@@ -1,21 +1,22 @@
-import { errorText } from '../api/errorText'
+import { Hint, DefBtn } from '@/components/ui/Text'
+import { errorText } from '@/api/errorText'
 import { Badge, Button, Group, Stack, Table, Text, VisuallyHidden } from '@mantine/core'
 import { useMediaQuery } from '@mantine/hooks'
-import { okToast } from '../lib/toast'
+import { okToast } from '@/lib/toast'
 import { useEffect, useRef, useState } from 'react'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { i18n } from '@lingui/core'
 import { t as now } from '@lingui/core/macro'
-import { useGrabRelease, useReleaseSearch } from '../api/hooks'
-import { ApiError } from '../api/client'
+import { useGrabRelease, useReleaseSearch } from '@/api/hooks'
+import { ApiError } from '@/api/client'
 import {
   QUALITY_TIER_COLOR, QUALITY_TIER_LABELS, SPAN_VERDICT_COLOR, SPAN_VERDICT_LABELS, proposalCountsText, proposalReasonLabel,
   releaseSpanText, spanVerdictKey,
-} from '../api/upgrades'
-import { useLabel } from '../i18n-context'
-import { formatBytes } from '../format'
+} from '@/api/upgrades'
+import { useLabel } from '@/i18n-context'
+import { formatBytes } from '@/format'
 import { SearchInput } from './ui/SearchInput'
-import { IconArrowUp } from '../lib/icons'
+import { IconArrowUp } from '@/lib/icons'
 import { EmptyState } from './ui/EmptyState'
 import { ModalNote } from './ui/ModalShell'
 import { MODAL_SIZE } from './ui/modalSizes'
@@ -66,7 +67,7 @@ export function ReleaseSearchModal({ seriesId, opened, onClose, titles = [] }:  
               <Plural value={indexerCount} one="# indexer" other="# indexers" />
             </Trans>
           ) : null
-        } actions={<Button variant="default" onClick={onClose}><Trans>Close</Trans></Button>}>
+        } actions={<DefBtn onClick={onClose}><Trans>Close</Trans></DefBtn>}>
       {noIndexer ? (
         <EmptyState
           compact mood="asking" title={t`No indexer set up`} description={<Trans>Maki searches releases through Prowlarr or Jackett.</Trans>}
@@ -79,11 +80,11 @@ export function ReleaseSearchModal({ seriesId, opened, onClose, titles = [] }:  
               ref={inputRef} style={{ flex: 1 }} aria-label={t`Search query`} placeholder={t`Search query`} value={input} onClear={() => setInput('')}
               onChange={(e) => setInput(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { search() } }} disabled={isFetching}
             />
-            <Button variant="default" onClick={search} disabled={isFetching || !input.trim()}><Trans>Search</Trans></Button>
+            <DefBtn onClick={search} disabled={isFetching || !input.trim()}><Trans>Search</Trans></DefBtn>
           </Group>
           {titles.length > 1 && (
             <Group gap={6} mt={-6}>
-              <Text size="xs" c="var(--ink-3)"><Trans>Use title:</Trans></Text>
+              <Hint><Trans>Use title:</Trans></Hint>
               {titles.map((title) => (
                 <Button
                   key={title} size="compact-xs" variant={input.trim() === title ? 'light' : 'default'} disabled={isFetching}
@@ -125,14 +126,14 @@ export function ReleaseSearchModal({ seriesId, opened, onClose, titles = [] }:  
                         <Table.Tr key={r.guid}>
                           <Table.Td>
                             <Text size="sm" style={{ wordBreak: 'break-word' }}>{infoUrl ? (<a href={infoUrl} target="_blank" rel="noreferrer"> {title} </a>) : (title)}</Text>
-                            {spanText && (<Text size="xs" c="var(--ink-3)"> {spanText} </Text>)}
+                            {spanText && (<Hint> {spanText} </Hint>)}
                           </Table.Td>
                           <Table.Td> <Text size="sm" c="var(--ink-2)"> {indexer} </Text> </Table.Td>
                           <Table.Td> <Text size="sm" className="tnum"> {formatBytes(size)} </Text> </Table.Td>
                           <Table.Td>
                             <Group gap={6} wrap="nowrap">
                               <Text size="sm" component="span" className="release-search-seeds tnum" data-health={seedHealth(seeders, belowMinimum)}>
-                                <IconArrowUp size={16} aria-hidden />
+                                <IconArrowUp aria-hidden />
                                 {seeders ?? '?'}
                               </Text>
                               {belowMinimum && (
@@ -158,7 +159,7 @@ export function ReleaseSearchModal({ seriesId, opened, onClose, titles = [] }:  
                                   <Stack gap={2}>
                                     <Text size="xs">{proposalCountsText(parsed)}</Text>
                                     {parsed.reasons.map((code) => (<Text key={code} size="xs"> {proposalReasonLabel(renderLabel, code)} </Text>))}
-                                    {relatedTitle && (<Text size="xs" c="var(--ink-3)">{t`Related series: ${relatedTitle}`}</Text>)}
+                                    {relatedTitle && (<Hint>{t`Related series: ${relatedTitle}`}</Hint>)}
                                   </Stack>
                                 }
                               >

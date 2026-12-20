@@ -15,12 +15,12 @@ internal readonly record struct MangaTubeResponse(HttpStatusCode Status, string?
 internal readonly record struct MangaTubeChallenge(string Arg1, string Arg2, string Arg3, string Token);
 
 internal sealed partial class MangaTubeSession(IHttpClientFactory httpClientFactory, string httpClientName, string sourceName, ISourceProxyResolver? proxies = null) {
-    private readonly SemaphoreSlim _gate = new(1, 1);
-    // Written under _gate, but read by every request without taking it.
-    private volatile Pass? _pass;
+    readonly SemaphoreSlim _gate = new(1, 1);
+
+    volatile Pass? _pass;
     public DateTimeOffset? PassExpiresAt { get; private set; }
     public bool ChallengeSolved { get; private set; }
-    private HttpClient Client => httpClientFactory.CreateClient(httpClientName);
+    HttpClient Client => httpClientFactory.CreateClient(httpClientName);
     public async Task<MangaTubeResponse> SendAsync(HttpMethod method, string path, IReadOnlyDictionary<string, string>? headers, CancellationToken ct) {
         var route = proxies is null ? ProxyRoute.Direct : await proxies.ResolveAsync(sourceName, ct);
         var sentCookie = CookieFor(route);
@@ -33,8 +33,8 @@ internal sealed partial class MangaTubeSession(IHttpClientFactory httpClientFact
         return response;
     }
 
-    private string? CookieFor(ProxyRoute route) => _pass is { } pass && pass.Route.Equals(route) ? pass.Cookie : null;
-    private async Task<MangaTubeResponse> SendOnceAsync(
+    string? CookieFor(ProxyRoute route) => _pass is { } pass && pass.Route.Equals(route) ? pass.Cookie : null;
+    async Task<MangaTubeResponse> SendOnceAsync(
         HttpMethod method, string path, IReadOnlyDictionary<string, string>? headers, string? cookie, ProxyRoute route, CancellationToken ct) {
         using var request = new HttpRequestMessage(method, path);
         route.ApplyTo(request);
@@ -46,25 +46,21 @@ internal sealed partial class MangaTubeSession(IHttpClientFactory httpClientFact
         return new MangaTubeResponse(response.StatusCode, response.Content.Headers.ContentType?.MediaType, body);
     }
 
-    // Matches both marker spellings the site (and the Keiyoushi interceptor it was reverse
-    // engineered from) has shipped: "window.__challange = {...}" and "_challange = {...}".
-    // The latter is a substring of the former, so one pattern covers both.
-    private static bool IsChallenge(MangaTubeResponse response) => response.Body.Contains("_challange", StringComparison.Ordinal);
-    private async Task SolveChallengeAsync(string? rejectedCookie, ProxyRoute route, CancellationToken ct) {
+    static bool IsChallenge(MangaTubeResponse response) => response.Body.Contains("_challange", Ordinal);
+    async Task SolveChallengeAsync(string? rejectedCookie, ProxyRoute route, CancellationToken ct) {
         await _gate.WaitAsync(ct);
         try {
-            // Another caller may have solved it on this route while this one waited for the gate.
+
             var current = CookieFor(route);
-            if (current is not null && !string.Equals(current, rejectedCookie, StringComparison.Ordinal)) return;
+            if (current is not null && !Eq(current, rejectedCookie)) return;
             var shell = await SendOnceAsync(HttpMethod.Get, "/", null, null, route, ct);
             var challenge = ParseChallenge(shell.Body);
-            // The page's own script waits ~1s before solving; matched here rather than fired
-            // immediately, since the site can tell the two timings apart.
-            await Task.Delay(TimeSpan.FromSeconds(1), ct);
+
+            await Task.Delay(Secs(1), ct);
             var solution = Solve(challenge);
             using var solveRequest = new HttpRequestMessage(HttpMethod.Post, "/");
             route.ApplyTo(solveRequest);
-            var content = new StringContent(string.Empty);
+            var content = new StringContent("");
             content.Headers.ContentType = new MediaTypeHeaderValue("application/x-www-form-urlencoded");
             solveRequest.Content = content;
             solveRequest.Headers.TryAddWithoutValidation("x-challange-token", challenge.Token);
@@ -74,7 +70,7 @@ internal sealed partial class MangaTubeSession(IHttpClientFactory httpClientFact
             solveRequest.Headers.TryAddWithoutValidation("x-challange-arg4", solution);
             using var solveResponse = await Client.SendAsync(solveRequest, ct);
             var mtbpass = solveResponse.Headers.TryGetValues("Set-Cookie", out var setCookieValues)
-                ? setCookieValues.FirstOrDefault(v => v.Contains("__mtbpass=", StringComparison.Ordinal))
+                ? setCookieValues.FirstOrDefault(v => v.Contains("__mtbpass=", Ordinal))
                 : null;
             if (mtbpass is null)
                 throw new InvalidOperationException("Manga-Tube challenge solve did not return a __mtbpass cookie.");
@@ -85,13 +81,13 @@ internal sealed partial class MangaTubeSession(IHttpClientFactory httpClientFact
         } finally { _gate.Release(); }
     }
 
-    private sealed record Pass(string Cookie, ProxyRoute Route);
-    private static DateTimeOffset? ParseExpiry(string cookie) {
+    record Pass(string Cookie, ProxyRoute Route);
+    static DateTimeOffset? ParseExpiry(string cookie) {
         var eq = cookie.IndexOf('=');
         var value = eq >= 0 ? cookie[(eq + 1)..] : cookie;
         var colon = value.IndexOf(':');
         var expiryPart = colon >= 0 ? value[..colon] : value;
-        return long.TryParse(expiryPart, NumberStyles.Integer, CultureInfo.InvariantCulture, out var epochMs)
+        return long.TryParse(expiryPart, Integer, Inv, out var epochMs)
             ? DateTimeOffset.FromUnixTimeMilliseconds(epochMs)
             : null;
     }
@@ -124,7 +120,7 @@ internal sealed partial class MangaTubeSession(IHttpClientFactory httpClientFact
         return FormatNumber(result);
     }
 
-    internal static string FormatNumber(double value) => value.ToString("R", CultureInfo.InvariantCulture);
+    internal static string FormatNumber(double value) => value.ToString("R", Inv);
     [GeneratedRegex(@"_challange\s*=\s*(\{[^;]*\})")]
     private static partial Regex ChallengeObjectPattern();
 }

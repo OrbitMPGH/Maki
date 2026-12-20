@@ -1,9 +1,9 @@
 import { http, HttpResponse } from 'msw'
-import type { ImageCacheInfo } from '../../../src/api/hooks'
+import type { ImageCacheInfo } from '@/api/hooks'
 import type {
   Analysis, DuplicateCopy, FileDetail, HealthCheck, HealthFile, HealthFilesPage, HealthFinding, HealthOperation, HealthOptions,
   HealthOverview, HealthScan, MissingSummary, OperationDetail, OperationGroup, RunningWork, ScheduledJob, SourceFailures, UnlinkedSummary,
-} from '../../../src/api/health'
+} from '@/api/health'
 import { api, cover, daysAgo, getRoutes, hoursAgo, minutesAgo, NOW, okRoutes, postJson, putJson } from '../api'
 
 const check = (id: string, category: string, status: string, message: string, over: Partial<HealthCheck> = {}): HealthCheck => ({

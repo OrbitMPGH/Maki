@@ -1,12 +1,12 @@
 import { useMemo } from 'react'
 import { Link } from 'react-router-dom'
-import { smallCoverUrl } from '../../lib/coverSrcSet'
+import { smallCoverUrl } from '@/lib/coverSrcSet'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { useSeriesLookup } from '../../api/seriesLookup'
-import { useSeries } from '../../api/hooks'
-import { formatNumber } from '../../format'
-import { IconX } from '../../lib/icons'
-import { fadeInImage } from '../../lib/useImageReveal'
+import { useSeriesLookup } from '@/api/seriesLookup'
+import { useSeries } from '@/api/hooks'
+import { formatNumber } from '@/format'
+import { IconX } from '@/lib/icons'
+import { fadeInImage } from '@/lib/useImageReveal'
 
 export function DiscoverSeedStrip({ seedIds, label, selected, onSelect }:  { seedIds: number[]; label?: string; selected?: number | null; onSelect?: (seedId: number | null) => void }) {
   const { t } = useLingui()

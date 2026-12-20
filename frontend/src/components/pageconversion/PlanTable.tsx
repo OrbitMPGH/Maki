@@ -1,14 +1,15 @@
+import { Muted, Hint, SubtleIcon } from '@/components/ui/Text'
 import { useState } from 'react'
 import { ActionIcon, Text, UnstyledButton } from '@mantine/core'
-import { IconArrowDown, IconArrowUp, IconChevronDown, IconChevronUp, IconPhotoSearch, IconX } from '../../lib/icons'
+import { IconArrowDown, IconArrowUp, IconChevronDown, IconChevronUp, IconPhotoSearch, IconX } from '@/lib/icons'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { announce } from '../../lib/announce'
-import { useReorderFocus } from '../../lib/reorder'
+import { announce } from '@/lib/announce'
+import { useReorderFocus } from '@/lib/reorder'
 import {
   type EstimateBucket, type PageConversionFormat, type PageConversionScopeRequest, type PageConversionSettings, type PageTarget,
   type RowSamplesRequest, type SampleKind, type ScopeBucket,
-} from '../../api/pageConversion'
-import { formatBytes } from '../../format'
+} from '@/api/pageConversion'
+import { formatBytes } from '@/format'
 import { FORMAT_LABELS, STOP_LABELS, useTargetLabel } from './labels'
 import type { PlanEstimate } from './PlanEstimate'
 import type { Recommendations } from './recommendation'
@@ -82,7 +83,7 @@ export function PlanTable({ value, onChange, rules, onRulesChange, scopeRequest,
       <div className="pc-plan-row" role="row" data-default>
         <div className="pc-plan-name" role="cell">
           <Text size="sm" fw={600}> {rowName(-1)} </Text>
-          <Text size="xs" c="var(--ink-3)">{rules.length === 0 ? <Trans>Every file</Trans> : <Trans>Files no rule above matches</Trans>}</Text>
+          <Hint>{rules.length === 0 ? <Trans>Every file</Trans> : <Trans>Files no rule above matches</Trans>}</Hint>
         </div>
         <TargetCells rowLabel={rowName(-1)} targets={defaults} onOpen={(kind) => open(-1, kind)} />
         <SizeCell bucket={defaultBucket} countsStale={countsStale} estimate={estimateFor(-1)} estimateStale={estimate.stale} />
@@ -116,22 +117,22 @@ function RuleRow({ index, total, rule, name, targets, defaultFormat, bucket, cou
       <div className="pc-plan-name" role="cell">
         <UnstyledButton className="pc-plan-name-button" onClick={onToggle} aria-expanded={expanded}>
           <Text size="sm" fw={600}> {number}. {name} </Text>
-          <Text size="xs" c="var(--ink-3)" lineClamp={2}>{summary ?? <Trans>Every file that reaches it</Trans>}</Text>
+          <Hint lineClamp={2}>{summary ?? <Trans>Every file that reaches it</Trans>}</Hint>
         </UnstyledButton>
       </div>
-      {rule.action === 'skip' ? (<div className="pc-plan-skip" role="cell"><Text size="sm" c="var(--ink-3)"><Trans>Skipped, left as they are</Trans></Text></div>) : (<TargetCells rowLabel={name} targets={targets} onOpen={onOpen} />)}
+      {rule.action === 'skip' ? (<div className="pc-plan-skip" role="cell"><Muted><Trans>Skipped, left as they are</Trans></Muted></div>) : (<TargetCells rowLabel={name} targets={targets} onOpen={onOpen} />)}
       <SizeCell bucket={bucket} countsStale={countsStale} estimate={rule.action === 'skip' ? undefined : estimate} estimateStale={estimateStale} />
       <div className="pc-plan-actions" role="cell">
-        <ActionIcon variant="subtle" color="var(--neutral)" aria-label={expanded ? t`Close rule ${number}` : t`Edit rule ${number}`} onClick={onToggle}>
-          {expanded ? <IconChevronUp size={16} /> : <IconChevronDown size={16} />}
-        </ActionIcon>
-        <ActionIcon variant="subtle" color="var(--neutral)" aria-label={t`Move rule ${number} up`} {...moveButton(`${rule.key}:up`, index === 0, () => moveBy(-1))}>
-          <IconArrowUp size={16} />
-        </ActionIcon>
-        <ActionIcon variant="subtle" color="var(--neutral)" aria-label={t`Move rule ${number} down`} {...moveButton(`${rule.key}:down`, index === total - 1, () => moveBy(1))}>
-          <IconArrowDown size={16} />
-        </ActionIcon>
-        <ActionIcon variant="subtle" color="var(--danger)" aria-label={t`Remove rule ${number}`} onClick={onRemove}><IconX size={16} /></ActionIcon>
+        <SubtleIcon aria-label={expanded ? t`Close rule ${number}` : t`Edit rule ${number}`} onClick={onToggle}>
+          {expanded ? <IconChevronUp /> : <IconChevronDown />}
+        </SubtleIcon>
+        <SubtleIcon aria-label={t`Move rule ${number} up`} {...moveButton(`${rule.key}:up`, index === 0, () => moveBy(-1))}>
+          <IconArrowUp />
+        </SubtleIcon>
+        <SubtleIcon aria-label={t`Move rule ${number} down`} {...moveButton(`${rule.key}:down`, index === total - 1, () => moveBy(1))}>
+          <IconArrowDown />
+        </SubtleIcon>
+        <ActionIcon variant="subtle" color="var(--danger)" aria-label={t`Remove rule ${number}`} onClick={onRemove}><IconX /></ActionIcon>
       </div>
       {expanded && (<div className="pc-plan-editor" role="cell"><RuleEditor index={index} rule={rule} defaultFormat={defaultFormat} onChange={onChange} /></div>)}
     </div>
@@ -164,7 +165,7 @@ function TargetChip({ target, ariaLabel, onClick }:  { target: PageTarget | null
           <span>{t(STOP_LABELS[target.stop])}</span>
         </span>
       ) : (<span className="pc-target-chip-text"><Trans>Same as black-and-white</Trans></span>)}
-      <IconPhotoSearch size={16} aria-hidden className="pc-target-chip-icon" />
+      <IconPhotoSearch aria-hidden className="pc-target-chip-icon" />
     </UnstyledButton>
   )
 }

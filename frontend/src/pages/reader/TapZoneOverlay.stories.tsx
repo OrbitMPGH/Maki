@@ -1,6 +1,5 @@
-import '../../styles/reader.css'
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect } from 'storybook/test'
+import { expect, type Meta, type StoryObj } from '@sb/storyHelpers'
+import '@/styles/reader.css'
 import TapZoneOverlay from './TapZoneOverlay'
 
 const meta = {

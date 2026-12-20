@@ -5,14 +5,13 @@ public class ReaderCohortRailService(
     MangaBakaLocalStore store, ILogger<ReaderCohortRailService> logger) {
     public const string RailFeed = "ReaderCohorts";
     public const string RailKey = "reader-cohorts";
-    private const int RailSize = 40;
+    const int RailSize = 40;
     public async Task<DiscoverRail?> GetAsync(ICurrentUser scope, RecommendationFilters? filters, int limit, CancellationToken ct = default, int? onlyCohort = null) {
         IReadOnlySet<long> owned;
         HashSet<long> suppressed;
         using (var dbScope = scopeFactory.CreateScope()) {
             var db = dbScope.ServiceProvider.GetRequiredService<MakiDbContext>();
-            // A singleton opening its own scope gets an unrestricted DataScope, which would exclude
-            // series from root folders the caller cannot see and leak their existence by omission.
+
             db.Scope.SetUser(scope.UserId, scope.AllRootFolders);
             owned = (await seedWeights.BuildAsync(db, scope, ct)).LibraryIds.ToHashSet();
             suppressed = await RecommendationFeedbackService.SuppressedAsync(db, scope.UserId, ct);
@@ -34,14 +33,14 @@ public class ReaderCohortRailService(
     }
 
     internal static IReadOnlyList<DiscoverCohortGroup> GroupsOf(CohortDraw draw, IReadOnlyList<MangaBakaRecommendation> items, IReadOnlySet<long> owned) {
-        var shown = items.Select(i => i.ProviderId).ToHashSet(StringComparer.Ordinal);
-        var members = draw.Picks.Select(p => (Pick: p, Id: p.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)))
+        var shown = items.Select(i => i.ProviderId).ToHashSet(Ord);
+        var members = draw.Picks.Select(p => (Pick: p, Id: p.Id.ToString(Inv)))
             .Where(x => shown.Contains(x.Id))
             .GroupBy(x => x.Pick.Cohort)
-            .ToDictionary(g => g.Key, g => g.Select(x => new DiscoverCohortMember(x.Id, Math.Round(x.Pick.Share, 4))).ToList());
+            .ToDictionary(g => g.Key, g => g.Select(x => new DiscoverCohortMember(x.Id, Round(x.Pick.Share, 4))).ToList());
         return draw.Groups.Where(g => members.ContainsKey(g.Cohort))
             .Select(g => new DiscoverCohortGroup(
-            g.Cohort, Math.Round(g.Weight, 4), g.Shared.Where(owned.Contains).Take(3).ToList(), g.Shared.Count, members[g.Cohort]))
+            g.Cohort, Round(g.Weight, 4), g.Shared.Where(owned.Contains).Take(3).ToList(), g.Shared.Count, members[g.Cohort]))
             .ToList();
     }
 
@@ -53,13 +52,11 @@ public class ReaderCohortRailService(
         return (filters ?? RecommendationFilters.None) with { ContentRatings = ContentRating.Clamp(filters?.ContentRatings, max) ?? allowed, };
     }
 
-    private async Task<Func<long, bool>?> BuildFilterAsync(RecommendationFilters? filters, CancellationToken ct) {
+    async Task<Func<long, bool>?> BuildFilterAsync(RecommendationFilters? filters, CancellationToken ct) {
         if (filters is null || (filters.ContentRatings is null && !filters.NarrowsBeyondContentRatings)) return null;
         var index = await vectorIndex.GetAsync(ct);
         if (index is null || index.Count == 0) {
-            // Only the content ratings can be applied without the index, at hydration. A never-show list or a
-            // Discover filter dropped silently would offer exactly what the reader asked not to see, so the rail
-            // is left out until the index is built.
+
             return filters.NarrowsBeyondContentRatings ? _ => false : null;
         }
         return AcceptFor(index, filters);

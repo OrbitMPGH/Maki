@@ -1,11 +1,11 @@
 namespace Maki.Api.Controllers;
 
-[ApiController, Route("api/v1/users"), Authorize(Policy = Policies.Admin), CookieSessionOnly]
+[ApiController, Route("api/v1/users"), AdminOnly, CookieSessionOnly]
 public class UsersController(
     ILocalizer localizer, MakiDbContext db, UserManager<MakiUser> userManager, AdminGuard adminGuard, ICurrentUser currentUser,
     AuthEventLogger auditLog, TimeProvider clock, ILogger<UsersController> logger, OidcRuntimeOptions oidc,
     IHubContext<EventsHub> hub, IUserSnapshotCache snapshots, SignInManager<MakiUser> signInManager,
-    AccountSecurityAlerts? alerts = null) : ControllerBase {
+    AccountSecurityAlerts? alerts = null) : MakiControllerBase(localizer) {
     [HttpGet]
     public async Task<IActionResult> List(CancellationToken ct) {
         var users = await db.Users.AsNoTracking().OrderBy(u => u.Id).ToListAsync(ct);
@@ -16,22 +16,20 @@ public class UsersController(
     }
 
     [HttpPost]
-    public async Task<IActionResult> Create([FromBody] SaveUserRequest request, CancellationToken ct) {
+    public async Task<IActionResult> Create(SaveUserRequest request, CancellationToken ct) {
         var username = request.Username?.Trim();
-        if (string.IsNullOrEmpty(username)) return this.Fail(localizer, "error.users.usernameRequired");
-        if (string.IsNullOrEmpty(request.Password)) return this.Fail(localizer, "error.users.passwordRequired");
+        if (Empty(username)) return Fail("error.users.usernameRequired");
+        if (Empty(request.Password)) return Fail("error.users.passwordRequired");
         var rating = request.MaxContentRating;
         if (rating is not null && !ContentRating.IsValid(rating))
-            return this.Fail(localizer, "error.users.invalidContentRating", new { ratings = string.Join(", ", ContentRating.All) });
+            return Fail("error.users.invalidContentRating", new { ratings = string.Join(", ", ContentRating.All) });
         var user = new MakiUser {
             UserName = username,
-            DisplayName = string.IsNullOrWhiteSpace(request.DisplayName) ? null : request.DisplayName.Trim(),
-            // A conservative default rather than the instance-wide one: a new account should not
-            // silently inherit whatever the admin set for themselves.
+            DisplayName = Blank(request.DisplayName) ? null : request.DisplayName.Trim(),
+
             Permissions = DefinedBitsOnly(request.Permissions) ?? MakiPermissions.DefaultForNewUser,
             MaxContentRating = rating ?? ContentRating.Safe,
-            // Fail closed. A new user sees an empty library until they are granted a folder, rather
-            // than the whole thing until someone remembers to restrict them.
+
             AllRootFolders = request.AllRootFolders ?? false,
             Disabled = request.Disabled ?? false,
             CreatedAt = clock.GetUtcNow().UtcDateTime
@@ -39,7 +37,7 @@ public class UsersController(
         var created = await userManager.CreateAsync(user, request.Password);
         if (!created.Succeeded) return BadRequest(new { error = Describe(created) });
         await ReplaceRootFolderGrantsAsync(user, request.RootFolderIds, ct);
-        // Explicit id, not the ambient scope: this is running as the admin who pressed Create.
+
         await ReadingProfileSeeder.SeedAsync(db, user.Id, ct);
         await auditLog.LogAsync(AuthEventType.UserCreated, currentUser.UserName, currentUser.UserId,
             HttpContext, detail: $"created \"{username}\" with {user.Permissions}", ct: ct);
@@ -48,15 +46,13 @@ public class UsersController(
     }
 
     [HttpPut("{id:int}")]
-    public async Task<IActionResult> Update(int id, [FromBody] SaveUserRequest request, CancellationToken ct) {
+    public async Task<IActionResult> Update(int id, SaveUserRequest request, CancellationToken ct) {
         if (request.MaxContentRating is { } requestedRating && !ContentRating.IsValid(requestedRating))
-            return this.Fail(localizer, "error.users.invalidContentRating", new { ratings = string.Join(", ", ContentRating.All) });
+            return Fail("error.users.invalidContentRating", new { ratings = string.Join(", ", ContentRating.All) });
         using var adminLock = await AdminGuard.LockAsync(ct);
         var user = await db.Users.FirstOrDefaultAsync(u => u.Id == id, ct);
         if (user is null) return NotFound();
-        // SetUserNameAsync and ResetPasswordAsync each save every tracked change, so without this a
-        // later refusal would leave the earlier edits committed while skipping the stamp rotation,
-        // the hub disconnect and the audit row below.
+
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         var wasAdmin = user.Permissions.Grants(MakiPermission.Admin);
         var before = user.Permissions;
@@ -66,40 +62,36 @@ public class UsersController(
         var grantsBefore = request.RootFolderIds is null ? null : (await RootFolderIdsAsync(user, ct)).ToHashSet();
         if (DefinedBitsOnly(request.Permissions) is { } permissions) {
             var losingAdmin = wasAdmin && !permissions.Grants(MakiPermission.Admin);
-            if (losingAdmin && user.Id == currentUser.UserId) return this.Fail(localizer, "error.users.cannotRemoveOwnAdmin");
-            if (losingAdmin && await IsLastAdminAsync(user.Id, ct)) return this.Fail(localizer, "error.users.lastAdministrator");
+            if (losingAdmin && user.Id == currentUser.UserId) return Fail("error.users.cannotRemoveOwnAdmin");
+            if (losingAdmin && await IsLastAdminAsync(user.Id, ct)) return Fail("error.users.lastAdministrator");
             user.Permissions = permissions;
         }
         if (request.Disabled is { } disabled) {
-            if (disabled && user.Id == currentUser.UserId) return this.Fail(localizer, "error.users.cannotDisableSelf");
+            if (disabled && user.Id == currentUser.UserId) return Fail("error.users.cannotDisableSelf");
             if (disabled && user.Permissions.Grants(MakiPermission.Admin) && await IsLastAdminAsync(user.Id, ct))
-                return this.Fail(localizer, "error.users.lastAdministrator");
+                return Fail("error.users.lastAdministrator");
             user.Disabled = disabled;
         }
         if (request.Username?.Trim() is { Length: > 0 } username &&
-            !string.Equals(username, user.UserName, StringComparison.Ordinal)) {
+            !Eq(username, user.UserName)) {
             var renamed = await userManager.SetUserNameAsync(user, username);
             if (!renamed.Succeeded) return BadRequest(new { error = Describe(renamed) });
-            // Identity rotates the stamp on a rename. A rename is not an access change, and the name
-            // claim is reloaded from the snapshot per request, so keep every session alive.
+
             user.SecurityStamp = stampBefore;
         }
         if (request.DisplayName is not null) user.DisplayName = request.DisplayName.Trim() is { Length: > 0 } name ? name : null;
         if (request.MaxContentRating is { } rating) user.MaxContentRating = rating;
         if (request.AllRootFolders is { } allFolders) user.AllRootFolders = allFolders;
-        if (!string.IsNullOrEmpty(request.Password)) {
-            // An admin reset goes through the token, not through ChangePassword: the admin does not
-            // know the current password and must not have to.
+        if (!Empty(request.Password)) {
+
             var token = await userManager.GeneratePasswordResetTokenAsync(user);
             var reset = await userManager.ResetPasswordAsync(user, token, request.Password);
             if (!reset.Succeeded) return BadRequest(new { error = Describe(reset) });
         }
         await ReplaceRootFolderGrantsAsync(user, request.RootFolderIds, ct);
         await db.SaveChangesAsync(ct);
-        // Only a change that takes access away, or a password reset, ends existing sessions. Permission
-        // checks read the database per request and are current once the snapshot cache is evicted
-        // below, so widening a grant or editing a name, rating or folder list must not sign anyone out.
-        var revokeSessions = user.Disabled != wasDisabled || !string.IsNullOrEmpty(request.Password)
+
+        var revokeSessions = user.Disabled != wasDisabled || !Empty(request.Password)
             || (!user.Permissions.Grants(MakiPermission.Admin) && (before & ~user.Permissions) != 0);
         IReadOnlyList<PushDevice>? devices = null;
         if (revokeSessions) {
@@ -121,7 +113,7 @@ public class UsersController(
                 HttpContext, detail: $"updated \"{user.UserName}\"", ct: ct);
         var rootFolderIds = await RootFolderIdsAsync(user, ct);
         if (alerts is not null && user.Id != currentUser.UserId) {
-            if (!string.IsNullOrEmpty(request.Password))
+            if (!Empty(request.Password))
                 await alerts.RaiseAsync(user.Id, AccountSecurityAlerts.PasswordReset, ct: ct, devices: devices);
             if (user.Permissions != before)
                 await alerts.RaiseAsync(user.Id, AccountSecurityAlerts.PermissionsChanged, ct: ct, devices: devices);
@@ -138,10 +130,10 @@ public class UsersController(
         using var adminLock = await AdminGuard.LockAsync(ct);
         var user = await db.Users.FirstOrDefaultAsync(u => u.Id == id, ct);
         if (user is null) return NotFound();
-        if (user.Id == currentUser.UserId) return this.Fail(localizer, "error.users.cannotDeleteSelf");
+        if (user.Id == currentUser.UserId) return Fail("error.users.cannotDeleteSelf");
         if (user.Permissions.Grants(MakiPermission.Admin) && await IsLastAdminAsync(user.Id, ct))
-            return this.Fail(localizer, "error.users.lastAdministrator");
-        var name = user.UserName ?? string.Empty;
+            return Fail("error.users.lastAdministrator");
+        var name = user.UserName ?? "";
         await ChapterNoteCleanup.ForgetAuthorAsync(db, user.Id, ct);
         db.Users.Remove(user);
         await db.SaveChangesAsync(ct);
@@ -156,7 +148,7 @@ public class UsersController(
 
     [HttpPost("{id:int}/2fa/reset")]
     public async Task<IActionResult> ResetTwoFactor(int id, CancellationToken ct) {
-        if (id == currentUser.UserId) return this.Fail(localizer, "error.users.cannotResetOwnTwoFactor");
+        if (id == currentUser.UserId) return Fail("error.users.cannotResetOwnTwoFactor");
         var user = await userManager.FindByIdAsync(id.ToString());
         if (user is null) return NotFound();
         await userManager.SetTwoFactorEnabledAsync(user, false);
@@ -178,7 +170,7 @@ public class UsersController(
         var logins = (await userManager.GetLoginsAsync(user)).Where(l => l.LoginProvider == AuthSchemes.Oidc).ToList();
         if (logins.Count == 0) return NotFound();
         if (!await AccountCredentials.PasswordLoginAvailableAsync(userManager, oidc, user))
-            return this.Conflict(localizer, "error.users.onlySignInMethod");
+            return ConflictMsg("error.users.onlySignInMethod");
         foreach (var login in logins) {
             var removed = await userManager.RemoveLoginAsync(user, login.LoginProvider, login.ProviderKey);
             if (!removed.Succeeded) return BadRequest(new { error = Describe(removed) });
@@ -192,32 +184,28 @@ public class UsersController(
     }
 
     [HttpGet("auditlog")]
-    public async Task<IActionResult> AuditLog([FromQuery] int limit = 200, CancellationToken ct = default) {
-        var events = await db.AuthEvents.AsNoTracking().OrderByDescending(a => a.Id).Take(Math.Clamp(limit, 1, 1000))
+    public async Task<IActionResult> AuditLog(int limit = 200, CancellationToken ct = default) {
+        var events = await db.AuthEvents.AsNoTracking().OrderByDescending(a => a.Id).Take(Clamp(limit, 1, 1000))
             .Select(a => new AuthEventDto(a.Timestamp, a.Type, a.UserId, a.UserName, a.ClientIp, a.UserAgent, a.Detail))
             .ToListAsync(ct);
         return Ok(events);
     }
 
-    // An undefined bit stored today becomes a real grant the day a permission is appended there.
-    private static MakiPermission? DefinedBitsOnly(MakiPermission? permissions) =>
+    static MakiPermission? DefinedBitsOnly(MakiPermission? permissions) =>
         permissions & (MakiPermission.Admin | MakiPermissions.AllNonAdmin);
-    private Task<bool> IsLastAdminAsync(int userId, CancellationToken ct) => adminGuard.IsLastAdminAsync(userId, ct);
-    private async Task ReplaceRootFolderGrantsAsync(MakiUser user, IReadOnlyList<int>? rootFolderIds, CancellationToken ct) {
+    Task<bool> IsLastAdminAsync(int userId, CancellationToken ct) => adminGuard.IsLastAdminAsync(userId, ct);
+    async Task ReplaceRootFolderGrantsAsync(MakiUser user, IReadOnlyList<int>? rootFolderIds, CancellationToken ct) {
         if (rootFolderIds is null) return;
         var existing = await db.UserRootFolders.Where(g => g.UserId == user.Id).ToListAsync(ct);
         db.UserRootFolders.RemoveRange(existing);
-        // Filter against real root folders so a stale id from the client cannot create a grant that
-        // the FK would reject on save.
+
         var valid = await db.RootFolders.Where(r => rootFolderIds.Contains(r.Id)).Select(r => r.Id).ToListAsync(ct);
         foreach (var folderId in valid)
             db.UserRootFolders.Add(new UserRootFolder { UserId = user.Id, RootFolderId = folderId });
         await db.SaveChangesAsync(ct);
     }
 
-    // The stored grants even for an all-folders account, so unticking "All root folders" in the editor
-    // brings back the selection that was kept rather than every folder.
-    private async Task<IReadOnlyList<int>> RootFolderIdsAsync(MakiUser user, CancellationToken ct) =>
+    async Task<IReadOnlyList<int>> RootFolderIdsAsync(MakiUser user, CancellationToken ct) =>
         await db.UserRootFolders.Where(g => g.UserId == user.Id).Select(g => g.RootFolderId).ToListAsync(ct);
-    private static string Describe(IdentityResult result) => string.Join("; ", result.Errors.Select(e => e.Description));
+    static string Describe(IdentityResult result) => string.Join("; ", result.Errors.Select(e => e.Description));
 }

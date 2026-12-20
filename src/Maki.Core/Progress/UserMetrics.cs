@@ -18,7 +18,7 @@ public record UserMetrics {
     public bool ReadAtDawn { get; init; }
     public bool ResumedAbandonedSeries { get; init; }
     public bool ReadOnNewYearsDay { get; init; }
-    // Instance-wide, from the null-UserId events.
+
     public long LibrarySeries { get; init; }
     public long ChaptersDownloaded { get; init; }
     public IReadOnlyList<ReadingDay> Days { get; init; } = [];

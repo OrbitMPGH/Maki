@@ -1,9 +1,9 @@
 import { useEffect } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useLingui } from '@lingui/react/macro'
-import { useAuth } from '../auth/AuthProvider'
-import { CatalogueBrowser, type CatalogueSeed } from '../components/CatalogueBrowser'
-import { PageHeader } from '../components/ui/PageHeader'
+import { useAuth } from '@/auth/AuthProvider'
+import { CatalogueBrowser, type CatalogueSeed } from '@/components/CatalogueBrowser'
+import { PageHeader } from '@/components/ui/PageHeader'
 
 export default function AddSeriesPage() {
   const { t } = useLingui()

@@ -1,12 +1,12 @@
 import { useEffect, useRef } from 'react'
 import type { CSSProperties } from 'react'
 import { Button, Loader, Stack, Text } from '@mantine/core'
-import { notifications } from '../../lib/toast'
-import { IconBook, IconCircleCheckFilled, IconRefresh } from '../../lib/icons'
+import { notifications } from '@/lib/toast'
+import { IconBook, IconCircleCheckFilled, IconRefresh } from '@/lib/icons'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
-import { releaseSeriesPreview, useSeriesPreview, useStartSeriesPreview } from '../../api/preview'
-import { useShownInline } from '../../lib/inlineErrors'
+import { releaseSeriesPreview, useSeriesPreview, useStartSeriesPreview } from '@/api/preview'
+import { useShownInline } from '@/lib/inlineErrors'
 import { Tooltip } from '../ui/Tooltip'
 
 export function PreviewChapterButton({ providerId, title, onRead, compact = false }:  { providerId: string; title: string; onRead: () => void; compact?: boolean }) {
@@ -34,7 +34,7 @@ export function PreviewChapterButton({ providerId, title, onRead, compact = fals
     notifications.show({
       id: notificationId,
       color: 'var(--ok)',
-      icon: <IconCircleCheckFilled size={16} />,
+      icon: <IconCircleCheckFilled />,
       title: t`First chapter ready`,
       message: (
         <Stack gap={6} align="flex-start">
@@ -76,7 +76,7 @@ export function PreviewChapterButton({ providerId, title, onRead, compact = fals
     if (status === 'ready' && !failure) read()
     else start(providerId)
   }
-  const icon = working ? (<Loader size={14} color="var(--brand)" />) : failure ? (<IconRefresh size={16} />) : (<IconBook size={16} />)
+  const icon = working ? (<Loader size={14} color="var(--brand)" />) : failure ? (<IconRefresh />) : (<IconBook />)
   const progressStyle = progress != null ? ({ '--preview-progress': `${Math.round(progress * 100)}%` } as CSSProperties) : undefined
   if (compact) {
     const shortLabel = failure ? (<Trans>Try again</Trans>) : status === 'ready' ? (<Trans>Read</Trans>) : status === 'fetching' && pageCount > 0 ? (`${donePages}/${pageCount}`) : working ? (<Trans>Searching</Trans>) : (<Trans>Preview</Trans>)

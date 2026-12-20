@@ -1,5 +1,5 @@
 import { useLingui } from '@lingui/react/macro'
-import { RATING_WORDS, ratingWordFor } from '../../lib/ratingWords'
+import { RATING_WORDS, ratingWordFor } from '@/lib/ratingWords'
 
 const ASCENDING = [...RATING_WORDS].reverse()
 

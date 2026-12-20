@@ -1,18 +1,19 @@
+import { DefBtn } from '@/components/ui/Text'
 import { Link } from 'react-router-dom'
 import { Button, Group, SegmentedControl, Text } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
-import { IconAdjustmentsHorizontal, IconFilter, IconLock, IconThumbDown, IconThumbUp } from '../../../lib/icons'
-import type { TasteInsights, TasteMember, TasteProfile, TasteView } from '../../../api/hooks'
-import { useFeedbackLab } from '../../../api/recommendationFeedback'
-import { DiscoverTasteStrip } from '../../../components/discover/DiscoverTasteStrip'
-import { Panel } from '../../../components/ui/Panel'
-import { formatNumber, formatPercent } from '../../../format'
-import { smallCoverUrl } from '../../../lib/coverSrcSet'
+import { IconAdjustmentsHorizontal, IconFilter, IconLock, IconThumbDown, IconThumbUp } from '@/lib/icons'
+import type { TasteInsights, TasteMember, TasteProfile, TasteView } from '@/api/hooks'
+import { useFeedbackLab } from '@/api/recommendationFeedback'
+import { DiscoverTasteStrip } from '@/components/discover/DiscoverTasteStrip'
+import { Panel } from '@/components/ui/Panel'
+import { formatNumber, formatPercent } from '@/format'
+import { smallCoverUrl } from '@/lib/coverSrcSet'
 import { AvoidRow } from '../FeedbackLab'
 import { useManageSignals } from '../useManageSignals'
-import { fadeInImage } from '../../../lib/useImageReveal'
-import { Tooltip } from '../../../components/ui/Tooltip'
+import { fadeInImage } from '@/lib/useImageReveal'
+import { Tooltip } from '@/components/ui/Tooltip'
 
 const HEADLINE = 3
 const COLLAGE = 8
@@ -90,7 +91,7 @@ export function TastePortrait({ view, onView, insights, profile, canRecommend, o
     <Panel p={{ base: 'md', sm: 'xl' }} className="taste-portrait">
       <div className="taste-portrait-main">
         <Group justify="space-between" gap="sm" wrap="wrap">
-          <span className="taste-private"><IconLock size={16} aria-hidden /><Trans>Only you can see this</Trans></span>
+          <span className="taste-private"><IconLock aria-hidden /><Trans>Only you can see this</Trans></span>
           <SegmentedControl
             aria-label={t`View`} size="xs" value={view} onChange={(v) => onView(v as TasteView)}
             data={[{ value: 'read', label: t`What you've read` }, { value: 'shelf', label: t`Everything you own` },]}
@@ -126,8 +127,8 @@ export function TastePortrait({ view, onView, insights, profile, canRecommend, o
           </div>
         )}
         <Group gap="sm" wrap="wrap">
-          <Button leftSection={<IconFilter size={16} />} disabled={!canRecommend} onClick={onRecommend}><Trans>Recommend from this</Trans></Button>
-          {signals && (<Button variant="default" leftSection={<IconAdjustmentsHorizontal size={16} />} onClick={() => manage('titles')}><Trans>Manage signals</Trans></Button>)}
+          <Button leftSection={<IconFilter />} disabled={!canRecommend} onClick={onRecommend}><Trans>Recommend from this</Trans></Button>
+          {signals && (<DefBtn leftSection={<IconAdjustmentsHorizontal />} onClick={() => manage('titles')}><Trans>Manage signals</Trans></DefBtn>)}
         </Group>
       </div>
       {covers.length >= 4 && (

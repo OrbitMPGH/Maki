@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { Button, Stack, Text } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { IconCloudOff } from '../lib/icons'
-import { AuthFrame } from '../components/auth/AuthFrame'
-import { useConnectivity } from '../lib/connectivity'
+import { IconCloudOff } from '@/lib/icons'
+import { AuthFrame } from '@/components/auth/AuthFrame'
+import { useConnectivity } from '@/lib/connectivity'
 import { useAuth } from './AuthProvider'
-import { Note } from '../components/ui/Note'
+import { Note } from '@/components/ui/Note'
 
 const RETRY_MS = 30_000
 
@@ -27,7 +27,7 @@ export function OfflineStartPage() {
     <AuthFrame title={t`You're offline`} mood="asleep">
       <Stack>
         <Text size="sm" c="var(--ink-2)"><Trans>Nothing is saved on this device yet.</Trans></Text>
-        <div className="auth-retry-line"><IconCloudOff size={16} aria-hidden /><Trans>Checking again every 30 seconds</Trans></div>
+        <div className="auth-retry-line"><IconCloudOff aria-hidden /><Trans>Checking again every 30 seconds</Trans></div>
         {stillOffline && !checking && (<Note tone="warn"><Trans>Still can't reach the server.</Trans></Note>)}
         <Button onClick={() => void tryNow()} loading={checking} fullWidth><Trans>Try again</Trans></Button>
       </Stack>

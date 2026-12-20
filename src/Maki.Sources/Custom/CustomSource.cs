@@ -5,19 +5,17 @@ public sealed partial class CustomSource : ISource {
     public const int MaxListPages = 50;
     public const int MaxChapters = 5000;
     public const int MaxPages = 1000;
-    private readonly IHtmlFetcher _fetcher;
-    // The route GetPagesAsync resolved, seen by every FetchAsync it awaits (the engine helpers
-    // included), so the chapter page and its images share one route. An async method's changes to an
-    // AsyncLocal never flow back to its caller, so it needs no reset.
-    private readonly AsyncLocal<ProxyRoute?> _pagesRoute = new();
-    private readonly IHttpClientFactory _http;
-    private readonly SpacingGate _gate;
-    private readonly Func<string, string, ProxyRoute, IReadOnlyDictionary<string, string>>? _sessionHeaders;
-    private readonly ISourceProxyResolver _proxies;
-    private readonly Uri _base;
-    private readonly SourceCatalog _catalogue = new(TimeSpan.FromHours(6));
-    private readonly CustomEngineOptions? _engine;
-    private readonly Uri? _api;
+    readonly IHtmlFetcher _fetcher;
+
+    readonly AsyncLocal<ProxyRoute?> _pagesRoute = new();
+    readonly IHttpClientFactory _http;
+    readonly SpacingGate _gate;
+    readonly Func<string, string, ProxyRoute, IReadOnlyDictionary<string, string>>? _sessionHeaders;
+    readonly ISourceProxyResolver _proxies;
+    readonly Uri _base;
+    readonly SourceCatalog _catalogue = new(Hours(6));
+    readonly CustomEngineOptions? _engine;
+    readonly Uri? _api;
     public CustomSource(
         CustomSourceDefinition definition, IHtmlFetcher fetcher, IHttpClientFactory http, SpacingGate gate,
         Func<string, string, ProxyRoute, IReadOnlyDictionary<string, string>>? sessionHeaders = null,
@@ -67,7 +65,7 @@ public sealed partial class CustomSource : ISource {
     public IReadOnlyList<string> CoverHosts => Definition.CoverHosts;
     public bool HasSearch => Definition.HasSearch;
     public string? ResolveSeriesIdFromUrl(Uri url) => CustomTemplate.Match(_base, SeriesTemplate, url, CustomTemplate.SeriesId);
-    // ── Search ────────────────────────────────────────────────────────
+
     public async Task<IReadOnlyList<SourceSeriesResult>> SearchAsync(string title, CancellationToken ct = default) {
         switch (Definition.Engine) {
             case CustomEngines.Madara: return await MadaraSearchAsync(title, ct);
@@ -84,9 +82,9 @@ public sealed partial class CustomSource : ISource {
         return [];
     }
 
-    private async Task<List<SourceSeriesResult>> LoadCatalogueAsync(CustomCatalogue catalogue, CancellationToken ct) {
-        var results = new List<SourceSeriesResult>();
-        var seen = new HashSet<string>(StringComparer.Ordinal);
+    async Task<List<SourceSeriesResult>> LoadCatalogueAsync(CustomCatalogue catalogue, CancellationToken ct) {
+        List<SourceSeriesResult> results = [];
+        var seen = new HashSet<string>(Ord);
         Uri? next = CustomTemplate.Expand(_base, catalogue.Url);
         for (var i = 0; i < MaxListPages && next is not null && seen.Add(next.AbsoluteUri); i++) {
             var page = await FetchAsync(next, ct);
@@ -98,8 +96,8 @@ public sealed partial class CustomSource : ISource {
         return results.DistinctBy(r => r.SourceSeriesId).ToList();
     }
 
-    private List<SourceSeriesResult> SeriesResults(ListExtractor item, FieldExtractor id, FieldExtractor? title, FieldExtractor? cover, CustomPage page) {
-        var results = new List<SourceSeriesResult>();
+    List<SourceSeriesResult> SeriesResults(ListExtractor item, FieldExtractor id, FieldExtractor? title, FieldExtractor? cover, CustomPage page) {
+        List<SourceSeriesResult> results = [];
         foreach (var entry in CustomExtractor.List(item, page)) {
             if (IdOf(id, entry, page.Url) is not { } seriesId) continue;
             results.Add(
@@ -110,7 +108,6 @@ public sealed partial class CustomSource : ISource {
         return results.DistinctBy(r => r.SourceSeriesId).ToList();
     }
 
-    // ── Series ────────────────────────────────────────────────────────
     public async Task<SourceSeriesDetail> GetSeriesAsync(string sourceSeriesId, CancellationToken ct = default) {
         switch (Definition.Engine) {
             case CustomEngines.Madara: return await MadaraSeriesAsync(sourceSeriesId, ct);
@@ -132,7 +129,6 @@ public sealed partial class CustomSource : ISource {
         });
     }
 
-    // ── Chapters ──────────────────────────────────────────────────────
     public async Task<IReadOnlyList<SourceChapter>> ListChaptersAsync(string sourceSeriesId, string? languageFilter = null, CancellationToken ct = default) =>
         SourceChapterList.Normalize((await ListEntriesAsync(sourceSeriesId, ct)).Select(e => e.Chapter));
     public sealed record ListedChapter(SourceChapter Chapter, string? ItemHref);
@@ -144,9 +140,9 @@ public sealed partial class CustomSource : ISource {
             case CustomEngines.HeanCms: return await HeanEntriesAsync(sourceSeriesId, ct);
         }
         var chapters = Definition.Chapters;
-        var entries = new List<ListedChapter>();
+        List<ListedChapter> entries = [];
         var items = 0;
-        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var seen = new HashSet<string>(Ord);
         Uri? next = CustomTemplate.Expand(_base, chapters.ListUrl ?? SeriesTemplate, sourceSeriesId);
         for (var i = 0; i < MaxListPages && next is not null && seen.Add(next.AbsoluteUri) && entries.Count < MaxChapters; i++) {
             var page = await FetchAsync(next, ct);
@@ -156,13 +152,12 @@ public sealed partial class CustomSource : ISource {
                 if (Extract(() => ChapterOf(sourceSeriesId, item, page)) is { } chapter) entries.Add(chapter);
             next = Resolve(page.Url, Extract(() => CustomExtractor.PageField(chapters.NextPage, page)));
         }
-        // A page that was fetched fine but matched nothing is a layout change, not a series with no
-        // chapters: an empty listing would stall a monitored series without anyone noticing.
+
         if (items == 0) throw new SourceErrorException($"{DisplayName}: no chapters matched {Describe(chapters.Item)}");
         return entries.Take(MaxChapters).ToList();
     }
 
-    private ListedChapter? ChapterOf(string seriesId, CustomItem item, CustomPage page) {
+    ListedChapter? ChapterOf(string seriesId, CustomItem item, CustomPage page) {
         var chapters = Definition.Chapters;
         if (IdOf(chapters.Id, item, page.Url) is not { } chapterId) return null;
         var href = Resolve(page.Url, item.Href)?.AbsoluteUri;
@@ -179,10 +174,8 @@ public sealed partial class CustomSource : ISource {
         href);
     }
 
-    // ── Pages ─────────────────────────────────────────────────────────
     public async Task<ChapterPages> GetPagesAsync(SourceChapter chapter, CancellationToken ct = default) {
-        // One route for the whole chapter: the clearance headers below were earned through it, and
-        // every image request goes out on it.
+
         var route = await _proxies.ResolveAsync(Definition.SourceName, ct);
         _pagesRoute.Value = route;
         var chapterUrl = ChapterUrl(chapter.SourceSeriesId, chapter.SourceChapterId);
@@ -203,24 +196,24 @@ public sealed partial class CustomSource : ISource {
         return Pages(urls, route);
     }
 
-    private static List<string> ImageUrls(CustomPage page, IEnumerable<string?> raw) => raw.Select(r => Resolve(page.Url, r))
+    static List<string> ImageUrls(CustomPage page, IEnumerable<string?> raw) => raw.Select(r => Resolve(page.Url, r))
         .Where(u => u is not null && (u.Scheme == Uri.UriSchemeHttps || u.Scheme == Uri.UriSchemeHttp))
         .Select(u => u!.AbsoluteUri)
-        .Distinct(StringComparer.Ordinal)
+        .Distinct(Ord)
         .Take(MaxPages)
         .ToList();
-    private ChapterPages Pages(List<string> urls, ProxyRoute route) => new ChapterPages(urls
+    ChapterPages Pages(List<string> urls, ProxyRoute route) => new ChapterPages(urls
             .Select(url => {
                 var headers = ImageHeaders(new Uri(url), route);
                 return new PageRequest(url, headers, Fetch: token => FetchImageAsync(url, headers, route, token));
             })
             .ToList());
-    private IReadOnlyDictionary<string, string> ImageHeaders(Uri image, ProxyRoute route) {
-        var headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["User-Agent"] = BrowserUserAgent.Value, ["Referer"] = _base.AbsoluteUri };
+    IReadOnlyDictionary<string, string> ImageHeaders(Uri image, ProxyRoute route) {
+        var headers = new Dictionary<string, string>(OrdIgnoreCase) { ["User-Agent"] = BrowserUserAgent.Value, ["Referer"] = _base.AbsoluteUri };
         if (_sessionHeaders is not null && CustomHost.Same(image.Host, _base.Host))
             foreach (var (key, value) in _sessionHeaders(image.Host, _base.AbsoluteUri, route))
                 headers[key] = value;
-        // A definition's own headers are for its site; an image CDN elsewhere doesn't get them.
+
         if (CustomHost.Same(image.Host, _base.Host)) foreach (var (key, value) in Definition.Headers) headers[key] = value;
         return headers;
     }
@@ -232,7 +225,7 @@ public sealed partial class CustomSource : ISource {
 
     public async Task<byte[]> FetchImageAsync(string url, IReadOnlyDictionary<string, string> headers, CancellationToken ct) =>
         await FetchImageAsync(url, headers, await _proxies.ResolveAsync(Definition.SourceName, ct), ct);
-    private async Task<byte[]> FetchImageAsync(string url, IReadOnlyDictionary<string, string> headers, ProxyRoute route, CancellationToken ct) {
+    async Task<byte[]> FetchImageAsync(string url, IReadOnlyDictionary<string, string> headers, ProxyRoute route, CancellationToken ct) {
         PublicAddressGuard.EnsureAllowed(url);
         await _gate.WaitAsync(ct);
         using var request = new HttpRequestMessage(HttpMethod.Get, url);
@@ -247,50 +240,49 @@ public sealed partial class CustomSource : ISource {
         return await response.Content.ReadAsByteArrayAsync(ct);
     }
 
-    // ── Helpers ───────────────────────────────────────────────────────
     public Uri SeriesUrl(string seriesId) => CustomTemplate.Expand(_base, SeriesTemplate, seriesId);
     public Uri ChapterUrl(string seriesId, string chapterId) =>
         CustomTemplate.Expand(_base, ChapterTemplate, seriesId, chapterId);
-    private async Task<CustomPage> FetchAsync(Uri url, CancellationToken ct, string? formBody = null) {
-        if (!CustomHost.Same(url.Host, _base.Host) && !string.Equals(url.Host, _api?.Host, StringComparison.OrdinalIgnoreCase))
+    async Task<CustomPage> FetchAsync(Uri url, CancellationToken ct, string? formBody = null) {
+        if (!CustomHost.Same(url.Host, _base.Host) && !EqI(url.Host, _api?.Host))
             throw new SourceErrorException($"{DisplayName} only reads pages on {_base.Host}, not {url.Host}");
         await _gate.WaitAsync(ct);
-        var headers = new Dictionary<string, string>(Definition.Headers, StringComparer.OrdinalIgnoreCase);
+        var headers = new Dictionary<string, string>(Definition.Headers, OrdIgnoreCase);
         headers.TryAdd("Referer", _base.AbsoluteUri);
         if (formBody is not null) headers.TryAdd("X-Requested-With", "XMLHttpRequest");
         var body = await _fetcher.FetchAsync(new HtmlFetchRequest(url.AbsoluteUri, FormBody: formBody, Headers: headers, Route: _pagesRoute.Value), ct);
         return new CustomPage(body, url);
     }
 
-    private string? IdOf(FieldExtractor field, CustomItem item, Uri pageUrl) {
+    string? IdOf(FieldExtractor field, CustomItem item, Uri pageUrl) {
         var raw = CustomExtractor.Field(field with { Regex = null }, item);
         if (raw is null) return null;
-        if (field.Attr is "href" or "src" || raw.StartsWith('/') || raw.StartsWith("http", StringComparison.OrdinalIgnoreCase)) {
+        if (field.Attr is "href" or "src" || raw.StartsWith('/') || raw.StartsWith("http", OrdinalIgnoreCase)) {
             if (!Uri.TryCreate(pageUrl, raw, out var resolved) || !CustomHost.Same(resolved.Host, _base.Host)) return null;
             raw = resolved.AbsolutePath;
         }
         return CustomExtractor.Narrow(raw, field.Regex);
     }
 
-    private static Uri? Resolve(Uri pageUrl, string? raw) =>
-        !string.IsNullOrWhiteSpace(raw) && Uri.TryCreate(pageUrl, raw.Trim(), out var uri) ? uri : null;
-    private static string? Meta(CustomPage page, string property) =>
+    static Uri? Resolve(Uri pageUrl, string? raw) =>
+        !Blank(raw) && Uri.TryCreate(pageUrl, raw.Trim(), out var uri) ? uri : null;
+    static string? Meta(CustomPage page, string property) =>
         page.Document.QuerySelector($"meta[property='{property}'], meta[name='{property}']")?.GetAttribute("content")?.Trim() is { Length: > 0 } value
             ? value
             : null;
-    private static DateTime? ParseDate(string? text, DateExtractor? date) {
-        if (string.IsNullOrWhiteSpace(text) || date is null) return null;
+    static DateTime? ParseDate(string? text, DateExtractor? date) {
+        if (Blank(text) || date is null) return null;
         return date.Format switch {
             "relative" => RelativeDate.Parse(text),
-            "iso" => DateTime.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var iso) ? iso : null,
+            "iso" => DateTime.TryParse(text, Inv, AssumeUniversal | AdjustToUniversal, out var iso) ? iso : null,
             var format => DateTime.TryParseExact(text.Trim(), format, CustomSourceEnums.Culture(date.Culture),
-                DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var exact) ? exact : null
+                AssumeUniversal | AdjustToUniversal, out var exact) ? exact : null
         };
     }
 
-    private static string Describe(ListExtractor list) =>
+    static string Describe(ListExtractor list) =>
         list.Css is { } css ? $"css '{css}'" : list.Regex is { } regex ? $"regex '{regex}'" : $"json path '{list.Json?.Path}'";
-    private T Extract<T>(Func<T> extract) {
+    T Extract<T>(Func<T> extract) {
         try { return extract(); } catch (RegexMatchTimeoutException ex) {
             throw new SourceErrorException($"{DisplayName}: the pattern '{ex.Pattern}' took too long and was stopped");
         } catch (System.Text.Json.JsonException ex) {

@@ -1,6 +1,4 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, waitFor } from 'storybook/test'
-import { calledWith } from '../../../.storybook/storyHelpers'
+import { calledWith, expect, fn, wf, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { RatingScoreButtons } from './RatingScoreButtons'
 
 const meta = { component: RatingScoreButtons, tags: ['ai-generated'], args: { label: 'Rate this series', onPick: fn() } } satisfies Meta<typeof RatingScoreButtons>
@@ -19,11 +17,11 @@ export const SoFarDecimal: Story = {
   play: async ({ canvas }) => {
     for (const [name, fill] of [['Good 7', '50%'], ['Decent 6', '100%'], ['Very good 8', '0%']]) {
       const btn = await canvas.findByRole('button', { name })
-      await waitFor(() => expect(btn.style.getPropertyValue('--fill')).toBe(fill))
+      await wf(() => expect(btn.style.getPropertyValue('--fill')).toBe(fill))
     }
   },
 }
 export const Rated: Story = {
   args: { value: 8 },
-  play: async ({ canvas }) => { const eight = await canvas.findByRole('button', { name: 'Very good 8' }); await waitFor(() => expect(eight).toHaveAttribute('aria-pressed', 'true')) },
+  play: async ({ canvas }) => { const eight = await canvas.findByRole('button', { name: 'Very good 8' }); await wf(() => expect(eight).toHaveAttribute('aria-pressed', 'true')) },
 }

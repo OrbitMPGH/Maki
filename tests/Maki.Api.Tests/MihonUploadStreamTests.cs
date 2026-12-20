@@ -1,17 +1,23 @@
-using System.Net.Http.Headers; using Maki.Core.Mihon;
+using System.Net.Http.Headers;
+using Maki.Core.Mihon;
 namespace Maki.Api.Tests;
 public class MihonUploadStreamTests {
     [Fact] public async Task A_bound_form_file_can_be_parsed_with_synchronous_reads() {
-        byte[] manga = [0x1A, 0x05, (byte)'T', (byte)'i', (byte)'t', (byte)'l', (byte)'e', 0x2A, 0xA0, 0x8D, 0x06,.. Enumerable.Repeat((byte)'x', 100_000)]; byte[] raw = [0x0A, 0xAB, 0x8D, 0x06, .. manga]; var backup = Gzip(raw);
+        byte[] manga = [0x1A, 0x05, (byte)'T', (byte)'i', (byte)'t', (byte)'l', (byte)'e', 0x2A, 0xA0, 0x8D, 0x06,.. Enumerable.Repeat((byte)'x', 100_000)];
+        byte[] raw = [0x0A, 0xAB, 0x8D, 0x06, .. manga];
+        var backup = Gzip(raw);
         var filler = new byte[200_000];
         using var form = new MultipartFormDataContent {
             { new ByteArrayContent(filler), "padding", "padding.bin" },
             { new ByteArrayContent(backup), "file", "backup.tachibk" },
             { new ByteArrayContent(raw), "raw", "raw.tachibk" },
         };
-        form.Headers.ContentType!.Parameters.Add(new NameValueHeaderValue("charset", "utf-8")); var context = new DefaultHttpContext(); context.Request.ContentType = form.Headers.ContentType.ToString();
-        context.Request.Body = new AsyncOnlyStream(await form.ReadAsByteArrayAsync()); var files = (await context.Request.ReadFormAsync()).Files;
-        foreach (var name in new[] { "file", "raw" }) { await using var upload = files.GetFile(name)!.OpenReadStream(); Assert.Equal("Title", Assert.Single(MihonBackupReader.Read(upload).Manga).Title); }
+        form.Headers.ContentType!.Parameters.Add(new NameValueHeaderValue("charset", "utf-8"));
+        var context = new DefaultHttpContext();
+        context.Request.ContentType = form.Headers.ContentType.ToString();
+        context.Request.Body = new AsyncOnlyStream(await form.ReadAsByteArrayAsync());
+        var files = (await context.Request.ReadFormAsync()).Files;
+        foreach (var name in new[] { "file", "raw" }) { await using var upload = files.GetFile(name)!.OpenReadStream(); Equal("Title", Single(MihonBackupReader.Read(upload).Manga).Title); }
     }
     private static byte[] Gzip(byte[] data) {
         using var output = new MemoryStream();

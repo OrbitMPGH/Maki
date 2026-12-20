@@ -13,14 +13,14 @@ public sealed record KomgaOperator<T>(string? Operator = null, T? Value = defaul
 public sealed record KomgaAuthorMatch(string? Name = null, string? Role = null);
 
 public static partial class KomgaSearchQuery {
-    private const string LibraryKey = "libraryId";
-    private const string SeriesKey = "seriesId";
-    private const string ReadStatusKey = "readStatus";
-    private const string StatusKey = "seriesStatus";
-    private const string GenreKey = "genre";
-    private const string TagKey = "tag";
-    private const string PublisherKey = "publisher";
-    private const string AuthorKey = "author";
+    const string LibraryKey = "libraryId";
+    const string SeriesKey = "seriesId";
+    const string ReadStatusKey = "readStatus";
+    const string StatusKey = "seriesStatus";
+    const string GenreKey = "genre";
+    const string TagKey = "tag";
+    const string PublisherKey = "publisher";
+    const string AuthorKey = "author";
     public static KomgaSeriesQuery Series(KomgaSearch? search, string? sort) {
         var terms = Collect(search?.Condition);
         var readStatus = terms.OneOf(ReadStatusKey);
@@ -38,29 +38,29 @@ public static partial class KomgaSearchQuery {
         return new KomgaBookQuery(Text(search?.FullTextSearch), terms.Ids(LibraryKey), readStatus, sort, series);
     }
 
-    private static string? Text(string? fullTextSearch) =>
-        string.IsNullOrWhiteSpace(fullTextSearch) ? null : LuceneEscape().Replace(fullTextSearch, "$1").Trim();
-    private static Terms Collect(KomgaCondition? condition) {
+    static string? Text(string? fullTextSearch) =>
+        Blank(fullTextSearch) ? null : LuceneEscape().Replace(fullTextSearch, "$1").Trim();
+    static Terms Collect(KomgaCondition? condition) {
         var terms = new Terms();
         if (condition is not null) Visit(condition, terms);
         return terms;
     }
 
-    private static void Visit(KomgaCondition condition, Terms terms) {
+    static void Visit(KomgaCondition condition, Terms terms) {
         foreach (var child in condition.AllOf ?? []) Visit(child, terms);
         if (condition.AnyOf is { Count: > 0 } alternatives) {
             var leaves = alternatives.Select(Leaf).ToList();
             if (leaves.All(l => l is not null) && leaves.Select(l => l!.Value.Key).Distinct().Count() == 1)
                 terms.Require(leaves[0]!.Value.Key, leaves.Select(l => l!.Value.Value));
         }
-        // Maki serves no deleted series and has no collections or read lists.
+
         if (condition.Deleted?.Operator == "isTrue" || Is(condition.CollectionId) is not null ||
             Is(condition.ReadListId) is not null)
             terms.MatchesNothing = true;
         if (Leaf(condition) is { } leaf) terms.Require(leaf.Key, [leaf.Value]);
     }
 
-    private static (string Key, string Value)? Leaf(KomgaCondition c) {
+    static (string Key, string Value)? Leaf(KomgaCondition c) {
         if (c.AllOf is { Count: > 0 } || c.AnyOf is { Count: > 0 }) return null;
         if (Is(c.Author) is { Name: { Length: > 0 } name } author) return (AuthorKey, $"{name},{author.Role}");
         return (Is(c.LibraryId), Is(c.SeriesId), Is(c.ReadStatus), Is(c.SeriesStatus), Is(c.Genre), Is(c.Tag),
@@ -76,11 +76,11 @@ public static partial class KomgaSearchQuery {
         };
     }
 
-    private static T? Is<T>(KomgaOperator<T>? op) where T : class => op is { Operator: "is", Value: { } value } ? value : null;
+    static T? Is<T>(KomgaOperator<T>? op) where T : class => op is { Operator: "is", Value: { } value } ? value : null;
     [GeneratedRegex(@"\\(.)")]
     private static partial Regex LuceneEscape();
-    private sealed class Terms {
-        private readonly Dictionary<string, List<List<string>>> _groups = [];
+    class Terms {
+        readonly Dictionary<string, List<List<string>>> _groups = [];
         public bool MatchesNothing { get; set; }
         public void Require(string key, IEnumerable<string> anyOf) {
             if (!_groups.TryGetValue(key, out var groups)) _groups[key] = groups = [];
@@ -89,13 +89,13 @@ public static partial class KomgaSearchQuery {
         public List<string>? OneOf(string key) {
             if (!_groups.TryGetValue(key, out var groups)) return null;
             var accepted = groups.Skip(1).Aggregate(
-                new HashSet<string>(groups[0], StringComparer.OrdinalIgnoreCase),
+                new HashSet<string>(groups[0], OrdIgnoreCase),
                 (set, group) => {
                     set.IntersectWith(group);
                     return set;
                 });
             if (accepted.Count == 0) MatchesNothing = true;
-            return groups[0].Where(accepted.Contains).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            return groups[0].Where(accepted.Contains).Distinct(OrdIgnoreCase).ToList();
         }
         public List<IReadOnlyCollection<string>>? AllOf(string key) =>
             _groups.TryGetValue(key, out var groups) ? [.. groups] : null;

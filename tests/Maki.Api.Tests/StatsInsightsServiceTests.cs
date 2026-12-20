@@ -1,4 +1,3 @@
-using Microsoft.Extensions.Caching.Memory;
 namespace Maki.Api.Tests;
 public sealed class StatsInsightsServiceTests : IDisposable {
     private const int Owner = 1;
@@ -8,8 +7,8 @@ public sealed class StatsInsightsServiceTests : IDisposable {
     private sealed class SettingsStore : IUserSettingsStore {
         private readonly Dictionary<(int, string), string?> _values = [];
         public void Set(int userId, string key, string value) => _values[(userId, key)] = value;
-        public Task<string?> GetAsync(int userId, string key, CancellationToken ct = default) => Task.FromResult(_values.GetValueOrDefault((userId, key)));
-        public Task SetAsync(int userId, string key, string? value, CancellationToken ct = default) { _values[(userId, key)] = value; return Task.CompletedTask; }
+        public Task<string?> GetAsync(int userId, string key, CancellationToken ct = default) => FromResult(_values.GetValueOrDefault((userId, key)));
+        public Task SetAsync(int userId, string key, string? value, CancellationToken ct = default) { _values[(userId, key)] = value; return CompletedTask; }
     }
     private StatsInsightsService Service(int caller = Owner, bool allRootFolders = true) {
         var rootFolderIds = allRootFolders ? new HashSet<int>() : _db.NewContext().UserRootFolders.Where(g => g.UserId == caller).Select(g => g.RootFolderId).ToHashSet();
@@ -24,135 +23,207 @@ public sealed class StatsInsightsServiceTests : IDisposable {
     private static readonly DateOnly YearStart = new(2026, 1, 1);
     private static readonly DateOnly YearEnd = new(2026, 12, 31);
     [Fact] public async Task Stored_zone_buckets_by_local_time_across_dst() {
-        _settings.Set(Owner, SettingKeys.UserTimeZone, "Europe/Oslo"); AddEvent(StatsEventType.ReadingTime, new DateTime(2026, 1, 15, 10, 0, 30, DateTimeKind.Utc), 60);
-        AddEvent(StatsEventType.ReadingTime, new DateTime(2026, 7, 16, 10, 0, 30, DateTimeKind.Utc), 60); var dto = await Service().GetAsync(Owner, YearStart, YearEnd, 300, CancellationToken.None); Assert.Equal("Europe/Oslo", dto.TimeZone);
-        Assert.Equal(60, dto.Rhythm.SecondsByWeekdayHour[Cell(3, 11)]); Assert.Equal(60, dto.Rhythm.SecondsByWeekdayHour[Cell(3, 12)]); Assert.Equal(120, dto.Rhythm.TotalSeconds);
+        _settings.Set(Owner, SettingKeys.UserTimeZone, "Europe/Oslo");
+        AddEvent(StatsEventType.ReadingTime, Utc(2026, 1, 15, 10, 0, 30), 60);
+        AddEvent(StatsEventType.ReadingTime, Utc(2026, 7, 16, 10, 0, 30), 60);
+        var dto = await Service().GetAsync(Owner, YearStart, YearEnd, 300, default);
+        Equal("Europe/Oslo", dto.TimeZone);
+        Equal(60, dto.Rhythm.SecondsByWeekdayHour[Cell(3, 11)]);
+        Equal(60, dto.Rhythm.SecondsByWeekdayHour[Cell(3, 12)]);
+        Equal(120, dto.Rhythm.TotalSeconds);
     }
     [Fact] public async Task Without_a_stored_zone_the_browser_offset_is_used() {
-        AddEvent(StatsEventType.ReadingTime, new DateTime(2026, 3, 4, 22, 30, 30, DateTimeKind.Utc), 60); var dto = await Service().GetAsync(Owner, YearStart, YearEnd, -120, CancellationToken.None); Assert.Equal("UTC+02:00", dto.TimeZone);
-        Assert.Equal(60, dto.Rhythm.SecondsByWeekdayHour[Cell(3, 0)]);
+        AddEvent(StatsEventType.ReadingTime, Utc(2026, 3, 4, 22, 30, 30), 60);
+        var dto = await Service().GetAsync(Owner, YearStart, YearEnd, -120, default);
+        Equal("UTC+02:00", dto.TimeZone);
+        Equal(60, dto.Rhythm.SecondsByWeekdayHour[Cell(3, 0)]);
     }
-    [Fact] public async Task Reading_time_is_credited_at_the_middle_of_the_chunk() { AddEvent(StatsEventType.ReadingTime, new DateTime(2026, 3, 2, 10, 4, 0, DateTimeKind.Utc), 600); var dto = await Service().GetAsync(Owner, YearStart, YearEnd, 0, CancellationToken.None); Assert.Equal(600, dto.Rhythm.SecondsByWeekdayHour[Cell(0, 9)]); }
-    [Fact] public void Prime_window_wraps_midnight() { var byHour = new int[24]; byHour[23] = 100; byHour[0] = 100; byHour[1] = 100; byHour[12] = 150; Assert.Equal((23, 300), StatsInsightsService.PrimeWindow(byHour)); }
+    [Fact] public async Task Reading_time_is_credited_at_the_middle_of_the_chunk() { AddEvent(StatsEventType.ReadingTime, Utc(2026, 3, 2, 10, 4, 0), 600); var dto = await Service().GetAsync(Owner, YearStart, YearEnd, 0, default); Equal(600, dto.Rhythm.SecondsByWeekdayHour[Cell(0, 9)]); }
+    [Fact] public void Prime_window_wraps_midnight() { var byHour = new int[24]; byHour[23] = 100; byHour[0] = 100; byHour[1] = 100; byHour[12] = 150; Equal((23, 300), StatsInsightsService.PrimeWindow(byHour)); }
     [Fact] public void Rhythm_derives_busiest_day_and_weekend_share() {
-        var matrix = new int[168]; matrix[Cell(0, 20)] = 100; matrix[Cell(5, 10)] = 200; matrix[Cell(6, 10)] = 100; var rhythm = StatsInsightsService.Rhythm(matrix); Assert.Equal(400, rhythm.TotalSeconds);
-        Assert.Equal(5, rhythm.BusiestWeekday); Assert.Equal(0.75, rhythm.WeekendShare!.Value, 5); Assert.Equal(0.75, rhythm.PrimeShare!.Value, 5);
+        var matrix = new int[168];
+        matrix[Cell(0, 20)] = 100;
+        matrix[Cell(5, 10)] = 200;
+        matrix[Cell(6, 10)] = 100;
+        var rhythm = StatsInsightsService.Rhythm(matrix);
+        Equal(400, rhythm.TotalSeconds);
+        Equal(5, rhythm.BusiestWeekday);
+        Equal(0.75, rhythm.WeekendShare!.Value, 5);
+        Equal(0.75, rhythm.PrimeShare!.Value, 5);
     }
-    [Fact] public void Empty_rhythm_answers_with_nulls() { var rhythm = StatsInsightsService.Rhythm(new int[168]); Assert.Equal(0, rhythm.TotalSeconds); Assert.Null(rhythm.PrimeStartHour); Assert.Null(rhythm.PrimeShare); Assert.Null(rhythm.BusiestWeekday); Assert.Null(rhythm.WeekendShare); }
+    [Fact] public void Empty_rhythm_answers_with_nulls() { var rhythm = StatsInsightsService.Rhythm(new int[168]); Equal(0, rhythm.TotalSeconds); Null(rhythm.PrimeStartHour); Null(rhythm.PrimeShare); Null(rhythm.BusiestWeekday); Null(rhythm.WeekendShare); }
     [Fact] public async Task Sittings_summarise_sessions_in_the_window() {
-        using (var db = _db.NewContext()) {
-            void Add(DateTime start, int seconds, int chapters) => db.ReadingSessions.Add(new ReadingSession { UserId = Owner, StartedAt = start, EndedAt = start.AddSeconds(seconds), ActiveSeconds = seconds, ChaptersCompleted = chapters });
-            Add(new DateTime(2026, 3, 2, 20, 0, 0, DateTimeKind.Utc), 600, 1); Add(new DateTime(2026, 3, 3, 20, 0, 0, DateTimeKind.Utc), 1800, 3); Add(new DateTime(2026, 3, 5, 20, 0, 0, DateTimeKind.Utc), 1200, 2);
-            Add(new DateTime(2026, 4, 5, 20, 0, 0, DateTimeKind.Utc), 9999, 9); db.SaveChanges();
-        }
-        var dto = await Service().GetAsync(Owner, new DateOnly(2026, 3, 1), new DateOnly(2026, 3, 14), -120, CancellationToken.None); var sittings = Assert.IsType<Maki.Api.Dtos.SittingsDto>(dto.Sittings); Assert.Equal(3, sittings.Count);
-        Assert.Equal(1200, sittings.MedianSeconds); Assert.Equal(1800, sittings.LongestSeconds); Assert.Equal(new DateTime(2026, 3, 3, 20, 0, 0, DateTimeKind.Utc), sittings.LongestStartedAt);
-        Assert.Equal(DateTimeKind.Utc, sittings.LongestStartedAt.Kind); Assert.Equal(1.5, sittings.PerWeek, 5); Assert.Equal(2, sittings.ChaptersPerSittingMedian);
+        _db.Do(db =>
+{
+void Add(DateTime start, int seconds, int chapters) => db.ReadingSessions.Add(new ReadingSession { UserId = Owner, StartedAt = start, EndedAt = start.AddSeconds(seconds), ActiveSeconds = seconds, ChaptersCompleted = chapters });
+            Add(Utc(2026, 3, 2, 20, 0, 0), 600, 1);
+            Add(Utc(2026, 3, 3, 20, 0, 0), 1800, 3);
+            Add(Utc(2026, 3, 5, 20, 0, 0), 1200, 2);
+            Add(Utc(2026, 4, 5, 20, 0, 0), 9999, 9);
+});
+        var dto = await Service().GetAsync(Owner, new DateOnly(2026, 3, 1), new DateOnly(2026, 3, 14), -120, default);
+        var sittings = IsType<SittingsDto>(dto.Sittings);
+        Equal(3, sittings.Count);
+        Equal(1200, sittings.MedianSeconds);
+        Equal(1800, sittings.LongestSeconds);
+        Equal(Utc(2026, 3, 3, 20, 0, 0), sittings.LongestStartedAt);
+        Equal(DateTimeKind.Utc, sittings.LongestStartedAt.Kind);
+        Equal(1.5, sittings.PerWeek, 5);
+        Equal(2, sittings.ChaptersPerSittingMedian);
     }
-    [Fact] public async Task No_sessions_means_no_sittings() { var dto = await Service().GetAsync(Owner, YearStart, YearEnd, 0, CancellationToken.None); Assert.Null(dto.Sittings); Assert.Equal(0, dto.BookmarksAdded); }
+    [Fact] public async Task No_sessions_means_no_sittings() { var dto = await Service().GetAsync(Owner, YearStart, YearEnd, 0, default); Null(dto.Sittings); Equal(0, dto.BookmarksAdded); }
     [Fact] public async Task AFullIncognitoSeriesDoesNotJoinOrContributeToVisibleSittings() {
-        var visible = _db.SeedSeries("Visible"); var hidden = _db.SeedSeries("Hidden", configure: s => s.Incognito = IncognitoMode.Full); var first = new DateTime(2026, 3, 1, 20, 0, 0, DateTimeKind.Utc);
+        var visible = _db.SeedSeries("Visible");
+        var hidden = _db.SeedSeries("Hidden", configure: s => s.Incognito = IncognitoMode.Full);
+        var first = Utc(2026, 3, 1, 20, 0, 0);
         using (var db = _db.NewContext()) {
-            var service = new ReadingSessionService(db); var publicSeries = db.Series.Single(s => s.Id == visible); var privateSeries = db.Series.Single(s => s.Id == hidden);
-            await service.RecordAsync(Owner, publicSeries, 60, true, first, default); await service.RecordAsync(Owner, privateSeries, 300, true, first.AddMinutes(9), default);
+            var service = new ReadingSessionService(db);
+            var publicSeries = db.Series.Single(s => s.Id == visible);
+            var privateSeries = db.Series.Single(s => s.Id == hidden);
+            await service.RecordAsync(Owner, publicSeries, 60, true, first, default);
+            await service.RecordAsync(Owner, privateSeries, 300, true, first.AddMinutes(9), default);
             await service.RecordAsync(Owner, publicSeries, 120, true, first.AddMinutes(18), default);
         }
-        var result = await Service().GetAsync(Owner, YearStart, YearEnd, 0, CancellationToken.None); Assert.NotNull(result.Sittings); Assert.Equal(2, result.Sittings.Count); Assert.Equal(120, result.Sittings.LongestSeconds);
-        using (var db = _db.NewContext()) { db.Series.Single(s => s.Id == hidden).Incognito = IncognitoMode.Off; db.SaveChanges(); }
-        result = await Service().GetAsync(Owner, YearStart, YearEnd, 0, CancellationToken.None); Assert.NotNull(result.Sittings); Assert.Equal(1, result.Sittings.Count); Assert.Equal(480, result.Sittings.LongestSeconds);
-        Assert.Equal(3, result.Sittings.ChaptersPerSittingMedian);
+        var result = await Service().GetAsync(Owner, YearStart, YearEnd, 0, default);
+        NotNull(result.Sittings);
+        Equal(2, result.Sittings.Count);
+        Equal(120, result.Sittings.LongestSeconds);
+        _db.Do(db => db.Series.Single(s => s.Id == hidden).Incognito = IncognitoMode.Off);
+        result = await Service().GetAsync(Owner, YearStart, YearEnd, 0, default);
+        NotNull(result.Sittings);
+        Equal(1, result.Sittings.Count);
+        Equal(480, result.Sittings.LongestSeconds);
+        Equal(3, result.Sittings.ChaptersPerSittingMedian);
     }
     [Fact] public async Task Bookmarks_count_in_the_window() {
         var seriesId = _db.SeedSeries("Marked");
-        using (var db = _db.NewContext()) {
-            var chapter = new Chapter { SeriesId = seriesId, Number = 1 };
-            db.Chapters.Add(chapter); db.SaveChanges();
-            db.ReaderBookmarks.Add(new ReaderBookmark { UserId = Owner, SeriesId = seriesId, ChapterId = chapter.Id, CreatedAt = new DateTime(2026, 5, 1, 0, 0, 0, DateTimeKind.Utc) });
-            db.ReaderBookmarks.Add(new ReaderBookmark { UserId = Owner, SeriesId = seriesId, ChapterId = chapter.Id, PageIndex = 3, CreatedAt = new DateTime(2025, 5, 1, 0, 0, 0, DateTimeKind.Utc) });
+        _db.Do(db =>
+{
+var chapter = new Chapter { SeriesId = seriesId, Number = 1 };
+            db.Chapters.Add(chapter);
             db.SaveChanges();
-        }
-        var dto = await Service().GetAsync(Owner, YearStart, YearEnd, 0, CancellationToken.None); Assert.Equal(1, dto.BookmarksAdded);
+            db.ReaderBookmarks.Add(new ReaderBookmark { UserId = Owner, SeriesId = seriesId, ChapterId = chapter.Id, CreatedAt = Utc(2026, 5, 1) });
+            db.ReaderBookmarks.Add(new ReaderBookmark { UserId = Owner, SeriesId = seriesId, ChapterId = chapter.Id, PageIndex = 3, CreatedAt = Utc(2025, 5, 1) });
+});
+        var dto = await Service().GetAsync(Owner, YearStart, YearEnd, 0, default);
+        Equal(1, dto.BookmarksAdded);
     }
     [Fact] public async Task Bookmarks_skip_hidden_series_and_folders_the_caller_cannot_see() {
-        var reader = _db.SeedUser("restricted", MakiPermission.None, allRootFolders: false); var granted = _db.SeedSeries("Granted"); var secret = _db.SeedSeries("Secret", configure: s => s.Incognito = IncognitoMode.Full);
+        var reader = _db.SeedUser("restricted", MakiPermission.None, allRootFolders: false);
+        var granted = _db.SeedSeries("Granted");
+        var secret = _db.SeedSeries("Secret", configure: s => s.Incognito = IncognitoMode.Full);
         var outside = _db.SeedSeries("Outside");
-        using (var db = _db.NewContext()) {
-            var root = db.Series.Single(s => s.Id == granted).RootFolderId;
+        _db.Do(db =>
+{
+var root = db.Series.Single(s => s.Id == granted).RootFolderId;
             db.UserRootFolders.Add(new UserRootFolder { UserId = reader, RootFolderId = root });
-            db.SaveChanges(); db.Series.Single(s => s.Id == secret).RootFolderId = root; db.SaveChanges();
+            db.SaveChanges();
+            db.Series.Single(s => s.Id == secret).RootFolderId = root;
+            db.SaveChanges();
             foreach (var seriesId in new[] { granted, secret, outside }) {
                 var chapter = new Chapter { SeriesId = seriesId, Number = 1 };
-                db.Chapters.Add(chapter); db.SaveChanges();
-                db.ReaderBookmarks.Add(new ReaderBookmark { UserId = reader, SeriesId = seriesId, ChapterId = chapter.Id, CreatedAt = new DateTime(2026, 5, 1, 0, 0, 0, DateTimeKind.Utc) });
+                db.Chapters.Add(chapter);
+                db.SaveChanges();
+                db.ReaderBookmarks.Add(new ReaderBookmark { UserId = reader, SeriesId = seriesId, ChapterId = chapter.Id, CreatedAt = Utc(2026, 5, 1) });
             }
-            db.SaveChanges();
-        }
-        var dto = await Service(reader, allRootFolders: false).GetAsync(reader, YearStart, YearEnd, 0, CancellationToken.None); Assert.Equal(1, dto.BookmarksAdded);
+});
+        var dto = await Service(reader, allRootFolders: false).GetAsync(reader, YearStart, YearEnd, 0, default);
+        Equal(1, dto.BookmarksAdded);
     }
     private static StatsInsightsService.SeriesFacts Facts(int? year, string? type, params string[] genres) => new(genres, type, year);
     [Fact] public void Lean_is_read_share_against_library_share() {
         var reads = new List<(StatsInsightsService.SeriesFacts, int)> { (Facts(2015, "manga", "Action", "Shounen"), 8), (Facts(1995, "manhwa", "Romance"), 2), };
         List<List<string>> library =
         [["Action", "Shounen"], ["Romance"], ["Romance"], ["Romance"], ["Horror"],];
-        var taste = StatsInsightsService.Taste(reads, library); var action = taste.Lean.Single(l => l.Name == "Action"); Assert.Equal(0.8, action.ReadShare, 5); Assert.Equal(0.2, action.LibraryShare, 5);
-        Assert.Equal(["Action", "Shounen", "Romance", "Horror"], taste.Lean.Select(l => l.Name)); Assert.Equal(8, taste.Demographics.Single(d => d.Name == "Shounen").Count);
-        Assert.Equal(2, taste.Demographics.Single(d => d.Name == "").Count); Assert.Equal(8, taste.Types.Single(t => t.Name == "manga").Count); Assert.Equal([(int?)1990, 2010], taste.Eras.Select(e => e.Decade));
+        var taste = StatsInsightsService.Taste(reads, library);
+        var action = taste.Lean.Single(l => l.Name == "Action");
+        Equal(0.8, action.ReadShare, 5);
+        Equal(0.2, action.LibraryShare, 5);
+        Equal(["Action", "Shounen", "Romance", "Horror"], taste.Lean.Select(l => l.Name));
+        Equal(8, taste.Demographics.Single(d => d.Name == "Shounen").Count);
+        Equal(2, taste.Demographics.Single(d => d.Name == "").Count);
+        Equal(8, taste.Types.Single(t => t.Name == "manga").Count);
+        Equal([(int?)1990, 2010], taste.Eras.Select(e => e.Decade));
     }
     [Fact] public void Tiny_genres_on_both_sides_are_left_out_of_the_lean() {
         var reads = new List<(StatsInsightsService.SeriesFacts, int)> { (Facts(null, null, "Action"), 100) };
         var library = Enumerable.Range(0, 100).Select(i => i == 0 ? new List<string> { "Rare" } : ["Action"]).ToList();
-        var taste = StatsInsightsService.Taste(reads, library); Assert.DoesNotContain(taste.Lean, l => l.Name == "Rare"); var era = Assert.Single(taste.Eras); Assert.Null(era.Decade); Assert.Equal(100, era.Chapters);
+        var taste = StatsInsightsService.Taste(reads, library);
+        DoesNotContain(taste.Lean, l => l.Name == "Rare");
+        var era = Single(taste.Eras);
+        Null(era.Decade);
+        Equal(100, era.Chapters);
     }
     [Fact] public async Task Taste_skips_fully_incognito_series() {
         var secret = _db.SeedSeries("Secret", configure: s => { s.Incognito = IncognitoMode.Full; s.Genres = ["Horror"]; });
-        var open = _db.SeedSeries("Open", configure: s => s.Genres = ["Comedy"]); _db.SeedSeries("Shelf", configure: s => s.Genres = ["Drama"]);
-        AddEvent(StatsEventType.ChaptersRead, new DateTime(2026, 5, 1, 0, 0, 0, DateTimeKind.Utc), 5, secret); AddEvent(StatsEventType.ChaptersRead, new DateTime(2026, 5, 1, 0, 0, 0, DateTimeKind.Utc), 5, open);
-        var dto = await Service().GetAsync(Owner, YearStart, YearEnd, 0, CancellationToken.None); Assert.Equal(5, dto.Taste.Types.Sum(t => t.Count)); var comedy = dto.Taste.Lean.Single(l => l.Name == "Comedy");
-        Assert.Equal(1.0, comedy.ReadShare, 5); Assert.Equal(0.5, comedy.LibraryShare, 5); Assert.DoesNotContain(dto.Taste.Lean, l => l.Name == "Horror");
+        var open = _db.SeedSeries("Open", configure: s => s.Genres = ["Comedy"]);
+        _db.SeedSeries("Shelf", configure: s => s.Genres = ["Drama"]);
+        AddEvent(StatsEventType.ChaptersRead, Utc(2026, 5, 1), 5, secret);
+        AddEvent(StatsEventType.ChaptersRead, Utc(2026, 5, 1), 5, open);
+        var dto = await Service().GetAsync(Owner, YearStart, YearEnd, 0, default);
+        Equal(5, dto.Taste.Types.Sum(t => t.Count));
+        var comedy = dto.Taste.Lean.Single(l => l.Name == "Comedy");
+        Equal(1.0, comedy.ReadShare, 5);
+        Equal(0.5, comedy.LibraryShare, 5);
+        DoesNotContain(dto.Taste.Lean, l => l.Name == "Horror");
     }
     [Fact] public async Task Taste_skips_series_outside_the_callers_root_folders() {
-        var reader = _db.SeedUser("restricted", MakiPermission.None, allRootFolders: false); var hidden = _db.SeedSeries("Hidden", configure: s => s.Genres = ["Horror"]);
+        var reader = _db.SeedUser("restricted", MakiPermission.None, allRootFolders: false);
+        var hidden = _db.SeedSeries("Hidden", configure: s => s.Genres = ["Horror"]);
         var granted = _db.SeedSeries("Granted", configure: s => s.Genres = ["Comedy"]);
-        using (var db = _db.NewContext()) {
-            var root = db.Series.Single(s => s.Id == granted).RootFolderId;
+        _db.Do(db =>
+{
+var root = db.Series.Single(s => s.Id == granted).RootFolderId;
             db.UserRootFolders.Add(new UserRootFolder { UserId = reader, RootFolderId = root });
-            db.SaveChanges();
-        }
-        AddEvent(StatsEventType.ChaptersRead, new DateTime(2026, 5, 1, 0, 0, 0, DateTimeKind.Utc), 7, hidden, reader); AddEvent(StatsEventType.ChaptersRead, new DateTime(2026, 5, 1, 0, 0, 0, DateTimeKind.Utc), 3, granted, reader);
-        var dto = await Service(reader, allRootFolders: false).GetAsync(reader, YearStart, YearEnd, 0, CancellationToken.None); Assert.Equal(3, dto.Taste.Types.Sum(t => t.Count));
-        Assert.DoesNotContain(dto.Taste.Lean, l => l.Name == "Horror");
+});
+        AddEvent(StatsEventType.ChaptersRead, Utc(2026, 5, 1), 7, hidden, reader);
+        AddEvent(StatsEventType.ChaptersRead, Utc(2026, 5, 1), 3, granted, reader);
+        var dto = await Service(reader, allRootFolders: false).GetAsync(reader, YearStart, YearEnd, 0, default);
+        Equal(3, dto.Taste.Types.Sum(t => t.Count));
+        DoesNotContain(dto.Taste.Lean, l => l.Name == "Horror");
     }
     [Fact] public async Task Removed_series_contribute_genres_from_their_snapshot() {
-        AddEvent(StatsEventType.ChaptersRead, new DateTime(2026, 5, 1, 0, 0, 0, DateTimeKind.Utc), 4, seriesKey: "mb:9");
-        AddEvent(StatsEventType.SeriesRemoved, new DateTime(2026, 6, 1, 0, 0, 0, DateTimeKind.Utc), 1, seriesKey: "mb:9", payload: """{"genres":["Seinen","Drama"],"tags":[]}""");
-        _db.SeedSeries("Other", configure: s => s.Genres = ["Comedy"]); var dto = await Service().GetAsync(Owner, YearStart, YearEnd, 0, CancellationToken.None); Assert.Equal(4, dto.Taste.Demographics.Single(d => d.Name == "Seinen").Count);
-        Assert.Equal(1.0, dto.Taste.Lean.Single(l => l.Name == "Drama").ReadShare, 5);
+        AddEvent(StatsEventType.ChaptersRead, Utc(2026, 5, 1), 4, seriesKey: "mb:9");
+        AddEvent(StatsEventType.SeriesRemoved, Utc(2026, 6, 1), 1, seriesKey: "mb:9", payload: """{"genres":["Seinen","Drama"],"tags":[]}""");
+        _db.SeedSeries("Other", configure: s => s.Genres = ["Comedy"]);
+        var dto = await Service().GetAsync(Owner, YearStart, YearEnd, 0, default);
+        Equal(4, dto.Taste.Demographics.Single(d => d.Name == "Seinen").Count);
+        Equal(1.0, dto.Taste.Lean.Single(l => l.Name == "Drama").ReadShare, 5);
     }
     [Fact] public async Task Removed_series_snapshot_outside_the_callers_grants_is_dropped() {
-        var admin = _db.SeedUser("admin", MakiPermission.None, allRootFolders: false); var visible = _db.SeedSeries("Visible"); int visibleRoot;
-        using (var db = _db.NewContext()) {
-            visibleRoot = db.Series.Single(s => s.Id == visible).RootFolderId;
+        var admin = _db.SeedUser("admin", MakiPermission.None, allRootFolders: false);
+        var visible = _db.SeedSeries("Visible");
+        int visibleRoot = 0;
+        _db.Do(db =>
+{
+visibleRoot = db.Series.Single(s => s.Id == visible).RootFolderId;
             db.UserRootFolders.Add(new UserRootFolder { UserId = admin, RootFolderId = visibleRoot });
-            db.SaveChanges();
-        }
-        var outsideRoot = visibleRoot + 1000; AddEvent(StatsEventType.ChaptersRead, new DateTime(2026, 5, 1, 0, 0, 0, DateTimeKind.Utc), 4, seriesKey: "mb:9", userId: Owner);
-        AddEvent(StatsEventType.SeriesRemoved, new DateTime(2026, 6, 1, 0, 0, 0, DateTimeKind.Utc), 1, seriesKey: "mb:9", payload: $$"""{"genres":["Seinen"],"tags":[],"rootFolderId":{{outsideRoot}}}""");
-        var dto = await Service(admin, allRootFolders: false).GetAsync(Owner, YearStart, YearEnd, 0, CancellationToken.None); Assert.DoesNotContain(dto.Taste.Demographics, d => d.Name == "Seinen");
+});
+        var outsideRoot = visibleRoot + 1000;
+        AddEvent(StatsEventType.ChaptersRead, Utc(2026, 5, 1), 4, seriesKey: "mb:9", userId: Owner);
+        AddEvent(StatsEventType.SeriesRemoved, Utc(2026, 6, 1), 1, seriesKey: "mb:9", payload: $$"""{"genres":["Seinen"],"tags":[],"rootFolderId":{{outsideRoot}}}""");
+        var dto = await Service(admin, allRootFolders: false).GetAsync(Owner, YearStart, YearEnd, 0, default);
+        DoesNotContain(dto.Taste.Demographics, d => d.Name == "Seinen");
     }
     [Fact] public async Task Removed_series_snapshot_inside_the_callers_grants_still_contributes() {
-        var admin = _db.SeedUser("admin", MakiPermission.None, allRootFolders: false); var visible = _db.SeedSeries("Visible"); int visibleRoot;
-        using (var db = _db.NewContext()) {
-            visibleRoot = db.Series.Single(s => s.Id == visible).RootFolderId;
+        var admin = _db.SeedUser("admin", MakiPermission.None, allRootFolders: false);
+        var visible = _db.SeedSeries("Visible");
+        int visibleRoot = 0;
+        _db.Do(db =>
+{
+visibleRoot = db.Series.Single(s => s.Id == visible).RootFolderId;
             db.UserRootFolders.Add(new UserRootFolder { UserId = admin, RootFolderId = visibleRoot });
-            db.SaveChanges();
-        }
-        AddEvent(StatsEventType.ChaptersRead, new DateTime(2026, 5, 1, 0, 0, 0, DateTimeKind.Utc), 4, seriesKey: "mb:9", userId: Owner);
-        AddEvent(StatsEventType.SeriesRemoved, new DateTime(2026, 6, 1, 0, 0, 0, DateTimeKind.Utc), 1, seriesKey: "mb:9", payload: $$"""{"genres":["Seinen"],"tags":[],"rootFolderId":{{visibleRoot}}}""");
-        var dto = await Service(admin, allRootFolders: false).GetAsync(Owner, YearStart, YearEnd, 0, CancellationToken.None); Assert.Contains(dto.Taste.Demographics, d => d.Name == "Seinen");
+});
+        AddEvent(StatsEventType.ChaptersRead, Utc(2026, 5, 1), 4, seriesKey: "mb:9", userId: Owner);
+        AddEvent(StatsEventType.SeriesRemoved, Utc(2026, 6, 1), 1, seriesKey: "mb:9", payload: $$"""{"genres":["Seinen"],"tags":[],"rootFolderId":{{visibleRoot}}}""");
+        var dto = await Service(admin, allRootFolders: false).GetAsync(Owner, YearStart, YearEnd, 0, default);
+        Contains(dto.Taste.Demographics, d => d.Name == "Seinen");
     }
     [Fact] public async Task Admin_sees_the_named_readers_numbers_not_their_own() {
-        var other = _db.SeedUser("other", MakiPermission.None); AddEvent(StatsEventType.ReadingTime, new DateTime(2026, 3, 2, 10, 0, 30, DateTimeKind.Utc), 60, userId: other);
-        AddEvent(StatsEventType.ReadingTime, new DateTime(2026, 3, 2, 10, 0, 30, DateTimeKind.Utc), 999, userId: Owner); var dto = await Service(Owner).GetAsync(other, YearStart, YearEnd, 0, CancellationToken.None);
-        Assert.Equal(60, dto.Rhythm.TotalSeconds);
+        var other = _db.SeedUser("other", MakiPermission.None);
+        AddEvent(StatsEventType.ReadingTime, Utc(2026, 3, 2, 10, 0, 30), 60, userId: other);
+        AddEvent(StatsEventType.ReadingTime, Utc(2026, 3, 2, 10, 0, 30), 999, userId: Owner);
+        var dto = await Service(Owner).GetAsync(other, YearStart, YearEnd, 0, default);
+        Equal(60, dto.Rhythm.TotalSeconds);
     }
 }

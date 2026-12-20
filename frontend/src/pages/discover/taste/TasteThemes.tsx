@@ -1,20 +1,21 @@
+import { Hint, DefBtn } from '@/components/ui/Text'
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Button, Group, Text, UnstyledButton } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
-import { IconArrowsShuffle, IconCompass, IconStack } from '../../../lib/icons'
-import type { RecommendationItem, TasteGroup, TasteMember, TasteSideLane } from '../../../api/hooks'
-import { TYPE_LABELS } from '../../../components/CatalogueFilters'
-import { useLabel } from '../../../i18n-context'
-import { DiscoverRailRow, type OpenItem } from '../../../components/ui/DiscoverRail'
-import { sectionSource } from '../../../api/shortlist'
-import { Panel } from '../../../components/ui/Panel'
-import { PanelTitle } from '../../../components/ui/PanelTitle'
-import { formatPercent } from '../../../format'
-import { coverSrcSet, smallCoverUrl } from '../../../lib/coverSrcSet'
-import { SeriesLink, SeriesThumb } from '../../stats/SeriesLink'
-import { fadeInImage } from '../../../lib/useImageReveal'
+import { IconArrowsShuffle, IconCompass, IconStack } from '@/lib/icons'
+import type { RecommendationItem, TasteGroup, TasteMember, TasteSideLane } from '@/api/hooks'
+import { TYPE_LABELS } from '@/components/CatalogueFilters'
+import { useLabel } from '@/i18n-context'
+import { DiscoverRailRow, type OpenItem } from '@/components/ui/DiscoverRail'
+import { sectionSource } from '@/api/shortlist'
+import { Panel } from '@/components/ui/Panel'
+import { PanelTitle } from '@/components/ui/PanelTitle'
+import { formatPercent } from '@/format'
+import { coverSrcSet, smallCoverUrl } from '@/lib/coverSrcSet'
+import { SeriesLink, SeriesThumb } from '@/pages/stats/SeriesLink'
+import { fadeInImage } from '@/lib/useImageReveal'
 
 type Seed = { id: number; title: string | null }
 
@@ -51,9 +52,9 @@ function ThemeStage({ group, id, covered, onOpen, seriesIdFor, onRecommend }:  {
         <h3 className="taste-stage-title" aria-live="polite"> {group.label} </h3>
         <Text span className="taste-stage-meta tnum"> {ofYours} </Text>
         {group.seedIds.length > 0 && (
-          <Button variant="default" size="compact-sm" leftSection={<IconCompass size={16} />} className="taste-stage-action" onClick={() => onRecommend(group)}>
+          <DefBtn size="compact-sm" leftSection={<IconCompass />} className="taste-stage-action" onClick={() => onRecommend(group)}>
             <Trans>More like this</Trans>
-          </Button>
+          </DefBtn>
         )}
       </div>
       <div className="taste-stage-covers">
@@ -109,11 +110,11 @@ export function SideLanes({ lanes, onRecommendSeeds }: { lanes: TasteSideLane[];
               </span>
               <span className="taste-lane-text">
                 <span className="taste-lane-name">{name}</span>
-                <Text span size="xs" c="var(--ink-3)" className="tnum">
+                <Hint span className="tnum">
                   <Trans>
                     {read} read of {owned} owned
                   </Trans>
-                </Text>
+                </Hint>
                 <Button
                   variant="subtle" size="compact-xs" leftSection={<IconCompass size={13} />} className="taste-lane-action"
                   onClick={() => onRecommendSeeds(lane.seedIds.map((id) => ({ id, title: lane.examples.find((m) => m.mangaBakaId === id)?.title ?? null }))) }
@@ -170,7 +171,7 @@ export function TasteThemes({ groups, covered, oddOneOut, sideLanes, onOpen, ser
                   <SeriesThumb url={oddOneOut.coverUrl} alt={oddOneOut.title} large seriesId={oddOneOut.seriesId} />
                   <div className="taste-odd-text">
                     <Text size="sm" fw={600} lineClamp={2} className="taste-odd-title"><SeriesLink id={oddOneOut.seriesId} title={oddOneOut.title} /></Text>
-                    <Text size="xs" c="var(--ink-3)"><Trans>Least like anything else you read</Trans></Text>
+                    <Hint><Trans>Least like anything else you read</Trans></Hint>
                     <Button
                       variant="subtle" size="compact-xs" leftSection={<IconCompass size={13} />} className="taste-lane-action"
                       onClick={() => onRecommendSeeds([{ id: oddOneOut.mangaBakaId, title: oddOneOut.title }])}

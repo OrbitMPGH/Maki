@@ -4,13 +4,13 @@ public sealed record ShortlistSaveRequest(string? SavedFrom, string? SavedFromDe
 public sealed record ShortlistNoteRequest(string? Note);
 
 [ApiController, Route("api/v1/shortlist")]
-public class ShortlistController(ShortlistService shortlist, ILocalizer localizer) : ControllerBase {
+public class ShortlistController(ShortlistService shortlist, ILocalizer localizer) : MakiControllerBase(localizer) {
     [HttpGet("ids")]
     public async Task<IActionResult> Ids(CancellationToken ct) => Ok(await shortlist.IdsAsync(ct));
     [HttpGet]
     public async Task<IActionResult> List(CancellationToken ct) => Ok(await shortlist.ListAsync(ct));
     [HttpPut("{mangaBakaId:int}")]
-    public async Task<IActionResult> Save(int mangaBakaId, [FromBody] ShortlistSaveRequest? body, CancellationToken ct) {
+    public async Task<IActionResult> Save(int mangaBakaId, ShortlistSaveRequest? body, CancellationToken ct) {
         if (mangaBakaId <= 0) return NotFound();
         var result = await shortlist.SaveAsync(mangaBakaId, body?.SavedFrom, body?.SavedFromDetail, body?.Note, ct);
         return result.Entry is { } entry && result.Outcome is ShortlistInsertOutcome.Inserted or ShortlistInsertOutcome.Existing
@@ -19,7 +19,7 @@ public class ShortlistController(ShortlistService shortlist, ILocalizer localize
     }
 
     [HttpPatch("{mangaBakaId:int}")]
-    public async Task<IActionResult> UpdateNote(int mangaBakaId, [FromBody] ShortlistNoteRequest? body, CancellationToken ct) {
+    public async Task<IActionResult> UpdateNote(int mangaBakaId, ShortlistNoteRequest? body, CancellationToken ct) {
         if (mangaBakaId <= 0 || await shortlist.UpdateNoteAsync(mangaBakaId, body?.Note, ct) is not { } entry) return NotFound();
         return Ok(ShortlistEntryDto.From(entry));
     }
@@ -37,16 +37,16 @@ public class ShortlistController(ShortlistService shortlist, ILocalizer localize
     }
 
     [HttpPost("{mangaBakaId:int}/restore")]
-    public async Task<IActionResult> Restore(int mangaBakaId, [FromBody] ShortlistEntryDto? body, CancellationToken ct) {
+    public async Task<IActionResult> Restore(int mangaBakaId, ShortlistEntryDto? body, CancellationToken ct) {
         if (mangaBakaId <= 0) return NotFound();
         if (body is null) return BadRequest();
         return Answer(await shortlist.RestoreAsync(mangaBakaId, body, ct));
     }
 
-    private IActionResult Answer(ShortlistInsertResult result) => result.Outcome switch {
-        ShortlistInsertOutcome.NotInCatalogue => this.NotFoundMessage(localizer, "error.shortlist.notInCatalogue"),
-        ShortlistInsertOutcome.InLibrary => this.Conflict(localizer, "error.shortlist.inLibrary"),
-        ShortlistInsertOutcome.Full => this.Conflict(localizer, "error.shortlist.full", new { max = ShortlistEntry.MaxPerUser }),
+    IActionResult Answer(ShortlistInsertResult result) => result.Outcome switch {
+        ShortlistInsertOutcome.NotInCatalogue => NotFoundMsg("error.shortlist.notInCatalogue"),
+        ShortlistInsertOutcome.InLibrary => ConflictMsg("error.shortlist.inLibrary"),
+        ShortlistInsertOutcome.Full => ConflictMsg("error.shortlist.full", new { max = ShortlistEntry.MaxPerUser }),
         _ => Ok(ShortlistEntryDto.From(result.Entry!)),
     };
 }

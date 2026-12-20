@@ -1,11 +1,7 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor } from 'storybook/test'
-import { getFail, getHang, getJson, spyJson } from '../../../.storybook/mocks/api'
-import { settingsMsw } from '../../../.storybook/mocks/settings'
-import { inboxPrefs, pushPrefs } from '../../../.storybook/mocks/settings/data'
-import {
-  clickBtn, dialogOf, isChecked, isDisabled, isEnabled, noRole, seeText, withMaxWidth, type ClickUser, type Scope,
-} from '../../../.storybook/storyHelpers'
+import { getFail, getHang, getJson, spyJson } from '@sb/mocks/api'
+import { settingsMsw } from '@sb/mocks/settings'
+import { inboxPrefs, pushPrefs } from '@sb/mocks/settings/data'
+import { clickBtn, dialogOf, expect, isChecked, isDisabled, isEnabled, noRole, seeText, wf, withMaxWidth, type ClickUser, type Meta, type Scope, type StoryObj } from '@sb/storyHelpers'
 import { NotificationPrefsSection } from './NotificationPrefsSection'
 
 function statefulPrefs() {
@@ -50,9 +46,9 @@ export const Reader = eventsStory(async (e) => {
 }, { parameters: { auth: 'reader' } })
 export const ToggleABellEvent = eventsStory(async (e, { userEvent }) => {
   const toggle = await e.findByRole('checkbox', { name: 'Level up in the bell' })
-  await waitFor(() => expect(toggle).toBeChecked())
+  await wf(() => expect(toggle).toBeChecked())
   await userEvent.click(toggle)
-  await waitFor(() => expect(toggle).not.toBeChecked())
+  await wf(() => expect(toggle).not.toBeChecked())
 }, { parameters: { msw: statefulPrefs() } })
 export const TogglePushForAnEvent = eventsStory(async (e, { userEvent }) => {
   const name = 'Level up as a push notification'

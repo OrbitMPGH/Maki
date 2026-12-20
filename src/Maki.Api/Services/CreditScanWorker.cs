@@ -3,27 +3,27 @@ namespace Maki.Api.Services;
 public sealed class CreditScanWorker(
     IServiceScopeFactory scopes, IAppSettings settings, ReaderCreditsCache credits, CreditStore store,
     ReaderArchiveCache archives, PageConversionWorker conversion, CreditBank bank, CreditStrips strips,
-    ILogger<CreditScanWorker> logger, Maki.Api.Jobs.ArtifactBuildGate? buildGate = null, PageTextReader? ocr = null,
-    Maki.Sources.Common.HeadlessBrowserLauncher? browsers = null, Maki.Api.Services.Upscaling.UpscaleQueue? upscaleQueue = null) : BackgroundService {
+    ILogger<CreditScanWorker> logger, ArtifactBuildGate? buildGate = null, PageTextReader? ocr = null,
+    HeadlessBrowserLauncher? browsers = null, UpscaleQueue? upscaleQueue = null) : BackgroundService {
     internal Action<string> DropCache { get; init; } = PageCache.DropAfterScan;
-    internal TimeSpan QuietPoll { get; set; } = TimeSpan.FromSeconds(2);
-    private const int BankBatch = 200;
-    internal static readonly TimeSpan IdleFallback = TimeSpan.FromMinutes(30);
-    internal static readonly TimeSpan ReadingQuiet = TimeSpan.FromSeconds(10);
-    private static readonly TimeSpan StartDelay = TimeSpan.FromMinutes(2);
+    internal TimeSpan QuietPoll { get; set; } = Secs(2);
+    const int BankBatch = 200;
+    internal static readonly TimeSpan IdleFallback = Mins(30);
+    internal static readonly TimeSpan ReadingQuiet = Secs(10);
+    static readonly TimeSpan StartDelay = Mins(2);
     internal TimeSpan BetweenChapters { get; set; } = TimeSpan.Zero;
-    private static readonly TimeSpan FailedRetry = TimeSpan.FromDays(1);
-    private static readonly TimeSpan ReadRecently = TimeSpan.FromDays(14);
-    private static readonly TimeSpan AddedRecently = TimeSpan.FromDays(1);
-    private static readonly TimeSpan Backoff = TimeSpan.FromHours(1);
-    private static readonly SemaphoreSlim Wake = new(0, 1);
-    private volatile bool _enabled;
-    private readonly Lock _sync = new();
-    private readonly Dictionary<string, DateTime> _backoff = [];
-    private bool _paused;
-    private int _done;
-    private string? _working;
-    private (DateTime At, int Count)? _waiting;
+    static readonly TimeSpan FailedRetry = Days(1);
+    static readonly TimeSpan ReadRecently = Days(14);
+    static readonly TimeSpan AddedRecently = Days(1);
+    static readonly TimeSpan Backoff = Hours(1);
+    static readonly SemaphoreSlim Wake = new(0, 1);
+    volatile bool _enabled;
+    readonly Lock _sync = new();
+    readonly Dictionary<string, DateTime> _backoff = [];
+    bool _paused;
+    int _done;
+    string? _working;
+    (DateTime At, int Count)? _waiting;
     public sealed record Snapshot(bool Enabled, bool Paused, int Done, string? Working);
     public Snapshot Current {
         get {
@@ -50,7 +50,7 @@ public sealed class CreditScanWorker(
         Signal();
     }
 
-    private bool Paused {
+    bool Paused {
         get {
             lock (_sync) return _paused;
         }
@@ -58,17 +58,17 @@ public sealed class CreditScanWorker(
 
     public async Task<int> WaitingAsync(CancellationToken ct) {
         lock (_sync)
-            if (_waiting is { } cached && DateTime.UtcNow - cached.At < TimeSpan.FromSeconds(20)) return cached.Count;
+            if (_waiting is { } cached && UtcNow - cached.At < Secs(20)) return cached.Count;
         using var scope = scopes.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
-        var count = await Dirty(db, DateTime.UtcNow, store.OcrAvailable).CountAsync(ct);
-        lock (_sync) _waiting = (DateTime.UtcNow, count);
+        var count = await Dirty(db, UtcNow, store.OcrAvailable).CountAsync(ct);
+        lock (_sync) _waiting = (UtcNow, count);
         return count;
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken) {
         try {
-            _enabled = await settings.GetAsync(SettingKeys.CreditScanEnabled, stoppingToken) == "true";
+            _enabled = await settings.GetAsync(CreditScanEnabled, stoppingToken) == "true";
             await Task.Delay(StartDelay, stoppingToken);
         } catch (OperationCanceledException) { return; }
         using var collect = new DeferredCollect();
@@ -101,7 +101,7 @@ public sealed class CreditScanWorker(
                     worked = false;
                     if (!ReleaseOcrIfIdle()) ShrinkOcrArenaIfIdle();
                 }
-                await Task.Delay(TimeSpan.FromMinutes(1), stoppingToken);
+                await Task.Delay(Mins(1), stoppingToken);
             }
     }
 
@@ -114,10 +114,10 @@ public sealed class CreditScanWorker(
 
     internal async Task<(int SeriesId, string Language)?> NextSeriesAsync(CancellationToken ct) {
         if (await conversion.StateAsync(ct) == PageConversionPassState.Running) {
-            // A pass rewrites files, which would only make this work again.
+
             return null;
         }
-        var now = DateTime.UtcNow;
+        var now = UtcNow;
         List<string> held;
         lock (_sync) {
             foreach (var (id, until) in _backoff.ToList())
@@ -126,7 +126,7 @@ public sealed class CreditScanWorker(
         }
         using var scope = scopes.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
-        // A conversion swap changes a file's pages, so a series waits until every queued file is converted.
+
         var due = Dirty(db, now, store.OcrAvailable).Where(c => c.Series!.PendingImportLink == PendingImportLink.None)
             .Where(c => !db.Chapters.IgnoreQueryFilters().Any(o => o.SeriesId == c.SeriesId && o.ChapterFile != null && o.ChapterFile.ConversionQueuedAtUtc != null))
             .Where(c => !db.DownloadQueue.Any(q => q.SeriesId == c.SeriesId && q.ActiveChapterId != null && q.Status != QueueStatus.Waiting))
@@ -162,15 +162,15 @@ public sealed class CreditScanWorker(
             using (var scope = scopes.CreateScope()) await PassAsync(scope.ServiceProvider, seriesId, language, ct);
             using var check = scopes.CreateScope();
             var db = check.ServiceProvider.GetRequiredService<MakiDbContext>();
-            if (Paused || !await Dirty(db, DateTime.UtcNow, store.OcrAvailable).AnyAsync(c => c.SeriesId == seriesId && c.Language == language, ct))
+            if (Paused || !await Dirty(db, UtcNow, store.OcrAvailable).AnyAsync(c => c.SeriesId == seriesId && c.Language == language, ct))
                 return;
         } catch (Exception e) when (e is not OperationCanceledException) {
             logger.LogWarning(e, "Credit page scan of series {SeriesId} failed; trying it again in an hour", seriesId);
         }
-        lock (_sync) _backoff[$"{seriesId}|{language}"] = DateTime.UtcNow + Backoff;
+        lock (_sync) _backoff[$"{seriesId}|{language}"] = UtcNow + Backoff;
     }
 
-    private async Task PassAsync(IServiceProvider services, int seriesId, string language, CancellationToken ct) {
+    async Task PassAsync(IServiceProvider services, int seriesId, string language, CancellationToken ct) {
         var reader = services.GetRequiredService<ReaderService>();
         var db = services.GetRequiredService<MakiDbContext>();
         var order = await reader.ReadingOrderAsync(seriesId, language, ct);
@@ -186,14 +186,13 @@ public sealed class CreditScanWorker(
         var queued = files.Where(f => f.Queued).Select(f => f.Id).ToHashSet();
         var shares = files.GroupBy(f => f.FileId).ToDictionary(g => g.Key, g => g.Count());
         bool IsVolume(ReaderService.ChapterSlice s) => Chapter.IsVolumeEntry(s.Chapter) || shares.GetValueOrDefault(s.ChapterFileId) > 1;
-        // A file that could not be read gets a failed row, or its chapter would keep the series due.
+
         foreach (var file in files.Where(f => !slices.ContainsKey(f.Id)))
             await store.SaveUnreadableAsync(file.Id, seriesId, file.FileId, file.Size, ct);
-        // Each volume file is probed once, and the answer kept on its rows; a hit on any makes the whole
-        // series a scanlation pack. A probe that could not tell (null) leaves the volumes as they are.
-        var touched = new HashSet<string>(StringComparer.Ordinal);
+
+        var touched = new HashSet<string>(Ord);
         try {
-            var probes = new Dictionary<int, bool?>();
+            Dictionary<int, bool?> probes = [];
             foreach (var slice in ordered.OfType<ReaderService.ChapterSlice>().Where(IsVolume)) {
                 if (probes.ContainsKey(slice.ChapterFileId)) continue;
                 var known = ordered.OfType<ReaderService.ChapterSlice>().Where(s => s.ChapterFileId == slice.ChapterFileId)
@@ -213,7 +212,7 @@ public sealed class CreditScanWorker(
                 .Select(p => (int?)p.ChapterId)
                 .FirstOrDefaultAsync(ct);
             var start = lastRead is { } readId && order.IndexOf(readId) is var at and >= 0 ? at + 1 : 0;
-            var lastStep = new Dictionary<string, int>(StringComparer.Ordinal);
+            var lastStep = new Dictionary<string, int>(Ord);
             for (var step = 0; step < ordered.Count; step++) {
                 var i = (start + step) % ordered.Count;
                 if (ordered[i] is not { } slice || queued.Contains(slice.Chapter.Id) || !ReaderCreditsCache.Applies(slice) || slice.EdgeKey is null || (IsVolume(slice) && !pack))
@@ -237,7 +236,7 @@ public sealed class CreditScanWorker(
                 var current = row is not null && store.Current(row, slice.EdgeKey);
                 if (!ReaderCreditsCache.Applies(slice) || slice.EdgeKey is null) {
                     if (row is null || !CreditStore.Settled(row, slice))
-                        await store.SaveAsync(slice, string.Empty, CreditPages.None, CreditJudge.Ocr, [], ct);
+                        await store.SaveAsync(slice, "", CreditPages.None, CreditJudge.Ocr, [], ct);
                     DropFinishedArchives(touched, lastStep, step);
                     continue;
                 }
@@ -266,8 +265,7 @@ public sealed class CreditScanWorker(
                 foreach (var reference in references) touched.Add(reference.ArchivePath);
                 var probe = volume ? probes.GetValueOrDefault(slice.ChapterFileId) : null;
                 if (!failed) {
-                    // A run the cache already held answers without writing (or wrote for other neighbours);
-                    // store it so the chapter is settled under the neighbours it has now.
+
                     var written = await store.RowAsync(slice.Chapter.Id, ct);
                     if (written is null || !store.Current(written, slice.EdgeKey) || written.ReferencesKey != referencesKey)
                         await store.SaveAsync(slice, referencesKey, found, written?.Judge ?? CreditJudge.Ocr, [], ct, probe);
@@ -290,8 +288,7 @@ public sealed class CreditScanWorker(
         List<ChapterCredits> rows;
         using (var scope = scopes.CreateScope()) {
             var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
-            // A chapter too short to search is settled without one, so requeueing it would loop forever.
-            // PageCount 0 is a row from before it was stored; one pass writes it.
+
             rows = await db.ChapterCredits.AsNoTracking().IgnoreQueryFilters()
                 .Where(
                 r => r.BankSeen < newest && !r.Skipped && !r.Failed && r.EdgeKey != "" && (r.PageCount == 0 || r.PageCount >= CreditDetector.MinPages) && r.DetectorVersion == CreditDetector.Version && (r.HeadPages == 0 && r.HeadOffset == 0 || r.TailPages == 0))
@@ -303,14 +300,11 @@ public sealed class CreditScanWorker(
             if (Paused) break;
             await QuietAsync(ct);
             if (strips.Read(row.EdgeKey) is not { } edges) {
-                // No strips to compare: a full search decodes them, and checks the bank on the way.
+
                 await store.RequeueAsync(row.ChapterId, ct);
                 continue;
             }
-            // Only edges the bank would be asked about: nothing hidden and nothing repetition proposed. A tail
-            // whose only repeated region is part of its last page still asks the bank (ReaderCreditsCache), so it
-            // stays open as it was before tails had partials, cut or not. An entry from the chapter's own
-            // neighbours may match here; the full search leaves those out.
+
             var pageCount = row.PageCount > 0 ? row.PageCount : CreditDetector.MinPages * 3;
             var repeated = CreditStore.Candidates(row).Where(c => !c.FromBank).ToList();
             bool Open(bool tail) {
@@ -331,7 +325,7 @@ public sealed class CreditScanWorker(
         return rows.Count;
     }
 
-    private async Task<bool?> ProbeAsync(ReaderService.ChapterSlice slice, CancellationToken ct) {
+    async Task<bool?> ProbeAsync(ReaderService.ChapterSlice slice, CancellationToken ct) {
         await QuietAsync(ct);
         try { return await credits.ProbeAsync(slice, ct); } catch (Exception e) when (e is not OperationCanceledException) {
             logger.LogDebug(e, "Could not probe {Path} for scanlator pages", slice.ArchivePath);
@@ -339,14 +333,14 @@ public sealed class CreditScanWorker(
         }
     }
 
-    private Task RestampAsync(ChapterCredits row, ReaderService.ChapterSlice slice, CancellationToken ct) =>
+    Task RestampAsync(ChapterCredits row, ReaderService.ChapterSlice slice, CancellationToken ct) =>
         row.ChapterFileId == slice.ChapterFileId && row.FileSize == slice.ArchiveSize
             ? Task.CompletedTask
             : store.RestampAsync(row.ChapterId, slice.ChapterFileId, slice.ArchiveSize, ct);
     internal Func<int> ResolveBrowserIdleMinutes { get; set; } = static () =>
-        Maki.Api.Jobs.BrowserIdleShutdownJob.Resolve(Environment.GetEnvironmentVariable(Maki.Api.Jobs.BrowserIdleShutdownJob.IdleMinutesVariable));
-    private bool BrowserBlocking => browsers is { Running: > 0 } && ResolveBrowserIdleMinutes() > 0;
-    private async Task QuietAsync(CancellationToken ct) {
+        BrowserIdleShutdownJob.Resolve(Environment.GetEnvironmentVariable(BrowserIdleShutdownJob.IdleMinutesVariable));
+    bool BrowserBlocking => browsers is { Running: > 0 } && ResolveBrowserIdleMinutes() > 0;
+    async Task QuietAsync(CancellationToken ct) {
         while (archives.SinceLastServed < ReadingQuiet || Paused || buildGate is { IsIdle: false } || BrowserBlocking || conversion.Working is not null ||
                upscaleQueue is { HasForegroundWork: true } or { HasBackground: true } or { IsWorking: true }) {
             if (archives.SinceLastServed >= ReadingQuiet) ShrinkOcrArenaIfIdle();
@@ -370,7 +364,7 @@ public sealed class CreditScanWorker(
         return true;
     }
 
-    private void DropFinishedArchives(HashSet<string> touched, Dictionary<string, int> lastStep, int step) {
+    void DropFinishedArchives(HashSet<string> touched, Dictionary<string, int> lastStep, int step) {
         if (touched.Count == 0) return;
         List<string>? done = null;
         foreach (var path in touched)
@@ -382,16 +376,16 @@ public sealed class CreditScanWorker(
         }
     }
 
-    private void DropTouchedArchives(HashSet<string> touched) {
+    void DropTouchedArchives(HashSet<string> touched) {
         foreach (var path in touched) DropScannedArchive(path);
         touched.Clear();
     }
 
-    private void DropScannedArchive(string path) {
+    void DropScannedArchive(string path) {
         if (!archives.ReadWithin(path, PageConversionService.ReadingQuiet)) DropCache(path);
     }
 
-    private void SetWorking(string? title) {
+    void SetWorking(string? title) {
         lock (_sync) _working = title;
     }
 }

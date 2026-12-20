@@ -1,6 +1,7 @@
-import '../styles/discover.css'
-import { errorText } from '../api/errorText'
-import { smallCoverUrl } from '../lib/coverSrcSet'
+import { Muted, DefBtn, XsBtn } from '@/components/ui/Text'
+import '@/styles/discover.css'
+import { errorText } from '@/api/errorText'
+import { smallCoverUrl } from '@/lib/coverSrcSet'
 import { Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
@@ -8,77 +9,77 @@ import { ActionIcon, Button, Group, Menu, SimpleGrid, Skeleton, Stack, Tabs, Tex
 import {
   IconAdjustmentsHorizontal, IconAffiliate, IconAlertTriangle, IconCompass, IconFlame, IconIntersect, IconLayoutDashboard, IconLayoutGrid,
   IconLibrary, IconPlant, IconRefresh, IconUsers,
-} from '../lib/icons'
+} from '@/lib/icons'
 import { useIsFetching } from '@tanstack/react-query'
 import type { MessageDescriptor } from '@lingui/core'
 import { Trans, Plural, useLingui } from '@lingui/react/macro'
 import { msg, plural, t as now } from '@lingui/core/macro'
-import { formatNumber } from '../format'
-import { useLabel } from '../i18n-context'
-import { pageScroller, pageScrollTop, scrollPageTo } from '../lib/pageScroll'
-import { onRovingKeyDown } from '../lib/rovingFocus'
-import { okToast, errToast } from '../lib/toast'
+import { formatNumber } from '@/format'
+import { useLabel } from '@/i18n-context'
+import { pageScroller, pageScrollTop, scrollPageTo } from '@/lib/pageScroll'
+import { onRovingKeyDown } from '@/lib/rovingFocus'
+import { okToast, errToast } from '@/lib/toast'
 import {
   useDiscover, useDiscoverGenres, useDiscoverCohort, useDiscoverRecentActivity, useDiscoverSideInterests, useRecommendationDefaults,
   useRecommendations, useRootFolders, useSaveRecommendationDefaults, useSeriesIdLookup, useUiSettings, isRailKey, railIdOf,
   type CatalogueCredit, type DiscoverRail, type DiscoverSectionKey, type RecommendationDefaults, type RecommendationFilters,
   type RecommendationItem, recommendationStub, type RecommendationRequest, type RecommendationApplyState,
-} from '../api/hooks'
-import { useLibraryCoverLookup, useSeriesLookup } from '../api/seriesLookup'
+} from '@/api/hooks'
+import { useLibraryCoverLookup, useSeriesLookup } from '@/api/seriesLookup'
 import {
   CHAPTER_MAX, CHAPTER_MIN, filtersFromSpec, normalizeFilters, normalizeStoredYears, YEAR_MAX, YEAR_MIN,
-} from '../components/CatalogueFilters'
-import { CatalogueFilterBar, SeedPicker, SeedThumb, useCatalogueFilterSlots, type FilterSlot } from '../components/CatalogueFilterBar'
-import { DiscoverCatalogue } from '../components/discover/DiscoverCatalogue'
-import { DiscoverGenreWall, DiscoverGenreWallSkeleton } from '../components/discover/DiscoverGenreWall'
-import { DiscoverThemeCards } from '../components/discover/DiscoverThemeCards'
-import { DiscoverCohortColumns } from '../components/discover/DiscoverCohortColumns'
-import { DiscoverTrendingChart } from '../components/discover/DiscoverTrendingChart'
-import { DiscoverCatalogueWays } from '../components/discover/DiscoverCatalogueWays'
-import { RecommenderDials } from '../components/discover/RecommenderDials'
-import { DiscoverSeedStrip } from '../components/discover/DiscoverSeedStrip'
-import { LazyDiscoverDetailModal } from '../components/discover/LazyDiscoverDetailModal'
-import { DiscoverWeeklySection, useWeeklyPreviewCovers } from '../components/discover/DiscoverWeekly'
-import { RailExpandView } from '../components/discover/RailExpandView'
-import { useDiscoverBrowseBundle } from '../api/bundles'
-import { FollowingRail } from '../components/discover/FollowingRail'
-import { LuckyButton } from '../components/LuckyButton'
-import { pickRandom } from '../lib/lucky'
-import { railSubtitle } from '../lib/railSubtitle'
-import { EngineCard, EngineRailRow, engineReason, useSeedCover, RecommendationRow, type OpenItem } from '../components/ui/DiscoverRail'
-import { type CatalogueSeed } from '../components/CatalogueBrowser'
-import { NextPageSkeleton, PosterSkeletons as SharedPosterSkeletons } from '../components/PosterSkeletons'
-import { useTermFilters } from '../components/CatalogueRules'
-import { PresetMenu } from '../components/DiscoverPresets'
-import { AddRailButton, CustomRailSection } from '../components/rails/CustomRailSection'
-import { LayoutEditLoading, LayoutEditSurface } from '../components/layout/LayoutEditSurface'
-import { useLayoutDraft } from '../components/layout/useLayoutDraft'
-import { useLayoutEditMode } from '../components/layout/useLayoutEditMode'
-import { reconcileLayout } from '../components/layout/pageLayout'
-import { DISCOVER_LAYOUT_CONFIG, DISCOVER_SECTION_DEFS } from '../components/discover/discoverSectionDefs'
-import { CUSTOM_RAIL_PREFIX, customRailAsDiscoverRail, useCustomRails } from '../api/customRails'
-import { FOLLOWING_RAIL_KEY } from '../api/following'
-import { OTHER_SOURCE, sectionSource, useShortlistCount, type ShortlistSource } from '../api/shortlist'
-import { CountIndicator } from '../components/ui/CountIndicator'
-import { WindowedItems } from '../components/library/LibraryGroupHeader'
-import { EmptyState } from '../components/ui/EmptyState'
-import { PageHeader } from '../components/ui/PageHeader'
-import { RailSkeleton } from '../components/ui/RailSkeleton'
-import { DelayedLoader } from '../components/ui/DelayedLoader'
-import { SurfaceFrame } from '../components/ui/SurfaceFrame'
-import { usePageState } from '../lib/pageState'
-import { SectionHeader } from '../components/ui/SectionHeader'
+} from '@/components/CatalogueFilters'
+import { CatalogueFilterBar, SeedPicker, SeedThumb, useCatalogueFilterSlots, type FilterSlot } from '@/components/CatalogueFilterBar'
+import { DiscoverCatalogue } from '@/components/discover/DiscoverCatalogue'
+import { DiscoverGenreWall, DiscoverGenreWallSkeleton } from '@/components/discover/DiscoverGenreWall'
+import { DiscoverThemeCards } from '@/components/discover/DiscoverThemeCards'
+import { DiscoverCohortColumns } from '@/components/discover/DiscoverCohortColumns'
+import { DiscoverTrendingChart } from '@/components/discover/DiscoverTrendingChart'
+import { DiscoverCatalogueWays } from '@/components/discover/DiscoverCatalogueWays'
+import { RecommenderDials } from '@/components/discover/RecommenderDials'
+import { DiscoverSeedStrip } from '@/components/discover/DiscoverSeedStrip'
+import { LazyDiscoverDetailModal } from '@/components/discover/LazyDiscoverDetailModal'
+import { DiscoverWeeklySection, useWeeklyPreviewCovers } from '@/components/discover/DiscoverWeekly'
+import { RailExpandView } from '@/components/discover/RailExpandView'
+import { useDiscoverBrowseBundle } from '@/api/bundles'
+import { FollowingRail } from '@/components/discover/FollowingRail'
+import { LuckyButton } from '@/components/LuckyButton'
+import { pickRandom } from '@/lib/lucky'
+import { railSubtitle } from '@/lib/railSubtitle'
+import { EngineCard, EngineRailRow, engineReason, useSeedCover, RecommendationRow, type OpenItem } from '@/components/ui/DiscoverRail'
+import { type CatalogueSeed } from '@/components/CatalogueBrowser'
+import { NextPageSkeleton, PosterSkeletons as SharedPosterSkeletons } from '@/components/PosterSkeletons'
+import { useTermFilters } from '@/components/CatalogueRules'
+import { PresetMenu } from '@/components/DiscoverPresets'
+import { AddRailButton, CustomRailSection } from '@/components/rails/CustomRailSection'
+import { LayoutEditLoading, LayoutEditSurface } from '@/components/layout/LayoutEditSurface'
+import { useLayoutDraft } from '@/components/layout/useLayoutDraft'
+import { useLayoutEditMode } from '@/components/layout/useLayoutEditMode'
+import { reconcileLayout } from '@/components/layout/pageLayout'
+import { DISCOVER_LAYOUT_CONFIG, DISCOVER_SECTION_DEFS } from '@/components/discover/discoverSectionDefs'
+import { CUSTOM_RAIL_PREFIX, customRailAsDiscoverRail, useCustomRails } from '@/api/customRails'
+import { FOLLOWING_RAIL_KEY } from '@/api/following'
+import { OTHER_SOURCE, sectionSource, useShortlistCount, type ShortlistSource } from '@/api/shortlist'
+import { CountIndicator } from '@/components/ui/CountIndicator'
+import { WindowedItems } from '@/components/library/LibraryGroupHeader'
+import { EmptyState } from '@/components/ui/EmptyState'
+import { PageHeader } from '@/components/ui/PageHeader'
+import { RailSkeleton } from '@/components/ui/RailSkeleton'
+import { DelayedLoader } from '@/components/ui/DelayedLoader'
+import { SurfaceFrame } from '@/components/ui/SurfaceFrame'
+import { usePageState } from '@/lib/pageState'
+import { SectionHeader } from '@/components/ui/SectionHeader'
 import {
   DensityMenu, DensityMenuItems, POSTER_COLS_BY_DENSITY, ToolbarMenuButton, ViewModeToggle, readStored, writeStored, useViewPrefs,
   type ViewPrefs, type Density, type DensityPref,
-} from '../components/ui/viewPrefs'
-import { useTabFade } from '../lib/useTabSwitch'
-import { Callout } from '../components/ui/Callout'
-import { ListError } from '../components/ui/ListState'
-import { useShownInline } from '../lib/inlineErrors'
-import { whenIdle } from '../lib/routePreload'
-import { retryableLazy } from '../lib/retryableLazy'
-import { Tooltip } from '../components/ui/Tooltip'
+} from '@/components/ui/viewPrefs'
+import { useTabFade } from '@/lib/useTabSwitch'
+import { Callout } from '@/components/ui/Callout'
+import { ListError } from '@/components/ui/ListState'
+import { useShownInline } from '@/lib/inlineErrors'
+import { whenIdle } from '@/lib/routePreload'
+import { retryableLazy } from '@/lib/retryableLazy'
+import { Tooltip } from '@/components/ui/Tooltip'
 
 const DENSITY_VALUES: readonly Density[] = ['compact', 'default', 'comfortable']
 const RELATION_KIND_ORDER = ['Sequel', 'Prequel', 'Spin-off', 'Side story', 'Main story'] as const
@@ -418,7 +419,7 @@ function RecommendedTab({ prefs, toolsTarget }: { prefs: ViewPrefs; toolsTarget:
           <>
             <ViewModeToggle value={prefs.viewMode} onChange={prefs.setViewMode} />
             <LuckyButton candidates={luckyPool} onPick={(key) => setDetailItem(luckyItems.find((item) => item.providerId === key) ?? null)} />
-            <Button variant="default" leftSection={<IconRefresh size={16} />} loading={isFetching} onClick={() => apply(true)}><Trans>Refresh picks</Trans></Button>
+            <DefBtn leftSection={<IconRefresh />} loading={isFetching} onClick={() => apply(true)}><Trans>Refresh picks</Trans></DefBtn>
           </>,
           toolsTarget,
         )}
@@ -431,7 +432,7 @@ function RecommendedTab({ prefs, toolsTarget }: { prefs: ViewPrefs; toolsTarget:
             type="button" role="tab" id={similarTabId} aria-controls={similarPanelId} aria-selected={activeSection === 'similar'} tabIndex={activeSection === 'similar' ? 0 : -1}
             data-active={activeSection === 'similar' || undefined} className="series-tab" onClick={() => setSection('similar')}
           >
-            <IconCompass size={16} aria-hidden />
+            <IconCompass aria-hidden />
             <span>{appliedSeeded ? <Trans>Feels like your seeds</Trans> : <Trans>Because of what you collect</Trans>}</span>
             <span className="recommended-tab-count tnum">{formatNumber(totalSimilar)}</span>
           </button>
@@ -439,7 +440,7 @@ function RecommendedTab({ prefs, toolsTarget }: { prefs: ViewPrefs; toolsTarget:
             type="button" role="tab" id={relatedTabId} aria-controls={relatedPanelId} aria-selected={activeSection === 'related'} tabIndex={activeSection === 'related' ? 0 : -1}
             data-active={activeSection === 'related' || undefined} className="series-tab" onClick={() => setSection('related')}
           >
-            <IconAffiliate size={16} aria-hidden />
+            <IconAffiliate aria-hidden />
             <span>{appliedSeeded ? <Trans>Related to your seeds</Trans> : <Trans>Related to your library</Trans>}</span>
             <span className="recommended-tab-count tnum">{formatNumber(related.length)}</span>
           </button>
@@ -528,14 +529,14 @@ function RecommendedTab({ prefs, toolsTarget }: { prefs: ViewPrefs; toolsTarget:
             {isFetchNextPageError && (
               <div className="recommended-stream-end" role="alert">
                 <span><Trans>Could not load more recommendations.</Trans></span>
-                <Button variant="default" size="xs" onClick={() => void fetchNextPage()}><Trans>Try again</Trans></Button>
+                <XsBtn onClick={() => void fetchNextPage()}><Trans>Try again</Trans></XsBtn>
               </div>
             )}
             {hasNextPage && !isFetchNextPageError && (<div ref={setSentinel} className="recommended-stream-sentinel" aria-hidden />)}
             {!hasNextPage && !isFetchingNextPage && (
               <div className="recommended-stream-end">
                 <span><Plural value={similarCount} one="All # pick shown" other="All # picks shown" /></span>
-                <Button variant="subtle" size="xs" leftSection={<IconRefresh size={16} />} loading={isFetching} onClick={() => apply(true)}><Trans>Refresh</Trans></Button>
+                <Button variant="subtle" size="xs" leftSection={<IconRefresh />} loading={isFetching} onClick={() => apply(true)}><Trans>Refresh</Trans></Button>
               </div>
             )}
           </>
@@ -678,7 +679,7 @@ function DiscoverBrowseTab({ refreshNonce, onRefresh, density, editing, onExitEd
     <Callout tone="danger" role="alert" icon={IconAlertTriangle} title={t`Catalogue unavailable`}>
       <Stack gap="sm" align="flex-start">
         <Text size="sm">{errorText(error)}</Text>
-        <Button size="xs" variant="default" leftSection={<IconRefresh size={16} />} loading={isFetching} onClick={onRefresh}><Trans>Try again</Trans></Button>
+        <XsBtn leftSection={<IconRefresh />} loading={isFetching} onClick={onRefresh}><Trans>Try again</Trans></XsBtn>
       </Stack>
     </Callout>
   ) : null
@@ -695,7 +696,7 @@ function DiscoverBrowseTab({ refreshNonce, onRefresh, density, editing, onExitEd
           }
           chevron
         />
-        {recentRail.seedIds && recentRail.seedIds.length > 0 ? (<DiscoverSeedStrip seedIds={recentRail.seedIds} selected={recentSeed} onSelect={setRecentSeed} />) : (railSubtitle(recentRail) && (<Text c="var(--ink-3)" size="sm" mb="sm"> {railSubtitle(recentRail)} </Text>))}
+        {recentRail.seedIds && recentRail.seedIds.length > 0 ? (<DiscoverSeedStrip seedIds={recentRail.seedIds} selected={recentSeed} onSelect={setRecentSeed} />) : (railSubtitle(recentRail) && (<Muted mb="sm"> {railSubtitle(recentRail)} </Muted>))}
         {recentSeed != null && (!seedItems || seedQuery.isPlaceholderData) ? (<RailSkeleton engine />) : (<EngineRailRow items={recentItems} seriesIdFor={seriesIdFor} onOpen={openDetail} savedFrom={sectionSource('recent')} />)}
       </div>
     ) : recentFetching ? (<RailSkeleton engine title />) : null,
@@ -725,7 +726,7 @@ function DiscoverBrowseTab({ refreshNonce, onRefresh, density, editing, onExitEd
               icon={IconFlame} title={trendingRail.title}
               action={
                 <Group gap="sm" wrap="nowrap">
-                  <Text size="sm" c="var(--ink-3)" visibleFrom="sm"><Trans>Places climbed this month</Trans></Text>
+                  <Muted visibleFrom="sm"><Trans>Places climbed this month</Trans></Muted>
                   <Button variant="subtle" size="xs" onClick={() => setExpandedRail(trendingRail)}><Trans>Show more</Trans></Button>
                 </Group>
               }
@@ -856,7 +857,7 @@ export default function DiscoverPage() {
               <Group gap="xs" wrap="wrap" justify="flex-end">
                 <div ref={setTabTools} className="discover-tab-tools" />
                 {active === 'browse' && (
-                  <Button visibleFrom="sm" variant="default" leftSection={<IconRefresh size={16} />} loading={railsFetching} onClick={refreshRails}><Trans>Refresh picks</Trans></Button>
+                  <DefBtn visibleFrom="sm" leftSection={<IconRefresh />} loading={railsFetching} onClick={refreshRails}><Trans>Refresh picks</Trans></DefBtn>
                 )}
                 {active === 'browse' && (
                   <Tooltip label={t`Refresh picks`}>
@@ -869,7 +870,7 @@ export default function DiscoverPage() {
                   <Menu position="bottom-end" withinPortal>
                     <Menu.Target> <ToolbarMenuButton /> </Menu.Target>
                     <Menu.Dropdown>
-                      <Menu.Item leftSection={<IconLayoutDashboard size={16} />} onClick={enterEditing}><Trans>Edit layout</Trans></Menu.Item>
+                      <Menu.Item leftSection={<IconLayoutDashboard />} onClick={enterEditing}><Trans>Edit layout</Trans></Menu.Item>
                       <Menu.Divider />
                       <DensityMenuItems value={viewPrefs.density} onChange={viewPrefs.setDensity} />
                     </Menu.Dropdown>

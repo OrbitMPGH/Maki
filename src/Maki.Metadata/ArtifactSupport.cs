@@ -16,14 +16,14 @@ public abstract record ArtifactManifestBase {
 internal static class ArtifactInstallerCore {
     public const string ReleaseUrlPrefix = "https://github.com/OrbitMPGH/Maki/releases/download/";
     public static string ManifestUrlFor(string tag) => $"{ReleaseUrlPrefix}{tag}/manifest.json";
-    public static bool IsFoldLimited(string? fold) => !string.IsNullOrWhiteSpace(fold) && !fold.Trim().Equals("all", StringComparison.OrdinalIgnoreCase);
-    public static bool IsFullPopulation(string? fold) => fold is { Length: > 0 } v && v.Equals("all", StringComparison.OrdinalIgnoreCase);
+    public static bool IsFoldLimited(string? fold) => !Blank(fold) && !fold.Trim().Equals("all", OrdinalIgnoreCase);
+    public static bool IsFullPopulation(string? fold) => fold is { Length: > 0 } v && v.Equals("all", OrdinalIgnoreCase);
     public static async Task<(bool Ok, TManifest? Manifest)> FetchManifestAsync<TManifest>(
         HttpClient client, IAppSettings settings, string urlKey, string defaultUrl, string label, ILogger logger, CancellationToken ct) {
         var url = await settings.GetAsync(urlKey, ct);
-        url = string.IsNullOrWhiteSpace(url) ? defaultUrl : url.Trim();
+        url = Blank(url) ? defaultUrl : url.Trim();
         try {
-            // Deserialize from string so a UTF-8 BOM written on Windows is accepted.
+
             return (true, JsonSerializer.Deserialize<TManifest>(await client.GetStringAsync(url, ct)));
         } catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException) {
             logger.LogDebug(ex, "{Label} manifest unavailable at {Url}", label, url);
@@ -34,7 +34,7 @@ internal static class ArtifactInstallerCore {
     public static async Task<bool> IsNewerThanLocalAsync(string dbPath, IAppSettings settings, string generatedAtKey, DateTime? published, CancellationToken ct) {
         if (!File.Exists(dbPath)) return true;
         var installedAt = await settings.GetAsync(generatedAtKey, ct);
-        if (!DateTime.TryParse(installedAt, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var installed)) return true;
+        if (!DateTime.TryParse(installedAt, Inv, RoundtripKind, out var installed)) return true;
         return published is not { } p || p > installed;
     }
 
@@ -51,9 +51,9 @@ internal static class ArtifactInstallerCore {
         await using (var hashing = new HashingReadStream(network, sha256))
         await using (var decompressor = new DecompressionStream(hashing))
         await using (var output = File.Create(staging)) await decompressor.CopyToAsync(output, ct);
-        if (string.IsNullOrWhiteSpace(expectedSha256)) return;
+        if (Blank(expectedSha256)) return;
         var actual = Convert.ToHexStringLower(sha256.GetHashAndReset());
-        if (!string.Equals(actual, expectedSha256, StringComparison.OrdinalIgnoreCase))
+        if (!EqI(actual, expectedSha256))
             throw new InvalidOperationException($"checksum mismatch (expected {expectedSha256}, got {actual})");
     }
 
@@ -73,7 +73,7 @@ internal static class ArtifactInstallerCore {
     }
 
     public static Task StampGeneratedAtAsync(IAppSettings settings, string key, DateTime? generatedAt, CancellationToken ct) =>
-        settings.SetAsync(key, (generatedAt ?? DateTime.UtcNow).ToString("O", CultureInfo.InvariantCulture), ct);
+        settings.SetAsync(key, (generatedAt ?? UtcNow).ToString("O", Inv), ct);
     public sealed record StandardInstallSpec<TManifest, TResult>(
         string Label, string? DownloadLabel, string UrlKey, string DefaultUrl, string GeneratedAtKey,
         string DatabasePath, string StagingDir, string StagingFile, int MaxSchema, int MaxFormat,
@@ -90,7 +90,7 @@ internal static class ArtifactInstallerCore {
         if (!await isEnabled(ct)) return spec.Fail(spec.DisabledKey);
         var (ok, m) = await FetchManifestAsync<TManifest>(client, settings, spec.UrlKey, spec.DefaultUrl, spec.Label, logger, ct);
         if (!ok) return spec.Fail(spec.UnavailableKey);
-        if (m is null || string.IsNullOrWhiteSpace(m.Url)) return spec.Fail(spec.MalformedKey);
+        if (m is null || Blank(m.Url)) return spec.Fail(spec.MalformedKey);
         if (m.SchemaVersion > spec.MaxSchema || ArtifactChecks.IsManifestFormatNewer(m.FormatVersion, spec.MaxFormat)) {
             logger.LogInformation("Ignoring published {Label}: schema {S}/format {F}, supported {OS}/{OF}",
                 spec.Label, m.SchemaVersion, m.FormatVersion ?? 1, spec.MaxSchema, spec.MaxFormat);
@@ -136,7 +136,7 @@ internal static class ArtifactInstallerCore {
         if (requireFullFold ? !IsFullPopulation(fold) : IsFoldLimited(fold))
             throw new InvalidOperationException("downloaded file is a fold-limited evaluation build, not a full model");
         var dimStr = ReadMetaScalar(conn, "dimensions");
-        if (dimStr is not { Length: > 0 } || !int.TryParse(dimStr, NumberStyles.Integer, CultureInfo.InvariantCulture, out var dim) || dim <= 0)
+        if (dimStr is not { Length: > 0 } || !int.TryParse(dimStr, Integer, Inv, out var dim) || dim <= 0)
             throw new InvalidOperationException("downloaded file declares no usable dimension");
         if (dim < minDim || dim > maxDim)
             throw new InvalidOperationException($"downloaded file declares {dim} dimensions, outside {minDim} to {maxDim}");
@@ -187,15 +187,15 @@ internal static class ArtifactInstallerCore {
 
 public abstract class SnapshotArtifactCacheBase<TIndex>(string databasePath, string snapshotExtension, ulong snapshotMagic, string label, ILogger logger)
     where TIndex : class {
-    private sealed record Loaded(TIndex Index, int Generation);
-    private readonly SemaphoreSlim _lock = new(1, 1);
+    record Loaded(TIndex Index, int Generation);
+    readonly SemaphoreSlim _lock = new(1, 1);
     protected readonly object PublishLock = new();
-    private TIndex? _index;
-    private readonly IdleStamp _idle = new();
-    private readonly LoadFailureMemo _failed = new();
-    private readonly SharedBuild<Loaded> _loads = new();
-    private volatile TaskCompletionSource? _published;
-    private int _generation;
+    TIndex? _index;
+    readonly IdleStamp _idle = new();
+    readonly LoadFailureMemo _failed = new();
+    readonly SharedBuild<Loaded> _loads = new();
+    volatile TaskCompletionSource? _published;
+    int _generation;
     protected string DbPath => databasePath;
     protected ILogger Log => logger;
     protected ulong Magic => snapshotMagic;
@@ -277,13 +277,13 @@ public abstract class SnapshotArtifactCacheBase<TIndex>(string databasePath, str
         }
     }
 
-    private TIndex? Load(int generation, CancellationToken ct) {
-        var started = DateTime.UtcNow;
+    TIndex? Load(int generation, CancellationToken ct) {
+        var started = UtcNow;
         var file = new FileInfo(databasePath);
         var key = $"{SnapshotFile.BuildIdentity}|{file.LastWriteTimeUtc.Ticks}:{file.Length}";
         try {
             if (SnapshotFile.Load(SnapshotPath, snapshotMagic, key, ReadSnapshot) is { } saved) {
-                LogSnapshotLoaded(saved, (DateTime.UtcNow - started).TotalMilliseconds);
+                LogSnapshotLoaded(saved, (UtcNow - started).TotalMilliseconds);
                 return saved;
             }
         } catch (Exception ex) { logger.LogInformation(ex, "Ignoring an unreadable {Label} snapshot; reloading", label); }
@@ -302,7 +302,7 @@ public abstract class SnapshotArtifactCacheBase<TIndex>(string databasePath, str
                     using var temp = SnapshotFile.BeginSave(SnapshotPath, snapshotMagic, key);
                     WriteSnapshot(loaded, temp.Writer);
                     temp.Finish();
-                    await published.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                    await published.Task.WaitAsync(Secs(5));
                     lock (PublishLock) {
                         if (generation != Volatile.Read(ref _generation)) return;
                         temp.Commit(SnapshotPath);
@@ -325,7 +325,7 @@ public abstract class SnapshotArtifactCacheBase<TIndex>(string databasePath, str
         try {
             using var cmd = conn.CreateCommand();
             cmd.CommandText = "SELECT value FROM meta WHERE key = 'generatedAt'";
-            return DateTime.TryParse(cmd.ExecuteScalar() as string, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var dt)
+            return DateTime.TryParse(cmd.ExecuteScalar() as string, Inv, RoundtripKind, out var dt)
                 ? (toUtc ? dt.ToUniversalTime() : dt) : null;
         } catch (SqliteException) { return null; }
     }
@@ -340,10 +340,10 @@ public abstract class SnapshotArtifactCacheBase<TIndex>(string databasePath, str
             while (r.Read()) {
                 var k = r.GetString(0);
                 var v = r.GetString(1);
-                if (k == "generatedAt" && DateTime.TryParse(v, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var dt))
+                if (k == "generatedAt" && DateTime.TryParse(v, Inv, RoundtripKind, out var dt))
                     generatedAt = toUtc ? dt.ToUniversalTime() : dt;
-                else if (k == firstKey && int.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out var a) && a > 0) first = a;
-                else if (k == secondKey && int.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out var b) && b > 0) second = b;
+                else if (k == firstKey && int.TryParse(v, Integer, Inv, out var a) && a > 0) first = a;
+                else if (k == secondKey && int.TryParse(v, Integer, Inv, out var b) && b > 0) second = b;
             }
         } catch (SqliteException) { }
         return (generatedAt, first, second);

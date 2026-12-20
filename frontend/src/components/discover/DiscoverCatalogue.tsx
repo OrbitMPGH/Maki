@@ -1,12 +1,13 @@
+import { Muted, DefBtn } from '@/components/ui/Text'
 import { memo, useState } from 'react'
-import { Button, Group, SimpleGrid, Text } from '@mantine/core'
-import { IconChevronRight } from '../../lib/icons'
+import { Button, Group, SimpleGrid } from '@mantine/core'
+import { IconChevronRight } from '@/lib/icons'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
-import type { DiscoverRail, RecommendationItem } from '../../api/hooks'
-import { onRovingKeyDown } from '../../lib/rovingFocus'
+import type { DiscoverRail, RecommendationItem } from '@/api/hooks'
+import { onRovingKeyDown } from '@/lib/rovingFocus'
 import { RecommendationCard, type OpenItem } from '../ui/DiscoverRail'
-import { sectionSource } from '../../api/shortlist'
-import { CATALOGUE_PAGE, useWholeRows } from '../../lib/wholeRows'
+import { sectionSource } from '@/api/shortlist'
+import { CATALOGUE_PAGE, useWholeRows } from '@/lib/wholeRows'
 import { EmptyState } from '../ui/EmptyState'
 
 export const DiscoverCatalogue = memo(function DiscoverCatalogue({ rails, cols, seriesIdFor, onOpen, onShowMore }:  {
@@ -33,8 +34,8 @@ export const DiscoverCatalogue = memo(function DiscoverCatalogue({ rails, cols, 
       {active.items.length === 0 ? (<EmptyState compact framed mood="asleep" title={t`Nothing in this feed right now`} />) : (
         <>
       <Group justify="space-between" mt="md" mb="sm">
-        <Text c="var(--ink-3)" size="sm"><Plural value={shown.length} one="# title" other="# titles" /></Text>
-        <Button variant="subtle" size="xs" rightSection={<IconChevronRight size={16} />} onClick={() => onShowMore(active)}><Trans>Show more</Trans></Button>
+        <Muted><Plural value={shown.length} one="# title" other="# titles" /></Muted>
+        <Button variant="subtle" size="xs" rightSection={<IconChevronRight />} onClick={() => onShowMore(active)}><Trans>Show more</Trans></Button>
       </Group>
       <SimpleGrid cols={cols} spacing="md" className="discover-cat-grid">
         {shown.map((item) => (
@@ -42,7 +43,7 @@ export const DiscoverCatalogue = memo(function DiscoverCatalogue({ rails, cols, 
         ))}
       </SimpleGrid>
       <Group justify="center" mt="lg">
-        <Button variant="default" rightSection={<IconChevronRight size={16} />} onClick={() => onShowMore(active)}><Trans>Show more</Trans></Button>
+        <DefBtn rightSection={<IconChevronRight />} onClick={() => onShowMore(active)}><Trans>Show more</Trans></DefBtn>
       </Group>
         </>
       )}

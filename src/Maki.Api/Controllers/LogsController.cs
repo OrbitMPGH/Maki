@@ -2,12 +2,12 @@ using Maki.Api.Logging;
 
 namespace Maki.Api.Controllers;
 
-[ApiController, Route("api/v1/logs"), Authorize(Policy = Policies.Admin)]
+[ApiController, Route("api/v1/logs"), AdminOnly]
 public class LogsController(
     AppPaths paths, LogBuffer buffer, LogRuntime runtime, ConfigFileProvider configFile, ILocalizer localizer,
-    IServiceProvider services) : ControllerBase {
-    private const int DefaultTake = 1000;
-    private static readonly Lock SaveGate = new();
+    IServiceProvider services) : MakiControllerBase(localizer) {
+    const int DefaultTake = 1000;
+    static readonly Lock SaveGate = new();
     public sealed record LogPage(
         IReadOnlyList<LogEntry> Entries, long LatestId, int Total, IReadOnlyList<string> Components, string? RunId = null,
         bool Truncated = false);
@@ -16,7 +16,7 @@ public class LogsController(
         bool? AccessLogRunning = null, string? LogDir = null);
     [HttpGet("live")]
     public IActionResult Live(long after = 0, string? runId = null, string? minLevel = null, string? component = null, string? search = null, int take = DefaultTake) {
-        take = Math.Clamp(take, 1, LogBuffer.Capacity);
+        take = Clamp(take, 1, LogBuffer.Capacity);
         if (after > 0 && runId != buffer.RunId) after = 0;
         var (all, latest) = buffer.After(after);
         var filter = new LogFilter(minLevel, component, search);
@@ -35,17 +35,17 @@ public class LogsController(
     [HttpGet("files/{name}")]
     public IActionResult ReadFile(string name, string? minLevel = null, string? component = null, string? search = null, int take = DefaultTake) {
         var path = new LogFiles(paths).Resolve(name);
-        if (path is null) return this.NotFoundMessage(localizer, "error.logs.fileNotFound");
+        if (path is null) return NotFoundMsg("error.logs.fileNotFound");
         LogSlice slice;
-        try { slice = LogFiles.Read(path, new LogFilter(minLevel, component, search), Math.Clamp(take, 1, LogBuffer.Capacity)); } catch (FileNotFoundException) { return this.NotFoundMessage(localizer, "error.logs.fileNotFound"); }
+        try { slice = LogFiles.Read(path, new LogFilter(minLevel, component, search), Clamp(take, 1, LogBuffer.Capacity)); } catch (FileNotFoundException) { return NotFoundMsg("error.logs.fileNotFound"); }
         return Ok(new LogPage(slice.Entries, 0, slice.Total, slice.Components, Truncated: slice.Total > slice.Entries.Count));
     }
 
     [HttpGet("files/{name}/download")]
     public IActionResult Download(string name) {
         var path = new LogFiles(paths).Resolve(name);
-        if (path is null) return this.NotFoundMessage(localizer, "error.logs.fileNotFound");
-        try { return File(LogFiles.OpenShared(path), "text/plain", Path.GetFileName(path)); } catch (FileNotFoundException) { return this.NotFoundMessage(localizer, "error.logs.fileNotFound"); }
+        if (path is null) return NotFoundMsg("error.logs.fileNotFound");
+        try { return File(LogFiles.OpenShared(path), "text/plain", Path.GetFileName(path)); } catch (FileNotFoundException) { return NotFoundMsg("error.logs.fileNotFound"); }
     }
 
     [HttpGet("download")]
@@ -66,7 +66,7 @@ public class LogsController(
                     }
                 }
             output.Position = 0;
-            var stamp = DateTime.Now.ToString("yyyy-MM-dd-HHmm", System.Globalization.CultureInfo.InvariantCulture);
+            var stamp = DateTime.Now.ToString("yyyy-MM-dd-HHmm", Inv);
             return File(output, "application/zip", $"maki-logs-{stamp}.zip");
         } catch {
             await output.DisposeAsync();
@@ -77,11 +77,11 @@ public class LogsController(
     [HttpGet("settings")]
     public IActionResult GetSettings() => Ok(Describe(runtime.Options, configFile.ReadOnDisk().AccessLog));
     [HttpPut("settings")]
-    public IActionResult SetSettings([FromBody] LogSettings request) {
+    public IActionResult SetSettings(LogSettings request) {
         if (!Enum.TryParse<LogEventLevel>(request.Level, ignoreCase: true, out var level) || !Enum.IsDefined(level)
             || !Enum.TryParse<HttpRequestLogMode>(request.HttpRequests, ignoreCase: true, out var mode)
             || !Enum.IsDefined(mode))
-            return this.Fail(localizer, "error.logs.invalidSetting");
+            return Fail("error.logs.invalidSetting");
         var options = LoggingOptions.From(
         new ConfigFile {
             LogLevel = level.ToString(), HttpRequestLogging = mode.ToString(), SlowRequestMs = request.SlowRequestMs,
@@ -100,10 +100,10 @@ public class LogsController(
         return Ok(Describe(options, options.AccessLog));
     }
 
-    private LogSettings Describe(LoggingOptions options, bool accessLog) =>
+    LogSettings Describe(LoggingOptions options, bool accessLog) =>
         new(
         options.Level.ToString(), options.HttpRequests.ToString(), options.SlowRequestMs, options.FileSizeMb,
         options.RetainedFiles, accessLog, services.GetService<AccessLogWriter>() is not null, paths.LogDir);
-    private static List<string> Components(IEnumerable<LogEntry> entries) =>
-        entries.Select(e => e.Component).Distinct(StringComparer.Ordinal).Order(StringComparer.OrdinalIgnoreCase).ToList();
+    static List<string> Components(IEnumerable<LogEntry> entries) =>
+        entries.Select(e => e.Component).Distinct(Ord).Order(OrdIgnoreCase).ToList();
 }

@@ -1,22 +1,23 @@
-import '../../styles/reader.css'
+import { SubtleIcon } from '@/components/ui/Text'
+import '@/styles/reader.css'
 import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { actionFor, buildKeyMap, comboFromEvent, useShortcutBindings } from '../../lib/shortcuts'
-import { ActionIcon, Button, Center, Group, Portal, SegmentedControl, Stack, Text } from '@mantine/core'
-import { IconArrowLeft, IconX } from '../../lib/icons'
+import { actionFor, buildKeyMap, comboFromEvent, useShortcutBindings } from '@/lib/shortcuts'
+import { Button, Center, Group, Portal, SegmentedControl, Stack, Text } from '@mantine/core'
+import { IconArrowLeft, IconX } from '@/lib/icons'
 import { MetaList } from '../ui/MetaList'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
-import { previewPageUrl, useSeriesPreview } from '../../api/preview'
-import { useCoverColour } from '../../lib/coverTint'
-import { scrollBehavior } from '../../lib/scrollBehavior'
-import { useReaderSettings } from '../../api/reader'
-import { useReadingProfiles } from '../../api/readingProfiles'
-import ContinuousView from '../../pages/reader/ContinuousView'
-import PagedView from '../../pages/reader/PagedView'
-import { DEFAULT_PREFS } from '../../pages/reader/prefs'
-import { pagesFrom, usePreload } from '../../pages/reader/usePageUrls'
-import { useReaderGround } from '../../pages/reader/useEdgeBackground'
-import { useShownInline } from '../../lib/inlineErrors'
+import { previewPageUrl, useSeriesPreview } from '@/api/preview'
+import { useCoverColour } from '@/lib/coverTint'
+import { scrollBehavior } from '@/lib/scrollBehavior'
+import { useReaderSettings } from '@/api/reader'
+import { useReadingProfiles } from '@/api/readingProfiles'
+import ContinuousView from '@/pages/reader/ContinuousView'
+import PagedView from '@/pages/reader/PagedView'
+import { DEFAULT_PREFS } from '@/pages/reader/prefs'
+import { pagesFrom, usePreload } from '@/pages/reader/usePageUrls'
+import { useReaderGround } from '@/pages/reader/useEdgeBackground'
+import { useShownInline } from '@/lib/inlineErrors'
 
 const NATIVE_SCROLL_KEYS = new Set(['Space', 'Shift+Space', 'PageDown', 'PageUp'])
 type PreviewMode = 'paged' | 'vertical'
@@ -135,7 +136,7 @@ export function SeriesPreviewReader({ providerId, title, coverUrl, seriesType, o
       <Center h="100%">
         <Stack align="center" gap="sm" maw={420} px="md">
           <Text c="var(--reader-ink-2)" ta="center" className="reader-ground-text">{failure}</Text>
-          <Button variant="light" onClick={onBackToSeries} leftSection={<IconArrowLeft size={16} />}><Trans>Back to the series</Trans></Button>
+          <Button variant="light" onClick={onBackToSeries} leftSection={<IconArrowLeft />}><Trans>Back to the series</Trans></Button>
         </Stack>
       </Center>
     )
@@ -154,7 +155,7 @@ export function SeriesPreviewReader({ providerId, title, coverUrl, seriesType, o
           <div className="reader-end-next">
             <span className="reader-end-note"><Trans>Go back to the series to add or request it.</Trans></span>
             <Group gap="xs" mt="md">
-              <Button onClick={onBackToSeries} leftSection={<IconArrowLeft size={16} />}><Trans>Back to the series</Trans></Button>
+              <Button onClick={onBackToSeries} leftSection={<IconArrowLeft />}><Trans>Back to the series</Trans></Button>
               <Button variant="subtle" color="var(--neutral)" className="reader-end-quiet" onClick={() => setAtEnd(false)}><Trans>Stay here</Trans></Button>
             </Group>
           </div>
@@ -199,7 +200,7 @@ export function SeriesPreviewReader({ providerId, title, coverUrl, seriesType, o
       <div className="reader-root" data-preview data-ground={ground.light ? 'light' : undefined} style={{ background: ground.background }}>
         <div className="reader-bar reader-bar-top" data-visible onClick={(e) => e.stopPropagation()}>
           <Group gap="sm" wrap="nowrap" px="md" h="100%">
-            <ActionIcon variant="subtle" color="var(--neutral)" aria-label={t`Close preview`} onClick={onClose}><IconX size={18} /></ActionIcon>
+            <SubtleIcon aria-label={t`Close preview`} onClick={onClose}><IconX size={18} /></SubtleIcon>
             <div style={{ minWidth: 0, flex: 1 }}>
               <Text fz="sm" fw={600} truncate>{title}</Text>
               <Text fz="xs" c="var(--ink-3)" truncate>

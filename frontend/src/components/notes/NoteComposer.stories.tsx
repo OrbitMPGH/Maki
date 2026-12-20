@@ -1,8 +1,4 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, waitFor } from 'storybook/test'
-import {
-  calledWith, clickBtn, clickRole, clickText, isDisabled, isEnabled, noRole, noText, seeRole, seeText, textPlay, withBox, type TextMatch,
-} from '../../../.storybook/storyHelpers'
+import { calledWith, clickBtn, clickRole, clickText, expect, fn, isDisabled, isEnabled, noRole, noText, roleAttr, roleVal, seeRole, seeText, textPlay, withBox, type Meta, type StoryObj, type TextMatch } from '@sb/storyHelpers'
 import NoteComposer from './NoteComposer'
 
 const meta = { component: NoteComposer, tags: ['ai-generated'], args: { onSubmit: fn(), singleUser: false }, decorators: [withBox({ maxWidth: 420, padding: 16 })] } satisfies Meta<typeof NoteComposer>
@@ -21,7 +17,7 @@ export const NewNote: Story = {
     await isEnabled(canvas, 'button', 'Add note')
     await clickBtn(canvas, userEvent, 'Add note')
     await calledWith(args.onSubmit, { body: 'A thought', pageIndex: 5, visibility: 'private' })
-    await waitFor(() => expect(canvas.getByRole('textbox', { name: 'Write a note' })).toHaveValue(''))
+    await roleVal(canvas, 'textbox', 'Write a note', '')
   },
 }
 export const SharedWithoutDisplayName = sharedClick({ hasDisplayName: false }, 'Everyone who can see this series', /Others will see you as "Another reader"/)
@@ -51,7 +47,7 @@ export const Editing: Story = {
 }
 export const NearTheLimit: Story = {
   args: { initial: { body: 'x'.repeat(3990), pageIndex: null, visibility: 'private' } },
-  play: async ({ canvas }) => { await seeText(canvas, '3990 / 4000'); await waitFor(() => expect(canvas.getByRole('textbox', { name: 'Write a note' })).toHaveAttribute('maxlength', '4000')) },
+  play: async ({ canvas }) => { await seeText(canvas, '3990 / 4000'); await roleAttr(canvas, 'textbox', 'Write a note', 'maxlength', '4000') },
 }
 export const Offline: Story = {
   args: { disabled: true }, play: async ({ canvas }) => { await isDisabled(canvas, 'textbox', 'Write a note'); await isDisabled(canvas, 'button', 'Add note') },

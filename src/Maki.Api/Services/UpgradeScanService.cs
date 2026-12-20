@@ -34,7 +34,7 @@ public static class UpgradeAttempts {
         return row;
     }
 
-    private static UpgradeAttempt Fill(MakiDbContext db, UpgradeAttempt? row, int chapterId, int seriesId,
+    static UpgradeAttempt Fill(MakiDbContext db, UpgradeAttempt? row, int chapterId, int seriesId,
         int mappingId, string sourceChapterId, int profileId, int profileVersion, string reason, bool probed,
         int? pageCount, int? width, int? score) {
         if (row is null) {
@@ -49,7 +49,7 @@ public static class UpgradeAttempts {
         row.CandidatePageCount = pageCount;
         row.CandidateWidth = width;
         row.CandidateScore = score;
-        row.CreatedAtUtc = DateTime.UtcNow;
+        row.CreatedAtUtc = UtcNow;
         return row;
     }
 }
@@ -58,7 +58,7 @@ public class UpgradeScanService(MakiDbContext db, UpgradeEvaluationService evalu
     SourceAvailability availability, SourceProbeService probes, DownloadQueueService queue,
     DownloadBatchNotifier batches, IAppSettings settings, TimeProvider time, ILogger<UpgradeScanService> logger) {
     public const int SampleCount = 6;
-    private static readonly SemaphoreSlim Gate = new(1, 1);
+    static readonly SemaphoreSlim Gate = new(1, 1);
     public static bool IsRunning => Gate.CurrentCount == 0;
     public Task<UpgradeScanResult> ScanAllAsync(CancellationToken ct, bool ignoreGlobalSwitch = false) =>
         RunAsync(null, ignoreGlobalSwitch, ct);
@@ -69,7 +69,7 @@ public class UpgradeScanService(MakiDbContext db, UpgradeEvaluationService evalu
         return seriesId is { } id ? await RunAsync(id, true, ct, chapterId, userId) : new Run(0, chapterId).Result();
     }
 
-    private async Task<UpgradeScanResult> RunAsync(int? onlySeries, bool ignoreGlobalSwitch, CancellationToken ct, int? onlyChapter = null, int? userId = null) {
+    async Task<UpgradeScanResult> RunAsync(int? onlySeries, bool ignoreGlobalSwitch, CancellationToken ct, int? onlyChapter = null, int? userId = null) {
         if (!await Gate.WaitAsync(0, ct)) throw new UpgradeScanBusyException();
         try {
             var options = await UpgradeOptions.LoadAsync(settings, ct);
@@ -78,7 +78,7 @@ public class UpgradeScanService(MakiDbContext db, UpgradeEvaluationService evalu
             var today = time.GetUtcNow().UtcDateTime.Date;
             run.EnqueuedToday = await db.DownloadQueue.IgnoreQueryFilters()
                 .CountAsync(q => q.Origin == DownloadOrigin.Upgrade && q.QueuedAt >= today, ct);
-            var disabled = (await availability.DisabledAsync(ct)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var disabled = (await availability.DisabledAsync(ct)).ToHashSet(OrdIgnoreCase);
             var seriesIds = onlySeries is { } id ? [id] : await db.Series.Active().OrderBy(s => s.Id).Select(s => s.Id).ToListAsync(ct);
             foreach (var seriesId in seriesIds) {
                 ct.ThrowIfCancellationRequested();
@@ -86,18 +86,16 @@ public class UpgradeScanService(MakiDbContext db, UpgradeEvaluationService evalu
                     await ScanSeriesCoreAsync(seriesId, options, disabled, run, ct);
                     continue;
                 }
-                // One series failing (a chapter re-pointed mid-scan, a source throwing) must not stop
-                // the rest of the library pass.
+
                 try { await ScanSeriesCoreAsync(seriesId, options, disabled, run, ct); } catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested) {
                     logger.LogWarning(ex, "Upgrade scan of series {SeriesId} failed", seriesId);
                 } finally {
-                    // One context serves the whole library pass. Without this every series' memo rows
-                    // stay tracked, and each later SaveChanges runs DetectChanges over all of them.
+
                     db.ChangeTracker.Clear();
                 }
             }
             if (onlySeries is null)
-                await settings.SetAsync(SettingKeys.UpgradesLastScanDate, UpgradeOptions.MarkerDate(UpgradeOptions.LocalNow(time)), ct);
+                await settings.SetAsync(UpgradesLastScanDate, UpgradeOptions.MarkerDate(UpgradeOptions.LocalNow(time)), ct);
             var result = run.Result();
             logger.LogInformation(
                 "Upgrade scan: {Series} series, {Chapters} chapters, {Probed} probed, {Enqueued} queued",
@@ -106,7 +104,7 @@ public class UpgradeScanService(MakiDbContext db, UpgradeEvaluationService evalu
         } finally { Gate.Release(); }
     }
 
-    private sealed class Run(int probeBudget, int? onlyChapter) {
+    class Run(int probeBudget, int? onlyChapter) {
         public int? OnlyChapter { get; } = onlyChapter;
         public bool Targeted { get; init; }
         public bool ByHand => Targeted && OnlyChapter is null;
@@ -119,7 +117,7 @@ public class UpgradeScanService(MakiDbContext db, UpgradeEvaluationService evalu
         public int CandidatesProbed { get; set; }
         public int Enqueued { get; set; }
         public int EnqueuedToday { get; set; }
-        public Dictionary<string, int> Skipped { get; } = new(StringComparer.Ordinal);
+        public Dictionary<string, int> Skipped { get; } = new(Ord);
         public void Skip(string reason) => Skipped[reason] = Skipped.GetValueOrDefault(reason) + 1;
         public void Outcome(SourceMapping mapping, string sourceChapterId, string reason, bool probed, int? pageCount, int? width, int? score) =>
             Outcomes?.Add(new UpgradeCandidateOutcome(mapping.Id, mapping.SourceName, sourceChapterId, reason, probed, pageCount, width, score));
@@ -128,11 +126,11 @@ public class UpgradeScanService(MakiDbContext db, UpgradeEvaluationService evalu
                 Outcomes is null ? [] : [.. Outcomes], QueuedFromMappingId);
     }
 
-    private sealed record Survivor(
+    record Survivor(
         Chapter Chapter, ChapterFile File, QualityScore Current, SourceMapping Mapping, ISource Source,
         ChapterSourceLink Link, string? Group, QualityScore Optimistic);
-    private sealed record Winner(Survivor Survivor, QualityScore Score, ProbeResult Probe, long? SizeBytes);
-    private async Task ScanSeriesCoreAsync(int seriesId, UpgradeOptions options, HashSet<string> disabled, Run run, CancellationToken ct) {
+    record Winner(Survivor Survivor, QualityScore Score, ProbeResult Probe, long? SizeBytes);
+    async Task ScanSeriesCoreAsync(int seriesId, UpgradeOptions options, HashSet<string> disabled, Run run, CancellationToken ct) {
         var series = await db.Series.AsNoTracking().Where(s => s.Id == seriesId).Select(s => new { s.Id, s.Title, s.Incognito })
             .FirstOrDefaultAsync(ct);
         if (series is null) return;
@@ -164,8 +162,7 @@ public class UpgradeScanService(MakiDbContext db, UpgradeEvaluationService evalu
                 .Select(q => q.ChapterId!.Value)
                 .ToListAsync(ct))
             .ToHashSet();
-        // An `enqueued` memo only stands while that download could still happen. One that failed or
-        // was cancelled (or was cleared from history) leaves the candidate open again.
+
         var lastUpgrade = (await db.DownloadQueue
                 .Where(q => q.SeriesId == seriesId && q.ChapterId != null && q.Origin == DownloadOrigin.Upgrade)
                 .Select(q => new { ChapterId = q.ChapterId!.Value, q.Id, q.Status })
@@ -175,13 +172,13 @@ public class UpgradeScanService(MakiDbContext db, UpgradeEvaluationService evalu
                 .Where(a => a.SeriesId == seriesId && a.ProfileId == profile.Id && a.ProfileVersion == profile.Version)
                 .ToListAsync(ct))
             .ToDictionary(a => (a.ChapterId, a.SourceMappingId, a.SourceChapterId));
-        // A copy a user reverted stays out under any profile or version, and for a scan by hand too.
+
         var reverted = (await db.UpgradeAttempts.AsNoTracking()
                 .Where(a => a.SeriesId == seriesId && a.Reason == UpgradeReasons.RevertedByUser)
                 .ToListAsync(ct))
             .DistinctBy(a => (a.ChapterId, a.SourceMappingId, a.SourceChapterId))
             .ToDictionary(a => (a.ChapterId, a.SourceMappingId, a.SourceChapterId));
-        // Downloads of each candidate copy that failed. A copy that keeps failing is not queued again by the daily scan.
+
         var failedCopies = (await db.DownloadQueue.AsNoTracking()
                 .Where(q => q.SeriesId == seriesId && q.ChapterId != null && q.Origin == DownloadOrigin.Upgrade &&
                             q.Status == QueueStatus.Failed && q.SourceMappingId != null && q.SourceChapterId != null)
@@ -191,11 +188,11 @@ public class UpgradeScanService(MakiDbContext db, UpgradeEvaluationService evalu
             .ToDictionary(g => g.Key, g => g.Count());
         var estimates = await SourceQualitySamples.EstimatesAsync(db, seriesId, ct);
         var removing = chapters.Count == 0 ? [] : await ReadFileCleanupService.PendingAsync(db, settings, seriesId, ct);
-        // "Upgrade now" on one chapter is someone asking for that chapter, read or not.
+
         var read = chapters.Count == 0 || run.OnlyChapter is not null || !options.UnreadOnly
             ? []
             : await UpgradeReadChapters.FinishedByEveryoneAsync(db, seriesId, ct);
-        var survivors = new List<Survivor>();
+        List<Survivor> survivors = [];
         foreach (var chapter in chapters) {
             run.ChaptersChecked++;
             var file = chapter.ChapterFile!;
@@ -219,7 +216,7 @@ public class UpgradeScanService(MakiDbContext db, UpgradeEvaluationService evalu
                 run.Skip(UpgradeReasons.UnsupportedFile);
                 continue;
             }
-            // No count means a download re-pointed the chapter between the two reads; the next scan sees it.
+
             if (!fileUse.TryGetValue(file.Id, out var uses)) continue;
             if (UpgradeCandidateRules.SharedFile(uses)) {
                 run.Skip(UpgradeReasons.SharedFile);
@@ -231,7 +228,7 @@ public class UpgradeScanService(MakiDbContext db, UpgradeEvaluationService evalu
                 continue;
             }
             var settled = file.ReplacedAtUtc is { } replaced && replaced > file.DateAdded ? replaced : file.DateAdded;
-            // Someone pressing "Scan for upgrades" wants it tried now, so only the daily scan waits.
+
             if (run.OnlyChapter is null && !run.ByHand && settled.AddDays(options.QuietPeriodDays) > now) {
                 run.Skip(UpgradeReasons.QuietPeriod);
                 continue;
@@ -246,8 +243,7 @@ public class UpgradeScanService(MakiDbContext db, UpgradeEvaluationService evalu
                 if (link.SourceMapping is not { Enabled: true } mapping || disabled.Contains(mapping.SourceName) ||
                     registry.Find(mapping.SourceName) is not { } source)
                     continue;
-                // A folded chapter's link names its first part, so a probe would measure part of the chapter
-                // and memoise it as having fewer pages. Folded sources are not offered as upgrades for now.
+
                 if (link.Parts is not null || UpgradeCandidateRules.SameCopy(file, mapping.SourceName, link.SourceChapterId))
                     continue;
                 anyOtherSource = true;
@@ -269,8 +265,7 @@ public class UpgradeScanService(MakiDbContext db, UpgradeEvaluationService evalu
                         tried.CandidatePageCount, tried.CandidateWidth, tried.CandidateScore);
                     continue;
                 }
-                // A scan asked for by hand looks at every candidate again; only a download it already
-                // queued, and that could still happen, keeps it from being queued twice.
+
                 if (memo.TryGetValue((chapter.Id, mapping.Id, link.SourceChapterId), out var seen) &&
                     (seen.Reason == UpgradeReasons.Enqueued
                         ? lastUpgrade.GetValueOrDefault(chapter.Id) is not (null or QueueStatus.Failed or QueueStatus.Cancelled)
@@ -294,7 +289,7 @@ public class UpgradeScanService(MakiDbContext db, UpgradeEvaluationService evalu
                     Record(memo, chapter, mapping, link, profile, UpgradeReasons.ScoreNotHigher, false, null, null, null, run);
                     continue;
                 }
-                // Only once the listing alone could still win, so a loser for good stays score_not_higher.
+
                 if (estimates.GetValueOrDefault(mapping.Id) is { } estimate && estimate.IsReliable(now)) {
                     listing = estimate.Apply(listing);
                     if (!evaluator.CouldUpgrade(current.Score, file.PageCount, file.Trusted, listing)) {
@@ -308,8 +303,8 @@ public class UpgradeScanService(MakiDbContext db, UpgradeEvaluationService evalu
             if (!anyOtherSource) run.Skip(UpgradeReasons.NoOtherSource);
         }
         await db.SaveChangesAsync(ct);
-        var winners = new Dictionary<int, Winner>();
-        var outranked = new List<Winner>();
+        Dictionary<int, Winner> winners = [];
+        List<Winner> outranked = [];
         foreach (var s in survivors.OrderByDescending(s => QualityScorer.Rank(profile, s.Optimistic.Tier))
                      .ThenByDescending(s => s.Optimistic.Score)) {
             if (run.ProbesLeft <= 0) {
@@ -356,12 +351,11 @@ public class UpgradeScanService(MakiDbContext db, UpgradeEvaluationService evalu
             } else outranked.Add(winner);
         }
         await db.SaveChangesAsync(ct);
-        // Better than the file but beaten by another candidate for the same chapter. Not memoised, so a
-        // later pass can still take it if the winner falls through.
+
         foreach (var w in outranked)
             run.Outcome(w.Survivor.Mapping, w.Survivor.Link.SourceChapterId, UpgradeReasons.ScoreNotHigher, true,
                 w.Probe.PageCount, w.Probe.MedianWidth, w.Score.Score);
-        var queued = new List<int>();
+        List<int> queued = [];
         foreach (var w in winners.Values) {
             if (run.OnlyChapter is null && options.MaxPerDay > 0 && run.EnqueuedToday >= options.MaxPerDay) {
                 run.Skip("daily_cap");
@@ -417,7 +411,7 @@ public class UpgradeScanService(MakiDbContext db, UpgradeEvaluationService evalu
                (MeasuredQuality.EffectiveWidth(bProbe.MedianWidth, bProbe.UpscaleFactor) ?? 0);
     }
 
-    private void Record(Dictionary<(int ChapterId, int MappingId, string SourceChapterId), UpgradeAttempt> memo,
+    void Record(Dictionary<(int ChapterId, int MappingId, string SourceChapterId), UpgradeAttempt> memo,
         Chapter chapter, SourceMapping mapping, ChapterSourceLink link, UpgradeProfile profile, string reason,
         bool probed, int? pageCount, int? width, int? score, Run run) {
         UpgradeAttempts.Upsert(db, memo, chapter.Id, chapter.SeriesId, mapping.Id, link.SourceChapterId, profile.Id,
@@ -429,7 +423,7 @@ public class UpgradeScanService(MakiDbContext db, UpgradeEvaluationService evalu
 
 public static class UpgradeReadChapters {
     public static async Task<HashSet<int>> HeldBackAsync(MakiDbContext db, IAppSettings settings, int seriesId, CancellationToken ct) =>
-        await settings.GetAsync(SettingKeys.UpgradesUnreadOnly, ct) == "true"
+        await settings.GetAsync(UpgradesUnreadOnly, ct) == "true"
             ? await FinishedByEveryoneAsync(db, seriesId, ct)
             : [];
     public static async Task<HashSet<int>> FinishedByEveryoneAsync(MakiDbContext db, int seriesId, CancellationToken ct) {
@@ -447,26 +441,26 @@ public sealed record SeriesScanStatus(
     IReadOnlyDictionary<string, int>? Skipped = null);
 
 public sealed class UpgradeScanTracker {
-    private readonly ConcurrentDictionary<int, SeriesScanStatus> _series = new();
+    readonly ConcurrentDictionary<int, SeriesScanStatus> _series = new();
     public SeriesScanStatus? Status(int seriesId) => _series.GetValueOrDefault(seriesId);
-    public void Queued(int seriesId) => _series[seriesId] = new SeriesScanStatus("queued", DateTime.UtcNow, null, 0, 0, 0);
+    public void Queued(int seriesId) => _series[seriesId] = new SeriesScanStatus("queued", UtcNow, null, 0, 0, 0);
     public void Running(int seriesId) => Update(seriesId, s => s with { State = "running" });
     public void Finished(int seriesId, UpgradeScanResult result) => Update(
         seriesId,
         s => s with {
-        State = "done", FinishedAtUtc = DateTime.UtcNow, ChaptersChecked = result.ChaptersChecked,
+        State = "done", FinishedAtUtc = UtcNow, ChaptersChecked = result.ChaptersChecked,
         Probed = result.CandidatesProbed, Queued = result.Enqueued, Skipped = result.Skipped});
     public void Ended(int seriesId, string state) =>
-        Update(seriesId, s => s with { State = state, FinishedAtUtc = DateTime.UtcNow });
-    private void Update(int seriesId, Func<SeriesScanStatus, SeriesScanStatus> change) =>
-        _series.AddOrUpdate(seriesId, _ => change(new SeriesScanStatus("queued", DateTime.UtcNow, null, 0, 0, 0)), (_, current) => change(current));
+        Update(seriesId, s => s with { State = state, FinishedAtUtc = UtcNow });
+    void Update(int seriesId, Func<SeriesScanStatus, SeriesScanStatus> change) =>
+        _series.AddOrUpdate(seriesId, _ => change(new SeriesScanStatus("queued", UtcNow, null, 0, 0, 0)), (_, current) => change(current));
 }
 
 public sealed record UpgradeOptions(bool Enabled, int? DefaultProfileId, int ScanHour, int MaxPerDay,
     int MaxProbesPerRun, int QuietPeriodDays, int TrashRetentionDays, bool ScanIncognito, bool VolumeSearch = true,
     long TorrentAutoGrabMaxBytes = UpgradeOptions.DefaultAutoGrabMaxBytes, int VolumeMissingTolerance = 3,
     int VolumeSearchesPerRun = 10, int ProposalExpiryDays = 30, bool AutoApprove = false,
-    long AutoApproveMaxBytes = Maki.Core.Quality.ProposalAutoApproval.DefaultMaxBytes, bool MissingSearch = true,
+    long AutoApproveMaxBytes = ProposalAutoApproval.DefaultMaxBytes, bool MissingSearch = true,
     int TorrentMinSeeders = UpgradeOptions.DefaultMinSeeders, bool UnreadOnly = false) {
     public const long DefaultAutoGrabMaxBytes = 524288000;
     public const int DefaultMinSeeders = 1;
@@ -474,33 +468,33 @@ public sealed record UpgradeOptions(bool Enabled, int? DefaultProfileId, int Sca
     public static readonly UpgradeOptions Defaults = new(false, null, 4, 25, 50, 7, 14, true);
     public static DateTime LocalNow(TimeProvider time) =>
         TimeZoneInfo.ConvertTimeFromUtc(time.GetUtcNow().UtcDateTime, TimeZoneInfo.Local);
-    public static string MarkerDate(DateTime local) => local.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    public static string MarkerDate(DateTime local) => local.ToString("yyyy-MM-dd", Inv);
     public static async Task<UpgradeOptions> LoadAsync(IAppSettings settings, CancellationToken ct) {
         async Task<int> Int(string key, int fallback, int min, int max) =>
-            int.TryParse(await settings.GetAsync(key, ct), NumberStyles.Integer, CultureInfo.InvariantCulture, out var value)
-                ? Math.Clamp(value, min, max)
+            int.TryParse(await settings.GetAsync(key, ct), Integer, Inv, out var value)
+                ? Clamp(value, min, max)
                 : fallback;
-        var maxBytes = long.TryParse(await settings.GetAsync(SettingKeys.UpgradesTorrentAutoGrabMaxBytes, ct),
-            NumberStyles.Integer, CultureInfo.InvariantCulture, out var bytes) && bytes >= 0
+        var maxBytes = long.TryParse(await settings.GetAsync(UpgradesTorrentAutoGrabMaxBytes, ct),
+            Integer, Inv, out var bytes) && bytes >= 0
             ? bytes
             : Defaults.TorrentAutoGrabMaxBytes;
         return new UpgradeOptions(
-            await settings.GetAsync(SettingKeys.UpgradesEnabled, ct) == "true",
-            UpgradeEvaluationService.ParseId(await settings.GetAsync(SettingKeys.UpgradesDefaultProfileId, ct)),
-            await Int(SettingKeys.UpgradesScanHour, Defaults.ScanHour, 0, 23),
-            await Int(SettingKeys.UpgradesMaxPerDay, Defaults.MaxPerDay, 0, 1000),
-            await Int(SettingKeys.UpgradesMaxProbesPerRun, Defaults.MaxProbesPerRun, 1, 500),
-            await Int(SettingKeys.UpgradesQuietPeriodDays, Defaults.QuietPeriodDays, 0, 365),
-            await Int(SettingKeys.UpgradesTrashRetentionDays, Defaults.TrashRetentionDays, 0, 365),
-            await settings.GetAsync(SettingKeys.UpgradesScanIncognito, ct) != "false",
-            await settings.GetAsync(SettingKeys.UpgradesVolumeSearch, ct) != "false", maxBytes,
-            await Int(SettingKeys.UpgradesVolumeMissingTolerance, Defaults.VolumeMissingTolerance, 0, 50),
-            await Int(SettingKeys.UpgradesVolumeSearchesPerRun, Defaults.VolumeSearchesPerRun, 1, 200),
-            await Int(SettingKeys.UpgradesProposalExpiryDays, Defaults.ProposalExpiryDays, 1, 365),
-            await settings.GetAsync(SettingKeys.UpgradesAutoApprove, ct) == "true",
-            long.TryParse(await settings.GetAsync(SettingKeys.UpgradesAutoApproveMaxBytes, ct), NumberStyles.Integer, CultureInfo.InvariantCulture, out var approveBytes) ? Maki.Core.Quality.ProposalAutoApproval.ClampMaxBytes(approveBytes) : Maki.Core.Quality.ProposalAutoApproval.DefaultMaxBytes,
-            await settings.GetAsync(SettingKeys.UpgradesMissingSearch, ct) != "false",
-            await Int(SettingKeys.UpgradesTorrentMinSeeders, DefaultMinSeeders, 1, MaxMinSeeders),
-            await settings.GetAsync(SettingKeys.UpgradesUnreadOnly, ct) == "true");
+            await settings.GetAsync(UpgradesEnabled, ct) == "true",
+            UpgradeEvaluationService.ParseId(await settings.GetAsync(UpgradesDefaultProfileId, ct)),
+            await Int(UpgradesScanHour, Defaults.ScanHour, 0, 23),
+            await Int(UpgradesMaxPerDay, Defaults.MaxPerDay, 0, 1000),
+            await Int(UpgradesMaxProbesPerRun, Defaults.MaxProbesPerRun, 1, 500),
+            await Int(UpgradesQuietPeriodDays, Defaults.QuietPeriodDays, 0, 365),
+            await Int(UpgradesTrashRetentionDays, Defaults.TrashRetentionDays, 0, 365),
+            await settings.GetAsync(UpgradesScanIncognito, ct) != "false",
+            await settings.GetAsync(UpgradesVolumeSearch, ct) != "false", maxBytes,
+            await Int(UpgradesVolumeMissingTolerance, Defaults.VolumeMissingTolerance, 0, 50),
+            await Int(UpgradesVolumeSearchesPerRun, Defaults.VolumeSearchesPerRun, 1, 200),
+            await Int(UpgradesProposalExpiryDays, Defaults.ProposalExpiryDays, 1, 365),
+            await settings.GetAsync(UpgradesAutoApprove, ct) == "true",
+            long.TryParse(await settings.GetAsync(UpgradesAutoApproveMaxBytes, ct), Integer, Inv, out var approveBytes) ? ProposalAutoApproval.ClampMaxBytes(approveBytes) : ProposalAutoApproval.DefaultMaxBytes,
+            await settings.GetAsync(UpgradesMissingSearch, ct) != "false",
+            await Int(UpgradesTorrentMinSeeders, DefaultMinSeeders, 1, MaxMinSeeders),
+            await settings.GetAsync(UpgradesUnreadOnly, ct) == "true");
     }
 }

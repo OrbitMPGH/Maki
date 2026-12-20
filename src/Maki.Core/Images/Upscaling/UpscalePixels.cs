@@ -1,12 +1,12 @@
 namespace Maki.Core.Images.Upscaling;
 
 public static class UpscalePixels {
-    private const int MaxSamples = 1 << 16, ColourSpread = 16, MaxMeanSpread = 6, TintSpread = 8, TintShare = 500, TintLean = 6;
-    // Jittered 65536-sample greyscale check: catches sparse saturated colour, sepia tints, and directional dark tints.
+    const int MaxSamples = 1 << 16, ColourSpread = 16, MaxMeanSpread = 6, TintSpread = 8, TintShare = 500, TintLean = 6;
+
     public static bool IsGreyscale(ReadOnlySpan<byte> rgb) {
         var pixels = rgb.Length / 3;
         if (pixels == 0) return true;
-        var step = Math.Max(1, pixels / MaxSamples);
+        var step = Max(1, pixels / MaxSamples);
         int samples = (pixels + step - 1) / step, allowed = samples / 2000, colour = 0, tinted = 0;
         long spreadSum = 0, leanRed = 0, leanBlue = 0;
         var jitter = 0x9E3779B9u;
@@ -14,9 +14,9 @@ public static class UpscalePixels {
             jitter ^= jitter << 13;
             jitter ^= jitter >> 17;
             jitter ^= jitter << 5;
-            var p = Math.Min(pixels - 1, start + (int)(jitter % (uint)step));
+            var p = Min(pixels - 1, start + (int)(jitter % (uint)step));
             int r = rgb[p * 3], g = rgb[p * 3 + 1], b = rgb[p * 3 + 2];
-            var spread = Math.Max(r, Math.Max(g, b)) - Math.Min(r, Math.Min(g, b));
+            var spread = Max(r, Max(g, b)) - Min(r, Min(g, b));
             spreadSum += spread;
             if (spread > ColourSpread && ++colour > allowed) return false;
             if (spread >= TintSpread) {
@@ -29,25 +29,25 @@ public static class UpscalePixels {
             }
         }
         if (spreadSum > (long)samples * MaxMeanSpread) return false;
-        return tinted < Math.Max(1, samples / TintShare)
-            || Math.Sqrt((double)leanRed * leanRed + (double)leanBlue * leanBlue) < (double)TintLean * tinted;
+        return tinted < Max(1, samples / TintShare)
+            || Sqrt((double)leanRed * leanRed + (double)leanBlue * leanBlue) < (double)TintLean * tinted;
     }
 
-    internal const int SmoothReach = 2, SmoothStep = 2; // 5x5 grid at stride 2 spanning an 8px JPEG block
-    private const double SmoothSpace = 4, SmoothLuma = 4, SmoothChroma = 3;
-    private const int ChromaQuantum = 4, ChromaBins = 4, SmoothBandRows = 32;
-    private const byte ChromaBinShift = 2;
-    private static readonly float[] SmoothChromaWeights = Enumerable.Range(0, (int)(9 * 2 * SmoothChroma * SmoothChroma) * ChromaBins)
-        .Select(i => (float)Math.Exp(-(double)i / ChromaBins / (2 * SmoothChroma * SmoothChroma))).ToArray();
-    private static readonly short[] ChromaCbLut = Enumerable.Range(-255, 511).Select(d => (short)MathF.Round(0.564f * d * ChromaQuantum)).ToArray();
-    private static readonly short[] ChromaCrLut = Enumerable.Range(-255, 511).Select(d => (short)MathF.Round(0.713f * d * ChromaQuantum)).ToArray();
-    private static readonly float[] SmoothTapWeights = Enumerable.Range(0, (2 * SmoothReach + 1) * (2 * SmoothReach + 1) * 256)
+    internal const int SmoothReach = 2, SmoothStep = 2;
+    const double SmoothSpace = 4, SmoothLuma = 4, SmoothChroma = 3;
+    const int ChromaQuantum = 4, ChromaBins = 4, SmoothBandRows = 32;
+    const byte ChromaBinShift = 2;
+    static readonly float[] SmoothChromaWeights = Enumerable.Range(0, (int)(9 * 2 * SmoothChroma * SmoothChroma) * ChromaBins)
+        .Select(i => (float)Exp(-(double)i / ChromaBins / (2 * SmoothChroma * SmoothChroma))).ToArray();
+    static readonly short[] ChromaCbLut = Enumerable.Range(-255, 511).Select(d => (short)MathF.Round(0.564f * d * ChromaQuantum)).ToArray();
+    static readonly short[] ChromaCrLut = Enumerable.Range(-255, 511).Select(d => (short)MathF.Round(0.713f * d * ChromaQuantum)).ToArray();
+    static readonly float[] SmoothTapWeights = Enumerable.Range(0, (2 * SmoothReach + 1) * (2 * SmoothReach + 1) * 256)
         .Select(i => {
             int tap = i / 256, dy = (tap / (2 * SmoothReach + 1) - SmoothReach) * SmoothStep;
             int dx = (tap % (2 * SmoothReach + 1) - SmoothReach) * SmoothStep, dl = i % 256;
-            return (float)Math.Exp(-(dx * dx + dy * dy) / (2 * SmoothSpace * SmoothSpace) - dl * dl / (2 * SmoothLuma * SmoothLuma));
+            return (float)Exp(-(dx * dx + dy * dy) / (2 * SmoothSpace * SmoothSpace) - dl * dl / (2 * SmoothLuma * SmoothLuma));
         }).ToArray();
-    // Keeps Rec.601 luma of output and transfers bilateral-smoothed chroma from source at source scale.
+
     public static unsafe void TakeColourFrom(byte[] output, int width, int height, byte[] source, int sourceWidth, int sourceHeight, int threads) {
         fixed (byte* ptr = output)
             TakeColourFrom((IntPtr)ptr, output.Length, width, height, source, sourceWidth, sourceHeight, threads);
@@ -63,7 +63,7 @@ public static class UpscalePixels {
         if (scale < 1 || width != sourceWidth * scale || height != sourceHeight * scale
             || outputLength < (long)width * height * 3 || sourceLength != (long)sourceWidth * sourceHeight * 3)
             throw new ArgumentException("The output must be the source's size times a whole scale.", nameof(source));
-        var options = new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, threads) };
+        var options = new ParallelOptions { MaxDegreeOfParallelism = Max(1, threads) };
         var guideLength = sourceWidth * sourceHeight;
         var guidePtr = Marshal.AllocHGlobal(guideLength);
         try {
@@ -81,7 +81,7 @@ public static class UpscalePixels {
             int reach = SmoothReach * SmoothStep, count = (sourceHeight + SmoothBandRows - 1) / SmoothBandRows;
             var starts = new int[count + 1];
             for (int band = 1, y = 0; band <= count; band++) {
-                while (y < height && (int)SourceY(y, scale, sourceHeight) < Math.Min(sourceHeight, band * SmoothBandRows)) y++;
+                while (y < height && (int)SourceY(y, scale, sourceHeight) < Min(sourceHeight, band * SmoothBandRows)) y++;
                 starts[band] = y;
             }
             int chromaLen = (SmoothBandRows + 1 + 2 * reach) * sourceWidth * 2, smoothLen = (SmoothBandRows + 1) * sourceWidth * 2;
@@ -91,11 +91,11 @@ public static class UpscalePixels {
                     try { return (Chroma: chromaPtr, Smooth: Marshal.AllocHGlobal((nint)(smoothLen * sizeof(float)))); } catch { Marshal.FreeHGlobal(chromaPtr); throw; }
                 },
                 (band, _, buffers) => {
-                    int top = band * SmoothBandRows, last = Math.Min(sourceHeight - 1, top + SmoothBandRows), chromaTop = Math.Max(0, top - reach);
+                    int top = band * SmoothBandRows, last = Min(sourceHeight - 1, top + SmoothBandRows), chromaTop = Max(0, top - reach);
                     var sourceSpan = new ReadOnlySpan<byte>((void*)source, (int)sourceLength);
                     var chromaSpan = new Span<short>((void*)buffers.Chroma, chromaLen);
                     var smoothSpan = new Span<float>((void*)buffers.Smooth, smoothLen);
-                    for (var y = chromaTop; y < Math.Min(sourceHeight, last + reach + 1); y++)
+                    for (var y = chromaTop; y < Min(sourceHeight, last + reach + 1); y++)
                         ChromaRow(sourceSpan, chromaSpan, sourceWidth, y, chromaTop);
                     var guideSpan = new ReadOnlySpan<byte>((void*)guidePtr, guideLength);
                     SmoothRows(chromaSpan, chromaTop, guideSpan, smoothSpan, top, sourceWidth, sourceHeight, top, last + 1);
@@ -138,7 +138,7 @@ public static class UpscalePixels {
         if (end <= from || width <= 0 || height <= 0) return;
         const int side = 2 * SmoothReach + 1, reach = SmoothReach * SmoothStep, binShift = ChromaBinShift;
         if (from < 0 || end > height) throw new ArgumentOutOfRangeException(nameof(from));
-        int minSrcRow = Math.Max(0, from - reach), maxSrcRow = Math.Min(height - 1, end - 1 + reach);
+        int minSrcRow = Max(0, from - reach), maxSrcRow = Min(height - 1, end - 1 + reach);
         if (from < smoothTop || minSrcRow < chromaTop || guide.Length < checked((maxSrcRow + 1) * width)
             || chroma.Length < checked((maxSrcRow - chromaTop + 1) * width * 2)
             || smooth.Length < checked((end - smoothTop) * width * 2))
@@ -150,10 +150,10 @@ public static class UpscalePixels {
         fixed (float* pSmooth = smooth)
         fixed (float* pTapW = SmoothTapWeights)
         fixed (float* pChromaW = SmoothChromaWeights) {
-            int interiorStart = Math.Min(reach, width), interiorEnd = Math.Max(interiorStart, width - reach);
+            int interiorStart = Min(reach, width), interiorEnd = Max(interiorStart, width - reach);
             for (var y = from; y < end; y++) {
                 for (var t = 0; t < side; t++)
-                    rows[t] = Math.Clamp(y + (t - SmoothReach) * SmoothStep, 0, height - 1) * width;
+                    rows[t] = Clamp(y + (t - SmoothReach) * SmoothStep, 0, height - 1) * width;
                 var rowOff = y * width;
                 var smoothRow = pSmooth + (y - smoothTop) * width * 2;
                 int r0 = rows[0], r1 = rows[1], r2 = rows[2], r3 = rows[3], r4 = rows[4];
@@ -210,7 +210,7 @@ public static class UpscalePixels {
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static unsafe void AccumulateTapAvx2(
+    static unsafe void AccumulateTapAvx2(
         byte* gRow, short* cRow, int nx, Vector256<int> vY0, Vector256<int> vCb0, Vector256<int> vCr0, Vector256<int> vChromaWLen,
         float* tapLut, float* pChromaW, ref Vector256<float> vSumCb, ref Vector256<float> vSumCr, ref Vector256<float> vSumW) {
         var vN = Vector256.Load(cRow + nx * 2).AsInt32();
@@ -233,7 +233,7 @@ public static class UpscalePixels {
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static unsafe void AccumulateRow5Avx2(
+    static unsafe void AccumulateRow5Avx2(
         byte* gRow, short* cRow, int x, Vector256<int> vY0, Vector256<int> vCb0, Vector256<int> vCr0, Vector256<int> vChromaWLen,
         float* tapRow, float* pChromaW, ref Vector256<float> vSumCb, ref Vector256<float> vSumCr, ref Vector256<float> vSumW) {
         AccumulateTapAvx2(gRow, cRow, x - 4, vY0, vCb0, vCr0, vChromaWLen, tapRow, pChromaW, ref vSumCb, ref vSumCr, ref vSumW);
@@ -244,13 +244,13 @@ public static class UpscalePixels {
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static unsafe void AccumulateCenterRow5Avx2(
+    static unsafe void AccumulateCenterRow5Avx2(
         byte* gRow, short* cRow, int x, Vector256<int> vY0, Vector256<int> vCb0, Vector256<int> vCr0,
         Vector256<int> vChromaWLen, float* tapRow, float* pChromaW, Vector256<float> vOne,
         ref Vector256<float> vSumCb, ref Vector256<float> vSumCr, ref Vector256<float> vSumW) {
         AccumulateTapAvx2(gRow, cRow, x - 4, vY0, vCb0, vCr0, vChromaWLen, tapRow, pChromaW, ref vSumCb, ref vSumCr, ref vSumW);
         AccumulateTapAvx2(gRow, cRow, x - 2, vY0, vCb0, vCr0, vChromaWLen, tapRow + 256, pChromaW, ref vSumCb, ref vSumCr, ref vSumW);
-        // Center tap (dx=0, dy=0, dl=0, bin=0) always has weight 1.
+
         vSumCb += Vector256.ConvertToSingle(vCb0);
         vSumCr += Vector256.ConvertToSingle(vCr0);
         vSumW += vOne;
@@ -259,7 +259,7 @@ public static class UpscalePixels {
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static unsafe void AccumulateRow5(
+    static unsafe void AccumulateRow5(
         byte* gRow, short* cRow, int x, int y0, int cb0, int cr0, int binShift, int chromaWLen,
         float* tapRow, float* pChromaW, ref float sumCb, ref float sumCr, ref float sumW) {
         for (var tx = 0; tx < 5; tx++) {
@@ -277,12 +277,12 @@ public static class UpscalePixels {
         }
     }
 
-    private static unsafe void SmoothBorderPixel(
+    static unsafe void SmoothBorderPixel(
         int x, int rowOff, int chromaBase, int width, int binShift, int chromaWLen,
         Span<int> rows, Span<int> cols, short* pChroma, byte* pGuide, float* pTapW, float* pChromaW, float* smoothRow) {
         const int side = 2 * SmoothReach + 1;
         var p = rowOff + x;
-        for (var t = 0; t < side; t++) cols[t] = Math.Clamp(x + (t - SmoothReach) * SmoothStep, 0, width - 1);
+        for (var t = 0; t < side; t++) cols[t] = Clamp(x + (t - SmoothReach) * SmoothStep, 0, width - 1);
         var c0 = (p - chromaBase) * 2;
         int cb0 = pChroma[c0], cr0 = pChroma[c0 + 1], y0 = pGuide[p];
         float sumCb = 0, sumCr = 0, sumW = 0;
@@ -305,11 +305,11 @@ public static class UpscalePixels {
         smoothRow[x * 2 + 1] = sumCr / sumW / (ChromaQuantum * 0.713f);
     }
 
-    internal static float SourceY(int y, int scale, int sourceHeight) => Math.Clamp((y + 0.5f) / scale - 0.5f, 0, sourceHeight - 1);
+    internal static float SourceY(int y, int scale, int sourceHeight) => Clamp((y + 0.5f) / scale - 0.5f, 0, sourceHeight - 1);
     internal static unsafe void ColourRow(
         Span<byte> row, int width, ReadOnlySpan<float> smooth, int smoothTop, int sourceWidth, int sourceHeight, int scale, int y) {
         var sy = SourceY(y, scale, sourceHeight);
-        int y0 = (int)sy, y1 = Math.Min(y0 + 1, sourceHeight - 1);
+        int y0 = (int)sy, y1 = Min(y0 + 1, sourceHeight - 1);
         float fy = sy - y0, oneMinusFy = 1f - fy;
         int topOff = (y0 - smoothTop) * sourceWidth * 2, botOff = (y1 - smoothTop) * sourceWidth * 2;
         row = row[..checked(width * 3)];
@@ -337,15 +337,15 @@ public static class UpscalePixels {
                 var dg = -(0.299f * dr + 0.114f * db) / 0.587f;
                 var o = x * 3;
                 var l = LumaFast(pRow[o], pRow[o + 1], pRow[o + 2]);
-                pRow[o] = (byte)Math.Clamp((int)MathF.Round(l + dr), 0, 255);
-                pRow[o + 1] = (byte)Math.Clamp((int)MathF.Round(l + dg), 0, 255);
-                pRow[o + 2] = (byte)Math.Clamp((int)MathF.Round(l + db), 0, 255);
+                pRow[o] = (byte)Clamp((int)MathF.Round(l + dr), 0, 255);
+                pRow[o + 1] = (byte)Clamp((int)MathF.Round(l + dg), 0, 255);
+                pRow[o + 2] = (byte)Clamp((int)MathF.Round(l + db), 0, 255);
             }
         }
     }
 
-    private static unsafe void ColourRowScale2(byte* pRow, float* sTop, float* sBot, int sourceWidth, float fy, float oneMinusFy) {
-        // Keep * 0f for exact IEEE-754 parity on NaN/Inf at border x = 0 and x = width - 1.
+    static unsafe void ColourRowScale2(byte* pRow, float* sTop, float* sBot, int sourceWidth, float fy, float oneMinusFy) {
+
         ColourSinglePixel(pRow,
             (sTop[0] * 1f + sTop[2] * 0f) * oneMinusFy + (sBot[0] * 1f + sBot[2] * 0f) * fy,
             (sTop[1] * 1f + sTop[3] * 0f) * oneMinusFy + (sBot[1] * 1f + sBot[3] * 0f) * fy);
@@ -435,15 +435,14 @@ public static class UpscalePixels {
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static unsafe void ColourSinglePixel(byte* p, float db, float dr) {
+    static unsafe void ColourSinglePixel(byte* p, float db, float dr) {
         var dg = -(0.299f * dr + 0.114f * db) / 0.587f;
         var l = LumaFast(p[0], p[1], p[2]);
-        p[0] = (byte)Math.Clamp((int)MathF.Round(l + dr), 0, 255);
-        p[1] = (byte)Math.Clamp((int)MathF.Round(l + dg), 0, 255);
-        p[2] = (byte)Math.Clamp((int)MathF.Round(l + db), 0, 255);
+        p[0] = (byte)Clamp((int)MathF.Round(l + dr), 0, 255);
+        p[1] = (byte)Clamp((int)MathF.Round(l + dg), 0, 255);
+        p[2] = (byte)Clamp((int)MathF.Round(l + db), 0, 255);
     }
 
-    // Exact Rec.601 luma for 8-bit channels via multiplicative inverse of 1000 (exact for 0..255500).
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static int LumaFast(int r, int g, int b) =>
         (int)(((ulong)(uint)(299 * r + 587 * g + 114 * b + 500) * 274877907UL) >> 38);
@@ -451,7 +450,7 @@ public static class UpscalePixels {
     public static bool IsExactGrey(ReadOnlySpan<byte> rgb) {
         int i = 0, length = rgb.Length;
         if (Vector256.IsHardwareAccelerated && length >= 33) {
-            // Compare adjacent bytes (R vs G, G vs B) across 10 RGB pixels (30 bytes), masking out B vs next-R.
+
             var mask = Vector256.Create(
                 (byte)0xFF, 0xFF, 0x00, 0xFF, 0xFF, 0x00, 0xFF, 0xFF, 0x00, 0xFF, 0xFF, 0x00, 0xFF, 0xFF, 0x00, 0xFF, 0xFF, 0x00,
                 0xFF, 0xFF, 0x00, 0xFF, 0xFF, 0x00, 0xFF, 0xFF, 0x00, 0xFF, 0xFF, 0x00, 0x00, 0x00);

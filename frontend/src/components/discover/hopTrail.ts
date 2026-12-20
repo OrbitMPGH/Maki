@@ -1,6 +1,6 @@
-import type { RecommendationItem } from '../../api/hooks'
-import type { HopLens } from '../../api/rabbitHole'
-import { OTHER_SOURCE, WHERE_NEXT_SOURCE, type ShortlistSource } from '../../api/shortlist'
+import type { RecommendationItem } from '@/api/hooks'
+import type { HopLens } from '@/api/rabbitHole'
+import { OTHER_SOURCE, WHERE_NEXT_SOURCE, type ShortlistSource } from '@/api/shortlist'
 
 export interface TrailStop {
   item: RecommendationItem; lens: HopLens | null; from: string | null; author?: string | null; origin?: boolean; source?: ShortlistSource;

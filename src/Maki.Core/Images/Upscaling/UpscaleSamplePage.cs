@@ -1,6 +1,5 @@
 namespace Maki.Core.Images.Upscaling;
 
-// Deterministic synthetic greyscale manga page for timing upscale models.
 public static class UpscaleSamplePage {
     public const int Width = 1000;
     public const int Height = 1400;
@@ -27,11 +26,11 @@ public static class UpscaleSamplePage {
         return page.EncodePng(1);
     }
 
-    private static void Glyph(Raster page, Random random, int left, int top) {
+    static void Glyph(Raster page, Random random, int left, int top) {
         for (var stroke = 0; stroke < 3; stroke++) {
             int x0 = left + random.Next(0, 16), y0 = top + random.Next(0, 18);
             int x1 = left + random.Next(0, 16), y1 = top + random.Next(0, 18);
-            var steps = Math.Max(Math.Abs(x1 - x0), Math.Abs(y1 - y0)) + 1;
+            var steps = Max(Abs(x1 - x0), Abs(y1 - y0)) + 1;
             for (var s = 0; s <= steps; s++) {
                 int x = x0 + (x1 - x0) * s / steps, y = y0 + (y1 - y0) * s / steps;
                 for (var dy = 0; dy < 2; dy++)
@@ -40,14 +39,14 @@ public static class UpscaleSamplePage {
         }
     }
 
-    private static void Box(Raster page, int left, int top, int right, int bottom, int thickness) {
+    static void Box(Raster page, int left, int top, int right, int bottom, int thickness) {
         for (var y = top; y < bottom; y++)
         for (var x = left; x < right; x++)
             if (x < left + thickness || x >= right - thickness || y < top + thickness || y >= bottom - thickness)
                 Set(page, x, y, 0);
     }
 
-    private static void Set(Raster page, int x, int y, byte value) {
+    static void Set(Raster page, int x, int y, byte value) {
         if (x < 0 || y < 0 || x >= page.Width || y >= page.Height) return;
         var o = (y * page.Width + x) * 3;
         page.Pixels[o] = page.Pixels[o + 1] = page.Pixels[o + 2] = value;

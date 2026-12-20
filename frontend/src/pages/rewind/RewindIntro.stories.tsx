@@ -1,8 +1,6 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, waitFor } from 'storybook/test'
-import { activityFor } from '../../../.storybook/mocks/insights'
-import { bodyOf, clickBtn, noRole, seeRole, seeText, type ClickUser } from '../../../.storybook/storyHelpers'
-import { formatNumber } from '../../format'
+import { activityFor } from '@sb/mocks/insights'
+import { bodyOf, called, clickBtn, expect, fn, hasFocus, noRole, roleAttr, seeRole, seeText, wf, type ClickUser, type Meta, type StoryObj } from '@sb/storyHelpers'
+import { formatNumber } from '@/format'
 import { RewindIntro } from './RewindIntro'
 
 const richStats = activityFor('2026-01-01', '2026-12-31', 'rich')
@@ -54,7 +52,7 @@ export const Pausing: Story = {
     await b.findByRole('button', { name: 'Close Rewind' })
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { await noRole(b, 'button', /Pause Rewind|Resume Rewind/); return }
     await clickBtn(b, userEvent, 'Pause Rewind')
-    await waitFor(() => expect(b.getByRole('button', { name: 'Resume Rewind' })).toHaveAttribute('aria-pressed', 'true'))
+    await roleAttr(b, 'button', 'Resume Rewind', 'aria-pressed', 'true')
   },
 }
 export const ArrowKeysMoveBetweenSlides: Story = {
@@ -62,9 +60,9 @@ export const ArrowKeysMoveBetweenSlides: Story = {
     const b = bodyOf(canvasElement)
     await b.findByText('Your 2026')
     await userEvent.keyboard('{ArrowRight}')
-    await waitFor(() => expect(b.getByText('chapters read')).toBeVisible(), { timeout: 4000 })
+    await wf(() => expect(b.getByText('chapters read')).toBeVisible(), { timeout: 4000 })
     await userEvent.keyboard('{ArrowLeft}')
-    await waitFor(() => expect(b.getByText('Your 2026')).toBeVisible(), { timeout: 4000 })
+    await wf(() => expect(b.getByText('Your 2026')).toBeVisible(), { timeout: 4000 })
   },
 }
 export const SlideButtons: Story = {
@@ -73,13 +71,13 @@ export const SlideButtons: Story = {
     await b.findByText('Your 2026')
     const previous = b.getByRole('button', { name: 'Previous slide' })
     await expect(previous).toHaveAttribute('aria-disabled', 'true')
-    await waitFor(() => expect(b.getByText(/^Slide 1 of \d+\. .*Your 2026/)).toBeInTheDocument())
+    await wf(() => expect(b.getByText(/^Slide 1 of \d+\. .*Your 2026/)).toBeInTheDocument())
     await userEvent.click(b.getByRole('button', { name: 'Next slide' }))
-    await waitFor(() => expect(b.getByText('chapters read')).toBeVisible(), { timeout: 4000 })
-    await waitFor(() => expect(b.getByText(chaptersSpoken())).toBeInTheDocument())
+    await wf(() => expect(b.getByText('chapters read')).toBeVisible(), { timeout: 4000 })
+    await wf(() => expect(b.getByText(chaptersSpoken())).toBeInTheDocument())
     previous.focus()
     await userEvent.keyboard('{Enter}')
-    await waitFor(() => expect(b.getByText('Your 2026')).toBeVisible(), { timeout: 4000 })
+    await wf(() => expect(b.getByText('Your 2026')).toBeVisible(), { timeout: 4000 })
     await expect(previous).toHaveFocus()
   },
 }
@@ -90,13 +88,13 @@ export const SlideAnnouncementWithMotion: Story = {
     await b.findByText('Your 2026')
     await clickBtn(b, userEvent, 'Pause Rewind')
     await userEvent.keyboard('{ArrowRight}')
-    await waitFor(() => expect(b.getByText(chaptersSpoken())).toBeInTheDocument())
+    await wf(() => expect(b.getByText(chaptersSpoken())).toBeInTheDocument())
     const next = b.getByRole('button', { name: 'Next slide' })
     while (next.getAttribute('aria-disabled') !== 'true') {
       b.getByRole('button', { name: /Pause Rewind|Resume Rewind/ }).focus()
       await userEvent.keyboard('{ArrowRight}')
     }
-    await waitFor(() => expect(b.getByRole('button', { name: 'Close Rewind' })).toHaveFocus())
+    await hasFocus(b, 'button', 'Close Rewind')
   },
 }
 export const NavClearOfTextOnPhone: Story = {
@@ -112,7 +110,7 @@ export const EscapeCloses: Story = {
   play: async ({ canvasElement, userEvent, args }) => {
     await bodyOf(canvasElement).findByRole('dialog')
     await userEvent.keyboard('{Escape}')
-    await waitFor(() => expect(args.onClose).toHaveBeenCalled())
+    await called(args.onClose)
   },
 }
 export const CloseButton: Story = {

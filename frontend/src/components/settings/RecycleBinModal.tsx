@@ -1,26 +1,28 @@
-import '../../styles/settings-modals.css'
+import { onVal } from '@/lib/events'
+import { XsBtn } from '@/components/ui/Text'
+import '@/styles/settings-modals.css'
 import { useMemo, useState } from 'react'
 import { ActionIcon, Button, Collapse, Group, Skeleton, Stack, Tabs, Text, UnstyledButton } from '@mantine/core'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { msg, plural, t as now } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
 import { SearchInput } from '../ui/SearchInput'
-import { IconChevronDown, IconRestore, IconTrash } from '../../lib/icons'
-import { errToast, okToast } from '../../lib/toast'
+import { IconChevronDown, IconRestore, IconTrash } from '@/lib/icons'
+import { errToast, okToast } from '@/lib/toast'
 import {
   useDeleteManyFromRecycleBin, useEmptyRecycleBin, useRecycleBin, useRestoreFromRecycleBin, useRestoreManyFromRecycleBin, type BulkResult,
   type RecycleBinEntry, type RecycleReason,
-} from '../../api/recycleBin'
-import { useSeries } from '../../api/hooks'
-import { useLabel } from '../../i18n-context'
-import { formatBytes, formatDate, formatNumber } from '../../format'
+} from '@/api/recycleBin'
+import { useSeries } from '@/api/hooks'
+import { useLabel } from '@/i18n-context'
+import { formatBytes, formatDate, formatNumber } from '@/format'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { EmptyState } from '../ui/EmptyState'
 import { MetaList } from '../ui/MetaList'
 import { Thumb } from '../ui/Thumb'
 import { ModalFooter } from '../ui/ModalShell'
 import { MODAL_SIZE } from '../ui/modalSizes'
-import { useTabFade } from '../../lib/useTabSwitch'
+import { useTabFade } from '@/lib/useTabSwitch'
 import { Tooltip } from '../ui/Tooltip'
 import { FormModal } from '../FormModal'
 
@@ -144,7 +146,7 @@ export function RecycleBinModal({ opened, onClose }: { opened: boolean; onClose:
             </Tabs>
             <SearchInput
               className="recycle-bin-search" placeholder={t`Filter by series or file`} aria-label={t`Filter by series or file`} value={query}
-              onClear={() => setQuery('')} onChange={(e) => setQuery(e.currentTarget.value)}
+              onClear={() => setQuery('')} onChange={onVal(setQuery)}
             />
           </div>
           <div className="tab-panel-stage" {...tabFade}>
@@ -191,7 +193,7 @@ export function RecycleBinModal({ opened, onClose }: { opened: boolean; onClose:
           )
         }
       >
-        <Button variant="light" color="var(--danger)" leftSection={<IconTrash size={16} />} disabled={total === 0} onClick={() => setEmptying(true)}><Trans>Empty bin</Trans></Button>
+        <Button variant="light" color="var(--danger)" leftSection={<IconTrash />} disabled={total === 0} onClick={() => setEmptying(true)}><Trans>Empty bin</Trans></Button>
       </ModalFooter>
       <ConfirmDialog
         opened={deleting !== null} onClose={() => setDeleting(null)}
@@ -282,18 +284,17 @@ function BinGroupSection({ group, coverUrl, opened, onToggle, restoring, onResto
         </UnstyledButton>
         {count > 1 && (
           <Group gap={4} wrap="nowrap" className="recycle-bin-group-actions">
-            <Button
-              size="xs" variant="default" leftSection={<IconRestore size={16} />} disabled={!restorable} loading={restoring}
+            <XsBtn leftSection={<IconRestore />} disabled={!restorable} loading={restoring}
               onClick={onRestoreAll} aria-label={t`Restore all of ${seriesTitle}`}
             >
               <Trans>Restore all</Trans>
-            </Button>
+            </XsBtn>
             <Tooltip label={t`Delete all permanently`}>
-              <ActionIcon variant="subtle" color="var(--danger)" aria-label={t`Delete all of ${seriesTitle} permanently`} onClick={onDeleteAll}><IconTrash size={16} /></ActionIcon>
+              <ActionIcon variant="subtle" color="var(--danger)" aria-label={t`Delete all of ${seriesTitle} permanently`} onClick={onDeleteAll}><IconTrash /></ActionIcon>
             </Tooltip>
           </Group>
         )}
-        <span className="recycle-bin-chevron" aria-hidden onClick={onToggle}> <IconChevronDown size={16} /> </span>
+        <span className="recycle-bin-chevron" aria-hidden onClick={onToggle}> <IconChevronDown /> </span>
       </div>
       <Collapse expanded={opened} id={bodyId}>
         <div className="recycle-bin-rows">{group.entries.map((entry) => (<BinRow key={entry.id} entry={entry} onDelete={() => onDelete(entry)} />))}</div>
@@ -334,14 +335,13 @@ function BinRow({ entry, onDelete }: { entry: RecycleBinEntry; onDelete: () => v
       <Text size="sm" className="recycle-bin-row-size tnum"> {formatBytes(entry.size)} </Text>
       <Text size="sm" className="recycle-bin-row-left tnum" data-soon={left <= SOON_DAYS || undefined}><Plural value={left} one="# day left" other="# days left" /></Text>
       <Group gap={4} wrap="nowrap" justify="flex-end" className="recycle-bin-row-actions">
-        <Button
-          size="xs" variant="default" leftSection={<IconRestore size={16} />} disabled={entry.missing} loading={restore.isPending}
+        <XsBtn leftSection={<IconRestore />} disabled={entry.missing} loading={restore.isPending}
           onClick={onRestore} aria-label={t`Restore ${fileName}`}
         >
           <Trans>Restore</Trans>
-        </Button>
+        </XsBtn>
         <Tooltip label={t`Delete permanently`}>
-          <ActionIcon variant="subtle" color="var(--danger)" onClick={onDelete} aria-label={t`Delete ${fileName} permanently`}><IconTrash size={16} /></ActionIcon>
+          <ActionIcon variant="subtle" color="var(--danger)" onClick={onDelete} aria-label={t`Delete ${fileName} permanently`}><IconTrash /></ActionIcon>
         </Tooltip>
       </Group>
     </div>

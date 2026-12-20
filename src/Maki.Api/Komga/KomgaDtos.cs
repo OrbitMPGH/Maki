@@ -1,8 +1,5 @@
 namespace Maki.Api.Komga;
 
-// The wire shapes Komga clients parse. Every field is always written, nulls included: the Mihon
-// extension and tracker deserialize with kotlinx.serialization, which rejects a missing key even
-// where the value may be null. Field names and enum strings follow Komga 1.x.
 public record KomgaSort(bool Sorted, bool Unsorted, bool Empty);
 public record KomgaPageable(int PageNumber, int PageSize, KomgaSort Sort, long Offset, bool Paged, bool Unpaged);
 
@@ -10,14 +7,14 @@ public record KomgaPage<T>(
     IReadOnlyList<T> Content, KomgaPageable Pageable, int TotalElements, int TotalPages, bool Last, int Number, int Size,
     int NumberOfElements, bool First, bool Empty, KomgaSort Sort) {
     public static KomgaPage<T> Of(IReadOnlyList<T> all, int page, int? size, bool sorted = true) {
-        var pageSize = size ?? Math.Max(all.Count, 1);
+        var pageSize = size ?? Max(all.Count, 1);
         var number = size is null ? 0 : page;
         var content = all.Skip(number * pageSize).Take(pageSize).ToList();
         return Slice(content, all.Count, number, pageSize, size is null, sorted);
     }
 
     public static KomgaPage<T> Slice(IReadOnlyList<T> content, int total, int number, int pageSize, bool unpaged = false, bool sorted = true) {
-        var totalPages = pageSize == 0 ? 0 : (int)Math.Ceiling(total / (double)pageSize);
+        var totalPages = pageSize == 0 ? 0 : (int)Ceiling(total / (double)pageSize);
         var sort = new KomgaSort(sorted, !sorted, !sorted);
         return new KomgaPage<T>(
             content, new KomgaPageable(number, pageSize, sort, (long)number * pageSize, !unpaged, unpaged), total, totalPages,

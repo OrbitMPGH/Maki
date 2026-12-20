@@ -1,5 +1,5 @@
-import type { SourceInfo } from '../../../src/api/hooks'
-import type { MetadataSearchResult, RootFolder } from '../../../src/api/types'
+import type { SourceInfo } from '@/api/hooks'
+import type { MetadataSearchResult, RootFolder } from '@/api/types'
 import { cover } from '../api'
 import { seriesById } from '../shared'
 

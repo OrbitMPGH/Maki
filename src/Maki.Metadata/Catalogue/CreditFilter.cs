@@ -7,10 +7,10 @@ public static class CreditFilter {
         return filters with { CreditIds = WorksOf(credits, index, maxDistance) };
     }
 
-    private static long[] WorksOf(IReadOnlyList<Maki.Core.Recommendations.CatalogueCredit> credits, CreditIndex? index, int maxDistance) {
+    static long[] WorksOf(IReadOnlyList<Maki.Core.Recommendations.CatalogueCredit> credits, CreditIndex? index, int maxDistance) {
         if (index is null || index.IsEmpty) return [];
-        var seen = new HashSet<long>();
-        var works = new List<long>();
+        HashSet<long> seen = [];
+        List<long> works = [];
         foreach (var credit in credits) {
             var role = CreditIndex.ParseRole(credit.Role);
             if (!index.TryResolveFuzzy(credit.Name, role, maxDistance, out var nameId)) continue;

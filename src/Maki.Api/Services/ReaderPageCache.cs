@@ -1,7 +1,7 @@
 namespace Maki.Api.Services;
 
 public static class ReaderPageCache {
-    private static readonly ConcurrentDictionary<string, Task<string?>> Flights = new(StringComparer.Ordinal);
+    static readonly ConcurrentDictionary<string, Task<string?>> Flights = new(Ord);
     internal static int InFlight => Flights.Count;
     internal static async Task<string?> SingleFlightAsync(string key, Func<CancellationToken, Task<string?>> render, CancellationToken ct) {
         while (true) {
@@ -9,7 +9,7 @@ public static class ReaderPageCache {
             var running = Flights.GetOrAdd(key, mine.Task);
             if (running != mine.Task)
                 try { return await running.WaitAsync(ct); } catch (OperationCanceledException) when (!ct.IsCancellationRequested) {
-                    // The caller that ran it gave up. Its entry may still be there for a moment.
+
                     Flights.TryRemove(new KeyValuePair<string, Task<string?>>(key, running));
                     continue;
                 }
@@ -52,7 +52,7 @@ public static class ReaderPageCache {
         return await SingleFlightAsync(cached, token => RenderFullPageAsync(dir, cached, slice, entry, token), ct);
     }
 
-    private static async Task<string?> RenderFullPageAsync(string dir, string cached, ReaderService.PageSlice slice, string entry, CancellationToken ct) {
+    static async Task<string?> RenderFullPageAsync(string dir, string cached, ReaderService.PageSlice slice, string entry, CancellationToken ct) {
         if (File.Exists(cached)) return cached;
         await using var source = await CbzReader.OpenPageAsync(slice.ArchivePath, entry, ct);
         if (source is null) return null;
@@ -61,9 +61,7 @@ public static class ReaderPageCache {
         try {
             await using (var file = File.Create(tmp)) await source.CopyToAsync(file, ct);
             try { File.Move(tmp, cached, overwrite: true); } catch (Exception moveError) when (moveError is IOException or UnauthorizedAccessException && File.Exists(cached)) {
-                // Another request already finished rendering the same page and has it open for
-                // reading (Windows refuses to replace an open file); the bytes are deterministic,
-                // so the loser can just use what is there.
+
                 File.Delete(tmp);
             }
         } catch {

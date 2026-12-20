@@ -29,7 +29,7 @@ public static class ReleaseMarkers {
         new("глава", "Глава", MarkerKind.Chapter, ["ru"]),
         new(@"гл\.", "Гл.", MarkerKind.Chapter, ["ru"]),
         new("glava", "Glava", MarkerKind.Chapter, ["ru"]),
-        // Spelled out because invariant case folding does not pair Turkish dotted/dotless i.
+
         new("c[iıİI]lt", "Cilt", MarkerKind.Volume, ["tr"]),
         new("b[oöÖ]l[uüÜ]m", "Bölüm", MarkerKind.Chapter, ["tr"]),
         new("巻", "巻", MarkerKind.VolumeSuffix, ["ja", "zh-Hans"]),
@@ -47,11 +47,11 @@ public static class ReleaseMarkers {
     ];
     public static IReadOnlyList<string> Languages { get; } = SupportedLanguages.All.Where(code => Words.Any(w => w.Languages.Contains(code))).ToList();
     public static string? Language(string? code) =>
-        Languages.FirstOrDefault(l => l.Equals(code?.Trim(), StringComparison.OrdinalIgnoreCase));
+        Languages.FirstOrDefault(l => l.Equals(code?.Trim(), OrdinalIgnoreCase));
     public static IReadOnlyList<string> VolumeWords(string language) =>
         Display(language, MarkerKind.Volume, MarkerKind.WeakVolume, MarkerKind.VolumeSuffix);
     public static IReadOnlyList<string> ChapterWords(string language) =>
         Display(language, MarkerKind.Chapter, MarkerKind.ChapterSuffix);
-    private static IReadOnlyList<string> Display(string language, params MarkerKind[] kinds) =>
+    static IReadOnlyList<string> Display(string language, params MarkerKind[] kinds) =>
         Words.Where(w => kinds.Contains(w.Kind) && w.Languages.Contains(language)).Select(w => w.Display).ToList();
 }

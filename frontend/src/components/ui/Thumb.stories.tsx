@@ -1,6 +1,5 @@
+import { expect, type Meta, type StoryObj } from '@sb/storyHelpers'
 import type { ComponentProps } from 'react'
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect } from 'storybook/test'
 import { Thumb } from './Thumb'
 
 const sizeRow = (props: Partial<ComponentProps<typeof Thumb>>) => (

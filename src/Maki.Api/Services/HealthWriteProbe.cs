@@ -1,11 +1,11 @@
 namespace Maki.Api.Services;
 
 public sealed class HealthWriteProbe {
-    public static readonly TimeSpan WriteInterval = TimeSpan.FromHours(6);
-    public static readonly TimeSpan StagingInterval = TimeSpan.FromHours(6);
+    public static readonly TimeSpan WriteInterval = Hours(6);
+    public static readonly TimeSpan StagingInterval = Hours(6);
     public static HealthWriteProbe Shared { get; } = new();
-    private readonly ConcurrentDictionary<string, DateTime> _passed = new(StringComparer.Ordinal);
-    private readonly ConcurrentDictionary<int, (DateTime At, string Fingerprint, long Bytes)> _staging = new();
+    readonly ConcurrentDictionary<string, DateTime> _passed = new(Ord);
+    readonly ConcurrentDictionary<int, (DateTime At, string Fingerprint, long Bytes)> _staging = new();
     public bool WriteDue(string directory, DateTime nowUtc) =>
         !_passed.TryGetValue(directory, out var at) || at > nowUtc || nowUtc - at >= WriteInterval;
     public void RecordWrite(string directory, bool writable, DateTime nowUtc) {

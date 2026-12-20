@@ -1,11 +1,11 @@
 namespace Maki.Core.Quality;
 
 public sealed class RegexCache(TimeSpan? timeout = null) {
-    public static readonly TimeSpan DefaultTimeout = TimeSpan.FromMilliseconds(200);
-    private const RegexOptions Options = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
-    private readonly TimeSpan _timeout = timeout ?? DefaultTimeout;
-    private readonly Dictionary<string, Regex?> _compiled = new(StringComparer.Ordinal);
-    private readonly HashSet<string> _timedOut = new(StringComparer.Ordinal);
+    public static readonly TimeSpan DefaultTimeout = Ms(200);
+    const RegexOptions Options = IgnoreCase | CultureInvariant;
+    readonly TimeSpan _timeout = timeout ?? DefaultTimeout;
+    readonly Dictionary<string, Regex?> _compiled = new(Ord);
+    readonly HashSet<string> _timedOut = new(Ord);
     public bool HasTimedOut(string pattern) => _timedOut.Contains(pattern);
     public bool? IsMatch(string input, string pattern) {
         if (_timedOut.Contains(pattern)) return null;
@@ -21,7 +21,7 @@ public sealed class RegexCache(TimeSpan? timeout = null) {
     }
 
     public static bool IsValid(string pattern) => TryBuild(pattern, DefaultTimeout) is not null;
-    private static Regex? TryBuild(string pattern, TimeSpan timeout) {
+    static Regex? TryBuild(string pattern, TimeSpan timeout) {
         try { return new Regex(pattern, Options, timeout); } catch (ArgumentException) { return null; }
     }
 }

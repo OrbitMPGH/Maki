@@ -2,19 +2,19 @@ namespace Maki.Api.Services;
 
 public sealed class CreditBank(IServiceScopeFactory scopes, ILogger<CreditBank> logger) {
     public const int MaxEntriesPerEdge = 2000;
-    private const int MaxStrips = 256;
+    const int MaxStrips = 256;
     public sealed record Entry(int Id, bool Tail, int SeriesId, int? SourceChapterId, BankSignature Signature);
     public sealed record Match(IReadOnlyList<CreditCandidate> Candidates, int EntryId);
-    private readonly SemaphoreSlim _gate = new(1, 1);
-    private readonly ConcurrentDictionary<int, CreditDetector.Edge> _strips = new();
-    private IReadOnlyList<Entry>? _entries;
-    private long _lastUsedTicks;
-    private void Touch() => Volatile.Write(ref _lastUsedTicks, DateTime.UtcNow.Ticks);
+    readonly SemaphoreSlim _gate = new(1, 1);
+    readonly ConcurrentDictionary<int, CreditDetector.Edge> _strips = new();
+    IReadOnlyList<Entry>? _entries;
+    long _lastUsedTicks;
+    void Touch() => Volatile.Write(ref _lastUsedTicks, UtcNow.Ticks);
     public bool ReleaseIfIdle(TimeSpan idleFor) {
         if (!_gate.Wait(0)) return false;
         try {
             if (_entries is null && _strips.IsEmpty) return false;
-            if (DateTime.UtcNow.Ticks - Volatile.Read(ref _lastUsedTicks) < idleFor.Ticks) return false;
+            if (UtcNow.Ticks - Volatile.Read(ref _lastUsedTicks) < idleFor.Ticks) return false;
             _entries = null;
             _strips.Clear();
             return true;
@@ -64,7 +64,7 @@ public sealed class CreditBank(IServiceScopeFactory scopes, ILogger<CreditBank> 
             using (var writer = new BinaryWriter(stream, System.Text.Encoding.UTF8, leaveOpen: true)) edge.Write(writer);
             var row = new CreditBankEntry {
                 Tail = tail, SeriesId = slice.Series.Id, SourceChapterId = slice.Chapter.Id, Strip = stream.ToArray(),
-                SignatureFirst = signature.First, Signature = signature.Rows, CreatedAtUtc = DateTime.UtcNow};
+                SignatureFirst = signature.First, Signature = signature.Rows, CreatedAtUtc = UtcNow};
             using var scope = scopes.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
             db.CreditBank.Add(row);
@@ -74,7 +74,7 @@ public sealed class CreditBank(IServiceScopeFactory scopes, ILogger<CreditBank> 
             logger.LogDebug("Credit bank: kept the {Edge} of chapter {ChapterId} as entry {Id}",
                 tail ? "tail" : "head", slice.Chapter.Id, row.Id);
         } catch (DbUpdateException e) {
-            // The chapter or series went while the search ran.
+
             logger.LogDebug(e, "Could not add chapter {ChapterId} to the credit bank", slice.Chapter.Id);
         } finally { _gate.Release(); }
     }
@@ -84,14 +84,14 @@ public sealed class CreditBank(IServiceScopeFactory scopes, ILogger<CreditBank> 
         return CountHitUnlockedAsync(entryId, ct);
     }
 
-    private async Task CountHitUnlockedAsync(int entryId, CancellationToken ct) {
+    async Task CountHitUnlockedAsync(int entryId, CancellationToken ct) {
         using var scope = scopes.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
         await db.CreditBank.IgnoreQueryFilters().Where(b => b.Id == entryId)
             .ExecuteUpdateAsync(u => u.SetProperty(b => b.Hits, b => b.Hits + 1), ct);
     }
 
-    private async Task<CreditDetector.Edge?> StripAsync(int id, CancellationToken ct) {
+    async Task<CreditDetector.Edge?> StripAsync(int id, CancellationToken ct) {
         Touch();
         if (_strips.TryGetValue(id, out var cached)) return cached;
         using var scope = scopes.CreateScope();
@@ -109,12 +109,12 @@ public sealed class CreditBank(IServiceScopeFactory scopes, ILogger<CreditBank> 
         }
     }
 
-    private void Keep(int id, CreditDetector.Edge edge) {
+    void Keep(int id, CreditDetector.Edge edge) {
         if (_strips.Count >= MaxStrips) _strips.Clear();
         _strips[id] = edge;
     }
 
-    private async Task<IReadOnlyList<Entry>> LoadAsync(CancellationToken ct) {
+    async Task<IReadOnlyList<Entry>> LoadAsync(CancellationToken ct) {
         using var scope = scopes.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
         var rows = await db.CreditBank.AsNoTracking().IgnoreQueryFilters().OrderBy(b => b.Id)

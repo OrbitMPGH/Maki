@@ -3,9 +3,9 @@ namespace Maki.Core.Import;
 public static class VolumePackSplitter {
     public static IReadOnlyList<ComicSource> Split(ComicSource source) {
         if (source.Pages.Count == 0 || source.Entry is not null || source.Slice is not null) return [source];
-        var groups = new Dictionary<string, (int Volume, long Pages)>(StringComparer.Ordinal);
+        var groups = new Dictionary<string, (int Volume, long Pages)>(Ord);
         foreach (var page in source.Pages) {
-            // Any page outside a single-volume folder means the pack is not cleanly divided; keep it whole.
+
             if (VolumeFolderOf(page) is not { } folder) return [source];
             groups[folder.Prefix] = groups.TryGetValue(folder.Prefix, out var seen) ? (seen.Volume, seen.Pages + 1) : (folder.Volume, 1);
         }
@@ -15,11 +15,11 @@ public static class VolumePackSplitter {
             g => source with {
             Name = FileNameSanitizer.Sanitize(Path.GetFileName(g.Key.TrimEnd('/'))) + ".cbz", Kind = ComicSourceKind.Cbz,
             Size = source.Size * g.Value.Pages / source.Pages.Count,
-            Pages = source.Pages.Where(p => Normalized(p).StartsWith(g.Key, StringComparison.Ordinal)).ToList(), Slice = g.Key})
+            Pages = source.Pages.Where(p => Normalized(p).StartsWith(g.Key, Ordinal)).ToList(), Slice = g.Key})
             .ToList();
     }
 
-    private static (string Prefix, int Volume)? VolumeFolderOf(string page) {
+    static (string Prefix, int Volume)? VolumeFolderOf(string page) {
         var segments = Normalized(page).Split('/');
         var prefix = "";
         for (var i = 0; i < segments.Length - 1; i++) {
@@ -30,5 +30,5 @@ public static class VolumePackSplitter {
         return null;
     }
 
-    private static string Normalized(string page) => page.Replace('\\', '/');
+    static string Normalized(string page) => page.Replace('\\', '/');
 }

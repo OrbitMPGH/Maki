@@ -1,19 +1,21 @@
+import { onVal } from '@/lib/events'
+import { Hint, SubtleIcon, XsBtn } from '@/components/ui/Text'
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { t as now } from '@lingui/core/macro'
-import { ActionIcon, Button, Group, Menu, SegmentedControl, Select, Text, UnstyledButton } from '@mantine/core'
+import { ActionIcon, Group, Menu, SegmentedControl, Select, UnstyledButton } from '@mantine/core'
 import { useDebouncedValue, useMediaQuery } from '@mantine/hooks'
 import { useQuery } from '@tanstack/react-query'
-import { IconArrowBarToDown, IconCopy, IconDownload, IconPlayerPause, IconPlayerPlay } from '../../lib/icons'
-import { downloadLogs, fetchLiveLogs, fetchLogFile, useLogFiles, type LogEntry, type LogLevelCode, type LogQuery } from '../../api/logs'
+import { IconArrowBarToDown, IconCopy, IconDownload, IconPlayerPause, IconPlayerPlay } from '@/lib/icons'
+import { downloadLogs, fetchLiveLogs, fetchLogFile, useLogFiles, type LogEntry, type LogLevelCode, type LogQuery } from '@/api/logs'
 import { MODAL_SIZE } from '../ui/modalSizes'
 import { DelayedLoader } from '../ui/DelayedLoader'
 import { EmptyState } from '../ui/EmptyState'
 import { SearchInput } from '../ui/SearchInput'
-import { errorText } from '../../api/errorText'
-import { copyText } from '../../lib/clipboard'
-import { notifications, errToast } from '../../lib/toast'
-import { formatBytes, formatDateTime, formatNumber, formatTimeWithSeconds } from '../../format'
+import { errorText } from '@/api/errorText'
+import { copyText } from '@/lib/clipboard'
+import { notifications, errToast } from '@/lib/toast'
+import { formatBytes, formatDateTime, formatNumber, formatTimeWithSeconds } from '@/format'
 import { Tooltip } from '../ui/Tooltip'
 import { FormModal } from '../FormModal'
 
@@ -118,33 +120,33 @@ function LogViewer() {
           styles={{ dropdown: { minWidth: 190 } }}
         />
         <SearchInput
-          aria-label={t`Search logs`} placeholder={t`Search`} value={searchDraft} onChange={(e) => setSearchDraft(e.currentTarget.value)}
+          aria-label={t`Search logs`} placeholder={t`Search`} value={searchDraft} onChange={onVal(setSearchDraft)}
           onClear={() => setSearchDraft('')} className="log-viewer-search"
         />
         <Group gap={4} wrap="nowrap" ml="auto">
           {source === LIVE && (
             <Tooltip label={live.paused ? t`Resume` : t`Pause`}>
               <ActionIcon variant="default" size="lg" aria-label={live.paused ? t`Resume` : t`Pause`} aria-pressed={live.paused} onClick={() => live.setPaused(!live.paused)}>
-                {live.paused ? <IconPlayerPlay size={16} /> : <IconPlayerPause size={16} />}
+                {live.paused ? <IconPlayerPlay /> : <IconPlayerPause />}
               </ActionIcon>
             </Tooltip>
           )}
           <Menu position="bottom-end" withinPortal>
             <Menu.Target>
-              <Tooltip label={t`Copy or download`}><ActionIcon variant="default" size="lg" aria-label={t`Copy or download`}><IconDownload size={16} /></ActionIcon></Tooltip>
+              <Tooltip label={t`Copy or download`}><ActionIcon variant="default" size="lg" aria-label={t`Copy or download`}><IconDownload /></ActionIcon></Tooltip>
             </Menu.Target>
             <Menu.Dropdown>
-              <Menu.Item leftSection={<IconCopy size={16} />} disabled={entries.length === 0} onClick={() => void copyLines(entries)}><Trans>Copy shown lines</Trans></Menu.Item>
-              {source !== LIVE && (<Menu.Item leftSection={<IconDownload size={16} />} onClick={() => download(source)}><Trans>Download this file</Trans></Menu.Item>)}
-              <Menu.Item leftSection={<IconDownload size={16} />} onClick={() => download()}><Trans>Download every log file (zip)</Trans></Menu.Item>
+              <Menu.Item leftSection={<IconCopy />} disabled={entries.length === 0} onClick={() => void copyLines(entries)}><Trans>Copy shown lines</Trans></Menu.Item>
+              {source !== LIVE && (<Menu.Item leftSection={<IconDownload />} onClick={() => download(source)}><Trans>Download this file</Trans></Menu.Item>)}
+              <Menu.Item leftSection={<IconDownload />} onClick={() => download()}><Trans>Download every log file (zip)</Trans></Menu.Item>
             </Menu.Dropdown>
           </Menu>
         </Group>
       </div>
       <LogLines key={source} entries={entries} loading={loading} failed={failed} />
-      <Text size="xs" c="var(--ink-3)" className="tnum log-viewer-status">
+      <Hint className="tnum log-viewer-status">
         {(loading || failed) && entries.length === 0 ? ('\u00a0') : entries.length < total ? (<Plural value={total} one={`Newest ${shown} of # line`} other={`Newest ${shown} of # lines`} />) : (<Plural value={entries.length} one="# line" other="# lines" />)}
-      </Text>
+      </Hint>
     </div>
   )
 }
@@ -265,12 +267,11 @@ function LogLines({ entries, loading, failed }:  { entries: LogEntry[]; loading:
         )}
       </div>
       {showJump && entries.length > 0 && (
-        <Button
-          size="xs" variant="default" className="log-viewer-jump" leftSection={<IconArrowBarToDown size={16} />}
+        <XsBtn className="log-viewer-jump" leftSection={<IconArrowBarToDown />}
           onClick={() => { atBottom.current = true; setShowJump(false); scrollToEnd() }}
         >
           <Trans>Newest</Trans>
-        </Button>
+        </XsBtn>
       )}
     </div>
   )
@@ -294,9 +295,9 @@ const LogLine = memo(function LogLine({ entry, levelName, expanded, onToggle }: 
           )}
         </span>
       </div>
-      <ActionIcon variant="subtle" color="var(--neutral)" size="sm" className="log-line-copy" aria-label={t`Copy line`} tabIndex={-1} onClick={() => void copyLines([entry])}>
-        <IconCopy size={16} />
-      </ActionIcon>
+      <SubtleIcon size="sm" className="log-line-copy" aria-label={t`Copy line`} tabIndex={-1} onClick={() => void copyLines([entry])}>
+        <IconCopy />
+      </SubtleIcon>
       {expanded && entry.exception && <pre className="log-line-exception">{entry.exception}</pre>}
     </div>
   )

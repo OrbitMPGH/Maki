@@ -1,9 +1,7 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn } from 'storybook/test'
-import { spyJson } from '../../../.storybook/mocks/api'
-import { settingsMsw } from '../../../.storybook/mocks/settings'
-import { clickBtn, dialogOf, isDisabled, isEnabled, noText, seeText, type Scope } from '../../../.storybook/storyHelpers'
-import type { RootFolderPathCheck } from '../../api/hooks'
+import { spyJson } from '@sb/mocks/api'
+import { settingsMsw } from '@sb/mocks/settings'
+import { clickBtn, dialogOf, expect, fn, isDisabled, isEnabled, noText, seeText, type Meta, type Scope, type StoryObj } from '@sb/storyHelpers'
+import type { RootFolderPathCheck } from '@/api/hooks'
 import { RootFolderPathModal } from './RootFolderPathModal'
 
 const folder = { id: 1, path: '/library/manga', freeSpace: 412_000_000_000, accessible: true }

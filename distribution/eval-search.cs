@@ -16,7 +16,7 @@ bool facetPassage = false;
 var variantArgs = new List<string>();
 for (var i = 0; i < args.Length; i++) {
     switch (args[i]) {
-        case "--limit": limit = int.Parse(args[++i], CultureInfo.InvariantCulture); break;
+        case "--limit": limit = int.Parse(args[++i]); break;
         case "--explain": explain = args[++i]; break;
         case "--tags": filterTags = args[++i].Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries); break;
         case "--engine": engine = args[++i].ToLowerInvariant(); break;
@@ -126,37 +126,12 @@ file static class Variants {
         return new(name, tuning);
     }
     private static SearchTuning Apply(SearchTuning t, string key, string val) {
-        double D() => double.Parse(val, CultureInfo.InvariantCulture); int I() => int.Parse(val, CultureInfo.InvariantCulture); bool B() => bool.Parse(val);
-        return key.ToLowerInvariant() switch {
-            "rrfk" => t with { RrfK = D() },
-            "tagrrfk" => t with { TagRrfK = D() },
-            "tagchannelweight" => t with { TagChannelWeight = D() },
-            "tagfloorabsolute" => t with { TagFloorAbsolute = D() },
-            "tagfloorrelative" => t with { TagFloorRelative = D() },
-            "tagfloormediangap" => t with { TagFloorMedianGap = D() },
-            "maxquerytags" => t with { MaxQueryTags = I() },
-            "popularityweight" => t with { PopularityWeight = D() },
-            "popularityfloorrank" => t with { PopularityFloorRank = I() },
-            "poolmultiplier" => t with { PoolMultiplier = I() },
-            "poolmin" => t with { PoolMin = I() },
-            "poolmax" => t with { PoolMax = I() },
-            "creditchannelweight" => t with { CreditChannelWeight = D() },
-            "creditchannelrrfk" => t with { CreditChannelRrfK = D() },
-            "creditchannelmaxworks" => t with { CreditChannelMaxWorks = I() },
-            "creditchannelminrunchars" => t with { CreditChannelMinRunChars = I() },
-            "creditchannelminruntokens" => t with { CreditChannelMinRunTokens = I() },
-            "credits.resolvemaxdistance" => t with { Catalogue = t.Catalogue with { CreditResolveMaxDistance = I() } },
-            "credits.sqlidcap" => t with { Catalogue = t.Catalogue with { CreditSqlIdCap = I() } },
-            "fuzzy.enabled" => t with { Catalogue = t.Catalogue with { Fuzzy = t.Catalogue.Fuzzy with { Enabled = B() } } },
-            "fuzzy.minlengthfordistance1" => t with { Catalogue = t.Catalogue with { Fuzzy = t.Catalogue.Fuzzy with { MinLengthForDistance1 = I() } } },
-            "fuzzy.minlengthfordistance2" => t with { Catalogue = t.Catalogue with { Fuzzy = t.Catalogue.Fuzzy with { MinLengthForDistance2 = I() } } },
-            "fuzzy.maxexpansionspertoken" => t with { Catalogue = t.Catalogue with { Fuzzy = t.Catalogue.Fuzzy with { MaxExpansionsPerToken = I() } } },
-            "fuzzy.maxtokens" => t with { Catalogue = t.Catalogue with { Fuzzy = t.Catalogue.Fuzzy with { MaxTokens = I() } } },
-            "fuzzy.maxtermdocfrequency" => t with { Catalogue = t.Catalogue with { Fuzzy = t.Catalogue.Fuzzy with { MaxTermDocFrequency = I() } } },
-            "fuzzy.rescuebelow" => t with { Catalogue = t.Catalogue with { Fuzzy = t.Catalogue.Fuzzy with { RescueBelow = I() } } },
-            "fuzzy.mincorrectiondominance" => t with { Catalogue = t.Catalogue with { Fuzzy = t.Catalogue.Fuzzy with { MinCorrectionDominance = I() } } },
-            _ => throw new InvalidOperationException($"Unknown tuning key '{key}'."),
-        };
+        var k = key.ToLowerInvariant();
+        if (k.StartsWith("fuzzy.", StringComparison.Ordinal)) return t with { Catalogue = t.Catalogue with { Fuzzy = EvalCli.SetProp(t.Catalogue.Fuzzy, k[6..], val) } };
+        if (k == "credits.resolvemaxdistance") return t with { Catalogue = EvalCli.SetProp(t.Catalogue, "CreditResolveMaxDistance", val) };
+        if (k == "credits.sqlidcap") return t with { Catalogue = EvalCli.SetProp(t.Catalogue, "CreditSqlIdCap", val) };
+        if (EvalCli.TrySetProp(t, k, val, out var nt)) return nt;
+        throw new InvalidOperationException($"Unknown tuning key '{key}'.");
     }
 }
 file static class EvalQueries {
@@ -182,11 +157,11 @@ file static class EvalQueries {
                 "type" or "types" => f with { Types = list },
                 "status" or "statuses" => f with { Statuses = list },
                 "rating" or "ratings" => f with { ContentRatings = list },
-                "yearmin" => f with { YearMin = int.Parse(val, CultureInfo.InvariantCulture) },
-                "yearmax" => f with { YearMax = int.Parse(val, CultureInfo.InvariantCulture) },
-                "minrating" => f with { MinRating = double.Parse(val, CultureInfo.InvariantCulture) },
-                "minchapters" => f with { MinChapters = int.Parse(val, CultureInfo.InvariantCulture) },
-                "maxchapters" => f with { MaxChapters = int.Parse(val, CultureInfo.InvariantCulture) },
+                "yearmin" => f with { YearMin = int.Parse(val) },
+                "yearmax" => f with { YearMax = int.Parse(val) },
+                "minrating" => f with { MinRating = double.Parse(val) },
+                "minchapters" => f with { MinChapters = int.Parse(val) },
+                "maxchapters" => f with { MaxChapters = int.Parse(val) },
                 _ => throw new InvalidOperationException($"Unknown filter key '{key}'."),
             };
         }

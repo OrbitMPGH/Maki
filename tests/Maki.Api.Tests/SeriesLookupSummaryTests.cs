@@ -2,9 +2,9 @@ namespace Maki.Api.Tests;
 public sealed class SeriesLookupSummaryTests : IDisposable {
     private readonly TestDb _db = new();
     public void Dispose() => _db.Dispose();
-    private static SeriesController Controller(Maki.Data.MakiDbContext db) {
+    private static SeriesController Controller(MakiDbContext db) {
         var settings = new FakeAppSettings();
-        return new SeriesController(new TestLocalizer(), db, null!, null!, null!, null!, null!, null!, null!, null!, null!, settings, null!, null!, null!, null!, null!, null!, null!, null!, new SourceAvailability(settings, new SourceRegistry([])), null!, new NoUserSettings(), null!, null!, null!);
+        return new SeriesController(Loc, db, null!, null!, null!, null!, null!, null!, null!, null!, null!, settings, null!, null!, null!, null!, null!, null!, null!, null!, new SourceAvailability(settings, new SourceRegistry([])), null!, new NoUserSettings(), null!, null!, null!);
     }
     private static List<T> Body<T>(IActionResult result) => [.. (IEnumerable<T>)((OkObjectResult)result).Value!];
     private void Grant(int userId, int seriesId) {
@@ -16,17 +16,29 @@ public sealed class SeriesLookupSummaryTests : IDisposable {
     [Fact] public async Task Lookup_lists_id_mangabaka_id_cover_and_archived_flag() {
         var alice = _db.SeedUser("alice");
         var linked = _db.SeedSeries("Linked", configure: s => { s.MangaBakaId = 42; s.CoverPath = "/covers/linked.jpg"; });
-        var archived = _db.SeedSeries("Archived", configure: s => s.ArchivedAt = new DateTime(2026, 2, 1, 0, 0, 0, DateTimeKind.Utc));
+        var archived = _db.SeedSeries("Archived", configure: s => s.ArchivedAt = Utc(2026, 2, 1));
         using var db = _db.NewContext(alice);
-        var rows = Body<SeriesLookupDto>(await Controller(db).Lookup(default)); var first = rows.Single(r => r.Id == linked); Assert.Equal(42, first.MangaBakaId);
-        Assert.StartsWith($"/api/v1/mediacover/{linked}/cover.jpg?v=", first.CoverUrl);
-        Assert.False(first.Archived); var second = rows.Single(r => r.Id == archived); Assert.Null(second.MangaBakaId); Assert.Null(second.CoverUrl); Assert.True(second.Archived);
+        var rows = Body<SeriesLookupDto>(await Controller(db).Lookup(default));
+        var first = rows.Single(r => r.Id == linked);
+        Equal(42, first.MangaBakaId);
+        StartsWith($"/api/v1/mediacover/{linked}/cover.jpg?v=", first.CoverUrl);
+        False(first.Archived);
+        var second = rows.Single(r => r.Id == archived);
+        Null(second.MangaBakaId);
+        Null(second.CoverUrl);
+        True(second.Archived);
     }
     [Fact] public async Task Lookup_shows_the_same_series_as_the_list() {
-        var reader = _db.SeedUser("reader", MakiPermission.None, allRootFolders: false); var granted = _db.SeedSeries("Granted"); _db.SeedSeries("Elsewhere"); Grant(reader, granted);
+        var reader = _db.SeedUser("reader", MakiPermission.None, allRootFolders: false);
+        var granted = _db.SeedSeries("Granted");
+        _db.SeedSeries("Elsewhere");
+        Grant(reader, granted);
         using var db = _db.NewContext(reader, allRootFolders: false);
-        var controller = Controller(db); var lookup = Body<SeriesLookupDto>(await controller.Lookup(default)); var list = Body<SeriesDto>(await controller.List(default)); Assert.Equal(granted, Assert.Single(lookup).Id);
-        Assert.Equal(list.Select(s => s.Id), lookup.Select(r => r.Id));
+        var controller = Controller(db);
+        var lookup = Body<SeriesLookupDto>(await controller.Lookup(default));
+        var list = Body<SeriesDto>(await controller.List(default));
+        Equal(granted, Single(lookup).Id);
+        Equal(list.Select(s => s.Id), lookup.Select(r => r.Id));
     }
     private static readonly DateTime At = new(2026, 3, 1, 8, 0, 0, DateTimeKind.Utc);
     private (int Busy, int Quiet) SeedLibrary(int userId) {
@@ -34,7 +46,8 @@ public sealed class SeriesLookupSummaryTests : IDisposable {
         var quiet = _db.SeedSeries("Quiet");
         using var db = _db.NewContext();
         var file = new ChapterFile { SeriesId = busy, RelativePath = "busy/1.cbz", SourceName = "mangadex", DateAdded = At };
-        db.ChapterFiles.Add(file); db.SaveChanges();
+        db.ChapterFiles.Add(file);
+        db.SaveChanges();
         var read = new Chapter { SeriesId = busy, Number = 1, Wanted = true, ChapterFileId = file.Id };
         var queued = new Chapter { SeriesId = busy, Number = 2, Wanted = true };
         db.Chapters.AddRange(read, queued, new Chapter { SeriesId = busy, Number = 3 }, new Chapter { SeriesId = quiet, Number = 1, Wanted = true });
@@ -42,33 +55,51 @@ public sealed class SeriesLookupSummaryTests : IDisposable {
         db.DownloadQueue.Add(new DownloadQueueItem { SeriesId = busy, ChapterId = queued.Id, Protocol = AcquisitionProtocol.Scraper, Status = QueueStatus.Queued, QueuedAt = At, });
         db.ChapterProgress.Add(new ChapterProgress { UserId = userId, SeriesId = busy, ChapterId = read.Id, Completed = true, StartedAt = At, UpdatedAt = At, });
         var tag = new Tag { Label = "Favourite" };
-        db.Tags.Add(tag); db.SaveChanges();
+        db.Tags.Add(tag);
+        db.SaveChanges();
         db.SeriesTags.Add(new SeriesTag { SeriesId = busy, TagId = tag.Id });
-        db.UserSeriesStates.Single(s => s.UserId == userId && s.SeriesId == busy).Rating = 8; db.SaveChanges(); return (busy, quiet);
+        db.UserSeriesStates.Single(s => s.UserId == userId && s.SeriesId == busy).Rating = 8;
+        db.SaveChanges();
+        return (busy, quiet);
     }
     [Fact] public async Task Summary_rows_are_the_list_rows_for_those_series() {
-        var alice = _db.SeedUser("alice"); var (busy, quiet) = SeedLibrary(alice);
+        var alice = _db.SeedUser("alice");
+        var (busy, quiet) = SeedLibrary(alice);
         using var db = _db.NewContext(alice);
-        var controller = Controller(db); var list = Body<SeriesDto>(await controller.List(default)); var summary = Body<SeriesDto>(await controller.Summary([busy, busy], default)); var row = Assert.Single(summary);
-        Assert.Equal(JsonSerializer.Serialize(list.Single(s => s.Id == busy)), JsonSerializer.Serialize(row)); Assert.Equal((3, 1, 1, 1, 8), (row.KnownChapterCount, row.ChapterFileCount, row.QueuedCount, row.ReadChapterCount, row.Rating));
-        Assert.Equal(["mangadex"], row.Sources); Assert.Single(row.TagIds); Assert.Equal(list.Select(s => s.Id).Order(), Body<SeriesDto>(await controller.Summary([quiet, busy], default)).Select(s => s.Id).Order());
+        var controller = Controller(db);
+        var list = Body<SeriesDto>(await controller.List(default));
+        var summary = Body<SeriesDto>(await controller.Summary([busy, busy], default));
+        var row = Single(summary);
+        Equal(JsonSerializer.Serialize(list.Single(s => s.Id == busy)), JsonSerializer.Serialize(row));
+        Equal((3, 1, 1, 1, 8), (row.KnownChapterCount, row.ChapterFileCount, row.QueuedCount, row.ReadChapterCount, row.Rating));
+        Equal(["mangadex"], row.Sources);
+        Single(row.TagIds);
+        Equal(list.Select(s => s.Id).Order(), Body<SeriesDto>(await controller.Summary([quiet, busy], default)).Select(s => s.Id).Order());
     }
     [Fact] public async Task Summary_leaves_out_series_the_caller_cannot_see() {
-        var reader = _db.SeedUser("reader", MakiPermission.None, allRootFolders: false); var (busy, quiet) = SeedLibrary(reader); Grant(reader, quiet);
+        var reader = _db.SeedUser("reader", MakiPermission.None, allRootFolders: false);
+        var (busy, quiet) = SeedLibrary(reader);
+        Grant(reader, quiet);
         using var db = _db.NewContext(reader, allRootFolders: false);
-        var rows = Body<SeriesDto>(await Controller(db).Summary([busy, quiet, 9999], default)); Assert.Equal(quiet, Assert.Single(rows).Id);
+        Equal(quiet, Single(Body<SeriesDto>(await Controller(db).Summary([busy, quiet, 9999], default))).Id);
     }
     [Fact] public async Task List_rows_send_alt_titles_as_names_and_no_links() {
-        var alice = _db.SeedUser("alice"); var (busy, _) = SeedLibrary(alice);
+        var alice = _db.SeedUser("alice");
+        var (busy, _) = SeedLibrary(alice);
         using var db = _db.NewContext(alice);
-        var row = Body<SeriesDto>(await Controller(db).List(default)).Single(s => s.Id == busy); var json = JsonSerializer.Serialize(row, new JsonSerializerOptions(JsonSerializerDefaults.Web));
-        Assert.Equal(["Isogashii"], row.AltTitleNames); Assert.Null(row.AltTitles); Assert.Null(row.Links); Assert.DoesNotContain("\"links\"", json); Assert.DoesNotContain("\"altTitles\"", json);
-        Assert.Contains("\"altTitleNames\":[\"Isogashii\"]", json);
+        var row = Body<SeriesDto>(await Controller(db).List(default)).Single(s => s.Id == busy);
+        var json = JsonSerializer.Serialize(row, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        Equal(["Isogashii"], row.AltTitleNames);
+        Null(row.AltTitles);
+        Null(row.Links);
+        DoesNotContain("\"links\"", json);
+        DoesNotContain("\"altTitles\"", json);
+        Contains("\"altTitleNames\":[\"Isogashii\"]", json);
     }
     private sealed class NoUserSettings : IUserSettings {
         public int UserId => 1;
         public Task<string?> GetAsync(string key, CancellationToken ct = default) => Task.FromResult<string?>(null);
-        public Task<Dictionary<string, string>> GetManyAsync(IReadOnlyCollection<string> keys, CancellationToken ct = default) => Task.FromResult(new Dictionary<string, string>());
-        public Task SetAsync(string key, string? value, CancellationToken ct = default) => Task.CompletedTask;
+        public Task<Dictionary<string, string>> GetManyAsync(IReadOnlyCollection<string> keys, CancellationToken ct = default) => FromResult(new Dictionary<string, string>());
+        public Task SetAsync(string key, string? value, CancellationToken ct = default) => CompletedTask;
     }
 }

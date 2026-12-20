@@ -13,22 +13,22 @@ public sealed record PageConversionPreview(
     bool Colour = false);
 
 public partial class PageConversionPreviewService(MakiDbContext db, AppPaths paths, ILogger<PageConversionPreviewService> logger) {
-    private const int MaxProbes = 24;
-    private const int ColourTries = 12;
-    private const int PagesPerArchive = 3;
-    private const int MinSampleWidth = 400;
-    private const int MinSampleHeight = 600;
-    private static readonly PageConversionSettings SampleSettings =
-        new(PageConversionFormat.Webp, PageConversionStop.High, false);
-    private static readonly string[] ColourTypes = [SeriesTypes.Manhwa, SeriesTypes.Manhua];
-    private static readonly ConcurrentDictionary<string, Lazy<Task<bool>>> InFlight = new(StringComparer.Ordinal);
-    private sealed record Candidate(int Id, int SeriesId, string RelativePath, long Size, QualityTier Tier, string Root, string SeriesTitle);
-    private sealed record Probe(int Page, int PageCount);
-    private enum PageKind { Any, Colour, Grey }
-    private sealed record Encoded(byte[]? Bytes, string Extension, string? KeptReason, bool Colour = false);
+    const int MaxProbes = 24;
+    const int ColourTries = 12;
+    const int PagesPerArchive = 3;
+    const int MinSampleWidth = 400;
+    const int MinSampleHeight = 600;
+    static readonly PageConversionSettings SampleSettings =
+        new(Maki.Core.Images.PageConversionFormat.Webp, Maki.Core.Images.PageConversionStop.High, false);
+    static readonly string[] ColourTypes = [SeriesTypes.Manhwa, SeriesTypes.Manhua];
+    static readonly ConcurrentDictionary<string, Lazy<Task<bool>>> InFlight = new(Ord);
+    record Candidate(int Id, int SeriesId, string RelativePath, long Size, QualityTier Tier, string Root, string SeriesTitle);
+    record Probe(int Page, int PageCount);
+    enum PageKind { Any, Colour, Grey }
+    record Encoded(byte[]? Bytes, string Extension, string? KeptReason, bool Colour = false);
     public async Task<IReadOnlyList<PageConversionSample>> SamplesAsync(CancellationToken ct) {
         var budget = MaxProbes;
-        var usedSeries = new HashSet<int>();
+        HashSet<int> usedSeries = [];
         PageConversionSample? heaviest = null, colour = null, greyscale = null;
         var tiers = await Candidates().GroupBy(f => f.Tier)
             .Select(g => new { Tier = g.Key, Bytes = g.Sum(f => f.Size), Count = g.Count() })
@@ -45,7 +45,7 @@ public partial class PageConversionPreviewService(MakiDbContext db, AppPaths pat
                 }
             }
         }
-        var colourTries = Math.Min(ColourTries, budget);
+        var colourTries = Min(ColourTries, budget);
         var colourFiles = await SpreadAsync(OfSeries(s => s.Type != null && ColourTypes.Contains(s.Type)), usedSeries, colourTries, ct);
         if (colourFiles.Count < colourTries)
             colourFiles.AddRange(
@@ -96,7 +96,7 @@ public partial class PageConversionPreviewService(MakiDbContext db, AppPaths pat
         return Find(prefix, key, settings is null);
     }
 
-    private const int SplitCandidates = 6;
+    const int SplitCandidates = 6;
     public async Task<PageSplitPreview?> SplitPreviewAsync(int maxHeight, int? fileId, int? page, CancellationToken ct) {
         var files = db.ChapterFiles.IgnoreQueryFilters()
             .Where(f => (f.RelativePath.ToLower().EndsWith(".cbz") || f.RelativePath.ToLower().EndsWith(".zip")) &&
@@ -129,26 +129,26 @@ public partial class PageConversionPreviewService(MakiDbContext db, AppPaths pat
             return null;
         }
         if (bytes is null) return null;
-        var settings = new PageConversionSettings(PageConversionFormat.Webp, PageConversionStop.High, false, maxHeight);
+        var settings = new PageConversionSettings(Maki.Core.Images.PageConversionFormat.Webp, Maki.Core.Images.PageConversionStop.High, false, maxHeight);
         var shape = await ImageWorkGate.RunConversionAsync(() => TallPageSplitter.Preview(bytes, maxHeight), PageConversion.WeightOf(bytes, ".page", settings), ct);
         if (shape is not { } cut) return null;
         var sample = await SampleAsync(found.Candidate, new Probe(found.Page, found.PageCount), "tall", ct);
         return new PageSplitPreview(sample, cut.Width, cut.Height, cut.Cuts);
     }
 
-    private IQueryable<ChapterFile> Candidates() =>
+    IQueryable<ChapterFile> Candidates() =>
         db.ChapterFiles.IgnoreQueryFilters()
             .Where(
         f => f.OriginalImageFormat == null && f.PageCount >= 3 && (f.ImageFormat == "jpg" || f.ImageFormat == "png" || f.ImageFormat == "mixed") && (f.RelativePath.ToLower().EndsWith(".cbz") || f.RelativePath.ToLower().EndsWith(".zip")) && db.Series.IgnoreQueryFilters().Any(s => s.Id == f.SeriesId && s.PendingImportLink == PendingImportLink.None) && db.Chapters.IgnoreQueryFilters().Any(c => c.ChapterFileId == f.Id));
-    private IQueryable<ChapterFile> OfSeries(System.Linq.Expressions.Expression<Func<Series, bool>> series) {
+    IQueryable<ChapterFile> OfSeries(System.Linq.Expressions.Expression<Func<Series, bool>> series) {
         var matching = db.Series.IgnoreQueryFilters().Where(series).Select(s => s.Id);
         return Candidates().Where(f => matching.Contains(f.SeriesId));
     }
 
-    private IQueryable<Candidate> Project(IQueryable<ChapterFile> files) =>
+    IQueryable<Candidate> Project(IQueryable<ChapterFile> files) =>
         files.Join(db.Series.IgnoreQueryFilters(), f => f.SeriesId, s => s.Id,
             (f, s) => new Candidate(f.Id, f.SeriesId, f.RelativePath, f.Size, f.Tier, s.RootFolder!.Path, s.Title));
-    private async Task<List<Candidate>> SpreadAsync(IQueryable<ChapterFile> files, IReadOnlySet<int> skipSeries, int take, CancellationToken ct) {
+    async Task<List<Candidate>> SpreadAsync(IQueryable<ChapterFile> files, IReadOnlySet<int> skipSeries, int take, CancellationToken ct) {
         if (take <= 0) return [];
         var picks = await files.GroupBy(f => f.SeriesId)
             .Select(g => new { SeriesId = g.Key, Bytes = g.Sum(f => f.Size), FileId = g.Min(f => f.Id) })
@@ -160,12 +160,12 @@ public partial class PageConversionPreviewService(MakiDbContext db, AppPaths pat
         return ids.Select(id => rows.FirstOrDefault(r => r.Id == id)).OfType<Candidate>().ToList();
     }
 
-    private static (string Prefix, string Key) KeysFor(int fileId, FileInfo info, int page, PageConversionSettings? settings) {
-        var prefix = string.Create(CultureInfo.InvariantCulture, $"{fileId}-{info.Length}-{info.LastWriteTimeUtc.Ticks}-{page}");
+    static (string Prefix, string Key) KeysFor(int fileId, FileInfo info, int page, PageConversionSettings? settings) {
+        var prefix = string.Create(Inv, $"{fileId}-{info.Length}-{info.LastWriteTimeUtc.Ticks}-{page}");
         return (prefix, $"{prefix}-{(settings is null ? "original" : settings.Name().Replace(':', '-').Replace('+', '-').Replace('/', '_'))}");
     }
 
-    private async Task<Probe?> ProbeAsync(Candidate candidate, PageKind? kind, CancellationToken ct) {
+    async Task<Probe?> ProbeAsync(Candidate candidate, PageKind? kind, CancellationToken ct) {
         if (LibraryPaths.Resolve(candidate.Root, candidate.RelativePath) is not { } path || !File.Exists(path)) return null;
         try {
             if (kind is not { } wanted) {
@@ -180,7 +180,7 @@ public partial class PageConversionPreviewService(MakiDbContext db, AppPaths pat
         }
     }
 
-    private async Task<Probe?> QualifyAsync(int fileId, string path, PageKind kind, CancellationToken ct) {
+    async Task<Probe?> QualifyAsync(int fileId, string path, PageKind kind, CancellationToken ct) {
         var info = new FileInfo(path);
         var candidates = new List<(int Page, string Extension, byte[] Bytes)>();
         int pageCount;
@@ -206,17 +206,17 @@ public partial class PageConversionPreviewService(MakiDbContext db, AppPaths pat
 
     internal static int SuggestPage(ZipArchive zip, List<string> names) {
         foreach (var page in MiddlePages(zip, names)) return page;
-        return names.Count < 2 ? 0 : Math.Max(1, names.Count / 3);
+        return names.Count < 2 ? 0 : Max(1, names.Count / 3);
     }
 
-    private static IEnumerable<int> MiddlePages(ZipArchive zip, List<string> names) {
-        var start = names.Count < 2 ? 0 : Math.Max(1, names.Count / 3);
-        var end = Math.Min(names.Count, Math.Max(start + 1, names.Count * 2 / 3));
+    static IEnumerable<int> MiddlePages(ZipArchive zip, List<string> names) {
+        var start = names.Count < 2 ? 0 : Max(1, names.Count / 3);
+        var end = Min(names.Count, Max(start + 1, names.Count * 2 / 3));
         for (var i = start; i < end; i++)
             if (zip.GetEntry(names[i])?.Length > PageConversion.MinPageBytes) yield return i;
     }
 
-    private async Task<PageConversionSample> SampleAsync(Candidate candidate, Probe probe, string reason, CancellationToken ct) {
+    async Task<PageConversionSample> SampleAsync(Candidate candidate, Probe probe, string reason, CancellationToken ct) {
         var chapters = await db.Chapters.IgnoreQueryFilters().AsNoTracking().Where(c => c.ChapterFileId == candidate.Id)
             .Select(c => new { c.Id, c.Number, c.Volume, c.Title, c.IsOneShot })
             .ToListAsync(ct);
@@ -227,10 +227,10 @@ public partial class PageConversionPreviewService(MakiDbContext db, AppPaths pat
             probe.Page, probe.PageCount, reason, candidate.Tier.ToString().ToLowerInvariant(), candidate.Size);
     }
 
-    private static bool IsArchive(string relativePath) =>
-        relativePath.EndsWith(".cbz", StringComparison.OrdinalIgnoreCase) ||
-        relativePath.EndsWith(".zip", StringComparison.OrdinalIgnoreCase);
-    private static byte[]? ReadPage(ZipArchive zip, string name) {
+    static bool IsArchive(string relativePath) =>
+        relativePath.EndsWith(".cbz", OrdinalIgnoreCase) ||
+        relativePath.EndsWith(".zip", OrdinalIgnoreCase);
+    static byte[]? ReadPage(ZipArchive zip, string name) {
         var entry = zip.GetEntry(name);
         if (entry is null || entry.Length > ArchiveHealthAnalyzer.MaxEntryBytes) return null;
         try {
@@ -241,7 +241,7 @@ public partial class PageConversionPreviewService(MakiDbContext db, AppPaths pat
         } catch (Exception ex) when (ex is InvalidDataException or EndOfStreamException) { return null; }
     }
 
-    private static Task<bool> SingleFlight(string key, Func<Task<bool>> work) {
+    static Task<bool> SingleFlight(string key, Func<Task<bool>> work) {
         Lazy<Task<bool>>? mine = null;
         mine = new Lazy<Task<bool>>(() => Task.Run(Run));
         return InFlight.GetOrAdd(key, mine).Value;
@@ -250,7 +250,7 @@ public partial class PageConversionPreviewService(MakiDbContext db, AppPaths pat
         }
     }
 
-    private async Task<bool> BuildAsync(string path, int page, string prefix, string key, PageConversionSettings? settings) {
+    async Task<bool> BuildAsync(string path, int page, string prefix, string key, PageConversionSettings? settings) {
         byte[]? bytes;
         string name;
         try {
@@ -273,10 +273,10 @@ public partial class PageConversionPreviewService(MakiDbContext db, AppPaths pat
         return true;
     }
 
-    private Encoded Encode(byte[] bytes, string extension, PageConversionSettings settings) {
+    Encoded Encode(byte[] bytes, string extension, PageConversionSettings settings) {
         try {
             var result = PageConversion.Convert(bytes, extension, settings);
-            // Convert only looks for colour when the two targets differ; the wizard needs to know either way.
+
             var colour = settings.ByColour ? result.Colour : ImageCodec.IsColour(bytes) == true;
             return result.Converted
                 ? new Encoded(result.Bytes, result.Extension, null, colour)
@@ -287,7 +287,7 @@ public partial class PageConversionPreviewService(MakiDbContext db, AppPaths pat
         }
     }
 
-    private void Store(string prefix, string key, string extension, byte[] original, Encoded? encoded) {
+    void Store(string prefix, string key, string extension, byte[] original, Encoded? encoded) {
         var dir = paths.ConversionPreviewDir;
         Directory.CreateDirectory(dir);
         var stored = Path.Combine(dir, $"{prefix}-original{extension.ToLowerInvariant()}");
@@ -298,15 +298,15 @@ public partial class PageConversionPreviewService(MakiDbContext db, AppPaths pat
             encoded.Bytes ?? System.Text.Encoding.UTF8.GetBytes(encoded.KeptReason!));
     }
 
-    private const string ColourMarker = ".colour";
-    private PageConversionPreview? Find(string prefix, string key, bool original) {
+    const string ColourMarker = ".colour";
+    PageConversionPreview? Find(string prefix, string key, bool original) {
         try { return Lookup(prefix, key, original); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
             logger.LogDebug(ex, "Preview cache entry {Key} vanished while it was read", key);
             return null;
         }
     }
 
-    private PageConversionPreview? Lookup(string prefix, string key, bool original) {
+    PageConversionPreview? Lookup(string prefix, string key, bool original) {
         var dir = paths.ConversionPreviewDir;
         if (!Directory.Exists(dir) || Directory.EnumerateFiles(dir, $"{prefix}-original.*").FirstOrDefault() is not { } stored)
             return null;
@@ -334,20 +334,20 @@ public partial class PageConversionPreviewService(MakiDbContext db, AppPaths pat
             reason.Length == 0 ? PageSkip.NotSmaller.ToString().ToLowerInvariant() : reason, keptColour);
     }
 
-    private static bool TouchColour(string dir, string key) {
+    static bool TouchColour(string dir, string key) {
         var marker = Path.Combine(dir, key + ColourMarker);
         if (!File.Exists(marker)) return false;
         Touch(marker);
         return true;
     }
 
-    private static void Touch(params string[] files) {
-        var now = DateTime.UtcNow;
+    static void Touch(params string[] files) {
+        var now = UtcNow;
         foreach (var file in files)
             try { File.SetLastWriteTimeUtc(file, now); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
-    private static void WriteAtomic(string path, byte[] bytes) {
+    static void WriteAtomic(string path, byte[] bytes) {
         var tmp = Path.Combine(Path.GetDirectoryName(path)!, $"{Guid.NewGuid():N}.tmp");
         File.WriteAllBytes(tmp, bytes);
         try { File.Move(tmp, path, overwrite: true); } catch (Exception ex) when ((ex is IOException or UnauthorizedAccessException) && File.Exists(path)) { File.Delete(tmp); }

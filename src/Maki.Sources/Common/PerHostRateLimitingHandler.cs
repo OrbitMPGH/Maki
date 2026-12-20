@@ -3,8 +3,8 @@ using System.Threading.RateLimiting;
 namespace Maki.Sources.Common;
 
 public sealed class HostRateLimiters(Func<RateLimiter> create) : IDisposable {
-    private readonly ConcurrentDictionary<string, RateLimiter> _byHost = new(StringComparer.OrdinalIgnoreCase);
-    public RateLimiter For(string? host) => _byHost.GetOrAdd(host ?? string.Empty, _ => create());
+    readonly ConcurrentDictionary<string, RateLimiter> _byHost = new(OrdIgnoreCase);
+    public RateLimiter For(string? host) => _byHost.GetOrAdd(host ?? "", _ => create());
     public void Dispose() {
         foreach (var limiter in _byHost.Values) limiter.Dispose();
     }

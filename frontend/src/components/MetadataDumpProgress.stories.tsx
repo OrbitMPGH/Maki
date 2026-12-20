@@ -1,10 +1,8 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect } from 'storybook/test'
-import { getJson } from '../../.storybook/mocks/api'
-import { downloadingDump, idleDump } from '../../.storybook/mocks/shell/wizard'
-import { bodyOf, noText, seeRole, seeText, type Scope } from '../../.storybook/storyHelpers'
-import type { DumpProgress } from '../api/hooks'
-import { notifications } from '../lib/toast'
+import { getJson } from '@sb/mocks/api'
+import { downloadingDump, idleDump } from '@sb/mocks/shell/wizard'
+import { bodyOf, expect, noText, seeRole, seeText, type Meta, type Scope, type StoryObj } from '@sb/storyHelpers'
+import type { DumpProgress } from '@/api/hooks'
+import { notifications } from '@/lib/toast'
 import MetadataDumpProgress, { DumpProgressBar } from './MetadataDumpProgress'
 
 const indexingDump: DumpProgress = { ...downloadingDump, phase: 'indexing', indexProgress: 0.42, bytesPerSecond: null, estimatedSecondsRemaining: 75 }

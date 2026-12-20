@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { Panel } from '../../components/ui/Panel'
+import { type Meta, type StoryObj } from '@sb/storyHelpers'
+import { Panel } from '@/components/ui/Panel'
 import { ChartSkeleton } from './ChartSkeleton'
 
 const meta = {

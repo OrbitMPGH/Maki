@@ -6,7 +6,6 @@ public record ReleaseDto(
     public Dtos.ReleaseParsedDto? Parsed { get; init; }
 }
 
-// Client-safe release view; download URLs carry indexer API keys and stay server-side.
 public record ReleaseResultDto(
     string Guid, string Title, long Size, string Indexer, int? Seeders, int? Leechers,
     string Protocol, string? InfoUrl, string? InfoHash, Dtos.ReleaseParsedDto? Parsed) {
@@ -46,21 +45,21 @@ public class ReleaseService(
             throw new ReleaseRefusedException(ReleaseRefusedException.SeriesArchived, "Series is archived");
         var indexerSettings = await GetIndexerSettingsAsync(ct);
         var indexer = indexers.For(indexerSettings.Backend);
-        var candidates = string.IsNullOrWhiteSpace(query)
+        var candidates = Blank(query)
             ? SearchQuery.WithFallbacks(series.Title, series.OriginalTitle, series.AltTitles).ToList()
             : [query.Trim()];
-        // Series with Japanese chapters keep falling back until a Japanese release turns up.
-        var wanted = string.IsNullOrWhiteSpace(query) ? await WantedLanguageAsync(seriesId, ct) : null;
+
+        var wanted = Blank(query) ? await WantedLanguageAsync(seriesId, ct) : null;
         var attempted = candidates[0];
         List<string> tried = [];
         string? firstHit = null;
         var done = false;
-        var found = new Dictionary<string, ReleaseDto>(StringComparer.Ordinal);
+        var found = new Dictionary<string, ReleaseDto>(Ord);
         foreach (var candidate in candidates) {
             attempted = candidate;
             tried.Add(candidate);
             var releases = await indexer.SearchAsync(indexerSettings, candidate, ct);
-            var fresh = releases.Where(r => r.Protocol.Equals("torrent", StringComparison.OrdinalIgnoreCase))
+            var fresh = releases.Where(r => r.Protocol.Equals("torrent", OrdinalIgnoreCase))
                 .Select(
                 r => new ReleaseDto(r.Guid, r.Title, r.Size, r.Indexer, r.Seeders, r.Leechers, r.Protocol, r.DownloadUrl, r.MagnetUrl, r.InfoUrl, r.InfoHash))
                 .ToList();
@@ -76,9 +75,9 @@ public class ReleaseService(
         return new ReleaseSearchResult(done ? attempted : firstHit ?? candidates[0], results) { Backend = indexerSettings.Backend, Tried = tried, };
     }
 
-    private async Task<string?> WantedLanguageAsync(int seriesId, CancellationToken ct) {
+    async Task<string?> WantedLanguageAsync(int seriesId, CancellationToken ct) {
         var languages = await db.Chapters.AsNoTracking().Where(c => c.SeriesId == seriesId && c.Language != null).Select(c => c.Language!).Distinct().ToListAsync(ct);
-        return languages.Any(l => l.Split('-', '_')[0].Equals(ReleaseLanguage.Japanese, StringComparison.OrdinalIgnoreCase))
+        return languages.Any(l => l.Split('-', '_')[0].Equals(ReleaseLanguage.Japanese, OrdinalIgnoreCase))
             ? ReleaseLanguage.Japanese : null;
     }
 
@@ -97,7 +96,7 @@ public class ReleaseService(
         var item = new DownloadQueueItem {
             SeriesId = seriesId, Protocol = AcquisitionProtocol.Torrent, Status = QueueStatus.Downloading, Title = release.Title,
             ReleaseInfoJson = JsonSerializer.Serialize(new ReleaseInfo(release.Guid, release.Title, release.Indexer, hash)),
-            QueuedAt = DateTime.UtcNow, SortOrder = await DownloadQueueService.NextSortOrderAsync(db, ct), Origin = origin,
+            QueuedAt = UtcNow, SortOrder = await DownloadQueueService.NextSortOrderAsync(db, ct), Origin = origin,
             QueuedByUserId = queuedByUserId, UpgradeInfoJson = upgradeInfoJson};
         db.DownloadQueue.Add(item);
         await db.SaveChangesAsync(ct);
@@ -106,8 +105,7 @@ public class ReleaseService(
         return item;
     }
 
-    // Fetch .torrent files so we know the infohash up front; fall back to passing the URL on failure.
-    private async Task<string?> AddToClientAsync(ReleaseDto release, TorrentClientSettings client, CancellationToken ct) {
+    async Task<string?> AddToClientAsync(ReleaseDto release, TorrentClientSettings client, CancellationToken ct) {
         var driver = torrentClients.For(client.Kind);
         if (release.MagnetUrl is { } magnet)
             return await driver.AddAsync(client, magnet, ct) ?? TorrentInfoHash.FromMagnet(magnet) ?? NormalizedInfoHash(release.InfoHash);
@@ -115,7 +113,7 @@ public class ReleaseService(
         TorrentLink? link = null;
         try {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            timeout.CancelAfter(TimeSpan.FromSeconds(30));
+            timeout.CancelAfter(Secs(30));
             var indexer = indexers.For(await ActiveBackendAsync(ct));
             link = await indexer.FetchTorrentAsync(url, timeout.Token);
         } catch (Exception ex) when (ex is HttpRequestException or InvalidDataException or UriFormatException ||
@@ -135,8 +133,8 @@ public class ReleaseService(
         return await driver.AddAsync(client, url, ct) ?? NormalizedInfoHash(release.InfoHash);
     }
 
-    private static string? NormalizedInfoHash(string? hash) =>
-        string.IsNullOrWhiteSpace(hash) ? null : TorrentInfoHash.FromMagnet($"xt=urn:btih:{hash.Trim()}");
+    static string? NormalizedInfoHash(string? hash) =>
+        Blank(hash) ? null : TorrentInfoHash.FromMagnet($"xt=urn:btih:{hash.Trim()}");
     public virtual Task<IndexerBackend> ActiveBackendAsync(CancellationToken ct) =>
         IndexerSettingsStore.ActiveBackendAsync(settings, ct);
     public async Task<IndexerSettings> GetIndexerSettingsAsync(CancellationToken ct) {
@@ -149,12 +147,12 @@ public class ReleaseService(
 
     public async Task<TorrentClientSettings> GetClientSettingsAsync(CancellationToken ct) {
         var client = await DownloadClientSettingsStore.LoadAsync(settings, ct);
-        return !string.IsNullOrWhiteSpace(client.Url)
+        return !Blank(client.Url)
             ? client
             : throw new ReleaseRefusedException(ReleaseRefusedException.DownloadClientNotConfigured, "No download client is configured (Settings, Downloads)");
     }
 
     public async Task<(string? From, string? To)> GetClientPathMapAsync(CancellationToken ct) => (
-        await settings.GetAsync(SettingKeys.DownloadClientPathMapFrom, ct),
-        await settings.GetAsync(SettingKeys.DownloadClientPathMapTo, ct));
+        await settings.GetAsync(DownloadClientPathMapFrom, ct),
+        await settings.GetAsync(DownloadClientPathMapTo, ct));
 }

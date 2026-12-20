@@ -10,24 +10,24 @@ public sealed class BrowserUnavailableException(string message, Exception? inner
 
 public sealed class BrowserInstaller : IDisposable {
     public const string HttpClientName = "headless-browser";
-    // Keep Version and Revision aligned with distribution/docker/Dockerfile.
+
     public const string Version = "149.0.7827.55";
     public const string Revision = "1228";
     public const long RequiredFreeBytes = 600L * 1024 * 1024;
-    private const string MarkerName = "INSTALLATION_COMPLETE";
-    private static readonly TimeSpan RetryAfterFailure = TimeSpan.FromMinutes(15);
-    private static readonly TimeSpan DefaultStallTimeout = TimeSpan.FromMinutes(1);
-    private static readonly TimeSpan LockWait = TimeSpan.FromMinutes(30);
-    private readonly IHttpClientFactory? _httpClientFactory;
-    private readonly ILogger _logger;
-    private readonly string? _directory;
-    private readonly BrowserBuild? _build;
-    private readonly TimeSpan _stallTimeout;
-    private readonly Lock _gate = new();
-    private readonly CancellationTokenSource _shutdown = new();
-    private Task? _install;
-    private volatile bool _confirmed;
-    private DateTimeOffset _failedAt;
+    const string MarkerName = "INSTALLATION_COMPLETE";
+    static readonly TimeSpan RetryAfterFailure = Mins(15);
+    static readonly TimeSpan DefaultStallTimeout = Mins(1);
+    static readonly TimeSpan LockWait = Mins(30);
+    readonly IHttpClientFactory? _httpClientFactory;
+    readonly ILogger _logger;
+    readonly string? _directory;
+    readonly BrowserBuild? _build;
+    readonly TimeSpan _stallTimeout;
+    readonly Lock _gate = new();
+    readonly CancellationTokenSource _shutdown = new();
+    Task? _install;
+    volatile bool _confirmed;
+    DateTimeOffset _failedAt;
     public BrowserInstaller(IHttpClientFactory? httpClientFactory, ILogger<BrowserInstaller> logger)
         : this(httpClientFactory, logger, BrowserDirectory(), Build(), DefaultStallTimeout) { }
     internal BrowserInstaller(IHttpClientFactory? httpClientFactory, ILogger logger, string? directory, BrowserBuild? build, TimeSpan stallTimeout) {
@@ -43,7 +43,7 @@ public sealed class BrowserInstaller : IDisposable {
     public string? Error { get; private set; }
     internal string? Executable => _directory is { } dir && _build is { } build ? Path.Combine(dir, build.Executable) : null;
     internal string? InstallDirectory => _directory;
-    private string? Marker => _directory is { } dir ? Path.Combine(dir, MarkerName) : null;
+    string? Marker => _directory is { } dir ? Path.Combine(dir, MarkerName) : null;
     public bool IsInstalled() {
         if (_confirmed) return true;
         if (!IsOnDisk()) return false;
@@ -69,7 +69,7 @@ public sealed class BrowserInstaller : IDisposable {
         _shutdown.Dispose();
     }
 
-    private async Task InstallAsync(CancellationToken ct) {
+    async Task InstallAsync(CancellationToken ct) {
         State = BrowserInstallState.Installing;
         Percent = 0;
         Error = null;
@@ -103,7 +103,7 @@ public sealed class BrowserInstaller : IDisposable {
         }
     }
 
-    private async Task DownloadAndUnpackAsync(BrowserBuild build, string root, string target, CancellationToken ct) {
+    async Task DownloadAndUnpackAsync(BrowserBuild build, string root, string target, CancellationToken ct) {
         _logger.LogInformation("Installing the headless browser, about 100 MB");
         var stem = $"{Path.GetFileName(target)}.{Environment.ProcessId}";
         var archive = Path.Combine(root, $"{stem}.zip");
@@ -114,29 +114,28 @@ public sealed class BrowserInstaller : IDisposable {
             Unpack(archive, staging, build.Executable);
             if (Directory.Exists(target)) Directory.Delete(target, recursive: true);
             Directory.Move(staging, target);
-            await File.WriteAllTextAsync(Marker!, string.Empty, CancellationToken.None);
+            await File.WriteAllTextAsync(Marker!, "", CancellationToken.None);
         } finally {
             TryCleanup(() => File.Delete(archive));
             if (Directory.Exists(staging)) TryCleanup(() => Directory.Delete(staging, recursive: true));
         }
     }
 
-    // Exclusive lock file prevents a second Maki process from racing an active install in the same folder.
-    private async Task<FileStream> LockFolderAsync(string root, string name, CancellationToken ct) {
+    async Task<FileStream> LockFolderAsync(string root, string name, CancellationToken ct) {
         var path = Path.Combine(root, $"{name}.lock");
-        var deadline = DateTime.UtcNow + LockWait;
+        var deadline = UtcNow + LockWait;
         var waiting = false;
         while (true)
-            try { return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); } catch (IOException) when (DateTime.UtcNow < deadline) {
+            try { return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); } catch (IOException) when (UtcNow < deadline) {
                 if (!waiting) {
                     _logger.LogInformation("Another Maki process is installing the headless browser; waiting for it");
                     waiting = true;
                 }
-                await Task.Delay(TimeSpan.FromSeconds(1), ct);
+                await Task.Delay(Secs(1), ct);
             }
     }
 
-    private async Task DownloadAsync(BrowserBuild build, string path, CancellationToken ct) {
+    async Task DownloadAsync(BrowserBuild build, string path, CancellationToken ct) {
         var client = _httpClientFactory!.CreateClient(HttpClientName);
         Exception? last = null;
         foreach (var url in build.Urls) {
@@ -158,12 +157,12 @@ public sealed class BrowserInstaller : IDisposable {
                     hash.AppendData(buffer, 0, n);
                     await file.WriteAsync(buffer.AsMemory(0, n), ct);
                     read += n;
-                    if (total is > 0) Percent = (int)Math.Min(99, read * 100 / total.Value);
+                    if (total is > 0) Percent = (int)Min(99, read * 100 / total.Value);
                 }
                 if (total is { } expected && read != expected)
                     throw new IOException($"{url} ended after {read} of {expected} bytes");
                 var sha256 = Convert.ToHexStringLower(hash.GetHashAndReset());
-                if (!string.Equals(sha256, build.Sha256, StringComparison.OrdinalIgnoreCase))
+                if (!EqI(sha256, build.Sha256))
                     throw new IOException($"{url} sent a file with SHA-256 {sha256}, expected {build.Sha256}");
                 return;
             } catch (OperationCanceledException ex) when (!ct.IsCancellationRequested) {
@@ -190,7 +189,7 @@ public sealed class BrowserInstaller : IDisposable {
                 | UnixFileMode.UserRead | UnixFileMode.GroupRead | UnixFileMode.OtherRead);
     }
 
-    internal sealed record BrowserBuild(IReadOnlyList<string> Urls, string Executable, string Sha256);
+    internal record BrowserBuild(IReadOnlyList<string> Urls, string Executable, string Sha256);
     internal static BrowserBuild? Build() => Build(
         OperatingSystem.IsWindows() ? OSPlatform.Windows : OperatingSystem.IsMacOS() ? OSPlatform.OSX : OSPlatform.Linux,
         RuntimeInformation.ProcessArchitecture);
@@ -222,26 +221,26 @@ public sealed class BrowserInstaller : IDisposable {
     public static string? ExecutablePath() =>
         BrowserDirectory() is { } dir && Build() is { } build ? Path.Combine(dir, build.Executable) : null;
     internal static string? InstallMarker() => BrowserDirectory() is { } dir ? Path.Combine(dir, MarkerName) : null;
-    private bool IsOnDisk() => Marker is { } marker && File.Exists(marker) && Executable is { } exe && File.Exists(exe);
+    bool IsOnDisk() => Marker is { } marker && File.Exists(marker) && Executable is { } exe && File.Exists(exe);
     internal static string? BrowserDirectory() =>
         BrowsersPath() is { } root ? Path.Combine(root, $"chromium_headless_shell-{Revision}") : null;
-    // PLAYWRIGHT_BROWSERS_PATH is preserved for existing Docker and admin overrides.
+
     internal static string? BrowsersPath() {
         var configured = Environment.GetEnvironmentVariable("PLAYWRIGHT_BROWSERS_PATH");
-        if (!string.IsNullOrWhiteSpace(configured) && configured != "0") return configured;
+        if (!Blank(configured) && configured != "0") return configured;
         if (OperatingSystem.IsWindows())
             return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ms-playwright");
         var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         if (OperatingSystem.IsMacOS()) return Path.Combine(home, "Library", "Caches", "ms-playwright");
         var cache = Environment.GetEnvironmentVariable("XDG_CACHE_HOME");
-        return Path.Combine(string.IsNullOrWhiteSpace(cache) ? Path.Combine(home, ".cache") : cache, "ms-playwright");
+        return Path.Combine(Blank(cache) ? Path.Combine(home, ".cache") : cache, "ms-playwright");
     }
 
-    private static void TryCleanup(Action action) {
+    static void TryCleanup(Action action) {
         try { action(); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
-    private static string ExistingAncestor(string path) {
+    static string ExistingAncestor(string path) {
         while (!Directory.Exists(path) && Path.GetDirectoryName(path) is { } parent) path = parent;
         return path;
     }

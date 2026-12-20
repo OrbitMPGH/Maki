@@ -1,10 +1,9 @@
 namespace Maki.Api.Services;
 
-// Forward-only, idempotent achievement evaluator; unique index on (UserId, Key, Tier) handles races.
 public class AchievementService(
     MakiDbContext db, UserMetricsService metrics, IUserSettingsStore userSettings,
     InboxService inbox, TimeProvider clock, ILogger<AchievementService> logger) {
-    private static readonly ConcurrentDictionary<int, SemaphoreSlim> LevelGates = new();
+    static readonly ConcurrentDictionary<int, SemaphoreSlim> LevelGates = new();
     public async Task<IReadOnlyList<UserAchievement>> EvaluateAsync(int userId, CancellationToken ct = default) =>
         await EnabledForAsync(userId, ct) ? await EvaluateAsync(userId, await metrics.GetAsync(userId, ct), ct) : [];
     public async Task<IReadOnlyList<UserAchievement>> EvaluateAsync(int userId, UserMetrics snapshot, CancellationToken ct = default) {
@@ -27,14 +26,14 @@ public class AchievementService(
             await NotifyLevelAsync(userId, snapshot, held.Select(h => h.Tier), ct);
             return [];
         }
-        // Unseeded means first run (or re-enabled): record silently instead of flooding the inbox.
-        if (int.TryParse(await userSettings.GetAsync(userId, SettingKeys.ProgressLastNotifiedLevel, ct), out _))
+
+        if (int.TryParse(await userSettings.GetAsync(userId, ProgressLastNotifiedLevel, ct), out _))
             NotifyUnlocks(userId, unlocked);
         await NotifyLevelAsync(userId, snapshot, held.Select(h => h.Tier).Concat(unlocked.Select(u => u.Tier)), ct);
         return unlocked;
     }
 
-    private void NotifyUnlocks(int userId, List<UserAchievement> unlocked) {
+    void NotifyUnlocks(int userId, List<UserAchievement> unlocked) {
         foreach (var group in unlocked.GroupBy(u => u.Key)) {
             var top = group.MaxBy(u => u.Tier)!;
             var definition = AchievementCatalog.All.FirstOrDefault(d => d.Key == top.Key);
@@ -51,13 +50,13 @@ public class AchievementService(
         try { await gate.WaitAsync(ct); } catch (OperationCanceledException) { return; }
         try {
             var level = LevelMath.LevelForXp(LevelMath.Xp(snapshot.ChaptersRead, snapshot.VolumesRead, snapshot.ReadingSeconds, snapshot.SeriesFinished, tiers));
-            var stored = await userSettings.GetAsync(userId, SettingKeys.ProgressLastNotifiedLevel, ct);
+            var stored = await userSettings.GetAsync(userId, ProgressLastNotifiedLevel, ct);
             if (!int.TryParse(stored, out var lastNotified)) {
-                await userSettings.SetAsync(userId, SettingKeys.ProgressLastNotifiedLevel, level.ToString(), ct);
+                await userSettings.SetAsync(userId, ProgressLastNotifiedLevel, level.ToString(), ct);
                 return;
             }
             if (level <= lastNotified) return;
-            await userSettings.SetAsync(userId, SettingKeys.ProgressLastNotifiedLevel, level.ToString(), ct);
+            await userSettings.SetAsync(userId, ProgressLastNotifiedLevel, level.ToString(), ct);
             inbox.Raise(InboxEventType.LevelUp, new InboxMessage(
                 Key: lastNotified + 1 == level ? "inbox.levelUp" : "inbox.levelUpJump",
                 Params: InboxMessage.Args(new { level, previous = lastNotified }), Url: "/stats"),
@@ -66,7 +65,7 @@ public class AchievementService(
     }
 
     public Task ResetNotificationBaselineAsync(int userId, CancellationToken ct = default) =>
-        userSettings.SetAsync(userId, SettingKeys.ProgressLastNotifiedLevel, null, ct);
+        userSettings.SetAsync(userId, ProgressLastNotifiedLevel, null, ct);
     public async Task<bool> EnabledForAsync(int userId, CancellationToken ct = default) =>
-        ProgressSpec.Parse(await userSettings.GetAsync(userId, SettingKeys.UserGamification, ct)).Enabled;
+        ProgressSpec.Parse(await userSettings.GetAsync(userId, UserGamification, ct)).Enabled;
 }

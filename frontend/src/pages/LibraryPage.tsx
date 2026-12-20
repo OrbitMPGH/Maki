@@ -1,100 +1,102 @@
-import { pruneSelection } from '../lib/pruneSelection'
-import { SearchInput } from '../components/ui/SearchInput'
-import { errorText } from '../api/errorText'
+import { onChk, onVal } from '@/lib/events'
+import { Muted, Hint, DefBtn, XsBtn } from '@/components/ui/Text'
+import { pruneSelection } from '@/lib/pruneSelection'
+import { SearchInput } from '@/components/ui/SearchInput'
+import { errorText } from '@/api/errorText'
 import { type FormEvent, Fragment, type ReactNode, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { retryableLazy } from '../lib/retryableLazy'
-import { LazyBoundary, LazyOverlay } from '../components/LazyOverlay'
-import { useKeptValue } from '../lib/useKeptValue'
-import { SectionErrorBoundary } from '../components/SectionErrorBoundary'
-import { hasPageState, usePageState } from '../lib/pageState'
-import { paramsToSpec, specToParams, VIEW_PARAM, viewFromParams } from '../lib/libraryUrl'
-import { onPageScroll, pageScrollTop, scrollPageTo } from '../lib/pageScroll'
-import { afterPaint } from '../lib/afterPaint'
-import { onRovingKeyDown } from '../lib/rovingFocus'
-import { shownRating } from '../lib/rating'
-import { fuzzyFilter, titleIndex } from '../lib/fuzzySearch'
-import { useStableActions } from '../lib/useStableActions'
+import { retryableLazy } from '@/lib/retryableLazy'
+import { LazyBoundary, LazyOverlay } from '@/components/LazyOverlay'
+import { useKeptValue } from '@/lib/useKeptValue'
+import { SectionErrorBoundary } from '@/components/SectionErrorBoundary'
+import { hasPageState, usePageState, usePageStateMap } from '@/lib/pageState'
+import { paramsToSpec, specToParams, VIEW_PARAM, viewFromParams } from '@/lib/libraryUrl'
+import { onPageScroll, pageScrollTop, scrollPageTo } from '@/lib/pageScroll'
+import { afterPaint } from '@/lib/afterPaint'
+import { onRovingKeyDown } from '@/lib/rovingFocus'
+import { shownRating } from '@/lib/rating'
+import { fuzzyFilter, titleIndex } from '@/lib/fuzzySearch'
+import { useStableActions } from '@/lib/useStableActions'
 import { ActionIcon, Box, Button, UnstyledButton, Checkbox, Divider, Group, Menu, Modal, MultiSelect, Radio, SegmentedControl, Select, SimpleGrid, Stack, Text, TextInput } from '@mantine/core'
 import {
   IconArchive, IconArchiveOff, IconBook, IconBookmark, IconCheck, IconChevronDown, IconDeviceFloppy, IconDeviceMobileCheck, IconEye,
   IconEyeOff, IconRanking, IconFileOff, IconFileText, IconFilter, IconFolderDown, IconFolderSymlink, IconListCheck, IconPencil, IconPhoto,
   IconPhotoCog, IconPlus, IconRefresh, IconScan, IconSearch, IconSettings, IconTable, IconListTree, IconBell, IconChevronLeft,
   IconChevronRight, IconColumns, IconArrowUp, IconArrowDown, IconStar, IconTag, IconTrash, IconTrashX, IconWand, IconX,
-} from '../lib/icons'
-import { OverflowButton } from '../components/ui/OverflowButton'
-import { useIncognitoOptions } from '../components/ui/incognito'
-import { INCOGNITO_HELP } from '../components/series/SeriesActionsMenu'
-import { PAGE_CONVERSION_STOPS } from '../api/pageConversion'
-import { STOP_HINTS, STOP_LABELS } from '../components/pageconversion/labels'
-import { notifications, errToast, okToast } from '../lib/toast'
-import { useSeriesNotificationHelp, useSeriesNotificationOptions, type SeriesNotificationMode } from '../components/ui/seriesNotifications'
+} from '@/lib/icons'
+import { OverflowButton } from '@/components/ui/OverflowButton'
+import { useIncognitoOptions } from '@/components/ui/incognito'
+import { INCOGNITO_HELP } from '@/components/series/SeriesActionsMenu'
+import { PAGE_CONVERSION_STOPS } from '@/api/pageConversion'
+import { STOP_HINTS, STOP_LABELS } from '@/components/pageconversion/labels'
+import { notifications, errToast, okToast } from '@/lib/toast'
+import { useSeriesNotificationHelp, useSeriesNotificationOptions, type SeriesNotificationMode } from '@/components/ui/seriesNotifications'
 import { useDebouncedValue } from '@mantine/hooks'
 import { useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { apiDelete, apiPost } from '../api/client'
-import { invalidateAll } from '../api/queryHelpers'
-import { runSeriesBulk, type SeriesBulkRequest } from '../api/seriesBulk'
+import { apiDelete, apiPost } from '@/api/client'
+import { invalidateAll } from '@/api/queryHelpers'
+import { runSeriesBulk, type SeriesBulkRequest } from '@/api/seriesBulk'
 import {
   allowedContentRatings, CONTENT_RATING_LABELS, missingCount, useAutoMatchSources, useBulkArchiveSeries, useBulkSetReadingStatus,
   useBulkSetSeriesNotificationMode, useBulkSetUpgradeProfile, useBulkTag, useDeleteSavedFilter, useReorderSavedFilters,
   useSetDefaultSavedFilter, useDeleteSeries, useLibraryStats, useRemoveArchivedFiles, useRestoreSeries, useRootFolders, useSavedFilters,
   useSaveFilter, useRestoreSavedFilter, useSeries, useRateSeries, useTags, invalidateActivityVisibility,
-} from '../api/hooks'
-import { useLibraryBundle } from '../api/bundles'
-import { useRatingFormat } from '../api/ratings'
-import { offersPermanentDelete } from '../api/recycleBin'
-import { affectedKeys } from '../api/recommendationFeedback'
-import { useUpgradeProfiles } from '../api/upgrades'
-import { useReadTracking } from '../api/reader'
-import { useAuth } from '../auth/AuthProvider'
-import { useLabel } from '../i18n-context'
-import { useSourceLabel } from '../sourceLabels'
+} from '@/api/hooks'
+import { useLibraryBundle } from '@/api/bundles'
+import { useRatingFormat } from '@/api/ratings'
+import { offersPermanentDelete } from '@/api/recycleBin'
+import { affectedKeys } from '@/api/recommendationFeedback'
+import { useUpgradeProfiles } from '@/api/upgrades'
+import { useReadTracking } from '@/api/reader'
+import { useAuth } from '@/auth/AuthProvider'
+import { useLabel } from '@/i18n-context'
+import { useSourceLabel } from '@/sourceLabels'
 import { useLingui } from '@lingui/react'
 import { Trans, Plural, useLingui as useLinguiMacro } from '@lingui/react/macro'
 import { msg, plural, t as now } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
-import type { LibraryFilterSpec, RestoreSeriesResponse, SavedFilterDto, SeriesDto } from '../api/types'
-import { PosterSkeletons } from '../components/PosterSkeletons'
-import { TableSkeleton } from '../components/ui/TableSkeleton'
-import { TYPE_LABELS, TYPE_OPTIONS } from '../components/CatalogueFilters'
-import { CoverCard, type OfflineAvailability } from '../components/ui/CoverCard'
-import { ModalFooter, ModalHeading } from '../components/ui/ModalShell'
-import { MODAL_SIZE } from '../components/ui/modalSizes'
-import { SeriesRow } from '../components/ui/SeriesRow'
-import { EmptyState } from '../components/ui/EmptyState'
-import { DrillChoices } from '../components/ui/DrillPanel'
-import { useActiveFilterChips, type FilterOption, type LibraryFilterOptions, type LibraryFilterSetters, type LibraryFilterValues } from '../components/library/libraryFilterChips'
-import { PageHeader } from '../components/ui/PageHeader'
-import { Panel } from '../components/ui/Panel'
-import { FigureStrip } from '../components/ui/FigureStrip'
-import { TagChip } from '../components/ui/TagChip'
-import { CountIndicator } from '../components/ui/CountIndicator'
-import { FilterMenuButton, SortControl } from '../components/ListControls'
-import { SurfaceFrame } from '../components/ui/SurfaceFrame'
-import { LuckyButton } from '../components/LuckyButton'
-import { isUnfinished } from '../lib/lucky'
-import { WINDOW_MIN_ITEMS } from '../components/ui/useWindowedRows'
-import { ArchivedSeriesCard, type ArchivedCardAction } from '../components/series/ArchivedSeriesCard'
-import { ArchivedList } from '../components/library/ArchivedList'
-import { GROUP_BY_LABELS, GROUP_BY_VALUES, groupSeries, STATUS_ORDER, useCollapsedGroups, type GroupBy } from '../components/library/libraryGroups'
-import { LibraryGroupHeader, WindowedItems } from '../components/library/LibraryGroupHeader'
-import { DEFAULT_LIBRARY_COLUMNS, LIBRARY_COLUMN_LABELS, LIBRARY_COLUMNS, readLibraryColumns, writeLibraryColumns, type LibraryColumn } from '../components/library/libraryColumns'
-import { showBulkRestoreQueued, showRestoreResult } from '../components/series/restoreToast'
-import { DensityMenuItems, POSTER_COLS_BY_DENSITY, readStored, ToolbarMenuButton, ViewModeToggle, writeStored } from '../components/ui/viewPrefs'
-import { READING_STATUSES, readingStatusVisual, seriesProgressVisual, seriesStatusVisual, type ReadingStatus } from '../components/ui/status'
-import { formatNumber } from '../format'
-import { useOfflineAvailableSeriesIds, useOfflineSeriesIds } from '../pwa/offlineChapters'
-import { useConnectivity } from '../lib/connectivity'
-import { Tooltip } from '../components/ui/Tooltip'
-import { FormModal } from '../components/FormModal'
+import type { LibraryFilterSpec, RestoreSeriesResponse, SavedFilterDto, SeriesDto } from '@/api/types'
+import { PosterSkeletons } from '@/components/PosterSkeletons'
+import { TableSkeleton } from '@/components/ui/TableSkeleton'
+import { TYPE_LABELS, TYPE_OPTIONS } from '@/components/CatalogueFilters'
+import { CoverCard, type OfflineAvailability } from '@/components/ui/CoverCard'
+import { ModalFooter, ModalHeading } from '@/components/ui/ModalShell'
+import { MODAL_SIZE } from '@/components/ui/modalSizes'
+import { SeriesRow } from '@/components/ui/SeriesRow'
+import { EmptyState } from '@/components/ui/EmptyState'
+import { DrillChoices } from '@/components/ui/DrillPanel'
+import { useActiveFilterChips, type FilterOption, type LibraryFilterOptions, type LibraryFilterValues } from '@/components/library/libraryFilterChips'
+import { PageHeader } from '@/components/ui/PageHeader'
+import { Panel } from '@/components/ui/Panel'
+import { FigureStrip } from '@/components/ui/FigureStrip'
+import { TagChip } from '@/components/ui/TagChip'
+import { CountIndicator } from '@/components/ui/CountIndicator'
+import { FilterMenuButton, SortControl } from '@/components/ListControls'
+import { SurfaceFrame } from '@/components/ui/SurfaceFrame'
+import { LuckyButton } from '@/components/LuckyButton'
+import { isUnfinished } from '@/lib/lucky'
+import { WINDOW_MIN_ITEMS } from '@/components/ui/useWindowedRows'
+import { ArchivedSeriesCard, type ArchivedCardAction } from '@/components/series/ArchivedSeriesCard'
+import { ArchivedList } from '@/components/library/ArchivedList'
+import { GROUP_BY_LABELS, GROUP_BY_VALUES, groupSeries, STATUS_ORDER, useCollapsedGroups, type GroupBy } from '@/components/library/libraryGroups'
+import { LibraryGroupHeader, WindowedItems } from '@/components/library/LibraryGroupHeader'
+import { DEFAULT_LIBRARY_COLUMNS, LIBRARY_COLUMN_LABELS, LIBRARY_COLUMNS, readLibraryColumns, writeLibraryColumns, type LibraryColumn } from '@/components/library/libraryColumns'
+import { showBulkRestoreQueued, showRestoreResult } from '@/components/series/restoreToast'
+import { DensityMenuItems, POSTER_COLS_BY_DENSITY, readStored, ToolbarMenuButton, ViewModeToggle, writeStored } from '@/components/ui/viewPrefs'
+import { READING_STATUSES, readingStatusVisual, seriesProgressVisual, seriesStatusVisual, type ReadingStatus } from '@/components/ui/status'
+import { formatNumber } from '@/format'
+import { useOfflineAvailableSeriesIds, useOfflineSeriesIds } from '@/pwa/offlineChapters'
+import { useConnectivity } from '@/lib/connectivity'
+import { Tooltip } from '@/components/ui/Tooltip'
+import { FormModal } from '@/components/FormModal'
 
-const LazyLibraryFilterPanel = retryableLazy(() => import('../components/library/LibraryFilterPanel').then((m) => ({ default: m.LibraryFilterPanel })))
-const LazyTagManagerModal = retryableLazy(() => import('../components/TagManagerModal').then((m) => ({ default: m.TagManagerModal })))
-const LazyRemoveSeriesDialog = retryableLazy(() => import('../components/series/RemoveSeriesDialog').then((m) => ({ default: m.RemoveSeriesDialog })))
-const LazyArchiveSeriesDialog = retryableLazy(() => import('../components/series/ArchiveSeriesDialog').then((m) => ({ default: m.ArchiveSeriesDialog })))
-const LazyRestoreSeriesDialog = retryableLazy(() => import('../components/series/RestoreSeriesDialog').then((m) => ({ default: m.RestoreSeriesDialog })))
-const LazyRemoveArchivedFilesDialog = retryableLazy(() => import('../components/series/RemoveArchivedFilesDialog').then((m) => ({ default: m.RemoveArchivedFilesDialog })))
-const loadLibraryTable = () => import('../components/library/LibraryTable')
+const LazyLibraryFilterPanel = retryableLazy(() => import('@/components/library/LibraryFilterPanel').then((m) => ({ default: m.LibraryFilterPanel })))
+const LazyTagManagerModal = retryableLazy(() => import('@/components/TagManagerModal').then((m) => ({ default: m.TagManagerModal })))
+const LazyRemoveSeriesDialog = retryableLazy(() => import('@/components/series/RemoveSeriesDialog').then((m) => ({ default: m.RemoveSeriesDialog })))
+const LazyArchiveSeriesDialog = retryableLazy(() => import('@/components/series/ArchiveSeriesDialog').then((m) => ({ default: m.ArchiveSeriesDialog })))
+const LazyRestoreSeriesDialog = retryableLazy(() => import('@/components/series/RestoreSeriesDialog').then((m) => ({ default: m.RestoreSeriesDialog })))
+const LazyRemoveArchivedFilesDialog = retryableLazy(() => import('@/components/series/RemoveArchivedFilesDialog').then((m) => ({ default: m.RemoveArchivedFilesDialog })))
+const loadLibraryTable = () => import('@/components/library/LibraryTable')
 const LazyLibraryTableFrame = retryableLazy(() => loadLibraryTable().then((m) => ({ default: m.LibraryTableFrame })))
 const LazyLibraryTableHeader = retryableLazy(() => loadLibraryTable().then((m) => ({ default: m.LibraryTableHeader })))
 const LazyLibraryTableBody = retryableLazy(() => loadLibraryTable().then((m) => ({ default: m.LibraryTableBody })))
@@ -188,6 +190,23 @@ function facetOptions(series: SeriesDto[] | undefined, pick: (s: SeriesDto) => s
   const counts = new Map<string, number>()
   for (const s of series ?? []) { for (const value of pick(s) ?? []) counts.set(value, (counts.get(value) ?? 0) + 1) }
   return [...counts.entries()] .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])) .map(([value, count]) => ({ value, name: label(value), label: `${label(value)} (${count})` }))
+}
+const FILTER_KEYS: { [K in keyof LibraryFilterValues]: string } = {
+  status: 'status', types: 'types', tags: 'tags', tagMatch: 'tag-match', excludeTags: 'exclude-tags', untaggedOnly: 'untagged',
+  genres: 'genres', excludeGenres: 'exclude-genres', genreMatch: 'genre-match', metaTags: 'meta-tags', metaTagMatch: 'meta-tag-match',
+  contentRatings: 'content-ratings', readingStatuses: 'reading-statuses', readRange: 'read-range', ratingState: 'rating-state',
+  ratingRange: 'rating-range', communityRange: 'community-rating-range', chapterMin: 'chapter-min', chapterMax: 'chapter-max',
+  chapterMode: 'chapter-mode', monitored: 'monitored', completeness: 'completeness', sources: 'sources', sourceMatch: 'source-match',
+  sourceState: 'source-state', fileSources: 'file-sources', fileSourceMatch: 'file-source-match', qualityProfile: 'quality-profile',
+  yearMin: 'year-min', yearMax: 'year-max', credits: 'credits', publishers: 'publishers', rootFolders: 'root-folders',
+  incognito: 'incognito', muted: 'muted', anime: 'anime', clash: 'numbering-clash', overrides: 'overrides', addedWithin: 'added-within',
+}
+const FILTER_DEFAULTS: LibraryFilterValues = {
+  status: 'all', types: [], tags: [], tagMatch: 'any', excludeTags: [], untaggedOnly: false, genres: [], excludeGenres: [], genreMatch: 'any',
+  metaTags: [], metaTagMatch: 'any', contentRatings: [], readingStatuses: [], readRange: [0, 100], ratingState: 'all', ratingRange: [1, 10],
+  communityRange: [0, 10], chapterMin: null, chapterMax: null, chapterMode: 'downloaded', monitored: 'all', completeness: 'all', sources: [],
+  sourceMatch: 'any', sourceState: 'all', fileSources: [], fileSourceMatch: 'any', qualityProfile: 'all', yearMin: null, yearMax: null,
+  credits: [], publishers: [], rootFolders: [], incognito: 'all', muted: 'all', anime: 'all', clash: 'all', overrides: [], addedWithin: null,
 }
 const DEFAULT_SPEC: LibraryFilterSpec = {
   query: '', status: 'all', types: [], tagIds: [], tagMatch: 'any', monitored: 'all', completeness: 'all', sort: 'added', sortDir: '', excludeTagIds: [], excludeGenres: [],
@@ -327,45 +346,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
   const sort = scopeSorts.includes(storedSort) ? storedSort : defaultSort
   const [sortDirOverride, setSortDirOverride] = usePageState<SortDir | ''>(`${MEM}:sort-dir`, '')
   const sortDir: SortDir = sortDirOverride || SORT_DEFAULT_DIR[sort] || 'desc'
-  const [statusFilter, setStatusFilter] = usePageState(`${MEM}:status`, 'all')
-  const [typeFilter, setTypeFilter] = usePageState<string[]>(`${MEM}:types`, [])
-  const [tagFilter, setTagFilter] = usePageState<string[]>(`${MEM}:tags`, [])
-  const [tagMatch, setTagMatch] = usePageState(`${MEM}:tag-match`, 'any')
-  const [excludeTagFilter, setExcludeTagFilter] = usePageState<string[]>(`${MEM}:exclude-tags`, [])
-  const [untaggedOnly, setUntaggedOnly] = usePageState(`${MEM}:untagged`, false)
-  const [genreFilter, setGenreFilter] = usePageState<string[]>(`${MEM}:genres`, [])
-  const [excludeGenreFilter, setExcludeGenreFilter] = usePageState<string[]>(`${MEM}:exclude-genres`, [])
-  const [genreMatch, setGenreMatch] = usePageState(`${MEM}:genre-match`, 'any')
-  const [metaTagFilter, setMetaTagFilter] = usePageState<string[]>(`${MEM}:meta-tags`, [])
-  const [metaTagMatch, setMetaTagMatch] = usePageState(`${MEM}:meta-tag-match`, 'any')
-  const [contentRatingFilter, setContentRatingFilter] = usePageState<string[]>(`${MEM}:content-ratings`, [])
-  const [readingStatusFilter, setReadingStatusFilter] = usePageState<string[]>(`${MEM}:reading-statuses`, [])
-  const [readRange, setReadRange] = usePageState<[number, number]>(`${MEM}:read-range`, [0, 100])
-  const [ratingState, setRatingState] = usePageState(`${MEM}:rating-state`, 'all')
-  const [ratingRange, setRatingRange] = usePageState<[number, number]>(`${MEM}:rating-range`, [1, 10])
-  const [communityRange, setCommunityRange] = usePageState<[number, number]>(`${MEM}:community-rating-range`, [0, 10])
-  const [chapterMin, setChapterMin] = usePageState<number | null>(`${MEM}:chapter-min`, null)
-  const [chapterMax, setChapterMax] = usePageState<number | null>(`${MEM}:chapter-max`, null)
-  const [chapterMode, setChapterMode] = usePageState(`${MEM}:chapter-mode`, 'downloaded')
-  const [monitoredFilter, setMonitoredFilter] = usePageState(`${MEM}:monitored`, 'all')
-  const [completeness, setCompleteness] = usePageState(`${MEM}:completeness`, 'all')
-  const [sourceFilter, setSourceFilter] = usePageState<string[]>(`${MEM}:sources`, [])
-  const [sourceMatch, setSourceMatch] = usePageState(`${MEM}:source-match`, 'any')
-  const [sourceState, setSourceState] = usePageState(`${MEM}:source-state`, 'all')
-  const [fileSourceFilter, setFileSourceFilter] = usePageState<string[]>(`${MEM}:file-sources`, [])
-  const [fileSourceMatch, setFileSourceMatch] = usePageState(`${MEM}:file-source-match`, 'any')
-  const [qualityProfileFilter, setQualityProfileFilter] = usePageState(`${MEM}:quality-profile`, 'all')
-  const [yearMin, setYearMin] = usePageState<number | null>(`${MEM}:year-min`, null)
-  const [yearMax, setYearMax] = usePageState<number | null>(`${MEM}:year-max`, null)
-  const [creditFilter, setCreditFilter] = usePageState<string[]>(`${MEM}:credits`, [])
-  const [publisherFilter, setPublisherFilter] = usePageState<string[]>(`${MEM}:publishers`, [])
-  const [rootFolderFilter, setRootFolderFilter] = usePageState<string[]>(`${MEM}:root-folders`, [])
-  const [incognitoFilter, setIncognitoFilter] = usePageState(`${MEM}:incognito`, 'all')
-  const [mutedFilter, setMutedFilter] = usePageState(`${MEM}:muted`, 'all')
-  const [animeFilter, setAnimeFilter] = usePageState(`${MEM}:anime`, 'all')
-  const [clashFilter, setClashFilter] = usePageState(`${MEM}:numbering-clash`, 'all')
-  const [overrideFilter, setOverrideFilter] = usePageState<string[]>(`${MEM}:overrides`, [])
-  const [addedWithin, setAddedWithin] = usePageState<number | null>(`${MEM}:added-within`, null)
+  const [f, filterSetters, patchFilters] = usePageStateMap<LibraryFilterValues>(MEM, FILTER_KEYS, FILTER_DEFAULTS)
   const [storedGroupBy, setGroupBy] = usePageState<string>(`${MEM}:group-by`, 'none')
   const groupBy: GroupBy = (GROUP_BY_VALUES as readonly string[]).includes(storedGroupBy) ? (storedGroupBy as GroupBy) : 'none'
   const collapsedGroups = useCollapsedGroups(groupBy)
@@ -413,54 +394,54 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
   const hasQuery = debouncedQuery.trim().length > 0
   const titlesOf = useMemo(() => hasQuery ? titleIndex(series ?? [], (s) => [s.title, s.displayTitle, s.originalTitle, ...(s.altTitleNames ?? [])]) : null, [series, hasQuery])
   const visible = useMemo(() => {
-    const wantedTags = !untaggedOnly && tagFilter.length > 0 ? tagFilter.map(Number) : null
-    const excludedTags = !untaggedOnly && excludeTagFilter.length > 0 ? excludeTagFilter.map(Number) : null
-    const addedCutoff = addedWithin != null ? Date.now() - addedWithin * DAY_MS : null
-    const checkCommunity = communityRange[0] > 0 || communityRange[1] < 10
-    const checkRead = readRange[0] > 0 || readRange[1] < 100
+    const wantedTags = !f.untaggedOnly && f.tags.length > 0 ? f.tags.map(Number) : null
+    const excludedTags = !f.untaggedOnly && f.excludeTags.length > 0 ? f.excludeTags.map(Number) : null
+    const addedCutoff = f.addedWithin != null ? Date.now() - f.addedWithin * DAY_MS : null
+    const checkCommunity = f.communityRange[0] > 0 || f.communityRange[1] < 10
+    const checkRead = f.readRange[0] > 0 || f.readRange[1] < 100
     let list = (series ?? []).filter((s) => {
       if (onDevice && !offlineSeries.has(s.id)) return false
-      if (statusFilter !== 'all' && s.status !== statusFilter) return false
-      if (typeFilter.length > 0 && (s.type == null || !typeFilter.includes(s.type))) return false
-      if (readingStatusFilter.length > 0 && !readingStatusFilter.includes(s.readingStatus)) return false
-      if (untaggedOnly && (s.tagIds ?? []).length > 0) return false
-      if (wantedTags && !matches(wantedTags, s.tagIds, tagMatch)) return false
+      if (f.status !== 'all' && s.status !== f.status) return false
+      if (f.types.length > 0 && (s.type == null || !f.types.includes(s.type))) return false
+      if (f.readingStatuses.length > 0 && !f.readingStatuses.includes(s.readingStatus)) return false
+      if (f.untaggedOnly && (s.tagIds ?? []).length > 0) return false
+      if (wantedTags && !matches(wantedTags, s.tagIds, f.tagMatch)) return false
       if (excludedTags && excludedTags.some((id) => (s.tagIds ?? []).includes(id))) return false
-      if (genreFilter.length > 0 && !matches(genreFilter, s.genres, genreMatch)) return false
-      if (excludeGenreFilter.length > 0 && excludeGenreFilter.some((g) => (s.genres ?? []).includes(g))) return false
-      if (metaTagFilter.length > 0 && !matches(metaTagFilter, s.metadataTags, metaTagMatch)) return false
-      if (contentRatingFilter.length > 0 && (s.contentRating == null || !contentRatingFilter.includes(s.contentRating))) return false
-      if (ratingState === 'unrated' && shownRating(s) != null) return false
-      if (ratingState === 'rated') {
+      if (f.genres.length > 0 && !matches(f.genres, s.genres, f.genreMatch)) return false
+      if (f.excludeGenres.length > 0 && f.excludeGenres.some((g) => (s.genres ?? []).includes(g))) return false
+      if (f.metaTags.length > 0 && !matches(f.metaTags, s.metadataTags, f.metaTagMatch)) return false
+      if (f.contentRatings.length > 0 && (s.contentRating == null || !f.contentRatings.includes(s.contentRating))) return false
+      if (f.ratingState === 'unrated' && shownRating(s) != null) return false
+      if (f.ratingState === 'rated') {
         const r = shownRating(s)
-        if (r == null || r < ratingRange[0] || r > ratingRange[1]) return false
+        if (r == null || r < f.ratingRange[0] || r > f.ratingRange[1]) return false
       }
-      if (checkCommunity && (s.communityRating == null || s.communityRating < communityRange[0] || s.communityRating > communityRange[1])) return false
-      if (monitoredFilter !== 'all' && s.monitored !== (monitoredFilter === 'monitored')) return false
-      if (qualityProfileFilter !== 'all' && (qualityProfileFilter === DEFAULT_PROFILE_FILTER ? s.upgradeProfileId != null : String(s.upgradeProfileId) !== qualityProfileFilter)) return false
-      if (completeness !== 'all' && (completeness === 'behind' ? missingCount(s) <= 0 : missingCount(s) > 0)) return false
-      if ((yearMin != null || yearMax != null) && (s.year == null || (yearMin != null && s.year < yearMin) || (yearMax != null && s.year > yearMax))) return false
-      if (creditFilter.length > 0 && !creditsOf(s).some((name) => creditFilter.includes(name))) return false
-      if (publisherFilter.length > 0 && (s.publisher == null || !publisherFilter.includes(s.publisher))) return false
-      if (rootFolderFilter.length > 0 && !rootFolderFilter.includes(String(s.rootFolderId))) return false
-      if (incognitoFilter !== 'all' && (s.incognito !== 'Off') !== (incognitoFilter === 'on')) return false
-      if (mutedFilter !== 'all' && (s.notificationMode === 'Muted') !== (mutedFilter === 'muted')) return false
-      if (animeFilter !== 'all' && s.hasAnime !== (animeFilter === 'has')) return false
-      if (clashFilter !== 'all' && (s.numberingClash != null) !== (clashFilter === 'clash')) return false
-      if (overrideFilter.length > 0 && !(
-        (overrideFilter.includes('readCleanup') && s.readFileCleanup !== 'Default') || (overrideFilter.includes('pageConversion') && s.pageConversion !== 'Default')
+      if (checkCommunity && (s.communityRating == null || s.communityRating < f.communityRange[0] || s.communityRating > f.communityRange[1])) return false
+      if (f.monitored !== 'all' && s.monitored !== (f.monitored === 'monitored')) return false
+      if (f.qualityProfile !== 'all' && (f.qualityProfile === DEFAULT_PROFILE_FILTER ? s.upgradeProfileId != null : String(s.upgradeProfileId) !== f.qualityProfile)) return false
+      if (f.completeness !== 'all' && (f.completeness === 'behind' ? missingCount(s) <= 0 : missingCount(s) > 0)) return false
+      if ((f.yearMin != null || f.yearMax != null) && (s.year == null || (f.yearMin != null && s.year < f.yearMin) || (f.yearMax != null && s.year > f.yearMax))) return false
+      if (f.credits.length > 0 && !creditsOf(s).some((name) => f.credits.includes(name))) return false
+      if (f.publishers.length > 0 && (s.publisher == null || !f.publishers.includes(s.publisher))) return false
+      if (f.rootFolders.length > 0 && !f.rootFolders.includes(String(s.rootFolderId))) return false
+      if (f.incognito !== 'all' && (s.incognito !== 'Off') !== (f.incognito === 'on')) return false
+      if (f.muted !== 'all' && (s.notificationMode === 'Muted') !== (f.muted === 'muted')) return false
+      if (f.anime !== 'all' && s.hasAnime !== (f.anime === 'has')) return false
+      if (f.clash !== 'all' && (s.numberingClash != null) !== (f.clash === 'clash')) return false
+      if (f.overrides.length > 0 && !(
+        (f.overrides.includes('readCleanup') && s.readFileCleanup !== 'Default') || (f.overrides.includes('pageConversion') && s.pageConversion !== 'Default')
       )) return false
       if (addedCutoff != null && (toTime(s.added) ?? 0) < addedCutoff) return false
-      if (sourceState !== 'all' && !matchesSourceState(s, sourceState)) return false
-      if (sourceFilter.length > 0 && !matches(sourceFilter, s.sources, sourceMatch)) return false
-      if (fileSourceFilter.length > 0 && !matches(fileSourceFilter, s.fileSources, fileSourceMatch)) return false
-      if (chapterMin != null || chapterMax != null) {
-        const n = chapterCount(s, chapterMode)
-        if ((chapterMin != null && n < chapterMin) || (chapterMax != null && n > chapterMax)) return false
+      if (f.sourceState !== 'all' && !matchesSourceState(s, f.sourceState)) return false
+      if (f.sources.length > 0 && !matches(f.sources, s.sources, f.sourceMatch)) return false
+      if (f.fileSources.length > 0 && !matches(f.fileSources, s.fileSources, f.fileSourceMatch)) return false
+      if (f.chapterMin != null || f.chapterMax != null) {
+        const n = chapterCount(s, f.chapterMode)
+        if ((f.chapterMin != null && n < f.chapterMin) || (f.chapterMax != null && n > f.chapterMax)) return false
       }
       if (checkRead) {
         const pct = readPercent(s, readTracking)
-        if (pct < readRange[0] || pct > readRange[1]) return false
+        if (pct < f.readRange[0] || pct > f.readRange[1]) return false
       }
       return true
     })
@@ -468,14 +449,9 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
     if (titlesOf) list = fuzzyFilter(list, debouncedQuery, titlesOf)
     if (isOffline) list = [...list.filter((s) => availableOffline.has(s.id)), ...list.filter((s) => !availableOffline.has(s.id))]
     return list
-  }, [
-    series, titlesOf, debouncedQuery, statusFilter, typeFilter, tagFilter, tagMatch, genreFilter, genreMatch, excludeTagFilter, excludeGenreFilter, untaggedOnly, metaTagFilter,
-    metaTagMatch, monitoredFilter, completeness, readRange, readTracking, sort, sortDir, contentRatingFilter, readingStatusFilter, sourceFilter, sourceMatch, sourceState,
-    fileSourceFilter, fileSourceMatch, chapterMin, chapterMax, chapterMode, qualityProfileFilter, ratingState, ratingRange, communityRange, yearMin, yearMax, creditFilter,
-    publisherFilter, rootFolderFilter, incognitoFilter, mutedFilter, animeFilter, clashFilter, overrideFilter, addedWithin, onDevice, offlineSeries, isOffline, availableOffline,
-  ])
+  }, [series, titlesOf, debouncedQuery, f, readTracking, sort, sortDir, onDevice, offlineSeries, isOffline, availableOffline])
   const groups = useMemo(() => groupSeries(visible, groupBy, { tags: tags ?? [], rootFolders: rootFolders ?? [] }), [visible, groupBy, tags, rootFolders])
-  const hasCommunityRatings = useMemo(() => (series ?? []).some((s) => s.communityRating != null) || communityRange[0] > 0 || communityRange[1] < 10, [series, communityRange])
+  const hasCommunityRatings = useMemo(() => (series ?? []).some((s) => s.communityRating != null) || f.communityRange[0] > 0 || f.communityRange[1] < 10, [series, f.communityRange])
   const statusOptions = useMemo(() => ['all', ...[...new Set((series ?? []).map((s) => s.status))].sort()], [series])
   const typeOptions = useMemo(() => {
     const present = new Set((series ?? []).map((s) => s.type))
@@ -486,17 +462,17 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
     if (tags == null) return
     const known = new Set(tagOptions.map((o) => o.value))
     const dropStale = (cur: string[]) => { const next = cur.filter((id) => known.has(id)); return next.length === cur.length ? cur : next }
-    setTagFilter(dropStale)
-    setExcludeTagFilter(dropStale)
-  }, [tags, tagOptions, setTagFilter, setExcludeTagFilter])
-  const creditOptions = useMemo(() => (filtersOpen || creditFilter.length > 0 ? facetOptions(series, creditsOf) : EMPTY_FACET_OPTIONS), [series, filtersOpen, creditFilter.length])
-  const publisherOptions = useMemo(() => (filtersOpen || publisherFilter.length > 0 ? facetOptions(series, (s) => (s.publisher ? [s.publisher] : undefined)) : EMPTY_FACET_OPTIONS), [series, filtersOpen, publisherFilter.length])
-  const rootFolderOptions = useMemo(() => (rootFolders ?? []).map((f) => ({ value: String(f.id), label: f.path })), [rootFolders])
-  const showRootFolderFilter = rootFolderOptions.length > 1 || rootFolderFilter.length > 0
-  const genreOptions = useMemo(() => (filtersOpen || genreFilter.length > 0 || excludeGenreFilter.length > 0 ? facetOptions(series, (s) => s.genres) : EMPTY_FACET_OPTIONS), [series, filtersOpen, genreFilter.length, excludeGenreFilter.length])
-  const metaTagOptions = useMemo(() => (filtersOpen || metaTagFilter.length > 0 ? facetOptions(series, (s) => s.metadataTags) : EMPTY_FACET_OPTIONS), [series, filtersOpen, metaTagFilter.length])
-  const sourceOptions = useMemo(() => (filtersOpen || sourceFilter.length > 0 ? facetOptions(series, (s) => s.sources, sourceLabel) : EMPTY_FACET_OPTIONS), [series, sourceLabel, filtersOpen, sourceFilter.length])
-  const fileSourceOptions = useMemo(() => (filtersOpen || fileSourceFilter.length > 0 ? facetOptions(series, (s) => s.fileSources, sourceLabel) : EMPTY_FACET_OPTIONS), [series, sourceLabel, filtersOpen, fileSourceFilter.length])
+    filterSetters.tags(dropStale)
+    filterSetters.excludeTags(dropStale)
+  }, [tags, tagOptions, filterSetters])
+  const creditOptions = useMemo(() => (filtersOpen || f.credits.length > 0 ? facetOptions(series, creditsOf) : EMPTY_FACET_OPTIONS), [series, filtersOpen, f.credits.length])
+  const publisherOptions = useMemo(() => (filtersOpen || f.publishers.length > 0 ? facetOptions(series, (s) => (s.publisher ? [s.publisher] : undefined)) : EMPTY_FACET_OPTIONS), [series, filtersOpen, f.publishers.length])
+  const rootFolderOptions = useMemo(() => (rootFolders ?? []).map((rf) => ({ value: String(rf.id), label: rf.path })), [rootFolders])
+  const showRootFolderFilter = rootFolderOptions.length > 1 || f.rootFolders.length > 0
+  const genreOptions = useMemo(() => (filtersOpen || f.genres.length > 0 || f.excludeGenres.length > 0 ? facetOptions(series, (s) => s.genres) : EMPTY_FACET_OPTIONS), [series, filtersOpen, f.genres.length, f.excludeGenres.length])
+  const metaTagOptions = useMemo(() => (filtersOpen || f.metaTags.length > 0 ? facetOptions(series, (s) => s.metadataTags) : EMPTY_FACET_OPTIONS), [series, filtersOpen, f.metaTags.length])
+  const sourceOptions = useMemo(() => (filtersOpen || f.sources.length > 0 ? facetOptions(series, (s) => s.sources, sourceLabel) : EMPTY_FACET_OPTIONS), [series, sourceLabel, filtersOpen, f.sources.length])
+  const fileSourceOptions = useMemo(() => (filtersOpen || f.fileSources.length > 0 ? facetOptions(series, (s) => s.fileSources, sourceLabel) : EMPTY_FACET_OPTIONS), [series, sourceLabel, filtersOpen, f.fileSources.length])
   const contentRatingOptions = useMemo(
     () => allowedContentRatings(me?.maxContentRating).map((v) => ({ value: v, label: renderLabel(CONTENT_RATING_LABELS[v]) })),
     [me?.maxContentRating, renderLabel, i18n.locale],
@@ -512,23 +488,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
       ratingStateOptions: mapOpts(RATING_STATE_VALUES, RATING_STATE_LABELS), matchModeOptions: mapOpts(MATCH_MODE_VALUES, MATCH_MODE_LABELS),
     }
   }, [rootFolders, groupBy, scopeSorts, _, i18n.locale])
-  const filterValues: LibraryFilterValues = {
-    status: statusFilter, types: typeFilter, contentRatings: contentRatingFilter, readingStatuses: readingStatusFilter, chapterMode, chapterMin, chapterMax, yearMin, yearMax,
-    addedWithin, credits: creditFilter, publishers: publisherFilter, anime: animeFilter, clash: clashFilter, tags: tagFilter, tagMatch, excludeTags: excludeTagFilter, untaggedOnly,
-    genres: genreFilter, genreMatch, excludeGenres: excludeGenreFilter, metaTags: metaTagFilter, metaTagMatch, ratingState, ratingRange, communityRange, readRange,
-    monitored: monitoredFilter, qualityProfile: qualityProfileFilter, completeness, sourceState, sources: sourceFilter, sourceMatch, fileSources: fileSourceFilter, fileSourceMatch,
-    rootFolders: rootFolderFilter, incognito: incognitoFilter, muted: mutedFilter, overrides: overrideFilter,
-  }
-  const filterSetters: LibraryFilterSetters = {
-    status: setStatusFilter, types: setTypeFilter, contentRatings: setContentRatingFilter, readingStatuses: setReadingStatusFilter, chapterMode: setChapterMode,
-    chapterMin: setChapterMin, chapterMax: setChapterMax, yearMin: setYearMin, yearMax: setYearMax, addedWithin: setAddedWithin, credits: setCreditFilter,
-    publishers: setPublisherFilter, anime: setAnimeFilter, clash: setClashFilter, tags: setTagFilter, tagMatch: setTagMatch, excludeTags: setExcludeTagFilter,
-    untaggedOnly: setUntaggedOnly, genres: setGenreFilter, genreMatch: setGenreMatch, excludeGenres: setExcludeGenreFilter, metaTags: setMetaTagFilter,
-    metaTagMatch: setMetaTagMatch, ratingState: setRatingState, ratingRange: setRatingRange, communityRange: setCommunityRange, readRange: setReadRange,
-    monitored: setMonitoredFilter, qualityProfile: setQualityProfileFilter, completeness: setCompleteness, sourceState: setSourceState,
-    sources: setSourceFilter, sourceMatch: setSourceMatch, fileSources: setFileSourceFilter, fileSourceMatch: setFileSourceMatch,
-    rootFolders: setRootFolderFilter, incognito: setIncognitoFilter, muted: setMutedFilter, overrides: setOverrideFilter,
-  }
+  const filterValues = f
   const filterOptions: LibraryFilterOptions = {
     statuses: statusOptions.filter((s) => s !== 'all').map((s) => ({ value: s, label: renderLabel(seriesStatusVisual(s).label) })),
     types: typeOptions, contentRatings: contentRatingOptions, readingStatuses: readingStatusOptions,
@@ -542,45 +502,40 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
     sourceStates: sourceStateOptions, chapterModes: chapterModeOptions, ratingStates: ratingStateOptions, matchModes: matchModeOptions,
   }
   const currentSpec = (): LibraryFilterSpec => ({
-    query, status: statusFilter, types: typeFilter, tagIds: untaggedOnly ? [] : tagFilter.map(Number), tagMatch, monitored: monitoredFilter, completeness, sort,
-    sortDir: sortDirOverride, genres: genreFilter, excludeTagIds: untaggedOnly ? [] : excludeTagFilter.map(Number), excludeGenres: excludeGenreFilter, untaggedOnly, genreMatch,
-    metadataTags: metaTagFilter, metadataTagMatch: metaTagMatch, readMin: readRange[0], readMax: readRange[1], chapterMin, chapterMax, chapterMode,
-    contentRatings: contentRatingFilter, readingStatuses: readingStatusFilter, sources: sourceFilter, sourceMatch, sourceState, fileSources: fileSourceFilter, fileSourceMatch,
-    qualityProfile: qualityProfileFilter, ratingState, ratingMin: ratingRange[0], ratingMax: ratingRange[1], communityRatingMin: communityRange[0],
-    communityRatingMax: communityRange[1], yearMin, yearMax, credits: creditFilter, publishers: publisherFilter, rootFolderIds: rootFolderFilter.map(Number),
-    incognito: incognitoFilter, muted: mutedFilter, anime: animeFilter, numberingClash: clashFilter, overrides: overrideFilter, addedWithinDays: addedWithin, groupBy,
+    query, status: f.status, types: f.types, tagIds: f.untaggedOnly ? [] : f.tags.map(Number), tagMatch: f.tagMatch, monitored: f.monitored, completeness: f.completeness, sort,
+    sortDir: sortDirOverride, genres: f.genres, excludeTagIds: f.untaggedOnly ? [] : f.excludeTags.map(Number), excludeGenres: f.excludeGenres, untaggedOnly: f.untaggedOnly, genreMatch: f.genreMatch,
+    metadataTags: f.metaTags, metadataTagMatch: f.metaTagMatch, readMin: f.readRange[0], readMax: f.readRange[1], chapterMin: f.chapterMin, chapterMax: f.chapterMax, chapterMode: f.chapterMode,
+    contentRatings: f.contentRatings, readingStatuses: f.readingStatuses, sources: f.sources, sourceMatch: f.sourceMatch, sourceState: f.sourceState, fileSources: f.fileSources, fileSourceMatch: f.fileSourceMatch,
+    qualityProfile: f.qualityProfile, ratingState: f.ratingState, ratingMin: f.ratingRange[0], ratingMax: f.ratingRange[1], communityRatingMin: f.communityRange[0],
+    communityRatingMax: f.communityRange[1], yearMin: f.yearMin, yearMax: f.yearMax, credits: f.credits, publishers: f.publishers, rootFolderIds: f.rootFolders.map(Number),
+    incognito: f.incognito, muted: f.muted, anime: f.anime, numberingClash: f.clash, overrides: f.overrides, addedWithinDays: f.addedWithin, groupBy,
   })
   const applySpec = (spec: LibraryFilterSpec, id: number | null) => {
-    const merged = { ...DEFAULT_SPEC, ...spec }
+    const m = { ...DEFAULT_SPEC, ...spec }
     const allowed: string[] = allowedContentRatings(me?.maxContentRating)
-    setQuery(merged.query ?? ''); setStatusFilter(merged.status); setTypeFilter(merged.types ?? [])
-    setTagFilter((merged.tagIds ?? []).map(String)); setTagMatch(merged.tagMatch); setGenreFilter(merged.genres ?? [])
-    setExcludeTagFilter((merged.excludeTagIds ?? []).map(String)); setExcludeGenreFilter(merged.excludeGenres ?? [])
-    setUntaggedOnly(merged.untaggedOnly ?? false); setGenreMatch(merged.genreMatch)
-    setMetaTagFilter(merged.metadataTags ?? []); setMetaTagMatch(merged.metadataTagMatch)
-    setReadRange([merged.readMin, merged.readMax]); setChapterMin(merged.chapterMin ?? null)
-    setChapterMax(merged.chapterMax ?? null); setChapterMode(merged.chapterMode)
-    setContentRatingFilter((merged.contentRatings ?? []).filter((r) => allowed.includes(r)))
-    setReadingStatusFilter(merged.readingStatuses ?? []); setMonitoredFilter(merged.monitored)
-    setCompleteness(merged.completeness); setSourceFilter(merged.sources ?? []); setSourceMatch(merged.sourceMatch)
-    setSourceState(merged.sourceState); setFileSourceFilter(merged.fileSources ?? []); setFileSourceMatch(merged.fileSourceMatch)
-    setQualityProfileFilter(merged.qualityProfile ?? 'all'); setRatingState(merged.ratingState ?? 'all')
-    setRatingRange([merged.ratingMin ?? 1, merged.ratingMax ?? 10])
-    setCommunityRange([merged.communityRatingMin ?? 0, merged.communityRatingMax ?? 10])
-    setYearMin(merged.yearMin ?? null); setYearMax(merged.yearMax ?? null); setCreditFilter(merged.credits ?? [])
-    setPublisherFilter(merged.publishers ?? []); setRootFolderFilter((merged.rootFolderIds ?? []).map(String))
-    setIncognitoFilter(merged.incognito ?? 'all'); setMutedFilter(merged.muted ?? 'all'); setAnimeFilter(merged.anime ?? 'all')
-    setClashFilter(merged.numberingClash ?? 'all'); setOverrideFilter(merged.overrides ?? [])
-    setAddedWithin(merged.addedWithinDays ?? null); setGroupBy(merged.groupBy ?? 'none'); setSort(merged.sort)
-    setSortDirOverride(merged.sortDir === 'asc' || merged.sortDir === 'desc' ? merged.sortDir : '')
+    setQuery(m.query ?? '')
+    patchFilters({
+      status: m.status, types: m.types ?? [], tags: (m.tagIds ?? []).map(String), tagMatch: m.tagMatch, genres: m.genres ?? [],
+      excludeTags: (m.excludeTagIds ?? []).map(String), excludeGenres: m.excludeGenres ?? [], untaggedOnly: m.untaggedOnly ?? false, genreMatch: m.genreMatch,
+      metaTags: m.metadataTags ?? [], metaTagMatch: m.metadataTagMatch, readRange: [m.readMin, m.readMax], chapterMin: m.chapterMin ?? null,
+      chapterMax: m.chapterMax ?? null, chapterMode: m.chapterMode, contentRatings: (m.contentRatings ?? []).filter((r) => allowed.includes(r)),
+      readingStatuses: m.readingStatuses ?? [], monitored: m.monitored, completeness: m.completeness, sources: m.sources ?? [], sourceMatch: m.sourceMatch,
+      sourceState: m.sourceState, fileSources: m.fileSources ?? [], fileSourceMatch: m.fileSourceMatch, qualityProfile: m.qualityProfile ?? 'all',
+      ratingState: m.ratingState ?? 'all', ratingRange: [m.ratingMin ?? 1, m.ratingMax ?? 10], communityRange: [m.communityRatingMin ?? 0, m.communityRatingMax ?? 10],
+      yearMin: m.yearMin ?? null, yearMax: m.yearMax ?? null, credits: m.credits ?? [], publishers: m.publishers ?? [], rootFolders: (m.rootFolderIds ?? []).map(String),
+      incognito: m.incognito ?? 'all', muted: m.muted ?? 'all', anime: m.anime ?? 'all', clash: m.numberingClash ?? 'all', overrides: m.overrides ?? [],
+      addedWithin: m.addedWithinDays ?? null,
+    })
+    setGroupBy(m.groupBy ?? 'none'); setSort(m.sort)
+    setSortDirOverride(m.sortDir === 'asc' || m.sortDir === 'desc' ? m.sortDir : '')
     setActiveFilterId(id)
   }
   const countTrue = (...flags: boolean[]) => flags.filter(Boolean).length
   const groupCounts: Record<FilterGroup, number> = {
-    series: countTrue(statusFilter !== 'all', typeFilter.length > 0, contentRatingFilter.length > 0, readingStatusFilter.length > 0, chapterMin != null || chapterMax != null, yearMin != null || yearMax != null, creditFilter.length > 0, publisherFilter.length > 0, animeFilter !== 'all', clashFilter !== 'all', addedWithin != null),
-    tags: countTrue(!untaggedOnly && tagFilter.length > 0, !untaggedOnly && excludeTagFilter.length > 0, untaggedOnly, genreFilter.length > 0, excludeGenreFilter.length > 0, metaTagFilter.length > 0),
-    ratings: countTrue(ratingState !== 'all', communityRange[0] > 0 || communityRange[1] < 10, readRange[0] > 0 || readRange[1] < 100),
-    monitoring: countTrue(monitoredFilter !== 'all', completeness !== 'all', qualityProfileFilter !== 'all', sourceState !== 'all', sourceFilter.length > 0, fileSourceFilter.length > 0, rootFolderFilter.length > 0, incognitoFilter !== 'all', mutedFilter !== 'all', overrideFilter.length > 0),
+    series: countTrue(f.status !== 'all', f.types.length > 0, f.contentRatings.length > 0, f.readingStatuses.length > 0, f.chapterMin != null || f.chapterMax != null, f.yearMin != null || f.yearMax != null, f.credits.length > 0, f.publishers.length > 0, f.anime !== 'all', f.clash !== 'all', f.addedWithin != null),
+    tags: countTrue(!f.untaggedOnly && f.tags.length > 0, !f.untaggedOnly && f.excludeTags.length > 0, f.untaggedOnly, f.genres.length > 0, f.excludeGenres.length > 0, f.metaTags.length > 0),
+    ratings: countTrue(f.ratingState !== 'all', f.communityRange[0] > 0 || f.communityRange[1] < 10, f.readRange[0] > 0 || f.readRange[1] < 100),
+    monitoring: countTrue(f.monitored !== 'all', f.completeness !== 'all', f.qualityProfile !== 'all', f.sourceState !== 'all', f.sources.length > 0, f.fileSources.length > 0, f.rootFolders.length > 0, f.incognito !== 'all', f.muted !== 'all', f.overrides.length > 0),
   }
   const activeFilterCount = groupCounts.series + groupCounts.tags + groupCounts.ratings + groupCounts.monitoring
   const activeChips = useActiveFilterChips(filterValues, filterSetters, filterOptions)
@@ -857,27 +812,27 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
   type BulkAction = { key: string; label: ReactNode; icon: ReactNode; run: () => void }
   const rawBulkActions: (BulkAction | false | undefined)[] = archivedScope
     ? [
-        canArchive && { key: 'Restore', label: <Trans context="series">Restore</Trans>, icon: <IconArchiveOff size={16} />, run: restoreSelected },
-        canDelete && { key: 'Remove files', label: <Trans>Remove files</Trans>, icon: <IconFileOff size={16} />, run: () => setRemoveFilesAsk({ series: null, binRefused: false }) },
+        canArchive && { key: 'Restore', label: <Trans context="series">Restore</Trans>, icon: <IconArchiveOff />, run: restoreSelected },
+        canDelete && { key: 'Remove files', label: <Trans>Remove files</Trans>, icon: <IconFileOff />, run: () => setRemoveFilesAsk({ series: null, binRefused: false }) },
       ]
     : [
-        can('DownloadChapters') && { key: 'Search missing', label: <Trans>Search missing</Trans>, icon: <IconSearch size={16} />, run: () => runBulk('Search missing', { path: '/series/searchmissing/bulk' }) },
-        can('EditMetadata') && { key: 'Monitoring', label: <Trans>Monitoring</Trans>, icon: <IconEye size={16} />, run: () => setModal('monitor') },
-        can('ManageTags') && { key: 'Tags', label: <Trans>Tags</Trans>, icon: <IconTag size={16} />, run: () => { setTagsToAdd([]); setTagsToRemove([]); setModal('tag') } },
-        can('EditMetadata') && { key: 'Refresh', label: <Trans>Refresh</Trans>, icon: <IconRefresh size={16} />, run: () => runBulk('Refresh', { path: '/series/refresh/bulk' }) },
-        can('EditMetadata') && { key: 'Metadata', label: <Trans>Metadata</Trans>, icon: <IconPhoto size={16} />, run: () => runBulk('Metadata', { path: '/series/refreshmetadata/bulk' }) },
-        can('EditMetadata') && { key: 'Rescan', label: <Trans>Rescan files</Trans>, icon: <IconScan size={16} />, run: () => runBulk('Rescan', { path: '/series/rescan/bulk' }) },
-        can('ManageSources') && { key: 'Auto-match', label: <Trans>Auto-match</Trans>, icon: <IconWand size={16} />, run: () => setModal('autoMatch') },
-        can('EditMetadata') && { key: 'Quality profile', label: <Trans>Quality profile</Trans>, icon: <IconRanking size={16} />, run: () => { setBulkProfile(DEFAULT_PROFILE_FILTER); setModal('profile') } },
-        { key: 'Reading status', label: <Trans>Reading status</Trans>, icon: <IconBookmark size={16} />, run: () => setModal('readingStatus') },
-        { key: 'Notifications', label: <Trans>Notifications</Trans>, icon: <IconBell size={16} />, run: () => setModal('notify') },
-        { key: 'Read state', label: <Trans>Mark read or unread</Trans>, icon: <IconBook size={16} />, run: () => setModal('readState') },
-        can('EditMetadata') && { key: 'Incognito', label: <Trans>Incognito</Trans>, icon: <IconEyeOff size={16} />, run: () => openSetting('Incognito') },
-        can('EditMetadata') && { key: 'ComicInfo', label: 'ComicInfo', icon: <IconFileText size={16} />, run: () => { setReplaceComicInfoTitles(false); setModal('comicInfo') } },
-        can('EditMetadata') && { key: 'Move', label: <Trans>Move</Trans>, icon: <IconFolderSymlink size={16} />, run: () => { setMoveTarget(null); setMoveFiles(true); setModal('move') } },
-        can('EditMetadata') && { key: 'Rename', label: <Trans>Rename files</Trans>, icon: <IconPencil size={16} />, run: () => setModal('rename') },
-        canDelete && { key: 'Read file cleanup', label: <Trans>Clean up read files</Trans>, icon: <IconTrashX size={16} />, run: () => openSetting('Read file cleanup') },
-        can('Admin') && { key: 'Page conversion', label: <Trans>Page conversion</Trans>, icon: <IconPhotoCog size={16} />, run: () => openSetting('Page conversion') },
+        can('DownloadChapters') && { key: 'Search missing', label: <Trans>Search missing</Trans>, icon: <IconSearch />, run: () => runBulk('Search missing', { path: '/series/searchmissing/bulk' }) },
+        can('EditMetadata') && { key: 'Monitoring', label: <Trans>Monitoring</Trans>, icon: <IconEye />, run: () => setModal('monitor') },
+        can('ManageTags') && { key: 'Tags', label: <Trans>Tags</Trans>, icon: <IconTag />, run: () => { setTagsToAdd([]); setTagsToRemove([]); setModal('tag') } },
+        can('EditMetadata') && { key: 'Refresh', label: <Trans>Refresh</Trans>, icon: <IconRefresh />, run: () => runBulk('Refresh', { path: '/series/refresh/bulk' }) },
+        can('EditMetadata') && { key: 'Metadata', label: <Trans>Metadata</Trans>, icon: <IconPhoto />, run: () => runBulk('Metadata', { path: '/series/refreshmetadata/bulk' }) },
+        can('EditMetadata') && { key: 'Rescan', label: <Trans>Rescan files</Trans>, icon: <IconScan />, run: () => runBulk('Rescan', { path: '/series/rescan/bulk' }) },
+        can('ManageSources') && { key: 'Auto-match', label: <Trans>Auto-match</Trans>, icon: <IconWand />, run: () => setModal('autoMatch') },
+        can('EditMetadata') && { key: 'Quality profile', label: <Trans>Quality profile</Trans>, icon: <IconRanking />, run: () => { setBulkProfile(DEFAULT_PROFILE_FILTER); setModal('profile') } },
+        { key: 'Reading status', label: <Trans>Reading status</Trans>, icon: <IconBookmark />, run: () => setModal('readingStatus') },
+        { key: 'Notifications', label: <Trans>Notifications</Trans>, icon: <IconBell />, run: () => setModal('notify') },
+        { key: 'Read state', label: <Trans>Mark read or unread</Trans>, icon: <IconBook />, run: () => setModal('readState') },
+        can('EditMetadata') && { key: 'Incognito', label: <Trans>Incognito</Trans>, icon: <IconEyeOff />, run: () => openSetting('Incognito') },
+        can('EditMetadata') && { key: 'ComicInfo', label: 'ComicInfo', icon: <IconFileText />, run: () => { setReplaceComicInfoTitles(false); setModal('comicInfo') } },
+        can('EditMetadata') && { key: 'Move', label: <Trans>Move</Trans>, icon: <IconFolderSymlink />, run: () => { setMoveTarget(null); setMoveFiles(true); setModal('move') } },
+        can('EditMetadata') && { key: 'Rename', label: <Trans>Rename files</Trans>, icon: <IconPencil />, run: () => setModal('rename') },
+        canDelete && { key: 'Read file cleanup', label: <Trans>Clean up read files</Trans>, icon: <IconTrashX />, run: () => openSetting('Read file cleanup') },
+        can('Admin') && { key: 'Page conversion', label: <Trans>Page conversion</Trans>, icon: <IconPhotoCog />, run: () => openSetting('Page conversion') },
       ]
   const bulkActions = rawBulkActions.filter((a): a is BulkAction => Boolean(a))
   const removeKey = archivedScope ? 'Delete' : 'Remove'
@@ -1089,11 +1044,11 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
           showChrome && !selectMode ? (
             <>
               {showScopeSwitch && scopeSwitch(false)}
-              <Button ref={selectBtnRef} variant="default" className="library-select-button" aria-label={t`Select`} leftSection={<IconListCheck size={16} />} onClick={() => setSelectMode(true)}>
+              <Button ref={selectBtnRef} variant="default" className="library-select-button" aria-label={t`Select`} leftSection={<IconListCheck />} onClick={() => setSelectMode(true)}>
                 <Trans>Select</Trans>
               </Button>
               {!archivedScope && (
-                <Button component={Link} to="/add" className="library-add-button" aria-label={can('AddSeries') ? t`Add series` : t`Request series`} leftSection={<IconPlus size={16} />}>
+                <Button component={Link} to="/add" className="library-add-button" aria-label={can('AddSeries') ? t`Add series` : t`Request series`} leftSection={<IconPlus />}>
                   {can('AddSeries') ? <Trans>Add series</Trans> : <Trans>Request series</Trans>}
                 </Button>
               )}
@@ -1116,16 +1071,16 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
           {selectMode ? (
             <Group className="library-selection-bar" justify="space-between" wrap="wrap" gap="xs">
               <Group gap="xs" wrap="nowrap">
-                <ActionIcon hiddenFrom="sm" variant="default" disabled={busy !== null} onClick={() => exitSelectMode(true)} aria-label={t`Done`}><IconX size={16} /></ActionIcon>
-                <Text size="sm" c="var(--ink-3)" className="tnum" style={{ whiteSpace: 'nowrap' }}><Plural value={selectedCount} one="# selected" other="# selected" /></Text>
+                <ActionIcon hiddenFrom="sm" variant="default" disabled={busy !== null} onClick={() => exitSelectMode(true)} aria-label={t`Done`}><IconX /></ActionIcon>
+                <Muted className="tnum" style={{ whiteSpace: 'nowrap' }}><Plural value={selectedCount} one="# selected" other="# selected" /></Muted>
                 <Button size="xs" variant="subtle" onClick={() => { selectAnchor.current = null; setSelected(allSelected ? new Set() : new Set(selectable.map((s) => s.id))) }}>
                   {allSelected ? <Trans>Clear all</Trans> : filtersActive ? <Trans>Select filtered</Trans> : <Trans>Select all</Trans>}
                 </Button>
-                <Text size="xs" c="var(--ink-3)" className="tnum" style={{ whiteSpace: 'nowrap' }}>
+                <Hint className="tnum" style={{ whiteSpace: 'nowrap' }}>
                   {filtersActive
                     ? plural(totalCount, { one: `${visibleCount} of # series match`, other: `${visibleCount} of # series match` })
                     : <Plural value={totalSeries} one="# series" other="# series" />}
-                </Text>
+                </Hint>
               </Group>
               <Group className="library-selection-actions" gap={6} wrap="wrap">
                 {primaryActions.map((a) => (
@@ -1135,14 +1090,13 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
                 ))}
                 <Menu position="bottom-end" withinPortal>
                   <Menu.Target>
-                    <Button
-                      size="xs" variant="default" rightSection={<IconChevronDown size={16} />}
+                    <XsBtn rightSection={<IconChevronDown />}
                       disabled={selected.size === 0 || (busy !== null && !moreActions.some((a) => a.key === busy))}
                       loading={moreActions.some((a) => a.key === busy)} className={moreActions.length === 0 ? 'library-bulk-more-phone' : undefined}
                     >
                       <Text span inherit visibleFrom="sm"><Trans>More</Trans></Text>
                       <Text span inherit hiddenFrom="sm"><Trans>Actions</Trans></Text>
-                    </Button>
+                    </XsBtn>
                   </Menu.Target>
                   <Menu.Dropdown>
                     {primaryActions.map((a) => <Menu.Item key={a.key} hiddenFrom="sm" leftSection={a.icon} onClick={a.run}>{a.label}</Menu.Item>)}
@@ -1151,76 +1105,76 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
                     {bulkArchiveOffered && (
                       <>
                         <Menu.Divider hiddenFrom="sm" />
-                        <Menu.Item hiddenFrom="sm" leftSection={<IconArchive size={16} />} onClick={openArchive}><Trans context="series">Archive</Trans></Menu.Item>
+                        <Menu.Item hiddenFrom="sm" leftSection={<IconArchive />} onClick={openArchive}><Trans context="series">Archive</Trans></Menu.Item>
                       </>
                     )}
                   </Menu.Dropdown>
                 </Menu>
                 {(canDelete || bulkArchiveOffered) && <Divider orientation="vertical" className="library-bulk-divider" />}
                 {bulkArchiveOffered && (
-                  <Button visibleFrom="sm" size="xs" variant="light" leftSection={<IconArchive size={16} />} disabled={bulkDisabled('Archive')} loading={bulkArchive.isPending} onClick={openArchive}>
+                  <Button visibleFrom="sm" size="xs" variant="light" leftSection={<IconArchive />} disabled={bulkDisabled('Archive')} loading={bulkArchive.isPending} onClick={openArchive}>
                     <Trans context="series">Archive</Trans>
                   </Button>
                 )}
                 {canDelete && (
-                  <Button size="xs" variant="light" color="var(--danger)" leftSection={<IconTrash size={16} />} disabled={bulkDisabled(removeKey)} loading={busy === removeKey} onClick={() => { setDeleteFiles(false); setModal('delete') }}>
+                  <Button size="xs" variant="light" color="var(--danger)" leftSection={<IconTrash />} disabled={bulkDisabled(removeKey)} loading={busy === removeKey} onClick={() => { setDeleteFiles(false); setModal('delete') }}>
                     {archivedScope ? <Trans>Delete</Trans> : <Trans>Remove</Trans>}
                   </Button>
                 )}
-                <Button visibleFrom="sm" size="xs" variant="default" leftSection={<IconX size={16} />} disabled={busy !== null} onClick={() => exitSelectMode(true)}>
+                <XsBtn visibleFrom="sm" leftSection={<IconX />} disabled={busy !== null} onClick={() => exitSelectMode(true)}>
                   <Trans>Done</Trans>
-                </Button>
+                </XsBtn>
               </Group>
             </Group>
           ) : (
             <Stack className="library-toolbar" gap="sm">
               <Group className="library-toolbar-row" gap="sm" wrap="wrap">
-                <SearchInput aria-label={t`Filter library…`} className="library-search" placeholder={t`Filter library…`} value={query} onClear={() => setQuery('')} onChange={(e) => setQuery(e.currentTarget.value)} />
+                <SearchInput aria-label={t`Filter library…`} className="library-search" placeholder={t`Filter library…`} value={query} onClear={() => setQuery('')} onChange={onVal(setQuery)} />
                 <UnstyledButton visibleFrom="sm" className="filter-bar-button" data-active={activeFilterCount > 0 || undefined} onClick={() => setFiltersOpen(true)}>
-                  <IconFilter size={16} aria-hidden className="filter-bar-button-icon" />
+                  <IconFilter aria-hidden className="filter-bar-button-icon" />
                   <Trans>Filters</Trans>
                 </UnstyledButton>
                 <CountIndicator hiddenFrom="sm" count={activeFilterCount}>
                   <ActionIcon size={36} variant={activeFilterCount > 0 ? 'light' : 'default'} onClick={() => setFiltersOpen(true)} aria-label={activeFilterCount > 0 ? plural(activeFilterCount, { one: 'Filters, # active', other: 'Filters, # active' }) : t`Filters`}>
-                    <IconFilter size={16} />
+                    <IconFilter />
                   </ActionIcon>
                 </CountIndicator>
                 <SortControl className="library-sort-control" value={sort} options={sortOptions} direction={sortDir} onChange={(v) => { setSort(v); setSortDirOverride('') }} onReverse={reverseSort} />
                 <FilterMenuButton className="library-group-by" icon={IconListTree} label={t`Group by`} anyLabel={_(GROUP_BY_LABELS.none)} value={groupBy === 'none' ? null : groupBy} options={groupByOptions.filter((o) => o.value !== 'none')} onChange={(v) => setGroupBy(v ?? 'none')} />
-                {filtersActive && !isLoading && (<Text size="sm" c="var(--ink-3)" className="tnum library-toolbar-count">{t`${visibleCount} of ${totalCount}`}</Text>)}
+                {filtersActive && !isLoading && (<Muted className="tnum library-toolbar-count">{t`${visibleCount} of ${totalCount}`}</Muted>)}
                 <Group className="library-view-controls" gap="sm" wrap="nowrap">
                   <Box visibleFrom="sm"><ViewModeToggle value={shownView} withTable={!archivedScope} onChange={chooseView} /></Box>
                   {shownView === 'table' && (
                     <Tooltip label={t`Columns`}>
-                      <ActionIcon visibleFrom="sm" variant="default" size="input-sm" aria-label={t`Columns`} onClick={() => setModal('columns')}><IconColumns size={16} /></ActionIcon>
+                      <ActionIcon visibleFrom="sm" variant="default" size="input-sm" aria-label={t`Columns`} onClick={() => setModal('columns')}><IconColumns /></ActionIcon>
                     </Tooltip>
                   )}
                   {!archivedScope && <LuckyButton candidates={luckyPool} onPick={(id) => navigate(`/series/${id}`, { state: { lucky: true } })} />}
                   <Menu position="bottom-end" withinPortal>
                     <Menu.Target><ToolbarMenuButton /></Menu.Target>
                     <Menu.Dropdown>
-                      <Menu.Item leftSection={<IconSettings size={16} />} onClick={() => setModal('tagManager')}><Trans>Manage tags</Trans></Menu.Item>
+                      <Menu.Item leftSection={<IconSettings />} onClick={() => setModal('tagManager')}><Trans>Manage tags</Trans></Menu.Item>
                       <Box hiddenFrom="sm">
                         <Menu.Divider />
                         <Menu.Label>{t`View`}</Menu.Label>
                         {VIEW_MODES.filter((mode) => mode !== 'table' || !archivedScope).map((mode) => (
-                          <Menu.Item key={mode} onClick={() => chooseView(mode)} rightSection={shownView === mode ? <IconCheck size={16} /> : undefined}>
+                          <Menu.Item key={mode} onClick={() => chooseView(mode)} rightSection={shownView === mode ? <IconCheck /> : undefined}>
                             {mode === 'grid' ? t`Grid view` : mode === 'list' ? t`List view` : t`Table view`}
                           </Menu.Item>
                         ))}
-                        {shownView === 'table' && <Menu.Item leftSection={<IconTable size={16} />} onClick={() => setModal('columns')}>{t`Columns`}</Menu.Item>}
+                        {shownView === 'table' && <Menu.Item leftSection={<IconTable />} onClick={() => setModal('columns')}>{t`Columns`}</Menu.Item>}
                         <Menu.Divider />
                         <Menu.Label>{t`Sort by`}</Menu.Label>
                         {sortOptions.map((o) => (
-                          <Menu.Item key={o.value} onClick={() => { setSort(o.value); setSortDirOverride('') }} rightSection={sort === o.value ? <IconCheck size={16} /> : undefined}>{o.label}</Menu.Item>
+                          <Menu.Item key={o.value} onClick={() => { setSort(o.value); setSortDirOverride('') }} rightSection={sort === o.value ? <IconCheck /> : undefined}>{o.label}</Menu.Item>
                         ))}
-                        <Menu.Item onClick={reverseSort} rightSection={<Text size="xs" c="var(--ink-3)">{sortDir === 'asc' ? t`Ascending` : t`Descending`}</Text>}>
+                        <Menu.Item onClick={reverseSort} rightSection={<Hint>{sortDir === 'asc' ? t`Ascending` : t`Descending`}</Hint>}>
                           {t`Reverse sort order`}
                         </Menu.Item>
                         <Menu.Divider />
                         <Menu.Label>{t`Group by`}</Menu.Label>
                         {groupByOptions.map((o) => (
-                          <Menu.Item key={o.value} onClick={() => setGroupBy(o.value)} rightSection={groupBy === o.value ? <IconCheck size={16} /> : undefined}>{o.label}</Menu.Item>
+                          <Menu.Item key={o.value} onClick={() => setGroupBy(o.value)} rightSection={groupBy === o.value ? <IconCheck /> : undefined}>{o.label}</Menu.Item>
                         ))}
                       </Box>
                       <Menu.Divider />
@@ -1244,11 +1198,11 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
             <TagChip key={key} active aria-pressed={undefined} aria-label={t`Remove filter: ${filterLabel}`} onClick={onRemove}>{filterLabel}<IconX size={12} aria-hidden /></TagChip>
           ))}
           {filtersActive && (
-            <Button size="compact-xs" variant="subtle" color="var(--neutral)" leftSection={<IconX size={16} />} onClick={() => { applySpec(DEFAULT_SPEC, null); setOnDeviceOnly(false) }}>
+            <Button size="compact-xs" variant="subtle" color="var(--neutral)" leftSection={<IconX />} onClick={() => { applySpec(DEFAULT_SPEC, null); setOnDeviceOnly(false) }}>
               <Trans>Clear</Trans>
             </Button>
           )}
-          {shownSavedFilters.length > 0 && (<span className="library-saved-label"><IconBookmark size={16} /><Trans>Saved filters</Trans></span>)}
+          {shownSavedFilters.length > 0 && (<span className="library-saved-label"><IconBookmark /><Trans>Saved filters</Trans></span>)}
           {shownSavedFilters.map((f, index, all) => {
             const { name } = f
             return (
@@ -1259,21 +1213,21 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
                 <Menu position="bottom-end" withinPortal>
                   <Menu.Target><OverflowButton size={24} aria-label={t`Options for ${name}`} /></Menu.Target>
                   <Menu.Dropdown>
-                    <Menu.Item leftSection={<IconPencil size={16} />} onClick={() => { setRenameValue(f.name); setRenameTarget(f) }}><Trans>Rename</Trans></Menu.Item>
-                    <Menu.Item leftSection={<IconStar size={16} />} onClick={() => setDefaultSavedFilter.mutate({ id: f.id, isDefault: !f.isDefault })}>
+                    <Menu.Item leftSection={<IconPencil />} onClick={() => { setRenameValue(f.name); setRenameTarget(f) }}><Trans>Rename</Trans></Menu.Item>
+                    <Menu.Item leftSection={<IconStar />} onClick={() => setDefaultSavedFilter.mutate({ id: f.id, isDefault: !f.isDefault })}>
                       {f.isDefault ? <Trans>Stop opening the Library with this</Trans> : <Trans>Open the Library with this</Trans>}
                     </Menu.Item>
-                    <Menu.Item leftSection={<IconChevronLeft size={16} />} disabled={index === 0} onClick={() => moveSavedFilter(f, -1)}><Trans>Move earlier</Trans></Menu.Item>
-                    <Menu.Item leftSection={<IconChevronRight size={16} />} disabled={index === all.length - 1} onClick={() => moveSavedFilter(f, 1)}><Trans>Move later</Trans></Menu.Item>
+                    <Menu.Item leftSection={<IconChevronLeft />} disabled={index === 0} onClick={() => moveSavedFilter(f, -1)}><Trans>Move earlier</Trans></Menu.Item>
+                    <Menu.Item leftSection={<IconChevronRight />} disabled={index === all.length - 1} onClick={() => moveSavedFilter(f, 1)}><Trans>Move later</Trans></Menu.Item>
                     <Menu.Divider />
-                    <Menu.Item color="var(--danger)" leftSection={<IconTrash size={16} />} onClick={() => removeSavedFilter(f)}><Trans>Delete</Trans></Menu.Item>
+                    <Menu.Item color="var(--danger)" leftSection={<IconTrash />} onClick={() => removeSavedFilter(f)}><Trans>Delete</Trans></Menu.Item>
                   </Menu.Dropdown>
                 </Menu>
               </Group>
             )
           })}
           {specActive && !archivedScope && (
-            <Button size="compact-xs" variant="subtle" leftSection={<IconDeviceFloppy size={16} />} onClick={() => {
+            <Button size="compact-xs" variant="subtle" leftSection={<IconDeviceFloppy />} onClick={() => {
               const active = (savedFilters ?? []).find((f) => f.id === activeFilterId)
               setFilterName(active?.name ?? '')
               setModal('saveFilter')
@@ -1311,9 +1265,9 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
             },
           )
         }}>
-          <TextInput label={t`Name`} placeholder={t`e.g. Ongoing & behind`} value={filterName} onChange={(e) => setFilterName(e.currentTarget.value)} data-autofocus />
+          <TextInput label={t`Name`} placeholder={t`e.g. Ongoing & behind`} value={filterName} onChange={onVal(setFilterName)} data-autofocus />
           <ModalFooter>
-            <Button variant="default" onClick={closeModal}><Trans>Cancel</Trans></Button>
+            <DefBtn onClick={closeModal}><Trans>Cancel</Trans></DefBtn>
             <Button type="submit" disabled={!filterName.trim()} loading={saveFilter.isPending}><Trans>Save</Trans></Button>
           </ModalFooter>
         </Stack>
@@ -1328,9 +1282,9 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
             onSuccess: () => setRenameTarget(null), onError: (err) => { const detail = errorText(err); errToast(now`Failed to rename filter: ${detail}`) },
           })
         }}>
-          <TextInput label={t`Name`} value={renameValue} onChange={(e) => setRenameValue(e.currentTarget.value)} data-autofocus />
+          <TextInput label={t`Name`} value={renameValue} onChange={onVal(setRenameValue)} data-autofocus />
           <ModalFooter>
-            <Button variant="default" onClick={() => setRenameTarget(null)}><Trans>Cancel</Trans></Button>
+            <DefBtn onClick={() => setRenameTarget(null)}><Trans>Cancel</Trans></DefBtn>
             <Button type="submit" disabled={!renameValue.trim()} loading={saveFilter.isPending}><Trans>Save</Trans></Button>
           </ModalFooter>
         </Stack>
@@ -1340,7 +1294,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
           <MultiSelect label={t`Add`} data={tagOptions} value={tagsToAdd} onChange={setTagsToAdd} searchable clearable comboboxProps={{ withinPortal: true }} />
           <MultiSelect label={t`Remove`} data={tagOptions} value={tagsToRemove} onChange={setTagsToRemove} searchable clearable comboboxProps={{ withinPortal: true }} />
           <ModalFooter>
-            <Button variant="default" onClick={closeModal}><Trans>Cancel</Trans></Button>
+            <DefBtn onClick={closeModal}><Trans>Cancel</Trans></DefBtn>
             <Button disabled={tagsToAdd.length === 0 && tagsToRemove.length === 0} loading={bulkTag.isPending} onClick={() =>
               bulkTag.mutate({ seriesIds: [...selected], add: tagsToAdd.map(Number), remove: tagsToRemove.map(Number) }, {
                 onSuccess: ({ updated }) => { closeModal(); okToast(plural(updated, { one: 'Tagged # series', other: 'Tagged # series' })) },
@@ -1356,8 +1310,8 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
         description={<Trans>Only sources that aren't linked yet are searched.</Trans>}
       >
         <ModalFooter>
-          <Button variant="default" onClick={closeModal}><Trans>Cancel</Trans></Button>
-          <Button leftSection={<IconWand size={16} />} loading={autoMatch.isPending} onClick={() =>
+          <DefBtn onClick={closeModal}><Trans>Cancel</Trans></DefBtn>
+          <Button leftSection={<IconWand />} loading={autoMatch.isPending} onClick={() =>
             autoMatch.mutate([...selected], {
               onSuccess: ({ queued }) => {
                 closeModal()
@@ -1378,10 +1332,10 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
         title={plural(selectedCount, { one: 'Rename files of # series', other: 'Rename files of # series' })}
         description={<Trans>Renames each series folder and its chapter files to match the naming formats in Settings.</Trans>}
       >
-        <Text size="sm" c="var(--ink-3)" mb="lg"><Trans>A series with a download in progress, or with two chapters that would get the same name, is skipped.</Trans></Text>
+        <Muted mb="lg"><Trans>A series with a download in progress, or with two chapters that would get the same name, is skipped.</Trans></Muted>
         <ModalFooter>
-          <Button variant="default" onClick={closeModal}><Trans>Cancel</Trans></Button>
-          <Button leftSection={<IconPencil size={16} />} onClick={() => { closeModal(); void runBulk('Rename', { path: '/series/rename/bulk' }) }}>
+          <DefBtn onClick={closeModal}><Trans>Cancel</Trans></DefBtn>
+          <Button leftSection={<IconPencil />} onClick={() => { closeModal(); void runBulk('Rename', { path: '/series/rename/bulk' }) }}>
             <Trans>Rename</Trans>
           </Button>
         </ModalFooter>
@@ -1391,10 +1345,10 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
         title={plural(selectedCount, { one: 'Update ComicInfo for # series', other: 'Update ComicInfo for # series' })}
         description={<Trans>Rewrites ComicInfo.xml inside each CBZ. Hardlinked archives are skipped.</Trans>}
       >
-        <Checkbox mb="lg" label={t`Replace existing chapter titles`} description={t`Overwrites existing embedded titles with the current chapter title format.`} checked={replaceComicInfoTitles} onChange={(e) => setReplaceComicInfoTitles(e.currentTarget.checked)} />
+        <Checkbox mb="lg" label={t`Replace existing chapter titles`} description={t`Overwrites existing embedded titles with the current chapter title format.`} checked={replaceComicInfoTitles} onChange={onChk(setReplaceComicInfoTitles)} />
         <ModalFooter>
-          <Button variant="default" onClick={closeModal}><Trans>Cancel</Trans></Button>
-          <Button leftSection={<IconFileText size={16} />} onClick={() => {
+          <DefBtn onClick={closeModal}><Trans>Cancel</Trans></DefBtn>
+          <Button leftSection={<IconFileText />} onClick={() => {
             const replaceTitles = replaceComicInfoTitles
             let updatedFiles = 0, skippedHardlinks = 0
             closeModal()
@@ -1417,11 +1371,11 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
         title={plural(selectedCount, { one: 'Mark # series read or unread', other: 'Mark # series read or unread' })}
         description={<Trans>Read marks every chapter that has a file. It isn't logged as reading, so Rewind and your reading days stay as they are.</Trans>}
       >
-        <Text size="sm" c="var(--ink-3)" mb="lg"><Trans>Unread clears your progress and resume position in every chapter.</Trans></Text>
+        <Muted mb="lg"><Trans>Unread clears your progress and resume position in every chapter.</Trans></Muted>
         <ModalFooter>
-          <Button variant="default" onClick={closeModal}><Trans>Cancel</Trans></Button>
+          <DefBtn onClick={closeModal}><Trans>Cancel</Trans></DefBtn>
           <Button variant="light" onClick={() => runReadState('unread')}><Trans>Mark unread</Trans></Button>
-          <Button leftSection={<IconCheck size={16} />} onClick={() => runReadState('read')}><Trans>Mark read</Trans></Button>
+          <Button leftSection={<IconCheck />} onClick={() => runReadState('read')}><Trans>Mark read</Trans></Button>
         </ModalFooter>
       </ActionModal>
       <ActionModal
@@ -1432,7 +1386,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
           <Stack gap="sm">{shownSetting && settingOptions[shownSetting].map((o) => <Radio key={o.value} value={o.value} label={o.label} description={o.hint} />)}</Stack>
         </Radio.Group>
         <ModalFooter>
-          <Button variant="default" onClick={() => setSettingModal(null)}><Trans>Cancel</Trans></Button>
+          <DefBtn onClick={() => setSettingModal(null)}><Trans>Cancel</Trans></DefBtn>
           <Button onClick={() => {
             if (!settingModal) return
             const setting = settingModal
@@ -1505,7 +1459,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
           { value: 'All', label: t`All` }, { value: 'Smart', label: t`Smart` }, { value: 'MainOnly', label: t`Main only` }, { value: 'None', label: t`None` },
         ]} mb="lg" />
         <ModalFooter>
-          <Button variant="default" onClick={closeModal}><Trans>Cancel</Trans></Button>
+          <DefBtn onClick={closeModal}><Trans>Cancel</Trans></DefBtn>
           <Button onClick={() => { closeModal(); void runBulk('Set monitoring', { path: '/series/monitormode/bulk', body: { mode: monitorMode } }) }}><Trans>Apply</Trans></Button>
         </ModalFooter>
       </ActionModal>
@@ -1523,7 +1477,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
           />
         </div>
         <ModalFooter>
-          <Button variant="default" onClick={closeModal}><Trans>Cancel</Trans></Button>
+          <DefBtn onClick={closeModal}><Trans>Cancel</Trans></DefBtn>
           <Button loading={bulkUpgradeProfile.isPending} onClick={() =>
             bulkUpgradeProfile.mutate({ seriesIds: [...selected], upgradeProfileId: bulkProfile === DEFAULT_PROFILE_FILTER ? null : Number(bulkProfile) }, {
               onSuccess: ({ updated }) => { closeModal(); okToast(plural(updated, { one: 'Quality profile set for # series', other: 'Quality profile set for # series' })) },
@@ -1538,7 +1492,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
       >
         <SegmentedControl aria-label={t`Reading status`} fullWidth orientation="vertical" value={bulkReadingStatusValue} onChange={(v) => setBulkReadingStatusValue(v as ReadingStatus)} data={readingStatusOptions} mb="lg" />
         <ModalFooter>
-          <Button variant="default" onClick={closeModal}><Trans>Cancel</Trans></Button>
+          <DefBtn onClick={closeModal}><Trans>Cancel</Trans></DefBtn>
           <Button loading={bulkReadingStatus.isPending} onClick={() =>
             bulkReadingStatus.mutate({ seriesIds: [...selected], status: bulkReadingStatusValue }, {
               onSuccess: ({ updated }) => { closeModal(); okToast(plural(updated, { one: 'Reading status updated for # series', other: 'Reading status updated for # series' })) },
@@ -1552,9 +1506,9 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
         description={<Trans>This only changes your own bell.</Trans>}
       >
         <SegmentedControl aria-label={t`Notifications`} fullWidth value={notifyMode} onChange={(v) => setNotifyMode(v as SeriesNotificationMode)} data={notificationOptions} mb="xs" />
-        <Text size="xs" c="var(--ink-3)" mb="lg">{notificationHelp}</Text>
+        <Hint mb="lg">{notificationHelp}</Hint>
         <ModalFooter>
-          <Button variant="default" onClick={closeModal}><Trans>Cancel</Trans></Button>
+          <DefBtn onClick={closeModal}><Trans>Cancel</Trans></DefBtn>
           <Button loading={bulkNotifications.isPending} onClick={() =>
             bulkNotifications.mutate({ seriesIds: [...selected], mode: notifyMode }, {
               onSuccess: ({ updated }) => { closeModal(); okToast(plural(updated, { one: 'Notifications updated for # series', other: 'Notifications updated for # series' })) },
@@ -1582,7 +1536,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
             </Stack>
           </Radio.Group>
           <ModalFooter>
-            <Button variant="default" onClick={closeModal}><Trans>Cancel</Trans></Button>
+            <DefBtn onClick={closeModal}><Trans>Cancel</Trans></DefBtn>
             <Button disabled={!moveTarget} onClick={() => { if (!moveTarget) return; closeModal(); void runBulk('Move', { path: '/series/move/bulk', body: { rootFolderId: Number(moveTarget), moveFiles } }) }}>
               <Trans>Move</Trans>
             </Button>
@@ -1604,8 +1558,8 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
       )}
       {!archivedScope && series && series.length === 0 && (
         <EmptyState
-          art="shelf" title={t`Your library is empty`} actionLabel={can('AddSeries') ? t`Add a series` : t`Request series`} actionTo="/add" actionIcon={<IconPlus size={16} />}
-          secondaryActionLabel={can('ImportLibrary') ? t`Import a folder` : undefined} secondaryActionTo="/import" secondaryActionIcon={<IconFolderDown size={16} />}
+          art="shelf" title={t`Your library is empty`} actionLabel={can('AddSeries') ? t`Add a series` : t`Request series`} actionTo="/add" actionIcon={<IconPlus />}
+          secondaryActionLabel={can('ImportLibrary') ? t`Import a folder` : undefined} secondaryActionTo="/import" secondaryActionIcon={<IconFolderDown />}
         />
       )}
       {series && series.length > 0 && visible.length === 0 && (
@@ -1653,8 +1607,8 @@ function LibraryColumnsModal({ opened, onClose, columns, onChange }:  {
               <Checkbox label={label} checked={shown} onChange={(e) => onChange(e.currentTarget.checked ? [...columns, column] : columns.filter((c) => c !== column))} />
               {shown && (
                 <Group gap={4} wrap="nowrap">
-                  <ActionIcon variant="subtle" aria-label={t`Move ${label} up`} disabled={index === 0} onClick={() => move(column, -1)}><IconArrowUp size={16} /></ActionIcon>
-                  <ActionIcon variant="subtle" aria-label={t`Move ${label} down`} disabled={index === columns.length - 1} onClick={() => move(column, 1)}><IconArrowDown size={16} /></ActionIcon>
+                  <ActionIcon variant="subtle" aria-label={t`Move ${label} up`} disabled={index === 0} onClick={() => move(column, -1)}><IconArrowUp /></ActionIcon>
+                  <ActionIcon variant="subtle" aria-label={t`Move ${label} down`} disabled={index === columns.length - 1} onClick={() => move(column, 1)}><IconArrowDown /></ActionIcon>
                 </Group>
               )}
             </Group>

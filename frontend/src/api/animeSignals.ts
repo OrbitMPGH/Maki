@@ -1,5 +1,5 @@
-import { apiPost, apiPut } from './client'
-import { useApiMutation, useApiQuery } from './queryHelpers'
+import { apiPut } from './client'
+import { mHook, qHook, postHook, putHook } from './queryHelpers'
 import { affectedKeys } from './recommendationFeedback'
 
 export type AnimeSignalRole = 'positive' | 'avoided' | 'neutral' | 'superseded' | 'unmatched'
@@ -23,14 +23,10 @@ export interface AnimeSignalsData {
   entries: AnimeSignalEntry[]; pull?: AnimeGenrePull[];
 }
 const ANIME_SIGNAL_KEYS = [['anime-signals'], ...affectedKeys.map((k) => [k] as const)]
-export const useAnimeSignals = () =>
-  useApiQuery<AnimeSignalsData>(['anime-signals'], '/recommendations/anime-signals', { refetchInterval: (q) => (q.state.data?.syncing ? 2000 : false) })
+export const useAnimeSignals = qHook<AnimeSignalsData>('anime-signals', '/recommendations/anime-signals', { refetchInterval: (q) => (q.state.data?.syncing ? 2000 : false) })
 type SettingsRes = { enabled: boolean; strength: AnimeSignalStrength }
-export const useSetAnimeSignalsEnabled = () =>
-  useApiMutation((enabled: boolean) => apiPut<SettingsRes>('/recommendations/anime-signals/settings', { enabled }), { invalidate: ANIME_SIGNAL_KEYS, meta: { silent: true } })
-export const useSetAnimeSignalsStrength = () =>
-  useApiMutation(
-    (body: { enabled: boolean; strength: AnimeSignalStrength }) => apiPut<SettingsRes>('/recommendations/anime-signals/settings', body),
+export const useSetAnimeSignalsEnabled = mHook((enabled: boolean) => apiPut<SettingsRes>('/recommendations/anime-signals/settings', { enabled }), { invalidate: ANIME_SIGNAL_KEYS, meta: { silent: true } })
+export const useSetAnimeSignalsStrength = putHook<SettingsRes, { enabled: boolean; strength: AnimeSignalStrength }>('/recommendations/anime-signals/settings',
     { invalidate: ANIME_SIGNAL_KEYS, meta: { silent: true } },
   )
-export const useSyncAnimeSignals = () => useApiMutation(() => apiPost('/recommendations/anime-signals/sync'), { invalidate: ANIME_SIGNAL_KEYS, meta: { silent: true } })
+export const useSyncAnimeSignals = postHook('/recommendations/anime-signals/sync', { invalidate: ANIME_SIGNAL_KEYS, meta: { silent: true } })

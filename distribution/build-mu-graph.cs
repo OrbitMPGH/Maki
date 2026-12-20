@@ -6,7 +6,7 @@ for (var i = 0; i < args.Length; i++) {
     switch (args[i]) {
         case "--dump": dumpPath = args[++i]; break;
         case "--out": outPath = args[++i]; break;
-        case "--min-weight": minWeight = long.Parse(args[++i], CultureInfo.InvariantCulture); break;
+        case "--min-weight": minWeight = long.Parse(args[++i]); break;
         default:
             Console.WriteLine($"error: unknown argument '{args[i]}'\nusage: build-mu-graph.cs [--dump <path>] [--out <path>] [--min-weight N]");
             return 2;
@@ -102,7 +102,7 @@ void Write() {
     using (var tx = dst.BeginTransaction()) {
         using var meta = dst.CreateCommand();
         meta.Transaction = tx; meta.CommandText = "INSERT INTO meta (key, value) VALUES ($k, $v)"; var (pk, pv) = (meta.Parameters.Add("$k", SqliteType.Text), meta.Parameters.Add("$v", SqliteType.Text));
-        foreach (var (k, v) in new (string, string)[] { ("schemaVersion", "1"), ("generatedAt", DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture)),
+        foreach (var (k, v) in new (string, string)[] { ("schemaVersion", "1"), ("generatedAt", DateTime.UtcNow.ToString("O")),
             ("pairCount", pairs.Count.ToString(CultureInfo.InvariantCulture)), ("seriesCount", series.ToString(CultureInfo.InvariantCulture)),
             ("source", "mangaupdates-dump"), ("categoryPairs", pairs.Values.Count(e => e.Category > 0).ToString(CultureInfo.InvariantCulture)),
             ("humanPairs", pairs.Values.Count(e => e.Human > 0).ToString(CultureInfo.InvariantCulture)),

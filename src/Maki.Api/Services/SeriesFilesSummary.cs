@@ -3,9 +3,9 @@ namespace Maki.Api.Services;
 public record SeriesFilesSummaryDto(int Count, int UnlinkedOnDisk);
 
 public static class SeriesFilesSummary {
-    private static readonly TimeSpan ListingLifetime = TimeSpan.FromMinutes(10);
-    private sealed record DiskListing(string Fingerprint, HashSet<string> Keys);
-    private static object CacheKey(int seriesId) => (typeof(SeriesFilesSummary), seriesId);
+    static readonly TimeSpan ListingLifetime = Mins(10);
+    record DiskListing(string Fingerprint, HashSet<string> Keys);
+    static object CacheKey(int seriesId) => (typeof(SeriesFilesSummary), seriesId);
     public static async Task<SeriesFilesSummaryDto?> ForAsync(MakiDbContext db, IMemoryCache cache, int seriesId, CancellationToken ct) {
         var row = await db.Series.AsNoTracking().Where(s => s.Id == seriesId)
             .Select(
@@ -14,7 +14,7 @@ public static class SeriesFilesSummary {
         if (row?.RootPath is null) return null;
         var records = await db.ChapterFiles.AsNoTracking().Where(f => f.SeriesId == seriesId).Select(f => new FileRecord(f.Id, f.RelativePath))
             .ToListAsync(ct);
-        // Same rule as the full listing: any chapter pointing at the file links it, numbered or not.
+
         var linked = (await db.Chapters.Where(c => c.SeriesId == seriesId && c.ChapterFileId != null).Select(c => c.ChapterFileId!.Value)
                 .Distinct()
                 .ToListAsync(ct))
@@ -28,7 +28,7 @@ public static class SeriesFilesSummary {
             disk = List(row.RootPath, folders);
             cache.Set(CacheKey(seriesId), new DiskListing(fingerprint, disk), ListingLifetime);
         }
-        var recordKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var recordKeys = new HashSet<string>(OrdIgnoreCase);
         var unlinked = 0;
         foreach (var record in records) {
             var key = LibraryPaths.ComparisonKey(record.RelativePath);
@@ -43,11 +43,11 @@ public static class SeriesFilesSummary {
         IEnumerable<FileRecord> records, IEnumerable<string> diskKeys) =>
         cache.Set(
             CacheKey(seriesId),
-            new DiskListing(Fingerprint(rootPath, folders, records), new HashSet<string>(diskKeys, StringComparer.OrdinalIgnoreCase)),
+            new DiskListing(Fingerprint(rootPath, folders, records), new HashSet<string>(diskKeys, OrdIgnoreCase)),
             ListingLifetime);
     public record FileRecord(int Id, string RelativePath);
-    private static HashSet<string> List(string rootPath, IReadOnlyList<string> folders) {
-        var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    static HashSet<string> List(string rootPath, IReadOnlyList<string> folders) {
+        var keys = new HashSet<string>(OrdIgnoreCase);
         foreach (var folder in folders) {
             var seriesDir = Path.Combine(rootPath, folder);
             if (!Directory.Exists(seriesDir)) continue;
@@ -57,7 +57,7 @@ public static class SeriesFilesSummary {
         return keys;
     }
 
-    private static string Fingerprint(string rootPath, IReadOnlyList<string> folders, IEnumerable<FileRecord> records) {
+    static string Fingerprint(string rootPath, IReadOnlyList<string> folders, IEnumerable<FileRecord> records) {
         var text = new StringBuilder(rootPath);
         foreach (var folder in folders) text.Append('\n').Append(folder);
         foreach (var record in records.OrderBy(r => r.Id))

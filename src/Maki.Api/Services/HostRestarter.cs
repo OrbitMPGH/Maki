@@ -18,12 +18,12 @@ public class HostRestarter(IHostApplicationLifetime lifetime, AppPaths paths, IL
         } catch (IOException) { return null; }
     }
 
-    private void Stop(int exitCode, string reason) {
+    void Stop(int exitCode, string reason) {
         logger.LogWarning("Stopping Maki ({Reason}) so it starts again", reason);
         Environment.ExitCode = exitCode;
         _ = Task.Run(async () => {
-            // Long enough for the response that asked for this to reach the browser.
-            await Task.Delay(TimeSpan.FromMilliseconds(500));
+
+            await Task.Delay(Ms(500));
             lifetime.StopApplication();
         });
     }

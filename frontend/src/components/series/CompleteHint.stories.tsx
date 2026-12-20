@@ -1,6 +1,4 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn } from 'storybook/test'
-import { calledTimes, clickBtn, phoneViewport, seeText, textPlay } from '../../../.storybook/storyHelpers'
+import { calledTimes, clickBtn, expect, fn, phoneViewport, seeText, textPlay, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { CompleteHint } from './CompleteHint'
 
 const meta = { component: CompleteHint, tags: ['ai-generated'], args: { leftOut: 3, onComplete: fn(), onDismiss: fn() } } satisfies Meta<typeof CompleteHint>

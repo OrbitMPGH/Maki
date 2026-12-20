@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
-import type { Icon } from '../../lib/icons'
-import { SectionHeader } from '../../components/ui/SectionHeader'
+import type { Icon } from '@/lib/icons'
+import { SectionHeader } from '@/components/ui/SectionHeader'
 import { sectionElementId, type StatsSectionKey } from './sectionList'
 
 export function StatsSection({ sectionKey, icon, title, scope, insight, stale = false, children }:  { sectionKey: StatsSectionKey; icon: Icon; title: string; scope?: string; insight?: ReactNode; stale?: boolean; children: ReactNode }) {

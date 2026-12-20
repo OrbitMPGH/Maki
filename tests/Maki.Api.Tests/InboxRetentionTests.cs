@@ -1,4 +1,5 @@
-using Maki.Api.Jobs; using Maki.Core.Inbox; using Maki.Core.Notifications; using Quartz;
+using Maki.Core.Notifications;
+using Quartz;
 namespace Maki.Api.Tests;
 public class InboxRetentionTests : IDisposable {
     private readonly TestDb _db = new();
@@ -12,39 +13,54 @@ public class InboxRetentionTests : IDisposable {
         }
     }
     [Fact] public async Task Read_notifications_past_thirty_days_are_deleted_and_unread_ones_are_not() {
-        var user = _db.SeedUser("reader", MakiPermission.None); var oldRead = Seed(user, "old read", DateTime.UtcNow.AddDays(-40), read: true); var oldUnread = Seed(user, "old unread", DateTime.UtcNow.AddDays(-40));
-        var freshRead = Seed(user, "fresh read", DateTime.UtcNow.AddDays(-2), read: true); await RunHousekeeping();
+        var user = _db.SeedUser("reader", MakiPermission.None);
+        var oldRead = Seed(user, "old read", DateTime.UtcNow.AddDays(-40), read: true);
+        var oldUnread = Seed(user, "old unread", DateTime.UtcNow.AddDays(-40));
+        var freshRead = Seed(user, "fresh read", DateTime.UtcNow.AddDays(-2), read: true);
+        await RunHousekeeping();
         using var db = _db.NewContext();
-        var ids = db.UserNotifications.IgnoreQueryFilters().Select(n => n.Id).ToList(); Assert.DoesNotContain(oldRead, ids); Assert.Contains(oldUnread, ids); Assert.Contains(freshRead, ids);
+        var ids = db.UserNotifications.IgnoreQueryFilters().Select(n => n.Id).ToList();
+        DoesNotContain(oldRead, ids);
+        Contains(oldUnread, ids);
+        Contains(freshRead, ids);
     }
     [Fact] public async Task The_per_user_cap_trims_the_oldest_including_unread_ones() {
-        var user = _db.SeedUser("hoarder", MakiPermission.None); var start = DateTime.UtcNow.AddDays(-5);
+        var user = _db.SeedUser("hoarder", MakiPermission.None);
+        var start = DateTime.UtcNow.AddDays(-5);
         for (var i = 0; i < 205; i++) {
             Seed(user, $"row {i}", start.AddMinutes(i));
         }
         await RunHousekeeping();
         using var db = _db.NewContext();
-        var kept = db.UserNotifications.IgnoreQueryFilters().OrderBy(n => n.CreatedAt).Select(n => n.Title).ToList(); Assert.Equal(200, kept.Count); Assert.Equal("row 5", kept[0]); Assert.Equal("row 204", kept[^1]);
+        var kept = db.UserNotifications.IgnoreQueryFilters().OrderBy(n => n.CreatedAt).Select(n => n.Title).ToList();
+        Equal(200, kept.Count);
+        Equal("row 5", kept[0]);
+        Equal("row 204", kept[^1]);
     }
     [Fact] public async Task The_cap_is_per_user_not_per_table() {
-        var one = _db.SeedUser("one", MakiPermission.None); var two = _db.SeedUser("two", MakiPermission.None); var start = DateTime.UtcNow.AddDays(-5);
+        var one = _db.SeedUser("one", MakiPermission.None);
+        var two = _db.SeedUser("two", MakiPermission.None);
+        var start = DateTime.UtcNow.AddDays(-5);
         for (var i = 0; i < 150; i++) {
             Seed(one, $"one {i}", start.AddMinutes(i));
             Seed(two, $"two {i}", start.AddMinutes(i));
         }
         await RunHousekeeping();
         using var db = _db.NewContext();
-        Assert.Equal(150, db.UserNotifications.IgnoreQueryFilters().Count(n => n.UserId == one)); Assert.Equal(150, db.UserNotifications.IgnoreQueryFilters().Count(n => n.UserId == two));
+        Equal(150, db.UserNotifications.IgnoreQueryFilters().Count(n => n.UserId == one));
+        Equal(150, db.UserNotifications.IgnoreQueryFilters().Count(n => n.UserId == two));
     }
     private async Task RunHousekeeping() {
         using var db = _db.NewContext();
-        var job = new HousekeepingJob(db, _paths, new Maki.Api.Services.UpgradeTrashService(db, new FakeAppSettings(), NullLogger<Maki.Api.Services.UpgradeTrashService>.Instance), new Maki.Api.Services.Upscaling.UpscaleCache(_paths, new FakeAppSettings(), NullLogger<Maki.Api.Services.Upscaling.UpscaleCache>.Instance), NullLogger<HousekeepingJob>.Instance);
+        var job = new HousekeepingJob(db, _paths, new UpgradeTrashService(db, new FakeAppSettings(), NullLogger<UpgradeTrashService>.Instance), new UpscaleCache(_paths, new FakeAppSettings(), NullLogger<UpscaleCache>.Instance), NullLogger<HousekeepingJob>.Instance);
         await job.Execute(new NoopJobContext());
     }
     private int Seed(int userId, string title, DateTime createdAt, bool read = false) {
         using var db = _db.NewContext();
         var row = new UserNotification { UserId = userId, Type = InboxEventType.ChapterDownloaded, Level = NotificationLevel.Info, Title = title, Body = title, CreatedAt = createdAt, ReadAt = read ? createdAt : null, };
-        db.UserNotifications.Add(row); db.SaveChanges(); return row.Id;
+        db.UserNotifications.Add(row);
+        db.SaveChanges();
+        return row.Id;
     }
     private sealed class NoopJobContext : IJobExecutionContext {
         public CancellationToken CancellationToken => CancellationToken.None;

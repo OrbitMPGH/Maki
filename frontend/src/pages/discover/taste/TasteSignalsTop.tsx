@@ -1,19 +1,20 @@
+import { Muted, DefBtn } from '@/components/ui/Text'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { Button, Text, UnstyledButton, VisuallyHidden } from '@mantine/core'
+import { Text, UnstyledButton, VisuallyHidden } from '@mantine/core'
 import { useElementSize } from '@mantine/hooks'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
-import { IconAdjustmentsHorizontal, IconClockPause, IconCompass, IconEyeOff, IconPlant } from '../../../lib/icons'
-import type { FeedbackLabData, SteeringSeed } from '../../../api/recommendationFeedback'
-import { useMutateSignalOverride, useSignalOverrides } from '../../../api/recommendationFeedback'
-import { randomUUID } from '../../../lib/uuid'
-import { errorText } from '../../../api/errorText'
-import { Panel } from '../../../components/ui/Panel'
-import { PanelTitle } from '../../../components/ui/PanelTitle'
-import { formatFixedDecimal, formatNumber } from '../../../format'
-import { smallCoverUrl } from '../../../lib/coverSrcSet'
-import { fadeInImage } from '../../../lib/useImageReveal'
+import { IconAdjustmentsHorizontal, IconClockPause, IconCompass, IconEyeOff, IconPlant } from '@/lib/icons'
+import type { FeedbackLabData, SteeringSeed } from '@/api/recommendationFeedback'
+import { useMutateSignalOverride, useSignalOverrides } from '@/api/recommendationFeedback'
+import { randomUUID } from '@/lib/uuid'
+import { errorText } from '@/api/errorText'
+import { Panel } from '@/components/ui/Panel'
+import { PanelTitle } from '@/components/ui/PanelTitle'
+import { formatFixedDecimal, formatNumber } from '@/format'
+import { smallCoverUrl } from '@/lib/coverSrcSet'
+import { fadeInImage } from '@/lib/useImageReveal'
 
 const MAX_COVER = 112
 const SEED_GAP = 12
@@ -108,27 +109,25 @@ function Steering({ seeds }: { seeds: SteeringSeed[] }) {
       <div className="taste-steer-foot">
         <Text size="sm">
           <b>{selected.title}</b>{' '}
-          <Text span size="sm" c="var(--ink-3)">
+          <Muted span>
             <Trans>
               counts {weight}: {why}
             </Trans>
-          </Text>
+          </Muted>
         </Text>
         <div className="taste-steer-actions">
-          <Button
-            variant="default" size="compact-sm" leftSection={<IconCompass size={16} />}
+          <DefBtn size="compact-sm" leftSection={<IconCompass />}
             onClick={() =>
               navigate('/discover/recommended', { state: { recommendationFilters: {}, seeds: [{ id: selected.mangaBakaId, title: selected.title }], source: 'taste-profile' } })
             }
           >
             <Trans>Recommend from this</Trans>
-          </Button>
-          <Button
-            variant="default" size="compact-sm" leftSection={<IconEyeOff size={16} />} loading={exclude.isPending}
+          </DefBtn>
+          <DefBtn size="compact-sm" leftSection={<IconEyeOff />} loading={exclude.isPending}
             onClick={() => void excludeSelected()} aria-label={t`Exclude ${selectedTitle} from taste`}
           >
             <Trans>Exclude from taste</Trans>
-          </Button>
+          </DefBtn>
         </div>
       </div>
       {error && (<Text size="xs" c="var(--danger)" mt="xs" role="alert"> {error} </Text>)}
@@ -155,7 +154,7 @@ function TookUp({ adds }: { adds: NonNullable<FeedbackLabData['recommendationAdd
       </div>
       {adds.waiting.length > 0 && (
         <div className="taste-tookup-waiting">
-          <Text size="sm" fw={600} className="taste-tookup-waiting-head"><IconClockPause size={16} aria-hidden /><Trans>Waiting to be started</Trans></Text>
+          <Text size="sm" fw={600} className="taste-tookup-waiting-head"><IconClockPause aria-hidden /><Trans>Waiting to be started</Trans></Text>
           {adds.waiting.map((series) => (
             <Link key={series.seriesId} to={`/series/${series.seriesId}`} className="taste-tookup-row">
               <span className="taste-cover" aria-hidden>{series.coverUrl && <img {...fadeInImage} src={smallCoverUrl(series.coverUrl)} alt="" loading="lazy" decoding="async" />}</span>

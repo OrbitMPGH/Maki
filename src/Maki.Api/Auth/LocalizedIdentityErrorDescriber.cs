@@ -1,7 +1,7 @@
 namespace Maki.Api.Auth;
 
 public sealed class LocalizedIdentityErrorDescriber(ILocalizer localizer) : IdentityErrorDescriber {
-    private IdentityError Error(string code, string key, object? args = null) =>
+    IdentityError Error(string code, string key, object? args = null) =>
         new() { Code = code, Description = localizer.Get(key, args) };
     public override IdentityError DefaultError() => Error(nameof(DefaultError), "error.identity.defaultError");
     public override IdentityError ConcurrencyFailure() => Error(nameof(ConcurrencyFailure), "error.identity.concurrencyFailure");

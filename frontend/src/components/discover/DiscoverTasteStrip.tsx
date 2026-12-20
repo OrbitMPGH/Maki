@@ -1,6 +1,6 @@
 import { Skeleton, VisuallyHidden } from '@mantine/core'
 import { useLingui } from '@lingui/react/macro'
-import { useTasteProfile } from '../../api/hooks'
+import { useTasteProfile } from '@/api/hooks'
 
 const SHOWN = 5
 

@@ -1,7 +1,7 @@
 import { msg } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
 import { DEFAULT_ENHANCE_METHOD, type EnhanceFallback, type EnhanceMethod, type EnhanceProgress, type ReaderEnhance } from './prefs'
-import { QUALITY_TIERS, QUALITY_TIER_LABELS, type QualityTierName } from '../../api/upgrades'
+import { QUALITY_TIERS, QUALITY_TIER_LABELS, type QualityTierName } from '@/api/upgrades'
 
 export type ModelRating = 1 | 2 | 3 | 4 | 5
 export interface EnhanceMethodInfo {

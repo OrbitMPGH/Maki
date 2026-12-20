@@ -7,20 +7,20 @@ public class KavitaLiveReadSync(
     SettingsService settings, IUserSettingsStore userSettings, KavitaUserResolver kavitaUser, KavitaClient kavita,
     KavitaReadImportService readImport, EventBroadcaster events, ILogger<KavitaLiveReadSync> logger,
     KavitaLiveCoverage? coverage = null) : BackgroundService {
-    private static readonly TimeSpan CheckInterval = TimeSpan.FromSeconds(15);
-    private static readonly TimeSpan RetryAfter = TimeSpan.FromMinutes(1);
-    private static readonly TimeSpan NotAdminRetryAfter = TimeSpan.FromMinutes(10);
-    private static readonly TimeSpan Quiet = TimeSpan.FromSeconds(3);
-    private static readonly TimeSpan MaxWait = TimeSpan.FromSeconds(15);
-    private static readonly TimeSpan FailureBackoff = TimeSpan.FromSeconds(10);
-    private const int MaxAttempts = 3;
-    internal sealed record Target(string Url, string ApiKey, int UserId);
-    private readonly record struct Pending(DateTime First, DateTime Last, int Attempts = 0, DateTime NotBefore = default);
-    private readonly ConcurrentDictionary<int, Pending> _pending = new();
-    private readonly SemaphoreSlim _wake = new(0);
-    private HubConnection? _connection;
-    private DateTime _retryAt;
-    private DateTime _reconcileAt;
+    static readonly TimeSpan CheckInterval = Secs(15);
+    static readonly TimeSpan RetryAfter = Mins(1);
+    static readonly TimeSpan NotAdminRetryAfter = Mins(10);
+    static readonly TimeSpan Quiet = Secs(3);
+    static readonly TimeSpan MaxWait = Secs(15);
+    static readonly TimeSpan FailureBackoff = Secs(10);
+    const int MaxAttempts = 3;
+    internal record Target(string Url, string ApiKey, int UserId);
+    readonly record struct Pending(DateTime First, DateTime Last, int Attempts = 0, DateTime NotBefore = default);
+    readonly ConcurrentDictionary<int, Pending> _pending = new();
+    readonly SemaphoreSlim _wake = new(0);
+    HubConnection? _connection;
+    DateTime _retryAt;
+    DateTime _reconcileAt;
     internal Target? Active { get; set; }
     public KavitaLiveStatus Status { get; internal set; }
     internal int PendingCount => _pending.Count;
@@ -36,19 +36,19 @@ public class KavitaLiveReadSync(
         try {
             while (!stoppingToken.IsCancellationRequested) {
                 try {
-                    if (DateTime.UtcNow >= _reconcileAt) {
-                        _reconcileAt = DateTime.UtcNow + CheckInterval;
+                    if (UtcNow >= _reconcileAt) {
+                        _reconcileAt = UtcNow + CheckInterval;
                         await ReconcileAsync(stoppingToken);
                     }
                     await FlushAsync(stoppingToken);
                 } catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; } catch (Exception e) { logger.LogWarning(e, "Kavita live read sync failed"); }
                 var busy = !_pending.IsEmpty && Status == KavitaLiveStatus.Connected;
-                await _wake.WaitAsync(busy ? TimeSpan.FromSeconds(1) : CheckInterval, stoppingToken);
+                await _wake.WaitAsync(busy ? Secs(1) : CheckInterval, stoppingToken);
             }
         } catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { } finally { await DisconnectAsync(); }
     }
 
-    private async Task ReconcileAsync(CancellationToken ct) {
+    async Task ReconcileAsync(CancellationToken ct) {
         var desired = await DesiredAsync(ct);
         if (desired is null) {
             await DisconnectAsync();
@@ -63,21 +63,21 @@ public class KavitaLiveReadSync(
             _pending.Clear();
             _retryAt = DateTime.MinValue;
         }
-        if (_connection is { State: not HubConnectionState.Disconnected } || DateTime.UtcNow < _retryAt) return;
+        if (_connection is { State: not HubConnectionState.Disconnected } || UtcNow < _retryAt) return;
         await ConnectAsync(desired, ct);
     }
 
-    private async Task<Target?> DesiredAsync(CancellationToken ct) {
-        var url = await settings.GetAsync(SettingKeys.KavitaUrl, ct);
-        var apiKey = await settings.GetAsync(SettingKeys.KavitaApiKey, ct);
-        if (string.IsNullOrWhiteSpace(url) || string.IsNullOrWhiteSpace(apiKey)) return null;
+    async Task<Target?> DesiredAsync(CancellationToken ct) {
+        var url = await settings.GetAsync(KavitaUrl, ct);
+        var apiKey = await settings.GetAsync(KavitaApiKey, ct);
+        if (Blank(url) || Blank(apiKey)) return null;
         if (await kavitaUser.ResolveAsync(ct) is not { } userId ||
-            await userSettings.GetAsync(userId, SettingKeys.ReaderPullFromKavita, ct) != "true")
+            await userSettings.GetAsync(userId, ReaderPullFromKavita, ct) != "true")
             return null;
         return new Target(url, apiKey, userId);
     }
 
-    private async Task ConnectAsync(Target target, CancellationToken ct) {
+    async Task ConnectAsync(Target target, CancellationToken ct) {
         await DisconnectAsync();
         Status = KavitaLiveStatus.Connecting;
         KavitaLiveEvents.TokenIdentity? identity;
@@ -86,17 +86,17 @@ public class KavitaLiveReadSync(
         } catch (Exception e) when (e is not OperationCanceledException) {
             logger.LogWarning("Kavita live read sync could not authenticate: {Error}", e.Message);
             Status = KavitaLiveStatus.Unreachable;
-            _retryAt = DateTime.UtcNow + RetryAfter;
+            _retryAt = UtcNow + RetryAfter;
             return;
         }
         if (identity is null) {
             Status = KavitaLiveStatus.Unreachable;
-            _retryAt = DateTime.UtcNow + RetryAfter;
+            _retryAt = UtcNow + RetryAfter;
             return;
         }
         if (!identity.Value.IsAdmin) {
             Status = KavitaLiveStatus.NotAdmin;
-            _retryAt = DateTime.UtcNow + NotAdminRetryAfter;
+            _retryAt = UtcNow + NotAdminRetryAfter;
             return;
         }
         var kavitaUserId = identity.Value.UserId;
@@ -109,11 +109,11 @@ public class KavitaLiveReadSync(
         connection.On<JsonElement>(KavitaLiveEvents.ProgressEvent, message => {
             if (KavitaLiveEvents.SeriesIdFor(message, kavitaUserId) is { } seriesId) {
                 coverage?.Saw(seriesId);
-                Enqueue(seriesId, DateTime.UtcNow);
+                Enqueue(seriesId, UtcNow);
                 Wake();
             }
         });
-        // Disposing a replaced connection raises Closed too, so each handler checks it is still the live one.
+
         connection.Reconnecting += _ => {
             if (ReferenceEquals(_connection, connection)) {
                 Status = KavitaLiveStatus.Connecting;
@@ -132,7 +132,7 @@ public class KavitaLiveReadSync(
             if (ReferenceEquals(_connection, connection)) {
                 Status = KavitaLiveStatus.Unreachable;
                 coverage?.Disconnected();
-                _retryAt = DateTime.UtcNow + RetryAfter;
+                _retryAt = UtcNow + RetryAfter;
                 Wake();
             }
             return Task.CompletedTask;
@@ -146,18 +146,18 @@ public class KavitaLiveReadSync(
         } catch (Exception e) when (e is not OperationCanceledException) {
             logger.LogWarning("Kavita live read sync could not connect: {Error}", e.Message);
             Status = KavitaLiveStatus.Unreachable;
-            _retryAt = DateTime.UtcNow + RetryAfter;
+            _retryAt = UtcNow + RetryAfter;
         }
     }
 
     internal async Task FlushAsync(CancellationToken ct, DateTime? at = null) {
-        // A dropped connection keeps its queue: a chapter finished during the gap is still owed a mark.
+
         if (Active is not { } target || Status != KavitaLiveStatus.Connected) return;
-        var now = at ?? DateTime.UtcNow;
+        var now = at ?? UtcNow;
         foreach (var entry in _pending) {
             var pending = entry.Value;
             if (now < pending.NotBefore || (now - pending.Last < Quiet && now - pending.First < MaxWait)) continue;
-            // Only removes the entry if no newer event touched it since it was read above.
+
             if (!_pending.TryRemove(entry)) continue;
             try {
                 var result = await readImport.MarkSeriesAsync(target.UserId, target.Url, target.ApiKey, entry.Key, ct);
@@ -178,11 +178,11 @@ public class KavitaLiveReadSync(
         }
     }
 
-    private void Wake() {
+    void Wake() {
         if (_wake.CurrentCount == 0) _wake.Release();
     }
 
-    private async Task DisconnectAsync() {
+    async Task DisconnectAsync() {
         if (_connection is not { } connection) return;
         _connection = null;
         coverage?.Disconnected();

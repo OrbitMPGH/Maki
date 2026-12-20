@@ -1,7 +1,5 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn } from 'storybook/test'
-import { settingsMsw } from '../../../.storybook/mocks/settings'
-import { clickBtn, dialogOf, seeText } from '../../../.storybook/storyHelpers'
+import { settingsMsw } from '@sb/mocks/settings'
+import { clickBtn, dialogOf, expect, fn, seeText, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { RatingCategoriesModal } from './RatingCategoriesModal'
 
 const meta = { component: RatingCategoriesModal, tags: ['ai-generated'], args: { opened: true, onClose: fn() }, parameters: { msw: settingsMsw() } } satisfies Meta<typeof RatingCategoriesModal>

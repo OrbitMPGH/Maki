@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
-import type { LastPagesDto } from '../../api/reader'
-import { formatPercent } from '../../format'
+import type { LastPagesDto } from '@/api/reader'
+import { formatPercent } from '@/format'
 import { readStored, writeStored } from '../ui/viewPrefs'
 
 const MAP_KEY = 'hero-progress-view'

@@ -1,10 +1,8 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, waitFor, within } from 'storybook/test'
 import { Button, Tabs } from '@mantine/core'
-import { getHang, getJson } from '../../../.storybook/mocks/api'
-import { seriesDto, seriesMsw } from '../../../.storybook/mocks/series'
-import { chaptersFor } from '../../../.storybook/mocks/series/fixtures'
-import { bodyOf, calledTimes, calledWith, clickBtn, clickRole, noRole, noText, openDialog, route, seeRole, seeText } from '../../../.storybook/storyHelpers'
+import { getHang, getJson } from '@sb/mocks/api'
+import { seriesDto, seriesMsw } from '@sb/mocks/series'
+import { chaptersFor } from '@sb/mocks/series/fixtures'
+import { bodyOf, calledTimes, calledWith, clickBtn, clickRole, expect, fn, hasFocus, noRole, noText, openDialog, route, seeRole, seeText, textCount, wf, within, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { SeriesHero, SeriesHeroSkeleton } from './SeriesHero'
 
 const RATE = 'Rate from 1 to 10'
@@ -30,7 +28,7 @@ const quickRate = (run: (dashes: HTMLElement, ctx: PlayCtx) => Promise<void>): S
 const focusGood7 = async (dashes: HTMLElement, { canvas, userEvent }: PlayCtx) => {
   dashes.focus()
   await userEvent.keyboard('{ArrowRight}')
-  await waitFor(() => expect(canvas.getByRole('button', { name: 'Good 7' })).toHaveFocus())
+  await hasFocus(canvas, 'button', 'Good 7')
 }
 export const Ongoing: Story = {
   play: async ({ canvas }) => {
@@ -66,16 +64,16 @@ export const QuickRateByKeyboard = quickRate(async (dashes, ctx) => {
   await focusGood7(dashes, ctx)
   await ctx.userEvent.keyboard('{ArrowRight}{Enter}')
   await calledWith(ctx.args.onRate, 8)
-  await waitFor(() => expect(ctx.canvas.getByRole('button', { name: RATE })).toHaveFocus())
+  await wf(() => expect(ctx.canvas.getByRole('button', { name: RATE })).toHaveFocus())
 })
 export const QuickRateEscapeAndReopen = quickRate(async (dashes, ctx) => {
   await focusGood7(dashes, ctx)
   await ctx.userEvent.keyboard('{Escape}')
-  await waitFor(() => expect(dashes).toHaveFocus())
+  await wf(() => expect(dashes).toHaveFocus())
   await ctx.userEvent.keyboard('{ArrowLeft}')
   const seven = await ctx.canvas.findByRole('button', { name: 'Good 7' })
-  await waitFor(() => expect(seven).toHaveFocus())
-  await waitFor(() => expect(getComputedStyle(seven).transform).toBe('none'))
+  await wf(() => expect(seven).toHaveFocus())
+  await wf(() => expect(getComputedStyle(seven).transform).toBe('none'))
 })
 export const QuickRateKeyboardThenHover = quickRate(async (dashes, ctx) => {
   await focusGood7(dashes, ctx)
@@ -120,18 +118,18 @@ export const ChapterCountsExplained = hero(
     parameters: chapterMsw({ limit: 40, specials: [10.5, 20.5], unwanted: [40], trailingMissing: 0 }),
     play: async ({ canvas, canvasElement, userEvent }) => {
       const button = await canvas.findByRole('button', { name: COUNTS })
-      await waitFor(() => expect(within(canvasElement).getByText('1 more listed, not wanted')).toBeVisible())
-      await waitFor(() => expect(button).toHaveAttribute('aria-expanded', 'false'))
+      await wf(() => expect(within(canvasElement).getByText('1 more listed, not wanted')).toBeVisible())
+      await wf(() => expect(button).toHaveAttribute('aria-expanded', 'false'))
       button.focus()
       await userEvent.keyboard('{Enter}')
       const dialog = await bodyOf(canvasElement).findByRole('dialog', { name: COUNTS })
-      await waitFor(() => expect(Array.from(dialog.querySelectorAll('p') as NodeListOf<HTMLParagraphElement>).map((p) => p.textContent)).toEqual([
+      await wf(() => expect(Array.from(dialog.querySelectorAll('p') as NodeListOf<HTMLParagraphElement>).map((p) => p.textContent)).toEqual([
         '42 chapters are listed, the count on the Chapters tab and under Listed.', '2 of them have a decimal number or none, like extras or specials.',
         'Downloads counts the 41 chapters you want or already have. 1 more is listed but not wanted.', 'Your sources go up to ch. 40.',
         'MangaBaka lists 45 chapters.', 'You have finished 25 chapters, up to ch. 24. Next up is Vol.3 Ch.25.',
       ]))
       await userEvent.keyboard('{Escape}')
-      await waitFor(() => expect(button).toHaveAttribute('aria-expanded', 'false'))
+      await wf(() => expect(button).toHaveAttribute('aria-expanded', 'false'))
     },
   },
 )
@@ -141,7 +139,7 @@ export const ProgressAgainstWantedChapters = hero(
     args: { readUpTo: 43 },
     parameters: chapterMsw({ limit: 40, specials: [10.5, 20.5], trailingMissing: 0 }),
     play: async ({ canvas, canvasElement, userEvent }) => {
-      await waitFor(() => expect(canvas.getAllByText('43 / 43 chapters')).toHaveLength(2))
+      await textCount(canvas, '43 / 43 chapters', 2)
       await noText(canvas, '43 / 56 chapters')
       const dialog = await openDialog(canvas, userEvent, COUNTS, COUNTS, canvasElement)
       await seeText(dialog, 'Downloads counts the 43 chapters you want or already have. 2 more are listed but not wanted.', 'MangaBaka lists 56 chapters.')

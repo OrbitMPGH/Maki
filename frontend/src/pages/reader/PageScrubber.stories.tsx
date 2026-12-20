@@ -1,6 +1,4 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, waitFor } from 'storybook/test'
-import { seeText } from '../../../.storybook/storyHelpers'
+import { expect, fn, seeText, wf, type Meta, type StoryObj } from '@sb/storyHelpers'
 import PageScrubber from './PageScrubber'
 
 const meta = {
@@ -32,6 +30,6 @@ export const HoverPreviewGlides: Story = {
     const pos = canvasElement.querySelector<HTMLElement>('.reader-scrub-preview-pos')!
     const firstX = pos.style.getPropertyValue('--reader-scrub-x')
     move(0.7)
-    await waitFor(() => expect(pos.style.getPropertyValue('--reader-scrub-x')).not.toBe(firstX))
+    await wf(() => expect(pos.style.getPropertyValue('--reader-scrub-x')).not.toBe(firstX))
   },
 }

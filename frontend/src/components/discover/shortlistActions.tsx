@@ -3,8 +3,8 @@ import { useLingui } from '@lingui/react/macro'
 import { useQueryClient } from '@tanstack/react-query'
 import {
   OTHER_SOURCE, executeRemoveFromShortlist, executeRestoreShortlistEntry, executeSaveToShortlist, useIsShortlisted, type ShortlistSource,
-} from '../../api/shortlist'
-import { notifications } from '../../lib/toast'
+} from '@/api/shortlist'
+import { notifications } from '@/lib/toast'
 
 const handled = () => {}
 

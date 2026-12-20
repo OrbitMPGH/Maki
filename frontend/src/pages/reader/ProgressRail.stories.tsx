@@ -1,7 +1,7 @@
+import { expect, fn, qHas, wf, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { useState } from 'react'
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, userEvent, waitFor } from 'storybook/test'
-import { pageUrlsFor } from '../../../.storybook/mocks/entry/fixtures'
+import { userEvent } from 'storybook/test'
+import { pageUrlsFor } from '@sb/mocks/entry/fixtures'
 import ContinuousView from './ContinuousView'
 import ProgressRail from './ProgressRail'
 import { createStripTracker } from './stripPosition'
@@ -26,14 +26,14 @@ const scroller = (el: HTMLElement) => el.querySelector<HTMLElement>('.reader-sur
 export const Active: Story = {
   play: async ({ canvas, canvasElement }) => {
     const rail = await canvas.findByRole('slider', { name: 'Chapter progress' })
-    await waitFor(() => expect(rail).toHaveAttribute('aria-valuenow', '1'))
-    await waitFor(() => expect(canvasElement.querySelector('.reader-continuous')).toHaveAttribute('data-shaped'))
+    await wf(() => expect(rail).toHaveAttribute('aria-valuenow', '1'))
+    await wf(() => expect(canvasElement.querySelector('.reader-continuous')).toHaveAttribute('data-shaped'))
     rail.focus()
     await userEvent.keyboard('{End}')
-    await waitFor(() => { const v = scroller(canvasElement); expect(v.scrollHeight - v.scrollTop - v.clientHeight).toBeLessThan(2) })
-    await waitFor(() => expect(rail.style.getPropertyValue('--rail-progress')).toBe('100%'))
+    await wf(() => { const v = scroller(canvasElement); expect(v.scrollHeight - v.scrollTop - v.clientHeight).toBeLessThan(2) })
+    await wf(() => expect(rail.style.getPropertyValue('--rail-progress')).toBe('100%'))
     await userEvent.keyboard('{Home}')
-    await waitFor(() => expect(scroller(canvasElement).scrollTop).toBe(0))
+    await wf(() => expect(scroller(canvasElement).scrollTop).toBe(0))
   },
 }
 export const Reading: Story = {
@@ -43,9 +43,9 @@ export const Reading: Story = {
     await expect(rail).not.toHaveAttribute('data-active')
     await expect(rail).toHaveAttribute('tabindex', '-1')
     const view = scroller(canvasElement)
-    await waitFor(() => expect(view.scrollHeight).toBeGreaterThan(view.clientHeight * 4))
+    await wf(() => expect(view.scrollHeight).toBeGreaterThan(view.clientHeight * 4))
     view.scrollTop = view.scrollHeight / 2
-    await waitFor(() => expect(Number(rail.getAttribute('aria-valuenow'))).toBeGreaterThan(10))
+    await wf(() => expect(Number(rail.getAttribute('aria-valuenow'))).toBeGreaterThan(10))
   },
 }
 export const TallSlices: Story = {
@@ -53,9 +53,9 @@ export const TallSlices: Story = {
   play: async ({ canvas, canvasElement }) => {
     const rail = await canvas.findByRole('slider', { name: 'Chapter progress' })
     const view = scroller(canvasElement)
-    await waitFor(() => expect(view.querySelector('img[data-loaded]')).not.toBeNull())
+    await qHas(view, 'img[data-loaded]')
     view.scrollTop = view.querySelector<HTMLImageElement>('img.reader-page')!.offsetHeight * 0.25
-    await waitFor(() => { const share = parseFloat(rail.style.getPropertyValue('--rail-progress')); expect(share).toBeGreaterThan(5); expect(share).toBeLessThan(20) })
+    await wf(() => { const share = parseFloat(rail.style.getPropertyValue('--rail-progress')); expect(share).toBeGreaterThan(5); expect(share).toBeLessThan(20) })
     await expect(rail).toHaveAttribute('aria-valuenow', '1')
   },
 }

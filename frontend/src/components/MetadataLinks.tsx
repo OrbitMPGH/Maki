@@ -1,8 +1,8 @@
 import { Group } from '@mantine/core'
 import type { MouseEvent, ReactNode } from 'react'
 import { useLingui } from '@lingui/react/macro'
-import type { MetadataLink } from '../api/types'
-import { siteInfo } from '../lib/metadataSites'
+import type { MetadataLink } from '@/api/types'
+import { siteInfo } from '@/lib/metadataSites'
 import { MetadataSiteIcon } from './MetadataSiteIcon'
 import { Tooltip } from './ui/Tooltip'
 

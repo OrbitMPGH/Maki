@@ -1,9 +1,7 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
 import { Modal, Text } from '@mantine/core'
-import { expect, waitFor } from 'storybook/test'
-import { discoverPage, resetTabState } from '../../.storybook/mocks/discover'
-import { bodyOf, clickBtn, clickText, noRole, seeRole, seeText } from '../../.storybook/storyHelpers'
-import type { RecommendationFilters } from '../api/hooks'
+import { discoverPage, resetTabState } from '@sb/mocks/discover'
+import { bodyOf, clickBtn, clickText, expect, goneText, noRole, roleCount, seeRole, seeText, wf, type Meta, type StoryObj } from '@sb/storyHelpers'
+import type { RecommendationFilters } from '@/api/hooks'
 import { CatalogueFilterBar, useCatalogueFilterSlots } from './CatalogueFilterBar'
 import { useCatalogueFilters } from './CatalogueFilters'
 
@@ -52,10 +50,10 @@ export const TagPageUnderAddFilter: Story = {
     await userEvent.type(await b.findByRole('textbox', { name: 'Search tags' }), 'rev')
     await clickBtn(b, userEvent, 'Include Revenge')
     await clickBtn(b, userEvent, 'More options for Revenge')
-    await waitFor(() => expect(b.getAllByRole('button', { name: /Back/ })).toHaveLength(1))
+    await roleCount(b, 'button', /Back/, 1)
     await expect(b.getByText('Match series where this tag is')).toBeInTheDocument()
     await clickBtn(b, userEvent, /Back/)
-    await waitFor(() => expect(b.getByRole('textbox', { name: 'Search tags' })).toBeInTheDocument())
+    await wf(() => expect(b.getByRole('textbox', { name: 'Search tags' })).toBeInTheDocument())
   },
 }
 export const RatingStops: Story = {
@@ -77,6 +75,6 @@ export const InsideModal: Story = {
     await clickBtn(b, userEvent, 'Genres')
     await expect(await clickText(b, userEvent, 'Genres and tags')).toBeVisible()
     await clickText(b, userEvent, 'Modal body')
-    await waitFor(() => expect(b.queryByText('Genres and tags')).toBeNull())
+    await goneText(b, 'Genres and tags')
   },
 }

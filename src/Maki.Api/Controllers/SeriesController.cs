@@ -10,24 +10,24 @@ public class SeriesController(
     RecommendationFeedbackService recommendationFeedback, ReadingProfileService readingProfiles,
     ReadingTimeEstimateService readingTimeEstimates, SourceAvailability sourceAvailability, ICurrentUser currentUser,
     IUserSettings userSettings, NotificationService notifications, IUserLocaleResolver locales, ILogger<SeriesController> logger,
-    CoverAccentCache? coverAccents = null, ReaderArchiveCache? archives = null) : ControllerBase {
-    private string? _titleLanguage;
-    private bool _titleLanguageRead;
-    private async Task<string?> TitleLanguageAsync(CancellationToken ct) {
+    CoverAccentCache? coverAccents = null, ReaderArchiveCache? archives = null) : MakiControllerBase(localizer) {
+    string? _titleLanguage;
+    bool _titleLanguageRead;
+    async Task<string?> TitleLanguageAsync(CancellationToken ct) {
         if (!_titleLanguageRead) {
-            _titleLanguage = await userSettings.GetAsync(SettingKeys.UiTitleLanguage, ct);
+            _titleLanguage = await userSettings.GetAsync(UiTitleLanguage, ct);
             _titleLanguageRead = true;
         }
         return _titleLanguage;
     }
 
-    private const int RailSize = 20;
-    [Authorize(Policy = Policies.EditMetadata), HttpPost("{id:int}/refreshmetadata")]
+    const int RailSize = 20;
+    [Authorize(EditMetadata), HttpPost("{id:int}/refreshmetadata")]
     public async Task<IActionResult> RefreshMetadata(int id, CancellationToken ct) {
         var series = await db.Series.Include(s => s.RootFolder).FirstOrDefaultAsync(s => s.Id == id, ct);
         if (series is null) return NotFound();
         if (await metadataRefresh.LookupAsync(series, ct) is not { } metadata)
-            return this.Fail(localizer, "error.series.metadataRefreshFailed");
+            return Fail("error.series.metadataRefreshFailed");
         var (mangaBakaId, key) = (series.MangaBakaId, SeriesIdentity.For(series));
         await metadataRefresh.ApplyAsync(series, metadata, includeCover: true, SeriesMetadataField.None, ct,
             reloadSeries: () => SeriesMetadataLocks.ReloadAsync(db, series, ct));
@@ -49,18 +49,18 @@ public class SeriesController(
     }
 
     public record UpdateComicInfoRequest(bool ReplaceTitles = false);
-    [Authorize(Policy = Policies.EditMetadata), HttpPost("{id:int}/updatecomicinfo")]
+    [Authorize(EditMetadata), HttpPost("{id:int}/updatecomicinfo")]
     public async Task<IActionResult> UpdateComicInfo(
         int id, [FromBody(EmptyBodyBehavior = Microsoft.AspNetCore.Mvc.ModelBinding.EmptyBodyBehavior.Allow)] UpdateComicInfoRequest? request,
         CancellationToken ct) {
         var series = await db.Series.Include(s => s.RootFolder).FirstOrDefaultAsync(s => s.Id == id, ct);
         if (series is null) return NotFound();
-        if (series.RootFolder is null) return this.Fail(localizer, "error.series.noRootFolder");
+        if (series.RootFolder is null) return Fail("error.series.noRootFolder");
         var (updated, total, skippedHardlinks) = await cbzLinkService.UpdateComicInfoAsync(series, request?.ReplaceTitles ?? false, ct);
         return Ok(new { updated, total, skippedHardlinks });
     }
 
-    private async Task<VolumeHoldDto?> VolumeHoldAsync(int id, CancellationToken ct) {
+    async Task<VolumeHoldDto?> VolumeHoldAsync(int id, CancellationToken ct) {
         if (HttpContext?.RequestServices.GetService<VolumeFirstGate>() is not { } gate) return null;
         var hold = await gate.CheckAsync(id, ct);
         return hold.Active
@@ -68,78 +68,77 @@ public class SeriesController(
             : null;
     }
 
-    [Authorize(Policy = Policies.DownloadChapters), HttpPost("{id:int}/searchmissing")]
+    [Authorize(DownloadChapters), HttpPost("{id:int}/searchmissing")]
     public Task<IActionResult> SearchMissing(int id, CancellationToken ct) => QueueNextWantedAsync(id, int.MaxValue, ct);
     public record DownloadNextRequest(int Count);
-    [Authorize(Policy = Policies.DownloadChapters), HttpPost("{id:int}/download/next")]
-    public Task<IActionResult> DownloadNext(int id, [FromBody] DownloadNextRequest request, CancellationToken ct) =>
+    [Authorize(DownloadChapters), HttpPost("{id:int}/download/next")]
+    public Task<IActionResult> DownloadNext(int id, DownloadNextRequest request, CancellationToken ct) =>
         request.Count < 1
-            ? Task.FromResult<IActionResult>(this.Fail(localizer, "error.series.invalidDownloadCount"))
+            ? Task.FromResult<IActionResult>(Fail("error.series.invalidDownloadCount"))
             : QueueNextWantedAsync(id, request.Count, ct);
-    private async Task<IActionResult> QueueNextWantedAsync(int id, int count, CancellationToken ct) {
+    async Task<IActionResult> QueueNextWantedAsync(int id, int count, CancellationToken ct) {
         var series = await db.Series.Where(s => s.Id == id).Select(s => new { s.Title, s.ArchivedAt }).FirstOrDefaultAsync(ct);
         if (series is null) return NotFound();
-        if (series.ArchivedAt is not null) return this.Conflict(localizer, "error.series.archived");
+        if (series.ArchivedAt is not null) return ConflictMsg("error.series.archived");
         var title = series.Title;
         var chapters = await db.Chapters.Where(c => c.SeriesId == id).ToListAsync(ct);
         return await QueueChaptersAsync(id, title, Chapter.NextWanted(chapters, count), ct);
     }
 
-    private async Task<IActionResult> QueueChaptersAsync(int seriesId, string title, IReadOnlyList<int> chapterIds, CancellationToken ct) {
+    async Task<IActionResult> QueueChaptersAsync(int seriesId, string title, IReadOnlyList<int> chapterIds, CancellationToken ct) {
         var result = await downloadQueue.EnqueueChaptersAsync(chapterIds, DownloadOrigin.Manual, currentUser.UserId, ct);
         var queuedItemIds = result.Queued.Select(item => item.Id).ToList();
         await downloadBatches.QueuedAsync(seriesId, title, queuedItemIds);
         return result.Error is not null
-            ? BadRequest(new { error = localizer.Get(result.Error), queued = queuedItemIds.Count })
+            ? BadRequest(new { error = Localizer.Get(result.Error), queued = queuedItemIds.Count })
             : Ok(new { queued = queuedItemIds.Count });
     }
 
-    [Authorize(Policy = Policies.EditMetadata), HttpPost("{id:int}/refresh")]
+    [Authorize(EditMetadata), HttpPost("{id:int}/refresh")]
     public async Task<IActionResult> Refresh(int id, CancellationToken ct) {
         var series = await db.Series.Where(s => s.Id == id).Select(s => new { s.ArchivedAt }).FirstOrDefaultAsync(ct);
         if (series is null) return NotFound();
-        if (series.ArchivedAt is not null) return this.Conflict(localizer, "error.series.archived");
+        if (series.ArchivedAt is not null) return ConflictMsg("error.series.archived");
         var newChapters = await chapterSyncService.SyncSeriesAsync(id, ct);
         return Ok(new { newChapters = newChapters.Count });
     }
 
-    [Authorize(Policy = Policies.EditMetadata), HttpPost("{id:int}/rescan")]
+    [Authorize(EditMetadata), HttpPost("{id:int}/rescan")]
     public async Task<IActionResult> Rescan(int id, CancellationToken ct) {
         var series = await db.Series.Include(s => s.RootFolder).FirstOrDefaultAsync(s => s.Id == id, ct);
         if (series is null) return NotFound();
-        if (series.RootFolder is null) return this.Fail(localizer, "error.series.noRootFolder");
-        // An archived series does not talk to its sources; relinking what is on disk still works.
+        if (series.RootFolder is null) return Fail("error.series.noRootFolder");
+
         if (series.ArchivedAt is null)
             try { await chapterSyncService.SyncSeriesAsync(id, ct); } catch (Exception ex) {
-                // A dead source shouldn't block relinking files already on disk.
+
                 logger.LogWarning(ex, "Chapter sync failed during rescan of series {Id}", id);
             }
         var result = await cbzLinkService.RescanSeriesAsync(series, ct);
-        return result.RootUnavailable ? this.Fail(localizer, "error.series.rootUnavailable") : Ok(result);
+        return result.RootUnavailable ? Fail("error.series.rootUnavailable") : Ok(result);
     }
 
-    [Authorize(Policy = Policies.EditMetadata), HttpPost("{id:int}/relink/plan")]
-    public async Task<IActionResult> RelinkPlan(int id, [FromBody] RelinkPlanRequest request, CancellationToken ct) {
+    [Authorize(EditMetadata), HttpPost("{id:int}/relink/plan")]
+    public async Task<IActionResult> RelinkPlan(int id, RelinkPlanRequest request, CancellationToken ct) {
         var series = await db.Series.Include(s => s.RootFolder).FirstOrDefaultAsync(s => s.Id == id, ct);
         if (series is null) return NotFound();
-        if (series.RootFolder is null) return this.Fail(localizer, "error.series.noRootFolder");
+        if (series.RootFolder is null) return Fail("error.series.noRootFolder");
         return Ok(await relinkPlanner.PlanAsync(series, request.Options, ct));
     }
 
-    [Authorize(Policy = Policies.EditMetadata), HttpPost("{id:int}/relink")]
-    public async Task<IActionResult> Relink(int id, [FromBody] RelinkRequest request, CancellationToken ct) {
+    [Authorize(EditMetadata), HttpPost("{id:int}/relink")]
+    public async Task<IActionResult> Relink(int id, RelinkRequest request, CancellationToken ct) {
         if (request.DeleteSuperseded && !currentUser.Has(MakiPermission.DeleteSeries)) return Forbid();
-        // Rescan, import linking, cleanup and delete hold this lock; without it one of them could
-        // land between the planner's disk listing and its save.
+
         using var seriesLock = await SeriesLocks.SeriesAsync(id, ct);
         var series = await db.Series.Include(s => s.RootFolder).FirstOrDefaultAsync(s => s.Id == id, ct);
         if (series is null) return NotFound();
-        if (series.RootFolder is null) return this.Fail(localizer, "error.series.noRootFolder");
-        if (await HasActiveDownloadAsync(id, ct)) return this.Conflict(localizer, "error.series.activeDownloadRelink");
+        if (series.RootFolder is null) return Fail("error.series.noRootFolder");
+        if (await HasActiveDownloadAsync(id, ct)) return ConflictMsg("error.series.activeDownloadRelink");
         return Ok(await relinkPlanner.ApplyAsync(series, request.Options, request.DeleteSuperseded, request.ConfirmedSuperseded ?? [], ct));
     }
 
-    private Task<bool> HasActiveDownloadAsync(int seriesId, CancellationToken ct) =>
+    Task<bool> HasActiveDownloadAsync(int seriesId, CancellationToken ct) =>
         db.DownloadQueue.AnyAsync(q => q.SeriesId == seriesId && q.Status != QueueStatus.Completed && q.Status != QueueStatus.Failed &&
             q.Status != QueueStatus.Cancelled && q.Status != QueueStatus.Waiting, ct);
     public record RelinkPlanRequest(string[]? ExcludedPaths, int[]? PinnedChapterIds) {
@@ -165,9 +164,9 @@ public class SeriesController(
     [HttpGet("summary")]
     public async Task<IActionResult> Summary([FromQuery] int[] ids, CancellationToken ct) =>
         Ok(ids.Length == 0 ? [] : await ListRowsAsync([.. ids.Distinct()], ct));
-    private async Task<List<SeriesDto>> ListRowsAsync(int[]? ids, CancellationToken ct) =>
+    async Task<List<SeriesDto>> ListRowsAsync(int[]? ids, CancellationToken ct) =>
         await LibraryListRows.BuildAsync(db, sourceAvailability, mangaBakaStore, appSettings, await TitleLanguageAsync(ct), logger, ids, ct, coverAccents);
-    private async Task<(double? Rating, SeriesNotificationMode NotificationMode, double? ProvisionalRating,
+    async Task<(double? Rating, SeriesNotificationMode NotificationMode, double? ProvisionalRating,
         double? ProvisionalAtChapter, bool Finished, ReadingStatus Status, bool StatusAuto,
         IReadOnlyDictionary<string, int>? RatingBreakdown)> UserStateForAsync(int seriesId, CancellationToken ct) {
         var state = await db.UserSeriesStates.Where(x => x.SeriesId == seriesId)
@@ -185,7 +184,7 @@ public class SeriesController(
     public async Task<IActionResult> Files(int id, [FromServices] UpgradeEvaluationService upgrades, [FromServices] IMemoryCache cache, CancellationToken ct) {
         var series = await db.Series.AsNoTracking().Include(s => s.RootFolder).FirstOrDefaultAsync(s => s.Id == id, ct);
         if (series is null) return NotFound();
-        if (series.RootFolder is null) return this.Fail(localizer, "error.series.noRootFolder");
+        if (series.RootFolder is null) return Fail("error.series.noRootFolder");
         var records = await db.ChapterFiles.AsNoTracking().Where(f => f.SeriesId == id).ToListAsync(ct);
         var chapters = await db.Chapters.Where(c => c.SeriesId == id && c.ChapterFileId != null)
             .Select(c => new { c.ChapterFileId, c.Number, c.Language })
@@ -193,32 +192,29 @@ public class SeriesController(
         var evaluator = await upgrades.ForSeriesAsync(id, ct);
         var languageByFile = chapters.GroupBy(c => c.ChapterFileId!.Value)
             .ToDictionary(g => g.Key, g => g.OrderBy(c => c.Number is null).ThenBy(c => c.Number).First().Language);
-        // A file is linked by any chapter pointing at it, numbered or not: a one-shot has no number
-        // by construction. The numbers only feed the label.
+
         var linkedFileIds = chapters.Select(c => c.ChapterFileId!.Value).ToHashSet();
-        // chapter numbers linked to each ChapterFile, ascending
+
         var chaptersByFile = chapters.GroupBy(c => c.ChapterFileId!.Value)
             .ToDictionary(
         g => g.Key,
-        g => g.Where(c => c.Number != null).OrderBy(c => c.Number).Select(c => c.Number!.Value.ToString("0.###", CultureInfo.InvariantCulture)).ToList());
-        // Keyed by LibraryPaths.ComparisonKey so a row stored with the other OS's separator still
-        // finds its file. Case-sensitive filesystems allow two files whose paths differ only in
-        // case; they collapse to one entry here, so keep the first and don't throw.
-        var diskByRelPath = new Dictionary<string, (string RelPath, string AbsPath)>(StringComparer.OrdinalIgnoreCase);
+        g => g.Where(c => c.Number != null).OrderBy(c => c.Number).Select(c => c.Number!.Value.ToString("0.###", Inv)).ToList());
+
+        var diskByRelPath = new Dictionary<string, (string RelPath, string AbsPath)>(OrdIgnoreCase);
         var folders = await SeriesFolders.ForAsync(db, series, ct);
         foreach (var folder in folders) {
             var seriesDir = Path.Combine(series.RootFolder.Path, folder);
             if (!Directory.Exists(seriesDir)) continue;
-            foreach (var f in Directory.GetFiles(seriesDir, "*", SearchOption.AllDirectories).Where(ComicFile.IsComic).OrderBy(f => f, StringComparer.Ordinal)) {
+            foreach (var f in Directory.GetFiles(seriesDir, "*", SearchOption.AllDirectories).Where(ComicFile.IsComic).OrderBy(f => f, Ord)) {
                 var relPath = Path.Combine(folder, Path.GetRelativePath(seriesDir, f));
                 diskByRelPath.TryAdd(LibraryPaths.ComparisonKey(relPath), (relPath, f));
             }
         }
         SeriesFilesSummary.Remember(cache, id, series.RootFolder.Path, folders,
             records.Select(r => new SeriesFilesSummary.FileRecord(r.Id, r.RelativePath)), diskByRelPath.Keys);
-        var files = new List<SeriesFileDto>();
-        var seenRelPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        // 1. Files Maki has a record for (linked, unlinked, or missing-from-disk).
+        List<SeriesFileDto> files = [];
+        var seenRelPaths = new HashSet<string>(OrdIgnoreCase);
+
         foreach (var record in records) {
             var key = LibraryPaths.ComparisonKey(record.RelativePath);
             seenRelPaths.Add(key);
@@ -235,7 +231,7 @@ public class SeriesController(
                 parsed.Number ?? (decimal?)parsed.Volume,
                 evaluator?.Quality(record, languageByFile.GetValueOrDefault(record.Id)) ?? ChapterFileQualityDto.From(record)));
         }
-        // 2. Files on disk with no record yet (never imported — a rescan would adopt them).
+
         foreach (var (key, (relPath, absPath)) in diskByRelPath) {
             if (seenRelPaths.Contains(key)) continue;
             var parsed = ReleaseNameParser.ParseFileName(relPath);
@@ -246,55 +242,52 @@ public class SeriesController(
                 parsed.Number ?? (decimal?)parsed.Volume, null));
         }
         return Ok(files.OrderBy(f => f.SortKey is null).ThenBy(f => f.SortKey)
-            .ThenBy(f => f.RelativePath, StringComparer.OrdinalIgnoreCase));
+            .ThenBy(f => f.RelativePath, OrdIgnoreCase));
     }
 
     [HttpGet("{id:int}/files/summary")]
     public async Task<IActionResult> FilesSummary(int id, [FromServices] IMemoryCache cache, CancellationToken ct) {
         if (!await db.Series.AnyAsync(s => s.Id == id, ct)) return NotFound();
         var summary = await SeriesFilesSummary.ForAsync(db, cache, id, ct);
-        return summary is null ? this.Fail(localizer, "error.series.noRootFolder") : Ok(summary);
+        return summary is null ? Fail("error.series.noRootFolder") : Ok(summary);
     }
 
-    [Authorize(Policy = Policies.DeleteSeries), HttpDelete("{id:int}/files")]
+    [Authorize(DeleteSeries), HttpDelete("{id:int}/files")]
     public async Task<IActionResult> DeleteFiles(
         int id, [FromBody] string[] relativePaths, [FromServices] ChapterFileDeletion deletion, CancellationToken ct,
-        [FromQuery] bool permanent = false) {
-        if (relativePaths.Length == 0) return this.Fail(localizer, "error.series.noFilesSelected");
+        bool permanent = false) {
+        if (relativePaths.Length == 0) return Fail("error.series.noFilesSelected");
         var series = await db.Series.Include(s => s.RootFolder).FirstOrDefaultAsync(s => s.Id == id, ct);
         if (series is null) return NotFound();
-        if (series.RootFolder is null) return this.Fail(localizer, "error.series.noRootFolder");
-        // A rescan or import holding the lock would otherwise link to, or save over, a row removed here.
+        if (series.RootFolder is null) return Fail("error.series.noRootFolder");
+
         using var seriesLock = await SeriesLocks.SeriesAsync(id, ct);
         var files = await db.ChapterFiles.Where(f => f.SeriesId == id && relativePaths.Contains(f.RelativePath)).ToListAsync(ct);
         var everything = relativePaths
             .Select(p => LibraryPaths.ResolveForDelete(series.RootFolder.Path, LibraryPaths.ComparisonKey(p)))
             .OfType<string>();
         if (!permanent && deletion.Bin.Refusal(series.RootFolder.Path, everything) is { } refusal)
-            return this.BinRefused(localizer, refusal);
-        // The Files tab also lists comics on disk that have no record (never adopted), and those
-        // are what this dialog is most often used to clean up.
+            return BinRefusedMsg(refusal);
+
         var (strayDeleted, strayFailed) = await DeleteStrayFilesAsync(
-            series, relativePaths.Except(files.Select(f => f.RelativePath), StringComparer.Ordinal).ToList(),
+            series, relativePaths.Except(files.Select(f => f.RelativePath), Ord).ToList(),
             deletion, permanent, ct);
-        // A file another series still points at stays on disk, but this series has let go of it,
-        // which is what the user asked for here, so it reads as deleted.
+
         var result = await deletion.DeleteAsync(series, files, ct, permanent ? null : RecycleReason.DeleteFile);
         return Ok(new { deleted = strayDeleted + result.Deleted + result.Kept, failed = strayFailed + result.Failed });
     }
 
-    private async Task<(int Deleted, int Failed)> DeleteStrayFilesAsync(Series series, List<string> relativePaths, ChapterFileDeletion deletion, bool permanent, CancellationToken ct) {
+    async Task<(int Deleted, int Failed)> DeleteStrayFilesAsync(Series series, List<string> relativePaths, ChapterFileDeletion deletion, bool permanent, CancellationToken ct) {
         if (relativePaths.Count == 0) return (0, 0);
         var rootPath = series.RootFolder!.Path;
         var folders = await SeriesFolders.ForAsync(db, series, ct);
-        // Any record anywhere counts, including one under a nested root folder or in a root the
-        // caller cannot see: that file is somebody's chapter, not a stray.
+
         var recorded = await deletion.ClaimedAsync(
         relativePaths.Select(p => LibraryPaths.ResolveForDelete(rootPath, LibraryPaths.ComparisonKey(p))).OfType<string>().ToList(),
         new HashSet<int>(), ct);
         var failed = 0;
         var permanentDeleted = 0;
-        var entries = new List<RecycleBinEntry>();
+        List<RecycleBinEntry> entries = [];
         foreach (var path in relativePaths) {
             var key = LibraryPaths.ComparisonKey(path);
             var absolute = LibraryPaths.ResolveForDelete(rootPath, key);
@@ -312,7 +305,7 @@ public class SeriesController(
         if (entries.Count == 0) return (permanentDeleted, failed);
         await db.SaveChangesAsync(ct);
         var deleted = 0;
-        var stuck = new List<RecycleBinEntry>();
+        List<RecycleBinEntry> stuck = [];
         foreach (var entry in entries)
             if (await deletion.Bin.MoveInAsync(entry, CancellationToken.None)) deleted++;
             else {
@@ -323,7 +316,7 @@ public class SeriesController(
         return (deleted, failed);
     }
 
-    private static string? ParsedLabel(ParsedReleaseFile parsed) {
+    static string? ParsedLabel(ParsedReleaseFile parsed) {
         if (parsed.IsChapter) return $"Ch.{parsed.Number!.Value.ToString("0.###", CultureInfo.InvariantCulture)}";
         if (parsed.IsVolume)
             return parsed.VolumeEnd is { } end && end != parsed.Volume ? $"Vol.{parsed.Volume}-{end}" : $"Vol.{parsed.Volume}";
@@ -338,10 +331,7 @@ public class SeriesController(
             .Where(k => k.Length > 0)
             .ToHashSet();
         bool Matches(string title) => keys.Contains(ScrobbleMatching.NormalizeTitle(title));
-        // Link this library series to its Kavita series by matching the stored title on any
-        // scrobble row. Mappings count too (a review/manual match carries the title but may
-        // have no sync state yet), so a just-resolved series is visible immediately. Only the
-        // title and id columns are read for the match; the full rows are fetched for the hits.
+
         var stateTitles = await db.ScrobbleSyncStates.AsNoTracking().Select(s => new { s.KavitaSeriesId, s.Title }).ToListAsync(ct);
         var unmatchedTitles = await db.ScrobbleUnmatched.AsNoTracking().Select(u => new { u.KavitaSeriesId, u.Title }).ToListAsync(ct);
         var mappingTitles = await db.ScrobbleMappings.AsNoTracking().Select(m => new { m.KavitaSeriesId, m.Title }).ToListAsync(ct);
@@ -361,14 +351,14 @@ public class SeriesController(
             : [];
         var nativeStates = await db.SeriesScrobbleStates.AsNoTracking().Where(s => s.SeriesId == id).ToListAsync(ct);
         var kavitaConfigured =
-            !string.IsNullOrWhiteSpace(await appSettings.GetAsync(SettingKeys.KavitaUrl, ct)) &&
-            !string.IsNullOrWhiteSpace(await appSettings.GetAsync(SettingKeys.KavitaApiKey, ct));
-        var hasCrossIds = series.MalId != null || series.AniListId != null || series.MangaBakaId != null || series.KitsuId != null || !string.IsNullOrEmpty(series.MangaUpdatesId);
-        // Nothing to show and no cost worth paying: skip the tracker auth probes entirely.
+            !Blank(await appSettings.GetAsync(KavitaUrl, ct)) &&
+            !Blank(await appSettings.GetAsync(KavitaApiKey, ct));
+        var hasCrossIds = series.MalId != null || series.AniListId != null || series.MangaBakaId != null || series.KitsuId != null || !Empty(series.MangaUpdatesId);
+
         if (!kavitaConfigured && kavitaIds.Count == 0 && nativeStates.Count == 0 && !hasCrossIds)
             return Ok(new SeriesScrobbleDto(false, false, null, []));
         var mappings = allMappings.Where(m => kavitaIds.Contains(m.KavitaSeriesId)).ToList();
-        var serviceDtos = new List<SeriesScrobbleServiceDto>();
+        List<SeriesScrobbleServiceDto> serviceDtos = [];
         var anyConnected = false;
         foreach (var tracker in scrobbler.Trackers) {
             var connected = await tracker.ConfiguredAsync(ct) && await tracker.AuthenticatedAsync(currentUser.UserId, ct);
@@ -393,19 +383,19 @@ public class SeriesController(
             serviceDtos.Add(
         new SeriesScrobbleServiceDto(
                 tracker.Name, tracker.Label, connected, remoteId, method, remoteId is null ? null : tracker.EntryUrl(remoteId),
-                chapter, volume, status, syncedAt, ScrobbleService.RenderError(error, tracker.Label, localizer), review?.Reason,
+                chapter, volume, status, syncedAt, ScrobbleService.RenderError(error, tracker.Label, Localizer), review?.Reason,
                 candidates));
         }
         return Ok(new SeriesScrobbleDto(
             anyConnected, kavitaIds.Count > 0 || nativeStates.Count > 0, kavitaIds.Count > 0 ? kavitaIds.Min() : null, serviceDtos));
     }
 
-    private static string? NativeRemoteId(Series series, string service) => service switch {
-        "mal" => series.MalId?.ToString(CultureInfo.InvariantCulture),
-        "anilist" => series.AniListId?.ToString(CultureInfo.InvariantCulture),
-        "mangabaka" => series.MangaBakaId?.ToString(CultureInfo.InvariantCulture),
-        "kitsu" => series.KitsuId?.ToString(CultureInfo.InvariantCulture),
-        "mangaupdates" => string.IsNullOrEmpty(series.MangaUpdatesId) ? null : series.MangaUpdatesId,
+    static string? NativeRemoteId(Series series, string service) => service switch {
+        "mal" => series.MalId?.ToString(Inv),
+        "anilist" => series.AniListId?.ToString(Inv),
+        "mangabaka" => series.MangaBakaId?.ToString(Inv),
+        "kitsu" => series.KitsuId?.ToString(Inv),
+        "mangaupdates" => Empty(series.MangaUpdatesId) ? null : series.MangaUpdatesId,
         _ => null,
     };
     [HttpGet("{id:int}/related")]
@@ -413,7 +403,7 @@ public class SeriesController(
         var series = await db.Series.AsNoTracking().FirstOrDefaultAsync(s => s.Id == id, ct);
         if (series is null) return NotFound();
         if (series.MangaBakaId is not int mangaBakaId || !await mangaBakaStore.IsAvailableAsync(ct))
-            return Ok(Array.Empty<MangaBakaRecommendation>());
+            return Ok(Array.Empty<object>());
         var libraryIds = await db.Series.Where(s => s.MangaBakaId != null).Select(s => (long)s.MangaBakaId!.Value).ToListAsync(ct);
         var related = await mangaBakaStore.GetRelatedAsync([mangaBakaId], new HashSet<long>(libraryIds), ContentRating.Allowed(currentUser.MaxContentRating), ct);
         var suppressed = await recommendationFeedback.SuppressedAsync(currentUser.UserId, ct);
@@ -425,7 +415,7 @@ public class SeriesController(
     public async Task<IActionResult> ReadingStats(int id, [FromServices] SeriesReadingStatsService readingStats, CancellationToken ct) {
         var series = await db.Series.AsNoTracking().Where(s => s.Id == id).Select(s => new { s.Type }).FirstOrDefaultAsync(ct);
         if (series is null) return NotFound();
-        var stats = await readingStats.ForAsync(currentUser.UserId, id, series.Type, DateTime.UtcNow, ct);
+        var stats = await readingStats.ForAsync(currentUser.UserId, id, series.Type, UtcNow, ct);
         return stats is null ? NoContent() : Ok(stats);
     }
 
@@ -434,12 +424,10 @@ public class SeriesController(
         var series = await db.Series.AsNoTracking().FirstOrDefaultAsync(s => s.Id == id, ct);
         if (series is null) return NotFound();
         if (series.MangaBakaId is not int mangaBakaId || !await mangaBakaStore.IsAvailableAsync(ct))
-            return Ok(Array.Empty<MangaBakaRecommendation>());
+            return Ok(Array.Empty<object>());
         var pool = await similarSeries.GetAsync(mangaBakaId, ContentRating.Allowed(currentUser.MaxContentRating), ct);
-        if (pool.Count == 0) return Ok(Array.Empty<MangaBakaRecommendation>());
-        // The pool is cached without the library excluded, so that one entry serves every user (see
-        // SimilarSeriesService.GetAsync). Owning is per person, so the strip happens here, through the
-        // scoped query filter — a series in a root folder this caller can't see is not "owned" to them.
+        if (pool.Count == 0) return Ok(Array.Empty<object>());
+
         var owned = await db.Series.Where(s => s.MangaBakaId != null).Select(s => (long)s.MangaBakaId!.Value).ToListAsync(ct);
         var ownedSet = new HashSet<long>(owned);
         var suppressed = await recommendationFeedback.SuppressedAsync(currentUser.UserId, ct);
@@ -464,8 +452,7 @@ public class SeriesController(
             .Select(q => q.Status)
             .ToListAsync(ct);
         var queued = active.Count(status => status is QueueStatus.Queued or QueueStatus.RateLimited);
-        // Null means nothing has been read yet, which the UI hides instead of drawing an empty bar.
-        // Through ReadCounts so this page and the library grid can't disagree about what "read" is.
+
         var readRows = await ReadCounts.Read(db).CountAsync(p => p.SeriesId == id, ct);
         int? readCount = readRows > 0 ? readRows : null;
         var unmonitorSpecials = await LibraryListRows.UnmonitorSpecialsAsync(appSettings, ct);
@@ -477,9 +464,8 @@ public class SeriesController(
         var finished = await db.ReadingStates.AnyAsync(r => r.SeriesId == id && r.Finished, ct);
         var readerPrefs = await readingProfiles.ResolveForAsync(series.Type, userState?.ReaderPrefsJson, userState?.ReadingProfileId, ct);
         var estimateMode = ReadingTimeEstimateService.ModeFor(series.Type, readerPrefs);
-        // The wanted total, as the Progress panel and the Unread filter count, so a listed chapter the
-        // reader turned down is not "left". With nothing wanted every listed chapter counts.
-        var estimateTotal = Math.Max(series.TotalChapters ?? 0, total > 0 ? total : known);
+
+        var estimateTotal = Max(series.TotalChapters ?? 0, total > 0 ? total : known);
         var estimate = await readingTimeEstimates.EstimateAsync(id, estimateTotal, readRows, estimateMode, ct);
         var pendingProposalId = await db.TorrentProposals.Where(p => p.SeriesId == id && p.Status == TorrentProposalStatus.Pending)
             .OrderByDescending(p => p.CreatedAtUtc)
@@ -528,45 +514,37 @@ public class SeriesController(
         return Ok(dto);
     }
 
-    [Authorize(Policy = Policies.AddSeries), HttpPost]
-    public async Task<IActionResult> Add([FromBody] AddSeriesRequest request, CancellationToken ct) {
+    [Authorize(AddSeries), HttpPost]
+    public async Task<IActionResult> Add(AddSeriesRequest request, CancellationToken ct) {
         if (request.AddedFrom is not null and not ("library" or "recommendation"))
-            return this.Fail(localizer, "error.series.unsupportedAddOrigin");
-        // `is not { } id` and not `== Guid.Empty`: ClientMutationId is nullable, so the lifted
-        // comparison is false for an absent field and the guard only ever caught a client that sent
-        // all-zeros on purpose. An add with no id takes neither the receipt lookup nor the receipt
-        // write in SeriesCreationService, so a retried request is a second series.
+            return Fail("error.series.unsupportedAddOrigin");
+
         if (request.ClientMutationId is not { } clientMutationId || clientMutationId == Guid.Empty)
-            return this.Fail(localizer, "error.series.mutationIdRequired");
+            return Fail("error.series.mutationIdRequired");
         if (request.UpgradeProfileId is { } profileId && !await db.UpgradeProfiles.AnyAsync(p => p.Id == profileId, ct))
-            return this.Fail(localizer, "error.upgrades.profileNotFound");
-        // Same answer as a folder that does not exist: a non-admin must not be able to tell a folder
-        // they were not granted apart from one that is not there.
+            return Fail("error.upgrades.profileNotFound");
+
         var everyFolder = currentUser.AllRootFolders || currentUser.Has(MakiPermission.Admin);
         if (!everyFolder && request.RootFolderId is int chosen && !currentUser.RootFolderIds.Contains(chosen))
-            return this.Fail(localizer, "error.series.rootFolderNotFound");
-        // deferSourceMatching: the button is the whole point here. Matching every source and pulling
-        // the first chapter list is tens of seconds of network; the caller gets the series row and
-        // the Sources card shows a spinner until the background worker is done.
+            return Fail("error.series.rootFolderNotFound");
+
         var result = await seriesCreation.CreateAsync(
             request.MetadataProviderId, request.RootFolderId, request.Monitored, request.MonitorNewItems, ct,
             deferSourceMatching: true, incognito: request.Incognito, attributedUserId: currentUser.UserId,
             addedFrom: request.AddedFrom, clientMutationId: clientMutationId, upgradeProfileId: request.UpgradeProfileId,
             usableRootFolderIds: everyFolder ? null : currentUser.RootFolderIds.ToList());
         if (result.Series is null) {
-            // Only when the caller can open that series: otherwise it is the plain "already exists".
+
             if (result.Error is SeriesCreationError.ArchivedInLibrary && result.ExistingSeriesId is int archivedId
                 && await db.Series.AnyAsync(s => s.Id == archivedId, ct))
-                return this.ArchivedExists(localizer, archivedId);
+                return this.ArchivedExists(Localizer, archivedId);
             return result.Error switch {
-                SeriesCreationError.RootFolderNotFound => this.Fail(localizer, "error.series.rootFolderNotFound"),
-                SeriesCreationError.MetadataNotFound => this.Fail(localizer, "error.series.metadataNotFound"),
-                SeriesCreationError.MutationIdReused => this.Conflict(localizer, "error.series.mutationIdReused"),
-                // 410, not 409: the operation really did happen, and its result is the thing that is
-                // gone. Answering "already in library" would send the caller looking for a series
-                // that is not there.
-                SeriesCreationError.OperationResultGone => this.Gone(localizer, "error.series.addResultGone"),
-                _ => this.Conflict(localizer, "error.series.alreadyExists"),
+                SeriesCreationError.RootFolderNotFound => Fail("error.series.rootFolderNotFound"),
+                SeriesCreationError.MetadataNotFound => Fail("error.series.metadataNotFound"),
+                SeriesCreationError.MutationIdReused => ConflictMsg("error.series.mutationIdReused"),
+
+                SeriesCreationError.OperationResultGone => GoneMsg("error.series.addResultGone"),
+                _ => ConflictMsg("error.series.alreadyExists"),
             };
         }
         var response = SeriesDto.FromEntity(result.Series, titleLanguage: await TitleLanguageAsync(ct)) with {
@@ -582,33 +560,29 @@ public class SeriesController(
             : CreatedAtAction(nameof(Get), new { id = result.Series.Id }, response);
     }
 
-    [Authorize(Policy = Policies.DeleteSeries), HttpDelete("{id:int}")]
+    [Authorize(DeleteSeries), HttpDelete("{id:int}")]
     public async Task<IActionResult> Delete(
-        int id, [FromQuery] bool deleteFiles, [FromServices] ChapterFileDeletion deletion, CancellationToken ct,
-        [FromQuery] bool permanent = false) {
+        int id, bool deleteFiles, [FromServices] ChapterFileDeletion deletion, CancellationToken ct,
+        bool permanent = false) {
         var bin = deletion.Bin;
         var series = await db.Series.Include(s => s.RootFolder).FirstOrDefaultAsync(s => s.Id == id, ct);
         if (series is null) return NotFound();
         using var seriesLock = await SeriesLocks.SeriesAsync(id, ct);
 
-        // A worker holding one of its downloads would recreate the folder and drop a file into it
-        // after the row is gone.
         if (await SeriesLocks.InFlight(db.DownloadQueue).AnyAsync(q => q.SeriesId == id, ct))
-            return this.Conflict(localizer, "error.series.activeDownloadDelete");
-        // Worked out while the rows that say what to delete still exist, and carried out after the
-        // row is gone: a locked file must not leave half a folder deleted behind a series that is
-        // still listed.
+            return ConflictMsg("error.series.activeDownloadDelete");
+
         var diskPlan = series.RootFolder is null ? null : await PlanSeriesDiskDeleteAsync(series, deleteFiles, ct);
-        // Saved with the series row's removal, so a failed save leaves both, and moved only after it.
-        var binned = new List<RecycleBinEntry>();
-        var doomed = new List<string>();
+
+        List<RecycleBinEntry> binned = [];
+        List<string> doomed = [];
         if (diskPlan is not null && deleteFiles) {
             var targets = await SeriesBinTargetsAsync(series, diskPlan, deletion, ct);
             if (permanent) {
                 doomed = targets.Select(t => t.Absolute).ToList();
                 targets = [];
             } else if (bin.Refusal(series.RootFolder!.Path, targets.Select(t => t.Absolute)) is { } refusal)
-                return this.BinRefused(localizer, refusal);
+                return BinRefusedMsg(refusal);
             var chapters = (await db.Chapters.Where(c => c.SeriesId == id && c.ChapterFileId != null).ToListAsync(ct))
                 .ToLookup(c => c.ChapterFileId!.Value);
             binned = targets
@@ -619,7 +593,7 @@ public class SeriesController(
         var payload = await SeriesRemovalRecord.PayloadAsync(series, mangaBakaStore, logger, ct);
         var title = series.Title;
         var seriesKey = SeriesIdentity.For(series);
-        // The join rows cascade away with the series, and tag-scoped connections still need them.
+
         var tagIds = await db.SeriesTags.Where(st => st.SeriesId == id).Select(st => st.TagId).ToListAsync(ct);
         var fileIds = await db.ChapterFiles.Where(f => f.SeriesId == id).Select(f => f.Id).ToListAsync(ct);
         await SeriesRemovalRecord.BumpRecommendationOwnersAsync(db, id, ct);
@@ -628,19 +602,19 @@ public class SeriesController(
         foreach (var fileId in fileIds) archives?.Invalidate(fileId);
         archives?.InvalidateSeriesPageSlices(id);
         if (diskPlan is not null) await DeleteSeriesFromDiskAsync(diskPlan, binned, doomed, deletion, id);
-        // Still on somebody's tracker list, so an import list would add it straight back otherwise.
+
         if (series.MangaBakaId is int removedMangaBakaId) await ImportListService.MarkRemovedAsync(db, removedMangaBakaId, ct);
         coverService.DeleteCover(id);
         await stats.RecordAsync(
             StatsEventType.SeriesRemoved, null, title, payloadJson: payload, seriesKey: seriesKey,
             hiddenAfterRemoval: series.Incognito == IncognitoMode.Full, ct: ct);
-        // No SeriesId or link: both would point at a row that no longer exists.
+
         var locale = await locales.DefaultAsync(ct);
         notifications.Dispatch(
         NotificationEventType.SeriesRemoved,
         new NotificationMessage(
-            NotificationEventType.SeriesRemoved, Title: localizer.GetFor(locale, "notify.series.removed.title"),
-            Body: localizer.GetFor(locale, "notify.series.removed.body", new { series = title, filesDeleted = deleteFiles ? "yes" : "no", }),
+            NotificationEventType.SeriesRemoved, Title: Localizer.GetFor(locale, "notify.series.removed.title"),
+            Body: Localizer.GetFor(locale, "notify.series.removed.body", new { series = title, filesDeleted = deleteFiles ? "yes" : "no", }),
             SeriesTitle: title, SeriesTagIds: tagIds));
         return NoContent();
     }
@@ -649,70 +623,68 @@ public class SeriesController(
     public record BulkArchiveSeriesRequest(List<int>? SeriesIds, bool RemoveFiles = false, bool Permanent = false);
     public record RemoveArchivedFilesRequest(bool Permanent = false);
     public record RestoreSeriesRequest(bool RedownloadRemoved = false);
-    [Authorize(Policy = Policies.ArchiveSeries), HttpGet("{id:int}/archive-preview")]
+    [Authorize(ArchiveSeries), HttpGet("{id:int}/archive-preview")]
     public async Task<IActionResult> ArchivePreview(int id, CancellationToken ct) {
         var series = await db.Series.AsNoTracking().Include(s => s.RootFolder).FirstOrDefaultAsync(s => s.Id == id, ct);
         if (series is null) return NotFound();
         return Ok(
             new ArchivePreviewDto(
             FreeableBytes: await SeriesArchiveService.FreeableBytesAsync(db, series, ct),
-            OtherActiveReaders: await SeriesArchiveService.OtherActiveReadersAsync(db, id, currentUser.UserId, DateTime.UtcNow, ct),
+            OtherActiveReaders: await SeriesArchiveService.OtherActiveReadersAsync(db, id, currentUser.UserId, UtcNow, ct),
             RedownloadableChapters: await SeriesArchiveService.RedownloadableChaptersAsync(db, id, ct)));
     }
 
     public sealed record ArchivePreviewDto(long FreeableBytes, int OtherActiveReaders, int RedownloadableChapters);
-    [Authorize(Policy = Policies.ArchiveSeries), HttpPost("{id:int}/archive")]
-    public async Task<IActionResult> Archive(int id, [FromBody] ArchiveSeriesRequest request, [FromServices] SeriesArchiveService archive, CancellationToken ct) {
+    [Authorize(ArchiveSeries), HttpPost("{id:int}/archive")]
+    public async Task<IActionResult> Archive(int id, ArchiveSeriesRequest request, [FromServices] SeriesArchiveService archive, CancellationToken ct) {
         if (request.RemoveFiles && !currentUser.Permissions.Grants(MakiPermission.DeleteSeries)) return Forbid();
         var result = await archive.ArchiveAsync(id, request.RemoveFiles, request.Permanent, ct);
         return ArchiveResponse(result, () => Ok(new { deleted = result.FilesDeleted, failed = result.FilesFailed }));
     }
 
-    [Authorize(Policy = Policies.ArchiveSeries), HttpPost("archive/bulk")]
-    public async Task<IActionResult> ArchiveBulk([FromBody] BulkArchiveSeriesRequest request, [FromServices] SeriesArchiveService archive, CancellationToken ct) {
+    [Authorize(ArchiveSeries), HttpPost("archive/bulk")]
+    public async Task<IActionResult> ArchiveBulk(BulkArchiveSeriesRequest request, [FromServices] SeriesArchiveService archive, CancellationToken ct) {
         if (request.RemoveFiles && !currentUser.Permissions.Grants(MakiPermission.DeleteSeries)) return Forbid();
         var results = await archive.ArchiveManyAsync(request.SeriesIds ?? [], request.RemoveFiles, request.Permanent, ct);
         return Ok(new {
-        results = results.Select(r => new { seriesId = r.SeriesId, ok = r.Result.Succeeded, notFound = r.Result.Status == SeriesArchiveStatus.NotFound, code = r.Result.ErrorKey, error = r.Result.ErrorKey is { } key ? localizer.Get(key, null) : null, permanentDeleteAvailable = r.Result.Status == SeriesArchiveStatus.BinRefused, deleted = r.Result.FilesDeleted, failed = r.Result.FilesFailed})});
+        results = results.Select(r => new { seriesId = r.SeriesId, ok = r.Result.Succeeded, notFound = r.Result.Status == SeriesArchiveStatus.NotFound, code = r.Result.ErrorKey, error = r.Result.ErrorKey is { } key ? Localizer.Get(key, null) : null, permanentDeleteAvailable = r.Result.Status == SeriesArchiveStatus.BinRefused, deleted = r.Result.FilesDeleted, failed = r.Result.FilesFailed})});
     }
 
-    [Authorize(Policy = Policies.DeleteSeries), HttpPost("{id:int}/archive/removefiles")]
-    public async Task<IActionResult> RemoveArchivedFiles(int id, [FromBody] RemoveArchivedFilesRequest request, [FromServices] SeriesArchiveService archive, CancellationToken ct) {
+    [Authorize(DeleteSeries), HttpPost("{id:int}/archive/removefiles")]
+    public async Task<IActionResult> RemoveArchivedFiles(int id, RemoveArchivedFilesRequest request, [FromServices] SeriesArchiveService archive, CancellationToken ct) {
         var result = await archive.RemoveFilesAsync(id, request.Permanent, ct);
         return ArchiveResponse(result, () => Ok(new { deleted = result.FilesDeleted, failed = result.FilesFailed }));
     }
 
-    [Authorize(Policy = Policies.ArchiveSeries), HttpPost("{id:int}/restore")]
-    public async Task<IActionResult> Restore(int id, [FromBody] RestoreSeriesRequest request, [FromServices] SeriesArchiveService archive, CancellationToken ct) {
+    [Authorize(ArchiveSeries), HttpPost("{id:int}/restore")]
+    public async Task<IActionResult> Restore(int id, RestoreSeriesRequest request, [FromServices] SeriesArchiveService archive, CancellationToken ct) {
         if (request.RedownloadRemoved && !currentUser.Permissions.Grants(MakiPermission.DownloadChapters)) return Forbid();
         var result = await archive.RestoreAsync(id, request.RedownloadRemoved, ct);
-        return ArchiveResponse(result, () => Ok(new { queued = result.Queued, queueError = result.QueueError is { } key ? localizer.Get(key, null) : null }));
+        return ArchiveResponse(result, () => Ok(new { queued = result.Queued, queueError = result.QueueError is { } key ? Localizer.Get(key, null) : null }));
     }
 
-    private IActionResult ArchiveResponse(SeriesArchiveResult result, Func<IActionResult> ok) => result.Status switch {
+    IActionResult ArchiveResponse(SeriesArchiveResult result, Func<IActionResult> ok) => result.Status switch {
         SeriesArchiveStatus.Ok => ok(),
         SeriesArchiveStatus.NotFound => NotFound(),
-        SeriesArchiveStatus.Conflict => this.Conflict(localizer, result.ErrorKey!),
-        SeriesArchiveStatus.BinRefused => this.BinRefused(localizer, result.ErrorKey!),
-        _ => this.Fail(localizer, result.ErrorKey!),
+        SeriesArchiveStatus.Conflict => ConflictMsg(result.ErrorKey!),
+        SeriesArchiveStatus.BinRefused => BinRefusedMsg(result.ErrorKey!),
+        _ => Fail(result.ErrorKey!),
     };
-    private sealed record SeriesDiskPlan(string? Folder, bool RemoveFolderWhole, List<string> Files, List<string> PruneIfEmpty, string? Trash, string? MakiCover);
-    private async Task<SeriesDiskPlan> PlanSeriesDiskDeleteAsync(Series series, bool deleteFiles, CancellationToken ct) {
+    record SeriesDiskPlan(string? Folder, bool RemoveFolderWhole, List<string> Files, List<string> PruneIfEmpty, string? Trash, string? MakiCover);
+    async Task<SeriesDiskPlan> PlanSeriesDiskDeleteAsync(Series series, bool deleteFiles, CancellationToken ct) {
         var rootPath = series.RootFolder!.Path;
         var folder = LibraryPaths.ResolveNoLinks(rootPath, series.FolderName);
         if (folder is null && LibraryPaths.Resolve(rootPath, series.FolderName) is { } linked && Directory.Exists(linked))
             logger.LogWarning("Leaving {Folder} on disk: it is or sits under a symbolic link or junction", linked);
-        // A recursive delete of a folder two series share would take the other series' files too,
-        // so then only the files this series tracks go.
+
         var shared = await SeriesFolders.SharedAsync(db, series, ct);
         if (shared)
             logger.LogWarning("Folder {Folder} is shared with another series; deleting only the files series {SeriesId} tracks",
                 series.FolderName, series.Id);
-        // Folders this series only has some files in (a keep-new-standard import's original
-        // folder). Only the files it tracks go, never the whole folder.
+
         var extraFolders = (await SeriesFolders.ForAsync(db, series, ct)).Skip(1).ToList();
         var partialFolders = shared ? extraFolders.Append(series.FolderName).ToList() : extraFolders;
-        var files = new List<string>();
+        List<string> files = [];
         if (deleteFiles) {
             var paths = await db.ChapterFiles.Where(f => f.SeriesId == series.Id).Select(f => f.RelativePath).ToListAsync(ct);
             files.AddRange(
@@ -721,22 +693,19 @@ public class SeriesController(
         var removeWhole = deleteFiles && !shared && folder is not null;
         var prune = extraFolders.Select(extra => LibraryPaths.ResolveNoLinks(rootPath, extra)).OfType<string>().ToList();
         if (!removeWhole && folder is not null) prune.Add(folder);
-        // Replaced copies from upgrades, and a volume import's superseded originals. Their history
-        // rows go with the series, so nothing could restore them afterwards; but they are still the
-        // user's files, so "keep files" leaves them for the trash purge to age out.
+
         var trash = UpgradeTrash.SeriesFolder(rootPath, series.Id);
         if (!deleteFiles) prune.Add(trash);
-        // Read now: the hash record goes with the poster folder once the series is gone. Maki never
-        // writes a folder-level ComicInfo.xml, so that one is always the user's.
+
         var cover = folder is null ? null : Path.Combine(folder, "cover.jpg");
         var makiCover = removeWhole && cover is not null && coverService.IsMakiLibraryCover(series.Id, cover) ? cover : null;
         return new SeriesDiskPlan(folder, removeWhole, files, prune, deleteFiles ? trash : null, makiCover);
     }
 
-    private static bool IsMakiCover(SeriesDiskPlan plan, string path) =>
+    static bool IsMakiCover(SeriesDiskPlan plan, string path) =>
         plan.MakiCover is { } cover && LibraryPaths.FolderComparer.Equals(path, cover);
-    private static bool Present(string path) => System.IO.File.Exists(path) || new FileInfo(path).LinkTarget is not null;
-    private async Task<List<(string Absolute, string Relative, ChapterFile? File)>> SeriesBinTargetsAsync(Series series, SeriesDiskPlan plan, ChapterFileDeletion deletion, CancellationToken ct) {
+    static bool Present(string path) => System.IO.File.Exists(path) || new FileInfo(path).LinkTarget is not null;
+    async Task<List<(string Absolute, string Relative, ChapterFile? File)>> SeriesBinTargetsAsync(Series series, SeriesDiskPlan plan, ChapterFileDeletion deletion, CancellationToken ct) {
         var rootPath = series.RootFolder!.Path;
         var rows = await db.ChapterFiles.Where(f => f.SeriesId == series.Id).OrderBy(f => f.Id).ToListAsync(ct);
         var tracked = new Dictionary<string, ChapterFile>(LibraryPaths.FolderComparer);
@@ -746,7 +715,7 @@ public class SeriesController(
         var paths = new List<string>(plan.Files);
         if (plan is { RemoveFolderWhole: true, Folder: { } folder } && Directory.Exists(folder)) {
             var prefix = folder.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-            paths.AddRange(tracked.Keys.Where(p => p.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)));
+            paths.AddRange(tracked.Keys.Where(p => p.StartsWith(prefix, OrdinalIgnoreCase)));
             paths.AddRange(LibraryPaths.EnumerateFilesNoLinks(folder).Where(p => !IsMakiCover(plan, p)));
         }
         var candidates = paths.Distinct(LibraryPaths.FolderComparer).Where(Present).ToList();
@@ -759,14 +728,14 @@ public class SeriesController(
             .ToList();
     }
 
-    private async Task DeleteSeriesFromDiskAsync(SeriesDiskPlan plan, List<RecycleBinEntry> binned, List<string> doomed, ChapterFileDeletion deletion, int seriesId) {
+    async Task DeleteSeriesFromDiskAsync(SeriesDiskPlan plan, List<RecycleBinEntry> binned, List<string> doomed, ChapterFileDeletion deletion, int seriesId) {
         var bin = deletion.Bin;
         void Attempt(string path, Action delete) {
             try { delete(); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
                 logger.LogWarning(ex, "Could not delete {Path} for removed series {SeriesId}", path, seriesId);
             }
         }
-        var stuck = new List<RecycleBinEntry>();
+        List<RecycleBinEntry> stuck = [];
         foreach (var entry in binned)
             if (!await bin.MoveInAsync(entry, CancellationToken.None)) stuck.Add(entry);
         await bin.ForgetAsync(stuck);
@@ -777,21 +746,21 @@ public class SeriesController(
         if (plan.Trash is { } trash && Directory.Exists(trash)) Attempt(trash, () => Directory.Delete(trash, recursive: true));
     }
 
-    private void PruneSeriesFolder(SeriesDiskPlan plan, string folder, int seriesId) {
+    void PruneSeriesFolder(SeriesDiskPlan plan, string folder, int seriesId) {
         if (SeriesFolders.PruneTree(folder, plan.MakiCover) is var left and > 0)
             logger.LogWarning("Kept {Folder} for removed series {SeriesId}: {Count} entries are still in it", folder, seriesId, left);
     }
 
     public record MoveSeriesRequest(int RootFolderId, bool MoveFiles = true);
-    [Authorize(Policy = Policies.EditMetadata), HttpPost("{id:int}/move")]
-    public async Task<IActionResult> Move(int id, [FromBody] MoveSeriesRequest request, CancellationToken ct) {
+    [Authorize(EditMetadata), HttpPost("{id:int}/move")]
+    public async Task<IActionResult> Move(int id, MoveSeriesRequest request, CancellationToken ct) {
         var result = await new SeriesMoveService(db, currentUser, kavitaScans, logger, archives)
             .MoveAsync(id, request.RootFolderId, request.MoveFiles, ct);
         switch (result.Failure) {
             case SeriesMoveFailure.NotFound: return NotFound();
-            case SeriesMoveFailure.BadRequest: return this.Fail(localizer, result.ErrorKey!, result.Args);
-            case SeriesMoveFailure.Conflict: return this.Conflict(localizer, result.ErrorKey!, result.Args);
-            case SeriesMoveFailure.ServerError: return this.ServerError(localizer, result.ErrorKey!, result.Args);
+            case SeriesMoveFailure.BadRequest: return Fail(result.ErrorKey!, result.Args);
+            case SeriesMoveFailure.Conflict: return ConflictMsg(result.ErrorKey!, result.Args);
+            case SeriesMoveFailure.ServerError: return ServerErrorMsg(result.ErrorKey!, result.Args);
         }
         var series = result.Series!;
         var moved = await UserStateForAsync(series.Id, ct);
@@ -800,17 +769,17 @@ public class SeriesController(
             ProvisionalRating = moved.ProvisionalRating, RatingBreakdown = moved.RatingBreakdown,
             ProvisionalAtChapter = moved.ProvisionalAtChapter, Finished = moved.Finished, ReadingStatus = moved.Status.ToString(),
             ReadingStatusAuto = moved.StatusAuto,
-            Warnings = [localizer.Get("error.series.folderMoved", new { from = result.FromPath, to = result.ToPath })]});
+            Warnings = [Localizer.Get("error.series.folderMoved", new { from = result.FromPath, to = result.ToPath })]});
     }
 
     public record RenameSeriesRequest(List<int> SeriesIds);
-    [Authorize(Policy = Policies.EditMetadata), HttpGet("{id:int}/rename/preview")]
+    [Authorize(EditMetadata), HttpGet("{id:int}/rename/preview")]
     public async Task<IActionResult> RenamePreview(int id, CancellationToken ct) {
         var plan = await seriesRename.PlanAsync(id, ct);
         return plan is null ? NotFound() : Ok(plan);
     }
 
-    [Authorize(Policy = Policies.EditMetadata), HttpPost("{id:int}/rename")]
+    [Authorize(EditMetadata), HttpPost("{id:int}/rename")]
     public async Task<IActionResult> Rename(
         int id,
         [FromBody(EmptyBodyBehavior = Microsoft.AspNetCore.Mvc.ModelBinding.EmptyBodyBehavior.Allow)] RenameConfirmRequest? request,
@@ -823,44 +792,44 @@ public class SeriesController(
     }
 
     public record RenameConfirmRequest(string? Fingerprint);
-    [Authorize(Policy = Policies.EditMetadata), HttpPost("rename")]
-    public async Task<IActionResult> RenameMany([FromBody] RenameSeriesRequest request, CancellationToken ct) =>
+    [Authorize(EditMetadata), HttpPost("rename")]
+    public async Task<IActionResult> RenameMany(RenameSeriesRequest request, CancellationToken ct) =>
         Ok(await seriesRename.RenameManyAsync(request.SeriesIds ?? [], ct));
     public record BulkSeriesRequest(List<int>? SeriesIds);
     public record BulkMoveSeriesRequest(List<int>? SeriesIds, int RootFolderId, bool MoveFiles = true);
     public record BulkMonitorModeRequest(List<int>? SeriesIds, string Mode);
-    [Authorize(Policy = Policies.EditMetadata), HttpPost("refresh/bulk")]
-    public Task<IActionResult> RefreshBulk([FromBody] BulkSeriesRequest request,
+    [Authorize(EditMetadata), HttpPost("refresh/bulk")]
+    public Task<IActionResult> RefreshBulk(BulkSeriesRequest request,
         [FromServices] SeriesBulkOperations operations, [FromServices] DataScope scope,
         [FromServices] IRequestLocale locale, CancellationToken ct) =>
         QueueBulkAsync(SeriesBulkAction.Refresh, request.SeriesIds, operations, scope, locale, ct);
-    [Authorize(Policy = Policies.EditMetadata), HttpPost("rescan/bulk")]
-    public Task<IActionResult> RescanBulk([FromBody] BulkSeriesRequest request,
+    [Authorize(EditMetadata), HttpPost("rescan/bulk")]
+    public Task<IActionResult> RescanBulk(BulkSeriesRequest request,
         [FromServices] SeriesBulkOperations operations, [FromServices] DataScope scope,
         [FromServices] IRequestLocale locale, CancellationToken ct) =>
         QueueBulkAsync(SeriesBulkAction.Rescan, request.SeriesIds, operations, scope, locale, ct);
-    [Authorize(Policy = Policies.EditMetadata), HttpPost("refreshmetadata/bulk")]
-    public Task<IActionResult> RefreshMetadataBulk([FromBody] BulkSeriesRequest request,
+    [Authorize(EditMetadata), HttpPost("refreshmetadata/bulk")]
+    public Task<IActionResult> RefreshMetadataBulk(BulkSeriesRequest request,
         [FromServices] SeriesBulkOperations operations, [FromServices] DataScope scope,
         [FromServices] IRequestLocale locale, CancellationToken ct) =>
         QueueBulkAsync(SeriesBulkAction.RefreshMetadata, request.SeriesIds, operations, scope, locale, ct);
-    [Authorize(Policy = Policies.DownloadChapters), HttpPost("searchmissing/bulk")]
-    public Task<IActionResult> SearchMissingBulk([FromBody] BulkSeriesRequest request,
+    [Authorize(DownloadChapters), HttpPost("searchmissing/bulk")]
+    public Task<IActionResult> SearchMissingBulk(BulkSeriesRequest request,
         [FromServices] SeriesBulkOperations operations, [FromServices] DataScope scope,
         [FromServices] IRequestLocale locale, CancellationToken ct) =>
         QueueBulkAsync(SeriesBulkAction.SearchMissing, request.SeriesIds, operations, scope, locale, ct);
-    [Authorize(Policy = Policies.EditMetadata), HttpPost("rename/bulk")]
-    public Task<IActionResult> RenameBulk([FromBody] BulkSeriesRequest request,
+    [Authorize(EditMetadata), HttpPost("rename/bulk")]
+    public Task<IActionResult> RenameBulk(BulkSeriesRequest request,
         [FromServices] SeriesBulkOperations operations, [FromServices] DataScope scope,
         [FromServices] IRequestLocale locale, CancellationToken ct) =>
         QueueBulkAsync(SeriesBulkAction.Rename, request.SeriesIds, operations, scope, locale, ct);
-    [Authorize(Policy = Policies.EditMetadata), HttpPost("move/bulk")]
-    public async Task<IActionResult> MoveBulk([FromBody] BulkMoveSeriesRequest request,
+    [Authorize(EditMetadata), HttpPost("move/bulk")]
+    public async Task<IActionResult> MoveBulk(BulkMoveSeriesRequest request,
         [FromServices] SeriesBulkOperations operations, [FromServices] DataScope scope,
         [FromServices] IRequestLocale locale, CancellationToken ct) {
         if (!await db.RootFolders.AnyAsync(f => f.Id == request.RootFolderId, ct)
             || (!currentUser.AllRootFolders && !currentUser.RootFolderIds.Contains(request.RootFolderId)))
-            return this.Fail(localizer, "error.series.rootFolderNotFound");
+            return Fail("error.series.rootFolderNotFound");
         return await QueueBulkAsync(SeriesBulkAction.Move, request.SeriesIds, operations, scope, locale, ct, request.RootFolderId, request.MoveFiles);
     }
 
@@ -870,10 +839,10 @@ public class SeriesController(
     [HttpPost("bulk/{operationId:guid}/cancel")]
     public IActionResult CancelBulk(Guid operationId, [FromServices] SeriesBulkOperations operations) =>
         operations.TryCancel(operationId, currentUser.UserId) ? NoContent() : NotFound();
-    [Authorize(Policy = Policies.EditMetadata), HttpPost("monitormode/bulk")]
-    public async Task<IActionResult> SetMonitorModeBulk([FromBody] BulkMonitorModeRequest request, CancellationToken ct) {
+    [Authorize(EditMetadata), HttpPost("monitormode/bulk")]
+    public async Task<IActionResult> SetMonitorModeBulk(BulkMonitorModeRequest request, CancellationToken ct) {
         if (!Enum.TryParse<NewChapterMonitorMode>(request.Mode, true, out var mode) || !Enum.IsDefined(mode))
-            return this.Fail(localizer, "error.series.unknownMonitorMode", new { mode = request.Mode });
+            return Fail("error.series.unknownMonitorMode", new { mode = request.Mode });
         var wanted = (request.SeriesIds ?? []).Distinct().ToList();
         if (wanted.Count > SeriesBulkOperations.MaxSeries) return BadRequest();
         var visible = await VisibleSeriesAsync(wanted, ct);
@@ -885,7 +854,7 @@ public class SeriesController(
         return Ok(new { updated, skipped = wanted.Where(id => !visible.Contains(id)).ToList() });
     }
 
-    private async Task<IActionResult> QueueBulkAsync(SeriesBulkAction action, List<int>? ids,
+    async Task<IActionResult> QueueBulkAsync(SeriesBulkAction action, List<int>? ids,
         SeriesBulkOperations operations, DataScope scope, IRequestLocale locale, CancellationToken ct,
         int? rootFolderId = null, bool moveFiles = false) {
         var wanted = (ids ?? []).Distinct().ToList();
@@ -898,17 +867,17 @@ public class SeriesController(
         return Accepted(new { operationId = (Guid?)operation.Id, total = queued.Count, skipped });
     }
 
-    private async Task<HashSet<int>> VisibleSeriesAsync(List<int> ids, CancellationToken ct) =>
+    async Task<HashSet<int>> VisibleSeriesAsync(List<int> ids, CancellationToken ct) =>
         ids.Count == 0
             ? []
             : (await db.Series.Where(s => ids.Contains(s.Id)).Select(s => s.Id).ToListAsync(ct)).ToHashSet();
     public record MonitorModeRequest(string Mode);
     public record SetRatingRequest(double? Rating);
     public record SetRatingBreakdownRequest(Dictionary<string, JsonElement>? Scores);
-    [Authorize(Policy = Policies.EditMetadata), HttpPost("{id:int}/monitormode")]
-    public async Task<IActionResult> SetMonitorMode(int id, [FromBody] MonitorModeRequest request, CancellationToken ct) {
+    [Authorize(EditMetadata), HttpPost("{id:int}/monitormode")]
+    public async Task<IActionResult> SetMonitorMode(int id, MonitorModeRequest request, CancellationToken ct) {
         if (!Enum.TryParse<NewChapterMonitorMode>(request.Mode, true, out var mode) || !Enum.IsDefined(mode))
-            return this.Fail(localizer, "error.series.unknownMonitorMode", new { mode = request.Mode });
+            return Fail("error.series.unknownMonitorMode", new { mode = request.Mode });
         var series = await db.Series.FindAsync([id], ct);
         if (series is null) return NotFound();
         series.MonitorNewItems = mode;
@@ -917,23 +886,23 @@ public class SeriesController(
     }
 
     public record UpgradeProfileRequest(int? UpgradeProfileId);
-    [Authorize(Policy = Policies.EditMetadata), HttpPost("{id:int}/upgradeprofile")]
-    public async Task<IActionResult> SetUpgradeProfile(int id, [FromBody] UpgradeProfileRequest request, CancellationToken ct) {
+    [Authorize(EditMetadata), HttpPost("{id:int}/upgradeprofile")]
+    public async Task<IActionResult> SetUpgradeProfile(int id, UpgradeProfileRequest request, CancellationToken ct) {
         var series = await db.Series.FindAsync([id], ct);
         if (series is null) return NotFound();
         if (request.UpgradeProfileId is { } profileId && !await db.UpgradeProfiles.AnyAsync(p => p.Id == profileId, ct))
-            return this.Fail(localizer, "error.upgrades.profileNotFound");
+            return Fail("error.upgrades.profileNotFound");
         series.UpgradeProfileId = request.UpgradeProfileId;
         await db.SaveChangesAsync(ct);
         return Ok(new { upgradeProfileId = series.UpgradeProfileId });
     }
 
     public record ReadFileCleanupRequest(string Mode);
-    // DeleteSeries, not EditMetadata: On overrides the instance switch and the cleanup deletes for good.
-    [Authorize(Policy = Policies.DeleteSeries), HttpPost("{id:int}/readcleanup")]
-    public async Task<IActionResult> SetReadFileCleanup(int id, [FromBody] ReadFileCleanupRequest request, CancellationToken ct) {
+
+    [Authorize(DeleteSeries), HttpPost("{id:int}/readcleanup")]
+    public async Task<IActionResult> SetReadFileCleanup(int id, ReadFileCleanupRequest request, CancellationToken ct) {
         if (!Enum.TryParse<ReadFileCleanup>(request.Mode, true, out var mode) || !Enum.IsDefined(mode))
-            return this.Fail(localizer, "error.series.invalidReadCleanup");
+            return Fail("error.series.invalidReadCleanup");
         var series = await db.Series.FindAsync([id], ct);
         if (series is null) return NotFound();
         series.ReadFileCleanup = mode;
@@ -942,11 +911,11 @@ public class SeriesController(
     }
 
     public record PageConversionRequest(string Mode);
-    [Authorize(Policy = Policies.Admin), HttpPost("{id:int}/pageconversion")]
-    public async Task<IActionResult> SetPageConversion(int id, [FromBody] PageConversionRequest request, [FromServices] PageConversionPlanService plans, CancellationToken ct) {
+    [AdminOnly, HttpPost("{id:int}/pageconversion")]
+    public async Task<IActionResult> SetPageConversion(int id, PageConversionRequest request, [FromServices] PageConversionPlanService plans, CancellationToken ct) {
         if (!Enum.TryParse<PageConversionOverride>(request.Mode, true, out var mode) || !Enum.IsDefined(mode) ||
             int.TryParse(request.Mode, out _))
-            return this.Fail(localizer, "error.series.invalidPageConversion");
+            return Fail("error.series.invalidPageConversion");
         var series = await db.Series.FindAsync([id], ct);
         if (series is null) return NotFound();
         if (series.PageConversion != mode) {
@@ -957,24 +926,23 @@ public class SeriesController(
         return Ok(new { pageConversion = mode.ToString() });
     }
 
-    [Authorize(Policy = Policies.Admin), HttpGet("{id:int}/pageconversion/history")]
+    [AdminOnly, HttpGet("{id:int}/pageconversion/history")]
     public async Task<IActionResult> PageConversionHistory(int id, [FromServices] PageConversionUndoService undo, CancellationToken ct) =>
         await undo.HistoryAsync(id, ct) is { } history ? Ok(history) : NotFound();
     public record PageConversionUndoRequest(bool SetNever, bool ConvertAgain);
-    [Authorize(Policy = Policies.Admin), HttpPost("{id:int}/pageconversion/undo")]
-    public async Task<IActionResult> UndoPageConversion(int id, [FromBody] PageConversionUndoRequest request,
+    [AdminOnly, HttpPost("{id:int}/pageconversion/undo")]
+    public async Task<IActionResult> UndoPageConversion(int id, PageConversionUndoRequest request,
         [FromServices] PageConversionUndoService undo, CancellationToken ct) {
-        if (request.SetNever && request.ConvertAgain) return this.Fail(localizer, "error.pageConversion.undoConflict");
+        if (request.SetNever && request.ConvertAgain) return Fail("error.pageConversion.undoConflict");
         return await undo.UndoAsync(id, request.SetNever, request.ConvertAgain, ct) is { } result ? Ok(result) : NotFound();
     }
 
     public record BulkUpgradeProfileRequest(List<int>? SeriesIds, int? UpgradeProfileId);
-    [Authorize(Policy = Policies.EditMetadata), HttpPost("upgradeprofile/bulk")]
-    public async Task<IActionResult> SetUpgradeProfileBulk([FromBody] BulkUpgradeProfileRequest request, CancellationToken ct) {
+    [Authorize(EditMetadata), HttpPost("upgradeprofile/bulk")]
+    public async Task<IActionResult> SetUpgradeProfileBulk(BulkUpgradeProfileRequest request, CancellationToken ct) {
         if (request.UpgradeProfileId is { } profileId && !await db.UpgradeProfiles.AnyAsync(p => p.Id == profileId, ct))
-            return this.Fail(localizer, "error.upgrades.profileNotFound");
-        // Resolved through db.Series, like the notification bulk: ids outside the caller's root
-        // folders are dropped by the query filter instead of written.
+            return Fail("error.upgrades.profileNotFound");
+
         var wanted = (request.SeriesIds ?? []).Distinct().ToList();
         var updated = await db.Series.Where(s => wanted.Contains(s.Id))
             .ExecuteUpdateAsync(u => u.SetProperty(s => s.UpgradeProfileId, request.UpgradeProfileId), ct);
@@ -982,10 +950,10 @@ public class SeriesController(
     }
 
     public record IncognitoRequest(string Mode);
-    [Authorize(Policy = Policies.EditMetadata), HttpPost("{id:int}/incognito")]
-    public async Task<IActionResult> SetIncognito(int id, [FromBody] IncognitoRequest request, CancellationToken ct) {
+    [Authorize(EditMetadata), HttpPost("{id:int}/incognito")]
+    public async Task<IActionResult> SetIncognito(int id, IncognitoRequest request, CancellationToken ct) {
         if (!Enum.TryParse<IncognitoMode>(request.Mode, true, out var mode) || !Enum.IsDefined(mode))
-            return this.Fail(localizer, "error.series.unknownIncognitoMode", new { mode = request.Mode });
+            return Fail("error.series.unknownIncognitoMode", new { mode = request.Mode });
         var series = await db.Series.FindAsync([id], ct);
         if (series is null) return NotFound();
         var activityVisibilityChanged = (series.Incognito == IncognitoMode.Full) != (mode == IncognitoMode.Full);
@@ -995,15 +963,11 @@ public class SeriesController(
         return Ok(new { incognito = mode.ToString() });
     }
 
-    // Needs no permission beyond being signed in: the score lives in the caller's own
-    // UserSeriesState row and is pushed to their own tracker accounts. It was briefly gated on
-    // EditMetadata for exactly as long as it was a shared column on Series, where a reader-only
-    // account could overwrite the admin's score on the admin's AniList profile.
     [HttpPut("{id:int}/rating")]
-    public Task<IActionResult> SetRating(int id, [FromBody] SetRatingRequest request, CancellationToken ct) =>
+    public Task<IActionResult> SetRating(int id, SetRatingRequest request, CancellationToken ct) =>
         SetRatingCoreAsync(id, request, null, ct);
-    private async Task<IActionResult> SetRatingCoreAsync(int id, SetRatingRequest request, RatingSnapshotOrigin? origin, CancellationToken ct) {
-        if (request.Rating is { } r && !RatingScale.InRange(r)) return this.Fail(localizer, "error.series.invalidRating");
+    async Task<IActionResult> SetRatingCoreAsync(int id, SetRatingRequest request, RatingSnapshotOrigin? origin, CancellationToken ct) {
+        if (request.Rating is { } r && !RatingScale.InRange(r)) return Fail("error.series.invalidRating");
         request = request with { Rating = request.Rating is { } given ? RatingScale.Round(given) : null };
         var series = await db.Series.FirstOrDefaultAsync(s => s.Id == id, ct);
         if (series is null) return NotFound();
@@ -1021,28 +985,26 @@ public class SeriesController(
                 await RatingCheckpointService.HighestReadChapterAsync(db, id, ct),
                 origin ?? (prompted ? RatingSnapshotOrigin.Checkpoint : RatingSnapshotOrigin.Manual), ct);
         await RecommendationFeedbackService.BumpAsync(db, currentUser.UserId, feedback: false, signal: true, ct);
-        // Push the score (0 clears it on trackers that support that) in the background — tracker
-        // auth-checks + network + pacing take several seconds, and the UI shouldn't wait on them.
-        // The scrobble log records what synced.
+
         scrobbler.QueueRatingPush(currentUser.UserId, series, request.Rating ?? 0);
         return Ok(new { rating = state.Rating, provisionalRating = state.ProvisionalRating });
     }
 
     [HttpPut("{id:int}/rating/provisional")]
-    public async Task<IActionResult> SetProvisionalRating(int id, [FromBody] SetRatingRequest request, CancellationToken ct) {
-        if (request.Rating is { } r && !RatingScale.InRange(r)) return this.Fail(localizer, "error.series.invalidRating");
+    public async Task<IActionResult> SetProvisionalRating(int id, SetRatingRequest request, CancellationToken ct) {
+        if (request.Rating is { } r && !RatingScale.InRange(r)) return Fail("error.series.invalidRating");
         request = request with { Rating = request.Rating is { } given ? RatingScale.Round(given) : null };
         var series = await db.Series.FirstOrDefaultAsync(s => s.Id == id, ct);
         if (series is null) return NotFound();
         if (request.Rating is not null && await RatingCheckpointService.FinishedAsync(db, currentUser.UserId, id, ct))
-            return this.Fail(localizer, "error.series.provisionalOnFinished");
+            return Fail("error.series.provisionalOnFinished");
         var atChapter = request.Rating is null ? null : await RatingCheckpointService.HighestReadChapterAsync(db, id, ct);
         var prompted = false;
         var state = await UpsertUserStateAsync(id, s => {
             if (s.Rating is not null) return;
             prompted = s.PendingRatingCheckpoint != RatingCheckpoints.None;
             s.ProvisionalRating = request.Rating;
-            s.ProvisionalRatedAt = request.Rating is null ? null : DateTime.UtcNow;
+            s.ProvisionalRatedAt = request.Rating is null ? null : UtcNow;
             s.ProvisionalAtChapter = atChapter;
             if (request.Rating is not null) RatingCheckpointService.Answered(s);
         }, ct);
@@ -1052,7 +1014,7 @@ public class SeriesController(
                 prompted ? RatingSnapshotOrigin.Checkpoint : RatingSnapshotOrigin.Manual, ct);
         if (state.Rating is null) {
             await RecommendationFeedbackService.BumpAsync(db, currentUser.UserId, feedback: false, signal: true, ct);
-            // Only trackers with the "so far" switch on take it; a cleared score clears it there too.
+
             scrobbler.QueueRatingPush(currentUser.UserId, series, request.Rating ?? 0, soFar: true);
             if (request.Rating is not null && currentUser.Has(MakiPermission.UseTrackers))
                 ask = [.. (await scrobbler.SoFarAskAsync(db, currentUser.UserId, ct))
@@ -1067,13 +1029,13 @@ public class SeriesController(
         var provisional = await db.UserSeriesStates.Where(s => s.SeriesId == id).Select(s => s.ProvisionalRating).FirstOrDefaultAsync(ct);
         return provisional is { } rating
             ? await SetRatingCoreAsync(id, new SetRatingRequest(rating), RatingSnapshotOrigin.Finish, ct)
-            : this.Fail(localizer, "error.series.noProvisionalRating");
+            : Fail("error.series.noProvisionalRating");
     }
 
     [HttpPut("{id:int}/rating/breakdown")]
-    public async Task<IActionResult> SetRatingBreakdown(int id, [FromBody] SetRatingBreakdownRequest request, CancellationToken ct) {
+    public async Task<IActionResult> SetRatingBreakdown(int id, SetRatingBreakdownRequest request, CancellationToken ct) {
         if (RatingBreakdown.Validate(request.Scores) is not { } scores)
-            return this.Fail(localizer, "error.series.invalidRatingBreakdown");
+            return Fail("error.series.invalidRatingBreakdown");
         if (!await db.Series.AnyAsync(s => s.Id == id, ct)) return NotFound();
         var state = await UpsertUserStateAsync(id, s => s.RatingBreakdownJson = RatingBreakdown.Serialize(scores), ct);
         return Ok(new { ratingBreakdown = RatingBreakdown.Parse(state.RatingBreakdownJson) });
@@ -1101,7 +1063,7 @@ public class SeriesController(
         return NoContent();
     }
 
-    private static void ClearProvisional(UserSeriesState state) {
+    static void ClearProvisional(UserSeriesState state) {
         state.ProvisionalRating = null;
         state.ProvisionalRatedAt = null;
         state.ProvisionalAtChapter = null;
@@ -1110,14 +1072,14 @@ public class SeriesController(
     [HttpPost("{id:int}/archive-hint/dismiss")]
     public async Task<IActionResult> DismissArchiveHint(int id, CancellationToken ct) {
         if (!await db.Series.AnyAsync(s => s.Id == id, ct)) return NotFound();
-        await UpsertUserStateAsync(id, s => s.ArchiveHintDismissedAt = DateTime.UtcNow, ct);
+        await UpsertUserStateAsync(id, s => s.ArchiveHintDismissedAt = UtcNow, ct);
         return NoContent();
     }
 
     [HttpPost("{id:int}/complete-hint/dismiss")]
     public async Task<IActionResult> DismissCompleteHint(int id, CancellationToken ct) {
         if (!await db.Series.AnyAsync(s => s.Id == id, ct)) return NotFound();
-        await UpsertUserStateAsync(id, s => s.CompleteHintDismissedAt = DateTime.UtcNow, ct);
+        await UpsertUserStateAsync(id, s => s.CompleteHintDismissedAt = UtcNow, ct);
         return NoContent();
     }
 
@@ -1127,11 +1089,11 @@ public class SeriesController(
     [HttpPost("{id:int}/rate-hint/dismiss")]
     public async Task<IActionResult> DismissRateHint(int id, CancellationToken ct) {
         if (!await db.Series.AnyAsync(s => s.Id == id, ct)) return NotFound();
-        await UpsertUserStateAsync(id, s => s.RateHintDismissedAt = DateTime.UtcNow, ct);
+        await UpsertUserStateAsync(id, s => s.RateHintDismissedAt = UtcNow, ct);
         return NoContent();
     }
 
-    private async Task<UserSeriesState> UpsertUserStateAsync(int seriesId, Action<UserSeriesState> apply, CancellationToken ct) {
+    async Task<UserSeriesState> UpsertUserStateAsync(int seriesId, Action<UserSeriesState> apply, CancellationToken ct) {
         for (var attempt = 0; ; attempt++) {
             var state = await db.UserSeriesStates.FirstOrDefaultAsync(s => s.SeriesId == seriesId, ct);
             var inserting = state is null;
@@ -1140,7 +1102,7 @@ public class SeriesController(
                 db.UserSeriesStates.Add(state);
             }
             apply(state);
-            state.UpdatedAt = DateTime.UtcNow;
+            state.UpdatedAt = UtcNow;
             try {
                 await db.SaveChangesAsync(ct);
                 return state;
@@ -1149,10 +1111,10 @@ public class SeriesController(
     }
 
     public record SetPrepareAheadRequest(int? Chapters);
-    [Authorize(Policy = Policies.EditMetadata), HttpPost("{id:int}/prepare-ahead")]
-    public async Task<IActionResult> SetPrepareAhead(int id, [FromBody] SetPrepareAheadRequest request, [FromServices] UpscalePrepareService prepare, CancellationToken ct) {
+    [Authorize(EditMetadata), HttpPost("{id:int}/prepare-ahead")]
+    public async Task<IActionResult> SetPrepareAhead(int id, SetPrepareAheadRequest request, [FromServices] UpscalePrepareService prepare, CancellationToken ct) {
         if (request.Chapters is < 0 or > PrepareOptions.MaxSeriesChapters)
-            return this.Fail(localizer, "error.series.invalidPrepareChapters", new { max = PrepareOptions.MaxSeriesChapters });
+            return Fail("error.series.invalidPrepareChapters", new { max = PrepareOptions.MaxSeriesChapters });
         var series = await db.Series.FirstOrDefaultAsync(s => s.Id == id, ct);
         if (series is null) return NotFound();
         series.PrepareChapters = request.Chapters;
@@ -1163,35 +1125,32 @@ public class SeriesController(
 
     public record SetSeriesNotificationsRequest(string Mode);
     public record BulkSeriesNotificationsRequest(List<int>? SeriesIds, string Mode);
-    // No permission beyond being signed in, for the same reason as the rating above: the value
-    // lives in the caller's own UserSeriesState row and changes nobody else's notifications.
+
     [HttpPost("{id:int}/notifications")]
-    public async Task<IActionResult> SetNotificationMode(int id, [FromBody] SetSeriesNotificationsRequest request, CancellationToken ct) {
+    public async Task<IActionResult> SetNotificationMode(int id, SetSeriesNotificationsRequest request, CancellationToken ct) {
         if (!Enum.TryParse<SeriesNotificationMode>(request.Mode, true, out var mode) || !Enum.IsDefined(mode))
-            return this.Fail(localizer, "error.series.unknownNotificationMode", new { mode = request.Mode });
+            return Fail("error.series.unknownNotificationMode", new { mode = request.Mode });
         if (!await db.Series.AnyAsync(s => s.Id == id, ct)) return NotFound();
         await UpsertUserStateAsync(id, s => s.NotificationMode = mode, ct);
         return Ok(new { notificationMode = mode.ToString() });
     }
 
     [HttpPost("notifications/bulk")]
-    public async Task<IActionResult> SetNotificationModeBulk([FromBody] BulkSeriesNotificationsRequest request, CancellationToken ct) {
+    public async Task<IActionResult> SetNotificationModeBulk(BulkSeriesNotificationsRequest request, CancellationToken ct) {
         if (!Enum.TryParse<SeriesNotificationMode>(request.Mode, true, out var mode) || !Enum.IsDefined(mode))
-            return this.Fail(localizer, "error.series.unknownNotificationMode", new { mode = request.Mode });
+            return Fail("error.series.unknownNotificationMode", new { mode = request.Mode });
         var wanted = (request.SeriesIds ?? []).Distinct().ToList();
         if (wanted.Count == 0) return Ok(new { updated = 0 });
-        // Resolved through db.Series rather than trusted from the body: the root-folder query
-        // filter drops ids this caller cannot see, so a guessed id writes nothing at all.
+
         var visible = await db.Series.Where(s => wanted.Contains(s.Id)).Select(s => s.Id).ToListAsync(ct);
         if (visible.Count == 0) return Ok(new { updated = 0 });
         var existing = await db.UserSeriesStates.Where(s => visible.Contains(s.SeriesId)).ToListAsync(ct);
-        var now = DateTime.UtcNow;
+        var now = UtcNow;
         foreach (var state in existing) {
             state.NotificationMode = mode;
             state.UpdatedAt = now;
         }
-        // The rest have never had a row — no rating, no reader override — so one is created here
-        // carrying only the mode. UserId is stamped by the IUserOwned hook, as on the rating write.
+
         db.UserSeriesStates.AddRange(visible.Except(existing.Select(s => s.SeriesId))
             .Select(seriesId => new UserSeriesState { SeriesId = seriesId, NotificationMode = mode, UpdatedAt = now, }));
         await db.SaveChangesAsync(ct);
@@ -1200,13 +1159,13 @@ public class SeriesController(
 
     public record SetReadingStatusRequest(string Status);
     public record BulkReadingStatusRequest(List<int>? SeriesIds, string Status);
-    // No permission beyond being signed in: the value lives in the caller's own UserSeriesState row.
+
     [HttpPut("{id:int}/reading-status")]
     public async Task<IActionResult> SetReadingStatus(
-        int id, [FromBody] SetReadingStatusRequest request, [FromServices] ReadingStatusService readingStatuses,
+        int id, SetReadingStatusRequest request, [FromServices] ReadingStatusService readingStatuses,
         CancellationToken ct) {
         if (!TryParseReadingStatus(request.Status, out var status))
-            return this.Fail(localizer, "error.series.unknownReadingStatus", new { status = request.Status });
+            return Fail("error.series.unknownReadingStatus", new { status = request.Status });
         var series = await db.Series.AsNoTracking().FirstOrDefaultAsync(s => s.Id == id, ct);
         if (series is null) return NotFound();
         var changed = await readingStatuses.SetAsync(currentUser.UserId, [id], status, auto: false, ct);
@@ -1215,12 +1174,12 @@ public class SeriesController(
     }
 
     [HttpPost("reading-status/bulk")]
-    public async Task<IActionResult> SetReadingStatusBulk([FromBody] BulkReadingStatusRequest request, [FromServices] ReadingStatusService readingStatuses, CancellationToken ct) {
+    public async Task<IActionResult> SetReadingStatusBulk(BulkReadingStatusRequest request, [FromServices] ReadingStatusService readingStatuses, CancellationToken ct) {
         if (!TryParseReadingStatus(request.Status, out var status))
-            return this.Fail(localizer, "error.series.unknownReadingStatus", new { status = request.Status });
+            return Fail("error.series.unknownReadingStatus", new { status = request.Status });
         var wanted = (request.SeriesIds ?? []).Distinct().ToList();
         if (wanted.Count == 0) return Ok(new { updated = 0 });
-        // Resolved through db.Series so the root-folder filter drops ids this caller cannot see.
+
         var visible = await db.Series.AsNoTracking().Where(s => wanted.Contains(s.Id)).ToListAsync(ct);
         var changed = (await readingStatuses.SetAsync(currentUser.UserId, [.. visible.Select(s => s.Id)], status, auto: false, ct)).ToHashSet();
         if (changed.Count > 0)
@@ -1228,15 +1187,15 @@ public class SeriesController(
         return Ok(new { updated = visible.Count });
     }
 
-    private static bool TryParseReadingStatus(string? value, out ReadingStatus status) =>
+    static bool TryParseReadingStatus(string? value, out ReadingStatus status) =>
         Enum.TryParse(value, true, out status) && Enum.IsDefined(status) && !int.TryParse(value, out _);
-    [Authorize(Policy = Policies.ManageTags), HttpPut("{id:int}/tags")]
-    public async Task<IActionResult> SetTags(int id, [FromBody] SetSeriesTagsRequest request, CancellationToken ct) {
+    [Authorize(ManageTags), HttpPut("{id:int}/tags")]
+    public async Task<IActionResult> SetTags(int id, SetSeriesTagsRequest request, CancellationToken ct) {
         var series = await db.Series.Include(s => s.UserTags).FirstOrDefaultAsync(s => s.Id == id, ct);
         if (series is null) return NotFound();
         var wanted = request.TagIds.Distinct().ToList();
         var tags = await db.Tags.Where(t => wanted.Contains(t.Id)).ToListAsync(ct);
-        if (tags.Count != wanted.Count) return this.Fail(localizer, "error.series.unknownTagIds");
+        if (tags.Count != wanted.Count) return Fail("error.series.unknownTagIds");
         series.UserTags.Clear();
         series.UserTags.AddRange(tags);
         await db.SaveChangesAsync(ct);

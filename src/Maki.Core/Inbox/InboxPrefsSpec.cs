@@ -4,7 +4,7 @@ public static class SeriesDefaults {
     public const string All = nameof(SeriesNotificationMode.All);
     public const string Reading = nameof(SeriesNotificationMode.Reading);
     public static readonly string[] Allowed = [All, Reading];
-    public static bool IsAllowed(string? value) => value is not null && Allowed.Contains(value, StringComparer.OrdinalIgnoreCase);
+    public static bool IsAllowed(string? value) => value is not null && Allowed.Contains(value, OrdIgnoreCase);
 }
 
 public record InboxPrefsSpec(
@@ -19,7 +19,7 @@ public record InboxPrefsSpec(
             ? mode
             : SeriesNotificationMode.All;
     public InboxPrefsSpec Merge() {
-        var merged = new Dictionary<string, bool>(InboxEventTypes.All.Length, StringComparer.OrdinalIgnoreCase);
+        var merged = new Dictionary<string, bool>(InboxEventTypes.All.Length, OrdIgnoreCase);
         foreach (var type in InboxEventTypes.All) {
             var key = InboxEventTypes.Key(type);
             merged[key] = InboxEventTypes.IsMandatory(type)
@@ -34,14 +34,14 @@ public record InboxPrefsSpec(
             ? enabled
             : !InboxEventTypes.DefaultsOff(type));
     public static InboxPrefsSpec Parse(string? json) {
-        if (string.IsNullOrWhiteSpace(json)) return Default;
+        if (Blank(json)) return Default;
         try { return Upgrade(JsonSerializer.Deserialize<InboxPrefsSpec>(json, Json) ?? new InboxPrefsSpec()).Merge(); } catch (JsonException) { return Default; }
     }
 
-    private static InboxPrefsSpec Upgrade(InboxPrefsSpec spec) {
+    static InboxPrefsSpec Upgrade(InboxPrefsSpec spec) {
         if (spec.Version >= 1 || spec.Types is null) return spec;
         var backup = InboxEventTypes.Key(InboxEventType.BackupFinished);
-        var types = new Dictionary<string, bool>(spec.Types, StringComparer.OrdinalIgnoreCase);
+        var types = new Dictionary<string, bool>(spec.Types, OrdIgnoreCase);
         if (types.ContainsKey(backup)) types[backup] = false;
         return spec with { Types = types };
     }

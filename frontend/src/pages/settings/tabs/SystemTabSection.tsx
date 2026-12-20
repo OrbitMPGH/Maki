@@ -1,4 +1,4 @@
-import { NetworkSection } from '../../../components/settings/SecuritySection'
+import { NetworkSection } from '@/components/settings/SecuritySection'
 import { LogsSection } from '../LogsSection'
 import { BackupSection, HealthSettingsSection, ImageCacheSection, UpdatesSection } from '../SystemCards'
 

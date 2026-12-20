@@ -4,19 +4,19 @@ import { VisuallyHidden } from '@mantine/core'
 import { useLingui } from '@lingui/react'
 import { Trans, useLingui as useLinguiMacro } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
-import { IconCircleCheckFilled, IconCloudOff, IconDeviceMobileCheck, IconSortAscending, IconSortDescending } from '../../lib/icons'
-import type { SeriesDto, TagDto } from '../../api/types'
+import { IconCircleCheckFilled, IconCloudOff, IconDeviceMobileCheck, IconSortAscending, IconSortDescending } from '@/lib/icons'
+import type { SeriesDto, TagDto } from '@/api/types'
 import type { OfflineAvailability } from '../ui/CoverCard'
 import { TagChip } from '../ui/TagChip'
 import { ScoreInline, YourScoreInline } from '../ui/ScoreInline'
 import { seriesProgressVisual, seriesStatusVisual, statusColor } from '../ui/status'
 import { LightBadge } from '../series/lightMantine'
 import { relativeTime } from '../ui/time'
-import { useLabel } from '../../i18n-context'
-import { formatBytes, formatCalendarDate, formatRecentDate } from '../../format'
-import { shownRating, isProvisional } from '../../lib/rating'
+import { useLabel } from '@/i18n-context'
+import { formatBytes, formatCalendarDate, formatRecentDate } from '@/format'
+import { shownRating, isProvisional } from '@/lib/rating'
 import { LIBRARY_COLUMN_LABELS, LIBRARY_COLUMN_SORTS, LIBRARY_COLUMN_WIDTHS, type LibraryColumn } from './libraryColumns'
-import { type ColumnSpec, useColumnWidths } from '../../lib/useColumnWidths'
+import { type ColumnSpec, useColumnWidths } from '@/lib/useColumnWidths'
 import { Thumb } from '../ui/Thumb'
 
 const TITLE_MIN = 240
@@ -76,7 +76,7 @@ export function LibraryTableHeader({ columns, selectMode, sort, sortDir, sorts, 
         {sortable ? (
           <button type="button" className="library-table-sort" data-active={active || undefined} onClick={() => onSort(value)}>
             <span>{label}</span>
-            {active && (sortDir === 'asc' ? <IconSortAscending size={16} aria-hidden /> : <IconSortDescending size={16} aria-hidden />)}
+            {active && (sortDir === 'asc' ? <IconSortAscending aria-hidden /> : <IconSortDescending aria-hidden />)}
           </button>
         ) : (<span>{label}</span>)}
         {resize && <div {...resize(key)} aria-label={t`Resize ${label} column`} />}

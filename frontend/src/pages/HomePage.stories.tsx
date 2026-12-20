@@ -1,9 +1,7 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor, within } from 'storybook/test'
-import { getFail, getHang, getJson } from '../../.storybook/mocks/api'
-import { homePage, homeUi, progressSummary } from '../../.storybook/mocks/home'
-import { metadataSettings } from '../../.storybook/mocks/shared'
-import { bodyOf, clickBtn, noRole, noText, rolePlay, route, seeRole, seeText, textPlay, type Scope, type TextMatch } from '../../.storybook/storyHelpers'
+import { getFail, getHang, getJson } from '@sb/mocks/api'
+import { homePage, homeUi, progressSummary } from '@sb/mocks/home'
+import { metadataSettings } from '@sb/mocks/shared'
+import { bodyOf, clickBtn, expect, noRole, noText, roleAttr, rolePlay, route, seeRole, seeText, textPlay, wf, within, type Meta, type Scope, type StoryObj, type TextMatch } from '@sb/storyHelpers'
 import HomePage from './HomePage'
 
 const meta = { component: HomePage, tags: ['ai-generated'], parameters: { layout: 'fullscreen', ...route('/'), msw: homePage() } } satisfies Meta<typeof HomePage>
@@ -28,7 +26,7 @@ export const SeparationBreak: Story = {
   play: async ({ canvas }) => {
     const zone = await canvas.findByRole('region', { name: 'Not in your library yet' })
     const picks = await h2(canvas, /you might like/i)
-    await waitFor(() => expect(zone).toContainElement(picks))
+    await wf(() => expect(zone).toContainElement(picks))
     await expect(zone).not.toContainElement(await h2(canvas, /recently added/i))
   },
 }
@@ -37,14 +35,14 @@ export const SeparationWell: Story = {
   play: async ({ canvas }) => {
     const zone = await canvas.findByRole('region', { name: 'Not in your library yet' })
     const popular = await h2(canvas, /currently popular/i)
-    await waitFor(() => expect(zone).toContainElement(popular))
+    await wf(() => expect(zone).toContainElement(popular))
   },
 }
 export const SeparationTagged: Story = {
   args: { separation: 'tagged' },
   play: async ({ canvas }) => {
     await h2(canvas, /currently popular/i)
-    await waitFor(() => expect(canvas.getAllByText('Not in your library').length).toBeGreaterThanOrEqual(3))
+    await wf(() => expect(canvas.getAllByText('Not in your library').length).toBeGreaterThanOrEqual(3))
     await noRole(canvas, 'region', 'Not in your library yet')
   },
 }
@@ -52,7 +50,7 @@ export const CustomRails: Story = { parameters: msw(layout({ rails: [1, 2, 3] })
 export const GlanceRidesTheHero: Story = {
   play: async ({ canvas, canvasElement }) => {
     const glance = await canvas.findByRole('region', { name: 'Last 5 weeks' })
-    await waitFor(() => expect(glance).toHaveAttribute('data-hosted'))
+    await wf(() => expect(glance).toHaveAttribute('data-hosted'))
     await expect(canvasElement.querySelector('.continue-section')).toContainElement(glance)
   },
 }
@@ -64,10 +62,10 @@ export const NextUpBesideTheHero: Story = {
     await expect(canvasElement.querySelector('.continue-tray')).toBeNull()
   },
 }
-export const GlanceGoneWithContinueOff: Story = noGlanceAfter(/recently added/i, [layout({ off: ['continue'], options: { continue: { glance: true } } })])
-export const GlanceHiddenUntilFirstDayRead: Story = noGlanceAfter('Lanterns Over Kasumi', [getJson('/progress/heatmap', [])])
-export const GlanceSwitchedOff: Story = noGlanceAfter('Lanterns Over Kasumi', [layout({ options: { continue: { glance: false } } })])
-export const ProgressionSwitchedOff: Story = noGlanceAfter('Lanterns Over Kasumi', [getJson('/progress/summary', { ...progressSummary, enabled: false })])
+export const GlanceGoneWithContinueOff = noGlanceAfter(/recently added/i, [layout({ off: ['continue'], options: { continue: { glance: true } } })])
+export const GlanceHiddenUntilFirstDayRead = noGlanceAfter('Lanterns Over Kasumi', [getJson('/progress/heatmap', [])])
+export const GlanceSwitchedOff = noGlanceAfter('Lanterns Over Kasumi', [layout({ options: { continue: { glance: false } } })])
+export const ProgressionSwitchedOff = noGlanceAfter('Lanterns Over Kasumi', [getJson('/progress/summary', { ...progressSummary, enabled: false })])
 export const GlanceWithoutAHero: Story = {
   parameters: msw(layout({ hero: { continue: false } })),
   play: async ({ canvas }) => {
@@ -94,7 +92,7 @@ export const NothingToPickUp: Story = {
   parameters: msw(getJson('/home/reading', { continueReading: [] })),
   play: async ({ canvas }) => {
     await seeText(canvas, 'Nothing to pick up yet')
-    await waitFor(() => expect(canvas.getByRole('link', { name: /browse library/i })).toHaveAttribute('href', '/library'))
+    await roleAttr(canvas, 'link', /browse library/i, 'href', '/library')
   },
 }
 export const ReadingFailed: Story = {
@@ -117,8 +115,8 @@ export const EmptyLibrary: Story = {
   parameters: msw(getJson('/series', [])),
   play: async ({ canvas }) => {
     await seeText(canvas, 'Nothing in your library yet')
-    await waitFor(() => expect(canvas.getByRole('link', { name: 'Add series' })).toHaveAttribute('href', '/add'))
-    await waitFor(() => expect(canvas.getByRole('link', { name: /import a folder/i })).toHaveAttribute('href', '/import'))
+    await roleAttr(canvas, 'link', 'Add series', 'href', '/add')
+    await roleAttr(canvas, 'link', /import a folder/i, 'href', '/import')
   },
 }
 export const EmptyLibraryAsReader: Story = {
@@ -165,6 +163,6 @@ export const OpenLayoutEditor: Story = {
 export const AddRailFromHome: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     await userEvent.click((await canvas.findAllByRole('button', { name: 'Add a rail' }))[0])
-    await waitFor(async () => expect(await bodyOf(canvasElement).findByRole('dialog', { name: 'New rail' })).toBeVisible())
+    await wf(async () => seeRole(bodyOf(canvasElement), 'dialog', 'New rail'))
   },
 }

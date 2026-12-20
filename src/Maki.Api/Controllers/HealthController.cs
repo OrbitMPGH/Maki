@@ -2,25 +2,25 @@ using Microsoft.AspNetCore.WebUtilities;
 
 namespace Maki.Api.Controllers;
 
-[ApiController, Authorize(Policy = Policies.Admin), Route("api/v1/health")]
+[ApiController, AdminOnly, Route("api/v1/health")]
 public class HealthController(MakiDbContext db, HealthMonitor monitor, HealthOperationService operations,
     HealthMatchService matches, ICurrentUser user, IAppSettings settings,
     ILocalizer localizer, SourceRegistry sources, HealthSourceRecovery recovery,
-    ILogger<HealthController> logger) : ControllerBase {
-    private object Rendered(HealthCheckRecord row) => new {
+    ILogger<HealthController> logger) : MakiControllerBase(localizer) {
+    object Rendered(HealthCheckRecord row) => new {
         row.Id, row.Category, row.Status, Message = Render(row.MessageKey, row.ParamsJson, row.Message), row.Url, row.CheckedAt,
         row.ChangedAt, row.ConsecutiveFailures, row.NotifiedStatus, row.Acknowledged};
-    private object Rendered(HealthFinding row) => new {
+    object Rendered(HealthFinding row) => new {
         row.Id, row.FileId, row.Version, row.Kind, row.Severity, Message = Render(row.MessageKey, row.ParamsJson, row.Message),
         row.State, row.CreatedAt};
-    private object Rendered(HealthHistory row, IReadOnlyDictionary<string, HealthCheckRecord> checks, string? from) {
+    object Rendered(HealthHistory row, IReadOnlyDictionary<string, HealthCheckRecord> checks, string? from) {
         var values = HealthMonitor.HealthParams(row.ParamsJson);
         return new {
             row.Id,
             row.CreatedAt,
             row.Kind,
             Message = RenderedHistory(row, values, checks),
-            // What a scan or status change ended as, so the timeline can colour it and show the move.
+
             Status = values.GetValueOrDefault("status") as string,
             From = values.GetValueOrDefault("from") as string ?? from,
             row.FileId,
@@ -28,69 +28,68 @@ public class HealthController(MakiDbContext db, HealthMonitor monitor, HealthOpe
         };
     }
 
-    private string RenderedHistory(HealthHistory row, Dictionary<string, object?> values, IReadOnlyDictionary<string, HealthCheckRecord> checks) {
+    string RenderedHistory(HealthHistory row, Dictionary<string, object?> values, IReadOnlyDictionary<string, HealthCheckRecord> checks) {
         if (row.MessageKey == "health.history.transition") {
             var detail = Render(values.GetValueOrDefault("detailKey") as string, values.GetValueOrDefault("detailParams") as string,
                 values.GetValueOrDefault("detailMessage") as string ?? "");
-            return localizer.Get(row.MessageKey, new { detail });
+            return Localizer.Get(row.MessageKey, new { detail });
         }
         if (row.MessageKey is "health.history.degraded" or "health.history.recovered"
             && values.GetValueOrDefault("check") is string id
             && checks.GetValueOrDefault(id) is { } check
-            && (check.Status == values.GetValueOrDefault("status") as string || id.StartsWith("legacy:", StringComparison.Ordinal))) {
+            && (check.Status == values.GetValueOrDefault("status") as string || id.StartsWith("legacy:", Ordinal))) {
             var detail = Render(check.MessageKey, check.ParamsJson, check.Message);
-            return localizer.Get("health.history.transition", new { detail });
+            return Localizer.Get("health.history.transition", new { detail });
         }
         return Render(row.MessageKey, row.ParamsJson, row.Message);
     }
 
-    private string Render(string? key, string? paramsJson, string stored) {
+    string Render(string? key, string? paramsJson, string stored) {
         if (key == "health.finding.joined") {
             var items = JsonSerializer.Deserialize<List<JoinedProblem>>(paramsJson ?? "[]", HealthScanService.Json) ?? [];
-            var detail = string.Join("; ", items.Select(p => localizer.Get(p.Key, HealthMonitor.HealthParams(p.ParamsJson))));
-            return localizer.Get(key, new { detail });
+            var detail = string.Join("; ", items.Select(p => Localizer.Get(p.Key, HealthMonitor.HealthParams(p.ParamsJson))));
+            return Localizer.Get(key, new { detail });
         }
         return key is { Length: > 0 }
-            ? localizer.Get(key, HealthMonitor.WordedKeys(JobLabels.Worded(HealthMonitor.HealthParams(paramsJson), localizer), k => localizer.Get(k)))
+            ? Localizer.Get(key, HealthMonitor.WordedKeys(JobLabels.Worded(HealthMonitor.HealthParams(paramsJson), Localizer), k => Localizer.Get(k)))
             : stored;
     }
 
-    private object Rendered(HealthOperation op) => Rendered(op, null, null, null);
-    private string? RenderedError(string? key, string? paramsJson, string? stored) =>
-        key is { Length: > 0 } ? localizer.Get(key, HealthMonitor.HealthParams(paramsJson)) : stored;
-    private object Rendered(HealthOperation op, string? relativePath, Series? series, string? titleLanguage) => new {
+    object Rendered(HealthOperation op) => Rendered(op, null, null, null);
+    string? RenderedError(string? key, string? paramsJson, string? stored) =>
+        key is { Length: > 0 } ? Localizer.Get(key, HealthMonitor.HealthParams(paramsJson)) : stored;
+    object Rendered(HealthOperation op, string? relativePath, Series? series, string? titleLanguage) => new {
         op.Id, op.Kind, op.Status, op.FileId, op.Version, op.SourceMappingId, op.UserId, op.JournalJson,
         Error = RenderedError(op.ErrorKey, op.ErrorParamsJson, op.Error), op.CreatedAt, op.FinishedAt,
         RelativePath = relativePath, SeriesId = series?.Id,
         SeriesTitle = series is null ? null : SeriesDto.DisplayTitleFor(series, titleLanguage),
         CoverUrl = series is null ? null : SeriesDto.CoverUrlFor(series.Id, series.CoverPath, series.LastMetadataRefresh)};
-    private object RenderedAnalysis(ArchiveAnalysis analysis) => new {
+    object RenderedAnalysis(ArchiveAnalysis analysis) => new {
         analysis.Status, analysis.Hash, analysis.Pages,
-        Problems = analysis.Problems.Select(p => new { p.Kind, p.Severity, Message = p.MessageKey is { Length: > 0 } ? localizer.Get(p.MessageKey, HealthMonitor.HealthParams(p.ParamsJson)) : ""}),
+        Problems = analysis.Problems.Select(p => new { p.Kind, p.Severity, Message = p.MessageKey is { Length: > 0 } ? Localizer.Get(p.MessageKey, HealthMonitor.HealthParams(p.ParamsJson)) : ""}),
         analysis.Verified};
     [HttpGet]
     public async Task<IActionResult> Overview(CancellationToken ct) => Ok(
         new { checks = (await db.HealthChecks.AsNoTracking().OrderBy(c => c.Category).ThenBy(c => c.Id).ToListAsync(ct)).Select(Rendered), openFindings = await db.HealthFindings.CountAsync(f => f.State == "open", ct), files = await db.HealthFiles.CountAsync(f => !f.Removed, ct), scans = await db.HealthScans.AsNoTracking().OrderByDescending(s => s.Id).Take(10).ToListAsync(ct), roots = await db.RootFolders.Select(r => new { r.Id, r.Path }).ToListAsync(ct)});
-    private static HealthHistory ReviewHistory(HealthFinding finding, int userId, string state) => new() {
+    static HealthHistory ReviewHistory(HealthFinding finding, int userId, string state) => new() {
         FileId = finding.FileId,
         UserId = userId,
         Kind = "review",
         MessageKey = "health.history.review",
-        // Both are stored values the frontend already has its own words for, so they are named here
-        // rather than translated: the finding's kind, and what an admin just set it to.
+
         ParamsJson = JsonSerializer.Serialize(new { kind = finding.Kind, state }),
     };
     [HttpPost("refresh")]
     public async Task<IActionResult> Refresh(CancellationToken ct) => Ok(new { refreshed = await monitor.RefreshAsync(ct) });
     [HttpGet("options")]
-    public async Task<IActionResult> Options(CancellationToken ct) => Ok(JsonSerializer.Deserialize<HealthOptions>(await settings.GetAsync(SettingKeys.HealthOptions, ct) ?? "{}", HealthScanService.Json) ?? new());
+    public async Task<IActionResult> Options(CancellationToken ct) => Ok(JsonSerializer.Deserialize<Maki.Api.Services.HealthOptions>(await settings.GetAsync(SettingKeys.HealthOptions, ct) ?? "{}", HealthScanService.Json) ?? new());
     [HttpPut("options")]
     public async Task<IActionResult> Options(HealthOptions options, CancellationToken ct) {
         if (options.ScanHour is < 0 or > 23 || options.BackupDays is < 1 or > 365 || options.ScanWorkers is < 0 or > 32 ||
             options.ErrorPercent < 0 || options.WarningPercent > 100 || options.WarningPercent < options.ErrorPercent ||
             options.ErrorGiB < 0 || options.WarningGiB < options.ErrorGiB)
-            return this.Fail(localizer, "error.health.invalidThresholds");
-        try { TimeZoneInfo.FindSystemTimeZoneById(options.TimeZone ?? TimeZoneInfo.Local.Id); } catch { return this.Fail(localizer, "error.health.unknownTimezone"); }
+            return Fail("error.health.invalidThresholds");
+        try { TimeZoneInfo.FindSystemTimeZoneById(options.TimeZone ?? TimeZoneInfo.Local.Id); } catch { return Fail("error.health.unknownTimezone"); }
         await settings.SetAsync(SettingKeys.HealthOptions, JsonSerializer.Serialize(options, HealthScanService.Json), ct);
         return Ok(options);
     }
@@ -137,13 +136,13 @@ public class HealthController(MakiDbContext db, HealthMonitor monitor, HealthOpe
     }
     public record SourceRefreshMany(IReadOnlyList<string> Names);
     [HttpGet("files")]
-    public async Task<IActionResult> Files([FromQuery] int page = 1, [FromQuery] string? search = null,
-        [FromQuery] int? rootId = null, [FromQuery] string? kind = null, [FromQuery] string? state = null,
+    public async Task<IActionResult> Files(int page = 1, string? search = null,
+        int? rootId = null, string? kind = null, string? state = null,
         [FromQuery(Name = "case")] string? fileCase = null, CancellationToken ct = default) {
         var query = db.HealthFiles.Where(f => !f.Removed);
-        if (!string.IsNullOrWhiteSpace(search)) query = query.Where(f => f.RelativePath.Contains(search));
+        if (!Blank(search)) query = query.Where(f => f.RelativePath.Contains(search));
         if (rootId != null) query = query.Where(f => f.RootFolderId == rootId);
-        var scope = string.IsNullOrWhiteSpace(search) && rootId == null ? null : query;
+        var scope = Blank(search) && rootId == null ? null : query;
         if (kind != null || state != null) query = query.Where(f => db.HealthFindings.Any(i => i.FileId == f.Id && i.Version == f.Version && (kind == null || i.Kind == kind) && (state == null || i.State == state)));
         if (kind == "duplicate") return await DuplicateGroups(query, scope, page, ct);
         if (kind == "unlinked") return await UnlinkedCases(query, page, fileCase, ct);
@@ -154,7 +153,7 @@ public class HealthController(MakiDbContext db, HealthMonitor monitor, HealthOpe
         return Ok(new { total, items, moves = await MissingSummary(query, ids, ct) });
     }
 
-    private async Task<List<object>> Rows(IReadOnlyCollection<int> ids, CancellationToken ct, Func<int, object?>? extra = null) {
+    async Task<List<object>> Rows(IReadOnlyCollection<int> ids, CancellationToken ct, Func<int, object?>? extra = null) {
         var files = await db.HealthFiles.AsNoTracking().Where(f => ids.Contains(f.Id))
             .Select(f => new { f.Id, f.RelativePath, f.Version, f.RootFolderId, f.SeriesId, f.ChapterFileId, f.Size, f.ContentHash, f.Status, f.AnalyzedAt })
             .ToDictionaryAsync(f => f.Id, ct);
@@ -169,11 +168,11 @@ public class HealthController(MakiDbContext db, HealthMonitor monitor, HealthOpe
         }).ToList();
     }
 
-    private const int MoveBatch = 500;
-    private async Task<object> MissingSummary(IQueryable<HealthFile> query, IReadOnlyCollection<int> shown, CancellationToken ct) {
+    const int MoveBatch = 500;
+    async Task<object> MissingSummary(IQueryable<HealthFile> query, IReadOnlyCollection<int> shown, CancellationToken ct) {
         var missing = await query.Where(f => f.Size < 0 && f.ChapterFileId != null).Select(f => new { f.Id, f.Version, f.RelativePath }).ToListAsync(ct);
-        // A file two records could have moved to is neither found nor gone.
-        var ambiguous = new HashSet<int>();
+
+        HashSet<int> ambiguous = [];
         var found = await HealthMovedFiles.FindAsync(db, missing.Select(m => m.Id).ToList(), ct, ambiguous);
         var strong = missing.Where(m => found.TryGetValue(m.Id, out var f) && HealthMovedFiles.Strong(f.Evidence)).ToList();
         var gone = missing.Where(m => !found.ContainsKey(m.Id) && !ambiguous.Contains(m.Id))
@@ -189,8 +188,8 @@ public class HealthController(MakiDbContext db, HealthMonitor monitor, HealthOpe
             gone};
     }
 
-    private const int ImportBatch = 500;
-    private async Task<IActionResult> UnlinkedCases(IQueryable<HealthFile> query, int page, string? fileCase, CancellationToken ct) {
+    const int ImportBatch = 500;
+    async Task<IActionResult> UnlinkedCases(IQueryable<HealthFile> query, int page, string? fileCase, CancellationToken ct) {
         var classified = await matches.ClassifyAsync(query, ct);
         var counts = classified.GroupBy(c => c.Case).Select(g => new { @case = g.Key, count = g.Count() }).ToList();
         var outside = classified.Where(c => c.Case == HealthMatchService.Cases.Outside)
@@ -198,18 +197,18 @@ public class HealthController(MakiDbContext db, HealthMonitor monitor, HealthOpe
             .OrderByDescending(g => g.Count()).Take(20)
             .Select(g => new { folder = g.Key, count = g.Count() }).ToList();
         var importable = classified.Where(c => c.Case == HealthMatchService.Cases.Import)
-            .OrderBy(c => c.RelativePath, StringComparer.OrdinalIgnoreCase).Take(ImportBatch)
+            .OrderBy(c => c.RelativePath, OrdIgnoreCase).Take(ImportBatch)
             .Select(c => new { c.Id, c.Version, c.RelativePath }).ToList();
         var listed = (fileCase == null ? classified : classified.Where(c => c.Case == fileCase).ToList())
-            .OrderBy(c => c.RelativePath, StringComparer.OrdinalIgnoreCase).ToList();
+            .OrderBy(c => c.RelativePath, OrdIgnoreCase).ToList();
         var byId = classified.ToDictionary(c => c.Id);
         var ids = listed.Skip(SkipFor(page, 30)).Take(30).Select(c => c.Id).ToList();
         return Ok(
         new { total = listed.Count, items = await Rows(ids, ct, id => new { byId[id].Case, byId[id].Folder }), cases = new { counts, outside, importable = new { total = counts.FirstOrDefault(c => c.@case == HealthMatchService.Cases.Import)?.count ?? 0, items = importable } }});
     }
 
-    private const int SpareBatch = 100;
-    private async Task<IActionResult> DuplicateGroups(IQueryable<HealthFile> query, IQueryable<HealthFile>? scope, int page, CancellationToken ct) {
+    const int SpareBatch = 100;
+    async Task<IActionResult> DuplicateGroups(IQueryable<HealthFile> query, IQueryable<HealthFile>? scope, int page, CancellationToken ct) {
         var hashes = query.Where(f => f.ContentHash != null).Select(f => f.ContentHash!).Distinct();
         var inScope = scope == null
             ? null
@@ -217,7 +216,7 @@ public class HealthController(MakiDbContext db, HealthMonitor monitor, HealthOpe
         var groups = (await HealthDuplicates.GroupsAsync(db, hashes, ct)).Values
             .Select(g => inScope == null ? g : g.Where(c => inScope.Contains(c.Id)).ToList())
             .Where(g => g.Count > 0)
-            .OrderBy(g => g[0].RelativePath, StringComparer.OrdinalIgnoreCase).ToList();
+            .OrderBy(g => g[0].RelativePath, OrdIgnoreCase).ToList();
         var shown = groups.Skip(SkipFor(page, 30)).Take(30).ToList();
         var leadIds = shown.Select(g => g[0].Id).ToArray();
         var leads = await db.HealthFiles.AsNoTracking().Where(f => leadIds.Contains(f.Id))
@@ -239,7 +238,7 @@ public class HealthController(MakiDbContext db, HealthMonitor monitor, HealthOpe
         var file = await db.HealthFiles.FindAsync([id], ct);
         if (file == null) return NotFound();
         var chapters = await db.Chapters.Where(c => c.ChapterFileId == file.ChapterFileId && file.ChapterFileId != null).Select(c => new { c.Id, c.Title, c.Number, c.Wanted }).ToListAsync(ct);
-        // Priority order, so the list reads as the order an automatic request would try them in.
+
         var mappings = await db.SourceMappings.Where(m => m.SeriesId == file.SeriesId && m.Enabled).OrderBy(m => m.Priority).ThenBy(m => m.Id).Select(m => new { m.Id, m.SourceName, m.Priority }).ToListAsync(ct);
         var hash = file.ContentHash;
         var group = hash == null || file.Removed
@@ -262,7 +261,7 @@ public class HealthController(MakiDbContext db, HealthMonitor monitor, HealthOpe
             chapters,
             mappings,
             match = await matches.MatchAsync(file, ct),
-            // Only meaningful with a twin; a lone row is just this file.
+
             copies = group.Count < 2 ? [] : group.Select(
         c => new { c.Id, c.Version, c.RelativePath, c.Size, c.Kept, c.Spare, c.Missing, RootPath = roots.GetValueOrDefault(c.RootFolderId), Chapters = c.ChapterFileId is { } cf ? linkedChapters[cf].Select(x => new { x.Id, x.Title, x.Number }) : []}).ToList(),
             relinkTo = relink == null ? null : new { relink.Id, relink.RelativePath },
@@ -272,10 +271,10 @@ public class HealthController(MakiDbContext db, HealthMonitor monitor, HealthOpe
     }
 
     [HttpGet("files/{id:int}/pages/{page:int}")]
-    public async Task<IActionResult> Preview(int id, int page, [FromQuery] string version, CancellationToken ct) {
+    public async Task<IActionResult> Preview(int id, int page, string version, CancellationToken ct) {
         var file = await db.HealthFiles.FindAsync([id], ct);
         if (file == null || file.Removed) return NotFound();
-        if (file.Version != version) return this.Conflict(localizer, "error.health.previewStale");
+        if (file.Version != version) return ConflictMsg("error.health.previewStale");
         var root = await db.RootFolders.FindAsync([file.RootFolderId], ct);
         if (root == null) return NotFound();
         var analysis = HealthScanService.Analysis(file);
@@ -285,7 +284,7 @@ public class HealthController(MakiDbContext db, HealthMonitor monitor, HealthOpe
             var info = new FileInfo(path);
             if (!info.Exists || info.Length != file.Size || info.LastWriteTimeUtc != file.ModifiedAt) return Conflict();
             return await VerifiedPreview(path, file.ContentHash, analysis.Pages[page], ct);
-        } catch (Exception ex) when (ex is IOException or InvalidOperationException or UnauthorizedAccessException) { return this.Conflict(localizer, "error.health.previewUnavailable"); }
+        } catch (Exception ex) when (ex is IOException or InvalidOperationException or UnauthorizedAccessException) { return ConflictMsg("error.health.previewUnavailable"); }
     }
 
     public record FindingReview(string Version, string State);
@@ -305,8 +304,8 @@ public class HealthController(MakiDbContext db, HealthMonitor monitor, HealthOpe
     public record BulkFindingReview(int[] FileIds, string State, string? Kind = null);
     [HttpPost("findings/review")]
     public async Task<IActionResult> ReviewFindings(BulkFindingReview request, CancellationToken ct) {
-        if (request.State is not ("open" or "acknowledged" or "ignored")) return this.Fail(localizer, "error.health.unknownFindingState");
-        if (request.FileIds is not { Length: > 0 and <= 500 }) return this.Fail(localizer, "error.health.selectUpTo500");
+        if (request.State is not ("open" or "acknowledged" or "ignored")) return Fail("error.health.unknownFindingState");
+        if (request.FileIds is not { Length: > 0 and <= 500 }) return Fail("error.health.selectUpTo500");
         var files = await db.HealthFiles.Where(f => request.FileIds.Contains(f.Id) && !f.Removed).ToListAsync(ct);
         var ids = files.Select(f => f.Id).ToList();
         var findings = await db.HealthFindings.Where(f => ids.Contains(f.FileId) && f.State != "resolved").ToListAsync(ct);
@@ -328,9 +327,9 @@ public class HealthController(MakiDbContext db, HealthMonitor monitor, HealthOpe
     [HttpPost("imports")]
     public Task<IActionResult> Import(ImportRequest request, [FromServices] CbzLinkService cbz, CancellationToken ct) =>
         ConflictGuard($"{request.FileIds?.Length ?? 0} files", async () => {
-        if (request.FileIds is not { Length: > 0 and <= 500 }) return this.Fail(localizer, "error.health.selectUpTo500");
+        if (request.FileIds is not { Length: > 0 and <= 500 }) return Fail("error.health.selectUpTo500");
         var files = await db.HealthFiles.Where(f => request.FileIds.Contains(f.Id) && !f.Removed && f.ChapterFileId == null).ToListAsync(ct);
-        var owners = new Dictionary<int, Series>();
+        Dictionary<int, Series> owners = [];
         var orphans = 0;
         foreach (var file in files) {
             var owner = await matches.OwnerAsync(file, ct);
@@ -377,35 +376,35 @@ try { cancellation.Cancel(); } catch (ObjectDisposedException) { }
 
     public record FileReview(int FileId, string Version, int? SourceMappingId = null);
     public record ApplyReview(string Version, bool Confirmed, bool ResetPositions = false);
-    private static readonly string[] Damage = ["corrupt", "damagedImage", "empty", "noPages"];
-    private bool Verified(HealthFile file) => file.VerifiedVersion == ArchiveHealthAnalyzer.VerifyVersion;
+    static readonly string[] Damage = ["corrupt", "damagedImage", "empty", "noPages"];
+    bool Verified(HealthFile file) => file.VerifiedVersion == ArchiveHealthAnalyzer.VerifyVersion;
     [HttpPost("repairs/auto")]
     public Task<IActionResult> RepairAuto(FileReview request, [FromServices] HealthScanService scans, CancellationToken ct) =>
         ConflictGuard($"file {request.FileId}", async () => {
         var file = await db.HealthFiles.FindAsync([request.FileId], ct);
-        if (file == null || file.Removed || file.Version != request.Version) return this.Conflict(localizer, "error.health.reviewStale");
+        if (file == null || file.Removed || file.Version != request.Version) return ConflictMsg("error.health.reviewStale");
         if (file.Size >= 0 && !Verified(file)) {
             var root = await db.RootFolders.FindAsync([file.RootFolderId], ct);
-            if (root == null || !Directory.Exists(root.Path)) return this.Conflict(localizer, "error.health.rootUnavailable");
+            if (root == null || !Directory.Exists(root.Path)) return ConflictMsg("error.health.rootUnavailable");
             await scans.AnalyzeAsync(file, root.Path, true, ct, 0, true);
-            if (file.Status == "pending") return this.Conflict(localizer, "error.health.fileChanged");
+            if (file.Status == "pending") return ConflictMsg("error.health.fileChanged");
             if (!await db.HealthFindings.AnyAsync(f => f.FileId == file.Id && f.Version == file.Version && f.State != "resolved" && Damage.Contains(f.Kind), ct))
                 return Ok(new { state = "clean", operation = (object?)null });
         }
         try {
             var op = await operations.RequestAsync(file.Id, file.Version, request.SourceMappingId, user.UserId, ct);
             return Ok(new { state = "requested", operation = (object?)Rendered(op) });
-        } catch (PdfRepairUnsupportedException) { return this.Fail(localizer, "health.repair.pdfUnsupported"); }
+        } catch (PdfRepairUnsupportedException) { return Fail("health.repair.pdfUnsupported"); }
     });
     public record BulkRepair(FileReview[] Files);
     [HttpPost("repairs/bulk")]
     public async Task<IActionResult> RepairBulk(BulkRepair request, CancellationToken ct) {
-        if (request.Files is not { Length: > 0 and <= 100 }) return this.Fail(localizer, "error.health.selectUpTo100");
+        if (request.Files is not { Length: > 0 and <= 100 }) return Fail("error.health.selectUpTo100");
         var ids = request.Files.Select(f => f.FileId).ToArray();
         var files = await db.HealthFiles.Where(f => ids.Contains(f.Id)).ToDictionaryAsync(f => f.Id, ct);
         var requested = 0;
-        var verifying = new List<int>();
-        var failures = new List<object>();
+        List<int> verifying = [];
+        List<object> failures = [];
         foreach (var item in request.Files) {
             var file = files.GetValueOrDefault(item.FileId);
             string? refusal = file == null || file.Removed || file.Version != item.Version ? "error.health.reviewStale" : null;
@@ -415,7 +414,7 @@ try { cancellation.Cancel(); } catch (ObjectDisposedException) { }
                     logger.LogWarning(ex, "Could not request a replacement for health file {FileId}", item.FileId);
                     refusal = "error.health.operationFailed";
                 }
-            failures.Add(new { Id = item.FileId, file?.RelativePath, message = localizer.Get(refusal) });
+            failures.Add(new { Id = item.FileId, file?.RelativePath, message = Localizer.Get(refusal) });
         }
         if (verifying.Count > 0) {
             db.HealthScans.Add(new HealthScan { FileIdsJson = JsonSerializer.Serialize(verifying), Force = true, Verify = true });
@@ -435,11 +434,11 @@ try { cancellation.Cancel(); } catch (ObjectDisposedException) { }
     public record BulkMoves(MoveReview[] Items);
     [HttpPost("moves/bulk")]
     public async Task<IActionResult> RelinkBulk(BulkMoves request, CancellationToken ct) {
-        if (request.Items is not { Length: > 0 and <= MoveBatch }) return this.Fail(localizer, "error.health.selectUpTo500");
+        if (request.Items is not { Length: > 0 and <= MoveBatch }) return Fail("error.health.selectUpTo500");
         var ids = request.Items.Select(i => i.FileId).ToArray();
         var paths = await db.HealthFiles.Where(f => ids.Contains(f.Id)).ToDictionaryAsync(f => f.Id, f => f.RelativePath, ct);
         var relinked = 0;
-        var failures = new List<object>();
+        List<object> failures = [];
         foreach (var item in request.Items)
             try {
                 await operations.RelinkMovedAsync(item.FileId, item.Version, item.TargetId, item.TargetVersion, false, user.UserId, ct);
@@ -447,7 +446,7 @@ try { cancellation.Cancel(); } catch (ObjectDisposedException) { }
             } catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException) {
                 if (ex is not HealthRefusedException) logger.LogWarning(ex, "Could not relink health file {FileId}", item.FileId);
                 failures.Add(
-        new { Id = item.FileId, RelativePath = paths.GetValueOrDefault(item.FileId), message = localizer.Get(ex is HealthRefusedException refused ? refused.Key : "error.health.operationFailed")});
+        new { Id = item.FileId, RelativePath = paths.GetValueOrDefault(item.FileId), message = Localizer.Get(ex is HealthRefusedException refused ? refused.Key : "error.health.operationFailed")});
             }
         return Ok(new { relinked, failures });
     }
@@ -455,7 +454,7 @@ try { cancellation.Cancel(); } catch (ObjectDisposedException) { }
     [HttpPost("records/refresh")]
     public Task<IActionResult> RefreshRecords(ImportRequest request, CancellationToken ct) =>
         ConflictGuard($"{request.FileIds?.Length ?? 0} files", async () => {
-        if (request.FileIds is not { Length: > 0 and <= 500 }) return this.Fail(localizer, "error.health.selectUpTo500");
+        if (request.FileIds is not { Length: > 0 and <= 500 }) return Fail("error.health.selectUpTo500");
         return Ok(new { updated = await operations.RefreshRecordsAsync(request.FileIds, user.UserId, ct) });
     });
     [HttpPost("repairs")]
@@ -463,17 +462,17 @@ try { cancellation.Cancel(); } catch (ObjectDisposedException) { }
         ConflictGuard($"file {request.FileId}", async () => {
         try {
             return Ok(Rendered(await operations.RequestAsync(request.FileId, request.Version, request.SourceMappingId, user.UserId, ct)));
-        } catch (PdfRepairUnsupportedException) { return this.Fail(localizer, "health.repair.pdfUnsupported"); }
+        } catch (PdfRepairUnsupportedException) { return Fail("health.repair.pdfUnsupported"); }
     });
     public record BulkDelete(FileReview[] Files, bool Confirmed, bool Spares = false);
     [HttpPost("deletions/bulk")]
     public async Task<IActionResult> DeleteBulk(BulkDelete request, CancellationToken ct) {
-        if (!request.Confirmed) return this.Fail(localizer, "error.health.confirmationRequired");
-        if (request.Files is not { Length: > 0 and <= 100 }) return this.Fail(localizer, "error.health.selectUpTo100");
+        if (!request.Confirmed) return Fail("error.health.confirmationRequired");
+        if (request.Files is not { Length: > 0 and <= 100 }) return Fail("error.health.selectUpTo100");
         var ids = request.Files.Select(f => f.FileId).ToArray();
         var paths = await db.HealthFiles.Where(f => ids.Contains(f.Id)).ToDictionaryAsync(f => f.Id, f => f.RelativePath, ct);
         var deleted = 0;
-        var failures = new List<object>();
+        List<object> failures = [];
         foreach (var item in request.Files)
             try {
                 await operations.DeleteNowAsync(item.FileId, item.Version, user.UserId, ct, request.Spares);
@@ -481,7 +480,7 @@ try { cancellation.Cancel(); } catch (ObjectDisposedException) { }
             } catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException) {
                 if (ex is not HealthRefusedException) logger.LogWarning(ex, "Could not delete health file {FileId}", item.FileId);
                 failures.Add(
-        new { Id = item.FileId, RelativePath = paths.GetValueOrDefault(item.FileId), message = localizer.Get(ex is HealthRefusedException refused ? refused.Key : "error.health.operationFailed")});
+        new { Id = item.FileId, RelativePath = paths.GetValueOrDefault(item.FileId), message = Localizer.Get(ex is HealthRefusedException refused ? refused.Key : "error.health.operationFailed")});
             }
         db.HealthHistory.Add(
         new() {
@@ -495,7 +494,7 @@ try { cancellation.Cancel(); } catch (ObjectDisposedException) { }
     [HttpPost("deletions")]
     public Task<IActionResult> Delete(ConfirmedDelete request, CancellationToken ct) =>
         ConflictGuard($"file {request.FileId}", async () => {
-            if (!request.Confirmed) return this.Fail(localizer, "error.health.confirmationRequired");
+            if (!request.Confirmed) return Fail("error.health.confirmationRequired");
             return Ok(Rendered(await operations.DeleteNowAsync(request.FileId, request.Version, user.UserId, ct, request.Spare)));
         });
     [HttpPost("deletions/preview")]
@@ -505,24 +504,22 @@ try { cancellation.Cancel(); } catch (ObjectDisposedException) { }
     [HttpPost("operations/{id:int}/apply")]
     public Task<IActionResult> Apply(int id, ApplyReview request, CancellationToken ct) =>
         ConflictGuard($"operation {id}", async () => { await operations.ApplyAsync(id, request.Version, request.Confirmed, request.ResetPositions, ct); return Ok(new { applied = true }); });
-    private const int OperationGroupPage = 30;
-    private const int OperationGroupPreview = 3;
-    private const int OperationGroupRowsMax = 500;
+    const int OperationGroupPage = 30;
+    const int OperationGroupPreview = 3;
+    const int OperationGroupRowsMax = 500;
     [HttpGet("operations")]
-    public async Task<IActionResult> Operations([FromServices] IUserSettings userSettings, [FromQuery] int page = 1, CancellationToken ct = default) {
+    public async Task<IActionResult> Operations([FromServices] IUserSettings userSettings, int page = 1, CancellationToken ct = default) {
         var keys = Listed().Select(o => new { o.Kind, o.Status, o.ErrorKey, o.ErrorParamsJson, o.Error });
         var groups = await Listed().GroupBy(o => new { o.Kind, o.Status, o.ErrorKey, o.ErrorParamsJson, o.Error })
             .Select(g => new { g.Key.Kind, g.Key.Status, g.Key.ErrorKey, g.Key.ErrorParamsJson, g.Key.Error, Count = g.Count(), Newest = g.Max(o => o.Id) })
             .OrderByDescending(g => g.Newest)
             .Skip(SkipFor(page, OperationGroupPage)).Take(OperationGroupPage)
             .ToListAsync(ct);
-        // Each group's newest rows, picked from one newest-first read of the keys rather than one query per
-        // group, which stops as soon as every group on the page has its rows.
+
         var kinds = groups.Select(g => g.Kind).Distinct().ToList();
-        // Each group takes as many rows as its count allowed when it was read, so one that grew meanwhile
-        // cannot end the read before another has its rows.
+
         var picked = groups.ToDictionary(g => (g.Kind, g.Status, g.ErrorKey, g.ErrorParamsJson, g.Error),
-            g => (Quota: Math.Min(g.Count, OperationGroupPreview), Ids: new List<int>()));
+            g => (Quota: Min(g.Count, OperationGroupPreview), Ids: new List<int>()));
         var missing = picked.Values.Sum(p => p.Quota);
         if (missing > 0)
             await foreach (var o in Listed().Where(o => kinds.Contains(o.Kind)).OrderByDescending(o => o.Id)
@@ -550,7 +547,7 @@ try { cancellation.Cancel(); } catch (ObjectDisposedException) { }
         return Ok(new { total = await keys.Distinct().CountAsync(ct), items });
     }
 
-    private IQueryable<HealthOperation> Listed() => db.HealthOperations.AsNoTracking()
+    IQueryable<HealthOperation> Listed() => db.HealthOperations.AsNoTracking()
         .Where(o => o.DismissedAt == null
             && !(o.Status == "failed" && db.HealthFiles.Any(f => f.Id == o.FileId && (f.Removed || f.Version != o.Version))));
     public record DismissGroup(string Key);
@@ -558,29 +555,26 @@ try { cancellation.Cancel(); } catch (ObjectDisposedException) { }
     public async Task<IActionResult> DismissOperationGroup(DismissGroup request, CancellationToken ct) {
         var group = OperationGroupKey.Decode(request.Key);
         if (group is null) return BadRequest();
-        if (!HealthOperationService.Terminal(group.Status)) return this.Conflict(localizer, "error.health.operationNotFinished");
+        if (!HealthOperationService.Terminal(group.Status)) return ConflictMsg("error.health.operationNotFinished");
         var query = await group.ApplyAsync(db.HealthOperations.Where(o => o.DismissedAt == null), ct);
-        var now = DateTime.UtcNow;
+        var now = UtcNow;
         return Ok(new { dismissed = await query.ExecuteUpdateAsync(s => s.SetProperty(o => o.DismissedAt, now), ct) });
     }
 
     [HttpGet("operations/group")]
-    public async Task<IActionResult> OperationGroup([FromServices] IUserSettings userSettings, [FromQuery] string key, [FromQuery] int take = OperationGroupPage, CancellationToken ct = default) {
+    public async Task<IActionResult> OperationGroup([FromServices] IUserSettings userSettings, string key, int take = OperationGroupPage, CancellationToken ct = default) {
         var group = OperationGroupKey.Decode(key);
         if (group is null) return BadRequest();
         var query = await group.ApplyAsync(Listed(), ct);
-        var rows = await query.OrderByDescending(o => o.Id).Take(Math.Clamp(take, 1, OperationGroupRowsMax)).ToListAsync(ct);
+        var rows = await query.OrderByDescending(o => o.Id).Take(Clamp(take, 1, OperationGroupRowsMax)).ToListAsync(ct);
         return Ok(new { total = await query.CountAsync(ct), items = await RenderedOperationsAsync(rows, userSettings, ct) });
     }
 
-    private async Task<List<object>> RenderedOperationsAsync(List<HealthOperation> rows, IUserSettings userSettings, CancellationToken ct) {
+    async Task<List<object>> RenderedOperationsAsync(List<HealthOperation> rows, IUserSettings userSettings, CancellationToken ct) {
         var fileIds = rows.Select(o => o.FileId).Distinct().ToList();
         var files = await db.HealthFiles.AsNoTracking().Where(f => fileIds.Contains(f.Id))
             .Select(f => new { f.Id, f.RelativePath, f.SeriesId, f.RootFolderId }).ToDictionaryAsync(f => f.Id, ct);
-        // An archive with no ChapterFile has no SeriesId; name the series whose folder holds it,
-        // the same containment rule HealthMatchService uses, so the row still gets a poster. Any
-        // root will do when its own has no match: a root re-added under a new path keeps its
-        // old rows. It only picks a poster, so a wrong guess costs nothing.
+
         var folders = files.Values.Any(f => f.SeriesId == null)
             ? await db.Series.AsNoTracking().Select(s => new { s.Id, s.RootFolderId, s.FolderName }).ToListAsync(ct)
             : [];
@@ -589,7 +583,7 @@ try { cancellation.Cancel(); } catch (ObjectDisposedException) { }
             .Select(s => (int?)s.Id).FirstOrDefault());
         var seriesIds = ownerOf.Values.OfType<int>().Distinct().ToList();
         var series = await db.Series.AsNoTracking().Where(s => seriesIds.Contains(s.Id)).ToDictionaryAsync(s => s.Id, ct);
-        var titleLanguage = await userSettings.GetAsync(SettingKeys.UiTitleLanguage, ct);
+        var titleLanguage = await userSettings.GetAsync(UiTitleLanguage, ct);
         return rows.Select(op => {
             var file = files.GetValueOrDefault(op.FileId);
             var owner = ownerOf.GetValueOrDefault(op.FileId) is { } id ? series.GetValueOrDefault(id) : null;
@@ -597,16 +591,16 @@ try { cancellation.Cancel(); } catch (ObjectDisposedException) { }
         }).ToList();
     }
 
-    private sealed record OperationGroupKey(string Kind, string Status, string? ErrorKey, string? ErrorParamsJson, string? Error, string? ErrorHash = null) {
-        private const int ErrorInlineMax = 200;
-        private static readonly JsonSerializerOptions WireOptions = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
-        private sealed record Wire(string K, string S, string? Ek, string? Ep, string? E, string? H);
+    record OperationGroupKey(string Kind, string Status, string? ErrorKey, string? ErrorParamsJson, string? Error, string? ErrorHash = null) {
+        const int ErrorInlineMax = 200;
+        static readonly JsonSerializerOptions WireOptions = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+        record Wire(string K, string S, string? Ek, string? Ep, string? E, string? H);
         public static OperationGroupKey From(string kind, string status, string? errorKey, string? errorParamsJson, string? error) {
             if (error is not { Length: > ErrorInlineMax }) return new(kind, status, errorKey, errorParamsJson, error);
             var cut = char.IsHighSurrogate(error[ErrorInlineMax - 1]) ? ErrorInlineMax - 1 : ErrorInlineMax;
             return new(kind, status, errorKey, errorParamsJson, error[..cut], HashOf(error));
         }
-        private static string HashOf(string error) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(error)));
+        static string HashOf(string error) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(error)));
         public string Encode() =>
             WebEncoders.Base64UrlEncode(JsonSerializer.SerializeToUtf8Bytes(new Wire(Kind, Status, ErrorKey, ErrorParamsJson, Error, ErrorHash), WireOptions));
         public async Task<IQueryable<HealthOperation>> ApplyAsync(IQueryable<HealthOperation> source, CancellationToken ct) {
@@ -618,11 +612,11 @@ try { cancellation.Cancel(); } catch (ObjectDisposedException) { }
             return source.Where(o => ids.Contains(o.Id));
         }
         public static OperationGroupKey? Decode(string? key) {
-            if (string.IsNullOrEmpty(key)) return null;
+            if (Empty(key)) return null;
             try {
                 var wire = JsonSerializer.Deserialize<Wire>(WebEncoders.Base64UrlDecode(key), WireOptions);
-                if (wire is null || string.IsNullOrEmpty(wire.K) || string.IsNullOrEmpty(wire.S)) return null;
-                if (wire.H is not null && string.IsNullOrEmpty(wire.E)) return null;
+                if (wire is null || Empty(wire.K) || Empty(wire.S)) return null;
+                if (wire.H is not null && Empty(wire.E)) return null;
                 return new(wire.K, wire.S, wire.Ek, wire.Ep, wire.E, wire.H);
             } catch (Exception ex) when (ex is FormatException or JsonException) { return null; }
         }
@@ -644,8 +638,8 @@ try { cancellation.Cancel(); } catch (ObjectDisposedException) { }
     public async Task<IActionResult> DismissOperation(int id, CancellationToken ct) {
         var op = await db.HealthOperations.FindAsync([id], ct);
         if (op == null) return NotFound();
-        if (!HealthOperationService.Terminal(op.Status)) return this.Conflict(localizer, "error.health.operationNotFinished");
-        op.DismissedAt ??= DateTime.UtcNow;
+        if (!HealthOperationService.Terminal(op.Status)) return ConflictMsg("error.health.operationNotFinished");
+        op.DismissedAt ??= UtcNow;
         await db.SaveChangesAsync(ct);
         return Ok(Rendered(op));
     }
@@ -653,7 +647,7 @@ try { cancellation.Cancel(); } catch (ObjectDisposedException) { }
     [HttpPost("operations/{id:int}/retry")]
     public Task<IActionResult> RetryOperation(int id, CancellationToken ct) =>
         ConflictGuard($"operation {id}", async () => {
-            try { return Ok(Rendered(await operations.RetryAsync(id, user.UserId, ct))); } catch (PdfRepairUnsupportedException) { return this.Fail(localizer, "health.repair.pdfUnsupported"); }
+            try { return Ok(Rendered(await operations.RetryAsync(id, user.UserId, ct))); } catch (PdfRepairUnsupportedException) { return Fail("health.repair.pdfUnsupported"); }
         });
     [HttpGet("operations/{id:int}/candidates/{chapterId:int}/pages/{page:int}")]
     public async Task<IActionResult> CandidatePreview(int id, int chapterId, int page, CancellationToken ct) {
@@ -663,7 +657,7 @@ try { cancellation.Cancel(); } catch (ObjectDisposedException) { }
         var root = file == null ? null : await db.RootFolders.FindAsync([file.RootFolderId], ct);
         var candidate = HealthOperationService.Candidates(op).FirstOrDefault(c => c.ChapterId == chapterId);
         if (root == null || candidate == null || page < 0 || page >= candidate.Analysis.Pages.Count) return NotFound();
-        try { return await VerifiedPreview(HealthPaths.Resolve(root.Path, candidate.RelativePath), candidate.Hash, candidate.Analysis.Pages[page], ct); } catch (Exception ex) when (ex is IOException or InvalidOperationException or UnauthorizedAccessException) { return this.Conflict(localizer, "error.health.candidatePreviewUnavailable"); }
+        try { return await VerifiedPreview(HealthPaths.Resolve(root.Path, candidate.RelativePath), candidate.Hash, candidate.Analysis.Pages[page], ct); } catch (Exception ex) when (ex is IOException or InvalidOperationException or UnauthorizedAccessException) { return ConflictMsg("error.health.candidatePreviewUnavailable"); }
     }
     [HttpPost("operations/{id:int}/cancel")]
     public async Task<IActionResult> CancelOperation(int id, CancellationToken ct) {
@@ -676,9 +670,7 @@ try { cancellation.Cancel(); } catch (ObjectDisposedException) { }
                 op.Status = "cancelled";
                 foreach (var item in await db.DownloadQueue.Where(q => q.HealthOperationId == id && q.Status != QueueStatus.Completed).ToListAsync(ct)) { item.Status = QueueStatus.Cancelled; HttpContext.RequestServices.GetRequiredService<DownloadQueueService>().CancelWork(item.Id); }
                 await db.SaveChangesAsync(ct);
-                // Staged candidate archives (and any rollback copy) belong to this operation alone;
-                // nothing else will clean them up once it is cancelled. Best-effort - a missing root
-                // just leaves it for the startup sweep.
+
                 try { await operations.RemoveStagingAsync(op, ct); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { }
             }
             return Ok(Rendered(op));
@@ -703,7 +695,7 @@ try { cancellation.Cancel(); } catch (ObjectDisposedException) { }
     public async Task<IActionResult> RunJob(string group, string name, [FromServices] HealthRunningWork running, CancellationToken ct) =>
         await running.RunNowAsync(group, name, ct) switch {
             ManualRunResult.NotFound => NotFound(),
-            ManualRunResult.AlreadyRunning => this.Conflict(localizer, "error.health.jobRunning"),
+            ManualRunResult.AlreadyRunning => ConflictMsg("error.health.jobRunning"),
             _ => NoContent(),
         };
     [HttpPost("running/creditscan/pause")]
@@ -722,13 +714,12 @@ try { cancellation.Cancel(); } catch (ObjectDisposedException) { }
     public IActionResult StopBulk(Guid operationId, [FromServices] SeriesBulkOperations bulk) =>
         bulk.TryCancelAny(operationId) ? NoContent() : NotFound();
     [HttpGet("history")]
-    public async Task<IActionResult> History([FromQuery] int page = 1, CancellationToken ct = default) {
+    public async Task<IActionResult> History(int page = 1, CancellationToken ct = default) {
         var rows = await db.HealthHistory.AsNoTracking().OrderByDescending(h => h.Id).Skip(SkipFor(page, 30)).Take(30).ToListAsync(ct);
         var checkOf = (string? json) => HealthMonitor.HealthParams(json).GetValueOrDefault("check") as string;
         var checkIds = rows.Where(r => r.Kind == "transition").Select(r => checkOf(r.ParamsJson)).OfType<string>().Distinct().ToList();
         var checks = await db.HealthChecks.AsNoTracking().Where(c => checkIds.Contains(c.Id)).ToDictionaryAsync(c => c.Id, ct);
-        // Rows from before history recorded the status a change left: the check's previous
-        // transition ended in it. Transitions are rare, so a fixed look back covers years of them.
+
         var maxId = rows.Count == 0 ? 0 : rows[0].Id;
         var earlier = checkIds.Count == 0 ? [] : (await db.HealthHistory.AsNoTracking().Where(h => h.Kind == "transition" && h.Id < maxId).OrderByDescending(h => h.Id).Take(1000)
                 .Select(h => new { h.Id, h.ParamsJson }).ToListAsync(ct))
@@ -738,26 +729,25 @@ try { cancellation.Cancel(); } catch (ObjectDisposedException) { }
             : earlier.FirstOrDefault(e => e.Id < row.Id && e.Check == check).Status;
         return Ok(new { total = await db.HealthHistory.CountAsync(ct), items = rows.Select(r => Rendered(r, checks, From(r))) });
     }
-    private async Task<IActionResult> ConflictGuard(string target, Func<Task<IActionResult>> action) {
-        try { return await action(); } catch (HealthRefusedException ex) { return this.Conflict(localizer, ex.Key); } catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException) {
+    async Task<IActionResult> ConflictGuard(string target, Func<Task<IActionResult>> action) {
+        try { return await action(); } catch (HealthRefusedException ex) { return ConflictMsg(ex.Key); } catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException) {
             logger.LogWarning(ex, "{Method} {Path} failed for {Target}", Request.Method, Request.Path, target);
-            return this.Conflict(localizer, "error.health.operationFailed");
+            return ConflictMsg("error.health.operationFailed");
         }
     }
 
-    private static readonly ConcurrentDictionary<string, (long Length, DateTime Written, string Hash)> VerifiedArchives =
-        new(StringComparer.Ordinal);
-    private const int MaxVerifiedArchives = 64;
-    private async Task<IActionResult> VerifiedPreview(string path, string? hash, PageFingerprint page, CancellationToken ct) {
-        // The length and write time come off the handle that is hashed and read, so a replace racing this
-        // request cannot pair one file's stamp with another's hash.
+    static readonly ConcurrentDictionary<string, (long Length, DateTime Written, string Hash)> VerifiedArchives =
+        new(Ord);
+    const int MaxVerifiedArchives = 64;
+    async Task<IActionResult> VerifiedPreview(string path, string? hash, PageFingerprint page, CancellationToken ct) {
+
         var handle = System.IO.File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.Read);
         await using var input = new FileStream(handle, FileAccess.Read);
-        if (hash == null) return this.Conflict(localizer, "error.health.previewContentChanged");
+        if (hash == null) return ConflictMsg("error.health.previewContentChanged");
         var key = Path.GetFullPath(path);
         var stamp = (RandomAccess.GetLength(handle), System.IO.File.GetLastWriteTimeUtc(handle), hash);
         if (!(VerifiedArchives.TryGetValue(key, out var known) && known == stamp)) {
-            if (Convert.ToHexString(await SHA256.HashDataAsync(input, ct)) != hash) return this.Conflict(localizer, "error.health.previewContentChanged");
+            if (Convert.ToHexString(await SHA256.HashDataAsync(input, ct)) != hash) return ConflictMsg("error.health.previewContentChanged");
             if (VerifiedArchives.Count >= MaxVerifiedArchives) VerifiedArchives.Clear();
             VerifiedArchives[key] = stamp;
         }
@@ -788,10 +778,10 @@ try { cancellation.Cancel(); } catch (ObjectDisposedException) { }
     public async Task<IActionResult> ScanStatus(int id, CancellationToken ct) =>
         await db.HealthScans.FindAsync([id], ct) is {} scan ? Ok(scan) : NotFound();
     [HttpGet("findings")]
-    public async Task<IActionResult> Findings([FromQuery] int? fileId = null, [FromQuery] string? state = null, [FromQuery] int page = 1, CancellationToken ct = default) {
+    public async Task<IActionResult> Findings(int? fileId = null, string? state = null, int page = 1, CancellationToken ct = default) {
         var query = db.HealthFindings.Where(f => (fileId == null || f.FileId == fileId) && (state == null || f.State == state));
         return Ok(new { total = await query.CountAsync(ct), items = await query.OrderByDescending(f => f.Id).Skip(SkipFor(page, 30)).Take(30).ToListAsync(ct) });
     }
 
-    private static int SkipFor(int page, int pageSize) => (Math.Clamp(page, 1, int.MaxValue / pageSize) - 1) * pageSize;
+    static int SkipFor(int page, int pageSize) => (Clamp(page, 1, int.MaxValue / pageSize) - 1) * pageSize;
 }

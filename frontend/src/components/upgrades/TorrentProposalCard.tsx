@@ -1,16 +1,17 @@
+import { Hint } from '@/components/ui/Text'
 import { Button, Group, Stack, Text } from '@mantine/core'
 import { Link } from 'react-router-dom'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { useQueue } from '../../api/hooks'
+import { useQueue } from '@/api/hooks'
 import {
   QUALITY_TIER_COLOR, QUALITY_TIER_LABELS, proposalCountsText, proposalReasonLabel, proposalSettledElsewhere, releaseSpanText,
   useDismissProposal, useGrabProposal, type TorrentProposalDto,
-} from '../../api/upgrades'
-import { useAuth } from '../../auth/AuthProvider'
-import { formatBytes } from '../../format'
-import { useLabel } from '../../i18n-context'
-import { IconDownload, IconX } from '../../lib/icons'
-import { okToast } from '../../lib/toast'
+} from '@/api/upgrades'
+import { useAuth } from '@/auth/AuthProvider'
+import { formatBytes } from '@/format'
+import { useLabel } from '@/i18n-context'
+import { IconDownload, IconX } from '@/lib/icons'
+import { okToast } from '@/lib/toast'
 import { LightBadge } from '../series/lightMantine'
 import { Callout } from '../ui/Callout'
 import { Panel } from '../ui/Panel'
@@ -36,8 +37,8 @@ export function TorrentProposalCard({ proposal, banner = false }: { proposal: To
         <Group gap={6} wrap="wrap">
           <LightBadge color={QUALITY_TIER_COLOR[tier]}>{renderLabel(QUALITY_TIER_LABELS[tier])}</LightBadge>
           <LightBadge color="var(--neutral)">{indexer}</LightBadge>
-          <Text size="xs" c="var(--ink-3)" className="tnum">{formatBytes(sizeBytes)}</Text>
-          {spanText && <Text size="xs" c="var(--ink-3)">{spanText}</Text>}
+          <Hint className="tnum">{formatBytes(sizeBytes)}</Hint>
+          {spanText && <Hint>{spanText}</Hint>}
         </Group>
         <Text size="sm" c="var(--ink-2)">{proposalCountsText(proposal)}</Text>
         {reasons.length > 0 && (
@@ -48,14 +49,14 @@ export function TorrentProposalCard({ proposal, banner = false }: { proposal: To
         <Group gap="xs" wrap="nowrap">
           {running ? (<StatusDot tone="info" live><Trans>Already downloading</Trans></StatusDot>) : (
             <Button
-              size="xs" variant="light" leftSection={<IconDownload size={16} />} loading={grab.isPending} disabled={settled || dismiss.isPending || grab.isSuccess}
+              size="xs" variant="light" leftSection={<IconDownload />} loading={grab.isPending} disabled={settled || dismiss.isPending || grab.isSuccess}
               onClick={() => grab.mutate({ id, seriesId }, { onSuccess: () => okToast(t`Sent to the download client: ${title}`) })}
             >
               <Trans>Grab</Trans>
             </Button>
           )}
           <Button
-            size="xs" variant="subtle" color="var(--neutral)" leftSection={<IconX size={16} />} loading={dismiss.isPending} disabled={settled || grab.isPending}
+            size="xs" variant="subtle" color="var(--neutral)" leftSection={<IconX />} loading={dismiss.isPending} disabled={settled || grab.isPending}
             onClick={() => dismiss.mutate({ id, seriesId }, { onSuccess: () => okToast(t`Proposal dismissed`) })}
           >
             <Trans>Dismiss</Trans>

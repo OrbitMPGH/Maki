@@ -1,8 +1,6 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor } from 'storybook/test'
 import { http } from 'msw'
-import { adminMe, api, failApi, neverResolve, postJson } from '../../.storybook/mocks/api'
-import { clickBtn, isDisabled, isEnabled, noText, phoneViewport, seeRole, seeText, type ClickUser, type Scope } from '../../.storybook/storyHelpers'
+import { adminMe, api, failApi, neverResolve, postJson } from '@sb/mocks/api'
+import { clickBtn, expect, isDisabled, isEnabled, noText, phoneViewport, roleAttr, seeRole, seeText, wf, type ClickUser, type Meta, type Scope, type StoryObj } from '@sb/storyHelpers'
 import { SetupAccountPage } from './SetupAccountPage'
 
 const PASSWORD = 'correct horse battery'
@@ -21,7 +19,7 @@ type Story = StoryObj<typeof meta>
 export const Default: Story = {
   play: async ({ canvas }) => {
     await seeRole(canvas, 'heading', 'Create your account')
-    await waitFor(() => expect(canvas.getByLabelText(/^username/i)).toHaveValue('admin'))
+    await wf(() => expect(canvas.getByLabelText(/^username/i)).toHaveValue('admin'))
     await isDisabled(canvas, 'button', 'Create account')
     await seeText(canvas, 'Before exposing Maki to the internet')
   },
@@ -58,11 +56,11 @@ export const ReadyToSubmit: Story = {
 }
 export const Submitting = submitStory(
   http.post(api('/auth/setup'), neverResolve),
-  async (c) => { await waitFor(() => expect(c.getByRole('button', { name: 'Create account' })).toHaveAttribute('data-loading', 'true')) },
+  async (c) => { await roleAttr(c, 'button', 'Create account', 'data-loading', 'true') },
 )
 export const CreatesTheAccount = submitStory(postJson('/auth/setup', adminMe), async (c) => { await expect(c.queryByRole('alert')).not.toBeInTheDocument() })
 export const ServerRefuses = submitStory(
   failApi('post', '/auth/setup', 409, 'This instance already has an administrator.', 'error.auth.alreadySetUp'),
-  async (c) => { await waitFor(() => expect(c.getByRole('alert')).toHaveTextContent('This instance already has an administrator.')) },
+  async (c) => { await wf(() => expect(c.getByRole('alert')).toHaveTextContent('This instance already has an administrator.')) },
 )
 export const Mobile: Story = phoneViewport

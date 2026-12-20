@@ -1,10 +1,10 @@
 namespace Maki.Core.Http.Proxy;
 
 public sealed class ProxyRoutingHandler(Func<Uri?, HttpMessageHandler> build) : HttpMessageHandler {
-    public static readonly TimeSpan HandlerLifetime = TimeSpan.FromMinutes(10);
-    public static readonly TimeSpan PooledConnectionLifetime = TimeSpan.FromMinutes(10);
-    private readonly ConcurrentDictionary<string, Lazy<HttpMessageInvoker>> _routes = new();
-    private bool _disposed;
+    public static readonly TimeSpan HandlerLifetime = Mins(10);
+    public static readonly TimeSpan PooledConnectionLifetime = Mins(10);
+    readonly ConcurrentDictionary<string, Lazy<HttpMessageInvoker>> _routes = new();
+    bool _disposed;
     public static HttpMessageHandler DefaultBuild(Uri? proxy) => new SocketsHttpHandler {
         AutomaticDecompression = DecompressionMethods.All, Proxy = proxy is null ? null : new WebProxy(proxy), UseProxy = true,
         PooledConnectionLifetime = PooledConnectionLifetime, EnableMultipleHttp2Connections = true};
@@ -30,9 +30,7 @@ public sealed class ProxyRoutingHandler(Func<Uri?, HttpMessageHandler> build) : 
         if (ex is SourceProxyException) return null;
         for (Exception? e = ex; e != null; e = e.InnerException)
             if (e is BlockedDestinationException) return null;
-        // A connection that is accepted and then closed or answered with something that is not HTTP
-        // ends the CONNECT exchange early. Docker does this for a stopped container's published
-        // port, and so does a port that serves something other than an HTTP proxy.
+
         return ex.HttpRequestError switch {
             HttpRequestError.ConnectionError or HttpRequestError.NameResolutionError or
                 HttpRequestError.ResponseEnded or HttpRequestError.InvalidResponse => SourceProxyFailure.Unreachable,

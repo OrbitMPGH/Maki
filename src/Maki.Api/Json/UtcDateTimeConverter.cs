@@ -1,7 +1,7 @@
 namespace Maki.Api.Json;
 
 public sealed class UtcDateTimeConverter : JsonConverter<DateTime> {
-    private static DateTime ToUtc(DateTime value) =>
+    static DateTime ToUtc(DateTime value) =>
         value.Kind == DateTimeKind.Unspecified ? DateTime.SpecifyKind(value, DateTimeKind.Utc) : value.ToUniversalTime();
     public override DateTime Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
         ToUtc(reader.GetDateTime());

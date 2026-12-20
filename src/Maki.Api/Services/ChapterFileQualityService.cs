@@ -6,15 +6,15 @@ public class ChapterFileQualityService(SourceRegistry sources, TimeProvider time
     public (SourceKind? Kind, string? Group) ResolveProvenance(ChapterFile file, Chapter? chapter) {
         var source = sources.Find(file.SourceName);
         var link = chapter?.SourceLinks.FirstOrDefault(
-            l => l.SourceMapping is { } mapping && string.Equals(mapping.SourceName, file.SourceName, StringComparison.OrdinalIgnoreCase));
+            l => l.SourceMapping is { } mapping && EqI(mapping.SourceName, file.SourceName));
         if (link?.Group is { } linkGroup) return (source?.Kind, linkGroup);
         if (source is null)
             return (null, TagGroup(file.ReleaseName) ?? (file.NamedByMaki ? null : TagGroup(Path.GetFileName(file.RelativePath))));
         return (source.Kind, SiteGroup(source));
     }
 
-    private static string? TagGroup(string? name) =>
-        string.IsNullOrWhiteSpace(name) ? null : ReleaseTags.Group(ReleaseNameParser.ParseFileName(name).Tags);
+    static string? TagGroup(string? name) =>
+        Blank(name) ? null : ReleaseTags.Group(ReleaseNameParser.ParseFileName(name).Tags);
     public static void StampTierOnly(ChapterFile file, SourceKind? sourceKind, string? group) {
         var fileName = Path.GetFileName(file.RelativePath);
         var isVolume = ReleaseNameParser.ParseFileName(fileName).IsVolume;
@@ -46,7 +46,7 @@ public class ChapterFileQualityService(SourceRegistry sources, TimeProvider time
         ApplyMeasurement(file, measurement);
     }
 
-    private void ApplyMeasurement(ChapterFile file, ChapterFileMeasurement measurement) {
+    void ApplyMeasurement(ChapterFile file, ChapterFileMeasurement measurement) {
         file.PageCount = measurement.PageCount;
         file.MedianWidth = measurement.MedianWidth;
         file.MedianHeight = measurement.MedianHeight;

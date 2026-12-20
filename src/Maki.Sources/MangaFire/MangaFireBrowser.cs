@@ -3,15 +3,15 @@ using System.Diagnostics;
 namespace Maki.Sources.MangaFire;
 
 public sealed partial class MangaFireBrowser(ChallengeAwareFetcher fetcher, IAppSettings settings, HeadlessBrowserLauncher launcher, ILogger<MangaFireBrowser> logger) : IAsyncDisposable, IIdleBrowser {
-    private const string BaseUrl = "https://mangafire.to";
-    private const string Host = "mangafire.to";
-    private const string SourceName = "mangafire";
-    private const int NavTimeoutMs = 45_000;
-    private const int ResponseTimeoutMs = 30_000;
-    private const int PageResponseTimeoutMs = 12_000;
-    private const int KeyWaitMs = 3_000;
-    private const string KeyProperty = "__makiMfKey";
-    private readonly LeasedBrowserSession _session = new(
+    const string BaseUrl = "https://mangafire.to";
+    const string Host = "mangafire.to";
+    const string SourceName = "mangafire";
+    const int NavTimeoutMs = 45_000;
+    const int ResponseTimeoutMs = 30_000;
+    const int PageResponseTimeoutMs = 12_000;
+    const int KeyWaitMs = 3_000;
+    const string KeyProperty = "__makiMfKey";
+    readonly LeasedBrowserSession _session = new(
         "MangaFire",
         SourceName,
         Host,
@@ -20,12 +20,10 @@ public sealed partial class MangaFireBrowser(ChallengeAwareFetcher fetcher, IApp
         launcher,
         logger,
         async ct => {
-            // The ~100 MB headless shell, not full Chromium: we never render headed, and it keeps the
-            // Docker image far smaller. With no custom resolver rules, this shares one process with
-            // TopManhua through isolated browser contexts.
-            var args = new List<string>();
+
+            List<string> args = [];
             var resolverRules = await settings.GetAsync(SettingKeys.MangaFireBrowserHostResolverRules, ct);
-            if (!string.IsNullOrWhiteSpace(resolverRules)) args.Add($"--host-resolver-rules={resolverRules.Trim()}");
+            if (!Blank(resolverRules)) args.Add($"--host-resolver-rules={resolverRules.Trim()}");
             return args;
         },
         ProfileFor);
@@ -36,7 +34,7 @@ public sealed partial class MangaFireBrowser(ChallengeAwareFetcher fetcher, IApp
     public Task<string> SearchAsync(string keyword, CancellationToken ct) =>
         CaptureAsync($"{BaseUrl}/browse?keyword={Uri.EscapeDataString(keyword)}&sort=relevance:desc", IsSearchUrl, ct);
     internal static bool IsSearchUrl(string url) =>
-        ApiRoute(url) is { } route && (route == "titles" || url.Contains("keyword=", StringComparison.Ordinal));
+        ApiRoute(url) is { } route && (route == "titles" || url.Contains("keyword=", Ordinal));
     public Task<string> SeriesAsync(string seriesId, CancellationToken ct) {
         var hid = HidFrom(seriesId);
         return CaptureAsync($"{BaseUrl}/title/{seriesId}", url => IsDetailUrl(url, hid), ct);
@@ -47,8 +45,8 @@ public sealed partial class MangaFireBrowser(ChallengeAwareFetcher fetcher, IApp
     public const string AllLanguages = "all";
     public async Task<(IReadOnlyList<string> Items, bool LanguageMatched, bool Complete)> ChaptersAsync(string seriesId, string language, CancellationToken ct, Func<IReadOnlyList<string>, bool>? stopAt = null) {
         return await _session.RunAsync(async page => {
-            var items = new Dictionary<string, string>();
-            var pageItems = new List<string>();
+            Dictionary<string, string> items = [];
+            List<string> pageItems = [];
             int? lastPage = null;
             string? listLanguage = null;
             async Task CollectAsync(IResponse response) {
@@ -73,22 +71,21 @@ public sealed partial class MangaFireBrowser(ChallengeAwareFetcher fetcher, IApp
             var firstWait = page.WaitForResponseAsync(r => IsChaptersUrl(r.Url), Wait(ResponseTimeoutMs, ct));
             var firstResponse = await NavigateAndCaptureAsync(page, firstWait, $"{BaseUrl}/title/{seriesId}", ct);
             await CollectAsync(firstResponse);
-            // let the chapter list + toolbar paint and bring them on-screen before driving them
+
             await ScrollIntoViewAsync(page, "section.chapters, .title-detail__chapters", 8000, ct);
             await Task.Delay(500, ct);
-            // The first request carries no language parameter; the list's meta block says which
-            // language the site picked.
-            var loadedLanguage = listLanguage ?? QueryParam(firstResponse.Url, "language") ?? string.Empty;
-            var alreadyLoaded = language.Equals(loadedLanguage, StringComparison.OrdinalIgnoreCase);
+
+            var loadedLanguage = listLanguage ?? QueryParam(firstResponse.Url, "language") ?? "";
+            var alreadyLoaded = language.Equals(loadedLanguage, OrdinalIgnoreCase);
             var languageMatched = alreadyLoaded;
-            if (!string.IsNullOrWhiteSpace(language) && !alreadyLoaded) {
+            if (!Blank(language) && !alreadyLoaded) {
                 var switched = await SwitchLanguageAsync(page, language, loadedLanguage, ct);
                 if (switched == null)
                     logger.LogInformation(
                         "MangaFire {Series}: could not switch from '{Loaded}' to '{Wanted}'; keeping the loaded list",
                         seriesId, loadedLanguage, language);
                 else {
-                    // the list was replaced wholesale; the previous language's items don't belong
+
                     items.Clear();
                     lastPage = null;
                     await CollectAsync(switched);
@@ -104,7 +101,7 @@ public sealed partial class MangaFireBrowser(ChallengeAwareFetcher fetcher, IApp
                 }
                 ct.ThrowIfCancellationRequested();
                 var wait = page.WaitForResponseAsync(
-                    r => IsChaptersUrl(r.Url) && r.Url.Contains($"page={pageNo}", StringComparison.Ordinal),
+                    r => IsChaptersUrl(r.Url) && r.Url.Contains($"page={pageNo}", Ordinal),
                     Wait(PageResponseTimeoutMs, ct));
                 var advanced = await ClickNextPageAsync(page, pageNo, ct);
                 if (!advanced)
@@ -120,46 +117,38 @@ public sealed partial class MangaFireBrowser(ChallengeAwareFetcher fetcher, IApp
         if (!advanced) throw new InvalidOperationException($"mangafire: chapter pager stalled at page {pageNo} of {expected}");
     }
 
-    private Task<string> CaptureAsync(string navUrl, Func<string, bool> matches, CancellationToken ct) =>
+    Task<string> CaptureAsync(string navUrl, Func<string, bool> matches, CancellationToken ct) =>
         _session.RunAsync(async page => {
             var wait = page.WaitForResponseAsync(r => matches(r.Url), Wait(ResponseTimeoutMs, ct));
             var response = await NavigateAndCaptureAsync(page, wait, navUrl, ct);
             return await ReadBodyAsync(page, response, ct);
         }, ct);
-    private static BrowserProfile ProfileFor(ChallengeAwareFetcher.BrowserSession session) =>
+    static BrowserProfile ProfileFor(ChallengeAwareFetcher.BrowserSession session) =>
         new(
             session.UserAgent,
             1280,
             900,
-            // The headless shell advertises itself in the client hints ("HeadlessChrome") even though
-            // the UA header is overridden, and the mismatch between the two is a decisive bot signal:
-            // Cloudflare answers it with an outright "Access denied" block (not a solvable challenge)
-            // wherever the egress IP's reputation is anything short of pristine. Restate the hints so
-            // they agree with the UA FlareSolverr earned the clearance cookie with.
+
             BrowserSupport.ClientHintsFor(session.UserAgent),
             [
                 BrowserSupport.HideWebDriver,
                 CaptureKeyScript,
-                // The site remembers the last chapter-list language/filter in web storage, and the
-                // context is shared across every series we scrape, so a title would otherwise load
-                // carrying the previous title's selection, which desynchronises the pager mid-walk.
-                // Start every navigation clean.
+
                 "try { localStorage.clear(); sessionStorage.clear(); } catch (e) { }",
             ],
-            // only the JSON responses matter: skip images/media/fonts and the analytics and share
-            // scripts to cut nav time, bandwidth and renderer work.
+
             request => BrowserSupport.IsImage(request) || request.ResourceType is ResourceType.Media or ResourceType.Font ||
                        BrowserSupport.IsUnneeded(request.Url));
-    private static readonly Dictionary<string, string> LanguageLabels = new(StringComparer.OrdinalIgnoreCase) {
+    static readonly Dictionary<string, string> LanguageLabels = new(OrdIgnoreCase) {
         ["en"] = "English", ["ja"] = "Japanese", ["fr"] = "French", ["de"] = "German", ["it"] = "Italian", ["es"] = "Spanish",
         ["es-la"] = "Spanish (LATAM)", ["pt"] = "Portuguese", ["pt-br"] = "Portuguese (Br)", ["zh"] = "Chinese",
         ["ko"] = "Korean", ["ru"] = "Russian", ["ar"] = "Arabic", ["id"] = "Indonesian", ["th"] = "Thai", ["vi"] = "Vietnamese",
         ["pl"] = "Polish", ["tr"] = "Turkish"};
-    private static async Task<IResponse?> SwitchLanguageAsync(IPage page, string wanted, string loaded, CancellationToken ct) {
+    static async Task<IResponse?> SwitchLanguageAsync(IPage page, string wanted, string loaded, CancellationToken ct) {
         try { if (!await page.EvaluateFunctionAsync<bool>(OpenLanguageMenuScript)) return null; } catch (PuppeteerException) { return null; }
         await Task.Delay(300, ct);
         var wait = page.WaitForResponseAsync(
-            r => IsChaptersUrl(r.Url) && !string.Equals(QueryParam(r.Url, "language") ?? string.Empty, loaded, StringComparison.OrdinalIgnoreCase),
+            r => IsChaptersUrl(r.Url) && !string.Equals(QueryParam(r.Url, "language") ?? "", loaded, OrdinalIgnoreCase),
             Wait(PageResponseTimeoutMs, ct));
         var label = LanguageLabels.GetValueOrDefault(wanted);
         if ((label == null || !await ClickMenuItemAsync(page, label)) &&
@@ -169,7 +158,7 @@ public sealed partial class MangaFireBrowser(ChallengeAwareFetcher fetcher, IApp
         try { return await wait; } catch (TimeoutException) { return null; }
     }
 
-    private static async Task<bool> ClickMenuItemAsync(IPage page, string label) =>
+    static async Task<bool> ClickMenuItemAsync(IPage page, string label) =>
         await page.EvaluateFunctionAsync<bool>(ClickMenuItemScript, label);
     internal const string ClickMenuItemScript =
         """
@@ -250,21 +239,20 @@ public sealed partial class MangaFireBrowser(ChallengeAwareFetcher fetcher, IApp
           return false;
         }
         """;
-    private static async Task<bool> ClickNextPageAsync(IPage page, int pageNo, CancellationToken ct) {
-        // The pager is briefly absent mid-re-render, so a single sweep of the candidates can find
-        // nothing clickable on a page that is perfectly reachable a moment later; sweep again.
+    static async Task<bool> ClickNextPageAsync(IPage page, int pageNo, CancellationToken ct) {
+
         for (var attempt = 0; attempt < 3; attempt++) {
             if (attempt > 0) await Task.Delay(400, ct);
-            // pager may be mid-render (element unstable/absent); the candidate sweep below reports the real outcome
+
             await ScrollIntoViewAsync(page, ".pagination, [class*=pager]", 3000, ct);
             try { if (await page.EvaluateFunctionAsync<bool>(ClickPagerScript, pageNo)) return true; } catch (PuppeteerException) {
-                // the page re-rendered under the script; sweep again
+
             }
         }
         return false;
     }
 
-    private static async Task ScrollIntoViewAsync(IPage page, string selector, int timeoutMs, CancellationToken ct) {
+    static async Task ScrollIntoViewAsync(IPage page, string selector, int timeoutMs, CancellationToken ct) {
         try {
             await using var element = await page.WaitForSelectorAsync(selector, new WaitForSelectorOptions { Visible = true, Timeout = timeoutMs });
             if (element is not null)
@@ -272,9 +260,9 @@ public sealed partial class MangaFireBrowser(ChallengeAwareFetcher fetcher, IApp
         } catch (Exception ex) when ((ex is PuppeteerException or TimeoutException) && !ct.IsCancellationRequested) { }
     }
 
-    private static WaitForOptions Wait(int timeoutMs, CancellationToken ct) =>
+    static WaitForOptions Wait(int timeoutMs, CancellationToken ct) =>
         new() { Timeout = timeoutMs, CancellationToken = ct };
-    private static NavigationOptions Navigation(CancellationToken ct) => new() { WaitUntil = [WaitUntilNavigation.DOMContentLoaded], Timeout = NavTimeoutMs, CancellationToken = ct, };
+    static NavigationOptions Navigation(CancellationToken ct) => new() { WaitUntil = [WaitUntilNavigation.DOMContentLoaded], Timeout = NavTimeoutMs, CancellationToken = ct, };
     internal static string? ApiRoute(string url) {
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)) return null;
         var path = uri.AbsolutePath;
@@ -285,8 +273,8 @@ public sealed partial class MangaFireBrowser(ChallengeAwareFetcher fetcher, IApp
     [GeneratedRegex(@"^/api/(?:v\d+/)?")]
     private static partial Regex ApiPrefix();
     internal static bool IsChaptersUrl(string url) =>
-        ApiRoute(url) is { } route && route.StartsWith("titles/", StringComparison.Ordinal) &&
-        route.EndsWith("/chapters", StringComparison.Ordinal);
+        ApiRoute(url) is { } route && route.StartsWith("titles/", Ordinal) &&
+        route.EndsWith("/chapters", Ordinal);
     internal static bool IsDetailUrl(string url, string hid) => ApiRoute(url) == $"titles/{hid}";
     internal static bool IsPagesUrl(string url, string chapterId) => ApiRoute(url) == $"chapters/{chapterId}";
     internal const string CaptureKeyScript =
@@ -315,48 +303,45 @@ public sealed partial class MangaFireBrowser(ChallengeAwareFetcher fetcher, IApp
           } catch (e) { }
         })();
         """;
-    private static async Task<string> ReadBodyAsync(IPage page, IResponse response, CancellationToken ct) {
-        var encrypted = response.Headers.Any(h => h.Key.Equals("x-enc", StringComparison.OrdinalIgnoreCase) && h.Value.Trim() == "1");
+    static async Task<string> ReadBodyAsync(IPage page, IResponse response, CancellationToken ct) {
+        var encrypted = response.Headers.Any(h => h.Key.Equals("x-enc", OrdinalIgnoreCase) && h.Value.Trim() == "1");
         if (!encrypted) return await BrowserSupport.ReadTextAsync(response, ct);
         var body = await BrowserSupport.ReadBytesAsync(response, ct);
         return MangaFireCipher.Decrypt(body, await ResponseKeyAsync(page, ct));
     }
 
-    private static async Task<byte[]> ResponseKeyAsync(IPage page, CancellationToken ct) {
+    static async Task<byte[]> ResponseKeyAsync(IPage page, CancellationToken ct) {
         var started = Stopwatch.GetTimestamp();
         while (true) {
             var key = await page.EvaluateExpressionAsync<string?>($"window.{KeyProperty} ?? null");
-            if (!string.IsNullOrEmpty(key)) return Convert.FromBase64String(key);
+            if (!Empty(key)) return Convert.FromBase64String(key);
             if (Stopwatch.GetElapsedTime(started).TotalMilliseconds > KeyWaitMs)
                 throw new InvalidOperationException("MangaFire: the response was encrypted but the page never imported a key Maki could read.");
             await Task.Delay(100, ct);
         }
     }
 
-    private static string? QueryParam(string url, string key) {
-        foreach (var pair in new Uri(url).Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries)) {
+    static string? QueryParam(string url, string key) {
+        foreach (var pair in new Uri(url).Query.TrimStart('?').Split('&', RemoveEmptyEntries)) {
             var eq = pair.IndexOf('=');
             if (eq > 0 && pair[..eq] == key) return Uri.UnescapeDataString(pair[(eq + 1)..]);
         }
         return null;
     }
 
-    private static string HidFrom(string seriesId) {
+    static string HidFrom(string seriesId) {
         var dash = seriesId.IndexOf('-');
         return dash > 0 ? seriesId[..dash] : seriesId;
     }
 
     public ValueTask DisposeAsync() => _session.DisposeAsync();
-    private async Task<IResponse> NavigateAndCaptureAsync(IPage page, Task<IResponse> waitTask, string navUrl, CancellationToken ct) {
-        // What the page *did* ask for is the only thing that separates the remaining failure modes:
-        // the site renaming the endpoint (some other /api response arrives) from it never issuing the
-        // call at all (results rendered server-side, or a boot the SPA never finished). Without the
-        // list the timeout says the same thing for both and there is nothing to act on.
-        var seen = new List<string>();
+    async Task<IResponse> NavigateAndCaptureAsync(IPage page, Task<IResponse> waitTask, string navUrl, CancellationToken ct) {
+
+        List<string> seen = [];
         var missing = new TaskCompletionSource<IResponse>(TaskCreationOptions.RunContinuationsAsynchronously);
         void Record(object? _, ResponseCreatedEventArgs e) {
             var r = e.Response;
-            if (!r.Url.Contains("/api/", StringComparison.Ordinal)) return;
+            if (!r.Url.Contains("/api/", Ordinal)) return;
             if (IsMissingTitle(r)) missing.TrySetResult(r);
             lock (seen)
                 if (seen.Count < 15 && !seen.Contains(r.Url)) seen.Add(r.Url);
@@ -365,15 +350,14 @@ public sealed partial class MangaFireBrowser(ChallengeAwareFetcher fetcher, IApp
         try { return await NavigateAndCaptureCoreAsync(page, waitTask, missing.Task, navUrl, seen, ct); } finally { page.Response -= Record; }
     }
 
-    private async Task<IResponse> NavigateAndCaptureCoreAsync(
+    async Task<IResponse> NavigateAndCaptureCoreAsync(
         IPage page, Task<IResponse> waitTask, Task<IResponse> missingTask, string navUrl, List<string> seen, CancellationToken ct) {
         var started = Stopwatch.GetTimestamp();
         await page.GoToAsync(navUrl, Navigation(ct));
         var navMs = (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds;
         IResponse response;
         try {
-            // A title or chapter the site no longer has answers 404 and the page stops there, so the
-            // call being waited for never comes; that answer ends the wait instead of the timeout.
+
             if (await Task.WhenAny(waitTask, missingTask) == missingTask && !waitTask.IsCompletedSuccessfully) {
                 _ = waitTask.ContinueWith(t => t.Exception, TaskScheduler.Default);
                 throw NotFound(navUrl);
@@ -403,16 +387,16 @@ public sealed partial class MangaFireBrowser(ChallengeAwareFetcher fetcher, IApp
         response.Status == HttpStatusCode.NotFound && IsEntityRoute(response.Url);
     internal static bool IsEntityRoute(string url) =>
         ApiRoute(url) is { } route && route.Split('/') is [("titles" or "chapters"), { Length: > 0 }];
-    private static HttpRequestException NotFound(string navUrl) =>
+    static HttpRequestException NotFound(string navUrl) =>
         new($"MangaFire has nothing at '{navUrl}' (the site answers 404, title or chapter not found). " +
             "MangaFire gave some titles new ids when it moved to its new API; if Maki could not follow this one, match the series again.",
             null, HttpStatusCode.NotFound);
-    private static readonly string[] BlockedTitleContains = ["Access denied", "Attention Required"];
-    private static readonly string[] BlockedContentContains =
+    static readonly string[] BlockedTitleContains = ["Access denied", "Attention Required"];
+    static readonly string[] BlockedContentContains =
         ["used Cloudflare to restrict access", "Error code 1020", "error code: 1020"];
-    private static Task<PageVerdict> ClassifyAsync(IPage page) =>
+    static Task<PageVerdict> ClassifyAsync(IPage page) =>
         CloudflareChallengeDetection.ClassifyAsync(page, BlockedTitleContains, BlockedContentContains);
-    private static async Task<string> SafeTitleAsync(IPage page) {
+    static async Task<string> SafeTitleAsync(IPage page) {
         try { return await page.GetTitleAsync(); } catch (PuppeteerException) { return "(unavailable)"; }
     }
 }

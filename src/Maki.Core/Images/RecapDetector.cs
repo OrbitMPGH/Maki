@@ -6,23 +6,22 @@ namespace Maki.Core.Images;
 public record RecapEnd(int Page, double Offset);
 public sealed record GreyPage(byte[] Pixels, int Height);
 
-// Finds webtoon recaps by chaining matching paired rows across stacked 64-column greyscale strips via DP.
 public static class RecapDetector {
     public const int Width = 64;
     public const int HeadPages = 15;
     public const int TailPages = 20;
-    private const int StartPages = 3;
-    private const float MatchTolerance = 12f;
-    private const float InfoSpread = 8f;
-    private const int MaxHits = 8;
-    private const int GapHere = 160;
-    private const int GapThere = 320;
-    private const int SkipInfo = 10;
-    private const int Backtrack = 4;
-    private const int IslandGap = 16;
-    private const int IslandMin = 10;
-    private const int LeadMin = 5;
-    private const int MinScore = 20;
+    const int StartPages = 3;
+    const float MatchTolerance = 12f;
+    const float InfoSpread = 8f;
+    const int MaxHits = 8;
+    const int GapHere = 160;
+    const int GapThere = 320;
+    const int SkipInfo = 10;
+    const int Backtrack = 4;
+    const int IslandGap = 16;
+    const int IslandMin = 10;
+    const int LeadMin = 5;
+    const int MinScore = 20;
     public static GreyPage Shrink(byte[] image) {
         using var thumb = ImageCodec.Thumbnail(image, Width, 10_000_000, Enums.Size.Both);
         return ShrinkThumb(thumb);
@@ -37,7 +36,7 @@ public static class RecapDetector {
         } catch { thumb.ThrowIfReadFailed(); throw; }
     }
 
-    private static GreyPage ShrinkThumb(VipsImage thumb) {
+    static GreyPage ShrinkThumb(VipsImage thumb) {
         using var srgb = thumb.Colourspace(Enums.Interpretation.Srgb);
         using var grey = srgb.Colourspace(Enums.Interpretation.Bw);
         using var flat = grey.HasAlpha() ? grey.Flatten(background: [255]) : grey.Copy();
@@ -52,15 +51,15 @@ public static class RecapDetector {
         var b = Strip.Of(tail);
         if (a.Count == 0 || b.Count == 0) return null;
         var anchors = Anchors(a, b, out var okBefore);
-        var startLimit = a.PageStart(Math.Min(StartPages, head.Count)) / 2;
+        var startLimit = a.PageStart(Min(StartPages, head.Count)) / 2;
         if (LongestChain(anchors, okBefore, startLimit) is not int last) return null;
         var row = last * 2 + 2;
         if (row >= a.FullRows) return null;
         var page = a.PageOf(row);
-        return new RecapEnd(page, Math.Round((double)(row - a.PageStart(page)) / a.PageRows(page), 4));
+        return new RecapEnd(page, Round((double)(row - a.PageStart(page)) / a.PageRows(page), 4));
     }
 
-    private static List<(int I, int J)> Anchors(Strip a, Strip b, out int[] okBefore) {
+    static List<(int I, int J)> Anchors(Strip a, Strip b, out int[] okBefore) {
         var anchors = new List<(int, int)>();
         okBefore = new int[a.Count + 1];
         var hits = new List<int>(MaxHits + 1);
@@ -83,7 +82,7 @@ public static class RecapDetector {
         return anchors;
     }
 
-    private static int? LongestChain(List<(int I, int J)> anchors, int[] okBefore, int startLimit) {
+    static int? LongestChain(List<(int I, int J)> anchors, int[] okBefore, int startLimit) {
         var score = new int[anchors.Count];
         var previous = new int[anchors.Count];
         var best = -1;
@@ -103,7 +102,7 @@ public static class RecapDetector {
             if (best < 0 || current > score[best] || (current == score[best] && i > anchors[best].I)) best = n;
         }
         if (best < 0 || score[best] < MinScore) return null;
-        var path = new List<int>();
+        List<int> path = [];
         for (var n = best; n >= 0; n = previous[n]) path.Add(anchors[n].I);
         path.Reverse();
         var islands = new List<List<int>> { new() { path[0] } };
@@ -115,8 +114,7 @@ public static class RecapDetector {
         return islands[0][0] > startLimit || islands.Sum(island => island.Count) < MinScore ? null : islands[^1][^1];
     }
 
-    // Stacked strip with rows averaged in pairs to blur away 1-row re-slicing offsets.
-    private sealed class Strip(float[] rows, float[] spread, int[] pageOfRow, int[] pageStart, int fullRows) {
+    class Strip(float[] rows, float[] spread, int[] pageOfRow, int[] pageStart, int fullRows) {
         public int Count => spread.Length;
         public int FullRows => fullRows;
         public ReadOnlySpan<float> Row(int i) => rows.AsSpan(i * Width, Width);

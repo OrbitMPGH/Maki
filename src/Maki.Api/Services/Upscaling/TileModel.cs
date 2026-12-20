@@ -17,7 +17,7 @@ internal sealed record EngineChoice(
 }
 
 internal abstract class TileModel : IDisposable {
-    private readonly TileBufferPool _bufferPool = new();
+    readonly TileBufferPool _bufferPool = new();
     public abstract UpscaleEngineKind Kind { get; }
     public abstract int ContextCrop { get; }
     public abstract bool HalfInput { get; }
@@ -81,9 +81,9 @@ internal abstract class TileBuffers : IDisposable {
 internal static class TilePixels {
     internal static readonly float[] FloatLevels = Enumerable.Range(0, 256).Select(v => v / 255f).ToArray();
     internal static readonly Half[] HalfLevels = FloatLevels.Select(v => (Half)v).ToArray();
-    private static byte[]? s_halfToByte;
+    static byte[]? s_halfToByte;
     internal static byte[] HalfToByte => s_halfToByte ?? InitHalfToByte();
-    private static byte[] InitHalfToByte() {
+    static byte[] InitHalfToByte() {
         var lut = new byte[65536];
         for (var i = 0; i < lut.Length; i++) lut[i] = ToByte((float)BitConverter.UInt16BitsToHalf((ushort)i));
         Volatile.Write(ref s_halfToByte, lut);
@@ -193,11 +193,11 @@ internal sealed class PinnedTileBacking : IDisposable {
 
 internal sealed class TileBufferPool {
     internal const int MaxEntries = 24;
-    private const int StandardContextSide = UpscaleTiling.TileSize + 2 * UpscaleTiling.ContextPad;
-    private const int RoundUpMinSide = 64;
-    private readonly Lock _gate = new();
-    private readonly List<PinnedTileBacking> _entries = [];
-    private bool _disposed;
+    const int StandardContextSide = UpscaleTiling.TileSize + 2 * UpscaleTiling.ContextPad;
+    const int RoundUpMinSide = 64;
+    readonly Lock _gate = new();
+    readonly List<PinnedTileBacking> _entries = [];
+    bool _disposed;
     public int Count {
         get {
             lock (_gate) return _entries.Count;
@@ -220,7 +220,7 @@ internal sealed class TileBufferPool {
                         _entries.RemoveAt(i);
                         break;
                     }
-                // Drop the oldest non-fitting entry if present so incompatible shapes do not pin a slot.
+
                 if (backing is null && _entries.Count > 0) {
                     evicted = _entries[0];
                     _entries.RemoveAt(0);
@@ -228,7 +228,7 @@ internal sealed class TileBufferPool {
             }
         evicted?.Dispose();
         if (backing is null) {
-            // Standard CPU pages land in [64..120]; rounding capacity to 120x120 lets varying slice heights reuse one allocation.
+
             var capW = contextWidth is >= RoundUpMinSide and <= StandardContextSide ? StandardContextSide : contextWidth;
             var capH = contextHeight is >= RoundUpMinSide and <= StandardContextSide ? StandardContextSide : contextHeight;
             var capIn = capW * capH * 3;
@@ -270,11 +270,11 @@ internal sealed class TileBufferPool {
 }
 
 internal sealed class PinnedTileBuffers : TileBuffers {
-    private readonly PinnedTileBacking _backing;
-    private readonly TileBufferPool? _pool;
-    private readonly int[] _columns;
-    private readonly byte[] _rgb;
-    private int _returned;
+    readonly PinnedTileBacking _backing;
+    readonly TileBufferPool? _pool;
+    readonly int[] _columns;
+    readonly byte[] _rgb;
+    int _returned;
     public PinnedTileBuffers(TileModel model, int contextWidth, int contextHeight, int modelScale, int outputScale)
         : this(model.ContextCrop, model.HalfInput, model.HalfOutput, contextWidth, contextHeight, modelScale, outputScale) { }
     public PinnedTileBuffers(int crop, bool halfInput, bool halfOutput, int contextWidth, int contextHeight, int modelScale, int outputScale)
@@ -576,7 +576,7 @@ internal sealed class PinnedTileBuffers : TileBuffers {
         }
     }
 
-    private static Vector256<int> ToByteLane256(
+    static Vector256<int> ToByteLane256(
         Vector256<float> v, Vector256<float> zero, Vector256<float> one,
         Vector256<float> scale255, Vector256<float> half, Vector256<int> maxByte, Vector256<int> zeroInt) {
         var gt0 = Vector256.GreaterThan(v, zero);
@@ -587,7 +587,7 @@ internal sealed class PinnedTileBuffers : TileBuffers {
         return Vector256.ConditionalSelect(gt0.AsInt32(), Vector256.ConditionalSelect(lt1.AsInt32(), scaled, maxByte), zeroInt);
     }
 
-    private static Vector128<int> ToByteLane128(
+    static Vector128<int> ToByteLane128(
         Vector128<float> v, Vector128<float> zero, Vector128<float> one,
         Vector128<float> scale255, Vector128<float> half, Vector128<int> maxByte, Vector128<int> zeroInt) {
         var gt0 = Vector128.GreaterThan(v, zero);
@@ -600,13 +600,13 @@ internal sealed class PinnedTileBuffers : TileBuffers {
 }
 
 internal sealed class OnnxTileModel : TileModel {
-    private readonly InferenceSession _session;
-    private readonly string _inputName;
-    private readonly string _outputName;
-    private readonly Lock _gate = new();
-    private int _activePages;
-    private bool _disposed;
-    private OnnxTileModel(
+    readonly InferenceSession _session;
+    readonly string _inputName;
+    readonly string _outputName;
+    readonly Lock _gate = new();
+    int _activePages;
+    bool _disposed;
+    OnnxTileModel(
         InferenceSession session, string inputName, string outputName,
         bool halfInput, bool halfOutput, int crop, int intraOpThreads) {
         _session = session;
@@ -628,7 +628,7 @@ internal sealed class OnnxTileModel : TileModel {
     }
 
     public static OnnxTileModel Load(string path, string inputName, int intraOpThreads = 1) {
-        var threads = Math.Max(1, intraOpThreads);
+        var threads = Max(1, intraOpThreads);
         using var options = OnnxMemoryOptions.Create(intraOpThreads: threads, fixedShapes: true);
         var session = new InferenceSession(path, options);
         try {
@@ -652,7 +652,7 @@ internal sealed class OnnxTileModel : TileModel {
         return new Page(this, workers);
     }
 
-    private void ReleasePage() {
+    void ReleasePage() {
         var disposeNow = false;
         lock (_gate) {
             _activePages--;
@@ -669,7 +669,7 @@ internal sealed class OnnxTileModel : TileModel {
             if (_disposed) return;
             _disposed = true;
             if (_activePages > 0) {
-                // Wait for active pages to release before disposing pooled bindings and the ORT session.
+
                 return;
             }
         }
@@ -677,21 +677,21 @@ internal sealed class OnnxTileModel : TileModel {
         _session.Dispose();
     }
 
-    private static int ReadContextCrop(InferenceSession session) {
+    static int ReadContextCrop(InferenceSession session) {
         if (!session.ModelMetadata.CustomMetadataMap.TryGetValue(OnnxPageUpscaler.ContextCropKey, out var text)) return 0;
-        if (!int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var crop))
+        if (!int.TryParse(text, NumberStyles.None, Inv, out var crop))
             throw new InvalidDataException($"The model's {OnnxPageUpscaler.ContextCropKey} '{text}' is not a number.");
         return crop <= UpscaleTiling.ContextPad
             ? crop
             : throw new InvalidDataException($"The model crops {crop} px of context per side but tiles carry {UpscaleTiling.ContextPad}.");
     }
 
-    private static TensorElementType ElementType(NodeMetadata metadata) =>
+    static TensorElementType ElementType(NodeMetadata metadata) =>
         metadata.ElementDataType is TensorElementType.Float or TensorElementType.Float16
             ? metadata.ElementDataType
             : throw new InvalidDataException($"Unsupported tensor type {metadata.ElementDataType}.");
-    private sealed class Page(OnnxTileModel model, int workers) : TilePage {
-        private int _disposed;
+    class Page(OnnxTileModel model, int workers) : TilePage {
+        int _disposed;
         public override int Concurrency => workers;
         public override TileBuffers CreateBuffers(TileModel _, int contextWidth, int contextHeight, int scale, int outputScale) =>
             model.RentPinnedBuffers(contextWidth, contextHeight, scale, outputScale);
@@ -702,7 +702,7 @@ internal sealed class OnnxTileModel : TileModel {
         }
     }
 
-    private sealed class CachedBinding : IDisposable {
+    class CachedBinding : IDisposable {
         public CachedBinding(OnnxTileModel model, PinnedTileBuffers buffers) {
             Model = model;
             ContextWidth = buffers.ContextWidth;
@@ -754,13 +754,13 @@ internal sealed class OnnxTileModel : TileModel {
         }
     }
 
-    private sealed class Runner : TileRunner {
-        private readonly OnnxTileModel _model;
-        private readonly PinnedTileBuffers _buffers;
-        private readonly CachedBinding _cached;
-        private readonly bool _ownsCached;
-        private readonly CancellationTokenRegistration _terminate;
-        private int _disposed;
+    class Runner : TileRunner {
+        readonly OnnxTileModel _model;
+        readonly PinnedTileBuffers _buffers;
+        readonly CachedBinding _cached;
+        readonly bool _ownsCached;
+        readonly CancellationTokenRegistration _terminate;
+        int _disposed;
         public Runner(OnnxTileModel model, PinnedTileBuffers buffers, CancellationToken stop) {
             _model = model;
             _buffers = buffers;

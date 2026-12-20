@@ -1,4 +1,4 @@
-import { IconLock } from '../../lib/icons'
+import { IconLock } from '@/lib/icons'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { Tooltip } from '../ui/Tooltip'
 

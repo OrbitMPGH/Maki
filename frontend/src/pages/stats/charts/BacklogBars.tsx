@@ -1,6 +1,6 @@
 import { Fragment } from 'react'
 import { Plural } from '@lingui/react/macro'
-import type { BacklogSeriesDto } from '../../../api/stats'
+import type { BacklogSeriesDto } from '@/api/stats'
 import { SeriesLink } from '../SeriesLink'
 
 export function BacklogBars({ items }: { items: BacklogSeriesDto[] }) {

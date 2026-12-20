@@ -17,22 +17,37 @@ public sealed class PageDownloaderXorTests : IDisposable {
         public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) { var n = Math.Min(Math.Min(buffer.Length, chunkSize), data.Length - _pos); if (n <= 0) return ValueTask.FromResult(0); data.AsSpan(_pos, n).CopyTo(buffer.Span); _pos += n; return ValueTask.FromResult(n); }
     }
     private sealed class StubFactory(Func<HttpResponseMessage> factory) : IHttpClientFactory {
-        private sealed class Handler(Func<HttpResponseMessage> factory) : HttpMessageHandler { protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) => Task.FromResult(factory()); }
+        private sealed class Handler(Func<HttpResponseMessage> factory) : HttpMessageHandler { protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) => FromResult(factory()); }
         public HttpClient CreateClient(string name) => new(new Handler(factory));
     }
     private static byte[] Xor(byte[] plain, byte[] key) { var encoded = new byte[plain.Length]; for (var i = 0; i < plain.Length; i++) encoded[i] = (byte)(plain[i] ^ key[i % key.Length]); return encoded; }
     [Fact] public async Task Streaming_http_xor_decryption_matches_across_multiple_chunks_and_odd_key_length() {
-        var keyHex = "A55A3C7E112233"; var key = Convert.FromHexString(keyHex); var plain = new byte[150_000]; new Random(123).NextBytes(plain); var encrypted = Xor(plain, key);
-        var downloader = new PageDownloader(new StubFactory(() => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new ChunkedStream(encrypted, chunkSize: 13_337)) }), new FakeCooldown(), TimeProvider.System, NullLogger<PageDownloader>.Instance);
-        var page = new PageRequest("https://example.test/page/1.jpg", XorKeyHex: keyHex); var files = await downloader.DownloadAsync(new ChapterPages([page]), "fake", _dir); Assert.Equal(plain, await File.ReadAllBytesAsync(files[0]));
+        var keyHex = "A55A3C7E112233";
+        var key = Convert.FromHexString(keyHex);
+        var plain = new byte[150_000];
+        new Random(123).NextBytes(plain);
+        var encrypted = Xor(plain, key);
+        var downloader = new PageDownloader(new StubFactory(() => new HttpResponseMessage(OK) { Content = new StreamContent(new ChunkedStream(encrypted, chunkSize: 13_337)) }), new FakeCooldown(), TimeProvider.System, NullLogger<PageDownloader>.Instance);
+        var page = new PageRequest("https://example.test/page/1.jpg", XorKeyHex: keyHex);
+        var files = await downloader.DownloadAsync(new ChapterPages([page]), "fake", _dir);
+        Equal(plain, await File.ReadAllBytesAsync(files[0]));
     }
     [Fact] public async Task Data_and_fetch_pages_with_xor_key_decrypt_without_mutating_caller_buffers() {
-        var keyHex = "DEADBEEF01"; var key = Convert.FromHexString(keyHex); var plain = new byte[70_000]; new Random(456).NextBytes(plain); var encryptedForData = Xor(plain, key); var encryptedForFetch = Xor(plain, key);
-        var dataSnapshot = (byte[])encryptedForData.Clone(); var fetchSnapshot = (byte[])encryptedForFetch.Clone();
+        var keyHex = "DEADBEEF01";
+        var key = Convert.FromHexString(keyHex);
+        var plain = new byte[70_000];
+        new Random(456).NextBytes(plain);
+        var encryptedForData = Xor(plain, key);
+        var encryptedForFetch = Xor(plain, key);
+        var dataSnapshot = (byte[])encryptedForData.Clone();
+        var fetchSnapshot = (byte[])encryptedForFetch.Clone();
         var downloader = new PageDownloader(new StubFactory(() => throw new InvalidOperationException("must not use HTTP")), new FakeCooldown(), TimeProvider.System, NullLogger<PageDownloader>.Instance);
-        var pages = new ChapterPages([new PageRequest("https://example.test/page/1.jpg", Data: encryptedForData, XorKeyHex: keyHex), new PageRequest("https://example.test/page/2.jpg", Fetch: _ => Task.FromResult(encryptedForFetch), XorKeyHex: keyHex),]);
-        var files = await downloader.DownloadAsync(pages, "fake", _dir); Assert.Equal(plain, await File.ReadAllBytesAsync(files[0])); Assert.Equal(plain, await File.ReadAllBytesAsync(files[1])); Assert.Equal(dataSnapshot, encryptedForData);
-        Assert.Equal(fetchSnapshot, encryptedForFetch);
+        var pages = new ChapterPages([new PageRequest("https://example.test/page/1.jpg", Data: encryptedForData, XorKeyHex: keyHex), new PageRequest("https://example.test/page/2.jpg", Fetch: _ => FromResult(encryptedForFetch), XorKeyHex: keyHex),]);
+        var files = await downloader.DownloadAsync(pages, "fake", _dir);
+        Equal(plain, await File.ReadAllBytesAsync(files[0]));
+        Equal(plain, await File.ReadAllBytesAsync(files[1]));
+        Equal(dataSnapshot, encryptedForData);
+        Equal(fetchSnapshot, encryptedForFetch);
     }
     private sealed class FailingAfterBytesStream : Stream {
         private bool _sent;
@@ -52,8 +67,10 @@ public sealed class PageDownloaderXorTests : IDisposable {
         }
     }
     [Fact] public async Task Failed_page_download_deletes_tmp_file() {
-        var downloader = new PageDownloader(new StubFactory(() => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new FailingAfterBytesStream()) }), new FakeCooldown(), TimeProvider.System, NullLogger<PageDownloader>.Instance);
-        var page = new PageRequest("https://example.test/page/1.jpg"); await Assert.ThrowsAsync<IOException>(() => downloader.DownloadAsync(new ChapterPages([page]), "fake", _dir)); Assert.Empty(Directory.GetFiles(_dir, "*.tmp"));
-        Assert.Empty(Directory.GetFiles(_dir));
+        var downloader = new PageDownloader(new StubFactory(() => new HttpResponseMessage(OK) { Content = new StreamContent(new FailingAfterBytesStream()) }), new FakeCooldown(), TimeProvider.System, NullLogger<PageDownloader>.Instance);
+        var page = new PageRequest("https://example.test/page/1.jpg");
+        await ThrowsAsync<IOException>(() => downloader.DownloadAsync(new ChapterPages([page]), "fake", _dir));
+        Empty(Directory.GetFiles(_dir, "*.tmp"));
+        Empty(Directory.GetFiles(_dir));
     }
 }

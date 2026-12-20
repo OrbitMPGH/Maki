@@ -1,12 +1,13 @@
+import { onChk, onVal } from '@/lib/events'
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Button, Center, Checkbox, Divider, PasswordInput, PinInput, Skeleton, Stack, Text, TextInput } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { AuthError, AuthFrame } from '../components/auth/AuthFrame'
-import { useLogin, useVerifyTwoFactor } from '../api/auth'
-import { getInitialize, initializeNow, type InitializeInfo } from '../api/client'
-import { ssoErrorLabel } from '../api/ssoErrors'
-import { useLabel } from '../i18n-context'
+import { AuthError, AuthFrame } from '@/components/auth/AuthFrame'
+import { useLogin, useVerifyTwoFactor } from '@/api/auth'
+import { getInitialize, initializeNow, type InitializeInfo } from '@/api/client'
+import { ssoErrorLabel } from '@/api/ssoErrors'
+import { useLabel } from '@/i18n-context'
 
 interface SsoInfo { enabled: boolean; displayName: string; restricted: boolean }
 const NO_SSO: SsoInfo = { enabled: false, displayName: '', restricted: false }
@@ -78,7 +79,7 @@ export function LoginPage() {
       {needsCode ? (
         <form onSubmit={submitCode}>
           <Stack>
-            {useRecovery ? (<TextInput label={t`Recovery code`} autoComplete="off" autoFocus value={code} onChange={(e) => setCode(e.currentTarget.value)} />) : (
+            {useRecovery ? (<TextInput label={t`Recovery code`} autoComplete="off" autoFocus value={code} onChange={onVal(setCode)} />) : (
               <>
                 <Center>
                   <PinInput
@@ -86,7 +87,7 @@ export function LoginPage() {
                     getInputProps={(index) => { const digit = index + 1; return { 'aria-label': t`Digit ${digit} of 6` } }} value={code} onChange={setCode}
                   />
                 </Center>
-                <Checkbox label={t`Trust this device for 30 days`} checked={rememberMachine} onChange={(e) => setRememberMachine(e.currentTarget.checked)} />
+                <Checkbox label={t`Trust this device for 30 days`} checked={rememberMachine} onChange={onChk(setRememberMachine)} />
               </>
             )}
             {error && <AuthError>{error.message}</AuthError>}
@@ -117,8 +118,8 @@ export function LoginPage() {
             <form onSubmit={submitPassword}>
               <Stack>
                 {sso.enabled && sso.restricted && (<Text fz="xs" c="var(--ink-3)"><Trans>Password sign-in is limited to administrators on this instance.</Trans></Text>)}
-                <TextInput label={t`Username`} autoComplete="username" autoFocus required withAsterisk={false} value={username} onChange={(e) => setUsername(e.currentTarget.value)} />
-                <PasswordInput label={t`Password`} autoComplete="current-password" required withAsterisk={false} value={password} onChange={(e) => setPassword(e.currentTarget.value)} />
+                <TextInput label={t`Username`} autoComplete="username" autoFocus required withAsterisk={false} value={username} onChange={onVal(setUsername)} />
+                <PasswordInput label={t`Password`} autoComplete="current-password" required withAsterisk={false} value={password} onChange={onVal(setPassword)} />
                 {error && <AuthError>{error.message}</AuthError>}
                 <Button type="submit" color="brand" loading={busy} fullWidth><Trans>Sign in</Trans></Button>
               </Stack>

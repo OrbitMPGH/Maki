@@ -1,8 +1,6 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, waitFor } from 'storybook/test'
-import { getFail, getHang, getJson } from '../../../.storybook/mocks/api'
-import { animeSignals, animeSignalsOff, animeSignalsSyncing, discoverPage, resetTabState } from '../../../.storybook/mocks/discover'
-import { noText, seeText } from '../../../.storybook/storyHelpers'
+import { getFail, getHang, getJson } from '@sb/mocks/api'
+import { animeSignals, animeSignalsOff, animeSignalsSyncing, discoverPage, resetTabState } from '@sb/mocks/discover'
+import { expect, fn, noText, seeText, wf, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { AnimeSignalRow, AnimeSignalsSection, AnimeSignalsStatusLine } from './AnimeSignalsSection'
 
 const serve = (data: object): Story => ({ parameters: { msw: discoverPage(getJson('/recommendations/anime-signals', data)) } })
@@ -33,5 +31,5 @@ export const StatusLine: StoryObj = { render: () => <AnimeSignalsStatusLine data
 export const StatusLineSyncing: StoryObj = { render: () => <AnimeSignalsStatusLine data={animeSignalsSyncing} /> }
 export const Row: StoryObj = {
   render: () => <div style={{ display: 'grid', gap: 8 }}>{animeSignals.entries.map((e) => <AnimeSignalRow key={e.key} entry={e} />)}</div>,
-  play: async ({ canvas }) => { await waitFor(() => expect(canvas.getAllByText('Iron Petal Academy')).not.toHaveLength(0)) },
+  play: async ({ canvas }) => { await wf(() => expect(canvas.getAllByText('Iron Petal Academy')).not.toHaveLength(0)) },
 }

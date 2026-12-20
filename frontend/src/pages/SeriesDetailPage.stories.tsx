@@ -1,9 +1,7 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
-import { api, getJson, postJson } from '../../.storybook/mocks/api'
-import { archivePreview, archivedSeriesDto, hintedSeriesDto, seriesMsw } from '../../.storybook/mocks/series'
-import { bodyOf, clickBtn, dialogOf, noRole, noText, openDialog, route, seeRole, seeRoles, seeText } from '../../.storybook/storyHelpers'
+import { api, getJson, postJson } from '@sb/mocks/api'
+import { archivePreview, archivedSeriesDto, hintedSeriesDto, seriesMsw } from '@sb/mocks/series'
+import { bodyOf, clickBtn, dialogOf, expect, goneText, noRole, noText, openDialog, roleAttr, route, seeRole, seeRoles, seeText, wf, within, type Meta, type StoryObj } from '@sb/storyHelpers'
 import SeriesDetailPage from './SeriesDetailPage'
 
 const at = (id: number, query = '') => route('/series/:id', [`/series/${id}${query}`])
@@ -17,7 +15,7 @@ export const Ongoing: Story = {
   play: async ({ canvas }) => {
     await seeRoles(canvas, 'heading', /Lanterns Over Kasumi/, 'Sources')
     await seeText(canvas, 'Synopsis')
-    await waitFor(() => expect(canvas.getByRole('tab', { name: /details/i })).toHaveAttribute('aria-selected', 'true'))
+    await roleAttr(canvas, 'tab', /details/i, 'aria-selected', 'true')
   },
 }
 export const YourReading: Story = {
@@ -50,20 +48,20 @@ const ratingHintStory = (extra: (r: number | null) => object, playFn: (getRated:
     play: playFn(() => value),
   }
 }
-export const FinishedRateHint: Story = ratingHintStory(() => ({}), (getRated) => async ({ canvas, canvasElement, userEvent }) => {
+export const FinishedRateHint = ratingHintStory(() => ({}), (getRated) => async ({ canvas, canvasElement, userEvent }) => {
   await seeText(canvas, "You've finished this. How was it?")
   await noText(canvas, "You've finished this. Archive it?")
   await clickBtn(within(canvas.getByRole('group', { name: 'Rate this series' })), userEvent, 'Very good 8')
-  await waitFor(() => expect(getRated()).toBe(8))
+  await wf(() => expect(getRated()).toBe(8))
   await seeText(canvas, "You've finished this. Archive it?")
   await clickBtn(bodyOf(canvasElement), userEvent, 'Undo')
-  await waitFor(() => expect(getRated()).toBeNull())
+  await wf(() => expect(getRated()).toBeNull())
 })
-export const FinishedSoFarRatedWithoutUndo: Story = ratingHintStory(
+export const FinishedSoFarRatedWithoutUndo = ratingHintStory(
   (v) => ({ provisionalRating: v == null ? 6.5 : null }),
   (getRated) => async ({ canvas, canvasElement, userEvent }) => {
     await clickBtn(within(await canvas.findByRole('group', { name: 'Rate this series' })), userEvent, 'Very good 8')
-    await waitFor(() => expect(getRated()).toBe(8))
+    await wf(() => expect(getRated()).toBe(8))
     const body = bodyOf(canvasElement)
     await seeText(body, 'Rated 8/10')
     await noRole(body, 'button', 'Undo')
@@ -81,7 +79,7 @@ export const FinishedArchiveHintDismissed: Story = {
   },
   play: async ({ canvas, userEvent }) => {
     await clickBtn(canvas, userEvent, 'Dismiss')
-    await waitFor(() => expect(canvas.queryByText(/You've finished this/)).toBeNull())
+    await goneText(canvas, /You've finished this/)
     await expect(hintDismissed).toBe(true)
   },
 }
@@ -93,7 +91,7 @@ export const Archived: Story = {
     await seeRoles(canvas, 'button', 'Restore to library', 'Remove files')
     for (const name of [/^Download .* wanted$/, 'Search releases']) {
       const btn = await canvas.findByRole('button', { name })
-      await waitFor(() => expect(btn).toHaveAttribute('aria-disabled', 'true'))
+      await wf(() => expect(btn).toHaveAttribute('aria-disabled', 'true'))
       await userEvent.click(btn)
       await noRole(canvas, 'dialog')
     }
@@ -119,6 +117,6 @@ export const ManyUnreadChapters: Story = {
   parameters: at(3, '?tab=chapters'),
   play: async ({ canvas }) => {
     await seeRole(canvas, 'heading', 'Chapters')
-    await waitFor(() => expect(canvas.getAllByText(/Ch\. \d+/).length).toBeGreaterThan(5))
+    await wf(() => expect(canvas.getAllByText(/Ch\. \d+/).length).toBeGreaterThan(5))
   },
 }

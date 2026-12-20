@@ -1,6 +1,6 @@
 import { Button } from '@mantine/core'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
-import { IconCircleCheck } from '../../lib/icons'
+import { IconCircleCheck } from '@/lib/icons'
 import { SeriesHint } from './SeriesHint'
 
 export function CompleteHint({ leftOut, onComplete, onDismiss }:  { leftOut: number; onComplete: () => void; onDismiss: () => void }) {

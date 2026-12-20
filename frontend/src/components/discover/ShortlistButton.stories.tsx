@@ -1,9 +1,7 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor } from 'storybook/test'
-import { failApi } from '../../../.storybook/mocks/api'
-import { catalogueItem, discoverPage, resetTabState } from '../../../.storybook/mocks/discover'
-import { shortlistEntry, shortlistMock } from '../../../.storybook/mocks/shortlist'
-import { bodyOf, clickBtn, seeText } from '../../../.storybook/storyHelpers'
+import { failApi } from '@sb/mocks/api'
+import { catalogueItem, discoverPage, resetTabState } from '@sb/mocks/discover'
+import { shortlistEntry, shortlistMock } from '@sb/mocks/shortlist'
+import { bodyOf, clickBtn, expect, seeText, wf, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { ShortlistButton, ShortlistNote } from './ShortlistButton'
 
 const item = catalogueItem(1)
@@ -22,7 +20,7 @@ export const NotShortlisted: Story = {
     await expect(btn).toHaveAttribute('aria-pressed', 'false')
     await userEvent.click(btn)
     await expect(await canvas.findByRole('button', { name: 'Shortlisted' })).toHaveAttribute('aria-pressed', 'true')
-    await waitFor(() => expect(unsaved.snapshot().map((e) => e.savedFrom)).toEqual(['rail:trending']))
+    await wf(() => expect(unsaved.snapshot().map((e) => e.savedFrom)).toEqual(['rail:trending']))
   },
 }
 export const SaveFails: Story = {
@@ -42,6 +40,6 @@ export const Shortlisted: Story = {
     await userEvent.clear(note)
     await userEvent.type(note, 'Next month')
     await userEvent.tab()
-    await waitFor(() => expect(saved.snapshot()[0].note).toBe('Next month'))
+    await wf(() => expect(saved.snapshot()[0].note).toBe('Next month'))
   },
 }

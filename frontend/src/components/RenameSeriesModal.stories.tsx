@@ -1,8 +1,6 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, within } from 'storybook/test'
-import { failApi, getFail, getHang, getJson } from '../../.storybook/mocks/api'
-import { renamePlan, seriesMsw } from '../../.storybook/mocks/series'
-import { bodyOf, clickBtn, dialogOf, isDisabled, isEnabled, phoneViewport, seeText, type Scope } from '../../.storybook/storyHelpers'
+import { failApi, getFail, getHang, getJson } from '@sb/mocks/api'
+import { renamePlan, seriesMsw } from '@sb/mocks/series'
+import { mswStory, bodyOf, clickBtn, dialogOf, expect, fn, isDisabled, isEnabled, phoneViewport, seeText, within, type Meta, type Scope, type StoryObj } from '@sb/storyHelpers'
 import { RenameSeriesModal } from './RenameSeriesModal'
 
 const meta = { component: RenameSeriesModal, tags: ['ai-generated'], args: { seriesId: 1, opened: true, onClose: fn() }, parameters: { msw: seriesMsw() } } satisfies Meta<typeof RenameSeriesModal>
@@ -23,7 +21,7 @@ export const RefusedSaysWhy = rename(async (d, u) => {
   await seeText(d, 'Nothing was renamed', /active download/); await isDisabled(d, 'button', 'Rename files')
 }, { parameters: { msw: seriesMsw(failApi('post', '/series/:id/rename', 409, 'Series has an active download, wait for it to finish before renaming', 'error.seriesRename.activeDownload')) } })
 export const FilesOnly: Story = { parameters: { msw: previewing(renamePlan(1, { folderChanged: false })) } }
-export const Loading: Story = { parameters: { msw: seriesMsw(getHang('/series/:id/rename/preview')) } }
+export const Loading = mswStory(seriesMsw(getHang('/series/:id/rename/preview')))
 export const PreviewFails = rename((d) => seeText(d, "Couldn't preview the renames", 'The series folder is missing'), {
   parameters: { msw: seriesMsw(getFail('/series/:id/rename/preview', 500, 'The series folder is missing')) },
 })

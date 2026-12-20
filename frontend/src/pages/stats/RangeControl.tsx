@@ -1,8 +1,8 @@
-import '../../styles/stats.css'
+import '@/styles/stats.css'
 import { SegmentedControl, Select } from '@mantine/core'
 import { useLingui } from '@lingui/react/macro'
-import { useLabel } from '../../i18n-context'
-import { monthName } from '../../format'
+import { useLabel } from '@/i18n-context'
+import { monthName } from '@/format'
 import { RANGE_OPTIONS, type RangePreset } from './StatsRange'
 
 export function RangeControl({ preset, onPresetChange, year, onYearChange, month, onMonthChange, yearOptions, size = 'sm', pending = false }:  {

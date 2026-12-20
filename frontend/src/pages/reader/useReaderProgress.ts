@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react'
-import { ApiError } from '../../api/client'
-import { flushProgress, saveProgress } from '../../api/reader'
+import { ApiError } from '@/api/client'
+import { flushProgress, saveProgress } from '@/api/reader'
 import type { ReadingClock } from './useReadingClock'
 
 const DEBOUNCE_MS = 1500

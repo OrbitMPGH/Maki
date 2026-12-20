@@ -13,8 +13,8 @@ public sealed record KnownTitleTuning {
     public double UnwatchedStrength(long rank, int watchedFamous, int famous) {
         if (rank < 1 || rank > UnwatchedMaxRank || UnwatchedMaxRank < 2 || famous <= 0 || watchedFamous < MinWatched || FullAdaptationRate <= 0)
             return 0;
-        var rate = Math.Min(1, (double)watchedFamous / famous / FullAdaptationRate);
-        var fame = 1 - (Math.Log(rank) / Math.Log(UnwatchedMaxRank));
+        var rate = Min(1, (double)watchedFamous / famous / FullAdaptationRate);
+        var fame = 1 - (Log(rank) / Log(UnwatchedMaxRank));
         return rate * fame;
     }
 }

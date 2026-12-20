@@ -1,10 +1,11 @@
-using Maki.Api.Services.Upscaling; using Maki.Api.Tests.Upscaling; using Maki.Core.Images.Upscaling;
+using Maki.Api.Tests.Upscaling;
+using Maki.Core.Images.Upscaling;
 namespace Maki.Api.Tests;
 [Collection(OneRunPerProcessCollection.Name)]
 public sealed class HealthUpscalerCheckTests : IDisposable {
     private const string ArcName = "Intel(R) Arc(TM) A310 LP Graphics (dGPU)";
     private readonly UpgradeWorld _world = new();
-    private readonly string _dir = Path.Combine(Path.GetTempPath(), "maki-upscaler-health-" + Guid.NewGuid().ToString("N"));
+    private readonly string _dir = Combine(GetTempPath(), "maki-upscaler-health-" + Guid.NewGuid().ToString("N"));
     public HealthUpscalerCheckTests() => _world.Seed();
     public void Dispose() { _world.Dispose(); UpscaleTestKit.TryDelete(_dir); }
     private static readonly ModelEngineStatus OnOnnx = new(UpscaleModelId.Maki2x, EngineChoice.OnnxRuntime, null);
@@ -15,7 +16,7 @@ public sealed class HealthUpscalerCheckTests : IDisposable {
     private static string Json(object? args) => JsonSerializer.Serialize(args);
     [Fact] public void The_runtime_downloading_is_pending_with_its_percent() {
         var row = HealthMonitor.UpscalerCheck("auto", Status([OnOpenVino], runtime: Runtime("installing", 42)));
-        Assert.Equal(("pending", "health.check.upscalerRuntimeInstalling", """{"percent":42}"""), (row!.Value.Status, row.Value.Key, Json(row.Value.Args)));
+        Equal(("pending", "health.check.upscalerRuntimeInstalling", """{"percent":42}"""), (row!.Value.Status, row.Value.Key, Json(row.Value.Args)));
     }
     [Theory] [InlineData("noSpace", "health.check.upscalerReason.noSpace")]
     [InlineData("checksum", "health.check.upscalerReason.checksum")]
@@ -24,12 +25,13 @@ public sealed class HealthUpscalerCheckTests : IDisposable {
     [InlineData("releaseUnavailable", "health.check.upscalerReason.releaseUnavailable")]
     [InlineData("storeBusy", "health.check.upscalerReason.downloadFailed")]
     public void A_failed_runtime_install_warns_with_its_reason_as_a_key(string problem, string reason) {
-        var row = HealthMonitor.UpscalerCheck("auto", Status(runtime: Runtime("failed", problem: problem))); Assert.Equal(("warning", "health.check.upscalerRuntimeFailed"), (row!.Value.Status, row.Value.Key));
-        Assert.Equal(reason, JsonSerializer.SerializeToElement(row.Value.Args).GetProperty("reason").GetString());
+        var row = HealthMonitor.UpscalerCheck("auto", Status(runtime: Runtime("failed", problem: problem)));
+        Equal(("warning", "health.check.upscalerRuntimeFailed"), (row!.Value.Status, row.Value.Key));
+        Equal(reason, JsonSerializer.SerializeToElement(row.Value.Args).GetProperty("reason").GetString());
     }
     [Fact] public void A_gpu_at_work_is_healthy_and_named() {
         var row = HealthMonitor.UpscalerCheck("auto", Status([OnOpenVino, OnGpu], runtime: Runtime("installed")));
-        Assert.Equal(("healthy", "health.check.upscalerGpu", """{"device":"Intel Arc A310 LP"}"""), (row!.Value.Status, row.Value.Key, Json(row.Value.Args)));
+        Equal(("healthy", "health.check.upscalerGpu", """{"device":"Intel Arc A310 LP"}"""), (row!.Value.Status, row.Value.Key, Json(row.Value.Args)));
     }
     [Theory] [InlineData("noAccess")]
     [InlineData("noDriver")]
@@ -39,39 +41,49 @@ public sealed class HealthUpscalerCheckTests : IDisposable {
     [InlineData("failed")]
     public void A_gpu_the_setting_would_use_that_cannot_be_used_warns(string problem) {
         var row = HealthMonitor.UpscalerCheck("auto", Status([OnOpenVino], [new GpuStatusEntry("discrete", ArcName, problem)], Runtime("installed")));
-        Assert.Equal(("warning", "health.check.upscalerGpuUnusable"), (row!.Value.Status, row.Value.Key));
-        Assert.Equal($$"""{"device":"Intel Arc A310 LP","reason":"health.check.upscalerReason.{{problem}}"}""", Json(row.Value.Args));
+        Equal(("warning", "health.check.upscalerGpuUnusable"), (row!.Value.Status, row.Value.Key));
+        Equal($$"""{"device":"Intel Arc A310 LP","reason":"health.check.upscalerReason.{{problem}}"}""", Json(row.Value.Args));
     }
-    [Fact] public void A_gpu_with_no_name_yet_is_named_by_a_key() { var row = HealthMonitor.UpscalerCheck("gpu:integrated", Status(gpus: [new GpuStatusEntry("integrated", null, "noAccess")])); Assert.Equal("health.check.upscalerDevice.integrated", JsonSerializer.SerializeToElement(row!.Value.Args).GetProperty("device").GetString()); }
+    [Fact] public void A_gpu_with_no_name_yet_is_named_by_a_key() { var row = HealthMonitor.UpscalerCheck("gpu:integrated", Status(gpus: [new GpuStatusEntry("integrated", null, "noAccess")])); Equal("health.check.upscalerDevice.integrated", JsonSerializer.SerializeToElement(row!.Value.Args).GetProperty("device").GetString()); }
     [Theory] [InlineData("cpu", "discrete", "noAccess")]
     [InlineData("auto", "integrated", "noAccess")]
     [InlineData("gpu:integrated", "discrete", "noAccess")]
     [InlineData("auto", "discrete", "disabled")]
-    public void A_gpu_the_setting_would_not_use_or_one_turned_off_gets_no_row(string device, string kind, string problem) { Assert.Null(HealthMonitor.UpscalerCheck(device, Status(gpus: [new GpuStatusEntry(kind, null, problem)]))); }
-    [Fact] public void OpenVino_on_the_cpu_is_healthy() { var row = HealthMonitor.UpscalerCheck("auto", Status([OnOnnx, OnOpenVino])); Assert.Equal(("healthy", "health.check.upscalerOpenVino"), (row!.Value.Status, row.Value.Key)); Assert.Null(row.Value.Args); }
-    [Fact] public void An_openvino_crash_that_left_pages_on_onnx_runtime_warns() { var row = HealthMonitor.UpscalerCheck("auto", Status(fallback: true)); Assert.Equal(("warning", "health.check.upscalerFallback"), (row!.Value.Status, row.Value.Key)); }
-    [Fact] public void Onnx_runtime_with_nothing_wrong_has_no_row() { Assert.Null(HealthMonitor.UpscalerCheck("auto", Status(runtime: Runtime("missing")))); }
+    public void A_gpu_the_setting_would_not_use_or_one_turned_off_gets_no_row(string device, string kind, string problem) { Null(HealthMonitor.UpscalerCheck(device, Status(gpus: [new GpuStatusEntry(kind, null, problem)]))); }
+    [Fact] public void OpenVino_on_the_cpu_is_healthy() { var row = HealthMonitor.UpscalerCheck("auto", Status([OnOnnx, OnOpenVino])); Equal(("healthy", "health.check.upscalerOpenVino"), (row!.Value.Status, row.Value.Key)); Null(row.Value.Args); }
+    [Fact] public void An_openvino_crash_that_left_pages_on_onnx_runtime_warns() { var row = HealthMonitor.UpscalerCheck("auto", Status(fallback: true)); Equal(("warning", "health.check.upscalerFallback"), (row!.Value.Status, row.Value.Key)); }
+    [Fact] public void Onnx_runtime_with_nothing_wrong_has_no_row() { Null(HealthMonitor.UpscalerCheck("auto", Status(runtime: Runtime("missing")))); }
     [Fact] public void Stored_keys_are_worded_when_read_and_other_values_are_left_alone() {
         var values = HealthMonitor.HealthParams("""{"device":"health.check.upscalerDevice.discrete","reason":"health.check.upscalerReason.noAccess"}""");
         HealthMonitor.WordedKeys(values, key => $"<{key}>");
-        Assert.Equal("<health.check.upscalerDevice.discrete>", values["device"]); Assert.Equal("<health.check.upscalerReason.noAccess>", values["reason"]);
+        Equal("<health.check.upscalerDevice.discrete>", values["device"]);
+        Equal("<health.check.upscalerReason.noAccess>", values["reason"]);
         var named = HealthMonitor.WordedKeys(HealthMonitor.HealthParams("""{"device":"Intel Arc A310"}"""), key => $"<{key}>");
-        Assert.Equal("Intel Arc A310", named["device"]);
+        Equal("Intel Arc A310", named["device"]);
     }
     private async Task RefreshAsync(UpscaleEngines? engines) {
         using var db = _world.Db.NewContext();
-        var paths = new Maki.Api.Configuration.AppPaths(Path.Combine(_dir, "config")); var catalog = new UpscaleModelCatalog();
+        var paths = new Maki.Api.Configuration.AppPaths(Combine(_dir, "config"));
+        var catalog = new UpscaleModelCatalog();
         var collection = new ServiceCollection().AddSingleton(_world.Queue).AddSingleton(catalog).AddSingleton(UpscaleTestKit.StoreWithSpanS(paths, _world.Settings, catalog));
         if (engines is not null) { collection.AddSingleton(engines); }
-        var monitor = new HealthMonitor(db, null!, _world.Settings, _world.Paths, _world.Registry, _world.Availability, collection.BuildServiceProvider(), new RecordingNotifications(), _world.Inbox, new TestLocalizer(), new TestUserLocaleResolver(), null!);
-        await monitor.RefreshAsync(CancellationToken.None);
+        var monitor = new HealthMonitor(db, null!, _world.Settings, _world.Paths, _world.Registry, _world.Availability, collection.BuildServiceProvider(), new RecordingNotifications(), _world.Inbox, Loc, LocaleRes, null!);
+        await monitor.RefreshAsync(default);
     }
     private HealthCheckRecord? Row() { using var db = _world.Db.NewContext(); return db.HealthChecks.SingleOrDefault(c => c.Id == "upscaler"); }
     private UpscaleEngines GpuEngines() {
-        Directory.CreateDirectory(_dir); var library = Path.Combine(_dir, "openvino"); Directory.CreateDirectory(library); File.WriteAllText(Path.Combine(library, OpenVinoNative.FileName), "");
-        var runtime = new OpenVinoRuntime(NullLogger<OpenVinoRuntime>.Instance, library); var state = new UpscaleEngineState(Path.Combine(_dir, UpscaleEngineState.FileName), () => "ov", () => "Test CPU | 0-15 | max", NullLogger.Instance);
-        var gpuRuntime = new FakeGpuRuntime(_dir); var modelFile = Path.Combine(_dir, "model.onnx"); File.Copy(UpscaleFixture.IdentityModelPath, modelFile, overwrite: true); var model = ModelFingerprint.Of(modelFile)!;
-        var identity = gpuRuntime.Current!.Identity; IReadOnlyList<IntelGpu> sysfs = [GpuTestKit.Discrete];
+        Directory.CreateDirectory(_dir);
+        var library = Combine(_dir, "openvino");
+        Directory.CreateDirectory(library);
+        File.WriteAllText(Combine(library, OpenVinoNative.FileName), "");
+        var runtime = new OpenVinoRuntime(NullLogger<OpenVinoRuntime>.Instance, library);
+        var state = new UpscaleEngineState(Combine(_dir, UpscaleEngineState.FileName), () => "ov", () => "Test CPU | 0-15 | max", NullLogger.Instance);
+        var gpuRuntime = new FakeGpuRuntime(_dir);
+        var modelFile = Combine(_dir, "model.onnx");
+        File.Copy(UpscaleFixture.IdentityModelPath, modelFile, overwrite: true);
+        var model = ModelFingerprint.Of(modelFile)!;
+        var identity = gpuRuntime.Current!.Identity;
+        IReadOnlyList<IntelGpu> sysfs = [GpuTestKit.Discrete];
         var device = GpuTestKit.DiscreteDevice with { Name = ArcName };
         state.SetGpuDevices(identity, new UpscaleGpuDevicesEntry(true, DateTimeOffset.UtcNow, UpscaleGpu.SysfsSignature(sysfs), [device]));
         state.SetGpuProbe(identity, UpscaleGpu.ProbeKey(GpuTestKit.DiscreteKey, UpscaleModelId.SpanS), new UpscaleProbeEntry(true, DateTimeOffset.UtcNow, Model: model));
@@ -81,9 +93,17 @@ public sealed class HealthUpscalerCheckTests : IDisposable {
         return new UpscaleEngines(runtime, NullLogger<UpscaleEngines>.Instance, null, null, state, null, _ => modelFile, gpu: gpu);
     }
     [Fact] public async Task A_run_writes_the_gpu_row_and_drops_it_once_the_tier_is_off() {
-        _world.Settings.Set(SettingKeys.UpscalingEnabled, "true").Set(SettingKeys.UpscalingModels, "span-s"); var engines = GpuEngines(); await RefreshAsync(engines); var row = Row(); Assert.NotNull(row);
-        Assert.Equal(("system", "healthy", "health.check.upscalerGpu"), (row!.Category, row.Status, row.MessageKey)); Assert.Equal("Intel Arc A310 LP", JsonDocument.Parse(row.ParamsJson!).RootElement.GetProperty("device").GetString());
-        Assert.Equal("/settings?tab=library&s=upscaling", row.Url); _world.Settings.Set(SettingKeys.UpscalingEnabled, "false"); await RefreshAsync(engines); Assert.Null(Row());
+        _world.Settings.Set(SettingKeys.UpscalingEnabled, "true").Set(SettingKeys.UpscalingModels, "span-s");
+        var engines = GpuEngines();
+        await RefreshAsync(engines);
+        var row = Row();
+        NotNull(row);
+        Equal(("system", "healthy", "health.check.upscalerGpu"), (row!.Category, row.Status, row.MessageKey));
+        Equal("Intel Arc A310 LP", JsonDocument.Parse(row.ParamsJson!).RootElement.GetProperty("device").GetString());
+        Equal("/settings?tab=library&s=upscaling", row.Url);
+        _world.Settings.Set(SettingKeys.UpscalingEnabled, "false");
+        await RefreshAsync(engines);
+        Null(Row());
     }
-    [Fact] public async Task Without_the_engines_there_is_no_row() { _world.Settings.Set(SettingKeys.UpscalingEnabled, "true"); await RefreshAsync(null); Assert.Null(Row()); }
+    [Fact] public async Task Without_the_engines_there_is_no_row() { _world.Settings.Set(SettingKeys.UpscalingEnabled, "true"); await RefreshAsync(null); Null(Row()); }
 }

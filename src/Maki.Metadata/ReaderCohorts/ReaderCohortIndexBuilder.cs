@@ -5,17 +5,12 @@ public static class ReaderCohortIndexBuilder {
         IReadOnlyList<(long Id, int Completions, int Raters, float? Mean)> globalRows,
         IReadOnlyList<(long Id, int Cohort, int Completions, int Raters, float? Mean)> cohortRows, int[] cohortReaders,
         int completionP99, DateTime? generatedAt) {
-        // The cohort id is packed into a byte, one per row, because there are two dozen of them and
-        // 191,000 rows. A build that wanted more than 255 groups would need that column widened,
-        // and silently truncating one into another cohort's aggregate is not an acceptable failure.
+
         if (cohortReaders.Length > byte.MaxValue)
             throw new ArgumentOutOfRangeException(
                 nameof(cohortReaders),
                 $"{cohortReaders.Length} cohorts exceeds the {byte.MaxValue} the row layout packs into a byte");
-        // The id space is the union: the taste page reads global rows for series no cohort cleared
-        // its floor on, and the rail reads cohort rows for series the global floor happened to
-        // admit. Neither table is a subset of the other. Slots follow id order, so the index finds
-        // one by binary search; nothing reading it depends on the order slots are visited in.
+
         var union = new HashSet<long>(globalRows.Count + 64);
         foreach (var row in globalRows) union.Add(row.Id);
         foreach (var row in cohortRows)
@@ -32,8 +27,7 @@ public static class ReaderCohortIndexBuilder {
             globalRaters[slot] = raters;
             globalMean[slot] = mean is { } m && m > 0 ? m : 0;
         }
-        // Two counting passes, the same shape as PairGraphBuilder: degrees into offsets, prefix
-        // sum, then fill through a per-slot cursor.
+
         var offsets = new int[count + 1];
         foreach (var row in cohortRows)
             if (row.Cohort >= 0 && row.Cohort < cohortReaders.Length) offsets[Array.BinarySearch(ids, row.Id) + 1]++;
@@ -102,7 +96,7 @@ public static class ReaderCohortIndexBuilder {
         union.Clear();
         ids.Sort();
         SnapshotFile.WriteArray(writer, (ReadOnlySpan<long>)ids);
-        // Project and stream global columns, then free both raw and projected global buffers immediately.
+
         using (var globalCompletionsBuf = NativeBuffer.Alloc((long)count * sizeof(int)))
         using (var globalRatersBuf = NativeBuffer.Alloc((long)count * sizeof(int)))
         using (var globalMeanBuf = NativeBuffer.Alloc((long)count * sizeof(float))) {
@@ -214,7 +208,7 @@ public static class ReaderCohortIndexBuilder {
                     gRaters.Add(raters);
                     gMean.Add(mean);
                 } else {
-                    // Last row wins if a duplicate global id appears, matching Build().
+
                     gCompletions.RefAt(dense) = completions;
                     gRaters.RefAt(dense) = raters;
                     gMean.RefAt(dense) = mean;
@@ -223,7 +217,7 @@ public static class ReaderCohortIndexBuilder {
         }
         if (!hasGlobal) return false;
         var globalCount = denseIds.Count;
-        using var degrees = new NativeList<int>(Math.Max(globalCount, 16_384));
+        using var degrees = new NativeList<int>(Max(globalCount, 16_384));
         for (var i = 0; i < globalCount; i++) degrees.Add(0);
         using var cDense = new NativeList<int>(65_536);
         using var cCohort = new NativeList<byte>(65_536);
@@ -259,7 +253,7 @@ public static class ReaderCohortIndexBuilder {
         unsafe {
             order.Sort(new DenseIdOrder(denseIds.Pointer));
         }
-        // Write sorted ids, then global columns in sorted id order without any binary searches.
+
         using (var sortedIdsBuf = NativeBuffer.Alloc((long)count * sizeof(long))) {
             var sortedIds = sortedIdsBuf.AsSpan<long>(count);
             var rawIds = denseIds.AsSpan();
@@ -348,7 +342,7 @@ public static class ReaderCohortIndexBuilder {
         return true;
     }
 
-    private readonly unsafe struct DenseIdOrder(long* ids) : IComparer<int> {
+    readonly unsafe struct DenseIdOrder(long* ids) : IComparer<int> {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public int Compare(int a, int b) => ids[a].CompareTo(ids[b]);
     }

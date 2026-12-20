@@ -1,4 +1,5 @@
-using System.Collections.Concurrent; using Maki.Core.Images.Watermarks;
+using System.Collections.Concurrent;
+using Maki.Core.Images.Watermarks;
 namespace Maki.Core.Tests;
 public abstract class WatermarkTestBase {
     protected const int PageWidth = 800;
@@ -22,7 +23,8 @@ public abstract class WatermarkTestBase {
     private static (byte R, byte G, byte B) StampColour(int x) => x < StampW / 2 ? ((byte)235, (byte)90, (byte)110) : ((byte)250, (byte)250, (byte)250);
     protected enum Ground { White, Black, Flat, Gradient, Noise }
     protected static byte[] Background(Random random, Ground ground, int left = StampX) {
-        var rgb = new byte[PageWidth * PageHeight * 3]; var (r, g, b) = ((byte)random.Next(40, 220), (byte)random.Next(40, 220), (byte)random.Next(40, 220));
+        var rgb = new byte[PageWidth * PageHeight * 3];
+        var (r, g, b) = ((byte)random.Next(40, 220), (byte)random.Next(40, 220), (byte)random.Next(40, 220));
         for (var y = 0; y < PageHeight; y++) {
             for (var x = 0; x < PageWidth; x++) {
                 var i = (y * PageWidth + x) * 3;
@@ -37,7 +39,8 @@ public abstract class WatermarkTestBase {
             }
         }
         for (var k = 0; k < 4; k++) {
-            var y0 = random.Next(0, PageHeight - 4); var x0 = left == StampX ? random.Next(0, 400) : random.Next(left + StampW + 20, left + StampW + 420);
+            var y0 = random.Next(0, PageHeight - 4);
+            var x0 = left == StampX ? random.Next(0, 400) : random.Next(left + StampW + 20, left + StampW + 420);
             for (var y = y0; y < y0 + 3; y++) {
                 for (var x = x0; x < Math.Min(PageWidth, x0 + 120); x++) { var i = (y * PageWidth + x) * 3; rgb[i] = rgb[i + 1] = rgb[i + 2] = 20; }
             }
@@ -48,7 +51,10 @@ public abstract class WatermarkTestBase {
         for (var y = 0; y < StampH; y++) {
             for (var x = 0; x < StampW; x++) {
                 if (!Shape[y * StampW + x]) { continue; }
-                var (cr, cg, cb) = StampColour(x); var i = ((top + y) * PageWidth + left + x) * 3; rgb[i] = (byte)MathF.Round((1 - Alpha) * rgb[i] + Alpha * cr); rgb[i + 1] = (byte)MathF.Round((1 - Alpha) * rgb[i + 1] + Alpha * cg);
+                var (cr, cg, cb) = StampColour(x);
+                var i = ((top + y) * PageWidth + left + x) * 3;
+                rgb[i] = (byte)MathF.Round((1 - Alpha) * rgb[i] + Alpha * cr);
+                rgb[i + 1] = (byte)MathF.Round((1 - Alpha) * rgb[i + 1] + Alpha * cg);
                 rgb[i + 2] = (byte)MathF.Round((1 - Alpha) * rgb[i + 2] + Alpha * cb);
             }
         }
@@ -63,7 +69,10 @@ public abstract class WatermarkTestBase {
     private static readonly ConcurrentDictionary<(int Seed, int Count, bool Stamped, bool NearTop, int Left), List<Made>> PagesCache = new();
     protected static List<Made> Pages(int seed, int count, bool stamped = true, bool nearTop = false, int left = StampX) =>
         PagesCache.GetOrAdd((seed, count, stamped, nearTop, left), static key => { var (seed, count, stamped, nearTop, left) = key; var random = new Random(seed); var grounds = new[] { Ground.White, Ground.White, Ground.White, Ground.Black, Ground.Flat, Ground.Gradient, Ground.Noise }; var raw = new (byte[] Bg, byte[] Marked, int Top)[count]; for (var n = 0; n < count; n++) {
-                var ground = grounds[n % grounds.Length]; var bg = Background(random, ground, left); var top = nearTop && n % 2 == 0 ? random.Next(1, 5) : random.Next(20, PageHeight - StampH - 20); var marked = (byte[])bg.Clone();
+                var ground = grounds[n % grounds.Length];
+                var bg = Background(random, ground, left);
+                var top = nearTop && n % 2 == 0 ? random.Next(1, 5) : random.Next(20, PageHeight - StampH - 20);
+                var marked = (byte[])bg.Clone();
                 if (stamped) { Stamp(marked, top, left); }
                 raw[n] = (bg, marked, top);
             }
@@ -71,7 +80,7 @@ public abstract class WatermarkTestBase {
             Parallel.For(0, count, n => { var (bg, marked, top) = raw[n]; results[n] = new Made(new WatermarkPage(n / 10, Lossy(marked), PageWidth, PageHeight), bg, top); });
             return [.. results];
         });
-    protected static readonly Lazy<(List<Made> Train, WatermarkSeed Seed, WatermarkLearner.FitResult Fit)> Learned = new(() => { var train = Pages(1, 42); var seeds = WatermarkLearner.Discover(train.Select(m => m.Page)); Assert.NotEmpty(seeds); var fit = WatermarkLearner.Fit(train.Select(m => m.Page), seeds[0]); return (train, seeds[0], fit); });
+    protected static readonly Lazy<(List<Made> Train, WatermarkSeed Seed, WatermarkLearner.FitResult Fit)> Learned = new(() => { var train = Pages(1, 42); var seeds = WatermarkLearner.Discover(train.Select(m => m.Page)); NotEmpty(seeds); var fit = WatermarkLearner.Fit(train.Select(m => m.Page), seeds[0]); return (train, seeds[0], fit); });
     protected static byte[] Columns(byte[] rgb, int left, int right) {
         var o = new byte[(right - left) * PageHeight * 3];
         for (var y = 0; y < PageHeight; y++) { Array.Copy(rgb, (y * PageWidth + left) * 3, o, y * (right - left) * 3, (right - left) * 3); }
@@ -80,99 +89,131 @@ public abstract class WatermarkTestBase {
     protected static string Hash(float[] a) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Runtime.InteropServices.MemoryMarshal.AsBytes(a.AsSpan())))[..16];
 }
 public class WatermarkTests : WatermarkTestBase {
-    [Fact] public void The_learner_finds_the_stamp_by_its_repetition_on_flat_backgrounds() { var seed = Learned.Value.Seed; Assert.Equal(PageWidth, seed.PageWidth); Assert.InRange(seed.MarkX, StampX - 2, StampX + 2); Assert.InRange(seed.MarkWidth, InkWidth - 1, InkWidth + 3); Assert.NotNull(seed.OverBlack); }
+    [Fact] public void The_learner_finds_the_stamp_by_its_repetition_on_flat_backgrounds() { var seed = Learned.Value.Seed; Equal(PageWidth, seed.PageWidth); InRange(seed.MarkX, StampX - 2, StampX + 2); InRange(seed.MarkWidth, InkWidth - 1, InkWidth + 3); NotNull(seed.OverBlack); }
     [Fact] public void The_fit_recovers_the_stamps_opacity() {
-        var fit = Learned.Value.Fit; Assert.NotNull(fit.Template); var t = fit.Template!; var inside = Enumerable.Range(0, t.AY.Length).Where(p => t.Support[p] && t.AY[p] > 0.1f).Select(p => t.AY[p]).Order().ToArray();
-        Assert.NotEmpty(inside); Assert.InRange(inside[inside.Length / 2], Alpha - 0.04f, Alpha + 0.04f);
-        Assert.True(t.MaxOpacity < 0.7f, $"max opacity {t.MaxOpacity}");
+        var fit = Learned.Value.Fit;
+        NotNull(fit.Template);
+        var t = fit.Template!;
+        var inside = Enumerable.Range(0, t.AY.Length).Where(p => t.Support[p] && t.AY[p] > 0.1f).Select(p => t.AY[p]).Order().ToArray();
+        NotEmpty(inside);
+        InRange(inside[inside.Length / 2], Alpha - 0.04f, Alpha + 0.04f);
+        True(t.MaxOpacity < 0.7f, $"max opacity {t.MaxOpacity}");
     }
     [Fact] public void The_finder_finds_the_stamp_on_new_pages_and_nothing_on_clean_ones() {
-        var t = Learned.Value.Fit.Template!; var finder = new WatermarkFinder(t); var test = Pages(7, 21); var found = 0;
+        var t = Learned.Value.Fit.Template!;
+        var finder = new WatermarkFinder(t);
+        var test = Pages(7, 21);
+        var found = 0;
         foreach (var m in test) {
             var hits = finder.Find(m.Page.Rgb, m.Page.Width, m.Page.Height);
             if (hits.Count == 1 && Math.Abs(hits[0].Y - m.Top) <= 2 && Math.Abs(hits[0].X - StampX) <= 2) { found++; }
         }
-        Assert.True(found >= 19, $"found {found} of {test.Count}");
-        foreach (var m in Pages(9, 14, stamped: false)) { Assert.Empty(finder.Find(m.Page.Rgb, m.Page.Width, m.Page.Height)); }
+        True(found >= 19, $"found {found} of {test.Count}");
+        foreach (var m in Pages(9, 14, stamped: false)) { Empty(finder.Find(m.Page.Rgb, m.Page.Width, m.Page.Height)); }
     }
     [Fact] public void Removal_brings_the_page_back_close_to_the_unmarked_one() {
-        var t = Learned.Value.Fit.Template!; var finder = new WatermarkFinder(t);
+        var t = Learned.Value.Fit.Template!;
+        var finder = new WatermarkFinder(t);
         foreach (var m in Pages(11, 14)) {
-            var rgb = (byte[])m.Page.Rgb.Clone(); var hit = Assert.Single(finder.Find(rgb, PageWidth, PageHeight)); Assert.True(WatermarkRemover.Remove(rgb, PageWidth, PageHeight, t, hit.X - t.Mark.X, hit.Y - t.Mark.Y));
-            double before = 0, after = 0; var n = 0;
+            var rgb = (byte[])m.Page.Rgb.Clone();
+            var hit = Single(finder.Find(rgb, PageWidth, PageHeight));
+            True(WatermarkRemover.Remove(rgb, PageWidth, PageHeight, t, hit.X - t.Mark.X, hit.Y - t.Mark.Y));
+            double before = 0, after = 0;
+            var n = 0;
             for (var y = m.Top; y < m.Top + StampH; y++) {
                 for (var x = StampX; x < StampX + StampW; x++) {
                     if (!Shape[(y - m.Top) * StampW + x - StampX]) { continue; }
                     for (var c = 0; c < 3; c++) { var i = (y * PageWidth + x) * 3 + c; before += Math.Abs(m.Page.Rgb[i] - m.Clean[i]); after += Math.Abs(rgb[i] - m.Clean[i]); n++; }
                 }
             }
-            Assert.True(after / n < 6 && after < before / 5, $"error {before / n:F1} -> {after / n:F1}");
+            True(after / n < 6 && after < before / 5, $"error {before / n:F1} -> {after / n:F1}");
         }
     }
     [Fact] public void A_shape_seen_once_a_chapter_is_not_a_stamp() {
         var pages = Pages(41, 42).Select((m, n) => m.Page with { Chapter = n }).ToList();
-        Assert.Empty(WatermarkLearner.Discover(pages));
-        Assert.NotEmpty(WatermarkLearner.Discover(pages.Select((p, n) => p with { Chapter = n / 2 })));
+        Empty(WatermarkLearner.Discover(pages));
+        NotEmpty(WatermarkLearner.Discover(pages.Select((p, n) => p with { Chapter = n / 2 })));
     }
     private static WatermarkPage Padded(WatermarkPage p, int width, int height) {
-        var rgb = new byte[width * height * 3]; Array.Fill(rgb, (byte)255);
+        var rgb = new byte[width * height * 3];
+        Array.Fill(rgb, (byte)255);
         for (var y = 0; y < p.Height; y++) { Array.Copy(p.Rgb, y * p.Width * 3, rgb, y * width * 3, p.Width * 3); }
         return p with { Rgb = rgb, Width = width, Height = height };
     }
     private static WatermarkPage Speckled(int seed, int width, int height) {
-        var random = new Random(seed); var rgb = new byte[width * height * 3];
+        var random = new Random(seed);
+        var rgb = new byte[width * height * 3];
         for (var i = 0; i < rgb.Length; i += 3) { rgb[i] = rgb[i + 1] = rgb[i + 2] = random.Next(30) == 0 ? (byte)random.Next(256) : random.Next(2) == 0 ? (byte)255 : (byte)0; }
         return new WatermarkPage(0, rgb, width, height);
     }
     private static string Describe(IEnumerable<WatermarkSeed> seeds) => string.Join("\n", seeds.OrderBy(s => s.PageWidth).ThenBy(s => s.MarkX).ThenBy(s => s.MarkHeight).Select(s => $"{s.PageWidth} {s.MarkX} {s.MarkWidth}x{s.MarkHeight} {s.Pages} {s.Chapters} {Hash(s.OverWhite)} {(s.OverBlack is null ? "-" : Hash(s.OverBlack))}"));
     [Fact] public void Pages_of_other_sizes_in_between_change_nothing_discovery_finds() {
-        var small = Pages(1, 42).Select(m => m.Page).ToList(); var large = small.Select(p => Padded(p, 960, 780)).ToList(); var speckled = Speckled(5, 1100, 1300);
+        var small = Pages(1, 42).Select(m => m.Page).ToList();
+        var large = small.Select(p => Padded(p, 960, 780)).ToList();
+        var speckled = Speckled(5, 1100, 1300);
         var smallFirst = small.Zip(large).SelectMany(p => new[] { p.First, p.Second }).Prepend(speckled).ToList();
         var largeFirst = large.Zip(small).SelectMany(p => new[] { p.First, p.Second }).Prepend(speckled).ToList();
-        List<WatermarkSeed> largeSeeds = null!; string smallFirstDesc = null!; string largeFirstDesc = null!;
+        List<WatermarkSeed> largeSeeds = null!;
+        string smallFirstDesc = null!;
+        string largeFirstDesc = null!;
         Parallel.Invoke(() => largeSeeds = WatermarkLearner.Discover(large), () => smallFirstDesc = Describe(WatermarkLearner.Discover(smallFirst)), () => largeFirstDesc = Describe(WatermarkLearner.Discover(largeFirst)));
         var expected = Describe(new[] { Learned.Value.Seed }.Concat(largeSeeds));
-        Assert.Contains("\n960 ", expected); Assert.Equal(expected, smallFirstDesc); Assert.Equal(expected, largeFirstDesc);
+        Contains("\n960 ", expected);
+        Equal(expected, smallFirstDesc);
+        Equal(expected, largeFirstDesc);
     }
     [Fact] public void Releasing_the_scratch_between_pages_changes_nothing_discovery_finds() {
         var small = Pages(1, 42).Select(m => m.Page).ToList();
         var mixed = small.Zip(small.Select(p => Padded(p, 960, 780))).SelectMany(p => new[] { p.First, p.Second }).Prepend(Speckled(5, 1100, 1300)).ToList();
-        var expected = Describe(WatermarkLearner.Discover(mixed)); var scratch = new WatermarkLearner.Scratch();
+        var expected = Describe(WatermarkLearner.Discover(mixed));
+        var scratch = new WatermarkLearner.Scratch();
         IEnumerable<WatermarkPage> Releasing() {
             for (var n = 0; n < mixed.Count; n++) {
                 if (n % 3 == 1) { scratch.Release(); }
                 yield return mixed[n];
             }
         }
-        Assert.Equal(expected, Describe(WatermarkLearner.Discover(Releasing(), scratch)));
+        Equal(expected, Describe(WatermarkLearner.Discover(Releasing(), scratch)));
     }
     [Fact] public void Copies_whose_box_runs_off_the_page_do_not_spoil_the_fit() {
-        var train = Pages(21, 42, nearTop: true); var seeds = WatermarkLearner.Discover(train.Select(m => m.Page)); var t = WatermarkLearner.Fit(train.Select(m => m.Page), Assert.Single(seeds)).Template; Assert.NotNull(t);
-        Assert.All(new[] { t!.AY, t.DY, t.DU, t.DV, t.Noise }, a => Assert.All(a, v => Assert.True(float.IsFinite(v))));
+        var train = Pages(21, 42, nearTop: true);
+        var seeds = WatermarkLearner.Discover(train.Select(m => m.Page));
+        var t = WatermarkLearner.Fit(train.Select(m => m.Page), Single(seeds)).Template;
+        NotNull(t);
+        All(new[] { t!.AY, t.DY, t.DU, t.DV, t.Noise }, a => All(a, v => True(float.IsFinite(v))));
         var finder = new WatermarkFinder(t);
         foreach (var m in Pages(23, 7, nearTop: true).Where(m => m.Top < 5)) {
-            var rgb = (byte[])m.Page.Rgb.Clone(); var hit = Assert.Single(finder.Find(rgb, PageWidth, PageHeight)); WatermarkRemover.Remove(rgb, PageWidth, PageHeight, t, hit.X - t.Mark.X, hit.Y - t.Mark.Y);
+            var rgb = (byte[])m.Page.Rgb.Clone();
+            var hit = Single(finder.Find(rgb, PageWidth, PageHeight));
+            WatermarkRemover.Remove(rgb, PageWidth, PageHeight, t, hit.X - t.Mark.X, hit.Y - t.Mark.Y);
             for (var y = 0; y < m.Top + StampH; y++) {
                 for (var x = StampX; x < StampX + StampW; x++) {
                     var i = (y * PageWidth + x) * 3;
-                    Assert.True(Math.Abs(rgb[i] - m.Clean[i]) < 40, $"pixel {x},{y}: {rgb[i]} against {m.Clean[i]}");
+                    True(Math.Abs(rgb[i] - m.Clean[i]) < 40, $"pixel {x},{y}: {rgb[i]} against {m.Clean[i]}");
                 }
             }
         }
     }
     [Fact] public void A_stamp_flush_with_the_side_of_the_page_is_found_at_its_own_column() {
-        var train = Pages(31, 42, left: 0); var seeds = WatermarkLearner.Discover(train.Select(m => m.Page)); var t = WatermarkLearner.Fit(train.Select(m => m.Page), Assert.Single(seeds)).Template; Assert.NotNull(t);
+        var train = Pages(31, 42, left: 0);
+        var seeds = WatermarkLearner.Discover(train.Select(m => m.Page));
+        var t = WatermarkLearner.Fit(train.Select(m => m.Page), Single(seeds)).Template;
+        NotNull(t);
         var finder = new WatermarkFinder(t!);
         foreach (var m in Pages(33, 14, left: 0)) {
-            var rgb = (byte[])m.Page.Rgb.Clone(); var hit = Assert.Single(finder.Find(rgb, PageWidth, PageHeight)); Assert.InRange(hit.X, 0, 1); WatermarkRemover.Remove(rgb, PageWidth, PageHeight, t!, hit.X - t!.Mark.X, hit.Y - t.Mark.Y);
-            double before = 0, after = 0; var n = 0;
+            var rgb = (byte[])m.Page.Rgb.Clone();
+            var hit = Single(finder.Find(rgb, PageWidth, PageHeight));
+            InRange(hit.X, 0, 1);
+            WatermarkRemover.Remove(rgb, PageWidth, PageHeight, t!, hit.X - t!.Mark.X, hit.Y - t.Mark.Y);
+            double before = 0, after = 0;
+            var n = 0;
             for (var y = m.Top; y < m.Top + StampH; y++) {
                 for (var x = 0; x < StampW; x++) {
                     if (!Shape[(y - m.Top) * StampW + x]) { continue; }
                     for (var c = 0; c < 3; c++) { var i = (y * PageWidth + x) * 3 + c; before += Math.Abs(m.Page.Rgb[i] - m.Clean[i]); after += Math.Abs(rgb[i] - m.Clean[i]); n++; }
                 }
             }
-            Assert.True(after / n < 8 && after < before / 5, $"top {m.Top} hit {hit.Y} error {before / n:F1} -> {after / n:F1}");
+            True(after / n < 8 && after < before / 5, $"top {m.Top} hit {hit.Y} error {before / n:F1} -> {after / n:F1}");
         }
     }
 }
@@ -181,41 +222,63 @@ public class WatermarkColumnTests : WatermarkTestBase {
     [InlineData(0)]
     [InlineData(PageWidth - StampW)]
     public void The_finder_finds_the_same_hits_in_its_columns_as_on_the_whole_page(int left) {
-        var train = Pages(51 + left, 42, left: left); var t = WatermarkLearner.Fit(train.Select(m => m.Page), Assert.Single(WatermarkLearner.Discover(train.Select(m => m.Page)))).Template; Assert.NotNull(t);
-        var finder = new WatermarkFinder(t!); var (l, r) = finder.ColumnsRead; Assert.Equal(left == 0 ? 0 : l, l); Assert.Equal(left == PageWidth - StampW ? PageWidth : r, r);
-        var pages = Pages(53 + left, 14, left: left).Concat(Pages(55 + left, 7, stamped: false, left: left)).ToList(); var hits = 0;
+        var train = Pages(51 + left, 42, left: left);
+        var t = WatermarkLearner.Fit(train.Select(m => m.Page), Single(WatermarkLearner.Discover(train.Select(m => m.Page)))).Template;
+        NotNull(t);
+        var finder = new WatermarkFinder(t!);
+        var (l, r) = finder.ColumnsRead;
+        Equal(left == 0 ? 0 : l, l);
+        Equal(left == PageWidth - StampW ? PageWidth : r, r);
+        var pages = Pages(53 + left, 14, left: left).Concat(Pages(55 + left, 7, stamped: false, left: left)).ToList();
+        var hits = 0;
         foreach (var m in pages) {
-            var whole = finder.Find(m.Page.Rgb, PageWidth, PageHeight); hits += whole.Count; Assert.Equal(whole, finder.Find(Columns(m.Page.Rgb, l, r), PageWidth, PageHeight, l, r - l));
-            int wl = Math.Max(0, l - 37), wr = Math.Min(PageWidth, r + 11); Assert.Equal(whole, finder.Find(Columns(m.Page.Rgb, wl, wr), PageWidth, PageHeight, wl, wr - wl));
+            var whole = finder.Find(m.Page.Rgb, PageWidth, PageHeight);
+            hits += whole.Count;
+            Equal(whole, finder.Find(Columns(m.Page.Rgb, l, r), PageWidth, PageHeight, l, r - l));
+            int wl = Math.Max(0, l - 37), wr = Math.Min(PageWidth, r + 11);
+            Equal(whole, finder.Find(Columns(m.Page.Rgb, wl, wr), PageWidth, PageHeight, wl, wr - wl));
         }
-        Assert.True(hits >= 12, $"{hits} hits");
-        Assert.Throws<ArgumentException>(() => finder.Find(Columns(pages[0].Page.Rgb, l + 1, r), PageWidth, PageHeight, l + 1, r - l - 1));
+        True(hits >= 12, $"{hits} hits");
+        Throws<ArgumentException>(() => finder.Find(Columns(pages[0].Page.Rgb, l + 1, r), PageWidth, PageHeight, l + 1, r - l - 1));
     }
     [Fact] public void Decoding_columns_gives_the_whole_decodes_pixels() {
-        var rgb = Pages(61, 1)[0].Page.Rgb; var raster = new Raster(PageWidth, PageHeight, 3); rgb.CopyTo(raster.Pixels, 0);
+        var rgb = Pages(61, 1)[0].Page.Rgb;
+        var raster = new Raster(PageWidth, PageHeight, 3);
+        rgb.CopyTo(raster.Pixels, 0);
         foreach (var bytes in new[] { raster.EncodeWebp(85), raster.EncodeJpeg(88), raster.EncodePng(compression: 1) }) {
             var whole = Raster.Decode(bytes, 3);
             foreach (var (left, right) in new[] { (0, 9), (541, 741), (PageWidth - 200, PageWidth), (-5, PageWidth + 5) }) {
-                var (columns, x, width, height) = Raster.DecodeColumns(bytes, left, right); Assert.Equal((PageWidth, PageHeight), (width, height)); Assert.Equal(Math.Max(0, left), x);
-                Assert.Equal(Columns(whole.Pixels, x, Math.Min(PageWidth, right)), columns!.Pixels);
+                var (columns, x, width, height) = Raster.DecodeColumns(bytes, left, right);
+                Equal((PageWidth, PageHeight), (width, height));
+                Equal(Math.Max(0, left), x);
+                Equal(Columns(whole.Pixels, x, Math.Min(PageWidth, right)), columns!.Pixels);
             }
-            Assert.Null(Raster.DecodeColumns(bytes, PageWidth, PageWidth + 4).Columns);
+            Null(Raster.DecodeColumns(bytes, PageWidth, PageWidth + 4).Columns);
         }
     }
     [Fact] public void A_box_running_off_the_page_is_cut_to_it() {
-        var t = Learned.Value.Fit.Template!; var rgb = (byte[])Pages(13, 1)[0].Page.Rgb.Clone(); Assert.True(WatermarkRemover.Remove(rgb, PageWidth, PageHeight, t, t.Left, -t.Mark.Y - 4));
-        Assert.True(WatermarkRemover.Remove(rgb, PageWidth, PageHeight, t, PageWidth - t.Width / 2, PageHeight - t.Height / 2)); Assert.False(WatermarkRemover.Remove(rgb, PageWidth, PageHeight, t, PageWidth + 10, 0));
+        var t = Learned.Value.Fit.Template!;
+        var rgb = (byte[])Pages(13, 1)[0].Page.Rgb.Clone();
+        True(WatermarkRemover.Remove(rgb, PageWidth, PageHeight, t, t.Left, -t.Mark.Y - 4));
+        True(WatermarkRemover.Remove(rgb, PageWidth, PageHeight, t, PageWidth - t.Width / 2, PageHeight - t.Height / 2));
+        False(WatermarkRemover.Remove(rgb, PageWidth, PageHeight, t, PageWidth + 10, 0));
     }
     [Fact] public void A_template_survives_a_round_trip() {
-        var t = Learned.Value.Fit.Template!; var back = WatermarkTemplate.Deserialize(t.Serialize()); Assert.NotNull(back);
-        Assert.Equal((t.Width, t.Height, t.PageWidth, t.Left, t.Mark), (back!.Width, back.Height, back.PageWidth, back.Left, back.Mark)); Assert.Equal(t.Support, back.Support);
-        for (var p = 0; p < t.AY.Length; p++) { Assert.InRange(back.AY[p] - t.AY[p], -0.002f, 0.002f); Assert.InRange(back.DY[p] - t.DY[p], -0.2f, 0.2f); }
-        Assert.Null(WatermarkTemplate.Deserialize([1, 2, 3]));
+        var t = Learned.Value.Fit.Template!;
+        var back = WatermarkTemplate.Deserialize(t.Serialize());
+        NotNull(back);
+        Equal((t.Width, t.Height, t.PageWidth, t.Left, t.Mark), (back!.Width, back.Height, back.PageWidth, back.Left, back.Mark));
+        Equal(t.Support, back.Support);
+        for (var p = 0; p < t.AY.Length; p++) { InRange(back.AY[p] - t.AY[p], -0.002f, 0.002f); InRange(back.DY[p] - t.DY[p], -0.2f, 0.2f); }
+        Null(WatermarkTemplate.Deserialize([1, 2, 3]));
     }
     [Fact] public void Chroma_upsampling_inverts_its_own_downsampling() {
         const int w = 20, h = 14;
-        var low = Enumerable.Range(0, w / 2 * (h / 2)).Select(i => 40 * MathF.Sin(i % (w / 2) * 0.5f) * MathF.Cos(i / (w / 2) * 0.4f)).ToArray(); var full = WatermarkMath.Up2(low, w / 2, h / 2, w, h);
-        var back = WatermarkMath.LowresSamples(full, w, h, out var dw, out var dh); Assert.Equal((w / 2, h / 2), (dw, dh)); Assert.True(low.Zip(back, (a, b) => Math.Abs(a - b)).Average() < 0.3);
+        var low = Enumerable.Range(0, w / 2 * (h / 2)).Select(i => 40 * MathF.Sin(i % (w / 2) * 0.5f) * MathF.Cos(i / (w / 2) * 0.4f)).ToArray();
+        var full = WatermarkMath.Up2(low, w / 2, h / 2, w, h);
+        var back = WatermarkMath.LowresSamples(full, w, h, out var dw, out var dh);
+        Equal((w / 2, h / 2), (dw, dh));
+        True(low.Zip(back, (a, b) => Math.Abs(a - b)).Average() < 0.3);
     }
 }
 public class WatermarkFitTests : WatermarkTestBase {
@@ -228,9 +291,12 @@ public class WatermarkFitTests : WatermarkTestBase {
         const int band = 80;
         var random = new Random(seed);
         for (var n = 0; n < pages; n++) {
-            var height = bands * band; var rgb = new byte[PageWidth * height * 3];
+            var height = bands * band;
+            var rgb = new byte[PageWidth * height * 3];
             for (var b = 0; b < bands; b++) {
-                var level = random.Next(0, 256); var (r, g, bl) = (level, Math.Clamp(level + random.Next(-30, 31), 0, 255), Math.Clamp(level + random.Next(-30, 31), 0, 255)); var slope = b % 3 == 0 ? random.Next(-3, 4) / 100.0 : 0;
+                var level = random.Next(0, 256);
+                var (r, g, bl) = (level, Math.Clamp(level + random.Next(-30, 31), 0, 255), Math.Clamp(level + random.Next(-30, 31), 0, 255));
+                var slope = b % 3 == 0 ? random.Next(-3, 4) / 100.0 : 0;
                 for (var y = 0; y < band; y++) {
                     for (var x = 0; x < PageWidth; x++) { var i = ((b * band + y) * PageWidth + x) * 3; var tilt = slope * (x - StampX); rgb[i] = (byte)Math.Clamp(r + tilt, 0, 255); rgb[i + 1] = (byte)Math.Clamp(g + tilt, 0, 255); rgb[i + 2] = (byte)Math.Clamp(bl + tilt, 0, 255); }
                 }
@@ -240,23 +306,29 @@ public class WatermarkFitTests : WatermarkTestBase {
         }
     }
     private static string Fingerprint(WatermarkLearner.FitResult fit) {
-        var t = fit.Template; Assert.NotNull(t);
+        var t = fit.Template;
+        NotNull(t);
         using var sha = System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.SHA256);
         foreach (var a in new[] { t!.AY, t.DY, t.DU, t.DV, t.Noise }) { sha.AppendData(System.Runtime.InteropServices.MemoryMarshal.AsBytes(a.AsSpan())); }
-        sha.AppendData(t.Support.Select(v => v ? (byte)1 : (byte)0).ToArray()); sha.AppendData(t.Serialize());
+        sha.AppendData(t.Support.Select(v => v ? (byte)1 : (byte)0).ToArray());
+        sha.AppendData(t.Serialize());
         return $"{fit.Found} {fit.Flat} {t.Width}x{t.Height} {t.Left} {t.Mark} {Convert.ToHexString(sha.GetHashAndReset())[..24]}";
     }
     private static readonly Lazy<(List<WatermarkPage> Train, WatermarkSeed Seed, List<WatermarkPage> Banded)> SharedGolden = new(() => { var train = RawPages(1, 42).ToList(); var seed = WatermarkLearner.Discover(train)[0]; var banded = BandedPages(71, 9, 80).ToList(); return (train, seed, banded); });
     [Fact] public void The_fit_gives_exactly_the_recorded_templates() {
-        var (train, seed, banded) = SharedGolden.Value; var actual = new string[3];
-        Parallel.Invoke(() => actual[0] = Fingerprint(WatermarkLearner.Fit(train, seed)), () => { var nearTop = RawPages(21, 42, nearTop: true).ToList(); var nearTopSeed = Assert.Single(WatermarkLearner.Discover(nearTop)); actual[1] = Fingerprint(WatermarkLearner.Fit(nearTop, nearTopSeed)); }, () => actual[2] = Fingerprint(WatermarkLearner.Fit(banded, seed)));
-        Assert.Equal(["42 36 190x58 546 (14, 14, 162, 30) 82A842532C4073F441EA2A52", "42 36 190x58 546 (14, 14, 162, 30) A4DF37CFEDAAD1B892F06C1F", "720 600 190x58 546 (14, 14, 162, 30) 33A48A80D1A52854B21CB150",], actual);
+        var (train, seed, banded) = SharedGolden.Value;
+        var actual = new string[3];
+        Parallel.Invoke(() => actual[0] = Fingerprint(WatermarkLearner.Fit(train, seed)), () => { var nearTop = RawPages(21, 42, nearTop: true).ToList(); var nearTopSeed = Single(WatermarkLearner.Discover(nearTop)); actual[1] = Fingerprint(WatermarkLearner.Fit(nearTop, nearTopSeed)); }, () => actual[2] = Fingerprint(WatermarkLearner.Fit(banded, seed)));
+        Equal(["42 36 190x58 546 (14, 14, 162, 30) 82A842532C4073F441EA2A52", "42 36 190x58 546 (14, 14, 162, 30) A4DF37CFEDAAD1B892F06C1F", "720 600 190x58 546 (14, 14, 162, 30) 33A48A80D1A52854B21CB150",], actual);
     }
     [Fact] public void Banded_discovery_matches_unbanded_on_stamps_around_and_spanning_band_boundaries() {
         const int height = 2600;
-        int[] stampYs = [780, 805, 806, 807, 808, 1005, 1015, 1020, 1024, 1030, 1607, 1810]; var pages = new List<WatermarkPage>();
+        int[] stampYs = [780, 805, 806, 807, 808, 1005, 1015, 1020, 1024, 1030, 1607, 1810];
+        var pages = new List<WatermarkPage>();
         for (var n = 0; n < stampYs.Length; n++) {
-            var rgb = new byte[PageWidth * height * 3]; var fill = n < 8 ? (byte)255 : (byte)0; Array.Fill(rgb, fill);
+            var rgb = new byte[PageWidth * height * 3];
+            var fill = n < 8 ? (byte)255 : (byte)0;
+            Array.Fill(rgb, fill);
             if (n < 6) {
                 for (var y = 806; y < 1006; y++) {
                     for (var x = 80; x < 120; x++) { var i = (y * PageWidth + x) * 3; rgb[i] = rgb[i + 1] = rgb[i + 2] = 60; }
@@ -268,16 +340,20 @@ public class WatermarkFitTests : WatermarkTestBase {
             for (var y = 890; y < 1160; y++) {
                 for (var x = 360; x < 410; x++) { var i = (y * PageWidth + x) * 3; var v = fill == 255 ? (byte)40 : (byte)215; rgb[i] = rgb[i + 1] = rgb[i + 2] = v; }
             }
-            Stamp(rgb, stampYs[n]); pages.Add(new WatermarkPage(n / 4, rgb, PageWidth, height));
+            Stamp(rgb, stampYs[n]);
+            pages.Add(new WatermarkPage(n / 4, rgb, PageWidth, height));
         }
         static string Ordered(IEnumerable<WatermarkSeed> seeds) => string.Join("\n", seeds.Select(s => $"{s.PageWidth} {s.MarkX} {s.MarkWidth}x{s.MarkHeight} {s.Pages} {s.Chapters} {Hash(s.OverWhite)} {(s.OverBlack is null ? "-" : Hash(s.OverBlack))}"));
         var unbanded = pages.Select(p => new WatermarkBandedPage(p.Chapter, p.Width, p.Height, (_, _, onBand) => { onBand(p.Rgb.AsSpan(), p.Width, p.Height, 0, p.Height); return true; }));
-        var expectedSeeds = WatermarkLearner.Discover(unbanded, new WatermarkLearner.Scratch()); Assert.Equal(2, expectedSeeds.Count);
-        Assert.Equal((StampX, StampH, 8), (expectedSeeds[0].MarkX, expectedSeeds[0].MarkHeight, expectedSeeds[0].Pages)); Assert.Equal((80, 200, 6), (expectedSeeds[1].MarkX, expectedSeeds[1].MarkHeight, expectedSeeds[1].Pages));
-        var expected = Ordered(expectedSeeds); var banded = Ordered(WatermarkLearner.Discover(pages)); Assert.Equal(expected, banded);
+        var expectedSeeds = WatermarkLearner.Discover(unbanded, new WatermarkLearner.Scratch());
+        Equal(2, expectedSeeds.Count);
+        Equal((StampX, StampH, 8), (expectedSeeds[0].MarkX, expectedSeeds[0].MarkHeight, expectedSeeds[0].Pages));
+        Equal((80, 200, 6), (expectedSeeds[1].MarkX, expectedSeeds[1].MarkHeight, expectedSeeds[1].Pages));
+        var expected = Ordered(expectedSeeds);
+        Equal(expected, Ordered(WatermarkLearner.Discover(pages)));
         var encoded = pages.Select(p => { var r = Raster.Wrap(p.Width, p.Height, 3, p.Rgb); return (p.Chapter, Bytes: r.EncodePng(compression: 1)); }).ToList();
         var streamed = encoded.Select(e => new WatermarkBandedPage(e.Chapter, PageWidth, height, (bh, ov, onBand) => Raster.DecodeBandsNative(e.Bytes, bh, ov, onBand, out _, out _, minWidth: 300, minHeight: 64)));
-        Assert.Equal(expected, Ordered(WatermarkLearner.Discover(streamed, new WatermarkLearner.Scratch())));
+        Equal(expected, Ordered(WatermarkLearner.Discover(streamed, new WatermarkLearner.Scratch())));
     }
     [Fact] public void DecodeBandsNative_matches_full_decode_across_formats_and_tall_strips() {
         const int w = 400;
@@ -290,63 +366,110 @@ public class WatermarkFitTests : WatermarkTestBase {
             var encodings = h == 2500 ? new[] { raster.EncodeWebp(85), raster.EncodeJpeg(88), raster.EncodePng(compression: 1) }
                 : [raster.EncodePng(compression: 1)];
             foreach (var bytes in encodings) {
-                var whole = Raster.Decode(bytes, 3); var bandCount = 0;
-                var ok = Raster.DecodeBandsNative(bytes, WatermarkLearner.BandHeight, WatermarkLearner.BandOverlap, (rgb, bw, bh, bandTop, bandRows) => { bandCount++; Assert.Equal((w, h), (bw, bh)); var expected = whole.Pixels.AsSpan(bandTop * w * 3, bandRows * w * 3); Assert.True(rgb.SequenceEqual(expected), $"Band mismatch at h={h}, top={bandTop}, rows={bandRows}");
+                var whole = Raster.Decode(bytes, 3);
+                var bandCount = 0;
+                var ok = Raster.DecodeBandsNative(bytes, WatermarkLearner.BandHeight, WatermarkLearner.BandOverlap, (rgb, bw, bh, bandTop, bandRows) => { bandCount++; Equal((w, h), (bw, bh)); var expected = whole.Pixels.AsSpan(bandTop * w * 3, bandRows * w * 3); True(rgb.SequenceEqual(expected), $"Band mismatch at h={h}, top={bandTop}, rows={bandRows}");
                     }, out var outW, out var outH, minWidth: 300, minHeight: 64);
-                Assert.True(ok); Assert.Equal((w, h), (outW, outH)); Assert.Equal(expectedBands, bandCount);
+                True(ok);
+                Equal((w, h), (outW, outH));
+                Equal(expectedBands, bandCount);
             }
         }
-        var tiny = new Raster(100, 100, 3).EncodePng(compression: 1); var called = false; Assert.False(Raster.DecodeBandsNative(tiny, 1024, 224, (_, _, _, _, _) => called = true, out var tw, out var th, minWidth: 300, minHeight: 64));
-        Assert.False(called); Assert.Equal((100, 100), (tw, th));
+        var tiny = new Raster(100, 100, 3).EncodePng(compression: 1);
+        var called = false;
+        False(Raster.DecodeBandsNative(tiny, 1024, 224, (_, _, _, _, _) => called = true, out var tw, out var th, minWidth: 300, minHeight: 64));
+        False(called);
+        Equal((100, 100), (tw, th));
     }
     [Fact] public void Fit_over_column_cropped_native_rasters_matches_600_instance_recorded_template_bit_for_bit() {
-        var (_, seed, banded) = SharedGolden.Value; var (colLeft, colRight) = WatermarkLearner.FitColumns(seed); var cropW = colRight - colLeft; var nativeRefs = new List<NativeRaster>();
+        var (_, seed, banded) = SharedGolden.Value;
+        var (colLeft, colRight) = WatermarkLearner.FitColumns(seed);
+        var cropW = colRight - colLeft;
+        var nativeRefs = new List<NativeRaster>();
         IEnumerable<WatermarkColumnPage> ColumnPages() {
             foreach (var p in banded) {
-                var bytes = (long)cropW * p.Height * 3; var ptr = System.Runtime.InteropServices.Marshal.AllocHGlobal((nint)bytes); var nr = NativeRaster.FromHGlobal(ptr, bytes, cropW, p.Height, 3); var dst = nr.WritableSpan;
+                var bytes = (long)cropW * p.Height * 3;
+                var ptr = System.Runtime.InteropServices.Marshal.AllocHGlobal((nint)bytes);
+                var nr = NativeRaster.FromHGlobal(ptr, bytes, cropW, p.Height, 3);
+                var dst = nr.WritableSpan;
                 for (var y = 0; y < p.Height; y++) { p.Rgb.AsSpan((y * p.Width + colLeft) * 3, cropW * 3).CopyTo(dst.Slice(y * cropW * 3, cropW * 3)); }
-                nativeRefs.Add(nr); yield return new WatermarkColumnPage(p.Width, p.Height, colLeft, cropW, nr);
+                nativeRefs.Add(nr);
+                yield return new WatermarkColumnPage(p.Width, p.Height, colLeft, cropW, nr);
             }
         }
-        var actual = Fingerprint(WatermarkLearner.Fit(ColumnPages(), seed)); Assert.Equal("720 600 190x58 546 (14, 14, 162, 30) 33A48A80D1A52854B21CB150", actual); Assert.Equal(9, nativeRefs.Count);
-        Assert.All(nativeRefs, nr => Assert.Throws<ObjectDisposedException>(() => _ = nr.Pointer)); var narrowPtr = System.Runtime.InteropServices.Marshal.AllocHGlobal(3 * 100);
-        var narrow = NativeRaster.FromHGlobal(narrowPtr, 3 * 100, 1, 100, 3); Assert.Throws<ArgumentException>(() => WatermarkLearner.Fit([new WatermarkColumnPage(PageWidth, 100, colLeft + 1, 1, narrow)], seed));
-        Assert.Throws<ObjectDisposedException>(() => _ = narrow.Pointer);
+        Equal("720 600 190x58 546 (14, 14, 162, 30) 33A48A80D1A52854B21CB150", Fingerprint(WatermarkLearner.Fit(ColumnPages(), seed)));
+        Equal(9, nativeRefs.Count);
+        All(nativeRefs, nr => Throws<ObjectDisposedException>(() => _ = nr.Pointer));
+        var narrowPtr = System.Runtime.InteropServices.Marshal.AllocHGlobal(3 * 100);
+        var narrow = NativeRaster.FromHGlobal(narrowPtr, 3 * 100, 1, 100, 3);
+        Throws<ArgumentException>(() => WatermarkLearner.Fit([new WatermarkColumnPage(PageWidth, 100, colLeft + 1, 1, narrow)], seed));
+        Throws<ObjectDisposedException>(() => _ = narrow.Pointer);
     }
     [Fact] public void Tall_strip_discovery_and_finder_avoid_large_managed_allocations() {
         const int w = 1200, h = 6000;
-        var strip = new byte[w * h * 3]; Array.Fill(strip, (byte)255);
+        var strip = new byte[w * h * 3];
+        Array.Fill(strip, (byte)255);
         for (var y = 100; y < h - 100; y += 900) {
             for (var r = 0; r < StampH; r++) {
                 for (var c = 0; c < StampW; c++) { if (!Shape[r * StampW + c]) continue; var i = ((y + r) * w + 900 + c) * 3; strip[i] = 180; strip[i + 1] = 180; strip[i + 2] = 180; }
             }
         }
-        var scratch = new WatermarkLearner.Scratch(); var page = new WatermarkPage(0, strip, w, h); _ = WatermarkLearner.Discover([page], scratch);
+        var scratch = new WatermarkLearner.Scratch();
+        var page = new WatermarkPage(0, strip, w, h);
+        _ = WatermarkLearner.Discover([page], scratch);
         var scratchBytes = scratch.ColMask.Length + scratch.HRow.Length + scratch.InkRing.Length
             + (scratch.PrevLabels.Length + scratch.CurrLabels.Length + scratch.Parent.Length) * sizeof(int)
             + scratch.Stats.Length * System.Runtime.CompilerServices.Unsafe.SizeOf<WatermarkLearner.CompStats>();
-        Assert.True(scratchBytes < 1024 * 1024, $"Scratch held {scratchBytes} bytes");
-        scratch.Release(); var t = Learned.Value.Fit.Template!; var finder = new WatermarkFinder(t); var (l, rCol) = finder.ColumnsRead; var cw = rCol - l; var tallStrip = new byte[cw * 8000 * 3]; Array.Fill(tallStrip, (byte)255);
-        _ = finder.Find(tallStrip, PageWidth, 8000, l, cw); var allocBefore = GC.GetAllocatedBytesForCurrentThread(); var hits = finder.Find(tallStrip, PageWidth, 8000, l, cw);
-        var allocBytes = GC.GetAllocatedBytesForCurrentThread() - allocBefore; Assert.Empty(hits);
-        Assert.True(allocBytes < 512 * 1024, $"Finder allocated {allocBytes} managed bytes on an 8000-row strip");
+        True(scratchBytes < 1024 * 1024, $"Scratch held {scratchBytes} bytes");
+        scratch.Release();
+        var t = Learned.Value.Fit.Template!;
+        var finder = new WatermarkFinder(t);
+        var (l, rCol) = finder.ColumnsRead;
+        var cw = rCol - l;
+        var tallStrip = new byte[cw * 8000 * 3];
+        Array.Fill(tallStrip, (byte)255);
+        _ = finder.Find(tallStrip, PageWidth, 8000, l, cw);
+        var allocBefore = GC.GetAllocatedBytesForCurrentThread();
+        var hits = finder.Find(tallStrip, PageWidth, 8000, l, cw);
+        var allocBytes = GC.GetAllocatedBytesForCurrentThread() - allocBefore;
+        Empty(hits);
+        True(allocBytes < 512 * 1024, $"Finder allocated {allocBytes} managed bytes on an 8000-row strip");
     }
     [Fact] public void Multi_seed_fit_scans_column_pages_once_and_matches_single_seed_fit() {
-        var train = RawPages(1, 42).ToList(); var seedA = WatermarkLearner.Discover(train)[0]; var leftTrain = Pages(31, 42, left: 0).Select(m => m.Page).ToList(); var seedB = WatermarkLearner.Discover(leftTrain)[0];
-        var (lA, rA) = WatermarkLearner.FitColumns(seedA); var (lB, rB) = WatermarkLearner.FitColumns(seedB); int unionL = Math.Min(lA, lB), unionR = Math.Max(rA, rB), cropW = unionR - unionL;
-        var expectedA = Fingerprint(WatermarkLearner.Fit(train, seedA)); var expectedB = WatermarkLearner.Fit(train, seedB); var enumerated = 0;
+        var train = RawPages(1, 42).ToList();
+        var seedA = WatermarkLearner.Discover(train)[0];
+        var leftTrain = Pages(31, 42, left: 0).Select(m => m.Page).ToList();
+        var seedB = WatermarkLearner.Discover(leftTrain)[0];
+        var (lA, rA) = WatermarkLearner.FitColumns(seedA);
+        var (lB, rB) = WatermarkLearner.FitColumns(seedB);
+        int unionL = Math.Min(lA, lB), unionR = Math.Max(rA, rB), cropW = unionR - unionL;
+        var expectedA = Fingerprint(WatermarkLearner.Fit(train, seedA));
+        var expectedB = WatermarkLearner.Fit(train, seedB);
+        var enumerated = 0;
         IEnumerable<WatermarkColumnPage> ColumnPages() {
             foreach (var p in train) {
-                enumerated++; var bytes = (long)cropW * p.Height * 3; var ptr = System.Runtime.InteropServices.Marshal.AllocHGlobal((nint)bytes); var nr = NativeRaster.FromHGlobal(ptr, bytes, cropW, p.Height, 3); var dst = nr.WritableSpan;
+                enumerated++;
+                var bytes = (long)cropW * p.Height * 3;
+                var ptr = System.Runtime.InteropServices.Marshal.AllocHGlobal((nint)bytes);
+                var nr = NativeRaster.FromHGlobal(ptr, bytes, cropW, p.Height, 3);
+                var dst = nr.WritableSpan;
                 for (var y = 0; y < p.Height; y++) { p.Rgb.AsSpan((y * p.Width + unionL) * 3, cropW * 3).CopyTo(dst.Slice(y * cropW * 3, cropW * 3)); }
                 yield return new WatermarkColumnPage(p.Width, p.Height, unionL, cropW, nr);
             }
         }
-        var results = WatermarkLearner.Fit(ColumnPages(), [seedA, seedB]); Assert.Equal(train.Count, enumerated); Assert.Equal(2, results.Count); Assert.Equal(expectedA, Fingerprint(results[0]));
-        Assert.Equal(expectedB.Found, results[1].Found); Assert.Equal(expectedB.Flat, results[1].Flat); Assert.Null(results[1].Template);
+        var results = WatermarkLearner.Fit(ColumnPages(), [seedA, seedB]);
+        Equal(train.Count, enumerated);
+        Equal(2, results.Count);
+        Equal(expectedA, Fingerprint(results[0]));
+        Equal(expectedB.Found, results[1].Found);
+        Equal(expectedB.Flat, results[1].Flat);
+        Null(results[1].Template);
     }
     [Fact] public void Decoding_columns_native_matches_whole_decode_for_rgb_rgba_and_greyscale() {
-        var rgb = Pages(61, 1)[0].Page.Rgb; var raster3 = new Raster(PageWidth, PageHeight, 3); rgb.CopyTo(raster3.Pixels, 0); var raster4 = new Raster(PageWidth, PageHeight, 4);
+        var rgb = Pages(61, 1)[0].Page.Rgb;
+        var raster3 = new Raster(PageWidth, PageHeight, 3);
+        rgb.CopyTo(raster3.Pixels, 0);
+        var raster4 = new Raster(PageWidth, PageHeight, 4);
         for (var p = 0; p < PageWidth * PageHeight; p++) { raster4.Pixels[4 * p] = rgb[3 * p]; raster4.Pixels[4 * p + 1] = rgb[3 * p + 1]; raster4.Pixels[4 * p + 2] = rgb[3 * p + 2]; raster4.Pixels[4 * p + 3] = 255; }
         using var greyVips = NetVips.Image.NewFromMemory(rgb, PageWidth, PageHeight, 3, NetVips.Enums.BandFormat.Uchar).Copy(interpretation: NetVips.Enums.Interpretation.Srgb).Colourspace(NetVips.Enums.Interpretation.Bw);
         var greyPng = greyVips.PngsaveBuffer();
@@ -354,16 +477,21 @@ public class WatermarkFitTests : WatermarkTestBase {
             using var whole = Raster.DecodeNative(bytes);
             foreach (var (left, right) in new[] { (0, 17), (541, 741), (PageWidth - 180, PageWidth) }) {
                 var (cols, x, width, height) = Raster.DecodeColumnsNative(bytes, left, right);
-                using (cols) { Assert.NotNull(cols); Assert.Equal((PageWidth, PageHeight), (width, height)); Assert.Equal(left, x); Assert.Equal(Columns(whole.Span.ToArray(), x, right), cols!.Span.ToArray()); }
+                using (cols) { NotNull(cols); Equal((PageWidth, PageHeight), (width, height)); Equal(left, x); Equal(Columns(whole.Span.ToArray(), x, right), cols!.Span.ToArray()); }
             }
         }
     }
     [Fact] public void BoxBlurRows_and_Gaussian_match_direct_reference() {
         const int w = 37, h = 29;
-        var rng = new Random(123); var src = new float[w * h];
+        var rng = new Random(123);
+        var src = new float[w * h];
         for (var i = 0; i < src.Length; i++) { src[i] = (float)(rng.NextDouble() * 255.0); }
         foreach (var k in new[] { 5, 7 }) {
-            var r = k / 2; var dstFull = new float[w * h]; var scratch = new float[w * h]; WatermarkMath.BoxBlur(src, w, h, k, dstFull, scratch); var dstSub = new float[w * h];
+            var r = k / 2;
+            var dstFull = new float[w * h];
+            var scratch = new float[w * h];
+            WatermarkMath.BoxBlur(src, w, h, k, dstFull, scratch);
+            var dstSub = new float[w * h];
             WatermarkMath.BoxBlurRows(src, w, h, k, dstSub, scratch, 4, 22);
             for (var y = 0; y < h; y++) {
                 for (var x = 0; x < w; x++) {
@@ -373,24 +501,35 @@ public class WatermarkFitTests : WatermarkTestBase {
                         for (var dx = -r; dx <= r; dx++) { expected += src[sy + WatermarkMath.Mirror(x + dx, w)]; }
                     }
                     expected /= k * k;
-                    Assert.True(Math.Abs(dstFull[y * w + x] - expected) < 1e-3, $"BoxBlur k={k} at ({x},{y})");
+                    True(Math.Abs(dstFull[y * w + x] - expected) < 1e-3, $"BoxBlur k={k} at ({x},{y})");
                     if (y is >= 4 and <= 22) {
-                        Assert.True(Math.Abs(dstSub[y * w + x] - expected) < 1e-3, $"BoxBlurRows k={k} at ({x},{y})");
+                        True(Math.Abs(dstSub[y * w + x] - expected) < 1e-3, $"BoxBlurRows k={k} at ({x},{y})");
                     }
                 }
             }
         }
         if (System.Runtime.Intrinsics.X86.Avx2.IsSupported) {
-            float[] xs = [0f, -0.001f, -0.5f, -1f, -5f, -20f, -87.3f, -120f]; var v = System.Runtime.Intrinsics.Vector256.Create(xs); var actual = WatermarkMath.FastExpNeg(v);
+            float[] xs = [0f, -0.001f, -0.5f, -1f, -5f, -20f, -87.3f, -120f];
+            var v = System.Runtime.Intrinsics.Vector256.Create(xs);
+            var actual = WatermarkMath.FastExpNeg(v);
             for (var i = 0; i < 8; i++) {
-                var expected = MathF.Exp(xs[i]); var got = System.Runtime.Intrinsics.Vector256.GetElement(actual, i); var tol = MathF.Max(1e-35f, expected * 2e-6f);
-                Assert.True(MathF.Abs(got - expected) <= tol, $"FastExpNeg({xs[i]}): got {got}, expected {expected}");
+                var expected = MathF.Exp(xs[i]);
+                var got = System.Runtime.Intrinsics.Vector256.GetElement(actual, i);
+                var tol = MathF.Max(1e-35f, expected * 2e-6f);
+                True(MathF.Abs(got - expected) <= tol, $"FastExpNeg({xs[i]}): got {got}, expected {expected}");
             }
         }
-        var emptyDst = new float[w * h]; var emptyScratch = new float[w * h]; WatermarkMath.BoxBlurRows(src, w, h, 7, emptyDst, emptyScratch, h + 5, h + 10); WatermarkMath.BoxBlurRows(src, w, h, 7, emptyDst, emptyScratch, -10, -1);
-        Assert.All(emptyDst, v => Assert.Equal(0f, v)); var t = Learned.Value.Fit.Template!; var finder = new WatermarkFinder(t); var (fl, fr) = finder.ColumnsRead;
-        Assert.Throws<ArgumentException>(() => finder.Find(new byte[16], PageWidth, PageHeight, fl, fr - fl));
+        var emptyDst = new float[w * h];
+        var emptyScratch = new float[w * h];
+        WatermarkMath.BoxBlurRows(src, w, h, 7, emptyDst, emptyScratch, h + 5, h + 10);
+        WatermarkMath.BoxBlurRows(src, w, h, 7, emptyDst, emptyScratch, -10, -1);
+        All(emptyDst, v => Equal(0f, v));
+        var t = Learned.Value.Fit.Template!;
+        var finder = new WatermarkFinder(t);
+        var (fl, fr) = finder.ColumnsRead;
+        Throws<ArgumentException>(() => finder.Find(new byte[16], PageWidth, PageHeight, fl, fr - fl));
         byte[] fakeHeic = [0, 0, 0, 24, (byte)'f', (byte)'t', (byte)'y', (byte)'p', (byte)'h', (byte)'e', (byte)'i', (byte)'c', 0, 0, 0, 0, (byte)'m', (byte)'i', (byte)'f', (byte)'1', (byte)'h', (byte)'e', (byte)'i', (byte)'c'];
-        Assert.False(Raster.IsSupportedRasterFormat(fakeHeic)); Assert.Null(Raster.TryNonJxlShape(fakeHeic));
+        False(Raster.IsSupportedRasterFormat(fakeHeic));
+        Null(Raster.TryNonJxlShape(fakeHeic));
     }
 }

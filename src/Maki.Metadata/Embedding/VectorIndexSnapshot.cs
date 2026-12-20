@@ -9,7 +9,7 @@ internal sealed record VectorIndexParts(
     IReadOnlyDictionary<string, int[]>? TagVocab = null, IReadOnlyDictionary<string, int[]>? TagSubtrees = null);
 
 internal static class VectorIndexSnapshot {
-    internal const ulong SnapshotMagic = 0x3358444E4B49414D; // "MAKINDX3"
+    internal const ulong SnapshotMagic = 0x3358444E4B49414D;
     public static void Write(string path, string key, VectorIndexParts parts) =>
         Save(path, SnapshotMagic, key, writer => WriteBody(writer, parts));
     internal static void WriteBody(BinaryWriter writer, VectorIndexParts parts) {
@@ -64,7 +64,7 @@ internal static class VectorIndexSnapshot {
         WriteIntArrayMap(writer, subtrees);
     }
 
-    private static void WriteIntArrayMap(BinaryWriter writer, IReadOnlyDictionary<string, int[]>? map) {
+    static void WriteIntArrayMap(BinaryWriter writer, IReadOnlyDictionary<string, int[]>? map) {
         writer.Write(map?.Count ?? 0);
         if (map is null) return;
         foreach (var (name, ids) in map) {
@@ -74,12 +74,12 @@ internal static class VectorIndexSnapshot {
         }
     }
 
-    private static Dictionary<string, int[]>? ReadIntArrayMap(BinaryReader reader) {
+    static Dictionary<string, int[]>? ReadIntArrayMap(BinaryReader reader) {
         var payloadEnd = reader.BaseStream.Length - sizeof(ulong);
         var count = ReadCount(reader);
         var remaining = payloadEnd - reader.BaseStream.Position;
         if (count < 0 || remaining < 0 || count > remaining / (1 + sizeof(int))) return null;
-        var map = new Dictionary<string, int[]>(count, StringComparer.OrdinalIgnoreCase);
+        var map = new Dictionary<string, int[]>(count, OrdIgnoreCase);
         for (var i = 0; i < count; i++) {
             if (reader.BaseStream.Position >= payloadEnd) return null;
             var name = reader.ReadString();
@@ -163,12 +163,12 @@ internal static class VectorIndexSnapshot {
             new VectorIndexColumns(years, ratings, chapters, types, statuses, genres, authors, artists, popularity, tags, contentRatings, franchise, startDays),
             typeIds, statusIds, genreIds, authorsMap, contentRatingIds, taste, feel, tagVocab, tagSubtrees);
     });
-    private static void Jagged(BinaryWriter writer, JaggedInts column) {
+    static void Jagged(BinaryWriter writer, JaggedInts column) {
         WriteArray(writer, column.Values.AsSpan());
         WriteArray(writer, column.Offsets.AsSpan());
     }
 
-    private static JaggedInts Jagged(BinaryReader reader) => JaggedInts.FromParts(ReadArray<int>(reader), ReadArray<int>(reader));
+    static JaggedInts Jagged(BinaryReader reader) => JaggedInts.FromParts(ReadArray<int>(reader), ReadArray<int>(reader));
     internal static void Vocabulary<T>(BinaryWriter writer, Dictionary<string, T> vocabulary, Action<BinaryWriter, T> write) {
         writer.Write(vocabulary.Count);
         foreach (var (name, id) in vocabulary) {
@@ -177,9 +177,9 @@ internal static class VectorIndexSnapshot {
         }
     }
 
-    private static Dictionary<string, T> Vocabulary<T>(BinaryReader reader, Func<BinaryReader, T> read) {
+    static Dictionary<string, T> Vocabulary<T>(BinaryReader reader, Func<BinaryReader, T> read) {
         var count = ReadCount(reader);
-        var vocabulary = new Dictionary<string, T>(count, StringComparer.OrdinalIgnoreCase);
+        var vocabulary = new Dictionary<string, T>(count, OrdIgnoreCase);
         for (var i = 0; i < count; i++) {
             var name = reader.ReadString();
             vocabulary[name] = read(reader);

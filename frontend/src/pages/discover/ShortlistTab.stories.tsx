@@ -1,9 +1,7 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor } from 'storybook/test'
-import { getFail, getHang, getJson } from '../../../.storybook/mocks/api'
-import { discoverPage, resetTabState } from '../../../.storybook/mocks/discover'
-import { changedEntry, hiatusEntry, removedEntry, shortlistEntries, shortlistMock, shortlistNoDumpHandlers } from '../../../.storybook/mocks/shortlist'
-import { bodyOf, clickBtn, noText, seeRole, seeRoles, seeText, textPlay } from '../../../.storybook/storyHelpers'
+import { getFail, getHang, getJson } from '@sb/mocks/api'
+import { discoverPage, resetTabState } from '@sb/mocks/discover'
+import { changedEntry, hiatusEntry, removedEntry, shortlistEntries, shortlistMock, shortlistNoDumpHandlers } from '@sb/mocks/shortlist'
+import { mswStory, bodyOf, clickBtn, expect, goneRole, goneText, noText, seeRole, seeRoles, seeText, textPlay, wf, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { ShortlistTab } from './ShortlistTab'
 
 const filled = shortlistMock(shortlistEntries)
@@ -30,41 +28,41 @@ export const Filled: Story = {
 export const HasAnAnime: Story = {
   play: async ({ canvas, userEvent }) => {
     await clickBtn(canvas, userEvent, /^Has an anime/)
-    await waitFor(() => expect(canvas.queryByText(hiatusEntry.title)).toBeNull())
+    await goneText(canvas, hiatusEntry.title)
     await seeText(canvas, changedEntry.title)
   },
 }
 export const InTheLibrary: Story = {
   play: async ({ canvas }) => {
     const rows = await canvas.findAllByText('In the library')
-    await waitFor(() => expect(rows.length).toBeGreaterThanOrEqual(2))
+    await wf(() => expect(rows.length).toBeGreaterThanOrEqual(2))
     await expect(await canvas.findByRole('link', { name: 'Open series' })).toHaveAttribute('href', '/series/3')
   },
 }
 export const GotIt: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click((await canvas.findAllByRole('button', { name: 'Got it' }))[0])
-    await waitFor(() => expect(canvas.queryByText('Completed since you saved it')).toBeNull())
+    await goneText(canvas, 'Completed since you saved it')
   },
 }
 export const ChangedFilter: Story = {
   play: async ({ canvas, userEvent }) => {
     await clickBtn(canvas, userEvent, /^Changed since saved/)
-    await waitFor(() => expect(canvas.queryByRole('heading', { name: 'Waiting for you' })).toBeNull())
+    await goneRole(canvas, 'heading', 'Waiting for you')
     await seeRole(canvas, 'heading', 'Changed since you saved them')
   },
 }
 export const ShowTheOldest: Story = {
   play: async ({ canvas, userEvent }) => {
     await clickBtn(canvas, userEvent, 'Show the oldest')
-    await waitFor(() => expect(canvas.queryByText(/have waited more than six months/)).toBeNull())
+    await goneText(canvas, /have waited more than six months/)
   },
 }
 export const EditNote: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click((await canvas.findAllByRole('button', { name: 'Edit note' }))[0])
     const input = await canvas.findByRole('textbox', { name: 'Note for later' })
-    await waitFor(() => { input.focus(); expect(input).toHaveFocus() })
+    await wf(() => { input.focus(); expect(input).toHaveFocus() })
     await userEvent.clear(input)
     await userEvent.type(input, 'Start in spring{Enter}')
     await seeText(canvas, 'Start in spring')
@@ -73,7 +71,7 @@ export const EditNote: Story = {
 export const RemoveWithUndo: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     await clickBtn(canvas, userEvent, `Remove ${changedEntry.title} from your shortlist`)
-    await waitFor(() => expect(canvas.queryByText(changedEntry.title)).toBeNull())
+    await goneText(canvas, changedEntry.title)
     await clickBtn(bodyOf(canvasElement), userEvent, 'Undo')
     await seeText(canvas, changedEntry.title)
   },
@@ -109,8 +107,8 @@ export const Requester: Story = {
   play: async ({ canvas }) => {
     await expect((await canvas.findAllByRole('button', { name: 'Request' })).length).toBeGreaterThan(0)
     await seeText(canvas, 'Requested')
-    await waitFor(() => expect(canvas.queryByRole('button', { name: 'Add to library' })).toBeNull())
+    await goneRole(canvas, 'button', 'Add to library')
   },
 }
-export const Loading: Story = { parameters: { msw: discoverPage(getHang('/shortlist')) } }
-export const LoadError: Story = { parameters: { msw: discoverPage(getFail('/shortlist', 500, 'The shortlist could not be read')) }, play: textPlay('Could not load your shortlist') }
+export const Loading = mswStory(discoverPage(getHang('/shortlist')))
+export const LoadError = mswStory(discoverPage(getFail('/shortlist', 500, 'The shortlist could not be read')), textPlay('Could not load your shortlist'))

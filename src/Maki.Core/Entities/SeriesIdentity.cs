@@ -3,7 +3,7 @@ namespace Maki.Core.Entities;
 public static partial class SeriesIdentity {
     public static string For(Series series) =>
         series.MangaBakaId is int mb ? $"mb:{mb}"
-        : !string.IsNullOrWhiteSpace(series.MangaDexUuid) ? $"md:{series.MangaDexUuid}"
+        : !Blank(series.MangaDexUuid) ? $"md:{series.MangaDexUuid}"
         : series.AniListId is int al ? $"al:{al}" : series.MalId is int mal ? $"mal:{mal}" : ForTitle(series.Title);
     public static string ForTitle(string title) => $"t:{NormalizeTitle(title)}";
     public static string NormalizeTitle(string title) {

@@ -27,16 +27,16 @@ public record MangaBakaRecommendation(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ThumbHash = null,
     [property: JsonIgnore] IReadOnlyList<ReasonSeed>? FeelSeeds = null,
     [property: JsonIgnore] IReadOnlyList<ReasonSeed>? CoReadSeeds = null) {
-    private const string ImgProxyX1 = "https://cdn.mangabaka.dev/imgproxy/plain/x250@1/";
-    private const string ImgProxyX2 = "https://cdn.mangabaka.dev/imgproxy/plain/x250@2/";
+    const string ImgProxyX1 = "https://cdn.mangabaka.dev/imgproxy/plain/x250@1/";
+    const string ImgProxyX2 = "https://cdn.mangabaka.dev/imgproxy/plain/x250@2/";
     [JsonIgnore]
     public int LaneFloor { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? Climb { get; init; }
     public MangaBakaRecommendation SlimForWire(bool keepDescription = false) {
         var dropHiDpi = ThumbUrl is not null && ThumbUrlHiDpi is not null &&
-            ThumbUrl.StartsWith(ImgProxyX1, StringComparison.Ordinal) &&
-            ThumbUrlHiDpi.StartsWith(ImgProxyX2, StringComparison.Ordinal) &&
+            ThumbUrl.StartsWith(ImgProxyX1, Ordinal) &&
+            ThumbUrlHiDpi.StartsWith(ImgProxyX2, Ordinal) &&
             ThumbUrl.AsSpan(ImgProxyX1.Length).SequenceEqual(ThumbUrlHiDpi.AsSpan(ImgProxyX2.Length));
         var dropCover = ThumbUrl is not null && CoverUrl is not null;
         var dropDesc = !keepDescription && Description is not null;

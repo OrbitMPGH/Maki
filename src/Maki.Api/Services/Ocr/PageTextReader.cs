@@ -26,50 +26,50 @@ public sealed class PageTextReader : IPageTextReader, IDisposable {
     public const int Version = 1;
     public const string DetectionFile = "ch_PP-OCRv3_det_infer.onnx";
     public const string RecognitionFile = "ch_PP-OCRv3_rec_infer.onnx";
-    public static readonly TimeSpan IdleWindow = TimeSpan.FromMinutes(1);
-    private const int ShortSide = 736;
-    private const int LongSide = 1600;
-    private const short MaxMapSide = LongSide;
-    private const double MaxUpscale = 2.0;
-    private const float Threshold = 0.3f;
-    private const double BoxThreshold = 0.5;
-    private const double Unclip = 1.6;
-    private const double MinSide = 5;
-    private const double AspectForAngle = 1.5;
-    private const int MinComponentSide = 3;
-    private const int LineHeight = 48;
-    private const int LineWidth = 320;
-    private const int MinLineWidth = 96;
-    private const int Batch = 6;
-    private const double TextScore = 0.5;
-    private const int CacheSchemaVersion = 1;
-    private static readonly TimeSpan StaleCacheFileAge = TimeSpan.FromMinutes(5);
-    private static readonly ConcurrentDictionary<string, (long Length, DateTime WriteUtc, string Digest)> ModelDigests = new(StringComparer.Ordinal);
-    private const int MaxWideRecBatchWidth = Batch * LineWidth;
-    private const int ShrinkAboveRecBatchWidth = Batch * LineWidth;
-    private const double TileAbove = 2.2;
-    private const double TileWidths = 2.0;
-    private const double TileStep = 1.8;
-    private const int ShrinkAbovePixels = 900_000;
-    private const int FlushBeforeDecodeMegapixels = 8;
-    private const int FlushBeforeDecodeArenaPixels = 500_000;
-    private const int ArenaInitialChunkBytes = 1024 * 1024;
-    private const int ArenaFlushWidth = 32;
-    private static readonly float[] DetectionMean = [0.485f, 0.456f, 0.406f];
-    private static readonly float[] DetectionStd = [0.229f, 0.224f, 0.225f];
-    private static readonly long[] FlushShape = [1, 3, LineHeight, ArenaFlushWidth];
-    private static readonly IComparer<Box> BoxTopToBottomComparer = Comparer<Box>.Create(CompareBoxTopToBottom);
-    private readonly string _folder;
-    private readonly string? _cacheFolder;
-    private readonly ILogger<PageTextReader> _logger;
-    private readonly SemaphoreSlim _gate = new(1, 1);
-    private Models? _models;
-    private Scratch? _scratch;
-    private volatile bool _failed;
-    private int _disposed;
-    private int _arenaShrinkCount;
-    private volatile bool _readSinceShrink;
-    private DateTime _lastUsedUtc;
+    public static readonly TimeSpan IdleWindow = Mins(1);
+    const int ShortSide = 736;
+    const int LongSide = 1600;
+    const short MaxMapSide = LongSide;
+    const double MaxUpscale = 2.0;
+    const float Threshold = 0.3f;
+    const double BoxThreshold = 0.5;
+    const double Unclip = 1.6;
+    const double MinSide = 5;
+    const double AspectForAngle = 1.5;
+    const int MinComponentSide = 3;
+    const int LineHeight = 48;
+    const int LineWidth = 320;
+    const int MinLineWidth = 96;
+    const int Batch = 6;
+    const double TextScore = 0.5;
+    const int CacheSchemaVersion = 1;
+    static readonly TimeSpan StaleCacheFileAge = Mins(5);
+    static readonly ConcurrentDictionary<string, (long Length, DateTime WriteUtc, string Digest)> ModelDigests = new(Ord);
+    const int MaxWideRecBatchWidth = Batch * LineWidth;
+    const int ShrinkAboveRecBatchWidth = Batch * LineWidth;
+    const double TileAbove = 2.2;
+    const double TileWidths = 2.0;
+    const double TileStep = 1.8;
+    const int ShrinkAbovePixels = 900_000;
+    const int FlushBeforeDecodeMegapixels = 8;
+    const int FlushBeforeDecodeArenaPixels = 500_000;
+    const int ArenaInitialChunkBytes = 1024 * 1024;
+    const int ArenaFlushWidth = 32;
+    static readonly float[] DetectionMean = [0.485f, 0.456f, 0.406f];
+    static readonly float[] DetectionStd = [0.229f, 0.224f, 0.225f];
+    static readonly long[] FlushShape = [1, 3, LineHeight, ArenaFlushWidth];
+    static readonly IComparer<Box> BoxTopToBottomComparer = Comparer<Box>.Create(CompareBoxTopToBottom);
+    readonly string _folder;
+    readonly string? _cacheFolder;
+    readonly ILogger<PageTextReader> _logger;
+    readonly SemaphoreSlim _gate = new(1, 1);
+    Models? _models;
+    Scratch? _scratch;
+    volatile bool _failed;
+    int _disposed;
+    int _arenaShrinkCount;
+    volatile bool _readSinceShrink;
+    DateTime _lastUsedUtc;
     public PageTextReader(ILogger<PageTextReader> logger)
         : this(logger, Path.Combine(AppContext.BaseDirectory, FolderName), Path.Combine(AppPaths.ResolveConfigDir(), "cache", "ocr")) { }
     public PageTextReader(ILogger<PageTextReader> logger, string folder, string? cacheFolder = null) {
@@ -90,7 +90,7 @@ public sealed class PageTextReader : IPageTextReader, IDisposable {
         try {
             if (_failed || Volatile.Read(ref _disposed) != 0) return;
             _models ??= Load();
-            _lastUsedUtc = DateTime.UtcNow;
+            _lastUsedUtc = UtcNow;
         } finally { _gate.Release(); }
     }
 
@@ -104,9 +104,9 @@ public sealed class PageTextReader : IPageTextReader, IDisposable {
         return text is null ? null : CreditText.IsScanlator(text, colour);
     }
 
-    private async Task<string?> ReadTextAsync(byte[] image, double share, bool bottom, CancellationToken ct) =>
+    async Task<string?> ReadTextAsync(byte[] image, double share, bool bottom, CancellationToken ct) =>
         (await ReadCoreAsync(image, share, bottom, stopOnOfficial: false, ct)).Text;
-    private async Task<(string? Text, bool StoppedOfficial)> ReadCoreAsync(byte[] image, double share, bool bottom, bool stopOnOfficial, CancellationToken ct) {
+    async Task<(string? Text, bool StoppedOfficial)> ReadCoreAsync(byte[] image, double share, bool bottom, bool stopOnOfficial, CancellationToken ct) {
         LastRecognitionBatchesRun = 0;
         if (_failed || Volatile.Read(ref _disposed) != 0) return (null, false);
         await _gate.WaitAsync(ct);
@@ -116,7 +116,7 @@ public sealed class PageTextReader : IPageTextReader, IDisposable {
             if (models is null) return (null, false);
             _readSinceShrink = true;
             var scratch = _scratch ??= new Scratch();
-            _lastUsedUtc = DateTime.UtcNow;
+            _lastUsedUtc = UtcNow;
             try {
                 var header = ImageCodec.TryIdentify(image);
                 var weight = header is { } h ? ImageWorkGate.Weigh(h.Width, h.Height) : 1;
@@ -124,9 +124,7 @@ public sealed class PageTextReader : IPageTextReader, IDisposable {
                     models.ArenaMaxHeight * models.ArenaMaxWidth > FlushBeforeDecodeArenaPixels)
                     FlushArena(models);
                 var streamTiles = false;
-                // Only JPEG and PNG decode scanline-by-scanline in libvips; whole-frame loaders
-                // (WebP, AVIF, GIF, JXL) retain their full decoder frame while open, so they stay
-                // on the full-image path that disposes the decoder before ORT inference runs.
+
                 if (header is { } hdr && hdr.Format is ImageFormat.Jpeg or ImageFormat.Png) {
                     var (_, regionHeight) = ComputeRegion(hdr.Height, share, bottom);
                     streamTiles = regionHeight > TileAbove * hdr.Width;
@@ -136,7 +134,7 @@ public sealed class PageTextReader : IPageTextReader, IDisposable {
                     LastRecognitionBatchesRun = streamedBatches;
                     return (streamedText, streamedStopped);
                 }
-                // Only the decode holds an image permit; inference runs outside the gate.
+
                 using var page = await ImageWorkGate.RunAsync(() => Task.FromResult(Decode(image, share, bottom)), weight, ct);
                 if (Volatile.Read(ref _disposed) != 0) return (null, false);
                 var (text, stoppedOfficial, batchesRun) = await ReadPageAsync(models, scratch, page, MinRecognitionWidth, stopOnOfficial, ct);
@@ -147,7 +145,7 @@ public sealed class PageTextReader : IPageTextReader, IDisposable {
                 return (null, false);
             } finally {
                 scratch.TrimOversized();
-                _lastUsedUtc = DateTime.UtcNow;
+                _lastUsedUtc = UtcNow;
             }
         } finally { _gate.Release(); }
     }
@@ -171,7 +169,7 @@ public sealed class PageTextReader : IPageTextReader, IDisposable {
         if (Volatile.Read(ref _disposed) != 0 || !_gate.Wait(0)) return false;
         try {
             if (Volatile.Read(ref _disposed) != 0 || _models is null ||
-                (idleFor > TimeSpan.Zero && DateTime.UtcNow - _lastUsedUtc < idleFor))
+                (idleFor > TimeSpan.Zero && UtcNow - _lastUsedUtc < idleFor))
                 return false;
             _models.Dispose();
             _models = null;
@@ -187,9 +185,7 @@ public sealed class PageTextReader : IPageTextReader, IDisposable {
 
     public void Dispose() {
         if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
-        // Wait for any in-flight read or prepare to leave native ORT sessions before disposing them.
-        // _gate is intentionally not disposed (no AvailableWaitHandle is allocated), so queued
-        // callers wake up, see _disposed, and exit without throwing ObjectDisposedException.
+
         _gate.Wait();
         try {
             _models?.Dispose();
@@ -199,7 +195,7 @@ public sealed class PageTextReader : IPageTextReader, IDisposable {
         } finally { _gate.Release(); }
     }
 
-    private Models? Load() {
+    Models? Load() {
         var detection = Path.Combine(_folder, DetectionFile);
         var recognition = Path.Combine(_folder, RecognitionFile);
         if (!File.Exists(detection) || !File.Exists(recognition)) {
@@ -213,13 +209,7 @@ public sealed class PageTextReader : IPageTextReader, IDisposable {
         RunOptions? normalRunOptions = null;
         RunOptions? shrinkRunOptions = null;
         try {
-            // Two threads cost 20% less CPU than four and avoid +13-48 MiB of extra per-thread ORT
-            // scratchpad memory on multi-tile and wide-box pages; almost every read is the background
-            // scan's, and a reader's cold search does at most a few.
-            // Keep the CPU arena enabled: turning it off slows reads ~2.4x (471 ms vs 197 ms).
-            // Detection and recognition run sequentially behind _gate and share one kSameAsRequested
-            // env arena (with adaptive page-end shrinkage), avoiding power-of-two over-allocation and
-            // keeping both sessions in one working set until ReleaseIfIdle unloads them.
+
             arenaLease = OcrArenaLease.TryAcquire();
             var intraOpThreads = 1;
             var useEnvAllocator = arenaLease is not null;
@@ -231,7 +221,7 @@ public sealed class PageTextReader : IPageTextReader, IDisposable {
             normalRunOptions = new RunOptions();
             shrinkRunOptions = new RunOptions();
             shrinkRunOptions.AddRunConfigEntry("memory.enable_memory_arena_shrinkage", "cpu:0");
-            // Class 0 is the CTC blank, then the model's list, then a space.
+
             string[] characters = ["", .. list.Split('\n'), " "];
             return new Models(
                 det, det.InputMetadata.Keys.First(), rec, rec.InputMetadata.Keys.First(), characters, normalRunOptions,
@@ -248,8 +238,8 @@ public sealed class PageTextReader : IPageTextReader, IDisposable {
         }
     }
 
-    private InferenceSession LoadSession(string sourcePath, string stem, int intraOpThreads, bool useEnvAllocator, bool requireCharacterMetadata) {
-        if (string.IsNullOrWhiteSpace(_cacheFolder)) {
+    InferenceSession LoadSession(string sourcePath, string stem, int intraOpThreads, bool useEnvAllocator, bool requireCharacterMetadata) {
+        if (Blank(_cacheFolder)) {
             using var plainOptions = CreateSessionOptions(intraOpThreads, useEnvAllocator, GraphOptimizationLevel.ORT_ENABLE_ALL, optimizedPath: null);
             return new InferenceSession(sourcePath, plainOptions);
         }
@@ -309,21 +299,20 @@ public sealed class PageTextReader : IPageTextReader, IDisposable {
         return new InferenceSession(sourcePath, fallbackOptions);
     }
 
-    private static Microsoft.ML.OnnxRuntime.SessionOptions CreateSessionOptions(int intraOpThreads, bool useEnvAllocator, GraphOptimizationLevel optimizationLevel, string? optimizedPath) {
+    static Microsoft.ML.OnnxRuntime.SessionOptions CreateSessionOptions(int intraOpThreads, bool useEnvAllocator, GraphOptimizationLevel optimizationLevel, string? optimizedPath) {
         var options = OnnxMemoryOptions.Create(intraOpThreads: intraOpThreads, fixedShapes: false);
         options.EnableCpuMemArena = true;
         options.GraphOptimizationLevel = optimizationLevel;
         if (useEnvAllocator) options.AddSessionConfigEntry("session.use_env_allocators", "1");
         if (optimizedPath is not null) {
-            // Suppress ORT's expected warning about NchwcTransformer hardware-specific serialization;
-            // the cache filename already keys on schema, ORT version, architecture, hardware ISA and model digest.
+
             options.LogSeverityLevel = OrtLoggingLevel.ORT_LOGGING_LEVEL_ERROR;
             options.OptimizedModelFilePath = optimizedPath;
         }
         return options;
     }
 
-    private static string? BuildOptimizedCachePath(string cacheFolder, string sourcePath, string stem) {
+    static string? BuildOptimizedCachePath(string cacheFolder, string sourcePath, string stem) {
         try {
             if (!File.Exists(sourcePath)) return null;
             var digest = ModelDigest(sourcePath);
@@ -335,7 +324,7 @@ public sealed class PageTextReader : IPageTextReader, IDisposable {
         } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
     }
 
-    private static string ModelDigest(string sourcePath) {
+    static string ModelDigest(string sourcePath) {
         var info = new FileInfo(sourcePath);
         var (length, writeUtc) = (info.Length, info.LastWriteTimeUtc);
         if (ModelDigests.TryGetValue(sourcePath, out var known) && known.Length == length && known.WriteUtc == writeUtc)
@@ -347,7 +336,7 @@ public sealed class PageTextReader : IPageTextReader, IDisposable {
         return digest;
     }
 
-    private static uint ComputeHardwareIsaMask() {
+    static uint ComputeHardwareIsaMask() {
         var mask = IsaMask.None;
         if (X86Base.IsSupported) {
             var maxLeaf = X86Base.CpuId(0, 0).Eax;
@@ -376,7 +365,7 @@ public sealed class PageTextReader : IPageTextReader, IDisposable {
         static IsaMask Flag(uint register, int bit, IsaMask flag) => (register & (1u << bit)) != 0 ? flag : IsaMask.None;
     }
 
-    private static class CpuIdBit {
+    static class CpuIdBit {
         public const int Leaf1EcxFma = 12;
         public const int Leaf1EcxOsxsave = 27;
         public const int Leaf1EcxAvx = 28;
@@ -392,43 +381,43 @@ public sealed class PageTextReader : IPageTextReader, IDisposable {
 private enum IsaMask : uint {
         None = 0, Avx = 1u << 0, Fma = 1u << 1, Osxsave = 1u << 2, Avx2 = 1u << 3, Avx512F = 1u << 4, Avx512Bw = 1u << 5,
         Avx512Vbmi = 1u << 6, Avx512Vnni = 1u << 7, AvxVnni = 1u << 8, AdvSimd = 1u << 16, Dp = 1u << 17}
-    private static string SanitizeCacheToken(string value) {
+    static string SanitizeCacheToken(string value) {
         var sb = new StringBuilder(value.Length);
         foreach (var c in value)
             if (char.IsAsciiLetterOrDigit(c) || c is '.' or '_') sb.Append(c);
         return sb.Length == 0 ? "unknown" : sb.ToString();
     }
 
-    private static void SweepStaleTempFiles(string cacheFolder, string stem) {
+    static void SweepStaleTempFiles(string cacheFolder, string stem) {
         try {
             if (!Directory.Exists(cacheFolder)) return;
-            var staleCutoff = DateTime.UtcNow - StaleCacheFileAge;
+            var staleCutoff = UtcNow - StaleCacheFileAge;
             foreach (var file in Directory.EnumerateFiles(cacheFolder, stem + "-*.tmp"))
                 if (File.GetLastWriteTimeUtc(file) < staleCutoff) TryDeleteFile(file);
         } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
-    private static void PruneStaleCacheFiles(string cacheFolder, string stem, string keepFileName) {
+    static void PruneStaleCacheFiles(string cacheFolder, string stem, string keepFileName) {
         try {
-            var staleCutoff = DateTime.UtcNow - StaleCacheFileAge;
+            var staleCutoff = UtcNow - StaleCacheFileAge;
             foreach (var file in Directory.EnumerateFiles(cacheFolder, stem + "-*.onnx"))
-                if (!string.Equals(Path.GetFileName(file), keepFileName, StringComparison.OrdinalIgnoreCase) &&
+                if (!string.Equals(Path.GetFileName(file), keepFileName, OrdinalIgnoreCase) &&
                     File.GetLastWriteTimeUtc(file) < staleCutoff)
                     TryDeleteFile(file);
         } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
-    private static DateTime? TryGetLastWriteTimeUtc(string path) {
+    static DateTime? TryGetLastWriteTimeUtc(string path) {
         try { return File.Exists(path) ? File.GetLastWriteTimeUtc(path) : null; } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
     }
 
-    private static void TryDeleteIfUnchanged(string path, DateTime? expectedWriteUtc) {
+    static void TryDeleteIfUnchanged(string path, DateTime? expectedWriteUtc) {
         if (expectedWriteUtc is null) return;
         var current = TryGetLastWriteTimeUtc(path);
         if (current == expectedWriteUtc) TryDeleteFile(path);
     }
 
-    private static void TryDeleteFile(string path) {
+    static void TryDeleteFile(string path) {
         try { if (File.Exists(path)) File.Delete(path); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
@@ -437,15 +426,15 @@ private enum IsaMask : uint {
         return NativeRaster.FromVips(rgb);
     }
 
-    private static (int RegionTop, int RegionHeight) ComputeRegion(int sourceHeight, double share, bool bottom) {
-        // The bottom rounds its top edge down, as the research read it, so it never starts inside the region.
-        var rows = bottom ? sourceHeight - (int)Math.Floor(sourceHeight * (1 - share)) : (int)(sourceHeight * share);
-        var height = share >= 1 ? sourceHeight : Math.Clamp(rows, Math.Min(8, sourceHeight), sourceHeight);
+    static (int RegionTop, int RegionHeight) ComputeRegion(int sourceHeight, double share, bool bottom) {
+
+        var rows = bottom ? sourceHeight - (int)Floor(sourceHeight * (1 - share)) : (int)(sourceHeight * share);
+        var height = share >= 1 ? sourceHeight : Clamp(rows, Min(8, sourceHeight), sourceHeight);
         var top = bottom ? sourceHeight - height : 0;
         return (top, height);
     }
 
-    private static VipsImage OpenRgb(byte[] image) {
+    static VipsImage OpenRgb(byte[] image) {
         var source = ImageCodec.Load(image, access: Enums.Access.Sequential);
         if (source.Interpretation == Enums.Interpretation.Srgb && !source.HasAlpha() &&
             source.Format == Enums.BandFormat.Uchar &&
@@ -454,7 +443,7 @@ private enum IsaMask : uint {
         using (source) return NormalizeToRgb(source);
     }
 
-    private static VipsImage OpenRgbRegion(byte[] image, double share, bool bottom) {
+    static VipsImage OpenRgbRegion(byte[] image, double share, bool bottom) {
         using var source = ImageCodec.Load(image, access: Enums.Access.Sequential);
         var (regionTop, regionHeight) = ComputeRegion(source.Height, share, bottom);
         var cut = regionHeight == source.Height ? source.Copy() : source.Crop(0, regionTop, source.Width, regionHeight);
@@ -465,7 +454,7 @@ private enum IsaMask : uint {
         using (cut) return NormalizeToRgb(cut);
     }
 
-    private static VipsImage NormalizeToRgb(VipsImage input) {
+    static VipsImage NormalizeToRgb(VipsImage input) {
         using var srgb = input.Interpretation == Enums.Interpretation.Srgb
             ? input.Copy()
             : input.Colourspace(Enums.Interpretation.Srgb);
@@ -478,7 +467,7 @@ private enum IsaMask : uint {
         };
     }
 
-    private async Task<(string? Text, bool StoppedOfficial, int BatchesRun)> ReadStreamedAsync(
+    async Task<(string? Text, bool StoppedOfficial, int BatchesRun)> ReadStreamedAsync(
         Models models, Scratch scratch, byte[] image, double share, bool bottom,
         int minRecWidth, bool stopOnOfficial, CancellationToken ct) {
         var tiles = scratch.Tiles;
@@ -491,13 +480,13 @@ private enum IsaMask : uint {
         return await ReadTilesAsync(models, scratch, new StreamedTiles(this, stream), tiles, minRecWidth, stopOnOfficial, ct);
     }
 
-    private ValueTask<(string? Text, bool StoppedOfficial, int BatchesRun)> ReadPageAsync(Models models, Scratch scratch, NativeRaster page, int minRecWidth, bool stopOnOfficial, CancellationToken ct) {
+    ValueTask<(string? Text, bool StoppedOfficial, int BatchesRun)> ReadPageAsync(Models models, Scratch scratch, NativeRaster page, int minRecWidth, bool stopOnOfficial, CancellationToken ct) {
         var tiles = scratch.Tiles;
         ComputeTiles(page.Width, page.Height, tiles);
         return ReadTilesAsync(models, scratch, new PageTiles(page), tiles, minRecWidth, stopOnOfficial, ct);
     }
 
-    private async ValueTask<(string? Text, bool StoppedOfficial, int BatchesRun)> ReadTilesAsync<TSource>(
+    async ValueTask<(string? Text, bool StoppedOfficial, int BatchesRun)> ReadTilesAsync<TSource>(
         Models models, Scratch scratch, TSource source, List<(int Top, int Bottom)> tiles,
         int minRecWidth, bool stopOnOfficial, CancellationToken ct)
         where TSource : struct, ITileSource {
@@ -519,7 +508,7 @@ private enum IsaMask : uint {
             totalBatches += batchesRun;
             if (stoppedOfficial) {
                 lines.Clear();
-                return (string.Empty, true, totalBatches);
+                return ("", true, totalBatches);
             }
             if (!isLastTile) source.Finish(t, tiles[t + 1].Top);
         }
@@ -528,23 +517,23 @@ private enum IsaMask : uint {
         return (joined, false, totalBatches);
     }
 
-    private interface ITileSource {
+    interface ITileSource {
         int Width { get; }
         ValueTask<bool> LoadAsync(int index, int top, int bottom, bool isLast, CancellationToken ct);
         ReadOnlySpan<byte> Tile(int top, int height);
         void Finish(int index, int nextTop);
     }
 
-    private readonly struct PageTiles(NativeRaster page) : ITileSource {
+    readonly struct PageTiles(NativeRaster page) : ITileSource {
         public int Width => page.Width;
         public ValueTask<bool> LoadAsync(int index, int top, int bottom, bool isLast, CancellationToken ct) => new(true);
         public ReadOnlySpan<byte> Tile(int top, int height) => page.Rows(top, height);
         public void Finish(int index, int nextTop) { }
     }
 
-    private readonly struct StreamedTiles : ITileSource {
-        private readonly PageTextReader _owner;
-        private readonly TileBandStream _stream;
+    readonly struct StreamedTiles : ITileSource {
+        readonly PageTextReader _owner;
+        readonly TileBandStream _stream;
         public StreamedTiles(PageTextReader owner, TileBandStream stream) {
             _owner = owner;
             _stream = stream;
@@ -563,7 +552,7 @@ private enum IsaMask : uint {
         public void Finish(int index, int nextTop) => _stream.FinishTile(index, nextTop);
     }
 
-    private (bool StoppedOfficial, int BatchesRun) ReadTile(
+    (bool StoppedOfficial, int BatchesRun) ReadTile(
         Models models, Scratch scratch, ReadOnlySpan<byte> tile, int tileWidth, int tileHeight,
         List<string> lines, bool multiTile, bool isLastTile, int minRecWidth, bool stopOnOfficial) {
         var detShape = DetectionShape(tileWidth, tileHeight);
@@ -572,9 +561,7 @@ private enum IsaMask : uint {
             FlushArena(models);
         Boxes(models, scratch, tile, tileWidth, tileHeight, detShape.Width, detShape.Height);
         if (scratch.Boxes.Count > 0 || isLastTile) {
-            // Release the native detection input buffer before recognition so it never stacks on
-            // recognition activations. It is reused only across consecutive empty tiles of one page:
-            // Scratch.TrimOversized frees it after every page.
+
             scratch.ReleaseDetInput();
         }
         if (models.UsesEnvArena) {
@@ -592,14 +579,14 @@ private enum IsaMask : uint {
         return (stoppedOfficial, batchesRun);
     }
 
-    private static (int Height, int Width) DetectionShape(int w, int h) {
-        var s = Math.Min(Math.Min((double)ShortSide / Math.Min(h, w), (double)LongSide / Math.Max(h, w)), MaxUpscale);
-        var dw = Math.Max(32, (int)Math.Round(w * s / 32) * 32);
-        var dh = Math.Max(32, (int)Math.Round(h * s / 32) * 32);
+    static (int Height, int Width) DetectionShape(int w, int h) {
+        var s = Min(Min((double)ShortSide / Min(h, w), (double)LongSide / Max(h, w)), MaxUpscale);
+        var dw = Max(32, (int)Round(w * s / 32) * 32);
+        var dh = Max(32, (int)Round(h * s / 32) * 32);
         return (dh, dw);
     }
 
-    private unsafe void FlushArena(Models models) {
+    unsafe void FlushArena(Models models) {
         const int flushFloats = 3 * LineHeight * ArenaFlushWidth;
         var ptr = NativeMemory.AllocZeroed((nuint)flushFloats, sizeof(float));
         try {
@@ -614,7 +601,7 @@ private enum IsaMask : uint {
         models.ArenaMaxWidth = 0;
     }
 
-    private static void ComputeTiles(int width, int height, List<(int Top, int Bottom)> tiles) {
+    static void ComputeTiles(int width, int height, List<(int Top, int Bottom)> tiles) {
         tiles.Clear();
         if (height <= TileAbove * width) {
             tiles.Add((0, height));
@@ -622,11 +609,11 @@ private enum IsaMask : uint {
         }
         var step = (int)(TileStep * width);
         var tall = (int)(TileWidths * width);
-        var end = Math.Max(1, height - (int)((TileWidths - TileStep) * width));
-        for (var y = 0; y < end; y += step) tiles.Add((y, Math.Min(height, y + tall)));
+        var end = Max(1, height - (int)((TileWidths - TileStep) * width));
+        for (var y = 0; y < end; y += step) tiles.Add((y, Min(height, y + tall)));
     }
 
-    private static IDisposableReadOnlyCollection<OrtValue> RunDetection(Models models, Scratch scratch, ReadOnlySpan<byte> tile, int w, int h, int dw, int dh) {
+    static IDisposableReadOnlyCollection<OrtValue> RunDetection(Models models, Scratch scratch, ReadOnlySpan<byte> tile, int w, int h, int dw, int dh) {
         var detFloats = checked(3 * dw * dh);
         var detSpan = scratch.RentDetInput(detFloats, out var detPtr);
         Resample.ResizeToDetectionTensor(tile, w, h, dw, dh, detSpan, DetectionMean, DetectionStd, scratch.Resample);
@@ -641,7 +628,7 @@ private enum IsaMask : uint {
         } finally { inputs[0] = null!; }
     }
 
-    private static void Boxes(Models models, Scratch scratch, ReadOnlySpan<byte> tile, int w, int h, int dw, int dh) {
+    static void Boxes(Models models, Scratch scratch, ReadOnlySpan<byte> tile, int w, int h, int dw, int dh) {
         using var results = RunDetection(models, scratch, tile, w, h, dw, dh);
         var output = results[0];
         var dims = output.GetTensorTypeAndShape().Shape;
@@ -684,7 +671,7 @@ private enum IsaMask : uint {
                 var bit = BitOperations.TrailingZeroCount(word);
                 var start = (wordIndex << 6) + bit;
                 maskBits[wordIndex] = word & (word - 1);
-                var seedY = Math.DivRem(start, mapW, out var seedX);
+                var seedY = DivRem(start, mapW, out var seedX);
                 int x0 = seedX, x1 = seedX, y0 = seedY, y1 = seedY;
                 double score = 0;
                 long sumDx = 0, sumDy = 0, sumDx2 = 0, sumDy2 = 0, sumDxDy = 0;
@@ -731,14 +718,14 @@ private enum IsaMask : uint {
         boxes.Sort(BoxTopToBottomComparer);
     }
 
-    private static int CompareBoxTopToBottom(Box a, Box b) {
+    static int CompareBoxTopToBottom(Box a, Box b) {
         var cmp = (a.Cy - a.Thickness / 2).CompareTo(b.Cy - b.Thickness / 2);
         if (cmp != 0) return cmp;
         cmp = a.Cx.CompareTo(b.Cx);
         return cmp != 0 ? cmp : a.Order.CompareTo(b.Order);
     }
 
-    private static void MarkDilated2x2(Span<ulong> maskBits, int idx, int x, int mapW, bool hasBelow) {
+    static void MarkDilated2x2(Span<ulong> maskBits, int idx, int x, int mapW, bool hasBelow) {
         maskBits[idx >> 6] |= 1UL << (idx & 63);
         var hasRight = x + 1 < mapW;
         if (hasRight) {
@@ -755,11 +742,11 @@ private enum IsaMask : uint {
         }
     }
 
-    private static Box? Component(
+    static Box? Component(
         List<int> pixels, int seedX, int seedY, int x0, int x1, int y0, int y1, double score, long sumDx, long sumDy, long sumDx2,
         long sumDy2, long sumDxDy, double fx, double fy, int order) {
         var count = pixels.Count;
-        if (Math.Min(x1 - x0 + 1, y1 - y0 + 1) < MinComponentSide || score / count < BoxThreshold) return null;
+        if (Min(x1 - x0 + 1, y1 - y0 + 1) < MinComponentSide || score / count < BoxThreshold) return null;
         var meanDx = (double)sumDx / count;
         var meanDy = (double)sumDy / count;
         var mx = (seedX + meanDx + 0.5) * fx;
@@ -767,12 +754,12 @@ private enum IsaMask : uint {
         var sxx = (sumDx2 - sumDx * meanDx) * fx * fx;
         var syy = (sumDy2 - sumDy * meanDy) * fy * fy;
         var sxy = (sumDxDy - sumDx * meanDy) * fx * fy;
-        var theta = 0.5 * Math.Atan2(2 * sxy / count, (sxx - syy) / count);
-        var (ux, uy) = (Math.Cos(theta), Math.Sin(theta));
+        var theta = 0.5 * Atan2(2 * sxy / count, (sxx - syy) / count);
+        var (ux, uy) = (Cos(theta), Sin(theta));
         var (minU, maxU, minV, maxV) = Spans(CollectionsMarshal.AsSpan(pixels), fx, fy, mx, my, ux, uy);
         double length = maxU - minU + fx, thickness = maxV - minV + fy;
         if (length < AspectForAngle * thickness) {
-            // Too square for its direction to mean anything: keep it upright.
+
             (ux, uy) = (1, 0);
             minU = (x0 + 0.5) * fx - mx;
             maxU = (x1 + 0.5) * fx - mx;
@@ -786,15 +773,15 @@ private enum IsaMask : uint {
         var grow = length * thickness * Unclip / (2 * (length + thickness));
         length += 2 * grow;
         thickness += 2 * grow;
-        if (Math.Min(length, thickness) < MinSide * fx) return null;
+        if (Min(length, thickness) < MinSide * fx) return null;
         if (thickness > length) {
-            // A tall upright box is vertical text: read it top to bottom.
+
             (ux, uy, length, thickness) = (0, 1, thickness, length);
         }
         return new Box(cx, cy, ux, uy, length, thickness, order);
     }
 
-    private static (double MinU, double MaxU, double MinV, double MaxV) Spans(ReadOnlySpan<int> pixels, double fx, double fy, double mx, double my, double ux, double uy) {
+    static (double MinU, double MaxU, double MinV, double MaxV) Spans(ReadOnlySpan<int> pixels, double fx, double fy, double mx, double my, double ux, double uy) {
         double minU = double.MaxValue, maxU = double.MinValue, minV = double.MaxValue, maxV = double.MinValue;
         var uxFx = fx * ux;
         var uyFy = fy * uy;
@@ -817,9 +804,9 @@ private enum IsaMask : uint {
         return (minU, maxU, minV, maxV);
     }
 
-    private static (int Width, int Height) CropSize(Box box) =>
-        (Math.Max(1, (int)Math.Round(box.Length)), Math.Max(1, (int)Math.Round(box.Thickness)));
-    private static (int Width, int Height) CropInto(ReadOnlySpan<byte> source, int w, int h, Box box, Scratch scratch) {
+    static (int Width, int Height) CropSize(Box box) =>
+        (Max(1, (int)Round(box.Length)), Max(1, (int)Round(box.Thickness)));
+    static (int Width, int Height) CropInto(ReadOnlySpan<byte> source, int w, int h, Box box, Scratch scratch) {
         if (w <= 0 || h <= 0) throw new ArgumentOutOfRangeException(nameof(w));
         var srcBytes = checked(w * h * 3);
         if (source.Length < srcBytes) throw new ArgumentException("Source buffer is smaller than w * h * 3.", nameof(source));
@@ -844,11 +831,11 @@ private enum IsaMask : uint {
             var vxY = vx * y;
             var vyY = vy * y;
             for (var x = 0; x < wd; x++) {
-                // Keep (Ux * x + vx * y) + ox association identical to the reference crop.
+
                 var sx = box.Ux * x + vxY + ox;
                 var sy = box.Uy * x + vyY + oy;
-                var ix = (int)Math.Floor(sx);
-                var iy = (int)Math.Floor(sy);
+                var ix = (int)Floor(sx);
+                var iy = (int)Floor(sy);
                 var ax = sx - ix;
                 var ay = sy - iy;
                 var oneMinusAx = 1 - ax;
@@ -860,10 +847,10 @@ private enum IsaMask : uint {
                     o10 = o00 + rowStrideBytes;
                     o11 = o10 + 3;
                 } else {
-                    var xa = Math.Clamp(ix, 0, maxX) * 3;
-                    var xb = Math.Clamp(ix + 1, 0, maxX) * 3;
-                    var yaOff = Math.Clamp(iy, 0, maxY) * rowStrideBytes;
-                    var ybOff = Math.Clamp(iy + 1, 0, maxY) * rowStrideBytes;
+                    var xa = Clamp(ix, 0, maxX) * 3;
+                    var xb = Clamp(ix + 1, 0, maxX) * 3;
+                    var yaOff = Clamp(iy, 0, maxY) * rowStrideBytes;
+                    var ybOff = Clamp(iy + 1, 0, maxY) * rowStrideBytes;
                     o00 = yaOff + xa;
                     o01 = yaOff + xb;
                     o10 = ybOff + xa;
@@ -872,27 +859,27 @@ private enum IsaMask : uint {
                 var dst = dstRowBase + x * 3;
                 var top0 = Unsafe.Add(ref srcRef, o00) * oneMinusAx + Unsafe.Add(ref srcRef, o01) * ax;
                 var bot0 = Unsafe.Add(ref srcRef, o10) * oneMinusAx + Unsafe.Add(ref srcRef, o11) * ax;
-                Unsafe.Add(ref dstBaseRef, dst) = (byte)Math.Clamp(Math.Round(top0 * oneMinusAy + bot0 * ay), 0, 255);
+                Unsafe.Add(ref dstBaseRef, dst) = (byte)Clamp(Round(top0 * oneMinusAy + bot0 * ay), 0, 255);
                 var top1 = Unsafe.Add(ref srcRef, o00 + 1) * oneMinusAx + Unsafe.Add(ref srcRef, o01 + 1) * ax;
                 var bot1 = Unsafe.Add(ref srcRef, o10 + 1) * oneMinusAx + Unsafe.Add(ref srcRef, o11 + 1) * ax;
-                Unsafe.Add(ref dstBaseRef, dst + 1) = (byte)Math.Clamp(Math.Round(top1 * oneMinusAy + bot1 * ay), 0, 255);
+                Unsafe.Add(ref dstBaseRef, dst + 1) = (byte)Clamp(Round(top1 * oneMinusAy + bot1 * ay), 0, 255);
                 var top2 = Unsafe.Add(ref srcRef, o00 + 2) * oneMinusAx + Unsafe.Add(ref srcRef, o01 + 2) * ax;
                 var bot2 = Unsafe.Add(ref srcRef, o10 + 2) * oneMinusAx + Unsafe.Add(ref srcRef, o11 + 2) * ax;
-                Unsafe.Add(ref dstBaseRef, dst + 2) = (byte)Math.Clamp(Math.Round(top2 * oneMinusAy + bot2 * ay), 0, 255);
+                Unsafe.Add(ref dstBaseRef, dst + 2) = (byte)Clamp(Round(top2 * oneMinusAy + bot2 * ay), 0, 255);
             }
         }
         return (wd, ht);
     }
 
-    private static void CropUprightHorizontal(
+    static void CropUprightHorizontal(
         ref byte srcRef, int w, int maxX, int maxY, int rowStrideBytes, ref byte dstBaseRef, int wd, int ht, double ox, double oy) {
-        var ix0 = (int)Math.Floor(ox);
-        var iy0 = (int)Math.Floor(oy);
+        var ix0 = (int)Floor(ox);
+        var iy0 = (int)Floor(oy);
         if (ox == ix0 && oy == iy0 && ix0 >= 0 && ix0 + wd <= w) {
             var copyBytes = wd * 3;
             var srcXOff = ix0 * 3;
             for (var y = 0; y < ht; y++) {
-                var ya = Math.Clamp(iy0 + y, 0, maxY);
+                var ya = Clamp(iy0 + y, 0, maxY);
                 Unsafe.CopyBlockUnaligned(
                     ref Unsafe.Add(ref dstBaseRef, y * copyBytes), ref Unsafe.Add(ref srcRef, ya * rowStrideBytes + srcXOff),
                     (uint)copyBytes);
@@ -900,19 +887,19 @@ private enum IsaMask : uint {
             return;
         }
         for (var y = 0; y < ht; y++) {
-            // Keep per-coordinate addition (y + oy, x + ox) identical to ReferenceCrop to preserve exact rounding.
+
             var sy = y + oy;
-            var iy = (int)Math.Floor(sy);
+            var iy = (int)Floor(sy);
             var ay = sy - iy;
             var oneMinusAy = 1.0 - ay;
-            var yaOff = Math.Clamp(iy, 0, maxY) * rowStrideBytes;
-            var ybOff = Math.Clamp(iy + 1, 0, maxY) * rowStrideBytes;
+            var yaOff = Clamp(iy, 0, maxY) * rowStrideBytes;
+            var ybOff = Clamp(iy + 1, 0, maxY) * rowStrideBytes;
             ref var rowA = ref Unsafe.Add(ref srcRef, yaOff);
             ref var rowB = ref Unsafe.Add(ref srcRef, ybOff);
             ref var dstRow = ref Unsafe.Add(ref dstBaseRef, y * wd * 3);
             for (var x = 0; x < wd; x++) {
                 var sx = x + ox;
-                var ix = (int)Math.Floor(sx);
+                var ix = (int)Floor(sx);
                 var ax = sx - ix;
                 var oneMinusAx = 1.0 - ax;
                 int xa, xb;
@@ -920,8 +907,8 @@ private enum IsaMask : uint {
                     xa = ix * 3;
                     xb = xa + 3;
                 } else {
-                    xa = Math.Clamp(ix, 0, maxX) * 3;
-                    xb = Math.Clamp(ix + 1, 0, maxX) * 3;
+                    xa = Clamp(ix, 0, maxX) * 3;
+                    xb = Clamp(ix + 1, 0, maxX) * 3;
                 }
                 SampleBilinearPixel(ref rowA, ref rowB, xa, xb, ref dstRow, x * 3, oneMinusAx, ax, oneMinusAy, ay);
             }
@@ -929,18 +916,18 @@ private enum IsaMask : uint {
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static void SampleBilinearPixel(
+    static void SampleBilinearPixel(
         ref byte rowA, ref byte rowB, int xa, int xb, ref byte dstRow, int dst,
         double oneMinusAx, double ax, double oneMinusAy, double ay) {
         var top0 = Unsafe.Add(ref rowA, xa) * oneMinusAx + Unsafe.Add(ref rowA, xb) * ax;
         var bot0 = Unsafe.Add(ref rowB, xa) * oneMinusAx + Unsafe.Add(ref rowB, xb) * ax;
-        Unsafe.Add(ref dstRow, dst) = (byte)Math.Clamp(Math.Round(top0 * oneMinusAy + bot0 * ay), 0, 255);
+        Unsafe.Add(ref dstRow, dst) = (byte)Clamp(Round(top0 * oneMinusAy + bot0 * ay), 0, 255);
         var top1 = Unsafe.Add(ref rowA, xa + 1) * oneMinusAx + Unsafe.Add(ref rowA, xb + 1) * ax;
         var bot1 = Unsafe.Add(ref rowB, xa + 1) * oneMinusAx + Unsafe.Add(ref rowB, xb + 1) * ax;
-        Unsafe.Add(ref dstRow, dst + 1) = (byte)Math.Clamp(Math.Round(top1 * oneMinusAy + bot1 * ay), 0, 255);
+        Unsafe.Add(ref dstRow, dst + 1) = (byte)Clamp(Round(top1 * oneMinusAy + bot1 * ay), 0, 255);
         var top2 = Unsafe.Add(ref rowA, xa + 2) * oneMinusAx + Unsafe.Add(ref rowA, xb + 2) * ax;
         var bot2 = Unsafe.Add(ref rowB, xa + 2) * oneMinusAx + Unsafe.Add(ref rowB, xb + 2) * ax;
-        Unsafe.Add(ref dstRow, dst + 2) = (byte)Math.Clamp(Math.Round(top2 * oneMinusAy + bot2 * ay), 0, 255);
+        Unsafe.Add(ref dstRow, dst + 2) = (byte)Clamp(Round(top2 * oneMinusAy + bot2 * ay), 0, 255);
     }
 
     internal static void PlanRecognitionBatches(
@@ -965,7 +952,7 @@ private enum IsaMask : uint {
         }
     }
 
-    private (bool Shrunk, bool StoppedOfficial, int BatchesRun) Recognise(
+    (bool Shrunk, bool StoppedOfficial, int BatchesRun) Recognise(
         Models models, Scratch scratch, ReadOnlySpan<byte> tile, int tileWidth, int tileHeight,
         List<string> lines, bool isLastTile, int minRecWidth, bool stopOnOfficial) {
         var boxes = scratch.Boxes;
@@ -978,9 +965,9 @@ private enum IsaMask : uint {
             order[i] = i;
             var (wd, ht) = CropSize(boxes[i]);
             aspects[i] = (double)wd / ht;
-            recWidths[i] = Math.Max(1, (int)Math.Ceiling((double)LineHeight * wd / ht));
+            recWidths[i] = Max(1, (int)Ceiling((double)LineHeight * wd / ht));
         }
-        // Stable O(n log n) sort matching Enumerable.Range(0, count).OrderBy(aspect).
+
         scratch.SortOrderByAspect(count);
         var results = scratch.RentResults(count);
         bool[]? recognized = stopOnOfficial ? scratch.RentRecognized(count) : null;
@@ -989,8 +976,7 @@ private enum IsaMask : uint {
         var batchesRun = 0;
         var planned = scratch.PlannedBatches;
         PlanRecognitionBatches(order, recWidths, count, minRecWidth, planned);
-        // If the very first batch is ultra-wide while a detection arena is cached, flush before running it
-        // so its recognition buffers do not stack on top of the detection chunks.
+
         if (models.UsesEnvArena && models.ArenaMaxHeight * models.ArenaMaxWidth > 0 && planned[0].Width > LineWidth * 2)
             FlushArena(models);
         for (var p = 0; p < planned.Count; p++) {
@@ -1005,7 +991,7 @@ private enum IsaMask : uint {
                 var idx = order[b + j];
                 var box = boxes[idx];
                 var (wd, ht) = CropInto(tile, tileWidth, tileHeight, box, scratch);
-                var rw = Math.Min(width, recWidths[idx]);
+                var rw = Min(width, recWidths[idx]);
                 Resample.ResizeToRecognitionTensor(
                     scratch.CropSpan(wd * ht * 3), wd, ht, rw, LineHeight, width,
                     recSpan.Slice(j * 3 * plane, 3 * plane), scratch.Resample);
@@ -1027,8 +1013,7 @@ private enum IsaMask : uint {
                     batchesRun++;
                     if (shrinkNow) {
                         Interlocked.Increment(ref _arenaShrinkCount);
-                        // An ultra-wide batch's output tensor is still live during ORT's end-of-Run shrink;
-                        // keep NeedsShrink set so ReadTile flushes that output region after disposal.
+
                         if (isUltraWide) {
                             shrunk = false;
                             models.NeedsShrink = true;
@@ -1061,14 +1046,14 @@ private enum IsaMask : uint {
         }
         for (var i = 0; i < count; i++) {
             var (text, score) = results[i];
-            if (score >= TextScore && !string.IsNullOrWhiteSpace(text)) lines.Add(text);
+            if (score >= TextScore && !Blank(text)) lines.Add(text);
         }
         results.AsSpan(0, count).Clear();
         return (shrunk, false, batchesRun);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static int AlignBatchWidth(int rw, int minWidth) {
+    static int AlignBatchWidth(int rw, int minWidth) {
         if (rw <= minWidth) return minWidth;
         if (rw <= LineWidth) {
             if (rw <= 96) return 96;
@@ -1079,7 +1064,7 @@ private enum IsaMask : uint {
         return checked(((rw + 63) / 64) * 64);
     }
 
-    private static bool HasGuaranteedOfficialVerdict(List<string> priorLines, (string Text, double Score)[] results, bool[] recognized, int count, StringBuilder sb) {
+    static bool HasGuaranteedOfficialVerdict(List<string> priorLines, (string Text, double Score)[] results, bool[] recognized, int count, StringBuilder sb) {
         sb.Clear();
         for (var i = 0; i < priorLines.Count; i++) {
             if (sb.Length > 0) sb.Append(" | ");
@@ -1092,7 +1077,7 @@ private enum IsaMask : uint {
                 continue;
             }
             var (text, score) = results[i];
-            if (score < TextScore || string.IsNullOrWhiteSpace(text)) continue;
+            if (score < TextScore || Blank(text)) continue;
             if (gapPending) {
                 if (sb.Length > 0) sb.Append(" | ");
                 sb.Append('\x01');
@@ -1102,14 +1087,13 @@ private enum IsaMask : uint {
             sb.Append(text);
         }
         if (sb.Length == 0) return false;
-        // Appending a guaranteed strong sign isolated by \x01 returns false if and only if official >= 2.
+
         sb.Append(" | \x01 | discord");
         return !CreditText.IsScanlator(sb.ToString(), colour: false);
     }
 
-    private static (string Text, double Score) DecodeCtc(ReadOnlySpan<float> probs, int steps, int classes, string[] characters, StringBuilder text) {
-        // The bundled PP-OCRv3 recognition model ends in Softmax (non-negative probabilities summing to 1),
-        // so any class above 0.5001 is necessarily the unique argmax for that timestep.
+    static (string Text, double Score) DecodeCtc(ReadOnlySpan<float> probs, int steps, int classes, string[] characters, StringBuilder text) {
+
         const float DominantProbability = 0.5001f;
         text.Clear();
         double total = 0;
@@ -1241,26 +1225,26 @@ private enum IsaMask : uint {
         return output;
     }
 
-    private readonly record struct Box(double Cx, double Cy, double Ux, double Uy, double Length, double Thickness, int Order);
-    private readonly record struct TilePlan(
+    readonly record struct Box(double Cx, double Cy, double Ux, double Uy, double Length, double Thickness, int Order);
+    readonly record struct TilePlan(
         int Index, int Top, int Bottom, bool IsLast,
         int FetchStart, int FetchRows, int NeedSrcStart, int NeedSrcEnd, int DstRowOffset);
-    private sealed unsafe class TileBandStream : IDisposable {
-        private const int StripAlign = 16;
-        private VipsImage? _rgb;
-        private NativeRaster? _firstTile;
-        private IntPtr _tileBuf;
-        private IntPtr _tailBuf;
-        private readonly long _stride;
-        private readonly long _tileBufBytes;
-        private readonly long _tailBufBytes;
-        private readonly int _sourceHeight;
-        private readonly int _regionTop;
-        private int _prevTop;
-        private int _prevBottom;
-        private int _srcDecodedTo;
-        private int _tailSrcTop;
-        private int _tailRows;
+    sealed unsafe class TileBandStream : IDisposable {
+        const int StripAlign = 16;
+        VipsImage? _rgb;
+        NativeRaster? _firstTile;
+        IntPtr _tileBuf;
+        IntPtr _tailBuf;
+        readonly long _stride;
+        readonly long _tileBufBytes;
+        readonly long _tailBufBytes;
+        readonly int _sourceHeight;
+        readonly int _regionTop;
+        int _prevTop;
+        int _prevBottom;
+        int _srcDecodedTo;
+        int _tailSrcTop;
+        int _tailRows;
         public TileBandStream(VipsImage rgb, double share, bool bottom, List<(int Top, int Bottom)> tiles) {
             _rgb = rgb;
             try {
@@ -1302,7 +1286,7 @@ private enum IsaMask : uint {
                 var alignedEnd = AlignUp(needSrcEnd, _sourceHeight);
                 return new TilePlan(tileIndex, top, bottom, isLastTile, alignedStart, alignedEnd - alignedStart, wantSrcStart, needSrcEnd, 0);
             }
-            var keepRows = Math.Max(0, _prevBottom - top);
+            var keepRows = Max(0, _prevBottom - top);
             if (keepRows > 0 && _tileBuf != IntPtr.Zero) {
                 var srcRowOffset = top - _prevTop;
                 if (srcRowOffset > 0) {
@@ -1318,9 +1302,9 @@ private enum IsaMask : uint {
                 _prevTop = top;
                 _prevBottom = bottom;
                 fetchRows = 0;
-            } else fetchRows = Math.Max(0, AlignUp(needSrcEnd, _sourceHeight) - _srcDecodedTo);
+            } else fetchRows = Max(0, AlignUp(needSrcEnd, _sourceHeight) - _srcDecodedTo);
             if (fetchRows == 0 && isLastTile) ReleaseSource();
-            var alreadyCopied = Math.Max(0, Math.Min(needSrcEnd, _srcDecodedTo) - needSrcStart);
+            var alreadyCopied = Max(0, Min(needSrcEnd, _srcDecodedTo) - needSrcStart);
             return new TilePlan(tileIndex, top, bottom, isLastTile, _srcDecodedTo, fetchRows, needSrcStart, needSrcEnd, keepRows + alreadyCopied);
         }
         public void FetchNewRows(in TilePlan plan) {
@@ -1370,7 +1354,7 @@ private enum IsaMask : uint {
                     var expectedBytes = checked((ulong)fetchRows * (ulong)_stride);
                     if (ptr == IntPtr.Zero || size != expectedBytes)
                         throw new InvalidOperationException("Decoded tile strip size mismatch.");
-                    var neededNow = Math.Max(0, needSrcEnd - fetchStart);
+                    var neededNow = Max(0, needSrcEnd - fetchStart);
                     if (neededNow > 0) {
                         var dstOffset = checked(dstRowOffset * _stride);
                         var copyBytes = checked(neededNow * _stride);
@@ -1386,14 +1370,14 @@ private enum IsaMask : uint {
             _prevBottom = bottom;
             if (isLastTile) ReleaseSource();
         }
-        private int ConsumeTail(int needSrcStart, int needSrcEnd, int dstRowOffset) {
+        int ConsumeTail(int needSrcStart, int needSrcEnd, int dstRowOffset) {
             if (_tailRows <= 0 || needSrcStart >= needSrcEnd) return 0;
             var tailEnd = _tailSrcTop + _tailRows;
             if (needSrcStart < _tailSrcTop || needSrcStart >= tailEnd) {
                 _tailRows = 0;
                 return 0;
             }
-            var available = Math.Min(needSrcEnd, tailEnd) - needSrcStart;
+            var available = Min(needSrcEnd, tailEnd) - needSrcStart;
             if (available <= 0) return 0;
             var srcOff = checked((needSrcStart - _tailSrcTop) * _stride);
             var dstOff = checked(dstRowOffset * _stride);
@@ -1408,13 +1392,13 @@ private enum IsaMask : uint {
             } else _tailRows = 0;
             return available;
         }
-        private void SaveTail(byte* src, int srcTop, int rows) {
+        void SaveTail(byte* src, int srcTop, int rows) {
             if (_tailBuf == IntPtr.Zero) _tailBuf = (IntPtr)NativeMemory.Alloc((nuint)_tailBufBytes);
             Buffer.MemoryCopy(src, (byte*)_tailBuf, _tailBufBytes, checked(rows * _stride));
             _tailSrcTop = srcTop;
             _tailRows = rows;
         }
-        private static int AlignUp(int value, int limit) => Math.Min(limit, ((value + StripAlign - 1) / StripAlign) * StripAlign);
+        static int AlignUp(int value, int limit) => Min(limit, ((value + StripAlign - 1) / StripAlign) * StripAlign);
         public ReadOnlySpan<byte> CurrentTileSpan(int tileHeight) {
             if (_firstTile is not null) return _firstTile.Span;
             return new ReadOnlySpan<byte>((void*)_tileBuf, checked((int)(tileHeight * _stride)));
@@ -1423,13 +1407,13 @@ private enum IsaMask : uint {
             if (tileIndex == 0 && _firstTile is not null)
                 try {
                     _tileBuf = (IntPtr)NativeMemory.Alloc((nuint)_tileBufBytes);
-                    var keepRows = Math.Max(0, _prevBottom - nextTop);
+                    var keepRows = Max(0, _prevBottom - nextTop);
                     if (keepRows > 0) {
                         var srcOffset = checked((nextTop - _prevTop) * _stride);
                         var keepBytes = checked(keepRows * _stride);
                         Buffer.MemoryCopy((byte*)_firstTile.Pointer + srcOffset, (byte*)_tileBuf, _tileBufBytes, keepBytes);
                     }
-                    // Overlap rows now sit at offset 0 of _tileBuf for tile 1.
+
                     _prevTop = nextTop;
                 } finally {
                     _firstTile.Dispose();
@@ -1451,9 +1435,9 @@ private enum IsaMask : uint {
         }
     }
 
-    private sealed unsafe class NativeBuffer<T> : IDisposable where T : unmanaged {
-        private IntPtr _ptr;
-        private int _capacity;
+    sealed unsafe class NativeBuffer<T> : IDisposable where T : unmanaged {
+        IntPtr _ptr;
+        int _capacity;
         public IntPtr Pointer => Volatile.Read(ref _ptr);
         public Span<T> Rent(int required) {
             if (required <= 0) return Span<T>.Empty;
@@ -1479,18 +1463,18 @@ private enum IsaMask : uint {
             GC.SuppressFinalize(this);
         }
         ~NativeBuffer() => Release();
-        private void Release() {
+        void Release() {
             var ptr = Interlocked.Exchange(ref _ptr, IntPtr.Zero);
             _capacity = 0;
             if (ptr != IntPtr.Zero) NativeMemory.Free((void*)ptr);
         }
     }
 
-    private sealed class Scratch : IDisposable {
-        private const int MaxRetainedCropBytes = 1 * 1024 * 1024;
-        private const int MaxRetainedRecFloats = 1 * 1024 * 1024;
-        private const int MaxRetainedComponentCapacity = 65_536;
-        private const int MaxRetainedBoxArrays = 1024;
+    class Scratch : IDisposable {
+        const int MaxRetainedCropBytes = 1 * 1024 * 1024;
+        const int MaxRetainedRecFloats = 1 * 1024 * 1024;
+        const int MaxRetainedComponentCapacity = 65_536;
+        const int MaxRetainedBoxArrays = 1024;
         public ResampleScratch Resample { get; } = new();
         public List<string> Lines { get; } = new(32);
         public List<(int Top, int Bottom)> Tiles { get; } = new(8);
@@ -1502,16 +1486,16 @@ private enum IsaMask : uint {
         public long[] DetShape { get; } = [1, 3, 0, 0];
         public long[] RecShape { get; } = [0, 3, LineHeight, 0];
         public OrtValue[] SingleInput { get; } = new OrtValue[1];
-        private readonly NativeBuffer<float> _detInput = new();
-        private readonly NativeBuffer<ulong> _maskBits = new();
-        private readonly NativeBuffer<byte> _cropBuffer = new();
-        private readonly NativeBuffer<float> _recInput = new();
-        private int[] _order = [];
-        private double[] _aspects = [];
-        private int[] _recWidths = [];
-        private bool[] _recognized = [];
-        private (string Text, double Score)[] _results = [];
-        private readonly IComparer<int> _aspectComparer;
+        readonly NativeBuffer<float> _detInput = new();
+        readonly NativeBuffer<ulong> _maskBits = new();
+        readonly NativeBuffer<byte> _cropBuffer = new();
+        readonly NativeBuffer<float> _recInput = new();
+        int[] _order = [];
+        double[] _aspects = [];
+        int[] _recWidths = [];
+        bool[] _recognized = [];
+        (string Text, double Score)[] _results = [];
+        readonly IComparer<int> _aspectComparer;
         public Scratch() => _aspectComparer = Comparer<int>.Create((a, b) => {
                 var cmp = _aspects[a].CompareTo(_aspects[b]);
                 return cmp != 0 ? cmp : a.CompareTo(b);
@@ -1589,13 +1573,13 @@ private enum IsaMask : uint {
         }
     }
 
-    private sealed class OcrArenaLease : IDisposable {
-        private static readonly object Sync = new();
-        private static int _users;
-        private static OrtMemoryInfo? _memInfo;
-        private static OrtArenaCfg? _arenaCfg;
-        private int _disposed;
-        private OcrArenaLease() { }
+    class OcrArenaLease : IDisposable {
+        static readonly object Sync = new();
+        static int _users;
+        static OrtMemoryInfo? _memInfo;
+        static OrtArenaCfg? _arenaCfg;
+        int _disposed;
+        OcrArenaLease() { }
         public static OcrArenaLease? TryAcquire() {
             lock (Sync) {
                 if (_users > 0) {
@@ -1605,7 +1589,7 @@ private enum IsaMask : uint {
                 OrtArenaCfg? cfg = null;
                 OrtMemoryInfo? mem = null;
                 try {
-                    // arenaExtendStrategy = 1 (kSameAsRequested), initialChunkSizeBytes = 4 MiB.
+
                     cfg = new OrtArenaCfg(0, 1, ArenaInitialChunkBytes, -1);
                     mem = new OrtMemoryInfo(OrtMemoryInfo.allocatorCPU, OrtAllocatorType.ArenaAllocator, 0, OrtMemType.Default);
                     OrtEnv.Instance().CreateAndRegisterAllocator(mem, cfg);
@@ -1636,7 +1620,7 @@ private enum IsaMask : uint {
         }
     }
 
-    private sealed class Models(
+    class Models(
         InferenceSession detection, string detectionInput, InferenceSession recognition, string recognitionInput,
         string[] characters, RunOptions normalRunOptions, RunOptions shrinkRunOptions, OcrArenaLease? arenaLease)
         : IDisposable {

@@ -1,6 +1,6 @@
 namespace Maki.Api.Controllers;
 
-[ApiController, Authorize(Policy = Policies.Admin), Route("api/v1/chapterfolds")]
+[ApiController, AdminOnly, Route("api/v1/chapterfolds")]
 public class ChapterFoldsController(ChapterFoldPreviewService previews, ISchedulerFactory schedulers) : ControllerBase {
     [HttpGet]
     public async Task<IActionResult> Library(CancellationToken ct) => Ok(await previews.ForLibraryAsync(ct));

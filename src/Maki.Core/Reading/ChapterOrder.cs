@@ -6,7 +6,7 @@ public static class ChapterOrder {
         var numbered = list.Where(c => number(c) > 0).ToList();
         var volumeStart = numbered.Where(c => volume(c) is not null).GroupBy(c => volume(c)!.Value)
             .ToDictionary(g => g.Key, g => (Start: g.Min(c => number(c)!.Value), End: g.Max(c => number(c)!.Value)));
-        // Returns (sort key, tie-break side: -1 before / 0 on / 1 after a chapter with the same key).
+
         (decimal Key, int Side) Position(T c) {
             var n = number(c)!.Value;
             if (n != 0) return (n, 0);

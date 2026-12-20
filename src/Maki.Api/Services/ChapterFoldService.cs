@@ -18,7 +18,7 @@ public class ChapterFoldService(MakiDbContext db, ChapterFoldPreviewService prev
         return folded;
     }
 
-    private async Task<int> ApplySeriesAsync(int seriesId, List<FoldFloor> floors, CancellationToken ct) {
+    async Task<int> ApplySeriesAsync(int seriesId, List<FoldFloor> floors, CancellationToken ct) {
         var series = await db.Series.Include(s => s.RootFolder).FirstOrDefaultAsync(s => s.Id == seriesId, ct);
         if (series is null || series.ArchivedAt is not null) return 0;
         var chapters = await db.Chapters.Where(c => c.SeriesId == seriesId).Include(c => c.SourceLinks).ToListAsync(ct);
@@ -43,13 +43,13 @@ public class ChapterFoldService(MakiDbContext db, ChapterFoldPreviewService prev
         return folded;
     }
 
-    private async Task NarrowClashAsync(Series series, CancellationToken ct) {
+    async Task NarrowClashAsync(Series series, CancellationToken ct) {
         var links = await db.ChapterSourceLinks.Where(l => l.Chapter!.SeriesId == series.Id && l.SourceMapping!.Enabled)
             .Select(l => new { l.SourceMapping!.SourceName, l.Chapter!.Number })
             .ToListAsync(ct);
         var numbersBySource = links.GroupBy(l => l.SourceName).ToDictionary(g => g.Key, IReadOnlyCollection<decimal?> (g) => [.. g.Select(l => l.Number)]);
         var still = NumberingClashDetector.Detect(numbersBySource).Select(c => $"{c.SubChapterSource}|{c.WholeChapterSource}")
-            .ToHashSet(StringComparer.Ordinal);
+            .ToHashSet(Ord);
         var kept = series.NumberingClash!.Split(';').Where(still.Contains).ToList();
         var value = kept.Count == 0 ? null : string.Join(';', kept);
         if (value == series.NumberingClash) return;
@@ -58,31 +58,28 @@ public class ChapterFoldService(MakiDbContext db, ChapterFoldPreviewService prev
         await db.SaveChangesAsync(ct);
     }
 
-    private async Task<ChapterFold?> FoldAsync(
+    async Task<ChapterFold?> FoldAsync(
         Series series, List<Chapter> chapters, HashSet<int> active, FoldFloor floor, int mappingId,
         IReadOnlyList<decimal> numbers, CancellationToken ct) {
-        // Two rows under one number (per-volume numbering) leave it unclear which is meant, so nothing folds.
+
         Chapter? Row(decimal number) => chapters.Where(c => c.Number == number && SourceLanguages.Same(c.Language, floor.Language)).ToList() is [var only] ? only : null;
         var keeper = Row(floor.Decision.Floor);
         var parts = numbers.Select(Row).ToList();
-        // A source listing "f, f.2" has its part 1 on the whole's own row, whose link and reads stand
-        // for part 1 only; folding it would take that link away and read part 1's progress as the whole's.
+
         if (keeper is null || parts.Any(p => p is null) || parts.Contains(keeper)) return null;
         var rows = parts.OfType<Chapter>().ToList();
-        // A part the user numbered or titled by hand stays the row they set, so its floor does not fold.
+
         if (rows.Any(r => r.EditedAt is not null)) return null;
         var links = rows.Select(r => r.SourceLinks.FirstOrDefault(l => l.SourceMappingId == mappingId)).ToList();
         if (links.Any(l => l is null)) return null;
-        // The decision read these uploads' hashes. A part without them was re-uploaded since (sync drops
-        // the hashes of a new upload), so its pages were never checked and it waits for the next pass.
+
         var partLinks = links.OfType<ChapterSourceLink>().ToList();
         var pages = partLinks.Select(l => ChapterPageMatch.Parse(l.PageHashes)?.Count ?? 0).ToList();
         if (pages.Any(p => p <= 0)) return null;
-        // A row another source lists stays a row; only this source's link leaves it.
+
         var leaving = rows.Where(r => r.SourceLinks.All(l => l.SourceMappingId == mappingId)).ToList();
         if (leaving.Any(r => active.Contains(r.Id))) return null;
-        // Reads on a part sit in its file's page space, which a tall-strip split or another scan can make
-        // longer or shorter than the source's pages; a part with no file is read as the source serves it.
+
         var partFiles = rows.Select(r => r.ChapterFileId).OfType<int>().Distinct().ToList();
         var filePages = await db.ChapterFiles.Where(f => partFiles.Contains(f.Id))
             .Select(f => new { f.Id, Pages = f.SplitPageCount ?? f.PageCount })
@@ -90,22 +87,21 @@ public class ChapterFoldService(MakiDbContext db, ChapterFoldPreviewService prev
         var lengths = rows.Select(
             (r, i) => r.ChapterFileId is { } id && rows.Count(o => o.ChapterFileId == id) == 1 && filePages.TryGetValue(id, out var n) && n is > 0 ? n.Value : pages[i])
             .ToList();
-        var files = new List<ChapterFile>();
+        List<ChapterFile> files = [];
         foreach (var fileId in leaving.Select(r => r.ChapterFileId).OfType<int>().Distinct().Where(id => id != keeper.ChapterFileId)) {
-            // The whole is downloaded first; a part file that also backs another chapter (a volume) stays.
+
             if (keeper.ChapterFileId is null || chapters.Any(c => c.ChapterFileId == fileId && !leaving.Contains(c))) return null;
             files.Add(await db.ChapterFiles.FirstAsync(f => f.Id == fileId, ct));
         }
         string? root = null;
         if (files.Count > 0) {
             root = series.RootFolder?.Path;
-            var absolute = files.Select(f => root is null ? null : Maki.Core.Paths.LibraryPaths.ResolveForDelete(root, f.RelativePath)).ToList();
+            var absolute = files.Select(f => root is null ? null : LibraryPaths.ResolveForDelete(root, f.RelativePath)).ToList();
             if (root is null || absolute.Any(a => a is null) || deletion.Bin.Refusal(root, absolute.OfType<string>()) is not null)
                 return null;
-            // The parts' files go only when the whole's is really there: a row can still point at a file
-            // removed outside Maki until the next scan notices.
+
             var keeperPath = await db.ChapterFiles.Where(f => f.Id == keeper.ChapterFileId).Select(f => f.RelativePath).FirstOrDefaultAsync(ct);
-            if (keeperPath is null || Maki.Core.Paths.LibraryPaths.ResolveForDelete(root, keeperPath) is not { } keeperAbsolute ||
+            if (keeperPath is null || LibraryPaths.ResolveForDelete(root, keeperPath) is not { } keeperAbsolute ||
                 !File.Exists(keeperAbsolute))
                 return null;
         }
@@ -114,9 +110,7 @@ public class ChapterFoldService(MakiDbContext db, ChapterFoldPreviewService prev
         var fold = new ChapterFold {
             SeriesId = series.Id, SourceMappingId = mappingId, Language = keeper.Language, Floor = floor.Decision.Floor,
             PartsJson = ChapterFoldPart.Format(foldParts), FoldedAt = time.GetUtcNow().UtcDateTime};
-        // Writing the fold first takes SQLite's write lock for the transaction, so nothing can queue a
-        // part or save a progress, bookmark or note on it between the reads below and the delete: the
-        // chapter's cascade would take a row saved in that gap with it.
+
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         db.ChapterFolds.Add(fold);
         await db.SaveChangesAsync(ct);
@@ -132,7 +126,7 @@ public class ChapterFoldService(MakiDbContext db, ChapterFoldPreviewService prev
             db.ChapterSourceLinks.Add(
                 new ChapterSourceLink {
                 Chapter = keeper, SourceMappingId = mappingId, SourceChapterId = first.SourceChapterId,
-                NumberRaw = floor.Decision.Floor.ToString(CultureInfo.InvariantCulture), Volume = first.Volume,
+                NumberRaw = floor.Decision.Floor.ToString(Inv), Volume = first.Volume,
                 ReleaseDate = partLinks.Select(l => l.ReleaseDate).Min(), Group = first.Group, Url = first.Url,
                 PageCount = pages.Sum(),
                 PageHashes = hashes.All(h => h is not null) ? ChapterPageMatch.Format(hashes.SelectMany(h => h!)) : null,
@@ -141,13 +135,13 @@ public class ChapterFoldService(MakiDbContext db, ChapterFoldPreviewService prev
         }
         db.ChapterSourceLinks.RemoveRange(partLinks);
         foreach (var row in rows) row.SourceLinks.Remove(partLinks[rows.IndexOf(row)]);
-        // A whole served as a slice of a shared volume file is read in its own pages, not the archive's.
+
         var wholePages = keeper.ChapterFileId is { } keeperFile &&
                          !chapters.Any(c => c.ChapterFileId == keeperFile && c.Id != keeper.Id && !leaving.Contains(c))
             ? await db.ChapterFiles.Where(f => f.Id == keeperFile).Select(f => f.SplitPageCount ?? f.PageCount).FirstOrDefaultAsync(ct)
             : null;
         if (wholePages <= 0) wholePages = null;
-        var offsets = new Dictionary<int, int>();
+        Dictionary<int, int> offsets = [];
         var offset = 0;
         for (var i = 0; i < rows.Count; i++) {
             offsets[rows[i].Id] = offset;
@@ -161,15 +155,14 @@ public class ChapterFoldService(MakiDbContext db, ChapterFoldPreviewService prev
             chapters.Remove(row);
             db.Chapters.Remove(row);
         }
-        // Moving reads is not reading: the series' reading status stays as the reader left it.
+
         using (db.MovingReads()) await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         logger.LogInformation(
             "Folded {Parts} of mapping {MappingId} into chapter {Floor} of series {SeriesId}",
-            string.Join(", ", numbers.Select(n => n.ToString(CultureInfo.InvariantCulture))), mappingId,
+            string.Join(", ", numbers.Select(n => n.ToString(Inv))), mappingId,
             floor.Decision.Floor, series.Id);
-        // The fold and the reads are saved before any file moves, so a bin move that fails, or a stop in
-        // between, leaves a part file on disk with no chapter, never reads that point at nothing.
+
         if (files.Count > 0) {
             var binned = await deletion.DeleteAsync(series, files, CancellationToken.None, RecycleReason.RemoveChapter);
             if (binned.Failed > 0)
@@ -180,22 +173,22 @@ public class ChapterFoldService(MakiDbContext db, ChapterFoldPreviewService prev
         return fold;
     }
 
-    private static string? JoinedStrip(IReadOnlyList<ChapterSourceLink> parts) {
-        if (parts.Any(l => l.StripHashes == string.Empty)) return string.Empty;
+    static string? JoinedStrip(IReadOnlyList<ChapterSourceLink> parts) {
+        if (parts.Any(l => l.StripHashes == "")) return "";
         var strips = parts.Select(l => ChapterPageMatch.ParseStrip(l.StripHashes)).ToList();
         return strips.All(s => s is not null) ? ChapterPageMatch.FormatStrip([.. strips.SelectMany(s => s!)]) : null;
     }
 
-    private sealed record PartPositions(IReadOnlyDictionary<int, int> Offsets, int Total, int? WholePages) {
+    record PartPositions(IReadOnlyDictionary<int, int> Offsets, int Total, int? WholePages) {
         public int Map(int chapterId, int page) {
-            var at = Offsets[chapterId] + Math.Max(0, page);
-            if (WholePages is { } whole && whole > 0 && whole != Total) at = (int)Math.Round((double)at * whole / Total);
-            return Math.Clamp(at, 0, Math.Max(0, (WholePages ?? Total) - 1));
+            var at = Offsets[chapterId] + Max(0, page);
+            if (WholePages is { } whole && whole > 0 && whole != Total) at = (int)Round((double)at * whole / Total);
+            return Clamp(at, 0, Max(0, (WholePages ?? Total) - 1));
         }
         public int Pages => WholePages ?? Total;
     }
 
-    private async Task MoveReadsAsync(
+    async Task MoveReadsAsync(
         int seriesId, Chapter keeper, IReadOnlyList<int> parts, List<Chapter> leaving, PartPositions position, CancellationToken ct) {
         if (leaving.Count == 0) return;
         var ids = leaving.Select(r => r.Id).ToHashSet();
@@ -205,13 +198,13 @@ public class ChapterFoldService(MakiDbContext db, ChapterFoldPreviewService prev
             .ToListAsync(ct);
         foreach (var reader in progress.Where(p => ids.Contains(p.ChapterId)).GroupBy(p => p.UserId)) {
             var rows = reader.OrderBy(p => order.IndexOf(p.ChapterId)).ToList();
-            // The whole is finished only once every part is, the ones another source keeps as rows too.
+
             var all = parts.All(id => progress.Any(p => p.UserId == reader.Key && p.ChapterId == id && p.Completed && p.UnreadAt is null));
             var current = rows.FirstOrDefault(p => !p.Completed || p.UnreadAt is not null) ?? rows[^1];
             var whole = progress.FirstOrDefault(p => p.ChapterId == keeper.Id && p.UserId == reader.Key);
             var carrier = whole ?? current;
             var at = all ? position.Pages - 1 : position.Map(current.ChapterId, current.PageIndex);
-            // Finishing every part finishes the whole, even when the whole's own row sits on its last page.
+
             var ahead = whole is not null && whole.UnreadAt is null && (whole.Completed || (!all && whole.PageIndex >= at));
             var everyRow = whole is null ? rows : [.. rows, whole];
             carrier.ReadSeconds = everyRow.Sum(p => p.ReadSeconds);
@@ -229,8 +222,7 @@ public class ChapterFoldService(MakiDbContext db, ChapterFoldPreviewService prev
                 carrier.PageIndex = at;
                 carrier.PageOffset = all ? 0 : current.PageOffset;
             }
-            // A page count of 0 marks a read imported from a tracker or Kavita, which stats tell apart
-            // from reading in Maki (as PageSplitRemap keeps it).
+
             if (carrier.PageCount > 0) carrier.PageCount = position.Pages;
             carrier.ChapterId = keeper.Id;
             foreach (var other in rows.Where(p => !ReferenceEquals(p, carrier))) db.ChapterProgress.Remove(other);

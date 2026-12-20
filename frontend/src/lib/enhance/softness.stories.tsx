@@ -1,5 +1,4 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect } from 'storybook/test'
+import { expect, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { measureBlur, SOFT_BLUR } from './softness'
 
 async function upscaledPage(factor: number): Promise<HTMLImageElement> {

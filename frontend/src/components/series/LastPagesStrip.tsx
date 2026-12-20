@@ -1,13 +1,13 @@
 import { type CSSProperties, type Ref, useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { IconEyeOff } from '../../lib/icons'
-import { pageUrlNow, readerPageHref, type LastPagesDto } from '../../api/reader'
-import { serverChapterLabel } from '../../format'
+import { IconEyeOff } from '@/lib/icons'
+import { pageUrlNow, readerPageHref, type LastPagesDto } from '@/api/reader'
+import { serverChapterLabel } from '@/format'
 import { chapterShare } from './heroViews'
-import { useLabel } from '../../i18n-context'
+import { useLabel } from '@/i18n-context'
 import { contentRatingVisual } from '../ui/status'
-import { fadeInImage } from '../../lib/useImageReveal'
+import { fadeInImage } from '@/lib/useImageReveal'
 
 export function LastPageTiles({ data, rating, scroll, seriesId, revealed: controlledRevealed, onReveal, enlarged, originRef }:  {
   data: LastPagesDto; rating: string | null; scroll: boolean; seriesId: number; revealed?: boolean; onReveal?: () => void;
@@ -81,7 +81,7 @@ export function PagesGate({ rating, onShow }: { rating: string | null; onShow: (
   const label = useLabel()
   const ratingVisual = contentRatingVisual(rating)
   const ratingName = ratingVisual ? label(ratingVisual.label) : t`Mature`
-  return <button type="button" className="pg-gate" onClick={onShow}><IconEyeOff size={16} aria-hidden /><Trans>{ratingName}, pages hidden</Trans><b><Trans>Show</Trans></b></button>
+  return <button type="button" className="pg-gate" onClick={onShow}><IconEyeOff aria-hidden /><Trans>{ratingName}, pages hidden</Trans><b><Trans>Show</Trans></b></button>
 }
 
 export function LastPagesWhere({ data, next }: { data: LastPagesDto; next: string | null }) {

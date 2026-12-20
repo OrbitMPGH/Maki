@@ -9,7 +9,7 @@ public class PendingReadImportService(IServiceScopeFactory scopes, ILogger<Pendi
             var row = await db.PendingReadImports.IgnoreQueryFilters()
                 .FirstOrDefaultAsync(p => p.SeriesId == seriesId && p.UserId == userId, ct);
             if (row is null)
-                db.PendingReadImports.Add(new PendingReadImport { SeriesId = seriesId, UserId = userId, NumbersJson = Serialize(numbers), CreatedAt = DateTime.UtcNow, });
+                db.PendingReadImports.Add(new PendingReadImport { SeriesId = seriesId, UserId = userId, NumbersJson = Serialize(numbers), CreatedAt = UtcNow, });
             else row.NumbersJson = Serialize(Parse(row.NumbersJson).Concat(numbers));
             try {
                 await db.SaveChangesAsync(ct);
@@ -37,11 +37,11 @@ public class PendingReadImportService(IServiceScopeFactory scopes, ILogger<Pendi
             }
     }
 
-    private async Task ApplyForUserAsync(PendingReadImport pending, CancellationToken ct) {
+    async Task ApplyForUserAsync(PendingReadImport pending, CancellationToken ct) {
         using var scope = scopes.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
         var numbers = Parse(pending.NumbersJson).ToHashSet();
-        // In memory: EF's SQLite provider cannot compare decimals.
+
         var matched = (await db.Chapters.IgnoreQueryFilters().AsNoTracking().Where(c => c.SeriesId == pending.SeriesId && c.Number != null)
                 .Select(c => new { c.Id, c.Number })
                 .ToListAsync(ct))
@@ -51,7 +51,7 @@ public class PendingReadImportService(IServiceScopeFactory scopes, ILogger<Pendi
         var existing = await db.ChapterProgress.IgnoreQueryFilters()
             .Where(p => p.UserId == pending.UserId && p.SeriesId == pending.SeriesId && targets.Contains(p.ChapterId))
             .ToDictionaryAsync(p => p.ChapterId, ct);
-        var now = DateTime.UtcNow;
+        var now = UtcNow;
         foreach (var chapterId in targets) {
             if (existing.TryGetValue(chapterId, out var row)) {
                 if (row.Completed || row.UnreadAt is not null) continue;
@@ -65,7 +65,7 @@ public class PendingReadImportService(IServiceScopeFactory scopes, ILogger<Pendi
                 Completed = true, BulkMarked = true, External = true, StartedAt = now, UpdatedAt = now});
         }
         await db.SaveChangesAsync(ct);
-        // Guarded on the numbers: an import that merged more into the row since it was read keeps it.
+
         var current = db.PendingReadImports.IgnoreQueryFilters()
             .Where(p => p.Id == pending.Id && p.NumbersJson == pending.NumbersJson);
         if (left.Count == 0) await current.ExecuteDeleteAsync(ct);
@@ -79,6 +79,6 @@ public class PendingReadImportService(IServiceScopeFactory scopes, ILogger<Pendi
         try { return JsonSerializer.Deserialize<decimal[]>(json) ?? []; } catch (JsonException) { return []; }
     }
 
-    private static string Serialize(IEnumerable<decimal> numbers) =>
+    static string Serialize(IEnumerable<decimal> numbers) =>
         JsonSerializer.Serialize(numbers.Distinct().Order().ToArray());
 }

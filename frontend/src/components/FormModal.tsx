@@ -1,3 +1,4 @@
+import { DefBtn } from '@/components/ui/Text'
 import type { ReactNode } from 'react'
 import { Button, Modal, Stack, type ModalProps } from '@mantine/core'
 import { useMediaQuery } from '@mantine/hooks'
@@ -42,7 +43,7 @@ export function FormModal({
         <ModalFooter status={status}>
           {actions ?? (
             <>
-              <Button variant="default" onClick={onClose}>{cancelLabel ?? <Trans>Cancel</Trans>}</Button>
+              <DefBtn onClick={onClose}>{cancelLabel ?? <Trans>Cancel</Trans>}</DefBtn>
               <Button color={submitColor} loading={submitLoading} disabled={submitDisabled} onClick={onSubmit}> {submitLabel} </Button>
             </>
           )}

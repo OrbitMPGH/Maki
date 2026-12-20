@@ -1,6 +1,4 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect } from 'storybook/test'
-import { phoneViewport } from '../../../.storybook/storyHelpers'
+import { expect, phoneViewport, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { TableSkeleton } from './TableSkeleton'
 
 const meta = { component: TableSkeleton, tags: ['ai-generated'], args: { columns: 5 }, parameters: { layout: 'padded' } } satisfies Meta<typeof TableSkeleton>

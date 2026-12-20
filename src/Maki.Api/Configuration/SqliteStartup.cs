@@ -2,10 +2,9 @@ using Maki.Metadata;
 
 namespace Maki.Api.Configuration;
 
-// Prepares config-dir SQLite files once per directory per process before anything opens them.
 public static class SqliteStartup {
-    private static readonly ConcurrentDictionary<string, bool> Swept = new(StringComparer.Ordinal);
-    private static readonly ConcurrentDictionary<string, bool> Unattached = new(StringComparer.Ordinal);
+    static readonly ConcurrentDictionary<string, bool> Swept = new(Ord);
+    static readonly ConcurrentDictionary<string, bool> Unattached = new(Ord);
     public static void Prepare(AppPaths paths, ILogger logger) {
         SqliteKeeper.Logger = logger;
         SqliteKeeper.Allow(paths.DatabasePath);
@@ -24,7 +23,7 @@ public static class SqliteStartup {
         Unattached.TryGetValue(Path.GetFullPath(paths.DatabasePath), out var alone) && alone;
     public static void KeepAttached(AppPaths paths) => SqliteKeeper.For(paths.DatabasePath).Attach();
     public static void Release(AppPaths paths) {
-        // Close pooled connections first so each keeper closes last, checkpoints, and drops -wal/-shm.
+
         SqliteConnection.ClearAllPools();
         SqliteKeeper.Release(paths.DatabasePath);
         SqliteKeeper.Release(paths.EmbeddingsDbPath);

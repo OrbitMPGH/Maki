@@ -1,6 +1,4 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect } from 'storybook/test'
-import { withMaxWidth, type TextMatch } from '../../../.storybook/storyHelpers'
+import { expect, withMaxWidth, type Meta, type StoryObj, type TextMatch } from '@sb/storyHelpers'
 import { CustomSourceReport } from './CustomSourceReport'
 
 const meta = { component: CustomSourceReport, tags: ['ai-generated'], parameters: { layout: 'padded' }, decorators: [withMaxWidth(560)] } satisfies Meta<typeof CustomSourceReport>

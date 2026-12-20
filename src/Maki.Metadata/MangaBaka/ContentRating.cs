@@ -16,7 +16,7 @@ public static class ContentRating {
     }
 
     public static bool CoversAll(IReadOnlyCollection<string>? ratings) =>
-        ratings is not null && All.All(all => ratings.Contains(all, StringComparer.OrdinalIgnoreCase));
+        ratings is not null && All.All(all => ratings.Contains(all, OrdIgnoreCase));
     public static bool Permits(string? rating, string? max) {
         var allowed = Allowed(max);
         return allowed.Count == All.Length || (rating is not null && allowed.Contains(rating));

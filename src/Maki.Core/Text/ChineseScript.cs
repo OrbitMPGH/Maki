@@ -1,7 +1,7 @@
 namespace Maki.Core.Text;
 
 public static class ChineseScript {
-    private static readonly Lazy<(Dictionary<int, int> ToSimplified, Dictionary<int, int> ToTraditional)> Tables =
+    static readonly Lazy<(Dictionary<int, int> ToSimplified, Dictionary<int, int> ToTraditional)> Tables =
         new(() => (Load("TSCharacters.txt"), Load("STCharacters.txt")));
     public static string ToSimplified(string text) => Convert(text, Tables.Value.ToSimplified);
     public static string ToTraditional(string text) => Convert(text, Tables.Value.ToTraditional);
@@ -9,7 +9,7 @@ public static class ChineseScript {
         if (!HasHan(text)) return [text];
         var variants = new List<string> { text };
         foreach (var form in new[] { ToSimplified(text), ToTraditional(text) })
-            if (!variants.Contains(form, StringComparer.Ordinal)) variants.Add(form);
+            if (!variants.Contains(form, Ord)) variants.Add(form);
         return variants;
     }
 
@@ -19,7 +19,7 @@ public static class ChineseScript {
         return false;
     }
 
-    private static string Convert(string text, Dictionary<int, int> map) {
+    static string Convert(string text, Dictionary<int, int> map) {
         if (!HasHan(text)) return text;
         StringBuilder? converted = null;
         var index = 0;
@@ -33,7 +33,7 @@ public static class ChineseScript {
         return converted?.ToString() ?? text;
     }
 
-    private static Dictionary<int, int> Load(string name) {
+    static Dictionary<int, int> Load(string name) {
         using var stream = typeof(ChineseScript).Assembly.GetManifestResourceStream($"Maki.Core.Text.OpenCC.{name}")
                            ?? throw new InvalidOperationException($"Missing embedded OpenCC table {name}");
         using var reader = new StreamReader(stream, Encoding.UTF8);

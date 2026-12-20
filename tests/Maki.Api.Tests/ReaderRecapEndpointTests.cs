@@ -3,28 +3,31 @@ public sealed class ReaderRecapEndpointTests : IDisposable {
     private const int W = 64;
     private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
     private readonly TestDb _db = new();
-    private readonly string _configDir = Path.Combine(Path.GetTempPath(), "maki-recap-" + Guid.NewGuid().ToString("N"));
+    private readonly TempDir _configDir = new();
     private readonly string _root;
     private readonly int _seriesId;
     private readonly ReaderArchiveCache _archives = new(NullLogger<ReaderArchiveCache>.Instance);
     public ReaderRecapEndpointTests() {
-        _root = Path.Combine(_configDir, "library");
+        _root = Combine(_configDir, "library");
         using var db = _db.NewContext();
         var folder = new RootFolder { Path = _root };
-        db.RootFolders.Add(folder); db.SaveChanges();
+        db.RootFolders.Add(folder);
+        db.SaveChanges();
         var series = new Series { Title = "S", SortTitle = "s", FolderName = "S", RootFolderId = folder.Id };
-        db.Series.Add(series); db.SaveChanges(); _seriesId = series.Id;
+        db.Series.Add(series);
+        db.SaveChanges();
+        _seriesId = series.Id;
     }
     public void Dispose() {
         _db.Dispose();
-        try { Directory.Delete(_configDir, true); }
-        catch (IOException) {
-        }
-    }
+        _configDir.Dispose();}
     private static byte[] Art(int seed, int rows) {
-        var random = new Random(seed); var strip = new byte[rows * W]; Array.Fill(strip, (byte)255);
+        var random = new Random(seed);
+        var strip = new byte[rows * W];
+        Array.Fill(strip, (byte)255);
         for (var y = 0; y < rows;) {
-            var panel = Math.Min(rows - y, random.Next(90, 220)); var grid = new double[(panel / 24 + 2) * 9];
+            var panel = Math.Min(rows - y, random.Next(90, 220));
+            var grid = new double[(panel / 24 + 2) * 9];
             for (var g = 0; g < grid.Length; g++) { grid[g] = random.Next(20, 236); }
             for (var r = 0; r < panel; r++) {
                 var fy = r / 24.0 - r / 24;
@@ -36,7 +39,8 @@ public sealed class ReaderRecapEndpointTests : IDisposable {
     }
     private int AddChapter(int number, byte[] strip, int pageHeight) {
         var name = $"c{number}.cbz";
-        var path = Path.Combine(_root, "S", name); Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        var path = Combine(_root, "S", name);
+        Directory.CreateDirectory(GetDirectoryName(path)!);
         using (var zip = ZipFile.Open(path, ZipArchiveMode.Create)) {
             var rows = strip.Length / W;
             for (int y = 0, page = 1; y < rows; y += pageHeight, page++) {
@@ -51,37 +55,49 @@ public sealed class ReaderRecapEndpointTests : IDisposable {
             SeriesId = _seriesId, RelativePath = $"S/{name}", Size = new FileInfo(path).Length,
             SourceName = "test", DateAdded = DateTime.UtcNow
         };
-        db.ChapterFiles.Add(file); db.SaveChanges();
+        db.ChapterFiles.Add(file);
+        db.SaveChanges();
         var chapter = new Chapter { SeriesId = _seriesId, Number = number, ChapterFileId = file.Id };
-        db.Chapters.Add(chapter); db.SaveChanges(); return chapter.Id;
+        db.Chapters.Add(chapter);
+        db.SaveChanges();
+        return chapter.Id;
     }
     private async Task<JsonElement> RecapAsync(int chapterId) {
         using var db = _db.NewContext(1);
-        var controller = new ReaderController(new TestLocalizer(), db, new ReaderService(db, _archives, null!, null!, new ReadingSessionService(db), NullLogger<ReaderService>.Instance), null!, null!, null!, null!, null!, new AppPaths(_configDir), new TestCurrentUser(1), null!, new FakeAppSettings()) {
+        var controller = new ReaderController(Loc, db, new ReaderService(db, _archives, null!, null!, new ReadingSessionService(db), NullLogger<ReaderService>.Instance), null!, null!, null!, null!, null!, new AppPaths(_configDir), new TestCurrentUser(1), null!, new FakeAppSettings()) {
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }
         };
-        var result = await controller.Recap(chapterId, new ReaderRecapCache(_archives, NullLogger<ReaderRecapCache>.Instance), default); return JsonSerializer.SerializeToElement(Assert.IsType<OkObjectResult>(result).Value, Web);
+        var result = await controller.Recap(chapterId, new ReaderRecapCache(_archives, NullLogger<ReaderRecapCache>.Instance), default);
+        return JsonSerializer.SerializeToElement(IsType<OkObjectResult>(result).Value, Web);
     }
     [Fact] public async Task Points_past_the_previous_chapters_ending_when_a_chapter_repeats_it() {
-        var previous = Art(1, 3000); AddChapter(1, previous, 126); var second = AddChapter(2, [.. previous.AsSpan((3000 - 520) * W), .. Art(2, 2000)], 131); var recap = await RecapAsync(second);
-        var page = recap.GetProperty("page").GetInt32(); var landing = page * 131 + recap.GetProperty("offset").GetDouble() * 131; Assert.InRange(landing, 520 - 60, 520 + 4);
+        var previous = Art(1, 3000);
+        AddChapter(1, previous, 126);
+        var second = AddChapter(2, [.. previous.AsSpan((3000 - 520) * W), .. Art(2, 2000)], 131);
+        var recap = await RecapAsync(second);
+        var page = recap.GetProperty("page").GetInt32();
+        InRange(page * 131 + recap.GetProperty("offset").GetDouble() * 131, 520 - 60, 520 + 4);
     }
     [Fact] public async Task The_first_chapter_and_a_chapter_without_a_recap_get_nothing() {
-        var first = AddChapter(1, Art(3, 3000), 126); var second = AddChapter(2, Art(4, 2000), 131);
-        foreach (var chapter in new[] { first, second }) { var recap = await RecapAsync(chapter); Assert.Equal(JsonValueKind.Null, recap.GetProperty("page").ValueKind); Assert.Equal(JsonValueKind.Null, recap.GetProperty("offset").ValueKind); }
+        var first = AddChapter(1, Art(3, 3000), 126);
+        var second = AddChapter(2, Art(4, 2000), 131);
+        foreach (var chapter in new[] { first, second }) { var recap = await RecapAsync(chapter); Equal(JsonValueKind.Null, recap.GetProperty("page").ValueKind); Equal(JsonValueKind.Null, recap.GetProperty("offset").ValueKind); }
     }
     private async Task<IActionResult> ToggleBookmarkAsync(int chapterId, int page) {
         using var db = _db.NewContext(1);
-        var controller = new ReaderController(new TestLocalizer(), db, new ReaderService(db, _archives, null!, null!, new ReadingSessionService(db), NullLogger<ReaderService>.Instance), null!, null!, null!, null!, null!, new AppPaths(_configDir), new TestCurrentUser(1), null!, new FakeAppSettings()) {
+        var controller = new ReaderController(Loc, db, new ReaderService(db, _archives, null!, null!, new ReadingSessionService(db), NullLogger<ReaderService>.Instance), null!, null!, null!, null!, null!, new AppPaths(_configDir), new TestCurrentUser(1), null!, new FakeAppSettings()) {
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }
         };
         return await controller.ToggleBookmark(chapterId, page, default);
     }
     [Theory] [InlineData(-1)]
     [InlineData(5)]
-    public async Task A_bookmark_outside_the_chapter_is_refused_and_not_stored(int page) { var chapter = AddChapter(1, Art(5, 500), 100); var result = await ToggleBookmarkAsync(chapter, page); Assert.IsNotType<OkObjectResult>(result); using var db = _db.NewContext(1); Assert.Empty(db.ReaderBookmarks.Where(b => b.ChapterId == chapter)); }
+    public async Task A_bookmark_outside_the_chapter_is_refused_and_not_stored(int page) { var chapter = AddChapter(1, Art(5, 500), 100); var result = await ToggleBookmarkAsync(chapter, page); IsNotType<OkObjectResult>(result); using var db = _db.NewContext(1); Empty(db.ReaderBookmarks.Where(b => b.ChapterId == chapter)); }
     [Fact] public async Task A_bookmark_on_a_real_page_toggles_on_and_off() {
-        var chapter = AddChapter(1, Art(6, 500), 100); var on = JsonSerializer.SerializeToElement(Assert.IsType<OkObjectResult>(await ToggleBookmarkAsync(chapter, 4)).Value, Web); Assert.True(on.GetProperty("bookmarked").GetBoolean());
-        var off = JsonSerializer.SerializeToElement(Assert.IsType<OkObjectResult>(await ToggleBookmarkAsync(chapter, 4)).Value, Web); Assert.False(off.GetProperty("bookmarked").GetBoolean());
+        var chapter = AddChapter(1, Art(6, 500), 100);
+        var on = JsonSerializer.SerializeToElement(IsType<OkObjectResult>(await ToggleBookmarkAsync(chapter, 4)).Value, Web);
+        True(on.GetProperty("bookmarked").GetBoolean());
+        var off = JsonSerializer.SerializeToElement(IsType<OkObjectResult>(await ToggleBookmarkAsync(chapter, 4)).Value, Web);
+        False(off.GetProperty("bookmarked").GetBoolean());
     }
 }

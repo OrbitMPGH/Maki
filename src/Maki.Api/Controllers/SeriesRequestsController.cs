@@ -5,12 +5,11 @@ public class SeriesRequestsController(
     ILocalizer localizer, IUserLocaleResolver locales, MakiDbContext db, SeriesCreationService seriesCreation,
     DownloadQueueService downloadQueue, DownloadBatchNotifier downloadBatches, InboxService inbox,
     NotificationService notifications, SeriesRequestSubmitter submitter, ICurrentUser currentUser,
-    ILogger<SeriesRequestsController> logger, IAppSettings? appSettings = null) : ControllerBase {
-    private bool IsAdmin => currentUser.Has(MakiPermission.Admin);
+    ILogger<SeriesRequestsController> logger, IAppSettings? appSettings = null) : MakiControllerBase(localizer) {
+    bool IsAdmin => currentUser.Has(MakiPermission.Admin);
     [HttpGet]
-    public async Task<IActionResult> List([FromQuery] string status = "all", CancellationToken ct = default) {
-        // The global query filter narrows to the caller's own rows, which is exactly right for a
-        // requester and exactly wrong for the admin page this endpoint also serves.
+    public async Task<IActionResult> List(string status = "all", CancellationToken ct = default) {
+
         var query = IsAdmin ? db.SeriesRequests.IgnoreQueryFilters() : db.SeriesRequests;
         query = status.ToLowerInvariant() switch {
             "pending" => query.Where(r => r.Status == SeriesRequestStatus.Pending || r.Status == SeriesRequestStatus.Processing),
@@ -18,7 +17,7 @@ public class SeriesRequestsController(
             _ => query,
         };
         var rows = await query.AsNoTracking()
-            // Pending first, then newest — the queue an admin works through, not a chronology.
+
             .OrderBy(r => r.Status == SeriesRequestStatus.Pending || r.Status == SeriesRequestStatus.Processing ? 0 : 1)
             .ThenByDescending(r => r.Created)
             .Take(500)
@@ -26,43 +25,42 @@ public class SeriesRequestsController(
         return Ok(await ToDtosAsync(rows, ct));
     }
 
-    [Authorize(Policy = Policies.Admin), HttpGet("pendingcount")]
+    [AdminOnly, HttpGet("pendingcount")]
     public async Task<IActionResult> PendingCount(CancellationToken ct) {
         var count = await db.SeriesRequests.IgnoreQueryFilters().CountAsync(r => r.Status == SeriesRequestStatus.Pending, ct);
         return Ok(new { count });
     }
 
     [HttpPost]
-    public async Task<IActionResult> Create([FromBody] CreateSeriesRequestBody body, CancellationToken ct) {
+    public async Task<IActionResult> Create(CreateSeriesRequestBody body, CancellationToken ct) {
         if (!Enum.TryParse<SeriesRequestKind>(body.Kind, true, out var kind) || !Enum.IsDefined(kind))
-            return this.Fail(localizer, "error.requests.unknownKind");
+            return Fail("error.requests.unknownKind");
         var (start, end) = NormalizeRange(body.ChapterStart, body.ChapterEnd);
         if (start is not null && end is not null && end < start)
-            return this.Fail(localizer, "error.requests.chapterRangeInvalid");
+            return Fail("error.requests.chapterRangeInvalid");
         if (Trimmed(body.Note) is { Length: > SeriesRequest.NoteMaxLength })
-            return this.Fail(localizer, "error.requests.noteTooLong", new { max = SeriesRequest.NoteMaxLength });
+            return Fail("error.requests.noteTooLong", new { max = SeriesRequest.NoteMaxLength });
         var request = new SeriesRequest {
             UserId = currentUser.UserId, Kind = kind, Status = SeriesRequestStatus.Pending, ChapterStart = start,
-            ChapterEnd = end, Note = Trimmed(body.Note), Created = DateTime.UtcNow};
+            ChapterEnd = end, Note = Trimmed(body.Note), Created = UtcNow};
         if (kind == SeriesRequestKind.NewSeries) {
-            if (string.IsNullOrWhiteSpace(body.MetadataProviderId)) return this.Fail(localizer, "error.requests.seriesRequired");
+            if (Blank(body.MetadataProviderId)) return Fail("error.requests.seriesRequired");
             if (await submitter.FillNewSeriesAsync(request, body.MetadataProviderId, ct, currentUser.MaxContentRating) is { } failed) {
                 if (failed.Error == SeriesRequestSubmitError.SeriesAlreadyExists) {
                     const string key = "error.requests.seriesAlreadyExists";
-                    // The id is only worth handing back when this user can open that series.
+
                     int? visibleId = failed.ExistingSeriesId is int existingId && await db.Series.AnyAsync(s => s.Id == existingId, ct)
                         ? existingId
                         : null;
-                    return Conflict(new { code = key, error = localizer.Get(key), seriesId = visibleId });
+                    return Conflict(new { code = key, error = Localizer.Get(key), seriesId = visibleId });
                 }
                 if (failed.Error == SeriesRequestSubmitError.ContentRatingTooHigh)
-                    return this.Forbidden(localizer, "error.requests.contentRating");
-                return this.Fail(localizer, "error.requests.metadataNotFound");
+                    return ForbiddenMsg("error.requests.contentRating");
+                return Fail("error.requests.metadataNotFound");
             }
         } else {
-            if (body.SeriesId is not int seriesId) return this.Fail(localizer, "error.requests.seriesIdRequired");
-            // Through the filter on purpose: a user may only request chapters of a series they can
-            // actually see.
+            if (body.SeriesId is not int seriesId) return Fail("error.requests.seriesIdRequired");
+
             var series = await db.Series.Where(s => s.Id == seriesId).Select(s => new { s.Id, s.Title, s.Year }).FirstOrDefaultAsync(ct);
             if (series is null) return NotFound();
             request.SeriesId = series.Id;
@@ -71,34 +69,28 @@ public class SeriesRequestsController(
         }
         var submitted = await submitter.SubmitAsync(request, currentUser.UserName, ct);
         if (submitted.Error == SeriesRequestSubmitError.AlreadyPending)
-            return this.Conflict(localizer, "error.requests.alreadyPending");
+            return ConflictMsg("error.requests.alreadyPending");
         var dto = (await ToDtosAsync([request], ct))[0];
         return CreatedAtAction(nameof(List), new { id = request.Id }, dto);
     }
 
-    [Authorize(Policy = Policies.Admin), HttpPut("{id:int}")]
-    public async Task<IActionResult> Edit(int id, [FromBody] EditSeriesRequestBody body, CancellationToken ct) {
+    [AdminOnly, HttpPut("{id:int}")]
+    public async Task<IActionResult> Edit(int id, EditSeriesRequestBody body, CancellationToken ct) {
         var request = await db.SeriesRequests.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(r => r.Id == id, ct);
         if (request is null) return NotFound();
         if (request.Status != SeriesRequestStatus.Pending) {
-            // Same disambiguation Approve and Reject use: a request another admin is still claiming
-            // reads as "in progress", not "already resolved". The conditional update below would
-            // draw that line anyway, so asking it directly here keeps the two answers consistent.
+
             return await ResolveClaimConflictAsync(id, ct);
         }
         var (start, end) = NormalizeRange(body.ChapterStart, body.ChapterEnd);
         if (start is not null && end is not null && end < start)
-            return this.Fail(localizer, "error.requests.chapterRangeInvalid");
+            return Fail("error.requests.chapterRangeInvalid");
         if (start == request.ChapterStart && end == request.ChapterEnd) {
-            // No change: don't stamp an edit that didn't happen, or a saved-with-no-edits dialog
-            // would permanently label the request as adjusted.
+
             return Ok((await ToDtosAsync([request], ct))[0]);
         }
-        // Conditional write, same reason Approve claims this way: reading Pending and saving on the
-        // tracked entity can overwrite an approval that finishes in between. On 0 rows either Approve
-        // has already claimed it or another admin resolved it first: either way there is no range
-        // left to edit.
-        var editedAt = DateTime.UtcNow;
+
+        var editedAt = UtcNow;
         int affected;
         try {
             affected = await db.SeriesRequests.IgnoreQueryFilters().Where(r => r.Id == id && r.Status == SeriesRequestStatus.Pending)
@@ -106,11 +98,8 @@ public class SeriesRequestsController(
         setters => setters.SetProperty(r => r.OriginalChapterStart, r => r.EditedAt == null ? r.ChapterStart : r.OriginalChapterStart).SetProperty(r => r.OriginalChapterEnd, r => r.EditedAt == null ? r.ChapterEnd : r.OriginalChapterEnd).SetProperty(r => r.ChapterStart, start).SetProperty(r => r.ChapterEnd, end).SetProperty(r => r.EditedAt, editedAt).SetProperty(r => r.EditedByUserId, currentUser.UserId),
         ct);
         } catch (Exception e) when (DbErrors.IsUniqueViolation(e)) {
-            // The new range matches another Pending request of this user's for the same series
-            // (or the same provider id): the partial unique index refuses the row, same as a
-            // fresh submit would. Same answer either way. ExecuteUpdateAsync doesn't wrap this in a
-            // DbUpdateException the way SaveChangesAsync does, hence catching Exception itself.
-            return this.Conflict(localizer, "error.requests.alreadyPending");
+
+            return ConflictMsg("error.requests.alreadyPending");
         }
         if (affected != 1) return await ResolveClaimConflictAsync(id, ct);
         var edited = await db.SeriesRequests.IgnoreQueryFilters().AsNoTracking().FirstAsync(r => r.Id == id, ct);
@@ -125,11 +114,11 @@ public class SeriesRequestsController(
         return Ok((await ToDtosAsync([edited], ct))[0]);
     }
 
-    [Authorize(Policy = Policies.Admin), HttpPost("{id:int}/approve")]
-    public async Task<IActionResult> Approve(int id, [FromBody] ApproveSeriesRequestBody body, CancellationToken ct) {
+    [AdminOnly, HttpPost("{id:int}/approve")]
+    public async Task<IActionResult> Approve(int id, ApproveSeriesRequestBody body, CancellationToken ct) {
         var request = await db.SeriesRequests.IgnoreQueryFilters().FirstOrDefaultAsync(r => r.Id == id, ct);
         if (request is null) return NotFound();
-        var claimedAt = DateTime.UtcNow;
+        var claimedAt = UtcNow;
         var staleBefore = claimedAt.AddMinutes(-30);
         var claimed = await db.SeriesRequests.IgnoreQueryFilters()
             .Where(r => r.Id == id && (r.Status == SeriesRequestStatus.Pending ||
@@ -137,59 +126,40 @@ public class SeriesRequestsController(
             .ExecuteUpdateAsync(setters => setters.SetProperty(r => r.Status, SeriesRequestStatus.Processing)
                 .SetProperty(r => r.ApprovalClaimedAtUtc, claimedAt), ct);
         if (claimed != 1) {
-            // The claim is the guard now, so it has to answer both questions the old
-            // Status != Pending check answered: a request somebody already resolved reads as
-            // resolved, and only one that is still Pending and held by another admin reads as
-            // in progress.
+
             return await ResolveClaimConflictAsync(id, ct);
         }
-        // The claim went through ExecuteUpdate, which the change tracker never sees, so this
-        // entity still holds its pre-claim values. Assigning them by hand instead of reloading
-        // leaves the tracker thinking Processing was always the original: setting Status back to
-        // Pending on a failure then looks like no change at all and the release writes nothing,
-        // stranding the request until the stale window expires.
+
         await db.Entry(request).ReloadAsync(ct);
         int queued;
         try {
             if (request.Kind == SeriesRequestKind.NewSeries && request.SeriesId is null) {
-                // Inside the claim-release try: a throw from CreateAsync (provider call, folder
-                // naming, first save) used to leave the request in Processing for the whole 30-minute
-                // stale window with nothing to release it early.
-                // No folder chosen: the root folder rules pick one among those the approving admin can use.
+
                 var result = await seriesCreation.CreateAsync(
                     request.MetadataProviderId!, body.RootFolderId, monitored: true, body.MonitorNewItems, ct,
                     attributedUserId: request.UserId, addedFrom: "request", originatingRequest: request,
                     clientMutationId: SeriesCreationResult.MutationIdFor(request),
                     usableRootFolderIds: currentUser.AllRootFolders || currentUser.Has(MakiPermission.Admin) ? null : currentUser.RootFolderIds);
                 if (result.Series is null) {
-                    // Everything except "somebody already added it" leaves the request unresolved, so
-                    // the claim has to go back or it sits in Processing until the stale window expires.
+
                     if (result.Error is SeriesCreationError.ArchivedInLibrary && result.ExistingSeriesId is int archivedId
                         && await db.Series.AnyAsync(s => s.Id == archivedId, ct)) {
                         await ReleaseClaimAsync(request);
-                        return this.ArchivedExists(localizer, archivedId);
+                        return this.ArchivedExists(Localizer, archivedId);
                     }
                     if (result.Error is not (SeriesCreationError.AlreadyInLibrary or SeriesCreationError.ArchivedInLibrary)) {
                         await ReleaseClaimAsync(request);
                         return result.Error switch {
-                            SeriesCreationError.RootFolderNotFound => this.Fail(localizer, body.RootFolderId is null ? "error.requests.rootFolderRequired" : "error.requests.rootFolderNotFound"),
-                            SeriesCreationError.MetadataNotFound => this.Fail(localizer, "error.requests.metadataNotFound"),
-                            // An earlier approval of this request committed a series that has since
-                            // been deleted. Not "already in library" and not a fresh add either: the
-                            // receipt that makes approval retry-safe is keyed on the request, so
-                            // creating again here would mean honouring it after its result was thrown
-                            // away.
+                            SeriesCreationError.RootFolderNotFound => Fail(body.RootFolderId is null ? "error.requests.rootFolderRequired" : "error.requests.rootFolderNotFound"),
+                            SeriesCreationError.MetadataNotFound => Fail("error.requests.metadataNotFound"),
+
                             SeriesCreationError.OperationResultGone =>
-                                this.Conflict(localizer, "error.requests.approvedSeriesDeleted"),
-                            SeriesCreationError.MutationIdReused => this.Conflict(localizer, "error.requests.approvedElsewhere"),
-                            _ => this.Fail(localizer, "error.requests.metadataNotFound"),
+                                ConflictMsg("error.requests.approvedSeriesDeleted"),
+                            SeriesCreationError.MutationIdReused => ConflictMsg("error.requests.approvedElsewhere"),
+                            _ => Fail("error.requests.metadataNotFound"),
                         };
                     }
-                    // Somebody added it between the request and the approval. Nothing to do, but the
-                    // request is genuinely satisfied — resolve it rather than making the admin reject
-                    // a request whose outcome already happened. The series it already landed under is
-                    // still worth linking: dropping it here is exactly the bug this branch exists to
-                    // avoid.
+
                     if (result.ExistingSeriesId is int existingSeriesId) {
                         request.SeriesId = existingSeriesId;
                         request.Title = result.ExistingSeriesTitle ?? request.Title;
@@ -197,8 +167,7 @@ public class SeriesRequestsController(
                     return await ResolveAsAlreadyPresentAsync(request, ct);
                 }
                 request.SeriesId = result.Series.Id;
-                // The title the series actually landed under, which is what the requester will
-                // look for.
+
                 request.Title = result.Series.Title;
                 if (result.Warnings.Count > 0)
                     logger.LogWarning(
@@ -206,33 +175,28 @@ public class SeriesRequestsController(
                         request.Id, result.Series.Title, string.Join(" ", result.Warnings));
             }
             if (request.SeriesId is not int seriesId) {
-                // A chapters request whose series was deleted since: nothing to queue, so approving
-                // it would only tell the requester their chapters are on the way.
+
                 await ReleaseClaimAsync(request);
-                return this.Conflict(localizer, "error.requests.seriesGone");
+                return ConflictMsg("error.requests.seriesGone");
             }
-            // The queue would drop every chapter of an archived series, and the request would read
-            // as approved with nothing on the way.
-            // Unfiltered, or a series outside the caller's root folders reads as active.
+
             if (await db.Series.IgnoreQueryFilters().AnyAsync(s => s.Id == seriesId && s.ArchivedAt != null, ct)) {
                 await ReleaseClaimAsync(request);
-                // Like Add: the id only goes to a caller who can open the series.
+
                 return await db.Series.AnyAsync(s => s.Id == seriesId, ct)
-                    ? this.ArchivedExists(localizer, seriesId)
-                    : this.Conflict(localizer, "error.series.alreadyExists");
+                    ? this.ArchivedExists(Localizer, seriesId)
+                    : ConflictMsg("error.series.alreadyExists");
             }
             queued = await QueueRangeAsync(seriesId, request.Title, request.ChapterStart, request.ChapterEnd, request.UserId, ct);
             request.Status = SeriesRequestStatus.Approved;
             request.ApprovalClaimedAtUtc = null;
             request.QueuedCount = queued;
-            request.ResolvedAt = DateTime.UtcNow;
+            request.ResolvedAt = UtcNow;
             request.ResolvedByUserId = currentUser.UserId;
             request.ResolutionNote = Trimmed(body.Note);
             await db.SaveChangesAsync(ct);
         } catch (Exception ex) {
-            // Only the save above clears the claim, so any throw here (including cancellation, e.g.
-            // an admin closing the tab mid-approval) must release it or the request stays stuck
-            // reading Processing, refusing Reject, Delete and retried approvals until it expires.
+
             logger.LogWarning(ex, "Releasing the approval claim on request {Id} after a failure", request.Id);
             await ReleaseClaimAsync(request);
             throw;
@@ -241,15 +205,15 @@ public class SeriesRequestsController(
         return Ok((await ToDtosAsync([request], ct))[0]);
     }
 
-    private async Task<IActionResult> ResolveClaimConflictAsync(int id, CancellationToken ct) {
+    async Task<IActionResult> ResolveClaimConflictAsync(int id, CancellationToken ct) {
         var status = await db.SeriesRequests.IgnoreQueryFilters().AsNoTracking().Where(r => r.Id == id).Select(r => (SeriesRequestStatus?)r.Status)
             .FirstOrDefaultAsync(ct);
         return status is null or SeriesRequestStatus.Pending or SeriesRequestStatus.Processing
-            ? this.Conflict(localizer, "error.requests.approvalInProgress")
-            : this.Conflict(localizer, "error.requests.alreadyResolved");
+            ? ConflictMsg("error.requests.approvalInProgress")
+            : ConflictMsg("error.requests.alreadyResolved");
     }
 
-    private async Task ReleaseClaimAsync(SeriesRequest request) {
+    async Task ReleaseClaimAsync(SeriesRequest request) {
         try {
             await db.SeriesRequests.IgnoreQueryFilters()
                 .Where(r => r.Id == request.Id && r.Status == SeriesRequestStatus.Processing)
@@ -264,28 +228,25 @@ public class SeriesRequestsController(
         } catch (Exception ex) { logger.LogError(ex, "Could not release the approval claim on request {Id}", request.Id); }
     }
 
-    private async Task ResolveAsDuplicateAsync(SeriesRequest request) {
+    async Task ResolveAsDuplicateAsync(SeriesRequest request) {
         try {
-            var note = localizer.GetFor(await locales.ResolveAsync(request.UserId, CancellationToken.None), "error.requests.alreadyPending");
+            var note = Localizer.GetFor(await locales.ResolveAsync(request.UserId, CancellationToken.None), "error.requests.alreadyPending");
             await db.SeriesRequests.IgnoreQueryFilters()
                 .Where(r => r.Id == request.Id && r.Status == SeriesRequestStatus.Processing)
                 .ExecuteUpdateAsync(
-        setters => setters.SetProperty(r => r.Status, SeriesRequestStatus.Rejected).SetProperty(r => r.ApprovalClaimedAtUtc, (DateTime?)null).SetProperty(r => r.ResolvedAt, DateTime.UtcNow).SetProperty(r => r.ResolutionNote, note),
+        setters => setters.SetProperty(r => r.Status, SeriesRequestStatus.Rejected).SetProperty(r => r.ApprovalClaimedAtUtc, (DateTime?)null).SetProperty(r => r.ResolvedAt, UtcNow).SetProperty(r => r.ResolutionNote, note),
         CancellationToken.None);
         } catch (Exception ex) {
             logger.LogError(ex, "Could not resolve request {Id} as a duplicate after a failed release", request.Id);
         }
     }
 
-    [Authorize(Policy = Policies.Admin), HttpPost("{id:int}/reject")]
-    public async Task<IActionResult> Reject(int id, [FromBody] RejectSeriesRequestBody body, CancellationToken ct) {
+    [AdminOnly, HttpPost("{id:int}/reject")]
+    public async Task<IActionResult> Reject(int id, RejectSeriesRequestBody body, CancellationToken ct) {
         var exists = await db.SeriesRequests.IgnoreQueryFilters().AsNoTracking().AnyAsync(r => r.Id == id, ct);
         if (!exists) return NotFound();
-        // Conditional write instead of read-then-save on a tracked entity: a Chapters approval that
-        // completes between the read and this save used to be overwritten by Rejected here, telling
-        // the requester their request was declined when it had just been granted. On 0 rows the
-        // request is either mid-approval or already resolved one way or another.
-        var resolvedAt = DateTime.UtcNow;
+
+        var resolvedAt = UtcNow;
         var note = Trimmed(body.Note);
         var affected = await db.SeriesRequests.IgnoreQueryFilters().Where(r => r.Id == id && r.Status == SeriesRequestStatus.Pending)
             .ExecuteUpdateAsync(setters => setters.SetProperty(r => r.Status, SeriesRequestStatus.Rejected).SetProperty(r => r.ResolvedAt, resolvedAt)
@@ -304,27 +265,26 @@ public class SeriesRequestsController(
             : await db.SeriesRequests.FirstOrDefaultAsync(r => r.Id == id, ct);
         if (request is null) return NotFound();
         if (request.Status == SeriesRequestStatus.Processing)
-            return this.Conflict(localizer, "error.requests.approvalInProgress");
+            return ConflictMsg("error.requests.approvalInProgress");
         if (!IsAdmin && request.Status != SeriesRequestStatus.Pending)
-            return this.Conflict(localizer, "error.requests.alreadyResolved");
+            return ConflictMsg("error.requests.alreadyResolved");
         db.SeriesRequests.Remove(request);
         await db.SaveChangesAsync(ct);
         return NoContent();
     }
 
-    private async Task<int> QueueRangeAsync(int seriesId, string title, decimal? start, decimal? end, int requesterId, CancellationToken ct) {
+    async Task<int> QueueRangeAsync(int seriesId, string title, decimal? start, decimal? end, int requesterId, CancellationToken ct) {
         var candidates = await db.Chapters.IgnoreQueryFilters().Where(c => c.SeriesId == seriesId && c.ChapterFileId == null)
             .Select(c => new { c.Id, c.Number })
             .ToListAsync(ct);
         var wanted = candidates.Where(c => InRange(c.Number, start, end)).Select(c => c.Id).ToList();
-        var queuedItemIds = new List<int>();
+        List<int> queuedItemIds = [];
         foreach (var chapterId in wanted)
             try {
                 if (await downloadQueue.EnqueueChapterAsync(chapterId, ct, DownloadOrigin.RequestApproval, requesterId) is { } item)
                     queuedItemIds.Add(item.Id);
             } catch (InvalidOperationException ex) {
-                // A cooldown or a source that can't serve this series. Everything queued so far
-                // stands, and the count the admin sees is the honest one.
+
                 logger.LogWarning(ex, "Stopped queueing request chapters for series {SeriesId}", seriesId);
                 break;
             }
@@ -332,35 +292,28 @@ public class SeriesRequestsController(
         return queuedItemIds.Count;
     }
 
-    private static bool InRange(decimal? number, decimal? start, decimal? end) {
+    static bool InRange(decimal? number, decimal? start, decimal? end) {
         if (start is null && end is null) return true;
-        // Unnumbered (one-shots, unparsed specials): there is no number to compare, so a bounded
-        // request cannot be asking for it.
+
         if (number is not decimal n) return false;
         return (start is null || n >= start) && (end is null || n <= end);
     }
 
-    private async Task<IActionResult> ResolveAsAlreadyPresentAsync(SeriesRequest request, CancellationToken ct) {
+    async Task<IActionResult> ResolveAsAlreadyPresentAsync(SeriesRequest request, CancellationToken ct) {
         request.Status = SeriesRequestStatus.Approved;
         request.ApprovalClaimedAtUtc = null;
         request.QueuedCount = 0;
-        request.ResolvedAt = DateTime.UtcNow;
+        request.ResolvedAt = UtcNow;
         request.ResolvedByUserId = currentUser.UserId;
-        // Rendered now, in the requester's own language, rather than carrying a key: ResolutionNote
-        // is also where an admin's free-text rejection note lives, and the requests page and the
-        // inbox notification both show it verbatim (see NotifyResolved). A stored key would have
-        // nowhere to fall back to for that free-text case.
-        request.ResolutionNote = localizer.GetFor(await locales.ResolveAsync(request.UserId, ct), "error.requests.alreadyInLibrary");
+
+        request.ResolutionNote = Localizer.GetFor(await locales.ResolveAsync(request.UserId, ct), "error.requests.alreadyInLibrary");
         await db.SaveChangesAsync(ct);
         await NotifyResolvedAsync(request, approved: true, queued: 0, ct);
         return Ok((await ToDtosAsync([request], ct))[0]);
     }
 
-    private async Task NotifyResolvedAsync(SeriesRequest request, bool approved, int queued, CancellationToken ct) {
-        // Three sentences rather than one built by concatenation: "approved and queued", "approved,
-        // already here" and "declined" are different statements, and a language that reorders them
-        // cannot do so if they arrive as fragments. The resolution note rides along as `note`, which
-        // the renderer appends verbatim: it is the admin's own words and is not ours to translate.
+    async Task NotifyResolvedAsync(SeriesRequest request, bool approved, int queued, CancellationToken ct) {
+
         var key = approved
             ? queued > 0 ? "inbox.request.approvedQueued" : "inbox.request.approvedInLibrary"
             : "inbox.request.declined";
@@ -372,30 +325,29 @@ public class SeriesRequestsController(
             Level: approved ? NotificationLevel.Info : NotificationLevel.Warning, SeriesId: approved ? request.SeriesId : null,
             Url: approved && request.SeriesId is { } sid ? $"/series/{sid}" : "/requests"),
         InboxAudience.User(request.UserId));
-        // Outbound goes to the admins' channel rather than the requester, so it names who asked.
-        // The resolution is already saved, so a failure here must not turn it into an error response.
+
         try {
             var requester = await db.Users.Where(u => u.Id == request.UserId).Select(u => u.DisplayName ?? u.UserName).FirstOrDefaultAsync(ct);
             var locale = await locales.DefaultAsync(ct);
             notifications.Dispatch(
         NotificationEventType.RequestResolved,
-        new NotificationMessage(NotificationEventType.RequestResolved, Title: localizer.GetFor(locale, "notify.request.resolved.title"), Body: localizer.GetFor(
+        new NotificationMessage(NotificationEventType.RequestResolved, Title: Localizer.GetFor(locale, "notify.request.resolved.title"), Body: Localizer.GetFor(
                 locale, "notify.request.resolved.body",
-                new { outcome = approved ? "approved" : "rejected", user = requester ?? string.Empty, series = request.Title }), Level: approved ? NotificationLevel.Info : NotificationLevel.Warning, SeriesTitle: request.Title, SeriesId: request.SeriesId, Url: request.SeriesId is { } seriesId ? $"/series/{seriesId}" : "/requests"));
+                new { outcome = approved ? "approved" : "rejected", user = requester ?? "", series = request.Title }), Level: approved ? NotificationLevel.Info : NotificationLevel.Warning, SeriesTitle: request.Title, SeriesId: request.SeriesId, Url: request.SeriesId is { } seriesId ? $"/series/{seriesId}" : "/requests"));
         } catch (Exception ex) when (ex is not OperationCanceledException) {
             logger.LogWarning(ex, "Could not send the resolved notification for request {Id}", request.Id);
         }
     }
 
-    private static string RangeKey(decimal? start, decimal? end) => (start, end) switch {
+    static string RangeKey(decimal? start, decimal? end) => (start, end) switch {
         (null, null) => "inbox.request.range.all",
         (not null, null) => "inbox.request.range.from",
         (null, not null) => "inbox.request.range.upTo",
         _ => "inbox.request.range.between",
     };
-    private static string ChapterLabel(decimal? number) =>
-        number?.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty;
-    private async Task<List<SeriesRequestDto>> ToDtosAsync(IReadOnlyList<SeriesRequest> rows, CancellationToken ct) {
+    static string ChapterLabel(decimal? number) =>
+        number?.ToString("0.###", Inv) ?? "";
+    async Task<List<SeriesRequestDto>> ToDtosAsync(IReadOnlyList<SeriesRequest> rows, CancellationToken ct) {
         var ids = rows.SelectMany(r => new int?[] { r.UserId, r.ResolvedByUserId, r.EditedByUserId }).OfType<int>().Distinct()
             .ToList();
         var loginNamesVisible = await UserNameVisibility.LoginNamesVisibleAsync(appSettings, ct);
@@ -403,12 +355,12 @@ public class SeriesRequestsController(
             .ToDictionary(u => u.Id, u => UserNameVisibility.For(currentUser, u.Id, u.DisplayName, u.UserName, loginNamesVisible));
         return [.. rows.Select(
         r => SeriesRequestDto.FromEntity(
-            r, names.GetValueOrDefault(r.UserId) ?? localizer.Get("error.requests.unknownUser"),
+            r, names.GetValueOrDefault(r.UserId) ?? Localizer.Get("error.requests.unknownUser"),
             r.ResolvedByUserId is int by ? names.GetValueOrDefault(by) : null,
             r.EditedByUserId is int editor ? names.GetValueOrDefault(editor) : null))];
     }
 
-    private static string? Trimmed(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
-    private static (decimal?, decimal?) NormalizeRange(decimal? start, decimal? end) =>
+    static string? Trimmed(string? value) => Blank(value) ? null : value.Trim();
+    static (decimal?, decimal?) NormalizeRange(decimal? start, decimal? end) =>
         (start is null or < 0 ? null : start, end is null or < 0 ? null : end);
 }

@@ -1,257 +1,212 @@
 namespace Maki.Core.Download;
 
-public class TransmissionClient : ITorrentClient {
-    private const string SessionHeader = "X-Transmission-Session-Id";
-    private const int LabelsVersion = 16;
-    private const int LabelsOnAddVersion = 17;
-    private sealed class Session {
+public class TransmissionClient : TorrentClientBase {
+    const string SessionHeader = "X-Transmission-Session-Id";
+    const int LabelsVersion = 16, LabelsOnAddVersion = 17;
+    class Session {
         public volatile string? SessionId;
         public volatile int RpcVersion;
         public volatile bool Detected;
         public SemaphoreSlim DetectLock { get; } = new(1, 1);
     }
 
-    private static readonly JsonElement EmptyObject = JsonDocument.Parse("{}").RootElement;
-    private readonly ConcurrentDictionary<(string Url, string Username), Session> _sessions = new();
-    public TransmissionClient() {
-        var retry = new TransientRetryHandler { InnerHandler = new HttpClientHandler() };
-        Client = new HttpClient(retry) { Timeout = TimeSpan.FromSeconds(30) };
-    }
+    static readonly JsonElement EmptyObject = JsonDocument.Parse("{}").RootElement;
+    readonly ConcurrentDictionary<(string Url, string Username), Session> _sessions = new();
 
-    internal TransmissionClient(HttpMessageHandler handler) => Client = new HttpClient(handler);
-    private HttpClient Client { get; }
-    public TorrentClientKind Kind => TorrentClientKind.Transmission;
-    public bool UsesUsername => true;
-    public string DefaultUrl => "http://localhost:9091";
-    public async Task PingAsync(TorrentClientSettings settings, CancellationToken ct = default) {
-        var session = SessionFor(settings);
-        await DetectAsync(settings, session, force: true, ct);
-    }
+    public TransmissionClient() : base(cookies: false) { }
+    internal TransmissionClient(HttpMessageHandler handler) : base(handler) { }
 
-    public async Task<string?> AddAsync(TorrentClientSettings settings, string magnetOrUrl, CancellationToken ct = default) {
-        var session = await EnsureAsync(settings, ct);
-        return await AddCoreAsync(settings, session, new Dictionary<string, object?> { ["filename"] = magnetOrUrl }, ct);
-    }
+    public override TorrentClientKind Kind => TorrentClientKind.Transmission;
+    public override bool UsesUsername => true;
+    public override string DefaultUrl => "http://localhost:9091";
+    public override Task PingAsync(TorrentClientSettings settings, CancellationToken ct = default) =>
+        DetectAsync(settings, SessionFor(settings), true, ct);
 
-    public async Task AddFileAsync(TorrentClientSettings settings, byte[] torrent, string infoHash, CancellationToken ct = default) {
-        var session = await EnsureAsync(settings, ct);
-        await AddCoreAsync(settings, session, new Dictionary<string, object?> { ["metainfo"] = Convert.ToBase64String(torrent) }, ct);
-    }
+    public override async Task<string?> AddAsync(TorrentClientSettings settings, string magnetOrUrl, CancellationToken ct = default) =>
+        await AddCoreAsync(settings, await EnsureAsync(settings, ct), new() { ["filename"] = magnetOrUrl }, ct);
 
-    public async Task<IReadOnlyList<ClientTorrent>> ListAsync(TorrentClientSettings settings, CancellationToken ct = default) {
+    public override async Task AddFileAsync(TorrentClientSettings settings, byte[] torrent, string infoHash, CancellationToken ct = default) =>
+        await AddCoreAsync(settings, await EnsureAsync(settings, ct), new() { ["metainfo"] = Convert.ToBase64String(torrent) }, ct);
+
+    public override async Task<IReadOnlyList<ClientTorrent>> ListAsync(TorrentClientSettings settings, CancellationToken ct = default) {
         var session = await EnsureAsync(settings, ct);
         var args = new Dictionary<string, object?> {
-        ["fields"] = new[] {
-            "hashString", "name", "percentDone", "isFinished", "status", "error", "errorString", "downloadDir", "labels",
-            "addedDate", "peersConnected", "uploadRatio", "secondsSeeding"}};
-        var result = await CallAsync(settings, session, "torrent-get", args, TorrentClientFailure.Unreachable, ct);
-        var list = new List<ClientTorrent>();
-        if (!result.TryGetProperty("torrents", out var torrents) || torrents.ValueKind != JsonValueKind.Array) return list;
-        foreach (var t in torrents.EnumerateArray()) {
-            if (UsesLabels(settings, session) && !HasLabel(t, "labels", settings.Label)) continue;
-            var hash = ReadString(t, "hashString");
+            ["fields"] = new[] {
+                "hashString", "name", "percentDone", "isFinished", "status", "error", "errorString", "downloadDir", "labels",
+                "addedDate", "peersConnected", "uploadRatio", "secondsSeeding"
+            }
+        };
+        var res = await CallAsync(settings, session, "torrent-get", args, TorrentClientFailure.Unreachable, ct);
+        List<ClientTorrent> list = [];
+        foreach (var t in res.ArrItems("torrents")) {
+            if (UsesLabels(settings, session) && !HasLabel(t, settings.Label)) continue;
+            var hash = t.Str("hashString") ?? "";
             if (hash.Length == 0) continue;
-            var percent = ReadDouble(t, "percentDone");
-            var error = ReadInt(t, "error");
-            var status = ReadInt(t, "status");
-            var finished = ReadBool(t, "isFinished");
-            var complete = (finished || percent >= 1.0) && error != 3 && status is not (1 or 2);
-            var name = ReadString(t, "name");
-            var added = ReadLong(t, "addedDate");
-            var message = ReadString(t, "errorString");
-            list.Add(
-        new ClientTorrent(
-                hash.ToLowerInvariant(), name, percent, complete, JoinPath(ReadString(t, "downloadDir"), name),
+            var percent = t.Dbl("percentDone") ?? 0;
+            var error = t.Int("error") ?? 0;
+            var status = t.Int("status") ?? 0;
+            var complete = (t.Bool("isFinished") || percent >= 1.0) && error != 3 && status is not (1 or 2);
+            var name = t.Str("name") ?? "";
+            var added = t.Long("addedDate") ?? 0;
+            var msg = t.Str("errorString") ?? "";
+            list.Add(new ClientTorrent(
+                hash.ToLowerInvariant(), name, percent, complete, JoinPath(t.Str("downloadDir") ?? "", name),
                 added > 0 ? DateTimeOffset.FromUnixTimeSeconds(added) : DateTimeOffset.MinValue, error == 3,
-                error != 0 && message.Length > 0 ? message : null, status is 0 or 1 or 2 or 3,
-                t.TryGetProperty("peersConnected", out _) ? ReadInt(t, "peersConnected") : null, Ratio(t),
-                t.TryGetProperty("secondsSeeding", out _) ? TimeSpan.FromSeconds(Math.Max(0, ReadLong(t, "secondsSeeding"))) : null));
+                error != 0 && msg.Length > 0 ? msg : null, status is 0 or 1 or 2 or 3,
+                t.Int("peersConnected"), Ratio(t),
+                t.Long("secondsSeeding") is { } s ? Secs(Max(0, s)) : null));
         }
         return list;
     }
 
-    public async Task<TorrentRemoval> RemoveAsync(TorrentClientSettings settings, string hash, bool deleteData, CancellationToken ct = default) {
+    public override async Task<TorrentRemoval> RemoveAsync(TorrentClientSettings settings, string hash, bool deleteData, CancellationToken ct = default) {
         var session = await EnsureAsync(settings, ct);
-        // torrent-remove answers success for a hash it does not have, so presence is checked first.
-        var args = new Dictionary<string, object?> { ["ids"] = new[] { hash }, ["fields"] = new[] { "hashString", "labels" } };
-        var result = await CallAsync(settings, session, "torrent-get", args, TorrentClientFailure.Unreachable, ct);
-        var torrent = result.TryGetProperty("torrents", out var torrents) && torrents.ValueKind == JsonValueKind.Array
-            ? torrents.EnumerateArray().FirstOrDefault(t => ReadString(t, "hashString").Equals(hash, StringComparison.OrdinalIgnoreCase))
-            : default;
+        var res = await CallAsync(settings, session, "torrent-get",
+            new() { ["ids"] = new[] { hash }, ["fields"] = new[] { "hashString", "labels" } }, TorrentClientFailure.Unreachable, ct);
+        var torrent = res.ArrItems("torrents").FirstOrDefault(t => EqI(t.Str("hashString"), hash));
         if (torrent.ValueKind != JsonValueKind.Object) return TorrentRemoval.Absent;
-        if (UsesLabels(settings, session) && !HasLabel(torrent, "labels", settings.Label)) return TorrentRemoval.HeldOutsideLabel;
-        var remove = new Dictionary<string, object?> { ["ids"] = new[] { hash }, ["delete-local-data"] = deleteData };
-        await CallAsync(settings, session, "torrent-remove", remove, TorrentClientFailure.Rejected, ct);
+        if (UsesLabels(settings, session) && !HasLabel(torrent, settings.Label)) return TorrentRemoval.HeldOutsideLabel;
+        await CallAsync(settings, session, "torrent-remove",
+            new() { ["ids"] = new[] { hash }, ["delete-local-data"] = deleteData }, TorrentClientFailure.Rejected, ct);
         return TorrentRemoval.Removed;
     }
 
-    public async Task<TorrentSeedLimits> GetSeedLimitsAsync(TorrentClientSettings settings, CancellationToken ct = default) {
+    public override async Task<TorrentSeedLimits> GetSeedLimitsAsync(TorrentClientSettings settings, CancellationToken ct = default) {
         var session = await EnsureAsync(settings, ct);
-        var args = new Dictionary<string, object?> { ["fields"] = new[] { "seedRatioLimit", "seedRatioLimited" } };
-        var result = await CallAsync(settings, session, "session-get", args, TorrentClientFailure.Unreachable, ct);
-        var ratio = ReadDouble(result, "seedRatioLimit");
-        return new TorrentSeedLimits(ReadBool(result, "seedRatioLimited") && ratio >= 0 ? Math.Round(ratio, 3) : null, null);
+        var res = await CallAsync(settings, session, "session-get",
+            new() { ["fields"] = new[] { "seedRatioLimit", "seedRatioLimited" } }, TorrentClientFailure.Unreachable, ct);
+        var ratio = res.Dbl("seedRatioLimit") ?? 0;
+        return new TorrentSeedLimits(res.Bool("seedRatioLimited") && ratio >= 0 ? Round(ratio, 3) : null, null);
     }
 
-    private static double? Ratio(JsonElement t) {
-        if (!t.TryGetProperty("uploadRatio", out var v) || v.ValueKind != JsonValueKind.Number) return null;
-        var ratio = v.GetDouble();
-        return ratio switch {
-            -2 => double.PositiveInfinity,
-            < 0 => null,
-            _ => ratio,
-        };
-    }
+    static double? Ratio(JsonElement t) => t.Dbl("uploadRatio") switch {
+        null or < 0 and not -2 => null,
+        -2 => double.PositiveInfinity,
+        { } r => r
+    };
 
-    private async Task<string?> AddCoreAsync(TorrentClientSettings settings, Session session, Dictionary<string, object?> args, CancellationToken ct) {
+    async Task<string?> AddCoreAsync(TorrentClientSettings settings, Session session, Dictionary<string, object?> args, CancellationToken ct) {
         var labelOnAdd = UsesLabels(settings, session) && session.RpcVersion >= LabelsOnAddVersion;
         if (labelOnAdd) args["labels"] = new[] { settings.Label };
-        var result = await CallAsync(settings, session, "torrent-add", args, TorrentClientFailure.Rejected, ct);
-        var duplicate = false;
-        if (!result.TryGetProperty("torrent-added", out var entry) || entry.ValueKind != JsonValueKind.Object) {
-            duplicate = true;
-            if (!result.TryGetProperty("torrent-duplicate", out entry) || entry.ValueKind != JsonValueKind.Object) return null;
+        var res = await CallAsync(settings, session, "torrent-add", args, TorrentClientFailure.Rejected, ct);
+        var entry = res.Obj("torrent-added");
+        var duplicate = entry.ValueKind != JsonValueKind.Object;
+        if (duplicate) {
+            entry = res.Obj("torrent-duplicate");
+            if (entry.ValueKind != JsonValueKind.Object) return null;
         }
-        var hash = ReadString(entry, "hashString");
-        if (UsesLabels(settings, session) && entry.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.Number) {
-            var torrentId = id.GetInt32();
-            if (duplicate) await EnsureLabelledAsync(settings, session, torrentId, ct);
-            else if (!labelOnAdd) await SetLabelsAsync(settings, session, torrentId, [settings.Label], ct);
+        var hash = entry.Str("hashString") ?? "";
+        if (UsesLabels(settings, session) && entry.Int("id") is { } id) {
+            if (duplicate) await EnsureLabelledAsync(settings, session, id, ct);
+            else if (!labelOnAdd) await SetLabelsAsync(settings, session, id, [settings.Label], ct);
         }
         return hash.Length == 0 ? null : hash.ToLowerInvariant();
     }
 
-    private async Task EnsureLabelledAsync(TorrentClientSettings settings, Session session, int torrentId, CancellationToken ct) {
-        var args = new Dictionary<string, object?> { ["ids"] = new[] { torrentId }, ["fields"] = new[] { "labels" } };
-        var result = await CallAsync(settings, session, "torrent-get", args, TorrentClientFailure.Unreachable, ct);
-        var labels = new List<string>();
-        if (result.TryGetProperty("torrents", out var torrents) && torrents.ValueKind == JsonValueKind.Array)
-            foreach (var t in torrents.EnumerateArray()) {
-                if (HasLabel(t, "labels", settings.Label)) return;
-                if (t.TryGetProperty("labels", out var existing) && existing.ValueKind == JsonValueKind.Array)
-                    labels.AddRange(existing.EnumerateArray().Where(l => l.ValueKind == JsonValueKind.String).Select(l => l.GetString()!));
-            }
+    async Task EnsureLabelledAsync(TorrentClientSettings settings, Session session, int torrentId, CancellationToken ct) {
+        var res = await CallAsync(settings, session, "torrent-get",
+            new() { ["ids"] = new[] { torrentId }, ["fields"] = new[] { "labels" } }, TorrentClientFailure.Unreachable, ct);
+        List<string> labels = [];
+        foreach (var t in res.ArrItems("torrents")) {
+            if (HasLabel(t, settings.Label)) return;
+            labels.AddRange(t.ArrItems("labels").Where(l => l.ValueKind == JsonValueKind.String).Select(l => l.GetString()!));
+        }
         labels.Add(settings.Label);
         await SetLabelsAsync(settings, session, torrentId, labels.ToArray(), ct);
     }
 
-    private async Task SetLabelsAsync(TorrentClientSettings settings, Session session, int torrentId, string[] labels, CancellationToken ct) {
-        var args = new Dictionary<string, object?> { ["ids"] = new[] { torrentId }, ["labels"] = labels };
-        await CallAsync(settings, session, "torrent-set", args, TorrentClientFailure.Rejected, ct);
-    }
+    Task SetLabelsAsync(TorrentClientSettings settings, Session session, int torrentId, string[] labels, CancellationToken ct) =>
+        CallAsync(settings, session, "torrent-set", new() { ["ids"] = new[] { torrentId }, ["labels"] = labels }, TorrentClientFailure.Rejected, ct);
 
-    private static bool UsesLabels(TorrentClientSettings settings, Session session) =>
-        settings.Label.Length > 0 && session.RpcVersion >= LabelsVersion;
-    private Session SessionFor(TorrentClientSettings settings) =>
-        _sessions.GetOrAdd((settings.Url.Trim().TrimEnd('/'), settings.Username), _ => new Session());
-    private async Task<Session> EnsureAsync(TorrentClientSettings settings, CancellationToken ct) {
+    static bool UsesLabels(TorrentClientSettings s, Session session) => s.Label.Length > 0 && session.RpcVersion >= LabelsVersion;
+    Session SessionFor(TorrentClientSettings s) => _sessions.GetOrAdd((s.Url.Trim().TrimEnd('/'), s.Username), _ => new());
+
+    async Task<Session> EnsureAsync(TorrentClientSettings settings, CancellationToken ct) {
         var session = SessionFor(settings);
         if (!session.Detected)
-            try { await DetectAsync(settings, session, force: false, ct); } catch (TorrentClientException ex) when (ex.Failure == TorrentClientFailure.Unreachable) {
-                // The real call reports an unreachable daemon.
-            }
+            try { await DetectAsync(settings, session, false, ct); }
+            catch (TorrentClientException ex) when (ex.Failure == TorrentClientFailure.Unreachable) { }
         return session;
     }
 
-    private async Task DetectAsync(TorrentClientSettings settings, Session session, bool force, CancellationToken ct) {
+    async Task DetectAsync(TorrentClientSettings settings, Session session, bool force, CancellationToken ct) {
         await session.DetectLock.WaitAsync(ct);
         try {
             if (!force && session.Detected) return;
-            var args = new Dictionary<string, object?> { ["fields"] = new[] { "rpc-version", "rpc-version-semver", "version", "rpc_version", "rpc_version_semver" } };
-            var result = await CallAsync(settings, session, "session-get", args, TorrentClientFailure.Unreachable, ct);
-            var version = Math.Max(ReadInt(result, "rpc-version"), ReadInt(result, "rpc_version"));
-            session.RpcVersion = version;
+            var res = await CallAsync(settings, session, "session-get",
+                new() { ["fields"] = new[] { "rpc-version", "rpc-version-semver", "version", "rpc_version", "rpc_version_semver" } },
+                TorrentClientFailure.Unreachable, ct);
+            session.RpcVersion = Max(res.Int("rpc-version") ?? 0, res.Int("rpc_version") ?? 0);
             session.Detected = true;
         } finally { session.DetectLock.Release(); }
     }
 
-    private async Task<JsonElement> CallAsync(
+    async Task<JsonElement> CallAsync(
         TorrentClientSettings settings, Session session, string method, Dictionary<string, object?> arguments,
         TorrentClientFailure resultFailure, CancellationToken ct) {
         if (!Uri.TryCreate(Endpoint(settings.Url), UriKind.Absolute, out var endpoint))
-            throw new TorrentClientException(TorrentClientFailure.Unreachable, "Transmission URL is not valid");
-        var body = JsonSerializer.Serialize(new Dictionary<string, object?> { ["method"] = method, ["arguments"] = arguments });
+            throw Fail(TorrentClientFailure.Unreachable, "Transmission URL is not valid");
+        var body = JsonSerializer.Serialize(new { method, arguments });
         for (var attempt = 0; ; attempt++) {
-            using var request = new HttpRequestMessage(HttpMethod.Post, endpoint) { Content = new StringContent(body, Encoding.UTF8, "application/json"), };
-            if (session.SessionId is { } id) request.Headers.TryAddWithoutValidation(SessionHeader, id);
-            if (settings.Username.Length > 0) {
-                var credentials = Convert.ToBase64String(Encoding.UTF8.GetBytes($"{settings.Username}:{settings.Password}"));
-                request.Headers.Authorization = new AuthenticationHeaderValue("Basic", credentials);
+            using var req = new HttpRequestMessage(HttpMethod.Post, endpoint) {
+                Content = new StringContent(body, Encoding.UTF8, "application/json")
+            };
+            if (session.SessionId is { } id) req.Headers.TryAddWithoutValidation(SessionHeader, id);
+            if (settings.Username.Length > 0)
+                req.Headers.Authorization = new AuthenticationHeaderValue("Basic",
+                    Convert.ToBase64String(Encoding.UTF8.GetBytes($"{settings.Username}:{settings.Password}")));
+            HttpResponseMessage res;
+            try { res = await Client.SendAsync(req, ct); }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested) {
+                throw Fail(TorrentClientFailure.Unreachable, "Transmission did not answer: " + ex.Message, ex);
             }
-            HttpResponseMessage response;
-            try { response = await Client.SendAsync(request, ct); } catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested) {
-                throw new TorrentClientException(TorrentClientFailure.Unreachable, "Transmission did not answer: " + ex.Message, ex);
-            }
-            using (response) {
-                if (response.StatusCode == HttpStatusCode.Conflict) {
-                    if (attempt == 0 && response.Headers.TryGetValues(SessionHeader, out var values)) {
+            using (res) {
+                if (res.StatusCode == HttpStatusCode.Conflict) {
+                    if (attempt == 0 && res.Headers.TryGetValues(SessionHeader, out var values)) {
                         session.SessionId = values.FirstOrDefault();
                         continue;
                     }
-                    throw new TorrentClientException(TorrentClientFailure.Unreachable, "Transmission refused the session id");
+                    throw Fail(TorrentClientFailure.Unreachable, "Transmission refused the session id");
                 }
-                if (response.StatusCode == HttpStatusCode.Unauthorized)
-                    throw new TorrentClientException(TorrentClientFailure.LoginFailed, "Transmission login failed (check username/password)");
-                if (!response.IsSuccessStatusCode)
-                    throw new TorrentClientException(TorrentClientFailure.Unreachable, "Transmission answered with status " + (int)response.StatusCode);
-                var text = await response.Content.ReadAsStringAsync(ct);
-                return ParseEnvelope(text, resultFailure);
+                if (res.StatusCode == HttpStatusCode.Unauthorized)
+                    throw Fail(TorrentClientFailure.LoginFailed, "Transmission login failed (check username/password)");
+                if (!res.IsSuccessStatusCode)
+                    throw Fail(TorrentClientFailure.Unreachable, "Transmission answered with status " + (int)res.StatusCode);
+                return ParseEnvelope(await res.Content.ReadAsStringAsync(ct), resultFailure);
             }
         }
     }
 
-    private static JsonElement ParseEnvelope(string text, TorrentClientFailure resultFailure) {
+    static JsonElement ParseEnvelope(string text, TorrentClientFailure resultFailure) {
         JsonDocument doc;
-        try { doc = JsonDocument.Parse(text); } catch (JsonException ex) {
-            throw new TorrentClientException(TorrentClientFailure.Unreachable, "Transmission answered with something other than JSON", ex);
-        }
+        try { doc = JsonDocument.Parse(text); }
+        catch (JsonException ex) { throw Fail(TorrentClientFailure.Unreachable, "Transmission answered with something other than JSON", ex); }
         using (doc) {
             var root = doc.RootElement;
             if (root.ValueKind != JsonValueKind.Object)
-                throw new TorrentClientException(TorrentClientFailure.Unreachable, "Transmission answered with an unexpected body");
-            if (root.TryGetProperty("result", out var result)) {
+                throw Fail(TorrentClientFailure.Unreachable, "Transmission answered with an unexpected body");
+            if (root.Prop("result") is { } result) {
                 if (result.ValueKind == JsonValueKind.String) {
-                    var message = result.GetString();
-                    if (!string.Equals(message, "success", StringComparison.Ordinal))
-                        throw new TorrentClientException(resultFailure, "Transmission reported: " + message);
-                    return root.TryGetProperty("arguments", out var args) && args.ValueKind == JsonValueKind.Object
-                        ? args.Clone()
-                        : EmptyObject;
+                    var msg = result.GetString();
+                    if (!Eq(msg, "success")) throw Fail(resultFailure, "Transmission reported: " + msg);
+                    var args = root.Obj("arguments");
+                    return args.ValueKind == JsonValueKind.Object ? args.Clone() : EmptyObject;
                 }
                 if (result.ValueKind == JsonValueKind.Object) return result.Clone();
             }
-            if (root.TryGetProperty("error", out var error)) {
-                var message = error.ValueKind == JsonValueKind.Object && error.TryGetProperty("message", out var m)
-                    ? m.GetString()
-                    : error.ToString();
-                throw new TorrentClientException(resultFailure, "Transmission reported: " + message);
+            if (root.Prop("error") is { } error) {
+                var msg = error.Str("message") ?? error.ToString();
+                throw Fail(resultFailure, "Transmission reported: " + msg);
             }
-            throw new TorrentClientException(TorrentClientFailure.Unreachable, "Transmission answered with an unexpected body");
+            throw Fail(TorrentClientFailure.Unreachable, "Transmission answered with an unexpected body");
         }
     }
 
-    private static string Endpoint(string url) {
+    static string Endpoint(string url) {
         var trimmed = url.Trim().TrimEnd('/');
-        return trimmed.EndsWith("/rpc", StringComparison.OrdinalIgnoreCase) ? trimmed : trimmed + "/transmission/rpc";
+        return trimmed.EndsWith("/rpc", OrdinalIgnoreCase) ? trimmed : trimmed + "/transmission/rpc";
     }
 
-    private static string JoinPath(string directory, string name) {
-        if (directory.Length == 0) return name;
-        var separator = directory.Contains('\\') && !directory.Contains('/') ? '\\' : '/';
-        return directory.TrimEnd('/', '\\') + separator + name;
-    }
-
-    private static bool HasLabel(JsonElement torrent, string property, string label) =>
-        torrent.TryGetProperty(property, out var labels) && labels.ValueKind == JsonValueKind.Array
-        && labels.EnumerateArray().Any(l => l.ValueKind == JsonValueKind.String && string.Equals(l.GetString(), label, StringComparison.OrdinalIgnoreCase));
-    private static string ReadString(JsonElement e, string name) =>
-        e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
-    private static double ReadDouble(JsonElement e, string name) =>
-        e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetDouble() : 0;
-    private static long ReadLong(JsonElement e, string name) =>
-        e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt64(out var l) ? l : 0;
-    private static int ReadInt(JsonElement e, string name) =>
-        e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out var i) ? i : 0;
-    private static bool ReadBool(JsonElement e, string name) =>
-        e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.True;
+    static bool HasLabel(JsonElement torrent, string label) =>
+        torrent.ArrItems("labels").Any(l => l.ValueKind == JsonValueKind.String && EqI(l.GetString(), label));
 }

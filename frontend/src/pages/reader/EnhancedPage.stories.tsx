@@ -1,12 +1,10 @@
-import '../../styles/reader.css'
+import '@/styles/reader.css'
 import { useEffect, useMemo, useState, type CSSProperties } from 'react'
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor } from 'storybook/test'
 import { delay, http, HttpResponse } from 'msw'
-import { api } from '../../../.storybook/mocks/api'
-import { clickBtn } from '../../../.storybook/storyHelpers'
-import { serverEnhancedUrl } from '../../api/reader'
-import { applyA11yAttributes, setA11yPref } from '../../lib/a11yPrefs'
+import { api } from '@sb/mocks/api'
+import { clickBtn, expect, qHas, wf, type Meta, type StoryObj } from '@sb/storyHelpers'
+import { serverEnhancedUrl } from '@/api/reader'
+import { applyA11yAttributes, setA11yPref } from '@/lib/a11yPrefs'
 import EnhancedPage from './EnhancedPage'
 import { EnhanceScope, type PageEnhance } from './enhanceRuntime'
 import { FULL_REGION } from './pageShape'
@@ -87,9 +85,9 @@ function watchFades(root: HTMLElement) {
   observer.observe(root, { subtree: true, attributes: true, attributeFilter: ['data-fade'] })
   return observer
 }
-const waitCanvas = (el: HTMLElement) => waitFor(() => expect(el.querySelector('canvas.reader-enhanced')).not.toBeNull())
+const waitCanvas = (el: HTMLElement) => qHas(el, 'canvas.reader-enhanced')
 const waitServer = (el: HTMLElement, timeout?: number) =>
-  waitFor(() => { const img = serverImage(el); expect(img?.dataset.enhanced).toBe('true'); return img! }, timeout ? { timeout } : undefined)
+  wf(() => { const img = serverImage(el); expect(img?.dataset.enhanced).toBe('true'); return img! }, timeout ? { timeout } : undefined)
 
 async function runFadeCheck(el: HTMLElement, trigger: () => Promise<void>, opts: { preWait?: number; postWait?: number; timeout?: number; waitShowing?: boolean } = {}) {
   await waitCanvas(el)
@@ -97,7 +95,7 @@ async function runFadeCheck(el: HTMLElement, trigger: () => Promise<void>, opts:
   if (opts.preWait) await wait(opts.preWait)
   await trigger()
   await waitServer(el, opts.timeout)
-  if (opts.waitShowing) await waitFor(() => expect(events).toContain('showing:true'))
+  if (opts.waitShowing) await wf(() => expect(events).toContain('showing:true'))
   if (opts.postWait) await wait(opts.postWait)
   observer.disconnect()
 }
@@ -107,13 +105,13 @@ export const StandbyIsNotMeasured: Story = {
     await wait(500)
     await expect(reported).toHaveLength(0)
     await clickBtn(c, u, 'Show page')
-    await waitFor(() => expect(reported.length).toBeGreaterThan(0))
+    await wf(() => expect(reported.length).toBeGreaterThan(0))
     await wait(500)
     await expect(reported.flat()).not.toContain(0)
   },
 }
 export const SameSizeFollowsAStretchedPage: Story = {
-  args: { standby: false, stretchedSibling: true }, play: async () => { await waitFor(() => expect(reported.at(-1)).toEqual(expect.arrayContaining([0, 1]))) },
+  args: { standby: false, stretchedSibling: true }, play: async () => { await wf(() => expect(reported.at(-1)).toEqual(expect.arrayContaining([0, 1]))) },
 }
 export const ReadyUpscaleShowsOnAPlainPage: Story = {
   args: { standby: false, server: READY },
@@ -127,7 +125,7 @@ export const UpscaleFadesInOnAPageOnScreen: Story = {
     await expect(events).toContain('fade')
     await expect(events).toContain('fade:reader-enhanced-in')
     await expect(events.indexOf('fade')).toBeLessThan(events.indexOf('showing:true'))
-    await waitFor(() => expect(serverImage(el)?.dataset.fade).toBeUndefined())
+    await wf(() => expect(serverImage(el)?.dataset.fade).toBeUndefined())
   },
 }
 export const ReadyUpscaleOnATurnDoesNotFade: Story = {

@@ -1,9 +1,7 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, waitFor } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
-import { api, failApi, neverResolve } from '../../../.storybook/mocks/api'
-import { importPlans, importPlansLinked, importPlansRestore } from '../../../.storybook/mocks/operations/import'
-import { bodyOf, clickBtn, clickText, dialogOf, noText, seeRole, seeText, type TextMatch } from '../../../.storybook/storyHelpers'
+import { api, failApi, neverResolve } from '@sb/mocks/api'
+import { importPlans, importPlansLinked, importPlansRestore } from '@sb/mocks/operations/import'
+import { bodyOf, clickBtn, clickText, dialogOf, expect, fn, goneText, noText, seeRole, seeText, wf, type Meta, type StoryObj, type TextMatch } from '@sb/storyHelpers'
 import { ImportPlanModal } from './ImportPlanModal'
 
 type PlanItem = { folderName: string; metadataProviderId: string }
@@ -31,7 +29,7 @@ export const ArchivedSeriesRestore: Story = {
   play: async ({ canvasElement }) => {
     const body = bodyOf(canvasElement)
     await seeText(body, 'Restore Lantern Keepers')
-    await waitFor(() => expect(body.queryByText('In library')).not.toBeInTheDocument())
+    await wf(() => expect(body.queryByText('In library')).not.toBeInTheDocument())
   },
 }
 export const PlanFailed: Story = { parameters: { msw: [failApi('post', '/libraryimport/plan', 500, 'The root folder is not readable')] }, play: bodyText('The root folder is not readable') }
@@ -55,7 +53,7 @@ export const LargeImport: Story = {
     await clickBtn(d, userEvent, /Starlit Ferry 05/)
     await seeText(d, 'Starlit Ferry 05 - Ch.1.cbz')
     await userEvent.type(d.getByRole('textbox', { name: 'Find a folder' }), 'moth')
-    await waitFor(() => expect(d.queryByText('Starlit Ferry 05')).toBeNull())
+    await goneText(d, 'Starlit Ferry 05')
     await seeText(d, 'Moth Orchard')
   },
 }

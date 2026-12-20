@@ -1,8 +1,6 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
 import { Text } from '@mantine/core'
-import { expect, waitFor } from 'storybook/test'
-import type { MangaBakaTag } from '../../api/hooks'
-import { bodyOf, seeText } from '../../../.storybook/storyHelpers'
+import type { MangaBakaTag } from '@/api/hooks'
+import { bodyOf, expect, seeText, wf, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { TagBuckets } from '../TagBuckets'
 import { GlossaryText } from './Glossary'
 
@@ -24,7 +22,7 @@ const underlined = (root: HTMLElement) => [...root.querySelectorAll('.gloss-word
 export const Synopsis: Story = {
   play: async ({ canvas, canvasElement }) => {
     await canvas.findByText('senpai')
-    await waitFor(() => expect(underlined(canvasElement)).toEqual(['senpai', 'Sengoku', 'kouhai', 'ronin', 'Uke', 'Seme', 'Senpai', 'Kouhai', 'Shounen']))
+    await wf(() => expect(underlined(canvasElement)).toEqual(['senpai', 'Sengoku', 'kouhai', 'ronin', 'Uke', 'Seme', 'Senpai', 'Kouhai', 'Shounen']))
   },
 }
 export const HoverCard: Story = {
@@ -40,7 +38,7 @@ export const KeyboardToggle: Story = {
     await expect(word).toHaveAccessibleDescription('Ronin: A samurai with no master.')
     for (let i = 0; i < 20 && document.activeElement !== word; i++) await userEvent.tab()
     await expect(word).toHaveFocus()
-    const expanded = (v: 'true' | 'false') => waitFor(() => expect(word).toHaveAttribute('aria-expanded', v))
+    const expanded = (v: 'true' | 'false') => wf(() => expect(word).toHaveAttribute('aria-expanded', v))
     const press = async (key: string, v: 'true' | 'false') => { await userEvent.keyboard(key); await expanded(v) }
     await expanded('true')
     await press('{Escape}', 'false')
@@ -50,10 +48,10 @@ export const KeyboardToggle: Story = {
   },
 }
 export const MartialArtsSeries: Story = {
-  args: { seriesTags: [...tags.map((t) => t.name), 'Martial Arts'] }, play: async ({ canvas }) => { await waitFor(() => expect(canvas.getByText('qi')).toHaveClass('gloss-word')) },
+  args: { seriesTags: [...tags.map((t) => t.name), 'Martial Arts'] }, play: async ({ canvas }) => { await wf(() => expect(canvas.getByText('qi')).toHaveClass('gloss-word')) },
 }
 const edgeRaw = "He reads **senpai** stories and greets his senpai's friend. Not mahou. shoujo manga is fine. Set **in** a ronin town, it is a boys-love story."
 const Edges = () => <Text size="sm"><GlossaryText text={edgeRaw.replace(/\*\*/g, '')} tags={[]} raw={edgeRaw} /></Text>
 export const MatcherEdges: StoryObj<typeof Edges> = {
-  render: () => <Edges />, play: async ({ canvasElement }) => { await waitFor(() => expect(underlined(canvasElement)).toEqual(['senpai', 'shoujo', 'ronin', 'boys-love'])) },
+  render: () => <Edges />, play: async ({ canvasElement }) => { await wf(() => expect(underlined(canvasElement)).toEqual(['senpai', 'shoujo', 'ronin', 'boys-love'])) },
 }

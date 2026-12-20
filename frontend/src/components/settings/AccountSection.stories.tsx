@@ -1,12 +1,8 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor } from 'storybook/test'
 import type { HttpHandler } from 'msw'
-import { adminMe, failApi, getJson, signedInAs } from '../../../.storybook/mocks/api'
-import { settingsMsw } from '../../../.storybook/mocks/settings'
-import { mintSsoFresh, mintSsoStale, twoFactorOff, twoFactorOn } from '../../../.storybook/mocks/settings/data'
-import {
-  bodyOf, clickBtn, dialogOf, isDisabled, isEnabled, noRole, noText, route, seeRole, seeText, withMaxWidth, type ClickUser, type Scope,
-} from '../../../.storybook/storyHelpers'
+import { adminMe, failApi, getJson, signedInAs } from '@sb/mocks/api'
+import { settingsMsw } from '@sb/mocks/settings'
+import { mintSsoFresh, mintSsoStale, twoFactorOff, twoFactorOn } from '@sb/mocks/settings/data'
+import { bodyOf, clickBtn, dialogOf, expect, goneRole, isDisabled, isEnabled, noRole, noText, roleAttr, route, seeRole, seeText, wf, withMaxWidth, type ClickUser, type Meta, type Scope, type StoryObj } from '@sb/storyHelpers'
 import { ApiKeysSection, SignInSection } from './AccountSection'
 
 const meta = { component: SignInSection, tags: ['ai-generated'], parameters: { layout: 'padded', msw: settingsMsw() }, decorators: [withMaxWidth(820)] } satisfies Meta<typeof SignInSection>
@@ -29,10 +25,10 @@ export const SignInReader: Story = {
 export const ChangePassword = signStory(async ({ canvas, userEvent }) => {
   await openRow(canvas, userEvent, /^Password/)
   const change = await canvas.findByRole('button', { name: 'Change' })
-  await waitFor(() => expect(change).toHaveAttribute('aria-disabled', 'true'))
+  await wf(() => expect(change).toHaveAttribute('aria-disabled', 'true'))
   await userEvent.type(await canvas.findByLabelText('Current'), 'old-password')
   await userEvent.type(await canvas.findByLabelText('New'), 'a-much-longer-password')
-  await waitFor(() => expect(change).toHaveAttribute('aria-disabled', 'false'))
+  await wf(() => expect(change).toHaveAttribute('aria-disabled', 'false'))
   await userEvent.click(change)
   await seeText(bodyOf(), 'Password changed. Other devices have been signed out.')
 })
@@ -41,7 +37,7 @@ export const ChangePasswordTooShort = signStory(async ({ canvas, userEvent }) =>
   await userEvent.type(await canvas.findByLabelText('Current'), 'old-password')
   await userEvent.type(await canvas.findByLabelText('New'), 'short')
   const change = canvas.getByRole('button', { name: 'Change' })
-  await waitFor(() => expect(change).toHaveAttribute('aria-disabled', 'true'))
+  await wf(() => expect(change).toHaveAttribute('aria-disabled', 'true'))
   await userEvent.hover(change)
   await seeText(bodyOf(), 'The new password needs at least 10 characters')
 })
@@ -69,7 +65,7 @@ export const TwoFactorEnableShowsRecoveryCodes = signStory(async ({ canvas, canv
   await userEvent.type(await canvas.findByLabelText('Your password'), 'my-password')
   await clickBtn(canvas, userEvent, 'Verify and enable')
   const body = bodyOf(canvasElement)
-  await waitFor(() => expect(body.getByText(/a1b2-c3d4/)).toBeVisible())
+  await wf(() => expect(body.getByText(/a1b2-c3d4/)).toBeVisible())
   await seeRole(body, 'button', 'I have saved them')
 })
 export const TwoFactorWithoutPasswordLogin = signStory(async ({ canvas }) => {
@@ -90,14 +86,14 @@ export const SsoLinkedJustNow: Story = {
 }
 export const SsoLinkDenied: Story = {
   parameters: route('/settings?oidcLinkError=access_denied'),
-  play: async ({ canvas }) => { await seeText(canvas, 'Single sign-on'); await waitFor(() => expect(bodyOf().queryAllByRole('alert').length).toBeGreaterThan(0)) },
+  play: async ({ canvas }) => { await seeText(canvas, 'Single sign-on'); await wf(() => expect(bodyOf().queryAllByRole('alert').length).toBeGreaterThan(0)) },
 }
 export const SignOutOtherSessions = signStory(async ({ canvas, userEvent }) => { await clickBtn(canvas, userEvent, 'Sign out everywhere else'); await seeText(bodyOf(), 'Other sessions signed out') })
 export const ApiKeysList = keyStory(async ({ canvas }) => { await seeText(canvas, 'Home automation', 'Old laptop', 'Revoked'); await noText(canvas, 'Reading app') })
 export const ApiKeysEmpty = keyStory(async ({ canvas, userEvent }) => {
   await seeText(canvas, /No keys yet/)
   await clickBtn(canvas, userEvent, 'New key')
-  await waitFor(() => expect(canvas.getByRole('button', { name: 'Create' })).toHaveAttribute('aria-disabled', 'true'))
+  await roleAttr(canvas, 'button', 'Create', 'aria-disabled', 'true')
 }, getJson('/account/apikeys', []))
 export const ApiKeyCreateShowsSecretOnce = keyStory(async ({ canvas, canvasElement, userEvent }) => {
   await clickBtn(canvas, userEvent, 'New key')
@@ -107,7 +103,7 @@ export const ApiKeyCreateShowsSecretOnce = keyStory(async ({ canvas, canvasEleme
   const d = await dialogOf(undefined, canvasElement)
   await seeText(d, 'mk_9z8y_example-secret-shown-once')
   await clickBtn(d, userEvent, 'I have copied it')
-  await waitFor(() => expect(bodyOf(canvasElement).queryByRole('dialog')).toBeNull())
+  await goneRole(bodyOf(canvasElement), 'dialog')
 })
 export const ApiKeyCreateWithRecentSso = keyStory(async ({ canvas, canvasElement, userEvent }) => {
   await clickBtn(canvas, userEvent, 'New key')
@@ -122,7 +118,7 @@ export const ApiKeyCreateWithStaleSso = keyStory(async ({ canvas, userEvent }) =
   await seeText(canvas, /needs a sign-in from the last 10 minutes/)
   const again = await canvas.findByRole('link', { name: 'Sign in again' })
   await expect(again.getAttribute('href')).toMatch(/^\/api\/v1\/auth\/oidc\/challenge\?returnUrl=.*%23api-keys$/)
-  await waitFor(() => expect(canvas.getByRole('button', { name: 'Create' })).toHaveAttribute('aria-disabled', 'true'))
+  await roleAttr(canvas, 'button', 'Create', 'aria-disabled', 'true')
   await expect(canvas.queryByLabelText('Your password')).toBeNull()
 }, getJson('/account/mint-proof', mintSsoStale))
 export const ApiKeyRevokeConfirm = keyStory(async ({ canvas, canvasElement, userEvent }) => {
@@ -130,7 +126,7 @@ export const ApiKeyRevokeConfirm = keyStory(async ({ canvas, canvasElement, user
   const d = await dialogOf(undefined, canvasElement)
   await seeText(d, 'Revoke Home automation?')
   await clickBtn(d, userEvent, 'Revoke')
-  await waitFor(() => expect(bodyOf(canvasElement).queryByRole('dialog')).toBeNull())
+  await goneRole(bodyOf(canvasElement), 'dialog')
 })
 export const ApiKeyCreateRejected = keyStory(async ({ canvas, canvasElement, userEvent }) => {
   await clickBtn(canvas, userEvent, 'New key')

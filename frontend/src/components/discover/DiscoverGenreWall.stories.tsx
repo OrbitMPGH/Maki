@@ -1,7 +1,5 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, waitFor } from 'storybook/test'
-import { genreRails } from '../../../.storybook/mocks/discover'
-import { calledWith, clickBtn } from '../../../.storybook/storyHelpers'
+import { genreRails } from '@sb/mocks/discover'
+import { calledWith, clickBtn, expect, fn, qCount, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { DiscoverGenreWall } from './DiscoverGenreWall'
 
 const meta = { component: DiscoverGenreWall, tags: ['ai-generated'], args: { rails: genreRails, onOpen: fn() }, parameters: { layout: 'padded' } } satisfies Meta<typeof DiscoverGenreWall>
@@ -19,7 +17,7 @@ export const Empty: Story = { args: { rails: [] } }
 export const Loading: Story = {
   args: { rails: undefined },
   play: async ({ canvasElement }) => {
-    await waitFor(() => expect(canvasElement.querySelectorAll('.discover-genre-wall .mantine-Skeleton-root')).toHaveLength(8))
+    await qCount(canvasElement, '.discover-genre-wall .mantine-Skeleton-root', 8)
     await expect(canvasElement.querySelector('.discover-genre-tile')).toBeNull()
   },
 }

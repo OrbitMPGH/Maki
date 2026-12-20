@@ -41,7 +41,7 @@ public sealed class EfQueryCache : IMemoryCache {
 
     public void Collected(int evictions) => Interlocked.Add(ref _evicted, -evictions);
     public int EvictDesignTimeModels() {
-        // Only migrations and EnsureCreated build one, so the per-minute sweep usually has nothing to scan.
+
         if (Interlocked.Exchange(ref _designTimeBuilt, 0) == 0) return 0;
         var removed = 0;
         foreach (var key in _inner.Keys.ToList())
@@ -55,8 +55,7 @@ public sealed class EfQueryCache : IMemoryCache {
     public ICacheEntry CreateEntry(object key) {
         var pinned = IsPinnedModelKey(key);
         if (pinned && _inner.TryGetValue(key, out var existing) && existing is not null) {
-            // Keep the already-pinned runtime model instance so rebuilding an evicted design-time
-            // model never replaces it and invalidates warm compiled queries keyed on model identity.
+
             return new PreservedEntry(key, existing);
         }
         return new Entry(this, _inner.CreateEntry(key), pinned);
@@ -110,7 +109,7 @@ public sealed class EfQueryCache : IMemoryCache {
                 inner.PostEvictionCallbacks.Add(new PostEvictionCallbackRegistration { EvictionCallback = OnEvicted, State = owner, });
             }
             inner.Dispose();
-            // Raised only once the key is in the cache, so a concurrent eviction cannot clear it first.
+
             if (inner.Key is MakiModelCacheKey { DesignTime: true }) Volatile.Write(ref owner._designTimeBuilt, 1);
         }
     }

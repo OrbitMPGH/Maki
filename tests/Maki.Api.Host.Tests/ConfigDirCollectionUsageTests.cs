@@ -1,4 +1,5 @@
-using System.Reflection; using Maki.Api.Configuration; using Maki.Api.Jobs;
+using Maki.Api.Configuration;
+using Maki.Api.Jobs;
 namespace Maki.Api.Host.Tests;
 public sealed class ConfigDirCollectionUsageTests {
     private const BindingFlags All = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
@@ -14,10 +15,16 @@ public sealed class ConfigDirCollectionUsageTests {
     private static ScanSummary RunScan() {
         var apiTypes = typeof(TestDb).Assembly.GetTypes().Where(t => !t.IsNested);
         var hostTypes = typeof(ConfigDirCollectionUsageTests).Assembly.GetTypes().Where(t => !t.IsNested && t != typeof(ConfigDirCollection) && t != typeof(ConfigDirCollectionUsageTests));
-        var startupAssembly = typeof(Maki.Api.Startup.Tests.ConfigDirCollection).Assembly; var startupTypes = startupAssembly.GetTypes().Where(t => !t.IsNested && t != typeof(Maki.Api.Startup.Tests.ConfigDirCollection));
-        var appPaths = new List<string>(); var configDir = new List<string>(); var oneRun = new List<string>();
+        var startupAssembly = typeof(Maki.Api.Startup.Tests.ConfigDirCollection).Assembly;
+        var startupTypes = startupAssembly.GetTypes().Where(t => !t.IsNested && t != typeof(Maki.Api.Startup.Tests.ConfigDirCollection));
+        var appPaths = new List<string>();
+        var configDir = new List<string>();
+        var oneRun = new List<string>();
         foreach (var type in apiTypes.Concat(hostTypes).Concat(startupTypes)) {
-            var usesAppPaths = false; var usesConfigDir = false; var usesOneRun = false; ScanType(type, ref usesAppPaths, ref usesConfigDir, ref usesOneRun);
+            var usesAppPaths = false;
+            var usesConfigDir = false;
+            var usesOneRun = false;
+            ScanType(type, ref usesAppPaths, ref usesConfigDir, ref usesOneRun);
             if (usesAppPaths) { appPaths.Add(type.Name); }
             var inHostAssembly = type.Assembly == typeof(ConfigDirCollection).Assembly || type.Assembly == startupAssembly;
             if (usesConfigDir && (!inHostAssembly || !InCollection(type, ConfigDirCollection.Name))) { configDir.Add(type.Name); }
@@ -26,9 +33,9 @@ public sealed class ConfigDirCollectionUsageTests {
         return new ScanSummary(appPaths, configDir, oneRun);
     }
     private static bool InCollection(Type type, string name) => type.GetCustomAttributesData().Any(a => a.AttributeType == typeof(CollectionAttribute) && (string?)a.ConstructorArguments[0].Value == name);
-    [Fact] public void No_test_builds_AppPaths_from_the_environment() => Assert.Empty(CachedScan.Value.AppPathsOffenders);
-    [Fact] public void Every_class_that_touches_MAKI_CONFIG_DIR_joins_the_config_dir_collection() => Assert.Empty(CachedScan.Value.ConfigDirOffenders);
-    [Fact] public void Every_class_that_runs_a_one_run_per_process_service_joins_its_collection() => Assert.Empty(CachedScan.Value.OneRunOffenders);
+    [Fact] public void No_test_builds_AppPaths_from_the_environment() => Empty(CachedScan.Value.AppPathsOffenders);
+    [Fact] public void Every_class_that_touches_MAKI_CONFIG_DIR_joins_the_config_dir_collection() => Empty(CachedScan.Value.ConfigDirOffenders);
+    [Fact] public void Every_class_that_runs_a_one_run_per_process_service_joins_its_collection() => Empty(CachedScan.Value.OneRunOffenders);
     private static void ScanType(Type type, ref bool usesAppPaths, ref bool usesConfigDir, ref bool usesOneRun) {
         var methods = type.GetMethods(All).Cast<MethodBase>().Concat(type.GetConstructors(All));
         foreach (var method in methods) {

@@ -1,8 +1,6 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor } from 'storybook/test'
-import { getFail, getHang, getJson } from '../../../.storybook/mocks/api'
-import { discoverPage, feedbackLab, feedbackLabEmpty, resetTabState } from '../../../.storybook/mocks/discover'
-import { clickBtn, openDialog, seeText, textPlay } from '../../../.storybook/storyHelpers'
+import { getFail, getHang, getJson } from '@sb/mocks/api'
+import { discoverPage, feedbackLab, feedbackLabEmpty, resetTabState } from '@sb/mocks/discover'
+import { mswStory, clickBtn, expect, openDialog, seeText, textCount, textPlay, wf, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { SignalsCard } from './FeedbackLab'
 
 const lab = (data: object, play: Story['play']): Story => ({ parameters: { msw: discoverPage(getJson('/recommendations/feedback-lab', data)) }, play })
@@ -22,16 +20,16 @@ export const NoFeedbackYet = lab(feedbackLabEmpty, textPlay('No feedback yet'))
 export const FallbackRanking = lab({ ...feedbackLab, rankingMode: 'fallback' }, textPlay(/Catalogue fallback is active/))
 export const RepeatedTitleSharesRow = lab(repeated, async ({ canvas }) => {
   await seeText(canvas, /Liked/)
-  await waitFor(() => expect(canvas.getAllByText(liked.title!)).toHaveLength(1))
-  await waitFor(() => expect(canvas.getAllByText('Dismissed')).toHaveLength(2))
+  await wf(() => expect(canvas.getAllByText(liked.title!)).toHaveLength(1))
+  await textCount(canvas, 'Dismissed', 2)
 })
-export const Loading: Story = { parameters: { msw: discoverPage(getHang('/recommendations/feedback-lab')) } }
+export const Loading = mswStory(discoverPage(getHang('/recommendations/feedback-lab')))
 export const LoadError: Story = {
   parameters: { msw: discoverPage(getFail('/recommendations/feedback-lab', 500, 'Feedback store unavailable')) },
   play: async ({ canvas }) => { await seeText(canvas, /Couldn't load your signals/); await expect(canvas.getByRole('button', { name: 'Retry' })).toBeVisible() },
 }
 export const HowItWorks: Story = {
-  play: async ({ canvas, userEvent }) => { await clickBtn(canvas, userEvent, 'How signals work'); const note = await canvas.findByText('Thumbs up'); await waitFor(() => expect(note).toBeVisible()) },
+  play: async ({ canvas, userEvent }) => { await clickBtn(canvas, userEvent, 'How signals work'); const note = await canvas.findByText('Thumbs up'); await wf(() => expect(note).toBeVisible()) },
 }
 export const ManageOpened: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {

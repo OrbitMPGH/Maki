@@ -1,9 +1,9 @@
 import { useRef, useState } from 'react'
 import { Button } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { IconChevronUp, IconPhotoScan } from '../../lib/icons'
-import { useLastPages } from '../../api/reader'
-import { scrollBehavior } from '../../lib/scrollBehavior'
+import { IconChevronUp, IconPhotoScan } from '@/lib/icons'
+import { useLastPages } from '@/api/reader'
+import { scrollBehavior } from '@/lib/scrollBehavior'
 import { isMatureRating, lastPagesHintDue, useLastPagesOpen } from './heroViews'
 import { EnlargeLastPagesChip, LastPagesEnlarged, useLastPagesSurface } from './LastPagesEnlarged'
 import { LastPageTiles, LastPagesWhere } from './LastPagesStrip'
@@ -59,7 +59,7 @@ export function LastPagesPanel({ state, seriesId, next }:  { state: SeriesLastPa
     <div className="dstrip">
       <div className="dstrip-head">
         <span className="dstrip-title">
-          <IconPhotoScan size={16} aria-hidden />
+          <IconPhotoScan aria-hidden />
           <Trans>Where you left off</Trans>
           <span className="dstrip-sub tnum"> <LastPagesWhere data={state.data} next={next} /> </span>
         </span>

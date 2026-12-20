@@ -1,4 +1,5 @@
-using Microsoft.EntityFrameworkCore.Infrastructure; using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 namespace Maki.Api.Tests;
 public class ChapterProgressCountedAtMigrationTests : IDisposable {
     private const string Previous = "20261008231827_ChapterProgressBulkMarked";
@@ -8,7 +9,8 @@ public class ChapterProgressCountedAtMigrationTests : IDisposable {
     public void Dispose() => _connection.Dispose();
     private void Exec(string sql) { using var cmd = _connection.CreateCommand(); cmd.CommandText = sql; cmd.ExecuteNonQuery(); }
     [Fact] public void Only_genuinely_read_one_shots_are_marked_as_counted() {
-        TestMigrations.CloneAt(_connection, Previous); Exec("PRAGMA foreign_keys = OFF");
+        TestMigrations.CloneAt(_connection, Previous);
+        Exec("PRAGMA foreign_keys = OFF");
         Exec("""
             INSERT INTO "Chapters" ("Id", "SeriesId", "Number", "Language", "IsOneShot", "Wanted")
             VALUES (1, 1, NULL, 'en', 1, 1), (2, 1, NULL, 'en', 1, 1), (3, 1, NULL, 'en', 1, 1),
@@ -31,6 +33,6 @@ public class ChapterProgressCountedAtMigrationTests : IDisposable {
         using var reader = cmd.ExecuteReader();
         var counted = new List<long>();
         while (reader.Read()) { counted.Add(reader.GetInt64(0)); }
-        Assert.Equal([1L], counted);
+        Equal([1L], counted);
     }
 }

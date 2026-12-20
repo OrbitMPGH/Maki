@@ -1,19 +1,19 @@
 import { Button, Progress, Skeleton, Text } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { Link } from 'react-router-dom'
-import { useLogout } from '../api/auth'
-import { useAuth } from '../auth/AuthProvider'
-import { useDumpProgress, useHomeReading, useMetadataSettings, type DumpProgress } from '../api/hooks'
-import { AuthFrame } from '../components/auth/AuthFrame'
-import { FigureStrip } from '../components/ui/FigureStrip'
-import { ModalNote } from '../components/ui/ModalShell'
-import { StatusDot } from '../components/ui/StatusDot'
-import { ListError, listState } from '../components/ui/ListState'
-import { IconClock } from '../lib/icons'
-import { formatBytes, formatPercent, formatReadingTime } from '../format'
-import { useLabel } from '../i18n-context'
-import { Thumb } from '../components/ui/Thumb'
-import MetadataDumpProgress, { MetadataDumpStatus, dumpPercent, dumpPhaseLabel } from '../components/MetadataDumpProgress'
+import { useLogout } from '@/api/auth'
+import { useAuth } from '@/auth/AuthProvider'
+import { useDumpProgress, useHomeReading, useMetadataSettings, type DumpProgress } from '@/api/hooks'
+import { AuthFrame } from '@/components/auth/AuthFrame'
+import { FigureStrip } from '@/components/ui/FigureStrip'
+import { ModalNote } from '@/components/ui/ModalShell'
+import { StatusDot } from '@/components/ui/StatusDot'
+import { ListError, listState } from '@/components/ui/ListState'
+import { IconClock } from '@/lib/icons'
+import { formatBytes, formatPercent, formatReadingTime } from '@/format'
+import { useLabel } from '@/i18n-context'
+import { Thumb } from '@/components/ui/Thumb'
+import MetadataDumpProgress, { MetadataDumpStatus, dumpPercent, dumpPhaseLabel } from '@/components/MetadataDumpProgress'
 
 const GATE_READING_LIMIT = 6
 
@@ -59,7 +59,7 @@ export default function MetadataGatePage() {
           <div className="auth-wait-list">
             <div className="auth-wait-row">
               <span><Trans>Search, adding series, imports and Discover</Trans></span>
-              <span className="auth-wait-state"><IconClock size={16} aria-hidden /><Trans>Waiting</Trans></span>
+              <span className="auth-wait-state"><IconClock aria-hidden /><Trans>Waiting</Trans></span>
             </div>
             <div className="auth-wait-row"><span><Trans>Reader, OPDS, Komga and KOReader</Trans></span><StatusDot tone="ok"><Trans>Working</Trans></StatusDot></div>
           </div>

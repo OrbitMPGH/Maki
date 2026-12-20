@@ -1,8 +1,8 @@
 import { http, HttpResponse, type HttpHandler } from 'msw'
-import type { BookmarkDto, ReaderCredits, ResolvedReaderPrefs } from '../../src/api/reader'
-import type { ReaderPrefs } from '../../src/pages/reader/prefs'
-import type { DiscoverPreset, DiscoverSearchResponse, HiddenContent, RecommendationFilters, SearchDefaults, TagOption } from '../../src/api/hooks'
-import type { SeriesDto } from '../../src/api/types'
+import type { BookmarkDto, ReaderCredits, ResolvedReaderPrefs } from '@/api/reader'
+import type { ReaderPrefs } from '@/pages/reader/prefs'
+import type { DiscoverPreset, DiscoverSearchResponse, HiddenContent, RecommendationFilters, SearchDefaults, TagOption } from '@/api/hooks'
+import type { SeriesDto } from '@/api/types'
 import { adminMe, api, emptyApi, failApi, failWith, getRoutes, hoursAgo, okRoutes, postJson, putJson } from './api'
 import { catalogue } from './shared'
 import {

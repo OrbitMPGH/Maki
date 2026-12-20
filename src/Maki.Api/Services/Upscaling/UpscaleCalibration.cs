@@ -1,28 +1,28 @@
 namespace Maki.Api.Services.Upscaling;
 
 public sealed class UpscaleCalibration : IDisposable {
-    internal static readonly TimeSpan SlowFirstPass = TimeSpan.FromSeconds(20);
-    private readonly IUpscaleProbe _probe;
-    private readonly UpscaleEngineState _state;
-    private readonly UpscaleModelCatalog _catalog;
-    private readonly Func<UpscaleModelId, string?> _pathOf;
-    private readonly IAppSettings _settings;
-    private readonly UpscaleQueue? _queue;
-    private readonly OpenVinoRuntime _runtime;
-    private readonly Func<CpuTopology.Snapshot> _topology;
-    private readonly string? _variable;
-    private readonly ILogger _logger;
-    private readonly Lock _gate = new();
-    private readonly List<(UpscaleModelId Id, long Revision)> _due = [];
-    private readonly CancellationTokenSource _stopping = new();
-    private Task? _loop;
-    private long _loopGeneration;
-    private long _revision;
-    private CancellationTokenSource? _running;
-    private long _lastForeground;
-    private int _foreground;
-    private bool _holding;
-    private int _measuring;
+    internal static readonly TimeSpan SlowFirstPass = Secs(20);
+    readonly IUpscaleProbe _probe;
+    readonly UpscaleEngineState _state;
+    readonly UpscaleModelCatalog _catalog;
+    readonly Func<UpscaleModelId, string?> _pathOf;
+    readonly IAppSettings _settings;
+    readonly UpscaleQueue? _queue;
+    readonly OpenVinoRuntime _runtime;
+    readonly Func<CpuTopology.Snapshot> _topology;
+    readonly string? _variable;
+    readonly ILogger _logger;
+    readonly Lock _gate = new();
+    readonly List<(UpscaleModelId Id, long Revision)> _due = [];
+    readonly CancellationTokenSource _stopping = new();
+    Task? _loop;
+    long _loopGeneration;
+    long _revision;
+    CancellationTokenSource? _running;
+    long _lastForeground;
+    int _foreground;
+    bool _holding;
+    int _measuring;
     public UpscaleCalibration(
         IUpscaleProbe probe, UpscaleEngineState state, UpscaleModelCatalog catalog, UpscaleModelStore store, IAppSettings settings,
         UpscaleQueue queue, OpenVinoRuntime runtime, ILogger<UpscaleCalibration> logger)
@@ -45,8 +45,8 @@ public sealed class UpscaleCalibration : IDisposable {
         _lastForeground = Stopwatch.GetTimestamp();
     }
 
-    internal TimeSpan QuietBefore { get; set; } = TimeSpan.FromSeconds(30);
-    internal TimeSpan Poll { get; set; } = TimeSpan.FromSeconds(1);
+    internal TimeSpan QuietBefore { get; set; } = Secs(30);
+    internal TimeSpan Poll { get; set; } = Secs(1);
     internal double TimedSeconds { get; set; } = 2;
     internal Action? AfterQuiet { get; set; }
     internal IReadOnlyList<UpscaleModelId> Due {
@@ -73,7 +73,7 @@ public sealed class UpscaleCalibration : IDisposable {
         }
     }
 
-    internal static int SampleTiles(int threads) => Math.Max(8, 2 * threads);
+    internal static int SampleTiles(int threads) => Max(8, 2 * threads);
     public void Request(UpscaleModelId id) {
         lock (_gate) {
             if (_stopping.IsCancellationRequested) return;
@@ -138,7 +138,7 @@ public sealed class UpscaleCalibration : IDisposable {
         return new Lease(this);
     }
 
-    private void EndForeground() {
+    void EndForeground() {
         lock (_gate) {
             _foreground--;
             _lastForeground = Stopwatch.GetTimestamp();
@@ -154,10 +154,10 @@ public sealed class UpscaleCalibration : IDisposable {
         }
         _stopping.Cancel();
         try { running?.Cancel(); } catch (ObjectDisposedException) { }
-        try { loop?.Wait(TimeSpan.FromSeconds(10)); } catch (AggregateException) { }
+        try { loop?.Wait(Secs(10)); } catch (AggregateException) { }
     }
 
-    private async Task LoopAsync(long generation) {
+    async Task LoopAsync(long generation) {
         var stop = _stopping.Token;
         var errors = 0;
         try {
@@ -182,7 +182,7 @@ public sealed class UpscaleCalibration : IDisposable {
                             Exit(generation);
                             return;
                         }
-                        // A page, the speed test or a settings save came in while the settings were read: wait again.
+
                         if (_revision != revision || !QuietNow()) {
                             _holding = false;
                             continue;
@@ -195,7 +195,7 @@ public sealed class UpscaleCalibration : IDisposable {
                         _logger.LogInformation(ex, "Measuring the upscale engines could not start; it tries again");
                     else _logger.LogDebug(ex, "Measuring the upscale engines could not start; it tries again");
                     lock (_gate) _holding = false;
-                    await Task.Delay(Poll * Math.Min(60, errors), stop);
+                    await Task.Delay(Poll * Min(60, errors), stop);
                     continue;
                 }
                 errors = 0;
@@ -222,15 +222,15 @@ public sealed class UpscaleCalibration : IDisposable {
         } catch (OperationCanceledException) when (stop.IsCancellationRequested) { } finally { lock (_gate) { _holding = false; Exit(generation); } }
     }
 
-    private void Exit(long generation) {
+    void Exit(long generation) {
         if (_loopGeneration == generation) _loop = null;
     }
 
-    private void Done(UpscaleModelId model, long revision) {
+    void Done(UpscaleModelId model, long revision) {
         lock (_gate) _due.RemoveAll(d => d.Id == model && d.Revision <= revision);
     }
 
-    private async Task WaitForQuietAsync(CancellationToken ct) {
+    async Task WaitForQuietAsync(CancellationToken ct) {
         while (true) {
             lock (_gate)
                 if (QuietNow()) return;
@@ -238,13 +238,13 @@ public sealed class UpscaleCalibration : IDisposable {
         }
     }
 
-    private bool QuietNow() {
+    bool QuietNow() {
         if (_queue is { HasForegroundWork: true }) _lastForeground = Stopwatch.GetTimestamp();
         _holding = _measuring == 0 && _foreground == 0 && Stopwatch.GetElapsedTime(_lastForeground) >= QuietBefore;
         return _holding && _queue is not { IsWorking: true };
     }
 
-    private bool QuietFor(TimeSpan quiet) {
+    bool QuietFor(TimeSpan quiet) {
         var waiting = _queue is { HasForegroundWork: true };
         if (waiting) _lastForeground = Stopwatch.GetTimestamp();
         return !waiting && _running is null && _foreground == 0 && _queue is not { IsWorking: true }
@@ -269,7 +269,7 @@ public sealed class UpscaleCalibration : IDisposable {
                 while (true) {
                     lock (_gate) {
                         if (_revision != started) return new CalibrationRun(null, pageTiles, Superseded: true);
-                        // Checked and registered together, so a reader's page that starts now finds the child to stop.
+
                         if (QuietFor(quiet)) {
                             running = _running = CancellationTokenSource.CreateLinkedTokenSource(ct, _stopping.Token);
                             break;
@@ -300,11 +300,11 @@ public sealed class UpscaleCalibration : IDisposable {
         } finally { lock (_gate) _measuring--; }
     }
 
-    private bool Publish(long revision, Func<bool> write) {
+    bool Publish(long revision, Func<bool> write) {
         lock (_gate) return _revision == revision && write();
     }
 
-    private async Task<bool> CalibrateAsync(
+    async Task<bool> CalibrateAsync(
         UpscaleModelId model, UpscaleOptions options, long revision, CancellationToken ct, Action<CalibrationProgress>? progress = null,
         bool force = false) {
         var mode = UpscaleEngines.Mode(_variable, options.CpuEngine);
@@ -326,7 +326,7 @@ public sealed class UpscaleCalibration : IDisposable {
         if (!force && scored) return true;
         if (known && mode == UpscaleOptions.OpenVinoEngine) return true;
         var clock = Stopwatch.StartNew();
-        // A few tiles on ONNX Runtime say how long the page takes, which sizes every probe after them.
+
         progress?.Invoke(new CalibrationProgress(UpscaleEngines.OrtKey, CalibrationProgress.Run));
         var sample = await RunAsync(info, path, EngineChoice.OnnxRuntime, threads, 0, half: false, expected: 0, ct, sampleTiles: SampleTiles(threads));
         if (!SameCpu(cpu)) return false;
@@ -336,7 +336,7 @@ public sealed class UpscaleCalibration : IDisposable {
             progress?.Invoke(new CalibrationProgress(UpscaleEngines.OrtKey, CalibrationProgress.Score, 1 / sample.Output.SecondsPerTile, sample.Output.PageTiles));
         var half = pageSeconds > SlowFirstPass.TotalSeconds;
         var expected = half ? pageSeconds / 2 : pageSeconds;
-        var alive = new List<EngineChoice>();
+        List<EngineChoice> alive = [];
         foreach (var candidate in candidates) {
             var key = UpscaleEngines.ProbeKey(model, candidate);
             if (UpscaleEngines.Applies(_state.Probe(key), file, DateTimeOffset.UtcNow) is not { } entry) {
@@ -390,7 +390,7 @@ public sealed class UpscaleCalibration : IDisposable {
                 scores.Add(result.Output!.TilesPerSecond);
                 progress?.Invoke(new CalibrationProgress(key, CalibrationProgress.Score, scores.Average()));
             }
-        var means = rounds.Where(r => r.Value.Count == 2).ToDictionary(r => r.Key, r => Math.Round(r.Value.Average(), 2));
+        var means = rounds.Where(r => r.Value.Count == 2).ToDictionary(r => r.Key, r => Round(r.Value.Average(), 2));
         var winner = UpscaleEngines.Winner(means);
         var calibration = new UpscaleCalibrationEntry(threads, file, winner, means, DateTimeOffset.UtcNow, half);
         if (!Publish(revision, () => _state.SetCalibration(model, calibration, cpu))) {
@@ -400,11 +400,11 @@ public sealed class UpscaleCalibration : IDisposable {
         _logger.LogInformation(
             "Measured the upscale engines for {Model} at {Threads} threads in {Seconds:F0} s{Half}: {Scores} tiles a second; {Winner} is used",
             model, threads, clock.Elapsed.TotalSeconds, half ? " on half the sample page" : "",
-            string.Join(", ", means.Select(m => string.Create(CultureInfo.InvariantCulture, $"{m.Key} {m.Value:F1}"))), winner);
+            string.Join(", ", means.Select(m => string.Create(Inv, $"{m.Key} {m.Value:F1}"))), winner);
         return true;
     }
 
-    private bool OrtFailed(
+    bool OrtFailed(
         UpscaleModelId model, int threads, string file, bool half, UpscaleProbeResult result, long revision, string cpu,
         CancellationToken ct) {
         var now = DateTimeOffset.UtcNow;
@@ -423,7 +423,7 @@ public sealed class UpscaleCalibration : IDisposable {
         return true;
     }
 
-    private UpscaleProbeEntry? Store(string key, UpscaleProbeResult result, string file, long revision, string cpu) {
+    UpscaleProbeEntry? Store(string key, UpscaleProbeResult result, string file, long revision, string cpu) {
         var now = DateTimeOffset.UtcNow;
         UpscaleProbeEntry entry;
         if (result.Reason == UpscaleProbe.TimedOut) {
@@ -433,8 +433,8 @@ public sealed class UpscaleCalibration : IDisposable {
         return Publish(revision, () => _state.SetProbe(key, entry, result.Output?.OpenVino, cpu)) ? entry : null;
     }
 
-    private bool SameCpu(string cpu) => _topology().Signature == cpu;
-    private async Task<UpscaleProbeResult> RunAsync(
+    bool SameCpu(string cpu) => _topology().Signature == cpu;
+    async Task<UpscaleProbeResult> RunAsync(
         UpscaleModelInfo info, string path, EngineChoice choice, int threads, double seconds, bool half, double expected,
         CancellationToken ct, int sampleTiles = 0) {
         var openVino = choice.Kind == UpscaleEngineKind.OpenVinoCpu;
@@ -442,17 +442,17 @@ public sealed class UpscaleCalibration : IDisposable {
         var result = await _probe.RunAsync(new UpscaleProbeRequest(
             openVino ? UpscaleOptions.OpenVinoEngine : UpscaleOptions.OnnxRuntimeEngine,
             info.Id.Value, path, threads, choice.TileSize,
-            // ONNX Runtime is timed as the server runs it, on today's plan.
+
             Square: choice.SquareContext, Streams: choice.Streams, Pinned: choice.Pinned, InFlight: choice.InFlight,
             Seconds: seconds, Half: half, OpenVinoFolder: openVino ? _runtime.Folder : null, SampleTiles: sampleTiles,
-            ExpectedSeconds: Math.Round(expected, 2), InferenceThreads: choice.InferenceThreads, CacheDir: cacheDir), ct);
-        // The CPUs as the child ends, so a change while it ran is seen before its result is stored.
+            ExpectedSeconds: Round(expected, 2), InferenceThreads: choice.InferenceThreads, CacheDir: cacheDir), ct);
+
         _topology();
         return result;
     }
 
-    private sealed class Lease(UpscaleCalibration owner) : IDisposable {
-        private int _disposed;
+    class Lease(UpscaleCalibration owner) : IDisposable {
+        int _disposed;
         public void Dispose() {
             if (Interlocked.Exchange(ref _disposed, 1) == 0) owner.EndForeground();
         }

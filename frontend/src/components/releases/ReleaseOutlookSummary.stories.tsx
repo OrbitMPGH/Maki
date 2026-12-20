@@ -1,10 +1,9 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, userEvent } from 'storybook/test'
-import { getFail, getHang } from '../../../.storybook/mocks/api'
+import { userEvent } from 'storybook/test'
+import { getFail, getHang } from '@sb/mocks/api'
 import {
   announcedOutlook, expectedOutlook, finishedOutlook, irregularOutlook, lateOutlook, mediumOutlook, unknownOutlook,
-} from '../../../.storybook/mocks/operations/upcoming'
-import { bodyOf, noText, seeRole, seeText, textPlay, type TextMatch } from '../../../.storybook/storyHelpers'
+} from '@sb/mocks/operations/upcoming'
+import { bodyOf, expect, noText, seeRole, seeText, textPlay, type Meta, type StoryObj, type TextMatch } from '@sb/storyHelpers'
 import { Panel } from '../ui/Panel'
 import { ReleaseOutlookSummary, ReleaseOutlookView } from './ReleaseOutlookSummary'
 

@@ -1,12 +1,8 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor } from 'storybook/test'
 import type { HttpHandler } from 'msw'
-import { failApi, getFail, getHang, getJson } from '../../../.storybook/mocks/api'
-import { settingsMsw } from '../../../.storybook/mocks/settings'
-import { qualityFormats, upgradeProfiles } from '../../../.storybook/mocks/settings/data'
-import {
-  bodyOf, clickBtn, clickText, isDisabled, isEnabled, noText, openDialog, seeRole, seeText, textPlay, withMaxWidth,
-} from '../../../.storybook/storyHelpers'
+import { failApi, getFail, getHang, getJson } from '@sb/mocks/api'
+import { settingsMsw } from '@sb/mocks/settings'
+import { qualityFormats, upgradeProfiles } from '@sb/mocks/settings/data'
+import { bodyOf, clickBtn, clickText, expect, isDisabled, isEnabled, noText, openDialog, roleVal, seeRole, seeText, textPlay, wf, withMaxWidth, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { QualityFormatsSection, UpgradeProfilesSection } from './UpgradeProfilesSection'
 
 const meta = { component: UpgradeProfilesSection, tags: ['ai-generated'], parameters: { layout: 'padded', msw: settingsMsw() }, decorators: [withMaxWidth(900)] } satisfies Meta<typeof UpgradeProfilesSection>
@@ -23,8 +19,8 @@ export const ProfileInUseCannotBeDeleted = prof(async ({ canvas, userEvent }) =>
   await clickText(canvas, userEvent, 'Balanced')
   await clickText(canvas, userEvent, 'Storage saver')
   const buttons = await canvas.findAllByRole('button', { name: 'Delete profile' })
-  await waitFor(() => expect(buttons[0]).toBeDisabled())
-  await waitFor(() => expect(buttons[1]).toBeEnabled())
+  await wf(() => expect(buttons[0]).toBeDisabled())
+  await wf(() => expect(buttons[1]).toBeEnabled())
   await seeText(canvas, 'Unpin it from every series first')
 })
 export const UntilScoreProfile = prof(
@@ -33,14 +29,14 @@ export const UntilScoreProfile = prof(
 )
 export const EditAProfile = prof(async ({ canvas, userEvent }) => {
   await clickText(canvas, userEvent, 'Balanced')
-  await waitFor(() => expect(canvas.getByRole('textbox', { name: 'Name' })).toHaveValue('Balanced'))
+  await roleVal(canvas, 'textbox', 'Name', 'Balanced')
   await seeText(canvas, 'Tier order')
-  await waitFor(() => expect(canvas.getByRole('textbox', { name: 'Score for Official digital' })).toHaveValue('40'))
+  await roleVal(canvas, 'textbox', 'Score for Official digital', '40')
 })
 export const EditMoveATier = prof(async ({ canvas, userEvent }) => {
   await clickText(canvas, userEvent, 'Balanced')
   await clickBtn(canvas, userEvent, 'Move Official down')
-  await waitFor(() => expect(canvas.getAllByRole('button', { name: 'Save' })[0]).toBeEnabled())
+  await wf(() => expect(canvas.getAllByRole('button', { name: 'Save' })[0]).toBeEnabled())
 })
 export const NewProfile = prof(async ({ canvas, userEvent }) => {
   await clickBtn(canvas, userEvent, 'New profile')
@@ -69,8 +65,8 @@ export const FormatsLoading = fmt(async ({ canvas }) => { await seeRole(canvas, 
 export const FormatsLoadFailed = fmt(async ({ canvas }) => { await seeText(canvas, "Couldn't load quality formats"); await seeRole(canvas, 'button', 'Retry') }, getFail('/quality-formats'))
 export const EditFormat = fmt(async ({ canvas, userEvent }) => {
   await clickText(canvas, userEvent, 'Official digital')
-  await waitFor(() => expect(canvas.getByRole('textbox', { name: 'Name' })).toHaveValue('Official digital'))
-  await waitFor(() => expect(canvas.getAllByRole('button', { name: 'Remove condition' })).toHaveLength(qualityFormats[0].conditions.length))
+  await roleVal(canvas, 'textbox', 'Name', 'Official digital')
+  await wf(() => expect(canvas.getAllByRole('button', { name: 'Remove condition' })).toHaveLength(qualityFormats[0].conditions.length))
   await seeRole(canvas, 'button', 'Add condition')
 })
 export const NewFormat = fmt(async ({ canvas, userEvent }) => {

@@ -1,9 +1,7 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, within } from 'storybook/test'
-import { getFail, getJson } from '../../../.storybook/mocks/api'
-import { chaptersFor } from '../../../.storybook/mocks/series/fixtures'
-import { settingsMsw } from '../../../.storybook/mocks/settings'
-import { clickBtn, dialogOf, seeRole, seeText, type ClickUser } from '../../../.storybook/storyHelpers'
+import { getFail, getJson } from '@sb/mocks/api'
+import { chaptersFor } from '@sb/mocks/series/fixtures'
+import { settingsMsw } from '@sb/mocks/settings'
+import { clickBtn, dialogOf, expect, fn, seeRole, seeText, within, type ClickUser, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { ComparePicker } from './ComparePicker'
 
 const series = [

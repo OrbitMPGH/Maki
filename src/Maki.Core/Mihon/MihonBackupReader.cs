@@ -5,10 +5,10 @@ public static class MihonBackupReader {
     public const int MaxMangaRecords = 100_000;
     public const int MaxChaptersPerManga = 20_000;
     public const int MaxChapterRecords = 2_000_000;
-    private const int SyncMyAnimeList = 1;
-    private const int SyncAniList = 2;
-    private const int SyncKitsu = 3;
-    private const int SyncMangaBaka = 11;
+    const int SyncMyAnimeList = 1;
+    const int SyncAniList = 2;
+    const int SyncKitsu = 3;
+    const int SyncMangaBaka = 11;
     public static MihonBackup Read(Stream input) => Read(input, DefaultMaxBytes);
     internal static MihonBackup Read(Stream input, long maxBytes) {
         if (!input.CanSeek) {
@@ -32,7 +32,7 @@ public static class MihonBackupReader {
         return Parse(reader);
     }
 
-    private static void Copy(Stream from, MemoryStream to, long maxBytes) {
+    static void Copy(Stream from, MemoryStream to, long maxBytes) {
         var chunk = new byte[81920];
         long total = 0;
         int read;
@@ -43,13 +43,13 @@ public static class MihonBackupReader {
         }
     }
 
-    private static bool LooksLikeJson(ReadOnlySpan<byte> data) {
+    static bool LooksLikeJson(ReadOnlySpan<byte> data) {
         var i = data.Length >= 3 && data[0] == 0xEF && data[1] == 0xBB && data[2] == 0xBF ? 3 : 0;
         while (i < data.Length && data[i] is (byte)' ' or (byte)'\t' or (byte)'\r' or (byte)'\n') i++;
         return i < data.Length && data[i] == (byte)'{';
     }
 
-    private static MihonBackup Parse(ProtoStreamReader reader) {
+    static MihonBackup Parse(ProtoStreamReader reader) {
         List<(MihonManga Manga, List<long> CategoryOrders)> parsed = [];
         Dictionary<long, string> categoryNames = [];
         var (mangaCount, categoryCount, chaptersLeft) = (0, 0, MaxChapterRecords);
@@ -73,7 +73,7 @@ public static class MihonBackupReader {
         }
         if (mangaCount == 0 && categoryCount == 0)
             throw new MihonBackupException(MihonBackupFailure.NotABackup, "No library data found.");
-        // Categories follow manga in a backup, so resolve names after scanning the whole file.
+
         var library = parsed
             .Select(
         p => p.Manga with { Categories = [.. p.CategoryOrders.Select(categoryNames.GetValueOrDefault).OfType<string>().Where(n => n.Length > 0).Distinct()], })
@@ -81,7 +81,7 @@ public static class MihonBackupReader {
         return new(library, mangaCount - library.Count, categoryCount);
     }
 
-    private static (string Name, long Order) ParseCategory(ReadOnlySpan<byte> message) {
+    static (string Name, long Order) ParseCategory(ReadOnlySpan<byte> message) {
         var name = "";
         long order = 0;
         var reader = new ProtoReader(message);
@@ -94,7 +94,7 @@ public static class MihonBackupReader {
         return (name, order);
     }
 
-    private static (MihonManga Manga, List<long> CategoryOrders)? ParseManga(ReadOnlySpan<byte> message, int index, ref int chaptersLeft) {
+    static (MihonManga Manga, List<long> CategoryOrders)? ParseManga(ReadOnlySpan<byte> message, int index, ref int chaptersLeft) {
         var title = "";
         string? author = null;
         var favourite = true;
@@ -121,7 +121,7 @@ public static class MihonBackupReader {
                 case 100 when wire == ProtoReader.Varint: favourite = reader.ReadVarint() != 0; break;
                 default: reader.Skip(wire); break;
             }
-        if (!favourite || string.IsNullOrWhiteSpace(title)) return null;
+        if (!favourite || Blank(title)) return null;
         int? aniList = null, mal = null, kitsu = null;
         string? mangaBaka = null;
         float? lastRead = null;
@@ -130,18 +130,18 @@ public static class MihonBackupReader {
                 case SyncMyAnimeList: mal ??= ToId(remoteId); break;
                 case SyncAniList: aniList ??= ToId(remoteId); break;
                 case SyncKitsu: kitsu ??= ToId(remoteId); break;
-                case SyncMangaBaka: mangaBaka ??= remoteId > 0 ? remoteId.ToString(CultureInfo.InvariantCulture) : null; break;
+                case SyncMangaBaka: mangaBaka ??= remoteId > 0 ? remoteId.ToString(Inv) : null; break;
                 default: continue;
             }
             if (float.IsFinite(trackerLastRead) && trackerLastRead > 0 && (lastRead is null || trackerLastRead > lastRead))
                 lastRead = trackerLastRead;
         }
         return (new MihonManga(
-            index, title, string.IsNullOrWhiteSpace(author) ? null : author, [], aniList, mal, kitsu, mangaBaka, [.. readNumbers],
+            index, title, Blank(author) ? null : author, [], aniList, mal, kitsu, mangaBaka, [.. readNumbers],
             chapterCount == 0 && lastRead is { } l ? MihonFloat.NarrowToDecimal(l) : null, chapterCount, readCount), categoryOrders);
     }
 
-    private static void ParseChapter(ReadOnlySpan<byte> message, ref int readCount, SortedSet<decimal> readNumbers) {
+    static void ParseChapter(ReadOnlySpan<byte> message, ref int readCount, SortedSet<decimal> readNumbers) {
         var read = false;
         var number = 0f;
         var reader = new ProtoReader(message);
@@ -156,7 +156,7 @@ public static class MihonBackupReader {
         if (number >= 0 && MihonFloat.NarrowToDecimal(number) is { } narrowed) readNumbers.Add(narrowed);
     }
 
-    private static (long SyncId, long RemoteId, float LastRead) ParseTracking(ReadOnlySpan<byte> message) {
+    static (long SyncId, long RemoteId, float LastRead) ParseTracking(ReadOnlySpan<byte> message) {
         long syncId = 0, mediaIdInt = 0, mediaId = 0;
         var lastRead = 0f;
         var reader = new ProtoReader(message);
@@ -171,6 +171,6 @@ public static class MihonBackupReader {
         return (syncId, mediaId != 0 ? mediaId : mediaIdInt, lastRead);
     }
 
-    private static int? ToId(long id) => id is > 0 and <= int.MaxValue ? (int)id : null;
-    private static string Utf8(ReadOnlySpan<byte> bytes) => Encoding.UTF8.GetString(bytes);
+    static int? ToId(long id) => id is > 0 and <= int.MaxValue ? (int)id : null;
+    static string Utf8(ReadOnlySpan<byte> bytes) => Encoding.UTF8.GetString(bytes);
 }

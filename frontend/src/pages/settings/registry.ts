@@ -1,6 +1,6 @@
 import { msg } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
-import type { Permission } from '../../api/auth'
+import type { Permission } from '@/api/auth'
 
 export type SettingsTabKey = 'account' | 'preferences' | 'reading' | 'library' | 'downloads' | 'integrations' | 'users' | 'system'
 export type SettingsSince = 'next' | `${number}.${number}.${number}`

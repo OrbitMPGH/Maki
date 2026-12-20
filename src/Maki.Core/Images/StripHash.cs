@@ -3,12 +3,11 @@ using VipsImage = NetVips.Image;
 
 namespace Maki.Core.Images;
 
-// Chapter pages scaled to Width wide and stacked into one strip, with a square dHash every Step rows.
 public static class StripHash {
     public const int Width = 32;
     public const int Step = 2;
-    private const double SpreadMin = 1.2;
-    private const double SpreadMax = 1.8;
+    const double SpreadMin = 1.2;
+    const double SpreadMax = 1.8;
     public const int MaxWindows = 20_000;
     public static ulong[]? OfFiles(IReadOnlyList<string> files) {
         var pages = new List<byte[]>(files.Count);
@@ -35,7 +34,7 @@ public static class StripHash {
         var slices = new PageSlice?[files.Count];
         int pageFailed = 0, stripFailed = 0, stripErrorReported = 0, totalRows = 0;
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        var parallelism = Math.Min(files.Count, Math.Max(1, ImageWorkGate.Parallelism / 2));
+        var parallelism = Min(files.Count, Max(1, ImageWorkGate.Parallelism / 2));
         void ReportStripError(Exception ex) {
             Volatile.Write(ref stripFailed, 1);
             if (Interlocked.Exchange(ref stripErrorReported, 1) == 0) onStripError?.Invoke(ex);
@@ -56,7 +55,7 @@ public static class StripHash {
                 bmp = identified.Format == ImageFormat.Bmp;
                 if (!bmp) header = identified;
             } catch (Exception ex) when (ex is not OperationCanceledException) {
-                // Still try PerceptualHash.OfFile so page hash evidence is preserved when the strip fails.
+
                 ReportStripError(ex);
             }
             if (bmp) {
@@ -112,15 +111,15 @@ public static class StripHash {
         return (pageHashes, AssembleWindows(parts, assembledRows));
     }
 
-    private static int SharedJpegWeight(int width, int height) {
+    static int SharedJpegWeight(int width, int height) {
         var (across, stripHeight, _) = StripGeometry(width, height);
         var sp = JpegShrinkFor(width, height, PerceptualHash.ThumbWidth, PerceptualHash.ThumbHeight);
         return sp == JpegShrinkFor(width, height, across, stripHeight)
-            ? ImageWorkGate.Weigh(Math.Max(1, (width + sp - 1) / sp), Math.Max(1, (height + sp - 1) / sp))
+            ? ImageWorkGate.Weigh(Max(1, (width + sp - 1) / sp), Max(1, (height + sp - 1) / sp))
             : 1;
     }
 
-    private static (ulong PageHash, PageSlice? Slice, Exception? StripError) HashOnePage(string file, ImageHeader header, bool needStrip) {
+    static (ulong PageHash, PageSlice? Slice, Exception? StripError) HashOnePage(string file, ImageHeader header, bool needStrip) {
         var canStrip = needStrip && header.Width > 0 && header.Height > 0;
         var (across, stripHeight, spread) = canStrip ? StripGeometry(header.Width, header.Height) : (0, 0, false);
         VipsImage? shared = null;
@@ -147,7 +146,7 @@ public static class StripHash {
         } finally { shared?.Dispose(); }
     }
 
-    private static unsafe VipsImage DecodeJxlFileNative(string path) {
+    static unsafe VipsImage DecodeJxlFileNative(string path) {
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 1);
         if (stream.Length <= 0 || stream.Length > int.MaxValue) throw new VipsException("JPEG XL file length is out of range.");
         var length = (int)stream.Length;
@@ -159,20 +158,19 @@ public static class StripHash {
         } finally { NativeMemory.Free(ptr); }
     }
 
-    // Matches libvips vips_thumbnail's JPEG DCT shrink-on-load selection.
-    private static int JpegShrinkFor(int origWidth, int origHeight, int targetWidth, int targetHeight) {
-        var factor = Math.Min((double)origWidth / targetWidth, (double)origHeight / targetHeight);
+    static int JpegShrinkFor(int origWidth, int origHeight, int targetWidth, int targetHeight) {
+        var factor = Min((double)origWidth / targetWidth, (double)origHeight / targetHeight);
         return factor >= 16 ? 8 : factor >= 8 ? 4 : factor >= 4 ? 2 : 1;
     }
 
-    private static (int Across, int Height, bool Spread) StripGeometry(int width, int height) {
-        // Two-page spreads sit between SpreadMin and SpreadMax; wider images are single-page horizontal slices.
+    static (int Across, int Height, bool Spread) StripGeometry(int width, int height) {
+
         var spread = width > height * SpreadMin && width < height * SpreadMax;
         var across = spread ? 2 * Width : Width;
-        return (across, Math.Max(1, (int)Math.Round((double)height * across / width)), spread);
+        return (across, Max(1, (int)Round((double)height * across / width)), spread);
     }
 
-    private static unsafe PageSlice? ExtractSlice(VipsImage thumb, int across, bool spread) {
+    static unsafe PageSlice? ExtractSlice(VipsImage thumb, int across, bool spread) {
         using var srgb = thumb.Colourspace(Enums.Interpretation.Srgb);
         using var grey = srgb.Colourspace(Enums.Interpretation.Bw);
         using var flat = grey.HasAlpha() ? grey.Flatten(background: [255]) : grey.Copy();
@@ -181,7 +179,7 @@ public static class StripHash {
         try {
             var pixels = new ReadOnlySpan<byte>((void*)ptr, (int)size);
             if (spread) {
-                // Read once and halved here: libvips reads the page sequentially, two crops would not.
+
                 var right = new byte[Width * flat.Height];
                 var left = new byte[Width * flat.Height];
                 for (var y = 0; y < flat.Height; y++) {
@@ -196,7 +194,7 @@ public static class StripHash {
         } finally { if (ptr != IntPtr.Zero) global::NetVips.NetVips.Free(ptr); }
     }
 
-    private static ulong[] AssembleWindows(List<byte[]> pages, int rows) {
+    static ulong[] AssembleWindows(List<byte[]> pages, int rows) {
         if (rows < Width) return [];
         var totalBytes = rows * Width;
         var strip = ArrayPool<byte>.Shared.Rent(totalBytes);
@@ -210,7 +208,7 @@ public static class StripHash {
         } finally { ArrayPool<byte>.Shared.Return(strip); }
     }
 
-    private readonly record struct PageSlice(byte[] First, byte[]? Second, int Rows);
+    readonly record struct PageSlice(byte[] First, byte[]? Second, int Rows);
     public static ulong[] Windows(byte[] strip, int rows) => Windows(strip.AsSpan(), rows);
     internal static ulong[] Windows(ReadOnlySpan<byte> strip, int rows) {
         if (rows < Width) return [];

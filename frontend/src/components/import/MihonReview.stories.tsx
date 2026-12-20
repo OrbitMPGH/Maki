@@ -1,7 +1,5 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { fn } from 'storybook/test'
-import { metadataHit } from '../../../.storybook/mocks/operations/common'
-import { clickBtn, noRole, seeText, textPlay } from '../../../.storybook/storyHelpers'
+import { metadataHit } from '@sb/mocks/operations/common'
+import { clickBtn, fn, noRole, seeText, textPlay, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { MihonReview } from './MihonReview'
 import type { MihonRow } from './mihonRows'
 

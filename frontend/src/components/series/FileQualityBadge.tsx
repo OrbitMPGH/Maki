@@ -1,11 +1,12 @@
+import { Hint } from '@/components/ui/Text'
 import { Stack, Text } from '@mantine/core'
 import { msg, plural } from '@lingui/core/macro'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import type { MessageDescriptor } from '@lingui/core'
-import type { ChapterFileQualityDto } from '../../api/types'
-import { QUALITY_TIER_COLOR, QUALITY_TIER_LABELS } from '../../api/upgrades'
-import { useLabel } from '../../i18n-context'
-import { IconLock } from '../../lib/icons'
+import type { ChapterFileQualityDto } from '@/api/types'
+import { QUALITY_TIER_COLOR, QUALITY_TIER_LABELS } from '@/api/upgrades'
+import { useLabel } from '@/i18n-context'
+import { IconLock } from '@/lib/icons'
 import { StatusDot } from '../ui/StatusDot'
 import { HoverTooltip } from './HoverTooltip'
 import { LightBadge } from './lightMantine'
@@ -39,7 +40,7 @@ export function FileQualityBadge({ quality }: { quality: ChapterFileQualityDto |
           {score != null && <Text size="xs"><Trans>Score: {score}</Trans></Text>}
           {trusted && <Text size="xs"><Trans>Protected from upgrades</Trans></Text>}
           {cutoffUnmet && <Text size="xs" c="var(--warn)"><Trans>Below the series' upgrade cutoff</Trans></Text>}
-          {!measured && <Text size="xs" c="var(--ink-3)"><Trans>Not measured yet</Trans></Text>}
+          {!measured && <Hint><Trans>Not measured yet</Trans></Hint>}
         </Stack>
       )}
     >

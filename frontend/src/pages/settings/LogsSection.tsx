@@ -1,15 +1,16 @@
+import { Muted, XsBtn } from '@/components/ui/Text'
 import { useState } from 'react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { t as now } from '@lingui/core/macro'
-import { Button, Group, Select, Stack, Switch, Text } from '@mantine/core'
-import { IconDownload, IconFileText } from '../../lib/icons'
-import { okToast, errToast } from '../../lib/toast'
+import { Button, Group, Select, Stack, Switch } from '@mantine/core'
+import { IconDownload, IconFileText } from '@/lib/icons'
+import { okToast, errToast } from '@/lib/toast'
 import { SettingsSection } from './SettingsSection'
-import { SettingsNumberInput } from '../../components/settings/SettingsNumberInput'
-import { LogViewerModal } from '../../components/settings/LogViewerModal'
-import { MonoValue } from '../../components/ui/MonoValue'
-import { Note } from '../../components/ui/Note'
-import { downloadLogs, useLogSettings, useSaveLogSettings, type HttpRequestLogMode, type LogLevelName, type LogSettings } from '../../api/logs'
+import { SettingsNumberInput } from '@/components/settings/SettingsNumberInput'
+import { LogViewerModal } from '@/components/settings/LogViewerModal'
+import { MonoValue } from '@/components/ui/MonoValue'
+import { Note } from '@/components/ui/Note'
+import { downloadLogs, useLogSettings, useSaveLogSettings, type HttpRequestLogMode, type LogLevelName, type LogSettings } from '@/api/logs'
 
 export function LogsSection() {
   const { t } = useLingui()
@@ -39,17 +40,17 @@ export function LogsSection() {
       <Stack>
         <Group gap="sm" justify="space-between" wrap="wrap">
           {logDir ? (
-            <Text size="sm" c="var(--ink-3)" miw={0}>
+            <Muted miw={0}>
               <Trans>
                 Saved in <MonoValue value={logDir} copy />
               </Trans>
-            </Text>
+            </Muted>
           ) : (<span />)}
           <Group gap="xs">
-            <Button size="xs" leftSection={<IconFileText size={16} />} onClick={() => setViewing(true)}><Trans>Open log viewer</Trans></Button>
-            <Button size="xs" variant="default" leftSection={<IconDownload size={16} />} onClick={() => void downloadLogs().catch((e: Error) => errToast(e.message)) }>
+            <Button size="xs" leftSection={<IconFileText />} onClick={() => setViewing(true)}><Trans>Open log viewer</Trans></Button>
+            <XsBtn leftSection={<IconDownload />} onClick={() => void downloadLogs().catch((e: Error) => errToast(e.message)) }>
               <Trans>Download all</Trans>
-            </Button>
+            </XsBtn>
           </Group>
         </Group>
         {current && (

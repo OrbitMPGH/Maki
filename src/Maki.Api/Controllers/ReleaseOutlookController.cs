@@ -7,7 +7,7 @@ public class ReleaseOutlookController(ReleaseOutlookService outlooks, IUserSetti
         await outlooks.ForSeriesAsync(id, ct) is { } outlook ? Ok(outlook) : NotFound();
     [HttpGet("upcoming")]
     public async Task<IActionResult> Upcoming(CancellationToken ct) {
-        var titleLanguage = await userSettings.GetAsync(SettingKeys.UiTitleLanguage, ct);
+        var titleLanguage = await userSettings.GetAsync(UiTitleLanguage, ct);
         var upcoming = await outlooks.UpcomingAsync(ct);
         return Ok(upcoming.Select(
         x => new UpcomingSeriesDto(

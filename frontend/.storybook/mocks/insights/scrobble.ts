@@ -1,4 +1,4 @@
-import type { RatingImportState, ScrobbleConnection, ScrobbleLogRow, ScrobbleStatus, ScrobbleSyncRow, ScrobbleUnmatchedItem } from '../../../src/api/hooks'
+import type { RatingImportState, ScrobbleConnection, ScrobbleLogRow, ScrobbleStatus, ScrobbleSyncRow, ScrobbleUnmatchedItem } from '@/api/hooks'
 import { daysAgo, hoursAgo, minutesAgo } from '../api'
 import { seriesById } from '../shared'
 

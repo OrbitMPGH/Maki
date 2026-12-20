@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { webtoonFromSizes } from '../pages/reader/pageShape'
+import { webtoonFromSizes } from '@/pages/reader/pageShape'
 
 const TALL: readonly [number, number] = [800, 2400]
 const NORMAL: readonly [number, number] = [800, 1200]

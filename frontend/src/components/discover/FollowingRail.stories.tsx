@@ -1,10 +1,8 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, waitFor } from 'storybook/test'
 import { http } from 'msw'
-import { api, failApi, getHang, getJson, neverResolve, postJson } from '../../../.storybook/mocks/api'
-import { discoverPage, resetTabState } from '../../../.storybook/mocks/discover'
-import { catalogue } from '../../../.storybook/mocks/shared'
-import { calledWith, clickBtn, noText, openDialog, seeRole, seeText, textPlay } from '../../../.storybook/storyHelpers'
+import { api, failApi, getHang, getJson, neverResolve, postJson } from '@sb/mocks/api'
+import { discoverPage, resetTabState } from '@sb/mocks/discover'
+import { catalogue } from '@sb/mocks/shared'
+import { mswStory, calledWith, clickBtn, expect, fn, noText, openDialog, roleCount, seeRole, seeText, textPlay, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { FollowingRail, creatorHref } from './FollowingRail'
 
 const owned = new Map(catalogue.map((c) => [String(c.mangaBakaId), c.id]))
@@ -25,7 +23,7 @@ export const Unfollow: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     const d = await openDialog(canvas, userEvent, 'Manage', undefined, canvasElement)
     await clickBtn(d, userEvent, 'Unfollow Mio Tachibana')
-    await waitFor(() => expect(d.getAllByRole('button', { name: /^Unfollow / })).toHaveLength(2))
+    await roleCount(d, 'button', /^Unfollow /, 2)
   },
 }
 export const UnfollowLastKeepsManagerOpen: Story = {
@@ -38,9 +36,9 @@ export const UnfollowLastKeepsManagerOpen: Story = {
     await seeText(d, 'No creators followed')
   },
 }
-export const NothingNew: Story = { parameters: { msw: discoverPage(postJson('/recommendations/discover/feed', [])) }, play: textPlay(/Nothing new from them in the last 12 months/) }
+export const NothingNew = mswStory(discoverPage(postJson('/recommendations/discover/feed', [])), textPlay(/Nothing new from them in the last 12 months/))
 export const FollowingNobody: Story = { parameters: { msw: discoverPage(getJson('/recommendations/discover/following', { creators: [] })) } }
-export const Loading: Story = { parameters: { msw: discoverPage(getHang('/recommendations/discover/following')) } }
+export const Loading = mswStory(discoverPage(getHang('/recommendations/discover/following')))
 export const LoadFailed: Story = {
   parameters: { msw: discoverPage(failApi('post', '/recommendations/discover/feed', 500, 'Catalogue unavailable')) },
   play: async ({ canvas }) => {

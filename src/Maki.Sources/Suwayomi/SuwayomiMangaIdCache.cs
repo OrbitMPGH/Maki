@@ -4,10 +4,10 @@ namespace Maki.Sources.Suwayomi;
 
 public sealed class SuwayomiMangaIdCache {
     internal const int MaxEntries = 20_000;
-    private readonly IdleStamp _idle;
-    private readonly ConcurrentDictionary<(Uri Server, string SourceId, string Url), int> _manga = new();
-    private readonly ConcurrentDictionary<(Uri Server, int MangaId, string Url), int> _chapters = new();
-    private readonly ConcurrentDictionary<(Uri Server, int MangaId), string> _owners = new();
+    readonly IdleStamp _idle;
+    readonly ConcurrentDictionary<(Uri Server, string SourceId, string Url), int> _manga = new();
+    readonly ConcurrentDictionary<(Uri Server, int MangaId, string Url), int> _chapters = new();
+    readonly ConcurrentDictionary<(Uri Server, int MangaId), string> _owners = new();
     public SuwayomiMangaIdCache() : this(null) { }
     internal SuwayomiMangaIdCache(TimeProvider? time) => _idle = new IdleStamp(time);
     public int? Manga(Uri server, string sourceId, string url) => Read(_manga, (server, sourceId, url));
@@ -22,12 +22,12 @@ public sealed class SuwayomiMangaIdCache {
     }
 
     public void SetOwner(Uri server, int mangaId, string sourceId) => Write(_owners, (server, mangaId), sourceId);
-    private int? Read<TKey>(ConcurrentDictionary<TKey, int> map, TKey key) where TKey : notnull {
+    int? Read<TKey>(ConcurrentDictionary<TKey, int> map, TKey key) where TKey : notnull {
         _idle.Touch();
         return map.TryGetValue(key, out var id) ? id : null;
     }
 
-    private void Write<TKey, TValue>(ConcurrentDictionary<TKey, TValue> map, TKey key, TValue value) where TKey : notnull {
+    void Write<TKey, TValue>(ConcurrentDictionary<TKey, TValue> map, TKey key, TValue value) where TKey : notnull {
         _idle.Touch();
         if (map.Count >= MaxEntries) map.Clear();
         map[key] = value;

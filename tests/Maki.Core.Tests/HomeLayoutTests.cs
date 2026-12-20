@@ -1,118 +1,179 @@
 namespace Maki.Core.Tests;
 public class HomeLayoutTests {
     [Fact] public void Default_lists_each_known_section_once_opens_on_continue_reading_and_omits_retired_keys() {
-        var keys = HomeLayoutSpec.Default.Sections!.Select(s => s.Key).ToList(); Assert.Equal(keys.Count, keys.Distinct().Count()); Assert.All(keys, k => Assert.True(HomeSections.IsValid(k), k));
-        Assert.Equal(HomeSections.ContinueReading, keys[0]); Assert.DoesNotContain(HomeSections.Glance, keys); Assert.DoesNotContain(HomeSections.Downloading, keys); Assert.DoesNotContain(HomeSections.JumpBackIn, keys);
+        var keys = HomeLayoutSpec.Default.Sections!.Select(s => s.Key).ToList();
+        Equal(keys.Count, keys.Distinct().Count());
+        All(keys, k => True(HomeSections.IsValid(k), k));
+        Equal(HomeSections.ContinueReading, keys[0]);
+        DoesNotContain(HomeSections.Glance, keys);
+        DoesNotContain(HomeSections.Downloading, keys);
+        DoesNotContain(HomeSections.JumpBackIn, keys);
     }
     [Fact] public void Default_gives_only_the_hero_sections_options_and_the_glance_to_continue_alone() {
-        var sections = HomeLayoutSpec.Default.Sections!; var withOptions = sections.Where(s => s.Options is not null).Select(s => s.Key).Order().ToList();
-        var withHero = sections.Where(s => s.Hero is not null).Select(s => s.Key).Order().ToList(); Assert.Equal(withHero, withOptions); Assert.Contains(HomeSections.ContinueReading, withOptions);
-        var cont = sections.Single(s => s.Key == HomeSections.ContinueReading); Assert.True(cont.Hero); Assert.True(cont.Options![HomeHeroOptions.Glance]);
-        Assert.All(sections.Where(s => s.Key != HomeSections.ContinueReading && s.Options is not null), s => Assert.DoesNotContain(HomeHeroOptions.Glance, s.Options!.Keys));
+        var sections = HomeLayoutSpec.Default.Sections!;
+        var withOptions = sections.Where(s => s.Options is not null).Select(s => s.Key).Order().ToList();
+        var withHero = sections.Where(s => s.Hero is not null).Select(s => s.Key).Order().ToList();
+        Equal(withHero, withOptions);
+        Contains(HomeSections.ContinueReading, withOptions);
+        var cont = sections.Single(s => s.Key == HomeSections.ContinueReading);
+        True(cont.Hero);
+        True(cont.Options![HomeHeroOptions.Glance]);
+        All(sections.Where(s => s.Key != HomeSections.ContinueReading && s.Options is not null), s => DoesNotContain(HomeHeroOptions.Glance, s.Options!.Keys));
     }
     [Fact] public void Merge_keeps_stored_options_fills_missing_ones_and_drops_unknown_ones() {
         var stored = new HomeLayoutSpec(true, [new PageSection(HomeSections.ContinueReading, Options: new Dictionary<string, bool> { [HomeHeroOptions.NextUpBeside] = true, ["from-the-future"] = true, }), new PageSection(HomeSections.Popular, Options: new Dictionary<string, bool> { ["glance"] = true }),]);
-        var merged = stored.Merge(); var cont = merged.Sections!.Single(s => s.Key == HomeSections.ContinueReading);
-        Assert.Equal(new Dictionary<string, bool> { ["glance"] = true, ["nextUpBeside"] = true }, cont.Options);
-        Assert.Null(merged.Sections!.Single(s => s.Key == HomeSections.Popular).Options);
+        var merged = stored.Merge();
+        var cont = merged.Sections!.Single(s => s.Key == HomeSections.ContinueReading);
+        Equal(new Dictionary<string, bool> { ["glance"] = true, ["nextUpBeside"] = true }, cont.Options);
+        Null(merged.Sections!.Single(s => s.Key == HomeSections.Popular).Options);
     }
     [Fact] public void Options_round_trip_through_the_blob_in_camel_case() {
         var spec = new HomeLayoutSpec(true, [new PageSection(HomeSections.ContinueReading, Options: new Dictionary<string, bool> { [HomeHeroOptions.Glance] = false, [HomeHeroOptions.NextUpBeside] = true, }),]);
-        var json = HomeLayoutSpec.Serialize(spec); var parsed = HomeLayoutSpec.Parse(json);
-        Assert.Contains("\"options\":{\"glance\":false,\"nextUpBeside\":true}", json);
-        Assert.DoesNotContain("\"options\":null", json); var cont = parsed.Sections!.Single(s => s.Key == HomeSections.ContinueReading); Assert.False(cont.Options![HomeHeroOptions.Glance]);
-        Assert.True(cont.Options[HomeHeroOptions.NextUpBeside]);
+        var json = HomeLayoutSpec.Serialize(spec);
+        var parsed = HomeLayoutSpec.Parse(json);
+        Contains("\"options\":{\"glance\":false,\"nextUpBeside\":true}", json);
+        DoesNotContain("\"options\":null", json);
+        var cont = parsed.Sections!.Single(s => s.Key == HomeSections.ContinueReading);
+        False(cont.Options![HomeHeroOptions.Glance]);
+        True(cont.Options[HomeHeroOptions.NextUpBeside]);
     }
     [Fact] public void Parse_falls_back_to_default_for_blank_and_broken_json() {
-        Assert.Equal(HomeSections.All.Length, HomeLayoutSpec.Parse(null).Sections!.Count); Assert.Equal(HomeSections.All.Length, HomeLayoutSpec.Parse("  ").Sections!.Count);
-        Assert.Equal(HomeSections.All.Length, HomeLayoutSpec.Parse("{ not json").Sections!.Count);
-        Assert.True(HomeLayoutSpec.Parse("{ not json").Enabled);
+        Equal(HomeSections.All.Length, HomeLayoutSpec.Parse(null).Sections!.Count);
+        Equal(HomeSections.All.Length, HomeLayoutSpec.Parse("  ").Sections!.Count);
+        Equal(HomeSections.All.Length, HomeLayoutSpec.Parse("{ not json").Sections!.Count);
+        True(HomeLayoutSpec.Parse("{ not json").Enabled);
     }
     [Fact] public void Merge_appends_sections_the_stored_layout_has_never_seen() {
-        var stored = new HomeLayoutSpec(true, [new PageSection(HomeSections.RecentlyAdded), new PageSection(HomeSections.ContinueReading, Enabled: false),]); var merged = stored.Merge();
-        Assert.Equal(HomeSections.RecentlyAdded, merged.Sections![0].Key); Assert.Equal(HomeSections.ContinueReading, merged.Sections[1].Key); Assert.False(merged.Sections[1].Enabled);
-        Assert.Equal(HomeSections.All.Length, merged.Sections.Count); Assert.All(merged.Sections.Skip(2), s => Assert.True(s.Enabled));
+        var stored = new HomeLayoutSpec(true, [new PageSection(HomeSections.RecentlyAdded), new PageSection(HomeSections.ContinueReading, Enabled: false),]);
+        var merged = stored.Merge();
+        Equal(HomeSections.RecentlyAdded, merged.Sections![0].Key);
+        Equal(HomeSections.ContinueReading, merged.Sections[1].Key);
+        False(merged.Sections[1].Enabled);
+        Equal(HomeSections.All.Length, merged.Sections.Count);
+        All(merged.Sections.Skip(2), s => True(s.Enabled));
     }
     [Fact] public void A_stored_downloading_section_is_dropped_and_the_rest_keep_their_order() {
-        var stored = new HomeLayoutSpec(true, [new PageSection(HomeSections.Popular), new PageSection(HomeSections.Downloading), new PageSection(HomeSections.ContinueReading, Enabled: false),]); var merged = stored.Merge();
-        Assert.DoesNotContain(merged.Sections!, s => s.Key == HomeSections.Downloading); Assert.Equal(HomeSections.Popular, merged.Sections![0].Key); Assert.Equal(HomeSections.ContinueReading, merged.Sections[1].Key);
-        Assert.False(merged.Sections[1].Enabled); Assert.Equal(HomeSections.All.Length, merged.Sections.Count);
+        var stored = new HomeLayoutSpec(true, [new PageSection(HomeSections.Popular), new PageSection(HomeSections.Downloading), new PageSection(HomeSections.ContinueReading, Enabled: false),]);
+        var merged = stored.Merge();
+        DoesNotContain(merged.Sections!, s => s.Key == HomeSections.Downloading);
+        Equal(HomeSections.Popular, merged.Sections![0].Key);
+        Equal(HomeSections.ContinueReading, merged.Sections[1].Key);
+        False(merged.Sections[1].Enabled);
+        Equal(HomeSections.All.Length, merged.Sections.Count);
     }
     [Fact] public void Merge_drops_keys_this_build_does_not_know() {
-        var stored = new HomeLayoutSpec(true, [new PageSection("a-section-from-the-future"), new PageSection(HomeSections.Popular),]); var merged = stored.Merge();
-        Assert.DoesNotContain(merged.Sections!, s => s.Key == "a-section-from-the-future"); Assert.Equal(HomeSections.Popular, merged.Sections![0].Key); Assert.Equal(HomeSections.All.Length, merged.Sections.Count);
+        var stored = new HomeLayoutSpec(true, [new PageSection("a-section-from-the-future"), new PageSection(HomeSections.Popular),]);
+        var merged = stored.Merge();
+        DoesNotContain(merged.Sections!, s => s.Key == "a-section-from-the-future");
+        Equal(HomeSections.Popular, merged.Sections![0].Key);
+        Equal(HomeSections.All.Length, merged.Sections.Count);
     }
     [Fact] public void Merge_collapses_duplicates_to_the_first_occurrence() {
-        var stored = new HomeLayoutSpec(true, [new PageSection(HomeSections.Popular, Enabled: false), new PageSection(HomeSections.Popular, Enabled: true),]); var merged = stored.Merge();
-        Assert.Equal(HomeSections.All.Length, merged.Sections!.Count); Assert.False(merged.Sections.Single(s => s.Key == HomeSections.Popular).Enabled);
+        var stored = new HomeLayoutSpec(true, [new PageSection(HomeSections.Popular, Enabled: false), new PageSection(HomeSections.Popular, Enabled: true),]);
+        var merged = stored.Merge();
+        Equal(HomeSections.All.Length, merged.Sections!.Count);
+        False(merged.Sections.Single(s => s.Key == HomeSections.Popular).Enabled);
     }
     [Fact] public void Merge_keeps_a_stored_hero_false_and_fills_missing_hero_from_the_default() {
-        var kept = new HomeLayoutSpec(true, [new PageSection(HomeSections.ContinueReading, Hero: false)]).Merge(); var filled = new HomeLayoutSpec(true, [new PageSection(HomeSections.ContinueReading)]).Merge();
-        Assert.False(kept.Sections!.Single(s => s.Key == HomeSections.ContinueReading).Hero); Assert.True(filled.Sections!.Single(s => s.Key == HomeSections.ContinueReading).Hero);
+        var kept = new HomeLayoutSpec(true, [new PageSection(HomeSections.ContinueReading, Hero: false)]).Merge();
+        var filled = new HomeLayoutSpec(true, [new PageSection(HomeSections.ContinueReading)]).Merge();
+        False(kept.Sections!.Single(s => s.Key == HomeSections.ContinueReading).Hero);
+        True(filled.Sections!.Single(s => s.Key == HomeSections.ContinueReading).Hero);
     }
     private static PageSection ContinueOf(HomeLayoutSpec spec) => spec.Sections!.Single(s => s.Key == HomeSections.ContinueReading);
     [Fact] public void Jump_back_in_folds_into_continue_reading_which_keeps_its_own_slot_and_switches() {
         var stored = new HomeLayoutSpec(true, [new PageSection(HomeSections.ContinueReading, Hero: false, Options: new Dictionary<string, bool> { [HomeHeroOptions.Glance] = false }), new PageSection(HomeSections.RecentlyAdded), new PageSection(HomeSections.JumpBackIn, Hero: true, Options: new Dictionary<string, bool> { [HomeHeroOptions.NextUpBeside] = true }),]);
-        var merged = stored.Merge(); Assert.DoesNotContain(merged.Sections!, s => s.Key == HomeSections.JumpBackIn); Assert.Equal(HomeSections.ContinueReading, merged.Sections![0].Key); var cont = ContinueOf(merged);
-        Assert.True(cont.Enabled); Assert.False(cont.Hero); Assert.False(cont.Options![HomeHeroOptions.Glance]); Assert.False(cont.Options![HomeHeroOptions.NextUpBeside]);
+        var merged = stored.Merge();
+        DoesNotContain(merged.Sections!, s => s.Key == HomeSections.JumpBackIn);
+        Equal(HomeSections.ContinueReading, merged.Sections![0].Key);
+        var cont = ContinueOf(merged);
+        True(cont.Enabled);
+        False(cont.Hero);
+        False(cont.Options![HomeHeroOptions.Glance]);
+        False(cont.Options![HomeHeroOptions.NextUpBeside]);
     }
     [Fact] public void With_only_jump_back_in_on_continue_reading_takes_its_slot_and_hero() {
         var stored = new HomeLayoutSpec(true, [new PageSection(HomeSections.ContinueReading, Enabled: false, Options: new Dictionary<string, bool> { [HomeHeroOptions.Glance] = false }), new PageSection(HomeSections.RecentlyAdded), new PageSection(HomeSections.JumpBackIn, Options: new Dictionary<string, bool> { [HomeHeroOptions.NextUpBeside] = true }),]);
-        var merged = stored.Merge(); Assert.Equal([HomeSections.RecentlyAdded, HomeSections.ContinueReading], merged.Sections!.Take(2).Select(s => s.Key)); var cont = ContinueOf(merged); Assert.True(cont.Enabled); Assert.False(cont.Hero);
-        Assert.True(cont.Options![HomeHeroOptions.NextUpBeside]); Assert.False(cont.Options![HomeHeroOptions.Glance]);
+        var merged = stored.Merge();
+        Equal([HomeSections.RecentlyAdded, HomeSections.ContinueReading], merged.Sections!.Take(2).Select(s => s.Key));
+        var cont = ContinueOf(merged);
+        True(cont.Enabled);
+        False(cont.Hero);
+        True(cont.Options![HomeHeroOptions.NextUpBeside]);
+        False(cont.Options![HomeHeroOptions.Glance]);
     }
-    [Fact] public void With_both_reading_sections_off_continue_reading_stays_off() { var stored = new HomeLayoutSpec(true, [new PageSection(HomeSections.ContinueReading, Enabled: false), new PageSection(HomeSections.JumpBackIn, Enabled: false),]); Assert.False(ContinueOf(stored.Merge()).Enabled); }
-    [Fact] public void Merge_strips_a_hero_flag_stored_on_a_non_hero_section() { var stored = new HomeLayoutSpec(true, [new PageSection(HomeSections.Popular, Hero: true),]); var merged = stored.Merge(); Assert.Null(merged.Sections!.Single(s => s.Key == HomeSections.Popular).Hero); }
+    [Fact] public void With_both_reading_sections_off_continue_reading_stays_off() { var stored = new HomeLayoutSpec(true, [new PageSection(HomeSections.ContinueReading, Enabled: false), new PageSection(HomeSections.JumpBackIn, Enabled: false),]); False(ContinueOf(stored.Merge()).Enabled); }
+    [Fact] public void Merge_strips_a_hero_flag_stored_on_a_non_hero_section() { var stored = new HomeLayoutSpec(true, [new PageSection(HomeSections.Popular, Hero: true),]); var merged = stored.Merge(); Null(merged.Sections!.Single(s => s.Key == HomeSections.Popular).Hero); }
     [Fact] public void Round_trips_order_disabled_flags_and_the_master_switch() {
-        var spec = new HomeLayoutSpec(false, [new PageSection(HomeSections.RecentlyAdded), new PageSection(HomeSections.ContinueReading, Enabled: false),]); var parsed = HomeLayoutSpec.Parse(HomeLayoutSpec.Serialize(spec));
-        Assert.False(parsed.Enabled); Assert.Equal(HomeSections.RecentlyAdded, parsed.Sections![0].Key); Assert.False(parsed.Sections[1].Enabled);
+        var spec = new HomeLayoutSpec(false, [new PageSection(HomeSections.RecentlyAdded), new PageSection(HomeSections.ContinueReading, Enabled: false),]);
+        var parsed = HomeLayoutSpec.Parse(HomeLayoutSpec.Serialize(spec));
+        False(parsed.Enabled);
+        Equal(HomeSections.RecentlyAdded, parsed.Sections![0].Key);
+        False(parsed.Sections[1].Enabled);
     }
-    [Fact] public void Serialized_json_is_camel_case_and_omits_null_hero() { var json = HomeLayoutSpec.Serialize(HomeLayoutSpec.Default); Assert.Contains("\"enabled\"", json); Assert.Contains("\"sections\"", json); Assert.Contains("\"key\"", json); Assert.DoesNotContain("\"hero\":null", json); }
+    [Fact] public void Serialized_json_is_camel_case_and_omits_null_hero() { var json = HomeLayoutSpec.Serialize(HomeLayoutSpec.Default); Contains("\"enabled\"", json); Contains("\"sections\"", json); Contains("\"key\"", json); DoesNotContain("\"hero\":null", json); }
     [Fact]
-    public void Merge_keeps_a_known_rail_key_with_its_disabled_state() { var stored = new HomeLayoutSpec(true, [new PageSection(HomeSections.RecentlyAdded), new PageSection(HomeSections.RailKey(5), Enabled: false),]); var merged = stored.Merge([5]); var rail = merged.Sections!.Single(s => s.Key == HomeSections.RailKey(5)); Assert.False(rail.Enabled); }
+    public void Merge_keeps_a_known_rail_key_with_its_disabled_state() { var stored = new HomeLayoutSpec(true, [new PageSection(HomeSections.RecentlyAdded), new PageSection(HomeSections.RailKey(5), Enabled: false),]); var merged = stored.Merge([5]); var rail = merged.Sections!.Single(s => s.Key == HomeSections.RailKey(5)); False(rail.Enabled); }
     [Fact] public void Merge_drops_stale_and_malformed_rail_keys() {
-        var stored = new HomeLayoutSpec(true, [new PageSection(HomeSections.RailKey(5)), new PageSection("rail:x"), new PageSection("rail:0"), new PageSection(HomeSections.RecentlyAdded),]); var merged = stored.Merge([7]);
-        Assert.DoesNotContain(merged.Sections!, s => s.Key == HomeSections.RailKey(5)); Assert.DoesNotContain(merged.Sections!, s => s.Key == "rail:x"); Assert.DoesNotContain(merged.Sections!, s => s.Key == "rail:0");
-        Assert.Contains(merged.Sections!, s => s.Key == HomeSections.RailKey(7));
+        var stored = new HomeLayoutSpec(true, [new PageSection(HomeSections.RailKey(5)), new PageSection("rail:x"), new PageSection("rail:0"), new PageSection(HomeSections.RecentlyAdded),]);
+        var merged = stored.Merge([7]);
+        DoesNotContain(merged.Sections!, s => s.Key == HomeSections.RailKey(5));
+        DoesNotContain(merged.Sections!, s => s.Key == "rail:x");
+        DoesNotContain(merged.Sections!, s => s.Key == "rail:0");
+        Contains(merged.Sections!, s => s.Key == HomeSections.RailKey(7));
     }
     [Fact]
-    public void Merge_appends_new_rails_enabled_after_the_static_sections_in_the_given_order() { var merged = HomeLayoutSpec.Default.Merge([9, 3]); var tail = merged.Sections!.Skip(HomeSections.All.Length).ToList(); Assert.Equal([HomeSections.RailKey(9), HomeSections.RailKey(3)], tail.Select(s => s.Key)); Assert.All(tail, s => Assert.True(s.Enabled)); }
-    [Fact] public void Parse_with_no_stored_layout_still_includes_the_callers_rails() { var spec = HomeLayoutSpec.Parse(null, [4]); Assert.Contains(spec.Sections!, s => s.Key == HomeSections.RailKey(4)); }
-    [Fact] public void Serialize_with_rail_ids_round_trips_through_parse() { var spec = new HomeLayoutSpec(true, [new PageSection(HomeSections.RailKey(2))]); var json = HomeLayoutSpec.Serialize(spec, [2]); var parsed = HomeLayoutSpec.Parse(json, [2]); Assert.Equal(HomeSections.RailKey(2), parsed.Sections![0].Key); }
+    public void Merge_appends_new_rails_enabled_after_the_static_sections_in_the_given_order() { var merged = HomeLayoutSpec.Default.Merge([9, 3]); var tail = merged.Sections!.Skip(HomeSections.All.Length).ToList(); Equal([HomeSections.RailKey(9), HomeSections.RailKey(3)], tail.Select(s => s.Key)); All(tail, s => True(s.Enabled)); }
+    [Fact] public void Parse_with_no_stored_layout_still_includes_the_callers_rails() { var spec = HomeLayoutSpec.Parse(null, [4]); Contains(spec.Sections!, s => s.Key == HomeSections.RailKey(4)); }
+    [Fact] public void Serialize_with_rail_ids_round_trips_through_parse() { var spec = new HomeLayoutSpec(true, [new PageSection(HomeSections.RailKey(2))]); var json = HomeLayoutSpec.Serialize(spec, [2]); var parsed = HomeLayoutSpec.Parse(json, [2]); Equal(HomeSections.RailKey(2), parsed.Sections![0].Key); }
     [Fact]
-    public void MergePanels_drops_unknown_panels_and_collapses_duplicates() { var merged = PageLayouts.MergePanels([new PagePanel("from-the-future"), new PagePanel("a", Enabled: false), new PagePanel("a", Enabled: true)], ["a", "b"]); Assert.Equal(["a", "b"], merged.Select(p => p.Key)); Assert.False(merged[0].Enabled); Assert.True(merged[1].Enabled); }
+    public void MergePanels_drops_unknown_panels_and_collapses_duplicates() { var merged = PageLayouts.MergePanels([new PagePanel("from-the-future"), new PagePanel("a", Enabled: false), new PagePanel("a", Enabled: true)], ["a", "b"]); Equal(["a", "b"], merged.Select(p => p.Key)); False(merged[0].Enabled); True(merged[1].Enabled); }
     private static bool GlanceOf(HomeLayoutSpec merged) => merged.Sections!.Single(s => s.Key == HomeSections.ContinueReading).Options![HomeHeroOptions.Glance];
     [Fact] public void A_stored_glance_section_becomes_continues_glance_switch_and_is_dropped() {
-        var stored = new HomeLayoutSpec(true, [new PageSection(HomeSections.RecentlyAdded), new PageSection(HomeSections.Glance, Enabled: false), new PageSection(HomeSections.ContinueReading),]); var merged = stored.Merge();
-        Assert.DoesNotContain(merged.Sections!, s => s.Key == HomeSections.Glance); Assert.Equal(HomeSections.RecentlyAdded, merged.Sections![0].Key); Assert.Equal(HomeSections.ContinueReading, merged.Sections[1].Key);
-        Assert.False(GlanceOf(merged));
+        var stored = new HomeLayoutSpec(true, [new PageSection(HomeSections.RecentlyAdded), new PageSection(HomeSections.Glance, Enabled: false), new PageSection(HomeSections.ContinueReading),]);
+        var merged = stored.Merge();
+        DoesNotContain(merged.Sections!, s => s.Key == HomeSections.Glance);
+        Equal(HomeSections.RecentlyAdded, merged.Sections![0].Key);
+        Equal(HomeSections.ContinueReading, merged.Sections[1].Key);
+        False(GlanceOf(merged));
     }
     [Fact] public void A_stored_glance_with_panels_comes_through_as_the_switch_on() {
         var stored = new HomeLayoutSpec(true, [new PageSection(HomeSections.ContinueReading), new PageSection(HomeSections.Glance, Panels: [new PagePanel(HomeGlancePanels.Stats, Enabled: false), new PagePanel(HomeGlancePanels.Progress),]),]);
-        var merged = stored.Merge(); Assert.True(GlanceOf(merged)); Assert.All(merged.Sections!, s => Assert.Null(s.Panels));
+        var merged = stored.Merge();
+        True(GlanceOf(merged));
+        All(merged.Sections!, s => Null(s.Panels));
     }
     [Fact] public void A_glance_stored_with_every_panel_off_comes_through_as_the_switch_off() {
         var stored = new HomeLayoutSpec(true, [new PageSection(HomeSections.ContinueReading), new PageSection(HomeSections.Glance, Panels: [new PagePanel(HomeGlancePanels.Stats, Enabled: false), new PagePanel(HomeGlancePanels.Progress, Enabled: false), new PagePanel(HomeGlancePanels.ToRead, Enabled: false),]),]);
-        Assert.False(GlanceOf(stored.Merge()));
+        False(GlanceOf(stored.Merge()));
     }
-    [Fact] public void A_glance_stored_without_a_continue_section_falls_back_to_the_default() { var stored = new HomeLayoutSpec(true, [new PageSection(HomeSections.Glance, Enabled: false)]); var merged = stored.Merge(); Assert.DoesNotContain(merged.Sections!, s => s.Key == HomeSections.Glance); Assert.True(GlanceOf(merged)); }
+    [Fact] public void A_glance_stored_without_a_continue_section_falls_back_to_the_default() { var stored = new HomeLayoutSpec(true, [new PageSection(HomeSections.Glance, Enabled: false)]); var merged = stored.Merge(); DoesNotContain(merged.Sections!, s => s.Key == HomeSections.Glance); True(GlanceOf(merged)); }
     [Fact] public void Migration_folds_legacy_panels_into_glance_at_the_first_legacy_keys_position() {
         var stored = new HomeLayoutSpec(true, [new PageSection(HomeSections.ContinueReading), new PageSection(HomeGlancePanels.ToRead, Enabled: false), new PageSection(HomeGlancePanels.Stats), new PageSection(HomeGlancePanels.Progress),]);
-        var merged = stored.Merge(); var keys = merged.Sections!.Select(s => s.Key).ToList(); Assert.Equal(HomeSections.ContinueReading, keys[0]); Assert.DoesNotContain(HomeSections.Glance, keys);
-        Assert.DoesNotContain(HomeGlancePanels.ToRead, keys); Assert.DoesNotContain(HomeGlancePanels.Stats, keys); Assert.DoesNotContain(HomeGlancePanels.Progress, keys); Assert.True(GlanceOf(merged));
-        Assert.All(merged.Sections!, s => Assert.Null(s.Panels));
+        var merged = stored.Merge();
+        var keys = merged.Sections!.Select(s => s.Key).ToList();
+        Equal(HomeSections.ContinueReading, keys[0]);
+        DoesNotContain(HomeSections.Glance, keys);
+        DoesNotContain(HomeGlancePanels.ToRead, keys);
+        DoesNotContain(HomeGlancePanels.Stats, keys);
+        DoesNotContain(HomeGlancePanels.Progress, keys);
+        True(GlanceOf(merged));
+        All(merged.Sections!, s => Null(s.Panels));
     }
     [Fact] public void Migration_with_all_legacy_panels_off_turns_the_section_off() {
         var stored = new HomeLayoutSpec(true, [new PageSection(HomeSections.ContinueReading), new PageSection(HomeGlancePanels.Stats, Enabled: false), new PageSection(HomeGlancePanels.Progress, Enabled: false), new PageSection(HomeGlancePanels.ToRead, Enabled: false),]);
-        Assert.False(GlanceOf(stored.Merge()));
+        False(GlanceOf(stored.Merge()));
     }
     [Fact] public void Migration_turns_the_section_on_when_only_one_legacy_key_was_stored() {
         var stored = new HomeLayoutSpec(true, [new PageSection(HomeSections.ContinueReading, Options: new Dictionary<string, bool> { [HomeHeroOptions.Glance] = false }), new PageSection(HomeGlancePanels.Stats, Enabled: true),]);
-        Assert.True(GlanceOf(stored.Merge()));
+        True(GlanceOf(stored.Merge()));
     }
     [Fact] public void A_stored_glance_section_wins_over_leftover_legacy_keys() {
-        var stored = new HomeLayoutSpec(true, [new PageSection(HomeSections.ContinueReading), new PageSection(HomeSections.Glance, Enabled: false), new PageSection(HomeGlancePanels.Progress),]); var merged = stored.Merge();
-        Assert.DoesNotContain(merged.Sections!, s => s.Key == HomeSections.Glance); Assert.DoesNotContain(merged.Sections!, s => s.Key == HomeGlancePanels.Progress); Assert.False(GlanceOf(merged));
+        var stored = new HomeLayoutSpec(true, [new PageSection(HomeSections.ContinueReading), new PageSection(HomeSections.Glance, Enabled: false), new PageSection(HomeGlancePanels.Progress),]);
+        var merged = stored.Merge();
+        DoesNotContain(merged.Sections!, s => s.Key == HomeSections.Glance);
+        DoesNotContain(merged.Sections!, s => s.Key == HomeGlancePanels.Progress);
+        False(GlanceOf(merged));
     }
     private static readonly string[] BeforeHomeOpenedOnItsHero =
         ["downloading", "continue", "jumpback", "fromanime", "recent", "following", "recommended", "popular"];
@@ -125,38 +186,57 @@ public class HomeLayoutTests {
     private static List<PageSection> PreviousDefault() => BeforeHomeOpenedOnItsHero.Select(key => new PageSection(key)).ToList();
     private static int IndexOf(List<PageSection> sections, string key) => sections.FindIndex(s => s.Key == key);
     [Fact] public void The_hero_first_default_moves_to_the_new_order_without_downloading() {
-        var stored = HeroFirstWithDiscoveryOff.Select(key => new PageSection(key, Enabled: key is not HomeSections.Recommended and not HomeSections.Popular)).ToList(); var merged = new HomeLayoutSpec(true, stored).Merge();
-        Assert.Equal(HomeSections.All, merged.Sections!.Select(s => s.Key)); Assert.False(merged.Sections!.Single(s => s.Key == HomeSections.Recommended).Enabled);
-        Assert.False(merged.Sections!.Single(s => s.Key == HomeSections.Popular).Enabled);
+        var stored = HeroFirstWithDiscoveryOff.Select(key => new PageSection(key, Enabled: key is not HomeSections.Recommended and not HomeSections.Popular)).ToList();
+        var merged = new HomeLayoutSpec(true, stored).Merge();
+        Equal(HomeSections.All, merged.Sections!.Select(s => s.Key));
+        False(merged.Sections!.Single(s => s.Key == HomeSections.Recommended).Enabled);
+        False(merged.Sections!.Single(s => s.Key == HomeSections.Popular).Enabled);
     }
-    [Fact] public void A_layout_still_on_the_previous_default_moves_to_the_new_one() { var merged = new HomeLayoutSpec(true, PreviousDefault()).Merge(); Assert.Equal(HomeSections.All, merged.Sections!.Select(s => s.Key)); Assert.All(merged.Sections!, s => Assert.True(s.Enabled)); }
-    [Fact] public void The_previous_default_with_its_glance_section_in_front_still_moves() { var stored = PreviousDefault(); stored.Insert(0, new PageSection(HomeSections.Glance)); var merged = new HomeLayoutSpec(true, stored).Merge(); Assert.Equal(HomeSections.All, merged.Sections!.Select(s => s.Key)); Assert.True(GlanceOf(merged)); }
+    [Fact] public void A_layout_still_on_the_previous_default_moves_to_the_new_one() { var merged = new HomeLayoutSpec(true, PreviousDefault()).Merge(); Equal(HomeSections.All, merged.Sections!.Select(s => s.Key)); All(merged.Sections!, s => True(s.Enabled)); }
+    [Fact] public void The_previous_default_with_its_glance_section_in_front_still_moves() { var stored = PreviousDefault(); stored.Insert(0, new PageSection(HomeSections.Glance)); var merged = new HomeLayoutSpec(true, stored).Merge(); Equal(HomeSections.All, merged.Sections!.Select(s => s.Key)); True(GlanceOf(merged)); }
     [Fact] public void The_shipping_order_before_the_glance_became_a_switch_is_the_current_order_without_jump_back_in() {
-        var stored = BeforeTheGlanceBecameASwitch.Select(key => new PageSection(key)).ToList(); stored.Insert(1, new PageSection(HomeSections.Glance, Enabled: false)); var merged = new HomeLayoutSpec(true, stored).Merge();
-        Assert.Equal(HomeSections.All, merged.Sections!.Select(s => s.Key)); Assert.False(GlanceOf(merged));
+        var stored = BeforeTheGlanceBecameASwitch.Select(key => new PageSection(key)).ToList();
+        stored.Insert(1, new PageSection(HomeSections.Glance, Enabled: false));
+        var merged = new HomeLayoutSpec(true, stored).Merge();
+        Equal(HomeSections.All, merged.Sections!.Select(s => s.Key));
+        False(GlanceOf(merged));
     }
     [Fact] public void The_move_keeps_custom_rails_after_the_built_in_sections() {
-        var stored = PreviousDefault(); stored.Add(new PageSection(HomeSections.RailKey(4), Enabled: false)); var merged = new HomeLayoutSpec(true, stored).Merge([4]); Assert.Equal(HomeSections.RailKey(4), merged.Sections![^1].Key);
-        Assert.False(merged.Sections[^1].Enabled); Assert.Equal(HomeSections.All, merged.Sections.Take(HomeSections.All.Length).Select(s => s.Key));
+        var stored = PreviousDefault();
+        stored.Add(new PageSection(HomeSections.RailKey(4), Enabled: false));
+        var merged = new HomeLayoutSpec(true, stored).Merge([4]);
+        Equal(HomeSections.RailKey(4), merged.Sections![^1].Key);
+        False(merged.Sections[^1].Enabled);
+        Equal(HomeSections.All, merged.Sections.Take(HomeSections.All.Length).Select(s => s.Key));
     }
     [Fact] public void The_move_keeps_the_switches_the_owner_flipped() {
-        var stored = PreviousDefault(); var jumpBack = IndexOf(stored, HomeSections.JumpBackIn); var cont = IndexOf(stored, HomeSections.ContinueReading); var recommended = IndexOf(stored, HomeSections.Recommended);
+        var stored = PreviousDefault();
+        var jumpBack = IndexOf(stored, HomeSections.JumpBackIn);
+        var cont = IndexOf(stored, HomeSections.ContinueReading);
+        var recommended = IndexOf(stored, HomeSections.Recommended);
         stored[jumpBack] = stored[jumpBack] with { Enabled = false };
         stored[cont] = stored[cont] with { Hero = false };
         stored[recommended] = stored[recommended] with { Enabled = false };
-        var merged = new HomeLayoutSpec(true, stored).Merge(); Assert.Equal(HomeSections.All, merged.Sections!.Select(s => s.Key)); Assert.True(merged.Sections!.Single(s => s.Key == HomeSections.ContinueReading).Enabled);
-        Assert.False(merged.Sections!.Single(s => s.Key == HomeSections.ContinueReading).Hero); Assert.False(merged.Sections!.Single(s => s.Key == HomeSections.Recommended).Enabled);
+        var merged = new HomeLayoutSpec(true, stored).Merge();
+        Equal(HomeSections.All, merged.Sections!.Select(s => s.Key));
+        True(merged.Sections!.Single(s => s.Key == HomeSections.ContinueReading).Enabled);
+        False(merged.Sections!.Single(s => s.Key == HomeSections.ContinueReading).Hero);
+        False(merged.Sections!.Single(s => s.Key == HomeSections.Recommended).Enabled);
     }
     [Fact] public void A_layout_in_an_order_the_owner_chose_is_left_where_it_is() {
-        var reordered = PreviousDefault(); (reordered[0], reordered[1]) = (reordered[1], reordered[0]); var merged = new HomeLayoutSpec(true, reordered).Merge();
-        Assert.Equal(reordered.Select(s => s.Key).Where(k => k is not HomeSections.Downloading and not HomeSections.JumpBackIn), merged.Sections!.Select(s => s.Key));
+        var reordered = PreviousDefault();
+        (reordered[0], reordered[1]) = (reordered[1], reordered[0]);
+        var merged = new HomeLayoutSpec(true, reordered).Merge();
+        Equal(reordered.Select(s => s.Key).Where(k => k is not HomeSections.Downloading and not HomeSections.JumpBackIn), merged.Sections!.Select(s => s.Key));
     }
     [Fact] public void A_layout_stored_while_home_had_discover_weekly_drops_it_keeping_switches() {
-        var stored = WithDiscoverWeekly.Select(key => new PageSection(key, Enabled: key is not HomeSections.Popular)).ToList(); var merged = new HomeLayoutSpec(true, stored).Merge();
-        Assert.Equal(HomeSections.All, merged.Sections!.Select(s => s.Key)); Assert.False(merged.Sections!.Single(s => s.Key == HomeSections.Popular).Enabled);
+        var stored = WithDiscoverWeekly.Select(key => new PageSection(key, Enabled: key is not HomeSections.Popular)).ToList();
+        var merged = new HomeLayoutSpec(true, stored).Merge();
+        Equal(HomeSections.All, merged.Sections!.Select(s => s.Key));
+        False(merged.Sections!.Single(s => s.Key == HomeSections.Popular).Enabled);
     }
     [Fact] public void Parse_ignores_null_sections_and_null_panels() {
         var spec = HomeLayoutSpec.Parse("""{"sections":[null,{"key":"glance","panels":[null]},{"key":"continue-reading"}]}""");
-        Assert.Equal(HomeSections.All, spec.Sections!.Select(s => s.Key));
+        Equal(HomeSections.All, spec.Sections!.Select(s => s.Key));
     }
 }

@@ -1,8 +1,6 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor } from 'storybook/test'
-import { failApi, postJson } from '../../../.storybook/mocks/api'
-import { seriesMsw, torrentProposal } from '../../../.storybook/mocks/series'
-import { bodyOf, clickBtn, isDisabled, isEnabled, noRole, seeText } from '../../../.storybook/storyHelpers'
+import { failApi, postJson } from '@sb/mocks/api'
+import { seriesMsw, torrentProposal } from '@sb/mocks/series'
+import { bodyOf, clickBtn, isDisabled, isEnabled, noRole, roleAttr, seeText, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { TorrentProposalCard } from './TorrentProposalCard'
 
 const meta = { component: TorrentProposalCard, tags: ['ai-generated'], args: { proposal: torrentProposal(1) }, parameters: { msw: seriesMsw() } } satisfies Meta<typeof TorrentProposalCard>
@@ -10,7 +8,7 @@ export default meta
 type Story = StoryObj<typeof meta>
 export const Panel: Story = {
   play: async ({ canvas }) => {
-    await waitFor(() => expect(canvas.getByRole('link', { name: 'Lanterns Over Kasumi' })).toHaveAttribute('href', '/series/1?tab=chapters'))
+    await roleAttr(canvas, 'link', 'Lanterns Over Kasumi', 'href', '/series/1?tab=chapters')
     await isEnabled(canvas, 'button', 'Grab')
   },
 }
@@ -41,8 +39,8 @@ const dismissStory = (status: number, message: string, disabled: boolean): Story
     await check(canvas, 'button', 'Grab')
   },
 })
-export const DismissFails: Story = dismissStory(409, 'This proposal was already resolved', true)
-export const DismissFailsBriefly: Story = dismissStory(503, 'The server is busy', false)
+export const DismissFails = dismissStory(409, 'This proposal was already resolved', true)
+export const DismissFailsBriefly = dismissStory(503, 'The server is busy', false)
 export const ReaderCannotDecide: Story = {
   parameters: { auth: 'reader', msw: seriesMsw() }, play: async ({ canvas }) => { await seeText(canvas, /Northwind/); await noRole(canvas, 'button', 'Grab') },
 }

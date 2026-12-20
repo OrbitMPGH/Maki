@@ -1,5 +1,4 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect } from 'storybook/test'
+import { expect, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { ScoreInline, YourScoreInline } from './ScoreInline'
 
 const meta = { component: ScoreInline, tags: ['ai-generated'], args: { score: 80 } } satisfies Meta<typeof ScoreInline>

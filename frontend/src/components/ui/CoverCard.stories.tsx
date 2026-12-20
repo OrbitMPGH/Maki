@@ -1,11 +1,7 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, waitFor } from 'storybook/test'
-import { getJson, spyJson } from '../../../.storybook/mocks/api'
-import { librarySeries } from '../../../.storybook/mocks/home'
-import {
-  bodyOf, calledTimes, calledWith, clickBtn, clickRole, noRole, noText, seeRole, seeRoles, seeText, textPlay, withWidth, type Scope,
-} from '../../../.storybook/storyHelpers'
-import { setCardProgress } from '../../lib/cardProgress'
+import { getJson, spyJson } from '@sb/mocks/api'
+import { librarySeries } from '@sb/mocks/home'
+import { bodyOf, calledTimes, calledWith, clickBtn, clickRole, expect, fn, goneRole, noRole, noText, seeRole, seeRoles, seeText, textPlay, wf, withWidth, type Meta, type Scope, type StoryObj } from '@sb/storyHelpers'
+import { setCardProgress } from '@/lib/cardProgress'
 import { CoverCard } from './CoverCard'
 
 const [lanterns, kitchen, ironPetal, , shiokaze, ashen, , bluefin, graveRobber, , neon] = librarySeries
@@ -23,21 +19,21 @@ const card = (series: typeof lanterns, play?: Story['play'], extra?: Partial<Sto
 const readingBar = (series: typeof lanterns, play: Story['play']): Story => ({ args: { series }, beforeEach: readingProgress, play })
 export const PartlyRead: Story = {
   play: async ({ canvas }) => {
-    await waitFor(() => expect(canvas.getByRole('link')).toHaveAttribute('href', '/series/1'))
+    await wf(() => expect(canvas.getByRole('link')).toHaveAttribute('href', '/series/1'))
     await expect(await seeText(canvas, '3 new')).toHaveAttribute('data-tip', '3 new chapters to read')
   },
 }
-export const UnreadButNothingNew: Story = card({ ...lanterns, newChapterCount: 0 }, async ({ canvas }) => {
+export const UnreadButNothingNew = card({ ...lanterns, newChapterCount: 0 }, async ({ canvas }) => {
   await noText(canvas, /new$/); await seeText(canvas, /^\d+ of \d+$/)
   await expect(await imgOf(canvas, /downloaded read$/)).toHaveAttribute('data-read', 'part')
 })
-export const FullyRead: Story = card(shiokaze, async ({ canvas }) => {
+export const FullyRead = card(shiokaze, async ({ canvas }) => {
   await noText(canvas, /new$/)
   const disc = await imgOf(canvas, /\. All downloaded chapters read$/)
-  await waitFor(() => expect(disc).toHaveAttribute('data-read', 'all'))
+  await wf(() => expect(disc).toHaveAttribute('data-read', 'all'))
   await expect(disc.style.getPropertyValue('--ring-pct')).toBe('100%')
 })
-export const ReadingBar: Story = readingBar(
+export const ReadingBar = readingBar(
   { ...lanterns, status: 'Hiatus', monitored: true, readingStatus: 'OnHold', progressTotal: 48, progressHave: 24, progressRead: 24 },
   async ({ canvas }) => {
     const disc = await imgOf(canvas, /^Hiatus$/)
@@ -50,32 +46,32 @@ export const ReadingBar: Story = readingBar(
     await expect(dl?.getBoundingClientRect().bottom).toBe(rd!.getBoundingClientRect().bottom)
   },
 )
-export const ReadingBarLeavesOutSwitchedOff: Story = readingBar(
+export const ReadingBarLeavesOutSwitchedOff = readingBar(
   { ...lanterns, progressTotal: 140, progressHave: 140, progressReadable: 120, progressRead: 120 },
   async ({ canvas }) => {
     const el = await canvas.findByRole('link')
-    await waitFor(() => {
+    await wf(() => {
       const bar = el.querySelector('.cover-bar')
       expect(bar).toHaveAttribute('data-finished')
       expect(bar?.querySelector<HTMLElement>('.cover-bar-read')?.style.width).toBe('100%')
     })
   },
 )
-export const Completed: Story = card(kitchen)
-export const DownloadingAndBehind: Story = card(ironPetal, async ({ canvas }) => {
+export const Completed = card(kitchen)
+export const DownloadingAndBehind = card(ironPetal, async ({ canvas }) => {
   await expect(await canvas.findByText((_, el) => el?.tagName === 'SPAN' && /^60( of |\/)88$/.test(el.textContent ?? ''))).toBeVisible()
   await expect(await imgOf(canvas, /downloaded read$/)).toHaveAttribute('data-read', 'part')
 })
-export const NotMonitored: Story = card(neon, async ({ canvas }) => {
+export const NotMonitored = card(neon, async ({ canvas }) => {
   await expect(await imgOf(canvas, 'Not monitored')).toBeInTheDocument()
   await expect(await imgOf(canvas, /, not monitored(\.|$)/)).toHaveAttribute('data-unmonitored')
 })
-export const Muted: Story = card({ ...ashen, notificationMode: 'Muted' }, async ({ canvas }) => { await expect(await imgOf(canvas, 'Notifications muted')).toBeInTheDocument() })
-export const ReadTrackingOff: Story = card(lanterns, async ({ canvas }) => { await seeText(canvas, '3 new'); await noRole(canvas, 'img', /downloaded read$/) }, { readTracking: false })
-export const NeverTracked: Story = card(bluefin)
-export const NoCover: Story = card({ ...graveRobber, coverUrl: null })
-export const LongTitle: Story = card({ ...graveRobber, displayTitle: 'Grave Robber of the Seventh Hall: The Complete Chronicle of Everything Below the Capital' })
-export const NoChaptersListed: Story = card({ ...graveRobber, totalChapters: null, wantedChapterCount: 0, knownChapterCount: 0, chapterFileCount: 0, readChapterCount: null }, textPlay('No chapters'))
+export const Muted = card({ ...ashen, notificationMode: 'Muted' }, async ({ canvas }) => { await expect(await imgOf(canvas, 'Notifications muted')).toBeInTheDocument() })
+export const ReadTrackingOff = card(lanterns, async ({ canvas }) => { await seeText(canvas, '3 new'); await noRole(canvas, 'img', /downloaded read$/) }, { readTracking: false })
+export const NeverTracked = card(bluefin)
+export const NoCover = card({ ...graveRobber, coverUrl: null })
+export const LongTitle = card({ ...graveRobber, displayTitle: 'Grave Robber of the Seventh Hall: The Complete Chronicle of Everything Below the Capital' })
+export const NoChaptersListed = card({ ...graveRobber, totalChapters: null, wantedChapterCount: 0, knownChapterCount: 0, chapterFileCount: 0, readChapterCount: null }, textPlay('No chapters'))
 export const SelectMode: Story = {
   args: { selectMode: true },
   play: async ({ args, canvas, userEvent }) => {
@@ -92,7 +88,7 @@ export const UnavailableOffline: Story = {
   args: { offline: 'unavailable' },
   play: async ({ canvas }) => {
     await seeText(canvas, 'Not available offline'); await noText(canvas, '3 new')
-    await waitFor(() => expect(canvas.getByRole('link')).toHaveAttribute('data-offline', 'unavailable'))
+    await wf(() => expect(canvas.getByRole('link')).toHaveAttribute('data-offline', 'unavailable'))
   },
 }
 export const WithMenu: Story = {
@@ -111,10 +107,10 @@ export const WithMenu: Story = {
     await seeRoles(body, 'menuitem', 'Open series', 'Continue reading', 'Stop monitoring')
     await clickRole(body, userEvent, 'menuitem', 'Mute notifications')
     await calledWith(notificationsSet, 'Muted')
-    await waitFor(() => expect(body.queryByRole('menu')).toBeNull())
+    await goneRole(body, 'menu')
   },
 }
-export const WithMenuNotMonitored: Story = card({ ...neon, notificationMode: 'Muted' }, async ({ canvas, canvasElement, userEvent }) => {
+export const WithMenuNotMonitored = card({ ...neon, notificationMode: 'Muted' }, async ({ canvas, canvasElement, userEvent }) => {
   await clickBtn(canvas, userEvent, /^More options for /)
   await seeRoles(bodyOf(canvasElement), 'menuitem', 'Monitor for new chapters', 'Unmute notifications')
 }, { menu: true })

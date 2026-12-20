@@ -1,14 +1,15 @@
+import { Muted, Hint, DefBtn } from '@/components/ui/Text'
 import { useState, type CSSProperties } from 'react'
 import { ActionIcon, Button, Group, Stack, Switch, Text } from '@mantine/core'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { plural, t as now } from '@lingui/core/macro'
-import { IconPencil, IconPlus, IconTag, IconTrash, IconWand } from '../../lib/icons'
-import { okToast, errToast } from '../../lib/toast'
+import { IconPencil, IconPlus, IconTag, IconTrash, IconWand } from '@/lib/icons'
+import { okToast, errToast } from '@/lib/toast'
 import {
   AUTO_TAG_FIELDS, useApplyAutoTagRule, useAutoTagRulePreview, useAutoTagRules, useDeleteAutoTagRule, useSaveAutoTagRule,
   type AutoTagRule, type SaveAutoTagRule,
-} from '../../api/autoTagRules'
-import { useTags } from '../../api/hooks'
+} from '@/api/autoTagRules'
+import { useTags } from '@/api/hooks'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { DrillPanes } from '../ui/DrillPanes'
 import { DrillBack, DrillChoices, DrillRow, useDrillPages } from '../ui/DrillPanel'
@@ -74,20 +75,20 @@ function RuleList({ onAdd, onEdit }: { onAdd: () => void; onEdit: (rule: AutoTag
                   {tag && (<i className="tag-dot" style={{ '--bucket': `var(--mantine-color-${tag.color}-6)` } as CSSProperties} />)}
                   <Text size="sm" fw={600} truncate>{tag?.label ?? t`Deleted tag`}</Text>
                 </Group>
-                <Text size="xs" c="var(--ink-3)"> {summary(groupsOf(rule))} </Text>
+                <Hint> {summary(groupsOf(rule))} </Hint>
               </Stack>
               <Group gap={4} wrap="nowrap">
                 <Tooltip label={t`Apply to existing series`}>
-                  <ActionIcon variant="subtle" aria-label={t`Apply to existing series`} onClick={() => setApplying(rule)}><IconWand size={16} /></ActionIcon>
+                  <ActionIcon variant="subtle" aria-label={t`Apply to existing series`} onClick={() => setApplying(rule)}><IconWand /></ActionIcon>
                 </Tooltip>
-                <ActionIcon variant="subtle" aria-label={t`Edit rule`} onClick={() => onEdit(rule)}><IconPencil size={16} /></ActionIcon>
-                <ActionIcon variant="subtle" color="var(--danger)" aria-label={t`Delete rule`} onClick={() => setDeleting(rule)}><IconTrash size={16} /></ActionIcon>
+                <ActionIcon variant="subtle" aria-label={t`Edit rule`} onClick={() => onEdit(rule)}><IconPencil /></ActionIcon>
+                <ActionIcon variant="subtle" color="var(--danger)" aria-label={t`Delete rule`} onClick={() => setDeleting(rule)}><IconTrash /></ActionIcon>
               </Group>
             </Group>
           )
         })}
       </ListState>
-      <ModalFooter><Button leftSection={<IconPlus size={16} />} onClick={onAdd}><Trans>Add rule</Trans></Button></ModalFooter>
+      <ModalFooter><Button leftSection={<IconPlus />} onClick={onAdd}><Trans>Add rule</Trans></Button></ModalFooter>
       <ConfirmDialog
         opened={applying != null} onClose={() => setApplying(null)} title={<Trans>Apply to existing series</Trans>}
         description={
@@ -150,7 +151,7 @@ function RuleEditor({ id, initial, onDone }: { id: number | null; initial: SaveA
             <>
               <DrillBack ref={pages.backRef} title={<Trans>Tag to add</Trans>} onBack={pages.back} />
               <div className="drill-scroll">
-                {(tags ?? []).length === 0 ? (<Text size="sm" c="var(--ink-3)" px={10} py={8}><Trans>Create a tag first, from Manage tags in the library.</Trans></Text>) : (
+                {(tags ?? []).length === 0 ? (<Muted px={10} py={8}><Trans>Create a tag first, from Manage tags in the library.</Trans></Muted>) : (
                   <DrillChoices
                     label={t`Tag to add`} value={String(draft.tagId)} options={(tags ?? []).map((x) => ({ value: String(x.id), label: x.label }))}
                     onPick={(value) => { setDraft((d) => ({ ...d, tagId: Number(value) })); pages.back() }}
@@ -162,8 +163,8 @@ function RuleEditor({ id, initial, onDone }: { id: number | null; initial: SaveA
           {pages.page.includes(':') && (<ConditionFieldPage page={pages.page} groups={draft.groups} fields={AUTO_TAG_FIELDS} pages={pages} onChange={setGroups} />)}
         </DrillPanes>
       </div>
-      <ModalFooter status={ !ready && (<Text size="xs" c="var(--ink-3)"> {draft.tagId > 0 ? <Trans>Pick at least one condition.</Trans> : <Trans>Pick a tag to add.</Trans>} </Text>) }>
-        <Button variant="default" onClick={onDone}><Trans>Cancel</Trans></Button>
+      <ModalFooter status={ !ready && (<Hint> {draft.tagId > 0 ? <Trans>Pick at least one condition.</Trans> : <Trans>Pick a tag to add.</Trans>} </Hint>) }>
+        <DefBtn onClick={onDone}><Trans>Cancel</Trans></DefBtn>
         <Button onClick={submit} disabled={!ready} loading={save.isPending}><Trans>Save rule</Trans></Button>
       </ModalFooter>
     </Stack>

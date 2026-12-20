@@ -1,4 +1,5 @@
-using Microsoft.EntityFrameworkCore.Infrastructure; using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 namespace Maki.Api.Tests;
 public class PageConversionStopsMigrationTests : IDisposable {
     private const string PreStops = "20261025092942_HealthOperationDismissedAt";
@@ -27,13 +28,15 @@ public class PageConversionStopsMigrationTests : IDisposable {
     [InlineData("avif", "73", "high")]
     public void The_active_formats_quality_becomes_its_nearest_stop(string format, string quality, string stop) {
         var values = Migrate(("library.pageconversion.format", format), ("library.pageconversion.webpquality", format == "webp" ? quality : "20"), ("library.pageconversion.avifquality", format == "avif" ? quality : "20"));
-        Assert.Equal(stop, values["library.pageconversion.stop"]); Assert.Equal("true", values["library.pageconversion.pnglossless"]); Assert.DoesNotContain("library.pageconversion.webpquality", values.Keys);
-        Assert.DoesNotContain("library.pageconversion.avifquality", values.Keys);
+        Equal(stop, values["library.pageconversion.stop"]);
+        Equal("true", values["library.pageconversion.pnglossless"]);
+        DoesNotContain("library.pageconversion.webpquality", values.Keys);
+        DoesNotContain("library.pageconversion.avifquality", values.Keys);
     }
     [Theory] [InlineData("webp", "balanced")]
     [InlineData("avif", "compact")]
-    public void A_missing_quality_reads_as_the_old_default(string format, string stop) { var values = Migrate(("library.pageconversion.format", format)); Assert.Equal(stop, values["library.pageconversion.stop"]); }
-    [Fact] public void Conversion_off_gets_no_stop_and_loses_its_quality_rows() { var values = Migrate(("library.pageconversion.webpquality", "90"), ("library.pageconversion.avifquality", "60"), ("library.pageconversion.pass", "paused")); Assert.Equal(["library.pageconversion.pass"], values.Keys); }
+    public void A_missing_quality_reads_as_the_old_default(string format, string stop) { var values = Migrate(("library.pageconversion.format", format)); Equal(stop, values["library.pageconversion.stop"]); }
+    [Fact] public void Conversion_off_gets_no_stop_and_loses_its_quality_rows() { var values = Migrate(("library.pageconversion.webpquality", "90"), ("library.pageconversion.avifquality", "60"), ("library.pageconversion.pass", "paused")); Equal(["library.pageconversion.pass"], values.Keys); }
     private long Insert(string table, Dictionary<string, object> values) {
         var row = new Dictionary<string, object>(values);
         using (var info = _connection.CreateCommand()) {
@@ -47,19 +50,20 @@ public class PageConversionStopsMigrationTests : IDisposable {
         }
         using var insert = _connection.CreateCommand();
         var names = row.Keys.ToList();
-        insert.CommandText = $"""INSERT INTO "{table}" ({string.Join(", ", names.Select(n => $"\"{n}\""))}) VALUES ({string.Join(", ", names.Select((_, i) => $"$p{i}"))}); SELECT last_insert_rowid();""";
+        insert.CommandText = $"INSERT INTO \"{table}\" ({string.Join(", ", names.Select(n => $"\"{n}\""))}) VALUES ({string.Join(", ", names.Select((_, i) => $"$p{i}"))});\nSELECT last_insert_rowid();";
         for (var i = 0; i < names.Count; i++) {
             insert.Parameters.AddWithValue($"$p{i}", row[names[i]]);
         }
         return (long)insert.ExecuteScalar()!;
     }
     [Fact] public void Checked_files_stay_checked() {
-        var checkedAt = new DateTime(2026, 2, 1, 0, 0, 0, DateTimeKind.Utc); TestMigrations.CloneAt(_connection, PreStops);
+        var checkedAt = Utc(2026, 2, 1);
+        TestMigrations.CloneAt(_connection, PreStops);
         Insert("AppConfig", new() { ["Key"] = "library.pageconversion.format", ["Value"] = "webp" });
         var root = Insert("RootFolders", new() { ["Path"] = "/manga" });
         var series = Insert("Series", new() { ["Title"] = "One", ["SortTitle"] = "one", ["FolderName"] = "One", ["RootFolderId"] = root });
         Insert("ChapterFiles", new() { ["SeriesId"] = series, ["RelativePath"] = "One/1.cbz", ["SourceName"] = "x", ["DateAdded"] = "2026-01-01 00:00:00", ["ConversionCheckedAtUtc"] = "2026-02-01 00:00:00" });
         TestMigrations.Migrate(_connection);
-        using (var db = new MakiDbContext(_options)) { Assert.Equal(checkedAt, db.ChapterFiles.IgnoreQueryFilters().Single().ConversionCheckedAtUtc); }
+        using (var db = new MakiDbContext(_options)) { Equal(checkedAt, db.ChapterFiles.IgnoreQueryFilters().Single().ConversionCheckedAtUtc); }
     }
 }

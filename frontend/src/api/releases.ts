@@ -1,4 +1,4 @@
-import { useApiQuery } from './queryHelpers'
+import { useApiQuery, qEn } from './queryHelpers'
 
 export type CadenceState = 'Unknown' | 'Irregular' | 'Expected' | 'Late' | 'Stalled'
 export type RefreshTier = 'Fixed' | 'Unknown' | 'JustReleased' | 'Active' | 'Slowing' | 'Quiet' | 'Announced'
@@ -14,4 +14,4 @@ export const MIN_CONFIDENCE = 0.55
 export const confidenceLevel = (confidence: number): ConfidenceLevel => confidence >= HIGH_CONFIDENCE ? 'high' : confidence >= MIN_CONFIDENCE ? 'medium' : 'low'
 export const seriesOutlookKey = (seriesId: number) => ['series', seriesId, 'outlook']
 export const useSeriesOutlook = (seriesId: number, enabled = true) => useApiQuery<ReleaseOutlookDto>(seriesOutlookKey(seriesId), `/series/${seriesId}/outlook`, { enabled })
-export const useUpcoming = (enabled = true) => useApiQuery<UpcomingSeriesDto[]>(['upcoming'], '/upcoming', { enabled })
+export const useUpcoming = qEn<UpcomingSeriesDto[]>('upcoming', '/upcoming', {  })

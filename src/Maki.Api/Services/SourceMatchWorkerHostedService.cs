@@ -2,12 +2,12 @@ namespace Maki.Api.Services;
 
 public class SourceMatchWorkerHostedService(SourceMatchQueue queue, IServiceScopeFactory scopeFactory, ILogger<SourceMatchWorkerHostedService> logger) : BackgroundService {
     internal const int MatchReaders = 2;
-    internal static TimeSpan UnreachableRetry { get; set; } = TimeSpan.FromSeconds(30);
-    internal static readonly TimeSpan UnreachableRetryMax = TimeSpan.FromMinutes(30);
-    private readonly SourceFailureStreaks failureStreaks = new();
-    // Per series: how many times in a row its root was unreachable, and whether a retry is waiting.
-    private readonly System.Collections.Concurrent.ConcurrentDictionary<int, int> unreachableAttempts = new();
-    private readonly System.Collections.Concurrent.ConcurrentDictionary<int, byte> retryScheduled = new();
+    internal static TimeSpan UnreachableRetry { get; set; } = Secs(30);
+    internal static readonly TimeSpan UnreachableRetryMax = Mins(30);
+    readonly SourceFailureStreaks failureStreaks = new();
+
+    readonly System.Collections.Concurrent.ConcurrentDictionary<int, int> unreachableAttempts = new();
+    readonly System.Collections.Concurrent.ConcurrentDictionary<int, byte> retryScheduled = new();
     protected override async Task ExecuteAsync(CancellationToken stoppingToken) {
         await RecoverAsync(stoppingToken);
         var loops = Enumerable.Range(0, MatchReaders).Select(_ => MatchLoopAsync(stoppingToken))
@@ -15,19 +15,18 @@ public class SourceMatchWorkerHostedService(SourceMatchQueue queue, IServiceScop
         await Task.WhenAll(loops);
     }
 
-    private async Task MatchLoopAsync(CancellationToken ct) {
+    async Task MatchLoopAsync(CancellationToken ct) {
         while (!ct.IsCancellationRequested) {
             int seriesId;
             try { seriesId = await queue.ReadMatchAsync(ct); } catch (OperationCanceledException) { return; }
             try { await RunExclusiveAsync(seriesId, ct); } catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; } catch (Exception ex) {
-                // The flag stays set, so the next start re-queues this series rather than leaving it
-                // sourceless with nothing recording that it was owed a match.
+
                 logger.LogError(ex, "Background source matching crashed for series {Id}", seriesId);
             }
         }
     }
 
-    private async Task RunExclusiveAsync(int seriesId, CancellationToken ct) {
+    async Task RunExclusiveAsync(int seriesId, CancellationToken ct) {
         while (true) {
             var run = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             if (queue.TryBeginMatch(seriesId, run.Task)) {
@@ -41,14 +40,14 @@ public class SourceMatchWorkerHostedService(SourceMatchQueue queue, IServiceScop
         }
     }
 
-    private async Task LinkLoopAsync(CancellationToken ct) {
+    async Task LinkLoopAsync(CancellationToken ct) {
         try {
             await foreach (var seriesId in queue.LinkReader.ReadAllAsync(ct))
                 try { await LinkAsync(seriesId, ct); } catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; } catch (Exception ex) { logger.LogError(ex, "Linking imported files crashed for series {Id}", seriesId); }
         } catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
     }
 
-    private async Task RecoverAsync(CancellationToken ct) {
+    async Task RecoverAsync(CancellationToken ct) {
         try {
             using var scope = scopeFactory.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
@@ -73,48 +72,40 @@ public class SourceMatchWorkerHostedService(SourceMatchQueue queue, IServiceScop
         }
     }
 
-    private sealed class VolumeFirstHandoff {
+    class VolumeFirstHandoff {
         public IDisposable? Hold { get; set; }
         public bool Ready { get; set; }
     }
 
-    private async Task MatchCoreAsync(int seriesId, VolumeFirstHandoff volumeFirst, CancellationToken ct) {
+    async Task MatchCoreAsync(int seriesId, VolumeFirstHandoff volumeFirst, CancellationToken ct) {
         using var scope = scopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
         var paced = queue.TakeQueuedInBackground(seriesId);
         var series = await db.Series.FirstOrDefaultAsync(s => s.Id == seriesId, ct);
         if (series is null) return;
         if (!series.SourceMatchPending) {
-            // Already matched by a duplicate enqueue, or an import whose match finished before a
-            // restart and still owes its link.
+
             if (series.PendingImportLink != PendingImportLink.None) queue.EnqueueLink(series.Id);
             return;
         }
         var events = scope.ServiceProvider.GetRequiredService<EventBroadcaster>();
         var progress = new FailureCollector(new HubProgress(events, series.Id, series.RootFolderId));
-        var mapped = new List<string>();
+        List<string> mapped = [];
         var failed = false;
         try {
             var matcher = scope.ServiceProvider.GetRequiredService<SourceMatchService>();
             mapped = await matcher.AutoMatchAsync(series, ct, progress);
             if (mapped.Count > 0) {
-                // A series added with nothing on disk looks for a volume release first. One added on its
-                // own is searched once it no longer reads as matching (MatchAsync), with the hold taken
-                // before the sync so a Smart tick in between cannot start on the sources. A bulk add
-                // (import list, bulk re-match) is marked for the volume search job instead, so a long
-                // list does not hit the indexer all at once; the mark holds it from the save below.
-                // A series that cannot take a volume at all (no indexer or profile, upgrades off, a
-                // cutoff below Volume) is neither searched nor held, so it never waits for nothing.
-                if (await scope.ServiceProvider.GetRequiredService<IAppSettings>().GetAsync(SettingKeys.DownloadsVolumeFirst, ct) == "true" &&
+
+                if (await scope.ServiceProvider.GetRequiredService<IAppSettings>().GetAsync(DownloadsVolumeFirst, ct) == "true" &&
                     !await db.ChapterFiles.AnyAsync(f => f.SeriesId == series.Id, ct) &&
                     await scope.ServiceProvider.GetRequiredService<TorrentUpgradeService>()
                         .VolumeFirstCanTakeVolumesAsync(series.Id, ct))
                     if (paced) {
-                        series.VolumeFirstPendingAt = DateTime.UtcNow;
+                        series.VolumeFirstPendingAt = UtcNow;
                         await db.SaveChangesAsync(ct);
                     } else volumeFirst.Hold = scope.ServiceProvider.GetRequiredService<VolumeFirstSearches>().Begin(series.Id);
-                // Split chapters are checked against the pages while the scout measures the sources;
-                // Smart waits for both from before the sync saves, and the check triggers it when it ends.
+
                 var foldChecks = scope.ServiceProvider.GetService<ChapterFoldChecks>();
                 foldChecks?.Expect(series.Id);
                 try { await scope.ServiceProvider.GetRequiredService<ChapterSyncService>().SyncSeriesAsync(series.Id, ct); } catch {
@@ -123,20 +114,19 @@ public class SourceMatchWorkerHostedService(SourceMatchQueue queue, IServiceScop
                 }
                 foldChecks?.Start(series.Id);
                 var scouting = await scope.ServiceProvider.GetRequiredService<SourceScoutService>().StartIfEnabledAsync(db, series.Id, ct);
-                // A scout triggers Smart Download when it finishes; without one the first batch can go now.
+
                 if (!scouting && series.MonitorNewItems == NewChapterMonitorMode.Smart &&
                     scope.ServiceProvider.GetService<ISchedulerFactory>() is { } schedulerFactory)
                     await SmartDownloadJob.TriggerAsync(schedulerFactory, logger);
             }
         } catch (Exception ex) {
-            // Whatever happened, the series is done being told it is waiting: leaving the flag set
-            // would spin the page's loader forever and re-queue the same failure at every start.
+
             logger.LogWarning(ex, "Auto source matching failed for {Title}", series.Title);
             failed = true;
         }
         try {
             if (failed) {
-                // Rows the failed save left tracked would be retried by the save below and fail again.
+
                 db.ChangeTracker.Clear();
                 series = await db.Series.FirstOrDefaultAsync(s => s.Id == seriesId, ct);
                 if (series is null) {
@@ -147,41 +137,35 @@ public class SourceMatchWorkerHostedService(SourceMatchQueue queue, IServiceScop
             series.SourceMatchPending = false;
             await db.SaveChangesAsync(ct);
         } catch (DbUpdateConcurrencyException) {
-            // The series was deleted while its match was in flight. There is no flag left to clear
-            // and nobody to notify about a series that no longer exists.
+
             logger.LogInformation("Series {Id} was deleted during source matching", seriesId);
             return;
         }
         volumeFirst.Ready = !failed;
-        // Read fresh rather than off the entity: an import can register files into this series
-        // while its match runs, and those still need the link stage.
+
         var linkOwed = await db.Series.Where(s => s.Id == seriesId).Select(s => s.PendingImportLink).FirstOrDefaultAsync(ct) != PendingImportLink.None;
-        // A source whose search failed can still be mapped from a neighbour's cross-reference.
-        var unsearched = progress.Failed.Except(mapped, StringComparer.OrdinalIgnoreCase).ToList();
+
+        var unsearched = progress.Failed.Except(mapped, OrdIgnoreCase).ToList();
         failureStreaks.Record(progress.Answered, unsearched);
         await events.SourceMatchFinished(series.Id, series.RootFolderId, mapped.Count, unsearched);
-        var registry = scope.ServiceProvider.GetRequiredService<Maki.Core.Sources.SourceRegistry>();
-        if (unsearched.Any(name => registry.Find(name) is Maki.Sources.Suwayomi.SuwayomiSource) &&
+        var registry = scope.ServiceProvider.GetRequiredService<SourceRegistry>();
+        if (unsearched.Any(name => registry.Find(name) is SuwayomiSource) &&
             scope.ServiceProvider.GetService<ISchedulerFactory>() is { } schedulers) {
-            // The health check would otherwise notice Suwayomi is down at its next quarter hour.
+
             await HealthCheckJob.RequestSoonAsync(schedulers, logger);
         }
-        // "Link one by hand" would be wrong while sources that may carry it could not be asked, but a
-        // source failing every search (an uninstalled extension, a site that needs FlareSolverr) would
-        // then hold the alert back for every series, so one that keeps failing no longer counts.
+
         if (mapped.Count == 0 && !failed && failureStreaks.AllowsManualMatchAlert(progress.Answered, unsearched))
             await NotifyManualMatchNeededAsync(
                 scope.ServiceProvider.GetRequiredService<NotificationService>(),
                 scope.ServiceProvider.GetRequiredService<IUserLocaleResolver>(),
                 scope.ServiceProvider.GetRequiredService<IMessageCatalog>(), series, logger, ct);
         if (linkOwed) {
-            // No inbox row per imported series: the import already raised one for the whole batch,
-            // and a hundred rows saying the same thing is a flood, not a notification.
+
             queue.EnqueueLink(series.Id);
             return;
         }
-        // Off by default: the SignalR event above already redraws the Sources card while the user is
-        // looking at it. This is for people who add a series and walk away.
+
         string Names(IEnumerable<string> names) =>
             string.Join(", ", names.Select(name => registry.Find(name)?.DisplayName ?? name));
         var inbox = scope.ServiceProvider.GetRequiredService<InboxService>();
@@ -192,8 +176,7 @@ public class SourceMatchWorkerHostedService(SourceMatchQueue queue, IServiceScop
                     (false, true) => "inbox.sourceMatch.failed",
                     _ => "inbox.sourceMatch.none"
                 },
-                // Source names are product names and are never translated, so joining them here
-                // rather than in the message is safe.
+
                 Params: InboxMessage.Args(new { sources = Names(mapped), failed = Names(unsearched) }),
                 Level: mapped.Count > 0 && unsearched.Count == 0 ? NotificationLevel.Info : NotificationLevel.Warning,
                 SeriesId: series.Id,
@@ -207,10 +190,10 @@ public class SourceMatchWorkerHostedService(SourceMatchQueue queue, IServiceScop
         int linked = 0, total = 0, rootFolderId;
         using (await SeriesLocks.SeriesAsync(seriesId, ct)) {
             var series = await db.Series.Include(s => s.RootFolder).FirstOrDefaultAsync(s => s.Id == seriesId, ct);
-            // Still matching means an import re-flagged it; the match stage routes it back here.
+
             if (series is null || series.PendingImportLink == PendingImportLink.None || series.SourceMatchPending) {
                 if (series is null || series.PendingImportLink == PendingImportLink.None) {
-                    // Deleted, undone or linked some other way: no retry is owed any more.
+
                     unreachableAttempts.TryRemove(seriesId, out _);
                 }
                 return;
@@ -218,8 +201,7 @@ public class SourceMatchWorkerHostedService(SourceMatchQueue queue, IServiceScop
             rootFolderId = series.RootFolderId;
             var rootPath = series.RootFolder?.Path;
             if (rootPath is null || !Directory.Exists(rootPath)) {
-                // An unmounted share. Not attempted, so the marker stays and the link is tried again
-                // later, waiting longer each time the share is still gone.
+
                 var delay = RetryUnreachableLater(seriesId, ct);
                 logger.LogWarning(
                     "Not linking the imported files of {Title} yet: root folder {Root} is not reachable. Trying again in {Delay}",
@@ -234,20 +216,17 @@ public class SourceMatchWorkerHostedService(SourceMatchQueue queue, IServiceScop
                 foreach (var folder in paths.GroupBy(p => LibraryPaths.TopFolder(p) ?? "", LibraryPaths.FolderComparer)) {
                     var dir = folder.Key.Length == 0 ? null : LibraryPaths.ResolveNoLinks(rootPath, folder.Key);
                     if (dir is null || !Directory.Exists(dir)) continue;
-                    // A file deleted since the import would throw inside the link and take the whole
-                    // pass with it. Its row stays for the next rescan to remove, as it always has.
+
                     var files = folder.Select(p => LibraryPaths.ResolveNoLinks(rootPath, p)).OfType<string>().Where(File.Exists).ToList();
                     await cbz.LinkFilesAsync(series, dir, files, "import", updateComicInfo: updateComicInfo, ct: ct);
                 }
-                // Read back rather than summed from the link: its count includes chapters the volume
-                // fill and the lone-file rule link, which can exceed the files.
+
                 total = await db.ChapterFiles.CountAsync(f => f.SeriesId == seriesId, ct);
                 linked = await db.Chapters.Where(c => c.SeriesId == seriesId && c.ChapterFileId != null).Select(c => c.ChapterFileId!.Value)
                     .Distinct()
                     .CountAsync(ct);
             } catch (Exception ex) when (ex is not OperationCanceledException) {
-                // Something bigger than one bad archive, which the link logs and skips by itself.
-                // Retrying at every start would fail the same way, so the marker is cleared.
+
                 logger.LogWarning(ex,
                     "Linking the imported files of {Title} failed. A rescan from the series page links what it can, but does not rewrite ComicInfo for files it already knows",
                     series.Title);
@@ -261,20 +240,18 @@ public class SourceMatchWorkerHostedService(SourceMatchQueue queue, IServiceScop
         }
         var events = scope.ServiceProvider.GetRequiredService<EventBroadcaster>();
         await events.SeriesFilesLinked(seriesId, rootFolderId, linked, total);
-        // Measured after the rewrite rather than at the end of the import request: on Windows the
-        // ComicInfo rewrite cannot replace an archive the measure job has open.
+
         if (scope.ServiceProvider.GetService<ISchedulerFactory>() is { } scheduler)
             await ChapterFileMeasureJob.TriggerAsync(scheduler, logger);
     }
 
-    private TimeSpan RetryUnreachableLater(int seriesId, CancellationToken ct) {
-        // A link read again while its retry is still waiting (a duplicate enqueue) neither schedules
-        // another one nor counts as another failed attempt.
+    TimeSpan RetryUnreachableLater(int seriesId, CancellationToken ct) {
+
         var scheduling = retryScheduled.TryAdd(seriesId, 0);
         var attempt = scheduling
             ? unreachableAttempts.AddOrUpdate(seriesId, 0, (_, n) => n + 1)
             : unreachableAttempts.GetValueOrDefault(seriesId);
-        var delay = TimeSpan.FromTicks(Math.Min(UnreachableRetry.Ticks * (1L << Math.Min(attempt, 16)), UnreachableRetryMax.Ticks));
+        var delay = TimeSpan.FromTicks(Min(UnreachableRetry.Ticks * (1L << Min(attempt, 16)), UnreachableRetryMax.Ticks));
         if (scheduling) _ = RetryAsync();
         return delay;
         async Task RetryAsync() {
@@ -299,11 +276,11 @@ public class SourceMatchWorkerHostedService(SourceMatchQueue queue, IServiceScop
         }
     }
 
-    private sealed class FailureCollector(IProgress<SourceMatchStep> inner) : IProgress<SourceMatchStep> {
-        private readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> _failed =
-            new(StringComparer.OrdinalIgnoreCase);
-        private readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> _answered =
-            new(StringComparer.OrdinalIgnoreCase);
+    class FailureCollector(IProgress<SourceMatchStep> inner) : IProgress<SourceMatchStep> {
+        readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> _failed =
+            new(OrdIgnoreCase);
+        readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> _answered =
+            new(OrdIgnoreCase);
         public IEnumerable<string> Failed => _failed.Keys;
         public IEnumerable<string> Answered => _answered.Keys;
         public void Report(SourceMatchStep step) {
@@ -313,19 +290,19 @@ public class SourceMatchWorkerHostedService(SourceMatchQueue queue, IServiceScop
         }
     }
 
-    private sealed class HubProgress(EventBroadcaster events, int seriesId, int rootFolderId)
+    class HubProgress(EventBroadcaster events, int seriesId, int rootFolderId)
         : IProgress<SourceMatchStep> {
         public void Report(SourceMatchStep step) => _ = SendAsync(step);
-        private async Task SendAsync(SourceMatchStep step) {
+        async Task SendAsync(SourceMatchStep step) {
             try { await events.SourceMatchProgress(seriesId, rootFolderId, step.SourceName, step.State.ToString()); } catch {
-                // Deliberately quiet: see the class summary.
+
             }
         }
     }
 
-    private void StartVolumeFirstSearch(int seriesId, IDisposable hold, CancellationToken ct) =>
+    void StartVolumeFirstSearch(int seriesId, IDisposable hold, CancellationToken ct) =>
         _ = Task.Run(() => RunVolumeFirstAsync(seriesId, hold, ct), CancellationToken.None);
-    private async Task RunVolumeFirstAsync(int seriesId, IDisposable hold, CancellationToken ct) {
+    async Task RunVolumeFirstAsync(int seriesId, IDisposable hold, CancellationToken ct) {
         try {
             using (hold) {
                 using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -339,7 +316,7 @@ public class SourceMatchWorkerHostedService(SourceMatchQueue queue, IServiceScop
                         seriesId, VolumeFirstSearches.Deadline);
                 }
             }
-            // Smart skipped the series while the search ran; with nothing pending it can start now.
+
             using var after = scopeFactory.CreateScope();
             var smart = await after.ServiceProvider.GetRequiredService<MakiDbContext>().Series
                 .AnyAsync(s => s.Id == seriesId && s.MonitorNewItems == NewChapterMonitorMode.Smart, ct);
@@ -351,8 +328,8 @@ public class SourceMatchWorkerHostedService(SourceMatchQueue queue, IServiceScop
 
 internal sealed class SourceFailureStreaks {
     internal const int Threshold = 3;
-    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, int> _streaks =
-        new(StringComparer.OrdinalIgnoreCase);
+    readonly System.Collections.Concurrent.ConcurrentDictionary<string, int> _streaks =
+        new(OrdIgnoreCase);
     public void Record(IEnumerable<string> answered, IEnumerable<string> failed) {
         foreach (var name in answered) _streaks.TryRemove(name, out _);
         foreach (var name in failed) _streaks.AddOrUpdate(name, 1, (_, n) => n + 1);

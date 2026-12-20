@@ -1,15 +1,16 @@
+import { XsBtn } from '@/components/ui/Text'
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
-import { Button, SimpleGrid, Stack, Text } from '@mantine/core'
+import { SimpleGrid, Stack, Text } from '@mantine/core'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
-import { IconArrowLeft } from '../../lib/icons'
-import { errorText } from '../../api/errorText'
+import { IconArrowLeft } from '@/lib/icons'
+import { errorText } from '@/api/errorText'
 import {
   READER_COHORT_FEED, useDiscoverCohort, useDiscoverFeed, useRecommendations, type DiscoverRail, type RecommendationFilters,
   type RecommendationItem,
-} from '../../api/hooks'
-import { CUSTOM_RAIL_PREFIX } from '../../api/customRails'
-import { FOLLOWING_RAIL_KEY } from '../../api/following'
-import { OTHER_SOURCE, railSource } from '../../api/shortlist'
+} from '@/api/hooks'
+import { CUSTOM_RAIL_PREFIX } from '@/api/customRails'
+import { FOLLOWING_RAIL_KEY } from '@/api/following'
+import { OTHER_SOURCE, railSource } from '@/api/shortlist'
 import { normalizeFilters, useCatalogueFilters, useLiveApply } from '../CatalogueFilters'
 import { CatalogueFilterBar, useCatalogueFilterSlots } from '../CatalogueFilterBar'
 import { FilterMatchCount } from '../CatalogueRules'
@@ -23,11 +24,11 @@ import { Callout } from '../ui/Callout'
 import { ListError } from '../ui/ListState'
 import { ViewPrefsControls, useViewPrefs } from '../ui/viewPrefs'
 import { cohortGenres, useCohortName } from './discoverBrowse'
-import { onRovingKeyDown } from '../../lib/rovingFocus'
-import { pageScroller } from '../../lib/pageScroll'
-import { useModalHistory } from '../../lib/useModalHistory'
-import { useShownInline } from '../../lib/inlineErrors'
-import { useStuckMark } from '../../lib/useStuckMark'
+import { onRovingKeyDown } from '@/lib/rovingFocus'
+import { pageScroller } from '@/lib/pageScroll'
+import { useModalHistory } from '@/lib/useModalHistory'
+import { useShownInline } from '@/lib/inlineErrors'
+import { useStuckMark } from '@/lib/useStuckMark'
 
 const PAGE_SIZE = 60
 const FEED_MAX = 600
@@ -130,7 +131,7 @@ export function RailExpandView({ rail, cohortGroup = null, seriesIdFor, onOpenIt
   }, [sentinel, hasMore, isFetching, next, shown])
   return (
     <section ref={rootRef} className="rail-expand" aria-labelledby={headingId} tabIndex={-1}>
-      <Text component="button" type="button" onClick={onClose} className="page-back-link" mb="sm" size="sm" fw={600}><IconArrowLeft size={16} /><Trans>Discover</Trans></Text>
+      <Text component="button" type="button" onClick={onClose} className="page-back-link" mb="sm" size="sm" fw={600}><IconArrowLeft /><Trans>Discover</Trans></Text>
       <PageHeader title={<span id={headingId}>{rail.title}</span>} actions={<ViewPrefsControls prefs={prefs} />} />
       <div ref={barRef} className="rail-expand-bar">
         {groupTabs.length > 0 && (
@@ -183,13 +184,13 @@ export function RailExpandView({ rail, cohortGroup = null, seriesIdFor, onOpenIt
       {personalised && recQuery.isFetchNextPageError && (
         <div className="recommended-stream-end" role="alert">
           <span><Trans>Could not load more recommendations.</Trans></span>
-          <Button variant="default" size="xs" onClick={() => void recQuery.fetchNextPage()}><Trans>Try again</Trans></Button>
+          <XsBtn onClick={() => void recQuery.fetchNextPage()}><Trans>Try again</Trans></XsBtn>
         </div>
       )}
       {moreFailed && (
         <div className="recommended-stream-end" role="alert">
           <span><Trans>Could not load more titles.</Trans></span>
-          <Button variant="default" size="xs" loading={isFetching} onClick={() => void retry()}><Trans>Try again</Trans></Button>
+          <XsBtn loading={isFetching} onClick={() => void retry()}><Trans>Try again</Trans></XsBtn>
         </div>
       )}
       {hasMore && !isFetching && <div ref={setSentinel} className="recommended-stream-sentinel" aria-hidden />}

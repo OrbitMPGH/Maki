@@ -1,159 +1,96 @@
 namespace Maki.Sources.NaverWebtoon;
 
-public class NaverWebtoonSource(IHttpClientFactory httpClientFactory) : ISource {
+public class NaverWebtoonSource(IHttpClientFactory httpClientFactory) : HttpSourceBase(httpClientFactory, HttpClientName) {
     public const string HttpClientName = "source-naverwebtoon";
-    private const int MaxListPages = 500;
-    private static readonly TimeSpan KstOffset = TimeSpan.FromHours(9);
-    private static readonly HtmlParser Parser = new();
-    public string Name => "naverwebtoon";
-    public string DisplayName => "Naver Webtoon";
-    public string BaseUrl => "https://comic.naver.com";
-    public SourceCapabilities Capabilities => SourceCapabilities.None;
-    public SourceKind Kind => SourceKind.Official;
-    public SourceContent Content => SourceContent.Manhwa | SourceContent.Webtoon;
-    public IReadOnlyList<string> SupportedLanguages => ["ko"];
-    public IReadOnlyList<string> CoverHosts => ["pstatic.net"];
-    private HttpClient Client => httpClientFactory.CreateClient(HttpClientName);
-    public string? ResolveSeriesIdFromUrl(Uri url) {
-        // https://comic.naver.com/webtoon/list?titleId=769209 (and the m. mobile host).
-        // PathTail's www.-tolerant host check doesn't fit the m. host, so it's checked by hand.
-        if (!url.Host.Equals("comic.naver.com", StringComparison.OrdinalIgnoreCase) &&
-            !url.Host.Equals("m.comic.naver.com", StringComparison.OrdinalIgnoreCase))
-            return null;
-        if (!url.AbsolutePath.Equals("/webtoon/list", StringComparison.OrdinalIgnoreCase)) return null;
+    const int MaxListPages = 500;
+    static readonly TimeSpan KstOffset = Hours(9);
+
+    public override string Name => "naverwebtoon";
+    public override string DisplayName => "Naver Webtoon";
+    public override string BaseUrl => "https://comic.naver.com";
+    public override SourceKind Kind => SourceKind.Official;
+    public override SourceContent Content => SourceContent.Manhwa | SourceContent.Webtoon;
+    public override IReadOnlyList<string> SupportedLanguages => ["ko"];
+    public override IReadOnlyList<string> CoverHosts => ["pstatic.net"];
+
+    public override string? ResolveSeriesIdFromUrl(Uri url) {
+        if ((!EqI(url.Host, "comic.naver.com") && !EqI(url.Host, "m.comic.naver.com"))
+            || !EqI(url.AbsolutePath, "/webtoon/list")) return null;
         var titleId = UrlText.QueryValue(url.Query, "titleId");
-        return !string.IsNullOrEmpty(titleId) && titleId.All(char.IsAsciiDigit) ? titleId : null;
+        return !Empty(titleId) && titleId.All(char.IsAsciiDigit) ? titleId : null;
     }
 
-    public async Task<IReadOnlyList<SourceSeriesResult>> SearchAsync(string title, CancellationToken ct = default) {
-        var root = await GetAsync($"api/search/webtoon?keyword={Uri.EscapeDataString(title)}&page=1", ct);
-        if (!root.TryGetProperty("searchList", out var list) || list.ValueKind != JsonValueKind.Array) return [];
-        var results = new List<SourceSeriesResult>();
-        foreach (var item in list.EnumerateArray()) {
-            // Adult hits 401 on the chapter list and redirect every episode to a login wall,
-            // so they are dropped here rather than surfaced as an unusable search result.
-            if (item.TryGetProperty("adult", out var adultEl) && adultEl.ValueKind == JsonValueKind.True) continue;
-            var id = TitleId(item);
-            if (id is null) continue;
-            var name = item.TryGetProperty("titleName", out var n) ? n.GetString() : null;
-            var cover = item.TryGetProperty("thumbnailUrl", out var c) ? c.GetString() : null;
-            var synopsis = item.TryGetProperty("synopsis", out var s) ? s.GetString() : null;
-            results.Add(new SourceSeriesResult(id, string.IsNullOrEmpty(name) ? id : name, $"{BaseUrl}/webtoon/list?titleId={id}", cover, synopsis));
+    public override async Task<IReadOnlyList<SourceSeriesResult>> SearchAsync(string title, CancellationToken ct = default) {
+        var root = await GetJsonAsync($"api/search/webtoon?keyword={Uri.EscapeDataString(title)}&page=1", ct);
+        List<SourceSeriesResult> results = [];
+        foreach (var item in root.Items("searchList")) {
+            if (item.Bool("adult") == true || item.Property("titleId") is not { } id) continue;
+            results.Add(new SourceSeriesResult(id, item.NonEmpty("titleName") ?? id, $"{BaseUrl}/webtoon/list?titleId={id}",
+                item.Str("thumbnailUrl"), item.Str("synopsis")));
         }
         return results;
     }
 
-    public async Task<SourceSeriesDetail> GetSeriesAsync(string sourceSeriesId, CancellationToken ct = default) {
-        var root = await GetAsync($"api/article/list/info?titleId={sourceSeriesId}", ct);
-        var title = root.TryGetProperty("titleName", out var t) ? t.GetString() ?? sourceSeriesId : sourceSeriesId;
-        var cover = root.TryGetProperty("thumbnailUrl", out var c) ? c.GetString() : null;
-        var description = root.TryGetProperty("synopsis", out var d) ? d.GetString() : null;
-        var finished = root.TryGetProperty("finished", out var f) && f.ValueKind == JsonValueKind.True;
-        var rest = root.TryGetProperty("rest", out var r) && r.ValueKind == JsonValueKind.True;
-        var status = rest ? "Hiatus" : finished ? "Completed" : "Ongoing";
-        return new SourceSeriesDetail(sourceSeriesId, title, $"{BaseUrl}/webtoon/list?titleId={sourceSeriesId}", cover, description, status);
+    public override async Task<SourceSeriesDetail> GetSeriesAsync(string sourceSeriesId, CancellationToken ct = default) {
+        var root = await GetJsonAsync($"api/article/list/info?titleId={sourceSeriesId}", ct);
+        var status = root.Bool("rest") == true ? "Hiatus" : root.Bool("finished") == true ? "Completed" : "Ongoing";
+        return new SourceSeriesDetail(sourceSeriesId, root.Str("titleName") ?? sourceSeriesId,
+            $"{BaseUrl}/webtoon/list?titleId={sourceSeriesId}", root.Str("thumbnailUrl"), root.Str("synopsis"), status);
     }
 
-    public async Task<IReadOnlyList<SourceChapter>> ListChaptersAsync(string sourceSeriesId, string? languageFilter = null, CancellationToken ct = default) {
-        var chapters = new List<SourceChapter>();
-        var seen = new HashSet<string>(StringComparer.Ordinal);
+    public override async Task<IReadOnlyList<SourceChapter>> ListChaptersAsync(string sourceSeriesId, string? languageFilter = null, CancellationToken ct = default) {
+        List<SourceChapter> chapters = [];
+        var seen = new HashSet<string>(Ord);
         var page = 1;
         for (var i = 0; i < MaxListPages && page != 0; i++) {
             JsonElement root;
-            try { root = await GetAsync($"api/article/list?titleId={sourceSeriesId}&page={page}", ct); } catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.Unauthorized) {
-                // A 401 here means an adult title: never return an empty list for one, which
-                // would read as "no chapters" rather than "this title cannot be read here".
+            try { root = await GetJsonAsync($"api/article/list?titleId={sourceSeriesId}&page={page}", ct); }
+            catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.Unauthorized) {
                 throw new InvalidOperationException($"Naver Webtoon title {sourceSeriesId} is adult-restricted and requires a login");
             }
-            var parsedOnPage = 0;
-            var newOnPage = 0;
-            if (root.TryGetProperty("articleList", out var list) && list.ValueKind == JsonValueKind.Array)
-                foreach (var item in list.EnumerateArray()) {
-                    var chapter = ParseChapter(sourceSeriesId, item);
-                    if (chapter is not null) {
-                        chapters.Add(chapter);
-                        parsedOnPage++;
-                        if (seen.Add(chapter.SourceChapterId)) newOnPage++;
-                    }
+            int parsed = 0, added = 0;
+            foreach (var item in root.Items("articleList"))
+                if (ParseChapter(sourceSeriesId, item) is { } ch) {
+                    chapters.Add(ch);
+                    parsed++;
+                    if (seen.Add(ch.SourceChapterId)) added++;
                 }
-            if (parsedOnPage > 0 && newOnPage == 0) break;
-            page = root.TryGetProperty("pageInfo", out var pageInfo) &&
-                   pageInfo.TryGetProperty("nextPage", out var nextPageEl) &&
-                   nextPageEl.ValueKind == JsonValueKind.Number
-                ? nextPageEl.GetInt32()
-                : 0;
+            if (parsed > 0 && added == 0) break;
+            page = root.Obj("pageInfo")?.Int("nextPage") ?? 0;
         }
-        return SourceChapterList.Normalize(chapters);
+        return Normalize(chapters);
     }
 
-    public async Task<ChapterPages> GetPagesAsync(SourceChapter chapter, CancellationToken ct = default) {
-        using var response = await Client.GetAsync($"webtoon/detail?titleId={chapter.SourceSeriesId}&no={chapter.SourceChapterId}", ct);
-        response.EnsureSuccessStatusCode();
-        var finalUri = response.RequestMessage?.RequestUri;
-        // A login wall never unlocks; an adult title lands here even though it was already
-        // dropped from search, in case a mapping was created by hand-pasted URL.
-        if (finalUri is not null && finalUri.Host.Equals("nid.naver.com", StringComparison.OrdinalIgnoreCase))
+    public override async Task<ChapterPages> GetPagesAsync(SourceChapter chapter, CancellationToken ct = default) {
+        using var res = await Client.GetAsync($"webtoon/detail?titleId={chapter.SourceSeriesId}&no={chapter.SourceChapterId}", ct);
+        res.EnsureSuccessStatusCode();
+        var finalUri = res.RequestMessage?.RequestUri;
+        if (finalUri is not null && EqI(finalUri.Host, "nid.naver.com"))
             throw new InvalidOperationException($"Naver Webtoon chapter {chapter.SourceChapterId} of {chapter.SourceSeriesId} redirected to a login wall");
-        // A paid chapter, or one whose free window closed after it was listed, redirects to
-        // the series page instead of serving the viewer.
-        if (finalUri is not null && finalUri.AbsolutePath.Equals("/webtoon/list", StringComparison.OrdinalIgnoreCase))
+        if (finalUri is not null && EqI(finalUri.AbsolutePath, "/webtoon/list"))
             throw new ChapterLockedException($"Naver Webtoon chapter {chapter.SourceChapterId} of {chapter.SourceSeriesId} is not free");
-        var html = await response.Content.ReadAsStringAsync(ct);
-        var doc = await Parser.ParseDocumentAsync(html, ct);
-        var headers = new Dictionary<string, string> { ["Referer"] = $"{BaseUrl}/" };
-        var pages = doc.QuerySelectorAll(".wt_viewer img[id^='content_image_']").Select(img => img.GetAttribute("src"))
-            .Where(src => !string.IsNullOrEmpty(src))
-            .Select(src => new PageRequest(src!, headers))
-            .ToList();
-        if (pages.Count == 0)
-            throw new ChapterLockedException($"Naver Webtoon chapter {chapter.SourceChapterId} of {chapter.SourceSeriesId} served no pages");
-        return new ChapterPages(pages);
+        var doc = await SourceHelp.ParseHtmlAsync(await res.Content.ReadAsStringAsync(ct), ct);
+        var urls = doc.QuerySelectorAll(".wt_viewer img[id^='content_image_']").Select(i => i.Src()).OfType<string>();
+        return PagesOrThrow(urls, chapter.SourceChapterId, locked: true);
     }
 
-    private SourceChapter? ParseChapter(string sourceSeriesId, JsonElement item) {
-        if (item.ValueKind != JsonValueKind.Object || !item.TryGetProperty("no", out var noEl) ||
-            noEl.ValueKind != JsonValueKind.Number)
-            return null;
-        // Naver marks a paid or not-yet-free episode with charge/thumbnailLock; these unlock
-        // only by purchase (or by waiting inside the app, which the web API never reflects),
-        // so they are dropped here rather than listed and left for GetPagesAsync to fail on.
-        var charge = item.TryGetProperty("charge", out var chargeEl) && chargeEl.ValueKind == JsonValueKind.True;
-        var thumbnailLock = item.TryGetProperty("thumbnailLock", out var lockEl) && lockEl.ValueKind == JsonValueKind.True;
-        if (charge || thumbnailLock) return null;
-        var no = noEl.GetInt32();
-        var subtitle = item.TryGetProperty("subtitle", out var subtitleEl) ? subtitleEl.GetString() : null;
-        var dateText = item.TryGetProperty("serviceDateDescription", out var dateEl) ? dateEl.GetString() : null;
-        var numberRaw = no.ToString(CultureInfo.InvariantCulture);
-        return new SourceChapter(
-            Name, sourceSeriesId, numberRaw, numberRaw, no, Volume: null,
-            Title: string.IsNullOrWhiteSpace(subtitle) ? null : subtitle, Language: "ko", ParseServiceDate(dateText),
-            Url: $"{BaseUrl}/webtoon/detail?titleId={sourceSeriesId}&no={no}");
+    SourceChapter? ParseChapter(string sourceSeriesId, JsonElement item) {
+        if (item.ValueKind != JsonValueKind.Object || item.Int("no") is not { } no
+            || item.Bool("charge") == true || item.Bool("thumbnailLock") == true) return null;
+        var raw = no.ToString(Inv);
+        return MakeChapter(sourceSeriesId, raw, raw, no, title: item.NonEmpty("subtitle"),
+            releaseDate: ParseServiceDate(item.Str("serviceDateDescription")),
+            url: $"{BaseUrl}/webtoon/detail?titleId={sourceSeriesId}&no={no}");
     }
 
-    private static DateTime? ParseServiceDate(string? text) {
-        if (string.IsNullOrWhiteSpace(text)) return null;
-        var trimmed = text.Trim();
-        if (trimmed.Contains(':')) {
+    static DateTime? ParseServiceDate(string? text) {
+        if (Blank(text)) return null;
+        var s = text.Trim();
+        if (s.Contains(':')) {
             var nowKst = DateTimeOffset.UtcNow.ToOffset(KstOffset);
             return new DateTimeOffset(nowKst.Year, nowKst.Month, nowKst.Day, 0, 0, 0, KstOffset).UtcDateTime;
         }
-        if (!DateTime.TryParseExact(trimmed, "yy.MM.dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date))
-            return null;
-        return new DateTimeOffset(date.Year, date.Month, date.Day, 0, 0, 0, KstOffset).UtcDateTime;
-    }
-
-    private static string? TitleId(JsonElement item) {
-        if (!item.TryGetProperty("titleId", out var idEl)) return null;
-        return idEl.ValueKind switch {
-            JsonValueKind.Number => idEl.GetInt64().ToString(CultureInfo.InvariantCulture),
-            JsonValueKind.String => idEl.GetString(),
-            _ => null
-        };
-    }
-
-    private async Task<JsonElement> GetAsync(string path, CancellationToken ct) {
-        var body = await Client.GetStringAsync(path, ct);
-        using var doc = JsonDocument.Parse(body);
-        return doc.RootElement.Clone();
+        return DateTime.TryParseExact(s, "yy.MM.dd", Inv, DateTimeStyles.None, out var d)
+            ? new DateTimeOffset(d.Year, d.Month, d.Day, 0, 0, 0, KstOffset).UtcDateTime : null;
     }
 }

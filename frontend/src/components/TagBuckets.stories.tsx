@@ -1,7 +1,5 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor } from 'storybook/test'
-import { bodyOf, noRole, noText, seeText, textPlay, withMaxWidth } from '../../.storybook/storyHelpers'
-import type { MangaBakaTag } from '../api/hooks'
+import { bodyOf, expect, goneText, noRole, noText, seeText, textPlay, wf, withMaxWidth, type Meta, type StoryObj } from '@sb/storyHelpers'
+import type { MangaBakaTag } from '@/api/hooks'
 import { TagBuckets } from './TagBuckets'
 
 const tag = (name: string, weight: string, extra: Partial<MangaBakaTag> = {}): MangaBakaTag => ({ name, weight, description: null, isSpoiler: false, ...extra })
@@ -24,10 +22,10 @@ export const SpoilerTooltip: Story = {
     await noText(canvas, 'Unreliable Memory')
     const toggle = await canvas.findByRole('button', { name: '2 spoiler tags' })
     await userEvent.click(toggle)
-    await waitFor(() => expect(toggle).toHaveAttribute('aria-expanded', 'true'))
+    await wf(() => expect(toggle).toHaveAttribute('aria-expanded', 'true'))
     await userEvent.hover(await canvas.findByText('Unreliable Memory'))
     const tip = await bodyOf(canvasElement).findByText('Spoiler: The narrator has been wrong about the first winter.')
-    await waitFor(() => expect(tip).toBeVisible())
+    await wf(() => expect(tip).toBeVisible())
   },
 }
 export const SpoilerKeyboardReveal: Story = {
@@ -38,7 +36,7 @@ export const SpoilerKeyboardReveal: Story = {
     await userEvent.keyboard('{Enter}')
     await seeText(canvas, 'Dream Sequence', 'Unreliable Memory')
     await userEvent.keyboard(' ')
-    await waitFor(() => expect(canvas.queryByText('Dream Sequence')).toBeNull())
+    await goneText(canvas, 'Dream Sequence')
   },
 }
 export const ManyTagsAllShown: Story = {

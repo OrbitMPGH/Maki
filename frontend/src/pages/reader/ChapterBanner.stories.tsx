@@ -1,6 +1,5 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor } from 'storybook/test'
-import { cover } from '../../../.storybook/mocks/api'
+import { expect, wf, type Meta, type StoryObj } from '@sb/storyHelpers'
+import { cover } from '@sb/mocks/api'
 import ChapterBanner from './ChapterBanner'
 
 const meta = {
@@ -11,7 +10,7 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 export const Default: Story = {
-  play: async ({ canvas }) => { await waitFor(() => expect(canvas.getByRole('status')).toHaveTextContent('Chapter 133')); await expect(await canvas.findByText('18 pages')).toBeInTheDocument() },
+  play: async ({ canvas }) => { await wf(() => expect(canvas.getByRole('status')).toHaveTextContent('Chapter 133')); await expect(await canvas.findByText('18 pages')).toBeInTheDocument() },
 }
 export const SinglePage: Story = { args: { label: 'Special: Midnight edition', pageCount: 1 }, play: async ({ canvas }) => { await expect(await canvas.findByText('1 page')).toBeInTheDocument() } }
 export const LongTitles: Story = {

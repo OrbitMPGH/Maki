@@ -6,15 +6,15 @@ public static class CatalogueCredits {
     public const string Author = "author";
     public const string Artist = "artist";
     public const string Studio = "studio";
-    private const int MaxCredits = 200;
-    private const int MaxNameLength = 200;
+    const int MaxCredits = 200;
+    const int MaxNameLength = 200;
     public static IReadOnlyList<CatalogueCredit>? Normalize(IReadOnlyList<CatalogueCredit>? credits) {
         if (credits is null) return null;
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var kept = new List<CatalogueCredit>();
+        var seen = new HashSet<string>(OrdIgnoreCase);
+        List<CatalogueCredit> kept = [];
         foreach (var credit in credits) {
             var name = credit?.Name?.Trim();
-            if (string.IsNullOrEmpty(name) || name.Length > MaxNameLength) continue;
+            if (Empty(name) || name.Length > MaxNameLength) continue;
             var role = NormalizeRole(credit!.Role);
             if (seen.Add($"{role}/{name}")) kept.Add(new CatalogueCredit(name, role));
             if (kept.Count == MaxCredits) break;
@@ -31,6 +31,6 @@ public static class CatalogueCredits {
         };
     public static string Key(IReadOnlyList<CatalogueCredit>? credits) =>
         credits is null
-            ? string.Empty
+            ? ""
             : string.Join(',', credits.Select(c => $"{c.Role}/{KeyPart.Of(c.Name.ToLowerInvariant())}"));
 }

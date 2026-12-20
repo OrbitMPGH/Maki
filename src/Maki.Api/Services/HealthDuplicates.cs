@@ -20,7 +20,7 @@ public static class HealthDuplicates {
                 .Select(r => new Copy(r.Id, r.Version, r.RootFolderId, r.RelativePath, r.Size, r.ChapterFileId, r.ContentHash,
                     linked ? r.ChapterFileId != null : r.Id == keep, keptOnDisk))
                 .OrderByDescending(c => c.Kept)
-                .ThenBy(c => c.RelativePath, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(c => c.RelativePath, OrdIgnoreCase)
                 .ToList();
         });
     }

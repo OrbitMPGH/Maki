@@ -1,46 +1,48 @@
-import '../../styles/shortlist.css'
+import { onVal } from '@/lib/events'
+import { Muted, SubtleIcon, XsBtn } from '@/components/ui/Text'
+import '@/styles/shortlist.css'
 import { useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { heroCoverUrl, recommendationCoverProps } from '../../lib/coverSrcSet'
-import { thumbHashStyle } from '../../lib/thumbhash'
-import { fadeInImage } from '../../lib/useImageReveal'
+import { heroCoverUrl, recommendationCoverProps } from '@/lib/coverSrcSet'
+import { thumbHashStyle } from '@/lib/thumbhash'
+import { fadeInImage } from '@/lib/useImageReveal'
 import { useQueryClient } from '@tanstack/react-query'
 import { ActionIcon, Button, Group, Menu, Skeleton, Stack, Text, TextInput, VisuallyHidden } from '@mantine/core'
 import {
   IconAlertCircle, IconBookmark, IconBookmarkFilled, IconExternalLink, IconEyeOff, IconHistory, IconPencil, IconPlus, IconThumbDown,
-} from '../../lib/icons'
-import { OverflowButton } from '../../components/ui/OverflowButton'
+} from '@/lib/icons'
+import { OverflowButton } from '@/components/ui/OverflowButton'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
-import { DISCOVER_SECTION_LABELS, HOME_SECTION_LABELS, useRootFolders, useSeriesIdLookup, type RecommendationItem } from '../../api/hooks'
-import { errorText } from '../../api/errorText'
-import { currentFeedbackRevision, useMutateFeedback } from '../../api/recommendationFeedback'
-import { useSeriesRequests } from '../../api/requests'
-import { useAcknowledgeShortlistChange, useShortlist, useUpdateShortlistNote, type ShortlistEntry } from '../../api/shortlist'
-import { useAuth } from '../../auth/AuthProvider'
-import { GENRE_LABELS, TYPE_LABELS } from '../../components/CatalogueFilters'
-import { SortControl, type SortOption } from '../../components/ListControls'
-import { LazyDiscoverDetailModal as DiscoverDetailModal } from '../../components/discover/LazyDiscoverDetailModal'
-import { PreviewChapterButton } from '../../components/discover/PreviewChapterButton'
-import { SeriesPreviewReader } from '../../components/discover/SeriesPreviewReader'
-import { useRemoveWithUndo } from '../../components/discover/shortlistActions'
-import { Disclosure } from '../../components/ui/Disclosure'
-import { EmptyState } from '../../components/ui/EmptyState'
-import { MetaList } from '../../components/ui/MetaList'
-import { Panel } from '../../components/ui/Panel'
-import { SectionHeader } from '../../components/ui/SectionHeader'
-import { seriesStatusVisual, statusToken } from '../../components/ui/status'
-import { ScoreInline } from '../../components/ui/ScoreInline'
-import { LightBadge } from '../../components/series/lightMantine'
-import { TagChip, TagChips } from '../../components/ui/TagChip'
-import { relativeTime } from '../../components/ui/time'
-import { useLabel } from '../../i18n-context'
-import { usePageState } from '../../lib/pageState'
-import { notifications, errToast } from '../../lib/toast'
-import { randomUUID } from '../../lib/uuid'
-import { Callout } from '../../components/ui/Callout'
-import { Tooltip } from '../../components/ui/Tooltip'
+import { DISCOVER_SECTION_LABELS, HOME_SECTION_LABELS, useRootFolders, useSeriesIdLookup, type RecommendationItem } from '@/api/hooks'
+import { errorText } from '@/api/errorText'
+import { currentFeedbackRevision, useMutateFeedback } from '@/api/recommendationFeedback'
+import { useSeriesRequests } from '@/api/requests'
+import { useAcknowledgeShortlistChange, useShortlist, useUpdateShortlistNote, type ShortlistEntry } from '@/api/shortlist'
+import { useAuth } from '@/auth/AuthProvider'
+import { GENRE_LABELS, TYPE_LABELS } from '@/components/CatalogueFilters'
+import { SortControl, type SortOption } from '@/components/ListControls'
+import { LazyDiscoverDetailModal as DiscoverDetailModal } from '@/components/discover/LazyDiscoverDetailModal'
+import { PreviewChapterButton } from '@/components/discover/PreviewChapterButton'
+import { SeriesPreviewReader } from '@/components/discover/SeriesPreviewReader'
+import { useRemoveWithUndo } from '@/components/discover/shortlistActions'
+import { Disclosure } from '@/components/ui/Disclosure'
+import { EmptyState } from '@/components/ui/EmptyState'
+import { MetaList } from '@/components/ui/MetaList'
+import { Panel } from '@/components/ui/Panel'
+import { SectionHeader } from '@/components/ui/SectionHeader'
+import { seriesStatusVisual, statusToken } from '@/components/ui/status'
+import { ScoreInline } from '@/components/ui/ScoreInline'
+import { LightBadge } from '@/components/series/lightMantine'
+import { TagChip, TagChips } from '@/components/ui/TagChip'
+import { relativeTime } from '@/components/ui/time'
+import { useLabel } from '@/i18n-context'
+import { usePageState } from '@/lib/pageState'
+import { notifications, errToast } from '@/lib/toast'
+import { randomUUID } from '@/lib/uuid'
+import { Callout } from '@/components/ui/Callout'
+import { Tooltip } from '@/components/ui/Tooltip'
 
 type Filter = 'all' | 'changed' | 'completed' | 'anime'
 type Sort = 'recent' | 'oldest' | 'score' | 'title'
@@ -143,7 +145,7 @@ function ShortlistRow({ entry, canAdd, requested, onOpen, onPreview }:  {
           {item ? (<button type="button" className="shortlist-title" onClick={() => onOpen(item)}> {shown} </button>) : (<span className="shortlist-title">{shown}</span>)}
           {item?.rating != null && (<ScoreInline score={item.rating} size="md" />)}
         </div>
-        {item ? (<Text component="div" size="sm" c="var(--ink-3)"> <MetaList items={meta} /> </Text>) : (<Text size="sm" c="var(--ink-3)"><Trans>The catalogue no longer lists this title. You can still remove it.</Trans></Text>)}
+        {item ? (<Text component="div" size="sm" c="var(--ink-3)"> <MetaList items={meta} /> </Text>) : (<Muted><Trans>The catalogue no longer lists this title. You can still remove it.</Trans></Muted>)}
         {genres.length > 0 && (<TagChips> {genres.map((g) => (<TagChip key={g} size="sm" dot="var(--neutral)"> {label(GENRE_LABELS[g] ?? g)} </TagChip>))} </TagChips>)}
         {(change || (newChapters != null && newChapters > 0)) && (
           <Group gap="xs" wrap="wrap">
@@ -159,7 +161,7 @@ function ShortlistRow({ entry, canAdd, requested, onOpen, onPreview }:  {
         {editing ? (
           <TextInput
             size="xs" autoFocus aria-label={t`Note for later`} placeholder={t`Note for later`} maxLength={500} value={draft}
-            onChange={(e) => setDraft(e.currentTarget.value)} onBlur={commitNote}
+            onChange={onVal(setDraft)} onBlur={commitNote}
             onKeyDown={(e) => {
               if (e.key === 'Enter') commitNote()
               if (e.key === 'Escape') { cancelled.current = true; setEditing(false) }
@@ -168,7 +170,7 @@ function ShortlistRow({ entry, canAdd, requested, onOpen, onPreview }:  {
         ) : note ? (
           <div className="shortlist-note">
             <Text size="sm" c="var(--ink-2)"> {note} </Text>
-            <ActionIcon size="sm" variant="subtle" color="var(--neutral)" aria-label={t`Edit note`} onClick={startEdit}><IconPencil size={16} /></ActionIcon>
+            <SubtleIcon size="sm" aria-label={t`Edit note`} onClick={startEdit}><IconPencil /></SubtleIcon>
           </div>
         ) : null}
         <Text size="xs" c="var(--ink-4)"> {savedLine(entry)} </Text>
@@ -177,7 +179,7 @@ function ShortlistRow({ entry, canAdd, requested, onOpen, onPreview }:  {
         {item && !inLibrary && <PreviewChapterButton providerId={item.providerId} title={title} onRead={() => onPreview(entry)} />}
         {item && !inLibrary && requested && (<LightBadge color="var(--neutral)"><Trans>Requested</Trans></LightBadge>)}
         {item && !inLibrary && !requested && (
-          <Button leftSection={<IconPlus size={16} />} onClick={() => onOpen(item)}>{canAdd ? <Trans>Add to library</Trans> : <Trans>Request</Trans>}</Button>
+          <Button leftSection={<IconPlus />} onClick={() => onOpen(item)}>{canAdd ? <Trans>Add to library</Trans> : <Trans>Request</Trans>}</Button>
         )}
         {inLibrary && (
           <Group gap="xs" wrap="wrap">
@@ -204,11 +206,11 @@ function ShortlistRow({ entry, canAdd, requested, onOpen, onPreview }:  {
             >
               <Menu.Target><OverflowButton aria-label={t`More actions for ${title}`} /></Menu.Target>
               <Menu.Dropdown>
-                <Menu.Item leftSection={<IconPencil size={16} />} onClick={() => (editAfterMenu.current = true)}><Trans>Edit note</Trans></Menu.Item>
-                <Menu.Item leftSection={<IconThumbDown size={16} />} onClick={() => void leave('dislike')}><Trans>Not for me</Trans></Menu.Item>
-                <Menu.Item leftSection={<IconEyeOff size={16} />} onClick={() => void leave('hide')}><Trans>Hide this title</Trans></Menu.Item>
+                <Menu.Item leftSection={<IconPencil />} onClick={() => (editAfterMenu.current = true)}><Trans>Edit note</Trans></Menu.Item>
+                <Menu.Item leftSection={<IconThumbDown />} onClick={() => void leave('dislike')}><Trans>Not for me</Trans></Menu.Item>
+                <Menu.Item leftSection={<IconEyeOff />} onClick={() => void leave('hide')}><Trans>Hide this title</Trans></Menu.Item>
                 <Menu.Divider />
-                <Menu.Item component="a" href={`https://mangabaka.org/${item.providerId}`} target="_blank" rel="noopener noreferrer" leftSection={<IconExternalLink size={16} />}>
+                <Menu.Item component="a" href={`https://mangabaka.org/${item.providerId}`} target="_blank" rel="noopener noreferrer" leftSection={<IconExternalLink />}>
                   <Trans>Open on MangaBaka</Trans>
                 </Menu.Item>
               </Menu.Dropdown>
@@ -345,7 +347,7 @@ export function ShortlistTab() {
     const reason = errorText(error)
     return (
       <Callout tone="danger" role="alert" icon={IconAlertCircle} title={t`Could not load your shortlist`}>
-        <Group gap="sm"><Text size="sm">{reason}</Text><Button size="xs" variant="default" onClick={() => void refetch()}><Trans>Retry</Trans></Button></Group>
+        <Group gap="sm"><Text size="sm">{reason}</Text><XsBtn onClick={() => void refetch()}><Trans>Retry</Trans></XsBtn></Group>
       </Callout>
     )
   }
@@ -360,11 +362,11 @@ export function ShortlistTab() {
   const rowProps = (e: ShortlistEntry) => ({ entry: e, canAdd, requested: e.item != null && requestedIds.has(e.item.providerId), onOpen: setDetailItem, onPreview: setPreview })
   return (
     <Stack gap="lg">
-      <Text c="var(--ink-3)" size="sm">
+      <Muted>
         <Trans>
           Nothing here is downloaded or counted in your taste until you add it.
         </Trans>
-      </Text>
+      </Muted>
       <div className="shortlist-controls">
         <TagChips>
           {filterOptions.map((o) =>
@@ -392,12 +394,12 @@ export function ShortlistTab() {
       )}
       {filter === 'all' && sort !== 'oldest' && waited > 0 && (
         <div className="shortlist-waited">
-          <Text size="sm" c="var(--ink-3)">
+          <Muted>
             {plural(waited, {
               one: '# title has waited more than six months.',
               other: '# titles have waited more than six months.',
             })}
-          </Text>
+          </Muted>
           <Button size="compact-sm" variant="subtle" onClick={() => setSort('oldest')}><Trans>Show the oldest</Trans></Button>
         </div>
       )}

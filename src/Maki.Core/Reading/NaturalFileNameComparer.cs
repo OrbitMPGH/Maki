@@ -2,7 +2,7 @@ namespace Maki.Core.Reading;
 
 public sealed class NaturalFileNameComparer : StringComparer {
     public static readonly NaturalFileNameComparer Instance = new();
-    private NaturalFileNameComparer() { }
+    NaturalFileNameComparer() { }
     public override int Compare(string? x, string? y) {
         if (ReferenceEquals(x, y)) return 0;
         if (x is null) return -1;
@@ -20,7 +20,7 @@ public sealed class NaturalFileNameComparer : StringComparer {
                     ? digitsX.Length.CompareTo(digitsY.Length)
                     : digitsX.CompareTo(digitsY, StringComparison.Ordinal);
                 if (byValue != 0) return byValue;
-                // Less padding ("1") sorts before more ("01") for deterministic ordering.
+
                 var byPadding = (i - startX).CompareTo(j - startY);
                 if (byPadding != 0) return byPadding;
                 continue;
@@ -32,11 +32,11 @@ public sealed class NaturalFileNameComparer : StringComparer {
         }
         if (i < x.Length) return 1;
         if (j < y.Length) return -1;
-        // Ordinal tie-break makes equal-under-Compare imply exact equality (matching Equals).
+
         return string.CompareOrdinal(x, y);
     }
 
-    private static ReadOnlySpan<char> TrimLeadingZeros(ReadOnlySpan<char> digits) {
+    static ReadOnlySpan<char> TrimLeadingZeros(ReadOnlySpan<char> digits) {
         var k = 0;
         while (k < digits.Length - 1 && digits[k] == '0') k++;
         return digits[k..];

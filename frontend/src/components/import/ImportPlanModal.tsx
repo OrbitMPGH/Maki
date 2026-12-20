@@ -1,19 +1,21 @@
+import { onVal } from '@/lib/events'
+import { Muted, Hint, DefBtn } from '@/components/ui/Text'
 import { useId, useMemo, useState } from 'react'
-import { Badge, Button, Collapse, Group, SegmentedControl, Skeleton, Stack, Text, UnstyledButton } from '@mantine/core'
+import { Badge, Collapse, Group, SegmentedControl, Skeleton, Stack, Text, UnstyledButton } from '@mantine/core'
 import { SearchInput } from '../ui/SearchInput'
-import { IconArrowRight, IconChevronDown } from '../../lib/icons'
+import { IconArrowRight, IconChevronDown } from '@/lib/icons'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { msg } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
-import { errorText } from '../../api/errorText'
-import { IMPORT_SKIP_REASONS, useImportPlan, type ImportPlan, type ImportPlanFile, type ImportRequestItem } from '../../api/libraryImport'
-import { formatBytes } from '../../format'
-import { useLabel } from '../../i18n-context'
+import { errorText } from '@/api/errorText'
+import { IMPORT_SKIP_REASONS, useImportPlan, type ImportPlan, type ImportPlanFile, type ImportRequestItem } from '@/api/libraryImport'
+import { formatBytes } from '@/format'
+import { useLabel } from '@/i18n-context'
 import { FigureStrip } from '../ui/FigureStrip'
 import { MetaList } from '../ui/MetaList'
 import { ModalNote } from '../ui/ModalShell'
 import { MODAL_SIZE } from '../ui/modalSizes'
-import { useShownInline } from '../../lib/inlineErrors'
+import { useShownInline } from '@/lib/inlineErrors'
 import { FormModal } from '../FormModal'
 
 const KIND_LABELS: Record<string, MessageDescriptor> = { zip: msg`a zip`, repack: msg`a RAR, 7z or tar archive`, looseImages: msg`loose page images`, }
@@ -145,11 +147,11 @@ function FileRow({ file, deferred }: { file: ImportPlanFile; deferred: boolean }
     <div className="import-plan-file" data-warn={warn || undefined}>
       <div className="import-plan-file-name">
         <Text size="xs" lineClamp={1} title={name} className="modal-mono-text" style={{ overflowWrap: 'anywhere' }}> {name} </Text>
-        {odd && (<Text size="xs" c="var(--ink-3)"> <FileAction file={file} /> </Text>)}
+        {odd && (<Hint> <FileAction file={file} /> </Hint>)}
         {warn && (<Text size="xs" c="var(--warn)"> <ExpectedLink file={file} deferred={deferred} /> </Text>)}
       </div>
       <Text size="xs" c={warn ? 'var(--warn)' : 'var(--ink-2)'} className="tnum import-plan-file-link"><LinkCell file={file} deferred={deferred} /></Text>
-      <Text size="xs" c="var(--ink-3)" className="tnum import-plan-file-size"> {formatBytes(size > 0 ? size : null)} </Text>
+      <Hint className="tnum import-plan-file-size"> {formatBytes(size > 0 ? size : null)} </Hint>
     </div>
   )
 }
@@ -197,7 +199,7 @@ function FolderHead({ plan }: { plan: ImportPlan }) {
       <Text span size="sm" className="modal-mono-text" style={{ overflowWrap: 'anywhere' }}> {folderName} </Text>
       {!plan.error && plan.folderAction !== 'keep' && (
         <>
-          <IconArrowRight size={16} className="import-plan-arrow" aria-hidden />
+          <IconArrowRight className="import-plan-arrow" aria-hidden />
           <Text span size="sm" className="modal-mono-text" style={{ overflowWrap: 'anywhere' }}> {targetFolderName} </Text>
         </>
       )}
@@ -213,7 +215,7 @@ function FolderBody({ plan }: { plan: ImportPlan }) {
   const skipped = plan.skipped ?? []
   return (
     <Stack gap={8}>
-      <Text size="xs" c="var(--ink-3)">
+      <Hint>
         {(plan.gatheredFileCount ?? 0) > 0 && (
           <>
             <Plural
@@ -226,7 +228,7 @@ function FolderBody({ plan }: { plan: ImportPlan }) {
         {plan.folderAction === 'rename' ? (<Trans>Imported as {seriesTitle}. The folder is renamed.</Trans>) : plan.folderAction === 'merge' ? (<Trans>Imported into {seriesTitle}. The files move into its existing folder.</Trans>) : (<Trans>Imported as {seriesTitle}. The folder keeps its name.</Trans>)}{' '}
         {seriesFolderName !== targetFolderName && <Trans>New downloads go to {seriesFolderName}.</Trans>}{' '}
         {plan.writesCover && <Trans>Writes the series cover into the folder as cover.jpg.</Trans>}
-      </Text>
+      </Hint>
       {files.length > 0 && (<div className="import-plan-files"> {files.map((f) => (<FileRow key={f.name} file={f} deferred={plan.linkDeferred} />))} </div>)}
       {skipped.length > 0 && (
         <Stack gap={2}>
@@ -235,11 +237,11 @@ function FolderBody({ plan }: { plan: ImportPlan }) {
             const { name } = s
             const reason = label(IMPORT_SKIP_REASONS[s.reason] ?? s.reason)
             return (
-              <Text key={name} size="xs" c="var(--ink-3)" pl="sm">
+              <Hint key={name} pl="sm">
                 <Trans>
                   {name}: {reason}
                 </Trans>
-              </Text>
+              </Hint>
             )
           })}
         </Stack>
@@ -251,13 +253,13 @@ function FolderBody({ plan }: { plan: ImportPlan }) {
 function FolderRow({ plan, defaultOpen }: { plan: ImportPlan; defaultOpen: boolean }) {
   const [opened, setOpened] = useState(defaultOpen)
   const bodyId = useId()
-  const text = (<span className="import-plan-folder-text"><FolderHead plan={plan} /><Text span size="xs" c="var(--ink-3)"> <FolderFacts plan={plan} /> </Text></span>)
+  const text = (<span className="import-plan-folder-text"><FolderHead plan={plan} /><Hint span> <FolderFacts plan={plan} /> </Hint></span>)
   if (plan.error) { return <div className="import-plan-folder"> <div className="import-plan-folder-head">{text}</div> </div> }
   return (
     <div className="import-plan-folder" data-open={opened || undefined}>
       <UnstyledButton className="import-plan-folder-head" aria-expanded={opened} aria-controls={bodyId} onClick={() => setOpened((o) => !o)}>
         {text}
-        <IconChevronDown size={16} className="import-plan-chevron" aria-hidden />
+        <IconChevronDown className="import-plan-chevron" aria-hidden />
       </UnstyledButton>
       <Collapse expanded={opened} id={bodyId}>{opened && (<div className="import-plan-folder-body"> <FolderBody plan={plan} /> </div>)}</Collapse>
     </div>
@@ -298,11 +300,11 @@ function PlanList({ plans }: { plans: ImportPlan[] }) {
         />
         <SearchInput
           aria-label={t`Find a folder`} placeholder={t`Find a folder`} value={query} onClear={() => setQuery('')}
-          onChange={(e) => setQuery(e.currentTarget.value)} style={{ flex: '1 1 180px', maxWidth: 280 }}
+          onChange={onVal(setQuery)} style={{ flex: '1 1 180px', maxWidth: 280 }}
         />
       </Group>
-      {filter === 'look' && (<Text size="xs" c="var(--ink-3)"><Trans>Folders that need a look. The rest are registered as they are.</Trans></Text>)}
-      {shown.length === 0 ? (<Text size="sm" c="var(--ink-3)" py="md" ta="center"><Trans>No folder matches.</Trans></Text>) : (<div className="import-plan-folders"> {shown.map((p) => (<FolderRow key={p.folderName} plan={p} defaultOpen={false} />))} </div>)}
+      {filter === 'look' && (<Hint><Trans>Folders that need a look. The rest are registered as they are.</Trans></Hint>)}
+      {shown.length === 0 ? (<Muted py="md" ta="center"><Trans>No folder matches.</Trans></Muted>) : (<div className="import-plan-folders"> {shown.map((p) => (<FolderRow key={p.folderName} plan={p} defaultOpen={false} />))} </div>)}
     </Stack>
   )
 }
@@ -324,7 +326,7 @@ export function ImportPlanModal({ rootFolderId, items, onClose }:  { rootFolderI
               </Trans>
             ) : (<Plural value={ready} one="# folder ready" other="# folders ready" />)
           ) : null
-        } actions={<Button variant="default" onClick={onClose}><Trans>Close</Trans></Button>}>
+        } actions={<DefBtn onClick={onClose}><Trans>Close</Trans></DefBtn>}>
       {deferred && (<ModalNote tone="info"><Trans>Chapters below are read off the file names until sources are found.</Trans></ModalNote>)}
         {plan.isPending && (
           <div className="import-plan-folders" aria-busy="true">

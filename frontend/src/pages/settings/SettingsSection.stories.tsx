@@ -1,7 +1,5 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
 import { Button, Switch, Text } from '@mantine/core'
-import { expect, fn } from 'storybook/test'
-import { clickBtn, isDisabled, noText, seeRole, seeText, withMaxWidth } from '../../../.storybook/storyHelpers'
+import { clickBtn, expect, fn, isDisabled, noText, seeRole, seeText, withMaxWidth, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { SettingsSection } from './SettingsSection'
 
 const meta = {

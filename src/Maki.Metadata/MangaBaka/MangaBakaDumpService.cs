@@ -7,20 +7,20 @@ public class MangaBakaDumpService(
     ILogger<MangaBakaDumpService> logger) {
     public const string HttpClientName = "mangabaka-dump";
     public const string SearchTableName = "maki_search";
-    private const string StandardDumpPath = "v1/database/series.sqlite.zst";
+    const string StandardDumpPath = "v1/database/series.sqlite.zst";
     internal const long RequiredFreeBytes = 6L * 1024 * 1024 * 1024;
     internal Func<string, long?> FreeSpace { get; init; } = Maki.Core.Storage.DiskSpace.AvailableFor;
-    private const string FullDumpPath = "v1/database/series.full.sqlite.zst";
-    private async Task<string> DumpPathAsync(CancellationToken ct) =>
-        string.Equals(await settings.GetAsync(SettingKeys.MangaBakaUseFullDump, ct), "true", StringComparison.OrdinalIgnoreCase)
+    const string FullDumpPath = "v1/database/series.full.sqlite.zst";
+    async Task<string> DumpPathAsync(CancellationToken ct) =>
+        string.Equals(await settings.GetAsync(MangaBakaUseFullDump, ct), "true", OrdinalIgnoreCase)
             ? FullDumpPath
             : StandardDumpPath;
     public record DumpStatus(bool Present, long? SizeBytes, DateTime? RefreshedAt);
     public async Task<DumpStatus> GetStatusAsync(CancellationToken ct = default) {
         var info = new FileInfo(options.DatabasePath);
         DateTime? refreshedAt = DateTime.TryParse(
-            await settings.GetAsync(SettingKeys.MangaBakaDumpRefreshedAt, ct),
-            CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var parsed)
+            await settings.GetAsync(MangaBakaDumpRefreshedAt, ct),
+            Inv, RoundtripKind, out var parsed)
             ? parsed
             : null;
         return new DumpStatus(info.Exists, info.Exists ? info.Length : null, refreshedAt);
@@ -35,12 +35,11 @@ public class MangaBakaDumpService(
             status.End(installed, null);
             return installed;
         } catch (OperationCanceledException) when (ct.IsCancellationRequested) {
-            // Shutdown, not a failure: the job treats it as one and so should the UI.
+
             status.End(false, null);
             throw;
         } catch (OperationCanceledException ex) {
-            // HttpClient.Timeout surfaces as a cancellation nobody asked for. Left as one, the UI
-            // would show no error and the gate would keep saying the download is running.
+
             var timeout = new TimeoutException("The MangaBaka dump download timed out", ex);
             status.End(false, timeout.Message);
             throw timeout;
@@ -50,20 +49,19 @@ public class MangaBakaDumpService(
         }
     }
 
-    private async Task<bool> RefreshCoreAsync(CancellationToken ct) {
-        // A run killed mid-build (a SIGKILL once Docker's stop grace runs out) leaves up to 4 GB behind,
-        // and an unchanged dump never downloads again to overwrite it.
+    async Task<bool> RefreshCoreAsync(CancellationToken ct) {
+
         var stagingPath = Path.Combine(options.StagingDirectory, "mangabaka.db.partial");
         DeleteStaging(stagingPath);
         var client = httpClientFactory.CreateClient(HttpClientName);
         var dumpPath = await DumpPathAsync(ct);
-        // Published as "<hex sha1>  <filename>" over the compressed file.
+
         var sha1Line = await client.GetStringAsync(dumpPath + ".sha1", ct);
-        var expectedSha1 = sha1Line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
-        if (string.IsNullOrEmpty(expectedSha1))
+        var expectedSha1 = sha1Line.Split((char[]?)null, RemoveEmptyEntries).FirstOrDefault();
+        if (Empty(expectedSha1))
             throw new InvalidOperationException($"MangaBaka dump checksum response from {dumpPath}.sha1 was empty");
-        var installedSha1 = await settings.GetAsync(SettingKeys.MangaBakaDumpSha1, ct);
-        if (string.Equals(expectedSha1, installedSha1, StringComparison.OrdinalIgnoreCase) && File.Exists(options.DatabasePath)) {
+        var installedSha1 = await settings.GetAsync(MangaBakaDumpSha1, ct);
+        if (EqI(expectedSha1, installedSha1) && File.Exists(options.DatabasePath)) {
             var problem = IntegrityProblem(options.DatabasePath);
             status.Damage = problem;
             if (problem is null) {
@@ -73,14 +71,13 @@ public class MangaBakaDumpService(
             logger.LogWarning("The installed MangaBaka dump looks damaged ({Problem}); downloading it again", problem);
         }
         Directory.CreateDirectory(options.StagingDirectory);
-        // Without the room the staging file fills the volume, fails and is deleted, and the next run downloads
-        // it again, every time, while the library database beside it runs out of space.
+
         if (FreeSpace(options.StagingDirectory) is { } free && free < RequiredFreeBytes)
-            throw new IOException(string.Create(CultureInfo.InvariantCulture,
+            throw new IOException(string.Create(Inv,
                 $"Not enough free disk space for the MangaBaka dump: {free / 1048576} MB free in {options.StagingDirectory}, {RequiredFreeBytes / 1048576} MB needed"));
         try {
             var actualSha1 = await DownloadAndDecompressAsync(client, dumpPath, stagingPath, ct);
-            if (!string.Equals(actualSha1, expectedSha1, StringComparison.OrdinalIgnoreCase))
+            if (!EqI(actualSha1, expectedSha1))
                 throw new InvalidOperationException($"MangaBaka dump checksum mismatch: expected {expectedSha1}, got {actualSha1}");
             status.BeginIndexing();
             PrepareStagedDatabase(stagingPath, ct);
@@ -91,8 +88,8 @@ public class MangaBakaDumpService(
             throw;
         }
         status.Damage = null;
-        await settings.SetAsync(SettingKeys.MangaBakaDumpSha1, expectedSha1, ct);
-        await settings.SetAsync(SettingKeys.MangaBakaDumpRefreshedAt, DateTime.UtcNow.ToString("O"), ct);
+        await settings.SetAsync(MangaBakaDumpSha1, expectedSha1, ct);
+        await settings.SetAsync(MangaBakaDumpRefreshedAt, UtcNow.ToString("O"), ct);
         logger.LogInformation("MangaBaka local database installed at {Path} ({Sha1})", options.DatabasePath, expectedSha1);
         return true;
     }
@@ -105,8 +102,7 @@ public class MangaBakaDumpService(
                 if (file.ReadAtLeast(header, header.Length, throwOnEndOfStream: false) < header.Length)
                     return "shorter than a SQLite header";
             if (!header.AsSpan(0, 16).SequenceEqual("SQLite format 3\0"u8)) return "not a SQLite database";
-            // The in-header page count is only trustworthy while the version-valid-for number
-            // matches the change counter; SQLite itself falls back to the file size otherwise.
+
             long pageSize = BinaryPrimitives.ReadUInt16BigEndian(header.AsSpan(16));
             if (pageSize == 1) pageSize = 65536;
             var changeCounter = BinaryPrimitives.ReadUInt32BigEndian(header.AsSpan(24));
@@ -124,12 +120,11 @@ public class MangaBakaDumpService(
         } catch (Exception ex) when (ex is SqliteException or IOException or UnauthorizedAccessException) { return ex.Message; }
     }
 
-    private async Task<string> DownloadAndDecompressAsync(HttpClient client, string dumpPath, string stagingPath, CancellationToken ct) {
+    async Task<string> DownloadAndDecompressAsync(HttpClient client, string dumpPath, string stagingPath, CancellationToken ct) {
         logger.LogInformation("Downloading MangaBaka database dump ({Dump})…", dumpPath);
         using var response = await client.GetAsync(dumpPath, HttpCompletionOption.ResponseHeadersRead, ct);
         response.EnsureSuccessStatusCode();
-        // Content-Length is the compressed size, which is what the hashing stream counts, so the
-        // two are comparable. A server that withholds it leaves the UI with bytes but no percentage.
+
         status.BeginDownload(response.Content.Headers.ContentLength);
         using var sha1 = IncrementalHash.CreateHash(HashAlgorithmName.SHA1);
         await using var source = new StallTimeoutStream(await response.Content.ReadAsStreamAsync(ct));
@@ -140,16 +135,14 @@ public class MangaBakaDumpService(
         return Convert.ToHexStringLower(sha1.GetHashAndReset());
     }
 
-    private void PrepareStagedDatabase(string stagingPath, CancellationToken ct) {
+    void PrepareStagedDatabase(string stagingPath, CancellationToken ct) {
         using var conn = new SqliteConnection($"Data Source={stagingPath};Pooling=False");
         conn.Open();
-        // The staged file is deleted on any failure and on the next refresh after a crash, so it
-        // needs neither a rollback journal nor fsyncs. Neither setting outlives this connection.
+
         Execute(conn, "PRAGMA journal_mode = OFF");
         Execute(conn, "PRAGMA synchronous = OFF");
         Interruptible(conn, ct, () => {
-            // Counts no further than the check needs: a full COUNT(*) reads every leaf page of the
-            // 3.5 GB table, which is most of the file, cold now that the write leaves nothing cached.
+
             var count = (long)Scalar(conn, "SELECT COUNT(*) FROM (SELECT 1 FROM series LIMIT 1000)")!;
             if (count < 1000) throw new InvalidOperationException($"MangaBaka dump looks broken: only {count} series rows");
             logger.LogInformation("Building MangaBaka search index and browse table…");
@@ -161,8 +154,8 @@ public class MangaBakaDumpService(
         });
     }
 
-    private const double SearchShare = 0.85;
-    private static Action<double> Slice(Action<double> report, double from, double to) =>
+    const double SearchShare = 0.85;
+    static Action<double> Slice(Action<double> report, double from, double to) =>
         fraction => report(from + ((to - from) * fraction));
     internal static void Interruptible(SqliteConnection conn, CancellationToken ct, Action work) {
         ct.ThrowIfCancellationRequested();
@@ -173,7 +166,7 @@ public class MangaBakaDumpService(
     }
 
     public const string BrowseTableName = "maki_browse";
-    private static readonly string[] BrowseColumns =
+    static readonly string[] BrowseColumns =
     [
         "id", "state", "type", "rating", "cover_raw_url", "title", "content_rating", "year", "status", "total_chapters", "genres",
         "merged_with", "popularity_global_current", "popularity_global_history_1w", "popularity_global_history_1mo",
@@ -185,10 +178,10 @@ public class MangaBakaDumpService(
         return cmd.ExecuteScalar() is null ? "series" : BrowseTableName;
     }
 
-    private static List<string> CreateBrowseTable(SqliteConnection conn, SqliteTransaction tx) {
-        // In the order series stores them, so each row is read front to back once.
+    static List<string> CreateBrowseTable(SqliteConnection conn, SqliteTransaction tx) {
+
         var types = ColumnTypes(conn, "series", tx);
-        var columns = types.Keys.Where(c => BrowseColumns.Contains(c, StringComparer.OrdinalIgnoreCase)).ToList();
+        var columns = types.Keys.Where(c => BrowseColumns.Contains(c, OrdIgnoreCase)).ToList();
         Execute(conn, $"DROP TABLE IF EXISTS {BrowseTableName}", tx);
         Execute(conn, $"""
             CREATE TABLE {BrowseTableName} (
@@ -198,35 +191,35 @@ public class MangaBakaDumpService(
         return columns;
     }
 
-    private static string CopyIntoBrowseTable(IReadOnlyList<string> columns, bool ranged) {
+    static string CopyIntoBrowseTable(IReadOnlyList<string> columns, bool ranged) {
         var list = string.Join(", ", columns.Select(c => $"[{c}]"));
         return $"INSERT INTO {BrowseTableName} ({list}) SELECT {list} FROM series"
-            + (ranged ? " WHERE rowid BETWEEN $lo AND $hi" : string.Empty);
+            + (ranged ? " WHERE rowid BETWEEN $lo AND $hi" : "");
     }
 
-    private static readonly string[] BrowseIndexNames =
+    static readonly string[] BrowseIndexNames =
     [
         "mb_browse_pop", "mb_browse_trend", "mb_browse_new", "mb_browse_rating", "mb_browse_type", "mb_title_nocase",
         "mb_ext_anilist", "mb_ext_mal", "mb_ext_kitsu", "mb_ext_mangaupdates"];
-    private static HashSet<string> BuildableIndexNames(SqliteConnection conn) {
-        var present = ColumnTypes(conn, "series", null).Keys.ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var buildable = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    static HashSet<string> BuildableIndexNames(SqliteConnection conn) {
+        var present = ColumnTypes(conn, "series", null).Keys.ToHashSet(OrdIgnoreCase);
+        var buildable = new HashSet<string>(OrdIgnoreCase);
         foreach (var (name, columns, _) in IndexDefinitions())
             if (GateColumns.Concat(columns).All(present.Contains)) buildable.Add(name);
         return buildable;
     }
 
-    private static OrderedDictionary<string, string> ColumnTypes(SqliteConnection conn, string table, SqliteTransaction? tx) {
-        var columns = new OrderedDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+    static OrderedDictionary<string, string> ColumnTypes(SqliteConnection conn, string table, SqliteTransaction? tx) {
+        var columns = new OrderedDictionary<string, string>(OrdIgnoreCase);
         using var cmd = conn.CreateCommand();
         cmd.Transaction = tx;
         cmd.CommandText = $"PRAGMA table_info({table})";
         using var reader = cmd.ExecuteReader();
-        while (reader.Read()) columns[reader.GetString(1)] = reader.IsDBNull(2) ? string.Empty : reader.GetString(2);
+        while (reader.Read()) columns[reader.GetString(1)] = reader.IsDBNull(2) ? "" : reader.GetString(2);
         return columns;
     }
 
-    private static bool TableExists(SqliteConnection conn, string table, SqliteTransaction? tx) {
+    static bool TableExists(SqliteConnection conn, string table, SqliteTransaction? tx) {
         using var cmd = conn.CreateCommand();
         cmd.Transaction = tx;
         cmd.CommandText = "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = $name";
@@ -234,17 +227,16 @@ public class MangaBakaDumpService(
         return cmd.ExecuteScalar() is not null;
     }
 
-    private const string BrowseGate = "state = 'active' AND type != 'novel' AND rating IS NOT NULL AND cover_raw_url IS NOT NULL";
-    private static readonly string[] GateColumns = ["state", "type", "rating", "cover_raw_url"];
-    private static (string Name, string[] Columns, string Sql)[] IndexDefinitions() =>
+    const string BrowseGate = "state = 'active' AND type != 'novel' AND rating IS NOT NULL AND cover_raw_url IS NOT NULL";
+    static readonly string[] GateColumns = ["state", "type", "rating", "cover_raw_url"];
+    static (string Name, string[] Columns, string Sql)[] IndexDefinitions() =>
     [
-        // Popular, and the shared prefix for anything ordering by global popularity.
+
         ("mb_browse_pop", ["popularity_global_current"], $"""
             CREATE INDEX IF NOT EXISTS mb_browse_pop ON {BrowseTableName} (popularity_global_current)
             WHERE {BrowseGate} AND popularity_global_current IS NOT NULL
             """),
-        // Trending sorts on (history - current), which no index can order directly; carrying both
-        // columns still lets the planner walk the far smaller filtered set instead of the table.
+
         ("mb_browse_trend", ["popularity_global_current", "popularity_global_history_1mo"], $"""
             CREATE INDEX IF NOT EXISTS mb_browse_trend ON {BrowseTableName} (popularity_global_current, popularity_global_history_1mo)
             WHERE {BrowseGate} AND popularity_global_current IS NOT NULL
@@ -258,24 +250,17 @@ public class MangaBakaDumpService(
             CREATE INDEX IF NOT EXISTS mb_browse_rating ON {BrowseTableName} (rating DESC)
             WHERE {BrowseGate} AND popularity_global_current IS NOT NULL
             """),
-        // Serves both PopularManhwa and PopularManhua.
+
         ("mb_browse_type", ["type", "popularity_type_current"], $"""
             CREATE INDEX IF NOT EXISTS mb_browse_type ON {BrowseTableName} (type, popularity_type_current)
             WHERE {BrowseGate} AND popularity_type_current IS NOT NULL
             """),
-        // Not a browse index: this one serves SemanticRecommender's duplicate-seed exclusion, which
-        // looks a seed's title back up to find the dump's second entry for the same work. Without it
-        // that lookup is a full scan of the same ~558k rows - 1.5s on an idle machine, against 0.9ms
-        // with it - and it is paid once per uncached recommendation request, which for the
-        // single-seed "More like this" rail is a ~70ms request. Restricted to active rows because
-        // the exclusion only ever asks about those, which keeps it small.
+
         ("mb_title_nocase", ["title", "state"], $"""
             CREATE INDEX IF NOT EXISTS mb_title_nocase ON {BrowseTableName} (title COLLATE NOCASE)
             WHERE state = 'active'
             """),
-        // Serve MangaBakaLocalStore.GetIdsByExternalIdsAsync (anime signals, import lists), whose
-        // chunked IN (...) lookups were a full scan per 500 ids without them: 1.1 s warm and 5.5 s
-        // cold per chunk. Partial because most rows carry none of these ids, which keeps each small.
+
         ("mb_ext_anilist", ["source_anilist_id"], $"""
             CREATE INDEX IF NOT EXISTS mb_ext_anilist ON {BrowseTableName} (source_anilist_id)
             WHERE source_anilist_id IS NOT NULL
@@ -288,8 +273,7 @@ public class MangaBakaDumpService(
             CREATE INDEX IF NOT EXISTS mb_ext_kitsu ON {BrowseTableName} (source_kitsu_id)
             WHERE source_kitsu_id IS NOT NULL
             """),
-        // MangaUpdates ids are text slugs, looked up lowercased (GetIdsByMangaUpdatesIdsAsync), so
-        // this indexes the lowercased value; a plain column index would not serve that query.
+
         ("mb_ext_mangaupdates", ["source_manga_updates_id"], $"""
             CREATE INDEX IF NOT EXISTS mb_ext_mangaupdates ON {BrowseTableName} (lower(source_manga_updates_id))
             WHERE source_manga_updates_id IS NOT NULL
@@ -297,21 +281,20 @@ public class MangaBakaDumpService(
     ];
     internal static void BuildBrowseIndexes(SqliteConnection conn, ILogger? logger = null, bool onlyMissing = false, Action<double>? progress = null) {
         using var tx = conn.BeginTransaction();
-        // A table from before a column was added to BrowseColumns is rebuilt whole, or a reader
-        // asking for the new column would fail on it.
+
         var copied = !TableExists(conn, BrowseTableName, tx) || !BrowseTableComplete(conn, tx);
         if (copied) {
             var columns = CreateBrowseTable(conn, tx);
             Execute(conn, CopyIntoBrowseTable(columns, ranged: false), tx);
         }
-        var present = ColumnTypes(conn, BrowseTableName, tx).Keys.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var present = ColumnTypes(conn, BrowseTableName, tx).Keys.ToHashSet(OrdIgnoreCase);
         var definitions = IndexDefinitions();
         var totalWeight = (copied ? CopyWeight : 0) + definitions.Length + AnalyzeWeight;
         var doneWeight = copied ? CopyWeight : 0.0;
         progress?.Invoke(doneWeight / totalWeight);
         var existing = onlyMissing ? IndexesOf(conn, tx) : [];
         if (!onlyMissing) foreach (var name in BrowseIndexNames) Execute(conn, $"DROP INDEX IF EXISTS {name}", tx);
-        var builtNames = new List<string>();
+        List<string> builtNames = [];
         foreach (var (name, columns, sql) in definitions) {
             doneWeight += 1;
             if (existing.Contains(name)) continue;
@@ -326,27 +309,24 @@ public class MangaBakaDumpService(
             builtNames.Add(name);
             progress?.Invoke(doneWeight / totalWeight);
         }
-        // Without stats the planner has been observed preferring a scan over a partial index on a
-        // table this size. Only the new indexes are analyzed: a bare ANALYZE also counts the whole
-        // dump and the FTS shadow tables, 6 to 9 s on the real dump against 0.3 s for the indexes,
-        // and every rail and id lookup was checked to plan the same either way.
+
         foreach (var name in builtNames) Execute(conn, $"ANALYZE {name}", tx);
         tx.Commit();
         progress?.Invoke(1);
     }
 
-    private const double CopyWeight = 40;
-    private const double AnalyzeWeight = 2;
-    private static bool BrowseTableComplete(SqliteConnection conn, SqliteTransaction? tx) {
+    const double CopyWeight = 40;
+    const double AnalyzeWeight = 2;
+    static bool BrowseTableComplete(SqliteConnection conn, SqliteTransaction? tx) {
         var have = ColumnTypes(conn, BrowseTableName, tx);
-        return ColumnTypes(conn, "series", tx).Keys.Where(c => BrowseColumns.Contains(c, StringComparer.OrdinalIgnoreCase))
+        return ColumnTypes(conn, "series", tx).Keys.Where(c => BrowseColumns.Contains(c, OrdIgnoreCase))
             .All(have.ContainsKey);
     }
 
-    private static HashSet<string> SeriesColumns(SqliteConnection conn, SqliteTransaction? tx) =>
-        ColumnTypes(conn, "series", tx).Keys.ToHashSet(StringComparer.OrdinalIgnoreCase);
-    private static HashSet<string> IndexesOf(SqliteConnection conn, SqliteTransaction? tx = null) {
-        var existing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    static HashSet<string> SeriesColumns(SqliteConnection conn, SqliteTransaction? tx) =>
+        ColumnTypes(conn, "series", tx).Keys.ToHashSet(OrdIgnoreCase);
+    static HashSet<string> IndexesOf(SqliteConnection conn, SqliteTransaction? tx = null) {
+        var existing = new HashSet<string>(OrdIgnoreCase);
         using var cmd = conn.CreateCommand();
         cmd.Transaction = tx;
         cmd.CommandText = "SELECT name FROM sqlite_master WHERE type = 'index'";
@@ -359,19 +339,16 @@ public class MangaBakaDumpService(
         if (!File.Exists(options.DatabasePath)) return false;
         await using var conn = new SqliteConnection($"Data Source={options.DatabasePath};Pooling=False");
         await conn.OpenAsync(ct);
-        // Compared against what this dump can actually support, not against the full list: a dump
-        // missing a column can never reach the full count, and testing for it would rebuild every
-        // index on every job tick forever.
+
         var expected = BuildableIndexNames(conn);
         var existing = IndexesOf(conn);
         var hasTable = TableExists(conn, BrowseTableName, null);
         var browseDone = hasTable && BrowseTableComplete(conn, null) && expected.IsSubsetOf(existing);
         var franchiseDone = !FranchiseGraph.HasEdgeColumns(SeriesColumns(conn, null))
             || TableExists(conn, FranchiseGraph.TableName, null);
-        // Any write changes the dump stamp and invalidates the in-memory catalogue indexes, so a
-        // complete set must leave the file untouched.
+
         if (browseDone && franchiseDone) return false;
-        var started = DateTime.UtcNow;
+        var started = UtcNow;
         if (!browseDone) {
             logger.LogInformation(
                 "Backfilling the MangaBaka browse table ({State}, {Existing} of {Expected} indexes present)…",
@@ -392,7 +369,7 @@ public class MangaBakaDumpService(
                 tx.Commit();
             });
         }
-        logger.LogInformation("MangaBaka browse and franchise tables backfilled in {Elapsed:F1}s", (DateTime.UtcNow - started).TotalSeconds);
+        logger.LogInformation("MangaBaka browse and franchise tables backfilled in {Elapsed:F1}s", (UtcNow - started).TotalSeconds);
         return true;
     }
 
@@ -403,8 +380,7 @@ public class MangaBakaDumpService(
         Execute(conn, $"CREATE VIRTUAL TABLE {SearchTableName} USING fts5(title, series_id UNINDEXED, tokenize='unicode61 remove_diacritics 2')");
         long first = 0, last = -1;
         using (var range = conn.CreateCommand()) {
-            // Two subqueries, because SQLite only seeks for a lone MIN or MAX: together they scan
-            // every leaf page, 11 s on the cold 2026-11 dump against 1 ms.
+
             range.CommandText = "SELECT (SELECT MIN(rowid) FROM series), (SELECT MAX(rowid) FROM series)";
             using var reader = range.ExecuteReader();
             if (reader.Read() && !reader.IsDBNull(0)) {
@@ -421,7 +397,7 @@ public class MangaBakaDumpService(
                     CAST(s.title AS TEXT), CAST(s.native_title AS TEXT), CAST(s.romanized_title AS TEXT))) t
                 WHERE s.state = 'active' AND s.rowid BETWEEN $lo AND $hi AND t.value IS NOT NULL
                 """),
-            // The titles column holds every alternative title as JSON: [{"title": …, "language": …}, …].
+
             ChunkCommand(conn, tx, $"""
                 INSERT INTO {SearchTableName} (series_id, title)
                 SELECT s.id, json_extract(je.value, '$.title')
@@ -431,8 +407,7 @@ public class MangaBakaDumpService(
                 """),
         };
         if (withBrowseTable) commands.Add(ChunkCommand(conn, tx, CopyIntoBrowseTable(CreateBrowseTable(conn, tx), ranged: true)));
-        // A dump without the relation columns gets no table, and loads fall back to building the
-        // graph from series, which finds nothing either; that is the old behaviour.
+
         var franchise = withFranchiseTable && FranchiseGraph.HasEdgeColumns(SeriesColumns(conn, tx))
             ? new FranchiseGraph.Builder()
             : null;
@@ -442,7 +417,7 @@ public class MangaBakaDumpService(
             var span = (double)(last - first + 1);
             var chunks = 0;
             for (var start = first; start <= last; start += SearchChunkRows) {
-                var end = Math.Min(last, start + SearchChunkRows - 1);
+                var end = Min(last, start + SearchChunkRows - 1);
                 foreach (var cmd in commands) {
                     cmd.Parameters["$lo"].Value = start;
                     cmd.Parameters["$hi"].Value = end;
@@ -462,7 +437,7 @@ public class MangaBakaDumpService(
         progress?.Invoke(1);
     }
 
-    private static SqliteCommand ChunkCommand(SqliteConnection conn, SqliteTransaction tx, string sql) {
+    static SqliteCommand ChunkCommand(SqliteConnection conn, SqliteTransaction tx, string sql) {
         var cmd = conn.CreateCommand();
         cmd.CommandText = sql;
         cmd.Transaction = tx;
@@ -472,58 +447,55 @@ public class MangaBakaDumpService(
         return cmd;
     }
 
-    private const long SearchChunkRows = 10_000;
+    const long SearchChunkRows = 10_000;
     internal const int DropEveryChunks = 2;
-    private async Task SwapIntoPlaceAsync(string stagingPath, CancellationToken ct) {
-        // Readers use Pooling=False, but an in-flight query or an index build can hold the old
-        // file open for several seconds, so retry the move instead of failing the whole refresh.
+    async Task SwapIntoPlaceAsync(string stagingPath, CancellationToken ct) {
+
         SqliteConnection.ClearAllPools();
         for (var attempt = 1; ; attempt++)
             try {
-                // A journal or WAL left by an interrupted write belongs to the file being replaced;
-                // SQLite would replay it onto the new one on first open.
+
                 foreach (var suffix in new[] { "-journal", "-wal", "-shm" }) File.Delete(options.DatabasePath + suffix);
                 File.Move(stagingPath, options.DatabasePath, overwrite: true);
                 return;
-            } catch (IOException) when (attempt < 15) { await Task.Delay(TimeSpan.FromSeconds(2), ct); }
+            } catch (IOException) when (attempt < 15) { await Task.Delay(Secs(2), ct); }
     }
 
-    private static object? Scalar(SqliteConnection conn, string sql) {
+    static object? Scalar(SqliteConnection conn, string sql) {
         using var cmd = conn.CreateCommand();
         cmd.CommandText = sql;
         cmd.CommandTimeout = 600;
         return cmd.ExecuteScalar();
     }
 
-    private static void Execute(SqliteConnection conn, string sql, SqliteTransaction? tx = null) {
+    static void Execute(SqliteConnection conn, string sql, SqliteTransaction? tx = null) {
         using var cmd = conn.CreateCommand();
         cmd.CommandText = sql;
         cmd.Transaction = tx;
-        cmd.CommandTimeout = 600; // FTS population scans the full 3 GB table
+        cmd.CommandTimeout = 600;
         cmd.ExecuteNonQuery();
     }
 
-    private static void DeleteStaging(string stagingPath) {
+    static void DeleteStaging(string stagingPath) {
         foreach (var path in new[] { stagingPath, stagingPath + "-journal" })
             try { File.Delete(path); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 }
 
 internal sealed class StallTimeoutStream(Stream inner, TimeSpan? stall = null, TimeProvider? time = null) : Stream {
-    public static readonly TimeSpan DefaultStall = TimeSpan.FromSeconds(60);
-    private readonly TimeSpan _stall = stall ?? DefaultStall;
+    public static readonly TimeSpan DefaultStall = Secs(60);
+    readonly TimeSpan _stall = stall ?? DefaultStall;
     public override bool CanRead => true;
     public override bool CanSeek => false;
     public override bool CanWrite => false;
     public override long Length => throw new NotSupportedException();
     public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
     public override int Read(byte[] buffer, int offset, int count) => inner.Read(buffer, offset, count);
-    private CancellationTokenSource? _timer;
-    private CancellationTokenSource? _quiet;
-    private CancellationToken _linkedTo;
+    CancellationTokenSource? _timer;
+    CancellationTokenSource? _quiet;
+    CancellationToken _linkedTo;
     public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default) {
-        // One timer per stream, armed for each read and disarmed after, rather than a new one per
-        // read. Rebuilt only for a different token, or once it has fired.
+
         if (_timer is null || _quiet is null || ct != _linkedTo || _quiet.IsCancellationRequested) {
             _quiet?.Dispose();
             _timer?.Dispose();
@@ -558,7 +530,7 @@ internal sealed class StallTimeoutStream(Stream inner, TimeSpan? stall = null, T
 }
 
 internal sealed class HashingReadStream(Stream inner, IncrementalHash hash, Action<long>? onProgress = null) : Stream {
-    private long _read;
+    long _read;
     public override bool CanRead => true;
     public override bool CanSeek => false;
     public override bool CanWrite => false;
@@ -584,8 +556,6 @@ internal sealed class HashingReadStream(Stream inner, IncrementalHash hash, Acti
         return read;
     }
 
-    // ZstdSharp's DecompressionStream reads through this overload. Stream's default runs the
-    // synchronous Read on the pool, which drops the token and skips StallTimeoutStream's timer.
     public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken ct) =>
         ReadAsync(buffer.AsMemory(offset, count), ct).AsTask();
     public override void Flush() { }

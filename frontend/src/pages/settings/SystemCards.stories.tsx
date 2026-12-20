@@ -1,14 +1,9 @@
 import type { ComponentType } from 'react'
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor, within } from 'storybook/test'
 import type { HttpHandler } from 'msw'
-import { settingsMsw } from '../../../.storybook/mocks/settings'
-import { failApi, getFail, getHang, getJson, hoursAgo, postJson } from '../../../.storybook/mocks/api'
-import * as d from '../../../.storybook/mocks/settings/data'
-import {
-  bodyOf, clickBtn, dialogOf, isChecked, isDisabled, isEnabled, noRole, noText, openDialog, seeRole, seeText, textPlay,
-  withAfterSignIn, withMaxWidth, type ClickUser, type Scope,
-} from '../../../.storybook/storyHelpers'
+import { settingsMsw } from '@sb/mocks/settings'
+import { failApi, getFail, getHang, getJson, hoursAgo, postJson } from '@sb/mocks/api'
+import * as d from '@sb/mocks/settings/data'
+import { bodyOf, clickBtn, dialogOf, expect, goneRole, isChecked, isDisabled, isEnabled, noRole, noText, openDialog, qHas, roleCount, roleVal, seeRole, seeText, textCount, textPlay, wf, withAfterSignIn, withMaxWidth, within, type ClickUser, type Meta, type Scope, type StoryObj } from '@sb/storyHelpers'
 import { BackupSection, HealthSettingsSection, ImageCacheSection, UpdatesSection } from './SystemCards'
 
 const meta = { component: BackupSection, tags: ['ai-generated'], parameters: { layout: 'padded', msw: settingsMsw() }, decorators: [withMaxWidth(860)] } satisfies Meta<typeof BackupSection>
@@ -21,7 +16,7 @@ const make = (Comp?: ComponentType) => (fn: (ctx: PlayCtx) => Promise<unknown>, 
 })
 async function visibleDialog(el?: HTMLElement, name?: string | RegExp) {
   const dlg = await bodyOf(el).findByRole('dialog', name !== undefined ? { name } : undefined)
-  await waitFor(() => expect(dlg).toBeVisible())
+  await wf(() => expect(dlg).toBeVisible())
   return within(dlg)
 }
 async function openDeleteConfirm(c: Scope, u: ClickUser) {
@@ -32,16 +27,16 @@ async function openDeleteConfirm(c: Scope, u: ClickUser) {
 async function openRestoreFirst(c: Scope, el: HTMLElement, u: ClickUser) { await u.click((await c.findAllByRole('button', { name: 'Restore' }))[0]); return visibleDialog(el) }
 const backups = make()
 export const Backups = backups(async ({ canvas, userEvent }) => {
-  await waitFor(() => expect(canvas.getAllByRole('button', { name: 'Restore' })).toHaveLength(1))
+  await roleCount(canvas, 'button', 'Restore', 1)
   await isChecked(canvas, 'switch', /^Back up on a schedule/)
   const list = await openDialog(canvas, userEvent, 'All backups (3)', 'Backups')
-  await waitFor(() => expect(list.getAllByRole('button', { name: 'Restore' })).toHaveLength(3))
-  await waitFor(() => expect(list.getAllByText('Scheduled')).toHaveLength(2))
+  await roleCount(list, 'button', 'Restore', 3)
+  await textCount(list, 'Scheduled', 2)
   await seeText(list, 'Manual')
 })
 export const NoBackupsYet = backups(async ({ canvas }) => { await seeRole(canvas, 'button', 'Back up now'); await noRole(canvas, 'table'); await seeText(canvas, 'No backups yet') }, getJson('/system/backups', []))
 export const BackupsLoading = backups(async ({ canvasElement, canvas }) => {
-  await waitFor(() => expect(canvasElement.querySelector('[aria-busy] .mantine-Skeleton-root')).not.toBeNull())
+  await qHas(canvasElement, '[aria-busy] .mantine-Skeleton-root')
   await noText(canvas, 'No backups yet')
   await seeRole(canvas, 'button', 'Back up now')
 }, getHang('/system/backups'))
@@ -65,14 +60,14 @@ export const RestoreRefused = backups(async ({ canvas, canvasElement, userEvent 
 export const EscapeClosesOnlyTheConfirm = backups(async ({ canvas, userEvent }) => {
   await openDeleteConfirm(canvas, userEvent)
   await userEvent.keyboard('{Escape}')
-  await waitFor(() => expect(bodyOf().queryByRole('dialog', { name: /^Delete maki-.*\?$/ })).toBeNull())
+  await goneRole(bodyOf(), 'dialog', /^Delete maki-.*\?$/)
   await seeRole(bodyOf(), 'dialog', 'Backups')
 })
 export const DeleteBackupConfirm = backups(async ({ canvas, userEvent }) => seeRole(await openDeleteConfirm(canvas, userEvent), 'button', 'Delete backup'))
 export const ScheduleOff = backups(async ({ canvas, userEvent }) => {
   const toggle = await canvas.findByRole('switch', { name: /^Back up on a schedule/ })
-  await waitFor(() => expect(canvas.getByRole('textbox', { name: 'Backups to keep' })).toHaveValue('7'))
-  await waitFor(() => expect(toggle).not.toBeChecked())
+  await roleVal(canvas, 'textbox', 'Backups to keep', '7')
+  await wf(() => expect(toggle).not.toBeChecked())
   await userEvent.click(toggle)
   await seeText(canvas, 'Unsaved')
 }, getJson('/settings/backup', { ...d.backupSettings, scheduled: false }))
@@ -137,5 +132,5 @@ export const LibraryHealthEditShowsSave = health(async ({ canvas, userEvent }) =
   await userEvent.tab()
   await clickBtn(canvas, userEvent, 'Save')
   await seeText(bodyOf(), 'Saved')
-  await waitFor(() => expect(canvas.queryByRole('button', { name: 'Save' })).toBeNull())
+  await goneRole(canvas, 'button', 'Save')
 })

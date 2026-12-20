@@ -1,10 +1,8 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor, within } from 'storybook/test'
 import { delay, http, HttpResponse } from 'msw'
-import { adminMe, api, getJson, signedInAs } from '../../.storybook/mocks/api'
-import { rootFolders } from '../../.storybook/mocks/operations/common'
-import { scanCandidates } from '../../.storybook/mocks/operations/import'
-import { bodyOf, clickBtn, clickRole, isChecked, isDisabled, isEnabled, noText, openDialog, route, seeRole, seeText, textPlay, type ClickUser, type Scope } from '../../.storybook/storyHelpers'
+import { adminMe, api, getJson, signedInAs } from '@sb/mocks/api'
+import { rootFolders } from '@sb/mocks/operations/common'
+import { scanCandidates } from '@sb/mocks/operations/import'
+import { mswStory, bodyOf, clickBtn, clickRole, expect, goneText, isChecked, isDisabled, isEnabled, noText, openDialog, qHas, roleAttr, route, seeRole, seeText, textPlay, wf, within, type ClickUser, type Meta, type Scope, type StoryObj } from '@sb/storyHelpers'
 import ImportPage from './ImportPage'
 
 const meta = { component: ImportPage, tags: ['ai-generated'], parameters: { layout: 'fullscreen', ...route('/import', ['/import']) } } satisfies Meta<typeof ImportPage>
@@ -30,20 +28,20 @@ const afterScan = (
 export const BeforeScanning: Story = {
   play: async ({ canvas }) => {
     await seeRole(canvas, 'button', /^Root folder/)
-    await waitFor(() => expect(canvas.getByRole('button', { name: 'Scan' })).toHaveAttribute('aria-disabled', 'true'))
+    await roleAttr(canvas, 'button', 'Scan', 'aria-disabled', 'true')
     await seeText(canvas, 'Choose a root folder')
   },
 }
 export const Scanning = afterScan(async (canvas, el) => {
-  await waitFor(() => expect(canvas.queryByText('Choose a root folder')).toBeNull())
-  await waitFor(() => expect(el.querySelector('[aria-busy] .table-panel')).not.toBeNull())
+  await goneText(canvas, 'Choose a root folder')
+  await qHas(el, '[aria-busy] .table-panel')
 }, [http.get(api('/libraryimport/scan'), async () => { await delay(60_000); return HttpResponse.json([]) })])
 export const ScanFailed = afterScan(async (canvas) => {
   const failed = (await canvas.findByText("Couldn't scan the folder")).closest('[role="alert"]') as HTMLElement
   await expect(within(failed).getByRole('button', { name: 'Retry' })).toBeVisible()
   await noText(canvas, 'Choose a root folder')
 }, [getJson('/libraryimport/scan', { error: 'The folder is not readable.' }, 500)])
-export const NoRootFolders: Story = { parameters: { msw: [getJson('/rootfolder', [])] }, play: textPlay('No root folders yet') }
+export const NoRootFolders = mswStory([getJson('/rootfolder', [])], textPlay('No root folders yet'))
 export const ScanResults = afterScan(async (canvas) => {
   await isEnabled(canvas, 'button', 'Import 3 selected')
   await seeText(canvas, 'searched as “Starlit Ferry”', '8 unrecognized', 'No metadata match found.')
@@ -84,16 +82,16 @@ export const ConfirmAndImport = afterScan(async (canvas, el, user) => {
 export const FindAMatchByHand = afterScan(async (canvas, el, user) => {
   const dialog = await openDialog(canvas, user, 'Find match', /Find a match for zz_unsorted_scans_2019/, el)
   await user.click(await dialog.findByRole('button', { name: /^Paper Crane Cartel\s?\d{4}$/ }, { timeout: 4000 }))
-  await waitFor(() => expect(bodyOf(el).queryByRole('dialog')).not.toBeInTheDocument())
+  await wf(() => expect(bodyOf(el).queryByRole('dialog')).not.toBeInTheDocument())
   await seeRole(canvas, 'button', 'Import 4 selected')
 })
 export const IgnoreAFolder = afterScan(async (canvas, _, user) => {
   await clickBtn(canvas, user, 'Ignore Moth Orchard')
-  await waitFor(() => expect(canvas.queryByText('Moth Orchard')).not.toBeInTheDocument())
+  await wf(() => expect(canvas.queryByText('Moth Orchard')).not.toBeInTheDocument())
 })
 export const IgnoredFolders = afterScan(async (canvas, el, user) => {
   const dialog = await openDialog(canvas, user, '3 ignored folders', 'Ignored folders', el)
-  await waitFor(async () => expect(await dialog.findByText('_unsorted')).toBeVisible())
+  await wf(async () => seeText(dialog, '_unsorted'))
 })
 export const RecentImportsListed: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {

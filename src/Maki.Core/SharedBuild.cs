@@ -1,7 +1,7 @@
 namespace Maki.Core;
 
 public sealed class SharedBuild<T> where T : class {
-    private Task<T?>? _running;
+    Task<T?>? _running;
     public bool IsRunning => Volatile.Read(ref _running) is not null;
     public Task<T?> Join(Func<T?> build) => Join(build, out _);
     public Task<T?> Join(Func<T?> build, out bool started) {
@@ -28,7 +28,7 @@ public sealed class SharedBuild<T> where T : class {
     public async Task DrainAsync() {
         if (Volatile.Read(ref _running) is not { } running) return;
         try { await running.ConfigureAwait(false); } catch (Exception) {
-            // The build's own callers see its failure; a swap only needs it to have stopped reading.
+
         }
     }
 }

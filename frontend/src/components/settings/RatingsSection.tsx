@@ -1,15 +1,16 @@
+import { Muted, Hint } from '@/components/ui/Text'
 import { useState } from 'react'
 import { SegmentedControl, Stack, Text } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { t as now } from '@lingui/core/macro'
-import { useCategoryLabel, useRatingSettings, useSaveRatingSettings } from '../../api/ratings'
-import type { RatingPrecision } from '../../lib/rating'
-import { okToast } from '../../lib/toast'
-import { SettingsSection } from '../../pages/settings/SettingsSection'
+import { useCategoryLabel, useRatingSettings, useSaveRatingSettings } from '@/api/ratings'
+import type { RatingPrecision } from '@/lib/rating'
+import { okToast } from '@/lib/toast'
+import { SettingsSection } from '@/pages/settings/SettingsSection'
 import { RatingCategoriesModal } from './RatingCategoriesModal'
 import { SettingsSummaryRow } from './SettingsSummaryRow'
-import { IconListCheck } from '../../lib/icons'
-import { formatList } from '../../format'
+import { IconListCheck } from '@/lib/icons'
+import { formatList } from '@/format'
 
 export function RatingsSection() {
   const { t } = useLingui()
@@ -27,10 +28,10 @@ export function RatingsSection() {
             disabled={!data} aria-label={t`Rating precision`} data={[{ value: 'whole', label: t`Whole numbers` }, { value: 'decimal', label: t`One decimal` },]}
             value={settings.precision} onChange={(v) => save.mutate({ ...settings, precision: v as RatingPrecision }, { onSuccess: () => okToast(now`Saved`) },) }
           />
-          <Text size="xs" c="var(--ink-3)" mt={6}><Trans>Trackers that only take whole numbers get the rounded score.</Trans></Text>
+          <Hint mt={6}><Trans>Trackers that only take whole numbers get the rounded score.</Trans></Hint>
         </div>
         <SettingsSummaryRow
-          label={<Trans>Breakdown categories</Trans>} summary={ <Text size="sm" c="var(--ink-3)" truncate>{enabled.length > 0 ? formatList(enabled) : t`None selected`}</Text>}
+          label={<Trans>Breakdown categories</Trans>} summary={ <Muted truncate>{enabled.length > 0 ? formatList(enabled) : t`None selected`}</Muted>}
           icon={IconListCheck} action={<Trans>Choose categories</Trans>} disabled={!data} onClick={() => setEditing(true)}
         />
       </Stack>

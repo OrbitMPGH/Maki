@@ -1,7 +1,8 @@
+import { DefBtn } from '@/components/ui/Text'
 import { useState } from 'react'
 import { Button, Radio } from '@mantine/core'
 import { Plural, Trans } from '@lingui/react/macro'
-import { useArchivePreview } from '../../api/hooks'
+import { useArchivePreview } from '@/api/hooks'
 import { ModalNote } from '../ui/ModalShell'
 import { FormModal } from '../FormModal'
 
@@ -18,7 +19,7 @@ export function RestoreSeriesDialog({ opened, onClose, seriesId = null, removedC
   const [choice, setChoice] = useState<Choice>('download')
   const download = offerDownload && choice === 'download'
   return (
-    <FormModal opened={opened} onClose={onClose} title={<Trans context="series">Restore to the library?</Trans>} gap="md" status={ offerDownload && count ? <Plural value={count} one="# chapter wanted" other="# chapters wanted" /> : null } actions={<><Button variant="default" onClick={onClose} disabled={loading}><Trans>Cancel</Trans></Button>
+    <FormModal opened={opened} onClose={onClose} title={<Trans context="series">Restore to the library?</Trans>} gap="md" status={ offerDownload && count ? <Plural value={count} one="# chapter wanted" other="# chapters wanted" /> : null } actions={<><DefBtn onClick={onClose} disabled={loading}><Trans>Cancel</Trans></DefBtn>
         <Button loading={loading} onClick={() => onRestore(download)}>
           {download ? (<Trans context="series">Restore and download</Trans>) : nothingWanted ? (<Trans context="series">Restore</Trans>) : (<Trans context="series">Restore only</Trans>)}
         </Button></>}>

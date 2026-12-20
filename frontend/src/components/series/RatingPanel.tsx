@@ -1,10 +1,12 @@
+import { onVal } from '@/lib/events'
+import { Muted, Hint } from '@/components/ui/Text'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ActionIcon, Button, Divider, Group, Text, TextInput, UnstyledButton } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { ENDING_KEY, useCategoryLabel, useRatingFormat, useRatingSettings, useRatingText, useSetRatingBreakdown } from '../../api/ratings'
-import { breakdownScore, parseRating, roundRating, RATING_STEP } from '../../lib/rating'
-import { RATING_WORDS, ratingWordFor } from '../../lib/ratingWords'
-import { IconCheck, IconChevronDown, IconListDetails, IconMinus, IconPencil, IconPlus, IconX } from '../../lib/icons'
+import { ENDING_KEY, useCategoryLabel, useRatingFormat, useRatingSettings, useRatingText, useSetRatingBreakdown } from '@/api/ratings'
+import { breakdownScore, parseRating, roundRating, RATING_STEP } from '@/lib/rating'
+import { RATING_WORDS, ratingWordFor } from '@/lib/ratingWords'
+import { IconCheck, IconChevronDown, IconListDetails, IconMinus, IconPencil, IconPlus, IconX } from '@/lib/icons'
 import { DrillBack, DrillRow, useDrillPages } from '../ui/DrillPanel'
 import { DrillPanes } from '../ui/DrillPanes'
 import { RatingCategoriesEditor } from '../settings/RatingCategoriesModal'
@@ -124,20 +126,20 @@ export function RatingPanel({ seriesId, value, soFar = false, finished, breakdow
       <RatingWordGrid label={t`Your rating`} value={shown} onPick={(score) => { if (shown == null || ratingWordFor(shown) !== ratingWordFor(score)) pick(score) }} />
       {shown != null && (
         <Group justify="space-between" wrap="nowrap" gap="sm" mt="sm" px={4}>
-          <Text size="xs" fw={600} c="var(--ink-3)"><Trans>Fine-tune</Trans></Text>
+          <Hint fw={600}><Trans>Fine-tune</Trans></Hint>
           <Group gap={6} wrap="nowrap">
-            <ActionIcon variant="default" aria-label={decimal ? t`Lower by 0.1` : t`Lower by 1`} onClick={() => nudge(-1)} disabled={shown <= 1}><IconMinus size={16} /></ActionIcon>
+            <ActionIcon variant="default" aria-label={decimal ? t`Lower by 0.1` : t`Lower by 1`} onClick={() => nudge(-1)} disabled={shown <= 1}><IconMinus /></ActionIcon>
             {typing != null ? (
               <TextInput
                 className="rating-panel-input" size="xs" value={typing} autoFocus inputMode="decimal" aria-label={t`Your rating`}
-                onChange={(e) => setTyping(e.currentTarget.value)} onBlur={finishTyping}
+                onChange={onVal(setTyping)} onBlur={finishTyping}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') finishTyping()
                   if (e.key === 'Escape') setTyping(null)
                 }}
               />
             ) : (<UnstyledButton className="rating-panel-value tnum" aria-label={t`Type a rating`} onClick={() => setTyping(format(shown))}>{format(shown)}</UnstyledButton>)}
-            <ActionIcon variant="default" aria-label={decimal ? t`Raise by 0.1` : t`Raise by 1`} onClick={() => nudge(1)} disabled={shown >= 10}><IconPlus size={16} /></ActionIcon>
+            <ActionIcon variant="default" aria-label={decimal ? t`Raise by 0.1` : t`Raise by 1`} onClick={() => nudge(1)} disabled={shown >= 10}><IconPlus /></ActionIcon>
           </Group>
         </Group>
       )}
@@ -177,7 +179,7 @@ export function RatingPanel({ seriesId, value, soFar = false, finished, breakdow
                   !isOpen &&
                   (score != null ? (<><MiniScale value={score} /><span className="rating-cat-word">{wordOf(score)}</span></>) : (<span className="rating-cat-word" data-none><Trans>Not scored</Trans></span>))
                 )}
-                {!isLocked && <IconChevronDown size={16} className="rating-cat-chevron" aria-hidden />}
+                {!isLocked && <IconChevronDown className="rating-cat-chevron" aria-hidden />}
               </UnstyledButton>
               {isOpen && (
                 <div className="rating-cat-body">
@@ -199,14 +201,14 @@ export function RatingPanel({ seriesId, value, soFar = false, finished, breakdow
       <Divider my="xs" />
       <Group justify="space-between" wrap="nowrap" gap="sm" mih={30} px={4}>
         {suggestion == null ? (<Text size="sm" c="var(--ink-4)">{scoredCount === 0 ? <Trans>Score two to get a suggestion</Trans> : <Trans>One more to get a suggestion</Trans>}</Text>) : (
-          <Text size="sm" c="var(--ink-3)">
+          <Muted>
             <Trans>
               Suggests <span className="rating-panel-sum tnum">{suggested}</span>
             </Trans>
-          </Text>
+          </Muted>
         )}
         {offered != null &&
-          (matches ? (<Group gap={6} wrap="nowrap" c="var(--ink-3)"><IconCheck size={16} aria-hidden /><Text size="sm"><Trans>Matches your rating</Trans></Text></Group>) : (
+          (matches ? (<Group gap={6} wrap="nowrap" c="var(--ink-3)"><IconCheck aria-hidden /><Text size="sm"><Trans>Matches your rating</Trans></Text></Group>) : (
             <Button
               size="compact-sm"
               onClick={async () => {

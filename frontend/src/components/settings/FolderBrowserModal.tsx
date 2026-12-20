@@ -1,11 +1,13 @@
-import '../../styles/folder-browser.css'
+import { onVal } from '@/lib/events'
+import { DefBtn, XsBtn } from '@/components/ui/Text'
+import '@/styles/folder-browser.css'
 import { useEffect, useState } from 'react'
 import { ActionIcon, Button, Group, ScrollArea, Skeleton, Stack, Text, TextInput, UnstyledButton } from '@mantine/core'
-import { IconArrowUp, IconChevronRight, IconFolder, IconServer } from '../../lib/icons'
+import { IconArrowUp, IconChevronRight, IconFolder, IconServer } from '@/lib/icons'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { useBrowseFolders } from '../../api/hooks'
-import { isOfflineUnavailable } from '../../api/client'
-import { errorText } from '../../api/errorText'
+import { useBrowseFolders } from '@/api/hooks'
+import { isOfflineUnavailable } from '@/api/client'
+import { errorText } from '@/api/errorText'
 import { Callout } from '../ui/Callout'
 import { EmptyState } from '../ui/EmptyState'
 import { listState } from '../ui/ListState'
@@ -41,10 +43,10 @@ export function FolderBrowserModal({ opened, onClose, onSelect, initialPath }:  
     <FormModal opened={opened} onClose={onClose} size={MODAL_SIZE.default} title={t`Choose a folder`}>
       <Group gap="xs" wrap="nowrap">
           <ActionIcon variant="default" size="lg" onClick={() => listing?.parent != null && go(listing.parent)} disabled={listing?.parent == null} aria-label={t`Up one folder`}>
-            <IconArrowUp size={16} />
+            <IconArrowUp />
           </ActionIcon>
           <TextInput
-            aria-label={t`Folder path`} value={typed} onChange={(e) => setTyped(e.currentTarget.value)}
+            aria-label={t`Folder path`} value={typed} onChange={onVal(setTyped)}
             onKeyDown={(e) => {
               if (e.key === 'Enter') { e.preventDefault(); go(typed.trim()) }
             }}
@@ -62,7 +64,7 @@ export function FolderBrowserModal({ opened, onClose, onSelect, initialPath }:  
             <Stack p="md">
               <Callout
                 tone="danger" role="alert" title={t`Couldn't open this folder`}
-                actions={ <Button size="xs" variant="default" onClick={() => go(previous)}><Trans>Go back</Trans></Button>}
+                actions={ <XsBtn onClick={() => go(previous)}><Trans>Go back</Trans></XsBtn>}
               >
                 {errorText(error)}
               </Callout>
@@ -70,15 +72,15 @@ export function FolderBrowserModal({ opened, onClose, onSelect, initialPath }:  
           ) : phase === 'empty' ? (<div className="folder-browser-empty"><EmptyState compact mood="asleep" title={t`No folders in here.`} /></div>) : (
             listing?.folders.map((f) => (
               <UnstyledButton key={f.path} className="folder-browser-row" onClick={() => go(f.path)} disabled={isPlaceholderData}>
-                {atDriveList ? <IconServer size={16} /> : <IconFolder size={16} />}
+                {atDriveList ? <IconServer /> : <IconFolder />}
                 <Text span size="sm" className="folder-browser-name">{f.name}</Text>
-                <IconChevronRight size={16} className="folder-browser-chevron" aria-hidden />
+                <IconChevronRight className="folder-browser-chevron" aria-hidden />
               </UnstyledButton>
             ))
           )}
         </ScrollArea>
         <ModalFooter>
-          <Button variant="default" onClick={onClose}><Trans>Cancel</Trans></Button>
+          <DefBtn onClick={onClose}><Trans>Cancel</Trans></DefBtn>
           <Button onClick={() => { onSelect(current); onClose() }} disabled={!current}>
             <Trans>Use this folder</Trans>
           </Button>

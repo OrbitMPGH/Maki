@@ -1,24 +1,25 @@
-import '../../styles/notes.css'
+import { DefBtn } from '@/components/ui/Text'
+import '@/styles/notes.css'
 import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { Button, Popover } from '@mantine/core'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
-import { errorText } from '../../api/errorText'
-import { notePage, type NoteDto } from '../../api/notes'
-import NoteBody from '../../components/notes/NoteBody'
-import NoteComposer, { type ComposerValues } from '../../components/notes/NoteComposer'
-import { retryableLazy } from '../../lib/retryableLazy'
-import { notesEscapeCloses } from '../../components/notes/notesEscape'
-import NoteThread from '../../components/notes/NoteThread'
-import { useAuthorLabel } from '../../components/notes/useAuthorLabel'
-import { NoteDialogLayerContext } from '../../components/notes/noteDialogLayer'
-import { useNotesWorkspace, type NotesWorkspace } from '../../components/notes/useNotesWorkspace'
-import { IconChevronRight, IconLock, IconMessages, IconPlus, IconUsers } from '../../lib/icons'
+import { errorText } from '@/api/errorText'
+import { notePage, type NoteDto } from '@/api/notes'
+import NoteBody from '@/components/notes/NoteBody'
+import NoteComposer, { type ComposerValues } from '@/components/notes/NoteComposer'
+import { retryableLazy } from '@/lib/retryableLazy'
+import { notesEscapeCloses } from '@/components/notes/notesEscape'
+import NoteThread from '@/components/notes/NoteThread'
+import { useAuthorLabel } from '@/components/notes/useAuthorLabel'
+import { NoteDialogLayerContext } from '@/components/notes/noteDialogLayer'
+import { useNotesWorkspace, type NotesWorkspace } from '@/components/notes/useNotesWorkspace'
+import { IconChevronRight, IconLock, IconMessages, IconPlus, IconUsers } from '@/lib/icons'
 import { OVERLAY_Z } from './overlayZ'
-import { Note } from '../../components/ui/Note'
-import { useShownInline } from '../../lib/inlineErrors'
+import { Note } from '@/components/ui/Note'
+import { useShownInline } from '@/lib/inlineErrors'
 
-const LazyNotesPanelBody = retryableLazy(() => import('../../components/notes/NotesPanel').then((m) => ({ default: m.NotesPanelBody })))
+const LazyNotesPanelBody = retryableLazy(() => import('@/components/notes/NotesPanel').then((m) => ({ default: m.NotesPanelBody })))
 const READER_NOTE_LAYER = { zIndex: OVERLAY_Z + 1 }
 const GAP = 24
 const MAX_WIDTH = 360
@@ -146,7 +147,7 @@ function PageNotes({ page, notes, workspace, fold, pageCount, onGoToPage, addabl
       <div className="notes-margin-head">
         <span><Trans>Page {pageNumber}</Trans></span>
         {addable && !composing && !workspace.readOnly && (
-          <button type="button" className="notes-margin-add" onClick={() => setComposing(true)}><IconPlus size={16} aria-hidden /><Trans>Note</Trans></button>
+          <button type="button" className="notes-margin-add" onClick={() => setComposing(true)}><IconPlus aria-hidden /><Trans>Note</Trans></button>
         )}
       </div>
       {notes.map((note) => (<MarginNote key={note.id} note={note} workspace={workspace} folded={fold(note)} anchored pageCount={pageCount} onGoToPage={onGoToPage} />))}
@@ -170,7 +171,7 @@ function ChapterNotes({ notes, workspace, fold, pageCount, onGoToPage }:  { note
     <section className="notes-margin-group">
       <button type="button" className="notes-margin-section" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
         <span><Plural value={count} one="# note on the whole chapter" other="# notes on the whole chapter" /></span>
-        <IconChevronRight size={16} aria-hidden style={{ transform: open ? 'rotate(90deg)' : undefined }} />
+        <IconChevronRight aria-hidden style={{ transform: open ? 'rotate(90deg)' : undefined }} />
       </button>
       {open && notes.map((note) => (<MarginNote key={note.id} note={note} workspace={workspace} folded={fold(note)} anchored={false} pageCount={pageCount} onGoToPage={onGoToPage} />))}
     </section>
@@ -195,7 +196,7 @@ function StripAdd({ page, workspace, style, lift }:  { page: number; workspace: 
   return (
     <div className="notes-strip-add notes-surface" data-lift={lift} style={style} onClick={keepToNotes}>
       {pinned === null ? (
-        <button type="button" className="notes-margin-add" onClick={() => setPinned(page)}><IconPlus size={16} aria-hidden /><Trans>Note on page {pageNumber}</Trans></button>
+        <button type="button" className="notes-margin-add" onClick={() => setPinned(page)}><IconPlus aria-hidden /><Trans>Note on page {pageNumber}</Trans></button>
       ) : (
         <div className="notes-margin-compose">
           <NoteComposer
@@ -232,7 +233,7 @@ function PageTab({ page, count, chapterId, seriesId, pageCount, onGoToPage }:  {
     >
       <Popover.Target>
         <button type="button" className="notes-page-tab" aria-label={t`Notes on page ${pageNumber} (${count})`} aria-expanded={opened} onClick={() => setOpened((o) => !o)}>
-          <IconMessages size={16} aria-hidden />
+          <IconMessages aria-hidden />
           <span className="tnum">{count}</span>
         </button>
       </Popover.Target>
@@ -304,7 +305,7 @@ export default function NotesMargin({ surface, vertical, shownPages, page, chapt
         <div className="notes-load-failed">
           <Note
             tone="danger" role="alert"
-            action={ <Button size="compact-xs" variant="default" loading={workspace.notes.isFetching} onClick={() => void workspace.notes.refetch()}><Trans>Retry</Trans></Button>}
+            action={ <DefBtn size="compact-xs" loading={workspace.notes.isFetching} onClick={() => void workspace.notes.refetch()}><Trans>Retry</Trans></DefBtn>}
           >
             <Trans>Couldn't load the notes on this chapter.</Trans>
           </Note>

@@ -20,7 +20,7 @@ public record RelinkResult(int Moved, int Superseded, int Deleted, int Kept, int
 
 public class FileRelinkPlanner(MakiDbContext db, ReaderArchiveCache archives, KavitaScanService kavitaScans,
     ChapterFileDeletion deletion, ILogger<FileRelinkPlanner> logger) {
-    private sealed class Candidate {
+    class Candidate {
         public required string RelativePath { get; init; }
         public required string AbsolutePath { get; init; }
         public required long Size { get; init; }
@@ -34,7 +34,7 @@ public class FileRelinkPlanner(MakiDbContext db, ReaderArchiveCache archives, Ka
         public int Span => Parsed.IsVolume ? (Parsed.VolumeEnd ?? Parsed.Volume!.Value) - Parsed.Volume!.Value : 0;
     }
 
-    private sealed record Built(Series Series, List<Chapter> Chapters, List<ChapterFile> Records,
+    record Built(Series Series, List<Chapter> Chapters, List<ChapterFile> Records,
         List<Candidate> Candidates, Dictionary<int, Candidate?> Assignment,
         Dictionary<int, Candidate> CandidateByRecordId, HashSet<int> Pinned);
     public async Task<RelinkPlan> PlanAsync(Series series, RelinkOptions options, CancellationToken ct = default) {
@@ -48,21 +48,21 @@ public class FileRelinkPlanner(MakiDbContext db, ReaderArchiveCache archives, Ka
         var built = await BuildAsync(series, options, ct);
         var plan = ToPlan(built);
         var rootPath = series.RootFolder!.Path;
-        // Records first: a file adopted here needs an id before a chapter can point at it.
+
         foreach (var candidate in built.Candidates.Where(c => c.Record is null)) {
             if (!built.Assignment.Values.Any(a => ReferenceEquals(a, candidate))) continue;
             candidate.Record = new ChapterFile {
                 SeriesId = series.Id, RelativePath = candidate.RelativePath, Size = candidate.Size,
-                SourceName = ChapterFile.RelinkSourceName, DateAdded = DateTime.UtcNow};
+                SourceName = ChapterFile.RelinkSourceName, DateAdded = UtcNow};
             ChapterFileQualityService.StampTierOnly(candidate.Record, null, null);
             db.ChapterFiles.Add(candidate.Record);
         }
         await db.SaveChangesAsync(ct);
         var moved = 0;
-        var touched = new HashSet<int>();
+        HashSet<int> touched = [];
         foreach (var chapter in built.Chapters) {
             if (!built.Assignment.TryGetValue(chapter.Id, out var target) || target?.Record is null) {
-                // Its file is on disk but does not hold it (another language's file, say).
+
                 if (target is null && chapter.ChapterFileId is { } stale && built.CandidateByRecordId.ContainsKey(stale)) {
                     chapter.ChapterFileId = null;
                     touched.Add(stale);
@@ -77,16 +77,15 @@ public class FileRelinkPlanner(MakiDbContext db, ReaderArchiveCache archives, Ka
             if (target.Parsed.VolumeEnd is null && target.Parsed.Volume is { } volume) chapter.Volume ??= volume;
             moved++;
         }
-        // Links land before any file is deleted: a failure after this point leaves at worst an
-        // orphaned record for a file that backs nothing, never a chapter pointing at a deleted file.
+
         await db.SaveChangesAsync(ct);
         var deleted = 0;
         var kept = 0;
         var failed = 0;
         long freed = 0;
-        var confirmed = confirmedSuperseded.Select(LibraryPaths.ComparisonKey).ToHashSet(StringComparer.Ordinal);
+        var confirmed = confirmedSuperseded.Select(LibraryPaths.ComparisonKey).ToHashSet(Ord);
         var supersededPaths = plan.Files.Where(f => f.Superseded && confirmed.Contains(LibraryPaths.ComparisonKey(f.RelativePath)))
-            .Select(f => f.RelativePath).ToHashSet(StringComparer.Ordinal);
+            .Select(f => f.RelativePath).ToHashSet(Ord);
         var toDelete = new List<(string AbsolutePath, long Size, ChapterFile? Record, string RelativePath)>();
         if (deleteSuperseded) {
             var superseded = built.Candidates.Where(c => supersededPaths.Contains(c.RelativePath)).ToList();
@@ -111,9 +110,7 @@ public class FileRelinkPlanner(MakiDbContext db, ReaderArchiveCache archives, Ka
                 }
             }
         }
-        // To the recycle bin, like every other delete a user confirms: a superseded file can be the only
-        // copy of a chapter the volume was wrongly taken to hold. Entries are saved with the rows they
-        // replace, before any file moves; a file the bin cannot take stays where it is.
+
         var refusal = toDelete.Count > 0 ? deletion.Bin.Refusal(rootPath, toDelete.Select(d => d.AbsolutePath)) : null;
         if (refusal is not null) {
             logger.LogWarning("Kept {Count} superseded file(s) of '{Title}' on disk: the recycle bin cannot take them ({Reason})",
@@ -125,7 +122,7 @@ public class FileRelinkPlanner(MakiDbContext db, ReaderArchiveCache archives, Ka
             .Select(d => (d.Size, Entry: deletion.Bin.Record(series, rootPath, d.RelativePath, d.AbsolutePath, d.Record, [], RecycleReason.DeleteFile)))
             .ToList();
         await db.SaveChangesAsync(ct);
-        var stuck = new List<RecycleBinEntry>();
+        List<RecycleBinEntry> stuck = [];
         foreach (var (size, entry) in binned)
             if (await deletion.Bin.MoveInAsync(entry, CancellationToken.None)) {
                 freed += size;
@@ -145,23 +142,23 @@ public class FileRelinkPlanner(MakiDbContext db, ReaderArchiveCache archives, Ka
         return new RelinkResult(moved, plan.SupersededCount, deleted, kept, failed, freed);
     }
 
-    private async Task<Built> BuildAsync(Series series, RelinkOptions options, CancellationToken ct) {
-        var excluded = options.ExcludedPaths.Select(LibraryPaths.ComparisonKey).ToHashSet(StringComparer.OrdinalIgnoreCase);
+    async Task<Built> BuildAsync(Series series, RelinkOptions options, CancellationToken ct) {
+        var excluded = options.ExcludedPaths.Select(LibraryPaths.ComparisonKey).ToHashSet(OrdIgnoreCase);
         var pinned = options.PinnedChapterIds.ToHashSet();
         var rootFolder = series.RootFolder ?? throw new InvalidOperationException("Series has no root folder loaded");
         var chapters = await db.Chapters.Where(c => c.SeriesId == series.Id).ToListAsync(ct);
         var records = await db.ChapterFiles.Where(f => f.SeriesId == series.Id).ToListAsync(ct);
-        var recordByKey = new Dictionary<string, ChapterFile>(StringComparer.OrdinalIgnoreCase);
+        var recordByKey = new Dictionary<string, ChapterFile>(OrdIgnoreCase);
         foreach (var record in records) recordByKey.TryAdd(LibraryPaths.ComparisonKey(record.RelativePath), record);
-        var candidates = new List<Candidate>();
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        List<Candidate> candidates = [];
+        var seen = new HashSet<string>(OrdIgnoreCase);
         foreach (var folder in await SeriesFolders.ForAsync(db, series, ct)) {
             if (LibraryPaths.ResolveNoLinks(rootFolder.Path, folder) is not { } seriesDir) {
                 logger.LogWarning("Skipping series folder {Folder}: resolves outside the root or through a linked folder", folder);
                 continue;
             }
             if (!Directory.Exists(seriesDir)) continue;
-            foreach (var file in LibraryPaths.EnumerateFilesNoLinks(seriesDir).Where(ComicFile.IsComic).OrderBy(f => f, StringComparer.Ordinal)) {
+            foreach (var file in LibraryPaths.EnumerateFilesNoLinks(seriesDir).Where(ComicFile.IsComic).OrderBy(f => f, Ord)) {
                 var relativePath = Path.Combine(folder, Path.GetRelativePath(seriesDir, file));
                 var key = LibraryPaths.ComparisonKey(relativePath);
                 if (!seen.Add(key)) continue;
@@ -176,15 +173,13 @@ public class FileRelinkPlanner(MakiDbContext db, ReaderArchiveCache archives, Ka
         var seriesLanguages = ChapterFileLanguage.SeriesLanguages(chapters);
         foreach (var candidate in candidates) Cover(candidate, chapters, estimator, seriesLanguages);
         var candidateByRecordId = candidates.Where(c => c.Record is not null).ToDictionary(c => c.Record!.Id);
-        // What a file backs today is evidence too, on top of what its name and pages say, except on a
-        // volume whose markers list its contents and leave the chapter out: older builds linked a
-        // source's splits and specials there by range. A hand-made link still counts.
+
         foreach (var chapter in chapters)
             if (chapter.ChapterFileId is { } fileId && candidateByRecordId.TryGetValue(fileId, out var holder)
                 && ChapterFileLanguage.Allows(holder.Languages, chapter)
                 && (!holder.ListsContents || holder.Record is { SourceName: "Manual" }))
                 holder.Covers.TryAdd(chapter.Id, RelinkConfidence.Existing);
-        var assignment = new Dictionary<int, Candidate?>();
+        Dictionary<int, Candidate?> assignment = [];
         foreach (var chapter in chapters) {
             var current = chapter.ChapterFileId is { } id ? candidateByRecordId.GetValueOrDefault(id) : null;
             if (pinned.Contains(chapter.Id) || current is { Excluded: true }) {
@@ -196,45 +191,43 @@ public class FileRelinkPlanner(MakiDbContext db, ReaderArchiveCache archives, Ka
             }
             var best = candidates.Where(c => !c.Excluded && c.Covers.ContainsKey(chapter.Id))
                 .OrderBy(c => Rank(c, c.Covers[chapter.Id])).ThenBy(c => c.Span)
-                // A tie keeps the file the chapter is on, so applying a plan twice changes nothing.
-                .ThenBy(c => ReferenceEquals(c, current) ? 0 : 1).ThenBy(c => c.RelativePath, StringComparer.Ordinal)
+
+                .ThenBy(c => ReferenceEquals(c, current) ? 0 : 1).ThenBy(c => c.RelativePath, Ord)
                 .FirstOrDefault();
             if (best is not null) assignment[chapter.Id] = best;
         }
         return new Built(series, chapters, records, candidates, assignment, candidateByRecordId, pinned);
     }
 
-    private static int Rank(Candidate candidate, RelinkConfidence confidence) => confidence switch {
+    static int Rank(Candidate candidate, RelinkConfidence confidence) => confidence switch {
         RelinkConfidence.PageMarkers => 0,
         RelinkConfidence.VolumeRange when !candidate.HasMarkers => 1,
         RelinkConfidence.FileName => 2,
         RelinkConfidence.Existing when !candidate.Parsed.IsVolume => 2,
-        // Neither the volume's pages nor its range name the chapter, so the link is most likely an
-        // old proportional estimate: kept when nothing better exists, never proof.
+
         RelinkConfidence.Existing => 3,
-        // Page markers that leave a chapter out are evidence the volume lacks it, so the range
-        // then only claims a chapter no file names.
+
         RelinkConfidence.VolumeRange => 4,
         _ => 4,
     };
-    private const int WeakestEvidenceRank = 2;
-    private static bool IsEvidence(Candidate candidate, RelinkConfidence confidence) =>
+    const int WeakestEvidenceRank = 2;
+    static bool IsEvidence(Candidate candidate, RelinkConfidence confidence) =>
         Rank(candidate, confidence) <= WeakestEvidenceRank;
-    private static HashSet<string>? LanguagesOf(Candidate candidate, List<Chapter> chapters, IReadOnlySet<string> seriesLanguages) {
+    static HashSet<string>? LanguagesOf(Candidate candidate, List<Chapter> chapters, IReadOnlySet<string> seriesLanguages) {
         HashSet<string>? languages = null;
         if (candidate.Record is { SourceName: "Manual" } manual) {
             var linked = chapters.Where(c => c.ChapterFileId == manual.Id).Select(ChapterFileLanguage.Of)
-                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+                .ToHashSet(OrdIgnoreCase);
             if (linked.Count > 0) languages = linked;
         }
         languages ??= ChapterFileLanguage.FromName(candidate.RelativePath, seriesLanguages);
         if (languages is { Count: 0 } && candidate.Record is { } record)
             languages = chapters.Where(c => c.ChapterFileId == record.Id).Select(ChapterFileLanguage.Of)
-                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+                .ToHashSet(OrdIgnoreCase);
         return languages;
     }
 
-    private static void Cover(Candidate candidate, List<Chapter> chapters, Func<Chapter, int?>? estimator, IReadOnlySet<string> seriesLanguages) {
+    static void Cover(Candidate candidate, List<Chapter> chapters, Func<Chapter, int?>? estimator, IReadOnlySet<string> seriesLanguages) {
         var parsed = candidate.Parsed;
         var languages = LanguagesOf(candidate, chapters, seriesLanguages);
         if (parsed.IsChapter) {
@@ -249,7 +242,7 @@ public class FileRelinkPlanner(MakiDbContext db, ReaderArchiveCache archives, Ka
         var end = parsed.VolumeEnd ?? start;
         var markers = VolumeChapterScanner.ScanCbz(candidate.AbsolutePath).ToHashSet();
         candidate.HasMarkers = markers.Count > 0;
-        // An English volume does not cover the Spanish row of the same chapter.
+
         var allowed = chapters.Where(c => ChapterFileLanguage.Allows(languages, c)).ToList();
         candidate.ListsContents = VolumeChapterScanner.ListsContents(markers, allowed.Where(c => c.Volume >= start && c.Volume <= end).Select(c => c.Number));
         foreach (var chapter in allowed)
@@ -261,7 +254,7 @@ public class FileRelinkPlanner(MakiDbContext db, ReaderArchiveCache archives, Ka
                 candidate.Covers[chapter.Id] = RelinkConfidence.Estimated;
     }
 
-    private static Func<Chapter, int?>? CompletedSeriesEstimator(Series series, List<Candidate> candidates) {
+    static Func<Chapter, int?>? CompletedSeriesEstimator(Series series, List<Candidate> candidates) {
         if (series.Status is not (SeriesStatus.Completed or SeriesStatus.Cancelled) || series.TotalVolumes is not > 0 || series.TotalChapters is not > 0)
             return null;
         var covered = candidates.Where(c => c.Parsed.IsVolume)
@@ -271,13 +264,13 @@ public class FileRelinkPlanner(MakiDbContext db, ReaderArchiveCache archives, Ka
         if (Enumerable.Range(1, totalVolumes).Any(v => !covered.Contains(v))) return null;
         var chaptersPerVolume = (decimal)series.TotalChapters.Value / totalVolumes;
         return chapter => chapter.Number is > 0
-            ? Math.Clamp((int)Math.Ceiling(chapter.Number.Value / chaptersPerVolume), 1, totalVolumes)
+            ? Clamp((int)Ceiling(chapter.Number.Value / chaptersPerVolume), 1, totalVolumes)
             : null;
     }
 
-    private static RelinkPlan ToPlan(Built built) {
+    static RelinkPlan ToPlan(Built built) {
         var chapterById = built.Chapters.ToDictionary(c => c.Id);
-        var files = new List<RelinkPlanFile>();
+        List<RelinkPlanFile> files = [];
         var moved = 0;
         foreach (var candidate in built.Candidates) {
             var after = built.Assignment.Where(a => ReferenceEquals(a.Value, candidate)).Select(a => chapterById[a.Key]).ToList();
@@ -314,12 +307,12 @@ public class FileRelinkPlanner(MakiDbContext db, ReaderArchiveCache archives, Ka
         var supersededFiles = files.Where(f => f.Superseded).ToList();
         return new RelinkPlan(
         built.Series.Id,
-        files.OrderBy(f => f.Superseded ? 1 : 0).ThenBy(f => f.IsVolume ? 0 : 1).ThenBy(f => f.RelativePath, StringComparer.OrdinalIgnoreCase).ToList(),
+        files.OrderBy(f => f.Superseded ? 1 : 0).ThenBy(f => f.IsVolume ? 0 : 1).ThenBy(f => f.RelativePath, OrdIgnoreCase).ToList(),
         chapterStates, moved, supersededFiles.Count, supersededFiles.Sum(f => f.Size), files.Count(f => !f.Recognized));
     }
 
-    private static bool IsSuperseded(Candidate candidate, Dictionary<int, Candidate?> assignment) {
-        // Without page markers, a volume placed partly by a guess may hold chapters nobody knows about.
+    static bool IsSuperseded(Candidate candidate, Dictionary<int, Candidate?> assignment) {
+
         if (candidate.Parsed.IsVolume && !candidate.HasMarkers &&
             candidate.Covers.Values.Any(c => c is RelinkConfidence.Estimated or RelinkConfidence.Existing))
             return false;
@@ -327,10 +320,10 @@ public class FileRelinkPlanner(MakiDbContext db, ReaderArchiveCache archives, Ka
         return held.Count > 0 && held.All(id => assignment.GetValueOrDefault(id) is { } holder && IsEvidence(holder, holder.Covers[id]));
     }
 
-    private static List<string> Labels(IEnumerable<Chapter> chapters) => chapters.OrderBy(c => c.Number ?? decimal.MaxValue).Select(Label).ToList();
-    private static List<RelinkChapterRef> Refs(IEnumerable<Chapter> chapters) => chapters.OrderBy(c => c.Number ?? decimal.MaxValue).Select(c => new RelinkChapterRef(c.Id, Label(c))).ToList();
-    private static string Label(Chapter c) => c.Number?.ToString("0.###", CultureInfo.InvariantCulture) ?? c.Title ?? "?";
-    private static string? ParsedLabel(ParsedReleaseFile parsed) {
+    static List<string> Labels(IEnumerable<Chapter> chapters) => chapters.OrderBy(c => c.Number ?? decimal.MaxValue).Select(Label).ToList();
+    static List<RelinkChapterRef> Refs(IEnumerable<Chapter> chapters) => chapters.OrderBy(c => c.Number ?? decimal.MaxValue).Select(c => new RelinkChapterRef(c.Id, Label(c))).ToList();
+    static string Label(Chapter c) => c.Number?.ToString("0.###", Inv) ?? c.Title ?? "?";
+    static string? ParsedLabel(ParsedReleaseFile parsed) {
         if (parsed.IsChapter) return $"Ch.{parsed.Number!.Value.ToString("0.###", CultureInfo.InvariantCulture)}";
         if (!parsed.IsVolume) return null;
         return parsed.VolumeEnd is { } end && end != parsed.Volume ? $"Vol.{parsed.Volume}-{end}" : $"Vol.{parsed.Volume}";
@@ -339,9 +332,9 @@ public class FileRelinkPlanner(MakiDbContext db, ReaderArchiveCache archives, Ka
 
 public static partial class ChapterFileLanguage {
     public static string Of(Chapter chapter) =>
-        string.IsNullOrWhiteSpace(chapter.Language) ? FileNameBuilder.DefaultLanguage : chapter.Language;
+        Blank(chapter.Language) ? FileNameBuilder.DefaultLanguage : chapter.Language;
     public static HashSet<string> SeriesLanguages(IEnumerable<Chapter> chapters) =>
-        chapters.Select(Of).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        chapters.Select(Of).ToHashSet(OrdIgnoreCase);
     public static bool Allows(IReadOnlySet<string>? languages, Chapter chapter) =>
         languages is null || languages.Any(language => SourceLanguages.Same(language, Of(chapter)));
     public static HashSet<string>? ForVolume(HashSet<string>? languages) => languages is { Count: 0 } ? null : languages;
@@ -350,22 +343,21 @@ public static partial class ChapterFileLanguage {
         var name = Path.GetFileNameWithoutExtension(path);
         var tagged = BracketTag().Matches(name).Select(m => m.Groups[1].Value.Trim())
             .Where(tag => HasLanguage(seriesLanguages, tag) || LanguageCode().IsMatch(tag))
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            .ToHashSet(OrdIgnoreCase);
         if (tagged.Count > 0) return tagged;
-        var last = name.Split(' ', StringSplitOptions.RemoveEmptyEntries).LastOrDefault();
+        var last = name.Split(' ', RemoveEmptyEntries).LastOrDefault();
         if (last is not null && HasLanguage(seriesLanguages, last))
-            return new HashSet<string>([last], StringComparer.OrdinalIgnoreCase);
+            return new HashSet<string>([last], OrdIgnoreCase);
         return HasLanguage(seriesLanguages, FileNameBuilder.DefaultLanguage)
-            ? new HashSet<string>([FileNameBuilder.DefaultLanguage], StringComparer.OrdinalIgnoreCase)
-            : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            ? new HashSet<string>([FileNameBuilder.DefaultLanguage], OrdIgnoreCase)
+            : new HashSet<string>(OrdIgnoreCase);
     }
 
-    // "zh" on an old row and "zh-Hans" in a file name are one language.
-    private static bool HasLanguage(IReadOnlySet<string> seriesLanguages, string code) =>
+    static bool HasLanguage(IReadOnlySet<string> seriesLanguages, string code) =>
         seriesLanguages.Contains(code) || seriesLanguages.Any(l => SourceLanguages.Same(l, code));
     [GeneratedRegex(@"\[([^\[\]]+)\]")]
     private static partial Regex BracketTag();
-    // Lowercase like every code Maki writes, so a scene group tag such as [Oak] is not read as one.
+
     [GeneratedRegex(@"^[a-z]{2}(?:-[a-z0-9]{2,8})?$")]
     private static partial Regex LanguageCode();
 }

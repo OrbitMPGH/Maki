@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import type { PageSection } from '../../api/hooks'
+import type { PageSection } from '@/api/hooks'
 import { countChanges, moveSection, reconcileLayout, type LayoutConfig } from './pageLayout'
 
 export interface LayoutDraft {

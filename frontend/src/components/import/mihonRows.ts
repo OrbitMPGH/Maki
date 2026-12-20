@@ -1,7 +1,7 @@
 import { msg } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
-import type { MihonImportItem, MihonMatchedBy, MihonParsedManga, MihonResolveResult } from '../../api/mihonImport'
-import type { MetadataSearchResult } from '../../api/types'
+import type { MihonImportItem, MihonMatchedBy, MihonParsedManga, MihonResolveResult } from '@/api/mihonImport'
+import type { MetadataSearchResult } from '@/api/types'
 
 export const MATCHED_BY_LABELS: Record<MihonMatchedBy, MessageDescriptor> = {
   mangabaka: msg`MangaBaka id`, anilist: msg`AniList`, mal: msg`MyAnimeList`, kitsu: msg`Kitsu`, title: msg`Title`,

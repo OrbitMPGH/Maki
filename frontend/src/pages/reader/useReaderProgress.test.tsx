@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../../api/reader', () => ({ saveProgress: vi.fn(), flushProgress: vi.fn() }))
-import { flushProgress, saveProgress } from '../../api/reader'
+import { flushProgress, saveProgress } from '@/api/reader'
 import { setProgressDebounceForTest, useReaderProgress } from './useReaderProgress'
 
 const clock = { take: () => 0, pending: () => 0 }

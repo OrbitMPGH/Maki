@@ -1,4 +1,5 @@
-using System.Diagnostics; using System.Globalization; using System.Text; using Microsoft.Data.Sqlite;
+using System.Diagnostics;
+using System.Globalization;
 namespace Maki.Api.Startup.Tests;
 public sealed class ProfileProbeFactAttribute : FactAttribute {
     public ProfileProbeFactAttribute() {
@@ -27,23 +28,26 @@ public sealed class RecommendationServiceProfileProbe {
     public async Task Pages() {
         var root = Environment.GetEnvironmentVariable("PROFILE_PROBE_DIR")!;
         var dumpDir = Environment.GetEnvironmentVariable("PROFILE_PROBE_DUMP_DIR") ?? throw new InvalidOperationException("Set PROFILE_PROBE_DUMP_DIR to the folder holding mangabaka.db.");
-        using var selection = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(root, "selection.json")));
-        var fold = selection.RootElement.GetProperty("fold").GetString()!; var parts = fold.Split('/'); var (foldIndex, foldCount) = (int.Parse(parts[0], CultureInfo.InvariantCulture), int.Parse(parts[1], CultureInfo.InvariantCulture));
-        var run = Path.Combine(root, "run"); Directory.CreateDirectory(run);
-        foreach (var file in Directory.GetFiles(Path.Combine(root, "cfg"))) {
-            var target = Path.Combine(run, Path.GetFileName(file));
+        using var selection = JsonDocument.Parse(await File.ReadAllTextAsync(Combine(root, "selection.json")));
+        var fold = selection.RootElement.GetProperty("fold").GetString()!;
+        var parts = fold.Split('/');
+        var (foldIndex, foldCount) = (int.Parse(parts[0], CultureInfo.InvariantCulture), int.Parse(parts[1], CultureInfo.InvariantCulture));
+        var run = Combine(root, "run");
+        Directory.CreateDirectory(run);
+        foreach (var file in Directory.GetFiles(Combine(root, "cfg"))) {
+            var target = Combine(run, GetFileName(file));
             if (!File.Exists(target) || new FileInfo(target).Length != new FileInfo(file).Length) { File.Copy(file, target, overwrite: true); }
         }
         GuardArtifacts(run, fold, foldIndex, foldCount);
-        var profiles = File.ReadAllLines(Path.Combine(root, "users.tsv")).Skip(1).Select(line => line.Split('\t')).Select(c => new Profile(c[0], long.Parse(c[1], CultureInfo.InvariantCulture), c[2])).ToList();
-        var builders = File.ReadAllLines(Path.Combine(root, "page-table-readers.txt")).Where(l => l.Length > 0).Select(l => long.Parse(l, CultureInfo.InvariantCulture)).ToHashSet();
+        var profiles = File.ReadAllLines(Combine(root, "users.tsv")).Skip(1).Select(line => line.Split('\t')).Select(c => new Profile(c[0], long.Parse(c[1], CultureInfo.InvariantCulture), c[2])).ToList();
+        var builders = File.ReadAllLines(Combine(root, "page-table-readers.txt")).Where(l => l.Length > 0).Select(l => long.Parse(l, CultureInfo.InvariantCulture)).ToHashSet();
         foreach (var p in profiles) {
             if (FoldOf(p.UserId, foldCount) != foldIndex || builders.Contains(p.UserId)) {
                 throw new InvalidOperationException($"{p.Key} is not a held-out reader the artifacts never saw.");
             }
         }
         if (Environment.GetEnvironmentVariable("PROFILE_PROBE_ONLY") is { Length: > 0 } only) { var keep = only.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToHashSet(); profiles = profiles.Where(p => keep.Contains(p.Key) || keep.Contains(p.Group)).ToList(); }
-        var cases = File.ReadAllLines(Path.Combine(root, "cases.tsv")).Where(l => l.Length > 0 && l[0] != '#').Select(l => l.Split('\t')).Select(c => (Name: c[0], Options: Options(c.Length > 1 ? c[1] : string.Empty))).ToList();
+        var cases = File.ReadAllLines(Combine(root, "cases.tsv")).Where(l => l.Length > 0 && l[0] != '#').Select(l => l.Split('\t')).Select(c => (Name: c[0], Options: Options(c.Length > 1 ? c[1] : string.Empty))).ToList();
         if (Environment.GetEnvironmentVariable("PROFILE_PROBE_CASES") is { Length: > 0 } pick) { var keep = pick.Split(',', StringSplitOptions.RemoveEmptyEntries).ToHashSet(); cases = cases.Where(c => keep.Contains(c.Name)).ToList(); }
         CookieSession.EnsureWebRoot();
         foreach (var (name, options) in cases) { await RunCaseAsync(root, run, dumpDir, name, options, profiles, fold, foldIndex, foldCount); }
@@ -51,14 +55,15 @@ public sealed class RecommendationServiceProfileProbe {
     private static Dictionary<string, string> Options(string raw) => raw.Split(';', StringSplitOptions.RemoveEmptyEntries).Select(kv => kv.Split('=', 2)).ToDictionary(kv => kv[0].Trim(), kv => kv.Length > 1 ? kv[1].Trim() : "true");
     private static double Num(Dictionary<string, string> options, string key, double fallback) => options.TryGetValue(key, out var raw) ? double.Parse(raw, CultureInfo.InvariantCulture) : fallback;
     private static int FoldOf(long userId, int folds) {
-        var hash = 2166136261u; var value = (ulong)userId;
+        var hash = 2166136261u;
+        var value = (ulong)userId;
         for (var i = 0; i < 8; i++) { hash = (hash ^ (byte)(value >> (i * 8))) * 16777619u; }
         return (int)(hash % (uint)folds);
     }
     private static void GuardArtifacts(string dir, string fold, int foldIndex, int foldCount) {
         var want = Enumerable.Range(0, foldCount).Where(f => f != foldIndex).ToHashSet();
         foreach (var name in ReaderTrained) {
-            var path = Path.Combine(dir, name);
+            var path = Combine(dir, name);
             if (!File.Exists(path)) {
                 throw new InvalidOperationException($"{name} is missing; the probe runs only on fold-limited artifacts.");
             }
@@ -72,16 +77,16 @@ public sealed class RecommendationServiceProfileProbe {
             }
         }
         foreach (var file in Directory.GetFiles(dir, "*.db")) {
-            var name = Path.GetFileName(file);
+            var name = GetFileName(file);
             if (!ReaderTrained.Contains(name) && !Untrained.Contains(name) && name != "maki.db") {
                 throw new InvalidOperationException($"{name} is not an artifact the probe knows to be held out.");
             }
         }
-        using var provenance = JsonDocument.Parse(File.ReadAllText(Path.Combine(dir, "page-share-fold.json")));
-        if (provenance.RootElement.GetProperty("foldUsers").GetString() != fold || !File.Exists(Path.Combine(dir, PageTable))) { throw new InvalidOperationException("The page-share table was not built on the held-out fold."); }
+        using var provenance = JsonDocument.Parse(File.ReadAllText(Combine(dir, "page-share-fold.json")));
+        if (provenance.RootElement.GetProperty("foldUsers").GetString() != fold || !File.Exists(Combine(dir, PageTable))) { throw new InvalidOperationException("The page-share table was not built on the held-out fold."); }
     }
     private static async Task DeleteDatabaseAsync(string dir) {
-        foreach (var f in new[] { "maki.db", "maki.db-wal", "maki.db-shm" }) { await RetryAsync(() => File.Delete(Path.Combine(dir, f))); }
+        foreach (var f in new[] { "maki.db", "maki.db-wal", "maki.db-shm" }) { await RetryAsync(() => File.Delete(Combine(dir, f))); }
     }
     private static async Task RetryAsync(Action action) {
         for (var attempt = 0; ; attempt++) {
@@ -91,12 +96,16 @@ public sealed class RecommendationServiceProfileProbe {
     }
     private static async Task RunCaseAsync(string root, string run, string dumpDir, string name, Dictionary<string, string> options, List<Profile> profiles, string fold, int foldIndex, int foldCount) {
         await DeleteDatabaseAsync(run);
-        var table = options.TryGetValue("easetable", out var tableName) ? Path.Combine(root, "cfg", "ease", $"{tableName}.db") : Path.Combine(root, "cfg", "ease-table.db");
-        await RetryAsync(() => { File.Delete(Path.Combine(run, "ease-table.weights")); File.Copy(table, Path.Combine(run, "ease-table.db"), overwrite: true); });
-        GuardArtifacts(run, fold, foldIndex, foldCount); var outDir = Path.Combine(root, "pages", name); Directory.CreateDirectory(outDir);
+        var table = options.TryGetValue("easetable", out var tableName) ? Combine(root, "cfg", "ease", $"{tableName}.db") : Combine(root, "cfg", "ease-table.db");
+        await RetryAsync(() => { File.Delete(Combine(run, "ease-table.weights")); File.Copy(table, Combine(run, "ease-table.db"), overwrite: true); });
+        GuardArtifacts(run, fold, foldIndex, foldCount);
+        var outDir = Combine(root, "pages", name);
+        Directory.CreateDirectory(outDir);
         var saved = new[] { "MAKI_CONFIG_DIR", "MAKI_SHARED_DUMP_DIR", "MAKI_DUMP_BOOT_DOWNLOAD", "MAKI_ARTIFACT_IDLE_MINUTES" }
             .ToDictionary(k => k, Environment.GetEnvironmentVariable);
-        Environment.SetEnvironmentVariable("MAKI_CONFIG_DIR", run); Environment.SetEnvironmentVariable("MAKI_SHARED_DUMP_DIR", dumpDir); Environment.SetEnvironmentVariable("MAKI_DUMP_BOOT_DOWNLOAD", "0");
+        Environment.SetEnvironmentVariable("MAKI_CONFIG_DIR", run);
+        Environment.SetEnvironmentVariable("MAKI_SHARED_DUMP_DIR", dumpDir);
+        Environment.SetEnvironmentVariable("MAKI_DUMP_BOOT_DOWNLOAD", "0");
         Environment.SetEnvironmentVariable("MAKI_ARTIFACT_IDLE_MINUTES", "0");
         try {
             using var baseFactory = new WebApplicationFactory<Program>();
@@ -106,29 +115,40 @@ public sealed class RecommendationServiceProfileProbe {
                 services.AddSingleton(ease with { Weight = Num(options, "easeweight", ease.Weight) });
                 services.AddSingleton(Maki.Core.Recommendations.TasteTuning.Default with { UnreadSeedScale = Num(options, "unreadscale", 1), OffShelfSeedScale = Num(options, "offshelf", 1), });
                 services.AddSingleton(Maki.Metadata.Taste.TasteVectorTuning.Default with { MissingShare = Num(options, "tastemissing", 0), });
-                services.AddSingleton(new Maki.Metadata.PageShare.PageShareOptions(Path.Combine(run, PageTable)));
+                services.AddSingleton(new Maki.Metadata.PageShare.PageShareOptions(Combine(run, PageTable)));
             }));
-            var settings = factory.Services.GetRequiredService<IAppSettings>(); await settings.SetAsync(SettingKeys.RecommendationsEase, options.GetValueOrDefault("ease", "true"));
-            await settings.SetAsync(SettingKeys.RecommendationsPageShare, options.GetValueOrDefault("pageshare", "true")); int userId, rootId;
+            var settings = factory.Services.GetRequiredService<IAppSettings>();
+            await settings.SetAsync(SettingKeys.RecommendationsEase, options.GetValueOrDefault("ease", "true"));
+            await settings.SetAsync(SettingKeys.RecommendationsPageShare, options.GetValueOrDefault("pageshare", "true"));
+            int userId, rootId;
             using (var scope = factory.Services.CreateScope()) {
                 var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
                 var user = new MakiUser { UserName = "reader", NormalizedUserName = "READER", Permissions = MakiPermission.Admin, AllRootFolders = true, MaxContentRating = "pornographic", };
                 db.Users.Add(user);
-                var folder = new RootFolder { Path = Path.Combine(run, "library") };
-                db.RootFolders.Add(folder); await db.SaveChangesAsync(); (userId, rootId) = (user.Id, folder.Id);
+                var folder = new RootFolder { Path = Combine(run, "library") };
+                db.RootFolders.Add(folder);
+                await db.SaveChangesAsync();
+                (userId, rootId) = (user.Id, folder.Id);
             }
-            var service = factory.Services.GetRequiredService<RecommendationService>(); var summary = new StringBuilder("key\tgroup\tlibrary\tseeds\tavoided\tsimilar\trelated\tms\n");
+            var service = factory.Services.GetRequiredService<RecommendationService>();
+            var summary = new StringBuilder("key\tgroup\tlibrary\tseeds\tavoided\tsimilar\trelated\tms\n");
             for (var i = 0; i < profiles.Count; i++) {
                 var profile = profiles[i];
-                var entries = File.ReadAllLines(Path.Combine(root, "users", $"{profile.Key}.library.tsv")).Skip(1).Where(l => l.Length > 0).Select(l => l.Split('\t'))
+                var entries = File.ReadAllLines(Combine(root, "users", $"{profile.Key}.library.tsv")).Skip(1).Where(l => l.Length > 0).Select(l => l.Split('\t'))
                     .Select(c => new Entry(int.Parse(c[0], CultureInfo.InvariantCulture), c[1], int.Parse(c[2], CultureInfo.InvariantCulture), int.Parse(c[3], CultureInfo.InvariantCulture), int.Parse(c[4], CultureInfo.InvariantCulture))).ToList();
-                await ReplaceLibraryAsync(factory.Services, userId, rootId, (i + 1) * 1000, entries); var reader = new Reader(userId); var clock = Stopwatch.StartNew(); var similar = new List<MangaBakaRecommendation>(); var related = 0;
+                await ReplaceLibraryAsync(factory.Services, userId, rootId, (i + 1) * 1000, entries);
+                var reader = new Reader(userId);
+                var clock = Stopwatch.StartNew();
+                var similar = new List<MangaBakaRecommendation>();
+                var related = 0;
                 for (var page = 0; similar.Count < 40; page++) {
-                    var result = await service.GetAsync(new RecommendationRequest(Filters: RecommendationFilters.None, Page: page, Obscurity: Num(options, "obscurity", 0)), reader); related = result.Related.Count;
+                    var result = await service.GetAsync(new RecommendationRequest(Filters: RecommendationFilters.None, Page: page, Obscurity: Num(options, "obscurity", 0)), reader);
+                    related = result.Related.Count;
                     similar.AddRange(result.Similar);
                     if (!result.HasMore) { break; }
                 }
-                clock.Stop(); int seeds, avoided;
+                clock.Stop();
+                int seeds, avoided;
                 using (var scope = factory.Services.CreateScope()) { var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>(); db.Scope.SetUser(userId, true); var snapshot = await factory.Services.GetRequiredService<SeedWeightService>().SnapshotAsync(db, reader); (seeds, avoided) = (snapshot.Effective.EligibleIds.Count, snapshot.Avoided.Count); }
                 var tsv = new StringBuilder("rank\tid\tkind\tnamed_id\n");
                 for (var r = 0; r < similar.Count; r++) {
@@ -137,10 +157,10 @@ public sealed class RecommendationServiceProfileProbe {
                         : p.TasteMatch ? ("taste", null) : ("similar", (string?)null);
                     tsv.Append(r + 1).Append('\t').Append(p.ProviderId).Append('\t').Append(kind).Append('\t').Append(named).Append('\n');
                 }
-                await File.WriteAllTextAsync(Path.Combine(outDir, $"{profile.Key}.tsv"), tsv.ToString());
+                await File.WriteAllTextAsync(Combine(outDir, $"{profile.Key}.tsv"), tsv.ToString());
                 summary.Append(CultureInfo.InvariantCulture, $"{profile.Key}\t{profile.Group}\t{entries.Count}\t{seeds}\t{avoided}\t{similar.Count}\t{related}\t{clock.ElapsedMilliseconds}\n");
             }
-            await File.WriteAllTextAsync(Path.Combine(outDir, "summary.tsv"), summary.ToString());
+            await File.WriteAllTextAsync(Combine(outDir, "summary.tsv"), summary.ToString());
         } finally {
             foreach (var (key, value) in saved) { Environment.SetEnvironmentVariable(key, value); }
         }
@@ -148,8 +168,14 @@ public sealed class RecommendationServiceProfileProbe {
     private static ReadingStatus StatusOf(string anilist) => anilist switch { "COMPLETED" => ReadingStatus.Completed, "CURRENT" or "REPEATING" => ReadingStatus.Reading, "PAUSED" => ReadingStatus.OnHold, "DROPPED" => ReadingStatus.Dropped, _ => ReadingStatus.PlanToRead, };
     private static async Task ReplaceLibraryAsync(IServiceProvider services, int userId, int rootId, int baseId, List<Entry> entries) {
         using var scope = services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>(); db.Scope.SetUser(userId, true); await db.ChapterProgress.IgnoreQueryFilters().ExecuteDeleteAsync(); await db.Chapters.IgnoreQueryFilters().ExecuteDeleteAsync();
-        await db.UserSeriesStates.IgnoreQueryFilters().ExecuteDeleteAsync(); await db.Series.IgnoreQueryFilters().ExecuteDeleteAsync(); var now = DateTime.UtcNow; var lastRead = now.AddDays(-60);
+        var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
+        db.Scope.SetUser(userId, true);
+        await db.ChapterProgress.IgnoreQueryFilters().ExecuteDeleteAsync();
+        await db.Chapters.IgnoreQueryFilters().ExecuteDeleteAsync();
+        await db.UserSeriesStates.IgnoreQueryFilters().ExecuteDeleteAsync();
+        await db.Series.IgnoreQueryFilters().ExecuteDeleteAsync();
+        var now = DateTime.UtcNow;
+        var lastRead = now.AddDays(-60);
         var rows = new List<(Series Series, Entry Entry)>();
         for (var i = 0; i < entries.Count; i++) {
             var e = entries[i];

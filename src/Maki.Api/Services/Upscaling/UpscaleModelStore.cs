@@ -20,13 +20,13 @@ public sealed class UpscaleModelStore {
     public const string BundledFolder = "UpscaleModels";
     public const string DefaultManifestUrl =
         "https://github.com/OrbitMPGH/Maki/releases/download/upscale-models-v1/manifest.json";
-    private static readonly TimeSpan StallTimeout = TimeSpan.FromSeconds(60);
-    private readonly IHttpClientFactory _httpClientFactory;
-    private readonly IAppSettings _settings;
-    private readonly UpscaleModelCatalog _catalog;
-    private readonly ILogger<UpscaleModelStore> _logger;
-    private readonly object _gate = new();
-    private readonly Dictionary<UpscaleModelId, Entry> _entries = [];
+    static readonly TimeSpan StallTimeout = Secs(60);
+    readonly IHttpClientFactory _httpClientFactory;
+    readonly IAppSettings _settings;
+    readonly UpscaleModelCatalog _catalog;
+    readonly ILogger<UpscaleModelStore> _logger;
+    readonly object _gate = new();
+    readonly Dictionary<UpscaleModelId, Entry> _entries = [];
     public UpscaleModelStore(
         IHttpClientFactory httpClientFactory, AppPaths paths, IAppSettings settings,
         UpscaleModelCatalog catalog, ILogger<UpscaleModelStore> logger, string? bundledDirectory = null) {
@@ -117,7 +117,7 @@ public sealed class UpscaleModelStore {
         return GetStatus(id);
     }
 
-    private async Task RunAsync(UpscaleModelId id, Entry entry, CancellationToken ct) {
+    async Task RunAsync(UpscaleModelId id, Entry entry, CancellationToken ct) {
         string? errorKey = null;
         try { errorKey = await DownloadCoreAsync(id, entry, ct); } catch (OperationCanceledException) when (ct.IsCancellationRequested) {
             _logger.LogDebug("Download of upscale model {Model} was cancelled", id);
@@ -137,17 +137,17 @@ public sealed class UpscaleModelStore {
         }
     }
 
-    private async Task<string?> DownloadCoreAsync(UpscaleModelId id, Entry entry, CancellationToken ct) {
+    async Task<string?> DownloadCoreAsync(UpscaleModelId id, Entry entry, CancellationToken ct) {
         var info = _catalog.Get(id);
-        var location = ManifestLocation.Parse(await _settings.GetAsync(SettingKeys.UpscalingManifestUrl, ct));
+        var location = ManifestLocation.Parse(await _settings.GetAsync(UpscalingManifestUrl, ct));
         var manifest = await ReadManifestAsync(location, ct);
-        var model = manifest?.Models?.FirstOrDefault(m => string.Equals(m.Id, id.Value, StringComparison.OrdinalIgnoreCase));
+        var model = manifest?.Models?.FirstOrDefault(m => EqI(m.Id, id.Value));
         if (manifest is not { Version: 1 } || model is null || !IsPlainFileName(model.File)) {
             _logger.LogWarning("The upscale model manifest at {Location} does not list {Model}", location.Display, id);
             return "error.upscaling.downloadFailed";
         }
         lock (_gate) entry.ManifestBytes = model.Bytes > 0 ? model.Bytes : null;
-        if (string.IsNullOrWhiteSpace(model.Sha256)) return "error.upscaling.checksumMismatch";
+        if (Blank(model.Sha256)) return "error.upscaling.checksumMismatch";
         Directory.CreateDirectory(ModelsDirectory);
         var target = Path.Combine(ModelsDirectory, info.FileName);
         var partial = target + ".partial";
@@ -158,7 +158,7 @@ public sealed class UpscaleModelStore {
             await using (var source = await location.OpenAsync(_httpClientFactory, model.File!, ct))
             await using (var output = new FileStream(partial, FileMode.Create, FileAccess.Write, FileShare.None))
                 (actual, length) = await CopyAndHashAsync(source, output, ct);
-            if (!string.Equals(actual, model.Sha256.Trim(), StringComparison.OrdinalIgnoreCase)
+            if (!string.Equals(actual, model.Sha256.Trim(), OrdinalIgnoreCase)
                 || (model.Bytes > 0 && length != model.Bytes)) {
                 _logger.LogWarning("Upscale model {Model} failed verification: expected {Expected}, got {Actual}", id, model.Sha256, actual);
                 return "error.upscaling.checksumMismatch";
@@ -169,9 +169,9 @@ public sealed class UpscaleModelStore {
         } finally { TryDelete(partial); }
     }
 
-    private async Task<UpscaleManifest?> ReadManifestAsync(ManifestLocation location, CancellationToken ct) {
+    async Task<UpscaleManifest?> ReadManifestAsync(ManifestLocation location, CancellationToken ct) {
         try {
-            // Read as string so a UTF-8 BOM from Windows tools does not break JSON deserialization.
+
             return JsonSerializer.Deserialize<UpscaleManifest>(await location.ReadManifestAsync(_httpClientFactory, ct));
         } catch (Exception ex) when (ex is HttpRequestException or IOException or JsonException
                                        or UnauthorizedAccessException or UriFormatException) {
@@ -180,7 +180,7 @@ public sealed class UpscaleModelStore {
         }
     }
 
-    private static async Task<(string Sha256, long Length)> CopyAndHashAsync(Stream source, Stream output, CancellationToken ct) {
+    static async Task<(string Sha256, long Length)> CopyAndHashAsync(Stream source, Stream output, CancellationToken ct) {
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         var buffer = new byte[81920];
         long total = 0;
@@ -199,13 +199,13 @@ public sealed class UpscaleModelStore {
         return (Convert.ToHexStringLower(hash.GetHashAndReset()), total);
     }
 
-    private static bool IsPlainFileName(string? name) =>
-        !string.IsNullOrWhiteSpace(name) && name == Path.GetFileName(name) && !name.StartsWith('.') && !name.Contains('/') && !name.Contains('\\') && !name.Contains(':');
-    private static void TryDelete(string path) {
+    static bool IsPlainFileName(string? name) =>
+        !Blank(name) && name == Path.GetFileName(name) && !name.StartsWith('.') && !name.Contains('/') && !name.Contains('\\') && !name.Contains(':');
+    static void TryDelete(string path) {
         try { File.Delete(path); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
-    private sealed class Entry {
+    class Entry {
         public string? BundledPath;
         public UpscaleModelState State;
         public string? ErrorKey;
@@ -214,14 +214,14 @@ public sealed class UpscaleModelStore {
         public CancellationTokenSource? Cancel;
     }
 
-    private sealed class ManifestLocation(Uri? http, string? path) {
+    class ManifestLocation(Uri? http, string? path) {
         public string Display => http?.ToString() ?? path!;
         public static ManifestLocation Parse(string? setting) {
             var value = setting?.Trim();
-            if (string.IsNullOrEmpty(value)) return new ManifestLocation(new Uri(DefaultManifestUrl), null);
+            if (Empty(value)) return new ManifestLocation(new Uri(DefaultManifestUrl), null);
             if (Uri.TryCreate(value, UriKind.Absolute, out var uri)) {
                 if (uri.Scheme is "http" or "https") return new ManifestLocation(uri, null);
-                if (uri.IsFile && value.StartsWith("file:", StringComparison.OrdinalIgnoreCase))
+                if (uri.IsFile && value.StartsWith("file:", OrdinalIgnoreCase))
                     return new ManifestLocation(null, uri.LocalPath);
             }
             return new ManifestLocation(null, Path.GetFullPath(value));
@@ -242,7 +242,7 @@ public sealed class UpscaleModelStore {
         }
     }
 
-    private sealed class ResponseStream(HttpResponseMessage response, Stream inner) : Stream {
+    class ResponseStream(HttpResponseMessage response, Stream inner) : Stream {
         public override bool CanRead => true;
         public override bool CanSeek => false;
         public override bool CanWrite => false;

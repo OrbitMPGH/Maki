@@ -1,10 +1,10 @@
-import '../../../styles/stats.css'
+import '@/styles/stats.css'
 import { Fragment } from 'react'
 import { Link } from 'react-router-dom'
 import { VisuallyHidden } from '@mantine/core'
 import { useLingui } from '@lingui/react/macro'
-import type { RatedSeriesDto } from '../../../api/stats'
-import { formatFixedDecimal, formatSignedDecimal } from '../../../format'
+import type { RatedSeriesDto } from '@/api/stats'
+import { formatFixedDecimal, formatSignedDecimal } from '@/format'
 
 const SCALE_MAX = 10
 

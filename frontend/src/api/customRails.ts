@@ -1,8 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
 import { msg } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
-import { apiDelete, apiPost, apiPut } from './client'
-import { useApiMutation, useApiQuery } from './queryHelpers'
+import { apiPost, apiPut } from './client'
+import { useApiQuery, delHook, mHook, postHook } from './queryHelpers'
 import type { DiscoverRail, RecommendationFilters, RecommendationItem, RecommendationSeed, SearchDefaults } from './hooks'
 
 export type CustomRailSource = 'library' | 'recommendations' | 'catalogue'
@@ -36,14 +36,11 @@ export function customRailAsDiscoverRail(rail: CustomRail, items: Recommendation
 }
 export const useCustomRails = (placement?: CustomRailPlacement) =>
   useApiQuery<CustomRail[]>(CUSTOM_RAILS_KEY, '/rails', { select: placement ? (rails) => rails.filter((r) => r.placement === placement) : undefined, staleTime: 60 * 60 * 1000 })
-export const useCreateCustomRail = () =>
-  useApiMutation((body: SaveCustomRail) => apiPost<CustomRail>('/rails', body), {
+export const useCreateCustomRail = postHook<CustomRail, SaveCustomRail>('/rails', {
     invalidate: RAIL_INVALIDATE_KEYS, onSuccess: (rail, _b, qc) => qc.setQueryData<CustomRail[]>(CUSTOM_RAILS_KEY, (r) => (r ? [...r, rail] : r)), meta: { silent: true },
   })
-export const useUpdateCustomRail = () =>
-  useApiMutation(({ id, ...body }: Partial<SaveCustomRail> & { id: number }) => apiPut<CustomRail>(`/rails/${id}`, body), { invalidate: RAIL_INVALIDATE_KEYS, meta: { silent: true } })
-export const useDeleteCustomRail = () =>
-  useApiMutation((id: number) => apiDelete(`/rails/${id}`), {
+export const useUpdateCustomRail = mHook(({ id, ...body }: Partial<SaveCustomRail> & { id: number }) => apiPut<CustomRail>(`/rails/${id}`, body), { invalidate: RAIL_INVALIDATE_KEYS, meta: { silent: true } })
+export const useDeleteCustomRail = delHook<void, number>((id) => `/rails/${id}`, {
     invalidate: RAIL_INVALIDATE_KEYS, onSuccess: (_r, id, qc) => qc.setQueryData<CustomRail[]>(CUSTOM_RAILS_KEY, (r) => (r ? r.filter((x) => x.id !== id) : r)),
   })
 export const useCustomRailItems = (id: number, limit: number, enabled = true) =>

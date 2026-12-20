@@ -101,6 +101,6 @@ export function useHealthData<T>(path = '', enabled = true, poll: HealthPoll<T> 
 export function useHealthAction() {
   return useApiMutation(
     ({ path, body = {}, method = 'POST' }: { path: string; body?: unknown; method?: string }) => api<HealthOperation>(`/health${path}`, { method, body: JSON.stringify(body) }),
-    { meta: { silent: true }, invalidate: [['health-workspace'], ['health']] },
+    { meta: { silent: true }, invalidate: ['health-workspace', 'health'] },
   )
 }

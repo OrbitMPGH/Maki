@@ -11,10 +11,10 @@ public record LocalizedTitle(string Title, string? Language) {
     }
 
     public static bool Matches(string? language, string? wanted) {
-        if (string.IsNullOrWhiteSpace(language) || string.IsNullOrWhiteSpace(wanted)) return false;
-        if (language.Equals(wanted, StringComparison.OrdinalIgnoreCase)) return true;
+        if (Blank(language) || Blank(wanted)) return false;
+        if (language.Equals(wanted, OrdinalIgnoreCase)) return true;
         if (wanted.IndexOf('-') >= 0 || language.Length <= wanted.Length || language[wanted.Length] != '-' ||
-            !language.AsSpan(0, wanted.Length).Equals(wanted, StringComparison.OrdinalIgnoreCase))
+            !language.AsSpan(0, wanted.Length).Equals(wanted, OrdinalIgnoreCase))
             return false;
         var rest = language.AsSpan(wanted.Length + 1);
         var nextDash = rest.IndexOf('-');
@@ -23,7 +23,7 @@ public record LocalizedTitle(string Title, string? Language) {
     }
 
     public static IReadOnlyList<string> ParsePreference(string? setting) =>
-        string.IsNullOrWhiteSpace(setting)
+        Blank(setting)
             ? []
-            : [.. setting.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)];
+            : [.. setting.Split(',', RemoveEmptyEntries | TrimEntries)];
 }

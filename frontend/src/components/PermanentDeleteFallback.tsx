@@ -1,6 +1,6 @@
 import { Button, Group, Stack, Text } from '@mantine/core'
 import { Trans } from '@lingui/react/macro'
-import { IconTrash } from '../lib/icons'
+import { IconTrash } from '@/lib/icons'
 
 export function PermanentDeleteFallback({ onConfirm, loading }: { onConfirm: () => void; loading?: boolean }) {
   return (
@@ -12,7 +12,7 @@ export function PermanentDeleteFallback({ onConfirm, loading }: { onConfirm: () 
         </Trans>
       </Text>
       <Group justify="flex-end">
-        <Button variant="light" color="var(--danger)" leftSection={<IconTrash size={16} />} loading={loading} onClick={onConfirm}><Trans>Delete permanently</Trans></Button>
+        <Button variant="light" color="var(--danger)" leftSection={<IconTrash />} loading={loading} onClick={onConfirm}><Trans>Delete permanently</Trans></Button>
       </Group>
     </Stack>
   )

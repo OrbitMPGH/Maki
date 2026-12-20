@@ -3,8 +3,8 @@ namespace Maki.Api.Controllers;
 [ApiController, Route("api/v1/series/{id:int}/metadata")]
 public class SeriesMetadataController(
     ILocalizer localizer, MakiDbContext db, SeriesMetadataRefreshService metadataRefresh, SeriesMetadataChangeLog changeLog,
-    SeriesIdentityService identity, ICurrentUser currentUser, KavitaScanService kavitaScans) : ControllerBase {
-    private const int HistoryLimit = 200;
+    SeriesIdentityService identity, ICurrentUser currentUser, KavitaScanService kavitaScans) : MakiControllerBase(localizer) {
+    const int HistoryLimit = 200;
     internal const int MaxTitleLength = 500;
     internal const int MaxOverviewLength = 20_000;
     internal const int MaxGenres = 50;
@@ -14,7 +14,7 @@ public class SeriesMetadataController(
     internal const int MaxYear = 2100;
     internal const int MaxAltTitles = 100;
     internal const int MaxLanguageLength = 20;
-    private const SeriesMetadataField Editable =
+    const SeriesMetadataField Editable =
         SeriesMetadataField.Title | SeriesMetadataField.Overview | SeriesMetadataField.Status |
         SeriesMetadataField.TotalChapters | SeriesMetadataField.TotalVolumes | SeriesMetadataField.Genres |
         SeriesMetadataField.Year | SeriesMetadataField.AuthorStory | SeriesMetadataField.AuthorArt |
@@ -27,9 +27,9 @@ public class SeriesMetadataController(
         IReadOnlyList<LocalizedTitleDto>? AltTitles = null, string? SortTitle = null, string? Type = null,
         string? ContentRating = null);
     public record ResetMetadataRequest(IReadOnlyList<string>? Fields);
-    private static async Task RematchAfterAsync(Task running, int seriesId, IServiceScopeFactory scopeFactory, SourceMatchQueue sourceMatchQueue) {
+    static async Task RematchAfterAsync(Task running, int seriesId, IServiceScopeFactory scopeFactory, SourceMatchQueue sourceMatchQueue) {
         try { await running; } catch {
-            // The run's own failure is logged by the worker; the re-match below still goes ahead.
+
         }
         using var scope = scopeFactory.CreateScope();
         try {
@@ -64,16 +64,16 @@ public class SeriesMetadataController(
             DateTime.SpecifyKind(r.Change.ChangedAtUtc, DateTimeKind.Utc))));
     }
 
-    [Authorize(Policy = Policies.EditMetadata), HttpPut]
-    public async Task<IActionResult> Edit(int id, [FromBody] EditMetadataRequest request, CancellationToken ct) {
+    [Authorize(EditMetadata), HttpPut]
+    public async Task<IActionResult> Edit(int id, EditMetadataRequest request, CancellationToken ct) {
         var series = await db.Series.FirstOrDefaultAsync(s => s.Id == id, ct);
         if (series is null) return NotFound();
-        if (ParseFields(request.Fields, Editable) is not { } fields) return this.Fail(localizer, "error.metadata.unknownField");
-        if (fields == SeriesMetadataField.None) return this.Fail(localizer, "error.metadata.noFields");
+        if (ParseFields(request.Fields, Editable) is not { } fields) return Fail("error.metadata.unknownField");
+        if (fields == SeriesMetadataField.None) return Fail("error.metadata.noFields");
         if (Validate(request, fields) is { } error)
-            return this.Fail(localizer, error, new { max = MaxCount, minYear = MinYear, maxYear = MaxYear, ratings = string.Join(", ", ContentRating.All) });
+            return Fail(error, new { max = MaxCount, minYear = MinYear, maxYear = MaxYear, ratings = string.Join(", ", ContentRating.All) });
         if (Has(fields, SeriesMetadataField.ContentRating) && !MayRate(series.ContentRating, request.ContentRating))
-            return this.Fail(localizer, "error.preview.contentRating");
+            return Fail("error.preview.contentRating");
         var before = SeriesMetadataChangeLog.Snapshot.Of(series);
         var oldKey = SeriesIdentity.For(series);
         var overview = series.Overview;
@@ -90,7 +90,7 @@ public class SeriesMetadataController(
             SeriesMetadataChangeLog.Text(before.TotalVolumes), SeriesMetadataChangeLog.Text(series.TotalVolumes), user, userId);
         changeLog.Record(series, SeriesMetadataField.Genres, genres, string.Join(", ", series.Genres), user, userId);
         changeLog.RecordDetails(series, before, user, userId);
-        if (!string.Equals(overview, series.Overview, StringComparison.Ordinal))
+        if (!Eq(overview, series.Overview))
             changeLog.RecordReplaced(series, SeriesMetadataField.Overview, userId);
         if (!SeriesMetadataChangeLog.SameTitles(altTitles, series.AltTitles))
             changeLog.RecordReplaced(series, SeriesMetadataField.AltTitles, userId);
@@ -99,25 +99,25 @@ public class SeriesMetadataController(
         return Ok(new MetadataStateDto(SeriesDto.LockedFieldNames(series.LockedFields)));
     }
 
-    [Authorize(Policy = Policies.EditMetadata), HttpPost("reset")]
-    public async Task<IActionResult> Reset(int id, [FromBody] ResetMetadataRequest request, CancellationToken ct) {
+    [Authorize(EditMetadata), HttpPost("reset")]
+    public async Task<IActionResult> Reset(int id, ResetMetadataRequest request, CancellationToken ct) {
         var series = await db.Series.Include(s => s.RootFolder).FirstOrDefaultAsync(s => s.Id == id, ct);
         if (series is null) return NotFound();
         if (ParseFields(request.Fields, Editable | SeriesMetadataField.Cover) is not { } fields)
-            return this.Fail(localizer, "error.metadata.unknownField");
-        if (fields == SeriesMetadataField.None) return this.Fail(localizer, "error.metadata.noFields");
+            return Fail("error.metadata.unknownField");
+        if (fields == SeriesMetadataField.None) return Fail("error.metadata.noFields");
         if (Has(fields, SeriesMetadataField.ContentRating) &&
             !ContentRating.Permits(series.ContentRating, currentUser.MaxContentRating))
-            return this.Fail(localizer, "error.preview.contentRating");
+            return Fail("error.preview.contentRating");
         var oldKey = SeriesIdentity.For(series);
         series.LockedFields &= ~fields;
         var resetCover = (fields & SeriesMetadataField.Cover) != 0;
         var result = new SeriesMetadataRefreshService.RefreshResult(false, false);
         if (await metadataRefresh.LookupAsync(series, ct) is { } metadata) {
-            // A reset may not hand an editor a rating they could not have typed in themselves.
+
             if (Has(fields, SeriesMetadataField.ContentRating) &&
                 !ContentRating.Permits(metadata.ContentRating, currentUser.MaxContentRating))
-                return this.Fail(localizer, "error.metadata.resetAboveRatingLimit");
+                return Fail("error.metadata.resetAboveRatingLimit");
             result = await metadataRefresh.ApplyAsync(series, metadata, includeCover: resetCover, restore: fields, ct,
                 reloadSeries: async () => {
                     if (await SeriesMetadataLocks.ReloadAsync(db, series, ct)) {
@@ -135,29 +135,28 @@ public class SeriesMetadataController(
         return Ok(new MetadataStateDto(SeriesDto.LockedFieldNames(series.LockedFields), refreshed, !resetCover || result.CoverReplaced));
     }
 
-    [Authorize(Policy = Policies.EditMetadata), HttpPost("link")]
+    [Authorize(EditMetadata), HttpPost("link")]
     public async Task<IActionResult> Link(
-        int id, [FromBody] LinkMetadataRequest request, [FromServices] IEnumerable<IMetadataProvider> providers,
+        int id, LinkMetadataRequest request, [FromServices] IEnumerable<IMetadataProvider> providers,
         [FromServices] SourceMatchQueue sourceMatchQueue, CancellationToken ct,
         [FromServices] IServiceScopeFactory? scopeFactory = null) {
         var series = await db.Series.Include(s => s.RootFolder).FirstOrDefaultAsync(s => s.Id == id, ct);
         if (series is null) return NotFound();
-        if (series.MangaBakaId is not null) return this.Conflict(localizer, "error.metadata.alreadyLinked");
-        var metadata = string.IsNullOrWhiteSpace(request.ProviderId)
+        if (series.MangaBakaId is not null) return ConflictMsg("error.metadata.alreadyLinked");
+        var metadata = Blank(request.ProviderId)
             ? null
             : await providers.First().GetAsync(request.ProviderId.Trim(), ct);
-        if (metadata?.MangaBakaId is not { } mangaBakaId) return this.Fail(localizer, "error.series.metadataNotFound");
+        if (metadata?.MangaBakaId is not { } mangaBakaId) return Fail("error.series.metadataNotFound");
         if (!ContentRating.Permits(metadata.ContentRating, currentUser.MaxContentRating))
-            return this.Fail(localizer, "error.preview.contentRating");
+            return Fail("error.preview.contentRating");
         using (await SeriesLocks.ProviderIdAsync(mangaBakaId, ct))
         using (await SeriesLocks.SeriesAsync(id, ct)) {
-            // Two links with different ids hold different provider locks, so the series lock is what
-            // keeps the second from overwriting the first.
+
             await db.Entry(series).ReloadAsync(ct);
             if (db.Entry(series).State == EntityState.Detached) return NotFound();
-            if (series.MangaBakaId is not null) return this.Conflict(localizer, "error.metadata.alreadyLinked");
+            if (series.MangaBakaId is not null) return ConflictMsg("error.metadata.alreadyLinked");
             if (await db.Series.IgnoreQueryFilters().AnyAsync(s => s.MangaBakaId == mangaBakaId && s.Id != id, ct))
-                return this.Conflict(localizer, "error.metadata.linkTaken");
+                return ConflictMsg("error.metadata.linkTaken");
             var oldKey = SeriesIdentity.For(series);
             await metadataRefresh.ApplyAsync(series, metadata, includeCover: true, SeriesMetadataField.None, ct,
                 reloadSeries: async () => {
@@ -168,14 +167,14 @@ public class SeriesMetadataController(
             var rematch = series.ArchivedAt is null && !series.SourceMatchPending;
             series.SourceMatchPending |= rematch;
             await SaveAsync(series, oldKey, SeriesMetadataField.None, SeriesMetadataField.None, ct);
-            // History an earlier, deleted copy of this work left under its MangaBaka key, as an add would adopt it.
+
             await identity.AdoptOrphansAsync(series, ct);
             await changeLog.PublishAsync(ct);
             if (rematch)
                 sourceMatchQueue.Enqueue(series.Id);
             else if (series.ArchivedAt is null && scopeFactory is not null &&
                      sourceMatchQueue.MatchInProgress(series.Id) is { IsCompleted: false } running) {
-                // A run already going searches under the old title and clears the flag when it ends.
+
                 _ = RematchAfterAsync(running, series.Id, scopeFactory, sourceMatchQueue);
             }
         }
@@ -184,7 +183,7 @@ public class SeriesMetadataController(
         return Ok(new MetadataStateDto(SeriesDto.LockedFieldNames(series.LockedFields), Refreshed: true));
     }
 
-    private async Task SaveAsync(Series series, string oldKey, SeriesMetadataField set, SeriesMetadataField clear, CancellationToken ct) {
+    async Task SaveAsync(Series series, string oldKey, SeriesMetadataField set, SeriesMetadataField clear, CancellationToken ct) {
         SeriesMetadataLocks.LeaveToApply(db, series);
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await db.SaveChangesAsync(ct);
@@ -198,18 +197,18 @@ public class SeriesMetadataController(
         foreach (var name in names ?? []) {
             var field = Enum.GetValues<SeriesMetadataField>()
                 .FirstOrDefault(f => f != SeriesMetadataField.None &&
-                                     string.Equals(SeriesDto.MetadataFieldName(f), name, StringComparison.OrdinalIgnoreCase));
+                                     string.Equals(SeriesDto.MetadataFieldName(f), name, OrdinalIgnoreCase));
             if (field == SeriesMetadataField.None || (allowed & field) != field) return null;
             fields |= field;
         }
         return fields;
     }
 
-    private static bool Has(SeriesMetadataField fields, SeriesMetadataField field) => (fields & field) == field;
-    private static string? Validate(EditMetadataRequest request, SeriesMetadataField fields) {
+    static bool Has(SeriesMetadataField fields, SeriesMetadataField field) => (fields & field) == field;
+    static string? Validate(EditMetadataRequest request, SeriesMetadataField fields) {
         if (Has(fields, SeriesMetadataField.Title)) {
             var title = request.Title?.Trim();
-            if (string.IsNullOrEmpty(title)) return "error.metadata.titleRequired";
+            if (Empty(title)) return "error.metadata.titleRequired";
             if (title.Length > MaxTitleLength) return "error.metadata.tooLong";
         }
         if (Has(fields, SeriesMetadataField.Overview) && request.Overview?.Trim().Length > MaxOverviewLength)
@@ -235,10 +234,10 @@ public class SeriesMetadataController(
         }
         if (Has(fields, SeriesMetadataField.SortTitle)) {
             var sortTitle = request.SortTitle?.Trim();
-            if (string.IsNullOrEmpty(sortTitle)) return "error.metadata.titleRequired";
+            if (Empty(sortTitle)) return "error.metadata.titleRequired";
             if (sortTitle.Length > MaxTitleLength) return "error.metadata.tooLong";
         }
-        if (Has(fields, SeriesMetadataField.Type) && !string.IsNullOrWhiteSpace(request.Type) &&
+        if (Has(fields, SeriesMetadataField.Type) && !Blank(request.Type) &&
             SeriesTypes.Normalize(request.Type) is null)
             return "error.metadata.unknownType";
         if (Has(fields, SeriesMetadataField.ContentRating) && CleanRating(request.ContentRating) is { } rating &&
@@ -247,12 +246,12 @@ public class SeriesMetadataController(
         return null;
     }
 
-    private bool MayRate(string? current, string? requested) {
+    bool MayRate(string? current, string? requested) {
         var max = currentUser.MaxContentRating;
         return ContentRating.Permits(current, max) && ContentRating.Permits(CleanRating(requested), max);
     }
 
-    private static void Apply(Series series, EditMetadataRequest request, SeriesMetadataField fields) {
+    static void Apply(Series series, EditMetadataRequest request, SeriesMetadataField fields) {
         if (Has(fields, SeriesMetadataField.Title)) {
             var title = request.Title!.Trim();
             series.Title = title;
@@ -262,7 +261,7 @@ public class SeriesMetadataController(
         if (Has(fields, SeriesMetadataField.SortTitle))
             series.SortTitle = SeriesMetadataMapper.SortTitleFromUser(request.SortTitle!);
         if (Has(fields, SeriesMetadataField.Overview))
-            series.Overview = string.IsNullOrWhiteSpace(request.Overview) ? null : request.Overview.Trim();
+            series.Overview = Blank(request.Overview) ? null : request.Overview.Trim();
         if (Has(fields, SeriesMetadataField.Status)) series.Status = ParseStatus(request.Status)!.Value;
         if (Has(fields, SeriesMetadataField.TotalChapters)) series.TotalChapters = request.TotalChapters;
         if (Has(fields, SeriesMetadataField.TotalVolumes)) series.TotalVolumes = request.TotalVolumes;
@@ -276,20 +275,20 @@ public class SeriesMetadataController(
         if (Has(fields, SeriesMetadataField.ContentRating)) series.ContentRating = CleanRating(request.ContentRating);
     }
 
-    private static string? CleanText(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
-    private static string? CleanRating(string? value) => CleanText(value)?.ToLowerInvariant();
-    private static List<LocalizedTitle> CleanAltTitles(IReadOnlyList<LocalizedTitleDto>? titles) =>
+    static string? CleanText(string? value) => Blank(value) ? null : value.Trim();
+    static string? CleanRating(string? value) => CleanText(value)?.ToLowerInvariant();
+    static List<LocalizedTitle> CleanAltTitles(IReadOnlyList<LocalizedTitleDto>? titles) =>
         (titles ?? [])
         .Select(t => new LocalizedTitle((t.Title ?? "").Trim(), CleanText(t.Language)?.ToLowerInvariant()))
         .Where(t => t.Title.Length > 0)
         .DistinctBy(t => (t.Title.ToLowerInvariant(), t.Language))
         .ToList();
-    private static SeriesStatus? ParseStatus(string? value) =>
+    static SeriesStatus? ParseStatus(string? value) =>
         Enum.GetValues<SeriesStatus>()
-            .Where(s => string.Equals(s.ToString(), value, StringComparison.OrdinalIgnoreCase))
+            .Where(s => string.Equals(s.ToString(), value, OrdinalIgnoreCase))
             .Select(s => (SeriesStatus?)s)
             .FirstOrDefault();
-    private static List<string> CleanGenres(IReadOnlyList<string>? genres) =>
-        (genres ?? []).Select(g => g.Trim()).Where(g => g.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase)
+    static List<string> CleanGenres(IReadOnlyList<string>? genres) =>
+        (genres ?? []).Select(g => g.Trim()).Where(g => g.Length > 0).Distinct(OrdIgnoreCase)
         .ToList();
 }

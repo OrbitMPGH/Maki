@@ -2,7 +2,7 @@ namespace Maki.Core.Inbox;
 
 public enum InboxAudienceKind { User, Admins, SeriesTrackers }
 public readonly record struct InboxAudience {
-    private InboxAudience(InboxAudienceKind kind, int userId, int seriesId, int rootFolderId) {
+    InboxAudience(InboxAudienceKind kind, int userId, int seriesId, int rootFolderId) {
         Kind = kind;
         UserId = userId;
         SeriesId = seriesId;

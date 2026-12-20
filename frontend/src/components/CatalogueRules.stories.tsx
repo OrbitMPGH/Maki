@@ -1,11 +1,9 @@
 import { useState } from 'react'
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor, within } from 'storybook/test'
 import { http } from 'msw'
-import { api, neverResolve, postJson } from '../../.storybook/mocks/api'
-import { discoverPage, resetTabState } from '../../.storybook/mocks/discover'
-import { clickBtn, clickRole, clickText, isChecked, noRole, seeRole, seeText, textPlay, type Scope, type TextMatch } from '../../.storybook/storyHelpers'
-import type { CatalogueTerm, RecommendationFilters } from '../api/hooks'
+import { api, neverResolve, postJson } from '@sb/mocks/api'
+import { discoverPage, resetTabState } from '@sb/mocks/discover'
+import { clickBtn, clickRole, clickText, expect, isChecked, noRole, roleCount, seeRole, seeText, textPlay, wf, within, type Meta, type Scope, type StoryObj, type TextMatch } from '@sb/storyHelpers'
+import type { CatalogueTerm, RecommendationFilters } from '@/api/hooks'
 import { FilterMatchCount, TermFilters, TermPicker, useTermFilters } from './CatalogueRules'
 
 function Harness({ initial }: { initial?: RecommendationFilters }) { return <TermFilters controls={useTermFilters(null, initial)} /> }
@@ -20,7 +18,7 @@ const tag = (name: string, extra?: Partial<CatalogueTerm>): CatalogueTerm => ({ 
 const genre = (name: string): CatalogueTerm => ({ kind: 'genre', name })
 const rulesStory = (play: Story['play'], ...rules: Rules): Story => ({ ...(rules.length ? { parameters: { initial: { rules } satisfies RecommendationFilters } } : {}), play })
 const levelIs = async (c: Scope, name: string, level: string) => isChecked(within(await c.findByRole('radiogroup', { name: `How strongly ${name} must apply` })), 'radio', level)
-const waitVisible = async (c: Scope, ...texts: TextMatch[]) => { for (const t of texts) await waitFor(() => expect(c.getByText(t)).toBeVisible()) }
+const waitVisible = async (c: Scope, ...texts: TextMatch[]) => { for (const t of texts) await wf(() => expect(c.getByText(t)).toBeVisible()) }
 export const SimpleView = rulesStory(async ({ canvas }) => { await isChecked(canvas, 'radio', 'Simple') })
 export const SimpleWithSelections = rulesStory(textPlay('Found Family'), { mode: 'all', terms: [genre('Fantasy')] }, { mode: 'all', terms: [tag('Found Family'), tag('Travel')] }, { mode: 'none', terms: [genre('Horror'), tag('Gore')] })
 export const RulesView = rulesStory(async ({ canvas }) => { await isChecked(canvas, 'radio', 'Rules') }, { mode: 'any', terms: [genre('Fantasy'), genre('Sci-Fi')] }, { mode: 'all', terms: [tag('School', { subtags: true })] }, { mode: 'none', terms: [tag('Gore', { level: 'defining' })] })
@@ -42,7 +40,7 @@ export const GenreChipPicksTheTag = rulesStory(async ({ canvas, userEvent }) => 
   await clickBtn(canvas, userEvent, 'Romance')
   await seeText(canvas, 'Genre')
   await levelIs(canvas, 'Romance', 'Defining')
-  await waitFor(() => expect(canvas.getByRole('button', { name: 'Romance: required' })).toBeInTheDocument())
+  await wf(() => expect(canvas.getByRole('button', { name: 'Romance: required' })).toBeInTheDocument())
 })
 export const TagPage = rulesStory(async ({ canvas, userEvent }) => {
   await clickBtn(canvas, userEvent, 'More options for Romance')
@@ -80,7 +78,7 @@ export const MoveReplacesTheOtherLevel = rulesStory(async ({ canvas, userEvent }
   await clickBtn(canvas, userEvent, 'Exclude instead')
   await expect(await canvas.findByRole('button', { name: 'Include instead' })).toBeInTheDocument()
   await clickBtn(canvas, userEvent, /Back/)
-  await waitFor(() => expect(canvas.getAllByRole('radiogroup', { name: 'How strongly School must apply' })).toHaveLength(1))
+  await roleCount(canvas, 'radiogroup', 'How strongly School must apply', 1)
   await levelIs(canvas, 'School', 'Defining')
 }, { mode: 'all', terms: [tag('School', { level: 'defining' })] }, { mode: 'none', terms: [tag('School')] })
 const countStory = (filters: RecommendationFilters, text?: string, msw?: ReturnType<typeof discoverPage>): StoryObj => ({

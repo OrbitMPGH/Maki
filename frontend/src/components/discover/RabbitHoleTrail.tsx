@@ -1,17 +1,18 @@
+import { Muted, XsBtn } from '@/components/ui/Text'
 import { useEffect, useId, useRef, type ReactElement, type ReactNode } from 'react'
 import { ActionIcon, Button, Drawer, Group, Popover, Text, UnstyledButton } from '@mantine/core'
 import { useMediaQuery } from '@mantine/hooks'
 import { useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
-import { IconArrowLeft, IconBookmark, IconBookmarkFilled, IconChevronDown, IconRestore, IconRoute } from '../../lib/icons'
-import type { RecommendationItem } from '../../api/hooks'
-import { useRemoveManyFromShortlist, useSaveManyToShortlist, useShortlistIds } from '../../api/shortlist'
+import { IconArrowLeft, IconBookmark, IconBookmarkFilled, IconChevronDown, IconRestore, IconRoute } from '@/lib/icons'
+import type { RecommendationItem } from '@/api/hooks'
+import { useRemoveManyFromShortlist, useSaveManyToShortlist, useShortlistIds } from '@/api/shortlist'
 import { useShortlistToggle } from './shortlistActions'
-import { notifications } from '../../lib/toast'
+import { notifications } from '@/lib/toast'
 import { seenCount, stopSource, stripStops, type Trail, type TrailStop } from './hopTrail'
 import { LENS_GLYPH } from './hopLens'
-import { thumbHashStyle } from '../../lib/thumbhash'
-import { fadeInImage } from '../../lib/useImageReveal'
+import { thumbHashStyle } from '@/lib/thumbhash'
+import { fadeInImage } from '@/lib/useImageReveal'
 import { PanelTitle } from '../ui/PanelTitle'
 import { Tooltip } from '../ui/Tooltip'
 
@@ -40,7 +41,7 @@ function PanelStop({ stop, number, current, onOpen }:  { stop: TrailStop; number
           className="trail-panel-save" size="sm" variant="filled" aria-pressed={saved}
           aria-label={saved ? t`Remove ${title} from your shortlist` : t`Shortlist ${title}`} onClick={toggle}
         >
-          {saved ? <IconBookmarkFilled size={16} /> : <IconBookmark size={16} />}
+          {saved ? <IconBookmarkFilled /> : <IconBookmark />}
         </ActionIcon>
       )}
       <span className="trail-panel-title" title={title}> {Glyph && <Glyph size={12} aria-hidden />} {title} </span>
@@ -102,10 +103,10 @@ function TrailButtons({ trail, actions, seriesIdFor, onDone }:  { trail: Trail; 
   }
   return (
     <Group gap={6} wrap="nowrap">
-      <Button size="xs" variant="default" leftSection={<IconBookmark size={16} />} disabled={count === 0} loading={saveMany.isPending} onClick={shortlistAll}>
+      <XsBtn leftSection={<IconBookmark />} disabled={count === 0} loading={saveMany.isPending} onClick={shortlistAll}>
         {t`Shortlist trail (${count})`}
-      </Button>
-      <Button size="xs" variant="subtle" leftSection={<IconRestore size={16} />} onClick={() => { actions.startOver(); onDone() }}>
+      </XsBtn>
+      <Button size="xs" variant="subtle" leftSection={<IconRestore />} onClick={() => { actions.startOver(); onDone() }}>
         {t`Start over`}
       </Button>
     </Group>
@@ -134,7 +135,7 @@ function TrailPanelBody({ trail, actions, seriesIdFor, onDone }:  { trail: Trail
       </div>
       {trail.seen.length > 0 && (
         <>
-          <Text size="sm" fw={600} c="var(--ink-3)" className="trail-panel-sub">{t`Also seen`}</Text>
+          <Muted fw={600} className="trail-panel-sub">{t`Also seen`}</Muted>
           <div className="trail-panel-grid">
             {trail.seen.map((stop) => (
               <PanelStop key={stop.item.providerId} stop={stop} onOpen={() => { actions.hopTo(stop); onDone() }} />
@@ -200,7 +201,7 @@ function GrowStop({ stop, index, current, ahead, tucked, open, onOpen }:  { stop
           className="trail-grow-save" size="sm" variant="filled" aria-pressed={saved}
           aria-label={saved ? t`Remove ${title} from your shortlist` : t`Shortlist ${title}`} onClick={toggle}
         >
-          {saved ? <IconBookmarkFilled size={16} /> : <IconBookmark size={16} />}
+          {saved ? <IconBookmarkFilled /> : <IconBookmark />}
         </ActionIcon>
       )}
       <span className="trail-grow-title" title={title} aria-hidden={!open}> {Glyph && <Glyph size={12} aria-hidden />} {title} </span>
@@ -259,9 +260,9 @@ function TrailGrow({ trail, actions, seriesIdFor, open, onOpenChange }:  {
           ref={countRef} className="trail-grow-count" onClick={() => onOpenChange(!open)} aria-expanded={open} aria-controls={panelId}
           aria-label={plural(count, { one: '# series seen, show the trail', other: '# series seen, show the trail' })}
         >
-          <IconRoute size={16} />
+          <IconRoute />
           <span className="tnum">{plural(count, { one: '# seen', other: '# seen' })}</span>
-          <IconChevronDown size={16} className="trail-grow-chevron" />
+          <IconChevronDown className="trail-grow-chevron" />
         </UnstyledButton>
       </div>
       <div id={panelId} className="trail-grow-extra" inert={!open} role="group" aria-label={t`This trail`}>
@@ -269,7 +270,7 @@ function TrailGrow({ trail, actions, seriesIdFor, open, onOpenChange }:  {
           <TrailButtons trail={trail} actions={actions} seriesIdFor={seriesIdFor} onDone={close} />
           {trail.seen.length > 0 && (
             <>
-              <Text size="sm" fw={600} c="var(--ink-3)" className="trail-panel-sub">{t`Also seen`}</Text>
+              <Muted fw={600} className="trail-panel-sub">{t`Also seen`}</Muted>
               <div className="trail-grow-seen">
                 {trail.seen.map((stop) => (
                   <PanelStop key={stop.item.providerId} stop={stop} onOpen={() => { close(); actions.hopTo(stop) }} />
@@ -298,7 +299,7 @@ export function TrailBar({ trail, actions, onBack, panelOpen, onPanel, seriesIdF
       <div className="trail-pill">
         <Tooltip label={backLabel} disabled={!previous}>
           <UnstyledButton className="trail-back" onClick={onBack} disabled={!previous} aria-label={backLabel}>
-            <IconArrowLeft size={16} />
+            <IconArrowLeft />
             <span className="trail-back-label">{t`Back`}</span>
           </UnstyledButton>
         </Tooltip>
@@ -308,9 +309,9 @@ export function TrailBar({ trail, actions, onBack, panelOpen, onPanel, seriesIdF
               className="trail-count" onClick={() => onPanel(!panelOpen)} aria-haspopup="dialog" aria-expanded={panelOpen}
               aria-label={plural(count, { one: '# series seen, show the trail', other: '# series seen, show the trail' })}
             >
-              <IconRoute size={16} />
+              <IconRoute />
               <span className="tnum">{count}</span>
-              <IconChevronDown size={16} />
+              <IconChevronDown />
             </UnstyledButton>
           </TrailPanel>
         ) : (<TrailGrow trail={trail} actions={actions} seriesIdFor={seriesIdFor} open={panelOpen} onOpenChange={onPanel} />)}
@@ -340,9 +341,9 @@ export function TrailBarStops({ trail, actions, seriesIdFor, open, setOpen }:  {
   const total = trail.stops.length
   return (
     <TrailPanel opened={open} onChange={setOpen} trail={trail} actions={actions} seriesIdFor={seriesIdFor}>
-      <Button className="discover-bar-stops" size="xs" variant="default" leftSection={<IconRoute size={16} />} onClick={() => setOpen(!open)}>
+      <XsBtn className="discover-bar-stops" leftSection={<IconRoute />} onClick={() => setOpen(!open)}>
         <span className="tnum">{t`Stop ${stop} of ${total}`}</span>
-      </Button>
+      </XsBtn>
     </TrailPanel>
   )
 }

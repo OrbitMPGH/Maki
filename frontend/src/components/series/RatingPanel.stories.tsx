@@ -1,9 +1,7 @@
 import { useState, type ComponentProps } from 'react'
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, waitFor, within } from 'storybook/test'
-import { getJson } from '../../../.storybook/mocks/api'
-import { ratingSettings } from '../../../.storybook/mocks/shared'
-import { calledTimes, calledWith, clickBtn, noRole, seeRole, seeText, textPlay, type Scope, type TextMatch } from '../../../.storybook/storyHelpers'
+import { getJson } from '@sb/mocks/api'
+import { ratingSettings } from '@sb/mocks/shared'
+import { calledTimes, calledWith, clickBtn, expect, fn, goneRole, noRole, roleAttr, seeRole, seeText, textPlay, within, type Meta, type Scope, type StoryObj, type TextMatch } from '@sb/storyHelpers'
 import { RatingPanel } from './RatingPanel'
 
 const decimal = { msw: [getJson('/settings/ratings', { ...ratingSettings, precision: 'decimal' })] }
@@ -25,7 +23,7 @@ export const PickAWordSavesOnClose = closable({ value: 7 }, async ({ args, canva
   const words = await groupOf(canvas, 'Your rating')
   await expect(words.getByRole('button', { name: 'Good', pressed: true })).toBeVisible()
   await clickBtn(words, userEvent, 'Excellent')
-  await waitFor(() => expect(words.getByRole('button', { name: 'Excellent' })).toHaveAttribute('aria-pressed', 'true'))
+  await roleAttr(words, 'button', 'Excellent', 'aria-pressed', 'true')
   await expect(args.onChange).not.toHaveBeenCalled()
   await clickBtn(canvas, userEvent, 'Close panel')
   await calledTimes(args.onChange, 1); await calledWith(args.onChange, 9)
@@ -45,7 +43,7 @@ export const NudgeSavesOnClose = closable({ value: 7.8 }, async ({ args, canvas,
 })
 export const BreakdownOpensTheNextUnscored = breakdown(async ({ args, canvas, userEvent }) => {
   await clickBtn(await groupOf(canvas, 'Enjoyment'), userEvent, 'Good')
-  await waitFor(() => expect(canvas.queryByRole('group', { name: 'Enjoyment' })).toBeNull())
+  await goneRole(canvas, 'group', 'Enjoyment')
   await seeText(canvas, 'Very good 7.5')
   await clickBtn(canvas, userEvent, 'Use')
   await calledWith(args.onChange, 7.5)

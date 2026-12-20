@@ -1,4 +1,3 @@
-using Maki.Core.Images;
 namespace Maki.Api.Tests;
 public sealed class JpegXlFactAttribute : FactAttribute {
     public JpegXlFactAttribute() {

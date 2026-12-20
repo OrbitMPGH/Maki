@@ -8,8 +8,7 @@ public enum DownloadOrigin {
     RequestApproval = 4,
     HealthRepair = 5,
     Upgrade = 6,
-    // No "Retry" member: retrying reuses the original row rather than enqueueing a new one, so a
-    // retried automatic download keeps its origin and still reports when it finally succeeds.
+
 }
 
 public enum QueuePriority { High = -1, Normal = 0, Low = 1 }

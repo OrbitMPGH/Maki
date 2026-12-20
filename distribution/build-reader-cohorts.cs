@@ -18,15 +18,15 @@ for (var i = 0; i < args.Length; i++) {
         case "--dump": dumpPath = args[++i]; break;
         case "--taste": tastePath = args[++i]; break;
         case "--out": outPath = args[++i]; break;
-        case "--cohorts": cohortCount = int.Parse(args[++i], CultureInfo.InvariantCulture); break;
-        case "--iterations": iterations = int.Parse(args[++i], CultureInfo.InvariantCulture); break;
-        case "--min-reader-items": minReaderItems = int.Parse(args[++i], CultureInfo.InvariantCulture); break;
-        case "--min-cohort-readers": minCohortReaders = int.Parse(args[++i], CultureInfo.InvariantCulture); break;
-        case "--min-cohort-completions": minCohortCompletions = int.Parse(args[++i], CultureInfo.InvariantCulture); break;
-        case "--min-cohort-raters": minCohortRaters = int.Parse(args[++i], CultureInfo.InvariantCulture); break;
-        case "--min-global-completions": minGlobalCompletions = int.Parse(args[++i], CultureInfo.InvariantCulture); break;
-        case "--min-global-raters": minGlobalRaters = int.Parse(args[++i], CultureInfo.InvariantCulture); break;
-        case "--rng": seed = int.Parse(args[++i], CultureInfo.InvariantCulture); break;
+        case "--cohorts": cohortCount = int.Parse(args[++i]); break;
+        case "--iterations": iterations = int.Parse(args[++i]); break;
+        case "--min-reader-items": minReaderItems = int.Parse(args[++i]); break;
+        case "--min-cohort-readers": minCohortReaders = int.Parse(args[++i]); break;
+        case "--min-cohort-completions": minCohortCompletions = int.Parse(args[++i]); break;
+        case "--min-cohort-raters": minCohortRaters = int.Parse(args[++i]); break;
+        case "--min-global-completions": minGlobalCompletions = int.Parse(args[++i]); break;
+        case "--min-global-raters": minGlobalRaters = int.Parse(args[++i]); break;
+        case "--rng": seed = int.Parse(args[++i]); break;
         case "--fold-out":
             if (!EvalCli.TryParseFold(args[++i], out foldOut, out foldCount)) {
                 Console.WriteLine($"error: --fold-out wants k/n with n >= 2 and 0 <= k < n, not '{args[i]}'.");
@@ -253,7 +253,7 @@ static (int GlobalRows, int CohortRows) Write(string outPath, List<long> itemIds
     completionsKept.Sort(); var p99 = completionsKept.Count == 0 ? 0 : completionsKept[Math.Min(completionsKept.Count - 1, (int)(completionsKept.Count * 0.99))];
     var trainedOn = foldCount == 0 ? "all" : string.Join(',', Enumerable.Range(0, foldCount).Where(f => f != foldOut));
     var metaRows = new List<(string, string)> {
-        ("schemaVersion", "1"), ("formatVersion", "1"), ("generatedAt", DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture)),
+        ("schemaVersion", "1"), ("formatVersion", "1"), ("generatedAt", DateTime.UtcNow.ToString("O")),
         ("cohortCount", cohorts.ToString(CultureInfo.InvariantCulture)), ("dimensions", dims.ToString(CultureInfo.InvariantCulture)),
         ("itemCount", globalRows.ToString(CultureInfo.InvariantCulture)), ("cohortItemCount", cohortRows.ToString(CultureInfo.InvariantCulture)),
         ("trainedReaders", placedReaders.ToString(CultureInfo.InvariantCulture)), ("trainingFold", trainedOn), ("reserveSpec", reserveSpec),

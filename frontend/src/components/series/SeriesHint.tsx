@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Group } from '@mantine/core'
-import type { Icon } from '../../lib/icons'
+import type { Icon } from '@/lib/icons'
 import { Note } from '../ui/Note'
 
 export function SeriesHint({ icon, actions, dismissLabel, onDismiss, below, children }:  { icon: Icon; actions?: ReactNode; dismissLabel: string; onDismiss: () => void; below?: ReactNode; children: ReactNode }) {

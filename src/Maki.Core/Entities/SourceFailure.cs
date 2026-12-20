@@ -5,6 +5,6 @@ public class SourceFailure {
     public int SourceMappingId { get; set; }
     public SourceMapping? SourceMapping { get; set; }
     public int SeriesId { get; set; }
-    public string ErrorKey { get; set; } = string.Empty;
+    public string ErrorKey { get; set; } = "";
     public DateTime OccurredAtUtc { get; set; }
 }

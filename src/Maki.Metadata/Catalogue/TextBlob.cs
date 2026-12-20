@@ -1,11 +1,11 @@
 namespace Maki.Metadata.Catalogue;
 
 internal sealed class TextBlob {
-    private const int ChunkChars = 32 * 1024; // 64 KB on SOH
-    private const int ChunkInts = 16 * 1024;  // 64 KB on SOH
+    const int ChunkChars = 32 * 1024;
+    const int ChunkInts = 16 * 1024;
     public static readonly TextBlob Empty = new([]);
-    private readonly Column<char> _chars;
-    private readonly Column<int> _offsets;
+    readonly Column<char> _chars;
+    readonly Column<int> _offsets;
     public TextBlob(IReadOnlyList<string> items) {
         var offsets = new int[items.Count + 1];
         for (var i = 0; i < items.Count; i++) offsets[i + 1] = offsets[i] + items[i].Length;
@@ -15,7 +15,7 @@ internal sealed class TextBlob {
         _offsets = offsets;
     }
 
-    private TextBlob(Column<char> chars, Column<int> offsets) {
+    TextBlob(Column<char> chars, Column<int> offsets) {
         _chars = chars;
         _offsets = offsets;
     }
@@ -36,7 +36,7 @@ internal sealed class TextBlob {
         for (var i = 0; i < items.Count; i++) {
             var s = items[i].AsSpan();
             while (s.Length > 0) {
-                var take = Math.Min(s.Length, charBuf.Length - pos);
+                var take = Min(s.Length, charBuf.Length - pos);
                 s[..take].CopyTo(charBuf.AsSpan(pos, take));
                 pos += take;
                 s = s[take..];

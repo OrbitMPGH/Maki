@@ -1,8 +1,9 @@
+import { Hint } from '@/components/ui/Text'
 import { useEffect, useState } from 'react'
-import { Button, Select, Text } from '@mantine/core'
+import { Button, Select } from '@mantine/core'
 import { ModalFooter } from './ui/ModalShell'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { useAnnouncements, useSeenLanguageAnnouncement, useUiSettings } from '../api/hooks'
+import { useAnnouncements, useSeenLanguageAnnouncement, useUiSettings } from '@/api/hooks'
 import { useApplyLanguage, useLanguageOptions } from './ui/language'
 import { MODAL_SIZE } from './ui/modalSizes'
 import { FormModal } from './FormModal'
@@ -44,12 +45,12 @@ export default function LanguageAnnouncementModal() {
           allowDeselect={false}
           comboboxProps={{ withinPortal: true }}
         />
-        <Text size="xs" c="var(--ink-3)">
+        <Hint>
           <Trans>
             Translations other than English are machine-made and being corrected over time; anything
             still untranslated falls back to English.
           </Trans>
-        </Text>
+        </Hint>
         <ModalFooter><Button onClick={close}><Trans>Done</Trans></Button></ModalFooter>
     </FormModal>
   )

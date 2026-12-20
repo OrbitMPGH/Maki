@@ -14,7 +14,7 @@ public record NoteCountDto(int ChapterId, int Mine, int Shared, int Total);
 [ApiController, Route("api/v1")]
 public class NotesController(
     ILocalizer localizer, MakiDbContext db, ICurrentUser currentUser, InboxService inbox, EventBroadcaster events,
-    IAppSettings appSettings, ILogger<NotesController> logger) : ControllerBase {
+    IAppSettings appSettings, ILogger<NotesController> logger) : MakiControllerBase(localizer) {
     [HttpGet("chapters/{chapterId:int}/notes")]
     public async Task<IActionResult> List(int chapterId, CancellationToken ct) {
         if (!await db.Chapters.AnyAsync(c => c.Id == chapterId, ct)) return NotFound();
@@ -33,16 +33,16 @@ public class NotesController(
     }
 
     [HttpPost("chapters/{chapterId:int}/notes")]
-    public async Task<IActionResult> Create(int chapterId, [FromBody] CreateNoteRequest request, CancellationToken ct) {
+    public async Task<IActionResult> Create(int chapterId, CreateNoteRequest request, CancellationToken ct) {
         if (Invalid(request.Body, out var body) is { } bad) return bad;
-        if (request.PageIndex is < 0) return this.Fail(localizer, "error.notes.badPage");
-        if (!TryParseVisibility(request.Visibility, out var visibility)) return this.Fail(localizer, "error.notes.badVisibility");
+        if (request.PageIndex is < 0) return Fail("error.notes.badPage");
+        if (!TryParseVisibility(request.Visibility, out var visibility)) return Fail("error.notes.badVisibility");
         var chapter = await db.Chapters.AsNoTracking().Where(c => c.Id == chapterId).Select(c => new { c.Id, c.SeriesId })
             .FirstOrDefaultAsync(ct);
         if (chapter is null) return NotFound();
         var note = new ChapterNote {
             SeriesId = chapter.SeriesId, ChapterId = chapter.Id, AuthorId = currentUser.UserId, PageIndex = request.PageIndex,
-            Visibility = visibility, Body = body, CreatedAt = DateTime.UtcNow};
+            Visibility = visibility, Body = body, CreatedAt = UtcNow};
         db.ChapterNotes.Add(note);
         if (await SaveAsync(ct) is { } gone) return gone;
         if (visibility == NoteVisibility.Shared) await BroadcastAsync(note.SeriesId, note.ChapterId, ct);
@@ -50,7 +50,7 @@ public class NotesController(
     }
 
     [HttpPost("notes/{id:int}/replies")]
-    public async Task<IActionResult> Reply(int id, [FromBody] ReplyNoteRequest request, CancellationToken ct) {
+    public async Task<IActionResult> Reply(int id, ReplyNoteRequest request, CancellationToken ct) {
         if (Invalid(request.Body, out var body) is { } bad) return bad;
         var seriesId = await db.ChapterNotes.Where(n => n.Id == id).Select(n => (int?)n.SeriesId).FirstOrDefaultAsync(ct);
         if (seriesId is null) return NotFound();
@@ -61,25 +61,25 @@ public class NotesController(
             root = target?.ParentId is { } parentId
                 ? await db.ChapterNotes.FirstOrDefaultAsync(n => n.Id == parentId, ct)
                 : target;
-            // A private note has no thread, and saying so would confirm it exists.
+
             if (root is null || root.Visibility != NoteVisibility.Shared) return NotFound();
-            if (root.DeletedAt is not null) return this.Fail(localizer, "error.notes.deleted");
+            if (root.DeletedAt is not null) return Fail("error.notes.deleted");
             reply = new ChapterNote {
                 SeriesId = root.SeriesId, ChapterId = root.ChapterId, AuthorId = currentUser.UserId, ParentId = root.Id,
-                Visibility = NoteVisibility.Shared, Body = body, CreatedAt = DateTime.UtcNow};
+                Visibility = NoteVisibility.Shared, Body = body, CreatedAt = UtcNow};
             db.ChapterNotes.Add(reply);
             if (await SaveAsync(ct) is { } gone) return gone;
         }
         await BroadcastAsync(root.SeriesId, root.ChapterId, ct);
         try { await NotifyRepliedAsync(root, ct); } catch (Exception ex) when (ex is not OperationCanceledException) {
-            // The reply is saved; a failed request here would only invite a duplicate retry.
+
             logger.LogWarning(ex, "Could not raise reply notifications for note {NoteId}", root.Id);
         }
         return Ok((await ThreadsAsync([reply], ct))[0]);
     }
 
     [HttpPatch("notes/{id:int}")]
-    public async Task<IActionResult> Update(int id, [FromBody] UpdateNoteRequest request, CancellationToken ct) {
+    public async Task<IActionResult> Update(int id, UpdateNoteRequest request, CancellationToken ct) {
         var seriesId = await db.ChapterNotes.Where(n => n.Id == id).Select(n => (int?)n.SeriesId).FirstOrDefaultAsync(ct);
         if (seriesId is null) return NotFound();
         int rootId;
@@ -88,29 +88,29 @@ public class NotesController(
         using (await SeriesLocks.SeriesAsync(seriesId.Value, ct)) {
             var note = await db.ChapterNotes.FirstOrDefaultAsync(n => n.Id == id, ct);
             if (note is null) return NotFound();
-            if (note.AuthorId != currentUser.UserId) return this.Forbidden(localizer, "error.notes.notYours");
-            if (note.DeletedAt is not null) return this.Fail(localizer, "error.notes.deleted");
+            if (note.AuthorId != currentUser.UserId) return ForbiddenMsg("error.notes.notYours");
+            if (note.DeletedAt is not null) return Fail("error.notes.deleted");
             var wasShared = note.Visibility == NoteVisibility.Shared;
             var isReply = note.ParentId is not null;
             if (request.Body is not null) {
                 if (Invalid(request.Body, out var body) is { } bad) return bad;
                 if (body != note.Body) {
                     note.Body = body;
-                    note.EditedAt = DateTime.UtcNow;
+                    note.EditedAt = UtcNow;
                 }
             }
             if (request.ClearPage == true || request.PageIndex is not null) {
-                if (isReply || request.PageIndex is < 0) return this.Fail(localizer, "error.notes.badPage");
+                if (isReply || request.PageIndex is < 0) return Fail("error.notes.badPage");
                 note.PageIndex = request.ClearPage == true ? null : request.PageIndex;
             }
             if (request.Visibility is not null) {
                 if (!TryParseVisibility(request.Visibility, out var visibility) || (isReply && visibility != note.Visibility))
-                    return this.Fail(localizer, "error.notes.badVisibility");
+                    return Fail("error.notes.badVisibility");
                 if (visibility != note.Visibility) {
                     var replies = await db.ChapterNotes.Where(n => n.ParentId == note.Id).ToListAsync(ct);
-                    // Turning it private would take other people's words out of view with it.
+
                     if (visibility == NoteVisibility.Private && replies.Any(r => r.AuthorId != note.AuthorId))
-                        return this.Conflict(localizer, "error.notes.hasReplies");
+                        return ConflictMsg("error.notes.hasReplies");
                     note.Visibility = visibility;
                     foreach (var reply in replies) reply.Visibility = visibility;
                 }
@@ -137,8 +137,8 @@ public class NotesController(
             var mine = note.AuthorId == currentUser.UserId;
             shared = note.Visibility == NoteVisibility.Shared;
             if (!mine && !(shared && currentUser.Has(MakiPermission.Admin)))
-                return this.Forbidden(localizer, "error.notes.notYours");
-            if (note.DeletedAt is not null) return this.Fail(localizer, "error.notes.deleted");
+                return ForbiddenMsg("error.notes.notYours");
+            if (note.DeletedAt is not null) return Fail("error.notes.deleted");
             chapterId = note.ChapterId;
             if (note.ParentId is { } parentId) {
                 db.ChapterNotes.Remove(note);
@@ -147,11 +147,11 @@ public class NotesController(
                     !await db.ChapterNotes.AnyAsync(n => n.ParentId == parentId && n.Id != note.Id, ct))
                     db.ChapterNotes.Remove(root);
             } else if (await db.ChapterNotes.AnyAsync(n => n.ParentId == note.Id && n.AuthorId != note.AuthorId, ct)) {
-                note.Body = string.Empty;
-                note.DeletedAt = DateTime.UtcNow;
+                note.Body = "";
+                note.DeletedAt = UtcNow;
                 note.DeletedByModerator = !mine;
             } else {
-                // Every reply under it is the author's own, and the self-reference cascades them.
+
                 db.ChapterNotes.Remove(note);
             }
             await db.SaveChangesAsync(ct);
@@ -160,35 +160,35 @@ public class NotesController(
         return NoContent();
     }
 
-    private IActionResult? Invalid(string? raw, out string body) {
-        body = raw?.Trim() ?? string.Empty;
-        if (body.Length == 0) return this.Fail(localizer, "error.notes.empty");
+    IActionResult? Invalid(string? raw, out string body) {
+        body = raw?.Trim() ?? "";
+        if (body.Length == 0) return Fail("error.notes.empty");
         return body.Length > ChapterNote.MaxBodyLength
-            ? this.Fail(localizer, "error.notes.tooLong", new { max = ChapterNote.MaxBodyLength })
+            ? Fail("error.notes.tooLong", new { max = ChapterNote.MaxBodyLength })
             : null;
     }
 
-    private static bool TryParseVisibility(string? raw, out NoteVisibility visibility) {
+    static bool TryParseVisibility(string? raw, out NoteVisibility visibility) {
         visibility = NoteVisibility.Private;
         return raw is null || (Enum.TryParse(raw, ignoreCase: true, out visibility) && Enum.IsDefined(visibility));
     }
 
-    private async Task<IActionResult?> SaveAsync(CancellationToken ct) {
+    async Task<IActionResult?> SaveAsync(CancellationToken ct) {
         try {
             await db.SaveChangesAsync(ct);
             return null;
         } catch (DbUpdateException ex) when (DbErrors.IsForeignKeyViolation(ex)) {
-            return this.NotFoundMessage(localizer, "error.notes.chapterGone");
+            return NotFoundMsg("error.notes.chapterGone");
         }
     }
 
-    private async Task BroadcastAsync(int seriesId, int chapterId, CancellationToken ct) {
+    async Task BroadcastAsync(int seriesId, int chapterId, CancellationToken ct) {
         var rootFolderId = await db.Series.Where(s => s.Id == seriesId).Select(s => (int?)s.RootFolderId).FirstOrDefaultAsync(ct);
         if (rootFolderId is not { } folder) return;
         try { await events.ChapterNotesChanged(seriesId, chapterId, folder); } catch (Exception ex) { logger.LogWarning(ex, "Could not broadcast a notes change on chapter {ChapterId}", chapterId); }
     }
 
-    private async Task NotifyRepliedAsync(ChapterNote root, CancellationToken ct) {
+    async Task NotifyRepliedAsync(ChapterNote root, CancellationToken ct) {
         var me = currentUser.UserId;
         var participants = await db.ChapterNotes.Where(n => n.Id == root.Id || n.ParentId == root.Id)
             .Where(n => n.AuthorId != null && n.AuthorId != me)
@@ -210,12 +210,12 @@ public class NotesController(
             var name = UserNameVisibility.ShownName(replier.DisplayName, replier.UserName, loginNamesVisible || recipient.Permissions.Grants(MakiPermission.Admin));
             inbox.Raise(InboxEventType.NoteReply, new InboxMessage(
                 Key: "inbox.noteReply",
-                Params: InboxMessage.Args(new { userName = name ?? string.Empty, hasName = name is null ? "no" : "yes", chapter = label }),
+                Params: InboxMessage.Args(new { userName = name ?? "", hasName = name is null ? "no" : "yes", chapter = label }),
                 SeriesId: root.SeriesId, ChapterId: root.ChapterId, Url: $"/read/{root.ChapterId}?notes={root.Id}"), InboxAudience.User(recipient.Id));
         }
     }
 
-    private async Task<List<NoteDto>> ThreadsAsync(IReadOnlyCollection<ChapterNote> notes, CancellationToken ct) {
+    async Task<List<NoteDto>> ThreadsAsync(IReadOnlyCollection<ChapterNote> notes, CancellationToken ct) {
         var authorIds = notes.Where(n => n.AuthorId != null).Select(n => n.AuthorId!.Value).Distinct().ToList();
         var authors = await db.Users.Where(u => authorIds.Contains(u.Id)).Select(u => new { u.Id, u.DisplayName, u.UserName })
             .ToDictionaryAsync(u => u.Id, ct);

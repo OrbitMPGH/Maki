@@ -1,6 +1,5 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
+import { expect, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { Group } from '@mantine/core'
-import { expect } from 'storybook/test'
 import { ContentRatingChip } from './ContentRatingChip'
 
 const RATINGS = [['Safe', 'safe'], ['Suggestive', 'suggestive'], ['Erotica', 'erotica'], ['Pornographic', 'pornographic']] as const

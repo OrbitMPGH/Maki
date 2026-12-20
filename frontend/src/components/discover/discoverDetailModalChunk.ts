@@ -1,5 +1,5 @@
-import { ensureCatalogGroup } from '../../i18n'
-import { skipSpeculativeFetch, warmChunk } from '../../lib/routePreload'
+import { ensureCatalogGroup } from '@/i18n'
+import { skipSpeculativeFetch, warmChunk } from '@/lib/routePreload'
 
 export const loadDiscoverDetailModal = () => Promise.all([import('./DiscoverDetailModal'), ensureCatalogGroup('glossary').catch(() => {})]).then(([m]) => m)
 let warmed = false

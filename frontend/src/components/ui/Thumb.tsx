@@ -1,7 +1,7 @@
 import type { CSSProperties, HTMLAttributes } from 'react'
-import { smallCoverUrl } from '../../lib/coverSrcSet'
-import { thumbHashStyle } from '../../lib/thumbhash'
-import { useImageReveal } from '../../lib/useImageReveal'
+import { smallCoverUrl } from '@/lib/coverSrcSet'
+import { thumbHashStyle } from '@/lib/thumbhash'
+import { useImageReveal } from '@/lib/useImageReveal'
 
 export type ThumbSize = 'sm' | 'md' | 'lg'
 type ThumbProps = HTMLAttributes<HTMLSpanElement> &  {

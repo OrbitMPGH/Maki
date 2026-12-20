@@ -1,12 +1,10 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor, within } from 'storybook/test'
 import { delay, http, HttpResponse } from 'msw'
-import { api, failApi, getHang, getJson, neverResolve, postJson } from '../../.storybook/mocks/api'
-import { chaptersFor } from '../../.storybook/mocks/series/fixtures'
-import { settingsMsw } from '../../.storybook/mocks/settings'
-import { pageConversionIdle, pageConversionOff, pageConversionRunning } from '../../.storybook/mocks/settings/data'
-import { estimateFailed, estimateIdle, estimateRunning, keptPreviewHandler, pageConversionRules, pageConversionScope } from '../../.storybook/mocks/settings/pageConversion'
-import { bodyOf, clickBtn, clickRole, dialogOf, noRole, noText, openDialog, route, seeRole, seeText, textPlay, type ClickUser, type Scope, type TextMatch } from '../../.storybook/storyHelpers'
+import { api, failApi, getHang, getJson, neverResolve, postJson } from '@sb/mocks/api'
+import { chaptersFor } from '@sb/mocks/series/fixtures'
+import { settingsMsw } from '@sb/mocks/settings'
+import { pageConversionIdle, pageConversionOff, pageConversionRunning } from '@sb/mocks/settings/data'
+import { estimateFailed, estimateIdle, estimateRunning, keptPreviewHandler, pageConversionRules, pageConversionScope } from '@sb/mocks/settings/pageConversion'
+import { bodyOf, clickBtn, clickRole, dialogOf, expect, goneRole, noRole, noText, openDialog, route, seeRole, seeText, textPlay, wf, within, type ClickUser, type Meta, type Scope, type StoryObj, type TextMatch } from '@sb/storyHelpers'
 import PageConversionWizardPage from './PageConversionWizardPage'
 
 const meta = {
@@ -60,7 +58,7 @@ const retryStaysPutStory = (method: 'get' | 'post', path: string, okBody: object
     play: async ({ canvas, userEvent }) => {
       const retry = await canvas.findByRole('button', { name: 'Retry' })
       await userEvent.click(retry)
-      await waitFor(() => expect(retry).toHaveAttribute('data-loading'))
+      await wf(() => expect(retry).toHaveAttribute('data-loading'))
       await expect(retry).toBeInTheDocument()
       if (extra) await extra(canvas)
     },
@@ -93,34 +91,34 @@ export const EstimateFailed: Story = {
     await seeRole(d, 'button', 'Try again')
   },
 }
-export const ColourTargetSheet: Story = chipStory(COL_REST, async (d, { canvas, userEvent }) => {
+export const ColourTargetSheet = chipStory(COL_REST, async (d, { canvas, userEvent }) => {
   await seeRole(d, 'button', /Ashen Crown Regression.*Ch\.12/)
   await expect(radio(d, 'AVIF')).toBeChecked()
-  for (const t of [/, 62%$/, 'As WebP', 'As JPEG XL']) await waitFor(() => expect(d.getByText(t)).toBeVisible())
+  for (const t of [/, 62%$/, 'As WebP', 'As JPEG XL']) await wf(() => expect(d.getByText(t)).toBeVisible())
   d.getByRole('slider', { name: 'Quality' }).focus()
   await userEvent.keyboard('{Home}')
-  await waitFor(() => expect(d.getByText(/, 27%$/)).toBeVisible())
+  await wf(() => expect(d.getByText(/, 27%$/)).toBeVisible())
   await clickBtn(d, userEvent, 'Done')
-  await waitFor(() => expect(chip(canvas, COL_REST)).toHaveTextContent('AVIFSmallest'))
+  await wf(() => expect(chip(canvas, COL_REST)).toHaveTextContent('AVIFSmallest'))
 }, { title: COL_REST, h: [settingsHandler(colourAvif)] })
-export const ColourSameAsBlackAndWhite: Story = chipStory(COL_VOL, async (d, { canvas, userEvent }) => {
+export const ColourSameAsBlackAndWhite = chipStory(COL_VOL, async (d, { canvas, userEvent }) => {
   await expect(radio(d, 'Same')).toBeChecked()
   await seeText(d, 'Colour pages are stored like black-and-white pages in this row: WebP, Balanced.')
   await noRole(d, 'slider', 'Quality')
   await clickRole(d, userEvent, 'radio', 'AVIF')
   await seeRole(d, 'slider', 'Quality')
   await clickBtn(d, userEvent, 'Done')
-  await waitFor(() => expect(chip(canvas, COL_VOL)).toHaveTextContent('AVIFBalanced'))
+  await wf(() => expect(chip(canvas, COL_VOL)).toHaveTextContent('AVIFBalanced'))
 }, { title: COL_VOL })
-export const BlackAndWhiteSheetUsesGreyPages: Story = chipStory(BW_REST, async (d, { userEvent }) => {
+export const BlackAndWhiteSheetUsesGreyPages = chipStory(BW_REST, async (d, { userEvent }) => {
   await seeRole(d, 'button', /Lanterns Over Kasumi/)
   await noRole(d, 'radio', 'Same')
   await expect(await d.findByRole('img', { name: 'Converted page' })).toBeInTheDocument()
   await clickRole(d, userEvent, 'radio', 'Fit')
   await expect(radio(d, 'Fit')).toBeChecked()
 })
-export const KeptPageSaysWhy: Story = chipStory(BW_REST, async (d) => { await seeText(d, 'Converting would not make this page at least 5% smaller, so the pass keeps it as it is.') }, { h: [keptPreviewHandler('notsmaller')] })
-export const NoPagesOfThatKind: Story = chipStory(COL_REST, async (d) => {
+export const KeptPageSaysWhy = chipStory(BW_REST, async (d) => { await seeText(d, 'Converting would not make this page at least 5% smaller, so the pass keeps it as it is.') }, { h: [keptPreviewHandler('notsmaller')] })
+export const NoPagesOfThatKind = chipStory(COL_REST, async (d) => {
   await seeText(d, 'Maki found no colour pages in the files this row converts. Pick a page from your library to see the target on.')
   await seeRole(d, 'button', 'Pick another page')
 }, { h: [postJson('/pageconversion/samples/row', { samples: [] })] })
@@ -132,7 +130,7 @@ export const EditRuleConditions: Story = {
     await clickRole(bodyOf(canvasElement), userEvent, 'menuitem', 'Series type')
     await seeRole(canvas, 'combobox', 'Series type')
     await clickRole(canvas, userEvent, 'radio', 'Skipped')
-    await waitFor(() => expect(canvas.queryByRole('button', { name: chipName(BW_VOL) })).toBeNull())
+    await wf(() => expect(canvas.queryByRole('button', { name: chipName(BW_VOL) })).toBeNull())
     await expect(canvas.getAllByText('Skipped, left as they are')).toHaveLength(2)
   },
 }
@@ -170,7 +168,7 @@ export const SaveOnlyFollowsWhatWouldSave: Story = {
       const d = await openChip(canvas, userEvent, canvasElement, COL_REST)
       await clickRole(d, userEvent, 'radio', format)
       await clickBtn(d, userEvent, 'Done')
-      await waitFor(() => expect(bodyOf(canvasElement).queryByRole('dialog')).toBeNull())
+      await goneRole(bodyOf(canvasElement), 'dialog')
     }
     await expect(await canvas.findByRole('button', { name: 'Save only' })).toBeDisabled()
     await pickColour('WebP')
@@ -187,11 +185,11 @@ export const FirstSwitchOnRecommends: Story = {
   parameters: msw(noRules, getJson('/pageconversion', { ...pageConversionOff, jpegXlAvailable: false })),
   play: async ({ canvas, canvasElement, userEvent }) => {
     await clickRole(canvas, userEvent, 'switch', 'Convert pages')
-    await waitFor(() => expect(chip(canvas, BW_REST)).toHaveTextContent('AVIFCompact'))
+    await wf(() => expect(chip(canvas, BW_REST)).toHaveTextContent('AVIFCompact'))
     await expect(chip(canvas, COL_REST)).toHaveTextContent('AVIFHigh')
     await expect(btn(canvas, /^Only in Maki/)).toHaveAttribute('aria-pressed', 'true')
     await clickBtn(canvas, userEvent, /^Also in apps like Mihon/)
-    await waitFor(() => expect(btn(canvas, /^Also in apps like Mihon/)).toHaveAttribute('aria-pressed', 'true'))
+    await wf(() => expect(btn(canvas, /^Also in apps like Mihon/)).toHaveAttribute('aria-pressed', 'true'))
     await expect(btn(canvas, /^Only in Maki/)).toHaveAttribute('aria-pressed', 'false')
     await clickBtn(canvas, userEvent, /^Also in KOReader/)
     await expect(chip(canvas, BW_REST)).toHaveTextContent('WebPCompact')
@@ -225,7 +223,7 @@ export const SaveWhilePassRunsAsksFirst: Story = {
     starts = 0
     await editBwToWebp(ctx)
     await clickBtn(await openDialog(ctx.canvas, ctx.userEvent, 'Save and start', PAUSE, ctx.canvasElement), ctx.userEvent, 'Restart')
-    await waitFor(() => expect(starts).toBe(1))
+    await wf(() => expect(starts).toBe(1))
   },
 }
 export const PauseQuestionExplainsTheChoices: Story = {
@@ -270,8 +268,8 @@ export const CountsFail: Story = {
   parameters: msw(failApi('post', '/pageconversion/scope', 500, 'No')),
   play: async ({ canvas }) => { await seeText(canvas, 'The counts could not be loaded. The rules still save as you wrote them.'); await seeRole(canvas, 'button', 'Retry') },
 }
-export const CountsRetryStaysPut: Story = retryStaysPutStory('post', '/pageconversion/scope', pageConversionScope)
-export const RulesRetryKeepsThePlan: Story = retryStaysPutStory('get', '/pageconversion/rules', { rules: [] }, (c) => seeText(c, 'Every file'))
+export const CountsRetryStaysPut = retryStaysPutStory('post', '/pageconversion/scope', pageConversionScope)
+export const RulesRetryKeepsThePlan = retryStaysPutStory('get', '/pageconversion/rules', { rules: [] }, (c) => seeText(c, 'Every file'))
 export const RulesFailToLoad: Story = {
   parameters: msw(failApi('get', '/pageconversion/rules', 500, 'The rules table is locked')),
   play: async ({ canvas }) => {
@@ -297,7 +295,7 @@ export const StatusFailsToLoad: Story = {
 }
 export const RulesFailWhileThePageLoads: Story = {
   parameters: msw(failApi('get', '/pageconversion/rules', 500, 'Rules unreadable'), getHang('/pageconversion')),
-  play: async () => { await waitFor(() => expect(toastsSaying('Rules unreadable')).toHaveLength(1)) },
+  play: async () => { await wf(() => expect(toastsSaying('Rules unreadable')).toHaveLength(1)) },
 }
 export const SlowCounts: Story = {
   parameters: msw(http.post(api('/pageconversion/scope'), async () => { await delay(60_000); return HttpResponse.json(pageConversionScope) })),
@@ -311,15 +309,15 @@ export const CustomTargets: Story = {
     await noText(canvas, 'Sets the targets for files no rule covers.')
   },
 }
-export const SheetHoldsTheCompareHeight: Story = chipStory(BW_REST, async (d) => { expect((await d.findByLabelText('Loading the page')).getBoundingClientRect().height).toBeGreaterThanOrEqual(320) }, { h: [http.post(api('/pageconversion/samples/row'), neverResolve)] })
-export const PickWhileRowPagesLoad: Story = chipStory(BW_REST, async (sheet, { canvasElement, userEvent }) => {
+export const SheetHoldsTheCompareHeight = chipStory(BW_REST, async (d) => { expect((await d.findByLabelText('Loading the page')).getBoundingClientRect().height).toBeGreaterThanOrEqual(320) }, { h: [http.post(api('/pageconversion/samples/row'), neverResolve)] })
+export const PickWhileRowPagesLoad = chipStory(BW_REST, async (sheet, { canvasElement, userEvent }) => {
   await sheet.findByLabelText('Loading the page')
   const picker = await openDialog(sheet, userEvent, 'Pick another page', 'Pick another page', canvasElement)
   await clickBtn(picker, userEvent, 'Starlit Ferry')
   await clickBtn(picker, userEvent, /Ch\. ?1\b/)
   await clickBtn(picker, userEvent, 'Compare this page')
-  await waitFor(() => expect(bodyOf(canvasElement).queryByRole('dialog', { name: 'Pick another page' })).toBeNull())
-  await waitFor(() => expect(canvasElement.ownerDocument.querySelector('.pc-compare-skeleton')).toBeNull())
+  await goneRole(bodyOf(canvasElement), 'dialog', 'Pick another page')
+  await wf(() => expect(canvasElement.ownerDocument.querySelector('.pc-compare-skeleton')).toBeNull())
 }, {
   h: [
     http.post(api('/pageconversion/samples/row'), neverResolve), getJson('/series', [{ id: 1, title: 'Starlit Ferry', displayTitle: 'Starlit Ferry', sortTitle: 'Starlit Ferry' }]),
@@ -332,7 +330,7 @@ export const RowPagesFailToLoad: Story = {
     const title = await sheet.findByText("Couldn't load the pages for this row. Pick a page from your library instead.")
     await noText(sheet, /^Maki found no /)
     await clickBtn(within(title.closest('[role="alert"]') as HTMLElement), userEvent, 'Retry')
-    await waitFor(() => expect(rowSamplesAsked).toBe(2))
+    await wf(() => expect(rowSamplesAsked).toBe(2))
   }, { h: [http.post(api('/pageconversion/samples/row'), () => (++rowSamplesAsked, HttpResponse.json({ error: 'The sample index is busy' }, { status: 500 })))] }),
   beforeEach: () => { rowSamplesAsked = 0 },
 }

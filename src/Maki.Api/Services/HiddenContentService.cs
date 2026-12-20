@@ -1,11 +1,11 @@
 namespace Maki.Api.Services;
 
 public class HiddenContentService(IUserSettings userSettings, VectorIndexCache vectorIndex, CatalogueIndexCache catalogueIndex, MangaBakaLocalStore store) {
-    private IReadOnlyList<CatalogueTerm>? _terms;
-    private bool _loaded;
+    IReadOnlyList<CatalogueTerm>? _terms;
+    bool _loaded;
     public async Task<IReadOnlyList<CatalogueTerm>?> TermsAsync(CancellationToken ct = default) {
         if (!_loaded) {
-            _terms = HiddenContentSpec.Parse(await userSettings.GetAsync(SettingKeys.DiscoverHidden, ct)).Terms;
+            _terms = HiddenContentSpec.Parse(await userSettings.GetAsync(DiscoverHidden, ct)).Terms;
             _loaded = true;
         }
         return _terms;
@@ -34,8 +34,7 @@ public class HiddenContentService(IUserSettings userSettings, VectorIndexCache v
         if (await TermsAsync(ct) is not { Count: > 0 } terms) return null;
         var ids = candidates as IReadOnlyCollection<long> ?? candidates.ToList();
         if (vectorIndex.TryGetLoaded() is { } index) {
-            // The index leaves out unrated titles and novels, which relations carry; those are read from the
-            // dump, or a hidden one would read as allowed only while the index happens to be loaded.
+
             var unindexed = ids.Where(id => !index.TryGetRow(id, out _)).ToList();
             HashSet<long> hiddenUnindexed = unindexed.Count == 0 ? [] : await store.GetHiddenIdsAsync(unindexed, terms, ct);
             var plan = index.Plan(new RecommendationFilters(Hidden: terms));
@@ -47,7 +46,7 @@ public class HiddenContentService(IUserSettings userSettings, VectorIndexCache v
 
     public Task<Func<long, bool>?> PredicateAsync(IEnumerable<MangaBakaRecommendation> candidates, CancellationToken ct = default) =>
         PredicateAsync(Ids(candidates), ct);
-    private static IEnumerable<long> Ids(IEnumerable<MangaBakaRecommendation> items) {
+    static IEnumerable<long> Ids(IEnumerable<MangaBakaRecommendation> items) {
         foreach (var item in items)
             if (long.TryParse(item.ProviderId, out var id)) yield return id;
     }

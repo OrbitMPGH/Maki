@@ -4,7 +4,6 @@ using System.Text;
 
 namespace Maki.Desktop;
 
-// Reads desktop.* keys from embedded server.po catalogues (Maki.Locales.{locale}.po).
 internal static class Strings {
     private static readonly Dictionary<string, string> English = Load("en");
     private static readonly Dictionary<string, string> Local = Load(Locale(CultureInfo.CurrentUICulture));

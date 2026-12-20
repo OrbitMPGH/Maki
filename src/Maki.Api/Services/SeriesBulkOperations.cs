@@ -15,11 +15,11 @@ public sealed record SeriesBulkStatus(Guid OperationId, string Action, string St
     int Succeeded, int Failed, IReadOnlyList<SeriesBulkFailure> Failures);
 
 public sealed class SeriesBulkOperation {
-    private readonly Lock _lock = new();
-    private readonly List<SeriesBulkFailure> _failures = [];
-    private int _done;
-    private int _succeeded;
-    private string _state = "queued";
+    readonly Lock _lock = new();
+    readonly List<SeriesBulkFailure> _failures = [];
+    int _done;
+    int _succeeded;
+    string _state = "queued";
     public required Guid Id { get; init; }
     public required SeriesBulkAction Action { get; init; }
     public required SeriesBulkCaller Caller { get; init; }
@@ -49,7 +49,7 @@ public sealed class SeriesBulkOperation {
     public void Finish(bool cancelled) {
         lock (_lock) {
             _state = cancelled ? "cancelled" : "finished";
-            FinishedAt = DateTime.UtcNow;
+            FinishedAt = UtcNow;
         }
     }
 
@@ -62,10 +62,10 @@ public sealed class SeriesBulkOperation {
 
 public sealed class SeriesBulkOperations {
     public const int MaxSeries = 5000;
-    private static readonly TimeSpan KeepFinished = TimeSpan.FromHours(1);
-    private readonly ConcurrentDictionary<Guid, SeriesBulkOperation> _operations = new();
-    private readonly Channel<SeriesBulkOperation> _files = Channel.CreateUnbounded<SeriesBulkOperation>();
-    private readonly Channel<SeriesBulkOperation> _work = Channel.CreateUnbounded<SeriesBulkOperation>();
+    static readonly TimeSpan KeepFinished = Hours(1);
+    readonly ConcurrentDictionary<Guid, SeriesBulkOperation> _operations = new();
+    readonly Channel<SeriesBulkOperation> _files = Channel.CreateUnbounded<SeriesBulkOperation>();
+    readonly Channel<SeriesBulkOperation> _work = Channel.CreateUnbounded<SeriesBulkOperation>();
     public static bool IsFileOperation(SeriesBulkAction action) => action is SeriesBulkAction.Move or SeriesBulkAction.Rename;
     public SeriesBulkOperation Enqueue(SeriesBulkAction action, IReadOnlyList<int> seriesIds, SeriesBulkCaller caller,
         int? rootFolderId = null, bool moveFiles = false) {
@@ -100,8 +100,8 @@ public sealed class SeriesBulkOperations {
     public IReadOnlyList<SeriesBulkOperation> Active() => [.. _operations.Values.Where(o => !o.IsFinished)];
     public ValueTask<SeriesBulkOperation> ReadAsync(bool files, CancellationToken ct) =>
         (files ? _files : _work).Reader.ReadAsync(ct);
-    private void Prune() {
-        var cutoff = DateTime.UtcNow - KeepFinished;
+    void Prune() {
+        var cutoff = UtcNow - KeepFinished;
         foreach (var (id, operation) in _operations)
             if (operation.FinishedAt is { } finished && finished < cutoff) _operations.TryRemove(id, out _);
     }

@@ -1,12 +1,12 @@
 namespace Maki.Sources.Custom;
 
 public sealed partial class CustomSource {
-    private const string ThemesiaChapterItems = "#chapterlist li, div.eplister li, div.bxcl li, div.cl li";
-    [GeneratedRegex(@"ts_reader\.run\((\{.*?\})\);", RegexOptions.Singleline)]
+    const string ThemesiaChapterItems = "#chapterlist li, div.eplister li, div.bxcl li, div.cl li";
+    [GeneratedRegex(@"ts_reader\.run\((\{.*?\})\);", Singleline)]
     private static partial Regex TsReader();
-    private async Task<IReadOnlyList<SourceSeriesResult>> ThemesiaSearchAsync(string title, CancellationToken ct) {
+    async Task<IReadOnlyList<SourceSeriesResult>> ThemesiaSearchAsync(string title, CancellationToken ct) {
         var page = await FetchAsync(new Uri(_base, $"?s={Uri.EscapeDataString(title)}"), ct);
-        var results = new List<SourceSeriesResult>();
+        List<SourceSeriesResult> results = [];
         foreach (var card in page.Document.QuerySelectorAll("div.bsx, div.listupd .bs")) {
             var link = card.QuerySelector("a[href]");
             if (Resolve(page.Url, link?.GetAttribute("href")) is not { } href || ResolveSeriesIdFromUrl(href) is not { } id)
@@ -18,12 +18,12 @@ public sealed partial class CustomSource {
         return results.DistinctBy(r => r.SourceSeriesId).ToList();
     }
 
-    private async Task<SourceSeriesDetail> ThemesiaSeriesAsync(string seriesId, CancellationToken ct) {
+    async Task<SourceSeriesDetail> ThemesiaSeriesAsync(string seriesId, CancellationToken ct) {
         var url = SeriesUrl(seriesId);
         var page = await FetchAsync(url, ct);
         var doc = page.Document;
         var status = doc.QuerySelectorAll(".imptdt, .tsinfo .imptdt, .infotable tr")
-            .FirstOrDefault(e => e.TextContent.Contains("Status", StringComparison.OrdinalIgnoreCase))
+            .FirstOrDefault(e => e.TextContent.Contains("Status", OrdinalIgnoreCase))
             ?.QuerySelector("i, a, td:last-child")?.TextContent;
         return new SourceSeriesDetail(
             seriesId, Clean(doc.QuerySelector("h1.entry-title")?.TextContent) ?? Meta(page, "og:title") ?? seriesId,
@@ -33,23 +33,23 @@ public sealed partial class CustomSource {
             CustomSourceEnums.Status(Clean(status)));
     }
 
-    private async Task<IReadOnlyList<ListedChapter>> ThemesiaEntriesAsync(string seriesId, CancellationToken ct) {
+    async Task<IReadOnlyList<ListedChapter>> ThemesiaEntriesAsync(string seriesId, CancellationToken ct) {
         var page = await FetchAsync(SeriesUrl(seriesId), ct);
         var items = page.Document.QuerySelectorAll(ThemesiaChapterItems).ToList();
         if (items.Count == 0)
             throw new SourceErrorException($"{DisplayName}: no MangaThemesia chapter list on {page.Url.AbsolutePath}");
-        var entries = new List<ListedChapter>();
+        List<ListedChapter> entries = [];
         foreach (var item in items.Take(MaxChapters)) {
             if (Resolve(page.Url, item.QuerySelector("a[href]")?.GetAttribute("href")) is not { } href
                 || CustomTemplate.Match(_base, ChapterTemplate, href, CustomTemplate.ChapterId) is not { } chapterId)
                 continue;
-            // One selector at a time: a group matches in document order, and the link wraps .chapternum and the date.
+
             var label = new[] { ".chapternum", ".lchx", ".eph-num a" }.Select(css => Clean(item.QuerySelector(css)?.TextContent))
                 .FirstOrDefault(text => text is not null) ?? Clean(item.GetAttribute("data-num"));
             var parsed = ChapterNumberParser.Parse(label);
             var title = parsed.Number is null ? label : null;
             parsed = parsed.OrSlugNumber(href.AbsoluteUri);
-            if (parsed.Number is null && decimal.TryParse(item.GetAttribute("data-num"), NumberStyles.Number, CultureInfo.InvariantCulture, out var num)) {
+            if (parsed.Number is null && decimal.TryParse(item.GetAttribute("data-num"), Number, Inv, out var num)) {
                 parsed = parsed with { Number = num, IsOneShot = false };
                 title = null;
             }
@@ -62,9 +62,9 @@ public sealed partial class CustomSource {
         return entries;
     }
 
-    private async Task<List<string>> ThemesiaPagesAsync(Uri chapterUrl, CancellationToken ct) {
+    async Task<List<string>> ThemesiaPagesAsync(Uri chapterUrl, CancellationToken ct) {
         var page = await FetchAsync(chapterUrl, ct);
-        var urls = new List<string>();
+        List<string> urls = [];
         if (TsReader().Match(page.Body) is { Success: true } match)
             try {
                 using var json = JsonDocument.Parse(match.Groups[1].Value);
@@ -76,7 +76,7 @@ public sealed partial class CustomSource {
                         urls = ImageUrls(page, images.EnumerateArray().Select(i => i.ValueKind == JsonValueKind.String ? i.GetString() : null));
                 }
             } catch (JsonException) {
-                // A site that tampers with the call gets the markup fallback below.
+
             }
         if (urls.Count == 0)
             urls = ImageUrls(page, page.Document.QuerySelectorAll("#readerarea img").Select(MadaraParser.ImageUrl));
@@ -84,6 +84,6 @@ public sealed partial class CustomSource {
         return urls;
     }
 
-    private static string? Clean(string? text) =>
-        string.IsNullOrWhiteSpace(text) ? null : string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+    static string? Clean(string? text) =>
+        Blank(text) ? null : string.Join(' ', text.Split((char[]?)null, RemoveEmptyEntries));
 }

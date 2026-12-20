@@ -1,19 +1,20 @@
+import { Muted, Hint } from '@/components/ui/Text'
 import type { CSSProperties } from 'react'
-import { EmptyState } from '../../../components/ui/EmptyState'
+import { EmptyState } from '@/components/ui/EmptyState'
 import { Link } from 'react-router-dom'
 import { Button, Text } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
-import type { RecommendationFilters, TasteFacet, TastePopularity, TasteProfile, TasteUnderFacet } from '../../../api/hooks'
-import { IconChevronRight } from '../../../lib/icons'
-import { Panel } from '../../../components/ui/Panel'
-import { PanelTitle } from '../../../components/ui/PanelTitle'
-import { GENRE_LABELS } from '../../../components/CatalogueFilters'
-import { useLabel } from '../../../i18n-context'
-import { formatFixedDecimal, formatNumber, formatPercent } from '../../../format'
-import { smallCoverUrl } from '../../../lib/coverSrcSet'
-import { fadeInImage } from '../../../lib/useImageReveal'
-import { Tooltip } from '../../../components/ui/Tooltip'
+import type { RecommendationFilters, TasteFacet, TastePopularity, TasteProfile, TasteUnderFacet } from '@/api/hooks'
+import { IconChevronRight } from '@/lib/icons'
+import { Panel } from '@/components/ui/Panel'
+import { PanelTitle } from '@/components/ui/PanelTitle'
+import { GENRE_LABELS } from '@/components/CatalogueFilters'
+import { useLabel } from '@/i18n-context'
+import { formatFixedDecimal, formatNumber, formatPercent } from '@/format'
+import { smallCoverUrl } from '@/lib/coverSrcSet'
+import { fadeInImage } from '@/lib/useImageReveal'
+import { Tooltip } from '@/components/ui/Tooltip'
 
 const NOTEWORTHY = 1.25
 const ROWS = 8
@@ -57,7 +58,7 @@ function ReachList({ profile, onFind }:  { profile: TasteProfile; onFind: (filte
   return (
     <Panel className="taste-reach">
       <PanelTitle><Trans>More than you'd expect</Trans></PanelTitle>
-      <Text size="sm" c="var(--ink-3)" mt={4}><Trans>How many times more of what you read carries each one than your shelf or the catalogue would predict.</Trans></Text>
+      <Muted mt={4}><Trans>How many times more of what you read carries each one than your shelf or the catalogue would predict.</Trans></Muted>
       <div className="taste-reach-key">
         <span data-kind="shelf"><i aria-hidden /><Trans>Against your shelf</Trans></span>
         {withCatalogue && (<Tooltip label={catalogueTip} maw={260}><span data-kind="catalogue" tabIndex={0}><i aria-hidden /><Trans>Against the catalogue</Trans></span></Tooltip>)}
@@ -111,7 +112,7 @@ function HowDeep({ popularity }: { popularity: TastePopularity }) {
     <Panel className="taste-deep">
       <div className="taste-deep-head">
         <PanelTitle><Trans>How deep you go</Trans></PanelTitle>
-        <Button component={Link} to="/discover/recommended" variant="subtle" size="compact-xs" color="var(--ink-2)" rightSection={<IconChevronRight size={16} />}>
+        <Button component={Link} to="/discover/recommended" variant="subtle" size="compact-xs" color="var(--ink-2)" rightSection={<IconChevronRight />}>
           <Trans>Obscurity dial in Recommended</Trans>
         </Button>
       </div>
@@ -139,7 +140,7 @@ function HowDeep({ popularity }: { popularity: TastePopularity }) {
       <div className="taste-deep-key"> {bands.map((band, i) => (<span key={band}> <i data-band={i} aria-hidden /> {band} </span>))} </div>
       {popularity.deepCuts.length > 0 && (
         <div className="taste-deep-side">
-          <Text size="xs" fw={600} c="var(--ink-3)"><Trans>Your deepest cuts, by catalogue popularity</Trans></Text>
+          <Hint fw={600}><Trans>Your deepest cuts, by catalogue popularity</Trans></Hint>
           <div className="taste-deep-cuts">
             {popularity.deepCuts.map((cut) => {
               const rank = formatNumber(cut.rank)
@@ -175,11 +176,11 @@ function RarelyOpened({ facets }: { facets: TasteUnderFacet[] }) {
             <div key={`${facet.isGenre}:${facet.name}`} className="taste-under-pocket">
               <div className="taste-under-title">
                 <span className="taste-under-name">{name}</span>
-                <Text span size="xs" c="var(--ink-3)" className="tnum">
+                <Hint span className="tnum">
                   <Trans>
                     {owned} owned, {read} read
                   </Trans>
-                </Text>
+                </Hint>
                 <span className="taste-under-ratio tnum">{ratioText(facet.ratio)}</span>
               </div>
               <span className="taste-under-track" aria-hidden> <b /> <i style={{ left: `${Math.min(100, facet.ratio * 100)}%` }} /> </span>

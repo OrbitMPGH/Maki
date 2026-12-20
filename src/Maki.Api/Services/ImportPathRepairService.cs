@@ -11,12 +11,12 @@ public class ImportPathRepairService(MakiDbContext db, ILogger<ImportPathRepairS
         }
         var repaired = 0;
         foreach (var root in roots) repaired += await RepairRootAsync(root, ct);
-        db.AppConfig.Add(new AppConfigEntry { Key = MarkerKey, Value = DateTime.UtcNow.ToString("O") });
+        db.AppConfig.Add(new AppConfigEntry { Key = MarkerKey, Value = UtcNow.ToString("O") });
         await db.SaveChangesAsync(ct);
         if (repaired > 0) logger.LogInformation("Import path repair complete: repointed {Count} imported file(s)", repaired);
     }
 
-    private async Task<int> RepairRootAsync(RootFolder root, CancellationToken ct) {
+    async Task<int> RepairRootAsync(RootFolder root, CancellationToken ct) {
         var series = await db.Series.Where(s => s.RootFolderId == root.Id).ToListAsync(ct);
         var seriesIds = series.Select(s => s.Id).ToList();
         var imported = await db.ChapterFiles.Where(f => seriesIds.Contains(f.SeriesId) && f.SourceName == "import").ToListAsync(ct);
@@ -30,8 +30,7 @@ public class ImportPathRepairService(MakiDbContext db, ILogger<ImportPathRepairS
                 f => f.SeriesId == s.Id && LibraryPaths.FolderComparer.Equals(LibraryPaths.TopFolder(f.RelativePath), s.FolderName) && LibraryPaths.Resolve(root.Path, f.RelativePath) is { } path && !File.Exists(path))
                 .Select(f => (File: f, Tail: f.RelativePath[(s.FolderName.Length + 1)..])).ToList();
             if (missing.Count == 0) continue;
-            // Narrow on the first file, then score the survivors on the rest: a single name like
-            // "Vol. 01.cbz" can sit in many folders, the whole set rarely does.
+
             var candidates = unowned.Where(folder => File.Exists(Path.Combine(root.Path, folder, missing[0].Tail)))
                 .Select(folder => (Folder: folder, Hits: missing.Count(m => File.Exists(Path.Combine(root.Path, folder, m.Tail)))))
                 .OrderByDescending(c => c.Hits).ToList();

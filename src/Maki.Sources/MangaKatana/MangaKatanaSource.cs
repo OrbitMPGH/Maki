@@ -1,143 +1,86 @@
 namespace Maki.Sources.MangaKatana;
 
-public partial class MangaKatanaSource(IHttpClientFactory httpClientFactory) : ISource {
+public partial class MangaKatanaSource(IHttpClientFactory httpClientFactory) : HttpSourceBase(httpClientFactory, HttpClientName) {
     public const string HttpClientName = "source-mangakatana";
-    private static readonly HtmlParser Parser = new();
-    public string Name => "mangakatana";
-    public string DisplayName => "MangaKatana";
-    public string BaseUrl => "https://mangakatana.com";
-    public SourceCapabilities Capabilities => SourceCapabilities.None;
-    public SourceContent Content => SourceContent.Manga | SourceContent.Manhwa | SourceContent.Manhua;
-    private HttpClient Client => httpClientFactory.CreateClient(HttpClientName);
-    private static readonly string[] DateFormats = ["MMM-dd-yyyy"];
-    private static string NormalizeSeriesId(string id) {
-        if (!id.StartsWith("http", StringComparison.OrdinalIgnoreCase)) return id;
-        if (Uri.TryCreate(id, UriKind.Absolute, out var uri)) {
-            var path = uri.AbsolutePath.TrimStart('/');
-            if (path.StartsWith("manga/", StringComparison.Ordinal)) return path["manga/".Length..];
-            return path;
-        }
-        return id;
+
+    public override string Name => "mangakatana";
+    public override string DisplayName => "MangaKatana";
+    public override string BaseUrl => "https://mangakatana.com";
+    public override SourceContent Content => SourceContent.Manga | SourceContent.Manhwa | SourceContent.Manhua;
+
+    static string NormalizeSeriesId(string id) {
+        if (!id.StartsWith("http", OrdinalIgnoreCase) || !Uri.TryCreate(id, UriKind.Absolute, out var uri)) return id;
+        var path = uri.AbsolutePath.TrimStart('/');
+        return path.StartsWith("manga/", Ordinal) ? path["manga/".Length..] : path;
     }
 
-    public string? ResolveSeriesIdFromUrl(Uri url) {
-        var tail = SourceUrl.PathTail(url, BaseUrl, "/manga/");
-        return tail is not null && !tail.Contains('/') ? tail : null;
-    }
+    public override string? ResolveSeriesIdFromUrl(Uri url) => SingleSegmentTail(url, "/manga/");
 
-    // ── Search ────────────────────────────────────────────────────────
-    public async Task<IReadOnlyList<SourceSeriesResult>> SearchAsync(string title, CancellationToken ct = default) {
-        var encodedTitle = Uri.EscapeDataString(title);
-        using var response = await Client.GetAsync($"page/1?search={encodedTitle}&search_by=book_name", ct);
-
-        // A search that matches nothing 404s instead of serving an empty result page.
-        if (response.StatusCode == HttpStatusCode.NotFound) return [];
-        response.EnsureSuccessStatusCode();
-        var html = await response.Content.ReadAsStringAsync(ct);
-        var doc = await Parser.ParseDocumentAsync(html, ct);
-        // A search that matches exactly one title redirects to that series page, so there
-        // is no result list to read — build the single hit out of the detail page instead.
-        var finalUrl = response.RequestMessage?.RequestUri;
-        if (finalUrl is not null && ResolveSeriesIdFromUrl(finalUrl) is { } redirectedId) {
-            var redirectedTitle = doc.QuerySelector("h1.heading")?.TextContent.Trim() ?? title;
-            var redirectedCover = doc.QuerySelector("div.media div.cover img")?.GetAttribute("src");
-            return [new SourceSeriesResult(redirectedId, redirectedTitle, finalUrl.ToString(), redirectedCover)];
-        }
-        var results = new List<SourceSeriesResult>();
-        var seen = new HashSet<string>(StringComparer.Ordinal);
+    public override async Task<IReadOnlyList<SourceSeriesResult>> SearchAsync(string title, CancellationToken ct = default) {
+        using var res = await Client.GetAsync($"page/1?search={Uri.EscapeDataString(title)}&search_by=book_name", ct);
+        if (res.StatusCode == HttpStatusCode.NotFound) return [];
+        res.EnsureSuccessStatusCode();
+        var doc = await SourceHelp.ParseHtmlAsync(await res.Content.ReadAsStringAsync(ct), ct);
+        var finalUrl = res.RequestMessage?.RequestUri;
+        if (finalUrl is not null && ResolveSeriesIdFromUrl(finalUrl) is { } redirectedId)
+            return [new SourceSeriesResult(redirectedId, doc.TextOf("h1.heading") ?? title, finalUrl.ToString(), doc.AttrOf("div.media div.cover img", "src"))];
+        List<SourceSeriesResult> results = [];
+        var seen = new HashSet<string>(Ord);
         foreach (var item in doc.QuerySelectorAll("div#book_list > div.item")) {
             var link = item.QuerySelector("div.text > h3 > a");
-            if (link is null) continue;
-            var href = link.GetAttribute("href");
-            // Search results return full URLs — extract just "/manga/{slug}.{id}".
-            if (UrlText.ResolveHref(BaseUrl, href) is not { } hrefUri) continue;
+            if (link is null || ResolveHref(link.Href()) is not { } hrefUri) continue;
             var path = hrefUri.AbsolutePath.TrimStart('/');
-            var seriesId = path.StartsWith("manga/", StringComparison.Ordinal) ? path["manga/".Length..] : path;
+            var seriesId = path.StartsWith("manga/", Ordinal) ? path["manga/".Length..] : path;
             if (!seen.Add(seriesId)) continue;
-            var titleText = link.HasChildNodes ? link.FirstChild!.TextContent.Trim() : link.TextContent.Trim();
-            var cover = item.QuerySelector("img")?.GetAttribute("src");
-            results.Add(new SourceSeriesResult(seriesId, titleText, hrefUri.AbsoluteUri, cover));
+            var titleText = (link.HasChildNodes ? link.FirstChild!.TextContent : link.TextContent).Trim();
+            results.Add(new SourceSeriesResult(seriesId, titleText, hrefUri.AbsoluteUri, item.AttrOf("img", "src")));
         }
         return results;
     }
 
-    // ── Series detail ─────────────────────────────────────────────────
-    public async Task<SourceSeriesDetail> GetSeriesAsync(string sourceSeriesId, CancellationToken ct = default) {
+    public override async Task<SourceSeriesDetail> GetSeriesAsync(string sourceSeriesId, CancellationToken ct = default) {
         sourceSeriesId = NormalizeSeriesId(sourceSeriesId);
-        var html = await Client.GetStringAsync($"manga/{sourceSeriesId}", ct);
-        var doc = await Parser.ParseDocumentAsync(html, ct);
-        var title = doc.QuerySelector("h1.heading")?.TextContent.Trim() ?? sourceSeriesId;
-        var description = doc.QuerySelector(".summary > p")?.TextContent.Trim();
-        var cover = doc.QuerySelector("div.media div.cover img")?.GetAttribute("src");
-        var statusText = doc.QuerySelector(".value.status")?.TextContent.Trim();
+        var doc = await GetHtmlAsync($"manga/{sourceSeriesId}", ct);
+        var statusText = doc.TextOf(".value.status");
         var status = statusText switch {
-            not null when statusText.Contains("Ongoing", StringComparison.OrdinalIgnoreCase) => "Ongoing",
-            not null when statusText.Contains("Completed", StringComparison.OrdinalIgnoreCase) => "Completed",
+            not null when statusText.Contains("Ongoing", OrdinalIgnoreCase) => "Ongoing",
+            not null when statusText.Contains("Completed", OrdinalIgnoreCase) => "Completed",
             _ => null
         };
-        return new SourceSeriesDetail(sourceSeriesId, title, $"{BaseUrl}/manga/{sourceSeriesId}", cover, description, status);
+        return new SourceSeriesDetail(sourceSeriesId, doc.TextOf("h1.heading") ?? sourceSeriesId,
+            $"{BaseUrl}/manga/{sourceSeriesId}", doc.AttrOf("div.media div.cover img", "src"), doc.TextOf(".summary > p"), status);
     }
 
-    // ── Chapters ──────────────────────────────────────────────────────
-    public async Task<IReadOnlyList<SourceChapter>> ListChaptersAsync(string sourceSeriesId, string? languageFilter = null, CancellationToken ct = default) {
+    public override async Task<IReadOnlyList<SourceChapter>> ListChaptersAsync(string sourceSeriesId, string? languageFilter = null, CancellationToken ct = default) {
         sourceSeriesId = NormalizeSeriesId(sourceSeriesId);
-        var html = await Client.GetStringAsync($"manga/{sourceSeriesId}", ct);
-        var doc = await Parser.ParseDocumentAsync(html, ct);
-        var chapters = new List<SourceChapter>();
+        var doc = await GetHtmlAsync($"manga/{sourceSeriesId}", ct);
+        List<SourceChapter> chapters = [];
         foreach (var row in doc.QuerySelectorAll("tr:has(.chapter)")) {
             var link = row.QuerySelector("a");
-            if (link is null) continue;
-            var href = link.GetAttribute("href");
-            if (string.IsNullOrWhiteSpace(href)) continue;
-            // Chapter id is the c{number} part of the URL.
-            var beforeC = href.LastIndexOf("/c", StringComparison.Ordinal);
+            var href = link.Href();
+            if (link is null || href is null) continue;
+            var beforeC = href.LastIndexOf("/c", Ordinal);
             var chapterId = beforeC >= 0 ? href[(beforeC + 1)..] : href;
-            var label = link.TextContent.Trim();
-            var parsed = ChapterNumberParser.Parse(label);
-            var title = parsed.Number is null && label.Length > 0 ? label : null;
-            parsed = parsed.OrSlugNumber(href);
-            var dateText = row.QuerySelector(".update_time")?.TextContent.Trim();
-            DateTime? releaseDate = null;
-            if (dateText is not null
-                && DateTime.TryParseExact(
-                    dateText, DateFormats, CultureInfo.InvariantCulture,
-                    DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var d))
-                releaseDate = d;
-            chapters.Add(
-        new SourceChapter(Name, sourceSeriesId, chapterId, label, parsed.Number, parsed.Volume, title, Language: "en", releaseDate, Url: href));
+            chapters.Add(ParsedChapter(sourceSeriesId, chapterId, link.TextContent.Trim(), slug: href,
+                releaseDate: SourceHelp.ParseUtc(row.TextOf(".update_time"), "MMM-dd-yyyy"), url: href));
         }
-        // Site lists newest first.
-        return SourceChapterList.Normalize(chapters);
+        return Normalize(chapters);
     }
 
-    // ── Page images ───────────────────────────────────────────────────
-    public async Task<ChapterPages> GetPagesAsync(SourceChapter chapter, CancellationToken ct = default) {
-        var seriesId = NormalizeSeriesId(chapter.SourceSeriesId);
-        var pageUrl = $"manga/{seriesId}/{chapter.SourceChapterId}";
-        var html = await Client.GetStringAsync(pageUrl, ct);
-        var doc = await Parser.ParseDocumentAsync(html, ct);
-        var imageScript = doc.QuerySelectorAll("script").FirstOrDefault(s => s.TextContent.Contains("data-src")) ?.TextContent;
-        if (imageScript is null) throw new InvalidOperationException($"No image script on {pageUrl}");
-        // Find the JS array name that holds image URLs.
-        // Pattern: data-src['"],\s*(\w+)  — the array variable name follows "data-src".
-        var arrayNameMatch = ArrayNameRegex().Match(imageScript);
-        if (!arrayNameMatch.Success) throw new InvalidOperationException($"No image array name in the script on {pageUrl}");
-        var arrayName = arrayNameMatch.Groups[1].Value;
-        // Extract the array contents: var {name}=['url1','url2',...]
-        var arrayMatch = ArrayDeclarationRegex().Matches(imageScript).FirstOrDefault(m => m.Groups[1].Value == arrayName);
-        if (arrayMatch is null) throw new InvalidOperationException($"No '{arrayName}' image array in the script on {pageUrl}");
-        var headers = new Dictionary<string, string> { ["Referer"] = $"{BaseUrl}/" };
-        var pages = ImageUrlRegex().Matches(arrayMatch.Groups[2].Value).Select(m => m.Groups[1].Value)
-            .Where(url => !string.IsNullOrEmpty(url))
-            .Select(url => new PageRequest(url, headers))
-            .ToList();
-        return new ChapterPages(pages);
+    public override async Task<ChapterPages> GetPagesAsync(SourceChapter chapter, CancellationToken ct = default) {
+        var pageUrl = $"manga/{NormalizeSeriesId(chapter.SourceSeriesId)}/{chapter.SourceChapterId}";
+        var doc = await GetHtmlAsync(pageUrl, ct);
+        var script = doc.QuerySelectorAll("script").FirstOrDefault(s => s.TextContent.Contains("data-src"))?.TextContent
+            ?? throw new InvalidOperationException($"No image script on {pageUrl}");
+        var nameMatch = ArrayNameRegex().Match(script);
+        if (!nameMatch.Success) throw new InvalidOperationException($"No image array name in the script on {pageUrl}");
+        var arrayName = nameMatch.Groups[1].Value;
+        var arrMatch = ArrayDeclarationRegex().Matches(script).FirstOrDefault(m => m.Groups[1].Value == arrayName)
+            ?? throw new InvalidOperationException($"No '{arrayName}' image array in the script on {pageUrl}");
+        return SourceHelp.RefererPages(ImageUrlRegex().Matches(arrMatch.Groups[2].Value).Select(m => m.Groups[1].Value).Where(u => !Empty(u)), BaseUrl);
     }
 
-    [GeneratedRegex(@"data-src['""],\s*(\w+)")]
-    private static partial Regex ArrayNameRegex();
-    [GeneratedRegex(@"var\s+(\w+)\s*=\s*\[([^\]]*)]", RegexOptions.Singleline)]
-    private static partial Regex ArrayDeclarationRegex();
-    [GeneratedRegex(@"'([^']*)'")]
-    private static partial Regex ImageUrlRegex();
+    [GeneratedRegex(@"data-src['""],\s*(\w+)")] private static partial Regex ArrayNameRegex();
+    [GeneratedRegex(@"var\s+(\w+)\s*=\s*\[([^\]]*)]", Singleline)] private static partial Regex ArrayDeclarationRegex();
+    [GeneratedRegex(@"'([^']*)'")] private static partial Regex ImageUrlRegex();
 }

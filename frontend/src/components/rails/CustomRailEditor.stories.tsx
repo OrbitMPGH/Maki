@@ -1,12 +1,7 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, waitFor } from 'storybook/test'
-import { failApi, getJson } from '../../../.storybook/mocks/api'
-import { customRails, homePage } from '../../../.storybook/mocks/home'
-import { metadataSettings } from '../../../.storybook/mocks/shared'
-import {
-  bodyOf, calledTimes, calledWith, clickBtn, clickRole, dialogOf, isDisabled, isEnabled, noRole, noText,
-  phoneViewport, seeRole, seeText, type Scope,
-} from '../../../.storybook/storyHelpers'
+import { failApi, getJson } from '@sb/mocks/api'
+import { customRails, homePage } from '@sb/mocks/home'
+import { metadataSettings } from '@sb/mocks/shared'
+import { bodyOf, called, calledTimes, calledWith, clickBtn, clickRole, dialogOf, expect, fn, isDisabled, isEnabled, noRole, noText, phoneViewport, roleVal, seeRole, seeText, wf, type Meta, type Scope, type StoryObj } from '@sb/storyHelpers'
 import { CustomRailEditor, CustomRailForm } from './CustomRailEditor'
 
 const meta = { component: CustomRailEditor, tags: ['ai-generated'], args: { onClose: fn(), onSaved: fn(), draft: { placement: 'home', spec: { source: 'library' } } }, parameters: { msw: homePage() } } satisfies Meta<typeof CustomRailEditor>
@@ -19,7 +14,7 @@ const modalStory = (
   play: (m: Scope, ctx: PlayCtx) => Promise<unknown>,
   extra?: Partial<Story>,
 ): Story => ({ ...extra, play: async (ctx) => { await play(await dialogOf(title, ctx.canvasElement), ctx) } })
-const hasName = (m: Scope, value: string) => waitFor(() => expect(m.getByRole('textbox', { name: 'Name' })).toHaveValue(value))
+const hasName = (m: Scope, value: string) => roleVal(m, 'textbox', 'Name', value)
 export const NewRail = modalStory('New rail', async (m) => { await seeRole(m, 'textbox', 'Name'); await seeText(m, '128 titles match') })
 export const SortByOnPhone = modalStory('New rail', async (m, { canvasElement }) => {
   await m.findByText('Recently added')
@@ -31,27 +26,27 @@ export const SortByOnPhone = modalStory('New rail', async (m, { canvasElement })
 }, { globals: phoneViewport.globals })
 export const EditLibraryRail = modalStory('Edit rail', (m) => hasName(m, 'Unread favourites'), { args: editArgs(customRails[0]) })
 export const EditRecommendationsRail = modalStory('Edit rail', (m) => seeText(m, 'Seeded from', /Picks for you/), { args: editArgs(customRails[1]) })
-export const EditCatalogueRail = modalStory('Edit rail', (m) => waitFor(() => expect(m.getByLabelText('Leave out series in your library')).toBeChecked()), { args: editArgs(customRails[2]) })
+export const EditCatalogueRail = modalStory('Edit rail', (m) => wf(() => expect(m.getByLabelText('Leave out series in your library')).toBeChecked()), { args: editArgs(customRails[2]) })
 export const NewDiscoverRail = modalStory('New rail', (m) => isDisabled(m, 'radio', 'Your library'), { args: { draft: { placement: 'discover', spec: { source: 'recommendations' } } } })
 export const CopyOfExistingRail = modalStory('New rail', (m) => hasName(m, 'Cozy picks'), { args: { draft: { name: 'Cozy picks', placement: 'discover', spec: customRails[1].spec } } })
 export const WithoutLocalDatabase = modalStory('New rail', async (m) => { await isDisabled(m, 'radio', 'Catalogue'); await isDisabled(m, 'radio', 'Discover') }, { parameters: { msw: homePage(getJson('/settings/metadata', { ...metadataSettings, dumpPresent: false })) } })
 export const NameRequired = modalStory('New rail', async (m, { userEvent, args }) => {
   await clickBtn(m, userEvent, 'Add rail')
   await seeText(m, 'Give it a name')
-  await waitFor(() => expect(args.onSaved).not.toHaveBeenCalled())
+  await wf(() => expect(args.onSaved).not.toHaveBeenCalled())
 })
 export const CreatesRail = modalStory('New rail', async (m, { canvasElement, userEvent, args }) => {
   await userEvent.type(await m.findByRole('textbox', { name: 'Name' }), 'Weekend reads')
   await clickBtn(m, userEvent, 'Add rail')
   await calledTimes(args.onSaved, 1)
-  await waitFor(() => expect(args.onClose).toHaveBeenCalled())
+  await called(args.onClose)
   await seeText(bodyOf(canvasElement), 'Rail added')
 })
 export const SaveFails = modalStory('New rail', async (m, { userEvent, args }) => {
   await userEvent.type(await m.findByRole('textbox', { name: 'Name' }), 'Weekend reads')
   await clickBtn(m, userEvent, 'Add rail')
   await seeText(m, 'Could not save the rail')
-  await waitFor(() => expect(args.onSaved).not.toHaveBeenCalled())
+  await wf(() => expect(args.onSaved).not.toHaveBeenCalled())
 }, { parameters: { msw: homePage(failApi('post', '/rails', 500, 'Could not save the rail')) } })
 export const SwitchSourceToCatalogue = modalStory('New rail', async (m, { userEvent }) => {
   await isEnabled(m, 'radio', 'Catalogue')

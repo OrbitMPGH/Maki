@@ -9,9 +9,7 @@ public class OidcLoginIssuerRepairService(MakiDbContext db, OidcRuntimeOptions o
             return;
         }
         var logins = await db.UserLogins.Where(l => l.LoginProvider == AuthSchemes.Oidc).ToListAsync(ct);
-        // ProviderKey is half of AspNetUserLogins' composite key, so EF refuses to mark it modified
-        // in place ("part of a key and so cannot be modified"). Replace the row instead: remove the
-        // old key, add the new one back with the same UserId/ProviderDisplayName.
+
         foreach (var login in logins) {
             db.UserLogins.Remove(login);
             db.UserLogins.Add(
@@ -19,7 +17,7 @@ public class OidcLoginIssuerRepairService(MakiDbContext db, OidcRuntimeOptions o
                 LoginProvider = login.LoginProvider, ProviderKey = OidcClaimMapper.ScopedProviderKey(oidc, login.ProviderKey),
                 ProviderDisplayName = login.ProviderDisplayName, UserId = login.UserId});
         }
-        db.AppConfig.Add(new AppConfigEntry { Key = MarkerKey, Value = DateTime.UtcNow.ToString("O") });
+        db.AppConfig.Add(new AppConfigEntry { Key = MarkerKey, Value = UtcNow.ToString("O") });
         await db.SaveChangesAsync(ct);
         if (logins.Count > 0)
             logger.LogInformation("Scoped {Count} existing single sign-on login(s) to the configured authority", logins.Count);

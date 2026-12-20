@@ -1,12 +1,7 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, waitFor, within } from 'storybook/test'
 import type { HttpHandler } from 'msw'
-import { getFail, getHang, getJson, spyJson } from '../../../.storybook/mocks/api'
-import { settingsMsw } from '../../../.storybook/mocks/settings'
-import {
-  bodyOf, calledWith, clickBtn, clickText, dialogOf, isDisabled, isEnabled, noRole, noText, openDialog,
-  phoneViewport, seeRole, seeText, type Scope,
-} from '../../../.storybook/storyHelpers'
+import { getFail, getHang, getJson, spyJson } from '@sb/mocks/api'
+import { settingsMsw } from '@sb/mocks/settings'
+import { bodyOf, calledWith, clickBtn, clickText, dialogOf, expect, fn, goneRole, isDisabled, isEnabled, noRole, noText, openDialog, phoneViewport, seeRole, seeText, wf, within, type Meta, type Scope, type StoryObj } from '@sb/storyHelpers'
 import { CreditGroupsModal } from './CreditGroupsModal'
 
 const meta = { component: CreditGroupsModal, tags: ['ai-generated'], args: { opened: true, onClose: fn() }, parameters: { layout: 'fullscreen', msw: settingsMsw() } } satisfies Meta<typeof CreditGroupsModal>
@@ -82,19 +77,19 @@ export const MergeListWithManyGroups = story(async (d, { canvasElement, userEven
   const body = bodyOf(canvasElement)
   const list = await body.findByRole('group', { name: 'Merge QMEGA SCANS into' })
   const rows = await within(list).findAllByRole('button')
-  await waitFor(() => expect(rows).toHaveLength(29))
+  await wf(() => expect(rows).toHaveLength(29))
   await expect(rows[0]).toHaveTextContent('Omega Scans')
-  await waitFor(() => expect(rows[0].getBoundingClientRect().height).toBeGreaterThanOrEqual(24))
-  await waitFor(() => expect(list.scrollHeight).toBeGreaterThan(list.clientHeight))
+  await wf(() => expect(rows[0].getBoundingClientRect().height).toBeGreaterThanOrEqual(24))
+  await wf(() => expect(list.scrollHeight).toBeGreaterThan(list.clientHeight))
   await userEvent.type(await body.findByRole('textbox', { name: 'Find a group' }), 'team 2')
-  await waitFor(() => expect(within(list).getAllByRole('button')).toHaveLength(10))
+  await wf(() => expect(within(list).getAllByRole('button')).toHaveLength(10))
 }, getJson('/creditgroups', manyGroups))
 export const EnlargedImage = story(async (d, { canvasElement, userEvent }) => {
   await userEvent.click((await d.findAllByRole('button', { name: 'Enlarge the image' }))[0])
   const image = await (await dialogOf('Notice', canvasElement)).findByRole('img')
-  await waitFor(() => expect(image).toHaveAttribute('src', expect.stringContaining('/creditgroups/notices/1/image?large=true')))
+  await wf(() => expect(image).toHaveAttribute('src', expect.stringContaining('/creditgroups/notices/1/image?large=true')))
   await userEvent.keyboard('{Escape}')
-  await waitFor(() => expect(bodyOf(canvasElement).queryByRole('dialog', { name: 'Notice' })).toBeNull())
+  await goneRole(bodyOf(canvasElement), 'dialog', 'Notice')
   await seeRole(d, 'region', 'Moonlit Scans')
 })
 export const EscapeClosesOnlyThePopover = story(async (d, { canvasElement, userEvent }) => {
@@ -102,7 +97,7 @@ export const EscapeClosesOnlyThePopover = story(async (d, { canvasElement, userE
   const body = bodyOf(canvasElement)
   await seeRole(body, 'group', 'Merge Moonlit Scans into')
   await userEvent.keyboard('{Escape}')
-  await waitFor(() => expect(body.queryByRole('group', { name: 'Merge Moonlit Scans into' })).toBeNull())
+  await goneRole(body, 'group', 'Merge Moonlit Scans into')
   await seeRole(d, 'region', 'Moonlit Scans')
 })
 const onUpdate = fn()
@@ -139,7 +134,7 @@ export const EveryNotice = story(async (d, { userEvent }) => {
 export const Empty = story(async (d) => { await seeText(d, 'No hidden notices yet') }, getJson('/creditgroups', { groups: [] }))
 export const LoadFailed = story(async (d) => { await seeText(d, "Couldn't load the release groups", 'Boom'); await seeRole(d, 'button', 'Retry') }, getFail('/creditgroups', 500, 'Boom'))
 export const Loading = story(async (d, { canvasElement }) => {
-  await waitFor(() => expect(canvasElement.ownerDocument.querySelector('[role="dialog"] [aria-busy]')).not.toBeNull())
+  await wf(() => expect(canvasElement.ownerDocument.querySelector('[role="dialog"] [aria-busy]')).not.toBeNull())
   await noText(d, 'No hidden notices yet')
 }, getHang('/creditgroups'))
 export const Phone: Story = {

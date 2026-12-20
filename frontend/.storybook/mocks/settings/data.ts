@@ -1,33 +1,33 @@
-import type { GlobalScanlationGroups } from '../../../src/api/scanlationGroups'
-import type { TorrentLifecycleSettings } from '../../../src/api/torrentLifecycle'
-import type { FormatScoreDto, QualityFormatDto, TorrentProposalDto, UpgradeProfileDto, UpgradeSettings } from '../../../src/api/upgrades'
+import type { GlobalScanlationGroups } from '@/api/scanlationGroups'
+import type { TorrentLifecycleSettings } from '@/api/torrentLifecycle'
+import type { FormatScoreDto, QualityFormatDto, TorrentProposalDto, UpgradeProfileDto, UpgradeSettings } from '@/api/upgrades'
 import type {
   BackupInfo, BackupRetentionSettings, ConnectionTestStatus, DiscoverSettings, DownloadClientKindInfo, DownloadClientSettings,
   DownloadSettings, DumpProgress, ImageCacheInfo, IndexerEntry, IndexerOptions, IndexerSettings, KavitaLibrary, LibrarySettings,
   MonitoringSettings, NameParsingSettings, NamingToken, OpdsSettings, ProgressSettings, ProgressSummary, ReadFileCleanupSettings,
   RecommendationIndexStatus, ScrobbleSettings, ScrobbleStatus, SourceInfo, SourceLanguageSettings, SourcePrioritySettings,
-} from '../../../src/api/hooks'
-import type { ApiKey, AuthEvent, MintProof, OidcSettings, SecuritySettings, UserSummary } from '../../../src/api/auth'
+} from '@/api/hooks'
+import type { ApiKey, AuthEvent, MintProof, OidcSettings, SecuritySettings, UserSummary } from '@/api/auth'
 import type {
   HostInfoDto, ImportListsStatusDto, NotificationDto, NotificationProviderDescriptor,
   RootFolder, TagDto, UpdateSettingsDto, UpdateStatusDto,
-} from '../../../src/api/types'
-import type { InboxPrefs } from '../../../src/api/inbox'
-import type { ReaderSettings } from '../../../src/api/reader'
-import type { ReadingProfile } from '../../../src/api/readingProfiles'
-import type { RecycleBin } from '../../../src/api/recycleBin'
-import type { AutoTagCondition, AutoTagRule } from '../../../src/api/autoTagRules'
-import type { RootFolderRule } from '../../../src/api/rootFolderRules'
-import type { PageConversionStatus } from '../../../src/api/pageConversion'
+} from '@/api/types'
+import type { InboxPrefs } from '@/api/inbox'
+import type { ReaderSettings } from '@/api/reader'
+import type { ReadingProfile } from '@/api/readingProfiles'
+import type { RecycleBin } from '@/api/recycleBin'
+import type { AutoTagCondition, AutoTagRule } from '@/api/autoTagRules'
+import type { RootFolderRule } from '@/api/rootFolderRules'
+import type { PageConversionStatus } from '@/api/pageConversion'
 import type {
   UpscaleCatalogEntry, UpscaleEngineState, UpscaleGpuRuntime, UpscaleMeasure,
   UpscaleMeasureStep, UpscaleModelEngine, UpscaleSetup, UpscalingState,
-} from '../../../src/api/upscaling'
-import type { SuwayomiConnection } from '../../../src/api/suwayomi'
+} from '@/api/upscaling'
+import type { SuwayomiConnection } from '@/api/suwayomi'
 import type {
   CustomRepository, CustomSourceEntry, CustomSourceTestReport, CustomSourceUpdatePreview, ProbeSearchResult, ProbeSiteResult,
-} from '../../../src/api/customSources'
-import type { ReaderPrefs } from '../../../src/pages/reader/prefs'
+} from '@/api/customSources'
+import type { ReaderPrefs } from '@/pages/reader/prefs'
 import { adminMe, daysAgo, daysAhead, hoursAgo, minutesAgo, readerMe } from '../api'
 import { catalogue } from '../shared'
 

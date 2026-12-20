@@ -9,19 +9,19 @@ public partial class DynastySource(IHttpClientFactory httpClientFactory) : ISour
     public SourceContent Content => SourceContent.Manga | SourceContent.Doujinshi;
     public SourceRating Rating => SourceRating.Mature;
     public IReadOnlyList<string> CoverHosts => [];
-    private HttpClient Client => httpClientFactory.CreateClient(HttpClientName);
-    [GeneratedRegex(@"^Volume\s+(\d+)(?!\d|\.\d)", RegexOptions.IgnoreCase)]
+    HttpClient Client => httpClientFactory.CreateClient(HttpClientName);
+    [GeneratedRegex(@"^Volume\s+(\d+)(?!\d|\.\d)", IgnoreCase)]
     private static partial Regex VolumeHeaderPattern();
     public string? ResolveSeriesIdFromUrl(Uri url) =>
         SourceUrl.PathTail(url, BaseUrl, "/series/", firstSegmentOnly: true) is not { } tail ? null
-        : tail.EndsWith(".json", StringComparison.OrdinalIgnoreCase) ? tail[..^".json".Length] : tail;
+        : tail.EndsWith(".json", OrdinalIgnoreCase) ? tail[..^".json".Length] : tail;
     public async Task<IReadOnlyList<SourceSeriesResult>> SearchAsync(string title, CancellationToken ct = default) {
         var doc = await SourceHelp.ParseHtmlAsync(await Client.GetStringAsync($"search?q={Uri.EscapeDataString(title)}&classes%5B%5D=Series", ct), ct);
-        var results = new List<SourceSeriesResult>();
+        List<SourceSeriesResult> results = [];
         foreach (var link in doc.QuerySelectorAll("dl.chapter-list dd a.name[href^='/series/']")) {
             var href = link.GetAttribute("href");
-            var name = SourceHelp.Text(link);
-            if (string.IsNullOrEmpty(href) || name is null) continue;
+            var name = link.Text();
+            if (Empty(href) || name is null) continue;
             results.Add(new SourceSeriesResult(href["/series/".Length..], name, $"{BaseUrl}{href}"));
         }
         return results;
@@ -30,38 +30,38 @@ public partial class DynastySource(IHttpClientFactory httpClientFactory) : ISour
     public async Task<SourceSeriesDetail> GetSeriesAsync(string sourceSeriesId, CancellationToken ct = default) {
         var root = await JsonRead.GetAsync(Client, $"series/{sourceSeriesId}.json", ct);
         RequireSeries(sourceSeriesId, root);
-        var cover = JsonRead.Property(root, "cover");
+        var cover = root.Property("cover");
         return new SourceSeriesDetail(
-            sourceSeriesId, JsonRead.Property(root, "name") ?? sourceSeriesId, $"{BaseUrl}/series/{sourceSeriesId}",
-            string.IsNullOrEmpty(cover) ? null : $"{BaseUrl}{cover}", BodyText.Plain(JsonRead.Property(root, "description")),
+            sourceSeriesId, root.Property("name") ?? sourceSeriesId, $"{BaseUrl}/series/{sourceSeriesId}",
+            Empty(cover) ? null : $"{BaseUrl}{cover}", BodyText.Plain(root.Property("description")),
             StatusTag(root));
     }
 
     public async Task<IReadOnlyList<SourceChapter>> ListChaptersAsync(string sourceSeriesId, string? languageFilter = null, CancellationToken ct = default) {
         var root = await JsonRead.GetAsync(Client, $"series/{sourceSeriesId}.json", ct);
         RequireSeries(sourceSeriesId, root);
-        if (JsonRead.Arr(root, "taggings") is not { } initial)
+        if (root.Arr("taggings") is not { } initial)
             throw new InvalidOperationException($"Dynasty Scans entry '{sourceSeriesId}' has a missing or non-array 'taggings'");
         var taggings = new List<JsonElement>(initial.EnumerateArray());
         if (root.TryGetProperty("total_pages", out var tp) && tp.ValueKind == JsonValueKind.Number)
             for (var page = 2; page <= tp.GetInt32(); page++) {
                 var pageRoot = await JsonRead.GetAsync(Client, $"series/{sourceSeriesId}.json?page={page}", ct);
-                if (JsonRead.Arr(pageRoot, "taggings") is { } more) taggings.AddRange(more.EnumerateArray());
+                if (pageRoot.Arr("taggings") is { } more) taggings.AddRange(more.EnumerateArray());
             }
-        var chapters = new List<SourceChapter>();
+        List<SourceChapter> chapters = [];
         int? volume = null;
         foreach (var tagging in taggings) {
-            if (JsonRead.Str(tagging, "header") is { } header) {
+            if (tagging.Str("header") is { } header) {
                 var match = VolumeHeaderPattern().Match(header);
-                volume = match.Success ? int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture) : null;
+                volume = match.Success ? int.Parse(match.Groups[1].Value, Inv) : null;
                 continue;
             }
-            var permalink = JsonRead.Property(tagging, "permalink");
-            if (string.IsNullOrEmpty(permalink)) continue;
-            var rawTitle = JsonRead.Property(tagging, "title");
-            var parsed = ChapterNumberParser.Parse(rawTitle, volume?.ToString(CultureInfo.InvariantCulture));
-            // Keep Title non-null for colon-less specials so ChapterIdentity doesn't collapse distinct ones.
-            var colon = rawTitle?.IndexOf(": ", StringComparison.Ordinal) ?? -1;
+            var permalink = tagging.Property("permalink");
+            if (Empty(permalink)) continue;
+            var rawTitle = tagging.Property("title");
+            var parsed = ChapterNumberParser.Parse(rawTitle, volume?.ToString(Inv));
+
+            var colon = rawTitle?.IndexOf(": ", Ordinal) ?? -1;
             var chapterTitle = colon >= 0 ? rawTitle![(colon + 2)..] : parsed.Number is null ? rawTitle : null;
             chapters.Add(
                 new SourceChapter(
@@ -73,29 +73,29 @@ public partial class DynastySource(IHttpClientFactory httpClientFactory) : ISour
 
     public async Task<ChapterPages> GetPagesAsync(SourceChapter chapter, CancellationToken ct = default) {
         var root = await JsonRead.GetAsync(Client, $"chapters/{chapter.SourceChapterId}.json", ct);
-        if (JsonRead.Arr(root, "pages") is not { } pageArray)
+        if (root.Arr("pages") is not { } pageArray)
             throw new InvalidOperationException($"No page list in the response for chapters/{chapter.SourceChapterId}.json");
         return SourceHelp.RefererPages(
-            pageArray.EnumerateArray().Select(p => JsonRead.Property(p, "url")).Where(u => !string.IsNullOrEmpty(u)).Select(u => $"{BaseUrl}{u}"),
+            pageArray.EnumerateArray().Select(p => p.Property("url")).Where(u => !Empty(u)).Select(u => $"{BaseUrl}{u}"),
             BaseUrl);
     }
 
-    private static void RequireSeries(string sourceSeriesId, JsonElement root) {
-        var type = JsonRead.Property(root, "type");
-        if (!string.Equals(type, "Series", StringComparison.Ordinal))
+    static void RequireSeries(string sourceSeriesId, JsonElement root) {
+        var type = root.Property("type");
+        if (!Eq(type, "Series"))
             throw new InvalidOperationException($"Dynasty Scans entry '{sourceSeriesId}' is a {type ?? "unknown type"}, not a Series");
     }
 
-    private static DateTime? ReleasedOn(JsonElement tagging) =>
-        JsonRead.Property(tagging, "released_on") is { } text &&
-        DateTime.TryParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var date)
+    static DateTime? ReleasedOn(JsonElement tagging) =>
+        tagging.Property("released_on") is { } text &&
+        DateTime.TryParseExact(text, "yyyy-MM-dd", Inv, AssumeUniversal | AdjustToUniversal, out var date)
             ? date
             : null;
-    private static string? StatusTag(JsonElement root) =>
-        JsonRead.Arr(root, "tags") is { } tags
+    static string? StatusTag(JsonElement root) =>
+        root.Arr("tags") is { } tags
             ? tags.EnumerateArray()
-                .Where(t => string.Equals(JsonRead.Property(t, "type"), "Status", StringComparison.Ordinal))
-                .Select(t => JsonRead.Property(t, "name"))
+                .Where(t => string.Equals(t.Property("type"), "Status", Ordinal))
+                .Select(t => t.Property("name"))
                 .FirstOrDefault()
             : null;
 }

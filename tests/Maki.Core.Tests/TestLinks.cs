@@ -1,11 +1,11 @@
-using System.Diagnostics;
 namespace Maki.Core.Tests;
 internal static class TestLinks {
     public static bool TryLinkDirectory(string link, string target) {
         if (!OperatingSystem.IsWindows()) { Directory.CreateSymbolicLink(link, target); return true; }
         try {
             using var process = Process.Start(new ProcessStartInfo("cmd.exe", $"/c mklink /J \"{link}\" \"{target}\"") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true })!;
-            process.WaitForExit(10_000); return process.ExitCode == 0 && Directory.Exists(link);
+            process.WaitForExit(10_000);
+            return process.ExitCode == 0 && Directory.Exists(link);
         } catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) { return false; }
     }
     public static bool TryLinkFile(string link, string target) {
@@ -32,7 +32,7 @@ internal sealed class NotWindowsFactAttribute : FactAttribute {
     }
 }
 internal sealed class FileSymlinkFactAttribute : FactAttribute {
-    private static readonly Lazy<bool> Supported = new(() => { var dir = Directory.CreateTempSubdirectory("maki-symlink-probe-").FullName; try { var target = Path.Combine(dir, "target"); File.WriteAllText(target, ""); return TestLinks.TryLinkFile(Path.Combine(dir, "link"), target); } finally { Directory.Delete(dir, recursive: true); } });
+    private static readonly Lazy<bool> Supported = new(() => { var dir = Directory.CreateTempSubdirectory("maki-symlink-probe-").FullName; try { var target = Combine(dir, "target"); File.WriteAllText(target, ""); return TestLinks.TryLinkFile(Combine(dir, "link"), target); } finally { Directory.Delete(dir, recursive: true); } });
     public FileSymlinkFactAttribute() {
         if (!Supported.Value) { Skip = "This host cannot create file symlinks (on Windows, enable Developer Mode)"; }
     }

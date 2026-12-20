@@ -1,12 +1,8 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, waitFor, within } from 'storybook/test'
-import { daysAgo, daysAhead, getJson } from '../../../.storybook/mocks/api'
-import { settingsMsw } from '../../../.storybook/mocks/settings'
-import { recycleBin } from '../../../.storybook/mocks/settings/data'
-import {
-  bodyOf, clickBtn, clickRole, dialogOf, isDisabled, isEnabled, openDialog, seeRole, seeText, type Scope,
-} from '../../../.storybook/storyHelpers'
-import type { RecycleBin, RecycleBinEntry } from '../../api/recycleBin'
+import { daysAgo, daysAhead, getJson } from '@sb/mocks/api'
+import { settingsMsw } from '@sb/mocks/settings'
+import { recycleBin } from '@sb/mocks/settings/data'
+import { bodyOf, clickBtn, clickRole, dialogOf, expect, fn, goneRole, goneText, isDisabled, isEnabled, openDialog, roleCount, seeRole, seeText, wf, within, type Meta, type Scope, type StoryObj } from '@sb/storyHelpers'
+import type { RecycleBin, RecycleBinEntry } from '@/api/recycleBin'
 import { RecycleBinModal } from './RecycleBinModal'
 
 const MB = 1024 ** 2
@@ -31,25 +27,25 @@ const binStory = (run: (m: Scope, ctx: PlayCtx) => Promise<void>, bin?: RecycleB
 export const Default = binStory(async (m) => {
   await seeText(m, 'Lanterns Over Kasumi - c131.cbz', 'No longer in the library', 'The file is missing from the bin folder.', '27 files, 840 MB')
   const kitchen = await groupOf(m, 'The Ninth Kitchen')
-  await waitFor(() => expect(kitchen.getByRole('button', { expanded: false })).toBeVisible())
-  await waitFor(() => expect(kitchen.getByText('The Ninth Kitchen - c001.cbz')).not.toBeVisible())
+  await wf(() => expect(kitchen.getByRole('button', { expanded: false })).toBeVisible())
+  await wf(() => expect(kitchen.getByText('The Ninth Kitchen - c001.cbz')).not.toBeVisible())
 })
 export const ExpandGroup = binStory(async (m, { userEvent }) => {
   const kitchen = await groupOf(m, 'The Ninth Kitchen')
   await userEvent.click(await kitchen.findByRole('button', { expanded: false }))
   await seeText(kitchen, 'The Ninth Kitchen - c001.cbz')
-  await waitFor(() => expect(kitchen.getAllByRole('button', { name: /^Restore (?!all of )/ })).toHaveLength(24))
+  await roleCount(kitchen, 'button', /^Restore (?!all of )/, 24)
 })
 export const FilterBySearch = binStory(async (m, { userEvent }) => {
   await m.findByText('Lanterns Over Kasumi - c131.cbz')
   await userEvent.type(await m.findByRole('textbox', { name: 'Filter by series or file' }), 'petal')
   await seeText(m, 'Iron Petal Academy - c12.cbz', 'Showing 1 of 27 files')
-  await waitFor(() => expect(m.queryByText('Lanterns Over Kasumi - c131.cbz')).toBeNull())
+  await goneText(m, 'Lanterns Over Kasumi - c131.cbz')
 })
 export const FilterByReason = binStory(async (m, { userEvent }) => {
   await m.findByText('Lanterns Over Kasumi - c131.cbz')
   await clickRole(m, userEvent, 'tab', /Removed series/)
-  await waitFor(() => expect(m.queryByText('Lanterns Over Kasumi - c131.cbz')).toBeNull())
+  await goneText(m, 'Lanterns Over Kasumi - c131.cbz')
   await seeRole(m, 'region', 'The Ninth Kitchen')
   await seeText(m, 'Cloudless Archipelago (whole series).cbz')
 })
@@ -75,7 +71,7 @@ export const EscapeClosesOnlyTheConfirm = binStory(async (m, { args, canvasEleme
   await isEnabled(m, 'button', 'Empty bin')
   await openDialog(m, userEvent, 'Empty bin', 'Empty the recycle bin?', canvasElement)
   await userEvent.keyboard('{Escape}')
-  await waitFor(() => expect(body.queryByRole('dialog', { name: 'Empty the recycle bin?' })).toBeNull())
+  await goneRole(body, 'dialog', 'Empty the recycle bin?')
   await expect(args.onClose).not.toHaveBeenCalled()
   await seeRole(body, 'dialog', 'Recycle bin')
 })

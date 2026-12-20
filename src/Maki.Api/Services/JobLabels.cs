@@ -1,7 +1,7 @@
 namespace Maki.Api.Services;
 
 public static class JobLabels {
-    private static readonly Dictionary<string, string> Keys = new(StringComparer.Ordinal) {
+    static readonly Dictionary<string, string> Keys = new(Ord) {
         [nameof(AnimeSignalJob)] = "health.job.animeSignals", [nameof(ArtifactIdleUnloadJob)] = "health.job.artifactIdleUnload",
         [nameof(BrowserIdleShutdownJob)] = "health.job.browserIdleShutdown",
         [nameof(ChapterFileMeasureJob)] = "health.job.chapterFileMeasure",
@@ -32,7 +32,7 @@ public static class JobLabels {
         [nameof(TorrentRemovalJob)] = "health.job.torrentRemoval", [nameof(UpgradeScanJob)] = "health.job.upgradeScan",
         [nameof(UpgradeVolumeSearchJob)] = "health.job.upgradeVolumeSearch",
         [nameof(UpscalerIdleUnloadJob)] = "health.job.upscalerIdleUnload"};
-    private static readonly HashSet<string> Known = [.. Keys.Values];
+    static readonly HashSet<string> Known = [.. Keys.Values];
     public static string For(Type? jobType, string schedulerKey) =>
         jobType is not null && Keys.TryGetValue(jobType.Name, out var key) ? key : schedulerKey;
     public static bool IsLabel(string? value) => value is not null && Known.Contains(value);

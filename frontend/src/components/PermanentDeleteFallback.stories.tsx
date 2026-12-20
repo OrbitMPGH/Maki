@@ -1,6 +1,4 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn } from 'storybook/test'
-import { clickBtn } from '../../.storybook/storyHelpers'
+import { clickBtn, expect, fn, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { PermanentDeleteFallback } from './PermanentDeleteFallback'
 
 const meta = { component: PermanentDeleteFallback, tags: ['ai-generated'], args: { onConfirm: fn() } } satisfies Meta<typeof PermanentDeleteFallback>

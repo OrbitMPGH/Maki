@@ -1,19 +1,19 @@
-import '../styles/stats.css'
+import '@/styles/stats.css'
 import { Suspense, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react'
 import { Button, Select, Skeleton } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { IconPlayerPlay, IconUser } from '../lib/icons'
-import { useActivityStats, useActivityYears } from '../api/hooks'
-import { errorText } from '../api/errorText'
-import { errToast } from '../lib/toast'
-import { useStatsInsights } from '../api/stats'
-import { useUsers } from '../api/auth'
-import { useAuth } from '../auth/AuthProvider'
-import { PageHeader } from '../components/ui/PageHeader'
-import { SurfaceFrame } from '../components/ui/SurfaceFrame'
-import { useLabel } from '../i18n-context'
-import { LazyOverlay } from '../components/LazyOverlay'
-import { retryableLazy } from '../lib/retryableLazy'
+import { IconPlayerPlay, IconUser } from '@/lib/icons'
+import { useActivityStats, useActivityYears } from '@/api/hooks'
+import { errorText } from '@/api/errorText'
+import { errToast } from '@/lib/toast'
+import { useStatsInsights } from '@/api/stats'
+import { useUsers } from '@/api/auth'
+import { useAuth } from '@/auth/AuthProvider'
+import { PageHeader } from '@/components/ui/PageHeader'
+import { SurfaceFrame } from '@/components/ui/SurfaceFrame'
+import { useLabel } from '@/i18n-context'
+import { LazyOverlay } from '@/components/LazyOverlay'
+import { retryableLazy } from '@/lib/retryableLazy'
 import { RangeControl } from './stats/RangeControl'
 import { StatsRail } from './stats/StatsRail'
 import { StatsSection } from './stats/StatsSection'
@@ -130,13 +130,13 @@ export default function StatsPage() {
                 onChange={(v) => setViewUserId(v && Number(v) !== me?.id ? Number(v) : undefined)}
                 w={{ base: 'auto', xs: 180 }}
                 size="sm"
-                leftSection={<IconUser size={16} />}
+                leftSection={<IconUser />}
                 aria-label={t`Reader`}
               />
             )}
             {viewUserId === undefined && (
               <Button
-                leftSection={<IconPlayerPlay size={16} />} onClick={openRewind} disabled={!canPlayRewind}
+                leftSection={<IconPlayerPlay />} onClick={openRewind} disabled={!canPlayRewind}
                 loading={introOpen && rewindLoading && !rewindStats} title={t`Play the ${rewindYear} retrospective`}
               >
                 <Trans>Play Rewind</Trans>

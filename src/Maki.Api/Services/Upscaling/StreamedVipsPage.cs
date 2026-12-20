@@ -1,29 +1,28 @@
 namespace Maki.Api.Services.Upscaling;
 
-// Streams non-JXL upscaled pages (JPEG/WebP) into libvips in StripRows native chunks while tiles run.
 internal sealed unsafe class StreamedVipsPage : OnnxPageUpscaler.IStitchTarget, IVipsRows, IDisposable {
     internal const int StripRows = 1024;
     internal const int Ahead = 2;
     internal const long HeavyWebpBytes = 24L << 20;
     internal const long HeavyWebpPixels = 10_000_000;
-    private readonly object _lock = new();
-    private readonly object _prepareLock = new();
-    private readonly int _width, _height, _scale, _stitchBands, _outputBands, _stitchRowBytes;
-    private readonly bool _foldToGrey;
-    private readonly IntPtr[] _chunks;
-    private readonly bool[] _freed;
-    private readonly int[] _reading;
-    private readonly long[] _remainingPixels;
-    private readonly UpscaleColourRows? _colour;
-    private readonly HeavyEncodeCoordinator _encode;
-    private readonly Func<int> _threads;
-    private readonly CancellationTokenSource _stop = new();
-    private readonly UpscaleColourRows.OutputRow _ownRow;
-    private int[] _tileRowTops = [], _remaining = [];
-    private int _nextTileRow, _stitched, _readyRows, _requested, _chunksHeld;
-    private Exception? _failure;
-    private Task<UpscaledImage>? _encoded;
-    private bool _disposed;
+    readonly object _lock = new();
+    readonly object _prepareLock = new();
+    readonly int _width, _height, _scale, _stitchBands, _outputBands, _stitchRowBytes;
+    readonly bool _foldToGrey;
+    readonly IntPtr[] _chunks;
+    readonly bool[] _freed;
+    readonly int[] _reading;
+    readonly long[] _remainingPixels;
+    readonly UpscaleColourRows? _colour;
+    readonly HeavyEncodeCoordinator _encode;
+    readonly Func<int> _threads;
+    readonly CancellationTokenSource _stop = new();
+    readonly UpscaleColourRows.OutputRow _ownRow;
+    int[] _tileRowTops = [], _remaining = [];
+    int _nextTileRow, _stitched, _readyRows, _requested, _chunksHeld;
+    Exception? _failure;
+    Task<UpscaledImage>? _encoded;
+    bool _disposed;
     public StreamedVipsPage(
         UpscaleSource source, int scale, bool grey, bool luma, SemaphoreSlim encoderSlot, Func<int> threads,
         Func<int, CancellationToken, Task<IDisposable>> holdGate, SemaphoreSlim? heavyEncodeGate = null,
@@ -50,7 +49,7 @@ internal sealed unsafe class StreamedVipsPage : OnnxPageUpscaler.IStitchTarget, 
     public int Width => _width;
     public int Height => _height;
     internal static bool IsHeavyWebp(int width, int height, int outputBands) =>
-        Math.Max(width, height) <= ImageCodec.MaxWebpEdge &&
+        Max(width, height) <= ImageCodec.MaxWebpEdge &&
         ((long)width * height * outputBands >= HeavyWebpBytes || (long)width * height >= HeavyWebpPixels);
     internal bool RequiresHeavyGate => IsHeavyWebp(_width, _height, _outputBands);
     internal void ConfigureHeavyGate(bool useHeavyGate) => _encode.UseHeavyGate(useHeavyGate);
@@ -142,8 +141,8 @@ internal sealed unsafe class StreamedVipsPage : OnnxPageUpscaler.IStitchTarget, 
                 for (var c = firstChunk; c <= lastChunk; c++) {
                     _reading[c]--;
                     if (copied) {
-                        var overlapTop = Math.Max(top, ChunkTop(c));
-                        var overlapEnd = Math.Min(end, ChunkEnd(c));
+                        var overlapTop = Max(top, ChunkTop(c));
+                        var overlapEnd = Min(end, ChunkEnd(c));
                         _remainingPixels[c] -= (long)width * (overlapEnd - overlapTop);
                         if (_remainingPixels[c] <= 0 && _reading[c] == 0 && ready >= ChunkEnd(c)) FreeChunk(c);
                     }
@@ -152,10 +151,10 @@ internal sealed unsafe class StreamedVipsPage : OnnxPageUpscaler.IStitchTarget, 
         }
     }
 
-    private void EnsureReady(int end) {
+    void EnsureReady(int end) {
         lock (_prepareLock) {
             if (end <= _readyRows) { lock (_lock) ThrowIfFailed(); return; }
-            var targetChunk = Math.Min(_chunks.Length - 1, (end - 1) / StripRows);
+            var targetChunk = Min(_chunks.Length - 1, (end - 1) / StripRows);
             var target = ChunkEnd(targetChunk);
             lock (_lock) {
                 ThrowIfFailed();
@@ -179,7 +178,7 @@ internal sealed unsafe class StreamedVipsPage : OnnxPageUpscaler.IStitchTarget, 
         }
     }
 
-    private IntPtr Chunk(int chunk) {
+    IntPtr Chunk(int chunk) {
         var memory = Volatile.Read(ref _chunks[chunk]);
         if (memory != IntPtr.Zero) return memory;
         lock (_lock) {
@@ -190,13 +189,13 @@ internal sealed unsafe class StreamedVipsPage : OnnxPageUpscaler.IStitchTarget, 
                 throw new InvalidOperationException($"Rows of strip {chunk} were asked for after it was encoded.");
             if (_chunks[chunk] == IntPtr.Zero) {
                 Volatile.Write(ref _chunks[chunk], Marshal.AllocHGlobal((nint)ChunkBytes(chunk)));
-                MostChunksHeld = Math.Max(MostChunksHeld, ++_chunksHeld);
+                MostChunksHeld = Max(MostChunksHeld, ++_chunksHeld);
             }
             return _chunks[chunk];
         }
     }
 
-    private void FreeChunk(int chunk) {
+    void FreeChunk(int chunk) {
         if (_chunks[chunk] != IntPtr.Zero) {
             Marshal.FreeHGlobal(_chunks[chunk]);
             Volatile.Write(ref _chunks[chunk], IntPtr.Zero);
@@ -205,10 +204,10 @@ internal sealed unsafe class StreamedVipsPage : OnnxPageUpscaler.IStitchTarget, 
         _freed[chunk] = true;
     }
 
-    private int ChunkTop(int chunk) => chunk * StripRows;
-    private int ChunkEnd(int chunk) => Math.Min(_height, (chunk + 1) * StripRows);
-    private long ChunkBytes(int chunk) => (long)(ChunkEnd(chunk) - ChunkTop(chunk)) * _stitchRowBytes;
-    private void ThrowIfFailed() {
+    int ChunkTop(int chunk) => chunk * StripRows;
+    int ChunkEnd(int chunk) => Min(_height, (chunk + 1) * StripRows);
+    long ChunkBytes(int chunk) => (long)(ChunkEnd(chunk) - ChunkTop(chunk)) * _stitchRowBytes;
+    void ThrowIfFailed() {
         if (_failure is not null)
             throw _failure as OperationCanceledException ?? new OperationCanceledException("The page's tiles did not finish.", _failure);
     }

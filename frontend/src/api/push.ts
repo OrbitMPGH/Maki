@@ -1,6 +1,6 @@
 import { api, apiDelete, apiPost, apiPut } from './client'
-import { useApiMutation, useApiQuery } from './queryHelpers'
-import { getPushSubscription, unsubscribePush } from '../lib/pwa/push'
+import { useApiQuery, mHook, postHook } from './queryHelpers'
+import { getPushSubscription, unsubscribePush } from '@/lib/pwa/push'
 import type { InboxEventType } from './inbox'
 
 export interface PushPrefs { types: InboxEventType[] }
@@ -12,10 +12,10 @@ export function toSubscriptionBody(subscription: PushSubscription): PushSubscrip
 }
 export const pushPublicKeyQuery = { queryKey: ['push', 'public-key'], queryFn: () => api<{ publicKey: string }>('/push/public-key'), staleTime: Infinity } as const
 export const usePushPrefs = (enabled = true) => useApiQuery<PushPrefs>(['push', 'prefs'], '/push/prefs', { enabled })
-export const useSavePushPrefs = () => useApiMutation((types: InboxEventType[]) => apiPut<PushPrefs>('/push/prefs', { types }), { setQuery: ['push', 'prefs'] })
-export const useSubscribePush = () => useApiMutation((body: PushSubscriptionBody) => apiPost<{ subscribed: boolean }>('/push/subscription', body))
-export const useUnsubscribePush = () => useApiMutation((endpoint: string) => apiDelete('/push/subscription', { endpoint }))
-export const useSendPushTest = () => useApiMutation(() => apiPost<{ sent: number; failed: number; error: string | null }>('/push/test'))
+export const useSavePushPrefs = mHook((types: InboxEventType[]) => apiPut<PushPrefs>('/push/prefs', { types }), { setQuery: ['push', 'prefs'] })
+export const useSubscribePush = postHook<{ subscribed: boolean }, PushSubscriptionBody>('/push/subscription')
+export const useUnsubscribePush = mHook((endpoint: string) => apiDelete('/push/subscription', { endpoint }))
+export const useSendPushTest = postHook<{ sent: number; failed: number; error: string | null }>('/push/test')
 const syncedUsers = new Set<number>()
 
 async function postThisDevice(): Promise<void> {

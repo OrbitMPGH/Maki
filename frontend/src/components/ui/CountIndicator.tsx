@@ -3,8 +3,8 @@ import type { ReactNode } from 'react'
 import { Indicator } from '@mantine/core'
 import type { IndicatorProps } from '@mantine/core'
 import { useMergedRef } from '@mantine/hooks'
-import { reduceMotion } from '../../lib/a11yPrefs'
-import { DUR, EASE_CSS, pacedMs } from '../../lib/motion'
+import { reduceMotion } from '@/lib/a11yPrefs'
+import { DUR, EASE_CSS, pacedMs } from '@/lib/motion'
 
 export const CountIndicator = forwardRef<
   HTMLDivElement,

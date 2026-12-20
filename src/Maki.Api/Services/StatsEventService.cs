@@ -1,7 +1,7 @@
 namespace Maki.Api.Services;
 
 public class StatsEventService(MakiDbContext db) {
-    private static long _visibilityVersion;
+    static long _visibilityVersion;
     internal static long VisibilityVersion => Interlocked.Read(ref _visibilityVersion);
     internal static void InvalidateVisibility() => Interlocked.Increment(ref _visibilityVersion);
     public async Task StageAsync(StatsEventType type, int? seriesId, string seriesTitle, int value = 1,
@@ -18,7 +18,7 @@ public class StatsEventService(MakiDbContext db) {
         seriesKey ??= SeriesIdentity.ForTitle(seriesTitle);
         db.StatsEvents.Add(
         new StatsEvent {
-            Type = type, Timestamp = DateTime.UtcNow, SeriesId = seriesId, HiddenAfterRemoval = hiddenAfterRemoval,
+            Type = type, Timestamp = UtcNow, SeriesId = seriesId, HiddenAfterRemoval = hiddenAfterRemoval,
             KavitaSeriesId = kavitaSeriesId, SeriesKey = seriesKey, SeriesTitle = seriesTitle, Value = value,
             PayloadJson = payloadJson});
     }

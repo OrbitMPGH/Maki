@@ -1,7 +1,7 @@
 namespace Maki.Sources.Custom;
 
 public sealed class CustomRepositoryStore(IAppSettings settings) {
-    private readonly SemaphoreSlim _lock = new(1, 1);
+    readonly SemaphoreSlim _lock = new(1, 1);
     public async Task<List<CustomRepository>> ReadAsync(CancellationToken ct = default) =>
         Parse(await settings.GetAsync(SettingKeys.CustomRepositories, ct));
     public async Task<T> UpdateAsync<T>(Func<List<CustomRepository>, (bool Changed, T Result)> mutate, CancellationToken ct = default) {
@@ -17,9 +17,9 @@ public sealed class CustomRepositoryStore(IAppSettings settings) {
     }
 
     public static bool SameUrl(string a, string b) =>
-        string.Equals(a.TrimEnd('/'), b.TrimEnd('/'), StringComparison.OrdinalIgnoreCase);
-    private static List<CustomRepository> Parse(string? json, bool forWrite = false) {
-        if (string.IsNullOrWhiteSpace(json)) return [];
+        string.Equals(a.TrimEnd('/'), b.TrimEnd('/'), OrdinalIgnoreCase);
+    static List<CustomRepository> Parse(string? json, bool forWrite = false) {
+        if (Blank(json)) return [];
         try { return JsonSerializer.Deserialize<List<CustomRepository>>(json, CustomRepository.Json) ?? []; } catch (JsonException) when (!forWrite) { return []; } catch (JsonException ex) {
             throw new InvalidOperationException($"The stored {SettingKeys.CustomRepositories} value doesn't parse; refusing to overwrite it", ex);
         }
@@ -34,7 +34,7 @@ public sealed class CustomRepositoryClient(IHttpClientFactory http) {
 
     public static Uri? RepositoryUri(string? url) =>
         Uri.TryCreate(url?.Trim(), UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https"
-        && string.IsNullOrEmpty(uri.UserInfo)
+        && Empty(uri.UserInfo)
         && PublicAddressGuard.IsAllowedUrl(uri)
             ? uri
             : null;
@@ -66,7 +66,7 @@ public sealed class CustomRepositoryClient(IHttpClientFactory http) {
         try {
             var index = JsonSerializer.Deserialize<CustomRepositoryIndex>(bytes, CustomRepository.Json)
                 ?? throw new JsonException("empty");
-            if (index.Definitions.Any(d => string.IsNullOrWhiteSpace(d.Id) || string.IsNullOrWhiteSpace(d.Url)))
+            if (index.Definitions.Any(d => Blank(d.Id) || Blank(d.Url)))
                 throw new JsonException("every definition needs an id and a url");
             return index;
         } catch (JsonException ex) {

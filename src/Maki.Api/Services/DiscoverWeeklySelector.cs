@@ -24,8 +24,8 @@ public static class DiscoverWeeklySelector {
     public const int ReferenceSize = 200;
     public const int Depth = 160;
     public const int ShortageDepth = 200;
-    private enum Slot { FocusOutside, ShelfBelow, Wildcard }
-    private static readonly Slot[] Plan = [Slot.FocusOutside, Slot.ShelfBelow, Slot.FocusOutside, Slot.ShelfBelow, Slot.Wildcard];
+    enum Slot { FocusOutside, ShelfBelow, Wildcard }
+    static readonly Slot[] Plan = [Slot.FocusOutside, Slot.ShelfBelow, Slot.FocusOutside, Slot.ShelfBelow, Slot.Wildcard];
     public static List<WeeklySelection> Select(
         WeeklySelectorInput input, Func<long, long, bool> tooClose, int depth = Depth,
         IReadOnlyList<WeeklySelection>? chosen = null) {
@@ -44,8 +44,8 @@ public static class DiscoverWeeklySelector {
             && picks.All(p => p.Pick.SeriesId != c.SeriesId && (c.FranchiseId is null || p.Pick.FranchiseId != c.FranchiseId)
                 && !tooClose(p.Pick.SeriesId, c.SeriesId));
         var focus = input.Focus.Take(depth).ToList();
-        // Below the first page the reader sees: the shelf ranking with that page taken out.
-        var below = input.Shelf.Take(Math.Max(depth, ReferenceSize)).Where(p => !blocked.Contains(p.SeriesId)).ToList();
+
+        var below = input.Shelf.Take(Max(depth, ReferenceSize)).Where(p => !blocked.Contains(p.SeriesId)).ToList();
         WeeklySelection? FromFocus(bool outsideOnly, bool needEvidence) {
             foreach (var c in focus) {
                 if ((outsideOnly && reference.Contains(c.SeriesId)) || !Eligible(c)) continue;
@@ -67,11 +67,10 @@ public static class DiscoverWeeklySelector {
             }
             return null;
         }
-        // A pass continuing earlier picks starts its plan where they stopped, so the alternation holds.
+
         for (var slot = picks.Count; slot < Plan.Length && picks.Count < Target; slot++) {
             var next = Plan[slot] switch {
-                // The outside-200 target is soft: a weak focus falls back inside the reference set
-                // (still never on the first page) before it hands the slot to the other ranking.
+
                 Slot.FocusOutside => FromFocus(outsideOnly: true, needEvidence: false)
                     ?? FromFocus(outsideOnly: false, needEvidence: false) ?? FromShelf(needEvidence: false),
                 Slot.ShelfBelow => FromShelf(needEvidence: false) ?? FromFocus(outsideOnly: false, needEvidence: false),
@@ -87,14 +86,14 @@ public static class DiscoverWeeklySelector {
         if (pick.FeelSeedIds is { Count: > 0 } feel) return (WeeklyReasons.Feel, null, feel.Take(3).ToList());
         if (pick.CoReadSeedIds is { Count: > 0 } coRead) return (WeeklyReasons.CoRead, null, coRead.Take(3).ToList());
         if (focusTerm is not null && focusSeeds.Count > 0
-            && pick.CandidateTags.Contains(focusTerm, StringComparer.OrdinalIgnoreCase))
+            && pick.CandidateTags.Contains(focusTerm, OrdIgnoreCase))
             return (WeeklyReasons.Theme, focusTerm, focusSeeds.Take(3).ToList());
         if (pick.TasteMatch || pick.CoRecommended || pick.CoRead)
             return (WeeklyReasons.Readers, null, focusSeeds.Take(3).ToList());
         return (WeeklyReasons.Shelf, null, []);
     }
 
-    private static bool HasEvidence((string Key, string? Term, IReadOnlyList<long> Ids) reason) =>
+    static bool HasEvidence((string Key, string? Term, IReadOnlyList<long> Ids) reason) =>
         reason.Key is WeeklyReasons.Feel or WeeklyReasons.CoRead or WeeklyReasons.Theme;
     public static int TieBreak(int userId, DateOnly week, string key) {
         unchecked {

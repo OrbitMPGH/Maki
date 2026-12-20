@@ -12,12 +12,12 @@ public record HomeAnimeResumeItem(
 public class AnimeResumeService(
     MakiDbContext db, AnimeSignalSyncService signals, ReaderService reader, ReadingProgressService progress,
     MangaBakaLocalStore catalogue, ICurrentUser currentUser, HiddenContentService hidden) {
-    private int UserId => db.Scope.UserId;
-    private sealed record SeriesInfo(
+    int UserId => db.Scope.UserId;
+    record SeriesInfo(
         int Id, string Title, int? MangaBakaId, int? AniListId, int? MalId, string? AnimeStart, string? AnimeEnd,
         int? TotalChapters, string? CoverPath, DateTime? LastMetadataRefresh);
-    private sealed record ChapterRow(int Id, int SeriesId, decimal? Number, int? Volume, string? Title, bool IsOneShot, bool HasFile);
-    private sealed record LibraryState(decimal? ReadTo, decimal? HighestCompleted, int UnmarkedCount, IReadOnlyList<int> UnmarkedIds, ChapterRow? Resume);
+    record ChapterRow(int Id, int SeriesId, decimal? Number, int? Volume, string? Title, bool IsOneShot, bool HasFile);
+    record LibraryState(decimal? ReadTo, decimal? HighestCompleted, int UnmarkedCount, IReadOnlyList<int> UnmarkedIds, ChapterRow? Resume);
     public async Task<bool> SeriesVisibleAsync(int seriesId, CancellationToken ct) =>
         await db.Series.AsNoTracking().AnyAsync(s => s.Id == seriesId, ct);
     public async Task<SeriesAnimeResumeDto?> ForSeriesAsync(int seriesId, CancellationToken ct) {
@@ -73,16 +73,14 @@ public class AnimeResumeService(
         bool Dismissed(HomeAnimeResumeItem item) =>
             dismissed.TryGetValue(item.MangaBakaId, out var at) && (at is null || (double)item.CoveredTo <= at);
         var library = (await LibraryRailAsync(rows, candidates, ct)).Where(i => !Dismissed(i)).ToList();
-        // Every root folder, not just the reader's: a copy they cannot see still makes an add fail.
+
         var owned = (await db.Series.IgnoreQueryFilters().AsNoTracking()
             .Where(s => s.MangaBakaId != null && candidates.Contains(s.MangaBakaId.Value))
             .Select(s => s.MangaBakaId!.Value)
             .ToListAsync(ct)).ToHashSet();
         var unowned = candidates.Where(id => !owned.Contains(id)).Select(id => (long)id).ToList();
         var fromCatalogue = (await CatalogueRailAsync(rows, unowned, ct)).Where(i => !Dismissed(i));
-        // Newest watch first, so a show finished last night is at the front rather than somewhere
-        // in a long list ordered by score. Rows synced before trackers sent the time tie and fall
-        // back to the old order.
+
         var watchedAt = (await db.AnimeSignals.AsNoTracking()
                 .Where(x => x.UserId == UserId && x.MangaBakaId != null && x.ListUpdatedAtUtc != null)
                 .Select(x => new { MangaBakaId = x.MangaBakaId!.Value, At = x.ListUpdatedAtUtc!.Value })
@@ -104,7 +102,7 @@ public class AnimeResumeService(
         public static RailPage Empty { get; } = new([], 0);
     }
 
-    private async Task<List<HomeAnimeResumeItem>> LibraryRailAsync(List<AnimeSignalRow> rows, List<int> candidates, CancellationToken ct) {
+    async Task<List<HomeAnimeResumeItem>> LibraryRailAsync(List<AnimeSignalRow> rows, List<int> candidates, CancellationToken ct) {
         var series = await SeriesQuery(s => s.ArchivedAt == null && s.MangaBakaId != null && candidates.Contains(s.MangaBakaId.Value))
             .ToListAsync(ct);
         if (series.Count == 0) return [];
@@ -120,7 +118,7 @@ public class AnimeResumeService(
         var chaptersBySeries = (await ChaptersAsync(visibleIds, ct)).ToLookup(c => c.SeriesId);
         var completed = await CompletedAsync(visibleIds, ct);
         var rowsByManga = rows.ToLookup(r => r.MangaBakaId!.Value);
-        var items = new List<HomeAnimeResumeItem>();
+        List<HomeAnimeResumeItem> items = [];
         foreach (var s in visible) {
             var chapters = chaptersBySeries[s.Id].ToList();
             var resume = Resolve(rowsByManga[s.MangaBakaId!.Value].ToList(), s, chapters);
@@ -138,14 +136,14 @@ public class AnimeResumeService(
         return items;
     }
 
-    private async Task<List<HomeAnimeResumeItem>> CatalogueRailAsync(List<AnimeSignalRow> rows, List<long> ids, CancellationToken ct) {
+    async Task<List<HomeAnimeResumeItem>> CatalogueRailAsync(List<AnimeSignalRow> rows, List<long> ids, CancellationToken ct) {
         if (ids.Count == 0 || !await catalogue.IsAvailableAsync(ct)) return [];
         var suppressed = await RecommendationFeedbackService.SuppressedAsync(db, UserId, ct);
         var isHidden = await hidden.PredicateAsync(ids, ct);
         ids = ids.Where(id => !suppressed.Contains(id) && isHidden?.Invoke(id) != true).ToList();
         if (ids.Count == 0) return [];
         var rowsByManga = rows.ToLookup(r => r.MangaBakaId!.Value);
-        var resolved = new Dictionary<long, AnimeResume>();
+        Dictionary<long, AnimeResume> resolved = [];
         foreach (var (id, coverage) in await catalogue.GetAnimeCoverageAsync(ids, ct)) {
             var resume = AnimeResumeResolver.Resolve(
                 AnimeSignalGrouping.Watched(rowsByManga[id].ToList()),
@@ -163,9 +161,9 @@ public class AnimeResumeService(
         }).ToList();
     }
 
-    private static bool NothingAfter(decimal coveredTo, decimal? lastChapterRow, decimal? totalChapters) {
+    static bool NothingAfter(decimal coveredTo, decimal? lastChapterRow, decimal? totalChapters) {
         var last = lastChapterRow is null ? totalChapters
-            : totalChapters is null ? lastChapterRow : Math.Max(lastChapterRow.Value, totalChapters.Value);
+            : totalChapters is null ? lastChapterRow : Max(lastChapterRow.Value, totalChapters.Value);
         return last is { } known && coveredTo >= known;
     }
 
@@ -176,12 +174,12 @@ public class AnimeResumeService(
             db.AnimeResumeRailDismissals.Add(row);
         }
         row.CoveredTo = (double?)coveredTo;
-        row.DismissedAtUtc = DateTime.UtcNow;
+        row.DismissedAtUtc = UtcNow;
         try { await db.SaveChangesAsync(ct); } catch (DbUpdateException e) when (DbErrors.IsUniqueViolation(e)) {
-            // A double click inserted twice. The loser updates the row the winner created.
+
             db.ChangeTracker.Clear();
             await db.AnimeResumeRailDismissals.Where(d => d.MangaBakaId == mangaBakaId)
-                .ExecuteUpdateAsync(u => u.SetProperty(d => d.CoveredTo, (double?)coveredTo).SetProperty(d => d.DismissedAtUtc, DateTime.UtcNow), ct);
+                .ExecuteUpdateAsync(u => u.SetProperty(d => d.CoveredTo, (double?)coveredTo).SetProperty(d => d.DismissedAtUtc, UtcNow), ct);
         }
     }
 
@@ -190,8 +188,8 @@ public class AnimeResumeService(
     public async Task<(AnimeResumeError Error, AnimeResumeApplyResult? Result)> ApplyAsync(int seriesId, bool markWatched, decimal? coveredToOverride, CancellationToken ct) {
         var (error, series, chapters, resume) = await ResolveForWriteAsync(seriesId, ct);
         if (error != AnimeResumeError.None) return (error, null);
-        var upper = resume!.NextTo is { } nextTo ? Math.Max(resume.CoveredTo, nextTo) : resume.CoveredTo;
-        var coveredTo = Math.Clamp(coveredToOverride ?? resume.CoveredTo, 1, upper);
+        var upper = resume!.NextTo is { } nextTo ? Max(resume.CoveredTo, nextTo) : resume.CoveredTo;
+        var coveredTo = Clamp(coveredToOverride ?? resume.CoveredTo, 1, upper);
         var updated = 0;
         var nothingToTick = false;
         if (markWatched) {
@@ -203,8 +201,7 @@ public class AnimeResumeService(
         await progress.ImportSilentAsync(UserId, series!.Id, kavitaSeriesId: null, series.Title, (double)coveredTo, 0, ct);
         await SetPendingAsync(series.Id, nothingToTick ? coveredTo : null, ct);
         if (nothingToTick) {
-            // Source matching can save the first chapters between the read above and the marker
-            // landing, after which nothing would ever apply it.
+
             var latest = await ChaptersAsync([series.Id], ct);
             if (latest.Count > 0) {
                 chapters = latest;
@@ -212,7 +209,7 @@ public class AnimeResumeService(
                 try {
                     updated = await reader.MarkWatchedAsync(late.UnmarkedIds.Take(ReaderController.MaxBulkChapters).ToList(), ct);
                 } catch (DbUpdateException) {
-                    // The pending applier ticked the same chapters first and won the unique index.
+
                     db.ChangeTracker.Clear();
                 }
                 await SetPendingAsync(series.Id, null, ct);
@@ -231,12 +228,12 @@ public class AnimeResumeService(
             db.UserSeriesStates.Add(state);
         }
         state.AnimeResumeDismissedAt = (double)resume!.CoveredTo;
-        state.UpdatedAt = DateTime.UtcNow;
+        state.UpdatedAt = UtcNow;
         await db.SaveChangesAsync(ct);
         return AnimeResumeError.None;
     }
 
-    private async Task SetPendingAsync(int seriesId, decimal? pendingTo, CancellationToken ct) {
+    async Task SetPendingAsync(int seriesId, decimal? pendingTo, CancellationToken ct) {
         var state = await db.UserSeriesStates.FirstOrDefaultAsync(s => s.SeriesId == seriesId, ct);
         if (state is null) {
             if (pendingTo is null) return;
@@ -244,7 +241,7 @@ public class AnimeResumeService(
             db.UserSeriesStates.Add(state);
         } else if (state.AnimeWatchPendingTo == (double?)pendingTo) return;
         state.AnimeWatchPendingTo = (double?)pendingTo;
-        state.UpdatedAt = DateTime.UtcNow;
+        state.UpdatedAt = UtcNow;
         await db.SaveChangesAsync(ct);
     }
 
@@ -253,12 +250,12 @@ public class AnimeResumeService(
         var state = await db.UserSeriesStates.FirstOrDefaultAsync(s => s.SeriesId == seriesId, ct);
         if (state?.AnimeResumeDismissedAt is null) return AnimeResumeError.None;
         state.AnimeResumeDismissedAt = null;
-        state.UpdatedAt = DateTime.UtcNow;
+        state.UpdatedAt = UtcNow;
         await db.SaveChangesAsync(ct);
         return AnimeResumeError.None;
     }
 
-    private async Task<(AnimeResumeError, SeriesInfo?, List<ChapterRow>?, AnimeResume?)> ResolveForWriteAsync(int seriesId, CancellationToken ct) {
+    async Task<(AnimeResumeError, SeriesInfo?, List<ChapterRow>?, AnimeResume?)> ResolveForWriteAsync(int seriesId, CancellationToken ct) {
         var series = await SeriesAsync(seriesId, ct);
         if (series is null) return (AnimeResumeError.SeriesNotFound, null, null, null);
         if (!await signals.EnabledForAsync(UserId, ct)) return (AnimeResumeError.NotEnabled, null, null, null);
@@ -269,15 +266,15 @@ public class AnimeResumeService(
             : (AnimeResumeError.None, series, chapters, resume);
     }
 
-    private static AnimeResume? Resolve(IReadOnlyList<AnimeSignalRow> rows, SeriesInfo series, List<ChapterRow> chapters) {
+    static AnimeResume? Resolve(IReadOnlyList<AnimeSignalRow> rows, SeriesInfo series, List<ChapterRow> chapters) {
         if (rows.Count == 0) return null;
         var lastKnown = chapters.Where(c => c.Number is not null).Select(c => c.Number).Max() ?? series.TotalChapters;
         return AnimeResumeResolver.Resolve(AnimeSignalGrouping.Watched(rows), AnimeCoverage.Parse(series.AnimeStart, series.AnimeEnd), lastKnown);
     }
 
-    private static bool Suppressed(AnimeResume resume, LibraryState library, double? dismissedAt) =>
+    static bool Suppressed(AnimeResume resume, LibraryState library, double? dismissedAt) =>
         (library.UnmarkedCount == 0 && library.ReadTo is null) || dismissedAt == (double)resume.CoveredTo;
-    private static LibraryState Library(decimal coveredTo, IReadOnlyList<ChapterRow> chapters, IReadOnlyDictionary<int, bool> completed) {
+    static LibraryState Library(decimal coveredTo, IReadOnlyList<ChapterRow> chapters, IReadOnlyDictionary<int, bool> completed) {
         var numbered = chapters.Where(c => c.Number is not null).ToList();
         var completedNumbers = numbered.Where(c => completed.ContainsKey(c.Id)).Select(c => c.Number!.Value).ToHashSet();
         var readTo = numbered.Where(c => completed.TryGetValue(c.Id, out var watched) && !watched).Select(c => c.Number).Max();
@@ -291,17 +288,17 @@ public class AnimeResumeService(
             ResumeAfter(coveredTo, chapters));
     }
 
-    private static ChapterRow? ResumeAfter(decimal coveredTo, IReadOnlyList<ChapterRow> chapters) =>
+    static ChapterRow? ResumeAfter(decimal coveredTo, IReadOnlyList<ChapterRow> chapters) =>
         chapters.Where(c => c.Number > coveredTo).OrderBy(c => c.Number).ThenBy(c => c.HasFile ? 0 : 1)
             .ThenBy(c => c.Id)
             .FirstOrDefault();
-    private static decimal NextAfter(decimal coveredTo) => Math.Floor(coveredTo) + 1;
-    private IQueryable<SeriesInfo> SeriesQuery(Expression<Func<Series, bool>> filter) =>
+    static decimal NextAfter(decimal coveredTo) => Floor(coveredTo) + 1;
+    IQueryable<SeriesInfo> SeriesQuery(Expression<Func<Series, bool>> filter) =>
         db.Series.AsNoTracking().Where(filter).Select(
         s => new SeriesInfo(s.Id, s.Title, s.MangaBakaId, s.AniListId, s.MalId, s.AnimeStart, s.AnimeEnd, s.TotalChapters, s.CoverPath, s.LastMetadataRefresh));
-    private async Task<SeriesInfo?> SeriesAsync(int seriesId, CancellationToken ct) =>
+    async Task<SeriesInfo?> SeriesAsync(int seriesId, CancellationToken ct) =>
         await SeriesQuery(s => s.Id == seriesId).FirstOrDefaultAsync(ct);
-    private async Task<List<AnimeSignalRow>> RowsForSeriesAsync(SeriesInfo series, CancellationToken ct) {
+    async Task<List<AnimeSignalRow>> RowsForSeriesAsync(SeriesInfo series, CancellationToken ct) {
         var mine = db.AnimeSignals.Where(x => x.UserId == UserId);
         if (series.MangaBakaId is int mangaBakaId)
             return await Rows(mine.Where(x => x.MangaBakaId == mangaBakaId)).ToListAsync(ct);
@@ -312,16 +309,16 @@ public class AnimeResumeService(
             .ToListAsync(ct);
     }
 
-    private static IQueryable<AnimeSignalRow> Rows(IQueryable<AnimeSignal> query) =>
+    static IQueryable<AnimeSignalRow> Rows(IQueryable<AnimeSignal> query) =>
         query.AsNoTracking().Select(
         x => new AnimeSignalRow(x.Service, x.AnimeId, x.MalAnimeId, x.Title, x.Score, x.Status, x.MangaBakaId, x.Format, x.StartDate, x.EndDate, x.Episodes, x.Progress));
-    private async Task<List<ChapterRow>> ChaptersAsync(IReadOnlyCollection<int> seriesIds, CancellationToken ct) =>
+    async Task<List<ChapterRow>> ChaptersAsync(IReadOnlyCollection<int> seriesIds, CancellationToken ct) =>
         seriesIds.Count == 0
             ? []
             : await db.Chapters.AsNoTracking().Where(c => seriesIds.Contains(c.SeriesId))
                 .Select(c => new ChapterRow(c.Id, c.SeriesId, c.Number, c.Volume, c.Title, c.IsOneShot, c.ChapterFileId != null))
                 .ToListAsync(ct);
-    private async Task<Dictionary<int, bool>> CompletedAsync(IReadOnlyCollection<int> seriesIds, CancellationToken ct) =>
+    async Task<Dictionary<int, bool>> CompletedAsync(IReadOnlyCollection<int> seriesIds, CancellationToken ct) =>
         seriesIds.Count == 0
             ? []
             : await db.ChapterProgress.AsNoTracking().Where(p => seriesIds.Contains(p.SeriesId) && p.Completed)

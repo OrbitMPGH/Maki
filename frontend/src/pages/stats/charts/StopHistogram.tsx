@@ -1,5 +1,5 @@
 import { useLingui } from '@lingui/react/macro'
-import { formatNumber, formatPercent } from '../../../format'
+import { formatNumber, formatPercent } from '@/format'
 
 export function StopHistogram({ buckets, medianFraction }:  { buckets: number[]; medianFraction: number | null }) {
   const { t } = useLingui()

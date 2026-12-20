@@ -3,12 +3,12 @@ import { Button, Text } from '@mantine/core'
 import { useElementSize, useMediaQuery } from '@mantine/hooks'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
-import { IconBook, IconCircleCheck, IconClockPause } from '../../../lib/icons'
-import type { TasteShelfPick } from '../../../api/hooks'
-import { Panel } from '../../../components/ui/Panel'
-import { formatNumber } from '../../../format'
-import { coverSrcSet, smallCoverUrl } from '../../../lib/coverSrcSet'
-import { fadeInImage } from '../../../lib/useImageReveal'
+import { IconBook, IconCircleCheck, IconClockPause } from '@/lib/icons'
+import type { TasteShelfPick } from '@/api/hooks'
+import { Panel } from '@/components/ui/Panel'
+import { formatNumber } from '@/format'
+import { coverSrcSet, smallCoverUrl } from '@/lib/coverSrcSet'
+import { fadeInImage } from '@/lib/useImageReveal'
 
 function ShelfCover({ pick, titled = true }: { pick: TasteShelfPick; titled?: boolean }) {
   return (
@@ -42,11 +42,11 @@ function State({ pick }: { pick: TasteShelfPick }) {
   if (pick.onHold) {
     const at = pick.resumeAt === null ? null : formatNumber(pick.resumeAt)
     return (
-      <span className="taste-shelf-state" data-tone="waiting"><IconClockPause size={16} aria-hidden />{at === null ? <Trans>On hold</Trans> : <Trans>On hold at ch. {at}</Trans>}</span>
+      <span className="taste-shelf-state" data-tone="waiting"><IconClockPause aria-hidden />{at === null ? <Trans>On hold</Trans> : <Trans>On hold at ch. {at}</Trans>}</span>
     )
   }
   if (!pick.ready) return null
-  return <span className="taste-shelf-state" data-tone="ready"> <IconCircleCheck size={16} aria-hidden /><Trans>Ready to read</Trans> </span>
+  return <span className="taste-shelf-state" data-tone="ready"> <IconCircleCheck aria-hidden /><Trans>Ready to read</Trans> </span>
 }
 const PICK_MIN = 150
 const PICK_GAP = 16
@@ -68,7 +68,7 @@ export function TasteShelf({ picks }: { picks: TasteShelfPick[] }) {
           <FitBar fit={lead.fit} />
           <Text className="taste-shelf-reason"> <Reason pick={lead} /> </Text>
           <State pick={lead} />
-          <Button component={Link} to={startTo} leftSection={<IconBook size={16} />} mt="xs">{lead.onHold ? <Trans>Pick it back up</Trans> : <Trans>Start reading</Trans>}</Button>
+          <Button component={Link} to={startTo} leftSection={<IconBook />} mt="xs">{lead.onHold ? <Trans>Pick it back up</Trans> : <Trans>Start reading</Trans>}</Button>
         </div>
       </div>
       {rest.length > 0 && (

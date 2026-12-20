@@ -2,20 +2,20 @@ import { useMemo } from 'react'
 import { VisuallyHidden } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { MessageDescriptor } from '@lingui/core'
-import type { DiscoverCohortGroup, DiscoverRail, RecommendationItem } from '../../api/hooks'
+import type { DiscoverCohortGroup, DiscoverRail, RecommendationItem } from '@/api/hooks'
 import { cohortGenres, cohortRows, useCohortName, type CohortRow } from './discoverBrowse'
-import { sectionSource } from '../../api/shortlist'
-import { useLibraryCoverLookup } from '../../api/seriesLookup'
+import { sectionSource } from '@/api/shortlist'
+import { useLibraryCoverLookup } from '@/api/seriesLookup'
 import { GENRE_LABELS } from '../CatalogueFilters'
-import { useLabel } from '../../i18n-context'
-import { IconChevronRight } from '../../lib/icons'
+import { useLabel } from '@/i18n-context'
+import { IconChevronRight } from '@/lib/icons'
 import { ScoreInline } from '../ui/ScoreInline'
 import { MetaList } from '../ui/MetaList'
 import type { OpenItem } from '../ui/DiscoverRail'
-import { formatNumber } from '../../format'
-import { recommendationCoverProps, smallCoverUrl } from '../../lib/coverSrcSet'
+import { formatNumber } from '@/format'
+import { recommendationCoverProps, smallCoverUrl } from '@/lib/coverSrcSet'
 import { FadeCover } from './FadeCover'
-import { fadeInImage } from '../../lib/useImageReveal'
+import { fadeInImage } from '@/lib/useImageReveal'
 
 const ROWS = 3
 const COLUMNS = 3
@@ -64,7 +64,7 @@ function GroupColumn({ group, genres, rows, top, seriesIdFor, onOpen, onSeeAll }
         <span className="discover-cohort-label"><Trans>Finished it</Trans></span>
       </div>
       {rows.map((row) => (<CohortRowView key={row.item.providerId} row={row} top={top} seriesIdFor={seriesIdFor} onOpen={onOpen} />))}
-      <button type="button" className="discover-cohort-more" onClick={onSeeAll}><Trans>See all {formatNumber(group.members.length)}</Trans><IconChevronRight size={16} /></button>
+      <button type="button" className="discover-cohort-more" onClick={onSeeAll}><Trans>See all {formatNumber(group.members.length)}</Trans><IconChevronRight /></button>
     </section>
   )
 }

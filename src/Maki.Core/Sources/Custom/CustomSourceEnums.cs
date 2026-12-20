@@ -36,7 +36,7 @@ public static class CustomSourceEnums {
         _ => null
     };
     public static CultureInfo Culture(string? name) {
-        if (string.IsNullOrWhiteSpace(name)) return CultureInfo.InvariantCulture;
-        try { return CultureInfo.GetCultureInfo(name); } catch (CultureNotFoundException) { return CultureInfo.InvariantCulture; }
+        if (Blank(name)) return Inv;
+        try { return CultureInfo.GetCultureInfo(name); } catch (CultureNotFoundException) { return Inv; }
     }
 }

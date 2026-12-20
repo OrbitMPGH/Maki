@@ -1,6 +1,6 @@
 namespace Maki.Metadata.Tests;
 public class TextEmbedderMappedWeightsTests : IDisposable {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), $"maki-mapped-embedder-{Guid.NewGuid():N}");
+    private readonly string _root = Combine(GetTempPath(), $"maki-mapped-embedder-{Guid.NewGuid():N}");
     public void Dispose() {
         if (Directory.Exists(_root)) { Directory.Delete(_root, recursive: true); }
     }
@@ -18,22 +18,35 @@ public class TextEmbedderMappedWeightsTests : IDisposable {
     ];
     [Fact] public async Task Mapped_weights_embed_bit_identically_to_the_plain_model() {
         var source = Environment.GetEnvironmentVariable("MAKI_TEST_EMBED_MODEL_DIR");
-        if (string.IsNullOrEmpty(source) || !File.Exists(Path.Combine(source, "model.onnx"))) { return; }
-        var plainOptions = Options("plain", source, mapWeights: false); float[][] plain, plainBatch;
-        using (var embedder = Embedder(plainOptions)) { Assert.True(await embedder.EnsureReadyAsync()); Assert.False(embedder.WeightsMapped); plain = Texts.Select(embedder.Embed).ToArray(); plainBatch = embedder.EmbedBatch(Texts); }
-        Assert.False(File.Exists(new MappedEmbeddingModel(plainOptions.ModelPath).GraphPath)); var mappedOptions = Options("mapped", source, mapWeights: true); float[][] mapped, mappedBatch;
+        if (string.IsNullOrEmpty(source) || !File.Exists(Combine(source, "model.onnx"))) { return; }
+        var plainOptions = Options("plain", source, mapWeights: false);
+        float[][] plain, plainBatch;
+        using (var embedder = Embedder(plainOptions)) { True(await embedder.EnsureReadyAsync()); False(embedder.WeightsMapped); plain = Texts.Select(embedder.Embed).ToArray(); plainBatch = embedder.EmbedBatch(Texts); }
+        False(File.Exists(new MappedEmbeddingModel(plainOptions.ModelPath).GraphPath));
+        var mappedOptions = Options("mapped", source, mapWeights: true);
+        float[][] mapped, mappedBatch;
         using (var embedder = Embedder(mappedOptions)) {
-            Assert.True(await embedder.EnsureReadyAsync()); Assert.False(embedder.WeightsMapped); await embedder.MappedBuildForTest; Assert.True(new MappedEmbeddingModel(mappedOptions.ModelPath).IsCurrent()); embedder.Reset();
-            Assert.True(await embedder.EnsureReadyAsync()); Assert.True(embedder.WeightsMapped); mapped = Texts.Select(embedder.Embed).ToArray(); mappedBatch = embedder.EmbedBatch(Texts);
+            True(await embedder.EnsureReadyAsync());
+            False(embedder.WeightsMapped);
+            await embedder.MappedBuildForTest;
+            True(new MappedEmbeddingModel(mappedOptions.ModelPath).IsCurrent());
+            embedder.Reset();
+            True(await embedder.EnsureReadyAsync());
+            True(embedder.WeightsMapped);
+            mapped = Texts.Select(embedder.Embed).ToArray();
+            mappedBatch = embedder.EmbedBatch(Texts);
         }
-        for (var i = 0; i < Texts.Length; i++) { Assert.Equal(plain[i], mapped[i]); Assert.Equal(plainBatch[i], mappedBatch[i]); }
+        for (var i = 0; i < Texts.Length; i++) { Equal(plain[i], mapped[i]); Equal(plainBatch[i], mappedBatch[i]); }
         var pair = new MappedEmbeddingModel(mappedOptions.ModelPath);
         using (var data = new FileStream(pair.DataPath, FileMode.Open)) { data.SetLength(data.Length / 3); }
-        using (var embedder = Embedder(mappedOptions)) { Assert.True(await embedder.EnsureReadyAsync()); Assert.False(embedder.WeightsMapped); Assert.Equal(plain[0], embedder.Embed(Texts[0])); await embedder.MappedBuildForTest; Assert.True(pair.IsCurrent()); }
+        using (var embedder = Embedder(mappedOptions)) { True(await embedder.EnsureReadyAsync()); False(embedder.WeightsMapped); Equal(plain[0], embedder.Embed(Texts[0])); await embedder.MappedBuildForTest; True(pair.IsCurrent()); }
     }
     private EmbeddingOptions Options(string name, string source, bool mapWeights) {
-        var options = new EmbeddingOptions(Path.Combine(_root, name), "", "", EmbeddingModelProfile.Base) { MapWeights = mapWeights, Provider = EmbeddingProvider.Cpu, PrecisionOverride = EmbeddingPrecision.Int8, };
-        Directory.CreateDirectory(options.ModelDirectory); File.Copy(Path.Combine(source, "model.onnx"), options.ModelPath); File.Copy(Path.Combine(source, "vocab.txt"), options.VocabPath); return options;
+        var options = new EmbeddingOptions(Combine(_root, name), "", "", EmbeddingModelProfile.Base) { MapWeights = mapWeights, Provider = EmbeddingProvider.Cpu, PrecisionOverride = EmbeddingPrecision.Int8, };
+        Directory.CreateDirectory(options.ModelDirectory);
+        File.Copy(Combine(source, "model.onnx"), options.ModelPath);
+        File.Copy(Combine(source, "vocab.txt"), options.VocabPath);
+        return options;
     }
     private static TextEmbedder Embedder(EmbeddingOptions options) => new(options, new EmbeddingModelStore(new FakeDumpHttpClientFactory([]), options, NullLogger<EmbeddingModelStore>.Instance), NullLogger<TextEmbedder>.Instance);
 }

@@ -4,14 +4,14 @@ public enum AnimeSpanKind { Season, Film, Other }
 public record AnimeSpan(string Label, decimal? From, decimal? To, bool OpenEnded, AnimeSpanKind Kind, string? EndLabel = null);
 
 public static class AnimeCoverage {
-    private static readonly Regex LabelledMarker = new(
+    static readonly Regex LabelledMarker = new(
         @"Chap\s*([0-9]+(?:\.[0-9]+)?)[^()/]*\(([^)]+)\)",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
-    private static readonly Regex BareMarker = new(@"Chap\s*([0-9]+(?:\.[0-9]+)?)[^()/]*", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
-    private static readonly Regex FilmLabel = new(@"\b(film|movie|ova|ona|special|specials)\b", RegexOptions.CultureInvariant | RegexOptions.Compiled);
-    private static readonly Regex SeasonLabel = new(@"(^|\b)(s[0-9]|season|shippuden|part\s*[0-9]|cour)", RegexOptions.CultureInvariant | RegexOptions.Compiled);
-    private record Marker(decimal Number, string Label, bool Labelled);
-    private sealed class EndMarker(decimal number, string label, bool labelled) {
+        IgnoreCase | CultureInvariant | Compiled);
+    static readonly Regex BareMarker = new(@"Chap\s*([0-9]+(?:\.[0-9]+)?)[^()/]*", IgnoreCase | CultureInvariant | Compiled);
+    static readonly Regex FilmLabel = new(@"\b(film|movie|ova|ona|special|specials)\b", CultureInvariant | Compiled);
+    static readonly Regex SeasonLabel = new(@"(^|\b)(s[0-9]|season|shippuden|part\s*[0-9]|cour)", CultureInvariant | Compiled);
+    record Marker(decimal Number, string Label, bool Labelled);
+    class EndMarker(decimal number, string label, bool labelled) {
         public decimal Number { get; } = number;
         public string Label { get; } = label;
         public bool Labelled { get; } = labelled;
@@ -22,7 +22,7 @@ public static class AnimeCoverage {
         var starts = ParseMarkers(animeStart).OrderBy(m => m.Number).ToList();
         var ends = ParseMarkers(animeEnd).OrderBy(m => m.Number).Select(m => new EndMarker(m.Number, m.Label, m.Labelled))
             .ToList();
-        var spans = new List<AnimeSpan>();
+        List<AnimeSpan> spans = [];
         foreach (var start in starts) {
             var end = FindEnd(ends, start, matchLabel: true) ?? FindEnd(ends, start, matchLabel: false);
             if (end is not null) {
@@ -42,9 +42,9 @@ public static class AnimeCoverage {
         return AnimeSpanKind.Other;
     }
 
-    private static List<Marker> ParseMarkers(string? text) {
-        var markers = new List<Marker>();
-        if (string.IsNullOrEmpty(text)) return markers;
+    static List<Marker> ParseMarkers(string? text) {
+        List<Marker> markers = [];
+        if (Empty(text)) return markers;
         foreach (Match match in LabelledMarker.Matches(text))
             if (TryNumber(match.Groups[1].Value, out var number))
                 markers.Add(new Marker(number, match.Groups[2].Value.Trim(), Labelled: true));
@@ -56,7 +56,7 @@ public static class AnimeCoverage {
         return markers;
     }
 
-    private static EndMarker? FindEnd(List<EndMarker> ends, Marker start, bool matchLabel) {
+    static EndMarker? FindEnd(List<EndMarker> ends, Marker start, bool matchLabel) {
         var label = Normalize(start.Label);
         foreach (var end in ends) {
             if (end.Used || end.Number < start.Number) continue;
@@ -66,7 +66,7 @@ public static class AnimeCoverage {
         return null;
     }
 
-    private static string Normalize(string label) => label.Trim().ToLowerInvariant();
-    private static bool TryNumber(string text, out decimal number) =>
-        decimal.TryParse(text, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out number);
+    static string Normalize(string label) => label.Trim().ToLowerInvariant();
+    static bool TryNumber(string text, out decimal number) =>
+        decimal.TryParse(text, AllowDecimalPoint, Inv, out number);
 }

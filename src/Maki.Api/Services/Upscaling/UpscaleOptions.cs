@@ -9,40 +9,40 @@ public sealed record UpscaleOptions(
     public const int DefaultCacheMb = 1024;
     public const int MinCacheMb = 128;
     public const int MaxCacheMb = 65536;
-    private static readonly string[] Devices = [Auto, "cpu", "gpu:discrete", "gpu:integrated"];
-    private static readonly string[] CpuEngines = [Auto, OnnxRuntimeEngine, OpenVinoEngine];
-    public static int DefaultThreads => Math.Clamp(Environment.ProcessorCount / 2, 1, 4);
-    // Serializes card saves and setup's apply so writes never interleave.
+    static readonly string[] Devices = [Auto, "cpu", "gpu:discrete", "gpu:integrated"];
+    static readonly string[] CpuEngines = [Auto, OnnxRuntimeEngine, OpenVinoEngine];
+    public static int DefaultThreads => Clamp(Environment.ProcessorCount / 2, 1, 4);
+
     internal static readonly SemaphoreSlim WriteGate = new(1, 1);
     public PrepareOptions PrepareAhead => Prepare ?? PrepareOptions.Off;
     public static async Task<UpscaleOptions> LoadAsync(IAppSettings settings, CancellationToken ct) {
         Task<string?> Get(string key) => settings.GetAsync(key, ct);
-        var models = new List<UpscaleModelId>();
-        // Unsaved default ticks Maki 2x so enabling upscaling gives readers its default model.
-        var csv = await Get(SettingKeys.UpscalingModels) ?? UpscaleModelId.Maki2x.Value;
-        foreach (var part in csv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        List<UpscaleModelId> models = [];
+
+        var csv = await Get(UpscalingModels) ?? UpscaleModelId.Maki2x.Value;
+        foreach (var part in csv.Split(',', RemoveEmptyEntries | TrimEntries))
             if (UpscaleModelId.TryParse(part, out var id) && !models.Contains(id)) models.Add(id);
-        var manifest = (await Get(SettingKeys.UpscalingManifestUrl))?.Trim();
+        var manifest = (await Get(UpscalingManifestUrl))?.Trim();
         return new UpscaleOptions(
-            await Get(SettingKeys.UpscalingEnabled) == "true", models,
-            Int(await Get(SettingKeys.UpscalingThreads), DefaultThreads, 1, Math.Max(Environment.ProcessorCount, 1)),
-            Int(await Get(SettingKeys.UpscalingCacheMb), DefaultCacheMb, MinCacheMb, MaxCacheMb),
-            string.IsNullOrEmpty(manifest) ? null : manifest, await Get(SettingKeys.UpscalingJpegXl) != "false",
+            await Get(UpscalingEnabled) == "true", models,
+            Int(await Get(UpscalingThreads), DefaultThreads, 1, Max(Environment.ProcessorCount, 1)),
+            Int(await Get(UpscalingCacheMb), DefaultCacheMb, MinCacheMb, MaxCacheMb),
+            Empty(manifest) ? null : manifest, await Get(UpscalingJpegXl) != "false",
             new PrepareOptions(
-            await Get(SettingKeys.UpscalingPrepare) == "true",
-            Int(await Get(SettingKeys.UpscalingPrepareDays), PrepareOptions.DefaultDays, 1, PrepareOptions.MaxDays),
-            Int(await Get(SettingKeys.UpscalingPrepareSeries), PrepareOptions.DefaultSeries, 1, PrepareOptions.MaxSeries),
-            Int(await Get(SettingKeys.UpscalingPrepareChapters), PrepareOptions.DefaultChapters, 1, PrepareOptions.MaxChapters),
-            Int(await Get(SettingKeys.UpscalingPrepareMb), PrepareOptions.DefaultMb, PrepareOptions.MinMb, PrepareOptions.MaxMb)),
-            OneOf(await Get(SettingKeys.UpscalingDevice), Devices), OneOf(await Get(SettingKeys.UpscalingCpuEngine), CpuEngines));
+            await Get(UpscalingPrepare) == "true",
+            Int(await Get(UpscalingPrepareDays), PrepareOptions.DefaultDays, 1, PrepareOptions.MaxDays),
+            Int(await Get(UpscalingPrepareSeries), PrepareOptions.DefaultSeries, 1, PrepareOptions.MaxSeries),
+            Int(await Get(UpscalingPrepareChapters), PrepareOptions.DefaultChapters, 1, PrepareOptions.MaxChapters),
+            Int(await Get(UpscalingPrepareMb), PrepareOptions.DefaultMb, PrepareOptions.MinMb, PrepareOptions.MaxMb)),
+            OneOf(await Get(UpscalingDevice), Devices), OneOf(await Get(UpscalingCpuEngine), CpuEngines));
     }
 
     internal static string OneOf(string? raw, IReadOnlyList<string> known) =>
         raw?.Trim().ToLowerInvariant() is { } value && known.Contains(value) ? value : Auto;
     internal static string ParseCpuEngine(string? raw) => OneOf(raw, CpuEngines);
     internal static int Int(string? raw, int fallback, int min, int max) =>
-        int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value)
-            ? Math.Clamp(value, min, max)
+        int.TryParse(raw, Integer, Inv, out var value)
+            ? Clamp(value, min, max)
             : fallback;
 }
 

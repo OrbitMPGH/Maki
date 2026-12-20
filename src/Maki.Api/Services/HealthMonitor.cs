@@ -8,17 +8,17 @@ public class HealthMonitor(MakiDbContext db, HealthCheckService legacy, IAppSett
     AppPaths paths, SourceRegistry sources, SourceAvailability availability, IServiceProvider services,
     NotificationService notifications, InboxService inbox, ILocalizer localizer,
     IUserLocaleResolver locales, ISchedulerFactory schedulerFactory) {
-    private static readonly SemaphoreSlim Gate = new(1);
-    private readonly HealthWriteProbe writeProbe = HealthWriteProbe.Shared;
-    private const string UnmeasuredFilesId = "unmeasured-files";
-    private const string UpgradeTrashId = "upgrade-trash";
-    private const string RecycleBinId = "recycle-bin";
-    private const string NotificationCheckPrefix = "notification:";
-    private const string SuwayomiCheckId = "Suwayomi";
-    private const string SuwayomiMissingPrefix = "suwayomi:missing:";
-    private const string SuwayomiLink = "/settings?tab=integrations&s=suwayomi";
-    private const string UpscalerCheckId = "upscaler";
-    private static readonly HashSet<string> WordedValues =
+    static readonly SemaphoreSlim Gate = new(1);
+    readonly HealthWriteProbe writeProbe = HealthWriteProbe.Shared;
+    const string UnmeasuredFilesId = "unmeasured-files";
+    const string UpgradeTrashId = "upgrade-trash";
+    const string RecycleBinId = "recycle-bin";
+    const string NotificationCheckPrefix = "notification:";
+    const string SuwayomiCheckId = "Suwayomi";
+    const string SuwayomiMissingPrefix = "suwayomi:missing:";
+    const string SuwayomiLink = "/settings?tab=integrations&s=suwayomi";
+    const string UpscalerCheckId = "upscaler";
+    static readonly HashSet<string> WordedValues =
     [
         "health.check.upscalerDevice.discrete", "health.check.upscalerDevice.integrated", "health.check.upscalerReason.noAccess",
         "health.check.upscalerReason.noDriver", "health.check.upscalerReason.crashed", "health.check.upscalerReason.timedOut",
@@ -33,23 +33,21 @@ public class HealthMonitor(MakiDbContext db, HealthCheckService legacy, IAppSett
     }
 
     public static long Shortfall(long free, long total, HealthOptions options) =>
-        Math.Max(0, (long)Math.Ceiling(Math.Max(options.WarningGiB * Math.Pow(1024, 3), options.WarningPercent / 100.0 * total)) - free);
+        Max(0, (long)Ceiling(Max(options.WarningGiB * Pow(1024, 3), options.WarningPercent / 100.0 * total)) - free);
     public static string ReclaimStatus(IReadOnlyDictionary<string, long> bytesByDrive, IReadOnlyDictionary<string, long> shortfallByDrive) =>
         shortfallByDrive.Any(d => d.Value > 0 && bytesByDrive.TryGetValue(d.Key, out var bytes) && bytes >= d.Value) ? "warning" : "healthy";
     public async Task<bool> RefreshAsync(CancellationToken ct) {
         if (!await Gate.WaitAsync(0, ct)) return false;
         try {
-            var options = System.Text.Json.JsonSerializer.Deserialize<HealthOptions>(await settings.GetAsync(SettingKeys.HealthOptions, ct) ?? "{}", HealthScanService.Json) ?? new();
+            var options = System.Text.Json.JsonSerializer.Deserialize<Maki.Api.Services.HealthOptions>(await settings.GetAsync(SettingKeys.HealthOptions, ct) ?? "{}", HealthScanService.Json) ?? new();
             var checks = new List<(string Id, string Category, string Status, string MessageKey, string? ParamsJson, string? Url, bool Connectivity)>();
-            // Key and values, never a sentence: a check runs on a timer with nobody attached, and
-            // the page it lands on is read later by whoever opens it. The em dash strip this used to
-            // do is gone with the English it was guarding.
+
             void Add(
                 string id, string category, string status, string key, object? args = null,
                 string? url = null, bool connection = false) =>
                 checks.Add((id, category, status, key, args is null ? null : JsonSerializer.Serialize(args), url, connection));
-            var folded = new HashSet<string>(StringComparer.Ordinal);
-            var stillFailingSources = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var folded = new HashSet<string>(Ord);
+            var stillFailingSources = new HashSet<string>(OrdIgnoreCase);
             try {
                 foreach (var issue in await legacy.GetIssuesAsync(ct)) {
                     Add($"legacy:{issue.Key ?? $"{issue.Type}:{issue.SeriesId}"}", "library", issue.Severity,
@@ -60,12 +58,12 @@ public class HealthMonitor(MakiDbContext db, HealthCheckService legacy, IAppSett
                 }
             } catch { Add("library-check", "library", "unavailable", "health.check.libraryUnavailable"); }
             var roots = await db.RootFolders.ToListAsync(ct);
-            var pathComparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-            var shortfalls = new Dictionary<string, long>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
-            var drives = new HashSet<string>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+            var pathComparison = OperatingSystem.IsWindows() ? OrdinalIgnoreCase : Ordinal;
+            var shortfalls = new Dictionary<string, long>(OperatingSystem.IsWindows() ? OrdIgnoreCase : Ord);
+            var drives = new HashSet<string>(OperatingSystem.IsWindows() ? OrdIgnoreCase : Ord);
             foreach (var (id, directory) in roots.Select(r => ($"root:{r.Id}", r.Path)).Append(("config", paths.ConfigDir))) {
                 string? probe = null;
-                var probedAt = DateTime.UtcNow;
+                var probedAt = UtcNow;
                 try {
                     if (!Directory.Exists(directory)) throw new IOException();
                     if (writeProbe.WriteDue(directory, probedAt)) {
@@ -84,33 +82,33 @@ public class HealthMonitor(MakiDbContext db, HealthCheckService legacy, IAppSett
                 try {
                     var full = Path.GetFullPath(directory);
                     var allDrives = DriveInfo.GetDrives();
-                    var mount = Maki.Core.Storage.DiskSpace.LongestMount(full, allDrives.Select(d => d.Name),
-                        OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+                    var mount = DiskSpace.LongestMount(full, allDrives.Select(d => d.Name),
+                        OperatingSystem.IsWindows() ? OrdinalIgnoreCase : Ordinal);
                     var drive = allDrives.FirstOrDefault(d => d.Name == mount);
                     if (drive == null || !drives.Add(drive.Name)) continue;
-                    var gib = drive.AvailableFreeSpace / Math.Pow(1024, 3);
+                    var gib = drive.AvailableFreeSpace / Pow(1024, 3);
                     var percent = 100.0 * drive.AvailableFreeSpace / drive.TotalSize;
                     var status = gib < options.ErrorGiB || percent < options.ErrorPercent ? "error" : gib < options.WarningGiB || percent < options.WarningPercent ? "warning" : "healthy";
-                    if (id.StartsWith("root:", StringComparison.Ordinal) && status != "healthy")
+                    if (id.StartsWith("root:", Ordinal) && status != "healthy")
                         shortfalls[drive.Name] = Shortfall(drive.AvailableFreeSpace, drive.TotalSize, options);
                     Add(
                         $"disk:{drive.Name}", "storage", status, "health.check.diskFree",
-                        new { drive = drive.Name, gib = Math.Round(gib, 1), percent = Math.Round(percent, 1), });
+                        new { drive = drive.Name, gib = Round(gib, 1), percent = Round(percent, 1), });
                 } catch { Add($"disk:{id}", "storage", "unavailable", "health.check.diskUnavailable"); }
             }
             var disabled = await availability.DisabledAsync(ct);
             var needsFlare = sources.All.Any(s => !disabled.Contains(s.Name) && s.Capabilities.HasFlag(SourceCapabilities.NeedsFlareSolverr));
-            await Probe("FlareSolverr", SettingKeys.FlareSolverrUrl, null, needsFlare,
+            await Probe("FlareSolverr", FlareSolverrUrl, null, needsFlare,
                 (url, _, token) => services.GetRequiredService<FlareSolverrClient>().PingAsync(url, token));
             var browserSources = sources.All.Where(s => !disabled.Contains(s.Name) && s.Capabilities.HasFlag(SourceCapabilities.NeedsBrowser))
                 .Select(s => s.DisplayName).ToList();
             if (browserSources.Count > 0) {
-                // The Docker image ships the browser, so this only ever says something on a native build.
-                var browser = services.GetRequiredService<Maki.Sources.Common.BrowserInstaller>();
+
+                var browser = services.GetRequiredService<BrowserInstaller>();
                 if (browser.IsInstalled()) Add("browser", "system", "healthy", "health.check.browserInstalled");
-                else if (browser.State == Maki.Sources.Common.BrowserInstallState.Installing)
+                else if (browser.State == BrowserInstallState.Installing)
                     Add("browser", "system", "pending", "health.check.browserInstalling", new { percent = browser.Percent ?? 0 });
-                else if (browser.State == Maki.Sources.Common.BrowserInstallState.Failed)
+                else if (browser.State == BrowserInstallState.Failed)
                     Add("browser", "system", "error", "health.check.browserFailed");
                 else
                     Add("browser", "system", "pending", "health.check.browserMissing",
@@ -127,30 +125,30 @@ public class HealthMonitor(MakiDbContext db, HealthCheckService legacy, IAppSett
                 (url, key, token) => services.GetRequiredService<IndexerRegistry>().For(indexer.Backend)
                     .PingAsync(indexer with { Url = url, ApiKey = key! }, token),
                 "indexer", indexer.Backend.DisplayName());
-            await Probe("Kavita", SettingKeys.KavitaUrl, SettingKeys.KavitaApiKey, false,
-                (url, key, token) => services.GetRequiredService<Maki.Core.Kavita.KavitaClient>().PingAsync(url, key!, token));
+            await Probe("Kavita", KavitaUrl, KavitaApiKey, false,
+                (url, key, token) => services.GetRequiredService<KavitaClient>().PingAsync(url, key!, token));
             var client = await DownloadClientSettingsStore.LoadAsync(settings, ct);
-            await Probe("downloadclient", SettingKeys.DownloadClientUrl, null, false,
+            await Probe("downloadclient", DownloadClientUrl, null, false,
                 async (url, _, token) => {
                     await services.GetRequiredService<TorrentClientRegistry>().For(client.Kind).PingAsync(client with { Url = url }, token);
                     return true;
                 }, "downloadclient", client.Kind.DisplayName());
             try {
                 var latest = BackupService.NewestBackupUtc(paths);
-                var scheduled = await settings.GetAsync(SettingKeys.BackupScheduled, ct) == "true";
-                var (status, key) = BackupCheck(latest, DateTime.UtcNow, options.BackupDays, scheduled);
+                var scheduled = await settings.GetAsync(BackupScheduled, ct) == "true";
+                var (status, key) = BackupCheck(latest, UtcNow, options.BackupDays, scheduled);
                 Add("backup", "system", status, key,
                     key == "health.check.lastBackup" ? new { at = latest } : null,
                     "/settings?tab=system&s=backup");
             } catch { Add("backup", "system", "unavailable", "health.check.backupUnreadable"); }
-            var failedNow = DateTime.UtcNow;
-            var failed = await Maki.Api.Jobs.HousekeepingJob.RecentFailures(db.DownloadQueue, failedNow, failedNow.AddDays(-30)).CountAsync(ct);
+            var failedNow = UtcNow;
+            var failed = await HousekeepingJob.RecentFailures(db.DownloadQueue, failedNow, failedNow.AddDays(-30)).CountAsync(ct);
             var operationCount = await db.HealthOperations.CountAsync(ct);
             var openOperations = await db.HealthOperations
                 .CountAsync(o => o.Status != "completed" && o.Status != "failed" && o.Status != "cancelled", ct);
             foreach (var root in roots) {
                 var fingerprint = $"{operationCount}:{openOperations}:{root.Path}";
-                var measuredAt = DateTime.UtcNow;
+                var measuredAt = UtcNow;
                 try {
                     var size = writeProbe.CachedStaging(root.Id, fingerprint, openOperations > 0, measuredAt);
                     if (size is null) {
@@ -162,7 +160,7 @@ public class HealthMonitor(MakiDbContext db, HealthCheckService legacy, IAppSett
                         size = measured;
                     }
                     Add($"staging:{root.Id}", "storage", "healthy", "health.check.repairStaging",
-                        new { root = root.Id, mib = Math.Round(size.Value / 1048576.0, 1) }, "/health?tab=repairs");
+                        new { root = root.Id, mib = Round(size.Value / 1048576.0, 1) }, "/health?tab=repairs");
                 } catch {
                     writeProbe.RecordStaging(root.Id, fingerprint, null, measuredAt);
                     Add($"staging:{root.Id}", "storage", "unavailable",
@@ -172,19 +170,18 @@ public class HealthMonitor(MakiDbContext db, HealthCheckService legacy, IAppSett
             Add("downloads", "downloads", failed > 0 ? "warning" : "healthy",
                 "health.check.failedDownloads", new { count = failed }, "/activity");
             try {
-                // Pending rather than a warning: the measurement job works through these on its own
-                // and there is nothing for anyone to do about them.
+
                 var unmeasured = await ChapterFileMeasureService.CountPendingAsync(db, ct);
                 if (unmeasured > 0)
                     Add(UnmeasuredFilesId, "library", "pending", "health.check.unmeasuredFiles", new { count = unmeasured });
             } catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; } catch { }
             try {
-                // Both live under their root folder, so they only matter once that drive runs low.
+
                 var mounts = shortfalls.Count > 0 ? DriveInfo.GetDrives().Select(d => d.Name).ToList() : [];
                 Dictionary<string, long> ByDrive(IEnumerable<(string RootPath, long Bytes)> sizes) {
                     var result = new Dictionary<string, long>(shortfalls.Comparer);
                     foreach (var (rootPath, bytes) in sizes) {
-                        if (Maki.Core.Storage.DiskSpace.LongestMount(Path.GetFullPath(rootPath), mounts, pathComparison) is not { } mount) continue;
+                        if (DiskSpace.LongestMount(Path.GetFullPath(rootPath), mounts, pathComparison) is not { } mount) continue;
                         result[mount] = result.GetValueOrDefault(mount) + bytes;
                     }
                     return result;
@@ -201,7 +198,7 @@ public class HealthMonitor(MakiDbContext db, HealthCheckService legacy, IAppSett
                         trashStatus = ReclaimStatus(ByDrive(seriesRoots.Where(s => rootPaths.ContainsKey(s.RootFolderId)).Select(s => (rootPaths[s.RootFolderId], bySeries[s.Id]))), shortfalls);
                     }
                     Add(UpgradeTrashId, "storage", trashStatus, "health.check.upgradeTrash", new {
-                        gib = Math.Round(trashBytes / Math.Pow(1024, 3), 2), files = trashFiles,
+                        gib = Round(trashBytes / Pow(1024, 3), 2), files = trashFiles,
                         days = upgradeOptions.TrashRetentionDays}, "/activity?tab=upgrades");
                 }
                 var (binBytes, binFiles) = await RecycleBinService.SizeAsync(db, ct);
@@ -212,13 +209,12 @@ public class HealthMonitor(MakiDbContext db, HealthCheckService legacy, IAppSett
                         binStatus = ReclaimStatus(ByDrive(byRoot.Select(r => (r.Key, r.Bytes))), shortfalls);
                     }
                     Add(RecycleBinId, "storage", binStatus, "health.check.recycleBin", new {
-                        gib = Math.Round(binBytes / Math.Pow(1024, 3), 2), files = binFiles,
+                        gib = Round(binBytes / Pow(1024, 3), 2), files = binFiles,
                         days = await RecycleBin.RetentionDaysAsync(settings, ct)}, "/settings?tab=library&s=recycle-bin");
                 }
             } catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; } catch { }
             var queue = services.GetRequiredService<DownloadQueueService>();
-            // Pending, not a warning: a cooldown is the app throttling itself and ends on its own,
-            // so it must not announce or count toward the badge. Sources not cooling down get no row.
+
             foreach (var source in sources.All)
                 if (queue.CooldownRemaining(source.Name) > TimeSpan.Zero)
                     Add($"cooldown:{source.Name}", "downloads", "pending", "health.check.coolingDown",
@@ -232,21 +228,21 @@ public class HealthMonitor(MakiDbContext db, HealthCheckService legacy, IAppSett
                 var newer = reachable
                     ? (await db.Database.GetAppliedMigrationsAsync(ct)).Except(db.Database.GetMigrations()).ToList()
                     : [];
-                // Startup keeps running on a database a newer build wrote, so this row is the warning admins see.
+
                 if (newer.Count > 0)
                     Add("database", "system", "error", "health.check.databaseNewer",
                         new { latest = newer[^1] }, "/settings?tab=system&s=backup");
                 else
                     Add("database", "system", reachable ? "healthy" : "unavailable",
                         reachable ? "health.check.databaseCurrent" : "health.check.diagnosticsUnavailable");
-                if (MigrationErrorMarker.Exists(paths.ConfigDir, DateTime.UtcNow))
-                    if (MigrationErrorMarker.Read(paths.ConfigDir, DateTime.UtcNow) is { } migrationError)
+                if (MigrationErrorMarker.Exists(paths.ConfigDir, UtcNow))
+                    if (MigrationErrorMarker.Read(paths.ConfigDir, UtcNow) is { } migrationError)
                         Add("migration-history", "system", "warning", "health.check.migrationFailedDetail",
                             new { error = migrationError });
                     else Add("migration-history", "system", "warning", "health.check.migrationFailed");
             } catch { Add("database", "system", "unavailable", "health.check.diagnosticsUnavailable"); }
             var old = await db.HealthChecks.Where(c => c.Category != "job").ToListAsync(ct);
-            var knownConnections = old.Where(r => r.Id.StartsWith(NotificationCheckPrefix, StringComparison.Ordinal)).Select(r => r.Id).ToHashSet(StringComparer.Ordinal);
+            var knownConnections = old.Where(r => r.Id.StartsWith(NotificationCheckPrefix, Ordinal)).Select(r => r.Id).ToHashSet(Ord);
             try {
                 var connections = await db.Notifications.AsNoTracking().Where(n => n.Enabled).Select(n => new { n.Id, n.Name, n.ConsecutiveFailures })
                     .ToListAsync(ct);
@@ -258,7 +254,7 @@ public class HealthMonitor(MakiDbContext db, HealthCheckService legacy, IAppSett
                         failing ? "health.check.notificationFailing" : "health.check.notificationDelivering",
                         new { name = connection.Name, count = connection.ConsecutiveFailures }, "/settings?tab=integrations&s=notifications");
                 }
-                var current = connections.Select(c => $"{NotificationCheckPrefix}{c.Id}").ToHashSet(StringComparer.Ordinal);
+                var current = connections.Select(c => $"{NotificationCheckPrefix}{c.Id}").ToHashSet(Ord);
                 foreach (var gone in old.Where(r => knownConnections.Contains(r.Id) && !current.Contains(r.Id)).ToList()) {
                     db.HealthChecks.Remove(gone);
                     old.Remove(gone);
@@ -271,15 +267,15 @@ public class HealthMonitor(MakiDbContext db, HealthCheckService legacy, IAppSett
                 row.Category = check.Category;
                 row.MessageKey = check.MessageKey;
                 row.ParamsJson = check.ParamsJson;
-                row.Message = string.Empty;
+                row.Message = "";
                 row.Url = check.Url;
                 var announced = row.NotifiedStatus;
-                if (HealthTransitions.Observe(row, check.Status, check.Connectivity, DateTime.UtcNow))
+                if (HealthTransitions.Observe(row, check.Status, check.Connectivity, UtcNow))
                     await NotifyAsync(row, !HealthTransitions.IsIssue(check.Status), announced, ct);
             }
             foreach (var legacyRow in old.Where(r => r.Id is "qBittorrent" or "Prowlarr").ToList())
                 db.HealthChecks.Remove(legacyRow);
-            foreach (var cooled in old.Where(r => r.Id.StartsWith("cooldown:", StringComparison.Ordinal) && !checks.Any(c => c.Id == r.Id)).ToList())
+            foreach (var cooled in old.Where(r => r.Id.StartsWith("cooldown:", Ordinal) && !checks.Any(c => c.Id == r.Id)).ToList())
                 db.HealthChecks.Remove(cooled);
             if (!checks.Any(c => c.Id == "migration-history") && old.FirstOrDefault(r => r.Id == "migration-history") is { } migrationRow)
                 db.HealthChecks.Remove(migrationRow);
@@ -293,25 +289,19 @@ public class HealthMonitor(MakiDbContext db, HealthCheckService legacy, IAppSett
                 db.HealthChecks.Remove(upscalerRow);
             if (!checks.Any(c => c.Id == "library-check"))
                 foreach (var row in old.Where(r => r.Id.StartsWith("legacy:") && !checks.Any(c => c.Id == r.Id) && r.Status != "healthy")) {
-                    // Still failing, now counted in its source's row. Announcing it as recovered
-                    // would send one false all-clear per series the moment a site goes down.
-                    // Same the other way: an outage row whose count fell under the threshold has
-                    // its remaining failures back on their own rows, so the site has not recovered.
+
                     if (folded.Contains(row.Id) || stillFailingSources.Contains(row.Id)) { db.HealthChecks.Remove(row); continue; }
                     var announced = row.NotifiedStatus;
                     row.Status = row.NotifiedStatus = "healthy";
-                    row.ChangedAt = row.CheckedAt = DateTime.UtcNow;
+                    row.ChangedAt = row.CheckedAt = UtcNow;
                     await NotifyAsync(row, true, announced, ct);
                 }
             await db.SaveChangesAsync(ct);
-            // Only while a Suwayomi source is in use: an add-on nobody switched on gets no rows at all,
-            // and one switched off again takes its rows with it. One call answers both questions, since
-            // listing the sources needs the server up and the credentials accepted. A source whose
-            // extension is gone warns here; sync writes the mapping's own LastError, never this.
+
             async Task CheckSuwayomiAsync() {
-                var inUse = sources.All.OfType<SuwayomiSource>().Where(s => !disabled.Contains(s.Name, StringComparer.OrdinalIgnoreCase))
+                var inUse = sources.All.OfType<SuwayomiSource>().Where(s => !disabled.Contains(s.Name, OrdIgnoreCase))
                     .ToList();
-                var knownMissing = old.Where(r => r.Id.StartsWith(SuwayomiMissingPrefix, StringComparison.Ordinal)).Select(r => r.Id).ToHashSet(StringComparer.Ordinal);
+                var knownMissing = old.Where(r => r.Id.StartsWith(SuwayomiMissingPrefix, Ordinal)).Select(r => r.Id).ToHashSet(Ord);
                 if (inUse.Count == 0) {
                     foreach (var stale in old.Where(r => r.Id == SuwayomiCheckId || knownMissing.Contains(r.Id)).ToList()) {
                         db.HealthChecks.Remove(stale);
@@ -320,20 +310,20 @@ public class HealthMonitor(MakiDbContext db, HealthCheckService legacy, IAppSett
                     return;
                 }
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                timeout.CancelAfter(TimeSpan.FromSeconds(10));
+                timeout.CancelAfter(Secs(10));
                 HashSet<string> installed;
                 try {
                     installed = (await services.GetRequiredService<SuwayomiClient>().ListSourcesAsync(timeout.Token, probe: true))
-                        .Select(s => s.Id).ToHashSet(StringComparer.Ordinal);
+                        .Select(s => s.Id).ToHashSet(Ord);
                 } catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; } catch {
-                    // Unknown is not missing: the rows from the last answer stay as they were.
+
                     Add(SuwayomiCheckId, "connections", "error", "health.check.connectionFailed",
                         new { service = SuwayomiCheckId }, SuwayomiLink, true);
                     return;
                 }
                 Add(SuwayomiCheckId, "connections", "healthy", "health.check.connected",
                     new { service = SuwayomiCheckId }, SuwayomiLink, true);
-                var current = new HashSet<string>(StringComparer.Ordinal);
+                var current = new HashSet<string>(Ord);
                 foreach (var source in inUse) {
                     var id = SuwayomiMissingPrefix + source.SourceId;
                     current.Add(id);
@@ -356,18 +346,18 @@ public class HealthMonitor(MakiDbContext db, HealthCheckService legacy, IAppSett
                     : $"/settings?tab=downloads&s={section ?? name.ToLowerInvariant()}";
                 var url = await settings.GetAsync(urlKey, ct);
                 var secret = secretKey == null ? null : await settings.GetAsync(secretKey, ct);
-                if (string.IsNullOrWhiteSpace(url)) {
-                    // Clearing the URL is how an optional service is switched off, so a key left behind is not a problem.
+                if (Blank(url)) {
+
                     Add(name, "connections", required ? "warning" : "disabled",
                         "health.check.notConfigured", new { service }, link);
                     return;
                 }
-                if (secretKey != null && string.IsNullOrWhiteSpace(secret)) {
+                if (secretKey != null && Blank(secret)) {
                     Add(name, "connections", "warning", "health.check.incompleteConfig", new { service }, link);
                     return;
                 }
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                timeout.CancelAfter(TimeSpan.FromSeconds(10));
+                timeout.CancelAfter(Secs(10));
                 var ok = false;
                 try { ok = await ping(url, secret, timeout.Token).WaitAsync(timeout.Token); } catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; } catch { }
                 Add(name, "connections", ok ? "healthy" : "error",
@@ -387,10 +377,10 @@ public class HealthMonitor(MakiDbContext db, HealthCheckService legacy, IAppSett
             row.Category = check.Category;
             row.MessageKey = check.MessageKey;
             row.ParamsJson = check.Args is null ? null : JsonSerializer.Serialize(check.Args);
-            row.Message = string.Empty;
+            row.Message = "";
             row.Url = check.Url;
             var announced = row.NotifiedStatus;
-            if (HealthTransitions.Observe(row, check.Status, false, DateTime.UtcNow))
+            if (HealthTransitions.Observe(row, check.Status, false, UtcNow))
                 await NotifyAsync(row, !HealthTransitions.IsIssue(check.Status), announced, ct);
         }
         foreach (var gone in rows.Where(r => !keep.Contains(r.Id) && checks.All(c => c.Id != r.Id)).ToList())
@@ -398,20 +388,17 @@ public class HealthMonitor(MakiDbContext db, HealthCheckService legacy, IAppSett
         await db.SaveChangesAsync(ct);
     }
 
-    private async Task NotifyAsync(HealthCheckRecord row, bool recovered, string? from, CancellationToken ct) {
+    async Task NotifyAsync(HealthCheckRecord row, bool recovered, string? from, CancellationToken ct) {
         var level = row.Status == "error" ? NotificationLevel.Error
             : recovered ? NotificationLevel.Info : NotificationLevel.Warning;
-        // A row written before the checks were keyed still has its English, and a check whose key
-        // this build does not know still has an id worth naming.
+
         var locale = await locales.DefaultAsync(ct);
         var detail = row.MessageKey is { Length: > 0 } key
             ? localizer.GetFor(locale, key, WordedKeys(HealthParams(row.ParamsJson), k => localizer.GetFor(locale, k)))
             : row.Message;
         var title = localizer.GetFor(locale, recovered ? "notify.health.recovered.title" : "notify.health.issue.title");
         var body = recovered ? localizer.GetFor(locale, "notify.health.recovered.body", new { detail }) : detail;
-        // The check's own key and values, worded per reader like the inbox row, so the audit trail
-        // names the problem instead of the check's id. The page shows the move from one status to
-        // the other beside it.
+
         db.HealthHistory.Add(
         new() {
             Kind = "transition", MessageKey = "health.history.transition",
@@ -423,16 +410,16 @@ public class HealthMonitor(MakiDbContext db, HealthCheckService legacy, IAppSett
         InboxAudience.Admins);
     }
 
-    private static Dictionary<string, object?> InboxDetailArgs(HealthCheckRecord row) {
-        var args = new Dictionary<string, object?>(StringComparer.Ordinal) { ["detail"] = row.MessageKey ?? row.Message, };
+    static Dictionary<string, object?> InboxDetailArgs(HealthCheckRecord row) {
+        var args = new Dictionary<string, object?>(Ord) { ["detail"] = row.MessageKey ?? row.Message, };
         foreach (var (name, value) in HealthParams(row.ParamsJson))
             args[$"detail.{name}"] = value;
         return args;
     }
 
     public static Dictionary<string, object?> HealthParams(string? json) {
-        var into = new Dictionary<string, object?>(StringComparer.Ordinal);
-        if (string.IsNullOrEmpty(json)) return into;
+        var into = new Dictionary<string, object?>(Ord);
+        if (Empty(json)) return into;
         try {
             using var doc = JsonDocument.Parse(json);
             foreach (var property in doc.RootElement.EnumerateObject())
@@ -447,7 +434,7 @@ public class HealthMonitor(MakiDbContext db, HealthCheckService legacy, IAppSett
         return values;
     }
 
-    private async Task<(string Status, string Key, object? Args)?> UpscalerRowAsync(CancellationToken ct) {
+    async Task<(string Status, string Key, object? Args)?> UpscalerRowAsync(CancellationToken ct) {
         if (services.GetService<UpscaleEngines>() is not { } engines) return null;
         var options = await UpscaleOptions.LoadAsync(settings, ct);
         if (!options.Enabled) return null;
@@ -473,11 +460,11 @@ public class HealthMonitor(MakiDbContext db, HealthCheckService legacy, IAppSett
         return null;
     }
 
-    private static bool UsedBy(string device, string kind) => device switch {
+    static bool UsedBy(string device, string kind) => device switch {
         "gpu:integrated" => kind == UpscaleGpuDevice.Integrated,
         _ => kind == UpscaleGpuDevice.Discrete,
     };
-    private static string GpuReasonKey(string? code) => code switch {
+    static string GpuReasonKey(string? code) => code switch {
         UpscaleGpu.NoAccess => "health.check.upscalerReason.noAccess",
         UpscaleGpu.NoDriver => "health.check.upscalerReason.noDriver",
         UpscaleGpu.Crashed => "health.check.upscalerReason.crashed",
@@ -485,7 +472,7 @@ public class HealthMonitor(MakiDbContext db, HealthCheckService legacy, IAppSett
         UpscaleProbe.WrongOutput => "health.check.upscalerReason.wrongOutput",
         _ => "health.check.upscalerReason.failed",
     };
-    private static string RuntimeReasonKey(string? code) => code switch {
+    static string RuntimeReasonKey(string? code) => code switch {
         GpuRuntime.NoSpace => "health.check.upscalerReason.noSpace",
         GpuRuntime.Checksum => "health.check.upscalerReason.checksum",
         GpuRuntime.UnpackFailed => "health.check.upscalerReason.unpackFailed",

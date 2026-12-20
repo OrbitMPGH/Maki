@@ -15,5 +15,5 @@ internal sealed class FakeGroupSource : IScanlationGroupSource {
     public Task<IReadOnlyList<SourceSeriesResult>> SearchAsync(string title, CancellationToken ct = default) => throw new NotSupportedException();
     public Task<SourceSeriesDetail> GetSeriesAsync(string sourceSeriesId, CancellationToken ct = default) => throw new NotSupportedException();
     public Func<SourceChapter, ChapterPages>? OnGetPages { get; set; }
-    public Task<ChapterPages> GetPagesAsync(SourceChapter chapter, CancellationToken ct = default) => OnGetPages is { } pages ? Task.FromResult(pages(chapter)) : throw new NotSupportedException();
+    public Task<ChapterPages> GetPagesAsync(SourceChapter chapter, CancellationToken ct = default) => OnGetPages is { } pages ? FromResult(pages(chapter)) : throw new NotSupportedException();
 }

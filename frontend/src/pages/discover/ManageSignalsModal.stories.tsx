@@ -1,8 +1,6 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, waitFor } from 'storybook/test'
-import { getFail, getHang, getJson, getRoutes } from '../../../.storybook/mocks/api'
-import { discoverPage, feedbackLab, resetTabState } from '../../../.storybook/mocks/discover'
-import { bodyOf, clickBtn, dialogOf, noRole, noText, seeRole, seeText, type ClickUser, type Scope } from '../../../.storybook/storyHelpers'
+import { getFail, getHang, getJson, getRoutes } from '@sb/mocks/api'
+import { discoverPage, feedbackLab, resetTabState } from '@sb/mocks/discover'
+import { bodyOf, clickBtn, dialogOf, expect, fn, noRole, noText, seeRole, seeText, wf, type ClickUser, type Meta, type Scope, type StoryObj } from '@sb/storyHelpers'
 import { ManageSignalsModal } from './ManageSignalsModal'
 
 type TypeUser = ClickUser & { type: (el: Element, text: string) => Promise<void> }
@@ -15,7 +13,7 @@ export default meta
 type Story = StoryObj<typeof meta>
 export const Titles = modal(async (d) => {
   const all = await d.findByRole('button', { name: /^All\s*\d+$/ })
-  await waitFor(() => expect(all).toHaveAttribute('aria-pressed', 'true'))
+  await wf(() => expect(all).toHaveAttribute('aria-pressed', 'true'))
   await seeText(d, 'Lanterns Over Kasumi')
 })
 export const FilteredToHidden = modal(async (d, _, u) => {

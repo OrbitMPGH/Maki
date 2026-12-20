@@ -1,11 +1,12 @@
+import { DefBtn } from '@/components/ui/Text'
 import { useState } from 'react'
-import { Button, Menu, Text } from '@mantine/core'
+import { Menu, Text } from '@mantine/core'
 import { useLingui } from '@lingui/react/macro'
-import { errorText } from '../../api/errorText'
-import { useSetReadingStatus } from '../../api/hooks'
-import { useLabel } from '../../i18n-context'
-import { IconCheck, IconChevronDown } from '../../lib/icons'
-import { errToast } from '../../lib/toast'
+import { errorText } from '@/api/errorText'
+import { useSetReadingStatus } from '@/api/hooks'
+import { useLabel } from '@/i18n-context'
+import { IconCheck, IconChevronDown } from '@/lib/icons'
+import { errToast } from '@/lib/toast'
 import { READING_STATUSES, readingStatusVisual, statusToken, type ReadingStatus } from '../ui/status'
 import { Tooltip } from '../ui/Tooltip'
 
@@ -28,12 +29,11 @@ export function ReadingStatusMenu({ status, auto, onChange }:  { status: Reading
           label={auto ? t`Your reading status, set automatically after a while without reading` : t`Your reading status`} disabled={opened}
           events={{ hover: true, focus: true, touch: false }}
         >
-          <Button
-            variant="default" size="compact-sm" radius="md" className="hero-reading-status" leftSection={<current.Icon size={16} color={`var(--${tone})`} />}
-            rightSection={<IconChevronDown size={16} />} aria-label={auto ? t`Reading status: ${currentLabel}, set automatically` : t`Reading status: ${currentLabel}`}
+          <DefBtn size="compact-sm" radius="md" className="hero-reading-status" leftSection={<current.Icon size={16} color={`var(--${tone})`} />}
+            rightSection={<IconChevronDown />} aria-label={auto ? t`Reading status: ${currentLabel}, set automatically` : t`Reading status: ${currentLabel}`}
           >
             {currentLabel}
-          </Button>
+          </DefBtn>
         </Tooltip>
       </Menu.Target>
       <Menu.Dropdown>
@@ -42,7 +42,7 @@ export function ReadingStatusMenu({ status, auto, onChange }:  { status: Reading
           return (
             <Menu.Item
               key={value} leftSection={<visual.Icon size={16} color={`var(--${statusToken(visual.color)})`} />}
-              rightSection={value === status ? <IconCheck size={16} /> : null} onClick={() => value !== status && onChange(value)}
+              rightSection={value === status ? <IconCheck /> : null} onClick={() => value !== status && onChange(value)}
             >
               {label(visual.label)}
               {auto && value === status && (<Text component="span" display="block" size="xs" c="var(--ink-3)">{t`Set automatically`}</Text>)}

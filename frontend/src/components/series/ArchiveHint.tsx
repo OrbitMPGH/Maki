@@ -1,6 +1,6 @@
 import { Button } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { IconArchive } from '../../lib/icons'
+import { IconArchive } from '@/lib/icons'
 import { SeriesHint } from './SeriesHint'
 
 export function ArchiveHint({ onArchive, onDismiss }: { onArchive: () => void; onDismiss: () => void }) {

@@ -15,7 +15,7 @@ public sealed class ConnectionTestStore(MakiDbContext db, IAppSettings settings,
     public static string IndexerFingerprint(IndexerSettings s) => Hash(s.Backend.Key(), Url(s.Url), s.ApiKey);
     public static string DownloadClientFingerprint(TorrentClientSettings s) =>
         Hash(s.Kind.Key(), Url(s.Url), s.Username, s.Password);
-    public static string SuwayomiFingerprint(SuwayomiConnection c) => c.AuthMode == SuwayomiAuthMode.None
+    public static string SuwayomiFingerprint(SuwayomiConnection c) => c.AuthMode == Maki.Sources.Suwayomi.SuwayomiAuthMode.None
         ? Hash(c.BaseUri.ToString(), c.AuthMode.ToString())
         : Hash(c.BaseUri.ToString(), c.AuthMode.ToString(), c.Username, c.Password);
     public async Task RecordAsync(string key, string fingerprint, bool ok, string? messageKey = null, object? args = null, CancellationToken ct = default) {
@@ -27,7 +27,7 @@ public sealed class ConnectionTestStore(MakiDbContext db, IAppSettings settings,
         }
         Fill(row, fingerprint, ok, messageKey, args);
         try { await db.SaveChangesAsync(ct); } catch (DbUpdateException) when (isNew) {
-            // A concurrent first test of the same key inserted the row between the read and the save.
+
             db.Entry(row).State = EntityState.Detached;
             var existing = await db.ConnectionTestResults.FirstAsync(r => r.Key == key, ct);
             Fill(existing, fingerprint, ok, messageKey, args);
@@ -35,12 +35,12 @@ public sealed class ConnectionTestStore(MakiDbContext db, IAppSettings settings,
         }
     }
 
-    private static void Fill(ConnectionTestResult row, string fingerprint, bool ok, string? messageKey, object? args) {
+    static void Fill(ConnectionTestResult row, string fingerprint, bool ok, string? messageKey, object? args) {
         row.Ok = ok;
         row.MessageKey = ok ? null : messageKey;
         row.ParamsJson = ok || args is null ? null : JsonSerializer.Serialize(args);
         row.Fingerprint = fingerprint;
-        row.TestedAt = DateTime.UtcNow;
+        row.TestedAt = UtcNow;
     }
 
     public async Task<IReadOnlyList<ConnectionTestStatus>> CurrentAsync(CancellationToken ct = default) {
@@ -48,7 +48,7 @@ public sealed class ConnectionTestStore(MakiDbContext db, IAppSettings settings,
         if (rows.Count == 0) return [];
         var current = await CurrentFingerprintsAsync(ct);
         return rows.Where(r => current.TryGetValue(r.Key, out var fingerprint) && fingerprint == r.Fingerprint)
-            .OrderBy(r => r.Key, StringComparer.Ordinal)
+            .OrderBy(r => r.Key, Ord)
             .Select(
             r => new ConnectionTestStatus(
             r.Key, r.Ok,
@@ -57,21 +57,21 @@ public sealed class ConnectionTestStore(MakiDbContext db, IAppSettings settings,
             .ToList();
     }
 
-    private async Task<Dictionary<string, string>> CurrentFingerprintsAsync(CancellationToken ct) {
-        var map = new Dictionary<string, string>(StringComparer.Ordinal) {
-            [Kavita] = KavitaFingerprint(await settings.GetAsync(SettingKeys.KavitaUrl, ct), await settings.GetAsync(SettingKeys.KavitaApiKey, ct)),
-            [FlareSolverr] = FlareSolverrFingerprint(await settings.GetAsync(SettingKeys.FlareSolverrUrl, ct)),
+    async Task<Dictionary<string, string>> CurrentFingerprintsAsync(CancellationToken ct) {
+        var map = new Dictionary<string, string>(Ord) {
+            [Kavita] = KavitaFingerprint(await settings.GetAsync(KavitaUrl, ct), await settings.GetAsync(KavitaApiKey, ct)),
+            [FlareSolverr] = FlareSolverrFingerprint(await settings.GetAsync(FlareSolverrUrl, ct)),
             [DownloadClient] = DownloadClientFingerprint(await DownloadClientSettingsStore.LoadAsync(settings, ct)),
-            [SourceProxy] = SourceProxyFingerprint(SourceProxyConfig.Parse(await settings.GetAsync(SettingKeys.SourceProxy, ct)).DefaultUrl)};
+            [SourceProxy] = SourceProxyFingerprint(SourceProxyConfig.Parse(await settings.GetAsync(SourceProxy, ct)).DefaultUrl)};
         foreach (var backend in Enum.GetValues<IndexerBackend>())
             map[IndexerKey(backend)] = IndexerFingerprint(await IndexerSettingsStore.LoadAsync(settings, ct, backend));
         if (await suwayomi.GetAsync(ct) is { } connection) map[Suwayomi] = SuwayomiFingerprint(connection);
         return map;
     }
 
-    private static string? Url(string? url) => url?.Trim().TrimEnd('/');
-    private static string Hash(params string?[] parts) {
-        var joined = string.Join('\u001f', parts.Select(p => p ?? string.Empty));
+    static string? Url(string? url) => url?.Trim().TrimEnd('/');
+    static string Hash(params string?[] parts) {
+        var joined = string.Join('\u001f', parts.Select(p => p ?? ""));
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(joined)));
     }
 }

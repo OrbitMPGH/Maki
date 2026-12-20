@@ -12,7 +12,7 @@ public class RateLimitDetectingHandler(bool treat503AsRateLimit = true) : Delega
         throw new RateLimitException($"Rate limited by {host} (HTTP {status})", retryAfter);
     }
 
-    private bool IsRateLimited(HttpStatusCode status) =>
+    bool IsRateLimited(HttpStatusCode status) =>
         status == HttpStatusCode.TooManyRequests ||
         (treat503AsRateLimit && status == HttpStatusCode.ServiceUnavailable);
 }

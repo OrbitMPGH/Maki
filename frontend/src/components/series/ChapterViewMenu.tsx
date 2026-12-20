@@ -1,6 +1,7 @@
-import { ActionIcon, Button, Checkbox, Group, Popover, Radio, Stack, Switch, Text } from '@mantine/core'
+import { Hint, DefBtn } from '@/components/ui/Text'
+import { ActionIcon, Checkbox, Group, Popover, Radio, Stack, Switch, Text } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { IconColumns } from '../../lib/icons'
+import { IconColumns } from '@/lib/icons'
 import { HIDABLE_CHAPTER_COLUMNS, type HidableChapterColumn } from './chapterTable'
 
 type SortKey = 'number' | 'released'
@@ -20,7 +21,7 @@ export function ChapterViewMenu({ sortKey, onSortKey, hidden, onToggleColumn, gr
   return (
     <Popover position="bottom-end" shadow="md" withinPortal trapFocus returnFocus>
       <Popover.Target>
-        <ActionIcon size="input-xs" variant="default" aria-label={t`Sort and columns`} data-tip={t`Sort and columns`}><IconColumns size={16} /></ActionIcon>
+        <ActionIcon size="input-xs" variant="default" aria-label={t`Sort and columns`} data-tip={t`Sort and columns`}><IconColumns /></ActionIcon>
       </Popover.Target>
       <Popover.Dropdown p="sm" maw="min(280px, calc(100vw - 2rem))">
         <Stack gap="md">
@@ -34,12 +35,12 @@ export function ChapterViewMenu({ sortKey, onSortKey, hidden, onToggleColumn, gr
             <Switch
               size="xs" label={<Trans>Group by volume</Trans>} checked={grouping.checked} disabled={blockedBy !== null} onChange={(e) => grouping.onChange(e.currentTarget.checked)}
             />
-            {blockedBy === 'release' && (<Text size="xs" c="var(--ink-3)"><Trans>Volumes follow chapter order, so grouping is off while sorting by release date.</Trans></Text>)}
-            {blockedBy === 'none' && (<Text size="xs" c="var(--ink-3)"><Trans>No chapter in this series has a volume number.</Trans></Text>)}
+            {blockedBy === 'release' && (<Hint><Trans>Volumes follow chapter order, so grouping is off while sorting by release date.</Trans></Hint>)}
+            {blockedBy === 'none' && (<Hint><Trans>No chapter in this series has a volume number.</Trans></Hint>)}
             {grouping.active && (
               <Group gap="xs">
-                <Button size="compact-xs" variant="default" onClick={grouping.onCollapseAll}><Trans>Collapse all</Trans></Button>
-                <Button size="compact-xs" variant="default" onClick={grouping.onExpandAll}><Trans>Expand all</Trans></Button>
+                <DefBtn size="compact-xs" onClick={grouping.onCollapseAll}><Trans>Collapse all</Trans></DefBtn>
+                <DefBtn size="compact-xs" onClick={grouping.onExpandAll}><Trans>Expand all</Trans></DefBtn>
               </Group>
             )}
           </Stack>

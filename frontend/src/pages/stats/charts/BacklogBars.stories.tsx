@@ -1,7 +1,6 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { standingFor } from '../../../../.storybook/mocks/insights'
-import { textPlay } from '../../../../.storybook/storyHelpers'
-import { Panel } from '../../../components/ui/Panel'
+import { standingFor } from '@sb/mocks/insights'
+import { textPlay, type Meta, type StoryObj } from '@sb/storyHelpers'
+import { Panel } from '@/components/ui/Panel'
 import { BacklogBars } from './BacklogBars'
 
 const top = standingFor('rich').backlog.top

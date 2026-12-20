@@ -1,4 +1,4 @@
-import type { ChapterDto } from '../api/types'
+import type { ChapterDto } from '@/api/types'
 
 const BARE_BRACKET_TAGS = /^(?:[[(][^()[\]]+[\])]\s*)+$/
 const TAGS = /[[(]([^()[\]]+)[\])]/g

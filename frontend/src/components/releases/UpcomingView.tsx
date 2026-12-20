@@ -1,11 +1,12 @@
+import { Muted, Hint } from '@/components/ui/Text'
 import { useMemo, type CSSProperties, type ReactNode } from 'react'
 import { Box, Group, Skeleton, Stack, Text } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { Link } from 'react-router-dom'
-import { confidenceLevel, useUpcoming, type UpcomingSeriesDto } from '../../api/releases'
-import { formatDayRange, formatPercent, formatRecentDate, formatWeekdayDate, formatWeekdayDateTime } from '../../format'
-import { useLabel } from '../../i18n-context'
-import { IconCalendarEvent, IconClock, type Icon } from '../../lib/icons'
+import { confidenceLevel, useUpcoming, type UpcomingSeriesDto } from '@/api/releases'
+import { formatDayRange, formatPercent, formatRecentDate, formatWeekdayDate, formatWeekdayDateTime } from '@/format'
+import { useLabel } from '@/i18n-context'
+import { IconCalendarEvent, IconClock, type Icon } from '@/lib/icons'
 import { EmptyState } from '../ui/EmptyState'
 import { Thumb } from '../ui/Thumb'
 import { Panel } from '../ui/Panel'
@@ -62,12 +63,12 @@ export function UpcomingContent({ items, now }: { items: UpcomingSeriesDto[]; no
   return (
     <Stack gap="lg">
       <Stack gap="xs">
-        <Text size="sm" c="var(--ink-3)" maw="80ch">
+        <Muted maw="80ch">
           <Trans>
             Each bar spans the days a chapter is likely, never a promise. A diamond marks a day the
             source announced.
           </Trans>
-        </Text>
+        </Muted>
         <UpcomingLegend />
       </Stack>
       {within.length > 0 && (
@@ -180,7 +181,7 @@ function UpcomingLine({ item, late = false }: { item: UpcomingSeriesDto; late?: 
           </Text>
         )}
         {range && (<Text size="sm" c={late ? 'var(--warn)' : undefined}>{late ? <Trans>Later than expected. Maki guessed {range}.</Trans> : <Trans>Likely {range}</Trans>}</Text>)}
-        {range && (<Text size="xs" c="var(--ink-3)"> {renderLabel(CONFIDENCE_LABEL[level])} </Text>)}
+        {range && (<Hint> {renderLabel(CONFIDENCE_LABEL[level])} </Hint>)}
       </Stack>
     </div>
   )

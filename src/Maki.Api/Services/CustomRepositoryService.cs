@@ -10,7 +10,7 @@ public sealed class CustomRepositoryService(
         string Url, string Name, bool AutoUpdate, bool Secure, DateTime? LastCheckedUtc,
         CustomRepositoryError? LastError, IReadOnlyList<EntryView> Definitions);
     public sealed record UpdatePreview(string Id, int FromVersion, int ToVersion, JsonObject Current, JsonObject Next, IReadOnlyList<string> ChangedFields);
-    private const int MaxDefinitionFile = CustomSourceValidator.MaxDefinitionBytes;
+    const int MaxDefinitionFile = CustomSourceValidator.MaxDefinitionBytes;
     public async Task<IReadOnlyList<RepositoryView>> ListAsync(CancellationToken ct) {
         var installed = await sources.ListAsync(ct);
         return (await repositories.ReadAsync(ct)).Select(r => View(r, installed)).ToList();
@@ -23,8 +23,8 @@ public sealed class CustomRepositoryService(
         CustomRepositoryIndex index;
         try { index = await client.IndexAsync(uri, ct); } catch (CustomRepositoryClient.FetchFailed ex) { return new Refused(ex.Key, ex.Args); }
         var repository = new CustomRepository {
-            Url = uri.AbsoluteUri, Name = string.IsNullOrWhiteSpace(index.Name) ? uri.Host : index.Name.Trim(), Index = index,
-            LastCheckedUtc = DateTime.UtcNow};
+            Url = uri.AbsoluteUri, Name = Blank(index.Name) ? uri.Host : index.Name.Trim(), Index = index,
+            LastCheckedUtc = UtcNow};
         var added = await repositories.UpdateAsync(list => {
             if (list.Any(r => CustomRepositoryStore.SameUrl(r.Url, repository.Url))) return (false, false);
             list.Add(repository);
@@ -63,7 +63,7 @@ public sealed class CustomRepositoryService(
             try { index = await client.IndexAsync(new Uri(repository.Url), ct); } catch (CustomRepositoryClient.FetchFailed ex) { error = new CustomRepositoryError(ex.Key, ex.Args); }
             await Replace(repository.Url, r => r with {
                 Index = index ?? r.Index, Name = index is { Name.Length: > 0 } ? index.Name.Trim() : r.Name,
-                LastCheckedUtc = DateTime.UtcNow, LastError = error}, ct);
+                LastCheckedUtc = UtcNow, LastError = error}, ct);
         }
     }
 
@@ -71,7 +71,7 @@ public sealed class CustomRepositoryService(
         if (await FindEntryAsync(url, id, ct) is not { } found)
             return new Refused("error.customRepository.entryNotFound", new() { ["id"] = id });
         var (repository, entry) = found;
-        // An entry this build can't read still counts: only one installed from here may be replaced.
+
         var existing = await sources.FindAsync(entry.Id, ct);
         if (existing is not null
             && (CustomSourceService.OriginOf(existing) is not { } current || !CustomRepositoryStore.SameUrl(current.Repository, repository.Url)))
@@ -93,7 +93,7 @@ public sealed class CustomRepositoryService(
         var incoming = Comparable(CustomSourceStore.ToJson(next));
         var fields = current.Select(p => p.Key).Union(incoming.Select(p => p.Key))
             .Where(k => !JsonNode.DeepEquals(current[k], incoming[k]))
-            .Order(StringComparer.Ordinal)
+            .Order(Ord)
             .ToList();
         return new UpdatePreview(id, stored.Definition!.Origin!.Version, entry.Version, current, incoming, fields);
     }
@@ -110,7 +110,7 @@ public sealed class CustomRepositoryService(
             return new Refused("error.customRepository.nothingToRevert", new() { ["id"] = id });
         CustomSourceDefinition back;
         try { back = CustomSourceDefinition.Parse(previous.ToJsonString()); } catch (JsonException) { return new Refused("error.customRepository.nothingToRevert", new() { ["id"] = id }); }
-        // Without this the next daily pass would put the version the admin just left straight back.
+
         var skip = stored.Definition.Origin?.Version;
         var origin = back.Origin is { } o && skip is not null ? o with { SkipVersion = skip } : back.Origin;
         return await sources.SaveAsync(back with { Previous = null, Detached = false, Origin = origin }, confirmed, ct,
@@ -124,17 +124,16 @@ public sealed class CustomRepositoryService(
             foreach (var stored in await sources.ListAsync(ct)) {
                 if (Pending(repository, stored) is not { } entry || entry.Version <= stored.Definition?.Origin?.SkipVersion)
                     continue;
-                // An https index can still point at a plain http file, and the checksum is optional.
-                // Neither is enough to apply unseen.
+
                 if (!Uri.TryCreate(new Uri(repository.Url), entry.Url, out var file) || file.Scheme != Uri.UriSchemeHttps
-                    || string.IsNullOrWhiteSpace(entry.Sha256)) {
+                    || Blank(entry.Sha256)) {
                     await Replace(repository.Url, r => r with {
                         LastError = new CustomRepositoryError("error.customRepository.autoUpdateUnsafe", new() { ["id"] = entry.Id })}, ct);
                     continue;
                 }
                 object result;
                 try { result = await ApplyAsync(repository, entry, stored, confirmed: false, ct, requireTest: true); } catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested) {
-                    // One repository or site misbehaving must not cost every other update its turn.
+
                     logger.LogWarning(ex, "Update of custom source {Id} from {Repository} failed", entry.Id, repository.Url);
                     continue;
                 }
@@ -165,20 +164,20 @@ public sealed class CustomRepositoryService(
 
     public static string CustomSourceSettingsLink(string id) =>
         $"/settings?tab=downloads&s=sources&sources=edit:{CustomSourceDefinition.NamePrefix}{id}";
-    private async Task<object> ApplyAsync(
+    async Task<object> ApplyAsync(
         CustomRepository repository, CustomRepositoryEntry entry, StoredCustomSource stored, bool confirmed, CancellationToken ct,
         bool requireTest = false) {
         var fetched = await FetchDefinitionAsync(repository, entry, ct);
         if (fetched is not CustomSourceDefinition next) return fetched!;
         if (requireTest && !(await CustomSourceTester.RunAsync(sources.Build(next), ct)).Passed)
             return new TestFailed(new CustomSourceTester.Report(false, []));
-        // One step back is kept, never a chain.
+
         var previous = stored.Raw.DeepClone().AsObject();
         previous.Remove("previous");
         return await sources.SaveAsync(next with { Previous = previous }, confirmed, ct, fromRepository: true, expected: stored.Raw);
     }
 
-    private async Task<object?> FetchDefinitionAsync(CustomRepository repository, CustomRepositoryEntry entry, CancellationToken ct) {
+    async Task<object?> FetchDefinitionAsync(CustomRepository repository, CustomRepositoryEntry entry, CancellationToken ct) {
         var args = new Dictionary<string, string> { ["id"] = entry.Id };
         if (entry.Schema != CustomSourceDefinition.CurrentSchema)
             return new Refused("error.customRepository.needsNewerMaki", args);
@@ -187,13 +186,13 @@ public sealed class CustomRepositoryService(
         byte[] bytes;
         try { bytes = await client.GetAsync(fileUrl, MaxDefinitionFile, ct); } catch (CustomRepositoryClient.FetchFailed ex) { return new Refused(ex.Key, ex.Args); }
         if (entry.Sha256 is { Length: > 0 } expected
-            && !string.Equals(Convert.ToHexString(SHA256.HashData(bytes)), expected.Trim(), StringComparison.OrdinalIgnoreCase))
+            && !string.Equals(Convert.ToHexString(SHA256.HashData(bytes)), expected.Trim(), OrdinalIgnoreCase))
             return new Refused("error.customRepository.hashMismatch", args);
         CustomSourceDefinition definition;
         try { definition = CustomSourceDefinition.Parse(System.Text.Encoding.UTF8.GetString(bytes)); } catch (JsonException ex) {
             return new Refused("error.customRepository.definitionInvalid", new(args) { ["reason"] = ex.Message });
         }
-        if (!string.Equals(definition.Id, entry.Id, StringComparison.Ordinal))
+        if (!Eq(definition.Id, entry.Id))
             return new Refused("error.customRepository.idMismatch", args);
         var problems = sources.Validate(definition);
         if (problems.Count > 0)
@@ -203,13 +202,13 @@ public sealed class CustomRepositoryService(
             Detached = false};
     }
 
-    private async Task<(CustomRepository Repository, CustomRepositoryEntry Entry)?> FindEntryAsync(string url, string id, CancellationToken ct) {
+    async Task<(CustomRepository Repository, CustomRepositoryEntry Entry)?> FindEntryAsync(string url, string id, CancellationToken ct) {
         var repository = (await repositories.ReadAsync(ct)).FirstOrDefault(r => CustomRepositoryStore.SameUrl(r.Url, url));
-        var entry = repository?.Index?.Definitions.FirstOrDefault(d => string.Equals(d.Id, id, StringComparison.Ordinal));
+        var entry = repository?.Index?.Definitions.FirstOrDefault(d => Eq(d.Id, id));
         return repository is null || entry is null ? null : (repository, entry);
     }
 
-    private async Task<(CustomRepository Repository, CustomRepositoryEntry Entry, StoredCustomSource Stored)?> PendingUpdateAsync(string id, CancellationToken ct) {
+    async Task<(CustomRepository Repository, CustomRepositoryEntry Entry, StoredCustomSource Stored)?> PendingUpdateAsync(string id, CancellationToken ct) {
         var stored = await sources.FindAsync(id, ct);
         if (stored?.Definition?.Origin is not { } origin) return null;
         var repository = (await repositories.ReadAsync(ct)).FirstOrDefault(r => CustomRepositoryStore.SameUrl(r.Url, origin.Repository));
@@ -219,13 +218,13 @@ public sealed class CustomRepositoryService(
     public static CustomRepositoryEntry? Pending(CustomRepository repository, StoredCustomSource stored) =>
         stored.Definition is { Origin: { } origin, Detached: false } definition
         && CustomRepositoryStore.SameUrl(origin.Repository, repository.Url)
-        && repository.Index?.Definitions.FirstOrDefault(d => string.Equals(d.Id, definition.Id, StringComparison.Ordinal)) is { } entry
+        && repository.Index?.Definitions.FirstOrDefault(d => Eq(d.Id, definition.Id)) is { } entry
         && entry.Version > origin.Version
             ? entry
             : null;
-    private static RepositoryView View(CustomRepository repository, IReadOnlyList<StoredCustomSource> installed) {
+    static RepositoryView View(CustomRepository repository, IReadOnlyList<StoredCustomSource> installed) {
         var entries = (repository.Index?.Definitions ?? []).Select(entry => {
-            var stored = installed.FirstOrDefault(s => string.Equals(s.Id, entry.Id, StringComparison.OrdinalIgnoreCase));
+            var stored = installed.FirstOrDefault(s => EqI(s.Id, entry.Id));
             var origin = stored is null ? null : CustomSourceService.OriginOf(stored);
             var fromHere = origin is not null && CustomRepositoryStore.SameUrl(origin.Repository, repository.Url);
             var state = entry.Schema != CustomSourceDefinition.CurrentSchema ? "needsNewerMaki"
@@ -239,7 +238,7 @@ public sealed class CustomRepositoryService(
             repository.LastCheckedUtc, repository.LastError, entries);
     }
 
-    private static JsonObject Comparable(JsonObject raw) {
+    static JsonObject Comparable(JsonObject raw) {
         var copy = raw.DeepClone().AsObject();
         copy.Remove("origin");
         copy.Remove("previous");
@@ -247,7 +246,7 @@ public sealed class CustomRepositoryService(
         return copy;
     }
 
-    private Task Replace(string url, Func<CustomRepository, CustomRepository> change, CancellationToken ct) =>
+    Task Replace(string url, Func<CustomRepository, CustomRepository> change, CancellationToken ct) =>
         repositories.UpdateAsync(list => {
             var index = list.FindIndex(r => CustomRepositoryStore.SameUrl(r.Url, url));
             if (index < 0) return (false, false);

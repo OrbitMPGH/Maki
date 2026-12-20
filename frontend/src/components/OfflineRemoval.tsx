@@ -1,7 +1,7 @@
 import { Plural, useLingui } from '@lingui/react/macro'
-import { formatBytes } from '../format'
-import { notifications } from '../lib/toast'
-import { holdChaptersOffline } from '../pwa/offlineChapters'
+import { formatBytes } from '@/format'
+import { notifications } from '@/lib/toast'
+import { holdChaptersOffline } from '@/pwa/offlineChapters'
 import { ConfirmDialog } from './ui/ConfirmDialog'
 
 export function useRemoveOfflineChapter() {

@@ -25,36 +25,34 @@ public record TasteInsights(
 public class TasteInsightsService(
     IServiceScopeFactory scopeFactory, SeedWeightService seedWeights, MangaBakaLocalStore store, VectorIndexCache vectorIndex,
     EmbeddingStore embeddings, ILogger<TasteInsightsService> logger) {
-    private const int MaxPoints = 1500;
-    private const int ExamplesPerGroup = 10;
-    private const int ExamplesPerQuarter = 5;
-    private const int ShelfPicksShown = 12;
-    private const int ShelfPicksRanked = 16;
-    private const int MinShelfSide = 3;
-    private const int MinReasonCount = 3;
-    private const int LaneExamples = 3;
-    private const int LabelTags = 3;
+    const int MaxPoints = 1500;
+    const int ExamplesPerGroup = 10;
+    const int ExamplesPerQuarter = 5;
+    const int ShelfPicksShown = 12;
+    const int ShelfPicksRanked = 16;
+    const int MinShelfSide = 3;
+    const int MinReasonCount = 3;
+    const int LaneExamples = 3;
+    const int LabelTags = 3;
     internal const byte MinTagClass = TagMath.Defining;
-    internal static readonly HashSet<string> GroupCategories = new(StringComparer.OrdinalIgnoreCase) { "Themes", "Settings", "Relationship", "Activities", "Occupations", "Species & Creatures", "World Building" };
-    internal static readonly HashSet<string> DemographicGenres = new(StringComparer.OrdinalIgnoreCase) { "Shounen", "Shoujo", "Seinen", "Josei", "Kodomo", };
-    private const int GroupScan = 240;
-    private const int PicksPerGroup = 15;
-    private const int PickPool = 60;
-    private const int MinBucketSeries = 3;
-    private const int CacheSlots = 40;
-    private static readonly TimeSpan CacheFor = TimeSpan.FromMinutes(30);
-    private readonly SemaphoreSlim _lock = new(1, 1);
-    private readonly Dictionary<string, (TasteInsights Insights, DateTime GeneratedAt)> _cache = [];
-    private sealed record Point(
+    internal static readonly HashSet<string> GroupCategories = new(OrdIgnoreCase) { "Themes", "Settings", "Relationship", "Activities", "Occupations", "Species & Creatures", "World Building" };
+    internal static readonly HashSet<string> DemographicGenres = new(OrdIgnoreCase) { "Shounen", "Shoujo", "Seinen", "Josei", "Kodomo", };
+    const int GroupScan = 240;
+    const int PicksPerGroup = 15;
+    const int PickPool = 60;
+    const int MinBucketSeries = 3;
+    const int CacheSlots = 40;
+    static readonly TimeSpan CacheFor = Mins(30);
+    readonly SemaphoreSlim _lock = new(1, 1);
+    readonly Dictionary<string, (TasteInsights Insights, DateTime GeneratedAt)> _cache = [];
+    record Point(
         int SeriesId, string Title, string? CoverUrl, long MangaBakaId, int Row, float[] Vector, DateTime? FirstReadAt,
         IReadOnlyList<string> Genres);
-    private sealed record Facet(string Key, string Name, bool IsTag, double Specificity);
+    record Facet(string Key, string Name, bool IsTag, double Specificity);
     public async Task<TasteInsights> GetAsync(
         ICurrentUser scope, TasteView view, bool refresh, IReadOnlyList<CatalogueTerm>? hidden = null,
         CancellationToken ct = default) {
-        // One library read for both the key and the build behind a miss. Keying on a snapshot this
-        // then throws away would read the library, the overrides and the read counts twice over on
-        // every call, warm hits included, which is more work than the cache saves.
+
         SeedSnapshot snapshot;
         HashSet<long> suppressed;
         long feedbackRevision;
@@ -67,7 +65,7 @@ public class TasteInsightsService(
             var versions = await RecommendationFeedbackService.VersionsAsync(inputDb, scope.UserId, ct);
             feedbackRevision = versions.FeedbackRevision;
             signalRevision = versions.SignalRevision;
-            var now = DateTime.UtcNow;
+            var now = UtcNow;
             nextDismissalExpiry = (await inputDb.RecommendationFeedback.AsNoTracking()
                 .Where(x => x.UserId == scope.UserId && x.Suppression == RecommendationSuppression.Dismissed && x.DismissedUntilUtc > now)
                 .OrderBy(x => x.DismissedUntilUtc)
@@ -82,24 +80,23 @@ public class TasteInsightsService(
         TasteInsights insights;
         await _lock.WaitAsync(ct);
         try {
-            if (!refresh && _cache.TryGetValue(key, out var hit) && DateTime.UtcNow - hit.GeneratedAt < CacheFor)
+            if (!refresh && _cache.TryGetValue(key, out var hit) && UtcNow - hit.GeneratedAt < CacheFor)
                 insights = hit.Insights;
             else {
                 insights = await BuildAsync(scope, snapshot, suppressed, view, hidden, ct);
-                _cache[key] = (insights, DateTime.UtcNow);
-                foreach (var stale in _cache.Where(kv => DateTime.UtcNow - kv.Value.GeneratedAt >= CacheFor).Select(kv => kv.Key).ToList())
+                _cache[key] = (insights, UtcNow);
+                foreach (var stale in _cache.Where(kv => UtcNow - kv.Value.GeneratedAt >= CacheFor).Select(kv => kv.Key).ToList())
                     _cache.Remove(stale);
                 while (_cache.Count > CacheSlots) _cache.Remove(_cache.MinBy(kv => kv.Value.GeneratedAt).Key);
             }
         } finally { _lock.Release(); }
-        // A pick's status, whether it has a chapter on disk and where it opens all change without
-        // touching the cache key, so they are read fresh for the few picks on every call.
+
         return await WithShelfStateAsync(scope, insights, ct);
     }
 
-    private static TasteInsights Nothing(string why, object? args = null, int covered = 0, int total = 0) =>
-        new([], null, null, null, [], null, covered, total, why, DateTime.UtcNow, args);
-    private async Task<TasteInsights> BuildAsync(
+    static TasteInsights Nothing(string why, object? args = null, int covered = 0, int total = 0) =>
+        new([], null, null, null, [], null, covered, total, why, UtcNow, args);
+    async Task<TasteInsights> BuildAsync(
         ICurrentUser scope, SeedSnapshot snapshot, HashSet<long> suppressed, TasteView view,
         IReadOnlyList<CatalogueTerm>? hidden, CancellationToken ct) {
         var index = await vectorIndex.GetAsync(ct);
@@ -117,16 +114,15 @@ public class TasteInsightsService(
             firstReadAt = await FirstReadAtAsync(db, scope.UserId, ct);
             shelfState = await ShelfStateAsync(db, scope.UserId, ct);
         }
-        // The groups and the drift chart describe the shelf, so they keep ignored sources and drop
-        // only what the reader cannot see. A set, not the list: this runs over the whole library.
+
         var observedIds = snapshot.Observed.EligibleIds.ToHashSet();
         library = library.Where(r => observedIds.Contains(r.MangaBakaId)).ToList();
         var wanted = view == TasteView.Read ? library.Where(r => readIds.Contains(r.MangaBakaId)).ToList() : library;
         var points = new List<Point>(wanted.Count);
-        var seen = new HashSet<long>();
+        HashSet<long> seen = [];
         foreach (var row in wanted.OrderByDescending(r => seeded.Weights.GetValueOrDefault(r.MangaBakaId, 1.0)).ThenBy(r => r.SeriesId)) {
             if (points.Count >= MaxPoints || !seen.Add(row.MangaBakaId)) continue;
-            if (!index.TryGetRow(row.MangaBakaId, out var indexRow)) continue; // owned, but outside the index's candidate set - nothing to place it by
+            if (!index.TryGetRow(row.MangaBakaId, out var indexRow)) continue;
             points.Add(
         new Point(
                 row.SeriesId, row.Title, SeriesDto.CoverUrlFor(row.SeriesId, row.CoverPath, row.LastMetadataRefresh),
@@ -135,10 +131,7 @@ public class TasteInsightsService(
         }
         var total = wanted.Count;
         var vocab = embeddings.GetVocab();
-        // Both views get the same picks and lanes: they set the shelf against what was read, which the
-        // view switch does not change. Intersect positive recommendation inputs with effective seeds
-        // and effective (non-dropped) read signals so Dropped, avoided, ignored, or untouched copies
-        // never steer picks or lanes, even when a duplicate local copy shares the MangaBaka id.
+
         var effectiveIds = seeded.EligibleIds.ToHashSet();
         var shelfPicks = ShelfPicks(index, vocab, library, readIds, effectiveReadIds, effectiveIds, shelfState);
         var sideLanes = SideLanes(library, effectiveReadIds, effectiveIds, seeded.Weights);
@@ -146,13 +139,10 @@ public class TasteInsightsService(
             return Nothing(
                 "discover.tasteInsights.notEnoughSeries", new { min = TasteGroupMining.MinPoints, count = points.Count },
                 points.Count, total) with { ShelfPicks = shelfPicks, SideLanes = sideLanes };
-        var started = DateTime.UtcNow;
-        // Plain tag names per series, for the drift labels and the blind-spot ones. Same extraction
-        // the facets use, minus the weight and category cuts: a label wants everything the series is
-        // known for, where a group has to be built on something the series is actually about.
+        var started = UtcNow;
+
         var tagsById = points.ToDictionary(p => p.MangaBakaId, p => LabelTagsOf(index, vocab, p.Row));
-        // Drift is computed whatever the mining does. They answer different questions off the same
-        // points, and a library with no recurring facet can still have moved over time.
+
         var (drift, driftUnavailable) = Drift(points, tagsById);
         var facets = FacetsOf(index, vocab, points);
         var mined = TasteGroupMining.Mine(
@@ -160,33 +150,31 @@ public class TasteInsightsService(
         if (mined.Count == 0)
             return new TasteInsights(
                 [], "discover.tasteInsights.noRecurringGroups", null, null, drift, driftUnavailable, points.Count, total, null,
-                DateTime.UtcNow, ShelfPicks: shelfPicks, SideLanes: sideLanes);
+                UtcNow, ShelfPicks: shelfPicks, SideLanes: sideLanes);
         var groupEffectiveIds = view == TasteView.Read ? effectiveIds.Where(effectiveReadIds.Contains).ToHashSet() : effectiveIds;
         var groups = await GroupsAsync(index, points, facets, mined, scope.MaxContentRating, seeded.LibraryIds, groupEffectiveIds, suppressed, hidden, ct);
         var (oddOneOut, oddSimilarity) = OddOneOut(points, mined, groups.Centroids);
         logger.LogInformation(
             "Built taste insights over {Points} series into {Groups} group(s) in {Elapsed:F1}s",
-            points.Count, groups.Groups.Count, (DateTime.UtcNow - started).TotalSeconds);
+            points.Count, groups.Groups.Count, (UtcNow - started).TotalSeconds);
         return new TasteInsights(
-            groups.Groups, null, oddOneOut, oddSimilarity, drift, driftUnavailable, points.Count, total, null, DateTime.UtcNow,
+            groups.Groups, null, oddOneOut, oddSimilarity, drift, driftUnavailable, points.Count, total, null, UtcNow,
             ShelfPicks: shelfPicks, SideLanes: sideLanes);
     }
 
-    private static IReadOnlyList<TasteShelfPick> ShelfPicks(
+    static IReadOnlyList<TasteShelfPick> ShelfPicks(
         VectorIndex index, IReadOnlyDictionary<int, TagInfo> vocab, List<LibraryRow> library,
         HashSet<long> readIds, HashSet<long> effectiveReadIds, HashSet<long> effectiveIds, ShelfState state) {
-        var read = new List<Point>();
+        List<Point> read = [];
         var candidates = new List<(Point Point, bool OnHold)>();
-        var seen = new HashSet<long>();
+        HashSet<long> seen = [];
         foreach (var row in library.OrderBy(r => r.SeriesId)) {
             if (!seen.Add(row.MangaBakaId) || !index.TryGetRow(row.MangaBakaId, out var indexRow)) continue;
             var point = new Point(
                 row.SeriesId, row.Title, SeriesDto.CoverUrlFor(row.SeriesId, row.CoverPath, row.LastMetadataRefresh),
                 row.MangaBakaId, indexRow, index.VectorAt(indexRow), null, row.Genres);
             var status = state.Status.GetValueOrDefault(row.SeriesId);
-            // A series the reader read and dropped, ignored, rated low or thumbed down is read, so
-            // it is no candidate, and it does not pull the centre or name a reason even if another
-            // untouched or unread duplicate copy is eligible.
+
             var wasRead = readIds.Contains(row.MangaBakaId);
             if (effectiveReadIds.Contains(row.MangaBakaId) && effectiveIds.Contains(row.MangaBakaId)) read.Add(point);
             if (status == ReadingStatus.OnHold) candidates.Add((point, true));
@@ -197,7 +185,7 @@ public class TasteInsightsService(
         if (centre is null) return [];
         var all = read.Concat(candidates.Select(c => c.Point)).ToList();
         var facets = FacetsOf(index, vocab, all);
-        var readCounts = new Dictionary<string, int>(StringComparer.Ordinal);
+        var readCounts = new Dictionary<string, int>(Ord);
         for (var i = 0; i < read.Count; i++)
             foreach (var facet in facets.PerPoint[i]) readCounts[facet.Key] = readCounts.GetValueOrDefault(facet.Key) + 1;
         var scored = candidates
@@ -209,14 +197,12 @@ public class TasteInsightsService(
         var span = top - bottom;
         return scored.OrderByDescending(x => x.Cosine).ThenBy(x => x.Point.SeriesId).Take(ShelfPicksRanked)
             .Select(x => {
-                // A tag before a genre, and among them how many read series share it weighed by how
-                // specific it is: "Drama, like 25 you've read" is true of most of a shelf and says
-                // nothing about this series.
+
                 var reason = x.Facets.Select(f => (Facet: f, Count: readCounts.GetValueOrDefault(f.Key)))
                     .Where(f => f.Count >= MinReasonCount)
                     .OrderByDescending(f => f.Facet.IsTag)
                     .ThenByDescending(f => f.Count * f.Facet.Specificity)
-                    .ThenBy(f => f.Facet.Key, StringComparer.Ordinal)
+                    .ThenBy(f => f.Facet.Key, Ord)
                     .FirstOrDefault();
                 return new TasteShelfPick(
                     x.Point.SeriesId, x.Point.Title, x.Point.CoverUrl, x.Point.MangaBakaId,
@@ -226,7 +212,7 @@ public class TasteInsightsService(
             .ToList();
     }
 
-    private async Task<TasteInsights> WithShelfStateAsync(ICurrentUser scope, TasteInsights insights, CancellationToken ct) {
+    async Task<TasteInsights> WithShelfStateAsync(ICurrentUser scope, TasteInsights insights, CancellationToken ct) {
         if (insights.ShelfPicks is not { Count: > 0 } picks) return insights;
         var ids = picks.Select(p => p.SeriesId).ToList();
         using var dbScope = scopeFactory.CreateScope();
@@ -250,8 +236,7 @@ public class TasteInsightsService(
         var next = await new ContinueReadingService(db).NextForAsync(ids, ct);
         var fresh = new List<TasteShelfPick>(ShelfPicksShown);
         foreach (var pick in picks) {
-            // The rule the build ranked by: on hold, or planned or reading and not started. A pick
-            // that left those since, or came off hold, was decided about and leaves the row.
+
             var now = status.GetValueOrDefault(pick.SeriesId);
             if (now is not (ReadingStatus.OnHold or ReadingStatus.PlanToRead or ReadingStatus.Reading) ||
                 (pick.OnHold && now != ReadingStatus.OnHold))
@@ -267,9 +252,9 @@ public class TasteInsightsService(
         return insights with { ShelfPicks = fresh };
     }
 
-    private static IReadOnlyList<TasteSideLane> SideLanes(List<LibraryRow> library, HashSet<long> readIds, HashSet<long> effectiveIds, IReadOnlyDictionary<long, double> weights) {
-        var types = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-        var keyOf = new Dictionary<long, ShelfLanes.Key>();
+    static IReadOnlyList<TasteSideLane> SideLanes(List<LibraryRow> library, HashSet<long> readIds, HashSet<long> effectiveIds, IReadOnlyDictionary<long, double> weights) {
+        var types = new Dictionary<string, int>(OrdIgnoreCase);
+        Dictionary<long, ShelfLanes.Key> keyOf = [];
         foreach (var row in library) {
             var type = (row.Type ?? "").Trim();
             if (!types.TryGetValue(type, out var typeId)) typeId = types[type] = types.Count;
@@ -299,69 +284,62 @@ public class TasteInsightsService(
             })
             .ToList();
         static int BucketOf(List<string> genres) =>
-            genres.Contains("Action", StringComparer.OrdinalIgnoreCase) ? 1
-            : genres.Contains("Romance", StringComparer.OrdinalIgnoreCase) ? 2 : 0;
+            genres.Contains("Action", OrdIgnoreCase) ? 1
+            : genres.Contains("Romance", OrdIgnoreCase) ? 2 : 0;
     }
 
-    private sealed record FacetSet(
+    record FacetSet(
         IReadOnlyList<IReadOnlyList<Facet>> PerPoint, IReadOnlyDictionary<int, Facet> ById,
         IReadOnlyDictionary<string, int> KeyIds);
-    private static FacetSet FacetsOf(VectorIndex index, IReadOnlyDictionary<int, TagInfo> vocab, List<Point> points) {
-        var names = new Dictionary<string, (string Name, bool IsTag, long Df)>(StringComparer.Ordinal);
+    static FacetSet FacetsOf(VectorIndex index, IReadOnlyDictionary<int, TagInfo> vocab, List<Point> points) {
+        var names = new Dictionary<string, (string Name, bool IsTag, long Df)>(Ord);
         var perPointNames = new List<List<string>>(points.Count);
         var genreIds = GenreIdsOf(index, points.SelectMany(p => p.Genres));
         var genreDf = GenreDocumentFrequencies(index, genreIds);
         foreach (var point in points) {
-            var keys = new List<string>();
+            List<string> keys = [];
             foreach (var (id, cls) in TagMath.Unpack(index.TagsAt(point.Row))) {
                 if (cls < MinTagClass || !vocab.TryGetValue(id, out var info) || info.IsSpoiler ||
                     !GroupCategories.Contains(info.Category) ||
-                    string.IsNullOrWhiteSpace(info.Name))
+                    Blank(info.Name))
                     continue;
                 var key = "#" + info.Name.ToLowerInvariant();
-                // Casing variants are interned as separate vocabulary ids carrying separate counts.
-                // The largest is the one that saw the whole catalogue.
+
                 names[key] = names.TryGetValue(key, out var seenTag)
-                    ? seenTag with { Df = Math.Max(seenTag.Df, info.SeriesCount) }
+                    ? seenTag with { Df = Max(seenTag.Df, info.SeriesCount) }
                     : (info.Name, true, info.SeriesCount);
                 keys.Add(key);
             }
             perPointNames.Add(keys);
         }
-        // Genres second, and only the names no tag already claimed. The two vocabularies overlap -
-        // "School Life" is both - and keying them separately is right (they filter through different
-        // columns) but naming them separately is not: it mined a pair reading "School Life + School
-        // Life", which is one facet wearing two hats.
-        var tagNames = names.Values.Where(v => v.IsTag).Select(v => v.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        var tagNames = names.Values.Where(v => v.IsTag).Select(v => v.Name).ToHashSet(OrdIgnoreCase);
         for (var i = 0; i < points.Count; i++)
             foreach (var genre in points[i].Genres) {
                 var trimmed = genre.Trim();
                 if (trimmed.Length == 0 || tagNames.Contains(trimmed) || DemographicGenres.Contains(trimmed) ||
                     !genreIds.TryGetValue(trimmed, out var genreId) ||
                     !genreDf.TryGetValue(genreId, out var df))
-                    continue; // not in the index's vocabulary, so nothing could be filtered by it
+                    continue;
                 var key = "@" + trimmed.ToLowerInvariant();
                 names.TryAdd(key, (trimmed, false, df));
                 perPointNames[i].Add(key);
             }
-        // The corpus is whichever is larger. A tag's SeriesCount comes from the dump and the index
-        // is a filtered subset of it, so taking the index's row count alone would drive the commonest
-        // tags to a negative IDF.
-        var corpus = Math.Max(index.Count, names.Values.Select(v => v.Df).DefaultIfEmpty(0).Max() + 1);
-        // Keys numbered in sorted order, not first-seen order: the mining breaks its ties on them, so
-        // the same library has to produce the same numbering on every rebuild.
-        var keyIds = names.Keys.Order(StringComparer.Ordinal).Select((key, i) => (key, i)).ToDictionary(x => x.key, x => x.i);
+
+        var corpus = Max(index.Count, names.Values.Select(v => v.Df).DefaultIfEmpty(0).Max() + 1);
+
+        var keyIds = names.Keys.Order(Ord).Select((key, i) => (key, i)).ToDictionary(x => x.key, x => x.i);
         var facets = names.ToDictionary(
             kv => kv.Key,
-            kv => new Facet(kv.Key, kv.Value.Name, kv.Value.IsTag, Math.Log((double)corpus / Math.Clamp(kv.Value.Df, 1, corpus - 1))));
+            kv => new Facet(kv.Key, kv.Value.Name, kv.Value.IsTag, Log((double)corpus / Clamp(kv.Value.Df, 1, corpus - 1))));
         return new FacetSet(
-            [.. perPointNames.Select(keys => (IReadOnlyList<Facet>)[.. keys.Distinct(StringComparer.Ordinal).Select(k => facets[k])])],
+            [.. perPointNames.Select(keys => (IReadOnlyList<Facet>)[.. keys.Distinct(Ord).Select(k => facets[k])])],
             facets.Values.ToDictionary(f => keyIds[f.Key]), keyIds);
     }
 
     internal static Dictionary<string, int> GenreIdsOf(VectorIndex index, IEnumerable<string> genres) {
-        var ids = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-        foreach (var name in genres.Select(g => g.Trim()).Distinct(StringComparer.OrdinalIgnoreCase))
+        var ids = new Dictionary<string, int>(OrdIgnoreCase);
+        foreach (var name in genres.Select(g => g.Trim()).Distinct(OrdIgnoreCase))
             if (name.Length > 0 && index.TryGetGenreId(name, out var id)) ids[name] = id;
         return ids;
     }
@@ -375,8 +353,8 @@ public class TasteInsightsService(
         return counts;
     }
 
-    private sealed record BuiltGroups(IReadOnlyList<TasteGroup> Groups, IReadOnlyList<float[]> Centroids);
-    private async Task<BuiltGroups> GroupsAsync(
+    record BuiltGroups(IReadOnlyList<TasteGroup> Groups, IReadOnlyList<float[]> Centroids);
+    async Task<BuiltGroups> GroupsAsync(
         VectorIndex index, List<Point> points, FacetSet facets, IReadOnlyList<TasteGroupMining.Group> mined,
         string? maxContentRating, IReadOnlyList<long> libraryIds, IReadOnlySet<long> effectiveIds, HashSet<long> suppressed,
         IReadOnlyList<CatalogueTerm>? hidden, CancellationToken ct) {
@@ -399,16 +377,12 @@ public class TasteInsightsService(
             scans.Add((group, observedCentroid, plan.Impossible || effectiveCentroid is null
                 ? [] : Scan(index, effectiveCentroid, plan, owned, suppressed, ct)));
         }
-        // Every card's cards in one dump read. Hydration is the expensive half of this and the
-        // groups overlap, so a read per group would fetch the same rows a dozen times.
+
         var hydrated = (await store.GetByIdsAsync([.. scans.SelectMany(s => s.Picks).Select(index.IdAt).Distinct()], allowed, ct))
-            .Where(item => long.TryParse(item.ProviderId, out _) && !string.IsNullOrWhiteSpace(item.Title))
-            .ToDictionary(item => long.Parse(item.ProviderId, CultureInfo.InvariantCulture));
-        // One title, one rail. Groups that sit near each other draw the same catalogue rows, and the
-        // page then reads as twelve versions of one recommendation however different the member sets
-        // are. Claimed in group order, so the strongest group gets first call on a title it shares -
-        // the same rule SideInterestRailService's rows follow for the same reason.
-        var claimed = new HashSet<long>();
+            .Where(item => long.TryParse(item.ProviderId, out _) && !Blank(item.Title))
+            .ToDictionary(item => long.Parse(item.ProviderId, Inv));
+
+        HashSet<long> claimed = [];
         var groups = new List<TasteGroup>(scans.Count);
         var centroids = new List<float[]>(scans.Count);
         foreach (var (group, centroid, picks) in scans) {
@@ -430,7 +404,7 @@ public class TasteInsightsService(
         return new BuiltGroups(groups, centroids);
     }
 
-    private static List<MangaBakaRecommendation> Claim(List<int> picks, VectorIndex index, IReadOnlyDictionary<long, MangaBakaRecommendation> hydrated, HashSet<long> claimed) {
+    static List<MangaBakaRecommendation> Claim(List<int> picks, VectorIndex index, IReadOnlyDictionary<long, MangaBakaRecommendation> hydrated, HashSet<long> claimed) {
         var rail = new List<MangaBakaRecommendation>(PicksPerGroup);
         foreach (var row in picks) {
             var id = index.IdAt(row);
@@ -442,8 +416,8 @@ public class TasteInsightsService(
         return rail;
     }
 
-    private static List<int> Scan(VectorIndex index, float[] centroid, FilterPlan plan, HashSet<int> owned, HashSet<long> suppressed, CancellationToken ct) {
-        var picks = new List<int>();
+    static List<int> Scan(VectorIndex index, float[] centroid, FilterPlan plan, HashSet<int> owned, HashSet<long> suppressed, CancellationToken ct) {
+        List<int> picks = [];
         foreach (var (row, _) in index.Search(centroid, plan, GroupScan, ct))
             if (!owned.Contains(row) && !suppressed.Contains(index.IdAt(row))) {
                 picks.Add(row);
@@ -452,7 +426,7 @@ public class TasteInsightsService(
         return picks;
     }
 
-    private static (TasteMember?, double?) OddOneOut(List<Point> points, IReadOnlyList<TasteGroupMining.Group> mined, IReadOnlyList<float[]> centroids) {
+    static (TasteMember?, double?) OddOneOut(List<Point> points, IReadOnlyList<TasteGroupMining.Group> mined, IReadOnlyList<float[]> centroids) {
         if (centroids.Count == 0) return (null, null);
         var claimed = mined.SelectMany(g => g.Members).ToHashSet();
         var pool = Enumerable.Range(0, points.Count).Where(i => !claimed.Contains(i)).ToList();
@@ -465,12 +439,12 @@ public class TasteInsightsService(
         return (new TasteMember(point.SeriesId, point.Title, point.CoverUrl, point.MangaBakaId), worst.Similarity);
     }
 
-    private static string[] LabelTagsOf(VectorIndex index, IReadOnlyDictionary<int, TagInfo> vocab, int row) =>
+    static string[] LabelTagsOf(VectorIndex index, IReadOnlyDictionary<int, TagInfo> vocab, int row) =>
         [.. TagMath.Unpack(index.TagsAt(row)).Select(t => vocab.TryGetValue(t.Id, out var info) ? info : null)
             .Where(info => info is { IsSpoiler: false, Name.Length: > 0 })
             .Select(info => info!.Name)
-            .Distinct(StringComparer.OrdinalIgnoreCase)];
-    private static (IReadOnlyList<TasteDriftPoint>, string?) Drift(List<Point> points, Dictionary<long, string[]> tagsById) {
+            .Distinct(OrdIgnoreCase)];
+    static (IReadOnlyList<TasteDriftPoint>, string?) Drift(List<Point> points, Dictionary<long, string[]> tagsById) {
         var dated = points.Where(p => p.FirstReadAt is not null).ToList();
         if (dated.Count < MinBucketSeries * 2) return ([], "discover.tasteInsights.driftNeedsHistory");
         var buckets = dated.GroupBy(p => Quarter(p.FirstReadAt!.Value)).Where(g => g.Count() >= MinBucketSeries).OrderBy(g => g.Key)
@@ -493,8 +467,7 @@ public class TasteInsightsService(
                 SeriesCount: members.Count,
                 SimilarityToStart: TasteClustering.Dot(centre!, centres[0].Centre!),
                 SimilarityToPrevious: i == 0 ? 1 : TasteClustering.Dot(centre!, centres[i - 1].Centre!),
-                // Against the other quarters: what changed is the question, not what is common
-                // throughout.
+
                 DistinctiveTags: Distinctive(
                     TagShares([.. members.Select(m => tagsById[m.MangaBakaId])]),
                     TagShares([.. centres.Where((_, other) => other != i).SelectMany(x => x.Members).Select(p => tagsById[p.MangaBakaId])])),
@@ -504,36 +477,36 @@ public class TasteInsightsService(
         return (drift, null);
     }
 
-    private static string Quarter(DateTime at) => $"{at.Year} Q{(at.Month - 1) / 3 + 1}";
-    private static Dictionary<string, double> TagShares(IReadOnlyList<string[]> perSeries) {
-        var counts = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+    static string Quarter(DateTime at) => $"{at.Year} Q{(at.Month - 1) / 3 + 1}";
+    static Dictionary<string, double> TagShares(IReadOnlyList<string[]> perSeries) {
+        var counts = new Dictionary<string, double>(OrdIgnoreCase);
         if (perSeries.Count == 0) return counts;
         foreach (var tags in perSeries)
-            foreach (var tag in tags.Distinct(StringComparer.OrdinalIgnoreCase))
+            foreach (var tag in tags.Distinct(OrdIgnoreCase))
                 counts[tag] = counts.GetValueOrDefault(tag) + 1;
         foreach (var tag in counts.Keys.ToList()) counts[tag] /= perSeries.Count;
         return counts;
     }
 
-    private static IReadOnlyList<string> Distinctive(Dictionary<string, double> subset, Dictionary<string, double> rest) {
-        return [.. subset.Where(kv => kv.Value >= 0.34) // present in a third of the set, or it labels nothing
-            .Select(kv => (kv.Key, Lift: kv.Value / Math.Max(rest.GetValueOrDefault(kv.Key), 0.02)))
+    static IReadOnlyList<string> Distinctive(Dictionary<string, double> subset, Dictionary<string, double> rest) {
+        return [.. subset.Where(kv => kv.Value >= 0.34)
+            .Select(kv => (kv.Key, Lift: kv.Value / Max(rest.GetValueOrDefault(kv.Key), 0.02)))
             .Where(x => x.Lift > 1.15)
             .OrderByDescending(x => x.Lift)
-            .ThenBy(x => x.Key, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(x => x.Key, OrdIgnoreCase)
             .Take(LabelTags)
             .Select(x => x.Key)];
     }
 
-    private sealed record LibraryRow(
+    record LibraryRow(
         int SeriesId, string Title, long MangaBakaId, string? CoverPath, DateTime? LastMetadataRefresh, List<string> Genres,
         string? Type);
-    private static async Task<List<LibraryRow>> LibraryRowsAsync(MakiDbContext db, CancellationToken ct) =>
+    static async Task<List<LibraryRow>> LibraryRowsAsync(MakiDbContext db, CancellationToken ct) =>
         await db.Series.Where(s => s.MangaBakaId != null && s.Incognito != IncognitoMode.Full)
             .Select(s => new LibraryRow(s.Id, s.Title, (long)s.MangaBakaId!.Value, s.CoverPath, s.LastMetadataRefresh, s.Genres, s.Type))
             .ToListAsync(ct);
-    private sealed record ShelfState(Dictionary<int, ReadingStatus> Status, HashSet<int> FromRecommendation);
-    private static async Task<ShelfState> ShelfStateAsync(MakiDbContext db, int userId, CancellationToken ct) {
+    record ShelfState(Dictionary<int, ReadingStatus> Status, HashSet<int> FromRecommendation);
+    static async Task<ShelfState> ShelfStateAsync(MakiDbContext db, int userId, CancellationToken ct) {
         var states = await db.UserSeriesStates.IgnoreQueryFilters().Where(s => s.UserId == userId)
             .Select(s => new { s.SeriesId, s.Status, s.AddedFrom })
             .ToListAsync(ct);
@@ -542,7 +515,7 @@ public class TasteInsightsService(
             [.. states.Where(s => s.AddedFrom == "recommendation").Select(s => s.SeriesId)]);
     }
 
-    private static async Task<Dictionary<int, DateTime>> FirstReadAtAsync(MakiDbContext db, int userId, CancellationToken ct) =>
+    static async Task<Dictionary<int, DateTime>> FirstReadAtAsync(MakiDbContext db, int userId, CancellationToken ct) =>
         await db.ChapterProgress.IgnoreQueryFilters()
             .Where(p => p.UserId == userId && p.Completed && !p.Watched && p.PageCount > 0)
             .GroupBy(p => p.SeriesId)

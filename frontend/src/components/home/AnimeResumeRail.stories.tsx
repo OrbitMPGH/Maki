@@ -1,9 +1,7 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, waitFor } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
-import { api, getFail, getHang, getJson } from '../../../.storybook/mocks/api'
-import { animeResumeAllPage, animeResumeItems } from '../../../.storybook/mocks/home'
-import { bodyOf, calledWith, clickBtn, clickRole, seeRole, seeText } from '../../../.storybook/storyHelpers'
+import { api, getFail, getHang, getJson } from '@sb/mocks/api'
+import { animeResumeAllPage, animeResumeItems } from '@sb/mocks/home'
+import { bodyOf, calledWith, clickBtn, clickRole, fn, goneRole, roleAttr, seeRole, seeText, type Meta, type StoryObj } from '@sb/storyHelpers'
 import { AnimeResumeExpandModal, AnimeResumeRail } from './AnimeResumeRail'
 
 const meta = { component: AnimeResumeRail, tags: ['ai-generated'], args: { items: animeResumeItems, onOpen: fn() }, parameters: { layout: 'padded' } } satisfies Meta<typeof AnimeResumeRail>
@@ -12,7 +10,7 @@ type Story = StoryObj<typeof meta>
 const renderModal: Story['render'] = (args) => <AnimeResumeExpandModal opened onClose={fn()} onOpen={args.onOpen} />
 const dismissed = new Set<number>()
 export const Default: Story = {
-  play: async ({ canvas }) => { await waitFor(() => expect(canvas.getByRole('link', { name: /Clockwork Tea House/ })).toHaveAttribute('href', '/series/7')) },
+  play: async ({ canvas }) => { await roleAttr(canvas, 'link', /Clockwork Tea House/, 'href', '/series/7') },
 }
 export const OpensCatalogueEntry: Story = {
   play: async ({ args, canvas, userEvent }) => {
@@ -43,7 +41,7 @@ export const NotReadingFromExpandedModal: Story = {
     await clickBtn(b, userEvent, 'More options for The Salt Cartographer')
     await clickRole(b, userEvent, 'menuitem', 'Not reading this one')
     await seeText(b, /It won't be suggested here again\./)
-    await waitFor(() => expect(b.queryByRole('button', { name: /View and add The Salt Cartographer/ })).toBeNull())
+    await goneRole(b, 'button', /View and add The Salt Cartographer/)
     await seeText(b, '8 titles')
   },
 }

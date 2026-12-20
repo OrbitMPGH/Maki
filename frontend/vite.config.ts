@@ -169,7 +169,7 @@ export default defineConfig(({ mode }) => {
       react(), serviceWorker(), hashThemeInit(), preloadFonts(), catalogMap(), routeMap(), precompress(), splitCatalogs(), splitIcons(),
       babel({ presets: [linguiTransformerBabelPreset()] }),
     ],
-    resolve: { alias: { '@locales': path.resolve(__dirname, '../locales') } },
+    resolve: { alias: { '@locales': path.resolve(__dirname, '../locales'), '@': path.resolve(__dirname, 'src'), '@sb': path.resolve(__dirname, '.storybook') } },
     build: {
       rolldownOptions: {
         output: {

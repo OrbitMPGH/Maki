@@ -2,8 +2,8 @@ namespace Maki.Api.Services;
 
 internal static class LibraryNameIndex {
     public static Dictionary<string, T> Build<T>(IEnumerable<T> rows, Func<T, int> idOf, Func<T, IEnumerable<string?>> namesOf, Action<string>? onCollision = null) {
-        var index = new Dictionary<string, T>();
-        var collisions = new HashSet<string>();
+        Dictionary<string, T> index = [];
+        HashSet<string> collisions = [];
         foreach (var row in rows)
             foreach (var name in namesOf(row)) {
                 var key = ScrobbleMatching.NormalizeTitle(name ?? "");

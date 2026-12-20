@@ -1,7 +1,7 @@
 namespace Maki.Core.Download;
 
 public static partial class TorrentInfoHash {
-    private const int MaxDepth = 64;
+    const int MaxDepth = 64;
     [GeneratedRegex(@"xt=urn:btih:([0-9a-fA-F]{40}|[a-zA-Z2-7]{32})(?![0-9a-zA-Z])")]
     private static partial Regex MagnetHash();
     public static string? FromMagnet(string magnet) {
@@ -27,7 +27,7 @@ public static partial class TorrentInfoHash {
         return null;
     }
 
-    private static bool IsV2Only(ReadOnlySpan<byte> info) {
+    static bool IsV2Only(ReadOnlySpan<byte> info) {
         var pos = 1;
         var hasPieces = false;
         var metaVersion2 = false;
@@ -41,7 +41,7 @@ public static partial class TorrentInfoHash {
         return metaVersion2 && !hasPieces;
     }
 
-    private static byte[]? ReadString(ReadOnlySpan<byte> data, ref int pos) {
+    static byte[]? ReadString(ReadOnlySpan<byte> data, ref int pos) {
         var colon = data[pos..].IndexOf((byte)':');
         if (colon <= 0 || !int.TryParse(data.Slice(pos, colon), out var length) || length < 0) return null;
         var start = pos + colon + 1;
@@ -50,7 +50,7 @@ public static partial class TorrentInfoHash {
         return data.Slice(start, length).ToArray();
     }
 
-    private static bool Skip(ReadOnlySpan<byte> data, ref int pos, int depth) {
+    static bool Skip(ReadOnlySpan<byte> data, ref int pos, int depth) {
         if (pos >= data.Length || depth > MaxDepth) return false;
         switch (data[pos]) {
             case (byte)'i':
@@ -73,7 +73,7 @@ public static partial class TorrentInfoHash {
         }
     }
 
-    private static byte[] FromBase32(string value) {
+    static byte[] FromBase32(string value) {
         const string alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
         var bytes = new byte[value.Length * 5 / 8];
         int buffer = 0, bits = 0, index = 0;

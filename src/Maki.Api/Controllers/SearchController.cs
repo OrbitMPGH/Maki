@@ -4,99 +4,92 @@ namespace Maki.Api.Controllers;
 public class SearchController(
     ILocalizer localizer, IEnumerable<IMetadataProvider> metadataProviders, SourceRegistry sourceRegistry,
     SourceAvailability sourceAvailability, ICurrentUser currentUser, IHttpClientFactory httpClientFactory, IAppSettings settings,
-    ILogger<SearchController> logger, ISourceProxyResolver? proxies = null) : ControllerBase {
-    [HttpGet("source"), Authorize(Policy = Policies.ManageSources)]
-    public async Task<IActionResult> SearchSource([FromQuery] string sourceName, [FromQuery] string query, CancellationToken ct) {
+    ILogger<SearchController> logger, ISourceProxyResolver? proxies = null) : MakiControllerBase(localizer) {
+    [HttpGet("source"), Authorize(ManageSources)]
+    public async Task<IActionResult> SearchSource(string sourceName, string query, CancellationToken ct) {
         var source = sourceRegistry.Find(sourceName);
-        if (source is null) return this.Fail(localizer, "error.search.unknownSource", new { sourceName });
+        if (source is null) return Fail("error.search.unknownSource", new { sourceName });
         if (!await sourceAvailability.IsEnabledAsync(source.Name, ct))
-            return this.Fail(localizer, "error.sourceMapping.sourceDisabled", new { name = source.Name });
-        if (string.IsNullOrWhiteSpace(query)) return BadRequest();
+            return Fail("error.sourceMapping.sourceDisabled", new { name = source.Name });
+        if (Blank(query)) return BadRequest();
         IReadOnlyList<SourceSeriesResult> results;
         try { results = await source.SearchAsync(query, ct); } catch (SourceProxyException ex) {
             logger.LogWarning("Search on {Source} failed at its proxy: {Message}", source.Name, ex.Message);
-            return this.BadGateway(localizer, "error.search.sourceProxyFailed", new { source = source.DisplayName });
+            return BadGatewayMsg("error.search.sourceProxyFailed", new { source = source.DisplayName });
         }
-        // Source CDNs often block hotlinking (e.g. MangaPill requires its own Referer,
-        // which a browser <img> can't send), so covers are rewritten through our proxy.
+
         return Ok(results.Select(r => r with { CoverUrl = ProxiedCoverUrl(source.Name, r.CoverUrl) }));
     }
 
-    [HttpGet("resolvesource"), Authorize(Policy = Policies.ManageSources)]
-    public async Task<IActionResult> ResolveSource([FromQuery] string url, CancellationToken ct) {
+    [HttpGet("resolvesource"), Authorize(ManageSources)]
+    public async Task<IActionResult> ResolveSource(string url, CancellationToken ct) {
         if (!Uri.TryCreate(url, UriKind.Absolute, out var target) ||
             (target.Scheme != Uri.UriSchemeHttp && target.Scheme != Uri.UriSchemeHttps))
-            return this.Fail(localizer, "error.search.invalidUrl");
+            return Fail("error.search.invalidUrl");
         var disabled = await sourceAvailability.DisabledAsync(ct);
         foreach (var source in sourceRegistry.All) {
             var seriesId = await source.ResolveSeriesIdFromUrlAsync(target, ct);
             if (seriesId is null) continue;
-            // Recognised but switched off: say so, rather than claiming no source knows the URL.
+
             if (disabled.Contains(source.Name))
-                return this.Fail(localizer, "error.sourceMapping.sourceDisabled", new { name = source.Name });
+                return Fail("error.sourceMapping.sourceDisabled", new { name = source.Name });
             try {
                 var detail = await source.GetSeriesAsync(seriesId, ct);
                 return Ok(
         new { SourceName = source.Name, source.DisplayName, detail.SourceSeriesId, detail.Title, detail.Url, CoverUrl = ProxiedCoverUrl(source.Name, detail.CoverUrl)});
             } catch (Exception ex) {
                 logger.LogWarning(ex, "Could not fetch the series page {Url} from {Source}", target, source.Name);
-                return this.BadGateway(localizer, "error.search.seriesPageFailed", new { source = source.DisplayName });
+                return BadGatewayMsg("error.search.seriesPageFailed", new { source = source.DisplayName });
             }
         }
-        return this.NotFoundMessage(localizer, "error.search.noSourceRecognizesUrl");
+        return NotFoundMsg("error.search.noSourceRecognizesUrl");
     }
 
     [HttpGet("cover")]
-    public async Task<IActionResult> SourceCover([FromQuery] string sourceName, [FromQuery] string url, CancellationToken ct) {
+    public async Task<IActionResult> SourceCover(string sourceName, string url, CancellationToken ct) {
         var source = sourceRegistry.Find(sourceName);
         if (source is null || !Uri.TryCreate(url, UriKind.Absolute, out var target) ||
             (target.Scheme != Uri.UriSchemeHttp && target.Scheme != Uri.UriSchemeHttps))
             return BadRequest();
-        // A Suwayomi source's "own domain" is the admin's Suwayomi host, so the host check would let any
-        // signed-in user fetch arbitrary image-typed paths from it. Its thumbnails use the dedicated relay.
+
         if (source is SuwayomiSource || !CoverHostPolicy.Allows(source, target)) {
             logger.LogWarning("Blocked cover proxy request for {Host} via source {Source}", target.Host, sourceName);
-            return this.Fail(localizer, "error.search.hostNotServed");
+            return Fail("error.search.hostNotServed");
         }
         var client = httpClientFactory.CreateClient("covers");
         var referer = new Uri($"{source.BaseUrl}/");
-        // A source behind a proxy often has its cover host blocked the same way, so covers go
-        // through the source's proxy too, every redirect hop included.
+
         ProxyRoute route;
         try { route = await (proxies ?? NoSourceProxies.Instance).ResolveAsync(source.Name, ct); } catch (SourceProxyException ex) {
             logger.LogDebug(ex, "No proxy route for covers of {Source}", sourceName);
-            return this.BadGateway(localizer, "error.search.coverUnavailable");
+            return BadGatewayMsg("error.search.coverUnavailable");
         }
-        // Redirects are followed by hand so the allowlist can be re-checked at every hop. Letting
-        // HttpClient follow them automatically would make the check above decorative: any open
-        // redirect on an allowed CDN would bounce the request to an arbitrary host — including one on
-        // the server's private network — and hand the response back through this endpoint.
+
         var current = target;
         for (var hop = 0; hop <= MaxCoverRedirects; hop++) {
             using var request = new HttpRequestMessage(HttpMethod.Get, current);
             route.ApplyTo(request);
             request.Headers.Referrer = referer;
-            // This stands in for the browser's <img> request, and some CDNs (cdn.atsu.moe) 403 the Maki UA.
+
             request.Headers.TryAddWithoutValidation("User-Agent", BrowserUserAgent.Value);
             HttpResponseMessage response;
             try { response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct); } catch (HttpRequestException ex) when (IsBlockedDestination(ex)) {
                 logger.LogWarning(
                     "Blocked cover proxy connection to {Host} via source {Source}: not a public address", current.Host, sourceName);
-                return this.Fail(localizer, "error.search.hostNotServed");
+                return Fail("error.search.hostNotServed");
             } catch (Exception ex) when (ex is HttpRequestException || (ex is OperationCanceledException && !ct.IsCancellationRequested)) {
                 logger.LogDebug(ex, "Cover fetch from {Host} via source {Source} failed", current.Host, sourceName);
-                return this.BadGateway(localizer, "error.search.coverUnavailable");
+                return BadGatewayMsg("error.search.coverUnavailable");
             }
             using var _ = response;
 
             if (response.StatusCode is >= HttpStatusCode.MultipleChoices and < HttpStatusCode.BadRequest &&
                 response.Headers.Location is { } location) {
-                // Relative Locations resolve against the current URL, so the host can only stay the
-                // same or change to whatever an absolute Location names — which is then re-checked.
+
                 var next = location.IsAbsoluteUri ? location : new Uri(current, location);
                 if (!CoverHostPolicy.Allows(source, next)) {
                     logger.LogWarning("Blocked cover proxy redirect to {Host} via source {Source}", next.Host, sourceName);
-                    return this.Fail(localizer, "error.search.hostNotServed");
+                    return Fail("error.search.hostNotServed");
                 }
                 current = next;
                 continue;
@@ -105,28 +98,23 @@ public class SearchController(
                 logger.LogDebug(
                     "Cover fetch from {Host} via source {Source} answered {Status}",
                     current.Host, sourceName, (int)response.StatusCode);
-                return this.BadGateway(localizer, "error.search.coverUnavailable");
+                return BadGatewayMsg("error.search.coverUnavailable");
             }
             var bytes = await ReadCappedAsync(response.Content, MaxCoverBytes, ct);
             if (bytes is null) {
                 logger.LogWarning(
                     "Cover from {Host} via source {Source} exceeds {Max} bytes; refused", current.Host, sourceName, MaxCoverBytes);
-                return this.BadGateway(localizer, "error.search.coverUnavailable");
+                return BadGatewayMsg("error.search.coverUnavailable");
             }
-            // The bytes decide the type, never the upstream's Content-Type header. This response is
-            // served from Maki's own origin with the reader's session, and the global CSP allows
-            // same-origin scripts, so an upstream answering text/html or image/svg+xml would run as
-            // Maki. Anything that is not a raster image is refused outright, and the per-response
-            // CSP below keeps even a crafted image inert if a browser ever sniffs it differently.
+
             var mediaType = ImageValidator.SniffMediaType(bytes);
             if (mediaType is null) {
                 logger.LogWarning(
                     "Cover from {Host} via source {Source} is not an image ({Declared}); refused",
                     current.Host, sourceName, response.Content.Headers.ContentType?.MediaType ?? "no content type");
-                return this.BadGateway(localizer, "error.search.notAnImage");
+                return BadGatewayMsg("error.search.notAnImage");
             }
-            // private, not public: the endpoint needs a session, so a shared cache in front of Maki
-            // must not hand one reader's proxied response to another.
+
             var acceptsWebp = MediaCoverController.AcceptsWebp(Request);
             (bytes, mediaType) = await ShrinkProxiedCoverAsync(bytes, mediaType, acceptsWebp, ct);
             Response.Headers.Append(Microsoft.Net.Http.Headers.HeaderNames.Vary, Microsoft.Net.Http.Headers.HeaderNames.Accept);
@@ -134,19 +122,18 @@ public class SearchController(
             Response.Headers.ContentSecurityPolicy = "default-src 'none'; sandbox";
             return File(bytes, mediaType);
         }
-        return this.Fail(localizer, "error.search.tooManyRedirects");
+        return Fail("error.search.tooManyRedirects");
     }
 
-    private const int ProxiedCoverMaxWidth = 400;
-    private const int ProxiedCoverShrinkMinBytes = 24 * 1024;
+    const int ProxiedCoverMaxWidth = 400;
+    const int ProxiedCoverShrinkMinBytes = 24 * 1024;
     internal static async Task<(byte[] Bytes, string MediaType)> ShrinkProxiedCoverAsync(byte[] bytes, string mediaType, bool acceptsWebp, CancellationToken ct) {
         if (bytes.Length <= ProxiedCoverShrinkMinBytes || mediaType == "image/gif") return (bytes, mediaType);
         try {
             var encoded = await ImageWorkGate.RunAsync(() => {
-                // Some loaders (AVIF) decode the whole frame before shrinking, so a remote cover declaring
-                // a huge canvas is passed through as it came rather than decoded.
+
                 if (ImageCodec.IsAnimated(bytes) || ImageCodec.TryShape(bytes) is not { } shape ||
-                    (long)shape.Width * shape.Height > Maki.Core.Reading.ArchiveHealthAnalyzer.MaxPixels)
+                    (long)shape.Width * shape.Height > ArchiveHealthAnalyzer.MaxPixels)
                     return Task.FromResult<byte[]?>(null);
                 return Task.FromResult<byte[]?>(
                     acceptsWebp ? ImageCodec.WebpThumbnail(bytes, ProxiedCoverMaxWidth, 80, enlarge: false) : ImageCodec.JpegThumbnail(bytes, ProxiedCoverMaxWidth, 85, enlarge: false));
@@ -156,13 +143,13 @@ public class SearchController(
         return (bytes, mediaType);
     }
 
-    private static bool IsBlockedDestination(Exception? ex) {
+    static bool IsBlockedDestination(Exception? ex) {
         for (; ex is not null; ex = ex.InnerException)
             if (ex is BlockedDestinationException) return true;
         return false;
     }
 
-    private const int MaxCoverRedirects = 3;
+    const int MaxCoverRedirects = 3;
     internal const int MaxCoverBytes = 10 * 1024 * 1024;
     internal static async Task<byte[]?> ReadCappedAsync(HttpContent content, int max, CancellationToken ct) {
         if (content.Headers.ContentLength is > 0 and var declared && declared > max) return null;
@@ -170,27 +157,25 @@ public class SearchController(
         return await PooledStreams.ReadAllBytesCappedAsync(stream, max, "cover-proxy", ct, expectedLength: content.Headers.ContentLength);
     }
 
-    private const int LibraryQualityMinSamples = 10;
-    private const int LibraryQualityMinSeries = 2;
+    const int LibraryQualityMinSamples = 10;
+    const int LibraryQualityMinSeries = 2;
     [HttpGet("sources")]
     public async Task<IActionResult> ListSources([FromServices] MakiDbContext db, [FromServices] CustomRepositoryStore repositoryStore, CancellationToken ct) {
-        // Enabled is the global switch, not a per-series one: a disabled source can't be
-        // linked and none of its existing mappings run, but those mappings keep their flags.
+
         var disabled = await sourceAvailability.DisabledAsync(ct);
-        var instanceLanguage = Core.Localization.SupportedLanguages.Resolve(await settings.GetAsync(SettingKeys.UiDefaultLanguage, ct));
+        var instanceLanguage = Core.Localization.SupportedLanguages.Resolve(await settings.GetAsync(UiDefaultLanguage, ct));
         var library = await SourceQualitySamples.LibraryEstimatesAsync(db, ct);
         var defaultRank = SourceMatchService.OrderSources(sourceRegistry.All, null).Select((s, i) => (s.Name, i))
-            .ToDictionary(x => x.Name, x => x.i, StringComparer.OrdinalIgnoreCase);
-        // The custom source health job's last verdict, so the row can say "Not working" before a
-        // linked series stalls. Only the verdict: the reason is on the Health page, for admins.
+            .ToDictionary(x => x.Name, x => x.i, OrdIgnoreCase);
+
         var failing = (await db.HealthChecks.AsNoTracking()
                 .Where(r => r.Id.StartsWith(Jobs.CustomSourceHealthJob.Prefix) && r.Status == "error")
                 .Select(r => r.Id)
                 .ToListAsync(ct))
             .Select(id => id[Jobs.CustomSourceHealthJob.Prefix.Length..])
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            .ToHashSet(OrdIgnoreCase);
         var repositories = await repositoryStore.ReadAsync(ct);
-        // Every signed-in user reads this list, and a private repository's URL can carry a token.
+
         var isAdmin = currentUser.Has(MakiPermission.Admin);
         object? OriginOf(CustomSource custom) {
             if (custom.Definition.Origin is not { } origin) return null;
@@ -203,8 +188,7 @@ public class SearchController(
         return Ok(sourceRegistry.All.Select(s => new {
             s.Name,
             s.DisplayName,
-            // A Suwayomi source's BaseUrl is the Suwayomi server, usually a LAN address, and every
-            // signed-in user reads this list. The UI shows Provider for those instead of a host.
+
             BaseUrl = s is SuwayomiSource ? "" : s.BaseUrl,
             Provider = s switch {
                 SuwayomiSource => "suwayomi",
@@ -225,36 +209,33 @@ public class SearchController(
                 ? new { suwayomi.SourceId, suwayomi.SiteName, suwayomi.Lang, suwayomi.MixedLanguage, suwayomi.ChapterLanguage, suwayomi.NeedsSetup, suwayomi.Missing }
                 : null,
             NeedsFlareSolverr = s.Capabilities.HasFlag(SourceCapabilities.NeedsFlareSolverr),
-            // Whether ListChaptersAsync honours SourceMapping.LanguageFilter, so the mappings card
-            // only offers a language picker where one does something. A multi-language source that
-            // serves each language as its own series id (MANGA Plus) answers false: there is
-            // nothing to filter, a second language is a second mapping.
+
             SupportsLanguageFilter = s.Capabilities.HasFlag(SourceCapabilities.SupportsLanguageFilter),
-            // Lists several groups' uploads of a chapter, so the preferred and blocked groups apply to it.
+
             ScanlationGroups = s is IScanlationGroupSource,
             s.SupportedLanguages,
-            Enabled = !disabled.Contains(s.Name, StringComparer.OrdinalIgnoreCase),
+            Enabled = !disabled.Contains(s.Name, OrdIgnoreCase),
             Kind = s.Kind.ToString().ToLowerInvariant(),
             Content = ContentFlagNames(s.Content),
             Rating = s.Rating.ToString().ToLowerInvariant(),
             DefaultEnabled = SourceAvailability.DefaultsOn(s, instanceLanguage),
-            // Position in the order a fresh install uses, so "Reset to defaults" restores it.
+
             DefaultRank = defaultRank[s.Name],
             Quality = QualityOf(s.Name, library)
         }));
     }
 
     public record SourceQualitySummary(string Rating, double BitsPerPixel, string Basis, int Samples, int Series);
-    private static SourceQualitySummary? QualityOf(string sourceName, Dictionary<string, (SourceQualityEstimate Estimate, int Series)> library) {
+    static SourceQualitySummary? QualityOf(string sourceName, Dictionary<string, (SourceQualityEstimate Estimate, int Series)> library) {
         if (library.TryGetValue(sourceName, out var own) && own.Estimate.Samples >= LibraryQualityMinSamples && own.Series >= LibraryQualityMinSeries)
             return Summary(own.Estimate.BitsPerPixel, "library", own.Estimate.Samples, own.Series);
         return SourceQualityBaseline.BitsPerPixel.TryGetValue(sourceName, out var baseline)
             ? Summary(baseline, "baseline", 0, 0)
             : null;
-        static SourceQualitySummary Summary(double bpp, string basis, int samples, int series) => new(SourceQualityBaseline.Rate(bpp).ToString().ToLowerInvariant(), Math.Round(bpp, 2), basis, samples, series);
+        static SourceQualitySummary Summary(double bpp, string basis, int samples, int series) => new(SourceQualityBaseline.Rate(bpp).ToString().ToLowerInvariant(), Round(bpp, 2), basis, samples, series);
     }
 
-    private static string[] ContentFlagNames(SourceContent content) =>
+    static string[] ContentFlagNames(SourceContent content) =>
         new[] {
         (SourceContent.Manga, "manga"), (SourceContent.Manhwa, "manhwa"), (SourceContent.Manhua, "manhua"),
         (SourceContent.Webtoon, "webtoon"), (SourceContent.Doujinshi, "doujinshi")}
@@ -262,26 +243,17 @@ public class SearchController(
         .Select(pair => pair.Item2)
         .ToArray();
     [HttpGet("metadata")]
-    public async Task<IActionResult> SearchMetadata([FromQuery] string query, CancellationToken ct) {
-        if (string.IsNullOrWhiteSpace(query)) return this.Fail(localizer, "error.search.queryRequired");
-        // The caller's own ceiling, not an instance setting: an account created at "safe" and denied
-        // ChangeContentRating is the whole point of the column, and it is the only thing standing
-        // between that account and every rating MangaBaka carries.
+    public async Task<IActionResult> SearchMetadata(string query, CancellationToken ct) {
+        if (Blank(query)) return Fail("error.search.queryRequired");
+
         var provider = metadataProviders.First();
         var results = await provider.SearchAsync(query, currentUser.MaxContentRating, ct);
         return Ok(results);
     }
 
-    // No credential in the URL. These land in <img src>, which cannot send a header — but the
-    // request is same-origin, so the browser attaches the session cookie by itself. The instance API
-    // key used to be appended here, which put it in the JSON of an ordinary search response and from
-    // there into browser history and any proxy log the image request passed through.
-    // Suwayomi's thumbnail relay is already a same-origin path and passes as is, but only from a
-    // Suwayomi source and only in its exact shape: a scraper handing back some other relative URL,
-    // dot segments included, must not point readers at arbitrary Maki paths.
     internal static string? ProxiedCoverUrl(string sourceName, string? coverUrl) =>
         coverUrl is null ? null
-        : sourceName.StartsWith(SuwayomiSource.NamePrefix, StringComparison.OrdinalIgnoreCase) &&
+        : sourceName.StartsWith(SuwayomiSource.NamePrefix, OrdinalIgnoreCase) &&
           SuwayomiSource.IsThumbnailPath(coverUrl) ? coverUrl
         : $"/api/v1/search/cover?sourceName={Uri.EscapeDataString(sourceName)}" +
           $"&url={Uri.EscapeDataString(coverUrl)}";

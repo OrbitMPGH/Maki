@@ -1,8 +1,6 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor, within } from 'storybook/test'
-import type { HeatmapDay } from '../../api/hooks'
-import { continueReading, progressSummary } from '../../../.storybook/mocks/home'
-import { noRole, noText, phoneViewport, seeText, type Scope } from '../../../.storybook/storyHelpers'
+import type { HeatmapDay } from '@/api/hooks'
+import { continueReading, progressSummary } from '@sb/mocks/home'
+import { expect, noRole, noText, phoneViewport, roleAttr, seeText, within, type Meta, type Scope, type StoryObj } from '@sb/storyHelpers'
 import { ContinueHero } from './ContinueHero'
 import { ReadingWeeks } from './ReadingWeeks'
 
@@ -24,7 +22,7 @@ const glanceStory = (play: (g: Scope, el: HTMLElement) => Promise<unknown>, extr
 export const InTheHero = glanceStory(async (g) => {
   await seeText(g, 'Read today to keep it going')
   await expect(g.getByLabelText('Current streak: 6 days')).toBeVisible()
-  await waitFor(() => expect(g.getByRole('progressbar', { name: 'This week' })).toHaveAttribute('aria-valuenow', '14'))
+  await roleAttr(g, 'progressbar', 'This week', 'aria-valuenow', '14')
 }, { args: { hosted: true }, render: inHero })
 export const ReadToday = glanceStory((g) => seeText(g, 'You read today. Longest streak: 31 days'), { args: { days: history(true), hosted: true }, render: inHero })
 export const PhoneLinksToStats = glanceStory(async (g) => {

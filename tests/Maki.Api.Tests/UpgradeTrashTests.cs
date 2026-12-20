@@ -1,4 +1,4 @@
-using Maki.Api.Jobs; using Quartz;
+using Quartz;
 namespace Maki.Api.Tests;
 [Collection(OneRunPerProcessCollection.Name)]
 public class UpgradeTrashTests : IDisposable {
@@ -8,71 +8,104 @@ public class UpgradeTrashTests : IDisposable {
     private int SeedTrash(string name, int ageDays, int bytes = 10) {
         var (chapterId, fileId) = _world.Chapter(ageDays + 100);
         var relative = $".maki-trash/{_world.SeriesId}/{name}";
-        var path = Path.Combine(_world.Library, relative); Directory.CreateDirectory(Path.GetDirectoryName(path)!); File.WriteAllBytes(path, new byte[bytes]);
+        var path = Combine(_world.Library, relative);
+        Directory.CreateDirectory(GetDirectoryName(path)!);
+        File.WriteAllBytes(path, new byte[bytes]);
         using var db = _world.Db.NewContext();
         var row = new UpgradeHistory { SeriesId = _world.SeriesId, ChapterId = chapterId, ChapterFileId = fileId!.Value, TrashPath = relative, TrashBytes = bytes, CreatedAtUtc = DateTime.UtcNow.AddDays(-ageDays) };
-        db.UpgradeHistory.Add(row); db.SaveChanges(); return row.Id;
+        db.UpgradeHistory.Add(row);
+        db.SaveChanges();
+        return row.Id;
     }
     private async Task HousekeepAsync() {
         using var db = _world.Db.NewContext();
-        var job = new HousekeepingJob(db, _world.Paths, new UpgradeTrashService(db, _world.Settings, NullLogger<UpgradeTrashService>.Instance), new Maki.Api.Services.Upscaling.UpscaleCache(_world.Paths, _world.Settings, NullLogger<Maki.Api.Services.Upscaling.UpscaleCache>.Instance), NullLogger<HousekeepingJob>.Instance);
+        var job = new HousekeepingJob(db, _world.Paths, new UpgradeTrashService(db, _world.Settings, NullLogger<UpgradeTrashService>.Instance), new UpscaleCache(_world.Paths, _world.Settings, NullLogger<UpscaleCache>.Instance), NullLogger<HousekeepingJob>.Instance);
         await job.Execute(new TestJobContext());
     }
     [Fact] public async Task Housekeeping_purges_trash_past_retention_and_clears_its_path() {
-        var old = SeedTrash("1-old.cbz", ageDays: 20); var fresh = SeedTrash("2-fresh.cbz", ageDays: 2); var stray = Path.Combine(_world.Library, ".maki-trash", "999", "stray.cbz"); Directory.CreateDirectory(Path.GetDirectoryName(stray)!);
-        File.WriteAllBytes(stray, [1]); File.SetCreationTimeUtc(stray, DateTime.UtcNow.AddDays(-30)); File.SetLastWriteTimeUtc(stray, DateTime.UtcNow.AddDays(-30)); await HousekeepAsync();
+        var old = SeedTrash("1-old.cbz", ageDays: 20);
+        var fresh = SeedTrash("2-fresh.cbz", ageDays: 2);
+        var stray = Combine(_world.Library, ".maki-trash", "999", "stray.cbz");
+        Directory.CreateDirectory(GetDirectoryName(stray)!);
+        File.WriteAllBytes(stray, [1]);
+        File.SetCreationTimeUtc(stray, DateTime.UtcNow.AddDays(-30));
+        File.SetLastWriteTimeUtc(stray, DateTime.UtcNow.AddDays(-30));
+        await HousekeepAsync();
         using var db = _world.Db.NewContext();
-        var oldRow = db.UpgradeHistory.Single(h => h.Id == old); Assert.Null(oldRow.TrashPath); Assert.Equal(0, oldRow.TrashBytes);
-        Assert.False(File.Exists(Path.Combine(_world.Library, ".maki-trash", _world.SeriesId.ToString(), "1-old.cbz"))); var freshRow = db.UpgradeHistory.Single(h => h.Id == fresh); Assert.NotNull(freshRow.TrashPath);
-        Assert.True(File.Exists(Path.Combine(_world.Library, freshRow.TrashPath!))); Assert.False(File.Exists(stray)); Assert.False(Directory.Exists(Path.GetDirectoryName(stray)));
+        var oldRow = db.UpgradeHistory.Single(h => h.Id == old);
+        Null(oldRow.TrashPath);
+        Equal(0, oldRow.TrashBytes);
+        False(File.Exists(Combine(_world.Library, ".maki-trash", _world.SeriesId.ToString(), "1-old.cbz")));
+        var freshRow = db.UpgradeHistory.Single(h => h.Id == fresh);
+        NotNull(freshRow.TrashPath);
+        True(File.Exists(Combine(_world.Library, freshRow.TrashPath!)));
+        False(File.Exists(stray));
+        False(Directory.Exists(GetDirectoryName(stray)));
     }
     [Fact] public async Task An_expired_row_does_not_purge_a_file_a_newer_row_names_by_the_same_path() {
-        var old = SeedTrash("1-shared.cbz", ageDays: 60); var path = Path.Combine(_world.Library, ".maki-trash", _world.SeriesId.ToString(), "1-shared.cbz"); int fresh;
+        var old = SeedTrash("1-shared.cbz", ageDays: 60);
+        var path = Combine(_world.Library, ".maki-trash", _world.SeriesId.ToString(), "1-shared.cbz");
+        int fresh;
         using (var db = _world.Db.NewContext()) {
             var template = db.UpgradeHistory.Single(h => h.Id == old);
             var row = new UpgradeHistory { SeriesId = template.SeriesId, ChapterId = template.ChapterId, ChapterFileId = template.ChapterFileId, TrashPath = template.TrashPath, TrashBytes = 10, CreatedAtUtc = DateTime.UtcNow };
-            db.UpgradeHistory.Add(row); db.SaveChanges(); fresh = row.Id;
+            db.UpgradeHistory.Add(row);
+            db.SaveChanges();
+            fresh = row.Id;
         }
-        await HousekeepAsync(); Assert.True(File.Exists(path));
+        await HousekeepAsync();
+        True(File.Exists(path));
         using var check = _world.Db.NewContext();
-        Assert.Null(check.UpgradeHistory.Single(h => h.Id == old).TrashPath); Assert.NotNull(check.UpgradeHistory.Single(h => h.Id == fresh).TrashPath);
+        Null(check.UpgradeHistory.Single(h => h.Id == old).TrashPath);
+        NotNull(check.UpgradeHistory.Single(h => h.Id == fresh).TrashPath);
     }
     [Fact] public async Task An_expired_row_does_not_purge_a_path_a_swap_holds() {
-        SeedTrash("1-held.cbz", ageDays: 60); var path = Path.Combine(_world.Library, ".maki-trash", _world.SeriesId.ToString(), "1-held.cbz");
+        SeedTrash("1-held.cbz", ageDays: 60);
+        var path = Combine(_world.Library, ".maki-trash", _world.SeriesId.ToString(), "1-held.cbz");
         using (UpgradeTrash.KeepWhileSwapping(path)) { await HousekeepAsync(); }
-        Assert.True(File.Exists(path));
+        True(File.Exists(path));
     }
     [Fact] public async Task Housekeeping_sweeps_stale_partial_packages_from_the_library_tmp_folder() {
-        var tmp = Path.Combine(_world.Library, ".maki", "tmp"); Directory.CreateDirectory(tmp);
-        string[] stale = [Path.Combine(tmp, "9001.cbz.partial"), Path.Combine(tmp, "9003.cbz.converted"), Path.Combine(tmp, "9004.cbz.converted.partial")]; var fresh = Path.Combine(tmp, "9002.cbz.partial");
+        var tmp = Combine(_world.Library, ".maki", "tmp");
+        Directory.CreateDirectory(tmp);
+        string[] stale = [Combine(tmp, "9001.cbz.partial"), Combine(tmp, "9003.cbz.converted"), Combine(tmp, "9004.cbz.converted.partial")];
+        var fresh = Combine(tmp, "9002.cbz.partial");
         foreach (var file in stale) { File.WriteAllBytes(file, [1]); File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddDays(-3)); }
-        File.WriteAllBytes(fresh, [1]); await HousekeepAsync(); Assert.All(stale, file => Assert.False(File.Exists(file))); Assert.True(File.Exists(fresh));
+        File.WriteAllBytes(fresh, [1]);
+        await HousekeepAsync();
+        All(stale, file => False(File.Exists(file)));
+        True(File.Exists(fresh));
     }
     [Fact] public async Task A_tmp_file_that_cannot_be_deleted_does_not_stop_the_rest_of_the_sweep() {
-        var tmp = Path.Combine(_world.Library, ".maki", "tmp"); Directory.CreateDirectory(tmp); var held = Path.Combine(tmp, "conv-8001.source.cbz"); var stale = Path.Combine(tmp, "9001.cbz.partial");
+        var tmp = Combine(_world.Library, ".maki", "tmp");
+        Directory.CreateDirectory(tmp);
+        var held = Combine(tmp, "conv-8001.source.cbz");
+        var stale = Combine(tmp, "9001.cbz.partial");
         foreach (var file in new[] { held, stale }) { File.WriteAllBytes(file, [1]); File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddDays(-3)); }
         using (new FileStream(held, FileMode.Open, FileAccess.Read, FileShare.None)) { await HousekeepAsync(); }
-        Assert.False(File.Exists(stale));
+        False(File.Exists(stale));
     }
-    [Fact] public async Task A_retention_of_zero_purges_everything_on_the_next_run() { SeedTrash("1-new.cbz", ageDays: 0); _world.Settings.Set(SettingKeys.UpgradesTrashRetentionDays, "0"); await HousekeepAsync(); using var db = _world.Db.NewContext(); Assert.Null(db.UpgradeHistory.Single().TrashPath); }
+    [Fact] public async Task A_retention_of_zero_purges_everything_on_the_next_run() { SeedTrash("1-new.cbz", ageDays: 0); _world.Settings.Set(SettingKeys.UpgradesTrashRetentionDays, "0"); await HousekeepAsync(); using var db = _world.Db.NewContext(); Null(db.UpgradeHistory.Single().TrashPath); }
     [Fact] public async Task Size_counts_only_rows_still_holding_a_file() {
-        SeedTrash("1-a.cbz", ageDays: 1, bytes: 100); SeedTrash("2-b.cbz", ageDays: 30, bytes: 50);
-        using (var db = _world.Db.NewContext()) { Assert.Equal((150L, 2), await new UpgradeTrashService(db, _world.Settings, NullLogger<UpgradeTrashService>.Instance).SizeAsync(default)); }
+        SeedTrash("1-a.cbz", ageDays: 1, bytes: 100);
+        SeedTrash("2-b.cbz", ageDays: 30, bytes: 50);
+        using (var db = _world.Db.NewContext()) { Equal((150L, 2), await new UpgradeTrashService(db, _world.Settings, NullLogger<UpgradeTrashService>.Instance).SizeAsync(default)); }
         await HousekeepAsync();
-        using (var db = _world.Db.NewContext()) { Assert.Equal((100L, 1), await new UpgradeTrashService(db, _world.Settings, NullLogger<UpgradeTrashService>.Instance).SizeAsync(default)); }
+        using (var db = _world.Db.NewContext()) { Equal((100L, 1), await new UpgradeTrashService(db, _world.Settings, NullLogger<UpgradeTrashService>.Instance).SizeAsync(default)); }
     }
     [Fact] public async Task The_health_row_appears_with_trash_and_goes_once_it_is_empty() {
-        var id = SeedTrash("1-a.cbz", ageDays: 1); await RefreshHealthAsync();
-        using (var db = _world.Db.NewContext()) { var row = db.HealthChecks.Single(c => c.Id == "upgrade-trash"); Assert.Equal("health.check.upgradeTrash", row.MessageKey); Assert.Equal("storage", row.Category); Assert.Contains("\"files\":1", row.ParamsJson); }
-        using (var db = _world.Db.NewContext()) { db.UpgradeHistory.Single(h => h.Id == id).TrashPath = null; db.SaveChanges(); }
+        var id = SeedTrash("1-a.cbz", ageDays: 1);
         await RefreshHealthAsync();
-        using (var db = _world.Db.NewContext()) { Assert.DoesNotContain(db.HealthChecks, c => c.Id == "upgrade-trash"); }
+        using (var db = _world.Db.NewContext()) { var row = db.HealthChecks.Single(c => c.Id == "upgrade-trash"); Equal("health.check.upgradeTrash", row.MessageKey); Equal("storage", row.Category); Contains("\"files\":1", row.ParamsJson); }
+        _world.Db.Do(db => db.UpgradeHistory.Single(h => h.Id == id).TrashPath = null);
+        await RefreshHealthAsync();
+        using (var db = _world.Db.NewContext()) { DoesNotContain(db.HealthChecks, c => c.Id == "upgrade-trash"); }
     }
     private async Task RefreshHealthAsync() {
         using var db = _world.Db.NewContext();
         var services = new ServiceCollection().AddSingleton(_world.Queue).BuildServiceProvider();
-        var monitor = new HealthMonitor(db, null!, _world.Settings, _world.Paths, _world.Registry, _world.Availability, services, new RecordingNotifications(), _world.Inbox, new KeyLocalizer(), new TestUserLocaleResolver(), null!);
-        await monitor.RefreshAsync(CancellationToken.None);
+        var monitor = new HealthMonitor(db, null!, _world.Settings, _world.Paths, _world.Registry, _world.Availability, services, new RecordingNotifications(), _world.Inbox, new KeyLocalizer(), LocaleRes, null!);
+        await monitor.RefreshAsync(default);
     }
     private sealed class KeyLocalizer : Maki.Api.Localization.ILocalizer { public string Get(string key, object? args = null) => key; public string GetFor(string locale, string key, object? args = null) => key; }
 }

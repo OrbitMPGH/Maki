@@ -10,7 +10,7 @@ public class SeriesMetadataRefreshService(IEnumerable<IMetadataProvider> metadat
         if (coverPath is null) return false;
         series.CoverPath = coverPath;
         await coverService.WriteLibraryCoverAsync(series, ct);
-        series.LastMetadataRefresh = DateTime.UtcNow;
+        series.LastMetadataRefresh = UtcNow;
         return true;
     }
 
@@ -42,8 +42,7 @@ public class SeriesMetadataRefreshService(IEnumerable<IMetadataProvider> metadat
         if (reloadSeries is not null) await reloadSeries();
         var before = SeriesMetadataChangeLog.Snapshot.Of(series);
         if (Open(SeriesMetadataField.Status)) series.Status = metadata.Status;
-        // Not ??-coalesced: a provider that stops reporting a type should clear it rather than
-        // pin a reading profile onto a series it no longer classifies.
+
         if (Open(SeriesMetadataField.Type)) series.Type = metadata.Type;
         if (Open(SeriesMetadataField.Overview))
             series.Overview = Restoring(SeriesMetadataField.Overview) ? metadata.Description : metadata.Description ?? series.Overview;
@@ -79,7 +78,7 @@ public class SeriesMetadataRefreshService(IEnumerable<IMetadataProvider> metadat
         series.KitsuId = metadata.KitsuId ?? series.KitsuId;
         series.MangaBakaId = metadata.MangaBakaId ?? series.MangaBakaId;
         series.MangaUpdatesId = metadata.MangaUpdatesId ?? series.MangaUpdatesId;
-        series.LastMetadataRefresh = DateTime.UtcNow;
+        series.LastMetadataRefresh = UtcNow;
         if (Open(SeriesMetadataField.Title)) series.Title = metadata.Title;
         if (Open(SeriesMetadataField.SortTitle) && (Open(SeriesMetadataField.Title) || Restoring(SeriesMetadataField.SortTitle)))
             series.SortTitle = SeriesMetadataMapper.SortTitleFor(series.Title);

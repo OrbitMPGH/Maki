@@ -1,16 +1,17 @@
+import { Muted, DefBtn } from '@/components/ui/Text'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Button, Text, UnstyledButton, VisuallyHidden } from '@mantine/core'
 import { useElementSize } from '@mantine/hooks'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
-import { IconBook, IconCircleCheck, IconClock, IconLightning, IconPlayerPause } from '../../../lib/icons'
-import type { BehaviourSeries, BingeHabit, FormatPace, LengthSweetSpot, ReadingBehaviour, RecommendationFilters } from '../../../api/hooks'
-import { Panel } from '../../../components/ui/Panel'
-import { formatDecimal, formatNumber, formatPercent, formatReadingTime } from '../../../format'
-import { smallCoverUrl } from '../../../lib/coverSrcSet'
-import { fadeInImage } from '../../../lib/useImageReveal'
-import { Tooltip } from '../../../components/ui/Tooltip'
+import { IconBook, IconCircleCheck, IconClock, IconLightning, IconPlayerPause } from '@/lib/icons'
+import type { BehaviourSeries, BingeHabit, FormatPace, LengthSweetSpot, ReadingBehaviour, RecommendationFilters } from '@/api/hooks'
+import { Panel } from '@/components/ui/Panel'
+import { formatDecimal, formatNumber, formatPercent, formatReadingTime } from '@/format'
+import { smallCoverUrl } from '@/lib/coverSrcSet'
+import { fadeInImage } from '@/lib/useImageReveal'
+import { Tooltip } from '@/components/ui/Tooltip'
 
 const PIN_GAP = 36
 const DEFAULT_SHORT = 60
@@ -28,7 +29,7 @@ function LengthBars({ length, finishedCount }: { length: LengthSweetSpot; finish
     <div className="taste-length">
       <div className="taste-length-head">
         <Text size="sm" fw={600}><Trans>The length you finish</Trans></Text>
-        <Text span className="taste-stops-finished tnum"> <IconCircleCheck size={16} aria-hidden /> {finishedCount} </Text>
+        <Text span className="taste-stops-finished tnum"> <IconCircleCheck aria-hidden /> {finishedCount} </Text>
       </div>
       {[
         { key: 'finished', label: t`You finish`, value: length.finished, icon: IconCircleCheck },
@@ -66,9 +67,9 @@ function StopCurve({ behaviour, onFilters }:  { behaviour: ReadingBehaviour; onF
             <><span className="taste-big tnum"><Trans>{stop} in</Trans></span>{' '}<span className="taste-big-caption"><Trans>is where you usually stop</Trans></span></>
           )}
         </p>
-        <Button variant="default" size="compact-sm" leftSection={<IconBook size={16} />} onClick={() => onFilters({ statuses: ['completed'], maxChapters: cutoff })}>
+        <DefBtn size="compact-sm" leftSection={<IconBook />} onClick={() => onFilters({ statuses: ['completed'], maxChapters: cutoff })}>
           {behaviour.length ? <Trans>Finished, under {cutoffText} chapters</Trans> : <Trans>Short, finished series</Trans>}
-        </Button>
+        </DefBtn>
       </div>
       {max > 0 && median !== null && (
         <div ref={chart} className="taste-stops" role="group" aria-label={t`Where you stop in series you did not finish`}>
@@ -110,7 +111,7 @@ function StopCurve({ behaviour, onFilters }:  { behaviour: ReadingBehaviour; onF
           </div>
         </div>
       )}
-      {behaviour.length ? (<LengthBars length={behaviour.length} finishedCount={finished} />) : (seriesFinished > 0 && (<Text className="taste-stops-finished tnum"> <IconCircleCheck size={16} aria-hidden /> {finished} </Text>))}
+      {behaviour.length ? (<LengthBars length={behaviour.length} finishedCount={finished} />) : (seriesFinished > 0 && (<Text className="taste-stops-finished tnum"> <IconCircleCheck aria-hidden /> {finished} </Text>))}
     </Panel>
   )
 }
@@ -184,7 +185,7 @@ function Pace({ behaviour }: { behaviour: ReadingBehaviour }) {
           <CoverTrio title={t`You slow down for`} icon={IconClock} items={savoured} />
           <CoverTrio title={t`You tear through`} icon={IconLightning} items={devoured} />
         </div>
-      ) : (pace !== null && (<Text size="sm" c="var(--ink-3)" mt="md"><Trans>Not enough timed chapters yet.</Trans> </Text>))}
+      ) : (pace !== null && (<Muted mt="md"><Trans>Not enough timed chapters yet.</Trans> </Muted>))}
       <div className="taste-read-figures">
         {biggestDayCount !== null && (<span><b className="tnum">{formatNumber(biggestDayCount)}</b><Trans>chapters, biggest day</Trans></span>)}
         <span><b className="tnum">{formatNumber(readingDays)}</b><Trans>reading days</Trans></span>
@@ -251,9 +252,9 @@ function Binge({ binge, onFilters }: { binge: BingeHabit; onFilters: (filters: R
           <span className="taste-big-caption"><Trans>read in one or two days</Trans></span>
         </p>
         <Text c="var(--ink-2)" mt="xs">{binger ? (<Trans>When a series hooks you, you binge it.</Trans>) : (<Trans>You follow series over weeks rather than in one go.</Trans>)}</Text>
-        <Button variant="default" size="compact-sm" leftSection={<IconBook size={16} />} mt="md" onClick={() => onFilters({ statuses: [binger ? 'completed' : 'releasing'] })}>
+        <DefBtn size="compact-sm" leftSection={<IconBook />} mt="md" onClick={() => onFilters({ statuses: [binger ? 'completed' : 'releasing'] })}>
           {binger ? <Trans>Completed series to binge</Trans> : <Trans>Ongoing series to follow</Trans>}
-        </Button>
+        </DefBtn>
       </div>
       <div className="taste-binge-rows">
         {binge.examples.map((example) => (<BingeRow key={example.seriesId} example={example} longest={longest} />))}

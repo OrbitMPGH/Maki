@@ -1,9 +1,8 @@
 namespace Maki.Api.Localization;
 
-// Renders stored keyed notifications at read time in the reader's language.
 public sealed class InboxRenderer(ILocalizer localizer) {
     public (string Title, string Body) Render(string locale, string? messageKey, string? paramsJson, string storedTitle, string storedBody, string? seriesTitle) {
-        if (string.IsNullOrEmpty(messageKey)) return (storedTitle, storedBody);
+        if (Empty(messageKey)) return (storedTitle, storedBody);
         var args = Parse(paramsJson);
         args["series"] = seriesTitle ?? localizer.GetFor(locale, "inbox.unknownSeries");
         if (args.TryGetValue("achievement", out var achievement) && achievement is string key) {
@@ -12,22 +11,22 @@ public sealed class InboxRenderer(ILocalizer localizer) {
             args["tier"] = tier > 0
                 ? localizer.GetFor(locale, "achievement.tierSuffix",
                     new Dictionary<string, object?> { ["tier"] = localizer.GetFor(locale, $"achievement.tier.{tier}") })
-                : string.Empty;
+                : "";
         }
         if (args.TryGetValue("error", out var error) && error is string { Length: > 0 } errorKey)
             args["error"] = localizer.GetForOrKey(locale, errorKey, args);
         if (args.TryGetValue("range", out var range) && range is string { Length: > 0 } rangeKey)
             args["range"] = localizer.GetForOrKey(locale, rangeKey, args);
         if (args.TryGetValue("detail", out var detail) && detail is string { Length: > 0 } detailKey) {
-            var detailArgs = args.Where(a => a.Key.StartsWith("detail.", StringComparison.Ordinal))
-                .ToDictionary(a => a.Key["detail.".Length..], a => a.Value, StringComparer.Ordinal);
+            var detailArgs = args.Where(a => a.Key.StartsWith("detail.", Ordinal))
+                .ToDictionary(a => a.Key["detail.".Length..], a => a.Value, Ord);
             Services.HealthMonitor.WordedKeys(detailArgs, k => localizer.GetFor(locale, k));
             args["detail"] = localizer.GetForOrKey(locale, detailKey, detailArgs);
         }
         if (args.TryGetValue("job", out var job) && job is string { Length: > 0 } jobKey)
             args["job"] = localizer.GetForOrKey(locale, jobKey);
         if (args.TryGetValue("sizeBytes", out var sizeBytes) && sizeBytes is long or double) {
-            var bytes = Convert.ToDouble(sizeBytes, CultureInfo.InvariantCulture);
+            var bytes = Convert.ToDouble(sizeBytes, Inv);
             var gigabytes = bytes >= 1024d * 1024 * 1024;
             var value = gigabytes ? bytes / (1024d * 1024 * 1024) : bytes / (1024d * 1024);
             args["size"] = localizer.GetFor(locale, gigabytes ? "inbox.size.gigabytes" : "inbox.size.megabytes",
@@ -39,13 +38,13 @@ public sealed class InboxRenderer(ILocalizer localizer) {
         return (title, body);
     }
 
-    private static CultureInfo Culture(string locale) {
-        try { return CultureInfo.GetCultureInfo(locale); } catch (CultureNotFoundException) { return CultureInfo.InvariantCulture; }
+    static CultureInfo Culture(string locale) {
+        try { return CultureInfo.GetCultureInfo(locale); } catch (CultureNotFoundException) { return Inv; }
     }
 
-    private static Dictionary<string, object?> Parse(string? json) {
-        var into = new Dictionary<string, object?>(StringComparer.Ordinal);
-        if (string.IsNullOrEmpty(json)) return into;
+    static Dictionary<string, object?> Parse(string? json) {
+        var into = new Dictionary<string, object?>(Ord);
+        if (Empty(json)) return into;
         try {
             using var doc = JsonDocument.Parse(json);
             foreach (var property in doc.RootElement.EnumerateObject()) into[property.Name] = ParamValue(property.Value);

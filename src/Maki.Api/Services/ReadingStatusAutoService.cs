@@ -5,7 +5,7 @@ public class ReadingStatusAutoService(IServiceScopeFactory scopes, ScrobbleServi
     internal Action<int, IReadOnlyList<Series>, ReadingStatus> QueuePush { get; init; } =
         (userId, series, status) => scrobbler.QueueStatusPush(userId, series, status);
     public static int? ParseDays(string? value) =>
-        int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var days) && days is >= 1 and <= MaxDays
+        int.TryParse(value, NumberStyles.None, Inv, out var days) && days is >= 1 and <= MaxDays
             ? days
             : null;
     public async Task RunAsync(CancellationToken ct) {
@@ -13,15 +13,15 @@ public class ReadingStatusAutoService(IServiceScopeFactory scopes, ScrobbleServi
         using (var scope = scopes.CreateScope()) {
             var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
             settings = (await db.UserSettings.AsNoTracking().IgnoreQueryFilters()
-                    .Where(s => s.Key == SettingKeys.ReadingAutoHoldDays || s.Key == SettingKeys.ReadingAutoDropDays)
+                    .Where(s => s.Key == ReadingAutoHoldDays || s.Key == ReadingAutoDropDays)
                     .Select(s => new { s.UserId, s.Key, s.Value })
                     .ToListAsync(ct))
                 .Select(s => (s.UserId, s.Key, s.Value))
                 .ToList();
         }
         foreach (var user in settings.GroupBy(s => s.UserId)) {
-            var hold = ParseDays(user.FirstOrDefault(s => s.Key == SettingKeys.ReadingAutoHoldDays).Value);
-            var drop = ParseDays(user.FirstOrDefault(s => s.Key == SettingKeys.ReadingAutoDropDays).Value);
+            var hold = ParseDays(user.FirstOrDefault(s => s.Key == ReadingAutoHoldDays).Value);
+            var drop = ParseDays(user.FirstOrDefault(s => s.Key == ReadingAutoDropDays).Value);
             if (hold is null && drop is null) continue;
             try { await RunForUserAsync(user.Key, hold, drop, ct); } catch (Exception ex) when (ex is not OperationCanceledException) {
                 logger.LogWarning(ex, "Reading status rules failed for user {UserId}", user.Key);
@@ -62,20 +62,19 @@ public class ReadingStatusAutoService(IServiceScopeFactory scopes, ScrobbleServi
         var now = clock.GetUtcNow().UtcDateTime;
         List<int> held = [], dropped = [];
         foreach (var c in candidates) {
-            if (!firstWaiting.TryGetValue(c.SeriesId, out var waitingSince)) continue; // caught up, or nothing on disk to read
+            if (!firstWaiting.TryGetValue(c.SeriesId, out var waitingSince)) continue;
             var since = waitingSince;
             if (lastRead.TryGetValue(c.SeriesId, out var read) && read > since) since = read;
             var anchor = c.StatusChangedAt switch {
                 null => (DateTime?)null,
                 { } changed when !c.StatusAuto => changed,
-                // The hold overwrote the date of the last change by hand, which was at least the hold's
-                // days before it.
-                { } heldAt => holdDays is { } days ? heldAt - TimeSpan.FromDays(days) : heldAt
+
+                { } heldAt => holdDays is { } days ? heldAt - Days(days) : heldAt
             };
             if (anchor > since) since = anchor.Value;
             var idle = now - since;
-            if (dropDays is { } d && idle >= TimeSpan.FromDays(d)) dropped.Add(c.SeriesId);
-            else if (holdDays is { } h && c.Status == ReadingStatus.Reading && idle >= TimeSpan.FromDays(h)) held.Add(c.SeriesId);
+            if (dropDays is { } d && idle >= Days(d)) dropped.Add(c.SeriesId);
+            else if (holdDays is { } h && c.Status == ReadingStatus.Reading && idle >= Days(h)) held.Add(c.SeriesId);
         }
         var statuses = scope.ServiceProvider.GetRequiredService<ReadingStatusService>();
         var changedHeld = await statuses.SetAsync(userId, held, ReadingStatus.OnHold, auto: true, ct);
@@ -89,7 +88,7 @@ public class ReadingStatusAutoService(IServiceScopeFactory scopes, ScrobbleServi
         return (changedHeld, changedDropped);
     }
 
-    private async Task PushAsync(MakiDbContext db, int userId, List<int> seriesIds, ReadingStatus status, CancellationToken ct) {
+    async Task PushAsync(MakiDbContext db, int userId, List<int> seriesIds, ReadingStatus status, CancellationToken ct) {
         if (seriesIds.Count == 0) return;
         var series = await db.Series.AsNoTracking().Where(s => seriesIds.Contains(s.Id)).ToListAsync(ct);
         QueuePush(userId, series, status);

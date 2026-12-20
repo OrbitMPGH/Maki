@@ -1,14 +1,13 @@
 namespace Maki.Metadata.Embedding;
 
 public static class TagMath {
-    // Weight classes are stored raw (not as numeric weights) so the numeric mapping can be
-    // retuned without re-indexing.
+
     public const byte Unweighted = 0;
     public const byte Incidental = 1;
     public const byte Recurrent = 2;
     public const byte Defining = 3;
     public const byte Core = 4;
-    internal const int EntrySize = 5; // int32 id + byte class
+    internal const int EntrySize = 5;
     public static byte ClassOf(string? weight) => weight switch {
         "core" => Core,
         "defining" => Defining,
@@ -16,14 +15,13 @@ public static class TagMath {
         "incidental" => Incidental,
         _ => Unweighted,
     };
-    private static readonly HashSet<string> StoryCategories = new(StringComparer.OrdinalIgnoreCase) { "Themes", "Settings", "Relationship", "Activities", "Occupations", };
+    static readonly HashSet<string> StoryCategories = new(OrdIgnoreCase) { "Themes", "Settings", "Relationship", "Activities", "Occupations", };
     public static bool IsStoryCategory(string? category) => category is { Length: > 0 } && StoryCategories.Contains(category);
-    private static readonly HashSet<string> FormatCategories = new(StringComparer.OrdinalIgnoreCase) { "Work Info", "Audience Demographics", };
+    static readonly HashSet<string> FormatCategories = new(OrdIgnoreCase) { "Work Info", "Audience Demographics", };
     public static double CategoryWeight(string? category, double storyBoost, double formatBoost = 1.0) {
         if (category is not { Length: > 0 }) return 1.0;
         if (storyBoost != 1.0 && StoryCategories.Contains(category)) return storyBoost;
-        // The two sets are disjoint by construction, so the order of these tests does not decide
-        // anything - but a tag can only ever take one boost, which is why this is not a product.
+
         return formatBoost != 1.0 && FormatCategories.Contains(category) ? formatBoost : 1.0;
     }
 
@@ -32,7 +30,7 @@ public static class TagMath {
         Defining => 0.7,
         Recurrent => 0.4,
         Incidental => 0.15,
-        _ => 0.35, // unweighted: the tagger hasn't rated it — assume mildly relevant
+        _ => 0.35,
     };
     public static byte[] Pack(IReadOnlyList<(int Id, byte Class)> tags) {
         var blob = new byte[tags.Count * EntrySize];
@@ -86,9 +84,9 @@ public static class TagMath {
     }
 
     public sealed class TagTree {
-        private static readonly Ancestor[] None = [];
-        private readonly Dictionary<int, Ancestor[]> _ancestors;
-        private TagTree(Dictionary<int, Ancestor[]> ancestors) => _ancestors = ancestors;
+        static readonly Ancestor[] None = [];
+        readonly Dictionary<int, Ancestor[]> _ancestors;
+        TagTree(Dictionary<int, Ancestor[]> ancestors) => _ancestors = ancestors;
         public static readonly TagTree Empty = new([]);
         public bool IsEmpty => _ancestors.Count == 0;
         public Ancestor[] AncestorsOf(int tagId) => _ancestors.TryGetValue(tagId, out var found) ? found : None;
@@ -96,13 +94,13 @@ public static class TagMath {
         public static TagTree Build(IEnumerable<KeyValuePair<int, TagInfo>> vocab, double decay, bool includeSelf, long activeCount) {
             if (decay <= 0) return Empty;
             var paths = new List<(int Id, string[] Parts)>();
-            var descendantCount = new Dictionary<string, long>(StringComparer.Ordinal);
-            var exactCount = new Dictionary<string, long>(StringComparer.Ordinal);
+            var descendantCount = new Dictionary<string, long>(Ord);
+            var exactCount = new Dictionary<string, long>(Ord);
             foreach (var (id, info) in vocab) {
                 if (info.NamePath is not { Length: > 0 } path) continue;
-                var parts = path.Split(" > ", StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+                var parts = path.Split(" > ", TrimEntries | RemoveEmptyEntries);
                 if (parts.Length == 0) continue;
-                // A prefix that is itself a tag knows exactly how many series carry it.
+
                 exactCount[string.Join(" > ", parts)] = info.SeriesCount;
                 if (parts.Length >= 2 || includeSelf) paths.Add((id, parts));
                 var last = includeSelf ? parts.Length : parts.Length - 1;
@@ -111,16 +109,14 @@ public static class TagMath {
                     descendantCount[prefix] = descendantCount.GetValueOrDefault(prefix) + info.SeriesCount;
                 }
             }
-            // Ids are assigned in sorted order. They never leave the process, but a stable
-            // assignment means two eval runs over the same vocabulary produce identical scores
-            // rather than merely equivalent ones.
-            var prefixId = new Dictionary<string, int>(descendantCount.Count, StringComparer.Ordinal);
-            var prefixIdf = new Dictionary<string, double>(descendantCount.Count, StringComparer.Ordinal);
-            var corpus = Math.Max(2, activeCount);
-            foreach (var prefix in descendantCount.Keys.Order(StringComparer.Ordinal)) {
+
+            var prefixId = new Dictionary<string, int>(descendantCount.Count, Ord);
+            var prefixIdf = new Dictionary<string, double>(descendantCount.Count, Ord);
+            var corpus = Max(2, activeCount);
+            foreach (var prefix in descendantCount.Keys.Order(Ord)) {
                 prefixId[prefix] = -(prefixId.Count + 1);
                 var df = exactCount.TryGetValue(prefix, out var exact) && exact > 0 ? exact : descendantCount[prefix];
-                prefixIdf[prefix] = Math.Log((double)corpus / Math.Clamp(df, 1, corpus - 1));
+                prefixIdf[prefix] = Log((double)corpus / Clamp(df, 1, corpus - 1));
             }
             var ancestors = new Dictionary<int, Ancestor[]>(paths.Count);
             foreach (var (id, parts) in paths) {
@@ -128,7 +124,7 @@ public static class TagMath {
                 var entries = new Ancestor[last];
                 for (var d = 1; d <= last; d++) {
                     var prefix = string.Join(" > ", parts, 0, d);
-                    entries[d - 1] = new Ancestor(prefixId[prefix], Math.Pow(decay, parts.Length - d), prefixIdf[prefix]);
+                    entries[d - 1] = new Ancestor(prefixId[prefix], Pow(decay, parts.Length - d), prefixIdf[prefix]);
                 }
                 ancestors[id] = entries;
             }
@@ -148,31 +144,22 @@ public static class TagMath {
         Func<int, double>? categoryWeight = null, double consensus = 1.0, TagTree? tree = null) {
         if (seeds.Count == 0) return Profile.Empty;
         var total = 0.0;
-        foreach (var (_, weight) in seeds) total += Math.Max(0, weight);
-        // Every seed weighted zero (or negative, which nothing produces but nothing forbids either)
-        // leaves no profile to build; falling back to a flat mean would quietly ignore the caller.
+        foreach (var (_, weight) in seeds) total += Max(0, weight);
+
         if (total <= 0) return Profile.Empty;
-        var mean = new Dictionary<int, double>();
-        // Ancestors are accumulated in their own pair of dictionaries rather than folded into
-        // `mean`, because the idf applied below is looked up BY ID and an ancestor prefix has no id
-        // in the vocabulary. `ancestorMass` is the same quantity `mean` holds (share-weighted class
-        // weight, so consensus still means what it means); `ancestorIdf` carries the same mass again
-        // multiplied by the idf and category weight of the CHILD tag that implied it. Their ratio is
-        // the ancestor's effective idf, a mass-weighted average over whichever children fired.
+        Dictionary<int, double> mean = [];
+
         var ancestors = tree is { IsEmpty: false } ? tree : null;
         var ancestorMass = ancestors is null ? null : new Dictionary<int, double>();
         var ancestorIdf = ancestors is null ? null : new Dictionary<int, double>();
         foreach (var (blob, weight) in seeds) {
-            var share = Math.Max(0, weight) / total;
+            var share = Max(0, weight) / total;
             if (share <= 0) continue;
             foreach (var (id, cls) in Unpack(blob)) {
                 var mass = ClassWeight(cls) * share;
                 mean[id] = mean.GetValueOrDefault(id) + mass;
                 if (ancestors is null) continue;
-                // The category weight is the child's, and correctly so: a category is the ROOT of
-                // the path, so every ancestor of a tag shares the tag's own category by
-                // construction. The IDF is the ancestor's, which is the part that must not be
-                // inherited (see TagTree.Build's remarks).
+
                 var category = categoryWeight?.Invoke(id) ?? 1.0;
                 foreach (var ancestor in ancestors.AncestorsOf(id)) {
                     var decayed = mass * ancestor.Decay;
@@ -184,45 +171,25 @@ public static class TagMath {
         var idfWeight = new Dictionary<int, double>(mean.Count);
         var normSq = 0.0;
         foreach (var (id, w) in mean) {
-            // consensus reweights how many seeds agreed on a tag, and nothing else. w is already
-            // the share of seed weight carrying this tag times its class weight, so it lives in
-            // (0, 1] and a power above 1 pushes the tags only one seed had toward zero while
-            // leaving a tag every seed had at 1. Four seeds that are all childhood-friend romcoms
-            // share Childhood Friends, Romance, Comedy, Slice of Life and Heterosexual; a candidate
-            // carrying the whole set is nearer what they have in common than one carrying the first
-            // alone, and a linear profile prices those far too close together.
-            //
-            // Deliberately NOT the same operation as sharpening, which exponentiates this product
-            // AFTER idf and category are folded in and so rewards rarity as much as agreement -
-            // that is the half that drove it onto thinly tagged obscurities.
-            var agreed = consensus == 1.0 ? w : Math.Pow(w, consensus);
+
+            var agreed = consensus == 1.0 ? w : Pow(w, consensus);
             var v = agreed * idf(id) * (categoryWeight?.Invoke(id) ?? 1.0);
-            // Sharpening concentrates the profile on the tags the seeds actually agree about. It is
-            // needed because Score is a cosine over the candidate's whole tag list, which rewards
-            // matching MANY profile tags rather than the top ones - and a seed set with a specific
-            // premise still carries a large tail of generic character tropes that most of the genre
-            // shares. Measured on three cohabitation seeds, the profile ranked Cohabitation and
-            // Arranged Marriage first and fourth by weight, yet a candidate with neither outscored
-            // three that had both, purely by matching Love Triangle, Tsundere and Partial Nudity
-            // further down the same profile. Raising the weights to a power leaves the ordering
-            // alone and widens the gaps, so the agreed-on tags dominate the dot product.
-            idfWeight[id] = sharpening == 1.0 ? v : Math.Pow(v, sharpening);
+
+            idfWeight[id] = sharpening == 1.0 ? v : Pow(v, sharpening);
             normSq += idfWeight[id] * idfWeight[id];
         }
         if (ancestorMass is not null)
             foreach (var (ancestorId, mass) in ancestorMass) {
                 if (mass <= 0) continue;
-                // Effective idf of the ancestor, and the reason the two dictionaries exist. At the
-                // shipped consensus and sharpening of 1 the whole expression collapses to
-                // `ancestorIdf[ancestorId]`, which is exactly the decayed sum that was measured.
+
                 var effectiveIdf = ancestorIdf![ancestorId] / mass;
-                var agreed = consensus == 1.0 ? mass : Math.Pow(mass, consensus);
+                var agreed = consensus == 1.0 ? mass : Pow(mass, consensus);
                 var v = agreed * effectiveIdf;
-                var weighted = sharpening == 1.0 ? v : Math.Pow(v, sharpening);
+                var weighted = sharpening == 1.0 ? v : Pow(v, sharpening);
                 idfWeight[ancestorId] = weighted;
                 normSq += weighted * weighted;
             }
-        return new Profile(idfWeight, Math.Sqrt(normSq));
+        return new Profile(idfWeight, Sqrt(normSq));
     }
 
     public static Profile BuildContrastiveProfile(
@@ -232,8 +199,8 @@ public static class TagMath {
         var avoidedProfile = BuildProfile(avoided, idf, 1.0, categoryWeight, 1.0, tree);
         if (avoidedProfile.IsEmpty) return Profile.Empty;
         var ancestors = tree is { IsEmpty: false } ? tree : null;
-        var carriers = new Dictionary<int, int>();
-        var seen = new HashSet<int>();
+        Dictionary<int, int> carriers = [];
+        HashSet<int> seen = [];
         foreach (var (blob, _) in avoided) {
             seen.Clear();
             foreach (var (id, cls) in Unpack(blob)) {
@@ -244,7 +211,7 @@ public static class TagMath {
                     if (seen.Add(ancestor.Id)) carriers[ancestor.Id] = carriers.GetValueOrDefault(ancestor.Id) + 1;
             }
         }
-        var contrast = new Dictionary<int, double>();
+        Dictionary<int, double> contrast = [];
         var normSq = 0.0;
         foreach (var (id, weight) in avoidedProfile.IdfWeight) {
             if (carriers.GetValueOrDefault(id) < minSupport) continue;
@@ -253,7 +220,7 @@ public static class TagMath {
             contrast[id] = kept;
             normSq += kept * kept;
         }
-        return contrast.Count == 0 ? Profile.Empty : new Profile(contrast, Math.Sqrt(normSq));
+        return contrast.Count == 0 ? Profile.Empty : new Profile(contrast, Sqrt(normSq));
     }
 
     public static double Score(
@@ -267,9 +234,7 @@ public static class TagMath {
         var candNormSq = 0.0;
         for (var i = 0; i + EntrySize <= candidateBlob.Length; i += EntrySize) {
             var id = BinaryPrimitives.ReadInt32LittleEndian(candidateBlob[i..]);
-            // Applied to both sides, so this stays a cosine in a consistently reweighted space. On
-            // the profile alone it would tilt the numerator while leaving candidate norms in the old
-            // space, which is the asymmetry that made profile sharpening reward sparse candidates.
+
             var v = ClassWeight(candidateBlob[i + 4]) * idf(id) * (categoryWeight?.Invoke(id) ?? 1.0);
             candNormSq += v * v;
             if (profile.IdfWeight.TryGetValue(id, out var seedV)) {
@@ -279,27 +244,18 @@ public static class TagMath {
             }
         }
         if (dot <= 0 || candNormSq <= 0) return 0;
-        // candidateNormPower damps the candidate-side normalization. At 1 this is a plain cosine,
-        // which makes a well-tagged series pay for every tag the seeds did not ask about: the norm
-        // grows with the full list while the dot product only grows with the overlap. That is the
-        // trade behind two separate complaints - a thinly tagged niche title beating a known one on
-        // the same premise, and a candidate matching many middling profile tags beating one matching
-        // the few that matter. Below 1 the penalty softens; at 0 the score is a raw dot product and
-        // a series carrying every tag in the vocabulary would win everything.
-        //
-        // Not bounded by 1 any more once this drops below 1, so Weights.Tag is calibrated against a
-        // different scale and has to be re-swept beside it rather than carried over.
-        var candNorm = Math.Sqrt(candNormSq);
-        return dot / (profile.Norm * (candidateNormPower == 1.0 ? candNorm : Math.Pow(candNorm, candidateNormPower)));
+
+        var candNorm = Sqrt(candNormSq);
+        return dot / (profile.Norm * (candidateNormPower == 1.0 ? candNorm : Pow(candNorm, candidateNormPower)));
     }
 
-    internal sealed class TagScoreLookup {
-        private const int MaxFlatId = 65_536;
-        private readonly double[] _idf;
-        private readonly double[]? _category;
-        private readonly Dictionary<int, (double Idf, double Category)>? _overflow;
-        private readonly bool _hasCategory;
-        private TagScoreLookup(double[] idf, double[]? category, Dictionary<int, (double Idf, double Category)>? overflow, bool hasCategory) {
+    internal class TagScoreLookup {
+        const int MaxFlatId = 65_536;
+        readonly double[] _idf;
+        readonly double[]? _category;
+        readonly Dictionary<int, (double Idf, double Category)>? _overflow;
+        readonly bool _hasCategory;
+        TagScoreLookup(double[] idf, double[]? category, Dictionary<int, (double Idf, double Category)>? overflow, bool hasCategory) {
             _idf = idf;
             _category = category;
             _overflow = overflow;
@@ -317,7 +273,7 @@ public static class TagMath {
             if (category is not null) Array.Fill(category, 1.0);
             Dictionary<int, (double Idf, double Category)>? overflow = null;
             foreach (var (id, info) in vocab) {
-                var idfVal = info.SeriesCount > 0 ? Math.Log((double)activeCount / info.SeriesCount) : 1.0;
+                var idfVal = info.SeriesCount > 0 ? Log((double)activeCount / info.SeriesCount) : 1.0;
                 var catVal = hasCategory ? CategoryWeight(info.Category, storyBoost, formatBoost) : 1.0;
                 if ((uint)id < (uint)len) {
                     idf[id] = idfVal;
@@ -353,7 +309,7 @@ public static class TagMath {
         }
     }
 
-    internal sealed class PreparedProfile(Profile profile, double[]? flatWeights, Dictionary<int, double>? overflowWeights) {
+    internal class PreparedProfile(Profile profile, double[]? flatWeights, Dictionary<int, double>? overflowWeights) {
         public static readonly PreparedProfile Empty = new(Profile.Empty, null, null);
         public Profile Raw => profile;
         public bool IsEmpty => profile.IsEmpty;
@@ -387,11 +343,11 @@ public static class TagMath {
             matched?.Add((id, c));
         }
         if (dot <= 0 || candNormSq <= 0) return 0;
-        var candNorm = Math.Sqrt(candNormSq);
-        return dot / (profile.Norm * (candidateNormPower == 1.0 ? candNorm : Math.Pow(candNorm, candidateNormPower)));
+        var candNorm = Sqrt(candNormSq);
+        return dot / (profile.Norm * (candidateNormPower == 1.0 ? candNorm : Pow(candNorm, candidateNormPower)));
     }
 
-    private static double ScoreExpanded(
+    static double ScoreExpanded(
         ReadOnlySpan<byte> candidateBlob, Profile profile, Func<int, double> idf, List<(int Id, double Contribution)>? matched,
         double candidateNormPower, Func<int, double>? categoryWeight, TagTree tree) {
         var expanded = new Dictionary<int, double>((candidateBlob.Length / EntrySize) * 4);
@@ -401,8 +357,7 @@ public static class TagMath {
             var category = categoryWeight?.Invoke(id) ?? 1.0;
             expanded[id] = expanded.GetValueOrDefault(id) + (mass * idf(id) * category);
             foreach (var ancestor in tree.AncestorsOf(id)) {
-                // The ancestor's own IDF, not a decayed copy of the tag's. A prefix on nearly every
-                // series contributes nearly nothing however rare the tag that implied it.
+
                 expanded[ancestor.Id] =
                     expanded.GetValueOrDefault(ancestor.Id) + (mass * ancestor.Idf * category * ancestor.Decay);
             }
@@ -414,14 +369,12 @@ public static class TagMath {
             if (profile.IdfWeight.TryGetValue(id, out var seedV)) {
                 var c = seedV * v;
                 dot += c;
-                // Ancestor ids are negative and name nothing in the vocabulary. The caller building
-                // the UI's matched-tag list looks every id up and drops what it cannot name, so they
-                // are filtered there rather than here, where they still order the real tags right.
+
                 matched?.Add((id, c));
             }
         }
         if (dot <= 0 || candNormSq <= 0) return 0;
-        var norm = Math.Sqrt(candNormSq);
-        return dot / (profile.Norm * (candidateNormPower == 1.0 ? norm : Math.Pow(norm, candidateNormPower)));
+        var norm = Sqrt(candNormSq);
+        return dot / (profile.Norm * (candidateNormPower == 1.0 ? norm : Pow(norm, candidateNormPower)));
     }
 }

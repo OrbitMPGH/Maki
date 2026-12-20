@@ -3,7 +3,7 @@ using System.Buffers;
 namespace Maki.Sources.GigaViewer;
 
 public static class GigaViewerDescrambler {
-    private const int StackRowLimit = 4096;
+    const int StackRowLimit = 4096;
     public static byte[] Descramble(byte[] bytes) {
         using var source = Raster.DecodeNative(bytes);
         var blockWidth = source.Width / 32 * 8;
@@ -21,7 +21,7 @@ public static class GigaViewerDescrambler {
         return result;
     }
 
-    private static void TransposeInPlace(NativeRaster image, int blockWidth, int blockHeight) {
+    static void TransposeInPlace(NativeRaster image, int blockWidth, int blockHeight) {
         var rowBytes = blockWidth * image.Bands;
         byte[]? rented = null;
         var rowBuf = rowBytes <= StackRowLimit
@@ -40,7 +40,7 @@ public static class GigaViewerDescrambler {
         } finally { if (rented is not null) ArrayPool<byte>.Shared.Return(rented); }
     }
 
-    private static void TransposeInPlace(Raster image, int blockWidth, int blockHeight) {
+    static void TransposeInPlace(Raster image, int blockWidth, int blockHeight) {
         var rowBytes = blockWidth * image.Bands;
         byte[]? rented = null;
         var rowBuf = rowBytes <= StackRowLimit

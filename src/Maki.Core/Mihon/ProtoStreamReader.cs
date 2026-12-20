@@ -1,11 +1,11 @@
 namespace Maki.Core.Mihon;
 
 internal sealed class ProtoStreamReader(Stream stream, long maxBytes) {
-    private readonly byte[] _buffer = new byte[64 * 1024];
-    private int _pos;
-    private int _len;
-    private long _taken;
-    private byte[] _message = new byte[4096];
+    readonly byte[] _buffer = new byte[64 * 1024];
+    int _pos;
+    int _len;
+    long _taken;
+    byte[] _message = new byte[4096];
     public ReadOnlySpan<byte> Lookahead() {
         while (_len < _buffer.Length && Pull(_buffer.AsSpan(_len)) is > 0 and var read) _len += read;
         return _buffer.AsSpan(_pos, _len - _pos);
@@ -29,10 +29,10 @@ internal sealed class ProtoStreamReader(Stream stream, long maxBytes) {
         var copied = 0;
         while (copied < length) {
             if (!Fill()) throw ProtoReader.Corrupt("length runs past the end");
-            // Grow lazily so a bogus length prefix in a small file never pre-allocates.
-            var take = Math.Min(length - copied, _len - _pos);
+
+            var take = Min(length - copied, _len - _pos);
             if (_message.Length < copied + take)
-                Array.Resize(ref _message, (int)Math.Min(length, Math.Max(copied + take, _message.Length * 2L)));
+                Array.Resize(ref _message, (int)Min(length, Max(copied + take, _message.Length * 2L)));
             _buffer.AsSpan(_pos, take).CopyTo(_message.AsSpan(copied));
             _pos += take;
             copied += take;
@@ -50,7 +50,7 @@ internal sealed class ProtoStreamReader(Stream stream, long maxBytes) {
         }
     }
 
-    private ulong ReadVarint() {
+    ulong ReadVarint() {
         ulong result = 0;
         for (var shift = 0; shift < 70; shift += 7) {
             if (!Fill()) throw ProtoReader.Corrupt("truncated varint");
@@ -61,29 +61,29 @@ internal sealed class ProtoStreamReader(Stream stream, long maxBytes) {
         throw ProtoReader.Corrupt("varint too long");
     }
 
-    private int ReadLength() {
+    int ReadLength() {
         var length = ReadVarint();
-        if (length > (ulong)Math.Min(maxBytes, int.MaxValue)) throw ProtoReader.Corrupt("length runs past the end");
+        if (length > (ulong)Min(maxBytes, int.MaxValue)) throw ProtoReader.Corrupt("length runs past the end");
         return (int)length;
     }
 
-    private void SkipBytes(long count, string truncated) {
+    void SkipBytes(long count, string truncated) {
         while (count > 0) {
             if (!Fill()) throw ProtoReader.Corrupt(truncated);
-            var take = (int)Math.Min(count, _len - _pos);
+            var take = (int)Min(count, _len - _pos);
             _pos += take;
             count -= take;
         }
     }
 
-    private bool Fill() {
+    bool Fill() {
         if (_pos < _len) return true;
         _pos = 0;
         _len = Pull(_buffer);
         return _len > 0;
     }
 
-    private int Pull(Span<byte> into) {
+    int Pull(Span<byte> into) {
         int read;
         try { read = stream.Read(into); } catch (Exception e) when (e is InvalidDataException or EndOfStreamException) {
             throw new MihonBackupException(MihonBackupFailure.Corrupt, "The gzip data is damaged.", e);

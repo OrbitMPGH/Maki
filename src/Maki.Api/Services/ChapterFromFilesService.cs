@@ -9,7 +9,7 @@ public class ChapterFromFilesService(MakiDbContext db, ReadingProgressService pr
         var unlinked = files.Where(f => f.Parsed.IsRecognized && !linked.Contains(f.FileId)).ToList();
         if (unlinked.Count == 0) return 0;
         var sourceListed = await db.ChapterSourceLinks.AnyAsync(l => l.Chapter!.SeriesId == series.Id, ct);
-        var skipSpecials = await settings.GetAsync(SettingKeys.MonitoringUnmonitorSpecials, ct) == "true";
+        var skipSpecials = await settings.GetAsync(MonitoringUnmonitorSpecials, ct) == "true";
         var built = Plan(series, chapters, unlinked, VolumeEntriesAbove(chapters, sourceListed),
             markers ?? VolumeChapterScanner.ScanCbz, skipSpecials);
         foreach (var chapter in built) {
@@ -27,9 +27,8 @@ public class ChapterFromFilesService(MakiDbContext db, ReadingProgressService pr
         Series series, IReadOnlyList<Chapter> chapters, IEnumerable<FileOnDisk> unlinked, int? volumeEntriesAbove,
         Func<string, IReadOnlyList<decimal>> markers, bool skipSpecials) {
         var seriesLanguages = ChapterFileLanguage.SeriesLanguages(chapters);
-        var built = new List<Chapter>();
-        // The languages each number and each volume entry already has, kept up to date as rows are built,
-        // so a file's numbers are checked against them rather than against every chapter of the series.
+        List<Chapter> built = [];
+
         var numberLanguages = new Dictionary<decimal, List<string>>();
         var volumeEntryLanguages = new Dictionary<int, List<string>>();
         void Note(Chapter c) {
@@ -42,8 +41,8 @@ public class ChapterFromFilesService(MakiDbContext db, ReadingProgressService pr
         static bool Has<TKey>(Dictionary<TKey, List<string>> languages, TKey key, string language) where TKey : notnull =>
             languages.TryGetValue(key, out var list) && list.Any(l => SourceLanguages.Same(l, language));
         foreach (var chapter in chapters) Note(chapter);
-        foreach (var file in unlinked.OrderBy(f => f.Path, StringComparer.OrdinalIgnoreCase)) {
-            // A name that could be several of the series' languages names none of them.
+        foreach (var file in unlinked.OrderBy(f => f.Path, OrdIgnoreCase)) {
+
             var language = ChapterFileLanguage.FromName(file.Path, seriesLanguages) switch {
                 null => seriesLanguages.FirstOrDefault() ?? FileNameBuilder.DefaultLanguage,
                 { Count: 1 } one => one.First(),
@@ -57,7 +56,7 @@ public class ChapterFromFilesService(MakiDbContext db, ReadingProgressService pr
             foreach (var number in fresh)
                 Add(
         new Chapter {
-                    SeriesId = series.Id, Number = number, NumberRaw = number.ToString("0.###", CultureInfo.InvariantCulture),
+                    SeriesId = series.Id, Number = number, NumberRaw = number.ToString("0.###", Inv),
                     Volume = volume, Language = language,
                     Wanted = Chapter.WantedUnder(series.MonitorNewItems, number, skipSpecials), ChapterFileId = file.FileId});
             if (!parsed.IsVolume || numbers.Count > 0 || volumeEntriesAbove is not { } above) continue;
@@ -67,8 +66,7 @@ public class ChapterFromFilesService(MakiDbContext db, ReadingProgressService pr
                     SeriesId = series.Id,
                     Volume = v,
                     Language = language,
-                    // Nothing can download a volume entry, so it never counts as missing; while it
-                    // has its file, the file alone counts it toward the total.
+
                     Wanted = false,
                     ChapterFileId = file.FileId
                 });
@@ -87,7 +85,7 @@ public class ChapterFromFilesService(MakiDbContext db, ReadingProgressService pr
                         chapters.Any(o => o.Number != null && o.ChapterFileId == fileId))
             .ToList();
         if (retiring.Count == 0) return 0;
-        // Progress can only move onto rows that have ids.
+
         await db.SaveChangesAsync(ct);
         var rows = await db.ChapterProgress.IgnoreQueryFilters().Where(p => p.SeriesId == series.Id).ToListAsync(ct);
         var bookmarks = await db.ReaderBookmarks.IgnoreQueryFilters().Where(b => b.SeriesId == series.Id).ToListAsync(ct);
@@ -124,7 +122,7 @@ public class ChapterFromFilesService(MakiDbContext db, ReadingProgressService pr
                     db.ReaderBookmarks.Remove(bookmark);
                     bookmarks.Remove(bookmark);
                 }
-            // A volume's page index means nothing in one chapter's slice, so the note keeps only its chapter.
+
             foreach (var note in notes.Where(n => n.ChapterId == entry.Id)) {
                 note.ChapterId = takers[0].Id;
                 note.PageIndex = null;

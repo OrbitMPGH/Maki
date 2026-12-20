@@ -30,7 +30,7 @@ public sealed record CustomSourceDefinition {
     public JsonObject? Previous { get; init; }
     [JsonIgnore] public string SourceName => NamePrefix + Id;
     [JsonIgnore] public bool HasSearch => Engine is not null || Search is not null || Catalogue is not null;
-    // Disallow unmapped members so field typos fail loudly instead of being ignored.
+
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) {
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull, WriteIndented = false};

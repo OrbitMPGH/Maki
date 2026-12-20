@@ -1,8 +1,6 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, waitFor } from 'storybook/test'
-import { failApi, getJson, spyJson } from '../../.storybook/mocks/api'
-import { pausedAll, pausedSeriesAndDisk, pausedSources } from '../../.storybook/mocks/operations/queue'
-import { bodyOf, calledTimes, clickBtn, clickRole, noRole, openDialog, seeRole, seeText, type Scope } from '../../.storybook/storyHelpers'
+import { failApi, getJson, spyJson } from '@sb/mocks/api'
+import { pausedAll, pausedSeriesAndDisk, pausedSources } from '@sb/mocks/operations/queue'
+import { bodyOf, calledTimes, clickBtn, clickRole, expect, fn, noRole, openDialog, roleCount, seeRole, seeText, wf, type Meta, type Scope, type StoryObj } from '@sb/storyHelpers'
 import { QueuePauseBanner, QueuePauseButton } from './QueuePause'
 
 const meta = { component: QueuePauseButton, tags: ['ai-generated'], parameters: { layout: 'padded' } } satisfies Meta<typeof QueuePauseButton>
@@ -18,27 +16,27 @@ const banner = (data?: Parameters<typeof getJson>[1], play?: Story['play'], canM
   render: () => <QueuePauseBanner canManage={canManage} />, ...(data ? { parameters: { msw: [getJson('/queue/pause', data)] } } : {}), ...(play ? { play } : {}),
 })
 export const Default = pause(async (d, u, b) => {
-  await waitFor(() => expect(d.getByRole('button', { name: /^What to pause\s*All sources$/ })).toBeVisible())
+  await wf(() => expect(d.getByRole('button', { name: /^What to pause\s*All sources$/ })).toBeVisible())
   await clickBtn(d, u, 'Pause')
-  await waitFor(() => expect(b.queryByRole('dialog')).not.toBeInTheDocument())
+  await wf(() => expect(b.queryByRole('dialog')).not.toBeInTheDocument())
   await calledTimes(onPause, 1)
   await expect(onPause.mock.calls[0][0]).not.toHaveProperty('source')
 }, { parameters: { msw: [spyJson('put', '/queue/pause', onPause, { all: { until: null }, sources: [] })] }, beforeEach: () => onPause.mockClear() })
 export const ChooseResumeTime = pause(async (d, u) => {
   await clickBtn(d, u, /^Resume\s*Until I resume$/)
   await clickRole(d, u, 'radio', /^Until a time I choose/)
-  await waitFor(() => expect(d.getByLabelText('Resume at')).toBeVisible())
-  await waitFor(() => expect(d.getByRole('button', { name: /^Resume\s*Until a time I choose$/ })).toBeVisible())
+  await wf(() => expect(d.getByLabelText('Resume at')).toBeVisible())
+  await wf(() => expect(d.getByRole('button', { name: /^Resume\s*Until a time I choose$/ })).toBeVisible())
 })
-export const PauseFails = pause(async (d, u, b) => { await clickBtn(d, u, 'Pause'); await waitFor(async () => expect(await b.findByText("Couldn't pause the downloads")).toBeVisible()) }, { parameters: { msw: [failApi('put', '/queue/pause', 500, 'nope')] } })
+export const PauseFails = pause(async (d, u, b) => { await clickBtn(d, u, 'Pause'); await wf(async () => seeText(b, "Couldn't pause the downloads")) }, { parameters: { msw: [failApi('put', '/queue/pause', 500, 'nope')] } })
 export const BannerEverythingPaused = banner(pausedAll, async ({ canvas }) => { await seeText(canvas, 'Downloads paused'); await seeRole(canvas, 'button', 'Resume') })
 export const BannerSourcesPaused = banner(pausedSources, async ({ canvas }) => {
   await seeText(canvas, /Weeb Central paused until/, 'Asura Scans paused')
-  await waitFor(() => expect(canvas.getAllByRole('button', { name: 'Resume' })).toHaveLength(2))
+  await roleCount(canvas, 'button', 'Resume', 2)
 })
 export const BannerSeriesAndDiskHold = banner(pausedSeriesAndDisk, async ({ canvas }) => {
   await seeText(canvas, /^Downloads for .+ paused$/, /wait for disk space: 3\.2 GB free, 5 GB wanted/)
-  await waitFor(() => expect(canvas.getAllByRole('button', { name: 'Resume' })).toHaveLength(1))
+  await roleCount(canvas, 'button', 'Resume', 1)
 })
 export const BannerReadOnly = banner(pausedAll, async ({ canvas }) => { await seeText(canvas, 'Downloads paused'); await noRole(canvas, 'button', 'Resume') }, false)
 export const BannerNothingPaused = banner()

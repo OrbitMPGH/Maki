@@ -1,8 +1,8 @@
 namespace Maki.Metadata.MangaBaka;
 
 public static class FranchiseGraph {
-    private static readonly HashSet<string> SameWork = new(StringComparer.OrdinalIgnoreCase) { "sequel", "prequel", "side_story", "main", "parent", "contains", "compilation", "spin_off", };
-    private static readonly string[] FlatColumns =
+    static readonly HashSet<string> SameWork = new(OrdIgnoreCase) { "sequel", "prequel", "side_story", "main", "parent", "contains", "compilation", "spin_off", };
+    static readonly string[] FlatColumns =
     [
         "relationships_sequel", "relationships_prequel", "relationships_spin_off", "relationships_side_story",
         "relationships_main_story"];
@@ -19,7 +19,7 @@ public static class FranchiseGraph {
         var anyRelation = string.Join(" OR ", FlatColumns.Select(c => $"{c} IS NOT NULL"));
         return $"SELECT id, relationships_v2, {string.Join(", ", FlatColumns)} FROM {seriesTable} " +
                $"WHERE (relationships_v2 IS NOT NULL OR {anyRelation})" +
-               (ranged ? " AND rowid BETWEEN $lo AND $hi" : string.Empty);
+               (ranged ? " AND rowid BETWEEN $lo AND $hi" : "");
     }
 
     public static bool HasEdgeColumns(IReadOnlySet<string> columns) =>
@@ -30,7 +30,7 @@ public static class FranchiseGraph {
         cmd.CommandText = $"SELECT 1 FROM {schema}.sqlite_master WHERE type = 'table' AND name = '{TableName}'";
         if (cmd.ExecuteScalar() is null) return null;
         cmd.CommandText = $"SELECT id, component FROM {schema}.{TableName}";
-        var componentOf = new Dictionary<long, int>();
+        Dictionary<long, int> componentOf = [];
         using var reader = cmd.ExecuteReader();
         while (reader.Read()) componentOf[reader.GetInt64(0)] = reader.GetInt32(1);
         return componentOf;
@@ -50,7 +50,7 @@ public static class FranchiseGraph {
         builder.WriteTo(cmd, id, component);
     }
 
-    private static SqliteCommand PrepareWriteCommand(SqliteConnection conn, SqliteTransaction tx, out SqliteParameter id, out SqliteParameter component) {
+    static SqliteCommand PrepareWriteCommand(SqliteConnection conn, SqliteTransaction tx, out SqliteParameter id, out SqliteParameter component) {
         var cmd = conn.CreateCommand();
         cmd.Transaction = tx;
         cmd.CommandText = $"DROP TABLE IF EXISTS {TableName}";
@@ -64,7 +64,7 @@ public static class FranchiseGraph {
     }
 
     public sealed class Builder {
-        private readonly UnionFind _union = new();
+        readonly UnionFind _union = new();
         public void Add(SqliteCommand edges) {
             using var reader = edges.ExecuteReader();
             while (reader.Read()) {
@@ -112,11 +112,11 @@ public static class FranchiseGraph {
     public static IEnumerable<long> SameWorkTargets(string? typed, IEnumerable<string?> flat) =>
         Targets(typed, flat, SameWork.Contains);
     public static IReadOnlyList<long> AlternativeTargets(string? typed) =>
-        typed is null || (typed.IndexOf("alternative", StringComparison.OrdinalIgnoreCase) < 0 && typed.IndexOf('\\') < 0)
+        typed is null || (typed.IndexOf("alternative", OrdinalIgnoreCase) < 0 && typed.IndexOf('\\') < 0)
             ? []
-            : TypedTargets(typed, kind => string.Equals(kind, "alternative", StringComparison.OrdinalIgnoreCase));
+            : TypedTargets(typed, kind => EqI(kind, "alternative"));
     public static IEnumerable<long> RelatedTargets(string? typed, IEnumerable<string?> flat) => Targets(typed, flat, _ => true);
-    private static IEnumerable<long> Targets(string? typed, IEnumerable<string?> flat, Func<string, bool> relation) {
+    static IEnumerable<long> Targets(string? typed, IEnumerable<string?> flat, Func<string, bool> relation) {
         if (typed is not null) foreach (var id in TypedTargets(typed, relation)) yield return id;
         foreach (var json in flat) {
             if (json is null) continue;
@@ -124,7 +124,7 @@ public static class FranchiseGraph {
         }
     }
 
-    private static void AddTyped(string json, long from, UnionFind union) {
+    static void AddTyped(string json, long from, UnionFind union) {
         try {
             using var doc = JsonDocument.Parse(json);
             if (doc.RootElement.ValueKind != JsonValueKind.Array) return;
@@ -138,23 +138,23 @@ public static class FranchiseGraph {
                     && to.TryGetInt64(out var target))
                     union.Union(from, target);
         } catch (JsonException) {
-            // One malformed blob is a dump defect, not a reason to lose the graph.
+
         }
     }
 
-    private static void AddBare(string json, long from, UnionFind union) {
+    static void AddBare(string json, long from, UnionFind union) {
         try {
             using var doc = JsonDocument.Parse(json);
             if (doc.RootElement.ValueKind != JsonValueKind.Array) return;
             foreach (var target in doc.RootElement.EnumerateArray())
                 if (target.TryGetInt64(out var id)) union.Union(from, id);
         } catch (JsonException) {
-            // Same reason.
+
         }
     }
 
-    private static List<long> TypedTargets(string json, Func<string, bool> relation) {
-        var targets = new List<long>();
+    static List<long> TypedTargets(string json, Func<string, bool> relation) {
+        List<long> targets = [];
         try {
             using var doc = JsonDocument.Parse(json);
             if (doc.RootElement.ValueKind != JsonValueKind.Array) return targets;
@@ -168,31 +168,31 @@ public static class FranchiseGraph {
                     && to.TryGetInt64(out var target))
                     targets.Add(target);
         } catch (JsonException) {
-            // One malformed blob is a dump defect, not a reason to lose the graph.
+
         }
         return targets;
     }
 
-    private static List<long> BareTargets(string json) {
-        var targets = new List<long>();
+    static List<long> BareTargets(string json) {
+        List<long> targets = [];
         try {
             using var doc = JsonDocument.Parse(json);
             if (doc.RootElement.ValueKind != JsonValueKind.Array) return targets;
             foreach (var target in doc.RootElement.EnumerateArray())
                 if (target.TryGetInt64(out var id)) targets.Add(id);
         } catch (JsonException) {
-            // Same reason.
+
         }
         return targets;
     }
 
-    private sealed class UnionFind {
-        private readonly ShardedLongMap<int> _indexByKey = new(initialShardCapacity: 64);
-        private readonly PagedList<long> _keys = new();
-        private readonly PagedList<int> _parent = new();
+    class UnionFind {
+        readonly ShardedLongMap<int> _indexByKey = new(initialShardCapacity: 64);
+        readonly PagedList<long> _keys = new();
+        readonly PagedList<int> _parent = new();
         public int Count => _keys.Count;
         public long KeyAt(int index) => _keys[index];
-        private int GetOrAdd(long key) {
+        int GetOrAdd(long key) {
             ref var slot = ref _indexByKey.GetValueRefOrAddDefault(key, out var exists);
             if (!exists) {
                 slot = _keys.Count;
@@ -222,8 +222,7 @@ public static class FranchiseGraph {
             var ra = FindIndex(ia);
             var rb = FindIndex(ib);
             if (ra == rb) return;
-            // Smaller id wins, so a component's representative does not depend on insertion order
-            // and two builds over the same dump produce the same components.
+
             if (_keys[ra] < _keys[rb]) _parent[rb] = ra;
             else _parent[ra] = rb;
         }

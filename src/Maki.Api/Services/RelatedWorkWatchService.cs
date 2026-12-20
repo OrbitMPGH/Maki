@@ -1,6 +1,5 @@
 namespace Maki.Api.Services;
 
-// Notifies series trackers when MangaBaka lists a new direct relation; first run and newly added series seed silently.
 public class RelatedWorkWatchService(
     IServiceScopeFactory scopeFactory, IAppSettings settings, MangaBakaLocalStore store,
     InboxAudienceResolver audiences, InboxService inbox, ILogger<RelatedWorkWatchService> logger) {
@@ -15,7 +14,7 @@ public class RelatedWorkWatchService(
             .ToListAsync(ct);
         var owned = library.Select(s => s.MangaBakaId).ToHashSet();
         var relations = await store.GetDirectRelationIdsAsync(owned, ct);
-        var seen = ParseSeen(await settings.GetAsync(SettingKeys.DiscoverRelatedSeen, ct));
+        var seen = ParseSeen(await settings.GetAsync(DiscoverRelatedSeen, ct));
         var next = new Dictionary<long, HashSet<long>>();
         List<Candidate> candidates = [];
         foreach (var series in library) {
@@ -49,7 +48,7 @@ public class RelatedWorkWatchService(
         if (candidates.Count > 0) logger.LogInformation("Related work check found {Count} new related work(s)", candidates.Count);
     }
 
-    private async Task NotifyAsync(MakiDbContext db, IReadOnlyList<Candidate> candidates, CancellationToken ct) {
+    async Task NotifyAsync(MakiDbContext db, IReadOnlyList<Candidate> candidates, CancellationToken ct) {
         if (candidates.Count == 0) return;
         var perUser = new Dictionary<int, List<Candidate>>();
         foreach (var group in candidates.GroupBy(c => (c.SeriesId, c.RootFolderId))) {
@@ -64,7 +63,7 @@ public class RelatedWorkWatchService(
         var ceilings = await db.Users.IgnoreQueryFilters().AsNoTracking().Where(u => userIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.MaxContentRating, ct);
         var relatedIds = candidates.Select(c => c.RelatedId).Distinct().ToList();
         var known = await KnownAsync(db, userIds, relatedIds, ct);
-        var byCeiling = new Dictionary<string, IReadOnlyDictionary<long, MangaBakaShortlistRow>>(StringComparer.Ordinal);
+        var byCeiling = new Dictionary<string, IReadOnlyDictionary<long, MangaBakaShortlistRow>>(Ord);
         foreach (var (userId, list) in perUser) {
             var allowed = ContentRating.Allowed(ceilings.GetValueOrDefault(userId));
             if (!byCeiling.TryGetValue(allowed[^1], out var rows))
@@ -78,7 +77,7 @@ public class RelatedWorkWatchService(
         }
     }
 
-    private static async Task<HashSet<(int UserId, long MangaBakaId)>> KnownAsync(MakiDbContext db, IReadOnlyList<int> userIds, IReadOnlyList<long> ids, CancellationToken ct) {
+    static async Task<HashSet<(int UserId, long MangaBakaId)>> KnownAsync(MakiDbContext db, IReadOnlyList<int> userIds, IReadOnlyList<long> ids, CancellationToken ct) {
         var hidden = await db.RecommendationFeedback.IgnoreQueryFilters().AsNoTracking()
             .Where(x => userIds.Contains(x.UserId) && ids.Contains(x.ProviderId) && x.Suppression == RecommendationSuppression.Hidden)
             .Select(x => new { x.UserId, x.ProviderId }).ToListAsync(ct);
@@ -91,7 +90,7 @@ public class RelatedWorkWatchService(
         return known;
     }
 
-    private async Task TryNotifyAsync(int userId, IReadOnlyList<(Candidate Candidate, MangaBakaRecommendation Item)> works, CancellationToken ct) {
+    async Task TryNotifyAsync(int userId, IReadOnlyList<(Candidate Candidate, MangaBakaRecommendation Item)> works, CancellationToken ct) {
         if (works.Count == 0) return;
         for (var attempt = 1; ; attempt++)
             try { await NotifyUserAsync(userId, works, ct); return; } catch (Exception ex) when (ex is not OperationCanceledException) {
@@ -100,7 +99,7 @@ public class RelatedWorkWatchService(
             }
     }
 
-    private async Task NotifyUserAsync(int userId, IReadOnlyList<(Candidate Candidate, MangaBakaRecommendation Item)> works, CancellationToken ct) {
+    async Task NotifyUserAsync(int userId, IReadOnlyList<(Candidate Candidate, MangaBakaRecommendation Item)> works, CancellationToken ct) {
         if (works.Count > MaxSingleNotifications) {
             await inbox.RaiseOrThrowAsync(InboxEventType.NewRelatedWork, new InboxMessage("inbox.relatedWorks", new Dictionary<string, object?> { ["count"] = works.Count }, Url: "/discover"),
                 InboxAudience.User(userId), ct);
@@ -114,11 +113,11 @@ public class RelatedWorkWatchService(
     }
 
     internal static Dictionary<long, HashSet<long>>? ParseSeen(string? json) {
-        if (string.IsNullOrWhiteSpace(json)) return null;
+        if (Blank(json)) return null;
         try { return JsonSerializer.Deserialize<Dictionary<long, long[]>>(json)?.ToDictionary(x => x.Key, x => x.Value.ToHashSet()); } catch (JsonException) { return null; }
     }
 
-    private Task SaveSeenAsync(Dictionary<long, HashSet<long>> seen, CancellationToken ct) =>
-        settings.SetAsync(SettingKeys.DiscoverRelatedSeen,
+    Task SaveSeenAsync(Dictionary<long, HashSet<long>> seen, CancellationToken ct) =>
+        settings.SetAsync(DiscoverRelatedSeen,
             JsonSerializer.Serialize(seen.ToDictionary(x => x.Key, x => x.Value.Order().ToArray())), ct);
 }

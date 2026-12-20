@@ -1,4 +1,5 @@
-using Maki.Core.Inbox; using Maki.Core.Security;
+using Maki.Core.Inbox;
+using Maki.Core.Security;
 namespace Maki.Core.Tests;
 public class PersistedEnumTests {
     public static TheoryData<Type, string> Pinned => new() {
@@ -12,6 +13,6 @@ public class PersistedEnumTests {
     [Theory] [MemberData(nameof(Pinned))]
     public void Stored_enum_values_never_change(Type type, string pinned) {
         var actual = Enum.GetValues(type).Cast<object>().Select(v => $"{Enum.GetName(type, v)}={Convert.ToInt64(v)}");
-        Assert.Equal(pinned.Split(", "), actual);
+        Equal(pinned.Split(", "), actual);
     }
 }

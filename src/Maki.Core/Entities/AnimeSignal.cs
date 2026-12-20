@@ -4,7 +4,7 @@ public enum AnimeWatchStatus { Watching = 0, Completed = 1, OnHold = 2, Dropped 
 public class AnimeSignal : IUserOwned {
     public long Id { get; set; }
     public int UserId { get; set; }
-    public string Service { get; set; } = string.Empty;
+    public string Service { get; set; } = "";
     public long AnimeId { get; set; }
     public long? MalAnimeId { get; set; }
     public string? Title { get; set; }

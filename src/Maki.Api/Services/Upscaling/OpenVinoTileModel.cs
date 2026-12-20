@@ -8,26 +8,26 @@ internal sealed class OpenVinoTileModel : TileModel {
     [
         "NUM_STREAMS", "INFERENCE_NUM_THREADS", "ENABLE_CPU_PINNING", "ENABLE_HYPER_THREADING", "INFERENCE_PRECISION_HINT",
         "OPTIMAL_NUMBER_OF_INFER_REQUESTS", "CPU_DENORMALS_OPTIMIZATION"];
-    private readonly OpenVinoRuntime _runtime;
-    private readonly IntPtr _core;
-    private readonly int _modelScale;
-    private readonly int _streams;
-    private readonly int _inferenceThreads;
-    private readonly bool _pinned;
-    private readonly string _name;
-    private readonly string _device;
-    private readonly string? _cacheDir;
-    private readonly SemaphoreSlim? _inFlight;
-    private readonly ILogger _logger;
-    private readonly Lock _gate = new();
-    private IntPtr _model;
-    private (int Width, int Height)? _reshaped;
-    private Compiled? _current;
-    private readonly List<Compiled> _kept = [];
-    private int _liveCompiles;
-    private int _compiles;
-    private bool _holdsCore = true;
-    private OpenVinoTileModel(
+    readonly OpenVinoRuntime _runtime;
+    readonly IntPtr _core;
+    readonly int _modelScale;
+    readonly int _streams;
+    readonly int _inferenceThreads;
+    readonly bool _pinned;
+    readonly string _name;
+    readonly string _device;
+    readonly string? _cacheDir;
+    readonly SemaphoreSlim? _inFlight;
+    readonly ILogger _logger;
+    readonly Lock _gate = new();
+    IntPtr _model;
+    (int Width, int Height)? _reshaped;
+    Compiled? _current;
+    readonly List<Compiled> _kept = [];
+    int _liveCompiles;
+    int _compiles;
+    bool _holdsCore = true;
+    OpenVinoTileModel(
         OpenVinoRuntime runtime, IntPtr core, IntPtr model, int crop, int modelScale, int streams, int inferenceThreads,
         bool pinned, string name, string device, int inFlight, string? cacheDir, ILogger logger) {
         _device = device;
@@ -48,7 +48,7 @@ internal sealed class OpenVinoTileModel : TileModel {
     }
 
     public override UpscaleEngineKind Kind => IsGpu ? UpscaleEngineKind.OpenVinoGpu : UpscaleEngineKind.OpenVinoCpu;
-    private bool IsGpu => _device.StartsWith("GPU", StringComparison.Ordinal);
+    bool IsGpu => _device.StartsWith("GPU", Ordinal);
     public override int ContextCrop { get; }
     public override bool HalfInput { get; }
     public override bool HalfOutput { get; }
@@ -73,7 +73,7 @@ internal sealed class OpenVinoTileModel : TileModel {
     internal IReadOnlyDictionary<string, string> EffectiveProperties { get; private set; } = new Dictionary<string, string>();
     public static OpenVinoTileModel Load(OpenVinoRuntime runtime, string path, UpscaleModelInfo info, EngineChoice choice, ILogger logger) {
         var crop = ContextCropOf(path);
-        var device = string.IsNullOrEmpty(choice.Device) ? "CPU" : choice.Device;
+        var device = Empty(choice.Device) ? "CPU" : choice.Device;
         var core = runtime.AcquireCore();
         var model = IntPtr.Zero;
         OpenVinoTileModel? loaded = null;
@@ -81,12 +81,12 @@ internal sealed class OpenVinoTileModel : TileModel {
             Check(OperatingSystem.IsWindows()
                 ? ov_core_read_model_unicode(core, path, IntPtr.Zero, out model)
                 : ov_core_read_model(core, path, IntPtr.Zero, out model), "reading the model");
-            var isGpu = device.StartsWith("GPU", StringComparison.Ordinal);
+            var isGpu = device.StartsWith("GPU", Ordinal);
             var cacheDir = choice.CacheDir ?? runtime.ResolveCacheDir(isGpu ? "gpu" : "cpu", isGpu ? choice.Runtime : OpenVinoRuntime.CpuHostKey());
             loaded = new OpenVinoTileModel(runtime, core, model, crop, info.ModelScale, choice.Streams, choice.InferenceThreads,
                 choice.Pinned, info.Id.Value, device, choice.InFlight, cacheDir, logger);
             if (choice.SquareContext) {
-                // Every page has this one shape, so a model whose output does not fit fails here, as a load.
+
                 var side = UpscaleTiling.RoundUp(choice.TileSize + 2 * UpscaleTiling.ContextPad, info.Adapter == UpscaleAdapter.Plain4xThenHalve ? 1 : 4);
                 lock (loaded._gate) loaded.Reshape(side, side);
             }
@@ -103,14 +103,14 @@ internal sealed class OpenVinoTileModel : TileModel {
 
     internal static int ContextCropOf(string path) {
         if (!OnnxModelMetadata.Read(path).TryGetValue(OnnxPageUpscaler.ContextCropKey, out var text)) return 0;
-        if (!int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var crop))
+        if (!int.TryParse(text, NumberStyles.None, Inv, out var crop))
             throw new InvalidDataException($"The model's {OnnxPageUpscaler.ContextCropKey} '{text}' is not a number.");
         return crop <= UpscaleTiling.ContextPad
             ? crop
             : throw new InvalidDataException($"The model crops {crop} px of context per side but tiles carry {UpscaleTiling.ContextPad}.");
     }
 
-    private static bool IsHalf(IntPtr model, bool input) {
+    static bool IsHalf(IntPtr model, bool input) {
         Check(input ? ov_model_const_input_by_index(model, 0, out var port) : ov_model_const_output_by_index(model, 0, out port),
             "reading a port");
         try {
@@ -142,10 +142,10 @@ internal sealed class OpenVinoTileModel : TileModel {
         }
     }
 
-    private void Reshape(int width, int height) {
+    void Reshape(int width, int height) {
         if (_reshaped == (width, height)) return;
         Check(ov_partial_shape_create_static(4, [1, 3, height, width], out var shape), "making a shape");
-        // Recorded again only once the new shape checks out, so a failed check never leaves the old one named.
+
         _reshaped = null;
         try { Check(ov_model_reshape_single_input(_model, shape), "reshaping the model"); } finally { ov_partial_shape_free(ref shape); }
         Check(ov_model_const_output_by_index(_model, 0, out var port), "reading the output port");
@@ -163,10 +163,10 @@ internal sealed class OpenVinoTileModel : TileModel {
         _reshaped = (width, height);
     }
 
-    private Compiled Compile(int width, int height) {
-        var streams = _streams.ToString(CultureInfo.InvariantCulture);
-        var inferenceThreads = _inferenceThreads.ToString(CultureInfo.InvariantCulture);
-        // The GPU leaves NUM_STREAMS to the plugin (2 on the A310); the in-flight gate is what bounds it.
+    Compiled Compile(int width, int height) {
+        var streams = _streams.ToString(Inv);
+        var inferenceThreads = _inferenceThreads.ToString(Inv);
+
         List<(string Key, string Value)> asked = IsGpu
             ?
             [("PERFORMANCE_HINT", "THROUGHPUT"), ("INFERENCE_PRECISION_HINT", "f16"), ("ALLOW_AUTO_BATCHING", "NO"),]
@@ -175,7 +175,7 @@ internal sealed class OpenVinoTileModel : TileModel {
             ("PERFORMANCE_HINT", "THROUGHPUT"), ("NUM_STREAMS", streams), ("INFERENCE_NUM_THREADS", inferenceThreads),
             ("ENABLE_HYPER_THREADING", "NO"), ("ENABLE_CPU_PINNING", _pinned ? "YES" : "NO"), ("INFERENCE_PRECISION_HINT", "f32"),
             ("ALLOW_AUTO_BATCHING", "NO"), ("CPU_DENORMALS_OPTIMIZATION", "YES")];
-        if (!string.IsNullOrEmpty(_cacheDir)) asked.Add(("CACHE_DIR", _cacheDir));
+        if (!Empty(_cacheDir)) asked.Add(("CACHE_DIR", _cacheDir));
         var properties = new OvProperty[asked.Count];
         var clock = Stopwatch.StartNew();
         IntPtr handle;
@@ -183,9 +183,7 @@ internal sealed class OpenVinoTileModel : TileModel {
             for (var i = 0; i < asked.Count; i++)
                 properties[i] = new OvProperty { Key = Marshal.StringToCoTaskMemUTF8(asked[i].Key), Value = Marshal.StringToCoTaskMemUTF8(asked[i].Value) };
             if (!IsGpu) {
-                // OpenVINO's CPU plugin enables FTZ/DAZ on the compiling thread when CPU_DENORMALS_OPTIMIZATION=YES
-                // without restoring MXCSR; isolate compilation onto a short-lived thread so shared .NET pool threads
-                // keep IEEE subnormal arithmetic intact.
+
                 handle = CompileOnIsolatedThread(_core, _model, _device, properties);
             } else
                 Check(ov_core_compile_model_props(_core, _model, _device, (nuint)properties.Length, properties, out handle),
@@ -201,9 +199,9 @@ internal sealed class OpenVinoTileModel : TileModel {
         LastCompileMs = clock.ElapsedMilliseconds;
         var effective = ReadBack.ToDictionary(key => key, key => Property(handle, key) ?? "?");
         EffectiveProperties = effective;
-        var concurrency = int.TryParse(effective["NUM_STREAMS"], NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) && n > 0
+        var concurrency = int.TryParse(effective["NUM_STREAMS"], Integer, Inv, out var n) && n > 0
             ? n
-            : Math.Max(1, _streams);
+            : Max(1, _streams);
         _logger.LogInformation(
             "Compiled upscale model {Model} on OpenVINO {Device} for {Width}x{Height} in {Ms} ms: asked {Streams} streams / {Threads} threads, pinning {Pinned}; got {Properties}",
             _name, _device, width, height, LastCompileMs, _streams, _inferenceThreads, _pinned ? "on" : "off",
@@ -211,7 +209,7 @@ internal sealed class OpenVinoTileModel : TileModel {
         return new Compiled(handle, width, height, concurrency);
     }
 
-    private static IntPtr CompileOnIsolatedThread(IntPtr core, IntPtr model, string device, OvProperty[] properties) {
+    static IntPtr CompileOnIsolatedThread(IntPtr core, IntPtr model, string device, OvProperty[] properties) {
         var handle = IntPtr.Zero;
         Exception? failure = null;
         var thread = new Thread(() => {
@@ -226,7 +224,7 @@ internal sealed class OpenVinoTileModel : TileModel {
         return handle;
     }
 
-    private static string? Property(IntPtr compiled, string key) {
+    static string? Property(IntPtr compiled, string key) {
         if (ov_compiled_model_get_property(compiled, key, out var value) != Ok) return null;
         try { return Marshal.PtrToStringUTF8(value); } finally { ov_free(value); }
     }
@@ -273,7 +271,7 @@ internal sealed class OpenVinoTileModel : TileModel {
         }
     }
 
-    private void Release(Compiled compiled) {
+    void Release(Compiled compiled) {
         lock (_gate) {
             compiled.Users--;
             FreeIfDone(compiled);
@@ -281,25 +279,25 @@ internal sealed class OpenVinoTileModel : TileModel {
         }
     }
 
-    private void Keep(Compiled compiled) {
+    void Keep(Compiled compiled) {
         _kept.Add(compiled);
-        while (_kept.Count > Math.Max(1, KeepShapes) - 1) {
+        while (_kept.Count > Max(1, KeepShapes) - 1) {
             Retire(_kept[0]);
             _kept.RemoveAt(0);
         }
     }
 
-    private void RetireKept() {
+    void RetireKept() {
         foreach (var compiled in _kept) Retire(compiled);
         _kept.Clear();
     }
 
-    private void Retire(Compiled compiled) {
+    void Retire(Compiled compiled) {
         compiled.Retired = true;
         FreeIfDone(compiled);
     }
 
-    private void FreeIfDone(Compiled compiled) {
+    void FreeIfDone(Compiled compiled) {
         if (compiled.Retired && compiled.Users == 0 && compiled.Handle != IntPtr.Zero) {
             ov_compiled_model_free(compiled.Handle);
             compiled.Handle = IntPtr.Zero;
@@ -307,15 +305,14 @@ internal sealed class OpenVinoTileModel : TileModel {
         }
     }
 
-    // A compile still running a page needs the core's plugin, so the core goes back last.
-    private void ReleaseCoreIfDone() {
+    void ReleaseCoreIfDone() {
         if (_holdsCore && _model == IntPtr.Zero && _liveCompiles == 0) {
             _holdsCore = false;
             _runtime.ReleaseCore();
         }
     }
 
-    private sealed class Compiled(IntPtr handle, int width, int height, int concurrency) {
+    class Compiled(IntPtr handle, int width, int height, int concurrency) {
         public IntPtr Handle { get; set; } = handle;
         public int Width { get; } = width;
         public int Height { get; } = height;
@@ -324,8 +321,8 @@ internal sealed class OpenVinoTileModel : TileModel {
         public bool Retired { get; set; }
     }
 
-    private sealed class Page(OpenVinoTileModel model, Compiled compiled) : TilePage {
-        private int _released;
+    class Page(OpenVinoTileModel model, Compiled compiled) : TilePage {
+        int _released;
         public override int Concurrency => compiled.Concurrency;
         public override TileBuffers CreateBuffers(TileModel _, int contextWidth, int contextHeight, int modelScale, int outputScale) =>
             model.RentPinnedBuffers(contextWidth, contextHeight, modelScale, outputScale);
@@ -336,14 +333,14 @@ internal sealed class OpenVinoTileModel : TileModel {
         }
     }
 
-    private sealed class Runner : TileRunner {
-        private readonly OpenVinoTileModel _model;
-        private readonly PinnedTileBuffers _buffers;
-        private readonly IntPtr _request;
-        private readonly IntPtr _input;
-        private readonly IntPtr _output;
-        private readonly CancellationTokenRegistration _cancel;
-        private int _disposed;
+    class Runner : TileRunner {
+        readonly OpenVinoTileModel _model;
+        readonly PinnedTileBuffers _buffers;
+        readonly IntPtr _request;
+        readonly IntPtr _input;
+        readonly IntPtr _output;
+        readonly CancellationTokenRegistration _cancel;
+        int _disposed;
         public Runner(OpenVinoTileModel model, Compiled compiled, PinnedTileBuffers buffers, CancellationToken stop) {
             _model = model;
             _buffers = buffers;
@@ -364,7 +361,7 @@ internal sealed class OpenVinoTileModel : TileModel {
                 throw;
             }
         }
-        private static IntPtr Tensor(uint type, long[] dims, IntPtr data) {
+        static IntPtr Tensor(uint type, long[] dims, IntPtr data) {
             var handle = GCHandle.Alloc(dims, GCHandleType.Pinned);
             try {
                 var shape = new OvShape { Rank = dims.Length, Dims = handle.AddrOfPinnedObject() };
@@ -378,7 +375,7 @@ internal sealed class OpenVinoTileModel : TileModel {
             try {
                 _model.StartingTile?.Invoke();
                 Check(ov_infer_request_start_async(_request), "starting a tile");
-                // A cancel that landed before the start found the request idle and did nothing.
+
                 if (ct.IsCancellationRequested) ov_infer_request_cancel(_request);
                 var status = ov_infer_request_wait(_request);
                 ct.ThrowIfCancellationRequested();
@@ -390,8 +387,8 @@ internal sealed class OpenVinoTileModel : TileModel {
             _cancel.Dispose();
             Free();
         }
-        // Requests, then tensors: a request must be done before it is freed, and its tensors outlive it.
-        private void Free() {
+
+        void Free() {
             if (_request != IntPtr.Zero) ov_infer_request_free(_request);
             if (_input != IntPtr.Zero) ov_tensor_free(_input);
             if (_output != IntPtr.Zero) ov_tensor_free(_output);
