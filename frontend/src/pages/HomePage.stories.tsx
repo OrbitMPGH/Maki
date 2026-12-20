@@ -57,8 +57,10 @@ export const GlanceRidesTheHero: Story = {
 export const NextUpBesideTheHero: Story = {
   parameters: msw(layout({ options: { continue: { nextUpBeside: true } } })),
   play: async ({ canvas, canvasElement }) => {
-    await expect(canvasElement.querySelector('.continue-lead')).toContainElement(await canvas.findByRole('region', { name: 'Next up' }))
-    await expect(canvasElement.querySelector('.continue-section')).toContainElement(await canvas.findByRole('region', { name: 'Last 5 weeks' }))
+    const list = await canvas.findByRole('region', { name: 'Next up' })
+    const glance = await canvas.findByRole('region', { name: 'Last 5 weeks' })
+    await expect(canvasElement.querySelector('.continue-lead')).toContainElement(list)
+    await expect(canvasElement.querySelector('.continue-section')).toContainElement(glance)
     await expect(canvasElement.querySelector('.continue-tray')).toBeNull()
   },
 }

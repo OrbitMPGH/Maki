@@ -868,7 +868,7 @@ export default function DiscoverPage() {
                 )}
                 {active === 'browse' ? (
                   <Menu position="bottom-end" withinPortal>
-                    <Menu.Target> <ToolbarMenuButton /> </Menu.Target>
+                    <Menu.Target><ToolbarMenuButton /></Menu.Target>
                     <Menu.Dropdown>
                       <Menu.Item leftSection={<IconLayoutDashboard />} onClick={enterEditing}><Trans>Edit layout</Trans></Menu.Item>
                       <Menu.Divider />

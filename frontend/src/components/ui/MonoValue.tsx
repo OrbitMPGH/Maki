@@ -98,12 +98,12 @@ export function MonoValue({ value, full, href, copy, focusable = true, minWidth,
           ? head.split(/(?<=[/\\])/).map((segment, i) => (<span key={i} className="mono-value-seg"> {segment} </span>))
           : head}
       </span>
-      {tail && (<span className="mono-value-tail" style={tailCh ? { width: `${tailCh}ch` } : undefined}> {tail} </span>)}
+      {tail && (<span className="mono-value-tail" style={tailCh ? { width: `${tailCh}ch` } : undefined}>{tail}</span>)}
     </>
   )
   return (
     <span className="mono-value" data-wrap={wrap || undefined} style={{ minWidth, fontSize: fz, color: c }}>
-      {href ? (<a href={href} target="_blank" rel="noreferrer" className="mono-value-text" data-tip={tip} data-tip-mono=""> {text} </a>) : (
+      {href ? (<a href={href} target="_blank" rel="noreferrer" className="mono-value-text" data-tip={tip} data-tip-mono="">{text}</a>) : (
         <span className="mono-value-text" data-cut={cut ?? undefined} data-tip={tip} data-tip-mono="" tabIndex={hidesSome && !copy && focusable ? 0 : undefined}>{text}</span>
       )}
       {copy && (

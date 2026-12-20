@@ -200,7 +200,7 @@ export const ScrollingWithinATallPageWaitsToSave = chapter(
     s.scrollTop += img.getBoundingClientRect().height
     await wf(() => expect(offsetWrites.some((w) => w.pageIndex === 1)).toBe(true), { timeout: 3000 })
   },
-  [withManifest(3040, { chapterId: 7790 }, { fit: 'width', maxWidth: 900, pageGap: 0, adaptiveScroll: false }), watchProgress(offsetWrites)],
+  [withManifest(3040, { chapterId: 7790 }, { fit: 'width', maxWidth: 900, pageGap: 0, adaptiveScroll: false }), watchProgress(offsetWrites, (id) => id === '7790')],
   { beforeEach: fastDebounce(offsetWrites) },
 )
 const progressWrites: { pageIndex: number; completed?: boolean }[] = []

@@ -33,5 +33,5 @@ export const NoSource = mswStory(discoverPage(previewMsw(previewFailed)))
 export const ClaimedByReadingProfile: Story = {
   args: { seriesType: 'manhwa' },
   parameters: { msw: discoverPage(getJson('/readingprofiles', [{ id: 1, name: 'Webtoon', seriesTypes: ['manhwa'], prefs: { mode: 'vertical' } }]), previewMsw(previewReady)) },
-  play: async ({ canvasElement }) => { const b = bodyOf(canvasElement); await seeRole(b, 'radio', 'Scroll'); await isChecked(b, 'radio', 'Scroll') },
+  play: async ({ canvasElement }) => { await isChecked(bodyOf(canvasElement), 'radio', 'Scroll') },
 }

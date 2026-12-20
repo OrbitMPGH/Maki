@@ -31,7 +31,7 @@ export const CoverCard = memo(function CoverCard({ series, selectMode, selected,
   const showsNew = offline !== 'unavailable' && newChapterCount > 0
   const countLabel =
     total > 0
-      ? showsNew ? (<> {have} <span className="cover-count-total">/{total}</span> </>) : t`${have} of ${total}`
+      ? showsNew ? (<>{have}<span className="cover-count-total">/{total}</span></>) : t`${have} of ${total}`
       : have > 0 ? plural(have, { one: '# chapter', other: '# chapters' }) : t`No chapters`
   const newTip = plural(newChapterCount, { one: '# new chapter to read', other: '# new chapters to read' })
   const savedTip = t`Saved on this device`
@@ -83,9 +83,9 @@ export const CoverCard = memo(function CoverCard({ series, selectMode, selected,
         <div className="cover-scrim" />
         <span className="cover-check" data-visible={selectMode || undefined} data-checked={selected || undefined} aria-hidden />
         <div className="cover-meta">
-          <span className="cover-title" title={series.title}> {series.displayTitle} </span>
+          <span className="cover-title" title={series.title}>{series.displayTitle}</span>
           <div className="cover-row">
-            {offline === 'unavailable' ? (<span>{t`Not available offline`}</span>) : (<span data-nothing-wanted={nothingWanted || undefined} data-tip={countTip}> {countLabel} </span>)}
+            {offline === 'unavailable' ? (<span>{t`Not available offline`}</span>) : (<span data-nothing-wanted={nothingWanted || undefined} data-tip={countTip}>{countLabel}</span>)}
             {showsNew && (<span className="cover-new" data-tip={newTip}>{plural(newChapterCount, { one: '# new', other: '# new' })}</span>)}
           </div>
           {bar}
@@ -117,5 +117,5 @@ export const CoverCard = memo(function CoverCard({ series, selectMode, selected,
     </Link>
   )
   if (!menu) return card
-  return <div className="reading-card library-card"> {card} {!selectMode && !offline && <CoverCardMenu series={series} />} </div>
+  return <div className="reading-card library-card">{card}{!selectMode && !offline && <CoverCardMenu series={series} />}</div>
 })

@@ -51,7 +51,7 @@ function LazyRowMenu({ ariaLabel, renderDropdown }:  { ariaLabel: string; render
   }
   return (
     <Menu shadow="md" position="bottom-end" withinPortal opened={opened} onChange={setOpened}>
-      <Menu.Target> <OverflowButton data-row-action="" aria-label={ariaLabel} /> </Menu.Target>
+      <Menu.Target><OverflowButton data-row-action="" aria-label={ariaLabel} /></Menu.Target>
       <Menu.Dropdown>{renderDropdown()}</Menu.Dropdown>
     </Menu>
   )

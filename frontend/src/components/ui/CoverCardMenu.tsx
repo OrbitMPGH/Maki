@@ -55,7 +55,7 @@ function CoverCardMenuDropdown({ series, anchorRef, opened, onExited, onClose }:
   const monitorMode = defaultMode && defaultMode !== 'None' ? defaultMode : 'All'
   return (
     <Menu opened={opened} onChange={(next) => !next && onClose()} onExitTransitionEnd={onExited} withinPortal position="bottom-start">
-      <Menu.Target> <span className="cover-card-menu-anchor" aria-hidden /> </Menu.Target>
+      <Menu.Target><span className="cover-card-menu-anchor" aria-hidden /></Menu.Target>
       <Menu.Dropdown>
         <Menu.Item leftSection={<IconArrowRight />} onClick={() => { rememberCoverNear(seriesId, anchorRef.current); navigate(`/series/${seriesId}`) }}>
           <Trans>Open series</Trans>

@@ -391,7 +391,7 @@ export function SourceCompareModal({ seriesId, opened, onClose, mode = 'compare'
                       <Group gap={6} wrap="nowrap" mb="xs">
                         {!pick && <IconGripVertical style={{ opacity: 0.5 }} />}
                         <span className="compare-rank tnum">{i + 1}</span>
-                        <Text size="sm" fw={500} truncate> {name} </Text>
+                        <Text size="sm" fw={500} truncate>{name}</Text>
                         {pick && pick.currentSourceName === panel.sourceName && (<Badge size="sm" variant="light" color="var(--neutral)"><Trans>Current copy</Trans></Badge>)}
                         {snapshot?.mixedChapters && panel.chapterLabel && (<Badge size="sm" variant="light" color="var(--neutral)"><Trans>Ch. {chapterLabel}</Trans></Badge>)}
                         {snapshot?.pagesAligned && panel.status === 'ready' && !panel.aligned && (

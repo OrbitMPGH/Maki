@@ -108,8 +108,8 @@ function DensityMenuButton({ size, ...rest }: { size: string } & ComponentPropsW
 export function DensityMenu({ value, onChange, size = 'sm' }:  { value: Density; onChange: (density: Density) => void; size?: string }) {
   return (
     <Menu position="bottom-end" withinPortal>
-      <Menu.Target> <DensityMenuButton size={`input-${size}`} /> </Menu.Target>
-      <Menu.Dropdown> <DensityMenuItems value={value} onChange={onChange} /> </Menu.Dropdown>
+      <Menu.Target><DensityMenuButton size={`input-${size}`} /></Menu.Target>
+      <Menu.Dropdown><DensityMenuItems value={value} onChange={onChange} /></Menu.Dropdown>
     </Menu>
   )
 }
