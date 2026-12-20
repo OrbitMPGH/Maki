@@ -2,6 +2,7 @@ using System.IO.Compression;
 using System.Net;
 using System.Text;
 using Maki.Core.Configuration;
+using Maki.Core.Reading;
 using Maki.Core.Sources;
 using Maki.Sources.Madokami;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -113,8 +114,10 @@ public class MadokamiSourceTests : IDisposable
 
         var volumes = chapters.Where(c => c.Number is null).ToList();
         Assert.Equal(Enumerable.Range(1, 7), volumes.Select(v => v.Volume!.Value).Order());
-        Assert.Equal("Volume 1", volumes.Single(v => v.Volume == 1).Title);
+        Assert.All(volumes, v => Assert.True(v.IsVolumeEntry));
+        Assert.All(volumes, v => Assert.Null(v.Title));
         Assert.Equal("1r0n", volumes.Single(v => v.Volume == 1).Group);
+        Assert.DoesNotContain(chapters.Where(c => c.Number is not null), c => c.WholeVolume);
     }
 
     [Fact]
@@ -154,7 +157,7 @@ public class MadokamiSourceTests : IDisposable
 
         var bytes = buffer.ToArray();
         var http = new ScriptedHttpClientFactory((_, _) => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) });
-        var chapter = new SourceChapter("madokami", Series, $"{Series}/Game v01.cbz", "Game v01", null, 1, "Volume 1", "en", null);
+        var chapter = new SourceChapter("madokami", Series, $"{Series}/Game v01.cbz", "Game v01", null, 1, null, "en", null, WholeVolume: true);
 
         var pages = await SourceFor(http).GetPagesAsync(chapter);
 
@@ -167,6 +170,9 @@ public class MadokamiSourceTests : IDisposable
         }
 
         Assert.Equal(["p1.jpg", "p2.jpg", "p10.jpg"], contents);
+        // The downloader takes each page's extension from its URL path.
+        Assert.All(pages.Pages, p => Assert.EndsWith(".jpg", new Uri(p.Url).AbsolutePath));
+        Assert.Equal(3, pages.Pages.Select(p => p.Url).Distinct().Count());
         Assert.Single(Directory.GetDirectories(_staging));
         pages.Dispose();
         Assert.Empty(Directory.GetDirectories(_staging));
@@ -186,6 +192,10 @@ public class MadokamiSourceTests : IDisposable
     [InlineData("https://manga.madokami.al/Manga/A/AI/AISH/Aishiteru%20Game%20wo%20Owarasetai", Series)]
     [InlineData("https://manga.madokami.al/Manga/A/AI/AISH/Aishiteru%20Game%20wo%20Owarasetai/I%20Want%20to%20End%20This%20Love%20Game%20v01%20%282024%29%20%28Digital%29%20%281r0n%29.cbz", Series)]
     [InlineData("https://manga.madokami.al/Raws/Absolute%20Duo", "Raws/Absolute Duo")]
+    [InlineData("https://manga.madokami.al/Manga/A/AI/AISH/Aishiteru%20Game%20wo%20Owarasetai/%21chapters/ch01.cbz", Series)]
+    [InlineData("https://manga.madokami.al/Manga/A/AI/AISH/Aishiteru%20Game%20wo%20Owarasetai/%21chapters", Series)]
+    [InlineData("https://manga.madokami.al/Manga/A/AI/AISH/foo.cbz", null)]
+    [InlineData("https://manga.madokami.al/Raws/foo.cbz", null)]
     [InlineData("https://manga.madokami.al/Manga/A/AI", null)]
     [InlineData("https://manga.madokami.al/Novels/Antimagic%20Academy", null)]
     [InlineData("https://mangadex.org/Manga/A/AI/AISH/Title", null)]
@@ -194,6 +204,66 @@ public class MadokamiSourceTests : IDisposable
         var source = SourceFor(new ScriptedHttpClientFactory((_, _) => throw new InvalidOperationException()));
 
         Assert.Equal(expected, source.ResolveSeriesIdFromUrl(new Uri(url)));
+    }
+
+    [Theory]
+    [InlineData("//attacker.example/collect")]
+    [InlineData("Manga//attacker.example/x")]
+    [InlineData("Manga/A/AI/AISH/../../../../Novels/Foo")]
+    [InlineData("Novels/Antimagic Academy")]
+    [InlineData("Manga/A/AI")]
+    public async Task A_series_id_off_the_site_is_refused_before_any_request(string seriesId)
+    {
+        var http = new ScriptedHttpClientFactory((_, _) => throw new InvalidOperationException("no request expected"));
+        var source = SourceFor(http);
+
+        await Assert.ThrowsAsync<ArgumentException>(() => source.ListChaptersAsync(seriesId));
+        await Assert.ThrowsAsync<ArgumentException>(() => source.GetSeriesAsync(seriesId));
+        Assert.Empty(http.Requests);
+    }
+
+    [Theory]
+    [InlineData("//attacker.example/v01.cbz")]
+    [InlineData("Manga/A/AI/AISH/Title/../../../../../x.cbz")]
+    [InlineData("Manga/A/AI/AISH/Title/readme.txt")]
+    public async Task A_chapter_id_off_the_site_is_refused_before_any_request(string chapterId)
+    {
+        var http = new ScriptedHttpClientFactory((_, _) => throw new InvalidOperationException("no request expected"));
+        var chapter = new SourceChapter("madokami", Series, chapterId, null, 1, null, null, "en", null);
+
+        await Assert.ThrowsAsync<ArgumentException>(() => SourceFor(http).GetPagesAsync(chapter));
+        Assert.Empty(http.Requests);
+    }
+
+    [Fact]
+    public async Task An_archive_past_the_page_cap_is_refused_and_cleaned_up()
+    {
+        using var buffer = new MemoryStream();
+        using (var zip = new ZipArchive(buffer, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            for (var i = 0; i <= ArchiveHealthAnalyzer.MaxPages; i++)
+            {
+                zip.CreateEntry($"p{i}.jpg");
+            }
+        }
+
+        var bytes = buffer.ToArray();
+        var http = new ScriptedHttpClientFactory((_, _) => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) });
+        var chapter = new SourceChapter("madokami", Series, $"{Series}/Game v01.cbz", null, null, 1, null, "en", null, WholeVolume: true);
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => SourceFor(http).GetPagesAsync(chapter));
+        Assert.Empty(Directory.GetDirectories(_staging));
+    }
+
+    [Fact]
+    public async Task HasLogin_needs_both_halves()
+    {
+        var http = new ScriptedHttpClientFactory((_, _) => throw new InvalidOperationException());
+        var onlyName = new MadokamiSource(http, new Settings(new() { [SettingKeys.MadokamiUsername] = "reader" }),
+            NullLogger<MadokamiSource>.Instance, _staging);
+
+        Assert.False(await onlyName.HasLoginAsync());
+        Assert.True(await SourceFor(http).HasLoginAsync());
     }
 
     private sealed class Settings(Dictionary<string, string> values) : IAppSettings

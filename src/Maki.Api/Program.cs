@@ -528,9 +528,7 @@ try
                  // ManhwaWeb: separate JSON API host, no Cloudflare in front of it.
                  (ManhwaWebSource.HttpClientName, ManhwaWebSource.ApiUrl + "/", "manhwaweb"),
                  (MangaDeniziSource.HttpClientName, "https://mangadenizi.net", "mangadenizi"),
-                 (ComicWalkerSource.HttpClientName, "https://comic-walker.com/", "comicwalker"),
-                 // Madokami: HTTP Basic auth on every request, archives downloaded whole.
-                 (MadokamiSource.HttpClientName, "https://manga.madokami.al/", MadokamiSource.SourceName)
+                 (ComicWalkerSource.HttpClientName, "https://comic-walker.com/", "comicwalker")
              })
     {
         var limiter = RateLimitingHandler.TokenBucket(1, TimeSpan.FromSeconds(1), burst: 2);
@@ -542,6 +540,28 @@ try
             .ForSource(source)
             .RateLimited(limiter, TimeSpan.FromSeconds(30));
     }
+
+    // Madokami: HTML pages through the usual 1 req/s client; archives through a second client on the
+    // same limiter that streams the body (RateLimited buffers it under a 30 s deadline), bounded by
+    // a headers deadline here and an idle deadline in the source.
+    var madokamiLimiter = RateLimitingHandler.TokenBucket(1, TimeSpan.FromSeconds(1), burst: 2);
+    builder.Services.AddHttpClient(MadokamiSource.HttpClientName, client =>
+        {
+            client.BaseAddress = new Uri("https://manga.madokami.al/");
+            client.DefaultRequestHeaders.UserAgent.ParseAdd(browserUa);
+        })
+        .ForSource(MadokamiSource.SourceName)
+        .RateLimited(madokamiLimiter, TimeSpan.FromSeconds(30));
+    builder.Services.AddHttpClient(MadokamiSource.ArchiveHttpClientName, client =>
+        {
+            client.BaseAddress = new Uri("https://manga.madokami.al/");
+            client.DefaultRequestHeaders.UserAgent.ParseAdd(browserUa);
+            client.Timeout = Timeout.InfiniteTimeSpan;
+        })
+        .ForSource(MadokamiSource.SourceName)
+        .AddHttpMessageHandler(() => new RateLimitingHandler(madokamiLimiter))
+        .AddHttpMessageHandler(() => new RequestTimeoutHandler(TimeSpan.FromSeconds(60)))
+        .AddHttpMessageHandler(() => new RateLimitDetectingHandler());
 
     // MangaDenizi fetches its scrambled page images through this client (absolute URLs, so no
     // BaseAddress), at the same 1 req/s as its API client.

@@ -4611,6 +4611,11 @@ export function useSaveConnectionSettings<T>(name: ConnectionName) {
         void queryClient.invalidateQueries({ queryKey: ['kavita-libraries'] })
         void queryClient.invalidateQueries({ queryKey: ['reader-used'] })
       }
+      // A source that needs a login is on by default once one is saved.
+      if (name === 'madokami') {
+        void queryClient.invalidateQueries({ queryKey: SOURCES_KEY })
+        void queryClient.invalidateQueries({ queryKey: SOURCE_PRIORITY_KEY })
+      }
     },
   })
 }

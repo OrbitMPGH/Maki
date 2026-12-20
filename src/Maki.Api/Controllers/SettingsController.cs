@@ -2326,11 +2326,26 @@ public class SettingsController(
     {
         var username = string.IsNullOrWhiteSpace(request.Username) ? null : request.Username.Trim();
         var password = string.IsNullOrEmpty(request.Password) ? null : request.Password;
-        await settings.SetManyAsync(
-        [
+        var hadLogin = !string.IsNullOrWhiteSpace(await settings.GetAsync(SettingKeys.MadokamiUsername, ct)) &&
+                       !string.IsNullOrEmpty(await settings.GetAsync(SettingKeys.MadokamiPassword, ct));
+        var values = new List<KeyValuePair<string, string?>>
+        {
             new(SettingKeys.MadokamiUsername, username),
             new(SettingKeys.MadokamiPassword, password)
-        ], ct);
+        };
+
+        // The first login is the admin's sign they want the source. A source-order save before it
+        // recorded it as off (it was off without a login), which would otherwise keep it off.
+        if (!hadLogin && username is not null && password is not null)
+        {
+            var disabled = SourceAvailability.Parse(await settings.GetAsync(SettingKeys.SourcesDisabled, ct));
+            if (disabled.RemoveAll(n => n.Equals(Maki.Sources.Madokami.MadokamiSource.SourceName, StringComparison.OrdinalIgnoreCase)) > 0)
+            {
+                values.Add(new(SettingKeys.SourcesDisabled, string.Join(',', disabled)));
+            }
+        }
+
+        await settings.SetManyAsync(values, ct);
         return Ok(new MadokamiSettings(username, password));
     }
 
@@ -2357,8 +2372,9 @@ public class SettingsController(
                 _ => "error.settings.madokamiNoResponse"
             };
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
+        catch (Exception ex) when (!ct.IsCancellationRequested)
         {
+            // A proxy failure, a timeout or a rate-limit answer (RateLimitException) alike.
             logger.LogWarning(ex, "Could not reach Madokami");
             code = "error.settings.madokamiNoResponse";
         }

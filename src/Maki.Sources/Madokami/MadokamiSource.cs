@@ -26,10 +26,19 @@ public class MadokamiSource(
     string? stagingRoot = null) : ISource, ILoginSource
 {
     public const string HttpClientName = "source-madokami";
+
+    /// <summary>Streams archives: no body buffering and no whole-request deadline, only <see cref="ArchiveIdleTimeout"/>.</summary>
+    public const string ArchiveHttpClientName = "source-madokami-archive";
     public const string SourceName = "madokami";
 
     /// <summary>A volume archive is a few hundred MB; anything past this is not one chapter.</summary>
     internal const long MaxArchiveBytes = 2L * 1024 * 1024 * 1024;
+
+    /// <summary>How long an archive download may go without receiving a byte.</summary>
+    internal static readonly TimeSpan ArchiveIdleTimeout = TimeSpan.FromMinutes(2);
+
+    /// <summary>Entries of any kind, as <see cref="ArchiveHealthAnalyzer"/> allows for a library file.</summary>
+    internal const int MaxArchiveEntries = 10_000;
 
     /// <summary>Folders like <c>!chapters</c> hold the rest of a series; read this many at most.</summary>
     internal const int MaxSubfolders = 6;
@@ -66,14 +75,21 @@ public class MadokamiSource(
         }
 
         var path = Uri.UnescapeDataString(url.AbsolutePath).Trim('/');
-        if (path.Length == 0 || !IsSeriesPath(path))
+        // A pasted archive link names its folder, and a "!chapters" folder belongs to its series.
+        if (IsArchive(path))
         {
-            return null;
+            path = Parent(path);
         }
 
-        // A pasted archive link names its folder.
-        return IsArchive(path) ? path[..path.LastIndexOf('/')] : path;
+        if (path.Length > 0 && path[(path.LastIndexOf('/') + 1)..].StartsWith('!'))
+        {
+            path = Parent(path);
+        }
+
+        return IsSafePath(path) && IsSeriesPath(path) ? path : null;
     }
+
+    private static string Parent(string path) => path.LastIndexOf('/') is var slash and > 0 ? path[..slash] : "";
 
     public async Task<IReadOnlyList<SourceSeriesResult>> SearchAsync(string title, CancellationToken ct = default)
     {
@@ -145,12 +161,15 @@ public class MadokamiSource(
     public async Task<IReadOnlyList<SourceChapter>> ListChaptersAsync(
         string sourceSeriesId, string? languageFilter = null, CancellationToken ct = default)
     {
+        var series = RequireSeriesPath(sourceSeriesId);
         var login = await RequireLoginAsync(ct);
-        var listing = ParseListing(await GetStringAsync(EncodePath(sourceSeriesId), login, ct));
+        var listing = ParseListing(await GetStringAsync(EncodePath(series), login, ct));
         var files = new List<ListedFile>(listing.Files);
 
         // The series folder comes first, so where a subfolder repeats a chapter the top-level file wins.
-        foreach (var folder in listing.Folders.Where(f => f.Name.StartsWith('!')).Take(MaxSubfolders))
+        foreach (var folder in listing.Folders
+                     .Where(f => f.Name.StartsWith('!') && f.Path.StartsWith(series + "/", StringComparison.Ordinal) && IsSafePath(f.Path))
+                     .Take(MaxSubfolders))
         {
             var sub = ParseListing(await GetStringAsync(EncodePath(folder.Path), login, ct));
             files.AddRange(sub.Files);
@@ -203,14 +222,10 @@ public class MadokamiSource(
     {
         var parsed = ReleaseNameParser.ParseFileName(file.Name);
         var bare = Path.GetFileNameWithoutExtension(file.Name);
+        // A volume archive (a range files under its first volume) is a volume entry: no title, so
+        // sync tells it apart by volume and it labels itself "Vol.N".
         string? title = null;
-        if (parsed.IsVolume)
-        {
-            title = parsed.VolumeEnd is { } end && end != parsed.Volume
-                ? $"Volumes {parsed.Volume}-{end}"
-                : $"Volume {parsed.Volume}";
-        }
-        else if (!parsed.IsRecognized)
+        if (!parsed.IsRecognized)
         {
             title = ReleaseNameParser.CleanFolderTitle(bare);
         }
@@ -226,11 +241,17 @@ public class MadokamiSource(
             LanguageOf(file.Path),
             file.Uploaded,
             Url: UrlFor(file.Path),
-            Group: ReleaseTags.Group(parsed.Tags));
+            Group: ReleaseTags.Group(parsed.Tags),
+            WholeVolume: parsed.IsVolume);
     }
 
     public async Task<ChapterPages> GetPagesAsync(SourceChapter chapter, CancellationToken ct = default)
     {
+        if (!IsSafePath(chapter.SourceChapterId) || !IsArchive(chapter.SourceChapterId))
+        {
+            throw new ArgumentException($"Not a Madokami archive path: {chapter.SourceChapterId}");
+        }
+
         var login = await RequireLoginAsync(ct);
         SweepStaleStaging();
         var directory = Path.Combine(_stagingRoot, Guid.NewGuid().ToString("N"));
@@ -246,10 +267,11 @@ public class MadokamiSource(
                 throw new InvalidOperationException($"Madokami archive {chapter.SourceChapterId} holds no images");
             }
 
+            // The downloader names each page by the extension its URL path ends in.
             var url = UrlFor(chapter.SourceChapterId);
             var requests = pages
                 .Select(page => new PageRequest(
-                    $"{url}#{Uri.EscapeDataString(page.Entry)}",
+                    $"{url}/{Path.GetFileName(page.Path)}",
                     Fetch: token => File.ReadAllBytesAsync(page.Path, token),
                     SkipCooldown: true))
                 .ToList();
@@ -282,6 +304,7 @@ public class MadokamiSource(
     {
         var staged = new List<StagedPage>();
         long expanded = 0;
+        var entries = 0;
         using var archive = ArchiveFactory.OpenArchive(archivePath);
 
         // A solid archive shares one window across entries, so it is walked once in stored order.
@@ -291,8 +314,16 @@ public class MadokamiSource(
             while (reader.MoveToNextEntry())
             {
                 ct.ThrowIfCancellationRequested();
+                CountEntry(ref entries, staged.Count);
                 if (reader.Entry.IsDirectory || reader.Entry.Key is not { Length: > 0 } key || !CbzReader.IsImage(key))
                 {
+                    // Skipping an entry of a solid archive still decompresses it.
+                    expanded += Math.Max(0, reader.Entry.Size);
+                    if (expanded > ArchiveHealthAnalyzer.MaxExpandedBytes)
+                    {
+                        throw new InvalidDataException("Madokami archive expands past the size limit");
+                    }
+
                     continue;
                 }
 
@@ -303,16 +334,34 @@ public class MadokamiSource(
             return staged.OrderBy(p => p.Entry, NaturalFileNameComparer.Instance).ToList();
         }
 
+        if (archive.Entries.Count() > MaxArchiveEntries)
+        {
+            throw new InvalidDataException($"Madokami archive has more than {MaxArchiveEntries} entries");
+        }
+
         foreach (var entry in archive.Entries
                      .Where(e => !e.IsDirectory && e.Key is { Length: > 0 } key && CbzReader.IsImage(key))
                      .OrderBy(e => e.Key, NaturalFileNameComparer.Instance))
         {
             ct.ThrowIfCancellationRequested();
+            if (staged.Count >= ArchiveHealthAnalyzer.MaxPages)
+            {
+                throw new InvalidDataException($"Madokami archive has more than {ArchiveHealthAnalyzer.MaxPages} pages");
+            }
+
             using var input = entry.OpenEntryStream();
             staged.Add(Stage(input, entry.Key!, directory, staged.Count, ref expanded));
         }
 
         return staged;
+    }
+
+    private static void CountEntry(ref int entries, int pages)
+    {
+        if (++entries > MaxArchiveEntries || pages >= ArchiveHealthAnalyzer.MaxPages)
+        {
+            throw new InvalidDataException("Madokami archive has more entries or pages than allowed");
+        }
     }
 
     private static StagedPage Stage(Stream input, string entry, string directory, int index, ref long expanded)
@@ -343,9 +392,10 @@ public class MadokamiSource(
 
     private async Task DownloadAsync(string path, string target, MadokamiLogin login, CancellationToken ct)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Get, EncodePath(path));
+        var client = httpClientFactory.CreateClient(ArchiveHttpClientName);
+        using var request = new HttpRequestMessage(HttpMethod.Get, OnSite(client, EncodePath(path)));
         request.Headers.Authorization = Basic(login);
-        using var response = await Client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+        using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
         EnsureSignedIn(response);
         response.EnsureSuccessStatusCode();
         if (response.Content.Headers.ContentLength is > MaxArchiveBytes)
@@ -353,34 +403,50 @@ public class MadokamiSource(
             throw new InvalidOperationException($"Madokami archive {path} is larger than {MaxArchiveBytes / (1024 * 1024)} MB");
         }
 
-        await using var input = await response.Content.ReadAsStreamAsync(ct);
-        await using var output = File.Create(target);
-        var buffer = new byte[128 * 1024];
-        long written = 0;
-        int read;
-        while ((read = await input.ReadAsync(buffer, ct)) > 0)
+        using var idle = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        try
         {
-            written += read;
-            if (written > MaxArchiveBytes)
+            await using var input = await response.Content.ReadAsStreamAsync(idle.Token);
+            await using var output = File.Create(target);
+            var buffer = new byte[128 * 1024];
+            long written = 0;
+            while (true)
             {
-                throw new InvalidOperationException($"Madokami archive {path} is larger than {MaxArchiveBytes / (1024 * 1024)} MB");
-            }
+                idle.CancelAfter(ArchiveIdleTimeout);
+                var read = await input.ReadAsync(buffer, idle.Token);
+                if (read == 0)
+                {
+                    break;
+                }
 
-            await output.WriteAsync(buffer.AsMemory(0, read), ct);
+                written += read;
+                if (written > MaxArchiveBytes)
+                {
+                    throw new InvalidOperationException($"Madokami archive {path} is larger than {MaxArchiveBytes / (1024 * 1024)} MB");
+                }
+
+                await output.WriteAsync(buffer.AsMemory(0, read), idle.Token);
+            }
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            throw new HttpRequestException($"Madokami stopped sending archive {path}");
         }
     }
 
     private async Task<IDocument> GetDocumentAsync(string path, CancellationToken ct)
     {
+        var series = RequireSeriesPath(path);
         var login = await RequireLoginAsync(ct);
-        return await Parser.ParseDocumentAsync(await GetStringAsync(EncodePath(path), login, ct), ct);
+        return await Parser.ParseDocumentAsync(await GetStringAsync(EncodePath(series), login, ct), ct);
     }
 
     private async Task<string> GetStringAsync(string relative, MadokamiLogin login, CancellationToken ct)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Get, relative);
+        var client = Client;
+        using var request = new HttpRequestMessage(HttpMethod.Get, OnSite(client, relative));
         request.Headers.Authorization = Basic(login);
-        using var response = await Client.SendAsync(request, ct);
+        using var response = await client.SendAsync(request, ct);
         EnsureSignedIn(response);
         response.EnsureSuccessStatusCode();
         return await response.Content.ReadAsStringAsync(ct);
@@ -438,6 +504,40 @@ public class MadokamiSource(
 
     private static bool IsArchive(string path) =>
         ArchiveExtensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// A decoded path that names a folder or file on the site and nothing else: no empty, "." or ".."
+    /// segment (so never "//host"), under Manga or Raws. Every request carries the login, and series
+    /// ids can be typed in by anyone allowed to link a source.
+    /// </summary>
+    internal static bool IsSafePath(string path)
+    {
+        if (path.Length == 0 || path.Contains('\\'))
+        {
+            return false;
+        }
+
+        var segments = path.Split('/');
+        return segments[0] is "Manga" or "Raws" &&
+               segments.All(s => s.Length > 0 && s != "." && s != ".." && !s.Any(char.IsControl));
+    }
+
+    private static string RequireSeriesPath(string path) =>
+        IsSafePath(path) && IsSeriesPath(path) ? path : throw new ArgumentException($"Not a Madokami series path: {path}");
+
+    /// <summary>The absolute URI for <paramref name="relative"/>, refused unless it stays on the site.</summary>
+    private static Uri OnSite(HttpClient client, string relative)
+    {
+        var baseAddress = client.BaseAddress ?? throw new InvalidOperationException("The Madokami client has no base address");
+        var uri = new Uri(baseAddress, relative);
+        if (!string.Equals(uri.Scheme, baseAddress.Scheme, StringComparison.OrdinalIgnoreCase) ||
+            !string.Equals(uri.Host, baseAddress.Host, StringComparison.OrdinalIgnoreCase) || uri.Port != baseAddress.Port)
+        {
+            throw new ArgumentException($"Madokami request left the site: {relative}");
+        }
+
+        return uri;
+    }
 
     internal static string EncodePath(string path) =>
         string.Join('/', path.Split('/').Select(Uri.EscapeDataString));

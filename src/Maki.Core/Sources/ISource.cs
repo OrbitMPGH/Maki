@@ -274,6 +274,11 @@ public record SourceSeriesDetail(
 /// <param name="UnlockAt">
 /// When a <see cref="Locked"/> chapter opens, when the listing says. Null for unknown or never.
 /// </param>
+/// <param name="WholeVolume">
+/// One file holding all of <see cref="Volume"/> with no chapter number (Madokami's volume archives).
+/// Sync stores it as a volume entry (<c>Chapter.IsVolumeEntry</c>), unwanted at discovery, rather than
+/// a one-shot, and it matches by volume instead of title.
+/// </param>
 public record SourceChapter(
     string SourceName,
     string SourceSeriesId,
@@ -288,7 +293,12 @@ public record SourceChapter(
     string? Group = null,
     bool Locked = false,
     int? PageCount = null,
-    DateTimeOffset? UnlockAt = null);
+    DateTimeOffset? UnlockAt = null,
+    bool WholeVolume = false)
+{
+    /// <summary><see cref="WholeVolume"/> with the shape it needs: no number, a volume.</summary>
+    public bool IsVolumeEntry => WholeVolume && Number is null && Volume is not null;
+}
 
 /// <summary>
 /// Resolved page list for a chapter. Dispose once the pages have been downloaded so any source that
