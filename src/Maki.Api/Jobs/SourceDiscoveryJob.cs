@@ -61,19 +61,24 @@ public sealed class SourceDiscoveryJob(
         }
 
         // Never beside the monitored refresh or a startup artifact build: both are the heaviest work an
-        // instance does, and the refresh talks to the same sites.
-        if (artifacts is { IsIdle: false } ||
-            (await context.Scheduler.GetCurrentlyExecutingJobs(ct))
-                .Any(job => job.JobDetail.JobType == typeof(RefreshMonitoredSeriesJob)))
+        // instance does, and the refresh talks to the same sites. Checked again before each series,
+        // since the refresh's own schedule can start it while a run is under way.
+        async Task<bool> HeavyWorkRunning(CancellationToken token) =>
+            artifacts is { IsIdle: false } ||
+            (await context.Scheduler.GetCurrentlyExecutingJobs(token))
+                .Any(job => job.JobDetail.JobType == typeof(RefreshMonitoredSeriesJob));
+
+        if (await HeavyWorkRunning(ct))
         {
             logger.LogDebug("Source discovery skipped this run: other heavy work is running");
             return;
         }
 
-        await RunAsync(ct);
+        await RunAsync(ct, HeavyWorkRunning);
     }
 
-    internal async Task RunAsync(CancellationToken ct)
+    /// <param name="yieldNow">Asked before each series; true ends the run, and what it did not reach stays due.</param>
+    internal async Task RunAsync(CancellationToken ct, Func<CancellationToken, Task<bool>>? yieldNow = null)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
         deadline.CancelAfter(Deadline);
@@ -128,6 +133,12 @@ public sealed class SourceDiscoveryJob(
             {
                 if (token.IsCancellationRequested)
                 {
+                    break;
+                }
+
+                if (yieldNow is not null && await yieldNow(token))
+                {
+                    logger.LogInformation("Source discovery stopped early: the monitored refresh or an artifact build started");
                     break;
                 }
 
@@ -274,7 +285,7 @@ public sealed class SourceDiscoveryJob(
         logger.LogInformation("Source discovery linked {Title} to {Sources}",
             series.Title, string.Join(", ", added.Select(m => m.SourceName)));
 
-        var newChapterIds = await ListAsync(services, db, series.Id, ids, ct);
+        var newChapterIds = await ListAsync(services, series.Id, ids, ct);
 
         try
         {
@@ -304,7 +315,7 @@ public sealed class SourceDiscoveryJob(
     /// been waiting, up to a day.
     /// </summary>
     private async Task<List<int>> ListAsync(
-        IServiceProvider services, MakiDbContext db, int seriesId, List<int> mappingIds, CancellationToken ct)
+        IServiceProvider services, int seriesId, List<int> mappingIds, CancellationToken ct)
     {
         List<int> created = [];
         try
@@ -316,25 +327,29 @@ public sealed class SourceDiscoveryJob(
             logger.LogWarning(ex, "Listing the chapters of discovered source(s) for series {SeriesId} failed", seriesId);
         }
 
-        // A listed mapping drops its retry time, so a later language change (which also clears the
-        // snapshot) is left to the monitored refresh rather than read here as a missed first listing.
-        var now = time.GetUtcNow().UtcDateTime;
-        foreach (var mapping in await db.SourceMappings
-                     .Where(m => mappingIds.Contains(m.Id))
-                     .ToListAsync(CancellationToken.None))
+        // A successful listing clears the retry time itself (ChapterSyncService). The rest get their next
+        // try, written through a fresh context: a sync that failed mid-save can leave the shared one
+        // holding rows that would fail again.
+        try
         {
-            if (mapping.ChapterSnapshotAt is not null)
+            using var scope = scopeFactory.CreateScope();
+            var fresh = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
+            var now = time.GetUtcNow().UtcDateTime;
+            foreach (var mapping in await fresh.SourceMappings
+                         .Where(m => mappingIds.Contains(m.Id) && m.ChapterSnapshotAt == null)
+                         .ToListAsync(CancellationToken.None))
             {
-                mapping.ListingRetryAt = null;
-                continue;
+                var waited = now - (mapping.DiscoveredAt ?? now);
+                mapping.ListingRetryAt = now + TimeSpan.FromTicks(
+                    Math.Clamp(waited.Ticks, TimeSpan.FromHours(1).Ticks, TimeSpan.FromDays(1).Ticks));
             }
 
-            var waited = now - (mapping.DiscoveredAt ?? now);
-            mapping.ListingRetryAt = now + TimeSpan.FromTicks(
-                Math.Clamp(waited.Ticks, TimeSpan.FromHours(1).Ticks, TimeSpan.FromDays(1).Ticks));
+            await fresh.SaveChangesAsync(CancellationToken.None);
         }
-
-        await db.SaveChangesAsync(CancellationToken.None);
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Could not plan the next listing of discovered source(s) for series {SeriesId}", seriesId);
+        }
 
         return created;
     }
@@ -367,11 +382,18 @@ public sealed class SourceDiscoveryJob(
     private async Task<bool> RetryFirstListingsAsync(
         Dictionary<string, DiscoverySource> sources, Dictionary<string, int> spent, bool busy, DateTime now, CancellationToken ct)
     {
+        // Only sources this run may use, so retries owed to a switched-off or paused source cannot
+        // fill the window and starve everyone else's.
+        var usable = sources.Values
+            .Where(s => SourceDiscoveryPlanner.Allowance(s, busy) > 0)
+            .Select(s => s.Name)
+            .ToList();
         List<(int Id, int SeriesId, string SourceName)> due;
         using (var scope = scopeFactory.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
             due = (await db.SourceMappings.AsNoTracking()
+                    .Where(m => usable.Contains(m.SourceName))
                     .Where(m => m.DiscoveredAt != null && m.ChapterSnapshotAt == null && m.Enabled &&
                                 m.ListingRetryAt != null && m.ListingRetryAt <= now &&
                                 m.Series!.ArchivedAt == null && m.Series.PendingImportLink == PendingImportLink.None)
@@ -408,7 +430,7 @@ public sealed class SourceDiscoveryJob(
                 usedCostly |= source.Costly;
                 using var scope = scopeFactory.CreateScope();
                 var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
-                var created = await ListAsync(scope.ServiceProvider, db, seriesId, [id], ct);
+                var created = await ListAsync(scope.ServiceProvider, seriesId, [id], ct);
                 await QueueAsync(scope.ServiceProvider, db, seriesId, created, ct);
             }
             finally

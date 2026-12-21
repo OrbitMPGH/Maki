@@ -130,13 +130,15 @@ public static class SourceDiscoveryPlanner
             return result;
         }
 
+        // What the run already spent on first-listing retries counts against both shared caps.
         var start = (int)((uint)rotation % (uint)queues.Count);
-        var suwayomi = 0;
+        var suwayomi = sources.Where(s => s.Suwayomi).Sum(s => spent.GetValueOrDefault(Key(s.Name)));
+        var total = TotalPerRun - spent.Values.Sum();
         var progressed = true;
-        while (result.Count < TotalPerRun && progressed)
+        while (result.Count < total && progressed)
         {
             progressed = false;
-            for (var i = 0; i < queues.Count && result.Count < TotalPerRun; i++)
+            for (var i = 0; i < queues.Count && result.Count < total; i++)
             {
                 var (source, picks) = queues[(start + i) % queues.Count];
                 if (picks.Count == 0 || (source.Suwayomi && suwayomi >= SuwayomiPerRun))

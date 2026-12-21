@@ -23,11 +23,14 @@ public class SourceMatchRejectionTests : IDisposable
 
     public void Dispose() => _db.Dispose();
 
+    private readonly DownloadQueueService _queue =
+        new(null!, TimeProvider.System, null!, NullLogger<DownloadQueueService>.Instance);
+
     private SourceMatchService Service(Maki.Data.MakiDbContext context, params ISource[] sources) =>
         new(context, new SourceRegistry(sources),
             new FakeAppSettings().Set(SettingKeys.SourcePriorityOrder, string.Join(",", sources.Select(s => s.Name))),
             Sources.AllEnabled, new SourceExternalIdCache(TimeProvider.System), _cache,
-            _store.Provider(), NullLogger<SourceMatchService>.Instance);
+            _store.Provider(), NullLogger<SourceMatchService>.Instance, _queue);
 
     private async Task<SourceMatchService.MatchRun> Run(
         int seriesId, SourceMatchService.MatchScope scope, params ISource[] sources)
@@ -302,5 +305,80 @@ public class SourceMatchRejectionTests : IDisposable
             Assert.Empty(db.SourceMappingRejections);
             Assert.Empty(db.SourceSearchStates);
         }
+    }
+
+    [Fact]
+    public async Task A_source_cooling_down_is_not_asked_and_records_nothing()
+    {
+        var seriesId = _db.SeedSeries("Hajime no Ippo");
+        var source = new FakeSource { Name = "pill", OnSearch = _ => [] };
+        _queue.EnterRateLimitCooldown("pill", TimeSpan.FromMinutes(5));
+
+        var run = await Run(seriesId, source);
+
+        Assert.Equal(0, source.SearchCalls);
+        Assert.Empty(run.Failed);
+        Assert.Empty(StatesOf(seriesId));
+    }
+
+    [Fact]
+    public async Task A_429_on_a_cross_id_lookup_puts_the_source_in_its_cooldown()
+    {
+        var seriesId = _db.SeedSeries("Hajime no Ippo", configure: s => s.MalId = 13);
+        var source = new FakeSource
+        {
+            Name = "pill",
+            OnSearch = _ => [Hit("a", "Something Else"), Hit("b", "Another Thing")],
+            OnExternalIds = _ => throw new Maki.Core.Http.RateLimitException("slow down", TimeSpan.FromMinutes(2))
+        };
+
+        var run = await Run(seriesId, source);
+
+        Assert.Equal(1, source.ExternalIdCalls);
+        Assert.True(_queue.CooldownRemaining("pill") > TimeSpan.Zero);
+        Assert.Equal(["pill"], run.Failed);
+        Assert.Equal(SourceSearchOutcome.Failed, Assert.Single(StatesOf(seriesId)).LastOutcome);
+    }
+
+    [Fact]
+    public async Task A_match_whose_entry_was_unlinked_mid_run_is_recorded_as_a_miss()
+    {
+        var seriesId = _db.SeedSeries("Hajime no Ippo");
+        var source = new FakeSource
+        {
+            Name = "pill",
+            OnSearch = _ =>
+            {
+                Reject(seriesId, "pill", "a");
+                return [Hit("a", "Hajime no Ippo")];
+            }
+        };
+
+        await Run(seriesId, source);
+
+        Assert.Empty(MappingsOf(seriesId));
+        Assert.Equal(SourceSearchOutcome.NoMatch, Assert.Single(StatesOf(seriesId)).LastOutcome);
+    }
+
+    [Fact]
+    public async Task A_series_archived_during_a_discovery_run_gets_no_mapping()
+    {
+        var seriesId = _db.SeedSeries("Hajime no Ippo");
+        var source = new FakeSource
+        {
+            Name = "pill",
+            OnSearch = _ =>
+            {
+                using var db = _db.NewContext();
+                db.Series.Single(s => s.Id == seriesId).ArchivedAt = DateTime.UtcNow;
+                db.SaveChanges();
+                return [Hit("a", "Hajime no Ippo")];
+            }
+        };
+
+        var run = await Run(seriesId, new SourceMatchService.MatchScope { Discovery = true }, source);
+
+        Assert.Empty(run.Added);
+        Assert.Empty(MappingsOf(seriesId));
     }
 }

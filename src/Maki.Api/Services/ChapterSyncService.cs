@@ -368,6 +368,8 @@ public class ChapterSyncService(
 
                 mapping.LastRefresh = DateTime.UtcNow;
                 mapping.ChapterSnapshotAt = mapping.LastRefresh;
+                // Any successful listing settles a discovered mapping's owed first one.
+                mapping.ListingRetryAt = null;
                 mapping.LastError = null;
             }
             catch (Exception ex) when (RateLimitDetector.IsRateLimit(ex, out var retryAfter))

@@ -1152,7 +1152,8 @@ public partial class SourceMatchService(
             Dismissed = dismissed,
             Rejected = await RejectionsAsync(series.Id, ct)
         };
-        var known = series.MangaBakaId is { } mangaBakaId ? searchCache.Take(mangaBakaId, target) : null;
+        // Take-once: discovery leaves a Discover preview's searches to the add they were made for.
+        var known = !scope.Discovery && series.MangaBakaId is { } mangaBakaId ? searchCache.Take(mangaBakaId, target) : null;
         if (known is not null)
         {
             logger.LogInformation("Reusing {Count} source result(s) from the preview of {Title}", known.Count, series.Title);
@@ -1233,6 +1234,22 @@ public partial class SourceMatchService(
         added.AddRange(seeded);
         mapped.AddRange(seeded.Select(m => m.SourceName));
 
+        // Seeding waits on a detail page per source, long enough for an unlink to land; read the
+        // rejections once more right before the insert.
+        if (added.Count > 0)
+        {
+            var latest = await RejectionsAsync(series.Id, ct);
+            foreach (var late in added
+                         .Where(m => sourceRegistry.Find(m.SourceName) is { } source &&
+                                     IsRejectedIn(latest, source, m.SourceSeriesId))
+                         .ToList())
+            {
+                db.Entry(late).State = EntityState.Detached;
+                added.Remove(late);
+                mapped.Remove(late.SourceName);
+            }
+        }
+
         if (mapped.Count == 0)
         {
             await SaveSearchStatesAsync(series, outcomes, mapped, ct);
@@ -1242,8 +1259,9 @@ public partial class SourceMatchService(
 
         // Matching every source is a series of network searches and can run for a minute; deleting
         // the series in the meantime leaves these mappings pointing at a row that is gone, and the
-        // insert dies on the foreign key. There is nothing left to link, so drop them quietly.
-        if (!await db.Series.AnyAsync(s => s.Id == series.Id, ct))
+        // insert dies on the foreign key. There is nothing left to link, so drop them quietly. A
+        // discovery run also drops them for a series archived meanwhile, which talks to no source.
+        if (!await db.Series.AnyAsync(s => s.Id == series.Id && (!scope.Discovery || s.ArchivedAt == null), ct))
         {
             foreach (var entry in db.ChangeTracker.Entries()
                          .Where(e => e.State == EntityState.Added && e.Entity is SourceMapping or SourceNearMiss or SourceSearchState)
@@ -1252,7 +1270,7 @@ public partial class SourceMatchService(
                 entry.State = EntityState.Detached;
             }
 
-            logger.LogInformation("Series {Id} was deleted during source matching; dropping {Count} match(es)",
+            logger.LogInformation("Series {Id} was deleted or archived during source matching; dropping {Count} match(es)",
                 series.Id, mapped.Count);
             mapped.Clear();
             added.Clear();
@@ -1278,7 +1296,15 @@ public partial class SourceMatchService(
             .Where(s => s.SeriesId == series.Id)
             .ToDictionaryAsync(s => s.SourceName, StringComparer.OrdinalIgnoreCase, ct);
 
-        foreach (var name in mapped)
+        // Every source with a mapping now, this run's and any linked by hand while it ran.
+        var linked = (await db.SourceMappings
+                .Where(m => m.SeriesId == series.Id)
+                .Select(m => m.SourceName)
+                .ToListAsync(ct))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        linked.UnionWith(mapped);
+
+        foreach (var name in linked)
         {
             if (existing.Remove(name, out var gone))
             {
@@ -1291,7 +1317,9 @@ public partial class SourceMatchService(
         foreach (var outcome in outcomes)
         {
             var name = outcome.Source.Name;
-            if (outcome.Skipped || outcome.Match is not null || mapped.Contains(name, StringComparer.OrdinalIgnoreCase))
+            // A match the apply loop dropped (its entry was unlinked meanwhile) is recorded as a miss,
+            // or the pair would read as never searched and come due on every run.
+            if (outcome.Skipped || linked.Contains(name))
             {
                 continue;
             }

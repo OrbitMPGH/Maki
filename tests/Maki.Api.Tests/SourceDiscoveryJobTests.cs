@@ -219,4 +219,52 @@ public class SourceDiscoveryJobTests : IDisposable
 
         Assert.Equal(0, source.ListCalls);
     }
+
+    [Fact]
+    public async Task A_run_stops_before_the_next_series_once_heavy_work_starts()
+    {
+        _db.SeedSeries("One");
+        _db.SeedSeries("Two");
+        var source = new FakeSource { Name = "site", OnSearch = _ => [] };
+        var asked = 0;
+
+        await Job(sources: source).RunAsync(default, _ => Task.FromResult(++asked > 1));
+
+        Assert.Equal(1, source.SearchCalls);
+    }
+
+    [Fact]
+    public async Task A_source_that_keeps_failing_is_paused()
+    {
+        for (var i = 0; i < 10; i++)
+        {
+            _db.SeedSeries($"Series {i}");
+        }
+
+        var source = new FakeSource { Name = "site", OnSearch = _ => throw new HttpRequestException("down") };
+        var job = Job(sources: source);
+
+        await job.RunAsync(default);
+        await job.RunAsync(default);
+        Assert.Equal(6, source.SearchCalls);
+
+        await job.RunAsync(default);
+        Assert.Equal(6, source.SearchCalls);
+    }
+
+    [Fact]
+    public async Task First_listing_retries_count_against_the_total()
+    {
+        var retries = new Dictionary<string, int> { ["a"] = 3, ["b"] = 3 };
+        var sources = Enumerable.Range(0, 20).Select(i => new DiscoverySource($"s{i}", false, false))
+            .Append(new DiscoverySource("a", false, true)).Append(new DiscoverySource("b", false, true)).ToList();
+
+        var pairs = SourceDiscoveryPlanner.Plan(sources,
+            [.. Enumerable.Range(1, 10).Select(id => new DiscoveryCandidate(id, 2))],
+            new HashSet<(int, string)>(), new Dictionary<(int, string), DiscoveryState>(), retries,
+            DateTime.UtcNow, 1, 0, false);
+
+        Assert.Equal(SourceDiscoveryPlanner.TotalPerRun - 6, pairs.Count);
+        Assert.DoesNotContain(pairs, p => p.SourceName is "a" or "b");
+    }
 }
