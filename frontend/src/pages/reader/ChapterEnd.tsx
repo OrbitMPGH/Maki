@@ -14,7 +14,7 @@ import { useCoverColour } from '../../lib/coverTint'
 import ChapterEndDownloads from './ChapterEndDownloads'
 import ChapterEndOutlook from './ChapterEndOutlook'
 import ChapterEndRating from './ChapterEndRating'
-import { activeDownloads, seriesFinishedHere, seriesSecondsLeft } from './endScreen'
+import { activeDownloads, caughtUpHere, seriesFinishedHere, seriesSecondsLeft } from './endScreen'
 
 /**
  * Chapter numbers the jump to the next chapter passes over. Only whole chapters count: 19.5 to 20
@@ -200,7 +200,10 @@ export default function ChapterEnd({
   // (the nudges, Break it down) has to outlive that.
   const [askedRating, setAskedRating] = useState(false)
   if (askRating && !askedRating) setAskedRating(true)
-  const timeLeft = finished ? null : seriesSecondsLeft(manifest.readingPace, readCount)
+  const timeLeft =
+    finished || caughtUpHere(unread, seriesChapterCount, live.seriesWantedCount)
+      ? null
+      : seriesSecondsLeft(manifest.readingPace, readCount)
   const timeLeftText = timeLeft != null ? formatReadingTime(timeLeft) : ''
   const queue = useSeriesQueue(manifest.seriesId, !hasNext && pending > 0)
   const downloads = activeDownloads(queue.data?.items ?? [])
