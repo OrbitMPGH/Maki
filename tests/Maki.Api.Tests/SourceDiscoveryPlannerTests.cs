@@ -175,14 +175,23 @@ public class SourceDiscoveryGovernorTests
         clock.Now += SourceDiscoveryGovernor.FirstPause;
         Assert.Equal(1, governor.Cap("site"));
 
+        // The probe fails (24 h); searches already planned when the pause began fail too and change nothing.
         for (var i = 0; i < 5; i++)
         {
             governor.Failed("site");
         }
 
+        clock.Now += TimeSpan.FromHours(24) - TimeSpan.FromMinutes(1);
+        Assert.Equal(0, governor.Cap("site"));
+        clock.Now += TimeSpan.FromMinutes(1);
+        Assert.Equal(1, governor.Cap("site"));
+
+        governor.Failed("site");
         clock.Now += SourceDiscoveryGovernor.LongestPause - TimeSpan.FromMinutes(1);
         Assert.Equal(0, governor.Cap("site"));
         clock.Now += TimeSpan.FromMinutes(1);
+        governor.Failed("site");
+        clock.Now += SourceDiscoveryGovernor.LongestPause;
         Assert.Equal(1, governor.Cap("site"));
 
         governor.Answered("site");

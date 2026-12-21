@@ -207,9 +207,15 @@ public sealed class SourceDiscoveryGovernor(TimeProvider time)
             (_, health) =>
             {
                 var now = time.GetUtcNow();
-                if (health.PausedUntil is not null)
+                if (health.PausedUntil is { } until)
                 {
-                    // The probe failed, or a search that started before the pause did.
+                    // Only the probe after a pause escalates it. A search that was already planned when
+                    // the pause began says nothing new about the site.
+                    if (until > now)
+                    {
+                        return health with { Failures = health.Failures + 1 };
+                    }
+
                     var pause = TimeSpan.FromTicks(Math.Min(health.Pause.Ticks * 2, LongestPause.Ticks));
                     return health with { Failures = health.Failures + 1, PausedUntil = now + pause, Pause = pause };
                 }

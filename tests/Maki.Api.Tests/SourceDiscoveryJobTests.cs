@@ -34,7 +34,8 @@ public class SourceDiscoveryJobTests : IDisposable
         settings.Set(SettingKeys.SourcePriorityOrder, string.Join(",", sources.Select(s => s.Name)));
         availability ??= Sources.AllEnabled;
         var registry = new SourceRegistry(sources);
-        var downloads = new DownloadQueueService(null!, TimeProvider.System, null!, NullLogger<DownloadQueueService>.Instance);
+        var downloads = new DownloadQueueService(
+            _db.ScopeFactory(), TimeProvider.System, Sources.Resolver(registry), NullLogger<DownloadQueueService>.Instance);
 
         var collection = new ServiceCollection();
         collection.AddLogging(b => b.SetMinimumLevel(LogLevel.Warning));
@@ -49,6 +50,13 @@ public class SourceDiscoveryJobTests : IDisposable
         collection.AddSingleton(new SourceChapterListCache(TimeProvider.System, NullLogger<SourceChapterListCache>.Instance));
         collection.AddScoped<SourceMatchService>();
         collection.AddScoped<ChapterSyncService>();
+        // What RefreshMonitoredSeriesJob.QueueNewChaptersAsync needs, so queueing runs for real.
+        collection.AddSingleton<NotificationService>(new RecordingNotifications());
+        collection.AddSingleton<InboxService>(new RecordingInbox());
+        collection.AddSingleton(new DownloadBatchNotifier(new RecordingNotifications(), new RecordingInbox(),
+            new TestLocalizer(), new TestUserLocaleResolver(), TimeProvider.System, NullLogger<DownloadBatchNotifier>.Instance));
+        collection.AddSingleton<Maki.Api.Localization.IMessageCatalog>(new TestLocalizer());
+        collection.AddSingleton<Maki.Api.Localization.IUserLocaleResolver>(new TestUserLocaleResolver());
         _services = collection.BuildServiceProvider();
 
         var scopes = _db.ScopeFactory();
@@ -244,12 +252,13 @@ public class SourceDiscoveryJobTests : IDisposable
         var source = new FakeSource { Name = "site", OnSearch = _ => throw new HttpRequestException("down") };
         var job = Job(sources: source);
 
+        // Paused at the fifth failure, so the sixth planned search of the second run is not made.
         await job.RunAsync(default);
         await job.RunAsync(default);
-        Assert.Equal(6, source.SearchCalls);
+        Assert.Equal(5, source.SearchCalls);
 
         await job.RunAsync(default);
-        Assert.Equal(6, source.SearchCalls);
+        Assert.Equal(5, source.SearchCalls);
     }
 
     [Fact]
@@ -266,5 +275,56 @@ public class SourceDiscoveryJobTests : IDisposable
 
         Assert.Equal(SourceDiscoveryPlanner.TotalPerRun - 6, pairs.Count);
         Assert.DoesNotContain(pairs, p => p.SourceName is "a" or "b");
+    }
+
+    private int Queued(int seriesId)
+    {
+        using var db = _db.NewContext();
+        return db.DownloadQueue.Count(q => q.SeriesId == seriesId);
+    }
+
+    private static IReadOnlyList<SourceChapter> Chapters(string source, string id, int count) =>
+        [.. Enumerable.Range(1, count).Select(n =>
+            new SourceChapter(source, id, $"c{n}", $"{n}", n, null, $"Chapter {n}", "en", null))];
+
+    [Fact]
+    public async Task Only_chapters_the_new_source_created_are_queued()
+    {
+        var seriesId = _db.SeedSeries("Hajime no Ippo", monitor: NewChapterMonitorMode.All);
+        using (var db = _db.NewContext())
+        {
+            // Wanted and missing already, with no source: gaining a link is not a reason to queue it.
+            db.Chapters.Add(new Chapter { SeriesId = seriesId, Number = 1, Language = "en", Wanted = true });
+            db.SaveChanges();
+        }
+
+        var source = new FakeSource
+        {
+            Name = "site",
+            OnSearch = _ => [Hit("n", "Hajime no Ippo")],
+            OnListChapters = id => Chapters("site", id, 3)
+        };
+
+        await Job(sources: source).RunAsync(default);
+
+        Assert.Equal(2, Queued(seriesId));
+    }
+
+    [Fact]
+    public async Task A_burst_from_a_new_source_waits_under_the_bulk_hold()
+    {
+        var seriesId = _db.SeedSeries("Hajime no Ippo", monitor: NewChapterMonitorMode.All);
+        var source = new FakeSource
+        {
+            Name = "site",
+            OnSearch = _ => [Hit("n", "Hajime no Ippo")],
+            OnListChapters = id => Chapters("site", id, 12)
+        };
+
+        await Job(sources: source).RunAsync(default);
+
+        Assert.Equal(0, Queued(seriesId));
+        using var db = _db.NewContext();
+        Assert.Equal(12, db.Chapters.Count(c => c.SeriesId == seriesId && c.Wanted));
     }
 }

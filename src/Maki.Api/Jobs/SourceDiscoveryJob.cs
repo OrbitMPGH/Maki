@@ -181,7 +181,8 @@ public sealed class SourceDiscoveryJob(
                 s.Id,
                 Live = s.SourceMappings.Any(m =>
                     m.Enabled && !disabled.Contains(m.SourceName) && registered.Contains(m.SourceName)),
-                Erroring = s.SourceMappings.Any(m => m.Enabled && m.LastError != null),
+                Erroring = s.SourceMappings.Any(m =>
+                    m.Enabled && m.LastError != null && !disabled.Contains(m.SourceName) && registered.Contains(m.SourceName)),
                 Missing = db.Chapters.Any(c =>
                     c.SeriesId == s.Id && c.Wanted && c.ChapterFileId == null && c.FileRemovedAt == null),
                 Unfinished = s.Status != SeriesStatus.Completed
@@ -216,6 +217,13 @@ public sealed class SourceDiscoveryJob(
     /// <returns>How many sources it linked.</returns>
     private async Task<int> DiscoverForSeriesAsync(int seriesId, List<DiscoveryPair> pairs, CancellationToken ct)
     {
+        // A source paused since the plan was made (it failed on an earlier series of this run) is left alone.
+        pairs = [.. pairs.Where(p => governor.Cap(p.SourceName) != 0)];
+        if (pairs.Count == 0)
+        {
+            return 0;
+        }
+
         // The same claim the match worker takes, so a manual Auto-match and discovery never run one
         // series side by side; whichever comes second waits or, here, skips.
         var claim = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -407,12 +415,14 @@ public sealed class SourceDiscoveryJob(
 
         var usedCostly = false;
         var tried = 0;
+        var suwayomi = 0;
         foreach (var (id, seriesId, sourceName) in due)
         {
             var key = SourceDiscoveryPlanner.Key(sourceName);
             if (tried >= MaxListingRetries || ct.IsCancellationRequested ||
                 !sources.TryGetValue(key, out var source) ||
-                SourceDiscoveryPlanner.Allowance(source, busy) - spent.GetValueOrDefault(key) <= 0)
+                SourceDiscoveryPlanner.Allowance(source, busy) - spent.GetValueOrDefault(key) <= 0 ||
+                (source.Suwayomi && suwayomi >= SourceDiscoveryPlanner.SuwayomiPerRun))
             {
                 continue;
             }
@@ -426,6 +436,7 @@ public sealed class SourceDiscoveryJob(
             try
             {
                 tried++;
+                suwayomi += source.Suwayomi ? 1 : 0;
                 spent[key] = spent.GetValueOrDefault(key) + 1;
                 usedCostly |= source.Costly;
                 using var scope = scopeFactory.CreateScope();
