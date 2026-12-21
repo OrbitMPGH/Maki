@@ -22,7 +22,7 @@ public sealed class WebReleaseOrderTests : IDisposable
     {
         Name = Mirror, OnIsWebRelease = id => id.StartsWith("web", StringComparison.Ordinal), ReplacesUploadsInPlace = true,
         OnListChapters = _ => [Listed(Mirror, "web1", 1), Listed(Mirror, "scan2", 2)],
-        OnGetPages = UpgradeWorld.InlinePages(2, 40)
+        OnGetPages = c => UpgradeWorld.InlinePages(2, 40)(c) with { ContentId = "new" }
     });
 
     private int _mirror;
@@ -131,6 +131,46 @@ public sealed class WebReleaseOrderTests : IDisposable
     }
 
     [Fact]
+    public async Task It_moves_ahead_of_the_first_source_that_does_not_beat_it_and_the_others_keep_their_order()
+    {
+        Seed();
+        Measure(_mirror, 800, [_web]);
+        Measure(Agg, 500, [_web, _scan]);
+        Measure(Official, 1600, [_web, _scan]);
+
+        // Official would beat it, but Agg is the source it would lose the download to.
+        Assert.Equal([_mirror, Agg, Official], await OrderAsync(_web));
+
+        using (var db = _world.Db.NewContext())
+        {
+            db.SourceMappings.Single(m => m.Id == Agg).Priority = 9;
+            db.SaveChanges();
+        }
+
+        Assert.Equal([Official, _mirror, Agg], await OrderAsync(_web));
+    }
+
+    [Fact]
+    public async Task A_source_the_profile_would_replace_it_with_goes_ahead_at_the_same_score()
+    {
+        // Aggregator over Official, so agg's copy would be fetched right after the web one.
+        Seed(profile: p =>
+        {
+            p.Tiers =
+            [
+                new(QualityTier.Volume, true), new(QualityTier.Aggregator, true), new(QualityTier.Official, true),
+                new(QualityTier.Scanlator, true), new(QualityTier.Unknown, true)
+            ];
+            p.Cutoff = QualityTier.Volume;
+            p.MaxTierScoreDrop = 1000;
+        });
+        Measure(_mirror, 900, [_web]);
+        Measure(Agg, 900, [_web, _scan]);
+
+        Assert.Equal(Agg, (await OrderAsync(_web))[0]);
+    }
+
+    [Fact]
     public async Task The_mirrors_scans_do_not_count_as_measurements_of_its_web_release()
     {
         Seed();
@@ -195,6 +235,8 @@ public sealed class WebReleaseOrderTests : IDisposable
 
         Assert.Equal([_mirror, Official, Agg], await OrderAsync(_web, UpgradeWorld.Agg));
         Assert.Equal([Agg, Official, _mirror], await OrderAsync(_web, Mirror));
+        // Held together, the order between them is what HoldAsync parks a row on.
+        Assert.Equal([Official, Agg, _mirror], await OrderAsync(_web, UpgradeWorld.Agg, Mirror));
     }
 
     [Fact]
@@ -225,6 +267,34 @@ public sealed class WebReleaseOrderTests : IDisposable
     }
 
     [Fact]
+    public async Task A_redownload_from_a_named_source_looks_there_first_and_still_falls_back()
+    {
+        Seed();
+        _world.AggListing = _ => [Listed(UpgradeWorld.Agg, "a1", 1)];
+        async Task<int?> Resolved(int chapterId)
+        {
+            var item = await _world.Queue.EnqueueChapterAsync(chapterId, firstMappingId: Agg);
+            for (var i = 0; i < 200; i++)
+            {
+                using var db = _world.Db.NewContext();
+                var row = db.DownloadQueue.Single(q => q.Id == item!.Id);
+                if (row.Status != QueueStatus.Resolving)
+                {
+                    Assert.Null(row.PreferredMappingId);
+                    return row.SourceMappingId;
+                }
+
+                await Task.Delay(25);
+            }
+
+            throw new TimeoutException();
+        }
+
+        Assert.Equal(Agg, await Resolved(_web));
+        Assert.Equal(Official, await Resolved(_scan));
+    }
+
+    [Fact]
     public async Task A_failover_tries_the_web_release_next_and_stores_it_as_official()
     {
         Seed();
@@ -238,21 +308,14 @@ public sealed class WebReleaseOrderTests : IDisposable
     }
 
     [Theory]
-    [InlineData(1, true)]
-    [InlineData(2, false)]
-    public async Task Pages_cached_from_an_earlier_upload_are_not_packaged_with_a_newer_one(int cachedDay, bool kept)
+    [InlineData("new", true)]
+    [InlineData("old", false)]
+    public async Task Pages_cached_from_an_earlier_upload_are_not_packaged_with_a_newer_one(string cached, bool kept)
     {
         Seed();
-        using (var db = _world.Db.NewContext())
-        {
-            db.ChapterSourceLinks.Single(l => l.ChapterId == _web && l.SourceMappingId == _mirror).ReleaseDate =
-                new DateTime(2026, 1, 1, 10, 0, 0, DateTimeKind.Utc);
-            db.SaveChanges();
-        }
-
         var id = Queue(_web, _mirror, "web1");
         var cache = Path.Combine(_world.Paths.DownloadCacheDir, id.ToString());
-        PageCacheManifest.Prepare(cache, PageCacheManifest.Key(_mirror, $"web1@2026010{cachedDay}1000", 2));
+        PageCacheManifest.Prepare(cache, PageCacheManifest.Key(_mirror, $"web1@{cached}", 2));
         File.WriteAllBytes(Path.Combine(cache, "000.png"), TestQuality.Png(80, 30));
 
         await _world.ProcessAsync(id);

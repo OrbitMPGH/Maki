@@ -1182,6 +1182,11 @@ public class ChapterSyncServiceTests : IDisposable
             var link = db.ChapterSourceLinks.Single();
             link.PageCount = 41;
             link.PageHashes = "aa";
+            db.SourceQualitySamples.Add(new SourceQualitySample
+            {
+                SourceMappingId = link.SourceMappingId, SeriesId = seriesId, ChapterId = link.ChapterId, PageCount = 41,
+                MedianWidth = 800, MedianHeight = 1200, SizeBytes = 1000
+            });
             foreach (var (reason, version) in new[]
                      {
                          (UpgradeReasons.ScoreNotHigher, 1), (UpgradeReasons.RevertedByUser, 2), (UpgradeReasons.Enqueued, 3)
@@ -1215,6 +1220,8 @@ public class ChapterSyncServiceTests : IDisposable
         Assert.Equal(replaces ? null : "aa", after.PageHashes);
         string[] kept = [UpgradeReasons.RevertedByUser, UpgradeReasons.Enqueued];
         Assert.Equal(replaces ? kept : [UpgradeReasons.ScoreNotHigher, .. kept], Reasons());
+        using var check = _db.NewContext();
+        Assert.Equal(replaces ? 0 : 1, check.SourceQualitySamples.Count());
     }
 
     [Fact]

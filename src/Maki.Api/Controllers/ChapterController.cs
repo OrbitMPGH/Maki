@@ -1112,8 +1112,9 @@ public class ChapterController(
     /// Testing the name against the source registry covers both without hardcoding either.
     /// </para>
     /// <para>
-    /// Nothing forces the download to use that source: priority already prefers it, and a chapter it
-    /// turns out not to serve is better fetched from the next source than not at all. What this does
+    /// That source is tried first, ahead of the chapter's own order (which quality mode or a web release can
+    /// lead with another one), but not pinned: a chapter it turns out not to serve is better fetched from the
+    /// next source than not at all. What this does
     /// avoid is queueing chapters the preferred source doesn't list at all, which would re-fetch them
     /// from the very source they already came from.
     /// </para>
@@ -1188,7 +1189,8 @@ public class ChapterController(
             {
                 var replaceInfo = await ReplaceInfoAsync(chapter.Id, mapping, evaluator, ct);
                 if (await queue.EnqueueChapterAsync(chapter.Id, ct, DownloadOrigin.Manual, currentUser.UserId,
-                        replaceInfo: replaceInfo, priority: QueuePriorities.For(DownloadOrigin.Manual, candidates.Count > 1)) is { } item)
+                        replaceInfo: replaceInfo, priority: QueuePriorities.For(DownloadOrigin.Manual, candidates.Count > 1),
+                        firstMappingId: mapping.Id) is { } item)
                 {
                     queued++;
                     queuedItemIds.Add(item.Id);

@@ -16,8 +16,9 @@ namespace Maki.Api.Services;
 /// <param name="SourceMappingId">Which mapping actually produced this candidate. Recorded per
 /// chapter because an automatic request resolves each chapter independently and they can land on
 /// different sources; null on journals written before automatic requests existed.</param>
+/// <param name="SourceChapterId">Which of the source's uploads it is; null on journals written before it was kept.</param>
 public record RepairCandidate(int ChapterId, string RelativePath, string Hash, ArchiveAnalysis Analysis,
-    string? FinalPath = null, int? SourceMappingId = null);
+    string? FinalPath = null, int? SourceMappingId = null, string? SourceChapterId = null);
 
 /// <summary>
 /// A PDF was placed as it is and read in place; there is nothing to rebuild it from, so it never
@@ -462,8 +463,10 @@ public class HealthOperationService(MakiDbContext db, DownloadQueueService queue
                             .Where(l => l.ChapterId == chapter.Id && l.SourceMappingId == mapping.Id)
                             .Select(l => new { l.Group, l.SourceChapterId })
                             .FirstOrDefaultAsync(ct);
+                        // Kept on the file: measuring it later reads the tier from this id again.
+                        replacement.SourceChapterId = candidate.SourceChapterId ?? link?.SourceChapterId;
                         ChapterFileQualityService.StampTierOnly(replacement,
-                            quality.TierOf(replacement.SourceName, link?.SourceChapterId), link?.Group);
+                            quality.TierOf(replacement.SourceName, replacement.SourceChapterId), link?.Group);
                         db.ChapterFiles.Add(replacement);
                         await db.SaveChangesAsync(ct);
                         chapter.ChapterFileId = replacement.Id;

@@ -521,6 +521,10 @@ public class DownloadQueueService(
     /// The claim class; by default the origin's for a single chapter. An already active row of a lower
     /// class is raised to it, so clicking a chapter sitting in the backlog moves it up.
     /// </param>
+    /// <param name="firstMappingId">
+    /// Tried ahead of the chapter's own order, which still applies when it cannot serve the chapter. Unlike a
+    /// pin (<paramref name="preferMappingId"/>), and for a new row only.
+    /// </param>
     public async Task<DownloadQueueItem?> EnqueueChapterAsync(
         int chapterId,
         CancellationToken ct = default,
@@ -528,7 +532,8 @@ public class DownloadQueueService(
         int? queuedByUserId = null,
         int? preferMappingId = null,
         Maki.Core.Quality.UpgradeInfo? replaceInfo = null,
-        QueuePriority? priority = null)
+        QueuePriority? priority = null,
+        int? firstMappingId = null)
     {
         var claimClass = priority ?? QueuePriorities.For(origin, bulk: false);
         var replaceJson = replaceInfo?.Serialize();
@@ -571,6 +576,8 @@ public class DownloadQueueService(
             Priority = claimClass,
             QueuedByUserId = queuedByUserId,
             PreferredMappingId = preferMappingId,
+            // On a row still resolving this is only where to look first.
+            SourceMappingId = firstMappingId,
             UpgradeInfoJson = replaceJson
         };
         db.DownloadQueue.Add(item);
@@ -879,7 +886,7 @@ public class DownloadQueueService(
             Exception? resolveError = null;
             try
             {
-                resolved = await sourceResolver.ResolveAsync(db, chapter, pin, ct, onlyPreferred: pin != null,
+                resolved = await sourceResolver.ResolveAsync(db, chapter, pin ?? item.SourceMappingId, ct, onlyPreferred: pin != null,
                     lastResortSources: await HeldSourcesAsync(ct));
             }
             catch (SourceRateLimitedException ex)

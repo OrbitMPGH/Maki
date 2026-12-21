@@ -219,7 +219,8 @@ public class ChapterSyncService(
                 // Folded parts list as the chapter they make up. The cache keeps the listing as the site
                 // has it; the resolver reads a folded chapter's parts from its link.
                 var folded = ChapterFoldListing.Rewrite(
-                    listedChapters, [.. folds.Where(f => f.SourceMappingId == mapping.Id)], listing.Complete);
+                    listedChapters, [.. folds.Where(f => f.SourceMappingId == mapping.Id)], listing.Complete,
+                    source.ReplacesUploadsInPlace);
                 foreach (var gone in folded.Broken)
                 {
                     logger.LogInformation(
@@ -444,11 +445,14 @@ public class ChapterSyncService(
             await RepointQueuedAsync(mappingId, newIdByOld, ct);
         }
 
-        // What the upgrade scan decided about the old bytes. A copy the user reverted stays out, and an
-        // enqueued one is settled by its download.
+        // What was measured on the old bytes and what the upgrade scan decided about them. A copy the user
+        // reverted stays out, and an enqueued one is settled by its download.
         foreach (var replaced in replacedUploads.GroupBy(r => r.MappingId, r => r.ChapterId))
         {
             var chapterIds = replaced.ToList();
+            await db.SourceQualitySamples
+                .Where(s => s.SourceMappingId == replaced.Key && chapterIds.Contains(s.ChapterId))
+                .ExecuteDeleteAsync(ct);
             await db.UpgradeAttempts
                 .Where(a => a.SourceMappingId == replaced.Key && chapterIds.Contains(a.ChapterId) &&
                             a.Reason != UpgradeReasons.RevertedByUser && a.Reason != UpgradeReasons.Enqueued)
@@ -849,8 +853,8 @@ public class ChapterSyncService(
     /// none, since the chapters it did not reach are still on the site.
     /// </param>
     /// <param name="replacedUploads">
-    /// Set for a source that <see cref="ISource.ReplacesUploadsInPlace"/>: collects the links whose upload
-    /// time moved under an unchanged id.
+    /// Set for a source that <see cref="ISource.ReplacesUploadsInPlace"/>: collects the links that name
+    /// another upload now, by a new id or by a new upload time under the old one.
     /// </param>
     private Dictionary<int, string> ReplaceSnapshot(
         SourceMapping mapping,
@@ -887,11 +891,14 @@ public class ChapterSyncService(
             }
 
             var sameUpload = link.SourceChapterId == sourceChapter.SourceChapterId;
-            if (sameUpload && replacedUploads is not null && link.ReleaseDate is { } uploaded &&
-                sourceChapter.ReleaseDate is { } reuploaded && uploaded != reuploaded)
+            if (replacedUploads is not null)
             {
-                sameUpload = false;
-                replacedUploads.Add((chapter.Id, mapping.Id));
+                sameUpload = sameUpload && (link.ReleaseDate is not { } uploaded ||
+                                            sourceChapter.ReleaseDate is not { } reuploaded || uploaded == reuploaded);
+                if (!sameUpload && current.ContainsKey(chapter.Id))
+                {
+                    replacedUploads.Add((chapter.Id, mapping.Id));
+                }
             }
 
             link.SourceChapterId = sourceChapter.SourceChapterId;

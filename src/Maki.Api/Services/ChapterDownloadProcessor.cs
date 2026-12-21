@@ -243,6 +243,13 @@ public class ChapterDownloadProcessor(
             // TopManhua) carry every page's bytes in it, and as a local hoisted across these awaits
             // it would otherwise stay reachable through validation and packaging.
             var parts = await FoldedPartsAsync(chapter.Id, mapping.Id, sourceChapterId, ct);
+            // Read before the pages are fetched, so a re-upload that lands meanwhile doesn't get these hashes.
+            var uploadedAt = source.ReplacesUploadsInPlace
+                ? await db.ChapterSourceLinks
+                    .Where(l => l.ChapterId == chapter.Id && l.SourceMappingId == mapping.Id)
+                    .Select(l => l.ReleaseDate)
+                    .FirstOrDefaultAsync(ct)
+                : null;
             ChapterPages? pages = parts.Count > 0
                 ? await PagesOfPartsAsync(source, mapping, chapter, parts, ct)
                 : await source.GetPagesAsync(sourceChapter, ct);
@@ -263,13 +270,9 @@ public class ChapterDownloadProcessor(
                 var soleSource = !await ListedElsewhereAsync(chapter.Id, [.. triedMappingIds, mapping.Id], disabledSources, ct);
 
                 var upload = parts.Count > 0 ? string.Join("+", parts.Select(p => p.SourceChapterId)) : sourceChapterId;
-                if (source.ReplacesUploadsInPlace)
+                if (pages.ContentId is { } contentId)
                 {
-                    var uploaded = await db.ChapterSourceLinks
-                        .Where(l => l.ChapterId == chapter.Id && l.SourceMappingId == mapping.Id)
-                        .Select(l => l.ReleaseDate)
-                        .FirstOrDefaultAsync(ct);
-                    upload += $"@{uploaded:yyyyMMddHHmm}";
+                    upload += $"@{contentId}";
                 }
 
                 if (PageCacheManifest.Prepare(workingDir, PageCacheManifest.Key(mapping.Id, upload, pageCount)))
@@ -349,7 +352,7 @@ public class ChapterDownloadProcessor(
                 }
             }
 
-            await KeepPageHashesAsync(series.Id, chapter.Number, mapping.Id, sourceChapterId, parts.Count > 0, pageFiles, ct);
+            await KeepPageHashesAsync(series.Id, chapter.Number, mapping.Id, sourceChapterId, uploadedAt, parts.Count > 0, pageFiles, ct);
 
             // 4–5. ComicInfo + CBZ into a temp dir on the same volume as the library.
             await SetStatusAsync(item, QueueStatus.Packaging, ct);
@@ -1685,15 +1688,15 @@ public class ChapterDownloadProcessor(
     /// does not download it a second time (<see cref="ChapterPageHashService"/>). Never fails the download.
     /// </summary>
     private async Task KeepPageHashesAsync(
-        int seriesId, decimal? number, int mappingId, string sourceChapterId, bool folded, IReadOnlyList<string> pageFiles,
-        CancellationToken ct)
+        int seriesId, decimal? number, int mappingId, string sourceChapterId, DateTime? uploadedAt, bool folded,
+        IReadOnlyList<string> pageFiles, CancellationToken ct)
     {
         try
         {
             if ((folded || await PageHashStore.WantedForAsync(db, seriesId, number, ct)) &&
                 await PageHashStore.OfAsync(pageFiles, logger, ct) is { } hashes)
             {
-                await PageHashStore.StoreAsync(db, mappingId, sourceChapterId, hashes, ct);
+                await PageHashStore.StoreAsync(db, mappingId, sourceChapterId, uploadedAt, hashes, ct);
             }
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
@@ -1776,7 +1779,10 @@ public class ChapterDownloadProcessor(
                 {
                     p.Dispose();
                 }
-            });
+            })
+            {
+                ContentId = pieces.Any(p => p.ContentId is not null) ? string.Join("+", pieces.Select(p => p.ContentId)) : null
+            };
         }
         catch
         {

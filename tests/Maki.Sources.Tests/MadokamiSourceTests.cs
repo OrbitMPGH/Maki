@@ -150,16 +150,19 @@ public class MadokamiSourceTests : IDisposable
         var web = $"{Series}/!chapters/Love Game 002 (web) [Viz].zip";
         var http = new ScriptedHttpClientFactory((request, _) => Html(
             request.RequestUri!.AbsolutePath.Contains("chapters", StringComparison.Ordinal)
-                ? Table(Row($"{Series}/!chapters/Love Game 001 (web) [Viz].zip"), Row(web), Row($"{Series}/!chapters/Love Game 003 (Late).zip"))
+                ? Table(Row($"{Series}/!chapters/Love Game 001 (web) [Viz].zip"), Row(web), Row($"{Series}/!chapters/Love Game 003 (Late).zip"),
+                    Row($"{Series}/!chapters/Love Game v01 c004 (web) [Viz].zip"))
                 : Table(
                     $"<tr><td><a href=\"/{Uri.EscapeDataString($"{Series}/!chapters").Replace("%2F", "/")}\">!chapters/</a></td><td>-</td><td>2025-04-01 10:00</td></tr>",
                     Row($"{Series}/Love Game 001 (Digital) (1r0n).cbz"), Row($"{Series}/Love Game 002 (Fans).cbz"),
-                    Row($"{Series}/Love Game 003 (Fans).cbz"))));
+                    Row($"{Series}/Love Game 003 (Fans).cbz"), Row($"{Series}/Love Game 004 (Fans).cbz"))));
 
         var chapters = await SourceFor(http).ListChaptersAsync(Series);
 
         Assert.Equal(
-            [$"{Series}/Love Game 001 (Digital) (1r0n).cbz", web, $"{Series}/Love Game 003 (Fans).cbz"],
+            [$"{Series}/Love Game 001 (Digital) (1r0n).cbz", web, $"{Series}/Love Game 003 (Fans).cbz",
+                // Sync files "004" and "v01 c004" under one chapter.
+                $"{Series}/!chapters/Love Game v01 c004 (web) [Viz].zip"],
             chapters.Select(c => c.SourceChapterId));
     }
 
@@ -213,6 +216,7 @@ public class MadokamiSourceTests : IDisposable
         }
 
         Assert.Equal(["p1.jpg", "p2.jpg", "p10.jpg"], contents);
+        Assert.Equal(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)), pages.ContentId);
         // The downloader takes each page's extension from its URL path.
         Assert.All(pages.Pages, p => Assert.EndsWith(".jpg", new Uri(p.Url).AbsolutePath));
         Assert.Equal(3, pages.Pages.Select(p => p.Url).Distinct().Count());

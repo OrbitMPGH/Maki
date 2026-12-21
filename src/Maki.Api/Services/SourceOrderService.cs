@@ -110,31 +110,30 @@ public class SourceOrderService(SourceRegistry registry, ChapterFileQualityServi
     }
 
     /// <summary>
-    /// <see cref="OrderAsync"/> per chapter. A chapter's web release goes first in either mode, unless the
-    /// series itself is set to manual, its profile rules the Official tier out, its source keeps failing or
-    /// looks truncated, or another source of that chapter measures better. Reads stored links only.
+    /// <see cref="OrderAsync"/> per chapter. A chapter's web release goes ahead of every source that doesn't
+    /// measure better, in either mode, unless the series itself is set to manual, its profile rules the Official
+    /// tier out, or its source keeps failing or looks truncated. Reads stored links only.
     /// </summary>
-    /// <param name="held">Paused or cooling-down sources: last whatever else holds, so they never keep a web release back.</param>
+    /// <param name="held">Paused or cooling-down sources, which go last.</param>
     public async Task<ChapterSourceOrder> OrderForChaptersAsync(
         MakiDbContext db, int seriesId, IReadOnlyCollection<SourceMapping> mappings, IReadOnlyCollection<int> chapterIds,
         IReadOnlySet<string>? held, CancellationToken ct)
     {
         var order = await OrderAsync(db, seriesId, mappings, ct);
-        return new ChapterSourceOrder(order.Ordered, await WebReleasesFirstAsync(db, seriesId, order, chapterIds, held, ct), held);
+        return new ChapterSourceOrder(order.Ordered, await WebReleasesAsync(db, seriesId, order, chapterIds, ct), held);
     }
 
-    private async Task<IReadOnlyDictionary<int, int>> WebReleasesFirstAsync(
-        MakiDbContext db, int seriesId, SourceOrderResult order, IReadOnlyCollection<int> chapterIds,
-        IReadOnlySet<string>? held, CancellationToken ct)
+    private async Task<IReadOnlyDictionary<int, ChapterSourceOrder.WebRelease>> WebReleasesAsync(
+        MakiDbContext db, int seriesId, SourceOrderResult order, IReadOnlyCollection<int> chapterIds, CancellationToken ct)
     {
-        var first = new Dictionary<int, int>();
+        var releases = new Dictionary<int, ChapterSourceOrder.WebRelease>();
         var sources = order.Ordered
             .Select(m => (Mapping: m, Source: registry.Find(m.SourceName)))
             .Where(s => s.Source is not null)
             .ToDictionary(s => s.Mapping.Id, s => (s.Mapping, Source: s.Source!));
         if (order.SeriesMode == SourceOrderMode.Manual || !sources.Values.Any(s => s.Source is IWebReleaseSource))
         {
-            return first;
+            return releases;
         }
 
         var mappingIds = sources.Keys.ToList();
@@ -145,7 +144,7 @@ public class SourceOrderService(SourceRegistry registry, ChapterFileQualityServi
         var web = links.Where(l => sources[l.SourceMappingId].Source.IsWebRelease(l.SourceChapterId)).ToList();
         if (web.Count == 0)
         {
-            return first;
+            return releases;
         }
 
         var evaluator = await new UpgradeEvaluationService(db, quality).ForSeriesAsync(seriesId, ct)
@@ -153,7 +152,7 @@ public class SourceOrderService(SourceRegistry registry, ChapterFileQualityServi
         var profile = evaluator.Profile;
         if (!QualityScorer.Allows(profile, QualityTier.Official))
         {
-            return first;
+            return releases;
         }
 
         var demoted = order.Mode == SourceOrderMode.Quality
@@ -166,20 +165,20 @@ public class SourceOrderService(SourceRegistry registry, ChapterFileQualityServi
         {
             var score = Score(link.SourceMappingId, link.SourceChapterId, link.Group, reliable: false);
             // Nothing can be shown to measure better than a copy that has not been measured.
-            var beaten = score is not null && byChapter[link.ChapterId].Any(other =>
+            var beatenBy = byChapter[link.ChapterId].Where(other =>
+                score is not null &&
                 other.SourceMappingId != link.SourceMappingId && !demoted.ContainsKey(other.SourceMappingId) &&
-                held?.Contains(sources[other.SourceMappingId].Mapping.SourceName) != true &&
                 Score(other.SourceMappingId, other.SourceChapterId, other.Group, reliable: true) is { } theirs &&
-                QualityScorer.Allows(profile, theirs.Tier) && theirs.Score > score.Score &&
-                // Where the profile would swap the better-measured copy for this one anyway, take it at once.
-                !QualityScorer.IsUpgrade(profile, theirs, null, trusted: false, score, candidateWidth: 1, null));
-            if (!beaten)
-            {
-                first.TryAdd(link.ChapterId, link.SourceMappingId);
-            }
+                QualityScorer.Allows(profile, theirs.Tier) &&
+                // Whichever copy the profile would swap the other for wins at once, so neither is fetched twice.
+                (Replaces(score, theirs) || theirs.Score > score.Score && !Replaces(theirs, score)));
+            releases.TryAdd(link.ChapterId, new(link.SourceMappingId, beatenBy.Select(l => l.SourceMappingId).ToHashSet()));
         }
 
-        return first;
+        return releases;
+
+        bool Replaces(QualityScore current, QualityScore candidate) =>
+            QualityScorer.IsUpgrade(profile, current, null, trusted: false, candidate, candidateWidth: 1, null);
 
         QualityScore? Score(int mappingId, string sourceChapterId, string? group, bool reliable)
         {
