@@ -105,7 +105,7 @@ public class SourceOrderService(SourceRegistry registry, ChapterFileQualityServi
         var ranked = SourceRanking.Order(evaluator.Profile,
             mappings.Select(m => new SourceRanking.Entry(m.Id, m.Priority, scores[m.Id], estimates.ContainsKey(m.Id))));
         var outcomes = await OutcomesAsync(db, mappings, ct);
-        var truncated = SourcePageCounts.Truncated(await db.SourceQualitySamples.AsNoTracking()
+        var truncated = SourcePageCounts.Truncated(await SourceQualitySamples.OfChapters(db).AsNoTracking()
             .Where(q => q.SeriesId == seriesId && q.PageCount > 0)
             .Select(q => new SourcePageCounts.Sample(q.SourceMappingId, q.ChapterId, q.PageCount, q.MedianWidth, q.MedianHeight))
             .ToListAsync(ct));

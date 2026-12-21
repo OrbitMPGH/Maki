@@ -36,7 +36,7 @@ public static partial class ReleaseTags
     // matched exactly: ignoring case would also reject real groups spelled "End", "Fin" or "Tr".
     private static readonly HashSet<string> CaseSensitiveNoiseTokens = new(StringComparer.Ordinal)
     {
-        "END", "Fin",
+        "END", "Fin", "NA",
         "DE", "FR", "ES", "PT", "PT-BR", "BR", "PL", "RU", "TR", "JP", "KR", "CN"
     };
 
@@ -50,9 +50,9 @@ public static partial class ReleaseTags
         "German", "Deutsch", "French", "Français", "Francais", "VF", "VOSTFR", "Spanish", "Español",
         "Espanol", "Portuguese", "Português", "Portugues", "Polish", "Polski", "Russian", "Русский",
         "Turkish", "Türkçe", "Turkce", "Japanese", "日本語", "Korean", "한국어", "Chinese", "中文", "简体",
-        "BW", "c2c", "Censored", "Chapter", "Chapters", "Color", "Colored", "Colour", "Coloured",
+        "BW", "c2c", "Censored", "Chapter", "Chapters", "cmp", "Color", "Colored", "Colour", "Coloured",
         "Compilation", "compilation", "Complete", "Completed", "Digital", "Digital-HD",
-        "Digital-Compilation", "English", "Fan", "Fanmade", "Fixed", "HD", "Manga", "Manhua",
+        "Digital-Compilation", "dig", "English", "Fan", "Fanmade", "Fixed", "HD", "mag", "Manga", "Manhua",
         "Manhwa", "Official", "Omnibus", "One-shot", "Oneshot", "Ongoing", "Raw", "Raws", "rip",
         "Remastered", "Scan", "scanned", "Scanlation", "Tankobon", "Tankoubon", "Uncensored",
         "Volume", "Volumes", "web", "web-dl", "webdl", "webrip", "Webtoon",

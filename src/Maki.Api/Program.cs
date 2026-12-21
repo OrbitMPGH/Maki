@@ -574,6 +574,18 @@ try
         .AddHttpMessageHandler(() => new RateLimitingHandler(madokamiLimiter))
         .AddHttpMessageHandler(() => new RequestTimeoutHandler(TimeSpan.FromSeconds(60)))
         .AddHttpMessageHandler(() => new RateLimitDetectingHandler());
+    builder.Services.AddHttpClient(MadokamiSource.ReaderHttpClientName, client =>
+        {
+            client.BaseAddress = new Uri("https://manga.madokami.al/");
+            client.DefaultRequestHeaders.UserAgent.ParseAdd(browserUa);
+        })
+        .ForSource(MadokamiSource.SourceName, proxy =>
+        {
+            var handler = PublicAddressGuard.CreateManualRedirectHandler(proxy);
+            handler.UseCookies = false;
+            return handler;
+        })
+        .RateLimited(madokamiLimiter, TimeSpan.FromSeconds(30));
 
     // MangaDenizi fetches its scrambled page images through this client (absolute URLs, so no
     // BaseAddress), at the same 1 req/s as its API client.

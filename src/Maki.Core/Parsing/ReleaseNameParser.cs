@@ -15,6 +15,9 @@ public record ParsedReleaseFile(decimal? Number, int? Volume, int? VolumeEnd)
     public bool IsVolume => Number is null && Volume is not null;
     public bool IsRecognized => Number is not null || Volume is not null;
 
+    /// <summary>Last chapter of a file named for a range ("c006-014"); null when it names one chapter.</summary>
+    public decimal? NumberEnd { get; init; }
+
     /// <summary>
     /// Trimmed contents of every parenthesised or bracketed group in the file name, in order of
     /// appearance: "(2024) (Digital) (1r0n)" becomes ["2024", "Digital", "1r0n"]. Read by
@@ -250,13 +253,13 @@ public static partial class ReleaseNameParser
     {
         // Explicit chapter marker wins ("Chapter 0001", "Ch. 10.5").
         var chapter = profile.ChapterMatches(stripped).FirstOrDefault();
-        if (chapter is not null && ChapterRange(chapter) is var (number, _))
+        if (chapter is not null && ChapterRange(chapter) is var (number, numberEnd))
         {
             var volumeForChapter = profile.VolumeMatches(stripped).FirstOrDefault();
             return new ParsedReleaseFile(
                 number,
                 volumeForChapter is not null ? MarkerInt(volumeForChapter.Groups[1].Value) : null,
-                null);
+                null) { NumberEnd = numberEnd };
         }
 
         // Volume marker ("v01", "v01-02", "Vol. 3").

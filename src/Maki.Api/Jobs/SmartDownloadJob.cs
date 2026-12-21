@@ -197,7 +197,7 @@ public class SmartDownloadJob(
         }
 
         if (!scoutOnMatch || run is not null || chapters.Any(c => c.ChapterFileId != null) ||
-            await db.SourceQualitySamples.AnyAsync(s => s.SeriesId == seriesId, ct))
+            await SourceQualitySamples.OfChapters(db).AnyAsync(s => s.SeriesId == seriesId, ct))
         {
             return false;
         }

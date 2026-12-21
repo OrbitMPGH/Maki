@@ -152,6 +152,86 @@ public class SourceScoutTests : IDisposable
             db, scout, _world.SeriesId, chapters, scoutOnMatch: true, CancellationToken.None));
     }
 
+    /// <summary>A Madokami-style volume archive, linked to the official mapping only.</summary>
+    private int VolumeEntry(int volume)
+    {
+        using var db = _world.Db.NewContext();
+        var chapter = new Chapter { SeriesId = _world.SeriesId, Volume = volume, NumberRaw = $"v{volume:00}" };
+        db.Chapters.Add(chapter);
+        db.SaveChanges();
+        db.ChapterSourceLinks.Add(new ChapterSourceLink
+        {
+            ChapterId = chapter.Id, SourceMappingId = _world.OfficialMappingId, SourceChapterId = $"v{volume}"
+        });
+        db.SaveChanges();
+        return chapter.Id;
+    }
+
+    [Fact]
+    public async Task Volumes_are_never_sampled()
+    {
+        _world.Seed();
+        var requested = new List<string>();
+        _world.AggPages = UpgradeWorld.InlinePages(20, 700);
+        _world.OfficialPages = c =>
+        {
+            lock (requested)
+            {
+                requested.Add(c.SourceChapterId);
+            }
+
+            return UpgradeWorld.InlinePages(20, 1600)(c);
+        };
+        _world.Chapter(1, withFile: false);
+        VolumeEntry(1);
+        VolumeEntry(2);
+        var scout = Scout();
+
+        await scout.RunNowAsync(_world.SeriesId, CancellationToken.None);
+
+        Assert.Equal(["o1"], requested);
+        Assert.Equal(["1"], scout.Snapshot(_world.SeriesId)!.Chapters);
+    }
+
+    [Fact]
+    public async Task A_source_with_nothing_but_volumes_is_skipped()
+    {
+        _world.Seed();
+        VolumeEntry(1);
+        var scout = Scout();
+
+        await scout.RunNowAsync(_world.SeriesId, CancellationToken.None);
+
+        Assert.All(scout.Snapshot(_world.SeriesId)!.Sources, s => Assert.Equal("skipped", s.State));
+        Assert.Empty(Samples());
+    }
+
+    [Fact]
+    public async Task A_volume_measured_earlier_neither_ranks_a_source_nor_counts_as_measured()
+    {
+        _world.Seed();
+        var volume = VolumeEntry(1);
+        using var db = _world.Db.NewContext();
+        db.SourceQualitySamples.Add(new SourceQualitySample
+        {
+            SourceMappingId = _world.OfficialMappingId, SeriesId = _world.SeriesId, ChapterId = volume,
+            PageCount = 165, MedianWidth = 1500, MedianHeight = 2250, SizeBytes = 60_000_000, MeasuredAtUtc = DateTime.UtcNow
+        });
+        db.SaveChanges();
+        var mapping = db.SourceMappings.Single(m => m.Id == _world.OfficialMappingId);
+
+        await SourceQualitySamples.RecordAsync(db, mapping, VolumeEntry(2), SourceQualityOrigin.Download, 165, 1500, 2250,
+            60_000_000, "png", DateTime.UtcNow, CancellationToken.None);
+        db.SaveChanges();
+
+        Assert.Single(Samples());
+        Assert.Empty(await SourceQualitySamples.EstimatesAsync(db, _world.SeriesId, CancellationToken.None));
+        Assert.Empty(await SourceQualitySamples.LibraryEstimatesAsync(db, CancellationToken.None));
+        var chapters = db.Chapters.AsNoTracking().Where(c => c.SeriesId == _world.SeriesId).ToList();
+        Assert.True(await SmartDownloadJob.WaitsForMeasurementAsync(
+            db, Scout(), _world.SeriesId, chapters, scoutOnMatch: true, CancellationToken.None));
+    }
+
     [Fact]
     public async Task A_finished_run_that_measured_nothing_does_not_hold_smart_download()
     {

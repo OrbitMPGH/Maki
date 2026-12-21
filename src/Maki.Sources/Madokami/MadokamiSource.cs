@@ -2,6 +2,8 @@ using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
 using AngleSharp.Dom;
 using AngleSharp.Html.Parser;
 using Maki.Core.Configuration;
@@ -16,19 +18,22 @@ namespace Maki.Sources.Madokami;
 /// <summary>
 /// Madokami, a directory listing of archives behind HTTP Basic auth. The series id is the decoded
 /// directory path ("Manga/A/AI/AISH/Aishiteru Game wo Owarasetai"), a chapter id the decoded path of
-/// one archive in it. Each archive is downloaded whole and its pages staged on disk, since the site's
-/// reader renders one page per request and the archive is the original.
+/// one archive in it. A download takes the archive whole and stages its pages on disk; a sample of a
+/// few pages, or a page count, comes from the site's reader, which serves the archive's own images.
 /// </summary>
-public class MadokamiSource(
+public partial class MadokamiSource(
     IHttpClientFactory httpClientFactory,
     IAppSettings settings,
     ILogger<MadokamiSource> logger,
-    string? stagingRoot = null) : ISource, ILoginSource
+    string? stagingRoot = null) : ISource, ILoginSource, IPreviewPagesSource, IPageCountSource
 {
     public const string HttpClientName = "source-madokami";
 
     /// <summary>Streams archives: no body buffering and no whole-request deadline, only <see cref="ArchiveIdleTimeout"/>.</summary>
     public const string ArchiveHttpClientName = "source-madokami-archive";
+
+    /// <summary>The site's reader: keeps its own cookies and follows no redirect, so a lapsed session is seen.</summary>
+    public const string ReaderHttpClientName = "source-madokami-reader";
     public const string SourceName = "madokami";
 
     /// <summary>A volume archive is a few hundred MB; anything past this is not one chapter.</summary>
@@ -218,9 +223,32 @@ public class MadokamiSource(
         return new Listing(files, folders);
     }
 
+    // Two digits at least: "(v2)" marks a second scan of the same chapters, not volume 2.
+    [GeneratedRegex(@"^v(?:ol\.?\s*)?([0-9]{2,3})$", RegexOptions.IgnoreCase)]
+    private static partial Regex VolumeTag();
+
+    /// <summary>
+    /// "Title - c006-014x1 (v02) [dig] [Group].zip" is volume 2 under its chapter numbers. The parser reads
+    /// the first of them, which would fetch the whole volume as chapter 6.
+    /// </summary>
+    private static ParsedReleaseFile AsVolume(ParsedReleaseFile parsed)
+    {
+        if (parsed is not { Number: { } first, NumberEnd: { } last } || last - first < 1)
+        {
+            return parsed;
+        }
+
+        var volume = parsed.Volume ?? parsed.Tags
+            .Select(t => VolumeTag().Match(t))
+            .Where(m => m.Success)
+            .Select(m => (int?)int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture))
+            .FirstOrDefault();
+        return volume is null ? parsed : parsed with { Number = null, NumberEnd = null, Volume = volume };
+    }
+
     internal SourceChapter ToChapter(string sourceSeriesId, ListedFile file)
     {
-        var parsed = ReleaseNameParser.ParseFileName(file.Name);
+        var parsed = AsVolume(ReleaseNameParser.ParseFileName(file.Name));
         var bare = Path.GetFileNameWithoutExtension(file.Name);
         // A volume archive (a range files under its first volume) is a volume entry: no title, so
         // sync tells it apart by volume and it labels itself "Vol.N".
@@ -247,11 +275,7 @@ public class MadokamiSource(
 
     public async Task<ChapterPages> GetPagesAsync(SourceChapter chapter, CancellationToken ct = default)
     {
-        if (!IsSafePath(chapter.SourceChapterId) || !IsArchive(chapter.SourceChapterId))
-        {
-            throw new ArgumentException($"Not a Madokami archive path: {chapter.SourceChapterId}");
-        }
-
+        RequireArchivePath(chapter);
         var login = await RequireLoginAsync(ct);
         SweepStaleStaging();
         var directory = Path.Combine(_stagingRoot, Guid.NewGuid().ToString("N"));
@@ -282,6 +306,149 @@ public class MadokamiSource(
             TryDeleteDirectory(directory);
             throw;
         }
+    }
+
+    /// <summary>
+    /// The same pages <see cref="GetPagesAsync"/> stages, each fetched on its own when it is read. There is no
+    /// falling back to the archive: a sample is not worth hundreds of MB, so a reader that cannot open it fails.
+    /// </summary>
+    public async Task<ChapterPages> GetPreviewPagesAsync(SourceChapter chapter, CancellationToken ct = default)
+    {
+        var path = RequireArchivePath(chapter);
+        var entries = await ReaderEntriesAsync(path, ct);
+        // The downloader names each page by the extension its URL path ends in.
+        var url = UrlFor(path);
+        return new ChapterPages([.. entries.Select((entry, i) => new PageRequest(
+            $"{url}/{i.ToString("D5", CultureInfo.InvariantCulture)}{Path.GetExtension(entry).ToLowerInvariant()}",
+            Fetch: token => ReaderImageAsync(path, entry, token)))]);
+    }
+
+    public async Task<int> CountPagesAsync(SourceChapter chapter, CancellationToken ct = default) =>
+        (await ReaderEntriesAsync(RequireArchivePath(chapter), ct)).Count;
+
+    private static string RequireArchivePath(SourceChapter chapter) =>
+        IsSafePath(chapter.SourceChapterId) && IsArchive(chapter.SourceChapterId)
+            ? chapter.SourceChapterId
+            : throw new ArgumentException($"Not a Madokami archive path: {chapter.SourceChapterId}");
+
+    /// <summary>The archive's image entries in reading order, as the reader page lists them.</summary>
+    private async Task<IReadOnlyList<string>> ReaderEntriesAsync(string path, CancellationToken ct)
+    {
+        // The reader takes the whole path as one segment, so its slashes are encoded twice.
+        var html = Encoding.UTF8.GetString(await GetFromReaderAsync(
+            $"reader/{Uri.EscapeDataString(Uri.EscapeDataString("/" + path))}", ct));
+        var json = Parser.ParseDocument(html).QuerySelector("#reader")?.GetAttribute("data-files");
+        List<string>? files = null;
+        try
+        {
+            files = json is null ? null : JsonSerializer.Deserialize<List<string>>(json);
+        }
+        catch (JsonException ex)
+        {
+            logger.LogDebug(ex, "Madokami's reader listed {Path} in a form Maki cannot read", path);
+        }
+
+        var entries = (files ?? []).Where(CbzReader.IsImage).Order(NaturalFileNameComparer.Instance).ToList();
+        return entries.Count switch
+        {
+            0 => throw new InvalidOperationException($"Madokami's reader lists no pages for {path}"),
+            > ArchiveHealthAnalyzer.MaxPages =>
+                throw new InvalidDataException($"Madokami archive has more than {ArchiveHealthAnalyzer.MaxPages} pages"),
+            _ => entries
+        };
+    }
+
+    private Task<byte[]> ReaderImageAsync(string path, string entry, CancellationToken ct) =>
+        GetFromReaderAsync($"reader/image?path={Uri.EscapeDataString("/" + path)}&file={Uri.EscapeDataString(entry)}", ct);
+
+    /// <summary>The cookies a signed-in visit to /login handed out, for the login they belong to.</summary>
+    private sealed record ReaderSession(MadokamiLogin Login, CookieContainer Cookies);
+
+    private readonly SemaphoreSlim _signingIn = new(1, 1);
+    private ReaderSession? _readerSession;
+
+    /// <summary>
+    /// The reader ignores Basic auth on its own and wants the session /login starts. One that lapsed
+    /// redirects to /login, so it is replaced once and the request sent again.
+    /// </summary>
+    private async Task<byte[]> GetFromReaderAsync(string relative, CancellationToken ct)
+    {
+        var login = await RequireLoginAsync(ct);
+        ReaderSession? lapsed = null;
+        while (true)
+        {
+            var session = await ReaderSessionAsync(login, lapsed, ct);
+            using var response = await SendToReaderAsync(relative, session, ct);
+            if ((int)response.StatusCode is < 300 or >= 400)
+            {
+                EnsureSignedIn(response);
+                response.EnsureSuccessStatusCode();
+                return await response.Content.ReadAsByteArrayAsync(ct);
+            }
+
+            if (lapsed is not null)
+            {
+                throw new HttpRequestException("Madokami's reader did not accept the session it was given", null, response.StatusCode);
+            }
+
+            lapsed = session;
+        }
+    }
+
+    private async Task<ReaderSession> ReaderSessionAsync(MadokamiLogin login, ReaderSession? lapsed, CancellationToken ct)
+    {
+        await _signingIn.WaitAsync(ct);
+        try
+        {
+            // Another page may have replaced the lapsed session while this one waited.
+            if (_readerSession is { } current && current.Login == login && !ReferenceEquals(current, lapsed))
+            {
+                return current;
+            }
+
+            var session = new ReaderSession(login, new CookieContainer());
+            using var response = await SendToReaderAsync("login", session, ct);
+            EnsureSignedIn(response);
+            if ((int)response.StatusCode >= 400)
+            {
+                response.EnsureSuccessStatusCode();
+            }
+
+            if (session.Cookies.Count == 0)
+            {
+                throw new HttpRequestException("Madokami's reader started no session", null, response.StatusCode);
+            }
+
+            _readerSession = session;
+            return session;
+        }
+        finally
+        {
+            _signingIn.Release();
+        }
+    }
+
+    private async Task<HttpResponseMessage> SendToReaderAsync(string relative, ReaderSession session, CancellationToken ct)
+    {
+        var client = httpClientFactory.CreateClient(ReaderHttpClientName);
+        var uri = OnSite(client, relative);
+        using var request = new HttpRequestMessage(HttpMethod.Get, uri);
+        request.Headers.Authorization = Basic(session.Login);
+        if (session.Cookies.GetCookieHeader(uri) is { Length: > 0 } cookies)
+        {
+            request.Headers.Add("Cookie", cookies);
+        }
+
+        var response = await client.SendAsync(request, ct);
+        if (response.Headers.TryGetValues("Set-Cookie", out var set))
+        {
+            foreach (var cookie in set)
+            {
+                session.Cookies.SetCookies(uri, cookie);
+            }
+        }
+
+        return response;
     }
 
     /// <summary>Signs in with the given login; for the settings card's Test button.</summary>

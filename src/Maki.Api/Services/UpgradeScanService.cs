@@ -478,7 +478,8 @@ public class UpgradeScanService(
                 }
 
                 // Only once the listing alone could still win, so a loser for good stays score_not_higher.
-                if (estimates.GetValueOrDefault(mapping.Id) is { } estimate && estimate.IsReliable(now))
+                // The estimate is of the source's chapters, which says nothing about its volumes.
+                if (!Chapter.IsVolumeEntry(chapter) && estimates.GetValueOrDefault(mapping.Id) is { } estimate && estimate.IsReliable(now))
                 {
                     listing = estimate.Apply(listing);
                     if (!evaluator.CouldUpgrade(current.Score, file.PageCount, file.Trusted, listing))
