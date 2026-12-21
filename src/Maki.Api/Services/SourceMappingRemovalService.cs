@@ -36,7 +36,8 @@ public class SourceMappingRemovalService(
     ReaderArchiveCache archives,
     ChapterFileDeletion deletion,
     ILogger<SourceMappingRemovalService> logger,
-    ReadingProgressService? progress = null)
+    ReadingProgressService? progress = null,
+    SourceRegistry? sourceRegistry = null)
 {
     public async Task<SourceMappingRemovalResult?> RemoveAsync(
         int mappingId, bool deleteFiles, CancellationToken ct = default)
@@ -171,6 +172,8 @@ public class SourceMappingRemovalService(
             cancelled = await CancelAffectedQueueItemsAsync(mapping, removed, CancellationToken.None);
             db.Chapters.RemoveRange(removed);
             db.SourceMappings.Remove(mapping);
+            // In the same save, so automatic matching can never write the entry back.
+            await SourceMappingRejections.RejectAsync(db, sourceRegistry, mapping, CancellationToken.None);
             mapping.Series.NumberingClash = NumberingClashDetector.WithoutSource(mapping.Series.NumberingClash, mapping.SourceName);
             await db.SaveChangesAsync(CancellationToken.None);
             await transaction.CommitAsync(CancellationToken.None);

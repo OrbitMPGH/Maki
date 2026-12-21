@@ -68,4 +68,13 @@ public class SourceMapping
 
     /// <summary>How this mapping was matched. See <see cref="SourceMappingOrigin"/>.</summary>
     public SourceMappingOrigin Origin { get; set; } = SourceMappingOrigin.Unknown;
+
+    /// <summary>When source discovery linked it; null for every other way a mapping is made.</summary>
+    public DateTime? DiscoveredAt { get; set; }
+
+    /// <summary>
+    /// When discovery may try this mapping's first chapter listing again, after it failed. Only read
+    /// while <see cref="DiscoveredAt"/> is set and <see cref="ChapterSnapshotAt"/> is null.
+    /// </summary>
+    public DateTime? ListingRetryAt { get; set; }
 }

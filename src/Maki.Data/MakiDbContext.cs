@@ -62,6 +62,8 @@ public class MakiDbContext(DbContextOptions<MakiDbContext> options, DataScope? s
     public DbSet<HealthHistory> HealthHistory => Set<HealthHistory>();
     public DbSet<SourceMapping> SourceMappings => Set<SourceMapping>();
     public DbSet<SourceNearMiss> SourceNearMisses => Set<SourceNearMiss>();
+    public DbSet<SourceMappingRejection> SourceMappingRejections => Set<SourceMappingRejection>();
+    public DbSet<SourceSearchState> SourceSearchStates => Set<SourceSearchState>();
     public DbSet<ChapterSourceLink> ChapterSourceLinks => Set<ChapterSourceLink>();
     public DbSet<ChapterFold> ChapterFolds => Set<ChapterFold>();
     public DbSet<DownloadQueueItem> DownloadQueue => Set<DownloadQueueItem>();
@@ -844,6 +846,21 @@ public class MakiDbContext(DbContextOptions<MakiDbContext> options, DataScope? s
             e.HasQueryFilter(m => _scope.Unrestricted || _scope.AllRootFolders || Series.Any(s => s.Id == m.SeriesId));
             e.HasOne<Series>().WithMany().HasForeignKey(m => m.SeriesId).OnDelete(DeleteBehavior.Cascade);
             e.HasIndex(m => new { m.SeriesId, m.SourceName, m.SourceSeriesId }).IsUnique();
+        });
+
+        modelBuilder.Entity<SourceMappingRejection>(e =>
+        {
+            e.HasQueryFilter(m => _scope.Unrestricted || _scope.AllRootFolders || Series.Any(s => s.Id == m.SeriesId));
+            e.HasOne<Series>().WithMany().HasForeignKey(m => m.SeriesId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(m => new { m.SeriesId, m.SourceName, m.SourceSeriesId }).IsUnique();
+        });
+
+        modelBuilder.Entity<SourceSearchState>(e =>
+        {
+            e.HasKey(s => new { s.SeriesId, s.SourceName });
+            e.HasQueryFilter(m => _scope.Unrestricted || _scope.AllRootFolders || Series.Any(s => s.Id == m.SeriesId));
+            e.HasOne<Series>().WithMany().HasForeignKey(s => s.SeriesId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(s => new { s.SourceName, s.NextSearchAt });
         });
 
         modelBuilder.Entity<ChapterSourceLink>(e =>

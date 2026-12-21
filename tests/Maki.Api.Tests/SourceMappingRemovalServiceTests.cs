@@ -40,6 +40,23 @@ public class SourceMappingRemovalServiceTests : IDisposable
     };
 
     [Fact]
+    public async Task Removal_records_the_entry_so_matching_never_links_it_again()
+    {
+        var seriesId = _db.SeedSeries(mappings: Mapping("wrong"));
+        int wrongId;
+        using (var db = _db.NewContext())
+        {
+            wrongId = db.SourceMappings.Single(m => m.SeriesId == seriesId).Id;
+        }
+
+        await BuildService().RemoveAsync(wrongId, deleteFiles: false);
+
+        using var check = _db.NewContext();
+        var rejection = Assert.Single(check.SourceMappingRejections);
+        Assert.Equal((seriesId, "wrong", "wrong-series"), (rejection.SeriesId, rejection.SourceName, rejection.SourceSeriesId));
+    }
+
+    [Fact]
     public async Task Partial_cleanup_requires_snapshots_for_remaining_live_mappings()
     {
         var seriesId = _db.SeedSeries(mappings: [Mapping("wrong"), Mapping("good")]);

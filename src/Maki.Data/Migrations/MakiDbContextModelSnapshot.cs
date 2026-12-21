@@ -2982,6 +2982,9 @@ namespace Maki.Data.Migrations
                     b.Property<DateTime?>("ChapterSnapshotAt")
                         .HasColumnType("TEXT");
 
+                    b.Property<DateTime?>("DiscoveredAt")
+                        .HasColumnType("TEXT");
+
                     b.Property<bool>("Enabled")
                         .HasColumnType("INTEGER");
 
@@ -2992,6 +2995,9 @@ namespace Maki.Data.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<DateTime?>("LastRefresh")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("ListingRetryAt")
                         .HasColumnType("TEXT");
 
                     b.Property<int>("Origin")
@@ -3024,6 +3030,34 @@ namespace Maki.Data.Migrations
                         .IsUnique();
 
                     b.ToTable("SourceMappings");
+                });
+
+            modelBuilder.Entity("Maki.Core.Entities.SourceMappingRejection", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("SeriesId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("SourceName")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SourceSeriesId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SeriesId", "SourceName", "SourceSeriesId")
+                        .IsUnique();
+
+                    b.ToTable("SourceMappingRejections");
                 });
 
             modelBuilder.Entity("Maki.Core.Entities.SourceNearMiss", b =>
@@ -3127,6 +3161,36 @@ namespace Maki.Data.Migrations
                         .IsUnique();
 
                     b.ToTable("SourceQualitySamples");
+                });
+
+            modelBuilder.Entity("Maki.Core.Entities.SourceSearchState", b =>
+                {
+                    b.Property<int>("SeriesId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("SourceName")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("FailureStreak")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("LastAttemptAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("LastOutcome")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("NextSearchAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("NoMatchStreak")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("SeriesId", "SourceName");
+
+                    b.HasIndex("SourceName", "NextSearchAt");
+
+                    b.ToTable("SourceSearchStates");
                 });
 
             modelBuilder.Entity("Maki.Core.Entities.StatsEvent", b =>
@@ -4750,6 +4814,15 @@ namespace Maki.Data.Migrations
                     b.Navigation("Series");
                 });
 
+            modelBuilder.Entity("Maki.Core.Entities.SourceMappingRejection", b =>
+                {
+                    b.HasOne("Maki.Core.Entities.Series", null)
+                        .WithMany()
+                        .HasForeignKey("SeriesId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Maki.Core.Entities.SourceNearMiss", b =>
                 {
                     b.HasOne("Maki.Core.Entities.Series", null)
@@ -4768,6 +4841,15 @@ namespace Maki.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("SourceMapping");
+                });
+
+            modelBuilder.Entity("Maki.Core.Entities.SourceSearchState", b =>
+                {
+                    b.HasOne("Maki.Core.Entities.Series", null)
+                        .WithMany()
+                        .HasForeignKey("SeriesId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Maki.Core.Entities.StatsEvent", b =>
