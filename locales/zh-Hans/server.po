@@ -6908,6 +6908,11 @@ msgstr "安装“同样读完”关联表"
 msgid "health.job.pageShare"
 msgstr "安装页面共享表"
 
+#. English: Install the recommendation ranker
+#: src/Maki.Api/Services/JobLabels.cs
+msgid "health.job.ranker"
+msgstr ""
+
 #. English: Check the drop folder
 #: src/Maki.Api/Services/JobLabels.cs
 #, fuzzy
@@ -7922,6 +7927,42 @@ msgstr "已发布的页面共享表使用的结构比此版本能读取的更新
 #, fuzzy
 msgid "install.pageShare.truncated"
 msgstr "已发布的页面共享表似乎不完整，已忽略。"
+
+#. English: The local recommendation ranker is already current.
+#: src/Maki.Metadata/Ranking/RankerInstaller.cs
+msgid "install.ranker.current"
+msgstr ""
+
+#. English: The recommendation ranker is turned off.
+#: src/Maki.Metadata/Ranking/RankerInstaller.cs
+msgid "install.ranker.disabled"
+msgstr ""
+
+#. {rows} is the raw install count.
+#. English: Installed the recommendation ranker ({rows, plural, one {# page-share row} other {# page-share rows}})
+#: src/Maki.Metadata/Ranking/RankerInstaller.cs
+msgid "install.ranker.installed"
+msgstr ""
+
+#. English: The recommendation ranker manifest is malformed.
+#: src/Maki.Metadata/Ranking/RankerInstaller.cs
+msgid "install.ranker.manifestMalformed"
+msgstr ""
+
+#. English: Could not read the recommendation ranker manifest.
+#: src/Maki.Metadata/Ranking/RankerInstaller.cs
+msgid "install.ranker.manifestUnavailable"
+msgstr ""
+
+#. English: The published recommendation ranker uses a newer format than this build reads.
+#: src/Maki.Metadata/Ranking/RankerInstaller.cs
+msgid "install.ranker.schemaNewer"
+msgstr ""
+
+#. English: The published recommendation ranker looks truncated; ignoring it.
+#: src/Maki.Metadata/Ranking/RankerInstaller.cs
+msgid "install.ranker.truncated"
+msgstr ""
 
 #. English: The local index is already current.
 #: src/Maki.Metadata/Embedding/PrebuiltIndexInstaller.cs

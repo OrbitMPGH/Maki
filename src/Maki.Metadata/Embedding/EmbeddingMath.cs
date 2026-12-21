@@ -1058,6 +1058,12 @@ public static class EmbeddingMath
     /// </param>
     /// <param name="PopularityRank">The stored global popularity rank, 0 when unknown.</param>
     /// <param name="Score">What <see cref="HybridScore"/> returned for the row.</param>
+    public const byte AvailFeel = 1 << 0;
+    public const byte AvailTaste = 1 << 1;
+    public const byte AvailEase = 1 << 2;
+    public const byte AvailCoRead = 1 << 3;
+    public const byte AvailGraph = 1 << 4;
+
     public readonly record struct CandidateFeatures(
         long Id,
         double Semantic,
@@ -1075,7 +1081,14 @@ public static class EmbeddingMath
         double Ease = 0,
         int Route = 0,
         long PopularityRank = 0,
-        double Score = 0);
+        double Score = 0,
+        byte AvailabilityFlags = 0,
+        int Year = 0,
+        int Chapters = 0,
+        byte TypeId = 0,
+        byte StatusId = 0,
+        double PageShareTerm = 0,
+        double DemoteTerm = 0);
 
     /// <summary>
     /// Weights for the hybrid score. Semantic similarity leads; genre/tag/author/quality

@@ -275,8 +275,10 @@ builds some on the old version first.
       few minutes after startup.
 - [ ] **8.6** If a recommendation installer tag, format version, or whole-shelf ranking changed
       since the previous tag (for example Wave 2's `ease-table-v2-latest`, `page-share-feel-v2-latest`,
-      and `page-share-v2-latest`), publish the matching full-population (`reserveSpec=none`)
-      artifacts with `./distribution/publish-graph.ps1 -Publish` **before** cutting the release tag
+      and `page-share-v2-latest`, and Wave 3's `ranker-v1-latest`), publish the matching
+      full-population (`reserveSpec=none`; the ranker's model is the one exception, see
+      `docs/agent-notes/recommendations.md`) artifacts with `./distribution/publish-graph.ps1 -Publish`
+      **before** cutting the release tag
       so upgraded installs pull the matched bundle instead of running on stale local tables.
 
 ## 9. Release-specific

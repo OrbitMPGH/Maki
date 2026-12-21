@@ -68,7 +68,7 @@ def overlap_module():
     return module
 
 
-def training_fold(about):
+def training_fold(about, allow_reserved_ranker=False):
     folds = about.get("artifactFolds", {})
     reserves = about.get("artifactReserves", {})
     reserve = (about.get("reserveSpec") or "none").strip()
@@ -81,13 +81,14 @@ def training_fold(about):
     limited = {k: v for k, v in folds.items() if v not in ("all", "off")}
     if limited:
         return "; ".join(f"{k} {v}" for k, v in sorted(limited.items()))
-    limited_res = {k: v for k, v in reserves.items() if v not in ("none", "off", "", None)}
+    limited_res = {k: v for k, v in reserves.items()
+                   if v not in ("none", "off", "", None) and not (allow_reserved_ranker and k == "ranker")}
     if limited_res:
         return "; ".join(f"{k} reserve {v}" for k, v in sorted(limited_res.items()))
     return "all"
 
 
-def reserve_spec_of(abouts):
+def reserve_spec_of(abouts, allow_reserved_ranker=False):
     specs = set()
     fold_users = set()
     splits = set()
@@ -106,6 +107,10 @@ def reserve_spec_of(abouts):
             if art_val in (None, "", "off", "absent"):
                 continue
             norm_val = str(art_val).strip() or "none"
+            # The shipped ranker keeps the reserve held out on purpose; its production table still
+            # comes from every reader's pages, and only this one upstream may differ.
+            if allow_reserved_ranker and art_name == "ranker" and reserve == "none":
+                continue
             if norm_val != reserve:
                 sys.exit(
                     f"error: picks sidecar declares reserveSpec '{reserve}', but upstream {art_name} "
@@ -150,6 +155,9 @@ def main():
     parser.add_argument("--min-readers", type=int, default=1000, help="pages each dump must hold")
     parser.add_argument("--combine", choices=("max", "pool"), default="max",
                         help="with several dumps: each title's larger share (max) or one share over every page (pool)")
+    parser.add_argument("--allow-reserved-ranker", action="store_true",
+                        help="production table for the shipped ranker: its model may hold the reserve out "
+                             "while the pages come from every reader")
     parser.add_argument("--bundle-version", default=None,
                         help="optional release bundle identifier recorded in meta.bundleVersion")
     args = parser.parse_args()
@@ -163,12 +171,12 @@ def main():
     else:
         share = overlap.combine_max([overlap.conditional(pages, min_open=args.min_open) for pages, _ in dumps])
     abouts = [about for _, about in dumps]
-    folds = [training_fold(about) for about in abouts]
+    folds = [training_fold(about, args.allow_reserved_ranker) for about in abouts]
     distinct_folds = sorted(set(folds))
     if len(distinct_folds) > 1:
         sys.exit(f"error: picks dumps disagree on trainingFold: {distinct_folds}")
     fold = distinct_folds[0] if distinct_folds else "all"
-    reserve = reserve_spec_of(abouts)
+    reserve = reserve_spec_of(abouts, args.allow_reserved_ranker)
 
     def joined(key):
         values = []
@@ -203,6 +211,9 @@ def main():
     }
     if args.bundle_version:
         meta["bundleVersion"] = args.bundle_version
+    if args.allow_reserved_ranker:
+        ranker_reserves = sorted({str((about.get("artifactReserves") or {}).get("ranker") or "off") for about in abouts})
+        meta["rankerReserveSpec"] = "+".join(ranker_reserves)
     if len(dumps) > 1:
         meta["combine"] = args.combine
     conn.executemany("INSERT INTO meta VALUES (?, ?)", sorted(meta.items()))

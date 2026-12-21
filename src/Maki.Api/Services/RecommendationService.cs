@@ -73,7 +73,8 @@ public class RecommendationService(
     Maki.Metadata.PageShare.PageShareCache? pageShareCache = null,
     Maki.Metadata.Ease.EaseCache? easeCache = null,
     Maki.Metadata.Feel.FeelVectorOptions? feelOptions = null,
-    Maki.Metadata.PageShare.FeelPageShare? feelPageShare = null)
+    Maki.Metadata.PageShare.FeelPageShare? feelPageShare = null,
+    Maki.Metadata.Ranking.RankerCache? rankerCache = null)
 {
     private readonly KnownTitleTuning _known = knownTitles ?? KnownTitleTuning.Default;
 
@@ -217,7 +218,7 @@ public class RecommendationService(
         RecommendationRequest Request, string BaseKey, IReadOnlyList<long> Seeds, IReadOnlyList<long> LibraryIds,
         RecommendationFilters Filters, IReadOnlyDictionary<long, double> SeedWeight,
         IReadOnlyDictionary<long, double> Avoided, bool CoGraph, bool CoRead, bool TasteVectors, bool Ease,
-        bool PageShare, bool Lanes, bool FeelVectors, IReadOnlyDictionary<long, double> Demote,
+        bool PageShare, bool Lanes, bool FeelVectors, bool Ranker, IReadOnlyDictionary<long, double> Demote,
         IReadOnlySet<long> KnownExcluded, int PoolSize, HashSet<long> Suppressed);
 
     private async Task<PoolInputs?> PrepareAsync(
@@ -305,6 +306,10 @@ public class RecommendationService(
         var pageShareKey = pageShare ? $"1.{pageShareCache?.Generation ?? 0}.{feelPageShare?.Cache.Generation ?? 0}" : "0";
         // The feel file's stamp for the same reason: installing it changes every pool's ranking.
         var feelKey = feelVectors ? $"1.{FeelArtifactStamp()}" : "0";
+        // Only whole-shelf requests run the ranker. Its generation is in the key so an install or a
+        // replaced bundle rebuilds the pool rather than serving the blend's ranking for twelve hours.
+        var ranker = request.SeedIds is not { Count: > 0 } && await RankerEnabledAsync(ct);
+        var rankerKey = ranker ? $"1.{rankerCache?.Generation ?? 0}" : "0";
         // Read before the build, like every part of the key: a taste or feel install (or an index
         // swap) that lands while the pool builds bumps it, so the pool is stored under the old
         // value and the next request misses. Unlike the index stamp it is readable while the index
@@ -342,12 +347,12 @@ public class RecommendationService(
                       $"|o:{request.Obscurity:F2}|d:{request.Diversity:F2}|w:{weightKey}" +
                       $"|g:{(coGraph ? 1 : 0)}|c:{(coRead ? 1 : 0)}|t:{(tasteVectors ? 1 : 0)}" +
                       $"|e:{(ease ? $"1.{easeCache?.Generation ?? 0}" : "0")}|p:{pageShareKey}|a:{avoidKey}|k:{demoteKey}|x:{knownKey}" +
-                      $"|l:{(lanes ? 1 : 0)}|f:{feelKey}|ix:{indexGeneration}" +
+                      $"|l:{(lanes ? 1 : 0)}|f:{feelKey}|r:{rankerKey}|ix:{indexGeneration}" +
                       (skipRelated || effectivePoolSize != PoolSize ? $"|sr:{(skipRelated ? 1 : 0)}|sz:{effectivePoolSize}" : string.Empty);
 
         return new PoolInputs(
             request, baseKey, seeds, libraryIds, filters, seedWeight, snapshot.Avoided, coGraph, coRead,
-            tasteVectors, ease, pageShare, lanes, feelVectors, demote, knownExcluded, effectivePoolSize, suppressed);
+            tasteVectors, ease, pageShare, lanes, feelVectors, ranker, demote, knownExcluded, effectivePoolSize, suppressed);
     }
 
     private Task<CachedRecommendationPool> PoolAsync(
@@ -358,7 +363,7 @@ public class RecommendationService(
         return GetOrBuildPoolAsync(
             key, origin, refresh, inputs.Seeds, inputs.LibraryIds, inputs.Filters, inputs.Request,
             inputs.SeedWeight, inputs.Avoided, inputs.CoGraph, inputs.CoRead, inputs.TasteVectors, inputs.Ease,
-            inputs.PageShare, inputs.Lanes, inputs.FeelVectors, inputs.Demote, inputs.KnownExcluded, dumpStamp,
+            inputs.PageShare, inputs.Lanes, inputs.FeelVectors, inputs.Ranker, inputs.Demote, inputs.KnownExcluded, dumpStamp,
             skipRelated, inputs.PoolSize, ct);
     }
 
@@ -444,7 +449,7 @@ public class RecommendationService(
             var pool = await GetOrBuildPoolAsync(
                 key, origin, request.Refresh && attempt == 0, inputs.Seeds, inputs.LibraryIds, inputs.Filters, request,
                 inputs.SeedWeight, inputs.Avoided, inputs.CoGraph, inputs.CoRead, inputs.TasteVectors, inputs.Ease,
-                inputs.PageShare, inputs.Lanes, inputs.FeelVectors, inputs.Demote, inputs.KnownExcluded, dumpStamp,
+                inputs.PageShare, inputs.Lanes, inputs.FeelVectors, inputs.Ranker, inputs.Demote, inputs.KnownExcluded, dumpStamp,
                 skipRelated, inputs.PoolSize, ct);
 
             // Keyed on inputs (including dump stamp), process instance, and this build's monotonic id,
@@ -641,7 +646,7 @@ public class RecommendationService(
         string key, PoolOrigin origin, bool refresh, IReadOnlyList<long> seeds, IReadOnlyList<long> libraryIds,
         RecommendationFilters filters, RecommendationRequest request,
         IReadOnlyDictionary<long, double> seedWeight, IReadOnlyDictionary<long, double> avoided,
-        bool coGraph, bool coRead, bool tasteVectors, bool ease, bool pageShare, bool lanes, bool feelVectors,
+        bool coGraph, bool coRead, bool tasteVectors, bool ease, bool pageShare, bool lanes, bool feelVectors, bool ranker,
         IReadOnlyDictionary<long, double> demote, IReadOnlySet<long> knownExcluded, string dumpStamp,
         bool skipRelated, int poolSize, CancellationToken ct)
     {
@@ -664,7 +669,7 @@ public class RecommendationService(
                     var created = new PoolBuild();
                     created.Task = Task.Run(() => BuildPoolAsync(
                         key, created, origin, seeds, libraryIds, filters, request, seedWeight, avoided,
-                        coGraph, coRead, tasteVectors, ease, pageShare, lanes, feelVectors, demote, knownExcluded,
+                        coGraph, coRead, tasteVectors, ease, pageShare, lanes, feelVectors, ranker, demote, knownExcluded,
                         dumpStamp, skipRelated, poolSize));
                     _building[key] = created;
                     build = created;
@@ -703,7 +708,7 @@ public class RecommendationService(
         string key, PoolBuild self, PoolOrigin origin, IReadOnlyList<long> seeds, IReadOnlyList<long> libraryIds,
         RecommendationFilters filters, RecommendationRequest request,
         IReadOnlyDictionary<long, double> seedWeight, IReadOnlyDictionary<long, double> avoided,
-        bool coGraph, bool coRead, bool tasteVectors, bool ease, bool pageShare, bool lanes, bool feelVectors,
+        bool coGraph, bool coRead, bool tasteVectors, bool ease, bool pageShare, bool lanes, bool feelVectors, bool ranker,
         IReadOnlyDictionary<long, double> demote, IReadOnlySet<long> known, string dumpStamp,
         bool skipRelated, int poolSize)
     {
@@ -754,7 +759,8 @@ public class RecommendationService(
                 exclude.UnionWith(known);
 
                 // Automatic whole-shelf requests (empty SeedIds: Recommended tab, Discover Weekly
-                // whole-shelf ranking, unseeded custom rails) run the Wave 2 PersonalShelf blend.
+                // whole-shelf ranking, unseeded custom rails) run the installed ranker, or the Wave 2
+                // PersonalShelf blend without one.
                 // Explicitly seeded rails (recent activity, side interests, focus rails, seeded
                 // custom rails) stay on default weights until separately confirmed.
                 var channelWeights = request.SeedIds is not { Count: > 0 }
@@ -772,7 +778,8 @@ public class RecommendationService(
                         weights: channelWeights,
                         coGraph: coGraph, coRead: coRead, taste: tasteVectors, ease: ease,
                         demote: demote.Count > 0 ? demote : null, common: pageShare, lanes: lanes,
-                        stampFranchises: true, feel: feelVectors ? null : false, ct: CancellationToken.None);
+                        stampFranchises: true, feel: feelVectors ? null : false, ct: CancellationToken.None,
+                        useRanker: ranker);
                 }
 
                 if (compact is null || compact.Picks.Count == 0)
@@ -784,7 +791,7 @@ public class RecommendationService(
                             weights: channelWeights,
                             coGraph: coGraph, coRead: coRead, taste: tasteVectors, ease: ease,
                             demote: demote.Count > 0 ? demote : null, common: pageShare, lanes: lanes,
-                            feel: feelVectors ? null : false, ct: CancellationToken.None)
+                            feel: feelVectors ? null : false, ct: CancellationToken.None, useRanker: ranker)
                         : [];
                     mode = similar.Count > 0 ? "semantic" : "genre";
                     if (similar.Count == 0)
@@ -1053,6 +1060,18 @@ public class RecommendationService(
     private async Task<bool> EaseEnabledAsync(CancellationToken ct)
     {
         var value = await settings.GetAsync(SettingKeys.RecommendationsEase, ct);
+        return !string.Equals(value, "false", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>The same, for the personal-shelf ranker (<c>recommendations.ranker</c>).</summary>
+    private async Task<bool> RankerEnabledAsync(CancellationToken ct)
+    {
+        if (rankerCache is null)
+        {
+            return false;
+        }
+
+        var value = await settings.GetAsync(SettingKeys.RecommendationsRanker, ct);
         return !string.Equals(value, "false", StringComparison.OrdinalIgnoreCase);
     }
 

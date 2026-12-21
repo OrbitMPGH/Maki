@@ -367,6 +367,17 @@ try
                 sp.GetRequiredService<ILogger<Maki.Metadata.PageShare.PageShareInstaller>>()));
     });
 
+    // Personal-shelf ranker: a small tree model and the page-share table built from its pages, in one
+    // file so they always arrive together. Whole-shelf requests only; without it they keep the blend.
+    builder.Services.AddSingleton(new Maki.Metadata.Ranking.RankerOptions(paths.RankerDbPath, paths.CacheDir));
+    builder.Services.AddSingleton<Maki.Metadata.Ranking.RankerCache>();
+    builder.Services.AddHttpClient(Maki.Metadata.Ranking.RankerInstaller.HttpClientName, client =>
+    {
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("Maki/1.0 (+https://github.com/OrbitMPGH/Maki)");
+        client.Timeout = TimeSpan.FromMinutes(5);
+    });
+    builder.Services.AddSingleton<Maki.Metadata.Ranking.RankerInstaller>();
+
     // Reader cohorts. Its own cache rather than a layer inside VectorIndexCache, because nothing
     // here is scanned per catalogue row: placement is one lookup per series the reader finished.
     // That is what lets the file be swapped under a running process without invalidating the index.
@@ -1633,6 +1644,15 @@ try
             .ForJob(Maki.Api.Jobs.PageShareJob.Key)
             .WithIdentity("page-share-trigger")
             .StartAt(DateTimeOffset.UtcNow.AddMinutes(7.5))
+            .WithSimpleSchedule(s => s.WithIntervalInHours(24).RepeatForever().WithMisfireHandlingInstructionFireNow()));
+
+        // Ranker bundle, right behind the page-share tables: the same small swapped file.
+        q.AddJob<Maki.Api.Jobs.RankerJob>(j => j
+            .WithIdentity(Maki.Api.Jobs.RankerJob.Key));
+        q.AddTrigger(t => t
+            .ForJob(Maki.Api.Jobs.RankerJob.Key)
+            .WithIdentity("ranker-trigger")
+            .StartAt(DateTimeOffset.UtcNow.AddMinutes(7.75))
             .WithSimpleSchedule(s => s.WithIntervalInHours(24).RepeatForever().WithMisfireHandlingInstructionFireNow()));
 
         // Reader cohorts, behind everything else. Unlike the behavioural vectors this one swaps a

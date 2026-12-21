@@ -268,7 +268,7 @@ def main():
     p.add_argument("--work", required=True, help="the co-read fetcher's working database")
     p.add_argument("--dump", help="mangabaka.db; defaults to $MAKI_CONFIG_DIR/mangabaka.db")
     p.add_argument("--out", required=True)
-    p.add_argument("--fold-out", help="k/n: leave reader fold k of n out of training")
+    p.add_argument("--fold-out", help="k/n or k1,k2/n: leave reader fold(s) of n out of training")
     p.add_argument("--exclude-reserve", default="none",
                    help="outer test reserve spec '<salt>:<bps>' or 'default' (maki-reserve-v2:1500) to exclude from training")
     p.add_argument("--bundle-version", default=None,
@@ -353,11 +353,19 @@ def main():
         sys.exit("error: --out names an input file; it would be deleted")
     if not os.path.exists(dump):
         sys.exit(f"error: no dump at {dump}")
-    fold_k, fold_n = -1, 0
+    fold_outs, fold_n = set(), 0
     if a.fold_out:
-        fold_k, fold_n = (int(x) for x in a.fold_out.split("/"))
-        if fold_n < 2 or not 0 <= fold_k < fold_n:
-            sys.exit(f"error: --fold-out wants k/n with n >= 2 and 0 <= k < n, not '{a.fold_out}'")
+        parts = a.fold_out.split("/")
+        if len(parts) != 2:
+            sys.exit(f"error: --fold-out wants k/n or k1,k2/n with n >= 2, not '{a.fold_out}'")
+        try:
+            fold_n = int(parts[1])
+            ks = [int(x.strip()) for x in parts[0].split(",") if x.strip()]
+        except ValueError:
+            sys.exit(f"error: --fold-out wants k/n or k1,k2/n with integer folds, not '{a.fold_out}'")
+        fold_outs = set(ks)
+        if fold_n < 2 or not ks or len(fold_outs) != len(ks) or any(k < 0 or k >= fold_n for k in ks) or len(fold_outs) >= fold_n:
+            sys.exit(f"error: --fold-out wants 1..(n-1) distinct folds in [0, n) with n >= 2, not '{a.fold_out}'")
     try:
         reserve_parsed = parse_reserve_spec(a.exclude_reserve)
     except ValueError as exc:
@@ -377,7 +385,7 @@ def main():
     size = dict(g.execute("SELECT user_id, COUNT(*) FROM user_entry GROUP BY user_id").fetchall())
     keep_user = {u for u, n in size.items()
                  if n >= a.min_reader_entries
-                 and (fold_n == 0 or user_fold(u, fold_n) != fold_k)
+                 and (fold_n == 0 or user_fold(u, fold_n) not in fold_outs)
                  and not is_reserved(u, reserve_parsed)}
     log(f"readers {len(size):,}, training on {len(keep_user):,} (fold={a.fold_out or 'all'}, reserve={reserve_spec})")
 
@@ -562,7 +570,7 @@ def main():
     order = np.lexsort((targets, seeds))
     o.executemany("INSERT INTO weight VALUES (?, ?, ?)",
                   zip(seeds[order].tolist(), targets[order].tolist(), weights[order].astype(float).tolist()))
-    trained_on = "all" if fold_n == 0 else ",".join(str(f) for f in range(fold_n) if f != fold_k)
+    trained_on = "all" if fold_n == 0 else ",".join(str(f) for f in range(fold_n) if f not in fold_outs)
     # Format 1 is completion-only; format 2 covers mixed-status / asymmetric tables that require
     # Wave 2 caption gating (EaseTable.CompletionOnly), so pre-Wave-2 installs refuse them.
     meta = {

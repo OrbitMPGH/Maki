@@ -951,6 +951,19 @@ public static class SettingKeys
     /// <summary>The installer's record of when the installed feel-engine page-share table was generated.</summary>
     public const string RecommendationsPageShareFeelGeneratedAt = "recommendations.pagesharefeelgeneratedat";
 
+    /// <summary>
+    /// Kill switch for the personal-shelf ranker (<c>ranker.db</c>), the same shape as
+    /// <see cref="RecommendationsPageShare"/>: default on, no UI, folded into the pool cache key.
+    /// Off means no download and the hand-set blend.
+    /// </summary>
+    public const string RecommendationsRanker = "recommendations.ranker";
+
+    /// <summary>Manifest the ranker is downloaded from; blank means the default tag.</summary>
+    public const string RecommendationsRankerUrl = "recommendations.rankerurl";
+
+    /// <summary>The installer's record of what it put on disk, as for the EASE table.</summary>
+    public const string RecommendationsRankerGeneratedAt = "recommendations.rankergeneratedat";
+
     /// <summary>Manifest URL for the published co-read graph. Same trust caveat as
     /// <see cref="RecommendationsCoGraphUrl"/>.</summary>
     public const string RecommendationsCoReadUrl = "recommendations.coreadurl";

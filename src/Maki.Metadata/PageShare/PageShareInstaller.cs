@@ -292,6 +292,24 @@ public class PageShareInstaller(
             }
         }
 
+        return ValidateShareTable(conn, advertisedRows);
+    }
+
+    /// <summary>
+    /// Checks the rows of a <c>share</c> table: enough of them, each a distinct integer series id with
+    /// a share in [0, 1]. Shared with the ranker bundle, which carries its own table.
+    /// </summary>
+    internal static long ValidateShareTable(SqliteConnection conn, long advertisedRows = 0)
+    {
+        using (var shape = conn.CreateCommand())
+        {
+            shape.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'share'";
+            if (shape.ExecuteScalar() is not long found || found == 0)
+            {
+                throw new InvalidOperationException("downloaded file has no 'share' table");
+            }
+        }
+
         // `share IS NULL OR NOT (share BETWEEN 0 AND 1)`: SQLite stores a NaN as NULL, and a plain
         // range test against NULL would let exactly that row through.
         using var stats = conn.CreateCommand();

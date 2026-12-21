@@ -1,4 +1,5 @@
 using Maki.Api.Services;
+using Maki.Core.Configuration;
 using Maki.Core.Entities;
 using Maki.Core.Recommendations;
 using Maki.Metadata.CoRead;
@@ -37,6 +38,7 @@ public class RecommendationPoolPagingTests : IDisposable
         public int LastLimit { get; private set; }
         public int LastDepth { get; private set; }
         public EmbeddingMath.Weights? LastChannelWeights { get; private set; }
+        public bool LastUseRanker { get; private set; }
 
         public override bool IsReady() => true;
 
@@ -57,12 +59,14 @@ public class RecommendationPoolPagingTests : IDisposable
             bool taste = true, bool ease = true, ICollection<EmbeddingMath.CandidateFeatures>? features = null, double? graphWeight = null,
             IReadOnlyDictionary<long, double>? demote = null, bool common = false, bool lanes = false,
             bool stampFranchises = true, bool? feel = null,
-            CancellationToken ct = default)
+            CancellationToken ct = default,
+            bool useRanker = false, bool rankerOnLanes = false)
         {
             Builds++;
             LastLimit = limit;
             LastDepth = depth;
             LastChannelWeights = weights;
+            LastUseRanker = useRanker;
             var take = Math.Min(totalPicks, depth);
             var picks = Enumerable.Range(1, take)
                 .Select(i => new RankedRecommendationPick(
@@ -160,19 +164,39 @@ public class RecommendationPoolPagingTests : IDisposable
         }
     }
 
-    private (RecommendationService Service, CompactRecommender Recommender, HydratingStore Store) Create(int totalPicks = 1000)
+    private (RecommendationService Service, CompactRecommender Recommender, HydratingStore Store) Create(
+        int totalPicks = 1000, Maki.Metadata.Ranking.RankerCache? rankerCache = null, FakeAppSettings? settings = null)
     {
         var recommender = new CompactRecommender(totalPicks);
         var store = new HydratingStore();
-        var settings = new FakeAppSettings();
+        settings ??= new FakeAppSettings();
         var service = new RecommendationService(
             _db.ScopeFactory(),
             store,
             recommender,
             new SeedWeightService(new BehavioralTasteService(TasteTuning.Default), TasteTuning.Default, settings),
             settings,
-            NullLogger<RecommendationService>.Instance);
+            NullLogger<RecommendationService>.Instance,
+            rankerCache: rankerCache);
         return (service, recommender, store);
+    }
+
+    private void SeedFinishedSeries()
+    {
+        var seriesId = _db.SeedSeries("Seed One", configure: s => s.MangaBakaId = 1);
+        using var db = _db.NewContext();
+        var file = new ChapterFile { SeriesId = seriesId, RelativePath = "1.cbz", DateAdded = DateTime.UtcNow };
+        db.ChapterFiles.Add(file);
+        db.SaveChanges();
+        var chapter = new Chapter { SeriesId = seriesId, Number = 1, ChapterFileId = file.Id };
+        db.Chapters.Add(chapter);
+        db.SaveChanges();
+        db.ChapterProgress.Add(new ChapterProgress
+        {
+            UserId = 1, SeriesId = seriesId, ChapterId = chapter.Id, PageCount = 20, Completed = true,
+            ReadSeconds = 600, StartedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow,
+        });
+        db.SaveChanges();
     }
 
     [Fact]
@@ -445,5 +469,40 @@ public class RecommendationPoolPagingTests : IDisposable
 
         await service.GetAsync(new RecommendationRequest(SeedIds: [1], Page: 0), new TestCurrentUser(1));
         Assert.Null(recommender.LastChannelWeights);
+    }
+
+    [Fact]
+    public async Task Only_whole_shelf_requests_ask_for_the_ranker_and_its_switch_turns_it_off()
+    {
+        var cache = new Maki.Metadata.Ranking.RankerCache(
+            new Maki.Metadata.Ranking.RankerOptions(Path.Combine(Path.GetTempPath(), $"maki-no-ranker-{Guid.NewGuid():N}.db")),
+            NullLogger<Maki.Metadata.Ranking.RankerCache>.Instance);
+        var settings = new FakeAppSettings();
+        var (service, recommender, _) = Create(60, cache, settings);
+        SeedFinishedSeries();
+
+        await service.GetAsync(new RecommendationRequest(Page: 0), new TestCurrentUser(1));
+        Assert.True(recommender.LastUseRanker);
+
+        await service.GetAsync(new RecommendationRequest(SeedIds: [1], Page: 0), new TestCurrentUser(1));
+        Assert.False(recommender.LastUseRanker);
+
+        await settings.SetAsync(SettingKeys.RecommendationsRanker, "false");
+        var builds = recommender.Builds;
+        await service.GetAsync(new RecommendationRequest(Page: 0), new TestCurrentUser(1));
+        Assert.Equal(builds + 1, recommender.Builds);
+        Assert.False(recommender.LastUseRanker);
+    }
+
+    [Fact]
+    public async Task Without_a_ranker_cache_whole_shelf_requests_keep_the_blend()
+    {
+        var (service, recommender, _) = Create(60);
+        SeedFinishedSeries();
+
+        await service.GetAsync(new RecommendationRequest(Page: 0), new TestCurrentUser(1));
+
+        Assert.False(recommender.LastUseRanker);
+        Assert.Equal(EmbeddingMath.Weights.PersonalShelf, recommender.LastChannelWeights);
     }
 }
