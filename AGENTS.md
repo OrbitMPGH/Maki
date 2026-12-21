@@ -36,6 +36,6 @@ Maki is a .NET 10 API (`src/`) and a Vite/React/Mantine SPA (`frontend/`). See [
 ## Gotchas
 
 - State lives in `MAKI_CONFIG_DIR` (`/config` in Docker, `%APPDATA%\Maki` on Windows). In dev set it to `.devconfig`; the `backend` launch preset uses the real APPDATA, so use `backend-dev` for anything destructive.
-- Migrations: `dotnet ef migrations add <Name> --project src/Maki.Data --startup-project src/Maki.Api`. They apply on startup.
+- Migrations: `node scripts/add-migration.mjs <Name>`, never plain `dotnet ef migrations add` (each would add a 5,000-line copy of the schema). To undo one, delete its two files and restore `MakiDbContextModelSnapshot.cs` with git; `dotnet ef migrations remove` empties the snapshot. They apply on startup.
 - `/` is a redirect (`StartPageRedirect`), not a page. `/discover` and `/home` bounce to `/` when unavailable, so a `/` redirect to either loops.
 - Settings secrets are plaintext in `AppConfig` on purpose. Treat the config dir, backups and any copy of `maki.db` as credentials.

@@ -13,7 +13,6 @@ public class PendingModelChangesTests
             .Options);
 
         Assert.False(db.Database.HasPendingModelChanges(),
-            "The EF model has changes no migration covers. Add one with: dotnet ef migrations add <Name> " +
-            "--project src/Maki.Data --startup-project src/Maki.Api");
+            "The EF model has changes no migration covers. Add one with: node scripts/add-migration.mjs <Name>");
     }
 }
