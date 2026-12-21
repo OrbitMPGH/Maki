@@ -17,6 +17,7 @@ const dir = path.join(root, 'src/Maki.Data/Migrations')
 
 // Keep in step with MigrationModelTests.NeedsModel.
 const MODEL_FREE = new Set(['CreateTable', 'DropTable', 'RenameTable', 'CreateIndex', 'DropIndex', 'RenameColumn', 'AddColumn', 'Sql'])
+const UNTYPED_COLUMN = /\.Column<[^(]+>\((?!\s*type:)/ // inside CreateTable
 const COLUMN_NEEDS_MODEL = /\b(comment|computedColumnSql|defaultValueSql):|Autoincrement/
 
 function needsModel(source) {
@@ -24,7 +25,7 @@ function needsModel(source) {
   const up = source.replace(/^( *)protected override void Down\([\s\S]*?^\1\}/m, '')
   return up.split(/\bmigrationBuilder\s*\.\s*/).slice(1).some((call) => {
     const operation = call.match(/^\w+/)?.[0]
-    return !MODEL_FREE.has(operation) || (operation === 'AddColumn' && (COLUMN_NEEDS_MODEL.test(call) || !/\btype:/.test(call)))
+    return !MODEL_FREE.has(operation) || UNTYPED_COLUMN.test(call) || (operation === 'AddColumn' && (COLUMN_NEEDS_MODEL.test(call) || !/\btype:/.test(call)))
   })
 }
 
