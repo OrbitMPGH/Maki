@@ -5,7 +5,7 @@
 // That copy (BuildTargetModel, about 5,000 lines) is only read when SQLite has to rebuild a table, so
 // a migration keeps it only when Up() uses an operation outside the list below.
 // MigrationModelTests checks the result against EF's own operations.
-import { execFileSync } from 'node:child_process'
+import { spawnSync } from 'node:child_process'
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -50,13 +50,20 @@ namespace ${namespace}
 `.replaceAll('\n', eol)
 }
 
+function dotnet(...args) {
+  const { status } = spawnSync('dotnet', args, { cwd: root, stdio: 'inherit' })
+  if (status !== 0) process.exit(status ?? 1)
+}
+
 const name = process.argv[2]
 if (name) {
   if (!/^[A-Za-z_]\w*$/.test(name)) {
     console.error('Usage: node scripts/add-migration.mjs [<MigrationName>]')
     process.exit(1)
   }
-  execFileSync('dotnet', ['ef', 'migrations', 'add', name, '--project', 'src/Maki.Data', '--startup-project', 'src/Maki.Api'], { cwd: root, stdio: 'inherit' })
+  // dotnet ef builds Debug, which fails on the assets file a Release build leaves behind.
+  dotnet('restore', 'src/Maki.Api', '--verbosity', 'quiet')
+  dotnet('ef', 'migrations', 'add', name, '--project', 'src/Maki.Data', '--startup-project', 'src/Maki.Api')
 }
 
 let compacted = 0
@@ -68,3 +75,4 @@ for (const file of readdirSync(dir).filter((f) => f.endsWith('.Designer.cs'))) {
   compacted++
 }
 console.log(`Compacted ${compacted} migration(s).`)
+if (name) console.log("To undo, delete the migration's two files and restore MakiDbContextModelSnapshot.cs with git. 'ef migrations remove' would empty the snapshot.")
