@@ -134,7 +134,7 @@ If the new thing fits none of these, raise it with the owner rather than borrowi
 
 ## 4. Settled rulings that mockups keep breaking
 
-Each of these was shown to the owner and decided. Don't re-propose the rejected side. Synced with the owner's rulings on 2026-12-17; whoever records a new ruling appends it here as one line and updates this date.
+Each of these was shown to the owner and decided. Don't re-propose the rejected side. Synced with the owner's rulings on 2026-12-21; whoever records a new ruling appends it here as one line and updates this date.
 
 **Frame and heroes**
 - The hero band (cover art behind the title) is only for the series page, the Discover detail modal, sign-in and Rewind. Every other page is a plain `PageHeader` inside the page frame. No panel or band hung beside a `PageHeader` (Home's glance row beside the title on wide screens is the one exception).
@@ -165,6 +165,7 @@ Each of these was shown to the owner and decided. Don't re-propose the rejected 
 - A settings list that needs its own editor opens as a modal, not a new route under an unrelated section. Eight Settings tabs, no separate Quality tab.
 - Catalogue filters stay inline and apply live; no side drawer.
 - Library's Select and the dice stay visible, never folded into "...".
+- Catalogue search is one full-width field with the Smart / Describe / Title selector set into its trailing end, the same place in every mode; Describe grows the field downward with Find series inside it (2026-12-21).
 - Figures stay visual (strips, not folded text); the Library figure strip stays hidden on a phone.
 
 **Behaviour that shows in a mockup**
