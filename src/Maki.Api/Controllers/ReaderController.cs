@@ -277,7 +277,7 @@ public class ReaderController(
         var pace = await estimates.PaceAsync(
             slice.Series.Id, ReadingTimeEstimateService.ModeFor(slice.Series.Type, resolved), ct);
         var paceTotal = Math.Max(slice.Series.TotalChapters ?? 0,
-            ending.WantedCount > 0 ? ending.WantedCount : ending.ChapterCount);
+            ending.SeriesLength > 0 ? ending.SeriesLength : ending.ChapterCount);
 
         var enhanceServer = await enhanceAvailability.GetAsync(ct);
         var tier = slice.FileTier;
@@ -384,7 +384,7 @@ public class ReaderController(
     }
 
     private sealed record EndingState(
-        int ChapterCount, int ReadCount, int WantedCount, string? NextLabel, decimal? NextNumber);
+        int ChapterCount, int ReadCount, int WantedCount, int SeriesLength, string? NextLabel, decimal? NextNumber);
 
     private async Task<EndingState> EndingAsync(int seriesId, int? next, CancellationToken ct)
     {
@@ -393,8 +393,9 @@ public class ReaderController(
         var readCount = await ReadCounts.Read(db).CountAsync(p => p.SeriesId == seriesId &&
             db.Chapters.Any(c => c.Id == p.ChapterId && (c.ChapterFileId != null || c.FileRemovedAt != null)), ct);
 
-        // WantedCount is how long the series actually is, which the downloaded count can't say.
-        // Same rule the series page's denominator uses.
+        // SeriesLength is how long the series actually is, which the downloaded count can't say: the
+        // series page's denominator. WantedCount leaves out the same switched-off chapters ChapterCount
+        // does, so the gap between the two is only chapters still to download.
         var counts = await db.Chapters
             .Where(c => c.SeriesId == seriesId)
             .GroupBy(_ => 1)
@@ -419,6 +420,7 @@ public class ReaderController(
         return new EndingState(
             Math.Max(0, (counts?.Downloaded ?? 0) - unwantedHad),
             readCount,
+            Math.Max(0, (counts?.Wanted ?? 0) - unwantedHad),
             counts?.Wanted ?? 0,
             nextChapter is null
                 ? null
