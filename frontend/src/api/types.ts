@@ -104,7 +104,7 @@ export interface SeriesDto {
   progressHave?: number
   /** What Read counts against: `progressHave` less downloaded chapters with Wanted off and not read. */
   progressReadable?: number | null
-  /** `readChapterCount` clamped to `progressTotal`; null when nothing has been read. */
+  /** Read chapters that have or had a file, so never above `progressHave`; null when nothing has been read. */
   progressRead?: number | null
   /** Listed chapters with a decimal number. */
   listedSpecials?: number
