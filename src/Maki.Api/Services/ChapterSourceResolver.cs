@@ -348,8 +348,16 @@ public class ChapterSourceResolver(
         return listing.FirstOrDefault(c => c.Locked && c.SourceChapterId == sourceChapterId);
     }
 
-    private static SourceChapter? Match(IReadOnlyList<SourceChapter> chapters, Chapter chapter, bool requireExactMatch)
+    internal static SourceChapter? Match(IReadOnlyList<SourceChapter> chapters, Chapter chapter, bool requireExactMatch)
     {
+        // A volume entry is told apart by its volume; every one of them has no number and no title.
+        if (Chapter.IsVolumeEntry(chapter))
+        {
+            var volumes = chapters.Where(c => c.IsVolumeEntry && c.Volume == chapter.Volume &&
+                                              SourceLanguages.Same(c.Language, chapter.Language)).ToList();
+            return requireExactMatch && volumes.Count != 1 ? null : volumes.FirstOrDefault();
+        }
+
         if (requireExactMatch)
         {
             var exact = chapters.Where(c => SourceLanguages.Same(c.Language, chapter.Language) &&

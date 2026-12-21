@@ -319,10 +319,13 @@ public class ChapterSyncService(
                             NumberRaw = sc.NumberRaw,
                             Volume = sc.Volume,
                             Title = ChapterTitles.CleanSourceTitle(sc.Number, sc.Title),
-                            IsOneShot = sc.Number is null,
+                            // A whole-volume file is a volume entry, unwanted like the ones built
+                            // from files: its chapters usually come from somewhere already.
+                            IsOneShot = sc.Number is null && !sc.IsVolumeEntry,
                             Language = sc.Language,
                             ReleaseDate = sc.ReleaseDate,
-                            Wanted = Chapter.WantedUnder(series.MonitorNewItems, sc.Number, skipSpecials, skipChapterZero)
+                            Wanted = !sc.IsVolumeEntry &&
+                                     Chapter.WantedUnder(series.MonitorNewItems, sc.Number, skipSpecials, skipChapterZero)
                         };
                         db.Chapters.Add(match);
                         existing.Add(match);

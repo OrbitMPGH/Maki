@@ -15,6 +15,7 @@ import {
   DownloadClientCard,
   DownloadQueueSection,
   FlareSolverrCard,
+  MadokamiCard,
   IndexerSection,
   ReadFileCleanupSection,
   SourceLanguageSection,
@@ -266,6 +267,16 @@ export const FlareSolverr: Story = {
   play: async ({ canvas }) => {
     const url = await canvas.findByRole('textbox', { name: 'URL' })
     await waitFor(() => expect(url).toHaveValue('http://192.168.1.10:8191'))
+  },
+}
+
+export const Madokami: Story = {
+  render: () => <MadokamiCard />,
+  play: async ({ canvas, userEvent }) => {
+    const username = await canvas.findByRole('textbox', { name: 'Username' })
+    await waitFor(() => expect(username).toHaveValue('reader'))
+    await userEvent.click(await canvas.findByRole('button', { name: 'Test' }))
+    await expect(await within(document.body).findByText('Madokami is reachable')).toBeVisible()
   },
 }
 

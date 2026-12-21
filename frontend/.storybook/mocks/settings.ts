@@ -277,6 +277,9 @@ export const settingsHandlers: HttpHandler[] = [
   http.get(api('/settings/flaresolverr'), () => HttpResponse.json(d.flaresolverr)),
   putEcho('/settings/flaresolverr'),
   http.post(api('/settings/flaresolverr/test'), success),
+  http.get(api('/settings/madokami'), () => HttpResponse.json(d.madokami)),
+  putEcho('/settings/madokami'),
+  http.post(api('/settings/madokami/test'), success),
   http.get(api('/settings/source-proxy'), () => HttpResponse.json(d.sourceProxy)),
   putEcho('/settings/source-proxy'),
   http.post(api('/settings/source-proxy/test'), () =>

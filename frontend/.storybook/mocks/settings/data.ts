@@ -517,6 +517,7 @@ export const indexerList: IndexerEntry[] = [
 ]
 
 export const flaresolverr = { url: 'http://192.168.1.10:8191' }
+export const madokami = { username: 'reader', password: 'hunter2' }
 
 export const sourceProxy = { url: 'http://192.168.1.20:3128', sources: ['weebcentral'] }
 

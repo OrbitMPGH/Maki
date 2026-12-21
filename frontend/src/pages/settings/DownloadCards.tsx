@@ -724,6 +724,21 @@ export function FlareSolverrCard() {
   )
 }
 
+export function MadokamiCard() {
+  const { t } = useLingui()
+  return (
+    <ConnectionSettingsCard
+      name="madokami"
+      title="Madokami"
+      description={t`The Madokami source signs in with this account.`}
+      fields={[
+        { key: 'username', label: t`Username` },
+        { key: 'password', label: t`Password`, secret: true },
+      ]}
+    />
+  )
+}
+
 /** The one proxy chosen sources go through: their browser, FlareSolverr and Maki's own requests alike. */
 export function SourceProxyCard() {
   const { t } = useLingui()

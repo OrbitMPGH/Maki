@@ -5862,12 +5862,13 @@ button.tag-chip.site-chip:hover {
 }
 /* Smaller than the modal's art (55% of the box, not 70%), so more of the picture is in view, and
    faded on every side: in from the left, out before the band's right edge, out at the top and the
-   bottom, so no edge of the image shows anywhere. */
+   bottom, so no edge of the image shows anywhere. The image spans 36% to 91% of the box (55% wide
+   at 80%), so the right fade must be done by 91% or the image's own edge shows as a seam. */
 .app-main-hero .series-hero-art {
   background-size: 55%;
   background-position: 80% 22%;
   mask-image:
-    linear-gradient(to right, transparent 34%, black 52%, black 80%, transparent 96%),
+    linear-gradient(to right, transparent 34%, black 52%, black 66%, transparent 91%),
     linear-gradient(to bottom, transparent 0%, black 22%, black 70%, transparent 100%);
 }
 .app-main-hero .series-hero-scrim-y {

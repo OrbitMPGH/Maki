@@ -4,6 +4,7 @@ import {
   DownloadQueueSection,
   FlareSolverrCard,
   IndexerSection,
+  MadokamiCard,
   ReadFileCleanupSection,
   SourceLanguageSection,
   SourcePrioritySection,
@@ -24,6 +25,8 @@ export default function DownloadsTabSection({ id }: { id: string }) {
       return <SourcePrioritySection />
     case 'flaresolverr':
       return <FlareSolverrCard />
+    case 'madokami':
+      return <MadokamiCard />
     case 'source-proxy':
       return <SourceProxyCard />
     case 'indexer':

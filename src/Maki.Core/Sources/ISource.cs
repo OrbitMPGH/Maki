@@ -212,7 +212,14 @@ public enum SourceCapabilities
     /// The download path checks the listing before fetching pages, so such a chapter waits for its unlock
     /// or moves to another source instead of failing on an empty page list.
     /// </summary>
-    ListsLockedChapters = 16
+    ListsLockedChapters = 16,
+
+    /// <summary>
+    /// Every request needs an account the admin enters in Settings. Such a source implements
+    /// <see cref="ILoginSource"/>, starts switched on only once its login is saved, and searches
+    /// nothing without one.
+    /// </summary>
+    NeedsLogin = 32
 }
 
 /// <summary>
@@ -267,6 +274,11 @@ public record SourceSeriesDetail(
 /// <param name="UnlockAt">
 /// When a <see cref="Locked"/> chapter opens, when the listing says. Null for unknown or never.
 /// </param>
+/// <param name="WholeVolume">
+/// One file holding all of <see cref="Volume"/> with no chapter number (Madokami's volume archives).
+/// Sync stores it as a volume entry (<c>Chapter.IsVolumeEntry</c>), unwanted at discovery, rather than
+/// a one-shot, and it matches by volume instead of title.
+/// </param>
 public record SourceChapter(
     string SourceName,
     string SourceSeriesId,
@@ -281,7 +293,12 @@ public record SourceChapter(
     string? Group = null,
     bool Locked = false,
     int? PageCount = null,
-    DateTimeOffset? UnlockAt = null);
+    DateTimeOffset? UnlockAt = null,
+    bool WholeVolume = false)
+{
+    /// <summary><see cref="WholeVolume"/> with the shape it needs: no number, a volume.</summary>
+    public bool IsVolumeEntry => WholeVolume && Number is null && Volume is not null;
+}
 
 /// <summary>
 /// Resolved page list for a chapter. Dispose once the pages have been downloaded so any source that
