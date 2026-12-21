@@ -40,6 +40,13 @@ Console.WriteLine("usage: pack-ranker.cs build --model <model.db> --page-share <
 Console.WriteLine("       pack-ranker.cs ranker <ranker.db> <outDir> <minRows>");
 return 2;
 
+static string[] ModelMetaKeys() =>
+[
+    "schemaVersion", "formatVersion", "featureSchema", "features", "modelKind", "treeCount", "maxDepth",
+    "calibrationMode", "gainMode", "outputScale", "outputIntercept", "payloadSha256", "manifestSha256",
+    "reserveSpec", "trainingFold",
+];
+
 static int Build(string[] argv)
 {
     string? model = null, pageShare = null, output = null, mixed = null;
@@ -70,6 +77,17 @@ static int Build(string[] argv)
     var modelMeta = ReadMeta(model);
     RankerModel.LoadFromSqlite(model);
 
+    // The table must come from this model's own pages: the page dump records the hash of the model
+    // payload that ranked it, and build-page-share.py carries it into the table's meta.
+    var payloadSha = ModelPayloadSha256(model);
+    if (!string.Equals(shareMeta.GetValueOrDefault("rankerPayloadSha256"), payloadSha, StringComparison.OrdinalIgnoreCase))
+    {
+        Console.WriteLine(
+            $"error: the page-share table was built from pages of model '{shareMeta.GetValueOrDefault("rankerPayloadSha256", "<unset>")}', " +
+            $"not this model ({payloadSha}). Rebuild it from this model's page dump.");
+        return 1;
+    }
+
     if (File.Exists(output))
     {
         File.Delete(output);
@@ -91,7 +109,11 @@ static int Build(string[] argv)
             Exec(conn, "INSERT INTO model SELECT id, payload FROM m.model WHERE id = 1", tx);
             Exec(conn, "INSERT INTO share SELECT series_id, share FROM p.share", tx);
 
-            var meta = new Dictionary<string, string>(modelMeta, StringComparer.Ordinal)
+            // Only the keys the app and the manifest read, so nothing else in the trainer's meta ships.
+            var meta = ModelMetaKeys()
+                .Where(modelMeta.ContainsKey)
+                .ToDictionary(k => k, k => modelMeta[k], StringComparer.Ordinal);
+            foreach (var (key, value) in new Dictionary<string, string>(StringComparer.Ordinal)
             {
                 ["modelGeneratedAt"] = modelMeta.GetValueOrDefault("generatedAt", ""),
                 ["generatedAt"] = DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture),
@@ -100,7 +122,12 @@ static int Build(string[] argv)
                 ["pageShareGeneratedAt"] = shareMeta.GetValueOrDefault("generatedAt", ""),
                 ["pageShareReaders"] = shareMeta.GetValueOrDefault("readers", ""),
                 ["requiresMixedEase"] = mixed,
-            };
+                ["pageShareRankerPayloadSha256"] = payloadSha,
+            })
+            {
+                meta[key] = value;
+            }
+
             foreach (var (key, value) in meta)
             {
                 using var cmd = conn.CreateCommand();
@@ -169,6 +196,7 @@ static int Pack(string dbPath, string outDir, long minRows)
         ["modelReserveSpec"] = meta.GetValueOrDefault("reserveSpec", "none"),
         ["requiresMixedEase"] = meta.GetValueOrDefault("requiresMixedEase", "false") == "true",
         ["rowCount"] = rows,
+        ["readers"] = meta.GetValueOrDefault("pageShareReaders", ""),
         ["generatedAt"] = meta["generatedAt"],
         ["fileName"] = archiveName,
         ["sizeBytes"] = new FileInfo(archivePath).Length,
@@ -184,6 +212,16 @@ static int Pack(string dbPath, string outDir, long minRows)
     Console.WriteLine($"model      : {meta.GetValueOrDefault("modelKind", "?")}, {meta.GetValueOrDefault("treeCount", "?")} trees, payload {meta["payloadSha256"][..12]}");
     Console.WriteLine($"wrote {manifestPath}");
     return 0;
+}
+
+static string ModelPayloadSha256(string path)
+{
+    using var conn = new SqliteConnection($"Data Source={path};Mode=ReadOnly;Pooling=False");
+    conn.Open();
+    using var cmd = conn.CreateCommand();
+    cmd.CommandText = "SELECT payload FROM model WHERE id = 1";
+    var blob = cmd.ExecuteScalar() as byte[] ?? throw new InvalidDataException($"{path} has no model payload");
+    return Convert.ToHexString(SHA256.HashData(blob)).ToLowerInvariant();
 }
 
 static Dictionary<string, string> ReadMeta(string path)

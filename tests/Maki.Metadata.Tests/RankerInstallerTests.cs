@@ -1,13 +1,20 @@
+using System.Net;
 using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using Maki.Core.Configuration;
 using Maki.Metadata.Ranking;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging.Abstractions;
+using ZstdSharp;
 
 namespace Maki.Metadata.Tests;
 
 public sealed class RankerInstallerTests : IDisposable
 {
     private readonly string _dir = Path.Combine(Path.GetTempPath(), $"maki-ranker-install-{Guid.NewGuid():N}");
+    private readonly FakeAppSettings _settings = new();
+    private readonly StubHandler _handler = new();
 
     public RankerInstallerTests() => Directory.CreateDirectory(_dir);
 
@@ -48,15 +55,19 @@ public sealed class RankerInstallerTests : IDisposable
         return ms.ToArray();
     }
 
+    private static string PayloadSha() => Convert.ToHexStringLower(SHA256.HashData(Payload()));
+
     private string WriteBundle(
         string name,
         int shareRows = 2_000,
         string? payloadSha = null,
         string trainingFold = "all",
         string pageShareFold = "all",
-        string pageShareReserve = "none",
-        bool requiresMixedEase = true,
-        bool perUserTable = false)
+        string? pageShareReserve = "none",
+        string? requiresMixedEase = "true",
+        string? pairedPayload = null,
+        string? extraTable = null,
+        bool secondModelRow = false)
     {
         var payload = Payload();
         var path = Path.Combine(_dir, name);
@@ -78,15 +89,21 @@ public sealed class RankerInstallerTests : IDisposable
             meta.CommandText = "INSERT INTO meta VALUES ($k, $v)";
             var k = meta.Parameters.Add("$k", SqliteType.Text);
             var v = meta.Parameters.Add("$v", SqliteType.Text);
-            foreach (var (key, value) in new (string, string)[]
+            foreach (var (key, value) in new (string, string?)[]
             {
                 ("formatVersion", "1"), ("schemaVersion", "1"), ("featureSchema", "v1"), ("modelKind", "gbdt"),
                 ("generatedAt", "2026-12-21T00:00:00Z"), ("trainingFold", trainingFold),
                 ("reserveSpec", "maki-reserve-v2:1500"), ("pageShareTrainingFold", pageShareFold),
-                ("pageShareReserveSpec", pageShareReserve), ("requiresMixedEase", requiresMixedEase ? "true" : "false"),
-                ("payloadSha256", payloadSha ?? Convert.ToHexStringLower(SHA256.HashData(payload))),
+                ("pageShareReserveSpec", pageShareReserve), ("requiresMixedEase", requiresMixedEase),
+                ("payloadSha256", payloadSha ?? PayloadSha()),
+                ("pageShareRankerPayloadSha256", pairedPayload ?? PayloadSha()),
             })
             {
+                if (value is null)
+                {
+                    continue;
+                }
+
                 k.Value = key;
                 v.Value = value;
                 meta.ExecuteNonQuery();
@@ -96,6 +113,13 @@ public sealed class RankerInstallerTests : IDisposable
             model.CommandText = "INSERT INTO model VALUES (1, $blob)";
             model.Parameters.AddWithValue("$blob", payload);
             model.ExecuteNonQuery();
+            if (secondModelRow)
+            {
+                using var second = conn.CreateCommand();
+                second.CommandText = "INSERT INTO model VALUES (2, $blob)";
+                second.Parameters.AddWithValue("$blob", payload);
+                second.ExecuteNonQuery();
+            }
 
             using var share = conn.CreateCommand();
             share.CommandText = "INSERT INTO share VALUES ($id, $s)";
@@ -108,11 +132,11 @@ public sealed class RankerInstallerTests : IDisposable
                 share.ExecuteNonQuery();
             }
 
-            if (perUserTable)
+            if (extraTable is not null)
             {
-                using var user = conn.CreateCommand();
-                user.CommandText = "CREATE TABLE user_entry (user_id INTEGER, media_id INTEGER)";
-                user.ExecuteNonQuery();
+                using var extra = conn.CreateCommand();
+                extra.CommandText = $"CREATE TABLE {extraTable} (a INTEGER, b INTEGER)";
+                extra.ExecuteNonQuery();
             }
 
             tx.Commit();
@@ -132,7 +156,7 @@ public sealed class RankerInstallerTests : IDisposable
         Assert.Equal(2_000, rows);
         Assert.Equal(1, bundle.Model.TreeCount);
         Assert.Equal(2_000, bundle.PageShare.Count);
-        Assert.True(bundle.RequiresMixedEase);
+        Assert.True(bundle.Model.RequiresMixedEase);
         Assert.Equal(new DateTime(2026, 12, 21, 0, 0, 0, DateTimeKind.Utc), bundle.GeneratedAt);
     }
 
@@ -146,13 +170,23 @@ public sealed class RankerInstallerTests : IDisposable
     }
 
     [Fact]
+    public void A_page_share_table_built_from_another_models_pages_is_refused()
+    {
+        var path = WriteBundle("other-model.db", pairedPayload: new string('a', 64));
+
+        var ex = Assert.Throws<InvalidOperationException>(() => RankerInstaller.ValidateStaged(path));
+        Assert.Contains("another model", ex.Message);
+        Assert.Throws<InvalidOperationException>(() => RankerInstaller.ValidateStaged(WriteBundle("unpaired.db", pairedPayload: "")));
+    }
+
+    [Fact]
     public void A_page_share_table_from_some_readers_only_is_refused()
     {
-        var fold = WriteBundle("fold.db", pageShareFold: "1,2,3");
-        var reserve = WriteBundle("reserve.db", pageShareReserve: "maki-reserve-v2:1500");
-
-        Assert.Throws<InvalidOperationException>(() => RankerInstaller.ValidateStaged(fold));
-        Assert.Throws<InvalidOperationException>(() => RankerInstaller.ValidateStaged(reserve));
+        Assert.Throws<InvalidOperationException>(() => RankerInstaller.ValidateStaged(WriteBundle("fold.db", pageShareFold: "1,2,3")));
+        Assert.Throws<InvalidOperationException>(() => RankerInstaller.ValidateStaged(WriteBundle("reserve.db", pageShareReserve: "maki-reserve-v2:1500")));
+        // Silence is not "every reader": a missing or blank declaration fails closed.
+        Assert.Throws<InvalidOperationException>(() => RankerInstaller.ValidateStaged(WriteBundle("no-reserve-key.db", pageShareReserve: null)));
+        Assert.Throws<InvalidOperationException>(() => RankerInstaller.ValidateStaged(WriteBundle("blank-reserve.db", pageShareReserve: " ")));
     }
 
     [Fact]
@@ -166,11 +200,22 @@ public sealed class RankerInstallerTests : IDisposable
     }
 
     [Fact]
-    public void A_bundle_carrying_per_user_tables_is_refused()
+    public void A_bundle_must_say_whether_it_needs_mixed_EASE()
     {
-        var path = WriteBundle("private.db", perUserTable: true);
+        Assert.Throws<InvalidOperationException>(() => RankerInstaller.ValidateStaged(WriteBundle("no-mixed.db", requiresMixedEase: null)));
+        Assert.Throws<InvalidOperationException>(() => RankerInstaller.ValidateStaged(WriteBundle("yes-mixed.db", requiresMixedEase: "yes")));
+        Assert.False(RankerCache.Load(WriteBundle("plain.db", requiresMixedEase: "false")).Model.RequiresMixedEase);
+    }
 
-        Assert.ThrowsAny<Exception>(() => RankerInstaller.ValidateStaged(path));
+    [Fact]
+    public void Only_the_bundles_own_tables_may_ship()
+    {
+        var perUser = WriteBundle("private.db", extraTable: "user_entry");
+        var scratch = WriteBundle("scratch.db", extraTable: "reader_shelves");
+
+        Assert.ThrowsAny<Exception>(() => RankerInstaller.ValidateStaged(perUser));
+        Assert.Contains("reader_shelves", Assert.Throws<InvalidOperationException>(() => RankerInstaller.ValidateStaged(scratch)).Message);
+        Assert.Throws<InvalidOperationException>(() => RankerInstaller.ValidateStaged(WriteBundle("two-models.db", secondModelRow: true)));
     }
 
     [Fact]
@@ -196,5 +241,106 @@ public sealed class RankerInstallerTests : IDisposable
         var bundle = await cache.GetAsync();
         Assert.NotNull(bundle);
         Assert.Same(bundle, await cache.GetAsync());
+    }
+
+    [Fact]
+    public async Task Installs_a_published_bundle_and_skips_it_once_current()
+    {
+        Publish(WriteBundle("published.db"));
+        var (installer, cache) = Installer();
+
+        var first = await installer.InstallAsync(ct: CancellationToken.None);
+        var second = await installer.InstallAsync(ct: CancellationToken.None);
+
+        Assert.True(first.Installed, first.Reason);
+        Assert.Equal(2_000, first.RowCount);
+        Assert.NotNull(await cache.GetAsync());
+        Assert.NotNull(_settings.Values.GetValueOrDefault(SettingKeys.RecommendationsRankerGeneratedAt));
+        Assert.Contains(_handler.Urls, url => url.Contains("/ranker-v1-latest/manifest.json", StringComparison.Ordinal));
+        Assert.False(second.Installed);
+        Assert.Equal("install.ranker.current", second.Reason);
+    }
+
+    [Fact]
+    public async Task A_corrupted_download_or_an_unreadable_feature_schema_installs_nothing()
+    {
+        Publish(WriteBundle("published.db"), sha256: new string('0', 64));
+        var (installer, cache) = Installer();
+        var corrupted = await installer.InstallAsync(ct: CancellationToken.None);
+
+        Publish(WriteBundle("published2.db"), featureSchema: "v2");
+        var newer = await installer.InstallAsync(ct: CancellationToken.None);
+
+        Assert.False(corrupted.Installed);
+        Assert.Contains("checksum", corrupted.Reason);
+        Assert.Equal("install.ranker.schemaNewer", newer.Reason);
+        Assert.Null(await cache.GetAsync());
+    }
+
+    [Fact]
+    public async Task The_kill_switch_stops_the_download_before_any_request()
+    {
+        Publish(WriteBundle("published.db"));
+        await _settings.SetAsync(SettingKeys.RecommendationsRanker, "false");
+
+        var result = await Installer().Installer.InstallAsync(ct: CancellationToken.None);
+
+        Assert.Equal("install.ranker.disabled", result.Reason);
+        Assert.Equal(0, _handler.Requests);
+    }
+
+    private (RankerInstaller Installer, RankerCache Cache) Installer()
+    {
+        var options = new RankerOptions(Path.Combine(_dir, "ranker.db"), _dir);
+        var cache = new RankerCache(options, NullLogger<RankerCache>.Instance);
+        return (new RankerInstaller(new StubHttpClientFactory(_handler), options, cache, _settings, NullLogger<RankerInstaller>.Instance), cache);
+    }
+
+    private void Publish(string path, string? sha256 = null, string featureSchema = "v1")
+    {
+        using var compressor = new Compressor(3);
+        var compressed = compressor.Wrap(File.ReadAllBytes(path)).ToArray();
+        _handler.Artifact = compressed;
+        _handler.Manifest = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new
+        {
+            schemaVersion = 1,
+            formatVersion = 1,
+            featureSchema,
+            rowCount = 2_000,
+            generatedAt = DateTime.UtcNow,
+            sizeBytes = compressed.Length,
+            sha256 = sha256 ?? Convert.ToHexStringLower(SHA256.HashData(compressed)),
+            url = "https://example.test/ranker.db.zst",
+        }));
+    }
+
+    private sealed class StubHttpClientFactory(HttpMessageHandler handler) : IHttpClientFactory
+    {
+        public HttpClient CreateClient(string name) => new(handler, disposeHandler: false);
+    }
+
+    private sealed class StubHandler : HttpMessageHandler
+    {
+        public byte[]? Manifest { get; set; }
+
+        public byte[]? Artifact { get; set; }
+
+        public int Requests;
+
+        public readonly List<string> Urls = [];
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Interlocked.Increment(ref Requests);
+            lock (Urls)
+            {
+                Urls.Add(request.RequestUri!.AbsoluteUri);
+            }
+
+            var body = request.RequestUri!.AbsoluteUri.EndsWith(".json", StringComparison.OrdinalIgnoreCase) ? Manifest : Artifact;
+            return Task.FromResult(body is null
+                ? new HttpResponseMessage(HttpStatusCode.NotFound)
+                : new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(body) });
+        }
     }
 }

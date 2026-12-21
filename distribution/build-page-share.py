@@ -214,6 +214,13 @@ def main():
     if args.allow_reserved_ranker:
         ranker_reserves = sorted({str((about.get("artifactReserves") or {}).get("ranker") or "off") for about in abouts})
         meta["rankerReserveSpec"] = "+".join(ranker_reserves)
+    ranker_used = [about for about in abouts if str((about.get("artifactFolds") or {}).get("ranker") or "off") != "off"]
+    if ranker_used:
+        hashes = sorted({str(about.get("rankerPayloadSha256") or "") for about in abouts})
+        if len(ranker_used) != len(abouts) or len(hashes) != 1 or not hashes[0]:
+            sys.exit("error: every dump must come from the same ranker and record its rankerPayloadSha256 "
+                     f"(found {hashes}); re-run the page dump with this eval-reco-labels.cs")
+        meta["rankerPayloadSha256"] = hashes[0]
     if len(dumps) > 1:
         meta["combine"] = args.combine
     conn.executemany("INSERT INTO meta VALUES (?, ?)", sorted(meta.items()))

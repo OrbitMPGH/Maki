@@ -264,7 +264,8 @@ public sealed class RankerModel
         int[] nodeLeft,
         int[] nodeRight,
         string? modelKind,
-        DateTime? generatedAt)
+        DateTime? generatedAt,
+        bool requiresMixedEase)
     {
         _linearBias = linearBias;
         _outputScale = outputScale;
@@ -278,6 +279,7 @@ public sealed class RankerModel
         _nodeRight = nodeRight;
         ModelKind = modelKind ?? (_treeRoots.Length > 0 ? "gbdt" : "linear");
         GeneratedAt = generatedAt;
+        RequiresMixedEase = requiresMixedEase;
     }
 
     public int TreeCount => _treeRoots.Length;
@@ -285,6 +287,13 @@ public sealed class RankerModel
     public int LinearTermCount => _linearFeatures.Length;
     public string ModelKind { get; }
     public DateTime? GeneratedAt { get; }
+
+    /// <summary>
+    /// Trained on an EASE table that includes reading-in-progress rows (meta <c>requiresMixedEase</c>).
+    /// Scores from a completion-only table come from another distribution, so the recommender keeps
+    /// the blend when one is installed.
+    /// </summary>
+    public bool RequiresMixedEase { get; }
 
     /// <summary>
     /// Evaluates the calibrated positive relevance score for one candidate row.
@@ -355,16 +364,19 @@ public sealed class RankerModel
         }
 
         meta.TryGetValue("modelKind", out var modelKind);
+        var requiresMixedEase = meta.TryGetValue("requiresMixedEase", out var mixed)
+            && string.Equals(mixed, "true", StringComparison.OrdinalIgnoreCase);
 
         using var cmd = conn.CreateCommand();
         cmd.CommandText = "SELECT payload FROM model WHERE id = 1";
         var blob = cmd.ExecuteScalar() as byte[]
             ?? throw new InvalidDataException($"Ranker artifact {dbPath}: missing model payload row.");
 
-        return LoadFromBytes(blob, modelKind, generatedAt);
+        return LoadFromBytes(blob, modelKind, generatedAt, requiresMixedEase);
     }
 
-    public static RankerModel LoadFromBytes(ReadOnlySpan<byte> payload, string? modelKind = null, DateTime? generatedAt = null)
+    public static RankerModel LoadFromBytes(
+        ReadOnlySpan<byte> payload, string? modelKind = null, DateTime? generatedAt = null, bool requiresMixedEase = false)
     {
         if (payload.Length < 32 || !payload[..8].SequenceEqual(Magic))
         {
@@ -488,7 +500,8 @@ public sealed class RankerModel
             [.. nodeLeft],
             [.. nodeRight],
             modelKind,
-            generatedAt);
+            generatedAt,
+            requiresMixedEase);
     }
 
     private static Dictionary<string, string> ReadMeta(SqliteConnection conn)

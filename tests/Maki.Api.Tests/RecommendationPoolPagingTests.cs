@@ -505,4 +505,25 @@ public class RecommendationPoolPagingTests : IDisposable
         Assert.False(recommender.LastUseRanker);
         Assert.Equal(EmbeddingMath.Weights.PersonalShelf, recommender.LastChannelWeights);
     }
+
+    [Fact]
+    public async Task A_new_ranker_bundle_rebuilds_a_cached_whole_shelf_pool()
+    {
+        var cache = new Maki.Metadata.Ranking.RankerCache(
+            new Maki.Metadata.Ranking.RankerOptions(Path.Combine(Path.GetTempPath(), $"maki-no-ranker-{Guid.NewGuid():N}.db")),
+            NullLogger<Maki.Metadata.Ranking.RankerCache>.Instance);
+        var (service, recommender, _) = Create(60, cache);
+        SeedFinishedSeries();
+        var user = new TestCurrentUser(1);
+
+        await service.GetAsync(new RecommendationRequest(Page: 0), user);
+        var builds = recommender.Builds;
+        await service.GetAsync(new RecommendationRequest(Page: 0), user);
+        Assert.Equal(builds, recommender.Builds);
+
+        // A swap or invalidation moves the generation, which is in the pool key.
+        cache.Invalidate();
+        await service.GetAsync(new RecommendationRequest(Page: 0), user);
+        Assert.Equal(builds + 1, recommender.Builds);
+    }
 }

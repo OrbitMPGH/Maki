@@ -1158,7 +1158,7 @@ public class SemanticRecommender(
         var bundle = useRanker && ranker is null && rankerCache is not null ? await rankerCache.GetAsync(ct) : null;
         var candidateRanker = ranker ?? bundle?.Model;
         var activeRanker = useRanker && candidateRanker is not null && useFeel && tasteLive && easeTableForRanker is not null
-            && !(bundle is { RequiresMixedEase: true } && easeTableForRanker.CompletionOnly)
+            && !(candidateRanker.RequiresMixedEase && easeTableForRanker.CompletionOnly)
             ? candidateRanker
             : null;
         if (bundle is not null && activeRanker is null)
@@ -1231,7 +1231,9 @@ public class SemanticRecommender(
             CommonPower = _tuning.CommonPower,
             Ranker = activeRanker,
             RankerContext = rankerContext,
-            EaseTable = easeTableForRanker,
+            // The channel's own table, null when no seed produced EASE scores: the training export
+            // marks has_ease from the same table, so a shelf the channel skipped reads as no EASE here too.
+            EaseTable = easeScores.Table,
         };
 
         if (poolRows.Count >= PoolParallelThreshold)

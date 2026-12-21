@@ -156,16 +156,19 @@ public sealed class RankerModelTests : IDisposable
         Assert.Throws<InvalidDataException>(() => RankerModel.LoadFromBytes(trailing));
     }
 
-    [Fact]
-    public async Task SemanticRecommender_OnlyActivatesRankerWhenFeelTasteAndEaseAreLive()
+    /// <summary>Seed 1, candidate 2 (same space as the seed) and 3 (another space). The blend ranks 2
+    /// first; <see cref="InvertingPayload"/> ranks 3 first, so the top pick shows which one ran.</summary>
+    private SemanticRecommender CreateRecommender(string sub, RankerModel? ranker, RankerCache? rankerCache, string easeStatuses)
     {
-        var embPath = Path.Combine(_dir, "embeddings.db");
-        var dumpPath = Path.Combine(_dir, "mangabaka.db");
-        var feelPath = Path.Combine(_dir, "feel.db");
-        var tastePath = Path.Combine(_dir, "taste.db");
-        var easePath = Path.Combine(_dir, "ease.db");
+        var dir = Path.Combine(_dir, sub);
+        Directory.CreateDirectory(dir);
+        var embPath = Path.Combine(dir, "embeddings.db");
+        var dumpPath = Path.Combine(dir, "mangabaka.db");
+        var feelPath = Path.Combine(dir, "feel.db");
+        var tastePath = Path.Combine(dir, "taste.db");
+        var easePath = Path.Combine(dir, "ease.db");
 
-        var embOptions = new EmbeddingOptions(Path.Combine(_dir, "m"), embPath, Path.Combine(_dir, "c"), EmbeddingModelProfile.Base);
+        var embOptions = new EmbeddingOptions(Path.Combine(dir, "m"), embPath, Path.Combine(dir, "c"), EmbeddingModelProfile.Base);
         float[] Vec(int hot)
         {
             var v = new float[embOptions.Dimensions];
@@ -238,26 +241,20 @@ public sealed class RankerModelTests : IDisposable
             cmd.CommandText = """
                 CREATE TABLE weight (seed_id INTEGER NOT NULL, item_id INTEGER NOT NULL, weight REAL NOT NULL, PRIMARY KEY (seed_id, item_id));
                 CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
-                INSERT INTO meta VALUES ('schemaVersion', '1'), ('formatVersion', '2'), ('trainingFold', 'all'), ('statuses', 'COMPLETED,CURRENT');
+                INSERT INTO meta VALUES ('schemaVersion', '1'), ('formatVersion', '2'), ('trainingFold', 'all'), ('statuses', $st);
                 INSERT INTO weight VALUES (1, 2, 0.2), (1, 3, 0.05);
                 """;
+            cmd.Parameters.AddWithValue("$st", easeStatuses);
             cmd.ExecuteNonQuery();
         }
 
-        var invertingRanker = RankerModel.LoadFromBytes(BuildPayload(
-            linearBias: 0f,
-            outputScale: 1f,
-            outputIntercept: 0f,
-            linearTerms: [(RankerFeatureSchema.Semantic, -10f)],
-            trees: []));
-
-        var dumpOptions = new MangaBakaDumpOptions(dumpPath, Path.Combine(_dir, "c"));
+        var dumpOptions = new MangaBakaDumpOptions(dumpPath, Path.Combine(dir, "c"));
         var cache = new VectorIndexCache(
             embOptions, dumpOptions, NullLogger<VectorIndexCache>.Instance,
-            tasteOptions: new TasteVectorOptions(tastePath, Path.Combine(_dir, "ts")),
-            feelOptions: new FeelVectorOptions(feelPath, Path.Combine(_dir, "fs")));
-        var recoGraph = new RecoGraphCache(new RecoGraphOptions(Path.Combine(_dir, "missing-reco.db"), _dir), NullLogger<RecoGraphCache>.Instance);
-        var coRead = new CoReadCache(new CoReadOptions(Path.Combine(_dir, "missing-coread.db"), _dir), NullLogger<CoReadCache>.Instance);
+            tasteOptions: new TasteVectorOptions(tastePath, Path.Combine(dir, "ts")),
+            feelOptions: new FeelVectorOptions(feelPath, Path.Combine(dir, "fs")));
+        var recoGraph = new RecoGraphCache(new RecoGraphOptions(Path.Combine(dir, "missing-reco.db"), dir), NullLogger<RecoGraphCache>.Instance);
+        var coRead = new CoReadCache(new CoReadOptions(Path.Combine(dir, "missing-coread.db"), dir), NullLogger<CoReadCache>.Instance);
         var easeCache = new EaseCache(new EaseOptions(easePath), NullLogger<EaseCache>.Instance);
         var tuning = RecommenderTuning.Default with { CosineFloor = -1.0, CommonWeight = 0, Lanes = 0 };
 
@@ -265,7 +262,19 @@ public sealed class RankerModelTests : IDisposable
             embOptions, dumpOptions, store, cache, recoGraph, RecoGraphTuning.Default, coRead, CoReadTuning.Default,
             NullLogger<SemanticRecommender>.Instance, tuning, TasteVectorTuning.Default, easeCache,
             EaseTuning.Default with { MinSeeds = 1 },
-            ranker: invertingRanker);
+            ranker: ranker,
+            rankerCache: rankerCache);
+        return recommender;
+    }
+
+    private static byte[] InvertingPayload() => BuildPayload(
+        linearBias: 0f, outputScale: 1f, outputIntercept: 0f,
+        linearTerms: [(RankerFeatureSchema.Semantic, -10f)], trees: []);
+
+    [Fact]
+    public async Task SemanticRecommender_OnlyActivatesRankerWhenFeelTasteAndEaseAreLive()
+    {
+        var recommender = CreateRecommender("explicit", RankerModel.LoadFromBytes(InvertingPayload()), null, "COMPLETED,CURRENT");
 
         // 1) All channels live + useRanker=true -> ranker activates (3 beats 2)
         var active = await recommender.GetSimilarPoolAsync(
@@ -291,5 +300,58 @@ public sealed class RankerModelTests : IDisposable
         var easeOff = await recommender.GetSimilarPoolAsync(
             [1L], [], limit: 2, depth: 2, coGraph: false, coRead: false, taste: true, ease: false, feel: true, useRanker: true);
         Assert.Equal(2L, easeOff.Picks[0].SeriesId);
+    }
+
+    private string WriteBundle(string name, bool requiresMixedEase)
+    {
+        var path = Path.Combine(_dir, name);
+        using var conn = new SqliteConnection($"Data Source={path};Pooling=False");
+        conn.Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+            CREATE TABLE model (id INTEGER PRIMARY KEY, payload BLOB NOT NULL);
+            CREATE TABLE share (series_id INTEGER PRIMARY KEY, share REAL NOT NULL);
+            INSERT INTO meta VALUES ('schemaVersion', '1'), ('formatVersion', '1'), ('featureSchema', 'v1'),
+                                    ('modelKind', 'linear'), ('requiresMixedEase', $mixed);
+            INSERT INTO model VALUES (1, $blob);
+            INSERT INTO share VALUES (1, 0.1), (2, 0.1), (3, 0.1);
+            """;
+        cmd.Parameters.AddWithValue("$mixed", requiresMixedEase ? "true" : "false");
+        cmd.Parameters.AddWithValue("$blob", InvertingPayload());
+        cmd.ExecuteNonQuery();
+        return path;
+    }
+
+    [Fact]
+    public async Task An_installed_bundle_ranks_only_on_an_EASE_table_of_the_kind_it_was_trained_on()
+    {
+        var bundleCache = new RankerCache(new RankerOptions(WriteBundle("mixed-bundle.db", requiresMixedEase: true)), NullLogger<RankerCache>.Instance);
+
+        var mixed = CreateRecommender("mixed", null, bundleCache, "COMPLETED,CURRENT=0.5");
+        var completionOnly = CreateRecommender("completion", null, bundleCache, "COMPLETED");
+
+        var ranked = await mixed.GetSimilarPoolAsync(
+            [1L], [], limit: 2, depth: 2, coGraph: false, coRead: false, taste: true, ease: true, feel: true, useRanker: true);
+        var fellBack = await completionOnly.GetSimilarPoolAsync(
+            [1L], [], limit: 2, depth: 2, coGraph: false, coRead: false, taste: true, ease: true, feel: true, useRanker: true);
+        var notAsked = await mixed.GetSimilarPoolAsync(
+            [1L], [], limit: 2, depth: 2, coGraph: false, coRead: false, taste: true, ease: true, feel: true, useRanker: false);
+
+        Assert.Equal(3L, ranked.Picks[0].SeriesId);
+        Assert.Equal(2L, fellBack.Picks[0].SeriesId);
+        Assert.Equal(2L, notAsked.Picks[0].SeriesId);
+    }
+
+    [Fact]
+    public async Task A_bundle_that_does_not_ask_for_mixed_EASE_ranks_on_a_completion_only_table()
+    {
+        var bundleCache = new RankerCache(new RankerOptions(WriteBundle("plain-bundle.db", requiresMixedEase: false)), NullLogger<RankerCache>.Instance);
+        var completionOnly = CreateRecommender("plain", null, bundleCache, "COMPLETED");
+
+        var ranked = await completionOnly.GetSimilarPoolAsync(
+            [1L], [], limit: 2, depth: 2, coGraph: false, coRead: false, taste: true, ease: true, feel: true, useRanker: true);
+
+        Assert.Equal(3L, ranked.Picks[0].SeriesId);
     }
 }

@@ -2894,6 +2894,9 @@ async Task<ResultRow> Score(Variant variant)
                 ["common"] = activeCommonPath is not null ? Reserve(activeCommonPath) : "off",
                 ["ranker"] = activeRankerPath is not null ? Reserve(activeRankerPath) : "off",
             },
+            // The hash of the model payload these pages came from, so a page-share table built from
+            // them can only be bundled with that model (build-page-share.py, pack-ranker.cs).
+            ["rankerPayloadSha256"] = activeRankerPath is not null ? RankerPayloadSha256(activeRankerPath) : null,
         };
         File.WriteAllText(
             Path.Combine(dumpPicks!, $"picks-{variant.Name}-{csvSuffix}.json"),
@@ -5011,6 +5014,17 @@ static HashSet<int>? ReadTrainingFolds(string path)
 /// <c>eval-overlap.py table</c> and <c>build-page-share.py</c>, with the AniList ids whose pages made
 /// it (<c>readerIds</c>) or the fold they came from (<c>foldUsers</c>).
 /// </summary>
+static string? RankerPayloadSha256(string path)
+{
+    using var conn = new SqliteConnection($"Data Source={path};Mode=ReadOnly;Pooling=False");
+    conn.Open();
+    using var cmd = conn.CreateCommand();
+    cmd.CommandText = "SELECT payload FROM model WHERE id = 1";
+    return cmd.ExecuteScalar() is byte[] blob
+        ? Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(blob)).ToLowerInvariant()
+        : null;
+}
+
 static string ReadReserveSpec(string path)
 {
     if (!File.Exists(path))

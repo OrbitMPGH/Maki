@@ -12,11 +12,7 @@ public record RankerOptions(string DatabasePath, string? StagingDirectory = null
 /// One installed ranker bundle: the model and the page-share table built from its own pages. They
 /// ship in one file so a model never runs against another engine's table.
 /// </summary>
-/// <param name="RequiresMixedEase">
-/// The model was trained on an EASE table that includes reading-in-progress rows. A completion-only
-/// table feeds it scores from another distribution, so the ranker stays off with one installed.
-/// </param>
-public sealed record RankerBundle(RankerModel Model, PageFrequency PageShare, bool RequiresMixedEase, DateTime? GeneratedAt);
+public sealed record RankerBundle(RankerModel Model, PageFrequency PageShare, DateTime? GeneratedAt);
 
 /// <summary>
 /// Owns the process-wide <see cref="RankerBundle"/> read from <c>ranker.db</c>. Small, so like
@@ -127,12 +123,10 @@ public sealed class RankerCache(RankerOptions options, ILogger<RankerCache> logg
             throw new InvalidDataException($"Ranker bundle {path} has an empty page-share table.");
         }
 
-        bool requiresMixedEase;
         DateTime? generatedAt;
         using (var conn = new SqliteConnection($"Data Source={path};Mode=ReadOnly;Pooling=False"))
         {
             conn.Open();
-            requiresMixedEase = string.Equals(ReadMeta(conn, "requiresMixedEase"), "true", StringComparison.OrdinalIgnoreCase);
             generatedAt = DateTime.TryParse(
                 ReadMeta(conn, "generatedAt"), CultureInfo.InvariantCulture,
                 DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var dt)
@@ -140,7 +134,7 @@ public sealed class RankerCache(RankerOptions options, ILogger<RankerCache> logg
                 : null;
         }
 
-        return new RankerBundle(model, pageShare, requiresMixedEase, generatedAt);
+        return new RankerBundle(model, pageShare, generatedAt);
     }
 
     private static string? ReadMeta(SqliteConnection conn, string key)

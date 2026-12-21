@@ -13,7 +13,7 @@ namespace Maki.Metadata.Ranking;
 
 /// <summary>
 /// What the published manifest says about the ranker bundle. Field names match the JSON written by
-/// <c>distribution/graph-artifact.cs ranker</c>.
+/// <c>distribution/pack-ranker.cs ranker</c>.
 /// </summary>
 public record RankerManifest
 {
@@ -229,8 +229,14 @@ public class RankerInstaller(
             conn.Open();
 
             ArtifactChecks.RefusePerUserTables(conn, "ranker trainer's");
+            RequireOnlyBundleTables(conn);
             ArtifactChecks.RequireIntegrity(conn, "ranker");
             ArtifactChecks.RequireCompatibleFormat(conn, SupportedFormatVersion, "ranker");
+
+            if (ReadMeta(conn, "requiresMixedEase") is not ("true" or "false"))
+            {
+                throw new InvalidOperationException("downloaded ranker does not say whether it needs a mixed-status EASE table");
+            }
 
             var trainingFold = ReadMeta(conn, "trainingFold");
             if (!string.Equals(trainingFold, "all", StringComparison.OrdinalIgnoreCase))
@@ -246,9 +252,9 @@ public class RankerInstaller(
                     $"downloaded ranker's page-share table came from folds '{shareFold ?? "<unset>"}', not every reader");
             }
 
-            if (ArtifactChecks.IsManifestReserveLimited(ReadMeta(conn, "pageShareReserveSpec")))
+            if (!string.Equals(ReadMeta(conn, "pageShareReserveSpec")?.Trim(), "none", StringComparison.OrdinalIgnoreCase))
             {
-                throw new InvalidOperationException("downloaded ranker's page-share table leaves readers out");
+                throw new InvalidOperationException("downloaded ranker's page-share table does not declare that it covers every reader");
             }
 
             var expectedPayload = ReadMeta(conn, "payloadSha256");
@@ -257,12 +263,22 @@ public class RankerInstaller(
                 throw new InvalidOperationException("downloaded ranker does not record its payload hash");
             }
 
+            using (var count = conn.CreateCommand())
+            {
+                count.CommandText = "SELECT COUNT(*) FROM model";
+                if (count.ExecuteScalar() is not long rows || rows != 1)
+                {
+                    throw new InvalidOperationException("downloaded ranker must hold exactly one model row");
+                }
+            }
+
+            string actual;
             using (var cmd = conn.CreateCommand())
             {
                 cmd.CommandText = "SELECT payload FROM model WHERE id = 1";
                 var blob = cmd.ExecuteScalar() as byte[]
                     ?? throw new InvalidOperationException("downloaded ranker has no model payload");
-                var actual = Convert.ToHexStringLower(SHA256.HashData(blob));
+                actual = Convert.ToHexStringLower(SHA256.HashData(blob));
                 if (!string.Equals(actual, expectedPayload.Trim(), StringComparison.OrdinalIgnoreCase))
                 {
                     throw new InvalidOperationException(
@@ -270,7 +286,30 @@ public class RankerInstaller(
                 }
             }
 
+            // The table's pages must have come from this model, or it damps another engine's hubs.
+            var pairedPayload = ReadMeta(conn, "pageShareRankerPayloadSha256");
+            if (!string.Equals(pairedPayload?.Trim(), actual, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException(
+                    $"downloaded ranker's page-share table was built from another model's pages ({pairedPayload ?? "<unset>"})");
+            }
+
             return PageShareInstaller.ValidateShareTable(conn, advertisedRows);
+        }
+    }
+
+    /// <summary>Only the bundle's three tables (and indexes on them) may ship: nothing from training rides along.</summary>
+    private static void RequireOnlyBundleTables(SqliteConnection conn)
+    {
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            SELECT name FROM sqlite_master
+            WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT IN ('meta', 'model', 'share')
+            """;
+        using var reader = cmd.ExecuteReader();
+        if (reader.Read())
+        {
+            throw new InvalidOperationException($"downloaded ranker carries an unexpected table '{reader.GetString(0)}'");
         }
     }
 
