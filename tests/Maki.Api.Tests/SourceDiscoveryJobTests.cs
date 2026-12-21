@@ -1,0 +1,222 @@
+using Maki.Api.Hubs;
+using Maki.Api.Jobs;
+using Maki.Api.Services;
+using Maki.Core.Configuration;
+using Maki.Core.Entities;
+using Maki.Core.Sources;
+using Maki.Data;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+
+namespace Maki.Api.Tests;
+
+/// <summary>
+/// <see cref="SourceDiscoveryJob"/> end to end over a real container: which series and sources a run
+/// picks, what it links and records, and what it leaves alone.
+/// </summary>
+public class SourceDiscoveryJobTests : IDisposable
+{
+    private readonly TestDb _db = new();
+    private readonly FakeRelatedTitles _store = new();
+    private readonly SourceMatchQueue _matchQueue = new();
+    private ServiceProvider? _services;
+
+    public void Dispose()
+    {
+        _services?.Dispose();
+        _db.Dispose();
+    }
+
+    private SourceDiscoveryJob Job(FakeAppSettings? settings = null, SourceAvailability? availability = null, params ISource[] sources)
+    {
+        settings ??= new FakeAppSettings();
+        settings.Set(SettingKeys.SourcePriorityOrder, string.Join(",", sources.Select(s => s.Name)));
+        availability ??= Sources.AllEnabled;
+        var registry = new SourceRegistry(sources);
+        var downloads = new DownloadQueueService(null!, TimeProvider.System, null!, NullLogger<DownloadQueueService>.Instance);
+
+        var collection = new ServiceCollection();
+        collection.AddLogging(b => b.SetMinimumLevel(LogLevel.Warning));
+        collection.AddScoped<MakiDbContext>(_ => _db.NewContext());
+        collection.AddSingleton(registry);
+        collection.AddSingleton<IAppSettings>(settings);
+        collection.AddSingleton(availability);
+        collection.AddSingleton(downloads);
+        collection.AddSingleton(new SourceExternalIdCache(TimeProvider.System));
+        collection.AddSingleton(new SourceMatchSearchCache(TimeProvider.System));
+        collection.AddSingleton(_store.Provider());
+        collection.AddSingleton(new SourceChapterListCache(TimeProvider.System, NullLogger<SourceChapterListCache>.Instance));
+        collection.AddScoped<SourceMatchService>();
+        collection.AddScoped<ChapterSyncService>();
+        _services = collection.BuildServiceProvider();
+
+        var scopes = _db.ScopeFactory();
+        var events = new EventBroadcaster(new NoopHubContext(), scopes);
+        var inbox = new InboxService(scopes, new InboxAudienceResolver(scopes), events,
+            new RecordingPushSender(scopes), TimeProvider.System, NullLogger<InboxService>.Instance);
+
+        return new SourceDiscoveryJob(
+            _services.GetRequiredService<IServiceScopeFactory>(), registry, availability, _matchQueue, downloads,
+            new SourceDiscoveryGovernor(TimeProvider.System), settings, inbox, events, TimeProvider.System,
+            NullLogger<SourceDiscoveryJob>.Instance);
+    }
+
+    private static SourceSeriesResult Hit(string id, string title) => new(id, title, $"https://x.test/{id}");
+
+    private static IReadOnlyList<SourceChapter> OneChapter(string source, string id) =>
+        [new SourceChapter(source, id, "c1", "1", 1m, null, "Chapter 1", "en", null)];
+
+    private List<SourceMapping> MappingsOf(int seriesId)
+    {
+        using var db = _db.NewContext();
+        return db.SourceMappings.Where(m => m.SeriesId == seriesId).OrderBy(m => m.Priority).ToList();
+    }
+
+    [Fact]
+    public async Task A_new_source_is_found_linked_after_the_existing_ones_and_listed()
+    {
+        var seriesId = _db.SeedSeries("Hajime no Ippo", monitor: NewChapterMonitorMode.None,
+            mappings: new SourceMapping { SourceName = "old", SourceSeriesId = "o", Priority = 1 });
+        var newcomer = new FakeSource
+        {
+            Name = "newcomer",
+            OnSearch = _ => [Hit("n", "Hajime no Ippo")],
+            OnListChapters = id => OneChapter("newcomer", id)
+        };
+        var old = new FakeSource { Name = "old", OnListChapters = id => OneChapter("old", id) };
+
+        await Job(sources: [newcomer, old]).RunAsync(default);
+
+        var mapping = Assert.Single(MappingsOf(seriesId), m => m.SourceName == "newcomer");
+        Assert.Equal(2, mapping.Priority);
+        Assert.NotNull(mapping.DiscoveredAt);
+        Assert.NotNull(mapping.ChapterSnapshotAt);
+        Assert.Null(mapping.ListingRetryAt);
+        Assert.Equal(0, old.SearchCalls);
+        Assert.Equal(1, newcomer.ListCalls);
+        Assert.Equal(0, old.ListCalls);
+    }
+
+    [Fact]
+    public async Task A_run_takes_three_series_per_source_and_the_next_run_takes_the_rest()
+    {
+        foreach (var title in new[] { "One", "Two", "Three", "Four", "Five" })
+        {
+            _db.SeedSeries(title);
+        }
+
+        var source = new FakeSource { Name = "site", OnSearch = _ => [] };
+        var job = Job(sources: source);
+
+        await job.RunAsync(default);
+        Assert.Equal(3, source.SearchCalls);
+
+        await job.RunAsync(default);
+        Assert.Equal(5, source.SearchCalls);
+
+        await job.RunAsync(default);
+        Assert.Equal(5, source.SearchCalls);
+
+        using var db = _db.NewContext();
+        Assert.Equal(5, db.SourceSearchStates.Count());
+    }
+
+    [Fact]
+    public async Task A_finished_series_with_everything_on_disk_is_not_searched()
+    {
+        var seriesId = _db.SeedSeries("Done", configure: s =>
+        {
+            s.Status = SeriesStatus.Completed;
+            s.TotalChapters = 1;
+        });
+        using (var db = _db.NewContext())
+        {
+            db.Chapters.Add(new Chapter { SeriesId = seriesId, Number = 1, Language = "en", Wanted = false });
+            db.SaveChanges();
+        }
+
+        var source = new FakeSource { Name = "site", OnSearch = _ => [] };
+
+        await Job(sources: source).RunAsync(default);
+
+        Assert.Equal(0, source.SearchCalls);
+    }
+
+    [Fact]
+    public async Task A_series_the_match_worker_holds_is_skipped()
+    {
+        var seriesId = _db.SeedSeries("Held");
+        var source = new FakeSource { Name = "site", OnSearch = _ => [] };
+        var job = Job(sources: source);
+        var held = new TaskCompletionSource();
+        Assert.True(_matchQueue.TryBeginMatch(seriesId, held.Task));
+
+        await job.RunAsync(default);
+
+        Assert.Equal(0, source.SearchCalls);
+        _matchQueue.EndMatch(seriesId);
+    }
+
+    [Fact]
+    public async Task Archived_series_and_switched_off_sources_are_left_alone()
+    {
+        _db.SeedSeries("Archived", configure: s => s.ArchivedAt = DateTime.UtcNow);
+        _db.SeedSeries("Live");
+        var off = new FakeSource { Name = "off", OnSearch = _ => [] };
+        var on = new FakeSource { Name = "on", OnSearch = _ => [] };
+
+        await Job(availability: Sources.Disabled("off"), sources: [off, on]).RunAsync(default);
+
+        Assert.Equal(0, off.SearchCalls);
+        Assert.Equal(1, on.SearchCalls);
+    }
+
+    [Fact]
+    public async Task A_discovered_source_whose_listing_failed_is_listed_again_later_not_every_run()
+    {
+        var seriesId = _db.SeedSeries("Hajime no Ippo");
+        var source = new FakeSource
+        {
+            Name = "site",
+            OnSearch = _ => [Hit("n", "Hajime no Ippo")],
+            ListThrows = new HttpRequestException("down")
+        };
+        var job = Job(sources: source);
+
+        await job.RunAsync(default);
+        var mapping = Assert.Single(MappingsOf(seriesId));
+        Assert.Null(mapping.ChapterSnapshotAt);
+        Assert.NotNull(mapping.ListingRetryAt);
+        Assert.True(mapping.ListingRetryAt > DateTime.UtcNow.AddMinutes(50));
+        var listed = source.ListCalls;
+
+        await job.RunAsync(default);
+        Assert.Equal(listed, source.ListCalls);
+
+        using (var db = _db.NewContext())
+        {
+            db.SourceMappings.Single(m => m.Id == mapping.Id).ListingRetryAt = DateTime.UtcNow.AddMinutes(-1);
+            db.SaveChanges();
+        }
+
+        await job.RunAsync(default);
+        Assert.Equal(listed + 1, source.ListCalls);
+    }
+
+    [Fact]
+    public async Task A_listed_discovered_mapping_that_loses_its_snapshot_later_is_left_to_the_refresh()
+    {
+        // A language change clears the snapshot too; that is not a missed first listing.
+        var seriesId = _db.SeedSeries("Hajime no Ippo", monitor: NewChapterMonitorMode.None,
+            mappings: new SourceMapping
+            {
+                SourceName = "site", SourceSeriesId = "n", DiscoveredAt = DateTime.UtcNow.AddDays(-3)
+            });
+        var source = new FakeSource { Name = "site", OnListChapters = id => OneChapter("site", id) };
+
+        await Job(sources: source).RunAsync(default);
+
+        Assert.Equal(0, source.ListCalls);
+    }
+}

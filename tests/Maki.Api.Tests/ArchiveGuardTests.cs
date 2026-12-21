@@ -1145,6 +1145,13 @@ public sealed class ArchiveGuardTests : IDisposable
         "SmartDownloadJob.WaitsForMeasurementAsync",
         // Left alone on purpose: an archived series still gets its metadata refreshed.
         "MetadataRefreshJob.RefreshSeriesAsync",
+        // Called by RefreshSeriesAsync and by source discovery, which only hands it series it checked.
+        "RefreshMonitoredSeriesJob.QueueNewChaptersAsync",
+        // Reads the series and returns on ArchivedAt before searching; the other two run only behind
+        // it or behind the first-listing retry, whose query is ArchivedAt == null.
+        "SourceDiscoveryJob.DiscoverForSeriesAsync",
+        "SourceDiscoveryJob.ListAsync",
+        "SourceDiscoveryJob.QueueAsync",
     ];
 
     // Insert their own torrent rows, past the queue backstop, so they check ArchivedAt themselves.

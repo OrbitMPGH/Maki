@@ -190,12 +190,13 @@ public class SettingsController(
     /// </param>
     /// <param name="RemoveData">See <see cref="SettingKeys.DownloadClientRemoveData"/>. Null on a write leaves it alone.</param>
     /// <param name="VolumeFirst">See <see cref="SettingKeys.DownloadsVolumeFirst"/>. Null on a write leaves it alone.</param>
+    /// <param name="SourceDiscovery">See <see cref="SettingKeys.SourcesDiscovery"/>. Null on a write leaves it alone.</param>
     public record DownloadSettings(
         int ConcurrentChapters, bool RetryEnabled, int RetryMaxAttempts,
         int SmartDownloadChaptersLeft, int SmartDownloadChapters, int ItemTimeoutMinutes,
         bool UseHardlinks = true, int? BulkHoldThreshold = null, string? SourceOrder = null, bool? ScoutOnMatch = null,
         bool? AdaptiveRefresh = null, string? RemoveCompleted = null, bool? RemoveData = null,
-        bool? VolumeFirst = null);
+        bool? VolumeFirst = null, bool? SourceDiscovery = null);
     /// <param name="Enabled">Turns the daily upgrade scan on.</param>
     /// <param name="DefaultProfileId">The upgrade profile a series without its own pin uses, or null for none.</param>
     /// <param name="MaxPerDay">0 means no cap.</param>
@@ -1305,7 +1306,8 @@ public class SettingsController(
         await AdaptiveRefreshAsync(ct),
         await RemoveCompletedAsync(ct),
         await RemoveDataAsync(ct),
-        await settings.GetAsync(SettingKeys.DownloadsVolumeFirst, ct) == "true"));
+        await settings.GetAsync(SettingKeys.DownloadsVolumeFirst, ct) == "true",
+        await settings.GetAsync(SettingKeys.SourcesDiscovery, ct) != "false"));
 
     private async Task<string> RemoveCompletedAsync(CancellationToken ct) =>
         TorrentRemovalModes.Parse(await settings.GetAsync(SettingKeys.DownloadClientRemoveCompleted, ct)) ?? TorrentRemovalModes.Never;
@@ -1417,6 +1419,11 @@ public class SettingsController(
             await settings.SetAsync(SettingKeys.DownloadsVolumeFirst, volumeFirst ? "true" : "false", ct);
         }
 
+        if (request.SourceDiscovery is { } discovery)
+        {
+            await settings.SetAsync(SettingKeys.SourcesDiscovery, discovery ? "true" : "false", ct);
+        }
+
         if (request.AdaptiveRefresh is { } adaptive && adaptive != await AdaptiveRefreshAsync(ct))
         {
             await settings.SetAsync(SettingKeys.MonitoringAdaptiveRefresh, adaptive ? "true" : "false", ct);
@@ -1433,7 +1440,8 @@ public class SettingsController(
             AdaptiveRefresh = await AdaptiveRefreshAsync(ct),
             RemoveCompleted = await RemoveCompletedAsync(ct),
             RemoveData = await RemoveDataAsync(ct),
-            VolumeFirst = await settings.GetAsync(SettingKeys.DownloadsVolumeFirst, ct) == "true"
+            VolumeFirst = await settings.GetAsync(SettingKeys.DownloadsVolumeFirst, ct) == "true",
+            SourceDiscovery = await settings.GetAsync(SettingKeys.SourcesDiscovery, ct) != "false"
         });
     }
 

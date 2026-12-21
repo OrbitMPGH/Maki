@@ -447,7 +447,8 @@ public partial class SourceMatchService(
                     Priority = priorityFor(priority),
                     Enabled = true,
                     Origin = SourceMappingOrigin.CrossId,
-                    DiscoveredAt = scope.Discovery ? DateTime.UtcNow : null
+                    DiscoveredAt = scope.Discovery ? DateTime.UtcNow : null,
+                    ListingRetryAt = scope.Discovery ? DateTime.UtcNow + FirstListingGrace : null
                 };
                 db.SourceMappings.Add(mapping);
                 seeded.Add(mapping);
@@ -469,6 +470,12 @@ public partial class SourceMatchService(
 
         return seeded;
     }
+
+    /// <summary>
+    /// When a discovered mapping's first listing counts as missed if it has not happened: the
+    /// discovery run lists it straight away, so this only matters when the process stopped in between.
+    /// </summary>
+    internal static readonly TimeSpan FirstListingGrace = TimeSpan.FromHours(1);
 
     /// <summary>What a matching run may touch beyond the default of every unmapped source.</summary>
     internal sealed record MatchScope
@@ -498,7 +505,14 @@ public partial class SourceMatchService(
     }
 
     /// <summary>What a matching run linked: source names in priority order and the new rows, saved.</summary>
-    internal sealed record MatchRun(List<string> Mapped, List<SourceMapping> Added);
+    internal sealed record MatchRun(List<string> Mapped, List<SourceMapping> Added, IReadOnlyList<SourceOutcome> Outcomes)
+    {
+        /// <summary>Sources whose search reached the site and failed (not the ones skipped).</summary>
+        public IEnumerable<string> Failed => Outcomes.Where(o => o.Failed && !o.Skipped).Select(o => o.Source.Name);
+
+        /// <summary>Sources that answered, with or without a match.</summary>
+        public IEnumerable<string> Answered => Outcomes.Where(o => !o.Failed).Select(o => o.Source.Name);
+    }
 
     /// <summary>What one source's search came back with. Carries no DbContext state on purpose.</summary>
     internal sealed record SourceOutcome(
@@ -1206,7 +1220,8 @@ public partial class SourceMatchService(
                 Priority = PriorityFor(outcome.Priority),
                 Enabled = true,
                 Origin = outcome.Origin,
-                DiscoveredAt = scope.Discovery ? DateTime.UtcNow : null
+                DiscoveredAt = scope.Discovery ? DateTime.UtcNow : null,
+                ListingRetryAt = scope.Discovery ? DateTime.UtcNow + FirstListingGrace : null
             };
             db.SourceMappings.Add(mapping);
             added.Add(mapping);
@@ -1222,7 +1237,7 @@ public partial class SourceMatchService(
         {
             await SaveSearchStatesAsync(series, outcomes, mapped, ct);
             await SaveNearMissesAsync(series, outcomes, mapped, dismissed, ct);
-            return new MatchRun(mapped, added);
+            return new MatchRun(mapped, added, outcomes);
         }
 
         // Matching every source is a series of network searches and can run for a minute; deleting
@@ -1241,14 +1256,14 @@ public partial class SourceMatchService(
                 series.Id, mapped.Count);
             mapped.Clear();
             added.Clear();
-            return new MatchRun(mapped, added);
+            return new MatchRun(mapped, added, outcomes);
         }
 
         await db.SaveChangesAsync(ct);
         await SaveSearchStatesAsync(series, outcomes, mapped, ct);
         await SaveNearMissesAsync(series, outcomes, mapped, dismissed, ct);
 
-        return new MatchRun(mapped, added);
+        return new MatchRun(mapped, added, outcomes);
     }
 
     /// <summary>

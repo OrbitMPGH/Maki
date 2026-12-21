@@ -73,8 +73,9 @@ public class SourceMapping
     public DateTime? DiscoveredAt { get; set; }
 
     /// <summary>
-    /// When discovery may try this mapping's first chapter listing again, after it failed. Only read
-    /// while <see cref="DiscoveredAt"/> is set and <see cref="ChapterSnapshotAt"/> is null.
+    /// When discovery may try this mapping's first chapter listing again. Set when discovery links it,
+    /// cleared once a listing succeeds, pushed back after each failure; null means nothing is owed.
     /// </summary>
+    [JsonIgnore]
     public DateTime? ListingRetryAt { get; set; }
 }

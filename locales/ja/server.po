@@ -5058,6 +5058,17 @@ msgstr "ソースを照合しましたが、一部は検索できませんでし
 msgid "inbox.sourceMatch.matchedSomeFailed.body"
 msgstr "{series}：{sources}を照合しました。{failed}は検索できませんでした。復旧したら再度照合してください。"
 
+#. English: New sources found
+#: src/Maki.Api/Jobs/SourceDiscoveryJob.cs
+msgid "inbox.sourceMatch.discovered.title"
+msgstr ""
+
+#. {sources} is a comma-separated list of site names, none of which are translated.
+#. English: {series}: now also on {sources}
+#: src/Maki.Api/Jobs/SourceDiscoveryJob.cs
+msgid "inbox.sourceMatch.discovered.body"
+msgstr ""
+
 #. English: Sources could not be searched
 #: src/Maki.Api/Services/SourceMatchWorkerHostedService.cs
 #, fuzzy
@@ -7046,6 +7057,11 @@ msgstr "おすすめグラフをインストール"
 #, fuzzy
 msgid "health.job.refreshMonitored"
 msgstr "監視中のシリーズの新しい章を確認"
+
+#. English: Look for new sources
+#: src/Maki.Api/Services/JobLabels.cs
+msgid "health.job.sourceDiscovery"
+msgstr ""
 
 #. English: Look for new sequels and spin-offs
 #: src/Maki.Api/Services/JobLabels.cs

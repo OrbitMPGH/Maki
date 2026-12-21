@@ -46,6 +46,7 @@ public static class JobLabels
         [nameof(ReadingStatusAutoJob)] = "health.job.readingStatusRules",
         [nameof(RecoGraphJob)] = "health.job.recoGraph",
         [nameof(RefreshMonitoredSeriesJob)] = "health.job.refreshMonitored",
+        [nameof(SourceDiscoveryJob)] = "health.job.sourceDiscovery",
         [nameof(RelatedWorkWatchJob)] = "health.job.relatedWorkWatch",
         [nameof(RetryFailedDownloadsJob)] = "health.job.retryFailedDownloads",
         [nameof(ScheduledBackupJob)] = "health.job.scheduledBackup",
