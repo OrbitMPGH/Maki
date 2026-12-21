@@ -2,6 +2,7 @@ using System.IO.Compression;
 using System.Net;
 using System.Text;
 using Maki.Core.Configuration;
+using Maki.Core.Quality;
 using Maki.Core.Reading;
 using Maki.Core.Sources;
 using Maki.Sources.Madokami;
@@ -118,6 +119,48 @@ public class MadokamiSourceTests : IDisposable
         Assert.All(volumes, v => Assert.Null(v.Title));
         Assert.Equal("1r0n", volumes.Single(v => v.Volume == 1).Group);
         Assert.DoesNotContain(chapters.Where(c => c.Number is not null), c => c.WholeVolume);
+    }
+
+    [Theory]
+    [InlineData("Dandadan 184 (2025) (Digital) (1r0n).cbz", true)]
+    [InlineData("!chapters (web) [Viz]/Dandadan - c099 (web) [Viz].zip", true)]
+    [InlineData("Dandadan - c008 (NA) [dig] [LuCaZ].zip", true)]
+    [InlineData("Dandadan 231.1 (2026) (Digital) (Rillant).cbz", true)]
+    [InlineData("Dandadan 184 (Rillant).cbz", false)]
+    [InlineData("!scanlation/Dandadan - c001 (web) [A pair of 2+].zip", false)]
+    [InlineData("Dandadan v11 (2024) (Digital) (1r0n).cbz", false)]
+    [InlineData("Dandadan - c006-014x1 (v02) (cmp) (web) [Viz].zip", false)]
+    [InlineData("Dandadan - c001-010 (web) [Viz].zip", false)]
+    [InlineData("Dandadan One-shot (Digital).cbz", false)]
+    public void Only_a_single_chapter_named_as_the_web_copy_is_a_web_release(string path, bool expected)
+    {
+        var source = SourceFor(new ScriptedHttpClientFactory((_, _) => throw new InvalidOperationException()));
+        var id = $"Manga/D/DA/DAND/Dandadan/{path}";
+
+        Assert.Equal(expected, source.IsWebRelease(id));
+        Assert.Equal(expected ? QualityTier.Official : QualityTier.Aggregator, source.TierOf(id));
+    }
+
+    [Fact]
+    public async Task A_web_release_wins_over_a_scanlation_of_the_same_chapter_wherever_it_lies()
+    {
+        static string Row(string path) =>
+            $"<tr><td><a href=\"/{Uri.EscapeDataString(path).Replace("%2F", "/")}\">{path.Split('/')[^1]}</a></td><td>3M</td><td>2025-04-01 10:00</td></tr>";
+        static string Table(params string[] rows) => $"<table id=\"index-table\"><tbody>{string.Concat(rows)}</tbody></table>";
+        var web = $"{Series}/!chapters/Love Game 002 (web) [Viz].zip";
+        var http = new ScriptedHttpClientFactory((request, _) => Html(
+            request.RequestUri!.AbsolutePath.Contains("chapters", StringComparison.Ordinal)
+                ? Table(Row($"{Series}/!chapters/Love Game 001 (web) [Viz].zip"), Row(web), Row($"{Series}/!chapters/Love Game 003 (Late).zip"))
+                : Table(
+                    $"<tr><td><a href=\"/{Uri.EscapeDataString($"{Series}/!chapters").Replace("%2F", "/")}\">!chapters/</a></td><td>-</td><td>2025-04-01 10:00</td></tr>",
+                    Row($"{Series}/Love Game 001 (Digital) (1r0n).cbz"), Row($"{Series}/Love Game 002 (Fans).cbz"),
+                    Row($"{Series}/Love Game 003 (Fans).cbz"))));
+
+        var chapters = await SourceFor(http).ListChaptersAsync(Series);
+
+        Assert.Equal(
+            [$"{Series}/Love Game 001 (Digital) (1r0n).cbz", web, $"{Series}/Love Game 003 (Fans).cbz"],
+            chapters.Select(c => c.SourceChapterId));
     }
 
     [Fact]

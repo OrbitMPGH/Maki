@@ -66,6 +66,14 @@ public static partial class ReleaseTags
             t.StartsWith("Digital-", StringComparison.OrdinalIgnoreCase) ||
             t.StartsWith("Digital ", StringComparison.OrdinalIgnoreCase));
 
+    /// <summary>
+    /// A chapter ripped from the publisher's site or app: "Digital", "dig" or "web". For single chapters
+    /// only, since <see cref="IsDigital"/> decides what counts as a digital volume.
+    /// </summary>
+    public static bool IsWebRelease(IReadOnlyList<string> tags) =>
+        IsDigital(tags) ||
+        tags.Any(t => t.Equals("dig", StringComparison.OrdinalIgnoreCase) || t.Equals("web", StringComparison.OrdinalIgnoreCase));
+
     /// <summary>The first 4-digit year, or the start year of a range like "2023-2025".</summary>
     public static int? Year(IReadOnlyList<string> tags)
     {

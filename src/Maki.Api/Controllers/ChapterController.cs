@@ -433,7 +433,7 @@ public class ChapterController(
                 SourceName = "Manual",
                 DateAdded = DateTime.UtcNow
             };
-            ChapterFileQualityService.StampTierOnly(file, sourceRegistry.Find(file.SourceName)?.Kind, null);
+            ChapterFileQualityService.StampTierOnly(file, null, null);
             db.ChapterFiles.Add(file);
             await db.SaveChangesAsync(ct);
         }
@@ -1071,7 +1071,7 @@ public class ChapterController(
 
         try
         {
-            var replaceInfo = await ReplaceInfoAsync(id, mapping.SourceName,
+            var replaceInfo = await ReplaceInfoAsync(id, mapping,
                 await upgrades.ForSeriesAsync(chapter.SeriesId, ct), ct);
             var item = await queue.EnqueueChapterAsync(
                 id, ct, DownloadOrigin.Manual, currentUser.UserId, request.SourceMappingId, replaceInfo);
@@ -1186,7 +1186,7 @@ public class ChapterController(
 
             try
             {
-                var replaceInfo = await ReplaceInfoAsync(chapter.Id, request.SourceName, evaluator, ct);
+                var replaceInfo = await ReplaceInfoAsync(chapter.Id, mapping, evaluator, ct);
                 if (await queue.EnqueueChapterAsync(chapter.Id, ct, DownloadOrigin.Manual, currentUser.UserId,
                         replaceInfo: replaceInfo, priority: QueuePriorities.For(DownloadOrigin.Manual, candidates.Count > 1)) is { } item)
                 {
@@ -1215,7 +1215,7 @@ public class ChapterController(
     /// download to their own path.
     /// </summary>
     private async Task<UpgradeInfo?> ReplaceInfoAsync(
-        int chapterId, string sourceName, UpgradeEvaluator? evaluator, CancellationToken ct)
+        int chapterId, SourceMapping mapping, UpgradeEvaluator? evaluator, CancellationToken ct)
     {
         var row = await db.Chapters.AsNoTracking()
             .Where(c => c.Id == chapterId && c.ChapterFileId != null)
@@ -1223,7 +1223,9 @@ public class ChapterController(
             {
                 c.Language,
                 File = c.ChapterFile!,
-                Shared = db.Chapters.Count(o => o.ChapterFileId == c.ChapterFileId) > 1
+                Shared = db.Chapters.Count(o => o.ChapterFileId == c.ChapterFileId) > 1,
+                SourceChapterId = c.SourceLinks.Where(l => l.SourceMappingId == mapping.Id)
+                    .Select(l => l.SourceChapterId).FirstOrDefault()
             })
             .FirstOrDefaultAsync(ct);
         if (row is null || row.Shared || !UpgradeTrash.IsReplaceable(row.File.RelativePath))
@@ -1231,8 +1233,7 @@ public class ChapterController(
             return null;
         }
 
-        var tier = QualityTierResolver.Resolve(sourceRegistry.Find(sourceName)?.Kind, null,
-            Path.GetFileName(row.File.RelativePath), isVolume: false);
+        var tier = sourceRegistry.Find(mapping.SourceName)?.TierOf(row.SourceChapterId) ?? QualityTier.Unknown;
         return new UpgradeInfo
         {
             ChapterFileId = row.File.Id,
@@ -1241,7 +1242,7 @@ public class ChapterController(
             ProfileId = evaluator?.Profile.Id ?? 0,
             ProfileVersion = evaluator?.Profile.Version ?? 0,
             Before = UpgradeEvaluator.Snapshot(row.File, evaluator?.Evaluate(row.File, row.Language)?.Score.Score ?? 0),
-            Predicted = new QualitySnapshot { Tier = QualitySnapshot.TierName(tier), SourceName = sourceName }
+            Predicted = new QualitySnapshot { Tier = QualitySnapshot.TierName(tier), SourceName = mapping.SourceName }
         };
     }
 }

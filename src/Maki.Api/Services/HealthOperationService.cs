@@ -458,11 +458,12 @@ public class HealthOperationService(MakiDbContext db, DownloadQueueService queue
                         var mapping = mappingId == null ? null : await db.SourceMappings.FindAsync([mappingId], ct);
                         var replacement = new ChapterFile { SeriesId = chapter.SeriesId, RelativePath = candidate.FinalPath!, Size = new FileInfo(HealthPaths.Resolve(root.Path, candidate.FinalPath!)).Length, SourceName = mapping?.SourceName ?? "health", DateAdded = DateTime.UtcNow };
                         replacement.ReplacedAtUtc = replacement.DateAdded;
-                        var group = mapping == null ? null : await db.ChapterSourceLinks
+                        var link = mapping == null ? null : await db.ChapterSourceLinks
                             .Where(l => l.ChapterId == chapter.Id && l.SourceMappingId == mapping.Id)
-                            .Select(l => l.Group)
+                            .Select(l => new { l.Group, l.SourceChapterId })
                             .FirstOrDefaultAsync(ct);
-                        ChapterFileQualityService.StampTierOnly(replacement, quality.KindOf(replacement.SourceName), group);
+                        ChapterFileQualityService.StampTierOnly(replacement,
+                            quality.TierOf(replacement.SourceName, link?.SourceChapterId), link?.Group);
                         db.ChapterFiles.Add(replacement);
                         await db.SaveChangesAsync(ct);
                         chapter.ChapterFileId = replacement.Id;

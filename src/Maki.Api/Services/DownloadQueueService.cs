@@ -1421,17 +1421,20 @@ public class DownloadQueueService(
                 .Select(l => new { l.ChapterId, l.SourceMappingId })
                 .ToListAsync(ct))
             .ToLookup(l => l.ChapterId, l => l.SourceMappingId);
-        var orders = new Dictionary<int, List<SourceMapping>>();
+        var chaptersOf = candidates.ToLookup(q => q.SeriesId, q => q.ChapterId!.Value);
+        var orders = new Dictionary<int, ChapterSourceOrder>();
         var gone = new HashSet<int>();
         foreach (var item in candidates)
         {
-            if (!orders.TryGetValue(item.SeriesId, out var order))
+            if (!orders.TryGetValue(item.SeriesId, out var seriesOrder))
             {
-                order = await sourceResolver.CandidateOrderAsync(db, item.SeriesId, held, ct);
-                orders[item.SeriesId] = order;
+                seriesOrder = await sourceResolver.CandidateOrderAsync(
+                    db, item.SeriesId, [.. chaptersOf[item.SeriesId].Distinct()], held, ct);
+                orders[item.SeriesId] = seriesOrder;
             }
 
-            var listing = listedOn[item.ChapterId!.Value].ToHashSet();
+            var order = seriesOrder.For(item.ChapterId!.Value);
+            var listing = listedOn[item.ChapterId.Value].ToHashSet();
             var first = order.FirstOrDefault(m => listing.Contains(m.Id)) ?? order.FirstOrDefault();
             if (first is null || first.Id == item.SourceMappingId)
             {

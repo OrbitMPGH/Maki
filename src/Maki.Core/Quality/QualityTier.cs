@@ -16,7 +16,7 @@ public enum QualityTier
     /// <summary>Scraped from a Scanlator source, or a torrent whose tags name a group.</summary>
     Scanlator = 2,
 
-    /// <summary>Scraped from an Official source.</summary>
+    /// <summary>Scraped from an Official source, or a web release another source mirrors (<c>IWebReleaseSource</c>).</summary>
     Official = 3,
 
     /// <summary>Torrent or import whose release name parses as a volume with a Digital tag.</summary>

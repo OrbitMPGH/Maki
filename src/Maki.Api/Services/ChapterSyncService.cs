@@ -6,6 +6,7 @@ using Maki.Core.Http;
 using Maki.Core.Inbox;
 using Maki.Core.Notifications;
 using Maki.Core.Parsing;
+using Maki.Core.Quality;
 using Maki.Core.Reading;
 using Maki.Core.Releases;
 using Maki.Core.Sources;
@@ -141,6 +142,7 @@ public class ChapterSyncService(
             : ScanlationGroupPreference.None;
 
         var queueRepoints = new List<(int MappingId, Dictionary<string, string> NewIdByOld)>();
+        var replacedUploads = new List<(int ChapterId, int MappingId)>();
         var index = new ChapterMatchIndex(existing);
         using var prefetchCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         using var stopPrefetch = new CancelOnDispose(prefetchCts);
@@ -345,7 +347,8 @@ public class ChapterSyncService(
                 fileGroups = ReplaceSnapshot(
                     mapping, snapshotLinks, ChapterFileQualityService.SiteGroup(source),
                     firstSnapshot || firstSinceRestore ? null : listedUpTo ?? decimal.MinValue,
-                    removeUnlisted: listing.Complete, folded.Parts);
+                    removeUnlisted: listing.Complete, folded.Parts,
+                    source.ReplacesUploadsInPlace ? replacedUploads : null);
 
                 if (idsBeforeMove is not null)
                 {
@@ -439,6 +442,17 @@ public class ChapterSyncService(
         foreach (var (mappingId, newIdByOld) in queueRepoints)
         {
             await RepointQueuedAsync(mappingId, newIdByOld, ct);
+        }
+
+        // What the upgrade scan decided about the old bytes. A copy the user reverted stays out, and an
+        // enqueued one is settled by its download.
+        foreach (var replaced in replacedUploads.GroupBy(r => r.MappingId, r => r.ChapterId))
+        {
+            var chapterIds = replaced.ToList();
+            await db.UpgradeAttempts
+                .Where(a => a.SourceMappingId == replaced.Key && chapterIds.Contains(a.ChapterId) &&
+                            a.Reason != UpgradeReasons.RevertedByUser && a.Reason != UpgradeReasons.Enqueued)
+                .ExecuteDeleteAsync(ct);
         }
 
         // Only a full sync reschedules. A partial one saw a few mappings, and the job would
@@ -834,13 +848,18 @@ public class ChapterSyncService(
     /// False for a listing that stopped at the newest pages: it adds and updates links and removes
     /// none, since the chapters it did not reach are still on the site.
     /// </param>
+    /// <param name="replacedUploads">
+    /// Set for a source that <see cref="ISource.ReplacesUploadsInPlace"/>: collects the links whose upload
+    /// time moved under an unchanged id.
+    /// </param>
     private Dictionary<int, string> ReplaceSnapshot(
         SourceMapping mapping,
         IReadOnlyDictionary<Chapter, SourceChapter> snapshot,
         string? groupFallback,
         decimal? arrivalsAbove,
         bool removeUnlisted = true,
-        IReadOnlyDictionary<string, string>? foldedParts = null)
+        IReadOnlyDictionary<string, string>? foldedParts = null,
+        List<(int ChapterId, int MappingId)>? replacedUploads = null)
     {
         var arrivals = new List<ChapterSourceLink>();
         var fileGroups = new Dictionary<int, string>();
@@ -868,6 +887,13 @@ public class ChapterSyncService(
             }
 
             var sameUpload = link.SourceChapterId == sourceChapter.SourceChapterId;
+            if (sameUpload && replacedUploads is not null && link.ReleaseDate is { } uploaded &&
+                sourceChapter.ReleaseDate is { } reuploaded && uploaded != reuploaded)
+            {
+                sameUpload = false;
+                replacedUploads.Add((chapter.Id, mapping.Id));
+            }
+
             link.SourceChapterId = sourceChapter.SourceChapterId;
             link.NumberRaw = sourceChapter.NumberRaw;
             link.Volume = sourceChapter.Volume;

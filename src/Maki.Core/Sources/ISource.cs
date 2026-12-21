@@ -27,6 +27,12 @@ public interface ISource
     /// </summary>
     bool ReleaseDatesAreReliable => true;
 
+    /// <summary>
+    /// A new upload can take the place of an old one under the same chapter id, and only
+    /// <see cref="SourceChapter.ReleaseDate"/> (its upload time) tells the two apart.
+    /// </summary>
+    bool ReplacesUploadsInPlace => false;
+
     /// <summary>Formats this source publishes.</summary>
     SourceContent Content => SourceContent.Manga;
 

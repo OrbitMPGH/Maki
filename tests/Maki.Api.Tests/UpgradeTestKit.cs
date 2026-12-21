@@ -77,7 +77,8 @@ internal sealed class UpgradeWorld : IDisposable
 
 
     /// <param name="officialCapabilities">What "official" declares, for a test of a capability-gated path.</param>
-    public UpgradeWorld(SourceCapabilities officialCapabilities = SourceCapabilities.None)
+    /// <param name="extra">Registered beside the two; a test links it to the series itself.</param>
+    public UpgradeWorld(SourceCapabilities officialCapabilities = SourceCapabilities.None, FakeSource? extra = null)
     {
         Root = Path.Combine(Path.GetTempPath(), "maki-upgrade-" + Guid.NewGuid().ToString("N")[..8]);
         Paths = new AppPaths(Path.Combine(Root, "config"));
@@ -88,7 +89,8 @@ internal sealed class UpgradeWorld : IDisposable
                 Name = Official, Kind = SourceKind.Official, OnGetPages = c => OfficialPages(c),
                 Capabilities = officialCapabilities,
                 OnListChapters = id => OfficialListing(id)
-            }
+            },
+            .. extra is null ? [] : new[] { extra }
         ]);
         Queue = new DownloadQueueService(Db.ScopeFactory(), TimeProvider.System,
             Sources.Resolver(Registry, Availability), NullLogger<DownloadQueueService>.Instance);

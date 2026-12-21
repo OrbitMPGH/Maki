@@ -3,7 +3,8 @@
 namespace Maki.Api.Tests;
 
 /// <summary>A canned <see cref="ISource"/> — search hits and chapter lists are injected per test.</summary>
-internal sealed class FakeSource : ISource, INextReleaseSource, IChapterVolumeSource, IPublisherNumberingSource
+internal sealed class FakeSource : ISource, INextReleaseSource, IChapterVolumeSource, IPublisherNumberingSource,
+    IWebReleaseSource
 {
     public required string Name { get; init; }
     public string DisplayName => Name;
@@ -11,6 +12,12 @@ internal sealed class FakeSource : ISource, INextReleaseSource, IChapterVolumeSo
     public SourceCapabilities Capabilities { get; init; } = SourceCapabilities.None;
     public SourceKind Kind { get; init; } = SourceKind.Aggregator;
     public bool ReleaseDatesAreReliable { get; init; } = true;
+    public bool ReplacesUploadsInPlace { get; init; }
+
+    /// <summary>Which chapter ids are the publisher's web copies; unset means none.</summary>
+    public Func<string, bool>? OnIsWebRelease { get; init; }
+
+    public bool IsWebRelease(string sourceChapterId) => OnIsWebRelease?.Invoke(sourceChapterId) ?? false;
 
     /// <summary>What the source announces as its next release; null announces none.</summary>
     public DateTime? NextRelease { get; set; }
