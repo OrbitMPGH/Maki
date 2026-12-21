@@ -35,7 +35,9 @@ public sealed record DescriptiveSearchOutcome(
 /// Decomposes the prompt into positive clauses and explicit negations, matches each clause across
 /// calibrated synopsis + v10 profile vectors and peaked trope tags (letting specific tropes introduce
 /// candidates), fuses fielded BM25 over profile text, scores candidates on multi-clause coverage
-/// (including the weakest clause), and penalizes explicit contradictions.
+/// (including the weakest clause), and penalizes explicit contradictions. Smart's ranking of the same
+/// text (exclusions removed) joins the pool as a prior, so the obvious answer is not buried under
+/// literal tag matches, and sequels, spin-offs and anthologies collapse onto one entry per work.
 /// </para>
 /// </summary>
 public partial class DescriptiveSearcher(
@@ -52,6 +54,12 @@ public partial class DescriptiveSearcher(
     private const int PopularityFloorRank = 200_000;
     private const int MaxClauses = 6;
     private const int MaxReturnedTropes = 6;
+
+    /// <summary>How many of Smart's answers to the same text join the pool and lend their rank.</summary>
+    private const int SmartBlendDepth = 60;
+
+    /// <summary>Extra rows past the limit, so collapsing a franchise still fills the page.</summary>
+    private const int CollapseHeadroom = 40;
 
     private static readonly HashSet<string> ExcludedNoiseCategories = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -83,8 +91,27 @@ public partial class DescriptiveSearcher(
         IReadOnlyList<string> NegatedTerms,
         IReadOnlyList<string> Keywords);
 
-    [GeneratedRegex(@"(?:,\s*|\s+)(?:with\s+)?(?:no|not|without|zero|rather\s+than|instead\s+of)\s+([^,;.!?]+)", RegexOptions.IgnoreCase)]
+    // "has no friends" or "was not popular" describe a character, so a negation right after a
+    // being or having verb is left in the description. Idioms ("no one", "not only") never exclude.
+    [GeneratedRegex(@"(?:^|,\s*|\s+)(?:with\s+)?(?<!\b(?:has|have|had|having|is|are|was|were|be|being)\s+)(?:no|not|without|zero|rather\s+than|instead\s+of)\s+(?!(?:one|longer|matter|only|just|even|idea|end|less|more|doubt|way|time|sooner|chance)\b)([^,;.!?]+)", RegexOptions.IgnoreCase)]
     private static partial Regex NegationRegex();
+
+    /// <summary>Where an excluded phrase stops and the description carries on.</summary>
+    [GeneratedRegex(@"\s+(?:who|that|which|where|when|while|because|until|so|but|then|as|after|before|since|to)\s+", RegexOptions.IgnoreCase)]
+    private static partial Regex NegationEndRegex();
+
+    /// <summary>Explicit wording that lets sexual-content tags count as inferred tropes.</summary>
+    [GeneratedRegex(@"\b(?:sex|sexual|smut|smutty|explicit|nsfw|erotic|erotica|lewd|porn|hentai|steamy|spicy|r-?18|18\+|ecchi)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex AdultIntentRegex();
+
+    [GeneratedRegex(@"\b(?:girls?|female|women|woman|wife|sisters?|mother|daughter|girlfriend|lady|heroine|she|her)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex FemaleWordRegex();
+
+    [GeneratedRegex(@"\b(?:boys?|male|men|man|guys?|husband|brothers?|father|son|boyfriend|he|him|his)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex MaleWordRegex();
+
+    /// <summary>Longest excluded phrase, in words. Anything longer is description, not an exclusion.</summary>
+    private const int MaxNegationWords = 3;
 
     [GeneratedRegex(@"\s+(?:or|and)\s+(?:no\s+|not\s+)?", RegexOptions.IgnoreCase)]
     private static partial Regex CompoundNegSplitRegex();
@@ -92,7 +119,7 @@ public partial class DescriptiveSearcher(
     [GeneratedRegex(@"^(?:any|heavy|much|real)\s+", RegexOptions.IgnoreCase)]
     private static partial Regex NegLeadingModifierRegex();
 
-    [GeneratedRegex(@"^(?:a\s+series\s+about|a\s+manga\s+about|something\s+about|this\s+|some\s+)", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^(?:(?:i'?m\s+)?looking\s+for\s+|find\s+me\s+|show\s+me\s+|i\s+want\s+)?(?:(?:that|the|this|a)\s+(?:one|manga|manhwa|manhua|series|story|webtoon|comic)\s+(?:where|about|with|in\s+which)\s+|something\s+about\s+|this\s+|some\s+)", RegexOptions.IgnoreCase)]
     private static partial Regex FillerPrefixRegex();
 
     [GeneratedRegex(@"\b(?:you\s+know|blah\s+blah(?:\s+blah)?|kind\s+of|sort\s+of)\b", RegexOptions.IgnoreCase)]
@@ -118,20 +145,46 @@ public partial class DescriptiveSearcher(
         var posText = NegationRegex().Replace(raw, match =>
         {
             var span = match.Groups[1].Value.Trim();
+            var rest = string.Empty;
+            var end = NegationEndRegex().Match(span);
+            if (end.Success)
+            {
+                rest = span[end.Index..];
+                span = span[..end.Index];
+            }
+
+            var parts = new List<string>();
             foreach (var part in CompoundNegSplitRegex().Split(span))
             {
                 var cleaned = NegLeadingModifierRegex().Replace(part.Trim(), string.Empty).Trim(' ', ',', ';', '.');
+                if (cleaned.Length == 0)
+                {
+                    continue;
+                }
+
+                // "a man with a lizard head and no memory hunts sorcerers" is a description: a long
+                // phrase after "no" means the sentence carried on, so nothing here is excluded.
+                if (WordRegex().Matches(cleaned).Count > MaxNegationWords)
+                {
+                    return match.Value;
+                }
+
+                parts.Add(cleaned);
+            }
+
+            foreach (var cleaned in parts)
+            {
                 if (cleaned.Length >= 3 && seenNeg.Add(cleaned))
                 {
                     negTerms.Add(cleaned);
                 }
             }
 
-            return " ";
+            return " " + rest;
         });
 
-        posText = FillerPrefixRegex().Replace(posText.Trim(), string.Empty);
         posText = ConversationalFillerRegex().Replace(posText, " ");
+        posText = FillerPrefixRegex().Replace(WhitespaceRegex().Replace(posText, " ").Trim(), string.Empty);
         posText = WhitespaceRegex().Replace(posText, " ").Trim(' ', ',', ';', '.');
         if (posText.Length == 0)
         {
@@ -226,9 +279,15 @@ public partial class DescriptiveSearcher(
 
         var started = DateTime.UtcNow;
         var parsed = ParseQuery(query);
-        var allowAdult = AllowsAdult(filters);
+        // Sexual-content tags only count as tropes when the account allows them AND the prompt asks:
+        // otherwise a phrase like "swallows a cursed finger" surfaces an explicit tag as a chip.
+        var adultTropes = AllowsAdult(filters) && AdultIntentRegex().IsMatch(query);
         var profileIndex = await profileTask;
         var ftsTask = searchProfiles.SearchFtsAsync(parsed.Keywords, 120, ct);
+
+        // Smart's answer to the same text (exclusions removed) is a strong prior for the obvious
+        // match: it knows titles, authors and fame, which a clause-by-clause match does not.
+        var smartTask = SearchSmartAsync(parsed.PositiveText, filters, ct);
 
         // Embed full clean positive query + all clauses in one batch
         var queryPrefix = options.Model.QueryPrefix;
@@ -275,7 +334,7 @@ public partial class DescriptiveSearcher(
             AddTopK(cd, 120, poolSet);
 
             var matched = tagVectors.Count > 0
-                ? SelectPeakedClauseTags(cqv, tagVectors, vocab, allowAdult, maxTags: 4)
+                ? SelectPeakedClauseTags(cqv, tagVectors, vocab, adultTropes, parsed.Clauses[ci], maxTags: 4)
                 : [];
 
             if (matched.Count > 0)
@@ -304,7 +363,7 @@ public partial class DescriptiveSearcher(
                 {
                     var tScores = ScoreAllRowsAgainstTags(index, plan, [.. entries], normSq, ct);
                     clauseTags[ci] = tScores;
-                    AddTopKPositive(tScores, 200, poolSet);
+                    AddTopKPositive(tScores, 80, poolSet);
                 }
             }
             else
@@ -326,6 +385,16 @@ public partial class DescriptiveSearcher(
                     poolSet.Add(row);
                     bmRank++;
                 }
+            }
+        }
+
+        var smartIds = await smartTask;
+        var smartScores = new Dictionary<int, float>(smartIds.Count);
+        for (var r = 0; r < smartIds.Count; r++)
+        {
+            if (index.TryGetRow(smartIds[r], out var row) && index.Matches(row, plan) && smartScores.TryAdd(row, 1f - ((float)r / SmartBlendDepth)))
+            {
+                poolSet.Add(row);
             }
         }
 
@@ -362,8 +431,10 @@ public partial class DescriptiveSearcher(
                         tropeHits[i] += 1f;
                     }
 
+                    // A tag alone counts a little under a full text match, so a series that only
+                    // shares a surface word with the clause cannot top it.
                     var c = cdNorm[i];
-                    combined[i] = MathF.Max(c, ctN) + (0.25f * MathF.Min(c, ctN));
+                    combined[i] = MathF.Max(c, 0.85f * ctN) + (0.25f * MathF.Min(c, ctN));
                 }
 
                 clauseNorms[ci] = combined;
@@ -383,6 +454,7 @@ public partial class DescriptiveSearcher(
         var maxBm25 = bm25Scores.Count > 0 ? bm25Scores.Values.Max() : 0f;
         var totals = new float[poolLen];
         var popPriors = new float[poolLen];
+        var smartPriors = new float[poolLen];
         var negPenalties = new float[poolLen];
 
         for (var i = 0; i < poolLen; i++)
@@ -417,6 +489,8 @@ public partial class DescriptiveSearcher(
             var bmNorm = maxBm25 > 0f && bm25Scores.TryGetValue(row, out var bm) ? bm / maxBm25 : 0f;
             var pop = (float)PopularityPrior(index.PopularityAt(row));
             popPriors[i] = pop;
+            var smart = smartScores.TryGetValue(row, out var sm) ? sm : 0f;
+            smartPriors[i] = smart;
 
             var score = (0.34f * fdNorm[i])
                 + (0.30f * wMean)
@@ -424,7 +498,8 @@ public partial class DescriptiveSearcher(
                 + (0.12f * wCov)
                 + (0.10f * tropeBonus)
                 + (0.12f * bmNorm)
-                + (0.28f * pop);
+                + (0.28f * pop)
+                + (0.30f * smart);
 
             if (badTags.Count > 0 || badGenres.Count > 0)
             {
@@ -489,18 +564,20 @@ public partial class DescriptiveSearcher(
                     totals,
                     popPriors,
                     negPenalties,
-                    poolIdx => index.RatingAt(pool[poolIdx]));
+                    poolIdx => index.RatingAt(pool[poolIdx]),
+                    smartPriors);
                 Array.Copy(reranked, 0, orderedPoolIndices, 0, rerankCount);
                 usedReranker = true;
             }
         }
 
         var winnerIds = orderedPoolIndices
-            .Take(limit)
+            .Take(limit + CollapseHeadroom)
             .Select(i => index.IdAt(pool[i]))
             .ToList();
 
-        var items = await semanticSearcher.HydrateAsync(winnerIds, ct);
+        var hydrated = await semanticSearcher.HydrateAsync(winnerIds, ct);
+        var items = CollapseSameWork(hydrated, index).Take(limit).ToList();
 
         var tropes = inferredTropes
             .OrderByDescending(kv => kv.Value.Score)
@@ -570,8 +647,11 @@ public partial class DescriptiveSearcher(
         CompactTagVectors tagVectors,
         Dictionary<int, TagInfo> vocab,
         bool allowAdult,
+        string clause,
         int maxTags)
     {
+        var clauseFemale = FemaleWordRegex().IsMatch(clause);
+        var clauseMale = MaleWordRegex().IsMatch(clause);
         var count = tagVectors.Count;
         var sims = new (int Id, double Sim)[count];
         for (var i = 0; i < count; i++)
@@ -606,6 +686,13 @@ public partial class DescriptiveSearcher(
             }
 
             if (!allowAdult && info.Category.Equals("Sexual Content", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            // "Lizard Girl" for "a man with a lizard head": a tag about the other sex than the one
+            // the clause names is a surface-word match, not the story.
+            if (GenderConflicts(info.Name, clauseFemale, clauseMale))
             {
                 continue;
             }
@@ -936,7 +1023,8 @@ public partial class DescriptiveSearcher(
         float[] stage1Totals,
         float[] popPriors,
         float[] negPenalties,
-        Func<int, double> ratingOf)
+        Func<int, double> ratingOf,
+        float[]? smartPriors = null)
     {
         var n = topIndices.Length;
         if (n <= 1 || logits.Length != n)
@@ -969,10 +1057,12 @@ public partial class DescriptiveSearcher(
             var poolIdx = topIndices[i];
             var normLogit = logitSpan > 1e-5f ? (logits[i] - minLogit) / logitSpan : 0.5f;
             var normStage1 = stage1Span > 1e-5f ? (stage1Totals[poolIdx] - minStage1) / stage1Span : 0.5f;
-            var score = (0.58f * normLogit)
-                + (0.24f * normStage1)
-                + (0.18f * popPriors[poolIdx])
-                - negPenalties[poolIdx];
+            // With Smart's rank available the cross-encoder gives up some weight to it, so a
+            // confident but literal-minded logit cannot bury the obvious answer.
+            var score = smartPriors is null
+                ? (0.58f * normLogit) + (0.24f * normStage1) + (0.18f * popPriors[poolIdx])
+                : (0.42f * normLogit) + (0.22f * normStage1) + (0.14f * popPriors[poolIdx]) + (0.22f * smartPriors[poolIdx]);
+            score -= negPenalties[poolIdx];
             blended[i] = (poolIdx, score, ratingOf(poolIdx));
         }
 
@@ -1109,5 +1199,163 @@ public partial class DescriptiveSearcher(
         }
 
         return names;
+    }
+
+    private static bool GenderConflicts(string tagName, bool clauseFemale, bool clauseMale)
+    {
+        var tagFemale = FemaleWordRegex().IsMatch(tagName);
+        var tagMale = MaleWordRegex().IsMatch(tagName);
+        return (tagFemale && !tagMale && clauseMale && !clauseFemale)
+            || (tagMale && !tagFemale && clauseFemale && !clauseMale);
+    }
+
+    private async Task<IReadOnlyList<long>> SearchSmartAsync(string text, RecommendationFilters? filters, CancellationToken ct)
+    {
+        try
+        {
+            var outcome = await semanticSearcher.SearchAsync(text, filters, SmartBlendDepth, ct);
+            var ids = new List<long>(outcome.Items.Count);
+            foreach (var item in outcome.Items)
+            {
+                if (long.TryParse(item.ProviderId, out var id))
+                {
+                    ids.Add(id);
+                }
+            }
+
+            return ids;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogDebug(ex, "Smart prior for a descriptive search failed; ranking without it");
+            return [];
+        }
+    }
+
+    [GeneratedRegex(@"(?:\b(?:official\s+)?anthology\b|\bdj\s+-|\(pre-serialization\)|\bfan\s?book\b|\bofficial\s+guide\b|\b4-koma\s+anthology\b)", RegexOptions.IgnoreCase)]
+    private static partial Regex DerivativeTitleRegex();
+
+    [GeneratedRegex(@"(?:\s*[:\(\[△]|\s+-\s+|\s+dj\b).*$", RegexOptions.IgnoreCase)]
+    private static partial Regex TitleTailRegex();
+
+    [GeneratedRegex(@"(?:\s+(?:\d+|0|i{1,3}|iv|v|vi{0,3}|ix|x))+$", RegexOptions.IgnoreCase)]
+    private static partial Regex TitleNumberRegex();
+
+    /// <summary>
+    /// One entry per work at the top of the page: sequels, prototypes, spin-offs and same-titled
+    /// rows collapse onto the most popular member, which takes the group's best position. The
+    /// rest, and anthologies or doujinshi, move below every other result rather than vanishing.
+    /// </summary>
+    internal static List<MangaBakaRecommendation> CollapseSameWork(IReadOnlyList<MangaBakaRecommendation> items, VectorIndex index)
+    {
+        var n = items.Count;
+        var groupOf = new int[n];
+        var keyToGroup = new Dictionary<string, int>(StringComparer.Ordinal);
+        var parent = new List<int>();
+        int Find(int g)
+        {
+            while (parent[g] != g)
+            {
+                parent[g] = parent[parent[g]];
+                g = parent[g];
+            }
+
+            return g;
+        }
+
+        int GroupFor(string key, int fallback)
+        {
+            if (keyToGroup.TryGetValue(key, out var g))
+            {
+                return g;
+            }
+
+            keyToGroup[key] = fallback;
+            return fallback;
+        }
+
+        var rows = new int[n];
+        for (var i = 0; i < n; i++)
+        {
+            parent.Add(i);
+            groupOf[i] = i;
+            rows[i] = long.TryParse(items[i].ProviderId, out var id) && index.TryGetRow(id, out var row) ? row : -1;
+
+            var keys = new List<string>(2);
+            if (rows[i] >= 0 && index.FranchiseAt(rows[i]) is var f && f != VectorIndex.Unknown)
+            {
+                keys.Add("f:" + f.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            }
+
+            var root = TitleNumberRegex().Replace(TitleTailRegex().Replace(items[i].Title ?? string.Empty, string.Empty), string.Empty).Trim().ToLowerInvariant();
+            if (root.Length >= 4)
+            {
+                keys.Add("t:" + root);
+            }
+
+            foreach (var key in keys)
+            {
+                var g = Find(GroupFor(key, i));
+                var mine = Find(i);
+                if (g != mine)
+                {
+                    parent[Math.Max(g, mine)] = Math.Min(g, mine);
+                }
+            }
+        }
+
+        // The representative is the best-known member; ties keep the higher-ranked one.
+        var best = new Dictionary<int, int>();
+        for (var i = 0; i < n; i++)
+        {
+            if (DerivativeTitleRegex().IsMatch(items[i].Title ?? string.Empty))
+            {
+                continue;
+            }
+
+            var g = Find(i);
+            if (!best.TryGetValue(g, out var cur) || PopularityKey(index, rows[i]) < PopularityKey(index, rows[cur]))
+            {
+                best[g] = i;
+            }
+        }
+
+        var head = new List<MangaBakaRecommendation>(n);
+        var tail = new List<MangaBakaRecommendation>();
+        var placed = new HashSet<int>();
+        for (var i = 0; i < n; i++)
+        {
+            var g = Find(i);
+            if (best.TryGetValue(g, out var rep))
+            {
+                if (placed.Add(g))
+                {
+                    head.Add(items[rep]);
+                }
+
+                if (i != rep)
+                {
+                    tail.Add(items[i]);
+                }
+            }
+            else
+            {
+                tail.Add(items[i]);
+            }
+        }
+
+        head.AddRange(tail);
+        return head;
+    }
+
+    private static int PopularityKey(VectorIndex index, int row)
+    {
+        if (row < 0)
+        {
+            return int.MaxValue;
+        }
+
+        var p = index.PopularityAt(row);
+        return p == VectorIndex.Unknown ? int.MaxValue : p;
     }
 }

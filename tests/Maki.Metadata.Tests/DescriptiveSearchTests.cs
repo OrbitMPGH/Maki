@@ -69,6 +69,42 @@ public class DescriptiveSearchTests : IDisposable
     }
 
     [Fact]
+    public void ParseQuery_LeavesALongPhraseAfterNoInTheDescription()
+    {
+        var parsed = DescriptiveSearcher.ParseQuery(
+            "a man with a lizard head and no memory hunts sorcerers in a grimy city with a friend who runs a dumpling restaurant");
+
+        Assert.Empty(parsed.NegatedTerms);
+        Assert.Contains("sorcerers", parsed.PositiveText, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Theory]
+    [InlineData("a loner who has no friends and slowly opens up")]
+    [InlineData("a girl who was not popular at school")]
+    [InlineData("no one believes the detective")]
+    public void ParseQuery_KeepsDescriptiveNegations(string query)
+    {
+        Assert.Empty(DescriptiveSearcher.ParseQuery(query).NegatedTerms);
+    }
+
+    [Fact]
+    public void ParseQuery_StopsAnExclusionAtTheNextClause()
+    {
+        var parsed = DescriptiveSearcher.ParseQuery("a heist crew pulls one last job, no romance while they plan it");
+
+        Assert.Equal(["romance"], parsed.NegatedTerms);
+        Assert.Contains("plan it", parsed.PositiveText, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void ParseQuery_StripsTheOneWhereFiller()
+    {
+        var parsed = DescriptiveSearcher.ParseQuery("that one where the guy gets sent back in time to high school");
+
+        Assert.StartsWith("the guy", parsed.PositiveText, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public void ParseQuery_DoesNotSplitShortNounPairsOnAnd()
     {
         var parsed = DescriptiveSearcher.ParseQuery(
