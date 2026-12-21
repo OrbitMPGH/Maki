@@ -4,6 +4,7 @@ using System.Runtime.CompilerServices;
 using System.Text.Json;
 using Maki.Metadata.Catalogue;
 using Maki.Metadata.MangaBaka;
+using Maki.Metadata.SearchProfiles;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging;
 
@@ -59,7 +60,8 @@ public class SemanticSearcher(
     MangaBakaLocalStore localStore,
     SearchTuning tuning,
     CatalogueIndexCache catalogueIndexes,
-    ILogger<SemanticSearcher> logger)
+    ILogger<SemanticSearcher> logger,
+    SearchProfileCache? searchProfiles = null)
 {
     /// <summary>
     /// bge is an asymmetric retrieval model: passages are embedded bare (as the indexer does) and
@@ -305,8 +307,10 @@ public class SemanticSearcher(
 
         var started = DateTime.UtcNow;
         lexicalTask ??= GetLexicalRanksAsync(text, filters, credits.SeriesIds, ct);
+        var profileTask = searchProfiles?.GetAsync(ct);
         var queryVector = await Task.Run(() => embedder.Embed(QueryInstruction + text), ct);
-        var (dense, tagRanks) = SearchDenseAndTags(queryVector, index, plan, pool, ct);
+        var profileIndex = profileTask is not null ? await profileTask : null;
+        var (dense, tagRanks) = SearchDenseAndTags(queryVector, index, plan, pool, profileIndex, ct);
         var (lexical, corrected, exactTitles, nearTitles) = await lexicalTask;
 
         // Reciprocal rank fusion over the two rankings. A title hit that the dense pass missed
@@ -669,7 +673,9 @@ public class SemanticSearcher(
     /// ranking in one parallel sweep, evaluating <see cref="VectorIndex.Matches"/> once per row.
     /// </summary>
     private (IReadOnlyList<(int Row, float Cosine)> Dense, IReadOnlyList<(int Row, int Rank)> Tags)
-        SearchDenseAndTags(float[] queryVector, VectorIndex index, FilterPlan plan, int take, CancellationToken ct)
+        SearchDenseAndTags(
+            float[] queryVector, VectorIndex index, FilterPlan plan, int take, SearchProfileIndex? profileIndex,
+            CancellationToken ct)
     {
         if (index.Count == 0 || take <= 0 || plan.Impossible)
         {
@@ -722,80 +728,99 @@ public class SemanticSearcher(
         var denseHeap = canDense ? new TopRowHeap<float>(heapCap) : null;
         var tagHeap = hasTags ? new TopRowHeap<double>(heapCap) : null;
 
+        var alignedDense = canDense && profileIndex is not null && profileIndex.Dimensions == dim
+            ? profileIndex.ComputeAlignedDenseScores(index, plan, wideQuery, queryScale, ct: ct)
+            : null;
+        if (alignedDense is not null)
+        {
+            for (var row = 0; row < alignedDense.Length; row++)
+            {
+                var score = alignedDense[row];
+                if (!float.IsNegativeInfinity(score))
+                {
+                    denseHeap!.Offer(score, row);
+                }
+            }
+        }
+
+        var computeDenseInSweep = canDense && alignedDense is null;
         const int chunkRows = 4096;
-        var denseChunk = canDense ? SohPools.Floats.Rent(chunkRows) : null;
+        var denseChunk = computeDenseInSweep ? SohPools.Floats.Rent(chunkRows) : null;
         var tagChunk = hasTags ? SohPools.Doubles.Rent(chunkRows) : null;
         var scoredCount = 0;
         var parallelOpts = new ParallelOptions { CancellationToken = ct };
 
         try
         {
-            for (var chunkStart = 0; chunkStart < index.Count; chunkStart += chunkRows)
+            if (computeDenseInSweep || hasTags)
             {
-                var chunkLen = Math.Min(chunkRows, index.Count - chunkStart);
-                var blockCount = (chunkLen + 63) >> 6;
-                Parallel.For(0, blockCount, parallelOpts, b =>
+                for (var chunkStart = 0; chunkStart < index.Count; chunkStart += chunkRows)
                 {
-                    var localStart = b << 6;
-                    var blockLen = Math.Min(64, chunkLen - localStart);
-                    Span<sbyte> unpacked = canDense
-                        ? (dim <= 1024 ? stackalloc sbyte[dim] : new sbyte[dim])
-                        : default;
-                    var wideSpan = wideQuery.AsSpan();
-                    for (var i = 0; i < blockLen; i++)
+                    var chunkLen = Math.Min(chunkRows, index.Count - chunkStart);
+                    var blockCount = (chunkLen + 63) >> 6;
+                    Parallel.For(0, blockCount, parallelOpts, b =>
                     {
-                        var localRow = localStart + i;
-                        var row = chunkStart + localRow;
-                        if (index.Matches(row, plan))
+                        var localStart = b << 6;
+                        var blockLen = Math.Min(64, chunkLen - localStart);
+                        Span<sbyte> unpacked = computeDenseInSweep
+                            ? (dim <= 1024 ? stackalloc sbyte[dim] : new sbyte[dim])
+                            : default;
+                        var wideSpan = wideQuery.AsSpan();
+                        for (var i = 0; i < blockLen; i++)
                         {
-                            if (denseChunk is not null)
+                            var localRow = localStart + i;
+                            var row = chunkStart + localRow;
+                            if (index.Matches(row, plan))
                             {
-                                index.UnpackRow(row, unpacked);
-                                denseChunk[localRow] = EmbeddingMath.QuantizedDotShortSbyte(
-                                    wideSpan, queryScale, unpacked, index.ScaleAt(row));
-                            }
+                                if (denseChunk is not null)
+                                {
+                                    index.UnpackRow(row, unpacked);
+                                    denseChunk[localRow] = EmbeddingMath.QuantizedDotShortSbyte(
+                                        wideSpan, queryScale, unpacked, index.ScaleAt(row));
+                                }
 
-                            if (tagChunk is not null)
+                                if (tagChunk is not null)
+                                {
+                                    tagChunk[localRow] = ScoreAgainstQueryTagsFast(index.TagsAt(row), tagEntries, tagNorm);
+                                }
+                            }
+                            else
                             {
-                                tagChunk[localRow] = ScoreAgainstQueryTagsFast(index.TagsAt(row), tagEntries, tagNorm);
+                                if (denseChunk is not null)
+                                {
+                                    denseChunk[localRow] = float.NegativeInfinity;
+                                }
+
+                                if (tagChunk is not null)
+                                {
+                                    tagChunk[localRow] = 0;
+                                }
                             }
                         }
-                        else
-                        {
-                            if (denseChunk is not null)
-                            {
-                                denseChunk[localRow] = float.NegativeInfinity;
-                            }
+                    });
 
-                            if (tagChunk is not null)
+                    if (denseChunk is not null)
+                    {
+                        for (var localRow = 0; localRow < chunkLen; localRow++)
+                        {
+                            var score = denseChunk[localRow];
+                            if (!float.IsNegativeInfinity(score))
                             {
-                                tagChunk[localRow] = 0;
+                                denseHeap!.Offer(score, chunkStart + localRow);
                             }
                         }
                     }
-                });
 
-                if (denseChunk is not null)
-                {
-                    for (var localRow = 0; localRow < chunkLen; localRow++)
+                    if (tagChunk is not null)
                     {
-                        var score = denseChunk[localRow];
-                        if (!float.IsNegativeInfinity(score))
+                        for (var localRow = 0; localRow < chunkLen; localRow++)
                         {
-                            denseHeap!.Offer(score, chunkStart + localRow);
-                        }
-                    }
-                }
-
-                if (tagChunk is not null)
-                {
-                    for (var localRow = 0; localRow < chunkLen; localRow++)
-                    {
-                        var score = tagChunk[localRow];
-                        if (score > 0)
-                        {
-                            scoredCount++;
-                            tagHeap!.Offer(score, chunkStart + localRow);
+                            var score = tagChunk[localRow];
+                            if (score > 0)
+                            {
+                                scoredCount++;
+                                tagHeap!.Offer(score, chunkStart + localRow);
+                            }
                         }
                     }
                 }
@@ -956,7 +981,7 @@ public class SemanticSearcher(
     /// rewritten only by an indexing pass, so the stored row count is enough of a stamp to notice a
     /// rebuild or a downloaded index landing underneath us.
     /// </summary>
-    private (CompactTagVectors Vectors, TagSeriesCounts SeriesCounts) GetTagCache(VectorIndex index)
+    internal (CompactTagVectors Vectors, TagSeriesCounts SeriesCounts) GetTagCache(VectorIndex index)
     {
         var stamp = store.Count();
         lock (_tagCacheGate)
@@ -1015,7 +1040,7 @@ public class SemanticSearcher(
     }
 
     /// <summary>Reads the display columns for the winners, preserving the ranked order.</summary>
-    private async Task<IReadOnlyList<MangaBakaRecommendation>> HydrateAsync(
+    internal async Task<IReadOnlyList<MangaBakaRecommendation>> HydrateAsync(
         IReadOnlyList<long> ids, CancellationToken ct)
     {
         if (ids.Count == 0)
@@ -1059,6 +1084,50 @@ public class SemanticSearcher(
         }
 
         return ids.Select(byId.GetValueOrDefault).OfType<MangaBakaRecommendation>().ToList();
+    }
+
+    internal sealed record CandidateCardFields(string Title, string Genres, string Description);
+
+    /// <summary>
+    /// Reads compact text fields (title, genres, description) for a small candidate batch so
+    /// <see cref="DescriptiveSearcher"/> can build Stage-2 cross-encoder input cards.
+    /// </summary>
+    internal async Task<Dictionary<long, CandidateCardFields>> LoadCardFieldsAsync(
+        IReadOnlyList<long> ids, CancellationToken ct)
+    {
+        if (ids.Count == 0)
+        {
+            return [];
+        }
+
+        try
+        {
+            using var conn = await MangaBakaLocalStore.OpenStampedAsync(dumpOptions.DatabasePath, ct);
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = $"""
+                SELECT id, {MangaBakaLocalStore.DisplayTitleSql("series")}, genres, description
+                FROM series
+                WHERE id IN ({string.Join(",", ids)})
+                """;
+
+            var byId = new Dictionary<long, CandidateCardFields>(ids.Count);
+            using var reader = await cmd.ExecuteReaderAsync(ct);
+            while (await reader.ReadAsync(ct))
+            {
+                var id = reader.GetInt64(0);
+                var title = GetString(reader, 1) ?? string.Empty;
+                var genres = string.Join(", ", ParseStringArray(GetString(reader, 2)));
+                var description = GetString(reader, 3) ?? string.Empty;
+                byId[id] = new CandidateCardFields(title, genres, description);
+            }
+
+            return byId;
+        }
+        catch (SqliteException ex)
+        {
+            logger.LogDebug(ex, "Candidate card lookup skipped");
+            return [];
+        }
     }
 
     private static IReadOnlyList<string> ParseStringArray(string? json)

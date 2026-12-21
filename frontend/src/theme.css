@@ -12490,20 +12490,218 @@ button.import-plan-folder-head:hover {
     min-width: 8rem;
   }
 }
-/* The house filter switch (xs), stretched to the search field's height so the row keeps one line. */
-.catalogue-search-mode {
-  align-self: stretch;
-  padding: 3px;
+/* The catalogue search field: one bordered box holding the input, clear and the Smart / Describe /
+   Title selector. The selector keeps its place and 30px height in every mode; Describe grows the
+   box downward with a foot row for the key hint and Find series. */
+.catalogue-search {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  margin-bottom: var(--mantine-spacing-md);
   border: 1px solid var(--border-control);
+  border-radius: var(--radius-surface);
+  background: var(--surface);
+  overflow: hidden;
+  transition: border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
 }
-.catalogue-search-mode .mantine-SegmentedControl-control {
-  display: flex;
+.catalogue-search:has(.catalogue-search-input:focus) {
+  border-color: var(--focus-ring);
+  box-shadow: 0 0 0 1px var(--focus-ring);
 }
-.catalogue-search-mode .mantine-SegmentedControl-label {
+.catalogue-search-main {
   display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 5px 5px 5px 12px;
+}
+.catalogue-search-icon {
+  flex: none;
+  height: 30px;
+  color: var(--ink-3);
+}
+.catalogue-search-text {
   flex: 1;
+  min-width: 0;
+}
+.catalogue-search-text .catalogue-search-input {
+  min-height: 30px;
+  height: auto;
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-size: var(--mantine-font-size-md);
+  line-height: 22px;
+}
+.catalogue-search-text .catalogue-search-input::placeholder {
+  color: var(--ink-4);
+}
+.catalogue-search[data-mode='describe'] .catalogue-search-input {
+  min-height: 52px;
+  resize: none;
+}
+.catalogue-search-clear {
+  flex: none;
+}
+.catalogue-search-modes {
+  flex: none;
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius-control);
+  background: var(--surface-sunken);
+}
+.catalogue-search-mode-option {
+  flex: 1 1 auto;
+  height: 26px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: calc(var(--radius-control) - 2px);
+  background: transparent;
+  color: var(--ink-3);
+  font-family: inherit;
+  font-size: var(--type-meta);
+  font-weight: var(--fw-medium);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
+}
+.catalogue-search-mode-option:hover {
+  color: var(--ink-hi);
+}
+.catalogue-search-mode-option[data-active] {
+  color: var(--brand-fg);
+  background: color-mix(in srgb, var(--brand) 18%, transparent);
+  font-weight: var(--fw-semibold);
+}
+.catalogue-search-mode-option:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: -2px;
+}
+.catalogue-search-foot {
+  display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: space-between;
+  gap: var(--mantine-spacing-sm);
+  padding: 0 5px 5px 12px;
+}
+.catalogue-search-foot .mantine-Button-root {
+  margin-inline-start: auto;
+}
+/* The key hint is wrong on a touch keyboard, where Enter adds a line and the button searches. */
+.catalogue-search-hint {
+  color: var(--ink-4);
+  font-size: var(--type-micro);
+}
+@media not ((hover: hover) and (pointer: fine)) {
+  .catalogue-search-hint {
+    display: none;
+  }
+}
+.catalogue-search-hint kbd {
+  padding: 0 5px;
+  border: 1px solid var(--border-strong);
+  border-bottom-width: 2px;
+  border-radius: var(--radius-control);
+  background: var(--surface-2);
+  color: var(--ink-3);
+  font-family: inherit;
+  font-size: var(--type-micro);
+  font-weight: var(--fw-semibold);
+}
+/* Blue is happening now: a bar along the lower edge while a Describe search runs. */
+.catalogue-search-progress {
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 2px;
+  overflow: hidden;
+}
+.catalogue-search-progress::after {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 38%;
+  background: var(--info);
+  animation: catalogue-search-slide 1.4s var(--ease) infinite;
+}
+@keyframes catalogue-search-slide {
+  from { translate: -100% 0; }
+  to { translate: 265% 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .catalogue-search-progress::after {
+    animation: none;
+    width: 100%;
+    opacity: 0.6;
+  }
+}
+/* Phone: the selector takes the field's first row and its segments share it. */
+@media (max-width: 47.9375em) {
+  .catalogue-search-main {
+    flex-wrap: wrap;
+  }
+  .catalogue-search-modes {
+    order: -1;
+    flex: 1 0 100%;
+    margin: 0 0 4px -7px;
+  }
+  .catalogue-search-mode-option {
+    flex: 1 1 0;
+    height: 34px;
+  }
+}
+/* Describe's example prompts: plain buttons that wrap, so a sentence never runs off a phone. */
+.describe-examples {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  margin: calc(var(--mantine-spacing-md) * -1 + 8px) 0 var(--mantine-spacing-md);
+}
+.describe-examples-label,
+.describe-tropes-label {
+  color: var(--ink-3);
+  font-size: var(--type-micro);
+}
+.describe-example {
+  appearance: none;
+  max-width: 100%;
+  padding: 5px 11px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-chip);
+  background: var(--surface);
+  color: var(--ink-2);
+  font: inherit;
+  font-size: var(--type-micro);
+  line-height: 1.35;
+  text-align: start;
+  white-space: normal;
+  cursor: pointer;
+  transition: color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
+}
+.describe-example:hover {
+  background: var(--surface-hover);
+  color: var(--ink-hi);
+}
+@media (max-width: 47.9375em) {
+  .describe-examples {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+.describe-tropes {
+  align-items: center;
+  margin-bottom: var(--mantine-spacing-sm);
+}
+.catalogue-results-count,
+.catalogue-ranked-lower {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.catalogue-ranked-lower strong {
+  color: var(--ink-2);
+  font-weight: var(--fw-medium);
 }
 /* Grid / list, shared by every poster grid. */
 .view-mode-toggle {

@@ -4,26 +4,14 @@ import { Link, useLocation } from 'react-router-dom'
 import { Trans, Plural, useLingui } from '@lingui/react/macro'
 import { t as now } from '@lingui/core/macro'
 import { usePageState, useUnchangedSinceMount } from '../lib/pageState'
-import {
-  
-  Anchor,
-  Button,
-  Group,
-  Loader,
-  SegmentedControl,
-  SimpleGrid,
-  Stack,
-  Text,
-  
-  Tooltip,
-} from '@mantine/core'
+import { Anchor, Button, Group, Loader, SimpleGrid, Stack, Text } from '@mantine/core'
 import { useDebouncedValue } from '@mantine/hooks'
 import { notifications } from '../lib/toast'
 import { useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '../auth/AuthProvider'
-import { SearchInput } from './ui/SearchInput'
-import { IconUser } from '../lib/icons'
-import { TagChip } from './ui/TagChip'
+import { CatalogueSearchField, type SearchMode } from './CatalogueSearchField'
+import { IconMinus, IconPlus, IconRefresh, IconTrendingDown, IconUser } from '../lib/icons'
+import { TagChip, TagChips } from './ui/TagChip'
 import {
   useDiscoverFeed,
   useDiscoverSearch,
@@ -35,6 +23,7 @@ import {
   useSearchStillWarming,
   useSeriesIdLookup,
   type BrowseSort,
+  type InferredTrope,
   type RecommendationFilters,
   type RecommendationItem,
   type ResolvedCredit,
@@ -51,7 +40,7 @@ import {
   useLiveApply,
 } from './CatalogueFilters'
 import { MetaList } from './ui/MetaList'
-import { FilterMatchCount } from './CatalogueRules'
+import { FilterMatchCount, type TermFilterState } from './CatalogueRules'
 import { PresetMenu } from './DiscoverPresets'
 import { LazyDiscoverDetailModal } from './discover/LazyDiscoverDetailModal'
 import { NextPageSkeleton, PosterSkeletons } from './PosterSkeletons'
@@ -69,15 +58,16 @@ import {
 import { ErrorMessage } from './ErrorMessage'
 import { Callout } from './ui/Callout'
 import { pageScroller } from '../lib/pageScroll'
+import { formatNumber } from '../format'
 
 /**
  * Smart matches on meaning and falls back to the title index; Title is the plain FTS5 title search.
  * The stored value is the user's choice, not the engine that answered: the response says which one
  * did, and on an instance with no embedding index Smart quietly resolves to the same title search.
  */
-export type SearchMode = 'smart' | 'title'
+export type { SearchMode }
 
-const SEARCH_MODES: readonly SearchMode[] = ['smart', 'title']
+const SEARCH_MODES: readonly SearchMode[] = ['smart', 'describe', 'title']
 
 /** One page of browse results. Scrolling near the end asks for this many again. */
 const PAGE_SIZE = 60
@@ -142,6 +132,7 @@ export function CatalogueBrowser({
   const sortOptions = useBrowseSortOptions()
 
   const [query, setQuery] = usePageState(memory('query'), seededQuery ?? '')
+  const [submittedDescribe, setSubmittedDescribe] = usePageState(memory('describe-submitted'), '')
   const [debounced] = useDebouncedValue(query, 400)
   const [mode, setMode] = useState<SearchMode>(() =>
     readStored(`${scope}-search-mode`, SEARCH_MODES, 'smart'),
@@ -152,14 +143,30 @@ export function CatalogueBrowser({
   // fight the URL. Synced on change too, since arriving from the palette while already here
   // re-renders instead of remounting.
   useEffect(() => {
-    if (seededQuery != null) setQuery(seededQuery)
-  }, [seededQuery, setQuery])
+    if (seededQuery != null) {
+      setQuery(seededQuery)
+      setSubmittedDescribe(seededQuery)
+    }
+  }, [seededQuery, setQuery, setSubmittedDescribe])
 
-  // Title matching is useful from two characters; matching on meaning is not, and a two-character
-  // query would just scan the whole index for noise.
+  // Title matching is useful from two characters; Smart matches as you type from three characters;
+  // Describe waits for explicit submission so long prompts do not fire partial requests mid-sentence.
   const minChars = mode === 'title' ? 2 : 3
-  const trimmed = debounced.trim()
+  const trimmed = mode === 'describe' ? submittedDescribe.trim() : debounced.trim()
   const searching = trimmed.length >= minChars
+
+  const submitDescribe = (next?: string) => {
+    const value = (next ?? query).trim()
+    if (next !== undefined) setQuery(next)
+    setSubmittedDescribe(value)
+  }
+
+  // Switching into Describe runs what is in the box, so the results always match the text shown.
+  const changeMode = (next: SearchMode) => {
+    setMode(next)
+    writeStored(`${scope}-search-mode`, next)
+    if (next === 'describe') setSubmittedDescribe(query.trim().length >= 3 ? query.trim() : '')
+  }
 
   useEffect(() => {
     onSearchingChange?.(searching)
@@ -206,12 +213,13 @@ export function CatalogueBrowser({
   useEffect(() => {
     if (!seededBrowse) return
     setQuery('')
+    setSubmittedDescribe('')
     hydrateFilters(seededBrowse.filters)
     setApplied(normalizeFilters(seededBrowse.filters))
     setSort(seededBrowse.sort)
     setPages(1)
     setHydrated(true)
-  }, [seededBrowse, setQuery, hydrateFilters, setApplied, setSort, setPages, setHydrated])
+  }, [seededBrowse, setQuery, setSubmittedDescribe, hydrateFilters, setApplied, setSort, setPages, setHydrated])
 
   const appliedCount = Object.keys(applied).length
   const summarizeFilters = useFilterSummary()
@@ -234,7 +242,12 @@ export function CatalogueBrowser({
             query: trimmed,
             filters,
             limit: Math.min(MAX_SEARCH, PAGE_SIZE * pages),
-            engine: mode === 'title' ? ('title' as const) : ('auto' as const),
+            engine:
+              mode === 'title'
+                ? ('title' as const)
+                : mode === 'describe'
+                  ? ('describe' as const)
+                  : ('auto' as const),
           }
         : null,
     [searching, trimmed, filters, mode, pages],
@@ -274,6 +287,42 @@ export function CatalogueBrowser({
   const error = searching ? search.error : browse.error
   const credits = search.data?.credits ?? []
   const corrected = search.data?.correctedQuery ?? null
+  const inferredTropes = mode === 'describe' ? (search.data?.tropes ?? []) : []
+  const excludedTerms = mode === 'describe' ? (search.data?.excludedTerms ?? []) : []
+
+  const tropeStateOf = (name: string): 'include' | 'exclude' | 'none' =>
+    tropeState(catalogue.controls.terms.state, name)
+
+  // Edits whichever editor is showing, so a click never throws away rules the simple view can't hold.
+  const cycleTropeChip = (name: string) => {
+    catalogue.controls.terms.setState((prev) => {
+      const current = tropeState(prev, name)
+      const same = (term: { kind: string; name: string }) => term.kind === 'tag' && term.name.toLowerCase() === name.toLowerCase()
+      const term = { kind: 'tag' as const, name }
+      if (prev.view === 'rules') {
+        const rules = prev.rules
+          .map((rule) => ({ ...rule, terms: rule.terms.filter((t) => !same(t)) }))
+          .filter((rule) => rule.terms.length > 0)
+        if (current === 'none') rules.push({ mode: 'all', terms: [term] })
+        if (current === 'include') rules.push({ mode: 'none', terms: [term] })
+        return { ...prev, rules }
+      }
+      const tagsIn = prev.tagsIn.filter((t) => !same(t))
+      const tagsOut = prev.tagsOut.filter((t) => !same(t))
+      if (current === 'none') return { ...prev, tagsIn: [...tagsIn, term], tagsOut }
+      if (current === 'include') return { ...prev, tagsIn, tagsOut: [...tagsOut, term] }
+      return { ...prev, tagsIn, tagsOut }
+    })
+  }
+
+  const describeExamples = useMemo(
+    () => [
+      t`An ordinary guy works on himself and surprises everyone when he comes back fit`,
+      t`Depressed underdog rebuilds his life through boxing and discipline, no fantasy or superpowers`,
+      t`Dark psychological thriller with a morally grey mastermind and cat-and-mouse mind games`,
+    ],
+    [t],
+  )
 
   /**
    * Stores the panel as this user's default, so the next visit opens already constrained. Saves the
@@ -324,56 +373,34 @@ export function CatalogueBrowser({
     <>
       {!hideSearch && (
         <>
-          <Group align="flex-start" gap="sm" mb="md" wrap="wrap">
-            <SearchInput
-              aria-label={t`Search the catalogue`}
-              value={query}
-              onChange={(e) => setQuery(e.currentTarget.value)}
-              placeholder={placeholder ?? t`Search by title, description, or author:"Junji Ito"`}
-              onClear={() => setQuery('')}
-              size="md"
-              style={{ flex: 1, minWidth: 260 }}
-            />
-            <Tooltip.Group openDelay={200}>
-              <SegmentedControl
-                size="xs"
-                className="catalogue-search-mode"
-                value={mode}
-                onChange={(v) => {
-                  setMode(v as SearchMode)
-                  writeStored(`${scope}-search-mode`, v)
-                }}
-                data={[
-                  {
-                    value: 'smart',
-                    label: (
-                      <Tooltip
-                        label={t`Matches by synopsis and themes. Falls back to title search without a recommendation index.`}
-                        withArrow
-                        multiline
-                        w={240}
-                      >
-                        <span><Trans>Smart</Trans></span>
-                      </Tooltip>
-                    ),
-                  },
-                  {
-                    value: 'title',
-                    label: (
-                      <Tooltip
-                        label={t`Plain title search. Matches from just two characters.`}
-                        withArrow
-                        multiline
-                        w={240}
-                      >
-                        <span><Trans>Title</Trans></span>
-                      </Tooltip>
-                    ),
-                  },
-                ]}
-              />
-            </Tooltip.Group>
-          </Group>
+          <CatalogueSearchField
+            mode={mode}
+            onModeChange={changeMode}
+            value={query}
+            onChange={setQuery}
+            onClear={() => {
+              setQuery('')
+              setSubmittedDescribe('')
+            }}
+            showClear={query.length > 0 || (mode === 'describe' && submittedDescribe.length > 0)}
+            onSubmit={() => submitDescribe()}
+            canSubmit={query.trim().length >= 3}
+            pending={mode === 'describe' && searching && search.isFetching && !loadingMore}
+            placeholder={placeholder}
+          />
+
+          {mode === 'describe' && !searching && (
+            <div className="describe-examples">
+              <span className="describe-examples-label">
+                <Trans>Try</Trans>
+              </span>
+              {describeExamples.map((example) => (
+                <button key={example} type="button" className="describe-example" onClick={() => submitDescribe(example)}>
+                  {example}
+                </button>
+              ))}
+            </div>
+          )}
 
           <CatalogueFilterBar
             slots={filterSlots}
@@ -382,7 +409,7 @@ export function CatalogueBrowser({
               catalogue.reset()
               setApplied({})
             }}
-            count={appliedCount > 0 ? <FilterMatchCount filters={catalogue.build()} /> : undefined}
+            count={appliedCount > 0 && !searching ? <FilterMatchCount filters={catalogue.build()} /> : undefined}
             saved={
               <PresetMenu
                 compact
@@ -406,12 +433,27 @@ export function CatalogueBrowser({
           <Group gap="xs" mb="sm" justify="space-between" wrap="wrap">
             <Group gap="xs">
               {searching && !loading && (
-                <Text c="var(--ink-3)" size="sm">
-                  {items.length >= PAGE_SIZE ? (
+                <Text c="var(--ink-3)" size="sm" className="catalogue-results-count">
+                  {stale ? (
+                    <>
+                      <Loader size={12} color="currentColor" />
+                      <Trans>Updating</Trans>
+                    </>
+                  ) : items.length >= PAGE_SIZE ? (
                     <Trans>{matchCount}+ matches</Trans>
                   ) : (
                     <Plural value={items.length} one="# match" other="# matches" />
                   )}
+                </Text>
+              )}
+              {searching && excludedTerms.length > 0 && (
+                <Text c="var(--ink-3)" size="sm" className="catalogue-ranked-lower">
+                  <IconTrendingDown size={16} aria-hidden />
+                  <span>
+                    <Trans>
+                      Ranked lower: <strong>{excludedTerms.join(', ')}</strong>
+                    </Trans>
+                  </span>
                 </Text>
               )}
               {hideSearch && filterSummary.length > 0 && (
@@ -429,7 +471,7 @@ export function CatalogueBrowser({
               {credits.map((credit) => (
                 <CreditChip key={`${credit.name}-${credit.roles.join()}`} credit={credit} />
               ))}
-              {search.data?.mode === 'title' && mode === 'smart' && (
+              {search.data?.mode === 'title' && (mode === 'smart' || mode === 'describe') && (
                 <SmartSearchFallback fallback={search.data.fallback ?? 'unavailable'} />
               )}
             </Group>
@@ -439,8 +481,38 @@ export function CatalogueBrowser({
             </Group>
           </Group>
 
+          {mode === 'describe' && searching && inferredTropes.length > 0 && (
+            <TagChips className="describe-tropes">
+              <span className="describe-tropes-label">
+                <Trans>Require or exclude a trope:</Trans>
+              </span>
+              {inferredTropes.map((trope) => (
+                <TropeFilterChip
+                  key={trope.tagId}
+                  trope={trope}
+                  state={tropeStateOf(trope.name)}
+                  onClick={() => cycleTropeChip(trope.name)}
+                />
+              ))}
+            </TagChips>
+          )}
+
           {error && (
-            <Callout tone="warn" role="alert" mb="md">
+            <Callout
+              tone="danger"
+              role="alert"
+              mb="md"
+              actions={
+                <Button
+                  size="xs"
+                  variant="default"
+                  leftSection={<IconRefresh size={16} />}
+                  onClick={() => void (searching ? search.refetch() : browse.refetch())}
+                >
+                  <Trans>Retry</Trans>
+                </Button>
+              }
+            >
               <ErrorMessage error={error} />
             </Callout>
           )}
@@ -491,6 +563,53 @@ function CreditChip({ credit }: { credit: ResolvedCredit }) {
       <IconUser size={11} />
       {credit.name} ({credit.workCount})
     </TagChip>
+  )
+}
+
+/** A trope's state in the genre and tag filter, read from whichever editor holds it. */
+function tropeState(terms: TermFilterState, name: string): 'include' | 'exclude' | 'none' {
+  const key = name.toLowerCase()
+  const same = (term: { kind: string; name: string }) => term.kind === 'tag' && term.name.toLowerCase() === key
+  if (terms.view === 'rules') {
+    if (terms.rules.some((rule) => rule.mode === 'none' && rule.terms.some(same))) return 'exclude'
+    if (terms.rules.some((rule) => rule.mode !== 'none' && rule.terms.some(same))) return 'include'
+    return 'none'
+  }
+  if (terms.tagsIn.some(same)) return 'include'
+  if (terms.tagsOut.some(same)) return 'exclude'
+  return 'none'
+}
+
+/** An inferred trope chip in the tag rule grammar: a click requires it, a second excludes it, a third clears. */
+function TropeFilterChip({
+  trope,
+  state,
+  onClick,
+}: {
+  trope: InferredTrope
+  state: 'include' | 'exclude' | 'none'
+  onClick: () => void
+}) {
+  const { t } = useLingui()
+  const name = trope.name
+  const set = state !== 'none'
+  return (
+    <button
+      type="button"
+      className={set ? 'tag-chip term-chip' : 'tag-chip'}
+      data-size="sm"
+      data-interactive
+      data-state={set ? state : undefined}
+      aria-label={state === 'include' ? t`${name}: required` : state === 'exclude' ? t`${name}: excluded` : name}
+      onClick={onClick}
+    >
+      <span className="tag-chip-body">
+        {state === 'include' && <IconPlus size={11} />}
+        {state === 'exclude' && <IconMinus size={11} />}
+        {name}
+        <span className="tag-chip-count tnum">{formatNumber(trope.seriesCount)}</span>
+      </span>
+    </button>
   )
 }
 

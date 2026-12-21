@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
   Exports, validates and (optionally) publishes the crowd graphs Maki's recommendation engine
   reads, so users get each channel in a download instead of a fetch measured in days.
@@ -82,7 +82,7 @@
 #>
 [CmdletBinding()]
 param(
-  [ValidateSet("reco", "coread", "taste", "feel", "cohorts", "ease", "pageshare", "pagesharefeel", "both", "all")]
+  [ValidateSet("reco", "coread", "taste", "feel", "cohorts", "ease", "pageshare", "pagesharefeel", "searchprofiles", "both", "all")]
   [string]$Graph = "both",
   [string]$ArtifactsDir = "",
   [long]$MinPairs = 0,
@@ -186,6 +186,17 @@ $profiles = @{
     PackOnly   = $true
     MinPairs   = 1000
     Notes      = "How often each series lands on a reader's Recommended page, measured over the feel-vector engine's own pages for AniList reading lists, keyed by MangaBaka id, for the page-share penalty in Maki's personal recommendations when feel vectors are on. An aggregate only: one share per series, no per-user row, and the tooling refuses a fold-limited evaluation build. Assets on this tag are replaced in place, so the download URL is stable."
+  }
+  searchprofiles = [pscustomobject]@{
+    Name       = "searchprofiles"
+    Label      = "Search profiles"
+    Tag        = "search-profiles-latest"
+    Fetcher    = "build-search-profiles.py"
+    WorkingDb  = ""
+    ExportDb   = "search-profiles.db"
+    PackOnly   = $true
+    MinPairs   = 10000
+    Notes      = "Structured English search profiles (premise, tone, character dynamics, reader appeal) plus Arctic-256 vectors, keyed by MangaBaka id, for Maki's descriptive and semantic search. Built strictly from public catalogue metadata; contains no user data. Assets on this tag are replaced in place, so the download URL is stable."
   }
   cohorts = [pscustomobject]@{
     Name       = "cohorts"

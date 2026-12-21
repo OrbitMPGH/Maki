@@ -2889,6 +2889,14 @@ msgstr "{name}：{reason}"
 msgid "{name}: {value}"
 msgstr "{name}：{value}"
 
+#: src/components/CatalogueBrowser.tsx
+msgid "{name}: excluded"
+msgstr ""
+
+#: src/components/CatalogueBrowser.tsx
+msgid "{name}: required"
+msgstr ""
+
 #: src/pages/LibraryPage.tsx
 #, fuzzy
 msgid "{name}: stopped after {ok}/{total}"
@@ -4445,6 +4453,10 @@ msgstr "<0>{sub}</0> 列出子章节（1.1、1.2、……），<1>{whole}</1> �
 #, fuzzy
 msgid "<0>{time}</0> of reading<1>, no chapter finished yet.</1>"
 msgstr "<0>{time}</0> 阅读时长<1>，还没有读完的章节。</1>"
+
+#: src/components/CatalogueSearchField.tsx
+msgid "<0>Enter</0> to search, <1>Shift</1> + <2>Enter</2> for a new line"
+msgstr ""
 
 #: src/pages/discover/FeedbackLab.tsx
 #, fuzzy
@@ -6550,6 +6562,10 @@ msgstr "此服务器中有 Intel GPU，但 Maki 无法打开它。请将 /dev/dr
 #. Glossary: what the manga term "Tsukumogami" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
 #: src/lib/glossary/terms.ts
 msgid "An old household object that has come to life as a spirit."
+msgstr ""
+
+#: src/components/CatalogueBrowser.tsx
+msgid "An ordinary guy works on himself and surprises everyone when he comes back fit"
 msgstr ""
 
 #: src/pages/HealthPage.tsx
@@ -9070,6 +9086,10 @@ msgstr "清除缓存"
 msgid "Clear default"
 msgstr "清除默认设置"
 
+#: src/components/CatalogueSearchField.tsx
+msgid "Clear description"
+msgstr ""
+
 #: src/pages/ActivityPage.tsx
 #, fuzzy
 msgid "Clear filters"
@@ -9114,6 +9134,7 @@ msgstr "清除 {chapterLbl} 的阅读进度"
 msgid "Clear records"
 msgstr "清除记录"
 
+#: src/components/CatalogueSearchField.tsx
 #: src/components/ui/SearchInput.tsx
 #, fuzzy
 msgid "Clear search"
@@ -10564,6 +10585,10 @@ msgstr "图像已损坏"
 msgid "Dark"
 msgstr "深色"
 
+#: src/components/CatalogueBrowser.tsx
+msgid "Dark psychological thriller with a morally grey mastermind and cat-and-mouse mind games"
+msgstr ""
+
 #: src/components/NamingTokenModal.tsx
 #, fuzzy
 msgid "Dash (-)"
@@ -11062,11 +11087,27 @@ msgstr "受众类型"
 msgid "Density"
 msgstr "密度"
 
+#: src/components/CatalogueBrowser.tsx
+msgid "Depressed underdog rebuilds his life through boxing and discipline, no fantasy or superpowers"
+msgstr ""
+
 #: src/components/ListControls.tsx
 #: src/pages/LibraryPage.tsx
 #, fuzzy
 msgid "Descending"
 msgstr "降序"
+
+#: src/components/CatalogueSearchField.tsx
+msgid "Describe"
+msgstr ""
+
+#: src/components/CatalogueSearchField.tsx
+msgid "Describe the premise, the character arc, the tone, and what to leave out"
+msgstr ""
+
+#: src/components/CatalogueSearchField.tsx
+msgid "Describe the series you are looking for"
+msgstr ""
 
 #: src/components/settings/UpgradeProfilesSection.tsx
 #, fuzzy
@@ -13198,6 +13239,10 @@ msgstr "查找更多"
 #, fuzzy
 msgid "Find search"
 msgstr "搜索查找"
+
+#: src/components/CatalogueSearchField.tsx
+msgid "Find series"
+msgstr ""
 
 #: src/components/discover/PreviewChapterButton.tsx
 #, fuzzy
@@ -16788,6 +16833,10 @@ msgstr "长时间的阅读会在每个方块中放入几天。"
 msgid "Long strip"
 msgstr "长条"
 
+#: src/components/CatalogueSearchField.tsx
+msgid "Long-form search for multi-part plots, vibes, and \"no X\" exclusions."
+msgstr ""
+
 #: src/pages/settings/AccessibilitySection.tsx
 #, fuzzy
 msgid "Longer"
@@ -17560,7 +17609,7 @@ msgstr "匹配的漫画会移入系列文件夹。需要转换的压缩包会在
 msgid "Matches a series with any of these tags."
 msgstr "匹配带有以下任一标签的系列。"
 
-#: src/components/CatalogueBrowser.tsx
+#: src/components/CatalogueSearchField.tsx
 msgid "Matches by synopsis and themes. Falls back to title search without a recommendation index."
 msgstr ""
 
@@ -22343,7 +22392,7 @@ msgstr "固定到第 {pageNumber} 页"
 msgid "Places climbed this month"
 msgstr "本月上升的名次"
 
-#: src/components/CatalogueBrowser.tsx
+#: src/components/CatalogueSearchField.tsx
 #, fuzzy
 msgid "Plain title search. Matches from just two characters."
 msgstr "普通标题搜索。输入两个字符即可匹配。"
@@ -22994,6 +23043,11 @@ msgstr "本次运行的探测次数已用完"
 #, fuzzy
 msgid "Rank"
 msgstr "排名"
+
+#. placeholder {0}: excludedTerms.join(', ')
+#: src/components/CatalogueBrowser.tsx
+msgid "Ranked lower: <0>{0}</0>"
+msgstr ""
 
 #: src/components/series/RatingPill.tsx
 #, fuzzy
@@ -24914,6 +24968,10 @@ msgstr "要求 HTTPS"
 msgid "Require HTTPS from a plain HTTP address?"
 msgstr "要从普通 HTTP 地址要求使用 HTTPS 吗？"
 
+#: src/components/CatalogueBrowser.tsx
+msgid "Require or exclude a trope:"
+msgstr ""
+
 #: src/components/settings/SecuritySection.tsx
 #, fuzzy
 msgid "Require single sign-on"
@@ -25310,6 +25368,7 @@ msgstr "已重试 {retryCount} 次"
 msgid "Retries"
 msgstr "重试次数"
 
+#: src/components/CatalogueBrowser.tsx
 #: src/components/discover/DiscoverDetailModal.tsx
 #: src/components/discover/RecommendationFeedbackMenu.tsx
 #: src/components/home/AnimeResumeRail.tsx
@@ -26548,7 +26607,7 @@ msgstr "按名称搜索"
 msgid "Search by title"
 msgstr "按标题搜索"
 
-#: src/components/CatalogueBrowser.tsx
+#: src/components/CatalogueSearchField.tsx
 #, fuzzy
 msgid "Search by title, description, or author:\"Junji Ito\""
 msgstr "按标题、描述或作者搜索：“Junji Ito”"
@@ -26614,6 +26673,10 @@ msgstr "搜索 MangaBaka"
 msgid "Search missing"
 msgstr "搜索缺失项"
 
+#: src/components/CatalogueSearchField.tsx
+msgid "Search mode"
+msgstr ""
+
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
 msgid "Search or paste a series URL"
@@ -26670,7 +26733,7 @@ msgstr "搜索标签"
 msgid "Search tags or groups like Character Traits"
 msgstr "搜索标签或分组，例如“性格特征”"
 
-#: src/components/CatalogueBrowser.tsx
+#: src/components/CatalogueSearchField.tsx
 #, fuzzy
 msgid "Search the catalogue"
 msgstr "搜索目录"
@@ -26740,6 +26803,7 @@ msgstr "已按 series.json 中的“{hint}”搜索"
 msgid "Searched for {triedList}."
 msgstr ""
 
+#: src/components/CatalogueSearchField.tsx
 #: src/components/discover/PreviewChapterButton.tsx
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
@@ -28277,7 +28341,7 @@ msgstr "最小"
 msgid "smart"
 msgstr "智能"
 
-#: src/components/CatalogueBrowser.tsx
+#: src/components/CatalogueSearchField.tsx
 #: src/components/series/SeriesActionsMenu.tsx
 #: src/pages/LibraryPage.tsx
 #, fuzzy
@@ -31136,7 +31200,7 @@ msgid "Tinted black"
 msgstr "带色调的黑色"
 
 #: src/api/customRails.ts
-#: src/components/CatalogueBrowser.tsx
+#: src/components/CatalogueSearchField.tsx
 #: src/components/EditChaptersModal.tsx
 #: src/components/import/mihonRows.ts
 #: src/components/library/LibraryTable.tsx
@@ -31523,6 +31587,10 @@ msgstr "信任此设备 30 天"
 #, fuzzy
 msgid "Trusted proxies"
 msgstr "受信任的代理"
+
+#: src/components/CatalogueBrowser.tsx
+msgid "Try"
+msgstr ""
 
 #: src/auth/OfflineStartPage.tsx
 #: src/components/discover/PreviewChapterButton.tsx
@@ -32188,6 +32256,10 @@ msgstr "已更新。此标题仍不会出现在推荐中。"
 #, fuzzy
 msgid "Updates"
 msgstr "更新"
+
+#: src/components/CatalogueBrowser.tsx
+msgid "Updating"
+msgstr ""
 
 #: src/pages/ImportPage.tsx
 #, fuzzy

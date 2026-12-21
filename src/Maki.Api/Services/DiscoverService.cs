@@ -157,10 +157,15 @@ public record DiscoverSearchRequest(
     public const string AutoEngine = "auto";
     public const string SemanticEngine = "semantic";
     public const string TitleEngine = "title";
+    public const string DescribeEngine = "describe";
 
     /// <summary>True when the caller explicitly asked for plain title matching.</summary>
     public bool WantsTitleOnly =>
         string.Equals(Engine, TitleEngine, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>True when the caller explicitly asked for long-form descriptive search.</summary>
+    public bool WantsDescribe =>
+        string.Equals(Engine, DescribeEngine, StringComparison.OrdinalIgnoreCase);
 }
 
 /// <summary>
@@ -182,7 +187,11 @@ public record DiscoverSearchResponse(
     IReadOnlyList<MangaBakaRecommendation> Items,
     string? CorrectedQuery = null,
     IReadOnlyList<ResolvedCredit>? Credits = null,
-    string? Fallback = null);
+    string? Fallback = null,
+    IReadOnlyList<InferredTrope>? Tropes = null,
+    IReadOnlyList<string>? ExcludedTerms = null,
+    bool? UsedProfiles = null,
+    bool? UsedReranker = null);
 
 /// <summary>
 /// Builds the Discover page's catalogue-browse rails from the local MangaBaka dump: the main
@@ -199,7 +208,8 @@ public class DiscoverService(
     SemanticSearcher searcher,
     VectorIndexCache vectorIndex,
     CatalogueIndexCache catalogueIndex,
-    ILogger<DiscoverService> logger)
+    ILogger<DiscoverService> logger,
+    DescriptiveSearcher? descriptiveSearcher = null)
 {
     public const int RailSize = 40;
 
@@ -990,6 +1000,28 @@ public class DiscoverService(
         // The semantic searcher clamps its own limit; the title index would take this straight into
         // SQL, so one request could pull the whole catalogue through memory and JSON.
         var limit = Math.Clamp(request.Limit, 1, MaxSearchLimit);
+
+        if (request.WantsDescribe && descriptiveSearcher is not null)
+        {
+            if (searcher.IsAvailable() && searcher.CanEmbed())
+            {
+                var outcome = await descriptiveSearcher.SearchAsync(query, request.Filters, limit, ct);
+                if (!outcome.Unavailable)
+                {
+                    return new DiscoverSearchResponse(
+                        DiscoverSearchRequest.DescribeEngine,
+                        outcome.Items,
+                        Tropes: outcome.Tropes,
+                        ExcludedTerms: outcome.ExcludedTerms,
+                        UsedProfiles: outcome.UsedProfiles,
+                        UsedReranker: outcome.UsedReranker);
+                }
+            }
+
+            // Never fall back to plain title search for a long descriptive paragraph: return empty
+            // under title mode so the controller attaches the semantic fallback reason for the UI.
+            return new DiscoverSearchResponse(DiscoverSearchRequest.TitleEngine, []);
+        }
 
         // The title index honours only the content-rating ceiling, so a query that narrows further
         // waits for the semantic engine to warm rather than answering with titles the filters

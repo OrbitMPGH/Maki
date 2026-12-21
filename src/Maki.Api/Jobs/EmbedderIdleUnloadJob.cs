@@ -1,5 +1,6 @@
 using Maki.Core.Io;
 using Maki.Metadata.Embedding;
+using Maki.Metadata.SearchProfiles;
 using Quartz;
 
 namespace Maki.Api.Jobs;
@@ -25,7 +26,9 @@ namespace Maki.Api.Jobs;
 /// </para>
 /// </summary>
 [DisallowConcurrentExecution]
-public class EmbedderIdleUnloadJob(TextEmbedder embedder) : IJob
+public class EmbedderIdleUnloadJob(
+    TextEmbedder embedder,
+    CrossEncoderReranker? reranker = null) : IJob
 {
     public static readonly JobKey Key = new("embedder-idle-unload");
 
@@ -36,12 +39,22 @@ public class EmbedderIdleUnloadJob(TextEmbedder embedder) : IJob
     public Task Execute(IJobExecutionContext context)
     {
         var minutes = Resolve(Environment.GetEnvironmentVariable(IdleMinutesVariable));
-        if (minutes > 0 && embedder.ReleaseIfIdle(TimeSpan.FromMinutes(minutes)))
+        if (minutes > 0)
         {
-            // The session going means the typed searches or the indexing pass that used it have
-            // stopped, so the heap their tensors churned is collected now. The artifact unload does
-            // the same, but nothing else would after an indexing pass, or with artifact unloading off.
-            NativeHeap.CollectAndTrim();
+            var idle = TimeSpan.FromMinutes(minutes);
+            var unloaded = embedder.ReleaseIfIdle(idle);
+            if (reranker is not null && reranker.ReleaseIfIdle(idle))
+            {
+                unloaded = true;
+            }
+
+            if (unloaded)
+            {
+                // The session going means the typed searches or the indexing pass that used it have
+                // stopped, so the heap their tensors churned is collected now. The artifact unload does
+                // the same, but nothing else would after an indexing pass, or with artifact unloading off.
+                NativeHeap.CollectAndTrim();
+            }
         }
 
         return Task.CompletedTask;
