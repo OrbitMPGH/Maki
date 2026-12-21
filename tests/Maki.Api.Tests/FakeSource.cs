@@ -50,6 +50,16 @@ internal sealed class FakeSource : ISource, INextReleaseSource, IChapterVolumeSo
 
     public string? ResolveSeriesIdFromUrl(Uri url) => OnResolveUrl?.Invoke(url);
 
+    /// <summary>How two spellings of one id are made comparable; unset compares ids as they are.</summary>
+    public Func<string, string>? OnCanonical { get; init; }
+
+    public string CanonicalSeriesId(string sourceSeriesId) => OnCanonical?.Invoke(sourceSeriesId) ?? sourceSeriesId;
+
+    /// <summary>Whether discovery treats a search here as costly; unset reads as cheap.</summary>
+    public bool Costly { get; init; }
+
+    public bool SearchIsCostly => Costly;
+
     /// <summary>When set, <see cref="ListChaptersAsync"/> throws this instead of returning.</summary>
     public Exception? ListThrows { get; init; }
 

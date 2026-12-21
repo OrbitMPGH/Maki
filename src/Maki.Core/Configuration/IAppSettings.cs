@@ -567,6 +567,13 @@ public static class SettingKeys
     public const string SourcesScoutOnMatch = "sources.scoutonmatch";
 
     /// <summary>
+    /// Anything but "false" → <c>SourceDiscoveryJob</c> searches a few library series per source every
+    /// half hour for sources they are not linked to yet. On by default. Off stops only the job; adding
+    /// a series and Auto-match still search every source.
+    /// </summary>
+    public const string SourcesDiscovery = "sources.discovery";
+
+    /// <summary>
     /// "true" → a new series looks for a volume release before anything is downloaded from its sources:
     /// the volume search runs once its sources are matched, a series with no files is eligible for it,
     /// and automatic source downloads wait while a release is pending or downloading

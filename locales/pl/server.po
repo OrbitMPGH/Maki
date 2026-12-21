@@ -5059,6 +5059,17 @@ msgstr "Dopasowano źródła, a części nie udało się przeszukać"
 msgid "inbox.sourceMatch.matchedSomeFailed.body"
 msgstr "{series}: dopasowano {sources}. Nie udało się przeszukać: {failed}. Dopasuj ponownie, gdy wrócą."
 
+#. English: New sources found
+#: src/Maki.Api/Jobs/SourceDiscoveryJob.cs
+msgid "inbox.sourceMatch.discovered.title"
+msgstr ""
+
+#. {sources} is a comma-separated list of site names, none of which are translated.
+#. English: {series}: now also on {sources}
+#: src/Maki.Api/Jobs/SourceDiscoveryJob.cs
+msgid "inbox.sourceMatch.discovered.body"
+msgstr ""
+
 #. English: Sources could not be searched
 #: src/Maki.Api/Services/SourceMatchWorkerHostedService.cs
 #, fuzzy
@@ -7047,6 +7058,11 @@ msgstr "Zainstaluj graf rekomendacji"
 #, fuzzy
 msgid "health.job.refreshMonitored"
 msgstr "Sprawdź monitorowane serie pod kątem nowych rozdziałów"
+
+#. English: Look for new sources
+#: src/Maki.Api/Services/JobLabels.cs
+msgid "health.job.sourceDiscovery"
+msgstr ""
 
 #. English: Look for new sequels and spin-offs
 #: src/Maki.Api/Services/JobLabels.cs

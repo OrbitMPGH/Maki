@@ -1201,6 +1201,7 @@ try
     builder.Services.AddSingleton<RivalTitleProvider>();
     builder.Services.AddScoped<SourceMatchService>();
     builder.Services.AddSingleton<SourceMatchQueue>();
+    builder.Services.AddSingleton<SourceDiscoveryGovernor>();
     // Singleton because it owns detached jobs the request that started them no longer waits on.
     builder.Services.AddSingleton<SourceComparePreviewService>();
     builder.Services.AddSingleton<SeriesPreviewService>();
@@ -1475,6 +1476,13 @@ try
             .WithIdentity("refresh-monitored")
             .StartAt(DateTimeOffset.UtcNow.AddMinutes(20))
             .WithSimpleSchedule(s => s.WithInterval(Maki.Api.Jobs.RefreshMonitoredSeriesJob.Tick).RepeatForever()));
+
+        // Source discovery starts after the first monitored refresh has had its turn, and skips any run
+        // that would overlap the refresh or an artifact build (SourceDiscoveryJob.Execute).
+        q.ScheduleJob<Maki.Api.Jobs.SourceDiscoveryJob>(t => t
+            .WithIdentity("source-discovery")
+            .StartAt(DateTimeOffset.UtcNow.AddMinutes(30))
+            .WithSimpleSchedule(s => s.WithInterval(Maki.Api.Jobs.SourceDiscoveryJob.Tick).RepeatForever()));
 
         q.ScheduleJob<Maki.Api.Jobs.MetadataRefreshJob>(t => t
             .WithIdentity("metadata-refresh")

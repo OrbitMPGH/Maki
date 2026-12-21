@@ -3556,6 +3556,15 @@ msgstr "Sources matched, some could not be searched"
 msgid "inbox.sourceMatch.matchedSomeFailed.body"
 msgstr "{series}: matched {sources}. Could not search {failed}; match again once they are back."
 
+#: src/Maki.Api/Jobs/SourceDiscoveryJob.cs
+msgid "inbox.sourceMatch.discovered.title"
+msgstr "New sources found"
+
+#. {sources} is a comma-separated list of site names, none of which are translated.
+#: src/Maki.Api/Jobs/SourceDiscoveryJob.cs
+msgid "inbox.sourceMatch.discovered.body"
+msgstr "{series}: now also on {sources}"
+
 #: src/Maki.Api/Services/SourceMatchWorkerHostedService.cs
 msgid "inbox.sourceMatch.failed.title"
 msgstr "Sources could not be searched"
@@ -4964,6 +4973,10 @@ msgstr "Install the recommendation graph"
 #: src/Maki.Api/Services/JobLabels.cs
 msgid "health.job.refreshMonitored"
 msgstr "Check monitored series for new chapters"
+
+#: src/Maki.Api/Services/JobLabels.cs
+msgid "health.job.sourceDiscovery"
+msgstr "Look for new sources"
 
 #: src/Maki.Api/Services/JobLabels.cs
 msgid "health.job.relatedWorkWatch"

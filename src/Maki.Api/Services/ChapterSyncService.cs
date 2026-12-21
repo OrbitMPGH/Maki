@@ -11,6 +11,7 @@ using Maki.Core.Releases;
 using Maki.Core.Sources;
 using Maki.Data;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Maki.Api.Services;
 
@@ -121,7 +122,10 @@ public class ChapterSyncService(
         var promotedBesideExisting = false;
 
         // MangaBaka has no MangaDex ids, so the uuid can only come from a linked
-        // source mapping; it feeds the series web links.
+        // source mapping; it feeds the series web links. On a series with no MangaBaka id it also
+        // becomes the stats key (SeriesIdentity.For), so a MangaDex mapping that arrives after the
+        // first read moves the history with it in the save below.
+        var identityBefore = SeriesIdentity.For(series);
         series.MangaDexUuid ??= series.SourceMappings
             .FirstOrDefault(m => m.SourceName == "mangadex")?.SourceSeriesId;
 
@@ -364,6 +368,8 @@ public class ChapterSyncService(
 
                 mapping.LastRefresh = DateTime.UtcNow;
                 mapping.ChapterSnapshotAt = mapping.LastRefresh;
+                // Any successful listing settles a discovered mapping's owed first one.
+                mapping.ListingRetryAt = null;
                 mapping.LastError = null;
             }
             catch (Exception ex) when (RateLimitDetector.IsRateLimit(ex, out var retryAfter))
@@ -434,7 +440,24 @@ public class ChapterSyncService(
             }
         }
 
-        await db.SaveChangesAsync(ct);
+        if (SeriesIdentity.For(series) != identityBefore)
+        {
+            // The re-key is immediate SQL, so it shares a transaction with the save that moves the key.
+            await using var transaction = db.Database.CurrentTransaction is null
+                ? await db.Database.BeginTransactionAsync(ct)
+                : null;
+            await db.SaveChangesAsync(ct);
+            await new SeriesIdentityService(db, NullLogger<SeriesIdentityService>.Instance)
+                .RekeyAsync(series, identityBefore, ct);
+            if (transaction is not null)
+            {
+                await transaction.CommitAsync(ct);
+            }
+        }
+        else
+        {
+            await db.SaveChangesAsync(ct);
+        }
 
         foreach (var (mappingId, newIdByOld) in queueRepoints)
         {

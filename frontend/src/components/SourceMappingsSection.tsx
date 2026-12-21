@@ -780,6 +780,13 @@ export function SourceMappingsSection({
                             {renderLabel(ORIGIN_LABELS[m.origin] ?? m.origin)}
                           </LightBadge>
                         </HoverTooltip>}
+                        {m.discoveredAt && (
+                          <HoverTooltip label={t`Found by the background search for new sources on ${formatDateTime(m.discoveredAt)}`}>
+                            <LightBadge data-settle="" color="var(--neutral)" style={{ flexShrink: 0 }}>
+                              <Trans>Found later</Trans>
+                            </LightBadge>
+                          </HoverTooltip>
+                        )}
                         {byQuality && sourceOrder?.demoted[m.id] && (
                           <HoverTooltip
                             label={
@@ -1127,6 +1134,9 @@ export function SourceMappingsSection({
           <Text size="sm" c="var(--ink-3)">
             <Trans>Detached CBZs stay in the Files section unless you choose to delete them.</Trans>
           </Text>
+          <Text size="sm" c="var(--ink-3)">
+            <Trans>Maki will not link this entry again on its own. Linking it by hand undoes that.</Trans>
+          </Text>
 
           {missingSnapshots.length > 0 && (
             <ModalNote tone="warn">
@@ -1219,6 +1229,9 @@ export function SourceMappingsSection({
               Only the source mapping goes. Chapter rows and files stay exactly as they are and may need
               cleaning up by hand later. This can't be undone.
             </Trans>
+          </Text>
+          <Text size="sm" c="var(--ink-3)">
+            <Trans>Maki will not link this entry again on its own. Linking it by hand undoes that.</Trans>
           </Text>
         </Stack>
       </ConfirmDialog>

@@ -35,6 +35,22 @@ need a manual search. A dismissed suggestion is not offered again for that sourc
 **Auto-match** in the Sources section of the series page searches again. It only tries sources that
 are not linked yet.
 
+### Looking for new sources
+
+Maki also looks for new sources on its own, so a source you enable later, or a site that starts
+carrying a series months after you added it, gets linked without Auto-match. Every half hour it
+searches a few series on each site, never more than three per site, or one on sites that need a
+browser or FlareSolverr. Series with no working source go first, then series with missing chapters.
+Finished series you already have in full are skipped.
+
+A site that had nothing is asked again after two weeks, then after a month, two months, and then
+every three months. A site that failed is retried within a week. A source found this way goes after
+the series' existing sources and shows a **Found later** badge. Its new chapters download under the
+same rules as a refresh, so a large batch is held back for you to start.
+
+To stop it, turn off **Look for new sources** in **Settings → Downloads → Sources**. Adding a series
+and Auto-match still search every source.
+
 ## Priority order
 
 In **Settings → Downloads → Sources → Manage sources**, drag sources into order in the **Priority**
@@ -109,6 +125,9 @@ chapters are deleted too.
 - **Remove and clean up** does the removal above. Tick **Also delete detached files from disk** to
   delete those files as well, if your account is allowed to delete series.
 - **Remove without cleanup** skips the chapter clean-up. You confirm it in a second dialog.
+
+Either way, Maki remembers the entry you removed and never links it to that series again on its own.
+Linking the same entry by hand undoes that.
 
 ![The Remove Atsumaru? dialog with the Also delete detached files from disk checkbox, a warning that reading progress and bookmarks will be deleted, and Remove without cleanup and Remove and clean up buttons](../../../../assets/ui/series/remove-source.webp)
 

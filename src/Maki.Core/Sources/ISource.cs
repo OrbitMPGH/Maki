@@ -116,6 +116,19 @@ public interface ISource
     Task<IReadOnlyDictionary<string, string>?> GetExternalIdsAsync(
         string sourceSeriesId, CancellationToken ct = default) =>
         Task.FromResult<IReadOnlyDictionary<string, string>?>(null);
+
+    /// <summary>
+    /// The form of <paramref name="sourceSeriesId"/> two ids for the same entry share, for a source
+    /// that accepts several spellings of one id. Only compared, never stored. Default: the id itself.
+    /// </summary>
+    string CanonicalSeriesId(string sourceSeriesId) => sourceSeriesId;
+
+    /// <summary>
+    /// Whether a search may cost a headless browser page or a FlareSolverr solve, which source
+    /// discovery spends far more sparingly than a plain request. Default: read off the capabilities.
+    /// </summary>
+    bool SearchIsCostly =>
+        (Capabilities & (SourceCapabilities.NeedsFlareSolverr | SourceCapabilities.NeedsBrowser)) != 0;
 }
 
 /// <summary>URL-parsing helpers shared by ISource.ResolveSeriesIdFromUrl implementations.</summary>

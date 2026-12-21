@@ -717,6 +717,8 @@ export interface SourceMappingDto {
   /** Null on upgraded or newly linked mappings until their first successful chapter refresh. */
   chapterSnapshotAt: string | null
   origin: 'Unknown' | 'TitleSearch' | 'CrossId' | 'Manual'
+  /** When the background search for new sources linked it; null for every other way a mapping is made. */
+  discoveredAt?: string | null
 }
 
 /** The best result a source search returned that fell just short of an automatic match. */

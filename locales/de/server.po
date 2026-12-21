@@ -5058,6 +5058,17 @@ msgstr "Quellen zugeordnet, einige konnten nicht durchsucht werden"
 msgid "inbox.sourceMatch.matchedSomeFailed.body"
 msgstr "{series}: Zuordnung zu {sources} erfolgt. Bei {failed} konnte nicht gesucht werden. Starte die Zuordnung erneut, sobald die Quellen wieder antworten."
 
+#. English: New sources found
+#: src/Maki.Api/Jobs/SourceDiscoveryJob.cs
+msgid "inbox.sourceMatch.discovered.title"
+msgstr ""
+
+#. {sources} is a comma-separated list of site names, none of which are translated.
+#. English: {series}: now also on {sources}
+#: src/Maki.Api/Jobs/SourceDiscoveryJob.cs
+msgid "inbox.sourceMatch.discovered.body"
+msgstr ""
+
 #. English: Sources could not be searched
 #: src/Maki.Api/Services/SourceMatchWorkerHostedService.cs
 #, fuzzy
@@ -7046,6 +7057,11 @@ msgstr "Den Empfehlungsgraphen installieren"
 #, fuzzy
 msgid "health.job.refreshMonitored"
 msgstr "Überwachte Serien auf neue Kapitel prüfen"
+
+#. English: Look for new sources
+#: src/Maki.Api/Services/JobLabels.cs
+msgid "health.job.sourceDiscovery"
+msgstr ""
 
 #. English: Look for new sequels and spin-offs
 #: src/Maki.Api/Services/JobLabels.cs

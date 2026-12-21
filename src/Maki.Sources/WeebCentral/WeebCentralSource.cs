@@ -100,6 +100,9 @@ public partial class WeebCentralSource(IHtmlFetcher htmlFetcher) : ISource
         // https://weebcentral.com/series/{id}/{slug} — the id spans both segments
         SourceUrl.PathTail(url, BaseUrl, "/series/");
 
+    /// <summary>Search gives <c>{ULID}/{slug}</c>, a cross-reference the bare ULID; the ULID alone names the entry.</summary>
+    public string CanonicalSeriesId(string sourceSeriesId) => sourceSeriesId.Split('/', 2)[0];
+
     public async Task<SourceSeriesDetail> GetSeriesAsync(string sourceSeriesId, CancellationToken ct = default)
     {
         var doc = await GetDocumentAsync($"series/{sourceSeriesId}", ct);

@@ -210,6 +210,21 @@ public class EventBroadcaster(IHubContext<EventsHub> hubContext, IServiceScopeFa
     }
 
     /// <summary>
+    /// Source discovery linked new sources to a series. Same audience as
+    /// <see cref="SourceMatchFinished"/>; an open series page reloads its sources and chapters.
+    /// </summary>
+    public async Task SourcesDiscovered(int seriesId, int rootFolderId)
+    {
+        var groups = await AudienceForAsync(rootFolderId);
+        if (groups.Count == 0)
+        {
+            return;
+        }
+
+        await hubContext.Clients.Groups(groups).SendAsync("sourcesDiscovered", new { seriesId });
+    }
+
+    /// <summary>
     /// The files a library import registered for a series are linked to its chapters, after its
     /// background source match. Same audience as <see cref="SourceMatchFinished"/>; the import page
     /// counts these to show how far the background linking has got.
