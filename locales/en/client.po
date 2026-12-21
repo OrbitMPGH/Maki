@@ -11110,6 +11110,10 @@ msgstr "Every folder in this root is already in the library, ignored, or holds n
 msgid "Every genre"
 msgstr "Every genre"
 
+#: src/pages/settings/DownloadCards.tsx
+msgid "Every half hour, searches a few series on each site for sources they are not linked to yet."
+msgstr "Every half hour, searches a few series on each site for sources they are not linked to yet."
+
 #: src/components/settings/KeyboardShortcutsSection.tsx
 msgid "Every key is the default"
 msgstr "Every key is the default"
@@ -12072,9 +12076,18 @@ msgstr "Forward arrow"
 msgid "Found"
 msgstr "Found"
 
+#. placeholder {0}: formatDateTime(m.discoveredAt)
+#: src/components/SourceMappingsSection.tsx
+msgid "Found by the background search for new sources on {0}"
+msgstr "Found by the background search for new sources on {0}"
+
 #: src/pages/settings/LibraryCards.tsx
 msgid "Found in {fileCount} {files, plural, one {chapter file} other {chapter files}} of {seriesCount} {series, plural, one {series} other {series}} so far."
 msgstr "Found in {fileCount} {files, plural, one {chapter file} other {chapter files}} of {seriesCount} {series, plural, one {series} other {series}} so far."
+
+#: src/components/SourceMappingsSection.tsx
+msgid "Found later"
+msgstr "Found later"
 
 #: src/pages/settings/registry.ts
 msgid "Free space to keep"
@@ -14789,6 +14802,11 @@ msgstr "longest {longestSitting}"
 
 #: src/pages/settings/DownloadCards.tsx
 #: src/pages/settings/registry.ts
+msgid "Look for new sources"
+msgstr "Look for new sources"
+
+#: src/pages/settings/DownloadCards.tsx
+#: src/pages/settings/registry.ts
 msgid "Look for volume releases first"
 msgstr "Look for volume releases first"
 
@@ -15137,6 +15155,10 @@ msgstr "Maki uses ONNX Runtime for now"
 #: src/pages/settings/UpscalingSectionSetup.tsx
 msgid "Maki uses OpenVINO"
 msgstr "Maki uses OpenVINO"
+
+#: src/components/SourceMappingsSection.tsx
+msgid "Maki will not link this entry again on its own. Linking it by hand undoes that."
+msgstr "Maki will not link this entry again on its own. Linking it by hand undoes that."
 
 #: src/pages/settings/CustomSourceWizard.tsx
 msgid "Maki won't find series on this site by itself. You'll link each series by pasting its address on the series page."
@@ -16533,6 +16555,11 @@ msgstr "New series from creators you follow"
 #: src/pages/settings/LibraryCards.tsx
 msgid "New series need a root folder to go in."
 msgstr "New series need a root folder to go in."
+
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+msgid "new sources, find sources, discover sources, rematch, re-match, auto-match, background search"
+msgstr "new sources, find sources, discover sources, rematch, re-match, auto-match, background search"
 
 #: src/components/TagManagerModal.tsx
 msgid "New tag…"

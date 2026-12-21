@@ -243,22 +243,33 @@ export function SourcePrioritySection() {
   const [sourceOrder, setSourceOrder] = useState<SourceOrderMode>('manual')
   const [scoutOnMatch, setScoutOnMatch] = useState(false)
   const [volumeFirst, setVolumeFirst] = useState(false)
+  const [sourceDiscovery, setSourceDiscovery] = useState(true)
   const volumeFirstMark = useNewControlMark('volume-first')
+  const sourceDiscoveryMark = useNewControlMark('source-discovery')
   const [discarded, discard] = useReducer((n: number) => n + 1, 0)
 
   useSliceSync(
-    settings && { sourceOrder: settings.sourceOrder, scoutOnMatch: settings.scoutOnMatch, volumeFirst: settings.volumeFirst },
+    settings && {
+      sourceOrder: settings.sourceOrder,
+      scoutOnMatch: settings.scoutOnMatch,
+      volumeFirst: settings.volumeFirst,
+      sourceDiscovery: settings.sourceDiscovery,
+    },
     (slice) => {
       setSourceOrder(slice.sourceOrder)
       setScoutOnMatch(slice.scoutOnMatch)
       setVolumeFirst(slice.volumeFirst)
+      setSourceDiscovery(slice.sourceDiscovery)
     },
     discarded,
   )
 
   const dirty =
     settings !== undefined &&
-    (sourceOrder !== settings.sourceOrder || scoutOnMatch !== settings.scoutOnMatch || volumeFirst !== settings.volumeFirst)
+    (sourceOrder !== settings.sourceOrder ||
+      scoutOnMatch !== settings.scoutOnMatch ||
+      volumeFirst !== settings.volumeFirst ||
+      sourceDiscovery !== settings.sourceDiscovery)
 
   const byName = new Map((sources ?? []).map((s) => [s.name, s]))
   const enabled = priority
@@ -283,7 +294,7 @@ export function SourcePrioritySection() {
       dirty={dirty}
       saving={save.isPending}
       onDiscard={discard}
-      onSave={() => save.mutate({ sourceOrder, scoutOnMatch, volumeFirst }, { onSuccess: savedToast })}
+      onSave={() => save.mutate({ sourceOrder, scoutOnMatch, volumeFirst, sourceDiscovery }, { onSuccess: savedToast })}
     >
       <Input.Wrapper label={t`Pick a source by`} mb="sm">
         <SegmentedControl
@@ -304,6 +315,20 @@ export function SourcePrioritySection() {
         onChange={(e) => setScoutOnMatch(e.currentTarget.checked)}
         mb="sm"
       />
+      <div id="setting-source-discovery" {...sourceDiscoveryMark}>
+        <Switch
+          label={
+            <>
+              {t`Look for new sources`}
+              <NewSettingPill id="source-discovery" />
+            </>
+          }
+          description={t`Every half hour, searches a few series on each site for sources they are not linked to yet.`}
+          checked={sourceDiscovery}
+          onChange={(e) => setSourceDiscovery(e.currentTarget.checked)}
+          mb="sm"
+        />
+      </div>
       <div id="setting-volume-first" {...volumeFirstMark}>
         <Switch
           label={

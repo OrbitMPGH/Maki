@@ -5361,6 +5361,8 @@ export interface DownloadSettings {
   removeData: boolean
   /** Look for a volume release before a new series downloads anything from its sources. */
   volumeFirst: boolean
+  /** Search a few library series per source every half hour for sources they are not linked to yet. */
+  sourceDiscovery: boolean
 }
 
 export type TorrentRemovalMode = 'never' | 'afterimport' | 'afterseeding'

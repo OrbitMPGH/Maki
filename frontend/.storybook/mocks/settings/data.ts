@@ -480,6 +480,7 @@ export const downloadSettings: DownloadSettings = {
   removeCompleted: 'never',
   removeData: true,
   volumeFirst: false,
+  sourceDiscovery: true,
 }
 
 export const readFileCleanup: ReadFileCleanupSettings = { enabled: false, days: 7, keepLast: true }

@@ -445,6 +445,22 @@ export function useLiveEvents() {
         })
       })
 
+      // The background search for new sources linked one or more to a series. No progress state to
+      // settle: nothing showed a spinner for it.
+      listen(conn, 'sourcesDiscovered', ({ seriesId }: { seriesId: number }) => {
+        for (const queryKey of [
+          ['sourcemappings', seriesId],
+          ['sourcenearmisses', seriesId],
+          ['source-order', seriesId],
+          ['chapters', seriesId],
+          ['series', seriesId],
+        ]) {
+          void queryClient.invalidateQueries({ queryKey })
+        }
+        seriesList.mark(seriesId)
+        scheduleSeriesRefresh()
+      })
+
       // An imported series' files were linked after its match. The chapter table, the Files tab and
       // the series row (which carries the pending flag the detail page polls on) all change.
       listen(conn, 'seriesFilesLinked', ({ seriesId }: { seriesId: number }) => {

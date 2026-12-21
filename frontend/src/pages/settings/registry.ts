@@ -880,6 +880,18 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
     }),
   },
   {
+    id: 'source-discovery',
+    tab: 'downloads',
+    since: 'next',
+    title: msg`Look for new sources`,
+    admin: true,
+    within: 'sources',
+    keywords: msg({
+      message: `new sources, find sources, discover sources, rematch, re-match, auto-match, background search`,
+      comment: `Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.`,
+    }),
+  },
+  {
     id: 'flaresolverr',
     tab: 'downloads',
     title: msg`FlareSolverr`,

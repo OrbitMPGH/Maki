@@ -13388,6 +13388,10 @@ msgstr "Все папки в этом корне уже в библиотеке,
 msgid "Every genre"
 msgstr "Все жанры"
 
+#: src/pages/settings/DownloadCards.tsx
+msgid "Every half hour, searches a few series on each site for sources they are not linked to yet."
+msgstr ""
+
 #: src/components/settings/KeyboardShortcutsSection.tsx
 #, fuzzy
 msgid "Every key is the default"
@@ -14570,10 +14574,19 @@ msgstr "Стрелка вперёд"
 msgid "Found"
 msgstr "Найдено"
 
+#. placeholder {0}: formatDateTime(m.discoveredAt)
+#: src/components/SourceMappingsSection.tsx
+msgid "Found by the background search for new sources on {0}"
+msgstr ""
+
 #: src/pages/settings/LibraryCards.tsx
 #, fuzzy
 msgid "Found in {fileCount} {files, plural, one {chapter file} other {chapter files}} of {seriesCount} {series, plural, one {series} other {series}} so far."
 msgstr "Пока найдено в {fileCount} {files, plural, one {файле главы} few {файлах глав} many {файлах глав} other {файлах глав}} из {seriesCount} {series, plural, one {серии} few {серий} many {серий} other {серии}}."
+
+#: src/components/SourceMappingsSection.tsx
+msgid "Found later"
+msgstr ""
 
 #: src/pages/settings/registry.ts
 #, fuzzy
@@ -17891,6 +17904,11 @@ msgstr "самый долгий сеанс {longestSitting}"
 
 #: src/pages/settings/DownloadCards.tsx
 #: src/pages/settings/registry.ts
+msgid "Look for new sources"
+msgstr ""
+
+#: src/pages/settings/DownloadCards.tsx
+#: src/pages/settings/registry.ts
 #, fuzzy
 msgid "Look for volume releases first"
 msgstr "Сначала искать релизы томов"
@@ -18319,6 +18337,10 @@ msgstr "Пока Maki использует ONNX Runtime"
 #, fuzzy
 msgid "Maki uses OpenVINO"
 msgstr "Maki использует OpenVINO"
+
+#: src/components/SourceMappingsSection.tsx
+msgid "Maki will not link this entry again on its own. Linking it by hand undoes that."
+msgstr ""
 
 #: src/pages/settings/CustomSourceWizard.tsx
 #, fuzzy
@@ -20016,6 +20038,11 @@ msgstr "Новые серии от создателей, на которых в�
 
 #: src/pages/settings/LibraryCards.tsx
 msgid "New series need a root folder to go in."
+msgstr ""
+
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+msgid "new sources, find sources, discover sources, rematch, re-match, auto-match, background search"
 msgstr ""
 
 #: src/components/TagManagerModal.tsx
