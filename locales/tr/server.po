@@ -6921,6 +6921,11 @@ msgstr "Birlikte bitirilenler tablosunu kur"
 msgid "health.job.pageShare"
 msgstr "Sayfa payı tablosunu kur"
 
+#. English: Install the recommendation ranker
+#: src/Maki.Api/Services/JobLabels.cs
+msgid "health.job.ranker"
+msgstr ""
+
 #. English: Check the drop folder
 #: src/Maki.Api/Services/JobLabels.cs
 #, fuzzy
@@ -7935,6 +7940,42 @@ msgstr "Yayımlanan sayfa payı tablosu, bu sürümün okuyabildiğinden daha ye
 #, fuzzy
 msgid "install.pageShare.truncated"
 msgstr "Yayımlanan sayfa payı tablosu eksik görünüyor; yok sayılıyor."
+
+#. English: The local recommendation ranker is already current.
+#: src/Maki.Metadata/Ranking/RankerInstaller.cs
+msgid "install.ranker.current"
+msgstr ""
+
+#. English: The recommendation ranker is turned off.
+#: src/Maki.Metadata/Ranking/RankerInstaller.cs
+msgid "install.ranker.disabled"
+msgstr ""
+
+#. {rows} is the raw install count.
+#. English: Installed the recommendation ranker ({rows, plural, one {# page-share row} other {# page-share rows}})
+#: src/Maki.Metadata/Ranking/RankerInstaller.cs
+msgid "install.ranker.installed"
+msgstr ""
+
+#. English: The recommendation ranker manifest is malformed.
+#: src/Maki.Metadata/Ranking/RankerInstaller.cs
+msgid "install.ranker.manifestMalformed"
+msgstr ""
+
+#. English: Could not read the recommendation ranker manifest.
+#: src/Maki.Metadata/Ranking/RankerInstaller.cs
+msgid "install.ranker.manifestUnavailable"
+msgstr ""
+
+#. English: The published recommendation ranker uses a newer format than this build reads.
+#: src/Maki.Metadata/Ranking/RankerInstaller.cs
+msgid "install.ranker.schemaNewer"
+msgstr ""
+
+#. English: The published recommendation ranker looks truncated; ignoring it.
+#: src/Maki.Metadata/Ranking/RankerInstaller.cs
+msgid "install.ranker.truncated"
+msgstr ""
 
 #. English: The local index is already current.
 #: src/Maki.Metadata/Embedding/PrebuiltIndexInstaller.cs

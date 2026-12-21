@@ -99,7 +99,7 @@ var minItemUsers = 3;        // a series nobody much has finished cannot inform 
 var maxItemsPerUser = 200;   // one 900-title list would otherwise contribute 400k pairs
 var smoothing = 10.0;        // the k above
 var topPerItem = 60;         // neighbours kept per series, so the artifact stays shippable
-var foldOut = -1;            // --fold-out k/n: leave reader fold k out, so library mode can grade co-read
+var foldOuts = new HashSet<int>(); // --fold-out k/n or k1,k2/n: leave reader fold(s) out
 var foldCount = 0;
 var reserveSpec = "none";
 (string Salt, int Bps)? reserveParsed = null;
@@ -157,12 +157,30 @@ for (var i = 0; i < args.Length; i++)
         // Run it against a COPY of the working database: build overwrites the stored matrix.
         case "--fold-out":
             var foldParts = args[++i].Split('/');
-            if (foldParts.Length != 2
-                || !int.TryParse(foldParts[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out foldOut)
-                || !int.TryParse(foldParts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out foldCount)
-                || foldCount < 2 || foldOut < 0 || foldOut >= foldCount)
+            foldOuts.Clear();
+            var ks = foldParts.Length == 2
+                ? foldParts[0].Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                : [];
+            var foldOk = foldParts.Length == 2
+                && int.TryParse(foldParts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out foldCount)
+                && foldCount >= 2
+                && ks.Length > 0;
+            if (foldOk)
             {
-                Console.WriteLine($"error: --fold-out wants k/n with n >= 2 and 0 <= k < n, not '{args[i]}'.");
+                foreach (var item in ks)
+                {
+                    if (!int.TryParse(item, NumberStyles.Integer, CultureInfo.InvariantCulture, out var fk)
+                        || fk < 0 || fk >= foldCount || !foldOuts.Add(fk))
+                    {
+                        foldOk = false;
+                        break;
+                    }
+                }
+            }
+
+            if (!foldOk || foldOuts.Count >= foldCount)
+            {
+                Console.WriteLine($"error: --fold-out wants k/n or k1,k2/n with n >= 2 and 1..(n-1) distinct folds in [0, n), not '{args[i]}'.");
                 return 2;
             }
 
@@ -751,12 +769,12 @@ int Build()
     }
     if (foldCount > 0)
     {
-        foreach (var user in byUser.Keys.Where(u => UserFold.Of(u, foldCount) == foldOut).ToList())
+        foreach (var user in byUser.Keys.Where(u => foldOuts.Contains(UserFold.Of(u, foldCount))).ToList())
         {
             byUser.Remove(user);
         }
 
-        Console.WriteLine($"fold     : holding reader fold {foldOut} of {foldCount} out");
+        Console.WriteLine($"fold     : holding reader fold(s) {string.Join(',', foldOuts.Order())} of {foldCount} out");
     }
 
     if (reserveParsed is { } res)
@@ -946,7 +964,7 @@ int Build()
     Console.WriteLine($"writing  : {survivors.Count} rows …");
     var trainedOn = foldCount == 0
         ? "all"
-        : string.Join(',', Enumerable.Range(0, foldCount).Where(f => f != foldOut));
+        : string.Join(',', Enumerable.Range(0, foldCount).Where(f => !foldOuts.Contains(f)));
     var statusesLabel = string.Join(',', buildStatuses);
     work.WriteMatrix(survivors.Select(i => rows[i]), users, trainedOn, reserveSpec, statusesLabel);
     Console.WriteLine($"done in {clock.Elapsed.TotalSeconds:F0}s. Next: export");

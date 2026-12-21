@@ -484,6 +484,12 @@ public sealed class VectorIndex(
     /// <summary>The row's interned type id (manga, manhwa, ...), from <see cref="TypeCount"/> values.</summary>
     public byte TypeAt(int row) => columns.Types[row];
 
+    /// <summary>The row's interned publication status id (releasing, completed, ...).</summary>
+    public byte StatusAt(int row) => columns.Statuses[row];
+
+    /// <summary>The row's chapter count, or <see cref="Unknown"/> when absent.</summary>
+    public int ChaptersAt(int row) => columns.Chapters[row];
+
     /// <summary>How many distinct types the index interns; type ids run below it.</summary>
     public int TypeCount => vocabularies.Types.Count == 0 ? 0 : vocabularies.Types.Values.Max() + 1;
 
@@ -543,6 +549,12 @@ public sealed class VectorIndex(
 
     /// <summary>Every interned tag name with the ids of its casing variants.</summary>
     public IReadOnlyDictionary<string, int[]> TagVocabulary => vocabularies.Tags;
+
+    /// <summary>Every interned type name with its id.</summary>
+    public IReadOnlyDictionary<string, byte> TypeVocabulary => vocabularies.Types;
+
+    /// <summary>Every interned publication status name with its id.</summary>
+    public IReadOnlyDictionary<string, byte> StatusVocabulary => vocabularies.Statuses;
 
     /// <summary>
     /// Cosine of one row against a query packed by <see cref="EmbeddingMath.QuantizeQuery"/>.

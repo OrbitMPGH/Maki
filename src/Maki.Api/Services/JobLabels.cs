@@ -25,6 +25,7 @@ public static class JobLabels
         [nameof(DiscoverCacheWarmJob)] = "health.job.discoverCacheWarm",
         [nameof(EaseJob)] = "health.job.ease",
         [nameof(PageShareJob)] = "health.job.pageShare",
+        [nameof(RankerJob)] = "health.job.ranker",
         [nameof(EmbedderIdleUnloadJob)] = "health.job.embedderIdleUnload",
         [nameof(EmbeddingIndexJob)] = "health.job.embeddingIndex",
         [nameof(FeelVectorJob)] = "health.job.feelVectors",

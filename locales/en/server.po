@@ -4882,6 +4882,10 @@ msgid "health.job.pageShare"
 msgstr "Install the page-share table"
 
 #: src/Maki.Api/Services/JobLabels.cs
+msgid "health.job.ranker"
+msgstr "Install the recommendation ranker"
+
+#: src/Maki.Api/Services/JobLabels.cs
 msgid "health.job.dropFolder"
 msgstr "Check the drop folder"
 
@@ -5578,6 +5582,35 @@ msgstr "The published page-share table uses a newer schema than this build reads
 #: src/Maki.Metadata/PageShare/PageShareInstaller.cs
 msgid "install.pageShare.truncated"
 msgstr "The published page-share table looks truncated; ignoring it."
+
+#: src/Maki.Metadata/Ranking/RankerInstaller.cs
+msgid "install.ranker.current"
+msgstr "The local recommendation ranker is already current."
+
+#: src/Maki.Metadata/Ranking/RankerInstaller.cs
+msgid "install.ranker.disabled"
+msgstr "The recommendation ranker is turned off."
+
+#. {rows} is the raw install count.
+#: src/Maki.Metadata/Ranking/RankerInstaller.cs
+msgid "install.ranker.installed"
+msgstr "Installed the recommendation ranker ({rows, plural, one {# page-share row} other {# page-share rows}})"
+
+#: src/Maki.Metadata/Ranking/RankerInstaller.cs
+msgid "install.ranker.manifestMalformed"
+msgstr "The recommendation ranker manifest is malformed."
+
+#: src/Maki.Metadata/Ranking/RankerInstaller.cs
+msgid "install.ranker.manifestUnavailable"
+msgstr "Could not read the recommendation ranker manifest."
+
+#: src/Maki.Metadata/Ranking/RankerInstaller.cs
+msgid "install.ranker.schemaNewer"
+msgstr "The published recommendation ranker uses a newer format than this build reads."
+
+#: src/Maki.Metadata/Ranking/RankerInstaller.cs
+msgid "install.ranker.truncated"
+msgstr "The published recommendation ranker looks truncated; ignoring it."
 
 #: src/Maki.Metadata/Embedding/PrebuiltIndexInstaller.cs
 msgid "install.prebuiltIndex.current"
