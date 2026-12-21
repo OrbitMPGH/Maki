@@ -31,6 +31,11 @@
              page-share-latest and run the text engine, never take it. Packs
              <ArtifactsDir>\page-share-feel.db.
 
+    ranker - ranker.db, the personal-shelf tree model plus the page-share table built from its own
+             pages, in one file (tag ranker-v1-latest). Built by hand first with
+             `pack-ranker.cs build` (see its header); this kind validates it with the app's own
+             RankerInstaller checks, packs and publishes <ArtifactsDir>\ranker.db.
+
   Three steps per graph, all inside the git-ignored .artifacts folder:
 
     1. The fetcher's `export` mode folds its resumable working database into the shippable pair
@@ -82,7 +87,7 @@
 #>
 [CmdletBinding()]
 param(
-  [ValidateSet("reco", "coread", "taste", "feel", "cohorts", "ease", "pageshare", "pagesharefeel", "both", "all")]
+  [ValidateSet("reco", "coread", "taste", "feel", "cohorts", "ease", "pageshare", "pagesharefeel", "ranker", "both", "all")]
   [string]$Graph = "both",
   [string]$ArtifactsDir = "",
   [long]$MinPairs = 0,
@@ -187,6 +192,18 @@ $profiles = @{
     PackOnly   = $true
     MinPairs   = 1000
     Notes      = "How often each series lands on a reader's Recommended page under the Wave 2 feel-vector blend, measured over the engine's own pages for AniList reading lists, keyed by MangaBaka id. Separate tag from page-share-feel-latest so older builds keep their matching table. An aggregate only: one share per series, no per-user row, and the tooling refuses a fold-limited evaluation build. Assets on this tag are replaced in place, so the download URL is stable."
+  }
+  ranker = [pscustomobject]@{
+    Name       = "ranker"
+    Label      = "Recommendation ranker"
+    Tag        = "ranker-v1-latest"
+    Fetcher    = "pack-ranker.cs build"
+    WorkingDb  = ""
+    ExportDb   = "ranker.db"
+    PackOnly   = $true
+    PackTool   = "pack-ranker.cs"
+    MinPairs   = 1000
+    Notes      = "A small tree model that ranks Maki's personal recommendations from its channel scores, plus the page-share table built from that model's own pages for AniList reading lists, keyed by MangaBaka id. The model holds weights only: no reader, series list or per-user row. The page-share table is an aggregate, one share per series. Assets on this tag are replaced in place, so the download URL is stable."
   }
   cohorts = [pscustomobject]@{
     Name       = "cohorts"
@@ -309,7 +326,8 @@ foreach ($g in $selected) {
   if (Test-Path $outDir) { Remove-Item $outDir -Recurse -Force }
   New-Item -ItemType Directory -Path $outDir -Force | Out-Null
 
-  $packExit = Invoke-Native { & dotnet run $packTool -- $g.Name $edgesDb $outDir $floor }
+  $tool = if ($g.PSObject.Properties.Name -contains "PackTool" -and $g.PackTool) { Join-Path $PSScriptRoot $g.PackTool } else { $packTool }
+  $packExit = Invoke-Native { & dotnet run $tool -- $g.Name $edgesDb $outDir $floor }
   if ($packExit -ne 0) { throw "Validating/packing the $($g.Name) graph failed - nothing packed." }
 
   $manifestPath = Join-Path $outDir "manifest.json"

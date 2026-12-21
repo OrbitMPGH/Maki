@@ -107,6 +107,7 @@ using Maki.Metadata.MangaBaka;
 using Maki.Metadata.CoRead;
 using Maki.Metadata.Ease;
 using Maki.Metadata.Feel;
+using Maki.Metadata.Ranking;
 using Maki.Metadata.RecoGraph;
 using Maki.Metadata.Taste;
 using Microsoft.Data.Sqlite;
@@ -162,6 +163,8 @@ var shelfStatus = "COMPLETED";
 string? dumpPool = null;
 var foldIndex = -1;
 var foldCount = 0;
+HashSet<int>? requiredExcludedFolds = null;
+var requiredExcludedFoldsSpec = "";
 var reserveSpec = "none";
 (string Salt, int Bps)? reserveParsed = null;
 var excludeReserveSpec = "none";
@@ -415,6 +418,40 @@ for (var i = 0; i < args.Length; i++)
                 return 2;
             }
 
+            break;
+        case "--require-excluded-folds":
+            var reqSpec = args[++i];
+            var reqParts = reqSpec.Split('/');
+            var reqKs = reqParts.Length == 2
+                ? reqParts[0].Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                : [];
+            var reqSet = new HashSet<int>();
+            var reqN = 0;
+            var reqOk = reqParts.Length == 2
+                && int.TryParse(reqParts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out reqN)
+                && reqN >= 2
+                && reqKs.Length > 0;
+            if (reqOk)
+            {
+                foreach (var item in reqKs)
+                {
+                    if (!int.TryParse(item, NumberStyles.Integer, CultureInfo.InvariantCulture, out var fk)
+                        || fk < 0 || fk >= reqN || !reqSet.Add(fk))
+                    {
+                        reqOk = false;
+                        break;
+                    }
+                }
+            }
+
+            if (!reqOk || reqSet.Count >= reqN)
+            {
+                Console.WriteLine($"error: --require-excluded-folds wants k1,k2/n with n >= 2 and 1..(n-1) distinct folds, not '{reqSpec}'.");
+                return 2;
+            }
+
+            requiredExcludedFolds = reqSet;
+            requiredExcludedFoldsSpec = $"{string.Join(',', reqSet.Order())}/{reqN}";
             break;
         case "--exclude-reserve":
             if (!UserReserve.TryParse(args[++i], out excludeReserveParsed, out excludeReserveSpec))
@@ -817,10 +854,27 @@ bool KeepLayer(string path, bool ranked)
         return false;
     }
 
-    var foldOk = ReadTrainingFolds(path) is { Count: > 0 } folds && HoldsOut(folds, foldIndex, foldCount);
+    var expectedFolds = requiredExcludedFolds ?? [foldIndex];
+    var foldOk = ReadTrainingFolds(path) is { Count: > 0 } folds && HoldsOut(folds, expectedFolds, foldCount);
     var resOk = allowLegacyUnreservedArtifacts || excludeReserveParsed is null || string.Equals(ReadReserveSpec(path), excludeReserveSpec, StringComparison.Ordinal);
     return ranked || (foldOk && resOk);
 }
+
+var excludedFolds = foldCount > 0
+    ? (requiredExcludedFolds ?? [foldIndex])
+    : new HashSet<int>();
+if (requiredExcludedFolds is not null)
+{
+    var reqN = int.Parse(requiredExcludedFoldsSpec.Split('/')[1], CultureInfo.InvariantCulture);
+    if (foldCount <= 0 || foldCount != reqN || !requiredExcludedFolds.Contains(foldIndex))
+    {
+        Console.WriteLine($"error: --require-excluded-folds {requiredExcludedFoldsSpec} requires --fold-users k/{reqN} where k is in the excluded set.");
+        return 2;
+    }
+}
+
+bool HoldsOutExpected(HashSet<int> trained) =>
+    HoldsOut(trained, excludedFolds, foldCount);
 
 var keepTaste = KeepLayer(tastePath, variants.Any(v => v.Taste.Weight > 0));
 var keepFeel = KeepLayer(feelPath, variants.Any(v => v.Recommender.UseFeelVectors));
@@ -905,25 +959,28 @@ if (foldCount > 0)
         return 2;
     }
 
-    Console.WriteLine($"fold     : evaluating on user fold {foldIndex} of {foldCount}");
+    Console.WriteLine(requiredExcludedFolds is not null
+        ? $"fold     : evaluating on user fold {foldIndex} of {foldCount} (requiring artifacts exclude folds {requiredExcludedFoldsSpec})"
+        : $"fold     : evaluating on user fold {foldIndex} of {foldCount}");
 
     // The leakage rule at the user level, enforced here rather than trusted to whoever built the
     // artifact. An artifact that recorded no training fold was built from everybody, which is the
     // normal state today and only an error once something claims otherwise.
+    var expectedExcludedLabel = string.Join(',', excludedFolds.Order());
     foreach (var (name, path) in new[]
              {
                  ("reco", graphPath), ("coread", coReadPath), ("mu", muPath), ("taste", tastePath), ("feel", feelPath),
              })
     {
-        if (ReadTrainingFolds(path) is not { Count: > 0 } trained || HoldsOut(trained, foldIndex, foldCount))
+        if (ReadTrainingFolds(path) is not { Count: > 0 } trained || HoldsOutExpected(trained))
         {
             continue;
         }
 
         Console.WriteLine($"error: {name} artifact at {path} was trained on folds {string.Join(',', trained.Order())}, "
-            + $"not every fold of {foldCount} but {foldIndex}.");
-        Console.WriteLine("       A different split or a fold it saw puts graded readers in its training data.");
-        Console.WriteLine($"       Rebuild it with --fold-out {foldIndex}/{foldCount}.");
+            + $"not every fold of {foldCount} except {expectedExcludedLabel}.");
+        Console.WriteLine("       A different split or a fold it saw puts graded/held-out readers in its training data.");
+        Console.WriteLine($"       Rebuild it with --fold-out {expectedExcludedLabel}/{foldCount}.");
         return 2;
     }
 
@@ -944,9 +1001,17 @@ if (foldCount > 0)
     readerTrained.AddRange(variants
         .Where(v => v.EasePath is not null && v.Ease.Weight > 0)
         .Select(v => v.EasePath!).Distinct().Select(p => ("ease", p)));
+    readerTrained.AddRange(variants
+        .Where(v => v.RankerPath is not null)
+        .Select(v => v.RankerPath!).Distinct().Select(p => ("ranker", p)));
     foreach (var (name, path) in readerTrained)
     {
-        var durableExt = name == "ease" ? ".mkweights" : ".mkvec";
+        var durableExt = name switch
+        {
+            "ease" => ".mkweights",
+            "ranker" => ".mkranker",
+            _ => ".mkvec",
+        };
         var durablePath = Path.ChangeExtension(path, durableExt);
         if (File.Exists(durablePath)
             && (!File.Exists(path) || File.GetLastWriteTimeUtc(durablePath) >= File.GetLastWriteTimeUtc(path)))
@@ -968,11 +1033,11 @@ if (foldCount > 0)
             return 2;
         }
 
-        if (!HoldsOut(trained, foldIndex, foldCount))
+        if (!HoldsOutExpected(trained))
         {
             Console.WriteLine($"error: {name} artifact at {path} was trained on folds {string.Join(',', trained.Order())}, "
-                + $"not every fold of {foldCount} but {foldIndex}.");
-            Console.WriteLine($"       Rebuild it with --fold-out {foldIndex}/{foldCount}.");
+                + $"not every fold of {foldCount} except {expectedExcludedLabel}.");
+            Console.WriteLine($"       Rebuild it with --fold-out {expectedExcludedLabel}/{foldCount}.");
             return 2;
         }
     }
@@ -1004,7 +1069,7 @@ if (mode == "library" && syntheticPath is null && activeReserveParsed is not nul
 
         if (variants.Any(v => v.CoRead)
             && (reserveMode || buildPages
-                || (foldCount > 0 && ReadTrainingFolds(coReadPath) is { Count: > 0 } coReadFoldsForReserve && HoldsOut(coReadFoldsForReserve, foldIndex, foldCount))))
+                || (foldCount > 0 && ReadTrainingFolds(coReadPath) is { Count: > 0 } coReadFoldsForReserve && HoldsOutExpected(coReadFoldsForReserve))))
         {
             reserveChecked.Add(("coread", coReadPath));
         }
@@ -1012,6 +1077,9 @@ if (mode == "library" && syntheticPath is null && activeReserveParsed is not nul
         reserveChecked.AddRange(variants
             .Where(v => v.EasePath is not null && v.Ease.Weight > 0)
             .Select(v => v.EasePath!).Distinct().Select(p => ("ease", p)));
+        reserveChecked.AddRange(variants
+            .Where(v => v.RankerPath is not null)
+            .Select(v => v.RankerPath!).Distinct().Select(p => ("ranker", p)));
 
         foreach (var (name, path) in reserveChecked)
         {
@@ -1019,6 +1087,7 @@ if (mode == "library" && syntheticPath is null && activeReserveParsed is not nul
             {
                 "coread" => ".mkpairs",
                 "ease" => ".mkweights",
+                "ranker" => ".mkranker",
                 _ => ".mkvec",
             };
             var durablePath = Path.ChangeExtension(path, durableExt);
@@ -1051,13 +1120,14 @@ var feelIndex = feel ? FeelIndex.Build(dumpPath, index) : null;
 // A recommender per distinct tuning triple. Near-free to construct: the expensive state (the vector
 // index, both graphs) lives in the caches and is shared across all of them.
 var recommenders = new Dictionary<
-    (RecoGraphTuning, CoReadTuning, RecommenderTuning, TasteVectorTuning, EaseTuning, string?, string?), SemanticRecommender>();
+    (RecoGraphTuning, CoReadTuning, RecommenderTuning, TasteVectorTuning, EaseTuning, string?, string?, string?), SemanticRecommender>();
 var easeCaches = new Dictionary<string, EaseCache>(StringComparer.OrdinalIgnoreCase);
 var pageFrequencies = new Dictionary<string, PageFrequency>(StringComparer.OrdinalIgnoreCase);
+var rankerModels = new Dictionary<string, RankerModel>(StringComparer.OrdinalIgnoreCase);
 SemanticRecommender RecommenderFor(
     RecoGraphTuning graphTuning, CoReadTuning coReadTuning, RecommenderTuning recoTuning,
     TasteVectorTuning tasteTuning, EaseTuning? easeTuning = null, string? easePath = null,
-    string? commonPath = null)
+    string? commonPath = null, string? rankerPath = null)
 {
     if (recoTuning.CommonWeight <= 0)
     {
@@ -1070,7 +1140,7 @@ SemanticRecommender RecommenderFor(
         easePath = null;
     }
 
-    var key = (graphTuning, coReadTuning, recoTuning, tasteTuning, easeTuning, easePath, commonPath);
+    var key = (graphTuning, coReadTuning, recoTuning, tasteTuning, easeTuning, easePath, commonPath, rankerPath);
     if (!recommenders.TryGetValue(key, out var found))
     {
         PageFrequency? pageFrequency = null;
@@ -1085,9 +1155,16 @@ SemanticRecommender RecommenderFor(
             easeCache = easeCaches[easePath] = new EaseCache(new EaseOptions(easePath), new Quiet<EaseCache>());
         }
 
+        RankerModel? rankerModel = null;
+        if (rankerPath is not null && !rankerModels.TryGetValue(rankerPath, out rankerModel))
+        {
+            rankerModel = rankerModels[rankerPath] = RankerModel.LoadFromSqlite(rankerPath);
+        }
+
         found = new SemanticRecommender(
             options, dumpOptions, store, cache, graphCache, graphTuning, coReadCache, coReadTuning,
-            new Quiet<SemanticRecommender>(), recoTuning, tasteTuning, easeCache, easeTuning, pageFrequency);
+            new Quiet<SemanticRecommender>(), recoTuning, tasteTuning, easeCache, easeTuning, pageFrequency,
+            ranker: rankerModel);
         recommenders[key] = found;
     }
 
@@ -1107,7 +1184,7 @@ var coReadFoldLimited = mode == "library"
     && ((reserveMode && string.Equals(ReadReserveSpec(coReadPath), reserveSpec, StringComparison.Ordinal))
         || (foldCount > 0
             && ReadTrainingFolds(coReadPath) is { Count: > 0 } coReadFolds
-            && HoldsOut(coReadFolds, foldIndex, foldCount)
+            && HoldsOutExpected(coReadFolds)
             && (allowLegacyUnreservedArtifacts || excludeReserveParsed is null || string.Equals(ReadReserveSpec(coReadPath), excludeReserveSpec, StringComparison.Ordinal))));
 var forbidCoRead = !buildPages && ((mode == "library" && !coReadFoldLimited) || labelKind == "coread");
 if (coReadFoldLimited)
@@ -1140,6 +1217,12 @@ foreach (var v in variants)
     if (v.EasePath is not null && !File.Exists(v.EasePath))
     {
         Console.WriteLine($"error: no EASE table at {v.EasePath}.");
+        return 2;
+    }
+
+    if (v.RankerPath is not null && !File.Exists(v.RankerPath))
+    {
+        Console.WriteLine($"error: no ranker artifact at {v.RankerPath}.");
         return 2;
     }
 
@@ -1365,7 +1448,7 @@ if (mode == "library" && panelPath is null)
         if (CommonTableLeak(
                 path, graded,
                 activeReserveParsed is not null && !allowLegacyUnreservedArtifacts ? activeReserveSpec : null,
-                foldIndex, foldCount) is not { } problem)
+                excludedFolds, foldCount) is not { } problem)
         {
             continue;
         }
@@ -1715,6 +1798,9 @@ void AppendReserveLookLog(string runId, string phase, string? error)
                     .Select(p => (System.Text.Json.Nodes.JsonNode?)ArtifactFingerprint(p)).ToArray()),
             ["variantCommon"] = new System.Text.Json.Nodes.JsonArray(
                 variants.Select(v => v.CommonPath).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase)
+                    .Select(p => (System.Text.Json.Nodes.JsonNode?)ArtifactFingerprint(p)).ToArray()),
+            ["variantRanker"] = new System.Text.Json.Nodes.JsonArray(
+                variants.Select(v => v.RankerPath).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase)
                     .Select(p => (System.Text.Json.Nodes.JsonNode?)ArtifactFingerprint(p)).ToArray()),
         },
     };
@@ -2213,9 +2299,10 @@ async Task<ResultRow> Score(Variant variant)
     var tasteTuning = forbidTaste ? variant.Taste with { Weight = 0 } : variant.Taste;
     var easeTuning = forbidTaste ? variant.Ease with { Weight = 0 } : variant.Ease;
     var recoTuning = forbidFeel ? variant.Recommender with { UseFeelVectors = false } : variant.Recommender;
+    var activeRankerPath = !forbidTaste && !forbidFeel ? variant.RankerPath : null;
     var recommender = RecommenderFor(
         variant.Graph, variant.CoReadTuning, recoTuning, tasteTuning, easeTuning, variant.EasePath,
-        variant.CommonPath ?? commonPathOverride);
+        variant.CommonPath ?? commonPathOverride, activeRankerPath);
     var demote = await AiredDemotion(variant);
 
     // Only the first variant in a run is dumped. Two pools would interleave under one requestId and
@@ -2223,8 +2310,47 @@ async Task<ResultRow> Score(Variant variant)
     var dumping = dumpFeatures is not null && ReferenceEquals(variant, variants[0])
         ? new StringBuilder("request,label,semantic,genre,tag,author,quality,graph,coread,taste,distinct,avoid,ease,avoidtag,pop\n")
         : null;
+    var poolMeta = dumpPool is not null && ReferenceEquals(variant, variants[0])
+        ? new System.Text.Json.Nodes.JsonObject
+        {
+            ["columns"] = PoolDump.Columns,
+            ["variant"] = variant.Name,
+            ["foldUsers"] = foldCount == 0 ? "all" : $"{foldIndex}/{foldCount}",
+            ["requiredExcludedFolds"] = requiredExcludedFolds is not null ? requiredExcludedFoldsSpec : null,
+            ["reserveSpec"] = activeReserveSpec,
+            ["split"] = split,
+            ["shelfStatus"] = shelfStatus,
+            ["appParity"] = appParity,
+            ["typeVocabulary"] = new System.Text.Json.Nodes.JsonObject(
+                index.TypeVocabulary.Select(kv => KeyValuePair.Create<string, System.Text.Json.Nodes.JsonNode?>(kv.Key, kv.Value))),
+            ["statusVocabulary"] = new System.Text.Json.Nodes.JsonObject(
+                index.StatusVocabulary.Select(kv => KeyValuePair.Create<string, System.Text.Json.Nodes.JsonNode?>(kv.Key, kv.Value))),
+            ["artifactFolds"] = new System.Text.Json.Nodes.JsonObject
+            {
+                ["taste"] = variant.Taste.Weight > 0 ? (ReadTrainingFolds(tastePath) is { Count: > 0 } tf ? string.Join(',', tf.Order()) : "all") : "off",
+                ["feel"] = variant.Recommender.UseFeelVectors && !forbidFeel ? (ReadTrainingFolds(feelPath) is { Count: > 0 } ff ? string.Join(',', ff.Order()) : "all") : "off",
+                ["ease"] = variant.Ease.Weight > 0 && variant.EasePath is not null ? (ReadTrainingFolds(variant.EasePath) is { Count: > 0 } ef ? string.Join(',', ef.Order()) : "all") : "off",
+                ["coread"] = variant.CoRead && !forbidCoRead ? (ReadTrainingFolds(coReadPath) is { Count: > 0 } cf ? string.Join(',', cf.Order()) : "all") : "off",
+                ["ranker"] = activeRankerPath is not null ? (ReadTrainingFolds(activeRankerPath) is { Count: > 0 } rf ? string.Join(',', rf.Order()) : "all") : "off",
+            },
+            ["artifactReserves"] = new System.Text.Json.Nodes.JsonObject
+            {
+                ["taste"] = variant.Taste.Weight > 0 ? ReadReserveSpec(tastePath) : "off",
+                ["feel"] = variant.Recommender.UseFeelVectors && !forbidFeel ? ReadReserveSpec(feelPath) : "off",
+                ["ease"] = variant.Ease.Weight > 0 && variant.EasePath is not null ? ReadReserveSpec(variant.EasePath) : "off",
+                ["coread"] = variant.CoRead && !forbidCoRead ? ReadReserveSpec(coReadPath) : "off",
+                ["ranker"] = activeRankerPath is not null ? ReadReserveSpec(activeRankerPath) : "off",
+            },
+        }
+        : null;
     using var poolDump = dumpPool is not null && ReferenceEquals(variant, variants[0])
-        ? new PoolDump(dumpPool)
+        ? new PoolDump(
+            dumpPool,
+            index,
+            variant.Ease.Weight > 0 && variant.EasePath is not null ? ReadEaseSeedIds(variant.EasePath) : null,
+            variant.CoRead && !forbidCoRead ? ReadPairGraphNodeIds(coReadPath) : null,
+            variant.CoGraph && !forbidGraph ? ReadPairGraphNodeIds(graphPath) : null,
+            poolMeta)
         : null;
 
     // Request position, ranked ids, held-out ids. Position rather than the request key, so a run
@@ -2349,7 +2475,9 @@ async Task<ResultRow> Score(Variant variant)
                     common: true,
                     lanes: variant.Lanes <= 0,
                     stampFranchises: true,
-                    normAudit: normAudit)
+                    normAudit: normAudit,
+                    useRanker: activeRankerPath is not null,
+                    rankerOnLanes: variant.RankerOnLanes)
                 : await recommender.GetSimilarPoolAsync(
                     request.Seeds,
                     excludeIds,
@@ -2367,7 +2495,9 @@ async Task<ResultRow> Score(Variant variant)
                     demote: demote,
                     common: true,
                     lanes: variant.Lanes <= 0,
-                    stampFranchises: true);
+                    stampFranchises: true,
+                    useRanker: activeRankerPath is not null,
+                    rankerOnLanes: variant.RankerOnLanes);
 
             IReadOnlyList<RankedRecommendationPick> compactPicks = compact.Picks;
             if (appParity && compactPicks.Count > 0)
@@ -2428,7 +2558,9 @@ async Task<ResultRow> Score(Variant variant)
                 features: features,
                 demote: demote,
                 common: true,
-                lanes: variant.Lanes <= 0);
+                lanes: variant.Lanes <= 0,
+                useRanker: activeRankerPath is not null,
+                rankerOnLanes: variant.RankerOnLanes);
 
             if (variant.Lanes > 0)
             {
@@ -2724,6 +2856,7 @@ async Task<ResultRow> Score(Variant variant)
             ["limit"] = limit,
             ["pageSize"] = pageSize,
             ["foldUsers"] = foldCount == 0 ? "all" : $"{foldIndex}/{foldCount}",
+            ["requiredExcludedFolds"] = requiredExcludedFolds is not null ? requiredExcludedFoldsSpec : null,
             ["reserveSpec"] = activeReserveSpec,
             ["legacyUnreservedArtifacts"] = allowLegacyUnreservedArtifacts,
             ["commonUnchecked"] = commonUnchecked,
@@ -2750,6 +2883,7 @@ async Task<ResultRow> Score(Variant variant)
                 ["ease"] = variant.Ease.Weight > 0 ? Folds(variant.EasePath) : "off",
                 ["coread"] = variant.CoRead && !forbidCoRead ? Folds(coReadPath) : "off",
                 ["common"] = activeCommonPath is not null ? Folds(activeCommonPath) : "off",
+                ["ranker"] = activeRankerPath is not null ? Folds(activeRankerPath) : "off",
             },
             ["artifactReserves"] = new System.Text.Json.Nodes.JsonObject
             {
@@ -2758,7 +2892,11 @@ async Task<ResultRow> Score(Variant variant)
                 ["ease"] = variant.Ease.Weight > 0 ? Reserve(variant.EasePath) : "off",
                 ["coread"] = variant.CoRead && !forbidCoRead ? Reserve(coReadPath) : "off",
                 ["common"] = activeCommonPath is not null ? Reserve(activeCommonPath) : "off",
+                ["ranker"] = activeRankerPath is not null ? Reserve(activeRankerPath) : "off",
             },
+            // The hash of the model payload these pages came from, so a page-share table built from
+            // them can only be bundled with that model (build-page-share.py, pack-ranker.cs).
+            ["rankerPayloadSha256"] = activeRankerPath is not null ? RankerPayloadSha256(activeRankerPath) : null,
         };
         File.WriteAllText(
             Path.Combine(dumpPicks!, $"picks-{variant.Name}-{csvSuffix}.json"),
@@ -3261,7 +3399,7 @@ async Task<ShelfRow> ScoreShelf(
     var feelByVerdict = ShelfRow.FeelGroups.ToDictionary(v => v, _ => new List<int>());
     var shelfKeys = RequestKeys.Of(requests);
     var captionRows = dumpCaptions is null ? null : new StringBuilder(
-        "shelf\trank\tpick\trelation\tfeel\tfeelSeeds\tauthor\tcoRead\tfans\tfansSeeds\tcoRecommended\ttaste\tnearest\n");
+        "shelf\trank\tpick\trelation\tfeel\tfeelSeeds\tauthor\tcoRead\tfans\tfansSeeds\tcoRecommended\ttaste\tnearest\tseeds\n");
 
     for (var i = 0; i < n; i++)
     {
@@ -3693,7 +3831,8 @@ void AppendCaptions(
             .Append(Ids(pick.CoReadSeeds)).Append('\t')
             .Append(pick.CoRecommended ? 1 : 0).Append('\t')
             .Append(pick.TasteMatch ? 1 : 0).Append('\t')
-            .Append(nearest).Append('\n');
+            .Append(nearest).Append('\t')
+            .Append(string.Join(';', seedRows.Select(s => s.Id))).Append('\n');
     }
 }
 
@@ -4325,7 +4464,7 @@ NextData LoadNextData()
     var dumpSnap = SqliteSnapshotToken(dumpPath);
     var indexToken = IndexIdentityToken(index);
     var gradedToken = GradedSetToken(graded, foldCount, foldIndex);
-    var foldTag = foldCount == 0 ? "all" : $"{foldIndex}/{foldCount}";
+    var foldTag = foldCount == 0 ? "all" : $"{string.Join(',', excludedFolds.Order())}/{foldCount}";
     var cacheKeyText = $"NXT2|{workSnap}|{dumpSnap}|{indexToken}|{foldTag}|{gradedToken}|{activeReserveSpec}|{minLibrary}";
     var cacheHash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(cacheKeyText))).ToLowerInvariant()[..16];
     var cachePath = Path.Combine(evalDir, $"next-ref-cache-{cacheHash}.bin");
@@ -4428,7 +4567,7 @@ NextData LoadNextData()
                     lists[current] = ReaderLists.From(entries);
                 }
 
-                var inRefFold = foldCount == 0 || UserFold.Of(current, foldCount) != foldIndex;
+                var inRefFold = foldCount == 0 || !excludedFolds.Contains(UserFold.Of(current, foldCount));
                 var inRefReserve = activeReserveParsed is not { } res || !UserReserve.IsReserved(current, res.Salt, res.Bps);
                 if (!graded.Contains(current) && inRefFold && inRefReserve
                     && entries.Where(e => e.Status == ReaderLists.Completed).Select(e => e.Id).Distinct().Count() >= minLibrary)
@@ -4547,6 +4686,7 @@ NextData LoadNextData()
     {
         ["reserveSpec"] = activeReserveSpec,
         ["foldUsers"] = foldCount == 0 ? "all" : $"{foldIndex}/{foldCount}",
+        ["requiredExcludedFolds"] = requiredExcludedFolds is not null ? requiredExcludedFoldsSpec : null,
         ["referenceReaders"] = reference,
         ["indexIdDigest"] = IndexIdDigest(),
         ["listedSha256"] = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(listedBytes)).ToLowerInvariant(),
@@ -4832,8 +4972,8 @@ static double Median(List<double> values)
 // The builders record every fold but the held-out one, so the same k/n split recorded is exactly
 // the other n-1 folds. A list from a different n can still hold graded readers: 1,2,3,4 from
 // --fold-out 0/5 trains on readers that --fold-users 0/4 grades.
-static bool HoldsOut(HashSet<int> trained, int foldIndex, int foldCount) =>
-    trained.SetEquals(Enumerable.Range(0, foldCount).Where(f => f != foldIndex));
+static bool HoldsOut(HashSet<int> trained, HashSet<int> excludedFolds, int foldCount) =>
+    foldCount > 0 && trained.SetEquals(Enumerable.Range(0, foldCount).Where(f => !excludedFolds.Contains(f)));
 
 static HashSet<int>? ReadTrainingFolds(string path)
 {
@@ -4874,6 +5014,17 @@ static HashSet<int>? ReadTrainingFolds(string path)
 /// <c>eval-overlap.py table</c> and <c>build-page-share.py</c>, with the AniList ids whose pages made
 /// it (<c>readerIds</c>) or the fold they came from (<c>foldUsers</c>).
 /// </summary>
+static string? RankerPayloadSha256(string path)
+{
+    using var conn = new SqliteConnection($"Data Source={path};Mode=ReadOnly;Pooling=False");
+    conn.Open();
+    using var cmd = conn.CreateCommand();
+    cmd.CommandText = "SELECT payload FROM model WHERE id = 1";
+    return cmd.ExecuteScalar() is byte[] blob
+        ? Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(blob)).ToLowerInvariant()
+        : null;
+}
+
 static string ReadReserveSpec(string path)
 {
     if (!File.Exists(path))
@@ -4894,6 +5045,33 @@ static string ReadReserveSpec(string path)
     {
         return "none";
     }
+}
+
+static HashSet<long> ReadPairGraphNodeIds(string path)
+{
+    var set = new HashSet<long>();
+    if (!File.Exists(path))
+    {
+        return set;
+    }
+
+    try
+    {
+        using var conn = new SqliteConnection($"Data Source={path};Mode=ReadOnly;Pooling=False");
+        conn.Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT a_id FROM pair UNION SELECT b_id FROM pair";
+        using var r = cmd.ExecuteReader();
+        while (r.Read())
+        {
+            set.Add(r.GetInt64(0));
+        }
+    }
+    catch (SqliteException)
+    {
+    }
+
+    return set;
 }
 
 static HashSet<long> ReadEaseSeedIds(string path)
@@ -4970,7 +5148,7 @@ static IReadOnlyList<RankedRecommendationPick> SpreadCompact(IReadOnlyList<Ranke
 }
 
 static string? CommonTableLeak(
-    string path, HashSet<int> graded, string? requiredReserve = null, int foldIndex = -1, int foldCount = 0)
+    string path, HashSet<int> graded, string? requiredReserve = null, HashSet<int>? excludedFolds = null, int foldCount = 0)
 {
     if (!File.Exists(path))
     {
@@ -5049,7 +5227,7 @@ static string? CommonTableLeak(
 
                 if (val.Equals("all", StringComparison.OrdinalIgnoreCase))
                 {
-                    return $"the page-share table at {path} used {kv.Key} artifact with trainingFold 'all' (includes graded fold {foldIndex}/{foldCount}).";
+                    return $"the page-share table at {path} used {kv.Key} artifact with trainingFold 'all' (includes held-out folds).";
                 }
 
                 var parsedFolds = new HashSet<int>();
@@ -5067,9 +5245,9 @@ static string? CommonTableLeak(
                     }
                 }
 
-                if (!allInts || !HoldsOut(parsedFolds, foldIndex, foldCount))
+                if (!allInts || excludedFolds is null || !HoldsOut(parsedFolds, excludedFolds, foldCount))
                 {
-                    return $"the page-share table at {path} used {kv.Key} artifact trained on folds '{val}', which does not hold out graded fold {foldIndex}/{foldCount}.";
+                    return $"the page-share table at {path} used {kv.Key} artifact trained on folds '{val}', which does not match held-out folds {string.Join(',', (excludedFolds ?? []).Order())}/{foldCount}.";
                 }
             }
         }
@@ -5824,22 +6002,118 @@ file static class RequestKeys
 
 /// <summary>
 /// Writes <c>--dump-pool</c>: one float32 record per scored candidate (the fields of <see cref="Columns"/>
-/// in order) and a text sidecar naming each request's seeds, held-out labels and returned picks.
+/// in order), a text sidecar naming each request's seeds/labels/picks, a per-request shelf-context CSV,
+/// and a metadata JSON recording vocabularies and artifact lineage.
 /// </summary>
 file sealed class PoolDump : IDisposable
 {
     public const string Columns =
-        "request,id,label,route,poprank,score,semantic,genre,tag,author,quality,graph,coread,taste,distinct,avoid,ease,avoidtag,pct";
+        "request,id,label,route,poprank,score,semantic,genre,tag,author,quality,graph,coread,taste,distinct,avoid,ease,avoidtag,pct," +
+        "has_feel,has_taste,has_ease,has_coread,has_graph,year,chapters,type_id,status_id,pageshare_term,demote_term";
 
     private readonly BinaryWriter _rows;
     private readonly StreamWriter _requests;
+    private readonly StreamWriter _context;
+    private readonly VectorIndex _index;
+    private readonly HashSet<long>? _easeSeeds;
+    private readonly HashSet<long>? _coReadNodes;
+    private readonly HashSet<long>? _graphNodes;
+    private readonly byte _mangaType;
+    private readonly byte _manhwaType;
+    private readonly byte _manhuaType;
+    private readonly bool _hasMangaType;
+    private readonly bool _hasManhwaType;
+    private readonly bool _hasManhuaType;
 
-    public PoolDump(string path)
+    public PoolDump(
+        string path,
+        VectorIndex index,
+        HashSet<long>? easeSeeds = null,
+        HashSet<long>? coReadNodes = null,
+        HashSet<long>? graphNodes = null,
+        System.Text.Json.Nodes.JsonObject? meta = null)
     {
+        _index = index;
+        _easeSeeds = easeSeeds;
+        _coReadNodes = coReadNodes;
+        _graphNodes = graphNodes;
+        _hasMangaType = index.TryGetTypeId("manga", out _mangaType);
+        _hasManhwaType = index.TryGetTypeId("manhwa", out _manhwaType);
+        _hasManhuaType = index.TryGetTypeId("manhua", out _manhuaType);
         _rows = new BinaryWriter(new BufferedStream(File.Create(path), 1 << 20));
         _requests = new StreamWriter(path + ".requests.csv");
         _requests.WriteLine("request,kind,position,id,poprank,weight,reason");
+        _context = new StreamWriter(path + ".context.csv");
+        _context.WriteLine(
+            "request,user,shelf_size,seed_feel_cov,seed_taste_cov,seed_ease_cov,seed_coread_cov,seed_graph_cov," +
+            "seed_manga_share,seed_manhwa_share,seed_manhua_share,seed_median_year,n_positives");
         File.WriteAllText(path + ".columns", Columns);
+        if (meta is not null)
+        {
+            File.WriteAllText(
+                path + ".meta.json",
+                meta.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
+        }
+    }
+
+    private void WriteRowsAndContext(int request, Request source, IReadOnlyDictionary<long, double>? seedWeights, List<EmbeddingMath.CandidateFeatures> features)
+    {
+        foreach (var f in features)
+        {
+            var av = f.AvailabilityFlags;
+            ReadOnlySpan<float> row =
+            [
+                request, f.Id, source.Positives.ContainsKey(f.Id) ? 1 : 0, f.Route, f.PopularityRank,
+                (float)f.Score, (float)f.Semantic, (float)f.Genre, (float)f.Tag, (float)f.Author,
+                (float)f.Quality, (float)f.Graph, (float)f.CoRead, (float)f.Taste, (float)f.Distinct,
+                (float)f.Avoid, (float)f.Ease, (float)f.AvoidTag, (float)f.Percentile,
+                (av & EmbeddingMath.AvailFeel) != 0 ? 1f : 0f,
+                (av & EmbeddingMath.AvailTaste) != 0 ? 1f : 0f,
+                (av & EmbeddingMath.AvailEase) != 0 ? 1f : 0f,
+                (av & EmbeddingMath.AvailCoRead) != 0 ? 1f : 0f,
+                (av & EmbeddingMath.AvailGraph) != 0 ? 1f : 0f,
+                f.Year, f.Chapters, f.TypeId, f.StatusId, (float)f.PageShareTerm, (float)f.DemoteTerm,
+            ];
+            _rows.Write(System.Runtime.InteropServices.MemoryMarshal.AsBytes(row));
+        }
+
+        double totalW = 0, feelW = 0, tasteW = 0, easeW = 0, coReadW = 0, graphW = 0;
+        double mangaW = 0, manhwaW = 0, manhuaW = 0;
+        var years = new List<int>(source.Seeds.Count);
+        foreach (var sid in source.Seeds)
+        {
+            var w = seedWeights?.GetValueOrDefault(sid, 1.0) ?? 1.0;
+            if (w <= 0) continue;
+            totalW += w;
+            if (_easeSeeds is not null && _easeSeeds.Contains(sid)) easeW += w;
+            if (_coReadNodes is not null && _coReadNodes.Contains(sid)) coReadW += w;
+            if (_graphNodes is not null && _graphNodes.Contains(sid)) graphW += w;
+            if (_index.TryGetRow(sid, out var row))
+            {
+                if (_index.HasFeelAt(row)) feelW += w;
+                if (_index.HasTasteAt(row)) tasteW += w;
+                var ty = _index.TypeAt(row);
+                if (_hasMangaType && ty == _mangaType) mangaW += w;
+                if (_hasManhwaType && ty == _manhwaType) manhwaW += w;
+                if (_hasManhuaType && ty == _manhuaType) manhuaW += w;
+                var y = _index.YearAt(row);
+                if (y > 0) years.Add(y);
+            }
+        }
+
+        double denom = totalW > 0 ? totalW : 1.0;
+        int medYear = 0;
+        if (years.Count > 0)
+        {
+            years.Sort();
+            medYear = years[years.Count / 2];
+        }
+
+        _context.WriteLine(string.Create(
+            CultureInfo.InvariantCulture,
+            $"{request},{source.User},{source.Seeds.Count},{feelW / denom:F4},{tasteW / denom:F4},{easeW / denom:F4}," +
+            $"{coReadW / denom:F4},{graphW / denom:F4},{mangaW / denom:F4},{manhwaW / denom:F4},{manhuaW / denom:F4}," +
+            $"{medYear},{source.Positives.Count}"));
     }
 
     public void Write(
@@ -5847,17 +6121,7 @@ file sealed class PoolDump : IDisposable
         List<EmbeddingMath.CandidateFeatures> features,
         IReadOnlyList<MangaBakaRecommendation> picks, Func<long, long> rankOf)
     {
-        foreach (var f in features)
-        {
-            ReadOnlySpan<float> row =
-            [
-                request, f.Id, source.Positives.ContainsKey(f.Id) ? 1 : 0, f.Route, f.PopularityRank,
-                (float)f.Score, (float)f.Semantic, (float)f.Genre, (float)f.Tag, (float)f.Author,
-                (float)f.Quality, (float)f.Graph, (float)f.CoRead, (float)f.Taste, (float)f.Distinct,
-                (float)f.Avoid, (float)f.Ease, (float)f.AvoidTag, (float)f.Percentile,
-            ];
-            _rows.Write(System.Runtime.InteropServices.MemoryMarshal.AsBytes(row));
-        }
+        WriteRowsAndContext(request, source, seedWeights, features);
 
         void Line(string kind, int position, long id, double weight, string reason)
         {
@@ -5897,17 +6161,7 @@ file sealed class PoolDump : IDisposable
         List<EmbeddingMath.CandidateFeatures> features,
         IReadOnlyList<RankedRecommendationPick> picks, Func<long, long> rankOf)
     {
-        foreach (var f in features)
-        {
-            ReadOnlySpan<float> row =
-            [
-                request, f.Id, source.Positives.ContainsKey(f.Id) ? 1 : 0, f.Route, f.PopularityRank,
-                (float)f.Score, (float)f.Semantic, (float)f.Genre, (float)f.Tag, (float)f.Author,
-                (float)f.Quality, (float)f.Graph, (float)f.CoRead, (float)f.Taste, (float)f.Distinct,
-                (float)f.Avoid, (float)f.Ease, (float)f.AvoidTag, (float)f.Percentile,
-            ];
-            _rows.Write(System.Runtime.InteropServices.MemoryMarshal.AsBytes(row));
-        }
+        WriteRowsAndContext(request, source, seedWeights, features);
 
         void Line(string kind, int position, long id, double weight, string reason)
         {
@@ -5946,6 +6200,7 @@ file sealed class PoolDump : IDisposable
     {
         _rows.Dispose();
         _requests.Dispose();
+        _context.Dispose();
     }
 }
 
@@ -6642,6 +6897,8 @@ file static class Variants
         var ease = RunsEase(lower) ? EaseTuning.Default : EaseTuning.Default with { Weight = 0 };
         string? easePath = null;
         string? commonPath = null;
+        string? rankerPath = null;
+        var rankerOnLanes = false;
         var airedWeight = 0.0;
         var airedMaxRank = 1000;
         var airedRate = 1.0;
@@ -7061,6 +7318,14 @@ file static class Variants
             {
                 commonPath = value;
             }
+            else if (key == "ranker")
+            {
+                rankerPath = value;
+            }
+            else if (key == "rankerlanes")
+            {
+                rankerOnLanes = bool.Parse(value);
+            }
             // A per-series prior from a file of `id<TAB>value` lines (build-mu-prior.py): score +=
             // priorweight x value, through the same demotion map as airedweight.
             else if (key == "priorpath")
@@ -7133,7 +7398,7 @@ file static class Variants
         return new Variant(
             name, weights, diversity, graph, coGraph, coReadTuning, coRead, recommender, scoreWeights,
             taste, ease, easePath, obscurity, commonPath, airedWeight, airedMaxRank, airedRate, baseline,
-            priorPath, priorWeight, lanes);
+            priorPath, priorWeight, lanes, rankerPath, rankerOnLanes);
     }
 
     private static EmbeddingMath.Weights ApplyWeight(EmbeddingMath.Weights w, string key, string value)
@@ -7202,7 +7467,9 @@ file sealed record Variant(
     string? Baseline = null,
     string? PriorPath = null,
     double PriorWeight = 0,
-    double Lanes = 0);
+    double Lanes = 0,
+    string? RankerPath = null,
+    bool RankerOnLanes = false);
 
 /// <summary>Reads the one setting that decides which model's vectors are in the index.</summary>
 file static class Settings

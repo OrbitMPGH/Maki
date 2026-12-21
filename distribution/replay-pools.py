@@ -46,16 +46,18 @@ COL = {name: i for i, name in enumerate(COLS)}
 
 
 def load_pool(path: Path) -> np.ndarray:
-    """Load binary float32 pool dump written by PoolDump (19 columns per row)."""
+    """Load binary float32 pool dump written by PoolDump (19 core columns, optional trailing Wave 3 columns)."""
     col_path = Path(str(path) + ".columns")
+    width = len(COLS)
     if col_path.exists():
         actual = [c.strip() for c in col_path.read_text(encoding="utf-8").strip().split(",")]
-        if actual != COLS:
-            raise ValueError(f"column layout mismatch in {col_path}: {actual} != {COLS}")
+        if actual[: len(COLS)] != COLS:
+            raise ValueError(f"column layout mismatch in {col_path}: {actual[:len(COLS)]} != {COLS}")
+        width = len(actual)
     raw = np.fromfile(path, dtype=np.float32)
-    if raw.size % len(COLS) != 0:
-        raise ValueError(f"pool file size {raw.size} floats is not a multiple of {len(COLS)}")
-    return raw.reshape(-1, len(COLS))
+    if raw.size % width != 0:
+        raise ValueError(f"pool file size {raw.size} floats is not a multiple of {width}")
+    return raw.reshape(-1, width)
 
 
 def load_page_share(path: Path | None) -> dict[int, float]:

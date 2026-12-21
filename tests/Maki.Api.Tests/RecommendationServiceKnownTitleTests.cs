@@ -57,7 +57,8 @@ public class RecommendationServiceKnownTitleTests : IDisposable
             bool taste = true, bool ease = true, ICollection<EmbeddingMath.CandidateFeatures>? features = null, double? graphWeight = null,
             IReadOnlyDictionary<long, double>? demote = null, bool common = false, bool lanes = false,
             bool? feel = null,
-            CancellationToken ct = default)
+            CancellationToken ct = default,
+            bool useRanker = false, bool rankerOnLanes = false)
         {
             SeenDemote.Add(demote);
             SeenExclude.Add(excludeIds.ToList());
