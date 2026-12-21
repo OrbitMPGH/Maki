@@ -274,12 +274,23 @@ public static partial class ScrobbleMatching
     {
         var standalone = Math.Max(threshold, StandaloneThreshold);
         return queries
-            .Select(q => (Score: TitleSimilarity(q, name), Q: q))
-            .Where(pair => pair.Score >= threshold && WordCoverage(pair.Q, name) >= WordCoverageThreshold)
+            .Select(q => SameLettersSpacedDifferently(q, name) ? (Score: 1.0, Q: q) : (Score: TitleSimilarity(q, name), Q: q))
+            .Where(pair => pair.Score == 1 || (pair.Score >= threshold && WordCoverage(pair.Q, name) >= WordCoverageThreshold))
             .Where(pair => pair.Score >= standalone || ExtendsOrIsExtendedBy(pair.Q, name))
             .Select(pair => pair.Score)
             .DefaultIfEmpty(0)
             .Max();
+    }
+
+    /// <summary>
+    /// Whether two titles differ only in where their words break, as romaji often does from one site
+    /// to the next ("Maji de Tsukiau 15-fun Mae" / "Maji de Tsukiau 15-funmae"). Word coverage would
+    /// count "funmae" as a word the other title lacks.
+    /// </summary>
+    private static bool SameLettersSpacedDifferently(string a, string b)
+    {
+        var ca = NormalizeTitle(a).Replace(" ", "", StringComparison.Ordinal);
+        return ca.Length > 0 && ca == NormalizeTitle(b).Replace(" ", "", StringComparison.Ordinal);
     }
 
     /// <summary>Ratcliff/Obershelp: longest common substring, then recurse on both flanks.</summary>
