@@ -1,9 +1,11 @@
 #!/usr/bin/env node
 // Adds an EF Core migration without the full copy of the schema EF puts in every *.Designer.cs.
 // Usage: node scripts/add-migration.mjs <Name>    add a migration, then compact
-//        node scripts/add-migration.mjs           only compact (after a plain `dotnet ef migrations add`)
-// That copy (BuildTargetModel, about 5,000 lines) is only read when SQLite has to rebuild a table, so
-// a migration keeps it only when Up() uses an operation outside the list below.
+//        node scripts/add-migration.mjs           only compact (after a plain `dotnet ef migrations add`,
+//                                                 or after editing the newest migration by hand)
+// That copy (BuildTargetModel, about 5,000 lines) is mostly read to rebuild a SQLite table, so a
+// migration keeps it only when Up() uses an operation outside the list below. The newest migration
+// gets it back from the snapshot when an edit makes it needed.
 // MigrationModelTests checks the result against EF's own operations.
 import { spawnSync } from 'node:child_process'
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -18,10 +20,11 @@ const MODEL_FREE = new Set(['CreateTable', 'DropTable', 'RenameTable', 'CreateIn
 const COLUMN_NEEDS_MODEL = /\b(comment|computedColumnSql|defaultValueSql):|Autoincrement/
 
 function needsModel(source) {
-  const up = source.slice(source.indexOf('void Up('), source.indexOf('void Down('))
+  // Everything but Down(), so a helper method Up() calls counts too.
+  const up = source.replace(/^( *)protected override void Down\([\s\S]*?^\1\}/m, '')
   return up.split(/\bmigrationBuilder\s*\.\s*/).slice(1).some((call) => {
     const operation = call.match(/^\w+/)?.[0]
-    return !MODEL_FREE.has(operation) || (operation === 'AddColumn' && COLUMN_NEEDS_MODEL.test(call))
+    return !MODEL_FREE.has(operation) || (operation === 'AddColumn' && (COLUMN_NEEDS_MODEL.test(call) || !/\btype:/.test(call)))
   })
 }
 
@@ -50,6 +53,17 @@ namespace ${namespace}
 `.replaceAll('\n', eol)
 }
 
+// The snapshot is the newest migration's model, in the same form EF writes into its Designer file.
+function restoreModel(designer) {
+  const [, id] = designer.match(/\[Migration\("([^"]+)"\)\]/)
+  const [, name] = designer.match(/partial class (\w+)/)
+  return readFileSync(path.join(dir, 'MakiDbContextModelSnapshot.cs'), 'utf8')
+    .replace(/(using Microsoft\.EntityFrameworkCore\.Infrastructure;(\r?\n))/, '$1using Microsoft.EntityFrameworkCore.Migrations;$2')
+    .replace(/^( *)partial class MakiDbContextModelSnapshot : ModelSnapshot/m, `$1[Migration("${id}")]\n$1partial class ${name}`)
+    .replace(/^( *)protected override void BuildModel\(/m, '$1/// <inheritdoc />\n$1protected override void BuildTargetModel(')
+    .replace(/\r?\n/g, designer.includes('\r\n') ? '\r\n' : '\n')
+}
+
 function dotnet(...args) {
   const { status } = spawnSync('dotnet', args, { cwd: root, stdio: 'inherit' })
   if (status !== 0) process.exit(status ?? 1)
@@ -67,12 +81,18 @@ if (name) {
 }
 
 let compacted = 0
-for (const file of readdirSync(dir).filter((f) => f.endsWith('.Designer.cs'))) {
+const designers = readdirSync(dir).filter((f) => f.endsWith('.Designer.cs')).sort()
+for (const file of designers) {
   const designer = readFileSync(path.join(dir, file), 'utf8')
-  if (!designer.includes('BuildTargetModel')) continue
-  if (needsModel(readFileSync(path.join(dir, file.replace('.Designer.cs', '.cs')), 'utf8'))) continue
-  writeFileSync(path.join(dir, file), compact(designer))
-  compacted++
+  const stored = designer.includes('BuildTargetModel')
+  const needed = needsModel(readFileSync(path.join(dir, file.replace('.Designer.cs', '.cs')), 'utf8'))
+  if (stored && !needed) {
+    writeFileSync(path.join(dir, file), compact(designer))
+    compacted++
+  } else if (!stored && needed && file === designers.at(-1)) {
+    writeFileSync(path.join(dir, file), restoreModel(designer))
+    console.log(`Put the model back into ${file}.`)
+  }
 }
 console.log(`Compacted ${compacted} migration(s).`)
-if (name) console.log("To undo, delete the migration's two files and restore MakiDbContextModelSnapshot.cs with git. 'ef migrations remove' would empty the snapshot.")
+if (name) console.log("To undo, delete the migration's two files and put MakiDbContextModelSnapshot.cs back to its state before it. Not 'ef migrations remove': it empties the snapshot and can leave the files.")
