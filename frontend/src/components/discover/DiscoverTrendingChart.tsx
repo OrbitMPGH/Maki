@@ -96,6 +96,7 @@ export function DiscoverTrendingChart({
                 {coverProps ? (
                   <FadeCover
                     {...coverProps}
+                    sizes="48px"
                     thumbHash={item.thumbHash}
                     className="discover-chart-row-cover"
                     loading="lazy"

@@ -5,7 +5,6 @@ import { useLingui } from '@lingui/react/macro'
 import {
   colourTargetOf,
   type PageConversionFormat,
-  type PageConversionSample,
   type PageConversionSettings,
   type PageConversionStop,
   type PageTarget,
@@ -59,14 +58,6 @@ export const PAGE_FORMAT_LABELS: Record<(typeof RULE_PAGE_FORMATS)[number], Mess
   jpg: msg`JPEG`,
   png: msg`PNG`,
   mixed: msg`Mixed JPEG and PNG`,
-}
-
-export const SAMPLE_REASONS: Record<PageConversionSample['reason'], MessageDescriptor> = {
-  greyscale: msg`Greyscale page`,
-  colour: msg`Colour page`,
-  heaviest: msg`Heaviest kind of file`,
-  custom: msg`Your pick`,
-  tall: msg`Tallest page`,
 }
 
 export const KEPT_REASONS: Record<string, MessageDescriptor> = {

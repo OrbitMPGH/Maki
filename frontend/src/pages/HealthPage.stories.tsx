@@ -201,10 +201,12 @@ export const SourceWithAffectedSeries: Story = {
     await userEvent.click(await canvas.findByRole('button', { name: 'Show 3 affected series' }))
     await expect(await canvas.findByText('HTTP 403 while loading the chapter list')).toBeVisible()
     await waitFor(() => expect(canvas.getByRole('button', { name: 'Refresh' })).toBeEnabled())
+    // Idle, the button is only as wide as its own label; the count's width is held once it runs.
+    await expect(canvas.getByRole('button', { name: 'Refresh' }).querySelector('.pending-reserve')).toBeNull()
   },
 }
 
-/** While a source refreshes, the button keeps its width and counts the series it has done. */
+/** While a source refreshes, the button counts the series it has done. */
 export const SourceRefreshing: Story = {
   parameters: {
     msw: [
@@ -218,7 +220,7 @@ export const SourceRefreshing: Story = {
   },
 }
 
-/** Before the first poll has a count, the button already holds the width of its widest count. */
+/** Before the first poll has a count, the running button already holds the width of its widest count. */
 export const SourceRefreshStartsWithoutJump: Story = {
   parameters: {
     msw: [
@@ -233,6 +235,9 @@ export const SourceRefreshStartsWithoutJump: Story = {
     await expect(reserve).toHaveTextContent('Refreshing 3 of 3')
     await expect(getComputedStyle(reserve).visibility).toBe('hidden')
     await expect(button).not.toHaveAccessibleName(/3 of 3/)
+    // Both copies share one row, or the label sits off the button's centre line.
+    const shown = reserve.previousElementSibling as HTMLElement
+    await expect(shown.getBoundingClientRect().top).toBe(reserve.getBoundingClientRect().top)
   },
 }
 

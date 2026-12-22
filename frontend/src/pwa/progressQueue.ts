@@ -52,10 +52,6 @@ export function clearQueueUser(): void {
   clearTimeout(retryTimer)
 }
 
-export function queueUser(): number | null {
-  return userId
-}
-
 /** Called after a replay that changed anything on the server. */
 export function onProgressDrained(listener: () => void): () => void {
   drainedListeners.add(listener)

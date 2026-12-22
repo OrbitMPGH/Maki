@@ -5,6 +5,7 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import { retryableLazy } from '../../lib/retryableLazy'
 import { LazyBoundary } from '../../components/LazyOverlay'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { invalidateKeys } from '../../api/apiHelpers'
 import { api, ApiError, isOfflineUnavailable } from '../../api/client'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { EmptyState } from '../../components/ui/EmptyState'
@@ -551,12 +552,14 @@ export default function ReaderPage() {
 
   const invalidateProgress = useCallback(
     (seriesId: number) => {
-      void queryClient.invalidateQueries({ queryKey: ['reader-progress', seriesId] })
-      void queryClient.invalidateQueries({ queryKey: ['reader-continue', seriesId] })
-      void queryClient.invalidateQueries({ queryKey: ['series'] })
-      void queryClient.invalidateQueries({ queryKey: ['home', 'reading'] })
-      void queryClient.invalidateQueries({ queryKey: ['progress'] })
-      void queryClient.invalidateQueries({ queryKey: ['stats'] })
+      invalidateKeys(queryClient, [
+        ['reader-progress', seriesId],
+        ['reader-continue', seriesId],
+        'series',
+        ['home', 'reading'],
+        'progress',
+        'stats',
+      ])
       // Reading days decide what Automatic picks for the series cards. Marked stale only, so the
       // cards pick it up on the next page instead of refetching on every flush here.
       void queryClient.invalidateQueries({ queryKey: ['settings', 'ui'], refetchType: 'none' })

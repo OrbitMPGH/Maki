@@ -58,14 +58,23 @@ export interface CoverSourceItem {
 type RecommendationCoverProps = {
   src: string
   srcSet?: string
+  sizes?: string
 }
 
 const coverPropsCache = new WeakMap<CoverSourceItem, RecommendationCoverProps | null>()
 
 /**
- * Responsive cover props (`src`, `srcSet`) for Discover/recommendation cards. Uses MangaBaka's 1x
- * preset (`x250@1.webp`) on 1x screens and 2x (`x250@2.webp`) on HiDPI screens. The ThumbHash goes
- * on the frame behind the image (`thumbHashStyle` or `FadeCover`) so the image can fade in over it.
+ * A lazy cover's own laid-out width. Browsers without `sizes="auto"` skip it and use the default
+ * density's rail card, which is wide enough to get the sharper file.
+ */
+const LAZY_CARD_SIZES = 'auto, 188px'
+
+/**
+ * Responsive cover props for Discover/recommendation cards. The browser picks MangaBaka's 167 px or
+ * 333 px WebP by the width the card is drawn at: most cards are wider than 167 px, so picking by
+ * screen density alone blurred them on a 1x screen. The image must be `loading="lazy"`, and a small
+ * row thumbnail passes its own `sizes`. The ThumbHash goes on the frame behind the image
+ * (`thumbHashStyle` or `FadeCover`) so the image can fade in over it.
  */
 export function recommendationCoverProps(item: CoverSourceItem): RecommendationCoverProps | null {
   const cached = coverPropsCache.get(item)
@@ -77,7 +86,7 @@ export function recommendationCoverProps(item: CoverSourceItem): RecommendationC
   const result = !src
     ? null
     : lo && hi && lo !== hi
-      ? { src: lo, srcSet: `${lo} 1x, ${hi} 2x` }
+      ? { src: lo, srcSet: `${lo} 167w, ${hi} 333w`, sizes: LAZY_CARD_SIZES }
       : { src }
   coverPropsCache.set(item, result)
   return result

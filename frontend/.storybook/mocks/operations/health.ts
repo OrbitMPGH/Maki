@@ -586,16 +586,6 @@ export const relinkDeleteDetail: OperationDetail = {
   retryable: false,
 }
 
-export const healthyDeleteDetail: OperationDetail = {
-  operation: operations[1],
-  file: healthFiles[0],
-  chapters: [{ id: 5701, title: 'The Lamp Keeper', wanted: false }],
-  candidates: [],
-  requiresReset: false,
-  retryable: false,
-  relinkTo: null,
-}
-
 export const historyEntries = [
   { id: 1, createdAt: minutesAgo(8), kind: 'scan', message: 'Index scan 6 finished: 6200 files, 3 new findings' },
   { id: 2, createdAt: hoursAgo(3), kind: 'transition', message: 'Disk space on /library/manhwa went from OK to Warning' },
