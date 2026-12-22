@@ -1760,6 +1760,10 @@ msgstr "{count, plural, one {# titre masqué} many {# titres masqués} other {# 
 msgid "{count, plural, one {I confirm permanent deletion of # archive.} other {I confirm permanent deletion of # archives.}}"
 msgstr "{count, plural, one {Je confirme la suppression définitive de # archive.} many {Je confirme la suppression définitive de # archives.} other {Je confirme la suppression définitive de # archives.}}"
 
+#: src/api/queue.ts
+msgid "{count, plural, one {In place of # chapter} other {In place of # chapters}}"
+msgstr ""
+
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
 msgid "{count, plural, one {Median of # measured chapter: {width}px wide, {bpp} bits per pixel (JPG equivalent).} other {Median of # measured chapters: {width}px wide, {bpp} bits per pixel (JPG equivalent).}}"
@@ -2405,6 +2409,10 @@ msgstr "{included}, pas {excluded}"
 #, fuzzy
 msgid "{inCount} in, {outCount} out"
 msgstr "{inCount} inclus, {outCount} exclus"
+
+#: src/components/SourceReleases.tsx
+msgid "{inLibrary} of {total} in your library"
+msgstr ""
 
 #: src/pages/ImportPage.tsx
 #, fuzzy
@@ -3350,6 +3358,10 @@ msgstr "{queued, plural, one {Analyse des mises à niveau terminée : # meilleur
 msgid "{queuedCount} queued"
 msgstr "{queuedCount} en file d'attente"
 
+#: src/api/directReleases.ts
+msgid "{range} with gaps"
+msgstr ""
+
 #: src/pages/discover/FeedbackLab.tsx
 #, fuzzy
 msgid "{rated} rated"
@@ -3510,6 +3522,10 @@ msgstr "{removed, plural, one {# fichier supprimé, non téléchargé à nouveau
 #, fuzzy
 msgid "{removedCount} removed"
 msgstr "{removedCount} retirés"
+
+#: src/pages/ActivityPage.tsx
+msgid "{removingCovers, plural, one {The chapter it was taken in place of stays wanted, but won't download until you or Smart Download queues it.} other {The # chapters it was taken in place of stay wanted, but won't download until you or Smart Download queues them.}}"
+msgstr ""
 
 #: src/pages/settings/LibraryCards.tsx
 #, fuzzy
@@ -9315,6 +9331,10 @@ msgstr "Chapitres jamais vérifiés"
 msgid "Chapters not listed by another enabled source will be removed. Files downloaded from this source will be detached so they cannot be read as the correct chapter."
 msgstr "Les chapitres non listés par une autre source activée seront supprimés. Les fichiers téléchargés depuis cette source seront détachés afin de ne pas être lus comme le bon chapitre."
 
+#: src/components/SourceReleases.tsx
+msgid "chapters not read yet"
+msgstr ""
+
 #: src/pages/ActivityPage.tsx
 #, fuzzy
 msgid "Chapters of {runTitle}"
@@ -9369,6 +9389,10 @@ msgstr "Les chapitres qui partagent une archive de volume perdront également le
 #, fuzzy
 msgid "Chapters to fetch each time"
 msgstr "Chapitres à récupérer à chaque fois"
+
+#: src/components/SourceReleases.tsx
+msgid "chapters unknown"
+msgstr ""
 
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
@@ -10029,6 +10053,10 @@ msgstr "Colonnes"
 #, fuzzy
 msgid "Comedy"
 msgstr "Comédie"
+
+#: src/components/series/ChapterTableRows.tsx
+msgid "Comes with {release}"
+msgstr ""
 
 #: src/components/ui/viewPrefs.tsx
 #, fuzzy

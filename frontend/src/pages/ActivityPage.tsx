@@ -96,7 +96,9 @@ import {
   queueEtaSpan,
   queueEtaText,
   queueHold,
+  queueCoversText,
   queueItemLabel,
+  queueProgressText,
   queueOriginOrUnknown,
 } from '../api/queue'
 import { useLabel } from '../i18n-context'
@@ -386,6 +388,7 @@ const QueueRow = memo(function QueueRow({
   const failure = queueErrorMessage(q, renderLabel)
   const tooltipLabel =
     diskHoldText ?? ([failure, retryInfo].filter(Boolean).join(' - ') || renderLabel(visual.label))
+  const covers = queueCoversText(q)
   const isUpgradeOrigin = queueOriginOrUnknown(q.origin) === 'upgrade'
   const rejectionText = q.upgrade ? upgradeRejectionText(renderLabel, q.upgrade) : null
   const statusTip = (failure || retryInfo || diskHoldText) && !rejectionText ? tooltipLabel : undefined
@@ -419,6 +422,11 @@ const QueueRow = memo(function QueueRow({
     >
       <Table.Td>
         <QueueSeriesCell item={q} />
+        {covers && (
+          <Text size="xs" c="var(--ink-3)" className="queue-eta">
+            {covers}
+          </Text>
+        )}
         {etaSeconds != null && etaSeconds > 0 && (
           <Text size="xs" c="var(--ink-3)" className="queue-eta">
             {queueEtaText(etaSeconds)}
@@ -460,7 +468,7 @@ const QueueRow = memo(function QueueRow({
               aria-label={t`Download progress`}
             />
             <Text size="xs" c="var(--ink-3)" w={52} className="tnum" ta="right">
-              {q.pagesDone}/{q.pagesTotal}
+              {queueProgressText(q)}
             </Text>
           </Group>
         ) : (
@@ -627,6 +635,8 @@ export default function ActivityPage() {
   const [clearConfirmOpen, setClearConfirmOpen] = useState(false)
   const [reviewing, setReviewing] = useState<number | null>(null)
   const [removingRelease, setRemovingRelease] = useState<number | null>(null)
+  // Kept apart from the row's id, so the sentence stays while the dialog closes.
+  const [removingCovers, setRemovingCovers] = useState(0)
   const [blockRelease, setBlockRelease] = useState(true)
   const [historyStatus, setHistoryStatus] = useState<QueueHistoryStatusFilter>('all')
   const [historySearch, setHistorySearch] = useState('')
@@ -1133,6 +1143,7 @@ export default function ActivityPage() {
         return
       }
       setBlockRelease(true)
+      setRemovingCovers(q.coveredChapterIds?.length ?? 0)
       setRemovingRelease(q.id)
     },
   }
@@ -1318,6 +1329,15 @@ export default function ActivityPage() {
         opened={removingRelease !== null}
         onClose={() => setRemovingRelease(null)}
         title={<Trans>Remove this release?</Trans>}
+        description={
+          removingCovers > 0 ? (
+            <Plural
+              value={removingCovers}
+              one="The chapter it was taken in place of stays wanted, but won't download until you or Smart Download queues it."
+              other="The # chapters it was taken in place of stay wanted, but won't download until you or Smart Download queues them."
+            />
+          ) : undefined
+        }
         confirmLabel={<Trans>Remove</Trans>}
         loading={remove.isPending}
         onConfirm={() => {
