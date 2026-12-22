@@ -386,11 +386,15 @@ public class AniListTracker(
     };
 
     public async Task<IReadOnlyList<RemoteListEntry>> ListAsync(
+        int userId, IReadOnlyCollection<ScrobbleStatus> statuses, CancellationToken ct = default) =>
+        (await ReadListAsync(userId, statuses, ct)).Entries;
+
+    public async Task<RemoteList> ReadListAsync(
         int userId, IReadOnlyCollection<ScrobbleStatus> statuses, CancellationToken ct = default)
     {
         if (statuses.Count == 0)
         {
-            return [];
+            return new RemoteList([]);
         }
 
         var viewer = await QueryAsync(userId, "query { Viewer { id } }", new { }, auth: true, ct);
@@ -404,7 +408,9 @@ public class AniListTracker(
               MediaListCollection(userId:$userId, type:MANGA, status_in:$statuses, chunk:$chunk,
                                   perChunk:500, sort:[MEDIA_ID]){
                 hasNextChunk
-                lists { entries { status media { id idMal title { romaji english } } } } } }
+                lists { entries { status score(format: POINT_100) progress updatedAt
+                  startedAt { year month day } completedAt { year month day }
+                  media { id idMal chapters title { romaji english } } } } } }
             """;
 
         var remoteStatuses = statuses.SelectMany(RemoteStatusesFor).Distinct().ToArray();
@@ -419,37 +425,47 @@ public class AniListTracker(
             if (!data.TryGetProperty("MediaListCollection", out var collection) ||
                 collection.ValueKind != JsonValueKind.Object)
             {
+                truncated = true;
                 break;
             }
 
-            if (collection.TryGetProperty("lists", out var lists) && lists.ValueKind == JsonValueKind.Array)
+            if (!collection.TryGetProperty("lists", out var lists) || lists.ValueKind != JsonValueKind.Array)
             {
-                foreach (var row in lists.EnumerateArray()
-                             .Where(l => l.TryGetProperty("entries", out var e) && e.ValueKind == JsonValueKind.Array)
-                             .SelectMany(l => l.GetProperty("entries").EnumerateArray()))
+                truncated = true;
+                break;
+            }
+
+            foreach (var row in lists.EnumerateArray()
+                         .Where(l => l.TryGetProperty("entries", out var e) && e.ValueKind == JsonValueKind.Array)
+                         .SelectMany(l => l.GetProperty("entries").EnumerateArray()))
+            {
+                if (!row.TryGetProperty("media", out var media) || media.ValueKind != JsonValueKind.Object ||
+                    GetInt(media, "id") is not { } mediaId || !seen.Add(mediaId))
                 {
-                    if (!row.TryGetProperty("media", out var media) || media.ValueKind != JsonValueKind.Object ||
-                        GetInt(media, "id") is not { } mediaId || !seen.Add(mediaId))
-                    {
-                        continue;
-                    }
-
-                    var status = StatusToInternal.GetValueOrDefault(GetString(row, "status") ?? "", ScrobbleStatus.Other);
-                    if (!statuses.Contains(status))
-                    {
-                        continue;
-                    }
-
-                    var titles = media.TryGetProperty("title", out var t) && t.ValueKind == JsonValueKind.Object ? t : default;
-                    entries.Add(new RemoteListEntry(
-                        mediaId.ToString(CultureInfo.InvariantCulture),
-                        status,
-                        (titles.ValueKind == JsonValueKind.Object
-                            ? GetString(titles, "english") ?? GetString(titles, "romaji")
-                            : null) ?? "",
-                        AniListId: mediaId,
-                        MalId: GetInt(media, "idMal")));
+                    continue;
                 }
+
+                var status = StatusToInternal.GetValueOrDefault(GetString(row, "status") ?? "", ScrobbleStatus.Other);
+                if (!statuses.Contains(status))
+                {
+                    continue;
+                }
+
+                var titles = media.TryGetProperty("title", out var t) && t.ValueKind == JsonValueKind.Object ? t : default;
+                entries.Add(new RemoteListEntry(
+                    mediaId.ToString(CultureInfo.InvariantCulture),
+                    status,
+                    (titles.ValueKind == JsonValueKind.Object
+                        ? GetString(titles, "english") ?? GetString(titles, "romaji")
+                        : null) ?? "",
+                    AniListId: mediaId,
+                    MalId: GetInt(media, "idMal"),
+                    Score: DecimalScoreOf(row, "score"),
+                    Chapters: GetInt(row, "progress"),
+                    TotalChapters: GetInt(media, "chapters") is { } chapters and > 0 ? chapters : null,
+                    StartedOn: FuzzyDateOf(row, "startedAt"),
+                    FinishedOn: FuzzyDateOf(row, "completedAt"),
+                    EditedAtUtc: AnimeListFields.FromUnixSeconds(GetInt(row, "updatedAt"))));
             }
 
             if (collection.TryGetProperty("hasNextChunk", out var next) && next.ValueKind == JsonValueKind.True)
@@ -464,12 +480,12 @@ public class AniListTracker(
         if (truncated)
         {
             logger.LogWarning(
-                "AniList manga list for user {UserId} stopped at the {MaxChunks}-chunk cap ({Count} entries); " +
+                "AniList manga list for user {UserId} stopped early or at the {MaxChunks}-chunk cap ({Count} entries); " +
                 "the rest of the list was not read",
                 userId, maxChunks, entries.Count);
         }
 
-        return entries;
+        return new RemoteList(entries, truncated);
     }
 
     /// <summary>AniList knows the MAL id for most entries — free cross-mapping.</summary>

@@ -18558,6 +18558,15 @@ msgstr "Manga für Mädchen und junge Frauen, oft im Mittelpunkt von Beziehungen
 msgid "Manga aimed at young children."
 msgstr "Manga für kleine Kinder."
 
+#: src/pages/settings/IntegrationCards.tsx
+msgid "Manga list steers recommendations"
+msgstr ""
+
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+msgid "manga list, already read, read elsewhere, recommendations, taste, tracker list, stop recommending"
+msgstr ""
+
 #: src/App.tsx
 #, fuzzy
 msgid "Manga manager"
@@ -22480,6 +22489,10 @@ msgstr "In deinem Regal, wird nicht fürs Ranking verwendet"
 #, fuzzy
 msgid "On your shortlist"
 msgstr "Auf deiner Merkliste"
+
+#: src/pages/discover/AnimeSignalsSection.tsx
+msgid "On your tracker's manga list, so your reading there counts instead"
+msgstr ""
 
 #: src/api/inbox.ts
 msgid "Once a week, when new picks arrive. Never names the titles."
@@ -33049,6 +33062,10 @@ msgstr "Titel von"
 msgid "Titles on the shelf"
 msgstr "Titel im Bestand"
 
+#: src/components/TrackerSyncControls.tsx
+msgid "Titles you read there shape your recommendations and stop being recommended, without being added to your library."
+msgstr ""
+
 #: src/components/series/MetadataHistoryModal.tsx
 #, fuzzy
 msgid "to"
@@ -34324,6 +34341,11 @@ msgstr "„Beste Qualität zuerst“ verwenden"
 #, fuzzy
 msgid "Use its cover"
 msgstr "Sein Cover verwenden"
+
+#: src/components/TrackerSyncControls.tsx
+#: src/pages/settings/registry.ts
+msgid "Use manga list for recommendations"
+msgstr ""
 
 #: src/components/settings/AccountSection.tsx
 #, fuzzy
