@@ -169,11 +169,13 @@ public sealed class PageBundleEndpointTests : IDisposable
             await db.SaveChangesAsync();
             ch2Id = ch2.Id;
 
-            // A volume on its way in place of chapter 5, which is missing but not left to queue.
+            // A volume on its way in place of chapter 5, which is missing but not left to queue. Awaiting review,
+            // because the host's worker would take a queued one and fail it.
             db.DownloadQueue.Add(new DownloadQueueItem
             {
                 SeriesId = seriesA.Id,
                 Protocol = AcquisitionProtocol.Direct,
+                Status = QueueStatus.AwaitingImport,
                 ReleaseInfoJson = JsonSerializer.Serialize(new ReleaseInfo("direct:x", "Vol 1", "madokami", null, RequestedChapterIds: [ch5.Id])),
             });
             await db.SaveChangesAsync();
