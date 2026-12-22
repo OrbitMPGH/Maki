@@ -57,7 +57,7 @@ Mean time for one `GetSimilarAsync` over 60 requests, on a machine that was also
 
 ## What the trackers provide
 
-From their public documentation and our clients. No tracker was called.
+From their public documentation and our clients.
 
 | tracker | score | chapters read | total chapters | start | finish | last progress | last edit |
 |---|---|---|---|---|---|---|---|
@@ -77,9 +77,19 @@ An edit date moves for a score or a note too, so it counts as a read date only f
 
 The jsonl requests take three more id lists: `unread` (a seed without reading), `tracker` (a seed that comes from the tracker) and `undated`. `datecap=true` on a variant turns on the total cap and the one-title limit. It applies the limit to every request in the run, including ones without a `tracker` list, where the app would not, so take the library-only arm from a run without it (0.0589, against 0.0582 with it).
 
+## Live check
+
+2026-12-22, one real MangaBaka list of under 100 titles, read into a private copy of a config directory with no background jobs. A request filter let nothing out but `GET /v2/my/library`.
+
+- Every title matched the catalogue and nearly all got a date.
+- Already-read titles left the page, no owned title came back, and list titles outside the library joined the seeds.
+- A second read changed no rows. Read right after the first it met a 429, waited and finished.
+- Switched off, no request went out, the stored rows were gone and the page was the same as before.
+
 ## Not checked
 
-- A live sync, and what real lists look like: how many entries map to MangaBaka, how many are dated.
+- A live sync with AniList, MyAnimeList, Kitsu or MangaUpdates, and a list of more than 100 titles, so paging and matching by another service's ids were not seen live.
+- Whether an edit date on a real list stands for reading. The guard against Maki's own edits covers titles still in the library, not ones removed since or pushed by another Maki install.
 - The confirm side.
 - Real unread titles, scores (the dated lists have none in these arms), dropped titles, the shared-day rule.
 - Discover Weekly, which can now pick a tracker title as a focus seed.
