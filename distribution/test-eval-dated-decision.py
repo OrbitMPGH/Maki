@@ -11,6 +11,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import numpy as np
 
@@ -177,6 +178,30 @@ class DatedDecisionTests(unittest.TestCase):
         report["pooled"]["primary_ci95"] = [0.001, 0.002]
         report["gates"][1]["passed"] = False
         self.assertFalse(ask()[0]["passed"])
+
+    def test_a_weighting_change_is_allowed_for_the_candidate_only(self):
+        reader = next(u for u in range(1, 99) if up.dated_split(u) == "dev")
+        cohort = {
+            "mode": "global", "filters": {"min_targets": 1}, "datedSplitSpec": up.DATED_DEV_SPEC,
+            "readers": [{"user_id": reader, "single_day_share": 0.1, "outcome_a": [9], "seeds": [1]}],
+        }
+
+        def problems(base_weights, cand_weights, weighting_change):
+            about = lambda w: {"appParity": True, "seedWeighting": w, "engine": {"ranker": "r"}}  # noqa: E731
+            loaded = {"base": ([[5]], about(base_weights)), "cand": ([[6]], about(cand_weights))}
+            graded = {"future_leaks": 0, "owned_leaks": 0, "impossible_targets": 0,
+                      "columns": {m: [0.1] for m in dd.METRICS}}
+            cat = mock.Mock(awareness={1: 0.2})
+            with mock.patch.object(dd.et, "load_graded_pages", return_value=(cohort, None, loaded)), \
+                    mock.patch.object(dd.et, "evaluate_variant_on_subset", return_value=graded):
+                part, _ = dd.load_slice("global", "", "", "base", "cand", cat, "dev", weighting_change)
+            return part.problems
+
+        decay = "decay:halflife=180,floor=0"
+        self.assertEqual(problems(dd.APP_WEIGHTS, decay, True), [])
+        self.assertEqual(problems(dd.APP_WEIGHTS, decay, False), [f"global:cand:not_app_weighted({decay})"])
+        for base in (decay, dd.APP_WEIGHTS + ",undated:share=0.5,older=0,weight=1"):
+            self.assertEqual(problems(base, decay, True), [f"global:base:not_app_weighted({base})"])
 
     def test_split_is_fixed(self):
         # These readers must never change sides: a moved reader has been tuned on.

@@ -117,7 +117,11 @@ function Steering({ seeds }: { seeds: SteeringSeed[] }) {
   }
 
   const weight = weightText(selected.weight)
-  const why = sourceText(selected)
+  const source = sourceText(selected)
+  const why =
+    selected.aged === 'old' ? t`${source}, last read long ago`
+    : selected.aged === 'undated' ? t`${source}, read date unknown`
+    : source
   const selectedTitle = selected.title
   return (
     <Panel className="taste-steer">

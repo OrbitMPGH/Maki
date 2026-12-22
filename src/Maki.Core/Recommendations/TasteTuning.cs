@@ -101,6 +101,19 @@ public sealed record TasteTuning(
     public bool IsUniform => DepthWeight <= 0 && RatioWeight <= 0 && EngageWeight <= 0;
 
     /// <summary>
+    /// Days for a read series to lose half its weight on a whole-shelf request, counted back from the
+    /// reader's newest read. Applies to rated series too. 0 turns it off. See
+    /// <see cref="TasteWeights.ForShelf"/> and distribution/history/v13-recency-seeds.md.
+    /// </summary>
+    public double ShelfHalfLifeDays { get; init; } = 180;
+
+    /// <summary>
+    /// What a series that was read at an unknown time keeps of its weight on a whole-shelf request. Left
+    /// at a neutral weight, undated reads undo the whole gain of <see cref="ShelfHalfLifeDays"/>.
+    /// </summary>
+    public double ShelfUndatedScale { get; init; } = 0.1;
+
+    /// <summary>
     /// Multiplier on the seed weight of a shelf series with no rating and no chapter read. 1 ships.
     /// Measurement only: an unread add otherwise steers at 1.0 to 1.5, the same as a series read
     /// halfway. See distribution/history, "v9: series the reader data does not cover".

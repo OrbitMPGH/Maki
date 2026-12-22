@@ -84,6 +84,8 @@ export interface SteeringSeed {
   source: 'rating' | 'sofar' | 'liked' | 'finished' | 'read' | 'added'
   /** The rating, or the chapters read, behind the weight. */
   value: number | null
+  /** Set when a last read long ago, or at an unknown time, took the weight below neutral. */
+  aged?: 'old' | 'undated' | null
 }
 
 export interface RecommendationAdds {

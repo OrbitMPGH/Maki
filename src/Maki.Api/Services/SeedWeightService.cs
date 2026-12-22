@@ -36,7 +36,16 @@ namespace Maki.Api.Services;
 /// question and keeps its own list.
 /// </param>
 public record SeedWeights(IReadOnlyList<long> LibraryIds, IReadOnlyDictionary<long, double> Weights,
-    IReadOnlyList<long> EligibleIds);
+    IReadOnlyList<long> EligibleIds)
+{
+    /// <summary>
+    /// The weights a whole-shelf request steers by, with recent reading counting for far more
+    /// (<see cref="TasteWeights.ForShelf"/>). Null when behavioural weighting is off or for the observed
+    /// half; <see cref="Weights"/> applies then. Rails with their own seeds and the Taste page's groups
+    /// and charts keep <see cref="Weights"/>; its steering card and side lanes read this.
+    /// </summary>
+    public IReadOnlyDictionary<long, double>? ShelfWeights { get; init; }
+}
 
 /// <summary>
 /// Both answers a library read can give, off one pass.
@@ -493,7 +502,14 @@ public class SeedWeightService(BehavioralTasteService taste, TasteTuning tuning,
                     // shelf these are not on. Being a seed is also what keeps a matched title out of
                     // the recommender's own output, since it excludes everything it steered by.
                     .Concat(animeSeeds.Keys)
-                    .Distinct().Order().ToList()),
+                    .Distinct().Order().ToList())
+            {
+                ShelfWeights = behavioural
+                    ? TasteWeights.ForShelf(effectiveWeights, effectiveSignals, DateOnly.FromDateTime(now), tuning,
+                        positiveRows.Where(r => r.Rating is >= 1 and <= 10 || r.Provisional is >= 1 and <= 10)
+                            .Select(r => r.Id).ToHashSet())
+                    : null,
+            },
             // The shelf half keeps its low-rated rows: it describes what the reader owns, and a
             // profile chart that dropped everything they disliked would describe a different shelf.
             new SeedWeights(libraryIds, Weigh(observedRows, signalsBySeries, observedSignals, behavioural, addWeighting, now), observedIds),

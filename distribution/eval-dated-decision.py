@@ -82,7 +82,7 @@ MARGINS = {
 REPS = 4000
 SEED = 20261222
 # The page weights both arms are scored with unless the change under test is the weighting itself.
-APP_WEIGHTS = "dates:halflife=240,floor=0.5"
+APP_WEIGHTS = "shelf:halflife=180,undated=0.1"
 
 METRICS = ("startn40", "startn_new40", "startn40_pre", "startn40_post", "startn10", "start_hit10", "passed")
 

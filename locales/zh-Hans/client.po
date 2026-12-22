@@ -3958,6 +3958,14 @@ msgstr "{source} {tierLabel}（{score}）"
 msgid "{source} {tierLabel} {medianWidth}px ({score})"
 msgstr "{source} {tierLabel} {medianWidth}px（{score}）"
 
+#: src/pages/discover/taste/TasteSignalsTop.tsx
+msgid "{source}, last read long ago"
+msgstr ""
+
+#: src/pages/discover/taste/TasteSignalsTop.tsx
+msgid "{source}, read date unknown"
+msgstr ""
+
 #: src/pages/settings/SuwayomiCards.tsx
 #, fuzzy
 msgid "{sourceCount, plural, one {Suwayomi {version} answered with # source installed.} other {Suwayomi {version} answered with # sources installed.}}"

@@ -159,15 +159,18 @@ public class RecommendationFeedbackController(RecommendationFeedbackService feed
         DateTime now)
     {
         var weights = snapshot.Effective.Weights;
+        // What a source gave the series decides its label; the whole-shelf weight is what it steers by.
+        var steering = snapshot.Effective.ShelfWeights ?? weights;
         var signals = snapshot.EffectiveSignals ?? snapshot.Signals;
+        var newestRead = signals.Values.Max(s => s.LastReadAt);
         // Two local copies of one MangaBaka id share a weight; the one carrying a rating explains it.
         var rows = shelf
             .GroupBy(x => x.Id)
             .Select(g => g.OrderBy(x => x.Rating is null).ThenBy(x => x.SoFar is null).First())
-            .Where(x => weights.ContainsKey(x.Id))
+            .Where(x => steering.ContainsKey(x.Id))
             .Select(x =>
             {
-                var weight = weights[x.Id];
+                var weight = weights.GetValueOrDefault(x.Id, TasteWeights.Neutral);
                 // A thumbs up takes the larger of its own weight and what the rating gave, so when
                 // the weight is the liked weight and not the rating's own, the thumbs up won and is
                 // what the card names. Otherwise the order SeedWeightService applies them in: a
@@ -192,7 +195,13 @@ public class RecommendationFeedbackController(RecommendationFeedbackService feed
                                 ? "finished" : "read", (double?)signal.Completed)
                             : ("finished", null)
                     : ("added", null);
-                return new { x.Id, x.Title, Weight = weight, Source = source, Value = value };
+                var steers = steering[x.Id];
+                // Named only from one half-life back: a barely read series is light without its age.
+                var aged = steers < 1.0 && steers < weight && signals.TryGetValue(x.Id, out var read)
+                    ? read.LastReadAt is not { } last ? "undated"
+                        : (newestRead!.Value - last).TotalDays >= TasteTuning.Default.ShelfHalfLifeDays ? "old" : null
+                    : null;
+                return new { x.Id, x.Title, Weight = steers, Source = source, Value = value, Aged = aged };
             })
             .ToList();
 
@@ -206,6 +215,7 @@ public class RecommendationFeedbackController(RecommendationFeedbackService feed
             weight = r.Weight,
             source = r.Source,
             value = r.Value,
+            aged = r.Aged,
         })];
     }
 

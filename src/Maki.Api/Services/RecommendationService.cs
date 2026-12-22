@@ -252,7 +252,7 @@ public class RecommendationService(
 
         var seeded = snapshot.Effective;
         var libraryIds = seeded.LibraryIds;
-        var seedWeight = seeded.Weights;
+        var seedWeight = request.SeedIds is { Count: > 0 } ? seeded.Weights : seeded.ShelfWeights ?? seeded.Weights;
 
         // Seeds default to the whole library. Owned series are always excluded from results.
         var filters = request.Filters ?? RecommendationFilters.None;
@@ -284,8 +284,8 @@ public class RecommendationService(
 
         // Only the weights of seeds actually in play affect this request; fold them into the key so
         // re-rating a seed recomputes the pool but re-rating an unrelated series doesn't. The F1 here
-        // is the same resolution TasteTuning.WeightQuantum rounds a derived weight to, so a chapter
-        // read does not silently invalidate a 12-hour pool — see that constant's remarks.
+        // is coarser than TasteTuning.WeightQuantum on purpose, so most chapter reads leave a 12-hour
+        // pool alone. Shelf weights age from the newest read, so the first read of a day rebuilds it.
         var weightKey = string.Join(",", seeds
             .Where(seedWeight.ContainsKey)
             .Select(id => $"{id}:{seedWeight[id]:F1}"));
