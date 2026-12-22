@@ -296,7 +296,16 @@ export function SourcePrioritySection() {
       onDiscard={discard}
       onSave={() => save.mutate({ sourceOrder, scoutOnMatch, volumeFirst, sourceDiscovery }, { onSuccess: savedToast })}
     >
-      <Input.Wrapper label={t`Pick a source by`} mb="sm">
+      <Input.Wrapper
+        label={t`Pick a source by`}
+        description={
+          enabled.includes('madokami')
+            ? t`Madokami's digital chapters go first unless another source measures better, except on a series set to manual priority.`
+            : undefined
+        }
+        descriptionProps={{ mt: 6 }}
+        mb="sm"
+      >
         <SegmentedControl
           mt={4}
           aria-label={t`Pick a source by`}

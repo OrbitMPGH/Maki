@@ -118,10 +118,10 @@ public class ChapterFileMeasureService(
                     }
 
                     await WaitForQuietAsync(ct);
-                    var (kind, group) = quality.ResolveProvenance(file, chapterByFile.GetValueOrDefault(file.Id));
+                    var (tier, group) = quality.ResolveProvenance(file, chapterByFile.GetValueOrDefault(file.Id));
                     try
                     {
-                        quality.Stamp(file, path, kind, group, SampleSize, ct, headerBuffer);
+                        quality.Stamp(file, path, tier, group, SampleSize, ct, headerBuffer);
                     }
                     finally
                     {

@@ -20,7 +20,12 @@ public sealed record FoldedListing(
 /// </summary>
 public static class ChapterFoldListing
 {
-    public static FoldedListing Rewrite(IReadOnlyList<SourceChapter> listing, IReadOnlyList<ChapterFold> folds, bool complete)
+    /// <param name="latestUpload">
+    /// Dates a folded chapter by its newest part, not its oldest, so sync notices any part replaced under
+    /// its id (<see cref="ISource.ReplacesUploadsInPlace"/>).
+    /// </param>
+    public static FoldedListing Rewrite(
+        IReadOnlyList<SourceChapter> listing, IReadOnlyList<ChapterFold> folds, bool complete, bool latestUpload = false)
     {
         if (folds.Count == 0)
         {
@@ -67,7 +72,7 @@ public static class ChapterFoldListing
                 Number = fold.Floor,
                 NumberRaw = fold.Floor.ToString(CultureInfo.InvariantCulture),
                 Title = null,
-                ReleaseDate = present.Select(p => p.ReleaseDate).Min(),
+                ReleaseDate = latestUpload ? present.Max(p => p.ReleaseDate) : present.Min(p => p.ReleaseDate),
                 Locked = present.Any(p => p.Locked),
                 PageCount = present.All(p => p.PageCount is > 0) ? present.Sum(p => p.PageCount) : null,
             };

@@ -2,6 +2,7 @@ using Maki.Api.Services;
 using Maki.Core.Configuration;
 using Maki.Core.Entities;
 using Maki.Core.Http;
+using Maki.Core.Quality;
 using Maki.Core.Sources;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -1165,6 +1166,62 @@ public class ChapterSyncServiceTests : IDisposable
         upload = upload with { SourceChapterId = "re-upload" };
         await BuildService(null, source).SyncSeriesAsync(seriesId);
         Assert.Null(LinksOf(seriesId).Single().PageCount);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_new_upload_time_under_the_same_id_clears_what_was_learned_only_where_uploads_are_replaced(bool replaces)
+    {
+        var seriesId = _db.SeedSeries(mappings: [Mapping("fake")]);
+        var upload = new FakeSource { Name = "fake" }.Chapter(5, releaseDate: new DateTime(2025, 4, 1, 10, 0, 0, DateTimeKind.Utc));
+        var source = new FakeSource { Name = "fake", ReplacesUploadsInPlace = replaces, OnListChapters = _ => [upload] };
+        await BuildService(null, source).SyncSeriesAsync(seriesId);
+        using (var db = _db.NewContext())
+        {
+            var link = db.ChapterSourceLinks.Single();
+            link.PageCount = 41;
+            link.PageHashes = "aa";
+            db.SourceQualitySamples.Add(new SourceQualitySample
+            {
+                SourceMappingId = link.SourceMappingId, SeriesId = seriesId, ChapterId = link.ChapterId, PageCount = 41,
+                MedianWidth = 800, MedianHeight = 1200, SizeBytes = 1000
+            });
+            foreach (var (reason, version) in new[]
+                     {
+                         (UpgradeReasons.ScoreNotHigher, 1), (UpgradeReasons.RevertedByUser, 2), (UpgradeReasons.Enqueued, 3)
+                     })
+            {
+                db.UpgradeAttempts.Add(new UpgradeAttempt
+                {
+                    ChapterId = link.ChapterId, SeriesId = seriesId, SourceMappingId = link.SourceMappingId,
+                    SourceChapterId = link.SourceChapterId, ProfileId = 1, ProfileVersion = version, Reason = reason
+                });
+            }
+
+            db.SaveChanges();
+        }
+
+        string[] Reasons()
+        {
+            using var db = _db.NewContext();
+            return [.. db.UpgradeAttempts.OrderBy(a => a.ProfileVersion).Select(a => a.Reason)];
+        }
+
+        await BuildService(null, source).SyncSeriesAsync(seriesId);
+        Assert.Equal(41, LinksOf(seriesId).Single().PageCount);
+        Assert.Equal(3, Reasons().Length);
+
+        upload = upload with { ReleaseDate = upload.ReleaseDate!.Value.AddDays(1) };
+        await BuildService(null, source).SyncSeriesAsync(seriesId);
+
+        var after = LinksOf(seriesId).Single();
+        Assert.Equal(replaces ? null : 41, after.PageCount);
+        Assert.Equal(replaces ? null : "aa", after.PageHashes);
+        string[] kept = [UpgradeReasons.RevertedByUser, UpgradeReasons.Enqueued];
+        Assert.Equal(replaces ? kept : [UpgradeReasons.ScoreNotHigher, .. kept], Reasons());
+        using var check = _db.NewContext();
+        Assert.Equal(replaces ? 0 : 1, check.SourceQualitySamples.Count());
     }
 
     [Fact]

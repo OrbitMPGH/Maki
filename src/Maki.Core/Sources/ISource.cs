@@ -27,6 +27,12 @@ public interface ISource
     /// </summary>
     bool ReleaseDatesAreReliable => true;
 
+    /// <summary>
+    /// A new upload can take the place of an old one under the same chapter id, and only
+    /// <see cref="SourceChapter.ReleaseDate"/> (its upload time) tells the two apart in the listing.
+    /// </summary>
+    bool ReplacesUploadsInPlace => false;
+
     /// <summary>Formats this source publishes.</summary>
     SourceContent Content => SourceContent.Manga;
 
@@ -320,6 +326,12 @@ public record SourceChapter(
 public sealed record ChapterPages(IReadOnlyList<PageRequest> Pages) : IDisposable
 {
     private Action? _onDispose;
+
+    /// <summary>
+    /// Names the exact upload these pages came from, for a source that can replace one under the same id.
+    /// Pages cached from another one are dropped rather than resumed.
+    /// </summary>
+    public string? ContentId { get; init; }
 
     public ChapterPages(IReadOnlyList<PageRequest> Pages, Action? onDispose) : this(Pages) => _onDispose = onDispose;
 
