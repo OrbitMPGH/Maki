@@ -64,6 +64,7 @@ import {
 } from '../api/hooks'
 import { FoldCheckProgress, MeasureProgress, MeasureResult, ScoutCell } from './SourceMeasurePanel'
 import type { LocalizedTitle, SourceMappingDto } from '../api/types'
+import { useDirectReleases, volumesText } from '../api/directReleases'
 import { englishSearchTitles } from '../api/titles'
 import {
   QUALITY_TIER_COLOR,
@@ -107,6 +108,7 @@ const LazyManageSourcesModal = retryableLazy(() =>
   })),
 )
 import { useSourceLabel } from '../sourceLabels'
+import { SourceReleases } from './SourceReleases'
 import { MonoValue } from './ui/MonoValue'
 import { PanelTitle } from './ui/PanelTitle'
 import { MODAL_SIZE } from './ui/modalSizes'
@@ -209,6 +211,7 @@ export function SourceMappingsSection({
   const autoMatch = useAutoMatchSources()
   const refreshSnapshots = useRefreshSourceSnapshots()
   const { can } = useAuth()
+  const { data: directReleases } = useDirectReleases(seriesId, can('DownloadChapters'))
 
   const { t, i18n } = useLingui()
   const renderLabel = useLabel()
@@ -716,6 +719,9 @@ export function SourceMappingsSection({
               const wholeNames = clashing('sub', 'whole')
               const subNames = clashing('whole', 'sub')
               const open = expanded[m.id] ?? false
+              const toggleDetails = () => setExpanded((prev) => ({ ...prev, [m.id]: !open }))
+              const volumes = (directReleases ?? []).filter((r) => r.mappingId === m.id)
+              const volumesLabel = volumesText(volumes) ?? plural(volumes.length, { one: '# release', other: '# releases' })
               const detailsId = `${hintId}-details-${m.id}`
               return (
               <Fragment key={m.sourceName}>
@@ -782,6 +788,19 @@ export function SourceMappingsSection({
                             {renderLabel(ORIGIN_LABELS[m.origin] ?? m.origin)}
                           </LightBadge>
                         </HoverTooltip>}
+                        {volumes.length > 0 && (
+                          <HoverTooltip label={t`${sourceName} hosts whole volumes. Open to grab one.`} maw={260}>
+                            <button
+                              type="button"
+                              className="source-volumes-toggle tnum"
+                              aria-expanded={open}
+                              aria-controls={open ? detailsId : undefined}
+                              onClick={toggleDetails}
+                            >
+                              {volumesLabel}
+                            </button>
+                          </HoverTooltip>
+                        )}
                         {m.discoveredAt && (
                           <HoverTooltip label={t`Found by the background search for new sources on ${formatDateTime(m.discoveredAt)}`}>
                             <LightBadge data-settle="" color="var(--neutral)" style={{ flexShrink: 0 }}>
@@ -893,7 +912,7 @@ export function SourceMappingsSection({
                       aria-expanded={open}
                       aria-controls={open ? detailsId : undefined}
                       aria-label={t`Details for ${sourceName}`}
-                      onClick={() => setExpanded((prev) => ({ ...prev, [m.id]: !open }))}
+                      onClick={toggleDetails}
                     >
                       {open ? <IconChevronUp size={19} /> : <IconChevronDown size={19} />}
                     </ActionIcon>
@@ -919,6 +938,11 @@ export function SourceMappingsSection({
                 <Table.Tr id={detailsId} className="sources-table-details">
                   <Table.Td colSpan={6}>
                     <SourceMappingDetails mapping={m} />
+                    {volumes.length > 0 && (
+                      <Box mt="xs">
+                        <SourceReleases seriesId={seriesId} releases={volumes} />
+                      </Box>
+                    )}
                   </Table.Td>
                 </Table.Tr>
               )}

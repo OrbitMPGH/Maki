@@ -77,7 +77,8 @@ public class ChapterController(
                 c.EditedAt,
                 FilePath = c.ChapterFile != null ? c.ChapterFile.RelativePath : null,
                 // Where the file came from: a registered source's name, the literal "import" for a
-                // file the user brought in from disk, or "torrent:{indexer}" for a grabbed release.
+                // file the user brought in from disk, "torrent:{indexer}" for a grabbed torrent, or
+                // "direct:{source}" for a volume release a source hosts.
                 // Only the first kind is ever replaced by a source-switch re-download.
                 FileSourceName = c.ChapterFile != null ? c.ChapterFile.SourceName : null,
                 FileReleaseName = c.ChapterFile != null ? c.ChapterFile.ReleaseName : null,

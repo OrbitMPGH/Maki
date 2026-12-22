@@ -352,12 +352,10 @@ public class ChapterSourceResolver(
 
     internal static SourceChapter? Match(IReadOnlyList<SourceChapter> chapters, Chapter chapter, bool requireExactMatch)
     {
-        // A volume entry is told apart by its volume; every one of them has no number and no title.
+        // A volume entry stands for a whole volume, which no source lists as a chapter.
         if (Chapter.IsVolumeEntry(chapter))
         {
-            var volumes = chapters.Where(c => c.IsVolumeEntry && c.Volume == chapter.Volume &&
-                                              SourceLanguages.Same(c.Language, chapter.Language)).ToList();
-            return requireExactMatch && volumes.Count != 1 ? null : volumes.FirstOrDefault();
+            return null;
         }
 
         if (requireExactMatch)

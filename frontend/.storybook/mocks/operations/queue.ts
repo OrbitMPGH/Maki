@@ -312,7 +312,7 @@ export const failureGroups: QueueFailureGroupDto[] = [
   { reasonKey: 'error.download.noPages', sourceName: 'mangadex', count: 4 },
   { reasonKey: 'error.download.challengeNotSolved', sourceName: 'comick', count: 2 },
   { reasonKey: null, sourceName: 'weebcentral', count: 1 },
-  { reasonKey: 'error.upgrades.volumeGuard', sourceName: 'torrent', count: 1 },
+  { reasonKey: 'error.upgrades.volumeGuard', sourceName: 'torrent', count: 1, releases: 1 },
 ]
 export const singleFailureGroup: QueueFailureGroupDto[] = [
   { reasonKey: 'error.download.noPages', sourceName: 'mangadex', count: 3 },

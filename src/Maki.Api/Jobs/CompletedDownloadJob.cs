@@ -1,16 +1,13 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using Maki.Api.Dtos;
 using Maki.Api.Hubs;
 using Maki.Api.Localization;
 using Maki.Api.Services;
 using Maki.Core.Configuration;
 using Maki.Core.Download;
 using Maki.Core.Entities;
-using Maki.Core.Inbox;
 using Maki.Core.Indexers;
-using Maki.Core.Notifications;
 using Maki.Core.Paths;
 using Maki.Data;
 using Microsoft.EntityFrameworkCore;
@@ -90,6 +87,9 @@ public class CompletedDownloadJob(
     /// (<see cref="DownloadQueueItem.LastProgressAt"/>), so a restart does not give a dead torrent a fresh start.
     /// </summary>
     internal static readonly ConcurrentDictionary<int, double> ProgressSeen = new();
+
+    private readonly ReleaseImportCoordinator _imports =
+        new(db, scopes, events, schedulerFactory, notifications, inbox, localizer, locales, logger, pollState);
 
     /// <summary>Rows to broadcast once the poll's save has written them; a row that lost to the user is skipped.</summary>
     private readonly List<DownloadQueueItem> _changed = [];
@@ -237,7 +237,7 @@ public class CompletedDownloadJob(
                 {
                     MissingSince.TryRemove(item.Id, out _);
                     var statusBefore = item.Status;
-                    if (!await TryImportAsync(item, stored, ct))
+                    if (!await _imports.TryImportAsync(item, stored, ct))
                     {
                         continue;
                     }
@@ -371,7 +371,7 @@ public class CompletedDownloadJob(
             // The client reports the path as it sees it; rewrite it to how Maki does
             // when the two run under different mounts (e.g. the client in Docker).
             if (torrent.IsComplete && item.Status != QueueStatus.AwaitingImport &&
-                !await TryImportAsync(item, PathRemapper.Map(torrent.ContentPath, pathMap.From, pathMap.To), ct))
+                !await _imports.TryImportAsync(item, PathRemapper.Map(torrent.ContentPath, pathMap.From, pathMap.To), ct))
             {
                 continue;
             }
@@ -396,7 +396,7 @@ public class CompletedDownloadJob(
 
         foreach (var item in _changed.Distinct().Where(i => db.Entry(i).State != EntityState.Detached))
         {
-            await BroadcastAsync(item);
+            await _imports.BroadcastAsync(item);
         }
 
         // A row the user removed or cancelled meanwhile kept their outcome, and nothing below acts on it.
@@ -416,7 +416,7 @@ public class CompletedDownloadJob(
         {
             try
             {
-                await AnnounceAsync(announced, parked, ct);
+                await _imports.AnnounceAsync(announced, parked, ct);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -549,118 +549,7 @@ public class CompletedDownloadJob(
         }
     }
 
-    /// <summary>
-    /// Tells people about a torrent row that stopped, the way the scraper pipeline does for a failed
-    /// chapter: a chat or webhook message in the instance language (never for an upgrade, which
-    /// leaves the library as it was) and, for an automatic grab, an inbox row. A parked import needs
-    /// somebody to decide, so it also reaches the inbox for a grab the user started themselves.
-    /// </summary>
-    private async Task AnnounceAsync(DownloadQueueItem item, bool parked, CancellationToken ct)
-    {
-        var locale = await locales.DefaultAsync(ct);
-        var series = item.Series?.Title ?? localizer.GetFor(locale, "inbox.unknownSeries");
-        var isUpgrade = item.Origin == DownloadOrigin.Upgrade || item.UpgradeInfoJson is not null;
-        var release = item.Title ?? string.Empty;
-
-        if (parked)
-        {
-            if (!isUpgrade)
-            {
-                notifications.Dispatch(NotificationEventType.DownloadFailed, new NotificationMessage(
-                    NotificationEventType.DownloadFailed,
-                    Title: localizer.GetFor(locale, "notify.import.awaiting.title"),
-                    Body: localizer.GetFor(locale, "notify.import.awaiting.body", new { series, release }),
-                    Level: NotificationLevel.Warning,
-                    SeriesTitle: item.Series?.Title,
-                    SeriesId: item.SeriesId));
-            }
-
-            inbox.RaiseForSeries(InboxEventType.DownloadFailed, new InboxMessage(
-                Key: "inbox.import.awaiting",
-                Params: InboxMessage.Args(new { release }),
-                Level: NotificationLevel.Warning,
-                SeriesId: item.SeriesId,
-                Url: "/activity"), item.SeriesId);
-            return;
-        }
-
-        var args = new Dictionary<string, object?>();
-        if (!string.IsNullOrEmpty(item.ErrorParamsJson))
-        {
-            try
-            {
-                foreach (var (name, value) in JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(item.ErrorParamsJson) ?? [])
-                {
-                    args[name] = value.ValueKind == JsonValueKind.String ? value.GetString() : value.ToString();
-                }
-            }
-            catch (JsonException)
-            {
-                // A reason with no values still reads better than none.
-            }
-        }
-
-        var reason = item.ErrorKey is { } key
-            ? localizer.GetFor(locale, key, args) + (item.ErrorMessage is { Length: > 0 } detail ? $": {detail}" : "")
-            : item.ErrorMessage ?? localizer.GetFor(locale, "error.download.unexpected");
-
-        if (!isUpgrade)
-        {
-            notifications.Dispatch(NotificationEventType.DownloadFailed, new NotificationMessage(
-                NotificationEventType.DownloadFailed,
-                Title: localizer.GetFor(locale, "notify.download.failed.title"),
-                Body: localizer.GetFor(locale, "notify.download.failed.body", new
-                {
-                    series,
-                    hasChapter = "no",
-                    chapter = string.Empty,
-                    reason,
-                }),
-                Level: NotificationLevel.Error,
-                SeriesTitle: item.Series?.Title,
-                SeriesId: item.SeriesId));
-        }
-
-        if (item.IsAutomatic)
-        {
-            args["hasChapter"] = "no";
-            args["chapter"] = null;
-            args["error"] = item.ErrorKey ?? item.ErrorMessage;
-            inbox.RaiseForSeries(InboxEventType.DownloadFailed, new InboxMessage(
-                Key: "inbox.download.failed",
-                Params: args,
-                Level: NotificationLevel.Error,
-                SeriesId: item.SeriesId,
-                Url: $"/series/{item.SeriesId}"), item.SeriesId);
-        }
-    }
-
     private void Changed(DownloadQueueItem item) => _changed.Add(item);
-
-    private async Task ApplyNamingAsync(DownloadQueueItem item, IReadOnlyList<string> paths, bool imported, CancellationToken ct)
-    {
-        try
-        {
-            await using var scope = scopes.CreateAsyncScope();
-            var importDb = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
-            if (await importDb.Series.FirstOrDefaultAsync(s => s.Id == item.SeriesId, ct) is { } series)
-            {
-                await scope.ServiceProvider.GetRequiredService<TorrentImportService>().ApplyNamingAsync(series, paths, ct);
-            }
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            logger.LogWarning(ex, "Could not apply the naming format after importing torrent '{Title}'", item.Title);
-        }
-
-        if (imported)
-        {
-            await ChapterFileMeasureJob.TriggerAsync(schedulerFactory, logger);
-        }
-    }
-
-    private Task BroadcastAsync(DownloadQueueItem item) =>
-        events.QueueUpdated(QueueItemDto.FromEntity(item, chapter: null, item.Series!, "torrent"));
 
     /// <summary>
     /// Best guess at the client's torrent for an item with no infohash, which since grabs resolve
@@ -786,31 +675,6 @@ public class CompletedDownloadJob(
             .Where(t => t.Length > 0)
             .ToHashSet();
 
-    /// <summary>
-    /// Imports the download unattended, or parks it. False when the row is gone: its series was
-    /// deleted mid-import and the row cascaded away with it.
-    /// </summary>
-    private async Task<bool> TryImportAsync(DownloadQueueItem item, string? contentPath, CancellationToken ct)
-    {
-        try
-        {
-            await ImportAsync(item, contentPath, ct);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            // One unimportable download must not take the pass with it. Everything above
-            // this (progress, claimed hashes, the other items' statuses) is only written
-            // by the single SaveChangesAsync below, so letting this escape would discard
-            // the whole poll and then do it again every fifteen seconds, for as long as
-            // the offending torrent sits in the queue.
-            logger.LogError(ex, "Could not import torrent '{Title}'", item.Title);
-            item.Status = QueueStatus.Failed;
-            item.SetRawError(ex.Message);
-        }
-
-        return db.Entry(item).State != EntityState.Detached;
-    }
-
     /// <summary>The path the client reported once the download finished, mapped, while it is still on disk.</summary>
     private static string? StoredContentPath(ReleaseInfo info, (string? From, string? To) pathMap)
     {
@@ -821,193 +685,6 @@ public class CompletedDownloadJob(
 
         var mapped = PathRemapper.Map(info.ContentPath, pathMap.From, pathMap.To);
         return Directory.Exists(mapped) || File.Exists(mapped) ? mapped : null;
-    }
-
-    private async Task ImportAsync(
-        DownloadQueueItem item, string? contentPath, CancellationToken ct)
-    {
-        TorrentImportService.BeginAutomaticImport(item.Id);
-        try
-        {
-            await ImportRegisteredAsync(item, contentPath, ct);
-        }
-        finally
-        {
-            TorrentImportService.EndAutomaticImport(item.Id);
-        }
-    }
-
-    /// <summary>
-    /// Plans and imports in a scope of its own. The importer, the linker and the rename save their own context,
-    /// and on this poll's context they would flush the other rows' changes unconditionally, over a cancel the
-    /// user made meanwhile; here those changes wait for <see cref="SaveAsync"/>. The row itself is this poll's
-    /// copy: a failure or a park before the claim is saved the same way, and from the claim on the import writes
-    /// the row itself (<see cref="SettleClaimedAsync"/>) before it lets go of it.
-    /// </summary>
-    private async Task ImportRegisteredAsync(DownloadQueueItem item, string? contentPath, CancellationToken ct)
-    {
-        await using var scope = scopes.CreateAsyncScope();
-        var importDb = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
-        var importer = scope.ServiceProvider.GetRequiredService<TorrentImportService>();
-        var series = await importDb.Series.Include(s => s.RootFolder).FirstOrDefaultAsync(s => s.Id == item.SeriesId, ct);
-        if (series is null)
-        {
-            // Deleted since the poll read it: the row went with it.
-            db.Entry(item).State = EntityState.Detached;
-            return;
-        }
-
-        var plan = await importer.PlanAsync(item, series, contentPath, ct);
-        if (plan.ErrorKey is not null)
-        {
-            item.Status = QueueStatus.Failed;
-            item.SetError(plan.ErrorKey, plan.ErrorArgs);
-            return;
-        }
-
-        var decision = await importer.DecideUnattendedAsync(item, series, contentPath!, plan, ct);
-        if (decision.Guard is { } failure)
-        {
-            logger.LogInformation("Upgrade torrent '{Title}' held back for review: {File} is {Reason}",
-                item.Title, failure.File, failure.Reason);
-            return;
-        }
-
-        var skipFiles = decision.SkipFiles;
-        if (decision.Park)
-        {
-            item.Status = QueueStatus.AwaitingImport;
-            item.ClearError();
-            item.PagesDone = item.PagesTotal;
-            logger.LogInformation(
-                "Torrent '{Title}' is waiting for an import decision: it covers {Files} file(s) " +
-                "'{Series}' already has and brings {New} new chapter(s)",
-                item.Title, plan.ReplacedFileCount, series.Title, plan.NewChapterCount);
-            return;
-        }
-
-        var statusBefore = item.Status;
-        if (!await ClaimAsync(item, ct))
-        {
-            return;
-        }
-
-        // The plan just built, handed over rather than left to be rebuilt: PlanAsync reads the page
-        // names out of every volume archive in the download, and the answer cannot have changed
-        // between the conflict check above and this line.
-        TorrentImportOutcome outcome;
-        try
-        {
-            outcome = await importer.ImportAsync(
-                item, series, contentPath, TorrentImportMode.Replace, ct, plan, skipFiles);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            logger.LogError(ex, "Could not import torrent '{Title}'", item.Title);
-            item.Status = QueueStatus.Failed;
-            item.SetRawError(ex.Message);
-            await SettleClaimedAsync(item);
-            return;
-        }
-
-        if (outcome.ErrorKey == TorrentImportService.NoLongerImportingKey)
-        {
-            // Settled by something else while this waited on the series lock; that outcome stands.
-            db.Entry(item).State = EntityState.Detached;
-            return;
-        }
-
-        if (outcome.ErrorKey == TorrentImportService.SeriesChangedKey)
-        {
-            // Deleted: the row went with the series and the write finds nothing. Moved: the next poll loads the
-            // series afresh.
-            item.Status = statusBefore;
-            await SettleClaimedAsync(item);
-            return;
-        }
-
-        if (outcome.ErrorKey == TorrentImportService.SeriesArchivedKey)
-        {
-            // The archive already cancelled this row. Cancelled is not announced and blames no release.
-            item.Status = QueueStatus.Cancelled;
-            return;
-        }
-
-        if (!outcome.Applied)
-        {
-            item.Status = QueueStatus.Failed;
-            if (outcome.ErrorKey is not null) item.SetError(outcome.ErrorKey, outcome.ErrorArgs, outcome.Error);
-            else item.SetRawError(outcome.Error);
-            await SettleClaimedAsync(item);
-            return;
-        }
-
-        item.Status = QueueStatus.Completed;
-        item.CompletedAt = DateTime.UtcNow;
-        item.PagesDone = item.PagesTotal;
-        await importer.TryMarkForClientRemovalAsync(item, outcome, settledByUser: false);
-
-        if (!await SettleClaimedAsync(item))
-        {
-            return;
-        }
-
-        if (item.ClientRemovalPendingAt is not null)
-        {
-            pollState?.RemovalMarked();
-        }
-
-        await BroadcastAsync(item);
-
-        // Torrent files keep their release name until now: the rename's in-flight check reads the row.
-        await ApplyNamingAsync(item, outcome.ImportedPaths, outcome.Imported > 0, ct);
-
-        if (outcome.Imported > 0 || outcome.Linked > 0 || outcome.Deleted > 0)
-        {
-            await events.ChapterImported(series.Id, 0, series.RootFolderId);
-        }
-    }
-
-    /// <summary>
-    /// Writes a claimed row's outcome over the Importing this import set, and marks the tracked copy saved.
-    /// Written now, while the import still holds the row: once it lets go, Remove, Clear and the orphan release
-    /// read a row still Importing as one a restart lost, so a tick that fails before its save, or a crash, would
-    /// park it for the user. Never cancelled, since the files may already be in the library. A row that no
-    /// longer reads Importing (an archive cancelled it, or it went with its series) keeps that and is let go.
-    /// </summary>
-    private async Task<bool> SettleClaimedAsync(DownloadQueueItem item)
-    {
-        var ct = CancellationToken.None;
-        var written = await db.DownloadQueue
-            .Where(q => q.Id == item.Id && q.Status == QueueStatus.Importing)
-            .ExecuteUpdateAsync(s => s
-                .SetProperty(q => q.Status, item.Status)
-                .SetProperty(q => q.CompletedAt, item.CompletedAt)
-                .SetProperty(q => q.PagesTotal, item.PagesTotal)
-                .SetProperty(q => q.PagesDone, item.PagesDone)
-                .SetProperty(q => q.ErrorKey, item.ErrorKey)
-                .SetProperty(q => q.ErrorParamsJson, item.ErrorParamsJson)
-                .SetProperty(q => q.ErrorMessage, item.ErrorMessage)
-                .SetProperty(q => q.ReleaseInfoJson, item.ReleaseInfoJson)
-                .SetProperty(q => q.UpgradeInfoJson, item.UpgradeInfoJson)
-                .SetProperty(q => q.LastProgressAt, item.LastProgressAt)
-                .SetProperty(q => q.LastPeerSeenAt, item.LastPeerSeenAt)
-                .SetProperty(q => q.ClientRemovalPendingAt, item.ClientRemovalPendingAt)
-                .SetProperty(q => q.ClientRemovalMode, item.ClientRemovalMode)
-                .SetProperty(q => q.ClientRemovalDeleteData, item.ClientRemovalDeleteData)
-                .SetProperty(q => q.ClientRemovalClient, item.ClientRemovalClient), ct);
-        if (written == 0)
-        {
-            logger.LogInformation("Torrent '{Title}' was imported or attempted, but its queue item was changed meanwhile; leaving it as it is",
-                item.Title);
-            db.Entry(item).State = EntityState.Detached;
-            return false;
-        }
-
-        var entry = db.Entry(item);
-        entry.OriginalValues.SetValues(entry.CurrentValues);
-        entry.State = EntityState.Unchanged;
-        return true;
     }
 
     /// <summary>
@@ -1029,32 +706,9 @@ public class CompletedDownloadJob(
             {
                 db.Entry(item).Property(q => q.Status).OriginalValue = QueueStatus.AwaitingImport;
                 item.Status = QueueStatus.AwaitingImport;
-                await BroadcastAsync(item);
+                await _imports.BroadcastAsync(item);
             }
         }
-    }
-
-    /// <summary>
-    /// Takes the row for this import, conditional on the status the poll read: a remove or cancel that
-    /// landed since wins, and the row is let go. Once it reads Importing the remove endpoints refuse it.
-    /// </summary>
-    private async Task<bool> ClaimAsync(DownloadQueueItem item, CancellationToken ct)
-    {
-        var read = db.Entry(item).Property(q => q.Status).OriginalValue;
-        var claimed = await TorrentImportService.UnderImportGateAsync(() => db.DownloadQueue
-            .Where(q => q.Id == item.Id && q.Status == read)
-            .ExecuteUpdateAsync(s => s.SetProperty(q => q.Status, QueueStatus.Importing), ct), ct);
-        if (claimed == 0)
-        {
-            logger.LogInformation("Not importing torrent '{Title}': its queue item was removed or changed meanwhile", item.Title);
-            db.Entry(item).State = EntityState.Detached;
-            return false;
-        }
-
-        // The tracked copy has to agree with the row, or putting the old status back would read as no change.
-        db.Entry(item).Property(q => q.Status).OriginalValue = QueueStatus.Importing;
-        item.Status = QueueStatus.Importing;
-        return true;
     }
 
     /// <summary>

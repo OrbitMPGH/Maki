@@ -404,7 +404,7 @@ public class ReleaseServiceTests : IDisposable
             null!, new FakeAppSettings(), TimeProvider.System, new FakeRelatedTitles().Provider(), NullLogger<TorrentUpgradeService>.Instance);
         Assert.IsType<OkObjectResult>(await controller.Search(seriesId, "berserk", torrents, CancellationToken.None));
         var result = await controller.Grab(
-            new ReleaseController.GrabRequest(seriesId, forged), new TestCurrentUser(1), db, CancellationToken.None);
+            new ReleaseController.GrabRequest(seriesId, forged), new TestCurrentUser(1), db, null!, CancellationToken.None);
 
         Assert.IsType<OkObjectResult>(result);
         Assert.Equal([magnet], _client.AddedLinks);
@@ -485,7 +485,7 @@ public class ReleaseServiceTests : IDisposable
 
         var grab = await controller.Grab(
             new ReleaseController.GrabRequest(seriesId, new ReleaseController.GrabRelease(row.Guid)),
-            new TestCurrentUser(1), db, CancellationToken.None);
+            new TestCurrentUser(1), db, null!, CancellationToken.None);
 
         Assert.IsType<OkObjectResult>(grab);
         Assert.Equal([download], http.Fetched);
@@ -518,7 +518,7 @@ public class ReleaseServiceTests : IDisposable
         var row = Assert.Single(Assert.IsType<ReleaseSearchResponse>(((OkObjectResult)search).Value).Releases);
         var grab = await controller.Grab(
             new ReleaseController.GrabRequest(seriesId, new ReleaseController.GrabRelease(row.Guid)),
-            new TestCurrentUser(1), db, CancellationToken.None);
+            new TestCurrentUser(1), db, null!, CancellationToken.None);
 
         Assert.IsType<OkObjectResult>(grab);
         Assert.Equal([download], http.Fetched);
@@ -568,7 +568,7 @@ public class ReleaseServiceTests : IDisposable
         var row = Assert.Single(Assert.IsType<ReleaseSearchResponse>(((OkObjectResult)search).Value).Releases);
         var grab = await controller.Grab(
             new ReleaseController.GrabRequest(seriesId, new ReleaseController.GrabRelease(row.Guid)),
-            new TestCurrentUser(1), db, CancellationToken.None);
+            new TestCurrentUser(1), db, null!, CancellationToken.None);
 
         Assert.IsType<OkObjectResult>(grab);
         Assert.Equal([link], http.Fetched);
@@ -593,7 +593,7 @@ public class ReleaseServiceTests : IDisposable
         var search = await controller.Search(seriesId, "berserk", torrents, CancellationToken.None);
         var row = Assert.Single(Assert.IsType<ReleaseSearchResponse>(((OkObjectResult)search).Value).Releases);
         await controller.Grab(new ReleaseController.GrabRequest(seriesId, new ReleaseController.GrabRelease(row.Guid)),
-            new TestCurrentUser(1), db, CancellationToken.None);
+            new TestCurrentUser(1), db, null!, CancellationToken.None);
 
         Assert.Equal(TorrentProposalStatus.Accepted, db.TorrentProposals.Single().Status);
     }
@@ -642,7 +642,7 @@ public class ReleaseServiceTests : IDisposable
         await _settings.SetAsync(SettingKeys.IndexerBackend, "jackett");
         var result = await controller.Grab(
             new ReleaseController.GrabRequest(seriesId, new ReleaseController.GrabRelease("g")),
-            new TestCurrentUser(1), db, CancellationToken.None);
+            new TestCurrentUser(1), db, null!, CancellationToken.None);
 
         Assert.Equal(400, Assert.IsAssignableFrom<ObjectResult>(result).StatusCode);
         Assert.Empty(_client.AddedLinks);
@@ -659,7 +659,7 @@ public class ReleaseServiceTests : IDisposable
         var result = await new ReleaseController(
                 Build(), new ReleaseSearchCache(new MemoryCache(new MemoryCacheOptions())), new TestLocalizer(),
                 NullLogger<ReleaseController>.Instance)
-            .Grab(new ReleaseController.GrabRequest(seriesId, forged), new TestCurrentUser(1), db, CancellationToken.None);
+            .Grab(new ReleaseController.GrabRequest(seriesId, forged), new TestCurrentUser(1), db, null!, CancellationToken.None);
 
         Assert.Equal(400, Assert.IsAssignableFrom<ObjectResult>(result).StatusCode);
         Assert.Empty(_client.AddedLinks);

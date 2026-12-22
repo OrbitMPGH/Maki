@@ -195,7 +195,7 @@ export interface UpgradeSettings {
   autoApprove: boolean
   /** Bytes on the wire; the settings page shows MB. */
   autoApproveMaxBytes: number
-  /** Search torrents for wanted chapters no source lists, whatever the upgrade switches say. */
+  /** Search releases for wanted chapters no source lists, whatever the upgrade switches say. */
   missingSearch: boolean
   /** Fewest seeders a release needs before Maki grabs or approves it on its own (1..10000). */
   torrentMinSeeders: number
@@ -432,6 +432,8 @@ export interface TorrentProposalDto {
   resolvedAtUtc: string | null
   queueItemId: number | null
   seriesCoverUrl: string | null
+  /** torrent, or direct for an archive a linked source hosts. */
+  protocol?: string
 }
 
 export type SpanVerdictName = 'ignore' | 'proposal' | 'autoGrab'
@@ -476,6 +478,7 @@ export const PROPOSAL_REASON_LABELS: Record<string, MessageDescriptor> = {
   language_unknown: msg`The title doesn't say it's Japanese, needs your call`,
   language_mixed: msg`Your files are in more than one language, needs your call`,
   trailing_number: msg`Release number may be a sequel, not a chapter`,
+  contents_ambiguous: msg`Its chapter numbers don't match this series`,
   upgrades_disabled: msg`Automatic upgrades are off, needs your call`,
   markers_off: msg`Uses volume or chapter words from a language that is off in Settings > Library > File name parsing`,
 }

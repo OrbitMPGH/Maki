@@ -1001,7 +1001,7 @@ public sealed class ArchiveGuardTests : IDisposable
         using var db = _db.NewContext();
         AssertArchived(await ReleaseApi(db).Grab(
             new ReleaseController.GrabRequest(archived, new ReleaseController.GrabRelease("g")), new TestCurrentUser(1),
-            db, CancellationToken.None));
+            db, null!, CancellationToken.None));
     }
 
     [Fact]

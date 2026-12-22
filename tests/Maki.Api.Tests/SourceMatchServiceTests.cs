@@ -860,6 +860,40 @@ public class SourceMatchServiceTests : IDisposable
         Assert.Empty(MappingsOf(seriesId));
     }
 
+    [Theory]
+    [InlineData("Dandadan", false, true)]
+    [InlineData("Dandadan", true, false)]
+    [InlineData("Dandadan Colored", false, false)]
+    public async Task The_same_title_ruled_out_by_one_id_is_suggested_and_never_linked(string title, bool moreIdsDisagree, bool suggested)
+    {
+        var seriesId = _db.SeedSeries("Dandadan", configure: WithIds(mal: 135496, aniList: 132029));
+        var source = new FakeSource
+        {
+            Name = "fake",
+            OnSearch = _ => [Hit("a", title)],
+            OnExternalIds = _ => moreIdsDisagree
+                ? SourceExternalIds.From((ExternalIdService.Mal, "999"), (ExternalIdService.AniList, "998"))
+                : SourceExternalIds.From((ExternalIdService.Mal, "999"))
+        };
+
+        Assert.Empty(await RunAutoMatch(seriesId, source));
+        Assert.Equal(suggested ? ["a"] : [], NearMissesOf(seriesId).Select(n => n.SourceSeriesId));
+
+        if (!suggested)
+        {
+            return;
+        }
+
+        using (var context = _db.NewContext())
+        {
+            (await context.SourceNearMisses.SingleAsync()).DismissedAt = DateTime.UtcNow;
+            await context.SaveChangesAsync();
+        }
+
+        await RunAutoMatch(seriesId, source);
+        Assert.NotNull(Assert.Single(NearMissesOf(seriesId)).DismissedAt);
+    }
+
     /// <summary>A source named after a cross-reference service, standing in for the real MangaDex.</summary>
     private static FakeSource CrossRefTarget(
         string name = "mangadex", Func<string, IReadOnlyList<SourceSeriesResult>>? onSearch = null) =>

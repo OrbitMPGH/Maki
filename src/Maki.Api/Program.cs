@@ -991,6 +991,9 @@ try
     builder.Services.AddScoped<ReleaseOutlookService>();
     builder.Services.AddScoped<ChapterFoldPreviewService>();
     builder.Services.AddScoped<ChapterPageCountService>();
+    builder.Services.AddScoped<SourceReleaseCatalogue>();
+    builder.Services.AddScoped<DirectReleaseService>();
+    builder.Services.AddScoped<ReleaseContentsReader>();
     builder.Services.AddScoped<IChapterPageHasher, ChapterPageHasher>();
     builder.Services.AddScoped<ChapterPageHashService>();
     builder.Services.AddScoped<ChapterFoldService>();
@@ -1007,6 +1010,7 @@ try
     builder.Services.AddSingleton<SeriesPreviewService>();
     builder.Services.AddHostedService<SourceMatchWorkerHostedService>();
     builder.Services.AddScoped<ChapterDownloadProcessor>();
+    builder.Services.AddScoped<DirectReleaseProcessor>();
     builder.Services.AddScoped<LibraryImportService>();
     builder.Services.AddScoped<LibraryImportResolver>();
     builder.Services.AddScoped<ManualImportService>();
@@ -1655,6 +1659,17 @@ try
             .WithIdentity("chapter-page-count-trigger")
             .StartAt(DateTimeOffset.UtcNow.AddMinutes(30))
             .WithSimpleSchedule(s => s.WithIntervalInHours(2).RepeatForever().WithMisfireHandlingInstructionNextWithRemainingCount()));
+
+        // Reads which chapters the volume archives on a source hold, a budget of page lists per run. First
+        // run after the first monitored sync has listed them (StartupSequence.Followers).
+        q.AddJob<Maki.Api.Jobs.ReleaseContentsJob>(j => j
+            .WithIdentity(Maki.Api.Jobs.ReleaseContentsJob.Key)
+            .StoreDurably());
+        q.AddTrigger(t => t
+            .ForJob(Maki.Api.Jobs.ReleaseContentsJob.Key)
+            .WithIdentity("release-contents-trigger")
+            .StartAt(DateTimeOffset.UtcNow.AddMinutes(35))
+            .WithSimpleSchedule(s => s.WithIntervalInHours(1).RepeatForever().WithMisfireHandlingInstructionNextWithRemainingCount()));
 
         // Digests chapter files so KOReader's progress sync can name them. Does nothing while no user
         // has the OPDS catalogue on; a sync for an unknown document also fires it. Daily, because a
