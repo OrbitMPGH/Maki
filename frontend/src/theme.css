@@ -3147,6 +3147,31 @@ img[data-fade] {
    edge and the fade ends there. A side at rest keeps the gutter for the focus ring and rank badge.
    Both grow with the distance from that end (`--rail-left`/`--rail-right`, set by `Rail`), so the
    first pixel of scroll doesn't snap the edge card from fully visible to half faded. */
+/* Used by the rail alone. Inherited, each write would restyle every card in it. */
+@property --rail-left {
+  syntax: '*';
+  inherits: false;
+}
+@property --rail-right {
+  syntax: '*';
+  inherits: false;
+}
+@property --rail-fade-start {
+  syntax: '*';
+  inherits: false;
+}
+@property --rail-fade-end {
+  syntax: '*';
+  inherits: false;
+}
+@property --rail-edge-start {
+  syntax: '*';
+  inherits: false;
+}
+@property --rail-edge-end {
+  syntax: '*';
+  inherits: false;
+}
 .discover-rail[data-fade-start] {
   --rail-fade-start: min(48px, var(--rail-left, 48px));
   --rail-edge-start: min(6px, var(--rail-left, 6px));
