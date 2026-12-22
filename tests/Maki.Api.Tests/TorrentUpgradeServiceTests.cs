@@ -490,6 +490,22 @@ public class TorrentUpgradeServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task A_volume_entry_a_source_listed_says_nothing_about_which_chapters_the_volume_holds()
+    {
+        Chapter(1, 1);
+        Chapter(2, null, withFile: false);
+        using (var db = _world.Db.NewContext())
+        {
+            db.Chapters.Add(new Chapter { SeriesId = _world.SeriesId, Volume = 2, Language = "en", Wanted = false });
+            db.SaveChanges();
+        }
+
+        var verdict = (await EvaluateAsync("Kaguya v01-02 (Digital) (1r0n)")).Verdict;
+
+        Assert.Contains(SpanVerdictReasons.VolumeSpanUnknown, verdict.Reasons);
+    }
+
+    [Fact]
     public async Task Chapter_rows_without_a_volume_take_it_from_the_mangadex_map()
     {
         foreach (var number in new[] { 1m, 2m, 3m, 4m })

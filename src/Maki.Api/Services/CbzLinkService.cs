@@ -44,6 +44,10 @@ public class CbzLinkService(
     /// When set, only chapters of this language are linked, by chapter and by volume alike; a torrent
     /// upgrade passes the language its verdict judged.
     /// </param>
+    /// <param name="buildChapters">
+    /// Build rows for what these files hold and no source lists, even when <paramref name="language"/> or
+    /// <paramref name="displaceableFileIds"/> narrows the linking. They get that language.
+    /// </param>
     /// <param name="queueConversion">
     /// The files are a torrent's: rows created for them join page conversion's queue while conversion is
     /// on. A library import or rescan adopts the user's own files, which wait for a pass, so an import undo
@@ -53,11 +57,11 @@ public class CbzLinkService(
         Series series, string seriesDir, IEnumerable<string> files, string sourceName,
         Func<int, int, Task>? progress = null, bool updateComicInfo = true, string? releaseName = null,
         bool replaceExisting = true, CancellationToken ct = default, IReadOnlySet<int>? displaceableFileIds = null,
-        string? language = null, bool queueConversion = false)
+        string? language = null, bool queueConversion = false, bool buildChapters = false)
     {
         using var markerMemo = RememberMarkers();
         var chapters = (await db.Chapters.Where(c => c.SeriesId == series.Id).ToListAsync(ct))
-            .Where(c => language is null || string.Equals(ChapterFileLanguage.Of(c), language, StringComparison.OrdinalIgnoreCase))
+            .Where(c => language is null || SourceLanguages.Same(ChapterFileLanguage.Of(c), language))
             .ToList();
         var byNumber = ByNumber(chapters);
         var volumeFileIds = await VolumeFileIdsAsync(series.Id, ct);
@@ -169,15 +173,16 @@ public class CbzLinkService(
         linked += await LinkLoneFileAsync(series, chapters, ct);
         await EstimateCompletedVolumeLinksAsync(series, chapters, Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(seriesDir))!, ct);
         // An upgrade links against part of the chapter list, so it builds nothing from what it left over.
-        if (fromFiles is not null && language is null && displaceableFileIds is null)
+        if (fromFiles is not null && (buildChapters || (language is null && displaceableFileIds is null)))
         {
             await fromFiles.RetireVolumeEntriesAsync(series, chapters, ct);
-            linked += await fromFiles.BuildAsync(series, chapters, processed, ct, Markers);
+            linked += await fromFiles.BuildAsync(series, chapters, processed, ct, Markers, language);
         }
 
-        // Only a grabbed torrent is a download. Adopting files that were already on disk (rescan,
+        // Only a grabbed release is a download. Adopting files that were already on disk (rescan,
         // library import) is linking, and counting it would credit a whole back catalogue as downloaded.
-        if (created > 0 && sourceName.StartsWith("torrent:", StringComparison.Ordinal))
+        if (created > 0 && (sourceName.StartsWith("torrent:", StringComparison.Ordinal) ||
+                            sourceName.StartsWith(DirectRelease.Protocol + ":", StringComparison.Ordinal)))
         {
             // One event per adoption batch; value = ChapterFile rows created, so a file that
             // already had a row is never counted as downloaded again.
@@ -919,7 +924,7 @@ public class CbzLinkService(
         List<Chapter> chapters, ILookup<decimal, Chapter> byNumber, ParsedReleaseFile parsed, string cbzPath, int chapterFileId,
         HashSet<int> volumeFileIds, bool replaceExisting = true, IReadOnlySet<int>? displaceable = null)
     {
-        var numbers = Markers(cbzPath);
+        var numbers = parsed.Contents(Markers(cbzPath), chapters.Select(c => c.Number));
         if (numbers.Count == 0)
         {
             return [];
@@ -1012,8 +1017,9 @@ public class CbzLinkService(
     /// file whose provider volume-range covered only part of its contents still gets the
     /// rest — and a rescan picks up chapters that appeared after the file was first linked.
     /// Takes unlinked chapters and, when <paramref name="replaceExisting"/> allows, chapters on
-    /// single-chapter files; never one already on another volume. Returns the number of chapters
-    /// newly linked.
+    /// single-chapter files; never one already on another volume. A chapter file named for a range
+    /// ("c001-010") is filled the same way, but takes nothing from another file. Returns the number of
+    /// chapters newly linked.
     /// </summary>
     private int FillVolumeContents(
         List<Chapter> chapters, ILookup<decimal, Chapter> byNumber,
@@ -1023,21 +1029,25 @@ public class CbzLinkService(
         var linked = 0;
         foreach (var (fileId, path, parsed) in files)
         {
-            if (!parsed.IsVolume || !File.Exists(path))
+            if ((!parsed.IsVolume && parsed.Chapters is null) || !File.Exists(path))
             {
                 continue;
             }
 
             var filled = 0;
-            var languages = ChapterFileLanguage.ForVolume(
-                ChapterFileLanguage.FromName(path, ChapterFileLanguage.SeriesLanguages(chapters)));
-            foreach (var number in Markers(path))
+            var languages = ChapterFileLanguage.FromName(path, ChapterFileLanguage.SeriesLanguages(chapters));
+            if (parsed.IsVolume)
+            {
+                languages = ChapterFileLanguage.ForVolume(languages);
+            }
+
+            foreach (var number in parsed.Contents(Markers(path), chapters.Select(c => c.Number)))
             {
                 var numbered = byNumber[number];
                 var chapter = numbered.FirstOrDefault(c => c.ChapterFileId == null && ChapterFileLanguage.Allows(languages, c))
                               ?? numbered.FirstOrDefault(c =>
                                   c.ChapterFileId != fileId && ChapterFileLanguage.Allows(languages, c) &&
-                                  VolumeMayTake(c, volumeFileIds, replaceExisting, displaceable));
+                                  VolumeMayTake(c, volumeFileIds, replaceExisting && parsed.IsVolume, displaceable));
                 if (chapter != null)
                 {
                     chapter.ChapterFileId = fileId;
@@ -1081,16 +1091,22 @@ public class CbzLinkService(
         {
             // A single file replaces another single file, never a volume.
             bool Fits(Chapter c) => ChapterFileLanguage.Allows(languages, c);
-            var numbered = byNumber[parsed.Number!.Value];
-            var match = numbered.FirstOrDefault(c => Fits(c) && c.ChapterFileId == null)
-                        ?? (replaceExisting
-                            ? numbered.FirstOrDefault(c =>
-                                Fits(c) && c.ChapterFileId is { } fileId &&
-                                (displaceable?.Contains(fileId) ?? !volumeFileIds.Contains(fileId)))
-                            : null);
-            if (match != null)
+            IReadOnlyList<decimal> numbers = parsed.Chapters is null
+                ? [parsed.Number!.Value]
+                : parsed.Contents(filePath is null ? [] : Markers(filePath), chapters.Select(c => c.Number));
+            foreach (var number in numbers)
             {
-                targets.Add(match);
+                var numbered = byNumber[number];
+                var match = numbered.FirstOrDefault(c => Fits(c) && c.ChapterFileId == null)
+                            ?? (replaceExisting
+                                ? numbered.FirstOrDefault(c =>
+                                    Fits(c) && c.ChapterFileId is { } fileId &&
+                                    (displaceable?.Contains(fileId) ?? !volumeFileIds.Contains(fileId)))
+                                : null);
+                if (match != null)
+                {
+                    targets.Add(match);
+                }
             }
         }
         else if (parsed.IsVolume)
@@ -1105,7 +1121,7 @@ public class CbzLinkService(
                 return [];
             }
 
-            HashSet<decimal> markers = filePath is null ? [] : [.. Markers(filePath)];
+            HashSet<decimal> markers = [.. parsed.Contents(filePath is null ? [] : Markers(filePath), chapters.Select(c => c.Number))];
             var listsContents = VolumeChapterScanner.ListsContents(markers, inRange.Select(c => c.Number));
             targets = inRange
                 .Where(c => c.ChapterFileId != chapterFileId && VolumeMayTake(c, volumeFileIds, replaceExisting, displaceable))

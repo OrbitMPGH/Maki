@@ -11349,6 +11349,41 @@ tr:hover .mono-value-copy {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* "Vol. 1-24" beside a source that hosts whole volumes: opens the row's details, where they are listed. */
+.source-volumes-toggle {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: var(--mantine-font-size-xs);
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.source-volumes-toggle:hover {
+  color: var(--ink-hi);
+}
+.source-releases {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.source-releases li {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding-block: 6px;
+}
+.source-releases li + li {
+  border-top: 1px solid var(--hairline);
+}
+.source-releases li:last-child {
+  padding-bottom: 12px;
+}
+.source-releases li[data-blocked] .mantine-Stack-root {
+  opacity: 0.65;
+}
 /* Manual order: a grip to drag the row, and Move up/down buttons that show on hover or focus. */
 .sources-drag-handle {
   display: inline-flex;

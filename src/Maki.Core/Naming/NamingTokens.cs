@@ -226,8 +226,8 @@ public static class NamingTokens
             return volumes is null ? $"Ch.{number}" : $"Vol.{volumes} Ch.{number}";
         }
 
-        // A compilation covering entire volumes says so and stops there: "Vol.1 Ch.1-6" would
-        // parse back as plain chapter 1, and "Vol.1" is what the file actually is.
+        // A compilation covering entire volumes says so and stops there: "Vol.1" is what the
+        // file actually is.
         if (volumes is not null && c.WholeVolumes)
         {
             return $"Vol.{volumes}";

@@ -8,6 +8,7 @@ import { i18n } from '@lingui/core'
 import { t as now } from '@lingui/core/macro'
 import { useGrabRelease, useReleaseSearch } from '../api/hooks'
 import { ApiError } from '../api/client'
+import { DIRECT_PROTOCOL } from '../api/directReleases'
 import {
   QUALITY_TIER_COLOR,
   QUALITY_TIER_LABELS,
@@ -65,7 +66,7 @@ export function ReleaseSearchModal({
   const grab = useGrabRelease()
   const noIndexer = error instanceof ApiError && error.code === 'error.release.indexerNotConfigured'
   const resultCount = releases?.length ?? 0
-  const indexerCount = new Set(releases?.map((r) => r.indexer)).size
+  const sourceCount = new Set(releases?.map((r) => r.indexer)).size
   const tried = data?.tried ?? []
   const triedList = listText(tried)
   const minSeeders = data?.minSeeders ?? 1
@@ -164,6 +165,12 @@ export function ReleaseSearchModal({
 
           {error && !isFetching && <ModalNote tone="danger">{errorText(error)}</ModalNote>}
 
+          {data?.indexerFailed && !isFetching && (
+            <ModalNote tone="warn">
+              <Trans>The indexer did not answer. These are the releases your linked sources have.</Trans>
+            </ModalNote>
+          )}
+
           {releases && releases.length === 0 && !isFetching && (
             <EmptyState
               compact
@@ -180,7 +187,7 @@ export function ReleaseSearchModal({
                   <Table.Thead>
                     <Table.Tr>
                       <Table.Th><Trans>Title</Trans></Table.Th>
-                      <Table.Th><Trans>Indexer</Trans></Table.Th>
+                      <Table.Th><Trans>Source</Trans></Table.Th>
                       <Table.Th><Trans>Size</Trans></Table.Th>
                       <Table.Th><Trans>Seeds</Trans></Table.Th>
                       <Table.Th><Trans>Upgrade</Trans></Table.Th>
@@ -194,6 +201,7 @@ export function ReleaseSearchModal({
                       const spanText = parsed ? releaseSpanText(parsed.span) : null
                       const verdictKey = parsed ? spanVerdictKey(parsed) : null
                       const relatedTitle = parsed?.rivalTitle
+                      const direct = release.protocol === DIRECT_PROTOCOL
                       const belowMinimum = seeders != null && seeders < minSeeders
                       return (
                         <Table.Tr key={r.guid}>
@@ -225,15 +233,23 @@ export function ReleaseSearchModal({
                           </Table.Td>
                           <Table.Td>
                             <Group gap={6} wrap="nowrap">
-                              <Text
-                                size="sm"
-                                component="span"
-                                className="release-search-seeds tnum"
-                                data-health={seedHealth(seeders, belowMinimum)}
-                              >
-                                <IconArrowUp size={16} aria-hidden />
-                                {seeders ?? '?'}
-                              </Text>
+                              {direct ? (
+                                <Tooltip label={t`Maki downloads it from the source itself, without seeders.`} maw={260}>
+                                  <Text size="sm" component="span" c="var(--ink-2)" tabIndex={0}>
+                                    <Trans>Direct</Trans>
+                                  </Text>
+                                </Tooltip>
+                              ) : (
+                                <Text
+                                  size="sm"
+                                  component="span"
+                                  className="release-search-seeds tnum"
+                                  data-health={seedHealth(seeders, belowMinimum)}
+                                >
+                                  <IconArrowUp size={16} aria-hidden />
+                                  {seeders ?? '?'}
+                                </Text>
+                              )}
                               {belowMinimum && (
                                 <Tooltip
                                   maw={260}
@@ -294,7 +310,9 @@ export function ReleaseSearchModal({
                                   {
                                     onSuccess: () => {
                                       notifications.show({
-                                        message: now`Sent to the download client: ${title}`,
+                                        message: direct
+                                          ? now`Added to the queue: ${title}`
+                                          : now`Sent to the download client: ${title}`,
                                         color: 'var(--ok)',
                                       })
                                       onClose()
@@ -320,11 +338,11 @@ export function ReleaseSearchModal({
       <ModalFooter
         status={
           isFetching ? (
-            <Trans>Searching indexers…</Trans>
+            <Trans>Searching…</Trans>
           ) : resultCount > 0 ? (
             <Trans>
               <Plural value={resultCount} one="# result" other="# results" /> from{' '}
-              <Plural value={indexerCount} one="# indexer" other="# indexers" />
+              <Plural value={sourceCount} one="# source" other="# sources" />
             </Trans>
           ) : null
         }

@@ -61,6 +61,9 @@ public static class SpanVerdictReasons
     /// release then reads as a whole-series pack, so this can sit on a stored proposal too.
     /// </summary>
     public const string MarkersOff = "markers_off";
+
+    /// <summary>The chapter numbers inside a source's archive contradict the series' own, so a "chapter 1" may be another one.</summary>
+    public const string ContentsAmbiguous = "contents_ambiguous";
 }
 
 public static class SpanVerdictExtensions

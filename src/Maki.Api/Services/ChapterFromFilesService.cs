@@ -40,9 +40,10 @@ public class ChapterFromFilesService(
     /// Returns how many files gained a chapter.
     /// </summary>
     /// <param name="markers">A volume's chapter markers; a link pass hands over the ones it already read.</param>
+    /// <param name="language">The language of every file, when known; null reads it off each name.</param>
     public async Task<int> BuildAsync(
         Series series, List<Chapter> chapters, IReadOnlyCollection<FileOnDisk> files, CancellationToken ct,
-        Func<string, IReadOnlyList<decimal>>? markers = null)
+        Func<string, IReadOnlyList<decimal>>? markers = null, string? language = null)
     {
         var linked = chapters.Where(c => c.ChapterFileId != null).Select(c => c.ChapterFileId!.Value).ToHashSet();
         var unlinked = files.Where(f => f.Parsed.IsRecognized && !linked.Contains(f.FileId)).ToList();
@@ -54,7 +55,7 @@ public class ChapterFromFilesService(
         var sourceListed = await db.ChapterSourceLinks.AnyAsync(l => l.Chapter!.SeriesId == series.Id, ct);
         var skipSpecials = await settings.GetAsync(SettingKeys.MonitoringUnmonitorSpecials, ct) == "true";
         var built = Plan(series, chapters, unlinked, VolumeEntriesAbove(chapters, sourceListed),
-            markers ?? VolumeChapterScanner.ScanCbz, skipSpecials);
+            markers ?? VolumeChapterScanner.ScanCbz, skipSpecials, language);
         foreach (var chapter in built)
         {
             db.Chapters.Add(chapter);
@@ -83,7 +84,7 @@ public class ChapterFromFilesService(
     /// </param>
     internal static List<Chapter> Plan(
         Series series, IReadOnlyList<Chapter> chapters, IEnumerable<FileOnDisk> unlinked, int? volumeEntriesAbove,
-        Func<string, IReadOnlyList<decimal>> markers, bool skipSpecials)
+        Func<string, IReadOnlyList<decimal>> markers, bool skipSpecials, string? fileLanguage = null)
     {
         var seriesLanguages = ChapterFileLanguage.SeriesLanguages(chapters);
         var built = new List<Chapter>();
@@ -117,7 +118,7 @@ public class ChapterFromFilesService(
         foreach (var file in unlinked.OrderBy(f => f.Path, StringComparer.OrdinalIgnoreCase))
         {
             // A name that could be several of the series' languages names none of them.
-            var language = ChapterFileLanguage.FromName(file.Path, seriesLanguages) switch
+            var language = fileLanguage ?? ChapterFileLanguage.FromName(file.Path, seriesLanguages) switch
             {
                 null => seriesLanguages.FirstOrDefault() ?? FileNameBuilder.DefaultLanguage,
                 { Count: 1 } one => one.First(),
@@ -130,7 +131,9 @@ public class ChapterFromFilesService(
 
             var parsed = file.Parsed;
             var volume = parsed.VolumeEnd is null ? parsed.Volume : null;
-            List<decimal> numbers = parsed.IsChapter ? [parsed.Number!.Value] : [.. markers(file.Path)];
+            IReadOnlyList<decimal> numbers = parsed.IsChapter && parsed.Chapters is null
+                ? [parsed.Number!.Value]
+                : parsed.Contents(markers(file.Path), parsed.NamedChapters.Select(n => (decimal?)n));
             var fresh = numbers
                 .Where(n => n > 0 && !Has(numberLanguages, n, language))
                 .ToList();

@@ -478,7 +478,7 @@ export const VolumeReleasesMissingSearchWithVolumeSearchOff: Story = {
     msw: settingsMsw(http.get(api('/settings/upgrades'), () => HttpResponse.json({ ...upgradeSettings, volumeSearch: false }))),
   },
   play: async ({ canvas }) => {
-    const missing = await canvas.findByRole('switch', { name: /^Search torrents for chapters no source has/ })
+    const missing = await canvas.findByRole('switch', { name: /^Search releases for chapters no source has/ })
     await waitFor(() => expect(missing).toBeChecked())
     await expect(missing).toBeEnabled()
     await waitFor(() => expect(canvas.getByRole('button', { name: /^Minimum seeders/ })).toBeEnabled())
@@ -493,7 +493,7 @@ export const VolumeReleasesSearchOffLocksOpenPage: Story = {
     await openRow(canvas, userEvent, /^Search limits/)
     const perRun = await canvas.findByRole('textbox', { name: 'Volume searches per run' })
     await waitFor(() => expect(perRun).toBeEnabled())
-    await userEvent.click(canvas.getByRole('switch', { name: /^Search torrents for volume releases/ }))
+    await userEvent.click(canvas.getByRole('switch', { name: /^Search for volume releases/ }))
     await waitFor(() => expect(perRun).toBeDisabled())
   },
 }
@@ -520,7 +520,7 @@ export const VolumeReleasesSaveMinimumSeeders: Story = {
     await userEvent.type(field, '5')
     await userEvent.click(canvas.getByRole('button', { name: /^Back/ }))
     await waitFor(() => expect(canvas.getByRole('button', { name: /^Minimum seeders.*5/ })).toBeVisible())
-    await userEvent.click(await canvas.findByRole('switch', { name: /^Search torrents for chapters no source has/ }))
+    await userEvent.click(await canvas.findByRole('switch', { name: /^Search releases for chapters no source has/ }))
     await userEvent.click(await canvas.findByRole('button', { name: 'Save' }))
     await waitFor(() =>
       expect(onUpgradeSave).toHaveBeenCalledWith(
