@@ -12,7 +12,7 @@ The history named neither exactly, so both were recovered by matching the per-se
 - **Feel v11** is `feel-v11-msc.db`: true neighbours masked out of the negatives, pairs weighted by support, CURRENT co-read pairs added. It gives the recorded R@40 0.170 to 0.179 and nDCG@40 0.132 to 0.138 on the content blend with votes, co-read, EASE and taste off. `feel-v11-ms.db`, without the CURRENT pairs, reaches 0.178. Wave 2's saved `rail` row for v11 already had `rail_fit2` in it (500 of 500 seeds), so it was not v11 on the shipped rail.
 - Feel v11 exists only as a fold-0 build, so it is graded against the fold-0 rebuild of the shipped recipe. `rail_fit2` is graded on the production artifacts.
 
-Harness trap: only the variants named `rail`, `railtaste` and `railcontent` get the rail's settings. Any other name starts from the engine defaults, so a rail candidate has to spell them out: `name:diversity=0.15,coreadweight=0,easeweight=0,graphweight=1.2,...`. With only the diversity set, the "rail" reads 0.161 instead of 0.174. That run had no co-read or EASE table, so the gap is mostly the vote weight, and it changes with them installed.
+Harness trap: only the variant named `rail` gets the shipped rail's settings (`railtaste` and `railcontent` are the same with votes and feel off, and taste too for the second). Any other name starts from the engine defaults, so a rail candidate has to spell them out: `name:diversity=0.15,coreadweight=0,easeweight=0,graphweight=1.2,...`. With only the diversity set, the "rail" reads 0.161 instead of 0.174. That run had no co-read or EASE table, so the gap is mostly the vote weight, and it changes with them installed.
 
 ## Results
 
@@ -56,7 +56,7 @@ The rule was written before confirm but after dev, where both blends already bro
 
 ## Why the refit is not worth its fame
 
-- **Votes and content weights share the gain and the fame.** On dev, votes at 1.84 alone give +0.0077 and top-1k +1.12 pp. The content weights alone give +0.0069 and +0.92 pp. Neither half is free of the fame cost.
+- **The votes and the other weights share the gain and the fame.** On dev, votes at 1.84 alone give +0.0077 and top-1k +1.12 pp. The other four changes alone (genre, tag, author and taste all lower) give +0.0069 and +0.92 pp, partly because lowering them also raises the votes' share of the score. Neither half is free of the fame cost.
 - **More of the page is already voted for.** Picks in the first ten that carry a reader vote for that seed go from 38% to 49% on confirm. On dev the votes account for about two thirds of that rise.
 - **Its gain is on pairs the vote graph already holds.** Counting only MangaUpdates pairs absent from our vote graph, nDCG@40 falls 0.0049 on both splits (confirm [-0.0072, -0.0027]). Part of that is voted titles pushing the others down. With voted titles taken out of the list, the order of the rest (nDCG@20) is worse on dev (-0.0046 [-0.0077, -0.0016]) and unclear on confirm (-0.0014 [-0.0040, +0.0013]).
 - **v7 had seen this.** Votes at 2.4 gained 0.0085 on `mu-human` with nothing certain on a fully judged panel, and 1.2 was kept.
