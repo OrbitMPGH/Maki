@@ -392,33 +392,74 @@ internal static class LibraryListRows
     /// <see cref="ContinueReadingService.NextForAsync(IReadOnlyCollection{int}, CancellationToken)"/>
     /// applies (completed, or another chapter of the series in the same
     /// <see cref="ContinueReadingService.SlotOf"/> completed), rather than resolving "what's next"
-    /// over every chapter of every series.
+    /// over every chapter of every series. After an import a batch is a whole series, so the chapters
+    /// of a series the caller has read nothing of are counted in SQL and never loaded.
     /// </para>
     /// </summary>
     internal static async Task<Dictionary<int, int>> NewChapterCountsAsync(
         MakiDbContext db, int[]? ids, CancellationToken ct)
     {
-        var (batches, rows) = await LatestBatchesAsync(db, ids, ct);
+        var batches = await LatestBatchesAsync(db, ids, ct);
         if (batches.Count == 0)
         {
             return [];
         }
 
-        var inBatch = batches.Values.SelectMany(b => b).ToHashSet();
-        var batchChapters = rows
-            .Where(r => r.ChapterId != null && r.ChapterSeriesId == r.SeriesId && inBatch.Contains(r.FileId))
-            .Select(r => (Id: r.ChapterId!.Value, r.SeriesId, r.FileId, r.Number, r.Volume))
-            .ToList();
+        var started = (await ForSeries(
+                    db.ChapterProgress.OwnedByScopeUser(db).Where(p => p.Completed)
+                        .Join(db.Chapters, p => p.ChapterId, c => c.Id, (p, c) => c),
+                    ids, c => c.SeriesId)
+                .Select(c => c.SeriesId)
+                .Distinct()
+                .ToListAsync(ct))
+            .ToHashSet();
+
+        // Id lists go as one JSON array parameter, since a batch can be the whole library after an
+        // import. The batch files are the caller's to see and their chapters are of the same series,
+        // so the reads below that start from them skip the visibility filter.
+        var counts = new Dictionary<int, int>();
+        var unstarted = batches.Where(b => !started.Contains(b.Key)).SelectMany(b => b.Value).ToArray();
+        if (unstarted.Length > 0)
+        {
+            var slots = await BatchChapters(db, unstarted)
+                .GroupBy(c => c.SeriesId)
+                .Select(g => new
+                {
+                    SeriesId = g.Key,
+                    Numbers = g.Where(c => c.Number > 0).Select(c => c.Number).Distinct().Count(),
+                    Unnumbered = g.Count(c => c.Number == null),
+                    Zeros = g.Count(c => c.Number <= 0),
+                })
+                .ToListAsync(ct);
+            foreach (var row in slots)
+            {
+                // Chapter 0 is one slot per volume, which the count above does not tell apart.
+                if (row.Zeros > 1)
+                {
+                    started.Add(row.SeriesId);
+                }
+                else
+                {
+                    counts[row.SeriesId] = row.Numbers + row.Unnumbered + row.Zeros;
+                }
+            }
+        }
+
+        var startedFiles = batches.Where(b => started.Contains(b.Key)).SelectMany(b => b.Value).ToArray();
+        var batchChapters = startedFiles.Length == 0
+            ? []
+            : await BatchChapters(db, startedFiles)
+                .Select(c => new BatchChapter(c.Id, c.SeriesId, c.ChapterFileId!.Value, c.Number, c.Volume))
+                .ToListAsync(ct);
         if (batchChapters.Count == 0)
         {
-            return [];
+            return counts;
         }
 
         // The caller's completed rows that can decide a batch chapter: the chapter itself, or another
         // of the series with its number (another language's copy). The slot is checked below. This
         // lookup only narrows the progress read, which keeps every filter, so it may skip them: the
         // visibility filter on the joined chapters stops SQLite from using the (SeriesId, Number) index.
-        // Id lists go as one JSON array parameter, since a batch can be the whole library after an import.
         var batchChapterIds = batchChapters.Select(c => c.Id).ToArray();
         var deciders = batchChapterIds.Concat(await (
                 from b in db.Chapters.IgnoreQueryFilters()
@@ -449,7 +490,6 @@ internal static class LibraryListRows
             .GroupBy(c => c.SeriesId)
             .ToDictionary(g => g.Key, g => (IReadOnlySet<int>)g.Select(c => c.Id).ToHashSet());
 
-        var counts = new Dictionary<int, int>();
         foreach (var (seriesId, unread) in unreadBySeries)
         {
             var count = NewChapterBatch.UnreadChapters(batches[seriesId], id => chaptersByFile[id], unread).Count;
@@ -462,72 +502,52 @@ internal static class LibraryListRows
         return counts;
     }
 
-    private const int BatchWindowDays = 7;
+    private readonly record struct BatchChapter(int Id, int SeriesId, int FileId, decimal? Number, int? Volume);
+
+    /// <summary>The chapters <paramref name="fileIds"/> back, leaving out any that belong to another series than their file.</summary>
+    private static IQueryable<Chapter> BatchChapters(MakiDbContext db, int[] fileIds) =>
+        from f in db.ChapterFiles.IgnoreQueryFilters().AsNoTracking()
+        where EF.Parameter(fileIds).Contains(f.Id)
+        join c in db.Chapters.IgnoreQueryFilters().AsNoTracking() on (int?)f.Id equals c.ChapterFileId
+        where c.SeriesId == f.SeriesId
+        select c;
+
+    private readonly record struct FileAdded(int Id, int SeriesId, DateTime DateAdded);
 
     /// <summary>
-    /// Each series' <see cref="NewChapterBatch.Latest"/>, reading only its last
-    /// <see cref="BatchWindowDays"/> of files first. A batch that starts within one gap of that
-    /// window's edge might run on past it, so only those series are read whole. Each file comes with
-    /// the chapters it backs, one row per chapter, or one row with no chapter.
+    /// The file ids of each series' <see cref="NewChapterBatch.Latest"/>. Read in the order of the
+    /// (SeriesId, DateAdded) index, so a series' batch is its rows up to the first gap.
     /// </summary>
-    private static async Task<(Dictionary<int, List<int>> Batches, List<FileChapterRow> Rows)> LatestBatchesAsync(
-        MakiDbContext db, int[]? ids, CancellationToken ct)
+    private static async Task<Dictionary<int, List<int>>> LatestBatchesAsync(MakiDbContext db, int[]? ids, CancellationToken ct)
     {
-        var files = ForSeries(db.ChapterFiles.AsNoTracking(), ids, f => f.SeriesId).Where(ChapterFile.IsNewContent);
-        var cutoffs = files
-            .GroupBy(f => f.SeriesId)
-            .Select(g => new { SeriesId = g.Key, From = g.Max(f => f.DateAdded).AddDays(-BatchWindowDays) });
-        var rows = await WithChapters(db, files
-                .Join(cutoffs, f => f.SeriesId, n => n.SeriesId, (f, n) => new { File = f, n.From })
-                .Where(x => x.File.DateAdded >= x.From)
-                .Select(x => x.File))
-            .ToListAsync(ct);
+        var files = ForSeries(db.ChapterFiles.AsNoTracking(), ids, f => f.SeriesId)
+            .Where(ChapterFile.IsNewContent)
+            .OrderByDescending(f => f.SeriesId)
+            .ThenByDescending(f => f.DateAdded)
+            .ThenByDescending(f => f.Id)
+            .Select(f => new FileAdded(f.Id, f.SeriesId, f.DateAdded))
+            .AsAsyncEnumerable();
 
         var batches = new Dictionary<int, List<int>>();
-        var unbounded = new HashSet<int>();
-        foreach (var group in rows.GroupBy(r => r.SeriesId))
+        List<int>? batch = null;
+        FileAdded last = default;
+        await foreach (var file in files.WithCancellation(ct))
         {
-            var batch = Latest(group);
-            var oldest = group.First(f => f.FileId == batch[^1]).DateAdded;
-            var newest = group.Max(f => f.DateAdded);
-            // A second of slack for SQLite rounding the cutoff to milliseconds.
-            if (newest > DateTime.MinValue.AddDays(BatchWindowDays + 1) &&
-                oldest >= newest.AddDays(-BatchWindowDays).AddSeconds(1) + NewChapterBatch.BatchGap)
+            if (file.SeriesId != last.SeriesId)
             {
-                batches[group.Key] = batch;
+                batches[file.SeriesId] = batch = [];
             }
-            else
+            else if (batch is not null && !NewChapterBatch.SameBatch(last.DateAdded, file.DateAdded))
             {
-                unbounded.Add(group.Key);
+                batch = null;
             }
+
+            batch?.Add(file.Id);
+            last = file;
         }
 
-        if (unbounded.Count > 0)
-        {
-            var seriesIds = unbounded.ToArray();
-            var whole = await WithChapters(db, files.Where(f => EF.Parameter(seriesIds).Contains(f.SeriesId))).ToListAsync(ct);
-            foreach (var group in whole.GroupBy(r => r.SeriesId))
-            {
-                batches[group.Key] = Latest(group);
-            }
-
-            rows = [.. rows.Where(r => !unbounded.Contains(r.SeriesId)), .. whole];
-        }
-
-        return (batches, rows);
-
-        static List<int> Latest(IEnumerable<FileChapterRow> rows) =>
-            NewChapterBatch.Latest(rows.DistinctBy(r => r.FileId).Select(r => new NewChapterBatch.File(r.FileId, r.DateAdded)));
+        return batches;
     }
-
-    private sealed record FileChapterRow(
-        int FileId, int SeriesId, DateTime DateAdded, int? ChapterId, int? ChapterSeriesId, decimal? Number, int? Volume);
-
-    private static IQueryable<FileChapterRow> WithChapters(MakiDbContext db, IQueryable<ChapterFile> files) =>
-        from f in files
-        join c in db.Chapters on (int?)f.Id equals c.ChapterFileId into backed
-        from c in backed.DefaultIfEmpty()
-        select new FileChapterRow(f.Id, f.SeriesId, f.DateAdded, (int?)c!.Id, (int?)c.SeriesId, c.Number, c.Volume);
 
     internal sealed record ChapterTallies(
         int SeriesId, int Wanted, int WithFile, int Known, int Removed, int Specials, int SpecialsHad, double? HighestMain,
