@@ -20,7 +20,7 @@ public sealed class SeriesScrobbleSectionTests : IDisposable
     private SeriesController Controller(Maki.Data.MakiDbContext db, int userId)
     {
         var settings = new FakeAppSettings();
-        return new SeriesController(new TestLocalizer(), db, null!, null!, null!, null!, null!, null!, null!, null!,
+        return new SeriesController(new TestLocalizer(), db, null!, null!, null!, null!, null!, null!, null!,
             null!, settings, null!, Scrobbler(), null!, null!, null!, null!, null!, null!,
             null!, new TestCurrentUser(userId), null!, null!, null!, NullLogger<SeriesController>.Instance);
     }

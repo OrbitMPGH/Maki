@@ -1765,7 +1765,7 @@ msgstr "La configuración de análisis de nombres de archivo cambió después de
 msgid "error.queue.onlyFailedCanRetry"
 msgstr "Solo se pueden reintentar elementos fallidos"
 
-#. English: Only torrent downloads are imported as files
+#. English: Only whole releases are imported as files
 #: src/Maki.Api/Controllers/QueueController.cs
 #, fuzzy
 msgid "error.queue.onlyTorrentImportable"
@@ -2145,6 +2145,30 @@ msgstr "Serie no encontrada"
 #, fuzzy
 msgid "error.release.searchExpired"
 msgstr "Este resultado de búsqueda ha caducado. Busca de nuevo y luego añade la versión."
+
+#. A grab of a volume archive a linked source (Madokami) hosts, while the same archive is already in the queue.
+#. English: This release is already in the download queue.
+#: src/Maki.Api/Services/ReleaseService.cs
+msgid "error.release.alreadyQueued"
+msgstr ""
+
+#. A grab or download of a volume archive from a linked source that was unlinked, disabled or signed out since.
+#. English: The source of this release is disabled, unlinked or not signed in.
+#: src/Maki.Api/Services/ReleaseService.cs
+msgid "error.release.directUnavailable"
+msgstr ""
+
+#. The source no longer lists the volume archive.
+#. English: The source no longer has this release.
+#: src/Maki.Api/Services/ReleaseService.cs
+msgid "error.release.directGone"
+msgstr ""
+
+#. The source replaced the volume archive since it was approved or queued.
+#. English: The source replaced this file since you chose it. Search again to grab the new one.
+#: src/Maki.Api/Services/ReleaseService.cs
+msgid "error.release.directChanged"
+msgstr ""
 
 #. Auto-resolution note when an admin approves a request but somebody else already added the
 #. series first: stored on SeriesRequest.ResolutionNote and shown verbatim next to the admin's own
@@ -5456,6 +5480,24 @@ msgstr "Capítulos descargados"
 msgid "error.download.noPages"
 msgstr "La fuente no devolvió páginas"
 
+#. A downloaded volume archive holds other chapters than the ones read from its page names before the download.
+#. English: The file holds different chapters than the source showed. Check it before importing.
+#: src/Maki.Api/Services/TorrentImportService.cs
+msgid "error.download.directContentsDiffer"
+msgstr ""
+
+#. The page names in a downloaded volume archive do not follow the series' own numbering.
+#. English: The chapter numbers inside this file don't match this series. Check it before importing.
+#: src/Maki.Api/Services/TorrentImportService.cs
+msgid "error.download.directContentsAmbiguous"
+msgstr ""
+
+#. Maki took the volume in place of single chapters on its own, so nobody is asked what to do with the file.
+#. English: The volume holds different chapters than the source showed, so they are downloaded one by one.
+#: src/Maki.Api/Services/DownloadFailureReason.cs
+msgid "error.download.volumeContentsDiffer"
+msgstr ""
+
 #. English: The approved source no longer has these pages
 #: src/Maki.Api/Services/ChapterDownloadProcessor.cs
 #, fuzzy
@@ -6885,6 +6927,11 @@ msgstr "Medir archivos de capítulos"
 #, fuzzy
 msgid "health.job.chapterPageCounts"
 msgstr "Contar páginas de capítulos"
+
+#. English: Read volume contents on sources
+#: src/Maki.Api/Services/JobLabels.cs
+msgid "health.job.releaseContents"
+msgstr ""
 
 #. English: Check for updates
 #: src/Maki.Api/Services/JobLabels.cs

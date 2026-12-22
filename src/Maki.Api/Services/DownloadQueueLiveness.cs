@@ -1,3 +1,4 @@
+using Maki.Core.Entities;
 using Maki.Data;
 using Microsoft.EntityFrameworkCore;
 
@@ -24,11 +25,10 @@ public sealed class DownloadQueueLiveness(IServiceScopeFactory scopes) : IDownlo
 
         using var scope = scopes.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
-        // ActiveChapterId is the computed "not in a terminal status" column that backs the one
-        // active row per chapter index, so it is exactly the liveness test the queue itself uses.
         var ids = queueItemIds.ToList();
         var alive = await db.DownloadQueue.IgnoreQueryFilters()
-            .Where(i => ids.Contains(i.Id) && i.ActiveChapterId != null)
+            .Where(i => ids.Contains(i.Id) && i.Status != QueueStatus.Completed && i.Status != QueueStatus.Failed &&
+                        i.Status != QueueStatus.Cancelled)
             .Select(i => i.Id)
             .ToListAsync(ct);
         return alive.ToHashSet();

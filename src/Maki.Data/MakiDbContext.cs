@@ -67,6 +67,7 @@ public class MakiDbContext(DbContextOptions<MakiDbContext> options, DataScope? s
     public DbSet<SourceSearchState> SourceSearchStates => Set<SourceSearchState>();
     public DbSet<ChapterSourceLink> ChapterSourceLinks => Set<ChapterSourceLink>();
     public DbSet<ChapterFold> ChapterFolds => Set<ChapterFold>();
+    public DbSet<SourceRelease> SourceReleases => Set<SourceRelease>();
     public DbSet<DownloadQueueItem> DownloadQueue => Set<DownloadQueueItem>();
     public DbSet<RootFolder> RootFolders => Set<RootFolder>();
     public DbSet<AppConfigEntry> AppConfig => Set<AppConfigEntry>();
@@ -784,7 +785,7 @@ public class MakiDbContext(DbContextOptions<MakiDbContext> options, DataScope? s
         // An all-folders scope skips the EXISTS the same way the series filter skips its own: every
         // series is visible then, and each row below has an enforced, cascading foreign key to its
         // series, so the subquery could only ever answer yes, one primary-key probe per row read.
-        // SourceQualitySample and SourceFailure reach Series only through their mapping, so they keep
+        // SourceQualitySample, SourceFailure and SourceRelease reach Series only through their mapping, so they keep
         // the plain form.
         //
         // Every entity on the required end of a relationship to Series needs one, and not for
@@ -886,6 +887,17 @@ public class MakiDbContext(DbContextOptions<MakiDbContext> options, DataScope? s
                 _scope.Unrestricted ||
                 _scope.AllRootFolders ||
                 Chapters.Any(c => c.Id == l.ChapterId));
+        });
+
+        modelBuilder.Entity<SourceRelease>(e =>
+        {
+            e.Ignore(r => r.FileName);
+            e.Ignore(r => r.Markers);
+            e.HasQueryFilter(r => _scope.Unrestricted || Series.Any(s => s.SourceMappings.Any(m => m.Id == r.SourceMappingId)));
+            e.HasIndex(r => new { r.SourceMappingId, r.Path }).IsUnique();
+            // What the background pass still has to read.
+            e.HasIndex(r => new { r.Contents, r.VolumeStart });
+            e.HasOne(r => r.SourceMapping).WithMany().HasForeignKey(r => r.SourceMappingId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<ChapterFold>(e =>

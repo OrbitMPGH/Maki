@@ -8,12 +8,6 @@ public static class ChapterIdentity
     public static bool Matches(Chapter chapter, SourceChapter sourceChapter)
     {
         sourceChapter = Labelled(sourceChapter);
-        if (sourceChapter.IsVolumeEntry)
-        {
-            return Chapter.IsVolumeEntry(chapter) && chapter.Volume == sourceChapter.Volume &&
-                   SourceLanguages.Same(chapter.Language, sourceChapter.Language);
-        }
-
         if (sourceChapter.Number is not null)
         {
             return chapter.Number == sourceChapter.Number &&
@@ -33,7 +27,7 @@ public static class ChapterIdentity
     /// is the same identity and all but the first are dropped.
     /// </summary>
     public static SourceChapter Labelled(SourceChapter chapter) =>
-        chapter is { Number: null, Title: null, IsVolumeEntry: false } && !string.IsNullOrWhiteSpace(chapter.NumberRaw)
+        chapter is { Number: null, Title: null } && !string.IsNullOrWhiteSpace(chapter.NumberRaw)
             ? chapter with { Title = chapter.NumberRaw.Trim() }
             : chapter;
 }

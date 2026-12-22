@@ -179,6 +179,63 @@ class DatedDecisionTests(unittest.TestCase):
         report["gates"][1]["passed"] = False
         self.assertFalse(ask()[0]["passed"])
 
+    def test_another_ranker_must_also_win_on_released_titles(self):
+        def verdict(released):
+            return dd.evaluate(make(gain=0.008, noise=0.035), "confirm", dict(GOOD_READN), reps=2000, released=released)
+
+        self.assertEqual(verdict(make(gain=0.005, noise=0.035))["verdict"], "ACCEPT")
+        rep = verdict(make(gain=0.0005, noise=0.035))
+        self.assertEqual((rep["verdict"], failed(rep)), ("REJECT", {"startN@40, released titles only"}))
+        self.assertIn("released titles only", dd.format_report(rep | {"base": "a", "cand": "b"}))
+        rep = dd.evaluate(make(gain=0.008), "confirm", dict(GOOD_READN), [dd.MISSING_RELEASED], reps=2000)
+        self.assertEqual((rep["verdict"], failed(rep)), ("DIAGNOSTIC-FAIL", {"startN@40, released titles only"}))
+        slices = make(gain=0.005)
+        slices[0].problems.append("global:cand:empty_pages")
+        self.assertEqual(verdict(slices)["problems"], ["released:global:cand:empty_pages"])
+
+    def test_a_ranker_is_not_graded_on_the_readers_it_was_trained_on(self):
+        def ask(base, cand, split="confirm", dropped=()):
+            engines = {"base": {"ranker": "a", "rankerCohorts": base}, "cand": {"ranker": "b", "rankerCohorts": cand}}
+            return dd.training_reader_problems(engines, {"droppedCohorts": list(dropped)}, split)
+
+        self.assertEqual(ask("", ""), [])
+        self.assertEqual(ask("", "g,r", dropped="gr"), [])
+        for dropped in ((), "g"):
+            self.assertEqual(ask("", "g,r", dropped=dropped), ["readn_report_keeps_training_readers"])
+        self.assertEqual(ask("g", "", dropped=()), ["readn_report_keeps_training_readers"])
+        self.assertEqual(ask("", "g", split="dev", dropped="g"), ["ranker_trained_on_dev_readers"])
+        self.assertEqual(ask("", None), ["ranker_training_not_recorded"])
+        same = {"ranker": "a", "rankerCohorts": "g"}
+        self.assertEqual(dd.training_reader_problems({"base": same, "cand": same}, None, "dev"), [])
+
+    def test_released_pages_must_come_from_the_same_cohorts_and_engines(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for name in ("global", "reader80"):
+                (Path(tmp) / name).mkdir()
+                (Path(tmp) / f"{name}.json").write_text(json.dumps({"requestsJsonlSha256": name}), encoding="utf-8")
+                (Path(tmp) / name / "cohort.json").write_text(json.dumps({"releasedFrom": name, "readers": [
+                    {"t_cut": "2025-01-01", "max_publish_date": "2024-12-31"}]}), encoding="utf-8")
+            a = mock.Mock(released=Path(tmp), global_cohort=Path(tmp) / "global.json",
+                          reader80_cohort=Path(tmp) / "reader80.json", base="a", cand="b")
+            about = {v: {"engine": {"ranker": v}, "seedWeighting": dd.APP_WEIGHTS} for v in "ab"}
+            full = {"global": about, "reader80": about}
+            with mock.patch.object(dd, "load_slice", return_value=("slice", about)):
+                self.assertEqual(dd.load_released(a, None, full), (["slice", "slice"], full))
+                other = {**full, "reader80": {**about, "b": {**about["b"], "engine": {"ranker": "c"}}}}
+                with self.assertRaises(dd.et.GradeError):
+                    dd.load_released(a, None, other)
+                a.reader80_cohort = a.global_cohort
+                with self.assertRaises(dd.et.GradeError):
+                    dd.load_released(a, None, full)
+
+                # The full cohort relabelled as the released one.
+                a.reader80_cohort = Path(tmp) / "reader80.json"
+                for row in ({"t_cut": "2025-01-01"}, {"t_cut": "2025-01-01", "max_publish_date": "2025-12-31"}):
+                    (Path(tmp) / "reader80" / "cohort.json").write_text(
+                        json.dumps({"releasedFrom": "reader80", "readers": [row]}), encoding="utf-8")
+                    with self.assertRaises(dd.et.GradeError):
+                        dd.load_released(a, None, full)
+
     def test_a_weighting_change_is_allowed_for_the_candidate_only(self):
         reader = next(u for u in range(1, 99) if up.dated_split(u) == "dev")
         cohort = {
@@ -214,9 +271,10 @@ class DatedDecisionTests(unittest.TestCase):
     def test_looks_are_counted(self):
         rep = judge(make(gain=0.005))
 
-        def look(log, pages):
+        def look(log, pages, released=None):
             about = {v: {"picksTsvSha256": v + pages, "seedWeighting": "equal", "engine": {"ranker": "off"}} for v in "ab"}
-            return dd.log_look(log, rep | {"base": "a", "cand": "b", "provenance": {"global": about}})
+            again = {"global": {v: {"picksTsvSha256": v + released} for v in "ab"}} if released else None
+            return dd.log_look(log, rep | {"base": "a", "cand": "b", "provenance": {"global": about}, "releasedProvenance": again})
 
         with tempfile.TemporaryDirectory() as tmp:
             log = Path(tmp) / "looks" / "confirm.jsonl"
@@ -224,6 +282,9 @@ class DatedDecisionTests(unittest.TestCase):
             dd.et.append_look(log, {"tool": "eval-temporal.py grade", "pages": {}})
             self.assertIn("repeat of look 1", look(log, "1"))
             self.assertIn("2 earlier with other pages", look(log, "2"))
+            self.assertIn("3 earlier with other pages", look(log, "1", released="1"))
+            self.assertIn("repeat of look 5", look(log, "1", released="1"))
+            self.assertNotIn("repeat", look(log, "1", released="2"))
             self.assertEqual(json.loads(log.read_text(encoding="utf-8").splitlines()[0])["verdict"], "ACCEPT")
 
     def test_the_look_is_logged_before_the_result_is_shown(self):
@@ -240,6 +301,7 @@ class DatedDecisionTests(unittest.TestCase):
                 self.assertEqual(shown.getvalue(), "")
                 self.assertEqual(dd.main([*args, f"--looks={tmp}/looks.jsonl"]), 1)
                 self.assertIn("DIAGNOSTIC-FAIL", shown.getvalue())
+                self.assertIn("missing_released_pages", shown.getvalue())
                 self.assertIn("confirm look 1", shown.getvalue())
         finally:
             dd.et.Catalogue, dd.load_slice = original

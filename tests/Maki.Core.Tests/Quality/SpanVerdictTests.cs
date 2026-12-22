@@ -344,4 +344,16 @@ public class SpanVerdictTests
         Assert.Equal(SpanOutcome.Proposal, verdict.Outcome);
         Assert.Equal([SpanVerdictReasons.VolumeSpanUnknown], verdict.Reasons);
     }
+
+    [Fact]
+    public void A_volume_known_to_hold_what_was_asked_for_may_be_taken()
+    {
+        Assert.Null(SpanVerdicts.RefuseRequested(Volume3, true, 1, Budget, Budget));
+        Assert.Equal(SpanVerdictReasons.VolumeSpanUnknown, SpanVerdicts.RefuseRequested(Volume3, false, 9, Mb, Budget));
+        Assert.Equal(SpanVerdictReasons.NothingToUpgrade, SpanVerdicts.RefuseRequested(Volume3, true, 0, Mb, Budget));
+        Assert.Equal(SpanVerdictReasons.OverBudget, SpanVerdicts.RefuseRequested(Volume3, true, 9, Budget + 1, Budget));
+        Assert.Equal(SpanVerdictReasons.OverBudget, SpanVerdicts.RefuseRequested(Volume3, true, 9, 0, Budget));
+        Assert.Equal(SpanVerdictReasons.WholeSeriesPack,
+            SpanVerdicts.RefuseRequested(new ReleaseSpan(new NumberRange(3, 4), []), true, 9, Mb, Budget));
+    }
 }

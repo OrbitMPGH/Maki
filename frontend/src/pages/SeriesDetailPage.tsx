@@ -95,6 +95,7 @@ import {
   useSearchChapter,
   useDownloadChapters,
   useDownloadNext,
+  type QueuedDownloads,
   useSearchMissing,
   useSeries,
   useSeriesDetail,
@@ -612,7 +613,7 @@ function SeriesDetailBody() {
   const numberingClashes = useMemo(() => parseNumberingClash(series?.numberingClash), [series?.numberingClash])
   /**
    * ChapterFile.SourceName is a scrape source's name, the sentinel "import" for a file the user
-   * brought in from disk, or "torrent:{indexer}". Only a scraped file can be re-fetched from a
+   * brought in from disk, "torrent:{indexer}", or "direct:{source}" for a volume a source hosts. Only a scraped file can be re-fetched from a
    * different source, so the badge says which kind it is.
    */
   const fileOrigin = useCallback((name: string, releaseName: string | null): FileOrigin => {
@@ -629,6 +630,11 @@ function SeriesDetailBody() {
           ? t`Grabbed from ${indexer}: ${releaseName}`
           : t`Grabbed from ${indexer}`
       return { label: t`Torrent`, scraped: false, hint }
+    }
+    if (name.startsWith('direct:')) {
+      const key = name.slice('direct:'.length)
+      const label = sources?.find((x) => x.name === key)?.displayName ?? key
+      return { label, scraped: false, hint: releaseName ? t`Grabbed from ${label}: ${releaseName}` : t`Grabbed from ${label}` }
     }
     return { label: name, scraped: false, hint: '' }
   }, [sources, t])
@@ -2437,13 +2443,19 @@ function SeriesDetailBody() {
     ) : chip
   })
 
+  const queuedWithVolumes = ({ queued, volumes }: QueuedDownloads) =>
+      queued > 0
+          ? staticT`Queued ${plural(volumes, { one: '# volume', other: '# volumes' })} and ${plural(queued, { one: '# chapter', other: '# chapters' })}`
+          : plural(volumes, { one: 'Queued # volume', other: 'Queued # volumes' })
+
   const queueNext = (count: number) => {
     downloadNext.mutate(
         { seriesId, count },
         {
           onSuccess: (r) => {
             setNextCountOpen(false)
-            if (r.queued > 0) notify.ok(plural(r.queued, { one: 'Queued # chapter', other: 'Queued # chapters' }))
+            if (r.volumes > 0) notify.ok(queuedWithVolumes(r))
+            else if (r.queued > 0) notify.ok(plural(r.queued, { one: 'Queued # chapter', other: 'Queued # chapters' }))
             else notify.info(staticT`Nothing left to queue. Every wanted chapter is on disk or already queued.`)
           },
         },
@@ -2453,7 +2465,11 @@ function SeriesDetailBody() {
   const queueAllWanted = () =>
       searchMissing.mutate(seriesId, {
         onSuccess: (r) =>
-            notify.ok(plural(r.queued, { one: 'Queued # missing chapter', other: 'Queued # missing chapters' })),
+            notify.ok(
+                r.volumes > 0
+                    ? queuedWithVolumes(r)
+                    : plural(r.queued, { one: 'Queued # missing chapter', other: 'Queued # missing chapters' }),
+            ),
       })
 
   const requestQueueAllWanted = () => {

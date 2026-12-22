@@ -28,7 +28,7 @@ public sealed class SeriesBulkOperationsTests : IDisposable
     private static SeriesController Controller(MakiDbContext db, ICurrentUser user) =>
         new(localizer: new TestLocalizer(), db: db, coverService: null!, chapterSyncService: null!,
             cbzLinkService: null!, relinkPlanner: null!, seriesCreation: null!, seriesRename: null!,
-            metadataRefresh: null!, downloadQueue: null!, downloadBatches: null!, appSettings: null!,
+            metadataRefresh: null!, downloads: null!, appSettings: null!,
             kavitaScans: null!, scrobbler: null!, stats: null!, mangaBakaStore: null!, similarSeries: null!,
             recommendationFeedback: null!, readingProfiles: null!, readingTimeEstimates: null!,
             sourceAvailability: null!, currentUser: user, userSettings: null!, notifications: null!,

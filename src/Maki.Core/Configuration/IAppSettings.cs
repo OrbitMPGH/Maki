@@ -581,6 +581,12 @@ public static class SettingKeys
     /// </summary>
     public const string DownloadsVolumeFirst = "downloads.volumefirst";
 
+    /// <summary>
+    /// "true" → downloading the next chapters of a series, by hand, in bulk or by Smart Download, takes a volume
+    /// a linked source hosts where it beats the chapters' own source (<c>VolumeSubstitution</c>). Off by default.
+    /// </summary>
+    public const string DownloadsVolumeSubstitution = "downloads.volumesubstitution";
+
     /// <summary>"true" turns on the daily automatic upgrade scan. A per-series manual scan ignores it.</summary>
     public const string UpgradesEnabled = "upgrades.enabled";
 

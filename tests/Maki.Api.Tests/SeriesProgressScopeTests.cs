@@ -316,7 +316,7 @@ public sealed class SeriesProgressScopeTests : IDisposable
     private async Task<SeriesDto> Row(int user, int id, FakeAppSettings settings)
     {
         using var db = _db.NewContext(user);
-        var controller = new SeriesController(new TestLocalizer(), db, null!, null!, null!, null!, null!, null!, null!,
+        var controller = new SeriesController(new TestLocalizer(), db, null!, null!, null!, null!, null!, null!,
             null!, null!, settings, null!, null!, null!, null!, null!, null!, null!, null!,
             new SourceAvailability(settings, new SourceRegistry([])), null!, new NullUserSettings(), null!, null!, null!);
         var list = (IEnumerable<SeriesDto>)((OkObjectResult)await controller.List(default)).Value!;

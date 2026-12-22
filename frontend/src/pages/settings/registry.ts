@@ -880,6 +880,18 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
     }),
   },
   {
+    id: 'volume-substitution',
+    tab: 'downloads',
+    since: 'next',
+    title: msg`Download a volume instead of its chapters`,
+    admin: true,
+    within: 'sources',
+    keywords: msg({
+      message: `volume, whole volume, next chapters, smart download, madokami, better quality`,
+      comment: `Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.`,
+    }),
+  },
+  {
     id: 'source-discovery',
     tab: 'downloads',
     since: 'next',
@@ -1023,7 +1035,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
     id: 'missing-chapter-search',
     tab: 'downloads',
     since: '0.37.0',
-    title: msg`Search torrents for chapters no source has`,
+    title: msg`Search releases for chapters no source has`,
     admin: true,
     within: 'volume-releases',
     keywords: msg({

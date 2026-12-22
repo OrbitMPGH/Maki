@@ -22,6 +22,8 @@ public class ReleaseTagsTests
     [InlineData("Digital-HD", true)]
     [InlineData("Digital Compilation", true)]
     [InlineData("Digitally", false)]
+    [InlineData("dig", true)]
+    [InlineData("web", false)]
     public void IsDigital_matches_the_exact_tag_or_a_digital_prefix_case_insensitively(string tag, bool expected)
     {
         Assert.Equal(expected, ReleaseTags.IsDigital([tag]));

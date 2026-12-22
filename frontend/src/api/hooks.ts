@@ -2438,11 +2438,17 @@ export function useDownloadChapterFrom() {
   )
 }
 
+/** Chapters queued one by one, and volumes queued in place of others. */
+export interface QueuedDownloads {
+  queued: number
+  volumes: number
+}
+
 /** Queues the next N wanted, undownloaded chapters of a series, lowest number first. */
 export function useDownloadNext() {
   return useApiMutation(
     ({ seriesId, count }: { seriesId: number; count: number }) =>
-      apiPost<{ queued: number }>(`/series/${seriesId}/download/next`, { count }),
+      apiPost<QueuedDownloads>(`/series/${seriesId}/download/next`, { count }),
     { invalidates: ['chapters', 'queue', 'queue-summary', 'series'] },
   )
 }
@@ -2727,7 +2733,7 @@ export function isQueueRemovalPending(id: number): boolean {
   return pendingQueueRemovals.has(id)
 }
 
-/** `blockRelease` only matters for a torrent row: it keeps the volume search from grabbing that release again. */
+/** `blockRelease` only matters for a release row: it keeps the volume search from grabbing that release again. */
 export function useRemoveQueueItem() {
   const queryClient = useQueryClient()
   const isQueueList = (q: { queryKey: readonly unknown[] }) =>
@@ -3559,7 +3565,7 @@ export function useDeleteSavedFilter() {
 
 export function useSearchMissing() {
   return useApiMutation(
-    (seriesId: number) => apiPost<{ queued: number }>(`/series/${seriesId}/searchmissing`),
+    (seriesId: number) => apiPost<QueuedDownloads>(`/series/${seriesId}/searchmissing`),
     { invalidates: ['queue', 'queue-summary', 'series'] },
   )
 }
@@ -4275,6 +4281,8 @@ export interface ReleaseSearchResult {
   releases: ReleaseRowDto[]
   /** Fewest seeders Maki takes a release with on its own; a manual grab ignores it. */
   minSeeders?: number
+  /** The indexer did not answer, so these are only what the linked sources host. */
+  indexerFailed?: boolean
 }
 
 export function useReleaseSearch(seriesId: number, enabled: boolean, query?: string) {
@@ -4300,7 +4308,7 @@ export function useGrabRelease() {
         { seriesId: payload.seriesId, release: { guid: payload.release.guid } },
       ),
     {
-      invalidates: ['queue', 'queue-summary'],
+      invalidates: (_, { seriesId }) => ['queue', 'queue-summary', ['direct-releases', seriesId]],
       onError: (error, { seriesId }) => {
         // The server forgot the search (restart or expiry), so the cached rows can no longer be grabbed.
         if (error instanceof ApiError && error.code === 'error.release.searchExpired') {
@@ -4772,6 +4780,8 @@ export interface DownloadSettings {
   volumeFirst: boolean
   /** Search a few library series per source every half hour for sources they are not linked to yet. */
   sourceDiscovery: boolean
+  /** Take a linked source's volume in place of the chapters in it when that is the better copy. */
+  volumeSubstitution: boolean
 }
 
 export type TorrentRemovalMode = 'never' | 'afterimport' | 'afterseeding'

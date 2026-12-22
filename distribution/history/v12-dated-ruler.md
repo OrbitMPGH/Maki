@@ -40,6 +40,7 @@ The rule on confirm:
 | startN@40 per third of shelves by fame | lower bound at least -0.0040 |
 | `passed` / `overlap` | upper bound at most +0.50 pp / +0.05 pp |
 | equal-weight `readN@40` report (`eval-decision.py`) | lower bound at least -0.0010, and its `passed`, `overlap` and `lost_next` gates hold |
+| unless only the seed weights change (added with `v14-ranker-next-start.md`): startN@40 on titles released before the cutoff | same as the first row |
 
 Dev asks for the gain and the guards, not for the interval, and never accepts. Reported and not gated: readers with a start in the first ten (interval about 1.6 points either way) and startN@10.
 

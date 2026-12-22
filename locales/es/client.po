@@ -491,7 +491,9 @@ msgid "{0, plural, one {# release skipped} other {# releases skipped}}"
 msgstr ""
 
 #. placeholder {0}: declined.data.length
+#. placeholder {0}: volumes.length
 #: src/components/settings/TorrentLifecycleFields.tsx
+#: src/components/SourceMappingsSection.tsx
 msgid "{0, plural, one {# release} other {# releases}}"
 msgstr ""
 
@@ -3580,9 +3582,8 @@ msgid "{rest, plural, one {and # more} other {and # more}}"
 msgstr "{rest, plural, one {y # más} many {y # más} other {y # más}}"
 
 #: src/components/ReleaseSearchModal.tsx
-#, fuzzy
-msgid "{resultCount, plural, one {# result} other {# results}} from {indexerCount, plural, one {# indexer} other {# indexers}}"
-msgstr "{resultCount, plural, one {# resultado} many {# resultados} other {# resultados}} de {indexerCount, plural, one {# indexador} many {# indexadores} other {# indexadores}}"
+msgid "{resultCount, plural, one {# result} other {# results}} from {sourceCount, plural, one {# source} other {# sources}}"
+msgstr ""
 
 #: src/pages/ActivityPage.tsx
 #, fuzzy
@@ -3943,6 +3944,10 @@ msgstr "{skippedHardlinks, plural, one {# archivo con enlace físico omitido} ma
 msgid "{skippedNonLibrary, plural, one {# manga that is not in the library was skipped.} other {# manga that are not in the library were skipped.}}"
 msgstr "{skippedNonLibrary, plural, one {Se omitió # manga que no está en la biblioteca.} many {Se omitieron # mangas que no están en la biblioteca.} other {Se omitieron # mangas que no están en la biblioteca.}}"
 
+#: src/sourceLabels.ts
+msgid "{source} (volume)"
+msgstr ""
+
 #: src/pages/ActivityPage.tsx
 #, fuzzy
 msgid "{source} {tierLabel} ({score})"
@@ -3975,6 +3980,10 @@ msgstr "{sourceName} (prioridad {priority})"
 #, fuzzy
 msgid "{sourceName} enabled"
 msgstr "{sourceName} activada"
+
+#: src/components/SourceMappingsSection.tsx
+msgid "{sourceName} hosts whole volumes. Open to grab one."
+msgstr ""
 
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
@@ -4618,6 +4627,10 @@ msgstr "{visibleCount} de {totalCount}"
 #, fuzzy
 msgid "{volumes, plural, one {# volume} other {# volumes}}"
 msgstr "{volumes, plural, one {# tomo} many {# tomos} other {# tomos}}"
+
+#: src/pages/SeriesDetailPage.tsx
+msgid "{volumes, plural, one {Queued # volume} other {Queued # volumes}}"
+msgstr ""
 
 #: src/pages/rewind/slides.tsx
 #, fuzzy
@@ -6480,6 +6493,12 @@ msgstr "Añadido por ti"
 msgid "Added manually"
 msgstr "Añadido manualmente"
 
+#: src/components/ReleaseSearchModal.tsx
+#: src/components/SourceReleases.tsx
+#: src/components/upgrades/TorrentProposalCard.tsx
+msgid "Added to the queue: {title}"
+msgstr ""
+
 #: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "Added within"
@@ -8101,9 +8120,8 @@ msgid "Before 2000"
 msgstr "Antes de 2000"
 
 #: src/pages/settings/DownloadCards.tsx
-#, fuzzy
-msgid "Before downloading from sources, a new series asks your indexers for a volume release. While it waits for approval (up to 48 hours) or downloads (up to 72 hours), sources skip the chapters it covers. Needs Prowlarr or Jackett and a quality profile that upgrades to volumes. Downloads you start yourself are never held."
-msgstr "Antes de descargar de las fuentes, una serie nueva pide a tus indexadores una versión en tomos. Mientras espera aprobación (hasta 48 horas) o descarga (hasta 72 horas), las fuentes omiten los capítulos que cubre. Requiere Prowlarr o Jackett y un perfil de calidad que mejore a tomos. Las descargas que inicias tú nunca se retienen."
+msgid "Before downloading from sources, a new series looks for a volume release. While it waits for approval (up to 48 hours) or downloads (up to 72 hours), sources skip the chapters it covers. Needs Prowlarr or Jackett, or a linked source that hosts volumes, and a quality profile that upgrades to volumes. Downloads you start yourself are never held."
+msgstr ""
 
 #: src/pages/SetupAccountPage.tsx
 #, fuzzy
@@ -8224,10 +8242,22 @@ msgstr "Páginas en blanco y negro"
 msgid "Black-and-white pages, {rowLabel}"
 msgstr "Páginas en blanco y negro, {rowLabel}"
 
+#: src/components/SourceReleases.tsx
+msgid "Block"
+msgstr ""
+
+#: src/components/SourceReleases.tsx
+msgid "Block {title}"
+msgstr ""
+
 #: src/components/ScanlationGroupsModal.tsx
 #, fuzzy
 msgid "Block a group"
 msgstr "Bloquear un grupo"
+
+#: src/components/SourceReleases.tsx
+msgid "Blocked"
+msgstr ""
 
 #: src/components/settings/PushNotificationsSection.tsx
 #, fuzzy
@@ -8797,6 +8827,10 @@ msgstr "Cap. {list}"
 #, fuzzy
 msgid "ch. {nextChapter} onward not adapted"
 msgstr "cap. {nextChapter} en adelante sin adaptación"
+
+#: src/api/directReleases.ts
+msgid "Ch. {range}"
+msgstr ""
 
 #: src/components/discover/DiscoverSeedStrip.tsx
 #, fuzzy
@@ -12067,6 +12101,10 @@ msgstr "Dígito {digit} de 6"
 msgid "Dim"
 msgstr "Atenuar"
 
+#: src/components/ReleaseSearchModal.tsx
+msgid "Direct"
+msgstr ""
+
 #: src/components/settings/ReadingProfilesSection.tsx
 #: src/pages/reader/ReaderSettings.tsx
 #, fuzzy
@@ -12268,9 +12306,8 @@ msgid "Don't enhance"
 msgstr "No mejorar"
 
 #: src/components/QueueActions.tsx
-#, fuzzy
-msgid "Don't grab removed torrent releases again"
-msgstr "No volver a buscar versiones de torrents que se quitaron"
+msgid "Don't grab removed releases again"
+msgstr ""
 
 #: src/pages/ActivityPage.tsx
 #, fuzzy
@@ -12359,6 +12396,11 @@ msgstr "Descargar {missingWanted} solicitados"
 #, fuzzy
 msgid "Download {name}"
 msgstr "Descargar {name}"
+
+#: src/pages/settings/DownloadCards.tsx
+#: src/pages/settings/registry.ts
+msgid "Download a volume instead of its chapters"
+msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -15013,10 +15055,15 @@ msgid "gpu, graphics card, intel arc, upscaling, notification"
 msgstr "gpu, tarjeta gráfica, intel arc, escalado, notificación"
 
 #: src/components/ReleaseSearchModal.tsx
+#: src/components/SourceReleases.tsx
 #: src/components/upgrades/TorrentProposalCard.tsx
 #, fuzzy
 msgid "Grab"
 msgstr "Obtener"
+
+#: src/components/SourceReleases.tsx
+msgid "Grab {title}"
+msgstr ""
 
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
@@ -15027,6 +15074,14 @@ msgstr "Obtenido de {indexer}"
 #, fuzzy
 msgid "Grabbed from {indexer}: {releaseName}"
 msgstr "Obtenido de {indexer}: {releaseName}"
+
+#: src/pages/SeriesDetailPage.tsx
+msgid "Grabbed from {label}"
+msgstr ""
+
+#: src/pages/SeriesDetailPage.tsx
+msgid "Grabbed from {label}: {releaseName}"
+msgstr ""
 
 #: src/pages/settings/DownloadCards.tsx
 #, fuzzy
@@ -16164,6 +16219,10 @@ msgstr "En cola"
 msgid "In the library"
 msgstr "En la biblioteca"
 
+#: src/components/SourceReleases.tsx
+msgid "In the queue"
+msgstr ""
+
 #: src/pages/rewind/slides.tsx
 #, fuzzy
 msgid "in the reader"
@@ -16180,6 +16239,7 @@ msgid "in your library"
 msgstr ""
 
 #: src/components/discover/DiscoverLibraryRail.tsx
+#: src/components/SourceReleases.tsx
 #, fuzzy
 msgid "In your library"
 msgstr "En tu biblioteca"
@@ -16316,7 +16376,6 @@ msgstr "Análisis del índice {scanId}: {scanStatus}"
 msgid "indexed only"
 msgstr "solo indexado"
 
-#: src/components/ReleaseSearchModal.tsx
 #: src/components/settings/IndexerForm.tsx
 #: src/components/SetupWizard.tsx
 #: src/pages/settings/DownloadCards.tsx
@@ -16571,6 +16630,10 @@ msgstr "Italiano"
 #, fuzzy
 msgid "Items {start}–{end}"
 msgstr "Elementos {start}–{end}"
+
+#: src/api/upgrades.ts
+msgid "Its chapter numbers don't match this series"
+msgstr ""
 
 #: src/pages/LibraryPage.tsx
 #: src/pages/SeriesDetailPage.tsx
@@ -18228,6 +18291,10 @@ msgstr "Maki no pudo leer la carpeta de entrada: {0}"
 msgid "Maki downloads from the first column first."
 msgstr "Maki descarga primero desde la primera columna."
 
+#: src/components/ReleaseSearchModal.tsx
+msgid "Maki downloads it from the source itself, without seeders."
+msgstr ""
+
 #: src/components/series/CoverPicker.tsx
 #, fuzzy
 msgid "Maki downloads the image itself, from a public address only."
@@ -18348,6 +18415,10 @@ msgstr ""
 #, fuzzy
 msgid "Maki won't find series on this site by itself. You'll link each series by pasting its address on the series page."
 msgstr "Maki no encontrará series en este sitio por sí solo. Vincularás cada serie pegando su dirección en la página de la serie."
+
+#: src/components/SourceReleases.tsx
+msgid "Maki won't grab this release on its own. You can still grab it here."
+msgstr ""
 
 #: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
@@ -19695,9 +19766,8 @@ msgid "names more than one series"
 msgstr "nombra más de una serie"
 
 #: src/components/pageconversion/RuleEditor.tsx
-#, fuzzy
-msgid "Names such as import or mangafire. End with * to match a prefix, like torrent:*."
-msgstr "Nombres como import o mangafire. Termina con * para coincidir con un prefijo, como torrent:*."
+msgid "Names such as import or mangafire. End with * to match a prefix, like torrent:* or direct:*."
+msgstr ""
 
 #: src/pages/settings/LibraryCards.tsx
 #: src/pages/settings/registry.ts
@@ -19731,9 +19801,8 @@ msgid "Needs a second timed series."
 msgstr "Hace falta una segunda serie cronometrada."
 
 #: src/pages/settings/DownloadCards.tsx
-#, fuzzy
-msgid "Needs an indexer and a download client."
-msgstr "Necesita un indexador y un cliente de descargas."
+msgid "Needs an indexer and a download client, or a linked source that hosts volumes, like Madokami."
+msgstr ""
 
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
@@ -24320,6 +24389,10 @@ msgstr "En cola {chapterLbl}"
 msgid "Queued {outstanding}"
 msgstr "En cola {outstanding}"
 
+#: src/pages/SeriesDetailPage.tsx
+msgid "Queued {volumes, plural, one {# volume} other {# volumes}} and {queued, plural, one {# chapter} other {# chapters}}"
+msgstr ""
+
 #: src/api/upgrades.ts
 #, fuzzy
 msgid "Queued a volume release"
@@ -25981,6 +26054,10 @@ msgstr "Quitar estas condiciones"
 msgid "Remove this reading goal?"
 msgstr "¿Quitar esta meta de lectura?"
 
+#: src/pages/ActivityPage.tsx
+msgid "Remove this release?"
+msgstr ""
+
 #: src/components/SetupWizard.tsx
 #: src/pages/settings/LibraryCards.tsx
 #, fuzzy
@@ -25991,11 +26068,6 @@ msgstr "¿Quitar esta carpeta raíz?"
 #, fuzzy
 msgid "Remove this series from the device"
 msgstr "Quitar esta serie del dispositivo"
-
-#: src/pages/ActivityPage.tsx
-#, fuzzy
-msgid "Remove this torrent?"
-msgstr "¿Quitar este torrent?"
 
 #: src/components/series/EditMetadataModal.tsx
 #, fuzzy
@@ -28137,6 +28209,10 @@ msgstr "Buscar"
 msgid "Search for “{typed}”"
 msgstr "Buscar “{typed}”"
 
+#: src/pages/settings/DownloadCards.tsx
+msgid "Search for volume releases"
+msgstr ""
+
 #: src/components/CatalogueRules.tsx
 #, fuzzy
 msgid "Search genres and tags"
@@ -28193,6 +28269,11 @@ msgstr "Consulta de búsqueda"
 msgid "Search releases"
 msgstr "Buscar publicaciones"
 
+#: src/pages/settings/DownloadCards.tsx
+#: src/pages/settings/registry.ts
+msgid "Search releases for chapters no source has"
+msgstr ""
+
 #: src/pages/settings/CustomSourceWizard.tsx
 #, fuzzy
 msgid "Search section"
@@ -28242,17 +28323,6 @@ msgstr "Vuelve a buscar en las fuentes restantes este título. Las fuentes ya vi
 #, fuzzy
 msgid "Search titles"
 msgstr "Buscar títulos"
-
-#: src/pages/settings/DownloadCards.tsx
-#: src/pages/settings/registry.ts
-#, fuzzy
-msgid "Search torrents for chapters no source has"
-msgstr "Buscar torrents de capítulos que ninguna fuente tiene"
-
-#: src/pages/settings/DownloadCards.tsx
-#, fuzzy
-msgid "Search torrents for volume releases"
-msgstr "Buscar publicaciones de volumen en torrents"
 
 #: src/components/series/SeriesActionsMenu.tsx
 #, fuzzy
@@ -28310,17 +28380,13 @@ msgstr "Buscando en {workingSeries}"
 msgid "Searching for missing chapters"
 msgstr "Buscando capítulos que faltan"
 
-#: src/components/ReleaseSearchModal.tsx
-#, fuzzy
-msgid "Searching indexers…"
-msgstr "Buscando indexadores…"
-
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
 msgid "Searching sources for a match…"
 msgstr "Buscando coincidencias en las fuentes…"
 
 #: src/components/CreditPicker.tsx
+#: src/components/ReleaseSearchModal.tsx
 msgid "Searching…"
 msgstr ""
 
@@ -30048,6 +30114,7 @@ msgstr "Título de orden"
 
 #: src/components/pageconversion/RuleEditor.tsx
 #: src/components/QueueActions.tsx
+#: src/components/ReleaseSearchModal.tsx
 #: src/components/series/ChapterViewMenu.tsx
 #: src/components/series/CoverPicker.tsx
 #: src/components/SourceMappingsSection.tsx
@@ -31277,6 +31344,10 @@ msgstr "Las filas del catálogo necesitan la base de datos local de MangaBaka (A
 msgid "The chapter numbers are in the archive's page file names. Certain."
 msgstr "Los números de capítulo aparecen en los nombres de archivo de las páginas del archivo. Certeza alta."
 
+#: src/api/queue.ts
+msgid "The chapter numbers inside this file don't match this series. Check it before importing."
+msgstr ""
+
 #. placeholder {0}: site.chapterError
 #: src/pages/settings/CustomSourceWizard.tsx
 #, fuzzy
@@ -31451,6 +31522,10 @@ msgstr "El archivo ha cambiado o ya no está, así que esto no se puede volver a
 msgid "The file has not changed since, so you can run this again."
 msgstr "El archivo no ha cambiado desde entonces, así que puedes volver a ejecutar esto."
 
+#: src/api/queue.ts
+msgid "The file holds different chapters than the source showed. Check it before importing."
+msgstr ""
+
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "The file is already off the disk, so nothing is deleted. This drops the record that still says the chapters are downloaded, which is why they read as available on the series page."
@@ -31547,6 +31622,10 @@ msgstr "El proveedor de identidad rechazó la solicitud de inicio de sesión. Re
 #, fuzzy
 msgid "The identity provider returned no subject"
 msgstr "El proveedor de identidad no devolvió ningún sujeto"
+
+#: src/components/ReleaseSearchModal.tsx
+msgid "The indexer did not answer. These are the releases your linked sources have."
+msgstr ""
 
 #. Glossary: what the manga term "Ainu" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
 #: src/lib/glossary/terms.ts
@@ -32046,9 +32125,21 @@ msgid "The source needs FlareSolverr to get past its anti-bot check (Settings �
 msgstr "La fuente necesita FlareSolverr para superar su comprobación antibots (Ajustes → Descargas)"
 
 #: src/api/queue.ts
+msgid "The source no longer has this release."
+msgstr ""
+
+#: src/api/queue.ts
+msgid "The source of this release is disabled, unlinked or not signed in."
+msgstr ""
+
+#: src/api/queue.ts
 #, fuzzy
 msgid "The source refused the request"
 msgstr "La fuente rechazó la solicitud"
+
+#: src/api/queue.ts
+msgid "The source replaced this file since you chose it. Search again to grab the new one."
+msgstr ""
 
 #: src/api/queue.ts
 #, fuzzy
@@ -32193,6 +32284,10 @@ msgstr "Se detuvo el escaneo de mejoras."
 #, fuzzy
 msgid "The upscaling settings were saved while measuring. Try again to measure with them."
 msgstr "Los ajustes de escalado se guardaron mientras se medía. Vuelve a intentarlo para medir con ellos."
+
+#: src/api/queue.ts
+msgid "The volume holds different chapters than the source showed, so they are downloaded one by one."
+msgstr ""
 
 #. Glossary: what the manga term "Sengoku" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
 #: src/lib/glossary/terms.ts
@@ -33453,10 +33548,18 @@ msgstr "No autorizado"
 msgid "Unavailable"
 msgstr "No disponible"
 
+#: src/components/SourceReleases.tsx
+msgid "Unblock"
+msgstr ""
+
 #: src/components/ScanlationGroupsModal.tsx
 #, fuzzy
 msgid "Unblock {name}"
 msgstr "Desbloquear {name}"
+
+#: src/components/SourceReleases.tsx
+msgid "Unblock {title}"
+msgstr ""
 
 #: src/components/ImportReviewModal.tsx
 #: src/components/RelinkFilesModal.tsx
@@ -34293,6 +34396,10 @@ msgstr "Usar tu aplicación de autenticación"
 msgid "Used by Komga and OPDS clients and written to ComicInfo.xml. Leave blank for Automatic."
 msgstr "Lo usan los clientes de Komga y OPDS, y se escribe en ComicInfo.xml. Déjalo en blanco para Automático."
 
+#: src/pages/settings/DownloadCards.tsx
+msgid "Used when a linked source such as Madokami has a better copy as a volume. It may bring more chapters than you asked for. Series set to manual priority are left out."
+msgstr ""
+
 #: src/components/settings/SecuritySection.tsx
 #, fuzzy
 msgid "Used when creating an account."
@@ -34588,6 +34695,10 @@ msgstr "Vol. {0}"
 msgid "Vol. {fileVolume}"
 msgstr "Vol. {fileVolume}"
 
+#: src/api/directReleases.ts
+msgid "Vol. {range}"
+msgstr ""
+
 #: src/components/import/ManualImport.tsx
 #: src/components/series/chapterTable.ts
 #: src/components/SeriesScrobbleSection.tsx
@@ -34655,6 +34766,10 @@ msgstr "Volumen {volume}"
 msgid "volume first, volume release, new series, torrent, indexer, hold sources"
 msgstr "tomo primero, versión en tomos, serie nueva, torrent, indexador, retener fuentes"
 
+#: src/pages/stats/labels.ts
+msgid "Volume from a source"
+msgstr ""
+
 #: src/pages/settings/LibraryCards.tsx
 #, fuzzy
 msgid "Volume markers"
@@ -34703,7 +34818,13 @@ msgstr "Volumen mejorado"
 msgid "volume, volume packs, volume search, auto-grab, proposals, torrent, missing chapters, licensed, seeders, minimum seeders"
 msgstr "tomo, packs de tomos, búsqueda de tomos, descarga automática, propuestas, torrent, capítulos que faltan, con licencia, seeders, seeders mínimos"
 
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+msgid "volume, whole volume, next chapters, smart download, madokami, better quality"
+msgstr ""
+
 #: src/components/discover/DiscoverGlance.tsx
+#: src/components/SourceReleases.tsx
 #: src/pages/SeriesDetailPage.tsx
 #: src/pages/settings/LibraryCards.tsx
 #, fuzzy

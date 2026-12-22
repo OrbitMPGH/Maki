@@ -217,7 +217,7 @@ public abstract class PageConversionTestBase : IDisposable
     }
 
     protected SeriesController SeriesController(MakiDbContext db) =>
-        new(new TestLocalizer(), db, null!, null!, null!, null!, null!, null!, null!, null!,
+        new(new TestLocalizer(), db, null!, null!, null!, null!, null!, null!, null!,
             null!, null!, null!, null!, null!, null!, null!, null!, null!, null!,
             new SourceAvailability(_world.Settings, new SourceRegistry([])), null!, null!, null!, null!,
             NullLogger<SeriesController>.Instance);

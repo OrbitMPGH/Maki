@@ -27,7 +27,7 @@ public sealed class RatingBreakdownTests : IDisposable
             mangaUpdates: null!, logger: NullLogger<ScrobbleService>.Instance);
 
     private SeriesController Series(Maki.Data.MakiDbContext db, int userId) =>
-        new(new TestLocalizer(), db, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!,
+        new(new TestLocalizer(), db, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!,
             Scrobbler(), null!, null!, null!, null!, null!, null!, null!, new TestCurrentUser(userId), null!,
             null!, null!, null!);
 

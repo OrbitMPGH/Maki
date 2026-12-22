@@ -160,6 +160,24 @@ public static class QualityScorer
         return candidateRank == currentRank && candidateScore >= currentScore;
     }
 
+    /// <summary>
+    /// Whether an unmeasured release is worth taking instead of the copy a source would give: a higher tier,
+    /// within <see cref="UpgradeProfile.MaxTierScoreDrop"/>. An equal tier is not enough, since nothing measured
+    /// says the release is better, and a copy of unknown tier cannot be shown to be worse.
+    /// </summary>
+    public static bool OutranksUnmeasured(UpgradeProfile profile, QualityScore current, QualityScore candidate)
+    {
+        if (!Allows(profile, candidate.Tier) || current.Tier == QualityTier.Unknown)
+        {
+            return false;
+        }
+
+        return !Allows(profile, current.Tier) ||
+               Rank(profile, candidate.Tier) > Rank(profile, current.Tier) &&
+               (profile.MaxTierScoreDrop is not { } maxDrop ||
+                WithoutMeasured(candidate).Score >= WithoutMeasured(current).Score - maxDrop);
+    }
+
     private static QualityScore WithoutMeasured(QualityScore score) => score with
     {
         Score = score.Score - score.ResolutionPoints - score.CompressionPoints,

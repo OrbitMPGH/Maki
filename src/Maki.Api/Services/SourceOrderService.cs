@@ -71,8 +71,7 @@ public class SourceOrderService(SourceRegistry registry, ChapterFileQualityServi
                 new Dictionary<int, SourceDemotion>());
         }
 
-        var evaluator = await new UpgradeEvaluationService(db, quality).ForSeriesAsync(seriesId, ct)
-                        ?? new UpgradeEvaluator(DefaultProfile(), [], quality);
+        var evaluator = await EvaluatorAsync(db, seriesId, ct);
         var estimates = await SourceQualitySamples.EstimatesAsync(db, seriesId, ct);
         var unmeasured = mappings.Where(m => !estimates.ContainsKey(m.Id)).Select(m => m.SourceName).Distinct().ToList();
         var library = unmeasured.Count == 0
@@ -147,8 +146,7 @@ public class SourceOrderService(SourceRegistry registry, ChapterFileQualityServi
             return releases;
         }
 
-        var evaluator = await new UpgradeEvaluationService(db, quality).ForSeriesAsync(seriesId, ct)
-                        ?? new UpgradeEvaluator(DefaultProfile(), [], quality);
+        var evaluator = await EvaluatorAsync(db, seriesId, ct);
         var profile = evaluator.Profile;
         if (!QualityScorer.Allows(profile, QualityTier.Official))
         {
@@ -191,8 +189,13 @@ public class SourceOrderService(SourceRegistry registry, ChapterFileQualityServi
         }
     }
 
+    /// <summary>The series' own profile, or the default tier order at the starter weights when it has none.</summary>
+    internal async Task<UpgradeEvaluator> EvaluatorAsync(MakiDbContext db, int seriesId, CancellationToken ct) =>
+        await new UpgradeEvaluationService(db, quality).ForSeriesAsync(seriesId, ct)
+        ?? new UpgradeEvaluator(DefaultProfile(), [], quality);
+
     /// <summary>The mappings that go last whatever they score, and why.</summary>
-    private static async Task<Dictionary<int, SourceDemotion>> DemotedAsync(
+    internal static async Task<Dictionary<int, SourceDemotion>> DemotedAsync(
         MakiDbContext db, int seriesId, IReadOnlyCollection<SourceMapping> mappings, CancellationToken ct)
     {
         var outcomes = await OutcomesAsync(db, mappings, ct);
