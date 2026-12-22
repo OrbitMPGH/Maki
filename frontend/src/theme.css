@@ -1095,6 +1095,17 @@ body {
 .mantine-AppShell-root {
   --app-shell-header-offset: calc(var(--app-shell-header-height, 0rem) + var(--safe-top));
 }
+/* Mantine sets this to 0ms on the root while the window resizes and shortly after every start. Inherited
+   by everything, each change would restyle every element on the page; only the shell's parts read it. */
+@property --app-shell-transition-duration {
+  syntax: '*';
+  inherits: false;
+}
+.mantine-AppShell-header,
+.mantine-AppShell-navbar,
+.mantine-AppShell-main {
+  --app-shell-transition-duration: inherit;
+}
 /* Wide windows leave a widening margin on the right so the last column isn't jammed against the
    scrollbar. It ramps from the plain page padding around 1330px up to 10rem. Bleeding bands give
    back --page-gutter-start/-end rather than the shell padding. */
