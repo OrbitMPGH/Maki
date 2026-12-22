@@ -76,3 +76,6 @@ scripts/doc-shots/backend.log
 docs/mockup-kit/icons.js
 docs/mockup-kit/covers.js
 docs/mockup-kit/covers/
+
+# Python bytecode from the distribution/ tools and tests
+__pycache__/

@@ -8,11 +8,16 @@ from any year, stays as an equal-weight guard through its own eval-decision.py r
       --global-cohort <cohort.json> --global-picks <dir>
       --reader80-cohort <cohort.json> --reader80-picks <dir>
       --index-meta <tsv> --dump <mangabaka.db> --listed <next-listed.tsv>
-      --readn <eval-decision.py --json report> --looks <confirm-looks.jsonl>
+      --readn <eval-decision.py --json report, from readers on the same split> --looks <confirm-looks.jsonl>
 
 The dated readers are split once, by reader (user_partition.dated_split): a third is `dev`, for
 choosing and tuning, and the rest is `confirm`, for one look per finished candidate. `dev` never
-accepts anything. Every confirm look is logged to --looks, because these readers get reused.
+accepts anything. Every confirm look is logged to --looks before its result is shown, because these
+readers get reused.
+
+Both arms must be scored with the app's seed weights. A candidate that changes the weights needs
+--weighting-change; when nothing else changes, its equal-weight readN@40 pages are the baseline's own
+and no readN report is asked for.
 
 The rule on `confirm`:
   primary   startN@40, the mean of the two cohorts: interval above 0 and gain at least MIN_GAIN.
@@ -36,7 +41,6 @@ import json
 import math
 import sys
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
 from pathlib import Path
 
 import numpy as np
@@ -60,6 +64,9 @@ def _load(name: str, filename: str):
 
 et = _load("eval_temporal", "eval-temporal.py")
 dec = _load("eval_decision", "eval-decision.py")
+
+# The parts of an engine record (eval-reco-labels.cs `EngineOf`), for naming what differs.
+ENGINE_PARTS = ("settings", "votes", "coread", "taste", "feel", "ease", "common", "prior", "ranker")
 
 MIN_GAIN = 0.0020
 MARGINS = {
@@ -94,7 +101,9 @@ class DatedSlice:
     problems: list[str] = field(default_factory=list)
 
 
-def load_slice(name: str, cohort_path: str, picks_dir: str, base: str, cand: str, cat, split: str) -> tuple[DatedSlice, dict]:
+def load_slice(
+    name: str, cohort_path: str, picks_dir: str, base: str, cand: str, cat, split: str, weighting_change: bool = False,
+) -> tuple[DatedSlice, dict]:
     cohort, _, loaded = et.load_graded_pages(cohort_path, picks_dir, [base, cand], cat)
     if cohort["mode"] != name:
         raise et.GradeError(f"{cohort_path} is the '{cohort['mode']}' cohort, expected '{name}'")
@@ -128,15 +137,18 @@ def load_slice(name: str, cohort_path: str, picks_dir: str, base: str, cand: str
             problems.append(f"{name}:{v}:legacy_unreserved_artifacts")
         if any(not pages[i] for i in rows):
             problems.append(f"{name}:{v}:empty_pages")
-    if loaded[base][1].get("seedWeighting", "equal") != APP_WEIGHTS:
-        problems.append(f"{name}:baseline_not_app_weighted({loaded[base][1].get('seedWeighting', 'equal')})")
+        weighting = sidecar.get("seedWeighting", "equal")
+        if weighting != APP_WEIGHTS and not (v == cand and weighting_change):
+            problems.append(f"{name}:{v}:not_app_weighted({weighting})")
+        if not sidecar.get("engine"):
+            problems.append(f"{name}:{v}:engine_not_recorded")
 
     seed_household = np.array([
         sum(1 for s in readers[i]["seeds"] if cat.awareness.get(s, 0.0) >= 0.10) / len(readers[i]["seeds"])
         for i in rows
     ])
     about = {
-        v: {k: loaded[v][1].get(k) for k in ("picksTsvSha256", "rankerPayloadSha256", "seedWeighting")}
+        v: {k: loaded[v][1].get(k) for k in ("picksTsvSha256", "seedWeighting", "engine")}
         for v in (base, cand)
     }
     return DatedSlice(
@@ -151,7 +163,16 @@ def load_slice(name: str, cohort_path: str, picks_dir: str, base: str, cand: str
     ), about
 
 
-def readn_gate(report: dict | None, base: str, cand: str, rankers: dict[str, str | None] | None) -> tuple[dict, list[str]]:
+def engine_differences(a: dict | None, b: dict | None) -> list[str]:
+    """Which parts of two engine records differ. An unrecorded engine differs from everything."""
+    if not a or not b:
+        return ["not recorded"]
+    return [part for part in ENGINE_PARTS if a.get(part) != b.get(part)]
+
+
+def readn_gate(
+    report: dict | None, base: str, cand: str, engines: dict[str, dict | None], split: str,
+) -> tuple[dict, list[str]]:
     """The equal-weight readN@40 guard: not worse overall, and the page guards of its report hold.
 
     Its per-third readN gates are left out. Thirds are judged on dated reading here, and a thousand
@@ -161,17 +182,30 @@ def readn_gate(report: dict | None, base: str, cand: str, rankers: dict[str, str
         "name": "readN@40 (equal weights)", "kind": "guard", "point": math.nan, "ci95": [math.nan, math.nan],
         "margin": MARGINS["readn"], "direction": "lb>=margin", "passed": False,
     }
+    if not engine_differences(engines["base"], engines["cand"]):
+        # The arms differ in seed weights alone, and this guard scores every seed equally.
+        return gate | {"point": 0.0, "ci95": [0.0, 0.0], "passed": True, "same_engine": True}, []
     if report is None:
         return gate, ["missing_readn_report"]
     problems = []
-    if report.get("missing_guards"):
+    if report.get("diagnostic") or report.get("missing_guards"):
         problems.append("readn_report_is_diagnostic")
     if report.get("primary") != "readn":
         problems.append(f"readn_report_primary({report.get('primary')})")
     if (report.get("base"), report.get("cand")) != (base, cand):
         problems.append(f"readn_report_names({report.get('base')} vs {report.get('cand')})")
-    if rankers is not None and report.get("rankers") != rankers:
-        problems.append("readn_report_ranker_mismatch")
+    for name, arms in (report.get("pages") or {"no slice": {}}).items():
+        for role in ("base", "cand"):
+            about = arms.get(role) or {}
+            wrong = engine_differences(about.get("engine"), engines[role])
+            if wrong:
+                problems.append(f"readn_report_engine({name}:{role}: {'+'.join(wrong)})")
+            if about.get("seedWeighting") != "equal":
+                problems.append(f"readn_report_weights({name}:{role}: {about.get('seedWeighting')})")
+            if (about.get("limit"), about.get("pageSize")) != (40, 20):
+                problems.append(f"readn_report_cutoffs({name}:{role}: {about.get('limit')}/{about.get('pageSize')})")
+            if about.get("split") != split:
+                problems.append(f"readn_report_split({name}:{role}: {about.get('split')}, needs {split})")
     lo, hi = report["pooled"]["primary_ci95"]
     gate["point"], gate["ci95"] = report["pooled"]["primary_delta"], [lo, hi]
     failed = [
@@ -354,6 +388,11 @@ def format_report(rep: dict) -> str:
     lines = [f"VERDICT  : {rep['verdict']}  ({rep['split']} side, {rep['clusters']} readers, {rep['reps']} reps)"]
     if rep["problems"]:
         lines.append("NOTE     : diagnostic only, never an acceptance: " + ", ".join(rep["problems"]))
+    for role in ("base", "cand"):
+        arms = [about[rep[role]] for about in rep.get("provenance", {}).values()]
+        if arms:
+            ranker = ((arms[0]["engine"] or {}).get("ranker") or "unknown")[:12]
+            lines.append(f"{role:<9}: {rep[role]}, ranker {ranker}, seed weights {arms[0]['seedWeighting']}")
     lines += ["", f"{'gate':<42}{'delta':>10}{'95% CI':>22}{'check':>24}{'':>6}", "-" * 104]
     for g in rep["gates"]:
         pp = g["name"] in ("passed", "overlap")
@@ -362,6 +401,8 @@ def format_report(rep: dict) -> str:
         ci = f"[{lo * k:+.4f}, {hi * k:+.4f}]" if math.isfinite(lo) else ""
         check = g["rule"] if "rule" in g else f"{'ub<=' if g['direction'].startswith('ub') else 'lb>='}{g['margin'] * k:+.4f}{unit}"
         lines.append(f"{g['name']:<42}{g['point'] * k:>+10.4f}{ci:>22}{check:>24}{'PASS' if g['passed'] else 'FAIL':>6}")
+        if g.get("same_engine"):
+            lines.append("    not run: the arms are the same engine and differ only in seed weights")
         if g.get("failed_guards"):
             lines.append(f"    failed inside the readN report: {', '.join(g['failed_guards'])}")
     lines += ["", "per cohort"]
@@ -384,17 +425,30 @@ def format_report(rep: dict) -> str:
     return "\n".join(lines)
 
 
-def log_look(path: Path, rep: dict) -> int:
-    """Append this confirm look and return how many the log now holds."""
-    path.parent.mkdir(parents=True, exist_ok=True)
+def _pages_looked_at(row: dict) -> tuple | None:
+    """The page files of both arms, or None for a row that is not a decision (eval-temporal.py grade)."""
+    if "base" not in row:
+        return None
+    return tuple(
+        (cohort, about[row[role]]["picksTsvSha256"])
+        for cohort, about in sorted(row["pages"].items()) for role in ("base", "cand")
+    )
+
+
+def log_look(path: Path, rep: dict) -> str:
+    """Append this confirm look and say how it relates to the earlier ones."""
+    pages = {c: {v: {**a, "engine": None} for v, a in about.items()} for c, about in rep["provenance"].items()}
     row = {
-        "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "base": rep["base"], "cand": rep["cand"], "verdict": rep["verdict"],
-        "startn40": rep["gates"][0]["point"], "ci95": rep["gates"][0]["ci95"], "pages": rep["provenance"],
+        "startn40": rep["gates"][0]["point"], "ci95": rep["gates"][0]["ci95"], "pages": pages,
     }
-    with path.open("a", encoding="utf-8") as fh:
-        fh.write(json.dumps(row) + "\n")
-    return sum(1 for line in path.read_text(encoding="utf-8").splitlines() if line.strip())
+    earlier = et.append_look(path, row)
+    seen = [_pages_looked_at(r) for r in earlier]
+    if _pages_looked_at(row) in seen:
+        return f"repeat of look {seen.index(_pages_looked_at(row)) + 1}, same pages on both arms"
+    same_name = sum(1 for r in earlier if (r.get("base"), r.get("cand")) == (row["base"], row["cand"]))
+    again = f"; {same_name} earlier with other pages under these names" if same_name else ""
+    return f"look {len(earlier) + 1}{again}"
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -410,6 +464,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--listed", required=True)
     p.add_argument("--readn", type=Path, help="JSON report of eval-decision.py for the same two variants")
     p.add_argument("--looks", type=Path, help="log of confirm looks; required for --split confirm")
+    p.add_argument("--weighting-change", action="store_true",
+                   help="the candidate's seed weights are part of the change under test")
     p.add_argument("--json", type=Path)
     a = p.parse_args(argv)
     if a.split == "confirm" and a.looks is None:
@@ -418,33 +474,26 @@ def main(argv: list[str] | None = None) -> int:
     try:
         cat = et.Catalogue(a.index_meta, a.dump, a.listed)
         loaded = [
-            load_slice("global", a.global_cohort, a.global_picks, a.base, a.cand, cat, a.split),
-            load_slice("reader80", a.reader80_cohort, a.reader80_picks, a.base, a.cand, cat, a.split),
+            load_slice("global", a.global_cohort, a.global_picks, a.base, a.cand, cat, a.split, a.weighting_change),
+            load_slice("reader80", a.reader80_cohort, a.reader80_picks, a.base, a.cand, cat, a.split, a.weighting_change),
         ]
         provenance = {name: about for name, (_, about) in zip(("global", "reader80"), loaded)}
-        payloads = {
-            v: {provenance[c][v]["rankerPayloadSha256"] for c in provenance} for v in (a.base, a.cand)
-        }
-        weightings = {
-            v: {provenance[c][v]["seedWeighting"] for c in provenance} for v in (a.base, a.cand)
-        }
-        if any(len(s) != 1 for s in (*payloads.values(), *weightings.values())):
-            raise et.GradeError("the two cohorts were scored with different rankers or seed weights")
+        for v in (a.base, a.cand):
+            one, two = (provenance[c][v] for c in provenance)
+            if one["engine"] != two["engine"] or one["seedWeighting"] != two["seedWeighting"]:
+                raise et.GradeError(f"the two cohorts scored '{v}' with different engines or seed weights")
+        engines = {role: provenance["global"][v]["engine"] for role, v in (("base", a.base), ("cand", a.cand))}
     except (et.GradeError, FileNotFoundError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
 
     readn_report = json.loads(a.readn.read_text(encoding="utf-8")) if a.readn else None
-    readn, problems = readn_gate(
-        readn_report, a.base, a.cand,
-        {"base": next(iter(payloads[a.base])), "cand": next(iter(payloads[a.cand]))},
-    )
+    readn, problems = readn_gate(readn_report, a.base, a.cand, engines, a.split)
     rep = evaluate([s for s, _ in loaded], a.split, readn, problems)
     rep["base"], rep["cand"], rep["provenance"] = a.base, a.cand, provenance
     rep["readnSha256"] = hashlib.sha256(a.readn.read_bytes()).hexdigest() if a.readn else None
-    print(format_report(rep))
-    if a.split == "confirm":
-        print(f"\nconfirm look {log_look(a.looks, rep)} in {a.looks}")
+    look = f"\nconfirm {log_look(a.looks, rep)} in {a.looks}" if a.split == "confirm" else ""
+    print(format_report(rep) + look)
     if a.json:
         a.json.parent.mkdir(parents=True, exist_ok=True)
         a.json.write_text(json.dumps(rep, indent=2) + "\n", encoding="utf-8")
