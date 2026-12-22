@@ -1765,7 +1765,7 @@ msgstr "このレビューを開いたあとに、ファイル名解析の設定
 msgid "error.queue.onlyFailedCanRetry"
 msgstr "失敗した項目だけ再試行できます"
 
-#. English: Only torrent downloads are imported as files
+#. English: Only whole releases are imported as files
 #: src/Maki.Api/Controllers/QueueController.cs
 #, fuzzy
 msgid "error.queue.onlyTorrentImportable"
@@ -2145,6 +2145,30 @@ msgstr "シリーズが見つかりません"
 #, fuzzy
 msgid "error.release.searchExpired"
 msgstr "この検索結果は期限切れです。もう一度検索してから、リリースを取得してください。"
+
+#. A grab of a volume archive a linked source (Madokami) hosts, while the same archive is already in the queue.
+#. English: This release is already in the download queue.
+#: src/Maki.Api/Services/ReleaseService.cs
+msgid "error.release.alreadyQueued"
+msgstr ""
+
+#. A grab or download of a volume archive from a linked source that was unlinked, disabled or signed out since.
+#. English: The source of this release is disabled, unlinked or not signed in.
+#: src/Maki.Api/Services/ReleaseService.cs
+msgid "error.release.directUnavailable"
+msgstr ""
+
+#. The source no longer lists the volume archive.
+#. English: The source no longer has this release.
+#: src/Maki.Api/Services/ReleaseService.cs
+msgid "error.release.directGone"
+msgstr ""
+
+#. The source replaced the volume archive since it was approved or queued.
+#. English: The source replaced this file since you chose it. Search again to grab the new one.
+#: src/Maki.Api/Services/ReleaseService.cs
+msgid "error.release.directChanged"
+msgstr ""
 
 #. Auto-resolution note when an admin approves a request but somebody else already added the
 #. series first: stored on SeriesRequest.ResolutionNote and shown verbatim next to the admin's own
@@ -5455,6 +5479,18 @@ msgstr "ダウンロードした章"
 #, fuzzy
 msgid "error.download.noPages"
 msgstr "ソースからページが返されませんでした"
+
+#. A downloaded volume archive holds other chapters than the ones read from its page names before the download.
+#. English: The file holds different chapters than the source showed. Check it before importing.
+#: src/Maki.Api/Services/TorrentImportService.cs
+msgid "error.download.directContentsDiffer"
+msgstr ""
+
+#. The page names in a downloaded volume archive do not follow the series' own numbering.
+#. English: The chapter numbers inside this file don't match this series. Check it before importing.
+#: src/Maki.Api/Services/TorrentImportService.cs
+msgid "error.download.directContentsAmbiguous"
+msgstr ""
 
 #. English: The approved source no longer has these pages
 #: src/Maki.Api/Services/ChapterDownloadProcessor.cs

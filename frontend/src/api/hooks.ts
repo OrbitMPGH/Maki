@@ -2988,7 +2988,7 @@ export function isQueueRemovalPending(id: number): boolean {
   return pendingQueueRemovals.has(id)
 }
 
-/** `blockRelease` only matters for a torrent row: it keeps the volume search from grabbing that release again. */
+/** `blockRelease` only matters for a release row: it keeps the volume search from grabbing that release again. */
 export function useRemoveQueueItem() {
   const queryClient = useQueryClient()
   const isQueueList = (q: { queryKey: readonly unknown[] }) =>
@@ -4793,6 +4793,8 @@ export interface ReleaseSearchResult {
   releases: ReleaseRowDto[]
   /** Fewest seeders Maki takes a release with on its own; a manual grab ignores it. */
   minSeeders?: number
+  /** The indexer did not answer, so these are only what the linked sources host. */
+  indexerFailed?: boolean
 }
 
 export function useReleaseSearch(seriesId: number, enabled: boolean, query?: string) {
@@ -4817,9 +4819,10 @@ export function useGrabRelease() {
         method: 'POST',
         body: JSON.stringify({ seriesId: payload.seriesId, release: { guid: payload.release.guid } }),
       }),
-    onSuccess: () => {
+    onSuccess: (_, { seriesId }) => {
       void queryClient.invalidateQueries({ queryKey: ['queue'] })
       void queryClient.invalidateQueries({ queryKey: ['queue-summary'] })
+      void queryClient.invalidateQueries({ queryKey: ['direct-releases', seriesId] })
     },
     onError: (error, { seriesId }) => {
       // The server forgot the search (restart or expiry), so the cached rows can no longer be grabbed.

@@ -6,7 +6,7 @@ using Quartz;
 namespace Maki.Api.Jobs;
 
 /// <summary>
-/// Searches the indexer for volume releases once per local day, an hour after <c>upgrades.scanHour</c>, for
+/// Searches the indexer and the linked sources' archives for volume releases once per local day, an hour after <c>upgrades.scanHour</c>, for
 /// at most <c>upgrades.volumeSearchesPerRun</c> series, least recently searched first. Each series is
 /// searched at most weekly. Also expires pending proposals past <c>upgrades.proposalExpiryDays</c>.
 /// <c>force=true</c> skips the hour and the marker, for the admin's "Search now". With "volume first" on,
@@ -78,9 +78,10 @@ public class UpgradeVolumeSearchJob(
 
             var run = await torrents.LoadSettingsAsync(ct);
             var searched = 0;
-            // Every series would answer the same instance-wide refusal, so there is nothing to walk.
-            var candidates = run is { IndexerConfigured: true, Options: { Enabled: true, VolumeSearch: true } }
-                ? await torrents.CandidateSeriesAsync(ct)
+            // With the switches off every series would answer the same refusal, so there is nothing to walk.
+            // Without an indexer only the ones with archives on a linked source are.
+            var candidates = run.Options is { Enabled: true, VolumeSearch: true }
+                ? await torrents.CandidateSeriesAsync(ct, directOnly: !run.IndexerConfigured)
                 : [];
             foreach (var seriesId in candidates)
             {
@@ -145,19 +146,15 @@ public class UpgradeVolumeSearchJob(
     /// <summary>
     /// The missing search: monitored series with wanted chapters no source lists, or with no chapters and
     /// no source at all, at most <see cref="TorrentUpgradeService.MissingSearchesPerRun"/> per tick and each
-    /// at most weekly. Needs an indexer and a download client, since what it finds is grabbed.
+    /// at most weekly. Without an indexer and a download client only series whose linked source lists volume
+    /// archives are searched, since nothing else it finds could be grabbed.
     /// </summary>
     private async Task MissingPassAsync(CancellationToken ct)
     {
         var run = await torrents.LoadSettingsAsync(ct);
-        if (!run.IndexerConfigured ||
-            string.IsNullOrWhiteSpace((await DownloadClientSettingsStore.LoadAsync(settings, ct)).Url))
-        {
-            return;
-        }
-
+        var directOnly = !run.IndexerConfigured || !run.ClientConfigured;
         var searched = 0;
-        foreach (var seriesId in await torrents.MissingCandidatesAsync(ct))
+        foreach (var seriesId in await torrents.MissingCandidatesAsync(ct, directOnly))
         {
             if (searched >= TorrentUpgradeService.MissingSearchesPerRun)
             {

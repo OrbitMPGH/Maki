@@ -1023,7 +1023,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
     id: 'missing-chapter-search',
     tab: 'downloads',
     since: '0.37.0',
-    title: msg`Search torrents for chapters no source has`,
+    title: msg`Search releases for chapters no source has`,
     admin: true,
     within: 'volume-releases',
     keywords: msg({

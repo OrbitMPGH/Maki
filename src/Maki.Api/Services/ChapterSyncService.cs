@@ -141,6 +141,7 @@ public class ChapterSyncService(
             .ToList();
         var listedBefore = ListedByDelistingMappings(existing, enabledMappings);
         var withheld = new HashSet<int>();
+        var retired = new HashSet<int>();
         var groups = liveMappings.Any(m => sourceRegistry.Find(m.SourceName) is IScanlationGroupSource)
             ? await ScanlationGroupSettings.ForSeriesAsync(appSettings, series, ct)
             : ScanlationGroupPreference.None;
@@ -198,7 +199,9 @@ public class ChapterSyncService(
                     .Select(ChapterIdentity.Labelled)
                     .ToList();
                 var sourceChapters = listedChapters;
-                if (sourceChapters.Count == 0 && mapping.ChapterLinks.Count > 0)
+                // A folder holding only volume archives lists no chapters and is still a real answer.
+                var releasesOnly = listing.Releases is { Complete: true, Files.Count: > 0 };
+                if (sourceChapters.Count == 0 && mapping.ChapterLinks.Count > 0 && !releasesOnly)
                 {
                     // A challenge page or a changed layout parses to nothing. Replacing the snapshot
                     // with that would drop every link and cache the empty listing, so downloads then
@@ -329,13 +332,10 @@ public class ChapterSyncService(
                             NumberRaw = sc.NumberRaw,
                             Volume = sc.Volume,
                             Title = ChapterTitles.CleanSourceTitle(sc.Number, sc.Title),
-                            // A whole-volume file is a volume entry, unwanted like the ones built
-                            // from files: its chapters usually come from somewhere already.
-                            IsOneShot = sc.Number is null && !sc.IsVolumeEntry,
+                            IsOneShot = sc.Number is null,
                             Language = sc.Language,
                             ReleaseDate = sc.ReleaseDate,
-                            Wanted = !sc.IsVolumeEntry &&
-                                     Chapter.WantedUnder(series.MonitorNewItems, sc.Number, skipSpecials, skipChapterZero)
+                            Wanted = Chapter.WantedUnder(series.MonitorNewItems, sc.Number, skipSpecials, skipChapterZero)
                         };
                         db.Chapters.Add(match);
                         existing.Add(match);
@@ -348,6 +348,21 @@ public class ChapterSyncService(
                     // chapter table deliberately merges those, and its snapshot needs only one
                     // representative entry from this mapping too.
                     snapshotLinks.TryAdd(match, sc);
+                }
+
+                if (listing.Releases is { Complete: true })
+                {
+                    // Volumes were listed as chapters before they became releases. The archive is still
+                    // there, so losing the link is not a delisting.
+                    foreach (var link in mapping.ChapterLinks)
+                    {
+                        if (link.Chapter is { Id: not 0 } entry && Chapter.IsVolumeEntry(entry) &&
+                            !snapshotLinks.ContainsKey(entry))
+                        {
+                            withheld.Add(entry.Id);
+                            retired.Add(entry.Id);
+                        }
+                    }
                 }
 
                 // Nothing after this may throw: the catch below puts a moved mapping's old id back, and
@@ -429,6 +444,7 @@ public class ChapterSyncService(
         }
 
         await DropUnlistedLockedAsync(seriesId, existing, reads, ct);
+        await DropRetiredVolumesAsync(seriesId, existing, retired, reads, ct);
         var delistedWithFiles = MarkDelisted(existing, enabledMappings, listedBefore, withheld);
 
         // Flag (or clear) cross-source numbering clashes. A clash is always
@@ -1293,9 +1309,45 @@ public class ChapterSyncService(
                         ChapterAccessReader.Of(c.NumberRaw) != ChapterAccess.Free &&
                         c.SourceLinks.All(IsDeleted))
             .ToList());
-        if (candidates.Count == 0)
+        var dropped = await DropUntouchedAsync(existing, candidates, reads, ct);
+        if (dropped > 0)
+        {
+            logger.LogInformation("Removed {Count} locked or preview chapter(s) no source lists from series {SeriesId}",
+                dropped, seriesId);
+        }
+    }
+
+    /// <summary>
+    /// Volume entries a source listed before its archives became releases (<see cref="SourceRelease"/>). One
+    /// nobody asked for, edited, downloaded or read only stands in for the archive, so it goes.
+    /// </summary>
+    private async Task DropRetiredVolumesAsync(
+        int seriesId, List<Chapter> existing, HashSet<int> retired, ReadRows reads, CancellationToken ct)
+    {
+        if (retired.Count == 0)
         {
             return;
+        }
+
+        var candidates = WithoutDetectChanges(() => existing
+            .Where(c => retired.Contains(c.Id) && !c.Wanted && c.EditedAt is null &&
+                        c.ChapterFileId is null && c.FileRemovedAt is null && c.SourceLinks.All(IsDeleted))
+            .ToList());
+        var dropped = await DropUntouchedAsync(existing, candidates, reads, ct);
+        if (dropped > 0)
+        {
+            logger.LogInformation("Removed {Count} volume placeholder(s) from series {SeriesId}; the archives are releases now",
+                dropped, seriesId);
+        }
+    }
+
+    /// <summary>Removes the candidates that have no live download and nothing a reader left on them.</summary>
+    private async Task<int> DropUntouchedAsync(
+        List<Chapter> existing, List<Chapter> candidates, ReadRows reads, CancellationToken ct)
+    {
+        if (candidates.Count == 0)
+        {
+            return 0;
         }
 
         var ids = candidates.Select(c => (int?)c.Id).ToList();
@@ -1317,11 +1369,7 @@ public class ChapterSyncService(
             dropped++;
         }
 
-        if (dropped > 0)
-        {
-            logger.LogInformation("Removed {Count} locked or preview chapter(s) no source lists from series {SeriesId}",
-                dropped, seriesId);
-        }
+        return dropped;
     }
 
     /// <summary>

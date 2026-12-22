@@ -1088,7 +1088,7 @@ public class DownloadQueueService(
             var cooling = CoolingDownSources();
             cooling.AddRange(pause.Sources.Keys);
             var claimable = db.DownloadQueue
-                .Where(q => q.Protocol == AcquisitionProtocol.Scraper &&
+                .Where(q => (q.Protocol == AcquisitionProtocol.Scraper || q.Protocol == AcquisitionProtocol.Direct) &&
                             (q.Status == QueueStatus.Queued || q.Status == QueueStatus.RateLimited ||
                              q.Status == QueueStatus.Waiting) &&
                             (q.NextAttempt == null || q.NextAttempt <= now) &&
@@ -1217,31 +1217,42 @@ public class DownloadQueueService(
         // Torrent items are tracked externally by CompletedDownloadJob and have no worker here, so
         // their statuses must be left alone.
         var active = await db.DownloadQueue
-            .Where(q => q.Protocol == AcquisitionProtocol.Scraper &&
+            .Where(q => q.Protocol != AcquisitionProtocol.Torrent &&
                         (q.Status == QueueStatus.Resolving ||
                          q.Status == QueueStatus.FetchingPages ||
                          q.Status == QueueStatus.Downloading ||
                          q.Status == QueueStatus.Validating ||
                          q.Status == QueueStatus.Packaging ||
                          q.Status == QueueStatus.Importing))
-            .Select(q => new { q.Id, q.Status, q.ChapterId })
+            .Select(q => new { q.Id, q.Status, q.ChapterId, q.Protocol })
             .ToListAsync(ct);
 
         var orphanedResolves = active
             .Where(q => q.Status == QueueStatus.Resolving && !_resolving.ContainsKey(q.Id))
             .ToList();
         var orphanedDownloads = active
-            .Where(q => q.Status != QueueStatus.Resolving && !_inFlight.ContainsKey(q.Id))
+            .Where(q => q.Status != QueueStatus.Resolving && !_inFlight.ContainsKey(q.Id) &&
+                        !(q.Protocol == AcquisitionProtocol.Direct && q.Status == QueueStatus.Importing))
             .Select(q => q.Id)
             .ToList();
 
         var requeued = 0;
+        // A release import may have placed some of its files, so the user decides. A request can be running one
+        // as well as a worker.
+        foreach (var import in active.Where(q => q is { Protocol: AcquisitionProtocol.Direct, Status: QueueStatus.Importing }))
+        {
+            requeued += await TorrentImportService.UnderImportGateAsync(async () => TorrentImportService.IsImportRunning(import.Id)
+                ? 0
+                : await db.DownloadQueue.Where(q => q.Id == import.Id && q.Status == QueueStatus.Importing)
+                    .ExecuteUpdateAsync(s => s.SetProperty(q => q.Status, QueueStatus.AwaitingImport), ct), ct);
+        }
+
         if (orphanedDownloads.Count > 0)
         {
             // The status is re-checked in the same statement: a worker can settle a row between the
             // snapshot above and this write, and updating by id alone dragged a Completed row back
             // to Queued and downloaded it again.
-            requeued = await db.DownloadQueue
+            requeued += await db.DownloadQueue
                 .Where(q => orphanedDownloads.Contains(q.Id) &&
                             (q.Status == QueueStatus.FetchingPages ||
                              q.Status == QueueStatus.Downloading ||
@@ -1379,7 +1390,11 @@ public class DownloadQueueService(
     }
 
     /// <summary>Failures no retry can change, which <see cref="RequeueEligibleFailuresAsync"/> never picks up.</summary>
-    public static readonly string[] PermanentErrorKeys = ["error.download.upgradeTargetGone"];
+    public static readonly string[] PermanentErrorKeys =
+    [
+        "error.download.upgradeTargetGone", ReleaseRefusedException.DirectGone, ReleaseRefusedException.DirectChanged,
+        "error.torrentImport.noComicsEmpty", "error.torrentImport.noComicsOfType",
+    ];
 
     /// <summary>
     /// Failures the automatic retry would only repeat, but which the user can clear (logging in or buying
@@ -1501,7 +1516,7 @@ public class DownloadQueueService(
     }
 
     /// <summary>
-    /// Re-queues Failed scraper items whose backoff has elapsed and whose attempt count is still
+    /// Re-queues Failed scraper and direct items whose backoff has elapsed and whose attempt count is still
     /// under <paramref name="maxAttempts"/>. Torrent items are excluded — they're tracked
     /// externally by <c>CompletedDownloadJob</c> against the download client, and re-signalling one
     /// wouldn't resubmit the grab. A plain download whose chapter got a file or was removed on purpose
@@ -1511,7 +1526,7 @@ public class DownloadQueueService(
         RequeueFailuresAsync(maxAttempts, null, null, manual: false, callerScope: null, ct);
 
     /// <summary>
-    /// A retry somebody asked for: every Failed scraper item, narrowed by failure key and/or source,
+    /// A retry somebody asked for: every Failed scraper and direct item, narrowed by failure key and/or source,
     /// whatever its attempt count or backoff, the way the single-item retry ignores both.
     /// <paramref name="callerScope"/> is the request's, so a caller limited to some root folders
     /// retries only the rows they can see.
@@ -1537,7 +1552,7 @@ public class DownloadQueueService(
             .Include(q => q.Chapter)
             .Include(q => q.Series)
             .Include(q => q.SourceMapping)
-            .Where(q => q.Protocol == AcquisitionProtocol.Scraper &&
+            .Where(q => q.Protocol != AcquisitionProtocol.Torrent &&
                         q.HealthOperationId == null &&
                         q.Series!.ArchivedAt == null &&
                         q.RetryCount < maxAttempts &&

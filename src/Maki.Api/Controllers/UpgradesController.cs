@@ -7,6 +7,7 @@ using Maki.Core.Configuration;
 using Maki.Core.Entities;
 using Maki.Core.Parsing;
 using Maki.Core.Quality;
+using Maki.Core.Sources;
 using Maki.Core.Paths;
 using Maki.Core.Security;
 using Maki.Data;
@@ -212,7 +213,8 @@ public class UpgradesController(
             ReleaseSpanDto.From(stored.ToSpan(), stored.WholeSeries),
             Deserialize<List<string>>(p.ReasonsJson) ?? [], p.UpgradeCount, p.AlreadyMetCount, p.SkippedCount,
             p.MissingCount, p.UnknownCount, p.Score, QualityNames.Tier(tier), p.Status.ToString().ToLowerInvariant(),
-            p.CreatedAtUtc, p.ResolvedAtUtc, p.QueueItemId, coverUrl);
+            p.CreatedAtUtc, p.ResolvedAtUtc, p.QueueItemId, coverUrl,
+            DirectRelease.IsGuid(p.ReleaseGuid) ? DirectRelease.Protocol : "torrent");
     }
 
     private static T? Deserialize<T>(string json)

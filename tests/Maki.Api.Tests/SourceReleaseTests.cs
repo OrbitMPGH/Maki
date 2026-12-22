@@ -2,6 +2,7 @@ using System.Net;
 using Maki.Api.Services;
 using Maki.Core.Entities;
 using Maki.Core.Sources;
+using Maki.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -23,41 +24,7 @@ public sealed class SourceReleaseTests : IDisposable
         public override DateTimeOffset GetUtcNow() => Now;
     }
 
-    private sealed class ArchiveSource : ISource, IArchiveReleaseSource
-    {
-        public string Name => "archives";
-        public string DisplayName => Name;
-        public string BaseUrl => "https://archives.test";
-        public SourceCapabilities Capabilities => SourceCapabilities.None;
-        public IReadOnlyList<string> SupportedLanguages => ["en"];
-
-        public List<SourceReleaseFile> Files { get; set; } = [];
-        public bool Complete { get; set; } = true;
-        public Func<string, IReadOnlyList<string>> Pages { get; set; } = _ => [];
-        public Action? WhileReading { get; set; }
-        public List<string> Asked { get; } = [];
-
-        private SourceChapter Listed => new(Name, "series", "loose", "100", 100, null, null, "en", null);
-
-        public Task<ChapterListing> ListWithReleasesAsync(string sourceSeriesId, string? languageFilter = null, CancellationToken ct = default) =>
-            Task.FromResult(new ChapterListing([Listed], Complete: true, Releases: new ReleaseListing(Files, Complete)));
-
-        public Task<IReadOnlyList<string>> ReadPageNamesAsync(string path, CancellationToken ct = default)
-        {
-            Asked.Add(path);
-            WhileReading?.Invoke();
-            return Task.FromResult(Pages(path));
-        }
-
-        public Task<IReadOnlyList<SourceChapter>> ListChaptersAsync(string sourceSeriesId, string? languageFilter = null, CancellationToken ct = default) =>
-            Task.FromResult<IReadOnlyList<SourceChapter>>([Listed]);
-
-        public Task<IReadOnlyList<SourceSeriesResult>> SearchAsync(string title, CancellationToken ct = default) => throw new NotSupportedException();
-        public Task<SourceSeriesDetail> GetSeriesAsync(string sourceSeriesId, CancellationToken ct = default) => throw new NotSupportedException();
-        public Task<ChapterPages> GetPagesAsync(SourceChapter chapter, CancellationToken ct = default) => throw new NotSupportedException();
-    }
-
-    private readonly ArchiveSource _source = new();
+    private readonly FakeArchiveSource _source = new();
 
     private int Seed(Action<Series>? configure = null) => _db.SeedSeries(configure: configure, mappings:
         new SourceMapping { SourceName = "archives", SourceSeriesId = "series", Url = "https://archives.test/series", Enabled = true });
@@ -101,6 +68,64 @@ public sealed class SourceReleaseTests : IDisposable
         _source.Complete = true;
         await SyncAsync(seriesId);
         Assert.Equal(Volume(1).Path, Assert.Single(Stored()).Path);
+    }
+
+    [Fact]
+    public async Task Volumes_once_listed_as_chapters_leave_unless_someone_has_a_stake_in_them()
+    {
+        var seriesId = Seed();
+        _source.Files = [Volume(1)];
+        await SyncAsync(seriesId);
+        int Entry(MakiDbContext db, int volume, Action<Chapter>? configure = null)
+        {
+            var entry = new Chapter { SeriesId = seriesId, Volume = volume, NumberRaw = $"Title v{volume:00}", Language = "en", Wanted = false };
+            configure?.Invoke(entry);
+            db.Chapters.Add(entry);
+            db.ChapterSourceLinks.Add(new ChapterSourceLink
+            {
+                Chapter = entry, SourceMappingId = db.SourceMappings.Single().Id, SourceChapterId = Volume(volume).Path, Volume = volume
+            });
+            db.SaveChanges();
+            return entry.Id;
+        }
+
+        int queued;
+        using (var db = _db.NewContext())
+        {
+            Entry(db, 1);
+            Entry(db, 2, c => c.Wanted = true);
+            Entry(db, 3, c => c.EditedAt = DateTime.UtcNow);
+            Entry(db, 4, c => c.FileRemovedAt = DateTime.UtcNow);
+            queued = Entry(db, 5);
+            db.DownloadQueue.Add(new DownloadQueueItem { SeriesId = seriesId, ChapterId = queued, Status = QueueStatus.Queued });
+            db.SaveChanges();
+        }
+
+        // The folder now holds nothing but archives, which is an answer rather than a failed listing.
+        _source.Chapters.Clear();
+        await SyncAsync(seriesId);
+
+        using var after = _db.NewContext();
+        Assert.Null(after.SourceMappings.Single().LastError);
+        Assert.Empty(after.ChapterSourceLinks);
+        var entries = after.Chapters.Where(c => c.Number == null).ToList();
+        Assert.Equal([2, 3, 4, 5], entries.Select(c => c.Volume!.Value).Order());
+        Assert.All(entries, c => Assert.Null(c.DelistedAt));
+        Assert.NotNull(after.Chapters.Single(c => c.Number == 100).DelistedAt);
+    }
+
+    [Fact]
+    public async Task An_empty_listing_with_no_archives_keeps_the_chapters()
+    {
+        var seriesId = Seed();
+        await SyncAsync(seriesId);
+        _source.Chapters.Clear();
+
+        await SyncAsync(seriesId);
+
+        using var db = _db.NewContext();
+        Assert.NotNull(db.SourceMappings.Single().LastError);
+        Assert.Single(db.ChapterSourceLinks);
     }
 
     [Fact]

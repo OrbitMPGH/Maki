@@ -29,6 +29,7 @@ export const CONTENT_RATING_LABELS: Record<string, MessageDescriptor> = {
 export const PROTOCOL_LABELS: Record<string, MessageDescriptor> = {
   scraper: msg`Scraper`,
   torrent: msg`Torrent`,
+  direct: msg`Volume from a source`,
   unknown: msg`Unknown source`,
 }
 

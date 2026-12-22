@@ -15,6 +15,7 @@ import {
   useGrabProposal,
 } from '../../api/upgrades'
 import type { TorrentProposalDto } from '../../api/upgrades'
+import { DIRECT_PROTOCOL } from '../../api/directReleases'
 import { useAuth } from '../../auth/AuthProvider'
 import { useLabel } from '../../i18n-context'
 import { formatBytes } from '../../format'
@@ -25,7 +26,7 @@ import { Thumb } from '../ui/Thumb'
 import { LightBadge } from '../series/lightMantine'
 
 /**
- * A torrent volume release the nightly search found but did not grab on its own, waiting for a
+ * A volume release the nightly search found but did not grab on its own, waiting for a
  * decision. `banner` is the slim form the series page puts beside the unlinked-files hint; the
  * default is the panel the Activity Upgrades tab lists, which also links to the series.
  */
@@ -57,7 +58,16 @@ export function TorrentProposalCard({
   const onGrab = () =>
     grab.mutate(
       { id, seriesId },
-      { onSuccess: () => notifications.show({ message: t`Sent to the download client: ${title}`, color: 'var(--ok)' }) },
+      {
+        onSuccess: () =>
+          notifications.show({
+            message:
+              proposal.protocol === DIRECT_PROTOCOL
+                ? t`Added to the queue: ${title}`
+                : t`Sent to the download client: ${title}`,
+            color: 'var(--ok)',
+          }),
+      },
     )
   const onDismiss = () =>
     dismiss.mutate(

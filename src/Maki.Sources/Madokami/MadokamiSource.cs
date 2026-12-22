@@ -41,6 +41,9 @@ public partial class MadokamiSource(
     /// <summary>A volume archive is a few hundred MB; anything past this is not one chapter.</summary>
     internal const long MaxArchiveBytes = 2L * 1024 * 1024 * 1024;
 
+    /// <summary>For a release, which can be a pack of a whole series.</summary>
+    internal const long MaxReleaseBytes = 20L * 1024 * 1024 * 1024;
+
     /// <summary>How long an archive download may go without receiving a byte.</summary>
     internal static readonly TimeSpan ArchiveIdleTimeout = TimeSpan.FromMinutes(2);
 
@@ -191,7 +194,10 @@ public partial class MadokamiSource(
             files.AddRange(sub.Files);
         }
 
-        var chapters = SourceChapterList.Normalize(files.Select(f => ToChapter(sourceSeriesId, f)),
+        // A volume, a pack or a range of chapters is a release and no chapter of its own.
+        var releases = files.Select(f => (File: f, Release: ToRelease(f))).ToList();
+        var chapters = SourceChapterList.Normalize(
+            releases.Where(f => f.Release is null).Select(f => ToChapter(sourceSeriesId, f.File)),
             same => same.FirstOrDefault(c => IsWebRelease(c.SourceChapterId)) ?? same.First());
         // Normalize keeps "004" and "v01 c004" apart, yet sync files both under one chapter and takes the first.
         var web = chapters.Where(c => IsWebRelease(c.SourceChapterId)).ToLookup(c => (c.Number, c.Language));
@@ -199,47 +205,29 @@ public partial class MadokamiSource(
             !web[(c.Number, c.Language)].Any(w => w.Volume is null || c.Volume is null))];
         // A page with no table at all parses as an empty folder, so an empty listing proves nothing gone.
         return new ChapterListing(chapters, Complete: true, Releases: new ReleaseListing(
-            [.. files.Select(ToRelease).OfType<SourceReleaseFile>().DistinctBy(f => f.Path, StringComparer.Ordinal)],
+            [.. releases.Select(f => f.Release).OfType<SourceReleaseFile>().DistinctBy(f => f.Path, StringComparer.Ordinal)],
             Complete: files.Count > 0 && folders.Count <= MaxSubfolders));
     }
-
-    /// <summary>Past this a range is a typo rather than contents.</summary>
-    private const int MaxNamedChapters = 2000;
 
     /// <summary>The archive as a release, or null when it holds a single chapter or says nothing.</summary>
     internal static SourceReleaseFile? ToRelease(ListedFile file)
     {
         var parsed = ReleaseNameParser.ParseFileName(file.Name);
-        var volume = AsVolume(parsed);
-        var range = parsed is { Number: { } first, NumberEnd: { } last } && last - first >= 1 ? (first, last) : ((decimal, decimal)?)null;
-        if (!volume.IsVolume && range is null)
+        if (!parsed.IsVolume && parsed.Chapters is null)
         {
             return null;
         }
 
         return new SourceReleaseFile(file.Path, LanguageOf(file.Path), file.Size, file.Uploaded,
-            volume.Volume, volume.VolumeEnd ?? volume.Volume, range is { } named ? Named(named.Item1, named.Item2) : []);
-    }
-
-    /// <summary>"c006-014.5" names 6, 7 … 14 and 14.5: the whole numbers, and the ends as written.</summary>
-    private static IReadOnlyList<decimal> Named(decimal first, decimal last)
-    {
-        if (last - first > MaxNamedChapters)
-        {
-            return [];
-        }
-
-        var numbers = new SortedSet<decimal> { first, last };
-        for (var n = decimal.Ceiling(first); n <= last; n++)
-        {
-            numbers.Add(n);
-        }
-
-        return [.. numbers];
+            parsed.Volume, parsed.VolumeEnd ?? parsed.Volume, parsed.NamedChapters);
     }
 
     public Task<IReadOnlyList<string>> ReadPageNamesAsync(string path, CancellationToken ct = default) =>
         ReaderEntriesAsync(RequireArchivePath(path), ct);
+
+    public async Task DownloadReleaseAsync(
+        string path, string target, Action<long, long?>? progress = null, CancellationToken ct = default) =>
+        await DownloadAsync(RequireArchivePath(path), target, await RequireLoginAsync(ct), ct, progress, MaxReleaseBytes);
 
     /// <summary>
     /// A single chapter whose name says Digital, dig or web. Not under "!scanlation", where fan scans of a
@@ -254,7 +242,7 @@ public partial class MadokamiSource(
         }
 
         var parsed = ReleaseNameParser.ParseFileName(segments[^1]);
-        return parsed.Number is { } number && !(parsed.NumberEnd - number >= 1) && ReleaseTags.IsWebRelease(parsed.Tags);
+        return parsed.IsChapter && parsed.Chapters is null && ReleaseTags.IsWebRelease(parsed.Tags);
     }
 
     internal sealed record ListedFile(string Path, string Name, DateTime? Uploaded, long? Size = null);
@@ -299,41 +287,11 @@ public partial class MadokamiSource(
         return new Listing(files, folders);
     }
 
-    // Two digits at least: "(v2)" marks a second scan of the same chapters, not volume 2.
-    [GeneratedRegex(@"^v(?:ol\.?\s*)?([0-9]{2,3})$", RegexOptions.IgnoreCase)]
-    private static partial Regex VolumeTag();
-
-    /// <summary>
-    /// "Title - c006-014x1 (v02) [dig] [Group].zip" is volume 2 under its chapter numbers. The parser reads
-    /// the first of them, which would fetch the whole volume as chapter 6.
-    /// </summary>
-    private static ParsedReleaseFile AsVolume(ParsedReleaseFile parsed)
-    {
-        if (parsed is not { Number: { } first, NumberEnd: { } last } || last - first < 1)
-        {
-            return parsed;
-        }
-
-        var volume = parsed.Volume ?? parsed.Tags
-            .Select(t => VolumeTag().Match(t))
-            .Where(m => m.Success)
-            .Select(m => (int?)int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture))
-            .FirstOrDefault();
-        return volume is null ? parsed : parsed with { Number = null, NumberEnd = null, Volume = volume };
-    }
-
     internal SourceChapter ToChapter(string sourceSeriesId, ListedFile file)
     {
-        var parsed = AsVolume(ReleaseNameParser.ParseFileName(file.Name));
+        var parsed = ReleaseNameParser.ParseFileName(file.Name);
         var bare = Path.GetFileNameWithoutExtension(file.Name);
-        // A volume archive (a range files under its first volume) is a volume entry: no title, so
-        // sync tells it apart by volume and it labels itself "Vol.N".
-        string? title = null;
-        if (!parsed.IsRecognized)
-        {
-            title = ReleaseNameParser.CleanFolderTitle(bare);
-        }
-
+        var title = parsed.IsRecognized ? null : ReleaseNameParser.CleanFolderTitle(bare);
         return new SourceChapter(
             Name,
             sourceSeriesId,
@@ -345,8 +303,7 @@ public partial class MadokamiSource(
             LanguageOf(file.Path),
             file.Uploaded,
             Url: UrlFor(file.Path),
-            Group: ReleaseTags.Group(parsed.Tags),
-            WholeVolume: parsed.IsVolume);
+            Group: ReleaseTags.Group(parsed.Tags));
     }
 
     public async Task<ChapterPages> GetPagesAsync(SourceChapter chapter, CancellationToken ct = default)
@@ -633,7 +590,9 @@ public partial class MadokamiSource(
         Path.Combine(directory, index.ToString("D5", CultureInfo.InvariantCulture) + Path.GetExtension(entry).ToLowerInvariant());
 
     /// <returns>The archive's SHA-256.</returns>
-    private async Task<string> DownloadAsync(string path, string target, MadokamiLogin login, CancellationToken ct)
+    private async Task<string> DownloadAsync(
+        string path, string target, MadokamiLogin login, CancellationToken ct, Action<long, long?>? progress = null,
+        long maxBytes = MaxArchiveBytes)
     {
         var client = httpClientFactory.CreateClient(ArchiveHttpClientName);
         using var request = new HttpRequestMessage(HttpMethod.Get, OnSite(client, EncodePath(path)));
@@ -641,9 +600,9 @@ public partial class MadokamiSource(
         using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
         EnsureSignedIn(response);
         response.EnsureSuccessStatusCode();
-        if (response.Content.Headers.ContentLength is > MaxArchiveBytes)
+        if (response.Content.Headers.ContentLength > maxBytes)
         {
-            throw new InvalidOperationException($"Madokami archive {path} is larger than {MaxArchiveBytes / (1024 * 1024)} MB");
+            throw new InvalidOperationException($"Madokami archive {path} is larger than {maxBytes / (1024 * 1024)} MB");
         }
 
         using var idle = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -665,12 +624,13 @@ public partial class MadokamiSource(
 
                 hash.AppendData(buffer, 0, read);
                 written += read;
-                if (written > MaxArchiveBytes)
+                if (written > maxBytes)
                 {
-                    throw new InvalidOperationException($"Madokami archive {path} is larger than {MaxArchiveBytes / (1024 * 1024)} MB");
+                    throw new InvalidOperationException($"Madokami archive {path} is larger than {maxBytes / (1024 * 1024)} MB");
                 }
 
                 await output.WriteAsync(buffer.AsMemory(0, read), idle.Token);
+                progress?.Invoke(written, response.Content.Headers.ContentLength);
             }
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)

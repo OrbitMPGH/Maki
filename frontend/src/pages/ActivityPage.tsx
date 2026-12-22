@@ -66,6 +66,7 @@ import type {
   UpgradeQueueInfoDto,
 } from '../api/upgrades'
 import type { QueueHistoryStatusFilter, QueueItemDto } from '../api/types'
+import { DIRECT_PROTOCOL } from '../api/directReleases'
 import { ApiError } from '../api/client'
 import { useAuth } from '../auth/AuthProvider'
 import { QueueActions } from '../components/QueueActions'
@@ -368,7 +369,7 @@ const QueueRow = memo(function QueueRow({
   const reorderable = q.status === 'Queued' || q.status === 'RateLimited'
   const itemName = `${q.seriesTitle} ${queueItemLabel(q)}`
   const seriesTitle = q.seriesTitle
-  const scraperRow = q.releaseTitle === null && q.sourceName !== 'torrent'
+  const pausable = q.protocol === DIRECT_PROTOCOL || (q.releaseTitle === null && q.sourceName !== 'torrent')
   const { retryCount, nextAttempt } = q
   const nextAttemptTime = nextAttempt ? formatTime(nextAttempt) : null
   const retryInfo =
@@ -522,7 +523,7 @@ const QueueRow = memo(function QueueRow({
               </ActionIcon>
             </>
           )}
-          {canManageQueue && scraperRow && (reorderable || q.status === 'Resolving') && (
+          {canManageQueue && pausable && (reorderable || q.status === 'Resolving') && (
             <ActionIcon
               variant="subtle"
               color="var(--neutral)"
@@ -1316,7 +1317,7 @@ export default function ActivityPage() {
       <ConfirmDialog
         opened={removingRelease !== null}
         onClose={() => setRemovingRelease(null)}
-        title={<Trans>Remove this torrent?</Trans>}
+        title={<Trans>Remove this release?</Trans>}
         confirmLabel={<Trans>Remove</Trans>}
         loading={remove.isPending}
         onConfirm={() => {

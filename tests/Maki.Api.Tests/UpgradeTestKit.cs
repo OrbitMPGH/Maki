@@ -78,7 +78,7 @@ internal sealed class UpgradeWorld : IDisposable
 
     /// <param name="officialCapabilities">What "official" declares, for a test of a capability-gated path.</param>
     /// <param name="extra">Registered beside the two; a test links it to the series itself.</param>
-    public UpgradeWorld(SourceCapabilities officialCapabilities = SourceCapabilities.None, FakeSource? extra = null)
+    public UpgradeWorld(SourceCapabilities officialCapabilities = SourceCapabilities.None, ISource? extra = null)
     {
         Root = Path.Combine(Path.GetTempPath(), "maki-upgrade-" + Guid.NewGuid().ToString("N")[..8]);
         Paths = new AppPaths(Path.Combine(Root, "config"));

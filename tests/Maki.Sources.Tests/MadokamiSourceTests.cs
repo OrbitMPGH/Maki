@@ -93,7 +93,8 @@ public class MadokamiSourceTests : IDisposable
                 : FakeHttpClientFactory.Fixture("madokami-series.html"));
         });
 
-        var chapters = await SourceFor(http).ListChaptersAsync(Series);
+        var listing = await SourceFor(http).ListWithReleasesAsync(Series);
+        var chapters = listing.Chapters;
 
         Assert.All(auth, header => Assert.Equal("Basic " + Convert.ToBase64String(Encoding.UTF8.GetBytes("reader:secret")), header));
         Assert.Equal(2, http.Requests.Count);
@@ -113,12 +114,9 @@ public class MadokamiSourceTests : IDisposable
 
         Assert.Contains(chapters, c => c.Number == 1m);
 
-        var volumes = chapters.Where(c => c.Number is null).ToList();
-        Assert.Equal(Enumerable.Range(1, 7), volumes.Select(v => v.Volume!.Value).Order());
-        Assert.All(volumes, v => Assert.True(v.IsVolumeEntry));
-        Assert.All(volumes, v => Assert.Null(v.Title));
-        Assert.Equal("1r0n", volumes.Single(v => v.Volume == 1).Group);
-        Assert.DoesNotContain(chapters.Where(c => c.Number is not null), c => c.WholeVolume);
+        // A volume is a release to grab whole, never a chapter.
+        Assert.DoesNotContain(chapters, c => c.Number is null);
+        Assert.Equal(Enumerable.Range(1, 7), listing.Releases!.Files.Select(f => f.VolumeStart!.Value).Order());
     }
 
     [Theory]
@@ -203,7 +201,7 @@ public class MadokamiSourceTests : IDisposable
 
         var bytes = buffer.ToArray();
         var http = new ScriptedHttpClientFactory((_, _) => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) });
-        var chapter = new SourceChapter("madokami", Series, $"{Series}/Game v01.cbz", "Game v01", null, 1, null, "en", null, WholeVolume: true);
+        var chapter = new SourceChapter("madokami", Series, $"{Series}/Game v01.cbz", "Game v01", null, 1, null, "en", null);
 
         var pages = await SourceFor(http).GetPagesAsync(chapter);
 
@@ -226,7 +224,7 @@ public class MadokamiSourceTests : IDisposable
     }
 
     private static SourceChapter Volume1 =>
-        new("madokami", Series, $"{Series}/Game v01 & more.cbz", "Game v01", null, 1, null, "en", null, WholeVolume: true);
+        new("madokami", Series, $"{Series}/Game v01 & more.cbz", "Game v01", null, 1, null, "en", null);
 
     /// <summary>
     /// The site's reader: /login hands out a session cookie and redirects, and anything else without a
@@ -403,7 +401,7 @@ public class MadokamiSourceTests : IDisposable
         var listing = await SourceFor(http).ListWithReleasesAsync(Series);
 
         Assert.Equal(2, http.Requests.Count);
-        Assert.Equal(2, listing.Chapters.Count);
+        Assert.Equal(10m, Assert.Single(listing.Chapters).Number);
         Assert.True(listing.Releases!.Complete);
         Assert.Equal([($"{Series}/Title v01 (Digital) (1r0n).cbz", 214_433_792L), ($"{Series}/!old/Title v01 [Other].zip", 1_610_612_736L)],
             listing.Releases.Files.Select(f => (f.Path, f.SizeBytes!.Value)));
@@ -434,20 +432,16 @@ public class MadokamiSourceTests : IDisposable
     }
 
     [Theory]
-    [InlineData("Dandadan - c006-014x1 (v02) (cmp) (web) [Viz].zip", null, 2, "Viz")]
-    [InlineData("Dandadan - c001-005x1 (v01) [dig] [VIZ Media] [LuCaZ].zip", null, 1, "VIZ Media")]
-    [InlineData("Dandadan - c008 (NA) [web] [VIZ Media] [LuCaZ].zip", 8, null, "VIZ Media")]
-    [InlineData("Dandadan - c086 (v11) [dig] [LuCaZ].zip", 86, null, "LuCaZ")]
-    [InlineData("Dandadan - c001-010 (v2) [Group].zip", 1, null, "Group")]
-    [InlineData("Dandadan 184 (2025) (Digital) (1r0n).cbz", 184, null, "1r0n")]
-    public void A_file_named_for_a_volumes_chapters_is_that_volume(string name, int? number, int? volume, string group)
+    [InlineData("Dandadan - c008 (NA) [web] [VIZ Media] [LuCaZ].zip", 8, "VIZ Media")]
+    [InlineData("Dandadan - c086 (v11) [dig] [LuCaZ].zip", 86, "LuCaZ")]
+    [InlineData("Dandadan 184 (2025) (Digital) (1r0n).cbz", 184, "1r0n")]
+    public void A_file_of_one_chapter_is_that_chapter(string name, int number, string group)
     {
         var chapter = SourceFor(new ScriptedHttpClientFactory((_, _) => throw new InvalidOperationException()))
             .ToChapter(Series, new MadokamiSource.ListedFile($"{Series}/{name}", name, null));
 
-        Assert.Equal((decimal?)number, chapter.Number);
-        Assert.Equal(volume, chapter.Volume);
-        Assert.Equal(volume is not null, chapter.IsVolumeEntry);
+        Assert.Equal(number, chapter.Number);
+        Assert.Null(chapter.Volume);
         Assert.Equal(group, chapter.Group);
     }
 
@@ -524,7 +518,7 @@ public class MadokamiSourceTests : IDisposable
 
         var bytes = buffer.ToArray();
         var http = new ScriptedHttpClientFactory((_, _) => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) });
-        var chapter = new SourceChapter("madokami", Series, $"{Series}/Game v01.cbz", null, null, 1, null, "en", null, WholeVolume: true);
+        var chapter = new SourceChapter("madokami", Series, $"{Series}/Game v01.cbz", null, null, 1, null, "en", null);
 
         await Assert.ThrowsAsync<InvalidDataException>(() => SourceFor(http).GetPagesAsync(chapter));
         Assert.Empty(Directory.GetDirectories(_staging));

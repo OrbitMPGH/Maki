@@ -26,8 +26,8 @@ public enum ReleaseContentState
 
 /// <summary>
 /// One archive of several chapters a mapping's source lists: a volume, a pack of volumes or a chapter range.
-/// Every group's upload keeps its own row, where the chapter list keeps one entry per volume. Kept apart from
-/// <see cref="Chapter"/> and <see cref="ChapterSourceLink"/>, whose volume entries go once real chapters replace them.
+/// Every group's upload keeps its own row. None of them is a <see cref="Chapter"/>: a volume is grabbed whole,
+/// like a torrent, and its chapters come from the file.
 /// </summary>
 public class SourceRelease
 {

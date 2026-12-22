@@ -1192,6 +1192,7 @@ try
     builder.Services.AddScoped<ChapterFoldPreviewService>();
     builder.Services.AddScoped<ChapterPageCountService>();
     builder.Services.AddScoped<SourceReleaseCatalogue>();
+    builder.Services.AddScoped<DirectReleaseService>();
     builder.Services.AddScoped<ReleaseContentsReader>();
     builder.Services.AddScoped<IChapterPageHasher, ChapterPageHasher>();
     builder.Services.AddScoped<ChapterPageHashService>();
@@ -1209,6 +1210,7 @@ try
     builder.Services.AddSingleton<SeriesPreviewService>();
     builder.Services.AddHostedService<SourceMatchWorkerHostedService>();
     builder.Services.AddScoped<ChapterDownloadProcessor>();
+    builder.Services.AddScoped<DirectReleaseProcessor>();
     builder.Services.AddScoped<LibraryImportService>();
     builder.Services.AddScoped<LibraryImportResolver>();
     builder.Services.AddScoped<ManualImportService>();

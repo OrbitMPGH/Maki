@@ -20,6 +20,7 @@ import type {
   SourceSearchResult,
 } from '../../../src/api/hooks'
 import type { ChapterProgressDto } from '../../../src/api/reader'
+import type { DirectReleaseDto } from '../../../src/api/directReleases'
 import type { SeriesAnimeResume } from '../../../src/api/animeResume'
 import type {
   SeriesScanStatus,
@@ -690,6 +691,37 @@ export function torrentProposal(seriesId: number, overrides: Partial<TorrentProp
     ...overrides,
   }
 }
+
+/** What a linked Madokami hosts for a series: whole volumes, one of them twice, and a pack. */
+export const directReleases: DirectReleaseDto[] = (
+  [
+    { volume: 1, chapters: [1, 2, 3, 4, 5, 6, 7, 8], imported: true },
+    { volume: 2, chapters: [9, 10, 11, 12, 13, 14, 15, 16], queued: true },
+    { volume: 3, chapters: [17, 18, 19, 20, 21, 22, 23, 24] },
+    { volume: 3, chapters: [], contents: 'noMarkers', group: 'LuCaZ', blocked: true },
+    { volume: 4, chapters: [1, 2, 3, 4, 5, 6], contents: 'ambiguous' },
+    { volume: 5, chapters: [], contents: 'unread', end: 8, size: 2_100_000_000 },
+  ] satisfies (Partial<DirectReleaseDto> & { volume: number; end?: number; group?: string })[]
+).map(({ volume, end, group = '1r0n', ...rest }: Partial<DirectReleaseDto> & { volume: number; end?: number; group?: string }) => {
+  const span = `v${String(volume).padStart(2, '0')}${end ? `-${String(end).padStart(2, '0')}` : ''}`
+  const title = `Lanterns Over Kasumi ${span} (2024) (Digital) (${group})`
+  return {
+    guid: `direct:madokami:Manga/L/LA/LANT/Lanterns Over Kasumi/${title}.cbz`,
+    mappingId: 12,
+    title,
+    size: 214_000_000 + volume * 9_000_000,
+    uploadedAt: '2025-04-01T10:00:00Z',
+    language: 'en',
+    volumeStart: volume,
+    volumeEnd: end ?? volume,
+    chapters: [],
+    contents: 'confirmed',
+    queued: false,
+    imported: false,
+    blocked: false,
+    ...rest,
+  }
+})
 
 export const releases: ReleaseRowDto[] = [
   {
