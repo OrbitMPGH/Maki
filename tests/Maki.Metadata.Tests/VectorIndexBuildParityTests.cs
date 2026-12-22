@@ -14,7 +14,8 @@ namespace Maki.Metadata.Tests;
 /// Pins the bytes of the search vector snapshot a build writes for a fixed catalogue, so a change
 /// to how <see cref="VectorIndexCache"/> builds the index in memory cannot change what it builds.
 /// The expected hashes reflect the MAKINDX4 layout (narrow PackedGenres and PackedTags with wide fallbacks,
-/// mapped author NameMap, and optional mapped franchise column).
+/// mapped author NameMap, and optional mapped franchise column). A snapshot outlives an update, so
+/// whoever changes a hash here raises <see cref="SnapshotFormats.Vectors"/> in the same commit.
 /// </summary>
 public class VectorIndexBuildParityTests : IDisposable
 {
@@ -58,7 +59,7 @@ public class VectorIndexBuildParityTests : IDisposable
         Assert.True(built.AuthorsMapped);
         Assert.NotNull(built.Taste);
         Assert.NotNull(built.Feel);
-        Assert.Equal(expected, PayloadHash(cache.SnapshotPath));
+        Assert.Equal(("vectors-1", expected), (SnapshotFormats.Vectors, PayloadHash(cache.SnapshotPath)));
     }
 
     [Fact]
@@ -130,8 +131,7 @@ public class VectorIndexBuildParityTests : IDisposable
     }
 
     /// <summary>
-    /// The snapshot rewritten under a fixed key, since the real key carries file times and the
-    /// build identity, and the array padding depends on the key's length.
+    /// The snapshot rewritten under a fixed key, since the real key carries file times, and the array padding depends on the key's length.
     /// </summary>
     private string PayloadHash(string snapshot)
     {

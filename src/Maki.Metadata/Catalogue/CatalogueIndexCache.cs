@@ -339,7 +339,7 @@ public sealed class CatalogueIndexCache(
     private (CatalogueIndexes? Indexes, string? UnsavedKey, bool DumpChanged) Build(
         long ticks, long length, long generation, bool allowConcurrent, CancellationToken ct)
     {
-        var key = $"{SnapshotFile.BuildIdentity}|{ticks}:{length}";
+        var key = $"{SnapshotFormats.Catalogue}|{ticks}:{length}";
         var started = DateTime.UtcNow;
         if (TryReadSnapshot(SnapshotPath, key) is { } saved)
         {

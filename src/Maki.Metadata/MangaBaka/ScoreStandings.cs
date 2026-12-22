@@ -186,7 +186,7 @@ public class ScoreStandings(
 
     private string SnapshotKey(long stampTicks, long stampLength) => string.Create(
         CultureInfo.InvariantCulture,
-        $"{SnapshotFile.BuildIdentity}|{stampTicks}:{stampLength}|{minGroupSize}");
+        $"{SnapshotFormats.Standings}|{stampTicks}:{stampLength}|{minGroupSize}");
 
     private Snapshot? TryReadSaved(FileInfo info)
     {

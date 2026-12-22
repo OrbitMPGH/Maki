@@ -168,7 +168,7 @@ public class CatalogueSnapshotTests : IDisposable
         // Snapshot payload after the header must be byte-for-byte identical between streamed and heap WriteTo.
         var heapPath = Path.Combine(Path.GetDirectoryName(_db.Path)!, "heap-copy.catalogue");
         var info = new FileInfo(_db.Path);
-        var key = $"{SnapshotFile.BuildIdentity}|{info.LastWriteTimeUtc.Ticks}:{info.Length}";
+        var key = $"{SnapshotFormats.Catalogue}|{info.LastWriteTimeUtc.Ticks}:{info.Length}";
         SnapshotFile.Save(heapPath, CatalogueIndexCache.SnapshotMagic, key, writer =>
         {
             heapCredits.WriteTo(writer);
@@ -182,7 +182,7 @@ public class CatalogueSnapshotTests : IDisposable
     {
         Seed();
         var info = new FileInfo(_db.Path);
-        var key = $"{SnapshotFile.BuildIdentity}|{info.LastWriteTimeUtc.Ticks}:{info.Length}";
+        var key = $"{SnapshotFormats.Catalogue}|{info.LastWriteTimeUtc.Ticks}:{info.Length}";
         const ulong legacyV1Magic = 0x3154414345494B4D; // "MKIECAT1"
         var snapPath = Cache().SnapshotPath;
         SnapshotFile.Save(snapPath, legacyV1Magic, key, writer => writer.Write(12345));
@@ -285,7 +285,7 @@ public class CatalogueSnapshotTests : IDisposable
         Assert.True(built.Credits.MaxSeriesId > 0);
 
         var info = new FileInfo(_db.Path);
-        var key = $"{SnapshotFile.BuildIdentity}|{info.LastWriteTimeUtc.Ticks}:{info.Length}";
+        var key = $"{SnapshotFormats.Catalogue}|{info.LastWriteTimeUtc.Ticks}:{info.Length}";
 
         foreach (var badMax in new long[] { -1L, 999_999L, built.Credits.MaxSeriesId - 1 })
         {
@@ -313,7 +313,7 @@ public class CatalogueSnapshotTests : IDisposable
         var built = (await first.GetAsync())!;
 
         var info = new FileInfo(_db.Path);
-        var key = $"{SnapshotFile.BuildIdentity}|{info.LastWriteTimeUtc.Ticks}:{info.Length}";
+        var key = $"{SnapshotFormats.Catalogue}|{info.LastWriteTimeUtc.Ticks}:{info.Length}";
         SnapshotFile.Save(first.SnapshotPath, CatalogueIndexCache.SnapshotMagic, key, writer =>
         {
             WriteValidCreditsWithOverrides(writer, keyOrder: [firstId, secondId]);
@@ -333,7 +333,7 @@ public class CatalogueSnapshotTests : IDisposable
         var first = Cache();
         var built = (await first.GetAsync())!;
         var info = new FileInfo(_db.Path);
-        var key = $"{SnapshotFile.BuildIdentity}|{info.LastWriteTimeUtc.Ticks}:{info.Length}";
+        var key = $"{SnapshotFormats.Catalogue}|{info.LastWriteTimeUtc.Ticks}:{info.Length}";
 
         // Non-monotonic workOffsets: [0, 2, 1, 2]
         SnapshotFile.Save(first.SnapshotPath, CatalogueIndexCache.SnapshotMagic, key, writer =>

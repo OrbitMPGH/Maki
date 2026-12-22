@@ -27,7 +27,7 @@ internal sealed record VectorIndexParts(
 /// The built search vector index on disk (<see cref="SnapshotFile"/>), so a reload after an idle
 /// unload skips joining ~128k vector rows to the dump and parsing their JSON. The key
 /// <see cref="VectorIndexCache"/> writes it under covers the dump file, the vector database's
-/// content version, the model and this build.
+/// content version, the model and <see cref="SnapshotFormats.Vectors"/>.
 /// </summary>
 internal static class VectorIndexSnapshot
 {

@@ -2349,7 +2349,7 @@ public sealed class VectorIndexCache(
     }
 
     /// <summary>
-    /// What a snapshot has to have been written under to stand in for a build: this assembly, the
+    /// What a snapshot has to have been written under to stand in for a build: the format, the
     /// dump file, the vector database's content (<see cref="EmbeddingStore.ContentVersionKey"/>,
     /// or the file itself when nothing has written one yet, which is a downloaded artifact nothing
     /// has modified), and the model.
@@ -2370,7 +2370,7 @@ public sealed class VectorIndexCache(
                 : "feel:none";
 
         return string.Join('|',
-            SnapshotFile.BuildIdentity, $"{dumpTicks}:{dumpLength}", meta.ContentStamp, meta.ModelVersion ?? "-",
+            SnapshotFormats.Vectors, $"{dumpTicks}:{dumpLength}", meta.ContentStamp, meta.ModelVersion ?? "-",
             options.ModelVersion, options.Dimensions.ToString(CultureInfo.InvariantCulture), taste, feel);
     }
 
