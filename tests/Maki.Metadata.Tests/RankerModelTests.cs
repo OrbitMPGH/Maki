@@ -280,6 +280,7 @@ public sealed class RankerModelTests : IDisposable
         var active = await recommender.GetSimilarPoolAsync(
             [1L], [], limit: 2, depth: 2, coGraph: false, coRead: false, taste: true, ease: true, feel: true, useRanker: true);
         Assert.Equal(3L, active.Picks[0].SeriesId);
+        Assert.Equal(1, recommender.RankedRequests);
 
         // 2) useRanker=false -> legacy HybridScore (2 beats 3)
         var optOut = await recommender.GetSimilarPoolAsync(
@@ -300,6 +301,9 @@ public sealed class RankerModelTests : IDisposable
         var easeOff = await recommender.GetSimilarPoolAsync(
             [1L], [], limit: 2, depth: 2, coGraph: false, coRead: false, taste: true, ease: false, feel: true, useRanker: true);
         Assert.Equal(2L, easeOff.Picks[0].SeriesId);
+
+        // The evaluation harness fails a run on this count, so a fallback must not raise it.
+        Assert.Equal(1, recommender.RankedRequests);
     }
 
     private string WriteBundle(string name, bool requiresMixedEase)

@@ -68,6 +68,8 @@ class EvalTemporalTests(unittest.TestCase):
         )
         self.assertTrue(res["valid_split"])
         self.assertEqual(set(res["seeds"]), {1, 2})
+        # The last read before the cutoff, never the completion after it.
+        self.assertEqual(res["seed_dates"], {"1": "2024-01-15", "2": "2024-11-01"})
         self.assertEqual(set(res["exclude"]), {1, 2, 3, 4, 10})
         self.assertEqual(res["known_continuations"], 1)
         self.assertEqual(res["undated_censored"], 1)
@@ -524,6 +526,11 @@ class EvalTemporalTests(unittest.TestCase):
             leak_fold = dict(base_sidecar)
             leak_fold["artifactFolds"] = {"taste": "1,2,3", "feel": "1,2,3", "ease": "0,1,2,3", "coread": "1,2,3", "common": "all"}
             (picks_dir / "picks-shipped-library.json").write_text(json.dumps(leak_fold), encoding="utf-8")
+            self.assertEqual(et.main(grade_argv), 2)
+
+            # A ranker trained on the graded fold must fail
+            leak_ranker = dict(base_sidecar, artifactFolds=dict(base_sidecar["artifactFolds"], ranker="all"))
+            (picks_dir / "picks-shipped-library.json").write_text(json.dumps(leak_ranker), encoding="utf-8")
             self.assertEqual(et.main(grade_argv), 2)
 
             # commonUnchecked=True must fail

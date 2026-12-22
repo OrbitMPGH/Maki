@@ -925,6 +925,22 @@ def _parse_slice_arg(spec: str) -> tuple[str, Path, Path | None]:
     return name.strip(), Path(rest.strip()), None
 
 
+def _ranker_payloads(picks_dirs: list[Path | None], base: str, cand: str) -> dict[str, str | None] | None:
+    """The ranker payload hash behind each arm's pages, or None when a sidecar is missing or slices disagree."""
+    out: dict[str, str | None] = {}
+    for role, variant in (("base", base), ("cand", cand)):
+        seen = set()
+        for d in picks_dirs:
+            sidecar = d / f"picks-{variant}-library.json" if d is not None else None
+            if sidecar is None or not sidecar.exists():
+                return None
+            seen.add(_read_digest(sidecar).get("rankerPayloadSha256"))
+        if len(seen) != 1:
+            return None
+        out[role] = seen.pop()
+    return out
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description="Wave 0 two-path acceptance decision rule.")
     p.add_argument("--base", required=True, help="baseline variant name")
@@ -974,6 +990,10 @@ def main(argv: list[str] | None = None) -> int:
         allow_incomplete=a.diagnostic,
         goal=a.goal,
     )
+    # eval-dated-decision.py reads this report as its readN@40 guard and checks it is about the same
+    # two engines.
+    report["base"], report["cand"] = a.base, a.cand
+    report["rankers"] = _ranker_payloads([_parse_slice_arg(raw)[2] for raw in a.slices], a.base, a.cand)
     print(_fmt_report(report))
     if a.json:
         a.json.parent.mkdir(parents=True, exist_ok=True)

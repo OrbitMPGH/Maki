@@ -386,6 +386,7 @@ def split_reader_temporal(
 
     pre_seeds: list[tuple[date, int]] = []  # (event_date, series_id)
     pre_seed_ids: set[int] = set()
+    last_read: dict[int, date] = {}
     pre_seed_days: Counter[date] = Counter()
     exclude_ids: set[int] = set()
     undated_censored = 0
@@ -411,6 +412,7 @@ def split_reader_temporal(
                     ev = min(pos_pre_dates)
                     pre_seeds.append((ev, sid))
                     pre_seed_ids.add(sid)
+                    last_read[sid] = max(pos_pre_dates)
                     pre_seed_days[ev] += 1
                     if st in COMPLETION_STATUSES and ca is not None and t_cut <= ca <= t_end:
                         known_continuations += 1
@@ -493,6 +495,7 @@ def split_reader_temporal(
         "contradictory_pub_seeds": contradictory_pub_seeds,
         "contradictory_pub_targets": contradictory_pub_targets,
         "seeds": seed_ids,
+        "seed_dates": {str(sid): last_read[sid].isoformat() for sid in seed_ids},
         "all_pre_seeds": sorted(pre_seed_ids),
         "exclude": sorted(exclude_ids),
         "outcome_a": sorted(set(outcome_a)),
@@ -710,6 +713,8 @@ def cmd_prepare(args: argparse.Namespace) -> int:
                 {
                     "user": uid,
                     "seeds": split["seeds"],
+                    "seed_dates": split["seed_dates"],
+                    "cutoff": split["t_cut"],
                     "exclude": split["exclude"],
                     "positives": pos_union,
                     "max_publish_date": max_pub,
@@ -759,6 +764,7 @@ def cmd_prepare(args: argparse.Namespace) -> int:
         "evalFold": eval_fold,
         "excludedExternalReaders": excluded_overlap_count,
         "requestsJsonlSha256": requests_sha256,
+        "datedSplitSpec": up.DATED_DEV_SPEC,
         "indexCount": len(in_index),
         "indexIdDigest": index_id_digest,
         "indexMetaDigest": index_meta_digest,
@@ -944,6 +950,8 @@ def evaluate_variant_on_subset(
         "startn40": [],
         "startn_ret40": [],
         "startn20": [],
+        "startn10": [],
+        "start_hit10": [],
         "startn_new40": [],
         "startn40_pre": [],
         "startn40_post": [],
@@ -1026,6 +1034,8 @@ def evaluate_variant_on_subset(
             gains_a = {sid: novelty_gain(sid, awareness, ref_readers) for sid in out_a}
             cols["startn40"].append(ndcg_at_k(picks, gains_a, limit))
             cols["startn20"].append(ndcg_at_k(picks, gains_a, min(20, limit)))
+            cols["startn10"].append(ndcg_at_k(picks, gains_a, min(10, limit)))
+            cols["start_hit10"].append(1.0 if any(sid in gains_a for sid in picks[:10]) else 0.0)
             new_a = {sid: g for sid, g in gains_a.items() if not is_affinity(sid)}
             cols["startn_new40"].append(ndcg_at_k(picks, new_a, limit) if new_a else math.nan)
 
@@ -1046,7 +1056,7 @@ def evaluate_variant_on_subset(
                 (sum(1 for sid in hits_a if is_affinity(sid)) / len(hits_a)) if hits_a else math.nan
             )
         else:
-            for k in ("startn40", "startn20", "startn_new40", "startn40_pre", "startn40_post", "aff_hit_a"):
+            for k in ("startn40", "startn20", "startn10", "start_hit10", "startn_new40", "startn40_pre", "startn40_post", "aff_hit_a"):
                 cols[k].append(math.nan)
 
         # Outcome A retained (non-dropped dated starts, secondary survivorship-conditioned view)
@@ -1147,6 +1157,8 @@ def evaluate_variant_on_subset(
             "startN@40": mean_finite(cols["startn40"]),
             "startN_ret@40": mean_finite(cols["startn_ret40"]),
             "startN@20": mean_finite(cols["startn20"]),
+            "startN@10": mean_finite(cols["startn10"]),
+            "start_hit@10": mean_finite(cols["start_hit10"]),
             "startN_new@40": mean_finite(cols["startn_new40"]),
             "startN@40_pre": mean_finite(cols["startn40_pre"]),
             "startN@40_post": mean_finite(cols["startn40_post"]),
@@ -1166,26 +1178,37 @@ def evaluate_variant_on_subset(
     }
 
 
-def cmd_grade(args: argparse.Namespace) -> int:
-    cohort_path = Path(args.cohort).resolve()
+class GradeError(Exception):
+    """Inputs that cannot be graded together. The message says which check failed."""
+
+
+class Catalogue:
+    """The index, dump and awareness list a grade reads, with their digests."""
+
+    def __init__(self, index_meta: str | Path, dump: str | Path, listed: str | Path) -> None:
+        self.listed_path = Path(listed).resolve()
+        self.index_meta = load_index_meta(Path(index_meta).resolve())
+        in_index = set(self.index_meta.keys())
+        _, self.series_info = load_dump_crossref_and_series(Path(dump).resolve(), in_index)
+        self.awareness, self.ref_readers = load_awareness(self.listed_path)
+        self.index_digest = compute_index_id_digest(in_index)
+        self.index_meta_digest = compute_index_meta_digest(self.index_meta)
+        self.dump_digest = compute_dump_series_digest(self.series_info)
+        self.listed_sha256 = sha256_file(self.listed_path)
+
+
+def load_graded_pages(
+    cohort_path: str | Path,
+    picks_dir: str | Path,
+    variant_names: list[str],
+    cat: Catalogue,
+    limit: int = 40,
+    page_size: int = 20,
+) -> tuple[dict[str, Any], dict[str, Any], dict[str, tuple[list[list[int]], dict[str, Any]]]]:
+    """The cohort, the awareness sidecar and each variant's pages, once every provenance check passed."""
+    cohort_path = Path(cohort_path).resolve()
     cohort = json.loads(cohort_path.read_text(encoding="utf-8"))
     readers = cohort["readers"]
-    min_targets = int(cohort["filters"]["min_targets"])
-
-    index_meta_path = Path(args.index_meta).resolve()
-    dump_path = Path(args.dump).resolve()
-    listed_path = Path(args.listed).resolve()
-
-    index_meta = load_index_meta(index_meta_path)
-    in_index = set(index_meta.keys())
-    _, series_info = load_dump_crossref_and_series(dump_path, in_index)
-    awareness, ref_readers = load_awareness(listed_path)
-
-    grade_index_digest = compute_index_id_digest(in_index)
-    grade_index_meta_digest = compute_index_meta_digest(index_meta)
-    grade_dump_digest = compute_dump_series_digest(series_info)
-    listed_sha256 = sha256_file(listed_path)
-
     cohort_index_digest = cohort.get("indexIdDigest")
     cohort_index_meta_digest = cohort.get("indexMetaDigest")
     cohort_dump_digest = cohort.get("dumpSeriesDigest")
@@ -1198,69 +1221,50 @@ def cmd_grade(args: argparse.Namespace) -> int:
         or not cohort_req_sha
         or not cohort_eval_fold
     ):
-        print(
-            "error: cohort.json is missing required catalogue/fold/request provenance digests (regenerate via prepare)",
-            file=sys.stderr,
+        raise GradeError(
+            "cohort.json is missing required catalogue/fold/request provenance digests (regenerate via prepare)",
         )
-        return 2
-    if grade_index_digest != cohort_index_digest:
-        print(
-            f"error: --index-meta ID digest {grade_index_digest[:12]} does not match cohort {cohort_index_digest[:12]}",
-            file=sys.stderr,
+    if cat.index_digest != cohort_index_digest:
+        raise GradeError(
+            f"--index-meta ID digest {cat.index_digest[:12]} does not match cohort {cohort_index_digest[:12]}",
         )
-        return 2
-    if grade_index_meta_digest != cohort_index_meta_digest:
-        print(
-            f"error: --index-meta content digest {grade_index_meta_digest[:12]} does not match cohort {cohort_index_meta_digest[:12]}",
-            file=sys.stderr,
+    if cat.index_meta_digest != cohort_index_meta_digest:
+        raise GradeError(
+            f"--index-meta content digest {cat.index_meta_digest[:12]} does not match cohort {cohort_index_meta_digest[:12]}",
         )
-        return 2
-    if grade_dump_digest != cohort_dump_digest:
-        print(
-            f"error: --dump series digest {grade_dump_digest[:12]} does not match cohort {cohort_dump_digest[:12]}",
-            file=sys.stderr,
+    if cat.dump_digest != cohort_dump_digest:
+        raise GradeError(
+            f"--dump series digest {cat.dump_digest[:12]} does not match cohort {cohort_dump_digest[:12]}",
         )
-        return 2
 
-    listed_sidecar_path = Path(str(listed_path) + ".json")
+    listed_sidecar_path = Path(str(cat.listed_path) + ".json")
     if not listed_sidecar_path.exists():
-        print(
-            f"error: missing awareness provenance sidecar {listed_sidecar_path} (regenerate next-listed.tsv)",
-            file=sys.stderr,
+        raise GradeError(
+            f"missing awareness provenance sidecar {listed_sidecar_path} (regenerate next-listed.tsv)",
         )
-        return 2
     listed_sidecar = json.loads(listed_sidecar_path.read_text(encoding="utf-8"))
-    if listed_sidecar.get("listedSha256") != listed_sha256:
-        print("error: next-listed.tsv SHA-256 does not match its provenance sidecar", file=sys.stderr)
-        return 2
+    if listed_sidecar.get("listedSha256") != cat.listed_sha256:
+        raise GradeError("next-listed.tsv SHA-256 does not match its provenance sidecar")
     if listed_sidecar.get("reserveSpec") != cohort.get("reserveSpec"):
-        print(
-            f"error: next-listed.tsv reserveSpec '{listed_sidecar.get('reserveSpec')}' does not match cohort '{cohort.get('reserveSpec')}'",
-            file=sys.stderr,
+        raise GradeError(
+            f"next-listed.tsv reserveSpec '{listed_sidecar.get('reserveSpec')}' does not match cohort '{cohort.get('reserveSpec')}'",
         )
-        return 2
     if listed_sidecar.get("foldUsers") != cohort_eval_fold:
-        print(
-            f"error: next-listed.tsv foldUsers '{listed_sidecar.get('foldUsers')}' does not match cohort '{cohort_eval_fold}'",
-            file=sys.stderr,
+        raise GradeError(
+            f"next-listed.tsv foldUsers '{listed_sidecar.get('foldUsers')}' does not match cohort '{cohort_eval_fold}'",
         )
-        return 2
     if listed_sidecar.get("indexIdDigest") != cohort_index_digest:
-        print("error: next-listed.tsv indexIdDigest does not match cohort", file=sys.stderr)
-        return 2
+        raise GradeError("next-listed.tsv indexIdDigest does not match cohort")
 
     eval_fold_idx = str(int(str(cohort_eval_fold).split("/")[0]))
 
     expected_user_ids = [r.get("user_id") for r in readers]
     if any(not isinstance(u, int) for u in expected_user_ids):
-        print("error: cohort.json readers are missing integer user_id bindings", file=sys.stderr)
-        return 2
+        raise GradeError("cohort.json readers are missing integer user_id bindings")
 
-    picks_dir = Path(args.picks_dir).resolve()
-    variant_names = [v.strip() for v in args.variants.split(",") if v.strip()]
+    picks_dir = Path(picks_dir).resolve()
     if not variant_names:
-        print("error: --variants requires at least one variant name", file=sys.stderr)
-        return 2
+        raise GradeError("--variants requires at least one variant name")
 
     loaded: dict[str, tuple[list[list[int]], dict[str, Any]]] = {}
     digests: set[str] = set()
@@ -1271,89 +1275,83 @@ def cmd_grade(args: argparse.Namespace) -> int:
 
         req_digest = sidecar.get("requestDigest")
         if not isinstance(req_digest, str) or not req_digest.strip():
-            print(f"error: variant '{name}' sidecar is missing requestDigest", file=sys.stderr)
-            return 2
+            raise GradeError(f"variant '{name}' sidecar is missing requestDigest")
         digests.add(req_digest)
 
         sc_req_sha = sidecar.get("requestsJsonlSha256")
         if sc_req_sha != cohort_req_sha:
-            print(
-                f"error: variant '{name}' requestsJsonlSha256 '{sc_req_sha}' does not match cohort '{cohort_req_sha}'",
-                file=sys.stderr,
+            raise GradeError(
+                f"variant '{name}' requestsJsonlSha256 '{sc_req_sha}' does not match cohort '{cohort_req_sha}'",
             )
-            return 2
         if sidecar.get("indexIdDigest") != cohort_index_digest:
-            print(
-                f"error: variant '{name}' indexIdDigest does not match cohort",
-                file=sys.stderr,
+            raise GradeError(
+                f"variant '{name}' indexIdDigest does not match cohort",
             )
-            return 2
         if sidecar.get("indexMetaDigest") != cohort_index_meta_digest:
-            print(
-                f"error: variant '{name}' indexMetaDigest does not match cohort",
-                file=sys.stderr,
+            raise GradeError(
+                f"variant '{name}' indexMetaDigest does not match cohort",
             )
-            return 2
         if sidecar.get("dumpSeriesDigest") != cohort_dump_digest:
-            print(
-                f"error: variant '{name}' dumpSeriesDigest does not match cohort",
-                file=sys.stderr,
+            raise GradeError(
+                f"variant '{name}' dumpSeriesDigest does not match cohort",
             )
-            return 2
         if sidecar.get("readerIds") != expected_user_ids:
-            print(f"error: variant '{name}' readerIds do not match cohort order", file=sys.stderr)
-            return 2
+            raise GradeError(f"variant '{name}' readerIds do not match cohort order")
         if sidecar.get("reserveSpec") != cohort.get("reserveSpec"):
-            print(
-                f"error: variant '{name}' reserveSpec '{sidecar.get('reserveSpec')}' does not match cohort '{cohort.get('reserveSpec')}'",
-                file=sys.stderr,
+            raise GradeError(
+                f"variant '{name}' reserveSpec '{sidecar.get('reserveSpec')}' does not match cohort '{cohort.get('reserveSpec')}'",
             )
-            return 2
         if sidecar.get("foldUsers") != cohort_eval_fold:
-            print(
-                f"error: variant '{name}' foldUsers '{sidecar.get('foldUsers')}' does not match cohort evalFold '{cohort_eval_fold}'",
-                file=sys.stderr,
+            raise GradeError(
+                f"variant '{name}' foldUsers '{sidecar.get('foldUsers')}' does not match cohort evalFold '{cohort_eval_fold}'",
             )
-            return 2
         if sidecar.get("commonUnchecked"):
-            print(
-                f"error: variant '{name}' was scored with --common-unchecked; refusing leaky page-share table",
-                file=sys.stderr,
+            raise GradeError(
+                f"variant '{name}' was scored with --common-unchecked; refusing leaky page-share table",
             )
-            return 2
         art_folds = sidecar.get("artifactFolds") or {}
         if isinstance(art_folds, dict):
-            for ch in ("taste", "feel", "ease", "coread"):
+            for ch in ("taste", "feel", "ease", "coread", "ranker"):
                 val = str(art_folds.get(ch, "off")).strip()
                 if val in ("off", "absent", ""):
                     continue
                 if val == "all" or eval_fold_idx in {p.strip() for p in val.split(",")}:
-                    print(
-                        f"error: variant '{name}' channel '{ch}' trained on folds '{val}', which leaks eval fold {cohort_eval_fold}",
-                        file=sys.stderr,
+                    raise GradeError(
+                        f"variant '{name}' channel '{ch}' trained on folds '{val}', which leaks eval fold {cohort_eval_fold}",
                     )
-                    return 2
-        if int(sidecar.get("limit") or 0) < args.limit:
-            print(
-                f"error: variant '{name}' sidecar limit {sidecar.get('limit')} < grading limit {args.limit}",
-                file=sys.stderr,
+        if int(sidecar.get("limit") or 0) < limit:
+            raise GradeError(
+                f"variant '{name}' sidecar limit {sidecar.get('limit')} < grading limit {limit}",
             )
-            return 2
-        if int(sidecar.get("pageSize") or 0) != args.page_size:
-            print(
-                f"error: variant '{name}' sidecar pageSize {sidecar.get('pageSize')} != grading page-size {args.page_size}",
-                file=sys.stderr,
+        if int(sidecar.get("pageSize") or 0) != page_size:
+            raise GradeError(
+                f"variant '{name}' sidecar pageSize {sidecar.get('pageSize')} != grading page-size {page_size}",
             )
-            return 2
         parities.add(bool(sidecar.get("appParity")))
         loaded[name] = (pages, sidecar)
 
     if len(digests) != 1:
-        print(f"error: variants have mismatched requestDigest values: {sorted(digests)}", file=sys.stderr)
-        return 2
+        raise GradeError(f"variants have mismatched requestDigest values: {sorted(digests)}")
     if len(parities) != 1:
-        print("error: variants disagree on appParity provenance", file=sys.stderr)
+        raise GradeError("variants disagree on appParity provenance")
+
+    return cohort, listed_sidecar, loaded
+
+
+def cmd_grade(args: argparse.Namespace) -> int:
+    variant_names = [v.strip() for v in args.variants.split(",") if v.strip()]
+    try:
+        cat = Catalogue(args.index_meta, args.dump, args.listed)
+        cohort, listed_sidecar, loaded = load_graded_pages(
+            args.cohort, args.picks_dir, variant_names, cat, args.limit, args.page_size
+        )
+    except GradeError as exc:
+        print(f"error: {exc}", file=sys.stderr)
         return 2
+    readers = cohort["readers"]
+    min_targets = int(cohort["filters"]["min_targets"])
+    index_meta, series_info = cat.index_meta, cat.series_info
+    awareness, ref_readers = cat.awareness, cat.ref_readers
 
     subsets = [
         ("primary_lt50", [i for i, r in enumerate(readers) if r["single_day_share"] < 0.50]),
@@ -1367,12 +1365,12 @@ def cmd_grade(args: argparse.Namespace) -> int:
         "cutoff": cohort["cutoff"],
         "end": cohort["end"],
         "reserveSpec": cohort["reserveSpec"],
-        "evalFold": cohort_eval_fold,
-        "requestsJsonlSha256": cohort_req_sha,
-        "indexIdDigest": cohort_index_digest,
-        "indexMetaDigest": cohort_index_meta_digest,
-        "dumpSeriesDigest": cohort_dump_digest,
-        "listedSha256": listed_sha256,
+        "evalFold": cohort["evalFold"],
+        "requestsJsonlSha256": cohort["requestsJsonlSha256"],
+        "indexIdDigest": cohort["indexIdDigest"],
+        "indexMetaDigest": cohort["indexMetaDigest"],
+        "dumpSeriesDigest": cohort["dumpSeriesDigest"],
+        "listedSha256": cat.listed_sha256,
         "listedProvenance": listed_sidecar,
         "distinctCutoffs": cohort.get("distinctCutoffs"),
         "distinctEnds": cohort.get("distinctEnds"),
@@ -1397,6 +1395,8 @@ def cmd_grade(args: argparse.Namespace) -> int:
                 "dumpSeriesDigest": sc.get("dumpSeriesDigest"),
                 "artifactReserves": sc.get("artifactReserves"),
                 "artifactFolds": sc.get("artifactFolds"),
+                "rankerPayloadSha256": sc.get("rankerPayloadSha256"),
+                "seedWeighting": sc.get("seedWeighting", "equal"),
             }
             for name, (_, sc) in loaded.items()
         },
@@ -1441,6 +1441,8 @@ def cmd_grade(args: argparse.Namespace) -> int:
                         "startn40",
                         "startn_ret40",
                         "startn_new40",
+                        "startn10",
+                        "start_hit10",
                         "completen40",
                         "completen_new40",
                         "passed",
@@ -1505,9 +1507,10 @@ def cmd_grade(args: argparse.Namespace) -> int:
         )
         print(
             f"{'variant':<16}{'startN40':>9}{'startRet':>9}{'startN20':>9}{'startNew':>9}"
+            f"{'startN10':>9}{'hit10':>8}"
             f"{'compN40':>9}{'compNew':>9}{'passed':>8}{'passExp':>8}{'house':>8}{'overlap':>8}{'affHitA':>8}"
         )
-        print("-" * 110)
+        print("-" * 127)
         for name in variant_names:
             vb = sub_block["variants"][name]
             m = vb["means"]
@@ -1520,6 +1523,7 @@ def cmd_grade(args: argparse.Namespace) -> int:
             print(
                 f"{name:<16}{fmt_num(m['startN@40']):>9}{fmt_num(m['startN_ret@40']):>9}"
                 f"{fmt_num(m['startN@20']):>9}{fmt_num(m['startN_new@40']):>9}"
+                f"{fmt_num(m['startN@10']):>9}{fmt_pct(m['start_hit@10']):>8}"
                 f"{fmt_num(m['completeN@40']):>9}{fmt_num(m['completeN_new@40']):>9}"
                 f"{fmt_pct(m['passed']):>8}{fmt_pct(m['passed_exp']):>8}{fmt_pct(m['house']):>8}"
                 f"{fmt_pct(m['overlap']):>8}{fmt_pct(m['aff_hit_A']):>8}{leak_note}"
@@ -1539,7 +1543,7 @@ def cmd_grade(args: argparse.Namespace) -> int:
             print(f"  Paired bootstrap 95% CIs vs {args.baseline} ({args.reps} resamples):")
             for comp_name, metrics in sub_block["comparisons"].items():
                 parts = []
-                for mk in ("startn40", "startn_ret40", "startn_new40", "completen40", "passed_exp"):
+                for mk in ("startn40", "startn_ret40", "startn_new40", "start_hit10", "completen40", "passed_exp"):
                     ci = metrics[mk]
                     if math.isfinite(ci["point"]):
                         parts.append(f"{mk}={ci['point']:+.4f} [{ci['lb']:+.4f},{ci['ub']:+.4f}]")

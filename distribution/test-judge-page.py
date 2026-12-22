@@ -10,8 +10,11 @@ Verifies:
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
+import json
 import sys
+import tempfile
 from pathlib import Path
 
 
@@ -180,8 +183,34 @@ def test_openai_auth_and_rubric_cache_identity():
                 os.environ[k] = v
 
 
+def test_pages_must_say_what_ranked_them():
+    with tempfile.TemporaryDirectory() as tmp:
+        pages = Path(tmp) / "pages-new.tsv"
+        pages.write_bytes(b"shelf_id\tpicks\ns1\t1,2\n")
+        good = {
+            "variant": "new", "shelves": 1, "ranker": "on", "rankedPages": 1, "rankerPayloadSha256": "ab" * 32,
+            "pagesTsvSha256": hashlib.sha256(pages.read_bytes()).hexdigest(),
+        }
+
+        def outcome(about):
+            sidecar = pages.with_suffix(".json")
+            sidecar.unlink(missing_ok=True)
+            if about is not None:
+                sidecar.write_text(json.dumps(about), encoding="utf-8")
+            try:
+                return jp.page_provenance(pages)
+            except ValueError:
+                return None
+
+        assert outcome(good) == "new, ranker abababababab"
+        assert outcome({**good, "ranker": "off"}) == "new, no ranker"
+        for bad in (None, {**good, "rankedPages": 0}, {**good, "rankerPayloadSha256": None}, {**good, "pagesTsvSha256": "00"}):
+            assert outcome(bad) is None, bad
+
+
 def main():
     test_defaults()
+    test_pages_must_say_what_ranked_them()
     test_cross_family_guard()
     test_label_hiding_and_tiered_depth30()
     test_openai_auth_and_rubric_cache_identity()

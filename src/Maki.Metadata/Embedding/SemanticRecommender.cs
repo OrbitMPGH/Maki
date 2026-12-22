@@ -74,6 +74,14 @@ public class SemanticRecommender(
     /// <summary>Set once the installed ranker first ranks a request, so the log says so once per process.</summary>
     private int _rankerAnnounced;
 
+    private long _rankedRequests;
+
+    /// <summary>
+    /// Scoring passes the learned ranker ordered. The ranker steps aside without an error when a layer
+    /// it needs is missing, so the evaluation harness reads this to prove it graded the ranker.
+    /// </summary>
+    public long RankedRequests => Interlocked.Read(ref _rankedRequests);
+
     /// <summary>
     /// Optional at the end of the constructor rather than required, so the eval harness and the
     /// tests can sweep it without every existing call site having to name the shipped default.
@@ -1171,6 +1179,11 @@ public class SemanticRecommender(
         {
             logger.LogInformation("Whole-shelf recommendations are ranked by the installed ranker ({Trees} trees)", bundle.Model.TreeCount);
         }
+        if (activeRanker is not null)
+        {
+            Interlocked.Increment(ref _rankedRequests);
+        }
+
         if (activeRanker is not null && bundle is not null)
         {
             shared.RankerPageShare = bundle.PageShare;

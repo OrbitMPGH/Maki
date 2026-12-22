@@ -1,0 +1,171 @@
+"""Tests of the dated ruler (eval-dated-decision.py): what must pass, what must fail, and how often
+noise alone gets through."""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+import numpy as np
+
+DIST = Path(__file__).resolve().parent
+sys.path.insert(0, str(DIST))
+
+import user_partition as up  # noqa: E402
+
+spec = importlib.util.spec_from_file_location("eval_dated_decision", DIST / "eval-dated-decision.py")
+dd = importlib.util.module_from_spec(spec)
+sys.modules["eval_dated_decision"] = dd
+spec.loader.exec_module(dd)
+
+GOOD_READN = {
+    "name": "readN@40 (equal weights)", "kind": "guard", "point": 0.0, "ci95": [-0.0005, 0.0005],
+    "margin": -0.0010, "direction": "lb>=margin", "passed": True,
+}
+
+
+def make(gain=0.0, new=None, older=None, niche=0.0, passed=0.0, hubs=0, reader80_gain=None, noise=0.0, seed=7, n=900):
+    """Two cohorts over mostly the same readers, with the paired spread the real ones have at noise=0.035."""
+    rng = np.random.default_rng(seed)
+    shared = rng.normal(0, noise * 0.6, 2 * n)
+    slices = []
+    for name, users, shift in (
+        ("global", list(range(n)), gain),
+        ("reader80", list(range(2 * n)), gain if reader80_gain is None else reader80_gain),
+    ):
+        m = len(users)
+        famous = np.linspace(0, 0.6, m)[rng.permutation(m)]
+        delta = shared[users] + rng.normal(0, noise * 0.8, m) + shift
+        delta = delta + np.where(dd.dec._third_masks(famous)["niche"], niche, 0.0)
+        base = {k: np.full(m, 0.06) for k in dd.METRICS}
+        base["passed"] = np.full(m, 0.05)
+        cand = {
+            "startn40": base["startn40"] + delta,
+            "startn_new40": base["startn_new40"] + (delta if new is None else new),
+            "startn40_pre": base["startn40_pre"] + (delta if older is None else older),
+            "startn40_post": base["startn40_post"] + delta,
+            "startn10": base["startn10"] + delta,
+            "start_hit10": base["start_hit10"],
+            "passed": base["passed"] + passed,
+        }
+        pages = [[10_000 + (u * 13 + j * 97) % 1500 for j in range(20)] for u in users]
+        moved = [[1 + h for h in range(hubs)] + p[hubs:] if i % 2 == 0 else p for i, p in enumerate(pages)]
+        slices.append(dd.DatedSlice(name, users, famous, base, cand, pages, moved))
+    return slices
+
+
+def judge(slices, split="confirm", readn=GOOD_READN, problems=None):
+    return dd.evaluate(slices, split, dict(readn), problems, reps=2000)
+
+
+def failed(rep):
+    return {g["name"] for g in rep["gates"] if not g["passed"]}
+
+
+class DatedDecisionTests(unittest.TestCase):
+    def test_same_engine_twice_is_not_a_gain(self):
+        rep = judge(make())
+        self.assertEqual(rep["verdict"], "REJECT")
+        self.assertEqual(failed(rep), {"startN@40"})
+        self.assertEqual(rep["gates"][0]["point"], 0.0)
+
+    def test_planted_gain_is_accepted_on_confirm_and_only_screened_on_dev(self):
+        self.assertEqual(judge(make(gain=0.005, noise=0.035))["verdict"], "ACCEPT")
+        dev = judge(make(gain=0.005, noise=0.035), split="dev")
+        self.assertEqual(dev["verdict"], "DEV-GO")
+        self.assertFalse(dev["accepted"])
+
+    def test_each_planted_regression_fails_its_own_guard(self):
+        for name, kwargs in {
+            "startN@40, no shared franchise/creator": {"new": -0.004},
+            "startN@40, older releases": {"older": -0.004},
+            "startN@40, niche shelves": {"niche": -0.012},
+            "passed": {"passed": 0.008},
+            "overlap": {"hubs": 1},
+        }.items():
+            with self.subTest(name):
+                rep = judge(make(gain=0.008, **kwargs))
+                self.assertEqual(rep["verdict"], "REJECT")
+                self.assertEqual(failed(rep), {name})
+
+    def test_a_loss_and_a_split_result_fail(self):
+        self.assertIn("startN@40", failed(judge(make(gain=-0.004))))
+        self.assertEqual(
+            failed(judge(make(gain=0.012, reader80_gain=-0.001))), {"startN@40, both cohorts up"}
+        )
+
+    def test_noise_alone_is_rarely_accepted(self):
+        accepted = sum(judge(make(noise=0.035, seed=s, n=300))["accepted"] for s in range(40))
+        self.assertLessEqual(accepted, 3)
+
+    def test_readers_in_both_cohorts_are_drawn_together(self):
+        shared = make(noise=0.035)
+        apart = make(noise=0.035)
+        apart[1].users = [u + 1_000_000 for u in apart[1].users]
+        width = lambda rep: rep["gates"][0]["ci95"][1] - rep["gates"][0]["ci95"][0]  # noqa: E731
+        self.assertGreater(width(judge(shared)), width(judge(apart)) * 1.03)
+
+    def test_overlap_matches_the_other_ruler(self):
+        rng = np.random.default_rng(3)
+        pages = [list(rng.choice(60, size=int(rng.integers(1, 20)), replace=False)) for _ in range(50)]
+        weights = rng.multinomial(50, np.full(50, 0.02), size=8).astype(float)
+        inc = dd.dec._build_page_incidence(pages)
+        expected = [dd.dec._overlap_for_weights(w, *inc) for w in weights]
+        np.testing.assert_allclose(dd.PageOverlap(pages)(weights), expected, atol=1e-12)
+
+    def test_missing_pieces_never_accept(self):
+        good = make(gain=0.005)
+        self.assertEqual(judge(good, problems=["missing_readn_report"])["verdict"], "DIAGNOSTIC-PASS")
+        with self.assertRaises(ValueError):
+            judge(good[:1])
+        good[0].cand["startn40"][3] = np.nan
+        with self.assertRaises(ValueError):
+            judge(good)
+
+    def test_readn_guard(self):
+        report = {
+            "base": "a", "cand": "b", "primary": "readn", "missing_guards": [],
+            "rankers": {"base": None, "cand": "ff"},
+            "pooled": {"primary_delta": 0.0, "primary_ci95": [-0.0008, 0.0008]},
+            "gates": [
+                {"name": "pooled:readn(Path A)", "kind": "primary", "passed": False},
+                {"name": "completed:passed", "kind": "guard", "passed": True},
+            ],
+        }
+        rankers = {"base": None, "cand": "ff"}
+        gate, problems = dd.readn_gate(report, "a", "b", rankers)
+        self.assertTrue(gate["passed"])
+        self.assertEqual(problems, [])
+        self.assertEqual(len(dd.readn_gate(report, "a", "c", rankers)[1]), 1)
+        self.assertEqual(len(dd.readn_gate(report, "a", "b", {"base": None, "cand": "00"})[1]), 1)
+        self.assertEqual(dd.readn_gate(None, "a", "b", rankers)[1], ["missing_readn_report"])
+        report["pooled"]["primary_ci95"] = [-0.0011, 0.0008]
+        self.assertFalse(dd.readn_gate(report, "a", "b", rankers)[0]["passed"])
+        report["pooled"]["primary_ci95"] = [0.001, 0.002]
+        report["gates"][1]["passed"] = False
+        self.assertFalse(dd.readn_gate(report, "a", "b", rankers)[0]["passed"])
+
+    def test_split_is_fixed(self):
+        # These readers must never change sides: a moved reader has been tuned on.
+        self.assertEqual(up.DATED_DEV_SPEC, "maki-dated-split-v1:3333")
+        dev = [u for u in range(1, 31) if up.dated_split(u) == "dev"]
+        self.assertEqual(dev, [4, 8, 12, 16, 21, 25, 28, 29])
+        share = sum(up.dated_split(u) == "dev" for u in range(20_000)) / 20_000
+        self.assertAlmostEqual(share, 1 / 3, delta=0.015)
+
+    def test_looks_are_counted(self):
+        rep = judge(make(gain=0.005))
+        rep |= {"base": "a", "cand": "b", "provenance": {}}
+        with tempfile.TemporaryDirectory() as tmp:
+            log = Path(tmp) / "looks" / "confirm.jsonl"
+            self.assertEqual(dd.log_look(log, rep), 1)
+            self.assertEqual(dd.log_look(log, rep), 2)
+            self.assertEqual(json.loads(log.read_text(encoding="utf-8").splitlines()[0])["verdict"], "ACCEPT")
+
+
+if __name__ == "__main__":
+    unittest.main()
