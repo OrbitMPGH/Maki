@@ -139,6 +139,16 @@ catch (Exception ex) when (ex is not HostAbortedException)
     return;
 }
 
+// Two slow parts of the start that need nothing from the rest of it, each on its own thread. Whoever
+// needs the result waits for it, and meets the error again if there was one.
+static void StartEarly(Action work) => _ = Task.Run(() =>
+{
+    try { work(); }
+    catch (Exception ex) { Log.Debug(ex, "Work started ahead of time failed"); }
+});
+
+StartEarly(MakiDbContext.BuildSharedModel);
+
 var hostAborted = false;
 try
 {
@@ -1760,6 +1770,8 @@ try
 
     builder.Services.Configure<HostOptions>(o => o.ServicesStartConcurrently = true);
     var app = builder.Build();
+    StartEarly(() => _ = app.Services
+        .GetRequiredService<Microsoft.AspNetCore.Mvc.Infrastructure.IActionDescriptorCollectionProvider>().ActionDescriptors);
     DataDiagnostics.Logger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Maki.Data");
     app.Lifetime.ApplicationStopped.Register(() => SqliteStartup.Release(paths));
 

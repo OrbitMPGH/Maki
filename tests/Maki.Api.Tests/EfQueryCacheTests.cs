@@ -16,6 +16,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Internal;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
@@ -99,6 +100,26 @@ public sealed class EfQueryCacheTests : IDisposable
         Assert.Empty(NonModelKeys(cache));
         using var after = new MakiDbContext(options);
         Assert.Same(model, after.Model);
+    }
+
+    /// <summary>
+    /// The model built ahead at startup belongs to EF's own services. If the app's contexts got other
+    /// ones they would build the model a second time and the head start would be lost.
+    /// </summary>
+    [Fact]
+    public void The_model_built_ahead_is_the_one_the_apps_contexts_use()
+    {
+        MakiDbContext.BuildSharedModel();
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddDbContext<MakiDbContext>(options => options.UseSqlite(_connection));
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var app = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
+        using var ahead = MakiDbContext.ForModel();
+
+        Assert.Same(ahead.GetService<IModelSource>(), app.GetService<IModelSource>());
+        Assert.Same(ahead.Model, app.Model);
     }
 
     [Fact]
