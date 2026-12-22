@@ -104,6 +104,17 @@ if (args.Contains("--selftest"))
     return;
 }
 
+// Two slow parts of the start that need nothing from the rest of it, each on its own thread. The model comes
+// before logging and config because it opens no file. Whoever needs the result waits for it, and meets the
+// error again if there was one.
+static void StartEarly(Action work) => _ = Task.Run(() =>
+{
+    try { work(); }
+    catch (Exception ex) { Log.Debug(ex, "Work started ahead of time failed"); }
+});
+
+StartEarly(MakiDbContext.BuildSharedModel);
+
 AppPaths paths;
 ConfigFileProvider configFile;
 LoggingOptions loggingOptions;
@@ -138,16 +149,6 @@ catch (Exception ex) when (ex is not HostAbortedException)
     Environment.ExitCode = 1;
     return;
 }
-
-// Two slow parts of the start that need nothing from the rest of it, each on its own thread. Whoever
-// needs the result waits for it, and meets the error again if there was one.
-static void StartEarly(Action work) => _ = Task.Run(() =>
-{
-    try { work(); }
-    catch (Exception ex) { Log.Debug(ex, "Work started ahead of time failed"); }
-});
-
-StartEarly(MakiDbContext.BuildSharedModel);
 
 var hostAborted = false;
 try
