@@ -2390,7 +2390,7 @@ List<Request> BuildJsonlRequests()
         {
             Shelf = explicitExclude.ToList(),
             ExplicitExclude = explicitExclude,
-            Candidates = root.TryGetProperty("candidates", out var candEl)
+            Candidates = root.TryGetProperty("candidates", out var candEl) && candEl.ValueKind == JsonValueKind.Array
                 ? candEl.EnumerateArray().Select(el => el.GetInt64()).ToHashSet()
                 : null,
             MaxPublishDate = maxPublishDate,
@@ -2403,6 +2403,11 @@ List<Request> BuildJsonlRequests()
             PoolDepth = root.TryGetProperty("pool_depth", out var depthEl) && depthEl.ValueKind == JsonValueKind.Number ? depthEl.GetInt32() : null,
             Seeded = root.TryGetProperty("seeded", out var seededEl) && seededEl.ValueKind == JsonValueKind.True,
         });
+    }
+
+    if (shelfJudged && built.Any(r => r.Candidates is not null))
+    {
+        throw new InvalidOperationException("--shelf-judged does not read a request's candidates list.");
     }
 
     var distinctCutoffs = built.Select(r => r.MaxPublishDate).Where(d => d is not null).Distinct().Count();
@@ -3254,7 +3259,9 @@ List<long> BaselinePicks(string baseline, Request request, int position, IReadOn
 
     var draw = new Random(rngSeed + 104729 + position);
     var taken = new HashSet<long>(seeds);
-    while (picked.Count < limit && taken.Count < index.Count)
+    // The excluded ids can name series the index does not hold, so count what is left in it.
+    var open = Enumerable.Range(0, index.Count).Count(row => !taken.Contains(index.IdAt(row)));
+    while (picked.Count < Math.Min(limit, open))
     {
         var id = index.IdAt(draw.Next(index.Count));
         if (taken.Add(id))

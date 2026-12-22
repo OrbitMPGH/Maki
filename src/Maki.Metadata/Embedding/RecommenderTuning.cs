@@ -517,7 +517,7 @@ public sealed record RecommenderTuning
 
     /// <summary>
     /// Evaluation only: scores every candidate as on its release day. Votes, co-read, EASE and taste
-    /// vectors count as missing for it, and its rating, popularity rank and page share are not read.
+    /// vectors count as missing for it, in the lanes too, and its rating, popularity rank and page share are not read.
     /// Seeds keep theirs. The artifacts hold reading done after a dated reader's cutoff, so without
     /// this a new title is graded with crowd data nobody had yet. Eval key <c>coldcandidates</c>. See
     /// distribution/history/v15-new-releases.md.

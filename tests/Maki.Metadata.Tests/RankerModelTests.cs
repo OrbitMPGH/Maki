@@ -158,7 +158,7 @@ public sealed class RankerModelTests : IDisposable
 
     /// <summary>Seed 1, candidate 2 (same space as the seed) and 3 (another space). The blend ranks 2
     /// first; <see cref="InvertingPayload"/> ranks 3 first, so the top pick shows which one ran.</summary>
-    private SemanticRecommender CreateRecommender(string sub, RankerModel? ranker, RankerCache? rankerCache, string easeStatuses, bool cold = false)
+    private SemanticRecommender CreateRecommender(string sub, RankerModel? ranker, RankerCache? rankerCache, string easeStatuses, bool cold = false, bool crowd = false)
     {
         var dir = Path.Combine(_dir, sub);
         Directory.CreateDirectory(dir);
@@ -248,6 +248,25 @@ public sealed class RankerModelTests : IDisposable
             cmd.ExecuteNonQuery();
         }
 
+        if (crowd)
+        {
+            foreach (var (file, columns, values) in new[]
+            {
+                ("missing-reco.db", "anilist_votes INTEGER NOT NULL, mal_votes INTEGER NOT NULL", "50, 0"),
+                ("missing-coread.db", "strength REAL NOT NULL", "10.0"),
+            })
+            {
+                using var graph = new SqliteConnection($"Data Source={Path.Combine(dir, file)};Pooling=False");
+                graph.Open();
+                using var cmd = graph.CreateCommand();
+                cmd.CommandText = $"""
+                    CREATE TABLE pair (a_id INTEGER NOT NULL, b_id INTEGER NOT NULL, {columns}, PRIMARY KEY (a_id, b_id));
+                    INSERT INTO pair VALUES (1, 3, {values});
+                    """;
+                cmd.ExecuteNonQuery();
+            }
+        }
+
         var dumpOptions = new MangaBakaDumpOptions(dumpPath, Path.Combine(dir, "c"));
         var cache = new VectorIndexCache(
             embOptions, dumpOptions, NullLogger<VectorIndexCache>.Instance,
@@ -314,13 +333,13 @@ public sealed class RankerModelTests : IDisposable
             linearBias: 0f, outputScale: 1f, outputIntercept: 0f,
             linearTerms: [(RankerFeatureSchema.Taste, -10f), (RankerFeatureSchema.Semantic, 1f)], trees: []));
 
-        async Task<(long First, List<EmbeddingMath.CandidateFeatures> Features, long Ranked)> Rank(string name, bool cold)
+        async Task<(long First, List<EmbeddingMath.CandidateFeatures> Features, long Ranked)> Rank(string name, bool cold, bool useRanker = true)
         {
-            var recommender = CreateRecommender(name, ranker, null, "COMPLETED,CURRENT", cold);
+            var recommender = CreateRecommender(name, ranker, null, "COMPLETED,CURRENT", cold, crowd: true);
             var features = new List<EmbeddingMath.CandidateFeatures>();
             var pool = await recommender.GetSimilarPoolAsync(
-                [1L], [], limit: 2, depth: 2, coGraph: false, coRead: false, taste: true, ease: true,
-                features: features, feel: true, useRanker: true);
+                [1L], [], limit: 2, depth: 2, obscurity: 0.5, coGraph: true, coRead: true, taste: true, ease: true,
+                features: features, feel: true, useRanker: useRanker);
             return (pool.Picks[0].SeriesId, features, recommender.RankedRequests);
         }
 
@@ -330,9 +349,16 @@ public sealed class RankerModelTests : IDisposable
         Assert.Equal(3L, warm.First);
         Assert.Contains(warm.Features, f => f.Taste > 0);
         Assert.Contains(warm.Features, f => f.Ease > 0);
+        Assert.Contains(warm.Features, f => f.Graph > 0);
+        Assert.Contains(warm.Features, f => f.CoRead > 0);
+        Assert.True(warm.Features.Select(f => f.PopularityRank).Distinct().Count() > 1);
 
         Assert.Equal(2L, cold.First);
-        Assert.All(cold.Features, f => Assert.Equal((0.0, 0.0), (f.Taste, f.Ease)));
+        Assert.All(cold.Features, f => Assert.Equal((0.0, 0.0, 0.0, 0.0), (f.Taste, f.Ease, f.Graph, f.CoRead)));
+        Assert.All(cold.Features, f => Assert.Equal(0, f.PopularityRank));
+        Assert.Single(cold.Features.Select(f => f.Percentile).Distinct());
+        Assert.Single(cold.Features.Select(f => f.Quality).Distinct());
+        Assert.All(cold.Features, f => Assert.Equal(0, f.AvailabilityFlags & EmbeddingMath.AvailTaste));
         Assert.Contains(cold.Features, f => f.Semantic > 0);
         Assert.Equal(1, cold.Ranked);
     }

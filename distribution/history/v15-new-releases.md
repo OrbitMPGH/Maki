@@ -4,7 +4,9 @@ Working files: `.artifacts/reco-new-releases/` (`PROTOCOL.md` holds the rule as 
 
 ## Result
 
-No row was built. The best window (180 days) beat popularity only with feel vectors trained on reading that includes the same new titles. A feel build that never saw a pair with a title from 2024 or later ranks them no better than age-matched popularity: +0.0026 [-0.0198, +0.0248]. See "The clean feel build". The clean build is not a worse build on older titles.
+No row was built. The best window (180 days) beat popularity over all readers (+0.0265), with feel vectors trained on reading that includes the same new titles. With a feel build that never saw a pair with a title from 2024 or later, no gain over age-matched popularity can be shown. On the 263 + 220 readers whose window lies wholly in 2024 or later it goes from +0.0154 [-0.0078, +0.0377] to +0.0026 [-0.0198, +0.0248], on all 263 + 513 from +0.0265 to +0.0166 [-0.0037, +0.0362]. See "The clean feel build". No loss was found on older titles.
+
+The review of PR #381 found that the side-taste lanes still read a new title's taste vector. With that fixed, the 180-day runs (old and clean feel, both arms) were scored again: 1 to 5 pages per run changed and no number here moved. The other windows and groups were not scored again.
 
 The first round, with the old feel file:
 
@@ -61,8 +63,8 @@ Checks 1, 3 and 4 are the minimum the task asked for. Check 5 was added because 
 | starts in the first 20, per reader of any kind | 0.584 | 0.747 | 0.787 |
 
 - 180 days passes 1 to 4 and fails 5. No window passes, so there is no candidate and no confirm look.
-- `lin_cold` does not beat age-matched popularity in any window.
-- Pages are personal: two readers share about 1.3 of 20 titles at 180 days, and another reader's page finds a fifth as much. The widest title is on 25% of pages.
+- `lin_cold` does not pass check 1 in any window.
+- Pages are personal: two readers share about 1.3 of 20 titles at 180 days, and another reader's page finds a fifth as much (`global` readers). The widest title is on 25% of pages.
 
 ## Which way each comparison leans
 
@@ -135,7 +137,7 @@ The new titles' places under the cap went to 7,300 other pairs. Both builds trai
 
 Check 5 is what this build replaces. Neither cohort is down in check 1 (+0.0040 and +0.0011). At 90 and 365 days check 1 gives +0.0066 [-0.0286, +0.0411] and -0.0037 [-0.0228, +0.0173].
 
-**Is the clean build simply worse? No.** On titles from before 2024, clean minus control:
+**Is the clean build simply worse?** No sign of it. On titles from before 2024, clean minus control:
 
 | | clean - control |
 |---|---|
