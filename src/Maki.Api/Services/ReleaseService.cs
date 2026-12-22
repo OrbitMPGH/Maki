@@ -68,6 +68,8 @@ public record ReleaseSearchResponse(
 /// the files can still be found once the client no longer lists the torrent. <see cref="AddedBeforeGrab"/>
 /// says the client already had the torrent when Maki grabbed it (a duplicate add the client accepted, or a
 /// torrent claimed by name), so it is the user's and Maki never removes it; null until the poll first sees it.
+/// <see cref="RequestedChapterIds"/> is set on a volume taken in place of chapters (<see cref="VolumeSubstitution"/>):
+/// those chapters, until it settles. Set at all, even empty, it means the import may not take a chapter off any file.
 /// </summary>
 public record ReleaseInfo(
     string Guid,
@@ -76,7 +78,8 @@ public record ReleaseInfo(
     string? TorrentHash,
     string? ContentPath = null,
     bool? AddedBeforeGrab = null,
-    DirectRelease? Direct = null)
+    DirectRelease? Direct = null,
+    IReadOnlyList<int>? RequestedChapterIds = null)
 {
     /// <summary>The <c>ChapterFile.SourceName</c> of the files imported from it.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
@@ -250,23 +253,10 @@ public class ReleaseService(
         int seriesId, ReleaseDto release, DownloadOrigin origin, int? queuedByUserId, string? upgradeInfoJson,
         CancellationToken ct = default)
     {
-        var series = await db.Series
-            .Where(s => s.Id == seriesId)
-            .Select(s => new { s.ArchivedAt })
-            .FirstOrDefaultAsync(ct)
-            ?? throw new ReleaseRefusedException(ReleaseRefusedException.SeriesNotFound, "Series not found");
-
-        // The queue's own backstop never sees this row: it is inserted here, not through an Enqueue method.
-        if (series.ArchivedAt is not null)
-        {
-            throw new ReleaseRefusedException(ReleaseRefusedException.SeriesArchived, "Series is archived");
-        }
-
-        if (diskHold is not null) await diskHold.ThrowIfGrabHeldAsync(db, seriesId, ct);
-
+        await EnsureGrabbableAsync(seriesId, ct);
         if (release.Direct is { } direct)
         {
-            return await GrabDirectAsync(seriesId, release, direct, origin, queuedByUserId, upgradeInfoJson, ct);
+            return await GrabDirectAsync(seriesId, release, direct, origin, queuedByUserId, upgradeInfoJson, null, null, ct);
         }
 
         var client = await GetClientSettingsAsync(ct);
@@ -299,9 +289,38 @@ public class ReleaseService(
         return item;
     }
 
+    /// <summary>
+    /// Queues a linked source's volume in place of <paramref name="chapterIds"/>. Refused when none of them is
+    /// still needed; one another download took meanwhile is left to it.
+    /// </summary>
+    public async Task<DownloadQueueItem> GrabForChaptersAsync(
+        int seriesId, ReleaseDto release, IReadOnlyList<int> chapterIds, DownloadOrigin origin, int? queuedByUserId,
+        QueuePriority priority, CancellationToken ct)
+    {
+        await EnsureGrabbableAsync(seriesId, ct);
+        return await GrabDirectAsync(seriesId, release, release.Direct!, origin, queuedByUserId, null, chapterIds, priority, ct);
+    }
+
+    private async Task EnsureGrabbableAsync(int seriesId, CancellationToken ct)
+    {
+        var series = await db.Series
+            .Where(s => s.Id == seriesId)
+            .Select(s => new { s.ArchivedAt })
+            .FirstOrDefaultAsync(ct)
+            ?? throw new ReleaseRefusedException(ReleaseRefusedException.SeriesNotFound, "Series not found");
+
+        // The queue's own backstop never sees this row: it is inserted here, not through an Enqueue method.
+        if (series.ArchivedAt is not null)
+        {
+            throw new ReleaseRefusedException(ReleaseRefusedException.SeriesArchived, "Series is archived");
+        }
+
+        if (diskHold is not null) await diskHold.ThrowIfGrabHeldAsync(db, seriesId, ct);
+    }
+
     private async Task<DownloadQueueItem> GrabDirectAsync(
         int seriesId, ReleaseDto release, DirectRelease direct, DownloadOrigin origin, int? queuedByUserId,
-        string? upgradeInfoJson, CancellationToken ct)
+        string? upgradeInfoJson, IReadOnlyList<int>? chapterIds, QueuePriority? priority, CancellationToken ct)
     {
         if (directReleases is null || queue is null)
         {
@@ -317,11 +336,9 @@ public class ReleaseService(
             Title = release.Title,
             SourceMappingId = direct.MappingId,
             SourceChapterId = direct.Path,
-            ReleaseInfoJson = JsonSerializer.Serialize(
-                new ReleaseInfo(release.Guid, release.Title, release.Indexer, TorrentHash: null, Direct: direct)),
             QueuedAt = DateTime.UtcNow,
             SortOrder = await DownloadQueueService.NextSortOrderAsync(db, ct),
-            Priority = QueuePriorities.For(origin, bulk: false),
+            Priority = priority ?? QueuePriorities.For(origin, bulk: false),
             Origin = origin,
             QueuedByUserId = queuedByUserId,
             UpgradeInfoJson = upgradeInfoJson
@@ -333,6 +350,18 @@ public class ReleaseService(
             {
                 throw new ReleaseRefusedException(ReleaseRefusedException.AlreadyQueued, "The release is already on the queue");
             }
+
+            if (chapterIds is not null)
+            {
+                chapterIds = await DirectReleaseService.StillNeededAsync(db, seriesId, chapterIds, ct);
+                if (chapterIds.Count == 0)
+                {
+                    throw new ReleaseRefusedException(ReleaseRefusedException.AlreadyQueued, "Its chapters are already on the queue");
+                }
+            }
+
+            item.ReleaseInfoJson = JsonSerializer.Serialize(new ReleaseInfo(release.Guid, release.Title, release.Indexer,
+                TorrentHash: null, Direct: direct, RequestedChapterIds: chapterIds));
 
             db.DownloadQueue.Add(item);
             await db.SaveChangesAsync(ct);

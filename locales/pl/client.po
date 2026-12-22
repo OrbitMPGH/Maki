@@ -4619,6 +4619,10 @@ msgstr "{visibleCount} z {totalCount}"
 msgid "{volumes, plural, one {# volume} other {# volumes}}"
 msgstr "{volumes, plural, one {# tom} few {# tomy} many {# tomów} other {# tomu}}"
 
+#: src/pages/SeriesDetailPage.tsx
+msgid "{volumes, plural, one {Queued # volume} other {Queued # volumes}}"
+msgstr ""
+
 #: src/pages/rewind/slides.tsx
 #, fuzzy
 msgid "{volumesRead, plural, one {…plus # whole volume.} other {…plus # whole volumes.}}"
@@ -12382,6 +12386,11 @@ msgstr "Pobierz {missingWanted} chcianych"
 #, fuzzy
 msgid "Download {name}"
 msgstr "Pobierz {name}"
+
+#: src/pages/settings/DownloadCards.tsx
+#: src/pages/settings/registry.ts
+msgid "Download a volume instead of its chapters"
+msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -24364,6 +24373,10 @@ msgstr "Dodano do kolejki {chapterLbl}"
 msgid "Queued {outstanding}"
 msgstr "W kolejce {outstanding}"
 
+#: src/pages/SeriesDetailPage.tsx
+msgid "Queued {volumes, plural, one {# volume} other {# volumes}} and {queued, plural, one {# chapter} other {# chapters}}"
+msgstr ""
+
 #: src/api/upgrades.ts
 #, fuzzy
 msgid "Queued a volume release"
@@ -34354,6 +34367,10 @@ msgstr "Użyj aplikacji uwierzytelniającej"
 msgid "Used by Komga and OPDS clients and written to ComicInfo.xml. Leave blank for Automatic."
 msgstr "Używany przez klientów Komga i OPDS oraz zapisywany w ComicInfo.xml. Zostaw puste, aby użyć Automatyczne."
 
+#: src/pages/settings/DownloadCards.tsx
+msgid "Used when a linked source such as Madokami has a better copy as a volume. It may bring more chapters than you asked for. Series set to manual priority are left out."
+msgstr ""
+
 #: src/components/settings/SecuritySection.tsx
 #, fuzzy
 msgid "Used when creating an account."
@@ -34771,6 +34788,11 @@ msgstr "Tom ulepszony"
 #, fuzzy
 msgid "volume, volume packs, volume search, auto-grab, proposals, torrent, missing chapters, licensed, seeders, minimum seeders"
 msgstr "tom, paczki tomów, szukanie tomów, automatyczne pobieranie, propozycje, torrent, brakujące rozdziały, licencjonowane, seedery, minimalna liczba seederów"
+
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+msgid "volume, whole volume, next chapters, smart download, madokami, better quality"
+msgstr ""
 
 #: src/components/discover/DiscoverGlance.tsx
 #: src/components/SourceReleases.tsx

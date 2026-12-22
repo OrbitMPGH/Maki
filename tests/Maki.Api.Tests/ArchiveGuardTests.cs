@@ -658,8 +658,7 @@ public sealed class ArchiveGuardTests : IDisposable
         seriesCreation: null!,
         seriesRename: null!,
         metadataRefresh: null!,
-        downloadQueue: null!,
-        downloadBatches: null!,
+        downloads: null!,
         appSettings: null!,
         kavitaScans: null!,
         scrobbler: null!,
@@ -1155,7 +1154,7 @@ public sealed class ArchiveGuardTests : IDisposable
     ];
 
     // Insert their own torrent rows, past the queue backstop, so they check ArchivedAt themselves.
-    private static readonly string[] GuardedReleaseMembers = ["SearchAsync", "GrabAsync"];
+    private static readonly string[] GuardedReleaseMembers = ["SearchAsync", "GrabAsync", "GrabForChaptersAsync"];
 
     [Fact]
     public void Every_queue_entry_point_and_series_job_member_is_on_the_guard_list()

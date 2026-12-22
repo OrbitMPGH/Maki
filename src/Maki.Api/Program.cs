@@ -993,6 +993,7 @@ try
     builder.Services.AddScoped<ChapterPageCountService>();
     builder.Services.AddScoped<SourceReleaseCatalogue>();
     builder.Services.AddScoped<DirectReleaseService>();
+    builder.Services.AddScoped<VolumeSubstitution>();
     builder.Services.AddScoped<ReleaseContentsReader>();
     builder.Services.AddScoped<IChapterPageHasher, ChapterPageHasher>();
     builder.Services.AddScoped<ChapterPageHashService>();

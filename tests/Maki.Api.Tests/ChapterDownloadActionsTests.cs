@@ -82,7 +82,12 @@ public class ChapterDownloadActionsTests : IDisposable
         ];
     }
 
-    /// <summary>Only the queue, the batch notifier and the current user are reached from here.</summary>
+    /// <summary>With volumes off, which is the default: only the queue and the batch notifier are reached.</summary>
+    private VolumeSubstitution Downloads(DownloadQueueService queue) => new(
+        _db.NewContext(), new FakeAppSettings(), queue, _batches, null!, null!, null!, null!, null!, null!,
+        NullLogger<VolumeSubstitution>.Instance);
+
+    /// <summary>Only the downloads and the current user are reached from here.</summary>
     private SeriesController SeriesController(DownloadQueueService queue) => new(
         localizer: new TestLocalizer(),
         db: _db.NewContext(),
@@ -93,8 +98,7 @@ public class ChapterDownloadActionsTests : IDisposable
         seriesCreation: null!,
         seriesRename: null!,
         metadataRefresh: null!,
-        downloadQueue: queue,
-        downloadBatches: _batches,
+        downloads: Downloads(queue),
         appSettings: null!,
         kavitaScans: null!,
         scrobbler: null!,

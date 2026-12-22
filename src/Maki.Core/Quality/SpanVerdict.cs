@@ -125,6 +125,21 @@ public static class SpanVerdicts
         return reasons.Count > 0 ? Verdict(SpanOutcome.Proposal, reasons) : Verdict(SpanOutcome.AutoGrab, []);
     }
 
+    /// <summary>
+    /// Why a release may not be taken for somebody who asked for chapters, or null when it may. The release fills
+    /// chapters without a file and replaces nothing, so what else it brings is no reason against it. Nobody is
+    /// asked, so it has to be one volume known to hold what was asked for.
+    /// </summary>
+    /// <param name="requested">How many of the chapters asked for it holds.</param>
+    public static string? RefuseRequested(
+        ReleaseSpan span, bool contentsConfirmed, int requested, long sizeBytes, long maxBytes)
+    {
+        if (span.Volumes is not { } volumes || volumes.Start != volumes.End) return SpanVerdictReasons.WholeSeriesPack;
+        if (!contentsConfirmed) return SpanVerdictReasons.VolumeSpanUnknown;
+        if (requested == 0) return SpanVerdictReasons.NothingToUpgrade;
+        return sizeBytes <= 0 || sizeBytes > maxBytes ? SpanVerdictReasons.OverBudget : null;
+    }
+
     // A missing chapter in a loose chapter segment always counts; inside a volume only past the
     // tolerance. One that sits in neither can't be shown to belong to a volume, so it counts too.
     private static bool AddsMissingChapters(SpanVerdictInput input)

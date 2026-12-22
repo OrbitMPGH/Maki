@@ -42,8 +42,7 @@ public class SeriesController(
     SeriesCreationService seriesCreation,
     SeriesRenameService seriesRename,
     SeriesMetadataRefreshService metadataRefresh,
-    DownloadQueueService downloadQueue,
-    DownloadBatchNotifier downloadBatches,
+    VolumeSubstitution downloads,
     IAppSettings appSettings,
     KavitaScanService kavitaScans,
     ScrobbleService scrobbler,
@@ -224,23 +223,11 @@ public class SeriesController(
         var title = series.Title;
 
         var chapters = await db.Chapters.Where(c => c.SeriesId == id).ToListAsync(ct);
-        return await QueueChaptersAsync(id, title, Chapter.NextWanted(chapters, count), ct);
-    }
-
-    /// <summary>
-    /// Enqueues a set of chapters as one manual batch. Item ids are collected so the run notifies
-    /// twice (queued, then a summary) instead of once per chapter — adding a long series used to
-    /// fire a ping for every chapter it downloaded.
-    /// </summary>
-    private async Task<IActionResult> QueueChaptersAsync(
-        int seriesId, string title, IReadOnlyList<int> chapterIds, CancellationToken ct)
-    {
-        var result = await downloadQueue.EnqueueChaptersAsync(chapterIds, DownloadOrigin.Manual, currentUser.UserId, ct);
-        var queuedItemIds = result.Queued.Select(item => item.Id).ToList();
-        await downloadBatches.QueuedAsync(seriesId, title, queuedItemIds);
+        var result = await downloads.QueueAsync(
+            id, title, Chapter.NextWanted(chapters, count), DownloadOrigin.Manual, currentUser.UserId, ct);
         return result.Error is not null
-            ? BadRequest(new { error = localizer.Get(result.Error), queued = queuedItemIds.Count })
-            : Ok(new { queued = queuedItemIds.Count });
+            ? BadRequest(new { error = localizer.Get(result.Error), queued = result.Chapters, volumes = result.Volumes })
+            : Ok(new { queued = result.Chapters, volumes = result.Volumes });
     }
 
     [Authorize(Policy = Policies.EditMetadata)]

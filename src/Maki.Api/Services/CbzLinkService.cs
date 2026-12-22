@@ -53,15 +53,20 @@ public class CbzLinkService(
     /// on. A library import or rescan adopts the user's own files, which wait for a pass, so an import undo
     /// still finds the originals in place.
     /// </param>
+    /// <param name="leaveRemoved">
+    /// Pass over chapters whose file was removed on purpose, for files nobody chose with those chapters in mind.
+    /// </param>
     public async Task<(int Linked, int Unrecognized)> LinkFilesAsync(
         Series series, string seriesDir, IEnumerable<string> files, string sourceName,
         Func<int, int, Task>? progress = null, bool updateComicInfo = true, string? releaseName = null,
         bool replaceExisting = true, CancellationToken ct = default, IReadOnlySet<int>? displaceableFileIds = null,
-        string? language = null, bool queueConversion = false, bool buildChapters = false)
+        string? language = null, bool queueConversion = false, bool buildChapters = false,
+        bool leaveRemoved = false)
     {
         using var markerMemo = RememberMarkers();
         var chapters = (await db.Chapters.Where(c => c.SeriesId == series.Id).ToListAsync(ct))
             .Where(c => language is null || SourceLanguages.Same(ChapterFileLanguage.Of(c), language))
+            .Where(c => !leaveRemoved || !Chapter.IsRemoved(c))
             .ToList();
         var byNumber = ByNumber(chapters);
         var volumeFileIds = await VolumeFileIdsAsync(series.Id, ct);
@@ -476,7 +481,9 @@ public class CbzLinkService(
             .Where(f => f.AbsolutePath is not null)
             .Select(f => (f.Id, f.AbsolutePath!, f.Parsed))
             .ToList();
-        relinked += FillVolumeContents(chapters, byNumber, volumeFilesOnDisk, volumeFileIds, replaceExisting: true);
+        // One whose file was removed on purpose is not missing, though a volume that was here all along holds it.
+        var kept = chapters.Where(c => !Chapter.IsRemoved(c)).ToList();
+        relinked += FillVolumeContents(kept, ByNumber(kept), volumeFilesOnDisk, volumeFileIds, replaceExisting: true);
 
         if (fromFiles is not null)
         {
@@ -1126,7 +1133,7 @@ public class CbzLinkService(
             targets = inRange
                 .Where(c => c.ChapterFileId != chapterFileId && VolumeMayTake(c, volumeFileIds, replaceExisting, displaceable))
                 .Where(c => (c.Number is { } number && markers.Contains(number)) ||
-                            (c.ChapterFileId is null ? !listsContents : markers.Count == 0))
+                            (c.ChapterFileId is null ? !listsContents || IsEntryOf(c, parsed) : markers.Count == 0))
                 .ToList();
         }
 
@@ -1138,6 +1145,14 @@ public class CbzLinkService(
 
         return targets;
     }
+
+    /// <summary>
+    /// Whether the row stands for this very volume. It takes the file with the chapters in it, which retires it
+    /// (<see cref="ChapterFromFilesService.RetireVolumeEntriesAsync"/>); left alone it would still read as missing.
+    /// </summary>
+    internal static bool IsEntryOf(Chapter chapter, ParsedReleaseFile parsed) =>
+        Chapter.IsVolumeEntry(chapter) && !Chapter.IsRemoved(chapter) && chapter.Volume == parsed.Volume &&
+        (parsed.VolumeEnd is null || parsed.VolumeEnd == parsed.Volume);
 
     /// <summary>
     /// Copies the volume the file name carries onto a chapter that has none, so the naming tokens

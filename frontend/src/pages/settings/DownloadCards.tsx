@@ -244,6 +244,8 @@ export function SourcePrioritySection() {
   const [scoutOnMatch, setScoutOnMatch] = useState(false)
   const [volumeFirst, setVolumeFirst] = useState(false)
   const [sourceDiscovery, setSourceDiscovery] = useState(true)
+  const [volumeSubstitution, setVolumeSubstitution] = useState(false)
+  const volumeSubstitutionMark = useNewControlMark('volume-substitution')
   const volumeFirstMark = useNewControlMark('volume-first')
   const sourceDiscoveryMark = useNewControlMark('source-discovery')
   const [discarded, discard] = useReducer((n: number) => n + 1, 0)
@@ -254,12 +256,14 @@ export function SourcePrioritySection() {
       scoutOnMatch: settings.scoutOnMatch,
       volumeFirst: settings.volumeFirst,
       sourceDiscovery: settings.sourceDiscovery,
+      volumeSubstitution: settings.volumeSubstitution,
     },
     (slice) => {
       setSourceOrder(slice.sourceOrder)
       setScoutOnMatch(slice.scoutOnMatch)
       setVolumeFirst(slice.volumeFirst)
       setSourceDiscovery(slice.sourceDiscovery)
+      setVolumeSubstitution(slice.volumeSubstitution)
     },
     discarded,
   )
@@ -269,7 +273,8 @@ export function SourcePrioritySection() {
     (sourceOrder !== settings.sourceOrder ||
       scoutOnMatch !== settings.scoutOnMatch ||
       volumeFirst !== settings.volumeFirst ||
-      sourceDiscovery !== settings.sourceDiscovery)
+      sourceDiscovery !== settings.sourceDiscovery ||
+      volumeSubstitution !== settings.volumeSubstitution)
 
   const byName = new Map((sources ?? []).map((s) => [s.name, s]))
   const enabled = priority
@@ -294,7 +299,9 @@ export function SourcePrioritySection() {
       dirty={dirty}
       saving={save.isPending}
       onDiscard={discard}
-      onSave={() => save.mutate({ sourceOrder, scoutOnMatch, volumeFirst, sourceDiscovery }, { onSuccess: savedToast })}
+      onSave={() => 
+        save.mutate({ sourceOrder, scoutOnMatch, volumeFirst, sourceDiscovery, volumeSubstitution }, { onSuccess: savedToast })
+      }
     >
       <Input.Wrapper
         label={t`Pick a source by`}
@@ -349,6 +356,20 @@ export function SourcePrioritySection() {
           description={t`Before downloading from sources, a new series looks for a volume release. While it waits for approval (up to 48 hours) or downloads (up to 72 hours), sources skip the chapters it covers. Needs Prowlarr or Jackett, or a linked source that hosts volumes, and a quality profile that upgrades to volumes. Downloads you start yourself are never held.`}
           checked={volumeFirst}
           onChange={(e) => setVolumeFirst(e.currentTarget.checked)}
+          mb="sm"
+        />
+      </div>
+      <div id="setting-volume-substitution" {...volumeSubstitutionMark}>
+        <Switch
+          label={
+            <>
+              {t`Download a volume instead of its chapters`}
+              <NewSettingPill id="volume-substitution" />
+            </>
+          }
+          description={t`Used when a linked source such as Madokami has a better copy as a volume. It may bring more chapters than you asked for. Series set to manual priority are left out.`}
+          checked={volumeSubstitution}
+          onChange={(e) => setVolumeSubstitution(e.currentTarget.checked)}
           mb="lg"
         />
       </div>

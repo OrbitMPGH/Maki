@@ -4620,6 +4620,10 @@ msgstr "{visibleCount}/{totalCount}"
 msgid "{volumes, plural, one {# volume} other {# volumes}}"
 msgstr "{volumes, plural, other {# 卷}}"
 
+#: src/pages/SeriesDetailPage.tsx
+msgid "{volumes, plural, one {Queued # volume} other {Queued # volumes}}"
+msgstr ""
+
 #: src/pages/rewind/slides.tsx
 #, fuzzy
 msgid "{volumesRead, plural, one {…plus # whole volume.} other {…plus # whole volumes.}}"
@@ -12250,6 +12254,11 @@ msgstr "下载想要的 {missingWanted} 个"
 #, fuzzy
 msgid "Download {name}"
 msgstr "下载 {name}"
+
+#: src/pages/settings/DownloadCards.tsx
+#: src/pages/settings/registry.ts
+msgid "Download a volume instead of its chapters"
+msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -24208,6 +24217,10 @@ msgstr "已将 {chapterLbl} 加入队列"
 msgid "Queued {outstanding}"
 msgstr "已排队 {outstanding}"
 
+#: src/pages/SeriesDetailPage.tsx
+msgid "Queued {volumes, plural, one {# volume} other {# volumes}} and {queued, plural, one {# chapter} other {# chapters}}"
+msgstr ""
+
 #: src/api/upgrades.ts
 #, fuzzy
 msgid "Queued a volume release"
@@ -34142,6 +34155,10 @@ msgstr "使用你的身份验证器应用"
 msgid "Used by Komga and OPDS clients and written to ComicInfo.xml. Leave blank for Automatic."
 msgstr "Komga 和 OPDS 客户端会使用此格式，并写入 ComicInfo.xml。留空则为自动。"
 
+#: src/pages/settings/DownloadCards.tsx
+msgid "Used when a linked source such as Madokami has a better copy as a volume. It may bring more chapters than you asked for. Series set to manual priority are left out."
+msgstr ""
+
 #: src/components/settings/SecuritySection.tsx
 #, fuzzy
 msgid "Used when creating an account."
@@ -34559,6 +34576,11 @@ msgstr "卷已升级"
 #, fuzzy
 msgid "volume, volume packs, volume search, auto-grab, proposals, torrent, missing chapters, licensed, seeders, minimum seeders"
 msgstr "卷、卷合集、卷搜索、自动抓取、提案、种子、缺失章节、授权、做种者、最少做种者"
+
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+msgid "volume, whole volume, next chapters, smart download, madokami, better quality"
+msgstr ""
 
 #: src/components/discover/DiscoverGlance.tsx
 #: src/components/SourceReleases.tsx

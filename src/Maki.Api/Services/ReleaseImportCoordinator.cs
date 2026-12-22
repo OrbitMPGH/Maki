@@ -138,7 +138,9 @@ public sealed class ReleaseImportCoordinator(
         try
         {
             outcome = await importer.ImportAsync(
-                item, series, contentPath, TorrentImportMode.Replace, ct, plan, skipFiles);
+                item, series, contentPath,
+                TorrentImportService.ReleaseInfoOf(item)?.RequestedChapterIds is null ? TorrentImportMode.Replace : TorrentImportMode.SkipExisting,
+                ct, plan, skipFiles);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

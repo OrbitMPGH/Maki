@@ -21,6 +21,8 @@ public class DirectReleaseProcessor(
     SourceRegistry sources,
     DirectReleaseService releases,
     DownloadQueueService queue,
+    DownloadBatchNotifier batches,
+    VolumeSubstitution substitution,
     AppPaths paths,
     IServiceScopeFactory scopes,
     EventBroadcaster events,
@@ -180,6 +182,8 @@ public class DirectReleaseProcessor(
         {
             case QueueStatus.Completed:
                 DirectStaging.Delete(paths, item.Id);
+                await FallBackAsync(item);
+                await batches.CompletedAsync(item.SeriesId, item.Id);
                 return;
             case QueueStatus.AwaitingImport:
                 if (await SaveAsync(item))
@@ -242,8 +246,34 @@ public class DirectReleaseProcessor(
         }
 
         await _imports.BroadcastAsync(item);
-        await AnnounceAsync(item, parked: false);
+        if (await FallBackAsync(item))
+        {
+            // Nothing is lost: its chapters are on their way from their own sources.
+            await batches.DiscardAsync(item.SeriesId, item.Id);
+        }
+        else if (!await batches.FailedAsync(item.SeriesId, item.Id, item.ErrorKey ?? DownloadFailureReason.Unexpected))
+        {
+            await AnnounceAsync(item, parked: false);
+        }
+
         return true;
+    }
+
+    /// <summary>
+    /// Whether the chapters the volume was taken for were queued instead. A failure is left to the sweep in
+    /// <see cref="RetryFailedDownloadsJob"/>.
+    /// </summary>
+    private async Task<bool> FallBackAsync(DownloadQueueItem item)
+    {
+        try
+        {
+            return await substitution.FallBackAsync(item.Id, CancellationToken.None) > 0;
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Could not queue the chapters '{Title}' did not bring", item.Title);
+            return false;
+        }
     }
 
     private async Task AnnounceAsync(DownloadQueueItem item, bool parked)

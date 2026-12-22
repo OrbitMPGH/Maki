@@ -21,7 +21,7 @@ public sealed class SeriesLookupSummaryTests : IDisposable
     private static SeriesController Controller(Maki.Data.MakiDbContext db)
     {
         var settings = new FakeAppSettings();
-        return new SeriesController(new TestLocalizer(), db, null!, null!, null!, null!, null!, null!, null!, null!,
+        return new SeriesController(new TestLocalizer(), db, null!, null!, null!, null!, null!, null!, null!,
             null!, settings, null!, null!, null!, null!, null!, null!, null!, null!,
             new SourceAvailability(settings, new SourceRegistry([])), null!, new NoUserSettings(), null!, null!, null!);
     }

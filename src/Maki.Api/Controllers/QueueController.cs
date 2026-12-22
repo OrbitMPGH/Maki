@@ -481,7 +481,8 @@ public class QueueController(
         }
 
         return item.ChapterId is { } chapterId &&
-               await db.DownloadQueue.AnyAsync(q => q.ActiveChapterId == chapterId && q.Id != item.Id, ct)
+               (await db.DownloadQueue.AnyAsync(q => q.ActiveChapterId == chapterId && q.Id != item.Id, ct) ||
+                (await DirectReleaseService.CoveredChaptersAsync(db, [item.SeriesId], ct)).Contains(chapterId))
             ? this.Conflict(localizer, "error.chapter.alreadyQueued")
             : this.Conflict(localizer, "error.queue.onlyFailedCanRetry");
     }
@@ -679,6 +680,7 @@ public class QueueController(
         // reading as in-flight makes it refuse to name the files it just imported.
         await db.SaveChangesAsync(CancellationToken.None);
         DeleteStaging(item.Id, item.Protocol);
+        await batches.CompletedAsync(item.SeriesId, item.Id);
         await Broadcast(item);
         try
         {
