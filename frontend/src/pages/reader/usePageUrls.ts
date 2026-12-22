@@ -86,7 +86,7 @@ export function usePreload(
   urls: string[],
   pages: number[],
   onMeasure?: (index: number, image: HTMLImageElement) => void,
-  onIdle?: (image: HTMLImageElement) => void,
+  onIdle?: (index: number, image: HTMLImageElement) => void,
 ) {
   const decoded = useRef(new Map<string, HTMLImageElement>())
   const measure = useRef(onMeasure)
@@ -123,7 +123,7 @@ export function usePreload(
         image.src = held ?? src
         void image.decode().then(
           () => whenIdle(() => {
-            if (images.get(src) === image) idle.current?.(image)
+            if (images.get(src) === image) idle.current?.(index, image)
           }),
           () => {},
         )

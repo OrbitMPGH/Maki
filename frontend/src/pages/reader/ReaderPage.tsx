@@ -59,7 +59,7 @@ import { usePageUrls, usePreload, useWarmChapter } from './usePageUrls'
 import { useReaderProgress, worthResending } from './useReaderProgress'
 import { adjacentBookmark } from './bookmarkSteps'
 import { useReaderBack } from './useReaderBack'
-import { useReaderGround } from './useEdgeBackground'
+import { edgeOf, useReaderGround } from './useEdgeBackground'
 import { useIdleCursor } from './useIdleCursor'
 import { useReadingClock } from './useReadingClock'
 import { useWakeLock } from './useWakeLock'
@@ -438,7 +438,11 @@ export default function ReaderPage() {
     () => (preloadPages.length === 0 ? [] : [...spreads.slice(Math.max(0, spreadIndex - 2), spreadIndex).flat(), ...preloadPages]),
     [preloadPages, spreads, spreadIndex],
   )
-  usePreload(urls, heldPages, measure, prefs.cropBorders ? cropRegion : undefined)
+  usePreload(urls, heldPages, measure, (index, image) => {
+    if (prefs.cropBorders) cropRegion(image)
+    // A page on screen reports itself: read here, the ground would not know to take its colour.
+    if (prefs.background === BACKGROUNDS.auto && (index < page || index > shownTo)) edgeOf(urls[index], image)
+  })
 
   const current = manifest?.chapterId === chapterId ? manifest : undefined
   const enhance = enhanceFor(prefs, manifest?.tier)

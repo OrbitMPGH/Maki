@@ -10,13 +10,13 @@ const page = (colour: string) =>
   `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="8" height="12"><rect width="8" height="12" fill="${colour}"/></svg>`)}`
 const urls = ['red', 'green', 'blue', 'white'].map(page)
 
-function Probe({ pages, onIdle }: { pages: number[]; onIdle: (image: HTMLImageElement) => void }) {
+function Probe({ pages, onIdle }: { pages: number[]; onIdle: (index: number, image: HTMLImageElement) => void }) {
   usePreload(urls, pages, undefined, onIdle)
   return null
 }
 
 it('hands over each decoded page once, and none that left the window first', async () => {
-  const seen = vi.fn((image: HTMLImageElement) => urls.indexOf(image.src))
+  const seen = vi.fn((index: number, image: HTMLImageElement) => (image.src === urls[index] ? index : -1))
   const root = createRoot(document.createElement('div'))
   const early = [0, 1]
   const later = [1, 2]

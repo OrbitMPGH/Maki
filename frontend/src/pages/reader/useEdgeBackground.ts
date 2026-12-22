@@ -81,6 +81,16 @@ function measureEdge(image: HTMLImageElement): Rgb | null {
   return [median(reds), median(greens), median(blues)]
 }
 
+/** Reads a page's edge once and keeps it, so a turn to a page measured ahead finds it here. */
+export function edgeOf(src: string, image: HTMLImageElement): Rgb | null {
+  const known = edges.get(src)
+  if (known !== undefined) return known
+  const edge = measureEdge(image)
+  if (edges.size >= CACHE_LIMIT) edges.delete(edges.keys().next().value as string)
+  edges.set(src, edge)
+  return edge
+}
+
 /** Perceived brightness from 0 to 1. */
 function lightness([r, g, b]: Rgb) {
   return (r * 299 + g * 587 + b * 114) / 255000
@@ -126,8 +136,7 @@ export function useReaderGround(
       seen.current.set(index, image)
       if (seen.current.size > SEEN_LIMIT) seen.current.delete(seen.current.keys().next().value as number)
       if (!auto || !src || edges.has(src)) return
-      if (edges.size >= CACHE_LIMIT) edges.delete(edges.keys().next().value as string)
-      edges.set(src, measureEdge(image))
+      edgeOf(src, image)
       setVersion((v) => v + 1)
     },
     [auto, urls],
