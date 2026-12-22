@@ -443,7 +443,7 @@ public class RecommendationPoolPagingTests : IDisposable
     }
 
     [Fact]
-    public async Task Compact_pool_build_passes_PersonalShelf_on_whole_shelf_and_null_on_explicit_seeds()
+    public async Task Compact_pool_build_passes_PersonalShelf_on_whole_shelf_or_on_request_and_null_on_explicit_seeds()
     {
         var (service, recommender, _) = Create(60);
         var seriesId = _db.SeedSeries("Seed One", configure: s => s.MangaBakaId = 1);
@@ -469,6 +469,13 @@ public class RecommendationPoolPagingTests : IDisposable
 
         await service.GetAsync(new RecommendationRequest(SeedIds: [1], Page: 0), new TestCurrentUser(1));
         Assert.Null(recommender.LastChannelWeights);
+
+        // The same seeds with the whole-shelf weights are another pool, and still no ranker.
+        await service.GetAsync(
+            new RecommendationRequest(SeedIds: [1], Page: 0), new TestCurrentUser(1), default,
+            PoolOrigin.Interactive, skipRelated: false, poolSizeOverride: null, shelfWeights: true);
+        Assert.Equal(EmbeddingMath.Weights.PersonalShelf, recommender.LastChannelWeights);
+        Assert.False(recommender.LastUseRanker);
     }
 
     [Fact]

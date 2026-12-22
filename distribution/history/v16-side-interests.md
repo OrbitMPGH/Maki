@@ -1,0 +1,67 @@
+# v16: Side interests with the whole-shelf weights (2026-12-22)
+
+Working files: `.artifacts/reco-side-full/` (`PROTOCOL.md` holds the rule as written). Per-reader rows and pages stay local. No training, no reserve readers, no page judge. One confirm look (number 8 in the log).
+
+## Result
+
+Side interests now ranks with `Weights.PersonalShelf` and eligible normalisation (`shelfWeights: true` in `SideInterestRailService`). The ranker stays off, as for every request with chosen seeds. Recent activity, Discover Weekly's focus and seeded custom rails keep the default weights (`v15-small-rows.md`).
+
+| `shelf` against today's weights | tuning | confirm |
+|---|---|---|
+| startN@20, released titles | +0.0057 [+0.0008, +0.0110] on 0.0848 | **+0.0029 [+0.0004, +0.0057]** on 0.0832 |
+| startN@20, all titles | +0.0043 [+0.0001, +0.0085] | +0.0026 [+0.0001, +0.0054] |
+| graded readers, released | 646 | 1,319 |
+
+The confirm gain is about 3.5% of the row's score and half the tuning gain. Both intervals only just clear zero, so read it as a small real gain, not as +0.0057.
+
+## Why it was measured again
+
+In v15 the dated cohorts kept the 300 titles a reader started last. On readers whose shelf was not cut, both arms cleared the bar for this row. That group was picked after the verdicts, so it was only a lead. The row picks its interests from the whole shelf, and a cut shelf gives other interests.
+
+The cohorts were rebuilt with `eval-temporal.py prepare --max-seeds 100000`. Readers, cutoffs, starts and exclusions are the same as before. Only the seeds differ, for 422 of 1,512 `global` and 541 of 3,014 `reader80` readers. Arms, artifacts, row builder and grader are those of v15.
+
+## Rule
+
+Written before the cohorts were rebuilt, with the v15 numbers known. It is the v15 rule with two differences for this row:
+
+- Tuning readers, starts outside the top 1,000 titles: the mean must be at least 0. The v15 bound (lower end at least -0.0020) tests noise at that size. It applied in full on the confirm readers.
+- Added: startN over the first ten cards must not be down on average, on both sides.
+
+The better arm that passes on the tuning readers gets one confirm look.
+
+## Numbers
+
+Shares and overlap in points. **Bold** fails.
+
+| check | `elig`, tuning | `shelf`, tuning | `shelf`, confirm |
+|---|---|---|---|
+| startN, released | +0.0035 [-0.0001, +0.0071] | +0.0057 [+0.0008, +0.0110] | +0.0029 [+0.0004, +0.0057] |
+| `global`, `reader80` | +0.0030, +0.0040 | +0.0059, +0.0055 | +0.0021, +0.0037 |
+| startN, all titles | +0.0027 [-0.0007, +0.0059] | +0.0043 [+0.0001, +0.0085] | +0.0026 [+0.0001, +0.0054] |
+| starts outside top 1k | +0.0020 [-0.0031, +0.0071] | +0.0029 [-0.0033, +0.0088] | +0.0024 [-0.0008, +0.0059] |
+| startN, first ten | +0.0021 [-0.0022, +0.0064] | +0.0046 [-0.0008, +0.0105] | +0.0024 [-0.0004, +0.0055] |
+| top-1k share | **+0.47 [+0.36, +0.58]** | -0.13 [-0.32, +0.06] | -0.07 [-0.20, +0.06] |
+| top-1k share, first ten | **+0.38 [+0.16, +0.62]** | -0.13 [-0.43, +0.17] | -0.13 [-0.33, +0.08] |
+| overlap | +0.01 [+0.00, +0.02] | -0.08 [-0.11, -0.06] | -0.09 [-0.11, -0.08] |
+| on the Recommended page | +0.05 [+0.02, +0.08] | +0.07 [+0.01, +0.12] | +0.09 [+0.06, +0.13] |
+| reported: a start in the first ten cards | -0.23 [-1.22, +0.68] | -0.65 [-1.90, +0.54] | +0.38 [-0.45, +1.18] |
+
+- `elig` shows more famous titles and fails. The gain comes from the lighter genre, tag and author weights and the heavier taste weight, not from normalisation alone.
+- The share of readers with a start in the first ten cards does not move clearly on either side.
+
+On a copy of the `.simulated` library (126 series, two rows, equal seed weights) 19 and 16 of the 20 cards stay, mostly with small moves, and median popularity goes from 8,973 to 9,742 and from 4,791 to 4,318.
+
+## Limits
+
+- Starts outside the top 1k are slightly down in the `global` confirm cohort (-0.0010) and up in `reader80` (+0.0058). The rule reads the mean.
+- Paused and dropped statuses and ratings at the cutoff are unknown, and the reader's content-rating filter is not applied, as in v15.
+- Only tag interests were graded, which is all the row shows today.
+
+## Commands
+
+```
+python distribution/eval-temporal.py prepare --max-seeds 100000 ...   (otherwise as in v12), then `released`
+MAKI_CONFIG_DIR=<config> dotnet run distribution/build-small-row-requests.cs -- <cohort> <out> dev|confirm side,whole
+python distribution/eval-small-rows.py --rows side --cand elig shelf --split dev ...
+python distribution/eval-small-rows.py --rows side --cand shelf --split confirm --looks <log> ...
+```
