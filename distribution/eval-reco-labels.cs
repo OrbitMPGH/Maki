@@ -2338,7 +2338,7 @@ List<Request> BuildJsonlRequests()
 
         built.Add(new Request(seeds, scores, positives, null, null, user)
         {
-            Shelf = seeds,
+            Shelf = explicitExclude.ToList(),
             ExplicitExclude = explicitExclude,
             MaxPublishDate = maxPublishDate,
             SeedDates = seedDates,
@@ -2391,22 +2391,15 @@ void AttachOtherStatuses(List<Request> built, Dictionary<long, long> crossRef)
 // Scoring
 // -------------------------------------------------------------------------------------------------
 
-// The seed weights a request carries: none, the reader's own scores, or the app's own recency rule on
-// dated reads. The lists hold no chapter counts from before the cutoff, so every dated read counts as
-// a finished one and only its age moves the weight.
+// The seed weights a request carries: none, the reader's own scores, or a rule on its dated reads.
 static IReadOnlyDictionary<long, double>? SeedWeightsOf(Variant variant, Request request)
 {
-    if (variant.DateWeights is not { } tuning)
+    if (variant.DateWeights is not { } dating)
     {
         return variant.ScoreWeights ? request.Scores : null;
     }
 
-    var finished = (int)Math.Ceiling(tuning.DepthSaturationChapters);
-    return request.SeedDates!.ToDictionary(
-        kv => kv.Key,
-        kv => TasteWeights.Weight(
-            new SeriesReadSignal(finished, finished, 0, kv.Value.ToDateTime(TimeOnly.MinValue), StatusCompleted: true),
-            request.Cutoff!.Value, tuning));
+    return dating.Weigh(request.User, request.SeedDates!, request.Cutoff!.Value);
 }
 
 async Task<ResultRow> Score(Variant variant)
@@ -3017,9 +3010,7 @@ async Task<ResultRow> Score(Variant variant)
             // The hash of the model payload these pages came from, so a page-share table built from
             // them can only be bundled with that model (build-page-share.py, pack-ranker.cs).
             ["rankerPayloadSha256"] = activeRankerPath is not null ? RankerPayloadSha256(activeRankerPath) : null,
-            ["seedWeighting"] = variant.DateWeights is { } dated
-                ? string.Create(CultureInfo.InvariantCulture, $"dates:halflife={dated.RecencyHalfLifeDays},floor={dated.RecencyFloor}")
-                : variant.ScoreWeights ? "score" : "equal",
+            ["seedWeighting"] = variant.DateWeights?.Label ?? (variant.ScoreWeights ? "score" : "equal"),
         };
         File.WriteAllText(
             Path.Combine(dumpPicks!, $"picks-{variant.Name}-{csvSuffix}.json"),
@@ -7050,7 +7041,7 @@ file static class Variants
         string? commonPath = null;
         string? rankerPath = null;
         var rankerOnLanes = false;
-        TasteTuning? dateWeights = null;
+        SeedDating? dateWeights = null;
         var airedWeight = 0.0;
         var airedMaxRank = 1000;
         var airedRate = 1.0;
@@ -7111,26 +7102,16 @@ file static class Variants
             else if (key == "seedweights")
             {
                 scoreWeights = value.Equals("score", StringComparison.OrdinalIgnoreCase);
-                dateWeights = value.Equals("dates", StringComparison.OrdinalIgnoreCase) ? dateWeights ?? TasteTuning.Default : null;
+                dateWeights = value.Equals("dates", StringComparison.OrdinalIgnoreCase) ? dateWeights ?? new SeedDating() : null;
                 if (!scoreWeights && dateWeights is null && !value.Equals("equal", StringComparison.OrdinalIgnoreCase))
                 {
                     throw new InvalidOperationException($"seedweights takes equal, score or dates, not '{value}'.");
                 }
             }
-            // Both imply seedweights=dates: the app's rule with its recency half-life or floor moved.
-            else if (key == "datehalflife")
+            // Every key below implies seedweights=dates.
+            else if (SeedDating.Apply(dateWeights, key, value) is { } dating)
             {
-                dateWeights = (dateWeights ?? TasteTuning.Default) with
-                {
-                    RecencyHalfLifeDays = double.Parse(value, CultureInfo.InvariantCulture),
-                };
-            }
-            else if (key == "datefloor")
-            {
-                dateWeights = (dateWeights ?? TasteTuning.Default) with
-                {
-                    RecencyFloor = double.Parse(value, CultureInfo.InvariantCulture),
-                };
+                dateWeights = dating;
             }
             else if (key == "famecap")
             {
@@ -7642,7 +7623,143 @@ file sealed record Variant(
     double Lanes = 0,
     string? RankerPath = null,
     bool RankerOnLanes = false,
-    TasteTuning? DateWeights = null);
+    SeedDating? DateWeights = null);
+
+/// <summary>
+/// How a dated request weighs its seeds. The default is the app's own <see cref="TasteWeights"/> rule.
+/// The lists hold no chapter counts from before the cutoff, so there every dated read counts as a
+/// finished one and only its age moves the weight.
+/// <para>
+/// <c>datedecay</c> weighs a seed <c>floor + (1 - floor) * 2^(-age / half-life)</c> with nothing else on
+/// top, so the weight can go far lower than the app's rule lets it. <c>daterank</c> does the same with
+/// the number of titles read more recently in place of the age in days. <c>datefloor</c> is the floor of
+/// whichever rule is in use.
+/// </para>
+/// <para>
+/// Real shelves are mostly undated, so <c>undatedshare</c> (a fixed share of titles per reader) and
+/// <c>undatedolder</c> (every read at least that many days before the cutoff) hide dates, and
+/// <c>undatedweight</c> is what a hidden title gets. <c>keepshare</c> and <c>keepweight</c> give a share
+/// of titles one weight whatever their age, which is what the app does with rated titles; real ratings
+/// can postdate the cutoff. All weights are on the rule's own scale: a title read today is 1.8 under the
+/// app's rule and 1 under the other two.
+/// </para>
+/// </summary>
+file sealed record SeedDating
+{
+    private TasteTuning App { get; init; } = TasteTuning.Default;
+    private double DecayDays { get; init; }
+    private double RankTitles { get; init; }
+    private double Floor { get; init; }
+    private double UndatedShare { get; init; }
+    private int UndatedOlder { get; init; }
+    private double UndatedWeight { get; init; } = 1;
+    private double KeepShare { get; init; }
+    private double KeepWeight { get; init; } = 1;
+
+    public static SeedDating? Apply(SeedDating? current, string key, string value)
+    {
+        var dating = current ?? new SeedDating();
+        double Number() => double.Parse(value, CultureInfo.InvariantCulture);
+        return key switch
+        {
+            "datehalflife" => dating with { App = dating.App with { RecencyHalfLifeDays = Number() } },
+            "datefloor" => dating with { App = dating.App with { RecencyFloor = Number() }, Floor = Number() },
+            "datedecay" => dating with { DecayDays = Number() },
+            "daterank" => dating with { RankTitles = Number() },
+            "undatedshare" => dating with { UndatedShare = Number() },
+            "undatedolder" => dating with { UndatedOlder = int.Parse(value, CultureInfo.InvariantCulture) },
+            "undatedweight" => dating with { UndatedWeight = Number() },
+            "keepshare" => dating with { KeepShare = Number() },
+            "keepweight" => dating with { KeepWeight = Number() },
+            _ => null,
+        };
+    }
+
+    /// <summary>The rule as the pick sidecar records it. eval-dated-decision.py matches the app's literally.</summary>
+    public string Label
+    {
+        get
+        {
+            var label = new StringBuilder(RankTitles > 0
+                ? string.Create(CultureInfo.InvariantCulture, $"rank:titles={RankTitles},floor={Floor}")
+                : DecayDays > 0
+                    ? string.Create(CultureInfo.InvariantCulture, $"decay:halflife={DecayDays},floor={Floor}")
+                    : string.Create(CultureInfo.InvariantCulture, $"dates:halflife={App.RecencyHalfLifeDays},floor={App.RecencyFloor}"));
+            if (UndatedShare > 0 || UndatedOlder > 0)
+            {
+                label.Append(CultureInfo.InvariantCulture, $",undated:share={UndatedShare},older={UndatedOlder},weight={UndatedWeight}");
+            }
+
+            if (KeepShare > 0)
+            {
+                label.Append(CultureInfo.InvariantCulture, $",keep:share={KeepShare},weight={KeepWeight}");
+            }
+
+            return label.ToString();
+        }
+    }
+
+    public Dictionary<long, double> Weigh(int user, IReadOnlyDictionary<long, DateOnly> dates, DateOnly cutoff)
+    {
+        // Sorted ascending, so a title's rank is the number of titles read on a later day.
+        var days = dates.Values.Select(d => d.DayNumber).Order().ToArray();
+        return dates.ToDictionary(kv => kv.Key, kv =>
+        {
+            if (Drawn("keep", user, kv.Key, KeepShare))
+            {
+                return KeepWeight;
+            }
+
+            var age = cutoff.DayNumber - kv.Value.DayNumber;
+            if ((UndatedOlder > 0 && age >= UndatedOlder) || Drawn("undated", user, kv.Key, UndatedShare))
+            {
+                return UndatedWeight;
+            }
+
+            if (RankTitles > 0)
+            {
+                return Decay(days.Length - UpperBound(days, kv.Value.DayNumber), RankTitles);
+            }
+
+            if (DecayDays > 0)
+            {
+                return Decay(age, DecayDays);
+            }
+
+            var finished = (int)Math.Ceiling(App.DepthSaturationChapters);
+            return TasteWeights.Weight(
+                new SeriesReadSignal(finished, finished, 0, kv.Value.ToDateTime(TimeOnly.MinValue), StatusCompleted: true),
+                cutoff, App);
+        });
+    }
+
+    private double Decay(double age, double half) => Floor + ((1 - Floor) * Math.Pow(2, -age / half));
+
+    private static int UpperBound(int[] sorted, int value)
+    {
+        var (lo, hi) = (0, sorted.Length);
+        while (lo < hi)
+        {
+            var mid = (lo + hi) / 2;
+            (lo, hi) = sorted[mid] <= value ? (mid + 1, hi) : (lo, mid);
+        }
+
+        return lo;
+    }
+
+    // Per reader and title, so a title is hidden or kept the same way in every variant and cohort.
+    private static bool Drawn(string salt, int user, long seed, double share)
+    {
+        if (share <= 0)
+        {
+            return false;
+        }
+
+        var hash = System.Security.Cryptography.SHA256.HashData(
+            Encoding.UTF8.GetBytes(string.Create(CultureInfo.InvariantCulture, $"{salt}:{user}:{seed}")));
+        return BitConverter.ToUInt32(hash, 0) / (double)uint.MaxValue < share;
+    }
+}
 
 /// <summary>Reads the one setting that decides which model's vectors are in the index.</summary>
 file static class Settings
