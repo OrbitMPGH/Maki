@@ -77,8 +77,9 @@ function chapterRest(from: number, pageCount: number, window: number[], plain: n
 
 /**
  * Asks the server to upscale the reading window (current page first, at most 32) a moment after
- * each page change. With `auto` set (Enhance on `auto`), only the window's wanted pages are asked
- * for, and a page joining them asks again. Pages `auto` shows plain are sent as `notWanted`, so the
+ * each page change, or at once when the reader has just opened the chapter or jumped ahead to a page
+ * the server was never asked for: somebody is looking at that page's original meanwhile. With `auto`
+ * set (Enhance on `auto`), only the window's wanted pages are asked for, and a page joining them asks again. Pages `auto` shows plain are sent as `notWanted`, so the
  * server drops them where an earlier guess queued them (the previous chapter's look-ahead, the whole
  * chapter's rest), and their states are left out unless ready: a page shown plain never waits on an
  * upscale, and one the server already made is shown. Each page is followed from `queued` or `working` to
@@ -168,12 +169,26 @@ export function useServerEnhance(
   // What the server last heard from this chapter with nothing to queue. The first request in a
   // chapter always goes out, even an empty one: it ends the previous chapter's leftovers.
   const told = useRef<string | null>(null)
+  // The page the window last started at, when it moved there, and whether asking for it is still urgent.
+  const headRef = useRef<{ scope: string; page: number; at: number; urgent: boolean } | null>(null)
+  // On Auto the page on screen may be measured after the ones ahead, and asking for those first
+  // would make it wait for one of them.
+  const head = windowKey && Number(windowKey.split(',')[0]) === pages[0] ? pages[0] : null
+  const placed = whole !== undefined
 
   // Re-runs on reconnect too: pushes sent while the socket was down are gone, so the window's
   // unfinished pages are asked about again.
   useEffect(() => {
     if (!active || !scope || !model) return
+    const last = headRef.current?.scope === scope ? headRef.current : null
+    if (head !== null && placed && last?.page !== head) {
+      const at = performance.now()
+      const jumped = !last || (head > last.page && at - last.at >= DEBOUNCE_MS)
+      headRef.current = { scope, page: head, at, urgent: jumped && !statesRef.current.has(head) }
+    }
+    const urgent = head !== null && placed && headRef.current?.urgent === true
     const timer = setTimeout(() => {
+      if (urgent && headRef.current) headRef.current.urgent = false
       const asked = [windowKey, restKey].filter(Boolean).join(',')
       const wanted = asked ? asked.split(',').map(Number).filter((page) => !SETTLED.has(statesRef.current.get(page))) : []
       const ahead =
@@ -191,9 +206,9 @@ export function useServerEnhance(
           if (error instanceof ApiError && error.status === 409) refuse(scope)
         },
       )
-    }, DEBOUNCE_MS)
+    }, urgent ? 0 : DEBOUNCE_MS)
     return () => clearTimeout(timer)
-  }, [active, scope, chapterId, model, windowKey, restKey, plainKey, wholeOn, autoOn, nextChapterId, nextKey, connected, revived, merge, refuse])
+  }, [active, scope, chapterId, model, head, placed, windowKey, restKey, plainKey, wholeOn, autoOn, nextChapterId, nextKey, connected, revived, merge, refuse])
 
   // Unknown (a chapter's manifest loading) keeps the last answer, so turning to the next chapter
   // does not cancel the pages already queued for it.
