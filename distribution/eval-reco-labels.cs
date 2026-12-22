@@ -2390,8 +2390,8 @@ List<Request> BuildJsonlRequests()
             SeedDates = seedDates,
             Cutoff = cutoffDate,
             FilterTag = root.TryGetProperty("filter_tag", out var tagEl) ? tagEl.GetString() : null,
-            PoolDepth = root.TryGetProperty("pool_depth", out var depthEl) ? depthEl.GetInt32() : null,
-            Seeded = root.TryGetProperty("seeded", out var seededEl) && seededEl.GetBoolean(),
+            PoolDepth = root.TryGetProperty("pool_depth", out var depthEl) && depthEl.ValueKind == JsonValueKind.Number ? depthEl.GetInt32() : null,
+            Seeded = root.TryGetProperty("seeded", out var seededEl) && seededEl.ValueKind == JsonValueKind.True,
         });
     }
 
@@ -6124,9 +6124,10 @@ file sealed record RequestDigest(
                     .AppendJoin(',', dates.OrderBy(k => k.Key).Select(k => $"{k.Key}:{k.Value.DayNumber}"));
             }
 
-            if (requests[i] is { Seeded: true } row)
+            if (requests[i] is { Seeded: true } or { FilterTag: not null } or { PoolDepth: not null })
             {
-                text.Append("|row=").Append(row.FilterTag).Append(':').Append(row.PoolDepth);
+                text.Append("|row=").Append(requests[i].FilterTag).Append(':').Append(requests[i].PoolDepth)
+                    .Append(requests[i].Seeded ? "" : ":unseeded");
             }
 
             text.Append('\n');

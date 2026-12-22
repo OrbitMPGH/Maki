@@ -5,8 +5,10 @@ from __future__ import annotations
 import contextlib
 import importlib.util
 import io
+import json
 import math
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -52,6 +54,20 @@ class Scoring(unittest.TestCase):
         got = sr.score("side", rows((1, [], [10, 11, 12], {}), (1, [2005], [10, 11, 2005, 2006, 2007], {})), "a", {1: []}, CAT)[1]
         self.assertAlmostEqual(got["start"], 1.0)
         self.assertEqual(got["shown"], [10, 11, 12, 2005, 2006, 2007])
+
+    def test_the_second_interest_is_not_graded_on_what_the_first_found(self):
+        got = sr.score("side", rows((1, [10], [10, 11, 12], {}), (1, [10, 2005], [10, 2005, 2006, 2007], {})), "a", {1: []}, CAT)[1]
+        self.assertAlmostEqual(got["start"], 1.0)
+
+    def test_recent_is_also_graded_without_the_first_recommended_page(self):
+        got = sr.score("recent", rows((1, [7, 2000], [7, 2000], {"lead": []})), "a", {1: [7]}, CAT)[1]
+        self.assertAlmostEqual(got["offpage"], 1.0)
+        self.assertAlmostEqual(got["repeats"], 0.5)
+
+    def test_a_week_that_only_repeats_the_reference_counts_as_repeating(self):
+        whole = {1: list(range(1, 201))}
+        got = sr.score("weekly", rows((1, [], [5, 6], {}), (1, [], [2000, 2001], {})), "a", whole, CAT)[1]
+        self.assertAlmostEqual(got["repeats"], 0.5)
 
     def test_a_row_left_with_two_cards_is_not_shown(self):
         got = sr.score("side", rows((1, [], [10, 11, 12], {}), (1, [2005], [10, 2005, 2006], {})), "a", {1: []}, CAT)[1]
@@ -102,6 +118,42 @@ class Pairing(unittest.TestCase):
         for arm in (base, cand):
             arm[0][0]["start"] = arm[1][0]["start"] = math.nan
         self.assertEqual(sr.Comparison(base, cand, reps=500).metric("start")["readers"], 599)
+
+
+class Inputs(unittest.TestCase):
+    """What a page file has to say about itself before it is graded."""
+
+    ABOUT = {
+        "commonUnchecked": False, "legacyUnreservedArtifacts": False, "appParity": True, "limit": 40, "seedWeighting": sr.WEIGHTS["recent"],
+        "artifactFolds": {"taste": "1,2,3", "feel": "1,2,3", "ease": "1,2,3", "coread": "1,2,3", "ranker": "off"},
+        "engine": {"settings": "s", "taste": "t"},
+    }
+
+    def load(self, row="recent", **about):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "requests.jsonl").write_text('{"user": 1}\n', encoding="utf-8")
+            tsv = root / "picks-a-library.tsv"
+            tsv.write_text("0;5,6\n", encoding="utf-8")
+            digests = {"picksTsvSha256": sr.et.sha256_file(tsv), "requestsJsonlSha256": sr.et.sha256_file(root / "requests.jsonl")}
+            tsv.with_suffix(".json").write_text(json.dumps(self.ABOUT | digests | about), encoding="utf-8")
+            return sr.Rows(row, root / "requests.jsonl", root, ["a"])
+
+    def test_the_pages_of_the_app_are_read(self):
+        self.assertEqual(self.load().pages["a"], [[5, 6]])
+
+    def test_other_depths_weights_and_rankers_are_refused(self):
+        for bad in ({"limit": 20}, {"seedWeighting": "equal"}, {"row": "weekly"}, {"row": "whole", "limit": 200},
+                    {"artifactFolds": self.ABOUT["artifactFolds"] | {"ranker": "1,2,3"}}):
+            with self.assertRaises(sr.et.GradeError, msg=str(bad)):
+                self.load(**bad)
+
+    def test_every_cohort_reads_the_same_engine(self):
+        one = self.load()
+        sr.same_engines([one, self.load()], "recent")
+        for engine in ({"settings": "s", "taste": "other"}, {"settings": "other", "taste": "t"}):
+            with self.assertRaises(sr.et.GradeError):
+                sr.same_engines([one, self.load(engine=engine)], "recent")
 
 
 class Looks(unittest.TestCase):

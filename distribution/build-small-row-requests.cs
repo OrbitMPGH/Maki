@@ -4,18 +4,23 @@
 #:property PublishAot=false
 
 // Turns the dated readers of eval-temporal.py into the requests the app sends for its small rows:
-// Recent activity, Side interests and the Discover Weekly focus. Seeds, tags, exclusions and pool
+// Recent activity, Side interests and the Discover Weekly focus, plus the Recommended page they are
+// compared with (`whole`). Seeds, tags, exclusions and pool
 // sizes come from the app's own code. eval-reco-labels.cs scores the output (`library
 // --requests-jsonl`) and eval-small-rows.py grades it. The assembly borrows the test project's name to
 // reach the internal selection rules.
 //
-//   MAKI_CONFIG_DIR=<config> MAKI_SHARED_DUMP_DIR=<dump dir> dotnet run distribution/build-small-row-requests.cs -- <cohort dir> <out dir> dev|confirm recent,side,weekly
+//   MAKI_CONFIG_DIR=<config> MAKI_SHARED_DUMP_DIR=<dump dir> dotnet run distribution/build-small-row-requests.cs -- <cohort dir> <out dir> dev|confirm recent,side,weekly,whole
+//
+// The cohort keeps the 300 titles a reader started last, so a longer shelf is cut before the rows pick
+// their seeds. eval-small-rows.py --uncapped grades without those readers.
 //
 // The output holds readers' lists. It never leaves the machine.
 
 using System.Globalization;
 using System.Reflection;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Maki.Api.Services;
 using Maki.Core.Entities;
 using Maki.Core.Recommendations;
@@ -23,6 +28,7 @@ using Maki.Metadata.Embedding;
 using Maki.Metadata.Feel;
 using Maki.Metadata.MangaBaka;
 using Maki.Metadata.Taste;
+using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging.Abstractions;
 
 const int Weeks = 4;
@@ -31,7 +37,7 @@ const int DevBps = 3333;
 
 if (args is not [var cohortDir, var outDir, "dev" or "confirm", var rowList])
 {
-    Console.Error.WriteLine("usage: <cohort dir> <out dir> dev|confirm recent,side,weekly");
+    Console.Error.WriteLine("usage: <cohort dir> <out dir> dev|confirm recent,side,weekly,whole");
     return 2;
 }
 
@@ -54,6 +60,8 @@ var index = await new VectorIndexCache(
     ?? throw new InvalidOperationException("The vector index is empty.");
 var storyTags = SideInterestRailService.StoryTagNames(new EmbeddingStore(options).GetVocab());
 var leadingRelations = typeof(RecentActivityRailService).GetMethod("LeadingRelations", BindingFlags.NonPublic | BindingFlags.Static)!;
+
+var releaseDays = ReleaseDays(dump.DatabasePath);
 
 var metadata = new Dictionary<long, SideInterestRailService.Seed>();
 var plans = new Dictionary<string, FilterPlan>(StringComparer.OrdinalIgnoreCase);
@@ -124,13 +132,23 @@ foreach (var (reader, position) in cohort.RootElement.GetProperty("readers").Enu
             .Take(RecentActivityRailService.SeedCount).Select(d => d.Key).ToList();
         var related = (await catalogue.GetRelatedAsync(seeds, known.ToHashSet(), ContentRating.All))
             .Select(r => index.TryGetRow(long.Parse(r.ProviderId, CultureInfo.InvariantCulture), out var row)
-                ? (Pick: r with { FranchiseId = index.FranchiseAt(row) is >= 0 and var f ? f : null }, Day: index.StartDayAt(row))
-                : (Pick: r, Day: VectorIndex.Unknown))
-            .Where(r => r.Day == VectorIndex.Unknown || r.Day <= released)
-            .Select(r => r.Pick)
+                ? r with { FranchiseId = index.FranchiseAt(row) is >= 0 and var f ? f : null }
+                : r)
+            .Where(r => !releaseDays.TryGetValue(CatalogueId(r), out var day) || day <= released)
             .ToList();
         var lead = (List<MangaBakaRecommendation>)leadingRelations.Invoke(null, [related])!;
         Write("recent", seeds, starts, known.Concat(related.Select(CatalogueId)), new { lead = lead.Select(CatalogueId) });
+    }
+
+    if (wanted.Contains("whole"))
+    {
+        // The app takes the relations of the whole shelf out of the page before it ranks.
+        var page = JsonNode.Parse(request.GetRawText())!.AsObject();
+        var related = await catalogue.GetRelatedAsync(Ids(request, "seeds"), known.ToHashSet(), ContentRating.All);
+        page["exclude"] = new JsonArray([.. known.Concat(related.Select(CatalogueId)).Distinct().Order().Select(id => (JsonNode)id)]);
+        page["reader_row"] = position;
+        writers["whole"].WriteLine(page.ToJsonString());
+        rowsWritten++;
     }
 
     if (wanted.Contains("side"))
@@ -201,6 +219,27 @@ async Task<SideInterestRailService.Seed> SeedAsync(long id)
     }
 
     return seed;
+}
+
+// Every title in the dump: a relation the index does not hold can still be a later release.
+static Dictionary<long, int> ReleaseDays(string path)
+{
+    var days = new Dictionary<long, int>();
+    using var connection = new SqliteConnection($"Data Source={path};Mode=ReadOnly;Pooling=False");
+    connection.Open();
+    using var command = connection.CreateCommand();
+    command.CommandText = "SELECT id, published_start_date FROM series WHERE published_start_date IS NOT NULL";
+    using var reader = command.ExecuteReader();
+    while (reader.Read())
+    {
+        if (reader.GetString(1) is { Length: >= 10 } text &&
+            DateOnly.TryParseExact(text[..10], "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day))
+        {
+            days[reader.GetInt64(0)] = day.DayNumber;
+        }
+    }
+
+    return days;
 }
 
 static long CatalogueId(MangaBakaRecommendation pick) => long.Parse(pick.ProviderId, CultureInfo.InvariantCulture);

@@ -2,19 +2,22 @@
 
 Working files: `.artifacts/reco-small-rows/` (`PROTOCOL.md` holds the rule as frozen). Per-reader rows and pages stay local. No training, no reserve readers, no page judge, no confirm look.
 
+The numbers are from the run after the review of PR #380. That run takes relations released after the cutoff out of the front of Recent activity (97 of 2,066 cards on released titles, 48 of 2,382 on all), leaves the shelf's relations out of the Recommended page it is compared with, does not grade a second Side interests row on what the first one already found, and measures the weekly repeats on every week shown. No verdict changed. The rule was not touched.
+
 ## Result
 
 Nothing ships. Recent activity, Side interests and Discover Weekly's focus keep the default weights without eligible normalisation (`weights: null` whenever a request carries `SeedIds`).
 
 | row | best arm | startN, released titles, tuning readers | readers | why it stops |
 |---|---|---|---|---|
-| Recent activity | `shelf` | +0.0016 [+0.0006, +0.0027] | 841 | under +0.0020, and the row repeats the Recommended page 2.1 points more |
-| Side interests | `shelf` | +0.0014 [-0.0030, +0.0056] | 657 | under +0.0020, and too noisy to call either way |
-| Weekly focus, whole list | `shelf` | +0.0013 [+0.0008, +0.0017] | 841 | under +0.0020 |
-| Weekly focus, outside the top 200 | `shelf` | +0.0003 [-0.0002, +0.0007] | 829 | the part its picks come from does not move |
+| Recent activity | `shelf` | +0.0016 [+0.0005, +0.0027] | 841 | under +0.0020, and the row repeats the Recommended page 2.3 points more |
+| Side interests | `shelf` | +0.0015 [-0.0028, +0.0057] | 657 | under +0.0020, and too noisy to call either way |
+| Weekly focus, whole list | `shelf` | +0.0013 [+0.0008, +0.0017] | 841 | under +0.0020, and the list repeats the Recommended page 1.0 point more |
+| Weekly focus, outside the top 200 | `shelf` | +0.0003 [-0.0001, +0.0007] | 831 | the part its picks come from does not move |
 
-- The gain on Recent activity is clear of zero, but it is made of titles the first Recommended page already shows. With that page taken out of both the row and the starts, `shelf` is +0.0002 [-0.0010, +0.0013] and `elig` -0.0000 [-0.0005, +0.0005] (839 readers). This split was added after the verdicts and decided nothing.
-- For Recent activity and the weekly focus this is a measured negative: the intervals are narrow enough to rule out a gain of +0.0030. For Side interests it is no result. A gain as large as +0.0056 or a loss as large as -0.0030 would look the same.
+- Recent activity: the gain is clear of zero but small, and there is no clear gain outside the first Recommended page. With that page taken out of both the row and the starts, `shelf` is +0.0003 [-0.0009, +0.0016] and `elig` -0.0001 [-0.0006, +0.0004] (840 readers). This split was added after the verdicts and decided nothing.
+- Weekly focus: a measured negative. Every interval ends below +0.0020. For Recent activity `elig` does too, but `shelf` reaches +0.0027, so a gain just over the bar is not ruled out there. It fails on repeats either way.
+- Side interests: no result. A gain as large as +0.0057 or a loss as large as -0.0028 would look the same. Readers whose whole shelf is known look better (see "Readers with a cut shelf").
 
 ## Arms
 
@@ -32,9 +35,11 @@ No arm was added later. The ranker is off in all three, as it is in the app for 
 
 | row | seeds | what is graded |
 |---|---|---|
-| Recent activity | 6 latest reads | 40 cards, up to 6 relations in front (1.7 on average) |
+| Recent activity | 6 latest reads | 40 cards, up to 6 relations in front (1.6 on average) |
 | Side interests | titles sharing a core story tag, up to 2 interests | 20 cards from a pool of 80 filtered to the tag, the second row without the first one's cards |
 | Weekly focus | up to 4 titles sharing a tag | the 160 the selector reads, over four weeks with the history fed back |
+
+A fourth set of requests, `whole`, asks for the Recommended page itself with the shelf and its relations left out, as the app does. It is only what the rows are compared with.
 
 | tuning readers | `global` | `reader80` | requests, side / weekly |
 |---|---|---|---|
@@ -50,9 +55,9 @@ Half-width of the 95% interval on startN, released titles, and the difference fo
 | row | `elig` | `shelf` |
 |---|---|---|
 | Recent activity | 0.0006, 0.0008 | 0.0011, 0.0015 |
-| Side interests | 0.0031, 0.0045 | 0.0042, 0.0060 |
+| Side interests | 0.0032, 0.0045 | 0.0042, 0.0060 |
 | Weekly focus, whole list | 0.0002, 0.0003 | 0.0004, 0.0006 |
-| Weekly focus, outside the top 200 | 0.0002, 0.0002 | 0.0005, 0.0007 |
+| Weekly focus, outside the top 200 | 0.0002, 0.0002 | 0.0004, 0.0006 |
 
 ## Rule
 
@@ -76,24 +81,40 @@ Difference against `legacyblend` on tuning readers. Shares and overlap in points
 
 | check | recent `elig` | recent `shelf` | side `elig` | side `shelf` | weekly `elig` | weekly `shelf` |
 |---|---|---|---|---|---|---|
-| startN today | 0.0593 | 0.0593 | 0.0840 | 0.0840 | 0.0653 | 0.0653 |
-| startN, released | **+0.0007 [+0.0002, +0.0013]** | **+0.0016 [+0.0006, +0.0027]** | **+0.0008 [-0.0025, +0.0039]** | **+0.0014 [-0.0030, +0.0056]** | **+0.0003 [+0.0001, +0.0004]** | **+0.0013 [+0.0008, +0.0017]** |
-| `global`, `reader80` | +0.0012, +0.0003 | +0.0023, +0.0009 | **-0.0009**, +0.0024 | **-0.0011**, +0.0038 | +0.0003, +0.0002 | +0.0015, +0.0010 |
-| startN, all titles | **+0.0006 [+0.0001, +0.0011]** | **+0.0013 [+0.0003, +0.0023]** | **+0.0006 [-0.0026, +0.0036]** | **+0.0013 [-0.0029, +0.0054]** | **+0.0003 [+0.0001, +0.0004]** | **+0.0014 [+0.0010, +0.0018]** |
-| outside top 200, released | | | | | **+0.0001 [-0.0000, +0.0003]** | **+0.0003 [-0.0002, +0.0007]** |
-| outside top 200, all titles | | | | | **+0.0002 [+0.0000, +0.0004]** | **+0.0010 [+0.0005, +0.0015]** |
+| startN today | 0.0595 | 0.0595 | 0.0851 | 0.0851 | 0.0653 | 0.0653 |
+| startN, released | **+0.0007 [+0.0002, +0.0013]** | **+0.0016 [+0.0005, +0.0027]** | **+0.0011 [-0.0023, +0.0043]** | **+0.0015 [-0.0028, +0.0057]** | **+0.0003 [+0.0001, +0.0004]** | **+0.0013 [+0.0008, +0.0017]** |
+| `global`, `reader80` | +0.0012, +0.0002 | +0.0023, +0.0008 | **-0.0005**, +0.0026 | **-0.0010**, +0.0041 | +0.0003, +0.0002 | +0.0015, +0.0010 |
+| startN, all titles | **+0.0006 [+0.0001, +0.0011]** | **+0.0013 [+0.0003, +0.0023]** | **+0.0009 [-0.0023, +0.0039]** | **+0.0014 [-0.0028, +0.0055]** | **+0.0003 [+0.0001, +0.0004]** | **+0.0014 [+0.0010, +0.0018]** |
+| outside top 200, released | | | | | **+0.0001 [-0.0001, +0.0002]** | **+0.0003 [-0.0001, +0.0007]** |
+| outside top 200, all titles | | | | | **+0.0002 [-0.0000, +0.0004]** | **+0.0008 [+0.0004, +0.0012]** |
 | starts outside top 1k | +0.0005 [-0.0000, +0.0011] | +0.0018 [+0.0009, +0.0028] | **-0.0008 [-0.0052, +0.0031]** | **-0.0008 [-0.0061, +0.0040]** | +0.0002 [+0.0000, +0.0003] | +0.0014 [+0.0010, +0.0018] |
-| top-1k share | +0.12 [+0.01, +0.23] | -1.18 [-1.41, -0.96] | **+0.41 [+0.30, +0.53]** | -0.15 [-0.34, +0.04] | +0.16 [+0.05, +0.26] | -1.09 [-1.32, -0.86] |
-| top-1k share, first ten | +0.12 [-0.12, +0.37] | -0.72 [-1.09, -0.37] | **+0.38 [+0.17, +0.60]** | -0.14 [-0.44, +0.16] | the same | the same |
-| overlap | 0.00 | -0.07 [-0.09, -0.05] | +0.01 [+0.00, +0.02] | -0.08 [-0.11, -0.06] | -0.02 [-0.02, -0.01] | -0.18 [-0.20, -0.15] |
-| on the Recommended page | **+0.87 [+0.73, +1.01]** | **+2.10 [+1.87, +2.34]** | +0.05 [+0.02, +0.08] | +0.08 [+0.03, +0.14] | +0.15 [+0.13, +0.17] | **+0.99 [+0.93, +1.05]** |
+| top-1k share | +0.13 [+0.02, +0.24] | -1.16 [-1.39, -0.94] | **+0.41 [+0.30, +0.53]** | -0.15 [-0.34, +0.04] | +0.17 [+0.06, +0.27] | -1.06 [-1.29, -0.83] |
+| top-1k share, first ten | +0.12 [-0.13, +0.36] | -0.73 [-1.10, -0.38] | **+0.38 [+0.17, +0.60]** | -0.14 [-0.44, +0.16] | the same | the same |
+| overlap | 0.00 | -0.07 [-0.09, -0.05] | +0.01 [+0.00, +0.02] | -0.08 [-0.11, -0.06] | -0.01 [-0.02, -0.01] | -0.17 [-0.19, -0.15] |
+| on the Recommended page | **+0.98 [+0.83, +1.15]** | **+2.32 [+2.08, +2.59]** | +0.06 [+0.02, +0.09] | +0.09 [+0.04, +0.15] | +0.15 [+0.13, +0.17] | **+1.01 [+0.95, +1.07]** |
 
-- Today 31.9% of Recent activity, 3.2% of Side interests and 29.1% of the weekly list (against the top 200) is on the Recommended page.
-- A start in the first ten cards does not move on any row: recent `shelf` +0.2 points [-1.1, +1.5], side `shelf` -0.5 [-1.8, +0.8], weekly list `shelf` +0.1 [-0.5, +0.7].
+- Today 31.2% of Recent activity, 3.2% of Side interests and 28.8% of the weekly list (against the top 200) is on the Recommended page.
+- The first ten cards, beside the rule: the share of readers with a start there does not move on any row (recent `shelf` +0.2 points [-1.1, +1.5], side `shelf` -0.4 [-1.8, +0.9], weekly list `shelf` +0.1 [-0.5, +0.7]). StartN over the first ten rises a little with `shelf` on Recent activity, +0.0012 [+0.0000, +0.0023], and on the weekly list, +0.0010 [+0.0004, +0.0016], and is flat on Side interests, +0.0010 [-0.0038, +0.0060].
 - `shelf` does show fewer top-1k titles and less overlap between readers on Recent activity and the weekly list. That was a guard here, not a goal, so it does not carry an arm.
+
+## Readers with a cut shelf
+
+The dated cohorts keep the 300 titles a reader started last. 123 of the 391 `global` readers and 177 of the 829 `reader80` readers have more, so part of their shelf is missing and titles they had read can be offered to them. Taking them out (`--uncapped`) leaves 684 different readers. This was checked after the verdicts and is not the frozen rule.
+
+| row | arm | startN, released | startN, all titles | checks it fails |
+|---|---|---|---|---|
+| Recent activity | `elig` | +0.0006 [-0.0001, +0.0013] | +0.0005 [-0.0002, +0.0011] | startN, repeats |
+| Recent activity | `shelf` | +0.0014 [+0.0001, +0.0028] | +0.0010 [-0.0003, +0.0023] | startN, repeats |
+| Side interests | `elig` | +0.0040 [+0.0011, +0.0073] | +0.0036 [+0.0008, +0.0069] | top-1k share, +0.55 points [+0.41, +0.69], and its first ten |
+| Side interests | `shelf` | +0.0049 [+0.0003, +0.0097] | +0.0044 [+0.0000, +0.0089] | starts outside the top 1k, +0.0020 [-0.0034, +0.0074] |
+| Weekly focus | `elig` | +0.0002 [+0.0000, +0.0004] | +0.0002 [+0.0000, +0.0004] | startN |
+| Weekly focus | `shelf` | +0.0010 [+0.0005, +0.0016] | +0.0012 [+0.0007, +0.0017] | startN, repeats |
+
+Recent activity and the weekly focus read the same. Side interests is over the bar in both cohorts (519 readers), though both arms still fail a check and the hit rate in the first ten does not rise (`elig` -0.5 points [-1.8, +0.8], `shelf` -1.2 [-2.7, +0.2]). A group picked after the fact is a lead, not a pass.
 
 ## Limits
 
+- The cohorts keep at most 300 titles a reader (see above).
 - Only the tuning third was read, so none of these intervals is confirmed.
 - AniList gives a current title only a start date, so "latest read" is the latest start or finish. Paused and dropped statuses and ratings at the cutoff are unknown and unused.
 - The reader's content-rating filter is not applied. Other editions of a left-out relation are left out too.
@@ -104,4 +125,4 @@ Difference against `legacyblend` on tuning readers. Shares and overlap in points
 ## If this is opened again
 
 - Recent activity needs a change that finds titles the Recommended page does not. Moving its weights toward that page's weights cannot do that.
-- Side interests needs about nine times the readers to see +0.0020 on this measure, so another weight sweep there is not worth running.
+- Side interests is the one row worth another look, on cohorts rebuilt with each reader's full shelf and with the rule written first. On these cohorts it needs about nine times the readers to see +0.0020.

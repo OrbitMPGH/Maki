@@ -3,7 +3,8 @@
 The requests come from build-small-row-requests.cs, the pages from eval-reco-labels.cs. Both roots are
 laid out as <root>/<released|full>/<global|reader80>/<recent|side|weekly|whole>. `whole` holds the
 Recommended page of the same readers, 200 deep: the weekly picks have to come from outside it, and no
-row may drift toward repeating it.
+row may drift toward repeating it. The builder reads a reader's shelf from the cohort, which keeps the
+300 titles started last; `--uncapped` leaves out the readers that cut touches.
 
 The rule and its limits are in history/v15-small-rows.md. `--blind` prints reader counts and interval
 widths without any difference, which is how the limits were set. `--split confirm` needs `--looks`.
@@ -49,13 +50,17 @@ SEED = 20261222
 
 # The number of cards each row shows, or for the weekly focus how deep the selector reads it.
 LENGTH = {"recent": 40, "side": 20, "weekly": 160}
+# How deep the harness must have scored each row, and the seed weights the app gives it.
+DEPTH = {"recent": 40, "side": 40, "weekly": 160, "whole": REFERENCE}
+WEIGHTS = {"recent": "dates:halflife=240,floor=0.5", "whole": dated.APP_WEIGHTS}
+SHELF_CAP = 300
 MIN_GAIN = 0.0020
 
 
 class Rows:
     """One row's requests and pages in one cohort, checked against what the harness recorded."""
 
-    def __init__(self, requests: Path, pages: Path, arms: list[str]) -> None:
+    def __init__(self, row: str, requests: Path, pages: Path, arms: list[str]) -> None:
         self.requests = [json.loads(line) for line in requests.read_text(encoding="utf-8").splitlines()]
         self.pages: dict[str, list[list[int]]] = {}
         self.about: dict[str, dict] = {}
@@ -64,8 +69,15 @@ class Rows:
             about = json.loads(tsv.with_suffix(".json").read_text(encoding="utf-8"))
             if about["picksTsvSha256"] != et.sha256_file(tsv) or about["requestsJsonlSha256"] != et.sha256_file(requests):
                 raise et.GradeError(f"{tsv} was not scored from {requests}")
-            if about["commonUnchecked"] or not about["appParity"]:
-                raise et.GradeError(f"{tsv} is not an app-parity run with a checked page-share table")
+            if about["commonUnchecked"] or not about["appParity"] or about["legacyUnreservedArtifacts"]:
+                raise et.GradeError(f"{tsv} is not an app-parity run on checked, reserve-clean tables")
+            if about["limit"] != DEPTH[row]:
+                raise et.GradeError(f"{tsv} is {about['limit']} deep, {row} needs {DEPTH[row]}")
+            weights = WEIGHTS.get(row, WEIGHTS["recent"])
+            if about["seedWeighting"] != weights:
+                raise et.GradeError(f"{tsv} weighs its seeds by {about['seedWeighting']}, the app by {weights}")
+            if (about["artifactFolds"]["ranker"] == "off") != (row != "whole"):
+                raise et.GradeError(f"{tsv}: the ranker runs on the Recommended page and nowhere else")
             for channel in ("taste", "feel", "ease", "coread", "ranker"):
                 folds = str(about["artifactFolds"][channel])
                 if folds == "all" or "0" in folds.split(","):
@@ -75,9 +87,16 @@ class Rows:
                 raise et.GradeError(f"{tsv} does not hold one page per request")
             self.pages[arm] = [[int(x) for x in r[1].split(",") if x] for r in rows]
             self.about[arm] = about
-        parts = [{k: v for k, v in a["engine"].items() if k != "settings"} for a in self.about.values()]
-        if any(p != parts[0] for p in parts):
-            raise et.GradeError(f"the arms in {pages} read different artifacts")
+
+
+def same_engines(parts: list[Rows], row: str) -> None:
+    """One set of artifacts behind every page of a row, and one setting behind an arm's name."""
+    abouts = [(arm, a) for rows in parts for arm, a in rows.about.items()]
+    artifacts = [{k: v for k, v in a["engine"].items() if k != "settings"} for _, a in abouts]
+    if any(a != artifacts[0] for a in artifacts):
+        raise et.GradeError(f"the {row} pages read different artifacts")
+    if any(len({a["engine"]["settings"] for name, a in abouts if name == arm}) > 1 for arm, _ in abouts):
+        raise et.GradeError(f"an arm of {row} has other settings in another cohort or view")
 
 
 def gains_of(ids: list[int], cat) -> dict[int, float]:
@@ -105,8 +124,12 @@ def score(row: str, rows: Rows, arm: str, whole: dict[int, list[int]], cat) -> d
         if row == "recent":
             m["similar"].append(ndcg(page, {i: g for i, g in gains.items() if i not in request["about"]["lead"]}, size))
             cards = (request["about"]["lead"] + page)[:size]
+            first = set(reference[:FIRST_PAGE])
+            m["offpage"].append(ndcg([i for i in cards if i not in first], {i: g for i, g in gains.items() if i not in first}, size))
         elif row == "side":
             # The second interest skips what the first row already shows, and a short row is dropped.
+            # A start the first row found is not one the second row missed.
+            gains = {i: g for i, g in gains.items() if i not in shown[reader]}
             cards = [i for i in page if i not in shown[reader]][:size]
             cards = cards if len(cards) >= MIN_CARDS else []
         else:
@@ -125,6 +148,7 @@ def score(row: str, rows: Rows, arm: str, whole: dict[int, list[int]], cat) -> d
         if seen:
             m["top1k"].append(float(np.mean([famous(i) for i in seen])))
             m["top1k_10"].append(float(np.mean([famous(i) for i in seen[:10]])))
+        if cards:
             m["repeats"].append(float(np.mean(
                 [i in top for i in cards] if row == "weekly" else [i in reference[:FIRST_PAGE] for i in cards])))
         shown[reader] += [i for i in seen if i not in shown[reader]]
@@ -152,7 +176,7 @@ class Comparison:
         return np.array([arms[k][r].get(name, math.nan) for r in self.keys[k]], dtype=np.float64)
 
     def metric(self, name: str) -> dict:
-        points, draws, before, after, readers = [], [], [], [], set()
+        points, draws, before, after, rows, readers = [], [], [], [], [], set()
         for k in range(len(self.base)):
             b, c = self.column(self.base, k, name), self.column(self.cand, k, name)
             valid = np.isfinite(b) & np.isfinite(c)
@@ -162,8 +186,9 @@ class Comparison:
             draws.append((w @ diff) / (w @ valid.astype(np.float64)))
             before.append(b[valid].mean())
             after.append(c[valid].mean())
+            rows.append(int(valid.sum()))
             readers |= set(self.index[k][valid].tolist())
-        return self.report(points, draws, before, after, len(readers), [int(np.isfinite(self.column(self.base, k, name)).sum()) for k in range(len(self.base))])
+        return self.report(points, draws, before, after, len(readers), rows)
 
     def overlap(self) -> dict:
         points, draws, before, after = [], [], [], []
@@ -209,29 +234,35 @@ def judge(row: str, split: str, released: Comparison, full: Comparison) -> tuple
     for name, limit in LIMITS.items():
         r = released.overlap() if name == "overlap" else released.metric(name)
         gates.append(r | {"name": name, "rule": f"ub<={limit:+.4f}", "passed": r["ci95"][1] <= limit})
-    for name in (*REPORTED, *(["similar"] if row == "recent" else ["outside10"] if row == "weekly" else [])):
+    for name in (*REPORTED, *(["similar", "offpage"] if row == "recent" else ["outside10"] if row == "weekly" else [])):
         info[name] = released.metric(name)
     return gates, info
 
 
 def run(a: argparse.Namespace) -> int:
-    if a.split == "confirm" and (a.looks is None or len(a.rows) != 1 or len(a.cand) != 1 or a.blind):
-        print("error: a confirm look takes one row, one candidate and --looks", file=sys.stderr)
+    if a.split == "confirm" and (a.looks is None or len(a.rows) != 1 or len(a.cand) != 1 or a.blind or a.uncapped):
+        print("error: a confirm look takes one row, one candidate, every reader and --looks", file=sys.stderr)
         return 2
     cat = et.Catalogue(a.index_meta, a.dump, a.listed)
-    whole = []
+    whole, references = [], []
     for cohort in COHORTS:
-        w = Rows(a.requests / "released" / cohort / "whole/requests.jsonl", a.pages / "released" / cohort / "whole", ["page"])
-        whole.append({r["user"]: p for r, p in zip(w.requests, w.pages["page"], strict=True)})
+        w = Rows("whole", a.requests / "released" / cohort / "whole/requests.jsonl", a.pages / "released" / cohort / "whole", ["page"])
+        references.append(w)
+        whole.append({
+            r["user"]: p for r, p in zip(w.requests, w.pages["page"], strict=True)
+            if not (a.uncapped and len(r["seeds"]) >= SHELF_CAP)
+        })
+    same_engines(references, "whole")
 
     views = ("released",) if a.blind else ("released", "full")
     out = {}
     for row in a.rows:
         arms = [a.base, *a.cand]
         loaded = {
-            view: [Rows(a.requests / view / c / row / "requests.jsonl", a.pages / view / c / row, arms) for c in COHORTS]
+            view: [Rows(row, a.requests / view / c / row / "requests.jsonl", a.pages / view / c / row, arms) for c in COHORTS]
             for view in views
         }
+        same_engines([r for v in loaded.values() for r in v], row)
         # The two views number their readers differently, so everything is matched by reader. A reader
         # without a released page has no Recommended page to compare with and is left out of both.
         scored = {
@@ -258,16 +289,17 @@ def run(a: argparse.Namespace) -> int:
             verdict = "PASS" if all(g["passed"] for g in gates) else "FAIL"
             if a.split == "confirm":
                 verdict = "ACCEPT" if verdict == "PASS" else "REJECT"
-                et.append_look(a.looks, {
+                look = {
                     "row": row, "base": a.base, "cand": cand, "verdict": verdict,
                     "startn40": gates[0]["point"], "ci95": gates[0]["ci95"],
                     "pages": {
-                        c: {
-                            arm: {k: loaded["released"][i].about[arm][k] for k in ("picksTsvSha256", "seedWeighting", "engine")}
+                        f"{view}:{c}": {
+                            arm: {k: loaded[view][i].about[arm][k] for k in ("picksTsvSha256", "seedWeighting", "engine")}
                             for arm in arms
-                        } for i, c in enumerate(COHORTS)
+                        } for view in views for i, c in enumerate(COHORTS)
                     },
-                })
+                }
+                verdict += f" ({dated.look_note(et.append_look(a.looks, look), look)})"
             out[f"{row}:{cand}"] = {"verdict": verdict, "gates": gates, "reported": info}
             print(f"\n{row}: {cand} against {a.base}, {a.split}: {verdict}")
             for r in (*gates, *({"name": f"({k})", **v} for k, v in info.items())):
@@ -300,6 +332,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--listed", required=True)
     p.add_argument("--looks", type=Path)
     p.add_argument("--blind", action="store_true")
+    p.add_argument("--uncapped", action="store_true", help="only readers whose whole shelf is in the cohort (tuning readers)")
     p.add_argument("--json", type=Path)
     try:
         return run(p.parse_args(argv))
