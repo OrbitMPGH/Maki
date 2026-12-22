@@ -125,6 +125,58 @@ public static class TasteWeights
     }
 
     /// <summary>
+    /// <paramref name="weights"/> re-spread over the series the reader has read, so what they read lately
+    /// steers a whole-shelf request and what they read years ago hardly does.
+    /// <para>
+    /// The read series together keep the weight they had. How much unread series should steer is a
+    /// different question that this was never measured on, and without it a backlog would outweigh
+    /// everything read more than a few months ago. Ages count from the newest read, not from today, so
+    /// the weights hold still until the reader reads something.
+    /// </para>
+    /// </summary>
+    /// <param name="weights">Seed weights by id; an id missing here is <see cref="Neutral"/>.</param>
+    /// <param name="signals">Read signals of the seeds.</param>
+    public static Dictionary<long, double> ForShelf(
+        IReadOnlyDictionary<long, double> weights, IReadOnlyDictionary<long, SeriesReadSignal> signals,
+        DateOnly today, TasteTuning tuning)
+    {
+        var shelf = new Dictionary<long, double>(weights);
+        var read = signals.Where(s => s.Value.HasReading).ToList();
+        if (tuning.IsUniform || tuning.ShelfHalfLifeDays <= 0 || read.Count == 0)
+        {
+            return shelf;
+        }
+
+        var newest = read.Max(s => s.Value.LastReadAt);
+        var ageless = tuning with { RecencyFloor = 1 };
+        double before = 0, after = 0;
+        foreach (var (id, signal) in read)
+        {
+            var weight = weights.GetValueOrDefault(id, Neutral);
+            before += weight;
+            // The age is already in a weight that came from the reading, so that one starts over
+            // without it. A rating, a thumbs up or a recent add has none in it.
+            var full = Math.Abs(weight - Weight(signal, today, tuning)) < 1e-9 ? Weight(signal, today, ageless) : weight;
+            var kept = signal.LastReadAt is { } last
+                ? Math.Pow(2, -Math.Max(0, (newest!.Value.Date - last.Date).TotalDays) / tuning.ShelfHalfLifeDays)
+                : tuning.ShelfUndatedScale;
+            after += shelf[id] = full * kept;
+        }
+
+        if (after <= 0)
+        {
+            return new Dictionary<long, double>(weights);
+        }
+
+        foreach (var (id, _) in read)
+        {
+            shelf[id] = Quantize(shelf[id] * before / after, tuning.WeightQuantum);
+        }
+
+        return shelf;
+    }
+
+    /// <summary>
     /// Diminishing returns toward 1 at <paramref name="saturation"/>. Log rather than linear because
     /// the interesting distinctions are all at the low end — chapter 5 versus chapter 30 says far
     /// more about whether somebody is invested than chapter 300 versus chapter 400 does.

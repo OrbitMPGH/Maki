@@ -7633,10 +7633,11 @@ file sealed record Variant(
 /// <c>datedecay</c> weighs a seed <c>floor + (1 - floor) * 2^(-age / half-life)</c> with nothing else on
 /// top, so the weight can go far lower than the app's rule lets it. <c>daterank</c> does the same with
 /// the number of titles read more recently in place of the age in days. <c>datefloor</c> is the floor of
-/// whichever rule is in use.
+/// whichever rule is in use. <c>dateshelf</c> runs the app's own <see cref="TasteWeights.ForShelf"/> at
+/// that half-life, on top of its default rule.
 /// </para>
 /// <para>
-/// Real shelves are mostly undated, so <c>undatedshare</c> (a fixed share of titles per reader) and
+/// Real shelves hold many titles without a read date, so <c>undatedshare</c> (a fixed share of titles per reader) and
 /// <c>undatedolder</c> (every read at least that many days before the cutoff) hide dates, and
 /// <c>undatedweight</c> is what a hidden title gets. <c>keepshare</c> and <c>keepweight</c> give a share
 /// of titles one weight whatever their age, which is what the app does with rated titles; real ratings
@@ -7649,6 +7650,7 @@ file sealed record SeedDating
     private TasteTuning App { get; init; } = TasteTuning.Default;
     private double DecayDays { get; init; }
     private double RankTitles { get; init; }
+    private double ShelfDays { get; init; }
     private double Floor { get; init; }
     private double UndatedShare { get; init; }
     private int UndatedOlder { get; init; }
@@ -7666,6 +7668,7 @@ file sealed record SeedDating
             "datefloor" => dating with { App = dating.App with { RecencyFloor = Number() }, Floor = Number() },
             "datedecay" => dating with { DecayDays = Number() },
             "daterank" => dating with { RankTitles = Number() },
+            "dateshelf" => dating with { ShelfDays = Number() },
             "undatedshare" => dating with { UndatedShare = Number() },
             "undatedolder" => dating with { UndatedOlder = int.Parse(value, CultureInfo.InvariantCulture) },
             "undatedweight" => dating with { UndatedWeight = Number() },
@@ -7680,7 +7683,9 @@ file sealed record SeedDating
     {
         get
         {
-            var label = new StringBuilder(RankTitles > 0
+            var label = new StringBuilder(ShelfDays > 0
+                ? string.Create(CultureInfo.InvariantCulture, $"shelf:halflife={ShelfDays},undated={App.ShelfUndatedScale}")
+                : RankTitles > 0
                 ? string.Create(CultureInfo.InvariantCulture, $"rank:titles={RankTitles},floor={Floor}")
                 : DecayDays > 0
                     ? string.Create(CultureInfo.InvariantCulture, $"decay:halflife={DecayDays},floor={Floor}")
@@ -7701,6 +7706,21 @@ file sealed record SeedDating
 
     public Dictionary<long, double> Weigh(int user, IReadOnlyDictionary<long, DateOnly> dates, DateOnly cutoff)
     {
+        if (ShelfDays > 0)
+        {
+            if (KeepShare > 0)
+            {
+                throw new InvalidOperationException("dateshelf runs the app's rule, which has no keepshare.");
+            }
+
+            // The app decides what an undated or rated title gets here, so these keys only hide dates.
+            var signals = dates.ToDictionary(kv => kv.Key, kv =>
+                Finished(Hidden(user, kv.Key, cutoff.DayNumber - kv.Value.DayNumber) ? null : kv.Value));
+            return TasteWeights.ForShelf(
+                signals.ToDictionary(kv => kv.Key, kv => TasteWeights.Weight(kv.Value, cutoff, App)),
+                signals, cutoff, App with { ShelfHalfLifeDays = ShelfDays });
+        }
+
         // Sorted ascending, so a title's rank is the number of titles read on a later day.
         var days = dates.Values.Select(d => d.DayNumber).Order().ToArray();
         return dates.ToDictionary(kv => kv.Key, kv =>
@@ -7711,7 +7731,7 @@ file sealed record SeedDating
             }
 
             var age = cutoff.DayNumber - kv.Value.DayNumber;
-            if ((UndatedOlder > 0 && age >= UndatedOlder) || Drawn("undated", user, kv.Key, UndatedShare))
+            if (Hidden(user, kv.Key, age))
             {
                 return UndatedWeight;
             }
@@ -7726,12 +7746,18 @@ file sealed record SeedDating
                 return Decay(age, DecayDays);
             }
 
-            var finished = (int)Math.Ceiling(App.DepthSaturationChapters);
-            return TasteWeights.Weight(
-                new SeriesReadSignal(finished, finished, 0, kv.Value.ToDateTime(TimeOnly.MinValue), StatusCompleted: true),
-                cutoff, App);
+            return TasteWeights.Weight(Finished(kv.Value), cutoff, App);
         });
     }
+
+    private SeriesReadSignal Finished(DateOnly? read)
+    {
+        var chapters = (int)Math.Ceiling(App.DepthSaturationChapters);
+        return new SeriesReadSignal(chapters, chapters, 0, read?.ToDateTime(TimeOnly.MinValue), StatusCompleted: true);
+    }
+
+    private bool Hidden(int user, long seed, int age) =>
+        (UndatedOlder > 0 && age >= UndatedOlder) || Drawn("undated", user, seed, UndatedShare);
 
     private double Decay(double age, double half) => Floor + ((1 - Floor) * Math.Pow(2, -age / half));
 

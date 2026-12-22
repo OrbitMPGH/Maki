@@ -201,4 +201,63 @@ public class TasteWeightsTests
         Assert.True(Tuning.MaxWeight < 10 / 5.0);
         Assert.True(Tuning.MinWeight > 1 / 5.0);
     }
+
+    private static Dictionary<long, double> Shelf(
+        Dictionary<long, double> weights, params (long Id, DateTime? LastReadAt)[] read) =>
+        TasteWeights.ForShelf(
+            weights, read.ToDictionary(r => r.Id, r => new SeriesReadSignal(40, 40, 0, r.LastReadAt)), Today, Tuning with { ShelfHalfLifeDays = 180 });
+
+    private static Dictionary<long, double> AppWeights(params (long Id, DateTime? LastReadAt)[] read) =>
+        read.ToDictionary(r => r.Id, r => Weight(40, 40, 0, r.LastReadAt));
+
+    [Fact]
+    public void Shelf_weights_halve_every_half_life_and_keep_the_read_total()
+    {
+        (long, DateTime?)[] read = [(1, Now), (2, Now.AddDays(-180)), (3, Now.AddDays(-360))];
+        var app = AppWeights(read);
+        var shelf = Shelf(app, read);
+
+        Assert.Equal(2, shelf[1] / shelf[2], 1);
+        Assert.Equal(4, shelf[1] / shelf[3], 1);
+        Assert.Equal(app.Values.Sum(), shelf.Values.Sum(), 1);
+    }
+
+    [Fact]
+    public void Shelf_weights_age_a_rating_and_leave_unread_series_alone()
+    {
+        // 1 and 2 are both rated 10, 3 is an unread recent add.
+        var shelf = Shelf(new() { [1] = 2.0, [2] = 2.0, [3] = 1.5 }, (1, Now), (2, Now.AddDays(-360)));
+
+        Assert.Equal(4, shelf[1] / shelf[2], 1);
+        Assert.Equal(1.5, shelf[3]);
+    }
+
+    [Fact]
+    public void Shelf_weights_give_an_undated_read_a_tenth()
+    {
+        (long, DateTime?)[] read = [(1, Now), (2, null)];
+        var shelf = Shelf(AppWeights(read), read);
+
+        Assert.Equal(10, shelf[1] / shelf[2], 0);
+    }
+
+    [Fact]
+    public void Shelf_weights_do_not_drift_while_nothing_is_read()
+    {
+        // Old enough that the app's own recency has settled on its floor for both readings.
+        (long, DateTime?)[] recent = [(1, Now.AddYears(-20)), (2, Now.AddYears(-20).AddDays(-90))];
+        (long, DateTime?)[] later = [(1, Now.AddYears(-21)), (2, Now.AddYears(-21).AddDays(-90))];
+
+        Assert.Equal(Shelf(AppWeights(recent), recent), Shelf(AppWeights(later), later));
+    }
+
+    [Fact]
+    public void Shelf_weights_are_the_plain_weights_when_switched_off_or_unread()
+    {
+        var weights = new Dictionary<long, double> { [1] = 1.4, [2] = 0.7 };
+        var signals = new Dictionary<long, SeriesReadSignal> { [1] = new(40, 40, 0, Now), [2] = new(40, 40, 0, null) };
+
+        Assert.Equal(weights, TasteWeights.ForShelf(weights, signals, Today, Tuning with { ShelfHalfLifeDays = 0 }));
+        Assert.Equal(weights, TasteWeights.ForShelf(weights, new Dictionary<long, SeriesReadSignal>(), Today, Tuning with { ShelfHalfLifeDays = 180 }));
+    }
 }
