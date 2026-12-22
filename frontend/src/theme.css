@@ -1080,7 +1080,9 @@ body {
   background-clip: content-box;
 }
 
-::selection {
+/* Not on html or body: where one of them has a ::selection style, Chrome restyles every element whenever it
+   restyles that one, and a page transition does that to html twice. */
+:not(html, body)::selection {
   background: var(--brand-glow);
 }
 
