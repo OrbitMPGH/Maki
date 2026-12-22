@@ -7,7 +7,14 @@ import { EmptyState } from './ui/EmptyState'
  * that section alone, with a small inline error in its place, rather than the whole page. Retry
  * remounts the section, which refetches anything it owns.
  */
-export class SectionErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+export class SectionErrorBoundary extends Component<
+  {
+    /** The section's name, so the notice says which one failed. */
+    label?: string
+    children: ReactNode
+  },
+  { failed: boolean }
+> {
   state = { failed: false }
 
   static getDerivedStateFromError() {
@@ -20,14 +27,21 @@ export class SectionErrorBoundary extends Component<{ children: ReactNode }, { f
 
   render() {
     return this.state.failed ? (
-      <SectionErrorNotice onRetry={() => this.setState({ failed: false })} />
+      <SectionErrorNotice label={this.props.label} onRetry={() => this.setState({ failed: false })} />
     ) : (
       this.props.children
     )
   }
 }
 
-function SectionErrorNotice({ onRetry }: { onRetry: () => void }) {
+function SectionErrorNotice({ label, onRetry }: { label?: string; onRetry: () => void }) {
   const { t } = useLingui()
-  return <EmptyState compact title={t`Couldn't load this section`} actionLabel={t`Retry`} onAction={onRetry} />
+  return (
+    <EmptyState
+      compact
+      title={label ? t`Couldn't load ${label}` : t`Couldn't load this section`}
+      actionLabel={t`Retry`}
+      onAction={onRetry}
+    />
+  )
 }

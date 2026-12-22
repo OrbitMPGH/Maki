@@ -86,11 +86,14 @@ export function DumpProgressBar({ progress }: { progress: DumpProgress }) {
           </Text>
         )}
       </Group>
-      <Progress
-        value={percent ?? 100}
-        animated={percent === null}
-        aria-label={phaseLabel}
-      />
+      {/* Without a total the bar sweeps, like a Health scan, so it never reads as full. */}
+      {percent === null ? (
+        <Progress.Root data-indeterminate="" role="progressbar" aria-label={phaseLabel}>
+          <Progress.Section value={0} withAria={false} />
+        </Progress.Root>
+      ) : (
+        <Progress value={percent} aria-label={phaseLabel} />
+      )}
       <Text size="xs" c="var(--ink-3)">
         {dumpDetail(progress)}
       </Text>

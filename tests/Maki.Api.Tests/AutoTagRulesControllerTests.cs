@@ -49,4 +49,11 @@ public sealed class AutoTagRulesControllerTests : IDisposable
         Assert.Equal("manhwa", Assert.Single(groups[0]).Value);
         Assert.Equal("Ecchi", Assert.Single(groups[1]).Value);
     }
+
+    [Fact]
+    public void RuleConditionDtos_handles_null_conditions_without_throwing()
+    {
+        Assert.Null(ConditionGroups.Normalize(RuleConditionDtos.Groups([[null!]], null), AutoTagFields.All));
+        Assert.Null(ConditionGroups.Normalize(RuleConditionDtos.Groups(null, [null!]), AutoTagFields.All));
+    }
 }

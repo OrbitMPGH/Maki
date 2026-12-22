@@ -1,5 +1,5 @@
-import { Text } from '@mantine/core'
 import type { Icon } from '../../lib/icons'
+import { EmptyState } from '../../components/ui/EmptyState'
 import { Panel } from '../../components/ui/Panel'
 import { PanelTitle } from '../../components/ui/PanelTitle'
 import { SeriesLink, SeriesThumb } from './SeriesLink'
@@ -30,13 +30,11 @@ export function RankList({
   items: RankItem[]
   emptyText: string
 }) {
-  // An empty ranking is one line: a full-height card around one sentence left tall blank boxes
-  // beside the lists that had something.
   if (items.length === 0) {
     return (
-      <Panel p="sm" px="md" className="stats-rank-empty">
+      <Panel p="md">
         <PanelTitle icon={RankIcon}>{title}</PanelTitle>
-        <Text size="sm" c="var(--ink-3)" className="stats-rank-empty-text">{emptyText}</Text>
+        <EmptyState compact mood="asleep" title={emptyText} />
       </Panel>
     )
   }

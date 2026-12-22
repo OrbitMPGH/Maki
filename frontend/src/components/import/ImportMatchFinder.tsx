@@ -19,6 +19,7 @@ import { useMetadataSearch } from '../../api/hooks'
 import type { MetadataSearchResult } from '../../api/types'
 import { IconChevronRight } from '../../lib/icons'
 import { EmptyState } from '../ui/EmptyState'
+import { ListError, SkeletonRows, listState } from '../ui/ListState'
 import { ModalFooter, ModalHeading } from '../ui/ModalShell'
 import { StatusDot } from '../ui/StatusDot'
 import { Thumb } from '../ui/Thumb'
@@ -60,7 +61,7 @@ export function ImportMatchFinder({
   })
   const results = search.data ?? []
 
-  const showEmpty = debounced.trim().length > 1 && !search.isFetching && results.length === 0
+  const phase = debounced.trim().length > 1 ? listState(search) : null
 
   return (
     <Modal
@@ -79,7 +80,16 @@ export function ImportMatchFinder({
           rightSection={search.isFetching ? <StatusDot tone="info" live aria-hidden /> : null}
           data-autofocus
         />
-        {showEmpty && <EmptyState compact mood="asking" title={t`Nothing found for that title.`} />}
+        {phase === 'pending' && (
+          <div className="delayed-fallback" aria-busy>
+            <SkeletonRows rows={3} height={48} gap={4} />
+          </div>
+        )}
+        {phase === 'offline' && <EmptyState compact title={t`Not available offline`} />}
+        {phase === 'error' && (
+          <ListError title={t`Couldn't search for that title`} error={search.error} onRetry={search.refetch} />
+        )}
+        {phase === 'empty' && <EmptyState compact mood="asking" title={t`Nothing found for that title.`} />}
         {results.length > 0 && (
           <ScrollArea.Autosize mah={320} mx={-10} scrollbars="y">
             <div className="modal-list" style={{ marginInline: 10 }}>

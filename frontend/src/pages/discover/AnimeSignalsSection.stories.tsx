@@ -27,6 +27,9 @@ const serve = (data: object) => discoverPage(http.get(api('/recommendations/anim
 export const Enabled: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Clockwork Tea House: The Animation')).toBeVisible()
+    // What the level does stays in the tip; a screen reader hears it as the control's description.
+    const control = await canvas.findByRole('radiogroup', { name: 'How much they count' })
+    await expect(control).toHaveAccessibleDescription(/^Half of what rating the manga would carry\./)
   },
 }
 
@@ -56,6 +59,11 @@ export const InstanceDisabled: Story = {
 
 export const Loading: Story = {
   parameters: { msw: discoverPage(http.get(api('/recommendations/anime-signals'), () => neverResolve())) },
+  // Nothing while pending: an instance with the panel off would otherwise flash it.
+  play: async ({ canvas }) => {
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    await expect(canvas.queryByText("Anime you've watched")).toBeNull()
+  },
 }
 
 export const LoadError: Story = {
@@ -63,7 +71,8 @@ export const LoadError: Story = {
     msw: discoverPage(http.get(api('/recommendations/anime-signals'), () => failWith(500, 'Tracker sync is unavailable'))),
   },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText(/Could not load anime signals/)).toBeVisible()
+    await expect(await canvas.findByText("Couldn't load anime signals")).toBeVisible()
+    await expect(canvas.getByRole('button', { name: 'Retry' })).toBeVisible()
   },
 }
 

@@ -29,16 +29,16 @@ public class BackupRestoreTests : IDisposable
         _configDir = Path.Combine(Path.GetTempPath(), "maki-restore-tests", Guid.NewGuid().ToString("N"));
 
         _paths = new AppPaths(_configDir);
+        File.WriteAllBytes(_paths.DatabasePath, TestDb.TemplateBytes);
         _db = new MakiDbContext(new DbContextOptionsBuilder<MakiDbContext>()
-            .UseSqlite($"Data Source={_paths.DatabasePath}")
+            .UseSqlite($"Data Source={_paths.DatabasePath};Pooling=False")
+            .UseMemoryCache(TestDb.TestQueryCache)
             .Options);
-        _db.Database.EnsureCreated();
     }
 
     public void Dispose()
     {
         _db.Dispose();
-        SqliteConnection.ClearAllPools();
         try
         {
             Directory.Delete(_configDir, recursive: true);
@@ -189,6 +189,64 @@ public class BackupRestoreTests : IDisposable
         Assert.False(Directory.Exists(_paths.RestorePendingDir));
     }
 
+    // A desktop backup restored into Docker used to carry "localhost" into the container, which
+    // then answered nothing on its published port.
+    [Fact]
+    public void Apply_keeps_this_hosts_port_and_bind_address_and_takes_the_rest_from_the_backup()
+    {
+        ReleaseLiveDb();
+        Directory.CreateDirectory(_paths.RestorePendingDir);
+        File.WriteAllBytes(Path.Combine(_paths.RestorePendingDir, "maki.db"), ValidDatabase(_configDir, LastKnownMigration));
+        File.WriteAllText(Path.Combine(_paths.RestorePendingDir, "config.json"),
+            """{ "port": 9000, "BindAddress": "localhost", "LogLevel": "Debug" }""");
+        File.WriteAllText(_paths.ConfigFile, """{ "Port": 8990, "BindAddress": "*", "LogLevel": "Information" }""");
+
+        RestoreBootstrap.ApplyPendingRestore(_paths, NullLogger.Instance);
+
+        var config = JsonSerializer.Deserialize<ConfigFile>(File.ReadAllText(_paths.ConfigFile), new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
+        Assert.Equal((8990, "*", "Debug"), (config.Port, config.BindAddress, config.LogLevel));
+    }
+
+    [Fact]
+    public void Apply_keeps_pre_restore_copies_when_live_file_is_missing_and_staged_db_fails()
+    {
+        ReleaseLiveDb();
+        var original = File.ReadAllBytes(_paths.DatabasePath);
+        var preRestore = _paths.DatabasePath + RestoreBootstrap.PreRestoreSuffix;
+        File.Move(_paths.DatabasePath, preRestore, overwrite: true);
+
+        Directory.CreateDirectory(_paths.RestorePendingDir);
+        File.WriteAllBytes(Path.Combine(_paths.RestorePendingDir, "maki.db"), new byte[1024]);
+
+        RestoreBootstrap.ApplyPendingRestore(_paths, NullLogger.Instance);
+
+        Assert.True(File.Exists(preRestore));
+        Assert.Equal(original, File.ReadAllBytes(preRestore));
+        Assert.False(File.Exists(_paths.DatabasePath));
+        Assert.False(Directory.Exists(_paths.RestorePendingDir));
+    }
+
+    [Fact]
+    public void Apply_cleans_stale_pre_restore_copies_for_missing_live_files_after_verified_restore()
+    {
+        ReleaseLiveDb();
+        var staleWalPreRestore = _paths.DatabasePath + "-wal" + RestoreBootstrap.PreRestoreSuffix;
+        File.WriteAllText(staleWalPreRestore, "stale wal");
+        if (File.Exists(_paths.DatabasePath + "-wal"))
+        {
+            File.Delete(_paths.DatabasePath + "-wal");
+        }
+
+        Directory.CreateDirectory(_paths.RestorePendingDir);
+        File.WriteAllBytes(Path.Combine(_paths.RestorePendingDir, "maki.db"), ValidDatabase(_configDir, LastKnownMigration));
+
+        RestoreBootstrap.ApplyPendingRestore(_paths, NullLogger.Instance);
+
+        Assert.True(File.Exists(_paths.DatabasePath));
+        Assert.True(File.Exists(_paths.DatabasePath + RestoreBootstrap.PreRestoreSuffix));
+        Assert.False(File.Exists(staleWalPreRestore));
+    }
+
     [Fact]
     public void Pre_restore_copies_are_purged_only_once_they_are_a_week_old()
     {
@@ -295,24 +353,27 @@ public class BackupRestoreTests : IDisposable
         using var ms = new MemoryStream();
         using (var zip = new ZipArchive(ms, ZipArchiveMode.Create, leaveOpen: true))
         {
-            using (var entry = zip.CreateEntry("maki.db").Open())
+            using (var entry = zip.CreateEntry("maki.db", CompressionLevel.Fastest).Open())
                 entry.Write(db);
-            using var writer = new StreamWriter(zip.CreateEntry("manifest.json").Open());
+            using var writer = new StreamWriter(zip.CreateEntry("manifest.json", CompressionLevel.Fastest).Open());
             writer.Write(manifestJson);
         }
 
         return ms.ToArray();
     }
 
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte[]> ValidDbCache = new(StringComparer.Ordinal);
+
     /// <summary>A WAL-mode SQLite file carrying an EF migration history whose last row is
     /// <paramref name="lastMigration"/>, like a snapshot of the live database.</summary>
     internal static byte[] ValidDatabase(string scratchDir, string lastMigration) =>
-        SqliteFile(scratchDir, conn =>
-        {
-            Exec(conn, "PRAGMA journal_mode=WAL");
-            Exec(conn, "CREATE TABLE __EFMigrationsHistory (MigrationId TEXT PRIMARY KEY, ProductVersion TEXT NOT NULL)");
-            Exec(conn, $"INSERT INTO __EFMigrationsHistory VALUES ('{lastMigration}', '10.0.0')");
-        });
+        ValidDbCache.GetOrAdd(lastMigration, m =>
+            SqliteFile(scratchDir, conn =>
+            {
+                Exec(conn, "PRAGMA synchronous=OFF; PRAGMA journal_mode=WAL");
+                Exec(conn, "CREATE TABLE __EFMigrationsHistory (MigrationId TEXT PRIMARY KEY, ProductVersion TEXT NOT NULL)");
+                Exec(conn, $"INSERT INTO __EFMigrationsHistory VALUES ('{m}', '10.0.0')");
+            }));
 
     private static byte[] SqliteFile(string scratchDir, Action<SqliteConnection> build)
     {

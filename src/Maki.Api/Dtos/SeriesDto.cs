@@ -325,7 +325,7 @@ public record SeriesDto(
 
     /// <summary>
     /// The total Reading and Downloads count against (<see cref="SeriesProgressScope.Wanted"/>): the
-    /// chapters the reader wants, plus any they have, had or read. 0 when nothing is wanted.
+    /// chapters the reader wants, plus any they have or had. 0 when nothing is wanted.
     /// </summary>
     public int ProgressTotal { get; init; }
 
@@ -338,7 +338,7 @@ public record SeriesDto(
     /// </summary>
     public int? ProgressReadable { get; init; }
 
-    /// <summary><see cref="ReadChapterCount"/> clamped to <see cref="ProgressTotal"/>. Null when nothing has been read.</summary>
+    /// <summary>Read chapters that have or had a file, so it never passes <see cref="ProgressHave"/>. Null when nothing has been read.</summary>
     public int? ProgressRead { get; init; }
 
     /// <summary>Listed chapters with a decimal number (<see cref="Chapter.IsSpecial"/>).</summary>

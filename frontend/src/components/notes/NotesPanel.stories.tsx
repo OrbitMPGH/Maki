@@ -37,6 +37,27 @@ export const SeriesPage: Story = {
   },
 }
 
+/** On a phone the panel is a bottom sheet across the full width, with room above the page picker. */
+export const PhoneSheet: Story = {
+  args: { inReader: true, page: 11, pinPage: 11, onGoToPage: fn() },
+  parameters: { viewport: { defaultViewport: 'mobile1' } },
+  globals: { viewport: { value: 'mobile1', isRotated: false } },
+  play: async ({ canvasElement }) => {
+    const body = panel(canvasElement)
+    const sheet = await body.findByRole('dialog', { name: 'Notes, Chapter 132' })
+    await expect(await body.findByText(/Best fight so far/)).toBeVisible()
+    const view = canvasElement.ownerDocument.defaultView!
+    await waitFor(() => {
+      const box = sheet.getBoundingClientRect()
+      expect(Math.round(box.width)).toBe(view.innerWidth)
+      expect(Math.round(box.bottom)).toBe(view.innerHeight)
+    })
+    const picker = body.getByRole('radio', { name: 'This page' }).closest('.mantine-SegmentedControl-root')!
+    const panelTop = picker.closest('.notes-panel')!.getBoundingClientRect().top
+    await expect(picker.getBoundingClientRect().top - panelTop).toBeGreaterThanOrEqual(12)
+  },
+}
+
 export const UnfinishedChapterFoldsOthers: Story = {
   args: { spoilerGuard: true },
   play: async ({ canvasElement, userEvent }) => {
@@ -147,7 +168,8 @@ export const FailsToLoad: Story = {
     msw: [http.get(api('/chapters/:id/notes'), () => failWith(500))],
   },
   play: async ({ canvasElement }) => {
-    await expect(await panel(canvasElement).findByText('Could not load the notes.')).toBeVisible()
+    await expect(await panel(canvasElement).findByText("Couldn't load the notes")).toBeVisible()
+    await expect(panel(canvasElement).getByRole('button', { name: 'Retry' })).toBeVisible()
   },
 }
 

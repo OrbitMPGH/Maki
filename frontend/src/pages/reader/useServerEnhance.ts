@@ -205,8 +205,9 @@ export function useServerEnhance(
     wholeWas.current = wholeKnown
   }, [wholeKnown])
   useEffect(() => {
+    // Leaving drops this tab's lane in either mode: a window left queued would run ahead of prepare-ahead.
     const onHide = () => {
-      if (wholeWas.current) void cancelServerEnhance().catch(() => {})
+      if (wholeWas.current || told.current !== null) void cancelServerEnhance().catch(() => {})
     }
     // Back from the back-forward cache with the queue cancelled: ask again.
     const onShow = (event: PageTransitionEvent) => {
@@ -333,11 +334,15 @@ export function useWarmServerPages(server: ServerEnhance | null, pages: number[]
       if (warmed.has(key) || chapterId === undefined || !model || pageVersion === undefined) continue
       const image = new Image()
       warmed.set(key, image)
-      void serverEnhancedUrl(chapterId, page, model, pageVersion).then((url) => {
-        if (warmed.get(key) !== image) return
-        image.src = url
-        image.decode().catch(() => {})
-      })
+      void serverEnhancedUrl(chapterId, page, model, pageVersion)
+        .then((url) => {
+          if (warmed.get(key) !== image) return
+          image.src = url
+          image.decode().catch(() => {})
+        })
+        .catch(() => {
+          if (warmed.get(key) === image) warmed.delete(key)
+        })
     }
   }, [warmed, chapterId, model, pageVersion, ready])
 

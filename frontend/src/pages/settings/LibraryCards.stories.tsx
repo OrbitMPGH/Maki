@@ -52,6 +52,34 @@ export const RootFolders: Story = {
   },
 }
 
+/** A long path on a phone loses its middle and keeps its copy button inside the row. */
+export const RootFoldersLongPathOnPhone: Story = {
+  parameters: {
+    viewport: { defaultViewport: 'mobile1' },
+    msw: settingsMsw(
+      http.get(api('/rootfolder'), () =>
+        HttpResponse.json([
+          { id: 1, path: 'C:\\Users\\reader\\Documents\\Comics\\Maki\\library-shelf\\manga', freeSpace: 842_000_000_000, accessible: true },
+        ]),
+      ),
+    ),
+  },
+  globals: { viewport: { value: 'mobile1', isRotated: false } },
+  play: async ({ canvas, canvasElement }) => {
+    const remove = await canvas.findByRole('button', { name: 'Remove root folder' })
+    const edge = canvasElement.querySelector('.settings-row')!.getBoundingClientRect().right
+    await waitFor(() => expect(canvasElement.querySelector('.mono-value')!.getBoundingClientRect().right).toBeLessThanOrEqual(edge))
+    await expect(remove.getBoundingClientRect().right).toBeLessThanOrEqual(edge)
+    const copy = canvas.getByRole('button', { name: /^Copy C:\\Users/ })
+    await expect(copy.getBoundingClientRect().right).toBeLessThanOrEqual(edge)
+    // The head gives way and the tail stays whole: the middle is what goes.
+    const head = canvasElement.querySelector<HTMLElement>('.mono-value-head')!
+    const tail = head.nextElementSibling as HTMLElement
+    await expect(head.scrollWidth).toBeGreaterThan(head.clientWidth)
+    await expect(tail.scrollWidth).toBeLessThanOrEqual(tail.clientWidth)
+  },
+}
+
 export const RootFoldersEmpty: Story = {
   parameters: { msw: settingsMsw(http.get(api('/rootfolder'), () => HttpResponse.json([]))) },
   play: async ({ canvas }) => {
@@ -251,8 +279,18 @@ export const CreditScan: Story = {
 
 export const Naming: Story = {
   render: () => <NamingSection />,
-  play: async ({ canvas, userEvent }) => {
+  play: async ({ canvas, canvasElement, userEvent }) => {
     await expect(await canvas.findByText('Example: Lanterns Over Kasumi (2021)')).toBeVisible()
+    const titleInput = await canvas.findByRole('textbox', { name: /Chapter title format/ })
+    await userEvent.type(titleInput, 'Chapter {{Chapter Number}')
+    await expect(await canvas.findByText('Titled: Chapter 24', {}, { timeout: 4000 })).toBeVisible()
+    await expect(await canvas.findByText('Untitled: Chapter 24')).toBeVisible()
+    await expect(await canvas.findByText('One-shot: The One-Shot')).toBeVisible()
+    await userEvent.click(await canvas.findByRole('button', { name: 'Chapter title format tokens' }))
+    const dialog = await dialogOf(canvasElement.ownerDocument.body)
+    await expect(await dialog.findByRole('button', { name: '{Series Title}' })).toBeVisible()
+    await expect(dialog.queryByRole('button', { name: '{Source}' })).toBeNull()
+    await userEvent.click(dialog.getByRole('button', { name: 'Done' }))
     const row = await canvas.findByRole('button', { name: /^Folders on import.*Rename the folder/ })
     await userEvent.click(row)
     await waitFor(() => expect(canvas.getByRole('radio', { name: /^Rename the folder/ })).toBeChecked())

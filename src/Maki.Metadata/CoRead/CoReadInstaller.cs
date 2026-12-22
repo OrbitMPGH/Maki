@@ -18,6 +18,12 @@ public record CoReadManifest
 {
     [JsonPropertyName("schemaVersion")] public int SchemaVersion { get; init; }
 
+    [JsonPropertyName("formatVersion")] public int? FormatVersion { get; init; }
+
+    [JsonPropertyName("bundleVersion")] public string? BundleVersion { get; init; }
+
+    [JsonPropertyName("reserveSpec")] public string? ReserveSpec { get; init; }
+
     [JsonPropertyName("pairCount")] public long PairCount { get; init; }
 
     [JsonPropertyName("seriesCount")] public long SeriesCount { get; init; }
@@ -31,6 +37,8 @@ public record CoReadManifest
     [JsonPropertyName("sha256")] public string? Sha256 { get; init; }
 
     [JsonPropertyName("url")] public string? Url { get; init; }
+
+    [JsonPropertyName("compact")] public CompactArtifactManifest? Compact { get; init; }
 }
 
 /// <summary>
@@ -76,6 +84,8 @@ public class CoReadInstaller(
     /// a way <c>CoReadCache</c> could not read; a newer artifact is refused rather than half-read.
     /// </summary>
     public const int SupportedSchemaVersion = 1;
+
+    public const int SupportedFormatVersion = 1;
 
     /// <summary>A moving tag, so the manifest URL stays the same across republishes.</summary>
     public const string ReleaseTag = "coread-graph-latest";
@@ -129,17 +139,27 @@ public class CoReadInstaller(
             return new CoReadResult(false, "install.coread.manifestUnavailable");
         }
 
-        if (manifest is null || string.IsNullOrWhiteSpace(manifest.Url))
+        var compact = SelectCompact(manifest);
+        if (manifest is null || (compact is null && string.IsNullOrWhiteSpace(manifest.Url)))
         {
             return new CoReadResult(false, "install.coread.manifestMalformed");
         }
 
-        if (manifest.SchemaVersion > SupportedSchemaVersion)
+        if (manifest.SchemaVersion > SupportedSchemaVersion
+            || ArtifactChecks.IsManifestFormatNewer(manifest.FormatVersion, SupportedFormatVersion))
         {
             logger.LogInformation(
-                "Ignoring the published co-read graph: schema {Theirs}, this build reads {Ours}",
-                manifest.SchemaVersion, SupportedSchemaVersion);
+                "Ignoring the published co-read graph: schema {Theirs}/format {FormatTheirs}, this build reads {Ours}/{FormatOurs}",
+                manifest.SchemaVersion, manifest.FormatVersion ?? 1, SupportedSchemaVersion, SupportedFormatVersion);
             return new CoReadResult(false, "install.graph.schemaNewer");
+        }
+
+        if (ArtifactChecks.IsManifestReserveLimited(manifest.ReserveSpec))
+        {
+            logger.LogWarning(
+                "Refusing the published co-read graph: reserveSpec '{Reserve}' is an evaluation build",
+                manifest.ReserveSpec);
+            return new CoReadResult(false, "install.graph.evaluationBuild");
         }
 
         if (manifest.PairCount < MinPairs)
@@ -153,7 +173,8 @@ public class CoReadInstaller(
         }
 
         Directory.CreateDirectory(options.StagingDirectory);
-        var staging = Path.Combine(options.StagingDirectory, "coread-edges.db.partial");
+        var staging = Path.Combine(options.StagingDirectory, compact is not null ? "coread-edges.mkbin.partial" : "coread-edges.db.partial");
+        var stagingDurable = Path.Combine(options.StagingDirectory, "coread-edges.mkpairs.partial");
 
         if (!_installGate.Wait(0))
         {
@@ -162,10 +183,21 @@ public class CoReadInstaller(
 
         try
         {
-            await DownloadAndDecompressAsync(client, manifest, staging, ct);
-            var pairs = ValidateStaged(staging, manifest);
+            long pairs;
+            if (compact is not null)
+            {
+                await DownloadAndDecompressAsync(client, compact.Url!, compact.SizeBytes, compact.Sha256, staging, ct);
+                pairs = CompactGraphWire.DecodeCoreadToDurable(
+                    staging, stagingDurable, CoReadCache.SnapshotMagic, SupportedFormatVersion, MinPairs, manifest.PairCount);
+                await cache.SwapDurableAsync(stagingDurable, ct);
+            }
+            else
+            {
+                await DownloadAndDecompressAsync(client, manifest.Url!, manifest.SizeBytes, manifest.Sha256, staging, ct);
+                pairs = ValidateStaged(staging, manifest);
+                await cache.SwapDatabaseAsync(staging, ct);
+            }
 
-            await cache.SwapDatabaseAsync(staging, ct);
             await settings.SetAsync(
                 SettingKeys.RecommendationsCoReadGeneratedAt,
                 (manifest.GeneratedAt ?? DateTime.UtcNow).ToString("O", CultureInfo.InvariantCulture),
@@ -183,9 +215,15 @@ public class CoReadInstaller(
         finally
         {
             TryDelete(staging);
+            TryDelete(stagingDurable);
             _installGate.Release();
         }
     }
+
+    private static CompactArtifactManifest? SelectCompact(CoReadManifest? manifest) =>
+        manifest?.Compact is { WireVersion: >= 1 and <= CompactGraphWire.CurrentWireVersion, Url.Length: > 0 } c
+            ? c
+            : null;
 
     /// <summary>
     /// True when the published artifact is newer than the one we installed, or when there is no
@@ -193,7 +231,7 @@ public class CoReadInstaller(
     /// </summary>
     private async Task<bool> IsNewerThanLocalAsync(CoReadManifest manifest, CancellationToken ct)
     {
-        if (!File.Exists(options.DatabasePath))
+        if (!cache.HasArtifact)
         {
             return true;
         }
@@ -211,12 +249,12 @@ public class CoReadInstaller(
     }
 
     private async Task DownloadAndDecompressAsync(
-        HttpClient client, CoReadManifest manifest, string staging, CancellationToken ct)
+        HttpClient client, string url, long sizeBytes, string? expectedSha256, string staging, CancellationToken ct)
     {
         logger.LogInformation(
-            "Downloading the co-read graph ({Size:N0} MB)…", manifest.SizeBytes / 1_000_000);
+            "Downloading the co-read graph ({Size:N0} MB)…", sizeBytes / 1_000_000);
 
-        using var response = await client.GetAsync(manifest.Url, HttpCompletionOption.ResponseHeadersRead, ct);
+        using var response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct);
         response.EnsureSuccessStatusCode();
 
         // Hash the compressed bytes as they stream past, so a truncated or tampered artifact is
@@ -230,20 +268,20 @@ public class CoReadInstaller(
             await decompressor.CopyToAsync(output, ct);
         }
 
-        if (string.IsNullOrWhiteSpace(manifest.Sha256))
+        if (string.IsNullOrWhiteSpace(expectedSha256))
         {
             return;
         }
 
         var actual = Convert.ToHexStringLower(sha256.GetHashAndReset());
-        if (!string.Equals(actual, manifest.Sha256, StringComparison.OrdinalIgnoreCase))
+        if (!string.Equals(actual, expectedSha256, StringComparison.OrdinalIgnoreCase))
         {
-            throw new InvalidOperationException($"checksum mismatch (expected {manifest.Sha256}, got {actual})");
+            throw new InvalidOperationException($"checksum mismatch (expected {expectedSha256}, got {actual})");
         }
     }
 
     /// <summary>Opens the staged file and proves it is a usable graph before it replaces the live one.</summary>
-    private static long ValidateStaged(string staging, CoReadManifest manifest)
+    internal static long ValidateStaged(string staging, CoReadManifest manifest)
     {
         using var conn = new SqliteConnection($"Data Source={staging};Mode=ReadOnly;Pooling=False");
         conn.Open();
@@ -255,6 +293,8 @@ public class CoReadInstaller(
         // stop every install that would otherwise have downloaded and kept a copy, and it makes the
         // mistake loud instead of silent.
         ArtifactChecks.RefusePerUserTables(conn, "fetcher's");
+        ArtifactChecks.RequireCompatibleFormat(conn, SupportedFormatVersion, "co-read graph");
+        ArtifactChecks.RefuseReservedBuild(conn, "co-read graph");
 
         using (var shape = conn.CreateCommand())
         {
@@ -285,6 +325,28 @@ public class CoReadInstaller(
             {
                 throw new InvalidOperationException(
                     $"downloaded graph is a fold-limited evaluation build (trained on folds '{trained}')");
+            }
+        }
+
+        // The shipped co-read graph backs completion-only captions ("Readers who finished X also
+        // finished this"), so a mixed-status experimental export must never replace it. Exports
+        // built before meta.statuses existed are completion-only.
+        using (var statusesCmd = conn.CreateCommand())
+        {
+            statusesCmd.CommandText = "SELECT value FROM meta WHERE key = 'statuses'";
+            string? statuses = null;
+            try
+            {
+                statuses = statusesCmd.ExecuteScalar()?.ToString();
+            }
+            catch (SqliteException)
+            {
+            }
+
+            if (!ArtifactChecks.IsCompletionOnlyStatuses(statuses))
+            {
+                throw new InvalidOperationException(
+                    $"downloaded co-read graph was built from non-completion statuses ('{statuses}')");
             }
         }
 

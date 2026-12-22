@@ -50,6 +50,7 @@ export const Planning: Story = {
   play: async ({ canvasElement }) => {
     const dialog = await dialogOf(canvasElement)
     await expect(await within(dialog).findByText(/Reading the folder and every volume archive/)).toBeVisible()
+    await expect(within(dialog).getByRole('button', { name: 'Relink' })).toBeDisabled()
   },
 }
 
@@ -58,12 +59,62 @@ export const PlanFails: Story = {
   play: async ({ canvasElement }) => {
     const dialog = await dialogOf(canvasElement)
     await expect(await within(dialog).findByText('Could not build a plan for this series.')).toBeVisible()
+    await expect(within(dialog).getByRole('button', { name: 'Relink' })).toBeDisabled()
   },
 }
 
 export const ReaderCannotDeleteLeftovers: Story = {
   parameters: { auth: 'reader', msw: seriesMsw() },
   play: async ({ canvasElement }) => {
-    await dialogOf(canvasElement)
+    const dialog = await dialogOf(canvasElement)
+    await expect(await within(dialog).findByRole('radio', { name: /^Move them to the recycle bin/ })).toBeDisabled()
+    // Said in the dialog, not only in a tip on a control touch cannot hover.
+    await expect(within(dialog).getByText('Deleting files needs the Delete series permission.')).toBeVisible()
+  },
+}
+
+const applied = fn()
+
+/** Deleting the leftover files asks through ConfirmDialog first; Cancel applies nothing. */
+export const DeleteLeftoversAsksFirst: Story = {
+  parameters: {
+    msw: seriesMsw(
+      http.post(api('/series/:id/relink'), () => {
+        applied()
+        return HttpResponse.json({ moved: 2, superseded: 1, deleted: 1, kept: 0, failed: 0, freedBytes: 18_000_000 })
+      }),
+    ),
+  },
+  play: async ({ canvasElement, userEvent }) => {
+    applied.mockClear()
+    const body = within(canvasElement.ownerDocument.body)
+    const dialog = await dialogOf(canvasElement)
+    await userEvent.click(await within(dialog).findByRole('radio', { name: /^Move them to the recycle bin/ }))
+    await userEvent.click(within(dialog).getByRole('button', { name: /^Relink \d+ chapters? and remove$/ }))
+    const confirm = await body.findByRole('dialog', { name: 'Move 1 file to the recycle bin?' })
+    await expect(within(confirm).getByText(/ - Ch\.1\.cbz$/)).toBeVisible()
+    await expect(within(confirm).getByText(/can be restored from Settings until the bin empties\.$/)).toBeVisible()
+    await userEvent.click(within(confirm).getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(body.queryByRole('dialog', { name: 'Move 1 file to the recycle bin?' })).toBeNull())
+    await expect(applied).not.toHaveBeenCalled()
+    await userEvent.click(within(dialog).getByRole('button', { name: /^Relink \d+ chapters? and remove$/ }))
+    const again = await body.findByRole('dialog', { name: 'Move 1 file to the recycle bin?' })
+    await userEvent.click(within(again).getByRole('button', { name: 'Relink and remove 1 file' }))
+    await waitFor(() => expect(applied).toHaveBeenCalledOnce())
+  },
+}
+
+/** Escape on the confirm closes only the confirm: Mantine listens for Escape once per open modal. */
+export const EscapeClosesOnlyTheConfirm: Story = {
+  play: async ({ args, canvasElement, userEvent }) => {
+    const body = within(canvasElement.ownerDocument.body)
+    const dialog = await dialogOf(canvasElement)
+    await userEvent.click(await within(dialog).findByRole('radio', { name: /^Move them to the recycle bin/ }))
+    await userEvent.click(within(dialog).getByRole('button', { name: /^Relink \d+ chapters? and remove$/ }))
+    await body.findByRole('dialog', { name: 'Move 1 file to the recycle bin?' })
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(body.queryByRole('dialog', { name: 'Move 1 file to the recycle bin?' })).toBeNull())
+    await expect(args.onClose).not.toHaveBeenCalled()
+    await expect(body.getByRole('dialog', { name: 'Relink files' })).toBeVisible()
   },
 }

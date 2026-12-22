@@ -240,7 +240,7 @@ public class ProgressController(
             var tz = await metrics.TimeZoneForAsync(target, ct);
             var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(clock.GetUtcNow().UtcDateTime, tz));
             var clampedDays = Math.Clamp(days.Value, 1, 36500);
-            var cutoff = today.AddDays(-clampedDays);
+            var cutoff = today.AddDays(-(clampedDays - 1));
             rows = rows.Where(d => d.Date >= cutoff);
         }
 

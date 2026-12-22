@@ -276,6 +276,11 @@ public static class AuthServiceCollectionExtensions
                     return Task.CompletedTask;
                 };
                 o.Events.OnValidatePrincipal = SecurityStampValidator.ValidatePrincipalAsync;
+                o.Events.OnSigningIn = ctx =>
+                {
+                    AccountCredentials.StampSignIn(ctx.HttpContext, ctx.Properties, TimeProvider.System);
+                    return Task.CompletedTask;
+                };
             });
 
         services.AddAuthorization(o => o.AddMakiPolicies());

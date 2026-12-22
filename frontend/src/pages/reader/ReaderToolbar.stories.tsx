@@ -127,9 +127,15 @@ export const FirstChapterOfSeries: Story = {
     manifest: makeManifest({ ...chapters[1132], previousChapterId: null }),
     prefs: { ...mangaPrefs, direction: 'ltr' },
   },
-  play: async ({ canvas }) => {
-    await waitFor(() => expect(canvas.getByRole('button', { name: 'Previous chapter' })).toBeDisabled())
-    await waitFor(() => expect(canvas.getByRole('button', { name: 'Next chapter' })).toBeEnabled())
+  play: async ({ args, canvas, userEvent }) => {
+    const previous = canvas.getByRole('button', { name: 'Previous chapter' })
+    await waitFor(() => expect(previous).toHaveAttribute('aria-disabled', 'true'))
+    await expect(canvas.getByRole('button', { name: 'Next chapter' })).not.toHaveAttribute('aria-disabled')
+    // Still hoverable, so its tooltip opens; a press does nothing.
+    await userEvent.hover(previous)
+    await expect(await within(document.body).findByRole('tooltip')).toHaveTextContent('Previous chapter')
+    await userEvent.click(previous)
+    await expect(args.onPrevChapter).not.toHaveBeenCalled()
   },
 }
 
@@ -137,7 +143,7 @@ export const LastChapterOnDisk: Story = {
   args: { manifest: chapters[1142], page: 11, pageLabel: '12' },
   play: async ({ canvas }) => {
     // Right to left mirrors the chevrons, so the left one is the (missing) next chapter.
-    await waitFor(() => expect(canvas.getByRole('button', { name: 'Next chapter' })).toBeDisabled())
+    await waitFor(() => expect(canvas.getByRole('button', { name: 'Next chapter' })).toHaveAttribute('aria-disabled', 'true'))
   },
 }
 
@@ -151,7 +157,9 @@ export const NextChapterFromTheToolbar: Story = {
 export const EverythingRead: Story = {
   args: { manifest: chapters[2096], readingCounted: true, page: 23, pageLabel: '24' },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText(/^all \d+ read/)).toBeVisible()
+    // The phone and wide readouts both say it; one shows at a time.
+    const shown = (await canvas.findAllByText(/^all \d+ read/)).filter((el) => el.checkVisibility())
+    await expect(shown).toHaveLength(1)
   },
 }
 
@@ -161,8 +169,17 @@ export const Bookmarked: Story = {
 
 export const BookmarksNeedConnection: Story = {
   args: { bookmarkDisabled: true },
-  play: async ({ canvas }) => {
-    await waitFor(() => expect(canvas.getByRole('button', { name: 'Toggle bookmark' })).toBeDisabled())
+  play: async ({ args, canvas, userEvent }) => {
+    const bookmark = canvas.getByRole('button', { name: 'Toggle bookmark' })
+    await waitFor(() => expect(bookmark).toHaveAttribute('aria-disabled', 'true'))
+    // The tooltip is the only place that says why, so hover and keyboard focus must still reach it.
+    await userEvent.hover(bookmark)
+    await expect(await within(document.body).findByRole('tooltip')).toHaveTextContent('Bookmarks need a connection')
+    bookmark.focus()
+    await expect(bookmark).toHaveFocus()
+    await userEvent.click(bookmark)
+    await userEvent.keyboard('{Enter}')
+    await expect(args.onToggleBookmark).not.toHaveBeenCalled()
   },
 }
 
@@ -198,6 +215,141 @@ export const Hidden: Story = {
 }
 
 export const Mobile: Story = {
+  parameters: { viewport: { defaultViewport: 'mobile2' } },
+  globals: { viewport: { value: 'mobile2', isRotated: false } },
+  play: async ({ canvas }) => {
+    // No room for the word "Series" beside a bare count; the count carries its own unit.
+    const count = await canvas.findByText('131/142 read')
+    await expect(count).toBeVisible()
+    await expect(canvas.getByText('Series')).not.toBeVisible()
+    // Whole, on the visible line, and clear of the notes button.
+    await expect(count.scrollWidth).toBeLessThanOrEqual(count.clientWidth)
+    await expect(count.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+      count.closest('.reader-bar-subtitle')!.getBoundingClientRect().bottom,
+    )
+    await expect(count.getBoundingClientRect().right).toBeLessThanOrEqual(
+      canvas.getByRole('button', { name: 'Notes (3)' }).getBoundingClientRect().left,
+    )
+  },
+}
+
+// Compare, incognito and a note count on the narrowest phone: with no room for the whole count the
+// series readout drops out of the line, rather than running under the buttons or being cut short.
+export const CrowdedOnAPhone: Story = {
   parameters: { viewport: { defaultViewport: 'mobile1' } },
   globals: { viewport: { value: 'mobile1', isRotated: false } },
+  args: { prefs: { ...mangaPrefs, enhance: 'always' }, serverEnhancing: true, incognito: true },
+  play: async ({ canvas }) => {
+    const count = await canvas.findByText('131/142 read')
+    const compare = await canvas.findByRole('button', { name: 'Hold to compare' })
+    const subtitle = count.closest('.reader-bar-subtitle')!
+    await expect(count.getBoundingClientRect().top).toBeGreaterThanOrEqual(subtitle.getBoundingClientRect().bottom)
+    await expect(subtitle.getBoundingClientRect().right).toBeLessThanOrEqual(compare.getBoundingClientRect().left)
+  },
+}
+
+const PHONE_VIEWPORTS = {
+  phone393: { name: 'Phone 393', styles: { width: '393px', height: '852px' }, type: 'mobile' },
+  phone360: { name: 'Phone 360', styles: { width: '360px', height: '780px' }, type: 'mobile' },
+} as const
+
+/**
+ * The bottom bar's buttons, every one inside the bar and the screen, and the scrubber's box. What
+ * sits above the bar clears it by --reader-bottom-bar, so that has to match the bar's height.
+ */
+async function bottomBar(canvas: { findByRole: (role: string, options: { name: string }) => Promise<HTMLElement> }) {
+  const slider = await canvas.findByRole('slider', { name: 'Page' })
+  const bar = slider.closest<HTMLElement>('.reader-bar-bottom')!
+  const barBox = bar.getBoundingClientRect()
+  const buttons = within(bar).getAllByRole('button')
+  for (const button of buttons) {
+    const box = button.getBoundingClientRect()
+    await expect(box.left).toBeGreaterThanOrEqual(0)
+    await expect(box.right).toBeLessThanOrEqual(window.innerWidth)
+    await expect(box.top).toBeGreaterThanOrEqual(barBox.top)
+    await expect(box.bottom).toBeLessThanOrEqual(barBox.bottom)
+  }
+  await waitFor(() =>
+    expect(getComputedStyle(bar).getPropertyValue('--reader-bottom-bar').trim()).toBe(`${Math.round(bar.offsetHeight)}px`),
+  )
+  return { scrub: slider.closest<HTMLElement>('.reader-scrub')!.getBoundingClientRect(), bar, slider }
+}
+
+/** On a phone the scrubber comes first in Tab order, as it is the row on top. */
+async function scrubberFirst(bar: HTMLElement, slider: HTMLElement) {
+  const first = within(bar).getAllByRole('button')[0]
+  await expect(slider.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+}
+
+/**
+ * On a phone the scrubber takes a full-width row of its own above the tools; beside seven buttons
+ * it was left about 80px at 393px.
+ */
+export const PhoneScrubberOnItsOwnRow: Story = {
+  parameters: { viewport: { options: PHONE_VIEWPORTS } },
+  globals: { viewport: { value: 'phone393', isRotated: false } },
+  play: async ({ canvas }) => {
+    await expect(window.innerWidth).toBe(393)
+    const { scrub, bar, slider } = await bottomBar(canvas)
+    await expect(scrub.width).toBeGreaterThanOrEqual(window.innerWidth * 0.8)
+    await scrubberFirst(bar, slider)
+    // The first button is the chapter arrow that used to sit beside the scrubber.
+    const previous = within(bar).getAllByRole('button')[0].getBoundingClientRect()
+    await expect(scrub.bottom).toBeLessThanOrEqual(previous.top)
+    // Both rows sit inside the bar.
+    await expect(previous.bottom).toBeLessThanOrEqual(bar.getBoundingClientRect().bottom)
+    await expect(scrub.top).toBeGreaterThanOrEqual(bar.getBoundingClientRect().top)
+  },
+}
+
+/** The narrowest phones keep every tool on the second row inside the screen. */
+export const PhoneScrubberAt320: Story = {
+  parameters: { viewport: { defaultViewport: 'mobile1' } },
+  globals: { viewport: { value: 'mobile1', isRotated: false } },
+  play: async ({ canvas }) => {
+    await expect(window.innerWidth).toBeLessThanOrEqual(320)
+    const { scrub } = await bottomBar(canvas)
+    await expect(scrub.width).toBeGreaterThanOrEqual(window.innerWidth * 0.8)
+  },
+}
+
+/** Zoomed in at 320px, Reset zoom joins the row and the tools wrap; the bar grows to hold them. */
+export const PhoneZoomedAt320: Story = {
+  args: { zoom: 2.5 },
+  parameters: { viewport: { defaultViewport: 'mobile1' } },
+  globals: { viewport: { value: 'mobile1', isRotated: false } },
+  play: async ({ canvas }) => {
+    await expect(window.innerWidth).toBeLessThanOrEqual(320)
+    await canvas.findByRole('button', { name: 'Reset zoom' })
+    await bottomBar(canvas)
+  },
+}
+
+/** Continuous mode with auto-scroll running adds its speed controls to the tools row. */
+export const PhoneAutoScrollRunning: Story = {
+  args: {
+    prefs: webtoonPrefs,
+    autoScroll: { on: true, level: 3, onToggle: fn(), onLevel: fn() },
+  },
+  parameters: { viewport: { options: PHONE_VIEWPORTS } },
+  globals: { viewport: { value: 'phone393', isRotated: false } },
+  play: async ({ canvas }) => {
+    await expect(window.innerWidth).toBe(393)
+    await canvas.findByRole('button', { name: 'Scroll faster' })
+    const { bar, slider } = await bottomBar(canvas)
+    await scrubberFirst(bar, slider)
+  },
+}
+
+/** Tablets and up keep one row, the scrubber between the chapter buttons. */
+export const TabletScrubberInline: Story = {
+  parameters: { viewport: { defaultViewport: 'tablet' } },
+  globals: { viewport: { value: 'tablet', isRotated: false } },
+  play: async ({ canvas }) => {
+    await expect(window.innerWidth).toBeGreaterThan(576)
+    const { scrub, bar } = await bottomBar(canvas)
+    const previous = within(bar).getAllByRole('button')[0].getBoundingClientRect()
+    await expect(scrub.left).toBeGreaterThan(previous.right - 1)
+    await expect(Math.abs(scrub.top + scrub.height / 2 - (previous.top + previous.height / 2))).toBeLessThan(4)
+  },
 }

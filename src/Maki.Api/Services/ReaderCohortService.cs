@@ -478,7 +478,8 @@ public class ReaderCohortService(
         // dropped here rather than in the snapshot's own read: placement is automatic seeding, and
         // a source the reader excluded should not decide which cohorts they belong with.
         var eligible = snapshot.Effective.EligibleIds.ToHashSet();
-        return snapshot.Signals.Keys.Where(eligible.Contains).ToList();
+        var effectiveSignals = snapshot.EffectiveSignals ?? snapshot.Signals;
+        return effectiveSignals.Keys.Where(eligible.Contains).ToList();
     }
 
     /// <summary>

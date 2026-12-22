@@ -58,7 +58,8 @@ public class RecommendationServiceConcurrencyTests : IDisposable
             bool taste = true, bool ease = true, ICollection<EmbeddingMath.CandidateFeatures>? features = null, double? graphWeight = null,
             IReadOnlyDictionary<long, double>? demote = null, bool common = false, bool lanes = false,
             bool? feel = null,
-            CancellationToken ct = default)
+            CancellationToken ct = default,
+            bool useRanker = false, bool rankerOnLanes = false)
         {
             Interlocked.Increment(ref _scans);
             if (seedIds.Contains(Blocked))
@@ -80,6 +81,15 @@ public class RecommendationServiceConcurrencyTests : IDisposable
             IReadOnlyCollection<long> seedIds, IReadOnlyCollection<long> excludeIds,
             IReadOnlyList<string>? contentRatings = null, CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyList<MangaBakaRecommendation>>([]);
+
+        /// <summary>Every chosen seed is within the ceiling here.</summary>
+        public override Task<IReadOnlyList<MangaBakaRecommendation>> GetByIdsAsync(
+            IReadOnlyList<long> ids, IReadOnlyList<string>? contentRatings = null, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<MangaBakaRecommendation>>(ids
+                .Select(id => new MangaBakaRecommendation(
+                    id.ToString(System.Globalization.CultureInfo.InvariantCulture), "Seed", null, null, null,
+                    SeriesStatus.Completed, 80, null, [], [], false, null, null))
+                .ToList());
     }
 
     private (RecommendationService Service, GatedRecommender Recommender) Service()

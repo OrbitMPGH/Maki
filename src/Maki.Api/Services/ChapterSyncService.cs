@@ -6,10 +6,12 @@ using Maki.Core.Http;
 using Maki.Core.Inbox;
 using Maki.Core.Notifications;
 using Maki.Core.Parsing;
+using Maki.Core.Reading;
 using Maki.Core.Releases;
 using Maki.Core.Sources;
 using Maki.Data;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Maki.Api.Services;
 
@@ -120,7 +122,10 @@ public class ChapterSyncService(
         var promotedBesideExisting = false;
 
         // MangaBaka has no MangaDex ids, so the uuid can only come from a linked
-        // source mapping; it feeds the series web links.
+        // source mapping; it feeds the series web links. On a series with no MangaBaka id it also
+        // becomes the stats key (SeriesIdentity.For), so a MangaDex mapping that arrives after the
+        // first read moves the history with it in the save below.
+        var identityBefore = SeriesIdentity.For(series);
         series.MangaDexUuid ??= series.SourceMappings
             .FirstOrDefault(m => m.SourceName == "mangadex")?.SourceSeriesId;
 
@@ -150,6 +155,15 @@ public class ChapterSyncService(
             if (source is null)
             {
                 logger.LogWarning("Mapping {Id} references unknown source {Source}", mapping.Id, mapping.SourceName);
+                continue;
+            }
+
+            // A source that answered 429 is left alone until its cooldown ends, like every other caller does:
+            // asking again is what gets an address banned. Its links stay as they were, as after a failure.
+            if (queue.CooldownRemaining(mapping.SourceName) is var cooling && cooling > TimeSpan.Zero)
+            {
+                mapping.LastError =
+                    $"Rate limited, downloads paused until {DateTime.Now.Add(cooling).ToString("HH:mm:ss", CultureInfo.InvariantCulture)}";
                 continue;
             }
 
@@ -267,7 +281,7 @@ public class ChapterSyncService(
                         unnumbered.Number = sc.Number;
                         unnumbered.NumberRaw = sc.NumberRaw;
                         unnumbered.IsOneShot = false;
-                        unnumbered.Title = sc.Title;
+                        unnumbered.Title = ChapterTitles.CleanSourceTitle(sc.Number, sc.Title);
                         index.Numbered(unnumbered);
                         promotedBesideExisting |= match is not null;
                         match ??= unnumbered;
@@ -280,7 +294,15 @@ public class ChapterSyncService(
                         if (match.EditedAt is null)
                         {
                             match.Volume ??= sc.Volume;
-                            match.Title ??= sc.Title;
+                            var incomingTitle = ChapterTitles.CleanSourceTitle(sc.Number, sc.Title);
+                            if (ChapterTitles.IsJunk(match.Number, match.IsOneShot, match.Title))
+                            {
+                                match.Title = incomingTitle;
+                            }
+                            else
+                            {
+                                match.Title ??= incomingTitle;
+                            }
                         }
 
                         if (!string.Equals(match.Language, sc.Language, StringComparison.Ordinal))
@@ -300,11 +322,14 @@ public class ChapterSyncService(
                             Number = sc.Number,
                             NumberRaw = sc.NumberRaw,
                             Volume = sc.Volume,
-                            Title = sc.Title,
-                            IsOneShot = sc.Number is null,
+                            Title = ChapterTitles.CleanSourceTitle(sc.Number, sc.Title),
+                            // A whole-volume file is a volume entry, unwanted like the ones built
+                            // from files: its chapters usually come from somewhere already.
+                            IsOneShot = sc.Number is null && !sc.IsVolumeEntry,
                             Language = sc.Language,
                             ReleaseDate = sc.ReleaseDate,
-                            Wanted = Chapter.WantedUnder(series.MonitorNewItems, sc.Number, skipSpecials, skipChapterZero)
+                            Wanted = !sc.IsVolumeEntry &&
+                                     Chapter.WantedUnder(series.MonitorNewItems, sc.Number, skipSpecials, skipChapterZero)
                         };
                         db.Chapters.Add(match);
                         existing.Add(match);
@@ -343,6 +368,8 @@ public class ChapterSyncService(
 
                 mapping.LastRefresh = DateTime.UtcNow;
                 mapping.ChapterSnapshotAt = mapping.LastRefresh;
+                // Any successful listing settles a discovered mapping's owed first one.
+                mapping.ListingRetryAt = null;
                 mapping.LastError = null;
             }
             catch (Exception ex) when (RateLimitDetector.IsRateLimit(ex, out var retryAfter))
@@ -413,7 +440,24 @@ public class ChapterSyncService(
             }
         }
 
-        await db.SaveChangesAsync(ct);
+        if (SeriesIdentity.For(series) != identityBefore)
+        {
+            // The re-key is immediate SQL, so it shares a transaction with the save that moves the key.
+            await using var transaction = db.Database.CurrentTransaction is null
+                ? await db.Database.BeginTransactionAsync(ct)
+                : null;
+            await db.SaveChangesAsync(ct);
+            await new SeriesIdentityService(db, NullLogger<SeriesIdentityService>.Instance)
+                .RekeyAsync(series, identityBefore, ct);
+            if (transaction is not null)
+            {
+                await transaction.CommitAsync(ct);
+            }
+        }
+        else
+        {
+            await db.SaveChangesAsync(ct);
+        }
 
         foreach (var (mappingId, newIdByOld) in queueRepoints)
         {
@@ -740,6 +784,7 @@ public class ChapterSyncService(
             // A browser source waits for the loop: two Chromium contexts at once cost more memory
             // than the overlap saves.
             if (source is null or IScanlationGroupSource ||
+                queue.CooldownRemaining(mapping.SourceName) > TimeSpan.Zero ||
                 source.Capabilities.HasFlag(SourceCapabilities.NeedsBrowser) ||
                 (source is INewestFirstChapterSource && depth == ChapterListingDepth.NewestFirst))
             {
@@ -1118,7 +1163,15 @@ public class ChapterSyncService(
                 else if (keeper.EditedAt is null)
                 {
                     keeper.Volume ??= dup.Volume;
-                    keeper.Title ??= dup.Title;
+                    var dupTitle = ChapterTitles.Meaningful(dup);
+                    if (ChapterTitles.IsJunk(keeper.Number, keeper.IsOneShot, keeper.Title))
+                    {
+                        keeper.Title = dupTitle;
+                    }
+                    else
+                    {
+                        keeper.Title ??= dupTitle;
+                    }
                 }
 
                 keeper.ReleaseDate ??= dup.ReleaseDate;

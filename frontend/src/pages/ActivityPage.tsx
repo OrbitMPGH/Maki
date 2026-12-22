@@ -1,24 +1,7 @@
 import { SearchInput } from '../components/ui/SearchInput'
-import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import {
-  ActionIcon,
-  Anchor,
-  Badge,
-  Button,
-  Checkbox,
-  Group,
-  Loader,
-  Pagination,
-  Progress,
-  Stack,
-  Switch,
-  Table,
-  Tabs,
-  Text,
-  
-  Tooltip,
-  VisuallyHidden,
-} from '@mantine/core'
+import { Fragment, Suspense, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { retryableLazy } from '../lib/retryableLazy'
+import { ActionIcon, Anchor, Badge, Button, Checkbox, Group, Loader, Pagination, Progress, Stack, Switch, Table, Tabs, Text, VisuallyHidden } from '@mantine/core'
 import {
   IconArrowBackUp,
   IconArrowBarToUp,
@@ -57,6 +40,7 @@ import {
   usePauseSeriesQueue,
   useQueueSummary,
   useRemoveQueueItem,
+  useRestoreQueueItem,
   useReorderQueue,
   useResumeSeriesQueue,
   useRetryQueueItem,
@@ -85,7 +69,10 @@ import type { QueueHistoryStatusFilter, QueueItemDto } from '../api/types'
 import { ApiError } from '../api/client'
 import { useAuth } from '../auth/AuthProvider'
 import { QueueActions } from '../components/QueueActions'
-import { ImportReviewModal } from '../components/ImportReviewModal'
+
+const ImportReviewModal = retryableLazy(() =>
+  import('../components/ImportReviewModal').then((m) => ({ default: m.ImportReviewModal })),
+)
 import { QueuePauseBanner, QueuePauseButton } from '../components/QueuePause'
 import { FileQualityBadge } from '../components/series/FileQualityBadge'
 import { TorrentProposalCard } from '../components/upgrades/TorrentProposalCard'
@@ -97,6 +84,7 @@ import { PageHeader } from '../components/ui/PageHeader'
 import { Panel } from '../components/ui/Panel'
 import { TableSkeleton } from '../components/ui/TableSkeleton'
 import { FigureStrip, FigureStripReveal } from '../components/ui/FigureStrip'
+import { TimeAgo } from '../components/ui/TimeAgo'
 import { StatusDot } from '../components/ui/StatusDot'
 import { TagChip, TagChips } from '../components/ui/TagChip'
 import { readStored, writeStored } from '../components/ui/viewPrefs'
@@ -117,12 +105,12 @@ import {
   chapterRangeLabel,
   formatBytes,
   formatCalendarDate,
-  formatDateTime,
   formatTime,
 } from '../format'
 import { SurfaceFrame } from '../components/ui/SurfaceFrame'
 import { UpcomingView } from '../components/releases/UpcomingView'
 import { MetaList } from '../components/ui/MetaList'
+import { Tooltip } from '../components/ui/Tooltip'
 
 const HISTORY_PAGE_SIZE = 25
 const UPGRADES_PAGE_SIZE = 25
@@ -401,6 +389,11 @@ const QueueRow = memo(function QueueRow({
   const rejectionText = q.upgrade ? upgradeRejectionText(renderLabel, q.upgrade) : null
   const statusTip = (failure || retryInfo || diskHoldText) && !rejectionText ? tooltipLabel : undefined
   const transitionText = q.upgrade ? upgradeTransitionLabel(renderLabel, sourceLabel, q.upgrade) : null
+  const upgradeBadge = q.upgrade && (isUpgradeOrigin || q.upgrade.force) && (
+    <Badge size="sm" variant="light" color="var(--info)">
+      {isUpgradeOrigin ? <Trans>Upgrade</Trans> : <Trans>Replace</Trans>}
+    </Badge>
+  )
 
   return (
     <Table.Tr
@@ -426,7 +419,7 @@ const QueueRow = memo(function QueueRow({
       <Table.Td>
         <QueueSeriesCell item={q} />
         {etaSeconds != null && etaSeconds > 0 && (
-          <Text size="xs" c="var(--ink-3)" className="series-cell-indent">
+          <Text size="xs" c="var(--ink-3)" className="queue-eta">
             {queueEtaText(etaSeconds)}
           </Text>
         )}
@@ -445,14 +438,10 @@ const QueueRow = memo(function QueueRow({
               <Text size="sm" c="var(--ink-3)">
                 {sourceLabel(q.sourceName)}
               </Text>
-              {q.upgrade && (isUpgradeOrigin || q.upgrade.force) && (
-                <Badge size="sm" variant="light" color="var(--info)">
-                  {isUpgradeOrigin ? <Trans>Upgrade</Trans> : <Trans>Replace</Trans>}
-                </Badge>
-              )}
+              {upgradeBadge}
             </Group>
             {transitionText && (
-              <Text size="xs" c="var(--ink-3)">
+              <Text size="xs" c="var(--ink-3)" lineClamp={1} data-tip={transitionText} tabIndex={0}>
                 {transitionText}
               </Text>
             )}
@@ -492,6 +481,8 @@ const QueueRow = memo(function QueueRow({
                 ? t`Waiting for disk space`
                 : renderLabel(visual.label))}
         </StatusDot>
+        {/* The source column is hidden on a phone; the badge is the one part of it a phone keeps. */}
+        {upgradeBadge && <span className="queue-upgrade-phone">{upgradeBadge}</span>}
         {(q.status === 'Failed' || q.status === 'Waiting') && failure && !rejectionText && (
           <Text size="xs" c="var(--ink-3)" lineClamp={2} maw={320}>
             {failure}
@@ -605,6 +596,7 @@ export default function ActivityPage() {
   const resumeSeries = useResumeSeriesQueue()
   const retry = useRetryQueueItem()
   const remove = useRemoveQueueItem()
+  const restore = useRestoreQueueItem()
   const reorder = useReorderQueue()
   const moveButton = useReorderFocus()
   const clear = useClearQueue()
@@ -811,7 +803,7 @@ export default function ActivityPage() {
         </Table.Td>
         <Table.Td data-priority="low">
           <Text size="xs" c="var(--ink-3)" className="tnum" style={{ whiteSpace: 'nowrap' }}>
-            {q.completedAt ? formatDateTime(q.completedAt) : '-'}
+            {q.completedAt ? <TimeAgo value={q.completedAt} /> : '-'}
           </Text>
         </Table.Td>
         <Table.Td>
@@ -820,20 +812,20 @@ export default function ActivityPage() {
               <Text size="xs" c="var(--ink-3)">
                 <Trans>Reverted</Trans>
               </Text>
+            ) : !q.upgrade!.trashAvailable ? (
+              <Text size="xs" c="var(--ink-3)">
+                <Trans>Old copy gone</Trans>
+              </Text>
             ) : (
-              <Tooltip
-                label={q.upgrade!.trashAvailable ? t`Revert this upgrade` : t`The trashed copy is gone`}
-                withArrow
-              >
+              <Tooltip label={t`Revert this upgrade`}>
                 <ActionIcon
                   variant="subtle"
                   color="var(--neutral)"
                   disabled={
-                    !q.upgrade!.trashAvailable ||
-                    (revertBusy &&
-                      !(q.upgrade!.historyGroupId
-                        ? revertingGroup === q.upgrade!.historyGroupId
-                        : revertingRow === q.upgrade!.historyId))
+                    revertBusy &&
+                    !(q.upgrade!.historyGroupId
+                      ? revertingGroup === q.upgrade!.historyGroupId
+                      : revertingRow === q.upgrade!.historyId)
                   }
                   loading={
                     q.upgrade!.historyGroupId
@@ -1114,7 +1106,29 @@ export default function ActivityPage() {
     remove: (q, button) => {
       if (q.releaseTitle === null) {
         if (document.activeElement === button) focusAdjacentQueueRow(q.id)
-        remove.mutate({ id: q.id })
+        // A chapter row goes at once with Undo; the server keeps it a few minutes to put it back.
+        const undoable = q.sourceName !== 'torrent'
+        const itemName = `${q.seriesTitle} ${queueItemLabel(q)}`
+        remove
+          .mutateAsync({ id: q.id })
+          .then(() => {
+            if (!undoable) return
+            notifications.undo({
+              message: t`Removed ${itemName} from the queue.`,
+              onUndo: () =>
+                void restore.mutateAsync(q.id).catch((error: unknown) =>
+                  notifications.show({
+                    color: 'var(--danger)',
+                    // 409: the chapter was queued again since. Anything else: past the few minutes, or a restart.
+                    message:
+                      error instanceof ApiError && error.status === 409
+                        ? error.message
+                        : t`Couldn't put ${itemName} back in the queue.`,
+                  }),
+                ),
+            })
+          })
+          .catch(() => {})
         return
       }
       setBlockRelease(true)
@@ -1135,16 +1149,20 @@ export default function ActivityPage() {
   )
 
   // The list is one page; the summary counts the whole queue, the same numbers the sidebar badge shows.
+  // The two poll apart, so the strip never says fewer than the rows below it.
   const { data: summary } = useQueueSummary()
-  const stats = useMemo(
-    () => ({
-      active: queueItems.filter((q) => isQueueActive(q.status)).length,
-      queued: queueItems.filter((q) => q.status === 'Queued').length,
-      review: summary?.awaitingImport ?? queueItems.filter((q) => needsImportReview(q.status)).length,
-      failed: summary?.failed ?? queueItems.filter((q) => q.status === 'Failed').length,
-    }),
-    [queueItems, summary],
-  )
+  const stats = useMemo(() => {
+    const listedReview = queueItems.filter((q) => needsImportReview(q.status)).length
+    const listedFailed = queueItems.filter((q) => q.status === 'Failed').length
+    const listedActive = queueItems.filter((q) => isQueueActive(q.status)).length
+    const listedQueued = queueItems.filter((q) => q.status === 'Queued').length
+    return {
+      active: Math.max(summary?.active ?? 0, listedActive),
+      queued: Math.max(summary?.queued ?? 0, listedQueued),
+      review: Math.max(summary?.awaitingImport ?? 0, listedReview),
+      failed: Math.max(summary?.failed ?? 0, listedFailed),
+    }
+  }, [queueItems, summary])
   const stripShown = stats.active + stats.queued + stats.review + stats.failed > 0
   const tabSwitched = useTabSwitched(tab)
 
@@ -1214,7 +1232,8 @@ export default function ActivityPage() {
         queueQuery.isError ? (
           <LoadFailed query={queueQuery} />
         ) : (
-          <TableSkeleton columns={5} rows={4} />
+          // Two rows stand as tall as the empty state, so an idle queue does not pull History up.
+          <TableSkeleton columns={5} rows={2} />
         )
       ) : displayQueueRows.length === 0 ? (
         <EmptyState
@@ -1288,7 +1307,11 @@ export default function ActivityPage() {
         </Text>
       )}
 
-      <ImportReviewModal queueItemId={reviewing} onClose={() => setReviewing(null)} />
+      {reviewing !== null && (
+        <Suspense fallback={null}>
+          <ImportReviewModal queueItemId={reviewing} onClose={() => setReviewing(null)} />
+        </Suspense>
+      )}
 
       <ConfirmDialog
         opened={removingRelease !== null}
@@ -1483,7 +1506,7 @@ export default function ActivityPage() {
                             </Table.Td>
                             <Table.Td data-priority="low">
                               <Text size="xs" c="var(--ink-3)" className="tnum" style={{ whiteSpace: 'nowrap' }}>
-                                {first.completedAt ? formatDateTime(first.completedAt) : '-'}
+                                {first.completedAt ? <TimeAgo value={first.completedAt} /> : '-'}
                               </Text>
                             </Table.Td>
                             <Table.Td>
@@ -1675,7 +1698,7 @@ export default function ActivityPage() {
                                     </Table.Td>
                                     <Table.Td data-priority="low">
                                       <Text size="xs" c="var(--ink-3)" className="tnum" style={{ whiteSpace: 'nowrap' }}>
-                                        {formatDateTime(first.createdAt)}
+                                        <TimeAgo value={first.createdAt} />
                                       </Text>
                                     </Table.Td>
                                     <Table.Td>
@@ -1683,15 +1706,16 @@ export default function ActivityPage() {
                                         <Text size="xs" c="var(--ink-3)">
                                           <Trans>Reverted</Trans>
                                         </Text>
+                                      ) : !first.trashAvailable ? (
+                                        <Text size="xs" c="var(--ink-3)">
+                                          <Trans>Old copy gone</Trans>
+                                        </Text>
                                       ) : (
-                                        <Tooltip
-                                          label={first.trashAvailable ? t`Revert this upgrade` : t`The trashed copy is gone`}
-                                          withArrow
-                                        >
+                                        <Tooltip label={t`Revert this upgrade`}>
                                           <ActionIcon
                                             variant="subtle"
                                             color="var(--neutral)"
-                                            disabled={!first.trashAvailable || (revertBusy && revertingRow !== first.id)}
+                                            disabled={revertBusy && revertingRow !== first.id}
                                             loading={revertingRow === first.id}
                                             onClick={() => revertUpgradeRow(first.id)}
                                             aria-label={t`Revert this upgrade`}
@@ -1744,7 +1768,7 @@ export default function ActivityPage() {
                                     </Table.Td>
                                     <Table.Td data-priority="low">
                                       <Text size="xs" c="var(--ink-3)" className="tnum" style={{ whiteSpace: 'nowrap' }}>
-                                        {formatDateTime(first.createdAt)}
+                                        <TimeAgo value={first.createdAt} />
                                       </Text>
                                     </Table.Td>
                                     <Table.Td>
@@ -1752,15 +1776,16 @@ export default function ActivityPage() {
                                         <Text size="xs" c="var(--ink-3)">
                                           <Trans>Reverted</Trans>
                                         </Text>
+                                      ) : !revertable ? (
+                                        <Text size="xs" c="var(--ink-3)">
+                                          <Trans>Old copy gone</Trans>
+                                        </Text>
                                       ) : (
-                                        <Tooltip
-                                          label={revertable ? t`Revert this upgrade` : t`The trashed copy is gone`}
-                                          withArrow
-                                        >
+                                        <Tooltip label={t`Revert this upgrade`}>
                                           <ActionIcon
                                             variant="subtle"
                                             color="var(--neutral)"
-                                            disabled={!revertable || (revertBusy && revertingGroup !== groupId)}
+                                            disabled={revertBusy && revertingGroup !== groupId}
                                             loading={revertingGroup === groupId}
                                             onClick={() => revertGroupRow(groupId)}
                                             aria-label={t`Revert this upgrade`}
@@ -1881,7 +1906,7 @@ export default function ActivityPage() {
                                   </Text>
                                 </Table.Td>
                                 <Table.Td data-priority="low">
-                                  <Tooltip label={t`Cutoff: ${cutoffLabel}`} withArrow>
+                                  <Tooltip label={t`Cutoff: ${cutoffLabel}`}>
                                     <Text size="sm" c="var(--ink-3)" lineClamp={1}>
                                       {row.profileName}
                                     </Text>

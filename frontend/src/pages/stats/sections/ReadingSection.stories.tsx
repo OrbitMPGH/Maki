@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, waitFor } from 'storybook/test'
 import { http } from 'msw'
 import '@mantine/charts/styles.css'
-import { api, neverResolve } from '../../../../.storybook/mocks/api'
+import { api, failWith, neverResolve } from '../../../../.storybook/mocks/api'
 import { activityHandler, insightsHandler, sectionProps, standingHandler } from '../../../../.storybook/mocks/insights'
 import ReadingSection from './ReadingSection'
 
@@ -59,4 +59,20 @@ export const ReadTrackingOff: Story = {
 
 export const Loading: Story = {
   parameters: { msw: [http.get(api('/stats/activity'), () => neverResolve())] },
+}
+
+export const LoadFailed: Story = {
+  parameters: { msw: [http.get(api('/stats/activity'), () => failWith(500))] },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText("Couldn't load your reading")).toBeVisible()
+    await expect(canvas.getByRole('button', { name: 'Retry' })).toBeVisible()
+  },
+}
+
+export const MidwayFailed: Story = {
+  parameters: { msw: [http.get(api('/stats/standing'), () => failWith(500))] },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText("Couldn't load series read mid-way")).toBeVisible()
+    await expect(canvas.queryByText('Nothing sits half read right now.')).toBeNull()
+  },
 }

@@ -26,7 +26,11 @@ export function RailSkeleton({
     <div aria-hidden>
       {title && (
         <div className="section-header" style={flush ? { marginTop: 0 } : undefined}>
-          <Skeleton h={18} w={titleWidth} />
+          <span className="section-header-lead">
+            <Skeleton h={21} w={21} radius="var(--radius-pill)" />
+            <Skeleton h={18} w={titleWidth} />
+          </span>
+          <span className="section-header-rule" />
         </div>
       )}
       <div

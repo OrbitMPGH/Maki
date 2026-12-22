@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Button, Group, Text, UnstyledButton } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
@@ -10,9 +10,11 @@ import { useLabel } from '../../../i18n-context'
 import { DiscoverRailRow, type OpenItem } from '../../../components/ui/DiscoverRail'
 import { sectionSource } from '../../../api/shortlist'
 import { Panel } from '../../../components/ui/Panel'
+import { PanelTitle } from '../../../components/ui/PanelTitle'
 import { formatPercent } from '../../../format'
 import { coverSrcSet, smallCoverUrl } from '../../../lib/coverSrcSet'
 import { SeriesLink, SeriesThumb } from '../../stats/SeriesLink'
+import { fadeInImage } from '../../../lib/useImageReveal'
 
 type Seed = { id: number; title: string | null }
 
@@ -114,7 +116,7 @@ function ThemeStage({
           <Link key={m.seriesId} to={`/series/${m.seriesId}`} className="cover-card">
             <div className="cover-poster">
               {m.coverUrl ? (
-                <img src={smallCoverUrl(m.coverUrl)} srcSet={coverSrcSet(m.coverUrl)} sizes="180px" alt="" loading="lazy" decoding="async" />
+                <img {...fadeInImage} src={smallCoverUrl(m.coverUrl)} srcSet={coverSrcSet(m.coverUrl)} sizes="180px" alt="" loading="lazy" decoding="async" />
               ) : (
                 <div className="cover-placeholder" aria-hidden>
                   {m.title}
@@ -130,12 +132,12 @@ function ThemeStage({
       </div>
       {group.picks.length > 0 && (
         <>
-          <Text size="sm" fw={600} mt="lg" mb={6}>
+          <PanelTitle order={4} className="taste-stage-sub">
             <Trans>More of this</Trans>{' '}
             <Text span size="sm" fw={400} c="var(--ink-4)">
               <Trans>not in your library</Trans>
             </Text>
-          </Text>
+          </PanelTitle>
           <DiscoverRailRow
             items={group.picks}
             seriesIdFor={seriesIdFor}
@@ -168,10 +170,9 @@ export function SideLanes({ lanes, onRecommendSeeds }: { lanes: TasteSideLane[];
   const nameOf = useLaneName()
   return (
     <Panel p="md" className="taste-lanes">
-      <Text size="sm" fw={600} className="taste-lanes-head">
-        <IconStack size={16} className="taste-odd-icon" aria-hidden />
+      <PanelTitle icon={IconStack} className="taste-lanes-head">
         <Trans>Outside your core</Trans>
-      </Text>
+      </PanelTitle>
       <div className="taste-lanes-row">
         {lanes.map((lane) => {
           const name = nameOf(lane)
@@ -181,7 +182,7 @@ export function SideLanes({ lanes, onRecommendSeeds }: { lanes: TasteSideLane[];
               <span className="taste-lane-fan" aria-hidden>
                 {lane.examples.map((m) => (
                   <span key={m.seriesId} className="taste-cover">
-                    {m.coverUrl && <img src={smallCoverUrl(m.coverUrl)} alt="" loading="lazy" decoding="async" />}
+                    {m.coverUrl && <img {...fadeInImage} src={smallCoverUrl(m.coverUrl)} alt="" loading="lazy" decoding="async" />}
                   </span>
                 ))}
               </span>
@@ -246,11 +247,32 @@ export function TasteThemes({
   const ordered = useMemo(() => [...groups].sort((a, b) => b.share - a.share), [groups])
   const group = ordered.find((g) => g.label === selected) ?? ordered[0]
   const maxShare = Math.max(0, ...groups.map((g) => g.share))
+  // Below 62em the list is a sideways strip; its end fades only while a theme sits past the edge.
+  const listRef = useRef<HTMLDivElement>(null)
+  const [more, setMore] = useState(false)
+  const measure = useCallback(() => {
+    const el = listRef.current
+    if (el) setMore(el.scrollWidth - el.clientWidth - el.scrollLeft > 1)
+  }, [])
+  useLayoutEffect(measure, [measure, ordered.length])
+  useEffect(() => {
+    const el = listRef.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [measure])
   if (!group) return null
 
   return (
     <div className="taste-themes">
-      <Panel p={0} className="taste-theme-list">
+      <Panel
+        p={0}
+        ref={listRef}
+        className="taste-theme-list"
+        onScroll={measure}
+        data-fade-end={more || undefined}
+      >
         {ordered.map((g) => (
           <ThemeRow
             key={g.label}
@@ -275,10 +297,9 @@ export function TasteThemes({
           <div className="taste-stage-foot">
             {oddOneOut && (
               <Panel p="md" className="taste-odd">
-                <Text size="sm" fw={600} className="taste-lanes-head">
-                  <IconArrowsShuffle size={16} className="taste-odd-icon" aria-hidden />
+                <PanelTitle icon={IconArrowsShuffle} className="taste-lanes-head">
                   <Trans>The odd one out</Trans>
-                </Text>
+                </PanelTitle>
                 <Group gap="sm" wrap="nowrap" align="center">
                   <SeriesThumb url={oddOneOut.coverUrl} alt={oddOneOut.title} large seriesId={oddOneOut.seriesId} />
                   <div className="taste-odd-text">

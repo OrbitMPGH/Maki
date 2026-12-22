@@ -192,4 +192,18 @@ public class LibraryImportHintsTests : IDisposable
             IReadOnlyCollection<string> slugs, CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyDictionary<string, long>>(new Dictionary<string, long>());
     }
+
+    [Fact]
+    public void Oversized_ComicInfo_entry_is_ignored_by_FolderMetadataHints()
+    {
+        var padding = new string('x', 1024 * 1024 + 100);
+        WriteComic("Some Series", "v01.cbz",
+            $"<ComicInfo><Series>ShouldIgnore</Series><Summary>{padding}</Summary></ComicInfo>");
+
+        var cbzPath = Path.Combine(_root, "Some Series", "v01.cbz");
+        var source = new ComicSource("v01.cbz", ComicSourceKind.Cbz, cbzPath, new FileInfo(cbzPath).Length, ["001.png"]);
+        var hints = FolderMetadataHints.Read(Path.Combine(_root, "Some Series"), [source]);
+
+        Assert.Null(hints.SeriesName);
+    }
 }

@@ -744,6 +744,34 @@ public class SemanticSearcher(
         }
 
         var computeDenseInSweep = canDense && alignedDense is null;
+
+        var tagMaskLen = 0;
+        var maxTagId = 0;
+        if (hasTags)
+        {
+            foreach (var entry in tagEntries)
+            {
+                if (entry.Id > maxTagId)
+                {
+                    maxTagId = entry.Id;
+                }
+            }
+
+            if (maxTagId is >= 0 and < 4096)
+            {
+                tagMaskLen = (maxTagId >> 6) + 1;
+            }
+        }
+
+        ulong[]? tagMask = tagMaskLen > 0 ? new ulong[tagMaskLen] : null;
+        if (tagMask is not null)
+        {
+            foreach (var entry in tagEntries)
+            {
+                tagMask[entry.Id >> 6] |= 1UL << (entry.Id & 63);
+            }
+        }
+
         const int chunkRows = 4096;
         var denseChunk = computeDenseInSweep ? SohPools.Floats.Rent(chunkRows) : null;
         var tagChunk = hasTags ? SohPools.Doubles.Rent(chunkRows) : null;
@@ -766,6 +794,7 @@ public class SemanticSearcher(
                             ? (dim <= 1024 ? stackalloc sbyte[dim] : new sbyte[dim])
                             : default;
                         var wideSpan = wideQuery.AsSpan();
+                        var tagMaskSpan = tagMask is not null ? tagMask.AsSpan() : default;
                         for (var i = 0; i < blockLen; i++)
                         {
                             var localRow = localStart + i;
@@ -781,7 +810,7 @@ public class SemanticSearcher(
 
                                 if (tagChunk is not null)
                                 {
-                                    tagChunk[localRow] = ScoreAgainstQueryTagsFast(index.TagsAt(row), tagEntries, tagNorm);
+                                    tagChunk[localRow] = ScoreAgainstQueryTagsFast(index.TagsAt(row), tagEntries, tagNorm, tagMaskSpan);
                                 }
                             }
                             else
@@ -855,19 +884,66 @@ public class SemanticSearcher(
     }
 
     private static double ScoreAgainstQueryTagsFast(
-        ReadOnlySpan<byte> candidateBlob,
+        TagSlice candidateTags,
         (int Id, double Wanted, double Idf)[] entries,
-        double profileNorm)
+        double profileNorm,
+        ReadOnlySpan<ulong> tagMask)
     {
-        if (candidateBlob.Length == 0 || candidateBlob.Length % TagMath.EntrySize != 0)
+        if (candidateTags.IsEmpty)
         {
             return 0;
         }
 
         var dot = 0.0;
+        var hasMask = !tagMask.IsEmpty;
+        if (candidateTags.IsNarrow)
+        {
+            var narrow = candidateTags.NarrowSpan;
+            for (var i = 0; i < narrow.Length; i++)
+            {
+                var packed = narrow[i];
+                var id = packed / TagMath.ClassCount;
+                if (hasMask)
+                {
+                    var wordIdx = id >> 6;
+                    if ((uint)wordIdx >= (uint)tagMask.Length || (tagMask[wordIdx] & (1UL << (id & 63))) == 0)
+                    {
+                        continue;
+                    }
+                }
+
+                var cls = (byte)(packed - (id * TagMath.ClassCount));
+                for (var j = 0; j < entries.Length; j++)
+                {
+                    if (entries[j].Id == id)
+                    {
+                        dot += entries[j].Wanted * TagMath.ClassWeight(cls) * entries[j].Idf;
+                        break;
+                    }
+                }
+            }
+
+            return dot <= 0 ? 0 : dot / (profileNorm * profileNorm);
+        }
+
+        var candidateBlob = candidateTags.WideSpan;
+        if (candidateBlob.Length % TagMath.EntrySize != 0)
+        {
+            return 0;
+        }
+
         for (var i = 0; i < candidateBlob.Length; i += TagMath.EntrySize)
         {
             var id = BinaryPrimitives.ReadInt32LittleEndian(candidateBlob[i..]);
+            if (hasMask)
+            {
+                var wordIdx = id >> 6;
+                if ((uint)wordIdx >= (uint)tagMask.Length || (tagMask[wordIdx] & (1UL << (id & 63))) == 0)
+                {
+                    continue;
+                }
+            }
+
             for (var j = 0; j < entries.Length; j++)
             {
                 if (entries[j].Id == id)
@@ -1016,19 +1092,8 @@ public class SemanticSearcher(
             // Depth stays at the store's default rather than the fusion pool: every weight in
             // SearchTuning was measured against a 20-deep lexical channel, and widening it here
             // would quietly re-tune all of them.
-            var outcome = await localStore.SearchWithCorrectionAsync(query, maxAllowed, restrictToIds, ct: ct);
-            var ranks = outcome.Items
-                .Select((hit, rank) => (
-                    Ok: long.TryParse(hit.ProviderId, NumberStyles.Integer, CultureInfo.InvariantCulture, out var id),
-                    Id: id,
-                    Rank: rank))
-                .Where(x => x.Ok)
-                .Select(x => (x.Id, x.Rank))
-                .ToList();
-            // Compare the user's text, never a fuzzy correction, to all title variants.
-            var exactTitles = await localStore.GetExactTitleIdsAsync(query, ct);
-            var nearTitles = await localStore.GetNearTitleIdsAsync(query, ct);
-            return (ranks, outcome.CorrectedQuery, exactTitles, nearTitles);
+            var context = await localStore.GetLexicalContextAsync(query, maxAllowed, restrictToIds, ct: ct);
+            return (context.Ranks, context.CorrectedQuery, context.ExactTitles, context.NearTitles);
         }
         catch (SqliteException ex)
         {
@@ -1135,6 +1200,47 @@ public class SemanticSearcher(
         if (string.IsNullOrWhiteSpace(json))
         {
             return [];
+        }
+
+        var span = json.AsSpan().Trim();
+        if (span.Length == 2 && span[0] == '[' && span[1] == ']')
+        {
+            return [];
+        }
+
+        if (span.IndexOf('\\') < 0 && span.Length >= 2 && span[0] == '[' && span[^1] == ']')
+        {
+            var list = new List<string>(4);
+            var i = 1;
+            while (i < span.Length - 1)
+            {
+                while (i < span.Length - 1 && (span[i] == ' ' || span[i] == ',' || span[i] == '\t' || span[i] == '\r' || span[i] == '\n'))
+                {
+                    i++;
+                }
+
+                if (i >= span.Length - 1 || span[i] != '"')
+                {
+                    list = null;
+                    break;
+                }
+
+                var start = ++i;
+                var endOffset = span[start..].IndexOf('"');
+                if (endOffset < 0)
+                {
+                    list = null;
+                    break;
+                }
+
+                list.Add(span.Slice(start, endOffset).ToString());
+                i = start + endOffset + 1;
+            }
+
+            if (list is not null)
+            {
+                return list;
+            }
         }
 
         try

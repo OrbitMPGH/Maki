@@ -86,7 +86,7 @@ public sealed class AuthHardeningTests : IDisposable
         }
 
         return new AuthController(
-            new TestLocalizer(), db, users, signIn, hasher ?? new PasswordHasher<MakiUser>(), new NoopAntiforgery(),
+            new TestLocalizer(), db, users, signIn, hasher ?? IdentityTestKit.FastHasher, new NoopAntiforgery(),
             new TestCurrentUser(userId), new AuthEventLogger(db, _clock), oidc, null!, _clock,
             NullLogger<AuthController>.Instance, Inbox(), settings: settings)
         {
@@ -165,7 +165,7 @@ public sealed class AuthHardeningTests : IDisposable
 
     private sealed class CountingHasher : IPasswordHasher<MakiUser>
     {
-        private readonly PasswordHasher<MakiUser> _inner = new();
+        private readonly IPasswordHasher<MakiUser> _inner = IdentityTestKit.FastHasher;
         public int Verifies { get; private set; }
 
         public string HashPassword(MakiUser user, string password) => _inner.HashPassword(user, password);
@@ -423,17 +423,23 @@ public sealed class AuthHardeningTests : IDisposable
     }
 
     private AccountController Account(
-        MakiDbContext db, int userId, UserManager<MakiUser>? existing = null, OidcRuntimeOptions? oidc = null)
+        MakiDbContext db, int userId, UserManager<MakiUser>? existing = null, OidcRuntimeOptions? oidc = null,
+        int? sessionSignedInMinutesAgo = null)
     {
         var users = existing ?? IdentityTestKit.UserManager(db);
+        var http = sessionSignedInMinutesAgo is { } minutes
+            ? TestSessions.SignedInAt(_clock.GetUtcNow().AddMinutes(-minutes))
+            : new DefaultHttpContext();
+
         return new AccountController(
             new TestLocalizer(), db, users, new TestSignInManager(users), new TestCurrentUser(userId),
             new AuthEventLogger(db, _clock), oidc ?? new OidcRuntimeOptions(), _clock,
             new UserSnapshotCache(new MemoryCache(new MemoryCacheOptions())))
         {
-            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }
+            ControllerContext = new ControllerContext { HttpContext = http }
         };
     }
+
 
     [Fact]
     public async Task Changing_the_password_needs_the_current_one_and_rotates_the_stamp()
@@ -491,17 +497,16 @@ public sealed class AuthHardeningTests : IDisposable
     }
 
     [Theory]
-    [InlineData(-5, true)]
-    [InlineData(-30, false)]
+    [InlineData(5, true)]
+    [InlineData(30, false)]
     [InlineData(null, false)]
     public async Task A_passwordless_account_mints_an_api_key_only_after_a_recent_sign_in(
-        int? minutesSinceSignIn, bool allowed)
+        int? sessionSignedInMinutesAgo, bool allowed)
     {
-        var userId = _db.SeedUser("sso", MakiPermission.None, configure: u =>
-            u.LastLoginAt = minutesSinceSignIn is { } m ? _clock.GetUtcNow().UtcDateTime.AddMinutes(m) : null);
+        var userId = _db.SeedUser("sso", MakiPermission.None);
         using var db = _db.NewContext(userId);
 
-        var result = await Account(db, userId).CreateApiKey(
+        var result = await Account(db, userId, sessionSignedInMinutesAgo: sessionSignedInMinutesAgo).CreateApiKey(
             new CreateApiKeyRequest("script", UserApiKeyScope.Full, null), default);
 
         if (allowed)
@@ -514,6 +519,21 @@ public sealed class AuthHardeningTests : IDisposable
             Assert.Equal("error.account.recentSignInRequired", CodeOf(result));
             Assert.Empty(db.UserApiKeys);
         }
+    }
+
+    // The window read the account's last sign-in, written by a sign-in on any device, so a stolen session could
+    // mint a durable key as soon as its owner signed in anywhere (bug hunt L04-01).
+    [Fact]
+    public async Task A_recent_sign_in_on_another_device_does_not_let_an_old_session_mint()
+    {
+        var userId = _db.SeedUser("sso", MakiPermission.None, configure: u => u.LastLoginAt = _clock.GetUtcNow().UtcDateTime);
+        using var db = _db.NewContext(userId);
+
+        var result = await Account(db, userId, sessionSignedInMinutesAgo: 60 * 24).CreateApiKey(
+            new CreateApiKeyRequest("script", UserApiKeyScope.Full, null), default);
+
+        Assert.Equal("error.account.recentSignInRequired", CodeOf(result));
+        Assert.Empty(db.UserApiKeys);
     }
 
     private async Task<OidcRuntimeOptions> OidcOnlyAsync(MakiDbContext db)
@@ -529,21 +549,18 @@ public sealed class AuthHardeningTests : IDisposable
     }
 
     [Theory]
-    [InlineData(-5, true)]
-    [InlineData(-30, false)]
+    [InlineData(5, true)]
+    [InlineData(30, false)]
     public async Task Under_oidc_only_a_stored_password_is_not_asked_for_and_a_recent_sign_in_is(
-        int minutesSinceSignIn, bool allowed)
+        int sessionSignedInMinutesAgo, bool allowed)
     {
         var userId = _db.SeedUser("linked", MakiPermission.None, configure: u =>
-        {
-            u.PasswordHash = IdentityTestKit.Hash(u, Password);
-            u.LastLoginAt = _clock.GetUtcNow().UtcDateTime.AddMinutes(minutesSinceSignIn);
-        });
+            u.PasswordHash = IdentityTestKit.Hash(u, Password));
         LinkOidc(userId, "linked-sub");
         using var db = _db.NewContext(userId);
         var oidc = await OidcOnlyAsync(db);
 
-        var result = await Account(db, userId, oidc: oidc).CreateApiKey(
+        var result = await Account(db, userId, oidc: oidc, sessionSignedInMinutesAgo: sessionSignedInMinutesAgo).CreateApiKey(
             new CreateApiKeyRequest("script", UserApiKeyScope.Full, null), default);
 
         if (allowed)
@@ -580,8 +597,7 @@ public sealed class AuthHardeningTests : IDisposable
     public async Task Mint_proof_reports_the_password_or_the_sign_in_time_left()
     {
         var withPassword = SeedWithPassword("ada");
-        var sso = _db.SeedUser("sso", MakiPermission.None, configure: u =>
-            u.LastLoginAt = _clock.GetUtcNow().UtcDateTime.AddMinutes(-4));
+        var sso = _db.SeedUser("sso", MakiPermission.None);
         LinkOidc(sso, "sso-sub");
         using var db = _db.NewContext();
         var oidc = await OidcAsync(db);
@@ -594,7 +610,7 @@ public sealed class AuthHardeningTests : IDisposable
         Assert.False(password.CanSignInAgain);
 
         var recent = Assert.IsType<MintProofDto>(Assert.IsType<OkObjectResult>(
-            await Account(ssoDb, sso, oidc: oidc).GetMintProof()).Value);
+            await Account(ssoDb, sso, oidc: oidc, sessionSignedInMinutesAgo: 4).GetMintProof()).Value);
         Assert.Equal(MintProof.RecentSignIn, recent.Proof);
         Assert.Equal(6 * 60, recent.RecentSignInSecondsLeft);
         Assert.True(recent.CanSignInAgain);
@@ -919,5 +935,14 @@ public sealed class AuthHardeningTests : IDisposable
         public Task<bool> IsRequestValidAsync(HttpContext httpContext) => Task.FromResult(true);
         public Task ValidateRequestAsync(HttpContext httpContext) => Task.CompletedTask;
         public void SetCookieTokenAndHeader(HttpContext httpContext) { }
+    }
+
+    [Fact]
+    public void Settings_SetOpds_carries_LoginRateLimit()
+    {
+        var attr = typeof(SettingsController).GetMethod(nameof(SettingsController.SetOpds))!
+            .GetCustomAttributes(typeof(LoginRateLimitAttribute), inherit: false);
+
+        Assert.Single(attr);
     }
 }

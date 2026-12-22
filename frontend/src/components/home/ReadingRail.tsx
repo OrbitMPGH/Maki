@@ -9,6 +9,7 @@ import { plural } from '@lingui/core/macro'
 import { Rail } from '../ui/Rail'
 import { coverSrcSet, RAIL_CARD_SIZES } from '../../lib/coverSrcSet'
 import { ReadingCardMenu } from './ReadingCardMenu'
+import { fadeInImage } from '../../lib/useImageReveal'
 
 /**
  * Horizontal rail of "open this chapter" posters, for Home's Continue reading.
@@ -23,7 +24,7 @@ export const ReadingRail = memo(function ReadingRail({ items }: { items: HomeRea
       {items.map((item) => (
         <div
           key={item.chapterId}
-          className={item.coverAccent ? 'discover-rail-item reading-card has-accent' : 'discover-rail-item reading-card'}
+          className="discover-rail-item reading-card"
           style={item.coverAccent ? ({ '--series-accent': item.coverAccent } as CSSProperties) : undefined}
         >
           <ReadingCard item={item} />
@@ -56,6 +57,7 @@ export const ReadingCard = memo(function ReadingCard({ item, note }: { item: Hom
       <div className="cover-poster" data-series-cover={item.seriesId}>
         {item.coverUrl ? (
           <img
+            {...fadeInImage}
             src={item.coverUrl}
             srcSet={coverSrcSet(item.coverUrl)}
             sizes={RAIL_CARD_SIZES}
@@ -93,10 +95,13 @@ export const ReadingCard = memo(function ReadingCard({ item, note }: { item: Hom
               )
             )}
           </div>
-          {resumePct !== null && (
+          {resumePct !== null ? (
             <div className="home-resume-bar" data-tip={t`Page ${pageNumber} of ${pageCount}`}>
               <div className="home-resume-fill" style={{ width: `${resumePct}%` }} />
             </div>
+          ) : (
+            // Holds the bar's height, so this card's pills line up with its neighbours'.
+            <div className="home-resume-bar" data-empty aria-hidden />
           )}
         </div>
       </div>

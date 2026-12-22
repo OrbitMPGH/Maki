@@ -31,6 +31,7 @@ internal sealed class TrayApp : ApplicationContext
     private bool _openWhenReady;
     private string? _announcedVersion;
     private int _port;
+    private string _baseUrl = "http://localhost:8990";
 
     public TrayApp(bool firstRun)
     {
@@ -39,6 +40,7 @@ internal sealed class TrayApp : ApplicationContext
 
         _open = new ToolStripMenuItem(Strings.Get("desktop.tray.open"), null, (_, _) => OpenInBrowser())
         {
+            Enabled = false,
             Font = new Font(SystemFonts.MenuFont ?? Control.DefaultFont, FontStyle.Bold),
         };
         _start = new ToolStripMenuItem(Strings.Get("desktop.tray.start"), null, (_, _) => StartServer()) { Visible = false };
@@ -70,7 +72,7 @@ internal sealed class TrayApp : ApplicationContext
         };
         _icon.MouseClick += (_, e) =>
         {
-            if (e.Button == MouseButtons.Left) OpenInBrowser();
+            if (e.Button == MouseButtons.Left && _open.Enabled) OpenInBrowser();
         };
 
         _server.Exited += code => _ui.Post(_ => OnServerExited(code), null);
@@ -92,7 +94,9 @@ internal sealed class TrayApp : ApplicationContext
 
     private void StartServer()
     {
-        _port = DesktopPaths.Port();
+        var (host, port) = DesktopPaths.Endpoint();
+        _port = port;
+        _baseUrl = $"http://{host}:{port}";
         _start.Visible = false;
 
         if (!PortIsFree(_port))
@@ -125,7 +129,7 @@ internal sealed class TrayApp : ApplicationContext
         {
             try
             {
-                using var response = await http.GetAsync($"http://localhost:{_port}/initialize.json");
+                using var response = await http.GetAsync($"{_baseUrl}/initialize.json");
                 if (response.IsSuccessStatusCode)
                 {
                     SetState(running: true);
@@ -144,6 +148,9 @@ internal sealed class TrayApp : ApplicationContext
 
             await Task.Delay(1000);
         }
+
+        if (!_stopping)
+            SetState(_server.IsRunning);
     }
 
     private void OnServerExited(int code)
@@ -206,7 +213,7 @@ internal sealed class TrayApp : ApplicationContext
             Directory.CreateDirectory(DesktopPaths.ConfigDir);
             await File.WriteAllTextAsync(DesktopPaths.UpdateReadyFile, version);
         }
-        catch (IOException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
         }
 
@@ -232,6 +239,7 @@ internal sealed class TrayApp : ApplicationContext
     private async Task QuitAsync()
     {
         _stopping = true;
+        _open.Enabled = false;
         _updateTimer.Stop();
         _icon.Text = Strings.Get("desktop.tray.tooltipStopping");
         await _server.StopAsync(TimeSpan.FromSeconds(30));
@@ -265,13 +273,13 @@ internal sealed class TrayApp : ApplicationContext
         {
             File.Delete(DesktopPaths.UpdateReadyFile);
         }
-        catch (IOException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
         }
     }
 
     private void OpenInBrowser() =>
-        Process.Start(new ProcessStartInfo($"http://localhost:{_port}/") { UseShellExecute = true });
+        Process.Start(new ProcessStartInfo($"{_baseUrl}/") { UseShellExecute = true });
 
     private static void OpenFolder(string path)
     {

@@ -346,33 +346,39 @@ msgstr "章が異なるシリーズに属しています"
 
 #. English: {label} is already a chapter of this series
 #: src/Maki.Api/Controllers/ChapterController.cs
+#, fuzzy
 msgid "error.chapter.numberTaken"
-msgstr ""
+msgstr "{label}はこのシリーズですでに章になっています"
 
 #. English: {label} is already a chapter, and the two can't be merged while both have reading progress or one is downloading
 #: src/Maki.Api/Controllers/ChapterController.cs
+#, fuzzy
 msgid "error.chapter.cannotMerge"
-msgstr ""
+msgstr "{label}はすでに章になっています。両方に読書の進捗があるか、どちらかがダウンロード中のため、2つを統合できません。"
 
 #. English: A chapter number can't be negative
 #: src/Maki.Api/Controllers/ChapterController.cs
+#, fuzzy
 msgid "error.chapter.numberInvalid"
-msgstr ""
+msgstr "章番号を負の数にすることはできません"
 
 #. English: A volume number can't be negative
 #: src/Maki.Api/Controllers/ChapterController.cs
+#, fuzzy
 msgid "error.chapter.volumeInvalid"
-msgstr ""
+msgstr "巻番号を負の数にすることはできません"
 
 #. English: A chapter with no number or volume needs a title
 #: src/Maki.Api/Controllers/ChapterController.cs
+#, fuzzy
 msgid "error.chapter.oneShotNeedsTitle"
-msgstr ""
+msgstr "番号も巻もない章には、タイトルが必要です"
 
 #. English: Choose a shift or a volume to change
 #: src/Maki.Api/Controllers/ChapterController.cs
+#, fuzzy
 msgid "error.chapter.nothingToChange"
-msgstr ""
+msgstr "変更するずれ、または巻を選んでください"
 
 #. The cause is in the server log.
 #. English: Could not queue the chapter. Details are in the server log.
@@ -1150,6 +1156,11 @@ msgstr "フォルダーが見つかりません"
 msgid "error.libraryImport.folderOwnedByOtherSeries"
 msgstr "このフォルダーはすでにライブラリ内の別のシリーズのものです"
 
+#. English: This folder belongs to another library folder
+#: src/Maki.Api/Services/LibraryImportService.cs
+msgid "error.libraryImport.folderInOtherRoot"
+msgstr ""
+
 #. English: This folder is a library root folder or contains one, so Maki won't import from it
 #: src/Maki.Api/Services/ManualImportService.cs
 #: src/Maki.Api/Controllers/DropFolderController.cs
@@ -1187,6 +1198,11 @@ msgstr "無効なフォルダー名です。"
 #, fuzzy
 msgid "error.libraryImport.mergeLeftFiles"
 msgstr "シリーズフォルダーに同じ名前のファイルがすでにあるため、{count}個のファイルが「{folder}」に残りました"
+
+#. English: {count, plural, one {# file stayed in "{folder}" because it was in use} other {# files stayed in "{folder}" because they were in use}}
+#: src/Maki.Api/Services/LibraryImportService.cs
+msgid "error.libraryImport.mergeLockedFiles"
+msgstr ""
 
 #. English: Metadata lookup failed
 #: src/Maki.Api/Services/LibraryImportService.cs
@@ -1336,6 +1352,11 @@ msgstr "このシリーズのソースをまだ検索中です。少し経って
 msgid "error.libraryImport.undoNeedsDeleteSeries"
 msgstr "このインポートの取り消しではシリーズを削除します。自分で実行したインポートでない場合は、「シリーズを削除」の権限が必要です。"
 
+#. English: Undoing this import puts the series back in the archive. That needs the Archive series permission.
+#: src/Maki.Api/Services/LibraryImportUndoService.cs
+msgid "error.libraryImport.undoNeedsArchiveSeries"
+msgstr ""
+
 #. English: The series was removed from the library since the import, so there is nothing to undo
 #: src/Maki.Api/Services/LibraryImportUndoService.cs
 #, fuzzy
@@ -1344,8 +1365,9 @@ msgstr "インポート後にシリーズがライブラリから削除された
 
 #. English: This series already has a MangaBaka match
 #: src/Maki.Api/Controllers/SeriesMetadataController.cs
+#, fuzzy
 msgid "error.metadata.alreadyLinked"
-msgstr ""
+msgstr "このシリーズには、すでにMangaBakaの一致があります"
 
 #. English: That file is not an image Maki can use. Upload a JPEG, PNG, GIF or WebP no larger than {pixels} pixels on either side.
 #: src/Maki.Api/Controllers/MediaCoverController.cs
@@ -1385,8 +1407,9 @@ msgstr "年は{minYear}から{maxYear}の間で指定してください。"
 
 #. English: Another series in the library already has this MangaBaka match
 #: src/Maki.Api/Controllers/SeriesMetadataController.cs
+#, fuzzy
 msgid "error.metadata.linkTaken"
-msgstr ""
+msgstr "ライブラリ内の別のシリーズが、このMangaBakaの一致をすでに持っています"
 
 #. English: The provider rates this series above your content rating limit, so its rating can't be reset.
 #: src/Maki.Api/Controllers/SeriesMetadataController.cs
@@ -1714,8 +1737,9 @@ msgstr "このアカウントでプッシュ通知がオンになっている端
 
 #. English: This download is being imported. Try again once the import finishes.
 #: src/Maki.Api/Controllers/QueueController.cs
+#, fuzzy
 msgid "error.queue.importInProgress"
-msgstr ""
+msgstr "このダウンロードはインポート中です。インポートが終わってから、もう一度お試しください。"
 
 #. English: Item has no chapter to resolve
 #: src/Maki.Api/Controllers/QueueController.cs
@@ -2170,6 +2194,11 @@ msgstr "このリクエストは以前に承認されており、そのシリー
 #, fuzzy
 msgid "error.requests.chapterRangeInvalid"
 msgstr "最後の章を最初の章より前にすることはできません"
+
+#. English: A note can be at most {max} characters
+#: src/Maki.Api/Controllers/SeriesRequestsController.cs
+msgid "error.requests.noteTooLong"
+msgstr ""
 
 #. English: This series is above your content rating limit
 #: src/Maki.Api/Controllers/SeriesRequestsController.cs
@@ -3427,6 +3456,11 @@ msgstr "このモデルは今ページの処理に使われています。少し
 msgid "error.upscaling.unknownModel"
 msgstr "Makiはそのモデルを知りません。"
 
+#. English: Tick at least one model.
+#: src/Maki.Api/Controllers/UpscalingController.cs
+msgid "error.upscaling.noModel"
+msgstr ""
+
 #. English: You cannot delete your own account
 #: src/Maki.Api/Controllers/UsersController.cs
 #, fuzzy
@@ -3826,6 +3860,21 @@ msgstr "プロキシは動作していますが、FlareSolverrがそれを経由
 msgid "error.settings.flaresolverrNoResponse"
 msgstr "FlareSolverrが応答しませんでした"
 
+#. English: Enter a Madokami username and password
+#: src/Maki.Api/Controllers/SettingsController.cs
+msgid "error.settings.madokamiNotConfigured"
+msgstr ""
+
+#. English: Madokami refused this username and password
+#: src/Maki.Api/Controllers/SettingsController.cs
+msgid "error.settings.madokamiLoginRefused"
+msgstr ""
+
+#. English: Madokami did not respond
+#: src/Maki.Api/Controllers/SettingsController.cs
+msgid "error.settings.madokamiNoResponse"
+msgstr ""
+
 #. {language} is the code the caller sent, e.g. "xx".
 #. English: Maki has no volume or chapter words for the language "{language}"
 #: src/Maki.Api/Controllers/SettingsController.cs
@@ -3853,11 +3902,24 @@ msgstr "形式のトークン内に「<」または「>」があります"
 msgid "error.naming.braceInsideToken"
 msgstr "形式のトークン内に左中括弧は含められません"
 
+#. English: Format must be a single line
+#: src/Maki.Core/Naming/NamingFormatter.cs
+#, fuzzy
+msgid "error.naming.controlCharacters"
+msgstr "形式は1行でなければなりません"
+
 #. English: Format cannot contain ".."
 #: src/Maki.Core/Naming/NamingFormatter.cs
 #, fuzzy
 msgid "error.naming.doubleDot"
 msgstr "形式に「..」は含められません"
+
+#. {block} is the offending optional block as the caller wrote it, markers included, e.g. "<{Chapter Title}|>".
+#. English: {block} has an empty alternative
+#: src/Maki.Core/Naming/NamingFormatter.cs
+#, fuzzy
+msgid "error.naming.emptyAlternative"
+msgstr "{block}に空の候補があります"
 
 #. The library settings save's field label for a bad chapter format, used as {field} in
 #. error.naming.formatInvalid.
@@ -3866,6 +3928,13 @@ msgstr "形式に「..」は含められません"
 #, fuzzy
 msgid "error.naming.fieldChapterFormat"
 msgstr "章の形式"
+
+#. Same, for the chapter display title format.
+#. English: Chapter title format
+#: src/Maki.Api/Controllers/SettingsController.cs
+#, fuzzy
+msgid "error.naming.fieldChapterTitleFormat"
+msgstr "章タイトルの形式"
 
 #. Same, for the series folder format.
 #. English: Series folder format
@@ -3888,6 +3957,19 @@ msgstr "形式を空欄にはできません"
 #, fuzzy
 msgid "error.naming.formatInvalid"
 msgstr "{field}: {reason}"
+
+#. {max} is the maximum character count allowed for a display format.
+#. English: Format must be at most {max} characters
+#: src/Maki.Core/Naming/NamingFormatter.cs
+#, fuzzy
+msgid "error.naming.formatTooLong"
+msgstr "形式は{max}文字以内にしてください"
+
+#. English: Format needs at least one chapter token (number, volume, VolChap, or title)
+#: src/Maki.Core/Naming/NamingFormatter.cs
+#, fuzzy
+msgid "error.naming.needsChapterToken"
+msgstr "形式には、章のトークン（番号、巻、VolChap、タイトルのいずれか）を1つ以上含めてください"
 
 #. "<" and ">" are the literal optional block markers in a naming format; keep them as is.
 #. English: Format has a <...> block inside another one
@@ -3928,6 +4010,13 @@ msgstr "{token}の桁埋めには0を使ってください（例: {example}）"
 #, fuzzy
 msgid "error.naming.pathSeparators"
 msgstr "形式にパス区切り文字は使えません。名前はフォルダーまたはファイル1階層分です。"
+
+#. {token} is a valid token name that cannot be used in the chapter display title format.
+#. English: {token} cannot be used in a chapter title format
+#: src/Maki.Core/Naming/NamingFormatter.cs
+#, fuzzy
+msgid "error.naming.tokenNotAllowedInDisplay"
+msgstr "{token}は章タイトルの形式には使えません"
 
 #. English: Unknown token: {token}
 #: src/Maki.Core/Naming/NamingFormatter.cs
@@ -4813,37 +4902,55 @@ msgstr "{series}：{chapter}章を置き換えられず、元に戻せません�
 
 #. English: Upgrade left a chapter without its file
 #: src/Maki.Api/Services/ChapterDownloadProcessor.cs
+#, fuzzy
 msgid "inbox.upgrade.restoreFailedGone.title"
-msgstr ""
+msgstr "アップグレードの結果、章にファイルがなくなりました"
 
 #. Admins only. The original file could not be put back, and its copy in the trash is gone too.
 #. English: {series}: chapter {chapter} could not be replaced or put back, and the original is no longer in the trash
 #: src/Maki.Api/Services/ChapterDownloadProcessor.cs
+#, fuzzy
 msgid "inbox.upgrade.restoreFailedGone.body"
-msgstr ""
+msgstr "{series}の{chapter}章を置き換えることも元に戻すこともできませんでした。元のファイルは、もうゴミ箱にありません。"
 
 #. English: Page conversion left a file changed
 #: src/Maki.Api/Services/PageConversionService.cs
+#, fuzzy
 msgid "inbox.conversion.restoreFailed.title"
-msgstr ""
+msgstr "ページ変換の結果、ファイルが変更されたままになりました"
 
 #. Admins only. {file} and {trashPath} are paths inside the root folder, shown as they are. The original
 #. file is still in the trash and has to be moved back by hand. The file is not converted again until then.
 #. English: {series}: {file} could not be replaced with its converted copy or put back. The original file is at {trashPath}
 #: src/Maki.Api/Services/PageConversionService.cs
+#, fuzzy
 msgid "inbox.conversion.restoreFailed.body"
-msgstr ""
+msgstr "{series}: {file}を変換後のコピーで置き換えることも、元に戻すこともできませんでした。元のファイルは{trashPath}にあります。"
 
 #. English: Page conversion left a file changed
 #: src/Maki.Api/Services/PageConversionService.cs
+#, fuzzy
 msgid "inbox.conversion.restoreFailedGone.title"
-msgstr ""
+msgstr "ページ変換の結果、ファイルが変更されたままになりました"
 
 #. Admins only. {file} is a path inside the root folder, shown as it is. The original could not be put back,
 #. and its copy in the trash is gone too.
 #. English: {series}: {file} could not be replaced with its converted copy or put back, and the original is no longer in the trash
 #: src/Maki.Api/Services/PageConversionService.cs
+#, fuzzy
 msgid "inbox.conversion.restoreFailedGone.body"
+msgstr "{series}: {file}を変換後のコピーで置き換えることも、元に戻すこともできませんでした。元のファイルもゴミ箱からなくなっています。"
+
+#. English: Page conversion skipped a file
+#: src/Maki.Api/Services/PageConversionService.cs
+msgid "inbox.conversion.interrupted.title"
+msgstr ""
+
+#. Admins only. {file} is a path inside the root folder, shown as it is. Maki stopped twice while converting
+#. this file, most likely because a page needed more memory than the server has. The file is left as it was.
+#. English: {series}: {file} was left as it was because Maki stopped twice while converting it
+#: src/Maki.Api/Services/PageConversionService.cs
+msgid "inbox.conversion.interrupted.body"
 msgstr ""
 
 #. English: Chapters upgraded
@@ -4951,6 +5058,17 @@ msgstr "ソースを照合しましたが、一部は検索できませんでし
 msgid "inbox.sourceMatch.matchedSomeFailed.body"
 msgstr "{series}：{sources}を照合しました。{failed}は検索できませんでした。復旧したら再度照合してください。"
 
+#. English: New sources found
+#: src/Maki.Api/Jobs/SourceDiscoveryJob.cs
+msgid "inbox.sourceMatch.discovered.title"
+msgstr ""
+
+#. {sources} is a comma-separated list of site names, none of which are translated.
+#. English: {series}: now also on {sources}
+#: src/Maki.Api/Jobs/SourceDiscoveryJob.cs
+msgid "inbox.sourceMatch.discovered.body"
+msgstr ""
+
 #. English: Sources could not be searched
 #: src/Maki.Api/Services/SourceMatchWorkerHostedService.cs
 #, fuzzy
@@ -5003,6 +5121,16 @@ msgstr "フォロー中のクリエイターの新着"
 #, fuzzy
 msgid "inbox.followedReleases.body"
 msgstr "カタログに{count, plural, other {#件の新作品}}があります。"
+
+#. English: Discover Weekly is ready
+#: src/Maki.Api/Services/DiscoverWeeklyService.cs
+msgid "inbox.discoverWeekly.title"
+msgstr ""
+
+#. English: {count, plural, one {# new series} other {# new series}} picked for this week.
+#: src/Maki.Api/Services/DiscoverWeeklyService.cs
+msgid "inbox.discoverWeekly.body"
+msgstr ""
 
 #. English: {kind, select, sequel {New sequel} prequel {New prequel} spinOff {New spin-off} sideStory {New side story} mainStory {New main story} other {New related work}}
 #: src/Maki.Api/Services/RelatedWorkWatchService.cs
@@ -5961,8 +6089,9 @@ msgstr "{service}がリクエストを制限またはブロックしているた
 #. {service} is the tracker's name. {remote} is the tracker's own id for the entry, which has since been deleted or merged there.
 #. English: {service} has no entry {remote} any more. Syncing this series to it stops until the series is matched to another entry.
 #: src/Maki.Api/Services/ScrobbleService.cs
+#, fuzzy
 msgid "scrobble.error.remoteGone"
-msgstr ""
+msgstr "{service}に{remote}のエントリがなくなりました。別のエントリに一致させるまで、このシリーズの同期は止まります。"
 
 #. {remote} is the tracker's own id for the entry, which has since been deleted or merged there.
 #. English: Entry {remote} is gone from the tracker. The link was cleared and will be matched again next sync.
@@ -6805,6 +6934,11 @@ msgstr "一緒に読了された作品の表をインストール"
 msgid "health.job.pageShare"
 msgstr "ページ共有の表をインストール"
 
+#. English: Install the recommendation ranker
+#: src/Maki.Api/Services/JobLabels.cs
+msgid "health.job.ranker"
+msgstr ""
+
 #. English: Check the drop folder
 #: src/Maki.Api/Services/JobLabels.cs
 #, fuzzy
@@ -6838,6 +6972,11 @@ msgstr ""
 #, fuzzy
 msgid "health.job.followedCreatorReleases"
 msgstr "フォロー中のクリエイターの新しいシリーズを確認"
+
+#. English: Pick Discover Weekly series
+#: src/Maki.Api/Services/JobLabels.cs
+msgid "health.job.discoverWeekly"
+msgstr ""
 
 #. English: Put idle series on hold or drop them
 #: src/Maki.Api/Services/JobLabels.cs
@@ -6922,6 +7061,11 @@ msgstr "おすすめグラフをインストール"
 #, fuzzy
 msgid "health.job.refreshMonitored"
 msgstr "監視中のシリーズの新しい章を確認"
+
+#. English: Look for new sources
+#: src/Maki.Api/Services/JobLabels.cs
+msgid "health.job.sourceDiscovery"
+msgstr ""
 
 #. English: Look for new sequels and spin-offs
 #: src/Maki.Api/Services/JobLabels.cs
@@ -7295,6 +7439,11 @@ msgstr "削除が中断されたため、ファイルは削除されませんで
 #, fuzzy
 msgid "health.operation.error.applyInterrupted"
 msgstr "適用処理が中断されたため、変更をロールバックしました。再試行する前に再スキャンしてください"
+
+#. English: Interrupted operation could not be recovered because its files or records changed; check the folder before retrying
+#: src/Maki.Api/Services/HealthOperationService.cs
+msgid "health.operation.error.recoveryFailed"
+msgstr ""
 
 #. English: A replacement download failed. Request a new repair after reviewing Activity.
 #: src/Maki.Api/Services/HealthWorker.cs
@@ -7673,6 +7822,12 @@ msgid "install.graph.schemaNewer"
 msgstr "公開されたグラフは、このビルドが読み込めるものより新しいスキーマを使用しています。"
 
 #. Identical wording in CoReadInstaller and RecoGraphInstaller, so one key covers both.
+#. English: The published graph is an evaluation build; ignoring it.
+#: src/Maki.Metadata/CoRead/CoReadInstaller.cs
+msgid "install.graph.evaluationBuild"
+msgstr ""
+
+#. Identical wording in CoReadInstaller and RecoGraphInstaller, so one key covers both.
 #. English: The published graph looks truncated; ignoring it.
 #: src/Maki.Metadata/CoRead/CoReadInstaller.cs
 #, fuzzy
@@ -7807,6 +7962,42 @@ msgstr "公開されているページ共有の表は、このビルドより新
 #, fuzzy
 msgid "install.pageShare.truncated"
 msgstr "公開されているページ共有の表が途中で切れているようです。無視します。"
+
+#. English: The local recommendation ranker is already current.
+#: src/Maki.Metadata/Ranking/RankerInstaller.cs
+msgid "install.ranker.current"
+msgstr ""
+
+#. English: The recommendation ranker is turned off.
+#: src/Maki.Metadata/Ranking/RankerInstaller.cs
+msgid "install.ranker.disabled"
+msgstr ""
+
+#. {rows} is the raw install count.
+#. English: Installed the recommendation ranker ({rows, plural, one {# page-share row} other {# page-share rows}})
+#: src/Maki.Metadata/Ranking/RankerInstaller.cs
+msgid "install.ranker.installed"
+msgstr ""
+
+#. English: The recommendation ranker manifest is malformed.
+#: src/Maki.Metadata/Ranking/RankerInstaller.cs
+msgid "install.ranker.manifestMalformed"
+msgstr ""
+
+#. English: Could not read the recommendation ranker manifest.
+#: src/Maki.Metadata/Ranking/RankerInstaller.cs
+msgid "install.ranker.manifestUnavailable"
+msgstr ""
+
+#. English: The published recommendation ranker uses a newer format than this build reads.
+#: src/Maki.Metadata/Ranking/RankerInstaller.cs
+msgid "install.ranker.schemaNewer"
+msgstr ""
+
+#. English: The published recommendation ranker looks truncated; ignoring it.
+#: src/Maki.Metadata/Ranking/RankerInstaller.cs
+msgid "install.ranker.truncated"
+msgstr ""
 
 #. English: The local index is already current.
 #: src/Maki.Metadata/Embedding/PrebuiltIndexInstaller.cs

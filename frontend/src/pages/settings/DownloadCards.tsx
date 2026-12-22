@@ -1,9 +1,11 @@
+import { EmptyState } from '../../components/ui/EmptyState'
+import { Note } from '../../components/ui/Note'
 import { errorText } from '../../api/errorText'
 import { useEffect, useReducer, useRef, useState } from 'react'
 import { ApiError } from '../../api/client'
 import { Trans, Plural, useLingui } from '@lingui/react/macro'
 import { plural, t as now } from '@lingui/core/macro'
-import { ActionIcon, Button, Checkbox, Group, Input, MultiSelect, SegmentedControl, Stack, Switch, Text, TextInput, Tooltip } from '@mantine/core'
+import { ActionIcon, Button, Checkbox, Group, Input, MultiSelect, SegmentedControl, Stack, Switch, Text, TextInput } from '@mantine/core'
 import {
   IconAdjustments,
   IconBook,
@@ -71,6 +73,7 @@ import { useTorrentLifecycleForm } from '../../components/settings/useTorrentLif
 import { SettingsNumberInput } from '../../components/settings/SettingsNumberInput'
 import { SettingsHelp } from '../../components/settings/SettingsHelp'
 import { languageName } from '../../api/titles'
+import { Tooltip } from '../../components/ui/Tooltip'
 
 const LazyManageSourcesModal = retryableLazy(() =>
   import('./ManageSourcesModal').then((m) => ({ default: m.ManageSourcesModal })),
@@ -199,9 +202,9 @@ export function SourceLanguageSection() {
         </Stack>
       )}
       {noneEnabled && (
-        <Text size="sm" c="var(--danger)" mt="md">
+        <Note tone="danger" mt>
           <Trans>At least one language must stay enabled.</Trans>
-        </Text>
+        </Note>
       )}
     </SettingsSection>
   )
@@ -240,22 +243,33 @@ export function SourcePrioritySection() {
   const [sourceOrder, setSourceOrder] = useState<SourceOrderMode>('manual')
   const [scoutOnMatch, setScoutOnMatch] = useState(false)
   const [volumeFirst, setVolumeFirst] = useState(false)
+  const [sourceDiscovery, setSourceDiscovery] = useState(true)
   const volumeFirstMark = useNewControlMark('volume-first')
+  const sourceDiscoveryMark = useNewControlMark('source-discovery')
   const [discarded, discard] = useReducer((n: number) => n + 1, 0)
 
   useSliceSync(
-    settings && { sourceOrder: settings.sourceOrder, scoutOnMatch: settings.scoutOnMatch, volumeFirst: settings.volumeFirst },
+    settings && {
+      sourceOrder: settings.sourceOrder,
+      scoutOnMatch: settings.scoutOnMatch,
+      volumeFirst: settings.volumeFirst,
+      sourceDiscovery: settings.sourceDiscovery,
+    },
     (slice) => {
       setSourceOrder(slice.sourceOrder)
       setScoutOnMatch(slice.scoutOnMatch)
       setVolumeFirst(slice.volumeFirst)
+      setSourceDiscovery(slice.sourceDiscovery)
     },
     discarded,
   )
 
   const dirty =
     settings !== undefined &&
-    (sourceOrder !== settings.sourceOrder || scoutOnMatch !== settings.scoutOnMatch || volumeFirst !== settings.volumeFirst)
+    (sourceOrder !== settings.sourceOrder ||
+      scoutOnMatch !== settings.scoutOnMatch ||
+      volumeFirst !== settings.volumeFirst ||
+      sourceDiscovery !== settings.sourceDiscovery)
 
   const byName = new Map((sources ?? []).map((s) => [s.name, s]))
   const enabled = priority
@@ -273,14 +287,14 @@ export function SourcePrioritySection() {
       id="sources"
       title={<Trans>Sources</Trans>}
       actions={
-        <Button size="xs" leftSection={<IconAdjustments size={16} />} onClick={() => setManaging(true)}>
+        <Button size="xs" variant="light" leftSection={<IconAdjustments size={16} />} onClick={() => setManaging(true)}>
           <Trans>Manage sources</Trans>
         </Button>
       }
       dirty={dirty}
       saving={save.isPending}
       onDiscard={discard}
-      onSave={() => save.mutate({ sourceOrder, scoutOnMatch, volumeFirst }, { onSuccess: savedToast })}
+      onSave={() => save.mutate({ sourceOrder, scoutOnMatch, volumeFirst, sourceDiscovery }, { onSuccess: savedToast })}
     >
       <Input.Wrapper label={t`Pick a source by`} mb="sm">
         <SegmentedControl
@@ -301,6 +315,20 @@ export function SourcePrioritySection() {
         onChange={(e) => setScoutOnMatch(e.currentTarget.checked)}
         mb="sm"
       />
+      <div id="setting-source-discovery" {...sourceDiscoveryMark}>
+        <Switch
+          label={
+            <>
+              {t`Look for new sources`}
+              <NewSettingPill id="source-discovery" />
+            </>
+          }
+          description={t`Every half hour, searches a few series on each site for sources they are not linked to yet.`}
+          checked={sourceDiscovery}
+          onChange={(e) => setSourceDiscovery(e.currentTarget.checked)}
+          mb="sm"
+        />
+      </div>
       <div id="setting-volume-first" {...volumeFirstMark}>
         <Switch
           label={
@@ -369,10 +397,30 @@ const QUEUE_PARENTS: Record<QueuePage, QueuePage> = {
   smart: 'main',
 }
 
+/** The server's range refusals, by the page that holds the field. */
+type QueueField =
+  | 'concurrentChapters'
+  | 'retryMaxAttempts'
+  | 'itemTimeoutMinutes'
+  | 'bulkHoldThreshold'
+  | 'smartDownloadChaptersLeft'
+  | 'smartDownloadChapters'
+
+/** Each range code the server refuses a queue save with: the field it belongs to and the page that edits it. */
+const QUEUE_RANGE_ERRORS: Record<string, { page: QueuePage; field: QueueField }> = {
+  'error.settings.concurrentDownloadsRange': { page: 'concurrent', field: 'concurrentChapters' },
+  'error.settings.retryAttemptsRange': { page: 'retry', field: 'retryMaxAttempts' },
+  'error.settings.downloadTimeoutRange': { page: 'timeout', field: 'itemTimeoutMinutes' },
+  'error.settings.bulkHoldRange': { page: 'autoQueue', field: 'bulkHoldThreshold' },
+  'error.settings.smartChaptersLeftRange': { page: 'smart', field: 'smartDownloadChaptersLeft' },
+  'error.settings.smartChaptersRange': { page: 'smart', field: 'smartDownloadChapters' },
+}
+const QUEUE_RANGE_CODES = Object.keys(QUEUE_RANGE_ERRORS)
+
 export function DownloadQueueSection() {
   const { t } = useLingui()
   const { data: settings } = useDownloadSettings()
-  const save = useSaveDownloadSettings()
+  const save = useSaveDownloadSettings(QUEUE_RANGE_CODES)
   const [concurrentChapters, setConcurrentChapters] = useState<number>(2)
   // One number on screen, two fields on the wire: 0 means retry is off, and turning it off keeps the
   // stored cap so switching it back on doesn't forget what it was.
@@ -421,6 +469,21 @@ export function DownloadQueueSection() {
   const timeout = Number(itemTimeoutMinutes)
   const autoQueue = Number(bulkHoldThreshold)
   const unreadLeft = formatNumber(Number(smartDownloadChaptersLeft))
+  const current: Record<QueueField, number> = {
+    concurrentChapters: Number(concurrentChapters),
+    retryMaxAttempts: retries,
+    itemTimeoutMinutes: clampItemTimeout(timeout),
+    bulkHoldThreshold: autoQueue,
+    smartDownloadChaptersLeft: Number(smartDownloadChaptersLeft),
+    smartDownloadChapters: Number(smartDownloadChapters),
+  }
+  // The reason shows on its field while the field still holds the value the server refused.
+  const fieldError = (code: string) => {
+    const range = QUEUE_RANGE_ERRORS[code]
+    return save.error instanceof ApiError && save.error.code === code && save.variables?.[range.field] === current[range.field]
+      ? save.error.message
+      : undefined
+  }
 
   return (
     <SettingsSection
@@ -428,7 +491,10 @@ export function DownloadQueueSection() {
       title={<Trans>Download queue</Trans>}
       dirty={dirty}
       saving={save.isPending}
-      onDiscard={discard}
+      onDiscard={() => {
+        save.reset()
+        discard()
+      }}
       onSave={() => {
         save.mutate(
           {
@@ -441,7 +507,13 @@ export function DownloadQueueSection() {
             smartDownloadChaptersLeft: Number(smartDownloadChaptersLeft),
             smartDownloadChapters: Number(smartDownloadChapters),
           },
-          { onSuccess: savedToast },
+          {
+            onSuccess: savedToast,
+            onError: (error) => {
+              const page = error instanceof ApiError && error.code ? QUEUE_RANGE_ERRORS[error.code]?.page : undefined
+              if (page && page !== pages.page) pages.open(page)
+            },
+          },
         )
       }}
     >
@@ -508,6 +580,7 @@ export function DownloadQueueSection() {
                 max={8}
                 value={concurrentChapters}
                 onChange={setConcurrentChapters}
+                error={fieldError('error.settings.concurrentDownloadsRange')}
               />
             </SettingsDrillPage>
           )}
@@ -521,6 +594,7 @@ export function DownloadQueueSection() {
                 max={20}
                 value={retryAttempts}
                 onChange={setRetryAttempts}
+                error={fieldError('error.settings.retryAttemptsRange')}
               />
             </SettingsDrillPage>
           )}
@@ -535,6 +609,7 @@ export function DownloadQueueSection() {
                 value={itemTimeoutMinutes}
                 onChange={setItemTimeoutMinutes}
                 settle={clampItemTimeout}
+                error={fieldError('error.settings.downloadTimeoutRange')}
               />
             </SettingsDrillPage>
           )}
@@ -548,6 +623,7 @@ export function DownloadQueueSection() {
                 max={1000}
                 value={bulkHoldThreshold}
                 onChange={setBulkHoldThreshold}
+                error={fieldError('error.settings.bulkHoldRange')}
               />
             </SettingsDrillPage>
           )}
@@ -564,6 +640,7 @@ export function DownloadQueueSection() {
                   max={10}
                   value={smartDownloadChaptersLeft}
                   onChange={setSmartDownloadChaptersLeft}
+                  error={fieldError('error.settings.smartChaptersLeftRange')}
                 />
                 <SettingsNumberInput
                   label={t`Chapters to fetch each time`}
@@ -571,6 +648,7 @@ export function DownloadQueueSection() {
                   max={20}
                   value={smartDownloadChapters}
                   onChange={setSmartDownloadChapters}
+                  error={fieldError('error.settings.smartChaptersRange')}
                 />
               </div>
             </SettingsDrillPage>
@@ -671,6 +749,21 @@ export function FlareSolverrCard() {
   )
 }
 
+export function MadokamiCard() {
+  const { t } = useLingui()
+  return (
+    <ConnectionSettingsCard
+      name="madokami"
+      title="Madokami"
+      description={t`The Madokami source signs in with this account.`}
+      fields={[
+        { key: 'username', label: t`Username` },
+        { key: 'password', label: t`Password`, secret: true },
+      ]}
+    />
+  )
+}
+
 /** The one proxy chosen sources go through: their browser, FlareSolverr and Maki's own requests alike. */
 export function SourceProxyCard() {
   const { t } = useLingui()
@@ -760,7 +853,7 @@ export function SourceProxyCard() {
             style={{ flex: 1, minWidth: 180 }}
           />
           <FieldAction>
-            <Tooltip label={t`Pick a source to test against`} disabled={Boolean(testSource)} withArrow>
+            <Tooltip label={t`Pick a source to test against`} disabled={Boolean(testSource)}>
               <span>
                 <Button variant="default" loading={test.isPending} disabled={!testSource || !url.trim()} onClick={runTest}>
                   <Trans>Test</Trans>
@@ -894,7 +987,7 @@ export function UpgradeScanSection() {
       id="upgrades"
       title={<Trans>Upgrade scan</Trans>}
       actions={
-        <Button size="xs" variant="default" leftSection={<IconSearch size={16} />} loading={scan.isPending} onClick={runScan}>
+        <Button size="xs" variant="light" leftSection={<IconSearch size={16} />} loading={scan.isPending} onClick={runScan}>
           <Trans>Scan now</Trans>
         </Button>
       }
@@ -1482,9 +1575,9 @@ function IndexerOptionsSection({ form }: { form: ReturnType<typeof useIndexerOpt
         </Text>
       )}
       {configured && indexersErrorMessage != null && (
-        <Text size="sm" c="var(--danger)">
+        <Note tone="danger">
           <Trans>Could not load indexers from {backendName}: {indexersErrorMessage}</Trans>
-        </Text>
+        </Note>
       )}
       {configured && indexers && (
         <Stack gap="sm">
@@ -1509,9 +1602,7 @@ function IndexerOptionsSection({ form }: { form: ReturnType<typeof useIndexerOpt
               )
             })}
             {indexers.length === 0 && (
-              <Text size="sm" c="var(--ink-3)">
-                <Trans>No indexers configured in {backendName}.</Trans>
-              </Text>
+              <EmptyState compact mood="asleep" title={t`No indexers configured in ${backendName}`} />
             )}
           </Stack>
           <MultiSelect

@@ -592,12 +592,14 @@ public class RabbitHoleService(
 
         var sameFeel = await semantic.GetSimilarPoolAsync(
             [seed], [], PoolPerLane, PoolPerLane, filters, diversity: Diversity,
+            weights: EmbeddingMath.Weights.SeriesRail,
             coGraph: false, coRead: false, taste: taste, ease: false, stampFranchises: false, feel: feel, ct: ct);
         lanes[RabbitHoleLens.Feel] = sameFeel.Picks.Select(p => p.SeriesId).ToList();
 
         var famous = Famous.GetValue(index, FamousIn);
         var deeper = await semantic.GetSimilarPoolAsync(
             [seed], famous, PoolPerLane, PoolPerLane, filters with { MinRating = DeepMinRating }, diversity: Diversity,
+            weights: EmbeddingMath.Weights.SeriesRail,
             coGraph: false, coRead: false, taste: taste, ease: false, stampFranchises: false, feel: feel, ct: ct);
         lanes[RabbitHoleLens.Deeper] = deeper.Picks.Select(p => p.SeriesId).ToList();
 

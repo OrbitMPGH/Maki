@@ -1,13 +1,13 @@
 import '../../styles/reader.css'
-import { Button, Center, Group, Stack, Switch, Text, VisuallyHidden } from '@mantine/core'
+import { Center, Switch, VisuallyHidden } from '@mantine/core'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { retryableLazy } from '../../lib/retryableLazy'
 import { LazyBoundary } from '../../components/LazyOverlay'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { IconCloudOff } from '../../lib/icons'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { api, ApiError, isOfflineUnavailable } from '../../api/client'
 import { Trans, useLingui } from '@lingui/react/macro'
+import { EmptyState } from '../../components/ui/EmptyState'
 import { useDocumentTitle } from '../../lib/documentTitle'
 import { getConnectivity, useConnectivity } from '../../lib/connectivity'
 import { settleQueuedProgress } from '../../pwa/progressQueue'
@@ -37,6 +37,8 @@ import NotesMargin from './NotesMargin'
 import { RatingCheckpointPrompt } from '../../components/series/RatingCheckpointPrompt'
 import { useDismissRatingCheckpoint, useRatingCheckpoint, useSetProvisionalRating } from '../../api/hooks'
 import { useRatingFormat } from '../../api/ratings'
+import { useChapterNotes } from '../../api/notes'
+import { useSeriesOutlook } from '../../api/releases'
 import { notifications } from '../../lib/toast'
 import { t as now } from '@lingui/core/macro'
 import ShortcutSheet from './ShortcutSheet'
@@ -49,11 +51,11 @@ import PagedView from './PagedView'
 import PageStrip from './PageStrip'
 import ReaderToolbar from './ReaderToolbar'
 import { OVERLAY_Z } from './overlayZ'
-import { probeWebtoon } from './pageShape'
+import { peekWebtoonGuess, probeWebtoon, webtoonFromSizes } from './pageShape'
 import { BACKGROUNDS, enhanceFor, toneFilter, useReaderPrefs, type ReaderPrefs } from './prefs'
 import { effectiveEnhanceMethod } from './enhanceMethods'
 import { usePageUrls, usePreload, useWarmChapter } from './usePageUrls'
-import { useReaderProgress } from './useReaderProgress'
+import { useReaderProgress, worthResending } from './useReaderProgress'
 import { adjacentBookmark } from './bookmarkSteps'
 import { useReaderBack } from './useReaderBack'
 import { useReaderGround } from './useEdgeBackground'
@@ -99,6 +101,11 @@ const WARM_NEXT_WITHIN = 3
 const RECAP_SKIPPED_MS = 2400
 /** How long a chapter's first render waits for its credit pages. Later than this, only the end is trimmed. */
 const CREDITS_WAIT_MS = 1200
+let creditsWaitMs = CREDITS_WAIT_MS
+
+export function setCreditsWaitMsForTest(ms: number | null) {
+  creditsWaitMs = ms ?? CREDITS_WAIT_MS
+}
 const PLAIN_SEEK = { offset: 0, smooth: false }
 const CHROME_HIDE_MS = 4000
 // Pages measured before a chapter's width is saved as the series' own.
@@ -109,6 +116,8 @@ const NO_AUTO_PAGES: AutoPages = { wanted: NO_PAGES, plain: NO_PAGES }
 // a fling or a held key, and must not carry on through the next chapter boundary.
 const CHAPTER_SETTLE_MS = 800
 const FLUSH_WAIT_MS = 2000
+/** How long a failed chapter-change write waits before its one retry. */
+const FLUSH_RETRY_MS = 3000
 // A screen step in continuous mode moves this share of the viewport, so the last lines read stay on
 // screen at the top and the eye finds its place again.
 const STRIP_STEP_SHARE = 0.85
@@ -125,17 +134,24 @@ const MAX_STRIP_HISTORY = 64
  * Whether the chapter at `urls` reads as a webtoon, once known; undefined while the probe runs.
  * False whenever detection does not apply, so nothing waits on it.
  */
-function useWebtoonGuess(urls: string[], active: boolean, from: number): boolean | undefined {
+function useWebtoonGuess(
+  urls: string[],
+  active: boolean,
+  from: number,
+  sizes: ReaderManifest['pageSizes'],
+): boolean | undefined {
+  const cached = active && urls.length > 0 ? (webtoonFromSizes(sizes, from) ?? peekWebtoonGuess(urls, from)) : undefined
   const [guess, setGuess] = useState<{ urls: string[]; webtoon: boolean } | null>(null)
   useEffect(() => {
-    if (!active || urls.length === 0) return
+    if (!active || urls.length === 0 || cached !== undefined) return
     const controller = new AbortController()
     void probeWebtoon(urls, from, controller.signal).then((webtoon) => {
       if (!controller.signal.aborted) setGuess({ urls, webtoon })
     })
     return () => controller.abort()
-  }, [urls, active, from])
+  }, [urls, active, from, cached])
   if (!active) return false
+  if (cached !== undefined) return cached
   return guess?.urls === urls ? guess.webtoon : undefined
 }
 
@@ -268,6 +284,12 @@ export default function ReaderPage() {
   const phoneSheet = usePhoneSheet()
   const [searchParams, setSearchParams] = useSearchParams()
   const notesParam = searchParams.get('notes')
+  const pageParam = searchParams.get('page')
+  // A link to one page (Last pages on the series page and Home) opens the chapter there instead of
+  // at its saved place, once. From 1, as the strip labels pages.
+  const askedPageRef = useRef<{ chapterId: number; page: number } | null>(null)
+  // The chapter that opened at an asked page: that page is a look back, not a place to save.
+  const [peekFor, setPeekFor] = useState<number | null>(null)
 
   const pageCount = manifest?.pageCount ?? 0
   const urls = usePageUrls(chapterId, pageCount, manifest?.pageVersion)
@@ -305,7 +327,7 @@ export default function ReaderPage() {
   const shownUrls = useMemo(() => (first === 0 && last === urls.length - 1 ? urls : urls.slice(first, last + 1)), [urls, first, last])
 
   const autoWanted = prefs.autoWebtoon && prefs.mode !== 'vertical' && !picked?.mode && pageCount > 0
-  const webtoon = useWebtoonGuess(urls, autoWanted, manifest?.resumePage ?? 0)
+  const webtoon = useWebtoonGuess(urls, autoWanted, manifest?.resumePage ?? 0, manifest?.pageSizes)
   const autoVertical = autoWanted && webtoon === true
   const mode = autoVertical ? 'vertical' : prefs.mode
   // Only the strip can end part way down a page; the paged layouts show the last page whole.
@@ -390,6 +412,7 @@ export default function ReaderPage() {
   // A one-page chapter has no page before it, so the hold has to be sent as `completed: false`.
   const holdCompletion = heldBack && recordedTo >= pageCount - 1
 
+  // list-state: bookmarks only mark pages; a failed load leaves the marks off and the reader works on.
   const { data: bookmarks, isLoading: bookmarksLoading } = useBookmarks(chapterId)
   const toggleBookmark = useToggleBookmark(chapterId)
   // A toggle cannot be replayed safely, so bookmarks wait for the connection.
@@ -557,6 +580,11 @@ export default function ReaderPage() {
       (mode === 'vertical'
         ? page >= last + 1 - WARM_NEXT_WITHIN
         : spreadIndex >= spreads.length - WARM_NEXT_WITHIN))
+  // What the end screen adds below its centred heading, loaded while the last pages are up so it opens
+  // whole instead of growing and re-centring when they land: the chapter's notes (a chapter with none
+  // needs no list) and, with no next chapter, when the next one is likely.
+  useChapterNotes(manifest?.chapterId ?? 0, nearEnd && (manifest?.noteCount ?? 0) > 0)
+  useSeriesOutlook(manifest?.seriesId ?? 0, nearEnd && manifest != null && manifest.nextChapterId == null)
   useWarmChapter(
     manifest?.nextChapterId ?? null,
     resumedFor === manifest?.chapterId && nearEnd && prefs.preload > 0,
@@ -630,7 +658,7 @@ export default function ReaderPage() {
   // On a phone the notes sheet covers the page, so nothing is being read while it is up.
   const clock = useReadingClock(tracking, notesOpen && phoneSheet, autoScrolling)
   const stripOffset = useStripOffset(stripTracker, mode === 'vertical' && tracking && !finished, chapterId, recordedTo, resumedAt)
-  const { settle: settleProgress, rebase: rebaseProgress } = useReaderProgress(
+  const { settle: settleProgress, rebase: rebaseProgress, holding: holdingProgress } = useReaderProgress(
     manifest?.chapterId,
     manifest?.seriesId,
     finished ? pageCount - 1 : recordedTo,
@@ -641,6 +669,7 @@ export default function ReaderPage() {
     onFlushed,
     stripOffset,
     () => liveStripOffset(stripTracker, finished ? pageCount - 1 : recordedTo, stripOffset),
+    peekFor !== null && peekFor === manifest?.chapterId,
   )
 
   /**
@@ -701,10 +730,16 @@ export default function ReaderPage() {
     setCreditsWaited(null)
     const shown = creditWindow(manifest.pageCount, found, true, true)
     const lastPage = Math.max(0, manifest.pageCount - 1)
-    const stored = queued.resumePage <= lastPage ? Math.max(0, queued.resumePage) : 0
+    const asked = askedPageRef.current?.chapterId === manifest.chapterId ? askedPageRef.current.page : null
+    if (asked !== null) askedPageRef.current = null
+    // Turning back into a chapter lands on its last page: a look back too, so turning forward again
+    // without moving inside it does not complete it.
+    setPeekFor(asked !== null || toEnd ? manifest.chapterId : null)
+    const stored =
+      asked !== null ? Math.min(asked, lastPage) : queued.resumePage <= lastPage ? Math.max(0, queued.resumePage) : 0
     // A position inside a run of pages left out opens at the nearest page shown.
     const saved = clampToWindow(stored, shown)
-    const resumed = !toEnd && saved === queued.resumePage ? queued.resumeOffset : 0
+    const resumed = asked === null && !toEnd && saved === queued.resumePage ? queued.resumeOffset : 0
     const fromStart = !toEnd && saved === shown.first && stored <= shown.first && resumed === 0
     // Opened at its first page shown, the strip starts below a banner fused into the top of it. A
     // position inside a banner cut from the bottom of the last page shown opens at the cut.
@@ -726,7 +761,7 @@ export default function ReaderPage() {
   // The first render waits for the credit pages only so long.
   useEffect(() => {
     if (!creditsPending || resumedFor === chapterId) return
-    const timer = setTimeout(() => setCreditsWaited(chapterId), CREDITS_WAIT_MS)
+    const timer = setTimeout(() => setCreditsWaited(chapterId), creditsWaitMs)
     return () => clearTimeout(timer)
   }, [creditsPending, resumedFor, chapterId])
 
@@ -806,6 +841,20 @@ export default function ReaderPage() {
     )
   }, [notesParam, chapterId, setSearchParams])
 
+  useEffect(() => {
+    if (pageParam === null) return
+    const page = Number(pageParam)
+    if (Number.isInteger(page) && page >= 1) askedPageRef.current = { chapterId, page: page - 1 }
+    setSearchParams(
+      (current) => {
+        const next = new URLSearchParams(current)
+        next.delete('page')
+        return next
+      },
+      { replace: true },
+    )
+  }, [pageParam, chapterId, setSearchParams])
+
   // Captured so it runs before the reader's own Escape, which leaves for the series page. The
   // shortcut sheet sits above the notes and takes Escape first. In a text field Escape only leaves
   // the field, and a composer holding unsaved text keeps the panel open.
@@ -870,7 +919,10 @@ export default function ReaderPage() {
       leavingRef.current = true
       enterAtEndRef.current = toEnd
       // Same gate as the position writer: before the resume lands, `page` is 0 and not a position.
-      if (manifest && tracking) {
+      // A chapter still held where it was opened (an asked page, or its end after turning back into
+      // it) is left without a write, so passing through it never completes it.
+      const held = holdingProgress()
+      if (manifest && tracking && (finished || !held)) {
         const done = complete || finished
         // Banked time belongs to the chapter being left, and the next chapter's clock starts
         // from nothing, so it has to go out with this write or it is lost.
@@ -885,7 +937,13 @@ export default function ReaderPage() {
         const flushed = (async () => {
           await settleProgress()
           const completed = done || (holdCompletion ? false : undefined)
-          await flushProgress(leftId, seriesId, at, completed, seconds, pageCount, offset).catch(() => {})
+          // Nothing resends this write once the reader has moved on, so a failure (a Wi-Fi blip, a
+          // server restart) gets one more try. Without the seconds, which may have been counted.
+          await flushProgress(leftId, seriesId, at, completed, seconds, pageCount, offset).catch(async (error: unknown) => {
+            if (!worthResending(error)) return
+            await new Promise((resolve) => setTimeout(resolve, FLUSH_RETRY_MS))
+            await flushProgress(leftId, seriesId, at, completed, undefined, pageCount, offset).catch(() => {})
+          })
           invalidateProgress(seriesId)
         })()
         await Promise.race([flushed, new Promise((resolve) => setTimeout(resolve, FLUSH_WAIT_MS))])
@@ -911,6 +969,7 @@ export default function ReaderPage() {
       clock,
       finished,
       settleProgress,
+      holdingProgress,
       stripTracker,
       stripOffset,
     ],
@@ -945,8 +1004,8 @@ export default function ReaderPage() {
     lastTransitionRef.current = Date.now()
     setAtEnd(true)
     if (manifest) setEndChapter(manifest.chapterId)
-    if (manifest && tracking) setFinishedFor(manifest.chapterId)
-  }, [manifest, tracking])
+    if (manifest && tracking && !holdingProgress()) setFinishedFor(manifest.chapterId)
+  }, [manifest, tracking, holdingProgress])
 
   const settling = useCallback(() => Date.now() - lastTransitionRef.current < CHAPTER_SETTLE_MS, [])
 
@@ -1151,6 +1210,7 @@ export default function ReaderPage() {
       }
       const behavior = scrollBehavior()
       stripStep.current = { from, top, fromAnchor, topAnchor, at: now, max, width, height, direction, eventTimeStamp: trigger.timeStamp }
+      stripTracker.abandonSeek?.()
       surface.scrollTo({ top, behavior })
       if (debug) {
         const gutters = adaptiveDebug.takeLastGutterPlan()
@@ -1216,6 +1276,11 @@ export default function ReaderPage() {
     zoomAnimate.current = false
     setZoom(1)
   }, [mode])
+
+  // Auto-scroll is the reader moving on: a seek still settling must not pull the strip back.
+  useEffect(() => {
+    if (autoScrolling) stripTracker.abandonSeek?.()
+  }, [autoScrolling, stripTracker])
 
   useAutoScroll(
     surface,
@@ -1554,39 +1619,40 @@ export default function ReaderPage() {
     return (
       <div className="reader-root">
         <Center h="100dvh" className="reader-message">
-          <Stack align="center" gap="sm">
-            {isOfflineUnavailable(error) ? (
-              <Stack align="center" gap={4}>
-                <Group gap={8} wrap="nowrap">
-                  <IconCloudOff size={18} color="var(--warn)" aria-hidden />
-                  <Text c="var(--ink-2)" fw={600}>
-                    <Trans>Not available offline</Trans>
-                  </Text>
-                </Group>
-                <Text c="var(--ink-3)" size="sm">
-                  <Trans>This chapter isn't saved on this device.</Trans>
-                </Text>
-              </Stack>
-            ) : (
-              <Text c="var(--ink-3)">
-                {unreadable ? (
-                  <Trans>This chapter has no readable file.</Trans>
-                ) : (
-                  <Trans>Could not load this chapter.</Trans>
-                )}
-              </Text>
-            )}
-            <Group gap="xs">
-              {!unreadable && (
-                <Button variant="light" loading={isFetching} onClick={() => void refetch()}>
-                  <Trans>Try again</Trans>
-                </Button>
-              )}
-              <Button component={Link} to="/library" variant="light">
-                <Trans>Back to library</Trans>
-              </Button>
-            </Group>
-          </Stack>
+          {isOfflineUnavailable(error) ? (
+            <EmptyState
+              art="offline"
+              headingOrder={1}
+              title={t`Not available offline`}
+              description={t`This chapter isn't saved on this device.`}
+              actionLabel={t`Try again`}
+              onAction={() => void refetch()}
+              actionLoading={isFetching}
+              secondaryActionLabel={t`Back to library`}
+              secondaryActionTo="/library"
+            />
+          ) : unreadable ? (
+            <EmptyState
+              art="missing"
+              code={param}
+              headingOrder={1}
+              title={t`This chapter has no readable file`}
+              actionLabel={t`Back to library`}
+              actionTo="/library"
+            />
+          ) : (
+            <EmptyState
+              art="missing"
+              code={param}
+              headingOrder={1}
+              title={t`Could not load this chapter`}
+              actionLabel={t`Try again`}
+              onAction={() => void refetch()}
+              actionLoading={isFetching}
+              secondaryActionLabel={t`Back to library`}
+              secondaryActionTo="/library"
+            />
+          )}
         </Center>
       </div>
     )
@@ -1732,6 +1798,7 @@ export default function ReaderPage() {
               onRailSeek={clearStripStep}
               lastCut={lastCut}
               zoom={zoom}
+              sizes={manifest.pageSizes}
             />
           ) : (
             <PagedView
@@ -1758,6 +1825,7 @@ export default function ReaderPage() {
               server={server}
               preload={preloadPages}
               onStretched={onStretched}
+              sizes={manifest.pageSizes}
             />
           )}
         </div>

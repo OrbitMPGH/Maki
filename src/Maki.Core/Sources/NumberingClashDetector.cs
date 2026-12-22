@@ -70,6 +70,32 @@ public static class NumberingClashDetector
     public static string? Format(IReadOnlyList<Clash> clashes) =>
         clashes.Count == 0 ? null : string.Join(';', clashes.Select(c => $"{c.SubChapterSource}|{c.WholeChapterSource}"));
 
+    /// <summary>Drops any pair involving <paramref name="sourceName"/>, returning null when none remain.</summary>
+    public static string? WithoutSource(string? value, string sourceName)
+    {
+        if (string.IsNullOrEmpty(value))
+        {
+            return null;
+        }
+
+        var kept = value
+            .Split(';', StringSplitOptions.RemoveEmptyEntries)
+            .Where(pair =>
+            {
+                var sep = pair.IndexOf('|');
+                if (sep <= 0 || sep >= pair.Length - 1)
+                {
+                    return false;
+                }
+
+                return !string.Equals(pair[..sep], sourceName, StringComparison.OrdinalIgnoreCase) &&
+                       !string.Equals(pair[(sep + 1)..], sourceName, StringComparison.OrdinalIgnoreCase);
+            })
+            .ToList();
+
+        return kept.Count == 0 ? null : string.Join(';', kept);
+    }
+
     private static HashSet<decimal> Wholes(IReadOnlyCollection<decimal?> numbers) =>
         numbers.Where(n => n is { } d && d % 1 == 0).Select(n => n!.Value).ToHashSet();
 }

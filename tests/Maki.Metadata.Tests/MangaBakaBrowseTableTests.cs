@@ -24,68 +24,80 @@ public class MangaBakaBrowseTableTests : IDisposable
     private static readonly string[] Ratings = ["safe", "suggestive", "erotica", "pornographic"];
     private static readonly string[] Types = ["manga", "manhwa", "manhua", "novel"];
 
+    private static readonly Lazy<byte[]> SeededTemplate = new(BuildSeededTemplate);
+
+    private void Seed() => File.WriteAllBytes(_db.Path, SeededTemplate.Value);
+
     /// <summary>
     /// A catalogue with ties in every sort key, rows each gate excludes, duplicate display titles and
     /// ids spread past one search chunk, so ordering and filtering both get exercised.
     /// </summary>
-    private void Seed()
+    private static byte[] BuildSeededTemplate()
     {
+        using var template = new DumpDbBuilder();
         var random = new Random(7);
-        for (var i = 1; i <= 400; i++)
+        using (template.BeginBatch())
         {
-            var id = i * 37L;
-            _db.AddSeries(
-                id,
-                i % 50 == 0 ? "Shared Title" : $"Series {i}",
-                state: i % 23 == 0 ? "merged" : "active",
-                type: Types[i % Types.Length],
-                contentRating: Ratings[random.Next(Ratings.Length)],
-                year: 1990 + random.Next(36),
-                status: i % 3 == 0 ? "completed" : "releasing",
-                totalChapters: (random.Next(300) + 1).ToString(),
-                rating: i % 17 == 0 ? null : Math.Round(5 + (random.Next(10) / 2.0), 1),
-                coverUrl: i % 19 == 0 ? null : "c",
-                genresJson: $"[\"{Genres[i % Genres.Length]}\", \"{Genres[(i / 4) % Genres.Length]}\"]",
-                popularity: i % 13 == 0 ? null : random.Next(1, 1200),
-                popularityHistory1W: random.Next(1, 1500),
-                popularityHistory1Mo: random.Next(1, 1500),
-                popularityHistory3Mo: i % 5 == 0 ? null : random.Next(1, 1500),
-                publishedStartDate: i % 11 == 0 ? null : $"20{10 + random.Next(16)}-0{1 + random.Next(9)}-1{random.Next(9)}",
-                aniListId: i % 2 == 0 ? i : null,
-                malId: i % 3 == 0 ? i + 5000 : null,
-                kitsuId: i % 4 == 0 ? i + 9000 : null,
-                mangaUpdatesId: i % 5 == 0 ? (i % 10 == 0 ? $"Slug{i}" : $"slug{i}") : null);
+            for (var i = 1; i <= 400; i++)
+            {
+                var id = i * 37L;
+                template.AddSeries(
+                    id,
+                    i % 50 == 0 ? "Shared Title" : $"Series {i}",
+                    state: i % 23 == 0 ? "merged" : "active",
+                    type: Types[i % Types.Length],
+                    contentRating: Ratings[random.Next(Ratings.Length)],
+                    year: 1990 + random.Next(36),
+                    status: i % 3 == 0 ? "completed" : "releasing",
+                    totalChapters: (random.Next(300) + 1).ToString(),
+                    rating: i % 17 == 0 ? null : Math.Round(5 + (random.Next(10) / 2.0), 1),
+                    coverUrl: i % 19 == 0 ? null : "c",
+                    genresJson: $"[\"{Genres[i % Genres.Length]}\", \"{Genres[(i / 4) % Genres.Length]}\"]",
+                    popularity: i % 13 == 0 ? null : random.Next(1, 1200),
+                    popularityHistory1W: random.Next(1, 1500),
+                    popularityHistory1Mo: random.Next(1, 1500),
+                    popularityHistory3Mo: i % 5 == 0 ? null : random.Next(1, 1500),
+                    publishedStartDate: i % 11 == 0 ? null : $"20{10 + random.Next(16)}-0{1 + random.Next(9)}-1{random.Next(9)}",
+                    aniListId: i % 2 == 0 ? i : null,
+                    malId: i % 3 == 0 ? i + 5000 : null,
+                    kitsuId: i % 4 == 0 ? i + 9000 : null,
+                    mangaUpdatesId: i % 5 == 0 ? (i % 10 == 0 ? $"Slug{i}" : $"slug{i}") : null);
+            }
         }
 
-        using var conn = _db.Open();
-        using var cmd = conn.CreateCommand();
-        cmd.CommandText = "UPDATE series SET popularity_type_current = (id * 7) % 300 WHERE type IN ('manhwa', 'manhua')";
-        cmd.ExecuteNonQuery();
-
-        // The indexes installs had on series before the browse table, which is what "the same as
-        // today" means: tie order follows the plan, and Top rated walks the popularity index, so
-        // a series without them orders tied ratings differently from any real install.
-        const string gate = "state = 'active' AND type != 'novel' AND rating IS NOT NULL AND cover_raw_url IS NOT NULL";
-        string[] legacy =
-        [
-            $"CREATE INDEX ix_browse_pop ON series (popularity_global_current) WHERE {gate} AND popularity_global_current IS NOT NULL",
-            $"CREATE INDEX ix_browse_trend ON series (popularity_global_current, popularity_global_history_1mo) WHERE {gate} AND popularity_global_current IS NOT NULL AND popularity_global_history_1mo IS NOT NULL",
-            $"CREATE INDEX ix_browse_new ON series (published_start_date DESC) WHERE {gate} AND published_start_date IS NOT NULL",
-            $"CREATE INDEX ix_browse_rating ON series (rating DESC) WHERE {gate} AND popularity_global_current IS NOT NULL",
-            $"CREATE INDEX ix_browse_type ON series (type, popularity_type_current) WHERE {gate} AND popularity_type_current IS NOT NULL",
-            "CREATE INDEX ix_title_nocase ON series (title COLLATE NOCASE) WHERE state = 'active'",
-            "CREATE INDEX ix_ext_anilist ON series (source_anilist_id) WHERE source_anilist_id IS NOT NULL",
-            "CREATE INDEX ix_ext_mal ON series (source_my_anime_list_id) WHERE source_my_anime_list_id IS NOT NULL",
-            "CREATE INDEX ix_ext_kitsu ON series (source_kitsu_id) WHERE source_kitsu_id IS NOT NULL",
-            "CREATE INDEX ix_ext_mangaupdates ON series (lower(source_manga_updates_id)) WHERE source_manga_updates_id IS NOT NULL",
-        ];
-        foreach (var sql in legacy)
+        using (var conn = template.Open())
+        using (var cmd = conn.CreateCommand())
         {
-            cmd.CommandText = sql;
+            cmd.CommandText = "UPDATE series SET popularity_type_current = (id * 7) % 300 WHERE type IN ('manhwa', 'manhua')";
             cmd.ExecuteNonQuery();
-            cmd.CommandText = $"ANALYZE {sql.Split(' ')[2]}";
-            cmd.ExecuteNonQuery();
+
+            // The indexes installs had on series before the browse table, which is what "the same as
+            // today" means: tie order follows the plan, and Top rated walks the popularity index, so
+            // a series without them orders tied ratings differently from any real install.
+            const string gate = "state = 'active' AND type != 'novel' AND rating IS NOT NULL AND cover_raw_url IS NOT NULL";
+            string[] legacy =
+            [
+                $"CREATE INDEX ix_browse_pop ON series (popularity_global_current) WHERE {gate} AND popularity_global_current IS NOT NULL",
+                $"CREATE INDEX ix_browse_trend ON series (popularity_global_current, popularity_global_history_1mo) WHERE {gate} AND popularity_global_current IS NOT NULL AND popularity_global_history_1mo IS NOT NULL",
+                $"CREATE INDEX ix_browse_new ON series (published_start_date DESC) WHERE {gate} AND published_start_date IS NOT NULL",
+                $"CREATE INDEX ix_browse_rating ON series (rating DESC) WHERE {gate} AND popularity_global_current IS NOT NULL",
+                $"CREATE INDEX ix_browse_type ON series (type, popularity_type_current) WHERE {gate} AND popularity_type_current IS NOT NULL",
+                "CREATE INDEX ix_title_nocase ON series (title COLLATE NOCASE) WHERE state = 'active'",
+                "CREATE INDEX ix_ext_anilist ON series (source_anilist_id) WHERE source_anilist_id IS NOT NULL",
+                "CREATE INDEX ix_ext_mal ON series (source_my_anime_list_id) WHERE source_my_anime_list_id IS NOT NULL",
+                "CREATE INDEX ix_ext_kitsu ON series (source_kitsu_id) WHERE source_kitsu_id IS NOT NULL",
+                "CREATE INDEX ix_ext_mangaupdates ON series (lower(source_manga_updates_id)) WHERE source_manga_updates_id IS NOT NULL",
+            ];
+            foreach (var sql in legacy)
+            {
+                cmd.CommandText = sql;
+                cmd.ExecuteNonQuery();
+                cmd.CommandText = $"ANALYZE {sql.Split(' ')[2]}";
+                cmd.ExecuteNonQuery();
+            }
         }
+
+        return File.ReadAllBytes(template.Path);
     }
 
     private void BuildBrowseTable()

@@ -2,17 +2,7 @@ import { errorText } from '../api/errorText'
 import { useEffect, useRef, useState } from 'react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { t as now } from '@lingui/core/macro'
-import {
-  ActionIcon,
-  Button,
-  Group,
-  Menu,
-  Modal,
-  Stack,
-  Text,
-  TextInput,
-  Tooltip,
-} from '@mantine/core'
+import { ActionIcon, Button, Group, Menu, Modal, Stack, Text, TextInput } from '@mantine/core'
 import { notifications } from '../lib/toast'
 import {
   IconBookmark,
@@ -37,6 +27,7 @@ import { TermPicker } from './CatalogueRules'
 import { ModalFooter, ModalHeading } from './ui/ModalShell'
 import { CustomRailEditor } from './rails/CustomRailEditor'
 import { MODAL_SIZE } from './ui/modalSizes'
+import { Tooltip } from './ui/Tooltip'
 
 /**
  * Saved filters for a catalogue filter panel: load one, save the panel as a new one, or turn the
@@ -108,7 +99,7 @@ export function PresetMenu({
       <Menu position="bottom-start" withinPortal shadow="md" width={280}>
         <Menu.Target>
           {compact ? (
-            <Tooltip label={t`Saved filters`} withArrow>
+            <Tooltip label={t`Saved filters`}>
               <ActionIcon variant="default" size="input-xs" aria-label={t`Saved filters`}>
                 <IconBookmark size={16} />
               </ActionIcon>
@@ -242,7 +233,15 @@ export function HiddenContentMenuItem({ onOpen }: { onOpen: () => void }) {
   )
 }
 
-export function HiddenContentModal({ onClose }: { onClose: () => void }) {
+export function HiddenContentModal({
+  opened,
+  onExited,
+  onClose,
+}: {
+  opened: boolean
+  onExited: () => void
+  onClose: () => void
+}) {
   const { t } = useLingui()
   const { data, isLoading, isError } = useHiddenContent()
   const save = useSaveHiddenContent()
@@ -256,7 +255,8 @@ export function HiddenContentModal({ onClose }: { onClose: () => void }) {
 
   return (
     <Modal
-      opened
+      opened={opened}
+      onExitTransitionEnd={onExited}
       onClose={onClose}
       title={
         <ModalHeading

@@ -18,6 +18,12 @@ public record EaseManifest
 {
     [JsonPropertyName("schemaVersion")] public int SchemaVersion { get; init; }
 
+    [JsonPropertyName("formatVersion")] public int? FormatVersion { get; init; }
+
+    [JsonPropertyName("bundleVersion")] public string? BundleVersion { get; init; }
+
+    [JsonPropertyName("reserveSpec")] public string? ReserveSpec { get; init; }
+
     [JsonPropertyName("weightCount")] public long WeightCount { get; init; }
 
     [JsonPropertyName("itemCount")] public long ItemCount { get; init; }
@@ -37,6 +43,8 @@ public record EaseManifest
     [JsonPropertyName("sha256")] public string? Sha256 { get; init; }
 
     [JsonPropertyName("url")] public string? Url { get; init; }
+
+    [JsonPropertyName("compact")] public CompactArtifactManifest? Compact { get; init; }
 }
 
 /// <summary>
@@ -66,8 +74,18 @@ public class EaseInstaller(
     /// <summary>The schema this build reads. A newer artifact is refused rather than half-read.</summary>
     public const int SupportedSchemaVersion = 1;
 
-    /// <summary>A moving tag, so the manifest URL stays the same across republishes.</summary>
-    public const string ReleaseTag = "ease-table-latest";
+    /// <summary>
+    /// Format 1 is completion-only; format 2 adds mixed-status tables (for example
+    /// <c>COMPLETED,CURRENT=0.5</c>) that require Wave 2 caption gating (<see cref="EaseTable.CompletionOnly"/>).
+    /// Older builds only accept format 1, so they refuse a format 2 table even if pointed at one.
+    /// </summary>
+    public const int SupportedFormatVersion = 2;
+
+    /// <summary>
+    /// Moving tag for Wave 2+ EASE tables. Separate from <c>ease-table-latest</c> so older builds
+    /// without <see cref="EaseTable.CompletionOnly"/> keep polling the completion-only table.
+    /// </summary>
+    public const string ReleaseTag = "ease-table-v2-latest";
 
     public string DefaultManifestUrl =>
         $"https://github.com/OrbitMPGH/Maki/releases/download/{ReleaseTag}/manifest.json";
@@ -113,16 +131,18 @@ public class EaseInstaller(
             return new EaseResult(false, "install.ease.manifestUnavailable");
         }
 
-        if (manifest is null || string.IsNullOrWhiteSpace(manifest.Url))
+        var compact = SelectCompact(manifest);
+        if (manifest is null || (compact is null && string.IsNullOrWhiteSpace(manifest.Url)))
         {
             return new EaseResult(false, "install.ease.manifestMalformed");
         }
 
-        if (manifest.SchemaVersion > SupportedSchemaVersion)
+        if (manifest.SchemaVersion > SupportedSchemaVersion
+            || ArtifactChecks.IsManifestFormatNewer(manifest.FormatVersion, SupportedFormatVersion))
         {
             logger.LogInformation(
-                "Ignoring the published also-finished table: schema {Theirs}, this build reads {Ours}",
-                manifest.SchemaVersion, SupportedSchemaVersion);
+                "Ignoring the published also-finished table: schema {Theirs}/format {FormatTheirs}, this build reads {Ours}/{FormatOurs}",
+                manifest.SchemaVersion, manifest.FormatVersion ?? 1, SupportedSchemaVersion, SupportedFormatVersion);
             return new EaseResult(false, "install.ease.schemaNewer");
         }
 
@@ -133,11 +153,11 @@ public class EaseInstaller(
 
         // From the manifest too, so an evaluation build is not even downloaded. ValidateStaged is
         // the check that protects an install, since a manifest can say anything.
-        if (IsFoldLimited(manifest.TrainingFold))
+        if (IsFoldLimited(manifest.TrainingFold) || ArtifactChecks.IsManifestReserveLimited(manifest.ReserveSpec))
         {
             logger.LogWarning(
-                "Refusing the published also-finished table: trained on folds '{Folds}', not the whole population",
-                manifest.TrainingFold);
+                "Refusing the published also-finished table: trained on folds '{Folds}' (reserve '{Reserve}'), not the whole population",
+                manifest.TrainingFold, manifest.ReserveSpec ?? "none");
             return new EaseResult(false, "install.ease.evaluationBuild");
         }
 
@@ -148,7 +168,8 @@ public class EaseInstaller(
 
         var stagingDir = options.StagingDirectory ?? Path.GetDirectoryName(Path.GetFullPath(options.DatabasePath))!;
         Directory.CreateDirectory(stagingDir);
-        var staging = Path.Combine(stagingDir, "ease-table.db.partial");
+        var staging = Path.Combine(stagingDir, compact is not null ? "ease-table.mkbin.partial" : "ease-table.db.partial");
+        var stagingDurable = Path.Combine(stagingDir, "ease-table.mkweights.partial");
 
         if (!_installGate.Wait(0))
         {
@@ -157,10 +178,21 @@ public class EaseInstaller(
 
         try
         {
-            await DownloadAndDecompressAsync(client, manifest, staging, ct);
-            var weights = ValidateStaged(staging, manifest.WeightCount);
+            long weights;
+            if (compact is not null)
+            {
+                await DownloadAndDecompressAsync(client, compact.Url!, compact.SizeBytes, compact.Sha256, staging, ct);
+                weights = CompactGraphWire.DecodeEaseToDurable(
+                    staging, stagingDurable, EaseCache.SnapshotMagic, SupportedFormatVersion, MinWeights, manifest.WeightCount);
+                await cache.SwapDurableAsync(stagingDurable, ct);
+            }
+            else
+            {
+                await DownloadAndDecompressAsync(client, manifest.Url!, manifest.SizeBytes, manifest.Sha256, staging, ct);
+                weights = ValidateStaged(staging, manifest.WeightCount);
+                await cache.SwapDatabaseAsync(staging, ct);
+            }
 
-            await cache.SwapDatabaseAsync(staging, ct);
             await settings.SetAsync(
                 SettingKeys.RecommendationsEaseGeneratedAt,
                 (manifest.GeneratedAt ?? DateTime.UtcNow).ToString("O", CultureInfo.InvariantCulture),
@@ -177,13 +209,19 @@ public class EaseInstaller(
         finally
         {
             TryDelete(staging);
+            TryDelete(stagingDurable);
             _installGate.Release();
         }
     }
 
+    private static CompactArtifactManifest? SelectCompact(EaseManifest? manifest) =>
+        manifest?.Compact is { WireVersion: >= 1 and <= CompactGraphWire.CurrentWireVersion, Url.Length: > 0 } c
+            ? c
+            : null;
+
     private async Task<bool> IsNewerThanLocalAsync(EaseManifest manifest, CancellationToken ct)
     {
-        if (!File.Exists(options.DatabasePath))
+        if (!cache.HasArtifact)
         {
             return true;
         }
@@ -198,12 +236,12 @@ public class EaseInstaller(
     }
 
     private async Task DownloadAndDecompressAsync(
-        HttpClient client, EaseManifest manifest, string staging, CancellationToken ct)
+        HttpClient client, string url, long sizeBytes, string? expectedSha256, string staging, CancellationToken ct)
     {
         logger.LogInformation(
-            "Downloading the also-finished table ({Size:N0} MB)…", manifest.SizeBytes / 1_000_000);
+            "Downloading the also-finished table ({Size:N0} MB)…", sizeBytes / 1_000_000);
 
-        using var response = await client.GetAsync(manifest.Url, HttpCompletionOption.ResponseHeadersRead, ct);
+        using var response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct);
         response.EnsureSuccessStatusCode();
 
         using var sha256 = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
@@ -215,15 +253,15 @@ public class EaseInstaller(
             await decompressor.CopyToAsync(output, ct);
         }
 
-        if (string.IsNullOrWhiteSpace(manifest.Sha256))
+        if (string.IsNullOrWhiteSpace(expectedSha256))
         {
             return;
         }
 
         var actual = Convert.ToHexStringLower(sha256.GetHashAndReset());
-        if (!string.Equals(actual, manifest.Sha256, StringComparison.OrdinalIgnoreCase))
+        if (!string.Equals(actual, expectedSha256, StringComparison.OrdinalIgnoreCase))
         {
-            throw new InvalidOperationException($"checksum mismatch (expected {manifest.Sha256}, got {actual})");
+            throw new InvalidOperationException($"checksum mismatch (expected {expectedSha256}, got {actual})");
         }
     }
 
@@ -238,6 +276,8 @@ public class EaseInstaller(
 
         ArtifactChecks.RefusePerUserTables(conn, "builder's");
         ArtifactChecks.RequireIntegrity(conn, "table");
+        ArtifactChecks.RequireCompatibleFormat(conn, SupportedFormatVersion, "EASE table");
+        ArtifactChecks.RefuseReservedBuild(conn, "EASE table");
 
         using (var shape = conn.CreateCommand())
         {

@@ -111,11 +111,29 @@ public class ChapterNumberParserTests
     [InlineData("Vol.3 Ch.24", 24, 3)]
     [InlineData("Vol. 3 Chapter 24.5", 24.5, 3)]
     [InlineData("Volume 2 Ch. 8", 8, 2)]
+    [InlineData("第3巻 第24話", 24, 3)]
     public void Parses_embedded_volumes(string input, double number, int volume)
     {
         var result = ChapterNumberParser.Parse(input);
         Assert.Equal((decimal)number, result.Number);
         Assert.Equal(volume, result.Volume);
+    }
+
+    [Fact]
+    public void Parses_uppercase_keywords_under_turkish_culture()
+    {
+        var previous = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("tr-TR");
+            var result = ChapterNumberParser.Parse("EPISODE 12");
+            Assert.Equal(12m, result.Number);
+            Assert.False(result.IsOneShot);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previous;
+        }
     }
 
     [Theory]

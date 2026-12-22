@@ -480,6 +480,7 @@ export const downloadSettings: DownloadSettings = {
   removeCompleted: 'never',
   removeData: true,
   volumeFirst: false,
+  sourceDiscovery: true,
 }
 
 export const readFileCleanup: ReadFileCleanupSettings = { enabled: false, days: 7, keepLast: true }
@@ -517,6 +518,7 @@ export const indexerList: IndexerEntry[] = [
 ]
 
 export const flaresolverr = { url: 'http://192.168.1.10:8191' }
+export const madokami = { username: 'reader', password: 'hunter2' }
 
 export const sourceProxy = { url: 'http://192.168.1.20:3128', sources: ['weebcentral'] }
 
@@ -650,6 +652,7 @@ export const libraryDefaults: LibrarySettings = {
   writeCoverToFolder: false,
   seriesFolderFormat: '{Series TitleYear}',
   chapterFormat: '{Series Title} - c{Chapter:000}',
+  chapterTitleFormat: '',
   renameImportedFiles: true,
   newSeriesMonitorMode: 'Smart',
 }
@@ -667,13 +670,13 @@ export const nameParsing: NameParsingSettings = {
 }
 
 export const namingTokens: NamingToken[] = [
-  { token: '{Series Title}', category: 'Series', description: 'The series title.', example: 'Lanterns Over Kasumi' },
-  { token: '{Series TitleYear}', category: 'Series', description: 'The series title followed by its start year.', example: 'Lanterns Over Kasumi (2021)' },
-  { token: '{Series Author}', category: 'Series', description: 'The first listed author.', example: 'Aoi Mizuhara' },
-  { token: '{Chapter}', category: 'Chapter', description: 'The chapter number. Add a format such as :000 to pad it.', example: '12' },
-  { token: '{Volume}', category: 'Chapter', description: 'The volume number when known.', example: '3' },
-  { token: '{Chapter Title}', category: 'Chapter', description: 'The chapter title when the source has one.', example: 'The Valley Forgets' },
-  { token: '{Source}', category: 'Release', description: 'The source the chapter came from.', example: 'MangaDex' },
+  { token: '{Series Title}', category: 'Series', description: 'The series title.', example: 'Lanterns Over Kasumi', allowInDisplay: true, displayExample: 'Lanterns Over Kasumi' },
+  { token: '{Series TitleYear}', category: 'Series', description: 'The series title followed by its start year.', example: 'Lanterns Over Kasumi (2021)', allowInDisplay: true, displayExample: 'Lanterns Over Kasumi (2021)' },
+  { token: '{Series Author}', category: 'Series', description: 'The first listed author.', example: 'Aoi Mizuhara', allowInDisplay: true, displayExample: 'Aoi Mizuhara' },
+  { token: '{Chapter}', category: 'Chapter', description: 'The chapter number. Add a format such as :000 to pad it.', example: '12', allowInDisplay: true, displayExample: '12' },
+  { token: '{Volume}', category: 'Chapter', description: 'The volume number when known.', example: '3', allowInDisplay: true, displayExample: '3' },
+  { token: '{Chapter Title}', category: 'Chapter', description: 'The chapter title when the source has one.', example: 'The Valley Forgets', allowInDisplay: true, displayExample: 'The Valley Forgets' },
+  { token: '{Source}', category: 'Release', description: 'The source the chapter came from.', example: 'MangaDex', allowInDisplay: false, displayExample: null },
 ]
 
 export const dumpProgressIdle: DumpProgress = {
@@ -881,6 +884,8 @@ export const scrobbleSettings: ScrobbleSettings = {
   kitsuPasswordSet: true,
   mangaUpdatesPasswordSet: false,
   mangaBakaTokenSet: false,
+  aniListClientSecretSet: true,
+  malClientSecretSet: false,
   intervalMinutes: 30,
   planToRead: false,
   libraryIds: '1',
@@ -1072,7 +1077,7 @@ export const updateStatusAvailable: UpdateStatusDto = {
   updateAvailable: true,
   latestVersion: '0.33.0',
   releaseUrl: 'https://example.test/releases/0.33.0',
-  releaseNotes: "## What's new\n\n- Offline reading keeps your place\n- Faster library imports\n\n## Fixes\n\n- The reader no longer jumps on rotate",
+  releaseNotes: "# Release v0.33.0\n\n## What's new\n\n- Offline reading keeps your place\n- **Faster** library imports (#42)\n  - Large archives use half the memory\n\n## Fixes\n\n- The reader no longer jumps on rotate",
 }
 
 export const updateSettings: UpdateSettingsDto = { checkForUpdates: true }

@@ -144,7 +144,7 @@ public class EventBroadcaster(IHubContext<EventsHub> hubContext, IServiceScopeFa
     /// scope is unrestricted only by convention. Taking the id as a parameter removes the question.
     /// </para>
     /// </summary>
-    public async Task ChapterImported(int seriesId, int chapterId, int rootFolderId)
+    public virtual async Task ChapterImported(int seriesId, int chapterId, int rootFolderId)
     {
         var groups = await AudienceForAsync(rootFolderId);
         if (groups.Count == 0)
@@ -207,6 +207,21 @@ public class EventBroadcaster(IHubContext<EventsHub> hubContext, IServiceScopeFa
         }
 
         await hubContext.Clients.Groups(groups).SendAsync("sourceMatchFinished", new { seriesId, mappedCount, failedSources = failedSources ?? [] });
+    }
+
+    /// <summary>
+    /// Source discovery linked new sources to a series. Same audience as
+    /// <see cref="SourceMatchFinished"/>; an open series page reloads its sources and chapters.
+    /// </summary>
+    public async Task SourcesDiscovered(int seriesId, int rootFolderId)
+    {
+        var groups = await AudienceForAsync(rootFolderId);
+        if (groups.Count == 0)
+        {
+            return;
+        }
+
+        await hubContext.Clients.Groups(groups).SendAsync("sourcesDiscovered", new { seriesId });
     }
 
     /// <summary>

@@ -66,6 +66,44 @@ public class SourceProbeServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task A_source_with_preview_pages_is_sampled_without_fetching_the_whole_chapter()
+    {
+        var read = 0;
+        var png = TestQuality.Png(1500, 30);
+        var source = new PreviewSource(new ChapterPages([.. Enumerable.Range(0, 165).Select(i => new PageRequest(
+            $"https://preview.test/{i:D5}.png", Fetch: _ =>
+            {
+                Interlocked.Increment(ref read);
+                return Task.FromResult(png);
+            }))]));
+
+        var result = await _world.Probes().ProbeAsync(source, source.Name, Chapter, 6, CancellationToken.None);
+
+        Assert.NotNull(result);
+        Assert.Equal((165, 1500, 6), (result.PageCount, result.MedianWidth!.Value, result.SampledPages));
+        Assert.Equal(6, read);
+    }
+
+    private sealed class PreviewSource(ChapterPages preview) : ISource, IPreviewPagesSource
+    {
+        public string Name => "preview";
+        public string DisplayName => Name;
+        public string BaseUrl => "https://preview.test";
+        public SourceCapabilities Capabilities => SourceCapabilities.None;
+        public Task<IReadOnlyList<SourceSeriesResult>> SearchAsync(string title, CancellationToken ct = default) =>
+            throw new NotSupportedException();
+        public Task<SourceSeriesDetail> GetSeriesAsync(string sourceSeriesId, CancellationToken ct = default) =>
+            throw new NotSupportedException();
+        public Task<IReadOnlyList<SourceChapter>> ListChaptersAsync(
+            string sourceSeriesId, string? languageFilter = null, CancellationToken ct = default) =>
+            throw new NotSupportedException();
+        public Task<ChapterPages> GetPagesAsync(SourceChapter chapter, CancellationToken ct = default) =>
+            throw new InvalidOperationException("the whole chapter was asked for");
+        public Task<ChapterPages> GetPreviewPagesAsync(SourceChapter chapter, CancellationToken ct = default) =>
+            Task.FromResult(preview);
+    }
+
+    [Fact]
     public async Task Null_when_the_source_lists_no_pages()
     {
         _world.OfficialPages = UpgradeWorld.UrlPages(0);

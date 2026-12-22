@@ -1,12 +1,12 @@
 import { useMemo } from 'react'
 import { Link } from 'react-router-dom'
-import { useQueryClient } from '@tanstack/react-query'
 import { smallCoverUrl } from '../../lib/coverSrcSet'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { useSeriesLookup } from '../../api/seriesLookup'
-import type { SeriesDto } from '../../api/types'
+import { useSeries } from '../../api/hooks'
 import { formatNumber } from '../../format'
 import { IconX } from '../../lib/icons'
+import { fadeInImage } from '../../lib/useImageReveal'
 
 /**
  * The library series a personalised rail was built from, as the covers themselves.
@@ -40,8 +40,8 @@ export function DiscoverSeedStrip({
   const { t } = useLingui()
   const resolvedLabel = label ?? t`Because you read`
   const { data: lookup } = useSeriesLookup()
-  const queryClient = useQueryClient()
-  const cachedLibrary = queryClient.getQueryData<SeriesDto[]>(['series'])
+  // The full list only when another page already loaded it; disabled, it subscribes without fetching.
+  const { data: cachedLibrary } = useSeries(false)
 
   const seeds = useMemo(() => {
     if (!lookup) return []
@@ -77,7 +77,7 @@ export function DiscoverSeedStrip({
           const body = (
             <>
               {s.coverUrl ? (
-                <img src={smallCoverUrl(s.coverUrl)} alt="" loading="lazy" decoding="async" />
+                <img {...fadeInImage} src={smallCoverUrl(s.coverUrl)} alt="" loading="lazy" decoding="async" />
               ) : (
                 <span className="discover-seed-blank" aria-hidden />
               )}
@@ -89,7 +89,7 @@ export function DiscoverSeedStrip({
           )
           if (!onSelect) {
             return (
-              <Link key={s.id} to={`/series/${s.id}`} className="discover-seed" title={s.displayTitle}>
+              <Link key={s.id} to={`/series/${s.id}`} className="discover-seed" data-tip={s.displayTitle}>
                 {body}
               </Link>
             )
@@ -102,7 +102,7 @@ export function DiscoverSeedStrip({
               className="discover-seed"
               data-selectable
               aria-pressed={on}
-              title={on ? t`Show picks from every series` : t`Only picks from ${s.displayTitle}`}
+              data-tip={on ? t`Show picks from every series` : t`Only picks from ${s.displayTitle}`}
               onClick={() => onSelect(on ? null : (s.mangaBakaId as number))}
             >
               {body}

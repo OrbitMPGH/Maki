@@ -28,18 +28,18 @@ public static partial class ReleaseLanguage
     // "[Japanese]", "(JP)", "[ja]", "(Raw)", "[JPN-Raw]", "(Japanese Edition)", "日本語": the release says it is
     // Japanese. Only a word inside brackets counts, so a title that merely contains it ("Japanese Folktales",
     // "Raw Hero") is not read as one. "ja" alone is too short to trust anywhere but a tag of its own.
-    [GeneratedRegex(@"[\[(][^\[\]()]*\b(?:japanese|jpn|jp|raws?)\b[^\[\]()]*[\])]|[\[(]\s*ja\s*[\])]|日本語", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"[\[(][^\[\]()]*\b(?:japanese|jpn|jp|raws?)\b[^\[\]()]*[\])]|[\[(]\s*ja\s*[\])]|日本語", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex JapaneseTag();
 
-    [GeneratedRegex(@"[\[(]\s*(?:english|eng|en)\s*[\])]", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"[\[(][^\[\]()]*\b(?:english|eng)\b[^\[\]()]*[\])]|[\[(]\s*en\s*[\])]", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex EnglishTag();
 
     // "中文", "汉化", "[繁體]", "(Chinese)", "[CHS]": a Chinese scan, whatever script the title is in.
-    [GeneratedRegex(@"中文|中国語|中國語|汉化|漢化|繁体|繁體|简体|簡體|[\[(][^\[\]()]*\b(?:chinese|chs|cht|zh|cn)\b[^\[\]()]*[\])]", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"中文|中国語|中國語|汉化|漢化|繁体|繁體|简体|簡體|[\[(][^\[\]()]*\b(?:chinese|chs|cht|zh|cn)\b[^\[\]()]*[\])]", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex ChineseTag();
 
     // "(Japanese-English)", "[JP/EN]": a bilingual release, which is neither.
-    [GeneratedRegex(@"[\[(][^\[\]()]*\b(?:japanese|jpn|jp|ja)\b[^\[\]()]*\b(?:english|eng|en)\b[^\[\]()]*[\])]|[\[(][^\[\]()]*\b(?:english|eng|en)\b[^\[\]()]*\b(?:japanese|jpn|jp|ja)\b[^\[\]()]*[\])]", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"[\[(][^\[\]()]*\b(?:japanese|jpn|jp|ja)\b[^\[\]()]*\b(?:english|eng|en)\b[^\[\]()]*[\])]|[\[(][^\[\]()]*\b(?:english|eng|en)\b[^\[\]()]*\b(?:japanese|jpn|jp|ja)\b[^\[\]()]*[\])]", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex BilingualTag();
 
     /// <summary>"ja", "en", "ko" or "zh", or null when the title does not say.</summary>

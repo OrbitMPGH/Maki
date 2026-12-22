@@ -300,6 +300,9 @@ export const seriesHandlers: HttpHandler[] = [
     const id = idOf(params)
     return HttpResponse.json(known(id) ? { chapterId: id * 1000 + 10 * (catalogue[id - 1].read + 1), page: 0 } : null)
   }),
+  // Last pages and Home's reading map: nothing to show unless a story passes its own.
+  http.get(api('/reader/series/:id/last-pages'), () => noContent()),
+  http.get(api('/reader/series/:id/reading-map'), () => HttpResponse.json({ chapters: [] })),
   ...seriesMutations,
 ]
 

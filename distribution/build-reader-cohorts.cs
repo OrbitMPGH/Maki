@@ -1,5 +1,5 @@
 #:project ../src/Maki.Metadata/Maki.Metadata.csproj
-#:package Microsoft.Data.Sqlite@10.0.9
+#:package Microsoft.Data.Sqlite@10.0.16
 #:package SQLitePCLRaw.bundle_e_sqlite3@3.0.3
 
 // Groups the readers the co-read fetcher already collected into cohorts, and ships what each
@@ -71,6 +71,9 @@ var minGlobalRaters = 5;
 
 var foldOut = -1;
 var foldCount = 0;
+var reserveSpec = "none";
+(string Salt, int Bps)? reserveParsed = null;
+string? bundleVersion = null;
 var seed = 20260902;
 
 for (var i = 0; i < args.Length; i++)
@@ -103,6 +106,17 @@ for (var i = 0; i < args.Length; i++)
                 return 2;
             }
 
+            break;
+        case "--exclude-reserve":
+            if (!UserReserve.TryParse(args[++i], out reserveParsed, out reserveSpec))
+            {
+                Console.WriteLine($"error: --exclude-reserve wants '<salt>:<bps>', 'default', or 'none', not '{args[i]}'.");
+                return 2;
+            }
+
+            break;
+        case "--bundle-version":
+            bundleVersion = args[++i];
             break;
         default:
             Console.WriteLine($"error: unknown argument '{args[i]}'");
@@ -140,6 +154,11 @@ if (foldCount > 0)
     Console.WriteLine($"fold     : holding reader fold {foldOut} of {foldCount} OUT");
 }
 
+if (reserveParsed is not null)
+{
+    Console.WriteLine($"reserve  : excluding outer reserve '{reserveSpec}'");
+}
+
 var clock = Stopwatch.StartNew();
 
 // -------------------------------------------------------------------------------------------------
@@ -150,7 +169,7 @@ var crossRef = CrossReference(dumpPath);
 Console.WriteLine(
     $"cross-ref: {crossRef.Count:N0} AniList ids map to recommendable series ({clock.Elapsed.TotalSeconds:F0}s)");
 
-var (dims, tasteFold, tasteVectors) = LoadTaste(tastePath);
+var (dims, tasteFold, tasteReserve, tasteVectors) = LoadTaste(tastePath);
 if (dims <= 0 || tasteVectors.Count == 0)
 {
     Console.WriteLine($"error: {tastePath} carries no usable vectors; build it before this.");
@@ -158,7 +177,7 @@ if (dims <= 0 || tasteVectors.Count == 0)
 }
 
 Console.WriteLine(
-    $"taste    : {tasteVectors.Count:N0} item vectors, {dims} dims, trainingFold '{tasteFold}' " +
+    $"taste    : {tasteVectors.Count:N0} item vectors, {dims} dims, trainingFold '{tasteFold}', reserveSpec '{tasteReserve}' " +
     $"({clock.Elapsed.TotalSeconds:F0}s)");
 
 // A fold-limited cohort build against an all-readers item space is leaky in a way nothing else
@@ -175,6 +194,21 @@ if (foldCount > 0 && (tasteFold.Equals("all", StringComparison.OrdinalIgnoreCase
     return 1;
 }
 
+var tasteIsNone = string.IsNullOrWhiteSpace(tasteReserve) || tasteReserve.Equals("none", StringComparison.OrdinalIgnoreCase);
+var cohortIsNone = reserveParsed is null;
+var reserveMatches = (tasteIsNone && cohortIsNone)
+    || (!tasteIsNone && !cohortIsNone && tasteReserve.Equals(reserveSpec, StringComparison.Ordinal));
+if (!reserveMatches)
+{
+    Console.WriteLine(
+        $"error: cohort reserveSpec '{reserveSpec}' does not match {tastePath} reserveSpec '{tasteReserve}'.");
+    Console.WriteLine(
+        tasteIsNone
+            ? $"       Build taste vectors with `build-taste-vectors.cs --exclude-reserve {reserveSpec}` and pass --taste."
+            : $"       Pass `--exclude-reserve {tasteReserve}` (or rebuild taste vectors without --exclude-reserve for a full-population build).");
+    return 1;
+}
+
 // Dense slots so the per-cohort accumulator can be a flat array rather than a dictionary keyed by a
 // tuple. The item axis is MangaBaka ids, which is what every other artifact keys on.
 var itemSlot = new Dictionary<long, int>(120_000);
@@ -188,6 +222,28 @@ var rows = new List<(int User, int Item, short Score)>(7_000_000);
 using (var conn = new SqliteConnection($"Data Source={workPath};Mode=ReadOnly;Pooling=False"))
 {
     conn.Open();
+
+    using (var metaCheck = conn.CreateCommand())
+    {
+        metaCheck.CommandText = "SELECT 1 FROM sqlite_master WHERE type = 'table' AND LOWER(name) = 'meta'";
+        if (metaCheck.ExecuteScalar() is not null)
+        {
+            using var metaCmd = conn.CreateCommand();
+            metaCmd.CommandText = "SELECT key, value FROM meta WHERE key IN ('trainingFold', 'purpose')";
+            using var metaReader = metaCmd.ExecuteReader();
+            while (metaReader.Read())
+            {
+                var k = metaReader.GetString(0);
+                var v = metaReader.GetString(1);
+                if ((k == "trainingFold" && v == "eval-only") || (k == "purpose" && v == "wave0b-temporal-eval"))
+                {
+                    Console.Error.WriteLine($"error: refusing to train reader cohorts from eval-only database {workPath}");
+                    return 2;
+                }
+            }
+        }
+    }
+
     using var cmd = conn.CreateCommand();
 
     // COMPLETED only, for the reason build-taste-vectors.cs settled on it: the question both
@@ -200,6 +256,11 @@ using (var conn = new SqliteConnection($"Data Source={workPath};Mode=ReadOnly;Po
     {
         var user = (int)reader.GetInt64(0);
         if (foldCount > 0 && UserFold.Of(user, foldCount) == foldOut)
+        {
+            continue;
+        }
+
+        if (reserveParsed is { } res && UserReserve.IsReserved(user, res.Salt, res.Bps))
         {
             continue;
         }
@@ -479,7 +540,8 @@ for (var c = 0; c < finalCount; c++)
 var written = Write(
     outPath, itemIds, globalCompletions, globalRaters, globalScoreSum,
     cohortCompletions, cohortRaters, cohortScoreSum, cohortReaders, centroidBlobs,
-    finalCount, items, dims, tasteFold, minGlobalCompletions, minGlobalRaters,
+    finalCount, items, dims, tasteFold, tasteReserve, reserveSpec, bundleVersion,
+    minGlobalCompletions, minGlobalRaters,
     minCohortCompletions, minCohortRaters, minCohortReaders, minReaderItems,
     clusterable.Count, iterations, seed, foldCount, foldOut);
 
@@ -680,26 +742,32 @@ static Dictionary<long, long> CrossReference(string dumpPath)
     return map;
 }
 
-static (int Dims, string TrainingFold, Dictionary<long, float[]> Vectors) LoadTaste(string tastePath)
+static (int Dims, string TrainingFold, string ReserveSpec, Dictionary<long, float[]> Vectors) LoadTaste(string tastePath)
 {
     using var conn = new SqliteConnection($"Data Source={tastePath};Mode=ReadOnly;Pooling=False");
     conn.Open();
 
     var dims = 0;
     var trainingFold = "?";
+    var reserveSpec = "none";
     using (var meta = conn.CreateCommand())
     {
-        meta.CommandText = "SELECT key, value FROM meta WHERE key IN ('dimensions', 'trainingFold')";
+        meta.CommandText = "SELECT key, value FROM meta WHERE key IN ('dimensions', 'trainingFold', 'reserveSpec')";
         using var metaReader = meta.ExecuteReader();
         while (metaReader.Read())
         {
-            if (metaReader.GetString(0) == "dimensions")
+            var k = metaReader.GetString(0);
+            if (k == "dimensions")
             {
                 int.TryParse(metaReader.GetString(1), NumberStyles.Integer, CultureInfo.InvariantCulture, out dims);
             }
-            else
+            else if (k == "trainingFold")
             {
                 trainingFold = metaReader.GetString(1);
+            }
+            else if (k == "reserveSpec")
+            {
+                reserveSpec = metaReader.GetString(1);
             }
         }
     }
@@ -707,7 +775,7 @@ static (int Dims, string TrainingFold, Dictionary<long, float[]> Vectors) LoadTa
     var vectors = new Dictionary<long, float[]>(70_000);
     if (dims <= 0)
     {
-        return (0, trainingFold, vectors);
+        return (0, trainingFold, reserveSpec, vectors);
     }
 
     using var cmd = conn.CreateCommand();
@@ -731,7 +799,7 @@ static (int Dims, string TrainingFold, Dictionary<long, float[]> Vectors) LoadTa
         }
     }
 
-    return (dims, trainingFold, vectors);
+    return (dims, trainingFold, reserveSpec, vectors);
 }
 
 static (int GlobalRows, int CohortRows) Write(
@@ -739,7 +807,7 @@ static (int GlobalRows, int CohortRows) Write(
     int[] globalCompletions, int[] globalRaters, long[] globalScoreSum,
     int[] cohortCompletions, int[] cohortRaters, long[] cohortScoreSum,
     int[] cohortReaders, List<(float Scale, byte[] Blob)> centroids,
-    int cohorts, int items, int dims, string tasteFold,
+    int cohorts, int items, int dims, string tasteFold, string tasteReserve, string reserveSpec, string? bundleVersion,
     int minGlobalCompletions, int minGlobalRaters, int minCohortCompletions, int minCohortRaters,
     int minCohortReaders, int minReaderItems, int placedReaders, int iterations, int seed,
     int foldCount, int foldOut)
@@ -909,33 +977,42 @@ static (int GlobalRows, int CohortRows) Write(
         meta.CommandText = "INSERT INTO meta (key, value) VALUES ($k, $v)";
         var pk = meta.Parameters.Add("$k", SqliteType.Text);
         var pv = meta.Parameters.Add("$v", SqliteType.Text);
-        foreach (var (k, v) in new (string, string)[]
-                 {
-                     ("schemaVersion", "1"),
-                     ("generatedAt", DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture)),
-                     ("cohortCount", cohorts.ToString(CultureInfo.InvariantCulture)),
-                     ("dimensions", dims.ToString(CultureInfo.InvariantCulture)),
-                     ("itemCount", globalRows.ToString(CultureInfo.InvariantCulture)),
-                     ("cohortItemCount", cohortRows.ToString(CultureInfo.InvariantCulture)),
-                     ("trainedReaders", placedReaders.ToString(CultureInfo.InvariantCulture)),
-                     ("trainingFold", trainedOn),
-                     // Which folds the ITEM SPACE saw. A cohort artifact is only as held-out as the
-                     // vectors its clustering ran in, and nothing else on the file would say so.
-                     ("tasteTrainingFold", tasteFold),
-                     ("completionP99", p99.ToString(CultureInfo.InvariantCulture)),
-                     // Two artifacts of the same cohort count are not comparable if these differ,
-                     // and nothing else on the file would say so.
-                     ("minCohortCompletions", minCohortCompletions.ToString(CultureInfo.InvariantCulture)),
-                     ("minCohortRaters", minCohortRaters.ToString(CultureInfo.InvariantCulture)),
-                     ("minGlobalCompletions", minGlobalCompletions.ToString(CultureInfo.InvariantCulture)),
-                     ("minGlobalRaters", minGlobalRaters.ToString(CultureInfo.InvariantCulture)),
-                     ("minCohortReaders", minCohortReaders.ToString(CultureInfo.InvariantCulture)),
-                     ("minReaderItems", minReaderItems.ToString(CultureInfo.InvariantCulture)),
-                     ("iterations", iterations.ToString(CultureInfo.InvariantCulture)),
-                     ("rng", seed.ToString(CultureInfo.InvariantCulture)),
-                     ("statuses", "COMPLETED"),
-                     ("source", "anilist-lists-cohorts"),
-                 })
+        var metaRows = new List<(string, string)>
+        {
+            ("schemaVersion", "1"),
+            ("formatVersion", "1"),
+            ("generatedAt", DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture)),
+            ("cohortCount", cohorts.ToString(CultureInfo.InvariantCulture)),
+            ("dimensions", dims.ToString(CultureInfo.InvariantCulture)),
+            ("itemCount", globalRows.ToString(CultureInfo.InvariantCulture)),
+            ("cohortItemCount", cohortRows.ToString(CultureInfo.InvariantCulture)),
+            ("trainedReaders", placedReaders.ToString(CultureInfo.InvariantCulture)),
+            ("trainingFold", trainedOn),
+            ("reserveSpec", reserveSpec),
+            // Which folds the ITEM SPACE saw. A cohort artifact is only as held-out as the
+            // vectors its clustering ran in, and nothing else on the file would say so.
+            ("tasteTrainingFold", tasteFold),
+            ("tasteReserveSpec", tasteReserve),
+            ("completionP99", p99.ToString(CultureInfo.InvariantCulture)),
+            // Two artifacts of the same cohort count are not comparable if these differ,
+            // and nothing else on the file would say so.
+            ("minCohortCompletions", minCohortCompletions.ToString(CultureInfo.InvariantCulture)),
+            ("minCohortRaters", minCohortRaters.ToString(CultureInfo.InvariantCulture)),
+            ("minGlobalCompletions", minGlobalCompletions.ToString(CultureInfo.InvariantCulture)),
+            ("minGlobalRaters", minGlobalRaters.ToString(CultureInfo.InvariantCulture)),
+            ("minCohortReaders", minCohortReaders.ToString(CultureInfo.InvariantCulture)),
+            ("minReaderItems", minReaderItems.ToString(CultureInfo.InvariantCulture)),
+            ("iterations", iterations.ToString(CultureInfo.InvariantCulture)),
+            ("rng", seed.ToString(CultureInfo.InvariantCulture)),
+            ("statuses", "COMPLETED"),
+            ("source", "anilist-lists-cohorts"),
+        };
+        if (!string.IsNullOrWhiteSpace(bundleVersion))
+        {
+            metaRows.Add(("bundleVersion", bundleVersion));
+        }
+
+        foreach (var (k, v) in metaRows)
         {
             pk.Value = k;
             pv.Value = v;
@@ -976,5 +1053,63 @@ file static class UserFold
         }
 
         return (int)(hash % (uint)folds);
+    }
+}
+
+file static class UserReserve
+{
+    public const string DefaultSpec = "maki-reserve-v2:1500";
+
+    public static bool TryParse(string? raw, out (string Salt, int Bps)? parsed, out string normalized)
+    {
+        parsed = null;
+        normalized = "none";
+        var s = (raw ?? string.Empty).Trim();
+        if (s.Length == 0 || s.Equals("none", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        if (s.Equals("default", StringComparison.OrdinalIgnoreCase))
+        {
+            s = DefaultSpec;
+        }
+
+        var colon = s.IndexOf(':');
+        if (colon <= 0 || colon == s.Length - 1)
+        {
+            return false;
+        }
+
+        var salt = s[..colon];
+        foreach (var ch in salt)
+        {
+            if (!(char.IsAsciiLetterOrDigit(ch) || ch is '.' or '_' or '-'))
+            {
+                return false;
+            }
+        }
+
+        if (!int.TryParse(s[(colon + 1)..], NumberStyles.Integer, CultureInfo.InvariantCulture, out var bps)
+            || bps < 1 || bps > 9999)
+        {
+            return false;
+        }
+
+        parsed = (salt, bps);
+        normalized = $"{salt}:{bps.ToString(CultureInfo.InvariantCulture)}";
+        return true;
+    }
+
+    public static bool IsReserved(long userId, string salt, int bps)
+    {
+        var payload = System.Text.Encoding.UTF8.GetBytes($"{salt}:{userId.ToString(CultureInfo.InvariantCulture)}");
+        var hash = 2166136261u;
+        foreach (var b in payload)
+        {
+            hash = (hash ^ b) * 16777619u;
+        }
+
+        return (hash % 10000u) < (uint)bps;
     }
 }

@@ -1,5 +1,7 @@
 import '../../styles/settings.css'
 import { type FormEvent, type ReactNode, useMemo, useState } from 'react'
+import { LazyOverlay } from '../LazyOverlay'
+import { useKeptValue } from '../../lib/useKeptValue'
 import {
   ActionIcon,
   Button,
@@ -11,6 +13,7 @@ import {
   PasswordInput,
   SegmentedControl,
   SimpleGrid,
+  Skeleton,
   Stack,
   Switch,
   Table,
@@ -58,6 +61,8 @@ import { SettingsSection } from '../../pages/settings/SettingsSection'
 import { TimeAgo } from '../ui/TimeAgo'
 import { MODAL_SIZE } from '../ui/modalSizes'
 import { LightBadge } from '../series/lightMantine'
+import { EmptyState } from '../ui/EmptyState'
+import { ListError, listState } from '../ui/ListState'
 
 /**
  * Grantable permissions, in the order they read best. `Admin` is deliberately not in this list: it is
@@ -184,9 +189,12 @@ function LoginNamesSwitch() {
 export function UsersSection() {
   const { t } = useLinguiMacro()
   const renderLabel = useLabel()
-  const { data: users } = useUsers()
+  const usersQuery = useUsers()
+  const users = usersQuery.data
+  const phase = listState(usersQuery)
   const { me, singleUser } = useAuth()
   const [editing, setEditing] = useState<UserSummary | 'new' | null>(null)
+  const shownEditing = useKeptValue(editing)
   const [deleting, setDeleting] = useState<UserSummary | null>(null)
   const remove = useDeleteUser()
   const deletingName = deleting ? deleting.displayName?.trim() || deleting.userName : ''
@@ -204,7 +212,7 @@ export function UsersSection() {
               <Plural value={accountCount} one="# account" other="# accounts" />
             </span>
           )}
-          <Button size="xs" leftSection={<IconPlus size={16} />} onClick={() => setEditing('new')}>
+          <Button size="xs" variant="light" leftSection={<IconPlus size={16} />} onClick={() => setEditing('new')}>
             <Trans>Add user</Trans>
           </Button>
         </>
@@ -214,101 +222,142 @@ export function UsersSection() {
       <UserModeSwitch />
       {!singleUser && <LoginNamesSwitch />}
 
-      <Table.ScrollContainer minWidth={576}>
-        <Table className="panel-table ops-table users-table">
-          <Table.Thead>
-            <Table.Tr>
-              <Table.Th><Trans>User</Trans></Table.Th>
-              <Table.Th><Trans>Permissions</Trans></Table.Th>
-              <Table.Th><Trans>Rating</Trans></Table.Th>
-              <Table.Th><Trans>Last sign-in</Trans></Table.Th>
-              <Table.Th><VisuallyHidden><Trans>Actions</Trans></VisuallyHidden></Table.Th>
-            </Table.Tr>
-          </Table.Thead>
-          <Table.Tbody>
-            {users?.map((user) => {
-              const granted = user.permissionNames.length
-              const name = user.displayName?.trim() || user.userName
-              const rating = contentRatingVisual(user.maxContentRating)
-              return (
-                <Table.Tr key={user.id} data-muted={user.disabled || undefined}>
-                  <Table.Td>
-                    <Group gap={10} wrap="nowrap">
-                      <span className="user-avatar" aria-hidden>
-                        {name.charAt(0).toUpperCase()}
-                      </span>
-                      <Text fz="sm" fw={600} c="var(--ink-hi)">{name}</Text>
-                      {user.id === me?.id && (
-                        <LightBadge color="var(--brand)">
-                          <Trans>You</Trans>
+      {phase === 'offline' ? (
+        <div className="users-load-error">
+          <EmptyState compact title={t`Not available offline`} />
+        </div>
+      ) : phase === 'error' ? (
+        <div className="users-load-error">
+          <ListError title={t`Couldn't load the accounts`} error={usersQuery.error} onRetry={usersQuery.refetch} />
+        </div>
+      ) : (
+        <Table.ScrollContainer minWidth={576}>
+          <Table className="panel-table ops-table users-table table-stack">
+            <Table.Thead>
+              <Table.Tr>
+                <Table.Th><Trans>User</Trans></Table.Th>
+                <Table.Th><Trans>Permissions</Trans></Table.Th>
+                <Table.Th><Trans>Rating</Trans></Table.Th>
+                <Table.Th><Trans>Last sign-in</Trans></Table.Th>
+                <Table.Th><VisuallyHidden><Trans>Actions</Trans></VisuallyHidden></Table.Th>
+              </Table.Tr>
+            </Table.Thead>
+            <Table.Tbody className={phase === 'pending' ? 'delayed-fallback' : undefined} aria-busy={phase === 'pending' || undefined}>
+              {phase === 'pending' &&
+                Array.from({ length: 3 }, (_, r) => (
+                  <Table.Tr key={r} aria-hidden>
+                    <Table.Td data-stack="lead">
+                      <Group gap={10} wrap="nowrap">
+                        <Skeleton circle h={28} w={28} />
+                        <Skeleton h={10} w={r === 1 ? 72 : 104} />
+                      </Group>
+                    </Table.Td>
+                    <Table.Td><Skeleton h={10} w={88} /></Table.Td>
+                    <Table.Td><Skeleton h={10} w={40} /></Table.Td>
+                    <Table.Td><Skeleton h={10} w={64} /></Table.Td>
+                    <Table.Td data-stack="end" />
+                  </Table.Tr>
+                ))}
+              {users?.map((user) => {
+                const granted = user.permissionNames.length
+                const name = user.displayName?.trim() || user.userName
+                const rating = contentRatingVisual(user.maxContentRating)
+                return (
+                  <Table.Tr key={user.id} data-muted={user.disabled || undefined}>
+                    <Table.Td data-stack="lead">
+                      <Group gap={10} wrap="nowrap">
+                        <span className="user-avatar" aria-hidden>
+                          {name.charAt(0).toUpperCase()}
+                        </span>
+                        <Text fz="sm" fw={600} c="var(--ink-hi)">{name}</Text>
+                        {user.id === me?.id && (
+                          <LightBadge color="var(--brand)">
+                            <Trans>You</Trans>
+                          </LightBadge>
+                        )}
+                        {user.disabled && (
+                          <LightBadge color="var(--neutral)" leftSection={<IconBan size={12} aria-hidden />}>
+                            <Trans>Disabled</Trans>
+                          </LightBadge>
+                        )}
+                      </Group>
+                    </Table.Td>
+                    <Table.Td>
+                      {user.isAdmin ? (
+                        <LightBadge color="var(--brand)" leftSection={<IconShield size={12} />}>
+                          <Trans>Administrator</Trans>
+                        </LightBadge>
+                      ) : (
+                        <LightBadge color="var(--neutral)">
+                          <Plural value={granted} one="# permission" other="# permissions" />
                         </LightBadge>
                       )}
-                      {user.disabled && (
-                        <LightBadge color="var(--neutral)" leftSection={<IconBan size={12} aria-hidden />}>
-                          <Trans>Disabled</Trans>
+                    </Table.Td>
+                    <Table.Td>
+                      {rating ? (
+                        <LightBadge color={rating.color} leftSection={<rating.Icon size={12} />}>
+                          {renderLabel(rating.label)}
                         </LightBadge>
+                      ) : (
+                        <Text fz="xs" c="var(--ink-3)">
+                          {renderLabel(CONTENT_RATING_LABELS[user.maxContentRating] ?? user.maxContentRating)}
+                        </Text>
                       )}
-                    </Group>
-                  </Table.Td>
-                  <Table.Td>
-                    {user.isAdmin ? (
-                      <LightBadge color="var(--brand)" leftSection={<IconShield size={12} />}>
-                        <Trans>Administrator</Trans>
-                      </LightBadge>
-                    ) : (
-                      <LightBadge color="var(--neutral)">
-                        <Plural value={granted} one="# permission" other="# permissions" />
-                      </LightBadge>
-                    )}
-                  </Table.Td>
-                  <Table.Td>
-                    {rating ? (
-                      <LightBadge color={rating.color} leftSection={<rating.Icon size={12} />}>
-                        {renderLabel(rating.label)}
-                      </LightBadge>
-                    ) : (
-                      <Text fz="xs" c="var(--ink-3)">
-                        {renderLabel(CONTENT_RATING_LABELS[user.maxContentRating] ?? user.maxContentRating)}
-                      </Text>
-                    )}
-                  </Table.Td>
-                  <Table.Td c="var(--ink-3)">
-                    {user.lastLoginAt ? <TimeAgo value={user.lastLoginAt} /> : <Trans>Never</Trans>}
-                  </Table.Td>
-                  <Table.Td ta="right">
-                    <Group gap={2} justify="flex-end" wrap="nowrap">
-                      <ActionIcon
-                        variant="subtle"
-                        color="var(--neutral)"
-                        data-row-action
-                        aria-label={t`Edit ${name}`}
-                        onClick={() => setEditing(user)}
-                      >
-                        <IconPencil size={16} />
-                      </ActionIcon>
-                      {/* Hidden for your own row: the server refuses it anyway, so offering it would
-                          only produce an error message. */}
-                      {user.id !== me?.id && (
+                    </Table.Td>
+                    <Table.Td c="var(--ink-3)" data-label={t`Last sign-in`}>
+                      {user.lastLoginAt ? <TimeAgo value={user.lastLoginAt} /> : <Trans>Never</Trans>}
+                    </Table.Td>
+                    <Table.Td ta="right" data-stack="end">
+                      <Group gap={2} justify="flex-end" wrap="nowrap">
                         <ActionIcon
                           variant="subtle"
-                          color="var(--danger)"
-                          data-row-action="danger"
-                          aria-label={t`Delete ${name}`}
-                          onClick={() => setDeleting(user)}
+                          color="var(--neutral)"
+                          data-row-action
+                          aria-label={t`Edit ${name}`}
+                          onClick={() => setEditing(user)}
                         >
-                          <IconTrash size={16} />
+                          <IconPencil size={16} />
                         </ActionIcon>
-                      )}
-                    </Group>
-                  </Table.Td>
-                </Table.Tr>
-              )
-            })}
-          </Table.Tbody>
-        </Table>
-      </Table.ScrollContainer>
+                        {/* Hidden for your own row: the server refuses it anyway, so offering it would
+                            only produce an error message. An invisible one keeps Edit in its column. */}
+                        {user.id !== me?.id ? (
+                          <ActionIcon
+                            variant="subtle"
+                            color="var(--danger)"
+                            data-row-action="danger"
+                            aria-label={t`Delete ${name}`}
+                            onClick={() => setDeleting(user)}
+                          >
+                            <IconTrash size={16} />
+                          </ActionIcon>
+                        ) : (
+                          <ActionIcon variant="subtle" aria-hidden tabIndex={-1} style={{ visibility: 'hidden' }}>
+                            <IconTrash size={16} />
+                          </ActionIcon>
+                        )}
+                      </Group>
+                    </Table.Td>
+                  </Table.Tr>
+                )
+              })}
+            </Table.Tbody>
+          </Table>
+        </Table.ScrollContainer>
+      )}
 
-      {editing && <UserModal target={editing} onClose={() => setEditing(null)} />}
+      <LazyOverlay open={editing != null}>
+        {(committed, onExited) =>
+          shownEditing && (
+            <UserModal
+              key={shownEditing === 'new' ? 'new' : shownEditing.id}
+              target={shownEditing}
+              opened={committed && editing != null}
+              onExited={onExited}
+              onClose={() => setEditing(null)}
+            />
+          )
+        }
+      </LazyOverlay>
 
       <ConfirmDialog
         opened={deleting !== null}
@@ -329,7 +378,17 @@ export function UsersSection() {
   )
 }
 
-function UserModal({ target, onClose }: { target: UserSummary | 'new'; onClose: () => void }) {
+function UserModal({
+  target,
+  opened,
+  onExited,
+  onClose,
+}: {
+  target: UserSummary | 'new'
+  opened: boolean
+  onExited: () => void
+  onClose: () => void
+}) {
   const { t } = useLinguiMacro()
   const renderLabel = useLabel()
   const grantable = useGrantablePermissions()
@@ -407,7 +466,8 @@ function UserModal({ target, onClose }: { target: UserSummary | 'new'; onClose: 
 
   return (
     <Modal
-      opened
+      opened={opened}
+      onExitTransitionEnd={onExited}
       onClose={onClose}
       closeOnEscape={!confirming}
       closeOnClickOutside={!confirming}

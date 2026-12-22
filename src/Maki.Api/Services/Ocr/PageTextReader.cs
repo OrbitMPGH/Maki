@@ -136,7 +136,7 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
     private const int FlushBeforeDecodeArenaPixels = 500_000;
 
     /// <summary>Initial chunk size for the shared <c>kSameAsRequested</c> CPU arena.</summary>
-    private const int ArenaInitialChunkBytes = 4 * 1024 * 1024;
+    private const int ArenaInitialChunkBytes = 1024 * 1024;
 
     /// <summary>Smallest valid recognition input width used to flush an unreferenced CPU arena when no boxes ran.</summary>
     private const int ArenaFlushWidth = 32;
@@ -440,7 +440,7 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
             // env arena (with adaptive page-end shrinkage), avoiding power-of-two over-allocation and
             // keeping both sessions in one working set until ReleaseIfIdle unloads them.
             arenaLease = OcrArenaLease.TryAcquire();
-            var intraOpThreads = Math.Clamp(Environment.ProcessorCount / 2, 1, 2);
+            var intraOpThreads = 1;
             var useEnvAllocator = arenaLease is not null;
             if (!useEnvAllocator)
             {
@@ -533,7 +533,30 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
                 {
                     if (File.Exists(tempPath))
                     {
-                        File.Move(tempPath, cachedPath, overwrite: true);
+                        var moved = false;
+                        for (var attempt = 0; ; attempt++)
+                        {
+                            try
+                            {
+                                File.Move(tempPath, cachedPath, overwrite: true);
+                                moved = true;
+                                break;
+                            }
+                            catch (Exception e) when ((e is IOException or UnauthorizedAccessException) && attempt < 40)
+                            {
+                                Thread.Sleep(50);
+                            }
+                            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                            {
+                                break;
+                            }
+                        }
+
+                        if (!moved)
+                        {
+                            TryDeleteFile(tempPath);
+                        }
+
                         PruneStaleCacheFiles(_cacheFolder, stem, Path.GetFileName(cachedPath));
                     }
                 }

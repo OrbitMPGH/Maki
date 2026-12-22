@@ -29,6 +29,7 @@ const steps = [
   ['Catalogues committed', root, 'git', ['diff', '--exit-code', '--stat', 'locales']],
   ['Translations sound', frontend, 'npm', ['run', 'i18n:validate']],
   ['English-only eager bundle', frontend, 'npm', ['run', 'i18n:bundle']],
+  ['Frontend unit tests', frontend, 'npm', ['run', 'test-unit']],
   !skip('storybook') && ['Storybook stories', frontend, 'npm', ['run', 'test-storybook']],
 ].filter(Boolean)
 

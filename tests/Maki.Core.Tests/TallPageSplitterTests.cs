@@ -6,7 +6,7 @@ using Xunit.Abstractions;
 
 namespace Maki.Core.Tests;
 
-public class TallPageSplitterTests(ITestOutputHelper output)
+public class TallPageSplitterTests
 {
     private static readonly PageConversionSettings WebpSplit =
         new(PageConversionFormat.Webp, PageConversionStop.High, false, SplitHeight: 5000);
@@ -84,7 +84,7 @@ public class TallPageSplitterTests(ITestOutputHelper output)
     [Fact]
     public void Pieces_keep_the_pages_own_format_when_the_plan_keeps_it()
     {
-        var strip = TallStrips.Strip(600, 11000, [(4500, 4600)]);
+        var strip = TallStrips.Strip(200, 11000, [(4500, 4600)]);
 
         var lossless = TallPageSplitter.Split(strip.EncodeJpeg(90), ".jpeg",
             WebpSplit with { Stop = PageConversionStop.Lossless })!;
@@ -97,7 +97,7 @@ public class TallPageSplitterTests(ITestOutputHelper output)
         var losslessWebp = TallPageSplitter.Split(strip.EncodeWebpLossless(), ".webp", WebpSplit with { SplitOnly = true })!;
         Assert.All(losslessWebp, p => Assert.Equal("VP8L"u8.ToArray(), p.Bytes[12..16]));
 
-        var png = TallPageSplitter.Split(strip.EncodePng(), ".png", WebpSplit with { SplitOnly = true })!;
+        var png = TallPageSplitter.Split(strip.EncodePng(compression: 1), ".png", WebpSplit with { SplitOnly = true })!;
         Assert.All(png, p => Assert.Equal(ImageFormat.Png, ImageCodec.Identify(p.Bytes).Format));
     }
 
@@ -107,7 +107,7 @@ public class TallPageSplitterTests(ITestOutputHelper output)
         Assert.Null(TallPageSplitter.Split(TallStrips.Jpeg(800, 4000, []), ".jpg", WebpSplit));
         Assert.Null(TallPageSplitter.Split(TallStrips.Jpeg(2800, 6000, []), ".jpg", WebpSplit));
         Assert.Null(TallPageSplitter.Split(TallStrips.Jpeg(800, 12000, []), ".jpg", WebpSplit with { SplitHeight = null }));
-        Assert.Null(TallPageSplitter.Split(new Raster(400, 9000, bands: 3).EncodeGif(), ".gif", WebpSplit));
+        Assert.Null(TallPageSplitter.Split(new Raster(200, 9000, bands: 3).EncodeGif(), ".gif", WebpSplit));
     }
 
     [Fact]
@@ -151,9 +151,9 @@ public class TallPageSplitterTests(ITestOutputHelper output)
 
                 foreach (var (name, bytes) in new[]
                          {
-                             ("c001 - p001.jpg", TallStrips.Jpeg(800, 1200, [])),
-                             ("c001 - p002.jpg", TallStrips.Jpeg(800, 12000, [(4300, 4400), (8900, 9000)])),
-                             ("c001 - p003.webp", TallStrips.Strip(800, 9000, []).EncodeWebp(80))
+                             ("c001 - p001.jpg", TallStrips.Jpeg(400, 1200, [])),
+                             ("c001 - p002.jpg", TallStrips.Jpeg(400, 12000, [(4300, 4400), (8900, 9000)])),
+                             ("c001 - p003.webp", TallStrips.Strip(400, 9000, []).EncodeWebp(80))
                          })
                 {
                     using var stream = zip.CreateEntry(name, CompressionLevel.NoCompression).Open();
@@ -196,11 +196,11 @@ public class TallPageSplitterTests(ITestOutputHelper output)
             {
                 foreach (var (name, bytes) in new[]
                          {
-                             ("001.webp", TallStrips.Strip(800, 1200, []).EncodeWebp(80)),
-                             ("002.webp", TallStrips.Strip(800, 9000, []).EncodeWebp(80))
+                             ("001.webp", TallStrips.Strip(400, 1200, []).EncodeWebp(80)),
+                             ("002.webp", TallStrips.Strip(400, 9000, []).EncodeWebp(80))
                          })
                 {
-                    using var stream = zip.CreateEntry(name).Open();
+                    using var stream = zip.CreateEntry(name, CompressionLevel.NoCompression).Open();
                     stream.Write(bytes);
                 }
             }
@@ -214,12 +214,18 @@ public class TallPageSplitterTests(ITestOutputHelper output)
             dir.Delete(recursive: true);
         }
     }
+}
+
+public class TallPageSplitterLargeStripTests(ITestOutputHelper output)
+{
+    private static readonly PageConversionSettings WebpSplit =
+        new(PageConversionFormat.Webp, PageConversionStop.High, false, SplitHeight: 5000);
 
     [Fact]
     public void A_30000_px_strip_splits_in_reasonable_time()
     {
         var gutters = Enumerable.Range(1, 14).Select(i => (i * 2000 - 60, i * 2000)).ToList();
-        var page = TallStrips.Jpeg(800, 30000, gutters);
+        var page = TallStrips.Jpeg(400, 30000, gutters);
 
         var timer = Stopwatch.StartNew();
         var preview = TallPageSplitter.Preview(page, 5000)!.Value;

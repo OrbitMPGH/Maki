@@ -124,6 +124,37 @@ public class ChapterSyncServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Whole_volume_files_become_unwanted_volume_entries_once()
+    {
+        var seriesId = _db.SeedSeries(mappings: Mapping("fake"));
+        var fake = new FakeSource { Name = "fake" };
+        SourceChapter Volume(int v) => fake.Chapter(null, volume: v) with { SourceChapterId = $"v{v}", NumberRaw = $"Title v{v:00}", WholeVolume = true };
+        var source = new FakeSource { Name = "fake", OnListChapters = _ => [Volume(1), Volume(2), fake.Chapter(20)] };
+
+        await BuildService(null, source).SyncSeriesAsync(seriesId);
+        await BuildService(null, source).SyncSeriesAsync(seriesId);
+
+        var chapters = ChaptersOf(seriesId);
+        var volumes = chapters.Where(c => c.Number is null).ToList();
+        Assert.Equal([1, 2], volumes.Select(c => c.Volume!.Value).Order());
+        Assert.All(volumes, c => Assert.True(Chapter.IsVolumeEntry(c)));
+        Assert.All(volumes, c => Assert.False(c.Wanted));
+        Assert.True(chapters.Single(c => c.Number == 20m).Wanted);
+    }
+
+    [Fact]
+    public void The_resolver_finds_a_volume_entry_by_its_volume()
+    {
+        var fake = new FakeSource { Name = "fake" };
+        SourceChapter Volume(int v) => fake.Chapter(null, volume: v) with { SourceChapterId = $"v{v}", WholeVolume = true };
+        var listing = new[] { Volume(1), Volume(2), fake.Chapter(null, title: "Extra") };
+        var entry = new Chapter { Number = null, Volume = 2, Language = "en" };
+
+        Assert.Equal("v2", ChapterSourceResolver.Match(listing, entry, requireExactMatch: true)?.SourceChapterId);
+        Assert.Equal("v2", ChapterSourceResolver.Match(listing, entry, requireExactMatch: false)?.SourceChapterId);
+    }
+
+    [Fact]
     public async Task Successful_refresh_replaces_only_the_mapping_snapshot()
     {
         var seriesId = _db.SeedSeries(mappings: Mapping("fake"));
@@ -1001,6 +1032,34 @@ public class ChapterSyncServiceTests : IDisposable
         var mapping = db.SourceMappings.Single(m => m.SeriesId == seriesId);
         Assert.NotNull(mapping.LastError);
         Assert.Contains("paused", mapping.LastError);
+    }
+
+    // The sync listed a source that had just answered 429 for every remaining due series, ignoring the cooldown
+    // every other caller respects (bug hunt L01-02).
+    [Fact]
+    public async Task A_source_cooling_down_after_a_rate_limit_is_not_listed()
+    {
+        var seriesId = _db.SeedSeries(mappings: Mapping("fake"));
+        var queue = new DownloadQueueService(null!, TimeProvider.System, null!, NullLogger<DownloadQueueService>.Instance);
+        queue.EnterRateLimitCooldown("fake", TimeSpan.FromMinutes(5));
+        var listed = 0;
+        var fake = new FakeSource { Name = "fake" };
+        var source = new FakeSource
+        {
+            Name = "fake",
+            OnListChapters = _ =>
+            {
+                listed++;
+                return [fake.Chapter(1)];
+            },
+        };
+
+        var newIds = await BuildService(queue, source).SyncSeriesAsync(seriesId);
+
+        Assert.Empty(newIds);
+        Assert.Equal(0, listed);
+        using var db = _db.NewContext();
+        Assert.Contains("paused", db.SourceMappings.Single(m => m.SeriesId == seriesId).LastError);
     }
 
     [Fact]

@@ -118,4 +118,7 @@ public record EmbeddingOptions(
     /// <summary>Byte-level BPE merges, alongside the vocab. Unused by the WordPiece models.</summary>
     public string MergesPath => Path.Combine(ModelDirectory, "merges.txt");
     public string VocabPath => Path.Combine(ModelDirectory, VocabFileName);
+
+    /// <summary>Durable memory-mapped prebuilt embedding base installed from compact wire downloads.</summary>
+    public string DurableBasePath => Path.ChangeExtension(VectorDbPath, ".mkemb");
 }

@@ -432,7 +432,14 @@ export function usePreviewPage(request: PreviewRequest | null) {
     return () => URL.revokeObjectURL(url)
   }, [answer])
 
-  return { data, isFetching: query.isFetching, isPlaceholder: query.isPlaceholderData, isError: query.isError, error: query.error }
+  return {
+    data,
+    isFetching: query.isFetching,
+    isPlaceholder: query.isPlaceholderData,
+    isError: query.isError,
+    error: query.error,
+    refetch: query.refetch,
+  }
 }
 
 export interface EstimateBucket {

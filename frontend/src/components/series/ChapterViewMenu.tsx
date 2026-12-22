@@ -38,11 +38,11 @@ export function ChapterViewMenu({ sortKey, onSortKey, hidden, onToggleColumn, gr
   return (
       <Popover position="bottom-end" shadow="md" withinPortal trapFocus returnFocus>
         <Popover.Target>
-          <ActionIcon size="input-xs" variant="default" aria-label={t`Sort and columns`}>
+          <ActionIcon size="input-xs" variant="default" aria-label={t`Sort and columns`} data-tip={t`Sort and columns`}>
             <IconColumns size={16} />
           </ActionIcon>
         </Popover.Target>
-        <Popover.Dropdown p="sm" maw={280}>
+        <Popover.Dropdown p="sm" maw="min(280px, calc(100vw - 2rem))">
           <Stack gap="md">
             <Radio.Group
                 label={<Trans>Sort by</Trans>}

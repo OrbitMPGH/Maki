@@ -1,9 +1,8 @@
 import { errorText } from '../../api/errorText'
+import { isOfflineUnavailable } from '../../api/client'
 import { useMemo, useState } from 'react'
 import { randomUUID } from '../../lib/uuid'
-import {
-  ActionIcon, Button, Collapse, Group, Skeleton, Stack, Text, Tooltip,
-} from '@mantine/core'
+import { ActionIcon, Button, Collapse, Group, Skeleton, Stack, Text } from '@mantine/core'
 import {
   IconAdjustmentsHorizontal, IconArrowBackUp, IconBook, IconBookmark, IconChevronRight, IconClockPause, IconCompass,
   IconEyeCheck, IconEyeOff, IconInfoCircle, IconRestore, IconStarFilled, IconThumbDown, IconThumbUp,
@@ -23,9 +22,11 @@ import { PanelTitle } from '../../components/ui/PanelTitle'
 import { TagChip } from '../../components/ui/TagChip'
 import { Panel } from '../../components/ui/Panel'
 import { EmptyState } from '../../components/ui/EmptyState'
-import { ErrorMessage } from '../../components/ErrorMessage'
+import { ListError, listState } from '../../components/ui/ListState'
+import { Note } from '../../components/ui/Note'
 import { SignalStatus, type SignalStatusInfo } from './SignalStatus'
 import { Callout } from '../../components/ui/Callout'
+import { Tooltip } from '../../components/ui/Tooltip'
 
 /** Actions the undo endpoint can reverse: it replays the event's stored previous state. */
 const UNDOABLE = ['hide', 'dismiss', 'mark-exposed', 'clear-suppression', 'clear-exposure']
@@ -48,7 +49,9 @@ export function SignalsCard({ layout = 'full' }: { layout?: 'full' | 'feed' }) {
   const { t } = useLingui()
   const phrase = usePhrase()
   const untitled = (id: number) => t`Catalogue title ${id}`
-  const { data: lab, isLoading, error } = useFeedbackLab()
+  const labQuery = useFeedbackLab()
+  const { data: lab, isError, error, refetch } = labQuery
+  const phase = listState(labQuery)
   const undo = useUndoFeedback()
   const { open: setManage, modal: manageModal } = useManageSignals()
   const full = layout === 'full'
@@ -220,10 +223,19 @@ export function SignalsCard({ layout = 'full' }: { layout?: 'full' | 'feed' }) {
           </Panel>
         </Collapse>
 
-        {error && (
-          <Callout tone="danger" role="alert" title={t`Could not load your signals`}>
-            <ErrorMessage error={error} />
-          </Callout>
+        {phase === 'error' && <ListError title={t`Couldn't load your signals`} error={error} onRetry={refetch} />}
+        {phase === 'offline' && <EmptyState compact framed title={t`Not available offline`} />}
+        {phase === 'ready' && isError && !isOfflineUnavailable(error) && (
+          <Note
+            role="alert"
+            action={
+              <Button size="xs" variant="subtle" onClick={() => void refetch()}>
+                <Trans>Retry</Trans>
+              </Button>
+            }
+          >
+            <Trans>Couldn't refresh your signals. Showing what was loaded before.</Trans>
+          </Note>
         )}
         {actionError && (
           <Callout tone="danger" role="alert">
@@ -231,7 +243,7 @@ export function SignalsCard({ layout = 'full' }: { layout?: 'full' | 'feed' }) {
           </Callout>
         )}
 
-        {isLoading && <SignalsSkeleton figures={full} />}
+        {phase === 'pending' && <SignalsSkeleton figures={full} />}
 
         {lab && summary && (
           <>
@@ -333,7 +345,7 @@ export function SignalsCard({ layout = 'full' }: { layout?: 'full' | 'feed' }) {
                           </div>
                         ))}
                       </div>
-                      {newestPerTitle.has(item.id) && UNDOABLE.includes(item.action) && !dismissalEnded(item) && (
+                      {newestPerTitle.has(item.id) && UNDOABLE.includes(item.action) && !dismissalEnded(item) ? (
                         <Button
                           size="compact-sm" variant="subtle" color="var(--ink-2)"
                           leftSection={<IconArrowBackUp size={16} />}
@@ -343,6 +355,8 @@ export function SignalsCard({ layout = 'full' }: { layout?: 'full' | 'feed' }) {
                         >
                           <Trans>Undo</Trans>
                         </Button>
+                      ) : (
+                        <span className="signals-feed-undo" aria-hidden />
                       )}
                     </div>
                   </div>
@@ -456,9 +470,7 @@ export function AvoidRow({ avoids, stacked }: { avoids: AvoidanceLabel[]; stacke
                 <Text size="xs">{titles}</Text>
               </>
             }
-            withArrow
-            multiline
-            w={260}
+            maw={260}
           >
             <span>
               <TagChip>

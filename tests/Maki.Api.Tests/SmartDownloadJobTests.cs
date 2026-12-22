@@ -112,6 +112,18 @@ public class SeriesNeedingTopUpTests : IDisposable
         Assert.Equal([3, 4, 5], Chapter.NextWanted(SmartDownloadJob.Ahead(chapters, 40m), 10));
     }
 
+    // A mark past decimal's range threw out of the whole run, so no Smart series got a top-up.
+    [Fact]
+    public async Task A_mark_outside_decimal_range_skips_only_its_series()
+    {
+        var broken = _db.SeedSeries(monitor: NewChapterMonitorMode.Smart);
+        SeedReadingState(broken, maxChapter: 1e30);
+        var fine = _db.SeedSeries(monitor: NewChapterMonitorMode.Smart);
+        SeedReadingState(fine, maxChapter: 4);
+
+        Assert.Equal([fine], await Due());
+    }
+
     [Fact]
     public async Task Due_when_unread_backlog_is_within_limit()
     {

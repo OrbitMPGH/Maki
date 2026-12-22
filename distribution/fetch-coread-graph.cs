@@ -99,8 +99,12 @@ var minItemUsers = 3;        // a series nobody much has finished cannot inform 
 var maxItemsPerUser = 200;   // one 900-title list would otherwise contribute 400k pairs
 var smoothing = 10.0;        // the k above
 var topPerItem = 60;         // neighbours kept per series, so the artifact stays shippable
-var foldOut = -1;            // --fold-out k/n: leave reader fold k out, so library mode can grade co-read
+var foldOuts = new HashSet<int>(); // --fold-out k/n or k1,k2/n: leave reader fold(s) out
 var foldCount = 0;
+var reserveSpec = "none";
+(string Salt, int Bps)? reserveParsed = null;
+string? bundleVersion = null;
+string[] buildStatuses = ["COMPLETED"];
 
 for (var i = 0; i < args.Length; i++)
 {
@@ -153,12 +157,56 @@ for (var i = 0; i < args.Length; i++)
         // Run it against a COPY of the working database: build overwrites the stored matrix.
         case "--fold-out":
             var foldParts = args[++i].Split('/');
-            if (foldParts.Length != 2
-                || !int.TryParse(foldParts[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out foldOut)
-                || !int.TryParse(foldParts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out foldCount)
-                || foldCount < 2 || foldOut < 0 || foldOut >= foldCount)
+            foldOuts.Clear();
+            var ks = foldParts.Length == 2
+                ? foldParts[0].Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                : [];
+            var foldOk = foldParts.Length == 2
+                && int.TryParse(foldParts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out foldCount)
+                && foldCount >= 2
+                && ks.Length > 0;
+            if (foldOk)
             {
-                Console.WriteLine($"error: --fold-out wants k/n with n >= 2 and 0 <= k < n, not '{args[i]}'.");
+                foreach (var item in ks)
+                {
+                    if (!int.TryParse(item, NumberStyles.Integer, CultureInfo.InvariantCulture, out var fk)
+                        || fk < 0 || fk >= foldCount || !foldOuts.Add(fk))
+                    {
+                        foldOk = false;
+                        break;
+                    }
+                }
+            }
+
+            if (!foldOk || foldOuts.Count >= foldCount)
+            {
+                Console.WriteLine($"error: --fold-out wants k/n or k1,k2/n with n >= 2 and 1..(n-1) distinct folds in [0, n), not '{args[i]}'.");
+                return 2;
+            }
+
+            break;
+        case "--exclude-reserve":
+            if (!UserReserve.TryParse(args[++i], out reserveParsed, out reserveSpec))
+            {
+                Console.WriteLine($"error: --exclude-reserve wants '<salt>:<bps>', 'default', or 'none', not '{args[i]}'.");
+                return 2;
+            }
+
+            break;
+        case "--bundle-version":
+            bundleVersion = args[++i];
+            break;
+        case "--statuses":
+            buildStatuses = args[++i]
+                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Select(s => s.ToUpperInvariant())
+                .Distinct(StringComparer.Ordinal)
+                .ToArray();
+            var allowedStatuses = new HashSet<string>(StringComparer.Ordinal)
+                { "COMPLETED", "CURRENT", "REPEATING", "PAUSED", "PLANNING", "DROPPED" };
+            if (buildStatuses.Length == 0 || buildStatuses.Any(s => !allowedStatuses.Contains(s)))
+            {
+                Console.WriteLine($"error: --statuses must be a comma-separated subset of COMPLETED,CURRENT,REPEATING,PAUSED,PLANNING,DROPPED, not '{args[i]}'.");
                 return 2;
             }
 
@@ -190,6 +238,30 @@ Console.WriteLine($"artifacts: {artifactsDir}");
 Console.WriteLine($"work     : {workPath}");
 Console.WriteLine($"mode     : {mode}");
 Console.WriteLine();
+
+if (File.Exists(workPath) && new FileInfo(workPath).Length > 0)
+{
+    using var checkConn = new SqliteConnection($"Data Source={workPath};Mode=ReadOnly;Pooling=False");
+    checkConn.Open();
+    using var tblCmd = checkConn.CreateCommand();
+    tblCmd.CommandText = "SELECT 1 FROM sqlite_master WHERE type = 'table' AND LOWER(name) = 'meta'";
+    if (tblCmd.ExecuteScalar() is not null)
+    {
+        using var metaCmd = checkConn.CreateCommand();
+        metaCmd.CommandText = "SELECT key, value FROM meta WHERE key IN ('trainingFold', 'purpose')";
+        using var reader = metaCmd.ExecuteReader();
+        while (reader.Read())
+        {
+            var k = reader.GetString(0);
+            var v = reader.GetString(1);
+            if ((k == "trainingFold" && v == "eval-only") || (k == "purpose" && v == "wave0b-temporal-eval"))
+            {
+                Console.Error.WriteLine($"error: refusing to open eval-only temporal database {workPath} in fetch-coread-graph.cs");
+                return 2;
+            }
+        }
+    }
+}
 
 using var work = Work.Open(workPath);
 
@@ -689,17 +761,30 @@ int Build()
     var crossRef = Seeds.CrossReference(dumpPath);
     Console.WriteLine($"cross-ref: {crossRef.Count} AniList ids map to MangaBaka series");
 
-    // Only COMPLETED counts, and only series the dump knows: an edge to an id the rest of Maki
-    // cannot resolve is dead weight in the index.
-    var byUser = work.CompletedByUser(crossRef);
+    // Default COMPLETED only; --statuses can include CURRENT for experimental Feel v11 training pairs.
+    var byUser = work.EntriesByUser(crossRef, buildStatuses);
+    if (buildStatuses.Length != 1 || buildStatuses[0] != "COMPLETED")
+    {
+        Console.WriteLine($"statuses : {string.Join(",", buildStatuses)}");
+    }
     if (foldCount > 0)
     {
-        foreach (var user in byUser.Keys.Where(u => UserFold.Of(u, foldCount) == foldOut).ToList())
+        foreach (var user in byUser.Keys.Where(u => foldOuts.Contains(UserFold.Of(u, foldCount))).ToList())
         {
             byUser.Remove(user);
         }
 
-        Console.WriteLine($"fold     : holding reader fold {foldOut} of {foldCount} out");
+        Console.WriteLine($"fold     : holding reader fold(s) {string.Join(',', foldOuts.Order())} of {foldCount} out");
+    }
+
+    if (reserveParsed is { } res)
+    {
+        foreach (var user in byUser.Keys.Where(u => UserReserve.IsReserved(u, res.Salt, res.Bps)).ToList())
+        {
+            byUser.Remove(user);
+        }
+
+        Console.WriteLine($"reserve  : excluding outer reserve '{reserveSpec}'");
     }
 
     Console.WriteLine($"lists    : {byUser.Count} users with at least one resolvable completed series");
@@ -879,8 +964,9 @@ int Build()
     Console.WriteLine($"writing  : {survivors.Count} rows …");
     var trainedOn = foldCount == 0
         ? "all"
-        : string.Join(',', Enumerable.Range(0, foldCount).Where(f => f != foldOut));
-    work.WriteMatrix(survivors.Select(i => rows[i]), users, trainedOn);
+        : string.Join(',', Enumerable.Range(0, foldCount).Where(f => !foldOuts.Contains(f)));
+    var statusesLabel = string.Join(',', buildStatuses);
+    work.WriteMatrix(survivors.Select(i => rows[i]), users, trainedOn, reserveSpec, statusesLabel);
     Console.WriteLine($"done in {clock.Elapsed.TotalSeconds:F0}s. Next: export");
     return 0;
 
@@ -941,15 +1027,26 @@ int Export()
         meta.CommandText = """
             INSERT INTO meta (key, value) VALUES
                 ('schemaVersion', '1'),
+                ('formatVersion', '1'),
                 ('generatedAt', $at),
                 ('pairCount', (SELECT COUNT(*) FROM pair)),
                 ('seriesCount', (SELECT COUNT(*) FROM (SELECT a_id AS id FROM pair UNION SELECT b_id FROM pair))),
                 ('userCount', (SELECT value FROM w.meta WHERE key = 'buildUsers')),
                 ('trainingFold', COALESCE((SELECT value FROM w.meta WHERE key = 'buildFold'), 'all')),
+                ('reserveSpec', COALESCE((SELECT value FROM w.meta WHERE key = 'buildReserve'), 'none')),
+                ('statuses', COALESCE((SELECT value FROM w.meta WHERE key = 'buildStatuses'), 'COMPLETED')),
                 ('source', 'anilist-lists')
             """;
         meta.Parameters.AddWithValue("$at", DateTime.UtcNow.ToString("O"));
         meta.ExecuteNonQuery();
+    }
+
+    if (!string.IsNullOrWhiteSpace(bundleVersion))
+    {
+        using var bcmd = conn.CreateCommand();
+        bcmd.CommandText = "INSERT INTO meta (key, value) VALUES ('bundleVersion', $b)";
+        bcmd.Parameters.AddWithValue("$b", bundleVersion);
+        bcmd.ExecuteNonQuery();
     }
 
     Exec(conn, "DETACH DATABASE w;");
@@ -1453,12 +1550,19 @@ internal sealed class Work : IDisposable
         tx.Commit();
     }
 
-    /// <summary>Completed series per user, already mapped into MangaBaka ids.</summary>
-    public Dictionary<int, List<long>> CompletedByUser(Dictionary<long, long> crossRef)
+    /// <summary>Series per user matching the requested statuses, already mapped into MangaBaka ids.</summary>
+    public Dictionary<int, List<long>> EntriesByUser(Dictionary<long, long> crossRef, string[] statuses)
     {
         var byUser = new Dictionary<int, List<long>>();
+        var seenByUser = statuses.Length > 1 ? new Dictionary<int, HashSet<long>>() : null;
         using var cmd = _conn.CreateCommand();
-        cmd.CommandText = "SELECT user_id, media_id FROM user_entry WHERE status = 'COMPLETED'";
+        var placeholders = string.Join(", ", statuses.Select((_, idx) => $"$s{idx}"));
+        cmd.CommandText = $"SELECT user_id, media_id FROM user_entry WHERE status IN ({placeholders})";
+        for (var idx = 0; idx < statuses.Length; idx++)
+        {
+            cmd.Parameters.AddWithValue($"$s{idx}", statuses[idx]);
+        }
+
         cmd.CommandTimeout = 600;
 
         using var reader = cmd.ExecuteReader();
@@ -1470,6 +1574,19 @@ internal sealed class Work : IDisposable
             }
 
             var userId = (int)reader.GetInt64(0);
+            if (seenByUser is not null)
+            {
+                if (!seenByUser.TryGetValue(userId, out var seen))
+                {
+                    seenByUser[userId] = seen = [];
+                }
+
+                if (!seen.Add(mangaBakaId))
+                {
+                    continue;
+                }
+            }
+
             if (!byUser.TryGetValue(userId, out var list))
             {
                 byUser[userId] = list = [];
@@ -1481,7 +1598,12 @@ internal sealed class Work : IDisposable
         return byUser;
     }
 
-    public void WriteMatrix(IEnumerable<(long A, long B, int Support, double Strength)> rows, int users, string trainedOn)
+    public void WriteMatrix(
+        IEnumerable<(long A, long B, int Support, double Strength)> rows,
+        int users,
+        string trainedOn,
+        string reserveSpec = "none",
+        string statuses = "COMPLETED")
     {
         using var tx = _conn.BeginTransaction();
         Run(_conn, tx, "DELETE FROM cooccurrence;");
@@ -1510,11 +1632,13 @@ internal sealed class Work : IDisposable
         {
             meta.Transaction = tx;
             meta.CommandText = """
-                INSERT INTO meta (key, value) VALUES ('buildUsers', $u), ('buildFold', $f)
+                INSERT INTO meta (key, value) VALUES ('buildUsers', $u), ('buildFold', $f), ('buildReserve', $r), ('buildStatuses', $s)
                 ON CONFLICT (key) DO UPDATE SET value = excluded.value
                 """;
             meta.Parameters.AddWithValue("$u", users.ToString(CultureInfo.InvariantCulture));
             meta.Parameters.AddWithValue("$f", trainedOn);
+            meta.Parameters.AddWithValue("$r", reserveSpec);
+            meta.Parameters.AddWithValue("$s", statuses);
             meta.ExecuteNonQuery();
         }
 
@@ -1675,5 +1799,63 @@ internal static class UserFold
         }
 
         return (int)(hash % (uint)folds);
+    }
+}
+
+internal static class UserReserve
+{
+    public const string DefaultSpec = "maki-reserve-v2:1500";
+
+    public static bool TryParse(string? raw, out (string Salt, int Bps)? parsed, out string normalized)
+    {
+        parsed = null;
+        normalized = "none";
+        var s = (raw ?? string.Empty).Trim();
+        if (s.Length == 0 || s.Equals("none", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        if (s.Equals("default", StringComparison.OrdinalIgnoreCase))
+        {
+            s = DefaultSpec;
+        }
+
+        var colon = s.IndexOf(':');
+        if (colon <= 0 || colon == s.Length - 1)
+        {
+            return false;
+        }
+
+        var salt = s[..colon];
+        foreach (var ch in salt)
+        {
+            if (!(char.IsAsciiLetterOrDigit(ch) || ch is '.' or '_' or '-'))
+            {
+                return false;
+            }
+        }
+
+        if (!int.TryParse(s[(colon + 1)..], NumberStyles.Integer, CultureInfo.InvariantCulture, out var bps)
+            || bps < 1 || bps > 9999)
+        {
+            return false;
+        }
+
+        parsed = (salt, bps);
+        normalized = $"{salt}:{bps.ToString(CultureInfo.InvariantCulture)}";
+        return true;
+    }
+
+    public static bool IsReserved(long userId, string salt, int bps)
+    {
+        var payload = System.Text.Encoding.UTF8.GetBytes($"{salt}:{userId.ToString(CultureInfo.InvariantCulture)}");
+        var hash = 2166136261u;
+        foreach (var b in payload)
+        {
+            hash = (hash ^ b) * 16777619u;
+        }
+
+        return (hash % 10000u) < (uint)bps;
     }
 }

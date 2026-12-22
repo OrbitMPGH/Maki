@@ -18,6 +18,15 @@
   padding: 9px 0;
   border-top: 1px solid var(--hairline);
 }
+/* On a phone the controls take their own line under the text, so a long job name keeps its width. */
+@media (max-width: 47.9375em) {
+  .health-running-row {
+    grid-template-columns: max-content minmax(0, 1fr);
+  }
+  .health-running-actions {
+    grid-column: 2 / -1;
+  }
+}
 
 /* One check: state, what it says, what you can do about it. Baseline-aligned so the badge sits on
    the first line of a message that wraps, and hairline-separated rather than boxed - a panel of
@@ -70,18 +79,23 @@
   transition: none;
 }
 /* A collapsed type's own rows, opened under its summary: indented to the message column so they
-   read as the group's members, each keeping its Open and Acknowledge. */
+   read as the group's members, each keeping its Open and Acknowledge. A row repeats no status the
+   summary already shows; one that differs keeps its own. */
 .health-check-group-body {
   margin-left: 14px;
   border-left: 1px solid var(--hairline);
   padding-left: 14px;
 }
-.health-check-group-body .health-check {
+.health-check-group-body .health-check:not([data-own-status]) {
   grid-template-columns: minmax(0, 1fr) max-content;
 }
-.health-check-group-body .health-check > .status-dot {
-  display: none;
+/* Archive pages in the review dialogs, framed so a white page edge reads against the surface. */
+.health-page-preview {
+  border: 1px solid var(--hairline);
+  border-radius: var(--mantine-radius-sm);
+  background: var(--surface-2);
 }
+
 /* Sixty series behind one outage must not push the rest of the checks off the page. */
 .health-source-series {
   grid-column: 1 / -1;
@@ -191,22 +205,6 @@
 }
 .health-copy-actions {
   margin-top: var(--mantine-spacing-md);
-}
-/* The inline confirmation sits where the button was, so the eye does not have to travel to a dialog. */
-.health-confirm {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: var(--mantine-spacing-sm);
-  padding: var(--mantine-spacing-sm);
-  border: 1px solid color-mix(in srgb, var(--danger) 40%, transparent);
-  border-radius: var(--radius-control);
-  background: color-mix(in srgb, var(--danger) 7%, transparent);
-}
-.health-confirm[data-tone='neutral'] {
-  border-color: var(--hairline);
-  background: var(--surface-2);
 }
 /* A filter's answers above the table, one row per thing to do, the action on the right. */
 .health-summary {
@@ -319,5 +317,16 @@
   }
   .health-check-group-body {
     margin-left: 0;
+  }
+}
+
+/* Scheduled jobs on a phone: the job name and Run now, then how often it repeats and its last and
+   next run on the line under it. */
+@media (max-width: 47.9375em) {
+  .health-jobs-table {
+    --stack-end: 6.5rem;
+  }
+  .health-jobs-table tbody td:not([data-stack]) .mantine-Text-root {
+    font-size: var(--type-meta);
   }
 }

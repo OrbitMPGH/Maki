@@ -1,5 +1,5 @@
 import { useState, type CSSProperties } from 'react'
-import { ActionIcon, Button, Group, Modal, Stack, Switch, Text, Tooltip } from '@mantine/core'
+import { ActionIcon, Button, Group, Modal, Stack, Switch, Text } from '@mantine/core'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { plural, t as now } from '@lingui/core/macro'
 import { IconPencil, IconPlus, IconTag, IconTrash, IconWand } from '../../lib/icons'
@@ -19,10 +19,12 @@ import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { DrillPanes } from '../ui/DrillPanes'
 import { DrillBack, DrillChoices, DrillRow, useDrillPages } from '../ui/DrillPanel'
 import { EmptyState } from '../ui/EmptyState'
+import { ListState, SkeletonRows } from '../ui/ListState'
 import { ModalFooter, ModalHeading } from '../ui/ModalShell'
 import { ConditionFieldPage, ConditionGroupRows } from './RuleConditions'
 import { conditionParents, groupsOf, savedGroups, useGroupsSummary } from './conditionGroups'
 import { MODAL_SIZE } from '../ui/modalSizes'
+import { Tooltip } from '../ui/Tooltip'
 
 /** Library-wide auto-tag rules: a list, and an editor for one rule in the drill panel grammar. */
 export function AutoTagRulesModal({ opened, onClose }: { opened: boolean; onClose: () => void }) {
@@ -73,7 +75,8 @@ export function AutoTagRulesModal({ opened, onClose }: { opened: boolean; onClos
 
 function RuleList({ onAdd, onEdit }: { onAdd: () => void; onEdit: (rule: AutoTagRule) => void }) {
   const { t } = useLingui()
-  const { data: rules, isLoading } = useAutoTagRules()
+  const rulesQuery = useAutoTagRules()
+  const rules = rulesQuery.data
   const { data: tags } = useTags()
   const summary = useGroupsSummary()
   const save = useSaveAutoTagRule()
@@ -86,16 +89,17 @@ function RuleList({ onAdd, onEdit }: { onAdd: () => void; onEdit: (rule: AutoTag
 
   const tagOf = (rule: AutoTagRule) => tags?.find((x) => x.id === rule.tagId)
   const applyingTag = applying ? (tagOf(applying)?.label ?? '') : ''
+  const deletingTag = deleting ? (tagOf(deleting)?.label ?? '') : ''
 
   return (
     <Stack gap="sm">
-      {!isLoading && (rules ?? []).length === 0 ? (
-        <EmptyState
-          compact
-          title={t`No rules yet`}
-        />
-      ) : (
-        (rules ?? []).map((rule) => {
+      <ListState
+        query={rulesQuery}
+        skeleton={<SkeletonRows rows={2} height={44} />}
+        errorTitle={t`Couldn't load your rules`}
+        empty={<EmptyState compact mood="asleep" title={t`No rules yet`} />}
+      >
+        {(rules ?? []).map((rule) => {
           const tag = tagOf(rule)
           return (
             <Group key={rule.id} gap="sm" wrap="nowrap" align="flex-start">
@@ -127,7 +131,7 @@ function RuleList({ onAdd, onEdit }: { onAdd: () => void; onEdit: (rule: AutoTag
                 </Text>
               </Stack>
               <Group gap={4} wrap="nowrap">
-                <Tooltip label={t`Apply to existing series`} withArrow>
+                <Tooltip label={t`Apply to existing series`}>
                   <ActionIcon
                     variant="subtle"
                     aria-label={t`Apply to existing series`}
@@ -150,8 +154,8 @@ function RuleList({ onAdd, onEdit }: { onAdd: () => void; onEdit: (rule: AutoTag
               </Group>
             </Group>
           )
-        })
-      )}
+        })}
+      </ListState>
 
       <ModalFooter>
         <Button leftSection={<IconPlus size={16} />} onClick={onAdd}>
@@ -195,15 +199,16 @@ function RuleList({ onAdd, onEdit }: { onAdd: () => void; onEdit: (rule: AutoTag
       <ConfirmDialog
         opened={deleting != null}
         onClose={() => setDeleting(null)}
-        title={<Trans>Delete rule</Trans>}
-        description={<Trans>Series it already tagged keep the tag.</Trans>}
-        confirmLabel={<Trans>Delete</Trans>}
+        title={deletingTag ? t`Delete the rule that adds ${deletingTag}?` : t`Delete this rule?`}
+        confirmLabel={<Trans>Delete rule</Trans>}
         loading={remove.isPending}
         onConfirm={() => {
           if (!deleting) return
           remove.mutate(deleting.id, { onSuccess: () => setDeleting(null) })
         }}
-      />
+      >
+        <Trans>Series it already tagged keep the tag. This can't be undone.</Trans>
+      </ConfirmDialog>
     </Stack>
   )
 }

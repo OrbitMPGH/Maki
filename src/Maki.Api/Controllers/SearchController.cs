@@ -280,7 +280,11 @@ public class SearchController(
         {
             var encoded = await ImageWorkGate.RunAsync(() =>
             {
-                if (ImageCodec.IsAnimated(bytes))
+                // Some loaders (AVIF) decode the whole frame before shrinking, so a remote cover declaring
+                // a huge canvas is passed through as it came rather than decoded.
+                if (ImageCodec.IsAnimated(bytes) ||
+                    ImageCodec.TryShape(bytes) is not { } shape ||
+                    (long)shape.Width * shape.Height > Maki.Core.Reading.ArchiveHealthAnalyzer.MaxPixels)
                 {
                     return Task.FromResult<byte[]?>(null);
                 }
@@ -383,6 +387,15 @@ public class SearchController(
             };
         }
 
+        var loggedIn = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var source in sourceRegistry.All)
+        {
+            if (await SourceAvailability.HasLoginAsync(source, ct))
+            {
+                loggedIn.Add(source.Name);
+            }
+        }
+
         return Ok(sourceRegistry.All.Select(s => new
         {
             s.Name,
@@ -414,6 +427,7 @@ public class SearchController(
                 ? new { suwayomi.SourceId, suwayomi.SiteName, suwayomi.Lang, suwayomi.MixedLanguage, suwayomi.ChapterLanguage, suwayomi.NeedsSetup, suwayomi.Missing }
                 : null,
             NeedsFlareSolverr = s.Capabilities.HasFlag(SourceCapabilities.NeedsFlareSolverr),
+            NeedsLogin = s.Capabilities.HasFlag(SourceCapabilities.NeedsLogin),
             // Whether ListChaptersAsync honours SourceMapping.LanguageFilter, so the mappings card
             // only offers a language picker where one does something. A multi-language source that
             // serves each language as its own series id (MANGA Plus) answers false: there is
@@ -426,7 +440,7 @@ public class SearchController(
             Kind = s.Kind.ToString().ToLowerInvariant(),
             Content = ContentFlagNames(s.Content),
             Rating = s.Rating.ToString().ToLowerInvariant(),
-            DefaultEnabled = SourceAvailability.DefaultsOn(s, instanceLanguage),
+            DefaultEnabled = SourceAvailability.DefaultsOn(s, instanceLanguage, loggedIn.Contains(s.Name)),
             // Position in the order a fresh install uses, so "Reset to defaults" restores it.
             DefaultRank = defaultRank[s.Name],
             Quality = QualityOf(s.Name, library)

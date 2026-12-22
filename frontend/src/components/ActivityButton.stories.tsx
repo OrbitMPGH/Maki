@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, waitFor, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
-import { api } from '../../.storybook/mocks/api'
+import { api, failWith } from '../../.storybook/mocks/api'
 import { awaitingImportItem, queueItems, queuePage } from '../../.storybook/mocks/operations/queue'
 import type { QueueSummaryDto } from '../api/types'
 import { ActivityButton } from './ActivityButton'
@@ -51,6 +51,39 @@ export const WaitingForImport: Story = {
     )
     const dropdown = await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: 'Activity' })
     await expect(await within(dropdown).findByText('Needs review')).toBeVisible()
+  },
+}
+
+/** The last download settles while the dropdown is open: failures are counted in the danger tone. */
+export const SettledWithFailures: Story = {
+  parameters: { msw: withQueue({ active: 1, awaitingImport: 0, failed: 2 }, []) },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await userEvent.click(await canvas.findByRole('button', { name: 'Activity, 1 download in progress' }))
+    const dropdown = await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: 'Activity' })
+    const line = await within(dropdown).findByText('2 downloads failed')
+    const probe = canvasElement.ownerDocument.createElement('span')
+    probe.style.color = 'var(--danger)'
+    dropdown.append(probe)
+    await expect(getComputedStyle(line).color).toBe(getComputedStyle(probe).color)
+    probe.remove()
+  },
+}
+
+/** The queue fails to load: the dropdown says so with Retry instead of claiming every download finished. */
+export const QueueLoadFailed: Story = {
+  parameters: {
+    msw: [
+      http.get(api('/queue/summary'), () => HttpResponse.json({ active: 1, awaitingImport: 0, failed: 0 })),
+      http.get(api('/queue'), () => failWith(500, 'The queue is not available')),
+    ],
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await userEvent.click(await canvas.findByRole('button', { name: 'Activity, 1 download in progress' }))
+    const dropdown = await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: 'Activity' })
+    const alert = await within(dropdown).findByRole('alert', {}, { timeout: 5000 })
+    await expect(within(alert).getByText("Couldn't load the queue")).toBeVisible()
+    await expect(within(alert).getByRole('button', { name: 'Retry' })).toBeVisible()
+    await expect(within(dropdown).queryByText('All downloads finished')).toBeNull()
   },
 }
 

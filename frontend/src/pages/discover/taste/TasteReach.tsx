@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react'
+import { EmptyState } from '../../../components/ui/EmptyState'
 import { Link } from 'react-router-dom'
-import { Button, Text, Tooltip } from '@mantine/core'
+import { Button, Text } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
 import type {
@@ -17,6 +18,8 @@ import { GENRE_LABELS } from '../../../components/CatalogueFilters'
 import { useLabel } from '../../../i18n-context'
 import { formatFixedDecimal, formatNumber, formatPercent } from '../../../format'
 import { smallCoverUrl } from '../../../lib/coverSrcSet'
+import { fadeInImage } from '../../../lib/useImageReveal'
+import { Tooltip } from '../../../components/ui/Tooltip'
 
 /**
  * A facet only counts as reached for from here. Between roughly 1 and this a facet is proportional,
@@ -72,7 +75,7 @@ function RatioBar({
   // Below 1x the facet is rarer in the reading than the baseline, which this list is not about.
   if (value === null || value < 1) return <span className="taste-reach-bar" data-kind={kind} />
   return (
-    <Tooltip label={tip} multiline w={280} withArrow>
+    <Tooltip label={tip} maw={280}>
       <span className="taste-reach-bar" data-kind={kind} data-weak={value < NOTEWORTHY || undefined} tabIndex={0}>
         <b style={{ width: `calc((100% - var(--reach-label)) * ${Math.min(1, value / scale)})` }} />
         <span className="tnum">{ratioText(value)}</span>
@@ -119,7 +122,7 @@ function ReachList({
           <Trans>Against your shelf</Trans>
         </span>
         {withCatalogue && (
-          <Tooltip label={catalogueTip} multiline w={260} withArrow>
+          <Tooltip label={catalogueTip} maw={260}>
             <span data-kind="catalogue" tabIndex={0}>
               <i aria-hidden />
               <Trans>Against the catalogue</Trans>
@@ -132,9 +135,7 @@ function ReachList({
         </span>
       </div>
       {rows.length === 0 ? (
-        <Text size="sm" c="var(--ink-3)" mt="sm">
-          <Trans>Nothing stands out against your shelf or the catalogue yet.</Trans>
-        </Text>
+        <EmptyState compact mood="asleep" title={t`Nothing stands out against your shelf or the catalogue yet`} />
       ) : (
         <div className="taste-reach-rows" style={{ '--reach-one': 1 / scale } as CSSProperties}>
           {rows.map((row, i) => {
@@ -242,7 +243,7 @@ function HowDeep({ popularity }: { popularity: TastePopularity }) {
           <span className="taste-deep-bar">
             {row.shares.map((share, i) =>
               share > 0 ? (
-                <Tooltip key={i} label={`${bands[i]}: ${formatPercent(share)}`} withArrow>
+                <Tooltip key={i} label={`${bands[i]}: ${formatPercent(share)}`}>
                   <i data-band={i} style={{ flexGrow: share }}>
                     {share >= 0.12 && <span className="tnum">{formatPercent(share)}</span>}
                   </i>
@@ -271,7 +272,7 @@ function HowDeep({ popularity }: { popularity: TastePopularity }) {
               return (
                 <Link key={cut.seriesId} to={`/series/${cut.seriesId}`} className="taste-deep-cut">
                   <span className="taste-cover" aria-hidden>
-                    {cut.coverUrl && <img src={smallCoverUrl(cut.coverUrl)} alt="" loading="lazy" decoding="async" />}
+                    {cut.coverUrl && <img {...fadeInImage} src={smallCoverUrl(cut.coverUrl)} alt="" loading="lazy" decoding="async" />}
                   </span>
                   <span className="taste-deep-cut-text">
                     <span className="taste-deep-cut-title">{cut.title}</span>
@@ -330,7 +331,7 @@ function RarelyOpened({ facets }: { facets: TasteUnderFacet[] }) {
               <div className="taste-under-covers">
                 {facet.examples.map((ex) => (
                   <Link key={ex.seriesId} to={`/series/${ex.seriesId}`} className="taste-cover" title={ex.title} aria-label={ex.title}>
-                    {ex.coverUrl && <img src={smallCoverUrl(ex.coverUrl)} alt="" loading="lazy" decoding="async" />}
+                    {ex.coverUrl && <img {...fadeInImage} src={smallCoverUrl(ex.coverUrl)} alt="" loading="lazy" decoding="async" />}
                   </Link>
                 ))}
                 {more > 0 && <span className="taste-under-more tnum">+{formatNumber(more)}</span>}

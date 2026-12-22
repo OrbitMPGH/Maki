@@ -13,22 +13,187 @@ namespace Maki.Metadata.Tests;
 /// End-to-end over a tiny fake dump plus a real vector store, so the retrieval shape is exercised
 /// through the same code path the app uses (index build included) rather than against a stub.
 /// </summary>
-public class SemanticRecommenderTests : IDisposable
+public abstract class SemanticRecommenderTestBase : IDisposable
 {
-    private const int Dim = 16;
+    protected const int Dim = 16;
 
-    private readonly string _dir;
-    private readonly string _dumpPath;
-    private readonly string _vectorPath;
-    private readonly List<string> _rows = [];
+    protected readonly string _dir;
+    protected readonly string _dumpPath;
+    protected readonly string _vectorPath;
+    protected readonly List<string> _rows = [];
 
-    public SemanticRecommenderTests()
+    protected SemanticRecommenderTestBase()
     {
         _dir = Path.Combine(Path.GetTempPath(), "maki-semreco-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(_dir);
         _dumpPath = Path.Combine(_dir, "mangabaka.db");
         _vectorPath = Path.Combine(_dir, "embeddings.db");
     }
+
+    protected void Add(
+        long id, string title, string type = "manga", string genres = """["Action"]""",
+        string authors = """["Author"]""") =>
+        _rows.Add(
+            $"({id}, 'active', 80, 'safe', '{type}', 'completed', 2000, '{title}', " +
+            $"'http://c/{id}.jpg', 'desc', '12', '{genres}', '{authors}', {id})");
+
+    protected void WriteDump()
+    {
+        using var conn = new SqliteConnection($"Data Source={_dumpPath};Pooling=False");
+        conn.Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            PRAGMA synchronous = OFF;
+            PRAGMA journal_mode = MEMORY;
+            CREATE TABLE series (
+                id INTEGER PRIMARY KEY, state TEXT, rating REAL, content_rating TEXT, type TEXT,
+                status TEXT, year INTEGER, title TEXT, titles TEXT, cover_raw_url TEXT, description TEXT,
+                total_chapters TEXT, genres TEXT, authors TEXT, artists TEXT, popularity_global_current INTEGER,
+                cover_x250_x1 TEXT, cover_x250_x2 TEXT, tags_v2 TEXT, cover_raw_thumbhash TEXT);
+            """ + $"""
+            INSERT INTO series (
+                id, state, rating, content_rating, type, status, year, title, cover_raw_url,
+                description, total_chapters, genres, authors, popularity_global_current)
+            VALUES {string.Join(",", _rows)};
+            """;
+        cmd.ExecuteNonQuery();
+    }
+
+    protected EmbeddingOptions Options() =>
+        new(_dir, _vectorPath, _dir, EmbeddingModelProfile.Base with { Dimensions = Dim }) { Enabled = true };
+
+    protected EmbeddingStore Store()
+    {
+        var store = new EmbeddingStore(Options());
+        store.EnsureSchema();
+        return store;
+    }
+
+    protected SemanticRecommender Recommender(
+        string? graphPath = null,
+        RecoGraphTuning? graphTuning = null,
+        string? coReadPath = null,
+        CoReadTuning? coReadTuning = null,
+        RecommenderTuning? tuning = null,
+        string? easePath = null,
+        EaseTuning? easeTuning = null,
+        PageFrequency? pageFrequency = null,
+        PageShare.PageShareCache? pageShareCache = null)
+    {
+        var dump = new MangaBakaDumpOptions(_dumpPath, _dir);
+        var graph = new RecoGraphOptions(graphPath ?? Path.Combine(_dir, "absent-reco-edges.db"), _dir);
+        var coRead = new CoReadOptions(coReadPath ?? Path.Combine(_dir, "absent-coread-edges.db"), _dir);
+        return new SemanticRecommender(
+            Options(),
+            dump,
+            new EmbeddingStore(Options()),
+            new VectorIndexCache(Options(), dump, NullLogger<VectorIndexCache>.Instance),
+            new RecoGraphCache(graph, NullLogger<RecoGraphCache>.Instance),
+            graphTuning ?? RecoGraphTuning.Default,
+            new CoReadCache(coRead, NullLogger<CoReadCache>.Instance),
+            coReadTuning ?? CoReadTuning.Default,
+            NullLogger<SemanticRecommender>.Instance,
+            tuning,
+            easeCache: easePath is null ? null : new EaseCache(new EaseOptions(easePath), NullLogger<EaseCache>.Instance),
+            easeTuning: easeTuning,
+            pageFrequency: pageFrequency,
+            pageShareCache: pageShareCache);
+    }
+
+    /// <summary>Writes an EASE table in the shape <c>distribution/build-ease-table.py</c> exports.</summary>
+    protected string WriteEase(params (long Seed, long Item, float Weight)[] rows)
+    {
+        var path = Path.Combine(_dir, "ease-weights.db");
+        using var conn = new SqliteConnection($"Data Source={path};Pooling=False");
+        conn.Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            PRAGMA synchronous = OFF;
+            PRAGMA journal_mode = MEMORY;
+            CREATE TABLE weight (
+                seed_id INTEGER NOT NULL, item_id INTEGER NOT NULL, weight REAL NOT NULL,
+                PRIMARY KEY (seed_id, item_id)) WITHOUT ROWID;
+            CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+            """ + $"""
+            INSERT INTO weight VALUES
+            {string.Join(",", rows.Select(r => FormattableString.Invariant($"({r.Seed}, {r.Item}, {r.Weight})")))};
+            """;
+        cmd.ExecuteNonQuery();
+        return path;
+    }
+
+    /// <summary>
+    /// Writes a <c>reco-edges.db</c> holding the given unordered pairs and returns its path. Same
+    /// schema <c>distribution/fetch-reco-graph.cs</c> exports.
+    /// </summary>
+    protected string WriteGraph(params (long A, long B, int Votes)[] pairs)
+    {
+        var path = Path.Combine(_dir, "reco-edges.db");
+        using var conn = new SqliteConnection($"Data Source={path};Pooling=False");
+        conn.Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            PRAGMA synchronous = OFF;
+            PRAGMA journal_mode = MEMORY;
+            CREATE TABLE pair (
+                a_id INTEGER NOT NULL, b_id INTEGER NOT NULL,
+                anilist_votes INTEGER NOT NULL DEFAULT 0, mal_votes INTEGER NOT NULL DEFAULT 0,
+                directions INTEGER NOT NULL DEFAULT 1, PRIMARY KEY (a_id, b_id)) WITHOUT ROWID;
+            """ + $"""
+            INSERT INTO pair (a_id, b_id, anilist_votes) VALUES
+            {string.Join(",", pairs.Select(p => $"({p.A}, {p.B}, {p.Votes})"))};
+            """;
+        cmd.ExecuteNonQuery();
+        return path;
+    }
+
+    protected static float[] Axis(int i)
+    {
+        var v = new float[Dim];
+        v[i] = 1f;
+        return v;
+    }
+
+    /// <summary>A unit vector with equal weight on each named axis.</summary>
+    protected static float[] Spread(params int[] axes)
+    {
+        var v = new float[Dim];
+        foreach (var a in axes)
+        {
+            v[a] = 1f;
+        }
+
+        EmbeddingMath.NormalizeInPlace(v);
+        return v;
+    }
+
+    protected static float[] Blend(float[] a, float[] b) => EmbeddingMath.Mean([a, b])!;
+
+    protected static float[] Scaled(float[] v, float by) => v.Select(x => x * by).ToArray();
+
+    /// <summary>The vector, tilted slightly onto one other axis, so candidates aren't identical.</summary>
+    protected static float[] Nudge(float[] v, int axis, float amount)
+    {
+        var copy = (float[])v.Clone();
+        copy[axis] += amount;
+        EmbeddingMath.NormalizeInPlace(copy);
+        return copy;
+    }
+
+    public void Dispose()
+    {
+        try
+        {
+            Directory.Delete(_dir, recursive: true);
+        }
+        catch (IOException)
+        {
+        }
+    }
+}
+
+public class SemanticRecommenderTests : SemanticRecommenderTestBase
+{
 
     [Fact]
     public async Task FranchiseSuppression_RemainsOptionalWithDeferredGraphLoading()
@@ -759,7 +924,10 @@ public class SemanticRecommenderTests : IDisposable
         WriteDump();
         Store().UpsertBatch(vectors);
     }
+}
 
+public class SemanticRecommenderChannelTests : SemanticRecommenderTestBase
+{
     [Fact]
     public async Task ACandidateWithNoEdges_ScoresIdenticallyWhetherOrNotAGraphIsInstalled()
     {
@@ -930,47 +1098,10 @@ public class SemanticRecommenderTests : IDisposable
         Assert.Equal(["Pirates"], picks.Single(p => p.ProviderId == "2").MatchedTags);
         Assert.Contains("Amnesia", picks.Single(p => p.ProviderId == "3").MatchedTags);
     }
+}
 
-    private void Add(
-        long id, string title, string type = "manga", string genres = """["Action"]""",
-        string authors = """["Author"]""") =>
-        _rows.Add(
-            $"({id}, 'active', 80, 'safe', '{type}', 'completed', 2000, '{title}', " +
-            $"'http://c/{id}.jpg', 'desc', '12', '{genres}', '{authors}', {id})");
-
-    private void WriteDump()
-    {
-        using var conn = new SqliteConnection($"Data Source={_dumpPath};Pooling=False");
-        conn.Open();
-        using var cmd = conn.CreateCommand();
-        cmd.CommandText = """
-            CREATE TABLE series (
-                id INTEGER PRIMARY KEY, state TEXT, rating REAL, content_rating TEXT, type TEXT,
-                status TEXT, year INTEGER, title TEXT, titles TEXT, cover_raw_url TEXT, description TEXT,
-                total_chapters TEXT, genres TEXT, authors TEXT, artists TEXT, popularity_global_current INTEGER,
-                -- The pre-sized thumbnail columns the hydrate query reads. Named here rather than
-                -- listed in the INSERT, so adding a column to the dump doesn't mean editing every
-                -- row literal in this file.
-                cover_x250_x1 TEXT, cover_x250_x2 TEXT, tags_v2 TEXT, cover_raw_thumbhash TEXT);
-            """ + $"""
-            INSERT INTO series (
-                id, state, rating, content_rating, type, status, year, title, cover_raw_url,
-                description, total_chapters, genres, authors, popularity_global_current)
-            VALUES {string.Join(",", _rows)};
-            """;
-        cmd.ExecuteNonQuery();
-    }
-
-    private EmbeddingOptions Options() =>
-        new(_dir, _vectorPath, _dir, EmbeddingModelProfile.Base with { Dimensions = Dim }) { Enabled = true };
-
-    private EmbeddingStore Store()
-    {
-        var store = new EmbeddingStore(Options());
-        store.EnsureSchema();
-        return store;
-    }
-
+public class SemanticRecommenderAvoidTests : SemanticRecommenderTestBase
+{
     /// <summary>
     /// A recommender over this fixture's dump and vector store. <paramref name="graphPath"/> defaults
     /// to a file that does not exist, which is the shipping default state: no artifact installed, so
@@ -1904,122 +2035,30 @@ public class SemanticRecommenderTests : IDisposable
         Assert.Equal(["10", "5020", "5022"], picks.Select(p => p.ProviderId));
     }
 
-    private SemanticRecommender Recommender(
-        string? graphPath = null,
-        RecoGraphTuning? graphTuning = null,
-        string? coReadPath = null,
-        CoReadTuning? coReadTuning = null,
-        RecommenderTuning? tuning = null,
-        string? easePath = null,
-        EaseTuning? easeTuning = null,
-        PageFrequency? pageFrequency = null,
-        PageShare.PageShareCache? pageShareCache = null)
+    [Fact]
+    public async Task ReleaseIdleTagTables_respects_idle_window_and_clears_cached_tables()
     {
-        var dump = new MangaBakaDumpOptions(_dumpPath, _dir);
-        var graph = new RecoGraphOptions(graphPath ?? Path.Combine(_dir, "absent-reco-edges.db"), _dir);
-        var coRead = new CoReadOptions(coReadPath ?? Path.Combine(_dir, "absent-coread-edges.db"), _dir);
-        return new SemanticRecommender(
-            Options(),
-            dump,
-            new EmbeddingStore(Options()),
-            new VectorIndexCache(Options(), dump, NullLogger<VectorIndexCache>.Instance),
-            new RecoGraphCache(graph, NullLogger<RecoGraphCache>.Instance),
-            graphTuning ?? RecoGraphTuning.Default,
-            new CoReadCache(coRead, NullLogger<CoReadCache>.Instance),
-            coReadTuning ?? CoReadTuning.Default,
-            NullLogger<SemanticRecommender>.Instance,
-            tuning,
-            easeCache: easePath is null ? null : new EaseCache(new EaseOptions(easePath), NullLogger<EaseCache>.Instance),
-            easeTuning: easeTuning,
-            pageFrequency: pageFrequency,
-            pageShareCache: pageShareCache);
-    }
+        var vec = Spread(0, 1, 2, 3);
+        Add(1, "Seed", genres: """["Action"]""");
+        Add(2, "Candidate", genres: """["Action"]""");
+        WriteDump();
+        var embeddingStore = Store();
+        embeddingStore.UpsertBatch([(1L, "h", vec), (2L, "h", Nudge(vec, 4, 0.01f))]);
+        embeddingStore.UpsertVocab(new Dictionary<int, TagInfo> { [1] = new("Action", 10, false) });
+        var blob = TagMath.Pack([(1, TagMath.Core)]);
+        embeddingStore.UpsertTagsBatch([(1L, blob), (2L, blob)]);
 
-    /// <summary>Writes an EASE table in the shape <c>distribution/build-ease-table.py</c> exports.</summary>
-    private string WriteEase(params (long Seed, long Item, float Weight)[] rows)
-    {
-        var path = Path.Combine(_dir, "ease-weights.db");
-        using var conn = new SqliteConnection($"Data Source={path};Pooling=False");
-        conn.Open();
-        using var cmd = conn.CreateCommand();
-        cmd.CommandText = """
-            CREATE TABLE weight (
-                seed_id INTEGER NOT NULL, item_id INTEGER NOT NULL, weight REAL NOT NULL,
-                PRIMARY KEY (seed_id, item_id)) WITHOUT ROWID;
-            CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
-            """ + $"""
-            INSERT INTO weight VALUES
-            {string.Join(",", rows.Select(r => FormattableString.Invariant($"({r.Seed}, {r.Item}, {r.Weight})")))};
-            """;
-        cmd.ExecuteNonQuery();
-        return path;
-    }
+        var recommender = Recommender();
+        var picks = await recommender.GetSimilarAsync(
+            [1L], [], limit: 1, coGraph: false, coRead: false, taste: false, ease: false);
+        Assert.Single(picks);
+        Assert.True(recommender.HasCachedTagTables);
 
-    /// <summary>
-    /// Writes a <c>reco-edges.db</c> holding the given unordered pairs and returns its path. Same
-    /// schema <c>distribution/fetch-reco-graph.cs</c> exports.
-    /// </summary>
-    private string WriteGraph(params (long A, long B, int Votes)[] pairs)
-    {
-        var path = Path.Combine(_dir, "reco-edges.db");
-        using var conn = new SqliteConnection($"Data Source={path};Pooling=False");
-        conn.Open();
-        using var cmd = conn.CreateCommand();
-        cmd.CommandText = """
-            CREATE TABLE pair (
-                a_id INTEGER NOT NULL, b_id INTEGER NOT NULL,
-                anilist_votes INTEGER NOT NULL DEFAULT 0, mal_votes INTEGER NOT NULL DEFAULT 0,
-                directions INTEGER NOT NULL DEFAULT 1, PRIMARY KEY (a_id, b_id)) WITHOUT ROWID;
-            """ + $"""
-            INSERT INTO pair (a_id, b_id, anilist_votes) VALUES
-            {string.Join(",", pairs.Select(p => $"({p.A}, {p.B}, {p.Votes})"))};
-            """;
-        cmd.ExecuteNonQuery();
-        return path;
-    }
+        Assert.False(recommender.ReleaseIdleTagTables(TimeSpan.FromMinutes(2)));
+        Assert.True(recommender.HasCachedTagTables);
 
-    private static float[] Axis(int i)
-    {
-        var v = new float[Dim];
-        v[i] = 1f;
-        return v;
-    }
-
-    /// <summary>A unit vector with equal weight on each named axis.</summary>
-    private static float[] Spread(params int[] axes)
-    {
-        var v = new float[Dim];
-        foreach (var a in axes)
-        {
-            v[a] = 1f;
-        }
-
-        EmbeddingMath.NormalizeInPlace(v);
-        return v;
-    }
-
-    private static float[] Blend(float[] a, float[] b) => EmbeddingMath.Mean([a, b])!;
-
-    private static float[] Scaled(float[] v, float by) => v.Select(x => x * by).ToArray();
-
-    /// <summary>The vector, tilted slightly onto one other axis, so candidates aren't identical.</summary>
-    private static float[] Nudge(float[] v, int axis, float amount)
-    {
-        var copy = (float[])v.Clone();
-        copy[axis] += amount;
-        EmbeddingMath.NormalizeInPlace(copy);
-        return copy;
-    }
-
-    public void Dispose()
-    {
-        SqliteConnection.ClearAllPools();
-        try
-        {
-            Directory.Delete(_dir, recursive: true);
-        }
-        catch (IOException)
-        {
-        }
+        Assert.True(recommender.ReleaseIdleTagTables(TimeSpan.Zero));
+        Assert.False(recommender.HasCachedTagTables);
+        Assert.False(recommender.ReleaseIdleTagTables(TimeSpan.Zero));
     }
 }

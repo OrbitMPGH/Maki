@@ -6,6 +6,7 @@ import { plural } from '@lingui/core/macro'
 import type { HeatmapDay } from '../../api/hooks'
 import { Panel } from '../../components/ui/Panel'
 import { PanelTitle } from '../../components/ui/PanelTitle'
+import { IconCalendar } from '../../lib/icons'
 import { formatDate, monthName } from '../../format'
 import { isoDate } from './StatsRange'
 
@@ -130,13 +131,20 @@ export function ReadingHeatmap({ days }: { days: HeatmapDay[] }) {
 
   return (
     <Panel p="md">
-      <PanelTitle order={3}>
+      <PanelTitle order={3} icon={IconCalendar}>
         <Trans>Reading days</Trans>
       </PanelTitle>
-      <VisuallyHidden>
-        {t`Read on ${daysRead} of the last ${daysSoFar} days.`}{' '}
-        {plural(chaptersRead, { one: '# chapter in total.', other: '# chapters in total.' })}
-      </VisuallyHidden>
+      {/* With nothing read the grid is all empty cells, so the summary is said aloud for everyone. */}
+      {daysRead === 0 ? (
+        <Text size="sm" c="var(--ink-3)" mt={4}>
+          {plural(daysSoFar, { one: 'Nothing read in the last day.', other: 'Nothing read in the last # days.' })}
+        </Text>
+      ) : (
+        <VisuallyHidden>
+          {t`Read on ${daysRead} of the last ${daysSoFar} days.`}{' '}
+          {plural(chaptersRead, { one: '# chapter in total.', other: '# chapters in total.' })}
+        </VisuallyHidden>
+      )}
       <Box ref={scrollRef} mt="xs" className="stats-heatmap-scroll" role="region" aria-label={t`Reading days`} tabIndex={0}>
         <div className="stats-heatmap-inner">
           <div className="stats-heatmap-months">

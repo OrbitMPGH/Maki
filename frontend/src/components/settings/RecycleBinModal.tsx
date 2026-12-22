@@ -1,19 +1,6 @@
 import '../../styles/settings-modals.css'
 import { useMemo, useState } from 'react'
-import {
-  ActionIcon,
-  Button,
-  Collapse,
-  Group,
-  Modal,
-  Skeleton,
-  Stack,
-  Tabs,
-  Text,
-  
-  Tooltip,
-  UnstyledButton,
-} from '@mantine/core'
+import { ActionIcon, Button, Collapse, Group, Modal, Skeleton, Stack, Tabs, Text, UnstyledButton } from '@mantine/core'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { msg, plural, t as now } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
@@ -40,6 +27,7 @@ import { Thumb } from '../ui/Thumb'
 import { ModalFooter, ModalHeading } from '../ui/ModalShell'
 import { MODAL_SIZE } from '../ui/modalSizes'
 import { useTabFade } from '../../lib/useTabSwitch'
+import { Tooltip } from '../ui/Tooltip'
 
 const REASON_ORDER: RecycleReason[] = ['deleteFile', 'removeChapter', 'seriesDelete', 'seriesArchive']
 
@@ -153,6 +141,8 @@ export function RecycleBinModal({ opened, onClose }: { opened: boolean; onClose:
   const [toggled, setToggled] = useState<Set<number>>(new Set())
   const [deleting, setDeleting] = useState<{ entries: RecycleBinEntry[]; title: string } | null>(null)
   const [emptying, setEmptying] = useState(false)
+  const deletingCount = deleting?.entries.length ?? 0
+  const deletingTitle = deleting?.title ?? ''
 
   const entries = useMemo(() => bin?.entries ?? [], [bin])
   const days = bin?.retentionDays ?? 14
@@ -321,9 +311,9 @@ export function RecycleBinModal({ opened, onClose }: { opened: boolean; onClose:
         opened={deleting !== null}
         onClose={() => setDeleting(null)}
         title={
-          deleting && deleting.entries.length > 1 ? (
+          deletingCount > 1 ? (
             <Plural
-              value={deleting.entries.length}
+              value={deletingCount}
               one="Delete # file permanently?"
               other="Delete # files permanently?"
             />
@@ -348,17 +338,19 @@ export function RecycleBinModal({ opened, onClose }: { opened: boolean; onClose:
       >
         <Stack gap="xs">
           {deleting?.entries.length === 1 ? (
-            <Text size="sm" ff="monospace" style={{ wordBreak: 'break-all' }}>
-              {deleting.entries[0].relativePath}
-            </Text>
+            <>
+              <Text size="sm" ff="monospace" style={{ wordBreak: 'break-all' }}>
+                {deleting.entries[0].relativePath}
+              </Text>
+              <Text size="sm">
+                <Trans>This can't be undone.</Trans>
+              </Text>
+            </>
           ) : (
             <Text size="sm">
-              <Trans>Every file from {deleting?.title} in the bin.</Trans>
+              <Trans>Every file from {deletingTitle} in the bin goes from disk. This can't be undone.</Trans>
             </Text>
           )}
-          <Text size="sm" c="var(--danger)">
-            <Trans>This action cannot be undone.</Trans>
-          </Text>
         </Stack>
       </ConfirmDialog>
 
@@ -366,7 +358,7 @@ export function RecycleBinModal({ opened, onClose }: { opened: boolean; onClose:
         opened={emptying}
         onClose={() => setEmptying(false)}
         title={<Trans>Empty the recycle bin?</Trans>}
-        confirmLabel={<Trans>Empty bin</Trans>}
+        confirmLabel={<Plural value={total} one="Delete # file" other="Delete # files" />}
         loading={empty.isPending}
         onConfirm={() =>
           empty.mutate(undefined, {
@@ -385,14 +377,11 @@ export function RecycleBinModal({ opened, onClose }: { opened: boolean; onClose:
           })
         }
       >
-        <Stack gap="xs">
-          <Text size="sm">
-            <Plural value={entries.length} one="Deletes # file for good." other="Deletes # files for good." />
-          </Text>
-          <Text size="sm" c="var(--danger)">
-            <Trans>This action cannot be undone.</Trans>
-          </Text>
-        </Stack>
+        <Plural
+          value={total}
+          one={`The one file in the bin, ${totalSize}, goes from disk. This can't be undone.`}
+          other={`Every file in the bin, # files and ${totalSize}, goes from disk. This can't be undone.`}
+        />
       </ConfirmDialog>
     </Modal>
   )
@@ -452,7 +441,6 @@ function BinGroupSection({
               />
             </Text>
           </span>
-          <IconChevronDown size={16} className="recycle-bin-chevron" aria-hidden />
         </UnstyledButton>
         {count > 1 && (
           <Group gap={4} wrap="nowrap" className="recycle-bin-group-actions">
@@ -467,7 +455,7 @@ function BinGroupSection({
             >
               <Trans>Restore all</Trans>
             </Button>
-            <Tooltip label={t`Delete all permanently`} withArrow>
+            <Tooltip label={t`Delete all permanently`}>
               <ActionIcon
                 variant="subtle"
                 color="var(--danger)"
@@ -479,6 +467,10 @@ function BinGroupSection({
             </Tooltip>
           </Group>
         )}
+        {/* Last in the row so it lines up whether or not the group has actions; the toggle is the control. */}
+        <span className="recycle-bin-chevron" aria-hidden onClick={onToggle}>
+          <IconChevronDown size={16} />
+        </span>
       </div>
       <Collapse expanded={opened} id={bodyId}>
         <div className="recycle-bin-rows">
@@ -553,7 +545,7 @@ function BinRow({ entry, onDelete }: { entry: RecycleBinEntry; onDelete: () => v
         >
           <Trans>Restore</Trans>
         </Button>
-        <Tooltip label={t`Delete permanently`} withArrow>
+        <Tooltip label={t`Delete permanently`}>
           <ActionIcon
             variant="subtle"
             color="var(--danger)"

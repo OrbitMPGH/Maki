@@ -60,11 +60,7 @@ public sealed class CustomRailsConcurrencyTests : IDisposable
         return builder.Options;
     }
 
-    private void MigrateToHead()
-    {
-        using var db = new MakiDbContext(Options());
-        db.Database.Migrate();
-    }
+    private void MigrateToHead() => TestMigrations.WriteHeadDatabaseFile(_dbPath);
 
     private int SeedUser(string userName)
     {

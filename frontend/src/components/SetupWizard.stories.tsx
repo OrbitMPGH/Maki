@@ -64,8 +64,9 @@ export const LibraryWithoutFolders: Story = {
     await openStep(body, userEvent, 1)
     await expect(await body.findByRole('textbox', { name: 'Folder path' })).toBeVisible()
     await waitFor(() => expect(body.getByRole('button', { name: 'Add folder' })).toBeDisabled())
-    // The rail flags the missing folder in its hint.
+    // The rail flags the missing folder in its hint, and the panel says why one matters.
     await expect(await body.findByText('No folder yet')).toBeVisible()
+    await expect(await body.findByText('Series need a library folder to download into.')).toBeVisible()
   },
 }
 
@@ -76,9 +77,21 @@ export const LibraryAddFolder: Story = {
     await openStep(body, userEvent, 1)
     await expect(await body.findByText('/library/manga')).toBeVisible()
     await userEvent.type(await body.findByRole('textbox', { name: 'Folder path' }), '/mnt/new-shelf')
-    await userEvent.click(await body.findByRole('button', { name: 'Add folder' }))
+    const addButton = await body.findByRole('button', { name: 'Add folder' })
+    await waitFor(() => expect(addButton).toBeEnabled())
+    await userEvent.click(addButton)
     await expect(await body.findByText('/mnt/new-shelf')).toBeVisible()
     await waitFor(() => expect(body.getByRole('textbox', { name: 'Folder path' })).toHaveValue(''))
+  },
+}
+
+export const LibraryWithFolderHasNoNote: Story = {
+  beforeEach: wizard({ folders: [rootFolderFixtures[0]] }),
+  play: async ({ canvasElement, userEvent }) => {
+    const body = bodyOf(canvasElement)
+    await openStep(body, userEvent, 1)
+    await expect(await body.findByText('/library/manga')).toBeVisible()
+    await expect(body.queryByText('Series need a library folder to download into.')).toBeNull()
   },
 }
 
@@ -149,6 +162,21 @@ export const DownloadsStep: Story = {
     const specials = await body.findByRole('switch', { name: 'Skip specials on new series' })
     await userEvent.click(specials)
     await waitFor(() => expect(body.getByRole('switch', { name: 'Skip specials on new series' })).toBeChecked())
+  },
+}
+
+/** Switching off the last language is refused, with an alert that says why. */
+export const DownloadsKeepsOneLanguage: Story = {
+  beforeEach: wizard({ languages: { order: ['en'], disabled: [], available: ['en', 'ja'] } }),
+  play: async ({ canvasElement, userEvent }) => {
+    const body = bodyOf(canvasElement)
+    await openStep(body, userEvent, 3)
+    const english = await body.findByRole('switch', { name: 'Enable English' })
+    await userEvent.click(english)
+    const alert = await body.findByRole('alert')
+    await expect(alert).toHaveTextContent('At least one language must stay enabled.')
+    await expect(alert).toHaveClass('note')
+    await waitFor(() => expect(body.getByRole('switch', { name: 'Enable English' })).toBeChecked())
   },
 }
 

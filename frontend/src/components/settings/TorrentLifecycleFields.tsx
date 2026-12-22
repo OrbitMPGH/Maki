@@ -24,6 +24,7 @@ import {
   MAX_SEED_MINUTES,
   MAX_SEED_RATIO,
   MAX_STALL_HOURS,
+  useDeclinedReleases,
   useImportSeedLimits,
 } from '../../api/torrentLifecycle'
 
@@ -92,6 +93,7 @@ function SeedTargetFields({ form, clientName, clientKind }: { form: TorrentLifec
         <Button
           variant="default"
           loading={importLimits.isPending}
+          disabled={!form.loaded}
           onClick={() =>
             importLimits.mutate(undefined, {
               onSuccess: (imported) => {
@@ -133,28 +135,35 @@ export function TorrentLifecycleFields({ form }: { form: TorrentLifecycleForm })
   const save = useSaveDownloadSettings()
   const client = useClientName()
   const [declinedOpen, setDeclinedOpen] = useState(false)
+  const declined = useDeclinedReleases()
   const removalMark = useNewControlMark('remove-after-seeding')
   const stalledMark = useNewControlMark('stalled-torrents')
-  const [lastMode, setLastMode] = useState<TorrentRemovalMode>('afterimport')
+  // The mode the switch turns back on with: the one last chosen here, else the saved one.
+  const [chosenMode, setLastMode] = useState<TorrentRemovalMode | null>(null)
   const pages = useDrillPages<LifecyclePage>('main', LIFECYCLE_PARENTS)
   const pending = save.isPending ? save.variables : undefined
   const useHardlinks = pending?.useHardlinks ?? settings?.useHardlinks ?? true
   const mode: TorrentRemovalMode = pending?.removeCompleted ?? settings?.removeCompleted ?? 'never'
   const removing = mode !== 'never'
   const removeData = pending?.removeData ?? settings?.removeData ?? true
+  const savedMode = settings?.removeCompleted
+  const lastMode: TorrentRemovalMode = chosenMode ?? (savedMode && savedMode !== 'never' ? savedMode : 'afterimport')
 
   const setMode = (next: TorrentRemovalMode) => {
-    if (next !== 'never') setLastMode(next)
+    setLastMode(next !== 'never' ? next : mode !== 'never' ? mode : lastMode)
     save.mutate({ removeCompleted: next }, { onSuccess: savedToast })
   }
 
-  const linkText = useHardlinks ? t`Hardlinked` : t`Copied`
-  const removalText =
-    mode === 'afterseeding'
-      ? t`removed after seeding`
-      : mode === 'afterimport'
-        ? t`removed after import`
-        : t`kept in the client`
+  const finishedSummary = () => {
+    if (useHardlinks) {
+      if (mode === 'afterseeding') return t`Hardlinked, removed after seeding`
+      if (mode === 'afterimport') return t`Hardlinked, removed after import`
+      return t`Hardlinked, kept in the client`
+    }
+    if (mode === 'afterseeding') return t`Copied, removed after seeding`
+    if (mode === 'afterimport') return t`Copied, removed after import`
+    return t`Copied, kept in the client`
+  }
   const stallHours = Number(form.stallHours)
 
   return (
@@ -180,7 +189,7 @@ export function TorrentLifecycleFields({ form }: { form: TorrentLifecycleForm })
                     <NewSettingPill id="remove-after-seeding" />
                   </>
                 }
-                value={settings ? t`${linkText}, ${removalText}` : undefined}
+                value={settings ? finishedSummary() : undefined}
                 onClick={() => pages.open('finished')}
               />
               <DrillRow
@@ -206,6 +215,12 @@ export function TorrentLifecycleFields({ form }: { form: TorrentLifecycleForm })
               <DrillRow
                 icon={IconBan}
                 label={<Trans>Declined releases</Trans>}
+                value={
+                  declined.data &&
+                  (declined.data.length === 0
+                    ? t`None`
+                    : plural(declined.data.length, { one: '# release', other: '# releases' }))
+                }
                 chevron={false}
                 onClick={() => setDeclinedOpen(true)}
               />

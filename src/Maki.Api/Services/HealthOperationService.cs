@@ -34,7 +34,7 @@ public sealed class HealthRefusedException(string key) : InvalidOperationExcepti
 
 public class HealthOperationService(MakiDbContext db, DownloadQueueService queue,
     ChapterSourceResolver resolver, ReaderArchiveCache archives, EventBroadcaster events, KavitaScanService kavita,
-    ChapterFileQualityService quality, AppPaths? paths = null)
+    ChapterFileQualityService quality, AppPaths? paths = null, ILogger<HealthOperationService>? logger = null)
 {
     public static readonly SemaphoreSlim MutationGate = new(1);
     public static bool Terminal(string status) => status is "completed" or "failed" or "cancelled";
@@ -548,63 +548,114 @@ public class HealthOperationService(MakiDbContext db, DownloadQueueService queue
         if (Directory.Exists(staging)) Directory.Delete(staging, true);
     }
 
+    /// <summary>
+    /// Finishes or rolls back operations a crash left in <c>deleting</c> or <c>applying</c>. Each
+    /// operation recovers on its own: one whose root is offline stays as it is for the next pass, and
+    /// one that cannot be recovered (its rows are gone, or the files changed since) is marked failed
+    /// so Health shows it. Nothing here throws for a single operation, because this runs before the
+    /// host listens and a throw there stopped every start.
+    /// </summary>
     public async Task RecoverAsync(CancellationToken ct)
     {
-        foreach (var op in await db.HealthOperations.Where(o => o.Status == "deleting").ToListAsync(ct))
-        {
-            var file = await db.HealthFiles.FindAsync([op.FileId], ct) ?? throw new IOException("Missing deletion journal file");
-            var root = await db.RootFolders.FindAsync([file.RootFolderId], ct) ?? throw new IOException("Missing deletion journal root");
-            if (!Directory.Exists(root.Path)) throw new IOException("Cannot recover deletion while root is unavailable");
-            if (File.Exists(HealthPaths.Resolve(root.Path, file.RelativePath)))
-            { op.Status = "failed"; op.ErrorKey = "health.operation.error.deleteInterrupted"; await db.SaveChangesAsync(ct); }
-            else await CompleteDeletionAsync(op, file, root, ct);
-        }
+        foreach (var id in await db.HealthOperations.Where(o => o.Status == "deleting").Select(o => o.Id).ToListAsync(ct))
+            await RecoverOneAsync(id, "deleting", RecoverDeletionAsync, ct);
         // After the deletion journals: nothing in the sweep may stand between a crash and them.
         await SweepFinishedStagingAsync(ct);
-        foreach (var op in await db.HealthOperations.Where(o => o.Status == "applying").ToListAsync(ct))
+        foreach (var id in await db.HealthOperations.Where(o => o.Status == "applying").Select(o => o.Id).ToListAsync(ct))
+            await RecoverOneAsync(id, "applying", RecoverApplyAsync, ct);
+    }
+
+    private sealed class RootOfflineException() : IOException("Root folder unavailable");
+
+    private async Task RecoverOneAsync(int id, string status, Func<HealthOperation, CancellationToken, Task> recover, CancellationToken ct)
+    {
+        try
         {
-            var file = await db.HealthFiles.FindAsync([op.FileId], ct);
-            var root = file == null ? null : await db.RootFolders.FindAsync([file.RootFolderId], ct);
-            if (file == null || root == null) continue;
-            var original = HealthPaths.Resolve(root.Path, file.RelativePath);
-            var rollback = HealthPaths.Resolve(root.Path, $".maki/health/{op.Id}/original.cbz");
-            if (!Directory.Exists(root.Path)) throw new IOException("Cannot recover health operation while root is unavailable");
-            foreach (var candidate in Candidates(op))
+            var op = await db.HealthOperations.FindAsync([id], ct);
+            if (op?.Status != status) return;
+            await recover(op, ct);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (RootOfflineException)
+        {
+            logger?.LogWarning("Health operation {OperationId} was interrupted while {Status}; its root folder is offline, so it is left for the next recovery pass", id, status);
+        }
+        catch (Exception ex)
+        {
+            logger?.LogError(ex, "Could not recover health operation {OperationId} interrupted while {Status}; marking it failed", id, status);
+            // A half-done recovery may have left tracked changes; only the status change is saved.
+            db.ChangeTracker.Clear();
+            try
             {
-                if (candidate.FinalPath == null) continue;
-                var final = HealthPaths.Resolve(root.Path, candidate.FinalPath);
-                var stage = HealthPaths.Resolve(root.Path, candidate.RelativePath);
-                if (File.Exists(final))
+                if (await db.HealthOperations.FindAsync([id], CancellationToken.None) is { } op && op.Status == status)
                 {
-                    await using (var stream = File.OpenRead(final))
-                        if (Convert.ToHexString(await SHA256.HashDataAsync(stream, ct)) != candidate.Hash)
-                            throw new IOException("Recovery candidate changed; refusing to move unrelated content");
-                    if (File.Exists(stage)) throw new IOException("Recovery found conflicting candidate files");
-                    File.Move(final, stage);
+                    op.Status = "failed";
+                    op.ErrorKey = "health.operation.error.recoveryFailed";
+                    await db.SaveChangesAsync(CancellationToken.None);
                 }
             }
-            if (File.Exists(rollback))
+            catch (Exception inner) when (inner is not OperationCanceledException)
             {
-                await using (var stream = File.OpenRead(rollback))
-                    if (file.ContentHash != null && Convert.ToHexString(await SHA256.HashDataAsync(stream, ct)) != file.ContentHash)
-                        throw new IOException("Recovery original changed; manual inspection required");
-                if (File.Exists(original)) throw new IOException("Recovery found conflicting original files");
-                File.Move(rollback, original);
+                logger?.LogError(inner, "Could not mark health operation {OperationId} failed", id);
+                db.ChangeTracker.Clear();
             }
-            op.Status = "failed"; op.ErrorKey = "health.operation.error.applyInterrupted";
-            await db.SaveChangesAsync(ct);
         }
+    }
+
+    private async Task RecoverDeletionAsync(HealthOperation op, CancellationToken ct)
+    {
+        var file = await db.HealthFiles.FindAsync([op.FileId], ct) ?? throw new IOException("Missing deletion journal file");
+        var root = await db.RootFolders.FindAsync([file.RootFolderId], ct) ?? throw new IOException("Missing deletion journal root");
+        if (!Directory.Exists(root.Path)) throw new RootOfflineException();
+        if (File.Exists(HealthPaths.Resolve(root.Path, file.RelativePath)))
+        { op.Status = "failed"; op.ErrorKey = "health.operation.error.deleteInterrupted"; await db.SaveChangesAsync(ct); }
+        else await CompleteDeletionAsync(op, file, root, ct);
+    }
+
+    private async Task RecoverApplyAsync(HealthOperation op, CancellationToken ct)
+    {
+        var file = await db.HealthFiles.FindAsync([op.FileId], ct) ?? throw new IOException("Missing repair journal file");
+        var root = await db.RootFolders.FindAsync([file.RootFolderId], ct) ?? throw new IOException("Missing repair journal root");
+        var original = HealthPaths.Resolve(root.Path, file.RelativePath);
+        var rollback = HealthPaths.Resolve(root.Path, $".maki/health/{op.Id}/original.cbz");
+        if (!Directory.Exists(root.Path)) throw new RootOfflineException();
+        foreach (var candidate in Candidates(op))
+        {
+            if (candidate.FinalPath == null) continue;
+            var final = HealthPaths.Resolve(root.Path, candidate.FinalPath);
+            var stage = HealthPaths.Resolve(root.Path, candidate.RelativePath);
+            if (File.Exists(final))
+            {
+                await using (var stream = File.OpenRead(final))
+                    if (Convert.ToHexString(await SHA256.HashDataAsync(stream, ct)) != candidate.Hash)
+                        throw new IOException("Recovery candidate changed; refusing to move unrelated content");
+                if (File.Exists(stage)) throw new IOException("Recovery found conflicting candidate files");
+                File.Move(final, stage);
+            }
+        }
+        if (File.Exists(rollback))
+        {
+            await using (var stream = File.OpenRead(rollback))
+                if (file.ContentHash != null && Convert.ToHexString(await SHA256.HashDataAsync(stream, ct)) != file.ContentHash)
+                    throw new IOException("Recovery original changed; manual inspection required");
+            if (File.Exists(original)) throw new IOException("Recovery found conflicting original files");
+            File.Move(rollback, original);
+        }
+        op.Status = "failed"; op.ErrorKey = "health.operation.error.applyInterrupted";
+        await db.SaveChangesAsync(ct);
     }
 
     /// <summary>
     /// Removes what finished operations left in staging: a cancelled one's whole folder, a completed
-    /// one's rollback copy. Only an operation whose folder is still on disk has anything left, so this
+    /// one's rollback copy, and a failed one's downloaded candidates (a retry downloads again). A failed
+    /// operation's rollback copy stays: when recovery could not put it back it may be the only original.
+    /// Runs at startup and from the daily housekeeping. Only an operation whose folder is still on disk has anything left, so this
     /// lists each root's <c>.maki/health</c> once and looks up just those operations, instead of
     /// reading and probing every cancelled and completed operation ever run on each start, which on a
     /// NAS was two lookups and a network stat per historical repair before the library could serve.
     /// A folder counts only under the root of its operation's file, as before.
     /// </summary>
-    private async Task SweepFinishedStagingAsync(CancellationToken ct)
+    internal async Task SweepFinishedStagingAsync(CancellationToken ct)
     {
         var staged = new List<(int Id, RootFolder Root)>();
         foreach (var root in await db.RootFolders.AsNoTracking().ToListAsync(ct))
@@ -623,7 +674,7 @@ public class HealthOperationService(MakiDbContext db, DownloadQueueService queue
 
         var ids = staged.Select(s => s.Id).Distinct().ToList();
         var finished = await db.HealthOperations.AsNoTracking()
-            .Where(o => ids.Contains(o.Id) && (o.Status == "cancelled" || o.Status == "completed"))
+            .Where(o => ids.Contains(o.Id) && (o.Status == "cancelled" || o.Status == "completed" || o.Status == "failed"))
             .ToDictionaryAsync(o => o.Id, ct);
         var fileIds = finished.Values.Select(o => o.FileId).Distinct().ToList();
         var rootOfFile = await db.HealthFiles.AsNoTracking()
@@ -640,6 +691,14 @@ public class HealthOperationService(MakiDbContext db, DownloadQueueService queue
                 {
                     var staging = HealthPaths.Resolve(root.Path, $".maki/health/{op.Id}");
                     if (Directory.Exists(staging)) Directory.Delete(staging, true);
+                    continue;
+                }
+                if (op.Status == "failed")
+                {
+                    var folder = HealthPaths.Resolve(root.Path, $".maki/health/{op.Id}");
+                    foreach (var file in Directory.EnumerateFiles(folder))
+                        if (Path.GetFileName(file) != "original.cbz") File.Delete(file);
+                    if (!Directory.EnumerateFileSystemEntries(folder).Any()) Directory.Delete(folder);
                     continue;
                 }
                 var rollback = HealthPaths.Resolve(root.Path, $".maki/health/{op.Id}/original.cbz");

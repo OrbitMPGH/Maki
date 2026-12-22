@@ -107,9 +107,9 @@ export const ClosedByButton: Story = {
 export const UntilDismissed: Story = {
   beforeEach: () => setA11yPref('toastTiming', 'persist'),
   play: async () => {
-    notifications.show({ message: 'Copied link.', color: 'var(--ok)', autoClose: 300 })
+    notifications.show({ message: 'Copied link.', color: 'var(--ok)', autoClose: 100 })
     await body().findByText('Copied link.')
-    await new Promise((resolve) => setTimeout(resolve, 1200))
+    await new Promise((resolve) => setTimeout(resolve, 300))
     await expect(body().getByText('Copied link.')).toBeInTheDocument()
   },
 }

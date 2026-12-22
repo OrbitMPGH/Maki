@@ -2,6 +2,7 @@ using System.Globalization;
 using Maki.Api.Services;
 using Maki.Core.Entities;
 using Maki.Core.Komga;
+using Maki.Core.Naming;
 using Maki.Core.Opds;
 using Maki.Core.Reading;
 using Maki.Data;
@@ -38,7 +39,9 @@ public record KomgaBookQuery(
 /// request's <see cref="DataScope"/>, which <see cref="KomgaAuthFilter"/> narrows to the token's
 /// owner, so root-folder grants apply exactly as they do in the app and over OPDS.
 /// </summary>
-public class KomgaCatalogService(MakiDbContext db, ReaderService reader, ContinueReadingService continueReading)
+public class KomgaCatalogService(
+    MakiDbContext db, ReaderService reader, ContinueReadingService continueReading,
+    NamingService? naming = null)
 {
     public const string Unread = "UNREAD";
     public const string Read = "READ";
@@ -68,7 +71,8 @@ public class KomgaCatalogService(MakiDbContext db, ReaderService reader, Continu
         string FolderName,
         DateTime Added,
         DateTime? LastFileAdded,
-        int BooksCount);
+        int BooksCount,
+        int? Year);
 
     private sealed record ChapterRow(
         int Id,
@@ -84,7 +88,10 @@ public class KomgaCatalogService(MakiDbContext db, ReaderService reader, Continu
         long Size,
         DateTime DateAdded,
         int? MeasuredPages,
-        bool SharesFile);
+        bool SharesFile,
+        DateTime? EditedAt,
+        string? Group,
+        string? ReleaseName);
 
     /// <summary>A chapter placed in its series: Komga's 1-based <c>number</c> and its <c>numberSort</c>.</summary>
     private sealed record Placed(ChapterRow Row, int Index, double NumberSort, bool Ambiguous);
@@ -270,7 +277,8 @@ public class KomgaCatalogService(MakiDbContext db, ReaderService reader, Continu
                 overview ? s.Overview : null, s.Genres, s.Tags, s.Publisher, s.AuthorStory, s.AuthorArt, s.TotalChapters,
                 s.FolderName, s.Added,
                 s.Chapters.Where(c => c.ChapterFileId != null).Max(c => (DateTime?)c.ChapterFile!.DateAdded),
-                s.Chapters.Count(c => c.ChapterFileId != null)))
+                s.Chapters.Count(c => c.ChapterFileId != null),
+                s.Year))
             .ToListAsync(ct);
     }
 
@@ -812,7 +820,8 @@ public class KomgaCatalogService(MakiDbContext db, ReaderService reader, Continu
             c.Id, c.SeriesId, c.Number, c.NumberRaw, c.Volume, c.Title, c.IsOneShot, c.Language, c.ReleaseDate,
             c.ChapterFile!.RelativePath, c.ChapterFile.Size, c.ChapterFile.DateAdded,
             c.ChapterFile.SplitPageCount ?? c.ChapterFile.PageCount,
-            db.Chapters.Any(o => o.ChapterFileId == c.ChapterFileId && o.Id != c.Id)));
+            db.Chapters.Any(o => o.ChapterFileId == c.ChapterFileId && o.Id != c.Id),
+            c.EditedAt, c.ChapterFile.Group, c.ChapterFile.ReleaseName));
 
     private async Task<Dictionary<int, ProgressRow>> ProgressAsync(IReadOnlyCollection<int> chapterIds, CancellationToken ct) =>
         await db.ChapterProgress.AsNoTracking()
@@ -833,6 +842,22 @@ public class KomgaCatalogService(MakiDbContext db, ReaderService reader, Continu
             .Select(p => p.Row.Id)
             .ToList();
         var slices = await reader.SlicesAsync(needSlices, ct);
+        var titleFormat = naming is null ? null : await naming.ChapterTitleFormatAsync(ct);
+        var seriesEntities = series.ToDictionary(
+            kv => kv.Key,
+            kv => new Series
+            {
+                Id = kv.Value.Id,
+                Title = kv.Value.Title,
+                SortTitle = kv.Value.SortTitle,
+                OriginalTitle = kv.Value.OriginalTitle,
+                Year = kv.Value.Year,
+                Type = kv.Value.Type,
+                Status = kv.Value.Status,
+                AuthorStory = kv.Value.AuthorStory,
+                AuthorArt = kv.Value.AuthorArt,
+                Publisher = kv.Value.Publisher,
+            });
 
         var books = new List<KomgaBook>(placed.Count);
         foreach (var p in placed)
@@ -850,21 +875,43 @@ public class KomgaCatalogService(MakiDbContext db, ReaderService reader, Continu
                 continue;
             }
 
-            books.Add(ToBook(p, s, pages.Value, progress.GetValueOrDefault(p.Row.Id)));
+            books.Add(ToBook(p, s, seriesEntities[s.Id], titleFormat,
+                pages.Value, progress.GetValueOrDefault(p.Row.Id)));
         }
 
         return books;
     }
 
-    private static KomgaBook ToBook(Placed p, SeriesRow s, int pages, ProgressRow? progress)
+    private static KomgaBook ToBook(
+        Placed p, SeriesRow s, Series seriesEntity, string? titleFormat,
+        int pages, ProgressRow? progress)
     {
         var c = p.Row;
-        var label = ChapterLabel.For(c.Number, c.Volume, c.Title, c.IsOneShot);
-        var title = string.IsNullOrWhiteSpace(c.Title) || c.IsOneShot || c.Number is null ? label : c.Title;
+        var chapterEntity = new Chapter
+        {
+            Id = c.Id,
+            SeriesId = c.SeriesId,
+            Number = c.Number,
+            NumberRaw = c.NumberRaw,
+            Volume = c.Volume,
+            Title = c.Title,
+            IsOneShot = c.IsOneShot,
+            Language = c.Language,
+            ReleaseDate = c.ReleaseDate,
+            EditedAt = c.EditedAt,
+        };
+        var formatted = ChapterDisplayTitle.Resolve(
+            titleFormat, seriesEntity, chapterEntity, c.Group, c.ReleaseName, c.RelativePath);
+        var meaningful = ChapterTitles.Meaningful(chapterEntity, c.Group, c.ReleaseName, c.RelativePath);
+        var label = ChapterLabel.For(c.Number, c.Volume, meaningful, c.IsOneShot);
+        var title = formatted?.Text ?? (!c.IsOneShot && c.Number is not null && meaningful is not null ? meaningful : label);
         if (p.Ambiguous)
         {
             label = $"{label} [{c.Language}]";
-            title = $"{title} [{c.Language}]";
+            if (formatted is not { IncludesLanguage: true })
+            {
+                title = $"{title} [{c.Language}]";
+            }
         }
 
         var number = c.Number?.ToString("0.###", CultureInfo.InvariantCulture)

@@ -1,3 +1,5 @@
+using System.Net;
+using System.Net.Sockets;
 using System.Text.Json;
 
 namespace Maki.Desktop;
@@ -25,22 +27,57 @@ internal static class DesktopPaths
             ? dev
             : Path.Combine(AppContext.BaseDirectory, "server", "Maki.Api.exe");
 
-    /// <summary>The port in config.json, which Maki writes on its first start.</summary>
-    public static int Port()
+    /// <summary>The host and port in config.json, which Maki writes on its first start.</summary>
+    public static (string Host, int Port) Endpoint()
     {
+        var host = "localhost";
+        var port = 8990;
+
         try
         {
             using var document = JsonDocument.Parse(File.ReadAllText(Path.Combine(ConfigDir, "config.json")));
             foreach (var property in document.RootElement.EnumerateObject())
             {
-                if (property.Name.Equals("Port", StringComparison.OrdinalIgnoreCase) && property.Value.TryGetInt32(out var port))
-                    return port;
+                if (property.Name.Equals("Port", StringComparison.OrdinalIgnoreCase)
+                    && property.Value.TryGetInt32(out var configuredPort)
+                    && configuredPort is > 0 and <= 65535)
+                {
+                    port = configuredPort;
+                }
+                else if (property.Name.Equals("BindAddress", StringComparison.OrdinalIgnoreCase)
+                    && property.Value.ValueKind == JsonValueKind.String)
+                {
+                    host = ClientHost(property.Value.GetString());
+                }
             }
         }
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
         {
         }
 
-        return 8990;
+        return (host, port);
+    }
+
+    public static string BaseUrl()
+    {
+        var (host, port) = Endpoint();
+        return $"http://{host}:{port}";
+    }
+
+    private static string ClientHost(string? bindAddress)
+    {
+        var address = (bindAddress ?? string.Empty).Trim();
+        if (address is "" or "*" || address.Equals("localhost", StringComparison.OrdinalIgnoreCase))
+            return "localhost";
+
+        if (!IPAddress.TryParse(address, out var ip))
+            return "localhost";
+
+        if (ip.Equals(IPAddress.Any) || ip.Equals(IPAddress.IPv6Any))
+            return "localhost";
+
+        return ip.AddressFamily == AddressFamily.InterNetworkV6
+            ? $"[{ip}]"
+            : ip.ToString();
     }
 }

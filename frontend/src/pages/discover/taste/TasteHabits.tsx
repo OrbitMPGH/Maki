@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Button, Text, Tooltip, UnstyledButton, VisuallyHidden } from '@mantine/core'
+import { Button, Text, UnstyledButton, VisuallyHidden } from '@mantine/core'
 import { useElementSize } from '@mantine/hooks'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
@@ -16,6 +16,8 @@ import type {
 import { Panel } from '../../../components/ui/Panel'
 import { formatDecimal, formatNumber, formatPercent, formatReadingTime } from '../../../format'
 import { smallCoverUrl } from '../../../lib/coverSrcSet'
+import { fadeInImage } from '../../../lib/useImageReveal'
+import { Tooltip } from '../../../components/ui/Tooltip'
 
 /** Closest two pinned covers may sit, in px, before the later one moves over. */
 const PIN_GAP = 36
@@ -134,8 +136,8 @@ function StopCurve({
       </div>
 
       {max > 0 && median !== null && (
-        <div ref={chart} className="taste-stops" role="img" aria-label={t`Where you stop in series you did not finish`}>
-          <div className="taste-stops-bars">
+        <div ref={chart} className="taste-stops" role="group" aria-label={t`Where you stop in series you did not finish`}>
+          <div className="taste-stops-bars" role="list">
             {buckets.map((count, i) => {
               const from = formatPercent(i / buckets.length)
               const to = formatPercent((i + 1) / buckets.length)
@@ -144,12 +146,14 @@ function StopCurve({
                 other: `# series stopped between ${from} and ${to}`,
               })
               return (
-                <Tooltip key={i} label={label} withArrow>
+                <Tooltip key={i} label={label}>
                   <span
                     className="taste-stops-bar"
+                    role="listitem"
                     data-median={i === median || undefined}
                     style={{ height: `${Math.max(3, (count / max) * 100)}%` }}
                   >
+                    <VisuallyHidden>{label}</VisuallyHidden>
                     {i === median && (
                       <span className="taste-stops-median">
                         <Trans>Your median</Trans>
@@ -177,7 +181,7 @@ function StopCurve({
                   aria-label={t`${title}, stopped ${stopped} in`}
                 >
                   <span className="taste-cover taste-stops-cover">
-                    {item.coverUrl && <img src={smallCoverUrl(item.coverUrl)} alt="" loading="lazy" decoding="async" />}
+                    {item.coverUrl && <img {...fadeInImage} src={smallCoverUrl(item.coverUrl)} alt="" loading="lazy" decoding="async" />}
                   </span>
                   <span className="tnum">{stopped}</span>
                 </Link>
@@ -213,7 +217,7 @@ function CoverTrio({ title, icon: TrioIcon, items }: { title: string; icon: type
         {items.map((item) => (
           <Link key={item.seriesId} to={`/series/${item.seriesId}`} className="taste-trio-item" title={item.title}>
             <span className="taste-cover">
-              {item.coverUrl && <img src={smallCoverUrl(item.coverUrl)} alt="" loading="lazy" decoding="async" />}
+              {item.coverUrl && <img {...fadeInImage} src={smallCoverUrl(item.coverUrl)} alt="" loading="lazy" decoding="async" />}
             </span>
             <span className="tnum">{formatReadingTime(item.measure)}</span>
             <VisuallyHidden>{item.title}</VisuallyHidden>
@@ -384,7 +388,7 @@ function BingeRow({ example, longest }: { example: BingeHabit['examples'][number
   return (
     <Link to={`/series/${example.seriesId}`} className="taste-binge-row">
       <span className="taste-cover taste-binge-cover" aria-hidden>
-        {example.coverUrl && <img src={smallCoverUrl(example.coverUrl)} alt="" loading="lazy" decoding="async" />}
+        {example.coverUrl && <img {...fadeInImage} src={smallCoverUrl(example.coverUrl)} alt="" loading="lazy" decoding="async" />}
       </span>
       <span className="taste-binge-title">{example.title}</span>
       <span className="taste-binge-summary tnum">{summary}</span>

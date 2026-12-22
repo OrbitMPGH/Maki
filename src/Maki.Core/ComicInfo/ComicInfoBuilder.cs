@@ -5,6 +5,7 @@ using System.Xml;
 using System.Xml.Linq;
 using System.Xml.Serialization;
 using Maki.Core.Entities;
+using Maki.Core.Naming;
 using Maki.Core.Sources;
 using Maki.Core.Xml;
 
@@ -15,25 +16,22 @@ public static class ComicInfoBuilder
     /// <param name="userTags">The series' user tag labels, written to SeriesGroup, where Kavita and Komga build collections from.</param>
     /// <param name="provenance">Source, URL and quality tier for Notes.</param>
     /// <param name="widePages">Per page, whether it is a spread, for the Pages block.</param>
+    /// <param name="chapterTitleFormat">Optional display title format; blank/null uses Automatic.</param>
     public static ComicInfo Build(
         Series series, Chapter chapter, int pageCount, string? group = null, IEnumerable<string>? userTags = null,
-        ComicInfoProvenance? provenance = null, IReadOnlyList<bool>? widePages = null)
+        ComicInfoProvenance? provenance = null, IReadOnlyList<bool>? widePages = null,
+        string? chapterTitleFormat = null)
     {
+        var number = chapter.Number?.ToString("0.###", CultureInfo.InvariantCulture);
+        var volume = chapter.Volume?.ToString(CultureInfo.InvariantCulture);
         return new ComicInfo
         {
             Series = series.Title,
             LocalizedSeries = LocalizedSeriesFor(series, chapter.Language),
-            Title = !string.IsNullOrWhiteSpace(chapter.Title)
-                ? chapter.Title
-                : chapter.Number is decimal n
-                    ? $"Chapter {n.ToString("0.###", CultureInfo.InvariantCulture)}"
-                    : series.Title,
-            Number = chapter.Number?.ToString("0.###", CultureInfo.InvariantCulture),
-            VolumeSerialized = chapter.Volume?.ToString(CultureInfo.InvariantCulture),
-            // Kavita uses Count to compute completion; only meaningful once the series is done.
-            CountSerialized = series.Status == SeriesStatus.Completed
-                ? series.TotalChapters?.ToString(CultureInfo.InvariantCulture)
-                : null,
+            Title = ChapterDisplayTitle.ForComicInfo(chapterTitleFormat, series, chapter, group),
+            Number = number,
+            VolumeSerialized = volume,
+            CountSerialized = CountFor(series, number, volume),
             Summary = series.Overview,
             Notes = ComicInfoPages.NotesFor(provenance),
             Year = chapter.ReleaseDate?.Year.ToString(CultureInfo.InvariantCulture),
@@ -54,6 +52,19 @@ public static class ComicInfoBuilder
             PageCount = pageCount.ToString(CultureInfo.InvariantCulture),
             Pages = ComicInfoPages.Build(pageCount, widePages)
         };
+    }
+
+    internal static string? CountFor(Series series, string? number, string? volume)
+    {
+        if (series.Status != SeriesStatus.Completed)
+        {
+            return null;
+        }
+
+        // Kavita compares Count against the highest volume when the files carry no chapter
+        // number, so a volume-only file has to count volumes or a finished series reads 12 / 119.
+        var volumeOnly = string.IsNullOrWhiteSpace(number) && !string.IsNullOrWhiteSpace(volume);
+        return (volumeOnly ? series.TotalVolumes : series.TotalChapters)?.ToString(CultureInfo.InvariantCulture);
     }
 
     /// <summary>
@@ -137,7 +148,13 @@ public static class ComicInfoBuilder
     public static ComicInfo? Deserialize(TextReader text) =>
         Deserialize(XmlReader.Create(text, ReaderSettings));
 
-    private static readonly XmlReaderSettings ReaderSettings = new() { DtdProcessing = DtdProcessing.Ignore };
+    private const long MaxComicInfoCharacters = 1024 * 1024;
+
+    private static readonly XmlReaderSettings ReaderSettings = new()
+    {
+        DtdProcessing = DtdProcessing.Ignore,
+        MaxCharactersInDocument = MaxComicInfoCharacters
+    };
 
     private static ComicInfo? Deserialize(XmlReader xml)
     {

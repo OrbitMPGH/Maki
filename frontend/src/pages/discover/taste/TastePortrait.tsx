@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { Button, Group, SegmentedControl, Text, Tooltip } from '@mantine/core'
+import { Button, Group, SegmentedControl, Text } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
 import { IconAdjustmentsHorizontal, IconFilter, IconLock, IconThumbDown, IconThumbUp } from '../../../lib/icons'
@@ -11,6 +11,8 @@ import { formatNumber, formatPercent } from '../../../format'
 import { smallCoverUrl } from '../../../lib/coverSrcSet'
 import { AvoidRow } from '../FeedbackLab'
 import { useManageSignals } from '../useManageSignals'
+import { fadeInImage } from '../../../lib/useImageReveal'
+import { Tooltip } from '../../../components/ui/Tooltip'
 
 const HEADLINE = 3
 const COLLAGE = 8
@@ -168,7 +170,7 @@ export function TastePortrait({
             <span>
               <b className="tnum">{formatNumber(summary.ratedSources)}</b> <Trans>rated</Trans>
             </span>
-            <Tooltip label={t`${pushingDown} pushing similar titles down`} withArrow>
+            <Tooltip label={t`${pushingDown} pushing similar titles down`}>
               <span tabIndex={0}>
                 <b className="tnum taste-portrait-thumb" data-tone="up">
                   <IconThumbUp size="0.8em" aria-hidden />
@@ -207,7 +209,7 @@ export function TastePortrait({
         <div className="taste-portrait-collage">
           {covers.map((m) => (
             <Link key={m.seriesId} to={`/series/${m.seriesId}`} className="taste-cover" aria-label={m.title}>
-              <img src={m.coverUrl ? smallCoverUrl(m.coverUrl) : undefined} alt="" loading="lazy" decoding="async" />
+              <img {...fadeInImage} src={m.coverUrl ? smallCoverUrl(m.coverUrl) : undefined} alt="" loading="lazy" decoding="async" />
             </Link>
           ))}
         </div>

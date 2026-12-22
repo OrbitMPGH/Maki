@@ -5,18 +5,7 @@ import { heroCoverUrl, recommendationCoverProps } from '../../lib/coverSrcSet'
 import { thumbHashStyle } from '../../lib/thumbhash'
 import { fadeInImage } from '../../lib/useImageReveal'
 import { useQueryClient } from '@tanstack/react-query'
-import {
-  ActionIcon,
-  Button,
-  Group,
-  Menu,
-  Skeleton,
-  Stack,
-  Text,
-  TextInput,
-  Tooltip,
-  VisuallyHidden,
-} from '@mantine/core'
+import { ActionIcon, Button, Group, Menu, Skeleton, Stack, Text, TextInput, VisuallyHidden } from '@mantine/core'
 import {
   IconAlertCircle,
   IconBookmark,
@@ -56,6 +45,7 @@ import { PreviewChapterButton } from '../../components/discover/PreviewChapterBu
 import { SeriesPreviewReader } from '../../components/discover/SeriesPreviewReader'
 import { useRemoveWithUndo } from '../../components/discover/shortlistActions'
 import { Disclosure } from '../../components/ui/Disclosure'
+import { EmptyState } from '../../components/ui/EmptyState'
 import { MetaList } from '../../components/ui/MetaList'
 import { Panel } from '../../components/ui/Panel'
 import { SectionHeader } from '../../components/ui/SectionHeader'
@@ -69,6 +59,7 @@ import { usePageState } from '../../lib/pageState'
 import { notifications } from '../../lib/toast'
 import { randomUUID } from '../../lib/uuid'
 import { Callout } from '../../components/ui/Callout'
+import { Tooltip } from '../../components/ui/Tooltip'
 
 type Filter = 'all' | 'changed' | 'completed' | 'anime'
 type Sort = 'recent' | 'oldest' | 'score' | 'title'
@@ -361,7 +352,7 @@ function ShortlistRow({
         )}
 
         <Group gap="xs" wrap="nowrap" justify="flex-end">
-          <Tooltip label={t`Remove from shortlist`} withArrow>
+          <Tooltip label={t`Remove from shortlist`}>
             <ActionIcon
               className="shortlist-ribbon"
               size="lg"
@@ -376,12 +367,11 @@ function ShortlistRow({
 
           {item && !inLibrary && (
             <Menu withinPortal position="bottom-end" width={220}
-              transitionProps={{
-                onExited: () => {
-                  if (!editAfterMenu.current) return
-                  editAfterMenu.current = false
-                  startEdit()
-                },
+              // Not transitionProps.onExited: a transitionProps object replaces the house transition.
+              onExitTransitionEnd={() => {
+                if (!editAfterMenu.current) return
+                editAfterMenu.current = false
+                startEdit()
               }}
             >
               <Menu.Target>
@@ -462,35 +452,36 @@ function Comparison() {
 }
 
 function EmptyShortlist() {
+  const { t } = useLingui()
   const [open, setOpen] = useState(false)
   return (
-    <div className="shortlist-empty">
-      <span className="shortlist-empty-disc" aria-hidden>
-        <IconBookmark size={28} />
-      </span>
-      <Text className="empty-state-title">
-        <Trans>Nothing on your shortlist</Trans>
-      </Text>
-      <Text c="var(--ink-3)" size="sm" maw={460} ta="center">
-        <Trans>
-          Use the bookmark on any cover in Discover, or Shortlist on its card, to keep a title here without adding it.
-        </Trans>
-      </Text>
-      <Button component={Link} to="/discover" variant="default">
-        <Trans>Browse the catalogue</Trans>
-      </Button>
+    <Stack gap="md">
+      <EmptyState
+        compact
+        framed
+        mood="asleep"
+        title={t`Nothing on your shortlist`}
+        description={
+          <Trans>
+            Use the bookmark on any cover in Discover, or Shortlist on its card, to keep a title here without adding it.
+          </Trans>
+        }
+        actionLabel={t`Browse the catalogue`}
+        actionTo="/discover"
+      />
       <div className="shortlist-empty-compare">
         <Disclosure title={<Trans>How the shortlist differs from your library</Trans>} opened={open} onToggle={() => setOpen((o) => !o)}>
           <Comparison />
         </Disclosure>
       </div>
-    </div>
+    </Stack>
   )
 }
 
+/** Waits out a fast load like the list-state skeletons, so an empty shortlist does not flash three tall cards. */
 function ShortlistSkeleton() {
   return (
-    <Stack gap="sm" aria-hidden inert>
+    <Stack gap="sm" className="delayed-fallback" aria-hidden inert>
       {[0, 1, 2].map((i) => (
         <Panel key={i} p="md">
           <Group wrap="nowrap" align="flex-start" gap="md">
@@ -665,9 +656,14 @@ export function ShortlistTab() {
       )}
 
       {changedRows.length + restRows.length === 0 && (
-        <Text c="var(--ink-3)" size="sm">
-          <Trans>Nothing on your shortlist matches this filter.</Trans>
-        </Text>
+        <EmptyState
+          compact
+          framed
+          mood="asking"
+          title={t`Nothing on your shortlist matches this filter`}
+          actionLabel={t`Show all`}
+          onAction={() => setFilter('all')}
+        />
       )}
 
       {filter === 'all' && sort !== 'oldest' && waited > 0 && (
@@ -697,6 +693,10 @@ export function ShortlistTab() {
           coverUrl={heroCoverUrl(previewItem)}
           seriesType={preview?.type ?? null}
           onClose={() => setPreview(null)}
+          onBackToSeries={() => {
+            setDetailItem(previewItem)
+            setPreview(null)
+          }}
         />
       )}
     </Stack>

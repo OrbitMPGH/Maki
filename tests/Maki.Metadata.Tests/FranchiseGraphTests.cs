@@ -143,13 +143,16 @@ public class FranchiseGraphTests : IDisposable
     public void ShardedUnionFindHandlesThousandsOfSparseIdsDeterministically()
     {
         // Seed 6,000 sparse series across 1,500 chains of 4 to span all shards and multiple PagedList chunks.
-        for (var c = 0; c < 1500; c++)
+        using (_dump.BeginBatch())
         {
-            var baseId = 1_000_000L + (c * 17L);
-            _dump.AddSeries(baseId, $"S{c}-0", relationshipsV2: Relation("sequel", baseId + 1));
-            _dump.AddSeries(baseId + 1, $"S{c}-1", relationshipsV2: Relation("sequel", baseId + 2));
-            _dump.AddSeries(baseId + 2, $"S{c}-2", sequels: $"[{baseId + 3}]");
-            _dump.AddSeries(baseId + 3, $"S{c}-3");
+            for (var c = 0; c < 1500; c++)
+            {
+                var baseId = 1_000_000L + (c * 17L);
+                _dump.AddSeries(baseId, $"S{c}-0", relationshipsV2: Relation("sequel", baseId + 1));
+                _dump.AddSeries(baseId + 1, $"S{c}-1", relationshipsV2: Relation("sequel", baseId + 2));
+                _dump.AddSeries(baseId + 2, $"S{c}-2", sequels: $"[{baseId + 3}]");
+                _dump.AddSeries(baseId + 3, $"S{c}-3");
+            }
         }
 
         var first = Build();

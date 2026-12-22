@@ -16,11 +16,16 @@ Before putting Maki on a public address:
 
    ![Network card with Allow other devices on your network on, Require HTTPS off, and Trusted proxies a Trusted proxies field](../../../assets/ui/settings/network.webp)
 
-3. **Turn on two-factor authentication** under **Settings → Account → Sign-in**.
+3. **Keep the public `Host` header.** The proxy must pass on the host (and the port, if it is not
+   80 or 443) the browser used. Live updates refuse a connection whose page comes from a different
+   address, so a proxy that rewrites `Host` to Maki's internal address leaves the app without live
+   updates. Nginx needs `proxy_set_header Host $http_host;`. Caddy and Traefik keep it by default.
+
+4. **Turn on two-factor authentication** under **Settings → Account → Sign-in**.
 
    ![Sign-in card showing the signed-in administrator, with Password, Two-factor authentication and Sessions rows and a Sign out everywhere else button](../../../assets/ui/settings/sign-in.webp)
 
-4. **Give each reader their own account.** A new account starts with OPDS and tracker access, no
+5. **Give each reader their own account.** A new account starts with OPDS and tracker access, no
    root folders, and no admin. If you run an identity provider, use
    [single sign-on](/Maki/installation/single-sign-on/) instead of handing out passwords.
 

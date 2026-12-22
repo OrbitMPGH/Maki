@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { t } from '@lingui/core/macro'
 import { api } from './client'
 
@@ -44,13 +44,15 @@ export interface CreateSeriesRequestBody {
 
 export type RequestFilter = 'pending' | 'resolved' | 'all'
 
-/** Admins get every request; everyone else gets their own. The server decides which, not this. */
-export function useSeriesRequests(status: RequestFilter = 'all', enabled = true) {
-  return useQuery({
+export const seriesRequestsQuery = (status: RequestFilter) =>
+  queryOptions({
     queryKey: ['requests', status],
     queryFn: () => api<SeriesRequest[]>(`/requests?status=${status}`),
-    enabled,
   })
+
+/** Admins get every request; everyone else gets their own. The server decides which, not this. */
+export function useSeriesRequests(status: RequestFilter = 'all', enabled = true) {
+  return useQuery({ ...seriesRequestsQuery(status), enabled })
 }
 
 export const PENDING_REQUEST_COUNT_KEY = ['requests', 'pending-count']

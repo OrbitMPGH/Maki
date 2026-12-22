@@ -1,16 +1,5 @@
 import { useMemo, useState } from 'react'
-import {
-  Button,
-  Checkbox,
-  Group,
-  Pagination,
-  Select,
-  Stack,
-  Switch,
-  Table,
-  Text,
-  Tooltip,
-} from '@mantine/core'
+import { Button, Checkbox, Group, Pagination, Select, Stack, Switch, Table, Text } from '@mantine/core'
 import { IconPackageImport, IconSearch } from '../../lib/icons'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { useLibrarySettings, useRootFolders } from '../../api/hooks'
@@ -18,6 +7,7 @@ import { useAuth } from '../../auth/AuthProvider'
 import { useLabel } from '../../i18n-context'
 import type { MihonParseResponse } from '../../api/mihonImport'
 import type { MetadataSearchResult } from '../../api/types'
+import { EmptyState } from '../ui/EmptyState'
 import { Panel } from '../ui/Panel'
 import { TagChip } from '../ui/TagChip'
 import { Thumb } from '../ui/Thumb'
@@ -37,7 +27,9 @@ import {
   type MihonRow,
   type MihonRowChoice,
 } from './mihonRows'
+import { Tooltip } from '../ui/Tooltip'
 
+// list-state-file: the rows come from props, and the empty state is a filter that matches none of them.
 const PAGE_SIZE = 100
 
 /** The folder picker's value for "let the root folder rules decide". */
@@ -249,10 +241,14 @@ export function MihonReview({
         </Text>
       )}
 
+      {filtered.length === 0 && (
+        <EmptyState compact framed mood="asleep" title={t`Nothing matches this filter`} />
+      )}
+
       {filtered.length > 0 && (
         <Panel p={0} className="table-panel">
           <Table.ScrollContainer minWidth={760}>
-            <Table className="panel-table ops-table import-table">
+            <Table className="panel-table ops-table import-table" data-actions-last>
               <Table.Thead>
                 <Table.Tr>
                   <Table.Th w={40} />
@@ -277,9 +273,7 @@ export function MihonReview({
                         <Tooltip
                           label={t`This series is already in the library, but you can't see it, so it can't be changed here.`}
                           disabled={library !== 'elsewhere'}
-                          withArrow
-                          multiline
-                          w={240}
+                          maw={240}
                         >
                           <span>
                             <Checkbox

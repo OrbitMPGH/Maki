@@ -29,8 +29,10 @@ is read once at startup.
   button that brings you back.
 - **Linking.** An account is identified by the provider's `sub` claim, scoped to the issuer URL, so
   upstream renames do not strand anyone. The first time an unknown subject signs in, Maki links it
-  to a local account with the same email if the provider marks the address as verified and exactly
-  one account has it. Otherwise it creates an account (if allowed) or refuses.
+  to a local account with the same email if the provider marks the address as verified, exactly
+  one account has it, and that account has no single sign-on login from this provider yet.
+  Otherwise it creates an account (if allowed) or refuses. An email the provider has not verified
+  is never saved to an account.
 - **Claim mapping is all-or-nothing.** With both claim fields empty, the provider only says *who*
   someone is and permissions stay as set on the Users page. Fill either one in and the provider
   becomes the authority: permissions are recomputed on every sign-in, and edits on the Users page

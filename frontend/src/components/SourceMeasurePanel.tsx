@@ -1,10 +1,11 @@
-import { Button, Group, Loader, Progress, Text, Tooltip } from '@mantine/core'
-import { IconCheck, IconRuler } from '../lib/icons'
+import { Button, Group, Loader, Progress, Text } from '@mantine/core'
+import { IconArrowsMerge, IconCheck, IconRuler } from '../lib/icons'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
-import type { ScoutSourceProgress, SourceOrderDto } from '../api/upgrades'
+import type { FoldCheckSnapshot, ScoutSourceProgress, SourceOrderDto } from '../api/upgrades'
 import { StatusDot } from './ui/StatusDot'
 import { Callout } from './ui/Callout'
+import { Tooltip } from './ui/Tooltip'
 
 /** Why a source could not be sampled, in words. */
 function useProblemText() {
@@ -41,11 +42,48 @@ export function ScoutCell({ progress, needsFlareSolverr }: { progress: ScoutSour
     )
   }
   return (
-    <Tooltip label={problemText(progress, needsFlareSolverr)} withArrow multiline w={260}>
+    <Tooltip label={problemText(progress, needsFlareSolverr)} maw={260}>
       <StatusDot tone={progress.state === 'skipped' ? 'neutral' : 'danger'}>
         {progress.state === 'skipped' ? <Trans>Not sampled</Trans> : <Trans>Couldn't sample</Trans>}
       </StatusDot>
     </Tooltip>
+  )
+}
+
+/** Shown above the source table while Maki checks and merges split chapters in the background. */
+export function FoldCheckProgress({ foldCheck }: { foldCheck: FoldCheckSnapshot }) {
+  const { t } = useLingui()
+  const parts: string[] = []
+  if (foldCheck.phase === 'counting') {
+    parts.push(
+      foldCheck.counted > 0
+        ? plural(foldCheck.counted, { one: 'Counting pages (# chapter checked)', other: 'Counting pages (# chapters checked)' })
+        : t`Counting pages across split chapters…`,
+    )
+  } else if (foldCheck.phase === 'comparing') {
+    parts.push(
+      foldCheck.hashed > 0
+        ? plural(foldCheck.hashed, { one: 'Comparing pages (# chapter checked)', other: 'Comparing pages (# chapters checked)' })
+        : t`Comparing pages to confirm matches…`,
+    )
+  } else {
+    parts.push(t`Merging confirmed split chapters…`)
+  }
+  if (foldCheck.folded > 0) {
+    parts.push(plural(foldCheck.folded, { one: '# split chapter merged so far', other: '# split chapters merged so far' }))
+  }
+
+  return (
+    <Callout tone="info" role="status" icon={IconArrowsMerge} mt="sm" mb="sm">
+      <Text size="sm" fw={500}>
+        <Trans>Merging split chapters…</Trans>
+      </Text>
+      {/* Indeterminate: the text above and below says what is happening, so the bar stays out of the tree. */}
+      <Progress value={100} mt={6} mb={4} animated aria-hidden />
+      <Text size="xs" c="var(--ink-3)">
+        {parts.join(' · ')}
+      </Text>
+    </Callout>
   )
 }
 
@@ -158,9 +196,7 @@ export function MeasureResult({
           </Button>
           <Tooltip
             label={<Trans>Keep manual priority, but renumber it to follow the measured order.</Trans>}
-            withArrow
-            multiline
-            w={240}
+            maw={240}
           >
             <Button
               size="xs"

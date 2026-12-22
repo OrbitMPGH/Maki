@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor } from 'storybook/test'
+import { expect, waitFor, within } from 'storybook/test'
 import { MonoValue, splitForTruncation } from './MonoValue'
 
 const meta = {
@@ -50,5 +50,50 @@ export const ShortValue: Story = {
   play: async ({ canvas }) => {
     const head = await canvas.findByText('12345')
     await waitFor(() => expect(head).toHaveClass('mono-value-head'))
+  },
+}
+
+/** A clipped value shows the whole of itself in the app-wide tip, in the monospace face. */
+export const ClippedShowsWholeInTip: Story = {
+  args: { value: FILE },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const text = await waitFor(() => {
+      const el = canvasElement.querySelector<HTMLElement>('.mono-value-text[data-tip]')
+      if (!el) throw new Error('not clipped yet')
+      return el
+    })
+    await expect(text).toHaveAttribute('data-tip', FILE)
+    await userEvent.hover(await canvas.findByText(splitForTruncation(FILE)[1]))
+    const tip = await within(canvasElement.ownerDocument.body).findByRole('tooltip', { hidden: true })
+    await waitFor(() => expect(tip).toHaveAttribute('data-open'))
+    await expect(tip).toHaveTextContent(FILE)
+    await expect(tip).toHaveAttribute('data-mono')
+  },
+}
+
+/** Copying from the keyboard takes the path tip away, so it does not sit over or beside "Copied". */
+export const KeyboardCopyClosesTip: Story = {
+  args: { value: FILE, copy: true },
+  play: async ({ canvasElement, userEvent }) => {
+    const button = await waitFor(() => {
+      const el = canvasElement.querySelector<HTMLElement>('button[data-tip]')
+      if (!el) throw new Error('not clipped yet')
+      return el
+    })
+    button.focus()
+    const tip = await within(canvasElement.ownerDocument.body).findByRole('tooltip', { hidden: true })
+    await waitFor(() => expect(tip).toHaveAttribute('data-open'))
+    await userEvent.keyboard('{Enter}')
+    // The one bubble either closes or turns into "Copied", depending on whether the copy went through.
+    await waitFor(() => expect(tip.hasAttribute('data-open') && tip.textContent?.includes(FILE)).toBe(false))
+  },
+}
+
+/** A value that fits carries no tip. */
+export const FitsWithoutTip: Story = {
+  args: { value: '12345' },
+  play: async ({ canvasElement }) => {
+    await waitFor(() => expect(canvasElement.querySelector('.mono-value-text')).not.toBeNull())
+    await expect(canvasElement.querySelector('[data-tip]')).toBeNull()
   },
 }

@@ -114,4 +114,49 @@ public sealed class PageDownloaderXorTests : IDisposable
         Assert.Equal(dataSnapshot, encryptedForData);
         Assert.Equal(fetchSnapshot, encryptedForFetch);
     }
+
+    private sealed class FailingAfterBytesStream : Stream
+    {
+        private bool _sent;
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override int Read(byte[] buffer, int offset, int count) => throw new IOException("boom");
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            if (!_sent)
+            {
+                _sent = true;
+                buffer.Span[0] = 0xAA;
+                return ValueTask.FromResult(1);
+            }
+
+            throw new IOException("mid-stream failure");
+        }
+    }
+
+    [Fact]
+    public async Task Failed_page_download_deletes_tmp_file()
+    {
+        var downloader = new PageDownloader(
+            new StubFactory(() => new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StreamContent(new FailingAfterBytesStream())
+            }),
+            new FakeCooldown(),
+            TimeProvider.System,
+            NullLogger<PageDownloader>.Instance);
+
+        var page = new PageRequest("https://example.test/page/1.jpg");
+        await Assert.ThrowsAsync<IOException>(() => downloader.DownloadAsync(new ChapterPages([page]), "fake", _dir));
+
+        Assert.Empty(Directory.GetFiles(_dir, "*.tmp"));
+        Assert.Empty(Directory.GetFiles(_dir));
+    }
 }

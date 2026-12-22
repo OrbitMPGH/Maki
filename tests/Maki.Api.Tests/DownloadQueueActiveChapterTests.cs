@@ -208,10 +208,9 @@ public class DownloadQueueActiveChapterTests : IDisposable
         using var connection = new SqliteConnection("DataSource=:memory:");
         connection.Open();
         var options = new DbContextOptionsBuilder<MakiDbContext>().UseSqlite(connection).Options;
+        TestMigrations.CloneAt(connection, "20260926191801_DownloadQueueClaimIndex");
         using (var before = new MakiDbContext(options))
         {
-            before.Database.GetInfrastructure().GetRequiredService<IMigrator>()
-                .Migrate("20260926191801_DownloadQueueClaimIndex");
             before.Database.ExecuteSqlRaw("PRAGMA foreign_keys = OFF");
             foreach (var status in new[] { QueueStatus.Queued, QueueStatus.Downloading, QueueStatus.Completed })
             {
@@ -224,8 +223,8 @@ public class DownloadQueueActiveChapterTests : IDisposable
             }
         }
 
+        TestMigrations.Migrate(connection);
         using var after = new MakiDbContext(options);
-        after.Database.Migrate();
         var rows = after.DownloadQueue.IgnoreQueryFilters().AsNoTracking().OrderBy(q => q.Id).ToList();
         Assert.Equal([QueueStatus.Queued, QueueStatus.Cancelled, QueueStatus.Completed], rows.Select(r => r.Status));
         Assert.Equal([7, null, null], rows.Select(r => r.ActiveChapterId));

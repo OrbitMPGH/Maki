@@ -1,10 +1,12 @@
 import { Button, Modal, Stack, Text } from '@mantine/core'
-import { Trans, useLingui } from '@lingui/react/macro'
+import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { Link } from 'react-router-dom'
-import { ModalHeading, ModalNote } from '../ui/ModalShell'
+import { ModalFooter, ModalHeading, ModalNote } from '../ui/ModalShell'
 import { EmptyState } from '../ui/EmptyState'
+import { ListState } from '../ui/ListState'
+import { TableSkeleton } from '../ui/TableSkeleton'
 import { errorText } from '../../api/errorText'
-import { formatDateTime } from '../../format'
+import { TimeAgo } from '../ui/TimeAgo'
 import { useDeclinedReleases, useUnblockRelease } from '../../api/torrentLifecycle'
 import { MODAL_SIZE } from '../ui/modalSizes'
 
@@ -32,24 +34,28 @@ export function DeclinedReleasesModal({ opened, onClose }: { opened: boolean; on
       closeButtonProps={{ 'aria-label': t`Close` }}
     >
       <Stack gap="sm">
-        {declined.error && <ModalNote tone="danger">{errorText(declined.error)}</ModalNote>}
         {unblock.error && <ModalNote tone="danger">{errorText(unblock.error)}</ModalNote>}
-        {declined.isSuccess && rows.length === 0 && (
-          <EmptyState
-            compact
-            mood="pleased"
-            title={t`No declined releases`}
-            description={t`Releases you dismiss, and torrents that stall or disappear, are listed here.`}
-          />
-        )}
-        {rows.length > 0 && (
+        <ListState
+          query={declined}
+          skeleton={<TableSkeleton columns={4} rows={3} />}
+          errorTitle={t`Couldn't load declined releases`}
+          empty={
+            <EmptyState
+              compact
+              framed
+              mood="pleased"
+              title={t`No declined releases`}
+              description={t`Releases you dismiss, and torrents that stall or disappear, are listed here.`}
+            />
+          }
+        >
           <div className="hair-table-wrap">
             <table className="hair-table">
               <thead>
                 <tr>
                   <th><Trans>Release</Trans></th>
                   <th><Trans>Series</Trans></th>
-                  <th><Trans>Declined</Trans></th>
+                  <th><Trans>When</Trans></th>
                   <th aria-label={t`Actions`} />
                 </tr>
               </thead>
@@ -66,8 +72,8 @@ export function DeclinedReleasesModal({ opened, onClose }: { opened: boolean; on
                       </Text>
                     </td>
                     <td>
-                      <Text size="sm" c="var(--ink-2)" style={{ whiteSpace: 'nowrap' }}>
-                        {formatDateTime(row.resolvedAtUtc ?? row.createdAtUtc)}
+                      <Text size="sm" c="var(--ink-2)" className="tnum">
+                        <TimeAgo value={row.resolvedAtUtc ?? row.createdAtUtc} />
                       </Text>
                     </td>
                     <td style={{ textAlign: 'end' }}>
@@ -86,8 +92,15 @@ export function DeclinedReleasesModal({ opened, onClose }: { opened: boolean; on
               </tbody>
             </table>
           </div>
-        )}
+        </ListState>
       </Stack>
+      <ModalFooter
+        status={rows.length > 0 && <Plural value={rows.length} one="# release skipped" other="# releases skipped" />}
+      >
+        <Button variant="default" onClick={onClose}>
+          <Trans>Close</Trans>
+        </Button>
+      </ModalFooter>
     </Modal>
   )
 }

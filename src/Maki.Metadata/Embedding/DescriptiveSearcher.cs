@@ -1,4 +1,3 @@
-using System.Buffers.Binary;
 using System.Text.RegularExpressions;
 using Maki.Metadata.MangaBaka;
 using Maki.Metadata.SearchProfiles;
@@ -841,21 +840,16 @@ public partial class DescriptiveSearcher(
                     continue;
                 }
 
-                var blob = index.TagsAt(row);
-                if (blob.Length == 0 || blob.Length % TagMath.EntrySize != 0)
-                {
-                    continue;
-                }
-
+                var tags = index.TagsAt(row);
                 var dot = 0.0;
-                for (var off = 0; off < blob.Length; off += TagMath.EntrySize)
+                for (var t = 0; t < tags.Count; t++)
                 {
-                    var id = BinaryPrimitives.ReadInt32LittleEndian(blob[off..]);
+                    var (id, cls) = tags[t];
                     for (var j = 0; j < entries.Length; j++)
                     {
                         if (entries[j].Id == id)
                         {
-                            dot += entries[j].Wanted * TagMath.ClassWeight(blob[off + 4]) * entries[j].Idf;
+                            dot += entries[j].Wanted * TagMath.ClassWeight(cls) * entries[j].Idf;
                             break;
                         }
                     }
@@ -977,20 +971,20 @@ public partial class DescriptiveSearcher(
         var pen = 0f;
         if (badTags.Count > 0)
         {
-            var blob = index.TagsAt(row);
-            if (blob.Length > 0 && blob.Length % TagMath.EntrySize == 0)
+            var tags = index.TagsAt(row);
+            if (tags.Count > 0)
             {
                 var negScore = 0.0;
                 var centrality = 0.0;
-                for (var off = 0; off < blob.Length; off += TagMath.EntrySize)
+                for (var t = 0; t < tags.Count; t++)
                 {
-                    var tid = BinaryPrimitives.ReadInt32LittleEndian(blob[off..]);
+                    var (tid, cls) = tags[t];
                     if (badTags.TryGetValue(tid, out var w))
                     {
                         var idf = seriesCounts.TryGetSeriesCount(tid, out var sc) && sc > 0
                             ? Math.Log((double)corpus / sc)
                             : 1.0;
-                        var weight = TagMath.ClassWeight(blob[off + 4]);
+                        var weight = TagMath.ClassWeight(cls);
                         negScore += w * weight * idf;
                         centrality = Math.Max(centrality, w * weight);
                     }
@@ -1292,22 +1286,22 @@ public partial class DescriptiveSearcher(
         int corpus,
         int maxTags)
     {
-        var blob = index.TagsAt(row);
-        if (blob.Length == 0 || blob.Length % TagMath.EntrySize != 0)
+        var tags = index.TagsAt(row);
+        if (tags.Count == 0)
         {
             return [];
         }
 
-        var ranked = new List<(string Name, double Weight)>(blob.Length / TagMath.EntrySize);
-        for (var off = 0; off < blob.Length; off += TagMath.EntrySize)
+        var ranked = new List<(string Name, double Weight)>(tags.Count);
+        for (var t = 0; t < tags.Count; t++)
         {
-            var clsWeight = TagMath.ClassWeight(blob[off + 4]);
+            var (tid, cls) = tags[t];
+            var clsWeight = TagMath.ClassWeight(cls);
             if (clsWeight < 0.4)
             {
                 continue;
             }
 
-            var tid = BinaryPrimitives.ReadInt32LittleEndian(blob[off..]);
             if (!vocab.TryGetValue(tid, out var info)
                 || info.IsSpoiler
                 || ExcludedNoiseCategories.Contains(info.Category))

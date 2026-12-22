@@ -545,6 +545,13 @@ export const queueHandlers = [
     const items = seriesId ? queueItems.filter((q) => q.seriesId === Number(seriesId)) : queueItems
     return HttpResponse.json(queuePage(items))
   }),
+  http.get(api('/queue/series/:seriesId/chapters'), ({ params }) =>
+    HttpResponse.json(
+      queueItems
+        .filter((q) => q.seriesId === Number(params.seriesId) && q.chapterId !== null)
+        .map((q) => ({ id: q.id, chapterId: q.chapterId, status: q.status })),
+    ),
+  ),
   http.get(api('/queue/history'), ({ request }) => {
     const page = numberParam(request, 'page', 1)
     const pageSize = numberParam(request, 'pageSize', 25)
@@ -601,6 +608,7 @@ export const queueHandlers = [
   http.post(api('/queue/:id/import'), () => HttpResponse.json({ imported: 3, linked: 20, skipped: 0, deleted: 3 })),
   http.post(api('/queue/:id/retry'), () => new HttpResponse(null, { status: 204 })),
   http.delete(api('/queue/:id'), () => new HttpResponse(null, { status: 204 })),
+  http.post(api('/queue/:id/restore'), () => new HttpResponse(null, { status: 204 })),
   http.get(api('/search/sources'), () => HttpResponse.json(sources)),
   http.get(api('/upgrades/summary'), () => HttpResponse.json(upgradesSummary)),
   http.get(api('/settings/upgrades'), () => HttpResponse.json(upgradeSettings)),

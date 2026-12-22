@@ -45,6 +45,32 @@ public class SeriesMetadataIdentityTests : IDisposable
         Assert.Equal([SeriesIdentity.ForTitle("Old Name")], Keys(other));
     }
 
+    // The refresh job saves once per chunk: two old ids the dump merged into one, refreshed in the same chunk, both
+    // passed a check of the database alone and gave two series the same MangaBaka id.
+    [Fact]
+    public async Task Two_series_refreshed_together_do_not_both_adopt_one_merged_id()
+    {
+        var first = _db.SeedSeries("First", configure: s => s.MangaBakaId = 1);
+        var second = _db.SeedSeries("Second", configure: s => s.MangaBakaId = 2);
+
+        await using (var db = _db.NewContext())
+        {
+            foreach (var row in await db.Series.Where(s => s.Id == first || s.Id == second).OrderBy(s => s.Id).ToListAsync())
+            {
+                var (before, key) = (row.MangaBakaId, SeriesIdentity.For(row));
+                row.MangaBakaId = 3;
+                await SeriesIdentityService.SettleRefreshAsync(db, row, before, key, CancellationToken.None);
+            }
+
+            await db.SaveChangesAsync();
+        }
+
+        await using var read = _db.NewContext();
+        var ids = await read.Series.Where(s => s.Id == first || s.Id == second)
+            .OrderBy(s => s.Id).Select(s => s.MangaBakaId).ToListAsync();
+        Assert.Equal([3, 2], ids);
+    }
+
     [Fact]
     public async Task A_series_with_provider_ids_keeps_its_key()
     {

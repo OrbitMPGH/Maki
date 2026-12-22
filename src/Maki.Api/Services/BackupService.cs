@@ -59,6 +59,18 @@ public class BackupService(
     private const string ManifestEntry = "manifest.json";
     private const int DefaultRetention = 5;
 
+    /// <summary>Suffix of a backup zip still being written.</summary>
+    internal const string PartialSuffix = ".partial";
+
+    /// <summary>
+    /// Leftovers a process killed mid-backup or mid-restore leaves: the database snapshot, a spooled
+    /// upload, an unfinished zip (in the backup folder), and staging folders (beside the pending restore).
+    /// Swept by <c>HousekeepingJob</c> once a day old.
+    /// </summary>
+    internal static readonly string[] BackupLeftovers = [".*.db.tmp", ".upload-*.tmp", "*.zip" + PartialSuffix];
+
+    internal static readonly string[] RestoreLeftovers = [".restore-staging-*", ".restore-previous-*"];
+
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
 
     internal Action<string> DropCache { get; init; } = PageCache.DropAfterScan;
@@ -72,6 +84,9 @@ public class BackupService(
         var name = string.Create(CultureInfo.InvariantCulture, $"maki-{createdUtc:yyyyMMdd-HHmmss-fff}-{kind}.zip");
         var zipPath = Path.Combine(paths.BackupDir, name);
         var snapshotPath = Path.Combine(paths.BackupDir, $".{Guid.NewGuid():N}.db.tmp");
+        // Written under a name no "*.zip" listing matches and renamed once complete, so a process killed
+        // mid-write never leaves a truncated zip that counts as the newest backup or pushes a good one out.
+        var partialPath = zipPath + PartialSuffix;
 
         var zipCreated = false;
         var completed = false;
@@ -82,10 +97,10 @@ public class BackupService(
             FileStream file;
             try
             {
-                file = new FileStream(zipPath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+                file = new FileStream(partialPath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
                 zipCreated = true;
             }
-            catch (IOException ex) when (File.Exists(zipPath) || ex.HResult == unchecked((int)0x80070050))
+            catch (IOException ex) when (File.Exists(partialPath) || ex.HResult == unchecked((int)0x80070050))
             {
                 // Open(Create) is FileMode.CreateNew: only a target that already exists means a
                 // backup for this exact name is in flight. Every later failure is a real one.
@@ -110,6 +125,7 @@ public class BackupService(
                 file.Flush(flushToDisk: true);
             }
 
+            File.Move(partialPath, zipPath);
             DropCache(zipPath);
             completed = true;
         }
@@ -125,7 +141,7 @@ public class BackupService(
         finally
         {
             if (zipCreated && !completed)
-                TryDelete(zipPath);
+                TryDelete(partialPath);
             TryDelete(snapshotPath);
         }
 
@@ -479,13 +495,20 @@ public class BackupService(
         }
     }
 
+    private const long MaxManifestBytes = 1024 * 1024;
+
     private static BackupManifest? ReadManifestFromArchive(ZipArchive archive)
     {
         var entry = archive.GetEntry(ManifestEntry);
         if (entry is null)
             return null;
 
-        using var reader = new StreamReader(entry.Open());
+        using var stream = entry.Open();
+        var bytes = PooledStreams.ReadAllBytesCapped(stream, MaxManifestBytes, "backup-manifest", entry.Length);
+        if (bytes is null)
+            return null;
+
+        using var reader = new StreamReader(new MemoryStream(bytes, writable: false));
         return JsonSerializer.Deserialize<BackupManifest>(reader.ReadToEnd());
     }
 

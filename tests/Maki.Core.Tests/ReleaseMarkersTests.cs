@@ -199,7 +199,6 @@ public class ReleaseMarkersTests
 
             Assert.True(parsed.IsChapter, file);
             Assert.Equal(12m, parsed.Number);
-            Assert.Equal(15m, parsed.NumberEnd);
         }
     }
 

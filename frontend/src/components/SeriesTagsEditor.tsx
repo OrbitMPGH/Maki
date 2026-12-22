@@ -1,6 +1,7 @@
 import { useMemo, useState, type CSSProperties } from 'react'
 import { TagsInput, Title } from '@mantine/core'
-import { notifications } from '../lib/toast'
+import { errorText } from '../api/errorText'
+import { Note } from './ui/Note'
 import { useCreateTag, useSetSeriesTags, useTags } from '../api/hooks'
 import { Trans, useLingui } from '@lingui/react/macro'
 
@@ -12,9 +13,11 @@ import { Trans, useLingui } from '@lingui/react/macro'
 export function SeriesTagsEditor({ seriesId, tagIds }: { seriesId: number; tagIds: number[] }) {
   const { t } = useLingui()
   const { data: tags } = useTags()
-  const createTag = useCreateTag()
+  const createTag = useCreateTag({ silent: true })
   const setSeriesTags = useSetSeriesTags()
   const [editing, setEditing] = useState(false)
+  // A failed change leaves its reason under the tags until the next change, so Edit is the retry.
+  const [failure, setFailure] = useState<string | null>(null)
 
   const assigned = useMemo(
     () => (tags ?? []).filter((t) => tagIds.includes(t.id)),
@@ -22,6 +25,7 @@ export function SeriesTagsEditor({ seriesId, tagIds }: { seriesId: number; tagId
   )
 
   const apply = async (labels: string[]) => {
+    setFailure(null)
     try {
       const byLabel = new Map((tags ?? []).map((t) => [t.label.toLowerCase(), t]))
       const ids: number[] = []
@@ -33,8 +37,8 @@ export function SeriesTagsEditor({ seriesId, tagIds }: { seriesId: number; tagId
       }
       await setSeriesTags.mutateAsync({ seriesId, tagIds: [...new Set(ids)] })
     } catch (err) {
-      const detail = err instanceof Error ? err.message : String(err)
-      notifications.show({ color: 'var(--danger)', message: t`Failed to update tags: ${detail}` })
+      const detail = errorText(err)
+      setFailure(t`Failed to update tags: ${detail}`)
     }
   }
 
@@ -61,6 +65,11 @@ export function SeriesTagsEditor({ seriesId, tagIds }: { seriesId: number; tagId
             {assigned.length > 0 ? <Trans>Edit</Trans> : <Trans>+ Add tags</Trans>}
           </button>
         </div>
+        {failure && (
+          <Note tone="danger" role="alert" mt>
+            {failure}
+          </Note>
+        )}
       </div>
     )
   }
@@ -73,6 +82,7 @@ export function SeriesTagsEditor({ seriesId, tagIds }: { seriesId: number; tagId
       value={assigned.map((tag) => tag.label)}
       onChange={(labels) => void apply(labels)}
       onBlur={() => setEditing(false)}
+      error={failure}
       disabled={setSeriesTags.isPending || createTag.isPending}
       clearable
       autoFocus

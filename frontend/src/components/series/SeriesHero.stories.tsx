@@ -48,10 +48,12 @@ export const Ongoing: Story = {
 export const ReadingStatus: Story = {
   args: { series: seriesDto(1, { readingStatus: 'OnHold', readingStatusAuto: true }), onSetReadingStatus: fn() },
   play: async ({ canvas, canvasElement, args, userEvent }) => {
-    const chip = await canvas.findByRole('button', { name: 'Reading status: On hold' })
+    const chip = await canvas.findByRole('button', { name: 'Reading status: On hold, set automatically' })
     await expect(chip).toBeVisible()
     await userEvent.click(chip)
     const body = within(canvasElement.ownerDocument.body)
+    // A rule set it, which a touch user cannot learn from the hover tooltip.
+    await expect(await body.findByText('Set automatically')).toBeVisible()
     await userEvent.click(await body.findByRole('menuitem', { name: 'Dropped' }))
     await waitFor(() => expect(args.onSetReadingStatus).toHaveBeenCalledWith('Dropped'))
   },
@@ -336,4 +338,19 @@ export const NoCover: Story = {
 export const Skeleton: StoryObj<typeof SeriesHeroSkeleton> = {
   render: () => <SeriesHeroSkeleton />,
   parameters: { msw: seriesMsw(http.get(api('/chapter'), () => neverResolve())) },
+}
+
+/** The Progress card's chapter map: the Map chip swaps the bars for one cell per chapter. */
+export const ChapterMap: Story = {
+  args: { map: { continueAt: { chapterId: chaptersFor(1)[11].id, page: 4 }, onShowChapter: fn() } },
+  play: async ({ canvas, userEvent }) => {
+    const chip = await canvas.findByRole('button', { name: 'Chapter map' })
+    if (chip.getAttribute('aria-expanded') !== 'true') await userEvent.click(chip)
+    await expect(chip).toHaveAttribute('aria-expanded', 'true')
+    await expect(await canvas.findByRole('group', { name: /^Chapters 1 to / })).toBeVisible()
+    await expect(canvas.getByRole('button', { name: /You are at Ch\. 12/ })).toBeVisible()
+    // Back to Bars, the choice every series shares, so other stories open as they always have.
+    await userEvent.click(chip)
+    await expect(chip).toHaveAttribute('aria-expanded', 'false')
+  },
 }

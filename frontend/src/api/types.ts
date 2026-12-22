@@ -104,7 +104,7 @@ export interface SeriesDto {
   progressHave?: number
   /** What Read counts against: `progressHave` less downloaded chapters with Wanted off and not read. */
   progressReadable?: number | null
-  /** `readChapterCount` clamped to `progressTotal`; null when nothing has been read. */
+  /** Read chapters that have or had a file, so never above `progressHave`; null when nothing has been read. */
   progressRead?: number | null
   /** Listed chapters with a decimal number. */
   listedSpecials?: number
@@ -587,6 +587,8 @@ export interface QueueSummaryDto {
   failed: number
   /** Rows parked until a source lifts early access. Absent from servers older than the field. */
   waiting?: number
+  /** Rows with status Queued. Absent from servers older than the field. */
+  queued?: number
 }
 
 /** Failed queue rows sharing a failure key and a source. `reasonKey` is null when the reason is another program's own text. */
@@ -715,6 +717,8 @@ export interface SourceMappingDto {
   /** Null on upgraded or newly linked mappings until their first successful chapter refresh. */
   chapterSnapshotAt: string | null
   origin: 'Unknown' | 'TitleSearch' | 'CrossId' | 'Manual'
+  /** When the background search for new sources linked it; null for every other way a mapping is made. */
+  discoveredAt?: string | null
 }
 
 /** The best result a source search returned that fell just short of an automatic match. */

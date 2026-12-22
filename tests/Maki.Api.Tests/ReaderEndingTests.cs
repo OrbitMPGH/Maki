@@ -225,6 +225,26 @@ public sealed class ReaderEndingTests : IDisposable
     }
 
     [Fact]
+    public async Task A_downloaded_chapter_switched_off_is_not_counted_as_still_to_download()
+    {
+        var series = SeedSeries(SeriesStatus.Ongoing, total: 3);
+        var first = AddChapter(series, 1);
+        var off = AddChapter(series, 2);
+        var last = AddChapter(series, 3);
+        using (var db = _db.NewContext())
+        {
+            db.Chapters.Single(c => c.Id == off).Wanted = false;
+            db.SaveChanges();
+        }
+
+        Complete(series, first, 300);
+        Complete(series, last, 600);
+        var ending = await EndingAsync(last);
+        Assert.Equal(2, ending.GetProperty("seriesChapterCount").GetInt32());
+        Assert.Equal(2, ending.GetProperty("seriesWantedCount").GetInt32());
+    }
+
+    [Fact]
     public async Task The_ending_counts_this_chapter_once_its_completing_write_has_landed()
     {
         var series = SeedSeries(SeriesStatus.Ongoing);

@@ -11,6 +11,10 @@ import {
 } from '../../api/shortlist'
 import { notifications } from '../../lib/toast'
 
+// A failed save, remove or Undo needs nothing here: each rolls its optimistic mark back in its own
+// onError and the global MutationCache toasts the reason. The catches only stop an unhandled rejection.
+const handled = () => {}
+
 /** Removes an entry and offers Undo, which posts the entry the server returned back to `restore`. */
 export function useRemoveWithUndo() {
   const { t } = useLingui()
@@ -32,7 +36,7 @@ export function useRemoveWithUndo() {
                 variant="subtle"
                 onClick={() => {
                   notifications.hide(toast)
-                  void executeRestoreShortlistEntry(client, removed).catch(() => {})
+                  void executeRestoreShortlistEntry(client, removed).catch(handled)
                 }}
               >
                 {t`Undo`}
@@ -41,7 +45,7 @@ export function useRemoveWithUndo() {
           ),
         })
       })
-      .catch(() => {})
+      .catch(handled)
   }
 }
 
@@ -61,7 +65,7 @@ export function useShortlistToggle(providerId: string, title: string, source: Sh
     toggle: () => {
       if (!usable) return
       if (saved) removeWithUndo(id, title)
-      else void executeSaveToShortlist(client, { id, source }).catch(() => {})
+      else void executeSaveToShortlist(client, { id, source }).catch(handled)
     },
   }
 }

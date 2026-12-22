@@ -5,22 +5,7 @@ import { useLabel } from '../../i18n-context'
 import { useDebouncedValue } from '@mantine/hooks'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { plural, t as now } from '@lingui/core/macro'
-import {
-  ActionIcon,
-  Box,
-  Button,
-  Checkbox,
-  Group,
-  Input,
-  Modal,
-  Progress,
-  SegmentedControl,
-  Stack,
-  Switch,
-  Text,
-  TextInput,
-  Tooltip,
-} from '@mantine/core'
+import { ActionIcon, Box, Button, Checkbox, Group, Input, Modal, Progress, SegmentedControl, Stack, Switch, Text, TextInput } from '@mantine/core'
 import { IconFolder, IconLanguage, IconPencil, IconRoute, IconTrash, IconUsers, IconWand } from '../../lib/icons'
 import { SettingsDrill, SettingsDrillPage } from '../../components/settings/SettingsDrill'
 import { DrillBack, DrillChoices, DrillRow, useDrillPages } from '../../components/ui/DrillPanel'
@@ -31,6 +16,8 @@ import { SettingsSection } from './SettingsSection'
 import { activeSeries } from '../../lib/series'
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog'
 import { MonoValue } from '../../components/ui/MonoValue'
+import { Note } from '../../components/ui/Note'
+import { errorText } from '../../api/errorText'
 import { RecommendationModelSwitch } from '../../components/RecommendationModelSwitch'
 import { NamingFormatInput } from '../../components/NamingFormatInput'
 import { CONTENT_RATINGS } from '../../components/ContentRatingCards'
@@ -83,6 +70,7 @@ import { useAutoTagRules } from '../../api/autoTagRules'
 import { RootFolderRulesModal } from '../../components/settings/RootFolderRulesModal'
 import { CreditGroupsModal } from '../../components/settings/CreditGroupsModal'
 import { useRootFolderRules } from '../../api/rootFolderRules'
+import { Tooltip } from '../../components/ui/Tooltip'
 
 export function RootFoldersSection() {
   const { t } = useLingui()
@@ -116,15 +104,13 @@ export function RootFoldersSection() {
                 key={f.id}
                 title={<MonoValue value={f.path} copy minWidth="10rem" />}
                 status={f.accessible ? null : { tone: 'danger', label: t`Inaccessible` }}
-                summary={<Trans>{formatBytes(f.freeSpace)} free</Trans>}
+                summary={f.accessible ? <Trans>{formatBytes(f.freeSpace)} free</Trans> : null}
                 aside={
                   <Group gap="xs" wrap="nowrap">
                     <NewSettingPill id="low-disk-hold" />
                     <Tooltip
                       label={t`Downloads into the folder wait while its drive has less free space than this, and carry on by themselves once there is room. 0 never waits.`}
-                      withArrow
-                      multiline
-                      w={280}
+                      maw={280}
                     >
                       <span>
                         <RootFolderMinFreeInput folder={f} />
@@ -155,6 +141,11 @@ export function RootFoldersSection() {
       {/* With no root folder yet, the New tab shows where to add one. */}
       <div {...(rootFolders && rootFolders.length > 0 ? {} : lowDiskMark)}>
         <SettingsRowsBlock>
+          {rootFolders && rootFolders.length === 0 && (
+            <SettingsHelp mb="xs">
+              <Trans>New series need a root folder to go in.</Trans>
+            </SettingsHelp>
+          )}
           <Group
             component="form"
             align="flex-end"
@@ -167,7 +158,10 @@ export function RootFoldersSection() {
               label={t`Path`}
               placeholder={t`C:\\Manga or /library`}
               value={newPath}
-              onChange={(e) => setNewPath(e.currentTarget.value)}
+              onChange={(e) => {
+                setNewPath(e.currentTarget.value)
+                if (addFolder.isError) addFolder.reset()
+              }}
               style={{ flex: '1 1 16rem' }}
             />
             <Button variant="default" onClick={() => setBrowsing(true)}>
@@ -177,13 +171,21 @@ export function RootFoldersSection() {
               <Trans>Add</Trans>
             </Button>
           </Group>
+          {addFolder.error && (
+            <Note tone="danger" role="alert" mt>
+              {errorText(addFolder.error)}
+            </Note>
+          )}
         </SettingsRowsBlock>
       </div>
 
       <FolderBrowserModal
         opened={browsing}
         onClose={() => setBrowsing(false)}
-        onSelect={setNewPath}
+        onSelect={(path) => {
+          setNewPath(path)
+          if (addFolder.isError) addFolder.reset()
+        }}
         initialPath={newPath}
       />
 
@@ -621,38 +623,61 @@ export function NamingSection() {
   // stay editable while a save is in flight without the response yanking the caret back.
   const [folderDraft, setFolderDraft] = useState<string | null>(null)
   const [chapterDraft, setChapterDraft] = useState<string | null>(null)
+  const [chapterTitleDraft, setChapterTitleDraft] = useState<string | null>(null)
   const folderFormat = folderDraft ?? settings?.seriesFolderFormat ?? ''
   const chapterFormat = chapterDraft ?? settings?.chapterFormat ?? ''
+  const chapterTitleFormat = chapterTitleDraft ?? settings?.chapterTitleFormat ?? ''
+  const chapterTitleMark = useNewControlMark('chapter-title-format')
 
   const [debouncedFolder] = useDebouncedValue(folderFormat, 350)
   const [debouncedChapter] = useDebouncedValue(chapterFormat, 350)
-  const preview = useNamingPreview(debouncedFolder, debouncedChapter)
+  const [debouncedChapterTitle] = useDebouncedValue(chapterTitleFormat, 350)
+  const preview = useNamingPreview(debouncedFolder, debouncedChapter, debouncedChapterTitle)
   const folderError = preview.data?.seriesFolderErrors.join('; ') || undefined
   const chapterError = preview.data?.chapterErrors.join('; ') || undefined
-  const stale = debouncedFolder !== folderFormat || debouncedChapter !== chapterFormat
+  const chapterTitleError = preview.data?.chapterTitleErrors?.join('; ') || undefined
+  const stale =
+    debouncedFolder !== folderFormat ||
+    debouncedChapter !== chapterFormat ||
+    debouncedChapterTitle !== chapterTitleFormat
 
   const saveFormats = () => {
     // A stale preview doesn't block the save: the server validates too, and a commit that lands
     // inside the debounce window (closing the token picker right after inserting one) would
     // otherwise be dropped silently.
-    if (!settings || (!stale && (folderError || chapterError))) {
+    if (!settings || (!stale && (folderError || chapterError || chapterTitleError))) {
       return
     }
 
+    const storedTitleFormat = settings.chapterTitleFormat ?? ''
     if (
       folderFormat === settings.seriesFolderFormat &&
-      chapterFormat === settings.chapterFormat
+      chapterFormat === settings.chapterFormat &&
+      chapterTitleFormat.trim() === storedTitleFormat
     ) {
       return
     }
 
-    patch({ seriesFolderFormat: folderFormat, chapterFormat: chapterFormat })
+    patch({
+      seriesFolderFormat: folderFormat,
+      chapterFormat: chapterFormat,
+      chapterTitleFormat: chapterTitleFormat.trim(),
+    })
   }
+
+  const chapterTitleExamples =
+    chapterTitleFormat.trim().length > 0 && preview.data?.chapterTitleTitled
+      ? [
+          { label: t`Titled`, value: preview.data.chapterTitleTitled },
+          { label: t`Untitled`, value: preview.data.chapterTitleUntitled ?? '' },
+          { label: t`One-shot`, value: preview.data.chapterTitleOneShot ?? '' },
+        ].filter((e) => e.value.length > 0)
+      : undefined
 
   return (
     <SettingsSection
       id="naming"
-      title={<Trans>Folder &amp; file naming</Trans>}
+      title={<Trans>Naming</Trans>}
       description={<Trans>Files already on disk keep their names until you rename them.</Trans>}
     >
       <Stack gap="md" mb="md">
@@ -660,6 +685,7 @@ export function NamingSection() {
           label={t`Series folder format`}
           value={folderFormat}
           example={preview.data?.seriesFolder}
+          examplePending={preview.isLoading}
           error={folderError}
           onChange={setFolderDraft}
           onCommit={saveFormats}
@@ -668,10 +694,25 @@ export function NamingSection() {
           label={t`Chapter file format`}
           value={chapterFormat}
           example={preview.data?.chapterFile}
+          examplePending={preview.isLoading}
           error={chapterError}
           onChange={setChapterDraft}
           onCommit={saveFormats}
         />
+        <div id="setting-chapter-title-format" {...chapterTitleMark}>
+          <NamingFormatInput
+            label={t`Chapter title format`}
+            labelExtra={<NewSettingPill id="chapter-title-format" />}
+            description={t`Used by Komga and OPDS clients and written to ComicInfo.xml. Leave blank for Automatic.`}
+            placeholder={t`Automatic`}
+            mode="display"
+            value={chapterTitleFormat}
+            examples={chapterTitleExamples}
+            error={chapterTitleError}
+            onChange={setChapterTitleDraft}
+            onCommit={saveFormats}
+          />
+        </div>
       </Stack>
 
       <Button

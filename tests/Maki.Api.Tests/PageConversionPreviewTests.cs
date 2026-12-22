@@ -22,46 +22,56 @@ public sealed partial class PageConversionPreviewTests : IDisposable
     private PageConversionPreviewService Service() =>
         new(_world.Db.NewContext(), _world.Paths, NullLogger<PageConversionPreviewService>.Instance);
 
-    private static byte[] Grey(int seed)
-    {
-        var image = new Raster(500, 750, bands: 3);
-        var random = new Random(seed);
-        for (var y = 0; y < 750; y++)
-        for (var x = 0; x < 500; x++)
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<int, byte[]> GreyCache = new();
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<int, byte[]> ColourCache = new();
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(int W, int H, int Seed, int Quality), byte[]> NoiseCache = new();
+
+    private static byte[] Grey(int seed) =>
+        GreyCache.GetOrAdd(seed, static s =>
         {
-            var tone = (byte)Math.Clamp((x + y) * 200 / 1250 + random.Next(24), 0, 255);
-            image[x, y] = new Rgba(tone, tone, tone);
-        }
+            const int w = 400, h = 600;
+            var image = new Raster(w, h, bands: 3);
+            var random = new Random(s);
+            for (var y = 0; y < h; y++)
+            for (var x = 0; x < w; x++)
+            {
+                var tone = (byte)Math.Clamp((x + y) * 200 / (w + h) + random.Next(24), 0, 255);
+                image[x, y] = new Rgba(tone, tone, tone);
+            }
 
-        return image.EncodeJpeg(95);
-    }
+            return image.EncodeJpeg(95);
+        });
 
-    private static byte[] Colour(int seed)
-    {
-        var image = new Raster(500, 750, bands: 3);
-        var random = new Random(seed);
-        for (var y = 0; y < 750; y++)
-        for (var x = 0; x < 500; x++)
+    private static byte[] Colour(int seed) =>
+        ColourCache.GetOrAdd(seed, static s =>
         {
-            image[x, y] = new Rgba((byte)(x * 255 / 500), (byte)random.Next(256), (byte)(y * 255 / 750));
-        }
+            const int w = 400, h = 600;
+            var image = new Raster(w, h, bands: 3);
+            var random = new Random(s);
+            for (var y = 0; y < h; y++)
+            for (var x = 0; x < w; x++)
+            {
+                image[x, y] = new Rgba((byte)(x * 255 / w), (byte)random.Next(256), (byte)(y * 255 / h));
+            }
 
-        return image.EncodeJpeg(95);
-    }
+            return image.EncodeJpeg(95);
+        });
 
-    private static byte[] Noise(int width, int height, int seed, int quality)
-    {
-        var image = new Raster(width, height, bands: 3);
-        var random = new Random(seed);
-        for (var y = 0; y < height; y++)
-        for (var x = 0; x < width; x++)
+    private static byte[] Noise(int width, int height, int seed, int quality) =>
+        NoiseCache.GetOrAdd((width, height, seed, quality), static key =>
         {
-            var tone = (byte)random.Next(256);
-            image[x, y] = new Rgba(tone, tone, tone);
-        }
+            var (w, h, s, q) = key;
+            var image = new Raster(w, h, bands: 3);
+            var random = new Random(s);
+            for (var y = 0; y < h; y++)
+            for (var x = 0; x < w; x++)
+            {
+                var tone = (byte)random.Next(256);
+                image[x, y] = new Rgba(tone, tone, tone);
+            }
 
-        return image.EncodeJpeg(quality);
-    }
+            return image.EncodeJpeg(q);
+        });
 
     private static byte[] Truncated(byte[] jpeg) => jpeg[..(jpeg.Length * 6 / 10)];
 
@@ -145,6 +155,22 @@ public sealed partial class PageConversionPreviewTests : IDisposable
         var avif = await Service().PreviewAsync(fileId, 1, High with { Format = PageConversionFormat.Avif }, CancellationToken.None);
         Assert.Equal("image/avif", avif!.ContentType);
         Assert.NotEqual(first.Key, avif.Key);
+    }
+
+    // A colour target is named after a slash, which made the cache key a path into a folder that did not
+    // exist and every such preview a server error (bug hunt L17-01).
+    [Fact]
+    public async Task A_plan_with_its_own_colour_target_previews()
+    {
+        var (fileId, _, _) = AddFile(_world.SeriesId, "Series", 1, QualityTier.Scanlator, Grey);
+        var byColour = High with { Colour = new PageTarget(PageConversionFormat.Webp, PageConversionStop.Balanced) };
+
+        var first = await Service().PreviewAsync(fileId, 1, byColour, CancellationToken.None);
+        var second = await Service().PreviewAsync(fileId, 1, byColour, CancellationToken.None);
+
+        Assert.True(File.Exists(first!.Path));
+        Assert.Equal(_world.Paths.ConversionPreviewDir, Path.GetDirectoryName(first.Path));
+        Assert.Equal(first.Path, second!.Path);
     }
 
     [Fact]

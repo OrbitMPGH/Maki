@@ -5,7 +5,7 @@ namespace Maki.Api.Services;
 /// <summary>
 /// In-process locks for work that reads a series' files on disk and rewrites its ChapterFile rows
 /// from what it saw: rescan, import linking (in the request and in the source match worker's link
-/// stage), download placement, rename, move and delete. Each is
+/// stage), download placement, ComicInfo refresh, rename, move and delete. Each is
 /// check-then-act over the folder and the rows, and two of them interleaving on one series
 /// duplicated rows or lost them. Linking a series imported without a match to MangaBaka holds it
 /// too, so two links cannot both see the series unlinked. Not reentrant: never call into another

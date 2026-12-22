@@ -306,6 +306,17 @@ public sealed class EnhanceEndpointTests : IDisposable
         Assert.Equal("span-s", await _settings.GetAsync(SettingKeys.UpscalingModels));
     }
 
+    // Stored empty, the list was deleted and read back as never saved, which ticked Maki 2x again and
+    // started its download (bug hunt L17-02).
+    [Fact]
+    public async Task An_empty_model_list_is_refused()
+    {
+        var result = await Admin().Save(new UpscalingController.SaveSettingsRequest(true, [], 1, 1024), default);
+
+        Assert.Equal("error.upscaling.noModel", Code(result));
+        Assert.Equal("span-s", await _settings.GetAsync(SettingKeys.UpscalingModels));
+    }
+
     [Fact]
     public async Task A_jpeg_xl_page_goes_out_as_it_is_only_to_a_reader_that_decodes_it()
     {

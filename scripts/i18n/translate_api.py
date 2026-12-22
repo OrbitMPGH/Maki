@@ -215,8 +215,8 @@ def wrong_language(translated: str, locale: str) -> str | None:
 
 def instructions(language: str) -> str:
     full = (ROOT / 'scripts/i18n/TRANSLATING-AGENT.md').read_text(encoding='utf-8')
-    # Only the rules for the text. The rest is an agent's file workflow, including a "German first"
-    # instruction and German examples that pulled whole answers into German.
+    # Only the rules for the text. The rest is an agent's file workflow, including German examples
+    # that pulled whole answers into German.
     brief = full[full.index('## Rules for the text itself'):full.index('## Reporting back')]
     glossary = (ROOT / 'scripts/i18n/glossary.md').read_text(encoding='utf-8')
     return f"""You translate the interface of Maki, a self-hosted manga library app, from English into {language}.

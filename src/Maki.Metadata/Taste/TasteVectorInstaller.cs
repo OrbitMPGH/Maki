@@ -15,6 +15,12 @@ public record TasteVectorManifest
 {
     [JsonPropertyName("schemaVersion")] public int SchemaVersion { get; init; }
 
+    [JsonPropertyName("formatVersion")] public int? FormatVersion { get; init; }
+
+    [JsonPropertyName("bundleVersion")] public string? BundleVersion { get; init; }
+
+    [JsonPropertyName("reserveSpec")] public string? ReserveSpec { get; init; }
+
     [JsonPropertyName("itemCount")] public long ItemCount { get; init; }
 
     [JsonPropertyName("dimensions")] public int Dimensions { get; init; }
@@ -35,6 +41,8 @@ public record TasteVectorManifest
     [JsonPropertyName("sha256")] public string? Sha256 { get; init; }
 
     [JsonPropertyName("url")] public string? Url { get; init; }
+
+    [JsonPropertyName("compact")] public CompactArtifactManifest? Compact { get; init; }
 }
 
 /// <summary>
@@ -85,6 +93,8 @@ public class TasteVectorInstaller(
     /// </summary>
     public const int SupportedSchemaVersion = 1;
 
+    public const int SupportedFormatVersion = 1;
+
     /// <summary>A moving tag, so the manifest URL stays the same across republishes.</summary>
     public const string ReleaseTag = "taste-vectors-latest";
 
@@ -96,6 +106,10 @@ public class TasteVectorInstaller(
     /// ~95,000 vectors, so this only catches a truncated or half-written file.
     /// </summary>
     private const long MinItems = 1000;
+
+    public const int MinDimensions = 1;
+
+    public const int MaxDimensions = 2048;
 
     /// <summary>
     /// Tied to the channel's own kill switch: if recommendations may not use the vectors, there is
@@ -136,16 +150,18 @@ public class TasteVectorInstaller(
             return new TasteVectorResult(false, "install.tasteVectors.manifestUnavailable");
         }
 
-        if (manifest is null || string.IsNullOrWhiteSpace(manifest.Url))
+        var useCompact = manifest?.Compact is { WireVersion: >= 1 and <= CompactGraphWire.CurrentWireVersion, Url.Length: > 0 };
+        if (manifest is null || (!useCompact && string.IsNullOrWhiteSpace(manifest.Url)))
         {
             return new TasteVectorResult(false, "install.tasteVectors.manifestMalformed");
         }
 
-        if (manifest.SchemaVersion > SupportedSchemaVersion)
+        if (manifest.SchemaVersion > SupportedSchemaVersion
+            || ArtifactChecks.IsManifestFormatNewer(manifest.FormatVersion, SupportedFormatVersion))
         {
             logger.LogInformation(
-                "Ignoring the published taste vectors: schema {Theirs}, this build reads {Ours}",
-                manifest.SchemaVersion, SupportedSchemaVersion);
+                "Ignoring the published taste vectors: schema {Theirs}/format {FormatTheirs}, this build reads {Ours}/{FormatOurs}",
+                manifest.SchemaVersion, manifest.FormatVersion ?? 1, SupportedSchemaVersion, SupportedFormatVersion);
             return new TasteVectorResult(false, "install.tasteVectors.schemaNewer");
         }
 
@@ -157,11 +173,11 @@ public class TasteVectorInstaller(
         // Checked from the manifest as well as from the file, so an evaluation build is not even
         // downloaded. The file-level check in ValidateStaged is the one that actually protects an
         // install, since a manifest can say anything.
-        if (IsFoldLimited(manifest.TrainingFold))
+        if (IsFoldLimited(manifest.TrainingFold) || ArtifactChecks.IsManifestReserveLimited(manifest.ReserveSpec))
         {
             logger.LogWarning(
-                "Refusing the published taste vectors: trained on folds '{Folds}', not the whole population",
-                manifest.TrainingFold);
+                "Refusing the published taste vectors: trained on folds '{Folds}' (reserve '{Reserve}'), not the whole population",
+                manifest.TrainingFold, manifest.ReserveSpec ?? "none");
             return new TasteVectorResult(false, "install.tasteVectors.evaluationBuild");
         }
 
@@ -171,7 +187,10 @@ public class TasteVectorInstaller(
         }
 
         Directory.CreateDirectory(options.StagingDirectory);
-        var staging = Path.Combine(options.StagingDirectory, "taste-vectors.db.partial");
+        var staging = Path.Combine(
+            options.StagingDirectory,
+            useCompact ? "taste-vectors.mkbin.partial" : "taste-vectors.db.partial");
+        var durableStaging = Path.Combine(options.StagingDirectory, "taste-vectors.mkvec.partial");
 
         if (!_installGate.Wait(0))
         {
@@ -180,14 +199,30 @@ public class TasteVectorInstaller(
 
         try
         {
-            await DownloadAndDecompressAsync(client, manifest, staging, ct);
-            var items = ValidateStaged(staging);
-
-            // No SwapDatabaseAsync to call: the vectors live inside the index, so the file is moved
-            // into place and the index dropped. The next request rebuilds it.
-            // Under the index's build lock, after any running build drains: a build reads this
-            // file, and moving over it mid-read fails on Windows.
-            await index.ReplaceLayerAsync(staging, options.DatabasePath, ct);
+            long items;
+            if (useCompact)
+            {
+                var compact = manifest.Compact!;
+                await DownloadAndDecompressAsync(client, compact.Url!, compact.SizeBytes, compact.Sha256, staging, ct);
+                items = CompactGraphWire.DecodeItemVectorsToDurable(
+                    staging,
+                    durableStaging,
+                    CompactArtifactKind.TasteVectors,
+                    DurableVectorLayer.TasteMagic,
+                    SupportedSchemaVersion,
+                    SupportedFormatVersion,
+                    MinItems,
+                    manifest.ItemCount,
+                    MinDimensions,
+                    MaxDimensions);
+                await index.ReplaceDurableLayerAsync(durableStaging, options.DurablePath, options.DatabasePath, ct);
+            }
+            else
+            {
+                await DownloadAndDecompressAsync(client, manifest.Url!, manifest.SizeBytes, manifest.Sha256, staging, ct);
+                items = ValidateStaged(staging);
+                await index.ReplaceLayerAsync(staging, options.DatabasePath, ct);
+            }
 
             await settings.SetAsync(
                 SettingKeys.RecommendationsTasteVectorsGeneratedAt,
@@ -205,6 +240,7 @@ public class TasteVectorInstaller(
         finally
         {
             TryDelete(staging);
+            TryDelete(durableStaging);
             _installGate.Release();
         }
     }
@@ -215,7 +251,7 @@ public class TasteVectorInstaller(
     /// </summary>
     private async Task<bool> IsNewerThanLocalAsync(TasteVectorManifest manifest, CancellationToken ct)
     {
-        if (!File.Exists(options.DatabasePath))
+        if (!options.HasArtifact)
         {
             return true;
         }
@@ -233,12 +269,12 @@ public class TasteVectorInstaller(
     }
 
     private async Task DownloadAndDecompressAsync(
-        HttpClient client, TasteVectorManifest manifest, string staging, CancellationToken ct)
+        HttpClient client, string url, long sizeBytes, string? expectedSha256, string staging, CancellationToken ct)
     {
         logger.LogInformation(
-            "Downloading behavioural vectors ({Size:N0} MB)…", manifest.SizeBytes / 1_000_000);
+            "Downloading behavioural vectors ({Size:N0} MB)…", sizeBytes / 1_000_000);
 
-        using var response = await client.GetAsync(manifest.Url, HttpCompletionOption.ResponseHeadersRead, ct);
+        using var response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct);
         response.EnsureSuccessStatusCode();
 
         // Hash the compressed bytes as they stream past, so a truncated or tampered artifact is
@@ -252,15 +288,15 @@ public class TasteVectorInstaller(
             await decompressor.CopyToAsync(output, ct);
         }
 
-        if (string.IsNullOrWhiteSpace(manifest.Sha256))
+        if (string.IsNullOrWhiteSpace(expectedSha256))
         {
             return;
         }
 
         var actual = Convert.ToHexStringLower(sha256.GetHashAndReset());
-        if (!string.Equals(actual, manifest.Sha256, StringComparison.OrdinalIgnoreCase))
+        if (!string.Equals(actual, expectedSha256, StringComparison.OrdinalIgnoreCase))
         {
-            throw new InvalidOperationException($"checksum mismatch (expected {manifest.Sha256}, got {actual})");
+            throw new InvalidOperationException($"checksum mismatch (expected {expectedSha256}, got {actual})");
         }
     }
 
@@ -277,6 +313,8 @@ public class TasteVectorInstaller(
         // downloaded and kept a copy.
         ArtifactChecks.RefusePerUserTables(conn, "trainer's");
         ArtifactChecks.RequireIntegrity(conn, "file");
+        ArtifactChecks.RequireCompatibleFormat(conn, SupportedFormatVersion, "taste vectors");
+        ArtifactChecks.RefuseReservedBuild(conn, "taste vectors");
 
         using (var shape = conn.CreateCommand())
         {

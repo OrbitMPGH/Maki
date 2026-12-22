@@ -54,7 +54,7 @@ Use this page to find where a control lives. Each row is one card.
 | Root folders | Admin | The library folders Maki reads, with the free space on each and the free space to keep before downloads wait (5 GB by default). Add one by path or with the folder browser, or edit one whose path changed. |
 | Root folder rules | Admin | Which root folder a new series goes to, by type, genre, content rating, who added it or how. |
 | Drop folder | Admin | A folder Maki checks every few minutes and imports matching files from. |
-| Folder & file naming | Admin | Naming templates for series folders and files, and renaming existing ones. |
+| Naming | Admin | Naming templates for series folders, chapter files and chapter titles, and renaming existing files. |
 | File name parsing | Admin | The markers and terms Maki looks for in file names, such as volume and chapter markers. |
 | ComicInfo & covers | Admin | Writing ComicInfo.xml into imported files, and saving a cover.jpg in each series folder. |
 | Page conversion | Admin | Converting pages to WebP, AVIF or JPEG XL to save disk space, splitting tall pages, how many pages convert at once, and the pass over the existing library. The setup has its own page at `/settings/page-conversion`. |

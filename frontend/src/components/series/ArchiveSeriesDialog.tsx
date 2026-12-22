@@ -1,10 +1,11 @@
 import { Button, Checkbox, Group, Stack, Text } from '@mantine/core'
 import { RatingScoreButtons } from './RatingScoreButtons'
 import { useRatingFormat } from '../../api/ratings'
-import { IconAdjustmentsHorizontal } from '../../lib/icons'
+import { IconAdjustmentsHorizontal, IconArchive, IconTrash } from '../../lib/icons'
 import { RatingPanelOpener } from './RatingPanelOpener'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
+import { Note } from '../ui/Note'
 import { useRecycleBinDays } from '../../api/recycleBin'
 import { useArchivePreview } from '../../api/hooks'
 import { formatBytes } from '../../format'
@@ -67,6 +68,9 @@ export function ArchiveSeriesDialog({
       onClose={onClose}
       title={t({ message: `Archive ${title}?`, context: 'series' })}
       confirmLabel={<Trans context="series">Archive</Trans>}
+      // Archiving keeps everything; only removing the files with it is a delete.
+      tone={removeFiles && canRemoveFiles ? 'danger' : 'default'}
+      icon={removeFiles && canRemoveFiles ? IconTrash : IconArchive}
       onConfirm={onConfirm}
       loading={loading}
     >
@@ -93,13 +97,13 @@ export function ArchiveSeriesDialog({
           </Text>
         )}
         {otherReaders > 0 && (
-          <Text size="sm" c="var(--warn)">
+          <Note tone="warn">
             <Plural
               value={otherReaders}
               one="# other reader is partway through this series. Archiving stops new chapters for everyone."
               other="# other readers are partway through this series. Archiving stops new chapters for everyone."
             />
-          </Text>
+          </Note>
         )}
         {leavingRating && (
           <Stack gap={4}>

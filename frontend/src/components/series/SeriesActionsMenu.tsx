@@ -34,7 +34,7 @@ import { OverflowButton } from '../ui/OverflowButton'
 import { useIncognitoOptions } from '../ui/incognito'
 import { useSeriesNotificationHelp, type SeriesNotificationMode } from '../ui/seriesNotifications'
 import { msg, plural } from '@lingui/core/macro'
-import { Trans, useLingui } from '@lingui/react/macro'
+import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import type { MessageDescriptor } from '@lingui/core'
 import { useLabel } from '../../i18n-context'
 import type { UpgradeProfileDto } from '../../api/upgrades'
@@ -143,6 +143,7 @@ export function SeriesActionsMenu({
                                       onRescan,
                                       onMove,
                                       onRename,
+                                      onUpdateComicInfo,
                                       onSetMonitor,
                                       onSetIncognito,
                                       onSetNotify,
@@ -200,6 +201,7 @@ export function SeriesActionsMenu({
     onRescan: () => void
     onMove: () => void
     onRename: () => void
+    onUpdateComicInfo?: () => void
     onSetMonitor: (mode: string) => void
     onSetIncognito: (mode: string) => void
     onSetNotify: (mode: string) => void
@@ -582,6 +584,11 @@ export function SeriesActionsMenu({
                                 <Menu.Item leftSection={<IconFileText size={16} />} onClick={onRename}>
                                     <Trans>Rename files</Trans>
                                 </Menu.Item>
+                                {onUpdateComicInfo && (
+                                    <Menu.Item leftSection={<IconFileText size={16} />} onClick={onUpdateComicInfo}>
+                                        <Trans>Update ComicInfo</Trans>
+                                    </Menu.Item>
+                                )}
                             </>
                         )}
                         {canEdit && (canCleanUpReadFiles || canSetPageConversion) && <Menu.Divider />}
@@ -688,7 +695,13 @@ export function SeriesActionsMenu({
                         {
                             value: 'default',
                             label: <Trans>Follow Settings</Trans>,
-                            hint: <Trans>{defaultChapters} for each reader who read it in the last {days} days.</Trans>,
+                            hint: (
+                                <Plural
+                                    value={days}
+                                    one={`${defaultChapters} for each reader who read it in the last day.`}
+                                    other={`${defaultChapters} for each reader who read it in the last # days.`}
+                                />
+                            ),
                         },
                         { value: '0', label: <Trans>Off</Trans> },
                         ...counts.map((n) => ({ value: String(n), label: chaptersLabel(n) })),

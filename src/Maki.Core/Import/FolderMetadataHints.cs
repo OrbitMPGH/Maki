@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using System.Text.Json;
+using Maki.Core.Io;
 
 namespace Maki.Core.Import;
 
@@ -66,12 +67,19 @@ public static class FolderMetadataHints
                 .Where(e => string.Equals(e.Name, "ComicInfo.xml", StringComparison.OrdinalIgnoreCase))
                 .OrderBy(e => e.FullName.Length)
                 .FirstOrDefault();
-            if (entry is null || entry.Length > MaxEntryBytes)
+            if (entry is null)
             {
                 return null;
             }
 
-            using var reader = new StreamReader(entry.Open());
+            using var entryStream = entry.Open();
+            var bytes = PooledStreams.ReadAllBytesCapped(entryStream, MaxEntryBytes, "folder-hints", entry.Length);
+            if (bytes is null)
+            {
+                return null;
+            }
+
+            using var reader = new StreamReader(new MemoryStream(bytes, writable: false));
             return ComicInfo.ComicInfoBuilder.Deserialize(new StringReader(reader.ReadToEnd()));
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)

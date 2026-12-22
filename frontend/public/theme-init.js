@@ -130,18 +130,30 @@
     if (routeMeta) {
       var routes = JSON.parse(routeMeta.getAttribute('content') || '{}')
       var routeHrefs =
-        effectivePath === '/discover' || effectivePath.indexOf('/discover/') === 0
-          ? routes.discover
-          : seriesMatch
-            ? routes.series
-            : readerMatch
-              ? routes.reader
-              : null
+        effectivePath === '/home' || effectivePath === '/home/'
+          ? routes.home
+          : effectivePath === '/library' ||
+              effectivePath === '/library/' ||
+              effectivePath === '/library/archived' ||
+              effectivePath === '/library/archived/'
+            ? routes.library
+            : effectivePath === '/discover' || effectivePath.indexOf('/discover/') === 0
+              ? routes.discover
+              : seriesMatch
+                ? routes.series
+                : readerMatch
+                  ? routes.reader
+                  : null
       if (typeof routeHrefs === 'string') routeHrefs = [routeHrefs]
       if (Array.isArray(routeHrefs)) {
         for (var r = 0; r < routeHrefs.length; r++) {
           var rlink = document.createElement('link')
-          rlink.rel = 'modulepreload'
+          if (/\.css(?:$|\?)/.test(routeHrefs[r])) {
+            rlink.rel = 'preload'
+            rlink.as = 'style'
+          } else {
+            rlink.rel = 'modulepreload'
+          }
           rlink.href = routeHrefs[r]
           document.head.appendChild(rlink)
         }

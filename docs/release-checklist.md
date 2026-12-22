@@ -273,6 +273,15 @@ builds some on the old version first.
       no semantic search or recommendations until an admin presses Build in settings, which is
       hours on a CPU. On the upgraded instance the log then shows the prebuilt index installing a
       few minutes after startup.
+- [ ] **8.6** If a recommendation installer tag, format version, or whole-shelf ranking changed
+      since the previous tag (for example Wave 2's `ease-table-v2-latest`, `page-share-feel-v2-latest`,
+      and `page-share-v2-latest`, and Wave 3's `ranker-v1-latest`), publish the matching
+      full-population (`reserveSpec=none`; the ranker's model is the one exception, see
+      `docs/agent-notes/recommendations.md`) artifacts **before** cutting the release tag, one run
+      per artifact: `./distribution/publish-graph.ps1 -Graph <name> -Publish` for each of `ease`
+      (add `-SkipExport` to publish the table already built), `pageshare`, `pagesharefeel` and
+      `ranker` (the default `-Graph both` covers only the vote and co-read graphs). Upgraded installs
+      then pull the matched bundle instead of running on stale local tables.
 
 ## 9. Release-specific
 

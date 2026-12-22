@@ -28,7 +28,7 @@ public sealed class LocalizedIdentityErrorTests : IDisposable
         using var users = new UserManager<MakiUser>(
             new UserStore<MakiUser, IdentityRole<int>, Maki.Data.MakiDbContext, int>(db),
             Options.Create(options),
-            new PasswordHasher<MakiUser>(),
+            IdentityTestKit.FastHasher,
             [new UserValidator<MakiUser>(describer)],
             [new PasswordValidator<MakiUser>(describer)],
             new UpperInvariantLookupNormalizer(),

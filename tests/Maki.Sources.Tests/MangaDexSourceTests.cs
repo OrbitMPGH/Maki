@@ -257,6 +257,28 @@ public class MangaDexSourceTests
         return $"{{\"result\":\"ok\",\"response\":\"collection\",\"limit\":500,\"offset\":0,\"total\":{total},\"data\":[{chapter}]}}";
     }
 
+    // MangaDex answers 400 to any list request past offset + limit 10000, which failed the whole listing of a
+    // long feed (bug hunt L10-01).
+    [Fact]
+    public async Task A_feed_longer_than_the_offset_cap_is_read_from_both_ends_within_it()
+    {
+        var factory = new FakeHttpClientFactory(new()
+        {
+            ["order[chapter]=desc"] = FeedPage(total: 12_000, volume: "9").Replace("1111-111111111111", "2222-222222222222"),
+            ["feed"] = FeedPage(total: 12_000, volume: "1"),
+        });
+
+        var chapters = await new MangaDexSource(factory).ListUploadsAsync("a1c7c817");
+
+        Assert.Equal(2, chapters.Count);
+        Assert.All(factory.Requests, url =>
+        {
+            var offset = int.Parse(url.Split("offset=")[1].Split('&')[0], System.Globalization.CultureInfo.InvariantCulture);
+            Assert.True(offset + 500 <= 10_000, url);
+        });
+        Assert.Equal(4, factory.Requests.Count(url => url.Contains("order[chapter]=desc", StringComparison.Ordinal)));
+    }
+
     [Fact]
     public async Task Chapters_tagged_zh_are_listed_under_the_canonical_simplified_chinese_tag()
     {

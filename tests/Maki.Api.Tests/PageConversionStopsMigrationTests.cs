@@ -12,6 +12,7 @@ namespace Maki.Api.Tests;
 public class PageConversionStopsMigrationTests : IDisposable
 {
     private const string PreStops = "20261025092942_HealthOperationDismissedAt";
+    private const string StopsMigration = "20261026170000_PageConversionStops";
 
     private readonly SqliteConnection _connection;
     private readonly DbContextOptions<MakiDbContext> _options;
@@ -27,10 +28,7 @@ public class PageConversionStopsMigrationTests : IDisposable
 
     private Dictionary<string, string> Migrate(params (string Key, string Value)[] rows)
     {
-        using (var db = new MakiDbContext(_options))
-        {
-            db.Database.GetInfrastructure().GetRequiredService<IMigrator>().Migrate(PreStops);
-        }
+        TestMigrations.CloneAt(_connection, PreStops);
 
         foreach (var (key, value) in rows)
         {
@@ -41,10 +39,7 @@ public class PageConversionStopsMigrationTests : IDisposable
             cmd.ExecuteNonQuery();
         }
 
-        using (var db = new MakiDbContext(_options))
-        {
-            db.Database.Migrate();
-        }
+        TestMigrations.Migrate(_connection, StopsMigration);
 
         using var read = _connection.CreateCommand();
         read.CommandText = """SELECT "Key", "Value" FROM "AppConfig" WHERE "Key" LIKE 'library.pageconversion.%'""";
@@ -137,10 +132,7 @@ public class PageConversionStopsMigrationTests : IDisposable
     public void Checked_files_stay_checked()
     {
         var checkedAt = new DateTime(2026, 2, 1, 0, 0, 0, DateTimeKind.Utc);
-        using (var db = new MakiDbContext(_options))
-        {
-            db.Database.GetInfrastructure().GetRequiredService<IMigrator>().Migrate(PreStops);
-        }
+        TestMigrations.CloneAt(_connection, PreStops);
 
         Insert("AppConfig", new() { ["Key"] = "library.pageconversion.format", ["Value"] = "webp" });
         var root = Insert("RootFolders", new() { ["Path"] = "/manga" });
@@ -154,9 +146,9 @@ public class PageConversionStopsMigrationTests : IDisposable
             ["ConversionCheckedAtUtc"] = "2026-02-01 00:00:00"
         });
 
+        TestMigrations.Migrate(_connection);
         using (var db = new MakiDbContext(_options))
         {
-            db.Database.Migrate();
             Assert.Equal(checkedAt, db.ChapterFiles.IgnoreQueryFilters().Single().ConversionCheckedAtUtc);
         }
     }

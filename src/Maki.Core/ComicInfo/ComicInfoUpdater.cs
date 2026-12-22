@@ -1,7 +1,10 @@
 ﻿using System.Globalization;
 using System.IO.Compression;
 using Maki.Core.Entities;
+using Maki.Core.Io;
+using Maki.Core.Naming;
 using Maki.Core.Parsing;
+using Maki.Core.Reading;
 using Maki.Core.Sources;
 
 namespace Maki.Core.ComicInfo;
@@ -17,6 +20,8 @@ namespace Maki.Core.ComicInfo;
 /// </summary>
 public static class ComicInfoUpdater
 {
+    private const long MaxComicInfoBytes = 1024 * 1024;
+
     private static readonly HashSet<string> ImageExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
         ".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif", ".bmp", ".jxl"
@@ -31,9 +36,17 @@ public static class ComicInfoUpdater
     /// source they are only written into a file that has none, since an imported file's own notes
     /// are its uploader's.
     /// </param>
+    /// <param name="chapterTitleFormat">Optional display title format; blank/null uses Automatic.</param>
+    /// <param name="replaceChapterTitle">
+    /// When true, overwrites an existing embedded <c>&lt;Title&gt;</c> on single-chapter files with
+    /// the resolved title; when false, only fills blank titles or replaces confirmed release-group
+    /// junk tags.
+    /// </param>
+    /// <param name="releaseName">Original release name for corroborating junk tags.</param>
     public static bool UpdateFile(
         string cbzPath, Series series, ParsedReleaseFile parsed, Chapter? chapter, string? group = null,
-        IEnumerable<string>? userTags = null, ComicInfoProvenance? provenance = null)
+        IEnumerable<string>? userTags = null, ComicInfoProvenance? provenance = null,
+        string? chapterTitleFormat = null, bool replaceChapterTitle = false, string? releaseName = null)
     {
         // A PDF read in place is left exactly as it was found; there is no ComicInfo.xml to write.
         if (Reading.ComicFile.IsPdf(cbzPath)) return false;
@@ -46,15 +59,22 @@ public static class ComicInfoUpdater
             string? existingXml = null;
             if (existingEntry != null)
             {
-                using var reader = new StreamReader(existingEntry.Open());
-                existingXml = reader.ReadToEnd();
-                info = ComicInfoBuilder.Deserialize(new StringReader(existingXml));
+                using var entryStream = existingEntry.Open();
+                var bytes = PooledStreams.ReadAllBytesCapped(
+                    entryStream, MaxComicInfoBytes, "comicinfo", existingEntry.Length);
+                if (bytes != null)
+                {
+                    using var reader = new StreamReader(new MemoryStream(bytes, writable: false));
+                    existingXml = reader.ReadToEnd();
+                    info = ComicInfoBuilder.Deserialize(new StringReader(existingXml));
+                }
             }
 
             info ??= new ComicInfo();
             var pageNames = Reading.CbzReader.PageNames(source);
             var pageCount = pageNames.Count;
-            Standardize(info, series, parsed, chapter, pageCount, group, userTags, provenance);
+            Standardize(info, series, parsed, chapter, pageCount, group, userTags, provenance,
+                chapterTitleFormat, replaceChapterTitle, releaseName, cbzPath);
             if (info.Pages is not { Count: > 0 })
             {
                 info.Pages = ComicInfoPages.Build(pageCount, ComicInfoPages.WideFromArchive(source, pageNames));
@@ -73,7 +93,8 @@ public static class ComicInfoUpdater
 
     private static void Standardize(
         ComicInfo info, Series series, ParsedReleaseFile parsed, Chapter? chapter, int pageCount, string? group,
-        IEnumerable<string>? userTags, ComicInfoProvenance? provenance)
+        IEnumerable<string>? userTags, ComicInfoProvenance? provenance,
+        string? chapterTitleFormat, bool replaceChapterTitle, string? releaseName, string cbzPath)
     {
         // Series-level fields: always Maki's view, so imports and downloads agree.
         info.Series = series.Title;
@@ -82,7 +103,7 @@ public static class ComicInfoUpdater
         info.LocalizedSeries =
             ComicInfoBuilder.LocalizedSeriesFor(series, chapter?.Language ?? SourceLanguages.Default)
             ?? info.LocalizedSeries;
-        info.Summary = series.Overview;
+        info.Summary = series.Overview ?? info.Summary;
         info.Writer = ComicInfoBuilder.JoinList(series.AuthorStory) ?? info.Writer;
         info.Penciller = ComicInfoBuilder.JoinList(series.AuthorArt) ?? info.Penciller;
         info.Publisher = ComicInfoBuilder.JoinList(series.Publisher) ?? info.Publisher;
@@ -108,22 +129,33 @@ public static class ComicInfoUpdater
             info.VolumeSerialized = v.ToString(CultureInfo.InvariantCulture);
         }
 
-        // Kavita compares Count against the highest volume when the files carry no chapter
-        // number, so a volume-only file has to count volumes or a finished series reads 12 / 119.
-        var volumeOnly = string.IsNullOrWhiteSpace(info.Number) && !string.IsNullOrWhiteSpace(info.VolumeSerialized);
-        info.CountSerialized = series.Status == SeriesStatus.Completed
-            ? (volumeOnly ? series.TotalVolumes : series.TotalChapters)?.ToString(CultureInfo.InvariantCulture)
-            : null;
+        info.CountSerialized = ComicInfoBuilder.CountFor(series, info.Number, info.VolumeSerialized);
 
-        if (string.IsNullOrWhiteSpace(info.Title))
+        if (chapter is not null)
         {
-            info.Title = !string.IsNullOrWhiteSpace(chapter?.Title)
-                ? chapter.Title
-                : number is decimal num
+            var editedMatch = string.Equals(info.Title?.Trim(), chapter.Title?.Trim(), StringComparison.Ordinal)
+                ? chapter.EditedAt
+                : null;
+            var existingIsJunk = ChapterTitles.IsJunk(
+                chapter.Number, chapter.IsOneShot, info.Title, editedAt: editedMatch, group, releaseName, cbzPath);
+            if (replaceChapterTitle || string.IsNullOrWhiteSpace(info.Title) || existingIsJunk)
+            {
+                info.Title = ChapterDisplayTitle.ForComicInfo(
+                    chapterTitleFormat, series, chapter, group, releaseName, cbzPath,
+                    fallbackNumber: parsed.Number, fallbackVolume: parsed.Volume);
+            }
+        }
+        else
+        {
+            var existingIsJunk = ChapterTitles.IsCorroboratedBracketTag(info.Title, group, releaseName, cbzPath);
+            if (string.IsNullOrWhiteSpace(info.Title) || existingIsJunk)
+            {
+                info.Title = number is decimal num
                     ? $"Chapter {num.ToString("0.###", CultureInfo.InvariantCulture)}"
                     : parsed.Volume is int vol
                         ? $"Volume {vol}"
                         : null;
+            }
         }
 
         if (chapter?.ReleaseDate is DateTime released)
@@ -177,6 +209,12 @@ public static class ComicInfoUpdater
                         continue;
                     }
 
+                    if (entry.Length > CbzReader.MaxEntryBytes)
+                    {
+                        throw new InvalidDataException(
+                            $"Zip entry '{entry.FullName}' exceeds the {CbzReader.MaxEntryBytes} byte limit.");
+                    }
+
                     var compression = ImageExtensions.Contains(Path.GetExtension(entry.Name))
                         ? CompressionLevel.NoCompression // already-compressed formats
                         : CompressionLevel.Optimal;
@@ -184,7 +222,11 @@ public static class ComicInfoUpdater
                     copied.LastWriteTime = entry.LastWriteTime;
                     using var input = entry.Open();
                     using var output = copied.Open();
-                    input.CopyTo(output);
+                    if (!CbzReader.CopyBounded(input, output, CbzReader.MaxEntryBytes))
+                    {
+                        throw new InvalidDataException(
+                            $"Zip entry '{entry.FullName}' exceeds the {CbzReader.MaxEntryBytes} byte limit.");
+                    }
                 }
             }
 

@@ -18,6 +18,7 @@ public static class TagMath
     public const byte Recurrent = 2;
     public const byte Defining = 3;
     public const byte Core = 4;
+    public const int ClassCount = 5;
 
     internal const int EntrySize = 5; // int32 id + byte class
 
@@ -154,6 +155,30 @@ public static class TagMath
         return tags;
     }
 
+    public static IReadOnlyList<(int Id, byte Class)> Unpack(TagSlice tags)
+    {
+        if (!tags.IsNarrow)
+        {
+            return Unpack(tags.WideSpan);
+        }
+
+        var narrow = tags.NarrowSpan;
+        if (narrow.IsEmpty)
+        {
+            return [];
+        }
+
+        var list = new List<(int, byte)>(narrow.Length);
+        for (var i = 0; i < narrow.Length; i++)
+        {
+            var packed = narrow[i];
+            var id = packed / ClassCount;
+            list.Add((id, (byte)(packed - (id * ClassCount))));
+        }
+
+        return list;
+    }
+
     /// <summary>
     /// True when the packed blob contains at least one id from every group. Used for the
     /// tag filter: each selected tag name maps to a group of vocab ids (casing variants),
@@ -172,6 +197,44 @@ public static class TagMath
             for (var i = 0; i + EntrySize <= blob.Length && !found; i += EntrySize)
             {
                 var id = BinaryPrimitives.ReadInt32LittleEndian(blob[i..]);
+                for (var g = 0; g < group.Length; g++)
+                {
+                    if (group[g] == id)
+                    {
+                        found = true;
+                        break;
+                    }
+                }
+            }
+
+            if (!found)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    public static bool ContainsAll(TagSlice tags, IReadOnlyList<int[]> idGroups)
+    {
+        if (!tags.IsNarrow)
+        {
+            return ContainsAll(tags.WideSpan, idGroups);
+        }
+
+        var narrow = tags.NarrowSpan;
+        if (narrow.IsEmpty)
+        {
+            return false;
+        }
+
+        foreach (var group in idGroups)
+        {
+            var found = false;
+            for (var i = 0; i < narrow.Length && !found; i++)
+            {
+                var id = narrow[i] / ClassCount;
                 for (var g = 0; g < group.Length; g++)
                 {
                     if (group[g] == id)
@@ -212,6 +275,29 @@ public static class TagMath
         return best;
     }
 
+    public static int MaxClassOf(TagSlice tags, int[] sortedIds)
+    {
+        if (!tags.IsNarrow)
+        {
+            return MaxClassOf(tags.WideSpan, sortedIds);
+        }
+
+        var narrow = tags.NarrowSpan;
+        var best = -1;
+        for (var i = 0; i < narrow.Length; i++)
+        {
+            var packed = narrow[i];
+            var id = packed / ClassCount;
+            var cls = packed - (id * ClassCount);
+            if (cls > best && Array.BinarySearch(sortedIds, id) >= 0)
+            {
+                best = cls;
+            }
+        }
+
+        return best;
+    }
+
     /// <summary>
     /// True when the packed blob carries any of <paramref name="sortedIds"/> at
     /// <paramref name="minClass"/> or above. The ids must be sorted; a subtree can run to hundreds.
@@ -227,6 +313,27 @@ public static class TagMath
         {
             if (blob[i + 4] >= minClass &&
                 Array.BinarySearch(sortedIds, BinaryPrimitives.ReadInt32LittleEndian(blob[i..])) >= 0)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public static bool ContainsAny(TagSlice tags, int[] sortedIds, byte minClass)
+    {
+        if (!tags.IsNarrow)
+        {
+            return ContainsAny(tags.WideSpan, sortedIds, minClass);
+        }
+
+        var narrow = tags.NarrowSpan;
+        for (var i = 0; i < narrow.Length; i++)
+        {
+            var packed = narrow[i];
+            var id = packed / ClassCount;
+            if (packed - (id * ClassCount) >= minClass && Array.BinarySearch(sortedIds, id) >= 0)
             {
                 return true;
             }
@@ -696,6 +803,54 @@ public static class TagMath
         return dot / (profile.Norm * (candidateNormPower == 1.0 ? candNorm : Math.Pow(candNorm, candidateNormPower)));
     }
 
+    public static double Score(
+        TagSlice candidateTags, Profile profile, Func<int, double> idf,
+        List<(int Id, double Contribution)>? matched = null, double candidateNormPower = 1.0,
+        Func<int, double>? categoryWeight = null, TagTree? tree = null)
+    {
+        if (!candidateTags.IsNarrow)
+        {
+            return Score(candidateTags.WideSpan, profile, idf, matched, candidateNormPower, categoryWeight, tree);
+        }
+
+        if (profile.IsEmpty)
+        {
+            return 0;
+        }
+
+        if (tree is { IsEmpty: false } ancestors)
+        {
+            return ScoreExpanded(
+                candidateTags.NarrowSpan, profile, idf, matched, candidateNormPower, categoryWeight, ancestors);
+        }
+
+        var narrow = candidateTags.NarrowSpan;
+        var dot = 0.0;
+        var candNormSq = 0.0;
+        for (var i = 0; i < narrow.Length; i++)
+        {
+            var packed = narrow[i];
+            var id = packed / ClassCount;
+            var cls = (byte)(packed - (id * ClassCount));
+            var v = ClassWeight(cls) * idf(id) * (categoryWeight?.Invoke(id) ?? 1.0);
+            candNormSq += v * v;
+            if (profile.IdfWeight.TryGetValue(id, out var seedV))
+            {
+                var c = seedV * v;
+                dot += c;
+                matched?.Add((id, c));
+            }
+        }
+
+        if (dot <= 0 || candNormSq <= 0)
+        {
+            return 0;
+        }
+
+        var candNorm = Math.Sqrt(candNormSq);
+        return dot / (profile.Norm * (candidateNormPower == 1.0 ? candNorm : Math.Pow(candNorm, candidateNormPower)));
+    }
+
     /// <summary>
     /// Precomputed flat-array IDF and category weights for <see cref="Score(ReadOnlySpan{byte}, PreparedProfile, TagScoreLookup, List{ValueTuple{int, double}}?, double, TagTree?)"/>,
     /// eliminating per-tag delegate closures, dictionary lookups, <c>Math.Log</c> calls, and category
@@ -919,6 +1074,73 @@ public static class TagMath
         return dot / (profile.Norm * (candidateNormPower == 1.0 ? candNorm : Math.Pow(candNorm, candidateNormPower)));
     }
 
+    internal static double Score(
+        TagSlice candidateTags,
+        PreparedProfile profile,
+        TagScoreLookup lookup,
+        List<(int Id, double Contribution)>? matched = null,
+        double candidateNormPower = 1.0,
+        TagTree? tree = null)
+    {
+        if (!candidateTags.IsNarrow)
+        {
+            return Score(candidateTags.WideSpan, profile, lookup, matched, candidateNormPower, tree);
+        }
+
+        if (profile.IsEmpty)
+        {
+            return 0;
+        }
+
+        if (tree is { IsEmpty: false } ancestors)
+        {
+            return ScoreExpanded(
+                candidateTags.NarrowSpan, profile.Raw, lookup.Idf, matched, candidateNormPower, lookup.Category, ancestors);
+        }
+
+        var narrow = candidateTags.NarrowSpan;
+        var flat = profile.FlatWeights;
+        var flatLen = flat?.Length ?? 0;
+        var overflow = profile.OverflowWeights;
+        var dot = 0.0;
+        var candNormSq = 0.0;
+
+        for (var i = 0; i < narrow.Length; i++)
+        {
+            var packed = narrow[i];
+            var id = packed / ClassCount;
+            var cls = (byte)(packed - (id * ClassCount));
+            var v = ClassWeight(cls) * lookup.Idf(id) * lookup.Category(id);
+            candNormSq += v * v;
+
+            double seedV;
+            if ((uint)id < (uint)flatLen)
+            {
+                seedV = flat![id];
+                if (double.IsNaN(seedV))
+                {
+                    continue;
+                }
+            }
+            else if (overflow is null || !overflow.TryGetValue(id, out seedV))
+            {
+                continue;
+            }
+
+            var c = seedV * v;
+            dot += c;
+            matched?.Add((id, c));
+        }
+
+        if (dot <= 0 || candNormSq <= 0)
+        {
+            return 0;
+        }
+
+        var candNorm = Math.Sqrt(candNormSq);
+        return dot / (profile.Norm * (candidateNormPower == 1.0 ? candNorm : Math.Pow(candNorm, candidateNormPower)));
+    }
+
     /// <summary>
     /// <see cref="Score"/> with the candidate's tags expanded into their taxonomy ancestors, so a
     /// candidate that shares no tag id with the profile can still match on what those tags are
@@ -964,6 +1186,48 @@ public static class TagMath
                 // Ancestor ids are negative and name nothing in the vocabulary. The caller building
                 // the UI's matched-tag list looks every id up and drops what it cannot name, so they
                 // are filtered there rather than here, where they still order the real tags right.
+                matched?.Add((id, c));
+            }
+        }
+
+        if (dot <= 0 || candNormSq <= 0)
+        {
+            return 0;
+        }
+
+        var norm = Math.Sqrt(candNormSq);
+        return dot / (profile.Norm * (candidateNormPower == 1.0 ? norm : Math.Pow(norm, candidateNormPower)));
+    }
+
+    private static double ScoreExpanded(
+        ReadOnlySpan<ushort> narrowTags, Profile profile, Func<int, double> idf,
+        List<(int Id, double Contribution)>? matched, double candidateNormPower,
+        Func<int, double>? categoryWeight, TagTree tree)
+    {
+        var expanded = new Dictionary<int, double>(narrowTags.Length * 4);
+        for (var i = 0; i < narrowTags.Length; i++)
+        {
+            var packed = narrowTags[i];
+            var id = packed / ClassCount;
+            var mass = ClassWeight((byte)(packed - (id * ClassCount)));
+            var category = categoryWeight?.Invoke(id) ?? 1.0;
+            expanded[id] = expanded.GetValueOrDefault(id) + (mass * idf(id) * category);
+            foreach (var ancestor in tree.AncestorsOf(id))
+            {
+                expanded[ancestor.Id] =
+                    expanded.GetValueOrDefault(ancestor.Id) + (mass * ancestor.Idf * category * ancestor.Decay);
+            }
+        }
+
+        var dot = 0.0;
+        var candNormSq = 0.0;
+        foreach (var (id, v) in expanded)
+        {
+            candNormSq += v * v;
+            if (profile.IdfWeight.TryGetValue(id, out var seedV))
+            {
+                var c = seedV * v;
+                dot += c;
                 matched?.Add((id, c));
             }
         }

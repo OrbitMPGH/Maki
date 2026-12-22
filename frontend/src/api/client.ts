@@ -4,7 +4,7 @@ import { OFFLINE_CODE, OFFLINE_HEADER, QUEUED_HEADER } from '../pwa/contract'
 import { isUnreachable } from '../sw/net'
 import { getConnectivity, onConnectivityChange, setConnectivity } from '../lib/connectivity'
 
-interface InitializeInfo {
+export interface InitializeInfo {
   apiRoot: string
   /** True while the account the multi-user migration created has never been claimed. */
   setupNeeded: boolean
@@ -27,6 +27,7 @@ interface InitializeInfo {
 
 let initialize: Promise<InitializeInfo> | null = null
 let knownApiRoot: string | null = null
+let knownInitialize: InitializeInfo | null = null
 
 export interface MakiPreloadBag {
   init?: Promise<Response> | null
@@ -52,6 +53,11 @@ export function apiRootNow(): string | null {
   return knownApiRoot
 }
 
+/** The bootstrap payload once loaded, so remounts do not wait a render cycle to read it. */
+export function initializeNow(): InitializeInfo | null {
+  return knownInitialize
+}
+
 /**
  * Pre-authentication bootstrap. Carries no credential: it used to return the instance API key to
  * any anonymous caller, which made the key that guarded the API readable by anyone who could load
@@ -67,6 +73,7 @@ export function getInitialize(): Promise<InitializeInfo> {
     if (!res.ok) throw new Error(t`Failed to initialize`)
     const info = (await res.json()) as InitializeInfo
     knownApiRoot = info.apiRoot
+    knownInitialize = info
     return info
   })()
   initialize = pending
@@ -79,6 +86,7 @@ export function getInitialize(): Promise<InitializeInfo> {
 /** Forgets the bootstrap payload so the next caller re-reads it, for state that can change under a signed-out tab (SSO setup). */
 export function invalidateInitialize(): void {
   initialize = null
+  knownInitialize = null
 }
 
 /** Raised for a 401 so callers can distinguish "signed out" from a genuine request failure. */
@@ -292,6 +300,16 @@ if (typeof window !== 'undefined') {
 /** The service worker had no offline copy of what was asked for. */
 export function isOfflineUnavailable(error: unknown): boolean {
   return error instanceof ApiError && error.code === OFFLINE_CODE
+}
+
+/**
+ * The server did not answer at all: a failed fetch, a bootstrap that failed, or a proxy's gateway
+ * error while Maki restarts. Without a service worker nothing turns these into the offline code.
+ */
+export function isServerUnreachable(error: unknown): boolean {
+  if (error == null || error instanceof UnauthorizedError) return false
+  if (error instanceof ApiError) return error.status === 502 || error.status === 503 || error.status === 504
+  return true
 }
 
 /**

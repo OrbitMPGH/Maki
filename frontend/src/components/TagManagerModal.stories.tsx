@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, waitFor, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
-import { api, failWith } from '../../.storybook/mocks/api'
+import { api, failWith, neverResolve } from '../../.storybook/mocks/api'
 import { libraryHandlers } from '../../.storybook/mocks/library'
 import { TagManagerModal } from './TagManagerModal'
 
@@ -32,6 +32,24 @@ export const Empty: Story = {
   play: async ({ canvasElement }) => {
     const dialog = await dialogIn(canvasElement)
     await expect(await within(dialog).findByText('No tags yet')).toBeVisible()
+  },
+}
+
+export const Loading: Story = {
+  parameters: { msw: [http.get(api('/tags'), () => neverResolve()), ...libraryHandlers] },
+  play: async ({ canvasElement }) => {
+    const dialog = await dialogIn(canvasElement)
+    await expect(await within(dialog).findByRole('textbox', { name: 'New tag…' })).toBeVisible()
+    await expect(within(dialog).queryByText('No tags yet')).toBeNull()
+  },
+}
+
+export const LoadFailed: Story = {
+  parameters: { msw: [http.get(api('/tags'), () => failWith(500)), ...libraryHandlers] },
+  play: async ({ canvasElement }) => {
+    const dialog = await dialogIn(canvasElement)
+    await expect(await within(dialog).findByText("Couldn't load your tags")).toBeVisible()
+    await expect(within(dialog).getByRole('button', { name: 'Retry' })).toBeVisible()
   },
 }
 
@@ -104,6 +122,17 @@ export const ChangeColour: Story = {
 
 const onDelete = fn()
 
+/** The colour pill says what it does and opens the swatches from the keyboard. */
+export const ChangeColourFromKeyboard: Story = {
+  play: async ({ canvasElement, userEvent }) => {
+    const dialog = await dialogIn(canvasElement)
+    const trigger = await within(dialog).findByRole('button', { name: 'Change the colour of Favourites' })
+    trigger.focus()
+    await userEvent.keyboard('{Enter}')
+    await expect(await within(canvasElement.ownerDocument.body).findByRole('button', { name: 'Colour blue' })).toBeVisible()
+  },
+}
+
 export const DeleteTag: Story = {
   parameters: {
     msw: [
@@ -117,8 +146,8 @@ export const DeleteTag: Story = {
   play: async ({ canvasElement, userEvent }) => {
     const dialog = await dialogIn(canvasElement)
     await userEvent.click(await within(dialog).findByRole('button', { name: 'Delete Shared with Sam' }))
-    const confirm = await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: 'Delete this tag?' })
-    await expect(await within(confirm).findByText('It is removed from 2 series. This cannot be undone.')).toBeInTheDocument()
+    const confirm = await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: 'Delete Shared with Sam?' })
+    await expect(await within(confirm).findByText("It comes off 2 series. This can't be undone.")).toBeInTheDocument()
     await userEvent.click(await within(confirm).findByRole('button', { name: 'Delete tag' }))
     await waitFor(() => expect(onDelete).toHaveBeenCalledWith('5'))
   },
@@ -139,4 +168,33 @@ export const CreateFails: Story = {
 
 export const Closed: Story = {
   args: { opened: false },
+}
+
+/** Escape on the delete question closes only the question; Manage tags stays open. */
+export const EscapeClosesOnlyTheConfirm: Story = {
+  play: async ({ args, canvasElement, userEvent }) => {
+    const body = within(canvasElement.ownerDocument.body)
+    const dialog = await dialogIn(canvasElement)
+    await userEvent.click(await within(dialog).findByRole('button', { name: 'Delete Shared with Sam' }))
+    await body.findByRole('dialog', { name: 'Delete Shared with Sam?' })
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(body.queryByRole('dialog', { name: 'Delete Shared with Sam?' })).toBeNull())
+    await expect(args.onClose).not.toHaveBeenCalled()
+    await expect(body.getByRole('dialog', { name: 'Manage tags' })).toBeVisible()
+  },
+}
+
+/** Escape while renaming cancels the rename; Manage tags stays open. */
+export const EscapeCancelsOnlyTheRename: Story = {
+  play: async ({ args, canvasElement, userEvent }) => {
+    const body = within(canvasElement.ownerDocument.body)
+    const dialog = await dialogIn(canvasElement)
+    await userEvent.click(await within(dialog).findByRole('button', { name: 'Rename Favourites' }))
+    const input = await within(dialog).findByRole('textbox', { name: 'Rename Favourites' })
+    await userEvent.type(input, ' and more')
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(within(dialog).queryByRole('textbox', { name: 'Rename Favourites' })).toBeNull())
+    await expect(args.onClose).not.toHaveBeenCalled()
+    await expect(body.getByRole('dialog', { name: 'Manage tags' })).toBeVisible()
+  },
 }

@@ -111,6 +111,10 @@ public static class SettingKeys
     public const string SuwayomiAuthMode = "suwayomi.authmode";
     public const string SuwayomiUsername = "suwayomi.username";
     public const string SuwayomiPassword = "suwayomi.password";
+
+    /// <summary>The Madokami login, sent as HTTP Basic auth on every request to the site.</summary>
+    public const string MadokamiUsername = "madokami.username";
+    public const string MadokamiPassword = "madokami.password";
     /// <summary>
     /// JSON array of every source installed in Suwayomi at the last refresh (<c>SuwayomiStoredSource</c>).
     /// A snapshot, so the source registry is the same at startup whether Suwayomi is reachable or not.
@@ -206,6 +210,14 @@ public static class SettingKeys
     /// Maki downloads from a source; adopted files keep the name they arrived with.
     /// </summary>
     public const string LibraryChapterFormat = "library.chapterformat";
+
+    /// <summary>
+    /// Display title format for chapters in Komga, OPDS, and ComicInfo.xml, see
+    /// <see cref="Naming.NamingFormatter.TryFormatDisplay"/>. Blank or unset means Automatic: each
+    /// surface keeps its default behavior (with release-group junk filtered out). Never renames
+    /// files or mutates <c>Chapter.Title</c>.
+    /// </summary>
+    public const string LibraryChapterTitleFormat = "library.chaptertitleformat";
 
     /// <summary>
     /// "false" → files Maki adopts from disk (a finished torrent, a manual queue import) keep the
@@ -555,6 +567,13 @@ public static class SettingKeys
     public const string SourcesScoutOnMatch = "sources.scoutonmatch";
 
     /// <summary>
+    /// Anything but "false" → <c>SourceDiscoveryJob</c> searches a few library series per source every
+    /// half hour for sources they are not linked to yet. On by default. Off stops only the job; adding
+    /// a series and Auto-match still search every source.
+    /// </summary>
+    public const string SourcesDiscovery = "sources.discovery";
+
+    /// <summary>
     /// "true" → a new series looks for a volume release before anything is downloaded from its sources:
     /// the volume search runs once its sources are matched, a series with no files is eligible for it,
     /// and automatic source downloads wait while a release is pending or downloading
@@ -615,6 +634,12 @@ public static class SettingKeys
 
     /// <summary>JSON totals of the last library pass, for the settings card.</summary>
     public const string PageConversionLastPass = "library.pageconversion.lastpass";
+
+    /// <summary>
+    /// <c>&lt;fileId&gt;:&lt;attempts&gt;</c> while a file's pages are being encoded, unset otherwise. Left set only
+    /// when the process ended mid-encode, so a file that keeps killing it is skipped (<c>PageConversionService</c>).
+    /// </summary>
+    public const string PageConversionEncoding = "library.pageconversion.encoding";
 
     /// <summary>"true" turns on server-side page enhancement (ONNX upscaling). Unset is off.</summary>
     public const string UpscalingEnabled = "library.upscaling.enabled";
@@ -948,6 +973,19 @@ public static class SettingKeys
 
     /// <summary>The installer's record of when the installed feel-engine page-share table was generated.</summary>
     public const string RecommendationsPageShareFeelGeneratedAt = "recommendations.pagesharefeelgeneratedat";
+
+    /// <summary>
+    /// Kill switch for the personal-shelf ranker (<c>ranker.db</c>), the same shape as
+    /// <see cref="RecommendationsPageShare"/>: default on, no UI, folded into the pool cache key.
+    /// Off means no download and the hand-set blend.
+    /// </summary>
+    public const string RecommendationsRanker = "recommendations.ranker";
+
+    /// <summary>Manifest the ranker is downloaded from; blank means the default tag.</summary>
+    public const string RecommendationsRankerUrl = "recommendations.rankerurl";
+
+    /// <summary>The installer's record of what it put on disk, as for the EASE table.</summary>
+    public const string RecommendationsRankerGeneratedAt = "recommendations.rankergeneratedat";
 
     /// <summary>Manifest URL for the published co-read graph. Same trust caveat as
     /// <see cref="RecommendationsCoGraphUrl"/>.</summary>

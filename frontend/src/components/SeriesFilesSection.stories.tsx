@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, within } from 'storybook/test'
+import { expect, waitFor, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
 import { api, failWith, neverResolve } from '../../.storybook/mocks/api'
 import { chaptersFor, filesFor, seriesMsw } from '../../.storybook/mocks/series'
@@ -20,12 +20,34 @@ export const Default: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByText(monoText(/Bonus booklet/))).toBeVisible()
     await expect(await canvas.findByText('Vol. 3')).toBeVisible()
+    // An unlinked file offers Link chapters once, under Mapped to, with no second link icon.
+    await expect(canvas.getAllByRole('button', { name: 'Link chapters' })).toHaveLength(2)
+    await expect(canvas.queryByRole('button', { name: /Change linked chapters of Bonus booklet/ })).toBeNull()
+    await expect(canvas.getAllByRole('button', { name: /^Change linked chapters of / }).length).toBeGreaterThan(0)
+  },
+}
+
+/** The missing-files banner says what needs attention, so the count line above it stays away. */
+export const MostlyMissing: Story = {
+  parameters: {
+    msw: seriesMsw(
+      http.get(api('/series/:id/files'), () =>
+        HttpResponse.json(filesFor(1, chaptersFor(1)).map((f) => ({ ...f, onDisk: false, status: 'missing' }))),
+      ),
+    ),
+  },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText(/files listed for this series are missing from disk/)).toBeVisible()
+    await expect(canvas.queryByText(/need attention/)).toBeNull()
   },
 }
 
 export const SelectAndDelete: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: 'Select' }))
+    // Select takes its place from the tab's count and unlocks once the listing lands.
+    const select = await canvas.findByRole('button', { name: 'Select' })
+    await waitFor(() => expect(select).toBeEnabled())
+    await userEvent.click(select)
     await userEvent.click(await canvas.findByRole('button', { name: /select all on disk/i }))
     await userEvent.click(await canvas.findByRole('button', { name: /delete selected/i }))
     const dialog = await within(canvasElement.ownerDocument.body).findByRole('dialog')
@@ -43,7 +65,10 @@ export const BinRefusesDelete: Story = {
     ),
   },
   play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: 'Select' }))
+    // Select takes its place from the tab's count and unlocks once the listing lands.
+    const select = await canvas.findByRole('button', { name: 'Select' })
+    await waitFor(() => expect(select).toBeEnabled())
+    await userEvent.click(select)
     await userEvent.click(await canvas.findByRole('button', { name: /select all on disk/i }))
     await userEvent.click(await canvas.findByRole('button', { name: /delete selected/i }))
     const dialog = await within(canvasElement.ownerDocument.body).findByRole('dialog')
@@ -57,6 +82,36 @@ export const AllLinked: Story = {
     msw: seriesMsw(
       http.get(api('/series/:id/files'), () => HttpResponse.json(filesFor(1, chaptersFor(1)).filter((f) => f.status === 'linked'))),
     ),
+  },
+  // The column has room for every name, so none loses its middle: a short tail ("1.cbz") once
+  // cost its row the end of the series name while the longer "10.cbz" rows showed in full.
+  play: async ({ canvasElement, canvas }) => {
+    await canvas.findAllByText('Ch. 12')
+    const heads = [...canvasElement.querySelectorAll<HTMLElement>('.files-cell-name .mono-value-head')]
+    await expect(heads.length).toBeGreaterThan(9)
+    for (const head of heads) await expect(head.scrollWidth).toBeLessThanOrEqual(head.clientWidth)
+  },
+}
+
+/** Japanese names: a wide character takes about two columns, so the reserved end of the name still
+ *  fits its whole tail. */
+export const JapaneseNames: Story = {
+  parameters: {
+    msw: seriesMsw(
+      http.get(api('/series/:id/files'), () =>
+        HttpResponse.json(
+          filesFor(1, chaptersFor(1))
+            .filter((f) => f.status === 'linked')
+            .map((f, i) => ({ ...f, fileName: `よふかしのうた 第${i + 1}話.cbz`, relativePath: `よふかしのうた 第${i + 1}話.cbz` })),
+        ),
+      ),
+    ),
+  },
+  play: async ({ canvasElement, canvas }) => {
+    await canvas.findAllByText('Ch. 12')
+    const tails = [...canvasElement.querySelectorAll<HTMLElement>('.files-cell-name .mono-value-tail')]
+    await expect(tails.length).toBeGreaterThan(9)
+    for (const tail of tails) await expect(tail.scrollWidth).toBeLessThanOrEqual(tail.clientWidth)
   },
 }
 
@@ -102,6 +157,11 @@ export const Reader: Story = {
 
 export const FolderNotFound: Story = {
   parameters: { msw: seriesMsw(http.get(api('/series/:id/files'), () => failWith(404, 'Series folder not found'))) },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText("Couldn't load the series folder")).toBeVisible()
+    await expect(canvas.getByText('Series folder not found')).toBeVisible()
+    await expect(canvas.queryByText('No files in the series folder.')).toBeNull()
+  },
 }
 
 /** Offline with no saved copy of the listing: the folder is not empty, this device just cannot see it. */

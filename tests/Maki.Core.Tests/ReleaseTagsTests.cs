@@ -56,6 +56,14 @@ public class ReleaseTagsTests
         Assert.Null(ReleaseTags.Group([]));
     }
 
+    [Fact]
+    public void Group_skips_empty_and_whitespace_only_tags()
+    {
+        Assert.Equal("1r0n", ReleaseTags.Group(["", "   ", "Digital", "1r0n"]));
+        var parsed = ReleaseNameParser.ParseFileName("Title [] v01 (Digital) (1r0n).cbz");
+        Assert.Equal("1r0n", ReleaseTags.Group(parsed.Tags));
+    }
+
     [Theory]
     [InlineData("v2")]
     [InlineData("c05")]

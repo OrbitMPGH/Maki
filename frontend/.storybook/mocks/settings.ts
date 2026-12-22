@@ -158,8 +158,11 @@ export const settingsHandlers: HttpHandler[] = [
   http.delete(api('/rootfolder/:id'), ok),
   http.get(api('/settings/library'), () => HttpResponse.json(d.libraryDefaults)),
   putEcho('/settings/library'),
-  http.get(api('/settings/creditscan'), () => HttpResponse.json({ enabled: false })),
-  putEcho('/settings/creditscan'),
+  http.get(api('/settings/creditscan'), () => HttpResponse.json(creditScanSettings)),
+  http.put(api('/settings/creditscan'), async ({ request }) => {
+    creditScanSettings = (await request.json()) as { enabled: boolean }
+    return HttpResponse.json(creditScanSettings)
+  }),
   http.get(api('/settings/watermarks'), () => HttpResponse.json({ enabled: false, files: 0, series: 0 })),
   putEcho('/settings/watermarks'),
   ...creditGroupsHandlers(),
@@ -172,13 +175,30 @@ export const settingsHandlers: HttpHandler[] = [
   }),
   http.get(api('/settings/naming/tokens'), () => HttpResponse.json(d.namingTokens)),
   http.post(api('/settings/naming/preview'), async ({ request }) => {
-    const body = (await request.json()) as { seriesFolderFormat: string; chapterFormat: string }
+    const body = (await request.json()) as {
+      seriesFolderFormat: string
+      chapterFormat: string
+      chapterTitleFormat?: string
+    }
     const bad = (s: string) => (s.includes('{') && !s.includes('}') ? ['The token is not closed.'] : [])
+    const titleFormat = body.chapterTitleFormat?.trim() ?? ''
+    const renderTitle = (titled: boolean) => {
+      if (!titleFormat) return titled ? 'The Valley Forgets' : 'Ch.24'
+      return titleFormat
+        .replace('{Series Title}', 'Lanterns Over Kasumi')
+        .replace('{Chapter Number}', '24')
+        .replace('{Chapter Volume}', titled ? '3' : '')
+        .replace('{Chapter Title}', titled ? 'The Valley Forgets' : '')
+    }
     return HttpResponse.json({
       seriesFolder: body.seriesFolderFormat.replace('{Series TitleYear}', 'Lanterns Over Kasumi (2021)').replace('{Series Title}', 'Lanterns Over Kasumi'),
       chapterFile: body.chapterFormat.replace('{Series Title}', 'Lanterns Over Kasumi').replace('{Chapter:000}', '012'),
       seriesFolderErrors: bad(body.seriesFolderFormat),
       chapterErrors: bad(body.chapterFormat),
+      chapterTitleTitled: renderTitle(true),
+      chapterTitleUntitled: renderTitle(false),
+      chapterTitleOneShot: 'The One-Shot',
+      chapterTitleErrors: titleFormat ? bad(titleFormat) : [],
     })
   }),
   http.post(api('/series/rename'), () => HttpResponse.json([])),
@@ -257,6 +277,9 @@ export const settingsHandlers: HttpHandler[] = [
   http.get(api('/settings/flaresolverr'), () => HttpResponse.json(d.flaresolverr)),
   putEcho('/settings/flaresolverr'),
   http.post(api('/settings/flaresolverr/test'), success),
+  http.get(api('/settings/madokami'), () => HttpResponse.json(d.madokami)),
+  putEcho('/settings/madokami'),
+  http.post(api('/settings/madokami/test'), success),
   http.get(api('/settings/source-proxy'), () => HttpResponse.json(d.sourceProxy)),
   putEcho('/settings/source-proxy'),
   http.post(api('/settings/source-proxy/test'), () =>
@@ -403,6 +426,12 @@ export const settingsHandlers: HttpHandler[] = [
   http.get(api('/system/image-cache'), () => HttpResponse.json(d.imageCache)),
   http.post(api('/system/image-cache/rebuild'), () => HttpResponse.json({ started: true })),
 ]
+
+let creditScanSettings = { enabled: false }
+
+export function resetSettingsMockState() {
+  creditScanSettings = { enabled: false }
+}
 
 /**
  * Settings stories pass their handlers through this, so the cards see this file's fixtures even

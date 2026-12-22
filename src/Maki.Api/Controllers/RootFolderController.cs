@@ -45,7 +45,12 @@ public class RootFolderController(
             return this.Fail(localizer, "error.rootFolder.doesNotExist", new { path = folder.Path });
         }
 
-        if (await db.RootFolders.AnyAsync(f => f.Path == folder.Path, ct))
+        // Compared normalized: "/manga" and "/manga/" (or another case on Windows) are one folder, and two
+        // roots naming it would each import and delete the other's series.
+        var normalized = RootFolderPathService.Normalize(folder.Path);
+        if ((await db.RootFolders.Select(f => f.Path).ToListAsync(ct))
+            .Any(p => p == folder.Path || (normalized is not null && RootFolderPathService.Normalize(p) is { } existing &&
+                                           RootFolderPathService.Under(existing, normalized) && RootFolderPathService.Under(normalized, existing))))
         {
             return this.Conflict(localizer, "error.rootFolder.alreadyExists");
         }

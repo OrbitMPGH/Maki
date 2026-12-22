@@ -6,6 +6,8 @@ interface SettingsRecordOptions<T> {
   optimistic?: boolean
   /** How a patch lands on a record; a shallow spread unless a nested field needs its own merge. */
   merge?: (current: T, patch: Partial<T>) => T
+  /** Mutation meta for the global error toast, such as `silentCodes`. */
+  meta?: Record<string, unknown>
 }
 
 /**
@@ -18,12 +20,13 @@ export function useSaveSettingsRecord<T extends object>(
   queryKey: QueryKey,
   path: string,
   onSaved?: () => void,
-  { optimistic = false, merge = (current, patch) => ({ ...current, ...patch }) }: SettingsRecordOptions<T> = {},
+  { optimistic = false, merge = (current, patch) => ({ ...current, ...patch }), meta }: SettingsRecordOptions<T> = {},
 ) {
   const queryClient = useQueryClient()
   const othersPending = () => queryClient.isMutating({ predicate: (m) => m.options.scope?.id === path }) > 1
   return useMutation({
     scope: { id: path },
+    meta,
     mutationFn: async (patch: Partial<T>) => {
       const current = await api<T>(path)
       return api<T>(path, { method: 'PUT', body: JSON.stringify(merge(current, patch)) })

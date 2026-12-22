@@ -319,7 +319,7 @@ public sealed class EfQueryCacheTests : IDisposable
             new ReaderCohortCache(new ReaderCohortOptions("", staging), NullLogger<ReaderCohortCache>.Instance),
             new SourceChapterListCache(TimeProvider.System, NullLogger<SourceChapterListCache>.Instance),
             NullLogger<ArtifactIdleUnloadJob>.Instance,
-            new CoreIdleCleanup(NullLogger<CoreIdleCleanup>.Instance, collect: collect, clearSqlitePools: () => false),
+            new CoreIdleCleanup(NullLogger<CoreIdleCleanup>.Instance, collect: collect, clearSqlitePools: () => false, readManagedHeapBytes: () => 0),
             queryCache: cache);
     }
 

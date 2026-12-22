@@ -18,6 +18,12 @@ public record ReaderCohortManifest
 {
     [JsonPropertyName("schemaVersion")] public int SchemaVersion { get; init; }
 
+    [JsonPropertyName("formatVersion")] public int? FormatVersion { get; init; }
+
+    [JsonPropertyName("bundleVersion")] public string? BundleVersion { get; init; }
+
+    [JsonPropertyName("reserveSpec")] public string? ReserveSpec { get; init; }
+
     [JsonPropertyName("cohortCount")] public int CohortCount { get; init; }
 
     [JsonPropertyName("cohortItemCount")] public long CohortItemCount { get; init; }
@@ -35,6 +41,8 @@ public record ReaderCohortManifest
     [JsonPropertyName("sha256")] public string? Sha256 { get; init; }
 
     [JsonPropertyName("url")] public string? Url { get; init; }
+
+    [JsonPropertyName("compact")] public CompactArtifactManifest? Compact { get; init; }
 }
 
 /// <summary>
@@ -83,6 +91,8 @@ public class ReaderCohortInstaller(
     /// refused rather than half-read.
     /// </summary>
     public const int SupportedSchemaVersion = 1;
+
+    public const int SupportedFormatVersion = 1;
 
     /// <summary>A moving tag, so the manifest URL stays the same across republishes.</summary>
     public const string ReleaseTag = "reader-cohorts-latest";
@@ -135,16 +145,18 @@ public class ReaderCohortInstaller(
             return new ReaderCohortResult(false, "install.readerCohorts.manifestUnavailable");
         }
 
-        if (manifest is null || string.IsNullOrWhiteSpace(manifest.Url))
+        var compact = SelectCompact(manifest);
+        if (manifest is null || (compact is null && string.IsNullOrWhiteSpace(manifest.Url)))
         {
             return new ReaderCohortResult(false, "install.readerCohorts.manifestMalformed");
         }
 
-        if (manifest.SchemaVersion > SupportedSchemaVersion)
+        if (manifest.SchemaVersion > SupportedSchemaVersion
+            || ArtifactChecks.IsManifestFormatNewer(manifest.FormatVersion, SupportedFormatVersion))
         {
             logger.LogInformation(
-                "Ignoring the published reader cohorts: schema {Theirs}, this build reads {Ours}",
-                manifest.SchemaVersion, SupportedSchemaVersion);
+                "Ignoring the published reader cohorts: schema {Theirs}/format {FormatTheirs}, this build reads {Ours}/{FormatOurs}",
+                manifest.SchemaVersion, manifest.FormatVersion ?? 1, SupportedSchemaVersion, SupportedFormatVersion);
             return new ReaderCohortResult(false, "install.readerCohorts.schemaNewer");
         }
 
@@ -155,11 +167,11 @@ public class ReaderCohortInstaller(
 
         // Checked here so an evaluation build is not even downloaded, and again from the file in
         // ValidateStaged because a manifest can say anything.
-        if (IsFoldLimited(manifest.TrainingFold))
+        if (IsFoldLimited(manifest.TrainingFold) || ArtifactChecks.IsManifestReserveLimited(manifest.ReserveSpec))
         {
             logger.LogInformation(
-                "Ignoring the published reader cohorts: trainingFold '{Fold}' is a fold-limited build",
-                manifest.TrainingFold);
+                "Ignoring the published reader cohorts: trainingFold '{Fold}' (reserve '{Reserve}') is an evaluation build",
+                manifest.TrainingFold, manifest.ReserveSpec ?? "none");
             return new ReaderCohortResult(false, "install.readerCohorts.evaluationBuild");
         }
 
@@ -169,7 +181,8 @@ public class ReaderCohortInstaller(
         }
 
         Directory.CreateDirectory(options.StagingDirectory);
-        var staging = Path.Combine(options.StagingDirectory, "reader-cohorts.db.partial");
+        var staging = Path.Combine(options.StagingDirectory, compact is not null ? "reader-cohorts.mkbin.partial" : "reader-cohorts.db.partial");
+        var stagingDurable = Path.Combine(options.StagingDirectory, "reader-cohorts.mkcohorts.partial");
 
         if (!_installGate.Wait(0))
         {
@@ -178,10 +191,21 @@ public class ReaderCohortInstaller(
 
         try
         {
-            await DownloadAndDecompressAsync(client, manifest, staging, ct);
-            var rows = ValidateStaged(staging, manifest);
+            long rows;
+            if (compact is not null)
+            {
+                await DownloadAndDecompressAsync(client, compact.Url!, compact.SizeBytes, compact.Sha256, staging, ct);
+                rows = CompactGraphWire.DecodeCohortsToDurable(
+                    staging, stagingDurable, ReaderCohortCache.SnapshotMagic, SupportedFormatVersion, MinCohortItems, manifest.CohortItemCount);
+                await cache.SwapDurableAsync(stagingDurable, ct);
+            }
+            else
+            {
+                await DownloadAndDecompressAsync(client, manifest.Url!, manifest.SizeBytes, manifest.Sha256, staging, ct);
+                rows = ValidateStaged(staging, manifest);
+                await cache.SwapDatabaseAsync(staging, ct);
+            }
 
-            await cache.SwapDatabaseAsync(staging, ct);
             await settings.SetAsync(
                 SettingKeys.RecommendationsReaderCohortsGeneratedAt,
                 (manifest.GeneratedAt ?? DateTime.UtcNow).ToString("O", CultureInfo.InvariantCulture),
@@ -199,9 +223,15 @@ public class ReaderCohortInstaller(
         finally
         {
             TryDelete(staging);
+            TryDelete(stagingDurable);
             _installGate.Release();
         }
     }
+
+    private static CompactArtifactManifest? SelectCompact(ReaderCohortManifest? manifest) =>
+        manifest?.Compact is { WireVersion: >= 1 and <= CompactGraphWire.CurrentWireVersion, Url.Length: > 0 } c
+            ? c
+            : null;
 
     /// <summary>
     /// A build that held a slice of readers out on purpose. "all" is the only full one; anything
@@ -217,7 +247,7 @@ public class ReaderCohortInstaller(
     /// </summary>
     private async Task<bool> IsNewerThanLocalAsync(ReaderCohortManifest manifest, CancellationToken ct)
     {
-        if (!File.Exists(options.DatabasePath))
+        if (!cache.HasArtifact)
         {
             return true;
         }
@@ -235,12 +265,12 @@ public class ReaderCohortInstaller(
     }
 
     private async Task DownloadAndDecompressAsync(
-        HttpClient client, ReaderCohortManifest manifest, string staging, CancellationToken ct)
+        HttpClient client, string url, long sizeBytes, string? expectedSha256, string staging, CancellationToken ct)
     {
         logger.LogInformation(
-            "Downloading reader cohorts ({Size:N0} MB)…", manifest.SizeBytes / 1_000_000);
+            "Downloading reader cohorts ({Size:N0} MB)…", sizeBytes / 1_000_000);
 
-        using var response = await client.GetAsync(manifest.Url, HttpCompletionOption.ResponseHeadersRead, ct);
+        using var response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct);
         response.EnsureSuccessStatusCode();
 
         // Hash the compressed bytes as they stream past, so a truncated or tampered artifact is
@@ -254,15 +284,15 @@ public class ReaderCohortInstaller(
             await decompressor.CopyToAsync(output, ct);
         }
 
-        if (string.IsNullOrWhiteSpace(manifest.Sha256))
+        if (string.IsNullOrWhiteSpace(expectedSha256))
         {
             return;
         }
 
         var actual = Convert.ToHexStringLower(sha256.GetHashAndReset());
-        if (!string.Equals(actual, manifest.Sha256, StringComparison.OrdinalIgnoreCase))
+        if (!string.Equals(actual, expectedSha256, StringComparison.OrdinalIgnoreCase))
         {
-            throw new InvalidOperationException($"checksum mismatch (expected {manifest.Sha256}, got {actual})");
+            throw new InvalidOperationException($"checksum mismatch (expected {expectedSha256}, got {actual})");
         }
     }
 
@@ -279,6 +309,8 @@ public class ReaderCohortInstaller(
         // this. Refusing it here does not undo a publish, but it stops every install that would
         // otherwise have downloaded and kept a copy.
         ArtifactChecks.RefusePerUserTables(conn, "fetcher's");
+        ArtifactChecks.RequireCompatibleFormat(conn, SupportedFormatVersion, "reader cohorts");
+        ArtifactChecks.RefuseReservedBuild(conn, "reader cohorts");
 
         foreach (var table in new[] { "cohort", "cohort_item", "item_global" })
         {

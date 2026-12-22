@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { Badge, Button, Checkbox, Group, Loader, Modal, Radio, ScrollArea, Stack, Text, Tooltip } from '@mantine/core'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { Badge, Button, Checkbox, Group, Loader, Modal, Radio, ScrollArea, Stack, Text } from '@mantine/core'
 import { IconTrash } from '../lib/icons'
 import { ModalFooter, ModalHeading, ModalNote } from './ui/ModalShell'
 import { EmptyState } from './ui/EmptyState'
+import { ConfirmDialog } from './ui/ConfirmDialog'
 import { notifications } from '../lib/toast'
 import { Trans, Plural, useLingui } from '@lingui/react/macro'
 import { msg, plural } from '@lingui/core/macro'
@@ -19,6 +20,7 @@ import { formatBytes } from '../format'
 import { useLabel } from '../i18n-context'
 import { AllNone, MapLegend, useRangeText } from './ChapterMapParts'
 import { MODAL_SIZE } from './ui/modalSizes'
+import { Tooltip } from './ui/Tooltip'
 
 const BASIS_LABELS: Record<string, MessageDescriptor> = {
   pageMarkers: msg`From its pages`,
@@ -148,9 +150,11 @@ export function RelinkFilesModal({
   const renderLabel = useLabel()
   const { can } = useAuth()
   const canDelete = can('DeleteSeries')
+  const deleteHintId = useId()
   const [excluded, setExcluded] = useState<Set<string>>(new Set())
   const [pinned, setPinned] = useState<Set<number>>(new Set())
   const [leftover, setLeftover] = useState<'keep' | 'delete'>('keep')
+  const [askDelete, setAskDelete] = useState(false)
   // An excluded file gains nothing in the next plan, so its row would vanish and could never
   // be ticked back on. Remember each row as it was when it was last offered.
   const rowMemory = useRef(new Map<string, Row>())
@@ -167,6 +171,7 @@ export function RelinkFilesModal({
       setExcluded(new Set())
       setPinned(new Set())
       setLeftover('keep')
+      setAskDelete(false)
       rowMemory.current.clear()
     }
   }, [opened])
@@ -227,18 +232,21 @@ export function RelinkFilesModal({
   const deleting = leftover === 'delete' && emptied > 0
   const nothingToDo = plan !== undefined && rows.length === 0 && total === 0 && emptied === 0
 
+  const superseded = plan?.files.filter((f) => f.superseded) ?? []
+  const confirming = askDelete && deleting
+
   const confirm = () => {
     apply.mutate(
       {
         ...options,
         deleteSuperseded: deleting,
-        confirmedSuperseded: plan?.files.filter((f) => f.superseded).map((f) => f.relativePath) ?? [],
+        confirmedSuperseded: superseded.map((f) => f.relativePath),
       },
       {
         onSuccess: (r) => {
           const moved = plural(r.moved, { one: '# chapter relinked', other: '# chapters relinked' })
           const freed = formatBytes(r.freedBytes)
-          const deleted = plural(r.deleted, { one: '# file deleted', other: '# files deleted' })
+          const deleted = plural(r.deleted, { one: '# file moved to the recycle bin', other: '# files moved to the recycle bin' })
           notifications.show({
             message: r.deleted > 0 ? `${moved}, ${deleted} (${freed})` : moved,
             color: r.failed > 0 ? 'var(--warn)' : 'var(--ok)',
@@ -254,12 +262,13 @@ export function RelinkFilesModal({
           if (r.failed > 0) {
             notifications.show({
               message: plural(r.failed, {
-                one: '# file could not be deleted (locked or permission denied)',
-                other: '# files could not be deleted (locked or permission denied)',
+                one: '# file stays on disk: the recycle bin could not take it',
+                other: '# files stay on disk: the recycle bin could not take them',
               }),
               color: 'var(--warn)',
             })
           }
+          setAskDelete(false)
           onClose()
         },
       },
@@ -267,7 +276,12 @@ export function RelinkFilesModal({
   }
 
   return (
-    <Modal opened={opened} onClose={onClose} title={<ModalHeading title={t`Relink files`} />} size={MODAL_SIZE.wide}>
+    <Modal
+      opened={opened}
+      onClose={onClose}
+      title={<ModalHeading title={t`Relink files`} />}
+      size={MODAL_SIZE.wide}
+    >
       <Stack gap="md">
         {isLoading ? (
           <Group py="md" gap="xs">
@@ -466,22 +480,23 @@ export function RelinkFilesModal({
                       size="xs"
                       label={<Plural value={emptied} one="Keep that file" other="Keep those # files" />}
                     />
-                    <Tooltip label={t`Deleting files needs the Delete series permission`} disabled={canDelete} withArrow>
-                      <Radio
-                        value="delete"
-                        size="xs"
-                        disabled={!canDelete}
-                        label={
-                          <>
-                            <Trans>Delete them, free {emptiedSize}</Trans>{' '}
-                            <Text span size="xs" c="var(--ink-3)">
-                              <Trans>(cannot be undone)</Trans>
-                            </Text>
-                          </>
-                        }
-                      />
-                    </Tooltip>
+                    <Radio
+                      value="delete"
+                      size="xs"
+                      disabled={!canDelete}
+                      aria-describedby={canDelete ? undefined : deleteHintId}
+                      label={
+                        <>
+                          <Trans>Move them to the recycle bin ({emptiedSize})</Trans>
+                        </>
+                      }
+                    />
                   </Group>
+                  {!canDelete && (
+                    <Text id={deleteHintId} size="xs" c="var(--ink-3)" mt={6}>
+                      <Trans>Deleting files needs the Delete series permission.</Trans>
+                    </Text>
+                  )}
                 </Radio.Group>
               )}
             </Stack>
@@ -497,20 +512,54 @@ export function RelinkFilesModal({
             loading={apply.isPending}
             color={deleting ? 'var(--danger-fill)' : undefined}
             leftSection={deleting ? <IconTrash size={16} /> : undefined}
-            onClick={confirm}
+            onClick={deleting ? () => setAskDelete(true) : confirm}
           >
-            {total === 0 && deleting ? (
-              <Plural value={emptied} one="Delete # file" other="Delete # files" />
+            {!plan ? (
+              <Trans>Relink</Trans>
+            ) : total === 0 && deleting ? (
+              <Plural value={emptied} one="Remove # file" other="Remove # files" />
             ) : total === 0 ? (
               <Trans>Nothing to relink</Trans>
             ) : deleting ? (
-              <Plural value={total} one="Relink # chapter and delete" other="Relink # chapters and delete" />
+              <Plural value={total} one="Relink # chapter and remove" other="Relink # chapters and remove" />
             ) : (
               <Plural value={total} one="Relink # chapter" other="Relink # chapters" />
             )}
           </Button>
         </ModalFooter>
       </Stack>
+
+      <ConfirmDialog
+        opened={confirming}
+        onClose={() => setAskDelete(false)}
+        title={<Plural value={emptied} one="Move # file to the recycle bin?" other="Move # files to the recycle bin?" />}
+        confirmLabel={
+          total > 0 ? (
+            <Plural value={emptied} one="Relink and remove # file" other="Relink and remove # files" />
+          ) : (
+            <Plural value={emptied} one="Remove # file" other="Remove # files" />
+          )
+        }
+        loading={apply.isPending}
+        onConfirm={confirm}
+      >
+        <Stack gap="sm">
+          <div className="confirm-files">
+            {superseded.map((f) => (
+              <div key={f.relativePath} className="confirm-file">
+                {f.relativePath}
+              </div>
+            ))}
+          </div>
+          <Text size="sm">
+            <Plural
+              value={emptied}
+              one={`No chapter will read from it. It goes to the recycle bin (${emptiedSize}) and can be restored from Settings until the bin empties.`}
+              other={`No chapter will read from them. They go to the recycle bin (${emptiedSize}) and can be restored from Settings until the bin empties.`}
+            />
+          </Text>
+        </Stack>
+      </ConfirmDialog>
     </Modal>
   )
 }
@@ -559,7 +608,7 @@ function PlanRow({
         </Text>
       </Text>
       {basisLabel ? (
-        <Tooltip label={hint ? renderLabel(hint) : undefined} withArrow disabled={!hint} multiline w={280}>
+        <Tooltip label={hint ? renderLabel(hint) : undefined} disabled={!hint} maw={280}>
           <Badge size="sm" variant="light" color={row.basis === 'estimated' || row.basis === 'existing' ? 'var(--neutral)' : 'var(--ok)'}>
             {basisLabel}
           </Badge>

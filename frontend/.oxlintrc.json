@@ -25,6 +25,13 @@
               "notifications"
             ],
             "message": "Import notifications from lib/toast, which gives every toast its status icon."
+          },
+          {
+            "name": "@mantine/core",
+            "importNames": [
+              "Tooltip"
+            ],
+            "message": "Import Tooltip from components/ui/Tooltip: every tip goes through TipLayer's single bubble, so only one is ever on screen."
           }
         ]
       }
@@ -70,6 +77,13 @@
               {
                 "name": "@lingui/core",
                 "message": "Stories use plain English literals; Lingui macros put story text into the translation catalogue."
+              },
+              {
+                "name": "@mantine/core",
+                "importNames": [
+                  "Tooltip"
+                ],
+                "message": "Import Tooltip from components/ui/Tooltip: every tip goes through TipLayer's single bubble, so only one is ever on screen."
               }
             ]
           }

@@ -1,16 +1,6 @@
-import {type CSSProperties, type ReactNode, useMemo} from 'react'
-import {
-    ActionIcon,
-    Box,
-    Group,
-    Skeleton,
-    Stack,
-    Text,
-    Title,
-    Tooltip,
-    VisuallyHidden,
-} from '@mantine/core'
-import { IconAlertTriangle, IconArrowLeft, IconBook, IconChartHistogram, IconCheck, IconCircleCheck, IconDownload } from '../../lib/icons'
+import {type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type Ref, useEffect, useMemo, useRef, useState} from 'react'
+import { ActionIcon, Box, Group, Skeleton, Stack, Text, Title, VisuallyHidden } from '@mantine/core'
+import { IconAlertTriangle, IconArrowLeft, IconBook, IconChartHistogram, IconCheck, IconChevronDown, IconCircleCheck, IconDownload, IconLayoutGrid } from '../../lib/icons'
 import { Link } from 'react-router-dom'
 import type { SeriesDto } from '../../api/types'
 import { seriesProgressVisual } from '../ui/status'
@@ -29,13 +19,18 @@ import { msg } from '@lingui/core/macro'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { useLabel } from '../../i18n-context'
 import { useBackTarget } from '../../lib/navHistory'
-import { useCoverTint } from '../../lib/coverTint'
+import { useCoverColour, useCoverTint } from '../../lib/coverTint'
 import {HeroBackdrop} from './HeroBackdrop'
 import { MetadataLock } from './MetadataLock'
 import { TYPE_LABELS } from '../CatalogueFilters'
 import { Panel } from '../ui/Panel'
 import { PanelTitle } from '../ui/PanelTitle'
 import { OfflineBanner } from '../OfflineBanner'
+import { SeriesChapterMap } from './SeriesChapterMap'
+import { useChapterMapOpen } from './heroViews'
+import { reduceMotion } from '../../lib/a11yPrefs'
+import { fadeInImage } from '../../lib/useImageReveal'
+import { Tooltip } from '../ui/Tooltip'
 
 /** Where the back link points for a series nobody navigated to: a bookmark, or a pasted link. */
 const LIBRARY_FALLBACK = { to: '/library', label: msg`Library` }
@@ -65,12 +60,15 @@ export function SeriesHero({
                                onSetReadingStatus,
                                onFinalize,
                                actions,
+                               actionsRef,
                                tabs,
                                readUpTo = null,
                                nextChapter = null,
                                noFileCount = 0,
                                progressFoot = null,
                                bundlePending = false,
+                               map,
+                               strip,
                            }: {
     series: SeriesDto
     onRate: (value: number | null) => void
@@ -79,6 +77,8 @@ export function SeriesHero({
     /** Makes a "so far" score the rating. */
     onFinalize: () => void
     actions: ReactNode
+    /** The row the actions sit in, for measuring whether they fit on one line. */
+    actionsRef?: Ref<HTMLDivElement>
     tabs: ReactNode
     /** Highest chapter number read, for the counts popover. */
     readUpTo?: number | null
@@ -90,6 +90,13 @@ export function SeriesHero({
     progressFoot?: ReactNode
     /** True while the series page bundle is still in flight, so chapter fallback waits. */
     bundlePending?: boolean
+    /** Offers the chapter map in the Progress card. `continueAt` is where Read opens. */
+    map?: {
+        continueAt: { chapterId: number; page: number } | null
+        onShowChapter: (chapterId: number | null) => void
+    }
+    /** The Last pages strip under the title column; its toggle is the segment on the Read button. */
+    strip?: { id: string; open: boolean; onClose: () => void; content: ReactNode }
 }) {
     const { t } = useLingui()
     const readTracking = useReadTracking()
@@ -104,6 +111,12 @@ export function SeriesHero({
     const back = useBackTarget(LIBRARY_FALLBACK)
     const label = useLabel()
     useCoverTint(series.coverUrl)
+    // The band's own tint, on every ground: the Cover tint ground's --ground-tint is only set when
+    // that ground is chosen.
+    const heroTint = useCoverColour(series.coverUrl)
+    // The strip's pages load only once it is first opened, then stay so closing it can animate.
+    const [stripOpened, setStripOpened] = useState<string | null>(null)
+    if (strip?.open && stripOpened !== strip.id) setStripOpened(strip.id)
 
     /**
      * How far the linked sources fall short of the chapter count MangaBaka reports.
@@ -239,9 +252,45 @@ export function SeriesHero({
 
     const titleChars = titleWidth(series.displayTitle)
 
+    // Map or Bars, one choice for every series. Opening it from here pulses the current cell once
+    // and staggers the rows in; a page that loads with it open just shows it.
+    const [mapOpen, setMapOpen] = useChapterMapOpen()
+    const showMap = Boolean(map) && series.knownChapterCount > 0
+    const [pulse, setPulse] = useState(0)
+    const [entering, setEntering] = useState(false)
+    const chipRef = useRef<HTMLButtonElement>(null)
+    // Fetched when a pointer or focus reaches the chip, so the map usually opens on its cells
+    // rather than on a placeholder that resizes the panel a second time.
+    const [mapIntent, setMapIntent] = useState(false)
+    useChapters(series.id, mapIntent)
+    useEffect(() => {
+        if (!entering) return
+        const timer = window.setTimeout(() => setEntering(false), 520)
+        return () => window.clearTimeout(timer)
+    }, [entering])
+    const toggleMap = (open: boolean) => {
+        setMapOpen(open)
+        if (open && !reduceMotion()) {
+            setEntering(true)
+            setPulse((n) => n + 1)
+        }
+    }
+    const onMapKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+        if (event.key !== 'Escape' || event.defaultPrevented) return
+        event.preventDefault()
+        toggleMap(false)
+        chipRef.current?.focus()
+    }
+    const mapRegionId = `chapter-map-${series.id}`
+    const mapShown = showMap && mapOpen
+
     return (
-        <Box className="series-hero">
-            <HeroBackdrop coverUrl={series.coverUrl} />
+        <Box
+            className="series-hero"
+            style={heroTint ? ({ '--hero-tint': heroTint } as CSSProperties) : undefined}
+            data-pages={strip?.open || undefined}
+        >
+            <HeroBackdrop coverUrl={series.coverUrl} fullCover />
 
             <div className="series-hero-body">
                 <OfflineBanner />
@@ -261,9 +310,10 @@ export function SeriesHero({
 
                 <Group className={"series-hero-content"}>
 
-                    <Group align="flex-start" gap={32} wrap="nowrap" className="series-hero-row">
+                    <Group align="flex-end" gap={32} wrap="nowrap" className="series-hero-row">
                         {series.coverUrl && (
                             <img
+                                {...fadeInImage}
                                 className="series-hero-poster"
                                 src={series.coverUrl}
                                 alt={series.displayTitle}
@@ -319,7 +369,7 @@ export function SeriesHero({
                                         <>
                                             {soFar && (
                                                 <>
-                                                    <Tooltip label={t`Make this my rating`} withArrow>
+                                                    <Tooltip label={t`Make this my rating`}>
                                                         <ActionIcon
                                                             size="sm"
                                                             variant="subtle"
@@ -345,16 +395,32 @@ export function SeriesHero({
                                 )}
                             </div>
 
-                            <div className="series-hero-actions hero-actions">{actions}</div>
+                            <div ref={actionsRef} className="series-hero-actions hero-actions">{actions}</div>
                         </div>
                     </Group>
+                    {strip && (
+                        <div
+                            className="dstrip-wrap"
+                            id={strip.id}
+                            data-open={strip.open || undefined}
+                            inert={!strip.open || undefined}
+                            onKeyDown={(event) => {
+                                if (event.key !== 'Escape' || event.defaultPrevented) return
+                                event.preventDefault()
+                                strip.onClose()
+                            }}
+                        >
+                            <div className="dstrip-clip">{(strip.open || stripOpened === strip.id) && strip.content}</div>
+                        </div>
+                    )}
                     {/* Your state on the series, beside its identity the way the Discover modal puts the
                         add card: what you have read, what is on disk, and anything wrong with either. */}
-                    <Panel className="series-hero-aside series-progress">
+                    <Panel className="series-hero-aside series-progress" data-map={mapShown || undefined} data-map-entering={(mapShown && entering) || undefined}>
                         <div className="series-progress-head">
                             <PanelTitle order={2} icon={IconChartHistogram}>
                                 <Trans>Progress</Trans>
                             </PanelTitle>
+                            <span className="series-progress-tools">
                             {series.knownChapterCount > 0 && (
                                 <ChapterCountsInfo
                                     counts={{
@@ -373,8 +439,41 @@ export function SeriesHero({
                                     }}
                                 />
                             )}
+                            {showMap && (
+                                <button
+                                    ref={chipRef}
+                                    type="button"
+                                    className="m-chip"
+                                    data-toggle-map
+                                    aria-label={t`Chapter map`}
+                                    aria-expanded={mapShown}
+                                    aria-controls={mapRegionId}
+                                    onPointerEnter={() => setMapIntent(true)}
+                                    onFocus={() => setMapIntent(true)}
+                                    onClick={() => toggleMap(!mapShown)}
+                                >
+                                    {mapShown ? (
+                                        <>
+                                            <IconChartHistogram size={13} aria-hidden />
+                                            <Trans>Bars</Trans>
+                                        </>
+                                    ) : (
+                                        <>
+                                            <IconLayoutGrid size={13} aria-hidden />
+                                            <Trans>Map</Trans>
+                                        </>
+                                    )}
+                                </button>
+                            )}
+                            </span>
                         </div>
-                        <div className="hero-bars">
+                        <div className="pv pv-bars" inert={mapShown || undefined}>
+                        <div className="pv-in">
+                        <div
+                            className="hero-bars"
+                            data-bars-click={showMap || undefined}
+                            onClick={showMap && !mapShown ? () => toggleMap(true) : undefined}
+                        >
                             {readTracking && readChapters != null && haveCount > 0 && (
                                 <div className="hero-bar-row">
                                     <span className="hero-bar-label">
@@ -408,7 +507,7 @@ export function SeriesHero({
                                 </span>
                                 <span className="hero-bar-figures">
                                     {downloads.complete && series.knownChapterCount > 0 && (
-                                        <Tooltip label={t`Every wanted chapter is already on disk`} withArrow>
+                                        <Tooltip label={t`Every wanted chapter is already on disk`}>
                                             <span className="hero-bar-done" role="img" aria-label={t`Every wanted chapter is already on disk`} tabIndex={0}>
                                                 <IconCircleCheck size={16} />
                                             </span>
@@ -461,7 +560,37 @@ export function SeriesHero({
                                     </span>
                                 )}
                             </div>
+                            {showMap && (
+                                <span className="bars-cue" aria-hidden>
+                                    <Trans>Show chapter map</Trans>
+                                    <IconChevronDown size={12} />
+                                </span>
+                            )}
                         </div>
+                        </div>
+                        </div>
+                        {showMap && map && (
+                            <div className="pv pv-map" id={mapRegionId} inert={!mapShown || undefined} onKeyDown={onMapKeyDown}>
+                                <div className="pv-in">
+                                    <SeriesChapterMap
+                                        seriesId={series.id}
+                                        open={mapShown}
+                                        continueAt={map.continueAt}
+                                        sourceGap={sourceGap ? { highest: sourceGap.highest, missing: sourceGap.missing } : null}
+                                        figures={{
+                                            readCount: readTracking && readChapters != null ? readCount : null,
+                                            diskHave: downloads.have,
+                                            diskTotal: totalCount,
+                                            diskComplete: downloads.complete,
+                                            missingWanted,
+                                            notWanted,
+                                        }}
+                                        pulseKey={pulse}
+                                        onShowChapter={map.onShowChapter}
+                                    />
+                                </div>
+                            </div>
+                        )}
                         {/* One line for everything wrong with the files, not a card: a one-chapter gap
                             was the loudest block on the page. The why of the gap is a hover or tap away. */}
                         {(noFileCount > 0 || sourceGap) && (
@@ -479,9 +608,7 @@ export function SeriesHero({
                                     {sourceGap && (
                                         <Tooltip
                                             label={gapExplanation}
-                                            withArrow
-                                            multiline
-                                            w={280}
+                                            maw={280}
                                             events={{ hover: true, focus: true, touch: true }}
                                         >
                                             <span className="series-source-gap-why" tabIndex={0}>

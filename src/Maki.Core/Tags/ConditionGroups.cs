@@ -71,7 +71,7 @@ public static class ConditionGroups
     /// <paramref name="fields"/> and the closed value sets. Duplicate groups are dropped.
     /// </summary>
     public static IReadOnlyList<IReadOnlyList<AutoTagCondition>>? Normalize(
-        IEnumerable<IEnumerable<AutoTagCondition>?>? groups, IReadOnlyCollection<string> fields)
+        IEnumerable<IEnumerable<AutoTagCondition?>?>? groups, IReadOnlyCollection<string> fields)
     {
         var result = new List<IReadOnlyList<AutoTagCondition>>();
         foreach (var group in groups ?? [])

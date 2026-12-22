@@ -417,4 +417,114 @@ public class ComicInfoUpdaterTests : IDisposable
         Assert.Equal("Scanned by someone", info.Notes);
         Assert.Equal("Old", info.Translator);
     }
+
+    [Fact]
+    public void Replaces_junk_embedded_title_automatically_and_preserves_real_title_unless_opted_in()
+    {
+        var junkPath = CreateCbz("Berserk Ch.1.cbz", """
+            <?xml version="1.0"?>
+            <ComicInfo><Title>(1r0n)</Title><Number>1</Number></ComicInfo>
+            """);
+        var ch1 = new Chapter { Number = 1m, Title = "(1r0n)" };
+
+        Assert.True(ComicInfoUpdater.UpdateFile(
+            junkPath, TestSeries(), ReleaseNameParser.ParseFileName(junkPath), ch1,
+            chapterTitleFormat: "{Series Title} Ch.{Chapter Number}"));
+        Assert.Equal("Berserk Ch.1", ReadComicInfo(junkPath).Title);
+
+        var realPath = CreateCbz("Berserk Ch.2.cbz", """
+            <?xml version="1.0"?>
+            <ComicInfo><Title>The Brand</Title><Number>2</Number></ComicInfo>
+            """);
+        var ch2 = new Chapter { Number = 2m, Title = "The Brand" };
+
+        ComicInfoUpdater.UpdateFile(
+            realPath, TestSeries(), ReleaseNameParser.ParseFileName(realPath), ch2,
+            chapterTitleFormat: "Chapter {Chapter Number}", replaceChapterTitle: false);
+        Assert.Equal("The Brand", ReadComicInfo(realPath).Title);
+
+        Assert.True(ComicInfoUpdater.UpdateFile(
+            realPath, TestSeries(), ReleaseNameParser.ParseFileName(realPath), ch2,
+            chapterTitleFormat: "Chapter {Chapter Number}", replaceChapterTitle: true));
+        Assert.Equal("Chapter 2", ReadComicInfo(realPath).Title);
+    }
+
+    [Fact]
+    public void Preserves_editorial_and_manually_edited_bracketed_titles_when_replace_is_off()
+    {
+        var interludePath = CreateCbz("Berserk Ch.3.cbz", """
+            <?xml version="1.0"?>
+            <ComicInfo><Title>(Interlude)</Title><Number>3</Number></ComicInfo>
+            """);
+        var ch3 = new Chapter { Number = 3m, Title = "(Interlude)" };
+        ComicInfoUpdater.UpdateFile(
+            interludePath, TestSeries(), ReleaseNameParser.ParseFileName(interludePath), ch3,
+            chapterTitleFormat: "Chapter {Chapter Number}", replaceChapterTitle: false);
+        Assert.Equal("(Interlude)", ReadComicInfo(interludePath).Title);
+
+        var editedPath = CreateCbz("Berserk Ch.4.cbz", """
+            <?xml version="1.0"?>
+            <ComicInfo><Title>(1r0n)</Title><Number>4</Number></ComicInfo>
+            """);
+        var ch4 = new Chapter { Number = 4m, Title = "(1r0n)", EditedAt = DateTime.UtcNow };
+        ComicInfoUpdater.UpdateFile(
+            editedPath, TestSeries(), ReleaseNameParser.ParseFileName(editedPath), ch4,
+            chapterTitleFormat: "Chapter {Chapter Number}", replaceChapterTitle: false);
+        Assert.Equal("(1r0n)", ReadComicInfo(editedPath).Title);
+    }
+
+    [Fact]
+    public void Linked_unnumbered_chapter_keeps_parsed_volume_title_fallback()
+    {
+        var path = CreateCbz("Berserk v03.cbz", comicInfoXml: null);
+        var linked = new Chapter { Number = null, Volume = null, Title = null, IsOneShot = false };
+
+        ComicInfoUpdater.UpdateFile(path, TestSeries(), ReleaseNameParser.ParseFileName(path), linked);
+
+        Assert.Equal("Volume 3", ReadComicInfo(path).Title);
+    }
+
+    [Fact]
+    public void Imported_summary_survives_when_series_has_no_overview()
+    {
+        var path = CreateCbz("Berserk v06.cbz", "<ComicInfo><Summary>Imported summary</Summary></ComicInfo>");
+        var series = TestSeries();
+        series.Overview = null;
+
+        ComicInfoUpdater.UpdateFile(path, series, ReleaseNameParser.ParseFileName(path), null);
+
+        Assert.Equal("Imported summary", ReadComicInfo(path).Summary);
+    }
+
+    [Fact]
+    public void Oversized_comicinfo_is_replaced_without_reading_unbounded()
+    {
+        var padding = new string('x', 1024 * 1024 + 100);
+        var path = CreateCbz("Berserk v07.cbz", $"<ComicInfo><Series>Old</Series><Summary>{padding}</Summary></ComicInfo>");
+
+        var rewritten = ComicInfoUpdater.UpdateFile(path, TestSeries(), ReleaseNameParser.ParseFileName(path), null);
+
+        Assert.True(rewritten);
+        Assert.Equal("Berserk", ReadComicInfo(path).Series);
+    }
+
+    [Fact]
+    public void RewriteArchive_rejects_entry_exceeding_max_bytes_and_keeps_original()
+    {
+        var path = Path.Combine(_dir, "Bomb v01.cbz");
+        using (var archive = ZipFile.Open(path, ZipArchiveMode.Create))
+        {
+            var entry = archive.CreateEntry("001.jpg", CompressionLevel.Optimal);
+            using var stream = entry.Open();
+            var chunk = new byte[1024 * 1024];
+            for (var i = 0; i < 65; i++)
+            {
+                stream.Write(chunk);
+            }
+        }
+
+        Assert.Throws<InvalidDataException>(() =>
+            ComicInfoUpdater.UpdateFile(path, TestSeries(), ReleaseNameParser.ParseFileName(path), null));
+        Assert.False(File.Exists(path + ".partial"));
+    }
 }

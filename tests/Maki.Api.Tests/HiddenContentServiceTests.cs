@@ -69,10 +69,13 @@ public class HiddenContentServiceTests : IDisposable
     {
         // Turning embeddings off leaves the vectors on disk, so the index can still answer which
         // rows carry a hidden genre. If it did not, every hidden title would reappear on the rails.
-        // With the index unloaded the dump answers instead, and the index stays unloaded.
+        // With the index unloaded the dump answers instead, and the index stays unloaded. A title the
+        // index leaves out (here one with no vector, like a novel or an unrated title) is read from the dump
+        // either way (bug hunt L21-02).
         using var dump = new DumpDbBuilder();
         dump.AddSeries(1, "Scary", rating: 80, genresJson: """["Horror"]""")
-            .AddSeries(2, "Fine", rating: 80, genresJson: """["Comedy"]""");
+            .AddSeries(2, "Fine", rating: 80, genresJson: """["Comedy"]""")
+            .AddSeries(3, "Scary novel", rating: 80, genresJson: """["Horror"]""");
         var vectorPath = Path.Combine(_dir, "embeddings.db");
         var options = new EmbeddingOptions(_dir, vectorPath, _dir, EmbeddingModelProfile.Base with { Dimensions = 4 })
         {
@@ -90,11 +93,12 @@ public class HiddenContentServiceTests : IDisposable
 
         var service = Service("""{"terms":[{"kind":"genre","name":"Horror"}]}""", dumpOptions, vectors);
 
-        var hidden = await service.PredicateAsync([1L, 2L]);
+        var hidden = await service.PredicateAsync([1L, 2L, 3L]);
 
         Assert.NotNull(hidden);
         Assert.True(hidden(1));
         Assert.False(hidden(2));
+        Assert.True(hidden(3));
         Assert.Equal(indexLoaded, vectors.IsLoaded);
     }
 

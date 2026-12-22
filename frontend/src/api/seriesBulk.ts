@@ -48,6 +48,7 @@ export interface SeriesBulkResult {
 const CHUNK = 5000
 /** The hub pushes progress; this poll only covers a missed push or a reconnect. */
 const POLL_MS = 5000
+const MAX_POLL_FAILURES = 3
 
 function finished(status: SeriesBulkStatus) {
   return status.state === 'finished' || status.state === 'cancelled'
@@ -57,6 +58,7 @@ function waitFor(id: string, onStatus: (s: SeriesBulkStatus) => void, stop: Abor
   return new Promise((resolve) => {
     let settled = false
     let last: SeriesBulkStatus | null = null
+    let consecutiveFailures = 0
     const settle = (status: SeriesBulkStatus | null) => {
       if (settled) return
       settled = true
@@ -67,6 +69,7 @@ function waitFor(id: string, onStatus: (s: SeriesBulkStatus) => void, stop: Abor
     }
     const handle = (status: SeriesBulkStatus) => {
       if (settled || status.operationId !== id) return
+      consecutiveFailures = 0
       last = status
       onStatus(status)
       if (finished(status)) settle(status)
@@ -74,18 +77,28 @@ function waitFor(id: string, onStatus: (s: SeriesBulkStatus) => void, stop: Abor
     const poll = async () => {
       try {
         handle(await api<SeriesBulkStatus>(`/series/bulk/${id}`))
+        consecutiveFailures = 0
       } catch (err) {
-        // Gone after a server restart: nothing more will arrive, so stop waiting with what we have.
-        if (err instanceof ApiError && err.status === 404) settle(last)
+        // Gone after a server restart or signed out: nothing more will arrive, so stop waiting.
+        if (err instanceof ApiError && (err.status === 404 || err.status === 401 || err.status === 403)) {
+          settle(last)
+          return
+        }
+        consecutiveFailures += 1
+        if (consecutiveFailures >= MAX_POLL_FAILURES) settle(last)
       }
     }
     const cancel = () => {
       void api(`/series/bulk/${id}/cancel`, { method: 'POST' }).catch(() => {})
+      settle(last)
     }
     const off = onHubEvent<SeriesBulkStatus>('seriesBulkProgress', handle)
     const timer = setInterval(() => void poll(), POLL_MS)
     stop.addEventListener('abort', cancel)
-    if (stop.aborted) cancel()
+    if (stop.aborted) {
+      cancel()
+      return
+    }
     void poll()
   })
 }
@@ -134,7 +147,7 @@ export async function runSeriesBulk(
       stop,
     )
     doneBefore += queued.total ?? 0
-    if (final?.state === 'cancelled') {
+    if (final?.state === 'cancelled' || stop.aborted) {
       result.stopped = true
       break
     }

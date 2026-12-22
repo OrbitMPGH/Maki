@@ -1058,6 +1058,12 @@ public static class EmbeddingMath
     /// </param>
     /// <param name="PopularityRank">The stored global popularity rank, 0 when unknown.</param>
     /// <param name="Score">What <see cref="HybridScore"/> returned for the row.</param>
+    public const byte AvailFeel = 1 << 0;
+    public const byte AvailTaste = 1 << 1;
+    public const byte AvailEase = 1 << 2;
+    public const byte AvailCoRead = 1 << 3;
+    public const byte AvailGraph = 1 << 4;
+
     public readonly record struct CandidateFeatures(
         long Id,
         double Semantic,
@@ -1075,7 +1081,14 @@ public static class EmbeddingMath
         double Ease = 0,
         int Route = 0,
         long PopularityRank = 0,
-        double Score = 0);
+        double Score = 0,
+        byte AvailabilityFlags = 0,
+        int Year = 0,
+        int Chapters = 0,
+        byte TypeId = 0,
+        byte StatusId = 0,
+        double PageShareTerm = 0,
+        double DemoteTerm = 0);
 
     /// <summary>
     /// Weights for the hybrid score. Semantic similarity leads; genre/tag/author/quality
@@ -1145,7 +1158,26 @@ public static class EmbeddingMath
         double Avoid = 12.0,
         // The EASE item-item channel (Maki.Metadata.Ease). Set from EaseTuning.Weight only when its
         // table returned evidence, like Graph and CoRead, so it is 0 here and 4 on a request that has it.
-        double Ease = 0.0);
+        double Ease = 0.0,
+        // Per-surface override for RecommenderTuning.NormalizeEligibleChannels (null = use tuning).
+        bool? NormalizeEligible = null)
+    {
+        /// <summary>Explicit weights for the single-seed series rail, isolated from personal-shelf tuning.</summary>
+        public static Weights SeriesRail { get; } = new(NormalizeEligible: false);
+
+        /// <summary>
+        /// Wave 2 breadth-balanced personal-shelf blend (Genre 0.45, Tag 1.45, Author 0.60, Quality 0,
+        /// Taste 2.30, eligible-only channel normalization). Explicit so the personal Recommended tab
+        /// and series rail stay decoupled.
+        /// </summary>
+        public static Weights PersonalShelf { get; } = new(
+            Genre: 0.45,
+            Tag: 1.45,
+            Author: 0.60,
+            Quality: 0.0,
+            Taste: 2.30,
+            NormalizeEligible: true);
+    }
 
     /// <summary>
     /// Combines the semantic cosine with the structured signals into a single rank score.

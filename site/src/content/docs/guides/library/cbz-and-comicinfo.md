@@ -31,7 +31,7 @@ inside them.
 | --- | --- |
 | `Series` | The series' English title |
 | `LocalizedSeries` | Original title for English chapters. Other languages take an alt title in their language, else the original title |
-| `Title` | The chapter title. If there is none, `Chapter N`, or the series title for a chapter without a number |
+| `Title` | The chapter title, or what the [chapter title format](/Maki/guides/library/folder-layout/#chapter-titles) makes of it. If there is none, `Chapter N`, or the series title for a chapter without a number |
 | `Number` | The chapter number |
 | `Volume` | The chapter's volume, when the source gives one |
 | `Count` | The series' total chapters, only once the series is completed |
@@ -75,7 +75,8 @@ ComicInfo.xml rewritten. The **Write ComicInfo.xml into imported files** switch,
 
 - Series-level fields (title, summary, authors, genres) are standardized to Maki's metadata.
 - Number and volume always come from the linked chapter or the file name. The date comes from the
-  chapter when it has one. Title is kept unless it is empty.
+  chapter when it has one. Title is kept unless it is empty or only a release group tag such as
+  `(1r0n)`.
 - `SeriesGroup` takes the series' tags. A series with no tags keeps whatever the file already had.
 - `ScanInformation` and `Translator` take the chapter's scanlation group when Maki knows it, and
   `Notes` takes the source and quality tier when the file came from a source.
@@ -83,7 +84,10 @@ ComicInfo.xml rewritten. The **Write ComicInfo.xml into imported files** switch,
 
 Adding or removing a tag does not rewrite any files, since that would mean rewriting every chapter
 of the series at once. New downloads and newly adopted files pick up the current tags. To bring
-existing files up to date, select the series in the library and pick **ComicInfo** from the bulk actions.
+existing files up to date, select the series in the library and pick **ComicInfo** from the bulk actions,
+or use **Files → Update ComicInfo** in a series' **More actions** menu. Turn on **Replace existing
+chapter titles** there to overwrite the titles already in the files with the current chapter title
+format. Hardlinked files are skipped.
 
 Torrent imports rewrite ComicInfo.xml only when every file was copied. A hardlinked file is left
 alone, because a rewrite would replace the shared file with a full copy and undo the hardlink.

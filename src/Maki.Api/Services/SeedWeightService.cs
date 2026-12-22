@@ -1,3 +1,4 @@
+using Maki.Api.Auth;
 using Maki.Core.Configuration;
 using Maki.Core.Entities;
 using Maki.Core.Recommendations;
@@ -74,6 +75,19 @@ public record SeedSnapshot(
     public IReadOnlySet<long> WatchedAnime { get; init; } = new HashSet<long>();
 
     /// <summary>
+    /// Read signals collapsed strictly over positive effective copies (excluding dropped or untouched
+    /// duplicates). Null on hand-constructed snapshots, in which case callers fall back to
+    /// <see cref="Signals"/>.
+    /// </summary>
+    public IReadOnlyDictionary<long, SeriesReadSignal>? EffectiveSignals { get; init; }
+
+    /// <summary>
+    /// Local <c>Series.Id</c> rows that survived into the positive effective population (excluding
+    /// dropped, avoided, ignored, or untouched copies). Null on hand-constructed snapshots.
+    /// </summary>
+    public IReadOnlySet<int>? EffectiveSeriesIds { get; init; }
+
+    /// <summary>
     /// A digest of every input behind this snapshot, for callers that key a cache on it.
     /// <para>
     /// Hashed rather than spelled out because the inputs are the whole library, its weights and its
@@ -87,7 +101,9 @@ public record SeedSnapshot(
         $"|{string.Join(',', Effective.Weights.OrderBy(x => x.Key).Select(x => $"{x.Key}={x.Value:F4}"))}" +
         $"|{string.Join(',', Observed.Weights.OrderBy(x => x.Key).Select(x => $"{x.Key}={x.Value:F4}"))}" +
         $"|{string.Join(',', Signals.OrderBy(x => x.Key)
-            .Select(x => $"{x.Key}={x.Value.Completed}/{x.Value.Seconds}/{x.Value.LastReadAt?.Ticks}"))}" +
+            .Select(x => $"{x.Key}={x.Value.Completed}/{x.Value.Seconds}/{x.Value.LastReadAt?.Ticks}/{(x.Value.StatusCompleted ? 1 : 0)}/{x.Value.KnownChapters}"))}" +
+        $"|{string.Join(',', (EffectiveSignals ?? Signals).OrderBy(x => x.Key)
+            .Select(x => $"{x.Key}={x.Value.Completed}/{x.Value.Seconds}/{x.Value.LastReadAt?.Ticks}/{(x.Value.StatusCompleted ? 1 : 0)}/{x.Value.KnownChapters}"))}" +
         $"|{string.Join(',', Avoided.OrderBy(x => x.Key).Select(x => $"{x.Key}={x.Value:F4}"))}")))[..32];
 }
 
@@ -156,6 +172,7 @@ public class SeedWeightService(BehavioralTasteService taste, TasteTuning tuning,
         }
 
         var versions = await RecommendationFeedbackService.VersionsAsync(db, scope.UserId, ct);
+        var multiUser = await SingleUserMode.EnabledAccountsAsync(db, ct) > 1;
         var library = await db.Series
             .Where(s => s.MangaBakaId != null)
             .GroupBy(_ => 1)
@@ -164,7 +181,7 @@ public class SeedWeightService(BehavioralTasteService taste, TasteTuning tuning,
         object key = (Kind: "seed-snapshot", scope.UserId, scope.AllRootFolders,
             Folders: string.Join(',', scope.RootFolderIds.Order()), scope.MaxContentRating,
             versions.FeedbackRevision, versions.SignalRevision, library?.Count, library?.MaxId,
-            StatsEventService.VisibilityVersion);
+            StatsEventService.VisibilityVersion, multiUser);
 
         while (true)
         {
@@ -246,29 +263,31 @@ public class SeedWeightService(BehavioralTasteService taste, TasteTuning tuning,
     private async Task<SeedSnapshot> BuildSnapshotAsync(
         MakiDbContext db, ICurrentUser scope, CancellationToken ct)
     {
+        var multiUser = await SingleUserMode.EnabledAccountsAsync(db, ct) > 1;
         var rows = await db.Series
             .Where(s => s.MangaBakaId != null)
             .Select(s => new
             {
+                SeriesId = s.Id,
                 Id = (long)s.MangaBakaId!.Value,
                 s.Incognito,
                 s.ContentRating,
-                Rating = db.UserSeriesStates
+                UserState = db.UserSeriesStates
                     .Where(u => u.SeriesId == s.Id)
-                    .Select(u => u.Rating)
-                    .FirstOrDefault(),
-                Provisional = db.UserSeriesStates
-                    .Where(u => u.SeriesId == s.Id)
-                    .Select(u => u.ProvisionalRating)
+                    .Select(u => new
+                    {
+                        u.Rating,
+                        u.ProvisionalRating,
+                        u.AddedToLibraryAtUtc,
+                        u.Status,
+                        u.StatusChangedAt,
+                    })
                     .FirstOrDefault(),
                 s.Status,
                 s.TotalChapters,
-                AddedAt = db.UserSeriesStates
-                    .Where(u => u.SeriesId == s.Id)
-                    .Select(u => u.AddedToLibraryAtUtc)
-                    .FirstOrDefault(),
             })
             .OrderBy(r => r.Id)
+            .ThenBy(r => r.SeriesId)
             .ToListAsync(ct);
 
         var libraryIds = rows.Select(r => r.Id).Distinct().ToList();
@@ -284,8 +303,17 @@ public class SeedWeightService(BehavioralTasteService taste, TasteTuning tuning,
         var observedRows = rows
             .Where(r => r.Incognito != IncognitoMode.Full &&
                 (r.ContentRating is null || allowed.Contains(r.ContentRating)))
-            .Select(r => new SeedRow(r.Id, r.Rating, r.AddedAt,
-                r.Rating is null ? r.Provisional : null, r.Status == SeriesStatus.Completed, r.TotalChapters))
+            .Select(r => new SeedRow(
+                r.SeriesId,
+                r.Id,
+                r.UserState?.Rating,
+                r.UserState?.AddedToLibraryAtUtc,
+                r.UserState?.Rating is null ? r.UserState?.ProvisionalRating : null,
+                r.Status == SeriesStatus.Completed,
+                r.TotalChapters,
+                r.UserState?.Status ?? ReadingStatus.PlanToRead,
+                r.UserState is not null &&
+                    (r.UserState.Status != ReadingStatus.PlanToRead || r.UserState.StatusChangedAt is not null)))
             .ToList();
         var effectiveRows = observedRows.Where(r => !ignored.Contains(r.Id)).ToList();
         var observedIds = observedRows.Select(r => r.Id).Distinct().ToList();
@@ -301,10 +329,13 @@ public class SeedWeightService(BehavioralTasteService taste, TasteTuning tuning,
         // most of these are not shelf rows either; a low rating can only ever be one.
         var disliked = await RecommendationFeedbackService.DislikedAsync(db, scope.UserId, ct);
 
-        // Read before the avoid pass: a "so far" rating's strength depends on how far the reader got.
-        // Over the wider population, narrowed in memory below: the effective ids are a subset, so a
-        // second query would fetch the same progress rows only to throw some away.
-        var signals = await taste.ReadSignalsAsync(db, scope.UserId, observedIds, ct);
+        // Keep signals keyed by local SeriesId until visibility, Dropped status, and multi-user
+        // personal interaction have been checked per copy; collapse to MangaBakaId afterwards.
+        var signalsBySeries = await taste.ReadSignalsBySeriesAsync(
+            db, scope.UserId, [.. observedRows.Select(r => r.SeriesId)], ct);
+        var observedSignals = BehavioralTasteService.CollapseByMangaBakaId(
+            observedRows.Select(r => (r.SeriesId, r.Id)), signalsBySeries);
+
         var avoided = new Dictionary<long, double>();
         foreach (var id in disliked.Except(ignored))
         {
@@ -314,7 +345,7 @@ public class SeedWeightService(BehavioralTasteService taste, TasteTuning tuning,
         foreach (var r in effectiveRows)
         {
             var strength = r.Provisional is { } soFar
-                ? ProvisionalRatingPolicy.AvoidStrength(soFar, ConfidenceOf(r, signals))
+                ? ProvisionalRatingPolicy.AvoidStrength(soFar, ConfidenceOf(r, signalsBySeries))
                 : RecommendationFeedbackPolicy.AvoidStrength(r.Rating ?? 0);
             // Max, not overwrite. Both actions say the same thing, so a title that is both thumbed
             // down and rated 4 is pushed by the stronger of the two rather than by whichever the
@@ -330,31 +361,49 @@ public class SeedWeightService(BehavioralTasteService taste, TasteTuning tuning,
         // carry no rating, so a row still present here would come back as a positive seed on read
         // depth alone, which is the opposite of what the reader said. A thumbs down on a shelf title
         // says exactly the same thing, so it leaves the same way rather than steering and being
-        // subtracted at once. The observed half keeps both, because it describes the shelf.
+        // subtracted at once.
+        // A series marked Dropped also leaves the positive population (it only enters Avoided when
+        // also rated <= 4 or thumbed down), beating a high rating, read depth, or a prior thumbs up.
+        // On multi-user instances, a series another user added stays out of positive seeds until this
+        // reader touches that copy (adds, reads, rates, or sets a reading status); single-user
+        // instances stay unchanged. The observed half keeps all visible shelf rows because it
+        // describes the shelf.
         var positiveRows = effectiveRows
-            .Where(r => !avoided.ContainsKey(r.Id))
+            .Where(r => !avoided.ContainsKey(r.Id)
+                && r.UserStatus != ReadingStatus.Dropped
+                && (!multiUser || TouchedByReader(r, signalsBySeries)))
             .ToList();
+        var positiveIdSet = positiveRows.Select(r => r.Id).ToHashSet();
+        var droppedIds = effectiveRows
+            .Where(r => r.UserStatus == ReadingStatus.Dropped && !positiveIdSet.Contains(r.Id))
+            .Select(r => r.Id)
+            .ToHashSet();
+        var effectiveSignals = BehavioralTasteService.CollapseByMangaBakaId(
+            positiveRows.Select(r => (r.SeriesId, r.Id)), signalsBySeries);
 
         var behavioural = await TasteWeightingEnabledAsync(ct);
         var addWeighting =
             await settings.GetAsync(SettingKeys.RecommendationsPersonalAddWeighting, ct) != "false";
         var now = DateTime.UtcNow;
 
-        var effectiveWeights = Weigh(positiveRows, signals, behavioural, addWeighting, now);
+        var effectiveWeights = Weigh(positiveRows, signalsBySeries, effectiveSignals, behavioural, addWeighting, now);
         if (tuning.UnreadSeedScale != 1.0)
         {
-            foreach (var r in positiveRows.Where(r => r.Rating is null && r.Provisional is null &&
-                (!signals.TryGetValue(r.Id, out var signal) || signal.Completed <= 0)))
+            foreach (var group in positiveRows.GroupBy(r => r.Id))
             {
-                effectiveWeights[r.Id] = effectiveWeights.GetValueOrDefault(r.Id, 1) * tuning.UnreadSeedScale;
+                if (group.All(r => r.Rating is null && r.Provisional is null)
+                    && (!effectiveSignals.TryGetValue(group.Key, out var signal) || !signal.HasReading))
+                {
+                    effectiveWeights[group.Key] = effectiveWeights.GetValueOrDefault(group.Key, 1) * tuning.UnreadSeedScale;
+                }
             }
         }
 
         var shelfIds = libraryIds.ToHashSet();
         var offShelf = tuning.OffShelfSeedScale;
-        // A liked title the reader then rated 2 is a contradiction they created, and the rating
-        // wins: it is the considered action, same argument as LikedWeight's own remarks.
-        foreach (var id in liked.Where(id => !avoided.ContainsKey(id)))
+        // A liked title the reader then rated 2 or marked Dropped is a contradiction they created,
+        // and the shelf decision wins: it is the considered action, same argument as LikedWeight's own remarks.
+        foreach (var id in liked.Where(id => !avoided.ContainsKey(id) && !droppedIds.Contains(id)))
         {
             if (!shelfIds.Contains(id) && offShelf != 1.0)
             {
@@ -438,7 +487,7 @@ public class SeedWeightService(BehavioralTasteService taste, TasteTuning tuning,
         return new SeedSnapshot(
             new SeedWeights(libraryIds, effectiveWeights,
                 positiveIds
-                    .Concat(liked.Where(id => !avoided.ContainsKey(id) && effectiveWeights.ContainsKey(id)))
+                    .Concat(liked.Where(id => !avoided.ContainsKey(id) && !droppedIds.Contains(id) && effectiveWeights.ContainsKey(id)))
                     // Seeds and nothing else, exactly like a liked title: not LibraryIds, which is
                     // the owned-candidate list, and not the observed population, which describes a
                     // shelf these are not on. Being a seed is also what keeps a matched title out of
@@ -447,17 +496,20 @@ public class SeedWeightService(BehavioralTasteService taste, TasteTuning tuning,
                     .Distinct().Order().ToList()),
             // The shelf half keeps its low-rated rows: it describes what the reader owns, and a
             // profile chart that dropped everything they disliked would describe a different shelf.
-            new SeedWeights(libraryIds, Weigh(observedRows, signals, behavioural, addWeighting, now), observedIds),
-            signals,
+            new SeedWeights(libraryIds, Weigh(observedRows, signalsBySeries, observedSignals, behavioural, addWeighting, now), observedIds),
+            observedSignals,
             avoided)
         {
             WatchedAnime = watchedAnime,
+            EffectiveSignals = effectiveSignals,
+            EffectiveSeriesIds = positiveRows.Select(r => r.SeriesId).ToHashSet(),
         };
     }
 
     private Dictionary<long, double> Weigh(
         IReadOnlyList<SeedRow> population,
-        IReadOnlyDictionary<long, SeriesReadSignal> signals,
+        IReadOnlyDictionary<int, SeriesReadSignal> signalsBySeries,
+        IReadOnlyDictionary<long, SeriesReadSignal> collapsedSignals,
         bool behavioural,
         bool addWeighting,
         DateTime now)
@@ -473,7 +525,7 @@ public class SeedWeightService(BehavioralTasteService taste, TasteTuning tuning,
         // this only ever fills in seeds the user never rated.
         if (behavioural)
         {
-            foreach (var (id, weight) in taste.Weights(signals, ids))
+            foreach (var (id, weight) in taste.Weights(collapsedSignals, ids))
             {
                 seedWeights[id] = seedWeights.TryGetValue(id, out var rated)
                     ? TasteWeights.Blend(rated, weight, tuning)
@@ -486,7 +538,7 @@ public class SeedWeightService(BehavioralTasteService taste, TasteTuning tuning,
         // rather than being blended.
         foreach (var r in population.Where(r => r.Provisional is >= 1 and <= 10))
         {
-            seedWeights[r.Id] = ProvisionalRatingPolicy.Weight(r.Provisional!.Value, ConfidenceOf(r, signals), tuning);
+            seedWeights[r.Id] = ProvisionalRatingPolicy.Weight(r.Provisional!.Value, ConfidenceOf(r, signalsBySeries), tuning);
         }
 
         if (addWeighting)
@@ -507,14 +559,22 @@ public class SeedWeightService(BehavioralTasteService taste, TasteTuning tuning,
         return seedWeights;
     }
 
-    private static double ConfidenceOf(SeedRow r, IReadOnlyDictionary<long, SeriesReadSignal> signals) =>
+    private static bool TouchedByReader(SeedRow r, IReadOnlyDictionary<int, SeriesReadSignal> signalsBySeries) =>
+        r.AddedAt is not null
+        || r.Rating is not null
+        || r.Provisional is not null
+        || r.HasPersonalStatus
+        || signalsBySeries.ContainsKey(r.SeriesId);
+
+    private static double ConfidenceOf(SeedRow r, IReadOnlyDictionary<int, SeriesReadSignal> signalsBySeries) =>
         ProvisionalRatingPolicy.Confidence(
-            signals.TryGetValue(r.Id, out var signal) ? signal.Completed : 0, r.TotalChapters, r.Completed);
+            signalsBySeries.TryGetValue(r.SeriesId, out var signal) ? signal.Completed : 0, r.TotalChapters, r.Completed);
 
     /// <param name="Provisional">The "so far" score, only when there is no final <paramref name="Rating"/>.</param>
     private sealed record SeedRow(
-        long Id, double? Rating, DateTime? AddedAt, double? Provisional = null, bool Completed = false,
-        int? TotalChapters = null);
+        int SeriesId, long Id, double? Rating, DateTime? AddedAt, double? Provisional = null, bool Completed = false,
+        int? TotalChapters = null, ReadingStatus UserStatus = ReadingStatus.PlanToRead,
+        bool HasPersonalStatus = false);
 
     /// <summary>
     /// The subset of <paramref name="ids"/> the dump rates at or below the reader's ceiling, or null

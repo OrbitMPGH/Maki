@@ -93,15 +93,17 @@ public class ReaderCohortSnapshotTests : IDisposable
         Assert.False(File.Exists(cache.SnapshotPath));
     }
 
-    private const ulong Magic = 0x315452484F434B4D;
+    private const ulong Magic = ReaderCohortCache.SnapshotMagic;
 
     /// <summary>A two-series, two-cohort snapshot in the current layout, valid or not.</summary>
     private static void SaveColumns(string path, string key, long[] ids, int[] offsets, byte[] cohorts) =>
         SnapshotFile.Save(path, Magic, key, writer =>
         {
             SnapshotFile.WriteArray<long>(writer, ids);
+            writer.Write(false); // wide counts
             SnapshotFile.WriteArray<int>(writer, [4, 2]);
             SnapshotFile.WriteArray<int>(writer, [3, 1]);
+            writer.Write(false); // wide means
             SnapshotFile.WriteArray<float>(writer, [70f, 0f]);
             SnapshotFile.WriteArray<int>(writer, offsets);
             SnapshotFile.WriteArray<byte>(writer, cohorts);

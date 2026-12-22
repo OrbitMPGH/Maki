@@ -302,7 +302,7 @@ public class CoReadInstallerTests : IDisposable
         {
             conn.Open();
             using var create = conn.CreateCommand();
-            create.CommandText = PairSchema + """
+            create.CommandText = "PRAGMA synchronous = OFF; PRAGMA journal_mode = MEMORY;\n" + PairSchema + """
                 CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
                 """;
             create.ExecuteNonQuery();
@@ -420,7 +420,7 @@ public class CoReadInstallerTests : IDisposable
         byte[] raw, long pairCount, long? advertisedPairs, int schemaVersion, string? sha256Override,
         bool withBom)
     {
-        using var compressor = new Compressor(3);
+        using var compressor = new Compressor(1);
         var compressed = compressor.Wrap(raw).ToArray();
         _handler.Artifact = compressed;
 

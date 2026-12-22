@@ -50,12 +50,12 @@ public static class PdfReader
     public const int FingerprintEdge = 800;
 
     private const int MaxCachedDocuments = 2;
-    private const int MaxPooledBuffers = 2;
+    private const int MaxPooledBuffers = 1;
     private const int MaxPendingEvictions = 64;
-    private const int MaxRetainedBufferBytes = 32 * 1024 * 1024;
+    private const int MaxRetainedBufferBytes = 16 * 1024 * 1024;
     private const long MaxBytesReadPerDocument = 12L * 1024 * 1024;
     private const int MaxRendersPerDocument = 16;
-    private static readonly TimeSpan IdleTimeout = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan IdleTimeout = TimeSpan.FromSeconds(5);
     private static readonly StringComparer PathComparer =
         OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
 

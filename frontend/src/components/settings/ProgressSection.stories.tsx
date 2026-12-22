@@ -30,6 +30,19 @@ export const WithGoals: Story = {
   },
 }
 
+
+/** On a phone the period control wraps, so a yearly goal can still be picked. */
+export const WithGoalsOnPhone: Story = {
+  parameters: { viewport: { defaultViewport: 'mobile1' } },
+  globals: { viewport: { value: 'mobile1', isRotated: false } },
+  play: async ({ canvas, userEvent }) => {
+    const yearly = await canvas.findByText('Every year')
+    await expect(yearly.getBoundingClientRect().right).toBeLessThanOrEqual(window.innerWidth)
+    await userEvent.click(yearly)
+    await waitFor(() => expect(canvas.getByRole('radio', { name: 'Every year' })).toBeChecked())
+  },
+}
+
 export const TrackingOff: Story = {
   parameters: {
     msw: settingsMsw(http.get(api('/progress/settings'), () => HttpResponse.json({ ...progressSettings, enabled: false }))),
@@ -67,13 +80,16 @@ export const RemoveAGoal: Story = {
 export const Loading: Story = {
   parameters: { msw: settingsMsw(http.get(api('/progress/settings'), () => neverResolve())) },
   play: async ({ canvas }) => {
-    await expect(canvas.queryByRole('heading', { name: /Progress/ })).toBeNull()
+    await expect(await canvas.findByRole('heading', { name: /Progress/ })).toBeVisible()
+    await expect(canvas.queryByRole('switch')).toBeNull()
   },
 }
 
 export const LoadFailed: Story = {
   parameters: { msw: settingsMsw(http.get(api('/progress/settings'), () => failWith(500))) },
   play: async ({ canvas }) => {
-    await expect(canvas.queryByRole('heading', { name: /Progress/ })).toBeNull()
+    await expect(await canvas.findByRole('heading', { name: /Progress/ })).toBeVisible()
+    await expect(await canvas.findByText("Couldn't load your progress settings")).toBeVisible()
+    await expect(canvas.getByRole('button', { name: 'Retry' })).toBeVisible()
   },
 }

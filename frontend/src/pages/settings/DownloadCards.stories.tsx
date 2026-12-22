@@ -15,6 +15,7 @@ import {
   DownloadClientCard,
   DownloadQueueSection,
   FlareSolverrCard,
+  MadokamiCard,
   IndexerSection,
   ReadFileCleanupSection,
   SourceLanguageSection,
@@ -107,6 +108,39 @@ export const DownloadQueueSaveRejected: Story = {
     await waitFor(() => expect(canvas.getByRole('button', { name: 'Save' })).toBeEnabled())
     await expect(await canvas.findByText('Unsaved')).toBeVisible()
     await expect(within(document.body).queryByText('Saved')).toBeNull()
+  },
+}
+
+export const DownloadQueueRangeErrorOnField: Story = {
+  parameters: {
+    msw: settingsMsw(
+      http.put(api('/settings/download'), () =>
+        failWith(400, 'Concurrent downloads must be between 1 and 8.', 'error.settings.concurrentDownloadsRange'),
+      ),
+    ),
+  },
+  play: async ({ canvas, userEvent }) => {
+    await waitFor(() => expect(canvas.getByRole('button', { name: /^Chapters at once.*2/ })).toBeVisible())
+    await openRow(canvas, userEvent, /^Chapters at once/)
+    const field = await canvas.findByRole('textbox', { name: 'Concurrent chapter downloads' })
+    await waitFor(() => expect(field).toHaveValue('2'))
+    await userEvent.clear(field)
+    await userEvent.type(field, '3')
+    // Saved from the first page, the refusal opens the field's page and shows under the field.
+    await userEvent.click(canvas.getByRole('button', { name: /^Back/ }))
+    await userEvent.click(await canvas.findByRole('button', { name: 'Save' }))
+    const refused = await canvas.findByRole('textbox', { name: 'Concurrent chapter downloads' })
+    await waitFor(() => expect(refused).toHaveAttribute('aria-invalid', 'true'))
+    await expect(canvas.getByText('Concurrent downloads must be between 1 and 8.')).toBeVisible()
+    // Shown on the field only: no toast repeats it.
+    await new Promise((resolve) => setTimeout(resolve, 400))
+    await expect(within(document.body).getAllByText('Concurrent downloads must be between 1 and 8.')).toHaveLength(1)
+    // Discard puts the saved value back and clears the error, which stays gone when the same value is typed again.
+    await userEvent.click(canvas.getByRole('button', { name: 'Discard' }))
+    await waitFor(() => expect(refused).not.toHaveAttribute('aria-invalid', 'true'))
+    await userEvent.clear(refused)
+    await userEvent.type(refused, '3')
+    await expect(refused).not.toHaveAttribute('aria-invalid', 'true')
   },
 }
 
@@ -213,10 +247,9 @@ export const Sources: Story = {
 export const SourcesPickByQuality: Story = {
   render: () => <SourcePrioritySection />,
   play: async ({ canvas, userEvent }) => {
-    await waitFor(async () => {
-      await userEvent.click(await canvas.findByRole('radio', { name: 'Best measured quality' }))
-      await expect(await canvas.findByText('Unsaved')).toBeVisible()
-    })
+    await canvas.findByText(/of 8 sources enabled/)
+    await userEvent.click(await canvas.findByRole('radio', { name: 'Best measured quality' }))
+    await expect(await canvas.findByText('Unsaved')).toBeVisible()
   },
 }
 
@@ -234,6 +267,16 @@ export const FlareSolverr: Story = {
   play: async ({ canvas }) => {
     const url = await canvas.findByRole('textbox', { name: 'URL' })
     await waitFor(() => expect(url).toHaveValue('http://192.168.1.10:8191'))
+  },
+}
+
+export const Madokami: Story = {
+  render: () => <MadokamiCard />,
+  play: async ({ canvas, userEvent }) => {
+    const username = await canvas.findByRole('textbox', { name: 'Username' })
+    await waitFor(() => expect(username).toHaveValue('reader'))
+    await userEvent.click(await canvas.findByRole('button', { name: 'Test' }))
+    await expect(await within(document.body).findByText('Madokami is reachable')).toBeVisible()
   },
 }
 

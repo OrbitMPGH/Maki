@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useState } from 'react'
+import { useReducer, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Button, Group, PasswordInput, Select, TextInput } from '@mantine/core'
 import { SettingsSection } from '../pages/settings/SettingsSection'
@@ -98,7 +98,7 @@ export function ConnectionForm({
   const form = useConnectionForm(name, title, fields)
   return (
     <ConnectionFieldRow form={form}>
-      <SaveButton dirty={form.dirty} loading={form.saving} onClick={form.save} />
+      <SaveButton dirty={form.dirty} loading={form.saving} onClick={form.save} onDiscard={form.reset} />
     </ConnectionFieldRow>
   )
 }
@@ -110,16 +110,16 @@ function useConnectionForm(name: ConnectionName, title: string, allFields: Conne
   const [values, setValues] = useState<Record<string, string>>({})
   const [discarded, discard] = useReducer((n: number) => n + 1, 0)
   const resolve = (v: FieldValues) => (typeof allFields === 'function' ? allFields(v) : allFields)
+  // Loaded during render rather than in an effect, which left one commit with empty fields against
+  // the saved ones: the card flashed Unsaved, Discard and Save as it arrived.
+  const [loadedFrom, setLoadedFrom] = useState<{ saved: typeof saved; discarded: number } | null>(null)
+  if (saved && (loadedFrom?.saved !== saved || loadedFrom.discarded !== discarded)) {
+    const next: Record<string, string> = {}
+    for (const f of resolve(saved)) next[f.key] = saved[f.key] ?? ''
+    setLoadedFrom({ saved, discarded })
+    setValues(next)
+  }
   const fields = resolve(values)
-
-  useEffect(() => {
-    if (saved) {
-      const next: Record<string, string> = {}
-      for (const f of resolve(saved)) next[f.key] = saved[f.key] ?? ''
-      setValues(next)
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [saved, discarded])
 
   const dirty = saved !== undefined && fields.some((f) => (values[f.key] ?? '') !== (saved[f.key] ?? ''))
 
@@ -130,7 +130,8 @@ function useConnectionForm(name: ConnectionName, title: string, allFields: Conne
     fields,
     values,
     loaded: saved !== undefined,
-    configured: Boolean(saved?.url),
+    // A login (no URL) counts once both halves are saved.
+    configured: Boolean(saved?.url ?? (saved?.username && saved?.password)),
     setValue: (key: string, value: string) => setValues((v) => ({ ...v, [key]: value })),
     dirty,
     saving: save.isPending,

@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, waitFor, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
 import type { DumpProgress, MetadataSettings } from '../api/hooks'
-import { api } from '../../.storybook/mocks/api'
+import { api, neverResolve } from '../../.storybook/mocks/api'
 import { continueReading } from '../../.storybook/mocks/home'
 import { downloadingDump, idleDump } from '../../.storybook/mocks/shell/wizard'
 import MetadataGatePage from './MetadataGatePage'
@@ -122,6 +122,38 @@ export const NothingToResume: Story = {
   },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText(/The server is downloading it now/)).toBeVisible()
-    await expect(canvas.queryByRole('region', { name: 'Continue reading' })).toBeNull()
+    await waitFor(() => expect(canvas.queryByRole('region', { name: 'Continue reading' })).toBeNull())
+  },
+}
+
+/** Rows hold the list's place while it loads, so the centred card does not jump when it lands. */
+export const ReadingListLoading: Story = {
+  parameters: {
+    auth: 'reader',
+    msw: [
+      http.get(api('/settings/metadata'), () => HttpResponse.json(missing)),
+      http.get(api('/home/reading'), () => neverResolve()),
+    ],
+  },
+  play: async ({ canvas }) => {
+    const list = await canvas.findByRole('region', { name: 'Continue reading' })
+    await expect(list).toHaveAttribute('aria-busy', 'true')
+    await expect(list.querySelectorAll('.next-up-row')).toHaveLength(3)
+  },
+}
+
+/** A failed reading list says so with Retry, rather than looking like nothing to resume. */
+export const ReadingListFailed: Story = {
+  parameters: {
+    auth: 'reader',
+    msw: [
+      http.get(api('/settings/metadata'), () => HttpResponse.json(missing)),
+      http.get(api('/home/reading'), () => HttpResponse.json({ code: 'internal' }, { status: 500 })),
+    ],
+  },
+  play: async ({ canvas }) => {
+    const alert = await canvas.findByRole('alert')
+    await expect(alert).toHaveTextContent("Couldn't load your reading list")
+    await expect(within(alert).getByRole('button', { name: 'Retry' })).toBeEnabled()
   },
 }

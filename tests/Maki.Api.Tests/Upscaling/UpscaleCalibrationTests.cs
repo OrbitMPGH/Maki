@@ -790,6 +790,8 @@ public sealed class UpscaleCalibrationTests : IDisposable
         var measuring = calibration.MeasureNowAsync(UpscaleModelId.Maki2x, await Options(), _ => { }, _ => { }, default);
         await held.Task.WaitAsync(Wait);
 
+        // Keep the background loop from calibrating immediately after SettingsSaved so we only observe the superseded run's state.
+        calibration.QuietBefore = TimeSpan.FromMinutes(1);
         calibration.SettingsSaved(await Options(), (await Options()) with { Threads = 2 });
         var run = await measuring.WaitAsync(Wait);
 

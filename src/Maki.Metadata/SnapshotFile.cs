@@ -27,7 +27,7 @@ namespace Maki.Metadata;
 /// </summary>
 internal static class SnapshotFile
 {
-    private const ulong Trailer = 0x2E444E4549584449; // "IDXIEND."
+    internal const ulong Trailer = 0x2E444E4549584449; // "IDXIEND."
     private const int Alignment = 16;
     private const int StreamBufferSize = 64 * 1024;
 
@@ -120,19 +120,7 @@ internal static class SnapshotFile
         public void Commit(string targetPath)
         {
             Finish();
-            try
-            {
-                File.Move(tempPath, targetPath, overwrite: true);
-            }
-            catch (Exception ex) when (ex is UnauthorizedAccessException or IOException
-                                       && ex is not FileNotFoundException && File.Exists(tempPath) && File.Exists(targetPath))
-            {
-                // Windows refuses to move over a file that is mapped, but lets it be deleted because
-                // every mapping opens it with FileShare.Delete; the old mapping keeps reading.
-                File.Delete(targetPath);
-                File.Move(tempPath, targetPath);
-            }
-
+            ReplaceFile(tempPath, targetPath);
             _committed = true;
         }
 
@@ -357,6 +345,78 @@ internal static class SnapshotFile
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+        }
+    }
+
+    /// <summary>
+    /// True when <paramref name="durablePath"/> should be preferred over <paramref name="legacyDbPath"/>.
+    /// If a user downgraded to an older release that installed a newer legacy <c>.db</c> while leaving
+    /// an older durable file behind, the newer legacy file wins instead of being shadowed.
+    /// </summary>
+    public static bool PreferDurable(string durablePath, string legacyDbPath)
+    {
+        if (!File.Exists(durablePath))
+        {
+            return false;
+        }
+
+        if (!File.Exists(legacyDbPath))
+        {
+            return true;
+        }
+
+        return File.GetLastWriteTimeUtc(durablePath) >= File.GetLastWriteTimeUtc(legacyDbPath);
+    }
+
+    /// <summary>
+    /// Atomically replaces <paramref name="targetPath"/> with <paramref name="sourcePath"/>,
+    /// handling Windows' refusal to move over a currently memory-mapped file (opened with
+    /// <see cref="FileShare.Delete"/> so rename-aside then move succeeds while old mappings keep
+    /// reading, and restores the previous target if the move fails).
+    /// </summary>
+    public static void ReplaceFile(string sourcePath, string targetPath)
+    {
+        try
+        {
+            File.Move(sourcePath, targetPath, overwrite: true);
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException
+                                   && ex is not FileNotFoundException && File.Exists(sourcePath) && File.Exists(targetPath))
+        {
+            var backup = $"{targetPath}.{Guid.NewGuid():N}.old";
+            try
+            {
+                File.Move(targetPath, backup);
+            }
+            catch (Exception moveEx) when (moveEx is UnauthorizedAccessException or IOException)
+            {
+                // Some filesystems disallow renaming an open mapped file but allow delete-on-close.
+                File.Delete(targetPath);
+                File.Move(sourcePath, targetPath);
+                return;
+            }
+
+            try
+            {
+                File.Move(sourcePath, targetPath);
+            }
+            catch
+            {
+                try
+                {
+                    if (!File.Exists(targetPath) && File.Exists(backup))
+                    {
+                        File.Move(backup, targetPath);
+                    }
+                }
+                catch (Exception restoreEx) when (restoreEx is IOException or UnauthorizedAccessException)
+                {
+                }
+
+                throw;
+            }
+
+            TryDelete(backup);
         }
     }
 

@@ -96,12 +96,19 @@ export function UpgradeNowResultModal({
                 const measurement = candidate.probed ? measurementText(candidate) : null
                 return (
                   <div key={`${candidate.mappingId}-${candidate.sourceChapterId}`} className="modal-row">
-                    <Text size="sm" truncate>
+                    <Text size="sm" truncate style={{ flexShrink: 0, maxWidth: '45%' }}>
                       {sourceLabel(candidate.sourceName)}
                     </Text>
-                    <Text size="sm" c="var(--ink-3)" ta="right">
-                      {measurement ? now`${reasonText} - ${measurement}` : reasonText}
-                    </Text>
+                    <div style={{ flex: 1, minWidth: 0, textAlign: 'right' }}>
+                      <Text size="sm" c="var(--ink-3)">
+                        {reasonText}
+                      </Text>
+                      {measurement && (
+                        <Text size="xs" c="var(--ink-4)" className="tnum">
+                          {measurement}
+                        </Text>
+                      )}
+                    </div>
                   </div>
                 )
               })}

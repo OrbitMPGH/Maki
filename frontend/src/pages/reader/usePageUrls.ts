@@ -23,17 +23,28 @@ export function usePageUrls(
   enabled = true,
 ) {
   const [ready, setReady] = useState(() => apiRootNow() !== null && (thumb || avifSupportNow() !== null))
+  const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     if (ready || !enabled || !pageCount) return
     let cancelled = false
-    void Promise.all([getInitialize(), thumb ? null : avifSupport()]).then(() => {
-      if (!cancelled) setReady(true)
-    })
+    let retryTimer: ReturnType<typeof setTimeout> | undefined
+    void Promise.all([getInitialize(), thumb ? null : avifSupport()]).then(
+      () => {
+        if (!cancelled) setReady(true)
+      },
+      () => {
+        if (cancelled) return
+        retryTimer = setTimeout(() => {
+          if (!cancelled) setAttempt((n) => n + 1)
+        }, 1500)
+      },
+    )
     return () => {
       cancelled = true
+      if (retryTimer !== undefined) clearTimeout(retryTimer)
     }
-  }, [ready, enabled, pageCount, thumb])
+  }, [ready, enabled, pageCount, thumb, attempt])
 
   return useMemo(() => {
     if (!enabled || !pageCount || !ready) return EMPTY_URLS

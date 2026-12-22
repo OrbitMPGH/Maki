@@ -1,4 +1,6 @@
 using System.Reflection;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using Maki.Data;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore.Migrations;
@@ -40,7 +42,6 @@ public static class RestoreBootstrap
                 var live = paths.DatabasePath + suffix;
                 if (!File.Exists(live))
                 {
-                    File.Delete(live + PreRestoreSuffix);
                     continue;
                 }
                 File.Move(live, live + PreRestoreSuffix, overwrite: true);
@@ -52,6 +53,26 @@ public static class RestoreBootstrap
             File.Move(stagedDb, paths.DatabasePath, overwrite: true);
             movedIn = true;
             EnsureOpens(paths.DatabasePath);
+
+            // Only drop stale .pre-restore sidecars for missing live files once the new restore is verified.
+            foreach (var suffix in Sidecars)
+            {
+                var live = paths.DatabasePath + suffix;
+                if (renamed.Contains(live))
+                {
+                    continue;
+                }
+
+                // The restore has landed: failing to tidy a leftover must not roll it back.
+                try
+                {
+                    File.Delete(live + PreRestoreSuffix);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    logger.LogWarning("Could not delete stale {File}: {Error}", live + PreRestoreSuffix, ex.Message);
+                }
+            }
         }
         catch (Exception ex)
         {
@@ -66,9 +87,9 @@ public static class RestoreBootstrap
         {
             try
             {
-                File.Copy(stagedConfig, paths.ConfigFile, overwrite: true);
+                ApplyStagedConfig(stagedConfig, paths.ConfigFile);
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
             {
                 logger.LogError("Restored database in place, but config.json could not be replaced: {Error}", ex.Message);
             }
@@ -76,6 +97,39 @@ public static class RestoreBootstrap
 
         TryDeleteDirectory(paths.RestorePendingDir, logger);
         logger.LogInformation("Restore complete");
+    }
+
+    /// <summary>
+    /// Keys that describe this host rather than the instance. A restore usually moves an instance to
+    /// another machine (a desktop backup into Docker, or back), where the backup's <c>localhost</c>
+    /// left the container unreachable and its <c>*</c> opened a laptop to every network.
+    /// </summary>
+    internal static readonly string[] HostKeys = [nameof(ConfigFile.Port), nameof(ConfigFile.BindAddress)];
+
+    /// <summary>
+    /// Writes the backup's config.json over the live one, keeping the live file's <see cref="HostKeys"/>.
+    /// A key the live file lacks is dropped so this host's default applies.
+    /// </summary>
+    private static void ApplyStagedConfig(string staged, string live)
+    {
+        var restored = JsonNode.Parse(File.ReadAllText(staged)) as JsonObject
+            ?? throw new JsonException("config.json in the backup is not a JSON object");
+        JsonObject? current = null;
+        try
+        {
+            if (File.Exists(live)) current = JsonNode.Parse(File.ReadAllText(live)) as JsonObject;
+        }
+        catch (JsonException) { }
+        foreach (var key in HostKeys)
+        {
+            foreach (var name in restored.Select(p => p.Key).Where(k => k.Equals(key, StringComparison.OrdinalIgnoreCase)).ToList())
+                restored.Remove(name);
+            var kept = current?.FirstOrDefault(p => p.Key.Equals(key, StringComparison.OrdinalIgnoreCase));
+            if (kept is { Key: not null } pair) restored[key] = pair.Value?.DeepClone();
+        }
+        var temp = live + ".tmp";
+        File.WriteAllText(temp, restored.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+        File.Move(temp, live, overwrite: true);
     }
 
     /// <summary>

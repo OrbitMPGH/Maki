@@ -268,15 +268,15 @@ public sealed class WatermarkPages(
 
     private static Cleaned? CleanEncoded(byte[] page, List<(WatermarkTemplate Template, Hit Hit)> hits)
     {
-        using var raster = CleanNative(page, hits, autoRotate: false);
-        if (raster is null)
+        var items = new (WatermarkTemplate Template, int X, int Y)[hits.Count];
+        for (var i = 0; i < hits.Count; i++)
         {
-            return null;
+            items[i] = (hits[i].Template, hits[i].Hit.X, hits[i].Hit.Y);
         }
 
-        return Math.Max(raster.Width, raster.Height) > ImageCodec.MaxWebpEdge
-            ? new Cleaned(Raster.EncodeJpeg(raster, Quality), "image/jpeg")
-            : new Cleaned(Raster.EncodeWebp(raster, Quality, WebpEffort), "image/webp");
+        return Raster.CleanWatermarksEncoded(page, items, Quality, WebpEffort) is { } cleaned
+            ? new Cleaned(cleaned.Bytes, cleaned.ContentType)
+            : null;
     }
 
     private static NativeRaster? CleanNative(byte[] page, List<(WatermarkTemplate Template, Hit Hit)> hits, bool autoRotate)

@@ -30,7 +30,7 @@ namespace Maki.Api.Tests;
 /// </summary>
 public sealed class SeriesArchiveTests : IDisposable
 {
-    private readonly TestDb _db = new();
+    private readonly TestDb _db = new TestDb().WithDistinctSeriesIds();
     private readonly RecordingNotifications _notifications = new();
     private readonly DownloadBatchNotifier _batches = new(
         new RecordingNotifications(), new RecordingInbox(), new TestLocalizer(), new TestUserLocaleResolver(),
@@ -1004,13 +1004,7 @@ public sealed class SeriesArchiveTests : IDisposable
         connection.Open();
         var options = new DbContextOptionsBuilder<MakiDbContext>().UseSqlite(connection).Options;
 
-        void MigrateTo(string? target)
-        {
-            using var db = new MakiDbContext(options);
-            db.Database.GetInfrastructure().GetRequiredService<IMigrator>().Migrate(target);
-        }
-
-        MigrateTo("20261025092942_HealthOperationDismissedAt");
+        TestMigrations.CloneAt(connection, "20261025092942_HealthOperationDismissedAt");
         var held = new Dictionary<int, int>
         {
             [101] = 4,
@@ -1024,7 +1018,7 @@ public sealed class SeriesArchiveTests : IDisposable
             InsertUser(connection, id, permissions);
         }
 
-        MigrateTo(null);
+        TestMigrations.Migrate(connection);
 
         using var read = connection.CreateCommand();
         read.CommandText = "SELECT Id, Permissions FROM AspNetUsers ORDER BY Id";

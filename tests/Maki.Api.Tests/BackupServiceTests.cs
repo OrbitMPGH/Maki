@@ -28,10 +28,11 @@ public class BackupServiceTests : IDisposable
         _configDir = Path.Combine(Path.GetTempPath(), "maki-backup-tests", Guid.NewGuid().ToString("N"));
 
         _paths = new AppPaths(_configDir);
+        File.WriteAllBytes(_paths.DatabasePath, TestDb.TemplateBytes);
         _db = new MakiDbContext(new DbContextOptionsBuilder<MakiDbContext>()
-            .UseSqlite($"Data Source={_paths.DatabasePath}")
+            .UseSqlite($"Data Source={_paths.DatabasePath};Pooling=False")
+            .UseMemoryCache(TestDb.TestQueryCache)
             .Options);
-        _db.Database.EnsureCreated();
     }
 
     private BackupService Build() =>
@@ -40,7 +41,6 @@ public class BackupServiceTests : IDisposable
     public void Dispose()
     {
         _db.Dispose();
-        SqliteConnection.ClearAllPools();
         try
         {
             Directory.Delete(_configDir, recursive: true);
@@ -217,5 +217,21 @@ public class BackupServiceTests : IDisposable
     {
         using var writer = new StreamWriter(zip.CreateEntry(name).Open());
         writer.Write(content);
+    }
+
+    [Fact]
+    public void List_falls_back_when_manifest_exceeds_size_cap()
+    {
+        Directory.CreateDirectory(_paths.BackupDir);
+        var zipPath = Path.Combine(_paths.BackupDir, "maki-20260101-000000-manual.zip");
+        var oversized = new string(' ', 1024 * 1024 + 100);
+        using (var zip = ZipFile.Open(zipPath, ZipArchiveMode.Create))
+        {
+            WriteEntry(zip, "manifest.json", $"{{\"AppVersion\":\"9.9.9\",\"Kind\":\"manual\",\"Extra\":\"{oversized}\"}}");
+        }
+
+        var listed = Assert.Single(Build().List());
+        Assert.Equal("unknown", listed.Manifest.AppVersion);
+        Assert.Equal("manual", listed.Manifest.Kind);
     }
 }

@@ -56,6 +56,11 @@ export function RestoreSeriesDialog({
             <Trans>None of the removed chapters are still wanted, so nothing would be downloaded.</Trans>
           </ModalNote>
         )}
+        {!nothingWanted && !offerDownload && (
+          <ModalNote tone="info">
+            <Trans>Restores the series without downloading anything.</Trans>
+          </ModalNote>
+        )}
         {offerDownload && (
           <Radio.Group
             value={choice}
@@ -85,7 +90,7 @@ export function RestoreSeriesDialog({
 
       <ModalFooter
         status={
-          count ? <Plural value={count} one="# chapter wanted" other="# chapters wanted" /> : null
+          offerDownload && count ? <Plural value={count} one="# chapter wanted" other="# chapters wanted" /> : null
         }
       >
         <Button variant="default" onClick={onClose} disabled={loading}>

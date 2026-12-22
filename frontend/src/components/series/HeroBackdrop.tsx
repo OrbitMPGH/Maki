@@ -24,14 +24,19 @@ interface BackdropLayerState {
 export function HeroBackdrop({
   coverUrl,
   cinematic = false,
+  fullCover = false,
 }: {
   coverUrl: string | null | undefined
   /** Uses the slower `CINEMATIC.backdrop` cross-fade (Discover hero pick swaps). */
   cinematic?: boolean
+  /** Draws from the 400 px poster instead of the 240 px one, for art stretched across a wide card. */
+  fullCover?: boolean
 }) {
-  const backdrop = smallCoverUrl(coverUrl) ?? null
+  const backdrop = (fullCover ? coverUrl : smallCoverUrl(coverUrl)) ?? null
+  // Art the browser already holds shows at once; anything else waits for its load and fades in, as
+  // a later swap does, rather than painting the band in strips as it arrives.
   const [layer, setLayer] = useState<BackdropLayerState>(() => ({
-    shown: backdrop,
+    shown: backdrop && (reduceMotion() || isLoaded(backdrop)) ? backdrop : null,
     prev: null,
     entering: false,
   }))
@@ -46,9 +51,7 @@ export function HeroBackdrop({
     const commit = () => {
       if (cancelled) return
       setLayer((cur) =>
-        cur.shown === backdrop
-          ? cur
-          : { shown: backdrop, prev: cur.shown, entering: cur.shown !== null },
+        cur.shown === backdrop ? cur : { shown: backdrop, prev: cur.shown, entering: true },
       )
     }
     const img = new Image()
@@ -69,7 +72,7 @@ export function HeroBackdrop({
   const fadeMs = pacedMs(cinematic ? CINEMATIC.backdrop : DUR.slow)
 
   useEffect(() => {
-    if (!layer.entering || !layer.prev) return
+    if (!layer.entering) return
     const timer = window.setTimeout(() => {
       setLayer((cur) => (cur.entering ? { shown: cur.shown, prev: null, entering: false } : cur))
     }, fadeMs + 60)
@@ -101,4 +104,10 @@ export function HeroBackdrop({
       <div className="series-hero-scrim-y" aria-hidden />
     </>
   )
+}
+
+function isLoaded(url: string): boolean {
+  const img = new Image()
+  img.src = url
+  return img.complete
 }

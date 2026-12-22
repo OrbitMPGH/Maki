@@ -63,7 +63,10 @@ public record LocalizedTitle(string Title, string? Language)
             return false;
         }
 
-        return language.Length - wanted.Length - 1 != 4;
+        var rest = language.AsSpan(wanted.Length + 1);
+        var nextDash = rest.IndexOf('-');
+        var firstSubtag = nextDash >= 0 ? rest[..nextDash] : rest;
+        return firstSubtag.Length != 4;
     }
 
     /// <summary>Splits the stored "ja,en" preference into codes. Empty when unset.</summary>

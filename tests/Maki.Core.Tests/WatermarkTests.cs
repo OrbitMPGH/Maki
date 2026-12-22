@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Maki.Core.Images;
 using Maki.Core.Images.Watermarks;
 
@@ -9,18 +10,18 @@ namespace Maki.Core.Tests;
 /// arrive. The learner has to find the stamp with no template, fit its opacity, and the finder and
 /// remover have to work on pages it never saw.
 /// </summary>
-public class WatermarkTests
+public abstract class WatermarkTestBase
 {
-    private const int PageWidth = 800;
-    private const int PageHeight = 520;
-    private const int StampX = 560;
-    private const int StampW = 168;
-    private const int StampH = 30;
-    private const float Alpha = 0.45f;
+    protected const int PageWidth = 800;
+    protected const int PageHeight = 520;
+    protected const int StampX = 560;
+    protected const int StampW = 168;
+    protected const int StampH = 30;
+    protected const float Alpha = 0.45f;
 
-    private static readonly bool[] Shape = MakeShape();
+    protected static readonly bool[] Shape = MakeShape();
 
-    private static readonly int InkWidth = Enumerable.Range(0, StampW).Last(x => Enumerable.Range(0, StampH).Any(y => Shape[y * StampW + x])) + 1;
+    protected static readonly int InkWidth = Enumerable.Range(0, StampW).Last(x => Enumerable.Range(0, StampH).Any(y => Shape[y * StampW + x])) + 1;
 
     private static bool[] MakeShape()
     {
@@ -43,9 +44,9 @@ public class WatermarkTests
 
     private static (byte R, byte G, byte B) StampColour(int x) => x < StampW / 2 ? ((byte)235, (byte)90, (byte)110) : ((byte)250, (byte)250, (byte)250);
 
-    private enum Ground { White, Black, Flat, Gradient, Noise }
+    protected enum Ground { White, Black, Flat, Gradient, Noise }
 
-    private static byte[] Background(Random random, Ground ground, int left = StampX)
+    protected static byte[] Background(Random random, Ground ground, int left = StampX)
     {
         var rgb = new byte[PageWidth * PageHeight * 3];
         var (r, g, b) = ((byte)random.Next(40, 220), (byte)random.Next(40, 220), (byte)random.Next(40, 220));
@@ -84,7 +85,7 @@ public class WatermarkTests
         return rgb;
     }
 
-    private static void Stamp(byte[] rgb, int top, int left = StampX)
+    protected static void Stamp(byte[] rgb, int top, int left = StampX)
     {
         for (var y = 0; y < StampH; y++)
         {
@@ -111,32 +112,48 @@ public class WatermarkTests
         return Raster.Decode(r.EncodeWebp(85), 3).Pixels;
     }
 
-    private sealed record Made(WatermarkPage Page, byte[] Clean, int Top);
-
-    private static List<Made> Pages(int seed, int count, bool stamped = true, bool nearTop = false, int left = StampX)
+    protected sealed class Made(WatermarkPage page, byte[] rawBg, int top)
     {
-        var random = new Random(seed);
-        var grounds = new[] { Ground.White, Ground.White, Ground.White, Ground.Black, Ground.Flat, Ground.Gradient, Ground.Noise };
-        var o = new List<Made>();
-        for (var n = 0; n < count; n++)
-        {
-            var ground = grounds[n % grounds.Length];
-            var bg = Background(random, ground, left);
-            var clean = Lossy(bg);
-            var top = nearTop && n % 2 == 0 ? random.Next(1, 5) : random.Next(20, PageHeight - StampH - 20);
-            var marked = (byte[])bg.Clone();
-            if (stamped)
-            {
-                Stamp(marked, top, left);
-            }
-
-            o.Add(new Made(new WatermarkPage(n / 10, Lossy(marked), PageWidth, PageHeight), clean, top));
-        }
-
-        return o;
+        private byte[]? _clean;
+        public WatermarkPage Page { get; } = page;
+        public byte[] Clean => _clean ??= Lossy(rawBg);
+        public int Top { get; } = top;
     }
 
-    private static readonly Lazy<(List<Made> Train, WatermarkSeed Seed, WatermarkLearner.FitResult Fit)> Learned = new(() =>
+    private static readonly ConcurrentDictionary<(int Seed, int Count, bool Stamped, bool NearTop, int Left), List<Made>> PagesCache = new();
+
+    protected static List<Made> Pages(int seed, int count, bool stamped = true, bool nearTop = false, int left = StampX) =>
+        PagesCache.GetOrAdd((seed, count, stamped, nearTop, left), static key =>
+        {
+            var (seed, count, stamped, nearTop, left) = key;
+            var random = new Random(seed);
+            var grounds = new[] { Ground.White, Ground.White, Ground.White, Ground.Black, Ground.Flat, Ground.Gradient, Ground.Noise };
+            var raw = new (byte[] Bg, byte[] Marked, int Top)[count];
+            for (var n = 0; n < count; n++)
+            {
+                var ground = grounds[n % grounds.Length];
+                var bg = Background(random, ground, left);
+                var top = nearTop && n % 2 == 0 ? random.Next(1, 5) : random.Next(20, PageHeight - StampH - 20);
+                var marked = (byte[])bg.Clone();
+                if (stamped)
+                {
+                    Stamp(marked, top, left);
+                }
+
+                raw[n] = (bg, marked, top);
+            }
+
+            var results = new Made[count];
+            Parallel.For(0, count, n =>
+            {
+                var (bg, marked, top) = raw[n];
+                results[n] = new Made(new WatermarkPage(n / 10, Lossy(marked), PageWidth, PageHeight), bg, top);
+            });
+
+            return [.. results];
+        });
+
+    protected static readonly Lazy<(List<Made> Train, WatermarkSeed Seed, WatermarkLearner.FitResult Fit)> Learned = new(() =>
     {
         var train = Pages(1, 42);
         var seeds = WatermarkLearner.Discover(train.Select(m => m.Page));
@@ -144,6 +161,24 @@ public class WatermarkTests
         var fit = WatermarkLearner.Fit(train.Select(m => m.Page), seeds[0]);
         return (train, seeds[0], fit);
     });
+
+    protected static byte[] Columns(byte[] rgb, int left, int right)
+    {
+        var o = new byte[(right - left) * PageHeight * 3];
+        for (var y = 0; y < PageHeight; y++)
+        {
+            Array.Copy(rgb, (y * PageWidth + left) * 3, o, y * (right - left) * 3, (right - left) * 3);
+        }
+
+        return o;
+    }
+
+    protected static string Hash(float[] a) =>
+        Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Runtime.InteropServices.MemoryMarshal.AsBytes(a.AsSpan())))[..16];
+}
+
+public class WatermarkTests : WatermarkTestBase
+{
 
     [Fact]
     public void The_learner_finds_the_stamp_by_its_repetition_on_flat_backgrounds()
@@ -262,22 +297,27 @@ public class WatermarkTests
             .OrderBy(s => s.PageWidth).ThenBy(s => s.MarkX).ThenBy(s => s.MarkHeight)
             .Select(s => $"{s.PageWidth} {s.MarkX} {s.MarkWidth}x{s.MarkHeight} {s.Pages} {s.Chapters} {Hash(s.OverWhite)} {(s.OverBlack is null ? "-" : Hash(s.OverBlack))}"));
 
-    private static string Hash(float[] a) =>
-        Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Runtime.InteropServices.MemoryMarshal.AsBytes(a.AsSpan())))[..16];
-
     [Fact]
     public void Pages_of_other_sizes_in_between_change_nothing_discovery_finds()
     {
         var small = Pages(1, 42).Select(m => m.Page).ToList();
         var large = small.Select(p => Padded(p, 960, 780)).ToList();
-        var expected = Describe(WatermarkLearner.Discover(small).Concat(WatermarkLearner.Discover(large)));
-        Assert.Contains("\n960 ", expected);
-
         var speckled = Speckled(5, 1100, 1300);
-        var smallFirst = small.Zip(large).SelectMany(p => new[] { p.First, p.Second }).Prepend(speckled);
-        var largeFirst = large.Zip(small).SelectMany(p => new[] { p.First, p.Second }).Prepend(speckled);
-        Assert.Equal(expected, Describe(WatermarkLearner.Discover(smallFirst)));
-        Assert.Equal(expected, Describe(WatermarkLearner.Discover(largeFirst)));
+        var smallFirst = small.Zip(large).SelectMany(p => new[] { p.First, p.Second }).Prepend(speckled).ToList();
+        var largeFirst = large.Zip(small).SelectMany(p => new[] { p.First, p.Second }).Prepend(speckled).ToList();
+
+        List<WatermarkSeed> largeSeeds = null!;
+        string smallFirstDesc = null!;
+        string largeFirstDesc = null!;
+        Parallel.Invoke(
+            () => largeSeeds = WatermarkLearner.Discover(large),
+            () => smallFirstDesc = Describe(WatermarkLearner.Discover(smallFirst)),
+            () => largeFirstDesc = Describe(WatermarkLearner.Discover(largeFirst)));
+
+        var expected = Describe(new[] { Learned.Value.Seed }.Concat(largeSeeds));
+        Assert.Contains("\n960 ", expected);
+        Assert.Equal(expected, smallFirstDesc);
+        Assert.Equal(expected, largeFirstDesc);
     }
 
     [Fact]
@@ -371,18 +411,10 @@ public class WatermarkTests
             Assert.True(after / n < 8 && after < before / 5, $"top {m.Top} hit {hit.Y} error {before / n:F1} -> {after / n:F1}");
         }
     }
+}
 
-    private static byte[] Columns(byte[] rgb, int left, int right)
-    {
-        var o = new byte[(right - left) * PageHeight * 3];
-        for (var y = 0; y < PageHeight; y++)
-        {
-            Array.Copy(rgb, (y * PageWidth + left) * 3, o, y * (right - left) * 3, (right - left) * 3);
-        }
-
-        return o;
-    }
-
+public class WatermarkColumnTests : WatermarkTestBase
+{
     [Theory]
     [InlineData(StampX)]
     [InlineData(0)]
@@ -420,7 +452,7 @@ public class WatermarkTests
         var rgb = Pages(61, 1)[0].Page.Rgb;
         var raster = new Raster(PageWidth, PageHeight, 3);
         rgb.CopyTo(raster.Pixels, 0);
-        foreach (var bytes in new[] { raster.EncodeWebp(85), raster.EncodeJpeg(88), raster.EncodePng() })
+        foreach (var bytes in new[] { raster.EncodeWebp(85), raster.EncodeJpeg(88), raster.EncodePng(compression: 1) })
         {
             var whole = Raster.Decode(bytes, 3);
             foreach (var (left, right) in new[] { (0, 9), (541, 741), (PageWidth - 200, PageWidth), (-5, PageWidth + 5) })
@@ -439,7 +471,7 @@ public class WatermarkTests
     public void A_box_running_off_the_page_is_cut_to_it()
     {
         var t = Learned.Value.Fit.Template!;
-        var rgb = Pages(13, 1)[0].Page.Rgb;
+        var rgb = (byte[])Pages(13, 1)[0].Page.Rgb.Clone();
         Assert.True(WatermarkRemover.Remove(rgb, PageWidth, PageHeight, t, t.Left, -t.Mark.Y - 4));
         Assert.True(WatermarkRemover.Remove(rgb, PageWidth, PageHeight, t, PageWidth - t.Width / 2, PageHeight - t.Height / 2));
         Assert.False(WatermarkRemover.Remove(rgb, PageWidth, PageHeight, t, PageWidth + 10, 0));
@@ -472,7 +504,10 @@ public class WatermarkTests
         Assert.Equal((w / 2, h / 2), (dw, dh));
         Assert.True(low.Zip(back, (a, b) => Math.Abs(a - b)).Average() < 0.3);
     }
+}
 
+public class WatermarkFitTests : WatermarkTestBase
+{
     /// <summary>Pages as <see cref="Pages"/> makes them but never encoded, so the golden fits below depend on no codec.</summary>
     private static IEnumerable<WatermarkPage> RawPages(int seed, int count, bool nearTop = false)
     {
@@ -537,6 +572,14 @@ public class WatermarkTests
         return $"{fit.Found} {fit.Flat} {t.Width}x{t.Height} {t.Left} {t.Mark} {Convert.ToHexString(sha.GetHashAndReset())[..24]}";
     }
 
+    private static readonly Lazy<(List<WatermarkPage> Train, WatermarkSeed Seed, List<WatermarkPage> Banded)> SharedGolden = new(() =>
+    {
+        var train = RawPages(1, 42).ToList();
+        var seed = WatermarkLearner.Discover(train)[0];
+        var banded = BandedPages(71, 9, 80).ToList();
+        return (train, seed, banded);
+    });
+
     /// <summary>
     /// Recorded on the fit as it was before its copies were made smaller: flat and plane backgrounds,
     /// boxes running off the top of the page, and more copies than the fit keeps. The templates must
@@ -545,17 +588,17 @@ public class WatermarkTests
     [Fact]
     public void The_fit_gives_exactly_the_recorded_templates()
     {
-        var train = RawPages(1, 42).ToList();
-        var seed = WatermarkLearner.Discover(train)[0];
-        var nearTop = RawPages(21, 42, nearTop: true).ToList();
-        var nearTopSeed = Assert.Single(WatermarkLearner.Discover(nearTop));
-
-        var actual = new[]
-        {
-            Fingerprint(WatermarkLearner.Fit(train, seed)),
-            Fingerprint(WatermarkLearner.Fit(nearTop, nearTopSeed)),
-            Fingerprint(WatermarkLearner.Fit(BandedPages(71, 9, 80), seed)),
-        };
+        var (train, seed, banded) = SharedGolden.Value;
+        var actual = new string[3];
+        Parallel.Invoke(
+            () => actual[0] = Fingerprint(WatermarkLearner.Fit(train, seed)),
+            () =>
+            {
+                var nearTop = RawPages(21, 42, nearTop: true).ToList();
+                var nearTopSeed = Assert.Single(WatermarkLearner.Discover(nearTop));
+                actual[1] = Fingerprint(WatermarkLearner.Fit(nearTop, nearTopSeed));
+            },
+            () => actual[2] = Fingerprint(WatermarkLearner.Fit(banded, seed)));
 
         Assert.Equal(
         [
@@ -693,15 +736,14 @@ public class WatermarkTests
     [Fact]
     public void Fit_over_column_cropped_native_rasters_matches_600_instance_recorded_template_bit_for_bit()
     {
-        var train = RawPages(1, 42).ToList();
-        var seed = WatermarkLearner.Discover(train)[0];
+        var (_, seed, banded) = SharedGolden.Value;
         var (colLeft, colRight) = WatermarkLearner.FitColumns(seed);
         var cropW = colRight - colLeft;
         var nativeRefs = new List<NativeRaster>();
 
         IEnumerable<WatermarkColumnPage> ColumnPages()
         {
-            foreach (var p in BandedPages(71, 9, 80))
+            foreach (var p in banded)
             {
                 var bytes = (long)cropW * p.Height * 3;
                 var ptr = System.Runtime.InteropServices.Marshal.AllocHGlobal((nint)bytes);

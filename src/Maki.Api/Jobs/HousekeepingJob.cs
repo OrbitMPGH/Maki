@@ -14,12 +14,13 @@ namespace Maki.Api.Jobs;
 [DisallowConcurrentExecution]
 public class HousekeepingJob(
     MakiDbContext db, AppPaths paths, UpgradeTrashService upgradeTrash, UpscaleCache upscaleCache,
-    ILogger<HousekeepingJob> logger, CreditNoticeStore? creditNotices = null) : IJob
+    ILogger<HousekeepingJob> logger, CreditNoticeStore? creditNotices = null, HealthOperationService? healthOperations = null) : IJob
 {
     /// <summary>Most in-app notifications kept per user, read or not. Well past what anyone scrolls.</summary>
     private const int InboxCap = 200;
 
-    private static readonly string[] TmpPatterns = ["*.cbz", "*.cbz.partial", "*.cbz.converted", "*.cbz.converted.partial"];
+    // "*.cbz.*.partial" is CbzPackager's own partial name ("<id>.cbz.<guid>.partial").
+    private static readonly string[] TmpPatterns = ["*.cbz", "*.cbz.partial", "*.cbz.*.partial", "*.cbz.converted", "*.cbz.converted.partial"];
 
     /// <summary>
     /// The converted copy a failed undo rollback left in tmp (<see cref="PageConversionUndoService.AsideExtension"/>)
@@ -101,6 +102,54 @@ public class HousekeepingJob(
         return !ct.IsCancellationRequested;
     }
 
+    /// <summary>
+    /// Deletes the files and folders in <paramref name="directory"/> matching <paramref name="patterns"/>
+    /// that were last written before <paramref name="cutoff"/>: work a killed process left behind. Links
+    /// are never followed.
+    /// </summary>
+    internal static void SweepLeftovers(string directory, IEnumerable<string> patterns, DateTime cutoff, ILogger logger)
+    {
+        if (!Directory.Exists(directory))
+        {
+            return;
+        }
+
+        foreach (var pattern in patterns)
+        {
+            try
+            {
+                foreach (var path in Directory.EnumerateFileSystemEntries(directory, pattern))
+                {
+                    try
+                    {
+                        var info = new FileInfo(path);
+                        if (info.LastWriteTimeUtc >= cutoff || info.LinkTarget is not null)
+                        {
+                            continue;
+                        }
+
+                        if (info.Attributes.HasFlag(FileAttributes.Directory))
+                        {
+                            Directory.Delete(path, recursive: true);
+                        }
+                        else
+                        {
+                            File.Delete(path);
+                        }
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                        logger.LogDebug(ex, "Could not delete {Path}", path);
+                    }
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                logger.LogDebug(ex, "Could not clean {Dir}", directory);
+            }
+        }
+    }
+
     public async Task Execute(IJobExecutionContext context)
     {
         var ct = context.CancellationToken;
@@ -171,6 +220,33 @@ public class HousekeepingJob(
         }
 
         SevenZipExtractor.SweepStaleWorkspaces(Path.GetTempPath(), TimeSpan.FromDays(1), ct);
+
+        // What a process killed mid-way leaves outside the library: page-hash downloads, backup snapshots and
+        // unfinished zips, restore staging folders. Each is removed by the work that made it when it finishes.
+        var dayAgo = DateTime.UtcNow.AddDays(-1);
+        SweepLeftovers(Path.Combine(Path.GetTempPath(), ChapterPageHasher.TempFolder), ["*"], dayAgo, logger);
+        SweepLeftovers(paths.BackupDir, BackupService.BackupLeftovers, dayAgo, logger);
+        SweepLeftovers(Path.GetDirectoryName(paths.RestorePendingDir)!, BackupService.RestoreLeftovers, dayAgo, logger);
+
+        // Health operations an interruption left half done (startup skips one whose root was offline then),
+        // and the staging of finished ones. Under the gate every apply and delete holds, so an operation
+        // still in "applying" or "deleting" here is one that stopped, not one running.
+        if (healthOperations is not null)
+        {
+            await HealthOperationService.MutationGate.WaitAsync(ct);
+            try
+            {
+                await healthOperations.RecoverAsync(ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogDebug(ex, "Could not recover or clean health operations");
+            }
+            finally
+            {
+                HealthOperationService.MutationGate.Release();
+            }
+        }
 
         // Reader thumbnails. Regenerable on demand, so anything doubtful is safe to delete.
         // Two kinds of garbage, and only the first used to be collected:
@@ -346,7 +422,12 @@ public class HousekeepingJob(
 
         await db.SourceFailures.Where(f => f.OccurredAtUtc < now - SourceReliability.Window).ExecuteDeleteAsync(ct);
 
+        await PruneUpgradeAttemptsAsync(db, ct);
+
         await PruneInboxAsync(ct);
+
+        // Discovery sightings only rule a card out of Discover Weekly for their retention window.
+        await Maki.Api.Services.DiscoverWeeklyService.PruneSightingsAsync(db, now, ct);
 
         // Library import records past the window they can be undone in.
         var importCutoff = now.AddDays(-LibraryImportUndoService.RetentionDays);
@@ -377,6 +458,18 @@ public class HousekeepingJob(
         Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         logger.LogDebug("Housekeeping complete");
     }
+
+    /// <summary>
+    /// Upgrade scan memos of a profile version that is no longer current, or of a profile that is gone. A
+    /// scan reads only the current version's memos, and every profile save moves the version, so each
+    /// edit used to leave a whole generation behind. A <c>reverted_by_user</c> memo counts under any
+    /// version and stays.
+    /// </summary>
+    internal static Task<int> PruneUpgradeAttemptsAsync(MakiDbContext db, CancellationToken ct) =>
+        db.UpgradeAttempts.IgnoreQueryFilters()
+            .Where(a => a.Reason != UpgradeReasons.RevertedByUser &&
+                        !db.UpgradeProfiles.Any(p => p.Id == a.ProfileId && p.Version == a.ProfileVersion))
+            .ExecuteDeleteAsync(ct);
 
     /// <summary>How long the health page's History tab keeps a line of the audit trail.</summary>
     internal static readonly TimeSpan HealthHistoryRetention = TimeSpan.FromDays(90);

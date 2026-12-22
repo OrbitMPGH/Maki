@@ -48,6 +48,22 @@ interface PageShape {
   aspect: number
 }
 
+type PageSize = readonly [number, number]
+
+/** The median shape of the pages shown, from the manifest's sizes; null when it sent none. */
+function shapeOfSizes(sizes: readonly (PageSize | null)[] | null | undefined, first: number, count: number): PageShape | null {
+  if (!sizes) return null
+  const widths: number[] = []
+  const aspects: number[] = []
+  for (let index = first; index < first + count; index++) {
+    const size = sizes[index]
+    if (!size || size[0] <= 0 || size[1] <= 0) continue
+    widths.push(size[0])
+    aspects.push(size[1] / size[0])
+  }
+  return widths.length > 0 ? { width: median(widths), aspect: median(aspects) } : null
+}
+
 const ENHANCE_MAX_PAGES = 32
 /** Share of the engine's budget spent on the pages ahead; the rest keeps the pages just read. */
 const ENHANCE_AHEAD_SHARE = 0.75
@@ -116,6 +132,9 @@ function enhanceRange(
 // How close to the true bottom counts as "at the bottom": scrollHeight/clientHeight are
 // fractional in some browsers, so an exact `=== ` check misses by sub-pixel amounts.
 const BOTTOM_EPSILON = 2
+
+/** Keys that scroll the strip natively when it has focus. */
+const SCROLL_KEYS = new Set(['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '])
 // Scroll banked towards the next chapter is dropped after this long without more of it, so a
 // half-filled meter left behind does not turn the next wheel notch into a chapter jump.
 const PAST_END_IDLE_MS = 1200
@@ -137,7 +156,8 @@ const WHEEL_LINE_PX = 40
 // Long continuous chapters release decoded bitmap memory for pages far offscreen while keeping the
 // exact `<img>` DOM node and its measured aspect ratio in place so scroll geometry never jumps.
 const WINDOW_MIN_PAGES = 40
-const WINDOW_RADIUS = 20
+const WINDOW_RADIUS = 24
+const WINDOW_STEP = 8
 const EMPTY_IMG = 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg"/>'
 
 interface StripPageProps {
@@ -166,6 +186,8 @@ interface StripPageProps {
   useHeld: boolean
   /** The share of this page, from its bottom, left out: set on the strip's last page only, else 0. */
   cut: number
+  /** The page's [width, height] from the manifest, which holds its box before the image arrives. */
+  size: PageSize | null
 }
 
 /**
@@ -190,6 +212,7 @@ const StripPage = memo(function StripPage({
   onSettled,
   useHeld,
   cut,
+  size,
 }: StripPageProps) {
   const { t } = useLingui()
   const image = useRef<HTMLImageElement | null>(null)
@@ -258,6 +281,8 @@ const StripPage = memo(function StripPage({
       <img
         ref={setRef}
         data-page={index}
+        // `data-page` counts from the first page shown; this one is the chapter's own index.
+        data-chapter-page={chapterPage}
         data-no-cover-fallback
         src={parked ? EMPTY_IMG : url}
         alt={alt}
@@ -269,7 +294,9 @@ const StripPage = memo(function StripPage({
           ...(fit === 'original' && scale !== 100 && !shaped ? { zoom: scale / 100 } : undefined),
           ...(tone ? { filter: tone } : undefined),
           ...(failed ? { display: 'none' } : undefined),
-          ...((parked || !loaded) && measured ? { aspectRatio: `${measured.w} / ${measured.h}` } : undefined),
+          ...((parked || !loaded) && (measured ?? size)
+            ? { aspectRatio: measured ? `${measured.w} / ${measured.h}` : `${size![0]} / ${size![1]}` }
+            : undefined),
         }}
         // A window around the current page rather than the whole prefix: resuming at page 300
         // of a webtoon strip would otherwise fetch and decode 300 pages at once. Only the
@@ -338,7 +365,7 @@ const StripPage = memo(function StripPage({
  * one owns the middle of the viewport, tracked with an IntersectionObserver rather than a scroll
  * handler so long chapters don't run layout maths on every frame.
  */
-export default function ContinuousView({
+export default memo(function ContinuousView({
   urls,
   first = 0,
   page: chapterPage,
@@ -369,6 +396,7 @@ export default function ContinuousView({
   onRailSeek,
   lastCut = 0,
   zoom = 1,
+  sizes = null,
 }: {
   /** The pages shown: the chapter's from `first` on, past any credit pages left out. */
   urls: string[]
@@ -430,6 +458,8 @@ export default function ContinuousView({
   lastCut?: number
   /** The reader's pinch zoom, drawn as a scale from the strip's top-left corner (useStripZoom). */
   zoom?: number
+  /** Each chapter page's [width, height] from the manifest, null where unknown; absent on an older manifest. */
+  sizes?: readonly (PageSize | null)[] | null
 }) {
   // Inside, pages count from the first one shown.
   const page = chapterPage - first
@@ -523,7 +553,10 @@ export default function ContinuousView({
     aspects: [],
     seen: new Set(),
   })
-  const [shape, setShape] = useState<PageShape | null>(null)
+  const [measuredShape, setShape] = useState<PageShape | null>(null)
+  // With the manifest's sizes every page's box is exact before anything loads, so loads never move it.
+  const knownShape = useMemo(() => shapeOfSizes(sizes, first, urls.length), [sizes, first, urls.length])
+  const shape = knownShape ?? measuredShape
   const pageWidthRef = useRef(onPageWidth)
   pageWidthRef.current = onPageWidth
   // 1:1 and Fit height draw at the series' page width, so a chapter at another resolution matches the rest.
@@ -763,6 +796,7 @@ export default function ContinuousView({
       settling.current.clear()
       seekStrip(scroller, pages.current, urls.length, progress)
     }
+    tracker.abandonSeek = () => settling.current.clear()
     tracker.anchorAt = (y) => anchorStripAt(scroller, pages.current, pageRef.current, urls.length, y)
     tracker.resolveAnchor = (anchor) => resolveStripAnchor(scroller, pages.current, anchor)
     remeasure.current = schedule
@@ -775,6 +809,7 @@ export default function ContinuousView({
       window.removeEventListener('resize', schedule)
       remeasure.current = () => {}
       tracker.seek = null
+      tracker.abandonSeek = null
       tracker.anchorAt = null
       tracker.resolveAnchor = null
       tracker.set(null)
@@ -861,8 +896,14 @@ export default function ContinuousView({
     }
 
     // Once the reader has scrolled by hand, the pending seek is history: a later image load must
-    // not yank them back to where the resume landed.
+    // not yank them back to where the resume landed. Besides wheel and touch, that is a press on the
+    // strip (a tap band, the scrollbar) and a key that scrolls it natively. Key steps and auto-scroll
+    // end it through `tracker.abandonSeek`.
     const abandonSeek = () => settling.current.clear()
+    const onPointerDown = () => abandonSeek()
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (SCROLL_KEYS.has(event.key)) abandonSeek()
+    }
 
     // Touch is pull and release. Safari on iPad delivers a scrolling finger's moves late and in
     // bursts, so a meter that summed them crawled, then filled on the burst at release and changed
@@ -971,6 +1012,8 @@ export default function ContinuousView({
 
     scroller.addEventListener('wheel', onWheel, { passive: true })
     scroller.addEventListener('touchstart', onTouchStart, { passive: true })
+    scroller.addEventListener('pointerdown', onPointerDown, { passive: true })
+    window.addEventListener('keydown', onKeyDown, { passive: true })
     scroller.addEventListener('touchmove', onTouchMove, { passive: true })
     scroller.addEventListener('touchend', onTouchEnd, { passive: true })
     scroller.addEventListener('touchcancel', onTouchCancel, { passive: true })
@@ -980,6 +1023,8 @@ export default function ContinuousView({
       clearTimeout(idle)
       scroller.removeEventListener('wheel', onWheel)
       scroller.removeEventListener('touchstart', onTouchStart)
+      scroller.removeEventListener('pointerdown', onPointerDown)
+      window.removeEventListener('keydown', onKeyDown)
       scroller.removeEventListener('touchmove', onTouchMove)
       scroller.removeEventListener('touchend', onTouchEnd)
       scroller.removeEventListener('touchcancel', onTouchCancel)
@@ -993,6 +1038,9 @@ export default function ContinuousView({
     startState.current = { urls, atStart: page === first }
   }
   const openedAtStart = startState.current.atStart
+  // Quantize the parking window center so scrolling across single page boundaries does not
+  // thrash park/unpark and image re-decode on adjacent pages.
+  const windowCenter = Math.floor(page / WINDOW_STEP) * WINDOW_STEP
 
   return (
     <>
@@ -1025,7 +1073,7 @@ export default function ContinuousView({
             shaped={shape !== null}
             tone={tone}
             eager={isEager(index)}
-            parkable={urls.length > WINDOW_MIN_PAGES && index !== urls.length - 1 && Math.abs(index - page) > WINDOW_RADIUS}
+            parkable={urls.length > WINDOW_MIN_PAGES && index !== urls.length - 1 && Math.abs(index - windowCenter) > WINDOW_RADIUS}
             enhance={pageEnhance && inRange.has(index) ? pageEnhance : null}
             server={pageEnhance && inRange.has(index) ? server : null}
             priority={pageEnhance && inRange.has(index) ? (index >= page ? (index - page) * 2 : (page - index) * 2 + 1) : 0}
@@ -1033,6 +1081,7 @@ export default function ContinuousView({
             onSettled={onPageSettled}
             useHeld={openedAtStart}
             cut={index === urls.length - 1 ? lastCut : 0}
+            size={sizes?.[first + index] ?? null}
           />
         ))}
         <div ref={sentinel} style={{ height: 1 }} />
@@ -1050,4 +1099,4 @@ export default function ContinuousView({
       )}
     </>
   )
-}
+})

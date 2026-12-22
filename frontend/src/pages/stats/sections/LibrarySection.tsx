@@ -1,12 +1,15 @@
 import { useMemo, useState } from 'react'
 import { Group, SegmentedControl, SimpleGrid, Skeleton, Stack, Text } from '@mantine/core'
 import { AreaChart, BarChart } from '@mantine/charts'
+import '@mantine/charts/styles.css'
 import { statsChartProps, statsGridProps, statsSeriesColor, statsXAxisProps } from '../chartTheme'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
 import { useLibraryComposition, useLibraryGrowth } from '../../../api/hooks'
 import type { LibraryCompositionTotals } from '../../../api/hooks'
 import { EmptyState } from '../../../components/ui/EmptyState'
+import { listState } from '../../../components/ui/ListState'
+import { StatsFailed } from '../StatsFailed'
 import { FigureStrip } from '../../../components/ui/FigureStrip'
 import { Panel } from '../../../components/ui/Panel'
 import { PanelTitle } from '../../../components/ui/PanelTitle'
@@ -16,6 +19,13 @@ import { ChartSkeleton } from '../ChartSkeleton'
 import { seriesStatusVisual, statusColor } from '../../../components/ui/status'
 import { SplitBar } from '../charts/SplitBar'
 import type { SplitBarItem } from '../charts/SplitBar'
+import {
+  IconChartPie,
+  IconCloudDownload,
+  IconDatabase,
+  IconTags,
+  IconTrendingUp,
+} from '../../../lib/icons'
 import { CONTENT_RATING_LABELS, PROTOCOL_LABELS, STATUS_LABELS, TYPE_LABELS, useNameLabel } from '../labels'
 import { SeriesLink, SeriesThumb } from '../SeriesLink'
 import { SourceReliability } from '../SourceReliability'
@@ -60,8 +70,10 @@ function TotalsTiles({ totals }: { totals?: LibraryCompositionTotals }) {
 export default function LibrarySection({ range }: StatsSectionProps) {
   const { t, i18n } = useLingui()
   const nameLabel = useNameLabel()
-  const { data: stats, isLoading, isError, refetch } = useLibraryComposition()
-  const { data: growth, isLoading: growthLoading, isPlaceholderData: growthStale } = useLibraryGrowth(range.from, range.to)
+  const statsQuery = useLibraryComposition()
+  const { data: stats } = statsQuery
+  const growthQuery = useLibraryGrowth(range.from, range.to)
+  const { data: growth, isPlaceholderData: growthStale } = growthQuery
   const [growthMetric, setGrowthMetric] = useState<'series' | 'size'>('series')
 
   const growthData = useMemo(
@@ -78,6 +90,9 @@ export default function LibrarySection({ range }: StatsSectionProps) {
   // Both charts on one band axis with the same ticks, so a step in Total sits over the bar that
   // made it and the gridlines line up. syncWithTicks drops the extra lines at the plot edges.
   const growthXAxis = statsXAxisProps(growthData.length)
+  // A series count has no fractions, so the axis must not tick at 0.5.
+  const growthYAxis =
+    growthMetric === 'series' ? { ...statsChartProps.yAxisProps, allowDecimals: false } : statsChartProps.yAxisProps
 
   const topSource = useMemo(() => {
     if (!stats?.sourceReliability.length) return null
@@ -99,7 +114,12 @@ export default function LibrarySection({ range }: StatsSectionProps) {
   const resolved = stats?.requests.resolved90d ?? 0
   const resolvedHours = requestsMedianHours !== null ? Math.round(requestsMedianHours) : null
 
-  if (isLoading && !stats) {
+  const phase = listState(statsQuery)
+  if (phase === 'error' || phase === 'offline') {
+    return <StatsFailed title={t`Couldn't load library stats`} query={statsQuery} />
+  }
+
+  if (!stats) {
     return (
       <>
         <StatsInsight>
@@ -128,16 +148,6 @@ export default function LibrarySection({ range }: StatsSectionProps) {
     )
   }
 
-  if (isError || !stats) {
-    return (
-      <EmptyState
-        title={t`Could not load library stats`}
-        description={t`The server logs will say why.`}
-        actionLabel={t`Try again`}
-        onAction={() => void refetch()}
-      />
-    )
-  }
 
   const statusItems: SplitBarItem[] = stats.byStatus.map((s) => ({
     key: s.name,
@@ -156,6 +166,13 @@ export default function LibrarySection({ range }: StatsSectionProps) {
     value: s.count,
     color: CONTENT_RATING_COLOR[s.name.toLowerCase()],
   }))
+
+  // SplitBar draws nothing for an empty list, so a part with nothing to split leaves no bare heading.
+  const composition = [
+    { key: 'status', label: t`By status`, items: statusItems },
+    { key: 'type', label: t`By type`, items: typeItems },
+    { key: 'rating', label: t`Content rating`, items: ratingItems },
+  ].filter((part) => part.items.some((item) => item.value > 0))
 
   if (seriesCount === 0) {
     return (
@@ -198,7 +215,7 @@ export default function LibrarySection({ range }: StatsSectionProps) {
             aria-busy={growthStale || undefined}
           >
             <Group justify="space-between" align="flex-start" mb="xs">
-              <PanelTitle>{t`Growth`}</PanelTitle>
+              <PanelTitle icon={IconTrendingUp}>{t`Growth`}</PanelTitle>
               <SegmentedControl
                 aria-label={t`Growth`}
                 size="xs"
@@ -210,7 +227,9 @@ export default function LibrarySection({ range }: StatsSectionProps) {
                 ]}
               />
             </Group>
-            {growthLoading && !growth ? (
+            {growthQuery.isError && !growth ? (
+              <StatsFailed inCard title={t`Couldn't load library growth`} query={growthQuery} />
+            ) : !growth ? (
               <ChartSkeleton h={240} />
             ) : growthData.length > 0 ? (
               <>
@@ -227,6 +246,7 @@ export default function LibrarySection({ range }: StatsSectionProps) {
                   {...statsChartProps}
                   gridProps={statsGridProps}
                   xAxisProps={growthXAxis}
+                  yAxisProps={growthYAxis}
                   valueFormatter={growthMetric === 'size' ? formatBytes : undefined}
                   series={[{ name: 'Total', label: t`Total`, color: statsSeriesColor.you }]}
                 />
@@ -240,6 +260,7 @@ export default function LibrarySection({ range }: StatsSectionProps) {
                   {...statsChartProps}
                   gridProps={statsGridProps}
                   xAxisProps={growthXAxis}
+                  yAxisProps={growthYAxis}
                   valueFormatter={growthMetric === 'size' ? formatBytes : undefined}
                   series={[{ name: 'Added', label: t`Added`, color: statsSeriesColor.you }]}
                 />
@@ -249,40 +270,33 @@ export default function LibrarySection({ range }: StatsSectionProps) {
             )}
           </Panel>
 
-          <Panel p="md">
-            <PanelTitle>{t`Composition`}</PanelTitle>
-            <Stack gap="md" mt="xs">
-              <div>
-                <Text size="xs" fw={600} c="var(--ink-3)" mb={6}>
-                  {t`By status`}
-                </Text>
-                <SplitBar items={statusItems} />
-              </div>
-              <div>
-                <Text size="xs" fw={600} c="var(--ink-3)" mb={6}>
-                  {t`By type`}
-                </Text>
-                <SplitBar items={typeItems} />
-              </div>
-              <div>
-                <Text size="xs" fw={600} c="var(--ink-3)" mb={6}>
-                  {t`Content rating`}
-                </Text>
-                <SplitBar items={ratingItems} />
-              </div>
-            </Stack>
+          <Panel p="md" className={composition.length === 0 ? 'stats-panel-start' : undefined}>
+            <PanelTitle icon={IconChartPie}>{t`Composition`}</PanelTitle>
+            {composition.length === 0 ? (
+              <EmptyState compact mood="asleep" title={t`No status, type or rating data yet.`} />
+            ) : (
+              <Stack gap="md" mt="xs">
+                {composition.map((part) => (
+                  <div key={part.key}>
+                    <Text size="xs" fw={600} c="var(--ink-3)" mb={6}>
+                      {part.label}
+                    </Text>
+                    <SplitBar items={part.items} />
+                  </div>
+                ))}
+              </Stack>
+            )}
           </Panel>
         </div>
 
-        <SimpleGrid cols={{ base: 1, md: 2 }} spacing="lg">
+        <SimpleGrid cols={{ base: 1, md: 2 }} spacing="lg" className="stats-grid-start">
           <Panel p="md">
-            <PanelTitle>{t`Sources`}</PanelTitle>
-            <p className="stats-panel-sub">{t`Success and wait cover the last 30 days.`}</p>
+            <PanelTitle icon={IconCloudDownload}>{t`Sources`}</PanelTitle>
             <SourceReliability sources={stats.bySource} reliability={stats.sourceReliability} />
           </Panel>
 
           <Panel p="md">
-            <PanelTitle>{t`Biggest on disk`}</PanelTitle>
+            <PanelTitle icon={IconDatabase}>{t`Biggest on disk`}</PanelTitle>
             {stats.largest.length === 0 ? (
               <EmptyState compact mood="asleep" title={t`Nothing downloaded yet.`} />
             ) : (
@@ -308,37 +322,39 @@ export default function LibrarySection({ range }: StatsSectionProps) {
               </ul>
             )}
 
-            <div style={{ marginTop: 16 }}>
-            <FigureStrip
-              flush
-              figures={[
-                {
-                  label: requestsLabel,
-                  value: <Plural value={resolved} one="# resolved" other="# resolved" />,
-                  zero: false,
-                  hint:
-                    resolvedHours === null ? (
-                      <Trans>{requestsOpen} open</Trans>
-                    ) : (
-                      <Trans>
-                        {requestsOpen} open, median {resolvedHours}h
-                      </Trans>
-                    ),
-                },
-                {
-                  label: t`Monitor catches`,
-                  value: stats.monitorCatches,
-                  hint: t`New chapters fetched automatically, last 30 days.`,
-                },
-              ]}
-            />
+            <div className="stats-panel-part">
+              <PanelTitle order={4}>{t`Requests and monitoring`}</PanelTitle>
+              <FigureStrip
+                flush
+                figures={[
+                  {
+                    label: requestsLabel,
+                    value: <Plural value={resolved} one="# resolved" other="# resolved" />,
+                    zero: resolved === 0,
+                    tip: t`Requests resolved in the last 90 days.`,
+                    hint:
+                      resolvedHours === null ? (
+                        <Trans>{requestsOpen} open</Trans>
+                      ) : (
+                        <Trans>
+                          {requestsOpen} open, median {resolvedHours}h
+                        </Trans>
+                      ),
+                  },
+                  {
+                    label: t`Monitor catches`,
+                    value: stats.monitorCatches,
+                    hint: t`New chapters fetched automatically, last 30 days.`,
+                  },
+                ]}
+              />
             </div>
           </Panel>
         </SimpleGrid>
 
         {stats.topGenres.length > 0 && (
           <Panel p="md">
-            <PanelTitle>{t`Genres in the library`}</PanelTitle>
+            <PanelTitle icon={IconTags}>{t`Genres in the library`}</PanelTitle>
             <TagChips>
               {stats.topGenres.map((g) => (
                 <TagChip key={g.name}>

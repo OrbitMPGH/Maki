@@ -242,7 +242,7 @@ public class UsersController(
 
         if (user.Id == currentUser.UserId && user.SecurityStamp != stampBefore)
         {
-            await signInManager.RefreshSignInAsync(user);
+            await signInManager.RefreshSessionAsync(user, HttpContext);
         }
 
         var isAdmin = user.Permissions.Grants(MakiPermission.Admin);
@@ -390,6 +390,14 @@ public class UsersController(
                 return BadRequest(new { error = Describe(removed) });
             }
         }
+
+        if (user.Id == currentUser.UserId)
+        {
+            await signInManager.RefreshSessionAsync(user, HttpContext);
+        }
+
+        await WebPushSender.DropSubscriptionsAsync(db, user.Id, ct);
+        await EventsHub.DisconnectUserAsync(hub, user.Id);
 
         await auditLog.LogAsync(AuthEventType.UserUpdated, currentUser.UserName, currentUser.UserId,
             HttpContext, detail: $"removed single sign-on login from \"{user.UserName}\"", ct: ct);

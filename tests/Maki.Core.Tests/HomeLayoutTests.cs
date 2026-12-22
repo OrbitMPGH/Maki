@@ -489,6 +489,10 @@ public class HomeLayoutTests
     private static readonly string[] BeforeTheGlanceBecameASwitch =
         ["continue", "jumpback", "recent", "recommended", "fromanime", "following", "popular"];
 
+    // Only unreleased builds wrote this one: Discover Weekly sat on Home for a few days.
+    private static readonly string[] WithDiscoverWeekly =
+        ["continue", "recent", "weekly", "recommended", "fromanime", "following", "popular"];
+
     private static List<PageSection> PreviousDefault() =>
         BeforeHomeOpenedOnItsHero.Select(key => new PageSection(key)).ToList();
 
@@ -534,15 +538,12 @@ public class HomeLayoutTests
     public void The_shipping_order_before_the_glance_became_a_switch_is_the_current_order_without_jump_back_in()
     {
         // Continue, glance, jump back in, ...: a default an earlier build wrote. Folding the glance
-        // and Jump back in away leaves the current order, so nothing else moves.
+        // and Jump back in away leaves the current order.
         var stored = BeforeTheGlanceBecameASwitch.Select(key => new PageSection(key)).ToList();
         stored.Insert(1, new PageSection(HomeSections.Glance, Enabled: false));
 
         var merged = new HomeLayoutSpec(true, stored).Merge();
 
-        Assert.Equal(
-            BeforeTheGlanceBecameASwitch.Where(k => k != HomeSections.JumpBackIn),
-            merged.Sections!.Select(s => s.Key));
         Assert.Equal(HomeSections.All, merged.Sections!.Select(s => s.Key));
         Assert.False(GlanceOf(merged));
     }
@@ -590,5 +591,26 @@ public class HomeLayoutTests
         Assert.Equal(
             reordered.Select(s => s.Key).Where(k => k is not HomeSections.Downloading and not HomeSections.JumpBackIn),
             merged.Sections!.Select(s => s.Key));
+    }
+
+    [Fact]
+    public void A_layout_stored_while_home_had_discover_weekly_drops_it_keeping_switches()
+    {
+        var stored = WithDiscoverWeekly
+            .Select(key => new PageSection(key, Enabled: key is not HomeSections.Popular))
+            .ToList();
+
+        var merged = new HomeLayoutSpec(true, stored).Merge();
+
+        Assert.Equal(HomeSections.All, merged.Sections!.Select(s => s.Key));
+        Assert.False(merged.Sections!.Single(s => s.Key == HomeSections.Popular).Enabled);
+    }
+
+    [Fact]
+    public void Parse_ignores_null_sections_and_null_panels()
+    {
+        var spec = HomeLayoutSpec.Parse("""{"sections":[null,{"key":"glance","panels":[null]},{"key":"continue-reading"}]}""");
+
+        Assert.Equal(HomeSections.All, spec.Sections!.Select(s => s.Key));
     }
 }

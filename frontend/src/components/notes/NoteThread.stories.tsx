@@ -1,12 +1,13 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, waitFor } from 'storybook/test'
+import { expect, fn, waitFor, within } from 'storybook/test'
 import { readerNotes } from '../../../.storybook/mocks/notes'
 import NoteThread, { type NoteThreadActions } from './NoteThread'
 
+const remove = fn(async () => {})
 const actions: NoteThreadActions = {
   reply: fn(async () => {}),
   update: fn(async () => {}),
-  remove: fn(async () => {}),
+  remove,
 }
 
 const byId = (id: number) => readerNotes.find((n) => n.id === id)!
@@ -43,14 +44,30 @@ export const SharedThread: Story = {
 
 export const OwnPrivateNote: Story = {
   args: { note: byId(1) },
-  play: async ({ args, canvas, userEvent }) => {
+  play: async ({ canvas }) => {
     await expect(await canvas.findByText('You')).toBeVisible()
     await expect(await canvas.findByText('Private')).toBeVisible()
     await expect(canvas.queryByRole('button', { name: 'Reply' })).toBeNull()
+  },
+}
+
+/** Delete asks through ConfirmDialog: Cancel keeps the note, Delete note removes it. */
+export const DeleteAsksFirst: Story = {
+  args: { note: byId(1) },
+  play: async ({ args, canvas, canvasElement, userEvent }) => {
+    const body = within(canvasElement.ownerDocument.body)
+    remove.mockClear()
     await userEvent.click(await canvas.findByRole('button', { name: 'Delete' }))
-    await expect(await canvas.findByText('Delete this note?')).toBeVisible()
+    const dialog = await body.findByRole('dialog', { name: 'Delete this note?' })
+    await expect(within(dialog).getByText("This can't be undone.")).toBeVisible()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(body.queryByRole('dialog', { name: 'Delete this note?' })).toBeNull())
+    await expect(args.actions.remove).not.toHaveBeenCalled()
     await userEvent.click(await canvas.findByRole('button', { name: 'Delete' }))
+    const again = await body.findByRole('dialog', { name: 'Delete this note?' })
+    await userEvent.click(within(again).getByRole('button', { name: 'Delete note' }))
     await waitFor(() => expect(args.actions.remove).toHaveBeenCalledWith(1))
+    await waitFor(() => expect(body.queryByRole('dialog', { name: 'Delete this note?' })).toBeNull())
   },
 }
 
@@ -133,9 +150,10 @@ export const ActionFails: Story = {
       }),
     },
   },
-  play: async ({ canvas, userEvent }) => {
+  play: async ({ canvas, canvasElement, userEvent }) => {
     await userEvent.click(await canvas.findByRole('button', { name: 'Delete' }))
-    await userEvent.click(await canvas.findByRole('button', { name: 'Delete' }))
+    const dialog = await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: 'Delete this note?' })
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete note' }))
     await expect(await canvas.findByText('That note is already gone.')).toBeVisible()
   },
 }

@@ -607,6 +607,12 @@ public class ImportListService(
         UserInfo user, IScrobbleTracker tracker, ImportListTrackerPrefs prefs, int? rootFolderId,
         IReadOnlyCollection<int>? usableRoots, Candidate candidate, CancellationToken ct)
     {
+        if (await store.GetAsync(candidate.MangaBakaId.ToString(CultureInfo.InvariantCulture), ct) is { } meta &&
+            !ContentRating.Permits(meta.ContentRating, user.MaxContentRating))
+        {
+            return Outcome.Unmatched;
+        }
+
         using var scope = scopeFactory.CreateScope();
         var creation = scope.ServiceProvider.GetRequiredService<SeriesCreationService>();
         var result = await creation.CreateAsync(
@@ -649,7 +655,8 @@ public class ImportListService(
         };
 
         if (await submitter.FillNewSeriesAsync(
-                request, candidate.MangaBakaId.ToString(CultureInfo.InvariantCulture), ct) is { } failed)
+                request, candidate.MangaBakaId.ToString(CultureInfo.InvariantCulture), ct,
+                maxContentRating: user.MaxContentRating) is { } failed)
         {
             return failed.Error == SeriesRequestSubmitError.SeriesAlreadyExists ? Outcome.Present : Outcome.Unmatched;
         }

@@ -23,6 +23,9 @@ export function SetupAccountPage() {
   const [username, setUsername] = useState('admin')
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
+  // Errors wait until a field is left (or, for the confirmation, typed out), not the first keystroke.
+  const [passwordLeft, setPasswordLeft] = useState(false)
+  const [confirmLeft, setConfirmLeft] = useState(false)
   const setup = useSetup()
 
   const mismatch = confirm.length > 0 && password !== confirm
@@ -81,17 +84,19 @@ export function SetupAccountPage() {
             description={t`At least ${MIN_PASSWORD_LENGTH} characters. No symbol rules.`}
             autoComplete="new-password"
             required
-            error={tooShort ? t`Use at least ${MIN_PASSWORD_LENGTH} characters` : null}
+            error={tooShort && passwordLeft ? t`Use at least ${MIN_PASSWORD_LENGTH} characters` : null}
             value={password}
             onChange={(e) => setPassword(e.currentTarget.value)}
+            onBlur={() => setPasswordLeft(true)}
           />
           <PasswordInput
             label={t`Confirm password`}
             autoComplete="new-password"
             required
-            error={mismatch ? t`Passwords do not match` : null}
+            error={mismatch && (confirmLeft || confirm.length >= password.length) ? t`Passwords do not match` : null}
             value={confirm}
             onChange={(e) => setConfirm(e.currentTarget.value)}
+            onBlur={() => setConfirmLeft(true)}
           />
 
           {setup.error && <AuthError>{setup.error.message}</AuthError>}

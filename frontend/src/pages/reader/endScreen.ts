@@ -29,19 +29,33 @@ export function seriesSecondsLeft(pace: Pace | null | undefined, readCount: numb
 }
 
 /**
+ * Every chapter on disk is read and none is still to download. The series time left counts chapters
+ * past that, which can't be read here yet, so with this the reader is told nothing is left.
+ */
+export function caughtUpHere(unreadOnDisk: number, chapterCount: number, wantedCount: number): boolean {
+  return unreadOnDisk <= 0 && wantedCount <= chapterCount
+}
+
+/**
  * Time left while a chapter is open: the rest of this chapter by the share of pages still ahead,
  * and the series on top of it. Null until the reader has enough timed chapters to have a pace.
  */
 export function timeLeft(
-  manifest: Pick<ReaderManifest, 'readingPace' | 'seriesReadCount' | 'completed' | 'pageCount'>,
+  manifest: Pick<
+    ReaderManifest,
+    'readingPace' | 'seriesReadCount' | 'seriesChapterCount' | 'seriesWantedCount' | 'completed' | 'pageCount'
+  >,
   page: number,
 ): { chapter: number; series: number | null } | null {
   const { readingPace: pace } = manifest
   if (!pace || manifest.pageCount <= 0) return null
   const share = Math.min(1, Math.max(0, (manifest.pageCount - page) / manifest.pageCount))
   const chapter = Math.round(pace.chapterSeconds * share)
+  const unfinished = manifest.completed ? 0 : 1
+  const unreadAfter = manifest.seriesChapterCount - manifest.seriesReadCount - unfinished
+  if (caughtUpHere(unreadAfter, manifest.seriesChapterCount, manifest.seriesWantedCount)) return { chapter, series: null }
   // An unfinished chapter is not in the read count, so its rest is added to the whole chapters after it.
-  const after = pace.totalChapters - manifest.seriesReadCount - (manifest.completed ? 0 : 1)
+  const after = pace.totalChapters - manifest.seriesReadCount - unfinished
   const wholeAfter = Math.max(0, after)
   const series = Math.round(pace.chapterSeconds * wholeAfter) + (manifest.completed ? 0 : chapter)
   return { chapter, series: series > chapter ? series : null }

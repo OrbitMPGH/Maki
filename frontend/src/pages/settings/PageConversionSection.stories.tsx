@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, waitFor, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
 import { settingsMsw } from '../../../.storybook/mocks/settings'
-import { api } from '../../../.storybook/mocks/api'
+import { api, failWith, neverResolve } from '../../../.storybook/mocks/api'
 import { pageConversionIdle, pageConversionOff, pageConversionRunning } from '../../../.storybook/mocks/settings/data'
 import { PageConversionSection } from './PageConversionSection'
 
@@ -126,5 +126,21 @@ export const PausedForSettingsChange: Story = {
   },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText(/Paused because the settings changed\. Restart the pass to use them\./)).toBeVisible()
+  },
+}
+
+export const Loading: Story = {
+  parameters: { msw: settingsMsw(http.get(api('/pageconversion'), () => neverResolve())) },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole('heading', { name: 'Page conversion' })).toBeVisible()
+    await expect(canvas.queryByRole('link', { name: /Change settings|Set up conversion/ })).toBeNull()
+  },
+}
+
+export const LoadFailed: Story = {
+  parameters: { msw: settingsMsw(http.get(api('/pageconversion'), () => failWith(500))) },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText("Couldn't load page conversion")).toBeVisible()
+    await expect(canvas.getByRole('button', { name: 'Retry' })).toBeVisible()
   },
 }

@@ -1,21 +1,7 @@
 import { errorText } from '../api/errorText'
 import { scrobbleOAuthErrorLabel, scrobbleOAuthTrackerName } from '../api/scrobbleOAuth'
-import { useEffect, useId, useState } from 'react'
-import {
-  Box,
-  Button,
-  Collapse,
-  Group,
-  Popover,
-  ScrollArea,
-  Skeleton,
-  Stack,
-  Table,
-  Text,
-  TextInput,
-  Tooltip,
-  VisuallyHidden,
-} from '@mantine/core'
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { Box, Button, Collapse, Group, Popover, ScrollArea, Skeleton, Stack, Table, Text, TextInput, VisuallyHidden } from '@mantine/core'
 import { IconAlertTriangle, IconHistory, IconListDetails, IconRefresh, IconSettings, IconUserQuestion } from '../lib/icons'
 import { notifications } from '../lib/toast'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
@@ -43,6 +29,7 @@ import {
   useScrobbleSyncNow,
   type ScrobbleConnection,
   type ScrobbleSyncRow,
+  type ScrobbleStatus,
   type ScrobbleUnmatchedItem,
 } from '../api/hooks'
 import { formatDateTime } from '../format'
@@ -51,12 +38,21 @@ import { Thumb } from '../components/ui/Thumb'
 import { MetadataSiteIcon } from '../components/MetadataSiteIcon'
 import { TimeAgo } from '../components/ui/TimeAgo'
 import { Callout } from '../components/ui/Callout'
+import { Tooltip } from '../components/ui/Tooltip'
 
 const TRACKER_SETTINGS = '/settings?tab=integrations&s=scrobbling'
 const KAVITA_SETTINGS = '/settings?tab=integrations&s=kavita'
 
-function fmtTime(iso: string | null | undefined): string {
-  return iso ? formatDateTime(iso) : '-'
+/** "Next in 26m", or "Due now" once the time has passed, with the full time on hover. */
+function NextSync({ at }: { at: string }) {
+  const { t } = useLingui()
+  const left = new Date(at).getTime() - Date.now()
+  const when = left < 60_000 ? t`in under a minute` : relativeTime(at, 'narrow')
+  return (
+    <span data-tip={formatDateTime(at)} data-tip-delay={300}>
+      {left <= 0 ? <Trans>Due now</Trans> : <Trans>Next {when}</Trans>}
+    </span>
+  )
 }
 
 /** Appends a counter only to keys that collide, so a unique key never carries a positional suffix. */
@@ -161,7 +157,7 @@ function TrackerMarks({ services, connections }: { services: string[]; connectio
       {services.map((service) => {
         const label = serviceLabel(connections, service)
         return (
-          <Tooltip key={service} label={label} withArrow openDelay={150}>
+          <Tooltip key={service} label={label} openDelay={150}>
             <span className="scrobble-mark" role="img" aria-label={label}>
               <TrackerIcon service={service} size={13} />
             </span>
@@ -457,6 +453,66 @@ function ConnectionChip({ connection }: { connection: ScrobbleConnection }) {
   )
 }
 
+/**
+ * The scrobble log in a box of its own height. While more lines sit below the fold its foot fades, so
+ * a line cut at the edge reads as more to scroll to rather than as clipped text.
+ */
+function ActivityLog({ data }: { data: ScrobbleStatus | undefined }) {
+  const { t } = useLingui()
+  const viewport = useRef<HTMLDivElement>(null)
+  const [more, setMore] = useState(false)
+  const measure = useCallback(() => {
+    const v = viewport.current
+    if (v) setMore(v.scrollHeight - v.clientHeight - v.scrollTop > 1)
+  }, [])
+  useLayoutEffect(measure, [measure, data?.log.length])
+  // A rotation or a wider font reflows the lines without a scroll, so size changes measure too.
+  useEffect(() => {
+    const v = viewport.current
+    if (!v || typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(measure)
+    ro.observe(v)
+    if (v.firstElementChild) ro.observe(v.firstElementChild)
+    return () => ro.disconnect()
+  }, [measure])
+
+  return (
+    <ScrollArea.Autosize
+      mah={360}
+      viewportRef={viewport}
+      onScrollPositionChange={measure}
+      className="scrobble-log-scroll"
+      data-fade-end={more || undefined}
+    >
+      {!data ? (
+        <Box p="sm">
+          <Skeleton h={48} aria-hidden />
+        </Box>
+      ) : data.log.length > 0 ? (
+        <ul className="scrobble-log">
+          {dedupeKeys(data.log.map((l) => `${l.timestamp}-${l.service}-${l.message}`)).map((key, i) => {
+            const l = data.log[i]
+            return (
+              <li key={key} className="scrobble-log-line" data-level={l.level}>
+                <TimeAgo value={l.timestamp} className="scrobble-log-time tnum" />
+                <span className="scrobble-log-service">
+                  {l.service && <TrackerMarks services={[l.service]} connections={data.connections} />}
+                </span>
+                <span className="scrobble-log-text">
+                  {l.title && <span className="scrobble-log-title">{l.title}</span>}
+                  {l.message}
+                </span>
+              </li>
+            )
+          })}
+        </ul>
+      ) : (
+        <EmptyState compact mood="asleep" title={t`No activity yet.`} />
+      )}
+    </ScrollArea.Autosize>
+  )
+}
+
 function UnmatchedCard({ item }: { item: ScrobbleUnmatchedItem }) {
   const { t } = useLingui()
   const match = useScrobbleMatch()
@@ -526,7 +582,7 @@ function UnmatchedCard({ item }: { item: ScrobbleUnmatchedItem }) {
               onChange={(e) => setInput(e.currentTarget.value)}
               onKeyDown={(e) => e.key === 'Enter' && assign(input)}
             />
-            <Button size="compact-sm" onClick={() => assign(input)} loading={match.isPending}>
+            <Button size="compact-sm" onClick={() => assign(input)} loading={match.isPending} disabled={!input.trim()}>
               <Trans>Assign</Trans>
             </Button>
             <Button
@@ -574,8 +630,6 @@ export default function ScrobblePage() {
   const noTrackerHintId = useId()
   const showNoTrackerHint = !!data && !anyTrackerConnected
   const intervalMinutes = data?.intervalMinutes ?? 30
-  const lastSync = fmtTime(data?.lastSyncAt)
-  const nextSync = fmtTime(data?.nextSyncAt)
 
   const header = (
     <PageHeader
@@ -636,7 +690,22 @@ export default function ScrobblePage() {
 
   const syncTimes = (
     <Text component="div" size="xs" c="var(--ink-3)" className="section-header-status">
-      <MetaList items={[data?.running && t`Syncing now`, t`Last ${lastSync}`, t`Next ${nextSync}`]} />
+      <MetaList
+        items={[
+          data?.running && t`Syncing now`,
+          data?.lastSyncAt ? (
+            <span key="last">
+              <Trans>
+                Last <TimeAgo value={data.lastSyncAt} />
+              </Trans>
+            </span>
+          ) : (
+            t`Not synced yet`
+          ),
+          // While a sync runs, the next one is not what anyone is waiting on.
+          !data?.running && data?.nextSyncAt && <NextSync key="next" at={data.nextSyncAt} />,
+        ]}
+      />
     </Text>
   )
 
@@ -667,7 +736,7 @@ export default function ScrobblePage() {
       <div className="scrobble-connections" role="group" aria-label={t`Connections`}>
         {data
           ? data.connections.map((c) => <ConnectionChip key={c.service} connection={c} />)
-          : Array.from({ length: 6 }, (_, i) => <Skeleton key={i} h={28} w={110} radius="xl" aria-hidden />)}
+          : Array.from({ length: 6 }, (_, i) => <Skeleton key={i} h={58} radius="md" aria-hidden />)}
       </div>
 
       <Stack gap="xl" mt="xl">
@@ -679,7 +748,7 @@ export default function ScrobblePage() {
             count={data && data.unmatched.length > 0 ? data.unmatched.length : undefined}
           />
           {!data ? (
-            <Skeleton h={72} aria-hidden />
+            <Skeleton h={90} aria-hidden />
           ) : data.unmatched.length > 0 ? (
             <Stack gap="sm">
               {data.unmatched.map((u) => (
@@ -694,7 +763,7 @@ export default function ScrobblePage() {
         <Stack gap="sm">
           <SectionHeader icon={IconHistory} title={t`Recent syncs`} action={data ? syncTimes : undefined} />
           {!data ? (
-            <TableSkeleton columns={3} rows={4} />
+            <TableSkeleton columns={3} rows={8} rowHeight={55} />
           ) : data.recent.length > 0 ? (
             <Panel p={0} className="table-panel scrobble-recent-panel">
               <Table.ScrollContainer minWidth={600}>
@@ -726,6 +795,9 @@ export default function ScrobblePage() {
                         <Table.Td>
                           <div className="scrobble-result-cell">
                             <RecentSyncResult group={group} connections={data.connections} />
+                            <Text size="xs" c="var(--ink-3)" className="scrobble-recent-when">
+                              <TimeAgo value={group.at} />
+                            </Text>
                           </div>
                         </Table.Td>
                         <Table.Td data-priority="low">
@@ -747,33 +819,7 @@ export default function ScrobblePage() {
         <Stack gap="sm">
           <SectionHeader icon={IconListDetails} title={t`Activity log`} />
           <Panel p={0}>
-            <ScrollArea.Autosize mah={360}>
-              {!data ? (
-                <Box p="sm">
-                  <Skeleton h={48} aria-hidden />
-                </Box>
-              ) : data.log.length > 0 ? (
-                <ul className="scrobble-log">
-                  {dedupeKeys(data.log.map((l) => `${l.timestamp}-${l.service}-${l.message}`)).map((key, i) => {
-                    const l = data.log[i]
-                    return (
-                      <li key={key} className="scrobble-log-line" data-level={l.level}>
-                        <span className="scrobble-log-time tnum">{fmtTime(l.timestamp)}</span>
-                        <span className="scrobble-log-service">
-                          {l.service && <TrackerMarks services={[l.service]} connections={data.connections} />}
-                        </span>
-                        <span className="scrobble-log-text">
-                          {l.title && <span className="scrobble-log-title">{l.title}</span>}
-                          {l.message}
-                        </span>
-                      </li>
-                    )
-                  })}
-                </ul>
-              ) : (
-                <EmptyState compact mood="asleep" title={t`No activity yet.`} />
-              )}
-            </ScrollArea.Autosize>
+            <ActivityLog data={data} />
           </Panel>
         </Stack>
       </Stack>

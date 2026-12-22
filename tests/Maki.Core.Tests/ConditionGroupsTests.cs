@@ -109,4 +109,12 @@ public class ConditionGroupsTests
             .Select(chunk => (IEnumerable<AutoTagCondition>)chunk);
         Assert.Null(ConditionGroups.Normalize(wide, AutoTagFields.All));
     }
+
+    [Fact]
+    public void Normalizing_refuses_null_conditions()
+    {
+        Assert.Null(ConditionGroups.Normalize([[null]], AutoTagFields.All));
+        Assert.Null(ConditionGroups.Normalize([[new("type", "manga"), null]], AutoTagFields.All));
+        Assert.Null(AutoTagRules.Normalize([null]));
+    }
 }

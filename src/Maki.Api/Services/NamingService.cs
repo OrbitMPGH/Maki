@@ -27,6 +27,20 @@ public class NamingService(IAppSettings settings)
         Valid(await settings.GetAsync(SettingKeys.LibraryChapterFormat, ct))
             ?? NamingDefaults.ChapterFormat;
 
+    /// <summary>
+    /// Configured chapter display title format, or null for Automatic (blank or invalid stored value).
+    /// </summary>
+    public async Task<string?> ChapterTitleFormatAsync(CancellationToken ct = default) =>
+        ValidChapterTitleFormat(await settings.GetAsync(SettingKeys.LibraryChapterTitleFormat, ct));
+
+    /// <summary>
+    /// Validates a stored chapter display title format; blank or invalid falls back to null (Automatic).
+    /// </summary>
+    public static string? ValidChapterTitleFormat(string? format) =>
+        !string.IsNullOrWhiteSpace(format) && NamingFormatter.ValidateDisplay(format).Count == 0
+            ? format.Trim()
+            : null;
+
     /// <summary>The folder name a series should have under the configured format.</summary>
     public async Task<string> BuildSeriesFolderNameAsync(Series series, CancellationToken ct = default) =>
         FileNameBuilder.BuildSeriesFolderName(series, await SeriesFolderFormatAsync(ct));

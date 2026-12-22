@@ -80,11 +80,11 @@ Release PRs from `dev` to `main` are titled with the version alone (`v0.36.0`).
 ## Pull requests
 
 The description follows [the PR template](.github/pull_request_template.md). PRs here are reviewed
-by AI agents, which read the description first and then the diff, so the template asks for what a
-reviewer without your context needs: the intent, where to start reading, which `docs/agent-notes`
-files apply, what the change touches (migrations, files on disk, external API clients), and what
-you did and did not verify. `gh pr create` skips the template unless you pass it, so fill a copy
-and use `gh pr create --body-file`.
+by AI agents, which read the description first and then the diff, so the template asks only for
+what the diff can't show: the intent, where to start reading, which `docs/agent-notes` files
+apply, what the change touches (migrations, files on disk, external API clients), and what you did
+not verify. Keep it under 300 words. `gh pr create` skips the template unless you pass it, so fill
+a copy and use `gh pr create --body-file`.
 
 - Keep one change per pull request. Small, focused changes are reviewed faster.
 - Describe what changed and why. Link the issue it fixes, if there is one.

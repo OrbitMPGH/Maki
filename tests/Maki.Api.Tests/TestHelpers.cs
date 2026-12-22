@@ -14,6 +14,28 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Maki.Api.Tests;
 
+/// <summary>A request as the authentication middleware leaves it for a session cookie that signed in at a given time.</summary>
+internal static class TestSessions
+{
+    public static Microsoft.AspNetCore.Http.HttpContext SignedInAt(DateTimeOffset at)
+    {
+        var properties = new Microsoft.AspNetCore.Authentication.AuthenticationProperties();
+        properties.Items[Maki.Api.Auth.AccountCredentials.SignedInAtItem] =
+            at.ToString("O", System.Globalization.CultureInfo.InvariantCulture);
+        var ticket = new Microsoft.AspNetCore.Authentication.AuthenticationTicket(
+            new System.Security.Claims.ClaimsPrincipal(), properties, "test");
+        var http = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+        http.Features.Set<Microsoft.AspNetCore.Authentication.IAuthenticateResultFeature>(
+            new ResultFeature { AuthenticateResult = Microsoft.AspNetCore.Authentication.AuthenticateResult.Success(ticket) });
+        return http;
+    }
+
+    private sealed class ResultFeature : Microsoft.AspNetCore.Authentication.IAuthenticateResultFeature
+    {
+        public Microsoft.AspNetCore.Authentication.AuthenticateResult? AuthenticateResult { get; set; }
+    }
+}
+
 internal static class Wait
 {
     /// <summary>

@@ -38,6 +38,9 @@ public class MakiDbContext(DbContextOptions<MakiDbContext> options, DataScope? s
     public DbSet<RecommendationFeedback> RecommendationFeedback => Set<RecommendationFeedback>();
     public DbSet<RecommendationFeedbackEvent> RecommendationFeedbackEvents => Set<RecommendationFeedbackEvent>();
     public DbSet<ShortlistEntry> ShortlistEntries => Set<ShortlistEntry>();
+    public DbSet<WeeklyIssue> WeeklyIssues => Set<WeeklyIssue>();
+    public DbSet<WeeklyPick> WeeklyPicks => Set<WeeklyPick>();
+    public DbSet<DiscoverySighting> DiscoverySightings => Set<DiscoverySighting>();
     public DbSet<RecommendationSignalOverride> RecommendationSignalOverrides => Set<RecommendationSignalOverride>();
     public DbSet<RecommendationProfileState> RecommendationProfileStates => Set<RecommendationProfileState>();
     public DbSet<RecommendationMutationReceipt> RecommendationMutationReceipts => Set<RecommendationMutationReceipt>();
@@ -59,6 +62,8 @@ public class MakiDbContext(DbContextOptions<MakiDbContext> options, DataScope? s
     public DbSet<HealthHistory> HealthHistory => Set<HealthHistory>();
     public DbSet<SourceMapping> SourceMappings => Set<SourceMapping>();
     public DbSet<SourceNearMiss> SourceNearMisses => Set<SourceNearMiss>();
+    public DbSet<SourceMappingRejection> SourceMappingRejections => Set<SourceMappingRejection>();
+    public DbSet<SourceSearchState> SourceSearchStates => Set<SourceSearchState>();
     public DbSet<ChapterSourceLink> ChapterSourceLinks => Set<ChapterSourceLink>();
     public DbSet<ChapterFold> ChapterFolds => Set<ChapterFold>();
     public DbSet<DownloadQueueItem> DownloadQueue => Set<DownloadQueueItem>();
@@ -136,9 +141,21 @@ public class MakiDbContext(DbContextOptions<MakiDbContext> options, DataScope? s
         StampFileAndCompletion();
         var reads = ReadsToPromote();
         var saved = base.SaveChanges();
+        HashSet<int>? bumpedUsers = null;
         foreach (var (userId, seriesId) in reads)
         {
-            Database.ExecuteSqlRaw(PromoteToReadingSql, userId, seriesId, DateTime.UtcNow);
+            if (Database.ExecuteSqlRaw(PromoteToReadingSql, userId, seriesId, DateTime.UtcNow) > 0)
+            {
+                (bumpedUsers ??= []).Add(userId);
+            }
+        }
+
+        if (bumpedUsers is not null)
+        {
+            foreach (var userId in bumpedUsers)
+            {
+                Database.ExecuteSqlRaw(BumpSignalRevisionSql, userId);
+            }
         }
 
         return saved;
@@ -150,9 +167,21 @@ public class MakiDbContext(DbContextOptions<MakiDbContext> options, DataScope? s
         StampFileAndCompletion();
         var reads = ReadsToPromote();
         var saved = await base.SaveChangesAsync(acceptAllChangesOnSuccess, ct);
+        HashSet<int>? bumpedUsers = null;
         foreach (var (userId, seriesId) in reads)
         {
-            await Database.ExecuteSqlRawAsync(PromoteToReadingSql, [userId, seriesId, DateTime.UtcNow], ct);
+            if (await Database.ExecuteSqlRawAsync(PromoteToReadingSql, [userId, seriesId, DateTime.UtcNow], ct) > 0)
+            {
+                (bumpedUsers ??= []).Add(userId);
+            }
+        }
+
+        if (bumpedUsers is not null)
+        {
+            foreach (var userId in bumpedUsers)
+            {
+                await Database.ExecuteSqlRawAsync(BumpSignalRevisionSql, [userId], ct);
+            }
         }
 
         return saved;
@@ -180,8 +209,20 @@ public class MakiDbContext(DbContextOptions<MakiDbContext> options, DataScope? s
     /// Only from Plan to read or Reading: a watched tick or an import is not a read and does not undo
     /// a series the reader put on hold or dropped.
     /// </summary>
-    public Task PromoteToCompletedAsync(int userId, int seriesId, CancellationToken ct) =>
-        Database.ExecuteSqlRawAsync(PromoteToCompletedSql, [userId, seriesId, DateTime.UtcNow], ct);
+    public async Task PromoteToCompletedAsync(int userId, int seriesId, CancellationToken ct)
+    {
+        if (await Database.ExecuteSqlRawAsync(PromoteToCompletedSql, [userId, seriesId, DateTime.UtcNow], ct) > 0)
+        {
+            await Database.ExecuteSqlRawAsync(BumpSignalRevisionSql, [userId], ct);
+        }
+    }
+
+    private const string BumpSignalRevisionSql = """
+        INSERT INTO "RecommendationProfileStates" ("UserId", "FeedbackRevision", "SignalRevision")
+        VALUES ({0}, 0, 1)
+        ON CONFLICT ("UserId") DO UPDATE SET
+            "SignalRevision" = "SignalRevision" + 1
+        """;
 
     private bool _movingReads;
 
@@ -485,6 +526,30 @@ public class MakiDbContext(DbContextOptions<MakiDbContext> options, DataScope? s
             e.HasOne<MakiUser>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
             e.HasQueryFilter(x => _scope.Unrestricted || x.UserId == _scope.UserId);
         });
+        modelBuilder.Entity<WeeklyIssue>(e =>
+        {
+            e.HasIndex(x => new { x.UserId, x.WeekStart }).IsUnique();
+            e.Property(x => x.Focus).HasMaxLength(200);
+            e.HasOne<MakiUser>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.HasMany(x => x.Picks).WithOne().HasForeignKey(x => x.IssueId).OnDelete(DeleteBehavior.Cascade);
+            e.HasQueryFilter(x => _scope.Unrestricted || x.UserId == _scope.UserId);
+        });
+        modelBuilder.Entity<WeeklyPick>(e =>
+        {
+            e.HasIndex(x => new { x.UserId, x.WorkId }).IsUnique();
+            e.HasIndex(x => new { x.IssueId, x.Position }).IsUnique();
+            e.Property(x => x.ReasonKey).HasMaxLength(32);
+            e.Property(x => x.ReasonTerm).HasMaxLength(200);
+            e.HasOne<MakiUser>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.HasQueryFilter(x => _scope.Unrestricted || x.UserId == _scope.UserId);
+        });
+        modelBuilder.Entity<DiscoverySighting>(e =>
+        {
+            e.HasKey(x => new { x.UserId, x.MangaBakaId });
+            e.HasIndex(x => x.LastSeenUtc);
+            e.HasOne<MakiUser>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.HasQueryFilter(x => _scope.Unrestricted || x.UserId == _scope.UserId);
+        });
         modelBuilder.Entity<RecommendationFeedbackEvent>(e =>
         {
             e.HasIndex(x => new { x.UserId, x.OccurredAtUtc, x.Id });
@@ -781,6 +846,21 @@ public class MakiDbContext(DbContextOptions<MakiDbContext> options, DataScope? s
             e.HasQueryFilter(m => _scope.Unrestricted || _scope.AllRootFolders || Series.Any(s => s.Id == m.SeriesId));
             e.HasOne<Series>().WithMany().HasForeignKey(m => m.SeriesId).OnDelete(DeleteBehavior.Cascade);
             e.HasIndex(m => new { m.SeriesId, m.SourceName, m.SourceSeriesId }).IsUnique();
+        });
+
+        modelBuilder.Entity<SourceMappingRejection>(e =>
+        {
+            e.HasQueryFilter(m => _scope.Unrestricted || _scope.AllRootFolders || Series.Any(s => s.Id == m.SeriesId));
+            e.HasOne<Series>().WithMany().HasForeignKey(m => m.SeriesId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(m => new { m.SeriesId, m.SourceName, m.SourceSeriesId }).IsUnique();
+        });
+
+        modelBuilder.Entity<SourceSearchState>(e =>
+        {
+            e.HasKey(s => new { s.SeriesId, s.SourceName });
+            e.HasQueryFilter(m => _scope.Unrestricted || _scope.AllRootFolders || Series.Any(s => s.Id == m.SeriesId));
+            e.HasOne<Series>().WithMany().HasForeignKey(s => s.SeriesId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(s => new { s.SourceName, s.NextSearchAt });
         });
 
         modelBuilder.Entity<ChapterSourceLink>(e =>

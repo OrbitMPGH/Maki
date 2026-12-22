@@ -15,8 +15,10 @@ import { DUR, EASE_CSS, pacedMs } from '../../lib/motion'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { t as now } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
-import { ActionIcon, Button, Drawer, Group, Popover, Text, Tooltip, VisuallyHidden } from '@mantine/core'
+import { ActionIcon, Button, Drawer, Group, Popover, Text, VisuallyHidden } from '@mantine/core'
 import { DelayedLoader } from '../ui/DelayedLoader'
+import { LazyOverlay } from '../LazyOverlay'
+import { useKeptValue } from '../../lib/useKeptValue'
 import { useMediaQuery } from '@mantine/hooks'
 import { notifications } from '../../lib/toast'
 import {
@@ -50,6 +52,7 @@ import { ModalHeading } from '../ui/ModalShell'
 import { sectionVisible, type SectionRegistry } from './pageLayout'
 import { SectionSettings } from './SectionSettings'
 import type { LayoutDraft } from './useLayoutDraft'
+import { Tooltip } from '../ui/Tooltip'
 
 const RAIL_ICONS = {
   library: IconLibrary,
@@ -1311,7 +1314,7 @@ export function LayoutEditSurface({
                   isNew={rail != null && created.has(rail.id)}
                   unavailable={blocked ? renderLabel(blocked) : null}
                   anchor={open && !sheet ? selected : null}
-                  settings={open && !sheet && selectedSection ? settingsFor(selectedSection, selectedIndex, false) : null}
+                  renderSettings={() => settingsFor(section, index, false)}
                   onOpen={(x, y, w, h) => {
                     if (Date.now() - dragEndedAt.current < 350) return
                     setSelected({ key: section.key, x, y, w, h })
@@ -1459,7 +1462,7 @@ function LayoutFrame({
   isNew,
   unavailable,
   anchor,
-  settings,
+  renderSettings,
   onOpen,
   onClose,
   onToggle,
@@ -1481,7 +1484,7 @@ function LayoutFrame({
   isNew: boolean
   unavailable: string | null
   anchor: Selection | null
-  settings: ReactNode
+  renderSettings: () => ReactNode
   onOpen: (x: number, y: number, w?: number, h?: number) => void
   onClose: () => void
   onToggle: () => void
@@ -1494,6 +1497,8 @@ function LayoutFrame({
   const settingsRef = useRef<HTMLButtonElement>(null)
   const titleId = useId()
   const visible = sectionVisible(section)
+  // Kept through the popover's exit transition: the parent clears anchor on close.
+  const shownAnchor = useKeptValue(anchor)
   const covers = useCovers(section.key, rail, railLimit, visible ? undefined : preview)
 
   const openAt = (clientX: number, clientY: number) => {
@@ -1584,7 +1589,7 @@ function LayoutFrame({
           <span className="layout-frame-end">
             {!visible && <Covers urls={covers} />}
             {visible ? (
-              <Tooltip label={t`Hide`} withArrow>
+              <Tooltip label={t`Hide`}>
                 <ActionIcon
                   variant="subtle"
                   color="var(--ink-2)"
@@ -1607,7 +1612,7 @@ function LayoutFrame({
                 <Trans>Show</Trans>
               </Button>
             )}
-            <Tooltip label={t`Settings`} withArrow>
+            <Tooltip label={t`Settings`}>
               <ActionIcon
                 ref={settingsRef}
                 variant="default"
@@ -1625,19 +1630,20 @@ function LayoutFrame({
       {visible && (
         <div className="layout-frame-body" inert={editing}>
           <div className="layout-frame-inner" data-empty={t`Nothing to show right now`}>
-            <SectionErrorBoundary>{children}</SectionErrorBoundary>
+            <SectionErrorBoundary label={label}>{children}</SectionErrorBoundary>
           </div>
         </div>
       )}
 
-      {anchor && (
+      <LazyOverlay open={anchor != null}>{(committed, onExited) => shownAnchor && (
         <Popover
-          opened
+          opened={committed && anchor != null}
+          onExitTransitionEnd={onExited}
           onChange={(opened) => {
             if (!opened) onClose()
           }}
           closeOnEscape={false}
-          position={anchor.w != null ? 'bottom-end' : 'bottom-start'}
+          position={shownAnchor.w != null ? 'bottom-end' : 'bottom-start'}
           offset={6}
           width={320}
           shadow="md"
@@ -1648,7 +1654,7 @@ function LayoutFrame({
           <Popover.Target>
             <span
               className="layout-frame-anchor"
-              style={{ left: Math.max(0, anchor.x), top: anchor.y, width: anchor.w, height: anchor.h }}
+              style={{ left: Math.max(0, shownAnchor.x), top: shownAnchor.y, width: shownAnchor.w, height: shownAnchor.h }}
             />
           </Popover.Target>
           <Popover.Dropdown
@@ -1675,10 +1681,10 @@ function LayoutFrame({
                 <IconX size={16} />
               </ActionIcon>
             </div>
-            {settings}
+            {renderSettings()}
           </Popover.Dropdown>
         </Popover>
-      )}
+      )}</LazyOverlay>
     </section>
   )
 }

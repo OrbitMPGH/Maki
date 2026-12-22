@@ -90,9 +90,11 @@ public class SettingsController(
     IScrobbleTokenStore? scrobbleTokens = null,
     MangaUpdatesTracker? mangaUpdates = null,
     KitsuTracker? kitsu = null,
-    ConnectionTestStore? connectionTests = null) : ControllerBase
+    ConnectionTestStore? connectionTests = null,
+    Maki.Sources.Madokami.MadokamiSource? madokami = null) : ControllerBase
 {
     public record FlareSolverrSettings(string? Url);
+    public record MadokamiSettings(string? Username, string? Password);
     public record IndexerConnection(string? Backend, string? Url, string? ApiKey);
     public record DownloadClientSettings(
         string? Kind, string? Url, string? Username, string? Password, string? Label, string? PathMapFrom, string? PathMapTo);
@@ -137,18 +139,26 @@ public class SettingsController(
         string? SeriesFolderFormat = null,
         string? ChapterFormat = null,
         bool? RenameImportedFiles = null,
-        string? NewSeriesMonitorMode = null);
+        string? NewSeriesMonitorMode = null,
+        string? ChapterTitleFormat = null);
 
-    /// <param name="Example">The token rendered against the sample series and chapter.</param>
-    public record NamingTokenDto(string Token, string Category, string Description, string Example);
+    /// <param name="Example">The token rendered against the sample series and chapter for filenames.</param>
+    /// <param name="AllowInDisplay">Whether this token can be used in the chapter display title format.</param>
+    /// <param name="DisplayExample">The token rendered without filename sanitization for the display title picker.</param>
+    public record NamingTokenDto(
+        string Token, string Category, string Description, string Example,
+        bool AllowInDisplay = false, string? DisplayExample = null);
 
-    public record NamingPreviewRequest(string? SeriesFolderFormat, string? ChapterFormat);
+    public record NamingPreviewRequest(
+        string? SeriesFolderFormat, string? ChapterFormat, string? ChapterTitleFormat = null);
 
     /// <param name="SeriesFolderErrors">Localized reasons the series folder format would be refused.</param>
     /// <param name="ChapterErrors">Same, for the chapter file format. Both empty when the formats are saveable.</param>
     public record NamingPreviewResponse(
         string SeriesFolder, string ChapterFile,
-        IReadOnlyList<string> SeriesFolderErrors, IReadOnlyList<string> ChapterErrors);
+        IReadOnlyList<string> SeriesFolderErrors, IReadOnlyList<string> ChapterErrors,
+        string ChapterTitleTitled = "", string ChapterTitleUntitled = "", string ChapterTitleOneShot = "",
+        IReadOnlyList<string>? ChapterTitleErrors = null);
     /// <param name="Languages">The marker languages to read besides English. Codes without marker words are refused.</param>
     public record NameParsingSettings(IReadOnlyList<string> Languages);
 
@@ -180,12 +190,13 @@ public class SettingsController(
     /// </param>
     /// <param name="RemoveData">See <see cref="SettingKeys.DownloadClientRemoveData"/>. Null on a write leaves it alone.</param>
     /// <param name="VolumeFirst">See <see cref="SettingKeys.DownloadsVolumeFirst"/>. Null on a write leaves it alone.</param>
+    /// <param name="SourceDiscovery">See <see cref="SettingKeys.SourcesDiscovery"/>. Null on a write leaves it alone.</param>
     public record DownloadSettings(
         int ConcurrentChapters, bool RetryEnabled, int RetryMaxAttempts,
         int SmartDownloadChaptersLeft, int SmartDownloadChapters, int ItemTimeoutMinutes,
         bool UseHardlinks = true, int? BulkHoldThreshold = null, string? SourceOrder = null, bool? ScoutOnMatch = null,
         bool? AdaptiveRefresh = null, string? RemoveCompleted = null, bool? RemoveData = null,
-        bool? VolumeFirst = null);
+        bool? VolumeFirst = null, bool? SourceDiscovery = null);
     /// <param name="Enabled">Turns the daily upgrade scan on.</param>
     /// <param name="DefaultProfileId">The upgrade profile a series without its own pin uses, or null for none.</param>
     /// <param name="MaxPerDay">0 means no cap.</param>
@@ -477,6 +488,7 @@ public class SettingsController(
     /// </summary>
     [Authorize(Policy = Policies.UseOpds)]
     [CookieSessionOnly]
+    [LoginRateLimit]
     [HttpPut("opds")]
     public async Task<IActionResult> SetOpds(
         [FromBody] OpdsSettings request,
@@ -556,7 +568,8 @@ public class SettingsController(
             return Unauthorized();
         }
 
-        if (await AccountCredentials.ConfirmForMintAsync(users, signIn, oidc, user, password, TimeProvider.System) is { } key)
+        if (await AccountCredentials.ConfirmForMintAsync(
+                users, signIn, oidc, user, password, AccountCredentials.SessionSignedInAt(HttpContext), TimeProvider.System) is { } key)
         {
             return key == AccountCredentials.RecentSignInRequiredKey
                 ? this.Forbidden(localizer, key)
@@ -986,7 +999,8 @@ public class SettingsController(
             await naming.SeriesFolderFormatAsync(ct),
             await naming.ChapterFormatAsync(ct),
             await settings.GetAsync(SettingKeys.LibraryRenameImportedFiles, ct) != "false",
-            (await MonitorDefaults.ForNewSeriesAsync(settings, ct)).ToString()));
+            (await MonitorDefaults.ForNewSeriesAsync(settings, ct)).ToString(),
+            await naming.ChapterTitleFormatAsync(ct) ?? string.Empty));
     }
 
     [Authorize(Policy = Policies.Admin)]
@@ -1041,6 +1055,14 @@ public class SettingsController(
             }
         }
 
+        if (request.ChapterTitleFormat is { } requestedTitleFormat &&
+            Maki.Core.Naming.NamingFormatter.ValidateDisplay(requestedTitleFormat) is { Count: > 0 } titleErrors)
+        {
+            var reason = string.Join("; ", titleErrors.Select(e => localizer.Get(e.Key, e.Args)));
+            return this.Fail(localizer, "error.naming.formatInvalid",
+                new { field = localizer.Get("error.naming.fieldChapterTitleFormat"), reason });
+        }
+
         var coverToFolderWasOff = await settings.GetAsync(SettingKeys.LibraryWriteCoverToFolder, ct) != "true";
 
         await settings.SetAsync(SettingKeys.LibraryWriteComicInfo, request.WriteComicInfo ? "true" : "false", ct);
@@ -1064,6 +1086,11 @@ public class SettingsController(
         if (request.ChapterFormat is { } chapterFormat)
         {
             await settings.SetAsync(SettingKeys.LibraryChapterFormat, chapterFormat, ct);
+        }
+
+        if (request.ChapterTitleFormat is { } chapterTitleFormat)
+        {
+            await settings.SetAsync(SettingKeys.LibraryChapterTitleFormat, chapterTitleFormat.Trim(), ct);
         }
 
         // Backfill immediately on the off→on transition so series already in the library don't
@@ -1138,12 +1165,15 @@ public class SettingsController(
             t.Display,
             localizer.Get(t.Category),
             localizer.Get(t.DescriptionKey),
-            Maki.Core.Naming.NamingFormatter.ExampleFor(t, sample))));
+            Maki.Core.Naming.NamingFormatter.ExampleFor(t, sample),
+            t.AllowInDisplay,
+            t.AllowInDisplay ? Maki.Core.Naming.NamingFormatter.ExampleForDisplay(t, sample) : null)));
     }
 
     /// <summary>
-    /// Renders both formats against the sample series and chapter. Server-side so the preview an
-    /// admin approves and the name that lands on disk come out of one implementation.
+    /// Renders all naming formats against the sample series and chapters. Server-side so the
+    /// preview an admin approves and the names that land on disk or in catalogues come out of one
+    /// implementation.
     /// </summary>
     [Authorize(Policy = Policies.Admin)]
     [HttpPost("naming/preview")]
@@ -1151,19 +1181,30 @@ public class SettingsController(
         [FromBody] NamingPreviewRequest request, CancellationToken ct)
     {
         var sample = Maki.Core.Naming.NamingDefaults.SampleContext();
+        var untitledSample = Maki.Core.Naming.NamingDefaults.SampleUntitledContext();
+        var oneShotSample = Maki.Core.Naming.NamingDefaults.SampleOneShotContext();
         var folderFormat = request.SeriesFolderFormat ?? await naming.SeriesFolderFormatAsync(ct);
         var chapterFormat = request.ChapterFormat ?? await naming.ChapterFormatAsync(ct);
+        var titleFormat = request.ChapterTitleFormat ?? (await naming.ChapterTitleFormatAsync(ct) ?? string.Empty);
 
         string Render(Maki.Core.Naming.NamingValidationError e) => localizer.Get(e.Key, e.Args);
         var folderErrors = Maki.Core.Naming.NamingFormatter.Validate(folderFormat).Select(Render).ToList();
         var chapterErrors = Maki.Core.Naming.NamingFormatter.Validate(chapterFormat).Select(Render).ToList();
+        var titleErrors = Maki.Core.Naming.NamingFormatter.ValidateDisplay(titleFormat).Select(Render).ToList();
+        var effectiveTitleFormat = titleErrors.Count == 0 && !string.IsNullOrWhiteSpace(titleFormat)
+            ? titleFormat.Trim()
+            : null;
 
         return Ok(new NamingPreviewResponse(
             Maki.Core.Naming.NamingFormatter.Format(folderFormat, sample),
             Maki.Core.Naming.NamingFormatter.Format(chapterFormat, sample)
                 + Maki.Core.Naming.NamingDefaults.ChapterExtension,
             folderErrors,
-            chapterErrors));
+            chapterErrors,
+            Maki.Core.Naming.ChapterDisplayTitle.ForKomga(effectiveTitleFormat, sample.Series, sample.Chapter!),
+            Maki.Core.Naming.ChapterDisplayTitle.ForKomga(effectiveTitleFormat, untitledSample.Series, untitledSample.Chapter!),
+            Maki.Core.Naming.ChapterDisplayTitle.ForKomga(effectiveTitleFormat, oneShotSample.Series, oneShotSample.Chapter!),
+            titleErrors));
     }
 
     /// <summary>
@@ -1265,7 +1306,8 @@ public class SettingsController(
         await AdaptiveRefreshAsync(ct),
         await RemoveCompletedAsync(ct),
         await RemoveDataAsync(ct),
-        await settings.GetAsync(SettingKeys.DownloadsVolumeFirst, ct) == "true"));
+        await settings.GetAsync(SettingKeys.DownloadsVolumeFirst, ct) == "true",
+        await settings.GetAsync(SettingKeys.SourcesDiscovery, ct) != "false"));
 
     private async Task<string> RemoveCompletedAsync(CancellationToken ct) =>
         TorrentRemovalModes.Parse(await settings.GetAsync(SettingKeys.DownloadClientRemoveCompleted, ct)) ?? TorrentRemovalModes.Never;
@@ -1377,6 +1419,11 @@ public class SettingsController(
             await settings.SetAsync(SettingKeys.DownloadsVolumeFirst, volumeFirst ? "true" : "false", ct);
         }
 
+        if (request.SourceDiscovery is { } discovery)
+        {
+            await settings.SetAsync(SettingKeys.SourcesDiscovery, discovery ? "true" : "false", ct);
+        }
+
         if (request.AdaptiveRefresh is { } adaptive && adaptive != await AdaptiveRefreshAsync(ct))
         {
             await settings.SetAsync(SettingKeys.MonitoringAdaptiveRefresh, adaptive ? "true" : "false", ct);
@@ -1393,7 +1440,8 @@ public class SettingsController(
             AdaptiveRefresh = await AdaptiveRefreshAsync(ct),
             RemoveCompleted = await RemoveCompletedAsync(ct),
             RemoveData = await RemoveDataAsync(ct),
-            VolumeFirst = await settings.GetAsync(SettingKeys.DownloadsVolumeFirst, ct) == "true"
+            VolumeFirst = await settings.GetAsync(SettingKeys.DownloadsVolumeFirst, ct) == "true",
+            SourceDiscovery = await settings.GetAsync(SettingKeys.SourcesDiscovery, ct) != "false"
         });
     }
 
@@ -2273,6 +2321,79 @@ public class SettingsController(
                 new { success = false, code = "error.settings.flaresolverrNoResponse", error = localizer.Get("error.settings.flaresolverrNoResponse") });
     }
 
+    [Authorize(Policy = Policies.Admin)]
+    [HttpGet("madokami")]
+    public async Task<IActionResult> GetMadokami(CancellationToken ct) =>
+        Ok(new MadokamiSettings(
+            await settings.GetAsync(SettingKeys.MadokamiUsername, ct),
+            await settings.GetAsync(SettingKeys.MadokamiPassword, ct)));
+
+    [Authorize(Policy = Policies.Admin)]
+    [HttpPut("madokami")]
+    public async Task<IActionResult> SetMadokami([FromBody] MadokamiSettings request, CancellationToken ct)
+    {
+        var username = string.IsNullOrWhiteSpace(request.Username) ? null : request.Username.Trim();
+        var password = string.IsNullOrEmpty(request.Password) ? null : request.Password;
+        var hadLogin = !string.IsNullOrWhiteSpace(await settings.GetAsync(SettingKeys.MadokamiUsername, ct)) &&
+                       !string.IsNullOrEmpty(await settings.GetAsync(SettingKeys.MadokamiPassword, ct));
+        var values = new List<KeyValuePair<string, string?>>
+        {
+            new(SettingKeys.MadokamiUsername, username),
+            new(SettingKeys.MadokamiPassword, password)
+        };
+
+        // The first login is the admin's sign they want the source. A source-order save before it
+        // recorded it as off (it was off without a login), which would otherwise keep it off.
+        if (!hadLogin && username is not null && password is not null)
+        {
+            var disabled = SourceAvailability.Parse(await settings.GetAsync(SettingKeys.SourcesDisabled, ct));
+            if (disabled.RemoveAll(n => n.Equals(Maki.Sources.Madokami.MadokamiSource.SourceName, StringComparison.OrdinalIgnoreCase)) > 0)
+            {
+                values.Add(new(SettingKeys.SourcesDisabled, string.Join(',', disabled)));
+            }
+        }
+
+        await settings.SetManyAsync(values, ct);
+        return Ok(new MadokamiSettings(username, password));
+    }
+
+    [Authorize(Policy = Policies.Admin)]
+    [HttpPost("madokami/test")]
+    public async Task<IActionResult> TestMadokami([FromBody] MadokamiSettings request, CancellationToken ct)
+    {
+        var username = request.Username ?? await settings.GetAsync(SettingKeys.MadokamiUsername, ct);
+        var password = request.Password ?? await settings.GetAsync(SettingKeys.MadokamiPassword, ct);
+        if (string.IsNullOrWhiteSpace(username) || string.IsNullOrEmpty(password) || madokami is null)
+        {
+            return this.Fail(localizer, "error.settings.madokamiNotConfigured");
+        }
+
+        username = username.Trim();
+        string? code;
+        try
+        {
+            var status = await madokami.TestLoginAsync(username, password, ct);
+            code = status switch
+            {
+                System.Net.HttpStatusCode.OK => null,
+                System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden => "error.settings.madokamiLoginRefused",
+                _ => "error.settings.madokamiNoResponse"
+            };
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            // A proxy failure, a timeout or a rate-limit answer (RateLimitException) alike.
+            logger.LogWarning(ex, "Could not reach Madokami");
+            code = "error.settings.madokamiNoResponse";
+        }
+
+        await RecordTestAsync(ConnectionTestStore.Madokami, ConnectionTestStore.MadokamiFingerprint(username, password),
+            code is null, code, null, ct);
+        return code is null
+            ? Ok(new { success = true })
+            : StatusCode(StatusCodes.Status502BadGateway, new { success = false, code, error = localizer.Get(code) });
+    }
+
     /// <param name="Url">The proxy, <c>http://host:port</c>; blank when none is set.</param>
     /// <param name="Sources">Names of the sources that go through it.</param>
     public record SourceProxySettings(string? Url, IReadOnlyList<string>? Sources);
@@ -2657,7 +2778,7 @@ public class SettingsController(
         var table = enabled ? await easeCache.GetAsync(ct) : null;
         return Ok(new EaseStatus(
             enabled,
-            table is not null || (!enabled && System.IO.File.Exists(easeCache.DatabasePath)),
+            table is not null || (!enabled && easeCache.HasArtifact),
             table?.Count ?? 0,
             table?.WeightCount ?? 0,
             table?.GeneratedAt));
@@ -2949,7 +3070,29 @@ public class SettingsController(
         string? MangaUpdatesUsername = null,
         /// <summary>Never sent back, like <c>KitsuPassword</c>; <c>MangaUpdatesPasswordSet</c> stands in for it.</summary>
         string? MangaUpdatesPassword = null,
-        bool MangaUpdatesPasswordSet = false);
+        bool MangaUpdatesPasswordSet = false,
+        /// <summary>
+        /// Stand in for the AniList and MAL client secrets, which are never sent back either. Always
+        /// false for a non-admin, who gets none of the instance half.
+        /// </summary>
+        bool AniListClientSecretSet = false,
+        bool MalClientSecretSet = false,
+        /// <summary>
+        /// Write only. The secrets to remove: any of <c>mangaBakaToken</c>, <c>kitsuPassword</c>,
+        /// <c>mangaUpdatesPassword</c>, <c>aniListClientSecret</c>, <c>malClientSecret</c>. A secret sent as null or
+        /// empty keeps the stored one, so a field typed in and erased again cannot wipe it; this is the only way
+        /// to remove one.
+        /// </summary>
+        IReadOnlyList<string>? ClearSecrets = null);
+
+    /// <summary>
+    /// What a save does with one secret: writes a new value, removes it when <see cref="ScrobbleSettings.ClearSecrets"/>
+    /// names it, or leaves it alone.
+    /// </summary>
+    private static (bool Write, string? Value) SecretWrite(ScrobbleSettings request, string field, string? sent) =>
+        !string.IsNullOrEmpty(sent) ? (true, (string?)sent)
+        : request.ClearSecrets?.Contains(field, StringComparer.OrdinalIgnoreCase) == true ? (true, null)
+        : (false, null);
 
     /// <summary>
     /// Both halves of the scrobble configuration in one response, because one card in the UI shows
@@ -2981,9 +3124,9 @@ public class SettingsController(
         var admin = currentUser.Has(MakiPermission.Admin);
         return Ok(new ScrobbleSettings(
             admin ? await settings.GetAsync(SettingKeys.ScrobbleAniListClientId, ct) : null,
-            admin ? await settings.GetAsync(SettingKeys.ScrobbleAniListClientSecret, ct) : null,
+            null,
             admin ? await settings.GetAsync(SettingKeys.ScrobbleMalClientId, ct) : null,
-            admin ? await settings.GetAsync(SettingKeys.ScrobbleMalClientSecret, ct) : null,
+            null,
             null,
             admin ? await settings.GetAsync(SettingKeys.ScrobbleKitsuClientId, ct) : null,
             admin ? await settings.GetAsync(SettingKeys.ScrobbleKitsuClientSecret, ct) : null,
@@ -2999,7 +3142,11 @@ public class SettingsController(
             MangaBakaTokenSet: !string.IsNullOrEmpty(mine.GetValueOrDefault(SettingKeys.ScrobbleMangaBakaToken)),
             MangaUpdatesUsername: mine.GetValueOrDefault(SettingKeys.ScrobbleMangaUpdatesUsername),
             MangaUpdatesPasswordSet:
-                !string.IsNullOrEmpty(mine.GetValueOrDefault(SettingKeys.ScrobbleMangaUpdatesPassword))));
+                !string.IsNullOrEmpty(mine.GetValueOrDefault(SettingKeys.ScrobbleMangaUpdatesPassword)),
+            AniListClientSecretSet:
+                admin && !string.IsNullOrEmpty(await settings.GetAsync(SettingKeys.ScrobbleAniListClientSecret, ct)),
+            MalClientSecretSet:
+                admin && !string.IsNullOrEmpty(await settings.GetAsync(SettingKeys.ScrobbleMalClientSecret, ct))));
     }
 
     [Authorize(Policy = Policies.UseTrackers)]
@@ -3007,9 +3154,9 @@ public class SettingsController(
     public async Task<IActionResult> SetScrobble([FromBody] ScrobbleSettings request, CancellationToken ct)
     {
         // The caller's own remote accounts, always writable.
-        if (request.MangaBakaToken is not null)
+        if (SecretWrite(request, "mangaBakaToken", request.MangaBakaToken) is (true, var mangaBakaToken))
         {
-            await userSettings.SetAsync(SettingKeys.ScrobbleMangaBakaToken, request.MangaBakaToken, ct);
+            await userSettings.SetAsync(SettingKeys.ScrobbleMangaBakaToken, mangaBakaToken, ct);
         }
 
         await SaveKitsuCredentialsAsync(request, ct);
@@ -3027,9 +3174,18 @@ public class SettingsController(
         }
 
         await settings.SetAsync(SettingKeys.ScrobbleAniListClientId, request.AniListClientId, ct);
-        await settings.SetAsync(SettingKeys.ScrobbleAniListClientSecret, request.AniListClientSecret, ct);
         await settings.SetAsync(SettingKeys.ScrobbleMalClientId, request.MalClientId, ct);
-        await settings.SetAsync(SettingKeys.ScrobbleMalClientSecret, request.MalClientSecret, ct);
+        // GET never returns the secrets, so an empty one leaves the stored one as it is.
+        if (SecretWrite(request, "aniListClientSecret", request.AniListClientSecret) is (true, var aniListSecret))
+        {
+            await settings.SetAsync(SettingKeys.ScrobbleAniListClientSecret, aniListSecret, ct);
+        }
+
+        if (SecretWrite(request, "malClientSecret", request.MalClientSecret) is (true, var malSecret))
+        {
+            await settings.SetAsync(SettingKeys.ScrobbleMalClientSecret, malSecret, ct);
+        }
+
         // Per Kitsu API documentation, Client ID and Secret is not yet implemented and these temp values should be used.
         await settings.SetAsync(SettingKeys.ScrobbleKitsuClientId, "dd031b32d2f56c990b1425efe6c42ad847e7fe3ab46bf1299f05ecd856bdb7dd", ct);
         await settings.SetAsync(SettingKeys.ScrobbleKitsuClientSecret, "54d7307928f63414defd96399fc31ba847961ceaecef3a5fd93144e960c0e151", ct);
@@ -3041,22 +3197,25 @@ public class SettingsController(
     }
 
     /// <summary>
-    /// The email is always written. Null leaves the password as it is: GET never returns it, so a
-    /// client that did not touch the field sends nothing back. A real change of either drops the
-    /// stored token and the tracker's in-memory state for this user, since both belong to the old account.
+    /// Null leaves the email as it is and an empty one clears it. The password follows <see cref="SecretWrite"/>:
+    /// GET never returns it, so a client that did not touch the field sends nothing back. A real change of either
+    /// drops the stored token and the tracker's in-memory state for this user, since both belong to the old account.
     /// </summary>
     private async Task SaveKitsuCredentialsAsync(ScrobbleSettings request, CancellationToken ct)
     {
         var stored = await userSettings.GetManyAsync(
             [SettingKeys.ScrobbleKitsuEmail, SettingKeys.ScrobbleKitsuPassword], ct);
-        var changed = (request.KitsuEmail?.Trim() ?? "") !=
-                      (stored.GetValueOrDefault(SettingKeys.ScrobbleKitsuEmail, "").Trim());
-        await userSettings.SetAsync(SettingKeys.ScrobbleKitsuEmail, request.KitsuEmail, ct);
-
-        if (request.KitsuPassword is not null)
+        var changed = false;
+        if (request.KitsuEmail is not null)
         {
-            changed |= request.KitsuPassword != stored.GetValueOrDefault(SettingKeys.ScrobbleKitsuPassword, "");
-            await userSettings.SetAsync(SettingKeys.ScrobbleKitsuPassword, request.KitsuPassword, ct);
+            changed = request.KitsuEmail.Trim() != stored.GetValueOrDefault(SettingKeys.ScrobbleKitsuEmail, "").Trim();
+            await userSettings.SetAsync(SettingKeys.ScrobbleKitsuEmail, request.KitsuEmail, ct);
+        }
+
+        if (SecretWrite(request, "kitsuPassword", request.KitsuPassword) is (true, var password))
+        {
+            changed |= (password ?? "") != stored.GetValueOrDefault(SettingKeys.ScrobbleKitsuPassword, "");
+            await userSettings.SetAsync(SettingKeys.ScrobbleKitsuPassword, password, ct);
         }
 
         if (changed)
@@ -3071,13 +3230,14 @@ public class SettingsController(
     }
 
     /// <summary>
-    /// Null leaves the username or password as it is, an empty string clears it. A real change also
-    /// drops the stored session token and the tracker's in-memory state for this user, since both
-    /// belong to the old account.
+    /// Null leaves the username as it is, an empty string clears it; the password follows <see cref="SecretWrite"/>.
+    /// A real change also drops the stored session token and the tracker's in-memory state for this user, since
+    /// both belong to the old account.
     /// </summary>
     private async Task SaveMangaUpdatesCredentialsAsync(ScrobbleSettings request, CancellationToken ct)
     {
-        if (request.MangaUpdatesUsername is null && request.MangaUpdatesPassword is null)
+        var passwordWrite = SecretWrite(request, "mangaUpdatesPassword", request.MangaUpdatesPassword);
+        if (request.MangaUpdatesUsername is null && !passwordWrite.Write)
         {
             return;
         }
@@ -3093,11 +3253,10 @@ public class SettingsController(
             await userSettings.SetAsync(SettingKeys.ScrobbleMangaUpdatesUsername, request.MangaUpdatesUsername, ct);
         }
 
-        if (request.MangaUpdatesPassword is not null)
+        if (passwordWrite is (true, var password))
         {
-            changed |= request.MangaUpdatesPassword !=
-                stored.GetValueOrDefault(SettingKeys.ScrobbleMangaUpdatesPassword, "");
-            await userSettings.SetAsync(SettingKeys.ScrobbleMangaUpdatesPassword, request.MangaUpdatesPassword, ct);
+            changed |= (password ?? "") != stored.GetValueOrDefault(SettingKeys.ScrobbleMangaUpdatesPassword, "");
+            await userSettings.SetAsync(SettingKeys.ScrobbleMangaUpdatesPassword, password, ct);
         }
 
         if (changed)

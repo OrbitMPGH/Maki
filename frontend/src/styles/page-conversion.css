@@ -13,6 +13,10 @@
   height: clamp(320px, 62vh, 620px);
   overflow: auto;
 }
+/* The view's height plus its border, held while the page or the row's samples load. */
+.pc-compare-skeleton {
+  --skeleton-height: calc(clamp(320px, 62vh, 620px) + 2px);
+}
 .pc-compare-content {
   position: relative;
   margin-inline: auto;
@@ -240,7 +244,8 @@
   gap: 12px;
   padding: 12px 16px;
   border: 1px solid var(--border);
-  border-radius: var(--radius-surface);
+  /* The panels' radius; the object shadow stays, since the bar floats over the plan as it scrolls. */
+  border-radius: var(--mantine-radius-lg);
   background: var(--surface);
   box-shadow: var(--shadow-object);
 }

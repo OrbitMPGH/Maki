@@ -15,6 +15,8 @@ public class ReleaseLanguageTests
     [InlineData("Boku no Chikyuu wo Mamotte v01-21 [JPN-Raw]", "ja")]
     [InlineData("Boku no Chikyuu wo Mamotte v01 (Digital) [Raw-JP]", "ja")]
     [InlineData("Some Title v01 (English)", "en")]
+    [InlineData("Some Title v01 (English Edition)", "en")]
+    [InlineData("Some Title v01 [en]", "en")]
     [InlineData("Some Title v01 [ENG]", "en")]
     [InlineData("나 혼자만 레벨업 v01", "ko")]
     [InlineData("葬送のフリーレン Frieren v01 (Digital) (English)", "en")]
@@ -34,9 +36,28 @@ public class ReleaseLanguageTests
     [InlineData("Some Title v01 (Japanese-English)")]
     [InlineData("ぼくの地球を守って v01 (Japanese-English)")]
     [InlineData("[Japanese] Some Title v01 [English]")]
+    [InlineData("Some Title v01 [English-Raw]")]
+    [InlineData("Some Title v01 [En Garde]")]
     [InlineData(null)]
     public void An_untagged_latin_title_or_one_that_says_both_is_unknown(string? title) =>
         Assert.Null(ReleaseLanguage.Detect(title));
+
+    [Fact]
+    public void Detects_language_tags_under_turkish_culture()
+    {
+        var previous = System.Globalization.CultureInfo.CurrentCulture;
+        try
+        {
+            System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.GetCultureInfo("tr-TR");
+            Assert.Equal("en", ReleaseLanguage.Detect("Some Title v01 [ENGLISH]"));
+            Assert.Equal("ja", ReleaseLanguage.Detect("Some Title v01 [JAPANESE]"));
+            Assert.Equal("zh", ReleaseLanguage.Detect("Some Title v01 [CHINESE]"));
+        }
+        finally
+        {
+            System.Globalization.CultureInfo.CurrentCulture = previous;
+        }
+    }
 
     private const string Untagged = "Paradise Kiss (2019) (Digital) (1r0n)";
     private const string English = "Paradise Kiss v01 (Digital) (English)";

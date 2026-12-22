@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, type ReactElement, type ReactNode } from 'react'
-import { ActionIcon, Button, Drawer, Group, Popover, Text, Tooltip, UnstyledButton } from '@mantine/core'
+import { ActionIcon, Button, Drawer, Group, Popover, Text, UnstyledButton } from '@mantine/core'
 import { useMediaQuery } from '@mantine/hooks'
 import { useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
@@ -12,13 +12,15 @@ import {
   IconRoute,
 } from '../../lib/icons'
 import type { RecommendationItem } from '../../api/hooks'
-import { useRemoveManyFromShortlist, useSaveManyToShortlist } from '../../api/shortlist'
+import { useRemoveManyFromShortlist, useSaveManyToShortlist, useShortlistIds } from '../../api/shortlist'
 import { useShortlistToggle } from './shortlistActions'
 import { notifications } from '../../lib/toast'
 import { seenCount, stopSource, stripStops, type Trail, type TrailStop } from './hopTrail'
 import { LENS_GLYPH } from './hopLens'
 import { thumbHashStyle } from '../../lib/thumbhash'
 import { fadeInImage } from '../../lib/useImageReveal'
+import { PanelTitle } from '../ui/PanelTitle'
+import { Tooltip } from '../ui/Tooltip'
 
 const PHONE = '(max-width: 47.9375em)'
 
@@ -101,11 +103,13 @@ function TrailButtons({
   const { t } = useLingui()
   const saveMany = useSaveManyToShortlist()
   const removeMany = useRemoveManyFromShortlist()
-  // The reader's own series and anything since added to the library are not shortlist material.
+  const { data: shortlisted } = useShortlistIds()
+  // The reader's own series, anything since added to the library, and what is already on the
+  // shortlist are left out.
   const savable = trail.stops
     .filter((s) => !s.origin && seriesIdFor(s.item) == null)
     .map((s) => ({ id: Number(s.item.providerId), source: stopSource(s) }))
-    .filter(({ id }) => Number.isSafeInteger(id) && id > 0)
+    .filter(({ id }) => Number.isSafeInteger(id) && id > 0 && !shortlisted?.has(id))
   const count = savable.length
 
   const shortlistAll = () => {
@@ -204,9 +208,7 @@ function TrailPanelBody({
   return (
     <div className="trail-panel">
       <div className="trail-panel-head">
-        <Text fw={700} c="var(--ink-hi)" className="trail-panel-heading">
-          {t`This trail`}
-        </Text>
+        <PanelTitle className="trail-panel-heading">{t`This trail`}</PanelTitle>
         <TrailButtons trail={trail} actions={actions} seriesIdFor={seriesIdFor} onDone={onDone} />
       </div>
       <div className="trail-panel-grid">
@@ -299,7 +301,6 @@ function TrailPanel({
       offset={8}
       width={440}
       zIndex={1002}
-      shadow="lg"
       radius="lg"
       withinPortal
       trapFocus
@@ -349,8 +350,6 @@ function GrowStop({
     >
       <Tooltip
         label={stop.origin ? t`Back to ${title} in your library` : title}
-        withArrow
-        zIndex={1002}
         disabled={open}
       >
         <UnstyledButton
@@ -542,7 +541,7 @@ export function TrailBar({
   return (
     <nav className="trail-bar" aria-label={t`Trail`}>
       <div className="trail-pill">
-        <Tooltip label={backLabel} withArrow zIndex={1002} disabled={!previous}>
+        <Tooltip label={backLabel} disabled={!previous}>
           <UnstyledButton className="trail-back" onClick={onBack} disabled={!previous} aria-label={backLabel}>
             <IconArrowLeft size={16} />
             <span className="trail-back-label">{t`Back`}</span>
@@ -583,7 +582,7 @@ export function TrailBarBack({ trail, onBack }: { trail: Trail; onBack: () => vo
   const previousTitle = previous?.item.title ?? ''
   const backLabel = previous ? t`Back to ${previousTitle}` : t`Back`
   return (
-    <Tooltip label={backLabel} withArrow zIndex={1002} disabled={!previous}>
+    <Tooltip label={backLabel} disabled={!previous}>
       <ActionIcon
         className="discover-bar-back"
         size="lg"

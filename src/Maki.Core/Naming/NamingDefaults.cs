@@ -60,4 +60,41 @@ public static class NamingDefaults
         Group: "Group Name",
         Source: "Source Name",
         Tier: QualityTier.Official);
+
+    /// <summary>Sample untitled chapter without a volume, for chapter title format previews.</summary>
+    public static NamingContext SampleUntitledContext()
+    {
+        var sample = SampleContext();
+        return sample with
+        {
+            Chapter = new Chapter
+            {
+                Number = 24m,
+                Volume = null,
+                Title = null,
+                Language = "en",
+                ReleaseDate = sample.Chapter!.ReleaseDate
+            },
+            ForDisplay = true
+        };
+    }
+
+    /// <summary>Sample one-shot chapter, for chapter title format previews.</summary>
+    public static NamingContext SampleOneShotContext()
+    {
+        var sample = SampleContext();
+        return sample with
+        {
+            Chapter = new Chapter
+            {
+                Number = null,
+                Volume = null,
+                Title = "The One-Shot",
+                IsOneShot = true,
+                Language = "en",
+                ReleaseDate = sample.Chapter!.ReleaseDate
+            },
+            ForDisplay = true
+        };
+    }
 }

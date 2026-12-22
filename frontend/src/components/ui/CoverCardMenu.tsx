@@ -8,6 +8,7 @@ import { useLibrarySettings, useSetMonitorMode, useSetSeriesNotificationMode } f
 import { useContinueReading } from '../../api/reader'
 import { useAuth } from '../../auth/AuthProvider'
 import { rememberCoverNear } from '../../lib/pageTransition'
+import { LazyOverlay } from '../LazyOverlay'
 
 /**
  * The ⋯ button on a library cover. A sibling of the card's link, like Home's `ReadingCardMenu`, but
@@ -53,7 +54,17 @@ export function CoverCardMenu({ series }: { series: SeriesDto }) {
       >
         <IconDots size={16} />
       </button>
-      {open && <CoverCardMenuDropdown series={series} anchorRef={buttonRef} onClose={close} />}
+      <LazyOverlay open={open}>
+        {(committed, onExited) => (
+          <CoverCardMenuDropdown
+            series={series}
+            anchorRef={buttonRef}
+            opened={committed && open}
+            onExited={onExited}
+            onClose={close}
+          />
+        )}
+      </LazyOverlay>
     </>
   )
 }
@@ -61,10 +72,14 @@ export function CoverCardMenu({ series }: { series: SeriesDto }) {
 function CoverCardMenuDropdown({
   series,
   anchorRef,
+  opened,
+  onExited,
   onClose,
 }: {
   series: SeriesDto
   anchorRef: RefObject<HTMLButtonElement | null>
+  opened: boolean
+  onExited: () => void
   onClose: () => void
 }) {
   const navigate = useNavigate()
@@ -80,7 +95,13 @@ function CoverCardMenuDropdown({
   const monitorMode = defaultMode && defaultMode !== 'None' ? defaultMode : 'All'
 
   return (
-    <Menu opened onChange={(opened) => !opened && onClose()} withinPortal position="bottom-start" shadow="md">
+    <Menu
+      opened={opened}
+      onChange={(next) => !next && onClose()}
+      onExitTransitionEnd={onExited}
+      withinPortal
+      position="bottom-start"
+    >
       <Menu.Target>
         <span className="cover-card-menu-anchor" aria-hidden />
       </Menu.Target>

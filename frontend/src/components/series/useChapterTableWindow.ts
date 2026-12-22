@@ -5,10 +5,10 @@ import { onPageScroll, pageScrollTop, pageViewportHeight } from '../../lib/pageS
 export const CHAPTER_WINDOW_THRESHOLD = 80
 
 /** Pixels of rows rendered above and below the viewport to absorb fast scrolling. */
-const OVERSCAN_PX = 800
+const OVERSCAN_PX = 1000
 
 /** Minimum remaining overscan before a scroll recomputes the mounted slice. */
-const HYSTERESIS_PX = 350
+const HYSTERESIS_PX = 500
 
 export interface WindowableChapterRow {
   readonly kind: 'chapter' | 'span' | 'volume'
@@ -29,6 +29,8 @@ export interface ChapterTableWindow {
   padTop: number
   /** Height of the bottom spacer row in pixels. */
   padBottom: number
+  /** Where row `index` starts below the table body's top, mounted or not, so a row can be scrolled to. */
+  offsetOf: (index: number) => number
 }
 
 function defaultRowHeight(row: WindowableChapterRow, index: number, asList: boolean): number {
@@ -53,7 +55,7 @@ export function useChapterTableWindow(
   const heightsRef = useRef(new Map<string, number>())
   const prevResetKey = useRef(layoutResetKey)
   const [measureVersion, setMeasureVersion] = useState(0)
-  const [range, setRange] = useState<[number, number]>([0, 40])
+  const [range, setRange] = useState<[number, number]>([0, 22])
   const [focusedIndex, setFocusedIndex] = useState<number | null>(null)
 
   if (prevResetKey.current !== layoutResetKey) {
@@ -216,13 +218,19 @@ export function useChapterTableWindow(
       const expected = stored ?? defaultRowHeight(row, idx, asList)
       if (stored === undefined) {
         heights.set(row.key, h)
-        if (h !== expected) changed = true
-      } else if (Math.abs(stored - h) > 1) {
+        if (Math.abs(h - expected) > 2) changed = true
+      } else if (Math.abs(stored - h) > 2) {
         heights.set(row.key, h)
         changed = true
       }
     }
-    if (changed) setMeasureVersion((v) => v + 1)
+    let measureFrame = 0
+    if (changed) {
+      measureFrame = requestAnimationFrame(() => setMeasureVersion((v) => v + 1))
+    }
+    return () => {
+      if (measureFrame !== 0) cancelAnimationFrame(measureFrame)
+    }
   }, [active, tbody, rows, range, asList, layoutResetKey])
 
   if (!active) {
@@ -233,6 +241,7 @@ export function useChapterTableWindow(
       end: rows.length,
       padTop: 0,
       padBottom: 0,
+      offsetOf: () => 0,
     }
   }
 
@@ -272,5 +281,6 @@ export function useChapterTableWindow(
     end,
     padTop,
     padBottom,
+    offsetOf: (index: number) => offsets[Math.max(0, Math.min(index, rows.length))] ?? 0,
   }
 }

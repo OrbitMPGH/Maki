@@ -75,3 +75,15 @@ export const Dense: Story = {
 export const Pending: Story = {
   args: { pending: true, chapterStart: 1, chapterEnd: 10 },
 }
+
+/** A range that ends before it starts says so on To and cannot be sent. */
+export const BackwardsRange: Story = {
+  play: async ({ args, canvas, userEvent }) => {
+    await userEvent.type(await canvas.findByLabelText('From'), '40')
+    await userEvent.type(await canvas.findByLabelText('To'), '12')
+    await expect(await canvas.findByText('Must be at least From')).toBeVisible()
+    const submit = canvas.getByRole('button', { name: 'Request series' })
+    await expect(submit).toBeDisabled()
+    await expect(args.onSubmit).not.toHaveBeenCalled()
+  },
+}

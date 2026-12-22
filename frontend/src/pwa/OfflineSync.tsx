@@ -21,6 +21,9 @@ export function OfflineSync() {
   useEffect(() => {
     setQueueUser(userId, queryClient)
     void loadOfflineChapters(userId)
+    return () => {
+      void loadOfflineChapters(null)
+    }
   }, [userId, queryClient])
 
   useEffect(() => {

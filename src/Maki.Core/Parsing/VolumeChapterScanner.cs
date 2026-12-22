@@ -21,7 +21,7 @@ public static partial class VolumeChapterScanner
     // is extra because page names carry hex hashes ("x1-c3f0...") and tags like "[c2c]", where the
     // digits run straight into a hex letter. "c049p113" still reads as chapter 49. Only a page's
     // first marker counts, so a title token like "C3 - c001 - p001.png" reads as chapter 3.
-    [GeneratedRegex(@"(?<![a-z0-9])c(?:h(?:apter)?)?\.?\s*((?>[0-9]+(?:\.[0-9]+)?))(?![a-f])", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"(?<![a-z0-9])c(?:h(?:apter)?)?\.?[\s_]*((?>[0-9]+(?:\.[0-9]+)?))(?![a-f])", RegexOptions.IgnoreCase)]
     private static partial Regex ChapterMarker();
 
     /// <summary>

@@ -113,7 +113,8 @@ function flush(batch: HTMLElement[]) {
     }
 
     m.list.style.setProperty('--tab-ink-x', `${m.x}px`)
-    m.list.style.setProperty('--tab-ink-w', `${m.width}`)
+    // The bar is 100px wide in theme.css, so this is its scale.
+    m.list.style.setProperty('--tab-ink-w', `${m.width / 100}`)
     m.list.dataset.inkReady = ''
 
     if (!keepAnimated) {

@@ -234,6 +234,12 @@ public class DiscoverService(
     private const int MaxSearchLimit = 200;
 
     /// <summary>
+    /// Characters of a search query kept. A plot description fits well inside it, and the embedder reads at most
+    /// 512 tokens anyway, but only after encoding the whole text.
+    /// </summary>
+    internal const int MaxQueryLength = 2000;
+
+    /// <summary>
     /// How long a query waits for an unloaded index and model to reload before the title index
     /// answers it. Both reload in about 0.1 s; the client's next poll is two seconds away.
     /// </summary>
@@ -995,6 +1001,11 @@ public class DiscoverService(
         if (query.Length == 0)
         {
             return new DiscoverSearchResponse("semantic", []);
+        }
+
+        if (query.Length > MaxQueryLength)
+        {
+            query = query[..MaxQueryLength].TrimEnd();
         }
 
         // The semantic searcher clamps its own limit; the title index would take this straight into

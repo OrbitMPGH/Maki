@@ -1,5 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, within } from 'storybook/test'
+import { http } from 'msw'
+import { api, failWith, neverResolve } from '../../../.storybook/mocks/api'
 import { Panel } from '../ui/Panel'
 import {
   announcedOutlook,
@@ -40,7 +42,21 @@ export const Expected: Story = {
 export const ConfidenceExplained: Story = {
   play: async ({ canvas }) => {
     await userEvent.hover(await canvas.findByText('High confidence'))
-    await expect(await within(document.body).findByText('9 of the last 10 chapters came out inside the window drawn for them.')).toBeVisible()
+    await expect(await within(document.body).findByRole('tooltip')).toHaveTextContent(
+      '9 of the last 10 chapters came out inside the window drawn for them.',
+    )
+  },
+}
+
+/** The confidence pill takes keyboard focus, so the reason reaches keyboard and screen reader users too. */
+export const ConfidenceFromKeyboard: Story = {
+  play: async ({ canvas }) => {
+    const pill = await canvas.findByText('High confidence')
+    const badge = pill.closest<HTMLElement>('.mantine-Badge-root')!
+    await expect(badge).toHaveAccessibleDescription('9 of the last 10 chapters came out inside the window drawn for them.')
+    await userEvent.tab()
+    await expect(badge).toHaveFocus()
+    await expect(await within(document.body).findByRole('tooltip')).toHaveTextContent('9 of the last 10 chapters')
   },
 }
 
@@ -110,5 +126,22 @@ export const Fetched: StoryObj<typeof ReleaseOutlookSummary> = {
   render: () => <ReleaseOutlookSummary seriesId={1} />,
   play: async ({ canvas }) => {
     await expect(await canvas.findByText(/MANGA Plus has it scheduled for/)).toBeVisible()
+  },
+}
+
+export const FetchLoading: StoryObj<typeof ReleaseOutlookSummary> = {
+  parameters: { msw: [http.get(api('/series/:id/outlook'), () => neverResolve())] },
+  render: () => <ReleaseOutlookSummary seriesId={1} />,
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText('Next chapter')).toBeVisible()
+  },
+}
+
+export const FetchFailed: StoryObj<typeof ReleaseOutlookSummary> = {
+  parameters: { msw: [http.get(api('/series/:id/outlook'), () => failWith(500))] },
+  render: () => <ReleaseOutlookSummary seriesId={1} />,
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText("Couldn't load the release outlook")).toBeVisible()
+    await expect(canvas.getByRole('button', { name: 'Retry' })).toBeVisible()
   },
 }

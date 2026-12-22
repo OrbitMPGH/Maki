@@ -633,6 +633,17 @@ public class HomeControllerTests : IDisposable
     }
 
     [Fact]
+    public async Task The_reading_item_carries_the_content_rating()
+    {
+        var seriesId = _db.SeedSeries("Mature", configure: s => s.ContentRating = "erotica");
+        SeedProgress(seriesId, SeedChapter(seriesId, 1), 5, false, Base);
+
+        var item = Assert.Single(Reading(await Controller().Reading(ct: CancellationToken.None)).ContinueReading);
+
+        Assert.Equal("erotica", item.ContentRating);
+    }
+
+    [Fact]
     public async Task Reading_a_hidden_series_again_brings_it_back()
     {
         var seriesId = _db.SeedSeries("Berserk");

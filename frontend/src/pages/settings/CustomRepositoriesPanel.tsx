@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
-import { Button, Group, List, Modal, Stack, Switch, Text, TextInput, Tooltip } from '@mantine/core'
+import { Button, Group, List, Modal, Stack, Switch, Text, TextInput } from '@mantine/core'
 import { IconRefresh, IconTrash } from '../../lib/icons'
 import { ModalFooter, ModalHeading, ModalNote } from '../../components/ui/ModalShell'
 import { Panel } from '../../components/ui/Panel'
 import { EmptyState } from '../../components/ui/EmptyState'
+import { ListState, SkeletonRows } from '../../components/ui/ListState'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { errorText } from '../../api/errorText'
 import { languageName } from '../../api/titles'
@@ -17,6 +18,7 @@ import {
 import { MetaList } from '../../components/ui/MetaList'
 import { MonoValue } from '../../components/ui/MonoValue'
 import { MODAL_SIZE } from '../../components/ui/modalSizes'
+import { Tooltip } from '../../components/ui/Tooltip'
 
 function useReasonLabels(): Record<IdentityReason, string> {
   const { t } = useLingui()
@@ -162,7 +164,7 @@ function EntryAction({ repository, entry, onUpdate }: {
       break
     case 'detached':
       action = (
-        <Group gap={6} wrap="nowrap">
+        <Group gap={6} justify="flex-end">
           <Text size="xs" c="var(--ink-3)"><Trans>Edited locally</Trans></Text>
           <Button size="compact-xs" variant="default" loading={install.isPending} onClick={() => run(false)}>
             <Trans>Replace with repository version</Trans>
@@ -181,10 +183,24 @@ function EntryAction({ repository, entry, onUpdate }: {
     <Stack gap={4} align="flex-end">
       {action}
       {install.error && !identity && (
-        <Text size="xs" c="var(--danger)" ta="right">
-          {errorText(install.error)}
-          {steps?.filter((s) => s.status === 'failed').map((s) => ` ${s.name}: ${s.error ?? ''}`).join(';')}
-        </Text>
+        <Stack gap={2} align="flex-end">
+          <Text size="xs" c="var(--danger)" ta="right">
+            {errorText(install.error)}
+          </Text>
+          {steps
+            ?.filter((s) => s.status === 'failed')
+            .map((s) => {
+              const name = s.name
+              const reason = s.error ?? ''
+              return (
+                <Text key={s.name} size="xs" c="var(--danger)" ta="right">
+                  <Trans context="failed install step">
+                    {name}: {reason}
+                  </Trans>
+                </Text>
+              )
+            })}
+        </Stack>
       )}
       <IdentityConfirm error={install.error} onConfirm={() => run(true)} loading={install.isPending} />
     </Stack>
@@ -202,8 +218,8 @@ function RepositoryCard({ repository, onUpdate }: { repository: CustomRepository
   return (
     <Panel p="md">
       <Stack gap="xs">
-        <Group justify="space-between" wrap="nowrap" align="flex-start">
-          <div style={{ minWidth: 0 }}>
+        <Group justify="space-between" align="flex-start">
+          <div style={{ minWidth: 0, flex: '1 1 14rem' }}>
             <Text fw={600}>{repository.name}</Text>
             <MonoValue value={repository.url} copy wrap fz="var(--mantine-font-size-xs)" c="var(--ink-3)" />
           </div>
@@ -220,9 +236,7 @@ function RepositoryCard({ repository, onUpdate }: { repository: CustomRepository
         <Tooltip
           label={t`Only a repository served over https can keep its sources up to date on its own.`}
           disabled={repository.secure}
-          withArrow
-          multiline
-          w={260}
+          maw={260}
         >
           <div style={{ width: 'fit-content' }}>
             <Switch
@@ -297,7 +311,8 @@ function RepositoryCard({ repository, onUpdate }: { repository: CustomRepository
  */
 export function CustomRepositoriesPanel({ opened, onClose }: { opened: boolean; onClose: () => void }) {
   const { t } = useLingui()
-  const { data: repositories, error } = useCustomRepositories(opened)
+  const repositoriesQuery = useCustomRepositories(opened)
+  const repositories = repositoriesQuery.data
   const add = useAddRepository()
   const [url, setUrl] = useState('')
   const [updating, setUpdating] = useState<string | null>(null)
@@ -333,13 +348,18 @@ export function CustomRepositoriesPanel({ opened, onClose }: { opened: boolean; 
           </Button>
         </Group>
         {add.error && <ModalNote tone="danger">{errorText(add.error)}</ModalNote>}
-        {error && <ModalNote tone="danger">{errorText(error)}</ModalNote>}
-        {repositories?.length === 0 && (
-          <EmptyState compact title={t`No repositories yet`} />
-        )}
-        {repositories?.map((repository) => (
-          <RepositoryCard key={repository.url} repository={repository} onUpdate={setUpdating} />
-        ))}
+        <ListState
+          query={repositoriesQuery}
+          skeleton={<SkeletonRows rows={2} height={120} gap={16} />}
+          errorTitle={t`Couldn't load your repositories`}
+          empty={<EmptyState compact framed mood="asleep" title={t`No repositories yet`} />}
+        >
+          <Stack gap="md">
+            {repositories?.map((repository) => (
+              <RepositoryCard key={repository.url} repository={repository} onUpdate={setUpdating} />
+            ))}
+          </Stack>
+        </ListState>
       </Stack>
       <ModalFooter
         status={

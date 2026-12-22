@@ -1,6 +1,6 @@
-import { Group, Modal, ScrollArea, Stack, Text, TextInput } from '@mantine/core'
+import { Box, Group, Modal, ScrollArea, Stack, Text } from '@mantine/core'
 import { useDisclosure } from '@mantine/hooks'
-import { IconAdjustments, IconArchive, IconBell, IconBooks, IconPlus, IconSearch, IconSend } from '../lib/icons'
+import { IconAdjustments, IconArchive, IconBell, IconBooks, IconPlus, IconSend } from '../lib/icons'
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { fuzzyFilter, titleIndex } from '../lib/fuzzySearch'
 import { DUR, EASE_CSS, pacedMs } from '../lib/motion'
@@ -16,7 +16,10 @@ import { msg } from '@lingui/core/macro'
 import { useLabel } from '../i18n-context'
 import { seriesStatusVisual } from './ui/status'
 import { Thumb } from './ui/Thumb'
-import { DelayedLoader } from './ui/DelayedLoader'
+import { EmptyState } from './ui/EmptyState'
+import { Note } from './ui/Note'
+import { SearchInput } from './ui/SearchInput'
+import { ListError, SkeletonRows, listState } from './ui/ListState'
 import type { SettingsTabKey } from '../pages/settings/registry'
 import type { NavItem } from '../nav'
 import { MODAL_SIZE } from './ui/modalSizes'
@@ -101,13 +104,16 @@ export function CommandPaletteModal({ navItems, opened, onClose: close }: ModalP
   const navigate = useNavigate()
   // The full library list is only needed once the palette is open; the cache still serves it
   // from other pages while closed.
-  const { data: series, isFetching: seriesLoading } = useSeries(opened)
+  const seriesQuery = useSeries(opened)
+  const { data: series } = seriesQuery
+  const seriesPhase = listState(seriesQuery)
   const { can } = useAuth()
   const { _, i18n } = useLingui()
   const { t } = useLinguiMacro()
   const renderLabel = useLabel()
   const canAdd = can('AddSeries')
   const listRef = useRef<HTMLDivElement>(null)
+  const inputRef = useRef<HTMLInputElement>(null)
   const keyboardMoved = useRef(false)
   const listId = useId()
   const optionId = (i: number) => `${listId}-option-${i}`
@@ -222,7 +228,10 @@ export function CommandPaletteModal({ navItems, opened, onClose: close }: ModalP
             path: `/series/${s.id}`,
             alt: matchingAltTitle(
               s.displayTitle,
-              [s.title, s.originalTitle, ...(s.altTitles ?? []).map((a) => a.title)],
+              [
+                s.title, s.originalTitle,
+                ...(s.altTitleNames ?? s.altTitles?.map((a) => a.title) ?? []),
+              ],
               highlightTerms,
             ),
           }))
@@ -385,6 +394,8 @@ export function CommandPaletteModal({ navItems, opened, onClose: close }: ModalP
   }
 
   function onKeyDown(e: React.KeyboardEvent) {
+    // An IME uses Enter and the arrows to pick and commit a candidate (Safari reports keyCode 229).
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return
     if (e.key === 'ArrowDown') {
       e.preventDefault()
       keyboardMoved.current = true
@@ -422,11 +433,16 @@ export function CommandPaletteModal({ navItems, opened, onClose: close }: ModalP
         attributes={{ content: { 'aria-label': t`Search` } }}
       >
         <Stack gap={0}>
-          <TextInput
+          <SearchInput
+            ref={inputRef}
             aria-label={t`Jump to a series, page or setting…`}
             autoFocus
             value={query}
             onChange={(e) => setQuery(e.currentTarget.value)}
+            onClear={() => {
+              setQuery('')
+              inputRef.current?.focus()
+            }}
             onKeyDown={onKeyDown}
             placeholder={t`Jump to a series, page or setting…`}
             role="combobox"
@@ -434,7 +450,6 @@ export function CommandPaletteModal({ navItems, opened, onClose: close }: ModalP
             aria-controls={listId}
             aria-autocomplete="list"
             aria-activedescendant={results.length > 0 ? optionId(selected) : undefined}
-            leftSection={<IconSearch size={16} />}
             variant="unstyled"
             size="lg"
             px="md"
@@ -451,15 +466,8 @@ export function CommandPaletteModal({ navItems, opened, onClose: close }: ModalP
             <div ref={rowsWrapRef} className="command-palette-rows-wrap">
               <div ref={highlightRef} className="command-palette-highlight" aria-hidden />
               <Stack ref={rowsRefCallback} gap={2} p="xs" id={listId} role={results.length > 0 ? 'listbox' : undefined}>
-                {results.length === 0 && (
-                  // On a cold cache the library is still loading, so an empty list is not an answer yet.
-                  seriesLoading && !series ? (
-                    <DelayedLoader py={24} size="sm" />
-                  ) : (
-                    <Text c="var(--ink-3)" size="sm" ta="center" py="lg">
-                      <Trans>No matches.</Trans>
-                    </Text>
-                  )
+                {results.length === 0 && (seriesPhase === 'ready' || seriesPhase === 'empty') && (
+                  <EmptyState compact mood="asking" title={t`No matches`} />
                 )}
                 {results.map((r, i) => (
                   <Group
@@ -513,6 +521,24 @@ export function CommandPaletteModal({ navItems, opened, onClose: close }: ModalP
               </Stack>
             </div>
           </ScrollArea.Autosize>
+          {/* Series are the one part of the list that waits on the server; pages and settings are local. */}
+          {query.trim() && seriesPhase === 'pending' && (
+            <Box px="md" pb="xs" aria-busy className="delayed-fallback">
+              <SkeletonRows rows={2} height={44} gap={2} />
+            </Box>
+          )}
+          {query.trim() && seriesPhase === 'offline' && (
+            <Box px="md" pb="xs">
+              <Note>
+                <Trans>Your library can't be searched offline.</Trans>
+              </Note>
+            </Box>
+          )}
+          {query.trim() && seriesPhase === 'error' && (
+            <Box px="xs" pb="xs">
+              <ListError title={t`Couldn't search your library`} error={seriesQuery.error} onRetry={seriesQuery.refetch} />
+            </Box>
+          )}
         </Stack>
       </Modal>
     </>

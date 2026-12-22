@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, waitFor, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
-import { api, failWith } from '../../../.storybook/mocks/api'
+import { api, failWith, neverResolve } from '../../../.storybook/mocks/api'
 import { discoverPage, feedbackLab, resetTabState } from '../../../.storybook/mocks/discover'
 import { ManageSignalsModal } from './ManageSignalsModal'
 
@@ -47,7 +47,8 @@ export const SearchNoMatches: Story = {
   play: async ({ canvasElement, userEvent }) => {
     const dialog = await body(canvasElement).findByRole('dialog')
     await userEvent.type(await within(dialog).findByPlaceholderText('Search titles'), 'zzzz nothing')
-    await expect(await within(dialog).findByText('No titles match.')).toBeVisible()
+    await expect(await within(dialog).findByText('No titles match "zzzz nothing"')).toBeVisible()
+    await expect(within(dialog).queryByText(/Showing \d+ of \d+/)).toBeNull()
   },
 }
 
@@ -74,8 +75,54 @@ export const NoAnimeSignals: Story = {
   },
 }
 
+export const Loading: Story = {
+  parameters: {
+    msw: discoverPage(http.get(api('/recommendations/feedback'), () => neverResolve())),
+  },
+  play: async ({ canvasElement }) => {
+    const dialog = await body(canvasElement).findByRole('dialog')
+    await expect(await within(dialog).findByPlaceholderText('Search titles')).toBeVisible()
+    await expect(within(dialog).queryByText(/No titles/)).toBeNull()
+    await expect(within(dialog).queryByText(/Showing \d+ of \d+/)).toBeNull()
+  },
+}
+
+export const Empty: Story = {
+  parameters: {
+    msw: discoverPage(
+      http.get(api('/recommendations/feedback-lab'), () => HttpResponse.json({ ...feedbackLab, sources: [] })),
+      http.get(api('/recommendations/feedback'), () =>
+        HttpResponse.json({ items: [], nextCursor: null, feedbackRevision: 7, signalRevision: 3 }),
+      ),
+    ),
+  },
+  play: async ({ canvasElement }) => {
+    const dialog = await body(canvasElement).findByRole('dialog')
+    await expect(await within(dialog).findByText('No titles yet')).toBeVisible()
+    await expect(within(dialog).queryByText(/Showing \d+ of \d+/)).toBeNull()
+  },
+}
+
 export const LoadFailed: Story = {
   parameters: {
     msw: discoverPage(http.get(api('/recommendations/feedback-lab'), () => failWith(500, 'Feedback store unavailable'))),
+  },
+  play: async ({ canvasElement }) => {
+    const dialog = await body(canvasElement).findByRole('dialog')
+    await expect(await within(dialog).findByText("Couldn't load your signals")).toBeVisible()
+    await expect(within(dialog).getByText('Feedback store unavailable')).toBeVisible()
+    await expect(within(dialog).queryByText(/No titles/)).toBeNull()
+  },
+}
+
+export const AnimeLoading: Story = {
+  args: { initialTab: 'anime' },
+  parameters: {
+    msw: discoverPage(http.get(api('/recommendations/anime-signals'), () => neverResolve())),
+  },
+  play: async ({ canvasElement }) => {
+    const dialog = await body(canvasElement).findByRole('dialog')
+    await expect(await within(dialog).findByRole('tab', { name: 'Anime' })).toBeVisible()
+    await expect(within(dialog).queryByPlaceholderText('Search shows')).toBeNull()
   },
 }

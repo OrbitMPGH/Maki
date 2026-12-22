@@ -142,6 +142,8 @@ public class SourceMappingController(
         db.SourceMappings.Add(mapping);
         db.SourceNearMisses.RemoveRange(
             await db.SourceNearMisses.Where(n => n.SeriesId == request.SeriesId && n.SourceName == sourceName && n.DismissedAt == null).ToListAsync(ct));
+        await SourceMappingRejections.ForgetForLinkAsync(
+            db, sourceRegistry, request.SeriesId, sourceName, request.SourceSeriesId, ct);
         await db.SaveChangesAsync(ct);
 
         // Only the new mapping: the others keep their own schedule. An archived series does not
@@ -298,7 +300,10 @@ public class SourceMappingController(
 
     [HttpGet("quality")]
     public async Task<IActionResult> Quality(
-        [FromQuery] int seriesId, [FromServices] UpgradeEvaluationService upgrades, CancellationToken ct)
+        [FromQuery] int seriesId,
+        [FromServices] UpgradeEvaluationService upgrades,
+        [FromServices] ChapterFoldChecks foldChecks,
+        CancellationToken ct)
     {
         if (!await db.Series.AnyAsync(s => s.Id == seriesId, ct))
         {
@@ -327,7 +332,8 @@ public class SourceMappingController(
             mappings.ToDictionary(m => m.Id, m => QualityNames.Tier(
                 qualityOrder.Scores.GetValueOrDefault(m.Id)?.Tier
                 ?? QualityTierResolver.Resolve(sourceRegistry.Find(m.SourceName)?.Kind, null, string.Empty, false))),
-            qualityOrder.Demoted.ToDictionary(d => d.Key, d => d.Value == SourceDemotion.Unreliable ? "unreliable" : "truncated")));
+            qualityOrder.Demoted.ToDictionary(d => d.Key, d => d.Value == SourceDemotion.Unreliable ? "unreliable" : "truncated"),
+            foldChecks.Snapshot(seriesId)));
     }
 
     public record ScoutRequest(int SeriesId);
@@ -530,6 +536,14 @@ public class SourceMappingController(
             mapping.ChapterSnapshotAt = null;
         }
         mapping.LanguageFilter = languageFilter;
+        if (!mapping.Enabled)
+        {
+            var series = await db.Series.FindAsync([mapping.SeriesId], ct);
+            if (series is not null)
+            {
+                series.NumberingClash = NumberingClashDetector.WithoutSource(series.NumberingClash, mapping.SourceName);
+            }
+        }
         await db.SaveChangesAsync(ct);
         return Ok(mapping);
     }
@@ -573,6 +587,12 @@ public class SourceMappingController(
         }
 
         db.SourceMappings.Remove(mapping);
+        await SourceMappingRejections.RejectAsync(db, sourceRegistry, mapping, ct);
+        var series = await db.Series.FindAsync([mapping.SeriesId], ct);
+        if (series is not null)
+        {
+            series.NumberingClash = NumberingClashDetector.WithoutSource(series.NumberingClash, mapping.SourceName);
+        }
         await db.SaveChangesAsync(ct);
         return NoContent();
     }

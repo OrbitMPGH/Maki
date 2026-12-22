@@ -1,10 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useNavigationType, useSearchParams } from 'react-router-dom'
 import { UnstyledButton } from '@mantine/core'
 import { useLingui } from '@lingui/react/macro'
 import { useAuth } from '../../auth/AuthProvider'
 import { useLabel } from '../../i18n-context'
-import { onPageScroll } from '../../lib/pageScroll'
+import { onPageScroll, pageScrollTop, pageViewportHeight } from '../../lib/pageScroll'
+import { onScrollRestored, pendingScrollRestore } from '../../lib/navHistory'
 import { scrollBehavior } from '../../lib/scrollBehavior'
 import {
   STATS_SECTIONS,
@@ -24,9 +25,13 @@ export function StatsRail({ end }: { end?: ReactNode }) {
   const { singleUser } = useAuth()
   const renderLabel = useLabel()
   const [searchParams, setSearchParams] = useSearchParams()
-  const [active, setActive] = useState<StatsSectionKey>(() => {
+  const navigationType = useNavigationType()
+  // On Back the page returns to where it was scrolled, so no section is marked until that restore
+  // lands: marking the first one meant the strip started on Reading and then slid away from it.
+  const [active, setActive] = useState<StatsSectionKey | null>(() => {
     const requested = searchParams.get('section')
-    return isStatsSectionKey(requested) ? requested : STATS_SECTIONS[0].key
+    if (isStatsSectionKey(requested)) return requested
+    return navigationType === 'POP' ? null : STATS_SECTIONS[0].key
   })
   const railRef = useRef<HTMLElement>(null)
   const boxRef = useRef<HTMLDivElement>(null)
@@ -65,6 +70,19 @@ export function StatsRail({ end }: { end?: ReactNode }) {
     const elements = STATS_SECTIONS.map((s) => document.getElementById(sectionElementId(s.key))).filter(
       (el): el is HTMLElement => el !== null,
     )
+    const sectionForViewport = (): StatsSectionKey => {
+      const bottom = pageViewportHeight() * 0.45
+      const inBand = elements.find((el) => {
+        const rect = el.getBoundingClientRect()
+        return rect.top < bottom && rect.bottom > 120
+      })
+      if (inBand) return inBand.id.slice('stats-'.length) as StatsSectionKey
+      let nearest = elements[0]
+      for (const el of elements) {
+        if (el.getBoundingClientRect().top <= bottom) nearest = el
+      }
+      return (nearest?.id.slice('stats-'.length) as StatsSectionKey | undefined) ?? STATS_SECTIONS[0].key
+    }
     const visible = new Set<string>()
     const observer = new IntersectionObserver(
       (records) => {
@@ -73,14 +91,25 @@ export function StatsRail({ end }: { end?: ReactNode }) {
           if (r.isIntersecting) visible.add(key)
           else visible.delete(key)
         }
+        if (pendingScrollRestore() !== null) return
         const first = STATS_SECTIONS.find((s) => visible.has(s.key))
         if (first) setActive(first.key)
+        else setActive((cur) => cur ?? sectionForViewport())
       },
       // A band across the upper part of the screen, below the app header and this rail.
       { rootMargin: '-120px 0px -55% 0px' },
     )
     elements.forEach((el) => observer.observe(el))
-    return () => observer.disconnect()
+    // The same band, read directly once a Back restore has landed, since the observer may have
+    // nothing new to report then.
+    const stopRestored = onScrollRestored((top) => {
+      if (Math.abs(pageScrollTop() - top) >= 2) return
+      setActive(sectionForViewport())
+    })
+    return () => {
+      observer.disconnect()
+      stopRestored()
+    }
   }, [])
 
   // Marks whichever box is pinned (the whole rail, or the bar alone on a phone) while it is stuck,
@@ -140,7 +169,8 @@ export function StatsRail({ end }: { end?: ReactNode }) {
       )
     }
     measure()
-    const readyFrame = !indicatorReady ? requestAnimationFrame(() => setIndicatorReady(true)) : 0
+    // The first placement snaps, including one that waited for a Back restore; later ones slide.
+    const readyFrame = !indicatorReady && active !== null ? requestAnimationFrame(() => setIndicatorReady(true)) : 0
     const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null
     ro?.observe(rail)
     window.addEventListener('resize', measure)

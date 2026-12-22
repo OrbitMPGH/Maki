@@ -15,6 +15,7 @@ checks what lands in the archive:
 Uses no real data and sends nothing anywhere. Exit code 0 means every check passed.
 """
 
+import json
 import os
 import shutil
 import sqlite3
@@ -131,13 +132,115 @@ def main() -> int:
             failures.append(f"wal-drop: expected a packed archive, got exit {result.returncode}\n{result.stdout}")
         elif MARKER.encode() in raw or "user_entry" in tables(raw, scratch):
             failures.append("wal-drop: the archive holds rows of a table SQLite showed as dropped")
+
+        # reserve-refusal: an eval artifact built with --exclude-reserve must never be packed
+        db = scratch / "reserved.db"
+        conn = build_feel(db)
+        conn.execute("INSERT INTO meta VALUES ('reserveSpec', 'maki-reserve-v2:1500')")
+        conn.close()
+        result = pack(db, scratch / "out-reserved")
+        if result.returncode != 1 or "reserveSpec" not in result.stdout or archive(scratch / "out-reserved") is not None:
+            failures.append(f"reserve-refusal: expected refusal, got exit {result.returncode}\n{result.stdout}")
+
+        # cohort-inherited-reserve-refusal: cohorts built over a reserve-excluded taste space must never be packed
+        cdb = scratch / "cohort-inherited-reserve.db"
+        cconn = sqlite3.connect(cdb)
+        cconn.executescript("""
+            CREATE TABLE cohort (cohort INTEGER PRIMARY KEY, readers INTEGER NOT NULL, centroid BLOB NOT NULL);
+            CREATE TABLE cohort_item (cohort INTEGER NOT NULL, series_id INTEGER NOT NULL, completions INTEGER NOT NULL, raters INTEGER NOT NULL, mean REAL, PRIMARY KEY (cohort, series_id));
+            CREATE TABLE item_global (series_id INTEGER PRIMARY KEY, completions INTEGER NOT NULL, raters INTEGER NOT NULL, mean REAL);
+            CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+            INSERT INTO meta VALUES
+                ('schemaVersion', '1'), ('formatVersion', '1'), ('generatedAt', '2026-12-17T00:00:00Z'),
+                ('trainingFold', 'all'), ('reserveSpec', 'none'),
+                ('tasteTrainingFold', 'all'), ('tasteReserveSpec', 'maki-reserve-v2:1500'),
+                ('minCohortRaters', '5'), ('trainedReaders', '5000');
+            INSERT INTO cohort VALUES (0, 5000, X'0000803F00000000');
+            INSERT INTO item_global VALUES (1, 100, 50, 80.0);
+            INSERT INTO cohort_item VALUES (0, 1, 100, 50, 80.0);
+        """)
+        cconn.commit()
+        cconn.close()
+        c_res = subprocess.run(
+            ["dotnet", "run", str(TOOL), "--", "cohorts", str(cdb), str(scratch / "out-cohort-res"), "1"],
+            capture_output=True, text=True, cwd=REPO)
+        if c_res.returncode != 1 or "tasteReserveSpec" not in c_res.stdout or archive(scratch / "out-cohort-res") is not None or list((scratch / "out-cohort-res").glob("*.mkbin.zst")):
+            failures.append(f"cohort-inherited-reserve: expected refusal, got exit {c_res.returncode}\n{c_res.stdout}")
+
+        # compact-wire: cohorts packs both legacy .db.zst and compact .mkbin.zst with matching manifest fields
+        cdb_ok = scratch / "cohort-ok.db"
+        cconn_ok = sqlite3.connect(cdb_ok)
+        cconn_ok.executescript("""
+            CREATE TABLE cohort (cohort INTEGER PRIMARY KEY, readers INTEGER NOT NULL);
+            CREATE TABLE cohort_item (id INTEGER NOT NULL, cohort INTEGER NOT NULL, completions INTEGER NOT NULL, raters INTEGER NOT NULL, mean REAL, PRIMARY KEY (id, cohort));
+            CREATE TABLE item_global (id INTEGER PRIMARY KEY, completions INTEGER NOT NULL, raters INTEGER NOT NULL, mean REAL);
+            CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+            INSERT INTO meta VALUES
+                ('schemaVersion', '1'), ('formatVersion', '1'), ('generatedAt', '2026-12-17T00:00:00Z'),
+                ('trainingFold', 'all'), ('reserveSpec', 'none'),
+                ('tasteTrainingFold', 'all'), ('tasteReserveSpec', 'none'),
+                ('completionP99', '100'), ('minCohortRaters', '5'), ('trainedReaders', '5000');
+            INSERT INTO cohort VALUES (0, 5000);
+            INSERT INTO item_global VALUES (1, 100, 50, 80.0);
+            INSERT INTO cohort_item VALUES (1, 0, 100, 50, 80.0);
+        """)
+        cconn_ok.commit()
+        cconn_ok.close()
+        out_c = scratch / "out-cohort-ok"
+        c_ok = subprocess.run(
+            ["dotnet", "run", str(TOOL), "--", "cohorts", str(cdb_ok), str(out_c), "1"],
+            capture_output=True, text=True, cwd=REPO)
+        if c_ok.returncode != 0:
+            failures.append(f"compact-wire: expected exit 0, got {c_ok.returncode}\n{c_ok.stdout}\n{c_ok.stderr}")
+        else:
+            cmf = json.loads((out_c / "manifest.json").read_text(encoding="utf-8"))
+            compact = cmf.get("compact") or {}
+            compact_file = out_c / compact.get("fileName", "")
+            if compact.get("wireVersion") != 1 or not compact_file.is_file():
+                failures.append(f"compact-wire: missing compact wire output in manifest {cmf}")
+            else:
+                raw_wire = decompress(compact_file.read_bytes())
+                if not raw_wire.startswith(b"\x00MKWIRE1"):
+                    failures.append(f"compact-wire: unexpected wire magic {raw_wire[:8]!r}")
+
+        # format-and-bundle: formatVersion, bundleVersion and compact wire flow into manifest.json for feel
+        db = scratch / "bundled.db"
+        conn = build_feel(db)
+        conn.execute("INSERT INTO meta VALUES ('formatVersion', '1'), ('bundleVersion', '2026-12-17-v10'), ('reserveSpec', 'none')")
+        conn.close()
+        out_b = scratch / "out-bundled"
+        result = pack(db, out_b)
+        if result.returncode != 0:
+            failures.append(f"format-and-bundle: expected exit 0, got {result.returncode}\n{result.stdout}")
+        else:
+            mf = json.loads((out_b / "manifest.json").read_text(encoding="utf-8"))
+            if mf.get("formatVersion") != 1 or mf.get("bundleVersion") != "2026-12-17-v10" or mf.get("reserveSpec") != "none":
+                failures.append(f"format-and-bundle: unexpected manifest fields {mf}")
+            fcompact = mf.get("compact") or {}
+            fcompact_file = out_b / fcompact.get("fileName", "")
+            if fcompact.get("wireVersion") != 1 or not fcompact_file.is_file():
+                failures.append(f"format-and-bundle: missing feel compact wire output in manifest {mf}")
+            else:
+                fraw = decompress(fcompact_file.read_bytes())
+                if not fraw.startswith(b"\x00MKWIRE1"):
+                    failures.append(f"format-and-bundle: unexpected feel wire magic {fraw[:8]!r}")
+
+        # status subcommand
+        st_dir = scratch / "status-dir"
+        st_dir.mkdir()
+        shutil.copyfile(db, st_dir / "feel-vectors.db")
+        st_res = subprocess.run(
+            ["dotnet", "run", str(TOOL), "--", "status", str(st_dir)],
+            capture_output=True, text=True, cwd=REPO)
+        if st_res.returncode != 0 or "2026-12-17-v10" not in st_res.stdout:
+            failures.append(f"status: unexpected output exit={st_res.returncode}\n{st_res.stdout}")
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
 
     for failure in failures:
         print(f"FAIL {failure}")
     if not failures:
-        print("ok: clean, extra, wal-drop")
+        print("ok: clean, extra, wal-drop, reserve-refusal, cohort-inherited-reserve, compact-wire, format-and-bundle, status")
     return 1 if failures else 0
 
 

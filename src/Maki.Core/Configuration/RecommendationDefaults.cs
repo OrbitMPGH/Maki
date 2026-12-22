@@ -84,7 +84,7 @@ public record RecommendationDefaultsSpec(
     /// </summary>
     public RecommendationDefaultsSpec Normalize() => this with
     {
-        Seeds = Trim(Seeds?.Where(s => s.Id > 0).ToList()),
+        Seeds = Trim(Seeds?.Where(s => s is { Id: > 0 }).ToList()),
         Types = TrimNames(Types),
         Statuses = TrimNames(Statuses),
         Genres = TrimNames(Genres),

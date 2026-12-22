@@ -72,21 +72,24 @@ function UndoConfirm({
           <Plural value={count} one="Undo the import of # folder?" other="Undo the import of # folders?" />
         )
       }
-      description={
-        <Trans>
-          Undo removes the series the import added and the files it registered, deletes the CBZs Maki
-          built from other formats, and moves each folder back to its old name. Every file you had before
-          the import stays where it was.
-        </Trans>
-      }
       confirmLabel={<Trans>Undo import</Trans>}
       loading={undo.isPending}
       onConfirm={run}
     >
-      <Trans>
-        A series that has been downloaded into or read since cannot be undone. ComicInfo.xml changes
-        Maki wrote inside your own CBZs are not reverted.
-      </Trans>
+      <Stack gap="xs">
+        <Text size="sm">
+          <Trans>
+            The series and files it added go, with the CBZs Maki built from other formats, and each folder
+            gets its old name back. Files you had before the import stay where they were.
+          </Trans>
+        </Text>
+        <Text size="sm" c="var(--ink-3)">
+          <Trans>
+            A series downloaded into or read since is left as it is, and ComicInfo.xml changes Maki wrote
+            inside your own CBZs stay.
+          </Trans>
+        </Text>
+      </Stack>
     </ConfirmDialog>
   )
 }

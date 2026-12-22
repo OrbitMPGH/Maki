@@ -139,7 +139,7 @@ public record QualitySnapshotDto(
 public record SourceOrderDto(
     string? SeriesMode, string DefaultMode, string Mode, IReadOnlyList<int> Order, IReadOnlyList<SourceQualityDto> Sources,
     ScoutSnapshot? Scout, IReadOnlyList<int> QualityOrder, IReadOnlyDictionary<int, string> Tiers,
-    IReadOnlyDictionary<int, string> Demoted);
+    IReadOnlyDictionary<int, string> Demoted, FoldCheckSnapshot? FoldCheck = null);
 
 /// <summary>One source mapping's measured track record for a series.</summary>
 /// <param name="BitsPerPixel">JPG-equivalent median, see <see cref="MeasuredQuality"/>.</param>

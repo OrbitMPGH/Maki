@@ -367,7 +367,9 @@ public class ReaderArchiveCache(ILogger<ReaderArchiveCache> logger, TimeProvider
             return;
         }
 
-        foreach (var key in _cache
+        // ToArray copies under the dictionary's locks. Sorting the live dictionary sized its buffer from
+        // one Count and filled it later, so a concurrent add or remove threw out of a page request.
+        foreach (var key in _cache.ToArray()
                      .OrderBy(kv => kv.Value.LastUsed)
                      .Take(_cache.Count - Capacity)
                      .Select(kv => kv.Key)
@@ -384,7 +386,7 @@ public class ReaderArchiveCache(ILogger<ReaderArchiveCache> logger, TimeProvider
             return;
         }
 
-        foreach (var key in _pageSlices
+        foreach (var key in _pageSlices.ToArray()
                      .OrderBy(kv => kv.Value.LastUsed)
                      .Take(_pageSlices.Count - PageSliceCapacity)
                      .Select(kv => kv.Key)

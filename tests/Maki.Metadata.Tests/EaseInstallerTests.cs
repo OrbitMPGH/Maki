@@ -196,14 +196,51 @@ public class EaseInstallerTests : IDisposable
         _settings,
         NullLogger<EaseInstaller>.Instance);
 
+    private static readonly Lazy<(byte[] DbBytes, byte[] ZstBytes, string ZstSha)> DefaultArtifact = new(() =>
+    {
+        var tempPath = Path.Combine(Path.GetTempPath(), $"maki-ease-default-{Guid.NewGuid():N}.db");
+        try
+        {
+            BuildDbFile(tempPath, EaseInstaller.MinWeights, "all", null, 0, 0, 0, 0);
+            var dbBytes = File.ReadAllBytes(tempPath);
+            using var compressor = new Compressor(1);
+            var zstBytes = compressor.Wrap(dbBytes).ToArray();
+            var zstSha = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(zstBytes));
+            return (dbBytes, zstBytes, zstSha);
+        }
+        finally
+        {
+            try { File.Delete(tempPath); } catch (IOException) { }
+        }
+    });
+
+    private string? _lastDefaultPath;
+
     private string Build(
         long rows = EaseInstaller.MinWeights, string trainingFold = "all", string? extraTable = null,
         int selfRows = 0, int zeroRows = 0, int badRows = 0, double badWeight = 0)
     {
         var path = Path.Combine(_dir, Guid.NewGuid().ToString("N") + ".db");
+        if (rows == EaseInstaller.MinWeights && trainingFold == "all" && extraTable is null
+            && selfRows == 0 && zeroRows == 0 && badRows == 0)
+        {
+            File.WriteAllBytes(path, DefaultArtifact.Value.DbBytes);
+            _lastDefaultPath = path;
+            return path;
+        }
+
+        BuildDbFile(path, rows, trainingFold, extraTable, selfRows, zeroRows, badRows, badWeight);
+        return path;
+    }
+
+    private static void BuildDbFile(
+        string path, long rows, string trainingFold, string? extraTable,
+        int selfRows, int zeroRows, int badRows, double badWeight)
+    {
         using (var conn = new SqliteConnection($"Data Source={path};Pooling=False"))
         {
             conn.Open();
+            Execute(conn, "PRAGMA synchronous = OFF; PRAGMA journal_mode = MEMORY;");
             Execute(conn, """
                 CREATE TABLE weight (
                     seed_id INTEGER NOT NULL, item_id INTEGER NOT NULL, weight REAL,
@@ -248,16 +285,24 @@ public class EaseInstallerTests : IDisposable
             meta.Parameters.AddWithValue("$g", DateTime.UtcNow.ToString("O"));
             meta.ExecuteNonQuery();
         }
-
-        SqliteConnection.ClearAllPools();
-        return path;
     }
 
     private void Publish(
         string path, string manifestFold = "all", string? sha256 = null, int schemaVersion = 1, long? advertised = null)
     {
-        using var compressor = new Compressor(3);
-        var compressed = compressor.Wrap(File.ReadAllBytes(path)).ToArray();
+        byte[] compressed;
+        string defaultSha;
+        if (string.Equals(path, _lastDefaultPath, StringComparison.Ordinal))
+        {
+            compressed = DefaultArtifact.Value.ZstBytes;
+            defaultSha = DefaultArtifact.Value.ZstSha;
+        }
+        else
+        {
+            using var compressor = new Compressor(1);
+            compressed = compressor.Wrap(File.ReadAllBytes(path)).ToArray();
+            defaultSha = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(compressed));
+        }
         _handler.Artifact = compressed;
         _handler.Manifest = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new
         {
@@ -268,7 +313,7 @@ public class EaseInstallerTests : IDisposable
             trainingFold = manifestFold,
             generatedAt = DateTime.UtcNow,
             sizeBytes = compressed.Length,
-            sha256 = sha256 ?? Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(compressed)),
+            sha256 = sha256 ?? defaultSha,
             url = "https://example.test/ease-table.db.zst",
         }));
     }

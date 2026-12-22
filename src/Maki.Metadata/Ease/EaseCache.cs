@@ -44,9 +44,15 @@ public sealed class EaseCache(EaseOptions options, ILogger<EaseCache> logger)
     /// <summary>Moves on every swap or invalidation, so a recommendation pool built on the old table is not served.</summary>
     public int Generation => Volatile.Read(ref _generation);
 
-    private const ulong SnapshotMagic = 0x3245534145434B4D; // "MKCEASE2"
+    internal const ulong SnapshotMagic = 0x3345534145434B4D; // "MKCEASE3"
 
     public string DatabasePath => options.DatabasePath;
+
+    /// <summary>Durable, independently versioned memory-mapped table decoded from the compact wire artifact.</summary>
+    internal string DurablePath => Path.ChangeExtension(options.DatabasePath, ".mkweights");
+
+    /// <summary>True when either the durable binary file or legacy SQLite database is on disk.</summary>
+    public bool HasArtifact => File.Exists(DurablePath) || File.Exists(options.DatabasePath);
 
     /// <summary>Whether the table is currently in memory, for the memory diagnostics.</summary>
     public bool IsLoaded => Volatile.Read(ref _table) is not null;
@@ -95,6 +101,7 @@ public sealed class EaseCache(EaseOptions options, ILogger<EaseCache> logger)
             }
 
             SqliteConnection.ClearAllPools();
+            SnapshotFile.TryDelete(DurablePath);
 
             foreach (var sidecar in new[] { options.DatabasePath + "-wal", options.DatabasePath + "-shm" })
             {
@@ -107,6 +114,40 @@ public sealed class EaseCache(EaseOptions options, ILogger<EaseCache> logger)
             File.Move(stagedPath, options.DatabasePath, overwrite: true);
             _failed.Clear();
             logger.LogInformation("Swapped in a new readers-also-finished table at {Path}", options.DatabasePath);
+        }
+        finally
+        {
+            _lock.Release();
+        }
+    }
+
+    /// <summary>
+    /// Replaces the durable binary EASE table with <paramref name="stagedDurablePath"/> under the
+    /// load lock and removes any redundant legacy SQLite database and disposable MVID snapshot.
+    /// </summary>
+    public async Task SwapDurableAsync(string stagedDurablePath, CancellationToken ct = default)
+    {
+        await _lock.WaitAsync(ct);
+        try
+        {
+            await _loads.DrainAsync();
+            lock (_publish)
+            {
+                Volatile.Write(ref _table, null);
+                Interlocked.Increment(ref _generation);
+                SnapshotFile.TryDelete(SnapshotPath);
+            }
+
+            SqliteConnection.ClearAllPools();
+            SnapshotFile.ReplaceFile(stagedDurablePath, DurablePath);
+
+            foreach (var legacy in new[] { options.DatabasePath, options.DatabasePath + "-wal", options.DatabasePath + "-shm" })
+            {
+                SnapshotFile.TryDelete(legacy);
+            }
+
+            _failed.Clear();
+            logger.LogInformation("Swapped in a new durable readers-also-finished table at {Path}", DurablePath);
         }
         finally
         {
@@ -159,14 +200,17 @@ public sealed class EaseCache(EaseOptions options, ILogger<EaseCache> logger)
                     return raced;
                 }
 
-                if (!File.Exists(options.DatabasePath) || _failed.ShouldSkip(options.DatabasePath))
+                var sourcePath = SnapshotFile.PreferDurable(DurablePath, options.DatabasePath)
+                    ? DurablePath
+                    : options.DatabasePath;
+                if (!File.Exists(sourcePath) || _failed.ShouldSkip(sourcePath))
                 {
                     return null;
                 }
 
                 load = _loads.Join(() =>
                 {
-                    var observed = _failed.Observe(options.DatabasePath);
+                    var observed = _failed.Observe(sourcePath);
                     int generation;
                     lock (_publish)
                     {
@@ -221,6 +265,32 @@ public sealed class EaseCache(EaseOptions options, ILogger<EaseCache> logger)
     private EaseTable? Load(int generation)
     {
         var started = DateTime.UtcNow;
+        if (SnapshotFile.PreferDurable(DurablePath, options.DatabasePath))
+        {
+            try
+            {
+                if (SnapshotFile.Load(DurablePath, SnapshotMagic, CompactGraphWire.DurableSnapshotKey, EaseTable.ReadFrom) is { } durable)
+                {
+                    logger.LogInformation(
+                        "Loaded durable readers-also-finished table: {Seeds} seeds, {Weights} weights in {Elapsed:F0}ms",
+                        durable.Count, durable.WeightCount, (DateTime.UtcNow - started).TotalMilliseconds);
+                    return durable;
+                }
+
+                logger.LogWarning("Durable readers-also-finished table at {Path} is unreadable or incompatible; deleting so next install repairs it", DurablePath);
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex, "Could not read durable readers-also-finished table at {Path}; deleting so next install repairs it", DurablePath);
+            }
+
+            SnapshotFile.TryDelete(DurablePath);
+            if (!File.Exists(options.DatabasePath))
+            {
+                return null;
+            }
+        }
+
         var file = new FileInfo(options.DatabasePath);
         var key = $"{SnapshotFile.BuildIdentity}|{file.LastWriteTimeUtc.Ticks}:{file.Length}";
         try
@@ -299,10 +369,10 @@ public sealed class EaseCache(EaseOptions options, ILogger<EaseCache> logger)
             using var conn = new SqliteConnection($"Data Source={options.DatabasePath};Mode=ReadOnly;Pooling=False");
             conn.Open();
             var fileLength = new FileInfo(options.DatabasePath).Length;
-            var (generatedAt, expectedWeights, expectedItems) = ReadMeta(conn);
+            var (generatedAt, expectedWeights, expectedItems, completionOnly) = ReadMeta(conn);
             using var temp = SnapshotFile.BeginSave(SnapshotPath, SnapshotMagic, key);
             var streamed = EaseTable.TryWriteStreamedSnapshotFromSqlite(
-                temp.Writer, conn, generatedAt, expectedWeights, expectedItems, fileLength);
+                temp.Writer, conn, generatedAt, expectedWeights, expectedItems, fileLength, completionOnly);
             if (streamed == EaseTable.StreamSnapshotResult.Empty)
             {
                 return (true, null);
@@ -344,7 +414,8 @@ public sealed class EaseCache(EaseOptions options, ILogger<EaseCache> logger)
         {
             using var conn = new SqliteConnection($"Data Source={options.DatabasePath};Mode=ReadOnly;Pooling=False");
             conn.Open();
-            var table = EaseTable.Build(ReadWeights(conn), ReadGeneratedAt(conn), CountWeights(conn));
+            var (generatedAt, _, _, completionOnly) = ReadMeta(conn);
+            var table = EaseTable.Build(ReadWeights(conn), generatedAt, CountWeights(conn), completionOnly);
             if (table.Count == 0)
             {
                 return null;
@@ -388,15 +459,17 @@ public sealed class EaseCache(EaseOptions options, ILogger<EaseCache> logger)
         return (int)Math.Min(int.MaxValue, Convert.ToInt64(cmd.ExecuteScalar(), CultureInfo.InvariantCulture));
     }
 
-    private static (DateTime? GeneratedAt, int WeightCount, int ItemCount) ReadMeta(SqliteConnection conn)
+    private static (DateTime? GeneratedAt, int WeightCount, int ItemCount, bool CompletionOnly) ReadMeta(SqliteConnection conn)
     {
         DateTime? generatedAt = null;
         var weightCount = 0;
         var itemCount = 0;
+        string? statuses = null;
+        string? targetStatuses = null;
         try
         {
             using var cmd = conn.CreateCommand();
-            cmd.CommandText = "SELECT key, value FROM meta WHERE key IN ('generatedAt', 'weightCount', 'itemCount')";
+            cmd.CommandText = "SELECT key, value FROM meta WHERE key IN ('generatedAt', 'weightCount', 'itemCount', 'statuses', 'targetStatuses')";
             using var reader = cmd.ExecuteReader();
             while (reader.Read())
             {
@@ -419,29 +492,22 @@ public sealed class EaseCache(EaseOptions options, ILogger<EaseCache> logger)
                 {
                     itemCount = items;
                 }
+                else if (k == "statuses")
+                {
+                    statuses = v;
+                }
+                else if (k == "targetStatuses")
+                {
+                    targetStatuses = v;
+                }
             }
         }
         catch (SqliteException)
         {
         }
 
-        return (generatedAt, weightCount, itemCount);
-    }
-
-    private static DateTime? ReadGeneratedAt(SqliteConnection conn)
-    {
-        try
-        {
-            using var cmd = conn.CreateCommand();
-            cmd.CommandText = "SELECT value FROM meta WHERE key = 'generatedAt'";
-            return DateTime.TryParse(
-                cmd.ExecuteScalar() as string, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var parsed)
-                ? parsed.ToUniversalTime()
-                : null;
-        }
-        catch (SqliteException)
-        {
-            return null;
-        }
+        var completionOnly = EaseTable.IsCompletionOnlyStatuses(statuses)
+            && EaseTable.IsCompletionOnlyStatuses(targetStatuses);
+        return (generatedAt, weightCount, itemCount, completionOnly);
     }
 }

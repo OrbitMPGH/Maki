@@ -19,6 +19,8 @@ public sealed class AppIdleActivity(TimeProvider? time = null)
     private long _cleanedGeneration;
     private long _lastBackgroundTrimTimestamp;
     private int _hasBackgroundTrim;
+    private long _lastBackgroundHeapCollectTimestamp;
+    private int _hasBackgroundHeapCollect;
 
     /// <summary>Whether any tracked or DB-backed HTTP request is currently executing.</summary>
     public bool HasInFlightRequests => Volatile.Read(ref _inFlight) > 0;
@@ -98,18 +100,28 @@ public sealed class AppIdleActivity(TimeProvider? time = null)
     /// Returns true at most once per <paramref name="cooldown"/> so background-only SQLite pool
     /// clears or native trims cannot churn on every minute tick.
     /// </summary>
-    public bool TryClaimBackgroundTrim(TimeSpan cooldown)
+    public bool TryClaimBackgroundTrim(TimeSpan cooldown) =>
+        TryClaimCooldown(cooldown, ref _hasBackgroundTrim, ref _lastBackgroundTrimTimestamp);
+
+    /// <summary>
+    /// Returns true at most once per <paramref name="cooldown"/> so background-only managed heap
+    /// growth cannot trigger repeated blocking Gen2 collections on every minute tick.
+    /// </summary>
+    public bool TryClaimBackgroundHeapCollect(TimeSpan cooldown) =>
+        TryClaimCooldown(cooldown, ref _hasBackgroundHeapCollect, ref _lastBackgroundHeapCollectTimestamp);
+
+    private bool TryClaimCooldown(TimeSpan cooldown, ref int hasStamp, ref long lastStamp)
     {
         var now = _time.GetTimestamp();
-        if (Volatile.Read(ref _hasBackgroundTrim) != 0)
+        if (Volatile.Read(ref hasStamp) != 0)
         {
-            var last = Volatile.Read(ref _lastBackgroundTrimTimestamp);
+            var last = Volatile.Read(ref lastStamp);
             if (_time.GetElapsedTime(last) < cooldown)
             {
                 return false;
             }
 
-            if (Interlocked.CompareExchange(ref _lastBackgroundTrimTimestamp, now, last) != last)
+            if (Interlocked.CompareExchange(ref lastStamp, now, last) != last)
             {
                 return false;
             }
@@ -117,12 +129,12 @@ public sealed class AppIdleActivity(TimeProvider? time = null)
             return true;
         }
 
-        if (Interlocked.CompareExchange(ref _hasBackgroundTrim, 1, 0) != 0)
+        if (Interlocked.CompareExchange(ref hasStamp, 1, 0) != 0)
         {
             return false;
         }
 
-        Volatile.Write(ref _lastBackgroundTrimTimestamp, now);
+        Volatile.Write(ref lastStamp, now);
         return true;
     }
 

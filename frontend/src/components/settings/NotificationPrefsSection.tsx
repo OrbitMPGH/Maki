@@ -40,6 +40,7 @@ import { Plural, Trans, useLingui } from '@lingui/react/macro'
 const TYPE_ENTRIES: Partial<Record<InboxEventType, string>> = {
   newRelatedWork: 'related-work-notifications',
   upscalingGpuFound: 'upscaling-gpu-notifications',
+  discoverWeekly: 'discover-weekly-notifications',
 }
 
 export function NotificationPrefsSection() {
@@ -184,7 +185,6 @@ export function NotificationPrefsSection() {
       </Text>
       <SegmentedControl
         aria-label={t`Which series notify me`}
-        fullWidth
         value={seriesDefaultOptions.some((o) => o.value === prefs.seriesDefault) ? prefs.seriesDefault : 'All'}
         onChange={(seriesDefault) => save.mutate({ seriesDefault })}
         data={seriesDefaultOptions}

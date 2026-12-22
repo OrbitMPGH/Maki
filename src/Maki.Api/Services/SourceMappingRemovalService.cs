@@ -1,5 +1,7 @@
 using System.Data;
 using Maki.Core.Entities;
+using Maki.Core.Sources;
+using Maki.Core.Reading;
 using Maki.Data;
 using Microsoft.EntityFrameworkCore;
 
@@ -34,7 +36,8 @@ public class SourceMappingRemovalService(
     ReaderArchiveCache archives,
     ChapterFileDeletion deletion,
     ILogger<SourceMappingRemovalService> logger,
-    ReadingProgressService? progress = null)
+    ReadingProgressService? progress = null,
+    SourceRegistry? sourceRegistry = null)
 {
     public async Task<SourceMappingRemovalResult?> RemoveAsync(
         int mappingId, bool deleteFiles, CancellationToken ct = default)
@@ -169,6 +172,9 @@ public class SourceMappingRemovalService(
             cancelled = await CancelAffectedQueueItemsAsync(mapping, removed, CancellationToken.None);
             db.Chapters.RemoveRange(removed);
             db.SourceMappings.Remove(mapping);
+            // In the same save, so automatic matching can never write the entry back.
+            await SourceMappingRejections.RejectAsync(db, sourceRegistry, mapping, CancellationToken.None);
+            mapping.Series.NumberingClash = NumberingClashDetector.WithoutSource(mapping.Series.NumberingClash, mapping.SourceName);
             await db.SaveChangesAsync(CancellationToken.None);
             await transaction.CommitAsync(CancellationToken.None);
         }
@@ -288,7 +294,9 @@ public class SourceMappingRemovalService(
 
             chapter.NumberRaw = preferred.Select(l => l.NumberRaw).FirstOrDefault(v => v is not null);
             chapter.Volume = preferred.Select(l => l.Volume).FirstOrDefault(v => v is not null);
-            chapter.Title = preferred.Select(l => l.Title).FirstOrDefault(v => v is not null);
+            chapter.Title = preferred
+                .Select(l => ChapterTitles.CleanSourceTitle(chapter.Number, l.Title))
+                .FirstOrDefault(v => v is not null);
             chapter.ReleaseDate = preferred.Select(l => l.ReleaseDate).FirstOrDefault(v => v is not null);
         }
     }

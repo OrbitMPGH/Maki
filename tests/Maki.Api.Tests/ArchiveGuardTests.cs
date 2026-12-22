@@ -681,7 +681,7 @@ public sealed class ArchiveGuardTests : IDisposable
     {
         var (_, archived) = Pair();
         var controller = new ScanlationGroupsController(_db.NewContext(), new FakeAppSettings(), null!, null!,
-            new TestLocalizer(), NullLogger<ScanlationGroupsController>.Instance);
+            new TestLocalizer(), NullLogger<ScanlationGroupsController>.Instance, null!, null!);
 
         AssertArchived(await controller.GetSeries(archived, default));
     }
@@ -857,7 +857,11 @@ public sealed class ArchiveGuardTests : IDisposable
                 NullLogger<SourceScoutService>.Instance),
             new TestCurrentUser(1), NullLogger<SourceMappingController>.Instance);
 
-        var result = await controller.Quality(archived, new UpgradeEvaluationService(db, TestQuality.Create(registry)), default);
+        var result = await controller.Quality(
+            archived,
+            new UpgradeEvaluationService(db, TestQuality.Create(registry)),
+            new ChapterFoldChecks(_db.ScopeFactory(), NullLogger<ChapterFoldChecks>.Instance),
+            default);
 
         Assert.IsType<OkObjectResult>(result);
     }
@@ -1141,6 +1145,13 @@ public sealed class ArchiveGuardTests : IDisposable
         "SmartDownloadJob.WaitsForMeasurementAsync",
         // Left alone on purpose: an archived series still gets its metadata refreshed.
         "MetadataRefreshJob.RefreshSeriesAsync",
+        // Called by RefreshSeriesAsync and by source discovery, which only hands it series it checked.
+        "RefreshMonitoredSeriesJob.QueueNewChaptersAsync",
+        // Reads the series and returns on ArchivedAt before searching; the other two run only behind
+        // it or behind the first-listing retry, whose query is ArchivedAt == null.
+        "SourceDiscoveryJob.DiscoverForSeriesAsync",
+        "SourceDiscoveryJob.ListAsync",
+        "SourceDiscoveryJob.QueueAsync",
     ];
 
     // Insert their own torrent rows, past the queue backstop, so they check ArchivedAt themselves.
@@ -1263,7 +1274,8 @@ public sealed class ArchiveGuardTests : IDisposable
             bool taste = true, bool ease = true, ICollection<Maki.Metadata.Embedding.EmbeddingMath.CandidateFeatures>? features = null, double? graphWeight = null,
             IReadOnlyDictionary<long, double>? demote = null, bool common = false, bool lanes = false,
             bool? feel = null,
-            CancellationToken ct = default)
+            CancellationToken ct = default,
+            bool useRanker = false, bool rankerOnLanes = false)
         {
             Seen.Add(seedIds);
             IReadOnlyList<MangaBakaRecommendation> picks =

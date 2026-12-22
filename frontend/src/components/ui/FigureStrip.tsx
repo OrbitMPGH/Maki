@@ -1,7 +1,8 @@
 import { useId, useState, type CSSProperties, type ReactNode } from 'react'
-import { Skeleton, Tooltip, VisuallyHidden } from '@mantine/core'
+import { Skeleton, VisuallyHidden } from '@mantine/core'
 import { formatNumber, formatSignedPercent } from '../../format'
 import { IconInfoCircle } from '../../lib/icons'
+import { Tooltip } from './Tooltip'
 
 export interface Figure {
   label: string
@@ -91,7 +92,8 @@ export function FigureStrip({
             ) : (
               <span className="figure-strip-l">{f.label}</span>
             )}
-            {f.hint && !loading && <span className="figure-strip-hint">{f.hint}</span>}
+            {/* While loading, a hint keeps its line so the cell is already its loaded height. */}
+            {f.hint && <span className="figure-strip-hint">{loading ? '\u00a0' : f.hint}</span>}
           </div>
         )
       })}
@@ -119,7 +121,7 @@ export function HintLabel({
   const id = useId()
   return (
     <>
-      <Tooltip label={tip} withArrow multiline maw={maw} events={HINT_EVENTS}>
+      <Tooltip label={tip} maw={maw} events={HINT_EVENTS}>
         <span className={className ? `column-hint ${className}` : 'column-hint'} tabIndex={0} aria-describedby={id}>
           {children}
           <IconInfoCircle className="column-hint-icon" size={13} aria-hidden="true" />

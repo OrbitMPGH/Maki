@@ -366,9 +366,10 @@ public class ChapterDownloadProcessor(
             var provenance = new ComicInfoProvenance(
                 source.DisplayName, (otherUpload ? downloaded?.Url : link?.Url) ?? NullIfBlank(mapping.Url),
                 QualityTierResolver.Resolve(source.Kind, null, "", false));
+            var chapterTitleFormat = await naming.ChapterTitleFormatAsync(ct);
             var comicInfo = ComicInfoBuilder.Serialize(
                 ComicInfoBuilder.Build(series, chapter, pageFiles.Count, group, userTags, provenance,
-                    widePages));
+                    widePages, chapterTitleFormat));
             var tmpDir = Path.Combine(rootFolder.Path, ".maki", "tmp");
             tmpCbz = Path.Combine(tmpDir, $"{item.Id}.cbz");
             CbzPackager.Package(pageFiles, comicInfo, tmpCbz);

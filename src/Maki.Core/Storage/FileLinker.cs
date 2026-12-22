@@ -83,7 +83,7 @@ public static class FileLinker
         {
             if (OperatingSystem.IsWindows())
             {
-                return CreateHardLink(target, source, IntPtr.Zero);
+                return CreateHardLink(SameVolumeMove.Extended(target), SameVolumeMove.Extended(source), IntPtr.Zero);
             }
 
             return link(source, target) == 0;

@@ -1,9 +1,8 @@
+import { EmptyState } from '../../components/ui/EmptyState'
+import { ListError, SkeletonRows } from '../../components/ui/ListState'
 import { SearchInput } from '../../components/ui/SearchInput'
 import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react'
-import {
-  ActionIcon, Button, Group, Kbd, Menu, Modal, MultiSelect, Popover, Select, Stack,
-  Switch, Tabs, Text, Tooltip, UnstyledButton,
-} from '@mantine/core'
+import { ActionIcon, Button, Group, Kbd, Menu, Modal, MultiSelect, Popover, Select, Stack, Switch, Tabs, Text, UnstyledButton } from '@mantine/core'
 import { useHotkeys, useMediaQuery } from '@mantine/hooks'
 import { notifications } from '../../lib/toast'
 import { useQueryClient } from '@tanstack/react-query'
@@ -55,6 +54,7 @@ import { GlobalScanlationGroupsModal } from '../../components/ScanlationGroupsMo
 import { Callout } from '../../components/ui/Callout'
 import { announce } from '../../lib/announce'
 import { useReorderFocus } from '../../lib/reorder'
+import { Tooltip } from '../../components/ui/Tooltip'
 
 type StateFilter = 'all' | 'on' | 'off'
 export type ProviderFilter = 'builtin' | 'suwayomi' | 'custom'
@@ -131,7 +131,7 @@ function QualityTag({ quality }: { quality: SourceQualitySummary }) {
         })
       : t`Measured on a sample library, not yet on yours: ${bpp} bits per pixel, JPG equivalent. Sharper, less compressed pages score higher.`
   return (
-    <Tooltip label={basis} events={{ hover: true, focus: true, touch: true }} withArrow multiline w={280}>
+    <Tooltip label={basis} events={{ hover: true, focus: true, touch: true }} maw={280}>
       <span className="source-tag" data-tone={`quality-${quality.rating}`} tabIndex={0}>
         {label}
       </span>
@@ -157,7 +157,7 @@ function SourceTags({ source, contentLabels, nameOfLanguage, proxied = false }: 
         <span className="source-tag" data-tone="setup"><Trans>Several languages, pick one</Trans></span>
       )}
       {source.custom?.invalid && (
-        <Tooltip label={source.custom.problem} disabled={!source.custom.problem} events={{ hover: true, focus: true, touch: true }} withArrow multiline w={320}>
+        <Tooltip label={source.custom.problem} disabled={!source.custom.problem} events={{ hover: true, focus: true, touch: true }} maw={320}>
           <span className="source-tag" data-tone="broken" tabIndex={0}><Trans>Not working</Trans></span>
         </Tooltip>
       )}
@@ -165,9 +165,7 @@ function SourceTags({ source, contentLabels, nameOfLanguage, proxied = false }: 
         <Tooltip
           label={<Trans>The last check could not list the sample series. The site's layout may have changed. Edit the definition to check.</Trans>}
           events={{ hover: true, focus: true, touch: true }}
-          withArrow
-          multiline
-          w={320}
+          maw={320}
         >
           <span className="source-tag" data-tone="broken" tabIndex={0}><Trans>Not working</Trans></span>
         </Tooltip>
@@ -176,9 +174,7 @@ function SourceTags({ source, contentLabels, nameOfLanguage, proxied = false }: 
         <Tooltip
           label={<Trans>This site has no search, so Maki never finds series on it by itself. Link each series by pasting its URL.</Trans>}
           events={{ hover: true, focus: true, touch: true }}
-          withArrow
-          multiline
-          w={280}
+          maw={280}
         >
           <span className="source-tag" data-tone="setup" tabIndex={0}><Trans>Link by URL</Trans></span>
         </Tooltip>
@@ -188,7 +184,6 @@ function SourceTags({ source, contentLabels, nameOfLanguage, proxied = false }: 
           label={source.custom.origin.repository}
           disabled={!source.custom.origin.repository}
           events={{ hover: true, focus: true, touch: true }}
-          withArrow
         >
           <span className="source-tag" data-tone="kind" tabIndex={0}>
             {source.custom.origin.repositoryName
@@ -203,9 +198,7 @@ function SourceTags({ source, contentLabels, nameOfLanguage, proxied = false }: 
         <Tooltip
           label={<Trans>Edited here after it was installed, so updates from its repository no longer apply.</Trans>}
           events={{ hover: true, focus: true, touch: true }}
-          withArrow
-          multiline
-          w={280}
+          maw={280}
         >
           <span className="source-tag" data-tone="kind" tabIndex={0}><Trans>Edited locally</Trans></span>
         </Tooltip>
@@ -223,9 +216,7 @@ function SourceTags({ source, contentLabels, nameOfLanguage, proxied = false }: 
         <Tooltip
           label={[...new Set(languages.map(nameOfLanguage))].sort((a, b) => a.localeCompare(b)).join(', ')}
           events={{ hover: true, focus: true, touch: true }}
-          withArrow
-          multiline
-          w={280}
+          maw={280}
         >
           <span className="source-tag" data-tone="languages" tabIndex={0}>
             <Plural value={languageCount} one="# language" other="# languages" />
@@ -233,7 +224,7 @@ function SourceTags({ source, contentLabels, nameOfLanguage, proxied = false }: 
         </Tooltip>
       ) : (
         languages.map((code) => (
-          <Tooltip key={code} label={nameOfLanguage(code)} events={{ hover: true, focus: true, touch: true }} withArrow>
+          <Tooltip key={code} label={nameOfLanguage(code)} events={{ hover: true, focus: true, touch: true }}>
             <span className="source-tag" data-tone="language" tabIndex={0}>{code}</span>
           </Tooltip>
         ))
@@ -243,6 +234,9 @@ function SourceTags({ source, contentLabels, nameOfLanguage, proxied = false }: 
           <IconShield size={11} />
           <Trans>FlareSolverr</Trans>
         </span>
+      )}
+      {source.needsLogin && (
+        <span className="source-tag" data-tone="kind"><Trans>Login</Trans></span>
       )}
       {source.supportsLanguageFilter && (
         <span className="source-tag" data-tone="filter"><Trans>Language filter</Trans></span>
@@ -305,7 +299,7 @@ function PriorityRail({ items, onChange, labelOf }: {
   if (items.length === 0) {
     return (
       <div className="source-manager-empty">
-        <Trans>Nothing enabled.</Trans>
+        <EmptyState compact mood="asleep" title={t`Nothing enabled`} />
       </div>
     )
   }
@@ -585,8 +579,10 @@ export function ManageSourcesModal({
   const { t } = useLingui()
   const narrow = useMediaQuery('(max-width: 760px)') ?? false
   const { data: sources, isFetching: sourcesFetching } = useSources()
-  const { data: priority, isFetching: priorityFetching } = useSourcePriority(opened)
+  const priorityQuery = useSourcePriority(opened)
+  const { data: priority, isFetching: priorityFetching } = priorityQuery
   const save = useSaveSourcePriority()
+  // list-state: the connection only decides whether to wait for a Suwayomi refresh; a failure skips the wait.
   const { data: suwayomi, isPending: suwayomiPending } = useSuwayomiConnection(opened)
   const refresh = useRefreshSuwayomiSources()
   const refreshSources = refresh.mutate
@@ -987,7 +983,7 @@ export function ManageSourcesModal({
         </div>
         <Group gap={8} wrap="nowrap">
           {source.scanlationGroups && isAdmin && (
-            <Tooltip label={t`Scanlation groups`} withArrow>
+            <Tooltip label={t`Scanlation groups`}>
               <ActionIcon
                 variant="subtle"
                 color="var(--neutral)"
@@ -1029,7 +1025,6 @@ export function ManageSourcesModal({
             label={t`Pick a chapter language first`}
             disabled={!needsSetup}
             events={{ hover: true, focus: true, touch: true }}
-            withArrow
           >
             <span>
               <Switch
@@ -1172,7 +1167,17 @@ export function ManageSourcesModal({
         )}
         {ready && visible.length === 0 && sources && (
           <div className="source-manager-empty">
-            <Trans>No sources match.</Trans>
+            <EmptyState
+              compact
+              framed
+              mood="asking"
+              title={t`No sources match`}
+              actionLabel={search.trim() || activeFilters > 0 ? t`Clear filters` : undefined}
+              onAction={() => {
+                setSearch('')
+                clearFilters()
+              }}
+            />
           </div>
         )}
       </div>
@@ -1184,16 +1189,29 @@ export function ManageSourcesModal({
       <div className="source-rail-head">
         <Group justify="space-between" gap="xs">
           <Text size="sm" fw={600} c="var(--ink-hi)"><Trans>Priority</Trans></Text>
-          <Text size="xs" c="var(--ink-4)">
-            <Plural value={enabledCount} one="# enabled" other="# enabled" />
-          </Text>
+          {ready && (
+            <Text size="xs" c="var(--ink-4)">
+              <Plural value={enabledCount} one="# enabled" other="# enabled" />
+            </Text>
+          )}
         </Group>
         <Text size="xs" c="var(--ink-3)" mt={4}>
           <Trans>Top source is tried first when several carry the same series.</Trans>
         </Text>
       </div>
       <div className="source-rail-list">
-        <PriorityRail items={rail} onChange={setRail} labelOf={labelOf} />
+        {ready ? (
+          <PriorityRail items={rail} onChange={setRail} labelOf={labelOf} />
+        ) : priorityQuery.isError ? (
+          <ListError
+            title={t`Couldn't load the priority order`}
+            error={priorityQuery.error}
+            onRetry={() => void priorityQuery.refetch()}
+            retrying={priorityQuery.isFetching}
+          />
+        ) : (
+          <SkeletonRows rows={4} height={36} />
+        )}
       </div>
       <div className="source-rail-foot">
         <IconArrowUp size={13} />

@@ -17,13 +17,20 @@ public static class SourceQualitySamples
 
     /// <summary>
     /// Adds or replaces the sample for this mapping and chapter, unsaved. A copy with no measured
-    /// width, height, pages or size says nothing about the source and is ignored.
+    /// width, height, pages or size says nothing about the source and is ignored, and so is a volume
+    /// entry: a whole volume is not measured against other sources' chapters.
     /// </summary>
     public static async Task RecordAsync(MakiDbContext db, SourceMapping mapping, int chapterId,
         SourceQualityOrigin origin, int? pageCount, int? medianWidth, int? medianHeight, long? sizeBytes,
         string? imageFormat, DateTime nowUtc, CancellationToken ct, double? upscaleFactor = null)
     {
         if (pageCount is not > 0 || medianWidth is not > 0 || medianHeight is not > 0 || sizeBytes is not > 0)
+        {
+            return;
+        }
+
+        if (await db.Chapters.IgnoreQueryFilters()
+                .AnyAsync(c => c.Id == chapterId && c.Number == null && !c.IsOneShot && c.Volume != null, ct))
         {
             return;
         }
@@ -56,11 +63,16 @@ public static class SourceQualitySamples
         bool Match(SourceQualitySample s) => s.SourceMappingId == mapping.Id && s.ChapterId == chapterId;
     }
 
+    /// <summary>The samples a source is ranked on. Leaves out volume entries measured before they stopped being recorded.</summary>
+    public static IQueryable<SourceQualitySample> OfChapters(MakiDbContext db) =>
+        db.SourceQualitySamples.Where(s => !db.Chapters.Any(c =>
+            c.Id == s.ChapterId && c.Number == null && !c.IsOneShot && c.Volume != null));
+
     /// <summary>Every mapping of <paramref name="seriesId"/> with at least one usable sample.</summary>
     public static async Task<Dictionary<int, SourceQualityEstimate>> EstimatesAsync(
         MakiDbContext db, int seriesId, CancellationToken ct)
     {
-        var samples = await db.SourceQualitySamples.AsNoTracking()
+        var samples = await OfChapters(db).AsNoTracking()
             .Where(s => s.SeriesId == seriesId)
             .ToListAsync(ct);
         var estimates = new Dictionary<int, SourceQualityEstimate>();
@@ -83,7 +95,7 @@ public static class SourceQualitySamples
     public static async Task<Dictionary<string, (SourceQualityEstimate Estimate, int Series)>> LibraryEstimatesAsync(
         MakiDbContext db, CancellationToken ct, int perSource = 200, IReadOnlyCollection<string>? sources = null)
     {
-        var query = db.SourceQualitySamples.IgnoreQueryFilters().AsNoTracking()
+        var query = OfChapters(db).IgnoreQueryFilters().AsNoTracking()
             .Join(db.SourceMappings.IgnoreQueryFilters(), s => s.SourceMappingId, m => m.Id,
                 (s, m) => new { Sample = s, m.SourceName });
         if (sources is not null)

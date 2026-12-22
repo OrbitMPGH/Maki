@@ -30,3 +30,18 @@ export const NotStartedAndNoCover: Story = {
 export const SingleItem: Story = {
   args: { items: continueReading.slice(0, 1) },
 }
+
+/**
+ * A Kavita import has no page count, so no fraction to draw; its card keeps the bar's space so the
+ * pills along the rail stay level.
+ */
+export const ResumeBarSpacer: Story = {
+  args: { items: continueReading.slice(1, 4) },
+  play: async ({ canvasElement }) => {
+    await waitFor(() => expect(canvasElement.querySelectorAll('.home-resume-bar')).toHaveLength(3))
+    const spacer = canvasElement.querySelector<HTMLElement>('.home-resume-bar[data-empty]')!
+    await expect(getComputedStyle(spacer).visibility).toBe('hidden')
+    const rows = [...canvasElement.querySelectorAll<HTMLElement>('.cover-row')].map((r) => r.getBoundingClientRect().top)
+    await expect(new Set(rows).size).toBe(1)
+  },
+}

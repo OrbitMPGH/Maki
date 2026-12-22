@@ -27,13 +27,41 @@ internal static class Program
         using var single = new Mutex(initiallyOwned: true, @"Local\Maki.Desktop", out var first);
         if (!first)
         {
-            // Started again while running, from the Start menu or the Run key: show what is running.
-            Process.Start(new ProcessStartInfo($"http://localhost:{DesktopPaths.Port()}/") { UseShellExecute = true });
+            // Started again while running, from the Start menu or the Run key: show what is running,
+            // waiting briefly in case the first instance is still starting up.
+            OpenWhenReady(DesktopPaths.BaseUrl());
             return;
         }
 
         ApplicationConfiguration.Initialize();
         Application.Run(new TrayApp(firstRun));
+    }
+
+    private static void OpenWhenReady(string baseUrl)
+    {
+        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(2) };
+        var deadline = DateTime.UtcNow.AddSeconds(30);
+        while (DateTime.UtcNow < deadline)
+        {
+            try
+            {
+                using var response = http.GetAsync($"{baseUrl}/initialize.json").GetAwaiter().GetResult();
+                if (response.IsSuccessStatusCode)
+                {
+                    Process.Start(new ProcessStartInfo($"{baseUrl}/") { UseShellExecute = true });
+                    return;
+                }
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+            {
+            }
+
+            Thread.Sleep(500);
+        }
+
+        // Not answering (stopped from the tray, or still migrating): open anyway, as before, so the
+        // launch is never silent.
+        Process.Start(new ProcessStartInfo($"{baseUrl}/") { UseShellExecute = true });
     }
 
     /// <summary>
@@ -44,6 +72,8 @@ internal static class Program
     private static void StopRunningCopies()
     {
         var folder = Path.GetDirectoryName(AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar))!;
+        if (!folder.EndsWith(Path.DirectorySeparatorChar))
+            folder += Path.DirectorySeparatorChar;
         static bool Inside(Process process, string folder)
         {
             try

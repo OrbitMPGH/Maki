@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { t as now } from '@lingui/core/macro'
-import { Group, MultiSelect, Select, Stack, Switch, Text, TextInput } from '@mantine/core'
+import { ActionIcon, MultiSelect, Select, Stack, Switch, Text, TextInput } from '@mantine/core'
+import { IconTrash } from '../../lib/icons'
 import { notifications } from '../../lib/toast'
 import { SettingsSection } from './SettingsSection'
 import { useAuth } from '../../auth/AuthProvider'
@@ -16,6 +17,7 @@ import {
   useScrobbleSettings,
   useScrobbleStatus,
   type ScrobbleConnection,
+  type ScrobbleSecret,
   type ScrobbleSettings,
 } from '../../api/hooks'
 import { MetaList } from '../../components/ui/MetaList'
@@ -30,12 +32,16 @@ import {
 import { SettingsHelp } from '../../components/settings/SettingsHelp'
 import { ImportListsSection } from '../../components/ImportListsSection'
 import { TrackerSyncControls } from '../../components/TrackerSyncControls'
+import { SettingsGroupTitle } from '../../components/settings/SettingsGroupTitle'
 import { ConnectionSettingsCard, type SaveGroup } from '../../components/ConnectionSettingsCard'
 import { savedToast } from './sharedRecord'
 import { SettingsNumberInput } from '../../components/settings/SettingsNumberInput'
+import { Tooltip } from '../../components/ui/Tooltip'
 
 /** The record minus the Kavita library filter, which the Kavita card saves on its own. */
-const withoutLibraries = (s: ScrobbleSettings) => JSON.stringify({ ...s, libraryIds: null })
+// The secret-set flags describe the server, not the form: a refetch that flips one must not mark the form dirty.
+const withoutLibraries = (s: ScrobbleSettings) =>
+  JSON.stringify({ ...s, libraryIds: null, aniListClientSecretSet: null, malClientSecretSet: null })
 
 /** The cards only show connection state; the live sync log polls faster on the Scrobble page. */
 const SETTINGS_STATUS_POLL_MS = 30_000
@@ -61,6 +67,22 @@ export function ScrobbleSection() {
 
   const set = (patch: Partial<ScrobbleSettings>) =>
     setForm((f) => (f ? { ...f, ...patch } : f))
+  // Removing a stored secret is part of the card's Save, like any other change, and Discard keeps it.
+  const clearSecret = (
+    secret: ScrobbleSecret,
+    flag: 'mangaBakaTokenSet' | 'kitsuPasswordSet' | 'mangaUpdatesPasswordSet' | 'aniListClientSecretSet' | 'malClientSecretSet',
+  ) =>
+    setForm((f) => (f ? { ...f, [secret]: null, [flag]: false, clearSecrets: [...(f.clearSecrets ?? []), secret] } : f))
+  const removeSaved = (label: string, onClear: () => void) => (
+    <Tooltip label={label}>
+      <ActionIcon variant="subtle" color="var(--neutral)" size="sm" aria-label={label} onClick={onClear}>
+        <IconTrash size={16} />
+      </ActionIcon>
+    </Tooltip>
+  )
+  // The app secrets' flags come from the server (see withoutLibraries), less one removed in this form.
+  const appSecretSaved = (secret: 'aniListClientSecret' | 'malClientSecret') =>
+    !!data?.[`${secret}Set`] && !form?.clearSecrets?.includes(secret)
   const dirty = form !== null && data !== undefined && withoutLibraries(form) !== withoutLibraries(data)
 
   const origin = window.location.origin
@@ -114,7 +136,7 @@ export function ScrobbleSection() {
                   <MonoValue value={`${origin}/api/v1/scrobble/oauth/anilist`} copy wrap />
                 </Trans>
               </Text>
-              <Group grow>
+              <div className="settings-field-grid" data-pairs>
                 <TextInput
                   label={t`Client ID`}
                   autoComplete="off"
@@ -125,10 +147,17 @@ export function ScrobbleSection() {
                   label={t`Client secret`}
                   type="password"
                   autoComplete="new-password"
+                  placeholder={appSecretSaved('aniListClientSecret') ? t`Saved` : undefined}
+                  rightSection={
+                    appSecretSaved('aniListClientSecret')
+                      ? removeSaved(t`Remove the saved client secret`, () => clearSecret('aniListClientSecret', 'aniListClientSecretSet'))
+                      : undefined
+                  }
+                  rightSectionPointerEvents="all"
                   value={form?.aniListClientSecret ?? ''}
-                  onChange={(e) => set({ aniListClientSecret: e.currentTarget.value })}
+                  onChange={(e) => set({ aniListClientSecret: e.currentTarget.value || null })}
                 />
-              </Group>
+              </div>
             </>
           ),
         )}
@@ -144,7 +173,7 @@ export function ScrobbleSection() {
                   <MonoValue value={`${origin}/api/v1/scrobble/oauth/mal`} copy wrap />
                 </Trans>
               </SettingsHelp>
-              <Group grow>
+              <div className="settings-field-grid" data-pairs>
                 <TextInput
                   label={t`Client ID`}
                   autoComplete="off"
@@ -155,10 +184,17 @@ export function ScrobbleSection() {
                   label={t`Client secret`}
                   type="password"
                   autoComplete="new-password"
+                  placeholder={appSecretSaved('malClientSecret') ? t`Saved` : undefined}
+                  rightSection={
+                    appSecretSaved('malClientSecret')
+                      ? removeSaved(t`Remove the saved client secret`, () => clearSecret('malClientSecret', 'malClientSecretSet'))
+                      : undefined
+                  }
+                  rightSectionPointerEvents="all"
                   value={form?.malClientSecret ?? ''}
-                  onChange={(e) => set({ malClientSecret: e.currentTarget.value })}
+                  onChange={(e) => set({ malClientSecret: e.currentTarget.value || null })}
                 />
-              </Group>
+              </div>
             </>
           ),
         )}
@@ -172,15 +208,21 @@ export function ScrobbleSection() {
             type="password"
             autoComplete="new-password"
             placeholder={form?.mangaBakaTokenSet ? t`Saved` : 'mb-...'}
+            rightSection={
+              form?.mangaBakaTokenSet
+                ? removeSaved(t`Remove the saved token`, () => clearSecret('mangaBakaToken', 'mangaBakaTokenSet'))
+                : undefined
+            }
+            rightSectionPointerEvents="all"
             value={form?.mangaBakaToken ?? ''}
-            onChange={(e) => set({ mangaBakaToken: e.currentTarget.value })}
+            onChange={(e) => set({ mangaBakaToken: e.currentTarget.value || null })}
           />,
         )}
         {row(
           'kitsu',
           'Kitsu',
           false,
-          <Group grow>
+          <div className="settings-field-grid" data-pairs>
             <TextInput
               label={t`Email`}
               autoComplete="off"
@@ -192,16 +234,22 @@ export function ScrobbleSection() {
               type="password"
               autoComplete="new-password"
               placeholder={form?.kitsuPasswordSet ? t`Saved` : undefined}
+              rightSection={
+                form?.kitsuPasswordSet
+                  ? removeSaved(t`Remove the saved password`, () => clearSecret('kitsuPassword', 'kitsuPasswordSet'))
+                  : undefined
+              }
+              rightSectionPointerEvents="all"
               value={form?.kitsuPassword ?? ''}
-              onChange={(e) => set({ kitsuPassword: e.currentTarget.value })}
+              onChange={(e) => set({ kitsuPassword: e.currentTarget.value || null })}
             />
-          </Group>,
+          </div>,
         )}
         {row(
           'mangaupdates',
           'MangaUpdates',
           false,
-          <Group grow>
+          <div className="settings-field-grid" data-pairs>
             <TextInput
               label={t`Username`}
               autoComplete="off"
@@ -213,15 +261,24 @@ export function ScrobbleSection() {
               type="password"
               autoComplete="new-password"
               placeholder={form?.mangaUpdatesPasswordSet ? t`Saved` : undefined}
+              rightSection={
+                form?.mangaUpdatesPasswordSet
+                  ? removeSaved(t`Remove the saved password`, () => clearSecret('mangaUpdatesPassword', 'mangaUpdatesPasswordSet'))
+                  : undefined
+              }
+              rightSectionPointerEvents="all"
               value={form?.mangaUpdatesPassword ?? ''}
-              onChange={(e) => set({ mangaUpdatesPassword: e.currentTarget.value })}
+              onChange={(e) => set({ mangaUpdatesPassword: e.currentTarget.value || null })}
             />
-          </Group>,
+          </div>,
         )}
       </SettingsRows>
 
       <SettingsRowsBlock>
         <Stack gap="sm">
+          <SettingsGroupTitle>
+            <Trans>All trackers</Trans>
+          </SettingsGroupTitle>
           {isAdmin && (
             <SettingsNumberInput
               label={t`Sync interval (minutes)`}

@@ -55,7 +55,13 @@ public sealed class RecoGraphCache(RecoGraphOptions options, ILogger<RecoGraphCa
     /// </summary>
     internal string SnapshotPath => Path.ChangeExtension(options.DatabasePath, ".pairs");
 
-    private const ulong SnapshotMagic = 0x314F434552434B4D; // "MKCRECO1"
+    /// <summary>Durable, independently versioned memory-mapped graph decoded from the compact wire artifact.</summary>
+    internal string DurablePath => Path.ChangeExtension(options.DatabasePath, ".mkpairs");
+
+    /// <summary>True when either the durable binary file or legacy SQLite database is on disk.</summary>
+    public bool HasArtifact => File.Exists(DurablePath) || File.Exists(options.DatabasePath);
+
+    internal const ulong SnapshotMagic = 0x314F434552434B4D; // "MKCRECO1"
 
     /// <summary>Test hook: the latest background snapshot write.</summary>
     internal Task SnapshotSavedForTest { get; private set; } = Task.CompletedTask;
@@ -96,6 +102,7 @@ public sealed class RecoGraphCache(RecoGraphOptions options, ILogger<RecoGraphCa
             }
 
             SqliteConnection.ClearAllPools();
+            SnapshotFile.TryDelete(DurablePath);
 
             foreach (var sidecar in new[] { options.DatabasePath + "-wal", options.DatabasePath + "-shm" })
             {
@@ -108,6 +115,40 @@ public sealed class RecoGraphCache(RecoGraphOptions options, ILogger<RecoGraphCa
             File.Move(stagedPath, options.DatabasePath, overwrite: true);
             _failed.Clear();
             logger.LogInformation("Swapped in a new co-recommendation graph at {Path}", options.DatabasePath);
+        }
+        finally
+        {
+            _lock.Release();
+        }
+    }
+
+    /// <summary>
+    /// Replaces the durable binary graph with <paramref name="stagedDurablePath"/> under the load
+    /// lock and removes any redundant legacy SQLite database and disposable MVID snapshot.
+    /// </summary>
+    public async Task SwapDurableAsync(string stagedDurablePath, CancellationToken ct = default)
+    {
+        await _lock.WaitAsync(ct);
+        try
+        {
+            await _loads.DrainAsync();
+            lock (_publish)
+            {
+                Volatile.Write(ref _graph, null);
+                Interlocked.Increment(ref _generation);
+                SnapshotFile.TryDelete(SnapshotPath);
+            }
+
+            SqliteConnection.ClearAllPools();
+            SnapshotFile.ReplaceFile(stagedDurablePath, DurablePath);
+
+            foreach (var legacy in new[] { options.DatabasePath, options.DatabasePath + "-wal", options.DatabasePath + "-shm" })
+            {
+                SnapshotFile.TryDelete(legacy);
+            }
+
+            _failed.Clear();
+            logger.LogInformation("Swapped in a new durable co-recommendation graph at {Path}", DurablePath);
         }
         finally
         {
@@ -167,14 +208,17 @@ public sealed class RecoGraphCache(RecoGraphOptions options, ILogger<RecoGraphCa
                     return raced;
                 }
 
-                if (!File.Exists(options.DatabasePath) || _failed.ShouldSkip(options.DatabasePath))
+                var sourcePath = SnapshotFile.PreferDurable(DurablePath, options.DatabasePath)
+                    ? DurablePath
+                    : options.DatabasePath;
+                if (!File.Exists(sourcePath) || _failed.ShouldSkip(sourcePath))
                 {
                     return null;
                 }
 
                 load = _loads.Join(() =>
                 {
-                    var observed = _failed.Observe(options.DatabasePath);
+                    var observed = _failed.Observe(sourcePath);
                     int generation;
                     lock (_publish)
                     {
@@ -230,6 +274,32 @@ public sealed class RecoGraphCache(RecoGraphOptions options, ILogger<RecoGraphCa
     private PairGraphIndex? Load(int generation, CancellationToken ct)
     {
         var started = DateTime.UtcNow;
+        if (SnapshotFile.PreferDurable(DurablePath, options.DatabasePath))
+        {
+            try
+            {
+                if (SnapshotFile.Load(DurablePath, SnapshotMagic, CompactGraphWire.DurableSnapshotKey, PairGraphIndex.ReadFrom) is { } durable)
+                {
+                    logger.LogInformation(
+                        "Loaded durable co-recommendation graph: {Series} series, {Pairs} pairs in {Elapsed:F0}ms",
+                        durable.Count, durable.EdgeCount / 2, (DateTime.UtcNow - started).TotalMilliseconds);
+                    return durable;
+                }
+
+                logger.LogWarning("Durable co-recommendation graph at {Path} is unreadable or incompatible; deleting so next install repairs it", DurablePath);
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex, "Could not read durable co-recommendation graph at {Path}; deleting so next install repairs it", DurablePath);
+            }
+
+            SnapshotFile.TryDelete(DurablePath);
+            if (!File.Exists(options.DatabasePath))
+            {
+                return null;
+            }
+        }
+
         var file = new FileInfo(options.DatabasePath);
         var key = $"{SnapshotFile.BuildIdentity}|{file.LastWriteTimeUtc.Ticks}:{file.Length}";
         try

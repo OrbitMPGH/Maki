@@ -187,7 +187,26 @@ public static class AccessLogLine
             return "-";
 
         var query = referer.IndexOf('?');
-        return query < 0 ? referer : referer[..query] + RedactQuery(referer[query..]);
+        var pathPart = query < 0 ? referer : referer[..query];
+        var redactedPath = RedactOpdsInUrl(pathPart);
+        return query < 0 ? redactedPath : redactedPath + RedactQuery(referer[query..]);
+    }
+
+    private static string RedactOpdsInUrl(string value)
+    {
+        var idx = value.IndexOf(HttpRequestLogPolicy.OpdsPrefix + "/", StringComparison.OrdinalIgnoreCase);
+        if (idx < 0)
+            return value;
+
+        var tokenStart = idx + HttpRequestLogPolicy.OpdsPrefix.Length + 1;
+        if (tokenStart >= value.Length)
+            return value;
+
+        var afterToken = value.IndexOfAny(['/', '#'], tokenStart);
+        return string.Concat(
+            value.AsSpan(0, tokenStart),
+            Redacted,
+            afterToken < 0 ? ReadOnlySpan<char>.Empty : value.AsSpan(afterToken));
     }
 
     /// <summary>Takes the query with its leading <c>?</c> and masks the values of sensitive parameters.</summary>

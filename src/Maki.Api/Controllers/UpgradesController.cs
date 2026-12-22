@@ -314,8 +314,8 @@ public class UpgradesController(
         [FromQuery] int? seriesId, [FromQuery] int page = 1,
         [FromQuery] int pageSize = UpgradeEvaluationService.DefaultPageSize, CancellationToken ct = default)
     {
-        page = Math.Max(1, page);
         pageSize = Math.Clamp(pageSize, 1, UpgradeEvaluationService.MaxPageSize);
+        page = Math.Clamp(page, 1, int.MaxValue / pageSize);
         var query = db.UpgradeHistory.AsNoTracking();
         if (seriesId is { } only)
         {

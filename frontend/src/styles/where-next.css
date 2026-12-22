@@ -37,8 +37,13 @@
 .where-next-rail[data-loading] {
   opacity: 0.55;
 }
+/* The card is too narrow for it beside Shortlist and the thumbs, so it takes its own line from the
+   same edge instead of wrapping alone to the far end. */
 .discover-card-footer .where-next-jump {
-  margin-inline-start: auto;
+  flex-basis: 100%;
+}
+.discover-card-footer .where-next-jump .mantine-Button-inner {
+  justify-content: flex-start;
 }
 @media (max-width: 47.9375em) {
   /* One scrolling line of lenses rather than three wrapped rows above the covers. */
@@ -82,7 +87,7 @@
   align-items: center;
   height: 36px;
   border: 1px solid var(--border-strong);
-  border-radius: 10px;
+  border-radius: var(--radius-surface);
   background: color-mix(in srgb, var(--app-bg) 60%, transparent);
   color: var(--ink-2);
 }
@@ -118,7 +123,7 @@
   max-width: calc(100vw - 32px);
   padding: 16px 16px 18px;
   border: 1px solid var(--border-strong);
-  background: var(--surface);
+  background: var(--surface-raised);
 }
 .trail-panel-head {
   display: flex;
@@ -175,7 +180,7 @@
   border-radius: 4px;
   background: color-mix(in srgb, var(--app-bg) 82%, transparent);
   color: var(--ink-hi);
-  font-size: 11px;
+  font-size: var(--type-badge);
   font-weight: var(--fw-bold);
   line-height: 16px;
   text-align: center;
@@ -208,7 +213,7 @@
   height: auto;
   max-height: 85dvh;
   border-radius: var(--mantine-radius-lg) var(--mantine-radius-lg) 0 0;
-  background: var(--surface);
+  background: var(--surface-raised);
 }
 .trail-sheet .mantine-Drawer-body {
   padding: 18px 16px calc(20px + env(safe-area-inset-bottom));
@@ -224,25 +229,34 @@
 }
 .trail-grow {
   --trail-open: 0;
+  position: relative;
   display: grid;
   grid-template-rows: auto 0fr;
   border: 1px solid var(--border-strong);
-  border-radius: calc(10px + var(--trail-open) * 6px);
+  border-radius: calc(var(--radius-surface) + var(--trail-open) * (var(--radius-overlay) - var(--radius-surface)));
   background: color-mix(
     in srgb,
-    var(--surface) calc(var(--trail-open) * 100%),
+    var(--surface-raised) calc(var(--trail-open) * 100%),
     color-mix(in srgb, var(--app-bg) 60%, transparent)
   );
-  box-shadow: 0 calc(var(--trail-open) * 18px) calc(var(--trail-open) * 44px)
-    rgb(0 0 0 / calc(var(--trail-open) * 0.5));
   padding: calc(var(--trail-open) * 8px) calc(var(--trail-open) * 8px) 0 0;
   transition:
-    --trail-open 300ms cubic-bezier(0.2, 0.9, 0.3, 1),
-    grid-template-rows 300ms cubic-bezier(0.2, 0.9, 0.3, 1);
+    --trail-open 300ms var(--ease),
+    grid-template-rows 300ms var(--ease);
 }
 .trail-grow[data-open] {
   --trail-open: 1;
   grid-template-rows: auto 1fr;
+}
+/* The open panel's object shadow fades in with it. */
+.trail-grow::before {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  box-shadow: var(--shadow-object);
+  opacity: var(--trail-open);
+  pointer-events: none;
 }
 .trail-grow-main {
   display: flex;
@@ -328,7 +342,7 @@
   border-radius: 4px;
   background: color-mix(in srgb, var(--app-bg) 82%, transparent);
   color: var(--ink-hi);
-  font-size: 11px;
+  font-size: var(--type-badge);
   font-weight: var(--fw-bold);
   line-height: 16px;
   text-align: center;

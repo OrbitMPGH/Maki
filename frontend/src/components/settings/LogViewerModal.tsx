@@ -1,19 +1,7 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { t as now } from '@lingui/core/macro'
-import {
-  ActionIcon,
-  Button,
-  Group,
-  Menu,
-  Modal,
-  SegmentedControl,
-  Select,
-  Text,
-  TextInput,
-  Tooltip,
-  UnstyledButton,
-} from '@mantine/core'
+import { ActionIcon, Button, Group, Menu, Modal, SegmentedControl, Select, Text, UnstyledButton } from '@mantine/core'
 import { useDebouncedValue, useMediaQuery } from '@mantine/hooks'
 import { useQuery } from '@tanstack/react-query'
 import {
@@ -22,7 +10,6 @@ import {
   IconDownload,
   IconPlayerPause,
   IconPlayerPlay,
-  IconSearch,
 } from '../../lib/icons'
 import {
   downloadLogs,
@@ -37,10 +24,12 @@ import { ModalHeading } from '../ui/ModalShell'
 import { MODAL_SIZE } from '../ui/modalSizes'
 import { DelayedLoader } from '../ui/DelayedLoader'
 import { EmptyState } from '../ui/EmptyState'
+import { SearchInput } from '../ui/SearchInput'
 import { errorText } from '../../api/errorText'
 import { copyText } from '../../lib/clipboard'
 import { notifications } from '../../lib/toast'
 import { formatBytes, formatDateTime, formatNumber, formatTimeWithSeconds } from '../../format'
+import { Tooltip } from '../ui/Tooltip'
 
 const LIVE = 'live'
 const POLL_MS = 2000
@@ -186,12 +175,12 @@ function LogViewer() {
           comboboxProps={{ width: 'max-content', position: 'bottom-start' }}
           styles={{ dropdown: { minWidth: 190 } }}
         />
-        <TextInput
+        <SearchInput
           aria-label={t`Search logs`}
           placeholder={t`Search`}
-          leftSection={<IconSearch size={16} />}
           value={searchDraft}
           onChange={(e) => setSearchDraft(e.currentTarget.value)}
+          onClear={() => setSearchDraft('')}
           className="log-viewer-search"
         />
         <Group gap={4} wrap="nowrap" ml="auto">
@@ -236,7 +225,9 @@ function LogViewer() {
       <LogLines key={source} entries={entries} loading={loading} failed={failed} />
 
       <Text size="xs" c="var(--ink-3)" className="tnum log-viewer-status">
-        {entries.length < total ? (
+        {(loading || failed) && entries.length === 0 ? (
+          '\u00a0'
+        ) : entries.length < total ? (
           <Plural value={total} one={`Newest ${shown} of # line`} other={`Newest ${shown} of # lines`} />
         ) : (
           <Plural value={entries.length} one="# line" other="# lines" />

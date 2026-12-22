@@ -2,11 +2,12 @@ import { i18n } from '@lingui/core'
 import { ssoLinkErrorLabel } from '../../api/ssoErrors'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Badge, Button, Code, Group, Modal, PasswordInput, Stack, Text, TextInput, Tooltip } from '@mantine/core'
+import { Badge, Button, Code, Group, Modal, PasswordInput, Stack, Text, TextInput } from '@mantine/core'
 import { notifications } from '../../lib/toast'
 import { IconCheck, IconCopy, IconPlus } from '../../lib/icons'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { EmptyState } from '../ui/EmptyState'
+import { ListState, SkeletonRows } from '../ui/ListState'
 import { plural, t as now } from '@lingui/core/macro'
 import {
   useApiKeys,
@@ -36,6 +37,7 @@ import { ModalFooter, ModalHeading, ModalNote } from '../ui/ModalShell'
 import { SettingsRow, SettingsRows, SettingsRowsBlock } from './SettingsRow'
 import { MintPasswordField, RecentSignInNotice, useMintConfirmation } from './MintConfirmation'
 import { MODAL_SIZE } from '../ui/modalSizes'
+import { Tooltip } from '../ui/Tooltip'
 
 /**
  * Self-service account management: password, two-factor, single sign-on, sessions.
@@ -91,7 +93,7 @@ export function ApiKeysSection() {
       actions={
         <Button
           size="xs"
-          variant="subtle"
+          variant="light"
           leftSection={<IconPlus size={16} />}
           onClick={() => setCreating((open) => !open)}
         >
@@ -457,7 +459,7 @@ function TwoFactorRow() {
                   loading={regenerate.isPending}
                   disabled={!regenPassword || regenCode.length < 6}
                 >
-                  <Trans>New recovery codes</Trans>
+                  <Trans>Replace codes</Trans>
                 </Button>
               </Group>
             </Stack>
@@ -633,7 +635,8 @@ function TwoFactorRow() {
 
 function ApiKeysCard({ creating, onCloseCreate }: { creating: boolean; onCloseCreate: () => void }) {
   const { t } = useLingui()
-  const { data: keys } = useApiKeys()
+  const keysQuery = useApiKeys()
+  const { data: keys } = keysQuery
   const create = useCreateApiKey()
   const revoke = useRevokeApiKey()
   const mint = useMintConfirmation()
@@ -714,9 +717,29 @@ function ApiKeysCard({ creating, onCloseCreate }: { creating: boolean; onCloseCr
         </SettingsRowsBlock>
       )}
 
-      {fullKeys && fullKeys.length > 0 ? (
+      <ListState
+        query={keysQuery}
+        count={fullKeys?.length}
+        skeleton={
+          <SettingsRowsBlock>
+            <SkeletonRows rows={1} />
+          </SettingsRowsBlock>
+        }
+        errorTitle={t`Couldn't load this section`}
+        empty={
+          !creating && (
+            <SettingsRowsBlock>
+              <EmptyState
+                compact
+                title={t`No keys yet`}
+                description={t`Use one for a script or an app.`}
+              />
+            </SettingsRowsBlock>
+          )
+        }
+      >
         <SettingsRows>
-          {fullKeys.map((key) => (
+          {fullKeys?.map((key) => (
             <SettingsRow
               key={key.id}
               title={<span data-revoked={key.revokedAt ? '' : undefined}>{key.name}</span>}
@@ -746,17 +769,7 @@ function ApiKeysCard({ creating, onCloseCreate }: { creating: boolean; onCloseCr
             />
           ))}
         </SettingsRows>
-      ) : (
-        !creating && (
-          <SettingsRowsBlock>
-            <EmptyState
-              compact
-              title={t`No keys yet`}
-              description={t`Use one for a script or an app.`}
-            />
-          </SettingsRowsBlock>
-        )
-      )}
+      </ListState>
 
       <Modal
         opened={created !== null}

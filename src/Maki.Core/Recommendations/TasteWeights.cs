@@ -13,11 +13,26 @@ namespace Maki.Core.Recommendations;
 /// than as evidence of a bounce.
 /// </param>
 /// <param name="LastReadAt">Most recent progress write, for the recency multiplier. Null = never read.</param>
+/// <param name="StatusCompleted">
+/// True when the reader marked the series <c>ReadingStatus.Completed</c>. Kept separate from
+/// <paramref name="Completed"/> so weighting can impute completion depth without fabricating chapter
+/// counts in explanations or provisional-rating confidence.
+/// </param>
+/// <param name="KnownChapters">
+/// Catalogue <c>TotalChapters</c> when known, used only to impute depth for a status-completed
+/// series with fewer measured chapters on disk.
+/// </param>
 public readonly record struct SeriesReadSignal(
     int Completed,
     int Downloaded,
     long Seconds,
-    DateTime? LastReadAt);
+    DateTime? LastReadAt,
+    bool StatusCompleted = false,
+    int? KnownChapters = null)
+{
+    /// <summary>Whether this signal represents real reading activity or an explicit Completed status.</summary>
+    public bool HasReading => Completed > 0 || StatusCompleted;
+}
 
 /// <summary>
 /// Turns reading behaviour into a seed weight on the same scale the recommender already takes from
@@ -36,19 +51,43 @@ public static class TasteWeights
     public const double Neutral = 1.0;
 
     /// <summary>
+    /// Imputed chapter depth when a series is marked Completed with no chapter progress, no files on
+    /// disk, and no <c>TotalChapters</c> metadata. High enough that completion without recency still
+    /// clears neutral weight (1.09) rather than penalizing missing metadata.
+    /// </summary>
+    public const int DefaultCompletedChapters = 10;
+
+    /// <summary>
+    /// Depth used for weighting and tie-breaking: actual completed chapters, or for a status-completed
+    /// series the largest known chapter count (defaulting to <see cref="DefaultCompletedChapters"/>).
+    /// </summary>
+    public static int EffectiveDepth(SeriesReadSignal signal)
+    {
+        if (!signal.StatusCompleted)
+        {
+            return signal.Completed;
+        }
+
+        var known = Math.Max(signal.Completed, Math.Max(signal.Downloaded, signal.KnownChapters ?? 0));
+        return known > 0 ? known : DefaultCompletedChapters;
+    }
+
+    /// <summary>
     /// The seed weight this reading history implies, rounded to <see cref="TasteTuning.WeightQuantum"/>.
     /// </summary>
     public static double Weight(SeriesReadSignal signal, DateOnly today, TasteTuning tuning)
     {
-        if (tuning.IsUniform || signal.Completed <= 0)
+        if (tuning.IsUniform || !signal.HasReading)
         {
             return Neutral;
         }
 
-        var depth = Curve(signal.Completed, tuning.DepthSaturationChapters);
-        var ratio = signal.Downloaded > 0
-            ? Math.Clamp((double)signal.Completed / signal.Downloaded, 0, 1)
-            : 0;
+        var depth = Curve(EffectiveDepth(signal), tuning.DepthSaturationChapters);
+        var ratio = signal.StatusCompleted
+            ? 1.0
+            : signal.Downloaded > 0
+                ? Math.Clamp((double)signal.Completed / signal.Downloaded, 0, 1)
+                : 0;
 
         // The engagement channel only exists when this series has time on it. Dropping it (rather
         // than scoring it 0) is the difference between "we don't know" and "they bounced": a

@@ -15,6 +15,7 @@ import { SearchInput } from './ui/SearchInput'
 import { IconLinkOff } from '../lib/icons'
 import { ModalFooter, ModalHeading } from './ui/ModalShell'
 import { EmptyState } from './ui/EmptyState'
+import { ListError, listState } from './ui/ListState'
 import { notifications } from '../lib/toast'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { plural, t as now } from '@lingui/core/macro'
@@ -35,7 +36,9 @@ export function LinkChaptersModal({
   onClose: () => void
 }) {
   const { t } = useLingui()
-  const { data: files, isLoading } = useSeriesFiles(seriesId, opened)
+  const filesQuery = useSeriesFiles(seriesId, opened)
+  const files = filesQuery.data
+  const phase = listState(filesQuery)
   const link = useLinkChapters()
   const [picked, setPicked] = useState<string | null>(null)
   const [query, setQuery] = useState('')
@@ -89,7 +92,7 @@ export function LinkChaptersModal({
       size={MODAL_SIZE.default}
     >
       <Stack gap="sm">
-        {isLoading ? (
+        {phase === 'pending' ? (
           <div className="modal-list" aria-busy="true" aria-label={t`Scanning folder…`}>
             {[60, 46, 54].map((w) => (
               <div key={w} className="modal-list-row">
@@ -99,6 +102,14 @@ export function LinkChaptersModal({
               </div>
             ))}
           </div>
+        ) : phase === 'offline' ? (
+          <EmptyState compact title={t`Not available offline`} />
+        ) : phase === 'error' ? (
+          <ListError
+            title={t`Couldn't load the series folder`}
+            error={filesQuery.error}
+            onRetry={filesQuery.refetch}
+          />
         ) : !files || files.length === 0 ? (
           <EmptyState compact mood="asleep" title={t`No files found in the series folder.`} />
         ) : (
@@ -145,7 +156,13 @@ export function LinkChaptersModal({
                   </UnstyledButton>
                 ))}
                 {shown.length === 0 && (
-                  <EmptyState compact mood="asleep" title={t`No file matches that.`} />
+                  <EmptyState
+                    compact
+                    mood="asking"
+                    title={t`No file matches "${query}"`}
+                    actionLabel={t`Clear search`}
+                    onAction={() => setQuery('')}
+                  />
                 )}
               </div>
             </ScrollArea.Autosize>

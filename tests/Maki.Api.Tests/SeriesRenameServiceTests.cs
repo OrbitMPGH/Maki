@@ -290,6 +290,33 @@ public class SeriesRenameServiceTests : IDisposable
         Assert.Contains("error.series.destinationExists", result.Error);
     }
 
+    // Another work of the same title and year got "[mb-id]" on create; renaming it while its own folder was
+    // not on disk yet skipped every check and gave it the first series' folder.
+    [Fact]
+    public async Task Rename_refuses_a_folder_another_series_owns_even_without_its_own_folder()
+    {
+        var owner = SeedSeries("Monster", "Monster (1994)", 1994, (1m, 1, "en"));
+        int id;
+        using (var db = _db.NewContext())
+        {
+            var rootId = db.Series.Single(s => s.Id == owner).RootFolderId;
+            var other = new Series
+            {
+                Title = "Monster", SortTitle = "Monster", Year = 1994, FolderName = "Monster (1994) [mb-123]", RootFolderId = rootId,
+            };
+            db.Series.Add(other);
+            db.SaveChanges();
+            id = other.Id;
+        }
+
+        var result = await Service().RenameAsync(id, CancellationToken.None);
+
+        Assert.False(result.Applied);
+        Assert.Contains("error.series.destinationExists", result.Error);
+        using var check = _db.NewContext();
+        Assert.Equal("Monster (1994) [mb-123]", check.Series.Single(s => s.Id == id).FolderName);
+    }
+
     [Fact]
     public async Task Rename_is_a_no_op_when_nothing_changes()
     {

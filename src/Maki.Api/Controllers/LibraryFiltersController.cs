@@ -163,7 +163,13 @@ public class LibraryFiltersController(
             .OrderBy(f => f.SortOrder)
             .ThenBy(f => f.Id)
             .ToListAsync(ct);
-        var idTaken = request.Id <= 0 || await db.SavedFilters.IgnoreQueryFilters().AnyAsync(f => f.Id == request.Id, ct);
+        // Only an id the table has issued: one past it would move the AUTOINCREMENT sequence there, and at
+        // int.MaxValue every later preset insert, anyone's, would fail.
+        var issued = await db.Database
+            .SqlQueryRaw<long>("SELECT seq AS \"Value\" FROM sqlite_sequence WHERE name = 'SavedFilters'")
+            .FirstOrDefaultAsync(ct);
+        var idTaken = request.Id <= 0 || request.Id > issued ||
+                      await db.SavedFilters.IgnoreQueryFilters().AnyAsync(f => f.Id == request.Id, ct);
         var filter = new SavedFilter
         {
             Id = idTaken ? 0 : request.Id,

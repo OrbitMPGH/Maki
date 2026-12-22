@@ -64,7 +64,8 @@ public class SimilarSeriesServiceTests
             bool taste = true, bool ease = true, ICollection<EmbeddingMath.CandidateFeatures>? features = null, double? graphWeight = null,
             IReadOnlyDictionary<long, double>? demote = null, bool common = false, bool lanes = false,
             bool? feel = null,
-            CancellationToken ct = default)
+            CancellationToken ct = default,
+            bool useRanker = false, bool rankerOnLanes = false)
         {
             Interlocked.Increment(ref Calls);
             LastWeights = weights;
@@ -205,27 +206,17 @@ public class SimilarSeriesServiceTests
     }
 
     [Fact]
-    public async Task The_rail_asks_for_the_same_channel_weights_Discover_does()
+    public async Task The_rail_pins_SeriesRail_weights_apart_from_the_personal_shelf_blend()
     {
-        // This has now been true, then not, then true again, so it is worth saying why rather than
-        // only what. The rail's original reduced Genre/Author vector compensated for a genre channel
-        // whose scale moved with the seed count, and went away when that channel was normalized. A
-        // reduced tag weight replaced it for a while on a real measurement: at TagCandidateNormPower
-        // 1.0 the rail lost 0.0063 nDCG@40 at Discover's tag weight (95% [-0.0108, -0.0020]), a one
-        // seed tag profile being that series' tag list rather than an aggregate.
-        //
-        // Damping the candidate norm to 0.75 addressed that at the source, and re-swept the override
-        // no longer paid for itself: +0.0026 against just using the default, 95% [-0.0007, +0.0061].
-        // An unmeasured divergence between the two surfaces is exactly what this test exists to
-        // stop, so it went away and the assertion is back to what it always was. The one measured
-        // divergence is the vote graph's coefficient, which travels as graphWeight and not in this
-        // vector.
+        // Wave 2 gave whole-shelf personal recommendations their own PersonalShelf preset
+        // (including eligible-only channel normalization). The series rail explicitly pins
+        // SeriesRail so its channel weights and normalization never drift if defaults change.
         var recommender = new CountingRecommender();
 
         await Service(recommender).GetAsync(1, ["safe"]);
 
-        Assert.False(recommender.SawWeightsOverride);
-        Assert.Null(recommender.LastWeights);
+        Assert.True(recommender.SawWeightsOverride);
+        Assert.Equal(EmbeddingMath.Weights.SeriesRail, recommender.LastWeights);
     }
 
     [Fact]

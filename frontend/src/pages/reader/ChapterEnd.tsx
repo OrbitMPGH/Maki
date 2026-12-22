@@ -14,7 +14,7 @@ import { useCoverColour } from '../../lib/coverTint'
 import ChapterEndDownloads from './ChapterEndDownloads'
 import ChapterEndOutlook from './ChapterEndOutlook'
 import ChapterEndRating from './ChapterEndRating'
-import { activeDownloads, seriesFinishedHere, seriesSecondsLeft } from './endScreen'
+import { activeDownloads, caughtUpHere, seriesFinishedHere, seriesSecondsLeft } from './endScreen'
 
 /**
  * Chapter numbers the jump to the next chapter passes over. Only whole chapters count: 19.5 to 20
@@ -80,12 +80,27 @@ function ChapterEndComplete({ seriesId, leftOut }: { seriesId: number; leftOut: 
   )
 }
 
-/** The newest two shared notes, or a way to leave the first one. Nothing while the list is unavailable. */
-function ChapterEndNotes({ chapterId, onOpenNotes }: { chapterId: number; onOpenNotes: () => void }) {
-  const { data } = useChapterNotes(chapterId)
+/**
+ * The newest two shared notes, or a way to leave the first one. Nothing while the list is unavailable,
+ * except on a chapter the manifest says has no notes, whose answer is known before the list loads.
+ */
+function ChapterEndNotes({
+  chapterId,
+  noteCount,
+  onOpenNotes,
+}: {
+  chapterId: number
+  noteCount: number
+  onOpenNotes: () => void
+}) {
+  const { data, isError } = useChapterNotes(chapterId)
   const authorLabel = useAuthorLabel()
-  if (!data) return null
-  const shared = data.filter((n) => n.visibility === 'shared' && n.deleted === null)
+  const shared = data
+    ? data.filter((n) => n.visibility === 'shared' && n.deleted === null)
+    : noteCount === 0 && !isError
+      ? []
+      : null
+  if (!shared) return null
   const count = shared.length
   const newest = shared.slice(-2).reverse()
   return (
@@ -185,7 +200,10 @@ export default function ChapterEnd({
   // (the nudges, Break it down) has to outlive that.
   const [askedRating, setAskedRating] = useState(false)
   if (askRating && !askedRating) setAskedRating(true)
-  const timeLeft = finished ? null : seriesSecondsLeft(manifest.readingPace, readCount)
+  const timeLeft =
+    finished || caughtUpHere(unread, seriesChapterCount, live.seriesWantedCount)
+      ? null
+      : seriesSecondsLeft(manifest.readingPace, readCount)
   const timeLeftText = timeLeft != null ? formatReadingTime(timeLeft) : ''
   const queue = useSeriesQueue(manifest.seriesId, !hasNext && pending > 0)
   const downloads = activeDownloads(queue.data?.items ?? [])
@@ -217,45 +235,49 @@ export default function ChapterEnd({
       style={tint ? ({ '--reader-end-tint': tint } as CSSProperties) : undefined}
     >
       <div className="reader-end-body">
-        <div className="reader-end-finished">
-          {manifest.seriesCoverUrl && (
-            <img className="reader-end-cover" src={manifest.seriesCoverUrl} alt="" />
-          )}
-          <div className="reader-end-heading">
-            {!hasNext && (
-              <span className="reader-end-eyebrow">
-                {finished ? (
-                  <Trans>You finished the series</Trans>
-                ) : unread === 0 ? (
-                  <Trans>You're caught up</Trans>
-                ) : (
-                  <Trans>Last chapter on disk</Trans>
-                )}
-              </span>
+        <div className="reader-end-top">
+          <div className="reader-end-finished">
+            {manifest.seriesCoverUrl && (
+              <img className="reader-end-cover" src={manifest.seriesCoverUrl} alt="" />
             )}
-            <h1 ref={heading} tabIndex={-1} className="reader-end-title" style={{ outline: 'none' }}>
-              {chapterLabel}
-            </h1>
-            <span className="reader-end-series">{manifest.seriesTitle}</span>
-            {seriesChapterCount > 0 && (
-              <div className="reader-end-meter">
-                <div className="reader-end-meter-track">
-                  <div className="reader-end-meter-fill" style={{ width: `${percent}%` }} />
-                </div>
-                <span className="tnum">
-                  <Trans>
-                    {readCount} of {seriesChapterCount} read
-                  </Trans>
+            <div className="reader-end-heading">
+              {!hasNext && (
+                <span className="reader-end-eyebrow">
+                  {finished ? (
+                    <Trans>You finished the series</Trans>
+                  ) : unread === 0 ? (
+                    <Trans>You're caught up</Trans>
+                  ) : (
+                    <Trans>Last chapter on disk</Trans>
+                  )}
                 </span>
-              </div>
-            )}
-            {timeLeft != null && (
-              <span className="reader-end-timeleft tnum">
-                <Trans>About {timeLeftText} left in the series</Trans>
-              </span>
-            )}
-            {finished ? (askRating || askedRating) && <ChapterEndRating seriesId={manifest.seriesId} soFar={ending?.provisionalRating ?? null} /> : ratingPrompt}
+              )}
+              <h1 ref={heading} tabIndex={-1} className="reader-end-title" style={{ outline: 'none' }}>
+                {chapterLabel}
+              </h1>
+              <span className="reader-end-series">{manifest.seriesTitle}</span>
+              {seriesChapterCount > 0 && (
+                <div className="reader-end-meter">
+                  <div className="reader-end-meter-track">
+                    <div className="reader-end-meter-fill" style={{ width: `${percent}%` }} />
+                  </div>
+                  <span className="tnum">
+                    <Trans>
+                      {readCount} of {seriesChapterCount} read
+                    </Trans>
+                  </span>
+                </div>
+              )}
+              {timeLeft != null && (
+                <span className="reader-end-timeleft tnum">
+                  <Trans>About {timeLeftText} left in the series</Trans>
+                </span>
+              )}
+            </div>
           </div>
+          {/* Under the cover and heading rather than in the heading, so the cover keeps its foot on
+              the progress line instead of hanging below a taller block. */}
+          {finished ? (askRating || askedRating) && <ChapterEndRating seriesId={manifest.seriesId} soFar={ending?.provisionalRating ?? null} /> : ratingPrompt}
         </div>
 
         {hasNext ? (
@@ -325,7 +347,7 @@ export default function ChapterEnd({
           </div>
         )}
 
-        <ChapterEndNotes chapterId={manifest.chapterId} onOpenNotes={onOpenNotes} />
+        <ChapterEndNotes chapterId={manifest.chapterId} noteCount={manifest.noteCount ?? 0} onOpenNotes={onOpenNotes} />
       </div>
     </div>
   )

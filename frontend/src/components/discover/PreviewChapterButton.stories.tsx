@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, waitFor } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
 import { api, failWith } from '../../../.storybook/mocks/api'
+import { pastTheClaimWindow, toastsSaying } from '../../../.storybook/mocks/toasts'
 import { discoverPage, previewFailed, previewFetching } from '../../../.storybook/mocks/discover'
 import { PreviewChapterButton } from './PreviewChapterButton'
 
@@ -69,5 +70,8 @@ export const StartRejected: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(await canvas.findByRole('button', { name: 'Preview first chapter' }))
     await expect(await canvas.findByText('Preview downloads are switched off')).toBeVisible()
+    // The caption says it; no toast repeats it.
+    await pastTheClaimWindow()
+    await expect(toastsSaying('Preview downloads are switched off')).toHaveLength(0)
   },
 }

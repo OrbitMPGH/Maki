@@ -1,8 +1,8 @@
-import { ActionIcon, Button, Loader, Textarea, TextInput, Tooltip } from '@mantine/core'
-import { useMediaQuery } from '@mantine/hooks'
+import { ActionIcon, Button, Loader, Textarea, TextInput } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { KeyboardEvent } from 'react'
 import { IconSearch, IconX } from '../lib/icons'
+import { Tooltip } from './ui/Tooltip'
 
 export type SearchMode = 'smart' | 'describe' | 'title'
 
@@ -39,8 +39,6 @@ export function CatalogueSearchField({
 }) {
   const { t } = useLingui()
   const describe = mode === 'describe'
-  // A tap would open the tip over the field on a phone, so the tips are for pointers only.
-  const canHover = useMediaQuery('(hover: hover)') ?? true
 
   const modes: { value: SearchMode; label: string; tip: string }[] = [
     {
@@ -103,23 +101,21 @@ export function CatalogueSearchField({
             <IconX size={16} />
           </ActionIcon>
         )}
-        <Tooltip.Group openDelay={300}>
-          <div className="catalogue-search-modes" role="group" aria-label={t`Search mode`}>
-            {modes.map((m) => (
-              <Tooltip key={m.value} label={m.tip} withArrow multiline w={240} disabled={!canHover}>
-                <button
-                  type="button"
-                  className="catalogue-search-mode-option"
-                  data-active={mode === m.value || undefined}
-                  aria-pressed={mode === m.value}
-                  onClick={() => onModeChange(m.value)}
-                >
-                  {m.label}
-                </button>
-              </Tooltip>
-            ))}
-          </div>
-        </Tooltip.Group>
+        <div className="catalogue-search-modes" role="group" aria-label={t`Search mode`}>
+          {modes.map((m) => (
+            <Tooltip key={m.value} label={m.tip} maw={240} openDelay={200}>
+              <button
+                type="button"
+                className="catalogue-search-mode-option"
+                data-active={mode === m.value || undefined}
+                aria-pressed={mode === m.value}
+                onClick={() => onModeChange(m.value)}
+              >
+                {m.label}
+              </button>
+            </Tooltip>
+          ))}
+        </div>
       </div>
       {describe && (
         <div className="catalogue-search-foot">

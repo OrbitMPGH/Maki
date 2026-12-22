@@ -529,7 +529,8 @@ internal static class LibraryListRows
     internal sealed record ChapterTallies(
         int SeriesId, int Wanted, int WithFile, int Known, int Removed, int Specials, int SpecialsHad, double? HighestMain,
         double? HighestKeptMain = null, int SwitchedOff = 0, int SwitchedOffSpecials = 0, double? HighestSpecial = null,
-        int UnwantedHad = 0, DateTime? LatestReleaseAt = null);
+        int UnwantedHad = 0, DateTime? LatestReleaseAt = null, int ReadHad = 0, int ReadOff = 0,
+        int ReadOffSpecials = 0);
 
     /// <summary>
     /// The chapter counts every series surface reports, keyed by series id. The list and detail
@@ -547,8 +548,13 @@ internal static class LibraryListRows
     /// progress total too. <c>HighestSpecial</c> is the highest decimal chapter, switched off or not.
     /// </para>
     /// <para>
-    /// A chapter in <paramref name="reads"/> is never switched off: it moves to <c>Wanted</c>, so a
-    /// read count taken from the same rows cannot pass the total.
+    /// A chapter in <paramref name="reads"/> is never switched off here: it moves to <c>Wanted</c>, so
+    /// the series length counts what was read. <c>ReadOff</c> keeps those chapters apart, because the
+    /// bars must not count them: a season ticked off from the anime marks specials with Wanted off as
+    /// read, and On disk would then count chapters nobody will download.
+    /// </para>
+    /// <para>
+    /// <c>ReadHad</c> is the read chapters that have or had a file, which is what Read counts.
     /// </para>
     /// <para>
     /// <c>UnwantedHad</c> is what Read leaves out of its total: numbered chapters with Wanted off that
@@ -609,6 +615,19 @@ internal static class LibraryListRows
             }
         }
 
+        var readHad = await chapters
+            .Where(c => (c.ChapterFileId != null || c.FileRemovedAt != null) && reads.Any(p => p.ChapterId == c.Id))
+            .GroupBy(c => c.SeriesId)
+            .Select(g => new { SeriesId = g.Key, Count = g.Count() })
+            .ToListAsync(ct);
+        foreach (var row in readHad)
+        {
+            if (tallies.TryGetValue(row.SeriesId, out var t))
+            {
+                tallies[row.SeriesId] = t with { ReadHad = row.Count };
+            }
+        }
+
         var readOff = await chapters
             .Where(c => !c.Wanted && c.ChapterFileId == null && c.FileRemovedAt == null &&
                         reads.Any(p => p.ChapterId == c.Id))
@@ -622,6 +641,7 @@ internal static class LibraryListRows
             }
 
             var count = group.Count();
+            var specialsRead = group.Count(c => Chapter.IsSpecial(c.Number));
             var whole = group.Where(c => c.Number is { } n && !Chapter.IsSpecial(n))
                 .Select(c => (double?)(long)c.Number!.Value)
                 .Max();
@@ -629,8 +649,10 @@ internal static class LibraryListRows
             {
                 Wanted = t.Wanted + count,
                 SwitchedOff = t.SwitchedOff - count,
-                SwitchedOffSpecials = t.SwitchedOffSpecials - group.Count(c => Chapter.IsSpecial(c.Number)),
+                SwitchedOffSpecials = t.SwitchedOffSpecials - specialsRead,
                 HighestKeptMain = new[] { t.HighestKeptMain, whole }.Max(),
+                ReadOff = count,
+                ReadOffSpecials = specialsRead,
             };
         }
 
@@ -647,11 +669,18 @@ internal static class LibraryListRows
                             c.Series!.MonitorNewItems != NewChapterMonitorMode.None &&
                             !reads.Any(p => p.ChapterId == c.Id));
 
-    /// <summary>What Reading and Downloads count against (<see cref="SeriesProgressScope.Wanted"/>).</summary>
+    /// <summary>
+    /// What Reading and Downloads count against (<see cref="SeriesProgressScope.Wanted"/>). Read
+    /// counts only chapters that have or had a file, the set its total is drawn from, and chapters
+    /// read with Wanted off and no file stay switched off. <paramref name="read"/> only says whether
+    /// anything was read at all.
+    /// </summary>
     internal static SeriesProgressScope.Totals ProgressTotals(ChapterTallies? counts, int? read) =>
         SeriesProgressScope.Wanted(
-            counts?.Wanted ?? 0, (counts?.WithFile ?? 0) + (counts?.Removed ?? 0), read,
-            counts?.Specials ?? 0, counts?.SwitchedOff ?? 0, counts?.SwitchedOffSpecials ?? 0,
+            (counts?.Wanted ?? 0) - (counts?.ReadOff ?? 0), (counts?.WithFile ?? 0) + (counts?.Removed ?? 0),
+            read is null ? null : counts?.ReadHad ?? 0,
+            counts?.Specials ?? 0, (counts?.SwitchedOff ?? 0) + (counts?.ReadOff ?? 0),
+            (counts?.SwitchedOffSpecials ?? 0) + (counts?.ReadOffSpecials ?? 0),
             counts?.UnwantedHad ?? 0);
 
     /// <summary>How long the series is (<see cref="SeriesProgressScope.Compute"/>), for the automatic Completed only.</summary>

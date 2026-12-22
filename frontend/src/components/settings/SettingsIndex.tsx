@@ -72,6 +72,7 @@ export function SettingsIndex({ entries }: { entries: SettingsEntry[] }) {
           key={e.id}
           className="settings-index-link"
           data-active={active === e.id || undefined}
+          aria-current={active === e.id ? 'location' : undefined}
           onClick={() => {
             jumpTo(e)
             setActive(e.id)

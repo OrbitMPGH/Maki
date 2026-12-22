@@ -4,6 +4,7 @@ import {
   Button,
   Group,
   Text,
+  VisuallyHidden,
 } from '@mantine/core'
 import { IconArrowLeft, IconBell, IconBellCheck } from '../lib/icons'
 import { useLingui } from '@lingui/react/macro'
@@ -68,6 +69,8 @@ export default function CreatorPage() {
   const { name = '' } = useParams()
   const [searchParams, setSearchParams] = useSearchParams()
   const role = searchParams.get('role')
+  // The API matches roles case-insensitively, so ?role=Author scopes the grid too.
+  const roleKey = role?.trim().toLowerCase() || null
   // A follow notification links here with the new series' MangaBaka id. It may be too new to be
   // rated, and unrated series are not in the searchable part of the catalogue this page lists, so
   // it opens as the detail card rather than waiting for a card on the grid to click.
@@ -139,7 +142,7 @@ export default function CreatorPage() {
   const { data, isFetching, isPlaceholderData, error, refetch } = useCreator(decoded.length > 0 ? request : null)
   // Followed under the catalogue's own spelling, and the role the page was opened for: following
   // Shueisha from its studio page must not also follow a person who happens to share the name.
-  const followRole = role === 'author' || role === 'artist' || role === 'studio' ? role : null
+  const followRole = roleKey === 'author' || roleKey === 'artist' || roleKey === 'studio' ? roleKey : null
   const followCredit: CatalogueCredit | null = data ? { name: data.name, role: followRole } : null
   const follow = useFollowToggle(followCredit)
   const { data: rootFolders } = useRootFolders()
@@ -166,10 +169,21 @@ export default function CreatorPage() {
     () => (decoded.length > 0 ? { name: decoded, role, sort: 'popular' as BrowseSort, limit: MAX_WORKS } : null),
     [decoded, role],
   )
-  const { data: overview } = useCreator(pageCoversAll || data == null ? null : overviewRequest)
+  const { data: overview, isError: overviewFailed } = useCreator(pageCoversAll || data == null ? null : overviewRequest)
   const works = pageCoversAll ? data.items : overview && overview.items.length < MAX_WORKS ? overview.items : null
+  // Until the page and, when filtered, the overview answer, the strip keeps its four labels.
+  const figuresLoading = !data || (!pageCoversAll && overviewRequest != null && overview === undefined && !overviewFailed)
   const figures = useMemo(() => {
-    if (!data) return []
+    // Before the first page, the usual four cells. Once it is here, only the cells the full list can
+    // fill: past the cap there is no list, and a page with years or scores means the list has them.
+    if (!data || figuresLoading) {
+      const labels = [t`Titles`]
+      if (!data || data.workCount < MAX_WORKS) labels.push(t`In library`)
+      if (!data || data.items.some((w) => w.year != null && w.year > 0)) labels.push(t`Active since`)
+      if (!data || data.items.some((w) => w.rating != null)) labels.push(t`Average score`)
+      if (data && data.workCount >= MAX_WORKS) labels.splice(1)
+      return labels.map((label): Figure => ({ label, value: '' }))
+    }
     const list: Figure[] = [{ label: t`Titles`, value: data.workCount }]
     if (!works) return list
     list.push({ label: t`In library`, value: works.filter((w) => seriesIdFor(w) != null).length })
@@ -181,7 +195,7 @@ export default function CreatorPage() {
       list.push({ label: t`Average score`, value: formatFixedDecimal(mean / 10, 1) })
     }
     return list
-  }, [data, works, seriesIdFor, t])
+  }, [data, works, figuresLoading, seriesIdFor, t])
 
   const items = data?.items ?? []
   const canLoadMore =
@@ -257,16 +271,27 @@ export default function CreatorPage() {
         description={
           data ? (
             <span className="creator-header-meta">
-              {data.roles.map((r) => (
-                <TagChip key={r} size="sm">
-                  {renderLabel(CREDIT_ROLE_LABELS[r] ?? r)}
-                </TagChip>
-              ))}
+              {data.roles.map((r) => {
+                // Opened for one of several roles, the grid lists only that role's works.
+                const scoped = r === roleKey && data.roles.length > 1
+                return (
+                  <TagChip key={r} size="sm" active={scoped || undefined} aria-current={scoped || undefined}>
+                    {renderLabel(CREDIT_ROLE_LABELS[r] ?? r)}
+                    {scoped && ' '}
+                    {scoped && <VisuallyHidden>{t`(works listed below)`}</VisuallyHidden>}
+                  </TagChip>
+                )
+              })}
             </span>
-          ) : undefined
+          ) : (
+            // An unseen chip keeps the roles' line, so the figures below do not drop when they land.
+            <span className="creator-header-meta" aria-hidden style={{ visibility: 'hidden' }}>
+              <TagChip size="sm">{'\u00a0'}</TagChip>
+            </span>
+          )
         }
         actions={
-          data && (
+          data ? (
             <Button
               variant={follow.following ? 'light' : 'default'}
               leftSection={follow.following ? <IconBellCheck size={16} /> : <IconBell size={16} />}
@@ -281,11 +306,15 @@ export default function CreatorPage() {
             >
               {follow.following ? t`Following` : t`Follow`}
             </Button>
+          ) : (
+            <Button variant="default" leftSection={<IconBell size={16} />} disabled>
+              {t`Follow`}
+            </Button>
           )
         }
       />
 
-      {figures.length > 0 && <FigureStrip className="creator-figures" figures={figures} />}
+      <FigureStrip className="creator-figures" figures={figures} loading={figuresLoading} />
 
       <CatalogueFilterBar
         slots={filterSlots}
@@ -338,7 +367,7 @@ export default function CreatorPage() {
       )}
 
       {appliedCount > 0 && data && items.length > 0 && items.length < data.workCount && !canLoadMore && (
-        <Callout tone="neutral" role="alert" mt="md">
+        <Callout tone="neutral" mt="md">
           <Text size="sm">
             {plural(workCount, {
               one: `Showing ${shownCount} of # title. Filters and the catalogue's own coverage both narrow this: only rated, non-novel entries are searchable.`,

@@ -63,6 +63,8 @@ export function useUnblockRelease() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (id: number) => api<void>(`/upgrades/proposals/${id}/unblock`, { method: 'POST' }),
+    // The declined releases dialog shows the failure above its list.
+    meta: { silent: true },
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['upgrades', 'proposals'] }),
   })
 }

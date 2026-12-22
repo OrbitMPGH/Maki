@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useMemo, useState } from 'react'
-import { Button, Group, NumberInput, SegmentedControl, Select, Stack, Text, TextInput } from '@mantine/core'
+import { Button, Group, NumberInput, SegmentedControl, Select, Skeleton, Stack, Text, TextInput } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { notifications } from '../../lib/toast'
 import { IconBook, IconLink, IconPhoto } from '../../lib/icons'
@@ -8,6 +8,9 @@ import { pageUrl } from '../../api/reader'
 import { type CoverPick, useCoverChapterPages, usePickSeriesCover } from '../../api/seriesMetadata'
 import { useAuth } from '../../auth/AuthProvider'
 import { chapterLabel } from './chapterTable'
+import { EmptyState } from '../ui/EmptyState'
+import { Thumb } from '../ui/Thumb'
+import { ListError, listState, type ListPhase } from '../ui/ListState'
 
 type Mode = 'page' | 'source' | 'url'
 
@@ -52,6 +55,27 @@ function ModeLabel({ icon, text }: { icon: ReactNode; text: string }) {
   )
 }
 
+/** A picker row's place while its list loads, or why it could not load. */
+function PickerState({ phase, errorTitle, error, onRetry }: {
+  phase: Exclude<ListPhase, 'empty' | 'ready'>
+  errorTitle: string
+  error: unknown
+  onRetry: () => unknown
+}) {
+  const { t } = useLingui()
+  if (phase === 'offline') return <EmptyState compact title={t`Not available offline`} />
+  if (phase === 'error') return <ListError title={errorTitle} error={error} onRetry={onRetry} />
+  return (
+    <Group align="flex-end" gap="sm" wrap="nowrap" className="delayed-fallback" aria-busy>
+      <Stack gap={4} style={{ flex: 1 }}>
+        <Skeleton h={12} w={64} radius="sm" />
+        <Skeleton h={30} radius="sm" />
+      </Stack>
+      <Skeleton h={30} w={110} radius="sm" />
+    </Group>
+  )
+}
+
 interface PickProps {
   busy: boolean
   onPick: (pick: CoverPick) => void
@@ -59,7 +83,8 @@ interface PickProps {
 
 function PagePick({ seriesId, busy, onPick }: PickProps & { seriesId: number }) {
   const { t } = useLingui()
-  const { data: chapters } = useChapters(seriesId)
+  const chaptersQuery = useChapters(seriesId)
+  const chapters = chaptersQuery.data
   const downloaded = useMemo(() => (chapters ?? []).filter((c) => c.hasFile), [chapters])
   const [chapterId, setChapterId] = useState<number | null>(null)
   const [page, setPage] = useState(1)
@@ -79,27 +104,30 @@ function PagePick({ seriesId, busy, onPick }: PickProps & { seriesId: number }) 
     }
   }, [chapterId, page, pageCount])
 
-  if (chapters && downloaded.length === 0) {
+  const phase = listState(chaptersQuery, downloaded.length)
+  if (phase === 'empty') {
+    return <EmptyState compact mood="asleep" title={t`No chapter of this series is downloaded yet.`} />
+  }
+  if (phase !== 'ready') {
     return (
-      <Text size="sm" c="var(--ink-3)">
-        <Trans>No chapter of this series is downloaded yet.</Trans>
-      </Text>
+      <PickerState
+        phase={phase}
+        errorTitle={t`Couldn't load the chapters`}
+        error={chaptersQuery.error}
+        onRetry={chaptersQuery.refetch}
+      />
     )
   }
 
   return (
-    <Group align="flex-end" gap="sm" wrap="nowrap">
-      {thumb && (
-        <img
-          src={thumb}
-          alt=""
-          style={{ width: 56, borderRadius: 'var(--mantine-radius-sm)', border: '1px solid var(--border)', flexShrink: 0 }}
-        />
-      )}
+    <Group align="flex-end" gap="sm" className="cover-pick-row">
+      {/* Always mounted, so the chapter field keeps its width when a page arrives. */}
+      <Thumb size="lg" src={thumb} className="cover-pick-thumb" />
       <Select
-        style={{ flex: 1 }}
+        className="cover-pick-main"
         size="xs"
         label={t`Chapter`}
+        placeholder={t`Pick a chapter`}
         searchable
         data={downloaded.map((c) => ({ value: String(c.id), label: chapterLabel(c) }))}
         value={chapterId == null ? null : String(chapterId)}
@@ -135,8 +163,10 @@ function PagePick({ seriesId, busy, onPick }: PickProps & { seriesId: number }) 
 
 function SourcePick({ seriesId, busy, onPick }: PickProps & { seriesId: number }) {
   const { t } = useLingui()
-  const { data: mappings } = useSourceMappings(seriesId)
-  const { data: sources } = useSources()
+  const mappingsQuery = useSourceMappings(seriesId)
+  const sourcesQuery = useSources()
+  const mappings = mappingsQuery.data
+  const sources = sourcesQuery.data
   const usable = useMemo(() => {
     const byName = new Map((sources ?? []).map((s) => [s.name, s]))
     return (mappings ?? []).flatMap((m) => {
@@ -149,17 +179,28 @@ function SourcePick({ seriesId, busy, onPick }: PickProps & { seriesId: number }
   const [mappingId, setMappingId] = useState<string | null>(null)
   const chosen = mappingId ?? usable[0]?.value ?? null
 
-  if (mappings && sources && usable.length === 0) {
+  const failed = mappingsQuery.isError ? mappingsQuery : sourcesQuery
+  const phase = listState(
+    { data: mappings && sources, isError: mappingsQuery.isError || sourcesQuery.isError, error: failed.error },
+    usable.length,
+  )
+  if (phase === 'empty') {
+    return <EmptyState compact mood="asleep" title={t`No linked source can supply a cover.`} />
+  }
+  if (phase !== 'ready') {
     return (
-      <Text size="sm" c="var(--ink-3)">
-        <Trans>No linked source can supply a cover.</Trans>
-      </Text>
+      <PickerState
+        phase={phase}
+        errorTitle={t`Couldn't load the linked sources`}
+        error={failed.error}
+        onRetry={() => Promise.all([mappingsQuery.refetch(), sourcesQuery.refetch()])}
+      />
     )
   }
 
   return (
-    <Group align="flex-end" gap="sm" wrap="nowrap">
-      <Select style={{ flex: 1 }} size="xs" label={t`Source`} data={usable} value={chosen} onChange={setMappingId} allowDeselect={false} />
+    <Group align="flex-end" gap="sm" className="cover-pick-row">
+      <Select className="cover-pick-main" size="xs" label={t`Source`} data={usable} value={chosen} onChange={setMappingId} allowDeselect={false} />
       <Button
         size="xs"
         variant="default"
@@ -180,9 +221,9 @@ function UrlPick({ busy, onPick }: PickProps) {
 
   return (
     <Stack gap={4}>
-      <Group align="flex-end" gap="sm" wrap="nowrap">
+      <Group align="flex-end" gap="sm" className="cover-pick-row">
         <TextInput
-          style={{ flex: 1 }}
+          className="cover-pick-main"
           size="xs"
           label={t`Image URL`}
           placeholder="https://"

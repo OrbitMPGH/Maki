@@ -74,7 +74,7 @@ export const NotConnected: Story = {
   args: { connection: disconnectedConnections[0] },
   play: async ({ canvas }) => {
     await waitFor(() => expect(canvas.getByRole('button', { name: 'Import ratings' })).toBeDisabled())
-    await expect(await canvas.findByText('Connect on the Scrobble page to import.')).toBeVisible()
+    await expect(await canvas.findByText('Connect on the Scrobble page to sync and import.')).toBeVisible()
   },
 }
 

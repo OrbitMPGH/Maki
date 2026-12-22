@@ -1,4 +1,7 @@
+import { createHash } from 'node:crypto'
+import fs from 'node:fs'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import type { Plugin } from 'vite'
 import { getConfig, type LinguiConfigNormalized } from '@lingui/conf'
 import {
@@ -9,7 +12,18 @@ import {
   getCatalogs,
 } from '@lingui/cli/api'
 
-export type CatalogSlice = 'core' | 'settings' | 'stats' | 'health' | 'ops' | 'discover' | 'glossary'
+export type CatalogSlice =
+  | 'core'
+  | 'settings'
+  | 'stats'
+  | 'health'
+  | 'ops'
+  | 'discover'
+  | 'glossary'
+  | 'series'
+  | 'reader'
+  | 'activity'
+  | 'setup'
 
 const VALID_SLICES = new Set<CatalogSlice>([
   'core',
@@ -19,6 +33,10 @@ const VALID_SLICES = new Set<CatalogSlice>([
   'ops',
   'discover',
   'glossary',
+  'series',
+  'reader',
+  'activity',
+  'setup',
 ])
 
 // Maps a PO `#: src/...` source path to a lazy catalog slice, or `core` if it can render during boot
@@ -75,6 +93,40 @@ function sliceForOrigin(file: string): CatalogSlice {
   ) {
     return 'discover'
   }
+  if (
+    norm === 'src/pages/SeriesDetailPage.tsx' ||
+    norm === 'src/components/SourceMappingsSection.tsx' ||
+    norm === 'src/components/SourceCompareModal.tsx' ||
+    norm === 'src/components/RelinkFilesModal.tsx' ||
+    norm === 'src/components/ManageSourcesModal.tsx' ||
+    norm === 'src/components/SeriesFilesSection.tsx'
+  ) {
+    return 'series'
+  }
+  if (
+    (norm.startsWith('src/pages/reader/') &&
+      norm !== 'src/pages/reader/TapZoneSettings.tsx' &&
+      norm !== 'src/pages/reader/prefs.ts') ||
+    norm.startsWith('src/components/reader/')
+  ) {
+    return 'reader'
+  }
+  if (
+    norm === 'src/pages/ActivityPage.tsx' ||
+    norm === 'src/components/ImportReviewModal.tsx'
+  ) {
+    return 'activity'
+  }
+  if (
+    norm === 'src/components/SetupWizard.tsx' ||
+    norm === 'src/pages/SetupAccountPage.tsx' ||
+    norm === 'src/pages/LoginPage.tsx' ||
+    norm === 'src/auth/OfflineStartPage.tsx' ||
+    norm === 'src/pages/MetadataGatePage.tsx' ||
+    norm === 'src/components/auth/AuthFrame.tsx'
+  ) {
+    return 'setup'
+  }
 
   return 'core'
 }
@@ -91,6 +143,9 @@ const PO_REGEX = /\.po(?:\?slice=([\w-]+))?$/
  */
 export function splitCatalogs(): Plugin {
   let config: LinguiConfigNormalized
+  let isServe = false
+  let cacheDir = ''
+  let pluginStamp = ''
   let originSlicesPromise: Promise<Map<string, CatalogSlice>> | null = null
   const translationsCache = new Map<string, Promise<Record<string, string>>>()
 
@@ -133,8 +188,16 @@ export function splitCatalogs(): Plugin {
   return {
     name: 'maki:split-catalogs',
     enforce: 'pre',
-    configResolved() {
+    configResolved(resolved) {
       config = getConfig()
+      isServe = resolved.command === 'serve'
+      cacheDir = path.join(resolved.root, 'node_modules/.cache/maki-catalog-split')
+      try {
+        const selfStat = fs.statSync(fileURLToPath(import.meta.url))
+        pluginStamp = `${selfStat.size}-${selfStat.mtimeMs}`
+      } catch {
+        pluginStamp = '0'
+      }
       resetCaches()
     },
     handleHotUpdate(ctx) {
@@ -154,6 +217,32 @@ export function splitCatalogs(): Plugin {
         }
 
         const cleanId = id.split('?')[0]
+        const sourceLocale = config.sourceLocale ?? 'en'
+        let diskCachePath: string | null = null
+        if (isServe && cacheDir) {
+          try {
+            const targetStat = fs.statSync(cleanId)
+            const sourcePoPath = path.join(path.dirname(path.dirname(cleanId)), sourceLocale, path.basename(cleanId))
+            const sourceStat = cleanId === sourcePoPath ? targetStat : fs.statSync(sourcePoPath)
+            const keyHash = createHash('sha1')
+              .update(`${cleanId}|${slice}|${targetStat.size}:${targetStat.mtimeMs}|${sourceStat.size}:${sourceStat.mtimeMs}|${pluginStamp}`)
+              .digest('hex')
+              .slice(0, 16)
+            diskCachePath = path.join(cacheDir, `${keyHash}.js`)
+            if (fs.existsSync(diskCachePath)) {
+              this.addWatchFile(cleanId)
+              if (sourcePoPath !== cleanId) this.addWatchFile(sourcePoPath)
+              return {
+                code: fs.readFileSync(diskCachePath, 'utf8'),
+                map: null,
+                moduleType: 'js',
+              }
+            }
+          } catch {
+            diskCachePath = null
+          }
+        }
+
         const catalogRelativePath = path.relative(config.rootDir, cleanId)
         const fileCatalog = getCatalogForFile(catalogRelativePath, await getCatalogs(config))
         if (!fileCatalog) {
@@ -195,6 +284,18 @@ export function splitCatalogs(): Plugin {
         })
         if (errors.length) {
           this.warn(createCompilationErrorMessage(locale, errors))
+        }
+
+        if (diskCachePath) {
+          const tmp = `${diskCachePath}.${process.pid}.tmp`
+          try {
+            fs.mkdirSync(cacheDir, { recursive: true })
+            fs.writeFileSync(tmp, code, 'utf8')
+            fs.renameSync(tmp, diskCachePath)
+          } catch {
+            // Non-fatal cache write race between concurrent shards.
+            try { fs.unlinkSync(tmp) } catch { /* ignore */ }
+          }
         }
 
         return {

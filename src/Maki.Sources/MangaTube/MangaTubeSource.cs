@@ -264,7 +264,7 @@ public class MangaTubeSource(IHttpClientFactory httpClientFactory, ISourceProxyR
 
     /// <summary>publishedAt carries no timezone; the site is German, so treated as Europe/Berlin
     /// and converted to UTC. Falls back to UTC itself if the host has no timezone database.</summary>
-    private static DateTime? ParseReleaseDate(string? raw)
+    internal static DateTime? ParseReleaseDate(string? raw)
     {
         if (string.IsNullOrWhiteSpace(raw))
         {
@@ -278,6 +278,13 @@ public class MangaTubeSource(IHttpClientFactory httpClientFactory, ISourceProxyR
         }
 
         var unspecified = DateTime.SpecifyKind(local, DateTimeKind.Unspecified);
+        // A time in the hour the clocks skip in spring does not exist in Berlin, and converting it throws,
+        // which failed the whole listing; read it as the hour after.
+        if (BerlinTimeZone.IsInvalidTime(unspecified))
+        {
+            unspecified = unspecified.AddHours(1);
+        }
+
         return TimeZoneInfo.ConvertTimeToUtc(unspecified, BerlinTimeZone);
     }
 

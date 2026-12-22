@@ -41,7 +41,7 @@ public static partial class ChapterNumberParser
 {
     // "Episode 12" is how WeebCentral labels webtoons; read as a one-shot, every episode of a series
     // turned into its own unnumbered chapter.
-    [GeneratedRegex(@"(?:\b(?:ch(?:apter)?|ep(?:isode)?)(?![a-z])[.・]?\s*)([0-9]+(?:\.[0-9]+|,[0-9]{1,2}(?![0-9]))?)", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"(?:\b(?:ch(?:apter)?|ep(?:isode)?)(?![a-z])[.・]?\s*)([0-9]+(?:\.[0-9]+|,[0-9]{1,2}(?![0-9]))?)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex ChapterPattern();
 
     // "第12話", "【第14話(1)】", "第 13", "第5回" and "12話" as Japanese sources label them.
@@ -53,7 +53,7 @@ public static partial class ChapterNumberParser
     private static partial Regex JapaneseVolumePattern();
 
     // "(Volume) 隣のステラ(1)": a source that marks its volume rows with the word.
-    [GeneratedRegex(@"^\s*\(volume\)[^0-9]*([0-9]+)\s*\)?\s*$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^\s*\(volume\)[^0-9]*([0-9]+)\s*\)?\s*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex VolumeMarkedPattern();
 
     // "1【電子限定特典付き】", "スタジオカバナ9【電子限定特典付き】", "(1)【電子限定特典付】": an ebook volume edition, a number and a bonus note.
@@ -86,14 +86,14 @@ public static partial class ChapterNumberParser
     [GeneratedRegex(@"^([0-9]+),([0-9]{1,2})$")]
     private static partial Regex CommaDecimal();
 
-    [GeneratedRegex(@"\bvol(?:ume)?\b\.?\s*([0-9]+)", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\bvol(?:ume)?\b\.?\s*([0-9]+)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex VolumePattern();
 
-    [GeneratedRegex(@"\bone[\s-]?shot\b", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\bone[\s-]?shot\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex OneShotPattern();
 
     // "/chapter-225", "one-piece-chapter-1187", "chapter-12-5/" (12.5), MangaKatana's "/c1050.5"
-    [GeneratedRegex(@"(?:(?:^|[/-])chapter-([0-9]+)(?:-([0-9]+))?|/c([0-9]+)(?:\.([0-9]+))?)/?$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"(?:(?:^|[/-])chapter-([0-9]+)(?:-([0-9]+))?|/c([0-9]+)(?:\.([0-9]+))?)/?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex SlugPattern();
 
     public static ParsedChapter Parse(string? chapterRaw, string? volumeRaw = null)
@@ -126,6 +126,11 @@ public static partial class ChapterNumberParser
             {
                 volume = embeddedVolume;
             }
+            else if (JapaneseVolumePattern().Match(text) is { Success: true } tankobon &&
+                int.TryParse(tankobon.Groups[1].Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var tankobonVolume))
+            {
+                volume = tankobonVolume;
+            }
         }
 
         // Direct decimal ("10", "10.5", "10,5"): the common case for API-backed sources.
@@ -152,12 +157,6 @@ public static partial class ChapterNumberParser
         if (bare.Success && TryParseNumber(bare.Groups[1].Value) is { } bareNumber)
         {
             return new ParsedChapter(bareNumber, volume, false);
-        }
-
-        if (volume is null && JapaneseVolumePattern().Match(text) is { Success: true } tankobon &&
-            int.TryParse(tankobon.Groups[1].Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var tankobonVolume))
-        {
-            volume = tankobonVolume;
         }
 
         if (volume is null)

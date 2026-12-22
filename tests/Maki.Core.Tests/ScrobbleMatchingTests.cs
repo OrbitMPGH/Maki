@@ -133,6 +133,20 @@ public class ScrobbleMatchingTests
         Assert.Equal("2", best?.Id);
     }
 
+    // AniList and MAL list a light novel under the same title as the manga adapting it, often first
+    // (bug hunt L02-08).
+    [Fact]
+    public void BestCandidatePrefersTheMangaOverANovelOfTheSameTitle()
+    {
+        var candidates = new List<ScrobbleCandidate>
+        {
+            new("1", "Overlord", [], "u1", Novel: true),
+            new("2", "Overlord", [], "u2"),
+        };
+
+        Assert.Equal("2", ScrobbleMatching.BestCandidate("Overlord", null, candidates)?.Id);
+    }
+
     [Fact]
     public void BestCandidateMatchesOnAltTitles()
     {
@@ -181,6 +195,25 @@ public class ScrobbleMatchingTests
         var candidates = new List<ScrobbleCandidate> { new("1", candidateTitle, [], "") };
 
         Assert.Null(ScrobbleMatching.BestCandidate("High School Boy", null, candidates, 0.6));
+    }
+
+    [Fact]
+    public void BestCandidateAcceptsATitleSpacedDifferently()
+    {
+        // Madokami's folder for "Maji de Tsukiau 15-fun Mae": word coverage alone reads "funmae" as
+        // a word the series' title lacks (4 of 5).
+        var candidates = new List<ScrobbleCandidate> { new("1", "Maji de Tsukiau 15-funmae", [], "") };
+
+        Assert.Equal("1", ScrobbleMatching.BestCandidate(
+            ["15 Minutes Before We Really Date", "Maji de Tsukiau 15-fun Mae"], candidates, 0.6)?.Id);
+    }
+
+    [Fact]
+    public void BestCandidateStillRejectsASwappedWord()
+    {
+        var candidates = new List<ScrobbleCandidate> { new("1", "Boy Meets Maria", [], "") };
+
+        Assert.Null(ScrobbleMatching.BestCandidate("Boy Meets Girl", null, candidates, 0.6));
     }
 
     [Fact]

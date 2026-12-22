@@ -1,9 +1,12 @@
 import { useMemo } from 'react'
 import { Skeleton } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
+import { IconActivity, IconClock } from '../../../lib/icons'
 import { useActivityStats, useProgressSummary, useReadingHeatmap } from '../../../api/hooks'
 import { useStatsInsights, useStatsStanding } from '../../../api/stats'
 import { EmptyState } from '../../../components/ui/EmptyState'
+import { listState } from '../../../components/ui/ListState'
+import { StatsFailed } from '../StatsFailed'
 import { FigureStrip } from '../../../components/ui/FigureStrip'
 import { Panel } from '../../../components/ui/Panel'
 import { PanelTitle } from '../../../components/ui/PanelTitle'
@@ -26,13 +29,15 @@ function daySeconds(secondsByWeekdayHour: number[], day: number): number {
 export default function RhythmSection({ userId, range }: StatsSectionProps) {
   const { t, i18n } = useLingui()
 
-  const { data: activity } = useActivityStats(range.from, range.to, userId)
-  const { data: insights, isLoading } = useStatsInsights(
+  const activityQuery = useActivityStats(range.from, range.to, userId)
+  const { data: activity } = activityQuery
+  const insightsQuery = useStatsInsights(
     range.from,
     range.to,
     userId,
     !!activity?.readTrackingAvailable,
   )
+  const { data: insights } = insightsQuery
   const { data: standing } = useStatsStanding(userId, !!activity?.readTrackingAvailable)
   const { data: summary } = useProgressSummary(userId)
   const progressOn = summary?.enabled === true
@@ -75,15 +80,23 @@ export default function RhythmSection({ userId, range }: StatsSectionProps) {
     )
   }
 
-  if (isLoading || !insights) {
+  const failed = [activityQuery, insightsQuery].find((q) => {
+    const phase = listState(q)
+    return phase === 'error' || phase === 'offline'
+  })
+  if (failed) {
+    return <StatsFailed title={t`Couldn't load your reading rhythm`} query={failed} />
+  }
+
+  if (!insights) {
     return (
       <div className="stats-grid-main" aria-hidden>
         <Panel p="md">
-          <PanelTitle>{t`Hour of day and weekday`}</PanelTitle>
-          <ChartSkeleton h={200} />
+          <PanelTitle icon={IconClock}>{t`Hour of day and weekday`}</PanelTitle>
+          <ChartSkeleton h={243} />
         </Panel>
         <Panel p="md">
-          <PanelTitle>{t`Habits in numbers`}</PanelTitle>
+          <PanelTitle icon={IconActivity}>{t`Habits in numbers`}</PanelTitle>
           <Skeleton h={160} />
         </Panel>
       </div>
@@ -92,14 +105,22 @@ export default function RhythmSection({ userId, range }: StatsSectionProps) {
 
   const { rhythm, sittings, bookmarksAdded } = insights
 
+  // The heatmap counts chapters, not time, so it shows even when nothing was timed, and an empty
+  // year says so in its own caption.
+  const heatmapPanel = progressOn && heatmap ? <ReadingHeatmap days={heatmap} /> : null
+
   if (rhythm.totalSeconds === 0) {
     return (
-      <EmptyState
-        compact
-        mood="asleep"
-        title={t`No timed reading yet`}
-        description={t`Only Maki's reader records when you read. Chapters marked read from Kavita or OPDS apps do not carry a time.`}
-      />
+      <>
+        <EmptyState
+          compact
+          framed
+          mood="asleep"
+          title={t`No timed reading yet`}
+          description={t`Only Maki's reader records when you read. Chapters marked read from Kavita or OPDS apps do not carry a time.`}
+        />
+        {heatmapPanel}
+      </>
     )
   }
 
@@ -124,13 +145,13 @@ export default function RhythmSection({ userId, range }: StatsSectionProps) {
       {insight && <StatsInsight>{insight}</StatsInsight>}
 
       <div className="stats-grid-main">
-        <Panel p="md">
-          <PanelTitle>{t`Hour of day and weekday`}</PanelTitle>
+        <Panel p="md" className="stats-panel-start">
+          <PanelTitle icon={IconClock}>{t`Hour of day and weekday`}</PanelTitle>
           <HourMatrix secondsByWeekdayHour={rhythm.secondsByWeekdayHour} />
         </Panel>
 
         <Panel p="md" className="stats-habits-panel">
-          <PanelTitle>{t`Habits in numbers`}</PanelTitle>
+          <PanelTitle icon={IconActivity}>{t`Habits in numbers`}</PanelTitle>
           <FigureStrip
             flush
             className="stats-habits-figures"
@@ -186,7 +207,7 @@ export default function RhythmSection({ userId, range }: StatsSectionProps) {
         </Panel>
       </div>
 
-      {progressOn && heatmap && heatmap.length > 0 && <ReadingHeatmap days={heatmap} />}
+      {heatmapPanel}
     </>
   )
 }

@@ -31,7 +31,7 @@ export const appHistory = UNSAFE_createBrowserHistory({ v5Compat: true })
 
 // A lazy route can hold the commit back while its chunk loads, and the series poster waits on its
 // data. Past this the transition gives up waiting and the new page arrives whenever it is ready.
-const COMMIT_TIMEOUT_MS = 180
+const COMMIT_TIMEOUT_MS = 120
 
 const disabled = () => !motionEnabled('pageTransitions') || prefersReducedMotion()
 
@@ -389,16 +389,17 @@ function flyCover(
     ended = true
     target.style.removeProperty('visibility')
     // The card underneath carries its title and badges, which the copy doesn't; a short fade hands over.
-    ghost.animate([{ opacity: 1 }, { opacity: 0 }], { duration: pacedMs(DUR.base), easing: EASE_CSS }).finished.finally(() => {
+    const cleanup = () => {
       ghost.remove()
       unanchor()
-    })
+    }
+    ghost.animate([{ opacity: 1 }, { opacity: 0 }], { duration: pacedMs(DUR.base), easing: EASE_CSS }).finished.then(cleanup, cleanup)
   }
   return {
     decoded: ghost.decode().catch(() => {}),
     start: () => {
       ghost.style.transform = 'none'
-      ghost.animate([{ transform: launch }, { transform: 'none' }], { duration: pacedMs(PAGE.coverFlight), easing: EASE_CSS }).finished.finally(end)
+      ghost.animate([{ transform: launch }, { transform: 'none' }], { duration: pacedMs(PAGE.coverFlight), easing: EASE_CSS }).finished.then(end, end)
     },
     cancel: () => {
       ghost.remove()
@@ -421,7 +422,8 @@ async function reveal(
   leaving: string | null,
   release: ((fade: boolean) => void) | null,
 ) {
-  const settled = settleLayout()
+  const needsCoverLayout = Boolean(from && release)
+  const settled = needsCoverLayout ? settleLayout() : 0
   // ScrollMemory's restore runs in the commit's passive effects, and the landing spot depends on it.
   await tick()
   if (from && release) {
@@ -443,7 +445,7 @@ async function reveal(
       flight.start()
     } else release(true)
   }
-  requestAnimationFrame(() => requestAnimationFrame(() => unsettleLayout(settled)))
+  if (settled) requestAnimationFrame(() => requestAnimationFrame(() => unsettleLayout(settled)))
 }
 
 /**
@@ -494,7 +496,8 @@ function holdCover(
   return (fade) => {
     showLanding()
     if (!fade) return held.remove()
-    held.animate([{ opacity: 1 }, { opacity: 0 }], { duration: pacedMs(DUR.base), easing: EASE_CSS }).finished.finally(() => held.remove())
+    const removeHeld = () => held.remove()
+    held.animate([{ opacity: 1 }, { opacity: 0 }], { duration: pacedMs(DUR.base), easing: EASE_CSS }).finished.then(removeHeld, removeHeld)
   }
 }
 
@@ -576,7 +579,8 @@ appHistory.listen = (listener) =>
           skipped = true
           return
         }
-        settled = settleLayout()
+        const needsCoverLayout = Boolean(outgoing && (opening || leaving))
+        if (needsCoverLayout) settled = settleLayout()
         // Lets the commit's passive effects run first, ScrollMemory's restore among them, so the
         // new page is captured where it will sit.
         await tick()
@@ -625,12 +629,13 @@ appHistory.listen = (listener) =>
         releaseTint()
       },
     )
-    transition.finished.finally(() => {
+    const finishTransition = () => {
       if (activeTransition === transition) activeTransition = null
       releaseTint()
       // A couple of frames past the capture, so every rail has been laid out once and remembers it.
-      requestAnimationFrame(() => requestAnimationFrame(() => unsettleLayout(settled)))
-    })
+      if (settled) requestAnimationFrame(() => requestAnimationFrame(() => unsettleLayout(settled)))
+    }
+    transition.finished.then(finishTransition, finishTransition)
   })
 
 /** Rendered inside the router: tells a pending transition the new route has committed. */

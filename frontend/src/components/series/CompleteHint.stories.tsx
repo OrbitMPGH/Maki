@@ -34,3 +34,22 @@ export const NothingLeftOut: Story = {
     await expect(await canvas.findByText("You've read every chapter. Done with this series?")).toBeVisible()
   },
 }
+
+/** On a phone the sentence wraps beside its icon, and the dismiss wraps with the action, never alone. */
+export const Phone: Story = {
+  globals: { viewport: { value: 'mobile1', isRotated: false } },
+  play: async ({ canvasElement, canvas }) => {
+    const action = await canvas.findByRole('button', { name: 'Mark completed' })
+    const dismiss = await canvas.findByRole('button', { name: 'Not yet' })
+    await expect(dismiss.parentElement).toBe(action.parentElement?.closest('.note-action'))
+    // Same row: the dismiss never drops below the action on its own.
+    const a = action.getBoundingClientRect()
+    const d = dismiss.getBoundingClientRect()
+    await expect(Math.abs((a.top + a.bottom) / 2 - (d.top + d.bottom) / 2)).toBeLessThanOrEqual(4)
+    await expect(d.left).toBeGreaterThan(a.left)
+    const icon = canvasElement.querySelector('.note-icon')!.getBoundingClientRect()
+    const body = canvasElement.querySelector('.note-body')!.getBoundingClientRect()
+    await expect(icon.top).toBeGreaterThanOrEqual(body.top)
+    await expect(icon.bottom).toBeLessThanOrEqual(body.bottom)
+  },
+}

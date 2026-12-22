@@ -54,7 +54,11 @@ public record RemoteListEntry(
     string? MangaUpdatesId = null);
 
 /// <summary>A search result offered for matching.</summary>
-public record ScrobbleCandidate(string Id, string Title, IReadOnlyList<string> AltTitles, string Url);
+/// <param name="Novel">
+/// The tracker lists it as a novel or light novel. A manga often shares its title with the novel it adapts, and the
+/// match prefers the manga when both score the same.
+/// </param>
+public record ScrobbleCandidate(string Id, string Title, IReadOnlyList<string> AltTitles, string Url, bool Novel = false);
 
 public class TrackerException(string message, Exception? inner = null) : Exception(message, inner);
 

@@ -167,4 +167,54 @@ public sealed class HealthDeleteBulkAndCancelTests : IDisposable
 
         Assert.False(Directory.Exists(stagingDir));
     }
+
+    // An interrupted operation used to make recovery throw before the host listened, so a NAS
+    // mounted late or a file changed after the crash restart-looped the container.
+    [Fact]
+    public async Task Startup_recovery_recovers_each_operation_on_its_own_and_never_throws()
+    {
+        using var db = fixture.NewContext();
+        var file = await Seed(db);
+        var offline = new RootFolder { Path = Path.Combine(root, "not-mounted") };
+        db.RootFolders.Add(offline); await db.SaveChangesAsync();
+        var offlineFile = new HealthFile { RootFolderId = offline.Id, RelativePath = "gone.cbz" };
+        db.HealthFiles.Add(offlineFile); await db.SaveChangesAsync();
+
+        var waiting = new HealthOperation { Kind = "delete", FileId = offlineFile.Id, Status = "deleting", UserId = 1 };
+        var changed = new HealthOperation { FileId = file.Id, Status = "applying", UserId = 1 };
+        var interrupted = new HealthOperation { Kind = "delete", FileId = file.Id, Status = "deleting", UserId = 1 };
+        db.HealthOperations.AddRange(waiting, changed, interrupted); await db.SaveChangesAsync();
+        // The rollback copy no longer matches the recorded hash and the original is back in place.
+        var rollback = Path.Combine(root, ".maki", "health", changed.Id.ToString(), "original.cbz");
+        Directory.CreateDirectory(Path.GetDirectoryName(rollback)!);
+        await File.WriteAllBytesAsync(rollback, [1, 2, 3]);
+
+        await Operations(db).RecoverAsync(default);
+
+        db.ChangeTracker.Clear();
+        Assert.Equal("deleting", db.HealthOperations.Single(o => o.Id == waiting.Id).Status);
+        var failed = db.HealthOperations.Single(o => o.Id == changed.Id);
+        Assert.Equal(("failed", "health.operation.error.recoveryFailed"), (failed.Status, failed.ErrorKey));
+        Assert.Equal("health.operation.error.deleteInterrupted", db.HealthOperations.Single(o => o.Id == interrupted.Id).ErrorKey);
+        Assert.True(File.Exists(rollback));
+    }
+
+    // A failed repair's downloaded chapters stayed in staging for good: only cancelled and completed
+    // operations were swept. Its rollback copy stays, since a failed recovery may have left the only original.
+    [Fact]
+    public async Task A_failed_operations_candidates_are_swept_and_its_rollback_copy_kept()
+    {
+        using var db = fixture.NewContext();
+        var file = await Seed(db);
+        var op = await StageDownloading(db, file);
+        op.Status = "failed";
+        await db.SaveChangesAsync();
+        var stagingDir = Path.Combine(root, ".maki", "health", op.Id.ToString());
+        var rollback = Path.Combine(stagingDir, "original.cbz");
+        await File.WriteAllBytesAsync(rollback, [1]);
+
+        await Operations(db).SweepFinishedStagingAsync(default);
+
+        Assert.Equal([rollback], Directory.GetFiles(stagingDir));
+    }
 }

@@ -15,6 +15,9 @@ public record ParsedReleaseFile(decimal? Number, int? Volume, int? VolumeEnd)
     public bool IsVolume => Number is null && Volume is not null;
     public bool IsRecognized => Number is not null || Volume is not null;
 
+    /// <summary>Last chapter of a file named for a range ("c006-014"); null when it names one chapter.</summary>
+    public decimal? NumberEnd { get; init; }
+
     /// <summary>
     /// Trimmed contents of every parenthesised or bracketed group in the file name, in order of
     /// appearance: "(2024) (Digital) (1r0n)" becomes ["2024", "Digital", "1r0n"]. Read by
@@ -22,9 +25,6 @@ public record ParsedReleaseFile(decimal? Number, int? Volume, int? VolumeEnd)
     /// empty so the positional constructor keeps working for callers that don't care about tags.
     /// </summary>
     public IReadOnlyList<string> Tags { get; init; } = [];
-
-    /// <summary>Last chapter of a range like "c049.1-057"; null for a single chapter.</summary>
-    public decimal? NumberEnd { get; init; }
 }
 
 /// <summary>
@@ -40,7 +40,7 @@ public static partial class ReleaseNameParser
     [GeneratedRegex(@"\s*[\(\[【][^\)\]】]*[\)\]】]")]
     internal static partial Regex TagGroups();
 
-    [GeneratedRegex(@"-([\p{L}\p{N}]+)$")]
+    [GeneratedRegex(@"-([\p{L}\p{N}]+(?:-[\p{L}\p{N}]+)*)$")]
     private static partial Regex SceneSuffix();
 
     // Words that follow a hyphen in a title ("My_Series_Ch.001-Special") rather than naming a group.
@@ -173,12 +173,41 @@ public static partial class ReleaseNameParser
         if (!IsSceneStyle(name)) return null;
 
         var suffix = SceneSuffix().Match(TagGroups().Replace(name, string.Empty).Trim());
-        if (!suffix.Success || !suffix.Groups[1].Value.Any(char.IsLetter) || NotAGroup.Contains(suffix.Groups[1].Value))
+        if (!suffix.Success)
         {
             return null;
         }
 
-        return ReleaseTags.Group([suffix.Groups[1].Value]);
+        // The group is the last run of segments that could be part of a name: "v01-02-Danke-Empire" gives
+        // "Danke-Empire", while "v01-Part-2-GROUP" gives "GROUP", since a number, marker or noise word
+        // ends whatever title words came before it. A single letter counts as a name part ("A-Team").
+        var segments = suffix.Groups[1].Value.Split('-');
+        static bool Noise(string seg) =>
+            !seg.Any(char.IsLetter) || NotAGroup.Contains(seg) || (seg.Length > 1 && ReleaseTags.Group([seg]) is null);
+        var end = segments.Length;
+        while (end > 0 && Noise(segments[end - 1]))
+        {
+            end--;
+        }
+
+        var start = end;
+        while (start > 0 && !Noise(segments[start - 1]))
+        {
+            start--;
+        }
+
+        if (start >= end)
+        {
+            return null;
+        }
+
+        var candidate = string.Join('-', segments[start..end]);
+        if (!candidate.Any(char.IsLetter) || NotAGroup.Contains(candidate))
+        {
+            return null;
+        }
+
+        return ReleaseTags.Group([candidate]);
     }
 
     /// <summary>First and last number of a <see cref="ChapterPattern"/> match; End is null unless it is a real, ascending range.</summary>

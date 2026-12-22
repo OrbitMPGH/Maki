@@ -1,7 +1,11 @@
+import { LazyOverlay } from '../components/LazyOverlay'
 import { SearchInput } from '../components/ui/SearchInput'
 import { errorText } from '../api/errorText'
 import { Fragment, Suspense, startTransition, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { pruneSelection } from '../lib/pruneSelection'
+import { queueByChapter } from '../api/queuePatch'
 import { retryableLazy } from '../lib/retryableLazy'
+import { whenIdle } from '../lib/routePreload'
 import { reduceMotion } from '../lib/a11yPrefs'
 import { DUR, pacedMs } from '../lib/motion'
 import type { CSSProperties, FormEvent, ReactNode, RefObject } from 'react'
@@ -15,9 +19,9 @@ import {
   Anchor,
   Box,
   Button,
+  Checkbox,
   Divider,
   Group,
-  List,
   Loader,
   Menu,
   NumberInput,
@@ -26,6 +30,7 @@ import {
   Paper,
   Radio,
   Select,
+  Skeleton,
   Spoiler,
   Stack,
   Table,
@@ -85,6 +90,7 @@ import {
   useRefreshMetadata,
   useRefreshSeries,
   useRescanSeries,
+  useUpdateComicInfo,
   useRootFolders,
   useSearchChapter,
   useDownloadChapters,
@@ -110,7 +116,7 @@ import {
   useUnlinkChapters,
   useDeleteChapterFiles,
   useDeleteChapters,
-  useSeriesQueue, useSeriesFilesSummary,
+  useSeriesQueue, useSeriesQueueChapters, useSeriesFilesSummary,
   useRecommendationDetail,
   hasReviewIds,
 } from '../api/hooks'
@@ -161,16 +167,13 @@ import { TorrentProposalCard } from '../components/upgrades/TorrentProposalCard'
 import { RequestForm } from '../components/RequestForm'
 import { AnimeResumeCallout } from '../components/series/AnimeResumeCallout'
 import { ChapterViewMenu } from '../components/series/ChapterViewMenu'
+import { ChapterTableBody, type RenderedRow } from '../components/series/ChapterTableBody'
 import {
-  ChapterRow,
-  ChapterRowSkeletons,
-  ChapterSpanRow,
-  ChapterVolumeRow,
   type ChapterRowActions,
   type ChapterSpanRowActions,
   type ChapterVolumeRowActions,
 } from '../components/series/ChapterTableRows'
-import { useChapterTableWindow } from '../components/series/useChapterTableWindow'
+import { CHAPTER_WINDOW_THRESHOLD } from '../components/series/useChapterTableWindow'
 import {
   CHAPTER_SORTS,
   chapterLabel,
@@ -224,9 +227,9 @@ import {
 import { readStored, writeStored } from '../components/ui/viewPrefs'
 import { MonoValue } from '../components/ui/MonoValue'
 import { Callout } from '../components/ui/Callout'
-import { useSourceLabel } from '../sourceLabels'
 import { parseNumberingClash } from '../lib/numberingClash'
 import { ConfirmDialog } from '../components/ui/ConfirmDialog'
+import { RemoveOfflineSeriesDialog, useRemoveOfflineChapter } from '../components/OfflineRemoval'
 import { ModalFooter, ModalHeading } from '../components/ui/ModalShell'
 import { MetaList } from '../components/ui/MetaList'
 import { SectionHeader } from '../components/ui/SectionHeader'
@@ -234,6 +237,7 @@ import { useColumnWidths, type ColumnSpec } from '../lib/useColumnWidths'
 import { useStableActions } from '../lib/useStableActions'
 import { SurfaceFrame } from '../components/ui/SurfaceFrame'
 import { EmptyState } from '../components/ui/EmptyState'
+import { ListError } from '../components/ui/ListState'
 import { FigureStripReveal, HintLabel } from '../components/ui/FigureStrip'
 import { Panel } from '../components/ui/Panel'
 import { PanelTitle } from '../components/ui/PanelTitle'
@@ -249,6 +253,9 @@ import { useGlossaryOptions } from '../lib/glossary/useGlossary'
 import { useIncognitoOptions } from '../components/ui/incognito'
 import { useSeriesNotificationOptions } from '../components/ui/seriesNotifications'
 import { scrollBehavior } from '../lib/scrollBehavior'
+import { pageScrollTop, pageViewportHeight, scrollPageTo } from '../lib/pageScroll'
+import { LastPagesPanel, LastPagesSegment, useSeriesLastPages } from '../components/series/SeriesLastPages'
+import { useRowFold } from '../components/series/useRowFold'
 import { offersPermanentDelete, useRecycleBinDays } from '../api/recycleBin'
 import { PermanentDeleteFallback } from '../components/PermanentDeleteFallback'
 import { pwaSupported } from '../lib/pwa/serviceWorker'
@@ -303,7 +310,6 @@ const LazySeriesScanlationGroupsModal = retryableLazy(() =>
   import('../components/ScanlationGroupsModal').then((m) => ({ default: m.SeriesScanlationGroupsModal })),
 )
 import {
-  removeChaptersOffline,
   removeSeriesOffline,
   saveChaptersOffline,
   saveUnreadOffline,
@@ -458,11 +464,6 @@ function useChapterPageSizeOptions() {
 
 const LARGE_WANTED_DOWNLOAD_THRESHOLD = 50
 
-type RenderedRow =
-    | { kind: 'chapter'; key: string; chapter: ChapterDto }
-    | { kind: 'span'; key: string; span: AnimeSpan; rows: ChapterDto[] }
-    | { kind: 'volume'; key: string; group: VolumeGroup; collapsed: boolean }
-
 const NO_ROWS: RenderedRow[] = []
 const NO_VOLUME_KEYS: string[] = []
 const NO_CHAPTER_IDS: number[] = []
@@ -576,7 +577,12 @@ function SeriesDetailBody() {
     return () => cancelAnimationFrame(id)
   }, [seriesId])
   const chaptersTabOpen = tab === 'chapters'
-  const { data: chapters, isError: chaptersFailed } = useChapters(seriesId, chaptersTabOpen)
+  const {
+    data: chapters,
+    isError: chaptersFailed,
+    error: chaptersError,
+    refetch: refetchChapters,
+  } = useChapters(seriesId, chaptersTabOpen)
   const { data: chapterSummary } = useSeriesChapterSummary(seriesId, bundleReady && !chapters)
   const { data: series, isLoading: seriesQueryLoading, error: seriesError } = useSeriesDetail(seriesId, bundleReady)
   const isLoading = (seriesQueryLoading || pageBundlePending) && !series
@@ -602,7 +608,6 @@ function SeriesDetailBody() {
 
   // Registered sources are cached with staleTime Infinity, so this is a lookup, not a fetch per row.
   const { data: sources } = useSources()
-  const sourceLabel = useSourceLabel()
   const numberingClashes = useMemo(() => parseNumberingClash(series?.numberingClash), [series?.numberingClash])
   /**
    * ChapterFile.SourceName is a scrape source's name, the sentinel "import" for a file the user
@@ -656,11 +661,16 @@ function SeriesDetailBody() {
   const { data: readingStats } = useSeriesReadingStats(seriesId, readTracking && bundleReady)
   const { data: progressRows } = useSeriesReadProgress(seriesId, chaptersTabOpen)
   const { data: continueAt } = useContinueReading(seriesId, bundleReady)
+  // The band's two-column layout, where the action row folds its labels to stay on one line.
+  const heroBeside = useMediaQuery('(min-width: 68.8125em)') ?? false
+  const lastPages = useSeriesLastPages(seriesId, series?.contentRating, bundleReady && Boolean(continueAt))
   // Read opens this chapter, so its credit page search starts while the page is looked at.
   useEffect(() => {
     if (continueAt?.chapterId != null) warmReaderCredits(continueAt.chapterId)
   }, [continueAt?.chapterId])
   const { data: filesSummary } = useSeriesFilesSummary(seriesId, bundleReady)
+  // Fetched once the page settles, so a switch to Files does not leave a blank gap while it loads.
+  useEffect(() => (bundleReady ? whenIdle(LazySeriesFilesSection.preload) : undefined), [bundleReady])
   const setRead = useSetChapterRead(seriesId)
   // Only worth asking once there is an anime to have finished, and only meaningful with read
   // tracking on: the callout's own "Read ch. N" action needs somewhere to record progress.
@@ -686,28 +696,37 @@ function SeriesDetailBody() {
   const [notesPanel, setNotesPanel] = useState<{ chapterId: number; open: boolean } | null>(null)
   const canSaveOffline = pwaSupported()
   const { records: offlineRecords, progress: offlineProgress } = useOfflineChapters()
-  const offlineSaved = useMemo(
-      () => [...offlineRecords.values()].filter((r) => r.seriesId === seriesId).length,
-      [offlineRecords, seriesId],
-  )
+  const { offlineSaved, offlineBytes } = useMemo(() => {
+    const mine = [...offlineRecords.values()].filter((r) => r.seriesId === seriesId)
+    return { offlineSaved: mine.length, offlineBytes: mine.reduce((sum, r) => sum + r.bytes, 0) }
+  }, [offlineRecords, seriesId])
+  const [removeOfflineOpen, setRemoveOfflineOpen] = useState(false)
+  const removeOfflineChapter = useRemoveOfflineChapter()
   const { data: queue } = useSeriesQueue(seriesId, bundleReady)
+  // The full rows stop at the series' first 200; this list has every row, with its status only.
+  const { data: queueRows } = useSeriesQueueChapters(seriesId, bundleReady)
+  const queueSeriesTitle = series?.title ?? ''
   const queueByChapterId = useMemo(
-      () => new Map((queue?.items ?? []).filter((q) => q.seriesId === seriesId).map((q) => [q.chapterId, q])),
-      [queue, seriesId],
+      () => queueByChapter(queue?.items ?? [], queueRows, { id: seriesId, title: queueSeriesTitle }),
+      [queue, queueRows, seriesId, queueSeriesTitle],
   )
   // Keyed on the states alone, so a download's page count ticking up doesn't re-render every volume
   // heading. A chapter can be in the queue twice (a failed bulk run, then a retry), and an attempt
   // still going wins over an old failure.
   const volumeQueueKey = useMemo(() => {
     const states = new Map<number, VolumeQueueState>()
-    for (const q of queue?.items ?? []) {
-      if (q.seriesId !== seriesId || q.chapterId === null) continue
+    const rows = [
+      ...(queue?.items ?? []).filter((q) => q.seriesId === seriesId),
+      ...(queueRows ?? []),
+    ]
+    for (const q of rows) {
+      if (q.chapterId === null) continue
       const state = volumeQueueState(q.status)
       const current = states.get(q.chapterId)
       if (state && current !== 'active' && !(current === 'held' && state === 'failed')) states.set(q.chapterId, state)
     }
     return [...states].map(([id, state]) => `${id}:${state}`).join(',')
-  }, [queue, seriesId])
+  }, [queue, queueRows, seriesId])
   const volumeQueueStates = useMemo(
       () => new Map(volumeQueueKey === '' ? [] : volumeQueueKey.split(',').map((entry) => {
         const [id, state] = entry.split(':')
@@ -733,6 +752,9 @@ function SeriesDetailBody() {
   const { data: rootFolders } = useRootFolders()
   const [moveModalOpen, setMoveModalOpen] = useState(false)
   const [renameModalOpen, setRenameModalOpen] = useState(false)
+  const [comicInfoModalOpen, setComicInfoModalOpen] = useState(false)
+  const [replaceComicInfoTitles, setReplaceComicInfoTitles] = useState(false)
+  const updateComicInfo = useUpdateComicInfo()
   const [editMetadataOpen, setEditMetadataOpen] = useState(false)
   const [linkMetadataOpen, setLinkMetadataOpen] = useState(false)
   const linkMetadata = useLinkSeriesMetadata()
@@ -1579,6 +1601,25 @@ function SeriesDetailBody() {
     return { rows: out, volumeKeys: NO_VOLUME_KEYS }
   }, [visibleChapters, animeSpans, foldedSpans, groupingActive, volumeGroups, collapsedVolumes])
 
+  // Chapters a filter, a search or a volume collapse hides drop out of the selection, so the bulk
+  // actions only act on rows the user can see. A folded season keeps its chapters, since its summary
+  // row stands in for them, and so does a shift-range drawn across a collapsed volume afterwards.
+  const pruneCollapseRef = useRef({ collapsedVolumes, groupingActive })
+  useEffect(() => {
+    const prev = pruneCollapseRef.current
+    const collapseChanged = prev.collapsedVolumes !== collapsedVolumes || prev.groupingActive !== groupingActive
+    pruneCollapseRef.current = { collapsedVolumes, groupingActive }
+    const hidden = new Set<number>()
+    if (collapseChanged) {
+      for (const group of volumeGroups) {
+        if (collapsedVolumes.has(group.key)) for (const c of group.chapters) hidden.add(c.id)
+      }
+    }
+    const shown = new Set<number>()
+    for (const c of visibleChapters) if (!hidden.has(c.id)) shown.add(c.id)
+    setSelected((s) => pruneSelection(s, shown))
+  }, [visibleChapters, volumeGroups, collapsedVolumes, groupingActive])
+
   /**
    * Highest chapter number the reader has finished, for the marker on the coverage bar. The DTO's
    * readChapterCount is a count of downloaded chapters below the high-water mark, which is not a
@@ -1650,13 +1691,15 @@ function SeriesDetailBody() {
   const currentChapterPage = Math.min(chapterPage, chapterPageCount)
   const pagedRows = chapterPages[currentChapterPage - 1] ?? NO_ROWS
   const shownRows = tab === 'chapters' ? pagedRows : NO_ROWS
-  const tableWindow = useChapterTableWindow(
-      shownRows,
-      chapterTbody,
-      groupingActive,
-      chapterRowsAsList,
-      `${chapterLayout}|${serializeHiddenColumns(hiddenChapterColumns)}`,
-  )
+  const layoutResetKey = `${chapterLayout}|${serializeHiddenColumns(hiddenChapterColumns)}`
+  const tableWindowActive = shownRows.length > CHAPTER_WINDOW_THRESHOLD
+  const offsetOfRef = useRef<(index: number) => number>(() => 0)
+  const scheduleStickyRef = useRef<() => void>(() => {})
+  const scheduleSpansRef = useRef<() => void>(() => {})
+  const onTableWindowChange = useCallback(() => {
+    scheduleStickyRef.current()
+    scheduleSpansRef.current()
+  }, [])
 
   // Every volume heading sticks at the same spot for the whole table, so the later one covers the
   // earlier ones. A heading whose counts wrapped is taller and would show under its successor, so
@@ -1665,22 +1708,32 @@ function SeriesDetailBody() {
   useEffect(() => {
     if (!chapterTable || !groupingActive) return
     let frame = 0
+    let cachedStickAt: number | null = null
     const headings = () => [...chapterTable.querySelectorAll<HTMLElement>('tr.chapter-volume-row')]
     /** The heading pinned under the toolbar right now, if any: the last one at its sticky top. */
     const stuckHeading = (rows: HTMLElement[]) => {
       if (rows.length === 0) return null
-      const stickAt = parseFloat(getComputedStyle(rows[0]).top) || 0
-      return rows.findLast((row) => row.getBoundingClientRect().top <= stickAt + 1) ?? null
+      cachedStickAt ??= parseFloat(getComputedStyle(rows[0]).top) || 0
+      return rows.findLast((row) => row.getBoundingClientRect().top <= cachedStickAt! + 1) ?? null
     }
     const update = () => {
       frame = 0
       const rows = headings()
+      if (rows.length <= 1) {
+        if (rows.length === 1) rows[0].removeAttribute('data-covered')
+        return
+      }
       const stuck = stuckHeading(rows)
       const stuckIndex = stuck ? rows.indexOf(stuck) : -1
       rows.forEach((row, i) => row.toggleAttribute('data-covered', i < stuckIndex))
     }
     const schedule = () => {
       if (frame === 0) frame = requestAnimationFrame(update)
+    }
+    scheduleStickyRef.current = schedule
+    const onResize = () => {
+      cachedStickAt = null
+      schedule()
     }
     const revealFocus = (event: FocusEvent) => {
       const el = event.target
@@ -1697,14 +1750,17 @@ function SeriesDetailBody() {
     }
     // Capture, because the page may scroll an inner element rather than the window.
     document.addEventListener('scroll', schedule, { capture: true, passive: true })
+    window.addEventListener('resize', onResize, { passive: true })
     chapterTable.addEventListener('focusin', revealFocus)
     schedule()
     return () => {
+      scheduleStickyRef.current = () => {}
       document.removeEventListener('scroll', schedule, { capture: true })
+      window.removeEventListener('resize', onResize)
       chapterTable.removeEventListener('focusin', revealFocus)
       cancelAnimationFrame(frame)
     }
-  }, [chapterTable, groupingActive, shownRows, tableWindow.start, tableWindow.end, tableWindow.pinnedVolumeIndex])
+  }, [chapterTable, groupingActive, shownRows])
   const chapterRowsLoading = chapters === undefined
 
   useEffect(() => {
@@ -1715,6 +1771,67 @@ function SeriesDetailBody() {
   useEffect(() => {
     if (chapterPage > chapterPageCount) setChapterPage(chapterPageCount)
   }, [chapterPage, chapterPageCount])
+
+  /**
+   * "Show in Chapters" from the chapter map: the Chapters tab, at that chapter's row. A filter or a
+   * search hiding the row is cleared for this visit (the remembered filter is kept), and a folded
+   * season or collapsed volume holding it opens. Null just opens the tab, for a chapter no source has.
+   */
+  const [revealChapter, setRevealChapter] = useState<{ id: number | null; phase: 'find' | 'scroll' } | null>(null)
+  const showChapterInTable = (chapterId: number | null) => {
+    changeTab('chapters')
+    setRevealChapter({ id: chapterId, phase: 'find' })
+  }
+  useEffect(() => {
+    if (!revealChapter || revealChapter.phase !== 'find' || tab !== 'chapters' || chapters === undefined) return
+    // The rows follow the deferred search: a search just cleared has not reached them yet.
+    if (deferredChapterSearch !== chapterSearch) return
+    const id = revealChapter.id
+    if (id === null) {
+      setRevealChapter(null)
+      chapterTable?.scrollIntoView({ behavior: scrollBehavior(), block: 'start' })
+      return
+    }
+    const rows = renderedRows.rows
+    const key = `chapter:${id}`
+    if (!rows.some((r) => r.key === key)) {
+      const volume = rows.find((r) => r.kind === 'volume' && r.collapsed && r.group.chapters.some((c) => c.id === id))
+      if (volume?.kind === 'volume') return toggleVolume(volume.group.key)
+      const span = rows.find((r) => r.kind === 'span' && r.rows.some((c) => c.id === id))
+      if (span?.kind === 'span') return toggleSpanFold(span.span.key)
+      if (chapterFilter !== 'all' || chapterSearch !== '') {
+        setChapterFilterPreference('all')
+        setChapterSearch('')
+        return
+      }
+      setRevealChapter(null)
+      return
+    }
+    const page = chapterPages.findIndex((rowsOnPage) => rowsOnPage.some((r) => r.key === key))
+    if (page >= 0 && page + 1 !== chapterPage) setChapterPage(page + 1)
+    setRevealChapter({ id, phase: 'scroll' })
+  }, [revealChapter, tab, chapters, renderedRows, chapterPages, chapterPage, chapterFilter, chapterSearch, deferredChapterSearch, toggleVolume, toggleSpanFold, chapterTable])
+  useEffect(() => {
+    if (!revealChapter || revealChapter.phase !== 'scroll' || !chapterTbody) return
+    const index = shownRows.findIndex((r) => r.key === `chapter:${revealChapter.id}`)
+    if (index < 0) return
+    setRevealChapter(null)
+    // A windowed table may not have the row mounted yet: scroll to where it will be first.
+    if (tableWindowActive) {
+      const top = chapterTbody.getBoundingClientRect().top + pageScrollTop() + offsetOfRef.current(index)
+      scrollPageTo(Math.max(0, top - pageViewportHeight() / 3))
+    }
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        const row = chapterTbody.querySelector<HTMLElement>(`tr[data-row-idx="${index}"]`)
+        if (!row) return
+        row.scrollIntoView({ behavior: scrollBehavior(), block: 'center' })
+        row.querySelector<HTMLElement>('a[href], button')?.focus({ preventScroll: true })
+        row.setAttribute('data-found', '')
+        window.setTimeout(() => row.removeAttribute('data-found'), 1400)
+      }),
+    )
+  }, [revealChapter, shownRows, chapterTbody, tableWindowActive])
 
   /** One entry per displayed row; a folded span is a single step carrying every chapter it hides. */
   const rangeUnits = useMemo(
@@ -1860,6 +1977,7 @@ function SeriesDetailBody() {
     const schedule = () => {
       if (frame === 0) frame = requestAnimationFrame(measure)
     }
+    scheduleSpansRef.current = schedule
     schedule()
 
     const observer = new ResizeObserver(schedule)
@@ -1872,11 +1990,12 @@ function SeriesDetailBody() {
     const viewport = wrap.querySelector<HTMLElement>('[data-scrollarea-viewport], .mantine-ScrollArea-viewport')
     viewport?.addEventListener('scroll', schedule, { passive: true })
     return () => {
+      scheduleSpansRef.current = () => {}
       if (frame !== 0) cancelAnimationFrame(frame)
       observer.disconnect()
       viewport?.removeEventListener('scroll', schedule)
     }
-  }, [chapterTable, animeSpans, foldedSpans, groupingActive, shownRows, tableWindow.start, tableWindow.end, markerSlot, chapterSortDescending, chapterColumnWidths, chapterLayout, hiddenChapterColumns])
+  }, [chapterTable, animeSpans, foldedSpans, groupingActive, shownRows, markerSlot, chapterSortDescending, chapterColumnWidths, chapterLayout, hiddenChapterColumns])
 
   // On a desktop the search sits in the Chapters heading beside Select. On a phone only the toolbar
   // stays pinned and the search scrolls away with the page, or the two together cover a third of
@@ -1985,7 +2104,11 @@ function SeriesDetailBody() {
     setTrusted: (fileId, trusted) => setFileTrusted.mutate({ fileId, trusted }),
     deleteFile: (chapterId) => setDeleteFileIds([chapterId]),
     saveOffline: (chapterId) => void saveChaptersOffline([{ chapterId, seriesId }]),
-    removeOffline: (chapterId) => void removeChaptersOffline([chapterId]),
+    removeOffline: (chapterId) => {
+      const chapter = chapters?.find((c) => c.id === chapterId)
+      const label = chapter ? chapterLabel(chapter) : staticT`Chapter ${chapterId}`
+      removeOfflineChapter(chapterId, label, series?.displayTitle ?? '')
+    },
     openNotes: (chapterId) => setNotesPanel({ chapterId, open: true }),
     toggleSpanFold,
     setMarkerRef,
@@ -2036,6 +2159,17 @@ function SeriesDetailBody() {
       // `continueAt` resolves after `chapters` on a cold load, so without it in the deps the button
       // renders without its chapter number until something else changes the chapter list's identity.
       [chapters, chapterSummary?.nextChapter, continueAt?.chapterId, i18n.locale]
+  )
+  // Folds in this order until the row fits: Search releases to its icon, "Download 9 wanted" to
+  // "9 wanted", the Read button to its chapter, then the download count alone. Each folded label
+  // keeps its full name as a tooltip and accessible name.
+  const actionRow = useRef<HTMLDivElement>(null)
+  const downloadName = missingWanted > 0 ? t`Download ${missingWanted} wanted` : t`Download all wanted`
+  const fold = useRowFold(
+    actionRow,
+    4,
+    `${nextChapter}|${continueAt?.page ?? -1}|${missingWanted}|${allWantedOnDisk}|${lastPages.available}|${i18n.locale}`,
+    heroBeside,
   )
 
   // Arrived by a dice roll: offer another. Local state so a tab switch, which drops router state,
@@ -2257,8 +2391,9 @@ function SeriesDetailBody() {
             ? [{ value: 'delisted', label: t`Delisted (${delistedFilterCount})` }]
             : []),
         { value: 'downloaded', label: t`Downloaded (${downloadedFilterCount})` },
+        // Read state comes from its own query; until it lands every chapter would count as unread.
         ...(canFilterUnread
-            ? [{ value: 'unread', label: t`Unread (${unreadFilterCount})` }]
+            ? [{ value: 'unread', label: progressRows ? t`Unread (${unreadFilterCount})` : t`Unread` }]
             : []),
         // Without a special to hide, "Main" is "All" under a second name.
         ...(hasSpecials ? [{ value: 'main', label: t`Main (${mainFilterCount})` }] : []),
@@ -2300,7 +2435,7 @@ function SeriesDetailBody() {
         </button>
     )
     return chapterFilterTips[o.value] ? (
-        <HoverTooltip key={o.value} label={chapterFilterTips[o.value]} withArrow multiline maw={260}>
+        <HoverTooltip key={o.value} label={chapterFilterTips[o.value]} maw={260}>
           {chip}
         </HoverTooltip>
     ) : chip
@@ -2409,7 +2544,7 @@ function SeriesDetailBody() {
               navigate(`/read/${chapterId}`)
             } else {
               changeTab('chapters')
-              notifications.show({ message: <Trans>Chapter {resumeAt} is not downloaded yet</Trans> })
+              notify.info(staticT`Chapter ${resumeAt} is not downloaded yet`)
             }
           },
         },
@@ -2787,7 +2922,19 @@ function SeriesDetailBody() {
       >
         <SeriesHero
             series={series}
+            actionsRef={actionRow}
             bundlePending={pageBundlePending}
+            map={{ continueAt: continueAt ?? null, onShowChapter: showChapterInTable }}
+            strip={
+              lastPages.available && continueAt
+                ? {
+                    id: lastPages.stripId,
+                    open: lastPages.open,
+                    onClose: lastPages.close,
+                    content: <LastPagesPanel state={lastPages} seriesId={seriesId} next={nextChapter} />,
+                  }
+                : undefined
+            }
             onRate={submitRating}
             onSetReadingStatus={(status) => changeReadingStatus(seriesId, status)}
             onFinalize={keepRating}
@@ -2799,23 +2946,40 @@ function SeriesDetailBody() {
             }
             actions={
               <>
-                {continueAt && (
+                {continueAt && (() => {
+                  const readName =
+                    continueAt.page > 0
+                      ? nextChapter
+                        ? t`Continue reading ${nextChapter}`
+                        : t`Continue reading`
+                      : nextChapter
+                        ? t`Read ${nextChapter}`
+                        : t`Read`
+                  const readFolded = fold >= 3 && nextChapter !== null
+                  const read = (
                     <Button
                         component={Link}
                         to={`/read/${continueAt.chapterId}`}
                         size="md"
                         radius="md"
                         leftSection={<IconBook size={18} />}
+                        aria-label={readFolded ? readName : undefined}
+                        data-tip={readFolded ? readName : undefined}
+                        data-tip-delay={300}
                     >
-                      {continueAt.page > 0 ? (
-                          nextChapter ? <Trans>Continue reading {nextChapter}</Trans> : <Trans>Continue reading</Trans>
-                      ) : nextChapter ? (
-                          <Trans>Read {nextChapter}</Trans>
-                      ) : (
-                          <Trans>Read</Trans>
-                      )}
+                      {readFolded ? nextChapter : readName}
                     </Button>
-                )}
+                  )
+                  // Joined to the button it belongs to only once something has been read.
+                  return lastPages.available ? (
+                    <Button.Group className="hero-read-split">
+                      {read}
+                      <LastPagesSegment state={lastPages} />
+                    </Button.Group>
+                  ) : (
+                    read
+                  )
+                })()}
                 {bundleReady && <SeriesPausedButton seriesId={seriesId} />}
                 {canDownload ? (
                     <>
@@ -2827,7 +2991,7 @@ function SeriesDetailBody() {
                         <Button.Group>
                         {/* data-disabled rather than disabled: a disabled button gets no hover, so the
                             tooltip saying why an archived series cannot download would never show. */}
-                        <HoverTooltip label={archivedReason} withArrow disabled={!archived} events={TOOLTIP_EVENTS}>
+                        <HoverTooltip label={archivedReason} disabled={!archived} events={TOOLTIP_EVENTS}>
                         <Button
                             variant="default"
                             size="md"
@@ -2836,21 +3000,27 @@ function SeriesDetailBody() {
                             loading={searchMissing.isPending || downloadNext.isPending}
                             data-disabled={archived || undefined}
                             aria-disabled={archived || undefined}
+                            aria-label={fold >= 2 ? downloadName : undefined}
+                            data-tip={fold >= 2 && !archived ? downloadName : undefined}
+                            data-tip-delay={300}
                             onClick={() => {
                               if (!archived) requestQueueAllWanted()
                             }}
                         >
                           {/* The count is the point of the label: it says what the click will actually
-                        queue, so nobody has to open the Chapters tab to find out. */}
-                          {missingWanted > 0 ? (
-                              <Trans>Download {missingWanted} wanted</Trans>
+                        queue, so nobody has to open the Chapters tab to find out. Folded, the count
+                        is what stays. */}
+                          {fold >= 4 ? (
+                              missingWanted > 0 ? missingWanted : <Trans>All</Trans>
+                          ) : fold >= 2 ? (
+                              missingWanted > 0 ? <Trans>{missingWanted} wanted</Trans> : <Trans>All wanted</Trans>
                           ) : (
-                              <Trans>Download all wanted</Trans>
+                              downloadName
                           )}
                         </Button>
                         </HoverTooltip>
                         {archived ? (
-                        <HoverTooltip label={archivedReason} withArrow events={TOOLTIP_EVENTS}>
+                        <HoverTooltip label={archivedReason} events={TOOLTIP_EVENTS}>
                           <Button
                               variant="default"
                               size="md"
@@ -2891,12 +3061,17 @@ function SeriesDetailBody() {
                         )}
                         </Button.Group>
                       )}
-                      <HoverTooltip label={archivedReason} withArrow disabled={!archived} events={TOOLTIP_EVENTS}>
+                      <HoverTooltip label={archivedReason} disabled={!archived} events={TOOLTIP_EVENTS}>
                       <Button
                           variant="default"
                           size="md"
                           radius="md"
                           leftSection={<IconSearch size={17} />}
+                          className="hero-search-btn"
+                          aria-label={fold >= 1 ? t`Search releases` : undefined}
+                          data-tip={fold >= 1 && !archived ? t`Search releases` : undefined}
+                          data-folded={fold >= 1 || undefined}
+                          data-tip-delay={300}
                           data-disabled={archived || undefined}
                           aria-disabled={archived || undefined}
                           onClick={() => {
@@ -2908,7 +3083,7 @@ function SeriesDetailBody() {
                       </HoverTooltip>
                     </>
                 ) : (
-                    <HoverTooltip label={archivedReason} withArrow disabled={!archived} events={TOOLTIP_EVENTS}>
+                    <HoverTooltip label={archivedReason} disabled={!archived} events={TOOLTIP_EVENTS}>
                     <Button
                         variant="default"
                         size="md"
@@ -3005,6 +3180,10 @@ function SeriesDetailBody() {
                       setMoveModalOpen(true)
                     }}
                     onRename={() => setRenameModalOpen(true)}
+                    onUpdateComicInfo={() => {
+                      setReplaceComicInfoTitles(false)
+                      setComicInfoModalOpen(true)
+                    }}
                     onEditMetadata={() => setEditMetadataOpen(true)}
                     onLinkMetadata={series.mangaBakaId === null ? () => setLinkMetadataOpen(true) : undefined}
                     onSetMonitor={(mode) =>
@@ -3085,7 +3264,7 @@ function SeriesDetailBody() {
                             (error: unknown) => notify.err(error instanceof Error ? error.message : String(error)),
                         )
                     }
-                    onRemoveOffline={() => void removeSeriesOffline(seriesId)}
+                    onRemoveOffline={() => setRemoveOfflineOpen(true)}
                 />
               </>
             }
@@ -3096,7 +3275,7 @@ function SeriesDetailBody() {
                   <Trans>Chapters</Trans>
                   <span className="series-tab-count tnum">{series.knownChapterCount}</span>
                 </Tabs.Tab>
-                <Tabs.Tab value="files">
+                <Tabs.Tab value="files" onPointerEnter={LazySeriesFilesSection.preload} onFocus={LazySeriesFilesSection.preload}>
                   <Trans>Files</Trans>
                   <span className="series-tab-count tnum">{filesSummary ? filesSummary.count : "?"}</span>
                 </Tabs.Tab>
@@ -3321,48 +3500,6 @@ function SeriesDetailBody() {
 
               <div className="series-split-row">
                 <Panel className="series-detail-source-panel series-machine">
-                  {numberingClashes.length > 0 && (
-                      <Callout
-                          style={{ marginBottom: 'var(--mantine-spacing-md)' }}
-                          title={t`Sources disagree on chapter numbering`}
-                      >
-                        {(() => {
-                          const sentences = numberingClashes.map((pair) => {
-                            const sub = sourceLabel(pair.sub)
-                            const whole = sourceLabel(pair.whole)
-                            return (
-                                <Trans key={`${pair.sub}|${pair.whole}`}>
-                                  <Text span inherit fw={600}>
-                                    {sub}
-                                  </Text>{' '}
-                                  lists sub-chapters (1.1, 1.2, …) where{' '}
-                                  <Text span inherit fw={600}>
-                                    {whole}
-                                  </Text>{' '}
-                                  lists whole chapters for the same content, so both appear as separate rows below.
-                                </Trans>
-                            )
-                          })
-                          return numberingClashes.length === 1 ? (
-                              <>
-                                {sentences[0]}{' '}
-                                <Trans>Maki merges split chapters into the whole chapter once their pages match, so these are the ones it could not confirm.</Trans>{' '}
-                                <Trans>Disabling one of the two source mappings removes them.</Trans>
-                              </>
-                          ) : (
-                              <>
-                                <List size="sm" spacing={4} my={4}>
-                                  {sentences.map((sentence, i) => (
-                                      <List.Item key={i}>{sentence}</List.Item>
-                                  ))}
-                                </List>
-                                <Trans>Maki merges split chapters into the whole chapter once their pages match, so these are the ones it could not confirm.</Trans>{' '}
-                                <Trans>Disabling one source mapping in each pair removes them.</Trans>
-                              </>
-                          )
-                        })()}
-                      </Callout>
-                  )}
                   <FigureStripReveal shown={delistedWithFileIds.length > 0}>
                     {alertDelistedIds.length > 0 && (
                       <Callout
@@ -3410,7 +3547,7 @@ function SeriesDetailBody() {
                       {/* The inner div is inert rather than every control inside getting a disabled
                           prop: the section is shared, and the outer one stays hoverable so the reason
                           can show. */}
-                      <HoverTooltip label={archivedReason} withArrow disabled={!archived} events={TOOLTIP_EVENTS}>
+                      <HoverTooltip label={archivedReason} disabled={!archived} events={TOOLTIP_EVENTS}>
                         <div style={archived ? { cursor: 'not-allowed' } : undefined}>
                           <div inert={archived} style={archived ? { opacity: 0.55 } : undefined}>
                             <SourceMappingsSection
@@ -3569,9 +3706,10 @@ function SeriesDetailBody() {
           </Stack>
         </Tabs.Panel>
 
-        {downloadAllConfirmOpen && (
+        <LazyOverlay open={downloadAllConfirmOpen}>{(committed, onExited) => (
         <Modal
-            opened
+            opened={committed && downloadAllConfirmOpen}
+            onExitTransitionEnd={onExited}
             onClose={() => setDownloadAllConfirmOpen(false)}
             title={
               <ModalHeading
@@ -3607,11 +3745,12 @@ function SeriesDetailBody() {
             </ModalFooter>
           </Stack>
         </Modal>
-        )}
+        )}</LazyOverlay>
 
-        {nextCountOpen && (
+        <LazyOverlay open={nextCountOpen}>{(committed, onExited) => (
         <Modal
-            opened
+            opened={committed && nextCountOpen}
+            onExitTransitionEnd={onExited}
             onClose={() => setNextCountOpen(false)}
             title={<ModalHeading title={t`Download next chapters`} />}
         >
@@ -3643,7 +3782,7 @@ function SeriesDetailBody() {
             </ModalFooter>
           </Stack>
         </Modal>
-        )}
+        )}</LazyOverlay>
 
         {releaseModalOpen && (
           <Suspense fallback={null}>
@@ -3665,6 +3804,73 @@ function SeriesDetailBody() {
             />
           </Suspense>
         )}
+
+        <LazyOverlay open={comicInfoModalOpen}>{(committed, onExited) => (
+          <Modal
+            opened={committed && comicInfoModalOpen}
+            onExitTransitionEnd={onExited}
+            onClose={() => {
+              if (!updateComicInfo.isPending) setComicInfoModalOpen(false)
+            }}
+            closeOnClickOutside={!updateComicInfo.isPending}
+            closeOnEscape={!updateComicInfo.isPending}
+            withCloseButton={!updateComicInfo.isPending}
+            title={
+              <ModalHeading
+                title={t`Update ComicInfo`}
+                description={t`Rewrites ComicInfo.xml inside each CBZ of this series. Hardlinked archives are skipped.`}
+              />
+            }
+          >
+            <Checkbox
+              mb="lg"
+              label={t`Replace existing chapter titles`}
+              description={t`Overwrites existing embedded titles with the current chapter title format.`}
+              checked={replaceComicInfoTitles}
+              disabled={updateComicInfo.isPending}
+              onChange={(e) => setReplaceComicInfoTitles(e.currentTarget.checked)}
+            />
+            <ModalFooter>
+              <Button
+                variant="default"
+                disabled={updateComicInfo.isPending}
+                onClick={() => setComicInfoModalOpen(false)}
+              >
+                <Trans>Cancel</Trans>
+              </Button>
+              <Button
+                leftSection={<IconFileText size={16} />}
+                loading={updateComicInfo.isPending}
+                onClick={() =>
+                  updateComicInfo.mutate(
+                    { seriesId, replaceTitles: replaceComicInfoTitles },
+                    {
+                      onSuccess: (r) => {
+                        setComicInfoModalOpen(false)
+                        const { updated, skippedHardlinks } = r
+                        const updatedText = plural(updated, { one: '# file updated', other: '# files updated' })
+                        if (skippedHardlinks > 0) {
+                          const skippedText = plural(skippedHardlinks, {
+                            one: '# hardlinked file skipped',
+                            other: '# hardlinked files skipped',
+                          })
+                          notify.ok(t`${updatedText}, ${skippedText}`)
+                        } else {
+                          notify.ok(updatedText)
+                        }
+                      },
+                      onError: (err) => {
+                        notify.err(errorText(err))
+                      },
+                    },
+                  )
+                }
+              >
+                <Trans>Update</Trans>
+              </Button>
+            </ModalFooter>
+          </Modal>
+        )}</LazyOverlay>
 
         {metadataHistoryOpen && (
           <Suspense fallback={null}>
@@ -3710,9 +3916,10 @@ function SeriesDetailBody() {
           </Suspense>
         )}
 
-        {moveModalOpen && (
+        <LazyOverlay open={moveModalOpen}>{(committed, onExited) => (
         <Modal
-            opened
+            opened={committed && moveModalOpen}
+            onExitTransitionEnd={onExited}
             onClose={() => setMoveModalOpen(false)}
             title={
               <ModalHeading
@@ -3776,7 +3983,7 @@ function SeriesDetailBody() {
             </ModalFooter>
           </Stack>
         </Modal>
-        )}
+        )}</LazyOverlay>
 
 
         <Tabs.Panel value="chapters">
@@ -3821,12 +4028,20 @@ function SeriesDetailBody() {
                       )
                     )}
                 />
+                {/* The counts line and filter row hold their place while the chapters load, so the
+                    notes and table below do not drop when they land. */}
+                {!chapters && !chaptersFailed && (series?.knownChapterCount ?? 0) > 0 && (
+                    <>
+                      <Skeleton h={12} w={160} my={5} aria-hidden />
+                      <Skeleton h={30} w={640} maw="100%" radius="sm" aria-hidden />
+                    </>
+                )}
                 {chapters && (
                     <Text component="div" size="sm" c="var(--ink-3)" className="tnum">
                       <MetaList
                           items={[
                             <Trans key="have">{chaptersHave}/{chaptersCounted} downloaded</Trans>,
-                            readTracking && progress.have > 0 && <Trans key="read">{readInTotal} read</Trans>,
+                            readTracking && progress.have > 0 && progressRows && <Trans key="read">{readInTotal} read</Trans>,
                           ]}
                       />
                     </Text>
@@ -3860,7 +4075,6 @@ function SeriesDetailBody() {
                                 ? chapterSortDescending ? t`Newest release first` : t`Oldest release first`
                                 : chapterSortDescending ? t`Newest first` : t`Oldest first`
                           }
-                          withArrow
                       >
                         <ActionIcon
                             size="input-xs"
@@ -3990,7 +4204,7 @@ function SeriesDetailBody() {
                               </Button>
                             )
                             return a.key === 'download' ? (
-                                <HoverTooltip key={a.key} label={archivedReason} withArrow disabled={!archived} events={TOOLTIP_EVENTS}>
+                                <HoverTooltip key={a.key} label={archivedReason} disabled={!archived} events={TOOLTIP_EVENTS}>
                                   {button}
                                 </HoverTooltip>
                             ) : (
@@ -4168,35 +4382,36 @@ function SeriesDetailBody() {
             <ConfirmDialog
                 opened={deleteChaptersModalOpen}
                 onClose={closeRemoveChapters}
-                title={t`Remove chapters?`}
-                confirmLabel={<Trans>Remove chapters</Trans>}
+                title={plural(selectedCount, { one: 'Remove # chapter?', other: 'Remove # chapters?' })}
+                confirmLabel={<Plural value={selectedCount} one="Remove # chapter" other="Remove # chapters" />}
                 onConfirm={() => removeChapters()}
                 loading={deleteChapters.isPending}
                 confirmDisabled={binRefused === 'chapters'}
             >
               <Stack gap="md">
-                <Text size="sm" c="var(--ink-3)">
-                  <Plural
-                    value={selectedCount}
-                    one="Permanently removes # chapter row and everyone's read history for it."
-                    other="Permanently removes # chapter rows and everyone's read history for them."
-                  />{' '}
+                <Text size="sm">
                   <Plural
                     value={binDays}
                     one="Backing files go to the recycle bin for # day."
                     other="Backing files go to the recycle bin for # days."
                   />{' '}
-                  <Trans>Fix or remove the source mapping first, or a refresh will bring them right back.</Trans>
+                  {selectedNoteCount > 0 && (
+                    <>
+                      <Plural
+                        value={selectedNoteCount}
+                        one="# note on them is deleted too."
+                        other="# notes on them are deleted too."
+                      />{' '}
+                    </>
+                  )}
+                  <Trans>Removing the rows and everyone's read history for them can't be undone.</Trans>
                 </Text>
-                {selectedNoteCount > 0 && (
-                  <Text size="sm">
-                    <Plural
-                      value={selectedNoteCount}
-                      one="# note on the selected chapters will be deleted."
-                      other="# notes on the selected chapters will be deleted."
-                    />
-                  </Text>
-                )}
+                <Text size="sm" c="var(--ink-3)">
+                  <Trans>
+                    A source that still lists them adds them back on its next refresh, without their history, so
+                    fix or remove its mapping first.
+                  </Trans>
+                </Text>
                 {binRefused === 'chapters' && (
                     <PermanentDeleteFallback loading={deleteChapters.isPending} onConfirm={() => removeChapters(true)} />
                 )}
@@ -4213,14 +4428,19 @@ function SeriesDetailBody() {
                 confirmDisabled={!deleteFilesPlan || deleteFilesPlan.files === 0 || binRefused === 'files'}
             >
               <Stack gap="md">
-                {deleteFilesPlan && deleteFilesPlan.files === 0 ? (
+                {!deleteFilesPlan ? (
+                    <Stack gap={6} aria-hidden>
+                      <Skeleton h={12} w="90%" radius="sm" />
+                      <Skeleton h={12} w="60%" radius="sm" />
+                    </Stack>
+                ) : deleteFilesPlan.files === 0 ? (
                     <Text size="sm" c="var(--ink-3)">
                       <Trans>None of these chapters has a file on disk.</Trans>
                     </Text>
                 ) : (
                     <Text size="sm" c="var(--ink-3)">
                       <Plural
-                          value={deleteFilesPlan?.files ?? 0}
+                          value={deleteFilesPlan.files}
                           one="Moves # file to the recycle bin."
                           other="Moves # files to the recycle bin."
                       />{' '}
@@ -4278,7 +4498,17 @@ function SeriesDetailBody() {
               </Suspense>
             )}
 
-            {(chapters === undefined && chaptersFailed) || chapters?.length === 0 ? (
+            {chapters === undefined && chaptersFailed ? (
+                isOfflineUnavailable(chaptersError) ? (
+                    <EmptyState compact framed title={t`Not available offline`} />
+                ) : (
+                    <ListError
+                        title={t`Couldn't load the chapters`}
+                        error={chaptersError}
+                        onRetry={refetchChapters}
+                    />
+                )
+            ) : chapters?.length === 0 ? (
                 <EmptyState
                     compact
                     framed
@@ -4360,125 +4590,54 @@ function SeriesDetailBody() {
                               <Table.Th w={CHAPTER_ACTIONS_COLUMN_WIDTH}><VisuallyHidden><Trans>Actions</Trans></VisuallyHidden></Table.Th>
                             </Table.Tr>
                           </Table.Thead>
-                          <Table.Tbody ref={setChapterTbody}>
-                            {chapterRowsLoading ? (
-                                <ChapterRowSkeletons count={pagedRows.length > 0 ? Math.min(pagedRows.length, 12) : 8} />
-                            ) : (
-                                (() => {
-                                  const renderRow = (row: RenderedRow, index: number, pinned = false) => {
-                                    if (row.kind === 'volume') {
-                                      return (
-                                          <ChapterVolumeRow
-                                              key={`volume:${row.group.key}`}
-                                              group={row.group}
-                                              collapsed={row.collapsed}
-                                              readProgress={volumeProgressMaps.get(row.group.key) ?? readProgress}
-                                              queueStates={volumeQueueMaps.get(row.group.key) ?? volumeQueueStates}
-                                              seasons={animeRanges}
-                                              readTracking={readTracking}
-                                              nameSpan={volumeNameSpan}
-                                              progressSpan={volumeProgressSpan}
-                                              columnCount={chapterColumnCount}
-                                              gapBefore={!pinned && index > 0}
-                                              canEditMetadata={canEditMetadata}
-                                              canDownload={canDownload}
-                                              downloadDisabled={archived}
-                                              wantedPending={setChaptersWanted.isPending}
-                                              downloadPending={downloadChapters.isPending}
-                                              actions={volumeRowActions}
-                                              rowIndex={index}
-                                              pinned={pinned}
-                                          />
-                                      )
-                                    }
-                                    if (row.kind === 'span') {
-                                      return (
-                                          <ChapterSpanRow
-                                              key={`span:${row.span.key}`}
-                                              span={row.span}
-                                              rows={row.rows}
-                                              readProgress={readProgress}
-                                              hasAnimeMarkers={hasAnimeMarkers}
-                                              readTracking={readTracking}
-                                              canEditMetadata={canEditMetadata}
-                                              wantedPending={setChaptersWanted.isPending}
-                                              actions={spanRowActions}
-                                              rowIndex={index}
-                                          />
-                                      )
-                                    }
-                                    const c = row.chapter
-                                    const markers = c.number === null ? undefined : animeMarkers.get(c.number)
-                                    return (
-                                        <ChapterRow
-                                            key={c.id}
-                                            chapter={c}
-                                            progress={readProgress.get(c.id)}
-                                            noteCounts={noteCounts.get(c.id)}
-                                            queueItem={queueByChapterId.get(c.id)}
-                                            selectMode={selectMode}
-                                            selected={selectMode && selected.has(c.id)}
-                                            hasAnimeMarkers={hasAnimeMarkers}
-                                            markers={markers}
-                                            foldedSpans={markers ? foldedSpans : undefined}
-                                            spanForMarker={spanForMarker}
-                                            spanFoldable={!groupingActive}
-                                            canEditMetadata={canEditMetadata}
-                                            canDownload={canDownload}
-                                            canDelete={canDelete}
-                                            canFindBetterCopy={enabledMappings > 1}
-                                            sourceToolsDisabledReason={archivedReason}
-                                            canSaveOffline={canSaveOffline}
-                                            offline={offlineRecords.get(c.id)}
-                                            offlineSaving={offlineProgress.get(c.id)}
-                                            // Single-row wanted and read toggles are optimistic and serialized per chapter.
-                                            wantedPending={false}
-                                            readPending={false}
-                                            downloadPending={downloadingChapterIds.has(c.id)}
-                                            upgradePending={upgradeChapterNow.isPending}
-                                            upgradingThis={upgradeChapterNow.isPending && upgradeChapterNow.variables === c.id}
-                                            fileOrigin={fileOrigin}
-                                            renderLabel={renderLabel}
-                                            actions={chapterRowActions}
-                                            rowIndex={index}
-                                        />
-                                    )
-                                  }
-
-                                  const pinnedRow =
-                                      tableWindow.pinnedVolumeIndex !== null
-                                          ? shownRows[tableWindow.pinnedVolumeIndex]
-                                          : null
-                                  const visibleSlice = shownRows.slice(tableWindow.start, tableWindow.end)
-                                  return (
-                                      <>
-                                        {pinnedRow && renderRow(pinnedRow, tableWindow.pinnedVolumeIndex!, true)}
-                                        {tableWindow.padTop > 0 && (
-                                            <tr
-                                                key="virtual-pad-top"
-                                                className="chapter-virtual-spacer"
-                                                aria-hidden
-                                                style={{ height: tableWindow.padTop }}
-                                            >
-                                              <td colSpan={chapterColumnCount} />
-                                            </tr>
-                                        )}
-                                        {visibleSlice.map((row, offset) => renderRow(row, tableWindow.start + offset))}
-                                        {tableWindow.padBottom > 0 && (
-                                            <tr
-                                                key="virtual-pad-bottom"
-                                                className="chapter-virtual-spacer"
-                                                aria-hidden
-                                                style={{ height: tableWindow.padBottom }}
-                                            >
-                                              <td colSpan={chapterColumnCount} />
-                                            </tr>
-                                        )}
-                                      </>
-                                  )
-                                })()
-                            )}
-                          </Table.Tbody>
+                          <ChapterTableBody
+                              shownRows={shownRows}
+                              chapterTbody={chapterTbody}
+                              setChapterTbody={setChapterTbody}
+                              groupingActive={groupingActive}
+                              chapterRowsAsList={chapterRowsAsList}
+                              layoutResetKey={layoutResetKey}
+                              chapterColumnCount={chapterColumnCount}
+                              chapterRowsLoading={chapterRowsLoading}
+                              pagedRowsCount={pagedRows.length}
+                              offsetOfRef={offsetOfRef}
+                              onWindowChange={onTableWindowChange}
+                              readProgress={readProgress}
+                              volumeProgressMaps={volumeProgressMaps}
+                              volumeQueueMaps={volumeQueueMaps}
+                              volumeQueueStates={volumeQueueStates}
+                              animeRanges={animeRanges}
+                              readTracking={readTracking}
+                              volumeNameSpan={volumeNameSpan}
+                              volumeProgressSpan={volumeProgressSpan}
+                              canEditMetadata={canEditMetadata}
+                              canDownload={canDownload}
+                              archived={archived}
+                              wantedPending={setChaptersWanted.isPending}
+                              downloadPending={downloadChapters.isPending}
+                              volumeRowActions={volumeRowActions}
+                              hasAnimeMarkers={hasAnimeMarkers}
+                              spanRowActions={spanRowActions}
+                              animeMarkers={animeMarkers}
+                              noteCounts={noteCounts}
+                              queueByChapterId={queueByChapterId}
+                              selectMode={selectMode}
+                              selected={selected}
+                              foldedSpans={foldedSpans}
+                              spanForMarker={spanForMarker}
+                              enabledMappings={enabledMappings}
+                              archivedReason={archivedReason}
+                              canDelete={canDelete}
+                              canSaveOffline={canSaveOffline}
+                              offlineRecords={offlineRecords}
+                              offlineProgress={offlineProgress}
+                              downloadingChapterIds={downloadingChapterIds}
+                              upgradePending={upgradeChapterNow.isPending}
+                              upgradingChapterId={upgradeChapterNow.variables}
+                              fileOrigin={fileOrigin}
+                              renderLabel={renderLabel}
+                              chapterRowActions={chapterRowActions}
+                          />
                         </Table>
                       </Table.ScrollContainer>
 
@@ -4616,6 +4775,17 @@ function SeriesDetailBody() {
           </Suspense>
         )}
 
+        <RemoveOfflineSeriesDialog
+            opened={removeOfflineOpen}
+            onClose={() => setRemoveOfflineOpen(false)}
+            seriesTitle={series.displayTitle}
+            chapterCount={offlineSaved}
+            bytes={offlineBytes}
+            onConfirm={() => {
+              setRemoveOfflineOpen(false)
+              void removeSeriesOffline(seriesId).catch(() => {})
+            }}
+        />
         {deleteSeriesModalOpen && (
           <Suspense fallback={null}>
             <LazyRemoveSeriesDialog
@@ -4624,14 +4794,14 @@ function SeriesDetailBody() {
                 setDeleteSeriesModalOpen(false)
                 setBinRefused(null)
               }}
-              title={<Trans>Remove series?</Trans>}
+              title={t`Remove ${seriesTitle}?`}
               deleteFiles={deleteSeriesFiles}
               onDeleteFilesChange={setDeleteSeriesFiles}
               loading={deleteSeries.isPending}
               onConfirm={() => removeSeries()}
               onConfirmPermanent={binRefused === 'series' ? () => removeSeries(true) : undefined}
             >
-              <Trans>This removes "{seriesTitle}" and its chapters from Maki.</Trans>
+              <Trans>Its chapters go with it, and Maki stops monitoring it.</Trans>
             </LazyRemoveSeriesDialog>
           </Suspense>
         )}
@@ -4661,9 +4831,10 @@ function SeriesDetailBody() {
           </Suspense>
         )}
 
-        {requestModalOpen && (
+        <LazyOverlay open={requestModalOpen}>{(committed, onExited) => (
         <Modal
-            opened
+            opened={committed && requestModalOpen}
+            onExitTransitionEnd={onExited}
             onClose={() => setRequestModalOpen(false)}
             title={<ModalHeading title={t`Request chapters of ${seriesTitle}`} />}
         >
@@ -4696,7 +4867,7 @@ function SeriesDetailBody() {
               }
           />
         </Modal>
-        )}
+        )}</LazyOverlay>
 
         {/* Keyed on the chapter so each open starts a fresh comparison rather than reusing the
             previous chapter's panels. */}
@@ -4821,7 +4992,7 @@ function ListedChapters({ known, specials }: { known: number; specials: number }
 function RecordRow({ label, wide, children }: { label: string; wide?: boolean; children: ReactNode }) {
   return (
       <div className="series-record" data-wide={wide || undefined}>
-        <Text size="xs" c="var(--ink-4)">
+        <Text size="xs" c="var(--ink-3)">
           {label}
         </Text>
         <Text size="sm" c="var(--ink-2)" component="div">

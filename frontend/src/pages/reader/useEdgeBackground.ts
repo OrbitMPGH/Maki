@@ -146,13 +146,13 @@ export function useReaderGround(
     if (!auto || !continuous) return
     const sample = () => {
       for (let i = page; i <= shownTo; i++) {
-        const image = document.querySelector<HTMLImageElement>(`.reader-continuous img[data-page="${i}"]`)
+        const image = document.querySelector<HTMLImageElement>(`.reader-continuous img[data-chapter-page="${i}"]`)
         if (image?.complete && image.naturalWidth > 0) note(i, image)
       }
     }
     sample()
     const onLoad = (event: Event) => {
-      if (event.target instanceof HTMLImageElement && event.target.dataset.page !== undefined) sample()
+      if (event.target instanceof HTMLImageElement && event.target.dataset.chapterPage !== undefined) sample()
     }
     document.addEventListener('load', onLoad, true)
     return () => document.removeEventListener('load', onLoad, true)

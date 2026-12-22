@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { SettingsGroupTitle } from './SettingsGroupTitle'
-import { ActionIcon, Anchor, Badge, Button, Group, Progress, Select, Stack, Text, Tooltip } from '@mantine/core'
+import { ActionIcon, Anchor, Badge, Button, Group, Progress, Select, Stack, Text } from '@mantine/core'
 import { IconDeviceMobileOff, IconRefresh, IconTrash } from '../../lib/icons'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
@@ -21,7 +21,6 @@ import type { OfflineChapter } from '../../pwa/contract'
 import {
   AUTO_KEEP_CHOICES,
   getAutoKeep,
-  removeChaptersOffline,
   removeEverythingOffline,
   removeSeriesOffline,
   saveChaptersOffline,
@@ -32,8 +31,10 @@ import {
 import { queuedProgressCount, replayProgress } from '../../pwa/progressQueue'
 import { chapterLabel } from '../series/chapterTable'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
+import { RemoveOfflineSeriesDialog, useRemoveOfflineChapter } from '../OfflineRemoval'
 import { SecureContextNote } from './SecureContextNote'
 import { Callout } from '../ui/Callout'
+import { Tooltip } from '../ui/Tooltip'
 
 export function OfflineReadingSection() {
   return (
@@ -157,7 +158,7 @@ function OfflineControls() {
           {persisted === false && (
             <Button
               size="compact-xs"
-              variant="subtle"
+              variant="default"
               onClick={() => void requestPersistence().then(setPersisted)}
             >
               <Trans>Ask to keep them</Trans>
@@ -280,6 +281,9 @@ function SavedSeriesGroup({
   const bytes = records.reduce((sum, r) => sum + r.bytes, 0)
   const size = formatBytes(bytes)
   const seriesTitle = title ?? t`Series ${seriesId}`
+  const [confirmSeries, setConfirmSeries] = useState(false)
+  // One chapter goes at once with Undo; a whole series asks first.
+  const removeChapter = useRemoveOfflineChapter()
 
   return (
     <Stack gap={4}>
@@ -292,11 +296,11 @@ function SavedSeriesGroup({
             {size}
           </Text>
         </Group>
-        <Tooltip label={t`Remove this series from the device`} withArrow>
+        <Tooltip label={t`Remove this series from the device`}>
           <ActionIcon
             variant="subtle"
             color="var(--danger)"
-            onClick={() => void removeSeriesOffline(seriesId)}
+            onClick={() => setConfirmSeries(true)}
             aria-label={t`Remove ${seriesTitle} from this device`}
           >
             <IconTrash size={16} />
@@ -313,7 +317,7 @@ function SavedSeriesGroup({
                 {label}
               </Text>
               {record.reason === 'auto' && (
-                <Tooltip label={t`Saved by Keep upcoming chapters, removed once read`} withArrow>
+                <Tooltip label={t`Saved by Keep upcoming chapters, removed once read`}>
                   <Badge size="xs" variant="light" color="var(--neutral)">
                     <Trans>Automatic</Trans>
                   </Badge>
@@ -323,7 +327,7 @@ function SavedSeriesGroup({
             <Group gap={6} wrap="nowrap" style={{ flexShrink: 0 }}>
               <OfflineStateText record={record} saving={saving} />
               {record.state === 'error' && (
-                <Tooltip label={t`Try again`} withArrow>
+                <Tooltip label={t`Try again`}>
                   <ActionIcon
                     variant="subtle"
                     color="var(--neutral)"
@@ -337,7 +341,7 @@ function SavedSeriesGroup({
               <ActionIcon
                 variant="subtle"
                 color="var(--danger)"
-                onClick={() => void removeChaptersOffline([record.chapterId])}
+                onClick={() => removeChapter(record.chapterId, label, seriesTitle)}
                 aria-label={t`Remove ${label} from this device`}
               >
                 <IconTrash size={16} />
@@ -346,6 +350,17 @@ function SavedSeriesGroup({
           </Group>
         )
       })}
+      <RemoveOfflineSeriesDialog
+        opened={confirmSeries}
+        onClose={() => setConfirmSeries(false)}
+        seriesTitle={seriesTitle}
+        chapterCount={records.length}
+        bytes={bytes}
+        onConfirm={() => {
+          setConfirmSeries(false)
+          void removeSeriesOffline(seriesId).catch(() => {})
+        }}
+      />
     </Stack>
   )
 }

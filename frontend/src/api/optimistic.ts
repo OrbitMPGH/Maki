@@ -10,6 +10,8 @@ export interface OptimisticPatch {
 
 const inFlight = new Map<string, number>()
 const flightKey = (key: QueryKey) => JSON.stringify(key)
+/** Keys whose rollback was skipped for a mutation still in flight. */
+const skippedRollback = new Set<string>()
 
 type Snapshot = { previous: [QueryKey, unknown][] }
 
@@ -32,7 +34,16 @@ export function optimistic<TVars>(queryClient: QueryClient, patches: (vars: TVar
       return { previous }
     },
     onError: (_err: unknown, _vars: TVars, snapshot: Snapshot | undefined) => {
-      for (const [key, data] of snapshot?.previous ?? []) queryClient.setQueryData(key, data)
+      for (const [key, data] of snapshot?.previous ?? []) {
+        // A newer mutation for the same key is still in flight; rolling back would clobber its value.
+        // The other one may be older, though, so the cache could now hold this failed value: the last
+        // mutation to settle refetches.
+        if ((inFlight.get(flightKey(key)) ?? 0) > 1) {
+          skippedRollback.add(flightKey(key))
+          continue
+        }
+        queryClient.setQueryData(key, data)
+      }
     },
     onSettled: (_data: unknown, err: unknown, vars: TVars) => {
       for (const p of patches(vars)) {
@@ -40,7 +51,9 @@ export function optimistic<TVars>(queryClient: QueryClient, patches: (vars: TVar
         const left = (inFlight.get(k) ?? 1) - 1
         if (left > 0) inFlight.set(k, left)
         else inFlight.delete(k)
-        if (left === 0 && (err || p.refetchOnSuccess !== false)) {
+        if (left > 0) continue
+        const skipped = skippedRollback.delete(k)
+        if (err || skipped || p.refetchOnSuccess !== false) {
           void queryClient.invalidateQueries({ queryKey: p.key, exact: true })
         }
       }

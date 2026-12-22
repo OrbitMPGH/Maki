@@ -23,7 +23,7 @@ public sealed class OpdsSettingsPasswordTests : IDisposable
 
     public void Dispose() => _db.Dispose();
 
-    private SettingsController Controller(int userId, MakiDbContext db) => new(
+    private SettingsController Controller(int userId, MakiDbContext db, DateTimeOffset? sessionSignedInAt = null) => new(
         localizer: new TestLocalizer(), userLocales: new TestUserLocaleResolver(),
         settings: null!, naming: null!, flareSolverr: null!, indexers: null!, torrentClients: null!,
         kavita: null!, sourceRegistry: null!, sourceAvailability: null!,
@@ -34,7 +34,13 @@ public sealed class OpdsSettingsPasswordTests : IDisposable
         modelSwitcher: null!, db: db, updateCheck: null!, currentUser: new TestCurrentUser(userId),
         userSettings: new UserSettingsService(db, new TestCurrentUser(userId)),
         kavitaUser: null!, kavitaLive: null!, schedulerFactory: null!, scopeFactory: null!,
-        logger: NullLogger<SettingsController>.Instance);
+        logger: NullLogger<SettingsController>.Instance)
+    {
+        ControllerContext = new ControllerContext
+        {
+            HttpContext = sessionSignedInAt is { } at ? TestSessions.SignedInAt(at) : new DefaultHttpContext(),
+        },
+    };
 
     private int SeedReader() => _db.SeedUser("reader", MakiPermission.UseOpds,
         configure: u => u.PasswordHash = IdentityTestKit.Hash(u, Password));
@@ -99,17 +105,18 @@ public sealed class OpdsSettingsPasswordTests : IDisposable
     [Fact]
     public async Task A_passwordless_account_needs_a_recent_sign_in_to_mint_a_token()
     {
-        var stale = _db.SeedUser("stale", MakiPermission.UseOpds,
-            configure: u => u.LastLoginAt = DateTime.UtcNow.AddHours(-2));
-        var fresh = _db.SeedUser("fresh", MakiPermission.UseOpds,
-            configure: u => u.LastLoginAt = DateTime.UtcNow.AddMinutes(-2));
+        var stale = _db.SeedUser("stale", MakiPermission.UseOpds);
+        var fresh = _db.SeedUser("fresh", MakiPermission.UseOpds);
 
-        foreach (var (userId, expected) in new[] { (stale, false), (fresh, true) })
+        foreach (var (userId, signedInAt, expected) in new[]
+                 {
+                     (stale, DateTimeOffset.UtcNow.AddHours(-2), false), (fresh, DateTimeOffset.UtcNow.AddMinutes(-2), true),
+                 })
         {
             using var db = _db.NewContext(userId);
             var users = IdentityTestKit.UserManager(db);
 
-            var result = await Controller(userId, db).SetOpds(
+            var result = await Controller(userId, db, signedInAt).SetOpds(
                 new SettingsController.OpdsSettings(true, true), users, new TestSignInManager(users), new OidcRuntimeOptions(), default);
 
             if (expected)

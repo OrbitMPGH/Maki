@@ -203,7 +203,7 @@ public static class CbzReader
     public const long MaxEntryBytes = 64 * 1024 * 1024;
 
     /// <summary>Copies at most <paramref name="maxBytes"/> from <paramref name="source"/>, returning false if more remained.</summary>
-    private static bool CopyBounded(Stream source, Stream destination, long maxBytes)
+    internal static bool CopyBounded(Stream source, Stream destination, long maxBytes)
     {
         var buffer = ArrayPool<byte>.Shared.Rent(65536);
         try

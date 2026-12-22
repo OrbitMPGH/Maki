@@ -23,7 +23,7 @@ namespace Maki.Api.Tests;
 /// <summary>The poll that ties torrent queue rows to the download client: hash claiming, the missing-torrent failure and the park gate.</summary>
 public class CompletedDownloadJobTests : IDisposable
 {
-    private readonly TestDb _db = new();
+    private readonly TestDb _db = new TestDb().WithDistinctQueueIds();
     private readonly FakeTorrentClient _client = new();
     private readonly RecordingNotifications _notifications = new();
     private readonly RecordingInbox _inbox = new();
@@ -48,6 +48,17 @@ public class CompletedDownloadJobTests : IDisposable
         public List<int> Requested { get; } = [];
 
         public void Request(int seriesId) => Requested.Add(seriesId);
+    }
+
+    private sealed class RecordingEvents(IServiceScopeFactory scopes) : EventBroadcaster(new NoopHubContext(), scopes)
+    {
+        public List<(int SeriesId, int ChapterId, int RootFolderId)> Imported { get; } = [];
+
+        public override Task ChapterImported(int seriesId, int chapterId, int rootFolderId)
+        {
+            Imported.Add((seriesId, chapterId, rootFolderId));
+            return base.ChapterImported(seriesId, chapterId, rootFolderId);
+        }
     }
 
     private readonly RecordingResearch _research = new();
@@ -114,7 +125,8 @@ public class CompletedDownloadJobTests : IDisposable
             NullLogger<TorrentImportService>.Instance);
     }
 
-    private async Task RunAsync(bool withSettings = false, IInterceptor? interceptor = null, CancellationToken ct = default)
+    private async Task RunAsync(
+        bool withSettings = false, IInterceptor? interceptor = null, EventBroadcaster? events = null, CancellationToken ct = default)
     {
         using var db = interceptor is null
             ? _db.NewContext()
@@ -123,7 +135,8 @@ public class CompletedDownloadJobTests : IDisposable
         var releases = new ReleaseService(
             db, TestIndexers.Registry(new StubHttpClientFactory("[]")), _client.Registry(), settings, NullLogger<ReleaseService>.Instance);
         var job = new CompletedDownloadJob(
-            db, releases, _client.Registry(), ImportScopes(settings, interceptor), new EventBroadcaster(new NoopHubContext(), _db.ScopeFactory()),
+            db, releases, _client.Registry(), ImportScopes(settings, interceptor),
+            events ?? new EventBroadcaster(new NoopHubContext(), _db.ScopeFactory()),
             null!, _notifications, _inbox, new TestLocalizer(), new TestUserLocaleResolver(),
             NullLogger<CompletedDownloadJob>.Instance, settings: withSettings ? settings : null, research: _research);
         await job.Execute(new TestJobContext(ct: ct));
@@ -322,6 +335,21 @@ public class CompletedDownloadJobTests : IDisposable
 
         Assert.Equal("abc123", HashOf(id));
         Assert.Equal(QueueStatus.Downloading, Reload(id).Status);
+    }
+
+    // The older row's window claim took the newer row's torrent and imported its release into the wrong series.
+    [Fact]
+    public async Task A_window_claim_leaves_a_torrent_named_like_another_waiting_rows_release()
+    {
+        var queuedAt = DateTime.UtcNow.AddMinutes(-10);
+        var older = SeedItem(QueueStatus.Downloading, hash: null, queuedAt, "Vagabond v01");
+        var newer = SeedItem(QueueStatus.Downloading, hash: null, queuedAt.AddMinutes(1), PackName);
+        _client.Torrents.Add(Torrent("abc123", 0.5, queuedAt.AddMinutes(2), PackName));
+
+        await RunAsync();
+
+        Assert.Null(HashOf(older));
+        Assert.Equal("abc123", HashOf(newer));
     }
 
     [Fact]
@@ -1239,6 +1267,64 @@ public class CompletedDownloadJobTests : IDisposable
 
             await RunAsync();
             Assert.Equal(QueueStatus.Completed, Reload(id).Status);
+        }
+        finally
+        {
+            Directory.Delete(library, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task An_automatic_torrent_import_broadcasts_chapter_imported()
+    {
+        var (library, content) = FinishedDownload();
+        try
+        {
+            var id = SeedItem(QueueStatus.Downloading, "abc123", DateTime.UtcNow.AddHours(-1));
+            _client.Torrents.Add(new ClientTorrent(
+                "abc123", "Berserk v01 (Digital)", 1.0, true, content, DateTimeOffset.UtcNow.AddHours(-1), false, null));
+            var events = new RecordingEvents(_db.ScopeFactory());
+
+            await RunAsync(events: events);
+
+            Assert.Equal(QueueStatus.Completed, Reload(id).Status);
+            using var check = _db.NewContext();
+            var rootFolderId = check.Series.Single(s => s.Id == _seriesId).RootFolderId;
+            var sent = Assert.Single(events.Imported);
+            Assert.Equal((_seriesId, 0, rootFolderId), sent);
+        }
+        finally
+        {
+            Directory.Delete(library, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task A_reviewed_torrent_import_broadcasts_chapter_imported()
+    {
+        var (library, content) = FinishedDownload();
+        try
+        {
+            var id = SeedItem(QueueStatus.AwaitingImport, "abc123", DateTime.UtcNow.AddHours(-1), contentPath: content);
+            var settings = new SettingsService(_db.ScopeFactory());
+            var events = new RecordingEvents(_db.ScopeFactory());
+            using (var db = _db.NewContext())
+            {
+                var releases = new ReleaseService(
+                    db, TestIndexers.Registry(new StubHttpClientFactory("[]")), _client.Registry(), settings,
+                    NullLogger<ReleaseService>.Instance);
+                var controller = new Maki.Api.Controllers.QueueController(
+                    new TestLocalizer(), db, null!, null!, null!, null!, Importer(db, settings, releases),
+                    events, null!, NullLogger<Maki.Api.Controllers.QueueController>.Instance);
+
+                await controller.Import(id, new Maki.Api.Dtos.ImportDecisionDto(Maki.Api.Dtos.ImportDecision.Replace), CancellationToken.None);
+            }
+
+            Assert.Equal(QueueStatus.Completed, Reload(id).Status);
+            using var check = _db.NewContext();
+            var rootFolderId = check.Series.Single(s => s.Id == _seriesId).RootFolderId;
+            var sent = Assert.Single(events.Imported);
+            Assert.Equal((_seriesId, 0, rootFolderId), sent);
         }
         finally
         {

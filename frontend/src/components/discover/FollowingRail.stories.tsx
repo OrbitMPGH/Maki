@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, waitFor, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
-import { api, neverResolve } from '../../../.storybook/mocks/api'
+import { api, failWith, neverResolve } from '../../../.storybook/mocks/api'
 import { discoverPage, resetTabState } from '../../../.storybook/mocks/discover'
 import { catalogue } from '../../../.storybook/mocks/shared'
 import { FollowingRail, creatorHref } from './FollowingRail'
@@ -76,6 +76,15 @@ export const FollowingNobody: Story = {
 
 export const Loading: Story = {
   parameters: { msw: discoverPage(http.get(api('/recommendations/discover/following'), () => neverResolve())) },
+}
+
+export const LoadFailed: Story = {
+  parameters: { msw: discoverPage(http.post(api('/recommendations/discover/feed'), () => failWith(500, 'Catalogue unavailable'))) },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText("Couldn't load new titles from creators you follow")).toBeVisible()
+    await expect(canvas.getByRole('button', { name: 'Retry' })).toBeVisible()
+    await expect(canvas.queryByText(/Nothing new from them/)).toBeNull()
+  },
 }
 
 export const Disabled: Story = {
