@@ -1,4 +1,6 @@
+using System.Buffers.Binary;
 using System.Numerics;
+using System.Runtime.Intrinsics;
 using NetVips;
 using VipsImage = NetVips.Image;
 
@@ -487,8 +489,8 @@ public static class CreditDetector
             return CreditCandidates.None;
         }
 
-        var head = Covered(chapter.Head, references.Select(r => r.Head));
-        var tail = Covered(chapter.Tail, references.Select(r => r.Tail));
+        var head = Covered(chapter.Head, [.. references.Select(r => r.Head)]);
+        var tail = Covered(chapter.Tail, [.. references.Select(r => r.Tail)]);
         var grey = IsGrey((chapter.Head, head), (chapter.Tail, tail));
         var limit = Math.Min(MaxPagesPerEdge, pageCount / 3);
         return new CreditCandidates(
@@ -662,19 +664,26 @@ public static class CreditDetector
     }
 
     /// <summary>Rows of the edge, before pairing, that are repeated at the same edge of the references; 0 for none.</summary>
-    private static int Covered(Edge edge, IEnumerable<Edge> references) =>
-        Region(Strip.Of(edge, 0, 0), references.Select(Placements)) * 2;
+    private static int Covered(Edge edge, IReadOnlyList<Edge> references)
+    {
+        var a = new Strip();
+        a.Fill(edge, 0, 0);
+        var work = new Matcher(a);
+        return MayStart(a, references, work) ? Region(a, references, work) * 2 : 0;
+    }
 
     /// <summary>
-    /// A reference's strip at each <see cref="Down"/> and <see cref="Across"/> step, the unshifted one
-    /// first. Aggregators paste the same notice a few pixels off from one chapter to the next
+    /// Fills <paramref name="b"/> with a reference's strip at one <see cref="Down"/> and <see cref="Across"/>
+    /// step, the unshifted one first. Aggregators paste the same notice a few pixels off from one chapter to the next
     /// (Thunderscans' on Shadow Slave moves 2 px across and 18 px down), and after shrinking that puts
     /// thin text lines part way between two paired rows or columns, where they match on no diagonal.
     /// Only the reference is shifted: the chapter's own rows stay sharp, so unrelated rows of thin
     /// line art come no closer.
     /// </summary>
-    private static List<Strip> Placements(Edge reference) =>
-        [.. Enumerable.Range(0, Down).SelectMany(down => Across.Select(across => Strip.Of(reference, down, across)))];
+    private static void Place(Strip b, Edge reference, int placement) =>
+        b.Fill(reference, placement / Across.Length, Across[placement % Across.Length]);
+
+    private static int Placements => Down * Across.Length;
 
     /// <summary>Steps of half a source row a reference is moved down by, so a quarter of a paired row at most is left over.</summary>
     private const int Down = 4;
@@ -761,24 +770,69 @@ public static class CreditDetector
     }
 
     /// <summary>
+    /// Whether <see cref="Region"/> could find anything: it needs one of the first <see cref="MaxGap"/> + 1
+    /// informative rows repeated in <see cref="Support"/> references. Looks at the runs over those rows only,
+    /// which is a fraction of the strip, and takes a reference that is the same chapter again for one that
+    /// counts, so it never says no where the full comparison would find a region.
+    /// </summary>
+    private static bool MayStart(Strip a, IReadOnlyList<Edge> references, Matcher work)
+    {
+        var first = new List<int>();
+        for (var i = 0; i < Math.Min(a.Count, MaxRows) && first.Count <= MaxGap; i++)
+        {
+            if (a.Informative(i))
+            {
+                first.Add(i);
+            }
+        }
+
+        if (first.Count == 0)
+        {
+            return false;
+        }
+
+        var support = new int[first.Count];
+        var covered = new bool[first[^1] + 1];
+        for (var r = 0; r < references.Count; r++)
+        {
+            Array.Clear(covered);
+            for (var p = 0; p < Placements && !first.TrueForAll(i => covered[i]); p++)
+            {
+                Place(work.B, references[r], p);
+                work.CoverStart(covered);
+            }
+
+            for (var k = 0; k < first.Count; k++)
+            {
+                if (covered[first[k]] && ++support[k] >= Support)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
     /// Paired rows from the edge that are repeated at the same edge of other chapters, or 0 for none.
     /// A row is repeated in a reference when it lies on a run against any of its placements. The
     /// region starts where <see cref="Support"/> references repeat it, and runs on as far as any one
     /// of them still does: a notice pasted a pixel off in each chapter matches its neighbours to
     /// different depths, and the closest one shows where it ends.
     /// </summary>
-    private static int Region(Strip a, IEnumerable<List<Strip>> references)
+    private static int Region(Strip a, IReadOnlyList<Edge> references, Matcher work)
     {
         var support = new int[a.Count];
         var repeats = new List<bool[]>();
-        foreach (var placements in references)
+        foreach (var reference in references)
         {
             var covered = new bool[a.Count];
             var duplicate = false;
-            foreach (var b in placements)
+            for (var p = 0; p < Placements; p++)
             {
-                var (cover, same) = Runs(a, b);
-                if (same)
+                Place(work.B, reference, p);
+                if (work.Runs())
                 {
                     duplicate = true;
                     break;
@@ -786,7 +840,7 @@ public static class CreditDetector
 
                 for (var i = 0; i < a.Count; i++)
                 {
-                    covered[i] |= cover[i];
+                    covered[i] |= work.Cover[i];
                 }
             }
 
@@ -841,217 +895,360 @@ public static class CreditDetector
     }
 
     /// <summary>
-    /// Which rows of <paramref name="a"/> lie on a run of matching rows against <paramref name="b"/>,
-    /// along one diagonal of (row here, row there), and whether <paramref name="b"/> is the same
-    /// chapter again. Informative matches count toward the run; a flat row against a flat row passes
-    /// through without counting; anything else ends it.
+    /// Finds runs of matching rows between a chapter's strip and a reference's, along one diagonal of (row
+    /// here, row there). Informative matches count toward a run; a flat row against a flat row passes through
+    /// without counting; anything else ends it. Works row by row on one bit per pair, so only pairs that match
+    /// cost anything past the first bound.
     /// </summary>
-    private static (bool[] Cover, bool Duplicate) Runs(Strip a, Strip b)
+    private sealed class Matcher(Strip a)
     {
-        var cover = new bool[a.Count];
-        if (a.Count == 0 || b.Count == 0)
+        private const int Words = (Strip.MaxCount + 63) / 64;
+
+        private ulong[] _row = new ulong[Words];
+        private ulong[] _next = new ulong[Words];
+
+        /// <summary>Where the run on each reference row's diagonal started, and its informative rows, for the row above and this one.</summary>
+        private short[] _start = new short[Strip.MaxCount], _startNext = new short[Strip.MaxCount];
+        private short[] _score = new short[Strip.MaxCount], _scoreNext = new short[Strip.MaxCount];
+
+        /// <summary>The reference's strip, filled again for each placement.</summary>
+        public Strip B { get; } = new();
+
+        /// <summary>The chapter's rows that lie on a run, after <see cref="Runs"/>.</summary>
+        public bool[] Cover { get; } = new bool[a.Count];
+
+        /// <summary>Fills <see cref="Cover"/> and says whether the reference is the same chapter again.</summary>
+        public bool Runs()
         {
-            return (cover, false);
+            Array.Clear(Cover);
+            var b = B;
+            if (a.Count == 0 || b.Count == 0)
+            {
+                return false;
+            }
+
+            var fromEdge = 0;
+            Array.Clear(_row);
+            for (var i = 0; i <= a.Count; i++)
+            {
+                if (i < a.Count)
+                {
+                    a.Matches(i, b, _next);
+                }
+                else
+                {
+                    Array.Clear(_next);
+                }
+
+                // Runs that reached the row above and do not go on into this one, or ran out of reference.
+                for (var w = 0; w < Words; w++)
+                {
+                    var on = (_next[w] >> 1) | (w + 1 < Words ? _next[w + 1] << 63 : 0);
+                    for (var ended = _row[w] & ~on; ended != 0; ended &= ended - 1)
+                    {
+                        var j = (w << 6) + BitOperations.TrailingZeroCount(ended);
+                        if (_score[j] < MinRun)
+                        {
+                            continue;
+                        }
+
+                        var start = _start[j];
+                        Cover.AsSpan(start, i - start).Fill(true);
+                        if (start <= EdgeSlack && Math.Abs(j - (i - 1)) <= EdgeSlack)
+                        {
+                            fromEdge = Math.Max(fromEdge, i - start);
+                        }
+                    }
+                }
+
+                Extend(i);
+            }
+
+            var informative = 0;
+            var covered = 0;
+            for (var i = a.Count * 3 / 4; i < a.Count; i++)
+            {
+                if (a.Informative(i))
+                {
+                    informative++;
+                    covered += Cover[i] ? 1 : 0;
+                }
+            }
+
+            return fromEdge >= Math.Min(a.Count, b.Count) - DuplicateSlack
+                || (informative >= MinRun && covered >= DuplicateShare * informative);
         }
 
-        var fromEdge = 0;
-        for (var offset = -(a.Count - 1); offset < b.Count; offset++)
+        /// <summary>
+        /// Sets the rows of <paramref name="covered"/>, the chapter's first few, that lie on a run. Rows past
+        /// them are compared only where a run from them is still too short to count.
+        /// </summary>
+        public void CoverStart(bool[] covered)
         {
-            var start = -1;
-            var score = 0;
-            for (int i = Math.Max(0, -offset), j = i + offset; i <= a.Count && j <= b.Count; i++, j++)
+            var b = B;
+            Array.Clear(_row);
+            for (var i = 0; i < a.Count && b.Count > 0; i++)
             {
-                var matched = false;
-                var counts = false;
-                if (i < a.Count && j < b.Count && a.Informative(i) == b.Informative(j) && a.Close(i, b, j))
+                if (i < covered.Length)
                 {
-                    matched = true;
-                    counts = a.Informative(i);
+                    a.Matches(i, b, _next);
                 }
-
-                if (matched)
+                else
                 {
-                    if (start < 0)
+                    var any = 0UL;
+                    for (var w = 0; w < Words; w++)
                     {
-                        start = i;
-                        score = 0;
+                        _next[w] = 0;
+                        any |= _row[w];
                     }
 
-                    if (counts)
+                    if (any == 0)
                     {
-                        score++;
+                        return;
                     }
 
-                    continue;
-                }
-
-                if (start >= 0 && score >= MinRun)
-                {
-                    Array.Fill(cover, true, start, i - start);
-                    if (start <= EdgeSlack && Math.Abs(offset) <= EdgeSlack)
+                    for (var w = 0; w < Words; w++)
                     {
-                        fromEdge = Math.Max(fromEdge, i - start);
+                        for (var alive = _row[w]; alive != 0; alive &= alive - 1)
+                        {
+                            var j = (w << 6) + BitOperations.TrailingZeroCount(alive) + 1;
+                            if (j < b.Count && a.Informative(i) == b.Informative(j) && a.Close(i, b, j))
+                            {
+                                _next[j >> 6] |= 1UL << (j & 63);
+                            }
+                        }
                     }
                 }
 
-                start = -1;
+                Extend(i);
+                for (var w = 0; w < Words; w++)
+                {
+                    for (var on = _row[w]; on != 0; on &= on - 1)
+                    {
+                        var j = (w << 6) + BitOperations.TrailingZeroCount(on);
+                        if (_score[j] < MinRun)
+                        {
+                            continue;
+                        }
+
+                        var from = Math.Min((int)_start[j], covered.Length);
+                        covered.AsSpan(from, Math.Min(i + 1, covered.Length) - from).Fill(true);
+                        if (i >= covered.Length)
+                        {
+                            // It counts already; nothing past here changes what it covers.
+                            _row[w] &= ~(1UL << (j & 63));
+                        }
+                    }
+                }
             }
         }
 
-        var informative = 0;
-        var covered = 0;
-        for (var i = a.Count * 3 / 4; i < a.Count; i++)
+        /// <summary>Carries each run along its diagonal into row <paramref name="i"/>, whose matches are in <see cref="_next"/>, or starts one.</summary>
+        private void Extend(int i)
         {
-            if (a.Informative(i))
+            var counts = i < a.Count && a.Informative(i) ? (short)1 : (short)0;
+            for (var w = 0; w < Words; w++)
             {
-                informative++;
-                covered += cover[i] ? 1 : 0;
+                for (var on = _next[w]; on != 0; on &= on - 1)
+                {
+                    var j = (w << 6) + BitOperations.TrailingZeroCount(on);
+                    var goes = j > 0 && (_row[(j - 1) >> 6] & (1UL << ((j - 1) & 63))) != 0;
+                    _startNext[j] = goes ? _start[j - 1] : (short)i;
+                    _scoreNext[j] = (short)((goes ? _score[j - 1] : 0) + counts);
+                }
             }
-        }
 
-        var duplicate = fromEdge >= Math.Min(a.Count, b.Count) - DuplicateSlack
-            || (informative >= MinRun && covered >= DuplicateShare * informative);
-        return (cover, duplicate);
+            (_row, _next) = (_next, _row);
+            (_start, _startNext) = (_startNext, _start);
+            (_score, _scoreNext) = (_scoreNext, _score);
+        }
     }
 
-    /// <summary>Columns summed into each of a strip row's <see cref="Blocks"/> block sums.</summary>
-    private const int BlockWidth = Width / Blocks;
+    /// <summary>Blocks of columns a strip row is summed over for <see cref="Close"/>'s second bound: one vector each.</summary>
+    internal const int Blocks = Width / 8;
 
-    /// <summary>Blocks of columns a strip row is summed over for <see cref="Close"/>'s second bound.</summary>
-    internal const int Blocks = 8;
+    /// <summary>Strip values are kept in sixteenths of a grey level, which every placement gives exactly.</summary>
+    internal const int Unit = 16;
+
+    private const int Limit = (int)MatchTolerance * Width * Unit;
 
     /// <summary>
-    /// Whether two strip rows match: their summed absolute difference is under the tolerance. Two exact
-    /// lower bounds on that sum reject most pairs first: the difference of the rows' sums, then the summed
-    /// differences of their <see cref="Blocks"/> block sums. Strip values are multiples of 1/16 below 256,
-    /// so every sum here is exact in a float and the answer equals the plain scalar loop's.
+    /// Whether two strip rows match: their summed absolute difference is under the tolerance. An exact lower
+    /// bound on that sum rejects most pairs first: the summed differences of their <see cref="Blocks"/> block sums.
     /// </summary>
-    internal static bool Close(
-        ReadOnlySpan<float> a, float sumA, ReadOnlySpan<float> blocksA,
-        ReadOnlySpan<float> b, float sumB, ReadOnlySpan<float> blocksB)
+    internal static bool Close(ReadOnlySpan<ushort> a, ReadOnlySpan<ushort> blocksA, ReadOnlySpan<ushort> b, ReadOnlySpan<ushort> blocksB)
     {
-        const float limit = MatchTolerance * Width;
-        if (MathF.Abs(sumA - sumB) >= limit)
+        if (Sum(Apart(Vector128.Create(blocksA), Vector128.Create(blocksB))) >= Limit)
         {
             return false;
         }
 
-        var bound = 0f;
-        for (var k = 0; k < Blocks; k++)
+        // Eight differences of at most 4,080 stay under a lane's 65,535.
+        var total = Vector128<ushort>.Zero;
+        for (var x = 0; x < Width; x += Vector128<ushort>.Count)
         {
-            bound += MathF.Abs(blocksA[k] - blocksB[k]);
+            total += Apart(Vector128.Create(a.Slice(x, 8)), Vector128.Create(b.Slice(x, 8)));
         }
 
-        if (bound >= limit)
-        {
-            return false;
-        }
+        return Sum(total) < Limit;
+    }
 
-        var width = Vector<float>.Count;
-        var acc = Vector<float>.Zero;
-        var x = 0;
-        for (; x + width <= Width; x += width)
-        {
-            acc += Vector.Abs(new Vector<float>(a.Slice(x, width)) - new Vector<float>(b.Slice(x, width)));
-        }
+    private static Vector128<ushort> Apart(Vector128<ushort> a, Vector128<ushort> b) => Vector128.Max(a, b) - Vector128.Min(a, b);
 
-        var sum = Vector.Sum(acc);
-        for (; x < Width; x++)
-        {
-            sum += MathF.Abs(a[x] - b[x]);
-        }
-
-        return sum < limit;
+    private static int Sum(Vector128<ushort> v)
+    {
+        var (low, high) = Vector128.Widen(v);
+        return (int)Vector128.Sum(low + high);
     }
 
     /// <summary>A strip row's sum, with its <see cref="Blocks"/> block sums written to <paramref name="blocks"/>.</summary>
-    internal static float RowSums(ReadOnlySpan<float> row, Span<float> blocks)
+    internal static int RowSums(ReadOnlySpan<ushort> row, Span<ushort> blocks)
     {
-        var total = 0f;
+        var total = 0;
         for (var k = 0; k < Blocks; k++)
         {
-            var block = 0f;
-            for (var x = 0; x < BlockWidth; x++)
-            {
-                block += row[k * BlockWidth + x];
-            }
-
-            blocks[k] = block;
+            var block = Sum(Vector128.Create(row.Slice(k * 8, 8)));
+            blocks[k] = (ushort)block;
             total += block;
         }
 
         return total;
     }
 
-    /// <summary>An edge's rows averaged in pairs, with which of them say something.</summary>
+    /// <summary>An edge's rows averaged in pairs, with which of them say something. Filled again for each placement.</summary>
     private sealed class Strip
     {
-        private readonly float[] _rows;
-        private readonly bool[] _informative;
-        private readonly float[] _sums;
-        private readonly float[] _blocks;
+        public const int MaxCount = EdgeRows / 2;
 
-        private Strip(float[] rows, bool[] informative)
+        private readonly ushort[] _rows = new ushort[MaxCount * Width];
+        private readonly ushort[] _blocks = new ushort[MaxCount * Blocks];
+        private readonly int[] _sums = new int[MaxCount];
+        private readonly ulong[] _informative = new ulong[(MaxCount + 63) / 64];
+
+        public int Count { get; private set; }
+
+        public bool Informative(int i) => (_informative[i >> 6] & (1UL << (i & 63))) != 0;
+
+        private ReadOnlySpan<ushort> Row(int i) => _rows.AsSpan(i * Width, Width);
+
+        private ReadOnlySpan<ushort> BlocksOf(int i) => _blocks.AsSpan(i * Blocks, Blocks);
+
+        public bool Close(int i, Strip other, int j) => CreditDetector.Close(Row(i), BlocksOf(i), other.Row(j), other.BlocksOf(j));
+
+        /// <summary>
+        /// Sets a bit in <paramref name="matches"/> for each of <paramref name="other"/>'s rows that row
+        /// <paramref name="i"/> matches, both informative or both not. The difference of the rows' sums, a
+        /// lower bound too, leaves most rows out four at a time.
+        /// </summary>
+        public void Matches(int i, Strip other, ulong[] matches)
         {
-            _rows = rows;
-            _informative = informative;
-            _sums = new float[informative.Length];
-            _blocks = new float[informative.Length * Blocks];
-            for (var i = 0; i < informative.Length; i++)
+            var mine = Vector128.Create(_sums[i]);
+            var limit = Vector128.Create(Limit);
+            ReadOnlySpan<int> sums = other._sums;
+            for (var w = 0; w < matches.Length; w++)
             {
-                _sums[i] = RowSums(Row(i), _blocks.AsSpan(i * Blocks, Blocks));
+                var near = 0UL;
+                for (var at = 0; at < 64; at += 4)
+                {
+                    var apart = Vector128.Abs(mine - Vector128.Create(sums.Slice((w << 6) + at, 4)));
+                    near |= (ulong)Vector128.LessThan(apart, limit).ExtractMostSignificantBits() << at;
+                }
+
+                var left = other.Count - (w << 6);
+                near &= Informative(i) ? other._informative[w] : ~other._informative[w];
+                near &= left >= 64 ? ulong.MaxValue : left <= 0 ? 0 : (1UL << left) - 1;
+                var found = 0UL;
+                for (; near != 0; near &= near - 1)
+                {
+                    var bit = BitOperations.TrailingZeroCount(near);
+                    if (Close(i, other, (w << 6) + bit))
+                    {
+                        found |= 1UL << bit;
+                    }
+                }
+
+                matches[w] = found;
             }
         }
-
-        public int Count => _informative.Length;
-
-        public ReadOnlySpan<float> Row(int i) => _rows.AsSpan(i * Width, Width);
-
-        public bool Informative(int i) => _informative[i];
-
-        public bool Close(int i, Strip other, int j) => CreditDetector.Close(
-            Row(i), _sums[i], _blocks.AsSpan(i * Blocks, Blocks),
-            other.Row(j), other._sums[j], other._blocks.AsSpan(j * Blocks, Blocks));
 
         /// <summary>
         /// The edge's rows paired from <paramref name="down"/> half rows in, each moved
         /// <paramref name="across"/> of a column to the right (both interpolated).
         /// </summary>
-        public static Strip Of(Edge edge, int down, float across)
+        public void Fill(Edge edge, int down, float across)
         {
             var full = edge.Rows;
             var (skip, half) = (down / 2, down % 2 == 1);
-            var count = Math.Max(0, full.Length / Width - skip - (half ? 1 : 0)) / 2;
-            var rows = new float[count * Width];
-            var informative = new bool[count];
-            var paired = new float[Width];
-            var (step, keep) = (across < 0 ? 1 : -1, 1 - MathF.Abs(across));
-            for (var i = 0; i < count; i++)
+            Count = Math.Max(0, full.Length / Width - skip - (half ? 1 : 0)) / 2;
+            Array.Clear(_informative);
+
+            // Quarters of a grey level after pairing, sixteenths after the move. One column more on either
+            // side repeats the row's end.
+            Span<ushort> paired = stackalloc ushort[Width + 2];
+            var from = across < 0 ? 2 : 0;
+            var moved = (int)(MathF.Abs(across) * 4);
+            var (keep, take) = (Vector128.Create((ushort)(4 - moved)), Vector128.Create((ushort)moved));
+            for (var i = 0; i < Count; i++)
             {
-                var top = (2 * i + skip) * Width;
-                for (var x = 0; x < Width; x++)
+                var top = full.Slice((2 * i + skip) * Width, (half ? 3 : 2) * Width);
+                for (var x = 0; x < Width; x += 8)
                 {
-                    paired[x] = half
-                        ? (full[top + x] / 2f + full[top + Width + x] + full[top + 2 * Width + x] / 2f) / 2f
-                        : (full[top + x] + full[top + Width + x]) / 2f;
+                    var (one, two) = (Vector128.WidenLower(Vector128.CreateScalar(Eight(top, x)).AsByte()), Vector128.WidenLower(Vector128.CreateScalar(Eight(top, Width + x)).AsByte()));
+                    var sum = half
+                        ? one + two + two + Vector128.WidenLower(Vector128.CreateScalar(Eight(top, 2 * Width + x)).AsByte())
+                        : (one + two) << 1;
+                    sum.CopyTo(paired[(1 + x)..]);
                 }
 
-                var sum = 0f;
-                var squares = 0f;
-                for (var x = 0; x < Width; x++)
+                paired[0] = paired[1];
+                paired[Width + 1] = paired[Width];
+                var row = _rows.AsSpan(i * Width, Width);
+                var squares = Vector128<uint>.Zero;
+                for (var x = 0; x < Width; x += 8)
                 {
-                    var value = paired[x] * keep + paired[Math.Clamp(x + step, 0, Width - 1)] * (1 - keep);
-                    rows[i * Width + x] = value;
-                    sum += value;
-                    squares += value * value;
+                    var value = Vector128.Create((ReadOnlySpan<ushort>)paired.Slice(1 + x, 8)) * keep + Vector128.Create((ReadOnlySpan<ushort>)paired.Slice(from + x, 8)) * take;
+                    value.CopyTo(row[x..]);
+                    var (low, high) = Vector128.Widen(value);
+                    squares += low * low + high * high;
                 }
 
-                var mean = sum / Width;
-                informative[i] = MathF.Sqrt(MathF.Max(0, squares / Width - mean * mean)) > InfoSpread;
+                var total = RowSums(row, _blocks.AsSpan(i * Blocks, Blocks));
+                _sums[i] = total;
+                if (Informs(row, total, Vector128.Sum(squares)))
+                {
+                    _informative[i >> 6] |= 1UL << (i & 63);
+                }
             }
-
-            return new Strip(rows, informative);
         }
+
+        private static ulong Eight(ReadOnlySpan<byte> rows, int at) => BinaryPrimitives.ReadUInt64LittleEndian(rows[at..]);
+    }
+
+    /// <summary>
+    /// Whether a strip row's standard deviation is over <see cref="InfoSpread"/>. Stored answers rest on a
+    /// test in floats, whose rounding can only matter right at the threshold, so there it is done that way.
+    /// </summary>
+    internal static bool Informs(ReadOnlySpan<ushort> row, int sum, uint squares)
+    {
+        const long one = Width * Width * Unit * Unit;
+        const long threshold = (long)(InfoSpread * InfoSpread) * one;
+        var variance = Width * (long)squares - (long)sum * sum;
+        return Math.Abs(variance - threshold) > one ? variance > threshold : InformsInFloats(row);
+    }
+
+    internal static bool InformsInFloats(ReadOnlySpan<ushort> row)
+    {
+        var sum = 0f;
+        var squares = 0f;
+        foreach (var v in row)
+        {
+            var value = v / (float)Unit;
+            sum += value;
+            squares += value * value;
+        }
+
+        var mean = sum / Width;
+        return MathF.Sqrt(MathF.Max(0, squares / Width - mean * mean)) > InfoSpread;
     }
 }
 
