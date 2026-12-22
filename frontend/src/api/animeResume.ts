@@ -122,7 +122,7 @@ export function useApplyAnimeResumeAfterAdd() {
  */
 export function useDismissAnimeResume(seriesId: number) {
   return useApiMutation(
-    ({ undo = false }: { undo?: boolean } = {}) =>
+    ({ undo = false }: { undo?: boolean }) =>
       api<void>(`/series/${seriesId}/anime-resume/dismiss`, { method: undo ? 'DELETE' : 'POST' }),
     { invalidates: ['anime-resume', ['home', 'from-anime']], meta: { silent: true } },
   )

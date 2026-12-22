@@ -30,11 +30,11 @@ export function invalidateKeys(queryClient: QueryClient, keys: Keys): void {
   }
 }
 
-/** `useQuery` for a plain GET. */
+/** `useQuery` for a plain GET. One that reshapes the answer with `select` uses `useQuery` itself. */
 export function useApiQuery<T>(
   queryKey: QueryKey,
   path: string,
-  options?: Omit<UseQueryOptions<T>, 'queryKey' | 'queryFn'>,
+  options?: Omit<UseQueryOptions<T>, 'queryKey' | 'queryFn' | 'select'>,
 ) {
   return useQuery<T>({ ...options, queryKey, queryFn: () => api<T>(path) })
 }
@@ -43,12 +43,12 @@ export function useApiQuery<T>(
  * `useMutation` that invalidates queries when it succeeds. The mutation settles without waiting for
  * their refetches; one that has to wait returns the promise from `onSuccess` on `useMutation` itself.
  */
-export function useApiMutation<TData = unknown, TVars = void>(
+export function useApiMutation<TData = unknown, TVars = void, TContext = unknown>(
   mutationFn: (vars: TVars) => Promise<TData>,
   {
     invalidates,
     ...options
-  }: Omit<UseMutationOptions<TData, Error, TVars>, 'mutationFn' | 'onSuccess'> & {
+  }: Omit<UseMutationOptions<TData, Error, TVars, TContext>, 'mutationFn' | 'onSuccess'> & {
     invalidates: Keys | ((data: TData, vars: TVars) => Keys)
   },
 ) {

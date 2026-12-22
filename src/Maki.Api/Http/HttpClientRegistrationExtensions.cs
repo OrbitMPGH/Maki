@@ -10,7 +10,10 @@ public static class HttpClientRegistrationExtensions
     public const string RepositoryUserAgent = "Maki/1.0 (+https://github.com/OrbitMPGH/Maki)";
     public const string UserAgent = "Maki/1.0 (+https://github.com/Maki)";
 
-    /// <summary>A client for one large download. The timeout covers the whole transfer on a slow line.</summary>
+    /// <summary>
+    /// A client for one large download. A caller that streams the body has this timeout only until the
+    /// headers arrive; <c>StallTimeoutStream</c> or its own deadline covers the rest.
+    /// </summary>
     public static IHttpClientBuilder AddDownloadClient(this IServiceCollection services, string name, int timeoutMinutes = 30) =>
         services.AddHttpClient(name, client =>
         {
@@ -18,7 +21,10 @@ public static class HttpClientRegistrationExtensions
             client.Timeout = TimeSpan.FromMinutes(timeoutMinutes);
         });
 
-    /// <summary>A client for user-triggered, cached lookups beside a series: one request per <paramref name="period"/>.</summary>
+    /// <summary>
+    /// A client for user-triggered, cached lookups beside a series: one request per <paramref name="period"/>
+    /// after a burst of three.
+    /// </summary>
     public static IHttpClientBuilder AddReviewClient(
         this IServiceCollection services, string name, string baseUrl, string userAgent, TimeSpan period, string? accept = null)
     {

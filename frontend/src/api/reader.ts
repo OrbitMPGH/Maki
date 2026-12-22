@@ -722,8 +722,6 @@ export function useSetChaptersState(seriesId: number) {
     ({ chapterIds, state }: { chapterIds: number[]; state: ChapterReadState }) =>
       apiPost<{ updated: number }>('/reader/chapters/state', { chapterIds, state }),
     {
-      // Ticking a season off (or back on) can change whether the anime-resume callout has
-      // anything left to offer.
       invalidates: [
         ['reader-progress', seriesId],
         ['reader-continue', seriesId],
@@ -732,6 +730,8 @@ export function useSetChaptersState(seriesId: number) {
         'series',
         'home',
         'progress',
+        // Ticking a season off (or back on) can change whether the anime-resume callout has
+        // anything left to offer.
         ['anime-resume', 'series', seriesId],
       ],
     },

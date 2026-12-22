@@ -524,15 +524,8 @@ try
             client.DefaultRequestHeaders.Accept.ParseAdd("application/json");
         });
 
-    var topManhuaLimiter = RateLimitingHandler.TokenBucket(1, TimeSpan.FromSeconds(1), burst: 2);
-    builder.Services.AddHttpClient(TopManhuaSource.HttpClientName, client =>
-    {
-        client.BaseAddress = new Uri("https://www.topmanhua.fan/");
-        client.DefaultRequestHeaders.Referrer = new Uri("https://www.topmanhua.fan/");
-        client.DefaultRequestHeaders.UserAgent.ParseAdd(browserUa);
-    })
-    .ForSource("topmanhua")
-    .RateLimited(topManhuaLimiter, TimeSpan.FromSeconds(30));
+    builder.Services.AddSourceClient(TopManhuaSource.HttpClientName, "topmanhua", "https://www.topmanhua.fan/",
+        RateLimitingHandler.TokenBucket(1, TimeSpan.FromSeconds(1), burst: 2), referer: "https://www.topmanhua.fan/");
 
     // WEBTOON — plain HTML. Episode lists page 10 at a time with no bulk endpoint, so a
     // long series is dozens of requests; 2/s keeps a full chapter sync tolerable. The

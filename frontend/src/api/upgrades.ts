@@ -725,10 +725,9 @@ export function useUpgradeProfiles(enabled = true) {
  * score-table change can flip its cutoffMet just as easily as a chapter row's.
  */
 function useUpgradeProfileMutation<TArgs>(fn: (args: TArgs) => Promise<unknown>) {
-  return useApiMutation(
-    fn,
-    { invalidates: ['upgrade-profiles', 'upgrades', 'series', 'chapters', 'series-files', 'source-order'] },
-  )
+  return useApiMutation(fn, {
+    invalidates: ['upgrade-profiles', 'upgrades', 'series', 'chapters', 'series-files', 'source-order'],
+  })
 }
 
 export function useCreateUpgradeProfile() {
@@ -752,13 +751,15 @@ export function useQualityFormats() {
 }
 
 function useQualityFormatMutation<TArgs>(fn: (args: TArgs) => Promise<unknown>) {
-  return useApiMutation(
-    fn,
-    {
+  return useApiMutation(fn, {
+    invalidates: [
+      'quality-formats',
       // Deleting a format also strips it from every profile's format scores server side.
-      invalidates: ['quality-formats', 'upgrade-profiles', 'upgrades', 'series-files'],
-    },
-  )
+      'upgrade-profiles',
+      'upgrades',
+      'series-files',
+    ],
+  })
 }
 
 export function useCreateQualityFormat() {

@@ -272,7 +272,9 @@ export function useReaderPrefs(manifest: ReaderManifest | undefined, settled = t
         .catch(() => queryClient.getQueryData(readerSettingsQuery.queryKey))
         .then((settings) => {
           if (!settings) return
-          return apiPut('/settings/reader', { defaults: next, pushToKavita: settings.pushToKavita }).then(() => queryClient.invalidateQueries({ queryKey: ['settings', 'reader'] }))
+          return apiPut('/settings/reader', { defaults: next, pushToKavita: settings.pushToKavita }).then(() =>
+            queryClient.invalidateQueries({ queryKey: ['settings', 'reader'] }),
+          )
         })
         .catch(() => {})
     },
@@ -349,11 +351,12 @@ export function useReaderPrefs(manifest: ReaderManifest | undefined, settled = t
 
       const request =
         next === 'series'
-          ? apiPut<ResolvedReaderPrefs>(`/reader/series/${seriesId}/prefs`, { prefs })
-          : apiPut<ResolvedReaderPrefs>(
-            `/reader/series/${seriesId}/profile`,
-            { profileId: next === 'auto' ? null : next },
-          )
+          ? // Carry the current look across, so switching to a per-series override starts from
+            // what is on screen instead of snapping to defaults.
+            apiPut<ResolvedReaderPrefs>(`/reader/series/${seriesId}/prefs`, { prefs })
+          : apiPut<ResolvedReaderPrefs>(`/reader/series/${seriesId}/profile`, {
+              profileId: next === 'auto' ? null : next,
+            })
 
       void request
         .then((answer) => {
