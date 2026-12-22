@@ -20,6 +20,10 @@ Recommendations start from titles you already have. Seed them from your whole li
 specific titles, then filter by year, rating, type, status, genre, chapter count, content rating and
 obscurity, from popular to hidden gems.
 
+Seeded from your whole library, what you read lately counts most: a series you have read counts half
+as much for every 180 days between its last read and your most recent one. Specific titles you pick
+count in full however old they are.
+
 ## Rails
 
 The Browse tab is a stack of rails. Reorder or switch off any of them per user in the layout editor,

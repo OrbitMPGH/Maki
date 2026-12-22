@@ -671,6 +671,50 @@ public class RecommendationFeedbackTests : IDisposable
     }
 
     [Fact]
+    public async Task Lab_steering_says_when_age_took_a_weight_below_neutral()
+    {
+        var now = DateTime.UtcNow;
+        var recent = _fixture.SeedSeries("Read Now", configure: s => s.MangaBakaId = 771);
+        var old = _fixture.SeedSeries("Rated Long Ago", configure: s => s.MangaBakaId = 772);
+        var undated = _fixture.SeedSeries("Marked Completed", configure: s => s.MangaBakaId = 773);
+        using var db = _fixture.NewContext(1);
+        foreach (var (series, readAt) in new[] { (recent, now), (old, now.AddYears(-3)) })
+        {
+            var chapter = new Chapter { SeriesId = series, Number = 1, FileRemovedAt = readAt };
+            db.Chapters.Add(chapter);
+            await db.SaveChangesAsync();
+            db.ChapterProgress.Add(new ChapterProgress
+            {
+                UserId = 1, SeriesId = series, ChapterId = chapter.Id, Completed = true,
+                PageIndex = 19, PageCount = 20, ReadSeconds = 600, StartedAt = readAt, UpdatedAt = readAt,
+            });
+        }
+
+        db.UserSeriesStates.AddRange(
+            new Maki.Data.Identity.UserSeriesState { UserId = 1, SeriesId = old, Rating = 9, UpdatedAt = now },
+            new Maki.Data.Identity.UserSeriesState
+            {
+                UserId = 1, SeriesId = undated, Status = ReadingStatus.Completed, StatusChangedAt = now, UpdatedAt = now,
+            });
+        await db.SaveChangesAsync();
+
+        var controller = new RecommendationFeedbackController(Service(db, 1), new TestCurrentUser(1), new TestLocalizer(), db,
+            new NotReadyRecommender(),
+            new FakeAppSettings(),
+            new SeedWeightService(
+                new BehavioralTasteService(TasteTuning.Default), TasteTuning.Default, new FakeAppSettings()),
+            Avoidance(), NoAnimeSources());
+
+        var payload = JsonSerializer.SerializeToElement(
+            Assert.IsType<OkObjectResult>(await controller.Lab(default)).Value);
+        var aged = payload.GetProperty("steering").EnumerateArray()
+            .ToDictionary(x => x.GetProperty("mangaBakaId").GetInt64(), x => x.GetProperty("aged").GetString());
+        Assert.Null(aged[771]);
+        Assert.Equal("old", aged[772]);
+        Assert.Equal("undated", aged[773]);
+    }
+
+    [Fact]
     public async Task Lab_steering_does_not_attribute_weight_to_dropped_copy_rating()
     {
         var droppedRated = _fixture.SeedSeries("Dropped Rated Copy", configure: s => s.MangaBakaId = 666);

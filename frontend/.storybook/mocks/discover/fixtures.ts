@@ -801,7 +801,7 @@ export const feedbackLab: FeedbackLabData = {
     { mangaBakaId: catalogue[0].mangaBakaId, title: catalogue[0].title, coverUrl: cover(1), weight: 2, source: 'rating', value: 10 },
     { mangaBakaId: catalogue[4].mangaBakaId, title: catalogue[4].title, coverUrl: cover(5), weight: 1.6, source: 'liked', value: null },
     { mangaBakaId: catalogue[9].mangaBakaId, title: catalogue[9].title, coverUrl: cover(10), weight: 1.4, source: 'read', value: 40 },
-    { mangaBakaId: catalogue[6].mangaBakaId, title: catalogue[6].title, coverUrl: cover(7), weight: 0.6, source: 'read', value: 1 },
+    { mangaBakaId: catalogue[6].mangaBakaId, title: catalogue[6].title, coverUrl: cover(7), weight: 0.6, source: 'rating', value: 9, aged: 'old' },
   ],
   recommendationAdds: {
     added: 6,

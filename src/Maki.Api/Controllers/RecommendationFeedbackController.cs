@@ -194,7 +194,12 @@ public class RecommendationFeedbackController(RecommendationFeedbackService feed
                                 ? "finished" : "read", (double?)signal.Completed)
                             : ("finished", null)
                     : ("added", null);
-                return new { x.Id, x.Title, Weight = steering.GetValueOrDefault(x.Id, weight), Source = source, Value = value };
+                var steers = steering.GetValueOrDefault(x.Id, weight);
+                // The source alone does not explain a weight that age took below neutral.
+                var aged = steers < 1.0 && steers < weight && signals.TryGetValue(x.Id, out var read)
+                    ? read.LastReadAt is null ? "undated" : "old"
+                    : null;
+                return new { x.Id, x.Title, Weight = steers, Source = source, Value = value, Aged = aged };
             })
             .ToList();
 
@@ -208,6 +213,7 @@ public class RecommendationFeedbackController(RecommendationFeedbackService feed
             weight = r.Weight,
             source = r.Source,
             value = r.Value,
+            aged = r.Aged,
         })];
     }
 
