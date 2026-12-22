@@ -234,7 +234,8 @@ public class HealthWorker(IServiceScopeFactory scopes, ILogger<HealthWorker> log
                                 // after the download had already happened.
                                 var analysis = await ArchiveHealthAnalyzer.AnalyzeAsync(
                                     HealthPaths.Resolve(root.Path, relative), stoppingToken, verify: true);
-                                candidates.Add(new(item.ChapterId!.Value, relative, analysis.Hash ?? "", analysis, SourceMappingId: item.SourceMappingId));
+                                candidates.Add(new(item.ChapterId!.Value, relative, analysis.Hash ?? "", analysis,
+                                    SourceMappingId: item.SourceMappingId, SourceChapterId: item.SourceChapterId));
                             }
                             op.JournalJson = JsonSerializer.Serialize(candidates, HealthScanService.Json);
                             op.Status = "review";

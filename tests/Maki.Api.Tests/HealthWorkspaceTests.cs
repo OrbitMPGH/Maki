@@ -412,7 +412,7 @@ public class HealthWorkspaceTests : IDisposable
             using(var zip=ZipFile.Open(path,ZipArchiveMode.Create))
             { using var stream=zip.CreateEntry("001.png").Open(); stream.Write(new Raster(8,8).EncodePng()); }
             var analysis=await ArchiveHealthAnalyzer.AnalyzeAsync(path,default,null,null,verify:true);
-            candidates.Add(new(chapter.Id,relative,analysis.Hash!,analysis));
+            candidates.Add(new(chapter.Id,relative,analysis.Hash!,analysis,SourceChapterId:$"upload-{chapter.Id}"));
         }
         op.JournalJson=JsonSerializer.Serialize(candidates,HealthScanService.Json);await db.SaveChangesAsync();return op;
     }
@@ -467,6 +467,8 @@ public class HealthWorkspaceTests : IDisposable
         Assert.Equal("completed",op.Status);
         var replacement=await db.ChapterFiles.SingleAsync();
         Assert.NotEqual(cf.Id,replacement.Id);
+        // Measuring the file later reads its tier from the upload it came from.
+        Assert.Equal($"upload-{(await db.Chapters.SingleAsync()).Id}",replacement.SourceChapterId);
         Assert.Equal(replacement.Id,(await db.KoreaderDocuments.AsNoTracking().SingleAsync()).ChapterFileId);
     }
     [Fact] public async Task Changed_candidate_is_rejected_before_original_is_moved()

@@ -75,12 +75,15 @@ public static class PageHashStore
     /// Stores an upload's hashes. A strip that could not be made is stored as empty, so the check does
     /// not fetch the chapter again for it.
     /// </summary>
-    public static Task StoreAsync(MakiDbContext db, int mappingId, string sourceChapterId, PageEvidence evidence, CancellationToken ct)
+    /// <param name="uploadedAt">The link's upload time when the pages were fetched; hashes of an upload replaced since are dropped.</param>
+    public static Task StoreAsync(
+        MakiDbContext db, int mappingId, string sourceChapterId, DateTime? uploadedAt, PageEvidence evidence, CancellationToken ct)
     {
         var pages = ChapterPageMatch.Format(evidence.Pages);
         var strip = evidence.Strip is { } windows ? ChapterPageMatch.FormatStrip([.. windows]) : string.Empty;
         return db.ChapterSourceLinks
-            .Where(l => l.SourceMappingId == mappingId && l.SourceChapterId == sourceChapterId)
+            .Where(l => l.SourceMappingId == mappingId && l.SourceChapterId == sourceChapterId &&
+                        (uploadedAt == null || l.ReleaseDate == uploadedAt))
             .ExecuteUpdateAsync(s => s.SetProperty(l => l.PageHashes, pages).SetProperty(l => l.StripHashes, strip), ct);
     }
 
@@ -206,7 +209,7 @@ public class ChapterPageHashService(
                     continue;
                 }
 
-                await PageHashStore.StoreAsync(db, link.MappingId, link.SourceChapterId, hashes, ct);
+                await PageHashStore.StoreAsync(db, link.MappingId, link.SourceChapterId, link.ReleaseDate, hashes, ct);
                 hashed++;
             }
             catch (Exception ex) when (RateLimitDetector.IsRateLimit(ex, out var retryAfter))

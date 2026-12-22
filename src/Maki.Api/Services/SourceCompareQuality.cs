@@ -83,17 +83,17 @@ public static class SourceCompareQuality
                 [.. panel.Pages.Select(p => p?.Falloff).OfType<double>()], width);
             var upscaledFrom = UpscaledFrom(width, upscaleFactor);
             var source = registry.Find(panel.SourceName);
+            var link = chapter?.SourceLinks.FirstOrDefault(l => l.SourceMappingId == panel.MappingId);
             if (evaluator is null)
             {
-                var tier = QualityTierResolver.Resolve(source?.Kind, null, fileName, isVolume: false);
+                var tier = source?.TierOf(link?.SourceChapterId) ?? QualityTierResolver.OfName(fileName, isVolume: false);
                 return new ComparePanelQuality(QualityNames.Tier(tier), 0, [], false, NoProfile, width, panel.PageCount,
                     currentTier, null, file?.MedianWidth,
                     UpscaledFromWidth: upscaledFrom, CurrentUpscaledFromWidth: currentUpscaledFrom);
             }
 
-            var group = chapter?.SourceLinks.FirstOrDefault(l => l.SourceMappingId == panel.MappingId)?.Group
-                        ?? ChapterFileQualityService.SiteGroup(source);
-            var candidate = evaluator.CandidateFor(panel.SourceName, group, fileName, panel.PageCount, width,
+            var group = link?.Group ?? ChapterFileQualityService.SiteGroup(source);
+            var candidate = evaluator.CandidateFor(panel.SourceName, link?.SourceChapterId, group, fileName, panel.PageCount, width,
                 format, size, language, height, upscaleFactor);
             var score = evaluator.Score(candidate);
             var profile = evaluator.Profile;
@@ -101,10 +101,9 @@ public static class SourceCompareQuality
             var isUpgrade = false;
             if (file is not null)
             {
-                var sourceChapterId = chapter?.SourceLinks.FirstOrDefault(l => l.SourceMappingId == panel.MappingId)?.SourceChapterId;
                 if (!UpgradeTrash.IsReplaceable(file.RelativePath)) reason = UpgradeReasons.UnsupportedFile;
                 else if (shared) reason = UpgradeReasons.SharedFile;
-                else if (UpgradeCandidateRules.SameCopy(file, panel.SourceName, sourceChapterId)) reason = UpgradeReasons.SameCopy;
+                else if (UpgradeCandidateRules.SameCopy(file, panel.SourceName, link?.SourceChapterId)) reason = UpgradeReasons.SameCopy;
                 else if (file.Trusted) reason = "trusted";
                 else if (current is not { } now) reason = "unmeasured";
                 else if (now.CutoffMet) reason = "cutoff_met";

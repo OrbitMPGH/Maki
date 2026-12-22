@@ -395,7 +395,9 @@ export function SourceMappingsSection({
       value: 'default',
       label:
         sourceOrder?.defaultMode === 'quality' ? t`Default (best quality first)` : t`Default (manual priority)`,
-      hint: t`Follows the order set in Settings.`,
+      hint: mappings?.some((m) => m.sourceName === 'madokami' && m.enabled && !sourceDisabled(m.sourceName))
+        ? t`Follows the order set in Settings, but Madokami's digital chapters go first unless another source measures better.`
+        : t`Follows the order set in Settings.`,
     },
     { value: 'manual', label: t`Manual priority`, hint: t`Lower number = tried first when downloading` },
     {

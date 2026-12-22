@@ -12017,6 +12017,10 @@ msgid "Follows the default profile set in Settings."
 msgstr "Follows the default profile set in Settings."
 
 #: src/components/SourceMappingsSection.tsx
+msgid "Follows the order set in Settings, but Madokami's digital chapters go first unless another source measures better."
+msgstr "Follows the order set in Settings, but Madokami's digital chapters go first unless another source measures better."
+
+#: src/components/SourceMappingsSection.tsx
 msgid "Follows the order set in Settings."
 msgstr "Follows the order set in Settings."
 
@@ -14928,6 +14932,10 @@ msgstr "Madokami"
 #: src/pages/settings/registry.ts
 msgid "madokami, login, account, username, password, source login"
 msgstr "madokami, login, account, username, password, source login"
+
+#: src/pages/settings/DownloadCards.tsx
+msgid "Madokami's digital chapters go first unless another source measures better, except on a series set to manual priority."
+msgstr "Madokami's digital chapters go first unless another source measures better, except on a series set to manual priority."
 
 #. Glossary: what the manga term "Mahou shoujo" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
 #: src/lib/glossary/terms.ts

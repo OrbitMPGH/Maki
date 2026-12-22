@@ -246,8 +246,8 @@ public class CbzLinkService(
                 DateAdded = DateTime.UtcNow,
                 ConversionQueuedAtUtc = queuedAt
             };
-            var (kind, group) = quality.ResolveProvenance(adopted, null);
-            ChapterFileQualityService.StampTierOnly(adopted, kind, group);
+            var (tier, group) = quality.ResolveProvenance(adopted, null);
+            ChapterFileQualityService.StampTierOnly(adopted, tier, group);
             db.ChapterFiles.Add(adopted);
             existing[key] = adopted;
             created++;

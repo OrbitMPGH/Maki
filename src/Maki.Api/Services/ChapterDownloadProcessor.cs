@@ -243,6 +243,13 @@ public class ChapterDownloadProcessor(
             // TopManhua) carry every page's bytes in it, and as a local hoisted across these awaits
             // it would otherwise stay reachable through validation and packaging.
             var parts = await FoldedPartsAsync(chapter.Id, mapping.Id, sourceChapterId, ct);
+            // Read before the pages are fetched, so a re-upload that lands meanwhile doesn't get these hashes.
+            var uploadedAt = source.ReplacesUploadsInPlace
+                ? await db.ChapterSourceLinks
+                    .Where(l => l.ChapterId == chapter.Id && l.SourceMappingId == mapping.Id)
+                    .Select(l => l.ReleaseDate)
+                    .FirstOrDefaultAsync(ct)
+                : null;
             ChapterPages? pages = parts.Count > 0
                 ? await PagesOfPartsAsync(source, mapping, chapter, parts, ct)
                 : await source.GetPagesAsync(sourceChapter, ct);
@@ -262,8 +269,13 @@ public class ChapterDownloadProcessor(
                 await SetStatusAsync(item, QueueStatus.Downloading, ct);
                 var soleSource = !await ListedElsewhereAsync(chapter.Id, [.. triedMappingIds, mapping.Id], disabledSources, ct);
 
-                if (PageCacheManifest.Prepare(workingDir, PageCacheManifest.Key(mapping.Id,
-                        parts.Count > 0 ? string.Join("+", parts.Select(p => p.SourceChapterId)) : sourceChapterId, pageCount)))
+                var upload = parts.Count > 0 ? string.Join("+", parts.Select(p => p.SourceChapterId)) : sourceChapterId;
+                if (pages.ContentId is { } contentId)
+                {
+                    upload += $"@{contentId}";
+                }
+
+                if (PageCacheManifest.Prepare(workingDir, PageCacheManifest.Key(mapping.Id, upload, pageCount)))
                 {
                     logger.LogInformation("Discarded cached pages of queue item {Id}: they came from another source chapter",
                         item.Id);
@@ -340,7 +352,7 @@ public class ChapterDownloadProcessor(
                 }
             }
 
-            await KeepPageHashesAsync(series.Id, chapter.Number, mapping.Id, sourceChapterId, parts.Count > 0, pageFiles, ct);
+            await KeepPageHashesAsync(series.Id, chapter.Number, mapping.Id, sourceChapterId, uploadedAt, parts.Count > 0, pageFiles, ct);
 
             // 4–5. ComicInfo + CBZ into a temp dir on the same volume as the library.
             await SetStatusAsync(item, QueueStatus.Packaging, ct);
@@ -365,7 +377,7 @@ public class ChapterDownloadProcessor(
             var userTags = await TagService.LabelsForSeriesAsync(db, series.Id, ct);
             var provenance = new ComicInfoProvenance(
                 source.DisplayName, (otherUpload ? downloaded?.Url : link?.Url) ?? NullIfBlank(mapping.Url),
-                QualityTierResolver.Resolve(source.Kind, null, "", false));
+                source.TierOf(sourceChapterId));
             var chapterTitleFormat = await naming.ChapterTitleFormatAsync(ct);
             var comicInfo = ComicInfoBuilder.Serialize(
                 ComicInfoBuilder.Build(series, chapter, pageFiles.Count, group, userTags, provenance,
@@ -466,7 +478,7 @@ public class ChapterDownloadProcessor(
                 rootFolder = await db.RootFolders.FindAsync([series.RootFolderId], ct) ?? rootFolder;
             }
 
-            // The tier a scraped file gets is its source's kind, known before the archive is measured.
+            // The tier a scraped file gets comes from its source, known before the archive is measured.
             var desiredPath = await naming.BuildChapterRelativePathAsync(series, chapter, ct, group,
                 source.DisplayName, provenance.Tier);
 
@@ -530,7 +542,7 @@ public class ChapterDownloadProcessor(
             chapterFile.SourceChapterId = sourceChapterId;
             if (measured.Measurement is { } measurement)
             {
-                quality.Stamp(chapterFile, measurement, source.Kind, group);
+                quality.Stamp(chapterFile, measurement, provenance.Tier, group);
                 if (measured.Upscale is { } upscale)
                 {
                     quality.StampUpscale(chapterFile, upscale.Factor);
@@ -540,7 +552,7 @@ public class ChapterDownloadProcessor(
             {
                 // The pages could not be read where they lie, so the placed archive is read as before. Not
                 // cancellable: the archive is already in the library.
-                quality.Stamp(chapterFile, finalPath, source.Kind, group,
+                quality.Stamp(chapterFile, finalPath, provenance.Tier, group,
                     ChapterFileMeasureService.SampleSize, CancellationToken.None);
                 if (chapterFile.MeasuredAtUtc is not null)
                 {
@@ -798,13 +810,11 @@ public class ChapterDownloadProcessor(
 
         var disabledSources = await sourceAvailability.DisabledAsync(ct);
         var held = await queue.HeldSourcesAsync(ct);
-        var mappings = (await sourceResolver.OrderAsync(db, chapter.SeriesId, await db.SourceMappings
+        // A paused or cooling-down source only as a last resort; the resolve then parks the row on it.
+        var mappings = await sourceResolver.OrderAsync(db, chapter, await db.SourceMappings
                 .Where(m => m.SeriesId == chapter.SeriesId && m.Enabled && !triedMappingIds.Contains(m.Id) &&
                             !disabledSources.Contains(m.SourceName))
-                .ToListAsync(ct), ct))
-            // A paused or cooling-down source only as a last resort; the resolve then parks the row on it.
-            .OrderBy(m => held.Contains(m.SourceName) ? 1 : 0)
-            .ToList();
+                .ToListAsync(ct), held, ct);
         if (mappings.Count == 0)
         {
             return null;
@@ -991,7 +1001,7 @@ public class ChapterDownloadProcessor(
             measurement.PageCount, measurement.MedianWidth, measurement.MedianHeight, size, measurement.ImageFormat,
             DateTime.UtcNow, ct, upscaleFactor);
         var fileName = Path.GetFileName(current.RelativePath);
-        var tier = QualityTierResolver.Resolve(source.Kind, null, fileName, isVolume: false);
+        var tier = source.TierOf(sourceChapterId);
 
         var evaluator = await new UpgradeEvaluationService(db, quality).ForSeriesAsync(series.Id, ct);
         var shared = UpgradeCandidateRules.SharedFile(await db.Chapters.CountAsync(c => c.ChapterFileId == current.Id, ct));
@@ -1001,7 +1011,7 @@ public class ChapterDownloadProcessor(
         if (info.Force)
         {
             before = evaluator?.Evaluate(current, chapter.Language)?.Score;
-            candidate = evaluator?.Score(evaluator.CandidateFor(mapping.SourceName, group, fileName,
+            candidate = evaluator?.Score(evaluator.CandidateFor(mapping.SourceName, sourceChapterId, group, fileName,
                 measurement.PageCount, measurement.MedianWidth, measurement.ImageFormat, size, chapter.Language,
                 measurement.MedianHeight, upscaleFactor));
             tier = candidate?.Tier ?? tier;
@@ -1010,7 +1020,7 @@ public class ChapterDownloadProcessor(
         else if (evaluator?.Evaluate(current, chapter.Language) is { } evaluated)
         {
             before = evaluated.Score;
-            candidate = evaluator.Score(evaluator.CandidateFor(mapping.SourceName, group, fileName,
+            candidate = evaluator.Score(evaluator.CandidateFor(mapping.SourceName, sourceChapterId, group, fileName,
                 measurement.PageCount, measurement.MedianWidth, measurement.ImageFormat, size, chapter.Language,
                 measurement.MedianHeight, upscaleFactor));
             tier = candidate.Tier;
@@ -1560,7 +1570,7 @@ public class ChapterDownloadProcessor(
     private readonly record struct UpscaleVerdict(double? Factor);
 
     /// <summary>
-    /// The measurement and upscale verdict <see cref="ChapterFileQualityService.Stamp(ChapterFile, string, SourceKind?, string?, int, CancellationToken, byte[]?)"/>
+    /// The measurement and upscale verdict <see cref="ChapterFileQualityService.Stamp(ChapterFile, string, QualityTier?, string?, int, CancellationToken, byte[]?)"/>
     /// and <see cref="ChapterFileQualityService.StampUpscaleAsync"/> would take from the placed archive, from the
     /// pages it is packaged from. No measurement when a page cannot be read here, so the placement reads the
     /// archive as before; no verdict when a sampled page cannot be read, so the measure job checks it later.
@@ -1648,7 +1658,7 @@ public class ChapterDownloadProcessor(
     private async Task<DownloadOutcome> HoldAsync(
         DownloadQueueItem item, Chapter chapter, Series series, List<SourceMapping> heldMappings, CancellationToken ct)
     {
-        var mapping = (await sourceResolver.OrderAsync(db, chapter.SeriesId, heldMappings, ct))[0];
+        var mapping = (await sourceResolver.OrderAsync(db, chapter, heldMappings, held: null, ct))[0];
         var cooldownUntil = queue.CooldownUntil(mapping.SourceName);
 
         item.SourceMappingId = mapping.Id;
@@ -1678,15 +1688,15 @@ public class ChapterDownloadProcessor(
     /// does not download it a second time (<see cref="ChapterPageHashService"/>). Never fails the download.
     /// </summary>
     private async Task KeepPageHashesAsync(
-        int seriesId, decimal? number, int mappingId, string sourceChapterId, bool folded, IReadOnlyList<string> pageFiles,
-        CancellationToken ct)
+        int seriesId, decimal? number, int mappingId, string sourceChapterId, DateTime? uploadedAt, bool folded,
+        IReadOnlyList<string> pageFiles, CancellationToken ct)
     {
         try
         {
             if ((folded || await PageHashStore.WantedForAsync(db, seriesId, number, ct)) &&
                 await PageHashStore.OfAsync(pageFiles, logger, ct) is { } hashes)
             {
-                await PageHashStore.StoreAsync(db, mappingId, sourceChapterId, hashes, ct);
+                await PageHashStore.StoreAsync(db, mappingId, sourceChapterId, uploadedAt, hashes, ct);
             }
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
@@ -1769,7 +1779,10 @@ public class ChapterDownloadProcessor(
                 {
                     p.Dispose();
                 }
-            });
+            })
+            {
+                ContentId = pieces.Any(p => p.ContentId is not null) ? string.Join("+", pieces.Select(p => p.ContentId)) : null
+            };
         }
         catch
         {
