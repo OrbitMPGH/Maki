@@ -303,7 +303,7 @@ public sealed class DumpDbBuilder : IDisposable
         _batchConn?.Dispose();
         _batchConn = null;
         // The catalogue cache keeps its snapshot beside the dump.
-        foreach (var file in new[] { Path, System.IO.Path.ChangeExtension(Path, ".catalogue") })
+        foreach (var file in new[] { Path, System.IO.Path.ChangeExtension(Path, ".catalogue"), System.IO.Path.ChangeExtension(Path, ".standings") })
         {
             try
             {
