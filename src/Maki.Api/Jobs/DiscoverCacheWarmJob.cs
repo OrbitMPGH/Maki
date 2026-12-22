@@ -59,8 +59,7 @@ public class DiscoverCacheWarmJob(
 
             foreach (var ceiling in await CeilingsInUseAsync(context.CancellationToken))
             {
-                await discover.GetFeedsAsync(refresh: true, ceiling, context.CancellationToken);
-                await discover.GetGenreFeedsAsync(refresh: true, ceiling, context.CancellationToken);
+                await discover.WarmAsync(ceiling, context.CancellationToken);
             }
 
             // Scheduled runs only refresh an index somebody already has loaded: building one for an
