@@ -136,9 +136,13 @@ public static class TasteWeights
     /// </summary>
     /// <param name="weights">Seed weights by id; an id missing here is <see cref="Neutral"/>.</param>
     /// <param name="signals">Read signals of the seeds.</param>
+    /// <param name="readTotal">
+    /// What the read series together weigh afterwards. Null keeps the weight they had. See
+    /// <see cref="ReadTotal"/>.
+    /// </param>
     public static Dictionary<long, double> ForShelf(
         IReadOnlyDictionary<long, double> weights, IReadOnlyDictionary<long, SeriesReadSignal> signals,
-        DateOnly today, TasteTuning tuning)
+        DateOnly today, TasteTuning tuning, double? readTotal = null)
     {
         var shelf = new Dictionary<long, double>(weights);
         var read = signals.Where(s => s.Value.HasReading).ToList();
@@ -168,6 +172,7 @@ public static class TasteWeights
             return new Dictionary<long, double>(weights);
         }
 
+        before = readTotal ?? before;
         foreach (var (id, _) in read)
         {
             shelf[id] = Quantize(shelf[id] * before / after, tuning.WeightQuantum);
@@ -175,6 +180,18 @@ public static class TasteWeights
 
         return shelf;
     }
+
+    /// <summary>
+    /// What a shelf's read series may weigh together once titles from a tracker list join them. The list
+    /// adds weight only until reading matches everything else on the shelf, so a list of a thousand old
+    /// titles cannot push out the series the reader added and has not opened yet. It never takes away
+    /// from what the library's own reading weighed.
+    /// </summary>
+    /// <param name="library">Weight of the series read in the library.</param>
+    /// <param name="elsewhere">Weight of the titles only a tracker list has.</param>
+    /// <param name="rest">Weight of every seed that was not read.</param>
+    public static double ReadTotal(double library, double elsewhere, double rest, TasteTuning tuning) =>
+        Math.Min(library + elsewhere, Math.Max(library, Math.Max(rest, tuning.ShelfMinReadTotal)));
 
     /// <summary>
     /// Diminishing returns toward 1 at <paramref name="saturation"/>. Log rather than linear because

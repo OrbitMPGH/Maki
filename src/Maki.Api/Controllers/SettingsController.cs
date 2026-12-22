@@ -3156,7 +3156,12 @@ public class SettingsController(
         // The caller's own remote accounts, always writable.
         if (SecretWrite(request, "mangaBakaToken", request.MangaBakaToken) is (true, var mangaBakaToken))
         {
+            var before = await userSettings.GetAsync(SettingKeys.ScrobbleMangaBakaToken, ct);
             await userSettings.SetAsync(SettingKeys.ScrobbleMangaBakaToken, mangaBakaToken, ct);
+            if ((mangaBakaToken ?? "") != (before ?? ""))
+            {
+                await ForgetMangaListAsync("mangabaka", ct, mangaBakaToken);
+            }
         }
 
         await SaveKitsuCredentialsAsync(request, ct);
@@ -3226,6 +3231,9 @@ public class SettingsController(
             }
 
             kitsu?.Forget(currentUser.UserId);
+            await ForgetMangaListAsync("kitsu", ct,
+                await userSettings.GetAsync(SettingKeys.ScrobbleKitsuEmail, ct),
+                await userSettings.GetAsync(SettingKeys.ScrobbleKitsuPassword, ct));
         }
     }
 
@@ -3267,8 +3275,19 @@ public class SettingsController(
             }
 
             mangaUpdates?.Forget(currentUser.UserId);
+            await ForgetMangaListAsync("mangaupdates", ct,
+                await userSettings.GetAsync(SettingKeys.ScrobbleMangaUpdatesUsername, ct),
+                await userSettings.GetAsync(SettingKeys.ScrobbleMangaUpdatesPassword, ct));
         }
     }
+
+    /// <summary>
+    /// The stored manga list belongs to the account these details used to open. Clearing a detail is how
+    /// a reader unlinks these trackers, so that also switches the list off. New ones are read on the next tick.
+    /// </summary>
+    private Task ForgetMangaListAsync(string service, CancellationToken ct, params string?[] details) =>
+        MangaListSignalService.ForgetAsync(
+            db, currentUser.UserId, service, optOut: details.Any(string.IsNullOrWhiteSpace), ct);
 
     public record ImportListSettings(bool Enabled, int IntervalMinutes);
 

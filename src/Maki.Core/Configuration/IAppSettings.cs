@@ -837,6 +837,19 @@ public static class SettingKeys
         $"recommendations.animesignals.source.{service}";
 
     /// <summary>
+    /// Per user, per tracker: may the titles on this service's manga list count as reading when Maki
+    /// recommends. Unset means off. Switching it off deletes the stored list.
+    /// </summary>
+    public static string RecommendationsMangaListsSourceKey(string service) =>
+        RecommendationsMangaListsSourcePrefix + service;
+
+    public const string RecommendationsMangaListsSourcePrefix = "recommendations.mangalists.source.";
+
+    /// <summary>Per user, per tracker: when that manga list was last read in full or up to its page cap.</summary>
+    public static string RecommendationsMangaListsLastSyncKey(string service) =>
+        $"recommendations.mangalists.lastsync.{service}";
+
+    /// <summary>
     /// Kill-switch for the co-recommendation channel: whether recommendations may use the
     /// AniList/MAL "readers of X also read Y" graph on top of the semantic score.
     /// <para>

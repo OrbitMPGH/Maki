@@ -39,6 +39,7 @@ public static class JobLabels
         [nameof(KoreaderDocumentIndexJob)] = "health.job.koreaderDocumentIndex",
         [nameof(MangaBakaDumpRefreshJob)] = "health.job.mangaBakaDumpRefresh",
         [nameof(MangaBakaTableBackfillJob)] = "health.job.mangaBakaTableBackfill",
+        [nameof(MangaListSignalJob)] = "health.job.mangaListSignals",
         [nameof(MetadataRefreshJob)] = "health.job.metadataRefresh",
         [nameof(PrebuiltIndexJob)] = "health.job.prebuiltIndex",
         [nameof(ReadFileCleanupJob)] = "health.job.readFileCleanup",

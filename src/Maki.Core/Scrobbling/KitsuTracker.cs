@@ -627,11 +627,15 @@ public class KitsuTracker(
     /// mappings ride along in <c>included</c>, which is where the MAL and AniList ids come from.
     /// </summary>
     public async Task<IReadOnlyList<RemoteListEntry>> ListAsync(
+        int userId, IReadOnlyCollection<ScrobbleStatus> statuses, CancellationToken ct = default) =>
+        (await ReadListAsync(userId, statuses, ct)).Entries;
+
+    public async Task<RemoteList> ReadListAsync(
         int userId, IReadOnlyCollection<ScrobbleStatus> statuses, CancellationToken ct = default)
     {
         if (statuses.Count == 0)
         {
-            return [];
+            return new RemoteList([]);
         }
 
         var remoteUserId = await RemoteUserIdAsync(userId, ct);
@@ -645,11 +649,17 @@ public class KitsuTracker(
         {
             var data = await RequestAsync(userId, HttpMethod.Get,
                 $"/library-entries?filter[userId]={remoteUserId}&filter[kind]=manga&filter[status]={statusFilter}" +
-                "&include=manga,manga.mappings&fields[libraryEntries]=status,manga" +
-                "&fields[manga]=canonicalTitle,mappings&fields[mappings]=externalSite,externalId" +
+                "&include=manga,manga.mappings" +
+                "&fields[libraryEntries]=status,manga,progress,ratingTwenty,startedAt,finishedAt,progressedAt,updatedAt" +
+                "&fields[manga]=canonicalTitle,chapterCount,mappings&fields[mappings]=externalSite,externalId" +
                 $"&page[limit]={pageSize}&page[offset]={offset}", auth: true, ct: ct);
-            if (!data.TryGetProperty("data", out var rows) || rows.ValueKind != JsonValueKind.Array ||
-                rows.GetArrayLength() == 0)
+            if (!data.TryGetProperty("data", out var rows) || rows.ValueKind != JsonValueKind.Array)
+            {
+                truncated = true;
+                break;
+            }
+
+            if (rows.GetArrayLength() == 0)
             {
                 break;
             }
@@ -678,10 +688,16 @@ public class KitsuTracker(
                 }
 
                 long? malId = null, aniListId = null;
+                int? chapterCount = null;
                 var title = "";
                 if (included.TryGetValue(("manga", mangaId), out var manga))
                 {
-                    title = manga.TryGetProperty("attributes", out var ma) ? GetString(ma, "canonicalTitle") ?? "" : "";
+                    if (manga.TryGetProperty("attributes", out var ma))
+                    {
+                        title = GetString(ma, "canonicalTitle") ?? "";
+                        chapterCount = PositiveOrNull(GetInt(ma, "chapterCount"));
+                    }
+
                     foreach (var mappingId in RelationshipIds(manga, "mappings"))
                     {
                         if (!included.TryGetValue(("mappings", mappingId), out var mapping) ||
@@ -704,7 +720,14 @@ public class KitsuTracker(
                 }
 
                 entries.Add(new RemoteListEntry(
-                    mangaId, status, title, AniListId: aniListId, MalId: malId, KitsuId: kitsuId));
+                    mangaId, status, title, AniListId: aniListId, MalId: malId, KitsuId: kitsuId,
+                    Score: PositiveOrNull(GetInt(attrs, "ratingTwenty")) is { } twenty ? twenty / 2.0 : null,
+                    Chapters: GetInt(attrs, "progress"),
+                    TotalChapters: chapterCount,
+                    StartedOn: DayOf(attrs, "startedAt"),
+                    FinishedOn: DayOf(attrs, "finishedAt"),
+                    ProgressedAtUtc: AnimeListFields.ParseTimestamp(GetString(attrs, "progressedAt")),
+                    EditedAtUtc: AnimeListFields.ParseTimestamp(GetString(attrs, "updatedAt"))));
             }
 
             var hasNext = data.TryGetProperty("links", out var links) && GetString(links, "next") is not null;
@@ -723,8 +746,11 @@ public class KitsuTracker(
                 userId, maxOffset, entries.Count);
         }
 
-        return entries;
+        return new RemoteList(entries, truncated);
     }
+
+    private static DateOnly? DayOf(JsonElement attrs, string name) =>
+        AnimeListFields.ParseTimestamp(GetString(attrs, name)) is { } at ? DateOnly.FromDateTime(at) : null;
 
     /// <summary>The ids in a JSON:API relationship's <c>data</c>, whether it is to-one or to-many.</summary>
     private static IEnumerable<string> RelationshipIds(JsonElement resource, string relationship)

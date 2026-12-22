@@ -4951,6 +4951,10 @@ msgid "health.job.mangaBakaTableBackfill"
 msgstr "Prepare MangaBaka database tables"
 
 #: src/Maki.Api/Services/JobLabels.cs
+msgid "health.job.mangaListSignals"
+msgstr "Manga list sync for recommendations"
+
+#: src/Maki.Api/Services/JobLabels.cs
 msgid "health.job.metadataRefresh"
 msgstr "Refresh metadata"
 

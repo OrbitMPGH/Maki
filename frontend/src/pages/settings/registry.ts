@@ -1087,6 +1087,19 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
     }),
   },
   {
+    id: 'tracker-manga-list',
+    tab: 'integrations',
+    since: 'next',
+    title: msg`Use manga list for recommendations`,
+    permission: 'UseTrackers',
+    within: 'scrobbling',
+    nested: true,
+    keywords: msg({
+      message: `manga list, already read, read elsewhere, recommendations, taste, tracker list, stop recommending`,
+      comment: `Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.`,
+    }),
+  },
+  {
     id: 'import-lists',
     tab: 'integrations',
     title: msg`Import lists`,
