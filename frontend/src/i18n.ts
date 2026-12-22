@@ -293,6 +293,30 @@ function loadedSet(locale: LocaleCode) {
   return set
 }
 
+/** Ids something asked for before their slice had landed. */
+const missedIds = new Set<string>()
+i18n.on('missing', ({ id }) => missedIds.add(id))
+
+/**
+ * `i18n.load` re-renders every component that reads text. Slices land while the app is idle, mostly
+ * for pages nobody has opened yet, so only one that brings a missed id is worth that.
+ */
+function addMessages(locale: LocaleCode, messages: Record<string, string>) {
+  if (i18n.locale !== locale || !loadedSet(locale).has('core')) {
+    i18n.load(locale, messages)
+    return
+  }
+  Object.assign(i18n.messages, messages)
+  let awaited = false
+  for (const id of missedIds) {
+    if (Object.hasOwn(messages, id)) {
+      missedIds.delete(id)
+      awaited = true
+    }
+  }
+  if (awaited) i18n.activate(locale)
+}
+
 function loadSlice(locale: LocaleCode, slice: CatalogGroup | 'core'): Promise<void> {
   const set = loadedSet(locale)
   if (set.has(slice)) return Promise.resolve()
@@ -302,7 +326,7 @@ function loadSlice(locale: LocaleCode, slice: CatalogGroup | 'core'): Promise<vo
     const loader = slice === 'core' ? CORE_LOADERS[locale] : GROUP_LOADERS[slice][locale]
     pending = loader()
       .then(({ messages }) => {
-        i18n.load(locale, messages)
+        addMessages(locale, messages)
         set.add(slice)
       })
       .finally(() => {
@@ -326,13 +350,7 @@ export async function loadLocale(locale: LocaleCode): Promise<void> {
   activeLocale = locale
   i18n.activate(locale)
 
-  const groups = [...neededGroups]
-  if (groups.length === 0) return
-  const results = await Promise.allSettled(groups.map((g) => loadSlice(locale, g)))
-  if (seq === loadSeq && results.some((r) => r.status === 'fulfilled')) {
-    // Re-activate so React subscribers re-render with any slices that landed after core.
-    i18n.activate(locale)
-  }
+  await Promise.allSettled([...neededGroups].map((g) => loadSlice(locale, g)))
 }
 
 /**
@@ -343,12 +361,8 @@ export async function ensureCatalogGroup(group: CatalogGroup): Promise<void> {
   neededGroups.add(group)
   while (true) {
     const target = activeLocale
-    const hadSlice = loadedSet(target).has(group)
     await loadSlice(target, group)
-    if (target === activeLocale) {
-      if (!hadSlice && i18n.locale === target) i18n.activate(target)
-      return
-    }
+    if (target === activeLocale) return
   }
 }
 
