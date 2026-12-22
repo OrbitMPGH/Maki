@@ -76,7 +76,7 @@ export const VolumeHeadingsStickUnderToolbar: Story = {
         expect(rows.length).toBeGreaterThan(0)
         const offset = parseFloat(getComputedStyle(head()).top) || 0
         for (const row of rows) {
-          expect(Math.abs(parseFloat(getComputedStyle(row).top) - offset - head().getBoundingClientRect().height)).toBeLessThan(1)
+          expect(Math.abs(parseFloat(getComputedStyle(row).top) - offset - head().getBoundingClientRect().height)).toBeLessThan(0.3)
         }
       })
     await canvas.findByRole('button', { name: 'Select' })
