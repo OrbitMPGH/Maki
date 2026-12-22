@@ -815,6 +815,63 @@ def cmd_prepare(args: argparse.Namespace) -> int:
     return 0
 
 
+def released_by(cutoff: date) -> date:
+    """The last release date the app could show at the cutoff. The day itself is left out, like in
+    `is_post_cutoff_release`: a title known only by its year is dated 1 January, the global cutoff."""
+    return cutoff - timedelta(days=1)
+
+
+def cmd_released(args: argparse.Namespace) -> int:
+    """A prepared cohort as the app would see it: titles released from the cutoff on are neither
+    candidates nor targets. Seeds and readers stay, except readers left with too few targets.
+
+    In the reader80 cohort a title known only by the year of a mid-year cutoff counts as released."""
+    src, out_dir = Path(args.cohort_dir).resolve(), Path(args.out_dir).resolve()
+    cohort = json.loads((src / "cohort.json").read_text(encoding="utf-8"))
+    requests_sha = sha256_file(src / "requests.jsonl")
+    if out_dir == src or cohort.get("releasedFrom") or requests_sha != cohort["requestsJsonlSha256"]:
+        print("error: --cohort-dir must be an unchanged `prepare` folder, other than --out-dir", file=sys.stderr)
+        return 2
+    requests = [json.loads(line) for line in (src / "requests.jsonl").read_text(encoding="utf-8").splitlines()]
+    _, series_info = load_dump_crossref_and_series(Path(args.dump), set(load_index_meta(Path(args.index_meta))))
+    if compute_dump_series_digest(series_info) != cohort["dumpSeriesDigest"]:
+        print("error: --dump does not match the cohort", file=sys.stderr)
+        return 2
+
+    def released(ids: list[int], last: date) -> list[int]:
+        dates = {i: series_info.get(i) or {} for i in ids}
+        dates = {i: effective_publish_date(s.get("published_start_date"), s.get("year")) for i, s in dates.items()}
+        return [i for i in ids if dates[i] is None or dates[i] <= last]
+
+    starts = kept = 0
+    readers, lines = [], []
+    for reader, request in zip(cohort["readers"], requests, strict=True):
+        cutoff = parse_iso_date(reader["t_cut"])
+        assert cutoff is not None and request["user"] == reader["user_id"]
+        last = released_by(cutoff)
+        outcomes = {k: released(reader[k], last) for k in ("outcome_a", "outcome_a_retained", "outcome_b")}
+        if max(len(outcomes["outcome_a"]), len(outcomes["outcome_b"])) < cohort["filters"]["min_targets"]:
+            continue
+        starts += len(reader["outcome_a"])
+        kept += len(outcomes["outcome_a"])
+        readers.append(reader | outcomes | {"row_idx": len(readers), "max_publish_date": last.isoformat()})
+        lines.append(json.dumps(request | {
+            "positives": sorted({*outcomes["outcome_a"], *outcomes["outcome_b"]}),
+            "max_publish_date": last.isoformat(),
+        }, separators=(",", ":")))
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / "requests.jsonl").write_text("".join(f"{line}\n" for line in lines), encoding="utf-8")
+    cohort |= {
+        "readers": readers,
+        "releasedFrom": requests_sha,
+        "requestsJsonlSha256": sha256_file(out_dir / "requests.jsonl"),
+    }
+    (out_dir / "cohort.json").write_text(json.dumps(cohort, separators=(",", ":")), encoding="utf-8")
+    print(f"released : {len(readers)} of {len(requests)} readers, {kept} of their {starts} starts, in {out_dir}")
+    return 0
+
+
 def load_awareness(path: Path) -> tuple[dict[int, float], int]:
     awareness: dict[int, float] = {}
     ref_est = 0
@@ -978,6 +1035,7 @@ def evaluate_variant_on_subset(
         t_cut = parse_iso_date(r["t_cut"])
         t_end = parse_iso_date(r["t_end"])
         assert t_cut is not None and t_end is not None
+        published_by = parse_iso_date(r.get("max_publish_date")) or t_end
         seeds = r["seeds"]
         affinity_seeds = r.get("all_pre_seeds") or seeds
         exclude_set = set(r.get("exclude") or seeds)
@@ -992,7 +1050,7 @@ def evaluate_variant_on_subset(
                 eff = effective_publish_date(si.get("published_start_date"), si.get("year"))
                 if eff is None:
                     undated_catalog_picks += 1
-                elif eff > t_end:
+                elif eff > published_by:
                     future_leaks += 1
 
         seed_franchises: set[int] = set()
@@ -1020,12 +1078,12 @@ def evaluate_variant_on_subset(
                 return True
             return False
 
-        # Verify no impossible post-t_end target slipped into the IDCG denominator
+        # Verify no target the page could not hold slipped into the IDCG denominator
         for t_sid in set(r["outcome_a"]) | set(r.get("outcome_a_retained") or []) | set(r["outcome_b"]):
             si = series_info.get(t_sid)
             if si is not None:
                 eff = effective_publish_date(si.get("published_start_date"), si.get("year"))
-                if eff is not None and eff > t_end:
+                if eff is not None and eff > published_by:
                     impossible_targets += 1
 
         # Outcome A (all eligible dated starts, primary discovery signal)
@@ -1609,6 +1667,12 @@ def main(argv: list[str] | None = None) -> int:
         help="Optional page-share provenance JSON whose readerIds should be excluded from the cohort.",
     )
 
+    p_rel = sub.add_parser("released", help="Derive the released-only cohort from a prepared one.")
+    p_rel.add_argument("--cohort-dir", required=True)
+    p_rel.add_argument("--dump", required=True)
+    p_rel.add_argument("--index-meta", required=True)
+    p_rel.add_argument("--out-dir", required=True)
+
     p_grade = sub.add_parser("grade", help="Grade temporal picks from eval-reco-labels.cs.")
     p_grade.add_argument("--cohort", required=True)
     p_grade.add_argument("--picks-dir", required=True)
@@ -1629,6 +1693,8 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
     if args.cmd == "prepare":
         return cmd_prepare(args)
+    if args.cmd == "released":
+        return cmd_released(args)
     return cmd_grade(args)
 
 
