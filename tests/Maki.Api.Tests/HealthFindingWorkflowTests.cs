@@ -345,6 +345,29 @@ public sealed class HealthFindingWorkflowTests : IDisposable
     }
 
     [Fact]
+    public async Task A_disk_that_is_gone_does_not_stop_the_search_for_moved_files()
+    {
+        using var db = fixture.NewContext();
+        var lib = await SeedLinked(db);
+        await MoveFolder(db, lib, "Series (2024)");
+        // More missing files than SQLite takes parameters, all with the name the search is about.
+        var gone = Enumerable.Range(1, 33_000)
+            .Select(i => new ChapterFile { SeriesId = lib.Series.Id, RelativePath = Path.Combine("Other", $"{i}", "Series Ch.1.cbz") }).ToList();
+        db.ChapterFiles.AddRange(gone); await db.SaveChangesAsync();
+        db.HealthFiles.AddRange(gone.Select(f => new HealthFile
+            { RootFolderId = lib.Root.Id, RelativePath = f.RelativePath, ChapterFileId = f.Id, SeriesId = lib.Series.Id, Size = -1 }));
+        await db.SaveChangesAsync();
+        var missing = await db.HealthFiles.Where(f => f.Size < 0).Select(f => f.Id).ToListAsync();
+
+        var ambiguous = new HashSet<int>();
+        Assert.Empty(await HealthMovedFiles.FindAsync(db, missing, default, ambiguous));
+
+        // They all claim the one file found, so every record made it through the search.
+        Assert.Equal(missing.Count, ambiguous.Count);
+        Assert.Contains(lib.File.Id, missing);
+    }
+
+    [Fact]
     public async Task The_missing_filter_offers_moved_files_for_one_relink_and_groups_the_rest_by_folder()
     {
         using var db = fixture.NewContext();

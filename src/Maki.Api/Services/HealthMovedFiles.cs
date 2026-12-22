@@ -47,8 +47,11 @@ public static class HealthMovedFiles
     public static async Task<Dictionary<int, Found>> FindAsync(MakiDbContext db, IReadOnlyCollection<int> missingIds, CancellationToken ct,
         ISet<int>? ambiguous = null)
     {
+        // An unmounted disk makes every file missing, so each id list goes as one JSON parameter:
+        // SQLite refuses a statement with more than 32,766 of them.
+        var askedIds = missingIds.ToArray();
         var asking = await db.HealthFiles.AsNoTracking()
-            .Where(f => missingIds.Contains(f.Id) && !f.Removed && f.Size < 0 && f.ChapterFileId != null)
+            .Where(f => EF.Parameter(askedIds).Contains(f.Id) && !f.Removed && f.Size < 0 && f.ChapterFileId != null)
             .Select(f => new { f.RootFolderId, f.RelativePath }).ToListAsync(ct);
         if (asking.Count == 0) return [];
         var rootIds = asking.Select(a => a.RootFolderId).Distinct().ToList();
@@ -60,8 +63,8 @@ public static class HealthMovedFiles
                 .ToListAsync(ct))
             .Where(m => askedNames.Contains(FileName(m.RelativePath)))
             .ToList();
-        var recordIds = missing.Select(m => m.ChapterFileId).ToList();
-        var records = await db.ChapterFiles.AsNoTracking().Where(f => recordIds.Contains(f.Id))
+        var recordIds = missing.Select(m => m.ChapterFileId).ToArray();
+        var records = await db.ChapterFiles.AsNoTracking().Where(f => EF.Parameter(recordIds).Contains(f.Id))
             .Select(f => new { f.Id, f.SeriesId, f.Size, f.PageCount }).ToDictionaryAsync(f => f.Id, ct);
 
         var names = missing.Select(m => FileName(m.RelativePath)).ToHashSet(NameComparer);
@@ -87,18 +90,18 @@ public static class HealthMovedFiles
             .Where(s => s.RootFolderId == rootId && HealthMatchService.Contains(s.FolderName, path))
             .OrderByDescending(s => s.FolderName.Length).Select(s => (int?)s.Id).FirstOrDefault();
 
-        var candidateIds = candidates.Select(c => c.Id).ToList();
-        var candidatePages = (await db.HealthFiles.AsNoTracking().Where(f => candidateIds.Contains(f.Id))
+        var candidateIds = candidates.Select(c => c.Id).ToArray();
+        var candidatePages = (await db.HealthFiles.AsNoTracking().Where(f => EF.Parameter(candidateIds).Contains(f.Id))
                 .Select(f => new { f.Id, f.AnalysisJson }).ToListAsync(ct))
             .ToDictionary(f => f.Id, f => Pages(f.AnalysisJson));
-        var ids = missing.Select(m => m.Id).ToList();
+        var ids = missing.Select(m => m.Id).ToArray();
         var oldHashes = (await db.HealthFileVersions.AsNoTracking()
-                .Where(v => ids.Contains(v.FileId) && v.ContentHash != null)
+                .Where(v => EF.Parameter(ids).Contains(v.FileId) && v.ContentHash != null)
                 .Select(v => new { v.FileId, v.ContentHash }).ToListAsync(ct))
             .Concat(missing.Where(m => m.ContentHash != null).Select(m => new { FileId = m.Id, m.ContentHash }))
             .ToLookup(v => v.FileId, v => v.ContentHash!);
-        var allOld = oldHashes.SelectMany(g => g).Distinct().ToList();
-        var oldPages = (await db.HealthAnalyses.AsNoTracking().Where(a => allOld.Contains(a.ContentHash))
+        var allOld = oldHashes.SelectMany(g => g).Distinct().ToArray();
+        var oldPages = (await db.HealthAnalyses.AsNoTracking().Where(a => EF.Parameter(allOld).Contains(a.ContentHash))
                 .Select(a => new { a.ContentHash, a.AnalysisJson }).ToListAsync(ct))
             .GroupBy(a => a.ContentHash).ToDictionary(g => g.Key, g => Pages(g.First().AnalysisJson));
 
