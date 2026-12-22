@@ -4859,6 +4859,10 @@ msgid "health.job.chapterPageCounts"
 msgstr "Count chapter pages"
 
 #: src/Maki.Api/Services/JobLabels.cs
+msgid "health.job.releaseContents"
+msgstr "Read volume contents on sources"
+
+#: src/Maki.Api/Services/JobLabels.cs
 msgid "health.job.checkForUpdates"
 msgstr "Check for updates"
 

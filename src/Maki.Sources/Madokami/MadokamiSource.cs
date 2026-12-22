@@ -26,7 +26,8 @@ public partial class MadokamiSource(
     IHttpClientFactory httpClientFactory,
     IAppSettings settings,
     ILogger<MadokamiSource> logger,
-    string? stagingRoot = null) : ISource, ILoginSource, IPreviewPagesSource, IPageCountSource, IWebReleaseSource
+    string? stagingRoot = null) : ISource, ILoginSource, IPreviewPagesSource, IPageCountSource, IWebReleaseSource,
+    IArchiveReleaseSource
 {
     public const string HttpClientName = "source-madokami";
 
@@ -168,6 +169,10 @@ public partial class MadokamiSource(
     }
 
     public async Task<IReadOnlyList<SourceChapter>> ListChaptersAsync(
+        string sourceSeriesId, string? languageFilter = null, CancellationToken ct = default) =>
+        (await ListWithReleasesAsync(sourceSeriesId, languageFilter, ct)).Chapters;
+
+    public async Task<ChapterListing> ListWithReleasesAsync(
         string sourceSeriesId, string? languageFilter = null, CancellationToken ct = default)
     {
         var series = RequireSeriesPath(sourceSeriesId);
@@ -177,9 +182,10 @@ public partial class MadokamiSource(
 
         // The series folder comes first, so where a subfolder repeats a chapter the top-level file wins,
         // unless only the other one is the web release.
-        foreach (var folder in listing.Folders
-                     .Where(f => f.Name.StartsWith('!') && f.Path.StartsWith(series + "/", StringComparison.Ordinal) && IsSafePath(f.Path))
-                     .Take(MaxSubfolders))
+        var folders = listing.Folders
+            .Where(f => f.Name.StartsWith('!') && f.Path.StartsWith(series + "/", StringComparison.Ordinal) && IsSafePath(f.Path))
+            .ToList();
+        foreach (var folder in folders.Take(MaxSubfolders))
         {
             var sub = ParseListing(await GetStringAsync(EncodePath(folder.Path), login, ct));
             files.AddRange(sub.Files);
@@ -189,9 +195,51 @@ public partial class MadokamiSource(
             same => same.FirstOrDefault(c => IsWebRelease(c.SourceChapterId)) ?? same.First());
         // Normalize keeps "004" and "v01 c004" apart, yet sync files both under one chapter and takes the first.
         var web = chapters.Where(c => IsWebRelease(c.SourceChapterId)).ToLookup(c => (c.Number, c.Language));
-        return [.. chapters.Where(c => IsWebRelease(c.SourceChapterId) || c.Number is null ||
+        chapters = [.. chapters.Where(c => IsWebRelease(c.SourceChapterId) || c.Number is null ||
             !web[(c.Number, c.Language)].Any(w => w.Volume is null || c.Volume is null))];
+        // A page with no table at all parses as an empty folder, so an empty listing proves nothing gone.
+        return new ChapterListing(chapters, Complete: true, Releases: new ReleaseListing(
+            [.. files.Select(ToRelease).OfType<SourceReleaseFile>().DistinctBy(f => f.Path, StringComparer.Ordinal)],
+            Complete: files.Count > 0 && folders.Count <= MaxSubfolders));
     }
+
+    /// <summary>Past this a range is a typo rather than contents.</summary>
+    private const int MaxNamedChapters = 2000;
+
+    /// <summary>The archive as a release, or null when it holds a single chapter or says nothing.</summary>
+    internal static SourceReleaseFile? ToRelease(ListedFile file)
+    {
+        var parsed = ReleaseNameParser.ParseFileName(file.Name);
+        var volume = AsVolume(parsed);
+        var range = parsed is { Number: { } first, NumberEnd: { } last } && last - first >= 1 ? (first, last) : ((decimal, decimal)?)null;
+        if (!volume.IsVolume && range is null)
+        {
+            return null;
+        }
+
+        return new SourceReleaseFile(file.Path, LanguageOf(file.Path), file.Size, file.Uploaded,
+            volume.Volume, volume.VolumeEnd ?? volume.Volume, range is { } named ? Named(named.Item1, named.Item2) : []);
+    }
+
+    /// <summary>"c006-014.5" names 6, 7 … 14 and 14.5: the whole numbers, and the ends as written.</summary>
+    private static IReadOnlyList<decimal> Named(decimal first, decimal last)
+    {
+        if (last - first > MaxNamedChapters)
+        {
+            return [];
+        }
+
+        var numbers = new SortedSet<decimal> { first, last };
+        for (var n = decimal.Ceiling(first); n <= last; n++)
+        {
+            numbers.Add(n);
+        }
+
+        return [.. numbers];
+    }
+
+    public Task<IReadOnlyList<string>> ReadPageNamesAsync(string path, CancellationToken ct = default) =>
+        ReaderEntriesAsync(RequireArchivePath(path), ct);
 
     /// <summary>
     /// A single chapter whose name says Digital, dig or web. Not under "!scanlation", where fan scans of a
@@ -209,7 +257,7 @@ public partial class MadokamiSource(
         return parsed.Number is { } number && !(parsed.NumberEnd - number >= 1) && ReleaseTags.IsWebRelease(parsed.Tags);
     }
 
-    internal sealed record ListedFile(string Path, string Name, DateTime? Uploaded);
+    internal sealed record ListedFile(string Path, string Name, DateTime? Uploaded, long? Size = null);
 
     internal sealed record ListedFolder(string Path, string Name);
 
@@ -243,7 +291,9 @@ public partial class MadokamiSource(
                 continue;
             }
 
-            files.Add(new ListedFile(path, name, cells.Length > 2 ? ParseTime(cells[2].TextContent) : null));
+            files.Add(new ListedFile(path, name,
+                cells.Length > 2 ? ParseTime(cells[2].TextContent) : null,
+                cells.Length > 1 ? ParseSize(cells[1].TextContent) : null));
         }
 
         return new Listing(files, folders);
@@ -301,7 +351,7 @@ public partial class MadokamiSource(
 
     public async Task<ChapterPages> GetPagesAsync(SourceChapter chapter, CancellationToken ct = default)
     {
-        RequireArchivePath(chapter);
+        RequireArchivePath(chapter.SourceChapterId);
         var login = await RequireLoginAsync(ct);
         SweepStaleStaging();
         var directory = Path.Combine(_stagingRoot, Guid.NewGuid().ToString("N"));
@@ -340,7 +390,7 @@ public partial class MadokamiSource(
     /// </summary>
     public async Task<ChapterPages> GetPreviewPagesAsync(SourceChapter chapter, CancellationToken ct = default)
     {
-        var path = RequireArchivePath(chapter);
+        var path = RequireArchivePath(chapter.SourceChapterId);
         var entries = await ReaderEntriesAsync(path, ct);
         // The downloader names each page by the extension its URL path ends in.
         var url = UrlFor(path);
@@ -350,12 +400,10 @@ public partial class MadokamiSource(
     }
 
     public async Task<int> CountPagesAsync(SourceChapter chapter, CancellationToken ct = default) =>
-        (await ReaderEntriesAsync(RequireArchivePath(chapter), ct)).Count;
+        (await ReaderEntriesAsync(RequireArchivePath(chapter.SourceChapterId), ct)).Count;
 
-    private static string RequireArchivePath(SourceChapter chapter) =>
-        IsSafePath(chapter.SourceChapterId) && IsArchive(chapter.SourceChapterId)
-            ? chapter.SourceChapterId
-            : throw new ArgumentException($"Not a Madokami archive path: {chapter.SourceChapterId}");
+    private static string RequireArchivePath(string path) =>
+        IsSafePath(path) && IsArchive(path) ? path : throw new ArgumentException($"Not a Madokami archive path: {path}");
 
     /// <summary>The archive's image entries in reading order, as the reader page lists them.</summary>
     private async Task<IReadOnlyList<string>> ReaderEntriesAsync(string path, CancellationToken ct)
@@ -363,23 +411,24 @@ public partial class MadokamiSource(
         // The reader takes the whole path as one segment, so its slashes are encoded twice.
         var html = Encoding.UTF8.GetString(await GetFromReaderAsync(
             $"reader/{Uri.EscapeDataString(Uri.EscapeDataString("/" + path))}", ct));
-        var json = Parser.ParseDocument(html).QuerySelector("#reader")?.GetAttribute("data-files");
-        List<string>? files = null;
+        var json = Parser.ParseDocument(html).QuerySelector("#reader")?.GetAttribute("data-files")
+                   ?? throw new InvalidOperationException($"Madokami's reader page for {path} has no page list");
+        List<string>? files;
         try
         {
-            files = json is null ? null : JsonSerializer.Deserialize<List<string>>(json);
+            files = JsonSerializer.Deserialize<List<string>>(json);
         }
         catch (JsonException ex)
         {
-            logger.LogDebug(ex, "Madokami's reader listed {Path} in a form Maki cannot read", path);
+            throw new InvalidOperationException($"Madokami's reader listed {path} in a form Maki cannot read", ex);
         }
 
         var entries = (files ?? []).Where(CbzReader.IsImage).Order(NaturalFileNameComparer.Instance).ToList();
         return entries.Count switch
         {
-            0 => throw new InvalidOperationException($"Madokami's reader lists no pages for {path}"),
+            0 => throw new ReleaseUnreadableException($"Madokami's reader lists no pages for {path}"),
             > ArchiveHealthAnalyzer.MaxPages =>
-                throw new InvalidDataException($"Madokami archive has more than {ArchiveHealthAnalyzer.MaxPages} pages"),
+                throw new ReleaseUnreadableException($"Madokami archive has more than {ArchiveHealthAnalyzer.MaxPages} pages"),
             _ => entries
         };
     }
@@ -750,6 +799,23 @@ public partial class MadokamiSource(
             DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var time)
             ? time
             : null;
+
+    [GeneratedRegex(@"^([0-9]+(?:\.[0-9]+)?)\s*([KMGT]?)B?$", RegexOptions.IgnoreCase)]
+    private static partial Regex SizePattern();
+
+    private static long? ParseSize(string text)
+    {
+        var match = SizePattern().Match(text.Trim());
+        if (!match.Success || !decimal.TryParse(match.Groups[1].Value, NumberStyles.AllowDecimalPoint,
+                CultureInfo.InvariantCulture, out var amount) || amount > 1_000_000_000_000m)
+        {
+            return null;
+        }
+
+        var power = "KMGT".IndexOf(match.Groups[2].Value.ToUpperInvariant(), StringComparison.Ordinal);
+        var unit = match.Groups[2].Value.Length == 0 ? 1m : 1L << (10 * (power + 1));
+        return amount * unit <= long.MaxValue ? (long)(amount * unit) : null;
+    }
 
     private void SweepStaleStaging()
     {

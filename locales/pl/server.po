@@ -6887,6 +6887,11 @@ msgstr "Zmierz pliki rozdziałów"
 msgid "health.job.chapterPageCounts"
 msgstr "Policz strony rozdziałów"
 
+#. English: Read volume contents on sources
+#: src/Maki.Api/Services/JobLabels.cs
+msgid "health.job.releaseContents"
+msgstr ""
+
 #. English: Check for updates
 #: src/Maki.Api/Services/JobLabels.cs
 #, fuzzy

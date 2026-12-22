@@ -6886,6 +6886,11 @@ msgstr "Измерение файлов глав"
 msgid "health.job.chapterPageCounts"
 msgstr "Подсчёт страниц глав"
 
+#. English: Read volume contents on sources
+#: src/Maki.Api/Services/JobLabels.cs
+msgid "health.job.releaseContents"
+msgstr ""
+
 #. English: Check for updates
 #: src/Maki.Api/Services/JobLabels.cs
 #, fuzzy

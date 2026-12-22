@@ -3163,6 +3163,63 @@ namespace Maki.Data.Migrations
                     b.ToTable("SourceQualitySamples");
                 });
 
+            modelBuilder.Entity("Maki.Core.Entities.SourceRelease", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("Contents")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("ContentsFailures")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("ContentsReadAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("ContentsRetryAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("FirstSeenAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Language")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("MarkersJson")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Path")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<long?>("SizeBytes")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("SourceMappingId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("UploadedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("VolumeEnd")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("VolumeStart")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Contents", "VolumeStart");
+
+                    b.HasIndex("SourceMappingId", "Path")
+                        .IsUnique();
+
+                    b.ToTable("SourceReleases");
+                });
+
             modelBuilder.Entity("Maki.Core.Entities.SourceSearchState", b =>
                 {
                     b.Property<int>("SeriesId")
@@ -4833,6 +4890,17 @@ namespace Maki.Data.Migrations
                 });
 
             modelBuilder.Entity("Maki.Core.Entities.SourceQualitySample", b =>
+                {
+                    b.HasOne("Maki.Core.Entities.SourceMapping", "SourceMapping")
+                        .WithMany()
+                        .HasForeignKey("SourceMappingId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("SourceMapping");
+                });
+
+            modelBuilder.Entity("Maki.Core.Entities.SourceRelease", b =>
                 {
                     b.HasOne("Maki.Core.Entities.SourceMapping", "SourceMapping")
                         .WithMany()

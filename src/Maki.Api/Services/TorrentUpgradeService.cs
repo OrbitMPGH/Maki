@@ -1341,7 +1341,9 @@ public class TorrentUpgradeService(
             {
                 var first = (int)decimal.Ceiling(volumes.Start);
                 var last = (int)Math.Min(decimal.Floor(volumes.End), first + MaxPlaceholders);
-                var mapped = chapters.Select(VolumeOf).OfType<int>().ToHashSet();
+                // A volume entry a source listed says the volume exists, not which chapters are in it.
+                var mapped = chapters.Where(c => c.ChapterFileId is not null || !Chapter.IsVolumeEntry(c))
+                    .Select(VolumeOf).OfType<int>().ToHashSet();
                 for (var v = first; v <= last && known; v++)
                 {
                     known = mapped.Contains(v);

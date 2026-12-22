@@ -258,6 +258,9 @@ public class ChapterSyncService(
                     }
                 }
 
+                var releases = listing.Releases is null
+                    ? null
+                    : await db.SourceReleases.Where(r => r.SourceMappingId == mapping.Id).ToListAsync(ct);
                 var snapshotLinks = new Dictionary<Chapter, SourceChapter>();
                 var claims = EditedClaims(existing, sourceChapters, mapping.Id);
                 // A renumbered row this mapping links is found only through its link, never by its new
@@ -354,6 +357,10 @@ public class ChapterSyncService(
                     firstSnapshot || firstSinceRestore ? null : listedUpTo ?? decimal.MinValue,
                     removeUnlisted: listing.Complete, folded.Parts,
                     source.ReplacesUploadsInPlace ? replacedUploads : null);
+                if (listing.Releases is { } listed)
+                {
+                    SourceReleaseCatalogue.Reconcile(db, mapping, releases!, listed, DateTime.UtcNow);
+                }
 
                 if (idsBeforeMove is not null)
                 {
@@ -605,7 +612,7 @@ public class ChapterSyncService(
     /// </summary>
     private async Task<(ChapterListing Listing, (string Id, string Url)? MovedFrom)> ListFollowingMoveAsync(
         ISource source, SourceMapping mapping, Series series, ChapterListingDepth depth, bool freshSnapshot,
-        ScanlationGroupPreference groups, Task<IReadOnlyList<SourceChapter>>? prefetched, CancellationToken ct)
+        ScanlationGroupPreference groups, Task<ChapterListing>? prefetched, CancellationToken ct)
     {
         try
         {
@@ -745,7 +752,7 @@ public class ChapterSyncService(
     private async Task<ChapterListing> ListAsync(
         ISource source, SourceMapping mapping, ChapterListingDepth depth, bool freshSnapshot,
         ScanlationGroupPreference groups, CancellationToken ct,
-        Task<IReadOnlyList<SourceChapter>>? prefetched = null)
+        Task<ChapterListing>? prefetched = null)
     {
         if (source is IScanlationGroupSource multi)
         {
@@ -770,13 +777,13 @@ public class ChapterSyncService(
             return newestPages;
         }
 
-        var chapters = await (prefetched ?? source.ListChaptersAsync(mapping.SourceSeriesId, mapping.LanguageFilter, ct));
-        if (source is INewestFirstChapterSource && chapters.Count > 0)
+        var listing = await (prefetched ?? ListUncachedAsync(source, mapping.SourceSeriesId, mapping.LanguageFilter, ct));
+        if (source is INewestFirstChapterSource && listing.Chapters.Count > 0)
         {
             listingSchedule?.Walked(mapping.Id);
         }
 
-        return new ChapterListing(chapters, Complete: true);
+        return listing;
     }
 
     /// <summary>
@@ -787,10 +794,10 @@ public class ChapterSyncService(
     /// links an earlier mapping in the loop may still change), and anything after a move, which lists
     /// again under the new id. Nothing here touches the context.
     /// </summary>
-    private Dictionary<int, (ISource Source, Task<IReadOnlyList<SourceChapter>> Listing)> PrefetchListings(
+    private Dictionary<int, (ISource Source, Task<ChapterListing> Listing)> PrefetchListings(
         List<SourceMapping> liveMappings, ChapterListingDepth depth, CancellationToken ct)
     {
-        var started = new Dictionary<int, (ISource, Task<IReadOnlyList<SourceChapter>>)>();
+        var started = new Dictionary<int, (ISource, Task<ChapterListing>)>();
         if (liveMappings.Count < 2)
         {
             return started;
@@ -827,9 +834,11 @@ public class ChapterSyncService(
     }
 
     // Async so a source that throws before its first await faults the task instead of the prefetch.
-    private static async Task<IReadOnlyList<SourceChapter>> ListUncachedAsync(
+    private static async Task<ChapterListing> ListUncachedAsync(
         ISource source, string sourceSeriesId, string? languageFilter, CancellationToken ct) =>
-        await source.ListChaptersAsync(sourceSeriesId, languageFilter, ct);
+        source is IArchiveReleaseSource archives
+            ? await archives.ListWithReleasesAsync(sourceSeriesId, languageFilter, ct)
+            : new ChapterListing(await source.ListChaptersAsync(sourceSeriesId, languageFilter, ct), Complete: true);
 
     internal static KnownChapters KnownChaptersOf(SourceMapping mapping) =>
         new(mapping.ChapterLinks.Where(l => l.SourceChapterId.Length > 0).Select(l => l.SourceChapterId),

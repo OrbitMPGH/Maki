@@ -6886,6 +6886,11 @@ msgstr "测量章节文件"
 msgid "health.job.chapterPageCounts"
 msgstr "统计章节页数"
 
+#. English: Read volume contents on sources
+#: src/Maki.Api/Services/JobLabels.cs
+msgid "health.job.releaseContents"
+msgstr ""
+
 #. English: Check for updates
 #: src/Maki.Api/Services/JobLabels.cs
 #, fuzzy
