@@ -1,6 +1,6 @@
 # v14: linked trackers' manga lists as reading evidence (2026-12-22)
 
-Working files: `.artifacts/reco-tracker-lists/` (scripts, requests, picks). Requests and per-reader pages stay local; only aggregates are here. Dev readers only (`dated_split(...) == 'dev'`). The confirm side and the reserve were not read, there was no paid judge, and nothing was trained. The code is on a branch and the owner has not accepted it yet.
+Working files: `.artifacts/reco-tracker-lists/` (scripts, requests, picks). Requests and per-reader pages stay local; only aggregates are here. Dev readers only (`dated_split(...) == 'dev'`). The confirm side and the reserve were not read, there was no paid judge, and nothing was trained. In the app it is off until a reader turns it on for a tracker.
 
 ## Result
 
