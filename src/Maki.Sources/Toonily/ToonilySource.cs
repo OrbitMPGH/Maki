@@ -1,7 +1,4 @@
-using System.Globalization;
-using System.Text.RegularExpressions;
 using AngleSharp.Dom;
-using AngleSharp.Html.Parser;
 using Maki.Core.Http;
 using Maki.Core.Parsing;
 using Maki.Core.Sources;
@@ -235,14 +232,7 @@ public partial class ToonilySource(IHtmlFetcher htmlFetcher) : ISource
 
         text = text.Trim();
 
-        if (DateTime.TryParseExact(
-                text, "MMM d, yy", CultureInfo.InvariantCulture,
-                DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var absolute))
-        {
-            return absolute;
-        }
-
-        return RelativeDate.Parse(text);
+        return UtcDate.ParseExact(text, "MMM d, yy") ?? RelativeDate.Parse(text);
     }
 
     // ── Page images ───────────────────────────────────────────────────

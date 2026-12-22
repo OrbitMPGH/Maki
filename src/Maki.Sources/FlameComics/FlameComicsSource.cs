@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Text.Json;
-using AngleSharp.Html.Parser;
 using Maki.Core.Http;
 using Maki.Core.Parsing;
 using Maki.Core.Sources;
@@ -211,7 +210,5 @@ public class FlameComicsSource(IHtmlFetcher htmlFetcher) : ISource
     }
 
     private static DateTime? UnixTime(JsonElement element, string name) =>
-        element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number
-            ? DateTimeOffset.FromUnixTimeSeconds(value.GetInt64()).UtcDateTime
-            : null;
+        element.Int64OrNull(name) is { } seconds ? DateTimeOffset.FromUnixTimeSeconds(seconds).UtcDateTime : null;
 }

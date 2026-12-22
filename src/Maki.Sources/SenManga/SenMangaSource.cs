@@ -125,12 +125,7 @@ public class SenMangaSource(IHttpClientFactory httpClientFactory) : ISource
                 $"No page list in the response for api/read/{chapter.SourceSeriesId}/{chapter.SourceChapterId}");
         }
 
-        var pages = read.Pages
-            .Where(url => !string.IsNullOrEmpty(url))
-            .Select(url => new PageRequest(url))
-            .ToList();
-
-        return new ChapterPages(pages);
+        return new ChapterPages(read.Pages.ToPageRequests());
     }
 
     private sealed class SearchResponse

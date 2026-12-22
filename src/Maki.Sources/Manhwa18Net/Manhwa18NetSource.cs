@@ -1,7 +1,5 @@
-using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using AngleSharp.Html.Parser;
 using Maki.Core.Http;
 using Maki.Core.Parsing;
 using Maki.Core.Sources;
@@ -54,8 +52,7 @@ public partial class Manhwa18NetSource(IHtmlFetcher htmlFetcher) : ISource
     {
         // https://manhwa18.net/manga/{slug} — a chapter URL adds a second segment and must
         // not resolve to its series (SourceUrl.PathTail alone can't tell the two apart).
-        var tail = SourceUrl.PathTail(url, BaseUrl, "/manga/");
-        return tail is not null && !tail.Contains('/') ? tail : null;
+        return UrlText.OnlySegmentAfter(url, BaseUrl, "/manga/");
     }
 
     public async Task<IReadOnlyList<SourceSeriesResult>> SearchAsync(string title, CancellationToken ct = default)
@@ -158,7 +155,7 @@ public partial class Manhwa18NetSource(IHtmlFetcher htmlFetcher) : ISource
                 // has to ride along as Title or the row collapses into every other unparsed one.
                 Title: parsed.Number is null ? label : null,
                 language,
-                ReleaseDate(row),
+                row.UtcDateOrNull("created_at"),
                 Url: $"{BaseUrl}/manga/{sourceSeriesId}/{slug}"), label));
         }
 
@@ -176,22 +173,11 @@ public partial class Manhwa18NetSource(IHtmlFetcher htmlFetcher) : ISource
         var props = await GetPagePropsAsync(
             $"{BaseUrl}/manga/{chapter.SourceSeriesId}/{chapter.SourceChapterId}", ct);
 
-        // Sent on every page request: both CDNs answered fine without one in the live probe, but
-        // Keiyoushi's extension sends the site Referer on image requests, so this does too.
-        var headers = PageRequests.RefererHeader(BaseUrl);
-
-        var pages = new List<PageRequest>();
-        if (props.TryGetArray("chapterImages", out var images))
-        {
-            foreach (var image in images.EnumerateArray())
-            {
-                var src = JsonRead.Property(image, "src");
-                if (!string.IsNullOrEmpty(src))
-                {
-                    pages.Add(new PageRequest(src, headers));
-                }
-            }
-        }
+        // The Referer goes on every page request: both CDNs answered fine without one in the live probe,
+        // but Keiyoushi's extension sends the site Referer on image requests, so this does too.
+        List<PageRequest> pages = props.TryGetArray("chapterImages", out var images)
+            ? images.EnumerateArray().Select(image => JsonRead.Property(image, "src")).ToPageRequests(BaseUrl)
+            : [];
 
         if (pages.Count == 0 && props.TryGetProperty("chapterContent", out var contentEl) &&
             contentEl.ValueKind == JsonValueKind.String)
@@ -199,14 +185,9 @@ public partial class Manhwa18NetSource(IHtmlFetcher htmlFetcher) : ISource
             // Fallback for when chapterImages is absent: the same list rendered as <img> HTML.
             // src first, then data-src, then data-lazy-src, mirroring the Keiyoushi extension.
             var doc = await HtmlRead.ParseAsync(contentEl.GetString() ?? string.Empty, ct);
-            foreach (var img in doc.QuerySelectorAll("img"))
-            {
-                var src = img.GetAttribute("src") ?? img.GetAttribute("data-src") ?? img.GetAttribute("data-lazy-src");
-                if (!string.IsNullOrEmpty(src))
-                {
-                    pages.Add(new PageRequest(src, headers));
-                }
-            }
+            pages = doc.QuerySelectorAll("img")
+                .Select(img => img.GetAttribute("src") ?? img.GetAttribute("data-src") ?? img.GetAttribute("data-lazy-src"))
+                .ToPageRequests(BaseUrl);
         }
 
         if (pages.Count == 0)
@@ -240,7 +221,4 @@ public partial class Manhwa18NetSource(IHtmlFetcher htmlFetcher) : ISource
 
         return props.Clone();
     }
-
-    private static DateTime? ReleaseDate(JsonElement row) =>
-        row.UtcDateOrNull("created_at");
 }

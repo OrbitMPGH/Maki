@@ -3,7 +3,6 @@ using System.Net;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using AngleSharp.Dom;
-using AngleSharp.Html.Parser;
 using Maki.Core.Parsing;
 using Maki.Core.Sources;
 using Maki.Sources.Common;
@@ -167,13 +166,7 @@ public partial class TapasSource(IHttpClientFactory httpClientFactory) : ISource
 
         var article = doc.QuerySelector("article.viewer__body")
                       ?? throw new InvalidOperationException($"Tapas {path} has no episode viewer");
-        var headers = PageRequests.RefererHeader(BaseUrl);
-        var pages = article.QuerySelectorAll("img.content__img")
-            .Select(ImageUrl)
-            .Where(u => u is not null)
-            .Select(u => new PageRequest(u!, headers))
-            .ToList();
-        return new ChapterPages(pages);
+        return new ChapterPages(article.QuerySelectorAll("img.content__img").Select(ImageUrl).ToPageRequests(BaseUrl));
     }
 
     private sealed record Episode(string Id, string? Title, int Scene, DateTime? Published, bool Locked);
@@ -181,18 +174,15 @@ public partial class TapasSource(IHttpClientFactory httpClientFactory) : ISource
     private static Episode? EpisodeOf(JsonElement row)
     {
         var id = JsonRead.Property(row, "id");
-        if (id is null || !IsNumeric(id) || id == "0" || Flag(row, "scheduled") || Flag(row, "book"))
+        if (id is null || !IsNumeric(id) || id == "0" || row.IsTrue("scheduled") || row.IsTrue("book"))
         {
             return null;
         }
 
         var title = (JsonRead.Property(row, "title") ?? JsonRead.Property(row, "escape_title"))?.Trim();
         var scene = row.TryGetProperty("scene", out var s) ? JsonRead.Int(s) ?? 0 : 0;
-        DateTime? published = DateTime.TryParse(JsonRead.Property(row, "publish_date"), CultureInfo.InvariantCulture,
-            DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var date)
-            ? date
-            : null;
-        var open = Flag(row, "free") || Flag(row, "unlocked") || Flag(row, "free_access");
+        var published = UtcDate.Parse(JsonRead.Property(row, "publish_date"));
+        var open = row.IsTrue("free") || row.IsTrue("unlocked") || row.IsTrue("free_access");
         return new Episode(id, string.IsNullOrEmpty(title) ? null : WebUtility.HtmlDecode(title), scene, published, !open);
     }
 
@@ -241,9 +231,6 @@ public partial class TapasSource(IHttpClientFactory httpClientFactory) : ISource
     [GeneratedRegex(@"\b(?:prologue|teaser|trailer|preview|intro|introduction|announcement|notice|hiatus|q\s*&\s*a)\b",
         RegexOptions.IgnoreCase)]
     private static partial Regex ExtraTitle();
-
-    private static bool Flag(JsonElement row, string name) =>
-        row.IsTrue(name);
 
     private static bool IsNumeric(string value) => value.Length is > 0 and <= 18 && value.All(char.IsAsciiDigit);
 

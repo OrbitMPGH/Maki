@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Net;
 using System.Text.Json;
-using AngleSharp.Html.Parser;
 using Maki.Core.Http;
 using Maki.Core.Parsing;
 using Maki.Core.Sources;
@@ -60,7 +59,7 @@ public class RawkumaSource(IHtmlFetcher htmlFetcher, string? baseUrlOverride = n
         var root = ParseJson(body, url);
         if (root.ValueKind != JsonValueKind.Array)
         {
-            throw new InvalidOperationException($"Unexpected response from {url}: {BodyText.Snippet(body)}");
+            throw BodyText.Unexpected(url, body);
         }
 
         var results = new List<SourceSeriesResult>();
@@ -128,7 +127,7 @@ public class RawkumaSource(IHtmlFetcher htmlFetcher, string? baseUrlOverride = n
                 ? direct
                 : ChapterNumberParser.Parse(row.TextOf("span")).Number;
 
-            var releaseDate = ParseReleaseDate(row.AttrOf("time[datetime]", "datetime"));
+            var releaseDate = UtcDate.Parse(row.AttrOf("time[datetime]", "datetime"));
 
             chapters.Add(new SourceChapter(
                 Name,
@@ -173,7 +172,7 @@ public class RawkumaSource(IHtmlFetcher htmlFetcher, string? baseUrlOverride = n
         var root = ParseJson(body, url);
         if (root.ValueKind != JsonValueKind.Array)
         {
-            throw new InvalidOperationException($"Unexpected response from {url}: {BodyText.Snippet(body)}");
+            throw BodyText.Unexpected(url, body);
         }
 
         foreach (var item in root.EnumerateArray())
@@ -288,24 +287,11 @@ public class RawkumaSource(IHtmlFetcher htmlFetcher, string? baseUrlOverride = n
         return segments.Length > 0 ? segments[^1] : null;
     }
 
-    private static DateTime? ParseReleaseDate(string? datetime) =>
-        UtcDate.Parse(datetime);
-
     /// <summary>
     /// JSON fetched through FlareSolverr comes back wrapped in an HTML shell
     /// (&lt;html&gt;&lt;body&gt;&lt;pre&gt;...&lt;/pre&gt;&lt;/body&gt;&lt;/html&gt;); the direct path
     /// answers plain JSON. Detect which one we got and parse either way.
     /// </summary>
-    private static JsonElement ParseJson(string body, string url)
-    {
-        var json = PreUnwrap.Unwrap(body, url);
-        try
-        {
-            return JsonRead.Parse(json);
-        }
-        catch (JsonException)
-        {
-            throw new InvalidOperationException($"Unexpected response from {url}: {BodyText.Snippet(body)}");
-        }
-    }
+    private static JsonElement ParseJson(string body, string url) =>
+        JsonRead.ParseOrThrow(PreUnwrap.Unwrap(body, url), url, received: body);
 }

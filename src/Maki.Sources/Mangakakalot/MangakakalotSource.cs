@@ -1,6 +1,4 @@
-using System.Globalization;
 using System.Text.Json;
-using AngleSharp.Html.Parser;
 using Maki.Core.Http;
 using Maki.Core.Parsing;
 using Maki.Core.Sources;
@@ -255,7 +253,6 @@ public class MangakakalotSource(IHtmlFetcher htmlFetcher) : ISource
             $"{BaseUrl}/manga/{seriesId}/{chapter.SourceChapterId}", ct);
 
         // The CDN 403s a request with no Referer, so the header rides along to the downloader.
-
         var pages = doc.QuerySelectorAll(".container-chapter-reader img")
             .Select(img => img.GetAttribute("src"))
             .ToPageRequests(BaseUrl);
@@ -282,18 +279,5 @@ public class MangakakalotSource(IHtmlFetcher htmlFetcher) : ISource
     }
 
     /// <summary>Pulls "{slug}" out of a "/manga/{slug}" href, absolute or relative.</summary>
-    private static string? SeriesIdFromHref(string href)
-    {
-        var path = Uri.TryCreate(href, UriKind.Absolute, out var uri) ? uri.AbsolutePath : href;
-        const string marker = "/manga/";
-
-        var index = path.IndexOf(marker, StringComparison.OrdinalIgnoreCase);
-        if (index < 0)
-        {
-            return null;
-        }
-
-        var tail = path[(index + marker.Length)..].Trim('/').Split('/')[0];
-        return tail.Length == 0 ? null : tail;
-    }
+    private static string? SeriesIdFromHref(string href) => UrlText.PathAfter(href, "/manga/")?.Split('/')[0];
 }

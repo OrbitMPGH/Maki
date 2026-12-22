@@ -3,7 +3,6 @@ using System.Net;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using AngleSharp.Dom;
-using AngleSharp.Html.Parser;
 using Maki.Core.Sources;
 using Maki.Core.Sources.Custom;
 using Maki.Sources.Common;

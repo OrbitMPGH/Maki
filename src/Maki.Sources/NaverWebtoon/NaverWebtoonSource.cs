@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Net;
 using System.Text.Json;
-using AngleSharp.Html.Parser;
 using Maki.Core.Sources;
 using Maki.Sources.Common;
 
@@ -57,7 +56,7 @@ public class NaverWebtoonSource(IHttpClientFactory httpClientFactory) : ISource
 
     public async Task<IReadOnlyList<SourceSeriesResult>> SearchAsync(string title, CancellationToken ct = default)
     {
-        var root = await GetAsync($"api/search/webtoon?keyword={Uri.EscapeDataString(title)}&page=1", ct);
+        var root = await JsonRead.GetAsync(Client, $"api/search/webtoon?keyword={Uri.EscapeDataString(title)}&page=1", ct);
         if (!root.TryGetArray("searchList", out var list))
         {
             return [];
@@ -92,7 +91,7 @@ public class NaverWebtoonSource(IHttpClientFactory httpClientFactory) : ISource
 
     public async Task<SourceSeriesDetail> GetSeriesAsync(string sourceSeriesId, CancellationToken ct = default)
     {
-        var root = await GetAsync($"api/article/list/info?titleId={sourceSeriesId}", ct);
+        var root = await JsonRead.GetAsync(Client, $"api/article/list/info?titleId={sourceSeriesId}", ct);
 
         var title = root.TryGetProperty("titleName", out var t) ? t.GetString() ?? sourceSeriesId : sourceSeriesId;
         var cover = root.GetString("thumbnailUrl");
@@ -118,7 +117,7 @@ public class NaverWebtoonSource(IHttpClientFactory httpClientFactory) : ISource
             JsonElement root;
             try
             {
-                root = await GetAsync($"api/article/list?titleId={sourceSeriesId}&page={page}", ct);
+                root = await JsonRead.GetAsync(Client, $"api/article/list?titleId={sourceSeriesId}&page={page}", ct);
             }
             catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.Unauthorized)
             {
@@ -276,11 +275,5 @@ public class NaverWebtoonSource(IHttpClientFactory httpClientFactory) : ISource
             JsonValueKind.String => idEl.GetString(),
             _ => null
         };
-    }
-
-    private async Task<JsonElement> GetAsync(string path, CancellationToken ct)
-    {
-        var body = await Client.GetStringAsync(path, ct);
-        return JsonRead.Parse(body);
     }
 }

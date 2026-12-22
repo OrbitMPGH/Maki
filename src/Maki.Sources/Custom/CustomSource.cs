@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Net;
 using System.Text.RegularExpressions;
 using Maki.Core.Http;
@@ -471,8 +470,7 @@ public sealed partial class CustomSource : ISource
         {
             "relative" => RelativeDate.Parse(text),
             "iso" => UtcDate.Parse(text),
-            var format => DateTime.TryParseExact(text.Trim(), format, CustomSourceEnums.Culture(date.Culture),
-                DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var exact) ? exact : null
+            var format => UtcDate.ParseExact(text.Trim(), format, CustomSourceEnums.Culture(date.Culture))
         };
     }
 

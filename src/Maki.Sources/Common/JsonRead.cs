@@ -92,6 +92,22 @@ internal static class JsonRead
         return document.RootElement.Clone();
     }
 
+    /// <summary>
+    /// <see cref="Parse"/> that reports a body which is not JSON as <see cref="BodyText.Unexpected"/>.
+    /// <paramref name="received"/> is the body to quote when <paramref name="json"/> was unwrapped from it.
+    /// </summary>
+    public static JsonElement ParseOrThrow(string json, object url, string? received = null)
+    {
+        try
+        {
+            return Parse(json);
+        }
+        catch (JsonException)
+        {
+            throw BodyText.Unexpected(url, received ?? json);
+        }
+    }
+
     /// <summary>Fetches a JSON document through the client and returns a root that outlives the parse.</summary>
     public static async Task<JsonElement> GetAsync(HttpClient client, string path, CancellationToken ct) =>
         Parse(await client.GetStringAsync(path, ct));

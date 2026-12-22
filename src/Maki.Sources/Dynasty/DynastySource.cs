@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using AngleSharp.Html.Parser;
 using Maki.Core.Parsing;
 using Maki.Core.Sources;
 using Maki.Sources.Common;
@@ -158,7 +157,7 @@ public partial class DynastySource(IHttpClientFactory httpClientFactory) : ISour
                 parsed.Volume,
                 chapterTitle,
                 Language: "en",
-                ReleaseDate: ReleasedOn(tagging),
+                ReleaseDate: UtcDate.ParseExact(JsonRead.Property(tagging, "released_on"), "yyyy-MM-dd"),
                 Url: $"{BaseUrl}/chapters/{permalink}"));
         }
 
@@ -168,25 +167,17 @@ public partial class DynastySource(IHttpClientFactory httpClientFactory) : ISour
     public async Task<ChapterPages> GetPagesAsync(SourceChapter chapter, CancellationToken ct = default)
     {
         var root = await JsonRead.GetAsync(Client, $"chapters/{chapter.SourceChapterId}.json", ct);
-        var headers = PageRequests.RefererHeader(BaseUrl);
-
         if (!root.TryGetArray("pages", out var pageArray))
         {
             throw new InvalidOperationException(
                 $"No page list in the response for chapters/{chapter.SourceChapterId}.json");
         }
 
-        var pages = new List<PageRequest>();
-        foreach (var page in pageArray.EnumerateArray())
-        {
-            var url = JsonRead.Property(page, "url");
-            if (!string.IsNullOrEmpty(url))
-            {
-                pages.Add(new PageRequest($"{BaseUrl}{url}", headers));
-            }
-        }
-
-        return new ChapterPages(pages);
+        return new ChapterPages(pageArray.EnumerateArray()
+            .Select(page => JsonRead.Property(page, "url"))
+            .Where(url => !string.IsNullOrEmpty(url))
+            .Select(url => $"{BaseUrl}{url}")
+            .ToPageRequests(BaseUrl));
     }
 
     private static void RequireSeries(string sourceSeriesId, JsonElement root)
@@ -197,17 +188,6 @@ public partial class DynastySource(IHttpClientFactory httpClientFactory) : ISour
             throw new InvalidOperationException(
                 $"Dynasty Scans entry '{sourceSeriesId}' is a {type ?? "unknown type"}, not a Series");
         }
-    }
-
-    private static DateTime? ReleasedOn(JsonElement tagging)
-    {
-        var text = JsonRead.Property(tagging, "released_on");
-        return text is not null &&
-            DateTime.TryParseExact(
-                text, "yyyy-MM-dd", CultureInfo.InvariantCulture,
-                DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var date)
-            ? date
-            : null;
     }
 
     private static string? StatusTag(JsonElement root)

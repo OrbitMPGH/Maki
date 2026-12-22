@@ -1,7 +1,5 @@
-using System.Globalization;
 using System.Net;
 using System.Text.RegularExpressions;
-using AngleSharp.Html.Parser;
 using Maki.Core.Parsing;
 using Maki.Core.Sources;
 using Maki.Sources.Common;
@@ -23,8 +21,6 @@ public partial class MangaKatanaSource(IHttpClientFactory httpClientFactory) : I
     public SourceContent Content => SourceContent.Manga | SourceContent.Manhwa | SourceContent.Manhua;
 
     private HttpClient Client => httpClientFactory.CreateClient(HttpClientName);
-
-    private static readonly string[] DateFormats = ["MMM-dd-yyyy"];
 
     /// <summary>
     /// Normalizes a series ID that may be a full URL (from older/broken search results)
@@ -51,11 +47,7 @@ public partial class MangaKatanaSource(IHttpClientFactory httpClientFactory) : I
         return id;
     }
 
-    public string? ResolveSeriesIdFromUrl(Uri url)
-    {
-        var tail = SourceUrl.PathTail(url, BaseUrl, "/manga/");
-        return tail is not null && !tail.Contains('/') ? tail : null;
-    }
+    public string? ResolveSeriesIdFromUrl(Uri url) => UrlText.OnlySegmentAfter(url, BaseUrl, "/manga/");
 
     // ── Search ────────────────────────────────────────────────────────
 
@@ -174,16 +166,6 @@ public partial class MangaKatanaSource(IHttpClientFactory httpClientFactory) : I
             var title = parsed.Number is null && label.Length > 0 ? label : null;
             parsed = parsed.OrSlugNumber(href);
 
-            var dateText = row.TextOf(".update_time");
-            DateTime? releaseDate = null;
-            if (dateText is not null
-                && DateTime.TryParseExact(
-                    dateText, DateFormats, CultureInfo.InvariantCulture,
-                    DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var d))
-            {
-                releaseDate = d;
-            }
-
             chapters.Add(new SourceChapter(
                 Name,
                 sourceSeriesId,
@@ -193,7 +175,7 @@ public partial class MangaKatanaSource(IHttpClientFactory httpClientFactory) : I
                 parsed.Volume,
                 title,
                 Language: "en",
-                releaseDate,
+                UtcDate.ParseExact(row.TextOf(".update_time"), "MMM-dd-yyyy"),
                 Url: href));
         }
 

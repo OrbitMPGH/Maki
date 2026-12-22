@@ -1,5 +1,4 @@
 using System.Text.RegularExpressions;
-using AngleSharp.Html.Parser;
 using Maki.Core.Parsing;
 using Maki.Core.Sources;
 using Maki.Sources.Common;
@@ -94,13 +93,11 @@ public partial class TCBScansSource(IHttpClientFactory httpClientFactory) : ISou
     {
         var doc = await Client.GetDocumentAsync($"chapters/{chapter.SourceChapterId}", ct);
 
-        var headers = PageRequests.RefererHeader(BaseUrl);
         // Page images carry the fixed-ratio-content class; the site logo does not.
         var pages = doc.QuerySelectorAll("img.fixed-ratio-content")
             .Select(img => img.GetAttribute("src") ?? img.GetAttribute("data-src"))
-            .Where(src => !string.IsNullOrEmpty(src) && src!.StartsWith("http", StringComparison.Ordinal))
-            .Select(src => new PageRequest(src!, headers))
-            .ToList();
+            .Where(src => src is not null && src.StartsWith("http", StringComparison.Ordinal))
+            .ToPageRequests(BaseUrl);
 
         if (pages.Count == 0)
         {

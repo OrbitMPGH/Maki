@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 using AngleSharp.Dom;
-using AngleSharp.Html.Parser;
 using Maki.Core.Http;
 using Maki.Core.Parsing;
 using Maki.Core.Sources;
@@ -227,19 +226,8 @@ public partial class MangaWorldSource(IHtmlFetcher htmlFetcher) : ISource
     }
 
     /// <summary>Italian long-form date, e.g. "25 Settembre 2026". Unparseable returns null.</summary>
-    private static DateTime? ParseItalianDate(string? text)
-    {
-        if (string.IsNullOrWhiteSpace(text))
-        {
-            return null;
-        }
-
-        return DateTime.TryParseExact(
-            text, "dd MMMM yyyy", ItalianCulture,
-            DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var date)
-            ? date
-            : null;
-    }
+    private static DateTime? ParseItalianDate(string? text) =>
+        UtcDate.ParseExact(text, "dd MMMM yyyy", ItalianCulture);
 
     // ── Page images ───────────────────────────────────────────────────
 
@@ -266,17 +254,8 @@ public partial class MangaWorldSource(IHtmlFetcher htmlFetcher) : ISource
     /// <summary>Pulls "{id}/{slug}" out of a "/manga/{id}/{slug}" href, absolute or relative.</summary>
     private static string? SeriesIdFromHref(string href)
     {
-        var path = Uri.TryCreate(href, UriKind.Absolute, out var uri) ? uri.AbsolutePath : href;
-        const string marker = "/manga/";
-
-        var index = path.IndexOf(marker, StringComparison.OrdinalIgnoreCase);
-        if (index < 0)
-        {
-            return null;
-        }
-
-        var segments = path[(index + marker.Length)..].Trim('/').Split('/');
-        return segments.Length >= 2 ? $"{segments[0]}/{segments[1]}" : null;
+        var segments = UrlText.PathAfter(href, "/manga/")?.Split('/');
+        return segments is { Length: >= 2 } ? $"{segments[0]}/{segments[1]}" : null;
     }
 
     /// <summary>Pulls the 24-hex chapter id out of a "/read/{id}" href, dropping any query string.</summary>

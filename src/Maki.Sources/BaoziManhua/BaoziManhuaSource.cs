@@ -1,6 +1,4 @@
-using System.Globalization;
 using System.Text.RegularExpressions;
-using AngleSharp.Html.Parser;
 using Maki.Core.Sources;
 using Maki.Sources.Common;
 
@@ -164,9 +162,7 @@ public partial class BaoziManhuaSource(IHttpClientFactory httpClientFactory) : I
 
         var pages = doc.QuerySelectorAll("amp-img[id^='chapter-img-']")
             .Select(img => img.GetAttribute("src"))
-            .Where(src => !string.IsNullOrEmpty(src))
-            .Select(src => new PageRequest(src!))
-            .ToList();
+            .ToPageRequests();
 
         return new ChapterPages(pages);
     }

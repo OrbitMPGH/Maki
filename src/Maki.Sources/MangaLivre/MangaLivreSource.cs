@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
-using AngleSharp.Html.Parser;
 using Maki.Core.Sources;
 using Maki.Sources.Common;
 
@@ -219,9 +218,7 @@ public partial class MangaLivreSource(IHttpClientFactory httpClientFactory) : IS
         // Same-origin CDN (wp-content/uploads on this domain) — no special headers needed.
         var pages = doc.QuerySelectorAll("img.wp-manga-chapter-img")
             .Select(img => img.GetAttribute("src")?.Trim())
-            .Where(src => !string.IsNullOrEmpty(src))
-            .Select(src => new PageRequest(src!))
-            .ToList();
+            .ToPageRequests();
 
         if (pages.Count == 0)
         {

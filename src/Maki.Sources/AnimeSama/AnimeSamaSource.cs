@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 using AngleSharp.Dom;
-using AngleSharp.Html.Parser;
 using Maki.Core.Http;
 using Maki.Core.Parsing;
 using Maki.Core.Sources;
@@ -173,14 +172,9 @@ public class AnimeSamaSource(IHtmlFetcher htmlFetcher) : ISource
                 $"animesama: chapter '{label}' of '{resolvedId}' has 0 pages (position {position})");
         }
 
-        var headers = PageRequests.RefererHeader(BaseUrl);
-        var pages = new List<PageRequest>(pageCount);
-        for (var n = 1; n <= pageCount; n++)
-        {
-            pages.Add(new PageRequest($"{BaseUrl}/s2/scans/{Uri.EscapeDataString(oeuvre)}/{position}/{n}.jpg", headers));
-        }
-
-        return new ChapterPages(pages);
+        return new ChapterPages(Enumerable.Range(1, pageCount)
+            .Select(n => $"{BaseUrl}/s2/scans/{Uri.EscapeDataString(oeuvre)}/{position}/{n}.jpg")
+            .ToPageRequests(BaseUrl));
     }
 
     /// <summary>Resolves a bare slug to "slug/panel" via the series page's first scan panel; a panel already
@@ -419,22 +413,5 @@ public class AnimeSamaSource(IHtmlFetcher htmlFetcher) : ISource
 
     private static string Slug(string sourceSeriesId) => sourceSeriesId.Split('/', 2)[0];
 
-    private static string? SlugFromHref(string? href)
-    {
-        if (string.IsNullOrEmpty(href))
-        {
-            return null;
-        }
-
-        var path = Uri.TryCreate(href, UriKind.Absolute, out var uri) ? uri.AbsolutePath : href;
-        const string marker = "/catalogue/";
-        var index = path.IndexOf(marker, StringComparison.OrdinalIgnoreCase);
-        if (index < 0)
-        {
-            return null;
-        }
-
-        var tail = path[(index + marker.Length)..].Trim('/');
-        return tail.Length == 0 ? null : tail.Split('/')[0];
-    }
+    private static string? SlugFromHref(string? href) => UrlText.PathAfter(href, "/catalogue/")?.Split('/')[0];
 }

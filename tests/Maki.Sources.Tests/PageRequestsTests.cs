@@ -14,5 +14,14 @@ public class PageRequestsTests
     }
 
     [Fact]
+    public void Without_a_base_url_no_headers_are_sent()
+    {
+        var page = Assert.Single(new[] { "", "https://cdn.test/1.jpg" }.ToPageRequests());
+
+        Assert.Equal("https://cdn.test/1.jpg", page.Url);
+        Assert.Null(page.Headers);
+    }
+
+    [Fact]
     public void No_urls_give_an_empty_list() => Assert.Empty(Array.Empty<string?>().ToPageRequests("https://site.test"));
 }

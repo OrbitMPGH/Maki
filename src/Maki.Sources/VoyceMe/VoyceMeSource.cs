@@ -185,12 +185,9 @@ public partial class VoyceMeSource(IHttpClientFactory httpClientFactory, TimePro
             throw new InvalidOperationException($"Voyce.me chapter {chapterId} answered without an image list");
         }
 
-        var headers = PageRequests.RefererHeader(BaseUrl);
         var pages = images.EnumerateArray()
             .Select(i => Asset(JsonRead.Property(i, "image")))
-            .Where(u => u is not null)
-            .Select(u => new PageRequest(u!, headers))
-            .ToList();
+            .ToPageRequests(BaseUrl);
         return new ChapterPages(pages);
     }
 
@@ -204,7 +201,7 @@ public partial class VoyceMeSource(IHttpClientFactory httpClientFactory, TimePro
     private static Availability? Unavailable(JsonElement row, DateTimeOffset now)
     {
         if (JsonRead.Property(row, "publish") != "1" ||
-            (row.IsTrue("is_deleted")))
+            row.IsTrue("is_deleted"))
         {
             return Availability.Gone;
         }
@@ -230,7 +227,7 @@ public partial class VoyceMeSource(IHttpClientFactory httpClientFactory, TimePro
 
         foreach (var entry in locks.EnumerateArray())
         {
-            if (!entry.TryGetProperty("is_active", out var active) || active.ValueKind != JsonValueKind.True)
+            if (!entry.IsTrue("is_active"))
             {
                 continue;
             }
@@ -250,8 +247,7 @@ public partial class VoyceMeSource(IHttpClientFactory httpClientFactory, TimePro
     {
         using var response = await Client.PostAsJsonAsync(string.Empty, new { query, variables }, ct);
         response.EnsureSuccessStatusCode();
-        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
-        var root = document.RootElement;
+        var root = JsonRead.Parse(await response.Content.ReadAsStringAsync(ct));
         if (root.TryGetArray("errors", out var errors) && errors.GetArrayLength() > 0)
         {
             throw new InvalidOperationException($"Voyce.me GraphQL error: {JsonRead.Property(errors[0], "message")}");
@@ -262,7 +258,7 @@ public partial class VoyceMeSource(IHttpClientFactory httpClientFactory, TimePro
             throw new InvalidOperationException("Voyce.me GraphQL answered without data");
         }
 
-        return data.Clone();
+        return data;
     }
 
     private static IEnumerable<JsonElement> Series(JsonElement data) =>

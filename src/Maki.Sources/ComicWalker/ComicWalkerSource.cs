@@ -40,8 +40,8 @@ public partial class ComicWalkerSource(IHttpClientFactory httpClientFactory) : I
 
     public string? ResolveSeriesIdFromUrl(Uri url)
     {
-        var tail = SourceUrl.PathTail(url, BaseUrl, "/detail/", firstSegmentOnly: false);
-        return tail is not null && !tail.Contains('/') && SeriesIdPattern().IsMatch(tail) ? tail : null;
+        var tail = UrlText.OnlySegmentAfter(url, BaseUrl, "/detail/");
+        return tail is not null && SeriesIdPattern().IsMatch(tail) ? tail : null;
     }
 
     private const int SearchPageSize = 30;
@@ -63,7 +63,7 @@ public partial class ComicWalkerSource(IHttpClientFactory httpClientFactory) : I
             var (body, root) = await GetJsonAsync(url, ct);
             if (!root.TryGetArray("result", out var result))
             {
-                throw Unexpected(url, body);
+                throw BodyText.Unexpected(url, body);
             }
 
             var pageCount = 0;
@@ -134,7 +134,7 @@ public partial class ComicWalkerSource(IHttpClientFactory httpClientFactory) : I
         if (!root.TryGetProperty("latestEpisodes", out var latestEpisodes) ||
             !latestEpisodes.TryGetArray("result", out var episodes))
         {
-            throw Unexpected(url, body);
+            throw BodyText.Unexpected(url, body);
         }
 
         var chapters = new List<SourceChapter>();
@@ -157,7 +157,7 @@ public partial class ComicWalkerSource(IHttpClientFactory httpClientFactory) : I
                 // Passed the type == "normal" && isActive gate, so this episode is eligible and
                 // should be downloadable. A missing id/code here is a broken response, not
                 // something to silently drop.
-                throw Unexpected(url, body);
+                throw BodyText.Unexpected(url, body);
             }
 
             var episodeTitle = episode.GetString("title");
@@ -200,7 +200,7 @@ public partial class ComicWalkerSource(IHttpClientFactory httpClientFactory) : I
         var (body, root) = await GetJsonAsync(url, ct);
         if (!root.TryGetArray("manuscripts", out var manuscripts))
         {
-            throw Unexpected(url, body);
+            throw BodyText.Unexpected(url, body);
         }
 
         if (manuscripts.GetArrayLength() == 0)
@@ -224,7 +224,7 @@ public partial class ComicWalkerSource(IHttpClientFactory httpClientFactory) : I
             var drmHash = manuscript.GetString("drmHash");
             if (string.IsNullOrEmpty(imageUrl) || string.IsNullOrEmpty(drmHash))
             {
-                throw Unexpected(url, body);
+                throw BodyText.Unexpected(url, body);
             }
 
             pages.Add((page, new PageRequest(imageUrl, Headers: null, XorKeyHex: drmHash)));
@@ -249,7 +249,7 @@ public partial class ComicWalkerSource(IHttpClientFactory httpClientFactory) : I
         var (body, root) = await GetJsonAsync(url, ct);
         if (!root.TryGetProperty("work", out _))
         {
-            throw Unexpected(url, body);
+            throw BodyText.Unexpected(url, body);
         }
 
         return (url, body, root);
@@ -258,17 +258,6 @@ public partial class ComicWalkerSource(IHttpClientFactory httpClientFactory) : I
     private async Task<(string Body, JsonElement Root)> GetJsonAsync(string url, CancellationToken ct)
     {
         var body = await Client.GetStringAsync(url, ct);
-        try
-        {
-            using var doc = JsonDocument.Parse(body);
-            return (body, doc.RootElement.Clone());
-        }
-        catch (JsonException)
-        {
-            throw Unexpected(url, body);
-        }
+        return (body, JsonRead.ParseOrThrow(body, url));
     }
-
-    private static InvalidOperationException Unexpected(string url, string body) =>
-        new($"Unexpected response from {url}: {(body.Length <= 100 ? body : body[..100])}");
 }

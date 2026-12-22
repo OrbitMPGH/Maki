@@ -1,6 +1,5 @@
 using System.Text.RegularExpressions;
 using AngleSharp.Dom;
-using AngleSharp.Html.Parser;
 using Maki.Core.Http;
 using Maki.Core.Parsing;
 using Maki.Core.Sources;
@@ -36,11 +35,7 @@ public partial class TeamXSource(IHtmlFetcher htmlFetcher) : ISource
     [GeneratedRegex(@"^\s*الفصل\s+(رقم\s+)?0*\d+(\.\d+)?\s*$")]
     private static partial Regex InvalidChapterTitle();
 
-    public string? ResolveSeriesIdFromUrl(Uri url)
-    {
-        var tail = SourceUrl.PathTail(url, BaseUrl, "/series/");
-        return tail is not null && !tail.Contains('/') ? tail : null;
-    }
+    public string? ResolveSeriesIdFromUrl(Uri url) => UrlText.OnlySegmentAfter(url, BaseUrl, "/series/");
 
     // ── Search ────────────────────────────────────────────────────────
 
@@ -249,23 +244,15 @@ public partial class TeamXSource(IHtmlFetcher htmlFetcher) : ISource
         var imageList = doc.QuerySelector("div.image_list");
         if (imageList is null)
         {
-            var snippet = html.Length > 100 ? html[..100] : html;
             throw new InvalidOperationException(
-                $"Team-X chapter page did not look like a chapter page: {url} ({snippet})");
+                $"Team-X chapter page did not look like a chapter page: {url} ({BodyText.Snippet(html)})");
         }
 
-        var headers = PageRequests.RefererHeader(BaseUrl);
-        var pages = new List<PageRequest>();
         // Both selectors are scoped to div.image_list; the site uses one element kind per chapter,
         // but the combined selector keeps whichever is present in document order.
-        foreach (var element in imageList.QuerySelectorAll("img.manga-chapter-img, canvas[data-src]"))
-        {
-            var src = element.LocalName == "canvas" ? element.GetAttribute("data-src") : element.GetAttribute("src");
-            if (!string.IsNullOrEmpty(src))
-            {
-                pages.Add(new PageRequest(src, headers));
-            }
-        }
+        var pages = imageList.QuerySelectorAll("img.manga-chapter-img, canvas[data-src]")
+            .Select(element => element.GetAttribute(element.LocalName == "canvas" ? "data-src" : "src"))
+            .ToPageRequests(BaseUrl);
 
         if (pages.Count == 0)
         {
@@ -286,8 +273,8 @@ public partial class TeamXSource(IHtmlFetcher htmlFetcher) : ISource
             return;
         }
 
-        var snippet = html.Length > 100 ? html[..100] : html;
-        throw new InvalidOperationException($"Team-X series page did not look like a series page: {url} ({snippet})");
+        throw new InvalidOperationException(
+            $"Team-X series page did not look like a series page: {url} ({BodyText.Snippet(html)})");
     }
 
     private string SeriesUrl(string sourceSeriesId) => $"{BaseUrl}/series/{sourceSeriesId}";

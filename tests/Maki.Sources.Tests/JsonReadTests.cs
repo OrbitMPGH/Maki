@@ -125,4 +125,17 @@ public class JsonReadTests
         Assert.Throws<InvalidOperationException>(() => array.IsTrue("x"));
         Assert.Throws<InvalidOperationException>(() => array.TryGetArray("x", out _));
     }
+
+    [Fact]
+    public void ParseOrThrow_quotes_the_start_of_the_received_body()
+    {
+        Assert.Equal(1, JsonRead.ParseOrThrow("[1]", "api/x").GetArrayLength());
+
+        var plain = Assert.Throws<InvalidOperationException>(() => JsonRead.ParseOrThrow(new string('x', 101), "api/x"));
+        Assert.Equal($"Unexpected response from api/x: {new string('x', 100)}", plain.Message);
+
+        var unwrapped = Assert.Throws<InvalidOperationException>(
+            () => JsonRead.ParseOrThrow("oops", "api/x", received: "<pre>oops</pre>"));
+        Assert.Equal("Unexpected response from api/x: <pre>oops</pre>", unwrapped.Message);
+    }
 }

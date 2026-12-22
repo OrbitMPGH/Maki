@@ -1,8 +1,6 @@
-using System.Globalization;
 using System.Text.RegularExpressions;
 using AngleSharp.Dom;
 using AngleSharp.Html.Dom;
-using AngleSharp.Html.Parser;
 using Maki.Core.Sources;
 using Maki.Sources.Common;
 
@@ -130,13 +128,7 @@ public partial class ManhuaguiSource(IHttpClientFactory httpClientFactory) : ISo
         var statusLi = doc.QuerySelector("li.status");
         var reds = statusLi?.QuerySelectorAll("span.red").ToList();
         var latestHref = statusLi?.AttrOf("a.blue", "href");
-        var latestDateText = reds is { Count: > 1 } ? reds[1].TextContent.Trim() : null;
-        DateTime? latestDate = latestDateText is not null &&
-            DateTime.TryParseExact(
-                latestDateText, "yyyy-MM-dd", CultureInfo.InvariantCulture,
-                DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var parsedDate)
-                ? parsedDate
-                : null;
+        var latestDate = reds is { Count: > 1 } ? UtcDate.ParseExact(reds[1].TextContent.Trim(), "yyyy-MM-dd") : null;
 
         var chapters = new List<SourceChapter>();
         var chapterDiv = doc.QuerySelector("div.chapter");
@@ -202,13 +194,9 @@ public partial class ManhuaguiSource(IHttpClientFactory httpClientFactory) : ISo
         var encodedPath = "/" + string.Join('/',
             data.Path.Split('/', StringSplitOptions.RemoveEmptyEntries).Select(Uri.EscapeDataString)) + "/";
 
-        var headers = PageRequests.RefererHeader(BaseUrl);
-        var pages = data.Files
-            .Select(file => new PageRequest(
-                $"https://i.hamreus.com{encodedPath}{file}?e={data.Sl.E}&m={data.Sl.M}", headers))
-            .ToList();
-
-        return new ChapterPages(pages);
+        return new ChapterPages(data.Files
+            .Select(file => $"https://i.hamreus.com{encodedPath}{file}?e={data.Sl.E}&m={data.Sl.M}")
+            .ToPageRequests(BaseUrl));
     }
 
     // ── Helpers ───────────────────────────────────────────────────────

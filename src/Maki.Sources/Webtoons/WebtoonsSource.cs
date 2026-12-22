@@ -2,7 +2,6 @@ using System.Globalization;
 using System.Net;
 using System.Runtime.ExceptionServices;
 using System.Text.Json;
-using AngleSharp.Html.Parser;
 using Maki.Core.Http;
 using Maki.Core.Sources;
 using Maki.Sources.Common;
@@ -315,7 +314,6 @@ public class WebtoonsSource(IHttpClientFactory httpClientFactory) : ISource
 
                 var link = item.AttrOf("a.detail_list_link", "href");
                 var episodeTitle = item.TextOf(".subj");
-                var date = item.TextOf(".date");
 
                 chapters.Add(new SourceChapter(
                     Name,
@@ -331,7 +329,7 @@ public class WebtoonsSource(IHttpClientFactory httpClientFactory) : ISource
                     Volume: null,
                     Title: string.IsNullOrEmpty(episodeTitle) ? null : episodeTitle,
                     Language: language,
-                    ParseDate(date),
+                    UtcDate.Parse(item.TextOf(".date"), CultureInfo.GetCultureInfo("en-US")),
                     Url: link));
             }
 
@@ -442,13 +440,6 @@ public class WebtoonsSource(IHttpClientFactory httpClientFactory) : ISource
         var query = url.IndexOf('?');
         return query < 0 ? url : url[..query];
     }
-
-    private static DateTime? ParseDate(string? text) =>
-        !string.IsNullOrWhiteSpace(text) &&
-        DateTime.TryParse(text.Trim(), CultureInfo.GetCultureInfo("en-US"),
-            DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var date)
-            ? date
-            : null;
 
     /// <summary>Shape of <c>GET m.webtoons.com/api/v1/{type}/{titleNo}/episodes</c>.</summary>
     private sealed record EpisodeListResponse(EpisodeListResult? Result, bool Success);

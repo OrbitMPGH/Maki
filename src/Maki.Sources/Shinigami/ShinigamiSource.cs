@@ -42,15 +42,7 @@ public class ShinigamiSource(IHttpClientFactory httpClientFactory) : ISource
             return null;
         }
 
-        const string marker = "/series/";
-        var path = url.AbsolutePath;
-        var index = path.IndexOf(marker, StringComparison.OrdinalIgnoreCase);
-        if (index < 0)
-        {
-            return null;
-        }
-
-        var tail = path[(index + marker.Length)..].Trim('/').Split('/')[0];
+        var tail = UrlText.PathAfter(url.AbsoluteUri, "/series/")?.Split('/')[0];
         return Guid.TryParse(tail, out _) ? tail : null;
     }
 
@@ -157,7 +149,7 @@ public class ShinigamiSource(IHttpClientFactory httpClientFactory) : ISource
 
         var baseUrl = data.TryGetProperty("base_url", out var bu) ? bu.GetString()?.TrimEnd('/') : null;
 
-        var pages = new List<PageRequest>();
+        List<PageRequest> pages = [];
         if (!string.IsNullOrEmpty(baseUrl) &&
             data.TryGetProperty("chapter", out var ch) &&
             ch.TryGetProperty("path", out var pathEl) &&
@@ -168,15 +160,11 @@ public class ShinigamiSource(IHttpClientFactory httpClientFactory) : ISource
             var path = pathEl.GetString()?.Trim('/');
             if (!string.IsNullOrEmpty(path))
             {
-                var headers = PageRequests.RefererHeader(BaseUrl);
-                foreach (var file in filesEl.EnumerateArray())
-                {
-                    var name = file.GetString();
-                    if (!string.IsNullOrEmpty(name))
-                    {
-                        pages.Add(new PageRequest($"{baseUrl}/{path}/{name}", headers));
-                    }
-                }
+                pages = filesEl.EnumerateArray()
+                    .Select(file => file.GetString())
+                    .Where(name => !string.IsNullOrEmpty(name))
+                    .Select(name => $"{baseUrl}/{path}/{name}")
+                    .ToPageRequests(BaseUrl);
             }
         }
 
@@ -220,14 +208,6 @@ public class ShinigamiSource(IHttpClientFactory httpClientFactory) : ISource
             title = null;
         }
 
-        DateTime? releaseDate = null;
-        if (row.TryGetProperty("release_date", out var dateEl) && dateEl.ValueKind == JsonValueKind.String &&
-            DateTime.TryParse(dateEl.GetString(), CultureInfo.InvariantCulture,
-                DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var d))
-        {
-            releaseDate = d;
-        }
-
         return new SourceChapter(
             Name,
             sourceSeriesId,
@@ -237,7 +217,7 @@ public class ShinigamiSource(IHttpClientFactory httpClientFactory) : ISource
             parsed.Volume,
             Title: title,
             Language: "id",
-            ReleaseDate: releaseDate,
+            ReleaseDate: row.UtcDateOrNull("release_date"),
             Url: $"{BaseUrl}/chapter/{chapterId}");
     }
 
@@ -245,10 +225,7 @@ public class ShinigamiSource(IHttpClientFactory httpClientFactory) : ISource
         host.StartsWith("www.", StringComparison.OrdinalIgnoreCase) ? host[4..] : host;
 
     private static string? CoverUrl(JsonElement item) =>
-        NonBlankString(item, "cover_portrait_url") ?? NonBlankString(item, "cover_image_url");
-
-    private static string? NonBlankString(JsonElement item, string property) =>
-        item.NonBlankOrNull(property);
+        item.NonBlankOrNull("cover_portrait_url") ?? item.NonBlankOrNull("cover_image_url");
 
     private static string StatusName(int status) => status switch
     {
@@ -262,9 +239,7 @@ public class ShinigamiSource(IHttpClientFactory httpClientFactory) : ISource
     {
         // Accept: application/json is set as a default header on the named client (Program.cs);
         // the API otherwise answers the same body regardless, but Keiyoushi always sends it.
-        var body = await Client.GetStringAsync(path, ct);
-        using var doc = JsonDocument.Parse(body);
-        var root = doc.RootElement.Clone();
+        var root = await JsonRead.GetAsync(Client, path, ct);
 
         if (root.TryGetProperty("retcode", out var retcode) && retcode.ValueKind == JsonValueKind.Number &&
             retcode.GetInt32() != 0)

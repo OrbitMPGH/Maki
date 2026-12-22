@@ -1,6 +1,4 @@
-using System.Globalization;
 using System.Text.Json;
-using AngleSharp.Html.Parser;
 using Maki.Core.Http;
 using Maki.Core.Images;
 using Maki.Core.Sources;
@@ -100,7 +98,7 @@ public abstract class GigaViewerSource(IHttpClientFactory httpClientFactory, Gig
 
     public async Task<SourceSeriesDetail> GetSeriesAsync(string sourceSeriesId, CancellationToken ct = default)
     {
-        var doc = await GetEpisodeDocumentAsync(sourceSeriesId, ct);
+        var doc = await Client.GetDocumentAsync($"episode/{sourceSeriesId}", ct);
 
         var title = doc.TextOf("h1.series-header-title") ?? sourceSeriesId;
         var description = doc.TextOf("p.series-header-description");
@@ -117,7 +115,7 @@ public abstract class GigaViewerSource(IHttpClientFactory httpClientFactory, Gig
     public async Task<IReadOnlyList<SourceChapter>> ListChaptersAsync(
         string sourceSeriesId, string? languageFilter = null, CancellationToken ct = default)
     {
-        var doc = await GetEpisodeDocumentAsync(sourceSeriesId, ct);
+        var doc = await Client.GetDocumentAsync($"episode/{sourceSeriesId}", ct);
         var aggregateId = ReadAggregateId(doc, sourceSeriesId);
 
         var chapters = new List<SourceChapter>();
@@ -258,12 +256,6 @@ public abstract class GigaViewerSource(IHttpClientFactory httpClientFactory, Gig
         return !string.IsNullOrEmpty(dataTitle) ? dataTitle : item.AttrOf("img", "alt");
     }
 
-    private async Task<AngleSharp.Dom.IDocument> GetEpisodeDocumentAsync(string episodeId, CancellationToken ct)
-    {
-        var html = await Client.GetStringAsync($"episode/{episodeId}", ct);
-        return await HtmlRead.ParseAsync(html, ct);
-    }
-
     private string ReadAggregateId(AngleSharp.Dom.IDocument doc, string episodeId)
     {
         var aggregateId = doc.AttrOf("script.js-valve", "data-giga_series");
@@ -308,16 +300,6 @@ public abstract class GigaViewerSource(IHttpClientFactory httpClientFactory, Gig
         }
 
         var title = item.GetString("title");
-        DateTime? releaseDate = null;
-        if (item.TryGetProperty("display_open_at", out var dateEl) &&
-            dateEl.ValueKind == JsonValueKind.String &&
-            DateTime.TryParse(
-                dateEl.GetString(), CultureInfo.InvariantCulture,
-                DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var parsedDate))
-        {
-            releaseDate = parsedDate;
-        }
-
         var number = GigaViewerChapterNumber.Parse(title);
 
         return new SourceChapter(
@@ -329,7 +311,7 @@ public abstract class GigaViewerSource(IHttpClientFactory httpClientFactory, Gig
             Volume: null,
             Title: title,
             Language: "ja",
-            ReleaseDate: releaseDate,
+            ReleaseDate: item.UtcDateOrNull("display_open_at"),
             Url: $"{BaseUrl}/episode/{id}");
     }
 

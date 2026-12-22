@@ -130,9 +130,7 @@ public partial class MangaLibSource(IHttpClientFactory httpClientFactory) : ISou
             var volume = row.GetString("volume");
             var parsed = ChapterNumberParser.Parse(number, volume);
             var name = row.GetString("name");
-            var branchId = chosen.Value.TryGetProperty("branch_id", out var bidEl) && bidEl.ValueKind == JsonValueKind.Number
-                ? bidEl.GetInt64().ToString(CultureInfo.InvariantCulture)
-                : null;
+            var branchId = chosen.Value.Int64OrNull("branch_id")?.ToString(CultureInfo.InvariantCulture);
             var createdAt = chosen.Value.UtcDateOrNull("created_at");
 
             var title = string.IsNullOrWhiteSpace(name) ? null : name;
@@ -203,14 +201,12 @@ public partial class MangaLibSource(IHttpClientFactory httpClientFactory) : ISou
         }
 
         var downloadServer = await GetDownloadServerUrlAsync(ct);
-        var headers = PageRequests.RefererHeader(BaseUrl);
-
         var requests = pages
             .OrderBy(p => p.Slug)
             // The site's own page urls begin with "//", so this concatenation is the double
             // slash the site itself serves, not a bug.
-            .Select(p => new PageRequest($"{downloadServer}{p.Url}", headers))
-            .ToList();
+            .Select(p => $"{downloadServer}{p.Url}")
+            .ToPageRequests(BaseUrl);
 
         return new ChapterPages(requests);
     }
@@ -275,18 +271,18 @@ public partial class MangaLibSource(IHttpClientFactory httpClientFactory) : ISou
 
     private static string PickTitle(JsonElement item)
     {
-        return GetNonEmptyString(item, "rus_name")
-            ?? GetNonEmptyString(item, "eng_name")
-            ?? GetNonEmptyString(item, "name")
+        return item.NonBlankOrNull("rus_name")
+            ?? item.NonBlankOrNull("eng_name")
+            ?? item.NonBlankOrNull("name")
             ?? "Unknown";
     }
 
     // Search titles feed SourceMatchService, which scores against English/romaji titles only.
     private static string PickSearchTitle(JsonElement item)
     {
-        return GetNonEmptyString(item, "eng_name")
-            ?? GetNonEmptyString(item, "name")
-            ?? GetNonEmptyString(item, "rus_name")
+        return item.NonBlankOrNull("eng_name")
+            ?? item.NonBlankOrNull("name")
+            ?? item.NonBlankOrNull("rus_name")
             ?? "Unknown";
     }
 
@@ -297,9 +293,9 @@ public partial class MangaLibSource(IHttpClientFactory httpClientFactory) : ISou
             return null;
         }
 
-        return GetNonEmptyString(cover, "default")
-            ?? GetNonEmptyString(cover, "md")
-            ?? GetNonEmptyString(cover, "thumbnail");
+        return cover.NonBlankOrNull("default")
+            ?? cover.NonBlankOrNull("md")
+            ?? cover.NonBlankOrNull("thumbnail");
     }
 
     private static string? BuildDescription(JsonElement data)
@@ -345,9 +341,6 @@ public partial class MangaLibSource(IHttpClientFactory httpClientFactory) : ISou
             _ => null
         };
     }
-
-    private static string? GetNonEmptyString(JsonElement element, string property) =>
-        element.NonBlankOrNull(property);
 
     private async Task<JsonElement> GetJsonAsync(string path, CancellationToken ct)
     {

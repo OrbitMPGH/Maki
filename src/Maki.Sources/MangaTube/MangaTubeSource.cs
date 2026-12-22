@@ -36,11 +36,7 @@ public class MangaTubeSource(IHttpClientFactory httpClientFactory, ISourceProxyR
 
     private static readonly TimeZoneInfo BerlinTimeZone = ResolveBerlinTimeZone();
 
-    public string? ResolveSeriesIdFromUrl(Uri url)
-    {
-        var tail = SourceUrl.PathTail(url, BaseUrl, "/series/");
-        return tail is not null && !tail.Contains('/') ? tail : null;
-    }
+    public string? ResolveSeriesIdFromUrl(Uri url) => UrlText.OnlySegmentAfter(url, BaseUrl, "/series/");
 
     public async Task<IReadOnlyList<SourceSeriesResult>> SearchAsync(string title, CancellationToken ct = default)
     {
@@ -217,11 +213,10 @@ public class MangaTubeSource(IHttpClientFactory httpClientFactory, ISourceProxyR
             }
         }
 
-        var headers = PageRequests.RefererHeader(BaseUrl);
         var pages = ordered
             .OrderBy(page => page.Page)
-            .Select(page => new PageRequest(page.Url, headers))
-            .ToList();
+            .Select(page => page.Url)
+            .ToPageRequests(BaseUrl);
 
         if (pages.Count == 0)
         {

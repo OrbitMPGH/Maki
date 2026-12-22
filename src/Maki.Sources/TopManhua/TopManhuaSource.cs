@@ -1,6 +1,4 @@
 ﻿using System.Collections.Concurrent;
-using System.Globalization;
-using AngleSharp.Html.Parser;
 using Maki.Core.Http;
 using Maki.Core.Parsing;
 using Maki.Core.Sources;
@@ -28,8 +26,7 @@ public class TopManhuaSource(IHttpClientFactory httpClientFactory, TopManhuaImag
     {
         // https://www.topmanhua.fan/manhua/{id}. A chapter URL adds a second segment
         // (/manhua/{id}/{chapter}) and must not resolve as a series.
-        var tail = SourceUrl.PathTail(url, BaseUrl, "/manhua/", firstSegmentOnly: false);
-        return tail is not null && !tail.Contains('/') ? tail : null;
+        return UrlText.OnlySegmentAfter(url, BaseUrl, "/manhua/");
     }
     
     
@@ -117,16 +114,6 @@ public class TopManhuaSource(IHttpClientFactory httpClientFactory, TopManhuaImag
             var title = parsed.Number is null && label.Length > 0 ? label : null;
             parsed = parsed.OrSlugNumber(href);
             
-            var dateText = row.TextOf(".chapter-release-date");
-            DateTime? releaseDate = null;
-            if (dateText is not null
-                && DateTime.TryParse(
-                    dateText, CultureInfo.InvariantCulture,
-                    DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var d))
-            {
-                releaseDate = d;
-            }
-            
             chapters.Add(new SourceChapter(
                 Name,
                 sourceSeriesId,
@@ -136,7 +123,7 @@ public class TopManhuaSource(IHttpClientFactory httpClientFactory, TopManhuaImag
                 parsed.Volume,
                 title,
                 Language: "en",
-                releaseDate,
+                UtcDate.Parse(row.TextOf(".chapter-release-date")),
                 Url: href));
         }
         return SourceChapterList.Normalize(chapters);

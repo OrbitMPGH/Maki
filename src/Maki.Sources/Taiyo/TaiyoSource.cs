@@ -4,7 +4,6 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using AngleSharp.Html.Parser;
 using Maki.Core.Parsing;
 using Maki.Core.Sources;
 using Maki.Sources.Common;
@@ -262,41 +261,38 @@ public partial class TaiyoSource(IHttpClientFactory httpClientFactory, TimeProvi
 
     private static IReadOnlyList<SourceSeriesResult> ParseSearchResults(string url, string body)
     {
-        var root = ParseJson(url, body);
-        using (root.Document)
+        var root = JsonRead.ParseOrThrow(body, url);
+        if (!root.TryGetArray("results", out var results) ||
+            results.GetArrayLength() == 0)
         {
-            if (!root.Element.TryGetArray("results", out var results) ||
-                results.GetArrayLength() == 0)
-            {
-                return [];
-            }
-
-            var hitsHolder = results[0];
-            if (!hitsHolder.TryGetArray("hits", out var hits))
-            {
-                return [];
-            }
-
-            var list = new List<SourceSeriesResult>();
-            foreach (var hit in hits.EnumerateArray())
-            {
-                var id = hit.GetString("id");
-                if (string.IsNullOrEmpty(id))
-                {
-                    continue;
-                }
-
-                var title = PickTitle(hit, id);
-                var cover = hit.TryGetProperty("mainCoverId", out var coverEl) && coverEl.ValueKind == JsonValueKind.String
-                    ? $"{CdnUrl}/medias/{id}/covers/{coverEl.GetString()}.jpg"
-                    : null;
-                var synopsis = hit.GetString("synopsis");
-
-                list.Add(new SourceSeriesResult(id, title, $"https://taiyo.moe/media/{id}", cover, synopsis));
-            }
-
-            return list;
+            return [];
         }
+
+        var hitsHolder = results[0];
+        if (!hitsHolder.TryGetArray("hits", out var hits))
+        {
+            return [];
+        }
+
+        var list = new List<SourceSeriesResult>();
+        foreach (var hit in hits.EnumerateArray())
+        {
+            var id = hit.GetString("id");
+            if (string.IsNullOrEmpty(id))
+            {
+                continue;
+            }
+
+            var title = PickTitle(hit, id);
+            var cover = hit.TryGetProperty("mainCoverId", out var coverEl) && coverEl.ValueKind == JsonValueKind.String
+                ? $"{CdnUrl}/medias/{id}/covers/{coverEl.GetString()}.jpg"
+                : null;
+            var synopsis = hit.GetString("synopsis");
+
+            list.Add(new SourceSeriesResult(id, title, $"https://taiyo.moe/media/{id}", cover, synopsis));
+        }
+
+        return list;
     }
 
     /// <summary>
@@ -496,46 +492,29 @@ public partial class TaiyoSource(IHttpClientFactory httpClientFactory, TimeProvi
 
     private static JsonElement ParseTrpcResult(string procedure, string url, string body)
     {
-        var root = ParseJson(url, body);
-        using (root.Document)
+        var batch = JsonRead.ParseOrThrow(body, url);
+        if (batch.ValueKind != JsonValueKind.Array || batch.GetArrayLength() == 0)
         {
-            var batch = root.Element;
-            if (batch.ValueKind != JsonValueKind.Array || batch.GetArrayLength() == 0)
-            {
-                throw new InvalidOperationException($"Unexpected tRPC response shape from {url}: {BodyText.Snippet(body)}");
-            }
-
-            var entry = batch[0];
-            if (entry.TryGetProperty("error", out var error))
-            {
-                var code = error.TryGetProperty("data", out var data) && data.TryGetProperty("code", out var codeEl)
-                    ? codeEl.GetString()
-                    : "unknown";
-                throw new InvalidOperationException($"tRPC {procedure} at {url} returned error {code}");
-            }
-
-            if (!entry.TryGetProperty("result", out var result) ||
-                !result.TryGetProperty("data", out var data2) ||
-                !data2.TryGetProperty("json", out var json))
-            {
-                throw new InvalidOperationException($"Unexpected tRPC response shape from {url}: {BodyText.Snippet(body)}");
-            }
-
-            return json.Clone();
+            throw new InvalidOperationException($"Unexpected tRPC response shape from {url}: {BodyText.Snippet(body)}");
         }
-    }
 
-    private static (JsonDocument Document, JsonElement Element) ParseJson(string url, string body)
-    {
-        try
+        var entry = batch[0];
+        if (entry.TryGetProperty("error", out var error))
         {
-            var document = JsonDocument.Parse(body);
-            return (document, document.RootElement);
+            var code = error.TryGetProperty("data", out var data) && data.TryGetProperty("code", out var codeEl)
+                ? codeEl.GetString()
+                : "unknown";
+            throw new InvalidOperationException($"tRPC {procedure} at {url} returned error {code}");
         }
-        catch (JsonException)
+
+        if (!entry.TryGetProperty("result", out var result) ||
+            !result.TryGetProperty("data", out var data2) ||
+            !data2.TryGetProperty("json", out var json))
         {
-            throw new InvalidOperationException($"Unexpected response from {url}: {BodyText.Snippet(body)}");
+            throw new InvalidOperationException($"Unexpected tRPC response shape from {url}: {BodyText.Snippet(body)}");
         }
+
+        return json;
     }
 
     [GeneratedRegex("NEXT_PUBLIC_MEILISEARCH_PUBLIC_KEY:\\s*\"([^\"]+)\"")]

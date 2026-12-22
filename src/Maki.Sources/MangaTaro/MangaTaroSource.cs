@@ -182,12 +182,10 @@ public partial class MangaTaroSource(IHttpClientFactory httpClientFactory, TimeP
             throw new InvalidOperationException($"MangaTaro {path} has no image list");
         }
 
-        var headers = PageRequests.RefererHeader(BaseUrl);
         var pages = images.EnumerateArray()
             .Select(JsonRead.Text)
             .Where(u => !string.IsNullOrWhiteSpace(u) && !IsSiteAsset(u!))
-            .Select(u => new PageRequest(u!, headers))
-            .ToList();
+            .ToPageRequests(BaseUrl);
         return new ChapterPages(pages);
     }
 
