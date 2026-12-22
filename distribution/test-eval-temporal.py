@@ -68,6 +68,8 @@ class EvalTemporalTests(unittest.TestCase):
         )
         self.assertTrue(res["valid_split"])
         self.assertEqual(set(res["seeds"]), {1, 2})
+        # The last read before the cutoff, never the completion after it.
+        self.assertEqual(res["seed_dates"], {"1": "2024-01-15", "2": "2024-11-01"})
         self.assertEqual(set(res["exclude"]), {1, 2, 3, 4, 10})
         self.assertEqual(res["known_continuations"], 1)
         self.assertEqual(res["undated_censored"], 1)
@@ -526,6 +528,11 @@ class EvalTemporalTests(unittest.TestCase):
             (picks_dir / "picks-shipped-library.json").write_text(json.dumps(leak_fold), encoding="utf-8")
             self.assertEqual(et.main(grade_argv), 2)
 
+            # A ranker trained on the graded fold must fail
+            leak_ranker = dict(base_sidecar, artifactFolds=dict(base_sidecar["artifactFolds"], ranker="all"))
+            (picks_dir / "picks-shipped-library.json").write_text(json.dumps(leak_ranker), encoding="utf-8")
+            self.assertEqual(et.main(grade_argv), 2)
+
             # commonUnchecked=True must fail
             leak_common = dict(base_sidecar, commonUnchecked=True)
             (picks_dir / "picks-shipped-library.json").write_text(json.dumps(leak_common), encoding="utf-8")
@@ -534,6 +541,12 @@ class EvalTemporalTests(unittest.TestCase):
             # Valid sidecar succeeds
             (picks_dir / "picks-shipped-library.json").write_text(json.dumps(base_sidecar), encoding="utf-8")
             self.assertEqual(et.main(grade_argv), 0)
+
+            # Showing the confirm readers too needs a log, and leaves a row in it
+            looks = tdir / "looks.jsonl"
+            self.assertEqual(et.main([*grade_argv, "--split", "all"]), 2)
+            self.assertEqual(et.main([*grade_argv, "--split", "all", "--looks", str(looks)]), 0)
+            self.assertEqual(len(looks.read_text(encoding="utf-8").splitlines()), 1)
 
             # Mutate dump publication date -> grade must fail on dumpSeriesDigest mismatch
             dcon = sqlite3.connect(str(dump))

@@ -1,6 +1,4 @@
-using System.Globalization;
 using System.Text.RegularExpressions;
-using AngleSharp.Html.Parser;
 using Maki.Core.Sources;
 using Maki.Sources.Common;
 
@@ -33,8 +31,6 @@ public partial class BaoziManhuaSource(IHttpClientFactory httpClientFactory) : I
 {
     public const string HttpClientName = "source-baozimanhua";
 
-    private static readonly HtmlParser Parser = new();
-
     private readonly SourceCatalog _catalog = new(TimeSpan.FromMinutes(30));
 
     public string Name => "baozimanhua";
@@ -62,7 +58,7 @@ public partial class BaoziManhuaSource(IHttpClientFactory httpClientFactory) : I
 
     private async Task<List<SourceSeriesResult>> FetchCatalogAsync(CancellationToken ct)
     {
-        var doc = await GetHtmlAsync("classify", ct);
+        var doc = await Client.GetDocumentAsync("classify", ct);
         var catalog = new List<SourceSeriesResult>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
 
@@ -78,7 +74,7 @@ public partial class BaoziManhuaSource(IHttpClientFactory httpClientFactory) : I
                 continue;
             }
 
-            var cover = link.QuerySelector("amp-img")?.GetAttribute("src");
+            var cover = link.AttrOf("amp-img", "src");
             catalog.Add(new SourceSeriesResult(seriesId, title, $"{BaseUrl}/comic/{seriesId}", cover));
         }
 
@@ -96,10 +92,10 @@ public partial class BaoziManhuaSource(IHttpClientFactory httpClientFactory) : I
     {
         var (doc, canonicalId) = await GetSeriesDocAsync(sourceSeriesId, ct);
 
-        var title = doc.QuerySelector("h1.comics-detail__title")?.TextContent.Trim() ?? canonicalId;
-        var description = doc.QuerySelector("p.comics-detail__desc")?.TextContent.Trim();
-        var cover = doc.QuerySelector("meta[name='og:image']")?.GetAttribute("content");
-        var statusText = doc.QuerySelector("meta[name='og:novel:status']")?.GetAttribute("content");
+        var title = doc.TextOf("h1.comics-detail__title") ?? canonicalId;
+        var description = doc.TextOf("p.comics-detail__desc");
+        var cover = doc.AttrOf("meta[name='og:image']", "content");
+        var statusText = doc.AttrOf("meta[name='og:novel:status']", "content");
         var status = statusText switch
         {
             "连载中" => "Ongoing",
@@ -161,15 +157,12 @@ public partial class BaoziManhuaSource(IHttpClientFactory httpClientFactory) : I
             throw new InvalidOperationException($"Unrecognised Baozi chapter id '{chapter.SourceChapterId}'");
         }
 
-        var html = await Client.GetStringAsync(
+        var doc = await Client.GetDocumentAsync(
             $"user/page_direct?comic_id={chapter.SourceSeriesId}&section_slot={parts[0]}&chapter_slot={parts[1]}", ct);
-        var doc = await Parser.ParseDocumentAsync(html, ct);
 
         var pages = doc.QuerySelectorAll("amp-img[id^='chapter-img-']")
             .Select(img => img.GetAttribute("src"))
-            .Where(src => !string.IsNullOrEmpty(src))
-            .Select(src => new PageRequest(src!))
-            .ToList();
+            .ToPageRequests();
 
         return new ChapterPages(pages);
     }
@@ -184,7 +177,7 @@ public partial class BaoziManhuaSource(IHttpClientFactory httpClientFactory) : I
         using var response = await Client.GetAsync($"comic/{sourceSeriesId}", ct);
         response.EnsureSuccessStatusCode();
         var html = await response.Content.ReadAsStringAsync(ct);
-        var doc = await Parser.ParseDocumentAsync(html, ct);
+        var doc = await HtmlRead.ParseAsync(html, ct);
 
         var finalUrl = response.RequestMessage?.RequestUri;
         var canonicalId = finalUrl is not null
@@ -192,11 +185,5 @@ public partial class BaoziManhuaSource(IHttpClientFactory httpClientFactory) : I
             : sourceSeriesId;
 
         return (doc, canonicalId);
-    }
-
-    private async Task<AngleSharp.Html.Dom.IHtmlDocument> GetHtmlAsync(string path, CancellationToken ct)
-    {
-        var html = await Client.GetStringAsync(path, ct);
-        return await Parser.ParseDocumentAsync(html, ct);
     }
 }

@@ -2,7 +2,6 @@ using System.Globalization;
 using System.Net;
 using System.Runtime.ExceptionServices;
 using System.Text.Json;
-using AngleSharp.Html.Parser;
 using Maki.Core.Http;
 using Maki.Core.Sources;
 using Maki.Sources.Common;
@@ -63,8 +62,6 @@ public class WebtoonsSource(IHttpClientFactory httpClientFactory) : ISource
     private static readonly string[] SearchLocales = ["en", "id", "th", "es", "fr", "zh-hant", "de"];
 
     private static readonly JsonSerializerOptions ApiJsonOptions = new() { PropertyNameCaseInsensitive = true };
-
-    private static readonly HtmlParser Parser = new();
 
     public string Name => "webtoons";
     public string DisplayName => "WEBTOON";
@@ -157,7 +154,7 @@ public class WebtoonsSource(IHttpClientFactory httpClientFactory) : ISource
             return ([], new TimeoutException($"Webtoons {locale} search timed out", ex));
         }
 
-        var doc = await Parser.ParseDocumentAsync(html, ct);
+        var doc = await HtmlRead.ParseAsync(html, ct);
 
         // One card markup for both sections of the page (ORIGINALS and CANVAS).
         var results = new List<SourceSeriesResult>();
@@ -172,16 +169,16 @@ public class WebtoonsSource(IHttpClientFactory httpClientFactory) : ISource
             }
 
             var seriesId = ResolveSeriesIdFromUrl(url);
-            var name = card.QuerySelector(".info_text .title")?.TextContent.Trim();
+            var name = card.TextOf(".info_text .title");
             if (seriesId is null || string.IsNullOrEmpty(name) || !seen.Add(seriesId))
             {
                 continue;
             }
 
-            var cover = FullSizeImage(card.QuerySelector(".image_wrap img")?.GetAttribute("src"));
+            var cover = FullSizeImage(card.AttrOf(".image_wrap img", "src"));
             var canvas = string.Equals(card.GetAttribute("data-webtoon-type"), "CHALLENGE", StringComparison.OrdinalIgnoreCase)
                          || url.AbsolutePath.Contains("/canvas/", StringComparison.OrdinalIgnoreCase);
-            var author = card.QuerySelector(".info_text .author")?.TextContent.Trim();
+            var author = card.TextOf(".info_text .author");
             results.Add(new SourceSeriesResult(seriesId, name, href, cover,
                 UserGenerated: canvas, Author: string.IsNullOrEmpty(author) ? null : author,
                 Language: LocaleLanguages[locale]));
@@ -193,13 +190,12 @@ public class WebtoonsSource(IHttpClientFactory httpClientFactory) : ISource
     public async Task<SourceSeriesDetail> GetSeriesAsync(string sourceSeriesId, CancellationToken ct = default)
     {
         var (locale, path, titleNo) = SplitSeriesId(sourceSeriesId);
-        var doc = await Parser.ParseDocumentAsync(
-            await Client.GetStringAsync(ListUrl(locale, path, titleNo), ct), ct);
+        var doc = await Client.GetDocumentAsync(ListUrl(locale, path, titleNo), ct);
 
         string? Meta(string property) =>
-            doc.QuerySelector($"meta[property='{property}']")?.GetAttribute("content")?.Trim();
+            doc.AttrOf($"meta[property='{property}']", "content")?.Trim();
 
-        var title = Meta("og:title") ?? doc.QuerySelector("h1.subj")?.TextContent.Trim() ?? sourceSeriesId;
+        var title = Meta("og:title") ?? doc.TextOf("h1.subj") ?? sourceSeriesId;
         var description = Meta("og:description");
 
         // Every locale renders the same two icon classes on the schedule line; the text
@@ -300,8 +296,7 @@ public class WebtoonsSource(IHttpClientFactory httpClientFactory) : ISource
 
         for (var page = 1; page <= MaxListPages; page++)
         {
-            var doc = await Parser.ParseDocumentAsync(
-                await Client.GetStringAsync($"{ListUrl(locale, path, titleNo)}&page={page}", ct), ct);
+            var doc = await Client.GetDocumentAsync($"{ListUrl(locale, path, titleNo)}&page={page}", ct);
 
             var added = 0;
             foreach (var item in doc.QuerySelectorAll("li._episodeItem"))
@@ -317,9 +312,8 @@ public class WebtoonsSource(IHttpClientFactory httpClientFactory) : ISource
 
                 added++;
 
-                var link = item.QuerySelector("a.detail_list_link")?.GetAttribute("href");
-                var episodeTitle = item.QuerySelector(".subj")?.TextContent.Trim();
-                var date = item.QuerySelector(".date")?.TextContent.Trim();
+                var link = item.AttrOf("a.detail_list_link", "href");
+                var episodeTitle = item.TextOf(".subj");
 
                 chapters.Add(new SourceChapter(
                     Name,
@@ -335,7 +329,7 @@ public class WebtoonsSource(IHttpClientFactory httpClientFactory) : ISource
                     Volume: null,
                     Title: string.IsNullOrEmpty(episodeTitle) ? null : episodeTitle,
                     Language: language,
-                    ParseDate(date),
+                    UtcDate.Parse(item.TextOf(".date"), CultureInfo.GetCultureInfo("en-US")),
                     Url: link));
             }
 
@@ -353,19 +347,14 @@ public class WebtoonsSource(IHttpClientFactory httpClientFactory) : ISource
         var (locale, path, titleNo) = SplitSeriesId(chapter.SourceSeriesId);
         var (episodeNo, slug) = SplitChapterId(chapter.SourceChapterId);
 
-        var doc = await Parser.ParseDocumentAsync(
-            await Client.GetStringAsync(
-                $"{locale}/{path}/{slug}/viewer?title_no={titleNo}&episode_no={episodeNo}", ct),
-            ct);
+        var doc = await Client.GetDocumentAsync(
+            $"{locale}/{path}/{slug}/viewer?title_no={titleNo}&episode_no={episodeNo}", ct);
 
         // Scoped to the viewer strip: the page also carries recommendation carousels
         // with their own data-url images.
-        var headers = new Dictionary<string, string> { ["Referer"] = $"{BaseUrl}/" };
         var pages = doc.QuerySelectorAll("#_imageList img[data-url]")
             .Select(img => FullSizeImage(img.GetAttribute("data-url")))
-            .Where(url => !string.IsNullOrEmpty(url))
-            .Select(url => new PageRequest(url!, headers))
-            .ToList();
+            .ToPageRequests(BaseUrl);
 
         if (pages.Count == 0)
         {
@@ -451,13 +440,6 @@ public class WebtoonsSource(IHttpClientFactory httpClientFactory) : ISource
         var query = url.IndexOf('?');
         return query < 0 ? url : url[..query];
     }
-
-    private static DateTime? ParseDate(string? text) =>
-        !string.IsNullOrWhiteSpace(text) &&
-        DateTime.TryParse(text.Trim(), CultureInfo.GetCultureInfo("en-US"),
-            DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var date)
-            ? date
-            : null;
 
     /// <summary>Shape of <c>GET m.webtoons.com/api/v1/{type}/{titleNo}/episodes</c>.</summary>
     private sealed record EpisodeListResponse(EpisodeListResult? Result, bool Success);

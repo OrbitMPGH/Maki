@@ -62,7 +62,7 @@ public class AtsumaruSource(IHttpClientFactory httpClientFactory) : ISource
             $"&filter_by={filter}&per_page=20",
             ct);
 
-        if (!root.TryGetProperty("hits", out var hits) || hits.ValueKind != JsonValueKind.Array)
+        if (!root.TryGetArray("hits", out var hits))
         {
             return [];
         }
@@ -84,7 +84,7 @@ public class AtsumaruSource(IHttpClientFactory httpClientFactory) : ISource
             // the trackers live on the series page instead. Carrying it here makes a confirmed
             // Atsumaru match double as a ready WeebCentral mapping, at no extra request.
             var crossRefs = SourceExternalIds.From(
-                (ExternalIdService.WeebCentral, Id(document, "weebCentralId")));
+                (ExternalIdService.WeebCentral, JsonRead.Property(document, "weebCentralId")));
 
             results.Add(new SourceSeriesResult(
                 id, name, SeriesUrl(id), cover, JsonRead.Property(document, "synopsis"), crossRefs));
@@ -119,7 +119,7 @@ public class AtsumaruSource(IHttpClientFactory httpClientFactory) : ISource
         // manga/info carries the same chapter array the series page shows but tags each row with
         // its scanlation group (scanId), which is what makes picking between duplicates possible.
         var root = await JsonRead.GetAsync(Client, $"manga/info?mangaId={Uri.EscapeDataString(sourceSeriesId)}", ct);
-        if (!root.TryGetProperty("chapters", out var rows) || rows.ValueKind != JsonValueKind.Array)
+        if (!root.TryGetArray("chapters", out var rows))
         {
             throw new InvalidOperationException(
                 $"Atsumaru manga/info for {sourceSeriesId} has a missing or non-array 'chapters'");
@@ -187,8 +187,7 @@ public class AtsumaruSource(IHttpClientFactory httpClientFactory) : ISource
             ct);
 
         if (!root.TryGetProperty("readChapter", out var read) ||
-            !read.TryGetProperty("pages", out var pageArray) ||
-            pageArray.ValueKind != JsonValueKind.Array)
+            !read.TryGetArray("pages", out var pageArray))
         {
             throw new InvalidOperationException(
                 $"No page list in the response for chapter {chapter.SourceChapterId} of {chapter.SourceSeriesId}");
@@ -228,12 +227,14 @@ public class AtsumaruSource(IHttpClientFactory httpClientFactory) : ISource
         var root = await JsonRead.GetAsync(Client, $"manga/page?id={Uri.EscapeDataString(sourceSeriesId)}", ct);
         var page = root.TryGetProperty("mangaPage", out var p) ? p : root;
 
+        // An id field comes as a string on most rows but as a bare number on some; reading only one of
+        // the two would silently lose half the ids.
         return SourceExternalIds.From(
-            (ExternalIdService.MangaBaka, Id(page, "mangaBakaId")),
-            (ExternalIdService.Mal, Id(page, "malId")),
-            (ExternalIdService.AniList, Id(page, "anilistId")),
-            (ExternalIdService.Kitsu, Id(page, "kitsuId")),
-            (ExternalIdService.MangaUpdates, Id(page, "mangaUpdatesId")));
+            (ExternalIdService.MangaBaka, JsonRead.Property(page, "mangaBakaId")),
+            (ExternalIdService.Mal, JsonRead.Property(page, "malId")),
+            (ExternalIdService.AniList, JsonRead.Property(page, "anilistId")),
+            (ExternalIdService.Kitsu, JsonRead.Property(page, "kitsuId")),
+            (ExternalIdService.MangaUpdates, JsonRead.Property(page, "mangaUpdatesId")));
     }
 
     private string SeriesUrl(string sourceSeriesId) => $"{BaseUrl}/manga/{sourceSeriesId}";
@@ -263,25 +264,6 @@ public class AtsumaruSource(IHttpClientFactory httpClientFactory) : ISource
         }
 
         return $"{CdnBaseUrl}/{relative}";
-    }
-
-    /// <summary>
-    /// An id field, which the API sends as a string on most rows but as a bare number on some —
-    /// reading only one of the two would silently lose half the ids.
-    /// </summary>
-    private static string? Id(JsonElement element, string property)
-    {
-        if (element.ValueKind != JsonValueKind.Object || !element.TryGetProperty(property, out var value))
-        {
-            return null;
-        }
-
-        return value.ValueKind switch
-        {
-            JsonValueKind.String => value.GetString(),
-            JsonValueKind.Number => value.GetRawText(),
-            _ => null
-        };
     }
 
     /// <summary>A chapter row as listed, before duplicates across scanlation groups are resolved.</summary>

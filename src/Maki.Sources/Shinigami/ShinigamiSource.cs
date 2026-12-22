@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using Maki.Core.Parsing;
 using Maki.Core.Sources;
+using Maki.Sources.Common;
 
 namespace Maki.Sources.Shinigami;
 
@@ -41,22 +42,14 @@ public class ShinigamiSource(IHttpClientFactory httpClientFactory) : ISource
             return null;
         }
 
-        const string marker = "/series/";
-        var path = url.AbsolutePath;
-        var index = path.IndexOf(marker, StringComparison.OrdinalIgnoreCase);
-        if (index < 0)
-        {
-            return null;
-        }
-
-        var tail = path[(index + marker.Length)..].Trim('/').Split('/')[0];
+        var tail = UrlText.PathAfter(url.AbsoluteUri, "/series/")?.Split('/')[0];
         return Guid.TryParse(tail, out _) ? tail : null;
     }
 
     public async Task<IReadOnlyList<SourceSeriesResult>> SearchAsync(string title, CancellationToken ct = default)
     {
         var root = await GetAsync($"v1/manga/list?page=1&page_size=30&q={Uri.EscapeDataString(title)}", ct);
-        if (!root.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.Array)
+        if (!root.TryGetArray("data", out var data))
         {
             return [];
         }
@@ -70,9 +63,9 @@ public class ShinigamiSource(IHttpClientFactory httpClientFactory) : ISource
             }
 
             var id = idEl.GetString()!;
-            var name = item.TryGetProperty("title", out var t) ? t.GetString() : null;
+            var name = item.GetString("title");
             var cover = CoverUrl(item);
-            var description = item.TryGetProperty("description", out var d) ? d.GetString() : null;
+            var description = item.GetString("description");
 
             results.Add(new SourceSeriesResult(id, name ?? id, $"{BaseUrl}/series/{id}", cover, description));
         }
@@ -87,7 +80,7 @@ public class ShinigamiSource(IHttpClientFactory httpClientFactory) : ISource
 
         var title = data.TryGetProperty("title", out var t) ? t.GetString() ?? sourceSeriesId : sourceSeriesId;
         var cover = CoverUrl(data);
-        var description = data.TryGetProperty("description", out var desc) ? desc.GetString() : null;
+        var description = data.GetString("description");
         var status = data.TryGetProperty("status", out var s) && s.ValueKind == JsonValueKind.Number
             ? StatusName(s.GetInt32())
             : null;
@@ -156,26 +149,22 @@ public class ShinigamiSource(IHttpClientFactory httpClientFactory) : ISource
 
         var baseUrl = data.TryGetProperty("base_url", out var bu) ? bu.GetString()?.TrimEnd('/') : null;
 
-        var pages = new List<PageRequest>();
+        List<PageRequest> pages = [];
         if (!string.IsNullOrEmpty(baseUrl) &&
             data.TryGetProperty("chapter", out var ch) &&
             ch.TryGetProperty("path", out var pathEl) &&
-            ch.TryGetProperty("data", out var filesEl) && filesEl.ValueKind == JsonValueKind.Array)
+            ch.TryGetArray("data", out var filesEl))
         {
             // Trimmed on both sides and rejoined with explicit slashes: base_url has none today and
             // path is wrapped in them, but neither is guaranteed to stay that way.
             var path = pathEl.GetString()?.Trim('/');
             if (!string.IsNullOrEmpty(path))
             {
-                var headers = new Dictionary<string, string> { ["Referer"] = $"{BaseUrl}/" };
-                foreach (var file in filesEl.EnumerateArray())
-                {
-                    var name = file.GetString();
-                    if (!string.IsNullOrEmpty(name))
-                    {
-                        pages.Add(new PageRequest($"{baseUrl}/{path}/{name}", headers));
-                    }
-                }
+                pages = filesEl.EnumerateArray()
+                    .Select(file => file.GetString())
+                    .Where(name => !string.IsNullOrEmpty(name))
+                    .Select(name => $"{baseUrl}/{path}/{name}")
+                    .ToPageRequests(BaseUrl);
             }
         }
 
@@ -200,7 +189,7 @@ public class ShinigamiSource(IHttpClientFactory httpClientFactory) : ISource
         var rawNumber = numberEl.ValueKind == JsonValueKind.Number ? numberEl.GetRawText() : numberEl.GetString();
         var parsed = ChapterNumberParser.Parse(rawNumber);
 
-        var chapterTitle = row.TryGetProperty("chapter_title", out var titleEl) ? titleEl.GetString() : null;
+        var chapterTitle = row.GetString("chapter_title");
 
         // SourceChapterList.Normalize and ChapterIdentity key an unnumbered chapter on its Title, so
         // blank titles would all collapse into one row. A numbered chapter keeps a null Title; an
@@ -219,14 +208,6 @@ public class ShinigamiSource(IHttpClientFactory httpClientFactory) : ISource
             title = null;
         }
 
-        DateTime? releaseDate = null;
-        if (row.TryGetProperty("release_date", out var dateEl) && dateEl.ValueKind == JsonValueKind.String &&
-            DateTime.TryParse(dateEl.GetString(), CultureInfo.InvariantCulture,
-                DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var d))
-        {
-            releaseDate = d;
-        }
-
         return new SourceChapter(
             Name,
             sourceSeriesId,
@@ -236,7 +217,7 @@ public class ShinigamiSource(IHttpClientFactory httpClientFactory) : ISource
             parsed.Volume,
             Title: title,
             Language: "id",
-            ReleaseDate: releaseDate,
+            ReleaseDate: row.UtcDateOrNull("release_date"),
             Url: $"{BaseUrl}/chapter/{chapterId}");
     }
 
@@ -244,14 +225,7 @@ public class ShinigamiSource(IHttpClientFactory httpClientFactory) : ISource
         host.StartsWith("www.", StringComparison.OrdinalIgnoreCase) ? host[4..] : host;
 
     private static string? CoverUrl(JsonElement item) =>
-        NonBlankString(item, "cover_portrait_url") ?? NonBlankString(item, "cover_image_url");
-
-    private static string? NonBlankString(JsonElement item, string property) =>
-        item.TryGetProperty(property, out var value)
-        && value.ValueKind == JsonValueKind.String
-        && !string.IsNullOrWhiteSpace(value.GetString())
-            ? value.GetString()
-            : null;
+        item.NonBlankOrNull("cover_portrait_url") ?? item.NonBlankOrNull("cover_image_url");
 
     private static string StatusName(int status) => status switch
     {
@@ -265,9 +239,7 @@ public class ShinigamiSource(IHttpClientFactory httpClientFactory) : ISource
     {
         // Accept: application/json is set as a default header on the named client (Program.cs);
         // the API otherwise answers the same body regardless, but Keiyoushi always sends it.
-        var body = await Client.GetStringAsync(path, ct);
-        using var doc = JsonDocument.Parse(body);
-        var root = doc.RootElement.Clone();
+        var root = await JsonRead.GetAsync(Client, path, ct);
 
         if (root.TryGetProperty("retcode", out var retcode) && retcode.ValueKind == JsonValueKind.Number &&
             retcode.GetInt32() != 0)
