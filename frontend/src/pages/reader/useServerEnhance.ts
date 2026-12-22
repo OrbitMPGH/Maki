@@ -98,9 +98,9 @@ export function useServerEnhance(
   model: string | null,
   pages: number[],
   pageVersion: string | undefined,
-  auto: AutoPages | null = null,
-  next: { chapterId: number; pages: number[] } | null = null,
-  whole: { from: number; pageCount: number } | null | undefined = null,
+  auto: AutoPages | null,
+  next: { chapterId: number; pages: number[] } | null,
+  whole: { from: number; pageCount: number } | null | undefined,
 ): ServerEnhance | null {
   const scope = model && pageVersion !== undefined ? `${chapterId}|${model}|${pageVersion}` : null
   const scopeRef = useRef(scope)
