@@ -10,6 +10,7 @@ namespace Maki.Api.Tests;
 public class DataIndexCleanupMigrationTests : IDisposable
 {
     private const string Previous = "20261009135021_ChapterProgressCountedAt";
+    private const string Cleanup = "20261009141914_DataIndexCleanup";
 
     private readonly SqliteConnection _connection;
     private readonly DbContextOptions<MakiDbContext> _options;
@@ -61,7 +62,7 @@ public class DataIndexCleanupMigrationTests : IDisposable
     [Fact]
     public void Downgrade_restores_the_auth_event_indexes_and_keeps_the_opds_index()
     {
-        TestMigrations.CloneAt(_connection);
+        TestMigrations.CloneAt(_connection, Cleanup);
 
         Assert.DoesNotContain("IX_AuthEvents_Timestamp", Indexes("AuthEvents"));
 
