@@ -25,7 +25,7 @@ What stops it happening again: `SemanticRecommender.RankedRequests` counts passe
 `readN@40` hides random titles from any year, so it cannot see whether a page suits a reader now. Whole-shelf changes are decided by `eval-dated-decision.py` on startN@40.
 
 - **Readers:** the Wave 0b cohorts, `global` (everything before 2025-01-01, graded on 2025) and `reader80` (each reader's own 80/20 date). Same readers and targets as before; the requests now also carry each seed's last read date before the cutoff.
-- **Seed weights:** both arms are scored with `seedweights=dates`, the app's own `TasteWeights` rule (240-day half-life, floor 0.5). The lists hold no chapter counts from before the cutoff, so every dated read counts as finished and only its age moves the weight. Post-cutoff dates are refused in the harness.
+- **Seed weights:** both arms are scored with the app's own weights. That was `seedweights=dates` (`TasteWeights`, 240-day half-life, floor 0.5) for every number in this file, and is `dateshelf=180` since `v13-recency-seeds.md` shipped. The lists hold no chapter counts from before the cutoff, so every dated read counts as finished and only its age moves the weight. Post-cutoff dates are refused in the harness.
 - **Split:** by reader, once, `maki-dated-split-v1:3333`. Dev has 863 graded readers (402 and 852 rows), confirm 1,825 (900 and 1,812). A reader is on the same side in both cohorts. The salt was picked before any split result was read.
 - **Confirm is not untouched.** Waves 2 and 3 and the 2026-12-22 probes read all of these readers' pages. It is a fixed side to stop further tuning on. Every look is logged before its result is shown, and a repeat of the same pages is named as one. `eval-temporal.py grade` shows dev readers only unless given `--split all --looks <log>`.
 - **readN dev is not a second place to tune.** The two splits are independent: 274 of the 1,000 COMPLETED and 304 of the 1,000 CURRENT readers in the readN dev runs are dated confirm readers, and readN hides titles they started after the cutoff. Choose on dated dev; readN is only a guard.
@@ -77,7 +77,7 @@ App-shaped weights, confirm side, with the readN@40 guard on 1,000 COMPLETED and
 
 ```
 python distribution/eval-temporal.py prepare --mode global|reader80 --temporal-db <coread-temporal-eval.db> --dump <mangabaka.db> --index-meta <tsv> --exclude-readers-from <baseline twin>.provenance.json --out-dir <dated>/<mode>
-dotnet run -c Release distribution/eval-reco-labels.cs -- library --fold-users 0/4 --exclude-reserve maki-reserve-v2:1500 --app-parity --limit 40 --requests-jsonl <dated>/<mode>/requests.jsonl --dump-picks <dir> "base:seedweights=dates,..." "cand:seedweights=dates,..."
+dotnet run -c Release distribution/eval-reco-labels.cs -- library --fold-users 0/4 --exclude-reserve maki-reserve-v2:1500 --app-parity --limit 40 --requests-jsonl <dated>/<mode>/requests.jsonl --dump-picks <dir> "base:dateshelf=180,..." "cand:dateshelf=180,..."
 python distribution/eval-dated-decision.py --split dev --base base --cand cand --global-cohort ... --reader80-cohort ... --readn <eval-decision.py --json report>
 ```
 

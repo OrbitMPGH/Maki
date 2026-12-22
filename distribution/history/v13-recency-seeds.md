@@ -86,9 +86,9 @@ Ages count from the newest read, not from today, so a pause of a year changes no
 - startN@40 rewards the next title. It does not see whether readers miss their older tastes over months.
 - The dated lists hold no chapter counts or usable ratings from before the cutoff, so every dated read counts as finished and unrated.
 
-## If it ships
+## The baseline moved with it
 
-`eval-dated-decision.py` names the older rule as `APP_WEIGHTS`. That constant and the baseline key (`seedweights=dates` to `dateshelf=180`) have to move together, or later candidates are measured against weights the app no longer uses. This was left alone here because it changes the deciding rule.
+`eval-dated-decision.py` now takes `dateshelf=180` as the app's weights (`APP_WEIGHTS`), so both arms of a later candidate need it. Pages scored with `seedweights=dates` before this are refused as a baseline and have to be scored again.
 
 ## Harness keys
 
