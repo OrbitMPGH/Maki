@@ -8381,7 +8381,7 @@ msgstr "Importé du disque, non téléchargé par Maki"
 msgid "Browse"
 msgstr "Parcourir"
 
-#: src/pages/HomePage.tsx
+#: src/components/home/ContinueHero.tsx
 #, fuzzy
 msgid "Browse library"
 msgstr "Parcourir la bibliothèque"
@@ -9955,11 +9955,6 @@ msgstr "daltonisme, daltonien, deutéranopie, protanopie, tritanopie, rouge vert
 #, fuzzy
 msgid "Colour filter"
 msgstr "Filtre de couleur"
-
-#: src/components/pageconversion/labels.ts
-#, fuzzy
-msgid "Colour page"
-msgstr "Page en couleur"
 
 #: src/components/pageconversion/PlanTable.tsx
 #, fuzzy
@@ -14501,6 +14496,10 @@ msgid "Follows the default profile set in Settings."
 msgstr "Suit le profil par défaut défini dans Paramètres."
 
 #: src/components/SourceMappingsSection.tsx
+msgid "Follows the order set in Settings, but Madokami's digital chapters go first unless another source measures better."
+msgstr ""
+
+#: src/components/SourceMappingsSection.tsx
 #, fuzzy
 msgid "Follows the order set in Settings."
 msgstr "Suit l'ordre défini dans les paramètres."
@@ -15054,11 +15053,6 @@ msgstr "Très bien"
 msgid "Grey"
 msgstr "Gris"
 
-#: src/components/pageconversion/labels.ts
-#, fuzzy
-msgid "Greyscale page"
-msgstr "Page en niveaux de gris"
-
 #: src/components/ui/viewPrefs.tsx
 #: src/pages/LibraryPage.tsx
 #, fuzzy
@@ -15263,11 +15257,6 @@ msgstr "intégrité, analyse, vérification, réconciliation, heure d'analyse, f
 #, fuzzy
 msgid "Healthy"
 msgstr "En bon état"
-
-#: src/components/pageconversion/labels.ts
-#, fuzzy
-msgid "Heaviest kind of file"
-msgstr "Type de fichier le plus lourd"
 
 #: src/components/ImportReviewModal.tsx
 #, fuzzy
@@ -18056,6 +18045,10 @@ msgstr ""
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts
 msgid "madokami, login, account, username, password, source login"
+msgstr ""
+
+#: src/pages/settings/DownloadCards.tsx
+msgid "Madokami's digital chapters go first unless another source measures better, except on a series set to manual priority."
 msgstr ""
 
 #. Glossary: what the manga term "Mahou shoujo" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
@@ -21902,10 +21895,9 @@ msgstr "Rien à télécharger. Maki mesure deux moteurs, ONNX Runtime et OpenVIN
 msgid "Nothing to import"
 msgstr "Rien à importer"
 
-#: src/pages/HomePage.tsx
-#, fuzzy
-msgid "Nothing to pick up yet"
-msgstr "Rien à récupérer pour le moment"
+#: src/components/home/ContinueHero.tsx
+msgid "Nothing to pick up right now"
+msgstr ""
 
 #: src/pages/discover/TasteTab.tsx
 #, fuzzy
@@ -22662,7 +22654,7 @@ msgstr "Ouvrir l'activité"
 msgid "Open Activity"
 msgstr "Ouvrir Activité"
 
-#: src/pages/HomePage.tsx
+#: src/components/home/ContinueHero.tsx
 #, fuzzy
 msgid "Open any chapter in the built-in reader, or connect Kavita, and Maki starts tracking where you are."
 msgstr "Ouvrez n'importe quel chapitre dans le lecteur intégré ou connectez Kavita, et Maki commencera à suivre votre progression."
@@ -30940,7 +30932,6 @@ msgstr "Prend la couleur du bord de la page."
 msgid "Tall webtoon strips are cut into several pages, between panels where possible. Reading positions, bookmarks and notes move with their page."
 msgstr "Les longues bandes de webtoon sont découpées en plusieurs pages, entre les cases si possible. Les positions de lecture, signets et notes suivent leur page."
 
-#: src/components/pageconversion/labels.ts
 #: src/components/pageconversion/SplitPreview.tsx
 #, fuzzy
 msgid "Tallest page"
@@ -31727,6 +31718,10 @@ msgstr "Le prochain chapitre arrive plus tard que d'habitude"
 #, fuzzy
 msgid "The next chapter is likely any day now"
 msgstr "Le prochain chapitre est probablement imminent"
+
+#: src/components/home/ContinueHero.tsx
+msgid "The next chapter of a series you've started shows up here."
+msgstr ""
 
 #: src/pages/reader/ChapterEndOutlook.tsx
 #, fuzzy
@@ -35765,11 +35760,6 @@ msgstr "Votre nouvelle clé API"
 #, fuzzy
 msgid "Your password"
 msgstr "Votre mot de passe"
-
-#: src/components/pageconversion/labels.ts
-#, fuzzy
-msgid "Your pick"
-msgstr "Votre choix"
 
 #: src/pages/settings/DownloadCards.tsx
 #, fuzzy

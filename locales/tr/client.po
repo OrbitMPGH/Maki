@@ -8381,7 +8381,7 @@ msgstr "Diskten getirildi, Maki tarafından indirilmedi"
 msgid "Browse"
 msgstr "Gözat"
 
-#: src/pages/HomePage.tsx
+#: src/components/home/ContinueHero.tsx
 #, fuzzy
 msgid "Browse library"
 msgstr "Kitaplığa göz at"
@@ -9955,11 +9955,6 @@ msgstr "renk körü, renk körlüğü, döteranopi, protanopi, tritanopi, kırm�
 #, fuzzy
 msgid "Colour filter"
 msgstr "Renk filtresi"
-
-#: src/components/pageconversion/labels.ts
-#, fuzzy
-msgid "Colour page"
-msgstr "Renkli sayfa"
 
 #: src/components/pageconversion/PlanTable.tsx
 #, fuzzy
@@ -14501,6 +14496,10 @@ msgid "Follows the default profile set in Settings."
 msgstr "Ayarlar'da belirlenen varsayılan profili takip eder."
 
 #: src/components/SourceMappingsSection.tsx
+msgid "Follows the order set in Settings, but Madokami's digital chapters go first unless another source measures better."
+msgstr ""
+
+#: src/components/SourceMappingsSection.tsx
 #, fuzzy
 msgid "Follows the order set in Settings."
 msgstr "Ayarlar'da belirlenen sırayı izler."
@@ -15054,11 +15053,6 @@ msgstr "Harika"
 msgid "Grey"
 msgstr "Gri"
 
-#: src/components/pageconversion/labels.ts
-#, fuzzy
-msgid "Greyscale page"
-msgstr "Gri tonlamalı sayfa"
-
 #: src/components/ui/viewPrefs.tsx
 #: src/pages/LibraryPage.tsx
 #, fuzzy
@@ -15263,11 +15257,6 @@ msgstr "sağlık, tarama, doğrulama, mutabakat, tarama saati, saat dilimi, az d
 #, fuzzy
 msgid "Healthy"
 msgstr "Sağlıklı"
-
-#: src/components/pageconversion/labels.ts
-#, fuzzy
-msgid "Heaviest kind of file"
-msgstr "En ağır dosya türü"
 
 #: src/components/ImportReviewModal.tsx
 #, fuzzy
@@ -18056,6 +18045,10 @@ msgstr ""
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts
 msgid "madokami, login, account, username, password, source login"
+msgstr ""
+
+#: src/pages/settings/DownloadCards.tsx
+msgid "Madokami's digital chapters go first unless another source measures better, except on a series set to manual priority."
 msgstr ""
 
 #. Glossary: what the manga term "Mahou shoujo" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
@@ -21902,10 +21895,9 @@ msgstr "İndirilecek bir şey yok. Maki iki motoru, ONNX Runtime ile OpenVINO'yu
 msgid "Nothing to import"
 msgstr "İçe aktarılacak bir şey yok"
 
-#: src/pages/HomePage.tsx
-#, fuzzy
-msgid "Nothing to pick up yet"
-msgstr "Henüz devam edilecek bir şey yok"
+#: src/components/home/ContinueHero.tsx
+msgid "Nothing to pick up right now"
+msgstr ""
 
 #: src/pages/discover/TasteTab.tsx
 #, fuzzy
@@ -22662,7 +22654,7 @@ msgstr "Etkinliği aç"
 msgid "Open Activity"
 msgstr "Etkinliği aç"
 
-#: src/pages/HomePage.tsx
+#: src/components/home/ContinueHero.tsx
 #, fuzzy
 msgid "Open any chapter in the built-in reader, or connect Kavita, and Maki starts tracking where you are."
 msgstr "Yerleşik okuyucuda herhangi bir bölüm açın, veya Kavita'yı bağlayın, Maki de nerede olduğunuzu takip etmeye başlasın."
@@ -30940,7 +30932,6 @@ msgstr "Sayfanın kenar rengini alır."
 msgid "Tall webtoon strips are cut into several pages, between panels where possible. Reading positions, bookmarks and notes move with their page."
 msgstr "Uzun webtoon şeritleri, mümkünse kareler arasından birkaç sayfaya bölünür. Okuma konumları, yer imleri ve notlar sayfalarıyla birlikte taşınır."
 
-#: src/components/pageconversion/labels.ts
 #: src/components/pageconversion/SplitPreview.tsx
 #, fuzzy
 msgid "Tallest page"
@@ -31727,6 +31718,10 @@ msgstr "Sonraki bölüm her zamankinden geç"
 #, fuzzy
 msgid "The next chapter is likely any day now"
 msgstr "Sonraki bölüm her an gelebilir"
+
+#: src/components/home/ContinueHero.tsx
+msgid "The next chapter of a series you've started shows up here."
+msgstr ""
 
 #: src/pages/reader/ChapterEndOutlook.tsx
 #, fuzzy
@@ -35765,11 +35760,6 @@ msgstr "Yeni API anahtarınız"
 #, fuzzy
 msgid "Your password"
 msgstr "Parolanız"
-
-#: src/components/pageconversion/labels.ts
-#, fuzzy
-msgid "Your pick"
-msgstr "Sizin seçiminiz"
 
 #: src/pages/settings/DownloadCards.tsx
 #, fuzzy

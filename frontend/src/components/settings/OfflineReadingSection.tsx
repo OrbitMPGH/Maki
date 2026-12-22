@@ -2,12 +2,11 @@ import { useEffect, useMemo, useState } from 'react'
 import { SettingsGroupTitle } from './SettingsGroupTitle'
 import { ActionIcon, Anchor, Badge, Button, Group, Progress, Select, Stack, Text } from '@mantine/core'
 import { IconDeviceMobileOff, IconRefresh, IconTrash } from '../../lib/icons'
-import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { plural } from '@lingui/core/macro'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { EmptyState } from '../ui/EmptyState'
-import { api } from '../../api/client'
+import { useApiQuery } from '../../api/apiHelpers'
 import { SERIES_LIST_KEY } from '../../api/hooks'
 import type { ChapterDto, SeriesDto } from '../../api/types'
 import { useAuth } from '../../auth/AuthProvider'
@@ -70,9 +69,7 @@ function OfflineControls() {
     if (userId !== null) void getAutoKeep(userId).then(setKeep)
   }, [userId])
 
-  const { data: series } = useQuery({
-    queryKey: SERIES_LIST_KEY,
-    queryFn: () => api<SeriesDto[]>('/series'),
+  const { data: series } = useApiQuery<SeriesDto[]>(SERIES_LIST_KEY, '/series', {
     enabled: records.size > 0,
     meta: { silent: true },
   })
@@ -265,9 +262,7 @@ function SavedSeriesGroup({
   progress: ReadonlyMap<number, SaveProgress>
 }) {
   const { t, i18n } = useLingui()
-  const { data: chapters } = useQuery({
-    queryKey: ['chapters', seriesId],
-    queryFn: () => api<ChapterDto[]>(`/chapter?seriesId=${seriesId}`),
+  const { data: chapters } = useApiQuery<ChapterDto[]>(['chapters', seriesId], `/chapter?seriesId=${seriesId}`, {
     meta: { silent: true },
   })
   const order = useMemo(() => {

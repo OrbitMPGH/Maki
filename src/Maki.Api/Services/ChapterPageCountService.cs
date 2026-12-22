@@ -141,7 +141,9 @@ public class ChapterPageCountService(
 
                 await db.ChapterSourceLinks
                     .Where(l => l.ChapterId == link.ChapterId && l.SourceMappingId == link.MappingId &&
-                                l.SourceChapterId == link.SourceChapterId)
+                                l.SourceChapterId == link.SourceChapterId &&
+                                // Sync may have recorded a re-upload under the same id while this was counting.
+                                (link.ReleaseDate == null || l.ReleaseDate == link.ReleaseDate))
                     .ExecuteUpdateAsync(s => s.SetProperty(l => l.PageCount, pages), ct);
                 counted++;
             }

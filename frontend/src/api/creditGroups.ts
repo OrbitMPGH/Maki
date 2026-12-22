@@ -1,4 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { apiPost, apiPut, useApiMutation } from './apiHelpers'
 import { api, apiRootNow } from './client'
 
 /** `confirmed` was set by an admin, `propagated` taken from chapters that carry the group, `suggested` read off the image. */
@@ -99,8 +100,7 @@ export function useCreditGroupDetail(noticeIds: number[] | null) {
   return useQuery({
     queryKey: [...KEY, 'notices', ids],
     // A POST with the ids in the body: a group can hold hundreds of notices, past what a URL carries.
-    queryFn: () =>
-      api<CreditGroupDetail>('/creditgroups/notices', { method: 'POST', body: JSON.stringify({ noticeIds: ids }) }),
+    queryFn: () => apiPost<CreditGroupDetail>('/creditgroups/notices', { noticeIds: ids }),
     // A group whose notices change keeps showing the old ones until the new answer lands.
     placeholderData: keepPreviousData,
     enabled: ids.length > 0,
@@ -119,7 +119,7 @@ export function useUpdateCreditNotice() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: ({ id, change }: { id: number; change: UpdateCreditNotice }) =>
-      api<CreditNotice>(`/creditgroups/notices/${id}`, { method: 'PUT', body: JSON.stringify(change) }),
+      apiPut<CreditNotice>(`/creditgroups/notices/${id}`, change),
     onSuccess: (notice) => {
       qc.setQueriesData<CreditGroupDetail>({ queryKey: [...KEY, 'notices'] }, (detail) =>
         detail ? { ...detail, notices: detail.notices.map((n) => (n.id === notice.id ? notice : n)) } : detail,
@@ -130,22 +130,15 @@ export function useUpdateCreditNotice() {
 }
 
 export function useNameCreditNotices() {
-  const qc = useQueryClient()
-  return useMutation({
-    mutationFn: (body: { noticeIds: number[]; name: string }) =>
-      api<{ named: number }>('/creditgroups/name', { method: 'PUT', body: JSON.stringify(body) }),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: KEY }),
-  })
+  return useApiMutation(
+    (body: { noticeIds: number[]; name: string }) => apiPut<{ named: number }>('/creditgroups/name', body),
+    { invalidates: [KEY] },
+  )
 }
 
 export function useApplyCreditGroups() {
-  const qc = useQueryClient()
-  return useMutation({
-    mutationFn: (noticeIds: number[]) =>
-      api<ApplyCreditGroupsResult>('/creditgroups/apply', { method: 'POST', body: JSON.stringify({ noticeIds }) }),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: KEY })
-      void qc.invalidateQueries({ queryKey: ['series'] })
-    },
-  })
+  return useApiMutation(
+    (noticeIds: number[]) => apiPost<ApplyCreditGroupsResult>('/creditgroups/apply', { noticeIds }),
+    { invalidates: [KEY, 'series'] },
+  )
 }

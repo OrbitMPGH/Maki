@@ -9,6 +9,8 @@ import {
   indexerProwlarr,
   readFileCleanup,
   sourceLanguages,
+  sourcePriority,
+  sources,
   upgradeSettings,
 } from '../../../.storybook/mocks/settings/data'
 import {
@@ -241,6 +243,24 @@ export const Sources: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByText(/of 8 sources enabled/)).toBeVisible()
     await expect(await canvas.findByText(/Covers \d+ languages/)).toBeVisible()
+  },
+}
+
+/** Madokami's digital chapters jump the order, so the choice says so once the source is on. */
+export const SourcesWithMadokami: Story = {
+  render: () => <SourcePrioritySection />,
+  parameters: {
+    msw: settingsMsw(
+      http.get(api('/search/sources'), () =>
+        HttpResponse.json([...sources, { ...sources[0], name: 'madokami', displayName: 'Madokami', scanlationGroups: false }]),
+      ),
+      http.get(api('/settings/sources/priority'), () =>
+        HttpResponse.json({ ...sourcePriority, order: [...sourcePriority.order, 'madokami'] }),
+      ),
+    ),
+  },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText(/^Madokami's digital chapters go first/)).toBeVisible()
   },
 }
 

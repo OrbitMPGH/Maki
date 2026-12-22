@@ -8259,7 +8259,7 @@ msgstr "从磁盘导入，不是由 Maki 下载"
 msgid "Browse"
 msgstr "浏览"
 
-#: src/pages/HomePage.tsx
+#: src/components/home/ContinueHero.tsx
 #, fuzzy
 msgid "Browse library"
 msgstr "浏览资料库"
@@ -9825,11 +9825,6 @@ msgstr "色盲, colour blind, color blind, 色盲症, 绿色盲, 红色盲, 蓝�
 #, fuzzy
 msgid "Colour filter"
 msgstr "颜色滤镜"
-
-#: src/components/pageconversion/labels.ts
-#, fuzzy
-msgid "Colour page"
-msgstr "彩色页面"
 
 #: src/components/pageconversion/PlanTable.tsx
 #, fuzzy
@@ -14365,6 +14360,10 @@ msgid "Follows the default profile set in Settings."
 msgstr "跟随“设置”中设定的默认配置。"
 
 #: src/components/SourceMappingsSection.tsx
+msgid "Follows the order set in Settings, but Madokami's digital chapters go first unless another source measures better."
+msgstr ""
+
+#: src/components/SourceMappingsSection.tsx
 #, fuzzy
 msgid "Follows the order set in Settings."
 msgstr "按设置中的顺序排列。"
@@ -14912,11 +14911,6 @@ msgstr "很好"
 msgid "Grey"
 msgstr "灰度"
 
-#: src/components/pageconversion/labels.ts
-#, fuzzy
-msgid "Greyscale page"
-msgstr "灰度页面"
-
 #: src/components/ui/viewPrefs.tsx
 #: src/pages/LibraryPage.tsx
 #, fuzzy
@@ -15120,11 +15114,6 @@ msgstr "健康, 扫描, 校验, 核对, 扫描时间, 时区, 磁盘空间不足
 #, fuzzy
 msgid "Healthy"
 msgstr "正常"
-
-#: src/components/pageconversion/labels.ts
-#, fuzzy
-msgid "Heaviest kind of file"
-msgstr "体积最大的文件类型"
 
 #: src/components/ImportReviewModal.tsx
 #, fuzzy
@@ -17905,6 +17894,10 @@ msgstr ""
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts
 msgid "madokami, login, account, username, password, source login"
+msgstr ""
+
+#: src/pages/settings/DownloadCards.tsx
+msgid "Madokami's digital chapters go first unless another source measures better, except on a series set to manual priority."
 msgstr ""
 
 #. Glossary: what the manga term "Mahou shoujo" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
@@ -21745,10 +21738,9 @@ msgstr "无需下载。Maki 会为 ONNX Runtime 和 OpenVINO 两个引擎计时�
 msgid "Nothing to import"
 msgstr "没有可导入内容"
 
-#: src/pages/HomePage.tsx
-#, fuzzy
-msgid "Nothing to pick up yet"
-msgstr "暂无可继续阅读的内容"
+#: src/components/home/ContinueHero.tsx
+msgid "Nothing to pick up right now"
+msgstr ""
 
 #: src/pages/discover/TasteTab.tsx
 #, fuzzy
@@ -22505,7 +22497,7 @@ msgstr "打开活动"
 msgid "Open Activity"
 msgstr "打开活动"
 
-#: src/pages/HomePage.tsx
+#: src/components/home/ContinueHero.tsx
 #, fuzzy
 msgid "Open any chapter in the built-in reader, or connect Kavita, and Maki starts tracking where you are."
 msgstr "在内置阅读器中打开任意章节，或连接 Kavita，Maki 就会开始跟踪你的阅读位置。"
@@ -30755,7 +30747,6 @@ msgstr "取页面边缘的颜色。"
 msgid "Tall webtoon strips are cut into several pages, between panels where possible. Reading positions, bookmarks and notes move with their page."
 msgstr "高条漫条带会在可能的情况下于分格之间切分为多页。阅读位置、书签和笔记会随所在页面一同移动。"
 
-#: src/components/pageconversion/labels.ts
 #: src/components/pageconversion/SplitPreview.tsx
 #, fuzzy
 msgid "Tallest page"
@@ -31526,6 +31517,10 @@ msgstr "下一章比平时晚"
 #, fuzzy
 msgid "The next chapter is likely any day now"
 msgstr "下一章随时可能到来"
+
+#: src/components/home/ContinueHero.tsx
+msgid "The next chapter of a series you've started shows up here."
+msgstr ""
 
 #: src/pages/reader/ChapterEndOutlook.tsx
 #, fuzzy
@@ -35544,11 +35539,6 @@ msgstr "你的新 API 密钥"
 #, fuzzy
 msgid "Your password"
 msgstr "你的密码"
-
-#: src/components/pageconversion/labels.ts
-#, fuzzy
-msgid "Your pick"
-msgstr "你的选择"
 
 #: src/pages/settings/DownloadCards.tsx
 #, fuzzy

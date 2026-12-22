@@ -6927,7 +6927,7 @@ msgstr "Brought in from disk, not downloaded by Maki"
 msgid "Browse"
 msgstr "Browse"
 
-#: src/pages/HomePage.tsx
+#: src/components/home/ContinueHero.tsx
 msgid "Browse library"
 msgstr "Browse library"
 
@@ -8233,10 +8233,6 @@ msgstr "colour blind, color blind, colour blindness, deuteranopia, protanopia, t
 #: src/pages/reader/ReaderSettings.tsx
 msgid "Colour filter"
 msgstr "Colour filter"
-
-#: src/components/pageconversion/labels.ts
-msgid "Colour page"
-msgstr "Colour page"
 
 #: src/components/pageconversion/PlanTable.tsx
 msgid "Colour pages"
@@ -12017,6 +12013,10 @@ msgid "Follows the default profile set in Settings."
 msgstr "Follows the default profile set in Settings."
 
 #: src/components/SourceMappingsSection.tsx
+msgid "Follows the order set in Settings, but Madokami's digital chapters go first unless another source measures better."
+msgstr "Follows the order set in Settings, but Madokami's digital chapters go first unless another source measures better."
+
+#: src/components/SourceMappingsSection.tsx
 msgid "Follows the order set in Settings."
 msgstr "Follows the order set in Settings."
 
@@ -12470,10 +12470,6 @@ msgstr "Great"
 msgid "Grey"
 msgstr "Grey"
 
-#: src/components/pageconversion/labels.ts
-msgid "Greyscale page"
-msgstr "Greyscale page"
-
 #: src/components/ui/viewPrefs.tsx
 #: src/pages/LibraryPage.tsx
 msgid "Grid view"
@@ -12638,10 +12634,6 @@ msgstr "health, scan, verify, reconciliation, scan hour, timezone, low disk, dis
 #: src/pages/HealthPage.tsx
 msgid "Healthy"
 msgstr "Healthy"
-
-#: src/components/pageconversion/labels.ts
-msgid "Heaviest kind of file"
-msgstr "Heaviest kind of file"
 
 #: src/components/ImportReviewModal.tsx
 msgid "Held back before importing"
@@ -14928,6 +14920,10 @@ msgstr "Madokami"
 #: src/pages/settings/registry.ts
 msgid "madokami, login, account, username, password, source login"
 msgstr "madokami, login, account, username, password, source login"
+
+#: src/pages/settings/DownloadCards.tsx
+msgid "Madokami's digital chapters go first unless another source measures better, except on a series set to manual priority."
+msgstr "Madokami's digital chapters go first unless another source measures better, except on a series set to manual priority."
 
 #. Glossary: what the manga term "Mahou shoujo" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
 #: src/lib/glossary/terms.ts
@@ -18102,9 +18098,9 @@ msgstr "Nothing to download. Maki times two engines, ONNX Runtime and OpenVINO, 
 msgid "Nothing to import"
 msgstr "Nothing to import"
 
-#: src/pages/HomePage.tsx
-msgid "Nothing to pick up yet"
-msgstr "Nothing to pick up yet"
+#: src/components/home/ContinueHero.tsx
+msgid "Nothing to pick up right now"
+msgstr "Nothing to pick up right now"
 
 #: src/pages/discover/TasteTab.tsx
 msgid "Nothing to profile yet"
@@ -18730,7 +18726,7 @@ msgstr "Open activity"
 msgid "Open Activity"
 msgstr "Open Activity"
 
-#: src/pages/HomePage.tsx
+#: src/components/home/ContinueHero.tsx
 msgid "Open any chapter in the built-in reader, or connect Kavita, and Maki starts tracking where you are."
 msgstr "Open any chapter in the built-in reader, or connect Kavita, and Maki starts tracking where you are."
 
@@ -25537,7 +25533,6 @@ msgstr "Takes the colour of the page's edge."
 msgid "Tall webtoon strips are cut into several pages, between panels where possible. Reading positions, bookmarks and notes move with their page."
 msgstr "Tall webtoon strips are cut into several pages, between panels where possible. Reading positions, bookmarks and notes move with their page."
 
-#: src/components/pageconversion/labels.ts
 #: src/components/pageconversion/SplitPreview.tsx
 msgid "Tallest page"
 msgstr "Tallest page"
@@ -26177,6 +26172,10 @@ msgstr "The next chapter is later than usual"
 #: src/pages/reader/ChapterEndOutlook.tsx
 msgid "The next chapter is likely any day now"
 msgstr "The next chapter is likely any day now"
+
+#: src/components/home/ContinueHero.tsx
+msgid "The next chapter of a series you've started shows up here."
+msgstr "The next chapter of a series you've started shows up here."
 
 #: src/pages/reader/ChapterEndOutlook.tsx
 msgid "The next chapter usually comes in {range}"
@@ -29480,10 +29479,6 @@ msgstr "Your new API key"
 #: src/components/settings/MintConfirmation.tsx
 msgid "Your password"
 msgstr "Your password"
-
-#: src/components/pageconversion/labels.ts
-msgid "Your pick"
-msgstr "Your pick"
 
 #: src/pages/settings/DownloadCards.tsx
 msgid "Your priority order"

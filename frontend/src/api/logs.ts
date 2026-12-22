@@ -1,4 +1,5 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { apiPut, useApiQuery } from './apiHelpers'
 import { api, getInitialize } from './client'
 
 export type LogLevelCode = 'VRB' | 'DBG' | 'INF' | 'WRN' | 'ERR' | 'FTL'
@@ -67,25 +68,17 @@ export function fetchLogFile(name: string, query: LogQuery) {
 }
 
 export function useLogFiles(enabled: boolean) {
-  return useQuery({
-    queryKey: ['logs', 'files'],
-    queryFn: () => api<LogFileInfo[]>('/logs/files'),
-    enabled,
-  })
+  return useApiQuery<LogFileInfo[]>(['logs', 'files'], '/logs/files', { enabled })
 }
 
 export function useLogSettings() {
-  return useQuery({
-    queryKey: ['logs', 'settings'],
-    queryFn: () => api<LogSettings>('/logs/settings'),
-  })
+  return useApiQuery<LogSettings>(['logs', 'settings'], '/logs/settings')
 }
 
 export function useSaveLogSettings() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (settings: LogSettings) =>
-      api<LogSettings>('/logs/settings', { method: 'PUT', body: JSON.stringify(settings) }),
+    mutationFn: (settings: LogSettings) => apiPut<LogSettings>('/logs/settings', settings),
     onSuccess: (saved) => queryClient.setQueryData(['logs', 'settings'], saved),
   })
 }

@@ -8259,7 +8259,7 @@ msgstr "디스크에서 가져옴, Maki가 다운로드한 것이 아님"
 msgid "Browse"
 msgstr "찾아보기"
 
-#: src/pages/HomePage.tsx
+#: src/components/home/ContinueHero.tsx
 #, fuzzy
 msgid "Browse library"
 msgstr "라이브러리 탐색"
@@ -9825,11 +9825,6 @@ msgstr "색맹, 색각 이상, 적록 색맹, 적색맹, 녹색맹, 청색맹, �
 #, fuzzy
 msgid "Colour filter"
 msgstr "색상 필터"
-
-#: src/components/pageconversion/labels.ts
-#, fuzzy
-msgid "Colour page"
-msgstr "컬러 페이지"
 
 #: src/components/pageconversion/PlanTable.tsx
 #, fuzzy
@@ -14365,6 +14360,10 @@ msgid "Follows the default profile set in Settings."
 msgstr "설정에 지정된 기본 프로필을 따릅니다."
 
 #: src/components/SourceMappingsSection.tsx
+msgid "Follows the order set in Settings, but Madokami's digital chapters go first unless another source measures better."
+msgstr ""
+
+#: src/components/SourceMappingsSection.tsx
 #, fuzzy
 msgid "Follows the order set in Settings."
 msgstr "설정에서 정한 순서를 따릅니다."
@@ -14912,11 +14911,6 @@ msgstr "훌륭함"
 msgid "Grey"
 msgstr "회색"
 
-#: src/components/pageconversion/labels.ts
-#, fuzzy
-msgid "Greyscale page"
-msgstr "회색조 페이지"
-
 #: src/components/ui/viewPrefs.tsx
 #: src/pages/LibraryPage.tsx
 #, fuzzy
@@ -15120,11 +15114,6 @@ msgstr "상태, 스캔, verify, reconciliation, 스캔 시각, 시간대, 디스
 #, fuzzy
 msgid "Healthy"
 msgstr "정상"
-
-#: src/components/pageconversion/labels.ts
-#, fuzzy
-msgid "Heaviest kind of file"
-msgstr "가장 무거운 파일 형식"
 
 #: src/components/ImportReviewModal.tsx
 #, fuzzy
@@ -17905,6 +17894,10 @@ msgstr ""
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts
 msgid "madokami, login, account, username, password, source login"
+msgstr ""
+
+#: src/pages/settings/DownloadCards.tsx
+msgid "Madokami's digital chapters go first unless another source measures better, except on a series set to manual priority."
 msgstr ""
 
 #. Glossary: what the manga term "Mahou shoujo" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
@@ -21745,10 +21738,9 @@ msgstr "다운로드할 것이 없습니다. Maki는 ONNX Runtime과 OpenVINO �
 msgid "Nothing to import"
 msgstr "가져올 항목 없음"
 
-#: src/pages/HomePage.tsx
-#, fuzzy
-msgid "Nothing to pick up yet"
-msgstr "아직 가져올 항목이 없습니다"
+#: src/components/home/ContinueHero.tsx
+msgid "Nothing to pick up right now"
+msgstr ""
 
 #: src/pages/discover/TasteTab.tsx
 #, fuzzy
@@ -22505,7 +22497,7 @@ msgstr "활동 열기"
 msgid "Open Activity"
 msgstr "활동 열기"
 
-#: src/pages/HomePage.tsx
+#: src/components/home/ContinueHero.tsx
 #, fuzzy
 msgid "Open any chapter in the built-in reader, or connect Kavita, and Maki starts tracking where you are."
 msgstr "내장 리더에서 아무 챕터나 열거나 Kavita를 연결하면 Maki가 현재 위치 추적을 시작합니다."
@@ -30755,7 +30747,6 @@ msgstr "페이지 가장자리의 색을 따릅니다."
 msgid "Tall webtoon strips are cut into several pages, between panels where possible. Reading positions, bookmarks and notes move with their page."
 msgstr "세로로 긴 웹툰은 가능하면 컷 사이에서 여러 페이지로 나눕니다. 읽은 위치, 책갈피, 메모는 해당 페이지와 함께 옮겨집니다."
 
-#: src/components/pageconversion/labels.ts
 #: src/components/pageconversion/SplitPreview.tsx
 #, fuzzy
 msgid "Tallest page"
@@ -31526,6 +31517,10 @@ msgstr "다음 챕터가 평소보다 늦습니다"
 #, fuzzy
 msgid "The next chapter is likely any day now"
 msgstr "다음 챕터는 곧 나올 가능성이 높습니다"
+
+#: src/components/home/ContinueHero.tsx
+msgid "The next chapter of a series you've started shows up here."
+msgstr ""
 
 #: src/pages/reader/ChapterEndOutlook.tsx
 #, fuzzy
@@ -35544,11 +35539,6 @@ msgstr "새 API 키"
 #, fuzzy
 msgid "Your password"
 msgstr "내 비밀번호"
-
-#: src/components/pageconversion/labels.ts
-#, fuzzy
-msgid "Your pick"
-msgstr "내가 고른 것"
 
 #: src/pages/settings/DownloadCards.tsx
 #, fuzzy

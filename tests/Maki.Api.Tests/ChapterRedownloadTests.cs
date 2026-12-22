@@ -113,6 +113,18 @@ public class ChapterRedownloadTests : IDisposable
     }
 
     [Fact]
+    public async Task The_named_source_is_tried_first_even_behind_another_in_the_order()
+    {
+        var seriesId = SeedDownloaded((1m, "good"));
+        var controller = BuildController(Source("good", 1m), Source("bad", 1m));
+
+        await controller.Redownload(new(seriesId, "bad"), Evaluation(), default);
+
+        using var db = _db.NewContext();
+        Assert.Equal(db.SourceMappings.Single(m => m.SourceName == "bad").Id, db.DownloadQueue.Single().SourceMappingId);
+    }
+
+    [Fact]
     public async Task A_globally_switched_off_source_is_refused()
     {
         var seriesId = SeedDownloaded((1m, "bad"));

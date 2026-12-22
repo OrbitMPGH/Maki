@@ -91,6 +91,7 @@ import type { MessageDescriptor } from '@lingui/core'
 import { useLabel } from '../i18n-context'
 import { pressable } from '../lib/pressable'
 import { SOURCE_ICONS, sourceHost } from '../sourceIcons'
+import { invalidateKeys } from '../api/apiHelpers'
 import { ApiError } from '../api/client'
 import type { WizardRequest } from '../pages/settings/ManageSourcesModal'
 import { retryableLazy } from '../lib/retryableLazy'
@@ -288,8 +289,7 @@ export function SourceMappingsSection({
   const wasFoldingRef = useRef(folding)
   useEffect(() => {
     if (wasFoldingRef.current && !folding) {
-      void queryClient.invalidateQueries({ queryKey: ['series', seriesId] })
-      void queryClient.invalidateQueries({ queryKey: ['chapters', seriesId] })
+      invalidateKeys(queryClient, [['series', seriesId], ['chapters', seriesId]])
     }
     wasFoldingRef.current = folding
   }, [folding, queryClient, seriesId])
@@ -395,7 +395,9 @@ export function SourceMappingsSection({
       value: 'default',
       label:
         sourceOrder?.defaultMode === 'quality' ? t`Default (best quality first)` : t`Default (manual priority)`,
-      hint: t`Follows the order set in Settings.`,
+      hint: mappings?.some((m) => m.sourceName === 'madokami' && m.enabled && !sourceDisabled(m.sourceName))
+        ? t`Follows the order set in Settings, but Madokami's digital chapters go first unless another source measures better.`
+        : t`Follows the order set in Settings.`,
     },
     { value: 'manual', label: t`Manual priority`, hint: t`Lower number = tried first when downloading` },
     {

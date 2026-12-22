@@ -35,14 +35,6 @@ export function queueHold(
   return null
 }
 
-/** True when a scraper row waiting in the queue is held back by a pause or a low disk rather than by anything wrong with it. */
-export function isHeldByPause(
-  pause: QueuePauseDto | undefined,
-  item: Pick<QueueItemDto, 'sourceName' | 'seriesId' | 'rootFolderId'>,
-): boolean {
-  return queueHold(pause, item) !== null
-}
-
 /** Whether this series' own pause is on, as opposed to one on everything or on a source. */
 export function isSeriesPaused(pause: QueuePauseDto | undefined, seriesId: number): boolean {
   return (pause?.series ?? []).some((s) => s.seriesId === seriesId)

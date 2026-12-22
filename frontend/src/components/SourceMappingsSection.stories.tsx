@@ -57,6 +57,22 @@ export const Narrow: Story = {
   },
 }
 
+/** The inherited order puts Madokami's digital chapters first, and the menu says so. */
+export const DefaultOrderWithMadokami: Story = {
+  parameters: {
+    msw: seriesMsw(
+      http.get(api('/sourcemapping'), () =>
+        HttpResponse.json(mappingsFor(1).map((m) => (m.id === 12 ? { ...m, sourceName: 'madokami' } : m))),
+      ),
+    ),
+  },
+  play: async ({ canvas, canvasElement }) => {
+    await userEvent.click(await canvas.findByRole('button', { name: /^Download order/ }))
+    const body = within(canvasElement.ownerDocument.body)
+    await waitFor(() => expect(body.getByText(/^Follows the order set in Settings, but Madokami's/)).toBeVisible())
+  },
+}
+
 export const NoSourcesLinked: Story = {
   parameters: { msw: seriesMsw(http.get(api('/sourcemapping'), () => HttpResponse.json([]))) },
   play: async ({ canvas }) => {
