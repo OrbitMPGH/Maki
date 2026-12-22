@@ -72,8 +72,9 @@ export interface WindowedRows {
 /**
  * @param count Number of items the full list would render.
  * @param enabled Pass false to render everything (small library, or a view that opts out).
+ * @param initialItems Items to render before anything has been measured.
  */
-export function useWindowedRows(count: number, enabled: boolean): WindowedRows {
+export function useWindowedRows(count: number, enabled: boolean, initialItems = INITIAL_ITEMS): WindowedRows {
   // Both elements live in state rather than refs so that swapping views (grid ↔ list mounts a
   // different pair) re-runs the subscription against the new ones. A ref would leave the
   // ResizeObserver watching the unmounted element.
@@ -207,7 +208,7 @@ export function useWindowedRows(count: number, enabled: boolean): WindowedRows {
   }, [enabled, wrapper, container, measure, recompute])
 
   const refs = { outerRef: setWrapper, innerRef: setContainer }
-  const result = windowFor(count, enabled, metrics, rows, focusedRow)
+  const result = windowFor(count, enabled, metrics, rows, focusedRow, initialItems)
 
   useLayoutEffect(() => {
     sliceStart.current = result.start
@@ -241,6 +242,7 @@ function windowFor(
   metrics: Metrics,
   rows: [number, number],
   focusedRow: number | null,
+  initialItems: number,
 ): Omit<WindowedRows, 'outerRef' | 'innerRef'> {
   if (!enabled) {
     return { start: 0, end: count, padTop: 0, padBottom: 0 }
@@ -249,7 +251,7 @@ function windowFor(
   const stride = metrics.rowHeight + metrics.gap
   if (stride <= 0) {
     // First pass: render enough to fill the viewport and to give `measure` something to read.
-    return { start: 0, end: Math.min(count, INITIAL_ITEMS), padTop: 0, padBottom: 0 }
+    return { start: 0, end: Math.min(count, initialItems), padTop: 0, padBottom: 0 }
   }
 
   const lastIndex = Math.max(0, Math.ceil(count / metrics.perRow) - 1)

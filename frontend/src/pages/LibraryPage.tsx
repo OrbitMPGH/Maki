@@ -195,6 +195,7 @@ import {
   DensityMenuItems,
   POSTER_COLS_BY_DENSITY,
   readStored,
+  usePostersInView,
   ToolbarMenuButton,
   ViewModeToggle,
   writeStored,
@@ -2052,6 +2053,8 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
   const selectedCount = selected.size
 
   const windowOn = visible.length >= WINDOW_MIN_ITEMS
+  const postersInView = usePostersInView(density)
+  const inView = shownView === 'grid' ? postersInView : 0
 
   // Hoisted so the "X of Y series" messages below get named placeholders instead of `{0}`/`{1}`.
   const visibleCount = formatNumber(visible.length)
@@ -2396,7 +2399,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
 
   const itemsBody =
     groups == null ? (
-      <WindowedItems items={visible} enabled={windowOn}>
+      <WindowedItems items={visible} enabled={windowOn} inView={inView}>
         {(slice, innerRef) => renderItems(slice, innerRef, true)}
       </WindowedItems>
     ) : (
@@ -2412,7 +2415,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
                 asRow={shownView === 'table'}
               />
               {!folded && (
-                <WindowedItems items={group.items} enabled={windowOn}>
+                <WindowedItems items={group.items} enabled={windowOn} inView={inView}>
                   {(slice, innerRef) => renderItems(slice, innerRef, i === groups.length - 1)}
                 </WindowedItems>
               )}
