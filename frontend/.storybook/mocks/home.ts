@@ -114,8 +114,3 @@ export const homePageHandlers: HttpHandler[] = [
 
 /** A Home page story's handlers: variants first so they win, then the full set. */
 export const homePage = (...variants: HttpHandler[]): HttpHandler[] => [...variants, ...homePageHandlers]
-
-/** Home with a given layout and custom rails, for stories that vary the section list. */
-export const homeLayoutHandlers = (options: Parameters<typeof homeUi>[0] = {}): HttpHandler[] => [
-  http.get(api('/settings/ui'), () => HttpResponse.json(homeUi(options))),
-]

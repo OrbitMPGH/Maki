@@ -24,6 +24,7 @@ import { PanelTitle } from '../../components/ui/PanelTitle'
 import { IconBan, IconBooks, IconDeviceTv, IconMinus, IconQuestionMark, IconThumbDown, IconThumbUp } from '../../lib/icons'
 import { SignalStatus, type SignalStatusInfo } from './SignalStatus'
 import { ScoreInlineMark } from '../../components/ui/ScoreInline'
+import { invalidateKeys } from '../../api/apiHelpers'
 import { Tooltip } from '../../components/ui/Tooltip'
 
 export type RoleFilter = AnimeSignalRole | 'all'
@@ -109,9 +110,7 @@ export function AnimeSignalsSection({ onOpenList }: { onOpenList: () => void }) 
   useEffect(() => {
     const syncing = data?.syncing ?? false
     if (wasSyncing.current && !syncing) {
-      void queryClient.invalidateQueries({ queryKey: ['anime-resume'] })
-      void queryClient.invalidateQueries({ queryKey: ['recommendation-detail'] })
-      void queryClient.invalidateQueries({ queryKey: ['home', 'from-anime'] })
+      invalidateKeys(queryClient, ['anime-resume', 'recommendation-detail', ['home', 'from-anime']])
     }
     wasSyncing.current = syncing
   }, [data?.syncing, queryClient])

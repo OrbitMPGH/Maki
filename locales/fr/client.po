@@ -9956,11 +9956,6 @@ msgstr "daltonisme, daltonien, deutéranopie, protanopie, tritanopie, rouge vert
 msgid "Colour filter"
 msgstr "Filtre de couleur"
 
-#: src/components/pageconversion/labels.ts
-#, fuzzy
-msgid "Colour page"
-msgstr "Page en couleur"
-
 #: src/components/pageconversion/PlanTable.tsx
 #, fuzzy
 msgid "Colour pages"
@@ -15058,11 +15053,6 @@ msgstr "Très bien"
 msgid "Grey"
 msgstr "Gris"
 
-#: src/components/pageconversion/labels.ts
-#, fuzzy
-msgid "Greyscale page"
-msgstr "Page en niveaux de gris"
-
 #: src/components/ui/viewPrefs.tsx
 #: src/pages/LibraryPage.tsx
 #, fuzzy
@@ -15267,11 +15257,6 @@ msgstr "intégrité, analyse, vérification, réconciliation, heure d'analyse, f
 #, fuzzy
 msgid "Healthy"
 msgstr "En bon état"
-
-#: src/components/pageconversion/labels.ts
-#, fuzzy
-msgid "Heaviest kind of file"
-msgstr "Type de fichier le plus lourd"
 
 #: src/components/ImportReviewModal.tsx
 #, fuzzy
@@ -30947,7 +30932,6 @@ msgstr "Prend la couleur du bord de la page."
 msgid "Tall webtoon strips are cut into several pages, between panels where possible. Reading positions, bookmarks and notes move with their page."
 msgstr "Les longues bandes de webtoon sont découpées en plusieurs pages, entre les cases si possible. Les positions de lecture, signets et notes suivent leur page."
 
-#: src/components/pageconversion/labels.ts
 #: src/components/pageconversion/SplitPreview.tsx
 #, fuzzy
 msgid "Tallest page"
@@ -35776,11 +35760,6 @@ msgstr "Votre nouvelle clé API"
 #, fuzzy
 msgid "Your password"
 msgstr "Votre mot de passe"
-
-#: src/components/pageconversion/labels.ts
-#, fuzzy
-msgid "Your pick"
-msgstr "Votre choix"
 
 #: src/pages/settings/DownloadCards.tsx
 #, fuzzy

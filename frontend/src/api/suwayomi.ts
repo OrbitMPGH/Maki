@@ -1,5 +1,5 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api } from './client'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { apiPost, apiPut, invalidateKeys, useApiQuery } from './apiHelpers'
 import { invalidateConnectionTests } from './hooks'
 
 export type SuwayomiAuthMode = 'none' | 'basic' | 'uilogin'
@@ -37,24 +37,18 @@ export interface SuwayomiRefreshResult {
 const connectionKey = ['settings', 'suwayomi'] as const
 
 export function useSuwayomiConnection(enabled = true) {
-  return useQuery({
-    queryKey: connectionKey,
-    queryFn: () => api<SuwayomiConnection>('/settings/suwayomi'),
-    enabled,
-  })
+  return useApiQuery<SuwayomiConnection>(connectionKey, '/settings/suwayomi', { enabled })
 }
 
 /** Saving reloads the source list server-side, so every cached view of the sources goes stale. */
 function invalidateSources(queryClient: ReturnType<typeof useQueryClient>) {
-  void queryClient.invalidateQueries({ queryKey: ['sources'] })
-  void queryClient.invalidateQueries({ queryKey: ['settings', 'sources'] })
+  invalidateKeys(queryClient, ['sources', ['settings', 'sources']])
 }
 
 export function useSaveSuwayomiConnection() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (value: SuwayomiConnectionInput) =>
-      api<SuwayomiConnection>('/settings/suwayomi', { method: 'PUT', body: JSON.stringify(value) }),
+    mutationFn: (value: SuwayomiConnectionInput) => apiPut<SuwayomiConnection>('/settings/suwayomi', value),
     onSuccess: (saved) => {
       queryClient.setQueryData(connectionKey, saved)
       invalidateSources(queryClient)
@@ -67,7 +61,7 @@ export function useTestSuwayomiConnection() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (value: SuwayomiConnectionInput) =>
-      api<SuwayomiTestResult>('/settings/suwayomi/test', { method: 'POST', body: JSON.stringify(value) }),
+      apiPost<SuwayomiTestResult>('/settings/suwayomi/test', value),
     onSettled: () => invalidateConnectionTests(queryClient),
   })
 }
@@ -76,7 +70,7 @@ export function useTestSuwayomiConnection() {
 export function useRefreshSuwayomiSources() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: () => api<SuwayomiRefreshResult>('/settings/suwayomi/sources/refresh', { method: 'POST' }),
+    mutationFn: () => apiPost<SuwayomiRefreshResult>('/settings/suwayomi/sources/refresh'),
     onSuccess: () => invalidateSources(queryClient),
   })
 }
@@ -86,10 +80,7 @@ export function useSetSuwayomiSourceLanguage() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: ({ id, chapterLanguage }: { id: string; chapterLanguage: string }) =>
-      api<void>(`/settings/suwayomi/sources/${encodeURIComponent(id)}`, {
-        method: 'PUT',
-        body: JSON.stringify({ chapterLanguage }),
-      }),
+      apiPut<void>(`/settings/suwayomi/sources/${encodeURIComponent(id)}`, { chapterLanguage }),
     onSuccess: () => invalidateSources(queryClient),
   })
 }
