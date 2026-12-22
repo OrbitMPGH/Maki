@@ -2,18 +2,22 @@ namespace Maki.Metadata.SearchProfiles;
 
 /// <summary>
 /// Locations and parameters for the optional local ONNX cross-encoder reranker
-/// (<c>Xenova/ms-marco-MiniLM-L-12-v2</c> int8, ~34 MB) used only as Stage 2 of descriptive
+/// (<c>jinaai/jina-reranker-v1-turbo-en</c> int8, ~38 MB, Apache-2.0) used only as Stage 2 of descriptive
 /// search. Downloaded lazily on first Describe search and idle-unloaded alongside the embedder.
 /// </summary>
 public record RerankerOptions(string ModelsRootDirectory)
 {
-    public const string DefaultFolderName = "ms-marco-MiniLM-L-12-v2";
+    public const string DefaultFolderName = "jina-reranker-v1-turbo-en";
 
-    public const string DefaultModelUrl =
-        "https://huggingface.co/Xenova/ms-marco-MiniLM-L-12-v2/resolve/main/onnx/model_quantized.onnx";
+    // Pinned, so a change to the repository cannot change scores or break the tokenizer unnoticed.
+    private const string Repository =
+        "https://huggingface.co/jinaai/jina-reranker-v1-turbo-en/resolve/b8c14f4e723d9e0aab4732a7b7b93741eeeb77c2/";
 
-    public const string DefaultVocabUrl =
-        "https://huggingface.co/Xenova/ms-marco-MiniLM-L-12-v2/resolve/main/vocab.txt";
+    public const string DefaultModelUrl = Repository + "onnx/model_quantized.onnx";
+
+    public const string DefaultVocabUrl = Repository + "vocab.json";
+
+    public const string DefaultMergesUrl = Repository + "merges.txt";
 
     /// <summary>Environment variable to disable the Stage-2 reranker without turning off embeddings (<c>0</c> = off).</summary>
     public const string EnabledVariable = "MAKI_RERANKER_ENABLED";
@@ -22,7 +26,9 @@ public record RerankerOptions(string ModelsRootDirectory)
 
     public string ModelFileName { get; init; } = "model_quantized.onnx";
 
-    public string VocabFileName { get; init; } = "vocab.txt";
+    public string VocabFileName { get; init; } = "vocab.json";
+
+    public string MergesFileName { get; init; } = "merges.txt";
 
     public string ModelUrl { get; init; } =
         Environment.GetEnvironmentVariable("MAKI_RERANKER_MODEL_URL") ?? DefaultModelUrl;
@@ -30,18 +36,23 @@ public record RerankerOptions(string ModelsRootDirectory)
     public string VocabUrl { get; init; } =
         Environment.GetEnvironmentVariable("MAKI_RERANKER_VOCAB_URL") ?? DefaultVocabUrl;
 
+    public string MergesUrl { get; init; } =
+        Environment.GetEnvironmentVariable("MAKI_RERANKER_MERGES_URL") ?? DefaultMergesUrl;
+
     public bool Enabled { get; init; } =
         !string.Equals(Environment.GetEnvironmentVariable(EnabledVariable), "0", StringComparison.Ordinal);
 
     /// <summary>
-    /// Total sequence length budget (<c>[CLS] query [SEP] doc [SEP]</c>). The synopsis sits last on
-    /// the card, and 256 cut it off: on 80 held-out queries that dropped the model's own MRR from
-    /// 0.78 to 0.68.
+    /// Total sequence length budget for query and card together. A budget of 256 cut the synopsis
+    /// off and cost the previous model 0.10 MRR on 80 queries.
     /// </summary>
     public int MaxTokens { get; init; } = 384;
 
-    /// <summary>Maximum query tokens before truncation, leaving the rest of <see cref="MaxTokens"/> for the candidate card.</summary>
-    public int MaxQueryTokens { get; init; } = 64;
+    /// <summary>
+    /// Maximum query tokens before truncation, leaving the rest of <see cref="MaxTokens"/> for the candidate card.
+    /// People describe what they remember at length: 64 scored 0.162 MRR on 192 real questions, 128 and 256 both 0.180.
+    /// </summary>
+    public int MaxQueryTokens { get; init; } = 128;
 
     /// <summary>How many query-document pairs run per ONNX forward pass.</summary>
     public int BatchSize { get; init; } = 16;
@@ -54,4 +65,6 @@ public record RerankerOptions(string ModelsRootDirectory)
     public string ModelPath => Path.Combine(ModelDirectory, ModelFileName);
 
     public string VocabPath => Path.Combine(ModelDirectory, VocabFileName);
+
+    public string MergesPath => Path.Combine(ModelDirectory, MergesFileName);
 }

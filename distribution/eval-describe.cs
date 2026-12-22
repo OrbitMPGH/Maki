@@ -3,7 +3,7 @@
 // Runs the shipped Describe search (DescriptiveSearcher) in process over a query file and writes
 // the ranked ids per query. Queries run in parallel, so do not read latency from it.
 //
-//   dotnet run distribution/eval-describe.cs -- <queries.tsv> <out.json> [--trace <features.jsonl>] [--depth 40] [--smart] [--jobs 4]
+//   dotnet run distribution/eval-describe.cs -- <queries.tsv> <out.json> [--trace <features.jsonl>] [--depth 40] [--smart] [--jobs 4] [--query-tokens 128] [--logits <score cache.json>]
 //
 // queries.tsv: id TAB query TAB allow-erotica (0 or 1). Needs MAKI_CONFIG_DIR and, when the dump is
 // elsewhere, MAKI_SHARED_DUMP_DIR.
@@ -38,6 +38,11 @@ var rerank = new RerankerOptions(Path.Combine(configDir, "models")) { RerankDept
 if (Arg("--model") is { } folder)
 {
     rerank = rerank with { FolderName = folder };
+}
+
+if (Arg("--query-tokens") is { } queryTokens)
+{
+    rerank = rerank with { MaxQueryTokens = int.Parse(queryTokens) };
 }
 
 using var reranker = new CachedReranker(Arg("--logits"), rerank, options, new Factory(), new Quiet<CrossEncoderReranker>());
@@ -97,7 +102,7 @@ file sealed class CachedReranker(string? path, RerankerOptions options, Embeddin
         : new();
 
     private string Key(string query, string doc) => Convert.ToHexString(
-        System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes($"{options.FolderName}|{options.MaxTokens}|{query}|{doc}")), 0, 12);
+        System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes($"{options.FolderName}|{options.MaxTokens}|{options.MaxQueryTokens}|{query}|{doc}")), 0, 12);
 
     public void Save()
     {

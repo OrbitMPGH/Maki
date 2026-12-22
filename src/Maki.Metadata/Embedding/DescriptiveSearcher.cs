@@ -81,6 +81,23 @@ public partial class DescriptiveSearcher(
     /// <summary>Extra rows past the limit, so collapsing a franchise still fills the page.</summary>
     private const int CollapseHeadroom = 40;
 
+    private const int CardSynopsisChars = 900;
+
+    /// <summary>What an excluded word in a series' own title costs it.</summary>
+    private const float TitleExclusionPenalty = 0.5f;
+
+    [GeneratedRegex(@"\b(?:video\s*games?|game\s+(?:menus?|elements?|mechanics|systems?|worlds?)|status\s+(?:screens?|windows?)|level(?:l?ing)?\s*(?:ups?|systems?)|litrpg)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex GameMechanicsRegex();
+
+    [GeneratedRegex(@"\bcheat(?:s|\s+(?:powers?|skills?|abilit(?:y|ies)))?$", RegexOptions.IgnoreCase)]
+    private static partial Regex CheatPowerRegex();
+
+    private static readonly HashSet<string> GameMechanicsTags = new(StringComparer.Ordinal)
+    {
+        "Game Elements", "Level System", "System", "Game World", "Video Games", "Trapped in a Video Game",
+        "Transported to a Game World", "Reincarnated in a Game World", "Transmigrated into a Game",
+    };
+
     private static readonly HashSet<string> ExcludedNoiseCategories = new(StringComparer.OrdinalIgnoreCase)
     {
         "Work Info", "Audience Demographics", "Locations",
@@ -113,11 +130,12 @@ public partial class DescriptiveSearcher(
 
     // "has no friends" or "was not popular" describe a character, so a negation right after a
     // being or having verb is left in the description. Idioms ("no one", "not only") never exclude.
-    // "a boy with no magic" and "without telling her" are plot too.
-    [GeneratedRegex(@"(?:^|,\s*|\s+)(?:with\s+)?(?<!\b(?:has|have|had|having|is|are|was|were|be|being)\s+)(?<!\b" + PersonWords + @"\s+(?:born\s+)?(?:with\s+|(?=without\b)))(?:no|not|without|zero|rather\s+than|instead\s+of)\s+(?!(?:one|longer|matter|only|just|even|idea|end|less|more|doubt|way|time|sooner|chance|anyone|anybody|everyone|knowing|realising|realizing)\b|\w+ing\s+(?:her|him|it|them|they|the|a|an|his|their|that)\b)([^,;.!?]+)", RegexOptions.IgnoreCase)]
+    // "a boy with no magic" and "without telling her" are plot too. "not" only excludes at the start of
+    // a phrase (", not zombies"), and never before a verb: "I'm not sure", ", not remembering who he is".
+    [GeneratedRegex(@"(?:^|,\s*|\s+)(?:with\s+)?(?<!\b(?:has|have|had|having|is|are|was|were|be|being)\s+)(?<!\b" + PersonWords + @"\s+(?:born\s+)?(?:with\s+|(?=without\b)))(?:no|(?<=(?:^|[,;(]\s*|\b(?:but|and)\s+))not(?!\s+\w+ing\b)|without|zero|rather\s+than|instead\s+of)\s+(?!(?:any\s+|much\s+)?(?:sure|surprise|trouble|problems?|warning|luck|reason|explanation|wonder|need|one|longer|matter|only|just|even|idea|end|less|more|doubt|way|time|sooner|chance|anyone|anybody|everyone|knowing|realising|realizing)\b|\w+ing\s+(?:her|him|it|them|they|the|a|an|his|their|that)\b)([^,;.!?]+)", RegexOptions.IgnoreCase)]
     private static partial Regex NegationRegex();
 
-    private const string PersonWords = "(?:boys?|girls?|m[ae]n|wom[ae]n|guys?|kids?|child|children|teen(?:ager)?s?|students?|hero(?:ine)?|protagonist|person|people|someone|prince|princess|orphan|lead|mc)";
+    private const string PersonWords = "(?:boys?|girls?|m[ae]n|wom[ae]n|guys?|kids?|child|children|teen(?:ager)?s?|students?|heir(?:ess)?|son|daughter|brother|sister|father|mother|character|loner|noble|lord|king|queen|knight|mage|warrior|soldier|adventurer|assassin|detective|hero(?:ine)?|protagonist|person|people|someone|prince|princess|orphan|lead|mc)";
 
     /// <summary>
     /// "not someone who gets handed cheat powers", "not another one where every guy falls for her":
@@ -153,6 +171,17 @@ public partial class DescriptiveSearcher(
     [GeneratedRegex(@"^(?:any|heavy|much|real)\s+", RegexOptions.IgnoreCase)]
     private static partial Regex NegLeadingModifierRegex();
 
+    /// <summary>"instead of him", "not the lead", "not his fault": about someone in the story, not something to leave out.</summary>
+    [GeneratedRegex(@"^(?:a|an|the|this|that|him|her|his|hers|them|their|theirs|it|its|me|my|you|your|be|been|being|is|was|were|have|has|had|really|quite|supposed|able)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex NarrativeRegex();
+
+    [GeneratedRegex(@"\s+(?:(?:popping|showing|turning|coming)\s+up|appearing|happening|everywhere|involved)$", RegexOptions.IgnoreCase)]
+    private static partial Regex TrailingActionRegex();
+
+    /// <summary>What comes before the noun in an unwanted clause: "not someone who just gets handed".</summary>
+    [GeneratedRegex(@"^not\s+(?:just\s+)?(?:another|someone|somebody|something|one\s+of\s+(?:those|these))\s+(?:one\s+)?(?:(?:who|where|that|about|with)\s+)?(?:just\s+)?(?:(?:gets?|is|has)\s+)?(?:(?:handed|given|full\s+of)\s+)?", RegexOptions.IgnoreCase)]
+    private static partial Regex UnwantedClausePrefixRegex();
+
     [GeneratedRegex(@"^(?:(?:i'?m\s+)?looking\s+for\s+|find\s+me\s+|show\s+me\s+|i\s+want\s+)?(?:(?:that|the|this|a)\s+(?:one|manga|manhwa|manhua|series|story|webtoon|comic)\s+(?:where|about|with|in\s+which)\s+|something\s+about\s+|this\s+|some\s+)", RegexOptions.IgnoreCase)]
     private static partial Regex FillerPrefixRegex();
 
@@ -176,7 +205,21 @@ public partial class DescriptiveSearcher(
         var negTerms = new List<string>();
         var seenNeg = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-        var posText = NegationRegex().Replace(UnwantedClauseRegex().Replace(raw, " "), match =>
+        var wanted = UnwantedClauseRegex().Replace(raw, match =>
+        {
+            // "not someone who gets handed cheat powers" names what to leave out. "not another one where
+            // every guy falls for her" does not, in a form a tag could match.
+            var named = CleanExclusion(UnwantedClausePrefixRegex().Replace(match.Value.Trim(), string.Empty));
+            if (named.Length >= 3 && WordRegex().Matches(named).Count <= MaxNegationWords
+                && !NarrativeRegex().IsMatch(named) && seenNeg.Add(named))
+            {
+                negTerms.Add(named);
+            }
+
+            return " ";
+        });
+
+        var posText = NegationRegex().Replace(wanted, match =>
         {
             var span = match.Groups[1].Value.Trim();
             var rest = string.Empty;
@@ -190,19 +233,13 @@ public partial class DescriptiveSearcher(
             var parts = new List<string>();
             foreach (var part in CompoundNegSplitRegex().Split(span))
             {
-                var trimmed = NegLeadingModifierRegex().Replace(part.Trim(), string.Empty).Trim(' ', ',', ';', '.');
-                var cleaned = WhitespaceRegex().Replace(NegationNoiseRegex().Replace(trimmed, " "), " ").Trim();
-                if (cleaned.Length == 0)
-                {
-                    cleaned = trimmed;
-                }
-
+                var cleaned = CleanExclusion(part);
                 if (cleaned.Length == 0)
                 {
                     continue;
                 }
 
-                if (WordRegex().Matches(cleaned).Count > MaxNegationWords)
+                if (WordRegex().Matches(cleaned).Count > MaxNegationWords || NarrativeRegex().IsMatch(cleaned))
                 {
                     // "a man with a lizard head and no memory hunts sorcerers" is a description: a long
                     // phrase right after "no" means the sentence carried on, so nothing is excluded.
@@ -289,6 +326,31 @@ public partial class DescriptiveSearcher(
         }
 
         return new ParsedDescriptiveQuery(posText, clauses, negTerms, keywords);
+    }
+
+    private static string CleanExclusion(string phrase)
+    {
+        var trimmed = NegLeadingModifierRegex().Replace(phrase.Trim(), string.Empty).Trim(' ', ',', ';', '.', '(', ')');
+        trimmed = TrailingActionRegex().Replace(trimmed, string.Empty);
+        var cleaned = WhitespaceRegex().Replace(NegationNoiseRegex().Replace(trimmed, " "), " ").Trim();
+        return cleaned.Length > 0 ? cleaned : trimmed;
+    }
+
+    /// <summary>"not zombies" against "Dumbass Zombies!!!": the title settles it, whatever the tags say.</summary>
+    internal static bool TitleNamesExclusion(string? title, IReadOnlyList<string> excluded)
+    {
+        if (string.IsNullOrEmpty(title) || excluded.Count == 0)
+        {
+            return false;
+        }
+
+        static string Stem(string word) => word.Length > 4 && word.EndsWith('s') ? word[..^1] : word;
+        var words = string.Join(' ', WordRegex().Matches(title.ToLowerInvariant()).Select(m => Stem(m.Value)));
+        return excluded.Any(term =>
+        {
+            var stem = string.Join(' ', WordRegex().Matches(term.ToLowerInvariant()).Select(m => Stem(m.Value)));
+            return stem.Length >= 4 && $" {words} ".Contains($" {stem} ", StringComparison.Ordinal);
+        });
     }
 
     public virtual async Task<DescriptiveSearchOutcome> SearchAsync(
@@ -631,7 +693,7 @@ public partial class DescriptiveSearcher(
                 var row = pool[poolIdx];
                 var id = rerankIds[i];
                 cardFields.TryGetValue(id, out var fields);
-                profileTexts.TryGetValue(id, out var profileText);
+                profileTexts.TryGetValue(id, out var profile);
                 var isThin = profileIndex is not null
                     && profileIndex.TryGetSlot(id, out var slot)
                     && profileIndex.IsThinAt(slot);
@@ -640,9 +702,13 @@ public partial class DescriptiveSearcher(
                     fields?.Title,
                     fields?.Genres,
                     topTags,
-                    profileText,
+                    profile,
                     fields?.Description,
                     isThin);
+                if (TitleNamesExclusion(fields?.Title, parsed.NegatedTerms))
+                {
+                    negPenalties[poolIdx] += TitleExclusionPenalty;
+                }
             }
 
             var logits = await reranker.ScoreAsync(parsed.PositiveText, docs, ct);
@@ -916,6 +982,28 @@ public partial class DescriptiveSearcher(
                 TryAddGenre("School Life");
             }
 
+            if (tl is "fighting" or "fights" or "combat" or "battles")
+            {
+                TryAddGenre("Action");
+                TryAddGenre("Martial Arts");
+            }
+
+            if (tl.Contains("fanservice", StringComparison.Ordinal) || tl.Contains("fan service", StringComparison.Ordinal))
+            {
+                TryAddGenre("Ecchi");
+            }
+
+            // People name what they see on the page; the tags name the device behind it.
+            var gameTerm = GameMechanicsRegex().IsMatch(tl);
+            var cheatTerm = CheatPowerRegex().IsMatch(tl);
+            foreach (var (tid, info) in gameTerm || cheatTerm ? vocab : [])
+            {
+                if ((gameTerm && GameMechanicsTags.Contains(info.Name)) || (cheatTerm && info.Name == "Cheat Skills"))
+                {
+                    badTags[tid] = 1f;
+                }
+            }
+
             if (negVecs is null || i >= negVecs.Length || tagVectors.Count == 0)
             {
                 continue;
@@ -938,13 +1026,15 @@ public partial class DescriptiveSearcher(
             for (var k = 0; k < scanCap; k++)
             {
                 var (tid, sim) = sims[k];
-                if (!vocab.TryGetValue(tid, out var info) || info.IsSpoiler || info.SeriesCount < 20)
+                if (!vocab.TryGetValue(tid, out var info) || info.SeriesCount < 20)
                 {
                     continue;
                 }
 
+                // "love triangle drama" names Love Triangles, not everything tagged Drama.
                 var nl = info.Name.ToLowerInvariant();
-                var exactish = nl.Length >= 4 && (tl.Contains(nl, StringComparison.Ordinal) || nl.Contains(tl, StringComparison.Ordinal));
+                var exactish = nl.Length >= 4
+                    && (nl.Contains(tl, StringComparison.Ordinal) || (nl.Contains(' ') && tl.Contains(nl, StringComparison.Ordinal)));
                 var floor = Math.Max(Math.Max(best * 0.88, median + 0.22), 0.55);
                 if (exactish || sim >= floor)
                 {
@@ -1214,11 +1304,11 @@ public partial class DescriptiveSearcher(
         string? title,
         string? genres,
         IReadOnlyList<string> topTags,
-        string? profileText,
+        ProfileText? profile,
         string? description,
         bool isThinProfile)
     {
-        var parts = new List<string>(5);
+        var parts = new List<string>(7);
         if (!string.IsNullOrWhiteSpace(title))
         {
             parts.Add(title.Trim() + ".");
@@ -1238,27 +1328,21 @@ public partial class DescriptiveSearcher(
             ? string.Empty
             : WhitespaceRegex().Replace(description.Trim(), " ");
 
-        if (!string.IsNullOrWhiteSpace(profileText) && !isThinProfile)
+        void Add(string label, string? text)
         {
-            parts.Add(profileText.Trim());
-            if (cleanDesc.Length > 0)
+            if (!string.IsNullOrWhiteSpace(text))
             {
-                parts.Add("Synopsis: " + TruncateAtBoundary(cleanDesc, 300));
-            }
-        }
-        else
-        {
-            if (cleanDesc.Length > 0)
-            {
-                parts.Add("Synopsis: " + TruncateAtBoundary(cleanDesc, 700));
-            }
-
-            if (!string.IsNullOrWhiteSpace(profileText))
-            {
-                parts.Add(profileText.Trim());
+                parts.Add(label + text);
             }
         }
 
+        // What happens comes first: the model stops reading at its token budget. A thin profile was
+        // written from very little, so the synopsis goes ahead of it.
+        var synopsis = TruncateAtBoundary(cleanDesc, CardSynopsisChars);
+        Add(isThinProfile ? "Synopsis: " : "Premise: ", isThinProfile ? synopsis : profile?.Premise);
+        Add(isThinProfile ? "Premise: " : "Synopsis: ", isThinProfile ? profile?.Premise : synopsis);
+        Add("Tone: ", profile?.Tone);
+        Add("Characters: ", profile?.Characters);
         return string.Join(" ", parts);
     }
 

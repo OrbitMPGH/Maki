@@ -7,6 +7,9 @@ using Microsoft.Extensions.Logging;
 
 namespace Maki.Metadata.SearchProfiles;
 
+/// <summary>One series' written profile, in the parts the reranker reads.</summary>
+public sealed record ProfileText(string Premise, string Tone, string Characters);
+
 /// <summary>
 /// Owns the process-wide <see cref="SearchProfileIndex"/> loaded from <c>search-profiles.db</c>,
 /// plus read-only FTS5 queries against <c>profile_fts</c>.
@@ -218,7 +221,7 @@ public class SearchProfileCache(
     /// Reads formatted v10 profile text for a small candidate batch (for Stage-2 cross-encoder
     /// reranking). Returns an empty dictionary when <c>search-profiles.db</c> is absent or fails.
     /// </summary>
-    public virtual async Task<Dictionary<long, string>> GetProfileTextsAsync(
+    public virtual async Task<Dictionary<long, ProfileText>> GetProfileTextsAsync(
         IReadOnlyList<long> ids, CancellationToken ct = default)
     {
         if (ids.Count == 0 || !File.Exists(options.DatabasePath))
@@ -232,46 +235,17 @@ public class SearchProfileCache(
             await conn.OpenAsync(ct);
             await using var cmd = conn.CreateCommand();
             cmd.CommandText = $"""
-                SELECT id, premise, tone, dynamics, appeal
+                SELECT id, premise, tone, dynamics
                 FROM profile_fts
                 WHERE id IN ({string.Join(",", ids)})
                 """;
 
-            var result = new Dictionary<long, string>(ids.Count);
+            var result = new Dictionary<long, ProfileText>(ids.Count);
             await using var reader = await cmd.ExecuteReaderAsync(ct);
             while (await reader.ReadAsync(ct))
             {
-                var id = reader.GetInt64(0);
-                var parts = new List<string>(4);
-                var premise = reader.IsDBNull(1) ? null : reader.GetString(1);
-                var tone = reader.IsDBNull(2) ? null : reader.GetString(2);
-                var dynamics = reader.IsDBNull(3) ? null : reader.GetString(3);
-                var appeal = reader.IsDBNull(4) ? null : reader.GetString(4);
-
-                if (!string.IsNullOrWhiteSpace(premise))
-                {
-                    parts.Add("Premise: " + premise.Trim());
-                }
-
-                if (!string.IsNullOrWhiteSpace(tone))
-                {
-                    parts.Add("Tone: " + tone.Trim());
-                }
-
-                if (!string.IsNullOrWhiteSpace(dynamics))
-                {
-                    parts.Add("Characters: " + dynamics.Trim());
-                }
-
-                if (!string.IsNullOrWhiteSpace(appeal))
-                {
-                    parts.Add("Appeal: " + appeal.Trim());
-                }
-
-                if (parts.Count > 0)
-                {
-                    result[id] = string.Join(" ", parts);
-                }
+                string Field(int column) => reader.IsDBNull(column) ? string.Empty : reader.GetString(column).Trim();
+                result[reader.GetInt64(0)] = new ProfileText(Field(1), Field(2), Field(3));
             }
 
             _idle.Touch();

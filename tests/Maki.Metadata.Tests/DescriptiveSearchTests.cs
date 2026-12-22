@@ -87,6 +87,13 @@ public class DescriptiveSearchTests : IDisposable
     [InlineData("a boy born without limbs hunts demons")]
     [InlineData("he keeps rushing to help without telling her")]
     [InlineData("he attends school in hell without anyone finding out")]
+    [InlineData("a girl with glasses, I'm not sure about the title")]
+    [InlineData("he wakes up with amnesia, not remembering who he is")]
+    [InlineData("the dragon does not initially know him")]
+    [InlineData("an expelled heir with no skills finds a dungeon")]
+    [InlineData("someone else was summoned instead of him")]
+    [InlineData("things go wrong that are not his fault")]
+    [InlineData("a steady supply of food without any trouble")]
     public void ParseQuery_KeepsDescriptiveNegations(string query)
     {
         Assert.Empty(DescriptiveSearcher.ParseQuery(query).NegatedTerms);
@@ -103,23 +110,38 @@ public class DescriptiveSearchTests : IDisposable
 
     [Theory]
     [InlineData("slow burn romance between adults, no high school stuff please", "high school")]
-    [InlineData("dark fantasy, no harem and no video game menus popping up", "harem")]
     [InlineData("a duke's daughter who is thrilled about it, no angst at all", "angst")]
     [InlineData("a thriller that keeps me guessing, without any supernatural explanation at the end", "supernatural")]
     [InlineData("post apocalypse survival, not zombies though", "zombies")]
+    [InlineData("cosy farming instead of fighting", "fighting")]
+    [InlineData("a smart lead who plans ahead, not someone who just gets handed cheat powers", "cheat powers")]
     public void ParseQuery_DropsFillerFromAnExclusion(string query, string expected)
     {
         Assert.Equal([expected], DescriptiveSearcher.ParseQuery(query).NegatedTerms);
     }
 
+    [Fact]
+    public void ParseQuery_KeepsEveryExclusionInAList() =>
+        Assert.Equal(
+            ["harem", "video game menus"],
+            DescriptiveSearcher.ParseQuery("dark fantasy, no harem and no video game menus popping up").NegatedTerms);
+
     [Theory]
-    [InlineData("a smart lead who plans ahead, not someone who just gets handed cheat powers", "cheat")]
-    [InlineData("villainess story but not another one where every guy falls in love with her", "guy")]
-    public void ParseQuery_RemovesAnUnwantedClauseFromTheDescription(string query, string gone)
+    [InlineData("Dumbass Zombies!!!", "zombies", true)]
+    [InlineData("Zombie Land", "zombies", true)]
+    [InlineData("The Magic Emperor", "magic", true)]
+    [InlineData("Magical Girl Site", "magic", false)]
+    [InlineData("Dragon Head", "zombies", false)]
+    public void TitleNamesExclusion_MatchesWholeWords(string title, string excluded, bool expected) =>
+        Assert.Equal(expected, DescriptiveSearcher.TitleNamesExclusion(title, [excluded]));
+
+    [Fact]
+    public void ParseQuery_RemovesAnUnwantedClauseFromTheDescription()
     {
+        const string query = "villainess story but not another one where every guy falls in love with her";
         var parsed = DescriptiveSearcher.ParseQuery(query);
 
-        Assert.DoesNotContain(gone, parsed.PositiveText, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("guy", parsed.PositiveText, StringComparison.OrdinalIgnoreCase);
         Assert.Empty(parsed.NegatedTerms);
     }
 
@@ -246,47 +268,54 @@ public class DescriptiveSearchTests : IDisposable
 
         var texts = await cache.GetProfileTextsAsync([1L, 2L, 999L]);
         Assert.Equal(2, texts.Count);
-        Assert.Contains("Premise: A bullied underdog rebuilds his life through boxing training.", texts[1L]);
-        Assert.Contains("Tone: earnest, uplifting", texts[1L]);
-        Assert.Contains("Characters: timid boy trains with gymmates", texts[1L]);
-        Assert.Contains("Appeal: satisfying underdog growth", texts[1L]);
+        Assert.Equal(
+            new ProfileText(
+                "A bullied underdog rebuilds his life through boxing training.",
+                "earnest, uplifting",
+                "timid boy trains with gymmates"),
+            texts[1L]);
 
         Assert.True(cache.ReleaseIfIdle(TimeSpan.Zero));
         Assert.False(cache.IsLoaded);
     }
 
     [Fact]
-    public void CrossEncoderReranker_BuildPairAddsSpecialTokensAndSegmentIds()
-    {
-        var (ids, types) = CrossEncoderReranker.BuildPair([1000, 2000], [3000, 4000, 5000], maxTokens: 32, maxQueryTokens: 10);
-
-        Assert.Equal([101L, 1000L, 2000L, 102L, 3000L, 4000L, 5000L, 102L], ids);
-        Assert.Equal([0L, 0L, 0L, 0L, 1L, 1L, 1L, 1L], types);
-    }
+    public void CrossEncoderReranker_BuildPairAddsTheSeparatorsTheModelExpects() =>
+        Assert.Equal(
+            [0L, 1000L, 2000L, 2L, 2L, 3000L, 4000L, 5000L, 2L],
+            CrossEncoderReranker.BuildPair([1000, 2000], [3000, 4000, 5000], maxTokens: 32, maxQueryTokens: 10));
 
     [Fact]
     public void CrossEncoderReranker_BuildPairRespectsMaxQueryAndTotalBudgets()
     {
-        var longQuery = Enumerable.Range(1000, 120).ToArray();
-        var longDoc = Enumerable.Range(5000, 400).ToArray();
-
-        var (ids, types) = CrossEncoderReranker.BuildPair(longQuery, longDoc, maxTokens: 320, maxQueryTokens: 80);
+        var ids = CrossEncoderReranker.BuildPair(
+            Enumerable.Range(1000, 120).ToArray(), Enumerable.Range(5000, 400).ToArray(), maxTokens: 320, maxQueryTokens: 80);
 
         Assert.Equal(320, ids.Length);
-        Assert.Equal(320, types.Length);
-        Assert.Equal(101L, ids[0]);
-        Assert.Equal(102L, ids[81]);
-        Assert.Equal(102L, ids[^1]);
-        Assert.All(types[..82], t => Assert.Equal(0L, t));
-        Assert.All(types[82..], t => Assert.Equal(1L, t));
+        Assert.Equal([1079L, 2L, 2L, 5000L], ids[80..84]);
+        Assert.Equal(2L, ids[^1]);
+    }
+
+    [Fact]
+    public void CrossEncoderReranker_TokenizesLowerCasedCharactersAndKeepsUnknownsApart()
+    {
+        var vocab = Path.Combine(_dir, "vocab.json");
+        var merges = Path.Combine(_dir, "merges.txt");
+        File.WriteAllText(vocab, """{"<s>":0,"<pad>":1,"</s>":2,"<unk>":3,"a":4,"b":5,"\u00e9":6,"!":7,"ab":8}""");
+        File.WriteAllText(merges, "#version: 0.2\na b\n");
+        var tokenizer = CrossEncoderReranker.CreateTokenizer(vocab, merges);
+
+        // A decomposed accent is composed first, and a character the model lacks does not swallow its neighbours.
+        Assert.Equal([8, 6, 7, 3, 8], CrossEncoderReranker.Encode(tokenizer, "AB e\u0301! \u732b ab"));
+        Assert.Equal([8], CrossEncoderReranker.Encode(tokenizer, "ab\ud83d").Take(1));
     }
 
     [Fact]
     public void RerankTopSlice_PromotesStrongCrossEncoderMatchWhileRespectingNegationPenalty()
     {
         int[] topSlice = [0, 1, 2];
-        // Candidate 2 had the lowest Stage-1 score, highest MiniLM logit, no negation penalty
-        // Candidate 1 had high MiniLM logit too, but a heavy explicit negation penalty
+        // Candidate 2 had the lowest Stage-1 score, highest logit, no negation penalty
+        // Candidate 1 had a high logit too, but a heavy explicit negation penalty
         float[] logits = [-1.0f, 5.0f, 5.0f];
         float[] stage1Totals = [1.0f, 0.8f, 0.5f];
         float[] popPriors = [0.6f, 0.6f, 0.6f];
@@ -307,20 +336,22 @@ public class DescriptiveSearchTests : IDisposable
             "Hajime no Ippo",
             "Sports, Drama",
             ["Boxing", "Underdog"],
-            "Premise: Bullied boy discovers boxing.",
+            new ProfileText("Bullied boy discovers boxing.", "Gritty.", ""),
             longSynopsis,
             isThinProfile: false);
         var thin = DescriptiveSearcher.BuildCandidateCardText(
             "Thin Title",
             "Romance",
             [],
-            "Premise: Sparse profile.",
+            new ProfileText("Sparse profile.", "", ""),
             longSynopsis,
             isThinProfile: true);
 
         Assert.True(
             nonThin.IndexOf("Premise:", StringComparison.Ordinal) < nonThin.IndexOf("Synopsis:", StringComparison.Ordinal));
-        Assert.True(nonThin.Length < thin.Length);
+        Assert.True(
+            nonThin.IndexOf("Synopsis:", StringComparison.Ordinal) < nonThin.IndexOf("Tone:", StringComparison.Ordinal));
+        Assert.DoesNotContain("Characters:", nonThin);
         Assert.True(
             thin.IndexOf("Synopsis:", StringComparison.Ordinal) < thin.IndexOf("Premise:", StringComparison.Ordinal));
     }

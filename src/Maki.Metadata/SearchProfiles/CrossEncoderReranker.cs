@@ -10,7 +10,7 @@ using Microsoft.ML.Tokenizers;
 namespace Maki.Metadata.SearchProfiles;
 
 /// <summary>
-/// Optional local ONNX cross-encoder reranker (<c>ms-marco-MiniLM-L-12-v2</c> int8, ~34 MB)
+/// Optional local ONNX cross-encoder reranker (<c>jina-reranker-v1-turbo-en</c> int8, ~38 MB)
 /// used strictly as Stage 2 of descriptive search. Downloads lazily on first Describe search,
 /// scores up to <see cref="RerankerOptions.RerankDepth"/> query-document pairs in batches, and
 /// unloads when idle alongside <see cref="TextEmbedder"/>. Any load, download, or inference
@@ -24,15 +24,16 @@ public class CrossEncoderReranker(
 {
     public const string HttpClientName = "reranker-model";
 
-    private const long ClsToken = 101;
-    private const long SepToken = 102;
-    private const long MinModelBytes = 10_000_000; // quantized MiniLM-L12 is ~34 MB
-    private const long MinVocabBytes = 100_000;    // WordPiece vocab is ~231 KB
+    private const long StartToken = 0;  // <s>
+    private const long PadToken = 1;    // <pad>
+    private const long EndToken = 2;    // </s>
+    private const string UnknownToken = "<unk>";
+    private const long MinModelBytes = 10_000_000; // ~38 MB
+    private const long MinVocabBytes = 100_000;    // ~854 KB
+    private const long MinMergesBytes = 100_000;   // ~336 KB
     private const int MaxPooledLongs = 8192;       // 64 KB < 85 KB LOH threshold
 
-    private const string TokenTypeIdsInput = "token_type_ids";
-    private static readonly string[] TwoInputNames = ["input_ids", "attention_mask"];
-    private static readonly string[] ThreeInputNames = ["input_ids", "attention_mask", TokenTypeIdsInput];
+    private static readonly string[] InputNames = ["input_ids", "attention_mask"];
     private static readonly RunOptions DefaultRunOptions = new();
     private static readonly TimeSpan FailureBackoff = TimeSpan.FromMinutes(5);
 
@@ -45,8 +46,7 @@ public class CrossEncoderReranker(
     private long _lastUsedTicks = DateTime.UtcNow.Ticks;
     private long _failedUntilTicks;
     private volatile InferenceSession? _session;
-    private BertTokenizer? _tokenizer;
-    private bool _usesTokenTypeIds;
+    private BpeTokenizer? _tokenizer;
     private string[] _outputNames = ["logits"];
 
     public int RerankDepth => options.RerankDepth;
@@ -57,7 +57,8 @@ public class CrossEncoderReranker(
 
     public bool IsPresent() =>
         FileAtLeast(options.ModelPath, MinModelBytes) &&
-        FileAtLeast(options.VocabPath, MinVocabBytes);
+        FileAtLeast(options.VocabPath, MinVocabBytes) &&
+        FileAtLeast(options.MergesPath, MinMergesBytes);
 
     /// <summary>Downloads the reranker files if needed and loads the ONNX session. Idempotent.</summary>
     public virtual async Task<bool> EnsureReadyAsync(CancellationToken ct = default)
@@ -95,7 +96,7 @@ public class CrossEncoderReranker(
 
             await EnsureFilesAsync(ct);
 
-            var tokenizer = BertTokenizer.Create(options.VocabPath);
+            var tokenizer = CreateTokenizer(options.VocabPath, options.MergesPath);
             using var sessionOptions = OnnxMemoryOptions.Create(
                 Math.Min(4, Environment.ProcessorCount), fixedShapes: false);
             try
@@ -115,7 +116,6 @@ public class CrossEncoderReranker(
 
             PageCache.DropAfterScan(options.ModelPath);
 
-            _usesTokenTypeIds = loading.InputMetadata.ContainsKey(TokenTypeIdsInput);
             _outputNames = loading.OutputMetadata.ContainsKey("logits")
                 ? ["logits"]
                 : [loading.OutputMetadata.Keys.First()];
@@ -190,16 +190,13 @@ public class CrossEncoderReranker(
                 return null;
             }
 
-            // Field is explicitly typed BertTokenizer so EncodeToIds binds to BertTokenizer's
-            // overload with addSpecialTokens (base Tokenizer hides it).
-            var queryIds = tokenizer.EncodeToIds(query ?? string.Empty, addSpecialTokens: false);
+            var queryIds = Encode(tokenizer, query);
             var n = documents.Count;
-            var allPairs = new (int OrigIdx, long[] InputIds, long[] TokenTypeIds)[n];
+            var allPairs = new (int OrigIdx, long[] InputIds)[n];
             for (var i = 0; i < n; i++)
             {
-                var docIds = tokenizer.EncodeToIds(documents[i] ?? string.Empty, addSpecialTokens: false);
-                var pair = BuildPair(queryIds, docIds, options.MaxTokens, options.MaxQueryTokens);
-                allPairs[i] = (i, pair.InputIds, pair.TokenTypeIds);
+                allPairs[i] = (i, BuildPair(
+                    queryIds, Encode(tokenizer, documents[i]), options.MaxTokens, options.MaxQueryTokens));
             }
 
             // Group similar sequence lengths into the same batch so one long card does not force
@@ -214,10 +211,10 @@ public class CrossEncoderReranker(
             {
                 ct.ThrowIfCancellationRequested();
                 var count = Math.Min(batchSize, n - start);
-                var batchPairs = new (long[] InputIds, long[] TokenTypeIds)[count];
+                var batchPairs = new long[count][];
                 for (var i = 0; i < count; i++)
                 {
-                    batchPairs[i] = (allPairs[start + i].InputIds, allPairs[start + i].TokenTypeIds);
+                    batchPairs[i] = allPairs[start + i].InputIds;
                 }
 
                 var maxLen = allPairs[start + count - 1].InputIds.Length;
@@ -239,7 +236,7 @@ public class CrossEncoderReranker(
 
     private void RunBatch(
         InferenceSession session,
-        (long[] InputIds, long[] TokenTypeIds)[] pairs,
+        long[][] pairs,
         int maxLen,
         Span<float> dest)
     {
@@ -248,29 +245,18 @@ public class CrossEncoderReranker(
         var poolable = total <= MaxPooledLongs;
         var inputIdsBuf = poolable ? ArrayPool<long>.Shared.Rent(total) : new long[total];
         var maskBuf = poolable ? ArrayPool<long>.Shared.Rent(total) : new long[total];
-        var typesBuf = _usesTokenTypeIds
-            ? (poolable ? ArrayPool<long>.Shared.Rent(total) : new long[total])
-            : null;
 
         try
         {
-            Array.Clear(inputIdsBuf, 0, total);
+            Array.Fill(inputIdsBuf, PadToken, 0, total);
             Array.Clear(maskBuf, 0, total);
-            if (typesBuf is not null)
-            {
-                Array.Clear(typesBuf, 0, total);
-            }
 
             for (var b = 0; b < batch; b++)
             {
-                var (ids, types) = pairs[b];
+                var ids = pairs[b];
                 var rowOffset = b * maxLen;
                 ids.CopyTo(inputIdsBuf.AsSpan(rowOffset));
                 maskBuf.AsSpan(rowOffset, ids.Length).Fill(1L);
-                if (typesBuf is not null)
-                {
-                    types.CopyTo(typesBuf.AsSpan(rowOffset));
-                }
             }
 
             long[] shape = [batch, maxLen];
@@ -278,17 +264,8 @@ public class CrossEncoderReranker(
                 OrtMemoryInfo.DefaultInstance, inputIdsBuf.AsMemory(0, total), shape);
             using var maskVal = OrtValue.CreateTensorValueFromMemory(
                 OrtMemoryInfo.DefaultInstance, maskBuf.AsMemory(0, total), shape);
-            using var typesVal = typesBuf is not null
-                ? OrtValue.CreateTensorValueFromMemory(
-                    OrtMemoryInfo.DefaultInstance, typesBuf.AsMemory(0, total), shape)
-                : null;
 
-            var inputNames = typesVal is not null ? ThreeInputNames : TwoInputNames;
-            OrtValue[] inputValues = typesVal is not null
-                ? [inputIdsVal, maskVal, typesVal]
-                : [inputIdsVal, maskVal];
-
-            using var results = session.Run(DefaultRunOptions, inputNames, inputValues, _outputNames);
+            using var results = session.Run(DefaultRunOptions, InputNames, [inputIdsVal, maskVal], _outputNames);
             var output = results[0];
             var dims = output.GetTensorTypeAndShape().Shape;
             var stride = dims.Length >= 2 ? (int)dims[^1] : 1;
@@ -304,62 +281,67 @@ public class CrossEncoderReranker(
             {
                 ArrayPool<long>.Shared.Return(inputIdsBuf);
                 ArrayPool<long>.Shared.Return(maskBuf);
-                if (typesBuf is not null)
-                {
-                    ArrayPool<long>.Shared.Return(typesBuf);
-                }
             }
         }
     }
 
     /// <summary>
-    /// Builds a BERT cross-encoder pair sequence <c>[CLS] query [SEP] doc [SEP]</c> with matching
-    /// segment ids (<c>0</c> for query and its delimiters, <c>1</c> for document and final <c>[SEP]</c>),
-    /// truncated to fit <paramref name="maxTokens"/>.
+    /// The model's own tokenizer: plain character BPE over lower-cased words and punctuation runs, not
+    /// the byte-level kind <see cref="TextEmbedder"/> uses for Qwen. Checked against the reference
+    /// tokenizer over 11,000 cards and queries (research/descriptive-search/eval).
     /// </summary>
-    internal static (long[] InputIds, long[] TokenTypeIds) BuildPair(
+    internal static BpeTokenizer CreateTokenizer(string vocabPath, string mergesPath)
+    {
+        using var vocab = File.OpenRead(vocabPath);
+        using var merges = File.OpenRead(mergesPath);
+        return BpeTokenizer.Create(
+            vocab, merges, PreTokenizer.CreateWordOrNonWord(), normalizer: null, unknownToken: UnknownToken);
+    }
+
+    internal static IReadOnlyList<int> Encode(BpeTokenizer tokenizer, string? text)
+    {
+        text ??= string.Empty;
+        try
+        {
+            text = text.Normalize();
+        }
+        catch (ArgumentException)
+        {
+            // A character cut in half by truncation. The rest of the text still scores.
+        }
+
+        return tokenizer.EncodeToIds(text.ToLowerInvariant());
+    }
+
+    /// <summary>
+    /// Builds <c>&lt;s&gt; query &lt;/s&gt;&lt;/s&gt; card &lt;/s&gt;</c>, truncated to fit <paramref name="maxTokens"/>.
+    /// </summary>
+    internal static long[] BuildPair(
         IReadOnlyList<int> queryIds,
         IReadOnlyList<int> docIds,
         int maxTokens,
         int maxQueryTokens)
     {
-        var maxTotal = Math.Max(3, maxTokens);
-        var qCap = Math.Clamp(maxQueryTokens, 0, maxTotal - 3);
-        var qLen = Math.Min(queryIds.Count, qCap);
-        var dBudget = Math.Max(0, maxTotal - qLen - 3);
-        var dLen = Math.Min(docIds.Count, dBudget);
+        var budget = Math.Max(0, maxTokens - 4);
+        var qLen = Math.Min(queryIds.Count, Math.Clamp(maxQueryTokens, 0, budget));
+        var dLen = Math.Min(docIds.Count, budget - qLen);
 
-        var total = 1 + qLen + 1 + dLen + 1;
-        var inputIds = new long[total];
-        var tokenTypeIds = new long[total];
-
-        var pos = 0;
-        inputIds[pos] = ClsToken;
-        tokenTypeIds[pos] = 0;
-        pos++;
-
+        var ids = new long[qLen + dLen + 4];
+        ids[0] = StartToken;
         for (var i = 0; i < qLen; i++)
         {
-            inputIds[pos] = queryIds[i];
-            tokenTypeIds[pos] = 0;
-            pos++;
+            ids[1 + i] = queryIds[i];
         }
 
-        inputIds[pos] = SepToken;
-        tokenTypeIds[pos] = 0;
-        pos++;
-
+        ids[1 + qLen] = EndToken;
+        ids[2 + qLen] = EndToken;
         for (var i = 0; i < dLen; i++)
         {
-            inputIds[pos] = docIds[i];
-            tokenTypeIds[pos] = 1;
-            pos++;
+            ids[3 + qLen + i] = docIds[i];
         }
 
-        inputIds[pos] = SepToken;
-        tokenTypeIds[pos] = 1;
-
-        return (inputIds, tokenTypeIds);
+        ids[^1] = EndToken;
+        return ids;
     }
 
     /// <summary>
@@ -439,6 +421,13 @@ public class CrossEncoderReranker(
             await DownloadAsync(
                 client, options.VocabUrl, options.VocabPath, MinVocabBytes,
                 "reranker vocab", ct);
+        }
+
+        if (!FileAtLeast(options.MergesPath, MinMergesBytes))
+        {
+            await DownloadAsync(
+                client, options.MergesUrl, options.MergesPath, MinMergesBytes,
+                "reranker merges", ct);
         }
     }
 
