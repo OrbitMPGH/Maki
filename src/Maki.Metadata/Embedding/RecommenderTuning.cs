@@ -516,6 +516,15 @@ public sealed record RecommenderTuning
     public double FameCapRatio { get; init; } = 1.0;
 
     /// <summary>
+    /// Evaluation only: scores every candidate as on its release day. Votes, co-read, EASE and taste
+    /// vectors count as missing for it, and its rating, popularity rank and page share are not read.
+    /// Seeds keep theirs. The artifacts hold reading done after a dated reader's cutoff, so without
+    /// this a new title is graded with crowd data nobody had yet. Eval key <c>coldcandidates</c>. See
+    /// distribution/history/v15-new-releases.md.
+    /// </summary>
+    public bool ColdCandidates { get; init; }
+
+    /// <summary>
     /// Seed weight <see cref="ShelfFame.Limits"/> adds on the famous side, so a shelf of a few
     /// series is barely limited. Only read when <see cref="FameCapRatio"/> is above 0. 3 instead of
     /// 10 is a tighter ratio by another name: it lands on the same cost-for-fame line and barely

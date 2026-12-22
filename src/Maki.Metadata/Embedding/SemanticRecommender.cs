@@ -93,7 +93,9 @@ public class SemanticRecommender(
     /// Optional at the end of the constructor rather than required, so the eval harness and the
     /// tests can sweep it without every existing call site having to name the shipped default.
     /// </summary>
-    private readonly RecommenderTuning _tuning = tuning ?? RecommenderTuning.Default;
+    private readonly RecommenderTuning _tuning = tuning is { ColdCandidates: true }
+        ? tuning with { FameCapRatio = 0, CommonWeight = 0 }
+        : tuning ?? RecommenderTuning.Default;
 
     /// <summary>Optional for the same reason <see cref="_tuning"/> is.</summary>
     private readonly TasteVectorTuning _tasteTuning = tasteTuning ?? TasteVectorTuning.Default;
@@ -789,6 +791,10 @@ public class SemanticRecommender(
             DropStatsIfDumpChanged();
         }
 
+        var cold = _tuning.ColdCandidates;
+        coGraph &= !cold;
+        coRead &= !cold;
+
         // The graphs live in their own files, so after an idle unload they load alongside the
         // vector index instead of after it. The awaits further down join these same loads.
         var graphCoefficient = graphWeight ?? graphTuning.Weight;
@@ -980,7 +986,7 @@ public class SemanticRecommender(
             w = w with { CoRead = coReadTuning.Weight };
         }
 
-        using var easeScores = easeLive
+        using var easeScores = easeLive && !cold
             ? await BuildEaseScoresAsync(index, seedIds, seedWeights, channelEligible, easeRawMax, ct)
             : EaseChannelScores.Empty;
         if (easeScores.HasScores)
@@ -1004,7 +1010,7 @@ public class SemanticRecommender(
         // Behavioural queries, built from whichever seeds the artifact actually covers. A seed can
         // have a text vector and no behavioural one (nobody on AniList listed it) or the reverse, so
         // the two sets are assembled independently rather than one being filtered by the other.
-        var (tasteQueries, tasteClusterShares) = tasteLive
+        var (tasteQueries, tasteClusterShares) = tasteLive && !cold
             ? BuildTasteQueries(index, seedIds, seedWeights, _tasteTuning)
             : (new List<SeedQuery>(), (double[]?)null);
 
@@ -2189,7 +2195,7 @@ public class SemanticRecommender(
                     tasteScore,
                     easeScore,
                     Math.Max(0, distinctiveness),
-                    index.HasTasteAt(row),
+                    !Tuning.ColdCandidates && index.HasTasteAt(row),
                     hasEase,
                     index.TypeAt(row),
                     candYear == VectorIndex.Unknown ? 0 : candYear);
@@ -2204,7 +2210,7 @@ public class SemanticRecommender(
                     genreSum,
                     tagScore,
                     authorMatch,
-                    index.RatingAt(row),
+                    Tuning.ColdCandidates ? VectorIndex.Unknown : index.RatingAt(row),
                     Obscurity,
                     percentile,
                     Weights,

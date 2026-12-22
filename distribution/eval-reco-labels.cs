@@ -2386,6 +2386,9 @@ List<Request> BuildJsonlRequests()
         {
             Shelf = explicitExclude.ToList(),
             ExplicitExclude = explicitExclude,
+            Candidates = root.TryGetProperty("candidates", out var candEl)
+                ? candEl.EnumerateArray().Select(el => el.GetInt64()).ToHashSet()
+                : null,
             MaxPublishDate = maxPublishDate,
             SeedDates = seedDates,
             Cutoff = cutoffDate,
@@ -2592,6 +2595,13 @@ async Task<ResultRow> Score(Variant variant)
         {
             var combined = new HashSet<long>(ownedExcludeIds);
             combined.UnionWith(futureIds);
+            excludeIds = combined;
+        }
+
+        if (request.Candidates is { } allowed)
+        {
+            var combined = new HashSet<long>(excludeIds);
+            combined.UnionWith(Enumerable.Range(0, index.Count).Select(index.IdAt).Where(id => !allowed.Contains(id)));
             excludeIds = combined;
         }
 
@@ -6100,6 +6110,11 @@ file sealed record RequestDigest(
                 }
             }
 
+            if (requests[i].Candidates is { } candidates)
+            {
+                text.Append("|only=").AppendJoin(',', candidates.Order());
+            }
+
             var isTemporal = requests[i].MaxPublishDate is not null || requests[i].ExplicitExclude is not null;
             if (isTemporal && requests[i].Scores is { Count: > 0 } reqScores)
             {
@@ -6415,6 +6430,9 @@ file record Request(
 
     /// <summary>Explicit owned/undated exclusion set for temporal requests (never includes future catalog titles).</summary>
     public IReadOnlyCollection<long>? ExplicitExclude { get; set; }
+
+    /// <summary>The only series the page may hold, on requests that carry a <c>candidates</c> list.</summary>
+    public HashSet<long>? Candidates { get; set; }
 
     /// <summary>Optional inclusive publish-date ceiling for temporal candidate censoring.</summary>
     public DateOnly? MaxPublishDate { get; set; }
@@ -7175,6 +7193,10 @@ file static class Variants
             else if (key == "famecap")
             {
                 recommender = recommender with { FameCapRatio = double.Parse(value, CultureInfo.InvariantCulture) };
+            }
+            else if (key == "coldcandidates")
+            {
+                recommender = recommender with { ColdCandidates = value is "1" or "true" };
             }
             else if (key == "calibration")
             {

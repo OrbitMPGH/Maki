@@ -158,7 +158,7 @@ public sealed class RankerModelTests : IDisposable
 
     /// <summary>Seed 1, candidate 2 (same space as the seed) and 3 (another space). The blend ranks 2
     /// first; <see cref="InvertingPayload"/> ranks 3 first, so the top pick shows which one ran.</summary>
-    private SemanticRecommender CreateRecommender(string sub, RankerModel? ranker, RankerCache? rankerCache, string easeStatuses)
+    private SemanticRecommender CreateRecommender(string sub, RankerModel? ranker, RankerCache? rankerCache, string easeStatuses, bool cold = false)
     {
         var dir = Path.Combine(_dir, sub);
         Directory.CreateDirectory(dir);
@@ -256,7 +256,7 @@ public sealed class RankerModelTests : IDisposable
         var recoGraph = new RecoGraphCache(new RecoGraphOptions(Path.Combine(dir, "missing-reco.db"), dir), NullLogger<RecoGraphCache>.Instance);
         var coRead = new CoReadCache(new CoReadOptions(Path.Combine(dir, "missing-coread.db"), dir), NullLogger<CoReadCache>.Instance);
         var easeCache = new EaseCache(new EaseOptions(easePath), NullLogger<EaseCache>.Instance);
-        var tuning = RecommenderTuning.Default with { CosineFloor = -1.0, CommonWeight = 0, Lanes = 0 };
+        var tuning = RecommenderTuning.Default with { CosineFloor = -1.0, CommonWeight = 0, Lanes = 0, ColdCandidates = cold };
 
         var recommender = new SemanticRecommender(
             embOptions, dumpOptions, store, cache, recoGraph, RecoGraphTuning.Default, coRead, CoReadTuning.Default,
@@ -305,6 +305,36 @@ public sealed class RankerModelTests : IDisposable
         // The evaluation harness fails a run on the first count and reports the second.
         Assert.Equal(1, recommender.RankedRequests);
         Assert.Equal(3, recommender.RankerFallbacks);
+    }
+
+    [Fact]
+    public async Task Cold_candidates_are_ranked_without_their_crowd_signals()
+    {
+        var ranker = RankerModel.LoadFromBytes(BuildPayload(
+            linearBias: 0f, outputScale: 1f, outputIntercept: 0f,
+            linearTerms: [(RankerFeatureSchema.Taste, -10f), (RankerFeatureSchema.Semantic, 1f)], trees: []));
+
+        async Task<(long First, List<EmbeddingMath.CandidateFeatures> Features, long Ranked)> Rank(string name, bool cold)
+        {
+            var recommender = CreateRecommender(name, ranker, null, "COMPLETED,CURRENT", cold);
+            var features = new List<EmbeddingMath.CandidateFeatures>();
+            var pool = await recommender.GetSimilarPoolAsync(
+                [1L], [], limit: 2, depth: 2, coGraph: false, coRead: false, taste: true, ease: true,
+                features: features, feel: true, useRanker: true);
+            return (pool.Picks[0].SeriesId, features, recommender.RankedRequests);
+        }
+
+        var warm = await Rank("warm", cold: false);
+        var cold = await Rank("cold", cold: true);
+
+        Assert.Equal(3L, warm.First);
+        Assert.Contains(warm.Features, f => f.Taste > 0);
+        Assert.Contains(warm.Features, f => f.Ease > 0);
+
+        Assert.Equal(2L, cold.First);
+        Assert.All(cold.Features, f => Assert.Equal((0.0, 0.0), (f.Taste, f.Ease)));
+        Assert.Contains(cold.Features, f => f.Semantic > 0);
+        Assert.Equal(1, cold.Ranked);
     }
 
     private string WriteBundle(string name, bool requiresMixedEase)
