@@ -79,17 +79,21 @@ public sealed class DownloadBatchNotifier : IDisposable
     /// <c>RefreshMonitoredSeriesJob</c>, which announces new chapters under
     /// <see cref="NotificationEventType.NewChapterAvailable"/>).
     /// </param>
+    /// <param name="chaptersIn">How many chapters an item stands for, for a volume taken in place of several; one otherwise.</param>
     public async Task QueuedAsync(
         int seriesId,
         string seriesTitle,
         IReadOnlyCollection<int> queueItemIds,
         DownloadOrigin origin = DownloadOrigin.Unknown,
-        bool announce = true)
+        bool announce = true,
+        IReadOnlyDictionary<int, int>? chaptersIn = null)
     {
         if (queueItemIds.Count == 0)
         {
             return;
         }
+
+        var chapters = queueItemIds.Sum(id => chaptersIn?.GetValueOrDefault(id, 1) ?? 1);
 
         // Joining refreshes LastActivity, so a series that keeps queueing (Smart, every few minutes)
         // would keep a batch whose pending ids stopped reporting open forever, its summary never sent,
@@ -104,7 +108,7 @@ public sealed class DownloadBatchNotifier : IDisposable
             if (_batches.TryGetValue(key, out var existing) && existing.LastReport <= _time.GetUtcNow() - StaleAfter)
             {
                 quiet = existing;
-                quietPending = [.. existing.Pending];
+                quietPending = [.. existing.Pending.Keys];
             }
         }
 
@@ -132,7 +136,7 @@ public sealed class DownloadBatchNotifier : IDisposable
 
             if (!_batches.TryGetValue(key, out var batch))
             {
-                if (queueItemIds.Count < MinBatchSize)
+                if (chapters < MinBatchSize)
                 {
                     return;
                 }
@@ -146,8 +150,12 @@ public sealed class DownloadBatchNotifier : IDisposable
                 opened = false;
             }
 
-            batch.Pending.UnionWith(queueItemIds);
-            batch.Queued += queueItemIds.Count;
+            foreach (var id in queueItemIds)
+            {
+                batch.Pending[id] = chaptersIn?.GetValueOrDefault(id, 1) ?? 1;
+            }
+
+            batch.Queued += chapters;
             batch.LastActivity = _time.GetUtcNow();
         }
 
@@ -173,7 +181,7 @@ public sealed class DownloadBatchNotifier : IDisposable
             Body: _localizer.GetFor(locale, "notify.downloads.queued.body", new
             {
                 series = seriesTitle,
-                count = queueItemIds.Count,
+                count = chapters,
             }),
             SeriesTitle: seriesTitle,
             SeriesId: seriesId));
@@ -206,8 +214,8 @@ public sealed class DownloadBatchNotifier : IDisposable
                 return;
             }
 
-            batch.Pending.Remove(queueItemId);
-            batch.Cancelled++;
+            batch.Pending.Remove(queueItemId, out var chapters);
+            batch.Cancelled += chapters;
             batch.LastActivity = batch.LastReport = _time.GetUtcNow();
             finished = Close(key, batch);
         }
@@ -215,6 +223,46 @@ public sealed class DownloadBatchNotifier : IDisposable
         if (finished is not null)
         {
             await SummarizeAsync(seriesId, finished);
+        }
+    }
+
+    /// <summary>Adds <paramref name="chapters"/> to what an item stands for, asked for since it was queued.</summary>
+    public void Extend(int seriesId, int queueItemId, int chapters)
+    {
+        lock (_lock)
+        {
+            if (Owner(seriesId, queueItemId, out _, out var batch))
+            {
+                batch.Pending[queueItemId] += chapters;
+                batch.Queued += chapters;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Takes <paramref name="chapters"/> off what an item stands for, because they were queued again as items of
+    /// their own: the caller hands those to <see cref="QueuedAsync"/> next. Never closes the batch, which stays
+    /// open for them.
+    /// </summary>
+    public void Withdraw(int seriesId, int queueItemId, int chapters)
+    {
+        lock (_lock)
+        {
+            if (!Owner(seriesId, queueItemId, out _, out var batch))
+            {
+                return;
+            }
+
+            var left = Math.Max(0, batch.Pending[queueItemId] - chapters);
+            batch.Queued -= batch.Pending[queueItemId] - left;
+            if (left == 0)
+            {
+                batch.Pending.Remove(queueItemId);
+            }
+            else
+            {
+                batch.Pending[queueItemId] = left;
+            }
         }
     }
 
@@ -228,14 +276,14 @@ public sealed class DownloadBatchNotifier : IDisposable
                 return false;
             }
 
-            batch.Pending.Remove(queueItemId);
+            batch.Pending.Remove(queueItemId, out var chapters);
             if (errorKey is null)
             {
-                batch.Completed++;
+                batch.Completed += chapters;
             }
             else
             {
-                batch.Failed++;
+                batch.Failed += chapters;
                 batch.FirstError ??= errorKey;
             }
 
@@ -257,7 +305,7 @@ public sealed class DownloadBatchNotifier : IDisposable
         foreach (var upgrade in (bool[])[false, true])
         {
             key = (seriesId, upgrade);
-            if (_batches.TryGetValue(key, out batch!) && batch.Pending.Contains(queueItemId))
+            if (_batches.TryGetValue(key, out batch!) && batch.Pending.ContainsKey(queueItemId))
             {
                 return true;
             }
@@ -301,7 +349,7 @@ public sealed class DownloadBatchNotifier : IDisposable
             var cutoff = _time.GetUtcNow() - StaleAfter;
             quiet = _batches
                 .Where(kv => kv.Value.LastActivity <= cutoff)
-                .Select(kv => (kv.Key, kv.Value, kv.Value.Pending.ToArray()))
+                .Select(kv => (kv.Key, kv.Value, kv.Value.Pending.Keys.ToArray()))
                 .ToList();
         }
 
@@ -337,7 +385,7 @@ public sealed class DownloadBatchNotifier : IDisposable
 
     private async Task SummarizeAsync(int seriesId, Batch batch)
     {
-        var unfinished = batch.Pending.Count;
+        var unfinished = batch.Pending.Values.Sum();
         var automatic = batch.Origin is
             DownloadOrigin.SmartDownload or DownloadOrigin.MonitorRefresh or DownloadOrigin.RequestApproval or
             DownloadOrigin.Upgrade;
@@ -474,7 +522,8 @@ public sealed class DownloadBatchNotifier : IDisposable
         /// <summary>What opened the batch. Decides whether the summary is inbox-worthy.</summary>
         public DownloadOrigin Origin { get; init; }
 
-        public HashSet<int> Pending { get; } = [];
+        /// <summary>Items yet to settle, with how many chapters each stands for.</summary>
+        public Dictionary<int, int> Pending { get; } = [];
         public int Queued { get; set; }
         public int Completed { get; set; }
         public int Failed { get; set; }

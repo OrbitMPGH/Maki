@@ -24,7 +24,7 @@ namespace Maki.Api.Tests;
 /// Volume archives a linked source hosts, from the search that offers them to the file in the library: no
 /// indexer and no download client anywhere, except where a test sets one up.
 /// </summary>
-public sealed class DirectReleaseTests : IDisposable
+public sealed partial class DirectReleaseTests : IDisposable
 {
     private const string Provenance = "direct:archives";
     private static readonly DateTime Uploaded = new(2025, 4, 1, 10, 0, 0, DateTimeKind.Utc);
@@ -32,7 +32,9 @@ public sealed class DirectReleaseTests : IDisposable
     private readonly FakeArchiveSource _source = new();
     private readonly UpgradeWorld _world;
     private readonly FakeTorrentClient _client = new();
+    private readonly DownloadBatchNotifier _batches;
     private readonly int _mappingId;
+    private TimeSpan _readFor = TimeSpan.FromSeconds(30);
     private IHttpClientFactory _indexer = new StubHttpClientFactory("[]");
 
     public DirectReleaseTests() : this(new TestDb())
@@ -46,6 +48,7 @@ public sealed class DirectReleaseTests : IDisposable
             s.Title = "Kaguya";
             s.FolderName = "Kaguya";
         });
+        _batches = _world.Batches();
         _world.Settings.Set(SettingKeys.UpgradesEnabled, "true");
         Directory.CreateDirectory(_world.Library);
         using var db = _world.Db.NewContext();
@@ -66,7 +69,11 @@ public sealed class DirectReleaseTests : IDisposable
         Edit(db => db.Database.ExecuteSqlRaw("INSERT INTO sqlite_sequence (name, seq) VALUES ('DownloadQueue', 700000)"));
     }
 
-    public void Dispose() => _world.Dispose();
+    public void Dispose()
+    {
+        _batches.Dispose();
+        _world.Dispose();
+    }
 
     /// <summary>The page names of each archive the source hosts.</summary>
     private readonly Dictionary<string, string[]> _archives = [];
@@ -146,7 +153,7 @@ public sealed class DirectReleaseTests : IDisposable
         services.AddScoped(sp => Importer(sp.GetRequiredService<MakiDbContext>()));
         await using var provider = services.BuildServiceProvider();
         using var db = _world.Db.NewContext();
-        var processor = new DirectReleaseProcessor(db, _world.Registry, Direct(db), _world.Queue, _world.Paths,
+        var processor = new DirectReleaseProcessor(db, _world.Registry, Direct(db), _world.Queue, _batches, Substitution(db), _world.Paths,
             provider.GetRequiredService<IServiceScopeFactory>(),
             new EventBroadcaster(new NoopHubContext(), _world.Db.ScopeFactory()), null!, _world.Notifications, _world.Inbox,
             new TestLocalizer(), new TestUserLocaleResolver(), NullLogger<DirectReleaseProcessor>.Instance)
@@ -155,6 +162,15 @@ public sealed class DirectReleaseTests : IDisposable
         };
         await processor.ProcessAsync(itemId, ct);
     }
+
+    private VolumeSubstitution Substitution(MakiDbContext db) => new(
+        db, _world.Settings, _world.Queue, _batches, Direct(db), Releases(db), Sources.Resolver(_world.Registry, _world.Availability),
+        new SourceOrderService(_world.Registry, TestQuality.Create(_world.Registry)), _world.Registry,
+        new ReleaseContentsReader(db, _world.Registry, _world.Availability, _world.Queue, TimeProvider.System, NullLogger<ReleaseContentsReader>.Instance),
+        NullLogger<VolumeSubstitution>.Instance)
+    {
+        ReadFor = _readFor
+    };
 
     private async Task<DownloadQueueItem> GrabAsync(string guid, string? info = null)
     {
@@ -354,7 +370,22 @@ public sealed class DirectReleaseTests : IDisposable
         using var separate = new DirectReleaseTests(new TestDb(file, connectionPerContext: true));
         var guid = separate.Volume(1, [1, 2, 3]);
 
-        var tries = await Task.WhenAll(Enumerable.Range(0, 6).Select(_ => Task.Run(async () =>
+        // Every one gets as far as the gate before any may pass it. The contexts share one connection, so letting
+        // them read at the same time would fail on that instead.
+        await DirectReleaseService.QueueGate.WaitAsync();
+        List<Task<string>> grabs;
+        try
+        {
+            grabs = [.. Enumerable.Range(0, 6).Select(_ => KeyOfAsync())];
+        }
+        finally
+        {
+            DirectReleaseService.QueueGate.Release();
+        }
+
+        var tries = await Task.WhenAll(grabs);
+
+        async Task<string> KeyOfAsync()
         {
             try
             {
@@ -365,7 +396,7 @@ public sealed class DirectReleaseTests : IDisposable
             {
                 return ex.Key;
             }
-        })));
+        }
 
         Assert.Single(separate.Rows());
         Assert.Equal(5, tries.Count(k => k == ReleaseRefusedException.AlreadyQueued));

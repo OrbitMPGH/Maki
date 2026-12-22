@@ -4628,6 +4628,10 @@ msgstr "{visibleCount} de {totalCount}"
 msgid "{volumes, plural, one {# volume} other {# volumes}}"
 msgstr "{volumes, plural, one {# tomo} many {# tomos} other {# tomos}}"
 
+#: src/pages/SeriesDetailPage.tsx
+msgid "{volumes, plural, one {Queued # volume} other {Queued # volumes}}"
+msgstr ""
+
 #: src/pages/rewind/slides.tsx
 #, fuzzy
 msgid "{volumesRead, plural, one {…plus # whole volume.} other {…plus # whole volumes.}}"
@@ -12392,6 +12396,11 @@ msgstr "Descargar {missingWanted} solicitados"
 #, fuzzy
 msgid "Download {name}"
 msgstr "Descargar {name}"
+
+#: src/pages/settings/DownloadCards.tsx
+#: src/pages/settings/registry.ts
+msgid "Download a volume instead of its chapters"
+msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -24375,6 +24384,10 @@ msgstr "En cola {chapterLbl}"
 msgid "Queued {outstanding}"
 msgstr "En cola {outstanding}"
 
+#: src/pages/SeriesDetailPage.tsx
+msgid "Queued {volumes, plural, one {# volume} other {# volumes}} and {queued, plural, one {# chapter} other {# chapters}}"
+msgstr ""
+
 #: src/api/upgrades.ts
 #, fuzzy
 msgid "Queued a volume release"
@@ -32267,6 +32280,10 @@ msgstr "Se detuvo el escaneo de mejoras."
 msgid "The upscaling settings were saved while measuring. Try again to measure with them."
 msgstr "Los ajustes de escalado se guardaron mientras se medía. Vuelve a intentarlo para medir con ellos."
 
+#: src/api/queue.ts
+msgid "The volume holds different chapters than the source showed, so they are downloaded one by one."
+msgstr ""
+
 #. Glossary: what the manga term "Sengoku" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
 #: src/lib/glossary/terms.ts
 #, fuzzy
@@ -34365,6 +34382,10 @@ msgstr "Usar tu aplicación de autenticación"
 msgid "Used by Komga and OPDS clients and written to ComicInfo.xml. Leave blank for Automatic."
 msgstr "Lo usan los clientes de Komga y OPDS, y se escribe en ComicInfo.xml. Déjalo en blanco para Automático."
 
+#: src/pages/settings/DownloadCards.tsx
+msgid "Used when a linked source such as Madokami has a better copy as a volume. It may bring more chapters than you asked for. Series set to manual priority are left out."
+msgstr ""
+
 #: src/components/settings/SecuritySection.tsx
 #, fuzzy
 msgid "Used when creating an account."
@@ -34782,6 +34803,11 @@ msgstr "Volumen mejorado"
 #, fuzzy
 msgid "volume, volume packs, volume search, auto-grab, proposals, torrent, missing chapters, licensed, seeders, minimum seeders"
 msgstr "tomo, packs de tomos, búsqueda de tomos, descarga automática, propuestas, torrent, capítulos que faltan, con licencia, seeders, seeders mínimos"
+
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+msgid "volume, whole volume, next chapters, smart download, madokami, better quality"
+msgstr ""
 
 #: src/components/discover/DiscoverGlance.tsx
 #: src/components/SourceReleases.tsx

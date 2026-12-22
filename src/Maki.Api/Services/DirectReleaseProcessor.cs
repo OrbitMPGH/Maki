@@ -21,6 +21,8 @@ public class DirectReleaseProcessor(
     SourceRegistry sources,
     DirectReleaseService releases,
     DownloadQueueService queue,
+    DownloadBatchNotifier batches,
+    VolumeSubstitution substitution,
     AppPaths paths,
     IServiceScopeFactory scopes,
     EventBroadcaster events,
@@ -180,6 +182,8 @@ public class DirectReleaseProcessor(
         {
             case QueueStatus.Completed:
                 DirectStaging.Delete(paths, item.Id);
+                await FallBackAsync(item);
+                await batches.CompletedAsync(item.SeriesId, item.Id);
                 return;
             case QueueStatus.AwaitingImport:
                 if (await SaveAsync(item))
@@ -190,14 +194,17 @@ public class DirectReleaseProcessor(
 
                 return;
             case QueueStatus.Failed:
-                // The archive holds nothing to import, so another try would only fetch it again.
-                var useless = CompletedDownloadJob.BlamesRelease(item.ErrorKey);
-                if (await FailedAsync(item, permanent: useless) && useless)
+                // The archive holds nothing to import, or not what was asked for, so another try would only fetch it again.
+                var permanent = DownloadQueueService.PermanentErrorKeys.Contains(item.ErrorKey);
+                if (await FailedAsync(item, permanent) && permanent)
                 {
                     DirectStaging.Delete(paths, item.Id);
-                    await TorrentUpgradeService.DeclineAsync(db, item.SeriesId, item.ReleaseInfoJson, null,
-                        DateTime.UtcNow, CancellationToken.None);
-                    await db.SaveChangesAsync(CancellationToken.None);
+                    if (CompletedDownloadJob.BlamesRelease(item.ErrorKey))
+                    {
+                        await TorrentUpgradeService.DeclineAsync(db, item.SeriesId, item.ReleaseInfoJson, null,
+                            DateTime.UtcNow, CancellationToken.None);
+                        await db.SaveChangesAsync(CancellationToken.None);
+                    }
                 }
 
                 return;
@@ -242,8 +249,39 @@ public class DirectReleaseProcessor(
         }
 
         await _imports.BroadcastAsync(item);
-        await AnnounceAsync(item, parked: false);
+        if (await FallBackAsync(item))
+        {
+            // Nothing is lost: its chapters are on their way from their own sources.
+            await batches.DiscardAsync(item.SeriesId, item.Id);
+        }
+        else if (!await batches.FailedAsync(item.SeriesId, item.Id, item.ErrorKey ?? DownloadFailureReason.Unexpected))
+        {
+            await AnnounceAsync(item, parked: false);
+        }
+
         return true;
+    }
+
+    /// <summary>
+    /// Whether the chapters the volume was taken for are seen to without it, by this call or by the sweep in
+    /// <see cref="RetryFailedDownloadsJob"/>, which also picks up after an error here.
+    /// </summary>
+    private async Task<bool> FallBackAsync(DownloadQueueItem item)
+    {
+        if (DirectReleaseService.RequestedIn(item.ReleaseInfoJson).Count == 0)
+        {
+            return false;
+        }
+
+        try
+        {
+            return await substitution.FallBackAsync(item.Id, CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Could not queue the chapters '{Title}' did not bring", item.Title);
+            return false;
+        }
     }
 
     private async Task AnnounceAsync(DownloadQueueItem item, bool parked)

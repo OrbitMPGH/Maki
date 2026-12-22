@@ -2438,11 +2438,17 @@ export function useDownloadChapterFrom() {
   )
 }
 
+/** Chapters queued one by one, and volumes queued in place of others. */
+export interface QueuedDownloads {
+  queued: number
+  volumes: number
+}
+
 /** Queues the next N wanted, undownloaded chapters of a series, lowest number first. */
 export function useDownloadNext() {
   return useApiMutation(
     ({ seriesId, count }: { seriesId: number; count: number }) =>
-      apiPost<{ queued: number }>(`/series/${seriesId}/download/next`, { count }),
+      apiPost<QueuedDownloads>(`/series/${seriesId}/download/next`, { count }),
     { invalidates: ['chapters', 'queue', 'queue-summary', 'series'] },
   )
 }
@@ -3559,7 +3565,7 @@ export function useDeleteSavedFilter() {
 
 export function useSearchMissing() {
   return useApiMutation(
-    (seriesId: number) => apiPost<{ queued: number }>(`/series/${seriesId}/searchmissing`),
+    (seriesId: number) => apiPost<QueuedDownloads>(`/series/${seriesId}/searchmissing`),
     { invalidates: ['queue', 'queue-summary', 'series'] },
   )
 }
@@ -4774,6 +4780,8 @@ export interface DownloadSettings {
   volumeFirst: boolean
   /** Search a few library series per source every half hour for sources they are not linked to yet. */
   sourceDiscovery: boolean
+  /** Take a linked source's volume in place of the chapters in it when that is the better copy. */
+  volumeSubstitution: boolean
 }
 
 export type TorrentRemovalMode = 'never' | 'afterimport' | 'afterseeding'

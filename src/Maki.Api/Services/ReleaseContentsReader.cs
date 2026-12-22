@@ -28,7 +28,13 @@ public class ReleaseContentsReader(
     private static readonly TimeSpan[] RetryAfter =
         [TimeSpan.FromHours(1), TimeSpan.FromHours(6), TimeSpan.FromDays(1), TimeSpan.FromDays(7)];
 
-    public async Task<ReleaseContentsRun> RunAsync(int budget, CancellationToken ct)
+    public Task<ReleaseContentsRun> RunAsync(int budget, CancellationToken ct) => RunAsync(db.SourceReleases, budget, ct);
+
+    /// <summary>Reads these releases, leaving out any that were read or that failed too recently to try again.</summary>
+    public Task<ReleaseContentsRun> ReadAsync(IReadOnlyCollection<int> releaseIds, int budget, CancellationToken ct) =>
+        RunAsync(db.SourceReleases.Where(r => releaseIds.Contains(r.Id)), budget, ct);
+
+    private async Task<ReleaseContentsRun> RunAsync(IQueryable<SourceRelease> releases, int budget, CancellationToken ct)
     {
         var off = await availability.DisabledAsync(ct);
         var held = await queue.HeldSourcesAsync(ct);
@@ -49,7 +55,7 @@ public class ReleaseContentsReader(
 
             var now = time.GetUtcNow().UtcDateTime;
             // First volumes first: a later one is confirmed by the volume before it.
-            var due = await db.SourceReleases.AsNoTracking()
+            var due = await releases.AsNoTracking()
                 .Where(r => r.Contents == ReleaseContentState.Unread ||
                             (r.Contents == ReleaseContentState.Failed && r.ContentsRetryAt <= now))
                 .Where(r => r.SourceMapping!.SourceName == source.Name && r.SourceMapping.Enabled &&

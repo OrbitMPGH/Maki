@@ -353,6 +353,7 @@ public class TorrentImportService(
             .Where(f => f.SeriesId == series.Id)
             .ToListAsync(ct);
 
+        var additive = ReleaseInfoOf(item)?.RequestedChapterIds is not null;
         var isUpgrade = upgradeInfo is not null;
         var evaluator = isUpgrade ? await evaluation.ForSeriesAsync(series.Id, ct) : null;
         var releaseInfo = ReleaseInfoOf(item);
@@ -387,6 +388,15 @@ public class TorrentImportService(
         {
             var parsed = ReleaseNameParser.ParseFileName(source.Name);
             var covered = ChaptersCoveredBy(chapters, parsed, source.Pages, volumeFileIds, source.Name);
+            if (additive)
+            {
+                // Taken for the chapters nobody has. One whose file was removed on purpose stays removed.
+                covered.RemoveAll(Chapter.IsRemoved);
+                if (!covered.Any(Chapter.IsMissing))
+                {
+                    suggestedSkips.Add(source.Name);
+                }
+            }
 
             var upgradeCount = 0;
             var alreadyMetCount = 0;
@@ -697,7 +707,8 @@ public class TorrentImportService(
                     : null,
                 language: LanguageOf(item, upgrade),
                 // The catalogue names a direct release's language, so a series with no rows in it can get them.
-                buildChapters: direct is not null);
+                buildChapters: direct is not null,
+                leaveRemoved: ReleaseInfoOf(item)?.RequestedChapterIds is not null);
         }
         catch (Exception) when (direct is not null)
         {
@@ -1192,6 +1203,12 @@ public class TorrentImportService(
     public async Task<UnattendedDecision> DecideUnattendedAsync(
         DownloadQueueItem item, Series series, string contentPath, TorrentImportPlan plan, CancellationToken ct)
     {
+        // Displaces nothing, so there is nothing to decide.
+        if (ReleaseInfoOf(item)?.RequestedChapterIds is not null)
+        {
+            return new UnattendedDecision(false, null, plan.SuggestedSkips.ToHashSet(StringComparer.Ordinal));
+        }
+
         if (TorrentUpgradeInfo.Parse(item.UpgradeInfoJson) is not { Outcome: TorrentUpgradeOutcomes.Pending } upgrade)
         {
             return new UnattendedDecision(plan.HasConflicts, null, null);
@@ -1367,7 +1384,9 @@ public class TorrentImportService(
         var listsContents = VolumeChapterScanner.ListsContents(contained, chapters.Where(InRange).Select(c => c.Number));
         return chapters
             .Where(c => (c.Number is { } n && contained.Contains(n)) ||
-                        (InRange(c) && (c.ChapterFileId is null ? !listsContents : contained.Count == 0)))
+                        (InRange(c) && (c.ChapterFileId is null
+                            ? !listsContents || CbzLinkService.IsEntryOf(c, parsed)
+                            : contained.Count == 0)))
             .ToList();
     }
 

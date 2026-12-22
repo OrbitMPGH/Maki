@@ -3849,6 +3849,10 @@ msgstr "{visibleCount} of {totalCount}"
 msgid "{volumes, plural, one {# volume} other {# volumes}}"
 msgstr "{volumes, plural, one {# volume} other {# volumes}}"
 
+#: src/pages/SeriesDetailPage.tsx
+msgid "{volumes, plural, one {Queued # volume} other {Queued # volumes}}"
+msgstr "{volumes, plural, one {Queued # volume} other {Queued # volumes}}"
+
 #: src/pages/rewind/slides.tsx
 msgid "{volumesRead, plural, one {…plus # whole volume.} other {…plus # whole volumes.}}"
 msgstr "{volumesRead, plural, one {…plus # whole volume.} other {…plus # whole volumes.}}"
@@ -10305,6 +10309,11 @@ msgstr "Download {missingWanted} wanted"
 #: src/pages/settings/UpscalingSection.tsx
 msgid "Download {name}"
 msgstr "Download {name}"
+
+#: src/pages/settings/DownloadCards.tsx
+#: src/pages/settings/registry.ts
+msgid "Download a volume instead of its chapters"
+msgstr "Download a volume instead of its chapters"
 
 #: src/pages/HealthPage.tsx
 msgid "Download again"
@@ -20159,6 +20168,10 @@ msgstr "Queued {chapterLbl}"
 msgid "Queued {outstanding}"
 msgstr "Queued {outstanding}"
 
+#: src/pages/SeriesDetailPage.tsx
+msgid "Queued {volumes, plural, one {# volume} other {# volumes}} and {queued, plural, one {# chapter} other {# chapters}}"
+msgstr "Queued {volumes, plural, one {# volume} other {# volumes}} and {queued, plural, one {# chapter} other {# chapters}}"
+
 #: src/api/upgrades.ts
 msgid "Queued a volume release"
 msgstr "Queued a volume release"
@@ -26644,6 +26657,10 @@ msgstr "The upgrade scan was stopped."
 msgid "The upscaling settings were saved while measuring. Try again to measure with them."
 msgstr "The upscaling settings were saved while measuring. Try again to measure with them."
 
+#: src/api/queue.ts
+msgid "The volume holds different chapters than the source showed, so they are downloaded one by one."
+msgstr "The volume holds different chapters than the source showed, so they are downloaded one by one."
+
 #. Glossary: what the manga term "Sengoku" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
 #: src/lib/glossary/terms.ts
 msgid "The Warring States period (about 1467 to 1615), a century of civil war between rival lords in Japan."
@@ -28365,6 +28382,10 @@ msgstr "Use your authenticator app"
 msgid "Used by Komga and OPDS clients and written to ComicInfo.xml. Leave blank for Automatic."
 msgstr "Used by Komga and OPDS clients and written to ComicInfo.xml. Leave blank for Automatic."
 
+#: src/pages/settings/DownloadCards.tsx
+msgid "Used when a linked source such as Madokami has a better copy as a volume. It may bring more chapters than you asked for. Series set to manual priority are left out."
+msgstr "Used when a linked source such as Madokami has a better copy as a volume. It may bring more chapters than you asked for. Series set to manual priority are left out."
+
 #: src/components/settings/SecuritySection.tsx
 msgid "Used when creating an account."
 msgstr "Used when creating an account."
@@ -28707,6 +28728,11 @@ msgstr "Volume upgraded"
 #: src/pages/settings/registry.ts
 msgid "volume, volume packs, volume search, auto-grab, proposals, torrent, missing chapters, licensed, seeders, minimum seeders"
 msgstr "volume, volume packs, volume search, auto-grab, proposals, torrent, missing chapters, licensed, seeders, minimum seeders"
+
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+msgid "volume, whole volume, next chapters, smart download, madokami, better quality"
+msgstr "volume, whole volume, next chapters, smart download, madokami, better quality"
 
 #: src/components/discover/DiscoverGlance.tsx
 #: src/components/SourceReleases.tsx

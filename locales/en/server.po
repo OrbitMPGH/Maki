@@ -3865,6 +3865,11 @@ msgstr "The file holds different chapters than the source showed. Check it befor
 msgid "error.download.directContentsAmbiguous"
 msgstr "The chapter numbers inside this file don't match this series. Check it before importing."
 
+#. Maki took the volume in place of single chapters on its own, so nobody is asked what to do with the file.
+#: src/Maki.Api/Services/DownloadFailureReason.cs
+msgid "error.download.volumeContentsDiffer"
+msgstr "The volume holds different chapters than the source showed, so they are downloaded one by one."
+
 #: src/Maki.Api/Services/ChapterDownloadProcessor.cs
 msgid "error.download.approvedSourceNoPages"
 msgstr "The approved source no longer has these pages"

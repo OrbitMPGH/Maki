@@ -36,6 +36,51 @@ public class DirectReleaseService(MakiDbContext db, SourceRegistry sources, Sour
                                     q.Status != QueueStatus.Completed && q.Status != QueueStatus.Failed && q.Status != QueueStatus.Cancelled);
 
     /// <summary>
+    /// The chapters volumes on the queue were taken in place of (<see cref="ReleaseInfo.RequestedChapterIds"/>).
+    /// A chapter among them is as good as queued. Read under <see cref="QueueGate"/> before queueing one.
+    /// </summary>
+    public static async Task<HashSet<int>> CoveredChaptersAsync(
+        MakiDbContext db, IReadOnlyCollection<int> seriesIds, CancellationToken ct) =>
+    [
+        .. (await StandingIn(db.DownloadQueue.AsNoTracking())
+            .Where(q => seriesIds.Contains(q.SeriesId) && q.Status != QueueStatus.Completed && q.Status != QueueStatus.Failed && q.Status != QueueStatus.Cancelled)
+            .Select(q => q.ReleaseInfoJson)
+            .ToListAsync(ct)).SelectMany(RequestedIn)
+    ];
+
+    /// <summary>
+    /// Whether a volume on the queue brings what this row would download. Not for a row that wants something of its
+    /// own: one source's copy, an upgrade, a repair.
+    /// </summary>
+    public static async Task<bool> CoversAsync(MakiDbContext db, DownloadQueueItem item, CancellationToken ct) =>
+        item is { ChapterId: { } chapterId, PreferredMappingId: null, HealthOperationId: null, UpgradeInfoJson: null } &&
+        (await CoveredChaptersAsync(db, [item.SeriesId], ct)).Contains(chapterId);
+
+    private const string RequestedField = "\"" + nameof(ReleaseInfo.RequestedChapterIds) + "\":[";
+
+    /// <summary>The rows, settled or not, that still stand for chapters.</summary>
+    public static IQueryable<DownloadQueueItem> StandingIn(IQueryable<DownloadQueueItem> rows) =>
+        rows.Where(q => q.Protocol == AcquisitionProtocol.Direct && q.ReleaseInfoJson != null &&
+                        q.ReleaseInfoJson.Contains(RequestedField) && !q.ReleaseInfoJson.Contains(RequestedField + "]"));
+
+    public static IReadOnlyList<int> RequestedIn(string? releaseInfoJson) =>
+        TorrentUpgradeService.ParseRelease(releaseInfoJson)?.RequestedChapterIds ?? [];
+
+    /// <summary>Those of <paramref name="chapterIds"/> still wanted, without a file, and on no queue row.</summary>
+    public static async Task<List<int>> StillNeededAsync(
+        MakiDbContext db, int seriesId, IReadOnlyCollection<int> chapterIds, CancellationToken ct)
+    {
+        var covered = await CoveredChaptersAsync(db, [seriesId], ct);
+        var missing = (await db.Chapters.AsNoTracking()
+                .Where(c => c.SeriesId == seriesId && chapterIds.Contains(c.Id) && c.Wanted && c.ChapterFileId == null &&
+                            c.FileRemovedAt == null && !db.DownloadQueue.Any(q => q.ActiveChapterId == c.Id))
+                .Select(c => c.Id)
+                .ToListAsync(ct))
+            .ToHashSet();
+        return [.. chapterIds.Where(id => missing.Contains(id) && !covered.Contains(id))];
+    }
+
+    /// <summary>
     /// Whether what was decided about a release stands for what is on offer now. A file the site replaced is
     /// another release under the same guid, and nobody has turned that one down.
     /// </summary>

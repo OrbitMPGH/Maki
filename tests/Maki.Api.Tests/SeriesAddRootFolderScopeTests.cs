@@ -23,7 +23,7 @@ public sealed class SeriesAddRootFolderScopeTests : IDisposable
     public void Dispose() => _db.Dispose();
 
     private SeriesController Series(ICurrentUser user, SeriesCreationService? creation = null, MakiDbContext? db = null) =>
-        new(new TestLocalizer(), db ?? _db.NewContext(), null!, null!, null!, null!, creation!, null!, null!, null!,
+        new(new TestLocalizer(), db ?? _db.NewContext(), null!, null!, null!, null!, creation!, null!, null!,
             null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, currentUser: user, null!,
             null!, null!, null!);
 

@@ -23,15 +23,14 @@ namespace Maki.Api.Jobs;
 /// series on each top-up so only its current window stayed set, which meant the user's own choices
 /// never survived a tick and every count surface read the window instead of the series. The window
 /// is now just <see cref="Chapter.NextWanted"/>, evaluated here and thrown away; re-running is safe
-/// because <c>DownloadQueueService.EnqueueChapterAsync</c> already drops an already-queued chapter
+/// because <c>DownloadQueueService.EnqueueChaptersAsync</c> already drops an already-queued chapter
 /// and a downloaded one leaves the candidate set on its own.
 /// </para>
 /// </summary>
 [DisallowConcurrentExecution]
 public class SmartDownloadJob(
     MakiDbContext db,
-    DownloadQueueService queue,
-    DownloadBatchNotifier batches,
+    VolumeSubstitution downloads,
     SettingsService settings,
     SourceScoutService scout,
     VolumeFirstGate volumeFirst,
@@ -121,46 +120,28 @@ public class SmartDownloadJob(
                 continue;
             }
 
-            var queuedItemIds = new List<int>();
-            foreach (var chapterId in missing)
+            var queued = await downloads.QueueAsync(series.Id, series.Title, missing, DownloadOrigin.SmartDownload, null, ct);
+            if (queued.Error is EnqueueRefusedException.NoMapping or EnqueueRefusedException.HealthReview)
             {
-                try
+                if (Skipped.TryGetValue(series.Id, out var reported) && reported == queued.Error)
                 {
-                    if (await queue.EnqueueChapterAsync(
-                            chapterId, ct, DownloadOrigin.SmartDownload) is { } item)
-                    {
-                        queuedItemIds.Add(item.Id);
-                    }
+                    logger.LogDebug("Smart Download still skipping series {SeriesId}: {Reason}", series.Id, queued.Error);
                 }
-                catch (EnqueueRefusedException ex) when (ex.Key is EnqueueRefusedException.NoMapping or EnqueueRefusedException.HealthReview)
+                else
                 {
-                    if (Skipped.TryGetValue(series.Id, out var reported) && reported == ex.Key)
-                    {
-                        logger.LogDebug("Smart Download still skipping series {SeriesId}: {Reason}", series.Id, ex.Key);
-                    }
-                    else
-                    {
-                        Skipped[series.Id] = ex.Key;
-                        logger.LogWarning("Smart Download skipped series {SeriesId}: {Reason}", series.Id, ex.Key);
-                    }
-
-                    break;
-                }
-                catch (InvalidOperationException ex)
-                {
-                    logger.LogWarning(ex, "Smart Download could not queue chapter {ChapterId} of series {SeriesId}", chapterId, series.Id);
+                    Skipped[series.Id] = queued.Error;
+                    logger.LogWarning("Smart Download skipped series {SeriesId}: {Reason}", series.Id, queued.Error);
                 }
             }
 
-            if (queuedItemIds.Count == 0)
+            if (queued is { Chapters: 0, Volumes: 0 })
             {
                 continue;
             }
 
             Skipped.TryRemove(series.Id, out _);
-            await batches.QueuedAsync(series.Id, series.Title, queuedItemIds, DownloadOrigin.SmartDownload);
-            logger.LogInformation(
-                "Smart Download queued {Added} chapters for series {SeriesId}", queuedItemIds.Count, series.Id);
+            logger.LogInformation("Smart Download queued {Chapters} chapters and {Volumes} volumes for series {SeriesId}",
+                queued.Chapters, queued.Volumes, series.Id);
         }
     }
 
@@ -260,23 +241,44 @@ public class SmartDownloadJob(
             return [];
         }
 
-        var rows = await db.DownloadQueue
-            .Where(q => q.ChapterId != null && candidates.Contains(q.ChapterId.Value))
-            .Select(q => new
-            {
-                ChapterId = q.ChapterId!.Value, q.Id, q.Status, q.RetryCount, q.NextAttempt, q.ErrorKey,
-                Plain = q.UpgradeInfoJson == null && q.Origin != DownloadOrigin.Upgrade
-            })
-            .ToListAsync(ct);
-
         return
         [
-            .. rows
+            .. (await RowsAsync(db.DownloadQueue, candidates, ct))
                 .GroupBy(r => r.ChapterId)
-                .Select(g => g.MaxBy(r => r.Id)!)
-                .Select(r => new LatestRow(r.ChapterId, r.Status, r.RetryCount, r.NextAttempt,
-                    r.Plain && ManualRetryOnly(r.ErrorKey)))
+                .Select(g => g.MaxBy(r => r.Row.Id)!)
+                .Select(r => new LatestRow(r.ChapterId, r.Row.Status, r.Row.RetryCount, r.Row.NextAttempt,
+                    r.Row.Plain && ManualRetryOnly(r.Row.ErrorKey)))
         ];
+    }
+
+    private sealed record Row(
+        int Id, int? ChapterId, QueueStatus Status, int RetryCount, DateTime? NextAttempt, string? ErrorKey, bool Plain,
+        string? ReleaseInfoJson);
+
+    private sealed record ChapterRow(int ChapterId, Row Row);
+
+    /// <summary>
+    /// The queue rows of these chapters. A volume taken in place of some of them counts as a row of each, until it
+    /// settles: from then on what became of them is up to their own rows.
+    /// </summary>
+    private static async Task<List<ChapterRow>> RowsAsync(
+        IQueryable<DownloadQueueItem> queue, List<int> chapterIds, CancellationToken ct)
+    {
+        var wanted = chapterIds.ToHashSet();
+        var rows = await Select(queue.Where(q => q.ChapterId != null && chapterIds.Contains(q.ChapterId.Value)));
+        var volumes = await Select(DirectReleaseService.StandingIn(queue)
+            .Where(q => q.Status != QueueStatus.Completed && q.Status != QueueStatus.Cancelled));
+        return
+        [
+            .. rows.Select(r => new ChapterRow(r.ChapterId!.Value, r)),
+            .. volumes.SelectMany(r => DirectReleaseService.RequestedIn(r.ReleaseInfoJson).Where(wanted.Contains)
+                .Select(id => new ChapterRow(id, r)))
+        ];
+
+        Task<List<Row>> Select(IQueryable<DownloadQueueItem> from) => from
+            .Select(q => new Row(q.Id, q.ChapterId, q.Status, q.RetryCount, q.NextAttempt, q.ErrorKey,
+                q.UpgradeInfoJson == null && q.Origin != DownloadOrigin.Upgrade, q.ReleaseInfoJson))
+            .ToListAsync(ct);
     }
 
     /// <summary>
@@ -296,15 +298,9 @@ public class SmartDownloadJob(
             return false;
         }
 
-        var rows = await db.DownloadQueue
-            .Where(q => q.ChapterId != null && candidates.Contains(q.ChapterId.Value) &&
-                        q.Origin == DownloadOrigin.SmartDownload)
-            .Select(q => new { ChapterId = q.ChapterId!.Value, q.Id, q.Status, q.RetryCount, q.NextAttempt, q.ErrorKey })
-            .ToListAsync(ct);
-
-        return rows
+        return (await RowsAsync(db.DownloadQueue.Where(q => q.Origin == DownloadOrigin.SmartDownload), candidates, ct))
             .GroupBy(r => r.ChapterId)
-            .Select(g => g.MaxBy(r => r.Id)!)
+            .Select(g => g.MaxBy(r => r.Row.Id)!.Row)
             .Any(r => r.Status is not (QueueStatus.Completed or QueueStatus.Failed or QueueStatus.Cancelled or QueueStatus.Waiting) ||
                       (r.Status == QueueStatus.Failed && !ManualRetryOnly(r.ErrorKey) &&
                        r.RetryCount < maxAttempts && r.NextAttempt > now));
