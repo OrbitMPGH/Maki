@@ -76,9 +76,6 @@ function slotOf(c: ChapterDto): string | null {
 
 const isOnDisk = (c: ChapterDto) => c.hasFile && !c.fileMissing
 
-/** The height a map's box takes; `.cmap-box[data-scroll]` stops at 22rem. */
-const boxHeight = (el: HTMLElement) => (el.dataset.scroll === undefined ? el.scrollHeight : Math.min(el.scrollHeight, 352))
-
 /**
  * The Progress card's chapter map: one cell per chapter in the Chapters tab's order (other
  * languages' copies of a chapter share its cell), plus one per chapter MangaBaka lists past the
@@ -229,34 +226,25 @@ export function SeriesChapterMap({
   const geometry = mapGeometry(width || 320, shown.length, 'series', picked !== null, phone)
   const scrolls = picked === null && count > 300 && !phone
 
-  // The box's height animates when the range changes. `natural` is its height before that change,
-  // from the observer: read in an effect it would lay the page out again on every render.
+  // The box's height animates when the range changes. `natural` is its height after the last
+  // render, read before this one's layout replaces it.
   const box = useRef<HTMLDivElement | null>(null)
   const natural = useRef(0)
+  // Stable: a new function each render would detach and attach the box, and render the map again.
   const setBox = useCallback(
     (el: HTMLDivElement | null) => {
       box.current = el
       boxRef(el)
-      if (!el) return
-      const observer = new ResizeObserver(() => {
-        natural.current = boxHeight(el)
-      })
-      observer.observe(el)
-      return () => {
-        observer.disconnect()
-        box.current = null
-        boxRef(null)
-      }
     },
     [boxRef],
   )
+  const clampHeight = (h: number) => (scrolls ? Math.min(h, 352) : h)
   useLayoutEffect(() => {
     const el = box.current
     if (!el) return
     const from = natural.current
-    if (!from || reduceMotion() || !open) return
-    const to = boxHeight(el)
-    if (from === to) return
+    const to = clampHeight(el.scrollHeight)
+    if (!from || from === to || reduceMotion() || !open) return
     el.style.height = `${from}px`
     el.dataset.anim = ''
     void el.offsetHeight
@@ -273,6 +261,9 @@ export function SeriesChapterMap({
     // Only a range change animates; every other change lands at once.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [picked])
+  useLayoutEffect(() => {
+    if (box.current) natural.current = clampHeight(box.current.scrollHeight)
+  })
 
   const [focusKey, setFocusKey] = useState(0)
   const [jumpPulse, setJumpPulse] = useState(0)
