@@ -9956,11 +9956,6 @@ msgstr "renk körü, renk körlüğü, döteranopi, protanopi, tritanopi, kırm�
 msgid "Colour filter"
 msgstr "Renk filtresi"
 
-#: src/components/pageconversion/labels.ts
-#, fuzzy
-msgid "Colour page"
-msgstr "Renkli sayfa"
-
 #: src/components/pageconversion/PlanTable.tsx
 #, fuzzy
 msgid "Colour pages"
@@ -15058,11 +15053,6 @@ msgstr "Harika"
 msgid "Grey"
 msgstr "Gri"
 
-#: src/components/pageconversion/labels.ts
-#, fuzzy
-msgid "Greyscale page"
-msgstr "Gri tonlamalı sayfa"
-
 #: src/components/ui/viewPrefs.tsx
 #: src/pages/LibraryPage.tsx
 #, fuzzy
@@ -15267,11 +15257,6 @@ msgstr "sağlık, tarama, doğrulama, mutabakat, tarama saati, saat dilimi, az d
 #, fuzzy
 msgid "Healthy"
 msgstr "Sağlıklı"
-
-#: src/components/pageconversion/labels.ts
-#, fuzzy
-msgid "Heaviest kind of file"
-msgstr "En ağır dosya türü"
 
 #: src/components/ImportReviewModal.tsx
 #, fuzzy
@@ -30947,7 +30932,6 @@ msgstr "Sayfanın kenar rengini alır."
 msgid "Tall webtoon strips are cut into several pages, between panels where possible. Reading positions, bookmarks and notes move with their page."
 msgstr "Uzun webtoon şeritleri, mümkünse kareler arasından birkaç sayfaya bölünür. Okuma konumları, yer imleri ve notlar sayfalarıyla birlikte taşınır."
 
-#: src/components/pageconversion/labels.ts
 #: src/components/pageconversion/SplitPreview.tsx
 #, fuzzy
 msgid "Tallest page"
@@ -35776,11 +35760,6 @@ msgstr "Yeni API anahtarınız"
 #, fuzzy
 msgid "Your password"
 msgstr "Parolanız"
-
-#: src/components/pageconversion/labels.ts
-#, fuzzy
-msgid "Your pick"
-msgstr "Sizin seçiminiz"
 
 #: src/pages/settings/DownloadCards.tsx
 #, fuzzy

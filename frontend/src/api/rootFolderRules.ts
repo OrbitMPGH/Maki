@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { apiDelete, apiPut, useApiMutation, useApiQuery } from './apiHelpers'
 import { api } from './client'
 import type { AutoTagCondition, AutoTagField } from './autoTagRules'
 
@@ -28,43 +29,35 @@ export interface RootFolderRoute {
 const KEY = ['root-folder-rules']
 
 export function useRootFolderRules(enabled = true) {
-  return useQuery({ queryKey: KEY, queryFn: () => api<RootFolderRule[]>('/rootfolder/rules'), enabled })
+  return useApiQuery<RootFolderRule[]>(KEY, '/rootfolder/rules', { enabled })
 }
 
 export function useSaveRootFolderRule() {
-  const qc = useQueryClient()
-  return useMutation({
-    mutationFn: ({ id, rule }: { id: number | null; rule: SaveRootFolderRule }) =>
+  return useApiMutation(
+    ({ id, rule }: { id: number | null; rule: SaveRootFolderRule }) =>
       api<RootFolderRule>(id == null ? '/rootfolder/rules' : `/rootfolder/rules/${id}`, {
         method: id == null ? 'POST' : 'PUT',
         body: JSON.stringify(rule),
       }),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: KEY }),
-  })
+    { invalidates: [KEY] },
+  )
 }
 
 export function useDeleteRootFolderRule() {
-  const qc = useQueryClient()
-  return useMutation({
-    mutationFn: (id: number) => api<void>(`/rootfolder/rules/${id}`, { method: 'DELETE' }),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: KEY }),
-  })
+  return useApiMutation((id: number) => apiDelete<void>(`/rootfolder/rules/${id}`), { invalidates: [KEY] })
 }
 
 export function useReorderRootFolderRules() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (ids: number[]) =>
-      api<RootFolderRule[]>('/rootfolder/rules/order', { method: 'PUT', body: JSON.stringify({ ids }) }),
+    mutationFn: (ids: number[]) => apiPut<RootFolderRule[]>('/rootfolder/rules/order', { ids }),
     onSuccess: (rules) => qc.setQueryData(KEY, rules),
   })
 }
 
 /** Which rule would route a library series where. */
 export function useRootFolderRuleTest(seriesId: number | null) {
-  return useQuery({
-    queryKey: [...KEY, 'test', seriesId],
-    queryFn: () => api<RootFolderRoute>(`/rootfolder/rules/test?seriesId=${seriesId}`),
+  return useApiQuery<RootFolderRoute>([...KEY, 'test', seriesId], `/rootfolder/rules/test?seriesId=${seriesId}`, {
     enabled: seriesId != null,
     staleTime: 0,
   })

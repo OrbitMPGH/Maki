@@ -1,5 +1,6 @@
 import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { t } from '@lingui/core/macro'
+import { apiDelete, apiPost, apiPut, invalidateKeys, useApiMutation, useApiQuery } from './apiHelpers'
 import { api } from './client'
 
 export type SeriesRequestKind = 'NewSeries' | 'Chapters'
@@ -59,21 +60,17 @@ export const PENDING_REQUEST_COUNT_KEY = ['requests', 'pending-count']
 
 /** Admin-only; used for the nav badge. Returns 0 rather than erroring for everyone else. */
 export function usePendingRequestCount(enabled: boolean) {
-  return useQuery({
-    queryKey: PENDING_REQUEST_COUNT_KEY,
-    queryFn: () => api<{ count: number }>('/requests/pendingcount'),
+  return useApiQuery<{ count: number }>(PENDING_REQUEST_COUNT_KEY, '/requests/pendingcount', {
     enabled,
     refetchInterval: 300_000,
   })
 }
 
 export function useCreateSeriesRequest() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (body: CreateSeriesRequestBody) =>
-      api<SeriesRequest>('/requests', { method: 'POST', body: JSON.stringify(body) }),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['requests'] }),
-  })
+  return useApiMutation(
+    (body: CreateSeriesRequestBody) => apiPost<SeriesRequest>('/requests', body),
+    { invalidates: ['requests'] },
+  )
 }
 
 /**
@@ -81,18 +78,17 @@ export function useCreateSeriesRequest() {
  * partial update could not express "drop the upper bound" without a tri-state.
  */
 export function useEditSeriesRequest() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: ({
+  return useApiMutation(
+    ({
       id,
       ...body
     }: {
       id: number
       chapterStart: number | null
       chapterEnd: number | null
-    }) => api<SeriesRequest>(`/requests/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['requests'] }),
-  })
+    }) => apiPut<SeriesRequest>(`/requests/${id}`, body),
+    { invalidates: ['requests'] },
+  )
 }
 
 export function useApproveSeriesRequest() {
@@ -106,32 +102,25 @@ export function useApproveSeriesRequest() {
       rootFolderId?: number | null
       monitorNewItems?: string
       note?: string | null
-    }) => api<SeriesRequest>(`/requests/${id}/approve`, { method: 'POST', body: JSON.stringify(body) }),
+    }) => apiPost<SeriesRequest>(`/requests/${id}/approve`, body),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['requests'] })
       // Approving adds a series and queues chapters, both of which other pages are showing.
-      void queryClient.invalidateQueries({ queryKey: ['series'] })
-      void queryClient.invalidateQueries({ queryKey: ['queue'] })
-      void queryClient.invalidateQueries({ queryKey: ['queue-summary'] })
+      invalidateKeys(queryClient, ['series', 'queue', 'queue-summary'])
     },
   })
 }
 
 export function useRejectSeriesRequest() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: ({ id, note }: { id: number; note?: string | null }) =>
-      api<SeriesRequest>(`/requests/${id}/reject`, { method: 'POST', body: JSON.stringify({ note }) }),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['requests'] }),
-  })
+  return useApiMutation(
+    ({ id, note }: { id: number; note?: string | null }) =>
+      apiPost<SeriesRequest>(`/requests/${id}/reject`, { note }),
+    { invalidates: ['requests'] },
+  )
 }
 
 export function useDeleteSeriesRequest() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (id: number) => api<void>(`/requests/${id}`, { method: 'DELETE' }),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['requests'] }),
-  })
+  return useApiMutation((id: number) => apiDelete<void>(`/requests/${id}`), { invalidates: ['requests'] })
 }
 
 /**

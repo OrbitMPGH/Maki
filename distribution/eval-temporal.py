@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter, defaultdict
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 import hashlib
 import json
 import math
@@ -1182,6 +1182,15 @@ class GradeError(Exception):
     """Inputs that cannot be graded together. The message says which check failed."""
 
 
+def append_look(path: Path, row: dict[str, Any]) -> list[dict[str, Any]]:
+    """Log one look at the dated confirm readers and return the rows that were there before it."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    text = path.read_text(encoding="utf-8") if path.exists() else ""
+    with path.open("a", encoding="utf-8") as fh:
+        fh.write(json.dumps({"at": datetime.now(timezone.utc).isoformat(timespec="seconds"), **row}) + "\n")
+    return [json.loads(line) for line in text.splitlines() if line.strip()]
+
+
 class Catalogue:
     """The index, dump and awareness list a grade reads, with their digests."""
 
@@ -1340,6 +1349,9 @@ def load_graded_pages(
 
 def cmd_grade(args: argparse.Namespace) -> int:
     variant_names = [v.strip() for v in args.variants.split(",") if v.strip()]
+    if args.split == "all" and args.looks is None:
+        print("error: --split all shows the confirm readers, so it needs --looks <log>", file=sys.stderr)
+        return 2
     try:
         cat = Catalogue(args.index_meta, args.dump, args.listed)
         cohort, listed_sidecar, loaded = load_graded_pages(
@@ -1349,19 +1361,29 @@ def cmd_grade(args: argparse.Namespace) -> int:
         print(f"error: {exc}", file=sys.stderr)
         return 2
     readers = cohort["readers"]
+    graded = [i for i, r in enumerate(readers) if args.split == "all" or up.dated_split(r["user_id"]) == args.split]
+    if not graded:
+        print(f"error: no reader of this cohort is on the '{args.split}' side", file=sys.stderr)
+        return 2
+    if args.split == "all":
+        append_look(Path(args.looks), {
+            "tool": "eval-temporal.py grade", "mode": cohort["mode"], "variants": variant_names,
+            "pages": {name: sc.get("picksTsvSha256") for name, (_, sc) in loaded.items()},
+        })
     min_targets = int(cohort["filters"]["min_targets"])
     index_meta, series_info = cat.index_meta, cat.series_info
     awareness, ref_readers = cat.awareness, cat.ref_readers
 
     subsets = [
-        ("primary_lt50", [i for i, r in enumerate(readers) if r["single_day_share"] < 0.50]),
-        ("strict_lt30", [i for i, r in enumerate(readers) if r["single_day_share"] < 0.30]),
-        ("unfiltered", list(range(len(readers)))),
+        ("primary_lt50", [i for i in graded if readers[i]["single_day_share"] < 0.50]),
+        ("strict_lt30", [i for i in graded if readers[i]["single_day_share"] < 0.30]),
+        ("unfiltered", graded),
     ]
 
     report: dict[str, Any] = {
         "protocol": cohort["protocol"],
         "mode": cohort["mode"],
+        "datedSplit": args.split,
         "cutoff": cohort["cutoff"],
         "end": cohort["end"],
         "reserveSpec": cohort["reserveSpec"],
@@ -1463,7 +1485,7 @@ def cmd_grade(args: argparse.Namespace) -> int:
 
     print(
         f"WAVE 0b RETROSPECTIVE TEMPORAL BENCHMARK ({cohort['mode']}, "
-        f"cutoff={cohort['cutoff']}, end={cohort['end']}, reserve={cohort['reserveSpec']})"
+        f"cutoff={cohort['cutoff']}, end={cohort['end']}, reserve={cohort['reserveSpec']}, readers={args.split})"
     )
     for name in variant_names:
         pr = report["provenance"][name]
@@ -1599,6 +1621,9 @@ def main(argv: list[str] | None = None) -> int:
     p_grade.add_argument("--limit", type=int, default=40)
     p_grade.add_argument("--page-size", type=int, default=20)
     p_grade.add_argument("--reps", type=int, default=2000)
+    p_grade.add_argument("--split", choices=("dev", "all"), default="dev",
+                         help="'dev' is the side to choose on; 'all' also shows the confirm readers and logs a look")
+    p_grade.add_argument("--looks", default=None, help="log of confirm looks; required for --split all")
     p_grade.add_argument("--out-json", default=None)
 
     args = ap.parse_args(argv)

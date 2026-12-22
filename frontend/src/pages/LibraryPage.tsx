@@ -70,7 +70,7 @@ import {
 import { useDebouncedValue } from '@mantine/hooks'
 import { useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { api } from '../api/client'
+import { apiDelete, apiPost, invalidateKeys } from '../api/apiHelpers'
 import { runSeriesBulk, type SeriesBulkRequest } from '../api/seriesBulk'
 import {
   allowedContentRatings,
@@ -1633,14 +1633,12 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
       withCloseButton: true,
     })
     setBusy(null)
-    void queryClient.invalidateQueries({ queryKey: ['series'] })
-    void queryClient.invalidateQueries({ queryKey: ['chapters'] })
+    invalidateKeys(queryClient, ['series', 'chapters'])
   }
 
   // runBulk refreshes the list and chapters; archiving, restoring and removing files also touch these.
   const invalidateArchiveSide = () => {
-    void queryClient.invalidateQueries({ queryKey: ['recycle-bin'] })
-    void queryClient.invalidateQueries({ queryKey: ['series-files'] })
+    invalidateKeys(queryClient, ['recycle-bin', 'series-files'])
     for (const key of affectedKeys) void queryClient.invalidateQueries({ queryKey: [key] })
   }
   const seriesById = (id: number) => allSeries?.find((s) => s.id === id)
@@ -1665,10 +1663,10 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
     let queued = 0
     let queueError: string | null = null
     void runBulk('Restore', async (id) => {
-      const result = await api<RestoreSeriesResponse>(`/series/${id}/restore`, {
-        method: 'POST',
-        body: JSON.stringify({ redownloadRemoved: redownload && needsRedownloadChoice(seriesById(id)) }),
-      })
+      const result = await apiPost<RestoreSeriesResponse>(
+        `/series/${id}/restore`,
+        { redownloadRemoved: redownload && needsRedownloadChoice(seriesById(id)) },
+      )
       queued += result.queued
       queueError ??= result.queueError
     }).then(() => {
@@ -1736,7 +1734,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
     setRemoveFilesAsk(null)
     void runBulk('Remove files', (id) =>
       (seriesById(id)?.chapterFileCount ?? 0) > 0
-        ? api(`/series/${id}/archive/removefiles`, { method: 'POST', body: JSON.stringify({ permanent: false }) })
+        ? apiPost(`/series/${id}/archive/removefiles`, { permanent: false })
         : Promise.resolve(),
     ).then(invalidateArchiveSide)
   }
@@ -1762,13 +1760,12 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
   const undoArchive = async (ids: number[]) => {
     try {
       for (const id of ids) {
-        await api(`/series/${id}/restore`, { method: 'POST', body: JSON.stringify({ redownloadRemoved: false }) })
+        await apiPost(`/series/${id}/restore`, { redownloadRemoved: false })
       }
     } catch (err) {
       notifications.show({ color: 'var(--danger)', message: errorText(err) })
     }
-    void queryClient.invalidateQueries({ queryKey: ['series'] })
-    void queryClient.invalidateQueries({ queryKey: ['chapters'] })
+    invalidateKeys(queryClient, ['series', 'chapters'])
     invalidateArchiveSide()
   }
 
@@ -1841,12 +1838,9 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
   const runReadState = (state: 'read' | 'unread') => {
     setReadStateModalOpen(false)
     void runBulk(state === 'read' ? 'Mark read' : 'Mark unread', (id) =>
-      api(`/reader/series/${id}/state`, { method: 'POST', body: JSON.stringify({ state }) }),
+      apiPost(`/reader/series/${id}/state`, { state }),
     ).then(() => {
-      void queryClient.invalidateQueries({ queryKey: ['reader-progress'] })
-      void queryClient.invalidateQueries({ queryKey: ['reader-continue'] })
-      void queryClient.invalidateQueries({ queryKey: ['home'] })
-      void queryClient.invalidateQueries({ queryKey: ['progress'] })
+      invalidateKeys(queryClient, ['reader-progress', 'reader-continue', 'home', 'progress'])
     })
   }
 
@@ -3216,12 +3210,9 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
               let skippedHardlinks = 0
               setComicInfoModalOpen(false)
               void runBulk('ComicInfo', async (id) => {
-                const res = await api<{ updated: number; total: number; skippedHardlinks: number }>(
+                const res = await apiPost<{ updated: number; total: number; skippedHardlinks: number }>(
                   `/series/${id}/updatecomicinfo`,
-                  {
-                    method: 'POST',
-                    body: JSON.stringify({ replaceTitles }),
-                  },
+                  { replaceTitles },
                 )
                 updatedFiles += res.updated
                 skippedHardlinks += res.skippedHardlinks
@@ -3322,10 +3313,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
               const mode = settingValue
               setSettingModal(null)
               void runBulk(setting, (id) =>
-                api(`/series/${id}/${BULK_SETTING_ENDPOINTS[setting]}`, {
-                  method: 'POST',
-                  body: JSON.stringify({ mode }),
-                }),
+                apiPost(`/series/${id}/${BULK_SETTING_ENDPOINTS[setting]}`, { mode }),
               ).then(() => {
                 if (setting === 'Incognito') invalidateActivityVisibility(queryClient)
               })
@@ -3348,8 +3336,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
             onDeleteFilesChange={setDeleteFiles}
             onConfirm={() => {
               setDeleteModalOpen(false)
-              void runBulk(removeKey, (id) =>
-                api(`/series/${id}?deleteFiles=${deleteFiles}`, { method: 'DELETE' }),
+              void runBulk(removeKey, (id) => apiDelete(`/series/${id}?deleteFiles=${deleteFiles}`),
               ).then(() => exitSelectMode())
             }}
           >
