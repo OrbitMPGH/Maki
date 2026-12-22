@@ -925,6 +925,20 @@ def _parse_slice_arg(spec: str) -> tuple[str, Path, Path | None]:
     return name.strip(), Path(rest.strip()), None
 
 
+def _page_origins(picks_dirs: dict[str, Path | None], base: str, cand: str) -> dict[str, dict[str, dict]]:
+    """What made each arm's pages, per slice, from the picks sidecars. An arm without one is left out."""
+    keys = ("engine", "seedWeighting", "split", "shelfStatus", "limit", "pageSize", "picksTsvSha256")
+    out: dict[str, dict[str, dict]] = {}
+    for name, d in picks_dirs.items():
+        out[name] = {}
+        for role, variant in (("base", base), ("cand", cand)):
+            sidecar = d / f"picks-{variant}-library.json" if d is not None else None
+            if sidecar is not None and sidecar.exists():
+                about = _read_digest(sidecar)
+                out[name][role] = {k: about.get(k) for k in keys}
+    return out
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description="Wave 0 two-path acceptance decision rule.")
     p.add_argument("--base", required=True, help="baseline variant name")
@@ -973,6 +987,12 @@ def main(argv: list[str] | None = None) -> int:
         seed=a.seed,
         allow_incomplete=a.diagnostic,
         goal=a.goal,
+    )
+    # eval-dated-decision.py reads this report as its readN@40 guard and checks it is about the same
+    # two engines, on the right side of the split.
+    report["base"], report["cand"] = a.base, a.cand
+    report["pages"] = _page_origins(
+        {name: pdir for name, _, pdir in map(_parse_slice_arg, a.slices)}, a.base, a.cand
     )
     print(_fmt_report(report))
     if a.json:

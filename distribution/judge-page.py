@@ -156,6 +156,48 @@ def load_pages(path: Path) -> dict[str, list[int]]:
     return pages
 
 
+def page_provenance(path: Path, shelves: Path) -> tuple[str, str]:
+    """What ranked these pages, from the sidecar `eval-reco-labels.cs --synthetic` writes beside them.
+
+    Wave 3 paid for a comparison whose ranker arm had silently run the linear blend, so pages that do
+    not say what ranked them are refused. Pages are joined to shelves by id alone, so pages built from
+    another version of the shelves file are refused too. Returns the description and the pages' hash.
+    """
+    sidecar = path.with_suffix(".json")
+    if not sidecar.exists():
+        raise ValueError(f"{path} has no {sidecar.name} beside it; rebuild the pages, or pass --unchecked-pages")
+    about = json.loads(sidecar.read_text(encoding="utf-8"))
+    if about.get("pagesTsvSha256") != hashlib.sha256(path.read_bytes()).hexdigest():
+        raise ValueError(f"{path} does not match the hash in {sidecar.name}")
+    if about.get("shelvesSha256") != hashlib.sha256(shelves.read_bytes()).hexdigest():
+        raise ValueError(f"{path} was built from another version of {shelves}")
+    if about.get("ranker") == "on":
+        if about.get("rankedPages") != about.get("shelves") or not about.get("rankerPayloadSha256"):
+            raise ValueError(f"{path}: the ranker ordered {about.get('rankedPages')} of {about.get('shelves')} pages")
+        text = f"{about['variant']}, ranker {about['rankerPayloadSha256'][:12]}"
+        if about.get("rankerOnLanes") and about.get("rankerFallbacks"):
+            text += f" ({about['rankerFallbacks']} side tastes fell back to the blend)"
+    else:
+        text = f"{about['variant']}, no ranker"
+    return text, about["pagesTsvSha256"]
+
+
+def check_pages(args) -> None:
+    if args.unchecked_pages:
+        print("note: page provenance not checked")
+        return
+    try:
+        hashes = []
+        for side in ("a", "b"):
+            text, digest = page_provenance(Path(getattr(args, side)), Path(args.shelves))
+            print(f"pages {side}         : {text}")
+            hashes.append(digest)
+        if hashes[0] == hashes[1]:
+            raise ValueError("both arms have the same pages, so there is nothing to compare")
+    except ValueError as exc:
+        sys.exit(f"error: {exc}")
+
+
 def page_hash(ids: list[int]) -> str:
     return hashlib.sha256(",".join(str(i) for i in ids).encode()).hexdigest()[:16]
 
@@ -369,6 +411,7 @@ def pending_tasks(conn, tasks, judge: str, depth: int, rubric: str = RUBRIC_VERS
 
 
 def cmd_estimate(args) -> int:
+    check_pages(args)
     conn = open_store()
     shelves = load_shelves(Path(args.shelves))
     pa, pb = load_pages(Path(args.a)), load_pages(Path(args.b))
@@ -460,6 +503,7 @@ def cmd_run(args) -> int:
     except ValueError as exc:
         sys.exit(f"error: {exc}")
 
+    check_pages(args)
     conn = open_store()
     shelves = load_shelves(Path(args.shelves))
     pa, pb = load_pages(Path(args.a)), load_pages(Path(args.b))
@@ -617,6 +661,7 @@ def objective_strand_coverage(shelf: dict, page: list[int], cards: dict[int, dic
 
 
 def cmd_report(args) -> int:
+    check_pages(args)
     conn = open_store()
     shelves = load_shelves(Path(args.shelves))
     pa_map, pb_map = load_pages(Path(args.a)), load_pages(Path(args.b))
@@ -759,6 +804,8 @@ def main() -> int:
         sp.add_argument("--a", required=True, help="baseline pages TSV (shelf_id<TAB>id,id,...)")
         sp.add_argument("--b", required=True, help="variant pages TSV")
         sp.add_argument("--depth", type=int, default=DEFAULT_DEPTH)
+        sp.add_argument("--unchecked-pages", action="store_true",
+                        help="judge pages that carry no record of what ranked them")
         sp.add_argument("--model", default=pairs.DEFAULT_MODEL)
         sp.add_argument("--effort", default=pairs.DEFAULT_EFFORT, choices=["low", "medium", "high"])
         sp.add_argument("--show-label", action="store_true", help="include synthetic archetype label header (default hidden)")
