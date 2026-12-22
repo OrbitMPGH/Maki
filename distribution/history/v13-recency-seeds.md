@@ -4,7 +4,7 @@ Working files: `.artifacts/reco-recency/`. Per-reader pages stay local. No reser
 
 ## Result
 
-ACCEPT on the one confirm look (1,825 readers). On this branch the rule is on (`TasteTuning.ShelfHalfLifeDays = 180`). Shipping it is the owner's decision; 0 turns it off.
+ACCEPT on the one confirm look (1,825 readers). The owner chose to ship it, so the rule is on (`TasteTuning.ShelfHalfLifeDays = 180`); 0 turns it off.
 
 | startN@40 against today's app weights | dev (863 readers) | confirm (1,825 readers) |
 |---|---|---|
@@ -28,8 +28,8 @@ The equal-weight `readN@40` guard was not run. A seed-weight change cannot move 
 
 - A read series halves in weight for every 180 days between its last read and the reader's newest read. There is no floor. The previous rule (240 days, floor 0.5) could not take more than half of a series' reading evidence away.
 - Rated series age too. Before, a rating switched age off.
-- A series read at an unknown time (bulk marks, a Completed status alone) keeps 0.1.
-- The read series together keep the weight they had. Unread, liked and anime seeds are untouched. How much those should steer was not measured: the dated lists have no unread seeds.
+- A series read at an unknown time (bulk marks, a Completed status alone) keeps 0.1. With no dated read at all, every weight stays as it was.
+- The read series together keep the weight they had. Unread series, and liked or anime seeds without reading, are untouched. How much those should steer was not measured: the dated lists have no unread seeds.
 - Series page rails, the side interest and recent activity rails, and any request with chosen seeds keep the plain weights. The side tastes listed on the Taste page read the new ones, because they show what the recommender tops up.
 
 ## Dev sweep
@@ -78,7 +78,19 @@ The `.simulated` library, run on a private copy through `RecommendationService` 
 
 ## A reader who pauses
 
-Ages count from the newest read, not from today, so a pause of a year changes nothing by itself: the page keeps following what was read last. The shift comes with the first series read afterwards. Everything from before the pause is then a year older beside it and drops to about a quarter of its former weight relative to the new series. The read total stays the same, so one new series can hold a large share of it until more is read. No dated test covers that moment on its own.
+Ages count from the newest read, not from today, so a pause leaves the read series in the same proportions to each other: the page keeps following what was read last. The read total is still the sum of the plain weights, which fade with today's date, so over a long pause read series lose a little against unread ones. The shift comes with the first series read afterwards. Everything from before the pause is then a year older beside it and drops to about a quarter of its former weight relative to the new series. The read total stays the same, so one new series can hold a large share of it until more is read. No dated test covers that moment on its own.
+
+The tuning side holds some readers whose weight sits on few titles (`concentration.py`, 1,254 rows over both cohorts, shares by the plain decay):
+
+| share of the read weight on the heaviest series | rows | startN@40 gain |
+|---|---|---|
+| under 10% | 1,045 | +0.0208 [+0.0174, +0.0243] |
+| 10% to 20% | 137 | +0.0153 [+0.0017, +0.0282] |
+| 20% to 30% | 36 | -0.0065 [-0.0365, +0.0190] |
+| 30% to 50% | 29 | -0.0037 [-0.0362, +0.0308] |
+| over 50% | 7 | too few |
+
+Above a fifth the gain is unproven either way. There is no cap on one series' share: adding one after the confirm look would ship a rule that look did not grade. A cap near 20% is the candidate to test next, and it would change about 6% of these pages.
 
 ## Not checked
 

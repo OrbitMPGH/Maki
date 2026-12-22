@@ -131,23 +131,24 @@ public static class TasteWeights
     /// The read series together keep the weight they had. How much unread series should steer is a
     /// different question that this was never measured on, and without it a backlog would outweigh
     /// everything read more than a few months ago. Ages count from the newest read, not from today, so
-    /// the weights hold still until the reader reads something.
+    /// read series keep their proportions to each other until the reader reads something.
     /// </para>
     /// </summary>
     /// <param name="weights">Seed weights by id; an id missing here is <see cref="Neutral"/>.</param>
     /// <param name="signals">Read signals of the seeds.</param>
+    /// <param name="rated">Ids whose weight is a rating, which can equal what the reading would give.</param>
     public static Dictionary<long, double> ForShelf(
         IReadOnlyDictionary<long, double> weights, IReadOnlyDictionary<long, SeriesReadSignal> signals,
-        DateOnly today, TasteTuning tuning)
+        DateOnly today, TasteTuning tuning, IReadOnlySet<long>? rated = null)
     {
         var shelf = new Dictionary<long, double>(weights);
         var read = signals.Where(s => s.Value.HasReading).ToList();
-        if (tuning.IsUniform || tuning.ShelfHalfLifeDays <= 0 || read.Count == 0)
+        // With no dated read there is nothing to count an age from, so an undated library stays as it was.
+        if (tuning.IsUniform || tuning.ShelfHalfLifeDays <= 0 || read.Max(s => s.Value.LastReadAt) is not { } newest)
         {
             return shelf;
         }
 
-        var newest = read.Max(s => s.Value.LastReadAt);
         var ageless = tuning with { RecencyFloor = 1 };
         double before = 0, after = 0;
         foreach (var (id, signal) in read)
@@ -156,9 +157,10 @@ public static class TasteWeights
             before += weight;
             // The age is already in a weight that came from the reading, so that one starts over
             // without it. A rating, a thumbs up or a recent add has none in it.
-            var full = Math.Abs(weight - Weight(signal, today, tuning)) < 1e-9 ? Weight(signal, today, ageless) : weight;
+            var fromReading = rated?.Contains(id) != true && Math.Abs(weight - Weight(signal, today, tuning)) < 1e-9;
+            var full = fromReading ? Weight(signal, today, ageless) : weight;
             var kept = signal.LastReadAt is { } last
-                ? Math.Pow(2, -Math.Max(0, (newest!.Value.Date - last.Date).TotalDays) / tuning.ShelfHalfLifeDays)
+                ? Math.Pow(2, -Math.Max(0, (newest.Date - last.Date).TotalDays) / tuning.ShelfHalfLifeDays)
                 : tuning.ShelfUndatedScale;
             after += shelf[id] = full * kept;
         }

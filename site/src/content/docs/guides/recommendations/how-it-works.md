@@ -21,8 +21,8 @@ specific titles, then filter by year, rating, type, status, genre, chapter count
 obscurity, from popular to hidden gems.
 
 Seeded from your whole library, what you read lately counts most: a series you have read counts half
-as much for every 180 days between its last read and your most recent one. Specific titles you pick
-count in full however old they are.
+as much for every 180 days between its last read and your most recent one. Titles you pick as seeds
+don't fade like this.
 
 ## Rails
 

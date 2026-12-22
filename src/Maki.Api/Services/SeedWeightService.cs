@@ -41,8 +41,8 @@ public record SeedWeights(IReadOnlyList<long> LibraryIds, IReadOnlyDictionary<lo
     /// <summary>
     /// The weights a whole-shelf request steers by, with recent reading counting for far more
     /// (<see cref="TasteWeights.ForShelf"/>). Null when behavioural weighting is off or for the observed
-    /// half; <see cref="Weights"/> applies then. Rails with their own seeds and the Taste page keep
-    /// <see cref="Weights"/>.
+    /// half; <see cref="Weights"/> applies then. Rails with their own seeds and the Taste page's groups
+    /// and charts keep <see cref="Weights"/>; its steering card and side lanes read this.
     /// </summary>
     public IReadOnlyDictionary<long, double>? ShelfWeights { get; init; }
 }
@@ -505,7 +505,9 @@ public class SeedWeightService(BehavioralTasteService taste, TasteTuning tuning,
                     .Distinct().Order().ToList())
             {
                 ShelfWeights = behavioural
-                    ? TasteWeights.ForShelf(effectiveWeights, effectiveSignals, DateOnly.FromDateTime(now), tuning)
+                    ? TasteWeights.ForShelf(effectiveWeights, effectiveSignals, DateOnly.FromDateTime(now), tuning,
+                        positiveRows.Where(r => r.Rating is >= 1 and <= 10 || r.Provisional is >= 1 and <= 10)
+                            .Select(r => r.Id).ToHashSet())
                     : null,
             },
             // The shelf half keeps its low-rated rows: it describes what the reader owns, and a
