@@ -12,6 +12,7 @@ import { refreshNotes } from './notes'
 import { isQueueRemovalPending, type SourceMatchProgress, type SourceMatchState } from './hooks'
 import { createSeriesListRefresher } from './seriesListPatch'
 import type { ChapterDto, QueueHistoryDto, QueueItemDto } from './types'
+import { DIRECT_PROTOCOL } from './directReleases'
 import { patchQueuePage, patchSeriesQueueChapters, type SeriesQueueChapterDto } from './queuePatch'
 
 let connection: HubConnection | null = null
@@ -372,6 +373,9 @@ export function useLiveEvents() {
         queryClient.setQueryData<SeriesQueueChapterDto[]>([...seriesKey, 'chapters'], (old) =>
           patchSeriesQueueChapters(old, item),
         )
+        if (item.protocol === DIRECT_PROTOCOL && item.status !== 'Downloading') {
+          void queryClient.invalidateQueries({ queryKey: ['direct-releases', item.seriesId] })
+        }
         // The item moved into history, so refresh the paginated history feed, once per burst.
         if (isDone && historyTimer === null) {
           historyTimer = setTimeout(() => {

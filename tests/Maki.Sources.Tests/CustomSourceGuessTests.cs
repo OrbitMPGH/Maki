@@ -19,9 +19,9 @@ public class CustomSourceGuessTests
         "/serie/{seriesId}/{chapterId}/", 243, "chapter-242", 242)]
     [InlineData("mangapill-series.html", "https://mangapill.com/manga/1/berserk", "https://mangapill.com/chapters/1-20385000/berserk-chapter-385",
         "/chapters/{chapterId}", 403, "1-20385000/berserk-chapter-385", 385)]
-    [InlineData("mangaworld-series.html", "https://www.mangaworld.mx/manga/1708/one-piece/", null,
+    [InlineData("mangaworld-series-before-2026-12.html", "https://www.mangaworld.mx/manga/1708/one-piece/", null,
         "/manga/1708/{seriesId}/read/{chapterId}", 39, "6ab6b1f9c1f8362c329080c7", 1194)]
-    [InlineData("teamx-series.html", "https://olympustaff.com/series/SL", null,
+    [InlineData("teamx-series.html", "https://fareeqx.com/series/SL", null,
         "/series/{seriesId}/{chapterId}", 40, "200.5", 200.5)]
     [InlineData("manhuagui-series.html", "https://www.manhuagui.com/comic/1128/", null,
         "/comic/{seriesId}/{chapterId}", 516, "127258.html", 743)]
@@ -59,8 +59,8 @@ public class CustomSourceGuessTests
     [InlineData("silentquill-chapter.html", "https://silentquill.net/thus-the-seasons-learn-of-blue-chapter-2/", "silentquill-series.html", 40)]
     [InlineData("toonily-chapter.html", "https://toonily.com/serie/secret-class-38c3e37a/chapter-242/", "toonily-series.html", 35)]
     [InlineData("rawkuma-chapter.html", "https://rawkuma.net/manga/one-piece/chapter-1193.407873/", null, 17)]
-    [InlineData("teamx-chapter.html", "https://olympustaff.com/series/SL/1", "teamx-series.html", 13)]
-    [InlineData("mangaworld-chapter.html", "https://www.mangaworld.mx/manga/1708/one-piece/read/x", "mangaworld-series.html", 12)]
+    [InlineData("teamx-chapter.html", "https://fareeqx.com/series/SL/1", "teamx-series.html", 13)]
+    [InlineData("mangaworld-chapter.html", "https://www.mangaworld.me/manga/1708/one-piece/read/x", "mangaworld-series.html", 20)]
     [InlineData("manhwa18net-chapter.html", "https://manhwa18.net/manga/secret-class/chapter-318", "manhwa18net-series.html", 6)]
     [InlineData("mangapill-chapter.html", "https://mangapill.com/chapters/1-20385000/berserk-chapter-385", "mangapill-series.html", 23)]
     public void Page_list_guess_finds_every_page(string fixture, string chapterUrl, string? seriesFixture, int count)

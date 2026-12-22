@@ -14,14 +14,14 @@ the server, not in the web UI.
 | `MAKI_SOURCE_TCBSCANS_BASEURL` | TCB Scans | `https://tcbonepiecechapters.com` |
 | `MAKI_SOURCE_RAWKUMA_BASEURL` | Rawkuma | `https://rawkuma.net` |
 | `MAKI_SOURCE_MANHWAWEB_APIURL` | ManhwaWeb | The API host only. The site address has no override. |
-| `MAKI_SOURCE_ANIMESAMA_BASEURL` | Anime-Sama | `https://anime-sama.to` |
+| `MAKI_SOURCE_ANIMESAMA_BASEURL` | Anime-Sama | `https://anime-sama.tv` |
 | `MAKI_SOURCE_SHINIGAMI_BASEURL` | Shinigami | `https://11.shinigami.asia`, used for links and URL resolution |
 | `MAKI_SOURCE_SHINIGAMI_APIURL` | Shinigami | `https://api.shngm.io`, the API host |
 | `MAKI_SOURCE_MANHUAGUI_BASEURL` | Manhuagui | `https://www.manhuagui.com` |
 | `MAKI_SOURCE_OLYMPUS_BASEURL` | Olympus Scanlation | `https://olympusxyz.com` |
 | `MAKI_SOURCE_CUUTRUYEN_BASEURL` | Cứu Truyện | `https://cuutruyen.net` |
-| `MAKI_SOURCE_TEAMX_BASEURL` | Team-X | `https://olympustaff.com` |
-| `MAKI_SOURCE_MANGAWORLD_BASEURL` | MangaWorld | `https://www.mangaworld.mx` |
+| `MAKI_SOURCE_TEAMX_BASEURL` | Team-X | `https://fareeqx.com` |
+| `MAKI_SOURCE_MANGAWORLD_BASEURL` | MangaWorld | `https://www.mangaworld.me` |
 | `MAKI_SOURCE_MANGALIB_APIURL` | MangaLib | `https://api.cdnlibs.org`, the API host |
 
 Shinigami has two variables because its website number and API host rotate separately. Custom

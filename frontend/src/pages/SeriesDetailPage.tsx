@@ -612,7 +612,7 @@ function SeriesDetailBody() {
   const numberingClashes = useMemo(() => parseNumberingClash(series?.numberingClash), [series?.numberingClash])
   /**
    * ChapterFile.SourceName is a scrape source's name, the sentinel "import" for a file the user
-   * brought in from disk, or "torrent:{indexer}". Only a scraped file can be re-fetched from a
+   * brought in from disk, "torrent:{indexer}", or "direct:{source}" for a volume a source hosts. Only a scraped file can be re-fetched from a
    * different source, so the badge says which kind it is.
    */
   const fileOrigin = useCallback((name: string, releaseName: string | null): FileOrigin => {
@@ -629,6 +629,11 @@ function SeriesDetailBody() {
           ? t`Grabbed from ${indexer}: ${releaseName}`
           : t`Grabbed from ${indexer}`
       return { label: t`Torrent`, scraped: false, hint }
+    }
+    if (name.startsWith('direct:')) {
+      const key = name.slice('direct:'.length)
+      const label = sources?.find((x) => x.name === key)?.displayName ?? key
+      return { label, scraped: false, hint: releaseName ? t`Grabbed from ${label}: ${releaseName}` : t`Grabbed from ${label}` }
     }
     return { label: name, scraped: false, hint: '' }
   }, [sources, t])

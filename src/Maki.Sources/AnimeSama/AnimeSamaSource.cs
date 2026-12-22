@@ -25,10 +25,9 @@ public class AnimeSamaSource(IHtmlFetcher htmlFetcher) : ISource
     private static readonly Regex PanneauScanPattern =
         new("""panneauScan\("(.+?)"\s*,\s*"(.+?)"\)""", RegexOptions.Compiled);
 
-    // Baked into panneauAnime/panneauScan's own document.write template, so it never shows
-    // up as a real DOM element - only AngleSharp's raw script text carries it.
-    private static readonly Regex ImgOeuvreSrcPattern =
-        new(@"id=""imgOeuvre""[^>]*\ssrc=""([^""]+)""", RegexOptions.Compiled);
+    // The panel cover is only a JSON string in an inline script. The og:image is on a host the cover policy refuses, so it is no fallback.
+    private static readonly Regex CoverPattern =
+        new("""var OE_IMG = ("[^"]+");""", RegexOptions.Compiled);
 
     private static readonly Regex BlockComment = new(@"/\*.*?\*/", RegexOptions.Singleline | RegexOptions.Compiled);
     private static readonly Regex LineComment = new(@"//[^\n]*", RegexOptions.Compiled);
@@ -42,7 +41,7 @@ public class AnimeSamaSource(IHtmlFetcher htmlFetcher) : ISource
     public string DisplayName => "Anime-Sama";
 
     public string BaseUrl =>
-        Environment.GetEnvironmentVariable("MAKI_SOURCE_ANIMESAMA_BASEURL")?.TrimEnd('/') ?? "https://anime-sama.to";
+        Environment.GetEnvironmentVariable("MAKI_SOURCE_ANIMESAMA_BASEURL")?.TrimEnd('/') ?? "https://anime-sama.tv";
 
     public SourceCapabilities Capabilities => SourceCapabilities.NeedsFlareSolverr;
     public IReadOnlyList<string> CoverHosts => ["cdn.jsdelivr.net"];
@@ -71,17 +70,17 @@ public class AnimeSamaSource(IHtmlFetcher htmlFetcher) : ISource
         var doc = await _fetcher.GetDocumentAsync(url, ct);
 
         var results = new List<SourceSeriesResult>();
-        foreach (var card in doc.QuerySelectorAll("#list_catalog > div.catalog-card"))
+        foreach (var card in doc.QuerySelectorAll("#list_catalog > div.as-carte"))
         {
-            var href = card.AttrOf("a[href]", "href");
+            var href = card.AttrOf("a.as-carte-lien", "href");
             var seriesId = SlugFromHref(href);
-            var titleText = card.TextOf("h2.card-title");
+            var titleText = card.TextOf("h3.as-carte-titre");
             if (seriesId is null || string.IsNullOrEmpty(titleText))
             {
                 continue;
             }
 
-            var cover = card.AttrOf("img.card-image", "src");
+            var cover = card.AttrOf("div.as-carte-image img", "src");
             results.Add(new SourceSeriesResult(seriesId, titleText, $"{BaseUrl}/catalogue/{seriesId}/", cover));
         }
 
@@ -94,11 +93,11 @@ public class AnimeSamaSource(IHtmlFetcher htmlFetcher) : ISource
         var html = await _fetcher.GetHtmlAsync($"{BaseUrl}/catalogue/{slug}/", ct);
         var doc = await HtmlRead.ParseAsync(html, ct);
 
-        var title = doc.TextOf("div.my-2 h1");
+        var title = doc.TextOf("#titreOeuvre");
         var synopsis = doc.TextOf("p#synopsisText");
-        var cover = ImgOeuvreSrcPattern.Match(html) is { Success: true } imgMatch
-            ? imgMatch.Groups[1].Value
-            : doc.AttrOf("meta[property='og:image']", "content");
+        var cover = CoverPattern.Match(html) is { Success: true } coverMatch
+            ? System.Text.Json.JsonSerializer.Deserialize<string>(coverMatch.Groups[1].Value)
+            : null;
         var status = StatusFrom(doc);
 
         return new SourceSeriesDetail(
@@ -203,8 +202,10 @@ public class AnimeSamaSource(IHtmlFetcher htmlFetcher) : ISource
         var scanUrl = $"{BaseUrl}/catalogue/{resolvedId}/";
         var doc = await _fetcher.GetDocumentAsync(scanUrl, ct);
 
-        var oeuvre = doc.TextOf("#titreOeuvre");
-        if (string.IsNullOrEmpty(oeuvre))
+        // Untrimmed: some names end in spaces ("One Punch Man "), and the count endpoint and the
+        // image folders only answer to the exact name.
+        var oeuvre = doc.QuerySelector("#titreOeuvre")?.TextContent;
+        if (string.IsNullOrWhiteSpace(oeuvre))
         {
             throw new InvalidOperationException($"animesama: no #titreOeuvre on {scanUrl}");
         }
@@ -374,7 +375,7 @@ public class AnimeSamaSource(IHtmlFetcher htmlFetcher) : ISource
 
     private static string StripComments(string js) => LineComment.Replace(BlockComment.Replace(js, string.Empty), string.Empty);
 
-    /// <summary>Skips the commented-out usage template (literal args "nom"/"url") and any unverified
+    /// <summary>Skips the commented-out usage templates (literal name "nom") and any unverified
     /// translation path (Keiyoushi's own rule, kept here for parity).</summary>
     internal static string? FirstScanPanel(string html)
     {
@@ -382,7 +383,7 @@ public class AnimeSamaSource(IHtmlFetcher htmlFetcher) : ISource
         {
             var label = match.Groups[1].Value;
             var path = match.Groups[2].Value;
-            if (label == "nom" && path == "url")
+            if (label == "nom")
             {
                 continue;
             }
@@ -398,18 +399,11 @@ public class AnimeSamaSource(IHtmlFetcher htmlFetcher) : ISource
         return null;
     }
 
-    private static string? StatusFrom(IDocument doc)
-    {
-        foreach (var label in doc.QuerySelectorAll("span.info-lbl"))
-        {
-            if (label.TextContent.Contains("État", StringComparison.Ordinal))
-            {
-                return label.NextElementSibling?.TextContent.Trim();
-            }
-        }
-
-        return null;
-    }
+    /// <summary>A series with an anime has a block for each; the scans' own block comes last.</summary>
+    private static string? StatusFrom(IDocument doc) =>
+        doc.QuerySelectorAll("dl.oe-infos").LastOrDefault()?.QuerySelectorAll("dt")
+            .FirstOrDefault(label => label.TextContent.Trim() == "Statut")
+            ?.NextElementSibling?.TextContent.Trim();
 
     private static string Slug(string sourceSeriesId) => sourceSeriesId.Split('/', 2)[0];
 

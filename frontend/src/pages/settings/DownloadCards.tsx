@@ -346,7 +346,7 @@ export function SourcePrioritySection() {
               <NewSettingPill id="volume-first" />
             </>
           }
-          description={t`Before downloading from sources, a new series asks your indexers for a volume release. While it waits for approval (up to 48 hours) or downloads (up to 72 hours), sources skip the chapters it covers. Needs Prowlarr or Jackett and a quality profile that upgrades to volumes. Downloads you start yourself are never held.`}
+          description={t`Before downloading from sources, a new series looks for a volume release. While it waits for approval (up to 48 hours) or downloads (up to 72 hours), sources skip the chapters it covers. Needs Prowlarr or Jackett, or a linked source that hosts volumes, and a quality profile that upgrades to volumes. Downloads you start yourself are never held.`}
           checked={volumeFirst}
           onChange={(e) => setVolumeFirst(e.currentTarget.checked)}
           mb="lg"
@@ -1266,7 +1266,7 @@ export function VolumeReleasesSection() {
     <SettingsSection
       id="volume-releases"
       title={<Trans>Volume releases</Trans>}
-      description={<Trans>Needs an indexer and a download client.</Trans>}
+      description={<Trans>Needs an indexer and a download client, or a linked source that hosts volumes, like Madokami.</Trans>}
       dirty={dirty}
       saving={save.isPending}
       onDiscard={discard}
@@ -1289,7 +1289,7 @@ export function VolumeReleasesSection() {
     >
       <div {...autoApproveMark}>
         <Switch
-          label={t`Search torrents for volume releases`}
+          label={t`Search for volume releases`}
           description={t`Also needs the daily scan on.`}
           checked={volumeSearch}
           onChange={(e) => setVolumeSearch(e.currentTarget.checked)}
@@ -1300,7 +1300,7 @@ export function VolumeReleasesSection() {
         <Switch
           label={
             <>
-              {t`Search torrents for chapters no source has`}
+              {t`Search releases for chapters no source has`}
               <NewSettingPill id="missing-chapter-search" />
             </>
           }

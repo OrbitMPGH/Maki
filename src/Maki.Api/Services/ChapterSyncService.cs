@@ -141,6 +141,7 @@ public class ChapterSyncService(
             .ToList();
         var listedBefore = ListedByDelistingMappings(existing, enabledMappings);
         var withheld = new HashSet<int>();
+        var retired = new HashSet<int>();
         var groups = liveMappings.Any(m => sourceRegistry.Find(m.SourceName) is IScanlationGroupSource)
             ? await ScanlationGroupSettings.ForSeriesAsync(appSettings, series, ct)
             : ScanlationGroupPreference.None;
@@ -198,7 +199,9 @@ public class ChapterSyncService(
                     .Select(ChapterIdentity.Labelled)
                     .ToList();
                 var sourceChapters = listedChapters;
-                if (sourceChapters.Count == 0 && mapping.ChapterLinks.Count > 0)
+                // A folder holding only volume archives lists no chapters and is still a real answer.
+                var releasesOnly = listing.Releases is { Complete: true, Files.Count: > 0 };
+                if (sourceChapters.Count == 0 && mapping.ChapterLinks.Count > 0 && !releasesOnly)
                 {
                     // A challenge page or a changed layout parses to nothing. Replacing the snapshot
                     // with that would drop every link and cache the empty listing, so downloads then
@@ -258,6 +261,9 @@ public class ChapterSyncService(
                     }
                 }
 
+                var releases = listing.Releases is null
+                    ? null
+                    : await db.SourceReleases.Where(r => r.SourceMappingId == mapping.Id).ToListAsync(ct);
                 var snapshotLinks = new Dictionary<Chapter, SourceChapter>();
                 var claims = EditedClaims(existing, sourceChapters, mapping.Id);
                 // A renumbered row this mapping links is found only through its link, never by its new
@@ -326,13 +332,10 @@ public class ChapterSyncService(
                             NumberRaw = sc.NumberRaw,
                             Volume = sc.Volume,
                             Title = ChapterTitles.CleanSourceTitle(sc.Number, sc.Title),
-                            // A whole-volume file is a volume entry, unwanted like the ones built
-                            // from files: its chapters usually come from somewhere already.
-                            IsOneShot = sc.Number is null && !sc.IsVolumeEntry,
+                            IsOneShot = sc.Number is null,
                             Language = sc.Language,
                             ReleaseDate = sc.ReleaseDate,
-                            Wanted = !sc.IsVolumeEntry &&
-                                     Chapter.WantedUnder(series.MonitorNewItems, sc.Number, skipSpecials, skipChapterZero)
+                            Wanted = Chapter.WantedUnder(series.MonitorNewItems, sc.Number, skipSpecials, skipChapterZero)
                         };
                         db.Chapters.Add(match);
                         existing.Add(match);
@@ -347,6 +350,21 @@ public class ChapterSyncService(
                     snapshotLinks.TryAdd(match, sc);
                 }
 
+                if (listing.Releases is { Complete: true })
+                {
+                    // Volumes were listed as chapters before they became releases. The archive is still
+                    // there, so losing the link is not a delisting.
+                    foreach (var link in mapping.ChapterLinks)
+                    {
+                        if (link.Chapter is { Id: not 0 } entry && Chapter.IsVolumeEntry(entry) &&
+                            !snapshotLinks.ContainsKey(entry))
+                        {
+                            withheld.Add(entry.Id);
+                            retired.Add(entry.Id);
+                        }
+                    }
+                }
+
                 // Nothing after this may throw: the catch below puts a moved mapping's old id back, and
                 // links already rewritten to the new id's uploads would then be saved under it.
                 fileGroups = ReplaceSnapshot(
@@ -354,6 +372,10 @@ public class ChapterSyncService(
                     firstSnapshot || firstSinceRestore ? null : listedUpTo ?? decimal.MinValue,
                     removeUnlisted: listing.Complete, folded.Parts,
                     source.ReplacesUploadsInPlace ? replacedUploads : null);
+                if (listing.Releases is { } listed)
+                {
+                    SourceReleaseCatalogue.Reconcile(db, mapping, releases!, listed, DateTime.UtcNow);
+                }
 
                 if (idsBeforeMove is not null)
                 {
@@ -422,6 +444,7 @@ public class ChapterSyncService(
         }
 
         await DropUnlistedLockedAsync(seriesId, existing, reads, ct);
+        await DropRetiredVolumesAsync(seriesId, existing, retired, reads, ct);
         var delistedWithFiles = MarkDelisted(existing, enabledMappings, listedBefore, withheld);
 
         // Flag (or clear) cross-source numbering clashes. A clash is always
@@ -605,7 +628,7 @@ public class ChapterSyncService(
     /// </summary>
     private async Task<(ChapterListing Listing, (string Id, string Url)? MovedFrom)> ListFollowingMoveAsync(
         ISource source, SourceMapping mapping, Series series, ChapterListingDepth depth, bool freshSnapshot,
-        ScanlationGroupPreference groups, Task<IReadOnlyList<SourceChapter>>? prefetched, CancellationToken ct)
+        ScanlationGroupPreference groups, Task<ChapterListing>? prefetched, CancellationToken ct)
     {
         try
         {
@@ -745,7 +768,7 @@ public class ChapterSyncService(
     private async Task<ChapterListing> ListAsync(
         ISource source, SourceMapping mapping, ChapterListingDepth depth, bool freshSnapshot,
         ScanlationGroupPreference groups, CancellationToken ct,
-        Task<IReadOnlyList<SourceChapter>>? prefetched = null)
+        Task<ChapterListing>? prefetched = null)
     {
         if (source is IScanlationGroupSource multi)
         {
@@ -770,13 +793,13 @@ public class ChapterSyncService(
             return newestPages;
         }
 
-        var chapters = await (prefetched ?? source.ListChaptersAsync(mapping.SourceSeriesId, mapping.LanguageFilter, ct));
-        if (source is INewestFirstChapterSource && chapters.Count > 0)
+        var listing = await (prefetched ?? ListUncachedAsync(source, mapping.SourceSeriesId, mapping.LanguageFilter, ct));
+        if (source is INewestFirstChapterSource && listing.Chapters.Count > 0)
         {
             listingSchedule?.Walked(mapping.Id);
         }
 
-        return new ChapterListing(chapters, Complete: true);
+        return listing;
     }
 
     /// <summary>
@@ -787,10 +810,10 @@ public class ChapterSyncService(
     /// links an earlier mapping in the loop may still change), and anything after a move, which lists
     /// again under the new id. Nothing here touches the context.
     /// </summary>
-    private Dictionary<int, (ISource Source, Task<IReadOnlyList<SourceChapter>> Listing)> PrefetchListings(
+    private Dictionary<int, (ISource Source, Task<ChapterListing> Listing)> PrefetchListings(
         List<SourceMapping> liveMappings, ChapterListingDepth depth, CancellationToken ct)
     {
-        var started = new Dictionary<int, (ISource, Task<IReadOnlyList<SourceChapter>>)>();
+        var started = new Dictionary<int, (ISource, Task<ChapterListing>)>();
         if (liveMappings.Count < 2)
         {
             return started;
@@ -827,9 +850,11 @@ public class ChapterSyncService(
     }
 
     // Async so a source that throws before its first await faults the task instead of the prefetch.
-    private static async Task<IReadOnlyList<SourceChapter>> ListUncachedAsync(
+    private static async Task<ChapterListing> ListUncachedAsync(
         ISource source, string sourceSeriesId, string? languageFilter, CancellationToken ct) =>
-        await source.ListChaptersAsync(sourceSeriesId, languageFilter, ct);
+        source is IArchiveReleaseSource archives
+            ? await archives.ListWithReleasesAsync(sourceSeriesId, languageFilter, ct)
+            : new ChapterListing(await source.ListChaptersAsync(sourceSeriesId, languageFilter, ct), Complete: true);
 
     internal static KnownChapters KnownChaptersOf(SourceMapping mapping) =>
         new(mapping.ChapterLinks.Where(l => l.SourceChapterId.Length > 0).Select(l => l.SourceChapterId),
@@ -1284,9 +1309,45 @@ public class ChapterSyncService(
                         ChapterAccessReader.Of(c.NumberRaw) != ChapterAccess.Free &&
                         c.SourceLinks.All(IsDeleted))
             .ToList());
-        if (candidates.Count == 0)
+        var dropped = await DropUntouchedAsync(existing, candidates, reads, ct);
+        if (dropped > 0)
+        {
+            logger.LogInformation("Removed {Count} locked or preview chapter(s) no source lists from series {SeriesId}",
+                dropped, seriesId);
+        }
+    }
+
+    /// <summary>
+    /// Volume entries a source listed before its archives became releases (<see cref="SourceRelease"/>). One
+    /// nobody asked for, edited, downloaded or read only stands in for the archive, so it goes.
+    /// </summary>
+    private async Task DropRetiredVolumesAsync(
+        int seriesId, List<Chapter> existing, HashSet<int> retired, ReadRows reads, CancellationToken ct)
+    {
+        if (retired.Count == 0)
         {
             return;
+        }
+
+        var candidates = WithoutDetectChanges(() => existing
+            .Where(c => retired.Contains(c.Id) && !c.Wanted && c.EditedAt is null &&
+                        c.ChapterFileId is null && c.FileRemovedAt is null && c.SourceLinks.All(IsDeleted))
+            .ToList());
+        var dropped = await DropUntouchedAsync(existing, candidates, reads, ct);
+        if (dropped > 0)
+        {
+            logger.LogInformation("Removed {Count} volume placeholder(s) from series {SeriesId}; the archives are releases now",
+                dropped, seriesId);
+        }
+    }
+
+    /// <summary>Removes the candidates that have no live download and nothing a reader left on them.</summary>
+    private async Task<int> DropUntouchedAsync(
+        List<Chapter> existing, List<Chapter> candidates, ReadRows reads, CancellationToken ct)
+    {
+        if (candidates.Count == 0)
+        {
+            return 0;
         }
 
         var ids = candidates.Select(c => (int?)c.Id).ToList();
@@ -1308,11 +1369,7 @@ public class ChapterSyncService(
             dropped++;
         }
 
-        if (dropped > 0)
-        {
-            logger.LogInformation("Removed {Count} locked or preview chapter(s) no source lists from series {SeriesId}",
-                dropped, seriesId);
-        }
+        return dropped;
     }
 
     /// <summary>

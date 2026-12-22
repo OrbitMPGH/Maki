@@ -45,6 +45,7 @@ public static class JobLabels
         [nameof(ReaderCohortJob)] = "health.job.readerCohorts",
         [nameof(ReadingStatusAutoJob)] = "health.job.readingStatusRules",
         [nameof(RecoGraphJob)] = "health.job.recoGraph",
+        [nameof(ReleaseContentsJob)] = "health.job.releaseContents",
         [nameof(RefreshMonitoredSeriesJob)] = "health.job.refreshMonitored",
         [nameof(SourceDiscoveryJob)] = "health.job.sourceDiscovery",
         [nameof(RelatedWorkWatchJob)] = "health.job.relatedWorkWatch",

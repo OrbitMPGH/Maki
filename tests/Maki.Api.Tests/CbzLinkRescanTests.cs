@@ -201,6 +201,28 @@ public class CbzLinkRescanTests : IDisposable
     }
 
     [Fact]
+    public async Task A_file_named_for_a_range_gets_the_chapters_nothing_else_backs()
+    {
+        var seriesId = SeedSeries((1, "en"), (2, "en"), (3, "en"), (4, "en"));
+        WriteVolume("Berserk c001-003.cbz");
+        WriteVolume("Berserk c002.cbz");
+        var range = Register(seriesId, "Berserk c001-003.cbz");
+        var single = Register(seriesId, "Berserk c002.cbz");
+        using (var db = _db.NewContext())
+        {
+            // As versions that read the range as its first chapter left it.
+            db.Chapters.Single(c => c.Number == 1).ChapterFileId = range;
+            db.Chapters.Single(c => c.Number == 2).ChapterFileId = single;
+            db.SaveChanges();
+        }
+
+        await RescanAsync(seriesId);
+
+        using var check = _db.NewContext();
+        Assert.Equal([range, single, range, null], check.Chapters.ToList().OrderBy(c => c.Number).Select(c => c.ChapterFileId));
+    }
+
+    [Fact]
     public async Task A_second_rescan_changes_nothing()
     {
         var seriesId = SeedSeries((1, "en"), (2, "en"), (3, "en"), (2.5m, "en"));

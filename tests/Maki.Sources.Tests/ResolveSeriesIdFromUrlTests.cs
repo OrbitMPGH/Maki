@@ -211,14 +211,14 @@ public class ResolveSeriesIdFromUrlTests
     }
 
     [Theory]
-    [InlineData("https://anime-sama.to/catalogue/one-piece/", "one-piece")]
-    [InlineData("https://anime-sama.to/catalogue/one-piece", "one-piece")]
-    [InlineData("https://anime-sama.to/catalogue/one-piece/scan_noir-et-blanc/vf/", "one-piece/scan_noir-et-blanc/vf")]
-    [InlineData("https://www.anime-sama.to/catalogue/one-piece/scan/vf/", "one-piece/scan/vf")]
+    [InlineData("https://anime-sama.tv/catalogue/one-piece/", "one-piece")]
+    [InlineData("https://anime-sama.tv/catalogue/one-piece", "one-piece")]
+    [InlineData("https://anime-sama.tv/catalogue/one-piece/scan_noir-et-blanc/vf/", "one-piece/scan_noir-et-blanc/vf")]
+    [InlineData("https://www.anime-sama.tv/catalogue/one-piece/scan/vf/", "one-piece/scan/vf")]
     // Anime paths (not "scan...") on the same three-segment shape must not resolve.
-    [InlineData("https://anime-sama.to/catalogue/one-piece/saison1/vostfr/", null)]
-    [InlineData("https://anime-sama.to/catalogue/", null)]
-    [InlineData("https://anime-sama.to/s2/scans/One%20Piece/1194/1.jpg", null)]
+    [InlineData("https://anime-sama.tv/catalogue/one-piece/saison1/vostfr/", null)]
+    [InlineData("https://anime-sama.tv/catalogue/", null)]
+    [InlineData("https://anime-sama.tv/s2/scans/One%20Piece/1194/1.jpg", null)]
     [InlineData("https://example.com/catalogue/one-piece/", null)]
     public void AnimeSama(string url, string? expected)
     {
@@ -379,13 +379,13 @@ public class ResolveSeriesIdFromUrlTests
     }
 
     [Theory]
-    [InlineData("https://www.mangaworld.mx/manga/1708/one-piece", "1708/one-piece")]
-    [InlineData("https://www.mangaworld.mx/manga/1708/one-piece/", "1708/one-piece")]
-    [InlineData("https://mangaworld.mx/manga/1708/one-piece", "1708/one-piece")]
+    [InlineData("https://www.mangaworld.me/manga/1708/one-piece", "1708/one-piece")]
+    [InlineData("https://www.mangaworld.me/manga/1708/one-piece/", "1708/one-piece")]
+    [InlineData("https://mangaworld.me/manga/1708/one-piece", "1708/one-piece")]
     // The numeric id alone would need GetSeriesAsync to follow a redirect to learn the slug; not done.
-    [InlineData("https://www.mangaworld.mx/manga/1708", null)]
-    [InlineData("https://www.mangaworld.mx/manga/1708/one-piece/read/6ab6b1f9c1f8362c329080c7", null)]
-    [InlineData("https://www.mangaworld.mx/archive?keyword=one+piece", null)]
+    [InlineData("https://www.mangaworld.me/manga/1708", null)]
+    [InlineData("https://www.mangaworld.me/manga/1708/one-piece/read/6ab6b1f9c1f8362c329080c7", null)]
+    [InlineData("https://www.mangaworld.me/archive?keyword=one+piece", null)]
     [InlineData("https://example.com/manga/1708/one-piece", null)]
     public void MangaWorld(string url, string? expected)
     {
@@ -492,15 +492,15 @@ public class ResolveSeriesIdFromUrlTests
     }
 
     [Theory]
-    [InlineData("https://olympustaff.com/series/SL", "SL")]
-    [InlineData("https://olympustaff.com/series/SL/", "SL")]
-    [InlineData("https://olympustaff.com/series/solo-leveling-ragnarok", "solo-leveling-ragnarok")]
+    [InlineData("https://fareeqx.com/series/SL", "SL")]
+    [InlineData("https://fareeqx.com/series/SL/", "SL")]
+    [InlineData("https://fareeqx.com/series/solo-leveling-ragnarok", "solo-leveling-ragnarok")]
     // Slugs are case-sensitive; the tail must survive untouched.
-    [InlineData("https://olympustaff.com/series/sl", "sl")]
+    [InlineData("https://fareeqx.com/series/sl", "sl")]
     // A chapter URL names an extra path segment and must not resolve as a series.
-    [InlineData("https://olympustaff.com/series/SL/200", null)]
-    [InlineData("https://olympustaff.com/series?type=manhwa", null)]
-    [InlineData("https://olympustaff.com/search?keyword=solo", null)]
+    [InlineData("https://fareeqx.com/series/SL/200", null)]
+    [InlineData("https://fareeqx.com/series?type=manhwa", null)]
+    [InlineData("https://fareeqx.com/search?keyword=solo", null)]
     [InlineData("https://example.com/series/SL", null)]
     public void TeamX(string url, string? expected)
     {
