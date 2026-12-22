@@ -42,6 +42,7 @@
     <InternalsVisibleTo Include="Maki.Api.Tests" />
     <!-- The file-based eval tool grades a requantized copy of the index (VectorIndex.Requantized). -->
     <InternalsVisibleTo Include="eval-reco-labels" />
+    <InternalsVisibleTo Include="eval-describe" />
   </ItemGroup>
 
   <PropertyGroup>

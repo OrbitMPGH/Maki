@@ -7,6 +7,7 @@ Historical experiment write-ups, benchmark tables, and "measured and NOT shipped
 ## Tool map
 
 - **Search eval**: `eval-search.cs` (fuses dense + lexical + tags; `--engine title` scores FTS5 fallback; writes per-query RR CSVs to `.artifacts/eval/rr-<variant>-search[-<class>].csv`). `eval-embeddings.cs` scores the embedding model in isolation and never runs fusion.
+- **Describe eval**: `eval-describe.cs` runs `DescriptiveSearcher` in process over a query file; `--trace` dumps every reranked candidate's signals for offline weight fitting and `--logits` caches cross-encoder scores between runs. Query sets, judgements and the scorer are in `research/descriptive-search/2026-12-22-round3/`.
 - **Recommendation eval**:
   - `eval-reco.cs`: `spread` (synthetic narrow-and-deep profiles, over-fit/diversity check), `loo` (leave-one-out on `MAKI_CONFIG_DIR` library; tripwire only), `dial` (avoid-channel tag suppression).
   - `eval-reco-labels.cs`: held-out grading against `reco-edges.db` (`--labels reco`), `coread-edges.db` (`--labels coread`), `mu-edges.db` (`--labels mu` / `mu-human`), human-judged single-seed pairs (`--labels judged`), whole-shelf consensus pairs (`--shelf-judged`, RRF consensus across text, feel, taste and story-weighted tags at 1 pair per pick, with `popular` and `random` controls allowed), and real AniList reading lists (`library` mode, `--next` for the next-read grader).

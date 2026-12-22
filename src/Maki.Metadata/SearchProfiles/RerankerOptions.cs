@@ -33,8 +33,12 @@ public record RerankerOptions(string ModelsRootDirectory)
     public bool Enabled { get; init; } =
         !string.Equals(Environment.GetEnvironmentVariable(EnabledVariable), "0", StringComparison.Ordinal);
 
-    /// <summary>Total sequence length budget (<c>[CLS] query [SEP] doc [SEP]</c>).</summary>
-    public int MaxTokens { get; init; } = 256;
+    /// <summary>
+    /// Total sequence length budget (<c>[CLS] query [SEP] doc [SEP]</c>). The synopsis sits last on
+    /// the card, and 256 cut it off: on 80 held-out queries that dropped the model's own MRR from
+    /// 0.78 to 0.68.
+    /// </summary>
+    public int MaxTokens { get; init; } = 384;
 
     /// <summary>Maximum query tokens before truncation, leaving the rest of <see cref="MaxTokens"/> for the candidate card.</summary>
     public int MaxQueryTokens { get; init; } = 64;

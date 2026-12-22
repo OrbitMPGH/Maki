@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Runtime.InteropServices;
 using Maki.Metadata.Embedding;
+using Maki.Metadata.MangaBaka;
 using Maki.Metadata.SearchProfiles;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -82,6 +83,10 @@ public class DescriptiveSearchTests : IDisposable
     [InlineData("a loner who has no friends and slowly opens up")]
     [InlineData("a girl who was not popular at school")]
     [InlineData("no one believes the detective")]
+    [InlineData("boy with no magic in a magical world relies on brute strength")]
+    [InlineData("a boy born without limbs hunts demons")]
+    [InlineData("he keeps rushing to help without telling her")]
+    [InlineData("he attends school in hell without anyone finding out")]
     public void ParseQuery_KeepsDescriptiveNegations(string query)
     {
         Assert.Empty(DescriptiveSearcher.ParseQuery(query).NegatedTerms);
@@ -94,6 +99,74 @@ public class DescriptiveSearchTests : IDisposable
 
         Assert.Equal(["romance"], parsed.NegatedTerms);
         Assert.Contains("plan it", parsed.PositiveText, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Theory]
+    [InlineData("slow burn romance between adults, no high school stuff please", "high school")]
+    [InlineData("dark fantasy, no harem and no video game menus popping up", "harem")]
+    [InlineData("a duke's daughter who is thrilled about it, no angst at all", "angst")]
+    [InlineData("a thriller that keeps me guessing, without any supernatural explanation at the end", "supernatural")]
+    [InlineData("post apocalypse survival, not zombies though", "zombies")]
+    public void ParseQuery_DropsFillerFromAnExclusion(string query, string expected)
+    {
+        Assert.Equal([expected], DescriptiveSearcher.ParseQuery(query).NegatedTerms);
+    }
+
+    [Theory]
+    [InlineData("a smart lead who plans ahead, not someone who just gets handed cheat powers", "cheat")]
+    [InlineData("villainess story but not another one where every guy falls in love with her", "guy")]
+    public void ParseQuery_RemovesAnUnwantedClauseFromTheDescription(string query, string gone)
+    {
+        var parsed = DescriptiveSearcher.ParseQuery(query);
+
+        Assert.DoesNotContain(gone, parsed.PositiveText, StringComparison.OrdinalIgnoreCase);
+        Assert.Empty(parsed.NegatedTerms);
+    }
+
+    [Fact]
+    public void ReserveChannelLeaders_BringsASingleSignalLeaderIntoTheSlice()
+    {
+        int[] order = [0, 1, 2, 3, 4, 5];
+        float[] synopsis = [0f, 0f, 0f, 0f, 0f, 1f];
+        float[] excluded = [0f, 0f, 0f, 0f, 1f, 0f];
+
+        DescriptiveSearcher.ReserveChannelLeaders(order, 3, [0f, 0f, 0f, 0f, 0.6f, 0f], synopsis, excluded);
+
+        Assert.Equal([0, 1, 5, 2, 3, 4], order);
+    }
+
+    [Fact]
+    public async Task SynopsisIndex_BuildsInTheBackgroundAndRebuildsForANewDump()
+    {
+        var dump = Path.Combine(_dir, "mangabaka.db");
+        void WriteDump(string synopsis)
+        {
+            File.Delete(dump);
+            using var conn = new SqliteConnection($"Data Source={dump};Pooling=False");
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = """
+                CREATE TABLE series (id INTEGER PRIMARY KEY, state TEXT, description TEXT);
+                INSERT INTO series VALUES (1, 'active', $s), (2, 'active', 'A jazz bar'), (3, 'merged', 'An unlabeled jazz CD');
+                """;
+            cmd.Parameters.AddWithValue("$s", synopsis);
+            cmd.ExecuteNonQuery();
+        }
+
+        WriteDump("He inherits an unlabeled CD of jazz");
+        var index = new SynopsisIndex(new MangaBakaDumpOptions(dump, _dir), NullLogger<SynopsisIndex>.Instance);
+
+        Assert.Empty(await index.SearchAsync(["unlabeled", "jazz"], 10, _ => true));
+        await index.Building;
+        var hits = await index.SearchAsync(["unlabeled", "jazz"], 10, _ => true);
+        Assert.Equal([1L, 2L], hits.Select(h => h.Id));
+        Assert.True(hits[0].Score > hits[1].Score);
+
+        WriteDump("A chauffeur leaves his body");
+        File.SetLastWriteTimeUtc(dump, DateTime.UtcNow.AddMinutes(5));
+        Assert.Equal([1L, 2L], (await index.SearchAsync(["unlabeled", "jazz"], 10, _ => true)).Select(h => h.Id));
+        await index.Building;
+        Assert.Equal([1L], (await index.SearchAsync(["chauffeur"], 10, _ => true)).Select(h => h.Id));
     }
 
     [Fact]

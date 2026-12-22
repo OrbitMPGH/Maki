@@ -35,7 +35,8 @@ public sealed record DescriptiveSearchOutcome(
 /// Decomposes the prompt into positive clauses and explicit negations, matches each clause across
 /// calibrated synopsis + v10 profile vectors and peaked trope tags (letting specific tropes introduce
 /// candidates), fuses fielded BM25 over profile text, scores candidates on multi-clause coverage
-/// (including the weakest clause), and penalizes explicit contradictions. Smart's ranking of the same
+/// (including the weakest clause), and penalizes explicit contradictions. Keyword matches in the
+/// synopses (<see cref="SynopsisIndex"/>) catch remembered details the vectors blur. Smart's ranking of the same
 /// text (exclusions removed) joins the pool as a prior, so the obvious answer is not buried under
 /// literal tag matches, and sequels, spin-offs and anthologies collapse onto one entry per work.
 /// </para>
@@ -48,8 +49,14 @@ public partial class DescriptiveSearcher(
     SemanticSearcher semanticSearcher,
     SearchProfileCache searchProfiles,
     ILogger<DescriptiveSearcher> logger,
-    CrossEncoderReranker? reranker = null)
+    CrossEncoderReranker? reranker = null,
+    SynopsisIndex? synopses = null)
 {
+    /// <summary>One reranked candidate's signals, for <c>distribution/eval-describe.cs --trace</c>.</summary>
+    internal sealed record TraceRow(long Id, float Fd, float[] Clause, float Bm, float Pop, float Smart, float Neg, float Total, float? Logit, string Doc);
+
+    internal Action<string, List<TraceRow>>? Trace { get; set; }
+
     private const int MinIndexed = 1000;
     private const int PopularityFloorRank = 200_000;
     private const int MaxClauses = 6;
@@ -57,6 +64,20 @@ public partial class DescriptiveSearcher(
 
     /// <summary>How many of Smart's answers to the same text join the pool and lend their rank.</summary>
     private const int SmartBlendDepth = 60;
+
+    private const int MaxKeywords = 20;
+
+    /// <summary>How many of each signal's best matches are always read by the reranker.</summary>
+    private const int LeadersPerChannel = 4;
+
+    /// <summary>Weakest trope match that can lead its signal.</summary>
+    private const float MinTropeLeader = 0.25f;
+
+    /// <summary>An excluded series does not get a reserved place.</summary>
+    private const float MaxLeaderPenalty = 0.3f;
+
+    /// <summary>How many synopsis keyword matches join the pool.</summary>
+    private const int SynopsisDepth = 100;
 
     /// <summary>Extra rows past the limit, so collapsing a franchise still fills the page.</summary>
     private const int CollapseHeadroom = 40;
@@ -93,11 +114,21 @@ public partial class DescriptiveSearcher(
 
     // "has no friends" or "was not popular" describe a character, so a negation right after a
     // being or having verb is left in the description. Idioms ("no one", "not only") never exclude.
-    [GeneratedRegex(@"(?:^|,\s*|\s+)(?:with\s+)?(?<!\b(?:has|have|had|having|is|are|was|were|be|being)\s+)(?:no|not|without|zero|rather\s+than|instead\s+of)\s+(?!(?:one|longer|matter|only|just|even|idea|end|less|more|doubt|way|time|sooner|chance)\b)([^,;.!?]+)", RegexOptions.IgnoreCase)]
+    // "a boy with no magic" and "without telling her" are plot too.
+    [GeneratedRegex(@"(?:^|,\s*|\s+)(?:with\s+)?(?<!\b(?:has|have|had|having|is|are|was|were|be|being)\s+)(?<!\b" + PersonWords + @"\s+(?:born\s+)?(?:with\s+|(?=without\b)))(?:no|not|without|zero|rather\s+than|instead\s+of)\s+(?!(?:one|longer|matter|only|just|even|idea|end|less|more|doubt|way|time|sooner|chance|anyone|anybody|everyone|knowing|realising|realizing)\b|\w+ing\s+(?:her|him|it|them|they|the|a|an|his|their|that)\b)([^,;.!?]+)", RegexOptions.IgnoreCase)]
     private static partial Regex NegationRegex();
 
+    private const string PersonWords = "(?:boys?|girls?|m[ae]n|wom[ae]n|guys?|kids?|child|children|teen(?:ager)?s?|students?|hero(?:ine)?|protagonist|person|people|someone|prince|princess|orphan|lead|mc)";
+
+    /// <summary>
+    /// "not someone who gets handed cheat powers", "not another one where every guy falls for her":
+    /// the clause describes what the reader is tired of, so all of it leaves the description.
+    /// </summary>
+    [GeneratedRegex(@"(?<!\b(?:is|are|was|were|be|being)\s+)\bnot\s+(?:(?:just\s+)?another\b|(?:someone|somebody|something|one\s+of\s+(?:those|these))\b(?=[^,;.!?]*\b(?:who|where|that|about|with)\b))[^,;.!?]*", RegexOptions.IgnoreCase)]
+    private static partial Regex UnwantedClauseRegex();
+
     /// <summary>Where an excluded phrase stops and the description carries on.</summary>
-    [GeneratedRegex(@"\s+(?:who|that|which|where|when|while|because|until|so|but|then|as|after|before|since|to)\s+", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\s+(?:who|that|which|where|when|while|because|until|so|but|then|as|at|after|before|since|to)\s+", RegexOptions.IgnoreCase)]
     private static partial Regex NegationEndRegex();
 
     /// <summary>Explicit wording that lets sexual-content tags count as inferred tropes.</summary>
@@ -115,6 +146,10 @@ public partial class DescriptiveSearcher(
 
     [GeneratedRegex(@"\s+(?:or|and)\s+(?:no\s+|not\s+)?", RegexOptions.IgnoreCase)]
     private static partial Regex CompoundNegSplitRegex();
+
+    /// <summary>Words that carry no meaning of their own in an excluded phrase.</summary>
+    [GeneratedRegex(@"\b(?:stuff|elements?|themes?|scenes?|content|settings?|aspects?|bits?|parts?|vibes?|fluff|plots?|subplots?|tropes?|things?|focus|explanations?|heavy|cheap|cringe|forced|too|though|please)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex NegationNoiseRegex();
 
     [GeneratedRegex(@"^(?:any|heavy|much|real)\s+", RegexOptions.IgnoreCase)]
     private static partial Regex NegLeadingModifierRegex();
@@ -142,7 +177,7 @@ public partial class DescriptiveSearcher(
         var negTerms = new List<string>();
         var seenNeg = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-        var posText = NegationRegex().Replace(raw, match =>
+        var posText = NegationRegex().Replace(UnwantedClauseRegex().Replace(raw, " "), match =>
         {
             var span = match.Groups[1].Value.Trim();
             var rest = string.Empty;
@@ -156,17 +191,29 @@ public partial class DescriptiveSearcher(
             var parts = new List<string>();
             foreach (var part in CompoundNegSplitRegex().Split(span))
             {
-                var cleaned = NegLeadingModifierRegex().Replace(part.Trim(), string.Empty).Trim(' ', ',', ';', '.');
+                var trimmed = NegLeadingModifierRegex().Replace(part.Trim(), string.Empty).Trim(' ', ',', ';', '.');
+                var cleaned = WhitespaceRegex().Replace(NegationNoiseRegex().Replace(trimmed, " "), " ").Trim();
+                if (cleaned.Length == 0)
+                {
+                    cleaned = trimmed;
+                }
+
                 if (cleaned.Length == 0)
                 {
                     continue;
                 }
 
-                // "a man with a lizard head and no memory hunts sorcerers" is a description: a long
-                // phrase after "no" means the sentence carried on, so nothing here is excluded.
                 if (WordRegex().Matches(cleaned).Count > MaxNegationWords)
                 {
-                    return match.Value;
+                    // "a man with a lizard head and no memory hunts sorcerers" is a description: a long
+                    // phrase right after "no" means the sentence carried on, so nothing is excluded.
+                    if (parts.Count == 0)
+                    {
+                        return match.Value;
+                    }
+
+                    // "no harem and no video game menus popping up" still excludes the harem.
+                    continue;
                 }
 
                 parts.Add(cleaned);
@@ -235,7 +282,7 @@ public partial class DescriptiveSearcher(
             if (tok.Length >= 3 && !Stopwords.Contains(tok) && seenKw.Add(tok))
             {
                 keywords.Add(tok);
-                if (keywords.Count >= 14)
+                if (keywords.Count >= MaxKeywords)
                 {
                     break;
                 }
@@ -284,6 +331,10 @@ public partial class DescriptiveSearcher(
         var adultTropes = AllowsAdult(filters) && AdultIntentRegex().IsMatch(query);
         var profileIndex = await profileTask;
         var ftsTask = searchProfiles.SearchFtsAsync(parsed.Keywords, 120, ct);
+
+        // Over-fetched because the filters are applied afterwards.
+        var synopsisTask = synopses?.SearchAsync(parsed.Keywords, SynopsisDepth * 4, id => index.TryGetRow(id, out _), ct)
+            ?? Task.FromResult<IReadOnlyList<(long Id, double Score)>>([]);
 
         // Smart's answer to the same text (exclusions removed) is a strong prior for the obvious
         // match: it knows titles, authors and fame, which a clause-by-clause match does not.
@@ -388,6 +439,23 @@ public partial class DescriptiveSearcher(
             }
         }
 
+        var synopsisScores = new Dictionary<int, float>(SynopsisDepth);
+        var bestSynopsis = 0.0;
+        foreach (var (id, strength) in await synopsisTask)
+        {
+            if (synopsisScores.Count >= SynopsisDepth)
+            {
+                break;
+            }
+
+            if (index.TryGetRow(id, out var row) && index.Matches(row, plan))
+            {
+                bestSynopsis = Math.Max(bestSynopsis, strength);
+                synopsisScores.TryAdd(row, bestSynopsis > 0 ? (float)(strength / bestSynopsis) : 0f);
+                poolSet.Add(row);
+            }
+        }
+
         var smartIds = await smartTask;
         var smartScores = new Dictionary<int, float>(smartIds.Count);
         for (var r = 0; r < smartIds.Count; r++)
@@ -457,6 +525,7 @@ public partial class DescriptiveSearcher(
         var smartPriors = new float[poolLen];
         var negPenalties = new float[poolLen];
 
+        var traceTerms = Trace is null ? null : new float[poolLen][];
         for (var i = 0; i < poolLen; i++)
         {
             var row = pool[i];
@@ -487,6 +556,7 @@ public partial class DescriptiveSearcher(
 
             var tropeBonus = tropeClauseCount > 0 ? tropeHits[i] / tropeClauseCount : 0f;
             var bmNorm = maxBm25 > 0f && bm25Scores.TryGetValue(row, out var bm) ? bm / maxBm25 : 0f;
+            var syn = synopsisScores.GetValueOrDefault(row);
             var pop = (float)PopularityPrior(index.PopularityAt(row));
             popPriors[i] = pop;
             var smart = smartScores.TryGetValue(row, out var sm) ? sm : 0f;
@@ -498,6 +568,7 @@ public partial class DescriptiveSearcher(
                 + (0.12f * wCov)
                 + (0.10f * tropeBonus)
                 + (0.12f * bmNorm)
+                + (0.20f * syn)
                 + (0.28f * pop)
                 + (0.30f * smart);
 
@@ -509,6 +580,10 @@ public partial class DescriptiveSearcher(
             }
 
             totals[i] = score;
+            if (traceTerms is not null)
+            {
+                traceTerms[i] = [wMean, minClause, wCov, tropeBonus, syn];
+            }
         }
 
         var orderedPoolIndices = Enumerable.Range(0, poolLen)
@@ -522,6 +597,22 @@ public partial class DescriptiveSearcher(
             : 0;
         if (rerankCount >= 2 && await reranker!.EnsureReadyAsync(ct))
         {
+            var tropeStrength = new float[poolLen];
+            foreach (var tags in clauseTags)
+            {
+                for (var i = 0; tags is not null && i < poolLen; i++)
+                {
+                    var hit = (float)tags[pool[i]];
+                    if (hit >= MinTropeLeader)
+                    {
+                        tropeStrength[i] = MathF.Max(tropeStrength[i], MathF.Min(hit, 1f) * (0.5f + popPriors[i]));
+                    }
+                }
+            }
+
+            ReserveChannelLeaders(
+                orderedPoolIndices, rerankCount, negPenalties, tropeStrength,
+                [.. Enumerable.Range(0, poolLen).Select(i => synopsisScores.GetValueOrDefault(pool[i]))], smartPriors, fdNorm);
             var topSlice = orderedPoolIndices[..rerankCount];
             var rerankIds = new long[rerankCount];
             for (var i = 0; i < rerankCount; i++)
@@ -555,7 +646,11 @@ public partial class DescriptiveSearcher(
                     isThin);
             }
 
-            var logits = await reranker.ScoreAsync(query, docs, ct);
+            var logits = await reranker.ScoreAsync(parsed.PositiveText, docs, ct);
+            Trace?.Invoke(query, [.. topSlice.Select((p, i) => new TraceRow(
+                index.IdAt(pool[p]), fdNorm[p], traceTerms![p],
+                maxBm25 > 0f && bm25Scores.TryGetValue(pool[p], out var keyword) ? keyword / maxBm25 : 0f,
+                popPriors[p], smartPriors[p], negPenalties[p], totals[p], logits?[i], docs[i]))]);
             if (logits is not null && logits.Length == rerankCount)
             {
                 var reranked = RerankTopSlice(
@@ -565,7 +660,8 @@ public partial class DescriptiveSearcher(
                     popPriors,
                     negPenalties,
                     poolIdx => index.RatingAt(pool[poolIdx]),
-                    smartPriors);
+                    smartPriors,
+                    poolIdx => synopsisScores.GetValueOrDefault(pool[poolIdx]));
                 Array.Copy(reranked, 0, orderedPoolIndices, 0, rerankCount);
                 usedReranker = true;
             }
@@ -799,11 +895,12 @@ public partial class DescriptiveSearcher(
 
         for (var i = 0; i < negTerms.Count; i++)
         {
+            // "no romance stuff" excludes the genre. "no love triangle drama" does not exclude every
+            // Drama: a genre word inside a longer phrase is left to the tag match below.
             var tl = negTerms[i].Trim().ToLowerInvariant();
             foreach (var g in KnownGenres)
             {
-                var gl = g.ToLowerInvariant();
-                if (tl.Contains(gl, StringComparison.Ordinal))
+                if (tl.Equals(g, StringComparison.OrdinalIgnoreCase))
                 {
                     TryAddGenre(g);
                 }
@@ -884,6 +981,7 @@ public partial class DescriptiveSearcher(
             if (blob.Length > 0 && blob.Length % TagMath.EntrySize == 0)
             {
                 var negScore = 0.0;
+                var centrality = 0.0;
                 for (var off = 0; off < blob.Length; off += TagMath.EntrySize)
                 {
                     var tid = BinaryPrimitives.ReadInt32LittleEndian(blob[off..]);
@@ -892,13 +990,17 @@ public partial class DescriptiveSearcher(
                         var idf = seriesCounts.TryGetSeriesCount(tid, out var sc) && sc > 0
                             ? Math.Log((double)corpus / sc)
                             : 1.0;
-                        negScore += w * TagMath.ClassWeight(blob[off + 4]) * idf;
+                        var weight = TagMath.ClassWeight(blob[off + 4]);
+                        negScore += w * weight * idf;
+                        centrality = Math.Max(centrality, w * weight);
                     }
                 }
 
                 if (negScore > 0)
                 {
-                    pen += MathF.Min(0.65f, 0.25f + (0.15f * (float)negScore));
+                    // A tag that only grazes the story costs little: "no love triangle drama" must not
+                    // bury a series whose readers once ticked Love Triangles.
+                    pen += MathF.Min(0.65f, 0.25f + (0.15f * (float)negScore)) * (float)Math.Min(1.0, centrality);
                 }
             }
         }
@@ -1017,6 +1119,37 @@ public partial class DescriptiveSearcher(
         return 1.0 - (Math.Log(clamped) / Math.Log(PopularityFloorRank));
     }
 
+    /// <summary>
+    /// Moves the leaders of each single signal into the last places of the slice the reranker reads.
+    /// A series only one signal recognises ("sits next to strangers on the bus" is in one synopsis)
+    /// scores low on the combined first stage and would never be read otherwise.
+    /// </summary>
+    internal static void ReserveChannelLeaders(int[] order, int sliceLength, float[] negPenalties, params float[][] channels)
+    {
+        var inSlice = order.Take(sliceLength).ToHashSet();
+        var leaders = new List<int>();
+        foreach (var channel in channels)
+        {
+            leaders.AddRange(Enumerable.Range(0, channel.Length)
+                .Where(i => channel[i] > 0f && negPenalties[i] < MaxLeaderPenalty)
+                .OrderByDescending(i => channel[i])
+                .Take(LeadersPerChannel)
+                .Where(inSlice.Add));
+        }
+
+        if (leaders.Count == 0 || leaders.Count >= sliceLength)
+        {
+            return;
+        }
+
+        var reserved = leaders.ToHashSet();
+        var reordered = new List<int>(order.Length);
+        reordered.AddRange(order.Take(sliceLength - leaders.Count));
+        reordered.AddRange(leaders);
+        reordered.AddRange(order.Skip(sliceLength - leaders.Count).Where(i => !reserved.Contains(i)));
+        reordered.CopyTo(order);
+    }
+
     internal static int[] RerankTopSlice(
         int[] topIndices,
         float[] logits,
@@ -1024,7 +1157,8 @@ public partial class DescriptiveSearcher(
         float[] popPriors,
         float[] negPenalties,
         Func<int, double> ratingOf,
-        float[]? smartPriors = null)
+        float[]? smartPriors = null,
+        Func<int, float>? synopsisOf = null)
     {
         var n = topIndices.Length;
         if (n <= 1 || logits.Length != n)
@@ -1057,11 +1191,12 @@ public partial class DescriptiveSearcher(
             var poolIdx = topIndices[i];
             var normLogit = logitSpan > 1e-5f ? (logits[i] - minLogit) / logitSpan : 0.5f;
             var normStage1 = stage1Span > 1e-5f ? (stage1Totals[poolIdx] - minStage1) / stage1Span : 0.5f;
-            // With Smart's rank available the cross-encoder gives up some weight to it, so a
-            // confident but literal-minded logit cannot bury the obvious answer.
+            // Weights fitted on 233 known-answer queries (research/descriptive-search/2026-12-22-round3).
+            // The fit wanted more fame than this; it is held down so lesser-known series still surface.
             var score = smartPriors is null
                 ? (0.58f * normLogit) + (0.24f * normStage1) + (0.18f * popPriors[poolIdx])
-                : (0.42f * normLogit) + (0.22f * normStage1) + (0.14f * popPriors[poolIdx]) + (0.22f * smartPriors[poolIdx]);
+                : (0.30f * normLogit) + (0.30f * normStage1) + (0.20f * popPriors[poolIdx])
+                    + (0.10f * smartPriors[poolIdx]) + (0.10f * (synopsisOf?.Invoke(poolIdx) ?? 0f));
             score -= negPenalties[poolIdx];
             blended[i] = (poolIdx, score, ratingOf(poolIdx));
         }
