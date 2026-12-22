@@ -4,9 +4,10 @@ using System.Text.Json;
 namespace Maki.Sources.Common;
 
 /// <summary>
-/// Readers for fields an upstream API may send as either a JSON string or a JSON number (an id,
-/// a chapter number, a page order). A strict <c>GetString</c>/<c>GetInt32</c> turns a harmless
-/// type change into an exception that fails the whole search, list or chapter.
+/// Readers for upstream JSON. <see cref="Text"/>, <see cref="Int"/> and <see cref="Property"/> are for
+/// fields an API may send as either a string or a number (an id, a chapter number, a page order), where
+/// a strict read turns a harmless type change into an exception that fails the whole search, list or
+/// chapter. The extension methods each say what they do with a missing or wrongly typed field.
 /// </summary>
 internal static class JsonRead
 {

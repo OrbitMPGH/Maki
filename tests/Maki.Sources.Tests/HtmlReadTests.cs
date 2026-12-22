@@ -33,10 +33,26 @@ public class HtmlReadTests
     }
 
     [Fact]
-    public async Task GetDocumentAsync_is_cancelled_by_the_callers_token()
+    public async Task GetDocumentAsync_passes_the_callers_token_to_the_fetch_and_the_parse()
     {
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(
-            () => HtmlRead.ParseAsync("<p>x</p>", new CancellationToken(canceled: true)));
+        var fetcher = new TokenIgnoringFetcher();
+        var cancelled = new CancellationToken(canceled: true);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => fetcher.GetDocumentAsync("https://x.test/", cancelled));
+        Assert.Equal(cancelled, fetcher.Received);
+    }
+
+    private sealed class TokenIgnoringFetcher : IHtmlFetcher
+    {
+        public CancellationToken Received { get; private set; }
+
+        public Task<string> GetHtmlAsync(string url, CancellationToken ct = default)
+        {
+            Received = ct;
+            return Task.FromResult("<p>x</p>");
+        }
+
+        public Task<string> FetchAsync(HtmlFetchRequest request, CancellationToken ct = default) =>
+            throw new NotSupportedException();
     }
 
     private sealed class ThrowingFetcher : IHtmlFetcher

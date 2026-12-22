@@ -52,8 +52,10 @@ internal static class UrlText
     }
 
     /// <summary>
-    /// The path after <paramref name="marker"/> in an absolute or site-relative href, without its outer
-    /// slashes; null when the marker is missing or nothing follows it.
+    /// What follows <paramref name="marker"/> in an absolute URL's path, or anywhere in a site-relative
+    /// href, without its outer slashes; null when the marker is missing or nothing follows it. For hrefs
+    /// that end in a plain slug: a relative one keeps its query string, and Linux reads "/path" as a
+    /// file:/// URI, which percent-encodes characters that Windows leaves alone.
     /// </summary>
     public static string? PathAfter(string? href, string marker)
     {
