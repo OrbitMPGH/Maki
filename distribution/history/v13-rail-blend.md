@@ -1,6 +1,6 @@
 # v13: the series rail refit and Feel v11, confirm run (2026-12-22)
 
-"More like this" keeps its weights and its feel file. Wave 2 left two gains found on dev: the refitted blend `rail_fit2` and the Feel v11 vectors (`v11.md` section 7). Neither passed on confirm, alone or together.
+"More like this" keeps its weights and its feel file. Wave 2 left two gains found on dev: the refitted blend `rail_fit2` and the Feel v11 vectors (`v11.md` section 7). Neither passed on confirm, alone or together. The owner kept the current weights on 2026-12-22: a more famous first ten is not worth the `mu-human` gain.
 
 Working files: `.artifacts/reco-rail/` in the main checkout (`PLAN.frozen.md` holds the rule and the artifact hashes, `conf-*.txt` the full output, `paired.py`, `leaks.py` and `judged.py` the paired reports). No paid judge, no reader lists.
 
