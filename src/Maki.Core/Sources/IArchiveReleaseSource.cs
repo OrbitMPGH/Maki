@@ -16,7 +16,10 @@ public interface IArchiveReleaseSource
     /// <exception cref="ReleaseUnreadableException">The source cannot list this archive, now or later.</exception>
     Task<IReadOnlyList<string>> ReadPageNamesAsync(string path, CancellationToken ct = default);
 
-    /// <summary>Downloads the archive as it is to <paramref name="target"/>, whose folder exists.</summary>
+    /// <summary>
+    /// Downloads the archive as it is to <paramref name="target"/>, whose folder exists. Throws when the site stops
+    /// sending: the caller sets no time limit.
+    /// </summary>
     /// <param name="progress">Bytes received so far, and the total when the source says.</param>
     Task DownloadReleaseAsync(string path, string target, Action<long, long?>? progress = null, CancellationToken ct = default);
 }

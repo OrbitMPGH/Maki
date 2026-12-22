@@ -605,6 +605,8 @@ public class TorrentImportService(
 
         Directory.CreateDirectory(seriesDir);
 
+        var earlier = direct is null ? null : await EarlierTryAsync(item, series, ct);
+        var placed = new List<string>();
         var imported = new List<string>();
         var hardlinked = 0;
         var freshCopies = 0;
@@ -614,11 +616,12 @@ public class TorrentImportService(
             var target = Path.Combine(seriesDir, source.Name);
             if (direct is not null)
             {
-                target = FreeName(target, source.Size);
+                target = FreeName(target, source, earlier!);
             }
 
             if (!File.Exists(target))
             {
+                placed.Add(target);
                 try
                 {
                     // A CBZ or a zip under another name is placed as it is and can still be
@@ -646,6 +649,11 @@ public class TorrentImportService(
                     // an import most likely to throw something unforeseen, and a named file in the
                     // outcome beats an unhandled failure inside the completed-download job.
                     if (ex is IOException or UnauthorizedAccessException) HealthWriteProbe.Shared.Expire();
+                    if (direct is not null)
+                    {
+                        await DiscardUnrecordedAsync(series.Id, rootFolder.Path, placed);
+                    }
+
                     return new TorrentImportOutcome(
                         false, ex.Message, 0, 0, 0, 0, skipped, [], "error.torrentImport.copyFailed",
                         new { file = source.Name });
@@ -674,19 +682,28 @@ public class TorrentImportService(
         // skipped for the same reason — it may be a hardlink from an earlier run, and whatever
         // imported it already decided about its ComicInfo.
         var writeComicInfo = writeComicInfoSetting && freshCopies == imported.Count;
-        var (linked, unrecognized) = await cbzLinkService.LinkFilesAsync(
-            series, seriesDir, imported, sourceName ?? ProvenanceOf(ReleaseInfoOf(item)),
-            updateComicInfo: writeComicInfo, releaseName: ReleaseInfoOf(item)?.Title ?? item.Title,
-            replaceExisting: mode == TorrentImportMode.Replace, ct: ct, queueConversion: true,
-            // An upgrade may only take chapters off the files its verdict marked; a protected or
-            // already good file inside the volume's span keeps its chapter.
-            displaceableFileIds: mode == TorrentImportMode.Replace &&
-                                 upgrade is { ReplacedFileIds.Count: > 0 } or { AutoApproved: true }
-                ? upgrade.ReplacedFileIds.ToHashSet()
-                : null,
-            language: LanguageOf(item, upgrade),
-            // The catalogue names a direct release's language, so a series with no rows in it can get them.
-            buildChapters: direct is not null);
+        int linked, unrecognized;
+        try
+        {
+            (linked, unrecognized) = await cbzLinkService.LinkFilesAsync(
+                series, seriesDir, imported, sourceName ?? ProvenanceOf(ReleaseInfoOf(item)),
+                updateComicInfo: writeComicInfo, releaseName: ReleaseInfoOf(item)?.Title ?? item.Title,
+                replaceExisting: mode == TorrentImportMode.Replace, ct: ct, queueConversion: true,
+                // An upgrade may only take chapters off the files its verdict marked; a protected or
+                // already good file inside the volume's span keeps its chapter.
+                displaceableFileIds: mode == TorrentImportMode.Replace &&
+                                     upgrade is { ReplacedFileIds.Count: > 0 } or { AutoApproved: true }
+                    ? upgrade.ReplacedFileIds.ToHashSet()
+                    : null,
+                language: LanguageOf(item, upgrade),
+                // The catalogue names a direct release's language, so a series with no rows in it can get them.
+                buildChapters: direct is not null);
+        }
+        catch (Exception) when (direct is not null)
+        {
+            await DiscardUnrecordedAsync(series.Id, rootFolder.Path, placed);
+            throw;
+        }
 
         var importedRows = await ImportedRowsAsync(series, imported, ct);
         var hash = ReleaseInfoOf(item)?.TorrentHash;
@@ -1135,6 +1152,12 @@ public class TorrentImportService(
             .FirstOrDefaultAsync(r => r.SourceMappingId == direct.MappingId && r.Path == direct.Path, ct);
         if (row is not null)
         {
+            if (!DirectRelease.From(row, direct.Source).SameUpload(direct))
+            {
+                // Replaced on the site while it was downloading, so the file may be either upload.
+                return "error.download.directContentsDiffer";
+            }
+
             var listed = row.Markers;
             if (row.Contents == ReleaseContentState.FromPages && !markers.SetEquals(listed) ||
                 row.Contents == ReleaseContentState.FromName && markers.Any(n => n < listed.Min() || n > listed.Max()))
@@ -1373,19 +1396,89 @@ public class TorrentImportService(
 
     /// <summary>
     /// A name in the library for a direct release's file. Two groups may give a volume the same file name, and
-    /// taking the one already there for this one would link the wrong archive. The same size is an earlier try
-    /// of this import.
+    /// taking the one already there for this one would link the wrong archive. One an earlier try of this import
+    /// placed is used again, and so is the very same file.
     /// </summary>
-    private static string FreeName(string target, long size)
+    private static string FreeName(string target, ComicSource source, IReadOnlySet<string> earlier)
     {
         var folder = Path.GetDirectoryName(target)!;
         var stem = Path.GetFileNameWithoutExtension(target);
-        for (var n = 2; File.Exists(target) && new FileInfo(target).Length != size; n++)
+        for (var n = 2; File.Exists(target) && !earlier.Contains(Path.GetFileName(target)) && !SameBytes(source, target); n++)
         {
             target = Path.Combine(folder, $"{stem} ({n.ToString(CultureInfo.InvariantCulture)}){Path.GetExtension(target)}");
         }
 
         return target;
+    }
+
+    /// <summary>
+    /// The names in the series folder an earlier try of this queue row recorded before it failed. Their bytes
+    /// need not match the download's: a file built from a pack or given a ComicInfo never does.
+    /// </summary>
+    private async Task<HashSet<string>> EarlierTryAsync(DownloadQueueItem item, Series series, CancellationToken ct)
+    {
+        var info = ReleaseInfoOf(item)!;
+        var recorded = await db.ChapterFiles.AsNoTracking()
+            .Where(f => f.SeriesId == series.Id && f.SourceName == info.Provenance && f.ReleaseName == info.Title &&
+                        f.DateAdded >= item.QueuedAt)
+            .Select(f => f.RelativePath)
+            .ToListAsync(ct);
+        return recorded
+            .Select(LibraryPaths.ComparisonKey)
+            .Where(p => string.Equals(p, LibraryPaths.ComparisonKey(Path.Combine(series.FolderName, Path.GetFileName(p))),
+                StringComparison.OrdinalIgnoreCase))
+            .Select(p => Path.GetFileName(p))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// Takes back what a failed import placed and no row names, or the next try would find the names taken and
+    /// place a second copy beside them. Best effort.
+    /// </summary>
+    private async Task DiscardUnrecordedAsync(int seriesId, string rootPath, IReadOnlyList<string> placed)
+    {
+        try
+        {
+            var recorded = (await db.ChapterFiles.AsNoTracking()
+                    .Where(f => f.SeriesId == seriesId)
+                    .Select(f => f.RelativePath)
+                    .ToListAsync(CancellationToken.None))
+                .Select(LibraryPaths.ComparisonKey)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            foreach (var path in placed)
+            {
+                if (!recorded.Contains(LibraryPaths.ComparisonKey(Path.GetRelativePath(rootPath, path))))
+                {
+                    File.Delete(path);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Could not take back the files of a failed import for series {SeriesId}", seriesId);
+        }
+    }
+
+    private static bool SameBytes(ComicSource source, string target)
+    {
+        if (source is not { IsReadyToPlace: true, Entry: null } || new FileInfo(target).Length != new FileInfo(source.Path).Length)
+        {
+            return false;
+        }
+
+        using var first = File.OpenRead(source.Path);
+        using var second = File.OpenRead(target);
+        var (a, b) = (new byte[1 << 16], new byte[1 << 16]);
+        int read;
+        while ((read = first.ReadAtLeast(a, a.Length, throwOnEndOfStream: false)) > 0)
+        {
+            if (second.ReadAtLeast(b, b.Length, throwOnEndOfStream: false) != read || !a.AsSpan(0, read).SequenceEqual(b.AsSpan(0, read)))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private static string ProvenanceOf(ReleaseInfo? info) => info?.Provenance ?? "torrent:";

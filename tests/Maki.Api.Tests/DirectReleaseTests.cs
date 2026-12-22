@@ -1,5 +1,8 @@
 using System.IO.Compression;
 using System.Net;
+using System.Text.Json;
+using Maki.Api.Controllers;
+using Maki.Api.Dtos;
 using Maki.Api.Hubs;
 using Maki.Api.Services;
 using Maki.Core.Configuration;
@@ -10,6 +13,7 @@ using Maki.Core.Quality;
 using Maki.Core.Sources;
 using Maki.Core.Tests;
 using Maki.Data;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -197,6 +201,28 @@ public sealed class DirectReleaseTests : IDisposable
         return await Releases(db).SearchAsync(_world.SeriesId);
     }
 
+    private async Task<bool> IsBlockedAsync(string guid)
+    {
+        using var db = _world.Db.NewContext();
+        return (await Direct(db).OverviewAsync(_world.SeriesId, CancellationToken.None)).Single(r => r.Guid == guid).Blocked;
+    }
+
+    private async Task BlockAsync(string guid, bool blocked)
+    {
+        using var db = _world.Db.NewContext();
+        Assert.True(await Direct(db).SetBlockedAsync(_world.SeriesId, guid, blocked, null, CancellationToken.None));
+    }
+
+    private QueueController QueueController(MakiDbContext db) => new(
+        new TestLocalizer(), db, _world.Queue, _world.Batches(), null!, _world.Registry, Importer(db),
+        new EventBroadcaster(new NoopHubContext(), _world.Db.ScopeFactory()), null!, NullLogger<QueueController>.Instance, paths: _world.Paths);
+
+    private static string Code(IActionResult result) =>
+        JsonSerializer.SerializeToElement(Assert.IsAssignableFrom<ObjectResult>(result).Value).GetProperty("code").GetString()!;
+
+    private string[] InSeriesFolder() =>
+        [.. Directory.GetFiles(Path.Combine(_world.Library, "Kaguya")).Select(f => Path.GetFileName(f)).Order()];
+
     private void IndexerSetUp()
     {
         _world.Settings.Set(SettingKeys.ProwlarrUrl, "http://prowlarr.test");
@@ -296,6 +322,70 @@ public sealed class DirectReleaseTests : IDisposable
         Edit(db => db.Series.Single().ArchivedAt = DateTime.UtcNow);
 
         Assert.Equal(ReleaseRefusedException.SeriesArchived, await RefusedAsync(release));
+    }
+
+    [Fact]
+    public async Task Of_two_rows_for_one_archive_only_the_newer_is_ever_tried_again()
+    {
+        var guid = Volume(1, [1, 2, 3]);
+        var older = await GrabAsync(guid);
+        Edit(db => db.DownloadQueue.Single().Status = QueueStatus.Failed);
+        var newer = await GrabAsync(guid);
+
+        Assert.Equal(0, await _world.Queue.RequeueEligibleFailuresAsync(5));
+        using (var db = _world.Db.NewContext())
+        {
+            Assert.Equal(ReleaseRefusedException.AlreadyQueued, Code(await QueueController(db).Retry(older.Id, CancellationToken.None)));
+        }
+
+        Edit(db => db.DownloadQueue.Single(q => q.Id == newer.Id).Status = QueueStatus.Failed);
+        Assert.Equal(1, await _world.Queue.RequeueEligibleFailuresAsync(5));
+        Assert.Equal((QueueStatus.Failed, QueueStatus.Queued), (Row(older.Id).Status, Row(newer.Id).Status));
+    }
+
+    [Fact]
+    public async Task Two_grabs_at_once_queue_the_archive_once()
+    {
+        var guid = Volume(1, [1, 2, 3]);
+
+        var tries = await Task.WhenAll(Enumerable.Range(0, 6).Select(_ => Task.Run(async () =>
+        {
+            try
+            {
+                await GrabAsync(guid);
+                return "";
+            }
+            catch (ReleaseRefusedException ex)
+            {
+                return ex.Key;
+            }
+        })));
+
+        Assert.Single(Rows());
+        Assert.Equal(5, tries.Count(k => k == ReleaseRefusedException.AlreadyQueued));
+    }
+
+    [Fact]
+    public async Task Grabbing_a_proposal_whose_file_was_replaced_says_so()
+    {
+        Chapters(3, withFiles: true);
+        var release = await FindAsync(Volume(1, [1, 2, 3]));
+        Edit(db =>
+        {
+            db.TorrentProposals.Add(new TorrentProposal
+            {
+                SeriesId = _world.SeriesId, ReleaseGuid = release.Guid, Title = release.Title,
+                ReleaseInfoJson = JsonSerializer.Serialize(release, QualitySnapshot.Json)
+            });
+            db.SourceReleases.Single().SizeBytes = 2000;
+        });
+
+        using var db = _world.Db.NewContext();
+        var controller = new UpgradesController(new UpgradeEvaluationService(db, TestQuality.Create(_world.Registry)), db,
+            new TestLocalizer(), NullLogger<UpgradesController>.Instance);
+        var result = await controller.GrabProposal(db.TorrentProposals.Single().Id, Torrents(db), new TestCurrentUser(5), CancellationToken.None);
+
+        Assert.Equal(ReleaseRefusedException.DirectChanged, Code(result));
     }
 
     // ---- Volume search
@@ -417,6 +507,69 @@ public sealed class DirectReleaseTests : IDisposable
 
         await VolumeSearchAsync();
         Assert.Single(Rows());
+    }
+
+    [Fact]
+    public async Task A_volume_turned_down_at_import_is_blocked_at_once_and_stays_unblocked()
+    {
+        Chapters(3, withFiles: true, onDisk: true);
+        var guid = Volume(1, [1, 2, 3]);
+        var item = await GrabAsync(guid);
+        await ProcessAsync(item.Id);
+        using (var db = _world.Db.NewContext())
+        {
+            Assert.IsType<NoContentResult>(await QueueController(db)
+                .Import(item.Id, new ImportDecisionDto(ImportDecision.Reject), CancellationToken.None));
+        }
+
+        Assert.True(await IsBlockedAsync(guid));
+        await VolumeSearchAsync();
+        Assert.Single(Rows());
+
+        await BlockAsync(guid, false);
+        await VolumeSearchAsync();
+
+        Assert.False(await IsBlockedAsync(guid));
+        Assert.Equal(2, Rows().Count);
+    }
+
+    [Fact]
+    public async Task A_block_is_for_the_file_the_site_had_then()
+    {
+        Chapters(3, withFiles: true);
+        var guid = Volume(1, [1, 2, 3]);
+        await BlockAsync(guid, true);
+
+        Edit(db => db.SourceReleases.Single().UploadedAt = Uploaded.AddDays(1));
+        Assert.False(await IsBlockedAsync(guid));
+        await BlockAsync(guid, true);
+        Assert.True(await IsBlockedAsync(guid));
+        await VolumeSearchAsync();
+        Assert.Empty(Rows());
+
+        Edit(db => db.SourceReleases.Single().UploadedAt = Uploaded.AddDays(2));
+        await VolumeSearchAsync();
+        Assert.Single(Rows());
+    }
+
+    [Theory]
+    [InlineData("en", 1)]
+    [InlineData("fr", 0)]
+    public async Task The_approval_sweep_checks_the_language_of_the_files_the_library_has_now(string language, int approved)
+    {
+        Chapters(3, withFiles: true);
+        Edit(db => db.Chapters.ToList().ForEach(c => c.Language = language));
+        _world.Settings.Set(SettingKeys.UpgradesAutoApprove, "true");
+        var release = await FindAsync(Volume(1, [1, 2, 3]));
+        Edit(db => db.TorrentProposals.Add(new TorrentProposal
+        {
+            SeriesId = _world.SeriesId, ReleaseGuid = release.Guid, Title = release.Title, SizeBytes = 1000,
+            ReasonsJson = "[\"whole_series_pack\"]",
+            ReleaseInfoJson = JsonSerializer.Serialize(release, QualitySnapshot.Json)
+        }));
+
+        using var db = _world.Db.NewContext();
+        Assert.Equal(approved, await Torrents(db).AutoApprovePendingAsync(CancellationToken.None));
     }
 
     [Fact]
@@ -543,18 +696,78 @@ public sealed class DirectReleaseTests : IDisposable
     }
 
     [Fact]
-    public async Task Another_file_of_the_same_name_in_the_series_folder_is_never_taken_for_the_download()
+    public async Task A_file_replaced_on_the_site_while_it_downloads_waits_for_a_decision()
+    {
+        Chapters(3, withFiles: false);
+        var item = await GrabAsync(Volume(1, [1, 2, 3]));
+        var works = _source.OnDownload;
+        _source.OnDownload = (path, target, ct) =>
+        {
+            Edit(db => db.SourceReleases.Single().UploadedAt = Uploaded.AddDays(1));
+            return works(path, target, ct);
+        };
+
+        await ProcessAsync(item.Id);
+
+        Assert.Equal((QueueStatus.AwaitingImport, "error.download.directContentsDiffer"), (Row(item.Id).Status, Row(item.Id).ErrorKey));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task An_import_tried_again_leaves_one_copy(bool recorded)
+    {
+        Chapters(3, withFiles: false);
+        var item = await GrabAsync(Volume(1, [1, 2, 3]));
+        // Before the file's row is written, or right after it.
+        Edit(db => db.Database.ExecuteSqlRaw(recorded
+            ? "CREATE TRIGGER broken BEFORE UPDATE OF ChapterFileId ON Chapters BEGIN SELECT RAISE(ABORT, 'broken'); END"
+            : "CREATE TRIGGER broken BEFORE INSERT ON ChapterFiles BEGIN SELECT RAISE(ABORT, 'broken'); END"));
+        await ProcessAsync(item.Id);
+        Assert.Equal(QueueStatus.Failed, Row(item.Id).Status);
+        Assert.Equal(recorded ? 1 : 0, InSeriesFolder().Length);
+        if (recorded)
+        {
+            // What a ComicInfo rewrite does to the size.
+            await File.AppendAllTextAsync(Path.Combine(_world.Library, "Kaguya", InSeriesFolder()[0]), "rewritten");
+        }
+
+        Edit(db =>
+        {
+            db.Database.ExecuteSqlRaw("DROP TRIGGER broken");
+            db.DownloadQueue.Single().Status = QueueStatus.Queued;
+        });
+        await ProcessAsync(item.Id);
+
+        Assert.Equal(QueueStatus.Completed, Row(item.Id).Status);
+        Assert.Equal(["Kaguya Vol.1.cbz"], InSeriesFolder());
+        using var db = _world.Db.NewContext();
+        Assert.Single(db.ChapterFiles);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Another_file_of_the_same_name_in_the_series_folder_is_never_taken_for_the_download(bool sameSize)
     {
         Chapters(3, withFiles: false);
         var item = await GrabAsync(Volume(1, [1, 2, 3]));
         var folder = Directory.CreateDirectory(Path.Combine(_world.Library, "Kaguya")).FullName;
         var other = Path.Combine(folder, "Kaguya v01 (Digital) (1r0n).cbz");
-        await File.WriteAllTextAsync(other, "somebody else's");
+        var theirs = "somebody else's";
+        if (sameSize)
+        {
+            var probe = Path.Combine(_world.Root, "probe.cbz");
+            Cbz(probe, _archives[item.SourceChapterId!]);
+            theirs = theirs.PadRight((int)new FileInfo(probe).Length);
+        }
+
+        await File.WriteAllTextAsync(other, theirs);
 
         await ProcessAsync(item.Id);
 
         Assert.Equal(QueueStatus.Completed, Row(item.Id).Status);
-        Assert.Equal("somebody else's", await File.ReadAllTextAsync(other));
+        Assert.Equal(theirs, await File.ReadAllTextAsync(other));
         using var db = _world.Db.NewContext();
         Assert.Equal(3, db.Chapters.Count(c => c.ChapterFileId != null));
     }

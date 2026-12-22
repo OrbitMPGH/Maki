@@ -480,15 +480,17 @@ public class DownloadWorkerHostedService(
                     // worker giving up on it.
                     var workCancellation = queue.WorkCancellationToken(queueItemId);
                     using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct, workCancellation);
-                    deadline.CancelAfter(itemTimeout);
                     if (await scope.ServiceProvider.GetRequiredService<MakiDbContext>().DownloadQueue
                             .AnyAsync(q => q.Id == queueItemId && q.Protocol == AcquisitionProtocol.Direct, deadline.Token))
                     {
+                        // No deadline: a whole pack can rightly take hours and would start over, and a download
+                        // that stops moving ends itself (IArchiveReleaseSource.DownloadReleaseAsync).
                         await scope.ServiceProvider.GetRequiredService<DirectReleaseProcessor>()
                             .ProcessAsync(queueItemId, deadline.Token);
                     }
                     else
                     {
+                        deadline.CancelAfter(itemTimeout);
                         await scope.ServiceProvider.GetRequiredService<ChapterDownloadProcessor>()
                             .ProcessAsync(queueItemId, deadline.Token);
                     }

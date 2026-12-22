@@ -1017,8 +1017,9 @@ public class CbzLinkService(
     /// file whose provider volume-range covered only part of its contents still gets the
     /// rest — and a rescan picks up chapters that appeared after the file was first linked.
     /// Takes unlinked chapters and, when <paramref name="replaceExisting"/> allows, chapters on
-    /// single-chapter files; never one already on another volume. Returns the number of chapters
-    /// newly linked.
+    /// single-chapter files; never one already on another volume. A chapter file named for a range
+    /// ("c001-010") is filled the same way, but takes nothing from another file. Returns the number of
+    /// chapters newly linked.
     /// </summary>
     private int FillVolumeContents(
         List<Chapter> chapters, ILookup<decimal, Chapter> byNumber,
@@ -1028,21 +1029,25 @@ public class CbzLinkService(
         var linked = 0;
         foreach (var (fileId, path, parsed) in files)
         {
-            if (!parsed.IsVolume || !File.Exists(path))
+            if ((!parsed.IsVolume && parsed.Chapters is null) || !File.Exists(path))
             {
                 continue;
             }
 
             var filled = 0;
-            var languages = ChapterFileLanguage.ForVolume(
-                ChapterFileLanguage.FromName(path, ChapterFileLanguage.SeriesLanguages(chapters)));
+            var languages = ChapterFileLanguage.FromName(path, ChapterFileLanguage.SeriesLanguages(chapters));
+            if (parsed.IsVolume)
+            {
+                languages = ChapterFileLanguage.ForVolume(languages);
+            }
+
             foreach (var number in parsed.Contents(Markers(path), chapters.Select(c => c.Number)))
             {
                 var numbered = byNumber[number];
                 var chapter = numbered.FirstOrDefault(c => c.ChapterFileId == null && ChapterFileLanguage.Allows(languages, c))
                               ?? numbered.FirstOrDefault(c =>
                                   c.ChapterFileId != fileId && ChapterFileLanguage.Allows(languages, c) &&
-                                  VolumeMayTake(c, volumeFileIds, replaceExisting, displaceable));
+                                  VolumeMayTake(c, volumeFileIds, replaceExisting && parsed.IsVolume, displaceable));
                 if (chapter != null)
                 {
                     chapter.ChapterFileId = fileId;

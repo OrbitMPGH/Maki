@@ -53,6 +53,22 @@ public sealed class SourceReleaseTests : IDisposable
     private static IReadOnlyList<string> PagesOf(params int[] chapters) => [.. chapters.Select(c => $"Title - c{c:000} (v01) - p001.jpg")];
 
     [Fact]
+    public async Task A_source_that_needs_a_login_is_read_only_while_it_has_one()
+    {
+        _source.Capabilities = SourceCapabilities.NeedsLogin;
+        _source.Files = [Volume(1)];
+        _source.Pages = _ => PagesOf(1, 2);
+        await SyncAsync(Seed());
+
+        Assert.Equal(new ReleaseContentsRun(0, 0), await ReadAsync());
+        Assert.Empty(_source.Asked);
+        Assert.Equal(ReleaseContentState.Unread, Assert.Single(Stored()).Contents);
+
+        _source.LoggedIn = true;
+        Assert.Equal(1, (await ReadAsync()).Read);
+    }
+
+    [Fact]
     public async Task Sync_keeps_every_groups_archive_and_drops_the_ones_that_are_gone()
     {
         var seriesId = Seed();

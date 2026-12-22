@@ -41,6 +41,12 @@ public class ReleaseContentsReader(
                 continue;
             }
 
+            // Signed out, every read fails, and each would push its release's next try back by up to a week.
+            if (source.Capabilities.HasFlag(SourceCapabilities.NeedsLogin) && !await SourceAvailability.HasLoginAsync(source, ct))
+            {
+                continue;
+            }
+
             var now = time.GetUtcNow().UtcDateTime;
             // First volumes first: a later one is confirmed by the volume before it.
             var due = await db.SourceReleases.AsNoTracking()

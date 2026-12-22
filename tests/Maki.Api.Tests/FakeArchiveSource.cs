@@ -3,14 +3,16 @@ using Maki.Core.Sources;
 namespace Maki.Api.Tests;
 
 /// <summary>A source whose series folder holds volume archives, as Madokami's do.</summary>
-internal sealed class FakeArchiveSource : ISource, IArchiveReleaseSource
+internal sealed class FakeArchiveSource : ISource, IArchiveReleaseSource, ILoginSource
 {
     public const string SourceName = "archives";
 
     public string Name => SourceName;
     public string DisplayName => "Archives";
     public string BaseUrl => "https://archives.test";
-    public SourceCapabilities Capabilities => SourceCapabilities.None;
+    public SourceCapabilities Capabilities { get; set; } = SourceCapabilities.None;
+    public bool LoggedIn { get; set; }
+    public Task<bool> HasLoginAsync(CancellationToken ct = default) => Task.FromResult(LoggedIn);
     public IReadOnlyList<string> SupportedLanguages => ["en"];
 
     public List<SourceReleaseFile> Files { get; set; } = [];

@@ -29,6 +29,9 @@ public sealed record DirectRelease(
     /// </summary>
     public static string ProvenanceOf(string source) => $"{Protocol}:{source}";
 
+    /// <summary>Whether both are the file the site had at one time, not one it was replaced with since.</summary>
+    public bool SameUpload(DirectRelease other) => SizeBytes == other.SizeBytes && UploadedAt == other.UploadedAt;
+
     /// <summary>What the name covers: the volumes the source files it under, else what the title says.</summary>
     public ReleaseSpan SpanOf(string title) => VolumeStart is { } start
         ? new ReleaseSpan(new NumberRange(start, VolumeEnd ?? start), [])

@@ -23,6 +23,42 @@ public sealed record DirectReleaseDto(
 /// </summary>
 public class DirectReleaseService(MakiDbContext db, SourceRegistry sources, SourceAvailability availability)
 {
+    /// <summary>
+    /// Held over checking <see cref="OnQueue"/> and putting a row on the queue. A chapter has a unique index for
+    /// this; an archive has none, and two rows would download and import it twice.
+    /// </summary>
+    public static readonly SemaphoreSlim QueueGate = new(1, 1);
+
+    /// <summary>The rows downloading, importing or waiting for this archive.</summary>
+    public static IQueryable<DownloadQueueItem> OnQueue(MakiDbContext db, int seriesId, int? mappingId, string? path) =>
+        db.DownloadQueue.Where(q => q.SeriesId == seriesId && q.Protocol == AcquisitionProtocol.Direct &&
+                                    q.SourceMappingId == mappingId && q.SourceChapterId == path &&
+                                    q.Status != QueueStatus.Completed && q.Status != QueueStatus.Failed && q.Status != QueueStatus.Cancelled);
+
+    /// <summary>
+    /// Whether what was decided about a release stands for what is on offer now. A file the site replaced is
+    /// another release under the same guid, and nobody has turned that one down.
+    /// </summary>
+    public static bool StillDecided(string decidedJson, DirectRelease? offered) =>
+        offered is null || UploadIn(decidedJson) is not { } decided || decided.SameUpload(offered);
+
+    private static readonly JsonSerializerOptions AnyCase = new() { PropertyNameCaseInsensitive = true };
+
+    private sealed record HoldsDirect(DirectRelease? Direct);
+
+    /// <summary>The upload in a stored search result or queue row, which are written with different casing.</summary>
+    private static DirectRelease? UploadIn(string json)
+    {
+        try
+        {
+            return JsonSerializer.Deserialize<HoldsDirect>(json, AnyCase)?.Direct;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>The registered archive sources Maki may download from now: switched on, and with a login where one is needed.</summary>
     public async Task<List<string>> UsableSourcesAsync(CancellationToken ct)
     {
@@ -97,9 +133,9 @@ public class DirectReleaseService(MakiDbContext db, SourceRegistry sources, Sour
             .Select(f => (f.SourceName, f.ReleaseName)).ToHashSet();
         var blocked = (await db.TorrentProposals.AsNoTracking()
                 .Where(p => p.SeriesId == seriesId && p.Status == TorrentProposalStatus.Dismissed)
-                .Select(p => p.ReleaseGuid)
+                .Select(p => new { p.ReleaseGuid, p.ReleaseInfoJson })
                 .ToListAsync(ct))
-            .ToHashSet(StringComparer.Ordinal);
+            .ToDictionary(p => p.ReleaseGuid, p => p.ReleaseInfoJson, StringComparer.Ordinal);
         return
         [
             .. found.Select(r =>
@@ -110,7 +146,7 @@ public class DirectReleaseService(MakiDbContext db, SourceRegistry sources, Sour
                     direct.VolumeStart, direct.VolumeEnd, chapters, JsonNamingPolicy.CamelCase.ConvertName(verdict.ToString()),
                     queued.Contains((direct.MappingId, direct.Path)),
                     imported.Contains((DirectRelease.ProvenanceOf(direct.Source), r.Title)),
-                    blocked.Contains(r.Guid));
+                    blocked.TryGetValue(r.Guid, out var decided) && StillDecided(decided, direct));
             })
         ];
     }
@@ -138,7 +174,7 @@ public class DirectReleaseService(MakiDbContext db, SourceRegistry sources, Sour
             {
                 SeriesId = seriesId,
                 ReleaseGuid = guid,
-                ReleaseInfoJson = JsonSerializer.Serialize(release, QualitySnapshot.Json),
+                ReleaseInfoJson = Stored(release),
                 Title = release.Title,
                 Indexer = release.Indexer,
                 SizeBytes = release.Size,
@@ -151,6 +187,11 @@ public class DirectReleaseService(MakiDbContext db, SourceRegistry sources, Sour
             return true;
         }
 
+        else if (blocked && await FindAsync(seriesId, guid, ct) is { } current)
+        {
+            row.ReleaseInfoJson = Stored(current);
+        }
+
         // Expired blocks nothing, so the next search may find it again.
         row.Status = blocked ? TorrentProposalStatus.Dismissed : TorrentProposalStatus.Expired;
         row.ResolvedByUserId = userId;
@@ -158,6 +199,8 @@ public class DirectReleaseService(MakiDbContext db, SourceRegistry sources, Sour
         await db.SaveChangesAsync(ct);
         return true;
     }
+
+    private static string Stored(ReleaseDto release) => JsonSerializer.Serialize(release, QualitySnapshot.Json);
 
     /// <summary>
     /// Refuses a release that cannot be downloaded as it was chosen: its source is unlinked or switched off, the
@@ -180,7 +223,7 @@ public class DirectReleaseService(MakiDbContext db, SourceRegistry sources, Sour
             throw new ReleaseRefusedException(ReleaseRefusedException.DirectGone, "The source no longer lists the release");
         }
 
-        if (row.SizeBytes != release.SizeBytes || row.UploadedAt != release.UploadedAt)
+        if (!DirectRelease.From(row, release.Source).SameUpload(release))
         {
             throw new ReleaseRefusedException(ReleaseRefusedException.DirectChanged, "The release was replaced by another upload");
         }

@@ -115,6 +115,10 @@ public class UpgradesController(
                 _ => Ok(new { queueItemId })
             };
         }
+        catch (ReleaseRefusedException ex)
+        {
+            return this.ReleaseRefused(localizer, ex);
+        }
         catch (Exception ex) when (ex is InvalidOperationException or HttpRequestException)
         {
             return this.Fail(localizer, "error.upgrades.grabFailed", new { detail = ex.Message });

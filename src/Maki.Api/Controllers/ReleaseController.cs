@@ -54,7 +54,7 @@ public class ReleaseController(
         }
         catch (ReleaseRefusedException ex)
         {
-            return Refused(ex);
+            return this.ReleaseRefused(localizer, ex);
         }
         catch (Exception ex) when (ex is InvalidOperationException or HttpRequestException)
         {
@@ -111,7 +111,7 @@ public class ReleaseController(
         }
         catch (ReleaseRefusedException ex)
         {
-            return Refused(ex);
+            return this.ReleaseRefused(localizer, ex);
         }
         catch (TorrentClientException ex)
         {
@@ -155,11 +155,6 @@ public class ReleaseController(
         await direct.SetBlockedAsync(request.SeriesId, request.Guid, blocked, user.UserId, ct)
             ? NoContent()
             : this.NotFoundMessage(localizer, ReleaseRefusedException.DirectGone);
-
-    private IActionResult Refused(ReleaseRefusedException ex) =>
-        ex.Key is ReleaseRefusedException.SeriesArchived or ReleaseRefusedException.AlreadyQueued
-        ? this.Conflict(localizer, ex.Key)
-        : this.Fail(localizer, ex.Key);
 
     private static ReleaseParsedDto Parsed(TorrentCandidateView v) => new(
         ReleaseSpanDto.From(v.Parsed.Span, v.WholeSeries),

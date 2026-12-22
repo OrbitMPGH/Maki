@@ -502,7 +502,8 @@ public class TorrentUpgradeService(
     {
         var release = best.Release with { Parsed = null };
         var row = await db.TorrentProposals.FirstOrDefaultAsync(p => p.SeriesId == seriesId && p.ReleaseGuid == release.Guid, ct);
-        if (row is { Status: TorrentProposalStatus.Dismissed or TorrentProposalStatus.Accepted })
+        if (row is { Status: TorrentProposalStatus.Dismissed or TorrentProposalStatus.Accepted } &&
+            DirectReleaseService.StillDecided(row.ReleaseInfoJson, release.Direct))
         {
             return null;
         }
@@ -630,7 +631,7 @@ public class TorrentUpgradeService(
                 return new SeriesVolumeSearchResult(true, 0, null, null, VolumeSearchReasons.SearchFailed);
             }
 
-            var blocked = await BlockedGuidsAsync(seriesId, ct);
+            var blocked = await BlockedGuidsAsync(seriesId, result.Releases, ct);
             var views = (await EvaluateAsync(seriesId, result.Releases, ct, judgeAdditions, scope))
                 .Where(v => !blocked.Contains(v.Release.Guid))
                 .Select(v => switchesOff ? v with { Verdict = v.Verdict.AtMostProposal(SpanVerdictReasons.UpgradesDisabled) } : v)
@@ -893,7 +894,11 @@ public class TorrentUpgradeService(
                 .Select(c => c.Language)
                 .Distinct()
                 .ToListAsync(ct);
-            if (stored?.Direct is null && ReleaseLanguage.Judge(fileLanguages, row.Title) is not null)
+            var otherLanguage = stored?.Direct is { } direct
+                ? fileLanguages.Count > 0 && !fileLanguages.Any(l => SourceLanguages.Same(
+                    string.IsNullOrWhiteSpace(l) ? FileNameBuilder.DefaultLanguage : l, direct.Language))
+                : ReleaseLanguage.Judge(fileLanguages, row.Title) is not null;
+            if (otherLanguage)
             {
                 continue;
             }
@@ -1263,14 +1268,16 @@ public class TorrentUpgradeService(
 
     /// <summary>
     /// Releases the user dismissed, reverted or turned down at import, and ones already downloading for
-    /// the series. A turned-down import is written down as a dismissed proposal here, so clearing the
-    /// queue history does not let the search grab it again.
+    /// the series. A turned-down import no proposal row names, as versions that did not write one left it, is
+    /// written down as dismissed here, so clearing the queue history does not let the search grab it again.
     /// </summary>
-    private async Task<HashSet<string>> BlockedGuidsAsync(int seriesId, CancellationToken ct)
+    /// <param name="found">What the search offers: a decision about an upload its source has replaced blocks nothing.</param>
+    private async Task<HashSet<string>> BlockedGuidsAsync(int seriesId, IReadOnlyList<ReleaseDto> found, CancellationToken ct)
     {
-        var dismissed = await db.TorrentProposals
-            .Where(p => p.SeriesId == seriesId && (p.Status == TorrentProposalStatus.Dismissed || p.Status == TorrentProposalStatus.Accepted))
-            .Select(p => p.ReleaseGuid)
+        var offered = found.Where(r => r.Direct is not null).ToLookup(r => r.Guid, r => r.Direct, StringComparer.Ordinal);
+        var proposals = await db.TorrentProposals
+            .Where(p => p.SeriesId == seriesId)
+            .Select(p => new { p.ReleaseGuid, p.Status, p.ReleaseInfoJson })
             .ToListAsync(ct);
         var torrents = await db.DownloadQueue
             .Where(q => q.SeriesId == seriesId && q.Protocol != AcquisitionProtocol.Scraper && q.ReleaseInfoJson != null &&
@@ -1278,8 +1285,12 @@ public class TorrentUpgradeService(
                          q.Status == QueueStatus.Cancelled && q.ErrorKey == RejectedImportKey))
             .Select(q => new { q.Status, Json = q.ReleaseInfoJson! })
             .ToListAsync(ct);
-        var blocked = dismissed.ToHashSet(StringComparer.Ordinal);
-        var recorded = dismissed.ToHashSet(StringComparer.Ordinal);
+        var blocked = proposals
+            .Where(p => p.Status is TorrentProposalStatus.Dismissed or TorrentProposalStatus.Accepted &&
+                        DirectReleaseService.StillDecided(p.ReleaseInfoJson, offered[p.ReleaseGuid].FirstOrDefault()))
+            .Select(p => p.ReleaseGuid)
+            .ToHashSet(StringComparer.Ordinal);
+        var recorded = proposals.Select(p => p.ReleaseGuid).ToHashSet(StringComparer.Ordinal);
         var declined = false;
         foreach (var row in torrents)
         {
@@ -1288,8 +1299,14 @@ public class TorrentUpgradeService(
                 continue;
             }
 
-            if (row.Status == QueueStatus.Cancelled && recorded.Add(info.Guid))
+            if (row.Status == QueueStatus.Cancelled)
             {
+                // Whatever the proposal row says is the later word: unblocking leaves it Expired.
+                if (!recorded.Add(info.Guid))
+                {
+                    continue;
+                }
+
                 await DeclineAsync(db, seriesId, row.Json, null, time.GetUtcNow().UtcDateTime, ct);
                 declined = true;
             }
@@ -1335,7 +1352,7 @@ public class TorrentUpgradeService(
         var row = db.TorrentProposals.Local.FirstOrDefault(p => p.SeriesId == seriesId && p.ReleaseGuid == release.Guid)
                   ?? await db.TorrentProposals.IgnoreQueryFilters()
                       .FirstOrDefaultAsync(p => p.SeriesId == seriesId && p.ReleaseGuid == release.Guid, ct);
-        if (row is { Status: TorrentProposalStatus.Dismissed or TorrentProposalStatus.Accepted })
+        if (row is { Status: TorrentProposalStatus.Dismissed } && DirectReleaseService.StillDecided(row.ReleaseInfoJson, release.Direct))
         {
             return;
         }
@@ -1352,6 +1369,10 @@ public class TorrentUpgradeService(
                 CreatedAtUtc = nowUtc
             };
             db.TorrentProposals.Add(row);
+        }
+        else if (release.Direct is not null)
+        {
+            row.ReleaseInfoJson = releaseInfoJson!;
         }
 
         row.Status = TorrentProposalStatus.Dismissed;

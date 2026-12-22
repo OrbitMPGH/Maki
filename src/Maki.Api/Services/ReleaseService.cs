@@ -309,13 +309,6 @@ public class ReleaseService(
         }
 
         await directReleases.EnsureCurrentAsync(seriesId, direct, ct);
-        if (await db.DownloadQueue.AnyAsync(q => q.SeriesId == seriesId && q.Protocol == AcquisitionProtocol.Direct &&
-                q.SourceMappingId == direct.MappingId && q.SourceChapterId == direct.Path &&
-                q.Status != QueueStatus.Completed && q.Status != QueueStatus.Failed && q.Status != QueueStatus.Cancelled, ct))
-        {
-            throw new ReleaseRefusedException(ReleaseRefusedException.AlreadyQueued, "The release is already on the queue");
-        }
-
         var item = new DownloadQueueItem
         {
             SeriesId = seriesId,
@@ -333,8 +326,22 @@ public class ReleaseService(
             QueuedByUserId = queuedByUserId,
             UpgradeInfoJson = upgradeInfoJson
         };
-        db.DownloadQueue.Add(item);
-        await db.SaveChangesAsync(ct);
+        await DirectReleaseService.QueueGate.WaitAsync(ct);
+        try
+        {
+            if (await DirectReleaseService.OnQueue(db, seriesId, direct.MappingId, direct.Path).AnyAsync(ct))
+            {
+                throw new ReleaseRefusedException(ReleaseRefusedException.AlreadyQueued, "The release is already on the queue");
+            }
+
+            db.DownloadQueue.Add(item);
+            await db.SaveChangesAsync(ct);
+        }
+        finally
+        {
+            DirectReleaseService.QueueGate.Release();
+        }
+
         await queue.SignalAsync(item.Id, ct);
 
         logger.LogInformation("Queued '{Title}' from {Source} for series {SeriesId}", release.Title, direct.Source, seriesId);

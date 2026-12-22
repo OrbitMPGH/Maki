@@ -1559,6 +1559,10 @@ public class DownloadQueueService(
                         (q.ErrorKey == null || !skipped.Contains(q.ErrorKey)) &&
                         (manual || q.NextAttempt == null || q.NextAttempt <= now) &&
                         (q.ChapterId == null || !db.DownloadQueue.Any(o => o.ActiveChapterId == q.ChapterId)) &&
+                        // An archive grabbed again since is the newer row's business, however that one ended.
+                        (q.Protocol != AcquisitionProtocol.Direct || !db.DownloadQueue.Any(o =>
+                            o.Id > q.Id && o.Protocol == AcquisitionProtocol.Direct && o.SeriesId == q.SeriesId &&
+                            o.SourceMappingId == q.SourceMappingId && o.SourceChapterId == q.SourceChapterId)) &&
                         (q.UpgradeInfoJson != null || q.Chapter == null || !(
                             (q.Chapter.ChapterFile != null && q.Chapter.ChapterFile.DateAdded >= q.QueuedAt) ||
                             (q.Chapter.FileRemovedAt != null && q.Chapter.FileRemovedAt >= q.QueuedAt))))
@@ -1616,9 +1620,29 @@ public class DownloadQueueService(
     /// Writes a retried row's status, next attempt and error columns, set on <paramref name="item"/> by the
     /// caller, only while the row is still Failed: a sweep, a bulk retry or a worker may have taken it since
     /// it was read, and a plain save would hand a claimed row to a second worker. False when it is no longer
-    /// Failed, or its chapter went active on another row meanwhile (the one-active-row index).
+    /// Failed, or its chapter or archive went active on another row meanwhile (the one-active-row index, and
+    /// <see cref="DirectReleaseService.QueueGate"/>).
     /// </summary>
     public static async Task<bool> SaveRequeueAsync(MakiDbContext db, DownloadQueueItem item, CancellationToken ct)
+    {
+        if (item.Protocol != AcquisitionProtocol.Direct)
+        {
+            return await WriteRequeueAsync(db, item, ct);
+        }
+
+        await DirectReleaseService.QueueGate.WaitAsync(ct);
+        try
+        {
+            return !await DirectReleaseService.OnQueue(db, item.SeriesId, item.SourceMappingId, item.SourceChapterId).AnyAsync(ct) &&
+                   await WriteRequeueAsync(db, item, ct);
+        }
+        finally
+        {
+            DirectReleaseService.QueueGate.Release();
+        }
+    }
+
+    private static async Task<bool> WriteRequeueAsync(MakiDbContext db, DownloadQueueItem item, CancellationToken ct)
     {
         var (id, status, nextAttempt) = (item.Id, item.Status, item.NextAttempt);
         var (key, args, message) = (item.ErrorKey, item.ErrorParamsJson, item.ErrorMessage);

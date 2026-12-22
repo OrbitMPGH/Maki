@@ -473,6 +473,13 @@ public class QueueController(
             return null;
         }
 
+        if (item.Protocol == AcquisitionProtocol.Direct &&
+            await DirectReleaseService.OnQueue(db, item.SeriesId, item.SourceMappingId, item.SourceChapterId)
+                .AnyAsync(q => q.Id != item.Id, ct))
+        {
+            return this.Conflict(localizer, ReleaseRefusedException.AlreadyQueued);
+        }
+
         return item.ChapterId is { } chapterId &&
                await db.DownloadQueue.AnyAsync(q => q.ActiveChapterId == chapterId && q.Id != item.Id, ct)
             ? this.Conflict(localizer, "error.chapter.alreadyQueued")
@@ -530,7 +537,8 @@ public class QueueController(
     /// </summary>
     [Authorize(Policy = Policies.ManageDownloadQueue)]
     [HttpPost("{id:int}/import")]
-    public async Task<IActionResult> Import(int id, [FromBody] ImportDecisionDto request, CancellationToken ct)
+    public async Task<IActionResult> Import(
+        int id, [FromBody] ImportDecisionDto request, CancellationToken ct, [FromServices] ICurrentUser? user = null)
     {
         var item = await db.DownloadQueue
             .Include(q => q.Series)!.ThenInclude(s => s!.RootFolder)
@@ -568,7 +576,7 @@ public class QueueController(
             // as no change and never be written.
             db.Entry(item).Property(q => q.Status).OriginalValue = QueueStatus.Importing;
             item.Status = QueueStatus.Importing;
-            return await SettleImportAsync(item, request, ct);
+            return await SettleImportAsync(item, request, user, ct);
         }
         finally
         {
@@ -577,7 +585,7 @@ public class QueueController(
     }
 
     private async Task<IActionResult> SettleImportAsync(
-        DownloadQueueItem item, ImportDecisionDto request, CancellationToken ct)
+        DownloadQueueItem item, ImportDecisionDto request, ICurrentUser? user, CancellationToken ct)
     {
         if (request.Mode == ImportDecision.Reject)
         {
@@ -590,7 +598,8 @@ public class QueueController(
                 item.UpgradeInfoJson = rejected.Serialize();
             }
 
-            await db.SaveChangesAsync(ct);
+            // Saves the row with it.
+            await BlockReleasesAsync([(item.SeriesId, item.ReleaseInfoJson)], user, ct);
             DeleteStaging(item.Id, item.Protocol);
             await batches.DiscardAsync(item.SeriesId, item.Id);
             await Broadcast(item);
