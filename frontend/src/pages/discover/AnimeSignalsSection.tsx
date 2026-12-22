@@ -393,6 +393,7 @@ export function AnimeSignalRow({ entry }: { entry: AnimeSignalEntry }) {
       case 'library': return t`Already on your shelf, so your own reading counts instead`
       case 'feedback': return t`You rated this one yourself, so the anime is not counted again`
       case 'ignored': return t`You excluded this title from recommendations`
+      case 'mangaList': return t`On your tracker's manga list, so your reading there counts instead`
       default: return null
     }
   })()

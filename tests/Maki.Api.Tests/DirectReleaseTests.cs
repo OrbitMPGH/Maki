@@ -146,6 +146,8 @@ public sealed partial class DirectReleaseTests : IDisposable
             NullLogger<TorrentImportService>.Instance, paths: _world.Paths);
     }
 
+    private readonly NoopHubContext _hub = new();
+
     private async Task ProcessAsync(int itemId, CancellationToken ct = default)
     {
         var services = new ServiceCollection();
@@ -155,7 +157,7 @@ public sealed partial class DirectReleaseTests : IDisposable
         using var db = _world.Db.NewContext();
         var processor = new DirectReleaseProcessor(db, _world.Registry, Direct(db), _world.Queue, _batches, Substitution(db), _world.Paths,
             provider.GetRequiredService<IServiceScopeFactory>(),
-            new EventBroadcaster(new NoopHubContext(), _world.Db.ScopeFactory()), null!, _world.Notifications, _world.Inbox,
+            new EventBroadcaster(_hub, _world.Db.ScopeFactory()), null!, _world.Notifications, _world.Inbox,
             new TestLocalizer(), new TestUserLocaleResolver(), NullLogger<DirectReleaseProcessor>.Instance)
         {
             ProgressEvery = TimeSpan.FromMilliseconds(20)
@@ -167,7 +169,7 @@ public sealed partial class DirectReleaseTests : IDisposable
         db, _world.Settings, _world.Queue, _batches, Direct(db), Releases(db), Sources.Resolver(_world.Registry, _world.Availability),
         new SourceOrderService(_world.Registry, TestQuality.Create(_world.Registry)), _world.Registry,
         new ReleaseContentsReader(db, _world.Registry, _world.Availability, _world.Queue, TimeProvider.System, NullLogger<ReleaseContentsReader>.Instance),
-        NullLogger<VolumeSubstitution>.Instance)
+        new EventBroadcaster(_hub, _world.Db.ScopeFactory()), NullLogger<VolumeSubstitution>.Instance)
     {
         ReadFor = _readFor
     };
@@ -370,8 +372,7 @@ public sealed partial class DirectReleaseTests : IDisposable
         using var separate = new DirectReleaseTests(new TestDb(file, connectionPerContext: true));
         var guid = separate.Volume(1, [1, 2, 3]);
 
-        // Every one gets as far as the gate before any may pass it. The contexts share one connection, so letting
-        // them read at the same time would fail on that instead.
+        // Every one gets as far as the gate before any may pass it.
         await DirectReleaseService.QueueGate.WaitAsync();
         List<Task<string>> grabs;
         try

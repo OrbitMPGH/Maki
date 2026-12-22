@@ -1222,6 +1222,7 @@ try
     builder.Services.AddScoped<SeriesRequestSubmitter>();
     builder.Services.AddSingleton<AnimeSignalSources>();
     builder.Services.AddSingleton<AnimeSignalSyncService>();
+    builder.Services.AddSingleton<MangaListSignalService>();
     builder.Services.AddScoped<AnimeResumeService>();
     builder.Services.AddSingleton<AnimeResumePendingService>();
     builder.Services.AddSingleton<PendingReadImportService>();
@@ -1390,6 +1391,15 @@ try
             .ForJob(Maki.Api.Jobs.AnimeSignalJob.Key)
             .WithIdentity("anime-signal-trigger")
             .StartAt(DateTimeOffset.UtcNow.AddMinutes(5))
+            .WithSimpleSchedule(s => s.WithIntervalInHours(1).RepeatForever().WithMisfireHandlingInstructionFireNow()));
+
+        // Hourly tick; MangaListSignalService reads each opted-in list once a day. The switch in the
+        // tracker settings triggers it too.
+        q.AddJob<Maki.Api.Jobs.MangaListSignalJob>(j => j.WithIdentity(Maki.Api.Jobs.MangaListSignalJob.Key));
+        q.AddTrigger(t => t
+            .ForJob(Maki.Api.Jobs.MangaListSignalJob.Key)
+            .WithIdentity("manga-list-signal-trigger")
+            .StartAt(DateTimeOffset.UtcNow.AddMinutes(20))
             .WithSimpleSchedule(s => s.WithIntervalInHours(1).RepeatForever().WithMisfireHandlingInstructionFireNow()));
 
         // Stable job key so the settings endpoint can trigger a refresh on demand. Without a dump

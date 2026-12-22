@@ -2343,11 +2343,15 @@ List<Request> BuildJsonlRequests()
                 seedDates[long.Parse(prop.Name, CultureInfo.InvariantCulture)] = read;
             }
 
-            if (seeds.Any(id => !seedDates.ContainsKey(id)))
+            if (seeds.Any(id => !seedDates.ContainsKey(id) && !IdSet("unread").Contains(id)))
             {
                 throw new InvalidOperationException($"requests-jsonl line {lineNo}: a seed has no entry in seed_dates.");
             }
         }
+
+        HashSet<long> IdSet(string name) => root.TryGetProperty(name, out var ids)
+            ? ids.EnumerateArray().Select(e => e.GetInt64()).ToHashSet()
+            : [];
 
         var positives = new Dictionary<long, double>();
         if (root.TryGetProperty("positives", out var posEl) && posEl.ValueKind == JsonValueKind.Array)
@@ -2391,6 +2395,9 @@ List<Request> BuildJsonlRequests()
                 : null,
             MaxPublishDate = maxPublishDate,
             SeedDates = seedDates,
+            Unread = IdSet("unread"),
+            Tracker = IdSet("tracker"),
+            Undated = IdSet("undated"),
             Cutoff = cutoffDate,
         });
     }
@@ -2448,7 +2455,7 @@ static IReadOnlyDictionary<long, double>? SeedWeightsOf(Variant variant, Request
         return variant.ScoreWeights ? request.Scores : null;
     }
 
-    return dating.Weigh(request.User, request.SeedDates!, request.Cutoff!.Value);
+    return dating.Weigh(request.User, request.SeedDates!, request.Cutoff!.Value, request.Unread, request.Tracker, request.Undated);
 }
 
 async Task<ResultRow> Score(Variant variant)
@@ -6132,6 +6139,10 @@ file sealed record RequestDigest(
             {
                 text.Append("|cut=").Append(requests[i].Cutoff!.Value.DayNumber).Append("|dates=")
                     .AppendJoin(',', dates.OrderBy(k => k.Key).Select(k => $"{k.Key}:{k.Value.DayNumber}"));
+                foreach (var (name, ids) in new[] { ("tracker", requests[i].Tracker), ("undated", requests[i].Undated) })
+                {
+                    if (ids.Count > 0) text.Append('|').Append(name).Append('=').AppendJoin(',', ids.Order());
+                }
             }
 
             text.Append('\n');
@@ -6439,6 +6450,15 @@ file record Request(
 
     /// <summary>Last dated read of each seed before <see cref="Cutoff"/>, on temporal requests only.</summary>
     public IReadOnlyDictionary<long, DateOnly>? SeedDates { get; set; }
+
+    /// <summary>Seeds that stand for library titles nobody has opened. `dateshelf` leaves them at neutral weight.</summary>
+    public IReadOnlySet<long> Unread { get; set; } = new HashSet<long>();
+
+    /// <summary>Dated seeds that stand for titles only a tracker list has. `datecap` caps what they add.</summary>
+    public IReadOnlySet<long> Tracker { get; set; } = new HashSet<long>();
+
+    /// <summary>Dated seeds whose date `dateshelf` must not see, as on a list without read dates.</summary>
+    public IReadOnlySet<long> Undated { get; set; } = new HashSet<long>();
 
     /// <summary>The day a temporal request stands on.</summary>
     public DateOnly? Cutoff { get; set; }
@@ -7715,7 +7735,7 @@ file sealed record Variant(
 /// top, so the weight can go far lower than the app's rule lets it. <c>daterank</c> does the same with
 /// the number of titles read more recently in place of the age in days. <c>datefloor</c> is the floor of
 /// whichever rule is in use. <c>dateshelf</c> runs the app's own <see cref="TasteWeights.ForShelf"/> at
-/// that half-life, on top of its default rule.
+/// that half-life, on top of its default rule, and <c>datecap</c> adds the cap a tracker list gets.
 /// </para>
 /// <para>
 /// Real shelves hold many titles without a read date, so <c>undatedshare</c> (a fixed share of titles per reader) and
@@ -7738,6 +7758,7 @@ file sealed record SeedDating
     private double UndatedWeight { get; init; } = 1;
     private double KeepShare { get; init; }
     private double KeepWeight { get; init; } = 1;
+    private bool Cap { get; init; }
 
     public static SeedDating? Apply(SeedDating? current, string key, string value)
     {
@@ -7750,6 +7771,7 @@ file sealed record SeedDating
             "datedecay" => dating with { DecayDays = Number() },
             "daterank" => dating with { RankTitles = Number() },
             "dateshelf" => dating with { ShelfDays = Number() },
+            "datecap" => dating with { Cap = bool.Parse(value) },
             "undatedshare" => dating with { UndatedShare = Number() },
             "undatedolder" => dating with { UndatedOlder = int.Parse(value, CultureInfo.InvariantCulture) },
             "undatedweight" => dating with { UndatedWeight = Number() },
@@ -7782,6 +7804,11 @@ file sealed record SeedDating
                 label.Append(CultureInfo.InvariantCulture, $",undated:share={UndatedShare},older={UndatedOlder},weight={UndatedWeight}");
             }
 
+            if (Cap)
+            {
+                label.Append(CultureInfo.InvariantCulture, $",cap={App.ShelfMinReadTotal}");
+            }
+
             if (KeepShare > 0)
             {
                 label.Append(CultureInfo.InvariantCulture, $",keep:share={KeepShare},weight={KeepWeight}");
@@ -7791,7 +7818,9 @@ file sealed record SeedDating
         }
     }
 
-    public Dictionary<long, double> Weigh(int user, IReadOnlyDictionary<long, DateOnly> dates, DateOnly cutoff)
+    public Dictionary<long, double> Weigh(
+        int user, IReadOnlyDictionary<long, DateOnly> dates, DateOnly cutoff, IReadOnlySet<long> unread, IReadOnlySet<long> tracker,
+        IReadOnlySet<long> undated)
     {
         if (ShelfDays > 0)
         {
@@ -7802,10 +7831,15 @@ file sealed record SeedDating
 
             // The app decides what an undated or rated title gets here, so these keys only hide dates.
             var signals = dates.ToDictionary(kv => kv.Key, kv =>
-                Finished(Hidden(user, kv.Key, cutoff.DayNumber - kv.Value.DayNumber) ? null : kv.Value));
-            return TasteWeights.ForShelf(
-                signals.ToDictionary(kv => kv.Key, kv => TasteWeights.Weight(kv.Value, cutoff, App)),
-                signals, cutoff, App with { ShelfHalfLifeDays = ShelfDays });
+                Finished(undated.Contains(kv.Key) || Hidden(user, kv.Key, cutoff.DayNumber - kv.Value.DayNumber) ? null : kv.Value));
+            var weights = signals.ToDictionary(kv => kv.Key, kv => TasteWeights.Weight(kv.Value, cutoff, App));
+            double? total = Cap
+                ? TasteWeights.ReadTotal(
+                    weights.Where(w => !tracker.Contains(w.Key)).Sum(w => w.Value),
+                    weights.Where(w => tracker.Contains(w.Key)).Sum(w => w.Value), unread.Count, App)
+                : null;
+            return TasteWeights.ForShelf(weights, signals, cutoff, App with { ShelfHalfLifeDays = ShelfDays },
+                readTotal: total, maxShare: Cap ? App.ShelfMaxShare : 1);
         }
 
         // Sorted ascending, so a title's rank is the number of titles read on a later day.

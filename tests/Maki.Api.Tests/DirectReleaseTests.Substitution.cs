@@ -1,9 +1,12 @@
+using Maki.Api.Controllers;
+using Maki.Api.Dtos;
 using Maki.Api.Jobs;
 using Maki.Api.Services;
 using Maki.Core.Configuration;
 using Maki.Core.Entities;
 using Maki.Core.Quality;
 using Maki.Core.Sources;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
 namespace Maki.Api.Tests;
@@ -771,5 +774,118 @@ public sealed partial class DirectReleaseTests
 
         Assert.Equal(sent + 1, _world.Notifications.Sent.Count);
         Assert.Contains("4", _world.Notifications.Sent[^1].Message.Body);
+    }
+
+    // ---- What the pages are told
+
+    /// <summary>The chapters each update of the volume's row named, in the order they were sent.</summary>
+    private List<int[]> Announced(int rowId) =>
+        [.. _hub.Sent.OfType<QueueItemDto>().Where(q => q.Id == rowId).Select(q => q.CoveredChapterIds?.Order().ToArray() ?? [])];
+
+    [Fact]
+    public async Task The_series_queue_names_every_chapter_a_volume_brings()
+    {
+        Chapters(4, withFiles: false);
+        Volume(1, [1, 2, 3]);
+        TakeVolumes();
+        await RequestAsync([1, 2, 3, 4]);
+        var volume = VolumeRow().Id;
+
+        async Task<List<QueueChapterStateDto>> RowsShownAsync()
+        {
+            using var db = _world.Db.NewContext();
+            return Assert.IsType<List<QueueChapterStateDto>>(
+                Assert.IsType<OkObjectResult>(await QueueController(db).SeriesChapters(_world.SeriesId, CancellationToken.None)).Value);
+        }
+
+        var shown = await RowsShownAsync();
+        Assert.Equal(ChapterIds(1, 2, 3, 4), shown.Select(r => r.ChapterId).Order());
+        Assert.Equal(ChapterIds(1, 2, 3), shown.Where(r => r.Id == volume).Select(r => r.ChapterId).Order());
+
+        Edit(db => db.DownloadQueue.Single(q => q.Id == volume).Status = QueueStatus.Cancelled);
+        Assert.Equal(ChapterIds(4), (await RowsShownAsync()).Select(r => r.ChapterId));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task An_update_names_the_chapters_that_joined_while_it_downloads(bool taken)
+    {
+        Chapters(3, withFiles: false);
+        var guid = Volume(1, [1, 2, 3]);
+        TakeVolumes();
+        await RequestAsync([1]);
+        var works = _source.OnDownload;
+        _source.OnDownload = async (path, target, ct) =>
+        {
+            if (taken)
+            {
+                await RequestAsync([1, 2, 3]);
+            }
+
+            await works(path, target, ct);
+        };
+
+        await ProcessAsync(VolumeRow().Id);
+
+        Assert.Equal(ChapterIds(1), Announced(VolumeRow().Id)[0]);
+        Assert.Equal(taken ? ChapterIds(1, 2, 3) : ChapterIds(1), Announced(VolumeRow().Id)[^1]);
+    }
+
+    [Fact]
+    public async Task Chapters_joining_a_volume_that_waits_are_announced_at_once()
+    {
+        Chapters(3, withFiles: false);
+        Volume(1, [1, 2, 3]);
+        TakeVolumes();
+        await RequestAsync([1]);
+        Assert.Empty(Announced(VolumeRow().Id));
+
+        await RequestAsync([1, 2, 3]);
+        Assert.Equal(ChapterIds(1, 2, 3), Assert.Single(Announced(VolumeRow().Id)));
+
+        await RequestAsync([1, 2, 3]);
+        Assert.Single(Announced(VolumeRow().Id));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_fallback_the_sweep_makes_is_announced(bool mapped)
+    {
+        Chapters(3, withFiles: false);
+        Volume(1, [1, 2, 3]);
+        TakeVolumes();
+        await RequestAsync([1, 2, 3]);
+        Edit(db =>
+        {
+            (db.DownloadQueue.Single().Status, db.DownloadQueue.Single().ErrorKey) = (QueueStatus.Failed, ReleaseRefusedException.DirectGone);
+            foreach (var mapping in db.SourceMappings)
+            {
+                mapping.Enabled = mapped;
+            }
+        });
+
+        await SweepAsync();
+
+        // With no source left nothing is queued, and the row no longer stands for anything either way.
+        Assert.Equal(mapped ? [1, 2, 3] : [], QueuedChapters());
+        Assert.Empty(Assert.Single(Announced(VolumeRow().Id)));
+    }
+
+    [Fact]
+    public async Task Once_its_chapters_go_their_own_way_an_update_says_so()
+    {
+        Chapters(3, withFiles: false);
+        Volume(1, [1, 2, 3]);
+        TakeVolumes();
+        _world.Settings.Set(SettingKeys.DownloadRetryEnabled, "false");
+        _source.OnDownload = (_, _, _) => throw new HttpRequestException("down");
+        await RequestAsync([1, 2, 3]);
+
+        await ProcessAsync(VolumeRow().Id);
+
+        Assert.Equal(ChapterIds(1, 2, 3), Announced(VolumeRow().Id)[0]);
+        Assert.Empty(Announced(VolumeRow().Id)[^1]);
     }
 }
