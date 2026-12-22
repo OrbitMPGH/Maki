@@ -255,11 +255,6 @@ export function executeSaveToShortlist(client: QueryClient, vars: SaveShortlistV
   return client.getMutationCache().build(client, saveToShortlistOptions(client)).execute(vars)
 }
 
-export function useSaveToShortlist() {
-  const client = useQueryClient()
-  return useMutation(saveToShortlistOptions(client))
-}
-
 /**
  * Saves several titles in one go (the trail's "Shortlist trail"), each with its own source. Resolves
  * to the ids this call created, which is what an Undo removes again, and how many saves failed: a
@@ -347,12 +342,6 @@ export function executeRemoveFromShortlist(
   return client.getMutationCache().build(client, removeFromShortlistOptions(client)).execute(vars)
 }
 
-/** Resolves to the removed entry, or undefined when there was none. Hand it to {@link useRestoreShortlistEntry} to undo. */
-export function useRemoveFromShortlist() {
-  const client = useQueryClient()
-  return useMutation(removeFromShortlistOptions(client))
-}
-
 function restoreShortlistEntryOptions(
   client: QueryClient,
 ): UseMutationOptions<void, Error, RemovedShortlistEntry> {
@@ -369,9 +358,4 @@ function restoreShortlistEntryOptions(
 
 export function executeRestoreShortlistEntry(client: QueryClient, entry: RemovedShortlistEntry): Promise<void> {
   return client.getMutationCache().build(client, restoreShortlistEntryOptions(client)).execute(entry)
-}
-
-export function useRestoreShortlistEntry() {
-  const client = useQueryClient()
-  return useMutation(restoreShortlistEntryOptions(client))
 }

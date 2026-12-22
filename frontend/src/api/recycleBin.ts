@@ -106,13 +106,6 @@ export function useDeleteManyFromRecycleBin() {
   })
 }
 
-export function useDeleteFromRecycleBin() {
-  return useApiMutation(
-    (id: number) => apiDelete<void>(`/recyclebin/${id}`),
-    { invalidates: ['recycle-bin'] },
-  )
-}
-
 export function useEmptyRecycleBin() {
   return useApiMutation(
     () => apiDelete<{ deleted: number; failed: number }>('/recyclebin'),

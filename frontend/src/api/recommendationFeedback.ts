@@ -288,13 +288,6 @@ export async function currentFeedbackRevision(client: QueryClient, id: number): 
   return state?.revision ?? 0
 }
 
-export function useFeedbackActivity(cursor?: number) {
-  return useQuery({
-    queryKey: ['feedback-activity', cursor],
-    queryFn: ({ signal }) => api<FeedbackPage<FeedbackActivity>>(`/recommendations/feedback/activity?limit=40${cursor ? `&cursor=${cursor}` : ''}`, { signal }),
-  })
-}
-
 export function useSignalOverrides() {
   return useApiQuery<SignalOverrideState[]>(['signal-overrides'], '/recommendations/signal-overrides')
 }

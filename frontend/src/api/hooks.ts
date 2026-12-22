@@ -1331,7 +1331,6 @@ export const DISCOVER_SECTION_LABELS: Record<DiscoverSectionKey, MessageDescript
 
 /** A custom rail's key in a page layout. Not in the section lists: which ones exist is per user. */
 export type RailKey = `rail:${number}`
-export type HomeRailKey = RailKey
 
 export type HomeLayoutKey = HomeSectionKey | RailKey
 
@@ -1617,14 +1616,6 @@ export function useCreateDiscoverPreset() {
   return useApiMutation(
     (body: { name: string; spec: SearchDefaults }) => apiPost<DiscoverPreset>('/discover/filters', body),
     { invalidates: ['discover-presets'], meta: { silent: true } },
-  )
-}
-
-export function useUpdateDiscoverPreset() {
-  return useApiMutation(
-    ({ id, ...body }: { id: number; name?: string; spec?: SearchDefaults }) =>
-      apiPut<DiscoverPreset>(`/discover/filters/${id}`, body),
-    { invalidates: ['discover-presets'] },
   )
 }
 
@@ -1947,28 +1938,11 @@ export function useRecommendationIndex(enabled = true) {
   })
 }
 
-export function useBuildRecommendationIndex() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: () => apiPost<{ started: boolean; message?: string }>('/settings/recommendations/build'),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['recommendation-index'] }),
-  })
-}
-
 /** Downloads the published index now (skips the freshness check, not the compatibility ones). */
 export function useDownloadPrebuiltIndex() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: () => apiPost<PrebuiltIndexResult>('/settings/recommendations/prebuilt/download'),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['recommendation-index'] }),
-  })
-}
-
-export function useSetPrebuiltIndexEnabled() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (enabled: boolean) =>
-      apiPut<{ enabled: boolean }>('/settings/recommendations/prebuilt', { enabled }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['recommendation-index'] }),
   })
 }
@@ -1981,16 +1955,6 @@ export function useSetEmbeddingModel() {
       '/settings/recommendations/model',
       { model },
     ),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['recommendation-index'] }),
-  })
-}
-
-/** Toggles downloading the larger "full" MangaBaka dump (local index builders only). */
-export function useSetUseFullDump() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (useFullDump: boolean) =>
-      apiPut<{ useFullDump: boolean }>('/settings/recommendations/fulldump', { useFullDump }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['recommendation-index'] }),
   })
 }

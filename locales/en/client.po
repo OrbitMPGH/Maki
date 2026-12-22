@@ -8234,10 +8234,6 @@ msgstr "colour blind, color blind, colour blindness, deuteranopia, protanopia, t
 msgid "Colour filter"
 msgstr "Colour filter"
 
-#: src/components/pageconversion/labels.ts
-msgid "Colour page"
-msgstr "Colour page"
-
 #: src/components/pageconversion/PlanTable.tsx
 msgid "Colour pages"
 msgstr "Colour pages"
@@ -12474,10 +12470,6 @@ msgstr "Great"
 msgid "Grey"
 msgstr "Grey"
 
-#: src/components/pageconversion/labels.ts
-msgid "Greyscale page"
-msgstr "Greyscale page"
-
 #: src/components/ui/viewPrefs.tsx
 #: src/pages/LibraryPage.tsx
 msgid "Grid view"
@@ -12642,10 +12634,6 @@ msgstr "health, scan, verify, reconciliation, scan hour, timezone, low disk, dis
 #: src/pages/HealthPage.tsx
 msgid "Healthy"
 msgstr "Healthy"
-
-#: src/components/pageconversion/labels.ts
-msgid "Heaviest kind of file"
-msgstr "Heaviest kind of file"
 
 #: src/components/ImportReviewModal.tsx
 msgid "Held back before importing"
@@ -25545,7 +25533,6 @@ msgstr "Takes the colour of the page's edge."
 msgid "Tall webtoon strips are cut into several pages, between panels where possible. Reading positions, bookmarks and notes move with their page."
 msgstr "Tall webtoon strips are cut into several pages, between panels where possible. Reading positions, bookmarks and notes move with their page."
 
-#: src/components/pageconversion/labels.ts
 #: src/components/pageconversion/SplitPreview.tsx
 msgid "Tallest page"
 msgstr "Tallest page"
@@ -29492,10 +29479,6 @@ msgstr "Your new API key"
 #: src/components/settings/MintConfirmation.tsx
 msgid "Your password"
 msgstr "Your password"
-
-#: src/components/pageconversion/labels.ts
-msgid "Your pick"
-msgstr "Your pick"
 
 #: src/pages/settings/DownloadCards.tsx
 msgid "Your priority order"

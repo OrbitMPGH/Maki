@@ -496,10 +496,6 @@ export function useUnlinkUserOidc() {
   })
 }
 
-export function useAuditLog(limit = 200) {
-  return useApiQuery<AuthEvent[]>(['users', 'auditlog', limit], `/users/auditlog?limit=${limit}`)
-}
-
 export interface SecuritySettings {
   requireHttps: boolean
   trustedProxies: string

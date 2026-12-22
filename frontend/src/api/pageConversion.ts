@@ -12,8 +12,6 @@ export type PageConversionStop = 'smallest' | 'compact' | 'balanced' | 'high' | 
 
 export const PAGE_CONVERSION_STOPS: readonly PageConversionStop[] = ['smallest', 'compact', 'balanced', 'high', 'lossless']
 
-export const DEFAULT_PAGE_CONVERSION_STOP: PageConversionStop = 'high'
-
 /** Pixels. The server refuses a split height outside MIN to MAX. */
 export const DEFAULT_SPLIT_HEIGHT = 5000
 export const MIN_SPLIT_HEIGHT = 1000
@@ -255,12 +253,6 @@ export function usePageConversionScope(request: PageConversionScopeRequest | nul
     gcTime: 60_000,
     retry: false,
     meta: { silent: true },
-  })
-}
-
-export function usePageConversionSamples() {
-  return useApiQuery<PageConversionSamples>([...key, 'samples'], '/pageconversion/samples', {
-    staleTime: 5 * 60_000,
   })
 }
 

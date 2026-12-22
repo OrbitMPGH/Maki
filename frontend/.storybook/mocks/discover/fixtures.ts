@@ -342,7 +342,6 @@ export function standingFor(type: string | null, rating: number | null): MangaBa
 /** The first card of the rich variants: one with an anime, one with a reader-cohort hint. */
 export const ANIME_PROVIDER_ID = String(BASE_ID + 6)
 export const HINT_PROVIDER_ID = String(BASE_ID + 3)
-export const NO_REVIEWS_PROVIDER_ID = String(BASE_ID + 10)
 export const NO_SYNOPSIS_PROVIDER_ID = String(BASE_ID + 14)
 
 detailExtras[ANIME_PROVIDER_ID] = {
