@@ -7760,6 +7760,12 @@ file sealed record SeedDating
                 : DecayDays > 0
                     ? string.Create(CultureInfo.InvariantCulture, $"decay:halflife={DecayDays},floor={Floor}")
                     : string.Create(CultureInfo.InvariantCulture, $"dates:halflife={App.RecencyHalfLifeDays},floor={App.RecencyFloor}"));
+            if (ShelfDays > 0 && (App.RecencyHalfLifeDays, App.RecencyFloor) != (TasteTuning.Default.RecencyHalfLifeDays, TasteTuning.Default.RecencyFloor))
+            {
+                // The shelf rule keeps the total of the plain weights, so these still move it.
+                label.Append(CultureInfo.InvariantCulture, $",plain:halflife={App.RecencyHalfLifeDays},floor={App.RecencyFloor}");
+            }
+
             if (UndatedShare > 0 || UndatedOlder > 0)
             {
                 label.Append(CultureInfo.InvariantCulture, $",undated:share={UndatedShare},older={UndatedOlder},weight={UndatedWeight}");
@@ -7799,7 +7805,8 @@ file sealed record SeedDating
                     weights.Where(w => !tracker.Contains(w.Key)).Sum(w => w.Value),
                     weights.Where(w => tracker.Contains(w.Key)).Sum(w => w.Value), unread.Count, App)
                 : null;
-            return TasteWeights.ForShelf(weights, signals, cutoff, App with { ShelfHalfLifeDays = ShelfDays }, total);
+            return TasteWeights.ForShelf(weights, signals, cutoff, App with { ShelfHalfLifeDays = ShelfDays },
+                readTotal: total, maxShare: Cap ? App.ShelfMaxShare : 1);
         }
 
         // Sorted ascending, so a title's rank is the number of titles read on a later day.

@@ -41,8 +41,8 @@ public record SeedWeights(IReadOnlyList<long> LibraryIds, IReadOnlyDictionary<lo
     /// <summary>
     /// The weights a whole-shelf request steers by, with recent reading counting for far more
     /// (<see cref="TasteWeights.ForShelf"/>). Null when behavioural weighting is off or for the observed
-    /// half; <see cref="Weights"/> applies then. Rails with their own seeds and the Taste page keep
-    /// <see cref="Weights"/>.
+    /// half; <see cref="Weights"/> applies then. Rails with their own seeds and the Taste page's groups
+    /// and charts keep <see cref="Weights"/>; its steering card and side lanes read this.
     /// </summary>
     public IReadOnlyDictionary<long, double>? ShelfWeights { get; init; }
 }
@@ -89,6 +89,9 @@ public record SeedSnapshot(
     /// ignored or disliked title is in here too. Empty unless they opted a tracker in.
     /// </summary>
     public IReadOnlySet<long> ReadElsewhere { get; init; } = new HashSet<long>();
+
+    /// <summary>The last read of any seed, tracker lists included. Shelf weights count ages back from it.</summary>
+    public DateTime? NewestRead { get; init; }
 
     /// <summary>What the reader owns or has read elsewhere, ordered by id. No page recommends these.</summary>
     public IReadOnlyList<long> KnownIds => ReadElsewhere.Count == 0
@@ -462,8 +465,10 @@ public class SeedWeightService(BehavioralTasteService taste, TasteTuning tuning,
                 effectiveWeights.GetValueOrDefault(id, 1), RecommendationFeedbackPolicy.LikedWeight);
         }
 
+        var rated = positiveRows.Where(r => r.Rating is >= 1 and <= 10 || r.Provisional is >= 1 and <= 10)
+            .Select(r => r.Id).ToHashSet();
         var trackerSignals = await SeedFromTrackersAsync(
-            trackers, shelfIds, liked, disliked, ignored, allowed, avoided, effectiveWeights,
+            trackers, shelfIds, liked, disliked, ignored, allowed, avoided, effectiveWeights, rated,
             effectiveSignals.Values.Count(s => s.LastReadAt is not null), now, ct);
 
         // Anime signals last, so every stronger kind of evidence is already in hand: a title on the
@@ -529,9 +534,13 @@ public class SeedWeightService(BehavioralTasteService taste, TasteTuning tuning,
             }
         }
 
-        var shelfWeights = behavioural
-            ? ShelfWeights(effectiveWeights, effectiveSignals, trackerSignals, positiveIdSet, DateOnly.FromDateTime(now))
-            : null;
+        Dictionary<long, double>? ShelfWeights(IReadOnlyDictionary<long, SeriesReadSignal> elsewhere) =>
+            !behavioural ? null
+            : trackers.Titles.Count == 0
+                ? TasteWeights.ForShelf(effectiveWeights, effectiveSignals, DateOnly.FromDateTime(now), tuning, rated)
+                : WithTrackers(effectiveWeights, effectiveSignals, elsewhere, positiveIdSet, rated, DateOnly.FromDateTime(now));
+
+        var shelfWeights = ShelfWeights(trackerSignals);
         var trackerSeeds = TopTrackerSeeds(trackerSignals, shelfWeights ?? effectiveWeights, liked);
         if (trackerSeeds.Count < trackerSignals.Count)
         {
@@ -541,9 +550,7 @@ public class SeedWeightService(BehavioralTasteService taste, TasteTuning tuning,
             }
 
             // Again over the ones that stay, which share out the weight the rest would have taken.
-            shelfWeights = behavioural
-                ? ShelfWeights(effectiveWeights, effectiveSignals, trackerSeeds, positiveIdSet, DateOnly.FromDateTime(now))
-                : null;
+            shelfWeights = ShelfWeights(trackerSeeds);
         }
 
         var positiveIds = positiveRows.Select(r => r.Id).Distinct().ToList();
@@ -569,6 +576,7 @@ public class SeedWeightService(BehavioralTasteService taste, TasteTuning tuning,
         {
             WatchedAnime = watchedAnime,
             ReadElsewhere = trackers.Read,
+            NewestRead = effectiveSignals.Values.Concat(trackerSeeds.Values).Max(s => s.LastReadAt),
             EffectiveSignals = effectiveSignals,
             EffectiveSeriesIds = positiveRows.Select(r => r.SeriesId).ToHashSet(),
         };
@@ -642,12 +650,12 @@ public class SeedWeightService(BehavioralTasteService taste, TasteTuning tuning,
 
     /// <summary>
     /// Adds the titles only the tracker lists have: a low score to <paramref name="avoided"/>, the rest
-    /// to <paramref name="weights"/>. Returns the read signal of each one that seeds.
+    /// to <paramref name="weights"/>, and to <paramref name="rated"/> when a score or a thumbs up set it. Returns the read signal of each one that seeds.
     /// </summary>
     private async Task<Dictionary<long, SeriesReadSignal>> SeedFromTrackersAsync(
         TrackerEvidence trackers, IReadOnlySet<long> shelf, IReadOnlySet<long> liked, IReadOnlySet<long> disliked,
         IReadOnlySet<long> ignored, IReadOnlyList<string> allowed, Dictionary<long, double> avoided,
-        Dictionary<long, double> weights, int datedOnShelf, DateTime now, CancellationToken ct)
+        Dictionary<long, double> weights, HashSet<long> rated, int datedOnShelf, DateTime now, CancellationToken ct)
     {
         var signals = new Dictionary<long, SeriesReadSignal>();
         var titles = trackers.Titles.Values
@@ -682,27 +690,28 @@ public class SeedWeightService(BehavioralTasteService taste, TasteTuning tuning,
                     : TasteWeights.Weight(signal, today, tuning));
                 weights[id] = likedHere ? Math.Max(weights.GetValueOrDefault(id), weight) : weight;
                 signals[id] = signal;
+                if (likedHere || title.Score is >= 5)
+                {
+                    rated.Add(id);
+                }
             }
         }
 
         return signals;
     }
 
-    private Dictionary<long, double> ShelfWeights(
+    private Dictionary<long, double> WithTrackers(
         IReadOnlyDictionary<long, double> weights, IReadOnlyDictionary<long, SeriesReadSignal> shelfSignals,
-        IReadOnlyDictionary<long, SeriesReadSignal> trackerSignals, IReadOnlySet<long> shelfSeeds, DateOnly today)
+        IReadOnlyDictionary<long, SeriesReadSignal> trackerSignals, IReadOnlySet<long> shelfSeeds,
+        IReadOnlySet<long> rated, DateOnly today)
     {
-        if (trackerSignals.Count == 0)
-        {
-            return TasteWeights.ForShelf(weights, shelfSignals, today, tuning);
-        }
-
         var signals = shelfSignals.Concat(trackerSignals).ToDictionary(x => x.Key, x => x.Value);
         double Total(IEnumerable<long> ids) => ids.Sum(id => weights.GetValueOrDefault(id, TasteWeights.Neutral));
         bool Read(long id) => signals.TryGetValue(id, out var signal) && signal.HasReading;
-        return TasteWeights.ForShelf(weights, signals, today, tuning, TasteWeights.ReadTotal(
+        var total = TasteWeights.ReadTotal(
             Total(shelfSignals.Keys.Where(Read)), Total(trackerSignals.Keys),
-            Total(weights.Keys.Union(shelfSeeds).Where(id => !Read(id))), tuning));
+            Total(weights.Keys.Union(shelfSeeds).Where(id => !Read(id))), tuning);
+        return TasteWeights.ForShelf(weights, signals, today, tuning, rated, total, tuning.ShelfMaxShare);
     }
 
     /// <summary>

@@ -75,6 +75,7 @@ The first time you set a "so far" score while a rating-syncing tracker is signed
 
 - A final rating above 5 pulls similar titles up, more the higher the score. A 5 is neutral.
 - A final rating of 1 to 4 pushes similar titles down, more the lower the score. Unlike a thumbs down, the title itself is not hidden.
+- When your whole library steers the picks, a rating above 4 counts for less the longer ago you last read that series.
 - A "so far" score steers less than the same number as a final rating. It grows stronger the further you read. A "so far" score of 1 to 4 pushes similar titles down too, more gently.
 
 For thumbs, hiding and the other feedback controls, see [Tune what you see](/Maki/guides/recommendations/feedback/).
