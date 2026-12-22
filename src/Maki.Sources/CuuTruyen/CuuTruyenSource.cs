@@ -79,7 +79,7 @@ public class CuuTruyenSource(IHtmlFetcher htmlFetcher, IHttpClientFactory httpCl
         var url = $"{BaseUrl}/api/v2/mangas/search?q={Uri.EscapeDataString(title)}&page=1&per_page=24";
         using var json = await FetchJsonAsync(url, ct);
 
-        if (!json.RootElement.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.Array)
+        if (!json.RootElement.TryGetArray("data", out var data))
         {
             return [];
         }
@@ -92,7 +92,7 @@ public class CuuTruyenSource(IHtmlFetcher htmlFetcher, IHttpClientFactory httpCl
                 continue;
             }
 
-            var name = item.TryGetProperty("name", out var n) ? n.GetString() : null;
+            var name = item.GetString("name");
             var cover = item.TryGetProperty("cover_url", out var c) ? RewriteHost(c.GetString()) : null;
 
             results.Add(new SourceSeriesResult(
@@ -109,7 +109,7 @@ public class CuuTruyenSource(IHtmlFetcher htmlFetcher, IHttpClientFactory httpCl
         using var json = await FetchJsonAsync($"{BaseUrl}/api/v2/mangas/{sourceSeriesId}", ct);
         var data = json.RootElement.GetProperty("data");
 
-        var title = data.TryGetProperty("name", out var n) ? n.GetString() : null;
+        var title = data.GetString("name");
         var cover = data.TryGetProperty("cover_url", out var c) ? RewriteHost(c.GetString()) : null;
 
         return new SourceSeriesDetail(
@@ -128,16 +128,14 @@ public class CuuTruyenSource(IHtmlFetcher htmlFetcher, IHttpClientFactory httpCl
             && full.ValueKind == JsonValueKind.String
             && !string.IsNullOrWhiteSpace(full.GetString()))
         {
-            var parser = new AngleSharp.Html.Parser.HtmlParser();
-            var doc = parser.ParseDocument(full.GetString()!);
-            var text = doc.Body?.TextContent.Trim();
+            var text = BodyText.Plain(full.GetString());
             if (!string.IsNullOrEmpty(text))
             {
                 return text;
             }
         }
 
-        return data.TryGetProperty("description", out var d) ? d.GetString() : null;
+        return data.GetString("description");
     }
 
     /// <summary>
@@ -147,11 +145,11 @@ public class CuuTruyenSource(IHtmlFetcher htmlFetcher, IHttpClientFactory httpCl
     /// </summary>
     private static string Status(JsonElement data)
     {
-        if (data.TryGetProperty("tags", out var tags) && tags.ValueKind == JsonValueKind.Array)
+        if (data.TryGetArray("tags", out var tags))
         {
             foreach (var tag in tags.EnumerateArray())
             {
-                var name = tag.TryGetProperty("name", out var n) ? n.GetString() : null;
+                var name = tag.GetString("name");
                 if (string.IsNullOrEmpty(name))
                 {
                     continue;
@@ -180,7 +178,7 @@ public class CuuTruyenSource(IHtmlFetcher htmlFetcher, IHttpClientFactory httpCl
     {
         using var json = await FetchJsonAsync($"{BaseUrl}/api/v2/mangas/{sourceSeriesId}/chapters", ct);
 
-        if (!json.RootElement.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.Array)
+        if (!json.RootElement.TryGetArray("data", out var data))
         {
             throw new InvalidOperationException(
                 $"Unexpected response from {BaseUrl}/api/v2/mangas/{sourceSeriesId}/chapters: missing or non-array 'data'");
@@ -189,7 +187,7 @@ public class CuuTruyenSource(IHtmlFetcher htmlFetcher, IHttpClientFactory httpCl
         var chapters = new List<SourceChapter>();
         foreach (var entry in data.EnumerateArray())
         {
-            var status = entry.TryGetProperty("status", out var s) ? s.GetString() : null;
+            var status = entry.GetString("status");
             if (!string.Equals(status, "processed", StringComparison.OrdinalIgnoreCase))
             {
                 // Not yet uploaded; every row sampled was "processed" but the field exists for a reason.
@@ -216,7 +214,7 @@ public class CuuTruyenSource(IHtmlFetcher htmlFetcher, IHttpClientFactory httpCl
 
         var numberRaw = entry.TryGetProperty("number", out var num) ? JsonRead.Text(num) : null;
         var parsed = ChapterNumberParser.Parse(numberRaw);
-        var name = entry.TryGetProperty("name", out var nm) ? nm.GetString() : null;
+        var name = entry.GetString("name");
 
         // A null Number ("Movie", "Crossover") is deduped by title downstream (ChapterIdentity), so
         // it must never carry a null Title too, or two different specials read as one chapter.
@@ -249,7 +247,7 @@ public class CuuTruyenSource(IHtmlFetcher htmlFetcher, IHttpClientFactory httpCl
         using var json = await FetchJsonAsync($"{BaseUrl}/api/v2/chapters/{chapter.SourceChapterId}", ct);
         var data = json.RootElement.GetProperty("data");
 
-        if (!data.TryGetProperty("pages", out var pagesEl) || pagesEl.ValueKind != JsonValueKind.Array)
+        if (!data.TryGetArray("pages", out var pagesEl))
         {
             throw new ChapterLockedException($"CuuTruyen chapter {chapter.SourceChapterId} has no pages");
         }
@@ -263,21 +261,19 @@ public class CuuTruyenSource(IHtmlFetcher htmlFetcher, IHttpClientFactory httpCl
             throw new ChapterLockedException($"CuuTruyen chapter {chapter.SourceChapterId} has no pages");
         }
 
-        var headers = new Dictionary<string, string> { ["Referer"] = $"{BaseUrl}/" };
+        var headers = PageRequests.RefererHeader(BaseUrl);
         var pages = new List<PageRequest>(entries.Count);
 
         foreach (var page in entries)
         {
-            var imageUrl = page.TryGetProperty("image_url", out var iu) ? iu.GetString() : null;
+            var imageUrl = page.GetString("image_url");
             if (string.IsNullOrEmpty(imageUrl))
             {
                 continue;
             }
 
             var url = RewriteHost(imageUrl)!;
-            var drmData = page.TryGetProperty("drm_data", out var dd) && dd.ValueKind == JsonValueKind.String
-                ? dd.GetString()
-                : null;
+            var drmData = page.StringOrNull("drm_data");
 
             if (string.IsNullOrWhiteSpace(drmData))
             {

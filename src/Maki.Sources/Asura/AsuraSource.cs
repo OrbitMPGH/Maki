@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using Maki.Core.Parsing;
 using Maki.Core.Sources;
+using Maki.Sources.Common;
 
 namespace Maki.Sources.Asura;
 
@@ -37,8 +38,8 @@ public class AsuraSource(IHttpClientFactory httpClientFactory) : ISource
 
     public async Task<IReadOnlyList<SourceSeriesResult>> SearchAsync(string title, CancellationToken ct = default)
     {
-        var root = await GetAsync($"api/series?search={Uri.EscapeDataString(title)}", ct);
-        if (!root.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.Array)
+        var root = await JsonRead.GetAsync(Client, $"api/series?search={Uri.EscapeDataString(title)}", ct);
+        if (!root.TryGetArray("data", out var data))
         {
             return [];
         }
@@ -52,9 +53,9 @@ public class AsuraSource(IHttpClientFactory httpClientFactory) : ISource
                 continue;
             }
 
-            var name = item.TryGetProperty("title", out var t) ? t.GetString() : null;
+            var name = item.GetString("title");
             var cover = item.TryGetProperty("cover", out var c) ? c.GetString()
-                : item.TryGetProperty("thumbnail", out var th) ? th.GetString() : null;
+                : item.GetString("thumbnail");
             results.Add(new SourceSeriesResult(slug, name ?? "Unknown", $"{BaseUrl}/comics/{slug}", cover));
         }
 
@@ -63,14 +64,14 @@ public class AsuraSource(IHttpClientFactory httpClientFactory) : ISource
 
     public async Task<SourceSeriesDetail> GetSeriesAsync(string sourceSeriesId, CancellationToken ct = default)
     {
-        var root = await GetAsync($"api/series/{sourceSeriesId}", ct);
+        var root = await JsonRead.GetAsync(Client, $"api/series/{sourceSeriesId}", ct);
         var data = root.TryGetProperty("data", out var d) ? d : root;
 
         var title = data.TryGetProperty("title", out var t) ? t.GetString() ?? sourceSeriesId : sourceSeriesId;
-        var cover = data.TryGetProperty("cover", out var c) ? c.GetString() : null;
+        var cover = data.GetString("cover");
         var description = data.TryGetProperty("description", out var desc) ? desc.GetString()
-            : data.TryGetProperty("summary", out var summ) ? summ.GetString() : null;
-        var status = data.TryGetProperty("status", out var s) ? s.GetString() : null;
+            : data.GetString("summary");
+        var status = data.GetString("status");
 
         return new SourceSeriesDetail(sourceSeriesId, title, $"{BaseUrl}/comics/{sourceSeriesId}", cover, description, status);
     }
@@ -78,8 +79,8 @@ public class AsuraSource(IHttpClientFactory httpClientFactory) : ISource
     public async Task<IReadOnlyList<SourceChapter>> ListChaptersAsync(
         string sourceSeriesId, string? languageFilter = null, CancellationToken ct = default)
     {
-        var root = await GetAsync($"api/series/{sourceSeriesId}/chapters", ct);
-        var rows = root.TryGetProperty("data", out var d) && d.ValueKind == JsonValueKind.Array ? d
+        var root = await JsonRead.GetAsync(Client, $"api/series/{sourceSeriesId}/chapters", ct);
+        var rows = root.TryGetArray("data", out var d) ? d
             : root.ValueKind == JsonValueKind.Array ? root
             : default;
         if (rows.ValueKind != JsonValueKind.Array)
@@ -113,7 +114,7 @@ public class AsuraSource(IHttpClientFactory httpClientFactory) : ISource
                 continue;
             }
 
-            var chapterTitle = row.TryGetProperty("title", out var ct2) ? ct2.GetString() : null;
+            var chapterTitle = row.GetString("title");
 
             chapters.Add(new SourceChapter(
                 Name,
@@ -139,8 +140,7 @@ public class AsuraSource(IHttpClientFactory httpClientFactory) : ISource
         var seriesSlug = separator >= 0 ? chapter.SourceChapterId[..separator] : chapter.SourceChapterId;
         var number = separator >= 0 ? chapter.SourceChapterId[(separator + 1)..] : chapter.SourceChapterId;
 
-        var root = await GetAsync($"api/series/{seriesSlug}/chapters/{number}", ct);
-        var pages = new List<PageRequest>();
+        var root = await JsonRead.GetAsync(Client, $"api/series/{seriesSlug}/chapters/{number}", ct);
         JsonElement ch = default;
         var hasChapter = root.TryGetProperty("data", out var data) && data.TryGetProperty("chapter", out ch);
         if (!hasChapter)
@@ -148,27 +148,18 @@ public class AsuraSource(IHttpClientFactory httpClientFactory) : ISource
             throw new InvalidOperationException($"Asura Scans series/{seriesSlug}/chapters/{number} has no chapter payload");
         }
 
-        if (ch.TryGetProperty("pages", out var pageArray) &&
-            pageArray.ValueKind == JsonValueKind.Array)
-        {
-            var headers = new Dictionary<string, string> { ["Referer"] = $"{BaseUrl}/" };
-            foreach (var page in pageArray.EnumerateArray())
-            {
-                var url = page.ValueKind == JsonValueKind.String ? page.GetString()
-                    : page.TryGetProperty("url", out var u) ? u.GetString() : null;
-                if (!string.IsNullOrEmpty(url))
-                {
-                    pages.Add(new PageRequest(url, headers));
-                }
-            }
-        }
+        List<PageRequest> pages = ch.TryGetArray("pages", out var pageArray)
+            ? pageArray.EnumerateArray()
+                .Select(page => page.ValueKind == JsonValueKind.String ? page.GetString() : page.GetString("url"))
+                .ToPageRequests(BaseUrl)
+            : [];
 
         // The chapter list endpoint's page_count can go stale before the early-access window
         // actually opens, so a chapter that looked unlocked at sync time can still come back
         // premium-locked with zero pages here. Flag it distinctly so the pipeline retries
         // quietly instead of burning it down to a permanent failure.
         if (pages.Count == 0 &&
-            ch.TryGetProperty("is_premium", out var premiumEl) && premiumEl.ValueKind == JsonValueKind.True)
+            ch.IsTrue("is_premium"))
         {
             DateTimeOffset? unlockAt = ch.TryGetProperty("early_access_until", out var uaEl) &&
                                         uaEl.ValueKind == JsonValueKind.String &&
@@ -188,19 +179,12 @@ public class AsuraSource(IHttpClientFactory httpClientFactory) : ISource
     {
         // public_url is "/comics/{slug}-{hash}"; the hashed slug is what the chapter
         // endpoints expect. Fall back to the bare slug.
-        var url = item.TryGetProperty("public_url", out var pu) ? pu.GetString() : null;
+        var url = item.GetString("public_url");
         if (url is not null && url.StartsWith("/comics/", StringComparison.Ordinal))
         {
             return url["/comics/".Length..].Trim('/');
         }
 
         return item.TryGetProperty("slug", out var s) ? s.GetString() ?? string.Empty : string.Empty;
-    }
-
-    private async Task<JsonElement> GetAsync(string path, CancellationToken ct)
-    {
-        var body = await Client.GetStringAsync(path, ct);
-        using var doc = JsonDocument.Parse(body);
-        return doc.RootElement.Clone();
     }
 }

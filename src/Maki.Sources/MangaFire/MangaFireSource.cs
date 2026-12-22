@@ -72,7 +72,7 @@ public class MangaFireSource(MangaFireBrowser browser) : ISource, INewestFirstCh
 
     /// <summary>The v2 API lists under <c>data</c>; the older one used <c>items</c>.</summary>
     private static JsonElement ListOf(JsonElement root) =>
-        root.TryGetProperty("data", out var data) && data.ValueKind == JsonValueKind.Array
+        root.TryGetArray("data", out var data)
             ? data
             : root.GetProperty("items");
 
@@ -91,7 +91,7 @@ public class MangaFireSource(MangaFireBrowser browser) : ISource, INewestFirstCh
                           data.TryGetProperty("synopsisHtml", out synopsis)
             ? HtmlToText(synopsis.GetString())
             : null;
-        var status = data.TryGetProperty("status", out var s) ? s.GetString() : null;
+        var status = data.GetString("status");
 
         return new SourceSeriesDetail(
             sourceSeriesId, title, $"{BaseUrlConst}/title/{sourceSeriesId}", PosterFrom(data), description, status);
@@ -112,7 +112,7 @@ public class MangaFireSource(MangaFireBrowser browser) : ISource, INewestFirstCh
     {
         var urls = new List<string?>();
         if (root.TryGetProperty("data", out var data) &&
-            data.TryGetProperty("links", out var links) && links.ValueKind == JsonValueKind.Array)
+            data.TryGetArray("links", out var links))
         {
             foreach (var link in links.EnumerateArray())
             {
@@ -283,7 +283,7 @@ public class MangaFireSource(MangaFireBrowser browser) : ISource, INewestFirstCh
             // languages were asked for, or because the browser fell back to it for a title whose
             // dropdown has no entry for the one language that was. Either way each item carries its
             // own code and only the wanted ones are kept.
-            var itemLanguage = item.TryGetProperty("language", out var lang) ? lang.GetString() : null;
+            var itemLanguage = item.GetString("language");
             if (itemLanguage is null)
             {
                 // No code at all. With one language asked for and the switch confirmed, that is the
@@ -300,7 +300,7 @@ public class MangaFireSource(MangaFireBrowser browser) : ISource, INewestFirstCh
             }
 
             var number = item.GetProperty("number");
-            var name = item.TryGetProperty("name", out var n) ? n.GetString() : null;
+            var name = item.GetString("name");
             var released = (item.TryGetProperty("created_at", out var created) ||
                             item.TryGetProperty("createdAt", out created)) &&
                            created.ValueKind == JsonValueKind.Number
@@ -350,12 +350,9 @@ public class MangaFireSource(MangaFireBrowser browser) : ISource, INewestFirstCh
         }
 
         // Page images live on a separate CDN that doesn't need the site's cookies; send only a Referer.
-        var headers = new Dictionary<string, string> { ["Referer"] = $"{BaseUrlConst}/" };
         var pages = list.EnumerateArray()
             .Select(p => p.GetProperty("url").GetString())
-            .Where(url => !string.IsNullOrEmpty(url))
-            .Select(url => new PageRequest(url!, headers))
-            .ToList();
+            .ToPageRequests(BaseUrlConst);
 
         if (pages.Count == 0)
         {
@@ -366,9 +363,8 @@ public class MangaFireSource(MangaFireBrowser browser) : ISource, INewestFirstCh
     }
 
     private static string? PosterFrom(JsonElement element) =>
-        element.TryGetProperty("poster", out var poster) && poster.ValueKind == JsonValueKind.Object &&
-        poster.TryGetProperty("medium", out var medium)
-            ? medium.GetString()
+        element.TryGetProperty("poster", out var poster) && poster.ValueKind == JsonValueKind.Object
+            ? poster.GetString("medium")
             : null;
 
     private static string? HtmlToText(string? html)

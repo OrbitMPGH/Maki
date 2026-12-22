@@ -1,6 +1,5 @@
 ﻿using System.Globalization;
 using System.Text.RegularExpressions;
-using AngleSharp.Html.Parser;
 using Maki.Core.Http;
 using Maki.Core.Parsing;
 using Maki.Core.Sources;
@@ -17,8 +16,6 @@ public partial class WeebCentralSource(IHtmlFetcher htmlFetcher) : ISource
 {
     private readonly IHtmlFetcher _fetcher = htmlFetcher.For("weebcentral");
 
-    private static readonly HtmlParser Parser = new();
-
     public string Name => "weebcentral";
     public string DisplayName => "Weeb Central";
     public string BaseUrl => "https://weebcentral.com";
@@ -27,7 +24,7 @@ public partial class WeebCentralSource(IHtmlFetcher htmlFetcher) : ISource
     public IReadOnlyList<string> CoverHosts => ["temp.compsci88.com"];
 
     private async Task<AngleSharp.Dom.IDocument> GetDocumentAsync(string path, CancellationToken ct) =>
-        await Parser.ParseDocumentAsync(await _fetcher.GetContentHtmlAsync($"{BaseUrl}/{path}", ct), ct);
+        await HtmlRead.ParseAsync(await _fetcher.GetContentHtmlAsync($"{BaseUrl}/{path}", ct), ct);
 
     // The site renders every numbered entry as "<word> <number>", and the word is picked per series:
     // "Chapter 12", "Episode 12", "Plot 49", "Mischief 225". Nothing else in the listing carries the
@@ -65,8 +62,8 @@ public partial class WeebCentralSource(IHtmlFetcher htmlFetcher) : ISource
 
         foreach (var link in doc.QuerySelectorAll("a[href*='/series/']"))
         {
-            var seriesId = SeriesIdFrom(link.GetAttribute("href")!);
-            var cover = link.QuerySelector("img")?.GetAttribute("src");
+            var seriesId = IdAfter(link.GetAttribute("href")!, "/series/");
+            var cover = link.AttrOf("img", "src");
             if (cover != null && !covers.ContainsKey(seriesId))
             {
                 covers[seriesId] = cover;
@@ -76,7 +73,7 @@ public partial class WeebCentralSource(IHtmlFetcher htmlFetcher) : ISource
         foreach (var link in doc.QuerySelectorAll("a.link[href*='/series/'], a.link-hover[href*='/series/']"))
         {
             var href = link.GetAttribute("href")!;
-            var seriesId = SeriesIdFrom(href);
+            var seriesId = IdAfter(href, "/series/");
             var name = link.TextContent.Trim();
 
             if (string.IsNullOrEmpty(name) || !seen.Add(seriesId))
@@ -90,11 +87,8 @@ public partial class WeebCentralSource(IHtmlFetcher htmlFetcher) : ISource
         return results;
     }
 
-    private static string SeriesIdFrom(string href)
-    {
-        const string marker = "/series/";
-        return href[(href.IndexOf(marker, StringComparison.Ordinal) + marker.Length)..];
-    }
+    private static string IdAfter(string href, string marker) =>
+        href[(href.IndexOf(marker, StringComparison.Ordinal) + marker.Length)..];
 
     public string? ResolveSeriesIdFromUrl(Uri url) =>
         // https://weebcentral.com/series/{id}/{slug} — the id spans both segments
@@ -107,8 +101,8 @@ public partial class WeebCentralSource(IHtmlFetcher htmlFetcher) : ISource
     {
         var doc = await GetDocumentAsync($"series/{sourceSeriesId}", ct);
 
-        var title = doc.QuerySelector("h1")?.TextContent.Trim() ?? sourceSeriesId;
-        var description = doc.QuerySelector("li p.whitespace-pre-wrap, p.whitespace-pre-wrap")?.TextContent.Trim();
+        var title = doc.TextOf("h1") ?? sourceSeriesId;
+        var description = doc.TextOf("li p.whitespace-pre-wrap, p.whitespace-pre-wrap");
         return new SourceSeriesDetail(sourceSeriesId, title, $"{BaseUrl}/series/{sourceSeriesId}", null, description);
     }
 
@@ -141,21 +135,11 @@ public partial class WeebCentralSource(IHtmlFetcher htmlFetcher) : ISource
         foreach (var link in doc.QuerySelectorAll("a[href*='/chapters/']"))
         {
             var href = link.GetAttribute("href")!;
-            var marker = "/chapters/";
-            var chapterId = href[(href.IndexOf(marker, StringComparison.Ordinal) + marker.Length)..];
+            var chapterId = IdAfter(href, "/chapters/");
 
-            var label = link.QuerySelector("span.grow > span")?.TextContent.Trim()
+            var label = link.TextOf("span.grow > span")
                         ?? link.TextContent.Trim();
             var parsed = ParseLabel(label);
-
-            DateTime? releaseDate = null;
-            var time = link.QuerySelector("time")?.GetAttribute("datetime");
-            if (time != null && DateTime.TryParse(
-                    time, CultureInfo.InvariantCulture,
-                    DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var dt))
-            {
-                releaseDate = dt;
-            }
 
             // A null Number is deduped by title downstream (ChapterIdentity), so it must never
             // carry a null Title too, or two different specials read as one chapter.
@@ -170,7 +154,7 @@ public partial class WeebCentralSource(IHtmlFetcher htmlFetcher) : ISource
                 parsed.Volume,
                 title,
                 Language: "en",
-                releaseDate,
+                UtcDate.Parse(link.AttrOf("time", "datetime")),
                 href));
         }
 
@@ -183,12 +167,10 @@ public partial class WeebCentralSource(IHtmlFetcher htmlFetcher) : ISource
             $"chapters/{chapter.SourceChapterId}/images?is_prev=False&current_page=1&reading_style=long_strip",
             ct);
 
-        var headers = new Dictionary<string, string> { ["Referer"] = $"{BaseUrl}/" };
         var pages = doc.QuerySelectorAll("img")
             .Select(img => img.GetAttribute("src"))
-            .Where(src => !string.IsNullOrEmpty(src) && src!.StartsWith("http", StringComparison.Ordinal))
-            .Select(src => new PageRequest(src!, headers))
-            .ToList();
+            .Where(src => src is not null && src.StartsWith("http", StringComparison.Ordinal))
+            .ToPageRequests(BaseUrl);
 
         if (pages.Count == 0)
         {

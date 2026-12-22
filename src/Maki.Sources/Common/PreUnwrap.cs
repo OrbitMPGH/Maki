@@ -1,5 +1,3 @@
-using AngleSharp.Html.Parser;
-
 namespace Maki.Sources.Common;
 
 /// <summary>
@@ -9,8 +7,6 @@ namespace Maki.Sources.Common;
 /// </summary>
 internal static class PreUnwrap
 {
-    private static readonly HtmlParser Parser = new();
-
     public static async Task<string> UnwrapAsync(string body, string? url = null, CancellationToken ct = default)
     {
         var trimmed = body.TrimStart();
@@ -19,7 +15,7 @@ internal static class PreUnwrap
             return body;
         }
 
-        var doc = await Parser.ParseDocumentAsync(body, ct);
+        var doc = await HtmlRead.ParseAsync(body, ct);
         return PreOrThrow(doc.QuerySelector("pre")?.TextContent, trimmed, url);
     }
 
@@ -31,7 +27,7 @@ internal static class PreUnwrap
             return body;
         }
 
-        return PreOrThrow(Parser.ParseDocument(body).QuerySelector("pre")?.TextContent, trimmed, url);
+        return PreOrThrow(HtmlRead.Parse(body).QuerySelector("pre")?.TextContent, trimmed, url);
     }
 
     private static string PreOrThrow(string? pre, string trimmed, string? url)
