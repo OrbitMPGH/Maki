@@ -24,7 +24,7 @@ public partial class MangaWorldSource(IHtmlFetcher htmlFetcher) : ISource
     public string DisplayName => "MangaWorld";
 
     public string BaseUrl =>
-        Environment.GetEnvironmentVariable("MAKI_SOURCE_MANGAWORLD_BASEURL")?.TrimEnd('/') ?? "https://www.mangaworld.mx";
+        Environment.GetEnvironmentVariable("MAKI_SOURCE_MANGAWORLD_BASEURL")?.TrimEnd('/') ?? "https://www.mangaworld.me";
 
     public SourceCapabilities Capabilities => SourceCapabilities.None;
     public IReadOnlyList<string> SupportedLanguages => ["it"];
@@ -47,9 +47,9 @@ public partial class MangaWorldSource(IHtmlFetcher htmlFetcher) : ISource
         var doc = await HtmlRead.ParseAsync(html, ct);
 
         var results = new List<SourceSeriesResult>();
-        foreach (var entry in doc.QuerySelectorAll("div.comics-grid div.entry"))
+        foreach (var entry in doc.QuerySelectorAll("div.archive-grid article.archive-card"))
         {
-            var link = entry.QuerySelector("a.thumb");
+            var link = entry.QuerySelector("a.card-cover");
             var href = link?.GetAttribute("href");
             if (link is null || string.IsNullOrEmpty(href))
             {
@@ -62,14 +62,14 @@ public partial class MangaWorldSource(IHtmlFetcher htmlFetcher) : ISource
                 continue;
             }
 
-            var titleText = link.GetAttribute("title") ?? entry.QuerySelector("p.name a.manga-title")?.TextContent;
+            var titleText = link.GetAttribute("title") ?? entry.TextOf("h3.card-title a");
             if (string.IsNullOrWhiteSpace(titleText))
             {
                 continue;
             }
 
-            var cover = entry.AttrOf("a.thumb img", "src");
-            var description = entry.TextOf("div.story");
+            var cover = entry.AttrOf("a.card-cover img", "src");
+            var description = entry.TextOf("p.archive-plot");
 
             results.Add(new SourceSeriesResult(
                 seriesId, titleText.Trim(), $"{BaseUrl}/manga/{seriesId}", cover,
@@ -87,14 +87,13 @@ public partial class MangaWorldSource(IHtmlFetcher htmlFetcher) : ISource
         EnsureNotCookieShell(html);
         var doc = await HtmlRead.ParseAsync(html, ct);
 
-        var info = doc.QuerySelector("div.comic-info");
-        var title = info?.TextOf("h1.name");
-        var cover = info?.AttrOf(".thumb > img", "src");
+        var title = doc.TextOf("h1.manga-title");
+        var cover = doc.AttrOf("div.manga-cover img", "src");
 
-        var statusText = info?.TextOf("a[href*='/archive?status=']");
+        var statusText = doc.TextOf("dl.manga-facts a[href*='/archive?status=']");
         var status = MapStatus(statusText);
 
-        var description = doc.TextOf("#noidungm");
+        var description = doc.TextOf("p.manga-plot");
 
         return new SourceSeriesDetail(
             sourceSeriesId,
@@ -122,9 +121,9 @@ public partial class MangaWorldSource(IHtmlFetcher htmlFetcher) : ISource
         var doc = await HtmlRead.ParseAsync(html, ct);
 
         var chapters = new List<SourceChapter>();
-        foreach (var chapterDiv in doc.QuerySelectorAll(".chapters-wrapper .chapter"))
+        foreach (var row in doc.QuerySelectorAll("div.volume-list li.ch-row"))
         {
-            var link = chapterDiv.QuerySelector("a.chap");
+            var link = row.QuerySelector("a.ch");
             var href = link?.GetAttribute("href");
             var chapterId = href is null ? null : ChapterIdFromHref(href);
             if (chapterId is null)
@@ -132,15 +131,15 @@ public partial class MangaWorldSource(IHtmlFetcher htmlFetcher) : ISource
                 continue;
             }
 
-            var numberRaw = chapterDiv.TextOf("span.d-inline-block");
-            var volumeRaw = EnclosingVolumeName(chapterDiv);
+            var numberRaw = row.TextOf("span.ch-name");
+            var volumeRaw = row.Closest("div.volume")?.TextOf("span.volume-name");
 
             var capitolo = CapitoloPattern().Match(numberRaw ?? string.Empty);
             var parsed = capitolo.Success
                 ? ChapterNumberParser.Parse(capitolo.Groups[1].Value, volumeRaw)
                 : ChapterNumberParser.Parse(numberRaw, volumeRaw);
 
-            var dateText = chapterDiv.QuerySelectorAll("i.chap-date").LastOrDefault()?.TextContent.Trim();
+            var dateText = row.TextOf("span.ch-date");
             var releaseDate = ParseItalianDate(dateText);
 
             chapters.Add(new SourceChapter(
@@ -182,7 +181,7 @@ public partial class MangaWorldSource(IHtmlFetcher htmlFetcher) : ISource
         return !string.IsNullOrEmpty(volumeRaw) ? volumeRaw : chapterId;
     }
 
-    /// <summary>The chapter anchor's text with any "i.chap-date" descendant removed first.</summary>
+    /// <summary>The chapter anchor's text with any "span.ch-date" descendant removed first.</summary>
     private static string? AnchorTextWithoutDate(IElement? link)
     {
         if (link is null)
@@ -191,38 +190,12 @@ public partial class MangaWorldSource(IHtmlFetcher htmlFetcher) : ISource
         }
 
         var clone = (IElement)link.Clone(deep: true);
-        foreach (var date in clone.QuerySelectorAll("i.chap-date").ToList())
+        foreach (var date in clone.QuerySelectorAll("span.ch-date").ToList())
         {
             date.Remove();
         }
 
         return clone.TextContent.Trim();
-    }
-
-    /// <summary>
-    /// Walks up from a chapter div to its enclosing ".volume-element" and reads "p.volume-name".
-    /// Flat (no-volume) titles have no such ancestor and return null before the walk escapes
-    /// ".chapters-wrapper" itself.
-    /// </summary>
-    private static string? EnclosingVolumeName(IElement chapterDiv)
-    {
-        var node = chapterDiv.ParentElement;
-        while (node is not null)
-        {
-            if (node.ClassList.Contains("volume-element"))
-            {
-                return node.TextOf("p.volume-name");
-            }
-
-            if (node.ClassList.Contains("chapters-wrapper"))
-            {
-                return null;
-            }
-
-            node = node.ParentElement;
-        }
-
-        return null;
     }
 
     /// <summary>Italian long-form date, e.g. "25 Settembre 2026". Unparseable returns null.</summary>
@@ -233,13 +206,12 @@ public partial class MangaWorldSource(IHtmlFetcher htmlFetcher) : ISource
 
     public async Task<ChapterPages> GetPagesAsync(SourceChapter chapter, CancellationToken ct = default)
     {
-        // The default paged reader renders zero images; only the list style renders all of them.
         var url = $"{BaseUrl}/manga/{chapter.SourceSeriesId}/read/{chapter.SourceChapterId}?style=list";
         var html = await _fetcher.GetHtmlAsync(url, ct);
         EnsureNotCookieShell(html);
         var doc = await HtmlRead.ParseAsync(html, ct);
 
-        var pages = doc.QuerySelectorAll("div#page img.page-image")
+        var pages = doc.QuerySelectorAll("img.reader-page")
             .Select(img => img.GetAttribute("src"))
             .ToPageRequests(BaseUrl);
 

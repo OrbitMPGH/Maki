@@ -22,14 +22,14 @@ public partial class TeamXSource(IHtmlFetcher htmlFetcher) : ISource
     public string DisplayName => "Team-X";
 
     public string BaseUrl =>
-        Environment.GetEnvironmentVariable("MAKI_SOURCE_TEAMX_BASEURL")?.TrimEnd('/') ?? "https://olympustaff.com";
+        Environment.GetEnvironmentVariable("MAKI_SOURCE_TEAMX_BASEURL")?.TrimEnd('/') ?? "https://fareeqx.com";
 
     public SourceCapabilities Capabilities => SourceCapabilities.NeedsFlareSolverr;
     public SourceKind Kind => SourceKind.Scanlator;
     public SourceContent Content => SourceContent.Manhwa | SourceContent.Manga;
     public IReadOnlyList<string> SupportedLanguages => ["ar"];
 
-    // Covers and page images are served from BaseUrl's own host.
+    // Covers and page images come from a subdomain of BaseUrl's host, which the cover policy already allows.
     public IReadOnlyList<string> CoverHosts => [];
 
     [GeneratedRegex(@"^\s*الفصل\s+(رقم\s+)?0*\d+(\.\d+)?\s*$")]
