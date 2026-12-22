@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using Maki.Core.Http;
+using Maki.Sources.Common;
 
 namespace Maki.Sources.Suwayomi;
 
@@ -173,7 +174,7 @@ public sealed class SuwayomiTokenStore(
                 try
                 {
                     var data = await PostAsync(connection, "RefreshToken", RefreshQuery, new { refreshToken = refresh }, ct);
-                    if (SuwayomiGraphQl.String(data.GetProperty("refreshToken"), "accessToken") is { Length: > 0 } access)
+                    if (data.GetProperty("refreshToken").StringOrNull("accessToken") is { Length: > 0 } access)
                     {
                         _tokens = current with { Access = access };
                         return Bearer(access);
@@ -231,14 +232,14 @@ public sealed class SuwayomiTokenStore(
         }
 
         var login = data.TryGetProperty("login", out var l) ? l : default;
-        var access = login.ValueKind == System.Text.Json.JsonValueKind.Object ? SuwayomiGraphQl.String(login, "accessToken") : null;
+        var access = login.ValueKind == System.Text.Json.JsonValueKind.Object ? login.StringOrNull("accessToken") : null;
         if (string.IsNullOrEmpty(access))
         {
             throw Refuse(connection);
         }
 
         _refused = null;
-        return new Tokens(connection, access, SuwayomiGraphQl.String(login, "refreshToken"));
+        return new Tokens(connection, access, login.StringOrNull("refreshToken"));
     }
 
     private HttpRequestException Refuse(SuwayomiConnection connection)

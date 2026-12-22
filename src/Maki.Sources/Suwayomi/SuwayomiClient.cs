@@ -79,9 +79,9 @@ public sealed class SuwayomiClient(IHttpClientFactory httpClientFactory, Suwayom
         var data = await PostAsync("AboutServer", "query AboutServer { aboutServer { name version buildType } }", null, ct, anonymous);
         var about = data.GetProperty("aboutServer");
         return new SuwayomiAbout(
-            SuwayomiGraphQl.String(about, "name") ?? "Suwayomi",
-            SuwayomiGraphQl.String(about, "version") ?? "",
-            SuwayomiGraphQl.String(about, "buildType"));
+            about.StringOrNull("name") ?? "Suwayomi",
+            about.StringOrNull("version") ?? "",
+            about.StringOrNull("buildType"));
     }
 
     /// <param name="probe">
@@ -269,7 +269,7 @@ public sealed class SuwayomiClient(IHttpClientFactory httpClientFactory, Suwayom
         }
 
         var chapterUrl = payload.TryGetProperty("chapter", out var chapter) && chapter.ValueKind == JsonValueKind.Object
-            ? SuwayomiGraphQl.String(chapter, "url")
+            ? chapter.StringOrNull("url")
             : null;
         return ([.. pages.EnumerateArray().Select(p => p.GetString()).OfType<string>()], chapterUrl);
     }
@@ -295,10 +295,10 @@ public sealed class SuwayomiClient(IHttpClientFactory httpClientFactory, Suwayom
     private static List<SuwayomiSourceInfo> ParseSources(JsonElement data) =>
         [.. Nodes(data, "sources").Select(n => new SuwayomiSourceInfo(
             SuwayomiGraphQl.LongString(n, "id") ?? "",
-            SuwayomiGraphQl.String(n, "name") ?? "",
-            SuwayomiGraphQl.String(n, "displayName") ?? SuwayomiGraphQl.String(n, "name") ?? "",
-            SuwayomiGraphQl.String(n, "lang") ?? "",
-            SuwayomiGraphQl.String(n, "contentWarning"),
+            n.StringOrNull("name") ?? "",
+            n.StringOrNull("displayName") ?? n.StringOrNull("name") ?? "",
+            n.StringOrNull("lang") ?? "",
+            n.StringOrNull("contentWarning"),
             n.IsTrue("isNsfw")))
             .Where(s => s.Id.Length > 0)];
 
@@ -308,25 +308,25 @@ public sealed class SuwayomiClient(IHttpClientFactory httpClientFactory, Suwayom
             : new SuwayomiManga(
                 SuwayomiGraphQl.Int(m, "id"),
                 SuwayomiGraphQl.LongString(m, "sourceId"),
-                SuwayomiGraphQl.String(m, "url") ?? "",
-                SuwayomiGraphQl.String(m, "title") ?? "",
-                SuwayomiGraphQl.String(m, "thumbnailUrl"),
-                SuwayomiGraphQl.String(m, "author"),
-                SuwayomiGraphQl.String(m, "description"),
-                SuwayomiGraphQl.String(m, "realUrl"),
-                SuwayomiGraphQl.String(m, "status"));
+                m.StringOrNull("url") ?? "",
+                m.StringOrNull("title") ?? "",
+                m.StringOrNull("thumbnailUrl"),
+                m.StringOrNull("author"),
+                m.StringOrNull("description"),
+                m.StringOrNull("realUrl"),
+                m.StringOrNull("status"));
 
     private static List<SuwayomiChapter> ParseChapters(JsonElement payload) =>
         payload.ValueKind == JsonValueKind.Object && payload.TryGetArray("chapters", out var chapters)
             ? [.. chapters.EnumerateArray().Select(c => new SuwayomiChapter(
                 SuwayomiGraphQl.Int(c, "id"),
-                SuwayomiGraphQl.String(c, "url") ?? "",
-                SuwayomiGraphQl.String(c, "name") ?? "",
+                c.StringOrNull("url") ?? "",
+                c.StringOrNull("name") ?? "",
                 ChapterNumber(c),
-                SuwayomiGraphQl.String(c, "scanlator"),
+                c.StringOrNull("scanlator"),
                 SuwayomiGraphQl.Long(c, "uploadDate"),
                 SuwayomiGraphQl.Int(c, "sourceOrder"),
-                SuwayomiGraphQl.String(c, "realUrl")))]
+                c.StringOrNull("realUrl")))]
             : throw new InvalidOperationException("Suwayomi answered without a chapter list");
 
     private static double ChapterNumber(JsonElement chapter) =>

@@ -232,7 +232,4 @@ internal static class SuwayomiGraphQl
 
     public static int Int(JsonElement parent, string name) =>
         parent.Int32OrNull(name) ?? 0;
-
-    public static string? String(JsonElement parent, string name) =>
-        parent.StringOrNull(name);
 }
