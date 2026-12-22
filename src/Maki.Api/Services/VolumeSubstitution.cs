@@ -44,8 +44,10 @@ public partial class VolumeSubstitution(
     internal TimeSpan ReadFor { get; init; } = TimeSpan.FromSeconds(10);
 
     /// <summary>Queues <paramref name="chapterIds"/> in the order given, as one batch.</summary>
+    /// <param name="answerFirst">See <see cref="DownloadQueueService.EnqueueChaptersAsync"/>.</param>
     public async Task<RequestedDownloads> QueueAsync(
-        int seriesId, string title, IReadOnlyList<int> chapterIds, DownloadOrigin origin, int? userId, CancellationToken ct)
+        int seriesId, string title, IReadOnlyList<int> chapterIds, DownloadOrigin origin, int? userId, CancellationToken ct,
+        bool answerFirst = false)
     {
         var priority = QueuePriorities.For(origin, bulk: chapterIds.Count > 1);
         var itemIds = new List<int>();
@@ -69,7 +71,7 @@ public partial class VolumeSubstitution(
                     await JoinAsync(seriesId, step.ChapterIds, ct);
                 }
 
-                var result = await queue.EnqueueChaptersAsync(step.ChapterIds, origin, userId, ct, priority);
+                var result = await queue.EnqueueChaptersAsync(step.ChapterIds, origin, userId, ct, priority, answerFirst);
                 itemIds.AddRange(result.Queued.Select(item => item.Id));
                 error = result.Error ?? error;
             }

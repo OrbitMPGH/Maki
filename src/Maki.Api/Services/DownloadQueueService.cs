@@ -63,6 +63,11 @@ public class DownloadQueueService(
     private const int MaxConcurrentResolves = 3;
     private readonly SemaphoreSlim _resolveGate = new(MaxConcurrentResolves, MaxConcurrentResolves);
 
+    // Answer-first batches start their resolves in the order they were asked for. Side by side, a chapter of
+    // the second series became claimable before the rest of the first and was downloaded ahead of it. Held
+    // only until each resolve has finished or waits on a source.
+    private readonly SemaphoreSlim _answerFirstTurn = new(1, 1);
+
     // A resolve that never returns is worse than one that fails: the row stays Resolving, its id
     // stays in _resolving, and SweepOrphanedAsync therefore treats it as still being worked on and
     // never re-drives it. Nothing downstream guarantees termination on its own — the per-request
@@ -364,12 +369,18 @@ public class DownloadQueueService(
     /// <paramref name="priority"/>, and so are those a volume on the queue was taken in place of.
     /// </summary>
     /// <param name="priority">The claim class; by default the origin's, with a manual set of more than one chapter as backlog.</param>
+    /// <param name="answerFirst">
+    /// Resolve on another thread, for a caller somebody is waiting on. SQLite's async calls finish
+    /// synchronously, so with the listing cached every resolve would run to its end before this returned.
+    /// The monitored refresh leaves it off, which keeps its pace from one series' listing to the next.
+    /// </param>
     public async Task<BulkEnqueueResult> EnqueueChaptersAsync(
         IReadOnlyList<int> chapterIds,
         DownloadOrigin origin,
         int? queuedByUserId,
         CancellationToken ct = default,
-        QueuePriority? priority = null)
+        QueuePriority? priority = null,
+        bool answerFirst = false)
     {
         var ids = chapterIds.Distinct().ToList();
         if (ids.Count == 0)
@@ -491,13 +502,40 @@ public class DownloadQueueService(
             return new BulkEnqueueResult(queued, error);
         }
 
-        foreach (var item in items)
+        var added = items.Select(item => (item.Id, ChapterId: item.ChapterId!.Value)).ToList();
+        if (answerFirst)
         {
-            _ = ResolveAndActivateAsync(item.Id, item.ChapterId!.Value, CancellationToken.None);
+            BackgroundResolves = Task.Run(ResolveInTurnAsync, CancellationToken.None);
+        }
+        else
+        {
+            ResolveAll();
         }
 
         return new BulkEnqueueResult(items, error);
+
+        async Task ResolveInTurnAsync()
+        {
+            List<Task> resolves;
+            await _answerFirstTurn.WaitAsync(CancellationToken.None);
+            try
+            {
+                resolves = ResolveAll();
+            }
+            finally
+            {
+                _answerFirstTurn.Release();
+            }
+
+            await Task.WhenAll(resolves);
+        }
+
+        List<Task> ResolveAll() =>
+            [.. added.Select(row => ResolveAndActivateAsync(row.Id, row.ChapterId, CancellationToken.None))];
     }
+
+    /// <summary>The resolves of the last <c>answerFirst</c> batch, for tests to wait on.</summary>
+    internal Task BackgroundResolves { get; private set; } = Task.CompletedTask;
 
     /// <summary>
     /// Queues a chapter for download. Returns as soon as the row exists, because finding which mapping

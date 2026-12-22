@@ -1023,12 +1023,16 @@ public sealed class ArchiveGuardTests : IDisposable
 
     // ---- queue backstop ----
 
-    private DownloadQueueService Queue() => new(
+    private DownloadQueueService? _queue;
+
+    private DownloadQueueService Queue() => _queue = new(
         _db.ScopeFactory(), TimeProvider.System, Sources.SingleChapterResolver(null, "fake"),
         NullLogger<DownloadQueueService>.Instance);
 
     private int QueueRows(int seriesId)
     {
+        // A bulk download answers before its chapters are resolved, on the connection these tests share.
+        _queue?.BackgroundResolves.GetAwaiter().GetResult();
         using var db = _db.NewContext();
         return db.DownloadQueue.Count(q => q.SeriesId == seriesId);
     }

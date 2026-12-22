@@ -224,7 +224,8 @@ public class SeriesController(
 
         var chapters = await db.Chapters.Where(c => c.SeriesId == id).ToListAsync(ct);
         var result = await downloads.QueueAsync(
-            id, title, Chapter.NextWanted(chapters, count), DownloadOrigin.Manual, currentUser.UserId, ct);
+            id, title, Chapter.NextWanted(chapters, count), DownloadOrigin.Manual, currentUser.UserId, ct,
+            answerFirst: true);
         return result.Error is not null
             ? BadRequest(new { error = localizer.Get(result.Error), queued = result.Chapters, volumes = result.Volumes })
             : Ok(new { queued = result.Chapters, volumes = result.Volumes });
