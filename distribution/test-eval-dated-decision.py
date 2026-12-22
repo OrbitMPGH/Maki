@@ -134,6 +134,7 @@ class DatedDecisionTests(unittest.TestCase):
             "gates": [
                 {"name": "pooled:readn(Path A)", "kind": "primary", "passed": False},
                 {"name": "completed:passed", "kind": "guard", "passed": True},
+                {"name": "completed:readn:niche", "kind": "guard", "passed": False},
             ],
         }
         rankers = {"base": None, "cand": "ff"}

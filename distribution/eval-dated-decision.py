@@ -66,7 +66,9 @@ MARGINS = {
     "new_only": -0.0020,
     "older_releases": -0.0020,
     "third": -0.0040,
-    "passed": 0.0025,
+    # Twice the readN rule's margin: a neutral change is only known to 0.3 points on this many readers.
+    # The readN report still holds it to 0.25 on more of them.
+    "passed": 0.0050,
     "overlap": 0.0005,
     "readn": -0.0010,
 }
@@ -150,7 +152,11 @@ def load_slice(name: str, cohort_path: str, picks_dir: str, base: str, cand: str
 
 
 def readn_gate(report: dict | None, base: str, cand: str, rankers: dict[str, str | None] | None) -> tuple[dict, list[str]]:
-    """The equal-weight readN@40 guard: not worse, and every guard in its own report holds."""
+    """The equal-weight readN@40 guard: not worse overall, and the page guards of its report hold.
+
+    Its per-third readN gates are left out. Thirds are judged on dated reading here, and a thousand
+    readers per shelf kind give each of those an interval wider than its own margin.
+    """
     gate = {
         "name": "readN@40 (equal weights)", "kind": "guard", "point": math.nan, "ci95": [math.nan, math.nan],
         "margin": MARGINS["readn"], "direction": "lb>=margin", "passed": False,
@@ -168,7 +174,10 @@ def readn_gate(report: dict | None, base: str, cand: str, rankers: dict[str, str
         problems.append("readn_report_ranker_mismatch")
     lo, hi = report["pooled"]["primary_ci95"]
     gate["point"], gate["ci95"] = report["pooled"]["primary_delta"], [lo, hi]
-    failed = [g["name"] for g in report["gates"] if g["kind"] == "guard" and not g["passed"]]
+    failed = [
+        g["name"] for g in report["gates"]
+        if g["kind"] == "guard" and ":readn:" not in g["name"] and not g["passed"]
+    ]
     gate["failed_guards"] = failed
     gate["passed"] = bool(math.isfinite(lo) and lo >= MARGINS["readn"] and not failed)
     return gate, problems
