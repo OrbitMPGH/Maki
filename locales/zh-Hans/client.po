@@ -8259,7 +8259,7 @@ msgstr "从磁盘导入，不是由 Maki 下载"
 msgid "Browse"
 msgstr "浏览"
 
-#: src/pages/HomePage.tsx
+#: src/components/home/ContinueHero.tsx
 #, fuzzy
 msgid "Browse library"
 msgstr "浏览资料库"
@@ -21745,10 +21745,9 @@ msgstr "无需下载。Maki 会为 ONNX Runtime 和 OpenVINO 两个引擎计时�
 msgid "Nothing to import"
 msgstr "没有可导入内容"
 
-#: src/pages/HomePage.tsx
-#, fuzzy
-msgid "Nothing to pick up yet"
-msgstr "暂无可继续阅读的内容"
+#: src/components/home/ContinueHero.tsx
+msgid "Nothing to pick up right now"
+msgstr ""
 
 #: src/pages/discover/TasteTab.tsx
 #, fuzzy
@@ -22505,7 +22504,7 @@ msgstr "打开活动"
 msgid "Open Activity"
 msgstr "打开活动"
 
-#: src/pages/HomePage.tsx
+#: src/components/home/ContinueHero.tsx
 #, fuzzy
 msgid "Open any chapter in the built-in reader, or connect Kavita, and Maki starts tracking where you are."
 msgstr "在内置阅读器中打开任意章节，或连接 Kavita，Maki 就会开始跟踪你的阅读位置。"
@@ -31526,6 +31525,10 @@ msgstr "下一章比平时晚"
 #, fuzzy
 msgid "The next chapter is likely any day now"
 msgstr "下一章随时可能到来"
+
+#: src/components/home/ContinueHero.tsx
+msgid "The next chapter of a series you've started shows up here."
+msgstr ""
 
 #: src/pages/reader/ChapterEndOutlook.tsx
 #, fuzzy

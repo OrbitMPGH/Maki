@@ -8381,7 +8381,7 @@ msgstr "Импортировано с диска, загружено не Maki"
 msgid "Browse"
 msgstr "Выбрать"
 
-#: src/pages/HomePage.tsx
+#: src/components/home/ContinueHero.tsx
 #, fuzzy
 msgid "Browse library"
 msgstr "Просмотреть библиотеку"
@@ -21902,10 +21902,9 @@ msgstr "Загружать нечего. Maki сравнивает два дви
 msgid "Nothing to import"
 msgstr "Импортировать нечего"
 
-#: src/pages/HomePage.tsx
-#, fuzzy
-msgid "Nothing to pick up yet"
-msgstr "Пока нечего получать"
+#: src/components/home/ContinueHero.tsx
+msgid "Nothing to pick up right now"
+msgstr ""
 
 #: src/pages/discover/TasteTab.tsx
 #, fuzzy
@@ -22662,7 +22661,7 @@ msgstr "Открыть активность"
 msgid "Open Activity"
 msgstr "Открыть активность"
 
-#: src/pages/HomePage.tsx
+#: src/components/home/ContinueHero.tsx
 #, fuzzy
 msgid "Open any chapter in the built-in reader, or connect Kavita, and Maki starts tracking where you are."
 msgstr "Откройте любую главу во встроенной читалке или подключите Kavita, и Maki начнёт отслеживать ваше место."
@@ -31727,6 +31726,10 @@ msgstr "Следующая глава выходит позже обычного
 #, fuzzy
 msgid "The next chapter is likely any day now"
 msgstr "Следующая глава, вероятно, выйдет в любой день"
+
+#: src/components/home/ContinueHero.tsx
+msgid "The next chapter of a series you've started shows up here."
+msgstr ""
 
 #: src/pages/reader/ChapterEndOutlook.tsx
 #, fuzzy

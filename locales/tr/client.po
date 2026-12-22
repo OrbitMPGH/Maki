@@ -8381,7 +8381,7 @@ msgstr "Diskten getirildi, Maki tarafından indirilmedi"
 msgid "Browse"
 msgstr "Gözat"
 
-#: src/pages/HomePage.tsx
+#: src/components/home/ContinueHero.tsx
 #, fuzzy
 msgid "Browse library"
 msgstr "Kitaplığa göz at"
@@ -21902,10 +21902,9 @@ msgstr "İndirilecek bir şey yok. Maki iki motoru, ONNX Runtime ile OpenVINO'yu
 msgid "Nothing to import"
 msgstr "İçe aktarılacak bir şey yok"
 
-#: src/pages/HomePage.tsx
-#, fuzzy
-msgid "Nothing to pick up yet"
-msgstr "Henüz devam edilecek bir şey yok"
+#: src/components/home/ContinueHero.tsx
+msgid "Nothing to pick up right now"
+msgstr ""
 
 #: src/pages/discover/TasteTab.tsx
 #, fuzzy
@@ -22662,7 +22661,7 @@ msgstr "Etkinliği aç"
 msgid "Open Activity"
 msgstr "Etkinliği aç"
 
-#: src/pages/HomePage.tsx
+#: src/components/home/ContinueHero.tsx
 #, fuzzy
 msgid "Open any chapter in the built-in reader, or connect Kavita, and Maki starts tracking where you are."
 msgstr "Yerleşik okuyucuda herhangi bir bölüm açın, veya Kavita'yı bağlayın, Maki de nerede olduğunuzu takip etmeye başlasın."
@@ -31727,6 +31726,10 @@ msgstr "Sonraki bölüm her zamankinden geç"
 #, fuzzy
 msgid "The next chapter is likely any day now"
 msgstr "Sonraki bölüm her an gelebilir"
+
+#: src/components/home/ContinueHero.tsx
+msgid "The next chapter of a series you've started shows up here."
+msgstr ""
 
 #: src/pages/reader/ChapterEndOutlook.tsx
 #, fuzzy

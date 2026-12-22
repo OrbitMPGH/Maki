@@ -8381,7 +8381,7 @@ msgstr "Importé du disque, non téléchargé par Maki"
 msgid "Browse"
 msgstr "Parcourir"
 
-#: src/pages/HomePage.tsx
+#: src/components/home/ContinueHero.tsx
 #, fuzzy
 msgid "Browse library"
 msgstr "Parcourir la bibliothèque"
@@ -21902,10 +21902,9 @@ msgstr "Rien à télécharger. Maki mesure deux moteurs, ONNX Runtime et OpenVIN
 msgid "Nothing to import"
 msgstr "Rien à importer"
 
-#: src/pages/HomePage.tsx
-#, fuzzy
-msgid "Nothing to pick up yet"
-msgstr "Rien à récupérer pour le moment"
+#: src/components/home/ContinueHero.tsx
+msgid "Nothing to pick up right now"
+msgstr ""
 
 #: src/pages/discover/TasteTab.tsx
 #, fuzzy
@@ -22662,7 +22661,7 @@ msgstr "Ouvrir l'activité"
 msgid "Open Activity"
 msgstr "Ouvrir Activité"
 
-#: src/pages/HomePage.tsx
+#: src/components/home/ContinueHero.tsx
 #, fuzzy
 msgid "Open any chapter in the built-in reader, or connect Kavita, and Maki starts tracking where you are."
 msgstr "Ouvrez n'importe quel chapitre dans le lecteur intégré ou connectez Kavita, et Maki commencera à suivre votre progression."
@@ -31727,6 +31726,10 @@ msgstr "Le prochain chapitre arrive plus tard que d'habitude"
 #, fuzzy
 msgid "The next chapter is likely any day now"
 msgstr "Le prochain chapitre est probablement imminent"
+
+#: src/components/home/ContinueHero.tsx
+msgid "The next chapter of a series you've started shows up here."
+msgstr ""
 
 #: src/pages/reader/ChapterEndOutlook.tsx
 #, fuzzy

@@ -8259,7 +8259,7 @@ msgstr "디스크에서 가져옴, Maki가 다운로드한 것이 아님"
 msgid "Browse"
 msgstr "찾아보기"
 
-#: src/pages/HomePage.tsx
+#: src/components/home/ContinueHero.tsx
 #, fuzzy
 msgid "Browse library"
 msgstr "라이브러리 탐색"
@@ -21745,10 +21745,9 @@ msgstr "다운로드할 것이 없습니다. Maki는 ONNX Runtime과 OpenVINO �
 msgid "Nothing to import"
 msgstr "가져올 항목 없음"
 
-#: src/pages/HomePage.tsx
-#, fuzzy
-msgid "Nothing to pick up yet"
-msgstr "아직 가져올 항목이 없습니다"
+#: src/components/home/ContinueHero.tsx
+msgid "Nothing to pick up right now"
+msgstr ""
 
 #: src/pages/discover/TasteTab.tsx
 #, fuzzy
@@ -22505,7 +22504,7 @@ msgstr "활동 열기"
 msgid "Open Activity"
 msgstr "활동 열기"
 
-#: src/pages/HomePage.tsx
+#: src/components/home/ContinueHero.tsx
 #, fuzzy
 msgid "Open any chapter in the built-in reader, or connect Kavita, and Maki starts tracking where you are."
 msgstr "내장 리더에서 아무 챕터나 열거나 Kavita를 연결하면 Maki가 현재 위치 추적을 시작합니다."
@@ -31526,6 +31525,10 @@ msgstr "다음 챕터가 평소보다 늦습니다"
 #, fuzzy
 msgid "The next chapter is likely any day now"
 msgstr "다음 챕터는 곧 나올 가능성이 높습니다"
+
+#: src/components/home/ContinueHero.tsx
+msgid "The next chapter of a series you've started shows up here."
+msgstr ""
 
 #: src/pages/reader/ChapterEndOutlook.tsx
 #, fuzzy
