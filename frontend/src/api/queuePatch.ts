@@ -7,6 +7,13 @@ export interface SeriesQueueChapterDto {
   status: string
 }
 
+/** The chapters a row brings: its own, or those a volume was taken in place of. */
+export function queueChapterIds(item: QueueItemDto): readonly number[] {
+  if (item.coveredChapterIds) return item.coveredChapterIds
+  // A release's row has no chapter, which the server sends as 0.
+  return item.chapterId ? [item.chapterId] : []
+}
+
 export const isQueueDone = (status: string) => status === 'Completed' || status === 'Cancelled'
 
 /**
@@ -47,17 +54,17 @@ export function patchSeriesQueueChapters(
   old: SeriesQueueChapterDto[] | undefined,
   item: QueueItemDto,
 ): SeriesQueueChapterDto[] | undefined {
-  if (!old || item.chapterId === null) return old
-  if (isQueueDone(item.status)) {
-    const next = old.filter((row) => row.id !== item.id)
-    return next.length === old.length ? old : next
+  if (!old) return old
+  const ids = isQueueDone(item.status) ? [] : queueChapterIds(item)
+  const current = old.filter((row) => row.id === item.id)
+  // A volume's chapters can change while it is queued: more are asked for, or they go their own way.
+  if (current.length === ids.length && current.every((row, i) => row.chapterId === ids[i] && row.status === item.status)) {
+    return old
   }
-  const idx = old.findIndex((row) => row.id === item.id)
-  if (idx === -1) return [...old, { id: item.id, chapterId: item.chapterId, status: item.status }]
-  if (old[idx].status === item.status) return old
-  const next = [...old]
-  next[idx] = { ...old[idx], status: item.status }
-  return next
+  const rows = ids.map((chapterId) => ({ id: item.id, chapterId, status: item.status }))
+  const at = old.findIndex((row) => row.id === item.id)
+  if (at === -1) return [...old, ...rows]
+  return [...old.slice(0, at), ...rows, ...old.slice(at).filter((row) => row.id !== item.id)]
 }
 
 /**
@@ -72,9 +79,11 @@ export function queueByChapter(
 ): Map<number, QueueItemDto> {
   const map = new Map<number, QueueItemDto>()
   for (const q of items) {
-    if (q.seriesId !== series.id || q.chapterId === null) continue
-    const shown = map.get(q.chapterId)
-    if (!shown || q.id > shown.id) map.set(q.chapterId, q)
+    if (q.seriesId !== series.id) continue
+    for (const chapterId of queueChapterIds(q)) {
+      const shown = map.get(chapterId)
+      if (!shown || q.id > shown.id) map.set(chapterId, q)
+    }
   }
   for (const row of rows ?? []) {
     const shown = map.get(row.chapterId)

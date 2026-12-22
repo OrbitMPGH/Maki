@@ -392,6 +392,17 @@ public sealed class ReleaseImportCoordinator(
         }
     }
 
-    public Task BroadcastAsync(DownloadQueueItem item) =>
-        events.QueueUpdated(QueueItemDto.FromEntity(item, chapter: null, item.Series!, QueueItemDto.SourceNameOf(item)));
+    public async Task BroadcastAsync(DownloadQueueItem item)
+    {
+        var row = QueueItemDto.FromEntity(item, chapter: null, item.Series!, QueueItemDto.SourceNameOf(item));
+        if (item.Protocol == AcquisitionProtocol.Direct)
+        {
+            // Chapters join and leave the row while its worker holds an older copy (VolumeSubstitution).
+            var json = await db.DownloadQueue.AsNoTracking().Where(q => q.Id == item.Id)
+                .Select(q => q.ReleaseInfoJson).FirstOrDefaultAsync(CancellationToken.None);
+            row = row with { CoveredChapterIds = QueueItemDto.CoveredBy(item.Protocol, json) };
+        }
+
+        await events.QueueUpdated(row);
+    }
 }

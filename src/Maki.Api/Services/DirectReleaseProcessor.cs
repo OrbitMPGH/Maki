@@ -251,7 +251,8 @@ public class DirectReleaseProcessor(
         await _imports.BroadcastAsync(item);
         if (await FallBackAsync(item))
         {
-            // Nothing is lost: its chapters are on their way from their own sources.
+            // Nothing is lost: its chapters are on their way from their own sources, and no longer read as this row's.
+            await _imports.BroadcastAsync(item);
             await batches.DiscardAsync(item.SeriesId, item.Id);
         }
         else if (!await batches.FailedAsync(item.SeriesId, item.Id, item.ErrorKey ?? DownloadFailureReason.Unexpected))

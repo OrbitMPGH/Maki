@@ -146,6 +146,8 @@ public sealed partial class DirectReleaseTests : IDisposable
             NullLogger<TorrentImportService>.Instance, paths: _world.Paths);
     }
 
+    private readonly NoopHubContext _hub = new();
+
     private async Task ProcessAsync(int itemId, CancellationToken ct = default)
     {
         var services = new ServiceCollection();
@@ -155,7 +157,7 @@ public sealed partial class DirectReleaseTests : IDisposable
         using var db = _world.Db.NewContext();
         var processor = new DirectReleaseProcessor(db, _world.Registry, Direct(db), _world.Queue, _batches, Substitution(db), _world.Paths,
             provider.GetRequiredService<IServiceScopeFactory>(),
-            new EventBroadcaster(new NoopHubContext(), _world.Db.ScopeFactory()), null!, _world.Notifications, _world.Inbox,
+            new EventBroadcaster(_hub, _world.Db.ScopeFactory()), null!, _world.Notifications, _world.Inbox,
             new TestLocalizer(), new TestUserLocaleResolver(), NullLogger<DirectReleaseProcessor>.Instance)
         {
             ProgressEvery = TimeSpan.FromMilliseconds(20)

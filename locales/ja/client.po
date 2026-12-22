@@ -1760,6 +1760,10 @@ msgstr "{count, plural, other {#件を非表示}}"
 msgid "{count, plural, one {I confirm permanent deletion of # archive.} other {I confirm permanent deletion of # archives.}}"
 msgstr "{count, plural, other {アーカイブ#件を完全に削除することを確認します。}}"
 
+#: src/api/queue.ts
+msgid "{count, plural, one {In place of # chapter} other {In place of # chapters}}"
+msgstr ""
+
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
 msgid "{count, plural, one {Median of # measured chapter: {width}px wide, {bpp} bits per pixel (JPG equivalent).} other {Median of # measured chapters: {width}px wide, {bpp} bits per pixel (JPG equivalent).}}"
@@ -2405,6 +2409,10 @@ msgstr "{included}、{excluded}ではない"
 #, fuzzy
 msgid "{inCount} in, {outCount} out"
 msgstr "含む{inCount}、除外{outCount}"
+
+#: src/components/SourceReleases.tsx
+msgid "{inLibrary} of {total} in your library"
+msgstr ""
 
 #: src/pages/ImportPage.tsx
 #, fuzzy
@@ -3350,6 +3358,10 @@ msgstr "{queued, plural, other {アップグレードスキャン完了：より
 msgid "{queuedCount} queued"
 msgstr "待機中 {queuedCount}件"
 
+#: src/api/directReleases.ts
+msgid "{range} with gaps"
+msgstr ""
+
 #: src/pages/discover/FeedbackLab.tsx
 #, fuzzy
 msgid "{rated} rated"
@@ -3510,6 +3522,10 @@ msgstr "{removed, plural, other {#件のファイルを削除しました。再�
 #, fuzzy
 msgid "{removedCount} removed"
 msgstr "削除 {removedCount}件"
+
+#: src/pages/ActivityPage.tsx
+msgid "{removingCovers, plural, one {Maki won't queue the chapter it was taken in place of. Queue it yourself if you still want it.} other {Maki won't queue the # chapters it was taken in place of. Queue them yourself if you still want them.}}"
+msgstr ""
 
 #: src/pages/settings/LibraryCards.tsx
 #, fuzzy
@@ -9193,6 +9209,10 @@ msgstr "章はまだ確認していません"
 msgid "Chapters not listed by another enabled source will be removed. Files downloaded from this source will be detached so they cannot be read as the correct chapter."
 msgstr "有効な別ソースにない章は削除されます。このソースからダウンロードしたファイルはリンクを解除し、正しい章として読めないようにします。"
 
+#: src/components/SourceReleases.tsx
+msgid "chapters not read yet"
+msgstr ""
+
 #: src/pages/ActivityPage.tsx
 #, fuzzy
 msgid "Chapters of {runTitle}"
@@ -9899,6 +9919,10 @@ msgstr "列"
 #, fuzzy
 msgid "Comedy"
 msgstr "コメディ"
+
+#: src/components/series/ChapterTableRows.tsx
+msgid "Comes with {release}"
+msgstr ""
 
 #: src/components/ui/viewPrefs.tsx
 #, fuzzy
@@ -20167,6 +20191,10 @@ msgstr "ライブラリのどの章も、もうこれらを持っていません
 #, fuzzy
 msgid "No chapter in this series has a volume number."
 msgstr "このシリーズの章には巻番号がありません。"
+
+#: src/components/SourceReleases.tsx
+msgid "no chapter numbers inside"
+msgstr ""
 
 #: src/components/series/CoverPicker.tsx
 #, fuzzy

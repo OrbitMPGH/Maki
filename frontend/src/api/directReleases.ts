@@ -41,16 +41,42 @@ export function useBlockDirectRelease(seriesId: number) {
   })
 }
 
-function rangeText(start: number, end: number): string {
-  return start === end ? String(start) : `${start}-${end}`
+type Span = readonly [start: number, end: number]
+
+/** Past this many pieces a list of ranges is harder to read than its ends. */
+const MAX_PIECES = 3
+
+/** "1-4, 6", or "1-24 with gaps" once the pieces are too many to list. Null for no spans. */
+function rangesText(spans: Span[]): string | null {
+  const pieces: [number, number][] = []
+  for (const [start, end] of [...spans].sort((a, b) => a[0] - b[0])) {
+    const last = pieces.at(-1)
+    if (last && start <= last[1] + 1) last[1] = Math.max(last[1], end)
+    else pieces.push([start, end])
+  }
+  if (pieces.length === 0) return null
+  const text = ([start, end]: Span) => (start === end ? String(start) : `${start}-${end}`)
+  if (pieces.length <= MAX_PIECES) return pieces.map(text).join(', ')
+  const range = text([pieces[0][0], pieces[pieces.length - 1][1]])
+  return now`${range} with gaps`
 }
 
-/** "Vol. 1-24" over a whole list, or null when none of them names a volume. */
+/** "Vol. 1-4, 6" over a whole list, or null when none of them names a volume. */
 export function volumesText(releases: Pick<DirectReleaseDto, 'volumeStart' | 'volumeEnd'>[]): string | null {
-  const starts = releases.flatMap((r) => (r.volumeStart === null ? [] : [r.volumeStart]))
-  if (starts.length === 0) return null
-  const range = rangeText(Math.min(...starts), Math.max(...releases.map((r) => r.volumeEnd ?? r.volumeStart ?? 0)))
-  return now`Vol. ${range}`
+  const range = rangesText(
+    releases.flatMap((r) => (r.volumeStart === null ? [] : [[r.volumeStart, r.volumeEnd ?? r.volumeStart] as const])),
+  )
+  return range === null ? null : now`Vol. ${range}`
+}
+
+function chaptersText(chapters: number[]): string | null {
+  const range = rangesText(chapters.map((c) => [c, c] as const))
+  return range === null ? null : now`Ch. ${range}`
+}
+
+/** The chapters a list of releases is known to hold, "Ch. 1-90, 95-102", or null when none is. */
+export function confirmedChaptersText(releases: Pick<DirectReleaseDto, 'chapters' | 'contents'>[]): string | null {
+  return chaptersText(releases.flatMap((r) => (r.contents === 'confirmed' ? r.chapters : [])))
 }
 
 /** "Vol. 3 · Ch. 17-24", without the chapters while they are not known to be the series' own. */
@@ -59,8 +85,7 @@ export function releaseCoverageText(release: DirectReleaseDto): string | null {
   const parts = [volumesText([release])]
   // A name that gives only a chapter range has nothing else to go by.
   if (chapters.length > 0 && (contents === 'confirmed' || parts[0] === null)) {
-    const range = rangeText(chapters[0], chapters[chapters.length - 1])
-    parts.push(now`Ch. ${range}`)
+    parts.push(chaptersText(chapters))
   }
   return parts.filter((p) => p !== null).join(' · ') || null
 }

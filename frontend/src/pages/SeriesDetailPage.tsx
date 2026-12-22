@@ -3,7 +3,7 @@ import { SearchInput } from '../components/ui/SearchInput'
 import { errorText } from '../api/errorText'
 import { Fragment, Suspense, startTransition, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { pruneSelection } from '../lib/pruneSelection'
-import { queueByChapter } from '../api/queuePatch'
+import { queueByChapter, queueChapterIds } from '../api/queuePatch'
 import { retryableLazy } from '../lib/retryableLazy'
 import { whenIdle } from '../lib/routePreload'
 import { reduceMotion } from '../lib/a11yPrefs'
@@ -720,11 +720,11 @@ function SeriesDetailBody() {
   const volumeQueueKey = useMemo(() => {
     const states = new Map<number, VolumeQueueState>()
     const rows = [
-      ...(queue?.items ?? []).filter((q) => q.seriesId === seriesId),
+      ...(queue?.items ?? []).filter((q) => q.seriesId === seriesId)
+        .flatMap((q) => queueChapterIds(q).map((chapterId) => ({ chapterId, status: q.status }))),
       ...(queueRows ?? []),
     ]
     for (const q of rows) {
-      if (q.chapterId === null) continue
       const state = volumeQueueState(q.status)
       const current = states.get(q.chapterId)
       if (state && current !== 'active' && !(current === 'held' && state === 'failed')) states.set(q.chapterId, state)

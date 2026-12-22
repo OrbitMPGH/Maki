@@ -225,6 +225,7 @@ public class SeriesPageController(
                 .Select(q => q.ChapterId!.Value)
                 .ToListAsync(ct))
             .ToHashSet();
+        queuedChapterIds.UnionWith(await DirectReleaseService.CoveredChaptersAsync(db, [seriesId], ct));
 
         // Project only the minimal columns needed for counters; nextChapter is fetched by PK below.
         var rows = await db.Chapters

@@ -1,5 +1,5 @@
-import { msg } from '@lingui/core/macro'
-import { t as now } from '@lingui/core/macro'
+import { i18n } from '@lingui/core'
+import { msg, plural, t as now } from '@lingui/core/macro'
 import { chapterLabel, formatTimeSpent } from '../format'
 import type { MessageDescriptor } from '@lingui/core'
 import type { QueueItemDto, QueueOrigin, QueuePauseDto } from './types'
@@ -186,6 +186,22 @@ export function queueFailureKeyLabel(key: string, render: (m: MessageDescriptor)
  * Numbers arrive as strings and are not reformatted. They are identifiers, and a chapter written
  * "12,5" would no longer match the one on disk.
  */
+/**
+ * How far a row is: "12/40" pages of a chapter, "37%" of a release, whose size is not in pages. Null before it
+ * has started.
+ */
+export function queueProgressText(item: QueueItemDto): string | null {
+  if (item.pagesTotal <= 0) return null
+  if (item.releaseTitle === null) return `${item.pagesDone}/${item.pagesTotal}`
+  return i18n.number(item.pagesDone / item.pagesTotal, { style: 'percent', maximumFractionDigits: 0 })
+}
+
+/** "In place of 5 chapters" for a volume Maki took on its own, or null. */
+export function queueCoversText(item: QueueItemDto): string | null {
+  const count = item.coveredChapterIds?.length ?? 0
+  return count === 0 ? null : plural(count, { one: 'In place of # chapter', other: 'In place of # chapters' })
+}
+
 export function queueItemLabel(item: QueueItemDto): string {
   if (item.releaseTitle) return item.releaseTitle
   if (item.chapterNumber === null) return item.chapterTitle ?? now`One-shot`

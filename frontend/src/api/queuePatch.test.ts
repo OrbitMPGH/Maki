@@ -66,3 +66,33 @@ describe('series queue rows', () => {
     expect(newerBare.get(10)?.id).toBe(9)
   })
 })
+
+describe('a volume in place of chapters', () => {
+  // The server sends 0 for the chapter of a release.
+  const volume = (status: string, covered: number[] | null) =>
+    ({ ...item(7, status, 0), releaseTitle: 'Series v02', coveredChapterIds: covered }) as QueueItemDto
+
+  it('is the queue row of each of them', () => {
+    const map = queueByChapter([volume('Downloading', [11, 12])], [{ id: 3, chapterId: 13, status: 'Queued' }], { id: 1, title: 'Series' })
+    expect([...map].map(([chapterId, row]) => [chapterId, row.id]).sort()).toEqual([[11, 7], [12, 7], [13, 3]])
+  })
+
+  it('keeps the series rows in step as chapters join, and leave for their own downloads', () => {
+    const before = [{ id: 3, chapterId: 13, status: 'Queued' }]
+    const one = patchSeriesQueueChapters(before, volume('Queued', [11]))!
+    const two = patchSeriesQueueChapters(one, volume('Downloading', [11, 12]))!
+    expect(two).toEqual([
+      ...before,
+      { id: 7, chapterId: 11, status: 'Downloading' },
+      { id: 7, chapterId: 12, status: 'Downloading' },
+    ])
+    expect(patchSeriesQueueChapters(two, volume('Downloading', [11, 12]))).toBe(two)
+    expect(patchSeriesQueueChapters(two, volume('Failed', null))).toEqual(before)
+    expect(patchSeriesQueueChapters(two, volume('Completed', [11, 12]))).toEqual(before)
+  })
+
+  it('that nobody asked chapters of stands for none', () => {
+    const rows = [{ id: 3, chapterId: 13, status: 'Queued' }]
+    expect(patchSeriesQueueChapters(rows, volume('Downloading', null))).toBe(rows)
+  })
+})

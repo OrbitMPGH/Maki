@@ -228,7 +228,15 @@ public class QueueController(
             .OrderBy(q => q.Id)
             .Select(q => new { q.Id, ChapterId = q.ChapterId!.Value, q.Status })
             .ToListAsync(ct);
-        return Ok(rows.Select(r => new QueueChapterStateDto(r.Id, r.ChapterId, r.Status.ToString())).ToList());
+        var volumes = await DirectReleaseService.StandingIn(db.DownloadQueue.AsNoTracking())
+            .Where(q => q.SeriesId == seriesId && q.Status != QueueStatus.Completed && q.Status != QueueStatus.Cancelled)
+            .OrderBy(q => q.Id)
+            .Select(q => new { q.Id, q.ReleaseInfoJson, q.Status })
+            .ToListAsync(ct);
+        return Ok(rows.Select(r => new QueueChapterStateDto(r.Id, r.ChapterId, r.Status.ToString()))
+            .Concat(volumes.SelectMany(v => DirectReleaseService.RequestedIn(v.ReleaseInfoJson)
+                .Select(chapterId => new QueueChapterStateDto(v.Id, chapterId, v.Status.ToString()))))
+            .ToList());
     }
 
     /// <summary>What is paused right now. Torrents already handed to the download client are not part of it.</summary>

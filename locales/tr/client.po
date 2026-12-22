@@ -1759,6 +1759,10 @@ msgstr "{count, plural, one {# gizli başlık} other {# gizli başlık}}"
 msgid "{count, plural, one {I confirm permanent deletion of # archive.} other {I confirm permanent deletion of # archives.}}"
 msgstr "{count, plural, one {# arşivin kalıcı olarak silinmesini onaylıyorum.} other {# arşivin kalıcı olarak silinmesini onaylıyorum.}}"
 
+#: src/api/queue.ts
+msgid "{count, plural, one {In place of # chapter} other {In place of # chapters}}"
+msgstr ""
+
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
 msgid "{count, plural, one {Median of # measured chapter: {width}px wide, {bpp} bits per pixel (JPG equivalent).} other {Median of # measured chapters: {width}px wide, {bpp} bits per pixel (JPG equivalent).}}"
@@ -2404,6 +2408,10 @@ msgstr "{included}, {excluded} değil"
 #, fuzzy
 msgid "{inCount} in, {outCount} out"
 msgstr "İçeride {inCount}, dışarıda {outCount}"
+
+#: src/components/SourceReleases.tsx
+msgid "{inLibrary} of {total} in your library"
+msgstr ""
 
 #: src/pages/ImportPage.tsx
 #, fuzzy
@@ -3349,6 +3357,10 @@ msgstr "{queued, plural, one {Yükseltme taraması bitti: # daha iyi kopya kuyru
 msgid "{queuedCount} queued"
 msgstr "{queuedCount} kuyrukta"
 
+#: src/api/directReleases.ts
+msgid "{range} with gaps"
+msgstr ""
+
 #: src/pages/discover/FeedbackLab.tsx
 #, fuzzy
 msgid "{rated} rated"
@@ -3509,6 +3521,10 @@ msgstr "{removed, plural, one {# dosya silindi, yeniden indirilmeyecek} other {#
 #, fuzzy
 msgid "{removedCount} removed"
 msgstr "{removedCount} kaldırıldı"
+
+#: src/pages/ActivityPage.tsx
+msgid "{removingCovers, plural, one {Maki won't queue the chapter it was taken in place of. Queue it yourself if you still want it.} other {Maki won't queue the # chapters it was taken in place of. Queue them yourself if you still want them.}}"
+msgstr ""
 
 #: src/pages/settings/LibraryCards.tsx
 #, fuzzy
@@ -9315,6 +9331,10 @@ msgstr "Bölümler hiç kontrol edilmedi"
 msgid "Chapters not listed by another enabled source will be removed. Files downloaded from this source will be detached so they cannot be read as the correct chapter."
 msgstr "Başka bir etkin kaynak tarafından listelenmeyen bölümler kaldırılacak. Bu kaynaktan indirilen dosyalar, doğru bölüm olarak okunamamaları için ayrılacak."
 
+#: src/components/SourceReleases.tsx
+msgid "chapters not read yet"
+msgstr ""
+
 #: src/pages/ActivityPage.tsx
 #, fuzzy
 msgid "Chapters of {runTitle}"
@@ -10029,6 +10049,10 @@ msgstr "Sütunlar"
 #, fuzzy
 msgid "Comedy"
 msgstr "Komedi"
+
+#: src/components/series/ChapterTableRows.tsx
+msgid "Comes with {release}"
+msgstr ""
 
 #: src/components/ui/viewPrefs.tsx
 #, fuzzy
@@ -20324,6 +20348,10 @@ msgstr "Kitaplıktaki hiçbir bölüm artık bunları taşımıyor."
 #, fuzzy
 msgid "No chapter in this series has a volume number."
 msgstr "Bu serideki hiçbir bölümün cilt numarası yok."
+
+#: src/components/SourceReleases.tsx
+msgid "no chapter numbers inside"
+msgstr ""
 
 #: src/components/series/CoverPicker.tsx
 #, fuzzy

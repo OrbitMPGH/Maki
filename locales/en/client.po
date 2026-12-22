@@ -1478,6 +1478,10 @@ msgstr "{count, plural, one {Hidden # title} other {Hidden # titles}}"
 msgid "{count, plural, one {I confirm permanent deletion of # archive.} other {I confirm permanent deletion of # archives.}}"
 msgstr "{count, plural, one {I confirm permanent deletion of # archive.} other {I confirm permanent deletion of # archives.}}"
 
+#: src/api/queue.ts
+msgid "{count, plural, one {In place of # chapter} other {In place of # chapters}}"
+msgstr "{count, plural, one {In place of # chapter} other {In place of # chapters}}"
+
 #: src/components/SourceMappingsSection.tsx
 msgid "{count, plural, one {Median of # measured chapter: {width}px wide, {bpp} bits per pixel (JPG equivalent).} other {Median of # measured chapters: {width}px wide, {bpp} bits per pixel (JPG equivalent).}}"
 msgstr "{count, plural, one {Median of # measured chapter: {width}px wide, {bpp} bits per pixel (JPG equivalent).} other {Median of # measured chapters: {width}px wide, {bpp} bits per pixel (JPG equivalent).}}"
@@ -2009,6 +2013,10 @@ msgstr "{included}, not {excluded}"
 #: src/components/library/libraryFilterChips.ts
 msgid "{inCount} in, {outCount} out"
 msgstr "{inCount} in, {outCount} out"
+
+#: src/components/SourceReleases.tsx
+msgid "{inLibrary} of {total} in your library"
+msgstr "{inLibrary} of {total} in your library"
 
 #: src/pages/ImportPage.tsx
 msgid "{inLibraryCount, plural, one {Show # series already in the library} other {Show # series already in the library}}"
@@ -2786,6 +2794,10 @@ msgstr "{queued, plural, one {Upgrade scan finished: # better copy queued} other
 msgid "{queuedCount} queued"
 msgstr "{queuedCount} queued"
 
+#: src/api/directReleases.ts
+msgid "{range} with gaps"
+msgstr "{range} with gaps"
+
 #: src/pages/discover/FeedbackLab.tsx
 msgid "{rated} rated"
 msgstr "{rated} rated"
@@ -2917,6 +2929,10 @@ msgstr "{removed, plural, one {# file deleted, not downloaded again} other {# fi
 #: src/components/series/ChapterTableRows.tsx
 msgid "{removedCount} removed"
 msgstr "{removedCount} removed"
+
+#: src/pages/ActivityPage.tsx
+msgid "{removingCovers, plural, one {Maki won't queue the chapter it was taken in place of. Queue it yourself if you still want it.} other {Maki won't queue the # chapters it was taken in place of. Queue them yourself if you still want them.}}"
+msgstr "{removingCovers, plural, one {Maki won't queue the chapter it was taken in place of. Queue it yourself if you still want it.} other {Maki won't queue the # chapters it was taken in place of. Queue them yourself if you still want them.}}"
 
 #: src/pages/settings/LibraryCards.tsx
 msgid "{renamed, plural, one {Renamed # series, {failedCount} failed} other {Renamed # series, {failedCount} failed}}"
@@ -7712,6 +7728,10 @@ msgstr "Chapters never checked"
 msgid "Chapters not listed by another enabled source will be removed. Files downloaded from this source will be detached so they cannot be read as the correct chapter."
 msgstr "Chapters not listed by another enabled source will be removed. Files downloaded from this source will be detached so they cannot be read as the correct chapter."
 
+#: src/components/SourceReleases.tsx
+msgid "chapters not read yet"
+msgstr "chapters not read yet"
+
 #: src/pages/ActivityPage.tsx
 msgid "Chapters of {runTitle}"
 msgstr "Chapters of {runTitle}"
@@ -8303,6 +8323,10 @@ msgstr "Columns"
 #: src/components/CatalogueFilters.tsx
 msgid "Comedy"
 msgstr "Comedy"
+
+#: src/components/series/ChapterTableRows.tsx
+msgid "Comes with {release}"
+msgstr "Comes with {release}"
 
 #: src/components/ui/viewPrefs.tsx
 msgid "Comfortable"
@@ -16812,6 +16836,10 @@ msgstr "No chapter in the library carries these any more."
 #: src/components/series/ChapterViewMenu.tsx
 msgid "No chapter in this series has a volume number."
 msgstr "No chapter in this series has a volume number."
+
+#: src/components/SourceReleases.tsx
+msgid "no chapter numbers inside"
+msgstr "no chapter numbers inside"
 
 #: src/components/series/CoverPicker.tsx
 msgid "No chapter of this series is downloaded yet."

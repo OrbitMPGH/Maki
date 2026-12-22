@@ -1,7 +1,7 @@
 import { ActionIcon, Button, Group, ScrollArea, Stack, Text } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { useGrabRelease } from '../api/hooks'
-import { releaseCoverageText, useBlockDirectRelease, type DirectReleaseDto } from '../api/directReleases'
+import { confirmedChaptersText, releaseCoverageText, useBlockDirectRelease, type DirectReleaseDto } from '../api/directReleases'
 import { PROPOSAL_REASON_LABELS } from '../api/upgrades'
 import { formatBytes, formatDate } from '../format'
 import { useLabel } from '../i18n-context'
@@ -17,13 +17,24 @@ export function SourceReleases({ seriesId, releases }: { seriesId: number; relea
   const renderLabel = useLabel()
   const grab = useGrabRelease()
   const block = useBlockDirectRelease(seriesId)
+  const covered = confirmedChaptersText(releases)
+  const total = releases.length
+  const inLibrary = releases.filter((r) => r.imported).length
+  const summary = [covered, inLibrary > 0 ? t`${inLibrary} of ${total} in your library` : null].filter((s) => s !== null)
   const languages = new Set(releases.map((r) => r.language)).size
 
   return (
     <Stack gap={6}>
-      <Text size="xs" fw={600}>
-        <Trans>Volumes</Trans>
-      </Text>
+      <Group gap={8} align="baseline">
+        <Text size="xs" fw={600}>
+          <Trans>Volumes</Trans>
+        </Text>
+        {summary.length > 0 && (
+          <Text size="xs" c="var(--ink-3)" className="tnum">
+            {summary.join(' · ')}
+          </Text>
+        )}
+      </Group>
       <ScrollArea.Autosize mah={320} type="auto" offsetScrollbars="present">
         <ul className="source-releases">
           {releases.map((r) => {
@@ -33,6 +44,8 @@ export function SourceReleases({ seriesId, releases }: { seriesId: number; relea
               languages > 1 ? r.language.toUpperCase() : null,
               size === null ? null : formatBytes(size),
               uploadedAt === null ? null : formatDate(uploadedAt),
+              contents === 'unread' ? t`chapters not read yet` : null,
+              contents === 'noMarkers' ? t`no chapter numbers inside` : null,
             ].filter((f) => f !== null)
             return (
               <li key={guid} data-blocked={blocked || undefined}>
