@@ -41,7 +41,7 @@ export const EnterSearchesAtOnce: Story = {
     const real = window.setTimeout
     // The pause after typing never ends, so only Enter can start the search.
     const timers = spyOn(window, 'setTimeout').mockImplementation(((run: TimerHandler, ms?: number, ...args: unknown[]) =>
-      ms === 400 ? 0 : real(run, ms, ...args)) as typeof window.setTimeout)
+      ms === 400 ? -1 : real(run, ms, ...args)) as typeof window.setTimeout)
     await userEvent.type(await canvas.findByRole('textbox'), 'salt{Enter}')
     await expect(await canvas.findByText('1 match', {}, { timeout: 4000 })).toBeVisible()
     timers.mockRestore()
