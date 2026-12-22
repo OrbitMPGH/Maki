@@ -23,8 +23,6 @@ public class RawkumaSource(IHtmlFetcher htmlFetcher, string? baseUrlOverride = n
 
     private const string DefaultBaseUrl = "https://rawkuma.net";
 
-    private static readonly HtmlParser Parser = new();
-
     /// <summary>
     /// <paramref name="baseUrlOverride"/> takes precedence over the env var; it exists so a unit test
     /// can point at a mirror without touching process environment variables. DI never supplies it
@@ -100,7 +98,7 @@ public class RawkumaSource(IHtmlFetcher htmlFetcher, string? baseUrlOverride = n
         var description = item.TryGetProperty("content", out var content) &&
                            content.TryGetProperty("rendered", out var rendered) &&
                            rendered.ValueKind == JsonValueKind.String
-            ? Parser.ParseDocument(rendered.GetString() ?? string.Empty).Body?.TextContent.Trim()
+            ? HtmlRead.Parse(rendered.GetString() ?? string.Empty).Body?.TextContent.Trim()
             : null;
 
         return new SourceSeriesDetail(sourceSeriesId, name, link, cover, description, MapStatus(TaxName(item, "status")));
@@ -112,14 +110,13 @@ public class RawkumaSource(IHtmlFetcher htmlFetcher, string? baseUrlOverride = n
         var item = await GetSeriesItemAsync(sourceSeriesId, ct);
         var mangaId = item.GetProperty("id").GetInt64();
 
-        var html = await _fetcher.GetHtmlAsync(
+        var doc = await _fetcher.GetDocumentAsync(
             $"{BaseUrl}/wp-admin/admin-ajax.php?manga_id={mangaId}&page=99&action=chapter_list", ct);
-        var doc = await Parser.ParseDocumentAsync(html, ct);
 
         var chapters = new List<SourceChapter>();
         foreach (var row in doc.QuerySelectorAll("div[data-chapter-number]"))
         {
-            var href = Rebase(row.QuerySelector("a[href]")?.GetAttribute("href"));
+            var href = Rebase(row.AttrOf("a[href]", "href"));
             var chapterId = LastPathSegment(href);
             if (chapterId is null)
             {
@@ -129,9 +126,9 @@ public class RawkumaSource(IHtmlFetcher htmlFetcher, string? baseUrlOverride = n
             var numberRaw = row.GetAttribute("data-chapter-number")?.Trim();
             var number = decimal.TryParse(numberRaw, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var direct)
                 ? direct
-                : ChapterNumberParser.Parse(row.QuerySelector("span")?.TextContent.Trim()).Number;
+                : ChapterNumberParser.Parse(row.TextOf("span")).Number;
 
-            var releaseDate = ParseReleaseDate(row.QuerySelector("time[datetime]")?.GetAttribute("datetime"));
+            var releaseDate = ParseReleaseDate(row.AttrOf("time[datetime]", "datetime"));
 
             chapters.Add(new SourceChapter(
                 Name,
@@ -152,8 +149,7 @@ public class RawkumaSource(IHtmlFetcher htmlFetcher, string? baseUrlOverride = n
     public async Task<ChapterPages> GetPagesAsync(SourceChapter chapter, CancellationToken ct = default)
     {
         var url = Rebase(chapter.Url) ?? $"{BaseUrl}/manga/{chapter.SourceSeriesId}/{chapter.SourceChapterId}/";
-        var html = await _fetcher.GetHtmlAsync(url, ct);
-        var doc = await Parser.ParseDocumentAsync(html, ct);
+        var doc = await _fetcher.GetDocumentAsync(url, ct);
 
         // Page images live on kuma.kyut.dev, never on the rotating BaseUrl; leave their host alone.
         var headers = new Dictionary<string, string> { ["Referer"] = $"{BaseUrl}/" };

@@ -23,8 +23,6 @@ public class NaverWebtoonSource(IHttpClientFactory httpClientFactory) : ISource
     private const int MaxListPages = 500;
 
     private static readonly TimeSpan KstOffset = TimeSpan.FromHours(9);
-    private static readonly HtmlParser Parser = new();
-
     public string Name => "naverwebtoon";
     public string DisplayName => "Naver Webtoon";
     public string BaseUrl => "https://comic.naver.com";
@@ -189,7 +187,7 @@ public class NaverWebtoonSource(IHttpClientFactory httpClientFactory) : ISource
         }
 
         var html = await response.Content.ReadAsStringAsync(ct);
-        var doc = await Parser.ParseDocumentAsync(html, ct);
+        var doc = await HtmlRead.ParseAsync(html, ct);
 
         var headers = new Dictionary<string, string> { ["Referer"] = $"{BaseUrl}/" };
         var pages = doc.QuerySelectorAll(".wt_viewer img[id^='content_image_']")

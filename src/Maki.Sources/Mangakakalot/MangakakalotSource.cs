@@ -21,8 +21,6 @@ public class MangakakalotSource(IHtmlFetcher htmlFetcher) : ISource
 {
     private readonly IHtmlFetcher _fetcher = htmlFetcher.For("mangakakalot");
 
-    private static readonly HtmlParser Parser = new();
-
     public string Name => "mangakakalot";
     public string DisplayName => "MangaKakalot";
     /// <summary>The date is the chapter's <c>updated_at</c>, not when it came out.</summary>
@@ -65,8 +63,7 @@ public class MangakakalotSource(IHtmlFetcher htmlFetcher) : ISource
         // condition survives the FlareSolverr fallback (it fetches with its own browser's headers and
         // would hand back HTML where JSON was parsed), so the plain page is read instead: one shape,
         // whichever way the fetch went.
-        var html = await _fetcher.GetHtmlAsync($"{BaseUrl}/search/story/{keyword}", ct);
-        var doc = await Parser.ParseDocumentAsync(html, ct);
+        var doc = await _fetcher.GetDocumentAsync($"{BaseUrl}/search/story/{keyword}", ct);
 
         var results = new List<SourceSeriesResult>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -87,7 +84,7 @@ public class MangakakalotSource(IHtmlFetcher htmlFetcher) : ISource
 
             // The thumbnail img carries an unterminated alt attribute, which swallows the class and
             // sizing attributes that follow it — src comes first, so it survives; nothing after does.
-            var cover = item.QuerySelector("img")?.GetAttribute("src");
+            var cover = item.AttrOf("img", "src");
 
             results.Add(new SourceSeriesResult(
                 seriesId, link.TextContent.Trim(), $"{BaseUrl}/manga/{seriesId}", cover));
@@ -101,11 +98,10 @@ public class MangakakalotSource(IHtmlFetcher htmlFetcher) : ISource
     public async Task<SourceSeriesDetail> GetSeriesAsync(string sourceSeriesId, CancellationToken ct = default)
     {
         var seriesId = NormalizeSeriesId(sourceSeriesId);
-        var html = await _fetcher.GetHtmlAsync($"{BaseUrl}/manga/{seriesId}", ct);
-        var doc = await Parser.ParseDocumentAsync(html, ct);
+        var doc = await _fetcher.GetDocumentAsync($"{BaseUrl}/manga/{seriesId}", ct);
 
-        var title = doc.QuerySelector("ul.manga-info-text h1")?.TextContent.Trim();
-        var cover = doc.QuerySelector(".manga-info-pic img")?.GetAttribute("src");
+        var title = doc.TextOf("ul.manga-info-text h1");
+        var cover = doc.AttrOf(".manga-info-pic img", "src");
 
         // The info list is unlabelled <li>s ("Status : Ongoing", "Author(s) : …"), so the field is
         // found by its prefix rather than by a class.
@@ -262,9 +258,8 @@ public class MangakakalotSource(IHtmlFetcher htmlFetcher) : ISource
     public async Task<ChapterPages> GetPagesAsync(SourceChapter chapter, CancellationToken ct = default)
     {
         var seriesId = NormalizeSeriesId(chapter.SourceSeriesId);
-        var html = await _fetcher.GetHtmlAsync(
+        var doc = await _fetcher.GetDocumentAsync(
             $"{BaseUrl}/manga/{seriesId}/{chapter.SourceChapterId}", ct);
-        var doc = await Parser.ParseDocumentAsync(html, ct);
 
         // The CDN 403s a request with no Referer, so the header rides along to the downloader.
         var headers = new Dictionary<string, string> { ["Referer"] = $"{BaseUrl}/" };

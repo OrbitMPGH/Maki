@@ -30,8 +30,6 @@ public partial class TaiyoSource(IHttpClientFactory httpClientFactory, TimeProvi
     internal const int MaxScannedScripts = 12;
     internal static readonly TimeSpan DiscoveryFailureTtl = TimeSpan.FromMinutes(5);
 
-    private static readonly HtmlParser Parser = new();
-
     private readonly SemaphoreSlim _meilisearchLock = new(1, 1);
     private volatile MeilisearchConfig? _meilisearchConfig;
     private DateTimeOffset _discoveryRetryAt;
@@ -445,8 +443,7 @@ public partial class TaiyoSource(IHttpClientFactory httpClientFactory, TimeProvi
     /// </summary>
     private async Task<MeilisearchConfig> DiscoverMeilisearchConfigAsync(CancellationToken ct)
     {
-        var home = await Client.GetStringAsync($"{BaseUrl}/", ct);
-        var doc = await Parser.ParseDocumentAsync(home, ct);
+        var doc = await Client.GetDocumentAsync($"{BaseUrl}/", ct);
 
         var scripts = doc.QuerySelectorAll("script[src]")
             .Select(s => s.GetAttribute("src"))

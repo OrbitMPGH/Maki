@@ -128,9 +128,7 @@ public class CuuTruyenSource(IHtmlFetcher htmlFetcher, IHttpClientFactory httpCl
             && full.ValueKind == JsonValueKind.String
             && !string.IsNullOrWhiteSpace(full.GetString()))
         {
-            var parser = new AngleSharp.Html.Parser.HtmlParser();
-            var doc = parser.ParseDocument(full.GetString()!);
-            var text = doc.Body?.TextContent.Trim();
+            var text = BodyText.Plain(full.GetString());
             if (!string.IsNullOrEmpty(text))
             {
                 return text;

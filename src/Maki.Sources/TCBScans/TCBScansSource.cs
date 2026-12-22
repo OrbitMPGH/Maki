@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 using AngleSharp.Html.Parser;
 using Maki.Core.Parsing;
 using Maki.Core.Sources;
+using Maki.Sources.Common;
 
 namespace Maki.Sources.TCBScans;
 
@@ -15,8 +16,6 @@ namespace Maki.Sources.TCBScans;
 public partial class TCBScansSource(IHttpClientFactory httpClientFactory) : ISource
 {
     public const string HttpClientName = "source-tcbscans";
-
-    private static readonly HtmlParser Parser = new();
 
     [GeneratedRegex(@"/mangas/(\d+/[^""']+)")]
     private static partial Regex MangaUrl();
@@ -46,16 +45,16 @@ public partial class TCBScansSource(IHttpClientFactory httpClientFactory) : ISou
 
     public async Task<SourceSeriesDetail> GetSeriesAsync(string sourceSeriesId, CancellationToken ct = default)
     {
-        var doc = await GetHtmlAsync($"mangas/{sourceSeriesId}", ct);
-        var title = doc.QuerySelector("div.order-1 h1, h1")?.TextContent.Trim() ?? sourceSeriesId;
-        var description = doc.QuerySelector("div.order-1 p")?.TextContent.Trim();
+        var doc = await Client.GetDocumentAsync($"mangas/{sourceSeriesId}", ct);
+        var title = doc.TextOf("div.order-1 h1, h1") ?? sourceSeriesId;
+        var description = doc.TextOf("div.order-1 p");
         return new SourceSeriesDetail(sourceSeriesId, title, $"{BaseUrl}/mangas/{sourceSeriesId}", null, description);
     }
 
     public async Task<IReadOnlyList<SourceChapter>> ListChaptersAsync(
         string sourceSeriesId, string? languageFilter = null, CancellationToken ct = default)
     {
-        var doc = await GetHtmlAsync($"mangas/{sourceSeriesId}", ct);
+        var doc = await Client.GetDocumentAsync($"mangas/{sourceSeriesId}", ct);
 
         var chapters = new List<SourceChapter>();
         foreach (var link in doc.QuerySelectorAll("a[href*='/chapters/']"))
@@ -93,7 +92,7 @@ public partial class TCBScansSource(IHttpClientFactory httpClientFactory) : ISou
 
     public async Task<ChapterPages> GetPagesAsync(SourceChapter chapter, CancellationToken ct = default)
     {
-        var doc = await GetHtmlAsync($"chapters/{chapter.SourceChapterId}", ct);
+        var doc = await Client.GetDocumentAsync($"chapters/{chapter.SourceChapterId}", ct);
 
         var headers = new Dictionary<string, string> { ["Referer"] = $"{BaseUrl}/" };
         // Page images carry the fixed-ratio-content class; the site logo does not.
@@ -113,7 +112,7 @@ public partial class TCBScansSource(IHttpClientFactory httpClientFactory) : ISou
 
     private async Task<List<SourceSeriesResult>> FetchCatalogAsync(CancellationToken ct)
     {
-        var doc = await GetHtmlAsync("projects", ct);
+        var doc = await Client.GetDocumentAsync("projects", ct);
         var catalog = new List<SourceSeriesResult>();
         var seen = new HashSet<string>();
 
@@ -132,7 +131,7 @@ public partial class TCBScansSource(IHttpClientFactory httpClientFactory) : ISou
                 continue;
             }
 
-            var cover = link.QuerySelector("img")?.GetAttribute("src");
+            var cover = link.AttrOf("img", "src");
             catalog.Add(new SourceSeriesResult(seriesId, title, $"{BaseUrl}/mangas/{seriesId}", cover));
         }
 
@@ -142,11 +141,5 @@ public partial class TCBScansSource(IHttpClientFactory httpClientFactory) : ISou
         }
 
         return catalog;
-    }
-
-    private async Task<AngleSharp.Html.Dom.IHtmlDocument> GetHtmlAsync(string path, CancellationToken ct)
-    {
-        var html = await Client.GetStringAsync(path, ct);
-        return await Parser.ParseDocumentAsync(html, ct);
     }
 }

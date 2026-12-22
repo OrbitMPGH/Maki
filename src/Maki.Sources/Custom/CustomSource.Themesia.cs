@@ -71,7 +71,7 @@ public sealed partial class CustomSource
         var entries = new List<ListedChapter>();
         foreach (var item in items.Take(MaxChapters))
         {
-            if (Resolve(page.Url, item.QuerySelector("a[href]")?.GetAttribute("href")) is not { } href
+            if (Resolve(page.Url, item.AttrOf("a[href]", "href")) is not { } href
                 || CustomTemplate.Match(_base, ChapterTemplate, href, CustomTemplate.ChapterId) is not { } chapterId)
             {
                 continue;

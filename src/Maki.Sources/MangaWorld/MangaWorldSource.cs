@@ -5,6 +5,7 @@ using AngleSharp.Html.Parser;
 using Maki.Core.Http;
 using Maki.Core.Parsing;
 using Maki.Core.Sources;
+using Maki.Sources.Common;
 
 namespace Maki.Sources.MangaWorld;
 
@@ -18,7 +19,6 @@ public partial class MangaWorldSource(IHtmlFetcher htmlFetcher) : ISource
 {
     private readonly IHtmlFetcher _fetcher = htmlFetcher.For("mangaworld");
 
-    private static readonly HtmlParser Parser = new();
     private static readonly CultureInfo ItalianCulture = CultureInfo.GetCultureInfo("it-IT");
 
     public string Name => "mangaworld";
@@ -45,7 +45,7 @@ public partial class MangaWorldSource(IHtmlFetcher htmlFetcher) : ISource
     {
         var html = await _fetcher.GetHtmlAsync($"{BaseUrl}/archive?keyword={Uri.EscapeDataString(title)}", ct);
         EnsureNotCookieShell(html);
-        var doc = await Parser.ParseDocumentAsync(html, ct);
+        var doc = await HtmlRead.ParseAsync(html, ct);
 
         var results = new List<SourceSeriesResult>();
         foreach (var entry in doc.QuerySelectorAll("div.comics-grid div.entry"))
@@ -69,8 +69,8 @@ public partial class MangaWorldSource(IHtmlFetcher htmlFetcher) : ISource
                 continue;
             }
 
-            var cover = entry.QuerySelector("a.thumb img")?.GetAttribute("src");
-            var description = entry.QuerySelector("div.story")?.TextContent.Trim();
+            var cover = entry.AttrOf("a.thumb img", "src");
+            var description = entry.TextOf("div.story");
 
             results.Add(new SourceSeriesResult(
                 seriesId, titleText.Trim(), $"{BaseUrl}/manga/{seriesId}", cover,
@@ -86,16 +86,16 @@ public partial class MangaWorldSource(IHtmlFetcher htmlFetcher) : ISource
     {
         var html = await _fetcher.GetHtmlAsync($"{BaseUrl}/manga/{sourceSeriesId}", ct);
         EnsureNotCookieShell(html);
-        var doc = await Parser.ParseDocumentAsync(html, ct);
+        var doc = await HtmlRead.ParseAsync(html, ct);
 
         var info = doc.QuerySelector("div.comic-info");
-        var title = info?.QuerySelector("h1.name")?.TextContent.Trim();
-        var cover = info?.QuerySelector(".thumb > img")?.GetAttribute("src");
+        var title = info?.TextOf("h1.name");
+        var cover = info?.AttrOf(".thumb > img", "src");
 
-        var statusText = info?.QuerySelector("a[href*='/archive?status=']")?.TextContent.Trim();
+        var statusText = info?.TextOf("a[href*='/archive?status=']");
         var status = MapStatus(statusText);
 
-        var description = doc.QuerySelector("#noidungm")?.TextContent.Trim();
+        var description = doc.TextOf("#noidungm");
 
         return new SourceSeriesDetail(
             sourceSeriesId,
@@ -120,7 +120,7 @@ public partial class MangaWorldSource(IHtmlFetcher htmlFetcher) : ISource
     {
         var html = await _fetcher.GetHtmlAsync($"{BaseUrl}/manga/{sourceSeriesId}", ct);
         EnsureNotCookieShell(html);
-        var doc = await Parser.ParseDocumentAsync(html, ct);
+        var doc = await HtmlRead.ParseAsync(html, ct);
 
         var chapters = new List<SourceChapter>();
         foreach (var chapterDiv in doc.QuerySelectorAll(".chapters-wrapper .chapter"))
@@ -133,7 +133,7 @@ public partial class MangaWorldSource(IHtmlFetcher htmlFetcher) : ISource
                 continue;
             }
 
-            var numberRaw = chapterDiv.QuerySelector("span.d-inline-block")?.TextContent.Trim();
+            var numberRaw = chapterDiv.TextOf("span.d-inline-block");
             var volumeRaw = EnclosingVolumeName(chapterDiv);
 
             var capitolo = CapitoloPattern().Match(numberRaw ?? string.Empty);
@@ -212,7 +212,7 @@ public partial class MangaWorldSource(IHtmlFetcher htmlFetcher) : ISource
         {
             if (node.ClassList.Contains("volume-element"))
             {
-                return node.QuerySelector("p.volume-name")?.TextContent.Trim();
+                return node.TextOf("p.volume-name");
             }
 
             if (node.ClassList.Contains("chapters-wrapper"))
@@ -249,7 +249,7 @@ public partial class MangaWorldSource(IHtmlFetcher htmlFetcher) : ISource
         var url = $"{BaseUrl}/manga/{chapter.SourceSeriesId}/read/{chapter.SourceChapterId}?style=list";
         var html = await _fetcher.GetHtmlAsync(url, ct);
         EnsureNotCookieShell(html);
-        var doc = await Parser.ParseDocumentAsync(html, ct);
+        var doc = await HtmlRead.ParseAsync(html, ct);
 
         var headers = new Dictionary<string, string> { ["Referer"] = $"{BaseUrl}/" };
         var pages = doc.QuerySelectorAll("div#page img.page-image")

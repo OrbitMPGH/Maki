@@ -16,8 +16,6 @@ public partial class MangaKatanaSource(IHttpClientFactory httpClientFactory) : I
 {
     public const string HttpClientName = "source-mangakatana";
 
-    private static readonly HtmlParser Parser = new();
-
     public string Name => "mangakatana";
     public string DisplayName => "MangaKatana";
     public string BaseUrl => "https://mangakatana.com";
@@ -75,15 +73,15 @@ public partial class MangaKatanaSource(IHttpClientFactory httpClientFactory) : I
         response.EnsureSuccessStatusCode();
 
         var html = await response.Content.ReadAsStringAsync(ct);
-        var doc = await Parser.ParseDocumentAsync(html, ct);
+        var doc = await HtmlRead.ParseAsync(html, ct);
 
         // A search that matches exactly one title redirects to that series page, so there
         // is no result list to read — build the single hit out of the detail page instead.
         var finalUrl = response.RequestMessage?.RequestUri;
         if (finalUrl is not null && ResolveSeriesIdFromUrl(finalUrl) is { } redirectedId)
         {
-            var redirectedTitle = doc.QuerySelector("h1.heading")?.TextContent.Trim() ?? title;
-            var redirectedCover = doc.QuerySelector("div.media div.cover img")?.GetAttribute("src");
+            var redirectedTitle = doc.TextOf("h1.heading") ?? title;
+            var redirectedCover = doc.AttrOf("div.media div.cover img", "src");
             return [new SourceSeriesResult(redirectedId, redirectedTitle, finalUrl.ToString(), redirectedCover)];
         }
 
@@ -114,7 +112,7 @@ public partial class MangaKatanaSource(IHttpClientFactory httpClientFactory) : I
                 continue;
             }
             var titleText = link.HasChildNodes ? link.FirstChild!.TextContent.Trim() : link.TextContent.Trim();
-            var cover = item.QuerySelector("img")?.GetAttribute("src");
+            var cover = item.AttrOf("img", "src");
 
             results.Add(new SourceSeriesResult(seriesId, titleText, hrefUri.AbsoluteUri, cover));
         }
@@ -127,14 +125,13 @@ public partial class MangaKatanaSource(IHttpClientFactory httpClientFactory) : I
     public async Task<SourceSeriesDetail> GetSeriesAsync(string sourceSeriesId, CancellationToken ct = default)
     {
         sourceSeriesId = NormalizeSeriesId(sourceSeriesId);
-        var html = await Client.GetStringAsync($"manga/{sourceSeriesId}", ct);
-        var doc = await Parser.ParseDocumentAsync(html, ct);
+        var doc = await Client.GetDocumentAsync($"manga/{sourceSeriesId}", ct);
 
-        var title = doc.QuerySelector("h1.heading")?.TextContent.Trim() ?? sourceSeriesId;
-        var description = doc.QuerySelector(".summary > p")?.TextContent.Trim();
-        var cover = doc.QuerySelector("div.media div.cover img")?.GetAttribute("src");
+        var title = doc.TextOf("h1.heading") ?? sourceSeriesId;
+        var description = doc.TextOf(".summary > p");
+        var cover = doc.AttrOf("div.media div.cover img", "src");
 
-        var statusText = doc.QuerySelector(".value.status")?.TextContent.Trim();
+        var statusText = doc.TextOf(".value.status");
         var status = statusText switch
         {
             not null when statusText.Contains("Ongoing", StringComparison.OrdinalIgnoreCase) => "Ongoing",
@@ -151,8 +148,7 @@ public partial class MangaKatanaSource(IHttpClientFactory httpClientFactory) : I
         string sourceSeriesId, string? languageFilter = null, CancellationToken ct = default)
     {
         sourceSeriesId = NormalizeSeriesId(sourceSeriesId);
-        var html = await Client.GetStringAsync($"manga/{sourceSeriesId}", ct);
-        var doc = await Parser.ParseDocumentAsync(html, ct);
+        var doc = await Client.GetDocumentAsync($"manga/{sourceSeriesId}", ct);
 
         var chapters = new List<SourceChapter>();
         foreach (var row in doc.QuerySelectorAll("tr:has(.chapter)"))
@@ -178,7 +174,7 @@ public partial class MangaKatanaSource(IHttpClientFactory httpClientFactory) : I
             var title = parsed.Number is null && label.Length > 0 ? label : null;
             parsed = parsed.OrSlugNumber(href);
 
-            var dateText = row.QuerySelector(".update_time")?.TextContent.Trim();
+            var dateText = row.TextOf(".update_time");
             DateTime? releaseDate = null;
             if (dateText is not null
                 && DateTime.TryParseExact(
@@ -211,8 +207,7 @@ public partial class MangaKatanaSource(IHttpClientFactory httpClientFactory) : I
     {
         var seriesId = NormalizeSeriesId(chapter.SourceSeriesId);
         var pageUrl = $"manga/{seriesId}/{chapter.SourceChapterId}";
-        var html = await Client.GetStringAsync(pageUrl, ct);
-        var doc = await Parser.ParseDocumentAsync(html, ct);
+        var doc = await Client.GetDocumentAsync(pageUrl, ct);
 
         var imageScript = doc.QuerySelectorAll("script")
             .FirstOrDefault(s => s.TextContent.Contains("data-src"))

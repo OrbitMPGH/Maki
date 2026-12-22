@@ -4,6 +4,7 @@ using AngleSharp.Dom;
 using AngleSharp.Html.Parser;
 using Maki.Core.Sources;
 using Maki.Core.Sources.Custom;
+using Maki.Sources.Common;
 
 namespace Maki.Sources.Custom;
 
@@ -30,8 +31,7 @@ public static partial class CustomSourceValidator
         "Upgrade", "TE", "Trailer", "Proxy-Authorization", "Proxy-Connection"
     };
 
-    private static readonly HtmlParser Parser = new();
-    private static readonly IDocument Empty = Parser.ParseDocument("<html><body></body></html>");
+    private static readonly IDocument Empty = HtmlRead.Parse("<html><body></body></html>");
 
     [GeneratedRegex("^[a-z0-9][a-z0-9-]{1,39}$")]
     private static partial Regex IdPattern();

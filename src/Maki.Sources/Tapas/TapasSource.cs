@@ -25,8 +25,6 @@ public partial class TapasSource(IHttpClientFactory httpClientFactory) : ISource
     private const int EpisodePageSize = 20;
     private const int MaxEpisodePages = 200;
 
-    private static readonly HtmlParser Parser = new();
-
     public string Name => "tapas";
     public string DisplayName => "Tapas";
     public string BaseUrl => "https://tapas.io";
@@ -51,7 +49,7 @@ public partial class TapasSource(IHttpClientFactory httpClientFactory) : ISource
 
         try
         {
-            var doc = await Parser.ParseDocumentAsync(await Client.GetStringAsync($"series/{Uri.EscapeDataString(tail)}/info", ct), ct);
+            var doc = await Client.GetDocumentAsync($"series/{Uri.EscapeDataString(tail)}/info", ct);
             return SeriesIdFromMeta(doc);
         }
         catch (Exception) when (!ct.IsCancellationRequested)
@@ -62,8 +60,7 @@ public partial class TapasSource(IHttpClientFactory httpClientFactory) : ISource
 
     public async Task<IReadOnlyList<SourceSeriesResult>> SearchAsync(string title, CancellationToken ct = default)
     {
-        var html = await Client.GetStringAsync($"search?q={Uri.EscapeDataString(title.Trim())}&t=COMICS", ct);
-        var doc = await Parser.ParseDocumentAsync(html, ct);
+        var doc = await Client.GetDocumentAsync($"search?q={Uri.EscapeDataString(title.Trim())}&t=COMICS", ct);
         var results = new List<SourceSeriesResult>();
         foreach (var item in doc.QuerySelectorAll("li.search-item-wrap"))
         {
@@ -79,8 +76,8 @@ public partial class TapasSource(IHttpClientFactory httpClientFactory) : ISource
                 id,
                 link.TextContent.Trim(),
                 SeriesUrl(id),
-                item.QuerySelector(".item-thumb-wrap img")?.GetAttribute("src"),
-                item.QuerySelector(".desc")?.TextContent.Trim(),
+                item.AttrOf(".item-thumb-wrap img", "src"),
+                item.TextOf(".desc"),
                 Author: authors.Length > 0 ? authors : null));
         }
 
@@ -90,8 +87,8 @@ public partial class TapasSource(IHttpClientFactory httpClientFactory) : ISource
     public async Task<SourceSeriesDetail> GetSeriesAsync(string sourceSeriesId, CancellationToken ct = default)
     {
         RequireNumeric(sourceSeriesId, "series");
-        var doc = await Parser.ParseDocumentAsync(await Client.GetStringAsync($"series/{sourceSeriesId}/info", ct), ct);
-        var title = doc.QuerySelector(".info__right .title")?.TextContent.Trim();
+        var doc = await Client.GetDocumentAsync($"series/{sourceSeriesId}/info", ct);
+        var title = doc.TextOf(".info__right .title");
         if (string.IsNullOrEmpty(title))
         {
             throw new InvalidOperationException($"Tapas series/{sourceSeriesId}/info has no title");
@@ -105,8 +102,8 @@ public partial class TapasSource(IHttpClientFactory httpClientFactory) : ISource
             sourceSeriesId,
             title,
             SeriesUrl(sourceSeriesId),
-            doc.QuerySelector(".thumb.js-thumbnail img")?.GetAttribute("src"),
-            doc.QuerySelector(".description__body")?.TextContent.Trim(),
+            doc.AttrOf(".thumb.js-thumbnail img", "src"),
+            doc.TextOf(".description__body"),
             status);
     }
 
@@ -160,7 +157,7 @@ public partial class TapasSource(IHttpClientFactory httpClientFactory) : ISource
     {
         RequireNumeric(chapter.SourceChapterId, "episode");
         var path = $"episode/{chapter.SourceChapterId}";
-        var doc = await Parser.ParseDocumentAsync(await Client.GetStringAsync(path, ct), ct);
+        var doc = await Client.GetDocumentAsync(path, ct);
 
         // The paywall is checked first: a locked episode may still show preview panels.
         if (doc.QuerySelector(".viewer__filter, .viewer--filtered") is not null)
@@ -273,7 +270,7 @@ public partial class TapasSource(IHttpClientFactory httpClientFactory) : ISource
 
     private static string? SeriesIdFromMeta(IDocument doc)
     {
-        var content = doc.QuerySelector("meta[content^='tapastic://series/']")?.GetAttribute("content");
+        var content = doc.AttrOf("meta[content^='tapastic://series/']", "content");
         var id = content?["tapastic://series/".Length..].Split('/')[0];
         return id is not null && IsNumeric(id) ? id : null;
     }

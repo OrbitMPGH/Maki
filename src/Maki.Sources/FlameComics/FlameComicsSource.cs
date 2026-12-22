@@ -31,8 +31,6 @@ public class FlameComicsSource(IHtmlFetcher htmlFetcher) : ISource
     /// <summary>Images and covers live on a separate host that needs no Referer.</summary>
     private const string CdnUrl = "https://cdn.flamecomics.xyz";
 
-    private static readonly HtmlParser Parser = new();
-
     private readonly SourceCatalog _catalog = new(TimeSpan.FromMinutes(30));
 
     public string Name => "flamecomics";
@@ -178,7 +176,7 @@ public class FlameComicsSource(IHtmlFetcher htmlFetcher) : ISource
     /// </summary>
     private async Task<JsonElement> GetPagePropsAsync(string path, CancellationToken ct)
     {
-        var doc = await Parser.ParseDocumentAsync(await _fetcher.GetContentHtmlAsync($"{BaseUrl}/{path}", ct), ct);
+        var doc = await HtmlRead.ParseAsync(await _fetcher.GetContentHtmlAsync($"{BaseUrl}/{path}", ct), ct);
         var payload = doc.QuerySelector("script#__NEXT_DATA__")?.TextContent;
         if (string.IsNullOrWhiteSpace(payload))
         {

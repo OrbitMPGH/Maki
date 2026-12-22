@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.RegularExpressions;
 using AngleSharp.Html.Parser;
 using Maki.Core.Sources;
+using Maki.Sources.Common;
 
 namespace Maki.Sources.MangaLivre;
 
@@ -23,8 +24,6 @@ namespace Maki.Sources.MangaLivre;
 public partial class MangaLivreSource(IHttpClientFactory httpClientFactory) : ISource
 {
     public const string HttpClientName = "source-mangalivre";
-
-    private static readonly HtmlParser Parser = new();
 
     public string Name => "mangalivre";
     public string DisplayName => "Manga Livre";
@@ -98,14 +97,14 @@ public partial class MangaLivreSource(IHttpClientFactory httpClientFactory) : IS
 
     public async Task<SourceSeriesDetail> GetSeriesAsync(string sourceSeriesId, CancellationToken ct = default)
     {
-        var doc = await GetHtmlAsync($"manga/{sourceSeriesId}/", ct);
+        var doc = await Client.GetDocumentAsync($"manga/{sourceSeriesId}/", ct);
 
-        var title = doc.QuerySelector("div.post-title h1")?.TextContent.Trim() ?? sourceSeriesId;
-        var cover = doc.QuerySelector("div.summary_image img")?.GetAttribute("src")?.Trim();
+        var title = doc.TextOf("div.post-title h1") ?? sourceSeriesId;
+        var cover = doc.AttrOf("div.summary_image img", "src")?.Trim();
         // .summary__content carries the real synopsis in its first <p>, followed by the site's
         // own SEO filler paragraphs (cross-promo, "other things to follow" etc.) — only the first
         // paragraph is the actual description.
-        var description = doc.QuerySelector("div.summary__content p")?.TextContent.Trim();
+        var description = doc.TextOf("div.summary__content p");
         var status = StatusOf(doc);
 
         return new SourceSeriesDetail(sourceSeriesId, title, $"{BaseUrl}/manga/{sourceSeriesId}/", cover, description, status);
@@ -115,13 +114,13 @@ public partial class MangaLivreSource(IHttpClientFactory httpClientFactory) : IS
     {
         foreach (var item in doc.QuerySelectorAll("div.post-content_item"))
         {
-            var label = item.QuerySelector(".summary-heading h5")?.TextContent.Trim();
+            var label = item.TextOf(".summary-heading h5");
             if (!string.Equals(label, "Status", StringComparison.OrdinalIgnoreCase))
             {
                 continue;
             }
 
-            var value = item.QuerySelector(".summary-content")?.TextContent.Trim();
+            var value = item.TextOf(".summary-content");
             return value switch
             {
                 not null when value.Contains("Andamento", StringComparison.OrdinalIgnoreCase) => "Ongoing",
@@ -139,7 +138,7 @@ public partial class MangaLivreSource(IHttpClientFactory httpClientFactory) : IS
     public async Task<IReadOnlyList<SourceChapter>> ListChaptersAsync(
         string sourceSeriesId, string? languageFilter = null, CancellationToken ct = default)
     {
-        var doc = await GetHtmlAsync($"manga/{sourceSeriesId}/", ct);
+        var doc = await Client.GetDocumentAsync($"manga/{sourceSeriesId}/", ct);
 
         var chapters = new List<SourceChapter>();
         foreach (var box in doc.QuerySelectorAll("div.chapter-box"))
@@ -167,7 +166,7 @@ public partial class MangaLivreSource(IHttpClientFactory httpClientFactory) : IS
             }
 
             var label = link!.TextContent.Trim();
-            var dateText = box.QuerySelector(".chapter-date")?.TextContent.Trim();
+            var dateText = box.TextOf(".chapter-date");
             var releaseDate = ParsePortugueseDate(dateText);
 
             chapters.Add(new SourceChapter(
@@ -215,7 +214,7 @@ public partial class MangaLivreSource(IHttpClientFactory httpClientFactory) : IS
 
     public async Task<ChapterPages> GetPagesAsync(SourceChapter chapter, CancellationToken ct = default)
     {
-        var doc = await GetHtmlAsync($"manga/{chapter.SourceSeriesId}/{chapter.SourceChapterId}/", ct);
+        var doc = await Client.GetDocumentAsync($"manga/{chapter.SourceSeriesId}/{chapter.SourceChapterId}/", ct);
 
         // Same-origin CDN (wp-content/uploads on this domain) — no special headers needed.
         var pages = doc.QuerySelectorAll("img.wp-manga-chapter-img")
@@ -230,11 +229,5 @@ public partial class MangaLivreSource(IHttpClientFactory httpClientFactory) : IS
         }
 
         return new ChapterPages(pages);
-    }
-
-    private async Task<AngleSharp.Html.Dom.IHtmlDocument> GetHtmlAsync(string path, CancellationToken ct)
-    {
-        var html = await Client.GetStringAsync(path, ct);
-        return await Parser.ParseDocumentAsync(html, ct);
     }
 }

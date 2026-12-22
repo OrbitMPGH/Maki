@@ -11,7 +11,6 @@ namespace Maki.Sources.TopManhua;
 public class TopManhuaSource(IHttpClientFactory httpClientFactory, TopManhuaImageBrowser imageBrowser) : ISource, IPageCountSource
 {
     public const string HttpClientName = "source-topmanhua";
-    private static readonly HtmlParser Parser = new();
     public string Name => "topmanhua";
     public string DisplayName => "TopManhua";
     /// <summary>Day-only dates that move when the site re-uploads, measured weeks behind other sources.</summary>
@@ -37,8 +36,7 @@ public class TopManhuaSource(IHttpClientFactory httpClientFactory, TopManhuaImag
     public async Task<IReadOnlyList<SourceSeriesResult>> SearchAsync(string title, CancellationToken ct = default)
     {
         var encodedTitle = Uri.EscapeDataString(title);
-        var html = await Client.GetStringAsync($"?s={encodedTitle}&post_type=wp-manga", ct);
-        var doc = await Parser.ParseDocumentAsync(html, ct);
+        var doc = await Client.GetDocumentAsync($"?s={encodedTitle}&post_type=wp-manga", ct);
         
         var results = new List<SourceSeriesResult>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -65,7 +63,7 @@ public class TopManhuaSource(IHttpClientFactory httpClientFactory, TopManhuaImag
                 continue;
             }
             var titleText = link.HasChildNodes ? link.FirstChild!.TextContent.Trim() : link.TextContent.Trim();
-            var cover = item.QuerySelector("img")?.GetAttribute("src");
+            var cover = item.AttrOf("img", "src");
             
             results.Add(new SourceSeriesResult(seriesId, titleText, hrefUri.AbsoluteUri, cover));
         }
@@ -75,14 +73,13 @@ public class TopManhuaSource(IHttpClientFactory httpClientFactory, TopManhuaImag
 
     public async Task<SourceSeriesDetail> GetSeriesAsync(string sourceSeriesId, CancellationToken ct = default)
     {
-        var html = await Client.GetStringAsync($"manhua/{sourceSeriesId}", ct);
-        var doc = await Parser.ParseDocumentAsync(html, ct);
+        var doc = await Client.GetDocumentAsync($"manhua/{sourceSeriesId}", ct);
         
-        var title = doc.QuerySelector(".post-title > h1")?.TextContent.Trim() ?? sourceSeriesId;
-        var description = doc.QuerySelector(".summary__content > p:nth-child(2)")?.TextContent.Trim();
-        var cover = doc.QuerySelector("div.summary_image > a > img")?.GetAttribute("src");
+        var title = doc.TextOf(".post-title > h1") ?? sourceSeriesId;
+        var description = doc.TextOf(".summary__content > p:nth-child(2)");
+        var cover = doc.AttrOf("div.summary_image > a > img", "src");
         
-        var statusText = doc.QuerySelector("div.post-content_item:nth-child(2)")?.TextContent.Trim();
+        var statusText = doc.TextOf("div.post-content_item:nth-child(2)");
         var status = statusText switch
         {
             not null when statusText.Contains("Ongoing", StringComparison.OrdinalIgnoreCase) => "Ongoing",
@@ -95,8 +92,7 @@ public class TopManhuaSource(IHttpClientFactory httpClientFactory, TopManhuaImag
 
     public async Task<IReadOnlyList<SourceChapter>> ListChaptersAsync(string sourceSeriesId, string? languageFilter = null, CancellationToken ct = default)
     {
-        var html = await Client.GetStringAsync($"manhua/{sourceSeriesId}", ct);
-        var doc = await Parser.ParseDocumentAsync(html, ct);
+        var doc = await Client.GetDocumentAsync($"manhua/{sourceSeriesId}", ct);
 
         var chapters = new List<SourceChapter>();
         foreach (var row in doc.QuerySelectorAll(".chapter-list > div"))
@@ -121,7 +117,7 @@ public class TopManhuaSource(IHttpClientFactory httpClientFactory, TopManhuaImag
             var title = parsed.Number is null && label.Length > 0 ? label : null;
             parsed = parsed.OrSlugNumber(href);
             
-            var dateText = row.QuerySelector(".chapter-release-date")?.TextContent.Trim();
+            var dateText = row.TextOf(".chapter-release-date");
             DateTime? releaseDate = null;
             if (dateText is not null
                 && DateTime.TryParse(
@@ -151,8 +147,7 @@ public class TopManhuaSource(IHttpClientFactory httpClientFactory, TopManhuaImag
 
     private async Task<List<string>> PageUrlsAsync(SourceChapter chapter, CancellationToken ct)
     {
-        var html = await Client.GetStringAsync($"manhua/{chapter.SourceSeriesId}/{chapter.SourceChapterId}", ct);
-        var doc = await Parser.ParseDocumentAsync(html, ct);
+        var doc = await Client.GetDocumentAsync($"manhua/{chapter.SourceSeriesId}/{chapter.SourceChapterId}", ct);
         var urls = doc.QuerySelectorAll(".reading-content > div > img")
             .Select(img => img.GetAttribute("data-src")?.Trim())
             .Where(url => !string.IsNullOrEmpty(url))

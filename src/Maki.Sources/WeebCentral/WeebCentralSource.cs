@@ -17,8 +17,6 @@ public partial class WeebCentralSource(IHtmlFetcher htmlFetcher) : ISource
 {
     private readonly IHtmlFetcher _fetcher = htmlFetcher.For("weebcentral");
 
-    private static readonly HtmlParser Parser = new();
-
     public string Name => "weebcentral";
     public string DisplayName => "Weeb Central";
     public string BaseUrl => "https://weebcentral.com";
@@ -27,7 +25,7 @@ public partial class WeebCentralSource(IHtmlFetcher htmlFetcher) : ISource
     public IReadOnlyList<string> CoverHosts => ["temp.compsci88.com"];
 
     private async Task<AngleSharp.Dom.IDocument> GetDocumentAsync(string path, CancellationToken ct) =>
-        await Parser.ParseDocumentAsync(await _fetcher.GetContentHtmlAsync($"{BaseUrl}/{path}", ct), ct);
+        await HtmlRead.ParseAsync(await _fetcher.GetContentHtmlAsync($"{BaseUrl}/{path}", ct), ct);
 
     // The site renders every numbered entry as "<word> <number>", and the word is picked per series:
     // "Chapter 12", "Episode 12", "Plot 49", "Mischief 225". Nothing else in the listing carries the
@@ -66,7 +64,7 @@ public partial class WeebCentralSource(IHtmlFetcher htmlFetcher) : ISource
         foreach (var link in doc.QuerySelectorAll("a[href*='/series/']"))
         {
             var seriesId = SeriesIdFrom(link.GetAttribute("href")!);
-            var cover = link.QuerySelector("img")?.GetAttribute("src");
+            var cover = link.AttrOf("img", "src");
             if (cover != null && !covers.ContainsKey(seriesId))
             {
                 covers[seriesId] = cover;
@@ -107,8 +105,8 @@ public partial class WeebCentralSource(IHtmlFetcher htmlFetcher) : ISource
     {
         var doc = await GetDocumentAsync($"series/{sourceSeriesId}", ct);
 
-        var title = doc.QuerySelector("h1")?.TextContent.Trim() ?? sourceSeriesId;
-        var description = doc.QuerySelector("li p.whitespace-pre-wrap, p.whitespace-pre-wrap")?.TextContent.Trim();
+        var title = doc.TextOf("h1") ?? sourceSeriesId;
+        var description = doc.TextOf("li p.whitespace-pre-wrap, p.whitespace-pre-wrap");
         return new SourceSeriesDetail(sourceSeriesId, title, $"{BaseUrl}/series/{sourceSeriesId}", null, description);
     }
 
@@ -144,12 +142,12 @@ public partial class WeebCentralSource(IHtmlFetcher htmlFetcher) : ISource
             var marker = "/chapters/";
             var chapterId = href[(href.IndexOf(marker, StringComparison.Ordinal) + marker.Length)..];
 
-            var label = link.QuerySelector("span.grow > span")?.TextContent.Trim()
+            var label = link.TextOf("span.grow > span")
                         ?? link.TextContent.Trim();
             var parsed = ParseLabel(label);
 
             DateTime? releaseDate = null;
-            var time = link.QuerySelector("time")?.GetAttribute("datetime");
+            var time = link.AttrOf("time", "datetime");
             if (time != null && DateTime.TryParse(
                     time, CultureInfo.InvariantCulture,
                     DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var dt))

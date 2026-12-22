@@ -4,6 +4,7 @@ using AngleSharp.Html.Parser;
 using Maki.Core.Http;
 using Maki.Core.Parsing;
 using Maki.Core.Sources;
+using Maki.Sources.Common;
 
 namespace Maki.Sources.TeamX;
 
@@ -17,8 +18,6 @@ namespace Maki.Sources.TeamX;
 public partial class TeamXSource(IHtmlFetcher htmlFetcher) : ISource
 {
     private readonly IHtmlFetcher _fetcher = htmlFetcher.For("teamx");
-
-    private static readonly HtmlParser Parser = new();
 
     public string Name => "teamx";
     public string DisplayName => "Team-X";
@@ -48,14 +47,13 @@ public partial class TeamXSource(IHtmlFetcher htmlFetcher) : ISource
     public async Task<IReadOnlyList<SourceSeriesResult>> SearchAsync(string title, CancellationToken ct = default)
     {
         var url = $"{BaseUrl}/search?keyword={Uri.EscapeDataString(title)}";
-        var html = await _fetcher.GetHtmlAsync(url, ct);
-        var doc = await Parser.ParseDocumentAsync(html, ct);
+        var doc = await _fetcher.GetDocumentAsync(url, ct);
 
         var results = new List<SourceSeriesResult>();
         foreach (var card in doc.QuerySelectorAll("div.tx-grid a.tx-card"))
         {
             var href = card.GetAttribute("href");
-            var name = card.QuerySelector("h3.tx-card-title")?.TextContent.Trim();
+            var name = card.TextOf("h3.tx-card-title");
             if (string.IsNullOrEmpty(href) || string.IsNullOrEmpty(name))
             {
                 continue;
@@ -67,7 +65,7 @@ public partial class TeamXSource(IHtmlFetcher htmlFetcher) : ISource
                 continue;
             }
 
-            var cover = card.QuerySelector("div.tx-card-poster img")?.GetAttribute("src");
+            var cover = card.AttrOf("div.tx-card-poster img", "src");
             results.Add(new SourceSeriesResult(seriesId, name, href, FullCover(cover)));
         }
 
@@ -101,11 +99,11 @@ public partial class TeamXSource(IHtmlFetcher htmlFetcher) : ISource
     {
         var url = SeriesUrl(sourceSeriesId);
         var html = await _fetcher.GetHtmlAsync(url, ct);
-        var doc = await Parser.ParseDocumentAsync(html, ct);
+        var doc = await HtmlRead.ParseAsync(html, ct);
         RequireSeriesPage(doc, url, html);
 
-        var title = doc.QuerySelector("div.author-info-title h1")?.TextContent.Trim();
-        var cover = doc.QuerySelector("div.text-right img")?.GetAttribute("src");
+        var title = doc.TextOf("div.author-info-title h1");
+        var cover = doc.AttrOf("div.text-right img", "src");
 
         return new SourceSeriesDetail(
             sourceSeriesId,
@@ -118,10 +116,10 @@ public partial class TeamXSource(IHtmlFetcher htmlFetcher) : ISource
 
     private static string? Description(IDocument doc)
     {
-        var description = doc.QuerySelector("div.review-content")?.TextContent.Trim();
+        var description = doc.TextOf("div.review-content");
         if (string.IsNullOrEmpty(description))
         {
-            description = doc.QuerySelector("div.review-content p")?.TextContent.Trim();
+            description = doc.TextOf("div.review-content p");
         }
 
         return string.IsNullOrEmpty(description) ? null : description;
@@ -155,7 +153,7 @@ public partial class TeamXSource(IHtmlFetcher htmlFetcher) : ISource
     {
         var firstUrl = SeriesUrl(sourceSeriesId);
         var html = await _fetcher.GetHtmlAsync(firstUrl, ct);
-        var doc = await Parser.ParseDocumentAsync(html, ct);
+        var doc = await HtmlRead.ParseAsync(html, ct);
         RequireSeriesPage(doc, firstUrl, html);
 
         var chapters = new List<SourceChapter>(ParseChapterCards(sourceSeriesId, doc));
@@ -176,7 +174,7 @@ public partial class TeamXSource(IHtmlFetcher htmlFetcher) : ISource
         {
             var pageUrl = $"{firstUrl}?page={page}";
             var pageHtml = await _fetcher.GetHtmlAsync(pageUrl, ct);
-            var pageDoc = await Parser.ParseDocumentAsync(pageHtml, ct);
+            var pageDoc = await HtmlRead.ParseAsync(pageHtml, ct);
             RequireSeriesPage(pageDoc, pageUrl, pageHtml);
 
             chapters.AddRange(ParseChapterCards(sourceSeriesId, pageDoc));
@@ -195,7 +193,7 @@ public partial class TeamXSource(IHtmlFetcher htmlFetcher) : ISource
                 continue;
             }
 
-            var href = card.QuerySelector("a.chapter-link")?.GetAttribute("href");
+            var href = card.AttrOf("a.chapter-link", "href");
             var numberRaw = card.GetAttribute("data-number");
             if (string.IsNullOrEmpty(href) || string.IsNullOrEmpty(numberRaw))
             {
@@ -246,7 +244,7 @@ public partial class TeamXSource(IHtmlFetcher htmlFetcher) : ISource
     {
         var url = $"{SeriesUrl(chapter.SourceSeriesId)}/{chapter.SourceChapterId}";
         var html = await _fetcher.GetHtmlAsync(url, ct);
-        var doc = await Parser.ParseDocumentAsync(html, ct);
+        var doc = await HtmlRead.ParseAsync(html, ct);
 
         var imageList = doc.QuerySelector("div.image_list");
         if (imageList is null)

@@ -33,8 +33,6 @@ public partial class Manhwa18NetSource(IHtmlFetcher htmlFetcher) : ISource
 {
     private readonly IHtmlFetcher _fetcher = htmlFetcher.For("manhwa18net");
 
-    private static readonly HtmlParser Parser = new();
-
     public string Name => "manhwa18net";
     public string DisplayName => "Manhwa18.net";
     public string BaseUrl => "https://manhwa18.net";
@@ -200,7 +198,7 @@ public partial class Manhwa18NetSource(IHtmlFetcher htmlFetcher) : ISource
         {
             // Fallback for when chapterImages is absent: the same list rendered as <img> HTML.
             // src first, then data-src, then data-lazy-src, mirroring the Keiyoushi extension.
-            var doc = await Parser.ParseDocumentAsync(contentEl.GetString() ?? string.Empty, ct);
+            var doc = await HtmlRead.ParseAsync(contentEl.GetString() ?? string.Empty, ct);
             foreach (var img in doc.QuerySelectorAll("img"))
             {
                 var src = img.GetAttribute("src") ?? img.GetAttribute("data-src") ?? img.GetAttribute("data-lazy-src");
@@ -227,9 +225,8 @@ public partial class Manhwa18NetSource(IHtmlFetcher htmlFetcher) : ISource
     /// </summary>
     private async Task<JsonElement> GetPagePropsAsync(string url, CancellationToken ct)
     {
-        var html = await _fetcher.GetHtmlAsync(url, ct);
-        var doc = await Parser.ParseDocumentAsync(html, ct);
-        var raw = doc.QuerySelector("div#app")?.GetAttribute("data-page");
+        var doc = await _fetcher.GetDocumentAsync(url, ct);
+        var raw = doc.AttrOf("div#app", "data-page");
         if (string.IsNullOrEmpty(raw))
         {
             throw new InvalidOperationException($"Manhwa18.net returned no #app data-page for {url}");

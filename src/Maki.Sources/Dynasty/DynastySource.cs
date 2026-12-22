@@ -20,8 +20,6 @@ public partial class DynastySource(IHttpClientFactory httpClientFactory) : ISour
 {
     public const string HttpClientName = "source-dynasty";
 
-    private static readonly HtmlParser Parser = new();
-
     public string Name => "dynasty";
     public string DisplayName => "Dynasty Scans";
     public string BaseUrl => "https://dynasty-scans.com";
@@ -48,8 +46,7 @@ public partial class DynastySource(IHttpClientFactory httpClientFactory) : ISour
 
     public async Task<IReadOnlyList<SourceSeriesResult>> SearchAsync(string title, CancellationToken ct = default)
     {
-        var html = await Client.GetStringAsync($"search?q={Uri.EscapeDataString(title)}&classes%5B%5D=Series", ct);
-        var doc = await Parser.ParseDocumentAsync(html, ct);
+        var doc = await Client.GetDocumentAsync($"search?q={Uri.EscapeDataString(title)}&classes%5B%5D=Series", ct);
 
         var results = new List<SourceSeriesResult>();
         foreach (var link in doc.QuerySelectorAll("dl.chapter-list dd a.name[href^='/series/']"))

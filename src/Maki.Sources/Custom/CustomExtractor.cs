@@ -13,19 +13,18 @@ namespace Maki.Sources.Custom;
 /// <summary>One fetched response, parsed as HTML only when an extractor asks for it.</summary>
 public sealed class CustomPage(string body, Uri url)
 {
-    private static readonly HtmlParser Parser = new();
     private IDocument? _document;
 
     public string Body { get; } = body;
     public Uri Url { get; } = url;
-    public IDocument Document => _document ??= Parser.ParseDocument(Body);
+    public IDocument Document => _document ??= HtmlRead.Parse(Body);
 }
 
 /// <summary>One list item: an element, a matched string, or a JSON value.</summary>
 public readonly record struct CustomItem(IElement? Element, string? Text, JsonElement? Json)
 {
     /// <summary>The item's own link, used as the chapter-number fallback and the round-trip check.</summary>
-    public string? Href => Element?.GetAttribute("href") ?? Element?.QuerySelector("a[href]")?.GetAttribute("href");
+    public string? Href => Element?.GetAttribute("href") ?? Element?.AttrOf("a[href]", "href");
 }
 
 /// <summary>Runs <see cref="ListExtractor"/>s and <see cref="FieldExtractor"/>s. Every regex has a match timeout.</summary>

@@ -200,7 +200,7 @@ public sealed partial class CustomSource : ISource
         {
             var title = CustomExtractor.PageField(series.Title, page)
                 ?? Meta(page, "og:title")
-                ?? page.Document.QuerySelector("h1")?.TextContent.Trim()
+                ?? page.Document.TextOf("h1")
                 ?? sourceSeriesId;
             var cover = CustomExtractor.PageField(series.Cover, page) ?? Meta(page, "og:image");
             var description = CustomExtractor.PageField(series.Description, page) ?? Meta(page, "og:description");
@@ -456,7 +456,7 @@ public sealed partial class CustomSource : ISource
         !string.IsNullOrWhiteSpace(raw) && Uri.TryCreate(pageUrl, raw.Trim(), out var uri) ? uri : null;
 
     private static string? Meta(CustomPage page, string property) =>
-        page.Document.QuerySelector($"meta[property='{property}'], meta[name='{property}']")?.GetAttribute("content")?.Trim() is { Length: > 0 } value
+        page.Document.AttrOf($"meta[property='{property}'], meta[name='{property}']", "content")?.Trim() is { Length: > 0 } value
             ? value
             : null;
 
