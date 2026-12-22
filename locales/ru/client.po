@@ -9986,11 +9986,6 @@ msgstr "дальтонизм, цветовая слепота, дейтеран�
 msgid "Colour filter"
 msgstr "Цветовой фильтр"
 
-#: src/components/pageconversion/labels.ts
-#, fuzzy
-msgid "Colour page"
-msgstr "Цветная страница"
-
 #: src/components/pageconversion/PlanTable.tsx
 #, fuzzy
 msgid "Colour pages"
@@ -15104,11 +15099,6 @@ msgstr "Отлично"
 msgid "Grey"
 msgstr "Серый"
 
-#: src/components/pageconversion/labels.ts
-#, fuzzy
-msgid "Greyscale page"
-msgstr "Страница в оттенках серого"
-
 #: src/components/ui/viewPrefs.tsx
 #: src/pages/LibraryPage.tsx
 #, fuzzy
@@ -15313,11 +15303,6 @@ msgstr "состояние системы, сканирование, прове�
 #, fuzzy
 msgid "Healthy"
 msgstr "Исправно"
-
-#: src/components/pageconversion/labels.ts
-#, fuzzy
-msgid "Heaviest kind of file"
-msgstr "Самый тяжёлый тип файла"
 
 #: src/components/ImportReviewModal.tsx
 #, fuzzy
@@ -31001,7 +30986,6 @@ msgstr "Берёт цвет края страницы."
 msgid "Tall webtoon strips are cut into several pages, between panels where possible. Reading positions, bookmarks and notes move with their page."
 msgstr "Высокие полосы вебтунов режутся на несколько страниц, по возможности между кадрами. Позиции чтения, закладки и заметки переходят вместе со своей страницей."
 
-#: src/components/pageconversion/labels.ts
 #: src/components/pageconversion/SplitPreview.tsx
 #, fuzzy
 msgid "Tallest page"
@@ -35871,11 +35855,6 @@ msgstr "Ваш новый ключ API"
 #, fuzzy
 msgid "Your password"
 msgstr "Ваш пароль"
-
-#: src/components/pageconversion/labels.ts
-#, fuzzy
-msgid "Your pick"
-msgstr "Ваш выбор"
 
 #: src/pages/settings/DownloadCards.tsx
 #, fuzzy

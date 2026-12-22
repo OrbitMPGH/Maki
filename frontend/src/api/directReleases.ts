@@ -1,6 +1,6 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { t as now } from '@lingui/core/macro'
-import { api } from './client'
+import { apiPost, useApiQuery } from './apiHelpers'
 
 /** The `protocol` of a release, proposal or queue row that Maki downloads from a linked source itself. */
 export const DIRECT_PROTOCOL = 'direct'
@@ -26,9 +26,7 @@ export interface DirectReleaseDto {
 }
 
 export function useDirectReleases(seriesId: number, enabled: boolean) {
-  return useQuery({
-    queryKey: ['direct-releases', seriesId],
-    queryFn: () => api<DirectReleaseDto[]>(`/release/direct?seriesId=${seriesId}`),
+  return useApiQuery<DirectReleaseDto[]>(['direct-releases', seriesId], `/release/direct?seriesId=${seriesId}`, {
     enabled,
     meta: { silent: true },
   })
@@ -38,10 +36,7 @@ export function useBlockDirectRelease(seriesId: number) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: ({ guid, blocked }: { guid: string; blocked: boolean }) =>
-      api<void>(`/release/direct/${blocked ? 'block' : 'unblock'}`, {
-        method: 'POST',
-        body: JSON.stringify({ seriesId, guid }),
-      }),
+      apiPost<void>(`/release/direct/${blocked ? 'block' : 'unblock'}`, { seriesId, guid }),
     onSettled: () => queryClient.invalidateQueries({ queryKey: ['direct-releases', seriesId] }),
   })
 }

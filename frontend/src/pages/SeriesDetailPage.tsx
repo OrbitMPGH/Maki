@@ -150,6 +150,7 @@ import {
 } from '../api/upgrades'
 import type { UpgradeScanResultDto } from '../api/upgrades'
 import { useSeriesChapterSummary, useSeriesPageBundle } from '../api/bundles'
+import { invalidateKeys } from '../api/apiHelpers'
 import { api, ApiError, isOfflineUnavailable } from '../api/client'
 import { useAuth } from '../auth/AuthProvider'
 import { useLabel } from '../i18n-context'
@@ -646,9 +647,7 @@ function SeriesDetailBody() {
   useEffect(() => {
     const matching = series?.sourceMatchPending ?? false
     if (wasMatching.current && !matching) {
-      void queryClient.invalidateQueries({ queryKey: ['sourcemappings', seriesId] })
-      void queryClient.invalidateQueries({ queryKey: ['chapters', seriesId] })
-      void queryClient.invalidateQueries({ queryKey: ['source-order', seriesId] })
+      invalidateKeys(queryClient, [['sourcemappings', seriesId], ['chapters', seriesId], ['source-order', seriesId]])
     }
     wasMatching.current = matching
   }, [series?.sourceMatchPending, seriesId, queryClient])
@@ -657,8 +656,7 @@ function SeriesDetailBody() {
   useEffect(() => {
     const linking = series?.importLinkPending ?? false
     if (wasLinking.current && !linking) {
-      void queryClient.invalidateQueries({ queryKey: ['chapters', seriesId] })
-      void queryClient.invalidateQueries({ queryKey: ['series-files', seriesId] })
+      invalidateKeys(queryClient, [['chapters', seriesId], ['series-files', seriesId]])
     }
     wasLinking.current = linking
   }, [series?.importLinkPending, seriesId, queryClient])
@@ -797,9 +795,7 @@ function SeriesDetailBody() {
     }
     if (!scanWasRunning.current) return
     scanWasRunning.current = false
-    void queryClient.invalidateQueries({ queryKey: ['series'] })
-    void queryClient.invalidateQueries({ queryKey: ['chapters', seriesId] })
-    void queryClient.invalidateQueries({ queryKey: ['upgrades'] })
+    invalidateKeys(queryClient, ['series', ['chapters', seriesId], 'upgrades'])
     const { queued, chaptersChecked } = scanStatus
     if (scanStatus.state === 'done') {
       const reasons = scanReasonSummary(renderLabel, scanStatus.skipped)

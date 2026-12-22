@@ -9856,11 +9856,6 @@ msgstr "색맹, 색각 이상, 적록 색맹, 적색맹, 녹색맹, 청색맹, �
 msgid "Colour filter"
 msgstr "색상 필터"
 
-#: src/components/pageconversion/labels.ts
-#, fuzzy
-msgid "Colour page"
-msgstr "컬러 페이지"
-
 #: src/components/pageconversion/PlanTable.tsx
 #, fuzzy
 msgid "Colour pages"
@@ -14962,11 +14957,6 @@ msgstr "훌륭함"
 msgid "Grey"
 msgstr "회색"
 
-#: src/components/pageconversion/labels.ts
-#, fuzzy
-msgid "Greyscale page"
-msgstr "회색조 페이지"
-
 #: src/components/ui/viewPrefs.tsx
 #: src/pages/LibraryPage.tsx
 #, fuzzy
@@ -15170,11 +15160,6 @@ msgstr "상태, 스캔, verify, reconciliation, 스캔 시각, 시간대, 디스
 #, fuzzy
 msgid "Healthy"
 msgstr "정상"
-
-#: src/components/pageconversion/labels.ts
-#, fuzzy
-msgid "Heaviest kind of file"
-msgstr "가장 무거운 파일 형식"
 
 #: src/components/ImportReviewModal.tsx
 #, fuzzy
@@ -30816,7 +30801,6 @@ msgstr "페이지 가장자리의 색을 따릅니다."
 msgid "Tall webtoon strips are cut into several pages, between panels where possible. Reading positions, bookmarks and notes move with their page."
 msgstr "세로로 긴 웹툰은 가능하면 컷 사이에서 여러 페이지로 나눕니다. 읽은 위치, 책갈피, 메모는 해당 페이지와 함께 옮겨집니다."
 
-#: src/components/pageconversion/labels.ts
 #: src/components/pageconversion/SplitPreview.tsx
 #, fuzzy
 msgid "Tallest page"
@@ -35650,11 +35634,6 @@ msgstr "새 API 키"
 #, fuzzy
 msgid "Your password"
 msgstr "내 비밀번호"
-
-#: src/components/pageconversion/labels.ts
-#, fuzzy
-msgid "Your pick"
-msgstr "내가 고른 것"
 
 #: src/pages/settings/DownloadCards.tsx
 #, fuzzy

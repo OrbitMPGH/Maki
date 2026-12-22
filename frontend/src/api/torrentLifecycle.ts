@@ -1,5 +1,5 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api } from './client'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { apiPost, apiPut, useApiMutation, useApiQuery } from './apiHelpers'
 import type { TorrentProposalDto } from './upgrades'
 
 /** Stall handling and the seed targets, stored with the download client. */
@@ -26,35 +26,29 @@ export const MAX_SEED_MINUTES = 525_600
 const LIFECYCLE_KEY = ['settings', 'downloadclient', 'lifecycle'] as const
 
 export function useTorrentLifecycle() {
-  return useQuery({
-    queryKey: LIFECYCLE_KEY,
-    queryFn: () => api<TorrentLifecycleSettings>('/settings/downloadclient/lifecycle'),
-  })
+  return useApiQuery<TorrentLifecycleSettings>(LIFECYCLE_KEY, '/settings/downloadclient/lifecycle')
 }
 
 export function useSaveTorrentLifecycle() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (value: TorrentLifecycleSettings) =>
-      api<TorrentLifecycleSettings>('/settings/downloadclient/lifecycle', { method: 'PUT', body: JSON.stringify(value) }),
+      apiPut<TorrentLifecycleSettings>('/settings/downloadclient/lifecycle', value),
     onSuccess: (saved) => queryClient.setQueryData(LIFECYCLE_KEY, saved),
   })
 }
 
 /** Replaces the seed targets with the download client's own default limits. */
 export function useImportSeedLimits() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: () => api<SeedLimitImport>('/settings/downloadclient/lifecycle/import', { method: 'POST' }),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: LIFECYCLE_KEY }),
-  })
+  return useApiMutation(
+    () => apiPost<SeedLimitImport>('/settings/downloadclient/lifecycle/import'),
+    { invalidates: [LIFECYCLE_KEY] },
+  )
 }
 
 /** Releases the automatic search will not take: dismissed proposals and torrents that stalled, vanished or were removed. */
 export function useDeclinedReleases(enabled = true) {
-  return useQuery({
-    queryKey: ['upgrades', 'proposals', 'dismissed'],
-    queryFn: () => api<TorrentProposalDto[]>('/upgrades/proposals?status=dismissed'),
+  return useApiQuery<TorrentProposalDto[]>(['upgrades', 'proposals', 'dismissed'], '/upgrades/proposals?status=dismissed', {
     enabled,
   })
 }
@@ -62,7 +56,7 @@ export function useDeclinedReleases(enabled = true) {
 export function useUnblockRelease() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (id: number) => api<void>(`/upgrades/proposals/${id}/unblock`, { method: 'POST' }),
+    mutationFn: (id: number) => apiPost<void>(`/upgrades/proposals/${id}/unblock`),
     // The declined releases dialog shows the failure above its list.
     meta: { silent: true },
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['upgrades', 'proposals'] }),

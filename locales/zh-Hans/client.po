@@ -9856,11 +9856,6 @@ msgstr "色盲, colour blind, color blind, 色盲症, 绿色盲, 红色盲, 蓝�
 msgid "Colour filter"
 msgstr "颜色滤镜"
 
-#: src/components/pageconversion/labels.ts
-#, fuzzy
-msgid "Colour page"
-msgstr "彩色页面"
-
 #: src/components/pageconversion/PlanTable.tsx
 #, fuzzy
 msgid "Colour pages"
@@ -14962,11 +14957,6 @@ msgstr "很好"
 msgid "Grey"
 msgstr "灰度"
 
-#: src/components/pageconversion/labels.ts
-#, fuzzy
-msgid "Greyscale page"
-msgstr "灰度页面"
-
 #: src/components/ui/viewPrefs.tsx
 #: src/pages/LibraryPage.tsx
 #, fuzzy
@@ -15170,11 +15160,6 @@ msgstr "健康, 扫描, 校验, 核对, 扫描时间, 时区, 磁盘空间不足
 #, fuzzy
 msgid "Healthy"
 msgstr "正常"
-
-#: src/components/pageconversion/labels.ts
-#, fuzzy
-msgid "Heaviest kind of file"
-msgstr "体积最大的文件类型"
 
 #: src/components/ImportReviewModal.tsx
 #, fuzzy
@@ -30816,7 +30801,6 @@ msgstr "取页面边缘的颜色。"
 msgid "Tall webtoon strips are cut into several pages, between panels where possible. Reading positions, bookmarks and notes move with their page."
 msgstr "高条漫条带会在可能的情况下于分格之间切分为多页。阅读位置、书签和笔记会随所在页面一同移动。"
 
-#: src/components/pageconversion/labels.ts
 #: src/components/pageconversion/SplitPreview.tsx
 #, fuzzy
 msgid "Tallest page"
@@ -35650,11 +35634,6 @@ msgstr "你的新 API 密钥"
 #, fuzzy
 msgid "Your password"
 msgstr "你的密码"
-
-#: src/components/pageconversion/labels.ts
-#, fuzzy
-msgid "Your pick"
-msgstr "你的选择"
 
 #: src/pages/settings/DownloadCards.tsx
 #, fuzzy

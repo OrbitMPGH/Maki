@@ -92,6 +92,7 @@ import type { MessageDescriptor } from '@lingui/core'
 import { useLabel } from '../i18n-context'
 import { pressable } from '../lib/pressable'
 import { SOURCE_ICONS, sourceHost } from '../sourceIcons'
+import { invalidateKeys } from '../api/apiHelpers'
 import { ApiError } from '../api/client'
 import type { WizardRequest } from '../pages/settings/ManageSourcesModal'
 import { retryableLazy } from '../lib/retryableLazy'
@@ -291,8 +292,7 @@ export function SourceMappingsSection({
   const wasFoldingRef = useRef(folding)
   useEffect(() => {
     if (wasFoldingRef.current && !folding) {
-      void queryClient.invalidateQueries({ queryKey: ['series', seriesId] })
-      void queryClient.invalidateQueries({ queryKey: ['chapters', seriesId] })
+      invalidateKeys(queryClient, [['series', seriesId], ['chapters', seriesId]])
     }
     wasFoldingRef.current = folding
   }, [folding, queryClient, seriesId])

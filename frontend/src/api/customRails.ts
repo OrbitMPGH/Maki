@@ -1,6 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { msg } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
+import { apiDelete, apiPost, apiPut, invalidateKeys, useApiQuery } from './apiHelpers'
 import { api } from './client'
 import type { DiscoverRail, RecommendationFilters, RecommendationItem, RecommendationSeed, SearchDefaults } from './hooks'
 
@@ -111,8 +112,7 @@ export function useCustomRails(placement?: CustomRailPlacement) {
 function useInvalidateRails() {
   const queryClient = useQueryClient()
   return () => {
-    void queryClient.invalidateQueries({ queryKey: ['custom-rails'] })
-    void queryClient.invalidateQueries({ queryKey: ['custom-rail-items'] })
+    invalidateKeys(queryClient, ['custom-rails', 'custom-rail-items'])
     // The Home layout lists Home rails by key, and the server merges them in on read.
     void queryClient.invalidateQueries({ queryKey: ['settings', 'ui'] })
   }
@@ -141,8 +141,7 @@ export function useCreateCustomRail() {
   const invalidate = useInvalidateRails()
   const patch = usePatchRailLists()
   return useMutation({
-    mutationFn: (body: SaveCustomRail) =>
-      api<CustomRail>('/rails', { method: 'POST', body: JSON.stringify(body) }),
+    mutationFn: (body: SaveCustomRail) => apiPost<CustomRail>('/rails', body),
     onSuccess: (rail) => {
       patch((rails, placement) =>
         placement === 'all' || placement === rail.placement ? [...rails, rail] : rails,
@@ -157,7 +156,7 @@ export function useUpdateCustomRail() {
   const invalidate = useInvalidateRails()
   return useMutation({
     mutationFn: ({ id, ...body }: Partial<SaveCustomRail> & { id: number }) =>
-      api<CustomRail>(`/rails/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
+      apiPut<CustomRail>(`/rails/${id}`, body),
     onSuccess: invalidate,
     meta: { silent: true },
   })
@@ -167,7 +166,7 @@ export function useDeleteCustomRail() {
   const invalidate = useInvalidateRails()
   const patch = usePatchRailLists()
   return useMutation({
-    mutationFn: (id: number) => api<void>(`/rails/${id}`, { method: 'DELETE' }),
+    mutationFn: (id: number) => apiDelete<void>(`/rails/${id}`),
     onSuccess: (_result, id) => {
       patch((rails) => rails.filter((r) => r.id !== id))
       invalidate()
@@ -176,9 +175,7 @@ export function useDeleteCustomRail() {
 }
 
 export function useCustomRailItems(id: number, limit: number, enabled = true) {
-  return useQuery({
-    queryKey: ['custom-rail-items', id, limit],
-    queryFn: () => api<CustomRailItems>(`/rails/${id}/items?limit=${limit}`),
+  return useApiQuery<CustomRailItems>(['custom-rail-items', id, limit], `/rails/${id}/items?limit=${limit}`, {
     enabled,
     staleTime: 60 * 1000,
     retry: false,
@@ -190,11 +187,7 @@ export function useCustomRailItems(id: number, limit: number, enabled = true) {
 export function useCustomRailCount(spec: CustomRailSpec | null) {
   return useQuery({
     queryKey: ['custom-rail-count', spec],
-    queryFn: () =>
-      api<{ count: number | null }>('/rails/count', {
-        method: 'POST',
-        body: JSON.stringify({ spec }),
-      }).then((r) => r.count),
+    queryFn: () => apiPost<{ count: number | null }>('/rails/count', { spec }).then((r) => r.count),
     enabled: spec != null,
     staleTime: 60 * 1000,
     retry: false,

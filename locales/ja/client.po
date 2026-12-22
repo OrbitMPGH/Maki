@@ -9856,11 +9856,6 @@ msgstr "色覚異常, 色弱, 色覚, 第二色覚, 第一色覚, 第三色覚, 
 msgid "Colour filter"
 msgstr "カラーフィルター"
 
-#: src/components/pageconversion/labels.ts
-#, fuzzy
-msgid "Colour page"
-msgstr "カラーページ"
-
 #: src/components/pageconversion/PlanTable.tsx
 #, fuzzy
 msgid "Colour pages"
@@ -14962,11 +14957,6 @@ msgstr "とても良い"
 msgid "Grey"
 msgstr "グレー"
 
-#: src/components/pageconversion/labels.ts
-#, fuzzy
-msgid "Greyscale page"
-msgstr "グレースケールのページ"
-
 #: src/components/ui/viewPrefs.tsx
 #: src/pages/LibraryPage.tsx
 #, fuzzy
@@ -15170,11 +15160,6 @@ msgstr "health, ヘルス, スキャン, scan, 検証, verify, 整合性チェ�
 #, fuzzy
 msgid "Healthy"
 msgstr "正常"
-
-#: src/components/pageconversion/labels.ts
-#, fuzzy
-msgid "Heaviest kind of file"
-msgstr "最も重い種類のファイル"
 
 #: src/components/ImportReviewModal.tsx
 #, fuzzy
@@ -30816,7 +30801,6 @@ msgstr "ページの端の色を使います。"
 msgid "Tall webtoon strips are cut into several pages, between panels where possible. Reading positions, bookmarks and notes move with their page."
 msgstr "縦長のウェブトゥーンのストリップは、可能な場合はコマの間で複数のページに分割されます。読書位置、ブックマーク、メモはそのページに合わせて移動します。"
 
-#: src/components/pageconversion/labels.ts
 #: src/components/pageconversion/SplitPreview.tsx
 #, fuzzy
 msgid "Tallest page"
@@ -35649,11 +35633,6 @@ msgstr "新しいAPIキー"
 #, fuzzy
 msgid "Your password"
 msgstr "パスワード"
-
-#: src/components/pageconversion/labels.ts
-#, fuzzy
-msgid "Your pick"
-msgstr "あなたの選択"
 
 #: src/pages/settings/DownloadCards.tsx
 #, fuzzy

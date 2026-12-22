@@ -1,6 +1,7 @@
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query'
 import { msg } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
+import { apiDelete, apiPost, invalidateKeys, useApiQuery } from './apiHelpers'
 import { api } from './client'
 import { useSaveSettingsRecord } from './settingsRecord'
 
@@ -252,11 +253,7 @@ export const INBOX_UNREAD_KEY = ['inbox', 'unread']
  * a dropped connection.
  */
 export function useInboxUnread() {
-  return useQuery({
-    queryKey: INBOX_UNREAD_KEY,
-    queryFn: () => api<{ count: number }>('/inbox/unread-count'),
-    refetchInterval: 300_000,
-  })
+  return useApiQuery<{ count: number }>(INBOX_UNREAD_KEY, '/inbox/unread-count', { refetchInterval: 300_000 })
 }
 
 let activeInboxMutations = 0
@@ -265,7 +262,7 @@ export function useMarkInboxRead() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationKey: ['inbox', 'mutate', 'read'],
-    mutationFn: (id: number) => api<void>(`/inbox/${id}/read`, { method: 'POST' }),
+    mutationFn: (id: number) => apiPost<void>(`/inbox/${id}/read`),
     onMutate: async (id) => {
       activeInboxMutations++
       await Promise.all([
@@ -365,7 +362,7 @@ export function useMarkAllInboxRead() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationKey: ['inbox', 'mutate', 'read-all'],
-    mutationFn: () => api<{ marked: number }>('/inbox/read-all', { method: 'POST' }),
+    mutationFn: () => apiPost<{ marked: number }>('/inbox/read-all'),
     onMutate: async () => {
       activeInboxMutations++
       await Promise.all([
@@ -448,7 +445,7 @@ export function useDismissInbox() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationKey: ['inbox', 'mutate', 'dismiss'],
-    mutationFn: (id: number) => api<void>(`/inbox/${id}`, { method: 'DELETE' }),
+    mutationFn: (id: number) => apiDelete<void>(`/inbox/${id}`),
     onMutate: async (id) => {
       activeInboxMutations++
       await Promise.all([
@@ -527,7 +524,7 @@ export function useDismissInbox() {
 export function useClearInbox() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: () => api<{ deleted: number }>('/inbox', { method: 'DELETE' }),
+    mutationFn: () => apiDelete<{ deleted: number }>('/inbox'),
     onSuccess: () => invalidateInbox(queryClient),
   })
 }
@@ -554,6 +551,5 @@ export function useSaveInboxPrefs() {
 }
 
 function invalidateInbox(queryClient: ReturnType<typeof useQueryClient>) {
-  void queryClient.invalidateQueries({ queryKey: ['inbox', 'feed'] })
-  void queryClient.invalidateQueries({ queryKey: ['inbox', 'unread'] })
+  invalidateKeys(queryClient, [['inbox', 'feed'], ['inbox', 'unread']])
 }

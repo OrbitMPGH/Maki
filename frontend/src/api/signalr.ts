@@ -4,6 +4,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { notifications } from '../lib/toast'
 import { isPageScrolling } from '../lib/pageScrolling'
 import { whenIdle } from '../lib/routePreload'
+import { invalidateKeys } from './apiHelpers'
 import { api } from './client'
 import { inboxPrefsQuery, type InboxPush } from './inbox'
 import { InboxToastTitle } from '../components/NotificationBell'
@@ -288,10 +289,7 @@ export function useLiveEvents() {
       const ids = [...importedSeries]
       importedSeries.clear()
       for (const id of ids) {
-        void queryClient.invalidateQueries({ queryKey: ['chapters', id] })
-        void queryClient.invalidateQueries({ queryKey: ['series-files', id] })
-        void queryClient.invalidateQueries({ queryKey: ['reader-continue', id] })
-        void queryClient.invalidateQueries({ queryKey: ['reader-ending', id] })
+        invalidateKeys(queryClient, [['chapters', id], ['series-files', id], ['reader-continue', id], ['reader-ending', id]])
       }
       if (ids.length > 0) {
         void queryClient.invalidateQueries({ queryKey: ['home', 'recently-added'] })
@@ -348,8 +346,7 @@ export function useLiveEvents() {
       liveConn = conn
       // These stop polling once the socket is up, so whatever changed between their first fetch and
       // the handlers below being registered would otherwise stay missed.
-      void queryClient.invalidateQueries({ queryKey: ['queue-summary'] })
-      void queryClient.invalidateQueries({ queryKey: ['queue-pause'] })
+      invalidateKeys(queryClient, ['queue-summary', 'queue-pause'])
       listen(conn, 'queueUpdated', (item: QueueItemDto) => {
         const isDone = item.status === 'Completed' || item.status === 'Cancelled'
         // An in-flight progress push arriving before DELETE /queue/{id} lands would otherwise find
@@ -399,8 +396,7 @@ export function useLiveEvents() {
       // Refetched rather than taken from the push: the paused series' titles are filtered to what this
       // viewer may see, and the push is one payload for every manager.
       listen(conn, 'queuePauseChanged', () => {
-        void queryClient.invalidateQueries({ queryKey: ['queue-pause'] })
-        void queryClient.invalidateQueries({ queryKey: ['queue-eta'] })
+        invalidateKeys(queryClient, ['queue-pause', 'queue-eta'])
       })
 
       // Rows moved to the front for a reader nearing the end of a series. No row changed state, so
@@ -468,9 +464,7 @@ export function useLiveEvents() {
       // An imported series' files were linked after its match. The chapter table, the Files tab and
       // the series row (which carries the pending flag the detail page polls on) all change.
       listen(conn, 'seriesFilesLinked', ({ seriesId }: { seriesId: number }) => {
-        void queryClient.invalidateQueries({ queryKey: ['chapters', seriesId] })
-        void queryClient.invalidateQueries({ queryKey: ['series-files', seriesId] })
-        void queryClient.invalidateQueries({ queryKey: ['series', seriesId] })
+        invalidateKeys(queryClient, [['chapters', seriesId], ['series-files', seriesId], ['series', seriesId]])
         seriesList.mark(seriesId)
         scheduleSeriesRefresh()
       })
@@ -508,14 +502,15 @@ export function useLiveEvents() {
 
       // Kavita's live sync marked chapters read. Same queries a manual mark-read invalidates.
       listen(conn, 'readProgressChanged', ({ seriesId }: { seriesId: number }) => {
-        void queryClient.invalidateQueries({ queryKey: ['reader-progress', seriesId] })
-        void queryClient.invalidateQueries({ queryKey: ['reader-continue', seriesId] })
-        void queryClient.invalidateQueries({ queryKey: ['chapters', seriesId, 'summary'] })
-        void queryClient.invalidateQueries({ queryKey: ['series', seriesId] })
+        invalidateKeys(queryClient, [
+          ['reader-progress', seriesId],
+          ['reader-continue', seriesId],
+          ['chapters', seriesId, 'summary'],
+          ['series', seriesId],
+        ])
         seriesList.mark(seriesId)
         scheduleSeriesRefresh()
-        void queryClient.invalidateQueries({ queryKey: ['home'] })
-        void queryClient.invalidateQueries({ queryKey: ['progress'] })
+        invalidateKeys(queryClient, ['home', 'progress'])
       })
 
       // Only ids travel: the text and the author come back through the filtered endpoints.

@@ -9985,11 +9985,6 @@ msgstr "daltonismo, cegueira para cores, deuteranopia, protanopia, tritanopia, v
 msgid "Colour filter"
 msgstr "Filtro de cor"
 
-#: src/components/pageconversion/labels.ts
-#, fuzzy
-msgid "Colour page"
-msgstr "Página colorida"
-
 #: src/components/pageconversion/PlanTable.tsx
 #, fuzzy
 msgid "Colour pages"
@@ -15102,11 +15097,6 @@ msgstr "[score] Ótimo"
 msgid "Grey"
 msgstr "Cinza"
 
-#: src/components/pageconversion/labels.ts
-#, fuzzy
-msgid "Greyscale page"
-msgstr "Página em tons de cinza"
-
 #: src/components/ui/viewPrefs.tsx
 #: src/pages/LibraryPage.tsx
 #, fuzzy
@@ -15311,11 +15301,6 @@ msgstr "integridade, varredura, verificar, reconciliação, horário da varredur
 #, fuzzy
 msgid "Healthy"
 msgstr "Saudável"
-
-#: src/components/pageconversion/labels.ts
-#, fuzzy
-msgid "Heaviest kind of file"
-msgstr "Tipo de arquivo mais pesado"
 
 #: src/components/ImportReviewModal.tsx
 #, fuzzy
@@ -30999,7 +30984,6 @@ msgstr "Usa a cor da borda da página."
 msgid "Tall webtoon strips are cut into several pages, between panels where possible. Reading positions, bookmarks and notes move with their page."
 msgstr "Tiras altas de webtoon são divididas em várias páginas, entre quadros quando possível. Posições de leitura, marcadores e notas acompanham a página delas."
 
-#: src/components/pageconversion/labels.ts
 #: src/components/pageconversion/SplitPreview.tsx
 #, fuzzy
 msgid "Tallest page"
@@ -35869,11 +35853,6 @@ msgstr "Sua nova chave da API"
 #, fuzzy
 msgid "Your password"
 msgstr "Sua senha"
-
-#: src/components/pageconversion/labels.ts
-#, fuzzy
-msgid "Your pick"
-msgstr "Sua escolha"
 
 #: src/pages/settings/DownloadCards.tsx
 #, fuzzy
