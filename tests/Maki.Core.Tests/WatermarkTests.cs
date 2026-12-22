@@ -345,6 +345,53 @@ public class WatermarkTests : WatermarkTestBase
         Assert.Equal(expected, Describe(WatermarkLearner.Discover(Releasing(), scratch)));
     }
 
+    [Theory]
+    [InlineData(300, 41, true)]
+    [InlineData(319, 52, true)]
+    [InlineData(320, 60, false)]
+    [InlineData(321, 63, true)]
+    [InlineData(385, 64, false)]
+    [InlineData(449, 121, false)]
+    public void A_mark_is_boxed_exactly_wherever_its_columns_fall(int width, int left, bool white)
+    {
+        // Two bars joined only below, with a gap wider than the dilation, and the page's last column inked.
+        const int height = 240, markWidth = 90, markHeight = 24;
+        byte ground = white ? (byte)255 : (byte)0, ink = white ? (byte)246 : (byte)9;
+        var pages = Enumerable.Range(0, 8).Select(n =>
+        {
+            var rgb = new byte[width * height * 3];
+            Array.Fill(rgb, ground);
+            var top = 20 + n * 17;
+            for (var y = 0; y < markHeight; y++)
+            {
+                for (var x = 0; x < markWidth; x++)
+                {
+                    if (x < 8 || x >= markWidth - 8 || y >= markHeight - 4)
+                    {
+                        rgb[((top + y) * width + left + x) * 3 + (x + y) % 3] = ink;
+                    }
+                }
+            }
+
+            for (var y = 0; y < height; y++)
+            {
+                rgb[(y * width + width - 1) * 3] = ink;
+            }
+
+            return new WatermarkPage(n / 4, rgb, width, height);
+        }).ToList();
+
+        // A black look only counts next to a white one, so the black pages follow their inverse.
+        if (!white)
+        {
+            pages.AddRange(pages.Select(p => p with { Rgb = [.. p.Rgb.Select(v => (byte)(255 - v))] }).ToList());
+        }
+
+        var seed = Assert.Single(WatermarkLearner.Discover(pages));
+        Assert.Equal((left, markWidth, markHeight, 8), (seed.MarkX, seed.MarkWidth, seed.MarkHeight, seed.Pages));
+        Assert.Equal(white, seed.OverBlack is null);
+    }
+
     [Fact]
     public void Copies_whose_box_runs_off_the_page_do_not_spoil_the_fit()
     {
@@ -794,8 +841,8 @@ public class WatermarkFitTests : WatermarkTestBase
         var page = new WatermarkPage(0, strip, w, h);
         _ = WatermarkLearner.Discover([page], scratch);
 
-        var scratchBytes = scratch.ColMask.Length + scratch.HRow.Length + scratch.InkRing.Length
-            + (scratch.PrevLabels.Length + scratch.CurrLabels.Length + scratch.Parent.Length) * sizeof(int)
+        var scratchBytes = (scratch.Ink.Length + scratch.Wide.Length) * sizeof(ulong) + scratch.Parent.Length * sizeof(int)
+            + (scratch.PrevRuns.Length + scratch.CurrRuns.Length) * System.Runtime.CompilerServices.Unsafe.SizeOf<WatermarkLearner.Run>()
             + scratch.Stats.Length * System.Runtime.CompilerServices.Unsafe.SizeOf<WatermarkLearner.CompStats>();
         Assert.True(scratchBytes < 1024 * 1024, $"Scratch held {scratchBytes} bytes");
         scratch.Release();
