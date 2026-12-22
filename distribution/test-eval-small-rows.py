@@ -120,6 +120,35 @@ class Pairing(unittest.TestCase):
         self.assertEqual(sr.Comparison(base, cand, reps=500).metric("start")["readers"], 599)
 
 
+class Judge(unittest.TestCase):
+    class Fixed:
+        """A comparison where every line reads the same: a small mean with a wide interval."""
+
+        def __init__(self, point):
+            self.point = point
+
+        def metric(self, name):
+            point = self.point if name in ("rare", "start10") else 0.0
+            return {"point": point, "ci95": [point - 0.005, point + 0.004], "cohorts": [point, point]}
+
+        def overlap(self):
+            return {"point": 0.0, "ci95": [0.0, 0.0], "cohorts": [0.0, 0.0]}
+
+    def passed(self, row, split, point):
+        gates, _ = sr.judge(row, split, self.Fixed(point), self.Fixed(point))
+        return {g["name"]: g["passed"] for g in gates}
+
+    def test_side_interests_reads_the_rare_line_by_its_mean_on_tuning_readers_only(self):
+        self.assertTrue(self.passed("side", "dev", 0.001)["start, outside top 1k"])
+        self.assertFalse(self.passed("side", "dev", -0.001)["start, outside top 1k"])
+        self.assertFalse(self.passed("side", "confirm", 0.001)["start, outside top 1k"])
+        self.assertFalse(self.passed("recent", "dev", 0.001)["start, outside top 1k"])
+
+    def test_only_side_interests_is_held_to_its_first_ten(self):
+        self.assertFalse(self.passed("side", "confirm", -0.001)["start, first ten"])
+        self.assertNotIn("start, first ten", self.passed("recent", "dev", 0.001))
+
+
 class Inputs(unittest.TestCase):
     """What a page file has to say about itself before it is graded."""
 

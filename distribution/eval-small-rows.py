@@ -6,7 +6,8 @@ Recommended page of the same readers, 200 deep: the weekly picks have to come fr
 row may drift toward repeating it. The builder reads a reader's shelf from the cohort, which keeps the
 300 titles started last; `--uncapped` leaves out the readers that cut touches.
 
-The rule and its limits are in history/v15-small-rows.md. `--blind` prints reader counts and interval
+The rule and its limits are in history/v15-small-rows.md, the later one for Side interests in
+history/v16-side-interests.md. `--blind` prints reader counts and interval
 widths without any difference, which is how the limits were set. `--split confirm` needs `--looks`.
 """
 
@@ -230,7 +231,14 @@ def judge(row: str, split: str, released: Comparison, full: Comparison) -> tuple
                 "passed": r["point"] >= MIN_GAIN and min(r["cohorts"]) >= 0 and (split == "dev" or r["ci95"][0] > 0),
             })
     r = released.metric("rare")
-    gates.append(r | {"name": "start, outside top 1k", "rule": f"lb>={RARE_MARGIN:+.4f}", "passed": r["ci95"][0] >= RARE_MARGIN})
+    if row == "side" and split == "dev":
+        # Too few tuning readers to hold this line to the margin. The confirm readers are.
+        gates.append(r | {"name": "start, outside top 1k", "rule": "point>=0", "passed": r["point"] >= 0})
+    else:
+        gates.append(r | {"name": "start, outside top 1k", "rule": f"lb>={RARE_MARGIN:+.4f}", "passed": r["ci95"][0] >= RARE_MARGIN})
+    if row == "side":
+        r = released.metric("start10")
+        gates.append(r | {"name": "start, first ten", "rule": "point>=0", "passed": r["point"] >= 0})
     for name, limit in LIMITS.items():
         r = released.overlap() if name == "overlap" else released.metric(name)
         gates.append(r | {"name": name, "rule": f"ub<={limit:+.4f}", "passed": r["ci95"][1] <= limit})
