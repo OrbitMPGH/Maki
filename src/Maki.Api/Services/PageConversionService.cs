@@ -29,7 +29,9 @@ public enum FileConversionStatus
     Failed
 }
 
-public sealed record FileConversion(FileConversionStatus Status, long SavedBytes = 0, ArchiveConversionOutcome? Outcome = null);
+/// <param name="Reading">Busy because a reader has it open; a pass comes back to it.</param>
+public sealed record FileConversion(
+    FileConversionStatus Status, long SavedBytes = 0, ArchiveConversionOutcome? Outcome = null, bool Reading = false);
 
 /// <summary>What one pass works out once and reuses for every file.</summary>
 public sealed class PageConversionPassCache
@@ -62,8 +64,8 @@ public class PageConversionService(
     public const int CleanupHorizonDays = 7;
 
     /// <summary>
-    /// How long after its last page request a queued file still counts as being read. A swap mid-chapter
-    /// changes the archive version, which drops the chapter's server upscales and cached pages.
+    /// How long after its last page request a file still counts as being read. A swap mid-chapter changes
+    /// the archive version, which drops the chapter's server upscales and cached pages.
     /// </summary>
     public static readonly TimeSpan ReadingQuiet = TimeSpan.FromMinutes(10);
 
@@ -101,7 +103,7 @@ public class PageConversionService(
     /// For <see cref="PageConversionWorker"/>'s queue of new files rather than a pass. A file Maki downloaded
     /// from a source keeps no original, as when downloads converted before placement; an import's still goes
     /// to the trash. Only a download of one of the file's own chapters holds it up, not one anywhere in the
-    /// series, and a file a reader was served a page of within <see cref="ReadingQuiet"/> waits as Busy.
+    /// series.
     /// </param>
     public async Task<FileConversion> ConvertAsync(int fileId, PageConversionPlan plan,
         PageConversionPassCache cache, CancellationToken ct, bool queued = false)
@@ -138,9 +140,12 @@ public class PageConversionService(
             return new FileConversion(FileConversionStatus.Hardlinked);
         }
 
-        // A split renumbers pages under anyone reading, so the pass waits for a quiet chapter too.
-        var watchReading = queued || plan.SplitHeight is not null;
-        if (await BusyAsync(file, queued, ct) || (watchReading && archives.ReadWithin(path, ReadingQuiet)))
+        if (archives.ReadWithin(path, ReadingQuiet))
+        {
+            return new FileConversion(FileConversionStatus.Busy, Reading: true);
+        }
+
+        if (await BusyAsync(file, queued, ct))
         {
             return new FileConversion(FileConversionStatus.Busy);
         }
@@ -257,10 +262,15 @@ public class PageConversionService(
             var onDisk = new FileInfo(path);
             if (current is null || current.RelativePath != file.RelativePath || current.ConversionCheckedAtUtc is not null ||
                 !onDisk.Exists || onDisk.Length != length || onDisk.LastWriteTimeUtc != written ||
-                await BusyAsync(current, queued, ct) || (watchReading && archives.ReadWithin(path, ReadingQuiet)))
+                await BusyAsync(current, queued, ct))
             {
                 LeaveCold();
                 return new FileConversion(FileConversionStatus.Busy);
+            }
+
+            if (archives.ReadWithin(path, ReadingQuiet))
+            {
+                return new FileConversion(FileConversionStatus.Busy, Reading: true);
             }
 
             var chapterId = await db.Chapters.IgnoreQueryFilters()
