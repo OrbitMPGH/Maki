@@ -72,7 +72,7 @@ public class CoverAccentTests
         ];
 
         Assert.Equal(1, CoverAccent.Version);
-        Assert.Equal(["#ea3b46", "#0fa228", "#5d77fc"], colours);
+        Assert.Equal("#ea3b46 #0fa228 #5d77fc", string.Join(" ", colours));
     }
 
     [Fact]
