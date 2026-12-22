@@ -159,6 +159,8 @@ public class RecommendationFeedbackController(RecommendationFeedbackService feed
         DateTime now)
     {
         var weights = snapshot.Effective.Weights;
+        // What a source gave the series decides its label; the whole-shelf weight is what it steers by.
+        var steering = snapshot.Effective.ShelfWeights ?? weights;
         var signals = snapshot.EffectiveSignals ?? snapshot.Signals;
         // Two local copies of one MangaBaka id share a weight; the one carrying a rating explains it.
         var rows = shelf
@@ -192,7 +194,7 @@ public class RecommendationFeedbackController(RecommendationFeedbackService feed
                                 ? "finished" : "read", (double?)signal.Completed)
                             : ("finished", null)
                     : ("added", null);
-                return new { x.Id, x.Title, Weight = weight, Source = source, Value = value };
+                return new { x.Id, x.Title, Weight = steering.GetValueOrDefault(x.Id, weight), Source = source, Value = value };
             })
             .ToList();
 

@@ -252,7 +252,7 @@ public class RecommendationService(
 
         var seeded = snapshot.Effective;
         var libraryIds = seeded.LibraryIds;
-        var seedWeight = seeded.Weights;
+        var seedWeight = request.SeedIds is { Count: > 0 } ? seeded.Weights : seeded.ShelfWeights ?? seeded.Weights;
 
         // Seeds default to the whole library. Owned series are always excluded from results.
         var filters = request.Filters ?? RecommendationFilters.None;
