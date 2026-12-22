@@ -1,4 +1,4 @@
-import { useState, type CSSProperties, type ReactElement } from 'react'
+import { memo, useState, type CSSProperties, type ReactElement } from 'react'
 import { VisuallyHidden } from '@mantine/core'
 import { IconEyeOff } from '../lib/icons'
 import { Plural, useLingui } from '@lingui/react/macro'
@@ -32,7 +32,7 @@ const KNOWN_WEIGHTS = new Set(TAG_BUCKETS.map((b) => b.key))
  * Bare markup with no panel around it, so callers can drop it into their own card
  * (`DiscoverTags` gives it one; the series page's Details panel puts it under a field label).
  */
-export function TagBuckets({ tags }: { tags: MangaBakaTag[] }) {
+export const TagBuckets = memo(function TagBuckets({ tags }: { tags: MangaBakaTag[] }) {
   const [revealed, setRevealed] = useState<string[]>([])
   const { t } = useLingui()
   const label = useLabel()
@@ -154,4 +154,4 @@ export function TagBuckets({ tags }: { tags: MangaBakaTag[] }) {
       })}
     </>
   )
-}
+})

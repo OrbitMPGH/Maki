@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import { VisuallyHidden } from '@mantine/core'
 import { t } from '@lingui/core/macro'
 import { plural } from '@lingui/core/macro'
@@ -23,7 +24,7 @@ export interface ReadTimeEstimate {
  * a per-week (or per-month) bar strip. The caller renders it only when there are stats, so a series
  * read in another app has no panel rather than an empty one.
  */
-export function SeriesReadingPanel({
+export const SeriesReadingPanel = memo(function SeriesReadingPanel({
   stats,
   estimate,
 }: {
@@ -74,7 +75,7 @@ export function SeriesReadingPanel({
       {stats.timeline.length > 0 && <ReadingTimeline stats={stats} />}
     </Panel>
   )
-}
+})
 
 /**
  * The last line of the series band's Progress card. Nothing at all for a series with no reading

@@ -1,5 +1,5 @@
 import { errorText } from '../api/errorText'
-import { Fragment, Suspense, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent } from 'react'
+import { memo, Fragment, Suspense, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent } from 'react'
 import {
   ActionIcon,
   Box,
@@ -137,7 +137,7 @@ const ORIGIN_COLORS: Record<string, string> = {
   Unknown: 'var(--neutral)'
 }
 
-export function SourceMappingsSection({
+export const SourceMappingsSection = memo(function SourceMappingsSection({
   seriesId,
   seriesTitle,
   altTitles = [],
@@ -1436,7 +1436,7 @@ export function SourceMappingsSection({
       )}
     </>
   )
-}
+})
 
 /** What a row keeps out of its own line: the id on the source, when its chapters were last checked, and the last error. */
 function SourceMappingDetails({ mapping }: { mapping: SourceMappingDto }) {

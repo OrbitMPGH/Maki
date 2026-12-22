@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { memo, useState } from 'react'
 import { IconAffiliate } from '../lib/icons'
 import { useLingui } from '@lingui/react/macro'
 import { msg } from '@lingui/core/macro'
@@ -32,7 +32,7 @@ const RELATION_LABELS: Record<string, MessageDescriptor> = {
  * Hideable from Settings, along with its sibling SimilarSeriesSection; the setting also gates the
  * query, so a hidden rail costs no request.
  */
-export function RelatedSeriesSection({ seriesId }: { seriesId: number }) {
+export const RelatedSeriesSection = memo(function RelatedSeriesSection({ seriesId }: { seriesId: number }) {
   const { data: ui } = useUiSettings()
   // `!== false` rather than a truthiness check: while the settings query is in flight the rail should
   // behave as it will once it lands (on, the default) instead of mounting a moment later.
@@ -70,4 +70,4 @@ export function RelatedSeriesSection({ seriesId }: { seriesId: number }) {
       />
     </>
   )
-}
+})
