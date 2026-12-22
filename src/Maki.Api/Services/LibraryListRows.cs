@@ -64,10 +64,11 @@ internal static class LibraryListRows
         DateTime? LastCheckAt);
 
     /// <param name="ids">The series to build, or null for every series the caller can see.</param>
+    /// <param name="newChapters"><see cref="NewChapterCountsAsync"/> for the same series, when the caller reads it on another context meanwhile.</param>
     public static async Task<List<SeriesDto>> BuildAsync(
         MakiDbContext db, SourceAvailability sourceAvailability, MangaBakaLocalStore mangaBakaStore,
         IAppSettings appSettings, string? titleLanguage, ILogger logger, int[]? ids, CancellationToken ct,
-        CoverAccentCache? accents = null)
+        CoverAccentCache? accents = null, Task<Dictionary<int, int>>? newChapters = null)
     {
         var series = await ForSeries(db.Series.AsNoTracking(), ids, s => s.Id)
             .OrderBy(s => s.SortTitle)
@@ -230,7 +231,7 @@ internal static class LibraryListRows
             .Select(s => s.Id)
             .ToListAsync(ct)).ToHashSet();
 
-        var newChapterCounts = await NewChapterCountsAsync(db, ids, ct);
+        var newChapterCounts = await (newChapters ?? NewChapterCountsAsync(db, ids, ct));
 
         var communityRatings = await communityRatingsTask;
 

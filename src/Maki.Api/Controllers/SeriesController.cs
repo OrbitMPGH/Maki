@@ -393,6 +393,10 @@ public class SeriesController(
     [HttpGet]
     public async Task<IActionResult> List(CancellationToken ct) => Ok(await ListRowsAsync(null, ct));
 
+    /// <summary><see cref="List"/> with the new-chapter counts already being read on another context.</summary>
+    internal async Task<IActionResult> ListAsync(Task<Dictionary<int, int>> newChapters, CancellationToken ct) =>
+        Ok(await ListRowsAsync(null, ct, newChapters));
+
     /// <summary>
     /// The library list's rows for just these series, built by the same code as <see cref="List"/>
     /// so every count matches. The SPA patches them into its cached list as imports land instead of
@@ -403,9 +407,10 @@ public class SeriesController(
         Ok(ids.Length == 0 ? [] : await ListRowsAsync([.. ids.Distinct()], ct));
 
     /// <param name="ids">The series to build, or null for every series the caller can see.</param>
-    private async Task<List<SeriesDto>> ListRowsAsync(int[]? ids, CancellationToken ct) =>
+    private async Task<List<SeriesDto>> ListRowsAsync(
+        int[]? ids, CancellationToken ct, Task<Dictionary<int, int>>? newChapters = null) =>
         await LibraryListRows.BuildAsync(
-            db, sourceAvailability, mangaBakaStore, appSettings, await TitleLanguageAsync(ct), logger, ids, ct, coverAccents);
+            db, sourceAvailability, mangaBakaStore, appSettings, await TitleLanguageAsync(ct), logger, ids, ct, coverAccents, newChapters);
 
     /// <summary>
     /// The caller's own per-series state: their score, and their notification mode. Needed by every
