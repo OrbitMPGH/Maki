@@ -1,10 +1,12 @@
 # v15: new releases ranked by taste (2026-12-22)
 
-Working files: `.artifacts/reco-new-releases/` (`PROTOCOL.md` holds the rule as written before scoring, with two dated notes). Per-reader rows and pages stay local. Tuning readers only: no confirm look, no reserve, no page judge, nothing trained.
+Working files: `.artifacts/reco-new-releases/` (`PROTOCOL.md` holds the rule as written before scoring, with two dated notes). Per-reader rows and pages stay local. Tuning readers only: no confirm look, no reserve, no page judge. The second round trained one feel build and its control, for evaluation only.
 
 ## Result
 
-No row was built. The best window (180 days) beats popularity only while the new titles keep their feel vectors, and those were trained on reading that includes the same titles. Without them it loses clearly. How much of the gain is real cannot be read from these files.
+No row was built. The best window (180 days) beat popularity only with feel vectors trained on reading that includes the same new titles. A feel build that never saw a pair with a title from 2024 or later ranks them no better than age-matched popularity: +0.0026 [-0.0198, +0.0248]. See "The clean feel build". The clean build is not a worse build on older titles.
+
+The first round, with the old feel file:
 
 `rank_cold` is the shipped ranker with every crowd signal blanked for the candidates. nDCG@20, mean of the two cohorts, 180 days, 263 `global` and 513 `reader80` readers with 4,801 starts:
 
@@ -75,11 +77,11 @@ Checks 1, 3 and 4 are the minimum the task asked for. Check 5 was added because 
 Run after the verdict to explain it. None of it can change it.
 
 - The feel build used here learned from 397,519 co-read and vote pairs, and 2,076 of the 4,230 titles released in 2024 have a pair.
-- **Titles without any pair** (their feel comes from content alone): `rank_cold` beats age-matched popularity by +0.0522 [+0.0078, +0.0988] at 180 days (72 + 106 readers, 493 starts), +0.0336 [+0.0066, +0.0638] at 365 days and +0.0249 [-0.0351, +0.0832] at 90. Feel beats text there too (`lin_cold` 0.1341, text 0.1088). So part of feel's value is real. This group is chosen by hindsight, titles that never got a crowd, which takes popularity's best titles away.
+- **Titles without any pair** (their feel comes from content alone): `rank_cold` beats age-matched popularity by +0.0522 [+0.0078, +0.0988] at 180 days (72 + 106 readers, 493 starts), +0.0336 [+0.0066, +0.0638] at 365 days and +0.0249 [-0.0351, +0.0832] at 90. Feel beats text there too (`lin_cold` 0.1341, text 0.1088). So feel is worth something there. The clean build later took half of that gain away, so "content alone" was too kind: the net had also learned from the pairs of similar new titles. This group is chosen by hindsight, titles that never got a crowd, which takes popularity's best titles away.
 - **Text only, all seeds kept, no feel anywhere** (linear blend): 0.1186 at 180 days, -0.0366 [-0.0563, -0.0173] against age-matched popularity and -0.0045 [-0.0229, +0.0149] against popularity known at the cutoff. This is the reading with no crowd data in it. It undersells the app, which does have feel vectors for new titles.
 - **The strict arm in check 5** also loses its 2024 seeds. Without those seeds and with feel kept, `rank_cold` falls from 0.1716 to 0.1617 in `global`, so that explains about a tenth of the drop.
 
-The truth is between the text reading and `rank_cold`. These files cannot say where.
+The truth is between the text reading and `rank_cold`. The clean build below says where.
 
 **The loss is not only a popularity-hindsight loss.** At 180 days text alone only ties the popularity order that knows nothing about the future.
 
@@ -108,9 +110,55 @@ Installed artifacts and dump on 2026-12-17, titles with an exact release date:
 - Real supply is far below the test's. Up to Erotica, an install has 238 titles from the last 90 days, 887 from the last 180 and 2,391 from the last year, against 1,065, 2,134 and 4,229 at the 2025 cutoff. Safe only: 139, 574 and 1,626.
 - 451 of the 1,113 titles in the dump from the last 90 days have no rating, so the index skips them.
 
-## What would settle it
+## The clean feel build
 
-One feel build for fold 0 with every pair of a title released since 2024 left out of training, then the same rule on the same readers. That is the missing reading: feel as it is for a new title. A popularity term in the score is the other open arm. The app knows a rank for every new title, but its history in the dump covers one year only.
+Rule and sanity checks were written in `PROTOCOL.md` before the build. Same dump, embeddings, content caches, pair files, seed and settings as the old file, with `--pairs-released-before 2024-01-01`.
+
+**What was left out.** Every co-read and vote pair with a title that may have been released in 2024 or later at either end, before the cap of 25 pairs per title. A year or an estimated date counts as the last day of its year, the later of date and year decides, and a title with neither counts as new. That is 16,928 of 128,403 titles: 13,822 by exact date, 2,671 estimated, 1 by year only and 434 with no date.
+
+| | pairs | with a new title at an end | new titles with a pair |
+|---|---|---|---|
+| old file, and a control rebuilt with all pairs | 397,519 | 40,573 | 5,324 |
+| clean | 363,259 | 0 | 0 |
+
+The new titles' places under the cap went to 7,300 other pairs. Both builds train on 350,000 pairs per epoch, so they get the same number of updates. All 128,403 titles have a vector. The control gives the old file's results to within 0.0003, so the differences below come from the left-out pairs. The other inputs carry no reads, votes, ratings or popularity. They do carry descriptions, tags and publishing status as of late 2026.
+
+**Who decides.** In `reader80` each reader has their own cutoff, and 293 of the 513 readers have a 180-day window that starts before 2024. Their older candidates kept their pairs, so the clean file is not clean for them. The checks decide on the readers whose whole window lies in 2024 or later: 263 `global` and 220 `reader80`, 3,388 starts. All readers are shown beside them.
+
+| `rank_cold`, 180 days, clean feel | deciding readers (0.1490) | all 263 + 513 (0.1718) |
+|---|---|---|
+| 1. popularity matched on age | +0.0026 [-0.0198, +0.0248] **fails** | +0.0166 [-0.0037, +0.0362] fails |
+| 2. newest first | +0.1273 [+0.1099, +0.1451] | +0.1525 [+0.1354, +0.1694] |
+| 2. known at the cutoff | +0.0326 [+0.0094, +0.0560] | +0.0488 [+0.0276, +0.0685] |
+| 3. another reader's page (`global`) | +0.1226 [+0.1032, +0.1447] | the same |
+| 4. page overlap (`global`) | 0.033 | the same |
+
+Check 5 is what this build replaces. Neither cohort is down in check 1 (+0.0040 and +0.0011). At 90 and 365 days check 1 gives +0.0066 [-0.0286, +0.0411] and -0.0037 [-0.0228, +0.0173].
+
+**Is the clean build simply worse? No.** On titles from before 2024, clean minus control:
+
+| | clean - control |
+|---|---|
+| the same arm and measure, `reader80` windows that end by 2024 (234 readers) | +0.0021 [-0.0171, +0.0199] |
+| feel alone on `mu-human`, 5,571 dev seeds, recall@40 | +0.0032 [+0.0002, +0.0060] on 0.1300 |
+| the shipped page, all signals, nDCG@40 (426 readers) | +0.0001 [-0.0021, +0.0022] |
+
+**Where the gain went** (deciding readers, against age-matched popularity):
+
+| | old feel | clean feel | clean - old |
+|---|---|---|---|
+| all titles | +0.0154 [-0.0078, +0.0377] | +0.0026 [-0.0198, +0.0248] | -0.0128 [-0.0264, +0.0000] |
+| only titles that had a pair (257 + 210 readers) | +0.0429 [+0.0158, +0.0673] | +0.0212 [-0.0032, +0.0454] | -0.0217 [-0.0351, -0.0083] |
+| only titles that never had one (72 + 83) | +0.0542 [+0.0082, +0.1004] | +0.0283 [-0.0110, +0.0698] | -0.0258 [-0.0497, -0.0033] |
+| without titles sharing a franchise or creator with the shelf (252 + 214) | +0.0352 [+0.0085, +0.0627] | +0.0125 [-0.0143, +0.0394] | -0.0227 [-0.0378, -0.0075] |
+
+- Each group has its own candidate list, so the groups do not average to the first line. Popularity's strength on the full list is partly that it knows which new titles will find a crowd at all.
+- For the titles that had a pair, the old column of `reader80` was run with the control file.
+- The clean build is a floor. A live build would know the pairs of early 2024 titles made before the cutoff, and the net would have seen recent material. The old file is the ceiling. On the deciding readers even the ceiling is not clearly above popularity over all titles.
+- The interval is about 0.022 wide on each side. A gain smaller than that can be neither shown nor ruled out.
+- One comparison still favours the engine: popularity as the dump listed it at or before the cutoff, +0.0736 [+0.0376, +0.1106] (67 `reader80` readers with a cutoff after 2025-12-16). It is small and leans towards the engine, because that rank can be six months old. It is not part of the rule.
+
+**What is left.** The engine and age-matched popularity find about as much with different pages, so a mix may beat both. It cannot be tuned fairly on these files, because the popularity rank is from after the starts. It needs ranks saved from now on and starts logged later.
 
 The index already carries release days, and `FilterPlan.MinStartDay` limits a scan by them, so a row would need an upper bound and a year-only check, not a new column.
 
@@ -118,6 +166,7 @@ The index already carries release days, and `FilterPlan.MinStartDay` limits a sc
 
 - With the new switch off, the 422 released-only `global` pages of the shipped ranker are byte-identical to the ones made before the change.
 - `RankerModelTests.Cold_candidates_are_ranked_without_their_crowd_signals`.
+- `test-build-feel-vectors.py`: the new option gives the same vectors as deleting those pairs from the input files.
 
 ## Commands
 
@@ -126,4 +175,6 @@ The index already carries release days, and `FilterPlan.MinStartDay` limits a sc
 ```
 python prep.py dev; bash run.sh 1 dev full global-180 -- "rank_cold:ranker=<model>,rankerlanes=false,commonpath=<twin>,dateshelf=180,coldcandidates=true"
 python grade.py dev full strict
+bash clean-feel/build.sh clean --pairs-released-before 2024-01-01; python clean-feel/verify.py
+bash clean-feel/score1.sh; python clean-feel/gradeclean.py; python clean-feel/sanity13.py; python clean-feel/sanity2.py; python clean-feel/groups.py
 ```
