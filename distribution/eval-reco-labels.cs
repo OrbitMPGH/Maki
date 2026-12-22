@@ -2399,6 +2399,9 @@ List<Request> BuildJsonlRequests()
             Tracker = IdSet("tracker"),
             Undated = IdSet("undated"),
             Cutoff = cutoffDate,
+            FilterTag = root.TryGetProperty("filter_tag", out var tagEl) ? tagEl.GetString() : null,
+            PoolDepth = root.TryGetProperty("pool_depth", out var depthEl) && depthEl.ValueKind == JsonValueKind.Number ? depthEl.GetInt32() : null,
+            Seeded = root.TryGetProperty("seeded", out var seededEl) && seededEl.ValueKind == JsonValueKind.True,
         });
     }
 
@@ -2560,6 +2563,8 @@ async Task<ResultRow> Score(Variant variant)
     {
         var request = requests[i];
         var seedWeights = SeedWeightsOf(variant, request);
+        var pageFilters = request.FilterTag is { } tag ? evalFilters with { Tags = [tag] } : evalFilters;
+        var lanes = variant.Lanes <= 0 && !request.Seeded;
 
         IReadOnlyCollection<long> ownedExcludeIds;
         if (request.ExplicitExclude is not null)
@@ -2629,7 +2634,7 @@ async Task<ResultRow> Score(Variant variant)
         else if (appParity || trace is not null || normAudit is not null)
         {
             var calLimit = appParity ? 200 : limit;
-            var poolDepth = appParity ? 1000 : limit;
+            var poolDepth = appParity ? request.PoolDepth ?? 1000 : limit;
             var compact = (trace is not null || normAudit is not null)
                 ? await recommender.GetSimilarPoolWithTraceAsync(
                     request.Seeds,
@@ -2637,7 +2642,7 @@ async Task<ResultRow> Score(Variant variant)
                     calLimit,
                     poolDepth,
                     trace,
-                    evalFilters,
+                    pageFilters,
                     obscurity: variant.Obscurity,
                     seedWeights: seedWeights,
                     avoidWeights: request.Avoid,
@@ -2648,7 +2653,7 @@ async Task<ResultRow> Score(Variant variant)
                     features: features,
                     demote: demote,
                     common: true,
-                    lanes: variant.Lanes <= 0,
+                    lanes: lanes,
                     stampFranchises: true,
                     normAudit: normAudit,
                     useRanker: activeRankerPath is not null,
@@ -2658,7 +2663,7 @@ async Task<ResultRow> Score(Variant variant)
                     excludeIds,
                     calLimit,
                     poolDepth,
-                    evalFilters,
+                    pageFilters,
                     obscurity: variant.Obscurity,
                     seedWeights: seedWeights,
                     avoidWeights: request.Avoid,
@@ -2669,7 +2674,7 @@ async Task<ResultRow> Score(Variant variant)
                     features: features,
                     demote: demote,
                     common: true,
-                    lanes: variant.Lanes <= 0,
+                    lanes: lanes,
                     stampFranchises: true,
                     useRanker: activeRankerPath is not null,
                     rankerOnLanes: variant.RankerOnLanes);
@@ -2722,7 +2727,7 @@ async Task<ResultRow> Score(Variant variant)
                 request.Seeds,
                 excludeIds,
                 limit,
-                evalFilters,
+                pageFilters,
                 obscurity: variant.Obscurity,
                 seedWeights: seedWeights,
                 avoidWeights: request.Avoid,
@@ -2733,7 +2738,7 @@ async Task<ResultRow> Score(Variant variant)
                 features: features,
                 demote: demote,
                 common: true,
-                lanes: variant.Lanes <= 0,
+                lanes: lanes,
                 useRanker: activeRankerPath is not null,
                 rankerOnLanes: variant.RankerOnLanes);
 
@@ -2741,7 +2746,7 @@ async Task<ResultRow> Score(Variant variant)
             {
                 picks = await LanePicks(
                     picks, request.Seeds, excludeIds as IReadOnlyList<long> ?? excludeIds.ToList(), seedWeights,
-                    request.Avoid, variant, recommender, coGraph, coRead, demote, evalFilters);
+                    request.Avoid, variant, recommender, coGraph, coRead, demote, pageFilters);
             }
 
             poolDump?.Write(i, request, seedWeights, features!, picks, RankOf);
@@ -6145,6 +6150,12 @@ file sealed record RequestDigest(
                 }
             }
 
+            if (requests[i] is { Seeded: true } or { FilterTag: not null } or { PoolDepth: not null })
+            {
+                text.Append("|row=").Append(requests[i].FilterTag).Append(':').Append(requests[i].PoolDepth)
+                    .Append(requests[i].Seeded ? "" : ":unseeded");
+            }
+
             text.Append('\n');
         }
 
@@ -6462,6 +6473,15 @@ file record Request(
 
     /// <summary>The day a temporal request stands on.</summary>
     public DateOnly? Cutoff { get; set; }
+
+    /// <summary>The one tag every pick must carry, as a side interest row filters its picks.</summary>
+    public string? FilterTag { get; set; }
+
+    /// <summary>The pool size the app asks for on this surface, when it is not the whole-shelf 1,000.</summary>
+    public int? PoolDepth { get; set; }
+
+    /// <summary>A row built from chosen seeds: the app gives those no side-taste lanes.</summary>
+    public bool Seeded { get; set; }
 }
 
 /// <summary>
