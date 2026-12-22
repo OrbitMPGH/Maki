@@ -28,7 +28,7 @@ CAT = SimpleNamespace(
 def rows(*requests):
     """(reader, positives, page, about) per request."""
     return SimpleNamespace(
-        requests=[{"reader_row": r, "user": r, "positives": pos, "about": about} for r, pos, _, about in requests],
+        requests=[{"reader_row": 9 - r, "user": r, "positives": pos, "about": about} for r, pos, _, about in requests],
         pages={"a": [page for _, _, page, _ in requests]},
     )
 
@@ -68,6 +68,12 @@ class Scoring(unittest.TestCase):
         self.assertAlmostEqual(got["rare"], (1 / math.log2(4)))
         inside_only = sr.score("weekly", rows((1, [5], [5, 2000], {})), "a", whole, CAT)[1]
         self.assertTrue(math.isnan(inside_only["outside"]))
+
+
+    def test_views_are_matched_by_reader_not_by_row_number(self):
+        both = rows((1, [7], [7], {"lead": []}), (2, [8], [8], {"lead": []}))
+        self.assertEqual([r["user"] for r in sr.keep(both, {2: []}).requests], [2])
+        self.assertEqual(both.pages["a"], [[8]])
 
 
 class Pairing(unittest.TestCase):

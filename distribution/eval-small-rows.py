@@ -85,18 +85,16 @@ def gains_of(ids: list[int], cat) -> dict[int, float]:
 
 
 def score(row: str, rows: Rows, arm: str, whole: dict[int, list[int]], cat) -> dict[int, dict]:
-    """reader row -> its metrics, averaged over that reader's requests, and the cards it was shown."""
+    """reader -> its metrics, averaged over that reader's requests, and the cards it was shown."""
     size = LENGTH[row]
     metrics: dict[int, dict[str, list[float]]] = defaultdict(lambda: defaultdict(list))
     shown: dict[int, list[int]] = defaultdict(list)
-    users: dict[int, int] = {}
 
     def famous(title: int) -> bool:
         return 0 < cat.index_meta.get(title, {}).get("popularity", 0) <= 1000
 
     for request, page in zip(rows.requests, rows.pages[arm], strict=True):
-        reader = request["reader_row"]
-        users[reader] = request["user"]
+        reader = request["user"]
         reference = whole[reader]
         gains = gains_of(request["positives"], cat)
         m = metrics[reader]
@@ -135,7 +133,7 @@ def score(row: str, rows: Rows, arm: str, whole: dict[int, list[int]], cat) -> d
         finite = [v for v in values if math.isfinite(v)]
         return float(np.mean(finite)) if finite else math.nan
 
-    return {r: {"user": users[r], "shown": shown[r], **{k: mean(v) for k, v in m.items()}} for r, m in metrics.items()}
+    return {r: {"user": r, "shown": shown[r], **{k: mean(v) for k, v in m.items()}} for r, m in metrics.items()}
 
 
 class Comparison:
@@ -224,7 +222,7 @@ def run(a: argparse.Namespace) -> int:
     whole = []
     for cohort in COHORTS:
         w = Rows(a.requests / "released" / cohort / "whole/requests.jsonl", a.pages / "released" / cohort / "whole", ["page"])
-        whole.append({r["reader_row"]: p for r, p in zip(w.requests, w.pages["page"], strict=True)})
+        whole.append({r["user"]: p for r, p in zip(w.requests, w.pages["page"], strict=True)})
 
     views = ("released",) if a.blind else ("released", "full")
     out = {}
@@ -234,7 +232,8 @@ def run(a: argparse.Namespace) -> int:
             view: [Rows(a.requests / view / c / row / "requests.jsonl", a.pages / view / c / row, arms) for c in COHORTS]
             for view in views
         }
-        # Released and full requests share reader rows; readers without a released page are left out of both.
+        # The two views number their readers differently, so everything is matched by reader. A reader
+        # without a released page has no Recommended page to compare with and is left out of both.
         scored = {
             (view, arm): [
                 score(row, keep(rows, whole[k]), arm, whole[k], cat) for k, rows in enumerate(loaded[view])
@@ -281,7 +280,7 @@ def run(a: argparse.Namespace) -> int:
 
 
 def keep(rows: Rows, whole: dict[int, list[int]]) -> Rows:
-    mask = [r["reader_row"] in whole for r in rows.requests]
+    mask = [r["user"] in whole for r in rows.requests]
     if not all(mask):
         rows.requests = [r for r, m in zip(rows.requests, mask) if m]
         rows.pages = {arm: [p for p, m in zip(pages, mask) if m] for arm, pages in rows.pages.items()}
