@@ -35,9 +35,13 @@ public sealed class DirectReleaseTests : IDisposable
     private readonly int _mappingId;
     private IHttpClientFactory _indexer = new StubHttpClientFactory("[]");
 
-    public DirectReleaseTests()
+    public DirectReleaseTests() : this(new TestDb())
     {
-        _world = new UpgradeWorld(extra: _source).Seed(p => p.Cutoff = QualityTier.Volume, s =>
+    }
+
+    private DirectReleaseTests(TestDb database)
+    {
+        _world = new UpgradeWorld(extra: _source, db: database).Seed(p => p.Cutoff = QualityTier.Volume, s =>
         {
             s.Title = "Kaguya";
             s.FolderName = "Kaguya";
@@ -346,13 +350,15 @@ public sealed class DirectReleaseTests : IDisposable
     [Fact]
     public async Task Two_grabs_at_once_queue_the_archive_once()
     {
-        var guid = Volume(1, [1, 2, 3]);
+        var file = Path.Combine(Path.GetTempPath(), $"maki-grabs-{Guid.NewGuid():N}.db");
+        using var separate = new DirectReleaseTests(new TestDb(file, connectionPerContext: true));
+        var guid = separate.Volume(1, [1, 2, 3]);
 
         var tries = await Task.WhenAll(Enumerable.Range(0, 6).Select(_ => Task.Run(async () =>
         {
             try
             {
-                await GrabAsync(guid);
+                await separate.GrabAsync(guid);
                 return "";
             }
             catch (ReleaseRefusedException ex)
@@ -361,7 +367,7 @@ public sealed class DirectReleaseTests : IDisposable
             }
         })));
 
-        Assert.Single(Rows());
+        Assert.Single(separate.Rows());
         Assert.Equal(5, tries.Count(k => k == ReleaseRefusedException.AlreadyQueued));
     }
 
