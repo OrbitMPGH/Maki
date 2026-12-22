@@ -1422,7 +1422,7 @@ public class DownloadQueueService(
     public static readonly string[] PermanentErrorKeys =
     [
         "error.download.upgradeTargetGone", ReleaseRefusedException.DirectGone, ReleaseRefusedException.DirectChanged,
-        "error.torrentImport.noComicsEmpty", "error.torrentImport.noComicsOfType",
+        "error.torrentImport.noComicsEmpty", "error.torrentImport.noComicsOfType", DownloadFailureReason.VolumeContentsDiffer,
     ];
 
     /// <summary>
@@ -1589,6 +1589,7 @@ public class DownloadQueueService(
                         (manual || q.NextAttempt == null || q.NextAttempt <= now) &&
                         (q.ChapterId == null || !db.DownloadQueue.Any(o => o.ActiveChapterId == q.ChapterId)) &&
                         // An archive grabbed again since is the newer row's business, however that one ended.
+                        // VolumeSubstitution.RetriesAsync answers the same question for one row.
                         (q.Protocol != AcquisitionProtocol.Direct || !db.DownloadQueue.Any(o =>
                             o.Id > q.Id && o.Protocol == AcquisitionProtocol.Direct && o.SeriesId == q.SeriesId &&
                             o.SourceMappingId == q.SourceMappingId && o.SourceChapterId == q.SourceChapterId)) &&
@@ -1674,8 +1675,7 @@ public class DownloadQueueService(
         {
             var taken = item.Protocol == AcquisitionProtocol.Direct
                 ? await DirectReleaseService.OnQueue(db, item.SeriesId, item.SourceMappingId, item.SourceChapterId).AnyAsync(ct)
-                : item is { ChapterId: { } chapterId, PreferredMappingId: null, HealthOperationId: null, UpgradeInfoJson: null } &&
-                  (await DirectReleaseService.CoveredChaptersAsync(db, [item.SeriesId], ct)).Contains(chapterId);
+                : await DirectReleaseService.CoversAsync(db, item, ct);
             return !taken && await WriteRequeueAsync(db, item, ct);
         }
         finally

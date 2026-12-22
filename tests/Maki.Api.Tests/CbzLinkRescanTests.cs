@@ -223,6 +223,25 @@ public class CbzLinkRescanTests : IDisposable
     }
 
     [Fact]
+    public async Task A_chapter_removed_on_purpose_stays_removed_though_a_volume_holds_it()
+    {
+        var seriesId = SeedSeries((1, "en"), (2, "en"), (3, "en"));
+        WriteVolume("Berserk v01.cbz", 1, 2, 3);
+        var volume = Register(seriesId, "Berserk v01.cbz");
+        using (var db = _db.NewContext())
+        {
+            db.Chapters.Single(c => c.Number == 1).ChapterFileId = volume;
+            db.Chapters.Single(c => c.Number == 2).FileRemovedAt = DateTime.UtcNow;
+            db.SaveChanges();
+        }
+
+        await RescanAsync(seriesId);
+
+        using var check = _db.NewContext();
+        Assert.Equal([volume, null, volume], check.Chapters.ToList().OrderBy(c => c.Number).Select(c => c.ChapterFileId));
+    }
+
+    [Fact]
     public async Task A_second_rescan_changes_nothing()
     {
         var seriesId = SeedSeries((1, "en"), (2, "en"), (3, "en"), (2.5m, "en"));

@@ -118,6 +118,15 @@ public sealed class ReleaseImportCoordinator(
 
         if (await importer.CheckDirectContentsAsync(item, series, plan, ct) is { } unexpected)
         {
+            if (TorrentImportService.ReleaseInfoOf(item)?.RequestedChapterIds is { Count: > 0 })
+            {
+                // Nobody chose this file, so nobody is asked about it: its chapters download on their own.
+                item.Status = QueueStatus.Failed;
+                item.SetError(DownloadFailureReason.VolumeContentsDiffer);
+                logger.LogInformation("Not importing '{Title}' in place of its chapters: {Reason}", item.Title, unexpected);
+                return;
+            }
+
             item.Status = QueueStatus.AwaitingImport;
             item.PagesDone = item.PagesTotal;
             item.SetError(unexpected);
@@ -229,7 +238,8 @@ public sealed class ReleaseImportCoordinator(
                 .SetProperty(q => q.ErrorKey, item.ErrorKey)
                 .SetProperty(q => q.ErrorParamsJson, item.ErrorParamsJson)
                 .SetProperty(q => q.ErrorMessage, item.ErrorMessage)
-                .SetProperty(q => q.ReleaseInfoJson, item.ReleaseInfoJson)
+                // Chapters may have joined a direct row while it downloaded (VolumeSubstitution), and only a torrent's changes here.
+                .SetProperty(q => q.ReleaseInfoJson, q => q.Protocol == AcquisitionProtocol.Direct ? q.ReleaseInfoJson : item.ReleaseInfoJson)
                 .SetProperty(q => q.UpgradeInfoJson, item.UpgradeInfoJson)
                 .SetProperty(q => q.LastProgressAt, item.LastProgressAt)
                 .SetProperty(q => q.LastPeerSeenAt, item.LastPeerSeenAt)

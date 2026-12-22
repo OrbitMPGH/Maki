@@ -63,6 +63,12 @@ public partial class VolumeSubstitution(
                     continue;
                 }
 
+                if (step.Volume is not null)
+                {
+                    // Another request may have taken it since the plan, for other chapters.
+                    await JoinAsync(seriesId, step.ChapterIds, ct);
+                }
+
                 var result = await queue.EnqueueChaptersAsync(step.ChapterIds, origin, userId, ct, priority);
                 itemIds.AddRange(result.Queued.Select(item => item.Id));
                 error = result.Error ?? error;
@@ -121,7 +127,7 @@ public partial class VolumeSubstitution(
                     continue;
                 }
 
-                var held = chapters.Where(c => Holds(direct, upload.Markers, c)).ToList();
+                var held = chapters.Where(c => Holds(direct, upload.Markers, c)).OrderBy(c => needed.IndexOf(c.Id)).ToList();
                 if (held.Count == 0)
                 {
                     continue;
@@ -136,6 +142,7 @@ public partial class VolumeSubstitution(
                         .ExecuteUpdateAsync(s => s.SetProperty(q => q.ReleaseInfoJson, json), ct) > 0)
                 {
                     chapters.RemoveAll(held.Contains);
+                    batches.Extend(seriesId, row.Id, held.Count);
                 }
             }
         }
@@ -185,7 +192,7 @@ public partial class VolumeSubstitution(
                 run = [];
             }
 
-            steps.Add(volume);
+            steps.Add(volume with { ChapterIds = [.. chapterIds.Where(volume.ChapterIds.Contains)] });
             taken.UnionWith(volume.ChapterIds);
         }
 
@@ -370,19 +377,33 @@ public partial class VolumeSubstitution(
     /// without them. They go to their own sources with the volume's origin. Nothing after a cancel or a rejected
     /// import, which were somebody's choice.
     /// </summary>
-    /// <returns>How many chapters were queued.</returns>
-    public async Task<int> FallBackAsync(int queueItemId, CancellationToken ct)
+    /// <returns>Whether none of them is left waiting: they are queued, here, no longer wanted, or an earlier call saw to them.</returns>
+    public async Task<bool> FallBackAsync(int queueItemId, CancellationToken ct)
     {
         var item = await db.DownloadQueue.AsNoTracking().Include(q => q.Series).FirstOrDefaultAsync(q => q.Id == queueItemId, ct);
         if (item?.Series is not { } series || item.Status is not (QueueStatus.Failed or QueueStatus.Completed) ||
-            TorrentUpgradeService.ParseRelease(item.ReleaseInfoJson) is not { RequestedChapterIds: { Count: > 0 } requested } release ||
-            item.Status == QueueStatus.Failed && await RetriesAsync(item, ct))
+            TorrentUpgradeService.ParseRelease(item.ReleaseInfoJson) is not { RequestedChapterIds: { } requested } release)
         {
-            return 0;
+            return false;
+        }
+
+        if (requested.Count == 0)
+        {
+            return true;
+        }
+
+        if (item.Status == QueueStatus.Failed && await RetriesAsync(item, ct))
+        {
+            return false;
         }
 
         var needed = await DirectReleaseService.StillNeededAsync(db, item.SeriesId, requested, ct);
         var result = await queue.EnqueueChaptersAsync(needed, item.Origin, item.QueuedByUserId, ct, item.Priority);
+        if (result.Error == EnqueueRefusedException.HealthReview)
+        {
+            // Over soon enough; the sweep asks again.
+            return false;
+        }
 
         // Only now, so a crash in between has the sweep do it again; what it queued already is skipped then.
         var json = JsonSerializer.Serialize(release with { RequestedChapterIds = [] });
@@ -390,14 +411,14 @@ public partial class VolumeSubstitution(
             .ExecuteUpdateAsync(s => s.SetProperty(q => q.ReleaseInfoJson, json), CancellationToken.None);
         if (result.Queued.Count == 0)
         {
-            return 0;
+            return result.Error is null;
         }
 
         batches.Withdraw(item.SeriesId, item.Id, result.Queued.Count);
         await batches.QueuedAsync(item.SeriesId, series.Title, [.. result.Queued.Select(q => q.Id)], item.Origin, announce: false);
         logger.LogInformation("'{Title}' did not bring {Count} chapter(s) of series {SeriesId}; downloading them from their sources",
             item.Title, result.Queued.Count, item.SeriesId);
-        return result.Queued.Count;
+        return true;
     }
 
     /// <summary><see cref="FallBackAsync"/> for volumes that settled without it: a crash, a restart, a review.</summary>
@@ -413,10 +434,24 @@ public partial class VolumeSubstitution(
         }
     }
 
-    private async Task<bool> RetriesAsync(DownloadQueueItem item, CancellationToken ct) =>
-        (item.ErrorKey is null || !DownloadQueueService.PermanentErrorKeys.Contains(item.ErrorKey)) &&
+    /// <summary>
+    /// Whether the failed volume may still come: by a retry (<see cref="DownloadQueueService.RequeueEligibleFailuresAsync"/>
+    /// has the same rules), or because somebody grabbed the archive again and that is on its way.
+    /// </summary>
+    private async Task<bool> RetriesAsync(DownloadQueueItem item, CancellationToken ct)
+    {
+        if (await DirectReleaseService.OnQueue(db, item.SeriesId, item.SourceMappingId, item.SourceChapterId).AnyAsync(ct))
+        {
+            return true;
+        }
+
+        return !await db.DownloadQueue.AnyAsync(q => q.Id > item.Id && q.Protocol == AcquisitionProtocol.Direct &&
+            q.SeriesId == item.SeriesId && q.SourceMappingId == item.SourceMappingId && q.SourceChapterId == item.SourceChapterId, ct) &&
+        (item.ErrorKey is null || !DownloadQueueService.PermanentErrorKeys.Contains(item.ErrorKey) &&
+            !DownloadQueueService.ManualRetryOnlyErrorKeys.Contains(item.ErrorKey)) &&
         await settings.GetAsync(SettingKeys.DownloadRetryEnabled, ct) != "false" &&
         item.RetryCount < (int.TryParse(await settings.GetAsync(SettingKeys.DownloadRetryMaxAttempts, ct), out var max) ? max : 5);
+    }
 
     /// <summary>Several volumes in one, whatever number the name gives it.</summary>
     [GeneratedRegex(@"\bomnibus\b|\b\d-in-1\b", RegexOptions.IgnoreCase)]

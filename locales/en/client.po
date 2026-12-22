@@ -26649,6 +26649,10 @@ msgstr "The upgrade scan was stopped."
 msgid "The upscaling settings were saved while measuring. Try again to measure with them."
 msgstr "The upscaling settings were saved while measuring. Try again to measure with them."
 
+#: src/api/queue.ts
+msgid "The volume holds different chapters than the source showed, so they are downloaded one by one."
+msgstr "The volume holds different chapters than the source showed, so they are downloaded one by one."
+
 #. Glossary: what the manga term "Sengoku" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
 #: src/lib/glossary/terms.ts
 msgid "The Warring States period (about 1467 to 1615), a century of civil war between rival lords in Japan."

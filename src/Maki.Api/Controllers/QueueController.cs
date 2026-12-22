@@ -798,10 +798,15 @@ public class QueueController(
 
         var item = removed.Row;
         item.Id = 0;
-        db.DownloadQueue.Add(item);
-
+        await DirectReleaseService.QueueGate.WaitAsync(ct);
         try
         {
+            if (item.Status != QueueStatus.Failed && await DirectReleaseService.CoversAsync(db, item, ct))
+            {
+                return this.Conflict(localizer, "error.chapter.alreadyQueued");
+            }
+
+            db.DownloadQueue.Add(item);
             await db.SaveChangesAsync(ct);
         }
         catch (DbUpdateException) when (item.ChapterId is { } chapterId)
@@ -811,6 +816,10 @@ public class QueueController(
             return await db.DownloadQueue.AnyAsync(q => q.ActiveChapterId == chapterId, ct)
                 ? this.Conflict(localizer, "error.chapter.alreadyQueued")
                 : NotFound();
+        }
+        finally
+        {
+            DirectReleaseService.QueueGate.Release();
         }
 
         if (!removed.Deleted && !queue.IsOwned(id))

@@ -299,7 +299,7 @@ export function SourcePrioritySection() {
       dirty={dirty}
       saving={save.isPending}
       onDiscard={discard}
-      onSave={() => 
+      onSave={() =>
         save.mutate({ sourceOrder, scoutOnMatch, volumeFirst, sourceDiscovery, volumeSubstitution }, { onSuccess: savedToast })
       }
     >

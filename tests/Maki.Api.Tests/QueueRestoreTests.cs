@@ -93,6 +93,36 @@ public class QueueRestoreTests : IDisposable
         Assert.Equal(T0, row.QueuedAt);
     }
 
+    [Theory]
+    [InlineData(QueueStatus.Queued, true)]
+    [InlineData(QueueStatus.Failed, false)]
+    public async Task A_chapter_a_volume_brings_since_is_not_queued_beside_it(QueueStatus status, bool refused)
+    {
+        var (id, chapterId) = SeedScraper(status);
+        using (var db = _db.NewContext())
+        {
+            db.DownloadQueue.Single().PreferredMappingId = null;
+            db.SaveChanges();
+        }
+
+        await Controller().Remove(id, CancellationToken.None);
+        using (var db = _db.NewContext())
+        {
+            db.DownloadQueue.Add(new DownloadQueueItem
+            {
+                SeriesId = _seriesId, SourceMappingId = _mappingId, SourceChapterId = "v01", Protocol = AcquisitionProtocol.Direct,
+                Status = QueueStatus.Queued, QueuedAt = T0,
+                ReleaseInfoJson = JsonSerializer.Serialize(new ReleaseInfo("g", "v01", "alpha", null, RequestedChapterIds: [chapterId]))
+            });
+            db.SaveChanges();
+        }
+
+        var result = await Controller().Restore(id, CancellationToken.None);
+
+        Assert.Equal(refused, result is ConflictObjectResult);
+        Assert.Equal(refused ? 0 : 1, RowsFor(chapterId).Count);
+    }
+
     [Fact]
     public async Task A_removed_failed_row_comes_back_failed()
     {

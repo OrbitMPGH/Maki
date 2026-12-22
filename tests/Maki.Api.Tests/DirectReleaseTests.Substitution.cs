@@ -83,6 +83,7 @@ public sealed partial class DirectReleaseTests
         TakeVolumes();
 
         Assert.Equal("v1[1,2,3] v2[4]", await PlanAsync(1, 2, 3, 4));
+        Assert.Equal("v1[3,1,2]", await PlanAsync(3, 1, 2));
     }
 
     [Theory]
@@ -397,6 +398,52 @@ public sealed partial class DirectReleaseTests
     }
 
     [Fact]
+    public async Task Chapters_that_join_while_it_downloads_fall_back_like_the_rest()
+    {
+        Chapters(3, withFiles: false);
+        Volume(1, [1, 2, 3], inside: [1, 2], name: "Kaguya v01 c001-003 (Digital) (1r0n)");
+        TakeVolumes();
+        await RequestAsync([1]);
+        var works = _source.OnDownload;
+        _source.OnDownload = async (path, target, ct) =>
+        {
+            Assert.Equal(new RequestedDownloads(0, 0, null), await RequestAsync([1, 2, 3]));
+            await works(path, target, ct);
+        };
+
+        await ProcessAsync(VolumeRow().Id);
+
+        Assert.Equal(QueueStatus.Completed, VolumeRow().Status);
+        Assert.Equal([3], QueuedChapters());
+    }
+
+    [Fact]
+    public async Task A_volume_another_request_took_since_the_plan_is_joined()
+    {
+        Chapters(3, withFiles: false);
+        UnreadVolume(1, [1, 2, 3]);
+        TakeVolumes();
+        ReleaseDto release;
+        using (var db = _world.Db.NewContext())
+        {
+            release = Assert.Single(await Direct(db).ListAsync(_world.SeriesId, CancellationToken.None));
+        }
+
+        // The other request lands while this one reads the volume, after it looked at what is on its way.
+        _source.WhileReading = () =>
+        {
+            using var db = _world.Db.NewContext();
+            Releases(db).GrabForChaptersAsync(_world.SeriesId, release, ChapterIds(1), DownloadOrigin.Manual, null,
+                QueuePriority.Low, CancellationToken.None).GetAwaiter().GetResult();
+        };
+
+        Assert.Equal(new RequestedDownloads(0, 0, null), await RequestAsync([2, 3]));
+
+        Assert.Empty(QueuedChapters());
+        Assert.Equal(ChapterIds(1, 2, 3), Owed());
+    }
+
+    [Fact]
     public async Task What_was_queued_since_the_plan_is_left_to_that_download()
     {
         Chapters(3, withFiles: false);
@@ -490,6 +537,38 @@ public sealed partial class DirectReleaseTests
         Assert.Empty(QueuedChapters());
     }
 
+    [Fact]
+    public async Task A_volume_that_is_not_what_the_source_showed_asks_nobody()
+    {
+        Chapters(4, withFiles: false);
+        Volume(1, [1, 2, 3], inside: [1, 2, 3, 4]);
+        TakeVolumes();
+        await RequestAsync([1, 2, 3]);
+        var volume = VolumeRow();
+
+        await ProcessAsync(volume.Id);
+
+        Assert.Equal((QueueStatus.Failed, DownloadFailureReason.VolumeContentsDiffer, 0),
+            (VolumeRow().Status, VolumeRow().ErrorKey, VolumeRow().RetryCount));
+        Assert.False(File.Exists(Staged(volume)));
+        Assert.Equal([1, 2, 3], QueuedChapters());
+    }
+
+    [Fact]
+    public async Task A_volume_entry_does_not_stay_missing_beside_its_volume()
+    {
+        Chapters(3, withFiles: false);
+        Volume(1, [1, 2, 3]);
+        Edit(db => db.Chapters.Add(new Chapter { SeriesId = _world.SeriesId, Volume = 1, Wanted = true }));
+        TakeVolumes();
+        await RequestAsync([1, 2, 3]);
+
+        await ProcessAsync(VolumeRow().Id);
+
+        using var db = _world.Db.NewContext();
+        Assert.Empty(db.Chapters.Where(c => c.ChapterFileId == null));
+    }
+
     // ---- Fallback
 
     [Fact]
@@ -568,6 +647,74 @@ public sealed partial class DirectReleaseTests
         Assert.Empty(Owed());
     }
 
+    private async Task SweepAsync()
+    {
+        using var db = _world.Db.NewContext();
+        await Substitution(db).FallBackSettledAsync(CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task A_health_review_only_puts_the_fallback_off()
+    {
+        Chapters(3, withFiles: false);
+        Volume(1, [1, 2, 3]);
+        TakeVolumes();
+        await RequestAsync([1, 2, 3]);
+        Edit(db =>
+        {
+            (db.DownloadQueue.Single().Status, db.DownloadQueue.Single().ErrorKey) = (QueueStatus.Failed, ReleaseRefusedException.DirectGone);
+            var file = new HealthFile { SeriesId = _world.SeriesId, RootFolderId = db.RootFolders.First().Id, RelativePath = "Kaguya/x.cbz" };
+            db.HealthFiles.Add(file);
+            db.SaveChanges();
+            db.HealthOperations.Add(new HealthOperation { FileId = file.Id, Status = "review" });
+        });
+
+        await SweepAsync();
+        Assert.Empty(QueuedChapters());
+        Assert.Equal(3, Owed().Length);
+
+        Edit(db => db.HealthOperations.RemoveRange(db.HealthOperations));
+        await SweepAsync();
+        Assert.Equal([1, 2, 3], QueuedChapters());
+    }
+
+    [Fact]
+    public async Task Grabbed_again_by_hand_the_older_try_waits_for_the_newer_one()
+    {
+        Chapters(3, withFiles: false);
+        var guid = Volume(1, [1, 2, 3]);
+        TakeVolumes();
+        await RequestAsync([1, 2, 3]);
+        Edit(db => (db.DownloadQueue.Single().Status, db.DownloadQueue.Single().RetryCount) = (QueueStatus.Failed, 1));
+        await SweepAsync();
+        Assert.Empty(QueuedChapters());
+
+        var newer = await GrabAsync(guid);
+        await SweepAsync();
+        Assert.Empty(QueuedChapters());
+
+        // The sweep never tries the older row again, so nothing else would bring its chapters.
+        Edit(db => db.DownloadQueue.Single(q => q.Id == newer.Id).Status = QueueStatus.Cancelled);
+        await SweepAsync();
+        Assert.Equal([1, 2, 3], QueuedChapters());
+    }
+
+    [Fact]
+    public async Task A_failure_the_sweep_saw_to_first_is_not_announced()
+    {
+        Chapters(3, withFiles: false);
+        Volume(1, [1, 2, 3]);
+        TakeVolumes();
+        await RequestAsync([1, 2, 3]);
+        Edit(db => (db.DownloadQueue.Single().Status, db.DownloadQueue.Single().ErrorKey) =
+            (QueueStatus.Failed, ReleaseRefusedException.DirectGone));
+        await SweepAsync();
+
+        using var db = _world.Db.NewContext();
+        Assert.True(await Substitution(db).FallBackAsync(VolumeRow().Id, CancellationToken.None));
+        Assert.Equal([1, 2, 3], QueuedChapters());
+    }
+
     [Fact]
     public async Task A_cancelled_volume_brings_nothing_in_its_place()
     {
@@ -599,13 +746,20 @@ public sealed partial class DirectReleaseTests
         Assert.Equal(QueueStatus.Failed, VolumeRow().Status);
     }
 
-    [Fact]
-    public async Task A_volume_counts_as_its_chapters_in_the_summary()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_volume_counts_as_its_chapters_in_the_summary(bool joined)
     {
         Chapters(4, withFiles: false);
         Volume(1, [1, 2, 3], inside: [1, 2], name: "Kaguya v01 c001-003 (Digital) (1r0n)");
         TakeVolumes();
-        await RequestAsync([1, 2, 3, 4]);
+        await RequestAsync(joined ? [1, 4] : [1, 2, 3, 4]);
+        if (joined)
+        {
+            await RequestAsync([2, 3]);
+        }
+
         var sent = _world.Notifications.Sent.Count;
 
         await ProcessAsync(VolumeRow().Id);

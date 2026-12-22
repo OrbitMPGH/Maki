@@ -226,6 +226,19 @@ public sealed class DownloadBatchNotifier : IDisposable
         }
     }
 
+    /// <summary>Adds <paramref name="chapters"/> to what an item stands for, asked for since it was queued.</summary>
+    public void Extend(int seriesId, int queueItemId, int chapters)
+    {
+        lock (_lock)
+        {
+            if (Owner(seriesId, queueItemId, out _, out var batch))
+            {
+                batch.Pending[queueItemId] += chapters;
+                batch.Queued += chapters;
+            }
+        }
+    }
+
     /// <summary>
     /// Takes <paramref name="chapters"/> off what an item stands for, because they were queued again as items of
     /// their own: the caller hands those to <see cref="QueuedAsync"/> next. Never closes the batch, which stays

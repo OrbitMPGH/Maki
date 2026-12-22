@@ -125,6 +125,7 @@ const ERROR_LABELS: Record<string, MessageDescriptor> = {
   'error.download.sourceNeedsPurchase': msg`The source wants a login or a purchase for this chapter`,
   'error.download.directContentsDiffer': msg`The file holds different chapters than the source showed. Check it before importing.`,
   'error.download.directContentsAmbiguous': msg`The chapter numbers inside this file don't match this series. Check it before importing.`,
+  'error.download.volumeContentsDiffer': msg`The volume holds different chapters than the source showed, so they are downloaded one by one.`,
   'error.release.directUnavailable': msg`The source of this release is disabled, unlinked or not signed in.`,
   'error.release.directGone': msg`The source no longer has this release.`,
   'error.release.directChanged': msg`The source replaced this file since you chose it. Search again to grab the new one.`,

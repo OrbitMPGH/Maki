@@ -48,6 +48,14 @@ public class DirectReleaseService(MakiDbContext db, SourceRegistry sources, Sour
             .ToListAsync(ct)).SelectMany(RequestedIn)
     ];
 
+    /// <summary>
+    /// Whether a volume on the queue brings what this row would download. Not for a row that wants something of its
+    /// own: one source's copy, an upgrade, a repair.
+    /// </summary>
+    public static async Task<bool> CoversAsync(MakiDbContext db, DownloadQueueItem item, CancellationToken ct) =>
+        item is { ChapterId: { } chapterId, PreferredMappingId: null, HealthOperationId: null, UpgradeInfoJson: null } &&
+        (await CoveredChaptersAsync(db, [item.SeriesId], ct)).Contains(chapterId);
+
     private const string RequestedField = "\"" + nameof(ReleaseInfo.RequestedChapterIds) + "\":[";
 
     /// <summary>The rows, settled or not, that still stand for chapters.</summary>

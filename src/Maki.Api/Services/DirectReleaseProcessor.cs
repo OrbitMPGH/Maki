@@ -194,14 +194,17 @@ public class DirectReleaseProcessor(
 
                 return;
             case QueueStatus.Failed:
-                // The archive holds nothing to import, so another try would only fetch it again.
-                var useless = CompletedDownloadJob.BlamesRelease(item.ErrorKey);
-                if (await FailedAsync(item, permanent: useless) && useless)
+                // The archive holds nothing to import, or not what was asked for, so another try would only fetch it again.
+                var permanent = DownloadQueueService.PermanentErrorKeys.Contains(item.ErrorKey);
+                if (await FailedAsync(item, permanent) && permanent)
                 {
                     DirectStaging.Delete(paths, item.Id);
-                    await TorrentUpgradeService.DeclineAsync(db, item.SeriesId, item.ReleaseInfoJson, null,
-                        DateTime.UtcNow, CancellationToken.None);
-                    await db.SaveChangesAsync(CancellationToken.None);
+                    if (CompletedDownloadJob.BlamesRelease(item.ErrorKey))
+                    {
+                        await TorrentUpgradeService.DeclineAsync(db, item.SeriesId, item.ReleaseInfoJson, null,
+                            DateTime.UtcNow, CancellationToken.None);
+                        await db.SaveChangesAsync(CancellationToken.None);
+                    }
                 }
 
                 return;
@@ -260,14 +263,19 @@ public class DirectReleaseProcessor(
     }
 
     /// <summary>
-    /// Whether the chapters the volume was taken for were queued instead. A failure is left to the sweep in
-    /// <see cref="RetryFailedDownloadsJob"/>.
+    /// Whether the chapters the volume was taken for are seen to without it, by this call or by the sweep in
+    /// <see cref="RetryFailedDownloadsJob"/>, which also picks up after an error here.
     /// </summary>
     private async Task<bool> FallBackAsync(DownloadQueueItem item)
     {
+        if (DirectReleaseService.RequestedIn(item.ReleaseInfoJson).Count == 0)
+        {
+            return false;
+        }
+
         try
         {
-            return await substitution.FallBackAsync(item.Id, CancellationToken.None) > 0;
+            return await substitution.FallBackAsync(item.Id, CancellationToken.None);
         }
         catch (Exception ex)
         {
