@@ -156,11 +156,12 @@ def load_pages(path: Path) -> dict[str, list[int]]:
     return pages
 
 
-def page_provenance(path: Path) -> str:
+def page_provenance(path: Path, shelves: Path) -> tuple[str, str]:
     """What ranked these pages, from the sidecar `eval-reco-labels.cs --synthetic` writes beside them.
 
     Wave 3 paid for a comparison whose ranker arm had silently run the linear blend, so pages that do
-    not say what ranked them are refused.
+    not say what ranked them are refused. Pages are joined to shelves by id alone, so pages built from
+    another version of the shelves file are refused too. Returns the description and the pages' hash.
     """
     sidecar = path.with_suffix(".json")
     if not sidecar.exists():
@@ -168,11 +169,17 @@ def page_provenance(path: Path) -> str:
     about = json.loads(sidecar.read_text(encoding="utf-8"))
     if about.get("pagesTsvSha256") != hashlib.sha256(path.read_bytes()).hexdigest():
         raise ValueError(f"{path} does not match the hash in {sidecar.name}")
+    if about.get("shelvesSha256") != hashlib.sha256(shelves.read_bytes()).hexdigest():
+        raise ValueError(f"{path} was built from another version of {shelves}")
     if about.get("ranker") == "on":
         if about.get("rankedPages") != about.get("shelves") or not about.get("rankerPayloadSha256"):
             raise ValueError(f"{path}: the ranker ordered {about.get('rankedPages')} of {about.get('shelves')} pages")
-        return f"{about['variant']}, ranker {about['rankerPayloadSha256'][:12]}"
-    return f"{about['variant']}, no ranker"
+        text = f"{about['variant']}, ranker {about['rankerPayloadSha256'][:12]}"
+        if about.get("rankerOnLanes") and about.get("rankerFallbacks"):
+            text += f" ({about['rankerFallbacks']} side tastes fell back to the blend)"
+    else:
+        text = f"{about['variant']}, no ranker"
+    return text, about["pagesTsvSha256"]
 
 
 def check_pages(args) -> None:
@@ -180,8 +187,13 @@ def check_pages(args) -> None:
         print("note: page provenance not checked")
         return
     try:
+        hashes = []
         for side in ("a", "b"):
-            print(f"pages {side}         : {page_provenance(Path(getattr(args, side)))}")
+            text, digest = page_provenance(Path(getattr(args, side)), Path(args.shelves))
+            print(f"pages {side}         : {text}")
+            hashes.append(digest)
+        if hashes[0] == hashes[1]:
+            raise ValueError("both arms have the same pages, so there is nothing to compare")
     except ValueError as exc:
         sys.exit(f"error: {exc}")
 
@@ -649,6 +661,7 @@ def objective_strand_coverage(shelf: dict, page: list[int], cards: dict[int, dic
 
 
 def cmd_report(args) -> int:
+    check_pages(args)
     conn = open_store()
     shelves = load_shelves(Path(args.shelves))
     pa_map, pb_map = load_pages(Path(args.a)), load_pages(Path(args.b))

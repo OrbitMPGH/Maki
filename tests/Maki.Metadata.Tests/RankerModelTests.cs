@@ -302,8 +302,9 @@ public sealed class RankerModelTests : IDisposable
             [1L], [], limit: 2, depth: 2, coGraph: false, coRead: false, taste: true, ease: false, feel: true, useRanker: true);
         Assert.Equal(2L, easeOff.Picks[0].SeriesId);
 
-        // The evaluation harness fails a run on this count, so a fallback must not raise it.
+        // The evaluation harness fails a run on the first count and reports the second.
         Assert.Equal(1, recommender.RankedRequests);
+        Assert.Equal(3, recommender.RankerFallbacks);
     }
 
     private string WriteBundle(string name, bool requiresMixedEase)

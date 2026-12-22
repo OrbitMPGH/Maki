@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
+import { apiPost } from './apiHelpers'
 import { api, currentSession } from './client'
 import type { RecommendationItem } from './hooks'
 
@@ -138,7 +139,7 @@ function flush() {
     pending.delete(id)
     sent.add(id)
   }
-  void api('/recommendations/weekly/impressions', { method: 'POST', body: JSON.stringify({ ids }) }).catch(() => {
+  void apiPost('/recommendations/weekly/impressions', { ids }).catch(() => {
     // A lost batch only means Discover Weekly may offer one of these titles; nothing to tell anyone.
   })
   if (pending.size > 0) flushTimer = window.setTimeout(flush, FLUSH_MS)

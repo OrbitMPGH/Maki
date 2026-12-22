@@ -75,12 +75,19 @@ public class SemanticRecommender(
     private int _rankerAnnounced;
 
     private long _rankedRequests;
+    private long _rankerFallbacks;
 
     /// <summary>
     /// Scoring passes the learned ranker ordered. The ranker steps aside without an error when a layer
     /// it needs is missing, so the evaluation harness reads this to prove it graded the ranker.
     /// </summary>
     public long RankedRequests => Interlocked.Read(ref _rankedRequests);
+
+    /// <summary>
+    /// Scoring passes that asked for the learned ranker and were ordered by the blend instead. A side
+    /// taste of one title does this by design, since EASE needs <see cref="EaseTuning.MinSeeds"/>.
+    /// </summary>
+    public long RankerFallbacks => Interlocked.Read(ref _rankerFallbacks);
 
     /// <summary>
     /// Optional at the end of the constructor rather than required, so the eval harness and the
@@ -1182,6 +1189,10 @@ public class SemanticRecommender(
         if (activeRanker is not null)
         {
             Interlocked.Increment(ref _rankedRequests);
+        }
+        else if (useRanker && candidateRanker is not null)
+        {
+            Interlocked.Increment(ref _rankerFallbacks);
         }
 
         if (activeRanker is not null && bundle is not null)

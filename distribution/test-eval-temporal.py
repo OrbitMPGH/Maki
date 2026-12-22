@@ -542,6 +542,12 @@ class EvalTemporalTests(unittest.TestCase):
             (picks_dir / "picks-shipped-library.json").write_text(json.dumps(base_sidecar), encoding="utf-8")
             self.assertEqual(et.main(grade_argv), 0)
 
+            # Showing the confirm readers too needs a log, and leaves a row in it
+            looks = tdir / "looks.jsonl"
+            self.assertEqual(et.main([*grade_argv, "--split", "all"]), 2)
+            self.assertEqual(et.main([*grade_argv, "--split", "all", "--looks", str(looks)]), 0)
+            self.assertEqual(len(looks.read_text(encoding="utf-8").splitlines()), 1)
+
             # Mutate dump publication date -> grade must fail on dumpSeriesDigest mismatch
             dcon = sqlite3.connect(str(dump))
             dcon.execute("UPDATE series SET published_start_date = '2026-06-01' WHERE id = 2")

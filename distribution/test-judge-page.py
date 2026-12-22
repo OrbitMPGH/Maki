@@ -10,6 +10,7 @@ Verifies:
 
 from __future__ import annotations
 
+import argparse
 import hashlib
 import importlib.util
 import json
@@ -187,9 +188,12 @@ def test_pages_must_say_what_ranked_them():
     with tempfile.TemporaryDirectory() as tmp:
         pages = Path(tmp) / "pages-new.tsv"
         pages.write_bytes(b"shelf_id\tpicks\ns1\t1,2\n")
+        shelves = Path(tmp) / "shelves.tsv"
+        shelves.write_bytes(b"id\tlabel\ns1\tx\n")
         good = {
             "variant": "new", "shelves": 1, "ranker": "on", "rankedPages": 1, "rankerPayloadSha256": "ab" * 32,
             "pagesTsvSha256": hashlib.sha256(pages.read_bytes()).hexdigest(),
+            "shelvesSha256": hashlib.sha256(shelves.read_bytes()).hexdigest(),
         }
 
         def outcome(about):
@@ -198,14 +202,29 @@ def test_pages_must_say_what_ranked_them():
             if about is not None:
                 sidecar.write_text(json.dumps(about), encoding="utf-8")
             try:
-                return jp.page_provenance(pages)
+                return jp.page_provenance(pages, shelves)[0]
             except ValueError:
                 return None
 
         assert outcome(good) == "new, ranker abababababab"
         assert outcome({**good, "ranker": "off"}) == "new, no ranker"
-        for bad in (None, {**good, "rankedPages": 0}, {**good, "rankerPayloadSha256": None}, {**good, "pagesTsvSha256": "00"}):
+        assert "3 side tastes fell back" in outcome({**good, "rankerOnLanes": True, "rankerFallbacks": 3})
+        for bad in (
+            None, {**good, "rankedPages": 0}, {**good, "rankerPayloadSha256": None}, {**good, "pagesTsvSha256": "00"},
+            {**good, "shelvesSha256": "00"},
+        ):
             assert outcome(bad) is None, bad
+
+        # Two arms with the same pages would report a tie, whatever the arms were called.
+        assert outcome(good)
+        args = argparse.Namespace(a=str(pages), b=str(pages), shelves=str(shelves), unchecked_pages=False)
+        for command in (jp.check_pages, jp.cmd_report):
+            try:
+                command(args)
+            except SystemExit as exc:
+                assert "same pages" in str(exc)
+            else:
+                raise AssertionError("identical arms were accepted")
 
 
 def main():

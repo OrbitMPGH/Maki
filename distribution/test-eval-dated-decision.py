@@ -3,7 +3,9 @@ noise alone gets through."""
 
 from __future__ import annotations
 
+import contextlib
 import importlib.util
+import io
 import json
 import sys
 import tempfile
@@ -128,9 +130,11 @@ class DatedDecisionTests(unittest.TestCase):
             judge(good)
 
     def test_readn_guard(self):
+        engines = {"base": {"settings": "s", "ranker": "off"}, "cand": {"settings": "s", "ranker": "ff"}}
+        arm = {"seedWeighting": "equal", "split": "confirm", "limit": 40, "pageSize": 20}
         report = {
-            "base": "a", "cand": "b", "primary": "readn", "missing_guards": [],
-            "rankers": {"base": None, "cand": "ff"},
+            "base": "a", "cand": "b", "primary": "readn", "missing_guards": [], "diagnostic": False,
+            "pages": {"completed": {r: {**arm, "engine": e} for r, e in engines.items()}},
             "pooled": {"primary_delta": 0.0, "primary_ci95": [-0.0008, 0.0008]},
             "gates": [
                 {"name": "pooled:readn(Path A)", "kind": "primary", "passed": False},
@@ -138,18 +142,42 @@ class DatedDecisionTests(unittest.TestCase):
                 {"name": "completed:readn:niche", "kind": "guard", "passed": False},
             ],
         }
-        rankers = {"base": None, "cand": "ff"}
-        gate, problems = dd.readn_gate(report, "a", "b", rankers)
+
+        def ask(rep=report, cand="b", engines=engines, split="confirm"):
+            return dd.readn_gate(rep, "a", cand, engines, split)
+
+        gate, problems = ask()
         self.assertTrue(gate["passed"])
         self.assertEqual(problems, [])
-        self.assertEqual(len(dd.readn_gate(report, "a", "c", rankers)[1]), 1)
-        self.assertEqual(len(dd.readn_gate(report, "a", "b", {"base": None, "cand": "00"})[1]), 1)
-        self.assertEqual(dd.readn_gate(None, "a", "b", rankers)[1], ["missing_readn_report"])
+        self.assertEqual(len(ask(cand="c")[1]), 1)
+        self.assertEqual(ask(None)[1], ["missing_readn_report"])
+
+        # The same names over another engine, other readers, other weights or a diagnostic run.
+        other = {**engines, "cand": {**engines["cand"], "settings": "commonweight=0.3"}}
+        self.assertEqual(ask(engines=other)[1], ["readn_report_engine(completed:cand: settings)"])
+        self.assertEqual(ask(split="dev")[1], [
+            "readn_report_split(completed:base: confirm, needs dev)", "readn_report_split(completed:cand: confirm, needs dev)",
+        ])
+        self.assertEqual(ask({**report, "diagnostic": True})[1], ["readn_report_is_diagnostic"])
+        for key, bad in {"seedWeighting": "score", "limit": 20, "engine": None}.items():
+            with self.subTest(key):
+                pages = {"completed": {**report["pages"]["completed"]}}
+                pages["completed"]["cand"] = {**pages["completed"]["cand"], key: bad}
+                self.assertEqual(len(ask({**report, "pages": pages})[1]), 1)
+        self.assertEqual(len(ask({**report, "pages": {}})[1]), 8)
+
+        # Two arms that differ only in seed weights have the same equal-weight pages.
+        same = {"base": engines["base"], "cand": dict(engines["base"])}
+        gate, problems = ask(None, engines=same)
+        self.assertTrue(gate["passed"])
+        self.assertEqual(problems, [])
+        self.assertFalse(ask(None, engines={"base": None, "cand": None})[0]["passed"])
+
         report["pooled"]["primary_ci95"] = [-0.0011, 0.0008]
-        self.assertFalse(dd.readn_gate(report, "a", "b", rankers)[0]["passed"])
+        self.assertFalse(ask()[0]["passed"])
         report["pooled"]["primary_ci95"] = [0.001, 0.002]
         report["gates"][1]["passed"] = False
-        self.assertFalse(dd.readn_gate(report, "a", "b", rankers)[0]["passed"])
+        self.assertFalse(ask()[0]["passed"])
 
     def test_only_the_baseline_must_carry_the_app_weights(self):
         reader = next(u for u in range(1, 99) if up.dated_split(u) == "dev")
@@ -186,12 +214,36 @@ class DatedDecisionTests(unittest.TestCase):
 
     def test_looks_are_counted(self):
         rep = judge(make(gain=0.005))
-        rep |= {"base": "a", "cand": "b", "provenance": {}}
+
+        def look(log, pages):
+            about = {v: {"picksTsvSha256": v + pages, "seedWeighting": "equal", "engine": {"ranker": "off"}} for v in "ab"}
+            return dd.log_look(log, rep | {"base": "a", "cand": "b", "provenance": {"global": about}})
+
         with tempfile.TemporaryDirectory() as tmp:
             log = Path(tmp) / "looks" / "confirm.jsonl"
-            self.assertEqual(dd.log_look(log, rep), 1)
-            self.assertEqual(dd.log_look(log, rep), 2)
+            self.assertEqual(look(log, "1"), "look 1")
+            dd.et.append_look(log, {"tool": "eval-temporal.py grade", "pages": {}})
+            self.assertIn("repeat of look 1", look(log, "1"))
+            self.assertIn("2 earlier with other pages", look(log, "2"))
             self.assertEqual(json.loads(log.read_text(encoding="utf-8").splitlines()[0])["verdict"], "ACCEPT")
+
+    def test_the_look_is_logged_before_the_result_is_shown(self):
+        about = {v: {"picksTsvSha256": v, "seedWeighting": dd.APP_WEIGHTS, "engine": {"settings": v}} for v in "ab"}
+        original = dd.et.Catalogue, dd.load_slice
+        dd.et.Catalogue = lambda *_: None
+        dd.load_slice = lambda name, *_: (next(s for s in make(gain=0.005) if s.name == name), about)
+        try:
+            with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()) as shown:
+                paths = [f"--{c}-{k}=x" for c in ("global", "reader80") for k in ("cohort", "picks")]
+                args = ["--base=a", "--cand=b", "--split=confirm", "--index-meta=x", "--dump=x", "--listed=x", *paths]
+                with self.assertRaises(OSError):
+                    dd.main([*args, f"--looks={tmp}"])
+                self.assertEqual(shown.getvalue(), "")
+                self.assertEqual(dd.main([*args, f"--looks={tmp}/looks.jsonl"]), 1)
+                self.assertIn("DIAGNOSTIC-FAIL", shown.getvalue())
+                self.assertIn("confirm look 1", shown.getvalue())
+        finally:
+            dd.et.Catalogue, dd.load_slice = original
 
 
 if __name__ == "__main__":

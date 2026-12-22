@@ -85,7 +85,6 @@ import { ConfirmDialog } from '../components/ui/ConfirmDialog'
 import { Note } from '../components/ui/Note'
 import { TableSkeleton } from '../components/ui/TableSkeleton'
 import { ListError } from '../components/ui/ListState'
-import { PendingLabel } from '../components/ui/PendingLabel'
 import { FigureStrip } from '../components/ui/FigureStrip'
 import { IconBrandMark } from '../components/IconBrandMark'
 import { StatusDot } from '../components/ui/StatusDot'
@@ -1950,17 +1949,15 @@ function CheckRow({
           disabled={count === 0}
           onClick={() => run(`/sources/${source}/refresh`)}
         >
-          <PendingLabel
-            pending={
-              // The hidden copy holds the widest count from the start, so the first poll does not widen the button.
-              <span className="pending-reserve">
-                {total > 0 ? refreshingLabel(done, total) : <Trans>Refreshing</Trans>}
-                <span aria-hidden>{refreshingLabel(Math.max(total, count), Math.max(total, count))}</span>
-              </span>
-            }
-          >
+          {failures.data?.refreshing ? (
+            // The hidden copy holds the widest count, so the polls do not widen the button as it runs.
+            <span className="pending-reserve">
+              <span>{total > 0 ? refreshingLabel(done, total) : <Trans>Refreshing</Trans>}</span>
+              <span aria-hidden>{refreshingLabel(Math.max(total, count), Math.max(total, count))}</span>
+            </span>
+          ) : (
             <Trans>Refresh</Trans>
-          </PendingLabel>
+          )}
         </Button>
       )}
       {check.url && (

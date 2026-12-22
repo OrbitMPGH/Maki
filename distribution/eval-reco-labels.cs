@@ -1125,6 +1125,7 @@ var recommenders = new Dictionary<
 var easeCaches = new Dictionary<string, EaseCache>(StringComparer.OrdinalIgnoreCase);
 var pageFrequencies = new Dictionary<string, PageFrequency>(StringComparer.OrdinalIgnoreCase);
 var rankerModels = new Dictionary<string, RankerModel>(StringComparer.OrdinalIgnoreCase);
+var fileHashes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 SemanticRecommender RecommenderFor(
     RecoGraphTuning graphTuning, CoReadTuning coReadTuning, RecommenderTuning recoTuning,
     TasteVectorTuning tasteTuning, EaseTuning? easeTuning = null, string? easePath = null,
@@ -1208,6 +1209,40 @@ if (coReadFoldLimited)
 var forbidTaste = !buildPages && syntheticPath is null && (labelKind == "coread" || (mode == "library" && foldCount == 0 && !reserveMode));
 var forbidFeel = !buildPages && syntheticPath is null
     && ((mode != "library" && labelKind is "reco" or "coread") || (mode == "library" && foldCount == 0 && !reserveMode));
+
+// Everything that decides how a variant ranks, except how it weighs the seeds: its settings, and the
+// content of every file it reads. Two runs with the same engine record ran the same engine, whatever
+// the variants were called, which is how eval-dated-decision.py matches its readN report.
+System.Text.Json.Nodes.JsonObject EngineOf(Variant variant)
+{
+    string Content(bool used, string? path) =>
+        !used ? "off"
+        : path is null || !File.Exists(path) ? "absent"
+        : fileHashes.TryGetValue(path, out var known) ? known : fileHashes[path] = FileSha256(path);
+    var settings = variant with
+    {
+        Name = string.Empty,
+        EasePath = null,
+        CommonPath = null,
+        RankerPath = null,
+        PriorPath = null,
+        ScoreWeights = false,
+        DateWeights = null,
+    };
+    return new System.Text.Json.Nodes.JsonObject
+    {
+        ["settings"] = settings.ToString(),
+        ["votes"] = Content(variant.CoGraph && !forbidGraph, graphPath),
+        ["coread"] = Content(variant.CoRead && !forbidCoRead, coReadPath),
+        ["taste"] = Content(variant.Taste.Weight > 0 && !forbidTaste, tastePath),
+        ["feel"] = Content(variant.Recommender.UseFeelVectors && !forbidFeel, feelPath),
+        ["ease"] = Content(variant.Ease.Weight > 0 && !forbidTaste, variant.EasePath),
+        ["common"] = Content(variant.Recommender.CommonWeight > 0, variant.CommonPath ?? commonPathOverride),
+        ["prior"] = Content(variant.PriorWeight != 0, variant.PriorPath),
+        ["ranker"] = variant.RankerPath is null ? "off" : RankerPayloadSha256(variant.RankerPath),
+    };
+}
+
 if (buildPages)
 {
     if (mode != "library" || dumpPicks is null || foldCount > 0)
@@ -1385,6 +1420,16 @@ if (filterTypes is { Count: > 0 })
 
 if (syntheticPath is not null)
 {
+    // A public shelf has no reading dates, scores or watched list, and this path runs the engine's own
+    // lanes. An option it would drop leaves two arms with the same pages, which reads as a tie.
+    foreach (var v in variants.Where(v =>
+                 v.ScoreWeights || v.DateWeights is not null || v.AiredWeight > 0 || v.PriorWeight != 0 || v.Lanes > 0))
+    {
+        Console.Error.WriteLine(
+            $"error: '{v.Name}' sets seed weights, airedweight, priorweight or lanes, which --synthetic pages cannot use.");
+        return 2;
+    }
+
     var synDir = dumpPicks ?? Path.Combine(artifactsDir, "eval", "synthetic");
     Directory.CreateDirectory(synDir);
     var lines = File.ReadAllLines(syntheticPath).Skip(1).Where(l => !string.IsNullOrWhiteSpace(l)).ToList();
@@ -1404,6 +1449,7 @@ if (syntheticPath is not null)
             variant.Graph, variant.CoReadTuning, variant.Recommender, variant.Taste, variant.Ease,
             variant.EasePath, variant.CommonPath ?? commonPathOverride, variant.RankerPath);
         var rankedPages = 0;
+        var fallbacksAtStart = recommender.RankerFallbacks;
         var sb = new StringBuilder("shelf_id\tpicks\n");
         var sw = Stopwatch.StartNew();
         foreach (var (shelfId, seeds) in synShelves)
@@ -1439,7 +1485,6 @@ if (syntheticPath is not null)
         var outPath = Path.Combine(synDir, $"pages-{variant.Name}.tsv");
         var pageBytes = Encoding.UTF8.GetBytes(sb.ToString());
         File.WriteAllBytes(outPath, pageBytes);
-        var synCommonPath = variant.Recommender.CommonWeight > 0 ? variant.CommonPath ?? commonPathOverride : null;
         // What ordered these pages. judge-page.py refuses pages without it, because two arms that
         // silently ran the same engine look like an honest tie.
         var synAbout = new System.Text.Json.Nodes.JsonObject
@@ -1453,15 +1498,15 @@ if (syntheticPath is not null)
             ["rankerPayloadSha256"] = variant.RankerPath is null ? null : RankerPayloadSha256(variant.RankerPath),
             ["rankerOnLanes"] = variant.RankerOnLanes,
             ["rankedPages"] = rankedPages,
-            ["easeSha256"] = variant.Ease.Weight > 0 && variant.EasePath is not null ? FileSha256(variant.EasePath) : null,
-            ["commonSha256"] = synCommonPath is not null ? FileSha256(synCommonPath) : null,
+            ["rankerFallbacks"] = recommender.RankerFallbacks - fallbacksAtStart,
+            ["engine"] = EngineOf(variant),
         };
         File.WriteAllText(
             Path.ChangeExtension(outPath, ".json"),
             synAbout.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
         Console.WriteLine(
             $"  {variant.Name,-24} wrote {outPath} ({sw.Elapsed.TotalSeconds:F1}s"
-            + (variant.RankerPath is null ? ")" : $", ranker ordered {rankedPages} of {synShelves.Count})"));
+            + (variant.RankerPath is null ? ")" : $", ranker ordered {rankedPages} of {synShelves.Count}, {recommender.RankerFallbacks - fallbacksAtStart} lanes fell back)"));
     }
 
     return 0;
@@ -2414,6 +2459,7 @@ async Task<ResultRow> Score(Variant variant)
         variant.Graph, variant.CoReadTuning, recoTuning, tasteTuning, easeTuning, variant.EasePath,
         variant.CommonPath ?? commonPathOverride, activeRankerPath);
     var demote = await AiredDemotion(variant);
+    var fallbacksAtStart = recommender.RankerFallbacks;
 
     // Only the first variant in a run is dumped. Two pools would interleave under one requestId and
     // the fit would pair candidates that never competed.
@@ -3007,6 +3053,8 @@ async Task<ResultRow> Score(Variant variant)
                 ["common"] = activeCommonPath is not null ? Reserve(activeCommonPath) : "off",
                 ["ranker"] = activeRankerPath is not null ? Reserve(activeRankerPath) : "off",
             },
+            ["engine"] = EngineOf(variant),
+            ["rankerFallbacks"] = recommender.RankerFallbacks - fallbacksAtStart,
             // The hash of the model payload these pages came from, so a page-share table built from
             // them can only be bundled with that model (build-page-share.py, pack-ranker.cs).
             ["rankerPayloadSha256"] = activeRankerPath is not null ? RankerPayloadSha256(activeRankerPath) : null,
@@ -5131,13 +5179,6 @@ static HashSet<int>? ReadTrainingFolds(string path)
     }
 }
 
-/// <summary>
-/// Why a page-share table cannot be graded on these readers, or null when it can. A .db names its
-/// readers in <c>meta.trainingFold</c> (<c>all</c>, or <c>readers k/n</c> for pages from one fold);
-/// either format can carry <c>&lt;table&gt;.provenance.json</c>, written by
-/// <c>eval-overlap.py table</c> and <c>build-page-share.py</c>, with the AniList ids whose pages made
-/// it (<c>readerIds</c>) or the fold they came from (<c>foldUsers</c>).
-/// </summary>
 static string FileSha256(string path)
 {
     using var stream = File.OpenRead(path);
@@ -5277,6 +5318,13 @@ static IReadOnlyList<RankedRecommendationPick> SpreadCompact(IReadOnlyList<Ranke
     return ordered;
 }
 
+/// <summary>
+/// Why a page-share table cannot be graded on these readers, or null when it can. A .db names its
+/// readers in <c>meta.trainingFold</c> (<c>all</c>, or <c>readers k/n</c> for pages from one fold);
+/// either format can carry <c>&lt;table&gt;.provenance.json</c>, written by
+/// <c>eval-overlap.py table</c> and <c>build-page-share.py</c>, with the AniList ids whose pages made
+/// it (<c>readerIds</c>) or the fold they came from (<c>foldUsers</c>).
+/// </summary>
 static string? CommonTableLeak(
     string path, HashSet<int> graded, string? requiredReserve = null, HashSet<int>? excludedFolds = null, int foldCount = 0)
 {

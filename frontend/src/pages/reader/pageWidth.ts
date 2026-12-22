@@ -1,4 +1,4 @@
-import { api } from '../../api/client'
+import { apiPut } from '../../api/apiHelpers'
 import type { ReaderFit, ReaderMode } from './prefs'
 
 // Widths saved in this tab win over a manifest fetched before the save, such as the next chapter's prefetch.
@@ -15,10 +15,7 @@ export function seriesPageWidth(seriesId: number, fromManifest: number | null | 
 
 export function saveSeriesPageWidth(seriesId: number, width: number): void {
   saved.set(seriesId, width)
-  void api(`/reader/series/${seriesId}/page-width`, {
-    method: 'PUT',
-    body: JSON.stringify({ width }),
-  }).catch(() => {})
+  void apiPut(`/reader/series/${seriesId}/page-width`, { width }).catch(() => {})
 }
 
 /** Clears cached per-series widths between Storybook stories sharing one iframe (`isolate: false`). */

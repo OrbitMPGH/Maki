@@ -1,5 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
-import { api } from './client'
+import { useApiQuery } from './apiHelpers'
 
 /** Mirrors `CadenceState` on the server. */
 export type CadenceState = 'Unknown' | 'Irregular' | 'Expected' | 'Late' | 'Stalled'
@@ -56,17 +55,11 @@ export const seriesOutlookKey = (seriesId: number) => ['series', seriesId, 'outl
 
 /** Under `['series', id]`, so whatever refreshes the series page refreshes this too. */
 export function useSeriesOutlook(seriesId: number, enabled = true) {
-  return useQuery({
-    queryKey: seriesOutlookKey(seriesId),
-    queryFn: () => api<ReleaseOutlookDto>(`/series/${seriesId}/outlook`),
+  return useApiQuery<ReleaseOutlookDto>(seriesOutlookKey(seriesId), `/series/${seriesId}/outlook`, {
     enabled,
   })
 }
 
 export function useUpcoming(enabled = true) {
-  return useQuery({
-    queryKey: ['upcoming'],
-    queryFn: () => api<UpcomingSeriesDto[]>('/upcoming'),
-    enabled,
-  })
+  return useApiQuery<UpcomingSeriesDto[]>(['upcoming'], '/upcoming', { enabled })
 }

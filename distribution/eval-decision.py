@@ -925,19 +925,17 @@ def _parse_slice_arg(spec: str) -> tuple[str, Path, Path | None]:
     return name.strip(), Path(rest.strip()), None
 
 
-def _ranker_payloads(picks_dirs: list[Path | None], base: str, cand: str) -> dict[str, str | None] | None:
-    """The ranker payload hash behind each arm's pages, or None when a sidecar is missing or slices disagree."""
-    out: dict[str, str | None] = {}
-    for role, variant in (("base", base), ("cand", cand)):
-        seen = set()
-        for d in picks_dirs:
+def _page_origins(picks_dirs: dict[str, Path | None], base: str, cand: str) -> dict[str, dict[str, dict]]:
+    """What made each arm's pages, per slice, from the picks sidecars. An arm without one is left out."""
+    keys = ("engine", "seedWeighting", "split", "shelfStatus", "limit", "pageSize", "picksTsvSha256")
+    out: dict[str, dict[str, dict]] = {}
+    for name, d in picks_dirs.items():
+        out[name] = {}
+        for role, variant in (("base", base), ("cand", cand)):
             sidecar = d / f"picks-{variant}-library.json" if d is not None else None
-            if sidecar is None or not sidecar.exists():
-                return None
-            seen.add(_read_digest(sidecar).get("rankerPayloadSha256"))
-        if len(seen) != 1:
-            return None
-        out[role] = seen.pop()
+            if sidecar is not None and sidecar.exists():
+                about = _read_digest(sidecar)
+                out[name][role] = {k: about.get(k) for k in keys}
     return out
 
 
@@ -991,9 +989,11 @@ def main(argv: list[str] | None = None) -> int:
         goal=a.goal,
     )
     # eval-dated-decision.py reads this report as its readN@40 guard and checks it is about the same
-    # two engines.
+    # two engines, on the right side of the split.
     report["base"], report["cand"] = a.base, a.cand
-    report["rankers"] = _ranker_payloads([_parse_slice_arg(raw)[2] for raw in a.slices], a.base, a.cand)
+    report["pages"] = _page_origins(
+        {name: pdir for name, _, pdir in map(_parse_slice_arg, a.slices)}, a.base, a.cand
+    )
     print(_fmt_report(report))
     if a.json:
         a.json.parent.mkdir(parents=True, exist_ok=True)
