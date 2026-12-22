@@ -86,8 +86,8 @@ export const WithVolumes: Story = {
   play: async ({ canvas, canvasElement }) => {
     await userEvent.click(await canvas.findByRole('button', { name: 'Vol. 1-8' }))
     await expect(await canvas.findByText('Vol. 3 · Ch. 17-24')).toBeVisible()
-    await expect(canvas.getByText('Ch. 1-24 · 1 of 6 in your library')).toBeVisible()
-    await expect(canvas.getByText(/no chapter numbers inside$/)).toBeVisible()
+    await expect(canvas.getByText('Ch. 1-24 · 1 of 8 in your library')).toBeVisible()
+    await expect(canvas.getByText(/chapters unknown$/)).toBeVisible()
     await expect(canvas.getByText('In your library')).toBeVisible()
     await expect(canvas.getByRole('button', { name: /^Grab .* v02 / })).toBeDisabled()
     await userEvent.click(canvas.getByRole('button', { name: /^Grab .* v03 .*1r0n/ }))

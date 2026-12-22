@@ -13,7 +13,7 @@ import { isQueueRemovalPending, type SourceMatchProgress, type SourceMatchState 
 import { createSeriesListRefresher } from './seriesListPatch'
 import type { ChapterDto, QueueHistoryDto, QueueItemDto } from './types'
 import { DIRECT_PROTOCOL } from './directReleases'
-import { patchQueuePage, patchSeriesQueueChapters, queueChapterIds, type SeriesQueueChapterDto } from './queuePatch'
+import { patchQueuePage, patchSeriesQueueChapters, heldQueueRow, heldRowArrived, type SeriesQueueChapterDto } from './queuePatch'
 
 let connection: HubConnection | null = null
 let connectionPromise: Promise<HubConnection> | null = null
@@ -259,11 +259,7 @@ export function useLiveEvents() {
         const byId = new Map(data.map((c) => [c.id, c]))
         releaseHeld(
           a,
-          // A volume may leave a chapter out, so any of its chapters having a file means it is in.
-          [...items.values()].filter((q) => {
-            const chapters = queueChapterIds(q).flatMap((id) => byId.get(id) ?? [])
-            return chapters.length === 0 || chapters.some((c) => c.hasFile)
-          }).map((q) => q.id),
+          [...items.values()].filter((q) => heldRowArrived(q, byId)).map((q) => q.id),
         )
       } else if (root === 'queue' && a === 'series' && typeof b === 'number') {
         const items = held.get(b)
@@ -363,12 +359,12 @@ export function useLiveEvents() {
         }, patch)
         const seriesKey = ['queue', 'series', item.seriesId]
         const shown = queryClient.getQueryData<QueueHistoryDto>(seriesKey)?.items?.find((q) => q.id === item.id)
-        const brought = item.status === 'Completed' ? new Set(queueChapterIds(item)) : null
-        const chapters = brought === null
-          ? []
-          : (queryClient.getQueryData<ChapterDto[]>(['chapters', item.seriesId]) ?? []).filter((c) => brought.has(c.id))
-        if (shown && chapters.length > 0 && !chapters.some((c) => c.hasFile)) {
-          holdCompleted(item, shown)
+        const kept = heldQueueRow(item, shown, queryClient.getQueryData<ChapterDto[]>(['chapters', item.seriesId]))
+        if (kept) {
+          holdCompleted(item, kept)
+          queryClient.setQueryData<QueueHistoryDto>(seriesKey, (old) =>
+            old ? { ...old, items: old.items.map((q) => (q.id === kept.id ? kept : q)) } : old,
+          )
         } else {
           queryClient.setQueryData<QueueHistoryDto>(seriesKey, patch)
         }

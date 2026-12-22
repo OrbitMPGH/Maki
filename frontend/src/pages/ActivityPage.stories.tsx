@@ -287,7 +287,7 @@ export const RemoveVolumeInPlaceOfChapters: Story = {
     await expect(within(row).getByText('37%')).toBeVisible()
     await userEvent.click(await within(row).findByRole('button', { name: /^Remove .* from the queue$/ }))
     const dialog = await within(canvasElement.ownerDocument.body).findByRole('dialog')
-    await waitFor(() => expect(within(dialog).getByText(/^Maki won't queue the 5 chapters/)).toBeVisible())
+    await waitFor(() => expect(within(dialog).getByText(/^The 5 chapters it was taken in place of stay wanted/)).toBeVisible())
   },
 }
 

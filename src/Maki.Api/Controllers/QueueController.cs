@@ -222,16 +222,17 @@ public class QueueController(
     [HttpGet("series/{seriesId:int}/chapters")]
     public async Task<IActionResult> SeriesChapters(int seriesId, CancellationToken ct)
     {
+        // Volumes first: a fallback queues a volume's chapters before it lets go of them, so none is missed in between.
+        var volumes = await DirectReleaseService.StandingIn(db.DownloadQueue.AsNoTracking())
+            .Where(q => q.SeriesId == seriesId && q.Status != QueueStatus.Completed && q.Status != QueueStatus.Cancelled)
+            .OrderBy(q => q.Id)
+            .Select(q => new { q.Id, q.ReleaseInfoJson, q.Status })
+            .ToListAsync(ct);
         var rows = await db.DownloadQueue.AsNoTracking()
             .Where(q => q.SeriesId == seriesId && q.ChapterId != null &&
                         q.Status != QueueStatus.Completed && q.Status != QueueStatus.Cancelled)
             .OrderBy(q => q.Id)
             .Select(q => new { q.Id, ChapterId = q.ChapterId!.Value, q.Status })
-            .ToListAsync(ct);
-        var volumes = await DirectReleaseService.StandingIn(db.DownloadQueue.AsNoTracking())
-            .Where(q => q.SeriesId == seriesId && q.Status != QueueStatus.Completed && q.Status != QueueStatus.Cancelled)
-            .OrderBy(q => q.Id)
-            .Select(q => new { q.Id, q.ReleaseInfoJson, q.Status })
             .ToListAsync(ct);
         return Ok(rows.Select(r => new QueueChapterStateDto(r.Id, r.ChapterId, r.Status.ToString()))
             .Concat(volumes.SelectMany(v => DirectReleaseService.RequestedIn(v.ReleaseInfoJson)

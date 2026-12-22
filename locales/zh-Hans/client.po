@@ -3524,7 +3524,7 @@ msgid "{removedCount} removed"
 msgstr "{removedCount} 个已移除"
 
 #: src/pages/ActivityPage.tsx
-msgid "{removingCovers, plural, one {Maki won't queue the chapter it was taken in place of. Queue it yourself if you still want it.} other {Maki won't queue the # chapters it was taken in place of. Queue them yourself if you still want them.}}"
+msgid "{removingCovers, plural, one {The chapter it was taken in place of stays wanted, but won't download until you or Smart Download queues it.} other {The # chapters it was taken in place of stay wanted, but won't download until you or Smart Download queues them.}}"
 msgstr ""
 
 #: src/pages/settings/LibraryCards.tsx
@@ -9267,6 +9267,10 @@ msgstr "共用同一卷压缩包的章节也会失去对应文件。"
 #, fuzzy
 msgid "Chapters to fetch each time"
 msgstr "每次获取的章节数"
+
+#: src/components/SourceReleases.tsx
+msgid "chapters unknown"
+msgstr ""
 
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
@@ -20191,10 +20195,6 @@ msgstr "资料库中已没有章节带有这些内容。"
 #, fuzzy
 msgid "No chapter in this series has a volume number."
 msgstr "此系列中没有章节带有卷号。"
-
-#: src/components/SourceReleases.tsx
-msgid "no chapter numbers inside"
-msgstr ""
 
 #: src/components/series/CoverPicker.tsx
 #, fuzzy

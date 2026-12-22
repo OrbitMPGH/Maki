@@ -51,7 +51,8 @@ function rangesText(spans: Span[]): string | null {
   const pieces: [number, number][] = []
   for (const [start, end] of [...spans].sort((a, b) => a[0] - b[0])) {
     const last = pieces.at(-1)
-    if (last && start <= last[1] + 1) last[1] = Math.max(last[1], end)
+    // The next whole number carries a run on, and so does a part of the last one: 2.5 after 1 leaves 2 out.
+    if (last && (start <= last[1] || start === Math.floor(last[1]) + 1 || Math.floor(start) === Math.floor(last[1]))) last[1] = Math.max(last[1], end)
     else pieces.push([start, end])
   }
   if (pieces.length === 0) return null
@@ -59,6 +60,16 @@ function rangesText(spans: Span[]): string | null {
   if (pieces.length <= MAX_PIECES) return pieces.map(text).join(', ')
   const range = text([pieces[0][0], pieces[pieces.length - 1][1]])
   return now`${range} with gaps`
+}
+
+/** The volume numbers a list of releases holds, each once however many uploads there are. */
+export function volumeCount(releases: Pick<DirectReleaseDto, 'volumeStart' | 'volumeEnd'>[]): number {
+  const volumes = new Set<number>()
+  for (const { volumeStart, volumeEnd } of releases) {
+    if (volumeStart === null) continue
+    for (let v = volumeStart; v <= (volumeEnd ?? volumeStart); v++) volumes.add(v)
+  }
+  return volumes.size
 }
 
 /** "Vol. 1-4, 6" over a whole list, or null when none of them names a volume. */

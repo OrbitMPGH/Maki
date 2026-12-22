@@ -833,6 +833,47 @@ public sealed partial class DirectReleaseTests
     }
 
     [Fact]
+    public async Task Chapters_joining_a_volume_that_waits_are_announced_at_once()
+    {
+        Chapters(3, withFiles: false);
+        Volume(1, [1, 2, 3]);
+        TakeVolumes();
+        await RequestAsync([1]);
+        Assert.Empty(Announced(VolumeRow().Id));
+
+        await RequestAsync([1, 2, 3]);
+        Assert.Equal(ChapterIds(1, 2, 3), Assert.Single(Announced(VolumeRow().Id)));
+
+        await RequestAsync([1, 2, 3]);
+        Assert.Single(Announced(VolumeRow().Id));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_fallback_the_sweep_makes_is_announced(bool mapped)
+    {
+        Chapters(3, withFiles: false);
+        Volume(1, [1, 2, 3]);
+        TakeVolumes();
+        await RequestAsync([1, 2, 3]);
+        Edit(db =>
+        {
+            (db.DownloadQueue.Single().Status, db.DownloadQueue.Single().ErrorKey) = (QueueStatus.Failed, ReleaseRefusedException.DirectGone);
+            foreach (var mapping in db.SourceMappings)
+            {
+                mapping.Enabled = mapped;
+            }
+        });
+
+        await SweepAsync();
+
+        // With no source left nothing is queued, and the row no longer stands for anything either way.
+        Assert.Equal(mapped ? [1, 2, 3] : [], QueuedChapters());
+        Assert.Empty(Assert.Single(Announced(VolumeRow().Id)));
+    }
+
+    [Fact]
     public async Task Once_its_chapters_go_their_own_way_an_update_says_so()
     {
         Chapters(3, withFiles: false);

@@ -3523,7 +3523,7 @@ msgid "{removedCount} removed"
 msgstr "{removedCount} removidos"
 
 #: src/pages/ActivityPage.tsx
-msgid "{removingCovers, plural, one {Maki won't queue the chapter it was taken in place of. Queue it yourself if you still want it.} other {Maki won't queue the # chapters it was taken in place of. Queue them yourself if you still want them.}}"
+msgid "{removingCovers, plural, one {The chapter it was taken in place of stays wanted, but won't download until you or Smart Download queues it.} other {The # chapters it was taken in place of stay wanted, but won't download until you or Smart Download queues them.}}"
 msgstr ""
 
 #: src/pages/settings/LibraryCards.tsx
@@ -9388,6 +9388,10 @@ msgstr "Capítulos que compartilham um arquivo de volume também perderão o arq
 #, fuzzy
 msgid "Chapters to fetch each time"
 msgstr "Capítulos a buscar a cada vez"
+
+#: src/components/SourceReleases.tsx
+msgid "chapters unknown"
+msgstr ""
 
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
@@ -20346,10 +20350,6 @@ msgstr "Nenhum capítulo da biblioteca tem mais estes."
 #, fuzzy
 msgid "No chapter in this series has a volume number."
 msgstr "Nenhum capítulo desta série tem número de volume."
-
-#: src/components/SourceReleases.tsx
-msgid "no chapter numbers inside"
-msgstr ""
 
 #: src/components/series/CoverPicker.tsx
 #, fuzzy

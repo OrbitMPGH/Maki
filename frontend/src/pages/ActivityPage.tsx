@@ -1333,8 +1333,8 @@ export default function ActivityPage() {
           removingCovers > 0 ? (
             <Plural
               value={removingCovers}
-              one="Maki won't queue the chapter it was taken in place of. Queue it yourself if you still want it."
-              other="Maki won't queue the # chapters it was taken in place of. Queue them yourself if you still want them."
+              one="The chapter it was taken in place of stays wanted, but won't download until you or Smart Download queues it."
+              other="The # chapters it was taken in place of stay wanted, but won't download until you or Smart Download queues them."
             />
           ) : undefined
         }

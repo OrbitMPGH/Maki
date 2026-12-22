@@ -169,7 +169,7 @@ public sealed partial class DirectReleaseTests : IDisposable
         db, _world.Settings, _world.Queue, _batches, Direct(db), Releases(db), Sources.Resolver(_world.Registry, _world.Availability),
         new SourceOrderService(_world.Registry, TestQuality.Create(_world.Registry)), _world.Registry,
         new ReleaseContentsReader(db, _world.Registry, _world.Availability, _world.Queue, TimeProvider.System, NullLogger<ReleaseContentsReader>.Instance),
-        NullLogger<VolumeSubstitution>.Instance)
+        new EventBroadcaster(_hub, _world.Db.ScopeFactory()), NullLogger<VolumeSubstitution>.Instance)
     {
         ReadFor = _readFor
     };

@@ -1,7 +1,7 @@
 import { ActionIcon, Button, Group, ScrollArea, Stack, Text } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { useGrabRelease } from '../api/hooks'
-import { confirmedChaptersText, releaseCoverageText, useBlockDirectRelease, type DirectReleaseDto } from '../api/directReleases'
+import { confirmedChaptersText, releaseCoverageText, useBlockDirectRelease, volumeCount, type DirectReleaseDto } from '../api/directReleases'
 import { PROPOSAL_REASON_LABELS } from '../api/upgrades'
 import { formatBytes, formatDate } from '../format'
 import { useLabel } from '../i18n-context'
@@ -18,8 +18,8 @@ export function SourceReleases({ seriesId, releases }: { seriesId: number; relea
   const grab = useGrabRelease()
   const block = useBlockDirectRelease(seriesId)
   const covered = confirmedChaptersText(releases)
-  const total = releases.length
-  const inLibrary = releases.filter((r) => r.imported).length
+  const total = volumeCount(releases)
+  const inLibrary = volumeCount(releases.filter((r) => r.imported))
   const summary = [covered, inLibrary > 0 ? t`${inLibrary} of ${total} in your library` : null].filter((s) => s !== null)
   const languages = new Set(releases.map((r) => r.language)).size
 
@@ -45,7 +45,7 @@ export function SourceReleases({ seriesId, releases }: { seriesId: number; relea
               size === null ? null : formatBytes(size),
               uploadedAt === null ? null : formatDate(uploadedAt),
               contents === 'unread' ? t`chapters not read yet` : null,
-              contents === 'noMarkers' ? t`no chapter numbers inside` : null,
+              contents === 'noMarkers' ? t`chapters unknown` : null,
             ].filter((f) => f !== null)
             return (
               <li key={guid} data-blocked={blocked || undefined}>

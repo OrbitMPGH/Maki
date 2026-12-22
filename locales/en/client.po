@@ -2931,8 +2931,8 @@ msgid "{removedCount} removed"
 msgstr "{removedCount} removed"
 
 #: src/pages/ActivityPage.tsx
-msgid "{removingCovers, plural, one {Maki won't queue the chapter it was taken in place of. Queue it yourself if you still want it.} other {Maki won't queue the # chapters it was taken in place of. Queue them yourself if you still want them.}}"
-msgstr "{removingCovers, plural, one {Maki won't queue the chapter it was taken in place of. Queue it yourself if you still want it.} other {Maki won't queue the # chapters it was taken in place of. Queue them yourself if you still want them.}}"
+msgid "{removingCovers, plural, one {The chapter it was taken in place of stays wanted, but won't download until you or Smart Download queues it.} other {The # chapters it was taken in place of stay wanted, but won't download until you or Smart Download queues them.}}"
+msgstr "{removingCovers, plural, one {The chapter it was taken in place of stays wanted, but won't download until you or Smart Download queues it.} other {The # chapters it was taken in place of stay wanted, but won't download until you or Smart Download queues them.}}"
 
 #: src/pages/settings/LibraryCards.tsx
 msgid "{renamed, plural, one {Renamed # series, {failedCount} failed} other {Renamed # series, {failedCount} failed}}"
@@ -7775,6 +7775,10 @@ msgstr "Chapters that share a volume archive will also lose their file."
 #: src/pages/settings/DownloadCards.tsx
 msgid "Chapters to fetch each time"
 msgstr "Chapters to fetch each time"
+
+#: src/components/SourceReleases.tsx
+msgid "chapters unknown"
+msgstr "chapters unknown"
 
 #: src/pages/SeriesDetailPage.tsx
 msgid "Chapters up to {holdThrough} wait for it until {holdUntil}. Later ones download as usual."
@@ -16836,10 +16840,6 @@ msgstr "No chapter in the library carries these any more."
 #: src/components/series/ChapterViewMenu.tsx
 msgid "No chapter in this series has a volume number."
 msgstr "No chapter in this series has a volume number."
-
-#: src/components/SourceReleases.tsx
-msgid "no chapter numbers inside"
-msgstr "no chapter numbers inside"
 
 #: src/components/series/CoverPicker.tsx
 msgid "No chapter of this series is downloaded yet."

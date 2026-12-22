@@ -1,4 +1,4 @@
-import type { QueueHistoryDto, QueueItemDto } from './types'
+import type { ChapterDto, QueueHistoryDto, QueueItemDto } from './types'
 
 /** One active queue row of a series, from `GET queue/series/{id}/chapters`: every row, unpaged. */
 export interface SeriesQueueChapterDto {
@@ -68,8 +68,35 @@ export function patchSeriesQueueChapters(
 }
 
 /**
- * The queue row each chapter of a series shows: its newest one, so a retry shows over the failed row it
- * replaced. For one row, the full version (the series' first page, with progress and errors) wins over
+ * What a completed row goes on showing until the chapter list has its files: its last state, for the chapters
+ * still without one. Null when there is nothing to wait for.
+ */
+export function heldQueueRow(
+  item: QueueItemDto,
+  shown: QueueItemDto | undefined,
+  chapters: readonly ChapterDto[] | undefined,
+): QueueItemDto | null {
+  if (item.status !== 'Completed' || !shown) return null
+  const brought = new Set(queueChapterIds(item))
+  const waiting = (chapters ?? []).filter((c) => brought.has(c.id) && !c.hasFile).map((c) => c.id)
+  if (waiting.length === 0) return null
+  return item.coveredChapterIds ? { ...shown, coveredChapterIds: waiting } : shown
+}
+
+/** Whether a held row's files are in. A volume may leave a chapter out, so any of its chapters will do. */
+export function heldRowArrived(row: QueueItemDto, chapters: ReadonlyMap<number, ChapterDto>): boolean {
+  const known = queueChapterIds(row).flatMap((id) => chapters.get(id) ?? [])
+  return known.length === 0 || known.some((c) => c.hasFile)
+}
+
+/** A chapter that failed on its own can join a volume queued before it, so a failed row shows only when alone. */
+const outranks = (a: { id: number; status: string }, b: { id: number; status: string }) => {
+  const failed = a.status === 'Failed'
+  return failed === (b.status === 'Failed') ? a.id > b.id : !failed
+}
+
+/**
+ * The queue row each chapter of a series shows: its newest one that has not failed, else its newest. For one row, the full version (the series' first page, with progress and errors) wins over
  * the bare one the whole-series list gives.
  */
 export function queueByChapter(
@@ -82,12 +109,12 @@ export function queueByChapter(
     if (q.seriesId !== series.id) continue
     for (const chapterId of queueChapterIds(q)) {
       const shown = map.get(chapterId)
-      if (!shown || q.id > shown.id) map.set(chapterId, q)
+      if (!shown || outranks(q, shown)) map.set(chapterId, q)
     }
   }
   for (const row of rows ?? []) {
     const shown = map.get(row.chapterId)
-    if (shown && shown.id >= row.id) continue
+    if (shown && (shown.id === row.id || !outranks(row, shown))) continue
     map.set(row.chapterId, bareQueueItem(row, series))
   }
   return map

@@ -180,13 +180,6 @@ export function queueFailureKeyLabel(key: string, render: (m: MessageDescriptor)
 }
 
 /**
- * What names a row: the release title for a torrent grab, the chapter's own title for a one-shot,
- * otherwise the volume and chapter numbers.
- *
- * Numbers arrive as strings and are not reformatted. They are identifiers, and a chapter written
- * "12,5" would no longer match the one on disk.
- */
-/**
  * How far a row is: "12/40" pages of a chapter, "37%" of a release, whose size is not in pages. Null before it
  * has started.
  */
@@ -202,6 +195,13 @@ export function queueCoversText(item: QueueItemDto): string | null {
   return count === 0 ? null : plural(count, { one: 'In place of # chapter', other: 'In place of # chapters' })
 }
 
+/**
+ * What names a row: the release title for a torrent grab, the chapter's own title for a one-shot,
+ * otherwise the volume and chapter numbers.
+ *
+ * Numbers arrive as strings and are not reformatted. They are identifiers, and a chapter written
+ * "12,5" would no longer match the one on disk.
+ */
 export function queueItemLabel(item: QueueItemDto): string {
   if (item.releaseTitle) return item.releaseTitle
   if (item.chapterNumber === null) return item.chapterTitle ?? now`One-shot`
