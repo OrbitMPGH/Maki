@@ -372,17 +372,23 @@ public class SeriesController(
     public async Task<IActionResult> Lookup(CancellationToken ct)
     {
         var titleLanguage = await TitleLanguageAsync(ct);
-        var rows = await db.Series.AsNoTracking()
-            .OrderBy(s => s.Id)
-            .Select(s => new { s.Id, s.MangaBakaId, s.CoverPath, s.LastMetadataRefresh, s.ArchivedAt, s.Title, s.OriginalTitle, s.AltTitles })
+        var series = db.Series.AsNoTracking().OrderBy(s => s.Id);
+        // The other titles are most of a row, and only a language preference picks from them.
+        var rows = await (LocalizedTitle.ParsePreference(titleLanguage).Count == 0
+                ? series.Select(s => new LookupRow(s.Id, s.MangaBakaId, s.CoverPath, s.LastMetadataRefresh, s.ArchivedAt, s.Title, null, null))
+                : series.Select(s => new LookupRow(s.Id, s.MangaBakaId, s.CoverPath, s.LastMetadataRefresh, s.ArchivedAt, s.Title, s.OriginalTitle, s.AltTitles)))
             .ToListAsync(ct);
         return Ok(rows.Select(s => new SeriesLookupDto(
             s.Id,
             s.MangaBakaId,
             SeriesDto.CoverUrlFor(s.Id, s.CoverPath, s.LastMetadataRefresh),
             s.ArchivedAt != null,
-            SeriesDto.DisplayTitleFor(s.Title, s.OriginalTitle, s.AltTitles, titleLanguage))));
+            SeriesDto.DisplayTitleFor(s.Title, s.OriginalTitle, s.AltTitles ?? [], titleLanguage))));
     }
+
+    private sealed record LookupRow(
+        int Id, int? MangaBakaId, string? CoverPath, DateTime? LastMetadataRefresh, DateTime? ArchivedAt,
+        string Title, string? OriginalTitle, List<LocalizedTitle>? AltTitles);
 
     [HttpGet]
     public async Task<IActionResult> List(CancellationToken ct) => Ok(await ListRowsAsync(null, ct));
