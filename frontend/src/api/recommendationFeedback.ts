@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient, type InfiniteData, type QueryClient } from '@tanstack/react-query'
+import { apiPost, apiPut, useApiQuery } from './apiHelpers'
 import { ApiError, api } from './client'
 import type { RabbitHole } from './rabbitHole'
 
@@ -247,7 +248,7 @@ function withoutTitle(value: unknown, id: number): unknown {
 }
 
 export function useFeedbackLab() {
-  return useQuery({ queryKey: ['feedback-lab'], queryFn: () => api<FeedbackLabData>('/recommendations/feedback-lab') })
+  return useApiQuery<FeedbackLabData>(['feedback-lab'], '/recommendations/feedback-lab')
 }
 
 export function useFeedbackStates(cursor?: number, sort?: 'recent' | 'title') {
@@ -295,7 +296,7 @@ export function useFeedbackActivity(cursor?: number) {
 }
 
 export function useSignalOverrides() {
-  return useQuery({ queryKey: ['signal-overrides'], queryFn: () => api<SignalOverrideState[]>('/recommendations/signal-overrides') })
+  return useApiQuery<SignalOverrideState[]>(['signal-overrides'], '/recommendations/signal-overrides')
 }
 
 /**
@@ -334,9 +335,10 @@ export function useMutateFeedback() {
   return useMutation({
     mutationFn: ({ id, action, medium, expectedRevision, clientMutationId }: {
       id: number; action: string; medium?: string; expectedRevision: number; clientMutationId: string
-    }) => api<FeedbackMutation>(`/recommendations/feedback/${id}`, {
-      method: 'PUT', body: JSON.stringify({ action, medium, expectedRevision, clientMutationId }),
-    }),
+    }) => apiPut<FeedbackMutation>(
+      `/recommendations/feedback/${id}`,
+      { action, medium, expectedRevision, clientMutationId },
+    ),
     onMutate: async (command) => {
       const nextSentiment = optimisticSentimentFor(command.action)
       let stateSnapshot:
@@ -427,9 +429,10 @@ export function useMutateFranchiseFeedback() {
   return useMutation({
     mutationFn: ({ id, action, clientMutationId }: {
       id: number; action: 'hide' | 'dismiss'; clientMutationId: string
-    }) => api<FranchiseFeedbackResult>(`/recommendations/feedback/${id}/franchise`, {
-      method: 'POST', body: JSON.stringify({ action, clientMutationId }),
-    }),
+    }) => apiPost<FranchiseFeedbackResult>(
+      `/recommendations/feedback/${id}/franchise`,
+      { action, clientMutationId },
+    ),
     onSuccess: () => refresh(),
     meta: { silent: true },
   })
@@ -440,9 +443,10 @@ export function useUndoFeedback() {
   return useMutation({
     mutationFn: ({ eventId, expectedRevision, clientMutationId }: {
       eventId: number; expectedRevision: number; clientMutationId: string
-    }) => api<FeedbackMutation>(`/recommendations/feedback/events/${eventId}/undo`, {
-      method: 'POST', body: JSON.stringify({ expectedRevision, clientMutationId }),
-    }),
+    }) => apiPost<FeedbackMutation>(
+      `/recommendations/feedback/events/${eventId}/undo`,
+      { expectedRevision, clientMutationId },
+    ),
     onSuccess: () => refresh(),
     meta: { silent: true },
   })
@@ -453,9 +457,10 @@ export function useMutateSignalOverride() {
   return useMutation({
     mutationFn: ({ id, ignoreAsSeed, expectedRevision, clientMutationId }: {
       id: number; ignoreAsSeed: boolean; expectedRevision: number; clientMutationId: string
-    }) => api<SignalOverrideMutation>(`/recommendations/signal-overrides/${id}`, {
-      method: 'PUT', body: JSON.stringify({ ignoreAsSeed, expectedRevision, clientMutationId }),
-    }),
+    }) => apiPut<SignalOverrideMutation>(
+      `/recommendations/signal-overrides/${id}`,
+      { ignoreAsSeed, expectedRevision, clientMutationId },
+    ),
     onSuccess: () => refresh(),
     meta: { silent: true },
   })

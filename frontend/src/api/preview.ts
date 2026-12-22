@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { apiDelete, apiPost } from './apiHelpers'
 import { api, getInitialize } from './client'
 
 /** The first chapter of a series that is not in the library, fetched from whichever source has it. */
@@ -21,8 +22,7 @@ const key = (providerId: string) => ['series-preview', providerId]
 export function useStartSeriesPreview() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (providerId: string) =>
-      api<SeriesPreview>(`/preview/${encodeURIComponent(providerId)}`, { method: 'POST' }),
+    mutationFn: (providerId: string) => apiPost<SeriesPreview>(`/preview/${encodeURIComponent(providerId)}`),
     // The preview button shows the failure as its caption.
     meta: { silent: true },
     onSuccess: (snapshot, providerId) => {
@@ -47,7 +47,7 @@ export function useSeriesPreview(providerId: string, enabled: boolean) {
 
 /** Tells the server nobody is looking any more, so a fetch still running can stop. */
 export function releaseSeriesPreview(providerId: string) {
-  void api(`/preview/${encodeURIComponent(providerId)}`, { method: 'DELETE' }).catch(() => {})
+  void apiDelete(`/preview/${encodeURIComponent(providerId)}`).catch(() => {})
 }
 
 export async function previewPageUrl(providerId: string, page: number, version: string): Promise<string> {

@@ -1,3 +1,4 @@
+import { apiPost } from './apiHelpers'
 import { api, ApiError } from './client'
 import { onHubEvent } from './signalr'
 
@@ -89,7 +90,7 @@ function waitFor(id: string, onStatus: (s: SeriesBulkStatus) => void, stop: Abor
       }
     }
     const cancel = () => {
-      void api(`/series/bulk/${id}/cancel`, { method: 'POST' }).catch(() => {})
+      void apiPost(`/series/bulk/${id}/cancel`).catch(() => {})
       settle(last)
     }
     const off = onHubEvent<SeriesBulkStatus>('seriesBulkProgress', handle)
@@ -121,10 +122,7 @@ export async function runSeriesBulk(
       break
     }
     const chunk = ids.slice(start, start + CHUNK)
-    const queued = await api<QueuedResponse>(request.path, {
-      method: 'POST',
-      body: JSON.stringify({ ...request.body, seriesIds: chunk }),
-    })
+    const queued = await apiPost<QueuedResponse>(request.path, { ...request.body, seriesIds: chunk })
     result.skipped += queued.skipped.length
     doneBefore += queued.skipped.length
     const { operationId } = queued

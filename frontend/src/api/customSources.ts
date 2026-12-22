@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { apiDelete, apiPost, apiPut, invalidateKeys, useApiQuery } from './apiHelpers'
 import { ApiError, api } from './client'
 
 /** A definition as stored. Its shape is documented in docs/custom-sources-plan.md; sections are edited as JSON. */
@@ -80,11 +81,7 @@ export interface IdentityChange {
 const listKey = ['custom-sources'] as const
 
 export function useCustomSources(enabled = true) {
-  return useQuery({
-    queryKey: listKey,
-    queryFn: () => api<CustomSourceEntry[]>('/custom-sources'),
-    enabled,
-  })
+  return useApiQuery<CustomSourceEntry[]>(listKey, '/custom-sources', { enabled })
 }
 
 /** The problems a 400 from the custom source endpoints listed, or null for any other failure. */
@@ -104,24 +101,22 @@ export function identityChangeOf(error: unknown): IdentityChange | null {
 export function useTestCustomSource() {
   return useMutation({
     mutationFn: (definition: CustomSourceDefinition) =>
-      api<CustomSourceTestReport>('/custom-sources/test', { method: 'POST', body: JSON.stringify(definition) }),
+      apiPost<CustomSourceTestReport>('/custom-sources/test', definition),
   })
 }
 
 /** Saving reloads the source registry server-side, so every cached view of the sources goes stale. */
 function invalidate(queryClient: ReturnType<typeof useQueryClient>) {
-  void queryClient.invalidateQueries({ queryKey: listKey })
-  void queryClient.invalidateQueries({ queryKey: ['sources'] })
-  void queryClient.invalidateQueries({ queryKey: ['settings', 'sources'] })
+  invalidateKeys(queryClient, [listKey, 'sources', ['settings', 'sources']])
 }
 
 export function useSaveCustomSource() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: ({ definition, confirm }: { definition: CustomSourceDefinition; confirm: boolean }) =>
-      api<{ created: boolean; sourceName: string }>(
+      apiPut<{ created: boolean; sourceName: string }>(
         `/custom-sources/${encodeURIComponent(definition.id ?? '')}${confirm ? '?confirm=true' : ''}`,
-        { method: 'PUT', body: JSON.stringify(definition) },
+        definition,
       ),
     onSuccess: () => invalidate(queryClient),
   })
@@ -130,7 +125,7 @@ export function useSaveCustomSource() {
 export function useDeleteCustomSource() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (id: string) => api<void>(`/custom-sources/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+    mutationFn: (id: string) => apiDelete<void>(`/custom-sources/${encodeURIComponent(id)}`),
     onSuccess: () => invalidate(queryClient),
   })
 }
@@ -186,14 +181,14 @@ export interface ProbeSearchResult {
 export function useProbeSite() {
   return useMutation({
     mutationFn: (body: { seriesUrl: string; chapterUrl: string | null }) =>
-      api<ProbeSiteResult>('/custom-sources/probe', { method: 'POST', body: JSON.stringify(body) }),
+      apiPost<ProbeSiteResult>('/custom-sources/probe', body),
   })
 }
 
 export function useProbeSearch() {
   return useMutation({
     mutationFn: (body: { baseUrl: string; seriesTemplate: string; seriesUrl: string; query: string }) =>
-      api<ProbeSearchResult>('/custom-sources/probe/search', { method: 'POST', body: JSON.stringify(body) }),
+      apiPost<ProbeSearchResult>('/custom-sources/probe/search', body),
   })
 }
 
@@ -232,11 +227,7 @@ export interface CustomSourceUpdatePreview {
 const repositoriesKey = ['custom-sources', 'repositories'] as const
 
 export function useCustomRepositories(enabled = true) {
-  return useQuery({
-    queryKey: repositoriesKey,
-    queryFn: () => api<CustomRepository[]>('/custom-sources/repositories'),
-    enabled,
-  })
+  return useApiQuery<CustomRepository[]>(repositoriesKey, '/custom-sources/repositories', { enabled })
 }
 
 function useRepositoryMutation<T, R>(fn: (body: T) => Promise<R>) {
@@ -251,37 +242,34 @@ function useRepositoryMutation<T, R>(fn: (body: T) => Promise<R>) {
 }
 
 export const useAddRepository = () =>
-  useRepositoryMutation((url: string) =>
-    api<CustomRepository>('/custom-sources/repositories', { method: 'POST', body: JSON.stringify({ url }) }))
+  useRepositoryMutation((url: string) => apiPost<CustomRepository>('/custom-sources/repositories', { url }))
 
 export const useRemoveRepository = () =>
   useRepositoryMutation((url: string) =>
-    api<{ detached: number }>(`/custom-sources/repositories?url=${encodeURIComponent(url)}`, { method: 'DELETE' }))
+    apiDelete<{ detached: number }>(`/custom-sources/repositories?url=${encodeURIComponent(url)}`))
 
 export const useSetRepositoryAutoUpdate = () =>
   useRepositoryMutation((body: { url: string; autoUpdate: boolean }) =>
-    api<void>('/custom-sources/repositories/autoupdate', { method: 'PUT', body: JSON.stringify(body) }))
+    apiPut<void>('/custom-sources/repositories/autoupdate', body))
 
 export const useRefreshRepositories = () =>
   useRepositoryMutation((url: string | null) =>
-    api<CustomRepository[]>('/custom-sources/repositories/refresh', { method: 'POST', body: JSON.stringify({ url }) }))
+    apiPost<CustomRepository[]>('/custom-sources/repositories/refresh', { url }))
 
 export const useInstallFromRepository = () =>
   useRepositoryMutation(({ url, id, confirm }: { url: string; id: string; confirm: boolean }) =>
-    api<{ created: boolean; sourceName: string }>(
+    apiPost<{ created: boolean; sourceName: string }>(
       `/custom-sources/repositories/install${confirm ? '?confirm=true' : ''}`,
-      { method: 'POST', body: JSON.stringify({ url, id }) },
+      { url, id },
     ))
 
 export const useApplyCustomSourceUpdate = () =>
   useRepositoryMutation(({ id, confirm }: { id: string; confirm: boolean }) =>
-    api<{ created: boolean; sourceName: string }>(
-      `/custom-sources/${encodeURIComponent(id)}/update${confirm ? '?confirm=true' : ''}`, { method: 'POST' }))
+    apiPost<{ created: boolean; sourceName: string }>(`/custom-sources/${encodeURIComponent(id)}/update${confirm ? '?confirm=true' : ''}`))
 
 export const useRevertCustomSource = () =>
   useRepositoryMutation(({ id, confirm }: { id: string; confirm: boolean }) =>
-    api<{ created: boolean; sourceName: string }>(
-      `/custom-sources/${encodeURIComponent(id)}/revert${confirm ? '?confirm=true' : ''}`, { method: 'POST' }))
+    apiPost<{ created: boolean; sourceName: string }>(`/custom-sources/${encodeURIComponent(id)}/revert${confirm ? '?confirm=true' : ''}`))
 
 export function useCustomSourceUpdatePreview(id: string | null) {
   return useQuery({

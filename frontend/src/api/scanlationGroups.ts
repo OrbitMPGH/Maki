@@ -1,5 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api } from './client'
+import { apiPut, useApiMutation, useApiQuery } from './apiHelpers'
 
 /** Preferred groups in order, and groups never taken. Names match case-insensitively and per member of a joint credit. */
 export interface ScanlationGroupLists {
@@ -57,41 +56,28 @@ export interface SeriesScanlationGroups extends ScanlationGroupLists {
 }
 
 export function useGlobalScanlationGroups(enabled: boolean) {
-  return useQuery({
-    queryKey: ['scanlationgroups'],
-    queryFn: () => api<GlobalScanlationGroups>('/scanlationgroups'),
-    enabled,
-  })
+  return useApiQuery<GlobalScanlationGroups>(['scanlationgroups'], '/scanlationgroups', { enabled })
 }
 
 export function useSaveGlobalScanlationGroups() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (lists: ScanlationGroupLists) =>
-      api<ScanlationGroupLists>('/scanlationgroups', { method: 'PUT', body: JSON.stringify(lists) }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['scanlationgroups'] })
-    },
-  })
+  return useApiMutation(
+    (lists: ScanlationGroupLists) => apiPut<ScanlationGroupLists>('/scanlationgroups', lists),
+    { invalidates: ['scanlationgroups'] },
+  )
 }
 
 /** Lists the series' uploads on every source that has a choice, so it is only asked for while the dialog is open. */
 export function useSeriesScanlationGroups(seriesId: number, enabled: boolean) {
-  return useQuery({
-    queryKey: ['scanlationgroups', 'series', seriesId],
-    queryFn: () => api<SeriesScanlationGroups>(`/scanlationgroups/series/${seriesId}`),
+  return useApiQuery<SeriesScanlationGroups>(['scanlationgroups', 'series', seriesId], `/scanlationgroups/series/${seriesId}`, {
     enabled,
     staleTime: 60_000,
   })
 }
 
 export function useSaveSeriesScanlationGroups(seriesId: number) {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (lists: ScanlationGroupLists) =>
-      api<ScanlationGroupLists>(`/scanlationgroups/series/${seriesId}`, { method: 'PUT', body: JSON.stringify(lists) }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['scanlationgroups', 'series', seriesId] })
-    },
-  })
+  return useApiMutation(
+    (lists: ScanlationGroupLists) =>
+      apiPut<ScanlationGroupLists>(`/scanlationgroups/series/${seriesId}`, lists),
+    { invalidates: [['scanlationgroups', 'series', seriesId]] },
+  )
 }

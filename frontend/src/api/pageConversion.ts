@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { apiPost, apiPut, invalidateKeys, useApiQuery } from './apiHelpers'
 import { api, apiBlob } from './client'
 import type { QualityTierName } from './upgrades'
 import { jpegXlAccept } from '../lib/enhance/jpegXl'
@@ -122,9 +123,7 @@ export interface PageConversionStatus {
 const key = ['page-conversion']
 
 export function usePageConversion() {
-  return useQuery({
-    queryKey: key,
-    queryFn: () => api<PageConversionStatus>('/pageconversion'),
+  return useApiQuery<PageConversionStatus>(key, '/pageconversion', {
     refetchInterval: (query) =>
       query.state.data?.pass.state === 'running' ? 3000 : query.state.data?.library.queuedFiles ? 10_000 : false,
   })
@@ -139,17 +138,17 @@ function useStatusMutation<T>(fn: (input: T) => Promise<PageConversionStatus>) {
 }
 
 export function useStartPageConversion() {
-  return useStatusMutation(() => api<PageConversionStatus>('/pageconversion/start', { method: 'POST' }))
+  return useStatusMutation(() => apiPost<PageConversionStatus>('/pageconversion/start'))
 }
 
 export function useSavePageConversionParallel() {
   return useStatusMutation((limit: number | null) =>
-    api<PageConversionStatus>('/pageconversion/parallel', { method: 'PUT', body: JSON.stringify({ limit }) }),
+    apiPut<PageConversionStatus>('/pageconversion/parallel', { limit }),
   )
 }
 
 export function usePausePageConversion() {
-  return useStatusMutation(() => api<PageConversionStatus>('/pageconversion/pause', { method: 'POST' }))
+  return useStatusMutation(() => apiPost<PageConversionStatus>('/pageconversion/pause'))
 }
 
 /** Every present field must match. A missing field matches anything. */
@@ -218,20 +217,14 @@ export const MAX_PAGE_CONVERSION_RULES = 50
 const rulesKey = [...key, 'rules']
 
 export function usePageConversionRules() {
-  return useQuery({
-    queryKey: rulesKey,
-    queryFn: () => api<PageConversionRules>('/pageconversion/rules'),
-  })
+  return useApiQuery<PageConversionRules>(rulesKey, '/pageconversion/rules')
 }
 
 export function useSavePageConversionPlan() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (plan: { settings: PageConversionSettings; rules: PageConversionRule[] }) =>
-      api<PageConversionStatus>('/pageconversion/plan', {
-        method: 'PUT',
-        body: JSON.stringify(plan),
-      }),
+      apiPut<PageConversionStatus>('/pageconversion/plan', plan),
     onSuccess: (status) => {
       queryClient.setQueryData(key, status)
       void queryClient.invalidateQueries({ queryKey: rulesKey, exact: true })
@@ -266,9 +259,7 @@ export function usePageConversionScope(request: PageConversionScopeRequest | nul
 }
 
 export function usePageConversionSamples() {
-  return useQuery({
-    queryKey: [...key, 'samples'],
-    queryFn: () => api<PageConversionSamples>('/pageconversion/samples'),
+  return useApiQuery<PageConversionSamples>([...key, 'samples'], '/pageconversion/samples', {
     staleTime: 5 * 60_000,
   })
 }
@@ -296,9 +287,7 @@ export function useRowSamples(request: RowSamplesRequest | null) {
 
 /** The suggested page of a file the admin chose themselves. A 404 means it is not a cbz or zip. */
 export function usePageConversionSample(fileId: number | null) {
-  return useQuery({
-    queryKey: [...key, 'samples', fileId],
-    queryFn: () => api<PageConversionSample>(`/pageconversion/samples/${fileId}`),
+  return useApiQuery<PageConversionSample>([...key, 'samples', fileId], `/pageconversion/samples/${fileId}`, {
     enabled: fileId !== null,
     retry: false,
     meta: { silent: true },
@@ -316,9 +305,7 @@ export interface PageSplitPreview {
 
 /** The tallest page the server finds and where a split at `height` would cut it. A 404 means there is no archive to look at. */
 export function usePageSplitPreview(height: number | null) {
-  return useQuery({
-    queryKey: [...key, 'split', height],
-    queryFn: () => api<PageSplitPreview>(`/pageconversion/split?height=${height}`),
+  return useApiQuery<PageSplitPreview>([...key, 'split', height], `/pageconversion/split?height=${height}`, {
     enabled: height !== null,
     placeholderData: keepPreviousData,
     staleTime: 5 * 60_000,
@@ -536,9 +523,7 @@ const ESTIMATE_POLL_MS = 2000
 
 /** The one estimate the server holds. Polls every two seconds while it runs. */
 export function usePageConversionEstimate() {
-  return useQuery({
-    queryKey: estimateKey,
-    queryFn: () => api<PageConversionEstimate>('/pageconversion/estimate'),
+  return useApiQuery<PageConversionEstimate>(estimateKey, '/pageconversion/estimate', {
     refetchInterval: (query) => (query.state.data?.state === 'running' ? ESTIMATE_POLL_MS : false),
     retry: false,
   })
@@ -583,7 +568,7 @@ export function useStartPageConversionEstimate() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (plan: PageConversionPlanRequest) =>
-      api<PageConversionEstimate>('/pageconversion/estimate', { method: 'POST', body: JSON.stringify(plan) }),
+      apiPost<PageConversionEstimate>('/pageconversion/estimate', plan),
     onMutate: () => queryClient.cancelQueries({ queryKey: estimateKey }),
     onSuccess: (estimate, plan) => {
       queryClient.setQueryData(estimateKey, estimate)
@@ -620,9 +605,7 @@ export const seriesConversionKey = (seriesId: number) => [...key, 'series', seri
 
 /** What a series' converted files can go back to. Only the admin who may undo it asks. */
 export function useSeriesConversion(seriesId: number, enabled = true) {
-  return useQuery({
-    queryKey: seriesConversionKey(seriesId),
-    queryFn: () => api<SeriesConversion>(`/series/${seriesId}/pageconversion/history`),
+  return useApiQuery<SeriesConversion>(seriesConversionKey(seriesId), `/series/${seriesId}/pageconversion/history`, {
     enabled,
     retry: false,
     meta: { silent: true },
@@ -633,13 +616,9 @@ export function useUndoSeriesConversion() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: ({ seriesId, ...request }: UndoConversionRequest & { seriesId: number }) =>
-      api<UndoConversionResult>(`/series/${seriesId}/pageconversion/undo`, {
-        method: 'POST',
-        body: JSON.stringify(request),
-      }),
+      apiPost<UndoConversionResult>(`/series/${seriesId}/pageconversion/undo`, request),
     onSuccess: (_result, { seriesId }) => {
-      void queryClient.invalidateQueries({ queryKey: ['series'] })
-      void queryClient.invalidateQueries({ queryKey: ['chapters'] })
+      invalidateKeys(queryClient, ['series', 'chapters'])
       void queryClient.invalidateQueries({ queryKey: key, exact: true })
       void queryClient.invalidateQueries({ queryKey: seriesConversionKey(seriesId) })
     },

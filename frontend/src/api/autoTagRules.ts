@@ -1,6 +1,6 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { msg } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
+import { apiDelete, apiPost, useApiMutation, useApiQuery } from './apiHelpers'
 import { api } from './client'
 
 /** Mirrors `AutoTagFields` on the server. Persisted in each rule, so append only. */
@@ -63,34 +63,27 @@ export interface SaveAutoTagRule {
 const KEY = ['auto-tag-rules']
 
 export function useAutoTagRules(enabled = true) {
-  return useQuery({ queryKey: KEY, queryFn: () => api<AutoTagRule[]>('/tags/rules'), enabled })
+  return useApiQuery<AutoTagRule[]>(KEY, '/tags/rules', { enabled })
 }
 
 export function useSaveAutoTagRule() {
-  const qc = useQueryClient()
-  return useMutation({
-    mutationFn: ({ id, rule }: { id: number | null; rule: SaveAutoTagRule }) =>
+  return useApiMutation(
+    ({ id, rule }: { id: number | null; rule: SaveAutoTagRule }) =>
       api<AutoTagRule>(id == null ? '/tags/rules' : `/tags/rules/${id}`, {
         method: id == null ? 'POST' : 'PUT',
         body: JSON.stringify(rule),
       }),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: KEY }),
-  })
+    { invalidates: [KEY] },
+  )
 }
 
 export function useDeleteAutoTagRule() {
-  const qc = useQueryClient()
-  return useMutation({
-    mutationFn: (id: number) => api<void>(`/tags/rules/${id}`, { method: 'DELETE' }),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: KEY }),
-  })
+  return useApiMutation((id: number) => apiDelete<void>(`/tags/rules/${id}`), { invalidates: [KEY] })
 }
 
 /** How many existing series "Apply to existing series" would tag. Fetched when the confirm opens. */
 export function useAutoTagRulePreview(id: number | null) {
-  return useQuery({
-    queryKey: [...KEY, 'preview', id],
-    queryFn: () => api<{ count: number }>(`/tags/rules/${id}/preview`),
+  return useApiQuery<{ count: number }>([...KEY, 'preview', id], `/tags/rules/${id}/preview`, {
     enabled: id != null,
     staleTime: 0,
     gcTime: 0,
@@ -98,12 +91,8 @@ export function useAutoTagRulePreview(id: number | null) {
 }
 
 export function useApplyAutoTagRule() {
-  const qc = useQueryClient()
-  return useMutation({
-    mutationFn: (id: number) => api<{ tagged: number }>(`/tags/rules/${id}/apply`, { method: 'POST' }),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ['tags'] })
-      void qc.invalidateQueries({ queryKey: ['series'] })
-    },
-  })
+  return useApiMutation(
+    (id: number) => apiPost<{ tagged: number }>(`/tags/rules/${id}/apply`),
+    { invalidates: ['tags', 'series'] },
+  )
 }
