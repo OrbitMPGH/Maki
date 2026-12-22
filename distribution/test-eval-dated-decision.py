@@ -179,6 +179,43 @@ class DatedDecisionTests(unittest.TestCase):
         report["gates"][1]["passed"] = False
         self.assertFalse(ask()[0]["passed"])
 
+    def test_another_ranker_must_also_win_on_released_titles(self):
+        def verdict(released):
+            return dd.evaluate(make(gain=0.008, noise=0.035), "confirm", dict(GOOD_READN), reps=2000, released=released)
+
+        self.assertEqual(verdict(make(gain=0.005, noise=0.035))["verdict"], "ACCEPT")
+        rep = verdict(make(gain=0.0005, noise=0.035))
+        self.assertEqual((rep["verdict"], failed(rep)), ("REJECT", {"startN@40, released titles only"}))
+        self.assertIn("released titles only", dd.format_report(rep | {"base": "a", "cand": "b"}))
+        slices = make(gain=0.005)
+        slices[0].problems.append("global:cand:empty_pages")
+        self.assertEqual(verdict(slices)["problems"], ["released:global:cand:empty_pages"])
+
+        ask = lambda base, cand: dd.needs_released({"base": base, "cand": cand})  # noqa: E731
+        self.assertTrue(ask({"ranker": "aa"}, {"ranker": "bb"}))
+        self.assertTrue(ask({"ranker": "off"}, {"ranker": "bb"}))
+        self.assertFalse(ask({"ranker": "aa", "taste": "x"}, {"ranker": "aa", "taste": "y"}))
+        self.assertFalse(ask({"ranker": "aa"}, {"ranker": "off"}))
+
+    def test_released_pages_must_come_from_the_same_cohorts_and_engines(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for name in ("global", "reader80"):
+                (Path(tmp) / name).mkdir()
+                (Path(tmp) / f"{name}.json").write_text(json.dumps({"requestsJsonlSha256": name}), encoding="utf-8")
+                (Path(tmp) / name / "cohort.json").write_text(json.dumps({"releasedFrom": name}), encoding="utf-8")
+            a = mock.Mock(released=Path(tmp), global_cohort=Path(tmp) / "global.json",
+                          reader80_cohort=Path(tmp) / "reader80.json", base="a", cand="b")
+            about = {v: {"engine": {"ranker": v}, "seedWeighting": dd.APP_WEIGHTS} for v in "ab"}
+            full = {"global": about, "reader80": about}
+            with mock.patch.object(dd, "load_slice", return_value=("slice", about)):
+                self.assertEqual(dd.load_released(a, None, full), ["slice", "slice"])
+                other = {**full, "reader80": {**about, "b": {**about["b"], "engine": {"ranker": "c"}}}}
+                with self.assertRaises(dd.et.GradeError):
+                    dd.load_released(a, None, other)
+                a.reader80_cohort = a.global_cohort
+                with self.assertRaises(dd.et.GradeError):
+                    dd.load_released(a, None, full)
+
     def test_a_weighting_change_is_allowed_for_the_candidate_only(self):
         reader = next(u for u in range(1, 99) if up.dated_split(u) == "dev")
         cohort = {

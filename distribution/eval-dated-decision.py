@@ -19,12 +19,17 @@ Both arms must be scored with the app's seed weights. A candidate that changes t
 --weighting-change; when nothing else changes, its equal-weight readN@40 pages are the baseline's own
 and no readN report is asked for.
 
+A candidate with another ranker also needs --released <dir>, holding global/ and reader80/ from
+`eval-temporal.py released` with the picks of both arms beside each cohort.json. The app can only show
+titles that are out, 15 to 22% of the starts are not, and a trained model can learn to spot those.
+
 The rule on `confirm`:
   primary   startN@40, the mean of the two cohorts: interval above 0 and gain at least MIN_GAIN.
   direction neither cohort's startN@40 goes down.
   guards    startN@40 on series that share no franchise or creator with the shelf, on series
             released before the cutoff, and per third of readers by how famous their shelf is; famous
-            titles the reader passed over; pages shared between readers; the readN@40 report.
+            titles the reader passed over; pages shared between readers; the readN@40 report; for another
+            ranker, the primary again on titles released by the cutoff.
   reported  readers with a start in the first ten picks, and startN@10. Too noisy to gate: the
             confirm interval is about 1.5 points either way.
 
@@ -217,6 +222,18 @@ def readn_gate(
     return gate, problems
 
 
+def needs_released(engines: dict[str, dict | None]) -> bool:
+    """Whether the candidate orders pages with a ranker the baseline does not have."""
+    return "ranker" in engine_differences(engines["base"], engines["cand"]) \
+        and (engines["cand"] or {}).get("ranker") != "off"
+
+
+def released_gate(slices: list[DatedSlice], split: str, reps: int) -> dict:
+    """The primary's own rule on pages and starts limited to titles released by the cutoff."""
+    primary = evaluate(slices, split, {"name": "", "passed": True}, reps=reps)["gates"][0]
+    return primary | {"name": "startN@40, released titles only", "kind": "guard"}
+
+
 class PageOverlap:
     """Mean share of a page another reader also gets, for many reader weightings at once.
 
@@ -244,6 +261,7 @@ def evaluate(
     problems: list[str] | None = None,
     reps: int = REPS,
     seed: int = SEED,
+    released: list[DatedSlice] | None = None,
 ) -> dict:
     if {s.name for s in slices} != {"global", "reader80"} or len(slices) != 2:
         raise ValueError("the rule needs both dated cohorts: global and reader80")
@@ -350,6 +368,9 @@ def evaluate(
             "direction": "ub<=margin" if upper else "lb>=margin", "passed": bool(ok),
         })
     gates.append(readn)
+    if released:
+        gates.append(released_gate(released, split, reps))
+        problems += [f"released:{x}" for s in released for x in s.problems]
 
     reported = {}
     for name in ("start_hit10", "startn10", "startn40_post"):
@@ -451,6 +472,22 @@ def log_look(path: Path, rep: dict) -> str:
     return f"look {len(earlier) + 1}{again}"
 
 
+def load_released(a: argparse.Namespace, cat, provenance: dict) -> list[DatedSlice]:
+    """The released-only slices, once they are known to be the same cohorts and engines."""
+    slices = []
+    for name, full in (("global", a.global_cohort), ("reader80", a.reader80_cohort)):
+        path = a.released / name / "cohort.json"
+        parent = json.loads(Path(full).read_text(encoding="utf-8"))["requestsJsonlSha256"]
+        if json.loads(path.read_text(encoding="utf-8")).get("releasedFrom") != parent:
+            raise et.GradeError(f"{path} was not derived from {full} (eval-temporal.py released)")
+        part, about = load_slice(name, str(path), str(path.parent), a.base, a.cand, cat, a.split, a.weighting_change)
+        for v in (a.base, a.cand):
+            if any(about[v][k] != provenance[name][v][k] for k in ("engine", "seedWeighting")):
+                raise et.GradeError(f"the released-only '{name}' pages of '{v}' come from another engine or seed weights")
+        slices.append(part)
+    return slices
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--base", required=True)
@@ -463,6 +500,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--dump", required=True)
     p.add_argument("--listed", required=True)
     p.add_argument("--readn", type=Path, help="JSON report of eval-decision.py for the same two variants")
+    p.add_argument("--released", type=Path,
+                   help="folder with the released-only global/ and reader80/ cohorts and picks; needed for another ranker")
     p.add_argument("--looks", type=Path, help="log of confirm looks; required for --split confirm")
     p.add_argument("--weighting-change", action="store_true",
                    help="the candidate's seed weights are part of the change under test")
@@ -483,13 +522,16 @@ def main(argv: list[str] | None = None) -> int:
             if one["engine"] != two["engine"] or one["seedWeighting"] != two["seedWeighting"]:
                 raise et.GradeError(f"the two cohorts scored '{v}' with different engines or seed weights")
         engines = {role: provenance["global"][v]["engine"] for role, v in (("base", a.base), ("cand", a.cand))}
+        released = load_released(a, cat, provenance) if a.released else None
     except (et.GradeError, FileNotFoundError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
 
     readn_report = json.loads(a.readn.read_text(encoding="utf-8")) if a.readn else None
     readn, problems = readn_gate(readn_report, a.base, a.cand, engines, a.split)
-    rep = evaluate([s for s, _ in loaded], a.split, readn, problems)
+    if released is None and needs_released(engines):
+        problems.append("missing_released_pages")
+    rep = evaluate([s for s, _ in loaded], a.split, readn, problems, released=released)
     rep["base"], rep["cand"], rep["provenance"] = a.base, a.cand, provenance
     rep["readnSha256"] = hashlib.sha256(a.readn.read_bytes()).hexdigest() if a.readn else None
     look = f"\nconfirm {log_look(a.looks, rep)} in {a.looks}" if a.split == "confirm" else ""

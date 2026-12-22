@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import contextlib
 from datetime import date
 import importlib.util
+import io
 import json
 import math
 import sqlite3
@@ -11,6 +13,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 DIST_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(DIST_DIR))
@@ -206,6 +209,61 @@ class EvalTemporalTests(unittest.TestCase):
         )
         self.assertEqual(ev["owned_leaks"], 1)
         self.assertEqual(ev["future_leaks"], 1)
+
+    def test_released_cohort_drops_titles_that_were_not_out_at_the_cutoff(self):
+        info = {i: {"published_start_date": d, "year": None} for i, d in {
+            1: "2020-01-01", 2: "2024-12-31", 3: "2025-01-01", 4: "2025-01-02", 5: "2025-06-01", 6: None,
+        }.items()}
+
+        def reader(row, uid, a, b):
+            return {"row_idx": row, "user_id": uid, "t_cut": "2025-01-01", "t_end": "2025-12-31", "seeds": [1],
+                    "outcome_a": a, "outcome_a_retained": a[:1], "outcome_b": b}
+
+        readers = [reader(0, 7, [4, 5, 2], [5]), reader(1, 8, [2, 4, 3, 6], [5, 2])]
+        requests = [{"user": r["user_id"], "seeds": [1], "cutoff": "2025-01-01", "positives": [2],
+                     "max_publish_date": "2025-12-31"} for r in readers]
+        with tempfile.TemporaryDirectory() as tmp:
+            src, out = Path(tmp) / "full", Path(tmp) / "released"
+            src.mkdir()
+            (src / "requests.jsonl").write_text("".join(json.dumps(r) + "\n" for r in requests), encoding="utf-8")
+            sha = et.sha256_file(src / "requests.jsonl")
+            (src / "cohort.json").write_text(json.dumps({
+                "dumpSeriesDigest": et.compute_dump_series_digest(info), "requestsJsonlSha256": sha,
+                "filters": {"min_targets": 2}, "readers": readers,
+            }), encoding="utf-8")
+
+            def run(source, target):
+                with mock.patch.object(et, "load_index_meta", return_value={}), \
+                        mock.patch.object(et, "load_dump_crossref_and_series", return_value=({}, info)), \
+                        contextlib.redirect_stderr(io.StringIO()):
+                    return et.main(["released", "--cohort-dir", str(source), "--dump", "x", "--index-meta", "x",
+                                    "--out-dir", str(target)])
+
+            self.assertEqual(run(src, out), 0)
+            cohort = json.loads((out / "cohort.json").read_text(encoding="utf-8"))
+            request, = [json.loads(line) for line in (out / "requests.jsonl").read_text(encoding="utf-8").splitlines()]
+            kept, = cohort["readers"]
+            self.assertEqual((kept["row_idx"], kept["user_id"], kept["max_publish_date"]), (0, 8, "2025-01-01"))
+            self.assertEqual((kept["outcome_a"], kept["outcome_a_retained"], kept["outcome_b"]), ([2, 3, 6], [2], [2]))
+            self.assertEqual((request["user"], request["positives"], request["max_publish_date"]), (8, [2, 3, 6], "2025-01-01"))
+            self.assertEqual(cohort["releasedFrom"], sha)
+            self.assertEqual(cohort["requestsJsonlSha256"], et.sha256_file(out / "requests.jsonl"))
+
+            # Not onto itself, not twice, and not from requests that were edited.
+            self.assertEqual(run(src, src), 2)
+            self.assertEqual(run(out, Path(tmp) / "again"), 2)
+            (src / "requests.jsonl").write_text("{}\n", encoding="utf-8")
+            self.assertEqual(run(src, out), 2)
+
+        # A title out after the cutoff is a leak on these pages, and is allowed on the full ones.
+        for limit, leaks in ((None, 0), ("2025-01-01", 1)):
+            row = reader(0, 7, [], []) | {"all_listed": [1], "all_dropped": [], "single_day_share": 0.1}
+            row |= {"max_publish_date": limit} if limit else {}
+            ev = et.evaluate_variant_on_subset(
+                readers=[row], pages=[[4]], subset_indices=[0], index_meta={}, series_info=info, awareness={},
+                ref_readers=100, household_share=0.10, limit=40, page_size=20, min_targets=3,
+            )
+            self.assertEqual(ev["future_leaks"], leaks)
 
     def test_prepare_refuses_reserved_reader_in_temporal_db(self):
         with tempfile.TemporaryDirectory() as tmp:

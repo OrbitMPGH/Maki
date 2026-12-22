@@ -72,7 +72,9 @@ The guard describes real pages: a library with no dated reads keeps its plain we
 
 A dated request allows titles released up to the end of the graded window, and 15% (global) and 22% (reader80) of the starts are titles released after the reader's cutoff. The app never has those to recommend. A model can gain by learning what a not yet released title looks like: the first arm here gained +0.027 on them and +0.0025 on the rest. On the baseline's first page 3.5% of titles were unreleased, on `head`'s 6.3%.
 
-So every arm was also graded with candidates and starts limited to titles released by the cutoff, and unreleased titles were dropped from training. The rule in `eval-dated-decision.py` is unchanged. To get the same reading for another change, set `max_publish_date` to `cutoff` in the requests and drop the later starts from the cohort.
+So every arm was also graded with candidates and starts limited to titles released by the cutoff, and unreleased titles were dropped from training. `eval-dated-decision.py` now asks for that reading whenever the candidate has another ranker: it must meet the primary rule there too, and without it the verdict is DIAGNOSTIC. `eval-temporal.py released` derives the cohorts. They keep each reader's seeds and drop readers left with under three starts, so their numbers differ a little from the ones here, which kept every reader with a released start. Changes that only move seed weights do not need it: they cannot learn what an unreleased title looks like, and the older-releases guard covers them.
+
+Checked on the tuning readers with the linear control as baseline and the shipped ranker as candidate, both under the `v13` seed weights: startN@40 -0.0013 [-0.0028, +0.0003] on all titles, -0.0009 [-0.0026, +0.0008] on released ones. That is a dev reading, so it settles nothing between those two.
 
 ## `head` on dated shelves in full
 
