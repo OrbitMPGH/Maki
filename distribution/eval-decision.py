@@ -25,7 +25,7 @@ import json
 import math
 import sqlite3
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import numpy as np
@@ -49,6 +49,7 @@ class SliceData:
     legacy_unreserved: bool = False
     common_unchecked: bool = False
     app_parity: bool | None = None
+    reader_ids: list[int] | None = None
 
 
 def _read_csv_map(path: Path) -> dict[int, float]:
@@ -257,6 +258,7 @@ def load_slice(
 
     base_pages = cand_pages = None
     base_lost = cand_lost = None
+    sidecars: dict[str, dict] = {}
     shelf_status: str | None = ref_dig.get("shelfStatus")
     reserve_spec: str | None = ref_dig.get("reserveSpec")
     legacy_unreserved = False
@@ -278,7 +280,7 @@ def load_slice(
                     f"slice '{name}': missing required picks files ({bp_tsv} / {cp_tsv})"
                 )
         else:
-            sidecars: dict[str, dict] = {}
+            sidecars = {}
             for v, tsv in ((base, bp_tsv), (cand, cp_tsv)):
                 sc_path = tsv.with_suffix(".json")
                 if not sc_path.exists():
@@ -367,6 +369,34 @@ def load_slice(
         legacy_unreserved=legacy_unreserved,
         common_unchecked=common_unchecked,
         app_parity=app_parity,
+        reader_ids=next((sc["readerIds"] for sc in sidecars.values() if sc.get("readerIds")), None),
+    )
+
+
+def load_reader_ids(paths: list[Path]) -> set[int]:
+    """Reader ids of `eval-temporal.py prepare` cohort files."""
+    return {int(r["user_id"]) for p in paths for r in json.loads(p.read_text(encoding="utf-8"))["readers"]}
+
+
+def drop_readers(sl: SliceData, readers: set[int]) -> SliceData:
+    """The slice without these readers: a ranker trained on some of them cannot be graded on them."""
+    if sl.reader_ids is None or len(sl.reader_ids) != len(sl.keys):
+        raise ValueError(f"slice '{sl.name}': the picks sidecar names no readers, so none can be dropped")
+    keep = np.array([int(u) not in readers for u in sl.reader_ids])
+
+    def cut(values):
+        if values is None:
+            return None
+        return values[keep] if isinstance(values, np.ndarray) else [v for v, k in zip(values, keep) if k]
+
+    return replace(
+        sl, keys=cut(sl.keys), clusters=cut(sl.clusters), seed_household=cut(sl.seed_household),
+        meta={k: cut(v) for k, v in sl.meta.items()},
+        base_metrics={k: cut(v) for k, v in sl.base_metrics.items()},
+        cand_metrics={k: cut(v) for k, v in sl.cand_metrics.items()},
+        base_pages=cut(sl.base_pages), cand_pages=cut(sl.cand_pages),
+        base_lost_next=cut(sl.base_lost_next), cand_lost_next=cut(sl.cand_lost_next),
+        reader_ids=cut(sl.reader_ids),
     )
 
 
@@ -963,15 +993,22 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--diagnostic", action="store_true",
                    help="allow incomplete inputs/guards; labels output DIAGNOSTIC and never issues ACCEPT")
     p.add_argument("--json", type=Path, default=None, help="optional path to write JSON report")
+    p.add_argument("--drop-readers", type=Path, nargs="+", default=[],
+                   help="cohort.json files of the readers the candidate's ranker was trained on; they are not graded")
     a = p.parse_args(argv)
 
-    slices = []
+    trained = load_reader_ids(a.drop_readers)
+    slices, dropped = [], {}
     for raw in a.slices:
         name, edir, pdir = _parse_slice_arg(raw)
         slices.append(load_slice(
             name, edir, a.base, a.cand, a.primary, pdir, a.dump, a.page_depth,
             allow_incomplete=a.diagnostic,
         ))
+        if trained:
+            before = len(slices[-1].keys)
+            slices[-1] = drop_readers(slices[-1], trained)
+            dropped[name] = before - len(slices[-1].keys)
 
     report = evaluate(
         slices,
@@ -994,7 +1031,11 @@ def main(argv: list[str] | None = None) -> int:
     report["pages"] = _page_origins(
         {name: pdir for name, _, pdir in map(_parse_slice_arg, a.slices)}, a.base, a.cand
     )
+    report["droppedReaders"] = dropped
     print(_fmt_report(report))
+    if dropped:
+        print("  readers left out because the ranker was trained on them: "
+              + ", ".join(f"{k} {v}" for k, v in dropped.items()))
     if a.json:
         a.json.parent.mkdir(parents=True, exist_ok=True)
         a.json.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
