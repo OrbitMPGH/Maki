@@ -1,7 +1,5 @@
-using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using AngleSharp.Html.Parser;
 using Maki.Core.Http;
 using Maki.Core.Parsing;
 using Maki.Core.Sources;
@@ -33,8 +31,6 @@ public partial class Manhwa18NetSource(IHtmlFetcher htmlFetcher) : ISource
 {
     private readonly IHtmlFetcher _fetcher = htmlFetcher.For("manhwa18net");
 
-    private static readonly HtmlParser Parser = new();
-
     public string Name => "manhwa18net";
     public string DisplayName => "Manhwa18.net";
     public string BaseUrl => "https://manhwa18.net";
@@ -56,15 +52,14 @@ public partial class Manhwa18NetSource(IHtmlFetcher htmlFetcher) : ISource
     {
         // https://manhwa18.net/manga/{slug} — a chapter URL adds a second segment and must
         // not resolve to its series (SourceUrl.PathTail alone can't tell the two apart).
-        var tail = SourceUrl.PathTail(url, BaseUrl, "/manga/");
-        return tail is not null && !tail.Contains('/') ? tail : null;
+        return UrlText.OnlySegmentAfter(url, BaseUrl, "/manga/");
     }
 
     public async Task<IReadOnlyList<SourceSeriesResult>> SearchAsync(string title, CancellationToken ct = default)
     {
         var props = await GetPagePropsAsync($"{BaseUrl}/tim-kiem?q={Uri.EscapeDataString(title)}", ct);
         if (!props.TryGetProperty("mangas", out var mangas) ||
-            !mangas.TryGetProperty("data", out var rows) || rows.ValueKind != JsonValueKind.Array)
+            !mangas.TryGetArray("data", out var rows))
         {
             return [];
         }
@@ -120,7 +115,7 @@ public partial class Manhwa18NetSource(IHtmlFetcher htmlFetcher) : ISource
     {
         var props = await GetPagePropsAsync($"{BaseUrl}/manga/{sourceSeriesId}", ct);
         if (!props.TryGetProperty("manga", out var manga) ||
-            !props.TryGetProperty("chapters", out var rows) || rows.ValueKind != JsonValueKind.Array)
+            !props.TryGetArray("chapters", out var rows))
         {
             throw new InvalidOperationException(
                 $"Manhwa18.net manga/{sourceSeriesId} has no 'manga' or no chapter array");
@@ -129,7 +124,7 @@ public partial class Manhwa18NetSource(IHtmlFetcher htmlFetcher) : ISource
         // A raw series' genres carry "Raw" instead of "Adult"/"Manhwa"/"Mature"/…; this only
         // matters for a raw series linked directly by a pasted URL (SearchAsync already drops
         // raws by name), and it stops Korean pages being filed as an English chapter.
-        var isRaw = manga.TryGetProperty("genres", out var genres) && genres.ValueKind == JsonValueKind.Array &&
+        var isRaw = manga.TryGetArray("genres", out var genres) &&
                     genres.EnumerateArray().Any(g =>
                         string.Equals(JsonRead.Property(g, "name"), "Raw", StringComparison.OrdinalIgnoreCase));
         var language = isRaw ? "ko" : "en";
@@ -160,7 +155,7 @@ public partial class Manhwa18NetSource(IHtmlFetcher htmlFetcher) : ISource
                 // has to ride along as Title or the row collapses into every other unparsed one.
                 Title: parsed.Number is null ? label : null,
                 language,
-                ReleaseDate(row),
+                row.UtcDateOrNull("created_at"),
                 Url: $"{BaseUrl}/manga/{sourceSeriesId}/{slug}"), label));
         }
 
@@ -178,37 +173,21 @@ public partial class Manhwa18NetSource(IHtmlFetcher htmlFetcher) : ISource
         var props = await GetPagePropsAsync(
             $"{BaseUrl}/manga/{chapter.SourceSeriesId}/{chapter.SourceChapterId}", ct);
 
-        // Sent on every page request: both CDNs answered fine without one in the live probe, but
-        // Keiyoushi's extension sends the site Referer on image requests, so this does too.
-        var headers = new Dictionary<string, string> { ["Referer"] = $"{BaseUrl}/" };
-
-        var pages = new List<PageRequest>();
-        if (props.TryGetProperty("chapterImages", out var images) && images.ValueKind == JsonValueKind.Array)
-        {
-            foreach (var image in images.EnumerateArray())
-            {
-                var src = JsonRead.Property(image, "src");
-                if (!string.IsNullOrEmpty(src))
-                {
-                    pages.Add(new PageRequest(src, headers));
-                }
-            }
-        }
+        // The Referer goes on every page request: both CDNs answered fine without one in the live probe,
+        // but Keiyoushi's extension sends the site Referer on image requests, so this does too.
+        List<PageRequest> pages = props.TryGetArray("chapterImages", out var images)
+            ? images.EnumerateArray().Select(image => JsonRead.Property(image, "src")).ToPageRequests(BaseUrl)
+            : [];
 
         if (pages.Count == 0 && props.TryGetProperty("chapterContent", out var contentEl) &&
             contentEl.ValueKind == JsonValueKind.String)
         {
             // Fallback for when chapterImages is absent: the same list rendered as <img> HTML.
             // src first, then data-src, then data-lazy-src, mirroring the Keiyoushi extension.
-            var doc = await Parser.ParseDocumentAsync(contentEl.GetString() ?? string.Empty, ct);
-            foreach (var img in doc.QuerySelectorAll("img"))
-            {
-                var src = img.GetAttribute("src") ?? img.GetAttribute("data-src") ?? img.GetAttribute("data-lazy-src");
-                if (!string.IsNullOrEmpty(src))
-                {
-                    pages.Add(new PageRequest(src, headers));
-                }
-            }
+            var doc = await HtmlRead.ParseAsync(contentEl.GetString() ?? string.Empty, ct);
+            pages = doc.QuerySelectorAll("img")
+                .Select(img => img.GetAttribute("src") ?? img.GetAttribute("data-src") ?? img.GetAttribute("data-lazy-src"))
+                .ToPageRequests(BaseUrl);
         }
 
         if (pages.Count == 0)
@@ -227,9 +206,8 @@ public partial class Manhwa18NetSource(IHtmlFetcher htmlFetcher) : ISource
     /// </summary>
     private async Task<JsonElement> GetPagePropsAsync(string url, CancellationToken ct)
     {
-        var html = await _fetcher.GetHtmlAsync(url, ct);
-        var doc = await Parser.ParseDocumentAsync(html, ct);
-        var raw = doc.QuerySelector("div#app")?.GetAttribute("data-page");
+        var doc = await _fetcher.GetDocumentAsync(url, ct);
+        var raw = doc.AttrOf("div#app", "data-page");
         if (string.IsNullOrEmpty(raw))
         {
             throw new InvalidOperationException($"Manhwa18.net returned no #app data-page for {url}");
@@ -243,12 +221,4 @@ public partial class Manhwa18NetSource(IHtmlFetcher htmlFetcher) : ISource
 
         return props.Clone();
     }
-
-    private static DateTime? ReleaseDate(JsonElement row) =>
-        row.TryGetProperty("created_at", out var value) && value.ValueKind == JsonValueKind.String &&
-        DateTime.TryParse(
-            value.GetString(), CultureInfo.InvariantCulture,
-            DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var parsed)
-            ? parsed
-            : null;
 }

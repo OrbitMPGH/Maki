@@ -1,8 +1,6 @@
-using System.Globalization;
 using System.Text.RegularExpressions;
 using AngleSharp.Dom;
 using AngleSharp.Html.Dom;
-using AngleSharp.Html.Parser;
 using Maki.Core.Sources;
 using Maki.Sources.Common;
 
@@ -27,8 +25,6 @@ namespace Maki.Sources.Manhuagui;
 public partial class ManhuaguiSource(IHttpClientFactory httpClientFactory) : ISource
 {
     public const string HttpClientName = "source-manhuagui";
-
-    private static readonly HtmlParser Parser = new();
 
     private static readonly string[] SkippedSectionMarkers = ["番外", "外传", "外傳"];
 
@@ -75,8 +71,7 @@ public partial class ManhuaguiSource(IHttpClientFactory httpClientFactory) : ISo
 
     public async Task<IReadOnlyList<SourceSeriesResult>> SearchAsync(string title, CancellationToken ct = default)
     {
-        var html = await Client.GetStringAsync($"s/{Uri.EscapeDataString(title)}_p1.html", ct);
-        var doc = await Parser.ParseDocumentAsync(html, ct);
+        var doc = await Client.GetDocumentAsync($"s/{Uri.EscapeDataString(title)}_p1.html", ct);
 
         var results = new List<SourceSeriesResult>();
         foreach (var item in doc.QuerySelectorAll("div.book-result > ul > li"))
@@ -100,7 +95,7 @@ public partial class ManhuaguiSource(IHttpClientFactory httpClientFactory) : ISo
                 continue;
             }
 
-            var cover = item.QuerySelector("div.book-cover a.bcover img")?.GetAttribute("src");
+            var cover = item.AttrOf("div.book-cover a.bcover img", "src");
             results.Add(new SourceSeriesResult(seriesId, name, $"{BaseUrl}{href}", NormalizeCoverUrl(cover)));
         }
 
@@ -113,8 +108,8 @@ public partial class ManhuaguiSource(IHttpClientFactory httpClientFactory) : ISo
     {
         var doc = await GetSeriesDocumentAsync(sourceSeriesId, ct);
 
-        var title = doc.QuerySelector("div.book-title > h1")?.TextContent.Trim() ?? sourceSeriesId;
-        var cover = doc.QuerySelector("p.hcover > img")?.GetAttribute("src");
+        var title = doc.TextOf("div.book-title > h1") ?? sourceSeriesId;
+        var cover = doc.AttrOf("p.hcover > img", "src");
         var description = (doc.QuerySelector("#intro-all")?.TextContent
             ?? doc.QuerySelector("#intro-cut")?.TextContent)?.Trim();
         var status = ParseStatus(FirstStatusRedText(doc));
@@ -132,14 +127,8 @@ public partial class ManhuaguiSource(IHttpClientFactory httpClientFactory) : ISo
 
         var statusLi = doc.QuerySelector("li.status");
         var reds = statusLi?.QuerySelectorAll("span.red").ToList();
-        var latestHref = statusLi?.QuerySelector("a.blue")?.GetAttribute("href");
-        var latestDateText = reds is { Count: > 1 } ? reds[1].TextContent.Trim() : null;
-        DateTime? latestDate = latestDateText is not null &&
-            DateTime.TryParseExact(
-                latestDateText, "yyyy-MM-dd", CultureInfo.InvariantCulture,
-                DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var parsedDate)
-                ? parsedDate
-                : null;
+        var latestHref = statusLi?.AttrOf("a.blue", "href");
+        var latestDate = reds is { Count: > 1 } ? UtcDate.ParseExact(reds[1].TextContent.Trim(), "yyyy-MM-dd") : null;
 
         var chapters = new List<SourceChapter>();
         var chapterDiv = doc.QuerySelector("div.chapter");
@@ -147,7 +136,7 @@ public partial class ManhuaguiSource(IHttpClientFactory httpClientFactory) : ISo
             ?? Enumerable.Empty<IElement>();
         foreach (var heading in headings)
         {
-            var sectionName = heading.QuerySelector("span")?.TextContent.Trim() ?? "";
+            var sectionName = heading.TextOf("span") ?? "";
             var listContainer = FindChapterListContainer(heading);
             if (listContainer is null || SkippedSectionMarkers.Any(sectionName.Contains))
             {
@@ -205,13 +194,9 @@ public partial class ManhuaguiSource(IHttpClientFactory httpClientFactory) : ISo
         var encodedPath = "/" + string.Join('/',
             data.Path.Split('/', StringSplitOptions.RemoveEmptyEntries).Select(Uri.EscapeDataString)) + "/";
 
-        var headers = new Dictionary<string, string> { ["Referer"] = $"{BaseUrl}/" };
-        var pages = data.Files
-            .Select(file => new PageRequest(
-                $"https://i.hamreus.com{encodedPath}{file}?e={data.Sl.E}&m={data.Sl.M}", headers))
-            .ToList();
-
-        return new ChapterPages(pages);
+        return new ChapterPages(data.Files
+            .Select(file => $"https://i.hamreus.com{encodedPath}{file}?e={data.Sl.E}&m={data.Sl.M}")
+            .ToPageRequests(BaseUrl));
     }
 
     // ── Helpers ───────────────────────────────────────────────────────
@@ -225,10 +210,9 @@ public partial class ManhuaguiSource(IHttpClientFactory httpClientFactory) : ISo
     /// </summary>
     private async Task<IHtmlDocument> GetSeriesDocumentAsync(string sourceSeriesId, CancellationToken ct)
     {
-        var html = await Client.GetStringAsync($"comic/{sourceSeriesId}/", ct);
-        var doc = await Parser.ParseDocumentAsync(html, ct);
+        var doc = await Client.GetDocumentAsync($"comic/{sourceSeriesId}/", ct);
 
-        var viewState = doc.QuerySelector("input#__VIEWSTATE")?.GetAttribute("value");
+        var viewState = doc.AttrOf("input#__VIEWSTATE", "value");
         if (string.IsNullOrEmpty(viewState))
         {
             return doc;
@@ -238,7 +222,7 @@ public partial class ManhuaguiSource(IHttpClientFactory httpClientFactory) : ISo
         var target = doc.QuerySelector("#erroraudit_show");
         if (!string.IsNullOrEmpty(decompressed) && target is not null)
         {
-            var hiddenDoc = await Parser.ParseDocumentAsync(decompressed, ct);
+            var hiddenDoc = await HtmlRead.ParseAsync(decompressed, ct);
             target.InnerHtml = hiddenDoc.Body?.InnerHtml ?? decompressed;
         }
 
@@ -286,7 +270,7 @@ public partial class ManhuaguiSource(IHttpClientFactory httpClientFactory) : ISo
     }
 
     private static string? FirstStatusRedText(IHtmlDocument doc) =>
-        doc.QuerySelector("li.status span.red")?.TextContent.Trim();
+        doc.TextOf("li.status span.red");
 
     private static string? ParseStatus(string? statusText) => statusText switch
     {

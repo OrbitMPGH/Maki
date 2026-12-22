@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 using AngleSharp.Dom;
-using AngleSharp.Html.Parser;
 using Maki.Core.Http;
 using Maki.Core.Parsing;
 using Maki.Core.Sources;
@@ -22,8 +21,6 @@ namespace Maki.Sources.AnimeSama;
 public class AnimeSamaSource(IHtmlFetcher htmlFetcher) : ISource
 {
     private readonly IHtmlFetcher _fetcher = htmlFetcher.For("animesama");
-
-    private static readonly HtmlParser Parser = new();
 
     private static readonly Regex PanneauScanPattern =
         new("""panneauScan\("(.+?)"\s*,\s*"(.+?)"\)""", RegexOptions.Compiled);
@@ -71,21 +68,20 @@ public class AnimeSamaSource(IHtmlFetcher htmlFetcher) : ISource
     public async Task<IReadOnlyList<SourceSeriesResult>> SearchAsync(string title, CancellationToken ct = default)
     {
         var url = $"{BaseUrl}/catalogue/?type[]=Scans&search={Uri.EscapeDataString(title)}&page=1";
-        var html = await _fetcher.GetHtmlAsync(url, ct);
-        var doc = await Parser.ParseDocumentAsync(html, ct);
+        var doc = await _fetcher.GetDocumentAsync(url, ct);
 
         var results = new List<SourceSeriesResult>();
         foreach (var card in doc.QuerySelectorAll("#list_catalog > div.catalog-card"))
         {
-            var href = card.QuerySelector("a[href]")?.GetAttribute("href");
+            var href = card.AttrOf("a[href]", "href");
             var seriesId = SlugFromHref(href);
-            var titleText = card.QuerySelector("h2.card-title")?.TextContent.Trim();
+            var titleText = card.TextOf("h2.card-title");
             if (seriesId is null || string.IsNullOrEmpty(titleText))
             {
                 continue;
             }
 
-            var cover = card.QuerySelector("img.card-image")?.GetAttribute("src");
+            var cover = card.AttrOf("img.card-image", "src");
             results.Add(new SourceSeriesResult(seriesId, titleText, $"{BaseUrl}/catalogue/{seriesId}/", cover));
         }
 
@@ -96,13 +92,13 @@ public class AnimeSamaSource(IHtmlFetcher htmlFetcher) : ISource
     {
         var slug = Slug(sourceSeriesId);
         var html = await _fetcher.GetHtmlAsync($"{BaseUrl}/catalogue/{slug}/", ct);
-        var doc = await Parser.ParseDocumentAsync(html, ct);
+        var doc = await HtmlRead.ParseAsync(html, ct);
 
-        var title = doc.QuerySelector("div.my-2 h1")?.TextContent.Trim();
-        var synopsis = doc.QuerySelector("p#synopsisText")?.TextContent.Trim();
+        var title = doc.TextOf("div.my-2 h1");
+        var synopsis = doc.TextOf("p#synopsisText");
         var cover = ImgOeuvreSrcPattern.Match(html) is { Success: true } imgMatch
             ? imgMatch.Groups[1].Value
-            : doc.QuerySelector("meta[property='og:image']")?.GetAttribute("content");
+            : doc.AttrOf("meta[property='og:image']", "content");
         var status = StatusFrom(doc);
 
         return new SourceSeriesDetail(
@@ -176,14 +172,9 @@ public class AnimeSamaSource(IHtmlFetcher htmlFetcher) : ISource
                 $"animesama: chapter '{label}' of '{resolvedId}' has 0 pages (position {position})");
         }
 
-        var headers = new Dictionary<string, string> { ["Referer"] = $"{BaseUrl}/" };
-        var pages = new List<PageRequest>(pageCount);
-        for (var n = 1; n <= pageCount; n++)
-        {
-            pages.Add(new PageRequest($"{BaseUrl}/s2/scans/{Uri.EscapeDataString(oeuvre)}/{position}/{n}.jpg", headers));
-        }
-
-        return new ChapterPages(pages);
+        return new ChapterPages(Enumerable.Range(1, pageCount)
+            .Select(n => $"{BaseUrl}/s2/scans/{Uri.EscapeDataString(oeuvre)}/{position}/{n}.jpg")
+            .ToPageRequests(BaseUrl));
     }
 
     /// <summary>Resolves a bare slug to "slug/panel" via the series page's first scan panel; a panel already
@@ -210,10 +201,9 @@ public class AnimeSamaSource(IHtmlFetcher htmlFetcher) : ISource
         LoadOeuvreAsync(string resolvedId, CancellationToken ct)
     {
         var scanUrl = $"{BaseUrl}/catalogue/{resolvedId}/";
-        var html = await _fetcher.GetHtmlAsync(scanUrl, ct);
-        var doc = await Parser.ParseDocumentAsync(html, ct);
+        var doc = await _fetcher.GetDocumentAsync(scanUrl, ct);
 
-        var oeuvre = doc.QuerySelector("#titreOeuvre")?.TextContent.Trim();
+        var oeuvre = doc.TextOf("#titreOeuvre");
         if (string.IsNullOrEmpty(oeuvre))
         {
             throw new InvalidOperationException($"animesama: no #titreOeuvre on {scanUrl}");
@@ -423,22 +413,5 @@ public class AnimeSamaSource(IHtmlFetcher htmlFetcher) : ISource
 
     private static string Slug(string sourceSeriesId) => sourceSeriesId.Split('/', 2)[0];
 
-    private static string? SlugFromHref(string? href)
-    {
-        if (string.IsNullOrEmpty(href))
-        {
-            return null;
-        }
-
-        var path = Uri.TryCreate(href, UriKind.Absolute, out var uri) ? uri.AbsolutePath : href;
-        const string marker = "/catalogue/";
-        var index = path.IndexOf(marker, StringComparison.OrdinalIgnoreCase);
-        if (index < 0)
-        {
-            return null;
-        }
-
-        var tail = path[(index + marker.Length)..].Trim('/');
-        return tail.Length == 0 ? null : tail.Split('/')[0];
-    }
+    private static string? SlugFromHref(string? href) => UrlText.PathAfter(href, "/catalogue/")?.Split('/')[0];
 }

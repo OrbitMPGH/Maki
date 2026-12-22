@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Maki.Core.Parsing;
 using Maki.Core.Sources;
+using Maki.Sources.Common;
 
 namespace Maki.Sources.ManhwaWeb;
 
@@ -51,8 +52,8 @@ public class ManhwaWebSource(IHttpClientFactory httpClientFactory) : ISource
         // safety net, capped so a very generic query can't turn into an unbounded crawl.
         for (var page = 0; page < 3; page++)
         {
-            var root = await GetAsync($"manhwa/library?buscar={Uri.EscapeDataString(title)}&page={page}", ct);
-            if (!root.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.Array)
+            var root = await JsonRead.GetAsync(Client, $"manhwa/library?buscar={Uri.EscapeDataString(title)}&page={page}", ct);
+            if (!root.TryGetArray("data", out var data))
             {
                 break;
             }
@@ -65,17 +66,17 @@ public class ManhwaWebSource(IHttpClientFactory httpClientFactory) : ISource
                     continue;
                 }
 
-                var realId = item.TryGetProperty("real_id", out var r) ? r.GetString() : null;
+                var realId = item.GetString("real_id");
                 if (string.IsNullOrEmpty(realId))
                 {
                     continue;
                 }
 
-                var cover = item.TryGetProperty("_imagen", out var im) ? im.GetString() : null;
+                var cover = item.GetString("_imagen");
                 results.Add(new SourceSeriesResult(realId, TitleOf(item, realId), $"{BaseUrl}/manhwa/{realId}", cover));
             }
 
-            var hasNext = root.TryGetProperty("next", out var nextEl) && nextEl.ValueKind == JsonValueKind.True;
+            var hasNext = root.IsTrue("next");
             if (!hasNext)
             {
                 break;
@@ -87,13 +88,13 @@ public class ManhwaWebSource(IHttpClientFactory httpClientFactory) : ISource
 
     public async Task<SourceSeriesDetail> GetSeriesAsync(string sourceSeriesId, CancellationToken ct = default)
     {
-        var root = await GetAsync($"manhwa/see/{sourceSeriesId}", ct);
-        var realId = root.TryGetProperty("real_id", out var r) ? r.GetString() : null;
+        var root = await JsonRead.GetAsync(Client, $"manhwa/see/{sourceSeriesId}", ct);
+        var realId = root.GetString("real_id");
         var id = string.IsNullOrEmpty(realId) ? sourceSeriesId : realId;
 
-        var cover = root.TryGetProperty("_imagen", out var im) ? im.GetString() : null;
-        var synopsis = root.TryGetProperty("_sinopsis", out var s) ? s.GetString() : null;
-        var status = root.TryGetProperty("_status", out var st) ? st.GetString() : null;
+        var cover = root.GetString("_imagen");
+        var synopsis = root.GetString("_sinopsis");
+        var status = root.GetString("_status");
 
         return new SourceSeriesDetail(id, TitleOf(root, id), $"{BaseUrl}/manhwa/{id}", cover, synopsis, status);
     }
@@ -101,13 +102,13 @@ public class ManhwaWebSource(IHttpClientFactory httpClientFactory) : ISource
     public async Task<IReadOnlyList<SourceChapter>> ListChaptersAsync(
         string sourceSeriesId, string? languageFilter = null, CancellationToken ct = default)
     {
-        var root = await GetAsync($"manhwa/see/{sourceSeriesId}", ct);
-        var realId = root.TryGetProperty("real_id", out var r) ? r.GetString() : null;
+        var root = await JsonRead.GetAsync(Client, $"manhwa/see/{sourceSeriesId}", ct);
+        var realId = root.GetString("real_id");
         realId = string.IsNullOrEmpty(realId) ? sourceSeriesId : realId;
-        var internalId = root.TryGetProperty("_id", out var idEl) ? idEl.GetString() : null;
+        var internalId = root.GetString("_id");
         internalId = string.IsNullOrEmpty(internalId) ? realId : internalId;
 
-        if (!root.TryGetProperty("chapters", out var rows) || rows.ValueKind != JsonValueKind.Array)
+        if (!root.TryGetArray("chapters", out var rows))
         {
             throw new InvalidOperationException(
                 $"ManhwaWeb manhwa/see/{sourceSeriesId} has a missing or non-array 'chapters'");
@@ -163,25 +164,17 @@ public class ManhwaWebSource(IHttpClientFactory httpClientFactory) : ISource
         if (!body.TrimStart().StartsWith('{'))
         {
             throw new InvalidOperationException(
-                $"ManhwaWeb pages endpoint returned a non-JSON response for chapter {chapter.SourceChapterId}: {(body.Length <= 100 ? body : body[..100])}");
+                $"ManhwaWeb pages endpoint returned a non-JSON response for chapter {chapter.SourceChapterId}: {BodyText.Snippet(body)}");
         }
 
         using var doc = JsonDocument.Parse(body);
-        var pages = new List<PageRequest>();
-        if (doc.RootElement.TryGetProperty("chapter", out var chapterEl) &&
-            chapterEl.TryGetProperty("img", out var imgArray) &&
-            imgArray.ValueKind == JsonValueKind.Array)
-        {
-            var headers = new Dictionary<string, string> { ["Referer"] = $"{BaseUrl}/" };
-            foreach (var img in imgArray.EnumerateArray())
-            {
-                var url = img.ValueKind == JsonValueKind.String ? img.GetString() : null;
-                if (!string.IsNullOrEmpty(url) && url.StartsWith("http", StringComparison.OrdinalIgnoreCase))
-                {
-                    pages.Add(new PageRequest(url, headers));
-                }
-            }
-        }
+        List<PageRequest> pages = doc.RootElement.TryGetProperty("chapter", out var chapterEl) &&
+                                  chapterEl.TryGetArray("img", out var imgArray)
+            ? imgArray.EnumerateArray()
+                .Select(img => img.ValueKind == JsonValueKind.String ? img.GetString() : null)
+                .Where(url => url is not null && url.StartsWith("http", StringComparison.OrdinalIgnoreCase))
+                .ToPageRequests(BaseUrl)
+            : [];
 
         // No paid chapters on this site, so an empty page list here means something is actually
         // wrong (not yet uploaded, or the "roto" flag marking it broken) rather than a locked
@@ -189,9 +182,7 @@ public class ManhwaWebSource(IHttpClientFactory httpClientFactory) : ISource
         // instead of writing an empty CBZ or failing the chapter permanently.
         if (pages.Count == 0)
         {
-            var roto = doc.RootElement.TryGetProperty("roto", out var rotoEl) && rotoEl.ValueKind == JsonValueKind.String
-                ? rotoEl.GetString()
-                : null;
+            var roto = doc.RootElement.StringOrNull("roto");
             var reason = !string.IsNullOrEmpty(roto) && !string.Equals(roto, "no", StringComparison.OrdinalIgnoreCase)
                 ? $"roto={roto}"
                 : "no pages in the response";
@@ -203,13 +194,13 @@ public class ManhwaWebSource(IHttpClientFactory httpClientFactory) : ISource
 
     private static string TitleOf(JsonElement element, string fallback)
     {
-        var nameEsp = element.TryGetProperty("name_esp", out var ne) ? ne.GetString() : null;
+        var nameEsp = element.GetString("name_esp");
         if (!string.IsNullOrWhiteSpace(nameEsp))
         {
             return nameEsp;
         }
 
-        var theRealName = element.TryGetProperty("the_real_name", out var tr) ? tr.GetString() : null;
+        var theRealName = element.GetString("the_real_name");
         return string.IsNullOrWhiteSpace(theRealName) ? fallback : theRealName;
     }
 
@@ -220,29 +211,20 @@ public class ManhwaWebSource(IHttpClientFactory httpClientFactory) : ISource
     /// </summary>
     private static (string? Link, long? Create) TranslatedLinkAndTimestamp(JsonElement row)
     {
-        var link = row.TryGetProperty("link", out var linkEl) && linkEl.ValueKind == JsonValueKind.String
-            ? linkEl.GetString()
-            : null;
-        long? create = row.TryGetProperty("create", out var createEl) && createEl.ValueKind == JsonValueKind.Number
-            ? createEl.GetInt64()
-            : null;
+        var link = row.StringOrNull("link");
+        var create = row.Int64OrNull("create");
 
         if (link is not null && create is not null)
         {
             return (link, create);
         }
 
-        if (row.TryGetProperty("versions", out var versions) &&
-            versions.ValueKind == JsonValueKind.Array &&
+        if (row.TryGetArray("versions", out var versions) &&
             versions.GetArrayLength() > 0)
         {
             var first = versions[0];
-            link ??= first.TryGetProperty("link", out var vLinkEl) && vLinkEl.ValueKind == JsonValueKind.String
-                ? vLinkEl.GetString()
-                : null;
-            create ??= first.TryGetProperty("create", out var vCreateEl) && vCreateEl.ValueKind == JsonValueKind.Number
-                ? vCreateEl.GetInt64()
-                : null;
+            link ??= first.StringOrNull("link");
+            create ??= first.Int64OrNull("create");
         }
 
         return (link, create);
@@ -266,12 +248,5 @@ public class ManhwaWebSource(IHttpClientFactory httpClientFactory) : ISource
         }
 
         return (segment, link);
-    }
-
-    private async Task<JsonElement> GetAsync(string path, CancellationToken ct)
-    {
-        var body = await Client.GetStringAsync(path, ct);
-        using var doc = JsonDocument.Parse(body);
-        return doc.RootElement.Clone();
     }
 }
