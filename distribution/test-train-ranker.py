@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import contextlib
+import hashlib
 import importlib.util
 import json
 import math
+import sqlite3
 import sys
 import tempfile
 import unittest
@@ -85,6 +88,13 @@ class TrainingReaders(unittest.TestCase):
             with self.assertRaises(tr.TrainingReaderError):
                 tr.load_pool(write_pool(Path(folder), DEV + CONFIRM[:1]), "dated")
 
+    def test_folds_of_another_split_are_refused(self):
+        folds = dict.fromkeys(("taste", "feel", "ease", "coread"), "1,2,3,4")
+        with tempfile.TemporaryDirectory() as folder:
+            for meta in ({"artifactFolds": folds}, {"artifactFolds": folds, "foldUsers": "0/5"}, {"foldUsers": "0/5"}):
+                with self.assertRaises(tr.TrainingReaderError):
+                    tr.load_pool(write_pool(Path(folder), DEV, meta=meta), "dated")
+
     def test_a_pool_whose_channels_saw_its_readers_does_not_load(self):
         for channel, folds in (("ease", "all"), ("taste", "0,1,2"), ("feel", "off")):
             meta = {"artifactFolds": dict.fromkeys(("taste", "feel", "ease", "coread"), "1,2,3") | {channel: folds}}
@@ -141,7 +151,17 @@ class ModelFile(unittest.TestCase):
         np.testing.assert_allclose(model.raw(full), seen[-1], atol=1e-5)
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "m.db"
-            tr.write_model(path, model, "1,2,3", "test", {"dated": 3})
+            cohort = Path(folder) / "cohort.json"
+            cohort.write_text(json.dumps({"readers": [{"user_id": u} for u in DEV]}), encoding="utf-8")
+            write = lambda users, files: tr.write_model(path, model, "1,2,3", "test", users, files)  # noqa: E731
+            for users, files in (({"dated": DEV}, []), ({"dated": CONFIRM[:1]}, [cohort]), ({"holdout": GRADED[:1]}, [])):
+                with self.assertRaises(tr.TrainingReaderError):
+                    write(users, files)
+            write({"dated": DEV, "holdout": HOLDOUT}, [cohort])
+            with contextlib.closing(sqlite3.connect(path)) as con:
+                meta = dict(con.execute("SELECT key, value FROM meta"))
+            self.assertEqual(meta["trainingCohorts"], hashlib.sha256(cohort.read_bytes()).hexdigest())
+            self.assertEqual(json.loads(meta["trainingReaders"]), {"dated": len(DEV), "holdout": len(HOLDOUT)})
             np.testing.assert_allclose(tr.read_model(path).predict(full), model.predict(full), atol=1e-5)
 
     def test_interactions_follow_the_schema(self):

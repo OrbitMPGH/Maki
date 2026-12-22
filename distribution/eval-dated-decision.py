@@ -19,17 +19,20 @@ Both arms must be scored with the app's seed weights. A candidate that changes t
 --weighting-change; when nothing else changes, its equal-weight readN@40 pages are the baseline's own
 and no readN report is asked for.
 
-A candidate with another ranker also needs --released <dir>, holding global/ and reader80/ from
-`eval-temporal.py released` with the picks of both arms beside each cohort.json. The app can only show
-titles that are out, 15 to 22% of the starts are not, and a trained model can learn to spot those.
+A candidate that changes anything but the seed weights also needs --released <dir>, holding global/ and
+reader80/ from `eval-temporal.py released` with the picks of both arms beside each cohort.json. The app
+can only show titles that are out, 15 to 22% of the starts are not, and a model can learn to spot those.
+
+A ranker trained on dated readers names their cohort files. Its readN report must have dropped them, and
+dev, where they live, can only be a diagnostic for it.
 
 The rule on `confirm`:
   primary   startN@40, the mean of the two cohorts: interval above 0 and gain at least MIN_GAIN.
   direction neither cohort's startN@40 goes down.
   guards    startN@40 on series that share no franchise or creator with the shelf, on series
             released before the cutoff, and per third of readers by how famous their shelf is; famous
-            titles the reader passed over; pages shared between readers; the readN@40 report; for another
-            ranker, the primary again on titles released by the cutoff.
+            titles the reader passed over; pages shared between readers; the readN@40 report; the
+            primary again on titles released before the cutoff, unless only seed weights changed.
   reported  readers with a start in the first ten picks, and startN@10. Too noisy to gate: the
             confirm interval is about 1.5 points either way.
 
@@ -88,6 +91,8 @@ REPS = 4000
 SEED = 20261222
 # The page weights both arms are scored with unless the change under test is the weighting itself.
 APP_WEIGHTS = "shelf:halflife=180,undated=0.1"
+
+MISSING_RELEASED = "missing_released_pages"
 
 METRICS = ("startn40", "startn_new40", "startn40_pre", "startn40_post", "startn10", "start_hit10", "passed")
 
@@ -222,14 +227,23 @@ def readn_gate(
     return gate, problems
 
 
-def needs_released(engines: dict[str, dict | None]) -> bool:
-    """Whether the candidate orders pages with a ranker the baseline does not have."""
-    return "ranker" in engine_differences(engines["base"], engines["cand"]) \
-        and (engines["cand"] or {}).get("ranker") != "off"
+def training_reader_problems(engines: dict[str, dict | None], readn_report: dict | None, split: str) -> list[str]:
+    """Whether a new ranker is graded on dated readers it was trained on."""
+    a, b = (engines[role] or {} for role in ("base", "cand"))
+    if a.get("ranker") == b.get("ranker"):
+        return []
+    named = [e.get("rankerCohorts") for e in (a, b)]
+    if None in named:
+        return ["ranker_training_not_recorded"]
+    cohorts = {c for text in named for c in text.split(",") if c}
+    problems = ["ranker_trained_on_dev_readers"] if cohorts and split == "dev" else []
+    if not cohorts <= set((readn_report or {}).get("droppedCohorts") or []):
+        problems.append("readn_report_keeps_training_readers")
+    return problems
 
 
 def released_gate(slices: list[DatedSlice], split: str, reps: int) -> dict:
-    """The primary's own rule on pages and starts limited to titles released by the cutoff."""
+    """The primary's own rule on pages and starts limited to titles released before the cutoff."""
     primary = evaluate(slices, split, {"name": "", "passed": True}, reps=reps)["gates"][0]
     return primary | {"name": "startN@40, released titles only", "kind": "guard"}
 
@@ -371,14 +385,23 @@ def evaluate(
     if released:
         gates.append(released_gate(released, split, reps))
         problems += [f"released:{x}" for s in released for x in s.problems]
+    elif MISSING_RELEASED in problems:
+        gates.append({
+            "name": "startN@40, released titles only", "kind": "guard", "point": math.nan, "ci95": [math.nan, math.nan],
+            "rule": "not scored", "passed": False,
+        })
+
+    def mean(column: np.ndarray) -> float:
+        # Released-only slices have no start after the cutoff.
+        return float(np.nanmean(column)) if np.isfinite(column).any() else math.nan
 
     reported = {}
     for name in ("start_hit10", "startn10", "startn40_post"):
         pt, ci = pooled(name)
         reported[name] = {
             "point": pt, "ci95": ci,
-            "base": float(np.mean([np.nanmean(s.base[name]) for s in slices])),
-            "cand": float(np.mean([np.nanmean(s.cand[name]) for s in slices])),
+            "base": float(np.mean([mean(s.base[name]) for s in slices])),
+            "cand": float(np.mean([mean(s.cand[name]) for s in slices])),
         }
 
     passed = all(g["passed"] for g in gates)
@@ -450,9 +473,13 @@ def _pages_looked_at(row: dict) -> tuple | None:
     """The page files of both arms, or None for a row that is not a decision (eval-temporal.py grade)."""
     if "base" not in row:
         return None
-    return tuple(
+    full = tuple(
         (cohort, about[row[role]]["picksTsvSha256"])
         for cohort, about in sorted(row["pages"].items()) for role in ("base", "cand")
+    )
+    return full + tuple(
+        (f"released:{cohort}", pages[row[role]])
+        for cohort, pages in sorted(row.get("released", {}).items()) for role in ("base", "cand")
     )
 
 
@@ -463,6 +490,10 @@ def log_look(path: Path, rep: dict) -> str:
         "base": rep["base"], "cand": rep["cand"], "verdict": rep["verdict"],
         "startn40": rep["gates"][0]["point"], "ci95": rep["gates"][0]["ci95"], "pages": pages,
     }
+    if rep.get("releasedProvenance"):
+        row["released"] = {
+            c: {v: a["picksTsvSha256"] for v, a in about.items()} for c, about in rep["releasedProvenance"].items()
+        }
     earlier = et.append_look(path, row)
     seen = [_pages_looked_at(r) for r in earlier]
     if _pages_looked_at(row) in seen:
@@ -472,20 +503,24 @@ def log_look(path: Path, rep: dict) -> str:
     return f"look {len(earlier) + 1}{again}"
 
 
-def load_released(a: argparse.Namespace, cat, provenance: dict) -> list[DatedSlice]:
+def load_released(a: argparse.Namespace, cat, provenance: dict) -> tuple[list[DatedSlice], dict]:
     """The released-only slices, once they are known to be the same cohorts and engines."""
-    slices = []
+    slices, abouts = [], {}
     for name, full in (("global", a.global_cohort), ("reader80", a.reader80_cohort)):
         path = a.released / name / "cohort.json"
         parent = json.loads(Path(full).read_text(encoding="utf-8"))["requestsJsonlSha256"]
-        if json.loads(path.read_text(encoding="utf-8")).get("releasedFrom") != parent:
+        cohort = json.loads(path.read_text(encoding="utf-8"))
+        if cohort.get("releasedFrom") != parent or any(
+            r.get("max_publish_date") != et.released_by(et.parse_iso_date(r["t_cut"])).isoformat() for r in cohort["readers"]
+        ):
             raise et.GradeError(f"{path} was not derived from {full} (eval-temporal.py released)")
         part, about = load_slice(name, str(path), str(path.parent), a.base, a.cand, cat, a.split, a.weighting_change)
         for v in (a.base, a.cand):
             if any(about[v][k] != provenance[name][v][k] for k in ("engine", "seedWeighting")):
                 raise et.GradeError(f"the released-only '{name}' pages of '{v}' come from another engine or seed weights")
         slices.append(part)
-    return slices
+        abouts[name] = about
+    return slices, abouts
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -501,7 +536,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--listed", required=True)
     p.add_argument("--readn", type=Path, help="JSON report of eval-decision.py for the same two variants")
     p.add_argument("--released", type=Path,
-                   help="folder with the released-only global/ and reader80/ cohorts and picks; needed for another ranker")
+                   help="folder with the released-only global/ and reader80/ cohorts and picks; needed unless only seed weights change")
     p.add_argument("--looks", type=Path, help="log of confirm looks; required for --split confirm")
     p.add_argument("--weighting-change", action="store_true",
                    help="the candidate's seed weights are part of the change under test")
@@ -522,17 +557,19 @@ def main(argv: list[str] | None = None) -> int:
             if one["engine"] != two["engine"] or one["seedWeighting"] != two["seedWeighting"]:
                 raise et.GradeError(f"the two cohorts scored '{v}' with different engines or seed weights")
         engines = {role: provenance["global"][v]["engine"] for role, v in (("base", a.base), ("cand", a.cand))}
-        released = load_released(a, cat, provenance) if a.released else None
+        released, released_about = load_released(a, cat, provenance) if a.released else (None, None)
     except (et.GradeError, FileNotFoundError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
 
     readn_report = json.loads(a.readn.read_text(encoding="utf-8")) if a.readn else None
     readn, problems = readn_gate(readn_report, a.base, a.cand, engines, a.split)
-    if released is None and needs_released(engines):
-        problems.append("missing_released_pages")
+    problems += training_reader_problems(engines, readn_report, a.split)
+    if released is None and engine_differences(engines["base"], engines["cand"]):
+        problems.append(MISSING_RELEASED)
     rep = evaluate([s for s, _ in loaded], a.split, readn, problems, released=released)
     rep["base"], rep["cand"], rep["provenance"] = a.base, a.cand, provenance
+    rep["releasedProvenance"] = released_about
     rep["readnSha256"] = hashlib.sha256(a.readn.read_bytes()).hexdigest() if a.readn else None
     look = f"\nconfirm {log_look(a.looks, rep)} in {a.looks}" if a.split == "confirm" else ""
     print(format_report(rep) + look)

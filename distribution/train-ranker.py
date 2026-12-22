@@ -75,11 +75,17 @@ def require_trainable(users, source: str) -> None:
 
 
 def require_unseen(meta: dict, fold: int) -> None:
-    """Refuse a pool whose channels were built from the readers it holds, or from the reserve."""
+    """Refuse a pool whose channels were built from the readers it holds, or from the reserve.
+
+    Fold numbers only mean the same readers inside one split, so both sides must use the graded one:
+    1,2,3,4 of five folds holds readers of fold 0 of four.
+    """
+    if not str(meta["foldUsers"]).endswith(f"/{GRADED_FOLD[1]}"):
+        raise TrainingReaderError(f"the pool's readers are fold {meta['foldUsers']}, not one of {GRADED_FOLD[1]} folds")
     for name in ("taste", "feel", "ease", "coread"):
         folds = str((meta.get("artifactFolds") or {}).get(name, "missing"))
         trained = {f.strip() for f in folds.split(",")}
-        if not all(f.isdigit() for f in trained) or {str(fold), str(GRADED_FOLD[0])} & trained:
+        if not trained <= {str(f) for f in range(GRADED_FOLD[1])} - {str(fold), str(GRADED_FOLD[0])}:
             raise TrainingReaderError(f"channel '{name}' was built from folds '{folds}'")
         if (meta.get("artifactReserves") or {}).get(name) != up.DEFAULT_RESERVE_SPEC:
             raise TrainingReaderError(f"channel '{name}' does not hold out {up.DEFAULT_RESERVE_SPEC}")
@@ -489,7 +495,21 @@ def read_model(path: Path) -> Model:
     return Model(weights, bias, trees, scale, intercept)
 
 
-def write_model(path: Path, model: Model, training_fold: str, gain_mode: str, readers: dict[str, int]) -> str:
+def write_model(
+    path: Path, model: Model, training_fold: str, gain_mode: str, readers: dict[str, set[int]], cohorts: list[Path],
+) -> str:
+    """`readers` holds the reader ids per training source; only their counts are stored.
+
+    `training_fold` names the folds of the holdout readers. The dated ones are all in the graded fold,
+    so they are named by the cohort.json files they come from, and eval-dated-decision.py asks that the
+    readN guard was run without those (`eval-decision.py --drop-readers` with the same files).
+    """
+    for source, users in readers.items():
+        require_trainable(users, source)
+    named = {int(r["user_id"]) for p in cohorts for r in json.loads(Path(p).read_text(encoding="utf-8"))["readers"]}
+    missing = {int(u) for u in readers.get("dated", ())} - named
+    if missing:
+        raise TrainingReaderError(f"{len(missing)} dated training readers are in none of the cohort files")
     payload = pack(model.weights, model.bias, model.trees, model.scale, model.intercept)
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -502,7 +522,8 @@ def write_model(path: Path, model: Model, training_fold: str, gain_mode: str, re
         "trainingFold": training_fold, "reserveSpec": up.DEFAULT_RESERVE_SPEC,
         "treeCount": str(len(model.trees)), "features": ",".join(FEATURES[i] for i in used),
         "outputScale": f"{model.scale:.8f}", "outputIntercept": f"{model.intercept:.8f}",
-        "gainMode": gain_mode, "trainingReaders": json.dumps(readers, sort_keys=True),
+        "gainMode": gain_mode, "trainingReaders": json.dumps({k: len(set(v)) for k, v in readers.items()}, sort_keys=True),
+        "trainingCohorts": ",".join(sorted(hashlib.sha256(Path(p).read_bytes()).hexdigest() for p in cohorts)),
         "payloadSha256": hashlib.sha256(payload).hexdigest(),
     }
     con = sqlite3.connect(path)

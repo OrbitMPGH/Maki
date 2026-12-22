@@ -243,9 +243,9 @@ class EvalTemporalTests(unittest.TestCase):
             cohort = json.loads((out / "cohort.json").read_text(encoding="utf-8"))
             request, = [json.loads(line) for line in (out / "requests.jsonl").read_text(encoding="utf-8").splitlines()]
             kept, = cohort["readers"]
-            self.assertEqual((kept["row_idx"], kept["user_id"], kept["max_publish_date"]), (0, 8, "2025-01-01"))
-            self.assertEqual((kept["outcome_a"], kept["outcome_a_retained"], kept["outcome_b"]), ([2, 3, 6], [2], [2]))
-            self.assertEqual((request["user"], request["positives"], request["max_publish_date"]), (8, [2, 3, 6], "2025-01-01"))
+            self.assertEqual((kept["row_idx"], kept["user_id"], kept["max_publish_date"]), (0, 8, "2024-12-31"))
+            self.assertEqual((kept["outcome_a"], kept["outcome_a_retained"], kept["outcome_b"]), ([2, 6], [2], [2]))
+            self.assertEqual((request["user"], request["positives"], request["max_publish_date"]), (8, [2, 6], "2024-12-31"))
             self.assertEqual(cohort["releasedFrom"], sha)
             self.assertEqual(cohort["requestsJsonlSha256"], et.sha256_file(out / "requests.jsonl"))
 
@@ -256,7 +256,7 @@ class EvalTemporalTests(unittest.TestCase):
             self.assertEqual(run(src, out), 2)
 
         # A title out after the cutoff is a leak on these pages, and is allowed on the full ones.
-        for limit, leaks in ((None, 0), ("2025-01-01", 1)):
+        for limit, leaks in ((None, 0), ("2024-12-31", 1)):
             row = reader(0, 7, [], []) | {"all_listed": [1], "all_dropped": [], "single_day_share": 0.1}
             row |= {"max_publish_date": limit} if limit else {}
             ev = et.evaluate_variant_on_subset(

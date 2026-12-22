@@ -21,6 +21,7 @@ Statistical fixes over eval-next-gates.py:
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
 import sqlite3
@@ -29,6 +30,10 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import user_partition as up  # noqa: E402
 
 
 @dataclass
@@ -374,8 +379,12 @@ def load_slice(
 
 
 def load_reader_ids(paths: list[Path]) -> set[int]:
-    """Reader ids of `eval-temporal.py prepare` cohort files."""
-    return {int(r["user_id"]) for p in paths for r in json.loads(p.read_text(encoding="utf-8"))["readers"]}
+    """The readers of `eval-temporal.py prepare` cohort files a ranker may be trained on.
+
+    The files also hold the confirm two thirds, which train-ranker.py refuses, so those stay graded.
+    """
+    ids = {int(r["user_id"]) for p in paths for r in json.loads(p.read_text(encoding="utf-8"))["readers"]}
+    return {u for u in ids if up.dated_split(u) == "dev"}
 
 
 def drop_readers(sl: SliceData, readers: set[int]) -> SliceData:
@@ -1032,6 +1041,7 @@ def main(argv: list[str] | None = None) -> int:
         {name: pdir for name, _, pdir in map(_parse_slice_arg, a.slices)}, a.base, a.cand
     )
     report["droppedReaders"] = dropped
+    report["droppedCohorts"] = sorted(hashlib.sha256(p.read_bytes()).hexdigest() for p in a.drop_readers)
     print(_fmt_report(report))
     if dropped:
         print("  readers left out because the ranker was trained on them: "

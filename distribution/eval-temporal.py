@@ -815,9 +815,17 @@ def cmd_prepare(args: argparse.Namespace) -> int:
     return 0
 
 
+def released_by(cutoff: date) -> date:
+    """The last release date the app could show at the cutoff. The day itself is left out, like in
+    `is_post_cutoff_release`: a title known only by its year is dated 1 January, the global cutoff."""
+    return cutoff - timedelta(days=1)
+
+
 def cmd_released(args: argparse.Namespace) -> int:
-    """A prepared cohort as the app would see it: titles released after the cutoff are neither
-    candidates nor targets. Seeds and readers stay, except readers left with too few targets."""
+    """A prepared cohort as the app would see it: titles released from the cutoff on are neither
+    candidates nor targets. Seeds and readers stay, except readers left with too few targets.
+
+    In the reader80 cohort a title known only by the year of a mid-year cutoff counts as released."""
     src, out_dir = Path(args.cohort_dir).resolve(), Path(args.out_dir).resolve()
     cohort = json.loads((src / "cohort.json").read_text(encoding="utf-8"))
     requests_sha = sha256_file(src / "requests.jsonl")
@@ -830,25 +838,26 @@ def cmd_released(args: argparse.Namespace) -> int:
         print("error: --dump does not match the cohort", file=sys.stderr)
         return 2
 
-    def released(ids: list[int], cutoff: date) -> list[int]:
+    def released(ids: list[int], last: date) -> list[int]:
         dates = {i: series_info.get(i) or {} for i in ids}
         dates = {i: effective_publish_date(s.get("published_start_date"), s.get("year")) for i, s in dates.items()}
-        return [i for i in ids if dates[i] is None or dates[i] <= cutoff]
+        return [i for i in ids if dates[i] is None or dates[i] <= last]
 
     starts = kept = 0
     readers, lines = [], []
     for reader, request in zip(cohort["readers"], requests, strict=True):
         cutoff = parse_iso_date(reader["t_cut"])
         assert cutoff is not None and request["user"] == reader["user_id"]
-        outcomes = {k: released(reader[k], cutoff) for k in ("outcome_a", "outcome_a_retained", "outcome_b")}
+        last = released_by(cutoff)
+        outcomes = {k: released(reader[k], last) for k in ("outcome_a", "outcome_a_retained", "outcome_b")}
         if max(len(outcomes["outcome_a"]), len(outcomes["outcome_b"])) < cohort["filters"]["min_targets"]:
             continue
         starts += len(reader["outcome_a"])
         kept += len(outcomes["outcome_a"])
-        readers.append(reader | outcomes | {"row_idx": len(readers), "max_publish_date": reader["t_cut"]})
+        readers.append(reader | outcomes | {"row_idx": len(readers), "max_publish_date": last.isoformat()})
         lines.append(json.dumps(request | {
             "positives": sorted({*outcomes["outcome_a"], *outcomes["outcome_b"]}),
-            "max_publish_date": reader["t_cut"],
+            "max_publish_date": last.isoformat(),
         }, separators=(",", ":")))
 
     out_dir.mkdir(parents=True, exist_ok=True)

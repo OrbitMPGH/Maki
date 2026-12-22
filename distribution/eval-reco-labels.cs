@@ -1240,6 +1240,7 @@ System.Text.Json.Nodes.JsonObject EngineOf(Variant variant)
         ["common"] = Content(variant.Recommender.CommonWeight > 0, variant.CommonPath ?? commonPathOverride),
         ["prior"] = Content(variant.PriorWeight != 0, variant.PriorPath),
         ["ranker"] = variant.RankerPath is null ? "off" : RankerPayloadSha256(variant.RankerPath),
+        ["rankerCohorts"] = variant.RankerPath is null ? "" : ReadTrainingCohorts(variant.RankerPath),
     };
 }
 
@@ -5183,6 +5184,16 @@ static string FileSha256(string path)
 {
     using var stream = File.OpenRead(path);
     return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(stream)).ToLowerInvariant();
+}
+
+/// <summary>Hashes of the dated cohort files a ranker was trained on (train-ranker.py), empty when it names none.</summary>
+static string ReadTrainingCohorts(string path)
+{
+    using var conn = new SqliteConnection($"Data Source={path};Mode=ReadOnly;Pooling=False");
+    conn.Open();
+    using var cmd = conn.CreateCommand();
+    cmd.CommandText = "SELECT value FROM meta WHERE key = 'trainingCohorts'";
+    return cmd.ExecuteScalar()?.ToString() ?? "";
 }
 
 static string? RankerPayloadSha256(string path)

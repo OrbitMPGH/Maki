@@ -18,7 +18,9 @@ Verifies every required operating characteristic before any candidate is graded:
 from __future__ import annotations
 
 import importlib.util
+import json
 import sys
+import tempfile
 from pathlib import Path
 
 import numpy as np
@@ -335,6 +337,12 @@ def test_trained_readers_are_dropped():
     assert cut.base_pages == [sl.base_pages[i] for i in kept]
     assert np.array_equal(cut.cand_metrics["readn"], sl.cand_metrics["readn"][kept])
     assert np.array_equal(cut.base_lost_next, sl.base_lost_next[kept])
+
+    # Only the readers a ranker may be trained on: a cohort file holds the confirm side too.
+    with tempfile.TemporaryDirectory() as tmp:
+        cohort = Path(tmp) / "cohort.json"
+        cohort.write_text(json.dumps({"readers": [{"user_id": u} for u in range(1, 13)]}), encoding="utf-8")
+        assert dec.load_reader_ids([cohort]) == {4, 8, 12}
 
 
 def main():
