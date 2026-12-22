@@ -81,4 +81,4 @@ dotnet run -c Release distribution/eval-reco-labels.cs -- library --fold-users 0
 python distribution/eval-dated-decision.py --split dev --base base --cand cand --global-cohort ... --reader80-cohort ... --readn <eval-decision.py --json report>
 ```
 
-`datehalflife` and `datefloor` move the weighting itself; a candidate may use them with `--weighting-change`, the baseline may not. When only the weighting differs, the readN guard has nothing to compare and passes without a report. Dated runs of one cohort can go in parallel, one process per variant, when each has its own config dir and EASE copy.
+`datehalflife` and `datefloor` move the weighting itself; a candidate may use them with `--weighting-change`, the baseline may not. `datedecay`, `daterank` and `dateshelf` replace it (`v13-recency-seeds.md`). When only the weighting differs, the readN guard has nothing to compare and passes without a report. Dated runs of one cohort can go in parallel, one process per variant, when each has its own config dir and EASE copy.

@@ -433,7 +433,7 @@ public class TasteInsightsService(
         // never steer picks or lanes, even when a duplicate local copy shares the MangaBaka id.
         var effectiveIds = seeded.EligibleIds.ToHashSet();
         var shelfPicks = ShelfPicks(index, vocab, library, readIds, effectiveReadIds, effectiveIds, shelfState);
-        var sideLanes = SideLanes(library, effectiveReadIds, effectiveIds, seeded.Weights);
+        var sideLanes = SideLanes(library, effectiveReadIds, effectiveIds, seeded.ShelfWeights ?? seeded.Weights);
 
         if (points.Count < TasteGroupMining.MinPoints)
         {

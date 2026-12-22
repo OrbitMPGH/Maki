@@ -105,7 +105,7 @@ public sealed record TasteTuning(
     /// reader's newest read. Applies to rated series too. 0 turns it off. See
     /// <see cref="TasteWeights.ForShelf"/> and distribution/history/v13-recency-seeds.md.
     /// </summary>
-    public double ShelfHalfLifeDays { get; init; }
+    public double ShelfHalfLifeDays { get; init; } = 180;
 
     /// <summary>
     /// What a series that was read at an unknown time keeps of its weight on a whole-shelf request. Left

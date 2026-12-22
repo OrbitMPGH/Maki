@@ -194,7 +194,7 @@ public class RecommendationServiceTasteTests : IDisposable
         SeedRating(old, 10);
         SeedSeries(303);
 
-        var (service, recommender) = Service(tuning: TasteTuning.Default with { ShelfHalfLifeDays = 180 });
+        var (service, recommender) = Service();
         await service.GetAsync(new RecommendationRequest(), new TestCurrentUser(1));
         await service.GetAsync(new RecommendationRequest(SeedIds: [101, 202]), new TestCurrentUser(1));
 
