@@ -370,8 +370,7 @@ public sealed partial class DirectReleaseTests : IDisposable
         using var separate = new DirectReleaseTests(new TestDb(file, connectionPerContext: true));
         var guid = separate.Volume(1, [1, 2, 3]);
 
-        // Every one gets as far as the gate before any may pass it. The contexts share one connection, so letting
-        // them read at the same time would fail on that instead.
+        // Every one gets as far as the gate before any may pass it.
         await DirectReleaseService.QueueGate.WaitAsync();
         List<Task<string>> grabs;
         try

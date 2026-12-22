@@ -23,8 +23,10 @@ namespace Maki.Api.Tests;
 
 public abstract class PageConversionTestBase : IDisposable
 {
-    private protected readonly UpgradeWorld _world = new UpgradeWorld().Seed();
+    private protected readonly UpgradeWorld _world;
     protected static readonly PageConversionSettings Webp = new(PageConversionFormat.Webp, PageConversionStop.Balanced, false);
+
+    private protected PageConversionTestBase(TestDb? database = null) => _world = new UpgradeWorld(db: database).Seed();
 
     public void Dispose() => _world.Dispose();
 
