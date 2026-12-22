@@ -175,7 +175,7 @@ public class MangakakalotSource(IHtmlFetcher htmlFetcher) : ISource
 
             var parsedOnPage = 0;
             var newOnPage = 0;
-            if (data.TryGetProperty("chapters", out var list) && list.ValueKind == JsonValueKind.Array)
+            if (data.TryGetArray("chapters", out var list))
             {
                 foreach (var entry in list.EnumerateArray())
                 {
@@ -198,8 +198,7 @@ public class MangakakalotSource(IHtmlFetcher htmlFetcher) : ISource
             }
 
             var hasMore = data.TryGetProperty("pagination", out var pagination)
-                          && pagination.TryGetProperty("has_more", out var more)
-                          && more.ValueKind == JsonValueKind.True;
+                          && pagination.IsTrue("has_more");
             if (!hasMore)
             {
                 break;
@@ -212,13 +211,13 @@ public class MangakakalotSource(IHtmlFetcher htmlFetcher) : ISource
 
     private SourceChapter? ToChapter(string seriesId, JsonElement entry)
     {
-        var slug = entry.TryGetProperty("chapter_slug", out var s) ? s.GetString() : null;
+        var slug = entry.GetString("chapter_slug");
         if (string.IsNullOrEmpty(slug))
         {
             return null;
         }
 
-        var label = entry.TryGetProperty("chapter_name", out var n) ? n.GetString() : null;
+        var label = entry.GetString("chapter_name");
         var parsed = ChapterNumberParser.Parse(label);
 
         // chapter_num is authoritative when present (it survives titles the parser can't read);
@@ -227,13 +226,7 @@ public class MangakakalotSource(IHtmlFetcher htmlFetcher) : ISource
             ? num.GetDecimal()
             : parsed.Number;
 
-        DateTime? releaseDate = entry.TryGetProperty("updated_at", out var updated)
-                                && updated.ValueKind == JsonValueKind.String
-                                && DateTime.TryParse(
-                                    updated.GetString(), CultureInfo.InvariantCulture,
-                                    DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var d)
-            ? d
-            : null;
+        DateTime? releaseDate = entry.UtcDateOrNull("updated_at");
 
         // A null Number is deduped by title downstream (ChapterIdentity), so it must never carry
         // a null Title too, or two different specials read as one chapter.
@@ -262,13 +255,10 @@ public class MangakakalotSource(IHtmlFetcher htmlFetcher) : ISource
             $"{BaseUrl}/manga/{seriesId}/{chapter.SourceChapterId}", ct);
 
         // The CDN 403s a request with no Referer, so the header rides along to the downloader.
-        var headers = new Dictionary<string, string> { ["Referer"] = $"{BaseUrl}/" };
 
         var pages = doc.QuerySelectorAll(".container-chapter-reader img")
             .Select(img => img.GetAttribute("src"))
-            .Where(src => !string.IsNullOrEmpty(src))
-            .Select(src => new PageRequest(src!, headers))
-            .ToList();
+            .ToPageRequests(BaseUrl);
 
         if (pages.Count == 0)
         {

@@ -124,7 +124,7 @@ public partial class TapasSource(IHttpClientFactory httpClientFactory) : ISource
             var root = await JsonRead.GetAsync(
                 Client, $"series/{sourceSeriesId}/episodes?page={page}&sort=OLDEST&max_limit={EpisodePageSize}", ct);
             if (!root.TryGetProperty("data", out var data) ||
-                !data.TryGetProperty("episodes", out var rows) || rows.ValueKind != JsonValueKind.Array)
+                !data.TryGetArray("episodes", out var rows))
             {
                 throw new InvalidOperationException($"Tapas series/{sourceSeriesId}/episodes has no episode array");
             }
@@ -167,7 +167,7 @@ public partial class TapasSource(IHttpClientFactory httpClientFactory) : ISource
 
         var article = doc.QuerySelector("article.viewer__body")
                       ?? throw new InvalidOperationException($"Tapas {path} has no episode viewer");
-        var headers = new Dictionary<string, string> { ["Referer"] = $"{BaseUrl}/" };
+        var headers = PageRequests.RefererHeader(BaseUrl);
         var pages = article.QuerySelectorAll("img.content__img")
             .Select(ImageUrl)
             .Where(u => u is not null)
@@ -243,7 +243,7 @@ public partial class TapasSource(IHttpClientFactory httpClientFactory) : ISource
     private static partial Regex ExtraTitle();
 
     private static bool Flag(JsonElement row, string name) =>
-        row.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.True;
+        row.IsTrue(name);
 
     private static bool IsNumeric(string value) => value.Length is > 0 and <= 18 && value.All(char.IsAsciiDigit);
 

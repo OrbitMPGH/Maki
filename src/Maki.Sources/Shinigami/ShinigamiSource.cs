@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using Maki.Core.Parsing;
 using Maki.Core.Sources;
+using Maki.Sources.Common;
 
 namespace Maki.Sources.Shinigami;
 
@@ -56,7 +57,7 @@ public class ShinigamiSource(IHttpClientFactory httpClientFactory) : ISource
     public async Task<IReadOnlyList<SourceSeriesResult>> SearchAsync(string title, CancellationToken ct = default)
     {
         var root = await GetAsync($"v1/manga/list?page=1&page_size=30&q={Uri.EscapeDataString(title)}", ct);
-        if (!root.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.Array)
+        if (!root.TryGetArray("data", out var data))
         {
             return [];
         }
@@ -70,9 +71,9 @@ public class ShinigamiSource(IHttpClientFactory httpClientFactory) : ISource
             }
 
             var id = idEl.GetString()!;
-            var name = item.TryGetProperty("title", out var t) ? t.GetString() : null;
+            var name = item.GetString("title");
             var cover = CoverUrl(item);
-            var description = item.TryGetProperty("description", out var d) ? d.GetString() : null;
+            var description = item.GetString("description");
 
             results.Add(new SourceSeriesResult(id, name ?? id, $"{BaseUrl}/series/{id}", cover, description));
         }
@@ -87,7 +88,7 @@ public class ShinigamiSource(IHttpClientFactory httpClientFactory) : ISource
 
         var title = data.TryGetProperty("title", out var t) ? t.GetString() ?? sourceSeriesId : sourceSeriesId;
         var cover = CoverUrl(data);
-        var description = data.TryGetProperty("description", out var desc) ? desc.GetString() : null;
+        var description = data.GetString("description");
         var status = data.TryGetProperty("status", out var s) && s.ValueKind == JsonValueKind.Number
             ? StatusName(s.GetInt32())
             : null;
@@ -160,14 +161,14 @@ public class ShinigamiSource(IHttpClientFactory httpClientFactory) : ISource
         if (!string.IsNullOrEmpty(baseUrl) &&
             data.TryGetProperty("chapter", out var ch) &&
             ch.TryGetProperty("path", out var pathEl) &&
-            ch.TryGetProperty("data", out var filesEl) && filesEl.ValueKind == JsonValueKind.Array)
+            ch.TryGetArray("data", out var filesEl))
         {
             // Trimmed on both sides and rejoined with explicit slashes: base_url has none today and
             // path is wrapped in them, but neither is guaranteed to stay that way.
             var path = pathEl.GetString()?.Trim('/');
             if (!string.IsNullOrEmpty(path))
             {
-                var headers = new Dictionary<string, string> { ["Referer"] = $"{BaseUrl}/" };
+                var headers = PageRequests.RefererHeader(BaseUrl);
                 foreach (var file in filesEl.EnumerateArray())
                 {
                     var name = file.GetString();
@@ -200,7 +201,7 @@ public class ShinigamiSource(IHttpClientFactory httpClientFactory) : ISource
         var rawNumber = numberEl.ValueKind == JsonValueKind.Number ? numberEl.GetRawText() : numberEl.GetString();
         var parsed = ChapterNumberParser.Parse(rawNumber);
 
-        var chapterTitle = row.TryGetProperty("chapter_title", out var titleEl) ? titleEl.GetString() : null;
+        var chapterTitle = row.GetString("chapter_title");
 
         // SourceChapterList.Normalize and ChapterIdentity key an unnumbered chapter on its Title, so
         // blank titles would all collapse into one row. A numbered chapter keeps a null Title; an
@@ -247,11 +248,7 @@ public class ShinigamiSource(IHttpClientFactory httpClientFactory) : ISource
         NonBlankString(item, "cover_portrait_url") ?? NonBlankString(item, "cover_image_url");
 
     private static string? NonBlankString(JsonElement item, string property) =>
-        item.TryGetProperty(property, out var value)
-        && value.ValueKind == JsonValueKind.String
-        && !string.IsNullOrWhiteSpace(value.GetString())
-            ? value.GetString()
-            : null;
+        item.NonBlankOrNull(property);
 
     private static string StatusName(int status) => status switch
     {

@@ -62,7 +62,7 @@ public partial class Manhwa18NetSource(IHtmlFetcher htmlFetcher) : ISource
     {
         var props = await GetPagePropsAsync($"{BaseUrl}/tim-kiem?q={Uri.EscapeDataString(title)}", ct);
         if (!props.TryGetProperty("mangas", out var mangas) ||
-            !mangas.TryGetProperty("data", out var rows) || rows.ValueKind != JsonValueKind.Array)
+            !mangas.TryGetArray("data", out var rows))
         {
             return [];
         }
@@ -118,7 +118,7 @@ public partial class Manhwa18NetSource(IHtmlFetcher htmlFetcher) : ISource
     {
         var props = await GetPagePropsAsync($"{BaseUrl}/manga/{sourceSeriesId}", ct);
         if (!props.TryGetProperty("manga", out var manga) ||
-            !props.TryGetProperty("chapters", out var rows) || rows.ValueKind != JsonValueKind.Array)
+            !props.TryGetArray("chapters", out var rows))
         {
             throw new InvalidOperationException(
                 $"Manhwa18.net manga/{sourceSeriesId} has no 'manga' or no chapter array");
@@ -127,7 +127,7 @@ public partial class Manhwa18NetSource(IHtmlFetcher htmlFetcher) : ISource
         // A raw series' genres carry "Raw" instead of "Adult"/"Manhwa"/"Mature"/…; this only
         // matters for a raw series linked directly by a pasted URL (SearchAsync already drops
         // raws by name), and it stops Korean pages being filed as an English chapter.
-        var isRaw = manga.TryGetProperty("genres", out var genres) && genres.ValueKind == JsonValueKind.Array &&
+        var isRaw = manga.TryGetArray("genres", out var genres) &&
                     genres.EnumerateArray().Any(g =>
                         string.Equals(JsonRead.Property(g, "name"), "Raw", StringComparison.OrdinalIgnoreCase));
         var language = isRaw ? "ko" : "en";
@@ -178,10 +178,10 @@ public partial class Manhwa18NetSource(IHtmlFetcher htmlFetcher) : ISource
 
         // Sent on every page request: both CDNs answered fine without one in the live probe, but
         // Keiyoushi's extension sends the site Referer on image requests, so this does too.
-        var headers = new Dictionary<string, string> { ["Referer"] = $"{BaseUrl}/" };
+        var headers = PageRequests.RefererHeader(BaseUrl);
 
         var pages = new List<PageRequest>();
-        if (props.TryGetProperty("chapterImages", out var images) && images.ValueKind == JsonValueKind.Array)
+        if (props.TryGetArray("chapterImages", out var images))
         {
             foreach (var image in images.EnumerateArray())
             {
@@ -242,10 +242,5 @@ public partial class Manhwa18NetSource(IHtmlFetcher htmlFetcher) : ISource
     }
 
     private static DateTime? ReleaseDate(JsonElement row) =>
-        row.TryGetProperty("created_at", out var value) && value.ValueKind == JsonValueKind.String &&
-        DateTime.TryParse(
-            value.GetString(), CultureInfo.InvariantCulture,
-            DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var parsed)
-            ? parsed
-            : null;
+        row.UtcDateOrNull("created_at");
 }

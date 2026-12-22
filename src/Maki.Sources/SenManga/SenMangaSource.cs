@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Maki.Core.Parsing;
 using Maki.Core.Sources;
+using Maki.Sources.Common;
 
 namespace Maki.Sources.SenManga;
 
@@ -94,11 +95,7 @@ public class SenMangaSource(IHttpClientFactory httpClientFactory) : ISource
                 ? direct
                 : ChapterNumberParser.Parse(entry.Title).Number;
 
-            DateTime? releaseDate = DateTime.TryParse(
-                entry.Datetime, CultureInfo.InvariantCulture,
-                DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var d)
-                ? d
-                : null;
+            DateTime? releaseDate = UtcDate.Parse(entry.Datetime);
 
             chapters.Add(new SourceChapter(
                 Name,

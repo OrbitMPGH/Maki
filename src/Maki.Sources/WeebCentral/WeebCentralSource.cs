@@ -181,7 +181,7 @@ public partial class WeebCentralSource(IHtmlFetcher htmlFetcher) : ISource
             $"chapters/{chapter.SourceChapterId}/images?is_prev=False&current_page=1&reading_style=long_strip",
             ct);
 
-        var headers = new Dictionary<string, string> { ["Referer"] = $"{BaseUrl}/" };
+        var headers = PageRequests.RefererHeader(BaseUrl);
         var pages = doc.QuerySelectorAll("img")
             .Select(img => img.GetAttribute("src"))
             .Where(src => !string.IsNullOrEmpty(src) && src!.StartsWith("http", StringComparison.Ordinal))

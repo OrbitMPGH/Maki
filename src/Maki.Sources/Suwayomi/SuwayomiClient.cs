@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Maki.Core.Mihon;
 using Maki.Core.Sources;
+using Maki.Sources.Common;
 
 namespace Maki.Sources.Suwayomi;
 
@@ -166,8 +167,7 @@ public sealed class SuwayomiClient(IHttpClientFactory httpClientFactory, Suwayom
             "mutation Search($source: LongString!, $query: String!) { fetchSourceManga(input: {source: $source, type: SEARCH, page: 1, query: $query}) { mangas { " + MangaFields + " } } }",
             new { source = sourceId, query }, ct);
         var payload = data.GetProperty("fetchSourceManga");
-        return payload.ValueKind == JsonValueKind.Object && payload.TryGetProperty("mangas", out var mangas) &&
-               mangas.ValueKind == JsonValueKind.Array
+        return payload.ValueKind == JsonValueKind.Object && payload.TryGetArray("mangas", out var mangas)
             ? [.. mangas.EnumerateArray().Select(ParseManga)]
             : throw new InvalidOperationException("Suwayomi answered Search without a manga list");
     }
@@ -263,8 +263,7 @@ public sealed class SuwayomiClient(IHttpClientFactory httpClientFactory, Suwayom
             "mutation Pages($chapterId: Int!) { fetchChapterPages(input: {chapterId: $chapterId}) { pages chapter { url } } }",
             new { chapterId }, ct);
         var payload = data.GetProperty("fetchChapterPages");
-        if (payload.ValueKind != JsonValueKind.Object || !payload.TryGetProperty("pages", out var pages) ||
-            pages.ValueKind != JsonValueKind.Array)
+        if (payload.ValueKind != JsonValueKind.Object || !payload.TryGetArray("pages", out var pages))
         {
             throw new InvalidOperationException("Suwayomi answered Pages without a page list");
         }
@@ -289,7 +288,7 @@ public sealed class SuwayomiClient(IHttpClientFactory httpClientFactory, Suwayom
 
     private static IEnumerable<JsonElement> Nodes(JsonElement data, string field) =>
         data.TryGetProperty(field, out var connection) && connection.ValueKind == JsonValueKind.Object &&
-        connection.TryGetProperty("nodes", out var nodes) && nodes.ValueKind == JsonValueKind.Array
+        connection.TryGetArray("nodes", out var nodes)
             ? nodes.EnumerateArray()
             : throw new InvalidOperationException($"Suwayomi answered without a {field} list");
 
@@ -300,7 +299,7 @@ public sealed class SuwayomiClient(IHttpClientFactory httpClientFactory, Suwayom
             SuwayomiGraphQl.String(n, "displayName") ?? SuwayomiGraphQl.String(n, "name") ?? "",
             SuwayomiGraphQl.String(n, "lang") ?? "",
             SuwayomiGraphQl.String(n, "contentWarning"),
-            n.TryGetProperty("isNsfw", out var nsfw) && nsfw.ValueKind == JsonValueKind.True))
+            n.IsTrue("isNsfw")))
             .Where(s => s.Id.Length > 0)];
 
     private static SuwayomiManga ParseManga(JsonElement m) =>
@@ -318,8 +317,7 @@ public sealed class SuwayomiClient(IHttpClientFactory httpClientFactory, Suwayom
                 SuwayomiGraphQl.String(m, "status"));
 
     private static List<SuwayomiChapter> ParseChapters(JsonElement payload) =>
-        payload.ValueKind == JsonValueKind.Object && payload.TryGetProperty("chapters", out var chapters) &&
-        chapters.ValueKind == JsonValueKind.Array
+        payload.ValueKind == JsonValueKind.Object && payload.TryGetArray("chapters", out var chapters)
             ? [.. chapters.EnumerateArray().Select(c => new SuwayomiChapter(
                 SuwayomiGraphQl.Int(c, "id"),
                 SuwayomiGraphQl.String(c, "url") ?? "",

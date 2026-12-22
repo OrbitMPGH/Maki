@@ -354,12 +354,9 @@ public class WebtoonsSource(IHttpClientFactory httpClientFactory) : ISource
 
         // Scoped to the viewer strip: the page also carries recommendation carousels
         // with their own data-url images.
-        var headers = new Dictionary<string, string> { ["Referer"] = $"{BaseUrl}/" };
         var pages = doc.QuerySelectorAll("#_imageList img[data-url]")
             .Select(img => FullSizeImage(img.GetAttribute("data-url")))
-            .Where(url => !string.IsNullOrEmpty(url))
-            .Select(url => new PageRequest(url!, headers))
-            .ToList();
+            .ToPageRequests(BaseUrl);
 
         if (pages.Count == 0)
         {

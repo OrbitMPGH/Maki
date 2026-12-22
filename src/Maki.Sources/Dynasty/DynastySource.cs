@@ -94,7 +94,7 @@ public partial class DynastySource(IHttpClientFactory httpClientFactory) : ISour
         var root = await JsonRead.GetAsync(Client, $"series/{sourceSeriesId}.json", ct);
         RequireSeries(sourceSeriesId, root);
 
-        if (!root.TryGetProperty("taggings", out var initial) || initial.ValueKind != JsonValueKind.Array)
+        if (!root.TryGetArray("taggings", out var initial))
         {
             throw new InvalidOperationException(
                 $"Dynasty Scans entry '{sourceSeriesId}' has a missing or non-array 'taggings'");
@@ -110,7 +110,7 @@ public partial class DynastySource(IHttpClientFactory httpClientFactory) : ISour
             for (var page = 2; page <= totalPages; page++)
             {
                 var pageRoot = await JsonRead.GetAsync(Client, $"series/{sourceSeriesId}.json?page={page}", ct);
-                if (pageRoot.TryGetProperty("taggings", out var more) && more.ValueKind == JsonValueKind.Array)
+                if (pageRoot.TryGetArray("taggings", out var more))
                 {
                     taggings.AddRange(more.EnumerateArray());
                 }
@@ -168,9 +168,9 @@ public partial class DynastySource(IHttpClientFactory httpClientFactory) : ISour
     public async Task<ChapterPages> GetPagesAsync(SourceChapter chapter, CancellationToken ct = default)
     {
         var root = await JsonRead.GetAsync(Client, $"chapters/{chapter.SourceChapterId}.json", ct);
-        var headers = new Dictionary<string, string> { ["Referer"] = $"{BaseUrl}/" };
+        var headers = PageRequests.RefererHeader(BaseUrl);
 
-        if (!root.TryGetProperty("pages", out var pageArray) || pageArray.ValueKind != JsonValueKind.Array)
+        if (!root.TryGetArray("pages", out var pageArray))
         {
             throw new InvalidOperationException(
                 $"No page list in the response for chapters/{chapter.SourceChapterId}.json");
@@ -212,7 +212,7 @@ public partial class DynastySource(IHttpClientFactory httpClientFactory) : ISour
 
     private static string? StatusTag(JsonElement root)
     {
-        if (!root.TryGetProperty("tags", out var tags) || tags.ValueKind != JsonValueKind.Array)
+        if (!root.TryGetArray("tags", out var tags))
         {
             return null;
         }

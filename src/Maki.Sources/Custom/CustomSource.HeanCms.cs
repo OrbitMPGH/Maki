@@ -110,7 +110,7 @@ public sealed partial class CustomSource
                 var url = ChapterUrl(seriesId, chapterId).AbsoluteUri;
                 entries.Add(new ListedChapter(
                     new SourceChapter(Name, seriesId, chapterId, label, parsed.Number, parsed.Volume, title, Definition.Language,
-                        Date(Str(item, "created_at")), url),
+                        UtcDate.Parse(Str(item, "created_at")), url),
                     url));
             }
 
@@ -149,17 +149,10 @@ public sealed partial class CustomSource
     }
 
     private static IEnumerable<JsonElement> Array(JsonElement element, string property) =>
-        element.ValueKind == JsonValueKind.Object && element.TryGetProperty(property, out var value) && value.ValueKind == JsonValueKind.Array
+        element.ValueKind == JsonValueKind.Object && element.TryGetArray(property, out var value)
             ? value.EnumerateArray()
             : [];
 
     private static string? Str(JsonElement element, string property) =>
-        element.ValueKind == JsonValueKind.Object && element.TryGetProperty(property, out var value) && value.ValueKind == JsonValueKind.String
-            ? value.GetString()
-            : null;
-
-    private static DateTime? Date(string? iso) =>
-        DateTime.TryParse(iso, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var date)
-            ? date
-            : null;
+        element.ValueKind == JsonValueKind.Object ? element.StringOrNull(property) : null;
 }

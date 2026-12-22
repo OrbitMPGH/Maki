@@ -251,12 +251,9 @@ public partial class MangaWorldSource(IHtmlFetcher htmlFetcher) : ISource
         EnsureNotCookieShell(html);
         var doc = await HtmlRead.ParseAsync(html, ct);
 
-        var headers = new Dictionary<string, string> { ["Referer"] = $"{BaseUrl}/" };
         var pages = doc.QuerySelectorAll("div#page img.page-image")
             .Select(img => img.GetAttribute("src"))
-            .Where(src => !string.IsNullOrEmpty(src))
-            .Select(src => new PageRequest(src!, headers))
-            .ToList();
+            .ToPageRequests(BaseUrl);
 
         if (pages.Count == 0)
         {

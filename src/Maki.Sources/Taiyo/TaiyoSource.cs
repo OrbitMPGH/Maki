@@ -81,10 +81,10 @@ public partial class TaiyoSource(IHttpClientFactory httpClientFactory, TimeProvi
     {
         var json = await TrpcGetAsync("medias.getById", sourceSeriesId, ct);
 
-        var title = json.TryGetProperty("mainTitle", out var titleEl) ? titleEl.GetString() : null;
+        var title = json.GetString("mainTitle");
         var cover = CoverUrl(sourceSeriesId, json);
-        var description = json.TryGetProperty("synopsis", out var synEl) ? synEl.GetString() : null;
-        var status = json.TryGetProperty("status", out var statusEl) ? statusEl.GetString() : null;
+        var description = json.GetString("synopsis");
+        var status = json.GetString("status");
 
         return new SourceSeriesDetail(
             sourceSeriesId,
@@ -117,7 +117,7 @@ public partial class TaiyoSource(IHttpClientFactory httpClientFactory, TimeProvi
         string sourceSeriesId, CancellationToken ct)
     {
         var json = await TrpcGetAsync("medias.getById", sourceSeriesId, ct);
-        if (!json.TryGetProperty("trackers", out var trackersEl) || trackersEl.ValueKind != JsonValueKind.Array)
+        if (!json.TryGetArray("trackers", out var trackersEl))
         {
             return null;
         }
@@ -125,8 +125,8 @@ public partial class TaiyoSource(IHttpClientFactory httpClientFactory, TimeProvi
         var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var tracker in trackersEl.EnumerateArray())
         {
-            var trackerName = tracker.TryGetProperty("tracker", out var nameEl) ? nameEl.GetString() : null;
-            var externalId = tracker.TryGetProperty("externalId", out var idEl) ? idEl.GetString() : null;
+            var trackerName = tracker.GetString("tracker");
+            var externalId = tracker.GetString("externalId");
             var service = trackerName switch
             {
                 "ANILIST" => ExternalIdService.AniList,
@@ -158,11 +158,9 @@ public partial class TaiyoSource(IHttpClientFactory httpClientFactory, TimeProvi
             var arg = new Dictionary<string, object> { ["mediaId"] = sourceSeriesId, ["page"] = page, ["perPage"] = 50 };
             var json = await TrpcGetAsync("chapters.getByMediaId", arg, ct);
 
-            totalPages = json.TryGetProperty("totalPages", out var totalEl) && totalEl.ValueKind == JsonValueKind.Number
-                ? totalEl.GetInt32()
-                : page;
+            totalPages = json.Int32OrNull("totalPages") ?? page;
 
-            if (json.TryGetProperty("chapters", out var rows) && rows.ValueKind == JsonValueKind.Array)
+            if (json.TryGetArray("chapters", out var rows))
             {
                 foreach (var row in rows.EnumerateArray())
                 {
@@ -198,11 +196,9 @@ public partial class TaiyoSource(IHttpClientFactory httpClientFactory, TimeProvi
         var rawNumber = numberEl.ValueKind == JsonValueKind.Number ? numberEl.GetRawText() : numberEl.GetString();
         var parsed = ChapterNumberParser.Parse(rawNumber);
 
-        var volume = row.TryGetProperty("volume", out var volumeEl) && volumeEl.ValueKind == JsonValueKind.Number
-            ? volumeEl.GetInt32()
-            : (int?)null;
+        var volume = row.Int32OrNull("volume");
 
-        var chapterTitle = row.TryGetProperty("title", out var titleEl) ? titleEl.GetString() : null;
+        var chapterTitle = row.GetString("title");
 
         DateTime? releaseDate = row.TryGetProperty("createdAt", out var createdEl) &&
                                 createdEl.ValueKind == JsonValueKind.String &&
@@ -229,8 +225,7 @@ public partial class TaiyoSource(IHttpClientFactory httpClientFactory, TimeProvi
     {
         var json = await TrpcGetAsync("chapters.getById", chapter.SourceChapterId, ct);
 
-        if (!json.TryGetProperty("pages", out var pagesEl) ||
-            pagesEl.ValueKind != JsonValueKind.Array ||
+        if (!json.TryGetArray("pages", out var pagesEl) ||
             pagesEl.GetArrayLength() == 0)
         {
             throw new ChapterLockedException($"Chapter {chapter.SourceChapterId} has no pages on {DisplayName}");
@@ -242,12 +237,12 @@ public partial class TaiyoSource(IHttpClientFactory httpClientFactory, TimeProvi
             ? mediaIdEl.GetString()!
             : chapter.SourceSeriesId;
 
-        var headers = new Dictionary<string, string> { ["Referer"] = $"{BaseUrl}/" };
+        var headers = PageRequests.RefererHeader(BaseUrl);
         var pages = new List<PageRequest>();
         foreach (var page in pagesEl.EnumerateArray())
         {
-            var pageId = page.TryGetProperty("id", out var pageIdEl) ? pageIdEl.GetString() : null;
-            var extension = page.TryGetProperty("extension", out var extEl) ? extEl.GetString() : null;
+            var pageId = page.GetString("id");
+            var extension = page.GetString("extension");
             if (string.IsNullOrEmpty(pageId) || string.IsNullOrEmpty(extension))
             {
                 continue;
@@ -270,15 +265,14 @@ public partial class TaiyoSource(IHttpClientFactory httpClientFactory, TimeProvi
         var root = ParseJson(url, body);
         using (root.Document)
         {
-            if (!root.Element.TryGetProperty("results", out var results) ||
-                results.ValueKind != JsonValueKind.Array ||
+            if (!root.Element.TryGetArray("results", out var results) ||
                 results.GetArrayLength() == 0)
             {
                 return [];
             }
 
             var hitsHolder = results[0];
-            if (!hitsHolder.TryGetProperty("hits", out var hits) || hits.ValueKind != JsonValueKind.Array)
+            if (!hitsHolder.TryGetArray("hits", out var hits))
             {
                 return [];
             }
@@ -286,7 +280,7 @@ public partial class TaiyoSource(IHttpClientFactory httpClientFactory, TimeProvi
             var list = new List<SourceSeriesResult>();
             foreach (var hit in hits.EnumerateArray())
             {
-                var id = hit.TryGetProperty("id", out var idEl) ? idEl.GetString() : null;
+                var id = hit.GetString("id");
                 if (string.IsNullOrEmpty(id))
                 {
                     continue;
@@ -296,7 +290,7 @@ public partial class TaiyoSource(IHttpClientFactory httpClientFactory, TimeProvi
                 var cover = hit.TryGetProperty("mainCoverId", out var coverEl) && coverEl.ValueKind == JsonValueKind.String
                     ? $"{CdnUrl}/medias/{id}/covers/{coverEl.GetString()}.jpg"
                     : null;
-                var synopsis = hit.TryGetProperty("synopsis", out var synEl) ? synEl.GetString() : null;
+                var synopsis = hit.GetString("synopsis");
 
                 list.Add(new SourceSeriesResult(id, title, $"https://taiyo.moe/media/{id}", cover, synopsis));
             }
@@ -311,7 +305,7 @@ public partial class TaiyoSource(IHttpClientFactory httpClientFactory, TimeProvi
     /// </summary>
     private static string PickTitle(JsonElement hit, string fallbackId)
     {
-        if (!hit.TryGetProperty("titles", out var titlesEl) || titlesEl.ValueKind != JsonValueKind.Array)
+        if (!hit.TryGetArray("titles", out var titlesEl))
         {
             return fallbackId;
         }
@@ -331,16 +325,16 @@ public partial class TaiyoSource(IHttpClientFactory httpClientFactory, TimeProvi
     }
 
     private static bool IsMainTitle(JsonElement title) =>
-        title.TryGetProperty("isMainTitle", out var el) && el.ValueKind == JsonValueKind.True;
+        title.IsTrue("isMainTitle");
 
     private static string? Language(JsonElement title) =>
-        title.TryGetProperty("language", out var el) ? el.GetString() : null;
+        title.GetString("language");
 
     private static int Priority(JsonElement title) =>
-        title.TryGetProperty("priority", out var el) && el.ValueKind == JsonValueKind.Number ? el.GetInt32() : int.MaxValue;
+        title.Int32OrNull("priority") ?? int.MaxValue;
 
     private static string? TitleText(JsonElement title) =>
-        title.TryGetProperty("title", out var el) ? el.GetString() : null;
+        title.GetString("title");
 
     private async Task<(string Url, HttpResponseMessage Response)> PostMultiSearchAsync(
         MeilisearchConfig config, string title, CancellationToken ct)

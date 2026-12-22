@@ -109,10 +109,10 @@ public sealed partial class CustomSource
             try
             {
                 using var json = JsonDocument.Parse(match.Groups[1].Value);
-                if (json.RootElement.TryGetProperty("sources", out var sources) && sources.ValueKind == JsonValueKind.Array)
+                if (json.RootElement.TryGetArray("sources", out var sources))
                 {
                     var images = sources.EnumerateArray()
-                        .Select(s => s.TryGetProperty("images", out var i) && i.ValueKind == JsonValueKind.Array ? i : default)
+                        .Select(s => s.TryGetArray("images", out var i) ? i : default)
                         .FirstOrDefault(i => i.ValueKind == JsonValueKind.Array && i.GetArrayLength() > 0);
                     if (images.ValueKind == JsonValueKind.Array)
                     {

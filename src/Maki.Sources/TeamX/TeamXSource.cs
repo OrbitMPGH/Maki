@@ -254,7 +254,7 @@ public partial class TeamXSource(IHtmlFetcher htmlFetcher) : ISource
                 $"Team-X chapter page did not look like a chapter page: {url} ({snippet})");
         }
 
-        var headers = new Dictionary<string, string> { ["Referer"] = $"{BaseUrl}/" };
+        var headers = PageRequests.RefererHeader(BaseUrl);
         var pages = new List<PageRequest>();
         // Both selectors are scoped to div.image_list; the site uses one element kind per chapter,
         // but the combined selector keeps whichever is present in document order.

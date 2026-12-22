@@ -94,7 +94,7 @@ public partial class TCBScansSource(IHttpClientFactory httpClientFactory) : ISou
     {
         var doc = await Client.GetDocumentAsync($"chapters/{chapter.SourceChapterId}", ct);
 
-        var headers = new Dictionary<string, string> { ["Referer"] = $"{BaseUrl}/" };
+        var headers = PageRequests.RefererHeader(BaseUrl);
         // Page images carry the fixed-ratio-content class; the site logo does not.
         var pages = doc.QuerySelectorAll("img.fixed-ratio-content")
             .Select(img => img.GetAttribute("src") ?? img.GetAttribute("data-src"))

@@ -192,15 +192,12 @@ public abstract class GigaViewerSource(IHttpClientFactory httpClientFactory, Gig
         if (!json.RootElement.TryGetProperty("readableProduct", out var readableProduct) ||
             !readableProduct.TryGetProperty("pageStructure", out var pageStructure) ||
             pageStructure.ValueKind != JsonValueKind.Object ||
-            !pageStructure.TryGetProperty("pages", out var pageArray) ||
-            pageArray.ValueKind != JsonValueKind.Array)
+            !pageStructure.TryGetArray("pages", out var pageArray))
         {
             throw new ChapterLockedException($"{Name}: episode {chapter.SourceChapterId} is locked");
         }
 
-        var choJuGiga = pageStructure.TryGetProperty("choJuGiga", out var choJuGigaEl)
-            ? choJuGigaEl.GetString()
-            : null;
+        var choJuGiga = pageStructure.GetString("choJuGiga");
         var headers = new Dictionary<string, string> { ["Referer"] = episodeUrl };
 
         var pages = new List<PageRequest>();
@@ -211,7 +208,7 @@ public abstract class GigaViewerSource(IHttpClientFactory httpClientFactory, Gig
                 continue;
             }
 
-            var src = pageEl.TryGetProperty("src", out var srcEl) ? srcEl.GetString() : null;
+            var src = pageEl.GetString("src");
             if (string.IsNullOrEmpty(src))
             {
                 continue;
@@ -285,7 +282,7 @@ public abstract class GigaViewerSource(IHttpClientFactory httpClientFactory, Gig
 
     private SourceChapter? ParseChapterItem(JsonElement item, string sourceSeriesId)
     {
-        var id = item.TryGetProperty("readable_product_id", out var idEl) ? idEl.GetString() : null;
+        var id = item.GetString("readable_product_id");
         if (string.IsNullOrEmpty(id))
         {
             return null;
@@ -293,8 +290,7 @@ public abstract class GigaViewerSource(IHttpClientFactory httpClientFactory, Gig
 
         var isFree = item.TryGetProperty("purchase_info", out var purchaseInfo) &&
                      purchaseInfo.ValueKind == JsonValueKind.Object &&
-                     purchaseInfo.TryGetProperty("is_free", out var isFreeEl) &&
-                     isFreeEl.ValueKind == JsonValueKind.True;
+                     purchaseInfo.IsTrue("is_free");
 
         if (!isFree)
         {
@@ -311,7 +307,7 @@ public abstract class GigaViewerSource(IHttpClientFactory httpClientFactory, Gig
             return null;
         }
 
-        var title = item.TryGetProperty("title", out var titleEl) ? titleEl.GetString() : null;
+        var title = item.GetString("title");
         DateTime? releaseDate = null;
         if (item.TryGetProperty("display_open_at", out var dateEl) &&
             dateEl.ValueKind == JsonValueKind.String &&

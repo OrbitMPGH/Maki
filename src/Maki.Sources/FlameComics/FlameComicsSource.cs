@@ -70,7 +70,7 @@ public class FlameComicsSource(IHtmlFetcher htmlFetcher) : ISource
     {
         // The whole list arrives in one response — no pagination even at 300+ chapters.
         var props = await GetPagePropsAsync($"series/{sourceSeriesId}", ct);
-        if (!props.TryGetProperty("chapters", out var rows) || rows.ValueKind != JsonValueKind.Array)
+        if (!props.TryGetArray("chapters", out var rows))
         {
             throw new InvalidOperationException(
                 $"Flame Comics series/{sourceSeriesId} has a missing or non-array 'chapters'");
@@ -143,7 +143,7 @@ public class FlameComicsSource(IHtmlFetcher htmlFetcher) : ISource
     private async Task<List<SourceSeriesResult>> FetchCatalogAsync(CancellationToken ct)
     {
         var props = await GetPagePropsAsync("browse", ct);
-        if (!props.TryGetProperty("series", out var rows) || rows.ValueKind != JsonValueKind.Array)
+        if (!props.TryGetArray("series", out var rows))
         {
             throw new InvalidOperationException("Flame Comics browse page data has no series array");
         }

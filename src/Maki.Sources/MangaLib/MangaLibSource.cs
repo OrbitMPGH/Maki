@@ -45,7 +45,7 @@ public partial class MangaLibSource(IHttpClientFactory httpClientFactory) : ISou
     public async Task<IReadOnlyList<SourceSeriesResult>> SearchAsync(string title, CancellationToken ct = default)
     {
         var root = await GetJsonAsync($"api/manga?q={Uri.EscapeDataString(title)}&site_id%5B%5D=1", ct);
-        if (!root.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.Array)
+        if (!root.TryGetArray("data", out var data))
         {
             return [];
         }
@@ -53,7 +53,7 @@ public partial class MangaLibSource(IHttpClientFactory httpClientFactory) : ISou
         var results = new List<SourceSeriesResult>();
         foreach (var item in data.EnumerateArray())
         {
-            var slugUrl = item.TryGetProperty("slug_url", out var su) ? su.GetString() : null;
+            var slugUrl = item.GetString("slug_url");
             if (string.IsNullOrEmpty(slugUrl))
             {
                 continue;
@@ -88,7 +88,7 @@ public partial class MangaLibSource(IHttpClientFactory httpClientFactory) : ISou
         string sourceSeriesId, string? languageFilter = null, CancellationToken ct = default)
     {
         var root = await GetJsonAsync($"api/manga/{sourceSeriesId}/chapters", ct);
-        if (!root.TryGetProperty("data", out var rows) || rows.ValueKind != JsonValueKind.Array)
+        if (!root.TryGetArray("data", out var rows))
         {
             throw new InvalidOperationException(
                 $"MangaLib api/manga/{sourceSeriesId}/chapters has a missing or non-array 'data'");
@@ -99,7 +99,7 @@ public partial class MangaLibSource(IHttpClientFactory httpClientFactory) : ISou
         {
             var number = row.TryGetProperty("number", out var numEl) ? JsonRead.Text(numEl) : null;
 
-            if (!row.TryGetProperty("branches", out var branches) || branches.ValueKind != JsonValueKind.Array)
+            if (!row.TryGetArray("branches", out var branches))
             {
                 continue;
             }
@@ -127,19 +127,13 @@ public partial class MangaLibSource(IHttpClientFactory httpClientFactory) : ISou
                 continue;
             }
 
-            var volume = row.TryGetProperty("volume", out var volEl) ? volEl.GetString() : null;
+            var volume = row.GetString("volume");
             var parsed = ChapterNumberParser.Parse(number, volume);
-            var name = row.TryGetProperty("name", out var nameEl) ? nameEl.GetString() : null;
+            var name = row.GetString("name");
             var branchId = chosen.Value.TryGetProperty("branch_id", out var bidEl) && bidEl.ValueKind == JsonValueKind.Number
                 ? bidEl.GetInt64().ToString(CultureInfo.InvariantCulture)
                 : null;
-            var createdAt = chosen.Value.TryGetProperty("created_at", out var createdEl) &&
-                             createdEl.ValueKind == JsonValueKind.String &&
-                             DateTime.TryParse(
-                                 createdEl.GetString(), CultureInfo.InvariantCulture,
-                                 DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var created)
-                ? created
-                : (DateTime?)null;
+            var createdAt = chosen.Value.UtcDateOrNull("created_at");
 
             var title = string.IsNullOrWhiteSpace(name) ? null : name;
             if (parsed.Number is null && title is null)
@@ -183,19 +177,17 @@ public partial class MangaLibSource(IHttpClientFactory httpClientFactory) : ISou
         var data = root.TryGetProperty("data", out var d) ? d : root;
 
         var pages = new List<(int Slug, string Url)>();
-        if (data.TryGetProperty("pages", out var pagesEl) && pagesEl.ValueKind == JsonValueKind.Array)
+        if (data.TryGetArray("pages", out var pagesEl))
         {
             foreach (var page in pagesEl.EnumerateArray())
             {
-                var pageUrl = page.TryGetProperty("url", out var u) ? u.GetString() : null;
+                var pageUrl = page.GetString("url");
                 if (string.IsNullOrEmpty(pageUrl))
                 {
                     continue;
                 }
 
-                var slug = page.TryGetProperty("slug", out var s) && s.ValueKind == JsonValueKind.Number
-                    ? s.GetInt32()
-                    : int.MaxValue;
+                var slug = page.Int32OrNull("slug") ?? int.MaxValue;
                 pages.Add((slug, pageUrl));
             }
         }
@@ -211,7 +203,7 @@ public partial class MangaLibSource(IHttpClientFactory httpClientFactory) : ISou
         }
 
         var downloadServer = await GetDownloadServerUrlAsync(ct);
-        var headers = new Dictionary<string, string> { ["Referer"] = $"{BaseUrl}/" };
+        var headers = PageRequests.RefererHeader(BaseUrl);
 
         var requests = pages
             .OrderBy(p => p.Slug)
@@ -242,20 +234,18 @@ public partial class MangaLibSource(IHttpClientFactory httpClientFactory) : ISou
             string? compress = null;
             var root = await GetJsonAsync("api/constants?fields%5B%5D=imageServers", ct);
             if (root.TryGetProperty("data", out var data) &&
-                data.TryGetProperty("imageServers", out var servers) &&
-                servers.ValueKind == JsonValueKind.Array)
+                data.TryGetArray("imageServers", out var servers))
             {
                 foreach (var server in servers.EnumerateArray())
                 {
-                    if (!server.TryGetProperty("site_ids", out var siteIds) ||
-                        siteIds.ValueKind != JsonValueKind.Array ||
+                    if (!server.TryGetArray("site_ids", out var siteIds) ||
                         !siteIds.EnumerateArray().Any(s => s.ValueKind == JsonValueKind.Number && s.GetInt32() == 1))
                     {
                         continue;
                     }
 
-                    var id = server.TryGetProperty("id", out var idEl) ? idEl.GetString() : null;
-                    var url = server.TryGetProperty("url", out var urlEl) ? urlEl.GetString() : null;
+                    var id = server.GetString("id");
+                    var url = server.GetString("url");
                     if (string.IsNullOrEmpty(url))
                     {
                         continue;
@@ -315,7 +305,7 @@ public partial class MangaLibSource(IHttpClientFactory httpClientFactory) : ISou
     private static string? BuildDescription(JsonElement data)
     {
         if (!data.TryGetProperty("summary", out var summary) || summary.ValueKind != JsonValueKind.Object ||
-            !summary.TryGetProperty("content", out var paragraphs) || paragraphs.ValueKind != JsonValueKind.Array)
+            !summary.TryGetArray("content", out var paragraphs))
         {
             return null;
         }
@@ -323,14 +313,14 @@ public partial class MangaLibSource(IHttpClientFactory httpClientFactory) : ISou
         var lines = new List<string>();
         foreach (var paragraph in paragraphs.EnumerateArray())
         {
-            if (!paragraph.TryGetProperty("content", out var nodes) || nodes.ValueKind != JsonValueKind.Array)
+            if (!paragraph.TryGetArray("content", out var nodes))
             {
                 continue;
             }
 
             var text = string.Concat(nodes.EnumerateArray()
                 .Where(n => n.TryGetProperty("type", out var t) && t.GetString() == "text")
-                .Select(n => n.TryGetProperty("text", out var txt) ? txt.GetString() : null));
+                .Select(n => n.GetString("text")));
             if (!string.IsNullOrEmpty(text))
             {
                 lines.Add(text);
@@ -357,11 +347,7 @@ public partial class MangaLibSource(IHttpClientFactory httpClientFactory) : ISou
     }
 
     private static string? GetNonEmptyString(JsonElement element, string property) =>
-        element.TryGetProperty(property, out var value) &&
-        value.ValueKind == JsonValueKind.String &&
-        !string.IsNullOrWhiteSpace(value.GetString())
-            ? value.GetString()
-            : null;
+        element.NonBlankOrNull(property);
 
     private async Task<JsonElement> GetJsonAsync(string path, CancellationToken ct)
     {
@@ -373,7 +359,6 @@ public partial class MangaLibSource(IHttpClientFactory httpClientFactory) : ISou
                 $"MangaLib API returned non-JSON content for {path} (DDoS-Guard challenge?)");
         }
 
-        using var doc = JsonDocument.Parse(body);
-        return doc.RootElement.Clone();
+        return JsonRead.Parse(body);
     }
 }

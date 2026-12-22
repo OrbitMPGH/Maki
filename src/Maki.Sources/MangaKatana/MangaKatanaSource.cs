@@ -236,13 +236,10 @@ public partial class MangaKatanaSource(IHttpClientFactory httpClientFactory) : I
             throw new InvalidOperationException($"No '{arrayName}' image array in the script on {pageUrl}");
         }
 
-        var headers = new Dictionary<string, string> { ["Referer"] = $"{BaseUrl}/" };
         var pages = ImageUrlRegex()
             .Matches(arrayMatch.Groups[2].Value)
             .Select(m => m.Groups[1].Value)
-            .Where(url => !string.IsNullOrEmpty(url))
-            .Select(url => new PageRequest(url, headers))
-            .ToList();
+            .ToPageRequests(BaseUrl);
 
         return new ChapterPages(pages);
     }

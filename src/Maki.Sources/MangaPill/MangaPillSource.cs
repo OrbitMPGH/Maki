@@ -95,12 +95,9 @@ public class MangaPillSource(IHttpClientFactory httpClientFactory) : ISource
     {
         var doc = await Client.GetDocumentAsync($"chapters/{chapter.SourceChapterId}", ct);
 
-        var headers = new Dictionary<string, string> { ["Referer"] = $"{BaseUrl}/" };
         var pages = doc.QuerySelectorAll("img.js-page")
             .Select(img => img.GetAttribute("data-src") ?? img.GetAttribute("src"))
-            .Where(src => !string.IsNullOrEmpty(src))
-            .Select(src => new PageRequest(src!, headers))
-            .ToList();
+            .ToPageRequests(BaseUrl);
 
         if (pages.Count == 0)
         {

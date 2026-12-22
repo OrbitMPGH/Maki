@@ -62,7 +62,7 @@ public class AtsumaruSource(IHttpClientFactory httpClientFactory) : ISource
             $"&filter_by={filter}&per_page=20",
             ct);
 
-        if (!root.TryGetProperty("hits", out var hits) || hits.ValueKind != JsonValueKind.Array)
+        if (!root.TryGetArray("hits", out var hits))
         {
             return [];
         }
@@ -119,7 +119,7 @@ public class AtsumaruSource(IHttpClientFactory httpClientFactory) : ISource
         // manga/info carries the same chapter array the series page shows but tags each row with
         // its scanlation group (scanId), which is what makes picking between duplicates possible.
         var root = await JsonRead.GetAsync(Client, $"manga/info?mangaId={Uri.EscapeDataString(sourceSeriesId)}", ct);
-        if (!root.TryGetProperty("chapters", out var rows) || rows.ValueKind != JsonValueKind.Array)
+        if (!root.TryGetArray("chapters", out var rows))
         {
             throw new InvalidOperationException(
                 $"Atsumaru manga/info for {sourceSeriesId} has a missing or non-array 'chapters'");
@@ -187,8 +187,7 @@ public class AtsumaruSource(IHttpClientFactory httpClientFactory) : ISource
             ct);
 
         if (!root.TryGetProperty("readChapter", out var read) ||
-            !read.TryGetProperty("pages", out var pageArray) ||
-            pageArray.ValueKind != JsonValueKind.Array)
+            !read.TryGetArray("pages", out var pageArray))
         {
             throw new InvalidOperationException(
                 $"No page list in the response for chapter {chapter.SourceChapterId} of {chapter.SourceSeriesId}");

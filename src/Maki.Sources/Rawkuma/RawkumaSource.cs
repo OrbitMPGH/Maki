@@ -72,14 +72,14 @@ public class RawkumaSource(IHtmlFetcher htmlFetcher, string? baseUrlOverride = n
                 continue;
             }
 
-            var slug = GetString(item, "slug");
+            var slug = item.StringOrNull("slug");
             if (string.IsNullOrEmpty(slug))
             {
                 continue;
             }
 
             var name = WebUtility.HtmlDecode(TitleRendered(item) ?? slug);
-            var link = Rebase(GetString(item, "link")) ?? $"{BaseUrl}/manga/{slug}/";
+            var link = Rebase(item.StringOrNull("link")) ?? $"{BaseUrl}/manga/{slug}/";
             var cover = Rebase(MetaValue(item, "thumbnail"));
 
             results.Add(new SourceSeriesResult(slug, name, link, cover, ExternalIds: SearchExternalIds(item)));
@@ -93,7 +93,7 @@ public class RawkumaSource(IHtmlFetcher htmlFetcher, string? baseUrlOverride = n
         var item = await GetSeriesItemAsync(sourceSeriesId, ct);
 
         var name = WebUtility.HtmlDecode(TitleRendered(item) ?? sourceSeriesId);
-        var link = Rebase(GetString(item, "link")) ?? $"{BaseUrl}/manga/{sourceSeriesId}/";
+        var link = Rebase(item.StringOrNull("link")) ?? $"{BaseUrl}/manga/{sourceSeriesId}/";
         var cover = Rebase(MetaValue(item, "thumbnail"));
         var description = item.TryGetProperty("content", out var content) &&
                            content.TryGetProperty("rendered", out var rendered) &&
@@ -152,12 +152,9 @@ public class RawkumaSource(IHtmlFetcher htmlFetcher, string? baseUrlOverride = n
         var doc = await _fetcher.GetDocumentAsync(url, ct);
 
         // Page images live on kuma.kyut.dev, never on the rotating BaseUrl; leave their host alone.
-        var headers = new Dictionary<string, string> { ["Referer"] = $"{BaseUrl}/" };
         var pages = doc.QuerySelectorAll("section[data-image-data] > img[src]")
             .Select(img => img.GetAttribute("src"))
-            .Where(src => !string.IsNullOrEmpty(src))
-            .Select(src => new PageRequest(src!, headers))
-            .ToList();
+            .ToPageRequests(BaseUrl);
 
         if (pages.Count == 0)
         {
@@ -224,30 +221,19 @@ public class RawkumaSource(IHtmlFetcher htmlFetcher, string? baseUrlOverride = n
     };
 
     private static string? TitleRendered(JsonElement item) =>
-        item.TryGetProperty("title", out var title) &&
-        title.TryGetProperty("rendered", out var rendered) &&
-        rendered.ValueKind == JsonValueKind.String
-            ? rendered.GetString()
-            : null;
-
-    private static string? GetString(JsonElement item, string property) =>
-        item.TryGetProperty(property, out var value) && value.ValueKind == JsonValueKind.String
-            ? value.GetString()
-            : null;
+        item.TryGetProperty("title", out var title) ? title.StringOrNull("rendered") : null;
 
     private static string? MetaValue(JsonElement item, string key) =>
         item.TryGetProperty("meta", out var meta) &&
-        meta.TryGetProperty("meta", out var metaMeta) &&
-        metaMeta.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.String
-            ? value.GetString()
+        meta.TryGetProperty("meta", out var metaMeta)
+            ? metaMeta.StringOrNull(key)
             : null;
 
     /// <summary>The first tax entry's name for a taxonomy ("type" -> "Manga"/"Novel", "status" -> "Ongoing", ...).</summary>
     private static string? TaxName(JsonElement item, string taxonomy)
     {
         if (!item.TryGetProperty("meta", out var meta) ||
-            !meta.TryGetProperty("tax", out var tax) ||
-            tax.ValueKind != JsonValueKind.Array)
+            !meta.TryGetArray("tax", out var tax))
         {
             return null;
         }
@@ -303,11 +289,7 @@ public class RawkumaSource(IHtmlFetcher htmlFetcher, string? baseUrlOverride = n
     }
 
     private static DateTime? ParseReleaseDate(string? datetime) =>
-        DateTime.TryParse(
-            datetime, CultureInfo.InvariantCulture,
-            DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var parsed)
-            ? parsed
-            : null;
+        UtcDate.Parse(datetime);
 
     /// <summary>
     /// JSON fetched through FlareSolverr comes back wrapped in an HTML shell
@@ -319,8 +301,7 @@ public class RawkumaSource(IHtmlFetcher htmlFetcher, string? baseUrlOverride = n
         var json = PreUnwrap.Unwrap(body, url);
         try
         {
-            using var doc = JsonDocument.Parse(json);
-            return doc.RootElement.Clone();
+            return JsonRead.Parse(json);
         }
         catch (JsonException)
         {

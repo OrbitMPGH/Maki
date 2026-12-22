@@ -253,7 +253,7 @@ public partial class ToonilySource(IHtmlFetcher htmlFetcher) : ISource
         var doc = await _fetcher.GetDocumentAsync($"{BaseUrl}/serie/{seriesId}/{chapter.SourceChapterId}/", ct);
 
         // The CDN 403s a page request with no Referer.
-        var headers = new Dictionary<string, string> { ["Referer"] = $"{BaseUrl}/" };
+        var headers = PageRequests.RefererHeader(BaseUrl);
 
         var pages = new List<PageRequest>();
         foreach (var img in MadaraParser.ParsePages(doc))

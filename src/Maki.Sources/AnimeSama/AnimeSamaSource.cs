@@ -173,7 +173,7 @@ public class AnimeSamaSource(IHtmlFetcher htmlFetcher) : ISource
                 $"animesama: chapter '{label}' of '{resolvedId}' has 0 pages (position {position})");
         }
 
-        var headers = new Dictionary<string, string> { ["Referer"] = $"{BaseUrl}/" };
+        var headers = PageRequests.RefererHeader(BaseUrl);
         var pages = new List<PageRequest>(pageCount);
         for (var n = 1; n <= pageCount; n++)
         {

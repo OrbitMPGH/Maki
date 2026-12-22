@@ -74,8 +74,8 @@ public partial class MangaLivreSource(IHttpClientFactory httpClientFactory) : IS
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var entry in data.EnumerateArray())
         {
-            var url = entry.TryGetProperty("url", out var u) ? u.GetString() : null;
-            var entryTitle = entry.TryGetProperty("title", out var t) ? t.GetString() : null;
+            var url = entry.GetString("url");
+            var entryTitle = entry.GetString("title");
             if (string.IsNullOrEmpty(url) || string.IsNullOrEmpty(entryTitle) || !Uri.TryCreate(url, UriKind.Absolute, out var uri))
             {
                 continue;

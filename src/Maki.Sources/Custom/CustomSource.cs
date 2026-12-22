@@ -470,8 +470,7 @@ public sealed partial class CustomSource : ISource
         return date.Format switch
         {
             "relative" => RelativeDate.Parse(text),
-            "iso" => DateTime.TryParse(text, CultureInfo.InvariantCulture,
-                DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var iso) ? iso : null,
+            "iso" => UtcDate.Parse(text),
             var format => DateTime.TryParseExact(text.Trim(), format, CustomSourceEnums.Culture(date.Culture),
                 DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var exact) ? exact : null
         };
