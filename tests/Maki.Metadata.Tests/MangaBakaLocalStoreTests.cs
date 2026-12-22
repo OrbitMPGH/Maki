@@ -338,6 +338,29 @@ public class MangaBakaLocalStoreTests : IDisposable
         Assert.Equal(1L, Assert.Single(await Catalogued().GetNearTitleIdsAsync(query)).Key);
     }
 
+    /// <summary>More titles than one connection reads by itself, so the rest is shared between several.</summary>
+    [Theory]
+    [InlineData(256)]
+    [InlineData(257)]
+    [InlineData(900)]
+    public async Task Near_title_lookup_finds_every_title_of_a_common_word_once_and_in_order(int count)
+    {
+        using (_db.BeginBatch())
+        {
+            for (var i = 1; i <= count; i++)
+            {
+                _db.AddSeries(i, i % 3 == 0 ? "Moon Rabbit Tales" : "Moon Rabbits");
+            }
+        }
+
+        _db.BuildSearchIndex();
+
+        var found = await Catalogued().GetNearTitleIdsAsync("moon rabbit");
+
+        Assert.Equal(Enumerable.Range(1, count).Where(i => i % 3 != 0).Select(i => (long)i), found.Keys);
+        Assert.All(found.Values, distance => Assert.Equal(1, distance));
+    }
+
     [Theory]
     [InlineData("what was I meant to call this mess")]
     [InlineData("mess this call to meant I was what that wouldn't go away")]
