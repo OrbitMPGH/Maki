@@ -1,0 +1,111 @@
+"""Tests of the small-row grader (eval-small-rows.py): what each row counts, and what the pairing sees."""
+
+from __future__ import annotations
+
+import contextlib
+import importlib.util
+import io
+import math
+import sys
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+
+DIST = Path(__file__).resolve().parent
+sys.path.insert(0, str(DIST))
+
+spec = importlib.util.spec_from_file_location("eval_small_rows", DIST / "eval-small-rows.py")
+sr = importlib.util.module_from_spec(spec)
+sys.modules["eval_small_rows"] = sr
+spec.loader.exec_module(sr)
+
+CAT = SimpleNamespace(
+    awareness={}, ref_readers=1000,
+    index_meta={i: {"popularity": i if i <= 1000 else 50_000} for i in range(1, 5000)},
+)
+
+
+def rows(*requests):
+    """(reader, positives, page, about) per request."""
+    return SimpleNamespace(
+        requests=[{"reader_row": r, "user": r, "positives": pos, "about": about} for r, pos, _, about in requests],
+        pages={"a": [page for _, _, page, _ in requests]},
+    )
+
+
+class Scoring(unittest.TestCase):
+    def test_recent_leads_with_relations_and_grades_the_rest_alone(self):
+        got = sr.score("recent", rows((1, [7], [2000, 7], {"lead": [2001]})), "a", {1: []}, CAT)[1]
+        self.assertAlmostEqual(got["start"], 1 / math.log2(4))
+        self.assertAlmostEqual(got["similar"], 1 / math.log2(3))
+        lead_hit = sr.score("recent", rows((1, [7], [2000], {"lead": [7]})), "a", {1: []}, CAT)[1]
+        self.assertAlmostEqual(lead_hit["start"], 1.0)
+        self.assertTrue(math.isnan(lead_hit["similar"]))
+
+    def test_recent_shows_forty_cards(self):
+        page = list(range(2000, 2060))
+        got = sr.score("recent", rows((1, [2039], page, {"lead": [3000, 3001]})), "a", {1: []}, CAT)[1]
+        self.assertEqual(got["start"], 0.0)
+        self.assertEqual(len(got["shown"]), 40)
+
+    def test_second_interest_skips_what_the_first_shows(self):
+        got = sr.score("side", rows((1, [], [10, 11, 12], {}), (1, [2005], [10, 11, 2005, 2006, 2007], {})), "a", {1: []}, CAT)[1]
+        self.assertAlmostEqual(got["start"], 1.0)
+        self.assertEqual(got["shown"], [10, 11, 12, 2005, 2006, 2007])
+
+    def test_a_row_left_with_two_cards_is_not_shown(self):
+        got = sr.score("side", rows((1, [], [10, 11, 12], {}), (1, [2005], [10, 2005, 2006], {})), "a", {1: []}, CAT)[1]
+        self.assertEqual(got["start"], 0.0)
+        self.assertEqual(got["shown"], [10, 11, 12])
+
+    def test_weekly_grades_the_list_outside_the_reference(self):
+        whole = {1: list(range(1, 201))}
+        got = sr.score("weekly", rows((1, [5, 2000], [5, 6, 2000, 700], {})), "a", whole, CAT)[1]
+        self.assertAlmostEqual(got["outside"], 1.0)
+        self.assertEqual(got["shown"], [2000, 700])
+        self.assertAlmostEqual(got["top1k"], 0.5)
+        self.assertAlmostEqual(got["repeats"], 0.5)
+        self.assertAlmostEqual(got["rare"], (1 / math.log2(4)))
+        inside_only = sr.score("weekly", rows((1, [5], [5, 2000], {})), "a", whole, CAT)[1]
+        self.assertTrue(math.isnan(inside_only["outside"]))
+
+
+class Pairing(unittest.TestCase):
+    def arms(self, gain):
+        import numpy as np
+        noise = np.random.default_rng(3).normal(0, 0.02, 600)
+        base = [{r: {"user": r, "shown": [r, r + 1], "start": 0.05} for r in range(n)} for n in (200, 600)]
+        cand = [{r: {**v, "start": v["start"] + gain + noise[r]} for r, v in c.items()} for c in base]
+        return base, cand
+
+    def test_same_pages_differ_by_nothing(self):
+        base, _ = self.arms(0)
+        c = sr.Comparison(base, base, reps=500)
+        self.assertEqual(c.metric("start")["ci95"], [0.0, 0.0])
+        self.assertEqual(c.overlap()["ci95"], [0.0, 0.0])
+
+    def test_planted_gain_is_found_and_the_cohorts_count_equally(self):
+        r = sr.Comparison(*self.arms(0.01), reps=1000).metric("start")
+        self.assertGreater(r["ci95"][0], 0)
+        self.assertAlmostEqual(r["point"], sum(r["cohorts"]) / 2)
+        self.assertEqual(r["readers"], 600)
+        self.assertEqual(r["rows"], [200, 600])
+
+    def test_readers_without_a_target_are_left_out(self):
+        base, cand = self.arms(0.01)
+        for arm in (base, cand):
+            arm[0][0]["start"] = arm[1][0]["start"] = math.nan
+        self.assertEqual(sr.Comparison(base, cand, reps=500).metric("start")["readers"], 599)
+
+
+class Looks(unittest.TestCase):
+    def test_confirm_needs_a_log_one_row_and_one_candidate(self):
+        common = ["--requests", ".", "--pages", ".", "--split", "confirm", "--index-meta", "x", "--dump", "x", "--listed", "x"]
+        for extra in (["--cand", "a", "--rows", "recent"], ["--cand", "a", "b", "--rows", "recent", "--looks", "l"],
+                      ["--cand", "a", "--rows", "recent", "side", "--looks", "l"]):
+            with contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(sr.main([*common, *extra]), 2)
+
+
+if __name__ == "__main__":
+    unittest.main()
