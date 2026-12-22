@@ -81,7 +81,7 @@ public sealed class ChapterFileRemovedTests : IDisposable
 
         using var scoped = _db.NewContext(Owner);
         var tallies = await LibraryListRows.ChapterTalliesAsync(
-            scoped.Chapters.Where(c => c.SeriesId == seriesId), ReadCounts.Read(scoped), CancellationToken.None);
+            scoped.Chapters.Where(c => c.SeriesId == seriesId), ReadCounts.Read(scoped), _ => false, CancellationToken.None);
         var counts = tallies[seriesId];
         var readCount = ReadCounts.Read(scoped).Count(p => p.SeriesId == seriesId);
         var totals = LibraryListRows.ProgressTotals(counts, readCount);
@@ -144,7 +144,7 @@ public sealed class ChapterFileRemovedTests : IDisposable
 
         using var scoped = _db.NewContext(Owner);
         var tallies = await LibraryListRows.ChapterTalliesAsync(
-            scoped.Chapters.Where(c => c.SeriesId == seriesId), ReadCounts.Read(scoped), CancellationToken.None);
+            scoped.Chapters.Where(c => c.SeriesId == seriesId), ReadCounts.Read(scoped), _ => false, CancellationToken.None);
         var readCount = ReadCounts.Read(scoped).Count(p => p.SeriesId == seriesId);
         var totals = LibraryListRows.ProgressTotals(tallies[seriesId], readCount);
 

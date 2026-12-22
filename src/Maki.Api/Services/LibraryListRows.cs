@@ -115,7 +115,10 @@ internal static class LibraryListRows
                 s.LastCheckAt))
             .ToListAsync(ct);
         var communityRatingsTask = CommunityRatingsAsync(mangaBakaStore, logger, series, ct);
-        var chapterCounts = await ChapterTalliesAsync(ForSeries(db.Chapters, ids, c => c.SeriesId), ReadCounts.Read(db), ct);
+        var switchesOff = series.Where(s => s.MonitorNewItems == NewChapterMonitorMode.None).Select(s => s.Id).ToHashSet();
+        var chapterCounts = await ChapterTalliesAsync(
+            ForSeries(db.Chapters, ids, c => c.SeriesId), ReadCounts.Read(db), switchesOff.Contains, ct,
+            wholeLibrary: ids is null);
 
         // Active download work per series, so cards can show "queued"/"downloading" at a glance.
         var queueCounts = await ForSeries(db.DownloadQueue, ids, q => q.SeriesId)
@@ -562,97 +565,119 @@ internal static class LibraryListRows
     /// has every switch off, so it has none (<see cref="UnwantedHad"/>).
     /// </para>
     /// </summary>
+    /// <param name="unmonitored">Whether a series is a None series.</param>
+    /// <param name="wholeLibrary">Read every read chapter once instead of asking per chapter, which only pays off for all series.</param>
+    /// <param name="length">
+    /// Also fill what only <see cref="SeriesLength"/> reads: <c>SpecialsHad</c>, <c>HighestMain</c>,
+    /// <c>HighestKeptMain</c> and <c>HighestSpecial</c>.
+    /// </param>
     internal static async Task<Dictionary<int, ChapterTallies>> ChapterTalliesAsync(
-        IQueryable<Chapter> chapters, IQueryable<ChapterProgress> reads, CancellationToken ct)
+        IQueryable<Chapter> chapters, IQueryable<ChapterProgress> reads, Func<int, bool> unmonitored,
+        CancellationToken ct, bool wholeLibrary = false, bool length = false)
     {
-        var tallies = await chapters
-            .GroupBy(c => c.SeriesId)
-            .Select(g => new ChapterTallies(
-                g.Key,
-                g.Count(c => c.Wanted || c.ChapterFileId != null || c.FileRemovedAt != null),
-                g.Count(c => c.ChapterFileId != null),
-                g.Count(),
-                g.Count(c => c.ChapterFileId == null && c.FileRemovedAt != null),
-                // Chapter.IsSpecial in SQL: Number is stored as REAL, and the cast round trip is
-                // what EF translates (CAST(CAST(Number AS INTEGER) AS REAL)).
-                g.Count(c => c.Number != null && c.Number != (decimal)(long)c.Number),
-                g.Count(c => c.Number != null && c.Number != (decimal)(long)c.Number &&
-                             (c.ChapterFileId != null || c.FileRemovedAt != null)),
-                g.Where(c => c.Number != null && c.Number == (decimal)(long)c.Number).Max(c => (double?)(long)c.Number!.Value),
-                g.Where(c => c.Number != null && c.Number == (decimal)(long)c.Number &&
-                             (c.Wanted || c.ChapterFileId != null || c.FileRemovedAt != null))
-                    .Max(c => (double?)(long)c.Number!.Value),
-                g.Count(c => !c.Wanted && c.ChapterFileId == null && c.FileRemovedAt == null),
-                g.Count(c => !c.Wanted && c.ChapterFileId == null && c.FileRemovedAt == null &&
-                             c.Number != null && c.Number != (decimal)(long)c.Number),
-                null,
-                0,
-                g.Max(c => c.ReleaseDate)))
-            .ToDictionaryAsync(x => x.SeriesId, ct);
+        // The one read of every chapter row, so it asks for as little as it can: what a chapter is not
+        // (had or switched off) follows from the total.
+        var tallies = (await chapters
+                .GroupBy(c => c.SeriesId)
+                .Select(g => new
+                {
+                    SeriesId = g.Key,
+                    Known = g.Count(),
+                    WithFile = g.Count(c => c.ChapterFileId != null),
+                    Removed = g.Count(c => c.ChapterFileId == null && c.FileRemovedAt != null),
+                    SwitchedOff = g.Count(c => !c.Wanted && c.ChapterFileId == null && c.FileRemovedAt == null),
+                    UnwantedHad = g.Count(c => !c.Wanted && (c.ChapterFileId != null || c.FileRemovedAt != null) && c.Number != null),
+                    LatestReleaseAt = g.Max(c => c.ReleaseDate),
+                })
+                .ToListAsync(ct))
+            .ToDictionary(x => x.SeriesId, x => new ChapterTallies(
+                x.SeriesId, x.Known - x.SwitchedOff, x.WithFile, x.Known, x.Removed, Specials: 0, SpecialsHad: 0, HighestMain: null,
+                SwitchedOff: x.SwitchedOff, UnwantedHad: unmonitored(x.SeriesId) ? 0 : x.UnwantedHad, LatestReleaseAt: x.LatestReleaseAt));
 
-        // Read apart and grouped here: Number is a decimal stored as REAL, which SQLite can't aggregate.
+        // Chapter.IsSpecial in SQL: Number is stored as REAL, and the cast round trip is what EF
+        // translates (CAST(CAST(Number AS INTEGER) AS REAL)).
         var specials = await chapters
             .Where(c => c.Number != null && c.Number != (decimal)(long)c.Number)
-            .Select(c => new { c.SeriesId, c.Number })
-            .ToListAsync(ct);
-        foreach (var group in specials.GroupBy(c => c.SeriesId))
-        {
-            if (tallies.TryGetValue(group.Key, out var t))
-            {
-                tallies[group.Key] = t with { HighestSpecial = (double)group.Max(c => c.Number!.Value) };
-            }
-        }
-
-        var unwantedHad = await UnwantedHad(chapters, reads)
             .GroupBy(c => c.SeriesId)
-            .Select(g => new { SeriesId = g.Key, Count = g.Count() })
+            .Select(g => new
+            {
+                SeriesId = g.Key,
+                Count = g.Count(),
+                Had = g.Count(c => c.ChapterFileId != null || c.FileRemovedAt != null),
+                SwitchedOff = g.Count(c => !c.Wanted && c.ChapterFileId == null && c.FileRemovedAt == null),
+                Highest = g.Max(c => (double?)c.Number),
+            })
             .ToListAsync(ct);
-        foreach (var row in unwantedHad)
+        foreach (var row in specials)
         {
             if (tallies.TryGetValue(row.SeriesId, out var t))
             {
-                tallies[row.SeriesId] = t with { UnwantedHad = row.Count };
+                tallies[row.SeriesId] = t with
+                {
+                    Specials = row.Count,
+                    SwitchedOffSpecials = row.SwitchedOff,
+                    SpecialsHad = length ? row.Had : 0,
+                    HighestSpecial = length ? row.Highest : null,
+                };
             }
         }
 
-        var readHad = await chapters
-            .Where(c => (c.ChapterFileId != null || c.FileRemovedAt != null) && reads.Any(p => p.ChapterId == c.Id))
-            .GroupBy(c => c.SeriesId)
-            .Select(g => new { SeriesId = g.Key, Count = g.Count() })
-            .ToListAsync(ct);
-        foreach (var row in readHad)
+        if (length)
         {
-            if (tallies.TryGetValue(row.SeriesId, out var t))
+            var highest = await chapters
+                .Where(c => c.Number != null && c.Number == (decimal)(long)c.Number)
+                .GroupBy(c => c.SeriesId)
+                .Select(g => new
+                {
+                    SeriesId = g.Key,
+                    Main = g.Max(c => (double?)(long)c.Number!.Value),
+                    KeptMain = g.Where(c => c.Wanted || c.ChapterFileId != null || c.FileRemovedAt != null)
+                        .Max(c => (double?)(long)c.Number!.Value),
+                })
+                .ToListAsync(ct);
+            foreach (var row in highest)
             {
-                tallies[row.SeriesId] = t with { ReadHad = row.Count };
+                if (tallies.TryGetValue(row.SeriesId, out var t))
+                {
+                    tallies[row.SeriesId] = t with { HighestMain = row.Main, HighestKeptMain = row.KeptMain };
+                }
             }
         }
 
-        var readOff = await chapters
-            .Where(c => !c.Wanted && c.ChapterFileId == null && c.FileRemovedAt == null &&
-                        reads.Any(p => p.ChapterId == c.Id))
-            .Select(c => new { c.SeriesId, c.Number })
+        var read = await (wholeLibrary
+                ? chapters.Where(c => reads.Select(p => p.ChapterId).Contains(c.Id))
+                : chapters.Where(c => reads.Any(p => p.ChapterId == c.Id)))
+            .GroupBy(c => c.SeriesId)
+            .Select(g => new
+            {
+                SeriesId = g.Key,
+                Had = g.Count(c => c.ChapterFileId != null || c.FileRemovedAt != null),
+                UnwantedHad = g.Count(c => !c.Wanted && (c.ChapterFileId != null || c.FileRemovedAt != null) && c.Number != null),
+                Off = g.Count(c => !c.Wanted && c.ChapterFileId == null && c.FileRemovedAt == null),
+                OffSpecials = g.Count(c => !c.Wanted && c.ChapterFileId == null && c.FileRemovedAt == null &&
+                                           c.Number != null && c.Number != (decimal)(long)c.Number),
+                OffHighestMain = g.Where(c => !c.Wanted && c.ChapterFileId == null && c.FileRemovedAt == null &&
+                                              c.Number != null && c.Number == (decimal)(long)c.Number)
+                    .Max(c => (double?)(long)c.Number!.Value),
+            })
             .ToListAsync(ct);
-        foreach (var group in readOff.GroupBy(c => c.SeriesId))
+        foreach (var row in read)
         {
-            if (!tallies.TryGetValue(group.Key, out var t))
+            if (!tallies.TryGetValue(row.SeriesId, out var t))
             {
                 continue;
             }
 
-            var count = group.Count();
-            var specialsRead = group.Count(c => Chapter.IsSpecial(c.Number));
-            var whole = group.Where(c => c.Number is { } n && !Chapter.IsSpecial(n))
-                .Select(c => (double?)(long)c.Number!.Value)
-                .Max();
-            tallies[group.Key] = t with
+            tallies[row.SeriesId] = t with
             {
-                Wanted = t.Wanted + count,
-                SwitchedOff = t.SwitchedOff - count,
-                SwitchedOffSpecials = t.SwitchedOffSpecials - specialsRead,
-                HighestKeptMain = new[] { t.HighestKeptMain, whole }.Max(),
-                ReadOff = count,
-                ReadOffSpecials = specialsRead,
+                Wanted = t.Wanted + row.Off,
+                SwitchedOff = t.SwitchedOff - row.Off,
+                SwitchedOffSpecials = t.SwitchedOffSpecials - row.OffSpecials,
+                HighestKeptMain = length ? new[] { t.HighestKeptMain, row.OffHighestMain }.Max() : null,
+                UnwantedHad = unmonitored(row.SeriesId) ? 0 : t.UnwantedHad - row.UnwantedHad,
+                ReadHad = row.Had,
+                ReadOff = row.Off,
+                ReadOffSpecials = row.OffSpecials,
             };
         }
 

@@ -981,7 +981,8 @@ public class SeriesController(
         }
 
         var tallies = await LibraryListRows.ChapterTalliesAsync(
-            db.Chapters.Where(c => c.SeriesId == id), ReadCounts.Read(db), ct);
+            db.Chapters.Where(c => c.SeriesId == id), ReadCounts.Read(db),
+            _ => series.MonitorNewItems == NewChapterMonitorMode.None, ct);
         tallies.TryGetValue(id, out var counts);
         var (total, withFile, known) = (counts?.Wanted ?? 0, counts?.WithFile ?? 0, counts?.Known ?? 0);
         var active = await db.DownloadQueue
