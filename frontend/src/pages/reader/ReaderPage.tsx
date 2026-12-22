@@ -52,7 +52,7 @@ import PagedView from './PagedView'
 import PageStrip from './PageStrip'
 import ReaderToolbar from './ReaderToolbar'
 import { OVERLAY_Z } from './overlayZ'
-import { peekWebtoonGuess, probeWebtoon, webtoonFromSizes } from './pageShape'
+import { cropRegion, peekWebtoonGuess, probeWebtoon, webtoonFromSizes } from './pageShape'
 import { BACKGROUNDS, enhanceFor, toneFilter, useReaderPrefs, type ReaderPrefs } from './prefs'
 import { effectiveEnhanceMethod } from './enhanceMethods'
 import { usePageUrls, usePreload, useWarmChapter } from './usePageUrls'
@@ -438,7 +438,7 @@ export default function ReaderPage() {
     () => (preloadPages.length === 0 ? [] : [...spreads.slice(Math.max(0, spreadIndex - 2), spreadIndex).flat(), ...preloadPages]),
     [preloadPages, spreads, spreadIndex],
   )
-  usePreload(urls, heldPages, measure)
+  usePreload(urls, heldPages, measure, prefs.cropBorders ? cropRegion : undefined)
 
   const current = manifest?.chapterId === chapterId ? manifest : undefined
   const enhance = enhanceFor(prefs, manifest?.tier)
