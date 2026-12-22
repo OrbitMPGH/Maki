@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { apiDelete, apiPatch, apiPost, invalidateKeys, useApiQuery } from './apiHelpers'
 import { api } from './client'
 import type { ReaderManifest } from './reader'
 import type { SeriesDto } from './types'
@@ -92,9 +93,7 @@ export function useChapterNotes(chapterId: number, enabled = true) {
 
 /** Per chapter note counts for the series page's chapter table. */
 export function useSeriesNoteCounts(seriesId: number, enabled = true) {
-  return useQuery({
-    queryKey: noteCountsKey(seriesId),
-    queryFn: () => api<NoteCountDto[]>(`/series/${seriesId}/notes/counts`),
+  return useApiQuery<NoteCountDto[]>(noteCountsKey(seriesId), `/series/${seriesId}/notes/counts`, {
     enabled: enabled && validId(seriesId),
     meta: { silent: true },
   })
@@ -118,8 +117,7 @@ export function useSeriesIncognito(seriesId: number, enabled: boolean) {
  * someone else wrote while the panel was shut.
  */
 export function refreshNotes(queryClient: QueryClient, seriesId: number, chapterId: number) {
-  void queryClient.invalidateQueries({ queryKey: notesKey(chapterId) })
-  void queryClient.invalidateQueries({ queryKey: noteCountsKey(seriesId) })
+  invalidateKeys(queryClient, [notesKey(chapterId), noteCountsKey(seriesId)])
   if (queryClient.getQueryData(['reader-manifest', chapterId])) {
     void queryClient.fetchQuery({ ...notesQuery(queryClient, chapterId), staleTime: 0 }).catch(() => {})
   }
@@ -134,24 +132,23 @@ export function useNoteActions(chapterId: number, seriesId: number) {
 
   const create = useMutation({
     mutationFn: (body: { body: string; pageIndex: number | null; visibility: NoteVisibility }) =>
-      api<NoteDto>(`/chapters/${chapterId}/notes`, { method: 'POST', body: JSON.stringify(body) }),
+      apiPost<NoteDto>(`/chapters/${chapterId}/notes`, body),
     onSettled: settled,
     meta,
   })
   const reply = useMutation({
     mutationFn: ({ rootId, body }: { rootId: number; body: string }) =>
-      api<NoteDto>(`/notes/${rootId}/replies`, { method: 'POST', body: JSON.stringify({ body }) }),
+      apiPost<NoteDto>(`/notes/${rootId}/replies`, { body }),
     onSettled: settled,
     meta,
   })
   const update = useMutation({
-    mutationFn: ({ id, patch }: { id: number; patch: NotePatch }) =>
-      api<NoteDto>(`/notes/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
+    mutationFn: ({ id, patch }: { id: number; patch: NotePatch }) => apiPatch<NoteDto>(`/notes/${id}`, patch),
     onSettled: settled,
     meta,
   })
   const remove = useMutation({
-    mutationFn: (id: number) => api<void>(`/notes/${id}`, { method: 'DELETE' }),
+    mutationFn: (id: number) => apiDelete<void>(`/notes/${id}`),
     onSettled: settled,
     meta,
   })

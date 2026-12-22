@@ -1,8 +1,9 @@
 import { msg } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
 import { useCallback, useEffect, useMemo, useRef } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api, currentSession } from '../api/client'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { apiPut, useApiQuery } from '../api/apiHelpers'
+import { currentSession } from '../api/client'
 
 /**
  * Every rebindable key in the app, its default keys, and how a key press becomes a stored string.
@@ -277,11 +278,7 @@ interface ShortcutSettings {
 export const SHORTCUTS_KEY = ['settings', 'shortcuts']
 
 export function useShortcutSettings() {
-  return useQuery({
-    queryKey: SHORTCUTS_KEY,
-    queryFn: () => api<ShortcutSettings>('/settings/shortcuts'),
-    staleTime: Infinity,
-  })
+  return useApiQuery<ShortcutSettings>(SHORTCUTS_KEY, '/settings/shortcuts', { staleTime: Infinity })
 }
 
 const SAVE_SCOPE = 'settings/shortcuts'
@@ -299,7 +296,7 @@ export function useSaveShortcutSettings() {
     scope: { id: SAVE_SCOPE },
     mutationFn: async ({ bindings, session }: { bindings: ShortcutOverrides; session: number }) => {
       if (session !== currentSession()) throw new Error('The session that made this change has ended')
-      return api<ShortcutSettings>('/settings/shortcuts', { method: 'PUT', body: JSON.stringify({ bindings }) })
+      return apiPut<ShortcutSettings>('/settings/shortcuts', { bindings })
     },
     onMutate: async ({ bindings }) => {
       await queryClient.cancelQueries({ queryKey: SHORTCUTS_KEY })

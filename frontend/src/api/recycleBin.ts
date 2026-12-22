@@ -1,5 +1,6 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api, ApiError } from './client'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { apiDelete, apiPost, apiPut, invalidateKeys, useApiMutation, useApiQuery } from './apiHelpers'
+import { ApiError } from './client'
 
 export type RecycleReason = 'deleteFile' | 'removeChapter' | 'seriesDelete' | 'seriesArchive'
 
@@ -33,18 +34,12 @@ export function offersPermanentDelete(error: unknown): boolean {
 }
 
 export function useRecycleBin(enabled = true) {
-  return useQuery({
-    queryKey: ['recycle-bin'],
-    queryFn: () => api<RecycleBin>('/recyclebin'),
-    enabled,
-  })
+  return useApiQuery<RecycleBin>(['recycle-bin'], '/recyclebin', { enabled })
 }
 
 /** What the delete dialogs quote. Falls back to the server default until it has loaded. */
 export function useRecycleBinDays(enabled = true): number {
-  const { data } = useQuery({
-    queryKey: ['recycle-bin', 'retention'],
-    queryFn: () => api<{ days: number }>('/recyclebin/retention'),
+  const { data } = useApiQuery<{ days: number }>(['recycle-bin', 'retention'], '/recyclebin/retention', {
     enabled,
     staleTime: 60_000,
   })
@@ -54,18 +49,14 @@ export function useRecycleBinDays(enabled = true): number {
 function useInvalidateLibrary() {
   const queryClient = useQueryClient()
   return () => {
-    void queryClient.invalidateQueries({ queryKey: ['recycle-bin'] })
-    void queryClient.invalidateQueries({ queryKey: ['chapters'] })
-    void queryClient.invalidateQueries({ queryKey: ['series-files'] })
-    void queryClient.invalidateQueries({ queryKey: ['series'] })
+    invalidateKeys(queryClient, ['recycle-bin', 'chapters', 'series-files', 'series'])
   }
 }
 
 export function useRestoreFromRecycleBin() {
   const invalidate = useInvalidateLibrary()
   return useMutation({
-    mutationFn: (id: number) =>
-      api<{ linked: boolean; chapters: number }>(`/recyclebin/${id}/restore`, { method: 'POST' }),
+    mutationFn: (id: number) => apiPost<{ linked: boolean; chapters: number }>(`/recyclebin/${id}/restore`),
     onSuccess: invalidate,
   })
 }
@@ -96,7 +87,7 @@ export function useRestoreManyFromRecycleBin() {
   return useMutation({
     mutationFn: (ids: number[]) =>
       eachEntry(ids, async (id) => {
-        const r = await api<{ linked: boolean }>(`/recyclebin/${id}/restore`, { method: 'POST' })
+        const r = await apiPost<{ linked: boolean }>(`/recyclebin/${id}/restore`)
         return r.linked
       }),
     onSettled: invalidate,
@@ -108,34 +99,23 @@ export function useDeleteManyFromRecycleBin() {
   return useMutation({
     mutationFn: (ids: number[]) =>
       eachEntry(ids, async (id) => {
-        await api<void>(`/recyclebin/${id}`, { method: 'DELETE' })
+        await apiDelete<void>(`/recyclebin/${id}`)
         return true
       }),
     onSettled: () => void queryClient.invalidateQueries({ queryKey: ['recycle-bin'] }),
   })
 }
 
-export function useDeleteFromRecycleBin() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (id: number) => api<void>(`/recyclebin/${id}`, { method: 'DELETE' }),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['recycle-bin'] }),
-  })
-}
-
 export function useEmptyRecycleBin() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: () => api<{ deleted: number; failed: number }>('/recyclebin', { method: 'DELETE' }),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['recycle-bin'] }),
-  })
+  return useApiMutation(
+    () => apiDelete<{ deleted: number; failed: number }>('/recyclebin'),
+    { invalidates: ['recycle-bin'] },
+  )
 }
 
 export function useSetRecycleBinRetention() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (days: number) =>
-      api<void>('/recyclebin/retention', { method: 'PUT', body: JSON.stringify({ days }) }),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['recycle-bin'] }),
-  })
+  return useApiMutation(
+    (days: number) => apiPut<void>('/recyclebin/retention', { days }),
+    { invalidates: ['recycle-bin'] },
+  )
 }

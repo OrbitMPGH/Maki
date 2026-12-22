@@ -17,6 +17,7 @@ import { msg, plural } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router-dom'
+import { apiPost } from '../api/apiHelpers'
 import { api } from '../api/client'
 import { useAuth } from '../auth/AuthProvider'
 import { useLibrarySettings, useMetadataSettings, useRootFolders } from '../api/hooks'
@@ -351,10 +352,10 @@ function FolderImport() {
       // drop, server error) never discards the successes already reported.
       const results: ImportResultDto[] = []
       for (let i = 0; i < payload.items.length; i += IMPORT_BATCH_SIZE) {
-        const batch = await api<ImportResultDto[]>('/libraryimport/import', {
-          method: 'POST',
-          body: JSON.stringify({ ...payload, items: payload.items.slice(i, i + IMPORT_BATCH_SIZE) }),
-        })
+        const batch = await apiPost<ImportResultDto[]>(
+          '/libraryimport/import',
+          { ...payload, items: payload.items.slice(i, i + IMPORT_BATCH_SIZE) },
+        )
         results.push(...batch)
         setResults([...results])
       }
