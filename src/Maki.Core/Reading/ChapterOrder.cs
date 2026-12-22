@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+
 namespace Maki.Core.Reading;
 
 /// <summary>
@@ -21,12 +23,9 @@ public static class ChapterOrder
     public static List<T> Sort<T>(
         IEnumerable<T> chapters, Func<T, decimal?> number, Func<T, int?> volume, Func<T, int> id)
     {
-        var list = chapters as IReadOnlyCollection<T> ?? chapters.ToList();
-        var numbered = list.Where(c => number(c) > 0).ToList();
-        var volumeStart = numbered
-            .Where(c => volume(c) is not null)
-            .GroupBy(c => volume(c)!.Value)
-            .ToDictionary(g => g.Key, g => (Start: g.Min(c => number(c)!.Value), End: g.Max(c => number(c)!.Value)));
+        List<T> list = [.. chapters];
+        Dictionary<int, (decimal Start, decimal End)>? volumes = null;
+        decimal? highest = null;
 
         // The number a chapter sorts at, and whether it goes before (-1) or after (1) a chapter
         // with that same number.
@@ -43,6 +42,7 @@ public static class ChapterOrder
                 return (0, -1);
             }
 
+            var volumeStart = volumes ??= Volumes();
             if (volumeStart.TryGetValue(v, out var own))
             {
                 return (own.Start, -1);
@@ -62,15 +62,56 @@ public static class ChapterOrder
                 return (volumeStart[below].End, 1);
             }
 
-            return numbered.Count > 0 ? (numbered.Max(x => number(x)!.Value), 1) : (0, -1);
+            return highest is { } last ? (last, 1) : (0, -1);
         }
 
-        return list
-            .OrderBy(c => number(c) is null ? 1 : 0)
-            .ThenBy(c => number(c) is null ? 0 : Position(c).Key)
-            .ThenBy(c => number(c) is null ? 0 : Position(c).Side)
-            .ThenBy(c => volume(c))
-            .ThenBy(id)
-            .ToList();
+        // Only a volume-level entry asks, which most series have none of.
+        Dictionary<int, (decimal Start, decimal End)> Volumes()
+        {
+            var found = new Dictionary<int, (decimal Start, decimal End)>();
+            foreach (var c in list)
+            {
+                if (number(c) is not { } n || n <= 0)
+                {
+                    continue;
+                }
+
+                highest = highest is { } h ? Math.Max(h, n) : n;
+                if (volume(c) is { } v)
+                {
+                    found[v] = found.TryGetValue(v, out var known)
+                        ? (Math.Min(known.Start, n), Math.Max(known.End, n))
+                        : (n, n);
+                }
+            }
+
+            return found;
+        }
+
+        // The rails sort every chapter of a hundred series per request, so each key is worked out once.
+        var keys = new SortKey[list.Count];
+        for (var i = 0; i < keys.Length; i++)
+        {
+            var c = list[i];
+            var (key, side) = number(c) is null ? (0m, 0) : Position(c);
+            keys[i] = new SortKey(number(c) is null, key, side, volume(c), id(c), i);
+        }
+
+        keys.AsSpan().Sort(CollectionsMarshal.AsSpan(list));
+        return list;
+    }
+
+    private readonly record struct SortKey(bool Unnumbered, decimal Key, int Side, int? Volume, int Id, int Index)
+        : IComparable<SortKey>
+    {
+        public int CompareTo(SortKey other)
+        {
+            var order = Unnumbered.CompareTo(other.Unnumbered);
+            if (order == 0) order = Key.CompareTo(other.Key);
+            if (order == 0) order = Side.CompareTo(other.Side);
+            if (order == 0) order = Nullable.Compare(Volume, other.Volume);
+            if (order == 0) order = Id.CompareTo(other.Id);
+            return order == 0 ? Index.CompareTo(other.Index) : order;
+        }
     }
 }
