@@ -211,8 +211,8 @@ public class TrackerListTests
             {"data":[{"node":{"id":6000,"title":"Later"},"list_status":{"status":"plan_to_read"}}],"paging":{}}
             """;
         var handler = new Handler()
-            .OnUrl("status=reading&fields=list_status{start_date,finish_date},num_chapters&nsfw=true&limit=1000&offset=0", page1)
-            .OnUrl("status=reading&fields=list_status{start_date,finish_date},num_chapters&nsfw=true&limit=1000&offset=1000", page2)
+            .OnUrl("status=reading&fields=list_status{status,score,num_chapters_read,start_date,finish_date,updated_at},num_chapters&nsfw=true&limit=1000&offset=0", page1)
+            .OnUrl("status=reading&fields=list_status{status,score,num_chapters_read,start_date,finish_date,updated_at},num_chapters&nsfw=true&limit=1000&offset=1000", page2)
             .OnUrl("status=plan_to_read", planned);
 
         var list = await Mal(handler).ListAsync(UserId, ReadingAndPlanned);
@@ -618,6 +618,44 @@ public class TrackerListTests
         var a = Assert.Single(list.Entries);
         Assert.Equal((8.5, 60), (a.Score, a.Chapters));
         Assert.Equal((null, null, null, null), (a.StartedOn, a.FinishedOn, a.ProgressedAtUtc, a.EditedAtUtc));
+    }
+
+    /// <summary>A server that ignores the page number ends the read, and what came after was never seen.</summary>
+    [Fact]
+    public async Task A_page_that_repeats_the_one_before_is_a_truncated_list()
+    {
+        const string baka = """
+            {"status":200,"pagination":{"page":1,"next":"https://api.mangabaka.dev/v2/my/library?page=2"},
+             "data":[{"entry":{"series_id":7,"state":"completed"},"series":{"id":7,"title":"A","source":{}}}]}
+            """;
+        var updates = $$"""{"total_hits":3,"results":[{{MuRow(36, "A")}}]}""";
+
+        foreach (var list in new[]
+                 {
+                     await MangaBaka(new Handler().OnUrl("state=completed", baka)).ReadListAsync(UserId, Completed),
+                     await MangaUpdates(new Handler().OnUrl("/lists/2/search", updates)).ReadListAsync(UserId, Completed),
+                 })
+        {
+            Assert.Single(list.Entries);
+            Assert.True(list.Truncated);
+        }
+    }
+
+    [Theory]
+    [InlineData("""{"total_hits":0,"results":[]}""", false)]
+    [InlineData("""{"results":[]}""", false)]
+    [InlineData("""{"total_hits":40,"results":[]}""", true)]
+    public async Task An_empty_MangaUpdates_page_is_only_an_empty_list_when_the_count_agrees(string page, bool truncated) =>
+        Assert.Equal(truncated, (await MangaUpdates(new Handler().OnUrl("/lists/2/search", page)).ReadListAsync(UserId, Completed)).Truncated);
+
+    [Fact]
+    public async Task An_AniList_collection_without_its_lists_is_a_truncated_list()
+    {
+        var handler = new Handler()
+            .On((_, body) => body.Contains("Viewer"), """{"data":{"Viewer":{"id":77}}}""")
+            .Always(HttpStatusCode.OK, """{"data":{"MediaListCollection":{"hasNextChunk":false}}}""");
+
+        Assert.True((await AniList(handler).ReadListAsync(UserId, Completed)).Truncated);
     }
 
     /// <summary>An answer without the part the list is in must not read as an empty list, which would delete the stored one.</summary>

@@ -950,9 +950,10 @@ public class MangaUpdatesTracker(
                 return false;
             }
 
+            var total = GetLong(data, "total_hits");
             if (results.GetArrayLength() == 0)
             {
-                return true;
+                return page > 1 || total is not > 0;
             }
 
             var took = 0;
@@ -965,10 +966,10 @@ public class MangaUpdatesTracker(
             }
 
             read += results.GetArrayLength();
-            var total = GetLong(data, "total_hits");
-            if (took == 0 || (total is { } t ? read >= t : results.GetArrayLength() < PageSize))
+            var atEnd = total is { } t ? read >= t : results.GetArrayLength() < PageSize;
+            if (took == 0 || atEnd)
             {
-                return true;
+                return atEnd;
             }
 
             if (page == MaxPages)

@@ -11,7 +11,7 @@ import { affectedKeys } from './recommendationFeedback'
 export type AnimeSignalRole = 'positive' | 'avoided' | 'neutral' | 'superseded' | 'unmatched'
 
 /** Which of the reader's own actions replaced a signal. Null unless the role is `superseded`. */
-export type AnimeSupersededBy = 'library' | 'feedback' | 'ignored'
+export type AnimeSupersededBy = 'library' | 'feedback' | 'ignored' | 'mangaList'
 export type AnimeSignalStatus = 'Watching' | 'Completed' | 'OnHold' | 'Dropped' | 'Planning'
 
 /** How much authority watched anime carry over recommendations. */

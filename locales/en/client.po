@@ -15335,6 +15335,10 @@ msgstr "Manga aimed at girls and teenage girls, often centred on relationships a
 msgid "Manga aimed at young children."
 msgstr "Manga aimed at young children."
 
+#: src/pages/settings/IntegrationCards.tsx
+msgid "Manga list steers recommendations"
+msgstr "Manga list steers recommendations"
+
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts
 msgid "manga list, already read, read elsewhere, recommendations, taste, tracker list, stop recommending"
@@ -18583,6 +18587,10 @@ msgstr "On your shelf, not used for ranking"
 #: src/components/ui/DiscoverRail.tsx
 msgid "On your shortlist"
 msgstr "On your shortlist"
+
+#: src/pages/discover/AnimeSignalsSection.tsx
+msgid "On your tracker's manga list, so your reading there counts instead"
+msgstr "On your tracker's manga list, so your reading there counts instead"
 
 #: src/api/inbox.ts
 msgid "Once a week, when new picks arrive. Never names the titles."

@@ -148,8 +148,10 @@ public static class TasteWeights
     {
         var shelf = new Dictionary<long, double>(weights);
         var read = signals.Where(s => s.Value.HasReading).ToList();
+        var newest = read.Max(s => s.Value.LastReadAt);
         // With no dated read there is nothing to count an age from, so an undated library stays as it was.
-        if (tuning.IsUniform || tuning.ShelfHalfLifeDays <= 0 || read.Max(s => s.Value.LastReadAt) is not { } newest)
+        // Titles from a tracker list still have to keep to the total and the share.
+        if (tuning.IsUniform || tuning.ShelfHalfLifeDays <= 0 || read.Count == 0 || (newest is null && readTotal is null))
         {
             return shelf;
         }
@@ -160,12 +162,18 @@ public static class TasteWeights
         {
             var weight = weights.GetValueOrDefault(id, Neutral);
             before += weight;
+            if (newest is not { } latest)
+            {
+                after += shelf[id] = weight;
+                continue;
+            }
+
             // The age is already in a weight that came from the reading, so that one starts over
             // without it. A rating, a thumbs up or a recent add has none in it.
             var fromReading = rated?.Contains(id) != true && Math.Abs(weight - Weight(signal, today, tuning)) < 1e-9;
             var full = fromReading ? Weight(signal, today, ageless) : weight;
             var kept = signal.LastReadAt is { } last
-                ? Math.Pow(2, -Math.Max(0, (newest.Date - last.Date).TotalDays) / tuning.ShelfHalfLifeDays)
+                ? Math.Pow(2, -Math.Max(0, (latest.Date - last.Date).TotalDays) / tuning.ShelfHalfLifeDays)
                 : tuning.ShelfUndatedScale;
             after += shelf[id] = full * kept;
         }

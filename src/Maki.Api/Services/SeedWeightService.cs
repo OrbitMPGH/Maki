@@ -129,7 +129,8 @@ public record SeedSnapshot(
         $"|{string.Join(',', (EffectiveSignals ?? Signals).OrderBy(x => x.Key)
             .Select(x => $"{x.Key}={x.Value.Completed}/{x.Value.Seconds}/{x.Value.LastReadAt?.Ticks}/{(x.Value.StatusCompleted ? 1 : 0)}/{x.Value.KnownChapters}"))}" +
         $"|{string.Join(',', Avoided.OrderBy(x => x.Key).Select(x => $"{x.Key}={x.Value:F4}"))}" +
-        (ReadElsewhere.Count == 0 ? "" : $"|{string.Join(',', ReadElsewhere.Order())}"))))[..32];
+        (ReadElsewhere.Count == 0 ? "" : $"|{string.Join(',', ReadElsewhere.Order())}|{NewestRead?.Ticks}" +
+            $"|{string.Join(',', (Effective.ShelfWeights ?? Effective.Weights).OrderBy(x => x.Key).Select(x => $"{x.Key}={x.Value:F4}"))}"))))[..32];
 }
 
 /// <summary>
@@ -355,7 +356,10 @@ public class SeedWeightService(BehavioralTasteService taste, TasteTuning tuning,
         var disliked = await RecommendationFeedbackService.DislikedAsync(db, scope.UserId, ct);
 
         var trackers = await TrackerEvidenceAsync(db, scope.UserId,
-            rows.GroupBy(r => r.Id).ToDictionary(g => g.Key, g => g.Min(r => r.Added)), ct);
+            rows.GroupBy(r => r.Id).ToDictionary(g => g.Key, g => g.Min(r => r.Added)),
+            rows.Where(r => r.UserState is { } state && (state.Rating is not null || state.ProvisionalRating is not null ||
+                    state.Status != ReadingStatus.PlanToRead || state.StatusChangedAt is not null))
+                .Select(r => r.Id).ToHashSet(), ct);
 
         // Keep signals keyed by local SeriesId until visibility, Dropped status, and multi-user
         // personal interaction have been checked per copy; collapse to MangaBakaId afterwards.
@@ -595,9 +599,15 @@ public class SeedWeightService(BehavioralTasteService taste, TasteTuning tuning,
     /// the day Maki sent it, so marking an old series read would make it look like today's reading. Such
     /// an entry only counts when its day is before the series was added here, which Maki cannot have sent.
     /// </para>
+    /// <para>
+    /// A rating or a status sent on its own leaves no sync record, and moves the edit date an unfinished
+    /// entry is dated by. So for a title rated or given a status here, that date does not count either.
+    /// </para>
     /// </summary>
+    /// <param name="judgedHere">Library titles the reader rated or gave a status in Maki.</param>
     private static async Task<TrackerEvidence> TrackerEvidenceAsync(
-        MakiDbContext db, int userId, IReadOnlyDictionary<long, DateTime> libraryAdded, CancellationToken ct)
+        MakiDbContext db, int userId, IReadOnlyDictionary<long, DateTime> libraryAdded, IReadOnlySet<long> judgedHere,
+        CancellationToken ct)
     {
         var services = (await db.UserSettings.AsNoTracking()
                 .Where(x => x.UserId == userId && x.Value == "true" &&
@@ -631,13 +641,21 @@ public class SeedWeightService(BehavioralTasteService taste, TasteTuning tuning,
         var evidence = rows.Where(row =>
             !libraryAdded.TryGetValue(row.MangaBakaId!.Value, out var added) ||
             !(synced.Contains((row.Service, row.MangaBakaId.Value)) || syncedRemote.Contains((row.Service, row.RemoteId))) ||
-            row.LastReadOn < DateOnly.FromDateTime(added));
+            row.LastReadOn < DateOnly.FromDateTime(added)).ToList();
+        foreach (var row in evidence.Where(row =>
+                     row.Status is MangaListStatus.Reading or MangaListStatus.Paused &&
+                     judgedHere.Contains(row.MangaBakaId!.Value) &&
+                     row.LastReadOn >= DateOnly.FromDateTime(libraryAdded[row.MangaBakaId.Value])))
+        {
+            row.LastReadOn = null;
+        }
+
         return new TrackerEvidence(rows.Select(r => r.MangaBakaId!.Value).ToHashSet(), TrackerListPolicy.Collapse(evidence));
     }
 
     private static SeedRow WithTracker(SeedRow row, TrackerTitle title, bool liked, bool readHere)
     {
-        if (title.Dropped && !readHere && !row.HasPersonalStatus && !liked)
+        if (title.Dropped && !readHere && !row.HasPersonalStatus && !liked && row.Rating is null && row.Provisional is null)
         {
             row = row with { UserStatus = ReadingStatus.Dropped };
         }

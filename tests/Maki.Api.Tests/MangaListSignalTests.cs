@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Reflection;
 using Maki.Api.Controllers;
 using Maki.Api.Services;
 using Maki.Core.Configuration;
@@ -12,7 +13,9 @@ using Maki.Metadata.MangaBaka;
 using Maki.Metadata.Tests;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Quartz;
 
 namespace Maki.Api.Tests;
 
@@ -24,6 +27,13 @@ public sealed class MangaListSignalTests : IDisposable
 
     private readonly TestDb _db = new();
     private readonly DumpDbBuilder _dump = new();
+
+    public MangaListSignalTests()
+    {
+        using var db = _db.NewContext();
+        db.Users.Single(u => u.Id == UserId).Permissions = MakiPermission.UseTrackers;
+        db.SaveChanges();
+    }
 
     public void Dispose()
     {
@@ -49,6 +59,16 @@ public sealed class MangaListSignalTests : IDisposable
     {
         using var db = _db.NewContext();
         return UserSettingsStore.GetAsync(db, UserId, key).GetAwaiter().GetResult();
+    }
+
+    /// <summary>Whether the list counts as read, so the next tick leaves it alone.</summary>
+    private bool ReadBefore() => DateTime.TryParse(
+        Setting(SettingKeys.RecommendationsMangaListsLastSyncKey("anilist")), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out _);
+
+    private async Task<long> RevisionAsync()
+    {
+        using var db = _db.NewContext(UserId);
+        return (await RecommendationFeedbackService.VersionsAsync(db, UserId, default)).SignalRevision;
     }
 
     private void Row(long mangaBakaId, MangaListStatus status = MangaListStatus.Completed, double? score = null,
@@ -202,6 +222,7 @@ public sealed class MangaListSignalTests : IDisposable
         await sync.TickAsync();
 
         Assert.Equal(700, Assert.Single(Rows()).MangaBakaId);
+        Assert.False(ReadBefore());
         Assert.Null(Setting(SettingKeys.RecommendationsMangaListsLastSyncKey("anilist")));
         Assert.Equal(2, tracker.Reads);
     }
@@ -276,7 +297,87 @@ public sealed class MangaListSignalTests : IDisposable
         Assert.Equal(MangaListSyncOutcome.Off, await Sync(Store(), tracker).SyncAsync(UserId, "anilist"));
 
         Assert.Empty(Rows());
-        Assert.Null(Setting(SettingKeys.RecommendationsMangaListsLastSyncKey("anilist")));
+        Assert.False(ReadBefore());
+    }
+
+    /// <summary>The switch stays on when only the account changes, so the switch alone cannot tell.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task The_old_accounts_list_is_not_stored_when_the_account_changes_during_the_read(bool readBefore)
+    {
+        _dump.AddSeries(700, "A", aniListId: 1).AddSeries(701, "B", aniListId: 2);
+        OptIn();
+        var tracker = new FakeTracker("anilist") { Entries = [Entry(1)] };
+        var sync = Sync(Store(), tracker);
+        if (readBefore)
+        {
+            await sync.SyncAsync(UserId, "anilist");
+        }
+
+        tracker.OnRead = async () =>
+        {
+            using var db = _db.NewContext();
+            await MangaListSignalService.ForgetAsync(db, UserId, "anilist", optOut: false, default);
+        };
+        Assert.Equal(MangaListSyncOutcome.Off, await sync.SyncAsync(UserId, "anilist"));
+        Assert.Empty(Rows());
+
+        (tracker.OnRead, tracker.Entries) = (null, [Entry(2)]);
+        await sync.TickAsync();
+        Assert.Equal(701, Assert.Single(Rows()).MangaBakaId);
+        Assert.True(ReadBefore());
+    }
+
+    [Fact]
+    public async Task A_read_that_finds_the_same_list_writes_no_row_and_keeps_the_signal_revision()
+    {
+        _dump.AddSeries(700, "A", aniListId: 1);
+        OptIn();
+        var tracker = new FakeTracker("anilist") { Entries = [Entry(1, finishedDaysAgo: 30, score: 8.5)] };
+        var sync = Sync(Store(), tracker);
+        await sync.SyncAsync(UserId, "anilist");
+        var (written, revision) = (Rows()[0].UpdatedAtUtc, await RevisionAsync());
+
+        await sync.SyncAsync(UserId, "anilist");
+        Assert.Equal((written, revision), (Rows()[0].UpdatedAtUtc, await RevisionAsync()));
+
+        tracker.Entries = [Entry(1, finishedDaysAgo: 30, score: 9)];
+        await sync.SyncAsync(UserId, "anilist");
+        Assert.True(await RevisionAsync() > revision);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public async Task A_reader_without_the_trackers_permission_or_a_disabled_one_is_not_read(bool allowed, bool disabled)
+    {
+        var reader = _db.SeedUser("reader", allowed ? MakiPermission.UseTrackers : MakiPermission.None);
+        using (var db = _db.NewContext())
+        {
+            db.Users.Single(u => u.Id == reader).Disabled = disabled;
+            db.SaveChanges();
+        }
+
+        OptIn(userId: reader);
+        var tracker = new FakeTracker("anilist") { Entries = [Entry(1)] };
+
+        await Sync(Store(), tracker).TickAsync();
+
+        Assert.Equal(0, tracker.Reads);
+    }
+
+    [Fact]
+    public async Task A_failed_read_never_logs_what_the_tracker_answered()
+    {
+        OptIn();
+        var log = new RecordingLogger();
+        var tracker = new FakeTracker("anilist") { Failure = new TrackerException("AniList API error (400): Secret Title") };
+
+        await new MangaListSignalService(_db.ScopeFactory(), [tracker], Store(), log).SyncAsync(UserId, "anilist");
+
+        Assert.Contains(nameof(TrackerException), Assert.Single(log.Lines));
+        Assert.DoesNotContain("Secret Title", log.Lines[0]);
     }
 
     [Fact]
@@ -347,6 +448,45 @@ public sealed class MangaListSignalTests : IDisposable
         Assert.IsType<OkObjectResult>(await controller.SetPreferences("mal", new(true, true, MangaList: false), default));
         Assert.Empty(Rows());
         Assert.Null(Setting(SettingKeys.RecommendationsMangaListsSourceKey("mal")));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Connecting_an_account_drops_the_list_of_the_one_before_and_reads_it_again(bool on)
+    {
+        var tokens = new ScrobbleTokenStore(_db.ScopeFactory());
+        using var db = _db.NewContext(UserId);
+        var current = new TestCurrentUser(UserId, permissions: MakiPermission.UseTrackers);
+        var scheduler = DispatchProxy.Create<IScheduler, SchedulerProxy>();
+        var factory = DispatchProxy.Create<ISchedulerFactory, SchedulerProxy>();
+        ((SchedulerProxy)(object)factory).Scheduler = scheduler;
+        var controller = new ScrobbleController(
+            new TestLocalizer(), Scrobbler(tokens), animeSources: null!, tokens, settings: null!,
+            new UserSettingsService(db, current), db, current, factory, NullLogger<ScrobbleController>.Instance);
+        if (on)
+        {
+            OptIn();
+        }
+
+        Row(700);
+        await controller.RereadMangaListAsync("anilist", default);
+
+        Assert.Equal(on ? 0 : 1, Rows().Count);
+        Assert.Equal(on ? "true" : null, Setting(SettingKeys.RecommendationsMangaListsSourceKey("anilist")));
+        Assert.Equal(on ? 1 : 0, ((SchedulerProxy)(object)scheduler).Calls);
+    }
+
+    public class SchedulerProxy : DispatchProxy
+    {
+        public IScheduler? Scheduler { get; set; }
+        public int Calls { get; private set; }
+
+        protected override object? Invoke(MethodInfo? method, object?[]? args)
+        {
+            Calls++;
+            return method!.Name == nameof(ISchedulerFactory.GetScheduler) ? Task.FromResult(Scheduler!) : Task.CompletedTask;
+        }
     }
 
     private ScrobbleService Scrobbler(ScrobbleTokenStore tokens)
@@ -445,15 +585,17 @@ public sealed class MangaListSignalTests : IDisposable
         Library(502, status: ReadingStatus.Reading); // dropped there, being read here
         Library(503); // dropped there, untouched here
         Library(504, status: ReadingStatus.Dropped); // dropped here
+        Library(505, rating: 9); // dropped there, rated here
         Row(500, score: 9, daysAgo: 30);
         Row(501, score: 10);
         Row(502, MangaListStatus.Dropped);
         Row(503, MangaListStatus.Dropped);
         Row(504, score: 10);
+        Row(505, MangaListStatus.Dropped);
 
         var snapshot = await SnapshotAsync();
 
-        Assert.Equal([500, 501, 502], snapshot.Effective.EligibleIds);
+        Assert.Equal([500, 501, 502, 505], snapshot.Effective.EligibleIds);
         Assert.Equal((1.8, 1.2), (snapshot.Effective.Weights[500], snapshot.Effective.Weights[501]));
         Assert.Equal(Today.AddDays(-30), DateOnly.FromDateTime(snapshot.EffectiveSignals![500].LastReadAt!.Value));
         // The shelf's own charts keep describing what was read in Maki.
@@ -493,6 +635,29 @@ public sealed class MangaListSignalTests : IDisposable
         Assert.DoesNotContain(500L, snapshot.Effective.Weights.Keys);
     }
 
+    /// <summary>These leave no sync record, and move the edit date an unfinished entry is dated by.</summary>
+    [Fact]
+    public async Task A_rating_or_status_sent_to_the_tracker_does_not_date_the_title()
+    {
+        OptIn();
+        Library(500, addedDaysAgo: 100, rating: 9);
+        Library(501, addedDaysAgo: 100, status: ReadingStatus.OnHold);
+        Library(502, addedDaysAgo: 100);
+        Library(503, addedDaysAgo: 100, rating: 9);
+        Library(504, addedDaysAgo: 100, rating: 9);
+        Row(500, MangaListStatus.Reading, daysAgo: 0);
+        Row(501, MangaListStatus.Paused, daysAgo: 0);
+        Row(502, MangaListStatus.Reading, daysAgo: 3); // nothing said here, so nothing was sent
+        Row(503, MangaListStatus.Reading, daysAgo: 300); // from before the series was here
+        Row(504, daysAgo: 5); // a finish date is the reader's own
+
+        var signals = (await SnapshotAsync()).EffectiveSignals!;
+
+        Assert.Equal([null, null, Today.AddDays(-3), Today.AddDays(-300), Today.AddDays(-5)],
+            Enumerable.Range(500, 5).Select(id => signals[id].LastReadAt is { } at ? DateOnly.FromDateTime(at) : (DateOnly?)null));
+        Assert.Equal(40, signals[500].Completed);
+    }
+
     [Fact]
     public async Task A_kavita_push_is_recognised_by_its_mapping()
     {
@@ -528,8 +693,10 @@ public sealed class MangaListSignalTests : IDisposable
         Assert.Contains(900L, enough.KnownIds);
     }
 
-    [Fact]
-    public async Task A_long_list_leaves_unread_library_titles_half_the_weight()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)] // MangaUpdates gives no dates at all
+    public async Task A_long_list_leaves_unread_library_titles_half_the_weight(bool dated)
     {
         OptIn();
         for (var i = 1; i <= 50; i++)
@@ -539,7 +706,7 @@ public sealed class MangaListSignalTests : IDisposable
 
         for (var i = 1; i <= 250; i++)
         {
-            Row(1000 + i, daysAgo: i);
+            Row(1000 + i, daysAgo: dated ? i : null);
         }
 
         var shelf = (await SnapshotAsync()).Effective.ShelfWeights!;
@@ -598,6 +765,31 @@ public sealed class MangaListSignalTests : IDisposable
         }
 
         Assert.Empty((await SnapshotAsync()).Effective.EligibleIds);
+    }
+
+    [Fact]
+    public async Task A_later_date_on_a_scored_title_changes_the_fingerprint()
+    {
+        OptIn();
+        Row(500, score: 8, daysAgo: 400);
+        Row(501, score: 8, daysAgo: 300);
+        var before = (await SnapshotAsync()).Fingerprint();
+        using (var db = _db.NewContext())
+        {
+            db.MangaListSignals.Single(x => x.MangaBakaId == 500).LastReadOn = Today;
+            db.SaveChanges();
+        }
+
+        Assert.NotEqual(before, (await SnapshotAsync()).Fingerprint());
+    }
+
+    private sealed class RecordingLogger : ILogger<MangaListSignalService>
+    {
+        public List<string> Lines { get; } = [];
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter) => Lines.Add($"{formatter(state, exception)} {exception}");
     }
 
     private sealed class FakeTracker(string name) : IScrobbleTracker

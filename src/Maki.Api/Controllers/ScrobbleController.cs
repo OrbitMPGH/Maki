@@ -630,7 +630,18 @@ public class ScrobbleController(
             return Redirect(ScrobbleOAuthCodes.ErrorUrl(ScrobbleOAuthCodes.ExchangeFailed));
         }
 
+        await RereadMangaListAsync(service, ct);
         return Redirect(ScrobbleOAuthCodes.ConnectedUrl(service));
+    }
+
+    /// <summary>This may be another account than the one the stored manga list came from.</summary>
+    internal async Task RereadMangaListAsync(string service, CancellationToken ct)
+    {
+        if (await userSettings.GetAsync(SettingKeys.RecommendationsMangaListsSourceKey(service), ct) == "true")
+        {
+            await MangaListSignalService.ForgetAsync(db, UserId, service, optOut: false, ct);
+            await (await schedulerFactory.GetScheduler(ct)).TriggerJob(MangaListSignalJob.Key, ct);
+        }
     }
 
     [HttpPost("auth/{service}/disconnect")]

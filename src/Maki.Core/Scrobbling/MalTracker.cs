@@ -438,7 +438,7 @@ public class MalTracker(
             {
                 var data = await RequestAsync(userId, HttpMethod.Get,
                     $"/users/@me/mangalist?status={remoteStatus}" +
-                    "&fields=list_status{start_date,finish_date},num_chapters&nsfw=true" +
+                    "&fields=list_status{status,score,num_chapters_read,start_date,finish_date,updated_at},num_chapters&nsfw=true" +
                     $"&limit={pageSize}&offset={offset}", null, ct);
                 if (data.TryGetProperty("data", out var rows) && rows.ValueKind == JsonValueKind.Array)
                 {

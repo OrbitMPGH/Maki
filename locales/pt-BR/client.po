@@ -18529,6 +18529,10 @@ msgstr "Mangá voltado para meninas e adolescentes do sexo feminino, muitas veze
 msgid "Manga aimed at young children."
 msgstr "Mangá voltado para crianças pequenas."
 
+#: src/pages/settings/IntegrationCards.tsx
+msgid "Manga list steers recommendations"
+msgstr ""
+
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts
 msgid "manga list, already read, read elsewhere, recommendations, taste, tracker list, stop recommending"
@@ -22456,6 +22460,10 @@ msgstr "Na sua estante, não usado para classificação"
 #, fuzzy
 msgid "On your shortlist"
 msgstr "Na sua lista de interesse"
+
+#: src/pages/discover/AnimeSignalsSection.tsx
+msgid "On your tracker's manga list, so your reading there counts instead"
+msgstr ""
 
 #: src/api/inbox.ts
 msgid "Once a week, when new picks arrive. Never names the titles."

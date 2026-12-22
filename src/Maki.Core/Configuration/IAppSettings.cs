@@ -851,7 +851,8 @@ public static class SettingKeys
 
     public const string RecommendationsMangaListsSourcePrefix = "recommendations.mangalists.source.";
 
-    /// <summary>Per user, per tracker: when that manga list was last read in full or up to its page cap.</summary>
+    /// <summary>Per user, per tracker: when that manga list was last read in full or up to its page cap, or a
+    /// <c>reset:</c> value once the stored list was dropped.</summary>
     public static string RecommendationsMangaListsLastSyncKey(string service) =>
         $"recommendations.mangalists.lastsync.{service}";
 

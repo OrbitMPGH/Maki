@@ -311,6 +311,18 @@ public class TasteWeightsTests
     }
 
     [Fact]
+    public void An_undated_shelf_still_keeps_to_the_total_a_tracker_list_was_given()
+    {
+        var weights = Enumerable.Range(1, 40).ToDictionary(i => (long)i, i => i <= 20 ? 2.0 : 1.0);
+        var signals = weights.Keys.ToDictionary(id => id, _ => new SeriesReadSignal(40, 40, 0, null));
+
+        var shelf = TasteWeights.ForShelf(weights, signals, Today, Tuning, readTotal: 30, maxShare: 0.25);
+
+        Assert.InRange(shelf.Values.Sum(), 29, 31);
+        Assert.Equal(2, shelf[1] / shelf[40], 1);
+    }
+
+    [Fact]
     public void The_share_limit_leaves_an_even_or_a_small_shelf_alone()
     {
         (long, DateTime?)[] even = [.. Enumerable.Range(1, 20).Select(i => ((long)i, (DateTime?)Now.AddDays(-i)))];

@@ -133,6 +133,7 @@ public class AnimeSignalsController(
                     AnimeSupersededBy.Library => "library",
                     AnimeSupersededBy.Feedback => "feedback",
                     AnimeSupersededBy.Ignored => "ignored",
+                    AnimeSupersededBy.MangaList => "mangaList",
                     _ => null,
                 },
             };

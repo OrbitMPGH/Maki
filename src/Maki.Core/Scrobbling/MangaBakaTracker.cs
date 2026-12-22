@@ -361,6 +361,8 @@ public class MangaBakaTracker(
                 truncated = newIds > 0 && hasNext && page == maxPages;
                 if (newIds == 0 || !hasNext)
                 {
+                    // Rows that were all here before, with more to come: the page number was ignored.
+                    partial |= hasNext && rows.GetArrayLength() > 0;
                     break;
                 }
             }

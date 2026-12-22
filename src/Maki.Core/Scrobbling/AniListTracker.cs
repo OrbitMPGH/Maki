@@ -429,40 +429,43 @@ public class AniListTracker(
                 break;
             }
 
-            if (collection.TryGetProperty("lists", out var lists) && lists.ValueKind == JsonValueKind.Array)
+            if (!collection.TryGetProperty("lists", out var lists) || lists.ValueKind != JsonValueKind.Array)
             {
-                foreach (var row in lists.EnumerateArray()
-                             .Where(l => l.TryGetProperty("entries", out var e) && e.ValueKind == JsonValueKind.Array)
-                             .SelectMany(l => l.GetProperty("entries").EnumerateArray()))
+                truncated = true;
+                break;
+            }
+
+            foreach (var row in lists.EnumerateArray()
+                         .Where(l => l.TryGetProperty("entries", out var e) && e.ValueKind == JsonValueKind.Array)
+                         .SelectMany(l => l.GetProperty("entries").EnumerateArray()))
+            {
+                if (!row.TryGetProperty("media", out var media) || media.ValueKind != JsonValueKind.Object ||
+                    GetInt(media, "id") is not { } mediaId || !seen.Add(mediaId))
                 {
-                    if (!row.TryGetProperty("media", out var media) || media.ValueKind != JsonValueKind.Object ||
-                        GetInt(media, "id") is not { } mediaId || !seen.Add(mediaId))
-                    {
-                        continue;
-                    }
-
-                    var status = StatusToInternal.GetValueOrDefault(GetString(row, "status") ?? "", ScrobbleStatus.Other);
-                    if (!statuses.Contains(status))
-                    {
-                        continue;
-                    }
-
-                    var titles = media.TryGetProperty("title", out var t) && t.ValueKind == JsonValueKind.Object ? t : default;
-                    entries.Add(new RemoteListEntry(
-                        mediaId.ToString(CultureInfo.InvariantCulture),
-                        status,
-                        (titles.ValueKind == JsonValueKind.Object
-                            ? GetString(titles, "english") ?? GetString(titles, "romaji")
-                            : null) ?? "",
-                        AniListId: mediaId,
-                        MalId: GetInt(media, "idMal"),
-                        Score: DecimalScoreOf(row, "score"),
-                        Chapters: GetInt(row, "progress"),
-                        TotalChapters: GetInt(media, "chapters") is { } chapters and > 0 ? chapters : null,
-                        StartedOn: FuzzyDateOf(row, "startedAt"),
-                        FinishedOn: FuzzyDateOf(row, "completedAt"),
-                        EditedAtUtc: AnimeListFields.FromUnixSeconds(GetInt(row, "updatedAt"))));
+                    continue;
                 }
+
+                var status = StatusToInternal.GetValueOrDefault(GetString(row, "status") ?? "", ScrobbleStatus.Other);
+                if (!statuses.Contains(status))
+                {
+                    continue;
+                }
+
+                var titles = media.TryGetProperty("title", out var t) && t.ValueKind == JsonValueKind.Object ? t : default;
+                entries.Add(new RemoteListEntry(
+                    mediaId.ToString(CultureInfo.InvariantCulture),
+                    status,
+                    (titles.ValueKind == JsonValueKind.Object
+                        ? GetString(titles, "english") ?? GetString(titles, "romaji")
+                        : null) ?? "",
+                    AniListId: mediaId,
+                    MalId: GetInt(media, "idMal"),
+                    Score: DecimalScoreOf(row, "score"),
+                    Chapters: GetInt(row, "progress"),
+                    TotalChapters: GetInt(media, "chapters") is { } chapters and > 0 ? chapters : null,
+                    StartedOn: FuzzyDateOf(row, "startedAt"),
+                    FinishedOn: FuzzyDateOf(row, "completedAt"),
+                    EditedAtUtc: AnimeListFields.FromUnixSeconds(GetInt(row, "updatedAt"))));
             }
 
             if (collection.TryGetProperty("hasNextChunk", out var next) && next.ValueKind == JsonValueKind.True)

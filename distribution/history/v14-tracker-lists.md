@@ -53,7 +53,7 @@ So once there are 20 dated reads, undated titles only exclude (`TrackerListPolic
 
 ## Page time
 
-Mean time for one `GetSimilarAsync` over 60 requests, on a machine that was also training: 141 ms with 20 seeds, 204 ms with 300. `TrackerListPolicy.MaxSeeds` stops tracker-only seeds at 300, newest first. Reading the stored rows from the database is not in these numbers.
+Mean time for one `GetSimilarAsync` over 60 requests, on a machine that was also training: 141 ms with 20 seeds, 204 ms with 300. `TrackerListPolicy.MaxSeeds` stops tracker-only seeds at 300, the ones with the most weight first, then the newest. Reading the stored rows from the database is not in these numbers.
 
 ## What the trackers provide
 
@@ -71,7 +71,7 @@ An edit date moves for a score or a note too, so it counts as a read date only f
 
 ## What is stored
 
-`MangaListSignals` in `maki.db`, one row per listed title a reader started, finished, paused or dropped: user, tracker, the tracker's id, the MangaBaka id, status, score, chapters read, total chapters, last read day and when the row was written. No titles, notes or planned entries. **Backups of the config directory contain the table.** Logs carry counts only. Switching the source off or unlinking deletes that tracker's rows.
+`MangaListSignals` in `maki.db`, one row per listed title a reader started, finished, paused or dropped: user, tracker, the tracker's id, the MangaBaka id, status, score, chapters read, total chapters, last read day and when the row was written. No titles, notes or planned entries. **Backups of the config directory contain the table.** Logs carry counts, and the type of an error. Switching the source off or unlinking deletes that tracker's rows.
 
 ## Harness
 
