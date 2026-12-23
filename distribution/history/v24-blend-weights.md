@@ -19,28 +19,31 @@ One seed never gets the channel (`EaseTuning.MinSeeds` 2). The row values apply 
 
 ## Why seeds a reader picked stay at 1
 
-Someone who picks three titles asks for titles like them. The table answers something else: what readers of those three went on to read. MangaUpdates' human recommendations for three seeds (400 tuning requests, nDCG@40) show the price. This table still uses the page-share table of the last release:
+Someone who picks three titles asks for titles like them. The table answers something else: what readers of those three went on to read. MangaUpdates' human recommendations for three seeds (400 tuning requests, nDCG@40) show the price. The page-share weight is 4 unless a row says otherwise. The last release and the momentum table use the last release's page-share table, the arms with factors the new one:
 
 | arm | share 0.65 | share 0.85 |
 |---|---|---|
-| last release | 0.181 | |
-| momentum table, no factors, weight 1 | 0.182 | |
-| with factors, **weight 1** | 0.179 | 0.178 |
-| weight 2 | 0.173 | 0.171 |
-| weight 3 | | 0.164 |
-| weight 4 | 0.161 | 0.158 |
-| weight 8 | | 0.143 |
+| last release | 0.173 | |
+| momentum table, no factors, weight 1 | 0.175 | |
+| with factors, **weight 1** | 0.174 | 0.173 |
+| weight 2 | 0.169 | 0.166 |
+| weight 3 | | 0.161 |
+| weight 4 | 0.158 | 0.155 |
+| weight 8 | | 0.142 |
+| `RecentRow` as it ships (4, page-share weight 20) | | 0.146 |
 | `SeriesRail`, for scale | 0.198 | |
 
-Recent activity, the weekly focus and Side interests make no such promise. They show what to read next, and there the starts decide. Weight 8 finds about 0.004 more there than 4 and costs about twice as much likeness, so the rows stop at 4.
+**Seeds picked by hand are level with the last release:** +0.0005 [-0.0022, +0.0034]. Weight 4 loses 0.0150 [0.0095, 0.0205] at share 0.65.
+
+Recent activity, the weekly focus and Side interests make no such promise. They show what to read next, and there the starts decide. Weight 8 finds about 0.004 more there than 4 and costs more likeness again (0.142 against 0.155), so the rows stop at 4.
 
 ## Seeds a reader picked: share and page-share weight
 
-Reader table weight 1, new page-share table. Human pairs as above, with the top 1k share of the first ten in points. Such requests are not in the benchmark, so for starts the seeds of Recent activity and the weekly focus stand in for them, read as a plain rail of 40 titles without relations. Differences there are against today's weights, table and page-share table.
+Reader table weight 1, new page-share table. Human pairs as above, with the top 1k share of the first ten in points. Such requests are not in the benchmark, so for starts the seeds of Recent activity and the weekly focus stand in for them, read as a plain rail of 40 titles without relations. Differences there are against the last release's weights and page-share table on the momentum table.
 
 | share, page-share weight | human pairs | top 1k, first ten | startN, recent / weekly | top 1k, recent / weekly | overlap, recent / weekly |
 |---|---|---|---|---|---|
-| today | 0.182 | 15% | 0.0655 / 0.0465 | 31.8% / 35.6% | 1.19 / 2.26 |
+| last release (human pairs), momentum table (the rest) | 0.173 | 13% | 0.0655 / 0.0465 | 31.8% / 35.6% | 1.19 / 2.26 |
 | **0.65, 4** | 0.174 | 13% | +0.0020 / +0.0014 | +0.77 / +1.44 | +0.14 / +0.38 |
 | 0.85, 4 | 0.173 | 13% | +0.0031 / +0.0017 | +0.89 / +1.71 | +0.14 / +0.40 |
 | 0.65, 8 | 0.168 | 12% | +0.0006 / +0.0005 | -1.57 / -1.03 | +0.02 / +0.14 |
@@ -50,13 +53,22 @@ Reader table weight 1, new page-share table. Human pairs as above, with the top 
 | 0.65, 16 | 0.160 | 10% | -0.0022 / -0.0019 | -5.66 / -5.56 | -0.10 / -0.18 |
 | 0.85, 16 | 0.160 | 10% | -0.0010 / -0.0014 | -5.61 / -5.34 | -0.09 / -0.16 |
 
-The rule asked for human pairs within 0.002 of today, top 1k and overlap not above today's (upper ends +0.5 and +0.05 points) and starts not below. **No setting meets it.** Fame and overlap are back at today's level at 12, and by then the human pairs have lost 0.018 and the starts have lost their gain. So the page-share weight stays at 4, the end with the most likeness and the most starts. The shares are level on human pairs (0.85 against 0.65: -0.0011 [-0.0028, +0.0006]). 0.65 adds slightly fewer famous titles, needs no value of its own and is the one that ships.
+The rule asked for human pairs within 0.002 of the last release, top 1k and overlap not above it (upper ends +0.5 and +0.05 points) and starts not below. **No setting meets it.** At 4 fame and overlap are over on the stand-in requests. At 8 the human pairs are 0.005 down and the weekly overlap is still over. So the page-share weight stays at 4. The shares are level on human pairs (0.85 against 0.65: -0.0011 [-0.0028, +0.0006]). 0.65 adds slightly fewer famous titles, needs no value of its own and is the one that ships.
 
-**Hand-picked seeds lose some likeness in this release.** From 0.182 to 0.174 is -0.0087 [-0.0118, -0.0056]. Most of it is the new page-share table, which costs -0.0063 [-0.0081, -0.0046] with the momentum table alone. The factors add the rest. A lower page-share weight does not win it back: 2 and 3 at share 0.85 give 0.176 and 0.175.
+A page-share table with both kinds of hubs was tried for these requests: for each title the larger share of the last release's table and the new one. It can only raise a title's penalty, and it is worse than the new table alone. All at share 0.65:
 
-On the human-pair requests themselves the share of famous titles falls and overlap stays at 0.7%. The rise shows only on the stand-in requests.
+| page-share table | human pairs | against the last release |
+|---|---|---|
+| **new** | 0.174 | +0.0005 [-0.0022, +0.0034] |
+| last release's | 0.172 | -0.0007 [-0.0033, +0.0019] |
+| larger share of the two | 0.171 | -0.0020 [-0.0046, +0.0007] |
+| no penalty | 0.179 | |
 
-An earlier version of this record quoted 0.144 for these arms as nDCG@40. That was the harness's R@20 column.
+The larger-of-two table is 0.0025 [0.0014, 0.0038] below the new one. It was not run on whole shelves or on the rows.
+
+On the human-pair requests themselves the share of famous titles (12% of 40, 13% of ten) and overlap (0.7%) are those of the last release. The rise shows only on the stand-in requests.
+
+Two errors in earlier versions of this record: they quoted the harness's R@20 column (0.144) as nDCG@40, and then took 0.182 as the last release. That run had no page-share table at all, so the loss of 0.0087 it reported came mostly from comparing a penalty with none.
 
 ## Rows
 
@@ -148,6 +160,7 @@ v8 held the weight at 1 because 4 filled a romance-heavy page with long webtoons
 
 - Arms `recentrow`, `siderow` and `chosenseeds` carry the weights the app sends. `easeweight`, `factorshare` and `commonweight` override them.
 - Under any other name the default weights of a seeded row have to be spelled out, because library mode fills in `PersonalShelf`.
+- `small` and `single` mode apply the page-share penalty only when `commonpath` (or `--common`) names a table. Without one they run unpenalised and say nothing. Name it in every arm, the baseline too.
 - Rows need `seedweights=dates`, whole shelves `dateshelf=180`.
 
 ## Limits
