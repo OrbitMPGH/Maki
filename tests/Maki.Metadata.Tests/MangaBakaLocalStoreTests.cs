@@ -1370,8 +1370,10 @@ public class MangaBakaLocalStoreTests : IDisposable
         Assert.Empty(await Store.GetIdsByMangaUpdatesIdsAsync(["", "  "]));
     }
 
-    [Fact]
-    public async Task GetOwnedEditionIdsAsync_drops_a_pilot_of_an_owned_series_and_keeps_other_versions()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GetOwnedEditionIdsAsync_drops_a_pilot_of_an_owned_series_and_keeps_other_versions(bool withTable)
     {
         const string native = "となりの席の先輩";
         static string Alt(long to) => $$"""[{"to_series_id": {{to}}, "relation_type": "alternative"}]""";
@@ -1384,28 +1386,67 @@ public class MangaBakaLocalStoreTests : IDisposable
         _db.AddSeries(22, "The novel", nativeTitle: "同じ題", type: "novel", totalChapters: "3", relationshipsV2: Alt(20));
         _db.AddSeries(23, "Same title, no relation", nativeTitle: "同じ題", totalChapters: "2");
         _db.AddSeries(24, "Edition pointing back", nativeTitle: "同じ 題", totalChapters: "40", relationshipsV2: Alt(20));
+        _db.AddSeries(25, "Owned edition pointing back", nativeTitle: "同じ題", totalChapters: "40", relationshipsV2: Alt(20));
+        WriteAlternatives(withTable);
 
-        var found = await Store.GetOwnedEditionIdsAsync([1, 10, 20], [2, 11, 21, 22, 23, 24]);
+        var found = await Store.GetOwnedEditionIdsAsync([1, 10, 20, 25], [2, 11, 21, 22, 23, 24, 25]);
 
         Assert.Equal([2L, 24L], found.Order());
+        Assert.Empty(await Store.GetOwnedEditionIdsAsync([1, 10], [21, 22, 23, 24]));
+    }
+
+    /// <summary>What a dump install adds, so the narrow read and the read of every row are held to the same answers.</summary>
+    private void WriteAlternatives(bool withTable)
+    {
+        if (!withTable)
+        {
+            return;
+        }
+
+        using var conn = _db.Open();
+        MangaBakaDumpService.BuildSearchIndex(conn, withFranchiseTable: true);
     }
 
     [Fact]
-    public async Task GetOwnedEditionIdsAsync_with_an_unknown_owned_count_drops_only_a_short_pilot()
+    public async Task GetOwnedEditionIdsAsync_reads_only_related_rows_when_the_dump_has_the_table()
+    {
+        const string native = "となりの席の先輩";
+        _db.AddSeries(1, "The serial", nativeTitle: native, totalChapters: "92",
+            relationshipsV2: """[{"to_series_id": 2, "relation_type": "alternative"}]""");
+        _db.AddSeries(2, "Its promotional one-shot", nativeTitle: native, totalChapters: "1");
+        WriteAlternatives(true);
+        using (var conn = _db.Open())
+        {
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = $"DELETE FROM {FranchiseGraph.AlternativeTableName}";
+            cmd.ExecuteNonQuery();
+        }
+
+        // The relation is still on the row, which nobody has read.
+        Assert.Empty(await Store.GetOwnedEditionIdsAsync([1], [2]));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GetOwnedEditionIdsAsync_with_an_unknown_owned_count_drops_only_a_short_pilot(bool withTable)
     {
         static string Alt(long to) => $$"""[{"to_series_id": {{to}}, "relation_type": "alternative"}]""";
         _db.AddSeries(1, "Owned pilot, no count", nativeTitle: "パイロット", relationshipsV2: Alt(2));
         _db.AddSeries(2, "Its full serial", nativeTitle: "パイロット", totalChapters: "80");
         _db.AddSeries(10, "Owned ongoing, no count", nativeTitle: "連載中", relationshipsV2: Alt(11));
         _db.AddSeries(11, "Its one-shot", nativeTitle: "連載中", totalChapters: "1");
+        WriteAlternatives(withTable);
 
         var found = await Store.GetOwnedEditionIdsAsync([1, 10], [2, 11]);
 
         Assert.Equal([11L], found.Order());
     }
 
-    [Fact]
-    public async Task GetOwnedEditionIdsAsync_reads_fractional_counts_and_skips_malformed_edges()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GetOwnedEditionIdsAsync_reads_fractional_counts_and_skips_malformed_edges(bool withTable)
     {
         static string Alt(long to) => $$"""[{"to_series_id": {{to}}, "relation_type": "alternative"}]""";
         _db.AddSeries(1, "Owned pilot", nativeTitle: "分数", totalChapters: "1.5", relationshipsV2: Alt(2));
@@ -1415,6 +1456,7 @@ public class MangaBakaLocalStoreTests : IDisposable
         _db.AddSeries(11, "String edge", nativeTitle: "連載", totalChapters: "1");
         _db.AddSeries(12, "Numeric type edge", nativeTitle: "連載", totalChapters: "1");
         _db.AddSeries(13, "Its half-chapter extra", nativeTitle: "連載", totalChapters: "0.5");
+        WriteAlternatives(withTable);
 
         var found = await Store.GetOwnedEditionIdsAsync([1, 10], [2, 11, 12, 13]);
 
