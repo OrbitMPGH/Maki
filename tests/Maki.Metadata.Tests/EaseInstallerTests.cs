@@ -320,6 +320,24 @@ public class EaseInstallerTests : IDisposable
 
         Assert.True(cache.HasArtifact);
         Assert.Equal(EaseInstaller.MinWeights, (await cache.GetAsync())!.WeightCount);
+        Assert.True(File.Exists(cache.DurablePath));
+    }
+
+    [Fact]
+    public async Task ATableThatCannotBeReadForAMoment_IsKept()
+    {
+        var cache = Cache();
+        await PlaceInstalledFileAsync(cache, WeightsOnlyFile);
+        // Stops readers and not a deletion: on Windows an unshared file could not be deleted either.
+        var share = OperatingSystem.IsWindows() ? FileShare.Delete : FileShare.None;
+        using (new FileStream(cache.DurablePath, FileMode.Open, FileAccess.Read, share))
+        {
+            Assert.Null(await cache.GetAsync());
+        }
+
+        Assert.Equal(WeightsOnlyFile, await File.ReadAllBytesAsync(cache.DurablePath));
+        // The failed read is remembered for some minutes, by the cache that made it.
+        Assert.NotNull(await Cache().GetAsync());
     }
 
     /// <summary>An installed file as new as anything published, so only its readability can cause a download.</summary>
