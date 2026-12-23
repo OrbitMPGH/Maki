@@ -30,6 +30,26 @@ Every title is ranked, with no candidate pool. Corrected rows, live cutoff 2026-
 
 On `full` a start in the first ten goes from 19.4% to 24.5% of pages live and from 47.6% to 48.9% yearly. `passed` goes from 10.7% to 7.7% and from 17.7% to 16.0%, titles under two years old from 38% to 42% and from 35% to 32%. Over all five yearly cutoffs the gain is +0.0095 [+0.0071, +0.0121]. The stand-in cannot score `nodates`.
 
+## Result in the engine
+
+Blend without the ranker (`easeweight=16,factorshare=0.65`), against the shipped ranker with the momentum table and its page-share table. Yearly is 2024 and 2026. `fit` gives the mixed order the values the table alone would have had at each rank (`factorfit`). First ten, `passed` and overlap in points.
+
+| shelf | arm | startN@40 | no shared franchise or creator | out a year or more | first ten | `passed` | overlap |
+|---|---|---|---|---|---|---|---|
+| `full`, live | plain | 0.0555, +0.0097 [+0.0039, +0.0160] | +0.0087 | +0.0084 | +2.6 | -2.0 | +0.06 [-0.03, +0.14] |
+| | fit | +0.0133 [+0.0073, +0.0197] | +0.0126 | +0.0100 | +2.6 | -2.4 | +0.08 [-0.01, +0.16] |
+| `full`, yearly | plain | 0.0878, +0.0154 [+0.0117, +0.0194] | +0.0175 | +0.0123 | +2.4 | -1.7 | +0.04 [-0.00, +0.10] |
+| | fit | +0.0153 [+0.0115, +0.0194] | +0.0184 | +0.0103 | +2.2 | -1.9 | +0.03 [-0.02, +0.09] |
+| `small`, live | plain | 0.0428, +0.0132 [+0.0071, +0.0201] | +0.0128 | +0.0116 | +3.5 | -0.4 | +0.28 [+0.19, +0.37] |
+| | fit | +0.0133 [+0.0071, +0.0204] | +0.0138 | +0.0100 | +2.9 | -0.5 | +0.30 [+0.22, +0.40] |
+| `small`, yearly | plain | 0.0782, +0.0165 [+0.0129, +0.0202] | +0.0175 | +0.0116 | +5.6 | +0.4 | +0.28 [+0.22, +0.36] |
+| | fit | +0.0171 [+0.0132, +0.0208] | +0.0179 | +0.0104 | +4.9 | +0.3 | +0.29 [+0.22, +0.37] |
+| `nodates`, live | fit | 0.0308, +0.0108 [+0.0059, +0.0166] | +0.0126 | +0.0088 | -0.3 | -3.8 | -0.05 [-0.11, +0.03] |
+
+On `small`, leaving the ranker out already raises overlap by 0.20 points live and 0.17 yearly, at a gain of +0.0008 and +0.0032 that is inside its interval. The factors add the rest of both.
+
+A momentum of 0.05 against 0.03, same runs: +0.0025 [+0.0005, +0.0048] on `full` live for 0.09 points of overlap in the plain mix. With `fit` it reaches +0.0141 against +0.0133 on `full` and +0.0148 against +0.0133 on `small`, with overlap 0.18 against 0.08 and 0.37 against 0.30. The file keeps 0.03.
+
 ## What drives overlap
 
 The first factor file raised live overlap from 1.57 to 2.19 points. That was its momentum of 0.1, which it had taken over from the table. The table needs it because a half-read list counts as half a target there (`v21-reader-table-momentum.md`). Here the status weight says how sure a 1 is, not how large it is, so running series do not sit too low.
