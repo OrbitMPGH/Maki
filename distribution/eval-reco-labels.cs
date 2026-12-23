@@ -7762,7 +7762,8 @@ file sealed record Variant(
 /// top, so the weight can go far lower than the app's rule lets it. <c>daterank</c> does the same with
 /// the number of titles read more recently in place of the age in days. <c>datefloor</c> is the floor of
 /// whichever rule is in use. <c>dateshelf</c> runs the app's own <see cref="TasteWeights.ForShelf"/> at
-/// that half-life, on top of its default rule, and <c>datecap</c> adds the cap a tracker list gets.
+/// that half-life, on top of its default rule, and <c>datecap</c> adds the cap a tracker list gets. <c>datemaxshare</c>
+/// limits one title to that share of the read weight (never under two equal shares) and leaves the total alone.
 /// </para>
 /// <para>
 /// Real shelves hold many titles without a read date, so <c>undatedshare</c> (a fixed share of titles per reader) and
@@ -7786,6 +7787,7 @@ file sealed record SeedDating
     private double KeepShare { get; init; }
     private double KeepWeight { get; init; } = 1;
     private bool Cap { get; init; }
+    private double MaxShare { get; init; } = 1;
 
     public static SeedDating? Apply(SeedDating? current, string key, string value)
     {
@@ -7799,6 +7801,7 @@ file sealed record SeedDating
             "daterank" => dating with { RankTitles = Number() },
             "dateshelf" => dating with { ShelfDays = Number() },
             "datecap" => dating with { Cap = bool.Parse(value) },
+            "datemaxshare" => dating with { MaxShare = Number() },
             "undatedshare" => dating with { UndatedShare = Number() },
             "undatedolder" => dating with { UndatedOlder = int.Parse(value, CultureInfo.InvariantCulture) },
             "undatedweight" => dating with { UndatedWeight = Number() },
@@ -7836,6 +7839,11 @@ file sealed record SeedDating
                 label.Append(CultureInfo.InvariantCulture, $",cap={App.ShelfMinReadTotal}");
             }
 
+            if (MaxShare < 1)
+            {
+                label.Append(CultureInfo.InvariantCulture, $",maxshare={MaxShare}");
+            }
+
             if (KeepShare > 0)
             {
                 label.Append(CultureInfo.InvariantCulture, $",keep:share={KeepShare},weight={KeepWeight}");
@@ -7856,6 +7864,11 @@ file sealed record SeedDating
                 throw new InvalidOperationException("dateshelf runs the app's rule, which has no keepshare.");
             }
 
+            if (Cap && MaxShare < 1)
+            {
+                throw new InvalidOperationException("datecap sets its own share, so it cannot run with datemaxshare.");
+            }
+
             // The app decides what an undated or rated title gets here, so these keys only hide dates.
             var signals = dates.ToDictionary(kv => kv.Key, kv =>
                 Finished(undated.Contains(kv.Key) || Hidden(user, kv.Key, cutoff.DayNumber - kv.Value.DayNumber) ? null : kv.Value));
@@ -7866,7 +7879,12 @@ file sealed record SeedDating
                     weights.Where(w => tracker.Contains(w.Key)).Sum(w => w.Value), unread.Count, App)
                 : null;
             return TasteWeights.ForShelf(weights, signals, cutoff, App with { ShelfHalfLifeDays = ShelfDays },
-                readTotal: total, maxShare: Cap ? App.ShelfMaxShare : 1);
+                readTotal: total, maxShare: Cap ? App.ShelfMaxShare : MaxShare);
+        }
+
+        if (MaxShare < 1)
+        {
+            throw new InvalidOperationException("datemaxshare is part of the app's shelf rule and needs dateshelf.");
         }
 
         // Sorted ascending, so a title's rank is the number of titles read on a later day.
