@@ -4373,7 +4373,7 @@ public class SemanticRecommender(
             return EaseChannelScores.Empty;
         }
 
-        var scores = EaseScorer.ScorePaged(table, seedIds, seedWeights, _easeTuning, isEligible, rawMax);
+        var scores = EaseScorer.ScorePaged(table, seedIds, seedWeights, _easeTuning, isEligible, rawMax, ct);
         if (scores.TouchedCount == 0 || !AnyIndexed(index, scores, table.ItemIdAt))
         {
             scores.Dispose();

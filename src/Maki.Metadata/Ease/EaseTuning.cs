@@ -40,4 +40,16 @@ public sealed record EaseTuning
     /// unaffected: a pooled row keeps its full term however small.
     /// </summary>
     public double MinInjectedScore { get; init; } = 0.6;
+
+    /// <summary>
+    /// How much of the score comes from the factor model in the same file (<see cref="EaseFactors"/>),
+    /// from 0 (the weights alone) to 1. A file without factors scores from the weights whatever this says.
+    /// </summary>
+    public double FactorShare { get; init; } = 0;
+
+    /// <summary>
+    /// Titles whose mean score is the unit each half is measured in before they are mixed, so
+    /// <see cref="FactorShare"/> does not depend on one runaway best title.
+    /// </summary>
+    public int FactorNormTitles { get; init; } = 40;
 }

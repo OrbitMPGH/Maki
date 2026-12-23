@@ -44,7 +44,7 @@ public sealed class EaseCache(EaseOptions options, ILogger<EaseCache> logger)
     /// <summary>Moves on every swap or invalidation, so a recommendation pool built on the old table is not served.</summary>
     public int Generation => Volatile.Read(ref _generation);
 
-    internal const ulong SnapshotMagic = 0x3345534145434B4D; // "MKCEASE3"
+    internal const ulong SnapshotMagic = 0x3445534145434B4D; // "MKCEASE4"
 
     public string DatabasePath => options.DatabasePath;
 
@@ -370,9 +370,10 @@ public sealed class EaseCache(EaseOptions options, ILogger<EaseCache> logger)
             conn.Open();
             var fileLength = new FileInfo(options.DatabasePath).Length;
             var (generatedAt, expectedWeights, expectedItems, completionOnly) = ReadMeta(conn);
+            using var factors = ReadFactors(conn);
             using var temp = SnapshotFile.BeginSave(SnapshotPath, SnapshotMagic, key);
             var streamed = EaseTable.TryWriteStreamedSnapshotFromSqlite(
-                temp.Writer, conn, generatedAt, expectedWeights, expectedItems, fileLength, completionOnly);
+                temp.Writer, conn, generatedAt, expectedWeights, expectedItems, fileLength, completionOnly, factors);
             if (streamed == EaseTable.StreamSnapshotResult.Empty)
             {
                 return (true, null);
@@ -415,7 +416,8 @@ public sealed class EaseCache(EaseOptions options, ILogger<EaseCache> logger)
             using var conn = new SqliteConnection($"Data Source={options.DatabasePath};Mode=ReadOnly;Pooling=False");
             conn.Open();
             var (generatedAt, _, _, completionOnly) = ReadMeta(conn);
-            var table = EaseTable.Build(ReadWeights(conn), generatedAt, CountWeights(conn), completionOnly);
+            using var factors = ReadFactors(conn);
+            var table = EaseTable.Build(ReadWeights(conn), generatedAt, CountWeights(conn), completionOnly, factors);
             if (table.Count == 0)
             {
                 return null;
@@ -435,6 +437,23 @@ public sealed class EaseCache(EaseOptions options, ILogger<EaseCache> logger)
         {
             // Every row was read; the snapshot serves reloads until the artifact is replaced.
             PageCache.DropAfterScan(options.DatabasePath);
+        }
+    }
+
+    /// <summary>
+    /// The file's factor rows, or null without any. A damaged factor table costs the factors, not the
+    /// weights beside it; the installer refuses such a file, so this one was put here by hand.
+    /// </summary>
+    private EaseFactorRows? ReadFactors(SqliteConnection conn)
+    {
+        try
+        {
+            return EaseFactorRows.Read(conn);
+        }
+        catch (InvalidDataException ex)
+        {
+            logger.LogWarning(ex, "Ignoring the damaged factor rows in {Path}; the weights are used alone", options.DatabasePath);
+            return null;
         }
     }
 

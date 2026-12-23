@@ -23,6 +23,18 @@ public static class EaseScorer
         IReadOnlyDictionary<long, double>? seedWeights,
         EaseTuning tuning)
     {
+        if (Mixes(table, tuning))
+        {
+            using var paged = ScorePaged(table, seedIds, seedWeights, tuning);
+            var mixed = new Dictionary<long, double>(paged.TouchedCount);
+            for (var i = 0; i < paged.TouchedCount; i++)
+            {
+                mixed[table.ItemIdAt(paged.TouchedAt(i))] = paged.Get(paged.TouchedAt(i));
+            }
+
+            return mixed;
+        }
+
         var scores = new Dictionary<long, double>();
         var seeds = new HashSet<long>(seedIds);
         foreach (var seedId in seeds)
@@ -86,7 +98,8 @@ public static class EaseScorer
         IReadOnlyDictionary<long, double>? seedWeights,
         EaseTuning tuning,
         Func<long, bool>? isEligible = null,
-        Embedding.ChannelNormAudit.RawMax? rawMax = null)
+        Embedding.ChannelNormAudit.RawMax? rawMax = null,
+        CancellationToken ct = default)
     {
         if (seedIds.Count == 0 || table.ItemCount == 0)
         {
@@ -99,13 +112,14 @@ public static class EaseScorer
             var seeds = new HashSet<long>(seedIds);
             foreach (var seedId in seeds)
             {
+                ct.ThrowIfCancellationRequested();
                 if (!table.TryGetSeed(seedId, out var seed))
                 {
                     continue;
                 }
 
                 var seedWeight = seedWeights is not null && seedWeights.TryGetValue(seedId, out var w) ? w : 1.0;
-                if (seedWeight <= 0)
+                if (!(seedWeight > 0))
                 {
                     continue;
                 }
@@ -129,6 +143,13 @@ public static class EaseScorer
                 }
             }
 
+            // One bit an item, filled by the mix so eligibility is asked once a title.
+            ulong[]? eligible = null;
+            if (Mixes(table, tuning))
+            {
+                MixFactors(table, table.Factors!, scores, seeds, seedWeights, tuning, isEligible, ref eligible, ct);
+            }
+
             if (scores.TouchedCount == 0)
             {
                 scores.Dispose();
@@ -149,7 +170,7 @@ public static class EaseScorer
                     globalMaxId = id;
                 }
 
-                if (isEligible is not null && !isEligible(id))
+                if (eligible is not null ? !Has(eligible, item) : isEligible is not null && !isEligible(id))
                 {
                     continue;
                 }
@@ -188,6 +209,129 @@ public static class EaseScorer
             scores.Dispose();
             throw;
         }
+    }
+
+    /// <summary>Whether the factor model has a say: the file carries one and its share is above 0.</summary>
+    private static bool Mixes(EaseTable table, EaseTuning tuning) => tuning.FactorShare > 0 && table.Factors is not null;
+
+    private static bool Has(ulong[] bits, int item) => (bits[item >> 6] & (1UL << (item & 63))) != 0;
+
+    /// <summary>
+    /// Turns the weight sums in <paramref name="scores"/> into
+    /// <c>(1 - share) · weights / unit + share · factors / unit</c>, each half's unit being the mean of
+    /// its best <see cref="EaseTuning.FactorNormTitles"/> titles that may be shown. Every title with a
+    /// factor is scored, not only the ones a seed's weights reach. Leaves the sums as they are when no
+    /// seed has a factor or the factors point at nothing that may be shown.
+    /// </summary>
+    private static void MixFactors(
+        EaseTable table,
+        EaseFactors factors,
+        PagedScoreBuffer scores,
+        HashSet<long> seeds,
+        IReadOnlyDictionary<long, double>? seedWeights,
+        EaseTuning tuning,
+        Func<long, bool>? isEligible,
+        ref ulong[]? eligible,
+        CancellationToken ct)
+    {
+        IEnumerable<(int Row, double Weight)> Rows()
+        {
+            foreach (var id in seeds)
+            {
+                if (table.TryGetItem(id, out var item) && factors.TryGetRow(item, out var row))
+                {
+                    yield return (row, seedWeights is not null && seedWeights.TryGetValue(id, out var w) ? w : 1.0);
+                }
+            }
+        }
+
+        Span<float> shelf = stackalloc float[factors.Dimensions];
+        if (!factors.TryFold(Rows(), shelf, ct))
+        {
+            return;
+        }
+
+        var bits = new ulong[(table.ItemCount + 63) >> 6];
+        var shown = 0;
+        for (var item = 0; item < table.ItemCount; item++)
+        {
+            var id = table.ItemIdAt(item);
+            if (!seeds.Contains(id) && (isEligible is null || isEligible(id)))
+            {
+                bits[item >> 6] |= 1UL << (item & 63);
+                shown++;
+            }
+        }
+
+        ct.ThrowIfCancellationRequested();
+        var titles = Math.Min(shown, Math.Max(1, tuning.FactorNormTitles));
+        var best = new TopRowHeap<double>(titles);
+        for (var i = 0; i < scores.TouchedCount; i++)
+        {
+            var item = scores.TouchedAt(i);
+            if (Has(bits, item))
+            {
+                best.Offer(scores.Get(item), item);
+            }
+        }
+
+        var weightUnit = Unit(best, titles);
+        const int Block = 512;
+        Span<float> block = stackalloc float[Block];
+        using var dense = PagedScoreBuffer.Rent(factors.Count);
+        for (var start = 0; start < factors.Count; start += Block)
+        {
+            ct.ThrowIfCancellationRequested();
+            var length = Math.Min(Block, factors.Count - start);
+            factors.Score(shelf, start, block[..length]);
+            for (var i = 0; i < length; i++)
+            {
+                var item = factors.ItemAt(start + i);
+                var value = tuning.KeepNegative ? block[i] : Math.Max(0f, block[i]);
+                dense.Set(start + i, value);
+                if (Has(bits, item))
+                {
+                    best.Offer(value, item);
+                }
+            }
+        }
+
+        var factorUnit = Unit(best, titles);
+        if (!(factorUnit > 0))
+        {
+            return;
+        }
+
+        eligible = bits;
+        var share = Math.Min(1, tuning.FactorShare);
+        var weightScale = weightUnit > 0 ? (1 - share) / weightUnit : 0;
+        for (var i = 0; i < scores.TouchedCount; i++)
+        {
+            var item = scores.TouchedAt(i);
+            scores.Set(item, scores.Get(item) * weightScale);
+        }
+
+        var factorScale = share / factorUnit;
+        for (var row = 0; row < factors.Count; row++)
+        {
+            var item = factors.ItemAt(row);
+            if (!seeds.Contains(table.ItemIdAt(item)))
+            {
+                scores.Add(item, dense.Get(row) * factorScale);
+            }
+        }
+    }
+
+    /// <summary>The mean of the best <paramref name="titles"/> scores, a title nothing scored counting 0. Empties the heap.</summary>
+    private static double Unit(TopRowHeap<double> best, int titles)
+    {
+        var sum = 0.0;
+        foreach (var (_, score) in best.DrainPairsDescending())
+        {
+            sum += Math.Max(0, score);
+        }
+
+        return titles > 0 ? sum / titles : 0;
     }
 
     /// <summary>

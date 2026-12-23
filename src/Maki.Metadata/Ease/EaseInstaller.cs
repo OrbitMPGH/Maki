@@ -215,7 +215,7 @@ public class EaseInstaller(
     }
 
     private static CompactArtifactManifest? SelectCompact(EaseManifest? manifest) =>
-        manifest?.Compact is { WireVersion: >= 1 and <= CompactGraphWire.CurrentWireVersion, Url.Length: > 0 } c
+        manifest?.Compact is { WireVersion: >= 1 and <= CompactGraphWire.EaseFactorWireVersion, Url.Length: > 0 } c
             ? c
             : null;
 
@@ -354,6 +354,8 @@ public class EaseInstaller(
                 $"downloaded table holds {weights} weights, well short of the {advertisedWeights} advertised");
         }
 
+        // Optional: a table without factors is a complete table. One that has them has to be sound.
+        using var factors = EaseFactorRows.Read(conn);
         return weights;
     }
 
