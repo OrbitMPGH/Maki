@@ -310,6 +310,7 @@ public sealed class EaseFactorTests : IDisposable
         Assert.Equal(covered / 1_000.0, shelf.Covered, 1e-9);
         Assert.Equal(16 * covered / 250.0, EaseTuning.Default.WeightFor(16, shelf.Covered), 1e-9);
         Assert.Equal(16, EaseTuning.Default.WeightFor(16, 0.9));
+        Assert.Equal(EaseTuning.Default.Weight, EaseTuning.Default.WeightFor(0, shelf.Covered));
         Assert.Equal(0, (EaseTuning.Default with { Weight = 0 }).WeightFor(16, 1));
     }
 

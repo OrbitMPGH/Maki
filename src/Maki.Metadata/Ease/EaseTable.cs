@@ -38,6 +38,7 @@ public sealed class EaseTable
     private readonly bool _completionOnly;
     private readonly EaseFactors? _factors;
     private readonly ulong[]? _targeted;
+    private readonly ulong[]? _weighted;
 
     private EaseTable(
         Column<long> seeds, Column<int> offsets, Column<long> items, bool isNarrow, Column<ushort> narrow,
@@ -69,6 +70,15 @@ public sealed class EaseTable
                 foreach (var item in wide.Span)
                 {
                     _targeted[item >> 6] |= 1UL << (item & 63);
+                }
+            }
+
+            _weighted = (ulong[])_targeted.Clone();
+            foreach (var seed in seeds.Span)
+            {
+                if (TryGetItem(seed, out var item))
+                {
+                    _weighted[item >> 6] |= 1UL << (item & 63);
                 }
             }
         }
@@ -114,6 +124,9 @@ public sealed class EaseTable
 
     /// <summary>True when some seed weighs the item. Without factors every item is one; with them the file may hold more titles.</summary>
     internal bool IsTarget(int item) => _targeted is null || (_targeted[item >> 6] & (1UL << (item & 63))) != 0;
+
+    /// <summary>True when the item is in the weights at all, as a seed or as a target.</summary>
+    internal bool IsWeighted(int item) => _weighted is null || (_weighted[item >> 6] & (1UL << (item & 63))) != 0;
 
     /// <summary>Whether the channel can say anything about a title: the weights reach it, or the factors do and are in use.</summary>
     internal bool Covers(long id, EaseTuning tuning) =>

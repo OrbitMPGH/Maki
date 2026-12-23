@@ -19,9 +19,10 @@ public sealed record EaseTuning
     public double Weight { get; init; } = 1;
 
     /// <summary>
-    /// Share of a shelf, by seed weight, the table has to know before the channel gets its full
-    /// coefficient. Below it the coefficient falls in a straight line to 0: the best score is always 1,
-    /// so without this one known title would decide the page of a thousand unknown ones.
+    /// Share of a shelf, by seed weight, the table has to know before a request gets the full
+    /// coefficient its weights ask for. Below it the coefficient falls in a straight line to 0: the best
+    /// score is always 1, so one known title would decide the page of a thousand unknown ones.
+    /// <see cref="Weight"/> is too small for that and is never scaled.
     /// </summary>
     public double FullCoverage { get; init; } = 0.25;
 
@@ -30,8 +31,9 @@ public sealed record EaseTuning
     /// their own) and whose shelf the table knows <paramref name="covered"/> of.
     /// </summary>
     public double WeightFor(double requested, double covered) =>
-        (Weight > 0 && requested > 0 ? requested : Weight)
-        * (FullCoverage > 0 ? Math.Min(1, covered / FullCoverage) : 1);
+        Weight <= 0 || requested <= 0 ? Weight
+        : FullCoverage > 0 ? requested * Math.Min(1, covered / FullCoverage)
+        : requested;
 
     /// <summary>
     /// Seeds a request needs before the channel runs. From one seed it gains nothing on

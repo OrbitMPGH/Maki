@@ -653,6 +653,9 @@ public class SemanticRecommender(
         var started = Stopwatch.GetTimestamp();
         var page = whole.Picks.Take(size).ToList();
         var onPage = page.Select(p => p.SeriesId).ToHashSet();
+        // The whole-shelf EASE weights were set for pages the blend orders from end to end. Under the
+        // ranker the lanes keep the weight they were graded with.
+        var laneWeights = shared.Ranked && weights is not null ? weights with { Ease = 0, EaseWithFactors = 0 } : weights;
         var laneExclude = excludeIds.Concat(seedIds).Distinct().ToList();
         var queues = new List<(List<RankedRecommendationPick> Picks, int Need)>();
         var mergedSeeds = new Dictionary<long, ReasonSeed>(whole.Seeds);
@@ -660,7 +663,7 @@ public class SemanticRecommender(
         {
             var (lane, _, _) = await RankAsync(
                 shortfall.Side.Ids, laneExclude, _tuning.LanesPage, _tuning.LanesPage, filters, obscurity, seedWeights, avoidWeights,
-                diversity, weights, coGraph, coRead, taste, ease, null, graphWeight, demote, common, stampFranchises, feel, index, shared, null, null, useRanker && rankerOnLanes, ct);
+                diversity, laneWeights, coGraph, coRead, taste, ease, null, graphWeight, demote, common, stampFranchises, feel, index, shared, null, null, useRanker && rankerOnLanes, ct);
             foreach (var (id, seed) in lane.Seeds)
             {
                 mergedSeeds.TryAdd(id, seed);
@@ -728,6 +731,9 @@ public class SemanticRecommender(
         public HashSet<string>? LoadedDuplicateTitles { get; set; }
         public Dictionary<long, byte[]>? AvoidTagBlobs { get; set; }
         public (bool UseFeel, List<SeedQuery> Queries, double[] Strengths, bool[] TextOnly)? AvoidQueryCache { get; set; }
+
+        /// <summary>Whether a ranker, installed or the harness's, ordered the whole-shelf build.</summary>
+        public bool Ranked { get; set; }
 
         /// <summary>
         /// The installed ranker's page-share table once the whole-shelf build ran on the ranker, so
@@ -1203,6 +1209,7 @@ public class SemanticRecommender(
         }
         if (activeRanker is not null)
         {
+            shared.Ranked = true;
             Interlocked.Increment(ref _rankedRequests);
         }
         else if (useRanker && candidateRanker is not null)

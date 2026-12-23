@@ -278,12 +278,20 @@ public static class EaseScorer
             return false;
         }
 
-        var bits = new ulong[(table.ItemCount + 63) >> 6];
+        var seedBits = new ulong[(table.ItemCount + 63) >> 6];
+        foreach (var id in seeds)
+        {
+            if (table.TryGetItem(id, out var item))
+            {
+                seedBits[item >> 6] |= 1UL << (item & 63);
+            }
+        }
+
+        var bits = new ulong[seedBits.Length];
         var shown = 0;
         for (var item = 0; item < table.ItemCount; item++)
         {
-            var id = table.ItemIdAt(item);
-            if (!seeds.Contains(id) && (isEligible is null || isEligible(id)))
+            if (!Has(seedBits, item) && (isEligible is null || isEligible(table.ItemIdAt(item))))
             {
                 bits[item >> 6] |= 1UL << (item & 63);
                 shown++;
@@ -364,11 +372,9 @@ public static class EaseScorer
         for (var row = 0; row < factors.Count; row++)
         {
             var item = factors.ItemAt(row);
-            var id = table.ItemIdAt(item);
-            if (!seeds.Contains(id))
+            if (!Has(seedBits, item))
             {
-                var weighted = table.IsTarget(item) || table.TryGetSeed(id, out _);
-                scores.Add(item, dense[row] * (weighted ? factorScale : standIn));
+                scores.Add(item, dense[row] * (table.IsWeighted(item) ? factorScale : standIn));
             }
         }
 
@@ -408,16 +414,49 @@ public static class EaseScorer
         }
 
         order = order[..count];
-        order.Sort();
+        var fitted = Math.Min(count, values.Length);
+        order[..MoveBestFirst(order, fitted)].Sort();
         // On the mixed scale, so titles left out here (seeds, titles that may not be shown) stay comparable.
         var scale = scores.Get((int)(uint)order[0]) / values[0];
-        var fitted = Math.Min(count, values.Length);
         var tail = values[fitted - 1] * scale / scores.Get((int)(uint)order[fitted - 1]);
         for (var i = 0; i < count; i++)
         {
             var item = (int)(uint)order[i];
             scores.Set(item, i < fitted ? values[i] * scale : scores.Get(item) * tail);
         }
+    }
+
+    /// <summary>
+    /// Moves the smallest <paramref name="wanted"/> keys to the front, with some others and in no
+    /// order, so the long tail need not be sorted. Returns how many now lead.
+    /// </summary>
+    private static int MoveBestFirst(Span<ulong> keys, int wanted)
+    {
+        const int shift = 52;
+        Span<int> buckets = stackalloc int[1 << (64 - shift)];
+        buckets.Clear();
+        foreach (var key in keys)
+        {
+            buckets[(int)(key >> shift)]++;
+        }
+
+        var last = 0;
+        for (var seen = buckets[0]; seen < wanted; seen += buckets[last])
+        {
+            last++;
+        }
+
+        var lead = 0;
+        for (var i = 0; i < keys.Length; i++)
+        {
+            if ((int)(keys[i] >> shift) <= last)
+            {
+                (keys[lead], keys[i]) = (keys[i], keys[lead]);
+                lead++;
+            }
+        }
+
+        return lead;
     }
 
     /// <summary>The mean of the best <paramref name="titles"/> scores, a title nothing scored counting 0. Empties the heap.</summary>
