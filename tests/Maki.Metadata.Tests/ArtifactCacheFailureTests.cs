@@ -63,10 +63,60 @@ public class ArtifactCacheFailureTests : IDisposable
         Assert.True(memo.ShouldSkip(path));
         now += TimeSpan.FromSeconds(2);
         Assert.False(memo.ShouldSkip(path));
+        Assert.True(memo.LastLoadFailed(path));
 
         memo.Record(memo.Observe(path));
         memo.Clear();
         Assert.False(memo.ShouldSkip(path));
+        Assert.False(memo.LastLoadFailed(path));
+    }
+
+    [Theory]
+    [InlineData(typeof(IOException), true)]
+    [InlineData(typeof(UnauthorizedAccessException), true)]
+    [InlineData(typeof(OutOfMemoryException), true)]
+    [InlineData(typeof(EndOfStreamException), false)]
+    [InlineData(typeof(InvalidDataException), false)]
+    public void Only_an_error_about_the_content_deletes_a_downloaded_file(Type error, bool kept)
+    {
+        var path = Path.Combine(_dir, "a.mkpairs");
+        File.WriteAllText(path, "one");
+
+        Assert.Null(SnapshotFile.LoadDurable<object>(
+            path, "graph", new CountingLogger(), () => throw (Exception)Activator.CreateInstance(error)!, () => true));
+
+        Assert.Equal(kept, File.Exists(path));
+    }
+
+    [Fact]
+    public void A_file_that_cannot_be_opened_is_present_to_an_installer_and_unknown_to_the_loader()
+    {
+        const ulong magic = 7;
+        var path = Path.Combine(_dir, "a.mkpairs");
+        using (var writer = new BinaryWriter(File.Create(path)))
+        {
+            writer.Write(magic);
+            writer.Write("key");
+            writer.Write(1L);
+        }
+
+        Assert.True(SnapshotFile.HasHeader(path, magic, "key", whole: false));
+        Assert.False(SnapshotFile.HasHeader(path, magic, "key", whole: true));
+        using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            Assert.False(SnapshotFile.HasHeader(path, magic, "key", whole: false));
+            Assert.True(SnapshotFile.HasHeader(path, magic, "key", whole: true));
+        }
+
+        // A length no string can have, right after the magic.
+        using (var stream = File.OpenWrite(path))
+        {
+            stream.Position = sizeof(ulong);
+            stream.Write([0xFF, 0xFF, 0xFF, 0xFF, 0x0F]);
+        }
+
+        Assert.False(SnapshotFile.HasHeader(path, magic, "key", whole: true));
+        Assert.False(SnapshotFile.HasHeader(path + ".gone", magic, "key", whole: true));
     }
 
     [Fact]

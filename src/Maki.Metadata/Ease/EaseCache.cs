@@ -56,10 +56,14 @@ public sealed class EaseCache(EaseOptions options, ILogger<EaseCache> logger)
 
     /// <summary>
     /// True when a durable file this build can read, or the legacy SQLite database, is on disk. A durable
-    /// file in another layout or cut short counts as missing, so the installer fetches a readable one
-    /// instead of calling it current.
+    /// file in another layout or cut short counts as missing, and so does either when the last load
+    /// failed, so the installer fetches a readable one instead of calling it current.
     /// </summary>
-    public bool HasArtifact => DurableLayoutIsKnown(whole: true) || File.Exists(options.DatabasePath);
+    public bool HasArtifact =>
+        (DurableLayoutIsKnown(whole: true) || File.Exists(options.DatabasePath)) && !_failed.LastLoadFailed(SourcePath);
+
+    private string SourcePath =>
+        SnapshotFile.PreferDurable(DurablePath, options.DatabasePath) ? DurablePath : options.DatabasePath;
 
     private bool DurableLayoutIsKnown(bool whole) =>
         SnapshotFile.HasHeader(DurablePath, SnapshotMagic, CompactGraphWire.DurableSnapshotKey, whole)
@@ -211,9 +215,7 @@ public sealed class EaseCache(EaseOptions options, ILogger<EaseCache> logger)
                     return raced;
                 }
 
-                var sourcePath = SnapshotFile.PreferDurable(DurablePath, options.DatabasePath)
-                    ? DurablePath
-                    : options.DatabasePath;
+                var sourcePath = SourcePath;
                 if (!File.Exists(sourcePath) || _failed.ShouldSkip(sourcePath))
                 {
                     return null;
@@ -278,41 +280,19 @@ public sealed class EaseCache(EaseOptions options, ILogger<EaseCache> logger)
         var started = DateTime.UtcNow;
         if (SnapshotFile.PreferDurable(DurablePath, options.DatabasePath))
         {
-            // Only bad content is deleted. A file that could not be read just now may be fine, and one in
-            // another build's layout is still of use to that build until an install replaces it.
-            var keep = false;
-            try
+            var durable = SnapshotFile.LoadDurable(
+                DurablePath,
+                "readers-also-finished table",
+                logger,
+                () => SnapshotFile.Load(DurablePath, SnapshotMagic, CompactGraphWire.DurableSnapshotKey, EaseTable.ReadFrom)
+                    ?? SnapshotFile.Load(DurablePath, WeightsOnlyMagic, CompactGraphWire.DurableSnapshotKey, EaseTable.ReadWeightsOnlyFrom),
+                () => DurableLayoutIsKnown(whole: false));
+            if (durable is not null)
             {
-                var durable = SnapshotFile.Load(DurablePath, SnapshotMagic, CompactGraphWire.DurableSnapshotKey, EaseTable.ReadFrom)
-                    ?? SnapshotFile.Load(DurablePath, WeightsOnlyMagic, CompactGraphWire.DurableSnapshotKey, EaseTable.ReadWeightsOnlyFrom);
-                if (durable is not null)
-                {
-                    logger.LogInformation(
-                        "Loaded durable readers-also-finished table: {Seeds} seeds, {Weights} weights in {Elapsed:F0}ms",
-                        durable.Count, durable.WeightCount, (DateTime.UtcNow - started).TotalMilliseconds);
-                    return durable;
-                }
-
-                keep = !DurableLayoutIsKnown(whole: false);
-                logger.LogWarning(
-                    keep
-                        ? "Durable readers-also-finished table at {Path} has a layout this build does not know; waiting for the next install to replace it"
-                        : "Durable readers-also-finished table at {Path} is damaged; deleting so next install repairs it",
-                    DurablePath);
-            }
-            catch (Exception ex) when (ex is UnauthorizedAccessException or OutOfMemoryException or (IOException and not EndOfStreamException))
-            {
-                keep = true;
-                logger.LogWarning(ex, "Could not read durable readers-also-finished table at {Path} for now; keeping it", DurablePath);
-            }
-            catch (Exception ex)
-            {
-                logger.LogWarning(ex, "Could not read durable readers-also-finished table at {Path}; deleting so next install repairs it", DurablePath);
-            }
-
-            if (!keep)
-            {
-                SnapshotFile.TryDelete(DurablePath);
+                logger.LogInformation(
+                    "Loaded durable readers-also-finished table: {Seeds} seeds, {Weights} weights in {Elapsed:F0}ms",
+                    durable.Count, durable.WeightCount, (DateTime.UtcNow - started).TotalMilliseconds);
+                return durable;
             }
 
             if (!File.Exists(options.DatabasePath))
