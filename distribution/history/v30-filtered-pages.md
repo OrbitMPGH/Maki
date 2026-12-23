@@ -4,7 +4,7 @@ Scripts and outputs are in `.artifacts/reco-nine/lane-seeds/` (`genre.py`, `gg.p
 
 ## Result
 
-- **The engine of v21 to v29 gains behind every group of genre and tag filters**, startN@40 30 to 61% higher than before it on tuning readers, with the same weights as an unfiltered page. Behind two filters at once it is 31 to 50%. Two readers' pages behind the same filters also share more: up to 1.5 points on small libraries and up to 0.7 on full shelves.
+- **The engine of v21 to v29 gains behind every group of genre and tag filters**, startN@40 30 to 61% higher than before it on tuning readers, with the same weights as an unfiltered page. Behind two filters at once it is 31 to 50%. Two readers' pages share more behind most groups: up to 1.5 points on small libraries and 0.7 on full shelves. Behind a genre since 2024 they share 1.1 points less on full shelves.
 - **Not shipped: a larger factor share there** (0.85 of the reader model where whole shelves have 0.65). It failed its confirm look on one of its fourteen checks, by 0.0001. The code is on the local branch `feature/reco-filter-share`.
 
 ## Confirm look at share 0.85
@@ -26,7 +26,7 @@ Taken once, rule written before. 655 confirm readers at the unseen cutoff, 6,509
 
 The limits on `passed` and overlap hold on both shapes. startN@40 goes down in no group, and small libraries gain clearly. The first-ten share is 0.8 and 0.1 points lower on full shelves for mid and wide genres, both intervals holding 0. On full shelves the narrow genres kept 18% of what they showed on tuning readers (+0.0143). Shipping it for small libraries only would be a choice made on these readers, so it needs new ones.
 
-Fifteen settings were tried on tuning readers before this one was picked. The grader also missed some Sci-Fi and tag starts (see Limits), and a miss of 0.0001 is smaller than that can move, so read it as undecided, not as proof that 0.85 does nothing. The rule was missed all the same, and there is no second look.
+Fourteen settings, this one included, were tried on tuning readers. The grader also missed some Sci-Fi and tag starts (see Limits), and those can move the result by more than 0.0001, so read it as undecided, not as proof that 0.85 does nothing. The rule was missed all the same, and there is no second look.
 
 ## How it was measured
 
@@ -68,6 +68,8 @@ The same comparison with a genre and one more filter. "Genre" is each of Romance
 | | `small` | 819 | 0.0765 | +0.0381 [+0.0277, +0.0490] | +7.2 | -2.6 | 2.22 +1.13 |
 
 The estimate is above 0 for all 20 pairs of filters on both shapes. Three intervals hold 0: Action with manhwa on `full`, and Action with completed on both.
+
+Overlap rises behind manhwa and behind two genres on both shapes, most for Romance with manhwa on `small` (+2.05). Behind completed it rises on `small` only. Since 2024 it falls on `full` (-1.07 [-1.32, -0.80]) and is level on `small`.
 
 ## Share 0.85 against 0.65 on tuning readers
 
