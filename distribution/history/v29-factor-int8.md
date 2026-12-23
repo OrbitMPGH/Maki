@@ -4,7 +4,7 @@ Scripts and outputs are in `.artifacts/reco-nine/lane-lead/int8/` (local). Per-r
 
 ## Result
 
-**Shipped** (`EaseFactors`). The factor model of `v25-factor-model.md` costs memory: 40,000 vectors of 128 float16 values, mapped with the table's snapshot. They are now int8 with one scale a title. The snapshot goes from 23.3 to 18.3 MB and the pages stay the same.
+**Shipped** (`EaseFactors`). The factor model of `v25-factor-model.md` costs memory: 40,000 vectors of 128 float16 values, mapped with the table's snapshot. They are now int8 with one scale a title. The snapshot goes from 23.3 to 18.3 MB and pages score the same.
 
 The published `ease-table.db` and the compact download keep float16. The app rounds when it writes its snapshot (`EaseFactorRows.Round`), so files published before or after this work with either build.
 
@@ -40,7 +40,7 @@ The channel alone, `m2.db`, medians, float16 against int8. Two runs of each on a
 | a request, 2,000 seeds | 7.8 ms | 7.6 ms |
 | memory allocated a request, 500 seeds | 37 KB | 36 KB |
 
-With 20 seeds one int8 run took 3.2 ms and the other 1.7, where float16 took 1.7 in both, so that size is not settled.
+With 20 seeds int8 looks slower in runs this short: a median of 1.7 to 3.2 ms against 1.7 to 1.8, and a 90th percentile of 3.8 to 4.2 against 2.0. That is code not yet compiled at the highest tier. With tiered compilation off (four pairs of runs, measured in review), int8 takes 1.25 ms and float16 1.6. So the first requests after a start cost a millisecond or two more, and later ones less.
 
 In the running app, a copy of the 126-title demo library with the release files of 2026-12-23:
 
@@ -52,9 +52,9 @@ In the running app, a copy of the 126-title demo library with the release files 
 | a whole-shelf page, two runs of 60 with the start order swapped | 82 and 81 ms | 83 and 80 ms |
 | CPU of that page, median | 289 and 352 ms | 266 and 289 ms |
 
-CPU is noisy: a first run of 40 pages had int8 at 441 ms and float16 at 349. The two later runs do not repeat that, and the changed step takes about 2 ms.
+CPU is noisy: a first run of 40 pages had int8 higher, with means of 441 against 349 ms, and 184 against 136 behind a manhwa filter. The two later runs do not repeat that, and the changed step takes about 2 ms.
 
-39 of the first 40 titles are the same there, and "More like this" is identical. A file left by a build with `MKCEASE4` shows a page without the channel until the daily job has fetched a new one.
+39 of the first 40 titles are the same there and 32 of them keep their place. "More like this" is identical. Discover Weekly shares 4 of 5 picks. A file left by a build with `MKCEASE4` shows a page without the channel until the daily job has fetched a new one.
 
 Not measured: an ARM machine.
 

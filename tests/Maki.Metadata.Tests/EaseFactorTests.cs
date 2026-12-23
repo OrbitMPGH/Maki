@@ -179,7 +179,9 @@ public sealed class EaseFactorTests : IDisposable
         Assert.Equal(3f * dims, scores[0], 0.5f);
         Assert.Equal(-3f * dims, scores[1], 0.5f);
 
-        factors.Score(new float[dims], 0, scores);
+        // Too small to round: without the check, the values wrap around and the signs swap.
+        scores.AsSpan().Fill(1);
+        factors.Score(Enumerable.Repeat(5e-41f, dims).ToArray(), 0, scores);
         Assert.Equal([0f, 0f], scores);
     }
 
