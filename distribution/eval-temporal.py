@@ -923,6 +923,78 @@ def cmd_released(args: argparse.Namespace) -> int:
     return 0
 
 
+def known_states(entries: list[dict[str, Any]], cutoff: date, early_chapters: int = 5) -> dict[str, list[int]]:
+    """What a reader's list says about drops and rereads on the cutoff day.
+
+    An entry holds its latest state only, so it counts when nothing changed on it from the cutoff on. A title
+    on two entries counts by the ones known, and is no drop when another entry says it was read."""
+    rows: dict[int, list[dict[str, Any]]] = defaultdict(list)
+    for e in entries:
+        rows[e["series_id"]].append(e)
+    midnight = datetime(cutoff.year, cutoff.month, cutoff.day, tzinfo=timezone.utc).timestamp()
+    out: dict[str, list[int]] = {"low_scored": [], "early_drops": [], "drops": [], "rereads": []}
+    scores: dict[int, int] = {}
+    for sid, all_rows in rows.items():
+        known = [e for e in all_rows if 0 < e["updated"] < midnight]
+        if any(e["repeat"] > 0 or e["status"] == "REPEATING" for e in known):
+            out["rereads"].append(sid)
+        if not known or any(e["status"] in POSITIVE_SHELF_STATUSES for e in all_rows):
+            continue
+        dropped = [e for e in known if e["status"] == "DROPPED"]
+        if not dropped:
+            continue
+        score = max(e["score"] for e in dropped)
+        if 0 < score <= 40:
+            out["low_scored"].append(sid)
+            scores[sid] = score
+        elif score == 0:
+            out["drops"].append(sid)
+            if max(e["progress"] for e in dropped) <= early_chapters:
+                out["early_drops"].append(sid)
+    return {k: sorted(v) for k, v in out.items()} | {"low_scores": {str(k): scores[k] for k in sorted(scores)}}
+
+
+def cmd_states(args: argparse.Namespace) -> int:
+    """A prepared cohort whose requests also say which titles were dropped or reread before the cutoff."""
+    src, out_dir = Path(args.cohort_dir).resolve(), Path(args.out_dir).resolve()
+    cohort = json.loads((src / "cohort.json").read_text(encoding="utf-8"))
+    if out_dir == src or cohort.get("statesFrom") or sha256_file(src / "requests.jsonl") != cohort["requestsJsonlSha256"]:
+        print("error: --cohort-dir must be an unchanged cohort folder without states, other than --out-dir", file=sys.stderr)
+        return 2
+    in_index = set(load_index_meta(Path(args.index_meta)))
+    crossref, series_info = load_dump_crossref_and_series(Path(args.dump), in_index)
+    if compute_dump_series_digest(series_info) != cohort["dumpSeriesDigest"]:
+        print("error: --dump does not match the cohort", file=sys.stderr)
+        return 2
+    con = sqlite3.connect(f"file:{Path(args.temporal_db).resolve().as_posix()}?mode=ro", uri=True)
+    lines, totals = [], Counter()
+    try:
+        for line in (src / "requests.jsonl").read_text(encoding="utf-8").splitlines():
+            request = json.loads(line)
+            entries = [
+                {"series_id": crossref[int(m)], "status": st, "score": int(sc or 0), "progress": int(p or 0),
+                 "repeat": int(rp or 0), "updated": int(up_at or 0)}
+                for m, st, sc, p, rp, up_at in con.execute(
+                    "SELECT media_id, status, score, progress, repeat, updated_at FROM user_entry WHERE user_id = ?",
+                    (request["user"],))
+                if crossref.get(int(m)) in in_index
+            ]
+            states = known_states(entries, date.fromisoformat(request["cutoff"]))
+            seeds = set(request["seeds"])
+            states["rereads"] = [i for i in states["rereads"] if i in seeds]
+            for k, v in states.items():
+                totals[k] += len(v) > 0
+            lines.append(json.dumps(request | states, separators=(",", ":")))
+    finally:
+        con.close()
+    out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / "requests.jsonl").write_text("".join(f"{line}\n" for line in lines), encoding="utf-8")
+    cohort |= {"statesFrom": cohort["requestsJsonlSha256"], "requestsJsonlSha256": sha256_file(out_dir / "requests.jsonl")}
+    (out_dir / "cohort.json").write_text(json.dumps(cohort, separators=(",", ":")), encoding="utf-8")
+    print(f"states   : {len(lines)} readers, with at least one: {dict(totals)}, in {out_dir}")
+    return 0
+
+
 def load_awareness(path: Path) -> tuple[dict[int, float], int]:
     awareness: dict[int, float] = {}
     ref_est = 0
@@ -1727,6 +1799,13 @@ def main(argv: list[str] | None = None) -> int:
     p_rel.add_argument("--index-meta", required=True)
     p_rel.add_argument("--out-dir", required=True)
 
+    p_states = sub.add_parser("states", help="Add the drops and rereads known at the cutoff to a prepared cohort.")
+    p_states.add_argument("--cohort-dir", required=True)
+    p_states.add_argument("--temporal-db", required=True)
+    p_states.add_argument("--dump", required=True)
+    p_states.add_argument("--index-meta", required=True)
+    p_states.add_argument("--out-dir", required=True)
+
     p_grade = sub.add_parser("grade", help="Grade temporal picks from eval-reco-labels.cs.")
     p_grade.add_argument("--cohort", required=True)
     p_grade.add_argument("--picks-dir", required=True)
@@ -1749,6 +1828,8 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_prepare(args)
     if args.cmd == "released":
         return cmd_released(args)
+    if args.cmd == "states":
+        return cmd_states(args)
     return cmd_grade(args)
 
 

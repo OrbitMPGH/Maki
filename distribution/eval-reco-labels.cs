@@ -2398,6 +2398,12 @@ List<Request> BuildJsonlRequests()
             Unread = IdSet("unread"),
             Tracker = IdSet("tracker"),
             Undated = IdSet("undated"),
+            EarlyDrops = IdSet("early_drops"),
+            Drops = IdSet("drops"),
+            Rereads = IdSet("rereads"),
+            LowScores = root.TryGetProperty("low_scores", out var lowEl)
+                ? lowEl.EnumerateObject().ToDictionary(p => long.Parse(p.Name, CultureInfo.InvariantCulture), p => p.Value.GetDouble())
+                : [],
             Cutoff = cutoffDate,
             FilterTag = root.TryGetProperty("filter_tag", out var tagEl) ? tagEl.GetString() : null,
             PoolDepth = root.TryGetProperty("pool_depth", out var depthEl) && depthEl.ValueKind == JsonValueKind.Number ? depthEl.GetInt32() : null,
@@ -2463,7 +2469,38 @@ static IReadOnlyDictionary<long, double>? SeedWeightsOf(Variant variant, Request
         return variant.ScoreWeights ? request.Scores : null;
     }
 
-    return dating.Weigh(request.User, request.SeedDates!, request.Cutoff!.Value, request.Unread, request.Tracker, request.Undated);
+    var weights = dating.Weigh(request.User, request.SeedDates!, request.Cutoff!.Value, request.Unread, request.Tracker, request.Undated);
+    foreach (var id in request.Rereads)
+    {
+        weights[id] *= dating.RereadBoost;
+    }
+
+    return weights;
+}
+
+// The titles a page should move away from: low-scored drops at the app's strength, and unscored ones when the variant says so.
+static IReadOnlyDictionary<long, double>? AvoidOf(Variant variant, Request request)
+{
+    if (request.LowScores.Count == 0 && request.EarlyDrops.Count == 0 && request.Drops.Count == 0)
+    {
+        return request.Avoid;
+    }
+
+    var avoid = new Dictionary<long, double>(request.Avoid ?? new Dictionary<long, double>());
+    foreach (var (id, score) in request.LowScores)
+    {
+        avoid[id] = RecommendationFeedbackPolicy.AvoidStrength(Math.Max(1, score / 10.0));
+    }
+
+    if (variant.DateWeights is { DropAvoid: > 0 } rule)
+    {
+        foreach (var id in rule.EveryDrop ? request.Drops : request.EarlyDrops)
+        {
+            avoid[id] = rule.DropAvoid;
+        }
+    }
+
+    return avoid.Count == 0 ? null : avoid;
 }
 
 async Task<ResultRow> Score(Variant variant)
@@ -2650,7 +2687,7 @@ async Task<ResultRow> Score(Variant variant)
                     pageFilters,
                     obscurity: variant.Obscurity,
                     seedWeights: seedWeights,
-                    avoidWeights: request.Avoid,
+                    avoidWeights: AvoidOf(variant, request),
                     diversity: variant.Diversity,
                     weights: variant.Weights,
                     coGraph: coGraph,
@@ -2671,7 +2708,7 @@ async Task<ResultRow> Score(Variant variant)
                     pageFilters,
                     obscurity: variant.Obscurity,
                     seedWeights: seedWeights,
-                    avoidWeights: request.Avoid,
+                    avoidWeights: AvoidOf(variant, request),
                     diversity: variant.Diversity,
                     weights: variant.Weights,
                     coGraph: coGraph,
@@ -2735,7 +2772,7 @@ async Task<ResultRow> Score(Variant variant)
                 pageFilters,
                 obscurity: variant.Obscurity,
                 seedWeights: seedWeights,
-                avoidWeights: request.Avoid,
+                avoidWeights: AvoidOf(variant, request),
                 diversity: variant.Diversity,
                 weights: variant.Weights,
                 coGraph: coGraph,
@@ -6478,6 +6515,18 @@ file record Request(
     /// <summary>Dated seeds whose date `dateshelf` must not see, as on a list without read dates.</summary>
     public IReadOnlySet<long> Undated { get; set; } = new HashSet<long>();
 
+    /// <summary>Unscored titles the reader had dropped by <see cref="Cutoff"/> within five chapters. `dropavoid` avoids them.</summary>
+    public IReadOnlySet<long> EarlyDrops { get; set; } = new HashSet<long>();
+
+    /// <summary>Every unscored title dropped by <see cref="Cutoff"/>, for `dropevery`.</summary>
+    public IReadOnlySet<long> Drops { get; set; } = new HashSet<long>();
+
+    /// <summary>Dropped titles with a score of 1 to 40 of 100. Avoided in every variant, as in the app.</summary>
+    public IReadOnlyDictionary<long, double> LowScores { get; set; } = new Dictionary<long, double>();
+
+    /// <summary>Seeds read more than once by <see cref="Cutoff"/>. `rereadboost` multiplies their weight.</summary>
+    public IReadOnlySet<long> Rereads { get; set; } = new HashSet<long>();
+
     /// <summary>The day a temporal request stands on.</summary>
     public DateOnly? Cutoff { get; set; }
 
@@ -7766,6 +7815,10 @@ file sealed record Variant(
 /// limits one title to that share of the read weight and leaves the total alone.
 /// </para>
 /// <para>
+/// On requests from <c>eval-temporal.py states</c>, <c>dropavoid</c> avoids the titles dropped early without a score at that
+/// strength (every unscored drop with <c>dropevery=true</c>) and <c>rereadboost</c> multiplies the weight of reread seeds.
+/// </para>
+/// <para>
 /// Real shelves hold many titles without a read date, so <c>undatedshare</c> (a fixed share of titles per reader) and
 /// <c>undatedolder</c> (every read at least that many days before the cutoff) hide dates, and
 /// <c>undatedweight</c> is what a hidden title gets. <c>keepshare</c> and <c>keepweight</c> give a share
@@ -7788,6 +7841,9 @@ file sealed record SeedDating
     private double KeepWeight { get; init; } = 1;
     private bool Cap { get; init; }
     private double MaxShare { get; init; } = 1;
+    public double DropAvoid { get; private init; }
+    public bool EveryDrop { get; private init; }
+    public double RereadBoost { get; private init; } = 1;
 
     public static SeedDating? Apply(SeedDating? current, string key, string value)
     {
@@ -7802,6 +7858,9 @@ file sealed record SeedDating
             "dateshelf" => dating with { ShelfDays = Number() },
             "datecap" => dating with { Cap = bool.Parse(value) },
             "datemaxshare" => dating with { MaxShare = Number() },
+            "dropavoid" => dating with { DropAvoid = Number() },
+            "dropevery" => dating with { EveryDrop = bool.Parse(value) },
+            "rereadboost" => dating with { RereadBoost = Number() },
             "undatedshare" => dating with { UndatedShare = Number() },
             "undatedolder" => dating with { UndatedOlder = int.Parse(value, CultureInfo.InvariantCulture) },
             "undatedweight" => dating with { UndatedWeight = Number() },
@@ -7842,6 +7901,16 @@ file sealed record SeedDating
             if (MaxShare < 1)
             {
                 label.Append(CultureInfo.InvariantCulture, $",maxshare={MaxShare}");
+            }
+
+            if (DropAvoid > 0)
+            {
+                label.Append(CultureInfo.InvariantCulture, $",dropavoid={DropAvoid}{(EveryDrop ? ":every" : string.Empty)}");
+            }
+
+            if (RereadBoost != 1)
+            {
+                label.Append(CultureInfo.InvariantCulture, $",reread={RereadBoost}");
             }
 
             if (KeepShare > 0)
