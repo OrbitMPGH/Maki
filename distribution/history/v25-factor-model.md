@@ -316,6 +316,17 @@ An earlier version of this table said a warm page costs 6 to 34% less CPU at eve
 
 On the 126-title demo library, the 2026-12-23 release files against the published ones, 40 rebuilds after 12: 127 to 139 ms, CPU level (346 to 334 ms, noisy). The working set grows by 13 MB after the first page and 10 MB after all pages. The time goes to `EaseScorer.MixFactors`, which runs on one thread: 12.5 ms of a 104 ms page in a sampling profile, of which 4.4 scoring the 40,000 vectors, 3.7 asking which titles may be shown, 2.5 its own loops and 1.1 the spread. Leaving the ranker out saves 4.6 ms of thread time, but in a scan that already runs in parallel.
 
+The sampling profile overstated that. By stopwatch in the running app `MixFactors` took 7 ms: 3.0 asking which titles may be shown, 2.4 scoring the vectors, 1.6 the rest. The first two run in parallel blocks since, which leaves 2.7 ms, with the same scores to the bit. The tables above are from before that. A page before and after it, in two runs with the processes swapped, on a machine doing other work:
+
+| shelf | wall time saved (paired median) | CPU a page |
+|---|---|---|
+| 100 titles | 14 and 11 ms | 357 to 327 and 363 to 337 ms |
+| 100 titles, limited to 2 cores | 7 and 3 ms | 256 to 258 and 243 to 249 ms |
+| 500 titles | 6 and 2 ms | 291 to 315 and 321 to 285 ms |
+| 2,000 titles | 8 and 18 ms | 709 to 775 and 741 to 741 ms |
+
+Savings above 4.4 ms are more than the two steps account for, so take those as noise. Tried and left out: looking the ids up in one upward pass instead of a binary search each (1.3 ms, the filter itself is the larger part), and widening the vectors several rows at a time (nothing).
+
 For the libraries in the table: private memory is level, within 6 MB either way: the ranker bundle is only 0.27 MB on disk, so not loading it gives back almost nothing. The working set grows by 7 to 16 MB of mapped file pages. The cold page is level within the spread of the runs at 500 titles and 0.1 to 0.15 s slower at 100 and 2,000. Cold CPU varied by up to half between runs.
 
 ## The file
