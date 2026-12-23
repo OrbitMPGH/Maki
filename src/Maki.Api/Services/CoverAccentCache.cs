@@ -40,6 +40,8 @@ public class CoverAccentCache
     /// <summary>One write for a burst of new colours, such as the first Library load after an import.</summary>
     internal TimeSpan SaveDelay { get; init; } = TimeSpan.FromSeconds(5);
 
+    internal Task LastSave { get; private set; } = Task.CompletedTask;
+
     public void Remove(int seriesId)
     {
         _ = restored.Value;
@@ -202,7 +204,7 @@ public class CoverAccentCache
     {
         if (savedPath is not null && Interlocked.Exchange(ref saveQueued, 1) == 0)
         {
-            _ = Task.Delay(SaveDelay).ContinueWith(_ => Save(savedPath), TaskScheduler.Default);
+            LastSave = Task.Delay(SaveDelay).ContinueWith(_ => Save(savedPath), TaskScheduler.Default);
         }
     }
 

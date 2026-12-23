@@ -62,35 +62,21 @@ public sealed class CoverAccentCacheTests : IDisposable
     private CoverAccentCache Persistent() =>
         new(_covers, NullLogger<CoverAccentCache>.Instance, new AppPaths(_root)) { SaveDelay = TimeSpan.Zero };
 
-    private async Task WaitForSavedAsync(Func<string, bool> until)
+    /// <summary>Waits for the save rather than reading until it shows: an open reader makes the replace fail on Windows.</summary>
+    private async Task<string> SavedAsync(CoverAccentCache accents)
     {
-        var path = new AppPaths(_root).CoverAccentsPath;
-        for (var i = 0; i < 200; i++)
-        {
-            try
-            {
-                if (File.Exists(path) && until(await File.ReadAllTextAsync(path)))
-                {
-                    return;
-                }
-            }
-            catch (IOException)
-            {
-            }
-
-            await Task.Delay(25);
-        }
-
-        Assert.Fail("The colours were never saved as expected");
+        await accents.LastSave.WaitAsync(TimeSpan.FromSeconds(30));
+        return await File.ReadAllTextAsync(new AppPaths(_root).CoverAccentsPath);
     }
 
     [Fact]
     public async Task A_restart_knows_a_colour_without_decoding_the_cover()
     {
         WriteRedCover(21);
-        var colour = Persistent().AccentFor(21);
+        var accents = Persistent();
+        var colour = accents.AccentFor(21);
         Assert.NotNull(colour);
-        await WaitForSavedAsync(text => text.Contains(colour));
+        Assert.Contains(colour, await SavedAsync(accents));
 
         // Same write time, so only the saved colour can answer.
         var path = _covers.CoverPathFor(21);
@@ -106,18 +92,21 @@ public sealed class CoverAccentCacheTests : IDisposable
     public async Task A_replaced_cover_and_a_damaged_file_are_worked_out_again()
     {
         WriteRedCover(22);
-        var colour = Persistent().AccentFor(22)!;
-        await WaitForSavedAsync(text => text.Contains(colour));
+        var accents = Persistent();
+        var colour = accents.AccentFor(22)!;
+        Assert.Contains(colour, await SavedAsync(accents));
         var saved = new AppPaths(_root).CoverAccentsPath;
         var line = $"22 {File.GetLastWriteTimeUtc(_covers.CoverPathFor(22)).Ticks} #123456";
 
         File.WriteAllLines(saved, [File.ReadLines(saved).First(), "22 1 #123456"]);
-        Assert.Equal(colour, Persistent().AccentFor(22));
-        await WaitForSavedAsync(text => text.Contains(colour));
+        accents = Persistent();
+        Assert.Equal(colour, accents.AccentFor(22));
+        Assert.Contains(colour, await SavedAsync(accents));
 
         File.WriteAllLines(saved, ["maki-cover-accents 0", line]);
-        Assert.Equal(colour, Persistent().AccentFor(22));
-        await WaitForSavedAsync(text => text.Contains(colour));
+        accents = Persistent();
+        Assert.Equal(colour, accents.AccentFor(22));
+        Assert.Contains(colour, await SavedAsync(accents));
 
         File.WriteAllText(saved, "nonsense\n22\n\n");
         Assert.Equal(colour, Persistent().AccentFor(22));
@@ -133,9 +122,10 @@ public sealed class CoverAccentCacheTests : IDisposable
         var accents = Persistent();
         Assert.Null(accents.AccentFor(24));
         var colour = accents.AccentFor(23)!;
-        await WaitForSavedAsync(text => text.Contains(colour));
 
-        Assert.DoesNotContain("24 ", await File.ReadAllTextAsync(new AppPaths(_root).CoverAccentsPath));
+        var saved = await SavedAsync(accents);
+        Assert.Contains(colour, saved);
+        Assert.DoesNotContain("24 ", saved);
     }
 
     [Fact]
