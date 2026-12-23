@@ -992,11 +992,22 @@ public class SemanticRecommender(
             w = w with { CoRead = coReadTuning.Weight };
         }
 
+        // A row's raised weight and share were set together with its page-share penalty. With no table to
+        // take that from, they would only bring in more famous titles.
+        if (easeLive && !cold && w.CommonWithFactors > 0
+            && (!common || _tuning.CommonWeight <= 0
+                || (pageFrequency ?? await PageShareTableAsync(useFeel, ct)) is null))
+        {
+            w = w with { EaseWithFactors = 0, FactorShare = 0, CommonWithFactors = 0 };
+        }
+
         using var easeScores = easeLive && !cold
             ? await BuildEaseScoresAsync(
                 index, seedIds, seedWeights,
                 // The shipped ranker's lanes were graded on the weights alone, like the page they join.
-                shared.Ranked && !_tuning.RankerWithFactors ? _easeTuning with { FactorShare = 0 } : _easeTuning,
+                shared.Ranked && !_tuning.RankerWithFactors ? _easeTuning with { FactorShare = 0 }
+                    : w.FactorShare > 0 && _easeTuning.FactorShare > 0 ? _easeTuning with { FactorShare = w.FactorShare }
+                    : _easeTuning,
                 channelEligible, easeRawMax, ct)
             : EaseChannelScores.Empty;
         // What the channel could speak about in this request: titles with only a vector count when the factors took part.
@@ -1279,7 +1290,7 @@ public class SemanticRecommender(
             Weights = w,
             Demote = demote,
             PageShare = pageShare,
-            CommonWeight = _tuning.CommonWeight,
+            CommonWeight = easeScores.UsesFactors && w.CommonWithFactors > 0 ? w.CommonWithFactors : _tuning.CommonWeight,
             CommonPower = _tuning.CommonPower,
             Ranker = activeRanker,
             RankerContext = rankerContext,

@@ -170,6 +170,22 @@ public abstract class SemanticRecommenderTestBase : IDisposable
         return path;
     }
 
+    /// <summary>Adds a factor model of one-dimensional vectors to a table <see cref="WriteEase"/> wrote.</summary>
+    protected static void WriteFactors(string path, params (long Item, float Value)[] rows)
+    {
+        using var conn = new SqliteConnection($"Data Source={path};Pooling=False");
+        conn.Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = $"""
+            CREATE TABLE factor (item_id INTEGER PRIMARY KEY, gain REAL NOT NULL, vec BLOB NOT NULL);
+            INSERT INTO meta VALUES ('factorDims', '1'), ('factorUnobserved', '0.1'), ('factorRidge', '0.003'),
+                                    ('factorTrainItems', '{rows.Length}'), ('factorSeedScale', '1');
+            INSERT INTO factor VALUES
+            {string.Join(",", rows.Select(r => $"({r.Item}, 1, x'{Convert.ToHexString(BitConverter.GetBytes((Half)r.Value))}')"))};
+            """;
+        cmd.ExecuteNonQuery();
+    }
+
     /// <summary>
     /// Writes a <c>reco-edges.db</c> holding the given unordered pairs and returns its path. Same
     /// schema <c>distribution/fetch-reco-graph.cs</c> exports.
@@ -1093,6 +1109,135 @@ public class SemanticRecommenderChannelTests : SemanticRecommenderTestBase
         // Without the table, or with the channel switched off, the coefficient does nothing.
         Assert.Equal(["10", "11"], await Rank(shelf, null));
         Assert.Equal(["10", "11"], await Rank(shelf, table, EaseTuning.Default with { Weight = 0 }));
+    }
+
+    /// <summary>Title 10 reads like the seeds, 11 is what the reader table's weights point at, 12 its factors.</summary>
+    private string RowCase(bool factors)
+    {
+        Add(1, "Seed");
+        Add(2, "Other seed");
+        Add(10, "Closer by feel");
+        Add(11, "Weighted by EASE");
+        Add(12, "Close in the factors");
+        WriteDump();
+        Store().UpsertBatch([
+            (1L, "h", Axis(0)),
+            (2L, "h", Nudge(Axis(0), 1, 0.2f)),
+            (10L, "h", Axis(0)),
+            (11L, "h", Nudge(Axis(0), 3, 1.5f)),
+            (12L, "h", Nudge(Axis(0), 4, 1.5f)),
+        ]);
+        var table = WriteEase((1, 10, 0.02f), (2, 11, 0.05f), (2, 12, 0.03f));
+        if (factors)
+        {
+            WriteFactors(table, (1, 1f), (2, 1f), (10, 0.1f), (11, 0.5f), (12, 1f));
+        }
+
+        return table;
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ARowTheAppSeeds_WeighsTheReaderTableMore_OnlyWithFactors(bool factors)
+    {
+        var table = RowCase(factors);
+
+        async Task<string> First(EmbeddingMath.Weights weights) =>
+            (await Recommender(easePath: table, pageFrequency: OtherPages)
+                .GetSimilarAsync([1, 2], [], limit: 5, weights: weights, common: true))[0].ProviderId;
+
+        Assert.Equal("10", await First(EmbeddingMath.Weights.ChosenSeeds));
+        Assert.Equal(factors ? "12" : "10", await First(EmbeddingMath.Weights.RecentRow));
+        Assert.Equal(factors ? "12" : "10", await First(EmbeddingMath.Weights.PersonalShelfRow));
+    }
+
+    [Fact]
+    public async Task ARequest_TakesItsOwnFactorShare()
+    {
+        var table = RowCase(factors: true);
+
+        async Task<string> First(double share, double tuned = 0.05) =>
+            (await Recommender(easePath: table, easeTuning: EaseTuning.Default with { FactorShare = tuned }, pageFrequency: OtherPages)
+                .GetSimilarAsync(
+                    [1, 2], [], limit: 5, weights: EmbeddingMath.Weights.RecentRow with { FactorShare = share }, common: true))[0].ProviderId;
+
+        Assert.Equal("11", await First(0));
+        Assert.Equal("12", await First(EaseTuning.RowFactorShare));
+        // 0 in the tuning switches the factors off for every request.
+        Assert.Equal("10", await First(EaseTuning.RowFactorShare, tuned: 0));
+    }
+
+    [Fact]
+    public async Task ARowTheAppSeeds_PaysMoreForATitleOnManyPages()
+    {
+        var table = RowCase(factors: true);
+        var pages = PageFrequency.From(new Dictionary<long, double> { [12] = 0.1 });
+
+        async Task<string> First(EmbeddingMath.Weights weights) =>
+            (await Recommender(easePath: table, pageFrequency: pages)
+                .GetSimilarAsync([1, 2], [], limit: 5, weights: weights, common: true))[0].ProviderId;
+
+        var row = EmbeddingMath.Weights.RecentRow;
+        Assert.Equal("12", await First(row with { CommonWithFactors = 0 }));
+        Assert.NotEqual("12", await First(row));
+    }
+
+    /// <summary>A page-share table that knows no title of <see cref="RowCase"/>.</summary>
+    private static PageFrequency OtherPages => PageFrequency.From(new Dictionary<long, double> { [99] = 0.1 });
+
+    [Theory]
+    [InlineData(true, true, 0, true)]
+    // The table has no factors: weight 1 and page-share weight 4, as for seeds picked by hand.
+    [InlineData(false, true, 0, false)]
+    // It knows two of nine seeds, under the quarter the factors need.
+    [InlineData(true, true, 7, false)]
+    // No page-share table, or its switch is off.
+    [InlineData(true, false, 0, false)]
+    [InlineData(true, null, 0, false)]
+    public async Task ARowTheAppSeeds_ScoresLikeChosenSeeds_UnlessFactorsAndAPageShareTableTakePart(
+        bool factors, bool? pageShare, int unknownSeeds, bool raised)
+    {
+        long[] seeds = [1, 2, .. Enumerable.Range(5_000, unknownSeeds).Select(i => (long)i)];
+        await AssertRow(RowCase(factors), seeds, pageShare, raised);
+    }
+
+    [Theory]
+    // One known title of four is a quarter of the shelf, and still only one title.
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public async Task ARowTheAppSeeds_NeedsTwoSeedsTheTableKnows(bool secondKnown, bool raised)
+    {
+        await AssertRow(RowCase(factors: true), [secondKnown ? 1 : 5_000, 2, 5_001, 5_002], pageShare: true, raised);
+    }
+
+    /// <summary>
+    /// Compares a row's scores with those of the same seeds picked by hand.
+    /// <paramref name="pageShare"/>: true with a table, false with none installed, null with the switch off.
+    /// </summary>
+    private async Task AssertRow(string table, long[] seeds, bool? pageShare, bool raised)
+    {
+        var pages = pageShare == false ? null : PageFrequency.From(new Dictionary<long, double> { [10] = 0.02, [12] = 0.1 });
+
+        async Task<List<(long, double, double)>> Scores(EmbeddingMath.Weights weights)
+        {
+            var features = new List<EmbeddingMath.CandidateFeatures>();
+            await Recommender(easePath: table, pageFrequency: pages).GetSimilarPoolAsync(
+                seeds, [1, 2], limit: 5, depth: 5, weights: weights, common: pageShare is not null, features: features);
+            return [.. features.OrderBy(f => f.Id).Select(f => (f.Id, f.Score, f.PageShareTerm))];
+        }
+
+        var chosen = await Scores(EmbeddingMath.Weights.ChosenSeeds);
+        var row = await Scores(EmbeddingMath.Weights.RecentRow);
+        Assert.Equal([10L, 11L, 12L], chosen.Select(s => s.Item1));
+        if (raised)
+        {
+            Assert.NotEqual(chosen, row);
+        }
+        else
+        {
+            Assert.Equal(chosen, row);
+        }
     }
 
     [Fact]

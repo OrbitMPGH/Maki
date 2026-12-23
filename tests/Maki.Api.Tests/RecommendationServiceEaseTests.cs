@@ -318,7 +318,7 @@ public class RecommendationServiceEaseTests : IDisposable
     }
 
     [Fact]
-    public async Task Personal_recommendations_pass_PersonalShelf_on_whole_shelf_and_null_on_explicit_seeds()
+    public async Task Personal_recommendations_pass_PersonalShelf_on_whole_shelf_and_ChosenSeeds_on_explicit_seeds()
     {
         SeedLibrary(101, 202);
         var recommender = new CapturingRecommender([Pick(77)]);
@@ -330,6 +330,6 @@ public class RecommendationServiceEaseTests : IDisposable
         Assert.Equal(2, recommender.SeenChannelWeights.Count);
         Assert.Equal(EmbeddingMath.Weights.PersonalShelf, recommender.SeenChannelWeights[0]);
         Assert.Equal(true, recommender.SeenChannelWeights[0]!.NormalizeEligible);
-        Assert.Null(recommender.SeenChannelWeights[1]);
+        Assert.Equal(EmbeddingMath.Weights.ChosenSeeds, recommender.SeenChannelWeights[1]);
     }
 }

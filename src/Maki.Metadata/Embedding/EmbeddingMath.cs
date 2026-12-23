@@ -6,6 +6,7 @@ using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
 using System.Runtime.Intrinsics.Arm;
 using System.Runtime.Intrinsics.X86;
+using Maki.Metadata.Ease;
 
 namespace Maki.Metadata.Embedding;
 
@@ -1161,6 +1162,11 @@ public static class EmbeddingMath
         double Ease = 0.0,
         // The same when the table's factor model took part in the request.
         double EaseWithFactors = 0.0,
+        // How much of the EASE score the factor model makes up. 0 takes EaseTuning.FactorShare.
+        double FactorShare = 0.0,
+        // The page-share weight when the factor model took part. 0 takes RecommenderTuning.CommonWeight.
+        // Where it is set but no page-share table takes part, EaseWithFactors and FactorShare do not apply either.
+        double CommonWithFactors = 0.0,
         // Per-surface override for RecommenderTuning.NormalizeEligibleChannels (null = use tuning).
         bool? NormalizeEligible = null)
     {
@@ -1184,10 +1190,31 @@ public static class EmbeddingMath
             NormalizeEligible: true);
 
         /// <summary>
-        /// <see cref="PersonalShelf"/> for a row made from chosen seeds (Side interests). It keeps
-        /// EaseTuning.Weight: from 2 up the row shows more famous titles than its rule allows (v24).
+        /// Seeds the reader picked by hand: the default blend, with EaseTuning's own weight and factor
+        /// share. A heavier page-share penalty costs agreement with what people call similar (v24).
         /// </summary>
-        public static Weights PersonalShelfRow { get; } = PersonalShelf with { Ease = 0.0, EaseWithFactors = 0.0 };
+        public static Weights ChosenSeeds { get; } = new();
+
+        /// <summary>Recent activity and the weekly focus: rows the app seeds from what was read last (v24).</summary>
+        public static Weights RecentRow { get; } = ChosenSeeds with
+        {
+            EaseWithFactors = EaseTuning.RowWeight,
+            FactorShare = EaseTuning.RowFactorShare,
+            CommonWithFactors = EaseTuning.RecentCommonWeight,
+        };
+
+        /// <summary>
+        /// Side interests: <see cref="PersonalShelf"/> with a row's reader table settings. Without the
+        /// factor model it keeps EaseTuning.Weight, because from 2 up the row shows too many famous
+        /// titles (v24).
+        /// </summary>
+        public static Weights PersonalShelfRow { get; } = PersonalShelf with
+        {
+            Ease = 0.0,
+            EaseWithFactors = EaseTuning.RowWeight,
+            FactorShare = EaseTuning.RowFactorShare,
+            CommonWithFactors = EaseTuning.SideCommonWeight,
+        };
     }
 
     /// <summary>

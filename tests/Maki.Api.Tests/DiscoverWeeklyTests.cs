@@ -1,3 +1,4 @@
+using Maki.Core.Configuration;
 using Maki.Api.Jobs;
 using Maki.Api.Services;
 using Maki.Core.Entities;
@@ -186,6 +187,11 @@ public class DiscoverWeeklyTests
         var week1 = DiscoverWeeklyFocus.Plan(1, monday, shelf, []);
         Assert.Equal("Space", week1[0].Term);
         Assert.Equal(4, week1[0].Seeds.Count);
+
+        // The focus ranks as one of the app's own rows, not as seeds the reader picked.
+        var request = DiscoverWeeklyService.FocusRequest(week1[0], null, RecommendationDefaultsSpec.Parse(null));
+        Assert.Equal(SeedSource.Recent, request.Row);
+        Assert.Equal(week1[0].Seeds, request.SeedIds);
 
         var history = new List<WeeklyFocusHistory> { new(monday, week1[0].Term, week1[0].Seeds) };
         var week2 = DiscoverWeeklyFocus.Plan(1, monday.AddDays(7), shelf, history);
