@@ -262,7 +262,7 @@ internal sealed class EaseFactorRows : IDisposable
 /// <see cref="TryFold"/> solves for the shelf's own vector at request time and <see cref="Score"/>
 /// compares it with every title. Immutable; columns are heap arrays or slices of the mapped snapshot,
 /// as in <see cref="EaseTable"/>. The file holds float16 vectors. Here they are int8 with a scale a
-/// title, half the size, and the pages stay the same (<c>distribution/history/v29-factor-int8.md</c>).
+/// title, half the size, and pages score the same (<c>distribution/history/v29-factor-int8.md</c>).
 /// </summary>
 internal sealed class EaseFactors(
     EaseFactorSettings settings,
@@ -376,7 +376,8 @@ internal sealed class EaseFactors(
         shelf = shelf[..dims];
         // Whole numbers throughout, so the shelf is rounded as finely as a sum of all products allows.
         var unit = MathF.Abs(TensorPrimitives.MaxMagnitude(shelf)) / Math.Min(short.MaxValue, int.MaxValue / (128 * dims));
-        if (!(unit > 0))
+        // Below the smallest normal float the unit is too coarse, and a rounded value could wrap around.
+        if (!(unit >= 1.17549435e-38f))
         {
             scores.Clear();
             return;

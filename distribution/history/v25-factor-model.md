@@ -302,7 +302,7 @@ The channel alone, one thread, medians, `c1.db` (no factors) against `m2.db`. Th
 | working set after a request | +17 MB | +30 MB |
 | private memory | +6.0 MB | +6.7 MB |
 
-The extra working set is file pages the system can drop. No large-object allocations. The vectors are float16 in the snapshot and widened as they are scanned. `V'V` is computed once, when the snapshot is written.
+The extra working set is file pages the system can drop. No large-object allocations. The vectors are float16 in this snapshot and widened as they are scanned (int8 since `v29-factor-int8.md`). `V'V` is computed once, when the snapshot is written.
 
 The whole-shelf page in the app on a desktop, one random library a size. Before is the table without factors and the installed ranker, after is the table with factors and no ranker. The warm columns are the last 15 of 30 to 60 rebuilds, old and new in turn, wall time as median and CPU as mean. The other columns are medians of three runs: cold is the first page after a start, with the snapshots already on disk, and memory is after the warm pages.
 
