@@ -37,6 +37,7 @@ describe('catalogue slices', () => {
   })
 
   it('brings the opened slices along on a language switch, re-rendering what showed their ids', async () => {
+    await Promise.all([ensureCatalogGroup('stats'), ensureCatalogGroup('glossary')])
     const seen: string[] = []
     stop = i18n.on('change', () => seen.push(text('stats')))
     await loadLocale('de')

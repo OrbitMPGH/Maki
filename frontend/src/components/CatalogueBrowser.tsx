@@ -319,8 +319,8 @@ export function CatalogueBrowser({
               value={query}
               onChange={(e) => setQuery(e.currentTarget.value)}
               onKeyDown={(e) => {
-                // Enter while an input method is composing picks a candidate.
-                if (e.key === 'Enter' && !e.nativeEvent.isComposing) searchNow()
+                // Enter while an input method is composing picks a candidate (Safari reports keyCode 229).
+                if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) searchNow()
               }}
               placeholder={placeholder ?? t`Search by title, description, or author:"Junji Ito"`}
               onClear={() => setQuery('')}

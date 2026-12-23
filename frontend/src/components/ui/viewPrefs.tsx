@@ -60,7 +60,9 @@ export function usePostersInView(density: Density): number {
   const columns = useMatches(POSTER_COLS_BY_DENSITY[density], { getInitialValueInEffect: false })
   const gap = 16
   const phone = window.innerWidth < 768
-  const gridWidth = window.innerWidth - (phone ? 32 : 288)
+  // The sidebar with the padding beside it, and the right gutter of wide windows (`--page-gutter-end`).
+  const beside = phone ? 32 : 272 + Math.max(16, Math.min((window.innerWidth - 1200) * 0.15, 160))
+  const gridWidth = window.innerWidth - beside
   const rowHeight = ((gridWidth - gap * (columns - 1)) / columns) * 1.5 + gap
   // The header and the filter bar take at least 160 px above the first row.
   return columns * Math.max(1, Math.ceil((window.innerHeight - 160) / rowHeight))
