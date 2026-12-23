@@ -2,7 +2,27 @@
 
 Two steps: unread titles fade by the day they were added, and the release year stands in where a date says nothing ("Release years" below).
 
-Scripts and grades are in `.artifacts/reco-nine/lane-seeds/` (local). Per-reader rows and pages stay local. Nothing was trained, tuning readers only, no confirm look yet. The benchmark is `eval-library-dated.py` (`v20-library-benchmark.md`).
+Scripts and grades are in `.artifacts/reco-nine/lane-seeds/` (local). Per-reader rows and pages stay local. Nothing was trained. The tables are from tuning readers, except under "Confirm look". The benchmark is `eval-library-dated.py` (`v20-library-benchmark.md`).
+
+## Confirm look
+
+Taken once on the factor model (`v25-factor-model.md`), with the rule written before any page was scored. Both steps together against the app's rule until now, in the same binary: 655 readers live, 4,504 rows of 1,582 readers at the five yearly cutoffs. **It passed every point.** `passed` and overlap in points.
+
+| rows | before | startN@40 | first ten | `passed` | overlap |
+|---|---|---|---|---|---|
+| `nodates`, live | 0.0436 | +0.0073 [+0.0039, +0.0106] | +4.0 [+2.0, +6.1] | -1.4 | +0.12 [+0.09, +0.16] |
+| `nodates`, yearly | 0.0655 | +0.0104 [+0.0090, +0.0118] | +3.7 [+2.6, +4.8] | -1.1 | +0.07 [+0.05, +0.09] |
+| import, live | 0.0427 | +0.0070 [+0.0037, +0.0103] | +0.6 [-1.1, +2.1] | -1.9 | +0.19 [+0.16, +0.23] |
+| import, yearly | 0.0656 | +0.0079 [+0.0067, +0.0090] | +3.3 [+2.2, +4.3] | -1.4 | +0.11 [+0.09, +0.13] |
+| `small`, live | 0.0588 | +0.0051 [+0.0023, +0.0079] | +1.7 [+0.0, +3.4] | -1.1 | +0.05 [-0.00, +0.10] |
+| `small`, yearly | 0.0882 | +0.0039 [+0.0027, +0.0051] | +1.9 [+1.0, +2.8] | -0.6 | +0.02 [-0.00, +0.04] |
+| `full`, live | 0.0677 | +0.0009 [-0.0013, +0.0028] | +0.6 [-0.5, +1.7] | -0.1 | +0.03 [+0.01, +0.05] |
+| `full`, yearly | 0.0917 | +0.0032 [+0.0023, +0.0041] | +0.8 [+0.1, +1.6] | -0.1 | +0.02 [+0.01, +0.03] |
+
+- `reads` (no unread titles) is unchanged. The import rows are the whole shelf as unread titles added on one day.
+- The release year alone gains +0.0071 and +0.0076 on `nodates` and is level on `small` and `full`. The rest comes from the fade.
+- The loss of the fade on live `full` below, on 314 tuning readers, did not repeat on these 655.
+- On `nodates`, live, the 36 readers with under 40 reads show -0.0046 [-0.0132, +0.0024].
 
 ## Result
 
