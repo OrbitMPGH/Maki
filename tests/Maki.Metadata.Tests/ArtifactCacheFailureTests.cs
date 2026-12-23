@@ -71,6 +71,23 @@ public class ArtifactCacheFailureTests : IDisposable
         Assert.False(memo.LastLoadFailed(path));
     }
 
+    [Theory]
+    [InlineData(typeof(IOException), true)]
+    [InlineData(typeof(UnauthorizedAccessException), true)]
+    [InlineData(typeof(OutOfMemoryException), true)]
+    [InlineData(typeof(EndOfStreamException), false)]
+    [InlineData(typeof(InvalidDataException), false)]
+    public void Only_an_error_about_the_content_deletes_a_downloaded_file(Type error, bool kept)
+    {
+        var path = Path.Combine(_dir, "a.mkpairs");
+        File.WriteAllText(path, "one");
+
+        Assert.Null(SnapshotFile.LoadDurable<object>(
+            path, "graph", new CountingLogger(), () => throw (Exception)Activator.CreateInstance(error)!, () => true));
+
+        Assert.Equal(kept, File.Exists(path));
+    }
+
     [Fact]
     public async Task A_corrupt_graph_is_read_once_until_the_file_changes()
     {
