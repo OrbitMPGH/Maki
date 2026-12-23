@@ -278,6 +278,9 @@ public sealed class EaseCache(EaseOptions options, ILogger<EaseCache> logger)
         var started = DateTime.UtcNow;
         if (SnapshotFile.PreferDurable(DurablePath, options.DatabasePath))
         {
+            // Only bad content is deleted. A file that could not be read just now may be fine, and one in
+            // another build's layout is still of use to that build until an install replaces it.
+            var keep = false;
             try
             {
                 var durable = SnapshotFile.Load(DurablePath, SnapshotMagic, CompactGraphWire.DurableSnapshotKey, EaseTable.ReadFrom)
@@ -290,22 +293,28 @@ public sealed class EaseCache(EaseOptions options, ILogger<EaseCache> logger)
                     return durable;
                 }
 
-                if (!DurableLayoutIsKnown(whole: false) && !File.Exists(options.DatabasePath))
-                {
-                    // Another build's layout, and nothing here to use instead. The next install replaces
-                    // it, and until then the build that wrote it can still read it.
-                    logger.LogWarning("Durable readers-also-finished table at {Path} has a layout this build does not know; waiting for the next install to replace it", DurablePath);
-                    return null;
-                }
-
-                logger.LogWarning("Durable readers-also-finished table at {Path} is unreadable or incompatible; deleting so next install repairs it", DurablePath);
+                keep = !DurableLayoutIsKnown(whole: false);
+                logger.LogWarning(
+                    keep
+                        ? "Durable readers-also-finished table at {Path} has a layout this build does not know; waiting for the next install to replace it"
+                        : "Durable readers-also-finished table at {Path} is damaged; deleting so next install repairs it",
+                    DurablePath);
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException or OutOfMemoryException or (IOException and not EndOfStreamException))
+            {
+                keep = true;
+                logger.LogWarning(ex, "Could not read durable readers-also-finished table at {Path} for now; keeping it", DurablePath);
             }
             catch (Exception ex)
             {
                 logger.LogWarning(ex, "Could not read durable readers-also-finished table at {Path}; deleting so next install repairs it", DurablePath);
             }
 
-            SnapshotFile.TryDelete(DurablePath);
+            if (!keep)
+            {
+                SnapshotFile.TryDelete(DurablePath);
+            }
+
             if (!File.Exists(options.DatabasePath))
             {
                 return null;

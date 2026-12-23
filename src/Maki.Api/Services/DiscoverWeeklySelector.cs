@@ -56,13 +56,13 @@ public sealed record WeeklySelectorInput(
 /// Chooses a week's picks from two rankings of the same engine: the whole shelf and a focused group
 /// of seeds. Two focused picks from outside the whole-shelf top <see cref="ReferenceSize"/>, two
 /// strong matches from below the ordinary first page, and one adjacent pick with its own evidence,
-/// alternating the two sources. Nothing here reads the catalogue: the caller supplies the rankings
+/// alternating the two sources. Which focused titles go first follows the reader's own ranking. Nothing here reads the catalogue: the caller supplies the rankings
 /// and a closeness test, which keeps the rules testable and the selection offline-replayable.
 /// </summary>
 public static class DiscoverWeeklySelector
 {
     /// <summary>Bump when the rules change, so issues written by different rules can be told apart.</summary>
-    public const int Version = 1;
+    public const int Version = 2;
 
     /// <summary>The most picks in one week.</summary>
     public const int Target = 5;
@@ -75,6 +75,13 @@ public static class DiscoverWeeklySelector
 
     /// <summary>How deep into each ranking a first pass looks.</summary>
     public const int Depth = 160;
+
+    /// <summary>
+    /// How many of the focused ranking's best titles take the reader's own order. 40 brings more titles
+    /// everybody knows, 120 takes a quarter of the picks from too far down the focus
+    /// (<c>distribution/history/v28-weekly-own-order.md</c>).
+    /// </summary>
+    public const int OwnOrderHead = 80;
 
     /// <summary>How deep a second pass, with another group of seeds, may look when the first fell short.</summary>
     public const int ShortageDepth = 200;
@@ -113,7 +120,7 @@ public static class DiscoverWeeklySelector
                 && (c.FranchiseId is null || p.Pick.FranchiseId != c.FranchiseId)
                 && !tooClose(p.Pick.SeriesId, c.SeriesId));
 
-        var focus = input.Focus.Take(depth).ToList();
+        var focus = InOwnOrder(input, reference, depth);
         // Below the first page the reader sees: the shelf ranking with that page taken out.
         var below = input.Shelf.Take(Math.Max(depth, ReferenceSize))
             .Where(p => !blocked.Contains(p.SeriesId))
@@ -189,6 +196,32 @@ public static class DiscoverWeeklySelector
         }
 
         return picks;
+    }
+
+    /// <summary>
+    /// The focused ranking with its best titles from outside <paramref name="reference"/> first, sorted by where
+    /// the whole shelf ranks them. A place that held a title with the week's theme still holds one, because the
+    /// week names that theme.
+    /// </summary>
+    private static List<RankedRecommendationPick> InOwnOrder(
+        WeeklySelectorInput input, IReadOnlySet<long> reference, int depth)
+    {
+        bool OnTheme(RankedRecommendationPick p) =>
+            input.FocusTerm is { } term && p.CandidateTags.Contains(term, StringComparer.OrdinalIgnoreCase);
+
+        var focus = input.Focus.Take(depth).ToList();
+        var head = focus.Take(OwnOrderHead).Where(p => !reference.Contains(p.SeriesId)).ToList();
+        var places = new Dictionary<long, int>(input.Shelf.Count);
+        foreach (var pick in input.Shelf)
+        {
+            places.TryAdd(pick.SeriesId, places.Count);
+        }
+
+        // OrderBy is stable, so titles the shelf does not rank keep the focus's order, after the ones it does.
+        var sorted = head.OrderBy(p => places.GetValueOrDefault(p.SeriesId, int.MaxValue)).ToLookup(OnTheme);
+        var (themed, others) = (new Queue<RankedRecommendationPick>(sorted[true]), new Queue<RankedRecommendationPick>(sorted[false]));
+        var ordered = head.Select(p => (OnTheme(p) ? themed : others).Dequeue()).ToList();
+        return [.. ordered, .. focus.ExceptBy(head.Select(p => p.SeriesId), p => p.SeriesId)];
     }
 
     /// <summary>The strongest reason a pick has, naming the reader's own titles where it can.</summary>
