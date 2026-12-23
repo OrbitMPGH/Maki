@@ -95,6 +95,31 @@ public class DiscoverWeeklyTests
     }
 
     [Fact]
+    public void A_week_without_a_theme_takes_the_readers_order_alone()
+    {
+        var input = Input(focusPick: id => Pick(id, feelSeed: 7, tags: id % 2 == 1 ? ["space"] : [])) with
+        {
+            Shelf = ShelfThen(1020, 1040, 1031, 1011),
+            FocusTerm = null,
+        };
+
+        Assert.Equal([1020L, 1040L, 1031L], FocusIds(DiscoverWeeklySelector.Select(input, NeverClose)));
+    }
+
+    [Fact]
+    public void Titles_inside_the_reference_set_take_no_place_from_the_ones_outside_it()
+    {
+        // 150 is ranked and has the theme, so sorted along with the rest it would push 1001 behind 1002.
+        var input = Input() with
+        {
+            Shelf = ShelfThen(),
+            Focus = [Pick(1001, feelSeed: 7, tags: "space"), Pick(1002, feelSeed: 7), Pick(150, feelSeed: 7, tags: "space")],
+        };
+
+        Assert.Equal([1001L, 1002L], FocusIds(DiscoverWeeklySelector.Select(input, NeverClose)).Take(2));
+    }
+
+    [Fact]
     public void The_order_comes_from_the_ranking_the_week_may_use_and_not_from_the_visible_one()
     {
         var input = Input() with { Shelf = ShelfThen(1050), VisibleShelf = ShelfThen(1030) };
