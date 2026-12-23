@@ -2256,9 +2256,8 @@ msgid "{gone, plural, one {Moved # file to the recycle bin} other {Moved # files
 msgstr "{gone, plural, one {# arquivo movido para a lixeira} many {# arquivos movidos para a lixeira} other {# arquivos movidos para a lixeira}}"
 
 #: src/pages/settings/UpscalingSectionSetup.tsx
-#, fuzzy
-msgid "{gpuName} is fast enough for Real-ESRGAN, the highest quality model. Maki 2x stays ticked because it is the quick one if pages ever fall back to the CPU."
-msgstr "{gpuName} é rápida o bastante para o Real-ESRGAN, o modelo de maior qualidade. O Maki 2x continua marcado porque é o rápido caso as páginas voltem para a CPU."
+msgid "{gpuName} is fast enough for Maki 2x Pro, the highest quality model. Maki 2x stays ticked because it is the quick one if pages ever fall back to the CPU."
+msgstr ""
 
 #: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
@@ -18240,19 +18239,27 @@ msgid "Maki 2x"
 msgstr "Maki 2x"
 
 #: src/pages/settings/UpscalingSectionSetup.tsx
-#, fuzzy
-msgid "Maki 2x is the best fit for a CPU. Real-ESRGAN looks better and takes about three times as long."
-msgstr "O Maki 2x é a melhor opção para uma CPU. O Real-ESRGAN fica melhor e leva cerca de três vezes mais tempo."
+msgid "Maki 2x is the best fit for a CPU. Maki 2x Pro looks better and is slower."
+msgstr ""
 
 #: src/pages/settings/UpscalingSectionSetup.tsx
-#, fuzzy
-msgid "Maki 2x is the best fit for integrated graphics. Real-ESRGAN looks better and is slower."
-msgstr "O Maki 2x é a melhor opção para gráficos integrados. O Real-ESRGAN fica melhor e é mais lento."
+msgid "Maki 2x is the best fit for integrated graphics. Maki 2x Pro looks better and is slower."
+msgstr ""
 
 #: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
 msgid "Maki 2x on the sample page."
 msgstr "Maki 2x na página de amostra."
+
+#: src/pages/reader/enhanceMethods.ts
+#: src/pages/settings/registry.ts
+msgid "Maki 2x Pro"
+msgstr ""
+
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+msgid "maki 2x pro, pro model, upscaling model, sharper, colour, color, black and white, manga, webtoon"
+msgstr ""
 
 #: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
@@ -18454,6 +18461,10 @@ msgstr "MAKI_UPSCALE_ENGINE está definido como onnxruntime, o que mantém as p�
 #, fuzzy
 msgid "MAKI_UPSCALE_GPU is set to 0."
 msgstr "MAKI_UPSCALE_GPU está definido como 0."
+
+#: src/pages/reader/enhanceMethods.ts
+msgid "Maki's highest quality model; separate weights for greyscale and colour"
+msgstr ""
 
 #: src/pages/reader/enhanceMethods.ts
 #, fuzzy
