@@ -71,7 +71,11 @@ v21, v23, v24 and v25 against the engine on `dev` before them (old reader table,
 | `nodates`, yearly | 0.0505 | +0.0253 [+0.0231, +0.0275] | +10.1 | 0.97 -0.02 |
 | `reads`, yearly | 0.0739 | +0.0228 [+0.0206, +0.0249] | +7.7 | 0.86 +0.10 |
 
-Each step kept its overlap near 0.3 points over the step before. On `small` live the sum is +0.49, which no single record shows. A heavier page-share penalty does not take it back: at weight 6, 8 and 12 instead of 4, overlap falls by 0.04 points at most and `nodates` loses 0.0008 at 12 (tuning readers).
+Every step was accepted on these same confirm readers, so the sums are not an independent estimate.
+
+Two groups on `full` live show no gain: readers with more unread than read titles (-0.0025 [-0.0140, +0.0090], 93 readers) and with under 40 reads (-0.0042 [-0.0299, +0.0184], 36). At the yearly cutoffs both gain (+0.0244 [+0.0189, +0.0301], 703 rows, and +0.0167 [+0.0123, +0.0211], 658), so the live groups may only be small.
+
+Every step stayed under its limit of 0.3 points more overlap. On `small` live they add up to +0.49, which no single record shows. A heavier page-share penalty does not take it back: on live, at weight 6, 8 and 12 instead of 4, overlap falls by 0.04 points at most and `nodates` loses 0.0008 at 12 (tuning readers).
 
 ### What it costs
 
@@ -92,7 +96,7 @@ The larger costs in `v25-factor-model.md` are from before its last speed-up and 
 
 ### Pages behind a filter
 
-The same comparison with a type, status or year filter on the page, tuning readers, held-out twin tables, engine of v23 to v25. Only starts that pass the filter count, and a reader without one is left out. Overlap in points.
+The same comparison with a type, status or year filter on the page, tuning readers, held-out twin tables, engine of v23 to v25 (`filt.sh` and `fg.py` in `.artifacts/reco-nine/lane-seeds/`, local). Only starts that pass the filter count, and a reader without one is left out. Overlap in points.
 
 | filter | rows | n | before | startN@40 | a start in the first ten | `passed` | overlap |
 |---|---|---|---|---|---|---|---|
@@ -103,16 +107,17 @@ The same comparison with a type, status or year filter on the page, tuning reade
 | manhua | `full`, live | 43 | 0.0714 | +0.0807 [+0.0344, +0.1319] | +18.6 | 0.0 | 8.01 -0.68 |
 | | `full`, yearly | 583 | 0.1712 | +0.0659 [+0.0477, +0.0845] | +11.5 | +0.6 | 7.76 -1.13 |
 | | `small`, yearly | 583 | 0.1561 | +0.0578 [+0.0409, +0.0751] | +13.4 | +0.6 | 6.53 -0.09 |
-| completed | `full`, live | 213 | 0.0341 | +0.0150 [+0.0062, +0.0240] | +1.4 | -4.1 | 0.99 +0.24 |
+| completed | `full`, live | 213 | 0.0341 | +0.0150 [+0.0062, +0.0240] | +1.4 | -4.1 | 0.99 +0.24 [+0.12, +0.39] |
 | | `small`, live | 213 | 0.0295 | +0.0144 [+0.0052, +0.0247] | +2.3 | -2.9 | 0.72 +0.44 [+0.28, +0.63] |
 | | `full`, 2024 and 2026 | 764 | 0.0778 | +0.0175 [+0.0110, +0.0238] | +5.1 | -3.0 | 1.03 +0.02 |
 | since 2024 | `full`, live | 215 | 0.0774 | +0.0293 [+0.0183, +0.0403] | +10.2 | 0.0 | 3.35 -0.35 |
 | | `small`, live | 215 | 0.0787 | +0.0211 [+0.0095, +0.0324] | +10.7 | 0.0 | 3.23 -0.01 |
 | | `full`, 2025 and 2026 | 635 | 0.1825 | +0.0495 [+0.0383, +0.0611] | +7.7 | +0.1 | 4.99 -0.67 |
 | since 2026 | `full`, live | 140 | 0.1178 | +0.0314 [+0.0165, +0.0481] | +1.4 | 0.0 | 16.31 -4.52 |
-| manga | `full`, live | 257 | 0.0421 | +0.0274 [+0.0157, +0.0398] | +5.8 | -3.8 | 1.07 +0.50 |
+| manga | `full`, live | 257 | 0.0421 | +0.0274 [+0.0157, +0.0398] | +5.8 | -3.8 | 1.07 +0.50 [+0.32, +0.68] |
 
 - No filter with 100 rows or more loses starts. Type `other` is level with 77 rows, too few to judge.
+- **Pages behind manhwa, manga and completed are more alike on live**: what two readers share rises by 0.24 to 1.15 points. No limit was set for filtered pages beforehand; whole shelves had 0.3.
 - **OEL cannot be judged and changed most.** No benchmark reader started one. What two readers share there rises from 17.8 to 30.5 points on `full` and from 13.7 to 24.2 on `small`. The table knows 5 of the 708 OEL titles, only from the factors, and those five take 2.3 of the first five places where they took 0.9.
 - **A rule for that case was measured and left out:** no factors when no title behind the filter has weights. It brings OEL back (17.0 and 12.9). Unfiltered pages do not change. On 67 rows behind narrow filters nine pages change, and the 67 move by -0.0088 [-0.0224, +0.0001]. The one place where the rule can be judged leans against it. The patch is `.artifacts/reco-nine/lane-seeds/oel-fix.patch` (local); its 40-title limit is not supported either.
 - Novel pages come from the genre and tag scan, because the index holds no novels. Nothing here touches them.
@@ -121,7 +126,7 @@ The same comparison with a type, status or year filter on the page, tuning reade
 ## Limits
 
 - `small` still leaves every title that was cut from the shelf off the page. A real small library cannot do that.
-- The harness does not read `unread_added` and `ratings` from the rows yet, so unread titles all weigh the same in it.
+- `unread_added` and `ratings` in the rows count only in arms with `apprule=true` (`v23-unread-seeds.md`). Tables made without it weigh every unread title the same.
 - Readers who date their reading on AniList are not the average Maki user, and their planning lists are longer than what people add to a library.
 - A list keeps only the latest state of an entry. Scores given after the cutoff are unknown, and reads without a date that were added later are left out of every arm.
 - With 316 tuning readers at the live cutoff, the 95% interval on startN@40 is about 0.007 to either side for a change that moves many titles, and 0.001 for one that moves few.

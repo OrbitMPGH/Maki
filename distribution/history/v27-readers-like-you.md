@@ -25,7 +25,7 @@ Live is 655 readers, yearly 1,781 rows of 1,216 readers.
 - The other conditions held on all eight: starts outside Recommended's page up, famous titles down by 5 to 24 points, overlap between two readers down by 13 to 16 points, and almost no title of Recommended's page repeated, where today 4% to 9% of the forty are.
 - These confirm readers have now been used for this row. Another try at the reader's own order needs other readers, or live rows from a later cutoff.
 
-The code was never merged. It is commit a9611e546 on the branch `feature/reco-cohort-row`. It holds the harness tool `build-reader-cohort-pages.cs` too, which needs the reverted code to build.
+The code was never merged. It is commit a9611e546 on the branch `feature/reco-cohort-row`, which is local and was not pushed (patch in `research/recommender/2026-12-23-nine-hours/unmerged/`, local). It holds the harness tool `build-reader-cohort-pages.cs` too, which needs the reverted code to build.
 
 ## What was tried
 

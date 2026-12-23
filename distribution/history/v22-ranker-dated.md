@@ -1,6 +1,6 @@
 # v22: a ranker refitted on what dated readers start (2026-12-23)
 
-**Not shipped, and its code is not in the repository.** The feature schema v2, `train-ranker.py average` and `build-page-share.py --dated-picks` named below are on the unmerged branch `feature/reco-ranker`. The factor model of `v25-factor-model.md` then made the plain blend better than any ranker tried on whole shelves, refits on its scores included, so those pages no longer use one. A ranker that is to come back has to beat the blend with factors, not the shipped ranker.
+**Not shipped, and its code is not in the repository.** The feature schema v2, `train-ranker.py average` and `build-page-share.py --dated-picks` named below are commit 4394151a4 on the branch `feature/reco-ranker`, which is local and was not pushed (patch in `research/recommender/2026-12-23-nine-hours/unmerged/`, local). The factor model of `v25-factor-model.md` came after it. Rankers refitted on its mixed score gained nothing on live over the plain blend (the best +0.0018 [-0.0035, +0.0069]). Two gained at the yearly cutoffs (up to +0.0075 [+0.0035, +0.0114]), with overlap up by 0.17 and 0.26 points. Live decides, so whole-shelf pages with factors use the blend. A ranker that is to come back has to beat that blend, not the shipped ranker.
 
 Scripts, models and grades are in `.artifacts/reco-nine/lane-ranker/` (local). Per-reader rows and pages stay local. Tuning readers only, no confirm look. Graded with the rolling library benchmark (`v20-library-benchmark.md`) on top of the reader table of `v21-reader-table-momentum.md`, whose shipped-ranker arm (`c1t`) is the control here.
 
@@ -27,7 +27,7 @@ C# harness, five models by reader, each reader scored by the one that did not se
 
 The gain on live sits below the first ten: startN@10 changes by -0.0008 [-0.0052, +0.0031] there and by +0.0052 [+0.0033, +0.0073] yearly.
 
-The older equal-weight test (`library --next`, 1,000 tuning shelves a kind, the 96 and 101 readers it was trained on left out, a diagnostic run) falls: readN@40 -0.0073 [-0.0087, -0.0059], in every third of both shelf kinds. Overlap there rises by 0.12 points [0.10, 0.15] on in-progress shelves. The fall is under the 0.010 that would need a reason of its own, and `nodates`, the case it stands for, gains.
+The older equal-weight test (`library --next`, 1,000 tuning shelves a kind, the 96 and 101 readers it was trained on left out, a diagnostic run) falls: readN@40 -0.0073 [-0.0087, -0.0059], in every third of both shelf kinds. Overlap there rises by 0.12 points [0.10, 0.15] on in-progress shelves. The fall is under the 0.010 that would need a reason of its own, and `nodates`, the case it stands for, gains. The report's own verdict is a fail.
 
 ## What the gain is
 
@@ -44,7 +44,7 @@ Running titles in the first 20: shipped 33% live and 37% yearly, with the new re
 
 `v21` hoped a ranker that knows the shelf's own share of running titles could protect the starts of finished ones. It does not: that share, and a match between it and the candidate's status, changed neither the total nor the loss on finished starts (-0.0056 against -0.0057 live), although the share of a shelf that is running and the share of its next starts correlate at 0.52. Every third of the shelves, by running share, still gains overall.
 
-A plain bonus for running titles on the shipped ranker is the control for the refit (offline replay, same kind of page-share table):
+A plain bonus for running titles on the shipped ranker is the control for the refit (offline replay, same kind of page-share table). This table, the pool figures and the arms below use the first version of the rows: 316 live readers at the cutoff 2026-09-22, a day the votes in the graph already reach past. The tables above use the corrected rows (314 readers, 2026-09-25).
 
 | arm | live | yearly | overlap, live / yearly | readN, finished / in progress |
 |---|---|---|---|---|
@@ -59,7 +59,7 @@ The refit is about 0.1 points of overlap better than two hand-set weights at the
 
 ## The pool is not the limit
 
-On live, 90% of the starts are in the ranked pool (89% without read dates). A perfect order of it scores 0.93; a perfect order of the shipped ranker's best 120 scores 0.25, of its best 1,000 0.52. The shipped ranker scores 0.055.
+On live, 90% of the starts are in the ranked pool (89% without read dates). A perfect order of it scores 0.93; a perfect order of the shipped ranker's best 120 scores 0.25. The shipped ranker scores 0.055.
 
 ## Arms
 
@@ -85,7 +85,7 @@ Offline replay of the harness pools with the fame cap and the penalties (no side
 
 ## One model for every shelf
 
-No switch between dated and undated shelves is needed. The mix gains most on `nodates`, without having trained on one, so a second model would only add a boundary.
+No switch between dated and undated shelves is needed. On live the mix gains most on `nodates`, without having trained on one, so a second model would only add a boundary.
 
 ## The page-share table
 
