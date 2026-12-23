@@ -58,6 +58,75 @@ public class DiscoverWeeklyTests
         Assert.Equal(1002, picks[2].Pick.SeriesId);
     }
 
+    /// <summary>A whole-shelf ranking of ids 1..200 and then <paramref name="below"/>.</summary>
+    private static List<RankedRecommendationPick> ShelfThen(params long[] below) =>
+        [.. Enumerable.Range(1, DiscoverWeeklySelector.ReferenceSize).Select(i => Pick(i)), .. below.Select(id => Pick(id))];
+
+    private static long[] FocusIds(IEnumerable<WeeklySelection> picks) =>
+        [.. picks.Where(p => p.Source != WeeklyPickSource.ShelfBelow).Select(p => p.Pick.SeriesId)];
+
+    [Fact]
+    public void Focused_picks_follow_the_whole_shelf_ranking_and_unranked_ones_keep_the_focus_order()
+    {
+        var input = Input() with { Shelf = ShelfThen(1050, 1030) };
+
+        Assert.Equal([1050L, 1030L, 1001L], FocusIds(DiscoverWeeklySelector.Select(input, NeverClose)));
+    }
+
+    [Fact]
+    public void Only_the_head_of_the_focus_takes_the_readers_order()
+    {
+        var last = 1000 + DiscoverWeeklySelector.OwnOrderHead;
+        var input = Input() with { Shelf = ShelfThen(last + 1, last) };
+
+        Assert.Equal([last, 1001L, 1002L], FocusIds(DiscoverWeeklySelector.Select(input, NeverClose)));
+    }
+
+    [Fact]
+    public void A_place_with_the_weeks_theme_keeps_a_title_with_the_theme()
+    {
+        // The focus has the theme on its odd places. The shelf likes two titles without it best.
+        var input = Input(focusPick: id => Pick(id, feelSeed: 7, tags: id % 2 == 1 ? ["space"] : [])) with
+        {
+            Shelf = ShelfThen(1020, 1040, 1031, 1011),
+        };
+
+        Assert.Equal([1031L, 1020L, 1011L], FocusIds(DiscoverWeeklySelector.Select(input, NeverClose)));
+    }
+
+    [Fact]
+    public void A_week_without_a_theme_takes_the_readers_order_alone()
+    {
+        var input = Input(focusPick: id => Pick(id, feelSeed: 7, tags: id % 2 == 1 ? ["space"] : [])) with
+        {
+            Shelf = ShelfThen(1020, 1040, 1031, 1011),
+            FocusTerm = null,
+        };
+
+        Assert.Equal([1020L, 1040L, 1031L], FocusIds(DiscoverWeeklySelector.Select(input, NeverClose)));
+    }
+
+    [Fact]
+    public void Titles_inside_the_reference_set_take_no_place_from_the_ones_outside_it()
+    {
+        // 150 is ranked and has the theme, so sorted along with the rest it would push 1001 behind 1002.
+        var input = Input() with
+        {
+            Shelf = ShelfThen(),
+            Focus = [Pick(1001, feelSeed: 7, tags: "space"), Pick(1002, feelSeed: 7), Pick(150, feelSeed: 7, tags: "space")],
+        };
+
+        Assert.Equal([1001L, 1002L], FocusIds(DiscoverWeeklySelector.Select(input, NeverClose)).Take(2));
+    }
+
+    [Fact]
+    public void The_order_comes_from_the_ranking_the_week_may_use_and_not_from_the_visible_one()
+    {
+        var input = Input() with { Shelf = ShelfThen(1050), VisibleShelf = ShelfThen(1030) };
+
+        Assert.Equal([1050L, 1001L, 1002L], FocusIds(DiscoverWeeklySelector.Select(input, NeverClose)));
+    }
+
     [Fact]
     public void The_outside_target_is_soft_when_the_focus_only_finds_reference_titles()
     {
