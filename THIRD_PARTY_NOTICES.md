@@ -5,8 +5,8 @@ pages" setting, the headless browser behind MangaFire and TopManhua, Chinese tit
 
 ## Server upscaling models
 
-These are neural network weights, not code. Maki's own model, Maki 2x, ships with the server in
-`UpscaleModels/`. The others are not part of Maki: an admin switches on server upscaling
+These are neural network weights, not code. Maki's own models, Maki 2x and Maki 2x Pro, ship with the
+server in `UpscaleModels/`. The others are not part of Maki: an admin switches on server upscaling
 and the server downloads them on first use from the `upscale-models-v1` release at
 https://github.com/OrbitMPGH/Maki/releases/tag/upscale-models-v1. Each model stays a separate file, and
 the release carries a `LICENSES.txt` with the full licence texts. The same texts are kept in
@@ -21,6 +21,14 @@ the release carries a `LICENSES.txt` with the full licence texts. The same texts
   that model's weights.
   Those starting weights are © 2021 Xintao Wang under the BSD 3-Clause licence, whose text ships beside
   the model as `UpscaleModels/LICENSE-BSD-3-Clause-Real-ESRGAN.txt`.
+
+### Maki 2x Pro
+
+- Files: `maki-2x-pro-bw.onnx` (greyscale pages) and `maki-2x-pro-colour.onnx` (colour pages), shipped
+  in `UpscaleModels/`
+- Author: Maki, GPL-3.0
+- Custom compact 2x residual networks trained from scratch on Maki's distillation corpus (no third-party
+  starting weights; distilled against waifu2x ArtScan outputs and paired source images).
 
 ### IllustrationJaNai V3 denoise, SPAN-S 2x
 
