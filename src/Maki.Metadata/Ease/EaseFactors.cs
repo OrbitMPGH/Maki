@@ -317,17 +317,17 @@ internal sealed class EaseFactors(
         return true;
     }
 
-    /// <summary><c>gain · (shelf · v)</c> for the titles from <paramref name="start"/> on, one per slot of <paramref name="scores"/>.</summary>
-    public void Score(ReadOnlySpan<float> shelf, int start, Span<float> scores)
+    /// <summary><c>gain · (shelf · v)</c> for every title, one per slot of <paramref name="scores"/>.</summary>
+    public void Score(ReadOnlySpan<float> shelf, Span<float> scores)
     {
         var dims = Dimensions;
         var stored = vectors.Span;
         var scale = gains.Span;
         Span<float> v = stackalloc float[dims];
-        for (var i = 0; i < scores.Length; i++)
+        for (var row = 0; row < scores.Length; row++)
         {
-            TensorPrimitives.ConvertToSingle(stored.Slice((start + i) * dims, dims), v);
-            scores[i] = scale[start + i] * TensorPrimitives.Dot(shelf[..dims], v);
+            TensorPrimitives.ConvertToSingle(stored.Slice(row * dims, dims), v);
+            scores[row] = scale[row] * TensorPrimitives.Dot(shelf[..dims], v);
         }
     }
 

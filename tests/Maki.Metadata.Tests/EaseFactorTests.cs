@@ -124,7 +124,7 @@ public sealed class EaseFactorTests : IDisposable
         var shelf = new float[Dims];
         Assert.True(factors.TryFold(seeds.Select(s => ((int)(s.Key - 101), s.Value)), shelf));
         var scores = new float[model.Count];
-        factors.Score(shelf, 0, scores);
+        factors.Score(shelf, scores);
 
         var expected = Reference(model, seeds, settings);
         for (var i = 0; i < scores.Length; i++)

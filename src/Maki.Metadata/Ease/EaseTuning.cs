@@ -55,6 +55,8 @@ public sealed record EaseTuning
 
     public bool FactorFit { get; init; }
 
+    public double FactorPower { get; init; } = 1;
+
     /// <summary>
     /// The factor file may hold more titles than the weights do. A title in no weight row has no
     /// weight score, so its factor score, discounted by this, stands in for one.

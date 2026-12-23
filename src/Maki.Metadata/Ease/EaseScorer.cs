@@ -1,3 +1,4 @@
+using Maki.Metadata.Catalogue;
 using Maki.Metadata.Embedding;
 
 namespace Maki.Metadata.Ease;
@@ -199,6 +200,11 @@ public static class EaseScorer
             {
                 var item = scores.TouchedAt(i);
                 var scaled = scores.Get(item) / max;
+                if (eligible is not null && tuning.FactorPower != 1)
+                {
+                    scaled = Math.CopySign(Math.Pow(Math.Abs(scaled), tuning.FactorPower), scaled);
+                }
+
                 scores.Set(item, isEligible is not null ? Math.Clamp(scaled, -1.0, 1.0) : Math.Max(-1, scaled));
             }
 
@@ -277,23 +283,21 @@ public static class EaseScorer
         }
 
         var weightUnit = Unit(best, titles);
-        const int Block = 512;
-        Span<float> block = stackalloc float[Block];
-        using var dense = PagedScoreBuffer.Rent(factors.Count);
-        for (var start = 0; start < factors.Count; start += Block)
+        // Native rather than pooled: two paged buffers of 40,000 titles outgrow the page pool.
+        using var denseBuffer = NativeBuffer.Alloc((long)factors.Count * sizeof(float));
+        var dense = denseBuffer.AsSpan<float>(factors.Count);
+        factors.Score(shelf, dense);
+        for (var row = 0; row < dense.Length; row++)
         {
-            ct.ThrowIfCancellationRequested();
-            var length = Math.Min(Block, factors.Count - start);
-            factors.Score(shelf, start, block[..length]);
-            for (var i = 0; i < length; i++)
+            if (!tuning.KeepNegative)
             {
-                var item = factors.ItemAt(start + i);
-                var value = tuning.KeepNegative ? block[i] : Math.Max(0f, block[i]);
-                dense.Set(start + i, value);
-                if (Has(bits, item))
-                {
-                    best.Offer(value, item);
-                }
+                dense[row] = Math.Max(0f, dense[row]);
+            }
+
+            var item = factors.ItemAt(row);
+            if (Has(bits, item))
+            {
+                best.Offer(dense[row], item);
             }
         }
 
@@ -336,7 +340,7 @@ public static class EaseScorer
             if (!seeds.Contains(id))
             {
                 var weighted = table.IsTarget(item) || table.TryGetSeed(id, out _);
-                scores.Add(item, dense.Get(row) * (weighted ? factorScale : standIn));
+                scores.Add(item, dense[row] * (weighted ? factorScale : standIn));
             }
         }
 
