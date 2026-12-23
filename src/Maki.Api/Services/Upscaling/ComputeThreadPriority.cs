@@ -9,10 +9,10 @@ namespace Maki.Api.Services.Upscaling;
 internal static class ComputeThreadPriority
 {
     /// <summary>
-    /// About a third of the normal share when a core is contested. Lower levels cost enhancing more of its speed
-    /// next to another busy program.
+    /// Steps below whatever Maki itself runs at: about a quarter of a core that one other thread wants too, where
+    /// it was half. More steps cost enhancing more of its speed next to another busy program.
     /// </summary>
-    private const int Nice = 5;
+    private const int Steps = 5;
 
     /// <summary>
     /// Lowers the calling thread, and every native thread it creates from now on, by a few steps. With nothing
@@ -30,14 +30,15 @@ internal static class ComputeThreadPriority
 
         try
         {
-            // On Linux "process 0" is the calling thread alone.
-            _ = SetPriority(0, 0, Nice);
+            // Relative, so it is right too where Maki was started at a lower priority. On Linux it changes the
+            // calling thread alone.
+            _ = Nice(Steps);
         }
         catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException)
         {
         }
     }
 
-    [DllImport("libc", EntryPoint = "setpriority")]
-    private static extern int SetPriority(int which, uint who, int nice);
+    [DllImport("libc", EntryPoint = "nice")]
+    private static extern int Nice(int increment);
 }

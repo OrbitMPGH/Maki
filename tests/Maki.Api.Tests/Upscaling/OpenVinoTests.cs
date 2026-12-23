@@ -352,6 +352,38 @@ public class OpenVinoTests(ITestOutputHelper output) : IDisposable
     }
 
     [OpenVinoFact]
+    public void Openvino_computes_on_threads_that_let_requests_go_first()
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            return;
+        }
+
+        var (upscaler, _) = New(UpscaleModelId.Maki2x, "identity-2x-crop12.onnx");
+        var info = _catalog.Get(UpscaleModelId.Maki2x);
+        _ = upscaler.Run(Pattern(1600, 1600), info, threads: 2, luma: false, CancellationToken.None);
+
+        // The process's main thread has the priority Maki was started with.
+        var normal = ComputeThreadPriorityTests.NiceOf("/proc/self/stat");
+        var threads = Directory.GetDirectories("/proc/self/task").Select(NiceOrNull).OfType<int>().ToList();
+        output.WriteLine($"started at nice {normal}; threads by nice: "
+            + string.Join(", ", threads.GroupBy(n => n).Select(g => $"{g.Count()} at {g.Key}")));
+        Assert.True(threads.Count(n => n > normal) >= 2, "Two streams need two threads that let requests go first.");
+
+        static int? NiceOrNull(string folder)
+        {
+            try
+            {
+                return ComputeThreadPriorityTests.NiceOf(Path.Combine(folder, "stat"));
+            }
+            catch (IOException)
+            {
+                return null; // The thread ended meanwhile.
+            }
+        }
+    }
+
+    [OpenVinoFact]
     public void Decoupled_openvino_narrow_run_scales_active_streams_by_threads_per_stream()
     {
         var (upscaler, _) = New(UpscaleModelId.Maki2x, "identity-2x-crop12.onnx",
