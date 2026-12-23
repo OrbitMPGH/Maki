@@ -1,10 +1,10 @@
 # v30: pages behind a genre or tag filter (2026-12-23)
 
-Scripts and outputs are in `.artifacts/reco-nine/lane-seeds/` (`genre.py`, `gg.py`, `filt.sh`, local), the rule in `research/recommender/2026-12-23-nine-hours/CONFIRM-7.md` (local). Per-reader rows and pages stay local.
+Scripts and outputs are in `.artifacts/reco-nine/lane-seeds/` (`genre.py`, `gg.py`, `combo.py`, `ggc.py`, `filt.sh`, local), the rule in `research/recommender/2026-12-23-nine-hours/CONFIRM-7.md` (local). Per-reader rows and pages stay local.
 
 ## Result
 
-- **The engine of v21 to v29 gains behind every group of genre and tag filters**, startN@40 30 to 61% higher than before it on tuning readers, with the same weights as an unfiltered page. Two readers' pages behind the same filter also share more: up to 1.3 points on small libraries and up to 0.7 on full shelves.
+- **The engine of v21 to v29 gains behind every group of genre and tag filters**, startN@40 30 to 61% higher than before it on tuning readers, with the same weights as an unfiltered page. Behind two filters at once it is 31 to 50%. Two readers' pages behind the same filters also share more: up to 1.5 points on small libraries and up to 0.7 on full shelves.
 - **Not shipped: a larger factor share there** (0.85 of the reader model where whole shelves have 0.65). It failed its confirm look on one of its fourteen checks, by 0.0001. The code is on the local branch `feature/reco-filter-share`.
 
 ## Confirm look at share 0.85
@@ -51,6 +51,23 @@ Tuning readers, the unseen cutoff, held-out twin tables. "Before" is today's har
 On `full` the estimate of every one of the 29 filters is above 0, though the intervals of Survival (+0.0026) and Music (+0.0563) hold 0. On `small`, Gourmet (31 rows) is the one estimate below 0, and its interval holds 0.
 
 Pages behind a filter get more alike. On `small` that holds for every group. On `full` it holds for wide (+0.47 [+0.32, +0.62]), mid (+0.71 [+0.37, +1.05]) and tags (+0.42 [+0.13, +0.72]), and narrow genres are level.
+
+### Two filters at once
+
+The same comparison with a genre and one more filter. "Genre" is each of Romance, Action, Fantasy, Comedy and Drama in turn; the pairs are Romance with Comedy, Fantasy and Drama, Action with Fantasy, and Drama with Psychological. Case is ignored here, and every pick on both sides passes both filters.
+
+| filters | shelf | rows | before | startN@40 | a start in the first ten | `passed` | overlap |
+|---|---|---|---|---|---|---|---|
+| genre and manhwa | `full` | 620 | 0.1068 | +0.0415 [+0.0275, +0.0559] | +8.4 | -1.8 | 4.16 +0.73 |
+| | `small` | 620 | 0.0944 | +0.0440 [+0.0288, +0.0591] | +11.5 | -1.3 | 3.37 +1.54 |
+| genre and since 2024 | `full` | 785 | 0.1015 | +0.0430 [+0.0319, +0.0542] | +9.1 | +0.1 | 5.90 -1.07 |
+| | `small` | 785 | 0.1037 | +0.0318 [+0.0190, +0.0447] | +6.8 | -0.1 | 5.34 -0.17 |
+| genre and completed | `full` | 695 | 0.0511 | +0.0171 [+0.0073, +0.0274] | +1.7 | -3.7 | 1.73 +0.14 |
+| | `small` | 695 | 0.0462 | +0.0178 [+0.0071, +0.0297] | +3.5 | -2.8 | 1.39 +0.50 |
+| two genres | `full` | 819 | 0.0928 | +0.0347 [+0.0235, +0.0460] | +7.7 | -3.0 | 2.63 +0.57 |
+| | `small` | 819 | 0.0765 | +0.0381 [+0.0277, +0.0490] | +7.2 | -2.6 | 2.22 +1.13 |
+
+The estimate is above 0 for all 20 pairs of filters on both shapes. Three intervals hold 0: Action with manhwa on `full`, and Action with completed on both.
 
 ## Share 0.85 against 0.65 on tuning readers
 
@@ -102,7 +119,7 @@ Tuning readers, narrow genres, `full`, 399 rows, against share 0.65 and reader m
 
 ## Limits
 
-- One filter at a time, with the whole shelf as seeds. A genre together with a type or a year was not measured, and neither were rules with several terms, or custom rails and Discover Weekly with a saved filter.
+- The whole shelf is the seeds. Rules with several terms, three filters together, and custom rails and Discover Weekly with a saved filter were not measured. Share 0.85 was only tried behind one filter at a time.
 - **The grader and the engine disagree on some titles.** The grader compared names exactly, and the engine ignores case: the catalogue has 6,298 "Sci-Fi" and 4,224 "Sci-fi" titles, so 51 of the 153 Sci-Fi starts on tuning readers were not counted and 22 of 86 readers were left out. It also read tags from the catalogue's `tags`, where the engine uses the index's own `series_tags`; about 4% of the tag picks do not carry the tag in `tags`. Graded again with case ignored, without pages for the 22 readers, the mid genres on tuning readers move little:
 
   | mid genres | shelf | recorded | case ignored |
