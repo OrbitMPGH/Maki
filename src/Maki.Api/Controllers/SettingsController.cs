@@ -192,12 +192,14 @@ public class SettingsController(
     /// <param name="VolumeFirst">See <see cref="SettingKeys.DownloadsVolumeFirst"/>. Null on a write leaves it alone.</param>
     /// <param name="SourceDiscovery">See <see cref="SettingKeys.SourcesDiscovery"/>. Null on a write leaves it alone.</param>
     /// <param name="VolumeSubstitution">See <see cref="SettingKeys.DownloadsVolumeSubstitution"/>. Null on a write leaves it alone.</param>
+    /// <param name="StrayChapterLimit">See <see cref="SettingKeys.MonitoringStrayChapterLimit"/>. Null on a write leaves it alone.</param>
     public record DownloadSettings(
         int ConcurrentChapters, bool RetryEnabled, int RetryMaxAttempts,
         int SmartDownloadChaptersLeft, int SmartDownloadChapters, int ItemTimeoutMinutes,
         bool UseHardlinks = true, int? BulkHoldThreshold = null, string? SourceOrder = null, bool? ScoutOnMatch = null,
         bool? AdaptiveRefresh = null, string? RemoveCompleted = null, bool? RemoveData = null,
-        bool? VolumeFirst = null, bool? SourceDiscovery = null, bool? VolumeSubstitution = null);
+        bool? VolumeFirst = null, bool? SourceDiscovery = null, bool? VolumeSubstitution = null,
+        int? StrayChapterLimit = null);
     /// <param name="Enabled">Turns the daily upgrade scan on.</param>
     /// <param name="DefaultProfileId">The upgrade profile a series without its own pin uses, or null for none.</param>
     /// <param name="MaxPerDay">0 means no cap.</param>
@@ -1309,7 +1311,8 @@ public class SettingsController(
         await RemoveDataAsync(ct),
         await settings.GetAsync(SettingKeys.DownloadsVolumeFirst, ct) == "true",
         await settings.GetAsync(SettingKeys.SourcesDiscovery, ct) != "false",
-        await settings.GetAsync(SettingKeys.DownloadsVolumeSubstitution, ct) == "true"));
+        await settings.GetAsync(SettingKeys.DownloadsVolumeSubstitution, ct) == "true",
+        await ChapterSyncService.StrayChapterLimitAsync(settings, ct)));
 
     private async Task<string> RemoveCompletedAsync(CancellationToken ct) =>
         TorrentRemovalModes.Parse(await settings.GetAsync(SettingKeys.DownloadClientRemoveCompleted, ct)) ?? TorrentRemovalModes.Never;
@@ -1349,6 +1352,11 @@ public class SettingsController(
         if (request.BulkHoldThreshold is < 0 or > 1000)
         {
             return this.Fail(localizer, "error.settings.bulkHoldRange", new { max = 1000 });
+        }
+
+        if (request.StrayChapterLimit is < 0 or > 1000)
+        {
+            return this.Fail(localizer, "error.settings.strayChapterRange", new { max = 1000 });
         }
 
         if (request.SmartDownloadChaptersLeft is < SmartDownloadJob.MinChapters or > SmartDownloadJob.MaxChaptersLeft)
@@ -1394,6 +1402,12 @@ public class SettingsController(
         {
             await settings.SetAsync(SettingKeys.MonitoringBulkHoldThreshold,
                 bulkHold.ToString(CultureInfo.InvariantCulture), ct);
+        }
+
+        if (request.StrayChapterLimit is { } strayLimit)
+        {
+            await settings.SetAsync(SettingKeys.MonitoringStrayChapterLimit,
+                strayLimit.ToString(CultureInfo.InvariantCulture), ct);
         }
 
         if (sourceOrder is { } order)
@@ -1449,7 +1463,8 @@ public class SettingsController(
             RemoveData = await RemoveDataAsync(ct),
             VolumeFirst = await settings.GetAsync(SettingKeys.DownloadsVolumeFirst, ct) == "true",
             SourceDiscovery = await settings.GetAsync(SettingKeys.SourcesDiscovery, ct) != "false",
-            VolumeSubstitution = await settings.GetAsync(SettingKeys.DownloadsVolumeSubstitution, ct) == "true"
+            VolumeSubstitution = await settings.GetAsync(SettingKeys.DownloadsVolumeSubstitution, ct) == "true",
+            StrayChapterLimit = await ChapterSyncService.StrayChapterLimitAsync(settings, ct)
         });
     }
 

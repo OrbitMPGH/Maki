@@ -176,6 +176,12 @@ public static class SettingKeys
     public const string MonitoringBulkHoldThreshold = "monitoring.bulkholdthreshold";
 
     /// <summary>
+    /// How far past a series' total chapters, or past the chapter before it, a source's chapter number may
+    /// jump before the sync leaves it out (<c>StrayChapters</c>). Default 20; 0 keeps every chapter.
+    /// </summary>
+    public const string MonitoringStrayChapterLimit = "monitoring.straychapterlimit";
+
+    /// <summary>
     /// "false" → refresh every series every 30 minutes, as before. On unless set: each series is
     /// checked on a tier picked from how recently it last had a new chapter (<c>RefreshSchedule</c>).
     /// </summary>

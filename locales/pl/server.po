@@ -3587,6 +3587,11 @@ msgstr "Limit czasu pobierania musi wynosić 0 (bez limitu) albo mieścić się 
 msgid "error.settings.bulkHoldRange"
 msgstr "Próg wstrzymywania musi być między 0 (wyłączony) a {max} rozdziałów"
 
+#. English: Stray chapter limit must be between 0 (off) and {max}
+#: src/Maki.Api/Controllers/SettingsController.cs
+msgid "error.settings.strayChapterRange"
+msgstr ""
+
 #. The stall limit for torrents, in hours. 0 turns stall handling off.
 #. English: The stall limit must be between 0 (off) and {max} hours
 #: src/Maki.Api/Controllers/SettingsController.cs

@@ -2494,6 +2494,10 @@ msgstr "Download timeout must be 0 (no limit) or between {min} and {max} minutes
 msgid "error.settings.bulkHoldRange"
 msgstr "Bulk hold must be between 0 (off) and {max} chapters"
 
+#: src/Maki.Api/Controllers/SettingsController.cs
+msgid "error.settings.strayChapterRange"
+msgstr "Stray chapter limit must be between 0 (off) and {max}"
+
 #. The stall limit for torrents, in hours. 0 turns stall handling off.
 #: src/Maki.Api/Controllers/SettingsController.cs
 msgid "error.settings.stallHoursRange"
