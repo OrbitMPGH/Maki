@@ -23,7 +23,7 @@ Momentum table (`c1.db`), no ranker, weight 8 against 1. `passed` and overlap in
 | 2024 `full` | 0.0751 | +0.0152 [+0.0099, +0.0207] | +0.0251 | +0.0081 | -1.39 | -0.09 [-0.17, -0.01] |
 
 - Weight 16 breaks the overlap limit of +0.3 points: upper ends +0.41 on `full`, +0.35 on `small`, +0.34 on `reads`.
-- On the table of the last release 8 still gains on live `full` (+0.0101 [+0.0029, +0.0180]) and 2026 (+0.0140), and is level on 2024 (+0.0032 [-0.0016, +0.0082]).
+- On the old reader table (without momentum) 8 still gains on live `full` (+0.0101 [+0.0029, +0.0180]) and 2026 (+0.0140), and is level on 2024 (+0.0032 [-0.0016, +0.0082]).
 - The other channels' weights were tried in a replay of dumped pools and came out nearly flat, so they stay.
 
 ## Whole shelf, table with factors
