@@ -290,12 +290,17 @@ public class MangaBakaTracker(
     /// endpoint that ignores <c>page</c> cannot spin to the page bound.
     /// </summary>
     public async Task<IReadOnlyList<RemoteListEntry>> ListAsync(
+        int userId, IReadOnlyCollection<ScrobbleStatus> statuses, CancellationToken ct = default) =>
+        (await ReadListAsync(userId, statuses, ct)).Entries;
+
+    public async Task<RemoteList> ReadListAsync(
         int userId, IReadOnlyCollection<ScrobbleStatus> statuses, CancellationToken ct = default)
     {
         const int pageSize = 100;
         const int maxPages = 500;
         var entries = new List<RemoteListEntry>();
         var seen = new HashSet<long>();
+        var partial = false;
         foreach (var state in statuses.SelectMany(RemoteStatesFor).Distinct())
         {
             var truncated = false;
@@ -306,6 +311,7 @@ public class MangaBakaTracker(
                 if (data.ValueKind != JsonValueKind.Object ||
                     !data.TryGetProperty("data", out var rows) || rows.ValueKind != JsonValueKind.Array)
                 {
+                    partial = true;
                     break;
                 }
 
@@ -339,7 +345,15 @@ public class MangaBakaTracker(
                         AniListId: SourceId(source, "anilist"),
                         MalId: SourceId(source, "my_anime_list"),
                         KitsuId: SourceId(source, "kitsu"),
-                        MangaBakaId: id));
+                        MangaBakaId: id,
+                        Score: ToDouble(entry, "rating") is { } rating ? TrackerScore.FromHundred(rating) : null,
+                        Chapters: ToInt(entry, "progress_chapter"),
+                        TotalChapters: series.ValueKind == JsonValueKind.Object && ToInt(series, "total_chapters") is { } total and > 0
+                            ? total
+                            : null,
+                        StartedOn: DayOf(entry, "start_date"),
+                        FinishedOn: DayOf(entry, "finish_date"),
+                        EditedAtUtc: AnimeListFields.ParseTimestamp(GetString(entry, "updated_at"))));
                 }
 
                 var hasNext = data.TryGetProperty("pagination", out var pagination) &&
@@ -347,6 +361,8 @@ public class MangaBakaTracker(
                 truncated = newIds > 0 && hasNext && page == maxPages;
                 if (newIds == 0 || !hasNext)
                 {
+                    // Rows that were all here before, with more to come: the page number was ignored.
+                    partial |= hasNext && rows.GetArrayLength() > 0;
                     break;
                 }
             }
@@ -357,11 +373,16 @@ public class MangaBakaTracker(
                     "MangaBaka {State} list for user {UserId} stopped at the {MaxPages}-page cap ({Count} entries); " +
                     "the rest of the list was not read",
                     state, userId, maxPages, entries.Count);
+                partial = true;
             }
         }
 
-        return entries;
+        return new RemoteList(entries, partial);
     }
+
+    /// <summary>v2 sends <c>YYYY-MM-DD</c>, v1 a midnight timestamp for the same day.</summary>
+    private static DateOnly? DayOf(JsonElement entry, string name) =>
+        GetString(entry, name) is { Length: >= 10 } raw ? AnimeListFields.ParseFullDate(raw[..10]) : null;
 
     private static long? SourceId(JsonElement source, string site) =>
         source.ValueKind == JsonValueKind.Object &&

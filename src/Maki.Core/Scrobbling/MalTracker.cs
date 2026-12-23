@@ -420,19 +420,25 @@ public class MalTracker(
     /// for the same reason as <see cref="ListAnimeAsync"/>: <c>paging.next</c> is an absolute URL.
     /// </summary>
     public async Task<IReadOnlyList<RemoteListEntry>> ListAsync(
+        int userId, IReadOnlyCollection<ScrobbleStatus> statuses, CancellationToken ct = default) =>
+        (await ReadListAsync(userId, statuses, ct)).Entries;
+
+    public async Task<RemoteList> ReadListAsync(
         int userId, IReadOnlyCollection<ScrobbleStatus> statuses, CancellationToken ct = default)
     {
         const int pageSize = 1000;
         var entries = new List<RemoteListEntry>();
         var seen = new HashSet<long>();
         const int maxOffset = 50_000;
+        var partial = false;
         foreach (var remoteStatus in statuses.SelectMany(RemoteStatusesFor).Distinct())
         {
             var truncated = false;
             for (var offset = 0; offset < maxOffset; offset += pageSize)
             {
                 var data = await RequestAsync(userId, HttpMethod.Get,
-                    $"/users/@me/mangalist?status={remoteStatus}&fields=list_status&nsfw=true" +
+                    $"/users/@me/mangalist?status={remoteStatus}" +
+                    "&fields=list_status{status,score,num_chapters_read,start_date,finish_date,updated_at},num_chapters&nsfw=true" +
                     $"&limit={pageSize}&offset={offset}", null, ct);
                 if (data.TryGetProperty("data", out var rows) && rows.ValueKind == JsonValueKind.Array)
                 {
@@ -454,8 +460,19 @@ public class MalTracker(
                         }
 
                         entries.Add(new RemoteListEntry(
-                            mangaId.ToString(CultureInfo.InvariantCulture), status, GetString(node, "title") ?? "", MalId: mangaId));
+                            mangaId.ToString(CultureInfo.InvariantCulture), status, GetString(node, "title") ?? "", MalId: mangaId,
+                            Score: PositiveOrNull(GetInt(ls, "score")),
+                            Chapters: GetInt(ls, "num_chapters_read"),
+                            TotalChapters: PositiveOrNull(GetInt(node, "num_chapters")),
+                            StartedOn: AnimeListFields.ParseFullDate(GetString(ls, "start_date")),
+                            FinishedOn: AnimeListFields.ParseFullDate(GetString(ls, "finish_date")),
+                            EditedAtUtc: AnimeListFields.ParseTimestamp(GetString(ls, "updated_at"))));
                     }
+                }
+                else
+                {
+                    partial = true;
+                    break;
                 }
 
                 var hasNext = data.TryGetProperty("paging", out var paging) && paging.ValueKind == JsonValueKind.Object &&
@@ -473,21 +490,22 @@ public class MalTracker(
                     "MAL {Status} list for user {UserId} stopped at the {Max}-entry cap ({Count} entries); " +
                     "the rest of the list was not read",
                     remoteStatus, userId, maxOffset, entries.Count);
+                partial = true;
             }
         }
 
-        return entries;
+        return new RemoteList(entries, partial);
     }
 
     public string EntryUrl(string remoteId) => $"https://myanimelist.net/manga/{remoteId}";
 
     private static int? GetInt(JsonElement element, string name) =>
-        element.TryGetProperty(name, out var p) && p.ValueKind == JsonValueKind.Number ? p.GetInt32() : null;
+        element.ValueKind == JsonValueKind.Object && element.TryGetProperty(name, out var p) && p.ValueKind == JsonValueKind.Number ? p.GetInt32() : null;
 
     private static int? PositiveOrNull(int? value) => value is > 0 ? value : null;
 
     private static string? GetString(JsonElement element, string name) =>
-        element.TryGetProperty(name, out var p) && p.ValueKind == JsonValueKind.String ? p.GetString() : null;
+        element.ValueKind == JsonValueKind.Object && element.TryGetProperty(name, out var p) && p.ValueKind == JsonValueKind.String ? p.GetString() : null;
 
     // ---- anime list ----
 

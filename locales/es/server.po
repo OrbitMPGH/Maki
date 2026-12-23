@@ -7069,6 +7069,11 @@ msgstr "Actualizar la base de datos de MangaBaka"
 msgid "health.job.mangaBakaTableBackfill"
 msgstr "Preparar las tablas de la base de datos de MangaBaka"
 
+#. English: Manga list sync for recommendations
+#: src/Maki.Api/Services/JobLabels.cs
+msgid "health.job.mangaListSignals"
+msgstr ""
+
 #. English: Refresh metadata
 #: src/Maki.Api/Services/JobLabels.cs
 #, fuzzy
