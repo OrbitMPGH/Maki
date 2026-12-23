@@ -8,7 +8,7 @@ Nothing ships. Whole-shelf requests stay without a cap, except the 25% one that 
 
 - 20%, the candidate `v13-recency-seeds.md` left open, gives no measurable gain: +0.0006 [-0.0042, +0.0052].
 - 25% has the best mean, +0.0023 [-0.0010, +0.0056], but its pages show more famous titles the reader had passed over and are more alike between readers. It fails both guards.
-- Tighter caps lose. At 10% starts without a shared franchise or creator drop by 0.0076 [0.0019, 0.0136].
+- Tighter caps gain nothing. At 10% starts without a shared franchise or creator drop by 0.0076 [0.0019, 0.0136]. At 15% no loss is certain.
 
 ## Readers
 
@@ -18,9 +18,9 @@ On the standard dated cohorts one title holds a fifth of the read weight for onl
 |---|---|---|
 | readers a draw | 223 to 227 | about 490 |
 | titles read, median | 31 | 32 |
-| top share, median and 90th percentile | 26%, 49% | 25%, 49% |
+| top share, median and 90th percentile | 25%, 52% | 25%, 49% |
 
-Three draws of the day per reader are averaged, 227 tuning readers in all. Shelves are not cut (`--max-seeds 100000`).
+Three draws of the day per reader are averaged, 227 tuning readers in all. The day is drawn before the last checks on release dates and seeds, so a reader whose drawn day fails them sits that draw out. Shelves are not cut (`--max-seeds 100000`).
 
 ## Rule
 
@@ -38,7 +38,7 @@ Difference against no cap (0.0767) on tuning readers. `passed` and overlap in po
 | `passed` | **+2.81 [+1.29, +4.42]** | **+2.32 [+1.11, +3.55]** | **+2.13 [+1.19, +3.06]** | **+0.90 [+0.18, +1.58]** | **+0.20 [-0.34, +0.68]** |
 | overlap | **+0.37 [+0.21, +0.54]** | **+0.28 [+0.16, +0.42]** | **+0.18 [+0.10, +0.27]** | **+0.09 [+0.03, +0.15]** | **+0.03 [-0.02, +0.07]** |
 | standard cohorts, startN@40 | +0.0004 | +0.0004 | -0.0002 | -0.0001 | +0.0000 |
-| pages left as they were | 0% | 0% | 7% | 52% | 72% |
+| pages with the same 40 titles, any order | 0% | 0% | 7% | 52% | 72% |
 
 - A start in the first ten cards does not move clearly for any cap (25%: +0.0 points [-1.4, +1.4]).
 - A cap was meant to help the reader who goes back to older tastes. Starts later than 90 days after the cutoff show no clear gain for any cap (25%: +0.0021 [-0.0006, +0.0046]).
@@ -47,7 +47,9 @@ Difference against no cap (0.0767) on tuning readers. `passed` and overlap in po
 ## Limits
 
 - 227 readers. A gain under about 0.003 cannot be told from none here.
-- Where one title holds more than half of the weight the caps read best (25%: +0.0175 [-0.0057, +0.0459], 44 readers). It is a small group read after the fact, so at most a lead. A cap at half the weight was not scored.
+- Where one title holds more than half of the weight, the caps from 20% up read best (25%: +0.0175 [-0.0057, +0.0459], 44 readers) and the 10% cap reads below zero. It is a small group read after the fact, so at most a lead. A cap at half the weight was not scored.
+- `TasteWeights` never caps below two equal shares, so on a shelf of 15 to 19 titles the 10% arm caps at 10.5% to 13.3%. That is about a quarter of the readers. The other arms are not affected.
+- The day a title dominates is found from the titles the list keeps today. A title dropped since is left out, as it is from the seeds, even if the reader was still reading it that day. Counting those titles, about a fifth of the lists have no title at 20% on their day. The result is for shelves rebuilt from today's lists, not for shelves as they were.
 - The lists have no unread shelf titles. In a library those hold weight of their own and already soften one series' hold on the page.
 - This does not grade the tracker cap: there the total read weight is limited too, and a list's date is less certain than a read in Maki.
 

@@ -7812,7 +7812,7 @@ file sealed record Variant(
 /// the number of titles read more recently in place of the age in days. <c>datefloor</c> is the floor of
 /// whichever rule is in use. <c>dateshelf</c> runs the app's own <see cref="TasteWeights.ForShelf"/> at
 /// that half-life, on top of its default rule, and <c>datecap</c> adds the cap a tracker list gets. <c>datemaxshare</c>
-/// limits one title to that share of the read weight and leaves the total alone.
+/// limits one title to that share of the read weight (never under two equal shares) and leaves the total alone.
 /// </para>
 /// <para>
 /// On requests from <c>eval-temporal.py states</c>, <c>dropavoid</c> avoids the titles dropped early without a score at that
@@ -7931,6 +7931,11 @@ file sealed record SeedDating
             if (KeepShare > 0)
             {
                 throw new InvalidOperationException("dateshelf runs the app's rule, which has no keepshare.");
+            }
+
+            if (Cap && MaxShare < 1)
+            {
+                throw new InvalidOperationException("datecap sets its own share, so it cannot run with datemaxshare.");
             }
 
             // The app decides what an undated or rated title gets here, so these keys only hide dates.

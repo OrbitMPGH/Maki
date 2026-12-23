@@ -113,6 +113,7 @@ class EvalTemporalTests(unittest.TestCase):
         self.assertEqual((res["t_cut"], res["t_end"]), ("2022-01-02", "2023-01-01"))
         self.assertEqual(set(res["seeds"]), {*range(1, 21), 50})
         self.assertEqual(res["outcome_a"], [60, 61, 62])
+        self.assertFalse(self.returning([*old, back, *later], min_seeds=22)["valid_split"])
 
     def test_returning_leaves_out_readers_without_such_a_day_or_without_later_starts(self):
         old = [_entry(i, "COMPLETED", date(2020, 1, i), date(2020, 1, i)) for i in range(1, 21)]
