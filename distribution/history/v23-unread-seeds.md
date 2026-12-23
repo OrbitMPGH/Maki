@@ -26,6 +26,17 @@ startN@40 against the app's rule until now, tuning readers. `passed` and overlap
 - **It wins on small libraries at the yearly cutoffs. At the live cutoff the interval still includes 0** with the shipped reader table. 314 readers cannot show a gain of this size there. With the momentum table under test (`c1`) it does show.
 - No shape loses. A shelf without unread titles gets the same page to the byte (`reads`).
 
+With the momentum table and the page-share table built from its pages (`v21-reader-table-momentum.md`), against the app's rule on the same two tables:
+
+| rows | today | startN@40 | `passed` | overlap |
+|---|---|---|---|---|
+| `small` yearly | 0.0768 | +0.0036 [+0.0022, +0.0052] | -0.95 [-1.28, -0.61] | -0.02 [-0.05, +0.00] |
+| `small` live | 0.0420 | +0.0058 [+0.0018, +0.0104] | -0.78 [-1.58, +0.02] | +0.01 [-0.04, +0.07] |
+| `full` yearly | 0.0860 | +0.0009 [-0.0003, +0.0020] | -0.46 [-0.69, -0.23] | -0.02 [-0.03, -0.00] |
+| `full` live | 0.0563 | +0.0008 [-0.0021, +0.0040] | -0.43 [-0.88, +0.02] | -0.03 [-0.07, +0.01] |
+
+`hit10` does not move beyond its interval. Against the shipped engine, the fade and both tables together raise overlap by 0.02 points (`small`) and lower it by 0.01 (`full`) yearly, and raise it by 0.20 [+0.13, +0.28] and 0.17 [+0.10, +0.24] live. All of that comes from the momentum table.
+
 ## The rule
 
 - Applies to a title in the library with no chapter read, no rating and no thumbs up. A status alone does not stop the fade, except Completed, which counts as read.
@@ -99,10 +110,10 @@ Neither changes. Against the app's rule, `full`:
 | undated reads at 0.2 | -0.0001 [-0.0017, +0.0017], `passed` +0.65 [+0.22, +1.08] (old rows) | not scored |
 
 - The app's rating rule helps. In the stand-in, ignoring ratings loses 0.0010 to 0.0015 on every yearly shape with dates, and comparing a rating with the reader's own mean loses as much.
-- Squared ratings are a lead (`ratingpower=2`). They add a little on every shape and lose on none, and they raise `passed` on seven of the eight rows. The fade was chosen before they were scored with it, only one power was tried, and what they do to the avoid side and to the owner's library was not looked at.
+- Squared ratings looked like a lead with the shipped table and did not hold with the momentum table, see below.
 - The stand-in puts undated reads at 0 to 0.1 within 0.0006 of each other, so a tenth stays.
 
-Squared ratings on top of the fade, against the fade alone:
+Squared ratings on top of the fade, against the fade alone, with the shipped table:
 
 | rows | startN@40, yearly | startN@40, live | `passed`, yearly | `passed`, live |
 |---|---|---|---|---|
@@ -110,6 +121,37 @@ Squared ratings on top of the fade, against the fade alone:
 | `full` | +0.0006 [-0.0003, +0.0013] | +0.0025 [+0.0007, +0.0048] | +0.26 [+0.09, +0.44] | +0.27 [-0.05, +0.61] |
 | `nodates` | +0.0010 [-0.0002, +0.0022] | +0.0016 [+0.0001, +0.0033] | +0.40 [+0.20, +0.61] | +0.13 [-0.29, +0.54] |
 | `reads` | +0.0017 [+0.0010, +0.0025] | +0.0011 [-0.0010, +0.0032] | +0.18 [+0.01, +0.34] | -0.03 [-0.32, +0.25] |
+
+### Stronger ratings with the momentum table
+
+A rated read weighs 1.8 x (rating / 10)^power, against the fade alone, where it weighs rating / 5. The bar was a mean of at least +0.001 over the four rows.
+
+| rows | power 1.5 | power 2 | power 3 | `passed`, power 2 | overlap, power 2 |
+|---|---|---|---|---|---|
+| `small` yearly | +0.0002 [-0.0005, +0.0009] | +0.0005 [-0.0003, +0.0013] | +0.0007 [-0.0004, +0.0016] | +0.28 [+0.12, +0.45] | +0.02 [+0.01, +0.03] |
+| `small` live | +0.0003 [-0.0013, +0.0021] | +0.0000 [-0.0018, +0.0020] | -0.0004 [-0.0033, +0.0027] | +0.10 [-0.22, +0.43] | +0.03 [+0.01, +0.06] |
+| `full` yearly | +0.0011 [+0.0004, +0.0020] | +0.0012 [+0.0003, +0.0021] | +0.0008 [-0.0002, +0.0018] | +0.25 [+0.08, +0.42] | +0.03 [+0.02, +0.04] |
+| `full` live | +0.0006 [-0.0006, +0.0020] | +0.0012 [-0.0005, +0.0031] | +0.0005 [-0.0014, +0.0024] | +0.16 [-0.18, +0.49] | +0.05 [+0.03, +0.08] |
+| mean of the four | +0.0006 | +0.0007 | +0.0004 | | |
+
+- No power reaches the bar, and overlap rises with every one. **Ratings stay as they are.**
+- Two forms that only move weight between the reads were graded on the live rows (rated reads keep their total, or a rating of 8 keeps its weight). Both were about 0.002 under the fade alone on `small`.
+- A rating of 5 or 6 already weighs 1.0 or 1.2, against up to 1.8 for a finished read without a rating, so no separate rule was tried for those.
+
+### Readers who rate differently
+
+The `full` live rows with other ratings, same tables. 314 readers.
+
+| ratings on the shelf | fade against today | `passed` | the same with power 2 |
+|---|---|---|---|
+| one read rated 10, nothing else rated | +0.0002 [-0.0025, +0.0032] | -0.56 [-1.02, -0.11] | +0.0008 [-0.0018, +0.0038] |
+| three of the reader's own ratings | +0.0009 [-0.0019, +0.0042] | -0.51 [-0.97, -0.05] | +0.0012 [-0.0019, +0.0045] |
+| own ratings, all moved to 9 or 10 | +0.0012 [-0.0015, +0.0042] | -0.25 [-0.68, +0.16] | +0.0042 [+0.0008, +0.0081] |
+| own ratings, all of 5 or more moved to 5 to 7 | +0.0008 [-0.0019, +0.0038] | -0.48 [-0.94, -0.02] | +0.0012 [-0.0022, +0.0048] |
+| every read rated 10 | -0.0011 [-0.0045, +0.0017] | -0.43 [-0.80, -0.08] | -0.0000 [-0.0022, +0.0023] |
+
+- A single 10 does not take over a shelf. By the formula it holds 0.2% of the seed weight on the median shelf and 23% at most, on a shelf with hardly any other recent read.
+- Where every read is a 10, the fade shows no gain and may lose a little. Power 2 only changes 2.0 to 1.8 there, which moves the result by as much, so a difference of this size is noise.
 
 ## Limits
 
