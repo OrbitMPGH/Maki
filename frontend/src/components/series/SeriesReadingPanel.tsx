@@ -2,6 +2,7 @@ import { memo } from 'react'
 import { VisuallyHidden } from '@mantine/core'
 import { t } from '@lingui/core/macro'
 import { plural } from '@lingui/core/macro'
+import { useLingui } from '@lingui/react'
 import type { SeriesReadingStats } from '../../api/seriesReadingStats'
 import { formatReadingTime, formatRecentDate, formatStatsBucket, formatTimeSpent } from '../../format'
 import { IconClock } from '../../lib/icons'
@@ -31,6 +32,8 @@ export const SeriesReadingPanel = memo(function SeriesReadingPanel({
   stats: SeriesReadingStats
   estimate: ReadTimeEstimate | null
 }) {
+  // The texts below come from the global t, and memo stops the re-render of a page whose language changed.
+  useLingui()
   const figures: Figure[] = [
     {
       label: t`Time read`,
