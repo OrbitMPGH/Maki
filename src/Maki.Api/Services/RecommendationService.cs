@@ -340,6 +340,8 @@ public class RecommendationService(
             : Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join(",", knownExcluded.Order()))))[..16];
         // Weekly's whole-shelf ranking must be the very pool Recommended shows, so it takes the lanes too.
         var lanes = request.SeedIds is not { Count: > 0 } && origin is PoolOrigin.Interactive or PoolOrigin.Weekly;
+        // Part of the key as resolved: an unseeded rail and a rail that names the whole shelf otherwise look alike.
+        shelfWeights |= request.SeedIds is not { Count: > 0 };
         var effectivePoolSize = poolSizeOverride is int overrideSize
             ? Math.Clamp(overrideSize, PageSize, PoolSize)
             : PoolSize;
@@ -354,7 +356,7 @@ public class RecommendationService(
         return new PoolInputs(
             request, baseKey, seeds, libraryIds, filters, seedWeight, snapshot.Avoided, coGraph, coRead,
             tasteVectors, ease, pageShare, lanes, feelVectors, ranker, demote, knownExcluded, effectivePoolSize, suppressed,
-            ShelfWeights: shelfWeights || request.SeedIds is not { Count: > 0 });
+            shelfWeights);
     }
 
     private Task<CachedRecommendationPool> PoolAsync(

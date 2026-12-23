@@ -55,9 +55,17 @@ class Scoring(unittest.TestCase):
         self.assertAlmostEqual(got["start"], 1.0)
         self.assertEqual(got["shown"], [10, 11, 12, 2005, 2006, 2007])
 
-    def test_the_second_interest_is_not_graded_on_what_the_first_found(self):
-        got = sr.score("side", rows((1, [10], [10, 11, 12], {}), (1, [10, 2005], [10, 2005, 2006, 2007], {})), "a", {1: []}, CAT)[1]
-        self.assertAlmostEqual(got["start"], 1.0)
+    def test_showing_fewer_starts_never_scores_higher(self):
+        """The second interest can only match start 11. Showing both starts must beat showing 11 alone."""
+        fill = list(range(3000, 3018))
+        def start(first, second):
+            return sr.score("side", rows((1, [10, 11], first, {}), (1, [11], second, {})), "a", {1: []}, CAT)[1]["start"]
+        both = start([10, *fill], [2000, *range(2001, 2019), 11])
+        self.assertGreater(both, start([11, *fill], [2000, *range(2001, 2019), 11]))
+
+    def test_a_start_is_credited_once_and_stays_a_target(self):
+        got = sr.score("side", rows((1, [10], [10, 11, 12], {}), (1, [10], [10, 2005, 2006, 2007], {})), "a", {1: []}, CAT)[1]
+        self.assertAlmostEqual(got["start"], 0.5)
 
     def test_recent_is_also_graded_without_the_first_recommended_page(self):
         got = sr.score("recent", rows((1, [7, 2000], [7, 2000], {"lead": []})), "a", {1: [7]}, CAT)[1]
@@ -90,6 +98,15 @@ class Scoring(unittest.TestCase):
         both = rows((1, [7], [7], {"lead": []}), (2, [8], [8], {"lead": []}))
         self.assertEqual([r["user"] for r in sr.keep(both, {2: []}).requests], [2])
         self.assertEqual(both.pages["a"], [[8]])
+
+
+class CutShelves(unittest.TestCase):
+    def test_uncapped_leaves_out_cut_shelves_and_refuses_a_cohort_of_full_ones(self):
+        def shelves(*sizes):
+            return SimpleNamespace(requests=[{"user": u, "seeds": list(range(n))} for u, n in enumerate(sizes)])
+        self.assertEqual(sr.uncut(shelves(299, 300)), {0})
+        with self.assertRaises(sr.et.GradeError):
+            sr.uncut(shelves(299, 301))
 
 
 class Pairing(unittest.TestCase):

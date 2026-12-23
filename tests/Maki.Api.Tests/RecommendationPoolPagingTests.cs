@@ -181,9 +181,9 @@ public class RecommendationPoolPagingTests : IDisposable
         return (service, recommender, store);
     }
 
-    private void SeedFinishedSeries()
+    private void SeedFinishedSeries(int mangaBakaId = 1)
     {
-        var seriesId = _db.SeedSeries("Seed One", configure: s => s.MangaBakaId = 1);
+        var seriesId = _db.SeedSeries("Seed One", configure: s => s.MangaBakaId = mangaBakaId);
         using var db = _db.NewContext();
         var file = new ChapterFile { SeriesId = seriesId, RelativePath = "1.cbz", DateAdded = DateTime.UtcNow };
         db.ChapterFiles.Add(file);
@@ -470,12 +470,11 @@ public class RecommendationPoolPagingTests : IDisposable
         await service.GetAsync(new RecommendationRequest(SeedIds: [1], Page: 0), new TestCurrentUser(1));
         Assert.Null(recommender.LastChannelWeights);
 
-        // The same seeds with the whole-shelf weights are another pool, and still no ranker.
+        // The same seeds with the whole-shelf weights are another pool.
         await service.GetAsync(
             new RecommendationRequest(SeedIds: [1], Page: 0), new TestCurrentUser(1), default,
             PoolOrigin.Interactive, skipRelated: false, poolSizeOverride: null, shelfWeights: true);
         Assert.Equal(EmbeddingMath.Weights.PersonalShelf, recommender.LastChannelWeights);
-        Assert.False(recommender.LastUseRanker);
     }
 
     [Fact]
@@ -494,11 +493,77 @@ public class RecommendationPoolPagingTests : IDisposable
         await service.GetAsync(new RecommendationRequest(SeedIds: [1], Page: 0), new TestCurrentUser(1));
         Assert.False(recommender.LastUseRanker);
 
+        await service.GetAsync(
+            new RecommendationRequest(SeedIds: [1], Page: 0), new TestCurrentUser(1), default,
+            PoolOrigin.Interactive, skipRelated: false, poolSizeOverride: null, shelfWeights: true);
+        Assert.Equal(EmbeddingMath.Weights.PersonalShelf, recommender.LastChannelWeights);
+        Assert.False(recommender.LastUseRanker);
+
         await settings.SetAsync(SettingKeys.RecommendationsRanker, "false");
         var builds = recommender.Builds;
         await service.GetAsync(new RecommendationRequest(Page: 0), new TestCurrentUser(1));
         Assert.Equal(builds + 1, recommender.Builds);
         Assert.False(recommender.LastUseRanker);
+    }
+
+    [Fact]
+    public async Task A_rail_without_seeds_never_shares_a_pool_with_one_that_names_the_whole_shelf()
+    {
+        var (service, recommender, _) = Create(60);
+        SeedFinishedSeries();
+        var user = new TestCurrentUser(1);
+
+        await service.GetAsync(new RecommendationRequest(Page: 0), user, default, PoolOrigin.Rail, false, null);
+        Assert.Equal(EmbeddingMath.Weights.PersonalShelf, recommender.LastChannelWeights);
+
+        await service.GetAsync(new RecommendationRequest(SeedIds: [1], Page: 0), user, default, PoolOrigin.Rail, false, null);
+        Assert.Equal(2, recommender.Builds);
+        Assert.Null(recommender.LastChannelWeights);
+    }
+
+    [Fact]
+    public async Task Side_interests_rank_with_the_whole_shelf_weights_and_no_ranker()
+    {
+        var dir = Directory.CreateTempSubdirectory("maki-side-weights-").FullName;
+        using var dump = new Maki.Metadata.Tests.DumpDbBuilder();
+        try
+        {
+            var options = new EmbeddingOptions(
+                dir, Path.Combine(dir, "embeddings.db"), dir, EmbeddingModelProfile.Base with { Dimensions = 4 });
+            var embeddings = new EmbeddingStore(options);
+            embeddings.EnsureSchema();
+            embeddings.UpsertVocab(new Dictionary<int, TagInfo> { [1] = new("Detectives", 2, false, "Occupations") });
+            for (var id = 1; id <= 8; id++)
+            {
+                dump.AddSeries(id, $"Series {id}", genresJson: """["Mystery"]""", rating: 80);
+                SeedFinishedSeries(id);
+                embeddings.UpsertBatch([(id, "h", [1f, 0f, 0f, 0f])]);
+                embeddings.UpsertTagsBatch([(id, id <= 2 ? TagMath.Pack([(1, TagMath.Core)]) : [])]);
+            }
+
+            var index = new VectorIndexCache(
+                options, new MangaBakaDumpOptions(dump.Path, dir), NullLogger<VectorIndexCache>.Instance);
+            var ranker = new Maki.Metadata.Ranking.RankerCache(
+                new Maki.Metadata.Ranking.RankerOptions(Path.Combine(dir, "no-ranker.db")),
+                NullLogger<Maki.Metadata.Ranking.RankerCache>.Instance);
+            var settings = new FakeAppSettings();
+            var (service, recommender, _) = Create(60, ranker, settings);
+            var rails = new SideInterestRailService(
+                _db.ScopeFactory(), service,
+                new SeedWeightService(new BehavioralTasteService(TasteTuning.Default), TasteTuning.Default, settings),
+                index, embeddings);
+
+            await rails.GetAsync(new TestCurrentUser(1), refresh: false);
+
+            Assert.Equal(1, recommender.Builds);
+            Assert.Equal(EmbeddingMath.Weights.PersonalShelf, recommender.LastChannelWeights);
+            Assert.False(recommender.LastUseRanker);
+        }
+        finally
+        {
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            try { Directory.Delete(dir, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        }
     }
 
     [Fact]

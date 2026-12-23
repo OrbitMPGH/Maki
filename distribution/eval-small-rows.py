@@ -3,8 +3,9 @@
 The requests come from build-small-row-requests.cs, the pages from eval-reco-labels.cs. Both roots are
 laid out as <root>/<released|full>/<global|reader80>/<recent|side|weekly|whole>. `whole` holds the
 Recommended page of the same readers, 200 deep: the weekly picks have to come from outside it, and no
-row may drift toward repeating it. The builder reads a reader's shelf from the cohort, which keeps the
-300 titles started last; `--uncapped` leaves out the readers that cut touches.
+row may drift toward repeating it. The builder reads a reader's shelf from the cohort. A cohort prepared
+without `--max-seeds 100000` keeps the 300 titles started last; `--uncapped` leaves out the readers that
+cut touches, and is refused on a cohort that holds full shelves.
 
 The rule and its limits are in history/v15-small-rows.md, the later one for Side interests in
 history/v16-side-interests.md. `--blind` prints reader counts and interval
@@ -129,8 +130,8 @@ def score(row: str, rows: Rows, arm: str, whole: dict[int, list[int]], cat) -> d
             m["offpage"].append(ndcg([i for i in cards if i not in first], {i: g for i, g in gains.items() if i not in first}, size))
         elif row == "side":
             # The second interest skips what the first row already shows, and a short row is dropped.
-            # A start the first row found is not one the second row missed.
-            gains = {i: g for i, g in gains.items() if i not in shown[reader]}
+            # Every start stays a target of both rows: taking out what the first row found would grade
+            # two arms against different targets.
             cards = [i for i in page if i not in shown[reader]][:size]
             cards = cards if len(cards) >= MIN_CARDS else []
         else:
@@ -159,6 +160,13 @@ def score(row: str, rows: Rows, arm: str, whole: dict[int, list[int]], cat) -> d
         return float(np.mean(finite)) if finite else math.nan
 
     return {r: {"user": r, "shown": shown[r], **{k: mean(v) for k, v in m.items()}} for r, m in metrics.items()}
+
+
+def uncut(rows: Rows) -> set[int]:
+    """Readers whose whole shelf is in a cohort that keeps the last SHELF_CAP titles."""
+    if any(len(r["seeds"]) > SHELF_CAP for r in rows.requests):
+        raise et.GradeError(f"--uncapped is for cohorts cut at {SHELF_CAP} titles, and this one holds longer shelves")
+    return {r["user"] for r in rows.requests if len(r["seeds"]) < SHELF_CAP}
 
 
 class Comparison:
@@ -256,10 +264,8 @@ def run(a: argparse.Namespace) -> int:
     for cohort in COHORTS:
         w = Rows("whole", a.requests / "released" / cohort / "whole/requests.jsonl", a.pages / "released" / cohort / "whole", ["page"])
         references.append(w)
-        whole.append({
-            r["user"]: p for r, p in zip(w.requests, w.pages["page"], strict=True)
-            if not (a.uncapped and len(r["seeds"]) >= SHELF_CAP)
-        })
+        kept = uncut(w) if a.uncapped else {r["user"] for r in w.requests}
+        whole.append({r["user"]: p for r, p in zip(w.requests, w.pages["page"], strict=True) if r["user"] in kept})
     same_engines(references, "whole")
 
     views = ("released",) if a.blind else ("released", "full")
@@ -340,7 +346,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--listed", required=True)
     p.add_argument("--looks", type=Path)
     p.add_argument("--blind", action="store_true")
-    p.add_argument("--uncapped", action="store_true", help="only readers whose whole shelf is in the cohort (tuning readers)")
+    p.add_argument("--uncapped", action="store_true", help="on a cohort cut at 300 titles, only the readers it did not cut (tuning readers)")
     p.add_argument("--json", type=Path)
     try:
         return run(p.parse_args(argv))
