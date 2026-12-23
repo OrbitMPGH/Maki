@@ -18,7 +18,7 @@ On the standard dated cohorts one title holds a fifth of the read weight for onl
 |---|---|---|
 | readers a draw | 223 to 227 | about 490 |
 | titles read, median | 31 | 32 |
-| top share, median and 90th percentile | 26%, 49% | 25%, 49% |
+| top share, median and 90th percentile | 25%, 52% | 25%, 49% |
 
 Three draws of the day per reader are averaged, 227 tuning readers in all. The day is drawn before the last checks on release dates and seeds, so a reader whose drawn day fails them sits that draw out. Shelves are not cut (`--max-seeds 100000`).
 

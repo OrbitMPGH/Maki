@@ -275,6 +275,7 @@ def split_reader_temporal(
     series_info: dict[int, dict[str, Any]] | None = None,
     snapshot_date: date | None = None,
     min_top_share: float = 0.20,
+    min_seeds: int = 15,
     window_days: int = 365,
     min_targets: int = 3,
     pick: str = "",
@@ -410,7 +411,7 @@ def split_reader_temporal(
         ]
         window = timedelta(days=window_days)
         days = [
-            d for d in top_share_days(pos_dates_by_sid, min_top_share)
+            d for d in top_share_days(pos_dates_by_sid, min_top_share, min_seeds=min_seeds)
             if sum(d < x <= d + window for x in starts) >= min_targets
         ]
         if not days:
@@ -698,6 +699,7 @@ def cmd_prepare(args: argparse.Namespace) -> int:
             series_info=series_info,
             snapshot_date=snap_date,
             min_top_share=args.min_top_share,
+            min_seeds=args.min_pre_seeds,
             window_days=args.window_days,
             min_targets=args.min_targets,
             pick=f"{args.draw}:{uid}",
