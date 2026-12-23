@@ -276,12 +276,20 @@ builds some on the old version first.
 - [ ] **8.6** If a recommendation installer tag, format version, or whole-shelf ranking changed
       since the previous tag (for example Wave 2's `ease-table-v2-latest`, `page-share-feel-v2-latest`,
       and `page-share-v2-latest`, and Wave 3's `ranker-v1-latest`), publish the matching
-      full-population (`reserveSpec=none`; the ranker's model is the one exception, see
-      `docs/agent-notes/recommendations.md`) artifacts **before** cutting the release tag, one run
-      per artifact: `./distribution/publish-graph.ps1 -Graph <name> -Publish` for each of `ease`
-      (add `-SkipExport` to publish the table already built), `pageshare`, `pagesharefeel` and
-      `ranker` (the default `-Graph both` covers only the vote and co-read graphs). Upgraded installs
-      then pull the matched bundle instead of running on stale local tables.
+      full-population artifacts **before** cutting the release tag (`reserveSpec=none`; the ranker's
+      model is the one exception, see `docs/agent-notes/recommendations.md`). The four files belong
+      together: the page-share tables are made from pages of one exact `ease-table.db`. Build them
+      with the code that ships (`distribution/history/v25-factor-model.md`, "Publishing") and run
+      the script from that same code, because an older packer leaves the factors out of the compact
+      download. One run per file, in this order, each asking y/N before it uploads:
+      1. `./distribution/publish-graph.ps1 -Graph ease -SkipExport -ArtifactsDir <folder> -Publish`.
+         Without `-SkipExport` it fits a new table, which the page-share tables do not belong to.
+         Before answering y, check that it printed `factors    : 40000 titles` and `momentum   : 0.1`.
+      2. The same with `-Graph pagesharefeel`, then `-Graph pageshare`, then `-Graph ranker`
+         (`-SkipExport` changes nothing for these three).
+
+      The default `-Graph both` covers only the vote and co-read graphs. Upgraded installs then pull
+      the matched files instead of running on stale local tables.
 
 ## 9. Release-specific
 

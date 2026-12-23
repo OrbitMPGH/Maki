@@ -359,7 +359,7 @@ dotnet run -c Release distribution/pack-ranker.cs -- build --model $model --page
 ./distribution/publish-graph.ps1 -Graph ranker -ArtifactsDir "$out\publish"
 ```
 
-Check that the `ease` run prints `factors    : 40000 titles` and `momentum   : 0.1`. `factors    : none` means the table was built without them, and every install would keep the ranker. Publish all four together.
+Check that the `ease` run prints `factors    : 40000 titles` and `momentum   : 0.1`. `factors    : none` means the table was built without them, and every install would keep the ranker. Publish all four together. Run the script from code that has the factor model: the packer from before it writes a compact download without factors, and an app that takes that file has none.
 
 The build takes about 135 seconds and 2.1 GB in the main process on 14 threads; the file grows from 39.8 to 51.5 MB. The weights are byte for byte those of the build without `--factors`, two builds give the same vectors, and the thread count does not change them. A benchmark build adds `--fold-out 0/4 --exclude-reserve default`, which holds the factors to the same readers.
 
