@@ -222,8 +222,8 @@ public static class EaseScorer
     /// <c>(1 - share) · weights / unit + share · factors / unit</c>, each half's unit being the mean of
     /// its best <see cref="EaseTuning.FactorNormTitles"/> titles that may be shown. Every title with a
     /// factor is scored, not only the ones a seed's weights reach, and a title in no weight row takes
-    /// <see cref="EaseTuning.FactorStandIn"/> of its factor score as its weight half. Leaves the sums as they are when no
-    /// seed has a factor or the factors point at nothing that may be shown.
+    /// <see cref="EaseTuning.FactorStandIn"/> of its factor score as its weight half. Leaves the sums as
+    /// they are when no seed has a factor or the factors point at nothing that may be shown.
     /// </summary>
     private static void MixFactors(
         EaseTable table,
