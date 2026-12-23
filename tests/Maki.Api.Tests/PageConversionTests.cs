@@ -700,6 +700,10 @@ public sealed class PageConversionTests : PageConversionTestBase
         Assert.False(await worker.RunPassAsync(CancellationToken.None));
         Assert.NotNull(Row(added).ConversionCheckedAtUtc);
         Assert.Null(Row(open).ConversionCheckedAtUtc);
+
+        // Paused, nothing is left to wake up for, however long ago the retry was due.
+        await worker.PauseAsync(CancellationToken.None);
+        Assert.Equal(PageConversionWorker.IdleFallback, worker.IdleWait(DateTime.UtcNow + TimeSpan.FromMinutes(3)));
     }
 
     [Fact]

@@ -306,7 +306,8 @@ public class PageConversionWorker(
             next = _queueHeldUntil;
         }
 
-        if (_beingRead is { } reading && reading.RetryAt < next)
+        // A paused pass still holds its files here, and nothing would ever move their retry on.
+        if (_beingRead is { } reading && reading.Generation == Volatile.Read(ref _generation) && reading.RetryAt < next)
         {
             next = reading.RetryAt;
         }
