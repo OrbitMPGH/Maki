@@ -90,12 +90,13 @@ public sealed class MangaListSignalTests : IDisposable
     }
 
     private int Library(int mangaBakaId, int addedDaysAgo = 1000, int readChapters = 0, int readDaysAgo = 0, double? rating = null,
-        ReadingStatus? status = null)
+        ReadingStatus? status = null, int? year = null, bool bulkMarked = false)
     {
         var id = _db.SeedSeries($"Series {mangaBakaId}", configure: s =>
         {
             s.MangaBakaId = mangaBakaId;
             s.Added = DateTime.UtcNow.AddDays(-addedDaysAgo);
+            s.Year = year;
         });
         using var db = _db.NewContext();
         var chapters = Enumerable.Range(1, readChapters).Select(i => new Chapter { SeriesId = id, Number = i, FileRemovedAt = DateTime.UtcNow }).ToList();
@@ -104,6 +105,7 @@ public sealed class MangaListSignalTests : IDisposable
         db.ChapterProgress.AddRange(chapters.Select(c => new ChapterProgress
         {
             UserId = UserId, SeriesId = id, ChapterId = c.Id, Completed = true, UpdatedAt = DateTime.UtcNow.AddDays(-readDaysAgo),
+            BulkMarked = bulkMarked,
         }));
 
         if (rating is not null || status is not null)
@@ -711,8 +713,8 @@ public sealed class MangaListSignalTests : IDisposable
 
         var shelf = (await SnapshotAsync()).Effective.ShelfWeights!;
 
-        // A title added on the newest day carries no entry, which means a neutral 1.
-        Assert.DoesNotContain(1L, shelf.Keys);
+        // Added on the newest day, and without release years all alike.
+        Assert.Equal(1.0, shelf.GetValueOrDefault(1, TasteWeights.Neutral));
         Assert.InRange(shelf.Where(x => x.Key > 1000).Sum(x => x.Value), 48, 52);
     }
 
@@ -765,6 +767,44 @@ public sealed class MangaListSignalTests : IDisposable
         // Rows with chosen seeds and the charts read these.
         Assert.DoesNotContain(2L, snapshot.Effective.Weights.Keys);
         Assert.DoesNotContain(2L, snapshot.Observed.Weights.Keys);
+    }
+
+    [Fact]
+    public async Task Release_years_stand_in_where_a_date_says_nothing()
+    {
+        for (var i = 1; i <= 20; i++)
+        {
+            Library(i, addedDaysAgo: 300, year: Today.Year - (i == 1 ? 0 : 18));
+        }
+
+        Library(30, readChapters: 5, bulkMarked: true, year: Today.Year);
+        Library(31, readChapters: 5, bulkMarked: true, year: Today.Year - 18);
+
+        var snapshot = await SnapshotAsync();
+        var shelf = snapshot.Effective.ShelfWeights!;
+
+        Assert.InRange(shelf[1] / shelf[2], 9, 11); // imported on one day
+        Assert.InRange(shelf[30] / shelf[31], 9, 11); // marked as read
+        Assert.DoesNotContain(1L, snapshot.Effective.Weights.Keys);
+        Assert.Equal(snapshot.Effective.Weights[30], snapshot.Effective.Weights[31]);
+    }
+
+    [Fact]
+    public async Task Undated_titles_of_a_list_go_by_the_year_in_the_catalogue()
+    {
+        _dump.AddSeries(700, "A", year: Today.Year, aniListId: 1).AddSeries(701, "B", year: Today.Year - 18, aniListId: 2);
+        OptIn();
+        for (var i = 1; i <= 8; i++)
+        {
+            Library(i, addedDaysAgo: 0);
+        }
+
+        Row(700);
+        Row(701);
+
+        var shelf = (await SnapshotAsync(Store())).Effective.ShelfWeights!;
+
+        Assert.True(shelf[700] > 2 * shelf[701]);
     }
 
     [Fact]

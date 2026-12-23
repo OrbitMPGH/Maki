@@ -2472,7 +2472,7 @@ void AttachOtherStatuses(List<Request> built, Dictionary<long, long> crossRef)
 // -------------------------------------------------------------------------------------------------
 
 // The seed weights a request carries: none, the reader's own scores, or a rule on its dated reads.
-static IReadOnlyDictionary<long, double>? SeedWeightsOf(Variant variant, Request request)
+IReadOnlyDictionary<long, double>? SeedWeightsOf(Variant variant, Request request)
 {
     if (variant.DateWeights is not { } dating)
     {
@@ -2480,13 +2480,28 @@ static IReadOnlyDictionary<long, double>? SeedWeightsOf(Variant variant, Request
     }
 
     var weights = dating.Weigh(
-        request.User, request.SeedDates!, request.Cutoff!.Value, request.Unread, request.Tracker, request.Undated, request.UnreadAdded, request.Ratings);
+        request.User, request.SeedDates!, request.Cutoff!.Value, request.Unread, request.Tracker, request.Undated, request.UnreadAdded, request.Ratings,
+        dating.ReleaseAge ? ReleaseYears(request.Seeds) : null);
     foreach (var id in request.Rereads.Where(weights.ContainsKey))
     {
         weights[id] *= dating.RereadBoost;
     }
 
     return weights;
+}
+
+Dictionary<long, int> ReleaseYears(IEnumerable<long> ids)
+{
+    var years = new Dictionary<long, int>();
+    foreach (var id in ids)
+    {
+        if (index.TryGetRow(id, out var row) && index.YearAt(row) != VectorIndex.Unknown)
+        {
+            years[id] = index.YearAt(row);
+        }
+    }
+
+    return years;
 }
 
 // The titles a page is built from. Under `apprule` a low rating takes a title out, as in the app.
@@ -7854,7 +7869,8 @@ file sealed record Variant(
 /// the seeds and avoids it. Without it every unread seed weighs 1 and ratings are ignored. Not modelled either way: chapter
 /// counts (every read counts as finished) and the add weight of a series added and read in the last weeks.
 /// <c>unreadflat</c>, <c>unreadcap</c> (all unread seeds together, against the read ones), <c>ratingpower</c> and
-/// <c>undatedscale</c> are rules the app does not have.
+/// <c>undatedscale</c> are rules the app does not have. <c>releaseage=true</c> lets the release year stand in where a date says
+/// nothing: undated reads, and unread titles of a day with <c>importsize</c> or more adds. <c>releaseoffset</c> replaces the shipped offset.
 /// </para>
 /// <para>
 /// On requests from <c>eval-temporal.py states</c>, <c>dropavoid</c> avoids the titles dropped early without a score at that
@@ -7889,6 +7905,7 @@ file sealed record SeedDating
     private double UnreadFlat { get; init; } = 1;
     private double UnreadCap { get; init; }
     private double RatingPower { get; init; }
+    public bool ReleaseAge { get; private init; }
     public double RereadBoost { get; private init; } = 1;
 
     public static SeedDating? Apply(SeedDating? current, string key, string value)
@@ -7911,6 +7928,9 @@ file sealed record SeedDating
             "unreadflat" => dating with { UnreadFlat = Number() },
             "unreadcap" => dating with { UnreadCap = Number() },
             "ratingpower" => dating with { RatingPower = Number() },
+            "releaseage" => dating with { ReleaseAge = bool.Parse(value) },
+            "releaseoffset" => dating with { App = dating.App with { ShelfReleaseOffsetYears = Number() } },
+            "importsize" => dating with { App = dating.App with { ShelfImportSize = int.Parse(value, CultureInfo.InvariantCulture) } },
             "dropavoid" => dating with { DropAvoid = Number() },
             "dropevery" => dating with { EveryDrop = bool.Parse(value) },
             "rereadboost" => dating with { RereadBoost = Number() },
@@ -7962,6 +7982,11 @@ file sealed record SeedDating
                 label.Append(CultureInfo.InvariantCulture, $",flat={UnreadFlat},cap={UnreadCap},ratingpower={RatingPower}");
             }
 
+            if (ReleaseAge)
+            {
+                label.Append(CultureInfo.InvariantCulture, $",releaseage:offset={App.ShelfReleaseOffsetYears},import={App.ShelfImportSize}");
+            }
+
             if (DropAvoid > 0)
             {
                 label.Append(CultureInfo.InvariantCulture, $",dropavoid={DropAvoid}{(EveryDrop ? ":every" : string.Empty)}");
@@ -7983,8 +8008,14 @@ file sealed record SeedDating
 
     public Dictionary<long, double> Weigh(
         int user, IReadOnlyDictionary<long, DateOnly> dates, DateOnly cutoff, IReadOnlySet<long> unread, IReadOnlySet<long> tracker,
-        IReadOnlySet<long> undated, IReadOnlyDictionary<long, DateTime> unreadAdded, IReadOnlyDictionary<long, double> ratings)
+        IReadOnlySet<long> undated, IReadOnlyDictionary<long, DateTime> unreadAdded, IReadOnlyDictionary<long, double> ratings,
+        IReadOnlyDictionary<long, int>? released)
     {
+        if (ReleaseAge && !AppRule)
+        {
+            throw new InvalidOperationException("releaseage needs apprule=true.");
+        }
+
         if (!AppRule && (UnreadFlat != 1 || UnreadCap > 0 || RatingPower > 0 || App.ShelfUnreadHalfLifeDays != TasteTuning.Default.ShelfUnreadHalfLifeDays
             || App.ShelfUnreadFloor != TasteTuning.Default.ShelfUnreadFloor))
         {
@@ -8045,7 +8076,7 @@ file sealed record SeedDating
                     weights[id] = UnreadFlat * RecommendationFeedbackPolicy.AddedWeight(added, cutoff.ToDateTime(TimeOnly.MinValue));
                 }
 
-                weights = TasteWeights.FadeUnread(weights, unreadAdded, signals.Values.Max(s => s.LastReadAt), App);
+                weights = TasteWeights.FadeUnread(weights, unreadAdded, signals.Values.Max(s => s.LastReadAt), cutoff, App, released);
             }
 
             double? total = Cap
@@ -8054,7 +8085,7 @@ file sealed record SeedDating
                     weights.Where(w => tracker.Contains(w.Key)).Sum(w => w.Value), unread.Count, App)
                 : null;
             var shelf = TasteWeights.ForShelf(weights, signals, cutoff, App with { ShelfHalfLifeDays = ShelfDays },
-                rated, total, Cap ? App.ShelfMaxShare : MaxShare);
+                rated, total, Cap ? App.ShelfMaxShare : MaxShare, released);
             var reads = signals.Keys.Sum(id => shelf[id]);
             var waiting = AppRule ? unreadAdded.Keys.Sum(id => shelf[id]) : 0;
             if (UnreadCap > 0 && reads > 0 && waiting > UnreadCap * reads)

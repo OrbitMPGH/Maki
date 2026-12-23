@@ -1,4 +1,6 @@
-# v23: unread titles fade by the day they were added (2026-12-23)
+# v23: what unread and undated titles weigh (2026-12-23)
+
+Two steps: unread titles fade by the day they were added, and the release year stands in where a date says nothing ("Release years" below).
 
 Scripts and grades are in `.artifacts/reco-nine/lane-seeds/` (local). Per-reader rows and pages stay local. Nothing was trained, tuning readers only, no confirm look yet. The benchmark is `eval-library-dated.py` (`v20-library-benchmark.md`).
 
@@ -41,7 +43,7 @@ With the momentum table and the page-share table built from its pages (`v21-read
 
 - Applies to a title in the library with no chapter read, no rating and no thumbs up. A status alone does not stop the fade, except Completed, which counts as read.
 - The date is the reader's own add (`AddedToLibraryAtUtc`), else the day the series came into the library (`Series.Added`). The weight of a recent add (1.5 falling to 1) stays and is what fades.
-- Ages count from the newest read or add, not from today. A library imported in one day keeps equal weights. Once something newer is read or added, the whole import steps back together. A pause changes nothing.
+- Ages count from the newest read or add, not from today. Once something newer is read or added, a one-day import steps back together. How its titles share what they weigh is the second step. A pause changes nothing.
 - What was read keeps the weight it had.
 - With a tracker list, `ReadTotal` holds the list to what the *faded* unread titles weigh (at least 20), so the list gains nothing on them. That keeps the owner's choice of v14 and was not measured.
 - Recommended, the Home row and the whole-library part of Discover Weekly use it, and so do whole-library custom rails, the side lanes and the steering card on the Taste page. Series rails, Recent activity, Side interests, the weekly focus and the Taste page's groups and charts read the plain weights and are unchanged. The steering card can now show an old unread title among the ones below neutral, as "Added by you".
@@ -152,6 +154,48 @@ The `full` live rows with other ratings, same tables. 314 readers.
 
 - A single 10 does not take over a shelf. By the formula it holds 0.2% of the seed weight on the median shelf and 23% at most, on a shelf with hardly any other recent read.
 - Where every read is a 10, the fade shows no gain and may lose a little. Power 2 only changes 2.0 to 1.8 there, which moves the result by as much, so a difference of this size is noise.
+
+## Release years where a date says nothing
+
+A read marked in bulk has no date, and a folder scanned in one go gives every title the same add date. Until now those titles all steered alike. Now they share what they weigh together by 1 / (2 + years since release):
+
+- Undated reads, in `TasteWeights.ForShelf`. Next to dated reads they keep their tenth as a group. In a library without any read date they keep the whole read weight.
+- Unread titles of a day with 20 or more unread adds (`ShelfImportSize`), in `TasteWeights.FadeUnread`. The group keeps what the fade leaves it.
+- Dated reads, single adds, and rated or liked unread titles keep their weight. So do all requests with chosen seeds and the Taste page's groups and charts, which read the plain weights. The steering card and the side lanes follow the shelf weights.
+
+The year is `Series.Year`, already on the row the snapshot reads. For titles only a tracker list has it comes with the catalogue read that checks their content rating. No query was added. Whole calendar years are used, because the weights are in a cache key and should not change every day. An unknown year counts as 15 years. That hardly matters: 15 of 373,000 seeds lack one.
+
+Against the fade alone, both with the momentum table and its page-share table. The import rows are the whole `full` shelf as unread titles added on one day, without ratings (`lane-seeds/derive_folder.py`).
+
+| rows | fade alone | startN@40 | first ten | no shared franchise or creator | out for a year | `passed` | overlap, before and change |
+|---|---|---|---|---|---|---|---|
+| whole shelf imported in one day, live | 0.0302 | +0.0235 [+0.0157, +0.0327] | +4.5 [+1.0, +8.0] | +0.0196 [+0.0108, +0.0303] | +0.0207 [+0.0116, +0.0307] | -5.57 [-6.59, -4.60] | 0.74, +0.49 [+0.38, +0.61] |
+| whole shelf imported in one day, yearly | 0.0627 | +0.0175 [+0.0145, +0.0207] | +6.9 [+4.9, +9.0] | +0.0164 [+0.0137, +0.0192] | +0.0088 [+0.0055, +0.0120] | -3.01 [-3.55, -2.44] | 0.97, +0.28 [+0.23, +0.34] |
+| `nodates`, live | 0.0312 | +0.0216 [+0.0138, +0.0308] | +3.8 [+0.6, +7.0] | +0.0160 [+0.0090, +0.0239] | +0.0180 [+0.0093, +0.0279] | -5.00 [-5.97, -4.09] | 0.70, +0.35 [+0.25, +0.45] |
+| `nodates`, yearly | 0.0642 | +0.0162 [+0.0133, +0.0191] | +5.7 [+3.7, +7.8] | +0.0147 [+0.0122, +0.0171] | +0.0070 [+0.0042, +0.0099] | -3.00 [-3.52, -2.45] | 0.95, +0.23 [+0.19, +0.28] |
+| up to 20 dated reads, the rest imported in one day, live | 0.0464 | +0.0034 [+0.0002, +0.0073] | -0.7 [-2.0, +0.7] | +0.0034 [+0.0002, +0.0074] | +0.0016 [-0.0009, +0.0044] | -0.51 [-0.82, -0.19] | 0.88, +0.07 [+0.04, +0.11] |
+| up to 20 dated reads, the rest imported in one day, 2024 | 0.0825 | +0.0011 [-0.0005, +0.0028] | +0.0 [-2.2, +1.9] | +0.0013 [-0.0001, +0.0028] | +0.0001 [-0.0017, +0.0019] | -0.23 [-0.51, +0.04] | 0.71, +0.06 [+0.04, +0.08] |
+| `full`, live | 0.0571 | +0.0011 [-0.0004, +0.0031] | -0.6 [-1.6, +0.0] | +0.0005 [-0.0018, +0.0030] | +0.0010 [-0.0007, +0.0030] | -0.11 [-0.40, +0.18] | 1.02, +0.02 [+0.00, +0.05] |
+| `full`, 2024, 2026 | 0.0906 | +0.0004 [-0.0006, +0.0014] | +0.2 [-0.9, +1.3] | +0.0007 [-0.0000, +0.0015] | +0.0004 [-0.0005, +0.0015] | -0.15 [-0.30, -0.00] | 0.82, +0.01 [+0.01, +0.02] |
+| `small`, live | 0.0478 | +0.0002 [-0.0001, +0.0006] | -0.3 [-1.0, +0.0] | +0.0002 [-0.0000, +0.0005] | +0.0002 [-0.0001, +0.0006] | -0.02 [-0.08, +0.05] | 0.90, +0.01 [-0.00, +0.02] |
+| `small`, 2024, 2026 | 0.0841 | +0.0003 [+0.0001, +0.0005] | +0.3 [+0.0, +0.7] | +0.0003 [+0.0001, +0.0006] | +0.0003 [+0.0000, +0.0006] | -0.01 [-0.06, +0.03] | 0.80, +0.00 [-0.00, +0.01] |
+
+Undated reads alone, without the import rule:
+
+| rows | startN@40 | overlap |
+|---|---|---|
+| `full`, live | +0.0003 [-0.0007, +0.0013] | +0.01 [-0.01, +0.03] |
+| `full`, 2024, 2026 | +0.0004 [-0.0005, +0.0015] | +0.01 [+0.00, +0.02] |
+| `small`, live | +0.0000 [+0.0000, +0.0000] | +0.00 [+0.00, +0.00] |
+| `small`, 2024, 2026 | +0.0000 [+0.0000, +0.0000] | +0.00 [+0.00, +0.00] |
+
+- **A library without useful dates gains on every cutoff**, about 70% live and 25% yearly on the lead figure, and its pages hold fewer famous titles (`passed`).
+- **Overlap rises beyond the usual limit of 0.3 points live on both of those shapes.** Live, the undated library ends at 1.05 points, close to the 1.02 of the same readers with dates, and the import at 1.23. Yearly they end at 1.18 and 1.25, above the 0.92 with dates. Pages drawn to newer titles have more in common with each other.
+- Libraries with dates stay level. Nothing on them falls clearly.
+- The offset of 2 years was chosen in the table stand-in (1 / (2 + a), 1 / (3 + a) and halving every 2 to 12 years, all better than alike weights) and not swept again in the engine. The import size of 20 was not swept: 7 to 9% of the unread titles in these lists sit on such a day.
+- `.simulated` library: 38 of its 126 titles came in on one day. 4 of the first ten titles change, 6 of 20 and 8 of 40. The large genres stay (Shounen 27 to 30, Romance 25 to 24), manga against manhwa goes from 24/16 to 22/18.
+
+Harness: `releaseage=true` next to `apprule=true`, with `releaseoffset` and `importsize`. Without it the pages are the same to the byte.
 
 ## Limits
 

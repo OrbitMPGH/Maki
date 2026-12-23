@@ -137,6 +137,19 @@ public sealed record TasteTuning(
     public double ShelfUnreadFloor { get; init; } = 0.1;
 
     /// <summary>
+    /// Where a date says nothing about the reader (a read without one, or a day on which a whole folder was
+    /// imported), a series weighs 1 / (this + years since it was released). Lower favours new series more,
+    /// 0 or less turns it off. See distribution/history/v23-unread-seeds.md.
+    /// </summary>
+    public double ShelfReleaseOffsetYears { get; init; } = 2;
+
+    /// <summary>The age in years of a series whose release year is unknown.</summary>
+    public int ShelfUnknownReleaseYears { get; init; } = 15;
+
+    /// <summary>Unread series added on one day from which that day counts as an import.</summary>
+    public int ShelfImportSize { get; init; } = 20;
+
+    /// <summary>
     /// Multiplier on the seed weight of a shelf series with no rating and no chapter read. 1 ships.
     /// Measurement only: an unread add otherwise steers at 1.0 to 1.5, the same as a series read
     /// halfway. See distribution/history, "v9: series the reader data does not cover".

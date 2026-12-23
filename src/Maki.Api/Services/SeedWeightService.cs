@@ -129,8 +129,8 @@ public record SeedSnapshot(
         $"|{string.Join(',', (EffectiveSignals ?? Signals).OrderBy(x => x.Key)
             .Select(x => $"{x.Key}={x.Value.Completed}/{x.Value.Seconds}/{x.Value.LastReadAt?.Ticks}/{(x.Value.StatusCompleted ? 1 : 0)}/{x.Value.KnownChapters}"))}" +
         $"|{string.Join(',', Avoided.OrderBy(x => x.Key).Select(x => $"{x.Key}={x.Value:F4}"))}" +
-        (ReadElsewhere.Count == 0 ? "" : $"|{string.Join(',', ReadElsewhere.Order())}|{NewestRead?.Ticks}" +
-            $"|{string.Join(',', (Effective.ShelfWeights ?? Effective.Weights).OrderBy(x => x.Key).Select(x => $"{x.Key}={x.Value:F4}"))}"))))[..32];
+        $"|{string.Join(',', (Effective.ShelfWeights ?? Effective.Weights).OrderBy(x => x.Key).Select(x => $"{x.Key}={x.Value:F4}"))}" +
+        (ReadElsewhere.Count == 0 ? "" : $"|{string.Join(',', ReadElsewhere.Order())}|{NewestRead?.Ticks}"))))[..32];
 }
 
 /// <summary>
@@ -312,6 +312,7 @@ public class SeedWeightService(BehavioralTasteService taste, TasteTuning tuning,
                     .FirstOrDefault(),
                 s.Status,
                 s.TotalChapters,
+                s.Year,
             })
             .OrderBy(r => r.Id)
             .ThenBy(r => r.SeriesId)
@@ -341,7 +342,8 @@ public class SeedWeightService(BehavioralTasteService taste, TasteTuning tuning,
                 r.TotalChapters,
                 r.UserState?.Status ?? ReadingStatus.PlanToRead,
                 r.UserState is not null &&
-                    (r.UserState.Status != ReadingStatus.PlanToRead || r.UserState.StatusChangedAt is not null)))
+                    (r.UserState.Status != ReadingStatus.PlanToRead || r.UserState.StatusChangedAt is not null),
+                r.Year))
             .ToList();
         var observedIds = observedRows.Select(r => r.Id).Distinct().ToList();
 
@@ -472,8 +474,9 @@ public class SeedWeightService(BehavioralTasteService taste, TasteTuning tuning,
 
         var rated = positiveRows.Where(r => r.Rating is >= 1 and <= 10 || r.Provisional is >= 1 and <= 10)
             .Select(r => r.Id).ToHashSet();
+        var released = positiveRows.Where(r => r.Year > 0).GroupBy(r => r.Id).ToDictionary(g => g.Key, g => g.Min(r => r.Year!.Value));
         var trackerSignals = await SeedFromTrackersAsync(
-            trackers, shelfIds, liked, disliked, ignored, allowed, avoided, effectiveWeights, rated,
+            trackers, shelfIds, liked, disliked, ignored, allowed, avoided, effectiveWeights, rated, released,
             effectiveSignals.Values.Count(s => s.LastReadAt is not null), now, ct);
 
         // Anime signals last, so every stronger kind of evidence is already in hand: a title on the
@@ -513,7 +516,7 @@ public class SeedWeightService(BehavioralTasteService taste, TasteTuning tuning,
             foreach (var group in groups)
             {
                 if (group.MangaBakaId is not { } id || precedence.Supersedes(id) ||
-                    withinCeiling is not null && !withinCeiling.Contains(id))
+                    withinCeiling is not null && !withinCeiling.ContainsKey(id))
                 {
                     continue;
                 }
@@ -554,10 +557,11 @@ public class SeedWeightService(BehavioralTasteService taste, TasteTuning tuning,
             }
 
             var newestRead = effectiveSignals.Values.Concat(elsewhere.Values).Max(s => s.LastReadAt);
-            var weights = TasteWeights.FadeUnread(effectiveWeights, waiting, newestRead, tuning);
+            var today = DateOnly.FromDateTime(now);
+            var weights = TasteWeights.FadeUnread(effectiveWeights, waiting, newestRead, today, tuning, released);
             return trackers.Titles.Count == 0
-                ? TasteWeights.ForShelf(weights, effectiveSignals, DateOnly.FromDateTime(now), tuning, rated)
-                : WithTrackers(weights, effectiveSignals, elsewhere, positiveIdSet, rated, DateOnly.FromDateTime(now));
+                ? TasteWeights.ForShelf(weights, effectiveSignals, today, tuning, rated, released: released)
+                : WithTrackers(weights, effectiveSignals, elsewhere, positiveIdSet, rated, released, today);
         }
 
         var shelfWeights = ShelfWeights(trackerSignals);
@@ -684,12 +688,13 @@ public class SeedWeightService(BehavioralTasteService taste, TasteTuning tuning,
 
     /// <summary>
     /// Adds the titles only the tracker lists have: a low score to <paramref name="avoided"/>, the rest
-    /// to <paramref name="weights"/>, and to <paramref name="rated"/> when a score or a thumbs up set it. Returns the read signal of each one that seeds.
+    /// to <paramref name="weights"/> with its year to <paramref name="released"/>, and to <paramref name="rated"/>
+    /// when a score or a thumbs up set it. Returns the read signal of each one that seeds.
     /// </summary>
     private async Task<Dictionary<long, SeriesReadSignal>> SeedFromTrackersAsync(
         TrackerEvidence trackers, IReadOnlySet<long> shelf, IReadOnlySet<long> liked, IReadOnlySet<long> disliked,
         IReadOnlySet<long> ignored, IReadOnlyList<string> allowed, Dictionary<long, double> avoided,
-        Dictionary<long, double> weights, HashSet<long> rated, int datedOnShelf, DateTime now, CancellationToken ct)
+        Dictionary<long, double> weights, HashSet<long> rated, Dictionary<long, int> released, int datedOnShelf, DateTime now, CancellationToken ct)
     {
         var signals = new Dictionary<long, SeriesReadSignal>();
         var titles = trackers.Titles.Values
@@ -703,7 +708,11 @@ public class SeedWeightService(BehavioralTasteService taste, TasteTuning tuning,
         var withinCeiling = await WithinCeilingAsync(titles.Select(t => t.MangaBakaId).ToList(), allowed, ct);
         if (withinCeiling is not null)
         {
-            titles.RemoveAll(t => !withinCeiling.Contains(t.MangaBakaId));
+            titles.RemoveAll(t => !withinCeiling.ContainsKey(t.MangaBakaId));
+            foreach (var (id, year) in withinCeiling.Where(x => x.Value > 0))
+            {
+                released[id] = year!.Value;
+            }
         }
 
         var today = DateOnly.FromDateTime(now);
@@ -737,7 +746,7 @@ public class SeedWeightService(BehavioralTasteService taste, TasteTuning tuning,
     private Dictionary<long, double> WithTrackers(
         IReadOnlyDictionary<long, double> weights, IReadOnlyDictionary<long, SeriesReadSignal> shelfSignals,
         IReadOnlyDictionary<long, SeriesReadSignal> trackerSignals, IReadOnlySet<long> shelfSeeds,
-        IReadOnlySet<long> rated, DateOnly today)
+        IReadOnlySet<long> rated, IReadOnlyDictionary<long, int> released, DateOnly today)
     {
         var signals = shelfSignals.Concat(trackerSignals).ToDictionary(x => x.Key, x => x.Value);
         double Total(IEnumerable<long> ids) => ids.Sum(id => weights.GetValueOrDefault(id, TasteWeights.Neutral));
@@ -745,7 +754,7 @@ public class SeedWeightService(BehavioralTasteService taste, TasteTuning tuning,
         var total = TasteWeights.ReadTotal(
             Total(shelfSignals.Keys.Where(Read)), Total(trackerSignals.Keys),
             Total(weights.Keys.Union(shelfSeeds).Where(id => !Read(id))), tuning);
-        return TasteWeights.ForShelf(weights, signals, today, tuning, rated, total, tuning.ShelfMaxShare);
+        return TasteWeights.ForShelf(weights, signals, today, tuning, rated, total, tuning.ShelfMaxShare, released);
     }
 
     /// <summary>
@@ -833,14 +842,14 @@ public class SeedWeightService(BehavioralTasteService taste, TasteTuning tuning,
     private sealed record SeedRow(
         int SeriesId, long Id, double? Rating, DateTime? AddedAt, DateTime LibraryAdded, double? Provisional = null, bool Completed = false,
         int? TotalChapters = null, ReadingStatus UserStatus = ReadingStatus.PlanToRead,
-        bool HasPersonalStatus = false);
+        bool HasPersonalStatus = false, int? Year = null);
 
     /// <summary>
-    /// The subset of <paramref name="ids"/> the dump rates at or below the reader's ceiling, or null
+    /// The subset of <paramref name="ids"/> the dump rates at or below the reader's ceiling, with release years, or null
     /// when there is no dump to ask. Null rather than an empty set so a missing catalogue leaves the
     /// anime rows alone instead of silently dropping every one of them.
     /// </summary>
-    private async Task<HashSet<long>?> WithinCeilingAsync(
+    private async Task<Dictionary<long, int?>?> WithinCeilingAsync(
         IReadOnlyList<long> ids, IReadOnlyList<string> allowed, CancellationToken ct)
     {
         if (catalogue is null || ids.Count == 0 || !await catalogue.IsAvailableAsync(ct))
@@ -849,9 +858,10 @@ public class SeedWeightService(BehavioralTasteService taste, TasteTuning tuning,
         }
 
         return (await catalogue.GetByIdsAsync(ids, allowed, ct))
-            .Select(hit => long.TryParse(hit.ProviderId, out var id) ? id : -1)
-            .Where(id => id > 0)
-            .ToHashSet();
+            .Select(hit => (Id: long.TryParse(hit.ProviderId, out var id) ? id : -1, hit.Year))
+            .Where(hit => hit.Id > 0)
+            .DistinctBy(hit => hit.Id)
+            .ToDictionary(hit => hit.Id, hit => hit.Year);
     }
 
     /// <summary>
