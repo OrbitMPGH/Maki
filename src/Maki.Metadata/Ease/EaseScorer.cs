@@ -108,6 +108,7 @@ public static class EaseScorer
     /// <summary>
     /// SOH-paged counterpart of <see cref="Score"/> indexed by <paramref name="table"/> item index,
     /// avoiding LOH dictionary allocations on concurrent recommendation scans.
+    /// <paramref name="isEligible"/> is asked from several threads at once.
     /// </summary>
     internal static PagedScoreBuffer ScorePaged(
         EaseTable table,
@@ -246,6 +247,16 @@ public static class EaseScorer
     /// <summary>Whether the factor model has a say: the file carries one and its share is above 0.</summary>
     private static bool Mixes(EaseTable table, EaseTuning tuning) => tuning.FactorShare > 0 && table.Factors is not null;
 
+    /// <summary>
+    /// Runs <paramref name="work"/> on every range of <paramref name="count"/>, some at a time. A range
+    /// starts on a multiple of 64, so two of them never write the same word of a bit set.
+    /// </summary>
+    private static void InBlocks(int count, CancellationToken ct, Action<int, int> work) =>
+        Parallel.For(0, (count + BlockSize - 1) / BlockSize, new ParallelOptions { CancellationToken = ct },
+            block => work(block * BlockSize, Math.Min((block + 1) * BlockSize, count)));
+
+    private const int BlockSize = 4096;
+
     private static bool Has(ulong[] bits, int item) => (bits[item >> 6] & (1UL << (item & 63))) != 0;
 
     /// <summary>
@@ -296,16 +307,20 @@ public static class EaseScorer
 
         var bits = new ulong[seedBits.Length];
         var shown = 0;
-        for (var item = 0; item < table.ItemCount; item++)
+        InBlocks(table.ItemCount, ct, (first, end) =>
         {
-            if (!Has(seedBits, item) && (isEligible is null || isEligible(table.ItemIdAt(item))))
+            var found = 0;
+            for (var item = first; item < end; item++)
             {
-                bits[item >> 6] |= 1UL << (item & 63);
-                shown++;
+                if (!Has(seedBits, item) && (isEligible is null || isEligible(table.ItemIdAt(item))))
+                {
+                    bits[item >> 6] |= 1UL << (item & 63);
+                    found++;
+                }
             }
-        }
 
-        ct.ThrowIfCancellationRequested();
+            Interlocked.Add(ref shown, found);
+        });
         var titles = Math.Min(shown, Math.Max(1, tuning.FactorNormTitles));
         var best = new TopRowHeap<double>(titles);
         for (var i = 0; i < scores.TouchedCount; i++)
@@ -321,7 +336,8 @@ public static class EaseScorer
         // Native rather than pooled: two paged buffers of 40,000 titles outgrow the page pool.
         using var denseBuffer = NativeBuffer.Alloc((long)factors.Count * sizeof(float));
         var dense = denseBuffer.AsSpan<float>(factors.Count);
-        factors.Score(shelf, dense);
+        var vector = shelf.ToArray();
+        InBlocks(factors.Count, ct, (first, end) => factors.Score(vector, first, denseBuffer.AsSpan<float>(factors.Count)[first..end]));
         for (var row = 0; row < dense.Length; row++)
         {
             if (!tuning.KeepNegative)

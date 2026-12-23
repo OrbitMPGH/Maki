@@ -130,7 +130,8 @@ public sealed class EaseFactorTests : IDisposable
         var shelf = new float[dims];
         Assert.True(factors.TryFold(seeds.Select(s => ((int)(s.Key - 101), s.Value)), shelf));
         var scores = new float[model.Count];
-        factors.Score(shelf, scores);
+        factors.Score(shelf, 0, scores.AsSpan(0, 17));
+        factors.Score(shelf, 17, scores.AsSpan(17));
 
         var expected = Reference(model, seeds, settings);
         for (var i = 0; i < scores.Length; i++)
@@ -350,6 +351,32 @@ public sealed class EaseFactorTests : IDisposable
             .Where(i => eligible(table.ItemIdAt(i))).Select(i => scores.Get(i)).ToList();
         Assert.All(Enumerable.Range(0, scores.TouchedCount), i => Assert.InRange(scores.Get(scores.TouchedAt(i)), -1, 1));
         Assert.Equal(visible.Count > 0 && visible.Max() > 0 ? 1 : 0, visible.DefaultIfEmpty(0).Max(), 1e-9);
+    }
+
+    [Fact]
+    public void A_table_scored_in_blocks_gives_every_title_the_score_of_one_pass()
+    {
+        var table = Table(Model(10_000));
+        var factors = table.Factors!;
+        long[] seeds = [101, 4_300, 9_000];
+        bool Shown(long id) => id % 3 != 0;
+        var vector = new float[Dims];
+        Assert.True(factors.TryFold(
+            seeds.Select(id => (table.TryGetItem(id, out var item) && factors.TryGetRow(item, out var row) ? row : -1, 1.0)), vector));
+        var once = new float[factors.Count];
+        factors.Score(vector, 0, once);
+        var best = Enumerable.Range(0, once.Length)
+            .Where(row => table.ItemIdAt(factors.ItemAt(row)) is var id && Shown(id) && !seeds.Contains(id)).Max(row => once[row]);
+
+        using var scores = EaseScorer.ScorePaged(
+            table, seeds, null, EaseTuning.Default with { FactorShare = 1, FactorFit = false }, Shown);
+
+        for (var row = 0; row < once.Length; row++)
+        {
+            var item = factors.ItemAt(row);
+            var expected = seeds.Contains(table.ItemIdAt(item)) ? 0 : Math.Clamp((double)once[row] / best, -1, 1);
+            Assert.Equal(expected, scores.Get(item), 1e-9);
+        }
     }
 
     [Fact]
