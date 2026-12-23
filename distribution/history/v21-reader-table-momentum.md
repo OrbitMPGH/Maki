@@ -123,7 +123,7 @@ The points fall by about 40% in three months, but the intervals overlap, so a fa
 
 - `RecommendationService`: whole-shelf pages, also without the ranker, and rows made from two or more chosen series (Recent activity, Side interests, weekly focus, custom rails), which use the blend. Without the ranker the table changes little on live: +0.0009 [-0.0011, +0.0028] on `full`, +0.0026 [+0.0002, +0.0052] on `small`, overlap up 0.03 and 0.06 points. The small rows were not graded on their own.
 - `SimilarSeriesService` and `RabbitHoleService` pass `ease: false`. One seed never reads it (`EaseTuning.MinSeeds` 2). MangaUpdates human pairs, 400 tuning requests: one seed identical, three seeds -0.0015 [-0.0090, +0.0059] nDCG@40.
-- No class named `TasteSpace` exists in the app. The taste vectors are a separate file, and nothing in them comes from this table.
+- The taste vectors are a separate file. Nothing in them comes from this table.
 - The card line "Readers who finished X also finished this" comes from the co-read graph. `AttributeEase` would write it from this table too, but only for one fitted on finished lists alone (`EaseTable.CompletionOnly`), which this is not.
 - The scorer divides by the best candidate, so the size of the multiplier does not matter, only its spread.
 
