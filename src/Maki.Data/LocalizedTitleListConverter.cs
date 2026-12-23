@@ -78,7 +78,8 @@ internal static class LocalizedTitleListConverter
             reader.Read();
             return titles;
         }
-        catch (JsonException)
+        // InvalidOperationException: half a surrogate pair in a string.
+        catch (Exception e) when (e is JsonException or InvalidOperationException)
         {
             return [];
         }

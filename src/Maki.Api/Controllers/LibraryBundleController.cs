@@ -48,7 +48,11 @@ public class LibraryBundleController(
                 return (filters, tags, ratings, sources, upgradeProfiles, newChapters);
             });
 
-        var series = await ScopedBundleRunner.RunInlineAsync<SeriesController>(HttpContext, (c, _) => c.ListAsync(NewChaptersAsync(), ct));
+        var newChaptersTask = NewChaptersAsync();
+        // A list that fails first leaves these two unawaited.
+        ScopedBundleRunner.ObserveFaults(lookupsTask);
+        ScopedBundleRunner.ObserveFaults(newChaptersTask);
+        var series = await ScopedBundleRunner.RunInlineAsync<SeriesController>(HttpContext, (c, _) => c.ListAsync(newChaptersTask, ct));
         var (filters, tags, ratings, sources, upgradeProfiles, _) = await lookupsTask;
 
         return Ok(new

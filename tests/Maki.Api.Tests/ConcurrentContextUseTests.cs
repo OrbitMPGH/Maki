@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 
 namespace Maki.Api.Tests;
 
@@ -15,6 +16,7 @@ public class ConcurrentContextUseTests : IDisposable
         _db.SeedSeries("One");
         _db.SeedSeries("Two");
         await using var db = _db.NewContext();
+        Assert.Equal("ThreadConcurrencyDetector", db.GetService<IConcurrencyDetector>().GetType().Name);
         using var reading = new ManualResetEventSlim();
         using var tried = new ManualResetEventSlim();
 

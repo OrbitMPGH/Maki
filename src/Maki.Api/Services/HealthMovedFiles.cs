@@ -75,7 +75,6 @@ public static class HealthMovedFiles
             .Where(f => names.Contains(FileName(f.RelativePath)))
             .ToList();
         if (candidates.Count == 0) return [];
-        var candidatesByName = candidates.ToLookup(c => FileName(c.RelativePath), NameComparer);
 
         // A path a chapter file already names belongs to that record, whatever its inventory row says.
         var claimed = (await db.ChapterFiles.AsNoTracking()
@@ -89,6 +88,13 @@ public static class HealthMovedFiles
         int? OwnerOf(int rootId, string path) => series
             .Where(s => s.RootFolderId == rootId && HealthMatchService.Contains(s.FolderName, path))
             .OrderByDescending(s => s.FolderName.Length).Select(s => (int?)s.Id).FirstOrDefault();
+        // Inside another series' folder a file belongs to that series, however alike the names. Grouped by
+        // that first: with a whole library missing, thousands of series each have their own "Chapter 001.cbz".
+        var candidatesIn = candidates
+            .Where(c => !claimed.Contains((c.RootFolderId, LibraryPaths.ComparisonKey(c.RelativePath))))
+            .GroupBy(c => (c.RootFolderId, Folder: c.RelativePath[..^FileName(c.RelativePath).Length]))
+            .GroupBy(folder => (folder.Key.RootFolderId, Owner: OwnerOf(folder.Key.RootFolderId, folder.First().RelativePath)))
+            .ToDictionary(g => g.Key, g => g.SelectMany(folder => folder).ToLookup(c => FileName(c.RelativePath), NameComparer));
 
         var candidateIds = candidates.Select(c => c.Id).ToArray();
         var candidatePages = (await db.HealthFiles.AsNoTracking().Where(f => EF.Parameter(candidateIds).Contains(f.Id))
@@ -112,11 +118,10 @@ public static class HealthMovedFiles
             if (!records.TryGetValue(m.ChapterFileId, out var record)) continue;
             var name = FileName(m.RelativePath);
             var options = new List<Found>();
-            foreach (var c in candidatesByName[name].Where(c => c.RootFolderId == m.RootFolderId))
+            var own = candidatesIn.GetValueOrDefault((m.RootFolderId, (int?)record.SeriesId))?[name] ?? [];
+            var unowned = candidatesIn.GetValueOrDefault((m.RootFolderId, null))?[name] ?? [];
+            foreach (var c in own.Concat(unowned))
             {
-                if (claimed.Contains((c.RootFolderId, LibraryPaths.ComparisonKey(c.RelativePath)))) continue;
-                // Inside another series' folder it belongs to that series, however alike the names.
-                if (OwnerOf(c.RootFolderId, c.RelativePath) is { } owner && owner != record.SeriesId) continue;
                 var pages = candidatePages.GetValueOrDefault(c.Id) ?? [];
                 var hashes = oldHashes[m.Id].ToList();
                 var evidence =

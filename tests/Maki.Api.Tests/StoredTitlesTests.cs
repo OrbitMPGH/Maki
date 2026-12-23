@@ -11,6 +11,7 @@ public class StoredTitlesTests : IDisposable
 
     [Theory]
     [InlineData("""[{"Title":"Berserk","Language":"en"},{"Title":"\u30d9\u30eb","Language":null}]""", "Berserk|en;ベル|")]
+    [InlineData("""[{"Language":"\uD800"}]""", "")]
     [InlineData("""[{"language":"ja","TITLE":"ベルセルク 🗡"}]""", "ベルセルク 🗡|ja")]
     [InlineData("""["Old \"form\"", "", "Another"]""", "Old \"form\"|;Another|")]
     [InlineData("""[{"Extra":{"Title":"no"},"Title":"Yes","More":[1,[2]],"Language":"es"}, 5, [["x"]], null, "Last"]""", "Yes|es;Last|")]
