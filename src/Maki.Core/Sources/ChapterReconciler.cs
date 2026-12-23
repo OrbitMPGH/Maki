@@ -47,6 +47,15 @@ public sealed class FloorDecision(decimal floor)
     /// <summary>Per mapping, the numbers that are parts, in reading order. On a pending floor, the candidates.</summary>
     public Dictionary<string, IReadOnlyList<decimal>> Parts { get; } = [];
 
+    /// <summary>
+    /// On an agreed split, runs whose last part was left out for being short, with it in. Dropping it is right
+    /// beside a whole that may not hold it; joined without one, the chapter would lose its ending.
+    /// </summary>
+    public Dictionary<string, IReadOnlyList<decimal>> LongerParts { get; } = [];
+
+    /// <summary>On an agreed split, a mapping lists some of the parts but not the run, so the floor cannot join yet.</summary>
+    public bool SomeListedPartly { get; internal set; }
+
     /// <summary>Mappings whose own whole chapter stands for the floor. On a pending floor, the candidates.</summary>
     public List<string> Wholes { get; } = [];
 
@@ -73,7 +82,11 @@ public sealed class FloorDecision(decimal floor)
     public List<(string Mapping, decimal Number)> MissingPages { get; } = [];
 }
 
-/// <summary>One whole upload compared with one mapping's parts, page by page or (<paramref name="Method"/> "strip") as strips.</summary>
+/// <summary>
+/// One whole upload compared with one mapping's parts, page by page or (<paramref name="Method"/> "strip") as
+/// strips. With <paramref name="Method"/> "parts" there is no whole: the parts were compared with each other,
+/// and the shares are what each pair has in common.
+/// </summary>
 public sealed record PageCheck(
     string WholeMapping, string PartsMapping, string Verdict, IReadOnlyList<double> Shares, double Cover, string Method = "pages");
 
@@ -114,6 +127,9 @@ public static partial class ChapterReconciler
 
     /// <summary>A third or later sub-chapter this small against the parts before it is an extra.</summary>
     private const double TinyTail = 0.5;
+
+    /// <summary>A short last part with fewer pages than this is an afterword or credits, not the chapter's ending.</summary>
+    private const int MinTailPages = 6;
 
     /// <summary>Plain floors two mappings must both have counted before their page scale is trusted.</summary>
     private const int ScaleFloors = 3;
@@ -266,6 +282,7 @@ public static partial class ChapterReconciler
                 Settle(d, FoldState.AgreedSplit, floor < settled ? "agreedSplit" : "agreedSplitNewest");
                 d.Fold = floor < settled;
                 AddParts(d, longRuns, int.MaxValue);
+                AddShortTails(d, listings);
                 continue;
             }
 
@@ -430,11 +447,18 @@ public static partial class ChapterReconciler
     /// stored before strips existed are fetched again. A mapping still waiting on evidence never holds up
     /// another mapping whose parts already matched: those fold, and the waiting ones move to
     /// <see cref="FloorDecision.Waiting"/>. <paramref name="hashesOf"/> gives a chapter's stored hashes, or
-    /// null when none are stored. Only a merged floor is touched: page counts and the pair rule nominate,
-    /// the pages decide.
+    /// null when none are stored. Page counts and the pair rule nominate, the pages decide. An agreed split
+    /// below the newest floor has no whole to hold it to, so its parts are held to each other
+    /// (<see cref="CheckParts"/>); no other floor is touched.
     /// </summary>
     public static void CheckPages(FloorDecision d, Func<string, decimal, PageEvidence?> hashesOf)
     {
+        if (d is { State: FoldState.AgreedSplit, Fold: true })
+        {
+            CheckParts(d, hashesOf);
+            return;
+        }
+
         if (d.State != FoldState.Merged)
         {
             return;
@@ -549,6 +573,70 @@ public static partial class ChapterReconciler
         }
     }
 
+    /// <summary>
+    /// No source lists the whole, so nothing shows that x.1 and x.2 make up x: sites also number one chapter
+    /// from two groups that way, and joining those would show it twice. The parts become x only when every
+    /// mapping lists the same run and no two parts of any mapping share their pages
+    /// (<see cref="ChapterPageMatch.CompareParts"/>). Rows are shared between mappings by number, so one
+    /// mapping that differs, or is still to be hashed, holds the floor for all of them.
+    /// </summary>
+    private static void CheckParts(FloorDecision d, Func<string, decimal, PageEvidence?> hashesOf)
+    {
+        d.Nominated = d.Reason;
+        d.Fold = false;
+        foreach (var (mapping, longer) in d.LongerParts)
+        {
+            d.Parts[mapping] = longer;
+        }
+
+        var runs = d.Parts.Values.ToList();
+        if (runs.Any(r => r.Contains(d.Floor)))
+        {
+            // "f, f.2": the row of f is part 1 itself, and its links and reads stand for part 1 only.
+            Settle(d, FoldState.Keep, "partOneIsTheWholeNumber");
+            return;
+        }
+
+        if (d.SomeListedPartly || runs.Any(r => !r.SequenceEqual(runs[0])))
+        {
+            Settle(d, FoldState.Keep, "partsDisagree");
+            return;
+        }
+
+        var verdicts = new List<PartsVerdict>();
+        foreach (var (mapping, numbers) in d.Parts)
+        {
+            var parts = numbers.Select(n => hashesOf(mapping, n)).ToList();
+            var missing = numbers.Where((_, i) => parts[i]?.Strip is null).ToList();
+            if (missing.Count > 0)
+            {
+                d.MissingPages.AddRange(missing.Select(n => (mapping, n)));
+                continue;
+            }
+
+            var result = ChapterPageMatch.CompareParts([.. parts.OfType<PageEvidence>()]);
+            d.PageChecks.Add(new PageCheck(
+                string.Empty, mapping, result.Verdict.ToString(), [.. result.Shares.Select(s => Math.Round(s, 2))], 0, "parts"));
+            verdicts.Add(result.Verdict);
+        }
+
+        if (verdicts.Any(v => v != PartsVerdict.Separate))
+        {
+            // Settled whatever the others say, so nothing more is fetched for it.
+            d.MissingPages.Clear();
+            Settle(d, FoldState.Keep, verdicts.Contains(PartsVerdict.Overlap) ? "partsOverlap" : "partsUnsure");
+        }
+        else if (d.MissingPages.Count > 0)
+        {
+            Settle(d, FoldState.Pending, "needsPageCheck");
+        }
+        else
+        {
+            Settle(d, FoldState.AgreedSplit, "partsSeparate");
+            d.Fold = true;
+        }
+    }
+
     private static PageCheck Check(string whole, string mapping, PageMatchResult result, string method) =>
         new(whole, mapping, result.Verdict.ToString(), [.. result.Shares.Select(s => Math.Round(s, 2))], Math.Round(result.Cover, 2), method);
 
@@ -564,6 +652,25 @@ public static partial class ChapterReconciler
         {
             d.Parts[mapping] = [.. run.Take(k).Select(e => e.Number)];
         }
+    }
+
+    private static void AddShortTails(FloorDecision d, IReadOnlyList<ReconcileListing> listings)
+    {
+        var titled = listings.SelectMany(l => l.Entries).Where(e => IsExtraTitle(e.Title)).Select(e => Key(e.Number)).ToHashSet();
+        foreach (var listing in listings.Where(l => d.Parts.ContainsKey(l.Mapping)))
+        {
+            var kept = d.Parts[listing.Mapping];
+            var (_, run, _) = RunOf(listing.Entries, d.Floor, titled, keepTail: true);
+            var longer = run.TakeWhile((e, i) => i < kept.Count || listings.SelectMany(l => l.Entries)
+                .Where(o => o.Number == e.Number).All(o => Pages(o) is null or >= MinTailPages)).ToList();
+            if (kept[0] != d.Floor && longer.Count > kept.Count)
+            {
+                d.LongerParts[listing.Mapping] = [.. longer.Select(e => e.Number)];
+            }
+        }
+
+        var parts = d.Parts.Values.Concat(d.LongerParts.Values).SelectMany(p => p).ToHashSet();
+        d.SomeListedPartly = listings.Any(l => !d.Parts.ContainsKey(l.Mapping) && l.Entries.Any(e => parts.Contains(e.Number)));
     }
 
     private static int[] Votes(Dictionary<(string, string), int[]> votes, string whole, string parts)

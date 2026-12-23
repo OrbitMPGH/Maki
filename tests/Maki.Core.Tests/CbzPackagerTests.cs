@@ -41,4 +41,43 @@ public class CbzPackagerTests : IDisposable
         Assert.Equal("1001.jpg", names[^1]);
         Assert.Equal(names.OrderBy(n => n, StringComparer.Ordinal), names);
     }
+
+    [Fact]
+    public void Join_keeps_every_page_even_when_two_entries_share_a_name()
+    {
+        var dir = Directory.CreateTempSubdirectory("maki-cbz-join-").FullName;
+        try
+        {
+            string Archive(string file, params (string Name, string Text)[] pages)
+            {
+                var path = Path.Combine(dir, file);
+                using var zip = System.IO.Compression.ZipFile.Open(path, System.IO.Compression.ZipArchiveMode.Create);
+                foreach (var (name, text) in pages)
+                {
+                    using var writer = new StreamWriter(zip.CreateEntry(name).Open());
+                    writer.Write(text);
+                }
+
+                return path;
+            }
+
+            var target = Path.Combine(dir, "joined.cbz");
+            var counts = CbzPackager.Join(
+                [Archive("a.cbz", ("001.jpg", "one"), ("001.jpg", "two")), Archive("b.cbz", ("10.jpg", "four"), ("9.jpg", "three"))],
+                (pages, _) => $"<ComicInfo>{pages}</ComicInfo>", target);
+
+            Assert.Equal([2, 2], counts);
+            using var joined = System.IO.Compression.ZipFile.OpenRead(target);
+            Assert.Equal(["one", "two", "three", "four"], Maki.Core.Reading.CbzReader.PageNames(joined).Select(n =>
+            {
+                using var reader = new StreamReader(joined.GetEntry(n)!.Open());
+                return reader.ReadToEnd();
+            }));
+            Assert.Throws<InvalidDataException>(() => CbzPackager.Join([Archive("empty.cbz")], (_, _) => "", target));
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
 }

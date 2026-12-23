@@ -1,5 +1,7 @@
 using System.Buffers;
 using System.IO.Compression;
+using Maki.Core.ComicInfo;
+using Maki.Core.Reading;
 
 namespace Maki.Core.Download;
 
@@ -25,6 +27,109 @@ public static class CbzPackager
         < 100000 => "D5",
         _ => $"D{count.ToString().Length}"
     };
+
+    /// <summary>
+    /// Writes the pages of several archives, one after another, as one CBZ at <paramref name="targetPath"/>.
+    /// The page bytes are copied as they are. An archive without pages, or a page that comes out shorter
+    /// than its archive says, throws <see cref="InvalidDataException"/> and leaves nothing behind.
+    /// </summary>
+    /// <param name="comicInfo">The new ComicInfo.xml, given the page count and which pages are wide.</param>
+    /// <returns>How many pages each archive gave.</returns>
+    public static IReadOnlyList<int> Join(
+        IReadOnlyList<string> archivePaths, Func<int, IReadOnlyList<bool>, string> comicInfo, string targetPath)
+    {
+        var partialPath = $"{targetPath}.{Guid.NewGuid():N}.partial";
+        Directory.CreateDirectory(Path.GetDirectoryName(targetPath)!);
+        var archives = new List<ZipArchive>();
+        try
+        {
+            var pagesOf = new List<List<ZipArchiveEntry>>();
+            var wide = new List<bool>();
+            foreach (var path in archivePaths)
+            {
+                var archive = ZipFile.OpenRead(path);
+                archives.Add(archive);
+                // The entries themselves, in PageNames' order: two can share a name, which a lookup by name mixes up.
+                var pages = archive.Entries.Where(e => CbzReader.IsImage(e.FullName))
+                    .OrderBy(e => e.FullName, NaturalFileNameComparer.Instance).ToList();
+                if (pages.Count == 0)
+                {
+                    throw new InvalidDataException($"{Path.GetFileName(path)} has no pages");
+                }
+
+                pagesOf.Add(pages);
+                wide.AddRange(ComicInfoPages.WideFromArchive(archive, [.. pages.Select(e => e.FullName)]));
+            }
+
+            var total = pagesOf.Sum(p => p.Count);
+            using (var zipStream = new FileStream(partialPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, CopyBufferSize))
+            using (var joined = new ZipArchive(zipStream, ZipArchiveMode.Create))
+            {
+                using (var writer = new StreamWriter(joined.CreateEntry("ComicInfo.xml", CompressionLevel.Optimal).Open()))
+                {
+                    writer.Write(comicInfo(total, wide));
+                }
+
+                var entryFormat = FormatForCount(total);
+                var at = 0;
+                for (var i = 0; i < archives.Count; i++)
+                {
+                    foreach (var page in pagesOf[i])
+                    {
+                        var entry = joined.CreateEntry(EntryName(at++, entryFormat, page.FullName), CompressionLevel.NoCompression);
+                        entry.LastWriteTime = page.LastWriteTime;
+                        entry.ExternalAttributes = page.ExternalAttributes;
+                        using var input = page.Open();
+                        using var output = entry.Open();
+                        if (CopyCounted(input, output) != page.Length)
+                        {
+                            throw new InvalidDataException($"{page.FullName} in {Path.GetFileName(archivePaths[i])} is cut short");
+                        }
+                    }
+                }
+            }
+
+            File.Move(partialPath, targetPath, overwrite: true);
+            return [.. pagesOf.Select(p => p.Count)];
+        }
+        catch
+        {
+            if (File.Exists(partialPath))
+            {
+                File.Delete(partialPath);
+            }
+
+            throw;
+        }
+        finally
+        {
+            foreach (var archive in archives)
+            {
+                archive.Dispose();
+            }
+        }
+    }
+
+    private static long CopyCounted(Stream input, Stream output)
+    {
+        var buffer = ArrayPool<byte>.Shared.Rent(CopyBufferSize);
+        try
+        {
+            long copied = 0;
+            int read;
+            while ((read = input.Read(buffer, 0, CopyBufferSize)) > 0)
+            {
+                output.Write(buffer, 0, read);
+                copied += read;
+            }
+
+            return copied;
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
+    }
 
     /// <summary>
     /// Packages ordered page files plus ComicInfo.xml into a CBZ at <paramref name="targetPath"/>.
