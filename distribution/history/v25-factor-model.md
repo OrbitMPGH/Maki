@@ -188,7 +188,7 @@ First file (`f128.db`, momentum 0.1 in the gain), plain mix, blend, live `full`:
 | 8 | +0.0007 | +0.0041 | +0.0039 |
 | 16 | +0.0045 | +0.0063 [+0.0001, +0.0123] | +0.0087 [+0.0019, +0.0157] |
 
-`EaseTuning.FactorShare` is 0.65, from the stand-in, where 0.5 to 0.8 is flat. It was not swept again in the engine on the final file.
+`EaseTuning.FactorShare` is 0.65, from the stand-in, where 0.5 to 0.8 is flat. Swept in the engine on the final file in `v30-filtered-pages.md`: 0.75 gains a little on small shelves and loses a little without dates.
 
 Overlap rises with the share (at weight 16 by 0.43, 0.61 and 0.79 points in that row) and with the momentum in the factor gain. `m1.db` (momentum 0.05) raised it by 0.45 points at share 0.65, `m2.db` (0.03, 40,000 vectors) by 0.06.
 

@@ -119,6 +119,33 @@ Tuning readers, narrow genres, `full`, 399 rows, against share 0.65 and reader m
 
 **No strength gained.** At share 0.65, 5 times loses and the interval at 2 times holds 0. At share 0.85, only 20 times clearly loses: measured against that share without a boost, they give -0.0013 [-0.0087, +0.0064] at 2 times, -0.0083 [-0.0205, +0.0036] at 5 and -0.0352 [-0.0535, -0.0185] at 20. Wide and mid genres, tags and small libraries were not tried.
 
+## Does the shelf decide the share?
+
+Share 0.85 against 0.65, mid and narrow genres and tags together, `full`, tuning readers in thirds (`size.py`, `cover.py`). startN@40:
+
+| cut by | lowest third | middle | highest third | lowest less highest |
+|---|---|---|---|---|
+| titles on the shelf | +0.0069 | +0.0076 | +0.0053 | +0.0016 [-0.0105, +0.0149] |
+| titles the reader table has a row for | +0.0067 | +0.0100 | +0.0032 | +0.0036 [-0.0088, +0.0168] |
+| share of the shelf with a row | +0.0111 | +0.0027 | +0.0061 | +0.0050 [-0.0081, +0.0195] |
+
+No cut separates the readers who gain, on `small` neither. The next look should take 0.85 as it is, not a rule for small shelves. With the spread of the look above, an effect of +0.005 needs about 1,130 readers for 80% power and 1,520 for 90%; it had 655.
+
+## The share without a filter
+
+`EaseTuning.FactorShare` came from the stand-in and had not been swept in the engine on the final file. Tuning readers, 0.75 against 0.65:
+
+| shelf | cutoff | rows | 0.65 | startN@40 | `passed` | overlap |
+|---|---|---|---|---|---|---|
+| `full` | unseen | 314 | 0.0685 | +0.0022 [-0.0007, +0.0055] | -0.4 | -0.10 |
+| | 2024 and 2026 | 800 | 0.1075 | +0.0010 [-0.0004, +0.0025] | -0.5 | -0.06 |
+| `small` | unseen | 314 | 0.0597 | +0.0037 [+0.0006, +0.0081] | -0.3 | +0.01 |
+| | 2024 and 2026 | 800 | 0.1035 | +0.0025 [+0.0008, +0.0042] | -0.2 | +0.01 |
+| `reads` | unseen | 314 | 0.0687 | 0.0000 [-0.0028, +0.0027] | -0.3 | -0.08 |
+| `nodates` | unseen | 314 | 0.0507 | -0.0021 [-0.0044, -0.0001] | -0.8 | -0.11 |
+
+0.85 at the unseen cutoff: `full` -0.0017 [-0.0086, +0.0045], `small` +0.0037 [-0.0008, +0.0088]. **0.65 stays.** 0.75 helps small shelves, costs a little where dates are missing, and no confirm readers are left to settle it.
+
 ## Limits
 
 - The whole shelf is the seeds. Rules with several terms, three filters together, and custom rails and Discover Weekly with a saved filter were not measured. Share 0.85 was only tried behind one filter at a time.
