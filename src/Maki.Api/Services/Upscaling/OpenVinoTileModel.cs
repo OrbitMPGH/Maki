@@ -385,6 +385,8 @@ internal sealed class OpenVinoTileModel : TileModel
         {
             try
             {
+                // The streams' threads are created in here and inherit it.
+                ComputeThreadPriority.YieldToRequests();
                 Check(ov_core_compile_model_props(core, model, device, (nuint)properties.Length, properties, out handle),
                     "compiling the model");
             }
