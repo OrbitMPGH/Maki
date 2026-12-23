@@ -204,9 +204,9 @@ export const CoverCard = memo(function CoverCard({
           </span>
           <div className="cover-row">
             {offline === 'unavailable' ? (
-              <span>{t`Not available offline`}</span>
+              <span className="cover-row-count">{t`Not available offline`}</span>
             ) : (
-              <span data-nothing-wanted={nothingWanted || undefined} data-tip={countTip}>
+              <span className="cover-row-count" data-nothing-wanted={nothingWanted || undefined} data-tip={countTip}>
                 {countLabel}
               </span>
             )}

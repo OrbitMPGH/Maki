@@ -2895,9 +2895,10 @@ img[data-fade] {
   }
 }
 /* A phone's three-column card (about 87px of footer) cannot fit both even then ("1.." beside "106
-   new"), so the pill keeps the row and the bar above stands in for the downloaded count. */
+   new"), so the pill keeps the row and the bar above stands in for the downloaded count. Named, not
+   `:first-child`: behind a `:has()` that makes Chrome restyle whole cards (agent-notes/design-system.md). */
 @container (max-width: 6.5rem) {
-  .cover-row:has(> .cover-new) > :first-child:not(.cover-new) {
+  .cover-row:has(> .cover-new) > .cover-row-count {
     display: none;
   }
   .cover-row:has(> .cover-new) {
