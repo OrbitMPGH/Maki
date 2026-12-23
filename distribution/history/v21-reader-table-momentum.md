@@ -1,0 +1,144 @@
+# v21: running series in the reader table (2026-12-23)
+
+Plan, scripts and grades are in `research/recommender/2026-12-23-nine-hours/` and `.artifacts/reco-nine/lane-table/` (local). Per-reader rows and pages stay local. Tuning readers only, the confirm look is still to come. Graded with the rolling library benchmark (`v20-library-benchmark.md`).
+
+## Result
+
+`build-ease-table.py --momentum 0.1` multiplies each title's column by ((readers in the middle of it + 1) / (readers who finished it + 1))^0.1. The engine, the ranker and the table's size stay as they are. The page-share table is rebuilt from the new pages.
+
+Difference against the shipped engine. Live is the cutoff no crowd file has seen (316 readers), yearly the five from 2022 to 2026 (2,094 rows). First ten, `passed` and overlap in points.
+
+| shelf | shipped startN@40 | startN@40 | no shared franchise or creator | out a year or more | a start in the first ten | `passed` | overlap |
+|---|---|---|---|---|---|---|---|
+| `full`, live | 0.0381 | +0.0160 [+0.0099, +0.0234] | +0.0144 [+0.0078, +0.0226] | +0.0148 [+0.0084, +0.0226] | +5.7 [+2.8, +8.9] | -0.7 [-1.2, -0.2] | +0.18 [+0.11, +0.24] |
+| `full`, yearly | 0.0709 | +0.0131 [+0.0108, +0.0154] | +0.0111 [+0.0092, +0.0130] | +0.0083 [+0.0061, +0.0106] | +4.2 [+2.4, +6.1] | -0.2 [-0.5, +0.1] | +0.01 [-0.01, +0.03] |
+| `small`, live | 0.0328 | +0.0075 [+0.0035, +0.0123] | +0.0074 [+0.0034, +0.0122] | +0.0058 [+0.0011, +0.0110] | +4.1 [+1.9, +6.6] | -0.3 [-0.8, +0.2] | +0.17 [+0.12, +0.22] |
+| `small`, yearly | 0.0664 | +0.0090 [+0.0071, +0.0111] | +0.0086 [+0.0071, +0.0101] | +0.0058 [+0.0039, +0.0078] | +2.9 [+1.3, +4.6] | +0.1 [-0.2, +0.3] | +0.03 [+0.01, +0.05] |
+| `reads`, live | 0.0386 | +0.0139 [+0.0078, +0.0211] | +0.0102 [+0.0045, +0.0178] | +0.0122 [+0.0060, +0.0196] | +4.7 [+2.2, +7.3] | -0.4 [-0.8, +0.0] | +0.13 [+0.07, +0.18] |
+| `reads`, yearly | 0.0730 | +0.0127 [+0.0104, +0.0150] | +0.0103 [+0.0085, +0.0121] | +0.0088 [+0.0065, +0.0112] | +4.4 [+2.7, +6.0] | +0.3 [-0.0, +0.6] | +0.02 [+0.00, +0.04] |
+| `nodates`, live | 0.0207 | +0.0106 [+0.0051, +0.0166] | +0.0100 [+0.0046, +0.0166] | +0.0098 [+0.0042, +0.0156] | +7.6 [+4.4, +11.1] | -0.9 [-1.5, -0.3] | +0.00 [-0.05, +0.06] |
+| `nodates`, yearly | 0.0505 | +0.0111 [+0.0090, +0.0133] | +0.0081 [+0.0065, +0.0098] | +0.0090 [+0.0068, +0.0113] | +6.3 [+4.3, +8.3] | -0.3 [-0.6, +0.0] | -0.03 [-0.06, -0.00] |
+
+Every shape gains on both. Two things to watch: overlap rises by 0.18 points on live `full`, which the gain pays for under the rule, and the upper end of `passed` reaches +0.6 points on yearly `reads`, over the 0.5 limit if that limit also holds for the cut-down shapes.
+
+## It is not momentum
+
+The option is named after the first idea, that people start what many are reading now. Most of the gain has another cause. A half-read list counts 0.5 as a target when the table is fitted, so every weight towards a series that is still running comes out too low. Running titles have a ratio about 150 times that of finished ones, so the power of 0.1 lifts them by 1.64.
+
+EASE-only stand-in, startN@40 against the plain table (0.0380 live, 0.0666 yearly over five cutoffs):
+
+| multiplier | live | yearly |
+|---|---|---|
+| ratio^0.1 | +0.0197 [+0.0138, +0.0265] | +0.0235 [+0.0204, +0.0267] |
+| ratio shuffled within release year, type, status and popularity (two draws) | +0.0163, +0.0151 | +0.0180, +0.0160 |
+| the average ratio of the title's status, nothing else | +0.0171 [+0.0105, +0.0244] | +0.0201 [+0.0171, +0.0233] |
+| what year, type, status and popularity do not explain | -0.0020 [-0.0067, +0.0034] | -0.0004 [-0.0021, +0.0014] |
+| divided by the title's average target value (1 finished, 0.5 half-read) | +0.0167 [+0.0110, +0.0235] | +0.0236 [+0.0204, +0.0268] |
+
+In the engine on live, running titles times 1.5 gives +0.0133 and the target-value form +0.0135, against +0.0150 for the ratio. The ratio stays because it needs no catalogue status and does best.
+
+It also puts the pages where readers are. Share of running titles in the first 20, by today's status:
+
+| | shipped | 0.1 | 0.1 with its page-share table | 0.15 | readers' starts |
+|---|---|---|---|---|---|
+| live | 32% | 56% | 54% | 65% | 59% |
+| 2024 | 17% | 36% | 34% | 47% | 41% |
+
+## Who loses
+
+Starts of titles that have finished rank lower. In the engine at 0.1 with the rebuilt page-share table:
+
+| | live | 2024 and 2026 |
+|---|---|---|
+| starts of running titles | +0.0281 [+0.0182, +0.0401] | +0.0377 [+0.0322, +0.0435] |
+| starts of finished titles | -0.0030 [-0.0068, +0.0007] | -0.0074 [-0.0114, -0.0033] |
+| all starts, third of shelves with the fewest running titles | +0.0216 [+0.0073, +0.0403] | +0.0144 [+0.0089, +0.0207] |
+| all starts, third with the most | +0.0155 [+0.0073, +0.0259] | +0.0190 [+0.0139, +0.0246] |
+
+Every third of the shelves gains overall. A multiplier in the table cannot tell readers of finished series from the others. That is work for the ranker. Setting the strength by seed (running seeds lift running titles more) moved along the same line as the strength itself.
+
+The older equal-weight test (`library --next`, 1,000 tuning shelves a kind, no dates) says the same. readN@40 with the rebuilt page-share table, from `eval-decision.py`:
+
+| shelves | shipped | 0.1 | by third (niche, middle, mainstream) |
+|---|---|---|---|
+| finished | 0.229 | 0.224 | -0.0063 [-0.0100, -0.0026], -0.0063 [-0.0098, -0.0029], -0.0023 [-0.0064, +0.0016] |
+| in progress | 0.169 | 0.175 | +0.0101 [+0.0057, +0.0141], +0.0034 [-0.0009, +0.0077], +0.0051 [-0.0004, +0.0108] |
+| both | | +0.0006 [-0.0012, +0.0023] | |
+
+Its strict rule rejects the change: no pooled gain, all three finished thirds down, overlap up 0.20 points on in-progress shelves. Finished shelves with many titles lose most, -0.0113 [-0.0145, -0.0079].
+
+## Accuracy against sameness
+
+Every form trades the two along one line. Engine, live, against the shipped table, overlap in points:
+
+| arm | startN@40 | overlap |
+|---|---|---|
+| 0.1 | +0.0150 [+0.0086, +0.0225] | +0.19 [+0.12, +0.26] |
+| 0.15 | +0.0172 [+0.0103, +0.0250] | +0.37 [+0.28, +0.47] |
+| 0.1, which 100 weights stay is decided before the multiplier | +0.0110 [+0.0061, +0.0178] | +0.11 [+0.06, +0.16] |
+| 0.2, same | +0.0164 [+0.0100, +0.0243] | +0.31 [+0.22, +0.40] |
+| 0.1, page-share table rebuilt | +0.0160 [+0.0099, +0.0234] | +0.18 [+0.11, +0.24] |
+| the same, `commonweight` 5 | +0.0151 [+0.0096, +0.0216] | +0.16 [+0.10, +0.22] |
+| the same, `commonweight` 6 | +0.0160 [+0.0106, +0.0224] | +0.14 [+0.08, +0.20] |
+| 0.15, page-share table of 0.1 | +0.0176 [+0.0107, +0.0255] | +0.34 [+0.25, +0.43] |
+
+0.15 breaks the 0.3 point limit on overlap. The rebuilt page-share table takes back almost none of the rise. Weight 6 takes back 0.04 points more, also at the yearly cutoffs, and costs up to 0.0006 there. That is too little to change an app default for, so it stays at 4. At the 2024 and 2026 cutoffs overlap rises by only 0.05 points at 0.1 and by 0.16 at 0.15.
+
+Also tried in the stand-in, none better: the multiplier on positive weights only, a cap at 1.1, 1.2 or 1.35, smoothing by 5, 20 or 50 readers (less gain, more famous titles), popularity damping of 0.4 to 0.5 beside it, damping by finished lists only (as accurate as 0.15 to 0.2, overlap +2.2 points).
+
+## Other table settings
+
+Stand-in, against 0.1 at the shipped settings. None gains 0.002 on live and yearly.
+
+| setting | live | yearly | note |
+|---|---|---|---|
+| CURRENT 0.75 | -0.0015 | +0.0010 | |
+| CURRENT 1 | -0.0001 | -0.0007 | |
+| CURRENT 0.25 | -0.0145 | -0.0116 | |
+| PAUSED 0.5 as well | -0.0002 | +0.0004 | |
+| rereads as finished | +0.0006 | +0.0002 | |
+| readers from 150 entries | -0.0009 | +0.0009 | |
+| from 150, long lists damped (0.5) | -0.0018 | +0.0026 | famous titles +2.5 and +4.1 points |
+| from 300, long lists damped (0.3) | +0.0013 | +0.0026 | famous titles +2.1 and +2.8 points |
+| separate targets with CURRENT 1 (against no multiplier) | +0.0116 | +0.0181 | worse than the multiplier |
+
+L2 of 100 or 1,000, 40,000 titles and catalogue popularity ranks from 3 to 12 months back were tried by the lead in the same stand-in and gain nothing either.
+
+## Age of the table
+
+The lists were fetched by 2026-09-21. Stand-in, 0.1 against the plain table, by the month of the start:
+
+| starts | gain |
+|---|---|
+| 22 September to 10 October | +0.0199 [+0.0105, +0.0320] |
+| 11 to 31 October | +0.0178 [+0.0066, +0.0305] |
+| November | +0.0145 [+0.0063, +0.0234] |
+| 1 to 17 December | +0.0122 [+0.0020, +0.0221] |
+
+The points fall by about 40% in three months, but the intervals overlap, so a fade is likely and not shown. A gain is left at three months. Later than that is unknown.
+
+## What else reads the table
+
+- `RecommendationService`: whole-shelf pages, also without the ranker, and rows made from two or more chosen series (Recent activity, Side interests, weekly focus, custom rails), which use the blend. Without the ranker the table changes little on live: +0.0009 [-0.0011, +0.0028] on `full`, +0.0026 [+0.0002, +0.0052] on `small`, overlap up 0.03 and 0.06 points. The small rows were not graded on their own.
+- `SimilarSeriesService` and `RabbitHoleService` pass `ease: false`. One seed never reads it (`EaseTuning.MinSeeds` 2). MangaUpdates human pairs, 400 tuning requests: one seed identical, three seeds -0.0015 [-0.0090, +0.0059] nDCG@40.
+- No class named `TasteSpace` exists in the app. The taste vectors are a separate file, and nothing in them comes from this table.
+- The card line "Readers who finished X also finished this" comes from the co-read graph. `AttributeEase` would write it from this table too, but only for one fitted on finished lists alone (`EaseTable.CompletionOnly`), which this is not.
+- The scorer divides by the best candidate, so the size of the multiplier does not matter, only its spread.
+
+## Building it
+
+The default options rebuild the shipped fold-0 table exactly: 2,000,000 rows, no difference. A full build took 60 seconds and 2.9 GB. It passes `graph-artifact.cs ease`, and `EaseInstaller` installs and loads both of its downloads (table and compact). Rows, disk (12.4 MB snapshot) and memory stay the same. The format stays 2: v0.41.0 and older poll another tag and never see it.
+
+```
+python distribution/build-ease-table.py --work .artifacts/coread-graph.db --dump .simulated/mangabaka.db \
+  --statuses COMPLETED,CURRENT=0.5 --momentum 0.1 --out <dir>/ease-table.db
+```
+
+Then pages, the three page-share tables and the ranker bundle, all from the new table: header of `build-page-share.py`, then `pack-ranker.cs build`. Publish `ease`, `pagesharefeel`, `pageshare` and `ranker` together. An install that has the new table and still the old page-share table is fine: that is the 0.1 row without the rebuilt table above.
+
+## Limits
+
+- Status is today's. At the yearly cutoffs it knows which series went on running, so read the split by status on live first.
+- A start counts only with a start date. Finished series marked as read in one go often have none, so the benchmark may see too few starts of finished titles, which favours this change.
+- The table's own fit has seen some of the reading at the yearly cutoffs. Live has not been seen by any crowd file.
+- The ranker was not retrained on the new table. No page judge was run.
