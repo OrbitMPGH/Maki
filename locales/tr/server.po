@@ -3584,6 +3584,11 @@ msgstr "İndirme zaman aşımı 0 (sınırsız) olmalı veya {min} ile {max} dak
 msgid "error.settings.bulkHoldRange"
 msgstr "Toplu bekletme 0 (kapalı) ile {max} bölüm arasında olmalı"
 
+#. English: Stray chapter limit must be between 0 (off) and {max}
+#: src/Maki.Api/Controllers/SettingsController.cs
+msgid "error.settings.strayChapterRange"
+msgstr ""
+
 #. The stall limit for torrents, in hours. 0 turns stall handling off.
 #. English: The stall limit must be between 0 (off) and {max} hours
 #: src/Maki.Api/Controllers/SettingsController.cs

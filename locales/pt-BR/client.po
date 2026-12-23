@@ -4103,6 +4103,10 @@ msgstr "{stop} em"
 msgid "{stopKind, select, early {When you stop, it is usually early in, around {stopPointPct} of the way through.} midway {When you stop, it is usually midway in, around {stopPointPct} of the way through.} late {When you stop, it is usually late in, around {stopPointPct} of the way through.} other {}}"
 msgstr "{stopKind, select, early {Quando você para, geralmente ainda está no começo, por volta de {stopPointPct} do caminho.} midway {Quando você para, geralmente está na metade, por volta de {stopPointPct} do caminho.} late {Quando você para, geralmente está perto do fim, por volta de {stopPointPct} do caminho.} other {}}"
 
+#: src/pages/settings/DownloadCards.tsx
+msgid "{strayLimit, plural, one {Jumps over # chapter} other {Jumps over # chapters}}"
+msgstr ""
+
 #: src/components/CatalogueRules.tsx
 #, fuzzy
 msgid "{subtags, plural, one {# tag under {name}} other {# tags under {name}}}"
@@ -16839,6 +16843,10 @@ msgstr "Manter o último capítulo lido de cada leitor"
 msgid "Keep editing"
 msgstr "Continuar editando"
 
+#: src/pages/settings/DownloadCards.tsx
+msgid "Keep every chapter"
+msgstr ""
+
 #: src/components/settings/RootFolderMinFreeInput.tsx
 msgid "Keep free"
 msgstr ""
@@ -17466,6 +17474,10 @@ msgstr "Não mexer nos capítulos raspados"
 #, fuzzy
 msgid "Leave the reader"
 msgstr "Sair do leitor"
+
+#: src/pages/settings/DownloadCards.tsx
+msgid "Leaves out a chapter whose number jumps more than this past the series' total and the chapter before it, like chapter 9000 of a 52-chapter series. Set it to 0 to keep every chapter."
+msgstr ""
 
 #: src/pages/MetadataGatePage.tsx
 #, fuzzy
@@ -30764,6 +30776,16 @@ msgstr "História e arte"
 #, fuzzy
 msgid "Strange, unsettling stories about characters who seem out of touch with reality. Literally \"radio waves\"."
 msgstr "Histórias estranhas e perturbadoras sobre personagens que parecem desconectados da realidade. Literalmente \"ondas de rádio\"."
+
+#: src/pages/settings/DownloadCards.tsx
+#: src/pages/settings/registry.ts
+msgid "Stray chapter limit"
+msgstr ""
+
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+msgid "stray chapter, wrong chapter number, fake chapter, chapter 9000, total chapters, chapter gap"
+msgstr ""
 
 #: src/pages/stats/sections/ProgressSection.tsx
 #, fuzzy

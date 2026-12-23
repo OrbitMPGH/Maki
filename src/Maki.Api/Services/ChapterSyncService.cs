@@ -117,6 +117,7 @@ public class ChapterSyncService(
         // whether a newly listed special is wanted, and a Smart series can't say so via its mode.
         var skipSpecials = await appSettings.GetAsync(SettingKeys.MonitoringUnmonitorSpecials, ct) == "true";
         var skipChapterZero = await appSettings.GetAsync(SettingKeys.MonitoringSkipChapterZero, ct) == "true";
+        var strayLimit = await StrayChapterLimitAsync(appSettings, ct);
         var newChapters = new List<Chapter>();
         var numbersBySource = new Dictionary<string, IReadOnlyCollection<decimal?>>();
         var anyPartialListing = false;
@@ -142,6 +143,7 @@ public class ChapterSyncService(
         var listedBefore = ListedByDelistingMappings(existing, enabledMappings);
         var withheld = new HashSet<int>();
         var retired = new HashSet<int>();
+        var strays = new HashSet<int>();
         var groups = liveMappings.Any(m => sourceRegistry.Find(m.SourceName) is IScanlationGroupSource)
             ? await ScanlationGroupSettings.ForSeriesAsync(appSettings, series, ct)
             : ScanlationGroupPreference.None;
@@ -238,6 +240,32 @@ public class ChapterSyncService(
                 }
 
                 sourceChapters = [.. folded.Chapters];
+                var claims = EditedClaims(existing, sourceChapters, mapping.Id);
+
+                var strayNumbers = StrayChapters.Find(
+                    sourceChapters.Select(sc => sc.Number).Concat(existing.Select(c => c.Number)),
+                    series.TotalChapters, strayLimit);
+                // A chapter the user numbered by hand is where they want it.
+                strayNumbers.ExceptWith(existing.Where(c => c.EditedAt is not null).Select(c => c.Number).OfType<decimal>());
+                if (strayNumbers.Count > 0)
+                {
+                    var left = sourceChapters
+                        .Where(sc => sc.Number is { } n && strayNumbers.Contains(n) && !claims.ContainsKey(sc))
+                        .ToHashSet<SourceChapter>(ReferenceEqualityComparer.Instance);
+                    foreach (var sc in left)
+                    {
+                        logger.LogInformation(
+                            "Left out chapter {Number} from {Source} in series {SeriesId}: too far past its {Total} chapters",
+                            sc.Number, mapping.SourceName, seriesId, series.TotalChapters);
+                        if (index.FirstMatch(sc, existing, persistedOnly: true) is { } stored)
+                        {
+                            withheld.Add(stored.Id);
+                            strays.Add(stored.Id);
+                        }
+                    }
+
+                    sourceChapters = sourceChapters.Where(sc => !left.Contains(sc)).ToList();
+                }
 
                 if (listing.Complete)
                 {
@@ -265,7 +293,6 @@ public class ChapterSyncService(
                     ? null
                     : await db.SourceReleases.Where(r => r.SourceMappingId == mapping.Id).ToListAsync(ct);
                 var snapshotLinks = new Dictionary<Chapter, SourceChapter>();
-                var claims = EditedClaims(existing, sourceChapters, mapping.Id);
                 // A renumbered row this mapping links is found only through its link, never by its new
                 // number: a partial listing that leaves its entry out, or a new upload under that number,
                 // must not take it over.
@@ -445,6 +472,7 @@ public class ChapterSyncService(
 
         await DropUnlistedLockedAsync(seriesId, existing, reads, ct);
         await DropRetiredVolumesAsync(seriesId, existing, retired, reads, ct);
+        await DropStraysAsync(seriesId, existing, strays, reads, ct);
         var delistedWithFiles = MarkDelisted(existing, enabledMappings, listedBefore, withheld);
 
         // Flag (or clear) cross-source numbering clashes. A clash is always
@@ -1340,6 +1368,37 @@ public class ChapterSyncService(
                 dropped, seriesId);
         }
     }
+
+    /// <summary>
+    /// Rows synced before the stray limit left their numbers out (<see cref="StrayChapters"/>). One with a
+    /// file, a removed file, a reader or a live download stays, and so does one another source links.
+    /// </summary>
+    private async Task DropStraysAsync(
+        int seriesId, List<Chapter> existing, HashSet<int> strays, ReadRows reads, CancellationToken ct)
+    {
+        if (strays.Count == 0)
+        {
+            return;
+        }
+
+        var candidates = WithoutDetectChanges(() => existing
+            .Where(c => strays.Contains(c.Id) && c.EditedAt is null &&
+                        c.ChapterFileId is null && c.FileRemovedAt is null && c.SourceLinks.All(IsDeleted))
+            .ToList());
+        var dropped = await DropUntouchedAsync(existing, candidates, reads, ct);
+        if (dropped > 0)
+        {
+            logger.LogInformation("Removed {Count} chapter(s) numbered too far past the end of series {SeriesId}",
+                dropped, seriesId);
+        }
+    }
+
+    /// <summary><see cref="SettingKeys.MonitoringStrayChapterLimit"/>; 0 means every listed chapter is kept.</summary>
+    internal static async Task<int> StrayChapterLimitAsync(IAppSettings settings, CancellationToken ct) =>
+        int.TryParse(await settings.GetAsync(SettingKeys.MonitoringStrayChapterLimit, ct),
+            NumberStyles.Integer, CultureInfo.InvariantCulture, out var limit) && limit >= 0
+            ? limit
+            : StrayChapters.DefaultLimit;
 
     /// <summary>Removes the candidates that have no live download and nothing a reader left on them.</summary>
     private async Task<int> DropUntouchedAsync(

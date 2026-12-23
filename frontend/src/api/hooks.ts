@@ -4766,6 +4766,8 @@ export interface DownloadSettings {
   useHardlinks: boolean
   /** More new chapters than this in one refresh are held back instead of queued. 0 means never hold. */
   bulkHoldThreshold: number
+  /** How far a chapter number may jump past the series' total before the sync leaves it out. 0 means never. */
+  strayChapterLimit: number
   /** Which source a series without its own setting downloads from first. */
   sourceOrder: SourceOrderMode
   /** Measure every linked source of a newly matched series before anything downloads. */

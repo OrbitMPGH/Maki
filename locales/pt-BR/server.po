@@ -3586,6 +3586,11 @@ msgstr "O tempo limite de download deve ser 0 (sem limite) ou entre {min} e {max
 msgid "error.settings.bulkHoldRange"
 msgstr "O limite de retenção deve estar entre 0 (desativado) e {max} capítulos"
 
+#. English: Stray chapter limit must be between 0 (off) and {max}
+#: src/Maki.Api/Controllers/SettingsController.cs
+msgid "error.settings.strayChapterRange"
+msgstr ""
+
 #. The stall limit for torrents, in hours. 0 turns stall handling off.
 #. English: The stall limit must be between 0 (off) and {max} hours
 #: src/Maki.Api/Controllers/SettingsController.cs

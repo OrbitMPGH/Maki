@@ -474,6 +474,7 @@ export const downloadSettings: DownloadSettings = {
   itemTimeoutMinutes: 120,
   useHardlinks: true,
   bulkHoldThreshold: 5,
+  strayChapterLimit: 20,
   sourceOrder: 'manual',
   scoutOnMatch: false,
   adaptiveRefresh: true,

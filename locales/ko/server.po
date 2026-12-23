@@ -3586,6 +3586,11 @@ msgstr "다운로드 시간 제한은 0(제한 없음)이거나 {min}분에서 {
 msgid "error.settings.bulkHoldRange"
 msgstr "일괄 보류는 0(끄기)에서 {max}챕터 사이여야 합니다"
 
+#. English: Stray chapter limit must be between 0 (off) and {max}
+#: src/Maki.Api/Controllers/SettingsController.cs
+msgid "error.settings.strayChapterRange"
+msgstr ""
+
 #. The stall limit for torrents, in hours. 0 turns stall handling off.
 #. English: The stall limit must be between 0 (off) and {max} hours
 #: src/Maki.Api/Controllers/SettingsController.cs
