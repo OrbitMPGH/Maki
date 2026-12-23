@@ -131,7 +131,7 @@ public static class ShelfLanes
     /// </summary>
     public static (IReadOnlyList<Side> Sides, Func<int, Key?> KeyOfRow) HybridSides(
         VectorIndex index, IEnumerable<long> seeds, IReadOnlyDictionary<long, double>? weights,
-        double minShare, int maxSides, double mergeCosine, bool useFeel = false)
+        double minShare, int maxSides, double mergeCosine, bool useFeel = false, bool coldCandidates = false)
     {
         if (maxSides <= 0)
         {
@@ -310,7 +310,8 @@ public static class ShelfLanes
 
             var best = -1;
             var bestCos = float.NegativeInfinity;
-            if (index.HasTasteAt(row))
+            var hasTaste = !coldCandidates && index.HasTasteAt(row);
+            if (hasTaste)
             {
                 for (var k = 0; k < packedTaste.Length; k++)
                 {
@@ -340,7 +341,7 @@ public static class ShelfLanes
                 }
             }
 
-            if (best < 0 && !index.HasTasteAt(row))
+            if (best < 0 && !hasTaste)
             {
                 for (var k = 0; k < packedText.Length; k++)
                 {
