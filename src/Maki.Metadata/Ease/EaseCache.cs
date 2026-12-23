@@ -44,7 +44,7 @@ public sealed class EaseCache(EaseOptions options, ILogger<EaseCache> logger)
     /// <summary>Moves on every swap or invalidation, so a recommendation pool built on the old table is not served.</summary>
     public int Generation => Volatile.Read(ref _generation);
 
-    internal const ulong SnapshotMagic = 0x3445534145434B4D; // "MKCEASE4"
+    internal const ulong SnapshotMagic = 0x3545534145434B4D; // "MKCEASE5"
 
     /// <summary>The layout before the factors. Every install updating from it has one, so it stays readable.</summary>
     internal const ulong WeightsOnlyMagic = 0x3345534145434B4D; // "MKCEASE3"

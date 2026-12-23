@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Globalization;
 using Maki.Metadata.Ease;
+using Maki.Metadata.Embedding;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
@@ -67,6 +68,14 @@ public sealed class EaseFactorTests : IDisposable
         return EaseTable.Build(Weights(), null, 0, true, rows);
     }
 
+    /// <summary>The vector the table keeps: int8 values with a scale.</summary>
+    private static double[] Kept(Half[] vector)
+    {
+        var values = new sbyte[vector.Length];
+        var scale = EmbeddingMath.Quantize([.. vector.Select(v => (float)v)], values);
+        return [.. values.Select(v => v * (double)scale)];
+    }
+
     /// <summary>The factor score of every title straight from the formula, solved by Gauss-Jordan elimination.</summary>
     private static Dictionary<long, double> Reference(List<Row> model, Dictionary<long, double> seeds, EaseFactorSettings s)
     {
@@ -75,14 +84,15 @@ public sealed class EaseFactorTests : IDisposable
         foreach (var row in model)
         {
             var weight = seeds.GetValueOrDefault(row.Id) * s.SeedScale;
+            var v = Kept(row.Vector);
             for (var i = 0; i < d; i++)
             {
                 for (var j = 0; j < d; j++)
                 {
-                    a[i, j] += (s.Unobserved + weight) * (double)row.Vector[i] * (double)row.Vector[j];
+                    a[i, j] += (s.Unobserved + weight) * v[i] * v[j];
                 }
 
-                a[i, d] += weight * (double)row.Vector[i];
+                a[i, d] += weight * v[i];
             }
         }
 
@@ -109,7 +119,7 @@ public sealed class EaseFactorTests : IDisposable
         }
 
         return model.ToDictionary(
-            r => r.Id, r => r.Gain * Enumerable.Range(0, d).Sum(i => a[i, d] / a[i, i] * (double)r.Vector[i]));
+            r => r.Id, r => r.Gain * Kept(r.Vector).Select((v, i) => a[i, d] / a[i, i] * v).Sum());
     }
 
     /// <summary>Seeds are folded in four at a time, and a matrix row is summed a machine vector at a time.</summary>
@@ -136,8 +146,43 @@ public sealed class EaseFactorTests : IDisposable
         var expected = Reference(model, seeds, settings);
         for (var i = 0; i < scores.Length; i++)
         {
-            Assert.Equal(expected[101 + i], scores[i], 1e-5);
+            Assert.Equal(expected[101 + i], scores[i], 1e-4);
         }
+    }
+
+    [Fact]
+    public void Rounding_the_vectors_moves_a_score_by_less_than_a_hundredth_of_the_best_one()
+    {
+        const int dims = 128;
+        var model = Model(count: 400, dims: dims);
+        using var rows = Rows(model, Settings with { Dimensions = dims });
+        var shelf = model[3].Vector.Select((v, i) => (float)v + (0.1f * (i % 5))).ToArray();
+        var scores = new float[model.Count];
+
+        rows.ToFactors(rows.Ids).Score(shelf, 0, scores);
+
+        var exact = model.Select(r => r.Gain * r.Vector.Select((v, i) => (double)v * shelf[i]).Sum()).ToArray();
+        Assert.All(scores.Zip(exact), pair => Assert.Equal(pair.Second, pair.First, exact.Max() / 100));
+    }
+
+    [Fact]
+    public void The_whole_number_sum_holds_the_largest_vectors_a_file_may_have()
+    {
+        const int dims = EaseFactorSettings.MaxDimensions;
+        Half[] ones = [.. Enumerable.Repeat(Half.One, dims)];
+        using var rows = Rows([new(101, 1, ones), new(102, 1, [.. ones.Select(v => -v)])], Settings with { Dimensions = dims, TrainItems = 2 });
+        var factors = rows.ToFactors(rows.Ids);
+        var shelf = Enumerable.Repeat(3f, dims).ToArray();
+        var scores = new float[2];
+
+        factors.Score(shelf, 0, scores);
+        Assert.Equal(3f * dims, scores[0], 0.5f);
+        Assert.Equal(-3f * dims, scores[1], 0.5f);
+
+        // Too small to round: without the check, the values wrap around and the signs swap.
+        scores.AsSpan().Fill(1);
+        factors.Score(Enumerable.Repeat(5e-41f, dims).ToArray(), 0, scores);
+        Assert.Equal([0f, 0f], scores);
     }
 
     [Theory]
@@ -515,7 +560,7 @@ public sealed class EaseFactorTests : IDisposable
 
     public static TheoryData<string> SnapshotDamage => new()
     {
-        "valid", "item-past-table", "items-not-ascending", "short-vectors", "nan-vector", "nan-gain", "nan-gram", "no-ridge",
+        "valid", "item-past-table", "items-not-ascending", "short-vectors", "short-scales", "nan-scale", "nan-gain", "nan-gram", "no-ridge",
     };
 
     [Theory]
@@ -530,18 +575,19 @@ public sealed class EaseFactorTests : IDisposable
             _ => [0, 1],
         };
         float[] gains = [1, damage == "nan-gain" ? float.NaN : 1];
-        Half[] vectors = damage switch
+        float[] scales = damage switch
         {
-            "short-vectors" => [Half.One],
-            "nan-vector" => [Half.One, Half.NaN],
-            _ => [Half.One, Half.One],
+            "short-scales" => [1],
+            "nan-scale" => [1, float.NaN],
+            _ => [1, 1],
         };
+        sbyte[] vectors = damage == "short-vectors" ? [1] : [1, 1];
         double[] gram = [damage == "nan-gram" ? double.NaN : 2];
 
         using var stream = new MemoryStream();
         using (var writer = new BinaryWriter(stream, System.Text.Encoding.UTF8, leaveOpen: true))
         {
-            EaseFactors.WriteSection(writer, settings, items, gains, vectors, gram);
+            EaseFactors.WriteSection(writer, settings, items, gains, scales, vectors, gram);
         }
 
         stream.Position = 0;

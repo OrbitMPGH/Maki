@@ -446,7 +446,7 @@ public class Wave2Tests : SemanticRecommenderTestBase
             ("asym", "COMPLETED", "COMPLETED,PLANNING=0.25", false),
         })
         {
-            // Sorted rows -> streamed MKCEASE4 snapshot path (IsMapped == true).
+            // Sorted rows -> streamed MKCEASE5 snapshot path (IsMapped == true).
             var sortedPath = WriteEaseWithStatuses($"streamed-{label}.db", statuses, targetStatuses,
                 (1L, 10L, 0.5f), (2L, 10L, 0.25f));
             var sortedCache = new EaseCache(new EaseOptions(sortedPath), NullLogger<EaseCache>.Instance);
@@ -455,7 +455,7 @@ public class Wave2Tests : SemanticRecommenderTestBase
             Assert.True(sortedTable!.IsMapped);
             Assert.Equal(expected, sortedTable.CompletionOnly);
 
-            // Reload from the persisted MKCEASE4 snapshot to verify the byte survives disk roundtrip.
+            // Reload from the persisted MKCEASE5 snapshot to verify the byte survives disk roundtrip.
             var reloadedCache = new EaseCache(new EaseOptions(sortedPath), NullLogger<EaseCache>.Instance);
             var reloadedTable = await reloadedCache.GetAsync();
             Assert.NotNull(reloadedTable);
