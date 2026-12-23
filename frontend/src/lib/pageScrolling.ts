@@ -27,13 +27,34 @@ export function isPageScrolling(): boolean {
   return timer !== 0
 }
 
+/** Hands a plain click that began on the shield to what lies under the pointer, so none is lost to it. */
+function passClickOn(down: PointerEvent) {
+  if (down.button !== 0 || down.ctrlKey || down.metaKey || down.shiftKey || down.altKey) return
+  window.addEventListener(
+    'pointerup',
+    (up) => {
+      lower?.()
+      lower = null
+      if (up.pointerId !== down.pointerId || Math.hypot(up.clientX - down.clientX, up.clientY - down.clientY) > 4) return
+      document
+        .elementFromPoint(up.clientX, up.clientY)
+        ?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window, clientX: up.clientX, clientY: up.clientY }))
+    },
+    { once: true, capture: true },
+  )
+}
+
 function raise(): (() => void) | null {
   const main = document.getElementById('main')
   if (!main) return null
   const shield = document.querySelector('.scroll-shield')
   const [el, mark] = shield && !pageScroller() && !main.matches(':active') ? [shield, 'data-up'] : [main, 'data-scrolling']
   el.setAttribute(mark, '')
-  return () => el.removeAttribute(mark)
+  if (el === shield) shield.addEventListener('pointerdown', passClickOn as EventListener)
+  return () => {
+    el.removeAttribute(mark)
+    shield?.removeEventListener('pointerdown', passClickOn as EventListener)
+  }
 }
 
 if (typeof window !== 'undefined') {

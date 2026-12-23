@@ -476,8 +476,9 @@ export function CommandPaletteModal({ navItems, opened, onClose: close }: ModalP
     keyboardMoved.current = true
     setSelected(at)
   }
-  // Early keys act on the results they were meant for, not on the previous ones.
-  useEffect(() => {
+  // Early keys act on the results they were meant for, not on the previous ones. A layout effect, or a key
+  // pressed right after those results came would go first.
+  useLayoutEffect(() => {
     if (searched === query && earlyKeys.current.length > 0) press(earlyKeys.current.splice(0))
   })
 
@@ -489,6 +490,39 @@ export function CommandPaletteModal({ navItems, opened, onClose: close }: ModalP
     if (searched === query) press([e.key])
     else earlyKeys.current.push(e.key)
   }
+
+  // Kept between renders, so that the render for a typed letter leaves the list alone.
+  const showEmpty = results.length === 0 && (seriesPhase === 'ready' || seriesPhase === 'empty')
+  const list = useMemo(
+    () => (
+      <ScrollArea.Autosize
+        mah={listMax ?? `min(${LIST_MAX_HEIGHT}px, 60dvh)`}
+        type="auto"
+        scrollbars="y"
+        viewportRef={listRef}
+        className="command-palette-list"
+      >
+        <div ref={rowsWrapRef} className="command-palette-rows-wrap">
+          <div ref={highlightRef} className="command-palette-highlight" aria-hidden />
+          <Stack ref={rowsRefCallback} gap={2} p="xs" id={listId} role={results.length > 0 ? 'listbox' : undefined}>
+            {showEmpty && (
+              <EmptyState compact mood="asking" title={t`No matches`} />
+            )}
+            <PaletteRows
+              results={results}
+              selected={selected}
+              highlightTerms={highlightTerms}
+              canAdd={canAdd}
+              listId={listId}
+              onHover={setSelected}
+              onPick={go}
+            />
+          </Stack>
+        </div>
+      </ScrollArea.Autosize>
+    ),
+    [results, selected, highlightTerms, canAdd, listId, go, listMax, rowsRefCallback, showEmpty, t],
+  )
 
   return (
     <>
@@ -517,8 +551,12 @@ export function CommandPaletteModal({ navItems, opened, onClose: close }: ModalP
             aria-label={t`Jump to a series, page or setting…`}
             autoFocus
             value={query}
-            onChange={(e) => setQuery(e.currentTarget.value)}
+            onChange={(e) => {
+              earlyKeys.current = []
+              setQuery(e.currentTarget.value)
+            }}
             onClear={() => {
+              earlyKeys.current = []
               setQuery('')
               inputRef.current?.focus()
             }}
@@ -535,31 +573,7 @@ export function CommandPaletteModal({ navItems, opened, onClose: close }: ModalP
             py={4}
             style={{ borderBottom: '1px solid var(--border)' }}
           />
-          <ScrollArea.Autosize
-            mah={listMax ?? `min(${LIST_MAX_HEIGHT}px, 60dvh)`}
-            type="auto"
-            scrollbars="y"
-            viewportRef={listRef}
-            className="command-palette-list"
-          >
-            <div ref={rowsWrapRef} className="command-palette-rows-wrap">
-              <div ref={highlightRef} className="command-palette-highlight" aria-hidden />
-              <Stack ref={rowsRefCallback} gap={2} p="xs" id={listId} role={results.length > 0 ? 'listbox' : undefined}>
-                {results.length === 0 && (seriesPhase === 'ready' || seriesPhase === 'empty') && (
-                  <EmptyState compact mood="asking" title={t`No matches`} />
-                )}
-                <PaletteRows
-                  results={results}
-                  selected={selected}
-                  highlightTerms={highlightTerms}
-                  canAdd={canAdd}
-                  listId={listId}
-                  onHover={setSelected}
-                  onPick={go}
-                />
-              </Stack>
-            </div>
-          </ScrollArea.Autosize>
+          {list}
           {/* Series are the one part of the list that waits on the server; pages and settings are local. */}
           {query.trim() && seriesPhase === 'pending' && (
             <Box px="md" pb="xs" aria-busy className="delayed-fallback">

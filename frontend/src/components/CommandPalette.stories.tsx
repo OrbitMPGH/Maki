@@ -221,6 +221,25 @@ export const FastKeysPickFromTheNewResults: Story = {
   },
 }
 
+/** Enter pressed for a text that is gone before its results came picks nothing. */
+export const ChangedTextDropsEarlyKeys: Story = {
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await userEvent.click(await canvas.findByRole('button', { name: /^Search/ }))
+    const body = within(canvasElement.ownerDocument.body)
+    const input = await body.findByRole<HTMLInputElement>('combobox', { name: INPUT_NAME })
+    await waitFor(() => expect(body.getAllByRole('option')).toHaveLength(ALL_ITEMS.length + 1))
+    const type = (text: string) => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, text)
+      input.dispatchEvent(new InputEvent('input', { bubbles: true }))
+    }
+    type('moon')
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+    type('moo')
+    await waitFor(() => expect(body.getAllByRole('option').at(-1)).toHaveTextContent('Search for “moo”'))
+    await expect(input).toBeVisible()
+  },
+}
+
 /** Once there is text, a clear button empties the field and hands focus back to it. */
 export const ClearsTheQuery: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
