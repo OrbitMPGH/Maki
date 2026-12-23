@@ -85,6 +85,7 @@ public sealed class ChapterFoldServiceTests : IDisposable
                 TestRecycleBin.For(db), NullLogger<ChapterFileDeletion>.Instance),
             new ChapterPartJoiner(db, new NamingService(new FakeAppSettings()), TestQuality.Create(), new SourceRegistry([]),
                 NullLogger<ChapterPartJoiner>.Instance),
+            new SourceRegistry([]),
             new FakeAppSettings(),
             TimeProvider.System,
             NullLogger<ChapterFoldService>.Instance);

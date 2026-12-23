@@ -125,6 +125,8 @@ public class ChapterFoldPreviewService(MakiDbContext db, SourceAvailability sour
     /// A link's stored hashes for the page check. An empty strip means none could be made, which is a
     /// strip comparison that cannot happen rather than one still to fetch: it stands as an empty strip.
     /// </summary>
+    internal static PageEvidence? Evidence(Maki.Core.Entities.ChapterSourceLink link) => Evidence(link.PageHashes, link.StripHashes);
+
     private static PageEvidence? Evidence(string? pageHashes, string? stripHashes) =>
         ChapterPageMatch.Parse(pageHashes) is { } pages
             ? new PageEvidence(pages, stripHashes is null ? null : ChapterPageMatch.ParseStrip(stripHashes) ?? [])
@@ -229,7 +231,7 @@ public class ChapterFoldPreviewService(MakiDbContext db, SourceAvailability sour
                     }
 
                     // Exactly what CheckPages asks for: each part, and each whole at the floor.
-                    var asked = d.Parts.SelectMany(p => p.Value.Select(n => (p.Key, n))).Concat(d.Wholes.Select(w => (w, d.Floor)));
+                    var asked = d.Parts.Concat(d.LongerParts).SelectMany(p => p.Value.Select(n => (p.Key, n))).Concat(d.Wholes.Select(w => (w, d.Floor)));
                     foreach (var key in asked)
                     {
                         if (byKey.TryGetValue(key, out var link))

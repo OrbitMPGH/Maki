@@ -47,6 +47,15 @@ public sealed class FloorDecision(decimal floor)
     /// <summary>Per mapping, the numbers that are parts, in reading order. On a pending floor, the candidates.</summary>
     public Dictionary<string, IReadOnlyList<decimal>> Parts { get; } = [];
 
+    /// <summary>
+    /// On an agreed split, runs whose last part was left out for being short, with it in. Dropping it is right
+    /// beside a whole that may not hold it; joined without one, the chapter would lose its ending.
+    /// </summary>
+    public Dictionary<string, IReadOnlyList<decimal>> LongerParts { get; } = [];
+
+    /// <summary>On an agreed split, a mapping lists some of the parts but not the run, so the floor cannot join yet.</summary>
+    public bool SomeListedPartly { get; internal set; }
+
     /// <summary>Mappings whose own whole chapter stands for the floor. On a pending floor, the candidates.</summary>
     public List<string> Wholes { get; } = [];
 
@@ -118,6 +127,9 @@ public static partial class ChapterReconciler
 
     /// <summary>A third or later sub-chapter this small against the parts before it is an extra.</summary>
     private const double TinyTail = 0.5;
+
+    /// <summary>A short last part with fewer pages than this is an afterword or credits, not the chapter's ending.</summary>
+    private const int MinTailPages = 6;
 
     /// <summary>Plain floors two mappings must both have counted before their page scale is trusted.</summary>
     private const int ScaleFloors = 3;
@@ -270,6 +282,7 @@ public static partial class ChapterReconciler
                 Settle(d, FoldState.AgreedSplit, floor < settled ? "agreedSplit" : "agreedSplitNewest");
                 d.Fold = floor < settled;
                 AddParts(d, longRuns, int.MaxValue);
+                AddShortTails(d, listings);
                 continue;
             }
 
@@ -571,6 +584,11 @@ public static partial class ChapterReconciler
     {
         d.Nominated = d.Reason;
         d.Fold = false;
+        foreach (var (mapping, longer) in d.LongerParts)
+        {
+            d.Parts[mapping] = longer;
+        }
+
         var runs = d.Parts.Values.ToList();
         if (runs.Any(r => r.Contains(d.Floor)))
         {
@@ -579,7 +597,7 @@ public static partial class ChapterReconciler
             return;
         }
 
-        if (runs.Any(r => !r.SequenceEqual(runs[0])))
+        if (d.SomeListedPartly || runs.Any(r => !r.SequenceEqual(runs[0])))
         {
             Settle(d, FoldState.Keep, "partsDisagree");
             return;
@@ -634,6 +652,25 @@ public static partial class ChapterReconciler
         {
             d.Parts[mapping] = [.. run.Take(k).Select(e => e.Number)];
         }
+    }
+
+    private static void AddShortTails(FloorDecision d, IReadOnlyList<ReconcileListing> listings)
+    {
+        var titled = listings.SelectMany(l => l.Entries).Where(e => IsExtraTitle(e.Title)).Select(e => Key(e.Number)).ToHashSet();
+        foreach (var listing in listings.Where(l => d.Parts.ContainsKey(l.Mapping)))
+        {
+            var kept = d.Parts[listing.Mapping];
+            var (_, run, _) = RunOf(listing.Entries, d.Floor, titled, keepTail: true);
+            var longer = run.TakeWhile((e, i) => i < kept.Count || listings.SelectMany(l => l.Entries)
+                .Where(o => o.Number == e.Number).All(o => Pages(o) is null or >= MinTailPages)).ToList();
+            if (kept[0] != d.Floor && longer.Count > kept.Count)
+            {
+                d.LongerParts[listing.Mapping] = [.. longer.Select(e => e.Number)];
+            }
+        }
+
+        var parts = d.Parts.Values.Concat(d.LongerParts.Values).SelectMany(p => p).ToHashSet();
+        d.SomeListedPartly = listings.Any(l => !d.Parts.ContainsKey(l.Mapping) && l.Entries.Any(e => parts.Contains(e.Number)));
     }
 
     private static int[] Votes(Dictionary<(string, string), int[]> votes, string whole, string parts)

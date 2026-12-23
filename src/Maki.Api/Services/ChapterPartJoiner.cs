@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using Maki.Core.ComicInfo;
 using Maki.Core.Download;
 using Maki.Core.Entities;
@@ -116,8 +117,13 @@ public sealed class ChapterPartJoiner(
             file.SplitPageCount = pages;
         }
 
-        file.ConversionSavedBytes = parts.Sum(p => p.ConversionSavedBytes);
-        file.OriginalImageFormat = parts.Select(p => p.OriginalImageFormat).FirstOrDefault(f => f is not null);
+        // A file that names an original format counts as converted all through, so a part still to convert would be missed.
+        if (parts.All(p => p.OriginalImageFormat is not null))
+        {
+            file.ConversionSavedBytes = parts.Sum(p => p.ConversionSavedBytes);
+            file.OriginalImageFormat = parts[0].OriginalImageFormat;
+        }
+
         file.ConversionQueuedAtUtc = parts.Max(p => p.ConversionQueuedAtUtc);
         if (file.ConversionQueuedAtUtc is null && parts.All(p => p.ConversionCheckedAtUtc is not null) &&
             parts.Select(p => p.CheckedWith).Distinct().Count() == 1)
@@ -130,6 +136,53 @@ public sealed class ChapterPartJoiner(
         {
             file.UpscaleCheckedAtUtc = parts.Min(p => p.UpscaleCheckedAtUtc);
             file.UpscaleFactor = parts[0].UpscaleFactor;
+        }
+    }
+
+    /// <summary>
+    /// Whether the archive at <paramref name="path"/> holds the parts' pages, for a file already under the
+    /// whole's number: a page count alone would let part of the chapter, or another one, replace the parts.
+    /// </summary>
+    public async Task<bool> HoldsAsync(string path, IReadOnlyList<PageEvidence> parts, CancellationToken ct)
+    {
+        if (!ComicFile.IsCbz(path))
+        {
+            return false;
+        }
+
+        var dir = Path.Combine(Path.GetTempPath(), ChapterPageHasher.TempFolder, Guid.NewGuid().ToString("N"));
+        try
+        {
+            Directory.CreateDirectory(dir);
+            var pages = new List<string>();
+            using (var archive = ZipFile.OpenRead(path))
+            {
+                foreach (var name in CbzReader.PageNames(archive))
+                {
+                    pages.Add(Path.Combine(dir, $"{pages.Count:D5}{Path.GetExtension(name)}"));
+                    archive.GetEntry(name)!.ExtractToFile(pages[^1]);
+                }
+            }
+
+            return await PageHashStore.OfAsync(pages, logger, ct) is { } whole &&
+                   (ChapterPageMatch.Compare(whole.Pages, [.. parts.Select(p => p.Pages)]).Verdict == PageMatchVerdict.Match ||
+                    (whole.Strip is { } strip && parts.All(p => p.Strip is not null) &&
+                     ChapterPageMatch.CompareStrips(strip, [.. parts.Select(p => p.Strip!)]).Verdict == PageMatchVerdict.Match));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            logger.LogDebug(ex, "Could not read {File} to compare it with its parts", path);
+            return false;
+        }
+        finally
+        {
+            try
+            {
+                Directory.Delete(dir, recursive: true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+            }
         }
     }
 

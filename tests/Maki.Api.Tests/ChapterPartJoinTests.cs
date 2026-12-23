@@ -3,6 +3,7 @@ using Maki.Api.Jobs;
 using Maki.Api.Services;
 using Maki.Core.Configuration;
 using Maki.Core.Entities;
+using Maki.Core.Images;
 using Maki.Core.Reading;
 using Maki.Core.Sources;
 using Maki.Data;
@@ -125,7 +126,8 @@ public sealed class ChapterPartJoinTests : IDisposable
 
     private ChapterFoldPreviewService Previews(MakiDbContext db) => new(db, Sources.AllEnabled);
 
-    private async Task<(int Folded, List<(int SeriesId, int ChapterId)> New)> ApplyAsync(int seriesId)
+    private async Task<(int Folded, List<(int SeriesId, int ChapterId)> New)> ApplyAsync(
+        int seriesId, IReadOnlyList<FoldFloor>? decided = null, VolumeFirstDeferrals? deferrals = null)
     {
         await using var db = _db.NewContext();
         var added = new List<(int, int)>();
@@ -133,8 +135,8 @@ public sealed class ChapterPartJoinTests : IDisposable
             db, Previews(db), TestDeletion.For(db),
             new ChapterPartJoiner(db, new NamingService(_settings), TestQuality.Create(), new SourceRegistry([_one, _two]),
                 NullLogger<ChapterPartJoiner>.Instance),
-            _settings, TimeProvider.System, NullLogger<ChapterFoldService>.Instance);
-        return (await folds.ApplyAsync(seriesId, CancellationToken.None, newlyWanted: added), added);
+            new SourceRegistry([_one, _two]), _settings, TimeProvider.System, NullLogger<ChapterFoldService>.Instance, deferrals);
+        return (await folds.ApplyAsync(seriesId, CancellationToken.None, decided, added), added);
     }
 
     private Task<List<int>> SyncAsync(int seriesId, params SourceChapter[] one)
@@ -165,10 +167,12 @@ public sealed class ChapterPartJoinTests : IDisposable
         })];
     }
 
+    private static void Had(MakiDbContext db, Dictionary<decimal, Chapter> rows) => rows[4].FileRemovedAt = DateTime.UtcNow;
+
     [Fact]
     public async Task With_specials_off_the_whole_chapter_is_made_and_wanted()
     {
-        var seriesId = Seed(NewChapterMonitorMode.MainOnly, wanted: false);
+        var seriesId = Seed(NewChapterMonitorMode.MainOnly, wanted: false, more: Had);
 
         var (folded, added) = await ApplyAsync(seriesId);
 
@@ -184,10 +188,12 @@ public sealed class ChapterPartJoinTests : IDisposable
         Assert.Equal([3m, 4m], Chapters(seriesId).Select(c => c.Number!.Value));
     }
 
-    [Fact]
-    public async Task The_job_queues_a_whole_chapter_specials_off_had_skipped()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_whole_chapter_specials_off_had_skipped_is_queued(bool afterMatching)
     {
-        var seriesId = Seed(NewChapterMonitorMode.MainOnly, wanted: false);
+        var seriesId = Seed(NewChapterMonitorMode.MainOnly, wanted: false, more: Had);
         var registry = new SourceRegistry([_one, _two]);
         var collection = new ServiceCollection();
         collection.AddLogging();
@@ -217,7 +223,15 @@ public sealed class ChapterPartJoinTests : IDisposable
         await using var provider = collection.BuildServiceProvider();
         using var scope = provider.CreateScope();
 
-        await ActivatorUtilities.CreateInstance<ChapterPageCountJob>(scope.ServiceProvider).Execute(new TestJobContext());
+        if (afterMatching)
+        {
+            await new ChapterFoldChecks(provider.GetRequiredService<IServiceScopeFactory>(), NullLogger<ChapterFoldChecks>.Instance)
+                .CheckAsync(seriesId, CancellationToken.None);
+        }
+        else
+        {
+            await ActivatorUtilities.CreateInstance<ChapterPageCountJob>(scope.ServiceProvider).Execute(new TestJobContext());
+        }
 
         var three = Chapters(seriesId)[0];
         using var db = _db.NewContext();
@@ -240,6 +254,50 @@ public sealed class ChapterPartJoinTests : IDisposable
         Assert.Equal(2, folded);
         Assert.False(Chapters(seriesId)[0].Wanted);
         Assert.Empty(added);
+    }
+
+    [Fact]
+    public async Task With_specials_off_the_chapters_beside_it_decide()
+    {
+        // Nothing of the series was downloaded: chapter 3 is missing like chapter 4, and nothing queues it.
+        var backlog = Seed(NewChapterMonitorMode.MainOnly, wanted: false);
+        Assert.Empty((await ApplyAsync(backlog)).New);
+        Assert.True(Chapter.IsMissing(Chapters(backlog)[0]));
+
+        // Chapter 4 was turned off by hand, so chapter 3 is not turned on behind the reader's back.
+        var off = Seed(NewChapterMonitorMode.MainOnly, wanted: false, more: (_, rows) => rows[4].Wanted = false);
+        Assert.Empty((await ApplyAsync(off)).New);
+        Assert.False(Chapters(off)[0].Wanted);
+    }
+
+    [Fact]
+    public async Task A_whole_takes_its_parts_place_in_a_volume_hold()
+    {
+        var deferrals = new VolumeFirstDeferrals();
+        var seriesId = Seed(more: (_, rows) => deferrals.Add(rows[3.1m].SeriesId, [rows[3.1m].Id, rows[3.2m].Id]));
+
+        await ApplyAsync(seriesId, deferrals: deferrals);
+
+        Assert.Contains(Chapters(seriesId)[0].Id, deferrals.For(seriesId));
+    }
+
+    [Fact]
+    public async Task Pages_that_changed_since_the_decision_are_compared_again()
+    {
+        var seriesId = Seed();
+        IReadOnlyList<FoldFloor> decided;
+        using (var db = _db.NewContext())
+        {
+            decided = (await Previews(db).DecideAsync(seriesId, CancellationToken.None)).Floors;
+            Assert.Contains(decided, f => f.Decision.Fold);
+            var second = db.ChapterSourceLinks.Include(l => l.Chapter).Where(l => l.Chapter!.SeriesId == seriesId).AsEnumerable()
+                .First(l => l.Chapter!.Number == 3.2m);
+            SetHashes(second, Hashes(0, 14));
+            db.SaveChanges();
+        }
+
+        Assert.Equal(0, (await ApplyAsync(seriesId, decided)).Folded);
+        Assert.Equal([3.1m, 3.2m, 4m], Chapters(seriesId).Select(c => c.Number!.Value));
     }
 
     [Fact]
@@ -348,12 +406,137 @@ public sealed class ChapterPartJoinTests : IDisposable
     }
 
     [Fact]
-    public async Task An_upload_replaced_later_unfolds_and_joins_again_onto_the_same_chapter()
+    public async Task A_switched_off_source_with_the_chapter_twice_gets_no_fold()
     {
         var seriesId = Seed(more: (db, rows) =>
         {
-            PartFile(db, rows[3.1m], 13);
-            PartFile(db, rows[3.2m], 14);
+            db.SourceMappings.Local.Single(m => m.SourceName == "two").Enabled = false;
+            SetHashes(db.ChapterSourceLinks.Local.Single(l => l.Chapter == rows[3.2m] && l.SourceMapping!.SourceName == "two"), Hashes(0, 14));
+        });
+
+        Assert.Equal(1, (await ApplyAsync(seriesId)).Folded);
+        Assert.Equal(["one"], SourcesOf(Chapters(seriesId)[0]));
+    }
+
+    [Fact]
+    public async Task The_joined_file_names_the_source_its_pages_came_from()
+    {
+        var seriesId = Seed(more: (db, rows) =>
+        {
+            PartFile(db, rows[3.1m], 13).SourceName = "two";
+            PartFile(db, rows[3.2m], 14).SourceName = "two";
+        });
+
+        await ApplyAsync(seriesId);
+
+        using var archive = ZipFile.OpenRead(Path.Combine(_root, Chapters(seriesId)[0].ChapterFile!.RelativePath));
+        using var info = new StreamReader(archive.GetEntry("ComicInfo.xml")!.Open());
+        Assert.Contains("URL: https://two.test/series", await info.ReadToEndAsync());
+    }
+
+    private List<string> SourcesOf(Chapter chapter)
+    {
+        using var db = _db.NewContext();
+        return [.. db.ChapterSourceLinks.Where(l => l.ChapterId == chapter.Id).Select(l => l.SourceMapping!.SourceName)];
+    }
+
+    [Theory]
+    [InlineData("webp", null)]
+    [InlineData("webp", "webp")]
+    public async Task A_joined_file_counts_as_converted_only_when_every_part_was(string first, string? second)
+    {
+        var seriesId = Seed(more: (db, rows) =>
+        {
+            foreach (var (number, format) in new[] { (3.1m, first), (3.2m, second) })
+            {
+                var file = PartFile(db, rows[number], 13);
+                file.OriginalImageFormat = format;
+                file.ConversionSavedBytes = format is null ? 0 : 100;
+            }
+        });
+
+        await ApplyAsync(seriesId);
+
+        var joined = Chapters(seriesId)[0].ChapterFile!;
+        Assert.Equal(second is null ? (null, 0L) : ("webp", 200L), (joined.OriginalImageFormat, joined.ConversionSavedBytes));
+    }
+
+    /// <summary>A CBZ of drawn pages, and what hashing them gives.</summary>
+    private async Task<PageEvidence> DrawnAsync(string path, IEnumerable<int> seeds)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        var work = Directory.CreateDirectory(Path.Combine(_root, "work", Guid.NewGuid().ToString("N"))).FullName;
+        var pages = new List<string>();
+        foreach (var seed in seeds)
+        {
+            var random = new Random(seed);
+            var blocks = Enumerable.Range(0, 400).Select(_ => (byte)random.Next(256)).ToArray();
+            var raster = new Raster(200, 280, 3);
+            for (var y = 0; y < 280; y++)
+            for (var x = 0; x < 200; x++)
+            {
+                var v = blocks[y / 14 * 20 + x / 10];
+                raster[x, y] = new Rgba(v, v, v);
+            }
+
+            pages.Add(Path.Combine(work, $"{pages.Count:D3}.png"));
+            await File.WriteAllBytesAsync(pages[^1], raster.EncodePng(3));
+        }
+
+        File.Delete(path);
+        await ZipFile.CreateFromDirectoryAsync(work, path);
+        return (await PageHashStore.OfAsync(pages, NullLogger.Instance))!;
+    }
+
+    [Fact]
+    public async Task A_file_already_under_the_whole_number_replaces_the_parts_only_when_it_holds_them()
+    {
+        var folder = Path.Combine(_root, "Test Series");
+        var first = await DrawnAsync(Path.Combine(folder, "3.1.cbz"), Enumerable.Range(0, 5));
+        var second = await DrawnAsync(Path.Combine(folder, "3.2.cbz"), Enumerable.Range(10, 5));
+        await DrawnAsync(Path.Combine(folder, "3.cbz"), Enumerable.Range(50, 10));
+        var seriesId = Seed(more: (db, rows) =>
+        {
+            foreach (var link in db.ChapterSourceLinks.Local.Where(l => l.Chapter != rows[4]))
+            {
+                var pages = link.Chapter == rows[3.1m] ? first : second;
+                link.PageHashes = ChapterPageMatch.Format(pages.Pages);
+                link.StripHashes = ChapterPageMatch.FormatStrip([.. pages.Strip!]);
+            }
+
+            ChapterFile Listed(string name, int pages) => db.ChapterFiles.Add(new ChapterFile
+            {
+                SeriesId = rows[4].SeriesId, RelativePath = $"Test Series/{name}.cbz", PageCount = pages, SourceName = "one",
+            }).Entity;
+            rows[3.1m].ChapterFile = Listed("3.1", 5);
+            rows[3.2m].ChapterFile = Listed("3.2", 5);
+            db.Chapters.Add(new Chapter { SeriesId = rows[4].SeriesId, Number = 3, Language = "en", ChapterFile = Listed("3", 10) });
+        });
+
+        // As many pages as the parts, but other ones.
+        Assert.Equal(0, (await ApplyAsync(seriesId)).Folded);
+        Assert.Equal(3, Directory.GetFiles(folder).Length);
+
+        await DrawnAsync(Path.Combine(folder, "3.cbz"), [.. Enumerable.Range(0, 5), .. Enumerable.Range(10, 5)]);
+        Assert.Equal(2, (await ApplyAsync(seriesId)).Folded);
+        Assert.Equal(["3.cbz"], Directory.GetFiles(folder).Select(Path.GetFileName));
+    }
+
+    [Fact]
+    public async Task An_upload_replaced_later_unfolds_and_joins_again_onto_the_same_chapter()
+    {
+        var first = await DrawnAsync(Path.Combine(_root, "a.cbz"), Enumerable.Range(0, 5));
+        var second = await DrawnAsync(Path.Combine(_root, "b.cbz"), Enumerable.Range(10, 5));
+        var seriesId = Seed(more: (db, rows) =>
+        {
+            foreach (var (number, pages) in new[] { (3.1m, first), (3.2m, second) })
+            {
+                PartFile(db, rows[number], 1).PageCount = 5;
+                var link = db.ChapterSourceLinks.Local.Single(l => l.Chapter == rows[number] && l.SourceMapping!.SourceName == "one");
+                link.PageHashes = ChapterPageMatch.Format(pages.Pages);
+                link.StripHashes = ChapterPageMatch.FormatStrip([.. pages.Strip!]);
+            }
+
             // One source only, so nothing else keeps the whole listed when its fold breaks.
             foreach (var link in db.ChapterSourceLinks.Local.Where(l => l.SourceMapping!.SourceName == "two").ToList())
             {
@@ -362,6 +545,8 @@ public sealed class ChapterPartJoinTests : IDisposable
 
             db.SourceMappings.Remove(db.SourceMappings.Local.Single(m => m.SourceName == "two"));
         });
+        File.Copy(Path.Combine(_root, "a.cbz"), Path.Combine(_root, "Test Series", "3.1.cbz"), overwrite: true);
+        File.Copy(Path.Combine(_root, "b.cbz"), Path.Combine(_root, "Test Series", "3.2.cbz"), overwrite: true);
         await ApplyAsync(seriesId);
         var three = Chapters(seriesId)[0];
 
@@ -374,7 +559,9 @@ public sealed class ChapterPartJoinTests : IDisposable
             foreach (var link in db.ChapterSourceLinks.Include(l => l.Chapter).Where(l => l.Chapter!.SeriesId == seriesId).AsEnumerable()
                          .Where(l => l.Chapter!.Number != 4))
             {
-                SetHashes(link, link.Chapter!.Number == 3.1m ? Hashes(0, 13) : Hashes(20, 14));
+                var pages = link.Chapter!.Number == 3.1m ? first : second;
+                link.PageHashes = ChapterPageMatch.Format(pages.Pages);
+                link.StripHashes = ChapterPageMatch.FormatStrip([.. pages.Strip!]);
             }
 
             db.SaveChanges();

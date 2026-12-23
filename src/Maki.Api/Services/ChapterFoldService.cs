@@ -30,9 +30,11 @@ public class ChapterFoldService(
     ChapterFoldPreviewService previews,
     ChapterFileDeletion deletion,
     ChapterPartJoiner joiner,
+    SourceRegistry sources,
     IAppSettings settings,
     TimeProvider time,
-    ILogger<ChapterFoldService> logger)
+    ILogger<ChapterFoldService> logger,
+    VolumeFirstDeferrals? deferrals = null)
 {
     public const string ConfirmedReason = "pagesMatch";
 
@@ -42,7 +44,8 @@ public class ChapterFoldService(
     /// <param name="decided">The floors <paramref name="seriesId"/> decides to, when the caller already has them.</param>
     /// <param name="newlyWanted">
     /// Collects the whole chapters made here that are wanted though none of their parts were: with specials
-    /// off, nothing would have downloaded them. The caller decides whether to queue them.
+    /// off, nothing would have downloaded them. The caller queues them
+    /// (<see cref="Jobs.RefreshMonitoredSeriesJob.QueueJoinedAsync"/>).
     /// </param>
     /// <returns>How many source runs of parts were folded.</returns>
     public async Task<int> ApplyAsync(
@@ -266,7 +269,7 @@ public class ChapterFoldService(
 
         if (keeper.SourceLinks.All(l => l.SourceMappingId != mappingId))
         {
-            db.ChapterSourceLinks.Add(JoinedLink(keeper, mappingId, floor.Decision.Floor, partLinks, pages, fold.PartsJson));
+            db.ChapterSourceLinks.Add(JoinedLink(keeper, mappingId, floor.Decision.Floor, partLinks, pages, fold.PartsJson, LatestUpload(series, mappingId)));
         }
 
         db.ChapterSourceLinks.RemoveRange(partLinks);
@@ -311,7 +314,7 @@ public class ChapterFoldService(
     }
 
     /// <summary>
-    /// Makes the whole chapter of a floor every source lists in parts, and folds every mapping's parts into it
+    /// Makes the whole chapter of a floor every source lists in parts, and folds every source's parts into it
     /// in one go: with one of them left out, the whole would sit beside its own parts. The parts' files are
     /// joined into the whole's file; when none has one, the whole is downloaded like any missing chapter,
     /// its parts joined. Waits while some parts are on disk and others are not, and wherever
@@ -340,28 +343,27 @@ public class ChapterFoldService(
             return [];
         }
 
-        // Every mapping linking a part has to list the whole run, a switched-off one too: the rows go for all.
         var decided = floor.Decision.Parts.Keys.Select(name => floor.MappingIds[name]).ToList();
-        var mappingIds = decided.Concat(rows.SelectMany(r => r.SourceLinks).Select(l => l.SourceMappingId)).Distinct().ToList();
-        var links = mappingIds.ToDictionary(
+        var linking = decided.Concat(rows.SelectMany(r => r.SourceLinks).Select(l => l.SourceMappingId)).Distinct().ToList();
+        var links = linking.ToDictionary(
             id => id, id => rows.Select(r => r.SourceLinks.FirstOrDefault(l => l.SourceMappingId == id)).OfType<ChapterSourceLink>().ToList());
-        if (mappingIds.Any(id => links[id].Count != rows.Count ||
-                                 (floor.MappingIds.Values.Contains(id) && !decided.Contains(id)) ||
-                                 existing.Any(f => f.SourceMappingId == id && f.Floor == number && SourceLanguages.Same(f.Language, floor.Language))))
+        var evidence = linking.ToDictionary(id => id, id => links[id].Select(ChapterFoldPreviewService.Evidence).OfType<PageEvidence>().ToList());
+
+        // Compared again on what the links hold now, under the series lock: an upload replaced, or hashed
+        // anew, since the decision was made on other pages.
+        bool Separate(int id) => links[id].Count == rows.Count && evidence[id].Count == rows.Count &&
+                                 ChapterPageMatch.CompareParts(evidence[id]).Verdict == PartsVerdict.Separate;
+        if (linking.Any(id => (decided.Contains(id) ? !Separate(id) : floor.MappingIds.Values.Contains(id)) ||
+                              existing.Any(f => f.SourceMappingId == id && f.Floor == number && SourceLanguages.Same(f.Language, floor.Language))))
         {
             return [];
         }
 
-        // A part without hashes was re-uploaded since the decision (as in FoldAsync).
-        int? Hashed(ChapterSourceLink link) => ChapterPageMatch.Parse(link.PageHashes)?.Count;
-        if (decided.Any(id => links[id].Any(l => Hashed(l) is null)))
-        {
-            return [];
-        }
-
-        var listed = links[decided[0]].Select(l => Hashed(l)!.Value).ToList();
-        var pages = mappingIds.ToDictionary(
-            id => id, IReadOnlyList<int> (id) => [.. links[id].Select((l, i) => Hashed(l) ?? (l.PageCount is > 0 ? l.PageCount.Value : listed[i]))]);
+        // A switched-off source folds along only on pages of its own. Otherwise its links go with the rows, and
+        // its parts are checked against the whole once it is switched on and synced again.
+        var mappingIds = linking.Where(Separate).ToList();
+        var pages = mappingIds.ToDictionary(id => id, IReadOnlyList<int> (id) => [.. evidence[id].Select(e => e.Pages.Count)]);
+        var listed = pages[decided[0]];
 
         var fileIds = rows.Select(r => r.ChapterFileId).OfType<int>().ToList();
         if (fileIds.Distinct().Count() != fileIds.Count || fileIds.Contains(keeper?.ChapterFileId ?? 0) ||
@@ -388,25 +390,26 @@ public class ChapterFoldService(
         int? wholePages = null;
         if (keeper?.ChapterFileId is { } keeperFile)
         {
-            // A file already under the whole number, from a fold that broke or an import. Nothing compared its
-            // pages, so it has to be there and about as long as the parts are together.
+            // A file already under the whole number, from a fold that broke or an import: it stands for the
+            // parts only when it holds their pages.
             var file = await db.ChapterFiles.FirstAsync(f => f.Id == keeperFile, ct);
             wholePages = file.SplitPageCount ?? file.PageCount;
             if (chapters.Any(c => c.ChapterFileId == keeperFile && c != keeper) ||
                 wholePages is not > 0 ||
-                (double)wholePages / lengths.Sum() is < ChapterReconciler.Low or > ChapterReconciler.High ||
-                root is null || LibraryPaths.ResolveForDelete(root, file.RelativePath) is not { } path || !File.Exists(path))
+                root is null || LibraryPaths.ResolveForDelete(root, file.RelativePath) is not { } path || !File.Exists(path) ||
+                !await joiner.HoldsAsync(path, evidence[decided[0]], ct))
             {
                 return [];
             }
         }
 
-        var whole = keeper ?? await NewWholeAsync(series, rows, number, ct);
+        var whole = keeper ?? await NewWholeAsync(series, chapters, rows, number, ct);
         JoinedParts? joined = null;
         if (wholePages is null && files.Count > 0)
         {
-            joined = await joiner.JoinAsync(
-                series, whole, files, links[decided[0]][0].Url ?? series.SourceMappings.FirstOrDefault(m => m.Id == decided[0])?.Url, ct);
+            var origin = series.SourceMappings.FirstOrDefault(m =>
+                linking.Contains(m.Id) && string.Equals(m.SourceName, files[0].SourceName, StringComparison.OrdinalIgnoreCase));
+            joined = await joiner.JoinAsync(series, whole, files, origin is null ? null : links[origin.Id][0].Url ?? origin.Url, ct);
             if (joined is null)
             {
                 return [];
@@ -416,7 +419,14 @@ public class ChapterFoldService(
         }
 
         var folds = mappingIds.Select(id => FoldOf(series.Id, id, rows[0].Language, number, rows, links[id], pages[id])).ToList();
-        var queueNew = keeper is null && joined is null && Chapter.IsMissing(whole) && !rows.Any(r => r.Wanted);
+        // Only the gap beside a chapter the reader has or is getting is filled. Inside a backlog they have not
+        // downloaded it stays missing like the chapters around it.
+        bool Getting(Chapter c) => c.ChapterFileId is not null || c.FileRemovedAt is not null || active.Contains(c.Id) ||
+                                   newlyWanted?.Contains((series.Id, c.Id)) == true;
+        var queueNew = keeper is null && joined is null && Chapter.IsMissing(whole) && !rows.Any(r => r.Wanted) &&
+                       Neighbours(chapters, whole) is { Count: > 0 } beside && Getting(beside[0]);
+        // Parts waiting for a volume release: the whole takes their place, or nothing would queue it afterwards.
+        var held = joined is null && deferrals?.For(series.Id) is { } waiting && rows.Any(r => waiting.Contains(r.Id));
         var placed = false;
         var committing = false;
         try
@@ -456,7 +466,7 @@ public class ChapterFoldService(
             {
                 if (whole.SourceLinks.All(l => l.SourceMappingId != id))
                 {
-                    db.ChapterSourceLinks.Add(JoinedLink(whole, id, number, links[id], pages[id], fold.PartsJson));
+                    db.ChapterSourceLinks.Add(JoinedLink(whole, id, number, links[id], pages[id], fold.PartsJson, LatestUpload(series, id)));
                 }
             }
 
@@ -494,6 +504,11 @@ public class ChapterFoldService(
         logger.LogInformation(
             "Joined {Parts} into chapter {Floor} of series {SeriesId}, which {Count} source(s) list only in parts",
             string.Join(", ", rows.Select(r => r.Number!.Value.ToString(CultureInfo.InvariantCulture))), number, series.Id, folds.Count);
+        if (held)
+        {
+            deferrals!.Add(series.Id, [whole.Id]);
+        }
+
         if (queueNew)
         {
             newlyWanted?.Add((series.Id, whole.Id));
@@ -510,17 +525,19 @@ public class ChapterFoldService(
 
     /// <summary>
     /// The whole's new row. It is wanted when any part was, and also when only their numbers kept them out:
-    /// with specials off 2.1 and 2.2 are never wanted, and chapter 2 would be skipped with them. Parts turned
-    /// off by hand keep it off. Parts whose files were all deleted on purpose leave it deleted too.
+    /// with specials off 2.1 and 2.2 are never wanted, and chapter 2 would be skipped with them. A part turned
+    /// off by hand looks the same then, so the chapters beside it decide: off when they are off. Parts whose
+    /// files were all deleted on purpose leave it deleted too.
     /// </summary>
-    private async Task<Chapter> NewWholeAsync(Series series, List<Chapter> rows, decimal number, CancellationToken ct)
+    private async Task<Chapter> NewWholeAsync(
+        Series series, List<Chapter> chapters, List<Chapter> rows, decimal number, CancellationToken ct)
     {
         var skipSpecials = await settings.GetAsync(SettingKeys.MonitoringUnmonitorSpecials, ct) == "true";
         var skipChapterZero = await settings.GetAsync(SettingKeys.MonitoringSkipChapterZero, ct) == "true";
         bool Asked(decimal? n) => Chapter.WantedUnder(series.MonitorNewItems, n, skipSpecials, skipChapterZero);
         var removed = rows.Where(Chapter.IsRemoved).ToList();
         var stayRemoved = removed.Count > 0 && rows.All(r => r.ChapterFileId is null && !Chapter.IsMissing(r));
-        return new Chapter
+        var whole = new Chapter
         {
             SeriesId = series.Id,
             Number = number,
@@ -528,10 +545,26 @@ public class ChapterFoldService(
             Volume = rows.Select(r => r.Volume).FirstOrDefault(v => v is not null),
             Language = rows[0].Language,
             ReleaseDate = rows.Min(r => r.ReleaseDate),
-            Wanted = rows.Any(r => r.Wanted) || (!stayRemoved && Asked(number) && !rows.Any(r => Asked(r.Number))),
+            Wanted = rows.Any(r => r.Wanted),
             FileRemovedAt = stayRemoved ? removed.Max(r => r.FileRemovedAt) : null,
             FileAutoRemoved = stayRemoved && removed.All(r => r.FileAutoRemoved),
         };
+        var beside = Neighbours(chapters, whole);
+        whole.Wanted |= !stayRemoved && Asked(number) && !rows.Any(r => Asked(r.Number)) &&
+                        (beside.Count == 0 || beside.Any(c => c.Wanted));
+        return whole;
+    }
+
+    /// <summary>The nearest whole-numbered chapters of the same language: the one before, then the one after.</summary>
+    private static List<Chapter> Neighbours(List<Chapter> chapters, Chapter whole)
+    {
+        var numbered = chapters.Where(c => c.Number is not null && c.Number != whole.Number && !Chapter.IsSpecial(c.Number) &&
+                                           SourceLanguages.Same(c.Language, whole.Language)).ToList();
+        return [.. new[]
+        {
+            numbered.Where(c => c.Number < whole.Number).MaxBy(c => c.Number),
+            numbered.Where(c => c.Number > whole.Number).MinBy(c => c.Number),
+        }.OfType<Chapter>()];
     }
 
     private ChapterFold FoldOf(
@@ -547,9 +580,15 @@ public class ChapterFoldService(
         FoldedAt = time.GetUtcNow().UtcDateTime,
     };
 
+    /// <summary>Dated as <see cref="ChapterFoldListing.Rewrite"/> will date it, or the next sync reads a replaced upload.</summary>
+    private bool LatestUpload(Series series, int mappingId) =>
+        series.SourceMappings.FirstOrDefault(m => m.Id == mappingId) is { } mapping &&
+        sources.Find(mapping.SourceName) is { ReplacesUploadsInPlace: true };
+
     /// <summary>The whole's link to a source that lists it in parts, standing for all of them.</summary>
     private static ChapterSourceLink JoinedLink(
-        Chapter whole, int mappingId, decimal floor, IReadOnlyList<ChapterSourceLink> parts, IReadOnlyList<int> pages, string partsJson)
+        Chapter whole, int mappingId, decimal floor, IReadOnlyList<ChapterSourceLink> parts, IReadOnlyList<int> pages, string partsJson,
+        bool latestUpload)
     {
         var first = parts[0];
         var hashes = parts.Select(l => ChapterPageMatch.Parse(l.PageHashes)).ToList();
@@ -560,7 +599,7 @@ public class ChapterFoldService(
             SourceChapterId = first.SourceChapterId,
             NumberRaw = floor.ToString(CultureInfo.InvariantCulture),
             Volume = first.Volume,
-            ReleaseDate = parts.Select(l => l.ReleaseDate).Min(),
+            ReleaseDate = latestUpload ? parts.Max(l => l.ReleaseDate) : parts.Min(l => l.ReleaseDate),
             Group = first.Group,
             Url = first.Url,
             PageCount = pages.Sum(),

@@ -43,23 +43,25 @@ public static class CbzPackager
         var archives = new List<ZipArchive>();
         try
         {
-            var names = new List<List<string>>();
+            var pagesOf = new List<List<ZipArchiveEntry>>();
             var wide = new List<bool>();
             foreach (var path in archivePaths)
             {
                 var archive = ZipFile.OpenRead(path);
                 archives.Add(archive);
-                var pages = CbzReader.PageNames(archive);
+                // The entries themselves, in PageNames' order: two can share a name, which a lookup by name mixes up.
+                var pages = archive.Entries.Where(e => CbzReader.IsImage(e.FullName))
+                    .OrderBy(e => e.FullName, NaturalFileNameComparer.Instance).ToList();
                 if (pages.Count == 0)
                 {
                     throw new InvalidDataException($"{Path.GetFileName(path)} has no pages");
                 }
 
-                names.Add(pages);
-                wide.AddRange(ComicInfoPages.WideFromArchive(archive, pages));
+                pagesOf.Add(pages);
+                wide.AddRange(ComicInfoPages.WideFromArchive(archive, [.. pages.Select(e => e.FullName)]));
             }
 
-            var total = names.Sum(n => n.Count);
+            var total = pagesOf.Sum(p => p.Count);
             using (var zipStream = new FileStream(partialPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, CopyBufferSize))
             using (var joined = new ZipArchive(zipStream, ZipArchiveMode.Create))
             {
@@ -72,24 +74,23 @@ public static class CbzPackager
                 var at = 0;
                 for (var i = 0; i < archives.Count; i++)
                 {
-                    foreach (var name in names[i])
+                    foreach (var page in pagesOf[i])
                     {
-                        var page = archives[i].GetEntry(name)!;
-                        var entry = joined.CreateEntry(EntryName(at++, entryFormat, name), CompressionLevel.NoCompression);
+                        var entry = joined.CreateEntry(EntryName(at++, entryFormat, page.FullName), CompressionLevel.NoCompression);
                         entry.LastWriteTime = page.LastWriteTime;
                         entry.ExternalAttributes = page.ExternalAttributes;
                         using var input = page.Open();
                         using var output = entry.Open();
                         if (CopyCounted(input, output) != page.Length)
                         {
-                            throw new InvalidDataException($"{name} in {Path.GetFileName(archivePaths[i])} is cut short");
+                            throw new InvalidDataException($"{page.FullName} in {Path.GetFileName(archivePaths[i])} is cut short");
                         }
                     }
                 }
             }
 
             File.Move(partialPath, targetPath, overwrite: true);
-            return [.. names.Select(n => n.Count)];
+            return [.. pagesOf.Select(p => p.Count)];
         }
         catch
         {

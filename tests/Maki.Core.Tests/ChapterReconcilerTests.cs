@@ -150,6 +150,32 @@ public class ChapterReconcilerTests
     }
 
     [Fact]
+    public void AShortEndingJoinsTooButAFewPagesOfExtrasDoNot()
+    {
+        var evidence = new Dictionary<(string, decimal), PageEvidence?>
+        {
+            [("a", 6.1m)] = Evidence(0, 20), [("a", 6.2m)] = Evidence(30, 20), [("a", 6.3m)] = Evidence(60, 9),
+        };
+
+        var ending = CheckedSplit(evidence, Listing("a", C(6.1m, 20), C(6.2m, 20), C(6.3m, 9)));
+        Assert.True(ending.Fold);
+        Assert.Equal([6.1m, 6.2m, 6.3m], ending.Parts["a"]);
+
+        var credits = CheckedSplit(evidence, Listing("a", C(6.1m, 20), C(6.2m, 20), C(6.3m, 3)));
+        Assert.True(credits.Fold);
+        Assert.Equal([6.1m, 6.2m], credits.Parts["a"]);
+    }
+
+    [Fact]
+    public void ASourceListingOnePartHoldsTheFloorBeforeAnythingIsFetched()
+    {
+        var d = CheckedSplit([], Listing("a", C(6.1m), C(6.2m)), Listing("b", C(6.1m)));
+
+        Assert.Equal((FoldState.Keep, "partsDisagree"), (d.State, d.Reason));
+        Assert.Empty(d.MissingPages);
+    }
+
+    [Fact]
     public void PartOneUnderTheWholeNumberIsNeverJoinedNorFetched()
     {
         var d = CheckedSplit([], new ReconcileListing("a", [new(6, "Rain (1)", null), new(6.2m, "Rain (2)", null)]));

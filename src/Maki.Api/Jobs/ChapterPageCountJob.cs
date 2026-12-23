@@ -43,17 +43,6 @@ public class ChapterPageCountJob(
 
         var newlyWanted = new List<(int SeriesId, int ChapterId)>();
         await folds.ApplyAsync(null, ct, floors, newlyWanted);
-        foreach (var series in newlyWanted.GroupBy(n => n.SeriesId))
-        {
-            try
-            {
-                await ActivatorUtilities.CreateInstance<RefreshMonitoredSeriesJob>(services)
-                    .QueueNewChaptersAsync(services, db, series.Key, [.. series.Select(n => n.ChapterId)], ct);
-            }
-            catch (Exception ex) when (!ct.IsCancellationRequested)
-            {
-                logger.LogWarning(ex, "Could not queue the joined chapters of series {SeriesId}", series.Key);
-            }
-        }
+        await RefreshMonitoredSeriesJob.QueueJoinedAsync(services, db, newlyWanted, logger, ct);
     }
 }
