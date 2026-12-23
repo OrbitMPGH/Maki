@@ -35,6 +35,10 @@ namespace Maki.Api.Dtos;
 /// <param name="Priority">The claim class: <c>high</c>, <c>normal</c> or <c>low</c>.</param>
 /// <param name="RootFolderId">The series' root folder, which a disk hold is keyed by.</param>
 /// <param name="Protocol"><c>scraper</c> for a chapter, <c>torrent</c> or <c>direct</c> for a release.</param>
+/// <param name="CoveredChapterIds">
+/// The chapters a volume was taken in place of (<see cref="ReleaseInfo.RequestedChapterIds"/>), which are as good as
+/// queued. Null for every other row.
+/// </param>
 public record QueueItemDto(
     int Id,
     int ChapterId,
@@ -60,7 +64,8 @@ public record QueueItemDto(
     string? SeriesCoverUrl,
     string Priority = "normal",
     int RootFolderId = 0,
-    string Protocol = "scraper")
+    string Protocol = "scraper",
+    IReadOnlyList<int>? CoveredChapterIds = null)
 {
     /// <summary>The source as the queue shows it. The mapping must be loaded for a row that has one.</summary>
     public static string SourceNameOf(DownloadQueueItem item) => item.Protocol == AcquisitionProtocol.Torrent
@@ -103,8 +108,13 @@ public record QueueItemDto(
             SeriesDto.CoverUrlFor(series.Id, series.CoverPath, series.LastMetadataRefresh),
             item.Priority.ToString().ToLowerInvariant(),
             series.RootFolderId,
-            item.Protocol.ToString().ToLowerInvariant());
+            item.Protocol.ToString().ToLowerInvariant(),
+            CoveredBy(item.Protocol, item.ReleaseInfoJson));
     }
+
+    /// <summary>Null when the row stands for no chapters, a volume whose chapters were queued after all included.</summary>
+    public static IReadOnlyList<int>? CoveredBy(AcquisitionProtocol protocol, string? releaseInfoJson) =>
+        protocol == AcquisitionProtocol.Direct && DirectReleaseService.RequestedIn(releaseInfoJson) is { Count: > 0 } ids ? ids : null;
 
     /// <summary>
     /// Never throws. A row whose params JSON is malformed still has a key worth showing, and a

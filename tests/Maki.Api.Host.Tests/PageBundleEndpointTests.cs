@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using Maki.Api.Auth;
+using Maki.Api.Services;
 using Maki.Core.Entities;
 using Maki.Core.Security;
 using Maki.Data;
@@ -163,9 +164,21 @@ public sealed class PageBundleEndpointTests : IDisposable
             var ch2 = new Chapter { SeriesId = seriesA.Id, Number = 2, Wanted = true, ChapterFileId = file2.Id };
             var ch3 = new Chapter { SeriesId = seriesA.Id, Number = 3, Wanted = true };
             var ch4 = new Chapter { SeriesId = seriesA.Id, Number = 4, Wanted = false };
-            db.Chapters.AddRange(ch1, ch2, ch3, ch4);
+            var ch5 = new Chapter { SeriesId = seriesA.Id, Number = 5, Wanted = true };
+            db.Chapters.AddRange(ch1, ch2, ch3, ch4, ch5);
             await db.SaveChangesAsync();
             ch2Id = ch2.Id;
+
+            // A volume on its way in place of chapter 5, which is missing but not left to queue. Awaiting review,
+            // because the host's worker would take a queued one and fail it.
+            db.DownloadQueue.Add(new DownloadQueueItem
+            {
+                SeriesId = seriesA.Id,
+                Protocol = AcquisitionProtocol.Direct,
+                Status = QueueStatus.AwaitingImport,
+                ReleaseInfoJson = JsonSerializer.Serialize(new ReleaseInfo("direct:x", "Vol 1", "madokami", null, RequestedChapterIds: [ch5.Id])),
+            });
+            await db.SaveChangesAsync();
 
             db.ChapterProgress.Add(new ChapterProgress
             {
@@ -286,9 +299,9 @@ public sealed class PageBundleEndpointTests : IDisposable
             Assert.Equal(seriesAId, root.GetProperty("series").GetProperty("id").GetInt32());
             var summary = root.GetProperty("chapterSummary");
             Assert.Equal(1, summary.GetProperty("missingWanted").GetInt32());
-            Assert.Equal(1, summary.GetProperty("totalMissingWanted").GetInt32());
-            Assert.Equal(3, summary.GetProperty("wantedCount").GetInt32());
-            Assert.Equal(4m, summary.GetProperty("lastChapterNumber").GetDecimal());
+            Assert.Equal(2, summary.GetProperty("totalMissingWanted").GetInt32());
+            Assert.Equal(4, summary.GetProperty("wantedCount").GetInt32());
+            Assert.Equal(5m, summary.GetProperty("lastChapterNumber").GetDecimal());
             Assert.Equal(1m, summary.GetProperty("highestReadChapter").GetDecimal());
             Assert.Equal(ch2Id, summary.GetProperty("nextChapter").GetProperty("id").GetInt32());
             Assert.Equal(JsonValueKind.Array, root.GetProperty("sourceMappings").ValueKind);

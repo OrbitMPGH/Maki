@@ -336,6 +336,7 @@ function useTrackerText() {
         connection.syncReading && t`Scrobbles reading`,
         connection.syncRatings && t`Syncs ratings`,
         connection.animeList && connection.animeSignals && t`Anime steers recommendations`,
+        connection.mangaList && t`Manga list steers recommendations`,
       ]
       const name = connection.username
       return (

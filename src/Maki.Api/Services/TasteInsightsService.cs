@@ -473,7 +473,7 @@ public class TasteInsightsService(
             ? effectiveIds.Where(effectiveReadIds.Contains).ToHashSet()
             : effectiveIds;
         var groups = await GroupsAsync(index, points, facets, mined, scope.MaxContentRating,
-            seeded.LibraryIds, groupEffectiveIds, suppressed, hidden, ct);
+            snapshot.KnownIds, groupEffectiveIds, suppressed, hidden, ct);
         var (oddOneOut, oddSimilarity) = OddOneOut(points, mined, groups.Centroids);
 
         logger.LogInformation(
@@ -900,14 +900,14 @@ public class TasteInsightsService(
         FacetSet facets,
         IReadOnlyList<TasteGroupMining.Group> mined,
         string? maxContentRating,
-        IReadOnlyList<long> libraryIds,
+        IReadOnlyList<long> knownIds,
         IReadOnlySet<long> effectiveIds,
         HashSet<long> suppressed,
         IReadOnlyList<CatalogueTerm>? hidden,
         CancellationToken ct)
     {
         var owned = points.Select(p => p.Row).ToHashSet();
-        foreach (var id in libraryIds)
+        foreach (var id in knownIds)
             if (index.TryGetRow(id, out var row)) owned.Add(row);
         var allowed = ContentRating.Allowed(maxContentRating);
 
