@@ -2423,6 +2423,7 @@ List<Request> BuildJsonlRequests()
             Cutoff = cutoffDate,
             FilterTag = root.TryGetProperty("filter_tag", out var tagEl) ? tagEl.GetString() : null,
             FilterTypes = Names("filter_types"),
+            FilterGenres = Names("filter_genres"),
             FilterStatuses = Names("filter_statuses"),
             FilterYearMin = root.TryGetProperty("filter_year_min", out var yearEl) ? yearEl.GetInt32() : null,
             PoolDepth = root.TryGetProperty("pool_depth", out var depthEl) && depthEl.ValueKind == JsonValueKind.Number ? depthEl.GetInt32() : null,
@@ -2665,6 +2666,7 @@ async Task<ResultRow> Score(Variant variant)
         {
             Tags = request.FilterTag is { } tag ? [tag] : null,
             Types = request.FilterTypes ?? evalFilters.Types,
+            Genres = request.FilterGenres,
             Statuses = request.FilterStatuses,
             YearMin = request.FilterYearMin,
         };
@@ -6267,6 +6269,11 @@ file sealed record RequestDigest(
                     .AppendJoin(',', requests[i].FilterStatuses ?? []).Append(':').Append(requests[i].FilterYearMin);
             }
 
+            if (requests[i].FilterGenres is { } genres)
+            {
+                text.Append("|genres=").AppendJoin(',', genres);
+            }
+
             if (requests[i] is { Seeded: true } or { FilterTag: not null } or { PoolDepth: not null })
             {
                 text.Append("|row=").Append(requests[i].FilterTag).Append(':').Append(requests[i].PoolDepth)
@@ -6612,8 +6619,9 @@ file record Request(
     /// <summary>The one tag every pick must carry, as a side interest row filters its picks.</summary>
     public string? FilterTag { get; set; }
 
-    /// <summary>The filters of a page the reader narrowed: any of these types, any of these release statuses, from this year on.</summary>
+    /// <summary>The filters of a page the reader narrowed: any of these types, all of these genres, any of these release statuses, from this year on.</summary>
     public IReadOnlyList<string>? FilterTypes { get; set; }
+    public IReadOnlyList<string>? FilterGenres { get; set; }
     public IReadOnlyList<string>? FilterStatuses { get; set; }
     public int? FilterYearMin { get; set; }
 

@@ -77,6 +77,29 @@ Two groups on `full` live show no gain: readers with more unread than read title
 
 Every step stayed under its limit of 0.3 points more overlap. On `small` live they add up to +0.49, which no single record shows. A heavier page-share penalty does not take it back: on live, at weight 6, 8 and 12 instead of 4, overlap falls by 0.04 points at most and `nodates` loses 0.0008 at 12 (tuning readers).
 
+**Finished series lose places to the others.** The same comparison counting only starts of one kind, tuning readers, status as in the catalogue today (so a series that ended after the cutoff counts as finished):
+
+| shelf | starts of | rows | before | startN@40 |
+|---|---|---|---|---|
+| `full`, live | finished series | 213 | 0.0247 | -0.0049 [-0.0104, +0.0004] |
+| | other series | 247 | 0.0409 | +0.0487 [+0.0363, +0.0617] |
+| `small`, live | finished series | 213 | 0.0239 | -0.0050 [-0.0123, +0.0015] |
+| | other series | 247 | 0.0347 | +0.0396 [+0.0281, +0.0523] |
+| `full`, 2024 and 2026 | finished series | 764 | 0.0605 | **-0.0092 [-0.0143, -0.0042]** |
+| | other series | 743 | 0.0482 | +0.0669 [+0.0590, +0.0754] |
+
+Among themselves finished series are ranked better: behind a genre and the completed filter the page gains 0.0171 [0.0073, 0.0274] (`v30-filtered-pages.md`). They lose places on the mixed page: on `full`, 2024 and 2026, finished series go from 75% of the 40 to 50%. At the unseen cutoff both losses hold 0. "Other" is every series not marked finished, so paused, cancelled and unknown ones too.
+
+The loss is largest for shelves with few finished series (thirds by their share of the shelf, `finished_who.py`): -0.0183 [-0.0270, -0.0103] in the lowest third, -0.0083 [-0.0193, +0.0023] in the middle and -0.0025 [-0.0102, +0.0050] in the highest.
+
+The new mix is closer to what these readers went on to start. Finished series, in percent, by the same thirds:
+
+| | all | lowest | middle | highest |
+|---|---|---|---|---|
+| of what they started | 52 | 38 | 49 | 68 |
+| of the page, before | 75 | 53 | 79 | 94 |
+| of the page, after | 50 | 29 | 48 | 72 |
+
 ### What it costs
 
 `dev` at 0fbf4900c with its published files against v29 with the release files of 2026-12-23, in the running app on a desktop, on a copy of the 126-title demo library. Four starts of each, the start order swapped in turn. Medians.
@@ -121,7 +144,7 @@ The same comparison with a type, status or year filter on the page, tuning reade
 - **OEL cannot be judged and changed most.** No benchmark reader started one. What two readers share there rises from 17.8 to 30.5 points on `full` and from 13.7 to 24.2 on `small`. The table knows 5 of the 708 OEL titles, only from the factors, and those five take 2.3 of the first five places where they took 0.9.
 - **A rule for that case was measured and left out:** no factors when no title behind the filter has weights. It brings OEL back (17.0 and 12.9). Unfiltered pages do not change. On 67 rows behind narrow filters nine pages change, and the 67 move by -0.0088 [-0.0224, +0.0001]. The one place where the rule can be judged leans against it. The patch is `.artifacts/reco-nine/lane-seeds/oel-fix.patch` (local); its 40-title limit is not supported either.
 - Novel pages come from the genre and tag scan, because the index holds no novels. Nothing here touches them.
-- Not measured: genre and tag filters, and a filter together with chosen seeds.
+- Genre and tag filters are in `v30-filtered-pages.md`. Not measured: a filter together with chosen seeds.
 
 ### Without one of the crowd files
 
