@@ -1,6 +1,6 @@
 # v16: Side interests with the whole-shelf weights (2026-12-22)
 
-Working files: `.artifacts/reco-side-full/` (`PROTOCOL.md` holds the rule as written). Per-reader rows and pages stay local. No training, no reserve readers, no page judge. One confirm look (number 8 in the log).
+The rule as written, the run script and the grades are in `research/recommender/2026-12-22-side-interests/` (local). The per-reader rows and pages were deleted after the merge; `run.sh` rebuilds them. No training, no reserve readers, no page judge. One confirm look (number 8 in the log).
 
 ## Result
 
