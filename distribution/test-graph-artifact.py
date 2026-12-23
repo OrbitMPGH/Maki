@@ -234,6 +234,29 @@ def main() -> int:
                 if not fraw.startswith(b"\x00MKWIRE1"):
                     failures.append(f"format-and-bundle: unexpected feel wire magic {fraw[:8]!r}")
 
+        # ease-momentum: the packer says which --momentum a table was built with
+        for value in ("0.1", None):
+            ease = scratch / f"ease-{value}.db"
+            conn = sqlite3.connect(ease)
+            conn.executescript("""
+                CREATE TABLE weight (seed_id INTEGER NOT NULL, item_id INTEGER NOT NULL, weight REAL NOT NULL, PRIMARY KEY (seed_id, item_id)) WITHOUT ROWID;
+                CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+                INSERT INTO weight VALUES (1, 2, 0.5), (2, 1, 0.5);
+                INSERT INTO meta VALUES
+                    ('schemaVersion', '1'), ('formatVersion', '2'), ('generatedAt', '2026-12-17T00:00:00Z'),
+                    ('statuses', 'COMPLETED,CURRENT=0.5'), ('trainingFold', 'all'), ('reserveSpec', 'none'), ('trainedReaders', '5000');
+            """)
+            if value:
+                conn.execute("INSERT INTO meta VALUES ('momentum', ?)", (value,))
+            conn.commit()
+            conn.close()
+            result = subprocess.run(
+                ["dotnet", "run", str(TOOL), "--", "ease", str(ease), str(scratch / f"out-ease-{value}"), "1"],
+                capture_output=True, text=True, cwd=REPO)
+            shown = [line.split(":", 1)[1].strip() for line in result.stdout.splitlines() if line.startswith("momentum")]
+            if result.returncode != 0 or shown != [value or "none"]:
+                failures.append(f"ease-momentum: expected {value or 'none'}, got {shown}, exit {result.returncode}\n{result.stdout}")
+
         # status subcommand
         st_dir = scratch / "status-dir"
         st_dir.mkdir()
@@ -249,7 +272,7 @@ def main() -> int:
     for failure in failures:
         print(f"FAIL {failure}")
     if not failures:
-        print("ok: clean, extra, wal-drop, reserve-refusal, released-before-refusal, cohort-inherited-reserve, compact-wire, format-and-bundle, status")
+        print("ok: clean, extra, wal-drop, reserve-refusal, released-before-refusal, cohort-inherited-reserve, compact-wire, format-and-bundle, ease-momentum, status")
     return 1 if failures else 0
 
 

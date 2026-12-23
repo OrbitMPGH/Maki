@@ -167,9 +167,9 @@ $profiles = @{
     IsBuild    = $true
     IsPython   = $true
     DumpDb     = "mangabaka.full.db"
-    ExtraArgs  = @("--statuses", "COMPLETED,CURRENT=0.5")
+    ExtraArgs  = @("--statuses", "COMPLETED,CURRENT=0.5", "--momentum", "0.1")
     MinPairs   = 1000000
-    Notes      = "Item-item weights fitted (EASE, COMPLETED+CURRENT=0.5, formatVersion 2) on AniList reading lists, keyed by MangaBaka id, for Maki Wave 2+ personal recommendations. Separate tag from ease-table-latest so older builds keep the completion-only table. An aggregate only: no per-user row is included, the tooling refuses to publish a file that carries one, and it also refuses a fold-limited evaluation build. Assets on this tag are replaced in place, so the download URL is stable."
+    Notes      = "Item-item weights fitted (EASE, COMPLETED+CURRENT=0.5, momentum 0.1, formatVersion 2) on AniList reading lists, keyed by MangaBaka id, for Maki Wave 2+ personal recommendations. Separate tag from ease-table-latest so older builds keep the completion-only table. An aggregate only: no per-user row is included, the tooling refuses to publish a file that carries one, and it also refuses a fold-limited evaluation build. Assets on this tag are replaced in place, so the download URL is stable."
   }
   pageshare = [pscustomobject]@{
     Name       = "pageshare"
