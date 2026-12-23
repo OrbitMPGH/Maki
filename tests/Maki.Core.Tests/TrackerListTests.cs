@@ -211,8 +211,8 @@ public class TrackerListTests
             {"data":[{"node":{"id":6000,"title":"Later"},"list_status":{"status":"plan_to_read"}}],"paging":{}}
             """;
         var handler = new Handler()
-            .OnUrl("status=reading&fields=list_status&nsfw=true&limit=1000&offset=0", page1)
-            .OnUrl("status=reading&fields=list_status&nsfw=true&limit=1000&offset=1000", page2)
+            .OnUrl("status=reading&fields=list_status{status,score,num_chapters_read,start_date,finish_date,updated_at},num_chapters&nsfw=true&limit=1000&offset=0", page1)
+            .OnUrl("status=reading&fields=list_status{status,score,num_chapters_read,start_date,finish_date,updated_at},num_chapters&nsfw=true&limit=1000&offset=1000", page2)
             .OnUrl("status=plan_to_read", planned);
 
         var list = await Mal(handler).ListAsync(UserId, ReadingAndPlanned);
@@ -509,5 +509,188 @@ public class TrackerListTests
         var entry = await MangaBaka(handler).GetEntryAsync(UserId, "42");
 
         Assert.Null(entry.Status);
+    }
+
+    // ---- what the reading evidence is read from: score, chapters and dates ----
+
+    private static readonly ScrobbleStatus[] Completed = [ScrobbleStatus.Completed];
+
+    [Fact]
+    public async Task AniList_reads_score_chapters_and_full_dates()
+    {
+        const string page = """
+            {"data":{"MediaListCollection":{"hasNextChunk":false,"lists":[{"entries":[
+              {"status":"COMPLETED","score":85,"progress":60,"updatedAt":1762128000,
+               "startedAt":{"year":2020,"month":1,"day":2},"completedAt":{"year":2020,"month":3,"day":4},
+               "media":{"id":1,"idMal":2,"chapters":60,"title":{"romaji":"A"}}},
+              {"status":"COMPLETED","score":0,"progress":3,
+               "startedAt":{"year":2020,"month":null,"day":null},"completedAt":{"year":2020,"month":5,"day":null},
+               "media":{"id":3,"idMal":null,"chapters":null,"title":{"romaji":"B"}}}]}]}}}
+            """;
+        var handler = new Handler()
+            .On((_, body) => body.Contains("Viewer"), """{"data":{"Viewer":{"id":77}}}""")
+            .On((_, body) => body.Contains("MediaListCollection"), page);
+
+        var list = await AniList(handler).ReadListAsync(UserId, Completed);
+
+        Assert.False(list.Truncated);
+        var a = list.Entries[0];
+        Assert.Equal((8.5, 60, 60), (a.Score, a.Chapters, a.TotalChapters));
+        Assert.Equal((new DateOnly(2020, 1, 2), new DateOnly(2020, 3, 4)), (a.StartedOn, a.FinishedOn));
+        Assert.Equal(new DateTime(2025, 11, 3, 0, 0, 0, DateTimeKind.Utc), a.EditedAtUtc);
+        var b = list.Entries[1];
+        Assert.Equal((null, 3, null, null, null), (b.Score, b.Chapters, b.TotalChapters, b.StartedOn, b.FinishedOn));
+    }
+
+    [Fact]
+    public async Task Mal_reads_score_chapters_and_full_dates()
+    {
+        const string page = """
+            {"data":[{"node":{"id":1,"title":"A","num_chapters":60},
+                      "list_status":{"status":"completed","score":9,"num_chapters_read":60,"start_date":"2020-01-02",
+                                     "finish_date":"2020-03-04","updated_at":"2025-11-03T09:30:00+01:00"}},
+                     {"node":{"id":2,"title":"B","num_chapters":0},
+                      "list_status":{"status":"completed","score":0,"num_chapters_read":3,"finish_date":"2020-05"}}],"paging":{}}
+            """;
+        var list = await Mal(new Handler().OnUrl("status=completed", page)).ReadListAsync(UserId, Completed);
+
+        Assert.False(list.Truncated);
+        var a = list.Entries[0];
+        Assert.Equal((9.0, 60, 60), (a.Score, a.Chapters, a.TotalChapters));
+        Assert.Equal((new DateOnly(2020, 1, 2), new DateOnly(2020, 3, 4)), (a.StartedOn, a.FinishedOn));
+        Assert.Equal(new DateTime(2025, 11, 3, 8, 30, 0, DateTimeKind.Utc), a.EditedAtUtc);
+        var b = list.Entries[1];
+        Assert.Equal((null, 3, null, null), (b.Score, b.Chapters, b.TotalChapters, b.FinishedOn));
+    }
+
+    [Fact]
+    public async Task Kitsu_reads_score_chapters_dates_and_the_last_progress()
+    {
+        const string page = """
+            {"data":[{"id":"1","type":"libraryEntries",
+                      "attributes":{"status":"completed","progress":60,"ratingTwenty":17,"startedAt":"2020-01-02T00:00:00.000Z",
+                                    "finishedAt":"2020-03-04T00:00:00.000Z","progressedAt":"2020-03-05T10:00:00.000Z",
+                                    "updatedAt":"2025-11-03T00:00:00.000Z"},
+                      "relationships":{"manga":{"data":{"type":"manga","id":"9"}}}}],
+             "included":[{"id":"9","type":"manga","attributes":{"canonicalTitle":"A","chapterCount":60},
+                          "relationships":{"mappings":{"data":[]}}}],"links":{}}
+            """;
+        var handler = new Handler().OnUrl("/users?filter[self]=true", KitsuProfile).OnUrl("page[offset]=0", page);
+
+        var list = await Kitsu(handler).ReadListAsync(UserId, Completed);
+
+        Assert.False(list.Truncated);
+        var a = Assert.Single(list.Entries);
+        Assert.Equal((8.5, 60, 60), (a.Score, a.Chapters, a.TotalChapters));
+        Assert.Equal((new DateOnly(2020, 1, 2), new DateOnly(2020, 3, 4)), (a.StartedOn, a.FinishedOn));
+        Assert.Equal(new DateTime(2020, 3, 5, 10, 0, 0, DateTimeKind.Utc), a.ProgressedAtUtc);
+        Assert.Equal(new DateTime(2025, 11, 3, 0, 0, 0, DateTimeKind.Utc), a.EditedAtUtc);
+    }
+
+    [Fact]
+    public async Task MangaBaka_reads_score_chapters_and_dates()
+    {
+        const string page = """
+            {"status":200,"pagination":{"count":1,"page":1,"limit":100,"next":null,"previous":null},
+             "data":[{"entry":{"series_id":7,"state":"completed","rating":85,"progress_chapter":60,"start_date":"2020-01-02",
+                               "finish_date":"2020-03-04","updated_at":"2025-11-03T00:00:00.000Z"},"lists":[],
+                      "series":{"id":7,"title":"A","total_chapters":"60","source":{}}}]}
+            """;
+        var list = await MangaBaka(new Handler().OnUrl("state=completed", page)).ReadListAsync(UserId, Completed);
+
+        Assert.False(list.Truncated);
+        var a = Assert.Single(list.Entries);
+        Assert.Equal((8.5, 60, 60), (a.Score, a.Chapters, a.TotalChapters));
+        Assert.Equal((new DateOnly(2020, 1, 2), new DateOnly(2020, 3, 4)), (a.StartedOn, a.FinishedOn));
+        Assert.Equal(new DateTime(2025, 11, 3, 0, 0, 0, DateTimeKind.Utc), a.EditedAtUtc);
+    }
+
+    [Fact]
+    public async Task MangaUpdates_reads_score_and_chapters_and_has_no_dates()
+    {
+        const string page = """
+            {"total_hits":1,"results":[{"record":{"series":{"id":36,"title":"A"},"list_id":2,"status":{"chapter":60},
+              "time_added":{"timestamp":1762128000}},"metadata":{"user_rating":8.5}}]}
+            """;
+        var list = await MangaUpdates(new Handler().OnUrl("/lists/2/search", page)).ReadListAsync(UserId, Completed);
+
+        Assert.False(list.Truncated);
+        var a = Assert.Single(list.Entries);
+        Assert.Equal((8.5, 60), (a.Score, a.Chapters));
+        Assert.Equal((null, null, null, null), (a.StartedOn, a.FinishedOn, a.ProgressedAtUtc, a.EditedAtUtc));
+    }
+
+    /// <summary>A server that ignores the page number ends the read, and what came after was never seen.</summary>
+    [Fact]
+    public async Task A_page_that_repeats_the_one_before_is_a_truncated_list()
+    {
+        const string baka = """
+            {"status":200,"pagination":{"page":1,"next":"https://api.mangabaka.dev/v2/my/library?page=2"},
+             "data":[{"entry":{"series_id":7,"state":"completed"},"series":{"id":7,"title":"A","source":{}}}]}
+            """;
+        var updates = $$"""{"total_hits":3,"results":[{{MuRow(36, "A")}}]}""";
+
+        foreach (var list in new[]
+                 {
+                     await MangaBaka(new Handler().OnUrl("state=completed", baka)).ReadListAsync(UserId, Completed),
+                     await MangaUpdates(new Handler().OnUrl("/lists/2/search", updates)).ReadListAsync(UserId, Completed),
+                 })
+        {
+            Assert.Single(list.Entries);
+            Assert.True(list.Truncated);
+        }
+    }
+
+    [Theory]
+    [InlineData("""{"total_hits":0,"results":[]}""", false)]
+    [InlineData("""{"results":[]}""", false)]
+    [InlineData("""{"total_hits":40,"results":[]}""", true)]
+    public async Task An_empty_MangaUpdates_page_is_only_an_empty_list_when_the_count_agrees(string page, bool truncated) =>
+        Assert.Equal(truncated, (await MangaUpdates(new Handler().OnUrl("/lists/2/search", page)).ReadListAsync(UserId, Completed)).Truncated);
+
+    [Fact]
+    public async Task An_AniList_collection_without_its_lists_is_a_truncated_list()
+    {
+        var handler = new Handler()
+            .On((_, body) => body.Contains("Viewer"), """{"data":{"Viewer":{"id":77}}}""")
+            .Always(HttpStatusCode.OK, """{"data":{"MediaListCollection":{"hasNextChunk":false}}}""");
+
+        Assert.True((await AniList(handler).ReadListAsync(UserId, Completed)).Truncated);
+    }
+
+    /// <summary>An answer without the part the list is in must not read as an empty list, which would delete the stored one.</summary>
+    [Theory]
+    [InlineData("anilist")]
+    [InlineData("mal")]
+    [InlineData("kitsu")]
+    [InlineData("mangabaka")]
+    [InlineData("mangaupdates")]
+    public async Task An_answer_it_cannot_use_is_a_truncated_list(string service)
+    {
+        var handler = new Handler()
+            .On((_, body) => body.Contains("Viewer"), """{"data":{"Viewer":{"id":77}}}""")
+            .OnUrl("/users?filter[self]=true", KitsuProfile)
+            .Always(HttpStatusCode.OK, """{"data":{"unexpected":true}}""");
+        IScrobbleTracker tracker = service switch
+        {
+            "anilist" => AniList(handler),
+            "mal" => Mal(handler),
+            "kitsu" => Kitsu(handler),
+            "mangabaka" => MangaBaka(handler),
+            _ => MangaUpdates(handler),
+        };
+
+        RemoteList list;
+        try
+        {
+            list = await tracker.ReadListAsync(UserId, Completed);
+        }
+        catch (TrackerException)
+        {
+            return;
+        }
+
+        Assert.Empty(list.Entries);
+        Assert.True(list.Truncated);
     }
 }

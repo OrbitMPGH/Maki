@@ -494,11 +494,15 @@ def log_look(path: Path, rep: dict) -> str:
         row["released"] = {
             c: {v: a["picksTsvSha256"] for v, a in about.items()} for c, about in rep["releasedProvenance"].items()
         }
-    earlier = et.append_look(path, row)
+    return look_note(et.append_look(path, row), row)
+
+
+def look_note(earlier: list[dict], row: dict) -> str:
+    """How a confirm look relates to the ones logged before it."""
     seen = [_pages_looked_at(r) for r in earlier]
     if _pages_looked_at(row) in seen:
         return f"repeat of look {seen.index(_pages_looked_at(row)) + 1}, same pages on both arms"
-    same_name = sum(1 for r in earlier if (r.get("base"), r.get("cand")) == (row["base"], row["cand"]))
+    same_name = sum(1 for r in earlier if all(r.get(k) == row.get(k) for k in ("row", "base", "cand")))
     again = f"; {same_name} earlier with other pages under these names" if same_name else ""
     return f"look {len(earlier) + 1}{again}"
 

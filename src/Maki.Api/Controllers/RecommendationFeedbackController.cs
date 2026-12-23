@@ -162,7 +162,7 @@ public class RecommendationFeedbackController(RecommendationFeedbackService feed
         // What a source gave the series decides its label; the whole-shelf weight is what it steers by.
         var steering = snapshot.Effective.ShelfWeights ?? weights;
         var signals = snapshot.EffectiveSignals ?? snapshot.Signals;
-        var newestRead = signals.Values.Max(s => s.LastReadAt);
+        var newestRead = snapshot.NewestRead;
         // Two local copies of one MangaBaka id share a weight; the one carrying a rating explains it.
         var rows = shelf
             .GroupBy(x => x.Id)

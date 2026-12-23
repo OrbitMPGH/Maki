@@ -1196,10 +1196,10 @@ internal sealed class GpuWorkerTileModel : TileModel
     public GpuWorkerTileModel(GpuWorker worker, UpscaleModelInfo info, string path, GpuTarget? target = null)
     {
         _worker = worker;
-        _model = info.Id.Value;
+        _model = info.RuntimeKey;
         _path = path;
         _target = target ?? new GpuTarget(worker.Device, "");
-        ContextCrop = OpenVinoTileModel.ContextCropOf(path);
+        ContextCrop = OpenVinoTileModel.ContextCropOf(path, info.ContextPad);
         _worker.ModelOpened(_model);
     }
 

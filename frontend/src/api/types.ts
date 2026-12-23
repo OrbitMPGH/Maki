@@ -555,6 +555,8 @@ export interface QueueItemDto {
   rootFolderId?: number
   /** scraper for a chapter; torrent or direct (a linked source's own archive) for a release. */
   protocol?: string
+  /** The chapters a volume was taken in place of, which count as queued. Null for every other row. */
+  coveredChapterIds?: number[] | null
 }
 
 export type QueuePriority = 'high' | 'normal' | 'low'

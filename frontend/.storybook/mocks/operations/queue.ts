@@ -125,6 +125,18 @@ export const awaitingImportItem = item(7, {
   origin: 'upgrade',
   queuedAt: hoursAgo(3),
 })
+/** A volume Maki took in place of chapters somebody asked for. */
+export const volumeInPlaceItem = item(1, {
+  chapterId: 0,
+  chapterNumber: null,
+  releaseTitle: 'Lanterns Over Kasumi v03 (2024) (Digital) (1r0n)',
+  sourceName: 'madokami',
+  status: 'Downloading',
+  protocol: 'direct',
+  pagesTotal: 100,
+  pagesDone: 37,
+  coveredChapterIds: [19, 20, 21, 22, 23].map((n) => 1000 + n * 10),
+})
 export const guardedItem = item(2, {
   chapterNumber: null,
   releaseTitle: 'The Ninth Kitchen v10 [Retail]',

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import contextlib
-from datetime import date
+from datetime import date, datetime, timezone
 import importlib.util
 import io
 import json
@@ -99,6 +99,58 @@ class EvalTemporalTests(unittest.TestCase):
         self.assertEqual(set(res["seeds"]), {1, 2, 3, 4, 5, 6, 7})
         self.assertEqual(res["outcome_a"], [8])
         self.assertEqual(res["t_cut"], "2024-02-02")
+
+    def returning(self, entries, **kwargs):
+        return et.split_reader_temporal(
+            entries, mode="returning", global_cutoff=None, global_end=None, pick="0:7", **kwargs)
+
+    def test_returning_cuts_after_the_first_read_that_follows_a_pause(self):
+        old = [_entry(i, "COMPLETED", date(2020, 1, i), date(2020, 1, i)) for i in range(1, 21)]
+        back = _entry(50, "CURRENT", date(2022, 1, 1), None)
+        later = [_entry(60 + i, "CURRENT", date(2022, 3, 1), None) for i in range(3)]
+        beyond = _entry(70, "CURRENT", date(2023, 6, 1), None)
+        res = self.returning([*old, back, *later, beyond])
+        self.assertEqual((res["t_cut"], res["t_end"]), ("2022-01-02", "2023-01-01"))
+        self.assertEqual(set(res["seeds"]), {*range(1, 21), 50})
+        self.assertEqual(res["outcome_a"], [60, 61, 62])
+        self.assertFalse(self.returning([*old, back, *later], min_seeds=22)["valid_split"])
+
+    def test_returning_leaves_out_readers_without_such_a_day_or_without_later_starts(self):
+        old = [_entry(i, "COMPLETED", date(2020, 1, i), date(2020, 1, i)) for i in range(1, 21)]
+        steady = [_entry(60 + i, "CURRENT", date(2020, 2, 1 + i), None) for i in range(5)]
+        self.assertFalse(self.returning([*old, *steady])["valid_split"])
+        back = _entry(50, "CURRENT", date(2022, 1, 1), None)
+        self.assertFalse(self.returning([*old, back, _entry(60, "CURRENT", date(2022, 3, 1), None)])["valid_split"])
+
+    def test_top_share_counts_the_last_read_of_a_title(self):
+        days = {i: [date(2020, 1, 1)] for i in range(15)}
+        self.assertEqual(et.top_share_days(days, 0.2), [])
+        # Re-reading one of them two years later leaves the other fourteen with a sixteenth each.
+        days[0].append(date(2021, 12, 21))
+        self.assertEqual(et.top_share_days(days, 0.2), [date(2021, 12, 21)])
+        self.assertEqual(et.top_share_days(days, 0.6), [])
+
+    def test_states_only_count_entries_unchanged_since_before_the_cutoff(self):
+        def row(sid, status, updated, score=0, progress=3, repeat=0):
+            at = datetime(*updated, tzinfo=timezone.utc).timestamp()
+            return {"series_id": sid, "status": status, "score": score, "progress": progress, "repeat": repeat, "updated": int(at)}
+        old, new = (2023, 5, 1), (2024, 1, 1)
+        got = et.known_states([
+            row(1, "DROPPED", old),
+            row(2, "DROPPED", new),
+            row(3, "DROPPED", old, progress=6),
+            row(4, "DROPPED", old, score=40),
+            row(5, "DROPPED", old, score=70),
+            row(6, "DROPPED", old), row(6, "CURRENT", new),
+            row(7, "COMPLETED", old, repeat=1),
+            row(8, "COMPLETED", new, repeat=1),
+            row(9, "REPEATING", old),
+            row(10, "DROPPED", old, progress=0),
+            row(11, "DROPPED", old, score=9),
+            row(12, "DROPPED", old), row(12, "PAUSED", old),
+        ], date(2024, 1, 1))
+        self.assertEqual(got, {
+            "low_scored": [4], "low_scores": {"4": 40}, "drops": [1, 3, 6, 10, 11], "early_drops": [1, 6, 10, 11], "rereads": [7, 9]})
 
     def test_discovery_only_and_passed_exp_and_catalog_era_stratification(self):
         # 2 readers, 10 titles

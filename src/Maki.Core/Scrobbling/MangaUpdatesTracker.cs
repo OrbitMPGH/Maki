@@ -615,7 +615,7 @@ public class MangaUpdatesTracker(
             {
                 foreach (var listId in FixedLists)
                 {
-                    await ReadListAsync(userId, listId, result =>
+                    await PageListAsync(userId, listId, result =>
                     {
                         if (!result.TryGetProperty("record", out var record) ||
                             !record.TryGetProperty("series", out var series) || GetLong(series, "id") is not { } id ||
@@ -887,14 +887,19 @@ public class MangaUpdatesTracker(
 
     /// <summary>One paged pass per list. Custom lists are not read; their entries are never imported.</summary>
     public async Task<IReadOnlyList<RemoteListEntry>> ListAsync(
+        int userId, IReadOnlyCollection<ScrobbleStatus> statuses, CancellationToken ct = default) =>
+        (await ReadListAsync(userId, statuses, ct)).Entries;
+
+    public async Task<RemoteList> ReadListAsync(
         int userId, IReadOnlyCollection<ScrobbleStatus> statuses, CancellationToken ct = default)
     {
         var entries = new List<RemoteListEntry>();
         var seen = new HashSet<long>();
+        var partial = false;
         foreach (var listId in statuses.SelectMany(ListsFor).Distinct().Order())
         {
             var status = StatusOf(listId);
-            await ReadListAsync(userId, listId, result =>
+            partial |= !await PageListAsync(userId, listId, result =>
             {
                 if (!result.TryGetProperty("record", out var record) || record.ValueKind != JsonValueKind.Object ||
                     !record.TryGetProperty("series", out var series) || GetLong(series, "id") is not { } id ||
@@ -903,12 +908,18 @@ public class MangaUpdatesTracker(
                     return false;
                 }
 
-                entries.Add(new RemoteListEntry(slug, status, Decode(GetString(series, "title")), MangaUpdatesId: slug));
+                // No read dates: the only one on a row is when it was put on the list.
+                entries.Add(new RemoteListEntry(slug, status, Decode(GetString(series, "title")), MangaUpdatesId: slug,
+                    Score: result.TryGetProperty("metadata", out var metadata) &&
+                           GetDouble(metadata, "user_rating") is double rating and > 0
+                        ? TrackerScore.Tenths(rating)
+                        : null,
+                    Chapters: record.TryGetProperty("status", out var progress) ? GetFloor(progress, "chapter") : null));
                 return true;
             }, ct);
         }
 
-        return entries;
+        return new RemoteList(entries, partial);
     }
 
     /// <summary>
@@ -916,9 +927,9 @@ public class MangaUpdatesTracker(
     /// <c>total_hits</c> says there are (counted, not inferred from <c>perpage</c>, which the server may
     /// cap), a short page when there is no <c>total_hits</c>, or a page where <paramref name="onResult"/>
     /// took nothing new (an API ignoring <c>page</c> would otherwise loop to the cap). A list the
-    /// account does not have reads as empty.
+    /// account does not have reads as empty. False when it stopped before the end.
     /// </summary>
-    private async Task ReadListAsync(int userId, int listId, Func<JsonElement, bool> onResult, CancellationToken ct)
+    private async Task<bool> PageListAsync(int userId, int listId, Func<JsonElement, bool> onResult, CancellationToken ct)
     {
         long read = 0;
         for (var page = 1; page <= MaxPages; page++)
@@ -931,13 +942,18 @@ public class MangaUpdatesTracker(
             }
             catch (TrackerEntryNotFoundException)
             {
-                return;
+                return true;
             }
 
-            if (!data.TryGetProperty("results", out var results) || results.ValueKind != JsonValueKind.Array ||
-                results.GetArrayLength() == 0)
+            if (!data.TryGetProperty("results", out var results) || results.ValueKind != JsonValueKind.Array)
             {
-                return;
+                return false;
+            }
+
+            var total = GetLong(data, "total_hits");
+            if (results.GetArrayLength() == 0)
+            {
+                return page > 1 || total is not > 0;
             }
 
             var took = 0;
@@ -950,10 +966,10 @@ public class MangaUpdatesTracker(
             }
 
             read += results.GetArrayLength();
-            var total = GetLong(data, "total_hits");
-            if (took == 0 || (total is { } t ? read >= t : results.GetArrayLength() < PageSize))
+            var atEnd = total is { } t ? read >= t : results.GetArrayLength() < PageSize;
+            if (took == 0 || atEnd)
             {
-                return;
+                return atEnd;
             }
 
             if (page == MaxPages)
@@ -963,6 +979,8 @@ public class MangaUpdatesTracker(
                     listId, userId, MaxPages);
             }
         }
+
+        return false;
     }
 
     public string EntryUrl(string remoteId) => $"https://www.mangaupdates.com/series/{remoteId}";

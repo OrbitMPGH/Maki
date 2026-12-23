@@ -13,7 +13,7 @@ import { isQueueRemovalPending, type SourceMatchProgress, type SourceMatchState 
 import { createSeriesListRefresher } from './seriesListPatch'
 import type { ChapterDto, QueueHistoryDto, QueueItemDto } from './types'
 import { DIRECT_PROTOCOL } from './directReleases'
-import { patchQueuePage, patchSeriesQueueChapters, type SeriesQueueChapterDto } from './queuePatch'
+import { patchQueuePage, patchSeriesQueueChapters, heldQueueRow, heldRowArrived, type SeriesQueueChapterDto } from './queuePatch'
 
 let connection: HubConnection | null = null
 let connectionPromise: Promise<HubConnection> | null = null
@@ -259,10 +259,7 @@ export function useLiveEvents() {
         const byId = new Map(data.map((c) => [c.id, c]))
         releaseHeld(
           a,
-          [...items.values()].filter((q) => {
-            const chapter = q.chapterId == null ? undefined : byId.get(q.chapterId)
-            return !chapter || chapter.hasFile
-          }).map((q) => q.id),
+          [...items.values()].filter((q) => heldRowArrived(q, byId)).map((q) => q.id),
         )
       } else if (root === 'queue' && a === 'series' && typeof b === 'number') {
         const items = held.get(b)
@@ -362,11 +359,12 @@ export function useLiveEvents() {
         }, patch)
         const seriesKey = ['queue', 'series', item.seriesId]
         const shown = queryClient.getQueryData<QueueHistoryDto>(seriesKey)?.items?.find((q) => q.id === item.id)
-        const chapter = queryClient
-          .getQueryData<ChapterDto[]>(['chapters', item.seriesId])
-          ?.find((c) => c.id === item.chapterId)
-        if (item.status === 'Completed' && shown && chapter && !chapter.hasFile) {
-          holdCompleted(item, shown)
+        const kept = heldQueueRow(item, shown, queryClient.getQueryData<ChapterDto[]>(['chapters', item.seriesId]))
+        if (kept) {
+          holdCompleted(item, kept)
+          queryClient.setQueryData<QueueHistoryDto>(seriesKey, (old) =>
+            old ? { ...old, items: old.items.map((q) => (q.id === kept.id ? kept : q)) } : old,
+          )
         } else {
           queryClient.setQueryData<QueueHistoryDto>(seriesKey, patch)
         }

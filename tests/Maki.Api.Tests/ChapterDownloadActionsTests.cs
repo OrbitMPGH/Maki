@@ -84,7 +84,7 @@ public class ChapterDownloadActionsTests : IDisposable
 
     /// <summary>With volumes off, which is the default: only the queue and the batch notifier are reached.</summary>
     private VolumeSubstitution Downloads(DownloadQueueService queue) => new(
-        _db.NewContext(), new FakeAppSettings(), queue, _batches, null!, null!, null!, null!, null!, null!,
+        _db.NewContext(), new FakeAppSettings(), queue, _batches, null!, null!, null!, null!, null!, null!, null!,
         NullLogger<VolumeSubstitution>.Instance);
 
     /// <summary>Only the downloads and the current user are reached from here.</summary>
