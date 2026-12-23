@@ -1760,6 +1760,10 @@ msgstr "{count, plural, other {작품 #개 숨김}}"
 msgid "{count, plural, one {I confirm permanent deletion of # archive.} other {I confirm permanent deletion of # archives.}}"
 msgstr "{count, plural, other {보관 파일 #개를 영구 삭제하는 것을 확인합니다.}}"
 
+#: src/api/queue.ts
+msgid "{count, plural, one {In place of # chapter} other {In place of # chapters}}"
+msgstr ""
+
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
 msgid "{count, plural, one {Median of # measured chapter: {width}px wide, {bpp} bits per pixel (JPG equivalent).} other {Median of # measured chapters: {width}px wide, {bpp} bits per pixel (JPG equivalent).}}"
@@ -2405,6 +2409,10 @@ msgstr "{included} 포함, {excluded} 제외"
 #, fuzzy
 msgid "{inCount} in, {outCount} out"
 msgstr "포함 {inCount}, 제외 {outCount}"
+
+#: src/components/SourceReleases.tsx
+msgid "{inLibrary} of {total} in your library"
+msgstr ""
 
 #: src/pages/ImportPage.tsx
 #, fuzzy
@@ -3350,6 +3358,10 @@ msgstr "{queued, plural, other {업그레이드 스캔 완료: 더 나은 사본
 msgid "{queuedCount} queued"
 msgstr "대기열 {queuedCount}개"
 
+#: src/api/directReleases.ts
+msgid "{range} with gaps"
+msgstr ""
+
 #: src/pages/discover/FeedbackLab.tsx
 #, fuzzy
 msgid "{rated} rated"
@@ -3510,6 +3522,10 @@ msgstr "{removed, plural, other {파일 #개 삭제됨, 다시 다운로드하�
 #, fuzzy
 msgid "{removedCount} removed"
 msgstr "{removedCount}개 제거됨"
+
+#: src/pages/ActivityPage.tsx
+msgid "{removingCovers, plural, one {The chapter it was taken in place of stays wanted, but won't download until you or Smart Download queues it.} other {The # chapters it was taken in place of stay wanted, but won't download until you or Smart Download queues them.}}"
+msgstr ""
 
 #: src/pages/settings/LibraryCards.tsx
 #, fuzzy
@@ -9193,6 +9209,10 @@ msgstr "챕터를 확인한 적 없음"
 msgid "Chapters not listed by another enabled source will be removed. Files downloaded from this source will be detached so they cannot be read as the correct chapter."
 msgstr "활성화된 다른 소스에 목록에 없는 챕터는 제거됩니다. 이 소스에서 다운로드한 파일은 올바른 챕터로 읽을 수 없도록 연결이 해제됩니다."
 
+#: src/components/SourceReleases.tsx
+msgid "chapters not read yet"
+msgstr ""
+
 #: src/pages/ActivityPage.tsx
 #, fuzzy
 msgid "Chapters of {runTitle}"
@@ -9247,6 +9267,10 @@ msgstr "같은 권 아카이브를 공유하는 챕터의 파일도 삭제됩니
 #, fuzzy
 msgid "Chapters to fetch each time"
 msgstr "매번 가져올 챕터 수"
+
+#: src/components/SourceReleases.tsx
+msgid "chapters unknown"
+msgstr ""
 
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
@@ -9899,6 +9923,10 @@ msgstr "열"
 #, fuzzy
 msgid "Comedy"
 msgstr "코미디"
+
+#: src/components/series/ChapterTableRows.tsx
+msgid "Comes with {release}"
+msgstr ""
 
 #: src/components/ui/viewPrefs.tsx
 #, fuzzy
@@ -18374,6 +18402,15 @@ msgstr ""
 msgid "Manga aimed at young children."
 msgstr ""
 
+#: src/pages/settings/IntegrationCards.tsx
+msgid "Manga list steers recommendations"
+msgstr ""
+
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+msgid "manga list, already read, read elsewhere, recommendations, taste, tracker list, stop recommending"
+msgstr ""
+
 #: src/App.tsx
 #, fuzzy
 msgid "Manga manager"
@@ -22296,6 +22333,10 @@ msgstr "라이브러리에 있음, 순위 산정에 사용되지 않음"
 #, fuzzy
 msgid "On your shortlist"
 msgstr "찜 목록에 있음"
+
+#: src/pages/discover/AnimeSignalsSection.tsx
+msgid "On your tracker's manga list, so your reading there counts instead"
+msgstr ""
 
 #: src/api/inbox.ts
 msgid "Once a week, when new picks arrive. Never names the titles."
@@ -32812,6 +32853,10 @@ msgstr "작품 출처"
 msgid "Titles on the shelf"
 msgstr "서재의 작품"
 
+#: src/components/TrackerSyncControls.tsx
+msgid "Titles you read there shape your recommendations and stop being recommended, without being added to your library."
+msgstr ""
+
 #: src/components/series/MetadataHistoryModal.tsx
 #, fuzzy
 msgid "to"
@@ -34083,6 +34128,11 @@ msgstr "최고 품질 우선 사용"
 #, fuzzy
 msgid "Use its cover"
 msgstr "표지 사용"
+
+#: src/components/TrackerSyncControls.tsx
+#: src/pages/settings/registry.ts
+msgid "Use manga list for recommendations"
+msgstr ""
 
 #: src/components/settings/AccountSection.tsx
 #, fuzzy

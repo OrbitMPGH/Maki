@@ -114,6 +114,19 @@ public sealed record TasteTuning(
     public double ShelfUndatedScale { get; init; } = 0.1;
 
     /// <summary>
+    /// What read series may weigh together when a tracker list adds to them, however few unread series
+    /// are on the shelf. See <see cref="TasteWeights.ReadTotal"/>.
+    /// </summary>
+    public double ShelfMinReadTotal { get; init; } = 20;
+
+    /// <summary>
+    /// The largest part of the read weight one title may hold when a tracker list takes part. Ages count
+    /// from the newest read, so one new date on a list would otherwise fade a library nobody has read in
+    /// for years down to nothing.
+    /// </summary>
+    public double ShelfMaxShare { get; init; } = 0.25;
+
+    /// <summary>
     /// Multiplier on the seed weight of a shelf series with no rating and no chapter read. 1 ships.
     /// Measurement only: an unread add otherwise steers at 1.0 to 1.5, the same as a series read
     /// halfway. See distribution/history, "v9: series the reader data does not cover".

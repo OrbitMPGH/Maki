@@ -1,5 +1,7 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Maki.Api.Dtos;
+using Maki.Api.Hubs;
 using Maki.Core.Configuration;
 using Maki.Core.Entities;
 using Maki.Core.Parsing;
@@ -36,6 +38,7 @@ public partial class VolumeSubstitution(
     SourceOrderService sourceOrder,
     SourceRegistry sources,
     ReleaseContentsReader reader,
+    EventBroadcaster events,
     ILogger<VolumeSubstitution> logger)
 {
     /// <summary>How many volumes one request may read, and for how long: somebody is waiting for the answer.</summary>
@@ -115,6 +118,7 @@ public partial class VolumeSubstitution(
         var contents = (await new SourceReleaseCatalogue(db).ForSeriesAsync(seriesId, ct))
             .Where(c => c.Value == ReleaseVerdict.Confirmed)
             .ToDictionary(c => (c.Key.SourceMappingId, c.Key.Path), c => c.Key);
+        var joined = new List<int>();
         await DirectReleaseService.QueueGate.WaitAsync(ct);
         try
         {
@@ -145,12 +149,36 @@ public partial class VolumeSubstitution(
                 {
                     chapters.RemoveAll(held.Contains);
                     batches.Extend(seriesId, row.Id, held.Count);
+                    joined.Add(row.Id);
                 }
             }
         }
         finally
         {
             DirectReleaseService.QueueGate.Release();
+        }
+
+        foreach (var id in joined)
+        {
+            await BroadcastAsync(id);
+        }
+    }
+
+    /// <summary>Tells open pages which chapters a row stands for now. The row may not move again for hours.</summary>
+    private async Task BroadcastAsync(int queueItemId)
+    {
+        try
+        {
+            var item = await db.DownloadQueue.AsNoTracking().Include(q => q.Series).Include(q => q.SourceMapping)
+                .FirstOrDefaultAsync(q => q.Id == queueItemId, CancellationToken.None);
+            if (item?.Series is { } series)
+            {
+                await events.QueueUpdated(QueueItemDto.FromEntity(item, chapter: null, series, QueueItemDto.SourceNameOf(item)));
+            }
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Could not announce the chapters of queue item {Id}", queueItemId);
         }
     }
 
@@ -409,8 +437,14 @@ public partial class VolumeSubstitution(
 
         // Only now, so a crash in between has the sweep do it again; what it queued already is skipped then.
         var json = JsonSerializer.Serialize(release with { RequestedChapterIds = [] });
-        await db.DownloadQueue.Where(q => q.Id == item.Id && q.Status == item.Status)
+        var emptied = await db.DownloadQueue.Where(q => q.Id == item.Id && q.Status == item.Status)
             .ExecuteUpdateAsync(s => s.SetProperty(q => q.ReleaseInfoJson, json), CancellationToken.None);
+        // A completed row left the pages when it completed.
+        if (emptied > 0 && item.Status == QueueStatus.Failed)
+        {
+            await BroadcastAsync(item.Id);
+        }
+
         if (result.Queued.Count == 0)
         {
             return result.Error is null;

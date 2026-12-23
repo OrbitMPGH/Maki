@@ -7,7 +7,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
 import { useQueue, useQueuePause, useQueueSummary } from '../api/hooks'
-import { queueHold, queueItemLabel } from '../api/queue'
+import { queueHold, queueItemLabel, queueProgressText } from '../api/queue'
 import type { QueueItemDto } from '../api/types'
 import { useLabel } from '../i18n-context'
 import { useSourceLabel } from '../sourceLabels'
@@ -253,7 +253,7 @@ function ActivityRow({
                 aria-label={t`Download progress`}
               />
               <Text fz="var(--type-micro)" lh={1.5} c="var(--ink-3)" className="tnum">
-                {item.pagesDone}/{item.pagesTotal}
+                {queueProgressText(item)}
               </Text>
             </Group>
           ) : (
