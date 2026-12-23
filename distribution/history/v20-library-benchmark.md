@@ -77,6 +77,19 @@ Two groups on `full` live show no gain: readers with more unread than read title
 
 Every step stayed under its limit of 0.3 points more overlap. On `small` live they add up to +0.49, which no single record shows. A heavier page-share penalty does not take it back: on live, at weight 6, 8 and 12 instead of 4, overlap falls by 0.04 points at most and `nodates` loses 0.0008 at 12 (tuning readers).
 
+**Finished series lose places to running ones.** The same comparison counting only starts of one kind, tuning readers, status as in the catalogue today (so a series that ended after the cutoff counts as finished):
+
+| shelf | starts of | rows | before | startN@40 |
+|---|---|---|---|---|
+| `full`, live | finished series | 213 | 0.0247 | -0.0049 [-0.0104, +0.0004] |
+| | other series | 247 | 0.0409 | +0.0487 [+0.0363, +0.0617] |
+| `small`, live | finished series | 213 | 0.0239 | -0.0050 [-0.0123, +0.0015] |
+| | other series | 247 | 0.0347 | +0.0396 [+0.0281, +0.0523] |
+| `full`, 2024 and 2026 | finished series | 764 | 0.0605 | **-0.0092 [-0.0143, -0.0042]** |
+| | other series | 743 | 0.0482 | +0.0669 [+0.0590, +0.0754] |
+
+Among themselves finished series are ranked better: behind a genre and the completed filter the page gains 0.0171 [0.0073, 0.0274] (`v30-filtered-pages.md`). They lose because a page has 40 places and running series now take more of them.
+
 ### What it costs
 
 `dev` at 0fbf4900c with its published files against v29 with the release files of 2026-12-23, in the running app on a desktop, on a copy of the 126-title demo library. Four starts of each, the start order swapped in turn. Medians.
