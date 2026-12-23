@@ -432,35 +432,9 @@ def main():
     p.add_argument("--factor-seed", type=int, default=0, help="seed of the random start")
     p.add_argument("--factor-threads", type=int, default=min(14, os.cpu_count() or 1))
     a = p.parse_args()
-    allowed_statuses = {"COMPLETED", "CURRENT", "REPEATING", "PAUSED", "PLANNING", "DROPPED"}
-    status_weight = {}
-    for part in (x.strip() for x in a.statuses.split(",") if x.strip()):
-        name, _, w = part.partition("=")
-        sname = name.strip().upper()
-        if sname not in allowed_statuses:
-            sys.exit(f"error: unknown status '{sname}' in --statuses")
-        wt = float(w) if w else 1.0
-        if not np.isfinite(wt) or wt <= 0:
-            sys.exit(f"error: --statuses weight for '{sname}' must be finite and positive")
-        status_weight[sname] = wt
-    if not status_weight:
-        sys.exit("error: --statuses must name at least one status")
+    status_weight = parse_statuses(a.statuses, "--statuses")
     statuses = list(status_weight)
-
-    target_status_weight = None
-    if a.target_statuses:
-        target_status_weight = {}
-        for part in (x.strip() for x in a.target_statuses.split(",") if x.strip()):
-            name, _, w = part.partition("=")
-            sname = name.strip().upper()
-            if sname not in allowed_statuses:
-                sys.exit(f"error: unknown status '{sname}' in --target-statuses")
-            wt = float(w) if w else 1.0
-            if not np.isfinite(wt) or wt <= 0:
-                sys.exit(f"error: --target-statuses weight for '{sname}' must be finite and positive")
-            target_status_weight[sname] = wt
-        if not target_status_weight:
-            sys.exit("error: --target-statuses must name at least one status")
+    target_status_weight = parse_statuses(a.target_statuses, "--target-statuses") if a.target_statuses else None
     if target_status_weight is not None and a.solve == "direct":
         sys.exit("error: --solve direct is not supported with --target-statuses; use auto or woodbury")
     if a.pop_ref is not None and (not np.isfinite(a.pop_ref) or a.pop_ref <= 0):
