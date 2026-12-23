@@ -279,4 +279,61 @@ public class TasteWeightsTests
         Assert.Equal(weights, TasteWeights.ForShelf(weights, undated, Today, Tuning with { ShelfHalfLifeDays = 180 }));
         Assert.Equal(weights, TasteWeights.ForShelf(weights, new Dictionary<long, SeriesReadSignal>(), Today, Tuning with { ShelfHalfLifeDays = 180 }));
     }
+
+    [Theory]
+    // library, elsewhere, rest, expected
+    [InlineData(30, 10, 200, 40)] // room left: the list counts in full
+    [InlineData(30, 1000, 60, 60)] // up to what everything unread weighs
+    [InlineData(80, 1000, 60, 80)] // never below what the library's own reading weighed
+    [InlineData(0, 1000, 0, 20)]
+    [InlineData(5, 0, 90, 5)] // nothing on a list: unchanged
+    public void A_tracker_list_adds_weight_only_until_reading_matches_the_rest(
+        double library, double elsewhere, double rest, double expected) =>
+        Assert.Equal(expected, TasteWeights.ReadTotal(library, elsewhere, rest, Tuning));
+
+    [Fact]
+    public void Shelf_weights_hold_one_fresh_read_to_its_share_and_keep_the_total()
+    {
+        // A library last read four years ago, and one title read yesterday.
+        (long Id, DateTime? At)[] read =
+            [(1, Now), .. Enumerable.Range(2, 40).Select(i => ((long)i, (DateTime?)Now.AddYears(-4).AddDays(-i)))];
+        var weights = read.ToDictionary(r => r.Id, _ => 1.0);
+        var signals = read.ToDictionary(r => r.Id, r => new SeriesReadSignal(40, 40, 0, r.At));
+        var rated = weights.Keys.ToHashSet();
+
+        var free = TasteWeights.ForShelf(weights, signals, Today, Tuning, rated);
+        var held = TasteWeights.ForShelf(weights, signals, Today, Tuning, rated, readTotal: 100, maxShare: 0.25);
+
+        Assert.True(free[1] / free.Values.Sum() > 0.85);
+        Assert.Equal(25, held[1], 1);
+        Assert.InRange(held.Values.Sum(), 99, 101);
+        Assert.True(held[2] > held[41]);
+    }
+
+    [Fact]
+    public void An_undated_shelf_still_keeps_to_the_total_a_tracker_list_was_given()
+    {
+        var weights = Enumerable.Range(1, 40).ToDictionary(i => (long)i, i => i <= 20 ? 2.0 : 1.0);
+        var signals = weights.Keys.ToDictionary(id => id, _ => new SeriesReadSignal(40, 40, 0, null));
+
+        var shelf = TasteWeights.ForShelf(weights, signals, Today, Tuning, readTotal: 30, maxShare: 0.25);
+
+        Assert.InRange(shelf.Values.Sum(), 29, 31);
+        Assert.Equal(2, shelf[1] / shelf[40], 1);
+    }
+
+    [Fact]
+    public void The_share_limit_leaves_an_even_or_a_small_shelf_alone()
+    {
+        (long, DateTime?)[] even = [.. Enumerable.Range(1, 20).Select(i => ((long)i, (DateTime?)Now.AddDays(-i)))];
+        (long, DateTime?)[] small = [(1, Now), (2, Now.AddDays(-720))];
+        foreach (var read in new[] { even, small })
+        {
+            var weights = AppWeights(read);
+            var signals = read.ToDictionary(r => r.Item1, r => new SeriesReadSignal(40, 40, 0, r.Item2));
+
+            Assert.Equal(TasteWeights.ForShelf(weights, signals, Today, Tuning),
+                TasteWeights.ForShelf(weights, signals, Today, Tuning, maxShare: 0.25));
+        }
+    }
 }

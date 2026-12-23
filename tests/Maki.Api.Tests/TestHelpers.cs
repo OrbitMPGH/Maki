@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Net;
 using Maki.Api.Hubs;
 using Maki.Api.Services;
@@ -265,12 +266,19 @@ internal sealed class FakeAppSettings : IAppSettings
 /// </summary>
 internal sealed class NoopHubContext : IHubContext<EventsHub>
 {
-    public IHubClients Clients { get; } = new NoopHubClients();
+    private readonly ConcurrentQueue<object?> _sent = new();
+
+    public NoopHubContext() => Clients = new NoopHubClients(_sent);
+
+    /// <summary>The payloads that went nowhere, in order.</summary>
+    public IEnumerable<object?> Sent => _sent;
+
+    public IHubClients Clients { get; }
     public IGroupManager Groups => throw new NotSupportedException("Not used by EventBroadcaster");
 
-    private sealed class NoopHubClients : IHubClients
+    private sealed class NoopHubClients(ConcurrentQueue<object?> sent) : IHubClients
     {
-        private static readonly IClientProxy Proxy = new NoopClientProxy();
+        private readonly IClientProxy Proxy = new NoopClientProxy(sent);
         public IClientProxy All => Proxy;
         public IClientProxy AllExcept(IReadOnlyList<string> excludedConnectionIds) => Proxy;
         public IClientProxy Client(string connectionId) => Proxy;
@@ -282,9 +290,13 @@ internal sealed class NoopHubContext : IHubContext<EventsHub>
         public IClientProxy Users(IReadOnlyList<string> userIds) => Proxy;
     }
 
-    private sealed class NoopClientProxy : IClientProxy
+    private sealed class NoopClientProxy(ConcurrentQueue<object?> sent) : IClientProxy
     {
-        public Task SendCoreAsync(string method, object?[] args, CancellationToken ct = default) => Task.CompletedTask;
+        public Task SendCoreAsync(string method, object?[] args, CancellationToken ct = default)
+        {
+            sent.Enqueue(args.FirstOrDefault());
+            return Task.CompletedTask;
+        }
     }
 }
 

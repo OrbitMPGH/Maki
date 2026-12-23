@@ -43,6 +43,13 @@ public record RemoteEntry(
 /// Kitsu exposes mappings); null when unknown. MangaBakaId is only set by the MangaBaka tracker,
 /// MangaUpdatesId (the lowercase base36 slug) only by the MangaUpdates tracker.
 /// </summary>
+/// <param name="Score">The user's score on the 1-10 scale; null when unrated.</param>
+/// <param name="Chapters">Chapters read; null when the tracker did not say.</param>
+/// <param name="TotalChapters">Chapters the work has; null while it is running or unknown.</param>
+/// <param name="StartedOn">When the user says they started it. Only a full date.</param>
+/// <param name="FinishedOn">When the user says they finished it. Only a full date.</param>
+/// <param name="ProgressedAtUtc">When the status or progress last moved. Only Kitsu keeps this apart from other edits.</param>
+/// <param name="EditedAtUtc">When the entry last changed for any reason, a new score or note included.</param>
 public record RemoteListEntry(
     string RemoteId,
     ScrobbleStatus Status,
@@ -51,7 +58,21 @@ public record RemoteListEntry(
     long? MalId = null,
     long? KitsuId = null,
     long? MangaBakaId = null,
-    string? MangaUpdatesId = null);
+    string? MangaUpdatesId = null,
+    double? Score = null,
+    int? Chapters = null,
+    int? TotalChapters = null,
+    DateOnly? StartedOn = null,
+    DateOnly? FinishedOn = null,
+    DateTime? ProgressedAtUtc = null,
+    DateTime? EditedAtUtc = null);
+
+/// <summary>A user's remote list, and whether the read stopped before its end.</summary>
+/// <param name="Truncated">
+/// The read hit the page cap or got an answer it could not use. A title missing from a truncated list
+/// says nothing about whether the user removed it.
+/// </param>
+public record RemoteList(IReadOnlyList<RemoteListEntry> Entries, bool Truncated = false);
 
 /// <summary>A search result offered for matching.</summary>
 /// <param name="Novel">
@@ -162,6 +183,11 @@ public interface IScrobbleTracker
     Task<IReadOnlyList<RemoteListEntry>> ListAsync(
         int userId, IReadOnlyCollection<ScrobbleStatus> statuses, CancellationToken ct = default) =>
         throw new NotSupportedException($"{Name} cannot list entries");
+
+    /// <summary><see cref="ListAsync"/>, saying whether it reached the end of the list.</summary>
+    async Task<RemoteList> ReadListAsync(
+        int userId, IReadOnlyCollection<ScrobbleStatus> statuses, CancellationToken ct = default) =>
+        new(await ListAsync(userId, statuses, ct));
 
     string EntryUrl(string remoteId);
 }

@@ -264,4 +264,21 @@ public class UpscaleTilingTests
         Assert.Equal(282, UpscaleTiling.Plan(256, 256, multiple: 3, tile: UpscaleTiling.GpuTileSize)[0].ContextWidth);
         Assert.Equal(96, UpscaleTiling.GpuSide(70, multiple: 3));
     }
+
+    [Fact]
+    public void Wider_context_pad_tiles_and_buckets_gpu_sides_up_to_296()
+    {
+        var pad = UpscaleTiling.MaxContextPad;
+        Assert.Equal(20, pad);
+        var sides = UpscaleTiling.GpuContextSidesFor(pad);
+        Assert.Equal(296, sides[^1]);
+        Assert.All(sides, side => Assert.Equal(0, side % 4));
+
+        var cpuTile = UpscaleTiling.Plan(96, 96, multiple: 4, pad: pad).Single();
+        Assert.Equal((20, 136, 136), (cpuTile.Pad, cpuTile.ContextWidth, cpuTile.ContextHeight));
+
+        var gpuTiles = UpscaleTiling.Plan(1000, 1400, multiple: 4, tile: UpscaleTiling.GpuTileSize, pad: pad);
+        Assert.All(gpuTiles, t => Assert.Equal((20, 296, 296), (t.Pad, t.ContextWidth, t.ContextHeight)));
+        Assert.Equal(1000L * 1400, gpuTiles.Sum(t => (long)t.Width * t.Height));
+    }
 }

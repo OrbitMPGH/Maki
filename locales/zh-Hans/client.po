@@ -1760,6 +1760,10 @@ msgstr "{count, plural, other {已隐藏 # 个标题}}"
 msgid "{count, plural, one {I confirm permanent deletion of # archive.} other {I confirm permanent deletion of # archives.}}"
 msgstr "{count, plural, other {我确认永久删除 # 个归档。}}"
 
+#: src/api/queue.ts
+msgid "{count, plural, one {In place of # chapter} other {In place of # chapters}}"
+msgstr ""
+
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
 msgid "{count, plural, one {Median of # measured chapter: {width}px wide, {bpp} bits per pixel (JPG equivalent).} other {Median of # measured chapters: {width}px wide, {bpp} bits per pixel (JPG equivalent).}}"
@@ -2253,9 +2257,8 @@ msgid "{gone, plural, one {Moved # file to the recycle bin} other {Moved # files
 msgstr "{gone, plural, other {已将 # 个文件移入回收站}}"
 
 #: src/pages/settings/UpscalingSectionSetup.tsx
-#, fuzzy
-msgid "{gpuName} is fast enough for Real-ESRGAN, the highest quality model. Maki 2x stays ticked because it is the quick one if pages ever fall back to the CPU."
-msgstr "{gpuName} 的速度足以运行 Real-ESRGAN，这是画质最高的模型。如果页面退回到 CPU 处理，Maki 2x 更快，因此保持勾选。"
+msgid "{gpuName} is fast enough for Maki 2x Pro, the highest quality model. Maki 2x stays ticked because it is the quick one if pages ever fall back to the CPU."
+msgstr ""
 
 #: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
@@ -2405,6 +2408,10 @@ msgstr "{included}，而非 {excluded}"
 #, fuzzy
 msgid "{inCount} in, {outCount} out"
 msgstr "{inCount} 个在内，{outCount} 个在外"
+
+#: src/components/SourceReleases.tsx
+msgid "{inLibrary} of {total} in your library"
+msgstr ""
 
 #: src/pages/ImportPage.tsx
 #, fuzzy
@@ -3350,6 +3357,10 @@ msgstr "{queued, plural, other {升级扫描已完成：已将 # 个更好的副
 msgid "{queuedCount} queued"
 msgstr "{queuedCount} 个已排队"
 
+#: src/api/directReleases.ts
+msgid "{range} with gaps"
+msgstr ""
+
 #: src/pages/discover/FeedbackLab.tsx
 #, fuzzy
 msgid "{rated} rated"
@@ -3510,6 +3521,10 @@ msgstr "{removed, plural, other {已删除 # 个文件，不会再次下载}}"
 #, fuzzy
 msgid "{removedCount} removed"
 msgstr "{removedCount} 个已移除"
+
+#: src/pages/ActivityPage.tsx
+msgid "{removingCovers, plural, one {The chapter it was taken in place of stays wanted, but won't download until you or Smart Download queues it.} other {The # chapters it was taken in place of stay wanted, but won't download until you or Smart Download queues them.}}"
+msgstr ""
 
 #: src/pages/settings/LibraryCards.tsx
 #, fuzzy
@@ -9193,6 +9208,10 @@ msgstr "章节从未检查"
 msgid "Chapters not listed by another enabled source will be removed. Files downloaded from this source will be detached so they cannot be read as the correct chapter."
 msgstr "其他已启用来源未列出的章节将被移除。从此来源下载的文件会取消关联，避免被当作正确章节读取。"
 
+#: src/components/SourceReleases.tsx
+msgid "chapters not read yet"
+msgstr ""
+
 #: src/pages/ActivityPage.tsx
 #, fuzzy
 msgid "Chapters of {runTitle}"
@@ -9247,6 +9266,10 @@ msgstr "共用同一卷压缩包的章节也会失去对应文件。"
 #, fuzzy
 msgid "Chapters to fetch each time"
 msgstr "每次获取的章节数"
+
+#: src/components/SourceReleases.tsx
+msgid "chapters unknown"
+msgstr ""
 
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
@@ -9899,6 +9922,10 @@ msgstr "列"
 #, fuzzy
 msgid "Comedy"
 msgstr "喜剧"
+
+#: src/components/series/ChapterTableRows.tsx
+msgid "Comes with {release}"
+msgstr ""
 
 #: src/components/ui/viewPrefs.tsx
 #, fuzzy
@@ -18062,19 +18089,27 @@ msgid "Maki 2x"
 msgstr "Maki 2x"
 
 #: src/pages/settings/UpscalingSectionSetup.tsx
-#, fuzzy
-msgid "Maki 2x is the best fit for a CPU. Real-ESRGAN looks better and takes about three times as long."
-msgstr "Maki 2x 最适合 CPU。Real-ESRGAN 效果更好，但耗时约为三倍。"
+msgid "Maki 2x is the best fit for a CPU. Maki 2x Pro looks better and is slower."
+msgstr ""
 
 #: src/pages/settings/UpscalingSectionSetup.tsx
-#, fuzzy
-msgid "Maki 2x is the best fit for integrated graphics. Real-ESRGAN looks better and is slower."
-msgstr "Maki 2x 最适合集成显卡。Real-ESRGAN 效果更好，但速度更慢。"
+msgid "Maki 2x is the best fit for integrated graphics. Maki 2x Pro looks better and is slower."
+msgstr ""
 
 #: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
 msgid "Maki 2x on the sample page."
 msgstr "示例页面上的 Maki 2x。"
+
+#: src/pages/reader/enhanceMethods.ts
+#: src/pages/settings/registry.ts
+msgid "Maki 2x Pro"
+msgstr ""
+
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+msgid "maki 2x pro, pro model, upscaling model, sharper, colour, color, black and white, manga, webtoon"
+msgstr ""
 
 #: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
@@ -18278,6 +18313,10 @@ msgid "MAKI_UPSCALE_GPU is set to 0."
 msgstr "MAKI_UPSCALE_GPU 设为 0。"
 
 #: src/pages/reader/enhanceMethods.ts
+msgid "Maki's highest quality model; separate weights for greyscale and colour"
+msgstr ""
+
+#: src/pages/reader/enhanceMethods.ts
 #, fuzzy
 msgid "Maki's own model and the fastest"
 msgstr "Maki 自有模型，速度最快"
@@ -18372,6 +18411,15 @@ msgstr ""
 #. Glossary: what the manga term "Kodomo" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
 #: src/lib/glossary/terms.ts
 msgid "Manga aimed at young children."
+msgstr ""
+
+#: src/pages/settings/IntegrationCards.tsx
+msgid "Manga list steers recommendations"
+msgstr ""
+
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+msgid "manga list, already read, read elsewhere, recommendations, taste, tracker list, stop recommending"
 msgstr ""
 
 #: src/App.tsx
@@ -22296,6 +22344,10 @@ msgstr "在你的书架上，不用于排名"
 #, fuzzy
 msgid "On your shortlist"
 msgstr "在你的待读清单中"
+
+#: src/pages/discover/AnimeSignalsSection.tsx
+msgid "On your tracker's manga list, so your reading there counts instead"
+msgstr ""
 
 #: src/api/inbox.ts
 msgid "Once a week, when new picks arrive. Never names the titles."
@@ -32812,6 +32864,10 @@ msgstr "作品来源"
 msgid "Titles on the shelf"
 msgstr "书架上的标题"
 
+#: src/components/TrackerSyncControls.tsx
+msgid "Titles you read there shape your recommendations and stop being recommended, without being added to your library."
+msgstr ""
+
 #: src/components/series/MetadataHistoryModal.tsx
 #, fuzzy
 msgid "to"
@@ -34083,6 +34139,11 @@ msgstr "使用最佳质量优先"
 #, fuzzy
 msgid "Use its cover"
 msgstr "使用其封面"
+
+#: src/components/TrackerSyncControls.tsx
+#: src/pages/settings/registry.ts
+msgid "Use manga list for recommendations"
+msgstr ""
 
 #: src/components/settings/AccountSection.tsx
 #, fuzzy

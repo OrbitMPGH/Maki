@@ -63,7 +63,8 @@ internal sealed unsafe class StreamedVipsPage : OnnxPageUpscaler.IStitchTarget, 
         Func<int> threads,
         Func<int, CancellationToken, Task<IDisposable>> holdGate,
         SemaphoreSlim? heavyEncodeGate = null,
-        HeavyEncodeTracker? heavyTracker = null)
+        HeavyEncodeTracker? heavyTracker = null,
+        bool skipColour = false)
     {
         _scale = scale;
         _width = source.Width * scale;
@@ -83,7 +84,7 @@ internal sealed unsafe class StreamedVipsPage : OnnxPageUpscaler.IStitchTarget, 
             _remainingPixels[c] = (long)_width * (ChunkEnd(c) - ChunkTop(c));
         }
 
-        _colour = luma ? null : source.CreateColourRows(scale);
+        _colour = luma || skipColour ? null : source.CreateColourRows(scale);
         _encode = new HeavyEncodeCoordinator(_lock, encoderSlot, heavyEncodeGate, heavyTracker, holdGate,
             ImageWorkGate.Weigh(_width, _height), _stop);
         _threads = threads;

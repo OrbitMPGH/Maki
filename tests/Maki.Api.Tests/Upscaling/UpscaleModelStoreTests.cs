@@ -287,10 +287,43 @@ public class UpscaleModelStoreTests : IDisposable
     {
         Assert.True(UpscaleModelId.TryParse("RealESRGAN-AV3", out var id));
         Assert.Equal(UpscaleModelId.RealEsrganAv3, id);
+        Assert.True(UpscaleModelId.TryParse("Maki-2x-Pro", out var pro));
+        Assert.Equal(UpscaleModelId.Maki2xPro, pro);
         Assert.False(UpscaleModelId.TryParse("waifu2x-art", out _));
         Assert.False(UpscaleModelId.TryParse("bogus", out _));
         Assert.False(UpscaleModelId.TryParse(null, out _));
-        Assert.Equal(3, new UpscaleModelCatalog().All.Count);
+        Assert.Equal(4, new UpscaleModelCatalog().All.Count);
+    }
+
+    [Fact]
+    public void Maki_2x_pro_routes_bw_and_colour_variants_and_requires_both_bundled_files()
+    {
+        var catalog = new UpscaleModelCatalog();
+        var bw = catalog.Get(UpscaleModelId.Maki2xPro).ForPage(grey: true);
+        var colour = catalog.Get(UpscaleModelId.Maki2xPro).ForPage(grey: false);
+
+        Assert.Equal(("maki-2x-pro-bw.onnx", 12, "maki-2x-pro", true, true, false),
+            (bw.FileName, bw.ContextPad, bw.RuntimeKey, bw.NativeColour, bw.KeepsAllFlats, bw.IsColourVariant));
+        Assert.Equal(("maki-2x-pro-colour.onnx", 20, "maki-2x-pro:colour", true, true, true),
+            (colour.FileName, colour.ContextPad, colour.RuntimeKey, colour.NativeColour, colour.KeepsAllFlats, colour.IsColourVariant));
+        Assert.Equal(bw, catalog.ResolveRuntimeKey("maki-2x-pro"));
+        Assert.Equal(colour, catalog.ResolveRuntimeKey("maki-2x-pro:colour"));
+
+        var bundle = Path.Combine(_root, "bundle-pro");
+        Directory.CreateDirectory(bundle);
+        File.Copy(UpscaleFixture.IdentityModelPath, Path.Combine(bundle, bw.FileName));
+
+        var partial = NewStore(bundledDirectory: bundle);
+        Assert.False(partial.IsBundled(UpscaleModelId.Maki2xPro));
+        Assert.False(partial.IsReady(UpscaleModelId.Maki2xPro));
+
+        File.Copy(UpscaleFixture.IdentityModelPath, Path.Combine(bundle, colour.FileName));
+        var complete = NewStore(bundledDirectory: bundle);
+        Assert.True(complete.IsBundled(UpscaleModelId.Maki2xPro));
+        Assert.True(complete.IsReady(UpscaleModelId.Maki2xPro));
+        Assert.Equal(Path.Combine(bundle, bw.FileName), complete.PathOf(bw));
+        Assert.Equal(Path.Combine(bundle, colour.FileName), complete.PathOf(colour));
+        Assert.Equal(2 * new FileInfo(UpscaleFixture.IdentityModelPath).Length, complete.GetStatus(UpscaleModelId.Maki2xPro).Bytes);
     }
 
     [Fact]

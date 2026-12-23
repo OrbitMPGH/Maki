@@ -731,6 +731,19 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
     }),
   },
   {
+    id: 'upscaling-maki-2x-pro',
+    tab: 'library',
+    since: 'next',
+    title: msg`Maki 2x Pro`,
+    admin: true,
+    within: 'upscaling',
+    nested: true,
+    keywords: msg({
+      message: `maki 2x pro, pro model, upscaling model, sharper, colour, color, black and white, manga, webtoon`,
+      comment: `Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.`,
+    }),
+  },
+  {
     id: 'credit-scan',
     tab: 'library',
     since: '0.37.0',
@@ -1095,6 +1108,19 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
     permission: 'UseTrackers',
     keywords: msg({
       message: `anilist, myanimelist, mal, mangabaka, kitsu, mangaupdates, mu, trackers, oauth, client id, client secret, sync interval, plan to read`,
+      comment: `Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.`,
+    }),
+  },
+  {
+    id: 'tracker-manga-list',
+    tab: 'integrations',
+    since: 'next',
+    title: msg`Use manga list for recommendations`,
+    permission: 'UseTrackers',
+    within: 'scrobbling',
+    nested: true,
+    keywords: msg({
+      message: `manga list, already read, read elsewhere, recommendations, taste, tracker list, stop recommending`,
       comment: `Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.`,
     }),
   },
