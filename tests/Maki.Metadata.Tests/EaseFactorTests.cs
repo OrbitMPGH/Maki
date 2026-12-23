@@ -112,16 +112,22 @@ public sealed class EaseFactorTests : IDisposable
             r => r.Id, r => r.Gain * Enumerable.Range(0, d).Sum(i => a[i, d] / a[i, i] * (double)r.Vector[i]));
     }
 
-    [Fact]
-    public void The_fold_in_solves_the_same_system_as_a_plain_reference()
+    /// <summary>Seeds are folded in four at a time, and a matrix row is summed a machine vector at a time.</summary>
+    [Theory]
+    [InlineData(3, Dims)]
+    [InlineData(4, Dims)]
+    [InlineData(5, 19)]
+    [InlineData(9, 19)]
+    public void The_fold_in_solves_the_same_system_as_a_plain_reference(int seedCount, int dims)
     {
-        var model = Model();
-        var settings = Settings with { SeedScale = 1.7 };
+        var model = Model(dims: dims);
+        var settings = Settings with { SeedScale = 1.7, Dimensions = dims };
         using var rows = Rows(model, settings);
         var factors = rows.ToFactors(rows.Ids);
-        var seeds = new Dictionary<long, double> { [101] = 1.8, [107] = 0.4, [125] = 0.05 };
+        double[] weights = [1.8, 0.4, 0.05];
+        var seeds = Enumerable.Range(0, seedCount).ToDictionary(i => 101L + (i * 4), i => weights[i % 3] + (0.1 * (i / 3)));
 
-        var shelf = new float[Dims];
+        var shelf = new float[dims];
         Assert.True(factors.TryFold(seeds.Select(s => ((int)(s.Key - 101), s.Value)), shelf));
         var scores = new float[model.Count];
         factors.Score(shelf, scores);
@@ -290,6 +296,79 @@ public sealed class EaseFactorTests : IDisposable
             EaseScorer.Score(table, [130, 131], null, tuning));
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(249)]
+    [InlineData(250)]
+    public void The_factors_take_part_once_the_table_knows_a_quarter_of_the_shelf(int covered)
+    {
+        // 101 has weights and a vector, the titles from 141 on only a vector.
+        var table = Table(Model(400));
+        long[] seeds = [.. new[] { 101L }.Concat(Enumerable.Range(141, 249).Select(i => (long)i)).Take(covered),
+            .. Enumerable.Range(10_000, 1_000 - covered).Select(i => (long)i)];
+        var shelf = new EaseShelf();
+
+        using var scores = EaseScorer.ScorePaged(table, seeds, null, EaseTuning.Default, shelf: shelf);
+
+        // Below the limit the page is the weights' own, and only the one seed that has some counts.
+        var mixed = covered == 250;
+        var known = mixed ? 0.25 : covered > 0 ? 0.001 : 0;
+        using var weightsOnly = EaseScorer.ScorePaged(table, seeds, null, EaseTuning.Default with { FactorShare = 0 });
+        Assert.Equal(mixed, shelf.UsesFactors);
+        Assert.Equal(mixed, scores.TouchedCount > weightsOnly.TouchedCount);
+        Assert.Equal(known, shelf.Covered, 1e-9);
+        Assert.Equal(16 * known / 0.25, EaseTuning.Default.WeightFor(16, shelf.Covered), 1e-9);
+        Assert.Equal(16, EaseTuning.Default.WeightFor(16, 0.9));
+        Assert.Equal(EaseTuning.Default.Weight, EaseTuning.Default.WeightFor(0, shelf.Covered));
+        Assert.Equal(0, (EaseTuning.Default with { Weight = 0 }).WeightFor(16, 1));
+    }
+
+    [Fact]
+    public void A_table_without_factors_says_so_and_counts_the_seeds_it_has_weights_for()
+    {
+        var shelf = new EaseShelf();
+        using var scores = EaseScorer.ScorePaged(
+            EaseTable.Build(Weights()), [101, 130], new Dictionary<long, double> { [101] = 1, [130] = 3 }, EaseTuning.Default, shelf: shelf);
+
+        Assert.False(shelf.UsesFactors);
+        Assert.Equal(0.25, shelf.Covered, 1e-9);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(4)]
+    public void A_narrow_filter_still_gets_finite_scores_with_the_best_at_one(int shown)
+    {
+        // The weights of 101 reach 110 to 112. The first case shows none of those.
+        var table = Table(Model());
+        Func<long, bool> eligible = shown == 1 ? id => id == 125 : id => id is 110 or 112 or 125 or 126;
+
+        using var scores = EaseScorer.ScorePaged(table, [101, 102], null, EaseTuning.Default, eligible);
+
+        var visible = Enumerable.Range(0, scores.TouchedCount).Select(scores.TouchedAt)
+            .Where(i => eligible(table.ItemIdAt(i))).Select(i => scores.Get(i)).ToList();
+        Assert.All(Enumerable.Range(0, scores.TouchedCount), i => Assert.InRange(scores.Get(scores.TouchedAt(i)), -1, 1));
+        Assert.Equal(visible.Count > 0 && visible.Max() > 0 ? 1 : 0, visible.DefaultIfEmpty(0).Max(), 1e-9);
+    }
+
+    [Fact]
+    public void A_shelf_of_five_thousand_titles_scores_the_rest()
+    {
+        var table = Table(Model(6_000));
+        var seeds = Enumerable.Range(101, 5_000).Select(i => (long)i).ToArray();
+        var shelf = new EaseShelf();
+
+        using var scores = EaseScorer.ScorePaged(table, seeds, null, EaseTuning.Default, shelf: shelf);
+
+        Assert.True(shelf.UsesFactors);
+        Assert.Equal(1, shelf.Covered, 1e-9);
+        var rest = Enumerable.Range(5_101, 1_000).Select(id => table.TryGetItem(id, out var item) ? scores.Get(item) : double.NaN).ToList();
+        Assert.Equal(1, rest.Max(), 1e-9);
+        Assert.All(rest, value => Assert.InRange(value, -1, 1));
+        Assert.All(seeds, id => Assert.Equal(0, table.TryGetItem(id, out var item) ? scores.Get(item) : 0));
+    }
+
     [Fact]
     public void Nothing_shown_scores_nothing_and_a_cancelled_request_stops()
     {
@@ -365,6 +444,10 @@ public sealed class EaseFactorTests : IDisposable
         { "DELETE FROM factor WHERE item_id = 120", "trained on 40" },
         { "DELETE FROM meta WHERE key = 'factorRidge'", "settings" },
         { "UPDATE meta SET value = '0' WHERE key = 'factorDims'", "settings" },
+        { "UPDATE meta SET value = NULL WHERE key = 'factorRidge'", "settings" },
+        { "DROP TABLE meta", "no such table" },
+        { "ALTER TABLE factor DROP COLUMN vec", "no such column" },
+        { "ALTER TABLE factor DROP COLUMN gain", "no such column" },
     };
 
     [Theory]
@@ -378,7 +461,9 @@ public sealed class EaseFactorTests : IDisposable
             Assert.Contains(says, Assert.Throws<InvalidDataException>(() => EaseFactorRows.Read(conn)).Message);
         }
 
-        Assert.Throws<InvalidDataException>(() => CompactGraphWire.EncodeEaseFromSqlite(path, Path.Combine(_dir, "damaged.mkbin")));
+        // Without meta the packer already stops at the missing training fold.
+        var refused = Assert.ThrowsAny<Exception>(() => CompactGraphWire.EncodeEaseFromSqlite(path, Path.Combine(_dir, "damaged.mkbin")));
+        Assert.True(refused is InvalidDataException or InvalidOperationException, refused.ToString());
 
         var table = await new EaseCache(new EaseOptions(path, _dir), NullLogger<EaseCache>.Instance).GetAsync();
         Assert.NotNull(table);
@@ -443,7 +528,7 @@ public sealed class EaseFactorTests : IDisposable
 
         Run("""
             CREATE TABLE weight (seed_id INTEGER NOT NULL, item_id INTEGER NOT NULL, weight REAL NOT NULL, PRIMARY KEY (seed_id, item_id)) WITHOUT ROWID;
-            CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+            CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT);
             INSERT INTO meta VALUES ('schemaVersion', '1'), ('formatVersion', '2'), ('trainingFold', 'all'), ('statuses', 'COMPLETED');
             """);
         foreach (var (seed, target, weight) in Weights())

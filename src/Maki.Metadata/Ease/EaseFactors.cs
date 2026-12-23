@@ -46,8 +46,8 @@ internal readonly record struct EaseFactorSettings(
 /// </summary>
 internal sealed class EaseFactorRows : IDisposable
 {
-    private readonly NativeList<long> _ids = new(16_384);
-    private readonly NativeList<float> _gains = new(16_384);
+    private readonly NativeList<long> _ids;
+    private readonly NativeList<float> _gains;
     private readonly NativeList<Half> _vectors;
 
     public EaseFactorRows(EaseFactorSettings settings, int expectedRows = 0)
@@ -58,6 +58,8 @@ internal sealed class EaseFactorRows : IDisposable
         }
 
         Settings = settings;
+        _ids = new NativeList<long>(16_384);
+        _gains = new NativeList<float>(16_384);
         _vectors = new NativeList<Half>(Math.Clamp(expectedRows, 256, 100_000) * settings.Dimensions);
     }
 
@@ -126,9 +128,10 @@ internal sealed class EaseFactorRows : IDisposable
             }
         }
 
-        var rows = new EaseFactorRows(ReadSettings(conn));
+        EaseFactorRows? rows = null;
         try
         {
+            rows = new EaseFactorRows(ReadSettings(conn));
             var dims = rows.Settings.Dimensions;
             Span<Half> vector = stackalloc Half[dims];
             using var query = RawSql.Prepare(conn.Handle, "SELECT item_id, gain, vec FROM factor ORDER BY item_id");
@@ -154,9 +157,15 @@ internal sealed class EaseFactorRows : IDisposable
             rows.RequireComplete();
             return rows;
         }
+        catch (SqliteException ex) when (ex.SqliteErrorCode == raw.SQLITE_ERROR)
+        {
+            // A column or the meta table is missing, which is a damaged file and not a failed read.
+            rows?.Dispose();
+            throw new InvalidDataException($"the factor table cannot be read ({ex.Message})", ex);
+        }
         catch
         {
-            rows.Dispose();
+            rows?.Dispose();
             throw;
         }
     }
@@ -165,7 +174,7 @@ internal sealed class EaseFactorRows : IDisposable
     {
         var meta = new Dictionary<string, string>();
         using var cmd = conn.CreateCommand();
-        cmd.CommandText = "SELECT key, value FROM meta WHERE key LIKE 'factor%'";
+        cmd.CommandText = "SELECT key, value FROM meta WHERE key LIKE 'factor%' AND value IS NOT NULL";
         using var reader = cmd.ExecuteReader();
         while (reader.Read())
         {
@@ -252,6 +261,9 @@ internal sealed class EaseFactors(
         return row >= 0;
     }
 
+    /// <summary>Seeds folded in at a time.</summary>
+    private const int FoldBlock = 4;
+
     /// <summary>
     /// The shelf's vector: <c>(a0·V'V + Σ w·v·v' + λ(Σ w + a0·n)·I)⁻¹ Σ w·v</c> over the seeds that
     /// have one. False when none does or the solve breaks down.
@@ -259,15 +271,17 @@ internal sealed class EaseFactors(
     public bool TryFold(IEnumerable<(int Row, double Weight)> seeds, Span<float> shelf, CancellationToken ct = default)
     {
         var dims = Dimensions;
-        using var buffer = NativeBuffer.Alloc(((long)dims * dims + dims + dims) * sizeof(double));
-        var all = buffer.AsSpan<double>((dims * dims) + dims + dims);
+        using var buffer = NativeBuffer.Alloc(((long)dims * dims + dims + ((long)FoldBlock * dims)) * sizeof(double));
+        var all = buffer.AsSpan<double>((dims * dims) + dims + (FoldBlock * dims));
         var a = all[..(dims * dims)];
         var b = all.Slice(dims * dims, dims);
-        var v = all[((dims * dims) + dims)..];
+        var vs = all[((dims * dims) + dims)..];
+        Span<double> ws = stackalloc double[FoldBlock];
         b.Clear();
         TensorPrimitives.Multiply(gram.Span, Settings.Unobserved, a);
 
         var total = 0.0;
+        var held = 0;
         var stored = vectors.Span;
         foreach (var (row, weight) in seeds)
         {
@@ -278,15 +292,23 @@ internal sealed class EaseFactors(
                 continue;
             }
 
+            var v = vs.Slice(held * dims, dims);
             Widen(stored.Slice(row * dims, dims), v);
             total += w;
             TensorPrimitives.MultiplyAdd(v, w, b, b);
-            for (var i = 0; i < dims; i++)
+            ws[held++] = w;
+            if (held == FoldBlock)
             {
-                // Lower triangle only: the factorisation reads nothing above the diagonal.
-                var into = a.Slice(i * dims, i + 1);
-                TensorPrimitives.MultiplyAdd(v[..(i + 1)], w * v[i], into, into);
+                AddOuterProducts(vs, ws, dims, a);
+                held = 0;
             }
+        }
+
+        if (held > 0)
+        {
+            vs[(held * dims)..].Clear();
+            ws[held..].Clear();
+            AddOuterProducts(vs, ws, dims, a);
         }
 
         if (total <= 0)
@@ -328,6 +350,40 @@ internal sealed class EaseFactors(
         {
             TensorPrimitives.ConvertToSingle(stored.Slice(row * dims, dims), v);
             scores[row] = scale[row] * TensorPrimitives.Dot(shelf[..dims], v);
+        }
+    }
+
+    /// <summary>
+    /// Adds <c>Σ w·v·v'</c> of <see cref="FoldBlock"/> vectors to the lower triangle of <paramref name="a"/>,
+    /// which is all the factorisation reads. Together, so each value of the triangle is loaded and
+    /// stored once for all of them.
+    /// </summary>
+    private static void AddOuterProducts(ReadOnlySpan<double> vs, ReadOnlySpan<double> ws, int dims, Span<double> a)
+    {
+        ref var v0 = ref MemoryMarshal.GetReference(vs[..dims]);
+        ref var v1 = ref MemoryMarshal.GetReference(vs.Slice(dims, dims));
+        ref var v2 = ref MemoryMarshal.GetReference(vs.Slice(2 * dims, dims));
+        ref var v3 = ref MemoryMarshal.GetReference(vs.Slice(3 * dims, dims));
+        for (var i = 0; i < dims; i++)
+        {
+            var (s0, s1, s2, s3) = (
+                ws[0] * vs[i], ws[1] * vs[dims + i], ws[2] * vs[(2 * dims) + i], ws[3] * vs[(3 * dims) + i]);
+            var row = a.Slice(i * dims, i + 1);
+            ref var into = ref MemoryMarshal.GetReference(row);
+            var at = 0;
+            for (; at <= row.Length - Vector<double>.Count; at += Vector<double>.Count)
+            {
+                var j = (nuint)at;
+                var sum = Vector.LoadUnsafe(ref into, j)
+                    + (Vector.LoadUnsafe(ref v0, j) * s0) + (Vector.LoadUnsafe(ref v1, j) * s1)
+                    + (Vector.LoadUnsafe(ref v2, j) * s2) + (Vector.LoadUnsafe(ref v3, j) * s3);
+                sum.StoreUnsafe(ref into, j);
+            }
+
+            for (; at < row.Length; at++)
+            {
+                row[at] += (vs[at] * s0) + (vs[dims + at] * s1) + (vs[(2 * dims) + at] * s2) + (vs[(3 * dims) + at] * s3);
+            }
         }
     }
 

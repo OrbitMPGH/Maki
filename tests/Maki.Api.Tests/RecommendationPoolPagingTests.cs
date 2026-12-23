@@ -468,13 +468,16 @@ public class RecommendationPoolPagingTests : IDisposable
         Assert.Equal(true, recommender.LastChannelWeights!.NormalizeEligible);
 
         await service.GetAsync(new RecommendationRequest(SeedIds: [1], Page: 0), new TestCurrentUser(1));
-        Assert.Null(recommender.LastChannelWeights);
+        Assert.Equal(EmbeddingMath.Weights.ChosenSeeds, recommender.LastChannelWeights);
 
-        // The same seeds with the whole-shelf weights are another pool.
-        await service.GetAsync(
-            new RecommendationRequest(SeedIds: [1], Page: 0), new TestCurrentUser(1), default,
-            PoolOrigin.Interactive, skipRelated: false, poolSizeOverride: null, shelfWeights: true);
-        Assert.Equal(EmbeddingMath.Weights.PersonalShelf, recommender.LastChannelWeights);
+        // The same seeds in one of the app's own rows are another pool. Without seeds the row means nothing.
+        await service.GetAsync(new RecommendationRequest(SeedIds: [1], Page: 0, Row: SeedRow.SideInterest), new TestCurrentUser(1));
+        Assert.Equal(EmbeddingMath.Weights.PersonalShelfRow, recommender.LastChannelWeights);
+        await service.GetAsync(new RecommendationRequest(SeedIds: [1], Page: 0, Row: SeedRow.Recent), new TestCurrentUser(1));
+        Assert.Equal(EmbeddingMath.Weights.RecentRow, recommender.LastChannelWeights);
+        Assert.Equal(4, recommender.Builds);
+        await service.GetAsync(new RecommendationRequest(Page: 0, Row: SeedRow.Recent), new TestCurrentUser(1));
+        Assert.Equal(4, recommender.Builds);
     }
 
     [Fact]
@@ -494,9 +497,9 @@ public class RecommendationPoolPagingTests : IDisposable
         Assert.False(recommender.LastUseRanker);
 
         await service.GetAsync(
-            new RecommendationRequest(SeedIds: [1], Page: 0), new TestCurrentUser(1), default,
-            PoolOrigin.Interactive, skipRelated: false, poolSizeOverride: null, shelfWeights: true);
-        Assert.Equal(EmbeddingMath.Weights.PersonalShelf, recommender.LastChannelWeights);
+            new RecommendationRequest(SeedIds: [1], Page: 0, Row: SeedRow.SideInterest), new TestCurrentUser(1), default,
+            PoolOrigin.Interactive, skipRelated: false, poolSizeOverride: null);
+        Assert.Equal(EmbeddingMath.Weights.PersonalShelfRow, recommender.LastChannelWeights);
         Assert.False(recommender.LastUseRanker);
 
         await settings.SetAsync(SettingKeys.RecommendationsRanker, "false");
@@ -518,7 +521,7 @@ public class RecommendationPoolPagingTests : IDisposable
 
         await service.GetAsync(new RecommendationRequest(SeedIds: [1], Page: 0), user, default, PoolOrigin.Rail, false, null);
         Assert.Equal(2, recommender.Builds);
-        Assert.Null(recommender.LastChannelWeights);
+        Assert.Equal(EmbeddingMath.Weights.ChosenSeeds, recommender.LastChannelWeights);
     }
 
     [Fact]
@@ -556,7 +559,7 @@ public class RecommendationPoolPagingTests : IDisposable
             await rails.GetAsync(new TestCurrentUser(1), refresh: false);
 
             Assert.Equal(1, recommender.Builds);
-            Assert.Equal(EmbeddingMath.Weights.PersonalShelf, recommender.LastChannelWeights);
+            Assert.Equal(EmbeddingMath.Weights.PersonalShelfRow, recommender.LastChannelWeights);
             Assert.False(recommender.LastUseRanker);
         }
         finally

@@ -11,6 +11,7 @@ import {
   type DiscoverRail,
   type RecommendationFilters,
   type RecommendationItem,
+  type RecommendationRequest,
 } from '../../api/hooks'
 import { CUSTOM_RAIL_PREFIX } from '../../api/customRails'
 import { FOLLOWING_RAIL_KEY } from '../../api/following'
@@ -173,8 +174,10 @@ export function RailExpandView({
     if (base?.tags?.length) {
       filters.tags = [...new Set([...base.tags, ...(applied.tags ?? [])])]
     }
-    return { seedIds: seedIds ?? undefined, filters }
-  }, [seedIds, rail.filters, applied])
+    const row: RecommendationRequest['row'] =
+      rail.feed === 'RecentActivity' ? 'Recent' : rail.feed === 'SideInterest' ? 'SideInterest' : undefined
+    return { seedIds: seedIds ?? undefined, row, filters }
+  }, [seedIds, rail.feed, rail.filters, applied])
   const recQuery = useRecommendations(recRequest, personalised, true)
   // Relations lead here for the same reason they lead the rail itself: a sequel to something just
   // finished is the most actionable pick. They come from page 0 only, since the pager walks `similar`.

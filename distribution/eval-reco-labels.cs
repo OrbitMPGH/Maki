@@ -1181,7 +1181,8 @@ static void RequireRanked(Variant variant, SemanticRecommender recommender, long
     {
         throw new InvalidOperationException(
             $"variant '{variant.Name}' asks for the ranker {variant.RankerPath}, but the engine ranked this page "
-            + "without it. It needs feel vectors, a taste layer and a mixed EASE table (--ease or easepath).");
+            + "without it. It needs feel vectors, a taste layer and a mixed EASE table (--ease or easepath), "
+            + "and rankerwithfactors=true when that table has factors.");
     }
 }
 
@@ -7190,7 +7191,7 @@ file static class Judgements
 /// <para>
 /// <c>easepath</c> names an EASE table (<c>distribution/build-ease-table.py</c>) and <c>easeweight</c>
 /// sets its coefficient; <c>easenegative</c>, <c>easeminseeds</c>, <c>easemaxinjected</c> and <c>easemininjected</c> are
-/// the rest of <see cref="EaseTuning"/>, with <c>factorshare</c>, <c>factornorm</c> and <c>factorstandin</c> for the factor
+/// the rest of <see cref="EaseTuning"/>, with <c>factorshare</c>, <c>factornorm</c>, <c>factorstandin</c> and <c>fullcoverage</c> for the factor
 /// model in the same file. The channel ships at weight 1 on personal recommendations,
 /// so every variant runs it from the installed table (or <c>--ease</c>) unless it says otherwise;
 /// <c>noease</c> is the baseline it has to be read against, and the three <c>rail*</c> shorthands
@@ -7217,6 +7218,15 @@ file static class Variants
     public static bool RunsEase(string name) =>
         name.Split(':', 2)[0].ToLowerInvariant()
             is not ("noease" or "rail" or "railtaste" or "railcontent" or "textonly" or "popular" or "random" or "recency");
+
+    /// <summary>What RecommendationService sends for seeds of its own rows, and for seeds the reader picked.</summary>
+    private static EmbeddingMath.Weights? SeededRow(string name) => name switch
+    {
+        "recentrow" => EmbeddingMath.Weights.RecentRow,
+        "siderow" => EmbeddingMath.Weights.PersonalShelfRow,
+        "chosenseeds" => EmbeddingMath.Weights.ChosenSeeds,
+        _ => null,
+    };
 
     public static Variant Parse(string spec, bool isLibrary = false)
     {
@@ -7255,9 +7265,9 @@ file static class Variants
                 ? EmbeddingMath.Weights.PersonalShelf
                 : lower == "legacyblend" || isRail
                     ? EmbeddingMath.Weights.SeriesRail
-                    : isLibrary && baseline is null
+                    : SeededRow(lower) ?? (isLibrary && baseline is null
                         ? EmbeddingMath.Weights.PersonalShelf
-                        : (EmbeddingMath.Weights?)null;
+                        : null);
         var diversity = 0.0;
         var scoreWeights = false;
         // What RecommendationService asks for. The path is filled in from the installed table once
@@ -7692,6 +7702,7 @@ file static class Variants
             else if (key == "commonweight")
             {
                 recommender = recommender with { CommonWeight = double.Parse(value, CultureInfo.InvariantCulture) };
+                weights = weights is null ? null : weights with { CommonWithFactors = 0 };
             }
             else if (key == "commonpower")
             {
@@ -7704,6 +7715,11 @@ file static class Variants
             else if (key == "ranker")
             {
                 rankerPath = value;
+            }
+            else if (key == "rankerwithfactors")
+            {
+                // The app drops the ranker once a table's factors took part. This grades one that keeps it.
+                recommender = recommender with { RankerWithFactors = bool.Parse(value) };
             }
             else if (key == "rankerlanes")
             {
@@ -7734,14 +7750,21 @@ file static class Variants
             else if (key == "easeweight")
             {
                 ease = ease with { Weight = double.Parse(value, CultureInfo.InvariantCulture) };
+                // The app's weights carry their own coefficients, which would win over the tuning's.
+                weights = weights is null ? null : weights with { Ease = ease.Weight, EaseWithFactors = ease.Weight };
             }
             else if (key == "factorshare")
             {
                 ease = ease with { FactorShare = double.Parse(value, CultureInfo.InvariantCulture) };
+                weights = weights is null ? null : weights with { FactorShare = 0 };
             }
             else if (key == "factorstandin")
             {
                 ease = ease with { FactorStandIn = double.Parse(value, CultureInfo.InvariantCulture) };
+            }
+            else if (key == "fullcoverage")
+            {
+                ease = ease with { FullCoverage = double.Parse(value, CultureInfo.InvariantCulture) };
             }
             else if (key == "factorfit")
             {

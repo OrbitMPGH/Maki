@@ -344,6 +344,8 @@ export interface CatalogueRule {
 export interface RecommendationRequest {
   /** MangaBaka ids to base picks on. Omit/empty = the whole library. */
   seedIds?: number[]
+  /** The rail the seeds came with, so its expanded view ranks as the rail did. Omit for seeds the reader picked. */
+  row?: 'Recent' | 'SideInterest'
   filters?: RecommendationFilters
   /** -1 (mainstream) … 0 (neutral) … +1 (hidden gems). */
   obscurity?: number
