@@ -29,8 +29,9 @@ public class Chapter
     /// Whether the user wants this chapter at all. Purely their intent: it decides what counts
     /// toward a series' chapter total and what is eligible to download, and nothing else.
     /// <para>
-    /// Only four things write it: <c>ChapterSyncService</c> stamps it once when a chapter is first
-    /// discovered (see <see cref="WantedUnder"/>), the user flips it, the duplicate merge ORs it, and
+    /// Only five things write it: <c>ChapterSyncService</c> stamps it once when a chapter is first
+    /// discovered (see <see cref="WantedUnder"/>), the user flips it, the duplicate merge ORs it,
+    /// a fold of split chapters does too (<c>ChapterFoldService</c>, which stamps a whole it creates), and
     /// read file cleanup clears it on the chapters whose file it deleted (<see cref="FileAutoRemoved"/>).
     /// The download pipeline must never write it: <c>SmartDownloadJob</c> used to rewrite every flag
     /// on each top-up so only its current window stayed set, which silently undid the user's own
