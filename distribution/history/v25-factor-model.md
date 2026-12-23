@@ -25,6 +25,13 @@ How the vectors are made (`build-ease-table.py --factors 128`, iALS after Rendle
 | gain | (readers / median)^-0.3 x ((reading + 1) / (finished + 1))^0.03 | |
 | title without a table score | 0.75 of its factor score stands in | app rule, `factorstandin` |
 
+## Which pages use it
+
+- **Whole-shelf pages weigh the reader table 16 when its factors took part and 8 when it has none** (`EmbeddingMath.Weights.PersonalShelf`, `EaseWithFactors` and `Ease`). At 16 without factors, overlap breaks its limit.
+- **Those pages use the blend and not the installed ranker.** Four rankers refitted on the mixed score (offline replay, `lane-ranker/FACTOR-RANKER.md`) gained nothing on live reading, the best by +0.0018 [-0.0035, +0.0069]. Two of them, with extra inputs, gained on yearly reading (up to +0.0075 [+0.0035, +0.0114]), where the crowd files have seen some of the answers. `SemanticRecommender.RankerBeatsBlend` is the one place that decides, before the ranker file is read, and a request that does not need the ranker drops a loaded one. `RecommenderTuning.RankerWithFactors` (harness key `rankerwithfactors`) lets a later ranker run.
+- The ranker stays where the factors had no part: a table without them, damaged factors, `recommendations.ease` off, a shelf with no title the table knows. Those pages are byte for byte what they were, side-taste lanes included.
+- **The weight falls when the table knows little of the shelf.** The best score is always 1, so one known title used to decide the page of a thousand unknown ones. Below a quarter of the shelf, by seed weight, the weight falls in a straight line to 0 (`EaseTuning.FullCoverage`). On the benchmark's live rows this touches 2 of 314 `full` shelves and 4 of 314 `small` ones; the others are byte for byte the pages of the frozen arm. The confirm look was taken without this rule.
+
 ## Confirm look
 
 Taken once, on readers nothing was tuned on (1,582 readers and 4,504 rows yearly, 655 readers live). The rule was written before any of their pages was scored (`research/recommender/2026-12-23-nine-hours/CONFIRM-2.md`): startN@40 on `full` up by at least 0.004 with the interval above 0 on both sets, the other shelves not below 0 yearly and not below -0.002 live, more starts found in 40, `passed` up by at most 0.5 points and overlap by at most 0.3 on `full` (upper ends), and limits on the first ten and on titles without a shared franchise or creator. **Every point passed.**
@@ -97,7 +104,7 @@ Part of the blend's rows comes from leaving the ranker out. Blend with factors a
 | `nodates`, live | +0.0025 [-0.0025, +0.0075] | -3.6 | -0.37 |
 | newest 3 reads, live | +0.0068 [+0.0026, +0.0111] | +0.7 [-0.1, +1.5] | +0.02 |
 
-On `nodates` most of the gain is the missing ranker. The shipped ranker was trained without factors and passes on less than the blend does, so it needs training on the mixed score or it holds the channel back.
+On `nodates` most of the gain is the missing ranker. The shipped ranker was trained without factors and passes on less than the blend does, so it holds the channel back.
 
 ## Result in the stand-in
 
@@ -229,13 +236,13 @@ The autoencoder was still improving slowly when it stopped. Alone it is worse th
 
 ## Cost
 
-The channel alone, one thread, medians, `c1.db` (no factors) against `m2.db`:
+The channel alone, one thread, medians, `c1.db` (no factors) against `m2.db`. The three request times are `m2.db` with share 0 against 0.65, after the last speed-ups:
 
 | | without | with |
 |---|---|---|
-| a request, 20 seeds | | 5.3 ms |
-| a request, 500 seeds | 1.3 ms | 8.2 ms |
-| a request, 2,000 seeds | 4.5 ms | 13.1 ms |
+| a request, 20 seeds | 0.02 ms | 2.5 ms |
+| a request, 500 seeds | 0.6 ms | 4.8 ms |
+| a request, 2,000 seeds | 2.1 ms | 8.9 ms |
 | memory allocated a request, 500 seeds | 13 KB | 24 KB |
 | `ease-table.db` | 39.8 MB | 51.5 MB |
 | snapshot on disk, mapped | 12.4 MB | 23.3 MB |
@@ -246,23 +253,70 @@ The channel alone, one thread, medians, `c1.db` (no factors) against `m2.db`:
 
 The extra working set is file pages the system can drop. No large-object allocations. The vectors are float16 in the snapshot and widened as they are scanned. `V'V` is computed once, when the snapshot is written.
 
+The whole-shelf page in the app, medians of three runs on a desktop. Before is the table without factors and the installed ranker, after is the table with factors and no ranker. Cold is the first page after a start, with the snapshots already on disk. Memory is after the warm pages.
+
+| shelf | warm page | CPU a warm page | cold page | CPU of the cold page | private memory | working set |
+|---|---|---|---|---|---|---|
+| 100 titles | 164 to 170 ms | 666 to 571 ms | 0.78 to 0.90 s | 1.4 to 1.8 s | 113 to 108 MB | 304 to 311 MB |
+| 500 titles | 266 to 222 ms | 765 to 507 ms | 1.01 to 0.96 s | 2.3 to 1.1 s | 120 to 123 MB | 314 to 328 MB |
+| 2,000 titles | 518 to 495 ms | 946 to 887 ms | 1.80 to 1.95 s | 4.2 to 4.7 s | 149 to 153 MB | 350 to 366 MB |
+
+A warm page costs 6 to 34% less CPU, because leaving the ranker out saves more than the factors add. Private memory is level, within 6 MB either way: the ranker bundle is only 0.27 MB on disk, so not loading it gives back almost nothing. The working set grows by 7 to 16 MB of mapped file pages. The cold page is level within the spread of the runs at 500 titles and 0.1 to 0.15 s slower at 100 and 2,000. Cold CPU varied by up to half between runs.
+
 ## The file
 
 - Table `factor(item_id, gain, vec)`, ids ascending, vectors as little-endian float16, and the `factor*` meta keys. A file without the table loads as before.
 - `EaseInstaller` and `graph-artifact.cs ease` refuse a wrong length, a value that is not finite, a gain that is not above 0, ids out of order, fewer rows than `factorTrainItems` and settings that make no sense. In a file placed by hand, damaged factors are skipped with a warning and the weights still work.
 - The snapshot magic is `MKCEASE4`. The compact download is version 2 when it has factors and 1 when it has none. A build that knows only version 1 takes the SQLite archive instead and ignores the factor table, so `formatVersion` and the release tag stay.
 
-## Building it
+## Publishing
 
-python distribution/build-ease-table.py --work <lists> --dump <mangabaka.db> --statuses COMPLETED,CURRENT=0.5 --momentum 0.1 --factors 128 --out <ease-table.db>
+The steps of `v21-reader-table-momentum.md` ("Building it"), with the same `$out`, `$cfg` and `$model`. The table now carries factors, and the ranker's pages are made without them, because only builds and shelves without factors use the bundle.
 
-About 135 seconds and 2.1 GB in the main process on 14 threads; the file grows from 37.9 to 49.1 MB. The weights are byte for byte those of the build without `--factors`, two builds give the same vectors, and the thread count does not change them. A benchmark build adds `--fold-out 0/4 --exclude-reserve default`, which holds the factors to the same readers.
+```powershell
+New-Item -ItemType Directory -Force "$out\publish", "$out\COMPLETED", "$out\CURRENT"
+$work = "$PWD\.artifacts\coread-graph.db"; $ease = "$out\publish\ease-table.db"
+
+# 1. The table with factors
+python distribution/build-ease-table.py --work $work --dump .simulated/mangabaka.db `
+  --statuses COMPLETED,CURRENT=0.5 --momentum 0.1 --factors 128 --out $ease
+
+# 2. Pages for each engine, without a page-share penalty
+$env:MAKI_CONFIG_DIR = $cfg; $env:MAKI_SHARED_DUMP_DIR = "$PWD\.simulated"
+foreach ($st in 'COMPLETED', 'CURRENT') {
+  $env:MAKI_ARTIFACTS_DIR = "$out\$st"
+  dotnet run -c Release distribution/eval-reco-labels.cs -- library --work $work --ease $ease `
+    --split all --shelf-status $st --requests 3000 --limit 40 --app-parity --next --build-pages --dump-picks "$out\$st\eval" `
+    'feel:commonweight=0' 'text:feelvectors=false,commonweight=0' "ranker:ranker=$model,rankerlanes=false,commonweight=0,factorshare=0"
+}
+
+# 3. One page-share table for each engine
+python distribution/build-page-share.py --picks "$out\COMPLETED\eval\picks-feel-library.tsv" --picks "$out\CURRENT\eval\picks-feel-library.tsv" `
+  --combine max --out "$out\publish\page-share-feel.db"
+python distribution/build-page-share.py --picks "$out\COMPLETED\eval\picks-text-library.tsv" --picks "$out\CURRENT\eval\picks-text-library.tsv" `
+  --combine max --out "$out\publish\page-share.db"
+python distribution/build-page-share.py --picks "$out\COMPLETED\eval\picks-ranker-library.tsv" --picks "$out\CURRENT\eval\picks-ranker-library.tsv" `
+  --combine max --allow-reserved-ranker --out "$out\page-share-ranker.db"
+
+# 4. The ranker bundle, for builds and shelves without factors
+dotnet run -c Release distribution/pack-ranker.cs -- build --model $model --page-share "$out\page-share-ranker.db" `
+  --out "$out\publish\ranker.db" --requires-mixed-ease true
+
+# 5. Pack and check. Add -Publish to upload.
+./distribution/publish-graph.ps1 -Graph ease -SkipExport -ArtifactsDir "$out\publish"
+./distribution/publish-graph.ps1 -Graph pagesharefeel -ArtifactsDir "$out\publish"
+./distribution/publish-graph.ps1 -Graph pageshare -ArtifactsDir "$out\publish"
+./distribution/publish-graph.ps1 -Graph ranker -ArtifactsDir "$out\publish"
+```
+
+Check that the `ease` run prints `factors    : 40000 titles` and `momentum   : 0.1`. `factors    : none` means the table was built without them, and every install would keep the ranker. Publish all four together.
+
+The build takes about 135 seconds and 2.1 GB in the main process on 14 threads; the file grows from 37.9 to 49.1 MB. The weights are byte for byte those of the build without `--factors`, two builds give the same vectors, and the thread count does not change them. A benchmark build adds `--fold-out 0/4 --exclude-reserve default`, which holds the factors to the same readers.
 
 ## Not checked
 
-- No confirm look was taken by this lane.
 - 2022, 2023 and 2025, and yearly `small`, `reads` and `nodates`, were not run with the final code.
 - Rows made from two or more chosen series (Recent activity, Side interests, custom rails) read the mix too and were not graded.
 - `passed` rises on shelves of 3 reads. The rows are the `small` ones cut to their newest 3 reads.
-- The page-share tables were not rebuilt from the new pages.
-- Request time was measured for the channel alone on a desktop, not in the app and not on a NAS.
+- The page-share tables were rebuilt for the benchmark's fold only (`twins/m2e16.tsv`), not from every reader. The publishing steps were not run.
+- Nothing was timed on a NAS.
