@@ -92,6 +92,14 @@ Among themselves finished series are ranked better: behind a genre and the compl
 
 The loss is largest for shelves with few finished series (thirds by their share of the shelf, `finished_who.py`): -0.0183 [-0.0270, -0.0103] in the lowest third, -0.0083 [-0.0193, +0.0023] in the middle and -0.0025 [-0.0102, +0.0050] in the highest.
 
+The new mix is closer to what these readers went on to start. Finished series, in percent, by the same thirds:
+
+| | all | lowest | middle | highest |
+|---|---|---|---|---|
+| of what they started | 52 | 38 | 49 | 68 |
+| of the page, before | 75 | 53 | 79 | 94 |
+| of the page, after | 50 | 29 | 48 | 72 |
+
 ### What it costs
 
 `dev` at 0fbf4900c with its published files against v29 with the release files of 2026-12-23, in the running app on a desktop, on a copy of the 126-title demo library. Four starts of each, the start order swapped in turn. Medians.
