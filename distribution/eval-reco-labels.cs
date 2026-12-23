@@ -7167,6 +7167,15 @@ file static class Variants
         name.Split(':', 2)[0].ToLowerInvariant()
             is not ("noease" or "rail" or "railtaste" or "railcontent" or "textonly" or "popular" or "random" or "recency");
 
+    /// <summary>What RecommendationService sends for seeds of its own rows, and for seeds the reader picked.</summary>
+    private static EmbeddingMath.Weights? SeededRow(string name) => name switch
+    {
+        "recentrow" => EmbeddingMath.Weights.RecentRow,
+        "siderow" => EmbeddingMath.Weights.PersonalShelfRow,
+        "chosenseeds" => EmbeddingMath.Weights.ChosenSeeds,
+        _ => null,
+    };
+
     public static Variant Parse(string spec, bool isLibrary = false)
     {
         var (name, overrides) = spec.Split(':', 2) is [var n, var rest] ? (n, rest) : (spec, string.Empty);
@@ -7204,9 +7213,9 @@ file static class Variants
                 ? EmbeddingMath.Weights.PersonalShelf
                 : lower == "legacyblend" || isRail
                     ? EmbeddingMath.Weights.SeriesRail
-                    : isLibrary && baseline is null
+                    : SeededRow(lower) ?? (isLibrary && baseline is null
                         ? EmbeddingMath.Weights.PersonalShelf
-                        : (EmbeddingMath.Weights?)null;
+                        : null);
         var diversity = 0.0;
         var scoreWeights = false;
         // What RecommendationService asks for. The path is filled in from the installed table once
@@ -7641,6 +7650,7 @@ file static class Variants
             else if (key == "commonweight")
             {
                 recommender = recommender with { CommonWeight = double.Parse(value, CultureInfo.InvariantCulture) };
+                weights = weights is null ? null : weights with { CommonWithFactors = 0 };
             }
             else if (key == "commonpower")
             {
@@ -7688,12 +7698,13 @@ file static class Variants
             else if (key == "easeweight")
             {
                 ease = ease with { Weight = double.Parse(value, CultureInfo.InvariantCulture) };
-                // PersonalShelf carries its own coefficient, which would win over the tuning's.
+                // The app's weights carry their own coefficients, which would win over the tuning's.
                 weights = weights is null ? null : weights with { Ease = ease.Weight, EaseWithFactors = ease.Weight };
             }
             else if (key == "factorshare")
             {
                 ease = ease with { FactorShare = double.Parse(value, CultureInfo.InvariantCulture) };
+                weights = weights is null ? null : weights with { FactorShare = 0 };
             }
             else if (key == "factorstandin")
             {

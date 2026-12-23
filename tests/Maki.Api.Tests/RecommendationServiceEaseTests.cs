@@ -330,6 +330,6 @@ public class RecommendationServiceEaseTests : IDisposable
         Assert.Equal(2, recommender.SeenChannelWeights.Count);
         Assert.Equal(EmbeddingMath.Weights.PersonalShelf, recommender.SeenChannelWeights[0]);
         Assert.Equal(true, recommender.SeenChannelWeights[0]!.NormalizeEligible);
-        Assert.Null(recommender.SeenChannelWeights[1]);
+        Assert.Equal(EmbeddingMath.Weights.ChosenSeeds, recommender.SeenChannelWeights[1]);
     }
 }

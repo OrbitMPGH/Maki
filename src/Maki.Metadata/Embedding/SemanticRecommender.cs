@@ -993,7 +993,10 @@ public class SemanticRecommender(
         }
 
         using var easeScores = easeLive && !cold
-            ? await BuildEaseScoresAsync(index, seedIds, seedWeights, channelEligible, easeRawMax, ct)
+            ? await BuildEaseScoresAsync(
+                index, seedIds, seedWeights,
+                w.FactorShare > 0 && _easeTuning.FactorShare > 0 ? _easeTuning with { FactorShare = w.FactorShare } : _easeTuning,
+                channelEligible, easeRawMax, ct)
             : EaseChannelScores.Empty;
         w = w with
         {
@@ -1273,7 +1276,7 @@ public class SemanticRecommender(
             Weights = w,
             Demote = demote,
             PageShare = pageShare,
-            CommonWeight = _tuning.CommonWeight,
+            CommonWeight = easeScores.UsesFactors && w.CommonWithFactors > 0 ? w.CommonWithFactors : _tuning.CommonWeight,
             CommonPower = _tuning.CommonPower,
             Ranker = activeRanker,
             RankerContext = rankerContext,
@@ -4388,6 +4391,7 @@ public class SemanticRecommender(
         VectorIndex index,
         IReadOnlyCollection<long> seedIds,
         IReadOnlyDictionary<long, double>? seedWeights,
+        EaseTuning tuning,
         Func<long, bool>? isEligible,
         ChannelNormAudit.RawMax? rawMax,
         CancellationToken ct)
@@ -4399,7 +4403,7 @@ public class SemanticRecommender(
         }
 
         var shelf = new EaseShelf();
-        var scores = EaseScorer.ScorePaged(table, seedIds, seedWeights, _easeTuning, isEligible, rawMax, ct, shelf);
+        var scores = EaseScorer.ScorePaged(table, seedIds, seedWeights, tuning, isEligible, rawMax, ct, shelf);
         if (scores.TouchedCount == 0 || !AnyIndexed(index, scores, table.ItemIdAt))
         {
             scores.Dispose();

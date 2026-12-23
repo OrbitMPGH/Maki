@@ -10,9 +10,36 @@ public sealed record EaseTuning
 {
     public static readonly EaseTuning Default = new();
 
+    // Rows made from chosen seeds, where the factor model took part. EmbeddingMath.Weights hands them to
+    // the engine, distribution/history/v24-blend-weights.md has the measurements. Without factors every
+    // such row stays at Weight and RecommenderTuning.CommonWeight.
+
+    /// <summary>
+    /// <see cref="FactorShare"/> of every request that names its seeds. A handful of titles says less
+    /// through the weights than a shelf does, so the factors carry more.
+    /// </summary>
+    public const double SeedFactorShare = 0.85;
+
+    /// <summary>
+    /// The coefficient in the rows the app builds itself: Recent activity, the weekly focus and Side
+    /// interests. Seeds a reader picked by hand ask for titles like them and stay at <see cref="Weight"/>:
+    /// a higher one finds more of what readers start next and less of what people call similar.
+    /// </summary>
+    public const double RowWeight = 4;
+
+    /// <summary>
+    /// The page-share weight of Recent activity and the weekly focus, over
+    /// <c>RecommenderTuning.CommonWeight</c>. The table counts whole-shelf pages, and at their weight the
+    /// rows show more famous titles than before. Under 20 Recent activity repeats the Recommended page more.
+    /// </summary>
+    public const double RecentCommonWeight = 20;
+
+    /// <summary>The same for Side interests, which loses its gain from 16 up.</summary>
+    public const double SideCommonWeight = 12;
+
     /// <summary>
     /// The channel's coefficient in <c>EmbeddingMath.HybridScore</c>, against a score whose best
-    /// candidate is 1, for requests whose weights name none of their own: rows made from chosen seeds.
+    /// candidate is 1, for requests whose weights name none of their own.
     /// 0 switches the channel off everywhere. Whole-shelf requests run at
     /// <c>EmbeddingMath.Weights.PersonalShelf</c>'s own (<c>distribution/history/v24-blend-weights.md</c>).
     /// </summary>

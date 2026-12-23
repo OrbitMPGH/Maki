@@ -362,7 +362,7 @@ The build takes about 135 seconds and 2.1 GB in the main process on 14 threads; 
 ## Not checked
 
 - 2022, 2023 and 2025, and yearly `small`, `reads` and `nodates`, were not run with the final code.
-- Rows made from two or more chosen series (Recent activity, Side interests, custom rails) read the mix too and were not graded.
+- Rows made from two or more chosen series (Recent activity, Side interests, custom rails) read the mix too. They are graded in `v24-blend-weights.md`.
 - `passed` rises on shelves of 3 reads. The rows are the `small` ones cut to their newest 3 reads.
 - The page-share tables were rebuilt for the benchmark's fold only (`twins/m2e16.tsv`), not from every reader. The publishing steps were not run.
 - Nothing was timed on a NAS.
