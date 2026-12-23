@@ -1109,6 +1109,12 @@ body::selection { background: var(--brand-glow); }
 .mantine-AppShell-main {
   --app-shell-transition-duration: inherit;
 }
+/* Mantine's modals and drawers write this on <body> while they lock the scroll. Nothing here reads it,
+   and inherited, each opening and closing restyled every element on the page. */
+@property --removed-body-scroll-bar-size {
+  syntax: '*';
+  inherits: false;
+}
 /* Wide windows leave a widening margin on the right so the last column isn't jammed against the
    scrollbar. It ramps from the plain page padding around 1330px up to 10rem. Bleeding bands give
    back --page-gutter-start/-end rather than the shell padding. */
