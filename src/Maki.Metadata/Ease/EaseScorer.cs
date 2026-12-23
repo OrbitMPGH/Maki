@@ -7,8 +7,8 @@ namespace Maki.Metadata.Ease;
 internal sealed class EaseShelf
 {
     /// <summary>
-    /// Whether the factor model took part: the table has one and knows
-    /// <see cref="EaseTuning.FullCoverage"/> of the shelf.
+    /// Whether the factor model took part: the table has one, and knows
+    /// <see cref="EaseTuning.FullCoverage"/> of the shelf and <see cref="EaseTuning.MinSeeds"/> titles on it.
     /// </summary>
     public bool UsesFactors { get; set; }
 
@@ -130,6 +130,7 @@ public static class EaseScorer
             var seeds = new HashSet<long>(seedIds);
             var mixes = Mixes(table, tuning);
             double total = 0, weighted = 0, vectorsOnly = 0;
+            var known = 0;
             foreach (var seedId in seeds)
             {
                 ct.ThrowIfCancellationRequested();
@@ -142,15 +143,17 @@ public static class EaseScorer
                 total += seedWeight;
                 if (!table.TryGetSeed(seedId, out var seed))
                 {
-                    if (mixes && table.TryGetItem(seedId, out var known) && table.Factors!.TryGetRow(known, out _))
+                    if (mixes && table.TryGetItem(seedId, out var item) && table.Factors!.TryGetRow(item, out _))
                     {
                         vectorsOnly += seedWeight;
+                        known++;
                     }
 
                     continue;
                 }
 
                 weighted += seedWeight;
+                known++;
 
                 var targets = table.TargetsAt(seed);
                 var weights = table.WeightsAt(seed);
@@ -174,6 +177,7 @@ public static class EaseScorer
             // One bit an item, filled by the mix so eligibility is asked once a title.
             ulong[]? eligible = null;
             var mixed = mixes
+                && known >= tuning.MinSeeds
                 && weighted + vectorsOnly >= tuning.FullCoverage * total
                 && MixFactors(table, table.Factors!, scores, seeds, seedWeights, tuning, isEligible, ref eligible, ct);
             if (shelf is not null)

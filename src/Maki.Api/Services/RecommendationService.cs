@@ -57,10 +57,10 @@ public record RecommendationRequest(
     double Diversity = 0,
     string? PoolVersion = null,
     int? Cursor = null,
-    SeedRow Row = SeedRow.Chosen);
+    SeedSource Row = SeedSource.Chosen);
 
 /// <summary>Where a request's seeds come from, which decides how much the reader table counts.</summary>
-public enum SeedRow
+public enum SeedSource
 {
     /// <summary>The reader picked them and expects titles like them.</summary>
     Chosen,
@@ -104,7 +104,7 @@ public class RecommendationService(
     /// <summary>The page ceiling; the pool is up to <see cref="PoolSize"/> rows, so no real pager gets near it.</summary>
     internal const int MaxPage = 1000;
 
-    /// <summary>Clamps the dials, seed count, page and cursor of a request bound from a POST body.</summary>
+    /// <summary>Clamps the dials, seed count, page, cursor and row of a request bound from a POST body.</summary>
     internal static RecommendationRequest Normalize(RecommendationRequest request) => request with
     {
         SeedIds = request.SeedIds?.Distinct().Take(MaxSeeds).ToList(),
@@ -112,6 +112,7 @@ public class RecommendationService(
         Diversity = Math.Clamp(double.IsFinite(request.Diversity) ? request.Diversity : 0, 0, 1),
         Page = Math.Clamp(request.Page, 0, MaxPage),
         Cursor = request.Cursor is int cursor ? Math.Clamp(cursor, 0, PoolSize) : null,
+        Row = Enum.IsDefined(request.Row) ? request.Row : SeedSource.Chosen,
     };
 
     internal const int PoolSize = 1000;
@@ -786,8 +787,8 @@ public class RecommendationService(
                 var channelWeights = request.SeedIds is not { Count: > 0 } ? EmbeddingMath.Weights.PersonalShelf
                     : request.Row switch
                     {
-                        SeedRow.Recent => EmbeddingMath.Weights.RecentRow,
-                        SeedRow.SideInterest => EmbeddingMath.Weights.PersonalShelfRow,
+                        SeedSource.Recent => EmbeddingMath.Weights.RecentRow,
+                        SeedSource.SideInterest => EmbeddingMath.Weights.PersonalShelfRow,
                         _ => EmbeddingMath.Weights.ChosenSeeds,
                     };
 

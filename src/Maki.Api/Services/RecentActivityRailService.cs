@@ -104,7 +104,7 @@ public class RecentActivityRailService(
 
         var seedIds = seeds.Select(s => s.MangaBakaId).ToList();
         var result = await recommendations.GetAsync(
-            new RecommendationRequest(SeedIds: seedIds, Refresh: refresh, Row: SeedRow.Recent), scope, ct);
+            new RecommendationRequest(SeedIds: seedIds, Refresh: refresh, Row: SeedSource.Recent), scope, ct);
 
         // Relations first: a sequel to something finished last week is the most actionable pick on
         // the rail, and there are rarely many. Similar picks fill the rest. The two sets cannot

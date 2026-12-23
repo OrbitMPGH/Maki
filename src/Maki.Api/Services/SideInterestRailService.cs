@@ -217,7 +217,7 @@ public class SideInterestRailService(
 
         if (planned.Count == 0) return [];
         var results = await Task.WhenAll(planned.Select(x => recommendations.GetAsync(
-            new RecommendationRequest(SeedIds: x.Interest.Seeds.Select(s => s.Id).ToList(), Filters: x.Filters, Refresh: refresh, Row: SeedRow.SideInterest),
+            new RecommendationRequest(SeedIds: x.Interest.Seeds.Select(s => s.Id).ToList(), Filters: x.Filters, Refresh: refresh, Row: SeedSource.SideInterest),
             scope, ct, PoolOrigin.Interactive, skipRelated: true, poolSizeOverride: 80)));
 
         var rails = new List<DiscoverRail>();

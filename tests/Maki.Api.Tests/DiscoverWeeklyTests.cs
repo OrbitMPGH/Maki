@@ -190,7 +190,7 @@ public class DiscoverWeeklyTests
 
         // The focus ranks as one of the app's own rows, not as seeds the reader picked.
         var request = DiscoverWeeklyService.FocusRequest(week1[0], null, RecommendationDefaultsSpec.Parse(null));
-        Assert.Equal(SeedRow.Recent, request.Row);
+        Assert.Equal(SeedSource.Recent, request.Row);
         Assert.Equal(week1[0].Seeds, request.SeedIds);
 
         var history = new List<WeeklyFocusHistory> { new(monday, week1[0].Term, week1[0].Seeds) };

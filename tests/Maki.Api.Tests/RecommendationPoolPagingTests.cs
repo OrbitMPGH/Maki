@@ -443,7 +443,7 @@ public class RecommendationPoolPagingTests : IDisposable
     }
 
     [Fact]
-    public async Task Compact_pool_build_passes_PersonalShelf_on_whole_shelf_or_on_request_and_null_on_explicit_seeds()
+    public async Task Compact_pool_build_passes_the_weights_of_the_shelf_or_of_where_the_seeds_come_from()
     {
         var (service, recommender, _) = Create(60);
         var seriesId = _db.SeedSeries("Seed One", configure: s => s.MangaBakaId = 1);
@@ -471,12 +471,12 @@ public class RecommendationPoolPagingTests : IDisposable
         Assert.Equal(EmbeddingMath.Weights.ChosenSeeds, recommender.LastChannelWeights);
 
         // The same seeds in one of the app's own rows are another pool. Without seeds the row means nothing.
-        await service.GetAsync(new RecommendationRequest(SeedIds: [1], Page: 0, Row: SeedRow.SideInterest), new TestCurrentUser(1));
+        await service.GetAsync(new RecommendationRequest(SeedIds: [1], Page: 0, Row: SeedSource.SideInterest), new TestCurrentUser(1));
         Assert.Equal(EmbeddingMath.Weights.PersonalShelfRow, recommender.LastChannelWeights);
-        await service.GetAsync(new RecommendationRequest(SeedIds: [1], Page: 0, Row: SeedRow.Recent), new TestCurrentUser(1));
+        await service.GetAsync(new RecommendationRequest(SeedIds: [1], Page: 0, Row: SeedSource.Recent), new TestCurrentUser(1));
         Assert.Equal(EmbeddingMath.Weights.RecentRow, recommender.LastChannelWeights);
         Assert.Equal(4, recommender.Builds);
-        await service.GetAsync(new RecommendationRequest(Page: 0, Row: SeedRow.Recent), new TestCurrentUser(1));
+        await service.GetAsync(new RecommendationRequest(Page: 0, Row: SeedSource.Recent), new TestCurrentUser(1));
         Assert.Equal(4, recommender.Builds);
     }
 
@@ -497,7 +497,7 @@ public class RecommendationPoolPagingTests : IDisposable
         Assert.False(recommender.LastUseRanker);
 
         await service.GetAsync(
-            new RecommendationRequest(SeedIds: [1], Page: 0, Row: SeedRow.SideInterest), new TestCurrentUser(1), default,
+            new RecommendationRequest(SeedIds: [1], Page: 0, Row: SeedSource.SideInterest), new TestCurrentUser(1), default,
             PoolOrigin.Interactive, skipRelated: false, poolSizeOverride: null);
         Assert.Equal(EmbeddingMath.Weights.PersonalShelfRow, recommender.LastChannelWeights);
         Assert.False(recommender.LastUseRanker);

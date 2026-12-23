@@ -11,8 +11,8 @@ public sealed record EaseTuning
     public static readonly EaseTuning Default = new();
 
     // Rows made from chosen seeds, where the factor model took part. EmbeddingMath.Weights hands them to
-    // the engine, distribution/history/v24-blend-weights.md has the measurements. Without factors every
-    // such row stays at Weight and RecommenderTuning.CommonWeight.
+    // the engine, distribution/history/v24-blend-weights.md has the measurements. Without factors, or without a
+    // page-share table to hold famous titles back, every such row stays at Weight and RecommenderTuning.CommonWeight.
 
     /// <summary>
     /// <see cref="FactorShare"/> of the rows the app builds itself: Recent activity, the weekly focus and
@@ -49,8 +49,9 @@ public sealed record EaseTuning
     /// Share of a shelf, by seed weight, the table has to know: the best score is always 1, so one known
     /// title would decide the page of a thousand unknown ones. It sets two things.
     /// <list type="bullet">
-    /// <item>The factors take part from here up, counting seeds with weights or a vector. Below it the
-    /// weights score alone and an installed ranker orders the page.</item>
+    /// <item>The factors take part from here up, counting seeds with weights or a vector, and only where
+    /// <see cref="MinSeeds"/> such seeds are known. Below it the weights score alone and an installed ranker
+    /// orders the page.</item>
     /// <item>Without the factors, a coefficient the request's weights ask for falls in a straight line to
     /// 0 below it, counting only seeds with weights. <see cref="Weight"/> is too small to need that and is
     /// never scaled.</item>
@@ -70,7 +71,8 @@ public sealed record EaseTuning
     /// <summary>
     /// Seeds a request needs before the channel runs. From one seed it gains nothing on
     /// human-recommended pairs and costs 0.096 of judged feel@10 (1.633 to 1.537), so it stays out;
-    /// from two to four seeds it is already +0.027 nDCG@40 on held-out readers.
+    /// from two to four seeds it is already +0.027 nDCG@40 on held-out readers. The factors need as many
+    /// seeds the table knows.
     /// </summary>
     public int MinSeeds { get; init; } = 2;
 

@@ -1165,6 +1165,7 @@ public static class EmbeddingMath
         // How much of the EASE score the factor model makes up. 0 takes EaseTuning.FactorShare.
         double FactorShare = 0.0,
         // The page-share weight when the factor model took part. 0 takes RecommenderTuning.CommonWeight.
+        // Where it is set but no page-share table takes part, EaseWithFactors and FactorShare do not apply either.
         double CommonWithFactors = 0.0,
         // Per-surface override for RecommenderTuning.NormalizeEligibleChannels (null = use tuning).
         bool? NormalizeEligible = null)

@@ -992,6 +992,15 @@ public class SemanticRecommender(
             w = w with { CoRead = coReadTuning.Weight };
         }
 
+        // A row's raised weight and share were set together with its page-share penalty. With no table to
+        // take that from, they would only bring in more famous titles.
+        if (easeLive && !cold && w.CommonWithFactors > 0
+            && (!common || _tuning.CommonWeight <= 0
+                || (pageFrequency ?? await PageShareTableAsync(useFeel, ct)) is null))
+        {
+            w = w with { EaseWithFactors = 0, FactorShare = 0, CommonWithFactors = 0 };
+        }
+
         using var easeScores = easeLive && !cold
             ? await BuildEaseScoresAsync(
                 index, seedIds, seedWeights,
