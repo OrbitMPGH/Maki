@@ -47,6 +47,7 @@ public sealed class ArchiveGuardTests : IDisposable
 
     public void Dispose()
     {
+        WaitForResolves();
         _db.Dispose();
         try
         {
@@ -1029,10 +1030,13 @@ public sealed class ArchiveGuardTests : IDisposable
         _db.ScopeFactory(), TimeProvider.System, Sources.SingleChapterResolver(null, "fake"),
         NullLogger<DownloadQueueService>.Instance);
 
+    /// <summary>A bulk download answers before its chapters are resolved, on the connection these tests share.</summary>
+    private void WaitForResolves() =>
+        Assert.True(SpinWait.SpinUntil(() => _queue is not { HasActiveWork: true }, TimeSpan.FromSeconds(30)));
+
     private int QueueRows(int seriesId)
     {
-        // A bulk download answers before its chapters are resolved, on the connection these tests share.
-        _queue?.BackgroundResolves.GetAwaiter().GetResult();
+        WaitForResolves();
         using var db = _db.NewContext();
         return db.DownloadQueue.Count(q => q.SeriesId == seriesId);
     }

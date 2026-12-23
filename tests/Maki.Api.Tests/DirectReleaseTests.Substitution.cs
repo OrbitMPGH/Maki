@@ -77,6 +77,39 @@ public sealed partial class DirectReleaseTests
         Assert.Single(Rows().Select(r => r.Priority).Distinct());
     }
 
+    /// <summary>A volume can be claimed once it is queued, so somebody waiting for the answer must not get it ahead of chapter 1.</summary>
+    [Fact]
+    public async Task A_volume_is_queued_once_the_chapters_before_it_are_resolved()
+    {
+        Chapters(6, withFiles: false);
+        Volume(1, [1, 2, 3], size: long.MaxValue);
+        Volume(2, [4, 5, 6]);
+        TakeVolumes();
+        Assert.Equal("1,2,3 v2[4,5,6]", await PlanAsync(1, 2, 3, 4, 5, 6));
+        using var listing = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        var listed = _world.AggListing;
+        _world.AggListing = id =>
+        {
+            listing.Set();
+            release.Wait(TimeSpan.FromSeconds(30));
+            return listed(id);
+        };
+
+        var asked = Task.Run(async () =>
+        {
+            using var db = _world.Db.NewContext();
+            return await Substitution(db).QueueAsync(
+                _world.SeriesId, "Kaguya", ChapterIds(1, 2, 3, 4, 5, 6), DownloadOrigin.Manual, null, CancellationToken.None, answerFirst: true);
+        });
+        Assert.True(listing.Wait(TimeSpan.FromSeconds(10)));
+        var answeredEarly = await Task.WhenAny(asked, Task.Delay(TimeSpan.FromMilliseconds(500))) == asked;
+        release.Set();
+
+        Assert.False(answeredEarly);
+        Assert.Equal(new RequestedDownloads(3, 1, null), await asked);
+    }
+
     [Fact]
     public async Task A_volume_that_runs_past_the_request_is_taken_for_the_part_asked_for()
     {

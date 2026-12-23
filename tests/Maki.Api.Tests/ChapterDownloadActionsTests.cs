@@ -30,7 +30,8 @@ public class ChapterDownloadActionsTests : IDisposable
     }
 
     /// <summary>The actions answer before their chapters are resolved, on a connection these tests share.</summary>
-    private void WaitForResolves() => _queue?.BackgroundResolves.GetAwaiter().GetResult();
+    private void WaitForResolves() =>
+        Assert.True(SpinWait.SpinUntil(() => _queue is not { HasActiveWork: true }, TimeSpan.FromSeconds(30)));
 
     private DownloadQueueService Queue(Action? listing = null)
     {
@@ -284,9 +285,11 @@ public class ChapterDownloadActionsTests : IDisposable
         await SeriesController(queue).SearchMissing(first, CancellationToken.None);
         Assert.True(firstListed.Wait(TimeSpan.FromSeconds(10)));
         await SeriesController(queue).SearchMissing(second, CancellationToken.None);
+        var swept = await queue.SweepOrphanedAsync();
         var early = secondListed.Wait(TimeSpan.FromMilliseconds(500));
         release.Set();
 
+        Assert.Equal(0, swept);
         Assert.False(early);
         WaitForResolves();
         Assert.True(secondListed.IsSet);
