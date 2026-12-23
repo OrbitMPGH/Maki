@@ -56,8 +56,9 @@ public sealed record WeeklySelectorInput(
 /// Chooses a week's picks from two rankings of the same engine: the whole shelf and a focused group
 /// of seeds. Two focused picks from outside the whole-shelf top <see cref="ReferenceSize"/>, two
 /// strong matches from below the ordinary first page, and one adjacent pick with its own evidence,
-/// alternating the two sources. Which focused titles go first follows the reader's own ranking. Nothing here reads the catalogue: the caller supplies the rankings
-/// and a closeness test, which keeps the rules testable and the selection offline-replayable.
+/// alternating the two sources. Which focused titles go first follows the reader's own ranking. Nothing
+/// here reads the catalogue: the caller supplies the rankings and a closeness test, which keeps the rules
+/// testable and the selection offline-replayable.
 /// </summary>
 public static class DiscoverWeeklySelector
 {
@@ -77,8 +78,8 @@ public static class DiscoverWeeklySelector
     public const int Depth = 160;
 
     /// <summary>
-    /// How many of the focused ranking's best titles take the reader's own order. 40 brings more titles
-    /// everybody knows, 120 takes a quarter of the picks from too far down the focus
+    /// How many of the focused ranking's best titles take the reader's own order. 40 finds fewer starts and
+    /// may bring more titles everybody knows, 120 takes a quarter of the picks from far down the focus
     /// (<c>distribution/history/v28-weekly-own-order.md</c>).
     /// </summary>
     public const int OwnOrderHead = 80;

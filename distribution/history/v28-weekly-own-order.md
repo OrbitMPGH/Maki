@@ -4,7 +4,7 @@ Scripts and outputs are in `.artifacts/reco-nine/lane-lead/weekly/` (local), the
 
 ## Result
 
-**Shipped** (`DiscoverWeeklySelector` version 2, `InOwnOrder`). Three of the five weekly picks come from the week's focus ranking and from outside the whole-shelf top 200. Until now a slot took the first such title the focus ranked, which the reader's own ranking put at place 540 on average. Now the first 80 of the focus from outside the top 200 are sorted by their place in the whole-shelf ranking. A place that held a title with the week's theme keeps one, because the week names that theme. Slots, first page, the outside set, evidence for the wildcard and the rests are unchanged, and so are weeks already stored.
+**Shipped** (`DiscoverWeeklySelector` version 2, `InOwnOrder`). Three of the five weekly picks come from the week's focus ranking and from outside the whole-shelf top 200. Until now a slot took the first such title the focus ranked. On tuning readers the reader's own ranking put half of those below place 439, and a quarter of them (25.3%) nowhere in its first 1,000. Now the first 80 of the focus from outside the top 200 are sorted by their place in the whole-shelf ranking. A place that held a title with the week's theme keeps one, because the week names that theme. Slots, first page, the outside set, evidence for the wildcard and the rests are unchanged, and so are weeks already stored.
 
 ## Confirm look
 
@@ -22,7 +22,7 @@ Taken once, rule written before. 1,800 confirm readers, four weeks each, 10,612 
 | picks outside the top 200 | 60% | 60% | down by at most 1 point |
 | focus picks from beyond place 80 of the focus | 0.4% | 0.4% | up by at most 1 point |
 
-One more start for about every hundred issues. The mean place of a focus pick goes from 11 to 38 in the focus and from 541 to 276 in the whole shelf.
+One more start for about every hundred issues. The mean place of a focus pick goes from 11 to 38 in the focus and from 541 to 276 in the whole shelf, where a title outside its 1,000 counts as 1,001. On tuning readers the median goes from 439 to 234 and the share outside the 1,000 from 25.3% to 1.6%.
 
 ## Tuning
 
@@ -43,14 +43,16 @@ One more start for about every hundred issues. The mean place of a focus pick go
 
 - **The set of 200 is what the variety costs.** Five picks a week from just below the page would find half as many starts again. That is the next stretch of Recommended, which the week is there to go beyond, so the set stays.
 - At 120, 28% of the focus picks come from beyond place 80 of the focus.
-- About 25 arms were tried, so the tuning gain leans high. On confirm readers 63% of it was left.
+- 30 arms were tried, so the tuning gain leans high. On confirm readers 63% of it was left.
 
 ## How it was measured
 
-`build-small-row-requests.cs` writes the app's own focus groups for dated readers, four weeks each, and `eval-reco-labels.cs` scores them 160 deep and the whole shelf 1,000 deep on the engine of v23 to v25. The selector was replayed on those lists, weeks in order, with franchises and works of earlier weeks resting. The app's selector gives the same 8,000 picks as the replay on 1,600 issues.
+`build-small-row-requests.cs` writes the app's own focus groups for dated readers, four weeks each, and `eval-reco-labels.cs` scores them 160 deep and the whole shelf 1,000 deep on the engine of v23 to v25. The selector was replayed on those lists, weeks in order, with franchises and works of earlier weeks resting. The app's selector gives the same 8,000 picks as the replay on 1,600 issues of 400 tuning rows. That covers the order, the slots, creators and franchises resting, and not how the app finds a title's theme or evidence.
 
 Limits:
 
+- Every issue in the test had a theme. A week without one (no two titles of the group share a story tag) sorts the first 80 freely, which is the "theme not held" row above. It has a test in the app and no measurement of its own.
+- The pages were scored with the co-read table, factors and page share of this stack. Until those are published the rows run at lower weights (v24), and the gain there was not measured. Saved seeds and filters were not measured either.
 - All four weeks of a reader count the same later starts, so this is what four weeks turn up and not a forecast of the next week.
 - The rows are at cutoffs the crowd files already know something about. No row at the unseen cutoff of v20 was graded: 314 tuning readers are too few for five picks.
 - Left out in both arms: the closeness test on premises, the evidence a wildcard needs, alternate editions, titles seen on other surfaces and the second focus of a short week.
