@@ -121,7 +121,7 @@ The same comparison with a type, status or year filter on the page, tuning reade
 - **OEL cannot be judged and changed most.** No benchmark reader started one. What two readers share there rises from 17.8 to 30.5 points on `full` and from 13.7 to 24.2 on `small`. The table knows 5 of the 708 OEL titles, only from the factors, and those five take 2.3 of the first five places where they took 0.9.
 - **A rule for that case was measured and left out:** no factors when no title behind the filter has weights. It brings OEL back (17.0 and 12.9). Unfiltered pages do not change. On 67 rows behind narrow filters nine pages change, and the 67 move by -0.0088 [-0.0224, +0.0001]. The one place where the rule can be judged leans against it. The patch is `.artifacts/reco-nine/lane-seeds/oel-fix.patch` (local); its 40-title limit is not supported either.
 - Novel pages come from the genre and tag scan, because the index holds no novels. Nothing here touches them.
-- Not measured: genre and tag filters, and a filter together with chosen seeds.
+- Genre and tag filters are in `v30-filtered-pages.md`. Not measured: a filter together with chosen seeds.
 
 ### Without one of the crowd files
 
