@@ -8,7 +8,7 @@ Nothing ships. Whole-shelf requests stay without a cap, except the 25% one that 
 
 - 20%, the candidate `v13-recency-seeds.md` left open, gives no measurable gain: +0.0006 [-0.0042, +0.0052].
 - 25% has the best mean, +0.0023 [-0.0010, +0.0056], but its pages show more famous titles the reader had passed over and are more alike between readers. It fails both guards.
-- Tighter caps lose. At 10% starts without a shared franchise or creator drop by 0.0076 [0.0019, 0.0136].
+- Tighter caps gain nothing. At 10% starts without a shared franchise or creator drop by 0.0076 [0.0019, 0.0136]. At 15% no loss is certain.
 
 ## Readers
 
@@ -47,7 +47,9 @@ Difference against no cap (0.0767) on tuning readers. `passed` and overlap in po
 ## Limits
 
 - 227 readers. A gain under about 0.003 cannot be told from none here.
-- Where one title holds more than half of the weight the caps read best (25%: +0.0175 [-0.0057, +0.0459], 44 readers). It is a small group read after the fact, so at most a lead. A cap at half the weight was not scored.
+- Where one title holds more than half of the weight, the caps from 20% up read best (25%: +0.0175 [-0.0057, +0.0459], 44 readers) and the 10% cap reads below zero. It is a small group read after the fact, so at most a lead. A cap at half the weight was not scored.
+- `TasteWeights` never caps below two equal shares, so on a shelf of 15 to 19 titles the 10% arm caps at 10.5% to 13.3%. That is about a quarter of the readers. The other arms are not affected.
+- The day a title dominates is found from the titles the list keeps today. A title dropped since is left out, as it is from the seeds, even if the reader was still reading it that day. Counting those titles, about a fifth of the lists have no title at 20% on their day.
 - The lists have no unread shelf titles. In a library those hold weight of their own and already soften one series' hold on the page.
 - This does not grade the tracker cap: there the total read weight is limited too, and a list's date is less certain than a read in Maki.
 
