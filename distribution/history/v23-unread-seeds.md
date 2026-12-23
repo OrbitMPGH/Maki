@@ -99,8 +99,17 @@ Neither changes. Against the app's rule, `full`:
 | undated reads at 0.2 | -0.0001 [-0.0017, +0.0017], `passed` +0.65 [+0.22, +1.08] (old rows) | not scored |
 
 - The app's rating rule helps. In the stand-in, ignoring ratings loses 0.0010 to 0.0015 on every yearly shape with dates, and comparing a rating with the reader's own mean loses as much.
-- Squared ratings are a lead: the interval is above 0 on the two yearly cutoffs and includes 0 at the live one, and `passed` rises a little. They were scored without the fade.
+- Squared ratings are a lead (`ratingpower=2`). They add a little on every shape and lose on none, and they raise `passed` on seven of the eight rows. The fade was chosen before they were scored with it, only one power was tried, and what they do to the avoid side and to the owner's library was not looked at.
 - The stand-in puts undated reads at 0 to 0.1 within 0.0006 of each other, so a tenth stays.
+
+Squared ratings on top of the fade, against the fade alone:
+
+| rows | startN@40, yearly | startN@40, live | `passed`, yearly | `passed`, live |
+|---|---|---|---|---|
+| `small` | +0.0002 [-0.0005, +0.0008] | +0.0022 [+0.0004, +0.0044] | +0.25 [+0.08, +0.43] | +0.43 [+0.08, +0.78] |
+| `full` | +0.0006 [-0.0003, +0.0013] | +0.0025 [+0.0007, +0.0048] | +0.26 [+0.09, +0.44] | +0.27 [-0.05, +0.61] |
+| `nodates` | +0.0010 [-0.0002, +0.0022] | +0.0016 [+0.0001, +0.0033] | +0.40 [+0.20, +0.61] | +0.13 [-0.29, +0.54] |
+| `reads` | +0.0017 [+0.0010, +0.0025] | +0.0011 [-0.0010, +0.0032] | +0.18 [+0.01, +0.34] | -0.03 [-0.32, +0.25] |
 
 ## Limits
 
