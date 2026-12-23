@@ -9,11 +9,16 @@ Nothing ships. A dropped series without a score still leaves the seeds and does 
 - **Drops do nothing measurable.** Avoiding titles dropped within five chapters at a strength of 0.25 or 0.4 leaves about nine pages in ten exactly as they were. At 0.75 the gain is +0.0005 [-0.0001, +0.0012], under the bar of +0.0020.
 - **Rereads do not help and cost at x2:** -0.0016 [-0.0026, -0.0007] on startN@40. Readers with three or more reread titles lose the most, -0.0036 [-0.0054, -0.0020].
 
-Drops move so little because of how the avoid channel is built (`Relative` and `Product`, `v5.md`): a title pays only if it is closer to the avoided series than to the reader's seeds and also carries that series' tags. This tests the shipped channel with weaker dislikes. It does not test another kind of penalty, and earlier kinds removed famous titles (`v5.md`).
+The avoid channel (`Relative` and `Product`, `v5.md`) leaves little room for a weak dislike, which the review of this record pointed out:
+
+- **One avoided title does nothing.** A tag needs two avoided titles before it counts (`AvoidTagMinSupport`), and the penalty needs a tag. 104 of the 488 readers with an early drop have only that one avoided title, and none of their pages moved.
+- **The strength works as a threshold.** It scales a title's closeness to the avoided series before the closeness to the reader's own seeds is taken off. At 0.25 a title must be over four times as close (above the floor), at 0.4 two and a half times, at 0.75 a third closer. So 0.25 and 0.4 mostly switch the penalty off, and say little about a mild one.
+
+This tests the shipped channel with lower strengths. It does not test another kind of penalty, and earlier kinds removed famous titles (`v5.md`). The same applies to the app's own strengths: a rating of 4 avoids at 0.25 and one of 3 at 0.5.
 
 ## Readers
 
-The two standard dated cohorts, tuning side. A list gives one state per title, the latest, so only entries last changed before the cutoff count: their status, chapters, score and reread count are then what they were that day. Titles changed later are left out, so the real numbers are higher.
+The two standard dated cohorts, tuning side. A list gives one state per title, the latest, so for drops and rereads only entries last changed before the cutoff count: their status, chapters, score and reread count are then what they were that day. Titles changed later are left out, so the real numbers are higher. The seeds are those of the standard cohorts, which go by today's status: a title dropped after the cutoff is missing from the shelf in every arm.
 
 | known at the cutoff | `global` | `reader80` |
 |---|---|---|
@@ -26,7 +31,7 @@ Titles dropped with a score of 4 or lower out of 10 are avoided in every arm, as
 
 ## Rule
 
-Written before any page was scored, graded only on readers an arm can touch. For each question the arm with the largest startN@40 gain gets one confirm look if the gain is at least +0.0020 with neither cohort down, starts without a shared franchise or creator and older releases are not down, famous titles passed over rise by at most 0.5 points and overlap by at most 0.05 points (upper bounds).
+Written before any page was scored, graded only on readers with at least one such title. For each question the arm with the largest startN@40 gain gets one confirm look if the gain is at least +0.0020 with neither cohort down, starts without a shared franchise or creator and older releases are not down, famous titles passed over rise by at most 0.5 points and overlap by at most 0.05 points (upper bounds).
 
 ## Numbers
 
@@ -42,12 +47,14 @@ Difference against today's page, mean of the two cohorts. `passed` and first ten
 | rereads x1.5 | -0.0004 [-0.0011, +0.0002] | -0.0006 [-0.0012, +0.0000] | +0.16 [-0.01, +0.32] | +0.8 [+0.0, +1.8] | 12% |
 | rereads x2 | -0.0016 [-0.0026, -0.0007] | -0.0009 [-0.0018, -0.0001] | +0.29 [+0.00, +0.60] | +1.4 [+0.2, +2.8] | 8% |
 
-- Titles the reader started and later dropped do not move down for any drop arm (n=243 and 304), so the signal does not do the one thing it was meant to do.
+- On the 384 readers with two or more avoided titles, 0.75 gains the same +0.0005 [-0.0001, +0.0014] and leaves 70% of the pages as they were. This split was added after the review and decided nothing.
+- No drop arm lowers the top-40 score of titles the reader started and later dropped (n=243 and 304).
 - A start in the first ten rises with the reread weight while startN@40 falls. It was reported, not part of the rule, and comes from a few readers. At most a lead.
-- Pages of readers an arm cannot touch stayed the same, 40 a cohort for drops and rereads alike.
+- Pages of readers without such a title stayed the same, 40 a cohort for drops and rereads alike.
 
 ## Limits
 
+- In every arm, 52 titles of 29 graded lists with a score under 10 of 100 were avoided at full strength. The app reads such a score as none. `states` does so now; the pages were not scored again.
 - AniList's reread count says nothing about when. Maki records each finished reread with its date, so a dated version is possible later.
 - Whether these readers mark drops the way Maki users do is unknown.
 

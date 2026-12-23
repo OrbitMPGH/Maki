@@ -146,9 +146,11 @@ class EvalTemporalTests(unittest.TestCase):
             row(8, "COMPLETED", new, repeat=1),
             row(9, "REPEATING", old),
             row(10, "DROPPED", old, progress=0),
+            row(11, "DROPPED", old, score=9),
+            row(12, "DROPPED", old), row(12, "PAUSED", old),
         ], date(2024, 1, 1))
         self.assertEqual(got, {
-            "low_scored": [4], "low_scores": {"4": 40}, "drops": [1, 3, 10], "early_drops": [1, 10], "rereads": [7, 9]})
+            "low_scored": [4], "low_scores": {"4": 40}, "drops": [1, 3, 6, 10, 11], "early_drops": [1, 6, 10, 11], "rereads": [7, 9]})
 
     def test_discovery_only_and_passed_exp_and_catalog_era_stratification(self):
         # 2 readers, 10 titles

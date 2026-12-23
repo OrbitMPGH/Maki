@@ -929,7 +929,8 @@ def known_states(entries: list[dict[str, Any]], cutoff: date, early_chapters: in
     """What a reader's list says about drops and rereads on the cutoff day.
 
     An entry holds its latest state only, so it counts when nothing changed on it from the cutoff on. A title
-    on two entries counts by the ones known, and is no drop when another entry says it was read."""
+    on two entries counts by the ones known, and is no drop when another of those says it was read. Scores
+    under 10 of 100 are no score, as in the app."""
     rows: dict[int, list[dict[str, Any]]] = defaultdict(list)
     for e in entries:
         rows[e["series_id"]].append(e)
@@ -940,16 +941,16 @@ def known_states(entries: list[dict[str, Any]], cutoff: date, early_chapters: in
         known = [e for e in all_rows if 0 < e["updated"] < midnight]
         if any(e["repeat"] > 0 or e["status"] == "REPEATING" for e in known):
             out["rereads"].append(sid)
-        if not known or any(e["status"] in POSITIVE_SHELF_STATUSES for e in all_rows):
+        if not known or any(e["status"] in POSITIVE_SHELF_STATUSES for e in known):
             continue
         dropped = [e for e in known if e["status"] == "DROPPED"]
         if not dropped:
             continue
         score = max(e["score"] for e in dropped)
-        if 0 < score <= 40:
+        if 10 <= score <= 40:
             out["low_scored"].append(sid)
             scores[sid] = score
-        elif score == 0:
+        elif score < 10:
             out["drops"].append(sid)
             if max(e["progress"] for e in dropped) <= early_chapters:
                 out["early_drops"].append(sid)
@@ -981,9 +982,15 @@ def cmd_states(args: argparse.Namespace) -> int:
                     (request["user"],))
                 if crossref.get(int(m)) in in_index
             ]
+            if not entries:
+                print("error: --temporal-db has no list for a reader of this cohort", file=sys.stderr)
+                return 2
             states = known_states(entries, date.fromisoformat(request["cutoff"]))
             seeds = set(request["seeds"])
             states["rereads"] = [i for i in states["rereads"] if i in seeds]
+            for k in ("low_scored", "early_drops", "drops"):
+                states[k] = [i for i in states[k] if i not in seeds]
+            states["low_scores"] = {k: v for k, v in states["low_scores"].items() if int(k) not in seeds}
             for k, v in states.items():
                 totals[k] += len(v) > 0
             lines.append(json.dumps(request | states, separators=(",", ":")))

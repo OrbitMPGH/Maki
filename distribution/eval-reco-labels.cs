@@ -2470,7 +2470,7 @@ static IReadOnlyDictionary<long, double>? SeedWeightsOf(Variant variant, Request
     }
 
     var weights = dating.Weigh(request.User, request.SeedDates!, request.Cutoff!.Value, request.Unread, request.Tracker, request.Undated);
-    foreach (var id in request.Rereads)
+    foreach (var id in request.Rereads.Where(weights.ContainsKey))
     {
         weights[id] *= dating.RereadBoost;
     }
@@ -2788,7 +2788,7 @@ async Task<ResultRow> Score(Variant variant)
             {
                 picks = await LanePicks(
                     picks, request.Seeds, excludeIds as IReadOnlyList<long> ?? excludeIds.ToList(), seedWeights,
-                    request.Avoid, variant, recommender, coGraph, coRead, demote, pageFilters);
+                    AvoidOf(variant, request), variant, recommender, coGraph, coRead, demote, pageFilters);
             }
 
             poolDump?.Write(i, request, seedWeights, features!, picks, RankOf);
@@ -3656,7 +3656,7 @@ async Task<ShelfRow> ScoreShelf(
                 RecommendationFilters.None,
                 obscurity: variant.Obscurity,
                 seedWeights: SeedWeightsOf(variant, request),
-                avoidWeights: request.Avoid,
+                avoidWeights: AvoidOf(variant, request),
                 diversity: variant.Diversity,
                 weights: variant.Weights,
                 coGraph: coGraph,
@@ -7926,6 +7926,16 @@ file sealed record SeedDating
         int user, IReadOnlyDictionary<long, DateOnly> dates, DateOnly cutoff, IReadOnlySet<long> unread, IReadOnlySet<long> tracker,
         IReadOnlySet<long> undated)
     {
+        if (EveryDrop && DropAvoid <= 0)
+        {
+            throw new InvalidOperationException("dropevery needs dropavoid.");
+        }
+
+        if (ShelfDays <= 0 && (DropAvoid > 0 || RereadBoost != 1))
+        {
+            throw new InvalidOperationException("dropavoid and rereadboost need dateshelf, or they would turn on another seed weighting.");
+        }
+
         if (ShelfDays > 0)
         {
             if (KeepShare > 0)
