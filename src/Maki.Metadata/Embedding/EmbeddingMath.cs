@@ -1188,13 +1188,17 @@ public static class EmbeddingMath
             EaseWithFactors: 16.0,
             NormalizeEligible: true);
 
-        /// <summary>Seeds the reader picked by hand: the default blend at the reader table's low weight.</summary>
-        public static Weights ChosenSeeds { get; } = new(FactorShare: EaseTuning.SeedFactorShare);
+        /// <summary>
+        /// Seeds the reader picked by hand: the default blend, with EaseTuning's own weight and factor
+        /// share. A heavier page-share penalty costs agreement with what people call similar (v24).
+        /// </summary>
+        public static Weights ChosenSeeds { get; } = new();
 
         /// <summary>Recent activity and the weekly focus: rows the app seeds from what was read last (v24).</summary>
         public static Weights RecentRow { get; } = ChosenSeeds with
         {
             EaseWithFactors = EaseTuning.RowWeight,
+            FactorShare = EaseTuning.RowFactorShare,
             CommonWithFactors = EaseTuning.RecentCommonWeight,
         };
 
@@ -1207,7 +1211,7 @@ public static class EmbeddingMath
         {
             Ease = 0.0,
             EaseWithFactors = EaseTuning.RowWeight,
-            FactorShare = EaseTuning.SeedFactorShare,
+            FactorShare = EaseTuning.RowFactorShare,
             CommonWithFactors = EaseTuning.SideCommonWeight,
         };
     }

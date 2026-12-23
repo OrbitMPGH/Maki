@@ -12,38 +12,51 @@ The reader table is the EASE channel. Since v8 it counted 1 against a best score
 | Recent activity | 1 to 6 | `RecentRow` | 4 | 1 | 0.85 | 20 |
 | Weekly focus | 1 to 4 | `RecentRow` | 4 | 1 | 0.85 | 20 |
 | Side interests | 2 or more | `PersonalShelfRow` | 4 | 1 | 0.85 | 12 |
-| Chosen seeds on Recommended, custom rails with seeds, groups on the taste page | 1 or more | `ChosenSeeds` | 1 | 1 | 0.85 | 4 |
+| Chosen seeds on Recommended, custom rails with seeds, groups on the taste page | 1 or more | `ChosenSeeds` | 1 | 1 | 0.65 | 4 |
 | More like this, Rabbit hole | 1 | `SeriesRail` | off | off | | off |
 
 One seed never gets the channel (`EaseTuning.MinSeeds` 2). The row values apply only where the factors took part in the request, so an install with an older table ranks its rows as before. The numbers are constants in `EaseTuning`, and `RecommendationRequest.Row` says which row asks. The expanded view of a row sends the same value, so it ranks as the row does.
 
 ## Why seeds a reader picked stay at 1
 
-Someone who picks three titles asks for titles like them. The table answers something else: what readers of those three went on to read. MangaUpdates' human recommendations for three seeds (400 tuning requests) show the price:
+Someone who picks three titles asks for titles like them. The table answers something else: what readers of those three went on to read. MangaUpdates' human recommendations for three seeds (400 tuning requests, nDCG@40) show the price. This table still uses the page-share table of the last release:
 
-| arm | nDCG@40 on human pairs |
-|---|---|
-| last release | 0.145 |
-| momentum table, weight 1 | 0.144 |
-| with factors, weight 1, share 0.65 | 0.142 |
-| **with factors, weight 1, share 0.85** | **0.144** |
-| weight 2 | 0.138 |
-| weight 3 | 0.132 |
-| weight 4 (share 0.85) | 0.127 (0.126) |
-| weight 8 | 0.111 |
-| `SeriesRail`, for scale | 0.155 |
+| arm | share 0.65 | share 0.85 |
+|---|---|---|
+| last release | 0.181 | |
+| momentum table, no factors, weight 1 | 0.182 | |
+| with factors, **weight 1** | 0.179 | 0.178 |
+| weight 2 | 0.173 | 0.171 |
+| weight 3 | | 0.164 |
+| weight 4 | 0.161 | 0.158 |
+| weight 8 | | 0.143 |
+| `SeriesRail`, for scale | 0.198 | |
 
-Recent activity, the weekly focus and Side interests make no such promise. They show what to read next, and there the starts decide. Weight 8 finds about 0.004 more there than 4 and costs twice as much likeness, so the rows stop at 4.
+Recent activity, the weekly focus and Side interests make no such promise. They show what to read next, and there the starts decide. Weight 8 finds about 0.004 more there than 4 and costs about twice as much likeness, so the rows stop at 4.
 
-Share 0.85 costs seeds picked by hand nothing either. Such requests are not in the benchmark, so the seeds of Recent activity and the weekly focus stand in for them, at weight 1 and page-share weight 4, against the last weights on the momentum table:
+## Seeds a reader picked: share and page-share weight
 
-| seeds of | startN | first ten | top 1k | overlap |
-|---|---|---|---|---|
-| Recent activity | +0.0027 [+0.0015, +0.0039] | +0.0030 [+0.0016, +0.0044] | +0.77 [+0.54, +0.99] | +0.13 [+0.11, +0.16] |
-| weekly focus | +0.0021 [+0.0011, +0.0030] | +0.0011 [-0.0002, +0.0025] | +3.50 [+2.71, +4.25] | +0.17 [+0.12, +0.21] |
+Reader table weight 1, new page-share table. Human pairs as above, with the top 1k share of the first ten in points. Such requests are not in the benchmark, so for starts the seeds of Recent activity and the weekly focus stand in for them, read as a plain rail of 40 titles without relations. Differences there are against today's weights, table and page-share table.
 
-At share 0.65 the starts gain +0.0019 and +0.0015. Fame and overlap go up by more than a row's limits allow. For overlap the cause is mostly the new page-share table: swapping only that table gives +0.11 and +0.15 points. It explains less of the fame (+0.38 and +1.19).
+| share, page-share weight | human pairs | top 1k, first ten | startN, recent / weekly | top 1k, recent / weekly | overlap, recent / weekly |
+|---|---|---|---|---|---|
+| today | 0.182 | 15% | 0.0655 / 0.0465 | 31.8% / 35.6% | 1.19 / 2.26 |
+| **0.65, 4** | 0.174 | 13% | +0.0020 / +0.0014 | +0.77 / +1.44 | +0.14 / +0.38 |
+| 0.85, 4 | 0.173 | 13% | +0.0031 / +0.0017 | +0.89 / +1.71 | +0.14 / +0.40 |
+| 0.65, 8 | 0.168 | 12% | +0.0006 / +0.0005 | -1.57 / -1.03 | +0.02 / +0.14 |
+| 0.85, 8 | 0.168 | 12% | +0.0017 / +0.0009 | -1.45 / -0.77 | +0.03 / +0.17 |
+| 0.65, 12 | 0.164 | 11% | -0.0009 / -0.0008 | -3.69 / -3.33 | -0.05 / -0.05 |
+| 0.85, 12 | 0.163 | 11% | +0.0008 / -0.0005 | -3.63 / -3.08 | -0.04 / -0.01 |
+| 0.65, 16 | 0.160 | 10% | -0.0022 / -0.0019 | -5.66 / -5.56 | -0.10 / -0.18 |
+| 0.85, 16 | 0.160 | 10% | -0.0010 / -0.0014 | -5.61 / -5.34 | -0.09 / -0.16 |
 
+The rule asked for human pairs within 0.002 of today, top 1k and overlap not above today's (upper ends +0.5 and +0.05 points) and starts not below. **No setting meets it.** Fame and overlap are back at today's level at 12, and by then the human pairs have lost 0.018 and the starts have lost their gain. So the page-share weight stays at 4, the end with the most likeness and the most starts. The shares are level on human pairs (0.85 against 0.65: -0.0011 [-0.0028, +0.0006]). 0.65 adds slightly fewer famous titles, needs no value of its own and is the one that ships.
+
+**Hand-picked seeds lose some likeness in this release.** From 0.182 to 0.174 is -0.0087 [-0.0118, -0.0056]. Most of it is the new page-share table, which costs -0.0063 [-0.0081, -0.0046] with the momentum table alone. The factors add the rest. A lower page-share weight does not win it back: 2 and 3 at share 0.85 give 0.176 and 0.175.
+
+On the human-pair requests themselves the share of famous titles falls and overlap stays at 0.7%. The rise shows only on the stand-in requests.
+
+An earlier version of this record quoted 0.144 for these arms as nDCG@40. That was the harness's R@20 column.
 
 ## Rows
 
@@ -139,7 +152,7 @@ v8 held the weight at 1 because 4 filled a romance-heavy page with long webtoons
 
 ## Limits
 
-- Custom rails with seeds, chosen seeds and the taste page's groups were graded on human pairs of three seeds and on the rows above, not on real requests of their own.
+- Custom rails with seeds, chosen seeds and the taste page's groups were graded on human pairs of three seeds and on the seeds of the rows above, not on real requests of their own.
 - Recent activity always has six seeds in the benchmark. In the app it can have one to six.
 - The rows were not graded on unreleased titles, and the weekly focus only on the 160 titles the selector reads, not on its picks.
 - Side interests has no clean confirm side left (v16 read it), so its setting rests on tuning readers alone, and its interval starts at +0.0003.

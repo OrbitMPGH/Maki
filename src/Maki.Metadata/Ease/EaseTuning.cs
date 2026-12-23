@@ -15,14 +15,14 @@ public sealed record EaseTuning
     // such row stays at Weight and RecommenderTuning.CommonWeight.
 
     /// <summary>
-    /// <see cref="FactorShare"/> of every request that names its seeds. A handful of titles says less
-    /// through the weights than a shelf does, so the factors carry more.
+    /// <see cref="FactorShare"/> of the rows the app builds itself: Recent activity, the weekly focus and
+    /// Side interests. A handful of titles says less through the weights than a shelf does, so the
+    /// factors carry more.
     /// </summary>
-    public const double SeedFactorShare = 0.85;
+    public const double RowFactorShare = 0.85;
 
     /// <summary>
-    /// The coefficient in the rows the app builds itself: Recent activity, the weekly focus and Side
-    /// interests. Seeds a reader picked by hand ask for titles like them and stay at <see cref="Weight"/>:
+    /// The coefficient in those rows. Seeds a reader picked by hand ask for titles like them and stay at <see cref="Weight"/>:
     /// a higher one finds more of what readers start next and less of what people call similar.
     /// </summary>
     public const double RowWeight = 4;

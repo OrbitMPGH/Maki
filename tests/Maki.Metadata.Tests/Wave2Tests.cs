@@ -302,7 +302,7 @@ public class Wave2Tests : SemanticRecommenderTestBase
             Assert.Equal(blend with { Ease = 0.0, EaseWithFactors = 4.0, FactorShare = 0.85, CommonWithFactors = common }, row);
         }
 
-        Assert.Equal(new EmbeddingMath.Weights(FactorShare: 0.85), EmbeddingMath.Weights.ChosenSeeds);
+        Assert.Equal(new EmbeddingMath.Weights(), EmbeddingMath.Weights.ChosenSeeds);
         Assert.Equal(0.0, EmbeddingMath.Weights.PersonalShelf.FactorShare);
         Assert.Equal(0.0, EmbeddingMath.Weights.PersonalShelf.CommonWithFactors);
         Assert.Equal(0.0, EmbeddingMath.Weights.SeriesRail.Ease);

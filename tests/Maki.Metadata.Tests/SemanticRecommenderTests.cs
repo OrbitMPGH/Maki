@@ -1113,9 +1113,9 @@ public class SemanticRecommenderChannelTests : SemanticRecommenderTestBase
                 .GetSimilarAsync([1, 2], [], limit: 5, weights: EmbeddingMath.Weights.RecentRow with { FactorShare = share }))[0].ProviderId;
 
         Assert.Equal("11", await First(0));
-        Assert.Equal("12", await First(EaseTuning.SeedFactorShare));
+        Assert.Equal("12", await First(EaseTuning.RowFactorShare));
         // 0 in the tuning switches the factors off for every request.
-        Assert.Equal("10", await First(EaseTuning.SeedFactorShare, tuned: 0));
+        Assert.Equal("10", await First(EaseTuning.RowFactorShare, tuned: 0));
     }
 
     [Fact]
