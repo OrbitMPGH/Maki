@@ -90,7 +90,7 @@ The tuning side holds some readers whose weight sits on few titles (`concentrati
 | 30% to 50% | 29 | -0.0037 [-0.0362, +0.0308] |
 | over 50% | 7 | too few |
 
-Above a fifth the gain is unproven either way. There is no cap on one series' share: adding one after the confirm look would ship a rule that look did not grade. A cap near 20% is the candidate to test next, and it would change about 6% of these pages.
+Above a fifth the gain is unproven either way. There is no cap on one series' share: adding one after the confirm look would ship a rule that look did not grade. A cap near 20% was the candidate to test next, and it would change about 6% of these pages. It was tested on readers back from a pause and gave no gain (`v17-series-cap.md`).
 
 ## Not checked
 
