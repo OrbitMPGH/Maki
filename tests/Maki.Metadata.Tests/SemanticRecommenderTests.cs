@@ -1202,6 +1202,15 @@ public class SemanticRecommenderChannelTests : SemanticRecommenderTestBase
         await AssertRow(RowCase(factors), seeds, pageShare, raised);
     }
 
+    [Theory]
+    // One known title of four is a quarter of the shelf, and still only one title.
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public async Task ARowTheAppSeeds_NeedsTwoSeedsTheTableKnows(bool secondKnown, bool raised)
+    {
+        await AssertRow(RowCase(factors: true), [secondKnown ? 1 : 5_000, 2, 5_001, 5_002], pageShare: true, raised);
+    }
+
     /// <summary>
     /// Compares a row's scores with those of the same seeds picked by hand.
     /// <paramref name="pageShare"/>: true with a table, false with none installed, null with the switch off.

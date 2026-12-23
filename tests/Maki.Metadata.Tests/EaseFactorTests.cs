@@ -196,7 +196,7 @@ public sealed class EaseFactorTests : IDisposable
     {
         // The model starts at title 103, so 101 has weights and no vector.
         var table = Table(Model().Skip(2).Select(r => r));
-        var tuning = EaseTuning.Default with { FactorShare = 0.7 };
+        var tuning = EaseTuning.Default with { FactorShare = 0.7, MinSeeds = 1 };
         var weightsOnly = EaseScorer.Score(table, [101], null, tuning with { FactorShare = 0 });
 
         Assert.Equal(weightsOnly, EaseScorer.Score(table, [101], null, tuning));
@@ -322,6 +322,21 @@ public sealed class EaseFactorTests : IDisposable
         Assert.Equal(16, EaseTuning.Default.WeightFor(16, 0.9));
         Assert.Equal(EaseTuning.Default.Weight, EaseTuning.Default.WeightFor(0, shelf.Covered));
         Assert.Equal(0, (EaseTuning.Default with { Weight = 0 }).WeightFor(16, 1));
+    }
+
+    [Theory]
+    [InlineData(1, false)]
+    [InlineData(2, true)]
+    public void The_factors_need_two_seeds_the_table_knows(int known, bool mixed)
+    {
+        // 141 and 142 have only a vector, which counts as known.
+        long[] seeds = [.. new[] { 141L, 142L }.Take(known), .. Enumerable.Range(10_000, 4 - known).Select(i => (long)i)];
+        var shelf = new EaseShelf();
+
+        using var scores = EaseScorer.ScorePaged(Table(Model(400)), seeds, null, EaseTuning.Default, shelf: shelf);
+
+        Assert.Equal(mixed, shelf.UsesFactors);
+        Assert.Equal(mixed, scores.TouchedCount > 0);
     }
 
     [Fact]

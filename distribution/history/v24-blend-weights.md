@@ -15,7 +15,7 @@ The reader table is the EASE channel. Since v8 it counted 1 against a best score
 | Chosen seeds on Recommended, custom rails with seeds, groups on the taste page | 1 or more | `ChosenSeeds` | 1 | 1 | 0.65 | 4 |
 | More like this, Rabbit hole | 1 | `SeriesRail` | off | off | | off |
 
-One seed never gets the channel (`EaseTuning.MinSeeds` 2). The row values apply only where the factors and a page-share table took part in the request. An install with an older reader table, without a page-share table or with `recommendations.pageshare` off ranks its rows at weight 1 with the default share, because the raised weight brings in famous titles that only the page-share penalty holds back. The numbers are constants in `EaseTuning`, and `RecommendationRequest.Row` says which row asks. The expanded view of a row sends the same value, so it ranks as the row does.
+One seed never gets the channel (`EaseTuning.MinSeeds` 2), and the factors need two seeds the table knows. The row values apply only where the factors and a page-share table took part in the request. An install with an older reader table, without a page-share table or with `recommendations.pageshare` off ranks its rows at weight 1 with the default share, because the raised weight brings in famous titles that only the page-share penalty holds back. The numbers are constants in `EaseTuning`, and `RecommendationRequest.Row` says which row asks. The expanded view of a row sends the same value, so it ranks as the row does.
 
 ## Why seeds a reader picked stay at 1
 
@@ -168,6 +168,7 @@ v8 held the weight at 1 because 4 filled a romance-heavy page with long webtoons
 - Custom rails with seeds, chosen seeds and the taste page's groups were graded on human pairs of three seeds and on the seeds of the rows above, not on real requests of their own.
 - Recent activity always has six seeds in the benchmark. In the app it can have one to six.
 - The rows were not graded on unreleased titles, and the weekly focus only on the 160 titles the selector reads, not on its picks.
+- The rule that the factors need two known seeds came after the confirm look. On tuning readers it changes 29 of 2,439 Side interests requests (startN +0.0001 [+0.0000, +0.0002]), 5 of 4,880 weekly focus requests, none of 1,220 for Recent activity and no whole shelf.
 - Side interests has no clean confirm side left (v16 read it), so its setting rests on tuning readers alone, and its interval starts at +0.0003.
 - Filtered pages and the regression seeds were not run with these weights, and neither was request time for the rows. `v25-factor-model.md` has the time of a whole-shelf request.
 - Rebuild the page-share table when the reader table or a whole-shelf weight changes, then check the rows' fame again. Both page-share weights depend on it.
