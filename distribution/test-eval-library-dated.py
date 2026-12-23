@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
+import contextlib
 from datetime import date
-import hashlib
 import importlib.util
-import json
+import io
 from pathlib import Path
 import sys
-import tempfile
 import unittest
+from unittest import mock
 
 import numpy as np
 
@@ -63,6 +63,19 @@ class ShelfTests(unittest.TestCase):
         self.assertNotIn(21, s["reads"])
         self.assertEqual(s["low"], {21: 20})
         self.assertTrue({20, 21} <= s["exclude"])
+
+    def test_an_old_drop_that_was_edited_later_is_no_seed(self):
+        s = shelf(entry(20, "DROPPED", started=CUT - 900, updated=CUT + 30, score=20))
+        self.assertNotIn(20, s["reads"])
+        self.assertIn(20, s["exclude"])
+
+    def test_a_title_finished_in_the_window_without_a_start_date_is_no_miss(self):
+        s = shelf(entry(20, completed=CUT + 20, created=CUT + 20, updated=CUT + 20),
+                  entry(21, completed=END + 20, created=END + 20, updated=END + 20))
+        self.assertIn(20, s["exclude"])
+        self.assertNotIn(20, s["starts"])
+        # Finished after the window: not read within it as far as anyone can tell, so it stays a candidate.
+        self.assertNotIn(21, s["exclude"])
 
     def test_scores_given_after_the_cutoff_are_unknown(self):
         s = shelf(entry(20, started=CUT - 30, completed=CUT - 20, updated=CUT + 1, score=90),
@@ -139,28 +152,28 @@ class GradeTests(unittest.TestCase):
         self.assertAlmostEqual(point, 1 - 2 * 0.5 / 6, places=6)
         self.assertTrue(lo <= point <= hi)
 
-    def test_pages_of_other_rows_or_other_engines_are_refused(self):
-        with tempfile.TemporaryDirectory() as folder:
-            reader = self.reader(outcome_b=[])
-            cohort = {"cutoff": "2025-01-01", "readers": [reader], "requestsJsonlSha256": "a"}
-            path = Path(folder) / "picks-x-library.tsv"
+    def test_pages_that_did_not_run_as_the_app_does_are_refused(self):
+        cohort = {"cutoff": "2025-01-01", "readers": [self.reader()]}
+        good = {"appParity": True, "rankerFallbacks": 0, "seedWeighting": "shelf:halflife=180,undated=0.1"}
 
-            def write(page, **side):
-                path.write_text(f"0;{page};10,11;1\n", encoding="utf-8")
-                sidecar = {"picksTsvSha256": hashlib.sha256(path.read_bytes()).hexdigest(), "requestsJsonlSha256": "a",
-                           "appParity": True, "rankerFallbacks": 0, "artifactFolds": {"ease": "1,2,3", "common": "all"}}
-                path.with_suffix(".json").write_text(json.dumps(sidecar | side), encoding="utf-8")
+        def load(page=(20, 21), released=OLD, **side):
+            with mock.patch.object(ld.et, "load_graded_pages", return_value=(cohort, {}, {"x": ([list(page)], good | side)})):
+                return ld.load_pages(Path("cohort.json"), Path("."), ["x"], None, released)[1]
 
-            write("20,21")
-            self.assertEqual(ld.load_pages(Path(folder), "x", cohort, OLD)[0], [[20, 21]])
-            for page, side, released in (
-                    ("20,21", {"requestsJsonlSha256": "b"}, OLD), ("20,21", {"rankerFallbacks": 1}, OLD),
-                    ("20,21", {"appParity": False}, OLD), ("20,21", {"artifactFolds": {"ease": "0,1,2,3"}}, OLD),
-                    ("1,20", {}, OLD), ("20,21", {}, OLD | {21: CUT})):
-                with self.subTest(page=page, side=side):
-                    write(page, **side)
-                    with self.assertRaises(SystemExit):
-                        ld.load_pages(Path(folder), "x", cohort, released)
+        self.assertEqual(load(), {"x": [[20, 21]]})
+        for name, arm in {
+            "blend instead of the ranker": {"rankerFallbacks": 1}, "fallbacks not recorded": {"rankerFallbacks": None},
+            "not as the app": {"appParity": False}, "no shelf weights": {"seedWeighting": "equal"},
+            "a shelf title": {"page": (1, 20)}, "a title not out yet": {"released": OLD | {21: CUT}},
+        }.items():
+            with self.subTest(name), self.assertRaises(ld.et.GradeError):
+                load(**arm)
+
+    def test_a_look_at_the_confirm_readers_needs_a_log(self):
+        args = ["grade", "--cohorts", "x", "--picks", "x", "--base", "x", "--listed", "x", "--index-meta", "x", "--dump", "x"]
+        with contextlib.redirect_stderr(io.StringIO()) as err, self.assertRaises(SystemExit):
+            ld.main([*args, "--split", "confirm"])
+        self.assertIn("--looks", err.getvalue())
 
 
 if __name__ == "__main__":

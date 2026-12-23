@@ -4,14 +4,14 @@ Same readers and split as eval-temporal.py, closer to a real library and with mo
 
   - One row per reader and 1 January cutoff, graded on the starts of the year after it.
   - The shelf also holds what the list had but the reader had not opened by then (`unread`), and
-    reads without a date (`undated`). Entries whose state on the cutoff day is unknown are left out
-    of the page and of the shelf.
+    reads without a date (`undated`). Entries whose state on the cutoff day is unknown, and titles
+    finished in the window without a start date, are left out of the page and of the shelf.
   - Titles released from the cutoff on are neither candidates nor targets.
 
-The crowd files (votes, co-read, EASE, taste, feel) were learned from lists fetched by 2026-09-21, so
-at the yearly cutoffs they already know some of the reading being graded. `--cutoffs 2026-09-22
---min-starts 1` is the one cutoff they do not: starts between their fetch and the dated lists' own
-(2026-12-17), which is what an install meets. Any change to a crowd file has to hold there.
+The crowd files know some of the reading graded at the yearly cutoffs: the lists behind co-read, EASE,
+taste and feel were fetched by 2026-09-21, the votes by 2026-09-24. `--cutoffs 2026-09-25 --min-starts 1`
+is the one cutoff they do not: starts between those fetches and the dated lists' own (2026-12-17), which
+is what an install meets. Any change to a crowd file has to hold there.
 
   prepare  write <out>/<cutoff>/{requests.jsonl,cohort.json}. `--shape` cuts the shelves:
            full     everything
@@ -85,8 +85,9 @@ def shelf_at(entries: list[dict], cutoff: int, end: int, released: dict[int, int
         days = [d for e in all_rows for d in (e["started"], e["completed"]) if d]
         before = [d for d in days if d < cutoff]
         positive = any(e["status"] in READ for e in all_rows)
-        # Dropped after the cutoff, so still being read on that day.
-        read_then = positive or any(e["status"] == "DROPPED" and e["updated"] >= cutoff for e in all_rows)
+        # Taken to be still open that day: dropped now, changed after the cutoff, last read in the year before it.
+        read_then = positive or (max(before, default=0) >= cutoff - 365 and any(
+            e["status"] == "DROPPED" and e["updated"] >= cutoff for e in all_rows))
         known = [e for e in all_rows if 0 < e["updated"] < cutoff]
         if before:
             exclude.add(sid)
@@ -111,6 +112,9 @@ def shelf_at(entries: list[dict], cutoff: int, end: int, released: dict[int, int
                 unread[sid] = added
             continue
         first = min((e["started"] for e in all_rows if e["started"]), default=0)
+        if not first and min(days, default=end) < end:
+            exclude.add(sid)
+            continue
         if cutoff <= first < end and out < cutoff and any(e["status"] != "PLANNING" for e in all_rows):
             starts.append(sid)
             if positive:
@@ -172,6 +176,10 @@ def rows_for(user: int, shelf: dict, cutoff: date, row: int) -> tuple[dict, dict
 def cmd_prepare(a: argparse.Namespace) -> int:
     index_meta = et.load_index_meta(Path(a.index_meta))
     crossref, info = et.load_dump_crossref_and_series(Path(a.dump), set(index_meta))
+    digests = {
+        "indexIdDigest": et.compute_index_id_digest(set(index_meta)), "indexMetaDigest": et.compute_index_meta_digest(index_meta),
+        "dumpSeriesDigest": et.compute_dump_series_digest(info),
+    }
     released = {}
     for sid, s in info.items():
         d = et.effective_publish_date(s.get("published_start_date"), s.get("year"))
@@ -217,6 +225,7 @@ def cmd_prepare(a: argparse.Namespace) -> int:
             (folder / "cohort.json").write_text(json.dumps({
                 "protocol": "rolling-library", "shape": shape, "cutoff": text, "split": a.split,
                 "datedSplitSpec": up.DATED_DEV_SPEC, "reserveSpec": meta["reserveSpec"], "excludedReaders": len(outside),
+                "evalFold": meta["evalFold"], **digests,
                 "requestsJsonlSha256": et.sha256_file(folder / "requests.jsonl"), "readers": [r for _, r in made],
             }, separators=(",", ":")), encoding="utf-8")
             mid = lambda k: float(np.median([r[k] for _, r in made])) if made else math.nan  # noqa: E731, B023
@@ -226,14 +235,13 @@ def cmd_prepare(a: argparse.Namespace) -> int:
 
 
 METRICS = ("startn40", "startn20", "startn10", "hit10", "startn_new40", "startn_old40", "found40", "passed", "startn_kept40")
-SAME = ("requestDigest", "indexIdDigest", "indexMetaDigest", "dumpSeriesDigest")
 
 
 def page_scores(reader: dict, page: list[int], meta: dict, awareness: dict[int, float], ref: int, released: dict[int, int]) -> list[float]:
     """One row's measures.
 
-    `startn_new40` grades the starts that share no franchise or creator with the shelf, `startn_old40` those out for
-    a year or more (a date with only a year counts as 1 January, so a newer title may not have been out yet).
+    `startn_new40` grades the starts that share no franchise or creator with the shelf, `startn_old40` those surely
+    out by the cutoff: a date with only a year is stored as 1 January, so a title of the last year may not have been.
     `found40` counts started titles on the page and `passed` famous ones never listed.
     """
     starts = reader["outcome_a"]
@@ -264,22 +272,22 @@ def page_scores(reader: dict, page: list[int], meta: dict, awareness: dict[int, 
     ]
 
 
-def load_pages(picks_dir: Path, variant: str, cohort: dict, released: dict[int, int]) -> tuple[list[list[int]], dict]:
-    pages, side = et.load_picks_tsv(picks_dir / f"picks-{variant}-library.tsv", cohort["readers"])
-    where = f"{variant} {cohort['cutoff']}"
-    if side.get("requestsJsonlSha256") != cohort["requestsJsonlSha256"]:
-        raise SystemExit(f"error: {where} was scored on other rows than this cohort")
-    if side.get("appParity") is not True or side.get("rankerFallbacks"):
-        raise SystemExit(f"error: {where} did not run as the app does, or the ranker fell back to the blend")
-    if seen := [k for k, v in (side.get("artifactFolds") or {}).items() if k != "common" and "0" in str(v).split(",")]:
-        raise SystemExit(f"error: {where} used {', '.join(seen)} built from the graded readers")
+def load_pages(cohort_path: Path, picks_dir: Path, names: list[str], cat, released: dict[int, int]) -> tuple[dict, dict[str, list[list[int]]]]:
+    """The cohort and each arm's pages, once every check of eval-temporal.py and the ones of a whole library passed."""
+    cohort, _, loaded = et.load_graded_pages(cohort_path, picks_dir, names, cat)
     cutoff = date.fromisoformat(cohort["cutoff"]).toordinal()
-    for r, page in zip(cohort["readers"], pages, strict=True):
-        if owned := set(page) & set(r["exclude"]):
-            raise SystemExit(f"error: {variant} {cohort['cutoff']} shows shelf titles, such as {min(owned)}")
-        if late := [s for s in page if released.get(s, 0) >= cutoff]:
-            raise SystemExit(f"error: {variant} {cohort['cutoff']} shows unreleased titles, such as {late[0]}")
-    return pages, side
+    for v, (pages, side) in loaded.items():
+        where = f"{v} {cohort['cutoff']}"
+        if side.get("appParity") is not True or side.get("legacyUnreservedArtifacts") or side.get("rankerFallbacks") != 0:
+            raise et.GradeError(f"{where} did not run as the app does, or the ranker fell back to the blend")
+        if not str(side.get("seedWeighting", "equal")).startswith("shelf:"):
+            raise et.GradeError(f"{where} was scored without the app's seed weights (dateshelf)")
+        for r, page in zip(cohort["readers"], pages, strict=True):
+            if owned := set(page) & set(r["exclude"]):
+                raise et.GradeError(f"{where} shows shelf titles, such as {min(owned)}")
+            if late := [s for s in page if released.get(s, 0) >= cutoff]:
+                raise et.GradeError(f"{where} shows unreleased titles, such as {late[0]}")
+    return cohort, {v: pages for v, (pages, _) in loaded.items()}
 
 
 def shared(pages: list[list[int]]) -> np.ndarray:
@@ -329,13 +337,12 @@ def interval(diff: np.ndarray, reps: int = 4000, seed: int = 20261223) -> tuple[
 
 
 def cmd_grade(a: argparse.Namespace) -> int:
-    index_meta = et.load_index_meta(Path(a.index_meta))
-    _, info = et.load_dump_crossref_and_series(Path(a.dump), set(index_meta))
+    cat = et.Catalogue(a.index_meta, a.dump, a.listed)
+    index_meta, awareness, ref = cat.index_meta, cat.awareness, cat.ref_readers
     released = {}
-    for sid, s in info.items():
+    for sid, s in cat.series_info.items():
         d = et.effective_publish_date(s.get("published_start_date"), s.get("year"))
         released[sid] = d.toordinal() if d else 0
-    awareness, ref = et.load_awareness(Path(a.listed))
     root, picks = Path(a.cohorts), Path(a.picks)
     folders = sorted(p.name for p in root.iterdir() if (p / "cohort.json").exists())
     names = [a.base, *a.cands.split(",")] if a.cands else [a.base]
@@ -345,19 +352,19 @@ def cmd_grade(a: argparse.Namespace) -> int:
     over: dict[str, list] = {v: [] for v in names}
     by_folder = []
     for folder in folders:
-        cohort = json.loads((root / folder / "cohort.json").read_text(encoding="utf-8"))
+        cohort, pages = load_pages(root / folder / "cohort.json", picks / folder, names, cat, released)
         rows = [i for i, r in enumerate(cohort["readers"]) if up.dated_split(r["user_id"]) == a.split]
         users += [cohort["readers"][i]["user_id"] for i in rows]
         by_folder.append(np.array([cohort["readers"][i]["user_id"] for i in rows]))
         facts += [(folder, cohort["readers"][i]["reads"], cohort["readers"][i]["unread"]) for i in rows]
-        sides = {}
         for v in names:
-            pages, sides[v] = load_pages(picks / folder, v, cohort, released)
-            scores[v] += [page_scores(cohort["readers"][i], pages[i], index_meta, awareness, ref, released) for i in rows]
-            over[v].append(shared([pages[i] for i in rows]))
-        for v in names[1:]:
-            if other := [k for k in SAME if sides[v].get(k) != sides[a.base].get(k)]:
-                raise SystemExit(f"error: {v} and {a.base} differ in {', '.join(other)} at {folder}")
+            scores[v] += [page_scores(cohort["readers"][i], pages[v][i], index_meta, awareness, ref, released) for i in rows]
+            over[v].append(shared([pages[v][i] for i in rows]))
+    if a.split == "confirm":
+        et.append_look(Path(a.looks), {
+            "tool": "eval-library-dated.py grade", "cohorts": str(root), "picks": str(picks), "cutoffs": folders,
+            "base": a.base, "cands": a.cands, "readers": len(set(users)), "note": a.note,
+        })
     ids = np.array(users)
     table = {v: np.array(scores[v]) for v in names}
     columns = list(METRICS)
@@ -413,12 +420,20 @@ def main(argv: list[str] | None = None) -> int:
     g.add_argument("--cands", default="")
     g.add_argument("--listed", required=True)
     g.add_argument("--split", choices=("dev", "confirm"), default="dev")
+    g.add_argument("--looks", help="log every look at the confirm readers is written to, before its result is shown")
+    g.add_argument("--note", default="")
     g.add_argument("--json")
     for q in (b, g):
         q.add_argument("--index-meta", required=True)
         q.add_argument("--dump", required=True)
     a = p.parse_args(argv)
-    return cmd_prepare(a) if a.cmd == "prepare" else cmd_grade(a)
+    if a.cmd == "grade" and a.split == "confirm" and not a.looks:
+        p.error("--split confirm needs --looks")
+    try:
+        return cmd_prepare(a) if a.cmd == "prepare" else cmd_grade(a)
+    except et.GradeError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":
