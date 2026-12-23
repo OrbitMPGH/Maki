@@ -77,7 +77,7 @@ Two groups on `full` live show no gain: readers with more unread than read title
 
 Every step stayed under its limit of 0.3 points more overlap. On `small` live they add up to +0.49, which no single record shows. A heavier page-share penalty does not take it back: on live, at weight 6, 8 and 12 instead of 4, overlap falls by 0.04 points at most and `nodates` loses 0.0008 at 12 (tuning readers).
 
-**Finished series lose places to running ones.** The same comparison counting only starts of one kind, tuning readers, status as in the catalogue today (so a series that ended after the cutoff counts as finished):
+**Finished series lose places to the others.** The same comparison counting only starts of one kind, tuning readers, status as in the catalogue today (so a series that ended after the cutoff counts as finished):
 
 | shelf | starts of | rows | before | startN@40 |
 |---|---|---|---|---|
@@ -88,7 +88,9 @@ Every step stayed under its limit of 0.3 points more overlap. On `small` live th
 | `full`, 2024 and 2026 | finished series | 764 | 0.0605 | **-0.0092 [-0.0143, -0.0042]** |
 | | other series | 743 | 0.0482 | +0.0669 [+0.0590, +0.0754] |
 
-Among themselves finished series are ranked better: behind a genre and the completed filter the page gains 0.0171 [0.0073, 0.0274] (`v30-filtered-pages.md`). They lose because a page has 40 places and running series now take more of them.
+Among themselves finished series are ranked better: behind a genre and the completed filter the page gains 0.0171 [0.0073, 0.0274] (`v30-filtered-pages.md`). They lose places on the mixed page: on `full`, 2024 and 2026, finished series go from 75% of the 40 to 50%. At the unseen cutoff both losses hold 0. "Other" is every series not marked finished, so paused, cancelled and unknown ones too.
+
+The loss is largest for shelves with few finished series (thirds by their share of the shelf, `finished_who.py`): -0.0183 [-0.0270, -0.0103] in the lowest third, -0.0083 [-0.0193, +0.0023] in the middle and -0.0025 [-0.0102, +0.0050] in the highest.
 
 ### What it costs
 
