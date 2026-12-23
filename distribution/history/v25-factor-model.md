@@ -76,6 +76,42 @@ Tuning readers, live `full`, first 20:
 
 `EaseTuning.Weight` used to be held at 1 because weight 4 filled a romance-heavy page with long webtoons (v8). That does not hold for this table: on romance-heavy shelves manhwa is 36% of the page and 34% of the starts, and the median length is 50 chapters for both.
 
+## Does the gain hold
+
+Tuning readers, the confirm look's arm on live `full` pages (`lane-lead/robust.txt`), against the last release (old table, shipped ranker) and the momentum table under the same ranker.
+
+It does not fade in the 12 weeks after the crowd lists were fetched. Starts found in 40 per 100 starts of the window:
+
+| weeks | 1 to 2 | 3 to 4 | 5 to 6 | 7 to 8 | 9 to 12 |
+|---|---|---|---|---|---|
+| last release | 5.7 | 6.3 | 5.5 | 6.6 | 5.4 |
+| momentum table | 6.1 | 8.1 | 6.5 | 8.5 | 6.8 |
+| with factors | 8.6 | 8.2 | 9.1 | 9.5 | 8.7 |
+
+startN@40 against the last release, by the median age of what the reader starts:
+
+| age | shelves | gain |
+|---|---|---|
+| under 1.5 years | 68 | +0.031 [+0.015, +0.048] |
+| 1.5 to 3 | 69 | +0.045 [+0.025, +0.073] |
+| 3 to 6 | 94 | +0.034 [+0.018, +0.051] |
+| over 6 | 83 | +0.007 [-0.005, +0.020] |
+
+Readers of old titles gain least, and for them the gain is not certain. Every group by the shelf's age, share of manhwa, share of undated reads and size gains against the last release (+0.017 to +0.036, all intervals above 0). Against the momentum table, shelves of mostly new titles are level (-0.0005 [-0.0222, +0.0174]).
+
+The older next-read test, 1,000 tuning shelves each:
+
+| | last release | momentum table | with factors |
+|---|---|---|---|
+| in progress, readN@40 | 0.169 | 0.175 | 0.190 |
+| finished, readN@40 | 0.229 | 0.224 | 0.224 |
+| in progress, unfamiliar titles only | 0.135 | 0.142 | 0.163 |
+| finished, unfamiliar titles only | 0.089 | 0.091 | 0.105 |
+
+On finished shelves the whole score stays 0.005 below the last release.
+
+Side tastes (`eval-breadth.py`, last release against factors): recall of next reads from a second taste rises 12.5% on shelves in progress and 2.9% on finished ones. Turning the side-taste lanes off gains 0.001 to 0.002, but second tastes missing from the page go from 5.7% to 9.7%, so the lanes stay on.
+
 ## Result in the engine, tuning readers
 
 `m2.db` (40,000 vectors, fold 0 and the reserve held out), share 0.65, against the same table without factors under the shipped ranker. Yearly is 2024 and 2026. The blend is `easeweight=16` without the ranker. First ten, `passed` and overlap in points.
@@ -233,6 +269,16 @@ None adds 0.002 on live and yearly. Added to the final mix:
 | a denoising autoencoder (MultiDAE, 128 hidden, 25 epochs), 15% | -0.0010 | +0.0021 | overlap +0.3 points, `passed` +3 to +4 |
 
 The autoencoder was still improving slowly when it stopped. Alone it is worse than the table on live, with 28% passed titles.
+
+## Tried on the final mix and dropped
+
+Stand-in, startN@40 live and yearly. Details in `research/recommender/2026-12-23-nine-hours/PLAN-3.md`.
+
+- A learned map from the shelf's vector to later starts: nothing certain live (+0.0006 to +0.002), +0.010 yearly. The yearly gain is hindsight, because the factors know the later reading.
+- Several interests per shelf (3 or 6 clusters, best match): -0.001 to -0.011 and -0.0004 to -0.007.
+- Title priors: plan and pause ratio are worse. A low drop ratio (+0.002, +0.006) and the mean score (+0.004, +0.002) cost 0.85 and 0.4 points of overlap.
+- Vectors from text, tags and creators for titles or seeds without a factor: -0.005 on pages for titles, -0.001 to 0 for seeds.
+- The same creator or franchise: a bonus is worse, a penalty is flat.
 
 ## Cost
 
