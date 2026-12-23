@@ -38,10 +38,10 @@ public static class UpscaleTiling
     public const int GpuTileSize = 256;
 
     /// <summary>
-    /// The context sides a <see cref="GpuTileSize"/> plan rounds up to. The GPU compiles and verifies each context shape
-    /// on its own, and an exact shape changed with almost every page height (webtoon slices), so each one sent a page
-    /// to the CPU and recompiled the model. Multiples of 4, so every model's multiple divides them, and the last is a
-    /// full tile plus its pads.
+    /// The context sides a <see cref="GpuTileSize"/> plan rounds up to for the default <see cref="ContextPad"/>.
+    /// The GPU compiles and verifies each context shape on its own, and an exact shape changed with almost every page
+    /// height (webtoon slices), so each one sent a page to the CPU and recompiled the model. Multiples of 4, so every
+    /// model's multiple divides them, and the last is a full tile plus its pads.
     /// </summary>
     public static readonly IReadOnlyList<int> GpuContextSides = [64, 96, 128, 160, 192, 224, 256, GpuTileSize + 2 * ContextPad];
 
@@ -51,6 +51,18 @@ public static class UpscaleTiling
     /// model's crop fails that model at load.
     /// </summary>
     public const int ContextPad = 12;
+
+    /// <summary>Largest per-model context pad supported (Maki 2x Pro Colour uses 20 px per side).</summary>
+    public const int MaxContextPad = 20;
+
+    /// <summary>
+    /// The GPU context side buckets for a model whose pad is <paramref name="pad"/>: <see cref="GpuContextSides"/>
+    /// for <see cref="ContextPad"/>, and the same buckets topped with <c>GpuTileSize + 2 * pad</c> for wider pads.
+    /// </summary>
+    public static IReadOnlyList<int> GpuContextSidesFor(int pad) =>
+        pad == ContextPad
+            ? GpuContextSides
+            : [64, 96, 128, 160, 192, 224, 256, GpuTileSize + 2 * pad];
 
     public static int RoundUp(int value, int multiple) =>
         multiple <= 1 ? value : (value + multiple - 1) / multiple * multiple;
@@ -83,8 +95,8 @@ public static class UpscaleTiling
     /// runs off the right and bottom like any rounding.
     /// </param>
     /// <remarks>
-    /// A <see cref="GpuTileSize"/> plan rounds each context side up to the next of <see cref="GpuContextSides"/>, with the
-    /// same interiors and positions: the extra context runs off the right and bottom as with <paramref name="square"/>.
+    /// A <see cref="GpuTileSize"/> plan rounds each context side up to the next of <see cref="GpuContextSidesFor"/>,
+    /// with the same interiors and positions: the extra context runs off the right and bottom as with <paramref name="square"/>.
     /// </remarks>
     public static IReadOnlyList<UpscaleTile> Plan(
         int width, int height, int multiple = 1, int tile = TileSize, int pad = ContextPad, bool square = false)
@@ -96,10 +108,10 @@ public static class UpscaleTiling
         var rows = Spans(height, tile);
         var contextWidth = RoundUp((square ? tile : columns[0].Length) + 2 * pad, multiple);
         var contextHeight = RoundUp((square ? tile : rows[0].Length) + 2 * pad, multiple);
-        if (!square && tile == GpuTileSize && pad == ContextPad)
+        if (!square && tile == GpuTileSize && pad >= ContextPad && pad <= MaxContextPad)
         {
-            contextWidth = GpuSide(contextWidth, multiple);
-            contextHeight = GpuSide(contextHeight, multiple);
+            contextWidth = GpuSide(contextWidth, multiple, pad);
+            contextHeight = GpuSide(contextHeight, multiple, pad);
         }
 
         var tiles = new List<UpscaleTile>(columns.Count * rows.Count);
@@ -113,12 +125,12 @@ public static class UpscaleTiling
     }
 
     /// <summary>
-    /// The smallest of <see cref="GpuContextSides"/> that holds <paramref name="side"/> and is a multiple of
+    /// The smallest of <see cref="GpuContextSidesFor"/> that holds <paramref name="side"/> and is a multiple of
     /// <paramref name="multiple"/>; <paramref name="side"/> itself when none is.
     /// </summary>
-    public static int GpuSide(int side, int multiple = 1)
+    public static int GpuSide(int side, int multiple = 1, int pad = ContextPad)
     {
-        foreach (var bucket in GpuContextSides)
+        foreach (var bucket in GpuContextSidesFor(pad))
         {
             if (side <= bucket && bucket % Math.Max(1, multiple) == 0)
             {

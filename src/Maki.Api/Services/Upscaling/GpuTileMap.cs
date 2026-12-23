@@ -18,8 +18,8 @@ internal sealed unsafe class GpuTileMap : IDisposable
 {
     public const int Slots = 4;
 
-    /// <summary>The largest context a GPU tile has: a 256 px tile and the pad on both sides.</summary>
-    public const int MaxContext = UpscaleTiling.GpuTileSize + 2 * UpscaleTiling.ContextPad;
+    /// <summary>The largest context a GPU tile has: a 256 px tile and the widest supported pad on both sides.</summary>
+    public const int MaxContext = UpscaleTiling.GpuTileSize + 2 * UpscaleTiling.MaxContextPad;
 
     public const int MaxModelScale = 4;
     public const int InputBytes = MaxContext * MaxContext * 3;

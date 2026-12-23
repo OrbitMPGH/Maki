@@ -74,16 +74,19 @@ public sealed class UpscaleModelStore
         foreach (var info in catalog.All)
         {
             var entry = new Entry();
-            var downloaded = Path.Combine(ModelsDirectory, info.FileName);
-            var bundled = bundledDirectory is null ? null : Path.Combine(bundledDirectory, info.FileName);
-            if (bundled is not null && File.Exists(bundled))
+            var variants = info.Variants();
+            if (bundledDirectory is not null
+                && variants.All(v => File.Exists(Path.Combine(bundledDirectory, v.FileName))))
             {
-                entry.BundledPath = bundled;
+                entry.BundledDirectory = bundledDirectory;
                 entry.State = UpscaleModelState.Ready;
-                // Left behind by an older version that downloaded it.
-                TryDelete(downloaded);
+                foreach (var v in variants)
+                {
+                    // Left behind by an older version that downloaded it.
+                    TryDelete(Path.Combine(ModelsDirectory, v.FileName));
+                }
             }
-            else if (File.Exists(downloaded))
+            else if (variants.All(v => File.Exists(Path.Combine(ModelsDirectory, v.FileName))))
             {
                 entry.State = UpscaleModelState.Ready;
             }
@@ -96,12 +99,16 @@ public sealed class UpscaleModelStore
 
     public string ModelsDirectory { get; }
 
-    public string PathOf(UpscaleModelId id) =>
-        _entries[id].BundledPath ?? Path.Combine(ModelsDirectory, _catalog.Get(id).FileName);
+    public string PathOf(UpscaleModelId id) => PathOf(_catalog.Get(id));
 
-    public bool IsBundled(UpscaleModelId id) => _entries[id].BundledPath is not null;
+    public string PathOf(UpscaleModelInfo info) =>
+        _entries[info.Id].BundledDirectory is { } dir
+            ? Path.Combine(dir, info.FileName)
+            : Path.Combine(ModelsDirectory, info.FileName);
 
-    /// <summary>True when the model finished downloading and its file is still on disk. Never hashes.</summary>
+    public bool IsBundled(UpscaleModelId id) => _entries[id].BundledDirectory is not null;
+
+    /// <summary>True when the model finished downloading and every variant file is still on disk. Never hashes.</summary>
     public bool IsReady(UpscaleModelId id)
     {
         lock (_gate)
@@ -112,7 +119,7 @@ public sealed class UpscaleModelStore
             }
         }
 
-        return File.Exists(PathOf(id));
+        return _catalog.Get(id).Variants().All(v => File.Exists(PathOf(v)));
     }
 
     public UpscaleModelStatus GetStatus(UpscaleModelId id)
@@ -130,18 +137,25 @@ public sealed class UpscaleModelStore
 
         if (state == UpscaleModelState.Ready)
         {
-            var path = PathOf(id);
-            if (!File.Exists(path))
+            var variants = _catalog.Get(id).Variants();
+            long totalBytes = 0;
+            foreach (var v in variants)
             {
-                lock (_gate)
+                var path = PathOf(v);
+                if (!File.Exists(path))
                 {
-                    _entries[id].State = UpscaleModelState.Missing;
+                    lock (_gate)
+                    {
+                        _entries[id].State = UpscaleModelState.Missing;
+                    }
+
+                    return new UpscaleModelStatus(id, UpscaleModelState.Missing, null, announced);
                 }
 
-                return new UpscaleModelStatus(id, UpscaleModelState.Missing, null, announced);
+                totalBytes += new FileInfo(path).Length;
             }
 
-            return new UpscaleModelStatus(id, state, null, new FileInfo(path).Length);
+            return new UpscaleModelStatus(id, state, null, totalBytes);
         }
 
         return new UpscaleModelStatus(id, state, state == UpscaleModelState.Failed ? errorKey : null, announced);
@@ -391,7 +405,7 @@ public sealed class UpscaleModelStore
 
     private sealed class Entry
     {
-        public string? BundledPath;
+        public string? BundledDirectory;
         public UpscaleModelState State;
         public string? ErrorKey;
         public long? ManifestBytes;

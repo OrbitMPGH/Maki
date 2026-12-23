@@ -49,7 +49,7 @@ public sealed class UpscaleEngines
         OpenVinoRuntime runtime, UpscaleEngineState state, UpscaleCalibration calibration, UpscaleModelStore store, UpscaleGpu gpu,
         ILogger<UpscaleEngines> logger)
         : this(runtime, logger, Environment.GetEnvironmentVariable(EngineVariable), null, state, calibration,
-            info => store.PathOf(info.Id), gpu: gpu)
+            store.PathOf, gpu: gpu)
     {
     }
 
