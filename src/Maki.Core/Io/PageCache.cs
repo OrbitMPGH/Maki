@@ -84,26 +84,20 @@ public static class PageCache
         }
     }
 
-    /// <summary>How much of a file <see cref="DropRead"/> lets a scan read before it drops it.</summary>
+    /// <summary>
+    /// How much of a file a scan reads before it drops that part. A file read twice counts in full towards
+    /// a container's memory from its second pass on (the kernel moves its pages to the active list), so a
+    /// scan that waits for the end to drop shows its largest file.
+    /// </summary>
     public const long ReadWindowBytes = 8L * 1024 * 1024;
 
-    /// <summary>
-    /// Drops what a front-to-back scan has read of <paramref name="file"/> since <paramref name="dropped"/>,
-    /// once that is <see cref="ReadWindowBytes"/> or more, and moves <paramref name="dropped"/> to the
-    /// position. A file read twice counts in full towards a container's memory from its second pass on
-    /// (the kernel moves its pages to the active list), so a scan that waits for the end to drop shows
-    /// its largest file.
-    /// </summary>
-    public static void DropRead(FileStream file, ref long dropped)
+    /// <summary>Drops one range of a file a scan is done with, for a scan that cannot wait for its end.</summary>
+    public static void Drop(FileStream file, long offset, long length)
     {
-        var position = file.Position;
-        if (!Enabled || position - dropped < ReadWindowBytes)
+        if (Enabled)
         {
-            return;
+            Advise(file, offset, length);
         }
-
-        Advise(file, dropped, position - dropped);
-        dropped = position;
     }
 
     private static void Advise(FileStream file, long offset, long length)

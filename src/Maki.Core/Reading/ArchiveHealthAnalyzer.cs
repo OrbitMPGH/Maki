@@ -79,8 +79,6 @@ public static class ArchiveHealthAnalyzer
     internal const int StreamingEntryThresholdBytes = 2 * 1024 * 1024;
     private const int StreamingChunkBytes = 64 * 1024;
 
-    /// <summary>Most that may lie between two neighbouring entries' data: names, extra fields, a descriptor.</summary>
-    private const int EntryGapBytes = 128 * 1024;
     public const long MaxExpandedBytes = 4L * 1024 * 1024 * 1024;
     public const long MaxPixels = 40_000_000;
 
@@ -150,8 +148,7 @@ public static class ArchiveHealthAnalyzer
             string? stopped = null;
             long expanded = 0;
 
-            // What the entries have read since the last drop, as one range of the file.
-            long dropFrom = file.Position, readTo = file.Position, lastLength = 0;
+            var read = new ReadRange(PageCache.ReadWindowBytes);
 
             var largestPooledEntry = archive.Entries
                 .Where(e => CbzReader.IsImage(e.FullName) && !ShouldStreamLargeEntry(e))
@@ -172,20 +169,14 @@ public static class ArchiveHealthAnalyzer
                 foreach (var entry in archive.Entries)
                 {
                     token.ThrowIfCancellationRequested();
-                    var position = file.Position;
-                    if (position < readTo || position - readTo > lastLength + EntryGapBytes)
+                    // With a fallback waiting, a page has to be read again for its header after the fan-out.
+                    // A worker may still be about to add one: that page then comes from the disk again, which
+                    // costs less than keeping every large page until its header was looked at.
+                    if (read.Next(file.Position, entry.CompressedLength, headerFallbacks.IsEmpty) is { } done)
                     {
-                        // The entries are not in file order: what was skipped is still to be read.
-                        dropFrom = position;
-                    }
-                    else if (headerFallbacks.IsEmpty)
-                    {
-                        // With a fallback waiting, a page has to be read again for its header after the fan-out.
-                        PageCache.DropRead(file, ref dropFrom);
+                        PageCache.Drop(file, done.Offset, done.Length);
                     }
 
-                    readTo = position;
-                    lastLength = entry.CompressedLength;
                     if (entry.Length > MaxEntryBytes)
                     {
                         stopped = "health.finding.entryTooLarge";
