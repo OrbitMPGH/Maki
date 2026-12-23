@@ -1080,10 +1080,13 @@ body {
   background-clip: content-box;
 }
 
-/* Not on html or body: where one of them has a ::selection style, Chrome restyles every element whenever it
-   restyles that one, and a page transition does that to html twice. */
-:not(html, body)::selection {
-  background: var(--brand-glow);
+/* Chrome lets everything inside <body> inherit its ::selection, so one rule there is enough. A rule that also
+   matches <html> makes it restyle every element on each page transition, and one that leaves <html> out makes
+   every new element slower to style. Other browsers get the plain rule. `scroll-marker-group` stands in for
+   "inherits ::selection", which nothing can ask for: only Chrome has it, from the version after. */
+body::selection { background: var(--brand-glow); }
+@supports not (scroll-marker-group: after) {
+  ::selection { background: var(--brand-glow); }
 }
 
 /* --- App shell ----------------------------------------------------------- */
