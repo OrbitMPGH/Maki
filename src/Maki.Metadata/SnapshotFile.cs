@@ -331,14 +331,28 @@ internal static class SnapshotFile
     /// </summary>
     public static bool HasHeader(string path, ulong magic, string key, bool whole)
     {
+        if (!BitConverter.IsLittleEndian || !File.Exists(path))
+        {
+            return false;
+        }
+
+        FileStream stream;
         try
         {
-            if (!BitConverter.IsLittleEndian || !File.Exists(path))
-            {
-                return false;
-            }
+            stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 256);
+        }
+        catch (FileNotFoundException)
+        {
+            return false;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return whole;
+        }
 
-            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 256);
+        using var _ = stream;
+        try
+        {
             using var reader = new BinaryReader(stream, Encoding.UTF8, leaveOpen: true);
             if (stream.Length < 16 || reader.ReadUInt64() != magic || reader.ReadString() != key)
             {
@@ -358,13 +372,9 @@ internal static class SnapshotFile
             stream.Seek(-sizeof(ulong), SeekOrigin.End);
             return reader.ReadUInt64() == Trailer;
         }
-        catch (Exception ex) when (ex is EndOfStreamException or FormatException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException)
         {
             return false;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            return whole;
         }
     }
 
