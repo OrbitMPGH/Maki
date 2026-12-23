@@ -25,6 +25,11 @@ at 20,000 items it matches the direct table to 7e-7. --max-gb refuses a solve th
 and --drop-below-mean leaves out rows scored well under the reader's own mean; both default to the
 shipped table (distribution/history, "v9: what EASE learns from").
 
+--momentum g also multiplies each candidate's column by (readers in the middle of it / readers who
+finished it) ** g. A half-read list counts 0.5 as a target, so the plain table holds series that are
+still running too low, and this lifts them: mostly a running-against-finished correction, less a
+trend signal. 0 leaves the table as it was (distribution/history/v21-reader-table-momentum.md).
+
 The dense B is items x items, so the artifact keeps each seed row's top N weights by ABSOLUTE value.
 Dropping the negatives instead costs three times as much on held-out readers and makes the picks
 much more famous (research/recommender/2026-11-15-v7/exp-behaviour/report.md in the main checkout).
@@ -42,6 +47,7 @@ import os
 import sqlite3
 import sys
 import time
+from array import array
 
 import numpy as np
 import scipy.linalg.blas as blas
@@ -263,6 +269,20 @@ def select_top_k(blk: np.ndarray, k: int, min_neg: int) -> tuple[np.ndarray, np.
     return out_idx, out_val
 
 
+def reader_counts(pairs: array, titles: np.ndarray) -> np.ndarray:
+    """Distinct readers of each title in flat (reader, title) pairs: two AniList ids can be one title."""
+    rows = np.unique(np.frombuffer(pairs, np.int64).reshape(-1, 2), axis=0) if len(pairs) else np.empty((0, 2), np.int64)
+    found, counts = np.unique(rows[:, 1], return_counts=True)
+    by_title = dict(zip(found.tolist(), counts.tolist()))
+    return np.array([by_title.get(i, 0) for i in titles.tolist()], np.float64)
+
+
+def momentum_scale(reading: np.ndarray, finished: np.ndarray, g: float) -> np.ndarray:
+    """Column multiplier ((reading + 1) / (finished + 1)) ** g, with the median title at 1."""
+    ratio = (reading + 1.0) / (finished + 1.0)
+    return ((ratio / np.median(ratio)) ** g).astype(np.float32)
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--work", required=True, help="the co-read fetcher's working database")
@@ -284,6 +304,8 @@ def main():
                    help="additive count shrinkage k0 in ((completers + k0) / (ref + k0)) ** -pop_damp")
     p.add_argument("--max-boost", type=float, default=None,
                    help="upper clip on the popularity-damping column multiplier (e.g. 1.35)")
+    p.add_argument("--momentum", type=float, default=0.0,
+                   help="multiply each candidate's column by (CURRENT readers / COMPLETED readers) ** this")
     p.add_argument("--min-neg", type=int, default=0,
                    help="minimum negative weights reserved per seed row (with backfill from positive side)")
     p.add_argument("--target-items", type=int, default=0,
@@ -340,11 +362,14 @@ def main():
         sys.exit(f"error: --pop-shrink must be finite and >= 0, not {a.pop_shrink}")
     if a.max_boost is not None and (not np.isfinite(a.max_boost) or a.max_boost <= 0):
         sys.exit(f"error: --max-boost must be finite and positive, not {a.max_boost}")
+    if not np.isfinite(a.momentum) or a.momentum < 0:
+        sys.exit(f"error: --momentum must be finite and >= 0, not {a.momentum}")
     if a.min_neg < 0 or a.min_neg > a.top:
         sys.exit(f"error: --min-neg must be in [0, --top ({a.top})], not {a.min_neg}")
     if a.target_items < 0:
         sys.exit(f"error: --target-items must be >= 0, not {a.target_items}")
-    all_query_statuses = list(dict.fromkeys(statuses + (list(target_status_weight) if target_status_weight else [])))
+    all_query_statuses = list(dict.fromkeys(statuses + (list(target_status_weight) if target_status_weight else [])
+                                            + (["CURRENT", "COMPLETED"] if a.momentum > 0 else [])))
 
     dump = a.dump or os.path.join(os.environ.get("MAKI_CONFIG_DIR", ""), "mangabaka.db")
     # --out is deleted before it is written, and the working database is days of fetching.
@@ -396,6 +421,8 @@ def main():
     dropped = 0
     uslot, mslot, U, I, V = {}, {}, [], [], []
     raw_y_rows = []
+    # (reader, title) of the rows --momentum counts, flat: 10M rows as tuples would take gigabytes.
+    now_done = {"CURRENT": array("q"), "COMPLETED": array("q")} if a.momentum > 0 else {}
     marks = ",".join("?" * len(all_query_statuses))
     cur = g.execute(f"SELECT user_id, media_id, score, status FROM user_entry WHERE status IN ({marks})", all_query_statuses)
     while rows := cur.fetchmany(200_000):
@@ -408,6 +435,8 @@ def main():
             mb = xref.get(m)
             if mb is None:
                 continue
+            if status in now_done:
+                now_done[status].extend((u, mb))
             in_x = status in status_weight
             in_y = target_status_weight is not None and status in target_status_weight
             if not in_x and not in_y:
@@ -515,6 +544,11 @@ def main():
 
     k = min(a.top, n - 1)
     tid = ids[top]
+    if a.momentum > 0:
+        reading, finished = (reader_counts(now_done[s], tid) for s in ("CURRENT", "COMPLETED"))
+        boost = momentum_scale(reading, finished, a.momentum)
+        scale = boost if scale is None else scale * boost
+        log(f"momentum {a.momentum:g}: column scale {boost.min():.3f} to {boost.max():.3f}")
     seeds = np.repeat(tid, k)
     targets = np.empty(n * k, np.int64)
     weights = np.empty(n * k, np.float32)
@@ -599,6 +633,8 @@ def main():
         meta["popShrink"] = f"{a.pop_shrink:g}"
     if a.max_boost is not None:
         meta["maxBoost"] = f"{a.max_boost:g}"
+    if a.momentum > 0:
+        meta["momentum"] = f"{a.momentum:g}"
     if a.min_neg > 0:
         meta["minNeg"] = str(a.min_neg)
     if a.target_items > 0:
