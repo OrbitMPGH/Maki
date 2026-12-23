@@ -1,12 +1,12 @@
 # v21: running series in the reader table (2026-12-23)
 
-Plan, scripts and grades are in `research/recommender/2026-12-23-nine-hours/` and `.artifacts/reco-nine/lane-table/` (local). Per-reader rows and pages stay local. Tuning readers only, the confirm look is still to come. Graded with the rolling library benchmark (`v20-library-benchmark.md`).
+Plan, scripts and grades are in `research/recommender/2026-12-23-nine-hours/` and `.artifacts/reco-nine/lane-table/` (local). Per-reader rows and pages stay local. Everything outside "Confirm look" is on tuning readers. Graded with the rolling library benchmark (`v20-library-benchmark.md`).
 
 ## Result
 
 `build-ease-table.py --momentum 0.1` multiplies each title's column by ((readers in the middle of it + 1) / (readers who finished it + 1))^0.1. The engine, the ranker and the table's size stay as they are. The page-share table is rebuilt from the new pages.
 
-Difference against the shipped engine, on the corrected benchmark rows. Live is the cutoff no crowd file has seen (2026-09-25, 314 rows), yearly the five from 2022 to 2026 (2,088 rows). First ten, `passed` and overlap in points.
+Tuning readers, difference against the shipped engine, on the corrected benchmark rows. Live is the cutoff no crowd file has seen (2026-09-25, 314 rows), yearly the five from 2022 to 2026 (2,088 rows). First ten, `passed` and overlap in points.
 
 | shelf | shipped startN@40 | startN@40 | no shared franchise or creator | out a year or more | a start in the first ten | `passed` | overlap |
 |---|---|---|---|---|---|---|---|
@@ -22,6 +22,25 @@ Difference against the shipped engine, on the corrected benchmark rows. Live is 
 Every shape gains on both. Overlap rises by 0.18 points on live `full`, which the gain pays for under the rule. With the old page-share table, as on an install that has only the new reader table, `full` gains +0.0142 [+0.0074, +0.0223] live and +0.0133 [+0.0110, +0.0158] yearly.
 
 The arms below were compared on the rows from before that correction (live cutoff 2026-09-22, 316 rows). On those the same candidate gained +0.0160 live and +0.0131 yearly.
+
+## Confirm look
+
+Taken once, on readers nothing was tuned on: 1,582 readers and 4,504 rows yearly, 655 readers live. The rule was written before any of their pages was scored (`research/recommender/2026-12-23-nine-hours/CONFIRM-1.md`): startN@40 on `full` up by at least 0.002 with the interval above 0 on both sets, no other shelf below -0.002, `passed` up by at most 0.5 points and overlap by at most 0.3 (upper ends), and the same win for the new table beside the old page-share table. **Every point passed.**
+
+| shelf | shipped startN@40 | startN@40 | no shared franchise or creator | surely out by the cutoff | a start in the first ten | `passed` | overlap |
+|---|---|---|---|---|---|---|---|
+| `full`, live | 0.0503 | +0.0060 [+0.0028, +0.0093] | +0.0051 [+0.0027, +0.0076] | +0.0053 [+0.0018, +0.0090] | +4.0 [+1.8, +6.3] | -0.7 [-1.0, -0.4] | +0.16 [+0.13, +0.20] |
+| `full`, yearly | 0.0710 | +0.0102 [+0.0088, +0.0117] | +0.0092 [+0.0081, +0.0104] | +0.0069 [+0.0055, +0.0084] | +4.0 [+2.8, +5.1] | -0.3 [-0.5, -0.1] | +0.00 [-0.01, +0.02] |
+| `small`, live | 0.0436 | +0.0036 [+0.0012, +0.0058] | +0.0043 [+0.0021, +0.0064] | +0.0024 [-0.0002, +0.0050] | +2.6 [+0.9, +4.4] | -1.0 [-1.3, -0.6] | +0.15 [+0.12, +0.19] |
+| `small`, yearly | 0.0673 | +0.0073 [+0.0062, +0.0085] | +0.0078 [+0.0068, +0.0090] | +0.0043 [+0.0031, +0.0055] | +3.1 [+2.1, +4.1] | -0.0 [-0.2, +0.2] | +0.03 [+0.01, +0.04] |
+| `reads`, live | 0.0522 | +0.0041 [+0.0014, +0.0069] | +0.0046 [+0.0023, +0.0070] | +0.0041 [+0.0008, +0.0076] | +3.8 [+1.7, +6.1] | -0.4 [-0.7, -0.2] | +0.14 [+0.10, +0.17] |
+| `reads`, yearly | 0.0739 | +0.0095 [+0.0082, +0.0108] | +0.0085 [+0.0074, +0.0095] | +0.0063 [+0.0050, +0.0077] | +3.5 [+2.5, +4.5] | -0.0 [-0.2, +0.1] | +0.02 [+0.00, +0.03] |
+| `nodates`, live | 0.0296 | +0.0104 [+0.0069, +0.0141] | +0.0072 [+0.0041, +0.0107] | +0.0104 [+0.0066, +0.0143] | +3.4 [+1.1, +5.6] | -1.5 [-2.0, -1.1] | +0.05 [+0.02, +0.08] |
+| `nodates`, yearly | 0.0505 | +0.0094 [+0.0082, +0.0107] | +0.0081 [+0.0071, +0.0092] | +0.0086 [+0.0072, +0.0102] | +4.4 [+3.2, +5.6] | -0.3 [-0.5, -0.0] | -0.04 [-0.06, -0.02] |
+
+With the old page-share table, `full`: +0.0053 [+0.0021, +0.0086] live and +0.0099 [+0.0085, +0.0114] yearly.
+
+The gain is smaller here than on the tuning readers, most of all on live: +12% of the shipped score instead of +38%. Use these numbers. On live the overlap rise of 0.16 points is only just paid for under the rule (0.005 startN@40 for each 0.1 points after the first 0.05).
 
 ## It is not momentum
 
@@ -143,4 +162,4 @@ Then pages, the three page-share tables and the ranker bundle, all from the new 
 - Status is today's. At the yearly cutoffs it knows which series went on running, so read the split by status on live first.
 - A start counts only with a start date. Finished series marked as read in one go often have none, so the benchmark may see too few starts of finished titles, which favours this change.
 - The table's own fit has seen some of the reading at the yearly cutoffs. Live has not been seen by any crowd file.
-- The ranker was not retrained on the new table. No page judge was run.
+- The ranker was not retrained on the new table in this change. No page judge was run.
