@@ -58,7 +58,7 @@ Tuning readers, startN@40 (higher is better), the share of pages with a start in
 
 ## All of 2026-12-23 together
 
-v21, v23, v24 and v25 against the engine on `dev` before them (old reader table, tree ranker). Confirm readers, from the pages of their looks. Nothing was chosen from this table. First ten and overlap in points.
+v21, v23, v24 and v25 against the engine on `dev` before them (old reader table, tree ranker). Confirm readers, from the pages of their looks. Nothing was chosen from this table. First ten and overlap in points. `v29-factor-int8.md` came later and leaves the pages as they are.
 
 | shelf | before | startN@40 | a start in the first ten | overlap |
 |---|---|---|---|---|
