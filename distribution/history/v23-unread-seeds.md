@@ -23,6 +23,8 @@ Taken once on the factor model (`v25-factor-model.md`), with the rule written be
 - The release year alone gains +0.0071 and +0.0076 on `nodates` and is level on `small` and `full`. The rest comes from the fade.
 - The loss of the fade on live `full` below, on 314 tuning readers, did not repeat on these 655.
 - On `nodates`, live, the 36 readers with under 40 reads show -0.0046 [-0.0132, +0.0024].
+- The look was scored before the factors got their coverage limit (`v25-factor-model.md`). With that limit 2 of the 314 live `full` pages and 2 of the 314 live `small` ones of the tuning readers are different.
+- Which day counts, titles opened without a finished chapter and dates in the future were settled after the look ("The rule"). The benchmark rows have none of these, and their pages are the same to the byte.
 
 ## Result
 
@@ -62,11 +64,13 @@ With the momentum table and the page-share table built from its pages (`v21-read
 ## The rule
 
 - Applies to a title in the library with no chapter read, no rating and no thumbs up. A status alone does not stop the fade, except Completed, which counts as read.
-- The date is the reader's own add (`AddedToLibraryAtUtc`), else the day the series came into the library (`Series.Added`). The weight of a recent add (1.5 falling to 1) stays and is what fades.
+- The date is the latest of three: the reader's own add (`AddedToLibraryAtUtc`, else the day the series came into the library, `Series.Added`), a status they set by hand (`StatusChangedAt` without `StatusAuto`), and the last time they were in a chapter without finishing it, or marked one read that has no file. Such progress is no reading signal, so without its date a title halfway through a long first volume would fade like one never opened. Watched chapters and chapters marked unread do not count. None of this was measured: the lists have no such dates.
+- The weight of a recent add (1.5 falling to 1) stays and is what fades.
+- A date in the future counts as today when ages are taken.
 - Ages count from the newest read or add, not from today. Once something newer is read or added, a one-day import steps back together. How its titles share what they weigh is the second step. A pause changes nothing.
-- What was read keeps the weight it had.
+- Reads with a date keep the weight they had. Undated ones keep it as a group and share it by release year, see below.
 - With a tracker list, `ReadTotal` holds the list to what the *faded* unread titles weigh (at least 20), so the list gains nothing on them. That keeps the owner's choice of v14 and was not measured.
-- Recommended, the Home row and the whole-library part of Discover Weekly use it, and so do whole-library custom rails, the side lanes and the steering card on the Taste page. Series rails, Recent activity, Side interests, the weekly focus and the Taste page's groups and charts read the plain weights and are unchanged. The steering card can now show an old unread title among the ones below neutral, as "Added by you".
+- Recommended, the Home row and the whole-library part of Discover Weekly use it, and so do whole-library custom rails, the side lanes and the steering card on the Taste page. Series rails, Recent activity, Side interests, the weekly focus and the Taste page's groups and charts read the plain weights and are unchanged. The steering card leaves titles that are only light because they wait unread out of its low end, which names damped series. There can be hundreds of them.
 
 ## Harness and app
 
@@ -233,6 +237,8 @@ Live, choosing the form:
 | half spread evenly | +0.0104 | +0.32 [+0.25, +0.41] | +0.0104 | +0.22 [+0.14, +0.30] |
 | 65% spread evenly | +0.0083 | +0.22 [+0.17, +0.28] | +0.0072 | +0.14 [+0.08, +0.20] |
 
+"Spread evenly" gave that part of the group's weight to every title alike and shared the rest by 1 / (2 + years). It ran in a local build. The harness has no key for it.
+
 A page-share table built from pages with the release rule, or from both kinds of pages, moved overlap by 0.01 points or less. A page-share weight of 6 instead of 4 took 0.02 off. Neither was kept.
 
 Fade and release year (power 0.4) together:
@@ -251,6 +257,24 @@ Fade and release year (power 0.4) together:
 - **The fade loses on live `full` with the blend**: -0.0035 [-0.0069, -0.0006] alone, where it had +0.0008 with the ranker. All five yearly cutoffs together gain +0.0029 [+0.0017, +0.0040]. Three of the 314 readers make up almost two thirds of the live loss. A half-life of 365 days (-0.0023) or a floor of 0.5 (-0.0030) does not remove it.
 - **Real undated reads show no gain.** On the `full` rows where at least 30% of the reads have no date, the release year changes startN@40 by -0.0001 [-0.0017, +0.0013] against the fade (361 rows of 148 readers, live and yearly). Next to dated reads the undated ones hold a tenth of their weight, so there is little to move. Only 10 rows have 80% or more undated and none is wholly undated. The gain on `nodates` is therefore only shown on readers whose dates were hidden.
 
+### A shared weight above a rating
+
+In an import a new title can reach a weight of 3 to 4.5, more than the 2.0 of a series rated 10. After the confirm look a limit was tried: no title gets more than `TasteTuning.MaxWeight` (1.8) out of the sharing, or its own weight if that is higher, and the rest goes to the others in the group. Tuning readers, factor model, against the shipped rule. "Import with ratings" is the import with the reader's own ratings kept (on average 18 to 26% of the shelf). Rated titles are not part of the group that shares.
+
+| rows | shipped | startN@40 | first ten | `passed` | overlap |
+|---|---|---|---|---|---|
+| import, live | 0.0509 | -0.0024 [-0.0048, -0.0003] | -0.3 [-1.6, +1.0] | +0.5 | -0.07 [-0.09, -0.04] |
+| import, 2024, 2026 | 0.0725 | -0.0023 [-0.0034, -0.0014] | +0.0 [-0.8, +0.8] | +0.2 | -0.02 [-0.04, -0.01] |
+| import with ratings, live | 0.0489 | -0.0025 [-0.0044, -0.0009] | -0.6 [-2.5, +1.0] | +0.6 | -0.04 [-0.06, -0.02] |
+| import with ratings, 2024, 2026 | 0.0700 | -0.0011 [-0.0021, +0.0001] | +0.2 [-0.6, +1.1] | +0.3 | -0.02 [-0.03, -0.00] |
+| `nodates`, live | 0.0508 | -0.0001 [-0.0010, +0.0011] | -0.3 [-1.9, +1.3] | +0.2 | -0.02 [-0.05, -0.01] |
+| `nodates`, 2024, 2026 | 0.0740 | -0.0006 [-0.0013, +0.0002] | -0.3 [-1.3, +0.7] | -0.1 | -0.02 [-0.03, -0.01] |
+
+- **The limit loses on every import row, so it did not ship.** The bar was no row below -0.001.
+- `MaxWeight` therefore only orders the plain weights. Whole-shelf weights do not keep a rating above everything inferred: a new unread title of an import can outweigh a 10, and a dated rating has aged with the reads since `v13-recency-seeds.md`.
+- With the reader's ratings kept, the whole rule still gains against the app's rule before the fade: +0.0052 [+0.0020, +0.0087] live and +0.0079 [+0.0058, +0.0100] in 2024 and 2026, overlap +0.18 [+0.13, +0.24] and +0.08 [+0.05, +0.12].
+- The limit ran in a local build. The harness has no key for it.
+
 Harness: `releaseage=true` next to `apprule=true`, with `releaseoffset`, `releasepower` and `importsize`. Without it the pages are the same to the byte.
 
 ## Limits
@@ -258,4 +282,5 @@ Harness: `releaseage=true` next to `apprule=true`, with `releaseoffset`, `releas
 - The unread titles are AniList planning lists. They are longer than what people add to Maki, and planning a title on a list costs less than adding a series that then downloads. A Maki add may say more than this test gives it.
 - Chapters read are unknown here, so every read is a finished one. In the app a series barely started weighs less, which leaves unread titles a larger part than in this test.
 - The page-share table comes from pages without the fade and was not rebuilt.
+- An import that runs past midnight UTC with under 20 titles on each side does not count as one.
 - The page judge was not run.
