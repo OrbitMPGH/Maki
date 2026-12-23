@@ -219,11 +219,11 @@ public class RecommendationService(
         RecommendationFilters Filters, IReadOnlyDictionary<long, double> SeedWeight,
         IReadOnlyDictionary<long, double> Avoided, bool CoGraph, bool CoRead, bool TasteVectors, bool Ease,
         bool PageShare, bool Lanes, bool FeelVectors, bool Ranker, IReadOnlyDictionary<long, double> Demote,
-        IReadOnlySet<long> KnownExcluded, int PoolSize, HashSet<long> Suppressed);
+        IReadOnlySet<long> KnownExcluded, int PoolSize, HashSet<long> Suppressed, bool ShelfWeights);
 
     private async Task<PoolInputs?> PrepareAsync(
         RecommendationRequest request, ICurrentUser scope, CancellationToken ct,
-        PoolOrigin origin, bool skipRelated, int? poolSizeOverride)
+        PoolOrigin origin, bool skipRelated, int? poolSizeOverride, bool shelfWeights = false)
     {
         request = Normalize(request);
         if (!await store.IsAvailableAsync(ct))
@@ -340,6 +340,8 @@ public class RecommendationService(
             : Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join(",", knownExcluded.Order()))))[..16];
         // Weekly's whole-shelf ranking must be the very pool Recommended shows, so it takes the lanes too.
         var lanes = request.SeedIds is not { Count: > 0 } && origin is PoolOrigin.Interactive or PoolOrigin.Weekly;
+        // Part of the key as resolved: an unseeded rail and a rail that names the whole shelf otherwise look alike.
+        shelfWeights |= request.SeedIds is not { Count: > 0 };
         var effectivePoolSize = poolSizeOverride is int overrideSize
             ? Math.Clamp(overrideSize, PageSize, PoolSize)
             : PoolSize;
@@ -348,11 +350,13 @@ public class RecommendationService(
                       $"|g:{(coGraph ? 1 : 0)}|c:{(coRead ? 1 : 0)}|t:{(tasteVectors ? 1 : 0)}" +
                       $"|e:{(ease ? $"1.{easeCache?.Generation ?? 0}" : "0")}|p:{pageShareKey}|a:{avoidKey}|k:{demoteKey}|x:{knownKey}" +
                       $"|l:{(lanes ? 1 : 0)}|f:{feelKey}|r:{rankerKey}|ix:{indexGeneration}" +
-                      (skipRelated || effectivePoolSize != PoolSize ? $"|sr:{(skipRelated ? 1 : 0)}|sz:{effectivePoolSize}" : string.Empty);
+                      (skipRelated || effectivePoolSize != PoolSize ? $"|sr:{(skipRelated ? 1 : 0)}|sz:{effectivePoolSize}" : string.Empty) +
+                      (shelfWeights ? "|sw:1" : string.Empty);
 
         return new PoolInputs(
             request, baseKey, seeds, libraryIds, filters, seedWeight, snapshot.Avoided, coGraph, coRead,
-            tasteVectors, ease, pageShare, lanes, feelVectors, ranker, demote, knownExcluded, effectivePoolSize, suppressed);
+            tasteVectors, ease, pageShare, lanes, feelVectors, ranker, demote, knownExcluded, effectivePoolSize, suppressed,
+            shelfWeights);
     }
 
     private Task<CachedRecommendationPool> PoolAsync(
@@ -364,7 +368,7 @@ public class RecommendationService(
             key, origin, refresh, inputs.Seeds, inputs.LibraryIds, inputs.Filters, inputs.Request,
             inputs.SeedWeight, inputs.Avoided, inputs.CoGraph, inputs.CoRead, inputs.TasteVectors, inputs.Ease,
             inputs.PageShare, inputs.Lanes, inputs.FeelVectors, inputs.Ranker, inputs.Demote, inputs.KnownExcluded, dumpStamp,
-            skipRelated, inputs.PoolSize, ct);
+            skipRelated, inputs.PoolSize, inputs.ShelfWeights, ct);
     }
 
     /// <summary>
@@ -428,11 +432,12 @@ public class RecommendationService(
 
     private static long? ParseId(string? id) => long.TryParse(id, out var parsed) && parsed > 0 ? parsed : null;
 
+    /// <param name="shelfWeights">Rank chosen seeds with the weights of a whole-shelf request.</param>
     internal async Task<RecommendationsResult> GetAsync(
         RecommendationRequest request, ICurrentUser scope, CancellationToken ct,
-        PoolOrigin origin, bool skipRelated, int? poolSizeOverride)
+        PoolOrigin origin, bool skipRelated, int? poolSizeOverride, bool shelfWeights = false)
     {
-        var inputs = await PrepareAsync(request, scope, ct, origin, skipRelated, poolSizeOverride);
+        var inputs = await PrepareAsync(request, scope, ct, origin, skipRelated, poolSizeOverride, shelfWeights);
         if (inputs is null)
         {
             return new RecommendationsResult([], [], DateTime.UtcNow);
@@ -450,7 +455,7 @@ public class RecommendationService(
                 key, origin, request.Refresh && attempt == 0, inputs.Seeds, inputs.LibraryIds, inputs.Filters, request,
                 inputs.SeedWeight, inputs.Avoided, inputs.CoGraph, inputs.CoRead, inputs.TasteVectors, inputs.Ease,
                 inputs.PageShare, inputs.Lanes, inputs.FeelVectors, inputs.Ranker, inputs.Demote, inputs.KnownExcluded, dumpStamp,
-                skipRelated, inputs.PoolSize, ct);
+                skipRelated, inputs.PoolSize, inputs.ShelfWeights, ct);
 
             // Keyed on inputs (including dump stamp), process instance, and this build's monotonic id,
             // never on feedbackRevision. Process restarts, refresh, cache eviction, TTL expiry or a
@@ -648,7 +653,7 @@ public class RecommendationService(
         IReadOnlyDictionary<long, double> seedWeight, IReadOnlyDictionary<long, double> avoided,
         bool coGraph, bool coRead, bool tasteVectors, bool ease, bool pageShare, bool lanes, bool feelVectors, bool ranker,
         IReadOnlyDictionary<long, double> demote, IReadOnlySet<long> knownExcluded, string dumpStamp,
-        bool skipRelated, int poolSize, CancellationToken ct)
+        bool skipRelated, int poolSize, bool shelfWeights, CancellationToken ct)
     {
         // Hits only need the pool lookup, so they never queue behind a scan. Builds are single-flight
         // per key and run one at a time behind _scanGate. A scan that has started finishes on no
@@ -670,7 +675,7 @@ public class RecommendationService(
                     created.Task = Task.Run(() => BuildPoolAsync(
                         key, created, origin, seeds, libraryIds, filters, request, seedWeight, avoided,
                         coGraph, coRead, tasteVectors, ease, pageShare, lanes, feelVectors, ranker, demote, knownExcluded,
-                        dumpStamp, skipRelated, poolSize));
+                        dumpStamp, skipRelated, poolSize, shelfWeights));
                     _building[key] = created;
                     build = created;
                 }
@@ -710,7 +715,7 @@ public class RecommendationService(
         IReadOnlyDictionary<long, double> seedWeight, IReadOnlyDictionary<long, double> avoided,
         bool coGraph, bool coRead, bool tasteVectors, bool ease, bool pageShare, bool lanes, bool feelVectors, bool ranker,
         IReadOnlyDictionary<long, double> demote, IReadOnlySet<long> known, string dumpStamp,
-        bool skipRelated, int poolSize)
+        bool skipRelated, int poolSize, bool shelfWeights)
     {
         try
         {
@@ -760,12 +765,10 @@ public class RecommendationService(
 
                 // Automatic whole-shelf requests (empty SeedIds: Recommended tab, Discover Weekly
                 // whole-shelf ranking, unseeded custom rails) run the installed ranker, or the Wave 2
-                // PersonalShelf blend without one.
-                // Explicitly seeded rails (recent activity, side interests, focus rails, seeded
-                // custom rails) stay on default weights until separately confirmed.
-                var channelWeights = request.SeedIds is not { Count: > 0 }
-                    ? EmbeddingMath.Weights.PersonalShelf
-                    : null;
+                // PersonalShelf blend without one. Side interests asks for that blend too. The other
+                // seeded rails (recent activity, focus rails, seeded custom rails) stay on default
+                // weights: distribution/history/v15-small-rows.md and v16-side-interests.md.
+                var channelWeights = shelfWeights ? EmbeddingMath.Weights.PersonalShelf : null;
 
                 // Prefer semantic ("feel") matches once the embedding index is built; fall back to
                 // the genre/tag/author scan while it's still populating (or empty).

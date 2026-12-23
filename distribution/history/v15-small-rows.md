@@ -4,9 +4,11 @@ Working files: `.artifacts/reco-small-rows/` (`PROTOCOL.md` holds the rule as fr
 
 The numbers are from the run after the review of PR #380. That run takes relations released after the cutoff out of the front of Recent activity (97 of 2,066 cards on released titles, 48 of 2,382 on all), leaves the shelf's relations out of the Recommended page it is compared with, does not grade a second Side interests row on what the first one already found, and measures the weekly repeats on every week shown. No verdict changed. The rule was not touched.
 
+The grader has changed for Side interests since (`v16-side-interests.md`): both rows keep all of their starts as targets, and the tuning side reads starts outside the top 1,000 by their mean. A rerun of these pages gives slightly different numbers for that row than the ones below.
+
 ## Result
 
-Nothing ships. Recent activity, Side interests and Discover Weekly's focus keep the default weights without eligible normalisation (`weights: null` whenever a request carries `SeedIds`).
+Nothing shipped from this round. Side interests was measured again later that day on full shelves and does use `shelf` now (`v16-side-interests.md`). Recent activity and Discover Weekly's focus keep the default weights without eligible normalisation (`weights: null` whenever a request carries `SeedIds`).
 
 | row | best arm | startN, released titles, tuning readers | readers | why it stops |
 |---|---|---|---|---|
@@ -99,7 +101,7 @@ Difference against `legacyblend` on tuning readers. Shares and overlap in points
 
 ## Readers with a cut shelf
 
-The dated cohorts keep the 300 titles a reader started last. 123 of the 391 `global` readers and 177 of the 829 `reader80` readers have more, so part of their shelf is missing and titles they had read can be offered to them. Taking them out (`--uncapped`) leaves 684 different readers. This was checked after the verdicts and is not the frozen rule.
+The dated cohorts keep the 300 titles a reader started last. 123 of the 391 `global` readers and 177 of the 829 `reader80` readers have more, so the rows pick their seeds from part of the shelf. Everything they had read is still left out of the page. Taking them out (`--uncapped`) leaves 684 different readers. This was checked after the verdicts and is not the frozen rule.
 
 | row | arm | startN, released | startN, all titles | checks it fails |
 |---|---|---|---|---|
@@ -125,4 +127,4 @@ Recent activity and the weekly focus read the same. Side interests is over the b
 ## If this is opened again
 
 - Recent activity needs a change that finds titles the Recommended page does not. Moving its weights toward that page's weights cannot do that.
-- Side interests is the one row worth another look, on cohorts rebuilt with each reader's full shelf and with the rule written first. On these cohorts it needs about nine times the readers to see +0.0020.
+- Side interests was measured again on full shelves with a rule written first, and `shelf` was accepted: `v16-side-interests.md`.

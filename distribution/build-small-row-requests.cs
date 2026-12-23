@@ -12,8 +12,9 @@
 //
 //   MAKI_CONFIG_DIR=<config> MAKI_SHARED_DUMP_DIR=<dump dir> dotnet run distribution/build-small-row-requests.cs -- <cohort dir> <out dir> dev|confirm recent,side,weekly,whole
 //
-// The cohort keeps the 300 titles a reader started last, so a longer shelf is cut before the rows pick
-// their seeds. eval-small-rows.py --uncapped grades without those readers.
+// Prepare the cohorts with --max-seeds 100000. The default keeps the 300 titles a reader started last, so a
+// longer shelf is cut before the rows pick their seeds; eval-small-rows.py --uncapped grades such a cohort
+// without those readers.
 //
 // The output holds readers' lists. It never leaves the machine.
 
