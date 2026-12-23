@@ -123,6 +123,21 @@ The same comparison with a type, status or year filter on the page, tuning reade
 - Novel pages come from the genre and tag scan, because the index holds no novels. Nothing here touches them.
 - Not measured: genre and tag filters, and a filter together with chosen seeds.
 
+### Without one of the crowd files
+
+What a page loses when a downloaded file is gone. Tuning readers, the unseen cutoff, 314 rows a shape, held-out twin tables, engine with int8 factors, the same configuration with `coread-edges.*` or `reco-edges.*` left out (`filt.sh` and `grade.sh` in `.artifacts/reco-nine/`, outputs in `lane-lead/missing/`, local).
+
+| rows | missing | with every file | startN@40 | cards named after a finished title |
+|---|---|---|---|---|
+| `full` | co-read | 0.0685 | -0.0001 [-0.0006, +0.0003] | 26 to 0% |
+| `full` | votes | 0.0685 | -0.0002 [-0.0006, +0.0003] | 26 to 26% |
+| `small` | co-read | 0.0597 | -0.0001 [-0.0004, +0.0001] | 36 to 0% |
+| `small` | votes | 0.0597 | +0.0004 [-0.0006, +0.0014] | 36 to 36% |
+| `nodates` | co-read | 0.0507 | -0.0001 [-0.0005, +0.0001] | 9 to 0% |
+| `nodates` | votes | 0.0507 | -0.0006 [-0.0021, +0.0004] | 9 to 9% |
+
+With the factors in place, neither file moves a whole-shelf page. The co-read file still writes the "Fans of" captions, and page time is the same without it, so removing the channel would save nothing. "More like this" uses the votes and was not part of this.
+
 ## Limits
 
 - `small` still leaves every title that was cut from the shelf off the page. A real small library cannot do that.

@@ -325,7 +325,9 @@ internal static class SnapshotFile
     /// <summary>
     /// Whether <paramref name="path"/> starts as a file written under <paramref name="magic"/> and
     /// <paramref name="key"/>, and with <paramref name="whole"/> also ends as one. Reads a few bytes, so
-    /// damage in the middle only shows in <see cref="Load"/>.
+    /// damage in the middle only shows in <see cref="Load"/>. A file that cannot be opened right now gets
+    /// the answer that changes nothing: whole to an installer that would fetch it again, and not known
+    /// (<paramref name="whole"/> false) to <see cref="LoadDurable"/>, which would delete it.
     /// </summary>
     public static bool HasHeader(string path, ulong magic, string key, bool whole)
     {
@@ -356,9 +358,13 @@ internal static class SnapshotFile
             stream.Seek(-sizeof(ulong), SeekOrigin.End);
             return reader.ReadUInt64() == Trailer;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException)
+        catch (Exception ex) when (ex is EndOfStreamException or FormatException)
         {
             return false;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return whole;
         }
     }
 

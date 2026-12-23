@@ -324,6 +324,22 @@ public class EaseInstallerTests : IDisposable
     }
 
     [Fact]
+    public async Task ADamagedDatabase_IsReplacedOnceALoadHasFailed()
+    {
+        var cache = Cache();
+        await File.WriteAllTextAsync(_tablePath, "this is not a sqlite file");
+        await _settings.SetAsync(SettingKeys.RecommendationsEaseGeneratedAt, DateTime.UtcNow.AddDays(1).ToString("O"));
+        Publish(Build());
+
+        Assert.False((await Installer(cache).InstallAsync()).Installed);
+        Assert.Null(await cache.GetAsync());
+
+        var result = await Installer(cache).InstallAsync();
+        Assert.True(result.Installed, result.Reason);
+        Assert.NotNull(await cache.GetAsync());
+    }
+
+    [Fact]
     public async Task ATableThatCannotBeReadForAMoment_IsKept()
     {
         var cache = Cache();

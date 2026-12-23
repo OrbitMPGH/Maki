@@ -1381,6 +1381,8 @@ public class CompactGraphWireTests : IDisposable
         var share = OperatingSystem.IsWindows() ? FileShare.Delete : FileShare.None;
         using (new FileStream(path, FileMode.Open, FileAccess.Read, share))
         {
+            // Nobody has failed to load it yet, so there is no reason to fetch it again.
+            Assert.True(failed.HasArtifact());
             Assert.Null(await failed.Load());
         }
 
@@ -1428,6 +1430,22 @@ public class CompactGraphWireTests : IDisposable
         Assert.Null(await open().Load());
         Assert.Equal(what == "layout", File.Exists(path));
         Assert.False(open().HasArtifact());
+    }
+
+    [Theory]
+    [InlineData("coread")]
+    [InlineData("votes")]
+    [InlineData("cohorts")]
+    public async Task ADamagedDatabase_CountsAsMissingOnceALoadHasFailed(string which)
+    {
+        var (path, _, open) = await PlaceDurableAsync(which);
+        File.Delete(path);
+        await File.WriteAllTextAsync(Path.Combine(Path.GetDirectoryName(path)!, "live.db"), "this is not a sqlite file");
+
+        var cache = open();
+        Assert.True(cache.HasArtifact());
+        Assert.Null(await cache.Load());
+        Assert.False(cache.HasArtifact());
     }
 
     /// <summary>

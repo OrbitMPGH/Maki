@@ -56,11 +56,14 @@ public sealed class EaseCache(EaseOptions options, ILogger<EaseCache> logger)
 
     /// <summary>
     /// True when a durable file this build can read, or the legacy SQLite database, is on disk. A durable
-    /// file in another layout, cut short or not readable at the last try counts as missing, so the
-    /// installer fetches a readable one instead of calling it current.
+    /// file in another layout or cut short counts as missing, and so does either when the last load
+    /// failed, so the installer fetches a readable one instead of calling it current.
     /// </summary>
     public bool HasArtifact =>
-        (DurableLayoutIsKnown(whole: true) && !_failed.LastLoadFailed(DurablePath)) || File.Exists(options.DatabasePath);
+        (DurableLayoutIsKnown(whole: true) || File.Exists(options.DatabasePath)) && !_failed.LastLoadFailed(SourcePath);
+
+    private string SourcePath =>
+        SnapshotFile.PreferDurable(DurablePath, options.DatabasePath) ? DurablePath : options.DatabasePath;
 
     private bool DurableLayoutIsKnown(bool whole) =>
         SnapshotFile.HasHeader(DurablePath, SnapshotMagic, CompactGraphWire.DurableSnapshotKey, whole)
@@ -212,9 +215,7 @@ public sealed class EaseCache(EaseOptions options, ILogger<EaseCache> logger)
                     return raced;
                 }
 
-                var sourcePath = SnapshotFile.PreferDurable(DurablePath, options.DatabasePath)
-                    ? DurablePath
-                    : options.DatabasePath;
+                var sourcePath = SourcePath;
                 if (!File.Exists(sourcePath) || _failed.ShouldSkip(sourcePath))
                 {
                     return null;
