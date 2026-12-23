@@ -89,6 +89,37 @@ public class ArtifactCacheFailureTests : IDisposable
     }
 
     [Fact]
+    public void A_file_that_cannot_be_opened_is_present_to_an_installer_and_unknown_to_the_loader()
+    {
+        const ulong magic = 7;
+        var path = Path.Combine(_dir, "a.mkpairs");
+        using (var writer = new BinaryWriter(File.Create(path)))
+        {
+            writer.Write(magic);
+            writer.Write("key");
+            writer.Write(1L);
+        }
+
+        Assert.True(SnapshotFile.HasHeader(path, magic, "key", whole: false));
+        Assert.False(SnapshotFile.HasHeader(path, magic, "key", whole: true));
+        using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            Assert.False(SnapshotFile.HasHeader(path, magic, "key", whole: false));
+            Assert.True(SnapshotFile.HasHeader(path, magic, "key", whole: true));
+        }
+
+        // A length no string can have, right after the magic.
+        using (var stream = File.OpenWrite(path))
+        {
+            stream.Position = sizeof(ulong);
+            stream.Write([0xFF, 0xFF, 0xFF, 0xFF, 0x0F]);
+        }
+
+        Assert.False(SnapshotFile.HasHeader(path, magic, "key", whole: true));
+        Assert.False(SnapshotFile.HasHeader(path + ".gone", magic, "key", whole: true));
+    }
+
+    [Fact]
     public async Task A_corrupt_graph_is_read_once_until_the_file_changes()
     {
         var path = Path.Combine(_dir, "coread-edges.db");
