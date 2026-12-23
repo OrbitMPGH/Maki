@@ -56,6 +56,23 @@ Tuning readers, startN@40 (higher is better), the share of pages with a start in
 - **The EASE table's 20,000 titles hold 53% of the live starts**, or 67% for the average reader. At the yearly cutoffs it is 80% and 87%.
 - **Pages show too few series that are still running.** On live, 55% of what readers start is still running, against 27% of the first 20 titles on the page. Titles out for less than a year: 21% against 7%. The split between manga and manhwa matches (33% manhwa started, 35% shown).
 
+## All of 2026-12-23 together
+
+v21, v23, v24 and v25 against the engine on `dev` before them (old reader table, tree ranker). Confirm readers, from the pages of their looks. Nothing was chosen from this table. First ten and overlap in points.
+
+| shelf | before | startN@40 | a start in the first ten | overlap |
+|---|---|---|---|---|
+| `full`, live | 0.0503 | +0.0183 [+0.0127, +0.0237] | +6.1 | 0.79 +0.29 [+0.22, +0.36] |
+| `small`, live | 0.0436 | +0.0203 [+0.0150, +0.0254] | +7.3 | 0.67 +0.49 [+0.41, +0.60] |
+| `nodates`, live | 0.0296 | +0.0212 [+0.0154, +0.0271] | +8.2 | 0.68 +0.12 [+0.07, +0.18] |
+| `reads`, live | 0.0522 | +0.0174 [+0.0117, +0.0230] | +5.8 | 0.83 +0.30 [+0.23, +0.36] |
+| `full`, yearly | 0.0710 | +0.0239 [+0.0217, +0.0263] | +8.5 | 0.90 +0.05 |
+| `small`, yearly | 0.0673 | +0.0249 [+0.0227, +0.0271] | +9.7 | 0.85 +0.28 [+0.24, +0.32] |
+| `nodates`, yearly | 0.0505 | +0.0253 [+0.0231, +0.0275] | +10.1 | 0.97 -0.02 |
+| `reads`, yearly | 0.0739 | +0.0228 [+0.0206, +0.0249] | +7.7 | 0.86 +0.10 |
+
+Each step kept its overlap near 0.3 points over the step before. On `small` live the sum is +0.49, which no single record shows. A heavier page-share penalty does not take it back: at weight 6, 8 and 12 instead of 4, overlap falls by 0.04 points at most and `nodates` loses 0.0008 at 12 (tuning readers).
+
 ## Limits
 
 - `small` still leaves every title that was cut from the shelf off the page. A real small library cannot do that.
