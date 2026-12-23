@@ -93,7 +93,9 @@ public class SemanticRecommender(
     /// Optional at the end of the constructor rather than required, so the eval harness and the
     /// tests can sweep it without every existing call site having to name the shipped default.
     /// </summary>
-    private readonly RecommenderTuning _tuning = tuning ?? RecommenderTuning.Default;
+    private readonly RecommenderTuning _tuning = tuning is { ColdCandidates: true }
+        ? tuning with { FameCapRatio = 0, CommonWeight = 0 }
+        : tuning ?? RecommenderTuning.Default;
 
     /// <summary>Optional for the same reason <see cref="_tuning"/> is.</summary>
     private readonly TasteVectorTuning _tasteTuning = tasteTuning ?? TasteVectorTuning.Default;
@@ -789,6 +791,10 @@ public class SemanticRecommender(
             DropStatsIfDumpChanged();
         }
 
+        var cold = _tuning.ColdCandidates;
+        coGraph &= !cold;
+        coRead &= !cold;
+
         // The graphs live in their own files, so after an idle unload they load alongside the
         // vector index instead of after it. The awaits further down join these same loads.
         var graphCoefficient = graphWeight ?? graphTuning.Weight;
@@ -980,7 +986,7 @@ public class SemanticRecommender(
             w = w with { CoRead = coReadTuning.Weight };
         }
 
-        using var easeScores = easeLive
+        using var easeScores = easeLive && !cold
             ? await BuildEaseScoresAsync(index, seedIds, seedWeights, channelEligible, easeRawMax, ct)
             : EaseChannelScores.Empty;
         if (easeScores.HasScores)
@@ -1004,7 +1010,7 @@ public class SemanticRecommender(
         // Behavioural queries, built from whichever seeds the artifact actually covers. A seed can
         // have a text vector and no behavioural one (nobody on AniList listed it) or the reverse, so
         // the two sets are assembled independently rather than one being filtered by the other.
-        var (tasteQueries, tasteClusterShares) = tasteLive
+        var (tasteQueries, tasteClusterShares) = tasteLive && !cold
             ? BuildTasteQueries(index, seedIds, seedWeights, _tasteTuning)
             : (new List<SeedQuery>(), (double[]?)null);
 
@@ -1152,7 +1158,7 @@ public class SemanticRecommender(
                 using var scaledRanks = PagedScoreBuffer.RentDense(poolRows.Count);
                 for (var i = 0; i < poolRows.Count; i++)
                 {
-                    var stored = index.PopularityAt(poolRows[i]);
+                    var stored = _tuning.ColdCandidates ? VectorIndex.Unknown : index.PopularityAt(poolRows[i]);
                     var popRank = stored == VectorIndex.Unknown ? maxPopularity : Math.Max(1, stored);
                     scaledRanks[i] = Math.Clamp(Math.Log(popRank) / logMaxPopularity, 0, 1);
                 }
@@ -1325,7 +1331,7 @@ public class SemanticRecommender(
                         featureChunks[chunk][offset] = BuildCandidateFeatures(
                             index, cand, result,
                             RouteOf(poolIndex, pooledCount, injectedCount, coReadInjectedCount, tasteInjectedCount),
-                            easeScores.Table, coReadScores.Graph, graphScores.Graph);
+                            easeScores.Table, coReadScores.Graph, graphScores.Graph, _tuning.ColdCandidates);
                     }
 
                     keptWord |= 1UL << (poolIndex - start);
@@ -1398,7 +1404,7 @@ public class SemanticRecommender(
                 features?.Add(BuildCandidateFeatures(
                     index, candidate, result,
                     RouteOf(poolIndex, pooled.Count, injected.Count, coReadInjected.Count, tasteInjected.Count),
-                    easeScores.Table, coReadScores.Graph, graphScores.Graph));
+                    easeScores.Table, coReadScores.Graph, graphScores.Graph, _tuning.ColdCandidates));
                 scored.Add(candidate);
             }
         }
@@ -1965,7 +1971,8 @@ public class SemanticRecommender(
         int route,
         EaseTable? easeTable,
         PairGraphIndex? coReadGraph,
-        PairGraphIndex? voteGraph)
+        PairGraphIndex? voteGraph,
+        bool cold)
     {
         byte avail = 0;
         if (index.HasFeelAt(cand.Row))
@@ -1973,7 +1980,7 @@ public class SemanticRecommender(
             avail |= EmbeddingMath.AvailFeel;
         }
 
-        if (index.HasTasteAt(cand.Row))
+        if (!cold && index.HasTasteAt(cand.Row))
         {
             avail |= EmbeddingMath.AvailTaste;
         }
@@ -1997,7 +2004,7 @@ public class SemanticRecommender(
         var chapters = index.ChaptersAt(cand.Row);
         return new EmbeddingMath.CandidateFeatures(
             result.SeriesId, result.BestCosine, result.GenreSum, result.TagScore, cand.AuthorMatch ? 1 : 0,
-            index.RatingAt(cand.Row) / 100.0, result.GraphScore, result.CoReadScore, result.TasteScore,
+            (cold ? VectorIndex.Unknown : index.RatingAt(cand.Row)) / 100.0, result.GraphScore, result.CoReadScore, result.TasteScore,
             Math.Max(0, cand.Distinctiveness), result.ScaledRank, result.AvoidScore, result.TagAvoid, result.EaseScore,
             route,
             result.StoredRank == VectorIndex.Unknown ? 0 : result.StoredRank,
@@ -2147,7 +2154,7 @@ public class SemanticRecommender(
             // is a rank whose "fame" is roughly log-distributed: most good candidates cluster at
             // rank < 2000, so a linear percentile barely separates them. Log-scaling the rank
             // spreads that popular cluster out so the dial can actually reorder it.
-            var storedRank = index.PopularityAt(row);
+            var storedRank = Tuning.ColdCandidates ? VectorIndex.Unknown : index.PopularityAt(row);
             var rank = storedRank == VectorIndex.Unknown ? MaxPopularity : Math.Max(1, storedRank);
             var scaledRank = Math.Clamp(Math.Log(rank) / LogMaxPopularity, 0, 1);
             var percentile = Obscurity == 0 ? 0.5 : scaledRank;
@@ -2189,7 +2196,7 @@ public class SemanticRecommender(
                     tasteScore,
                     easeScore,
                     Math.Max(0, distinctiveness),
-                    index.HasTasteAt(row),
+                    !Tuning.ColdCandidates && index.HasTasteAt(row),
                     hasEase,
                     index.TypeAt(row),
                     candYear == VectorIndex.Unknown ? 0 : candYear);
@@ -2204,7 +2211,7 @@ public class SemanticRecommender(
                     genreSum,
                     tagScore,
                     authorMatch,
-                    index.RatingAt(row),
+                    Tuning.ColdCandidates ? VectorIndex.Unknown : index.RatingAt(row),
                     Obscurity,
                     percentile,
                     Weights,
@@ -2388,10 +2395,11 @@ public class SemanticRecommender(
         if (tuning.LanesHybrid && clusters)
         {
             return ShelfLanes.HybridSides(
-                index, seedIds, seedWeights, tuning.LanesMinShare, tuning.LanesMaxSides, tuning.LanesClusterMerge, useFeel);
+                index, seedIds, seedWeights, tuning.LanesMinShare, tuning.LanesMaxSides, tuning.LanesClusterMerge, useFeel,
+                tuning.ColdCandidates);
         }
 
-        if (tuning.LanesCluster && clusters)
+        if (tuning.LanesCluster && clusters && !tuning.ColdCandidates)
         {
             return ShelfLanes.ClusterSides(
                 index, seedIds, seedWeights, tuning.LanesMinShare, tuning.LanesMaxSides, tuning.LanesClusterMerge);
