@@ -1,6 +1,7 @@
 using Maki.Core;
 using Maki.Core.Io;
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Text;
@@ -1160,31 +1161,48 @@ public class MangaBakaLocalStore(
     /// </summary>
     public const int UnknownOwnedPilotChapters = 3;
 
-    private List<(long Id, (string? Type, string Native, double? Chapters, string? RawRels) Row)> ReadEditionRows(
-        ReadOnlySpan<long> ids, CancellationToken ct)
+    /// <summary>
+    /// The rows of <paramref name="ids"/>, which are in ascending order, and how many of the ids were done
+    /// when <paramref name="most"/> had passed.
+    /// </summary>
+    private (List<(long Id, (string? Type, string Native, double? Chapters, string? RawRels) Row)> Rows, int Done) ReadEditionRows(
+        ReadOnlySpan<long> ids, TimeSpan most, CancellationToken ct)
     {
         var rows = new List<(long, (string?, string, double?, string?))>(ids.Length);
         if (ids.IsEmpty)
         {
-            return rows;
+            return (rows, 0);
         }
 
+        var started = Stopwatch.GetTimestamp();
         using var conn = Open();
         using var cmd = conn.CreateCommand();
         cmd.CommandText =
             "SELECT id, type, native_title, total_chapters, relationships_v2 FROM series " +
-            $"WHERE id IN ({string.Join(",", ids.ToArray())})";
+            $"WHERE id IN ({string.Join(",", ids.ToArray())}) ORDER BY id";
         using var reader = cmd.ExecuteReader();
         while (reader.Read())
         {
             ct.ThrowIfCancellationRequested();
+            var id = reader.GetInt64(0);
             var chapters = double.TryParse(GetString(reader, 3), NumberStyles.Float, CultureInfo.InvariantCulture, out var n)
                 && double.IsFinite(n) ? n : (double?)null;
-            rows.Add((reader.GetInt64(0), (GetString(reader, 1), StripWhiteSpace(GetString(reader, 2)), chapters, GetString(reader, 4))));
+            rows.Add((id, (GetString(reader, 1), StripWhiteSpace(GetString(reader, 2)), chapters, GetString(reader, 4))));
+            if (most != Timeout.InfiniteTimeSpan && Stopwatch.GetElapsedTime(started) > most)
+            {
+                return (rows, ids.BinarySearch(id) + 1);
+            }
         }
 
-        return rows;
+        return (rows, ids.Length);
     }
+
+    /// <summary>
+    /// How long one connection may take over the edition rows before four share the rest. In the file cache
+    /// all of them take under 10 ms, and opening more connections made that slower; from a disk they take
+    /// several hundred.
+    /// </summary>
+    internal TimeSpan SlowEditionRead { get; init; } = TimeSpan.FromMilliseconds(25);
 
     public virtual async Task<IReadOnlySet<long>> GetOwnedEditionIdsAsync(
         IReadOnlyCollection<long> owned, IReadOnlyCollection<long> candidates, CancellationToken ct = default)
@@ -1197,9 +1215,18 @@ public class MangaBakaLocalStore(
 
         // Over a thousand rows of about 6 KB, spread over the whole dump.
         var ids = owned.Concat(candidates).Distinct().Order().ToArray();
-        var parts = await ReadInPartsAsync(
-            part => ReadEditionRows(ids.AsSpan((ids.Length * part / ReadParts)..(ids.Length * (part + 1) / ReadParts)), ct), ct);
-        var rows = parts.SelectMany(p => p).ToDictionary(r => r.Id, r => r.Row);
+        var (read, done) = ReadEditionRows(ids, SlowEditionRead, ct);
+        if (done < ids.Length)
+        {
+            var left = ids.Length - done;
+            var parts = await ReadInPartsAsync(
+                part => ReadEditionRows(
+                    ids.AsSpan((done + (left * part / ReadParts))..(done + (left * (part + 1) / ReadParts))),
+                    Timeout.InfiniteTimeSpan, ct).Rows, ct);
+            read.AddRange(parts.SelectMany(p => p));
+        }
+
+        var rows = read.ToDictionary(r => r.Id, r => r.Row);
 
         var ownedSet = owned.ToHashSet();
         var ownedKeys = new HashSet<(string Type, string Native)>(OwnedKeyComparer.Instance);

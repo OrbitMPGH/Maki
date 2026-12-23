@@ -1413,6 +1413,32 @@ public class MangaBakaLocalStoreTests : IDisposable
         Assert.Equal([2L, 24L], found.Order());
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(60_000)]
+    public async Task GetOwnedEditionIdsAsync_finds_the_same_however_soon_the_read_is_shared(int slowMs)
+    {
+        for (var id = 1; id <= 40; id++)
+        {
+            _db.AddSeries(id, $"Owned {id}", nativeTitle: $"題 {id}", totalChapters: "40");
+            _db.AddSeries(100 + id, $"Pilot {id}", nativeTitle: $"題 {id}", totalChapters: "1",
+                relationshipsV2: $$"""[{"to_series_id": {{id}}, "relation_type": "alternative"}]""");
+        }
+
+        var store = new MangaBakaLocalStore(
+            new MangaBakaDumpOptions(_db.Path, Path.GetTempPath()), NullLogger<MangaBakaLocalStore>.Instance)
+        {
+            SlowEditionRead = TimeSpan.FromMilliseconds(slowMs),
+        };
+
+        // 500 and up are not in the dump.
+        var found = await store.GetOwnedEditionIdsAsync(
+            [.. Enumerable.Range(1, 40).Select(i => (long)i)], [.. Enumerable.Range(101, 40).Select(i => (long)i), 500, 501]);
+
+        Assert.Equal(Enumerable.Range(101, 40).Select(i => (long)i), found.Order());
+    }
+
     [Fact]
     public async Task GetOwnedEditionIdsAsync_with_an_unknown_owned_count_drops_only_a_short_pilot()
     {
