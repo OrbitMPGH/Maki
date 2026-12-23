@@ -73,6 +73,23 @@ v21, v23, v24 and v25 against the engine on `dev` before them (old reader table,
 
 Each step kept its overlap near 0.3 points over the step before. On `small` live the sum is +0.49, which no single record shows. A heavier page-share penalty does not take it back: at weight 6, 8 and 12 instead of 4, overlap falls by 0.04 points at most and `nodates` loses 0.0008 at 12 (tuning readers).
 
+### What it costs
+
+`dev` at 0fbf4900c with its published files against v29 with the release files of 2026-12-23, in the running app on a desktop, on a copy of the 126-title demo library. Four starts of each, the start order swapped in turn. Medians.
+
+| | `dev` | all of it |
+|---|---|---|
+| a whole-shelf page | 89 ms | 93 ms (paired difference +1.9, 120 pages) |
+| the same behind the manhwa filter | 71 ms | 76 ms (+3.6, 48 pages) |
+| Recent activity | 43 ms | 46 ms (-0.1, 48) |
+| Side interests | 53 ms | 56 ms (-1.6, 48) |
+| CPU of a whole-shelf page, mean | 310 ms | 323 ms, within the noise of the runs |
+| working set after the first page | 272 MB | 277 MB |
+| working set at the end | 298 MB | 304.5 MB |
+| private memory | 103 MB | 103 MB |
+
+The larger costs in `v25-factor-model.md` are from before its last speed-up and v29. Other library sizes were not measured again.
+
 ### Pages behind a filter
 
 The same comparison with a type, status or year filter on the page, tuning readers, held-out twin tables, engine of v23 to v25. Only starts that pass the filter count, and a reader without one is left out. Overlap in points.
