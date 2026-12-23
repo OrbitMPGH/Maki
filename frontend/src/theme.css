@@ -1224,8 +1224,21 @@ html[data-scroll='inner'] .mantine-AppShell-main::before {
 html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
   height: var(--app-shell-header-offset, 0rem);
 }
-/* Set for a moment while the page scrolls under a mouse (lib/pageScrolling.ts). On the children, not
-   <main> itself, which is the scroller in the inner mode and must keep taking the wheel. */
+/* Up for a moment while the page scrolls under a mouse (lib/pageScrolling.ts): it takes the pointer in
+   place of the page. Beneath the top bar and the sidebar, above everything in the page. In a layer of
+   its own: sharing the top bar's, it would leave that bar's text with softer edges. */
+.scroll-shield {
+  position: fixed;
+  inset: 0;
+  z-index: 98;
+  pointer-events: none;
+  will-change: transform;
+}
+.scroll-shield[data-up] {
+  pointer-events: auto;
+}
+/* The same where a shield would be in the way. On the children, not <main> itself, which is the
+   scroller in the inner mode and must keep taking the wheel. */
 #main[data-scrolling] > * {
   pointer-events: none;
 }
