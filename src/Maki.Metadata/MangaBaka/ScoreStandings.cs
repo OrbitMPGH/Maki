@@ -196,8 +196,9 @@ public class ScoreStandings(
                 SnapshotPath, SnapshotMagic, SnapshotKey(info.LastWriteTimeUtc.Ticks, info.Length), ReadGroups);
             return groups is null ? null : ToSnapshot(groups, info.LastWriteTimeUtc.Ticks, info.Length);
         }
-        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
+        catch (Exception)
         {
+            // Damage can surface as nearly anything, a FormatException from a string's length included.
             return null;
         }
     }

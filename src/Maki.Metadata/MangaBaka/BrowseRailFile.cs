@@ -61,8 +61,9 @@ public sealed class BrowseRailFile(MangaBakaDumpOptions options)
             });
             return rails is null ? null : (day, rails);
         }
-        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
+        catch (Exception)
         {
+            // Damage can surface as nearly anything, a FormatException from a string's length included.
             return null;
         }
     }

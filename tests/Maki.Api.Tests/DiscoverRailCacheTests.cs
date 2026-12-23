@@ -170,6 +170,41 @@ public class DiscoverRailCacheTests
         }
     }
 
+    [Fact]
+    public async Task A_warm_up_does_not_take_over_rails_read_from_the_dump_an_install_replaced()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "maki-tests", "rails-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var dump = Path.Combine(dir, "mangabaka.db");
+            File.WriteAllText(dump, "dump");
+            var store = new CountingStore();
+            var discover = new DiscoverService(
+                store, null!, null!, null!, NullLogger<DiscoverService>.Instance,
+                new BrowseRailFile(new MangaBakaDumpOptions(dump, dir)));
+            await discover.GetGenreFeedsAsync(refresh: false, ContentRating.Suggestive);
+            var genres = store.Queries;
+            await discover.GetFeedsAsync(refresh: false, ContentRating.Suggestive);
+            var feeds = store.Queries - genres;
+
+            store.Gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var reader = discover.GetFeedsAsync(refresh: false, ContentRating.Safe);
+            await store.Entered.Task.WaitAsync(Timeout);
+            File.SetLastWriteTimeUtc(dump, DateTime.UtcNow.AddMinutes(1));
+            var warm = discover.WarmAsync(ContentRating.Safe);
+            store.Gate.SetResult();
+            await reader.WaitAsync(Timeout);
+            await warm.WaitAsync(Timeout);
+
+            Assert.Equal((feeds * 3) + (genres * 2), store.Queries);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
     private sealed class RichBrowseStore() : MangaBakaLocalStore(
         new MangaBakaDumpOptions("", ""), NullLogger<MangaBakaLocalStore>.Instance)
     {

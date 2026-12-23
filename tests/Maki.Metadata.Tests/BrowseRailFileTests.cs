@@ -81,6 +81,15 @@ public sealed class BrowseRailFileTests : IDisposable
         var bytes = File.ReadAllBytes(_file.PathFor("test"));
         File.WriteAllBytes(_file.PathFor("test"), bytes[..^12]);
         Assert.Null(_file.TryRead("test", stamp.Source));
+
+        // A string whose length cannot be read, first in the key and then in a card.
+        foreach (var at in new[] { 8, bytes.AsSpan().IndexOf("\u0007Title 1"u8) })
+        {
+            var damaged = bytes.ToArray();
+            damaged.AsSpan(at, 6).Fill(0xFF);
+            File.WriteAllBytes(_file.PathFor("test"), damaged);
+            Assert.Null(_file.TryRead("test", stamp.Source));
+        }
     }
 
     [Fact]

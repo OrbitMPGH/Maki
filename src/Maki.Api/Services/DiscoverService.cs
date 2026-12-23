@@ -405,8 +405,9 @@ public class DiscoverService(
     /// One rail set per ceiling, always built to <see cref="RefillRailSize"/> and cut to the depth
     /// asked for. A fresh entry is served without waiting; so is an expired one while another build
     /// of the same set is running, because a rebuild must not stall every reader of a shared page. A
-    /// refresh always waits its turn and rebuilds, or a warm-up after a dump install could keep the
-    /// old rails for another twelve hours.
+    /// refresh and a warm-up always wait their turn, and take the build they waited for only when it
+    /// read the dump that is there now, or the old rails could stay for another twelve hours after an
+    /// install.
     /// </summary>
     /// <param name="forNewDay">
     /// Turns rails built on another day into today's, or null when the day makes no difference to them.
@@ -425,14 +426,15 @@ public class DiscoverService(
         await set.Build.WaitAsync(ct);
         try
         {
+            var stamp = savedRails?.CurrentStamp(BuildIdentity);
             if (set.Entries.TryGetValue(ceiling, out var raced) && Fresh(raced)
-                && (load == RailLoad.Cached || !ReferenceEquals(raced, hit)))
+                && (load == RailLoad.Cached
+                    || (!ReferenceEquals(raced, hit) && raced.Stamp?.Source == stamp?.Source)))
             {
                 return Slice(raced.Rails, depth);
             }
 
             var name = $"{set.Name}-{ceiling}";
-            var stamp = savedRails?.CurrentStamp(BuildIdentity);
             CachedRails? kept = null;
             if (load != RailLoad.Rebuild && stamp is not null)
             {

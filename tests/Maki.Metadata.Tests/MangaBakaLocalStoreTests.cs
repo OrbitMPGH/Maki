@@ -362,6 +362,38 @@ public class MangaBakaLocalStoreTests : IDisposable
     }
 
     [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(3)]
+    [InlineData(1001)]
+    public async Task A_shared_read_gives_every_part_its_own_stretch(int count)
+    {
+        _db.AddSeries(1, "Berserk");
+        using var first = MangaBakaLocalStore.OpenStamped(_db.Path);
+
+        var parts = await Store.ReadInPartsAsync(first, count, (_, from, to) => new { from, to }, CancellationToken.None);
+
+        Assert.Equal(Math.Min(count, Math.Clamp(Environment.ProcessorCount, 1, 4)), parts.Count);
+        Assert.Equal(count, parts.Sum(p => p.to - p.from));
+        Assert.All(parts, p => Assert.True(p.to > p.from));
+        Assert.All(parts.Zip(parts.Skip(1)), pair => Assert.Equal(pair.First.to, pair.Second.from));
+    }
+
+    [Fact]
+    public async Task A_shared_read_stays_on_the_dump_it_began_on_when_another_is_installed()
+    {
+        _db.AddSeries(1, "Berserk");
+        using var first = MangaBakaLocalStore.OpenStamped(_db.Path);
+        File.SetLastWriteTimeUtc(_db.Path, DateTime.UtcNow.AddMinutes(1));
+
+        var part = Assert.Single(await Store.ReadInPartsAsync(
+            first, 1000, (conn, from, to) => new { conn, from, to }, CancellationToken.None));
+
+        Assert.Same(first, part.conn);
+        Assert.Equal((0L, 1000L), (part.from, part.to));
+    }
+
+    [Theory]
     [InlineData("what was I meant to call this mess")]
     [InlineData("mess this call to meant I was what that wouldn't go away")]
     [InlineData("what was I ment to call ths mes that wouldn’t go awya")]

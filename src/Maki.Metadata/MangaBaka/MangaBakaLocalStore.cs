@@ -888,13 +888,8 @@ public class MangaBakaLocalStore(
         using var last = conn.CreateCommand();
         last.CommandText = $"SELECT rowid FROM {MangaBakaDumpService.SearchTableName} ORDER BY rowid DESC LIMIT 1";
         var rows = (await last.ExecuteScalarAsync(ct) as long? ?? after) - after;
-        var parts = await ReadInPartsAsync(part =>
-        {
-            using var own = Open();
-            return ReadNearTitles(
-                own, expression, normalized, letters, budget,
-                after + rows * part / ReadParts, after + rows * (part + 1) / ReadParts, int.MaxValue, ct).Found;
-        }, ct);
+        var parts = await ReadInPartsAsync(conn, rows, (own, from, to) => ReadNearTitles(
+            own, expression, normalized, letters, budget, after + from, after + to, int.MaxValue, ct).Found, ct);
         foreach (var part in parts)
         {
             Keep(part);
@@ -909,8 +904,38 @@ public class MangaBakaLocalStore(
     /// <summary>How many connections share a read of many scattered rows, for a disk that serves several at once.</summary>
     private static readonly int ReadParts = Math.Clamp(Environment.ProcessorCount, 1, 4);
 
-    private static async Task<T[]> ReadInPartsAsync<T>(Func<int, T> read, CancellationToken ct) =>
-        await Task.WhenAll(Enumerable.Range(0, ReadParts).Select(part => Task.Run(() => read(part), ct)));
+    /// <summary>
+    /// Reads <paramref name="count"/> items, numbered from 0, over several connections, each given its own
+    /// stretch. <paramref name="first"/> is the connection the read began on: when a part opens another dump
+    /// than that one, because an install replaced the file in between, it reads everything instead.
+    /// </summary>
+    internal async Task<IReadOnlyList<T>> ReadInPartsAsync<T>(
+        SqliteConnection first, long count, Func<SqliteConnection, long, long, T> read, CancellationToken ct)
+        where T : class
+    {
+        if (count <= 0)
+        {
+            return [];
+        }
+
+        var parts = (int)Math.Min(ReadParts, count);
+        if (parts > 1 && ConnectionStamps.TryGetValue(first, out var dump))
+        {
+            var found = await Task.WhenAll(Enumerable.Range(0, parts).Select(part => Task.Run(() =>
+            {
+                using var own = Open();
+                return ConnectionStamps.TryGetValue(own, out var opened) && opened == dump
+                    ? read(own, count * part / parts, count * (part + 1) / parts)
+                    : null;
+            }, ct)));
+            if (found.All(part => part is not null))
+            {
+                return found!;
+            }
+        }
+
+        return [read(first, 0, count)];
+    }
 
     /// <summary>
     /// The near titles among the rows after <paramref name="after"/> up to and including
@@ -1165,17 +1190,11 @@ public class MangaBakaLocalStore(
     /// The rows of <paramref name="ids"/>, which are in ascending order, and how many of the ids were done
     /// when <paramref name="most"/> had passed.
     /// </summary>
-    private (List<(long Id, (string? Type, string Native, double? Chapters, string? RawRels) Row)> Rows, int Done) ReadEditionRows(
-        ReadOnlySpan<long> ids, TimeSpan most, CancellationToken ct)
+    private static (List<(long Id, (string? Type, string Native, double? Chapters, string? RawRels) Row)> Rows, int Done) ReadEditionRows(
+        SqliteConnection conn, ReadOnlySpan<long> ids, TimeSpan most, CancellationToken ct)
     {
         var rows = new List<(long, (string?, string, double?, string?))>(ids.Length);
-        if (ids.IsEmpty)
-        {
-            return (rows, 0);
-        }
-
         var started = Stopwatch.GetTimestamp();
-        using var conn = Open();
         using var cmd = conn.CreateCommand();
         cmd.CommandText =
             "SELECT id, type, native_title, total_chapters, relationships_v2 FROM series " +
@@ -1215,18 +1234,14 @@ public class MangaBakaLocalStore(
 
         // Over a thousand rows of about 6 KB, spread over the whole dump.
         var ids = owned.Concat(candidates).Distinct().Order().ToArray();
-        var (read, done) = ReadEditionRows(ids, SlowEditionRead, ct);
-        if (done < ids.Length)
+        Dictionary<long, (string? Type, string Native, double? Chapters, string? RawRels)> rows;
+        using (var conn = Open())
         {
-            var left = ids.Length - done;
-            var parts = await ReadInPartsAsync(
-                part => ReadEditionRows(
-                    ids.AsSpan((done + (left * part / ReadParts))..(done + (left * (part + 1) / ReadParts))),
-                    Timeout.InfiniteTimeSpan, ct).Rows, ct);
-            read.AddRange(parts.SelectMany(p => p));
+            var (read, done) = ReadEditionRows(conn, ids, SlowEditionRead, ct);
+            var parts = await ReadInPartsAsync(conn, ids.Length - done, (own, from, to) => ReadEditionRows(
+                own, ids.AsSpan((done + (int)from)..(done + (int)to)), Timeout.InfiniteTimeSpan, ct).Rows, ct);
+            rows = read.Concat(parts.SelectMany(p => p)).ToDictionary(r => r.Id, r => r.Row);
         }
-
-        var rows = read.ToDictionary(r => r.Id, r => r.Row);
 
         var ownedSet = owned.ToHashSet();
         var ownedKeys = new HashSet<(string Type, string Native)>(OwnedKeyComparer.Instance);

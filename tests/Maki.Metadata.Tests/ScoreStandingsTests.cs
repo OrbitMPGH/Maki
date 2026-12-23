@@ -180,6 +180,24 @@ public class ScoreStandingsTests : IDisposable
         Assert.Equal(bytes, File.ReadAllBytes(built.SnapshotPath));
     }
 
+    /// <summary>A string whose length cannot be read fails with another exception than a file cut short.</summary>
+    [Fact]
+    public async Task A_saved_file_with_an_unreadable_name_is_rebuilt()
+    {
+        SeedManga(15);
+        var built = Standings();
+        var before = await built.GetAsync("manga", 75);
+        var bytes = File.ReadAllBytes(built.SnapshotPath);
+        var damaged = bytes.ToArray();
+        var name = bytes.AsSpan().IndexOf("\u0005manga"u8);
+        Assert.True(name > 0);
+        damaged.AsSpan(name, 6).Fill(0xFF);
+        File.WriteAllBytes(built.SnapshotPath, damaged);
+
+        Assert.Equivalent(before, await Standings().GetAsync("manga", 75), strict: true);
+        Assert.Equal(bytes, File.ReadAllBytes(built.SnapshotPath));
+    }
+
     [Fact]
     public async Task A_saved_file_of_another_dump_is_not_used()
     {

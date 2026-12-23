@@ -143,14 +143,16 @@ public class CoverAccentCache
             }
         }
 
-        cache[seriesId] = (version.Value, hex);
         if (failed)
         {
             // Remembered for this run only: a share that was offline must not cost the cover its colour for good.
+            // Marked before it is published, or a save in between would write it.
             unread[seriesId] = 0;
+            cache[seriesId] = (version.Value, null);
         }
         else
         {
+            cache[seriesId] = (version.Value, hex);
             unread.TryRemove(seriesId, out _);
             QueueSave();
         }
