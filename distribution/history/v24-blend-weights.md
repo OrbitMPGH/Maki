@@ -121,6 +121,28 @@ Taken once, on 1,800 readers nobody had looked at for these two rows (v15 took n
 
 Both cohorts gain on both rows. Side interests got no look, because v16 already read its confirm side.
 
+## Which seeds Recent activity uses (not changed)
+
+Recent activity takes the six series read last. They already fade a little: `TasteWeights` gives a finished series read today 1.8, one read five months ago 1.58, and never less than 1.18 for age. More seeds and a stronger fade were tested on the 841 tuning readers with the row's shipped weights, against six seeds. To ship, an arm needed startN +0.003 with both cohorts up, or level startN with clearly more starts outside the Recommended page. The limits were repeats of that page +0.5 points, overlap +0.05 and top 1k +0.5 at the upper end. **No arm meets them.**
+
+The fade halves a seed's weight every so many days before the reader's newest read (`dateshelf`), in place of the plain rule. **Bold** fails, and the last three columns are in points with the upper end of the interval.
+
+| seeds | startN (0.0727) | starts outside the page (0.0351) | repeats (31.6%) | top 1k (26.3%) | overlap (1.00) |
+|---|---|---|---|---|---|
+| 6, halving in 90 days | **-0.0021 [-0.0040, -0.0002]** | -0.0015 [-0.0032, +0.0000] | +0.02 (+0.46) | -0.93 (-0.48) | -0.05 (-0.02) |
+| 8 | +0.0050 [+0.0022, +0.0077] | +0.0017 [-0.0005, +0.0041] | **+2.70 (+3.20)** | **+0.51 (+1.09)** | **+0.06 (+0.09)** |
+| 8, halving in 180 days | +0.0042 [+0.0016, +0.0069] | +0.0002 [-0.0022, +0.0025] | **+3.90 (+4.38)** | **-0.03 (+0.56)** | **+0.03 (+0.07)** |
+| 8, page-share weight 28 | +0.0039 [+0.0011, +0.0067] | +0.0014 [-0.0010, +0.0039] | **+1.53 (+2.04)** | -1.51 (-0.94) | +0.01 (+0.05) |
+| 8, page-share weight 40 | **+0.0018 [-0.0011, +0.0046]** | +0.0010 [-0.0013, +0.0035] | -0.17 (+0.41) | -4.02 (-3.39) | -0.02 (+0.02) |
+| 10 | +0.0059 [+0.0028, +0.0091] | +0.0005 [-0.0019, +0.0030] | **+4.80 (+5.46)** | **+0.83 (+1.58)** | **+0.11 (+0.16)** |
+| 10, halving in 180 days | +0.0055 [+0.0024, +0.0086] | -0.0003 [-0.0027, +0.0021] | **+6.36 (+6.94)** | **+0.19 (+0.87)** | **+0.08 (+0.12)** |
+
+- **More seeds find more starts, and most of the gain is titles the Recommended page already shows.** Starts outside that page do not clearly rise in any arm. At page-share weight 40 eight seeds repeat no more than six do, and the gain is no longer clear. The two page-share arms were added after the first results.
+- **A stronger fade finds fewer starts.** The arms above were picked with the reader table's score alone, without the engine: 3, 4, 6, 8, 10 and 15 seeds, each plain and halving in 30, 60, 90 and 180 days. Three or four seeds lost in every form, 15 repeated the page by 9 points more, and no fade beat the plain weights by more than noise. Dropping older seeds past the first six (five arms, cut at 30 to 180 days) did not beat the same number of seeds without a cut. This step used one whole cohort and every second reader of the other.
+- **By reader:** eight seeds gain in every third by shelf size and by the time the last six reads span. The gain is smallest where that span is over 61 days (+0.0025 [-0.0022, +0.0072]), and repeats rise by 1.7 points or more in every group.
+- **Fewer recent series:** the number of seeds changes nothing for a reader with one to five. With the list cut to two, three and five seeds, halving in 90 days gives +0.0001, -0.0009 and -0.0021 [-0.0037, -0.0005]. One seed has nothing to fade against.
+- **Weekly focus:** halving in 90 days costs 0.0028 [0.0006, 0.0050], and 180 days gives -0.0014 [-0.0033, +0.0004]. Starts outside the page do not rise. The 180-day arm shows fewer famous titles (-2.9 points).
+
 ## Whole shelf, table without factors
 
 Momentum table (`c1.db`), no ranker, weight 8 against 1. `passed` and overlap in points.
@@ -166,7 +188,7 @@ v8 held the weight at 1 because 4 filled a romance-heavy page with long webtoons
 ## Limits
 
 - Custom rails with seeds, chosen seeds and the taste page's groups were graded on human pairs of three seeds and on the seeds of the rows above, not on real requests of their own.
-- Recent activity always has six seeds in the benchmark. In the app it can have one to six.
+- Recent activity always has six seeds in the benchmark. In the app it can have one to six, and the shorter lists above are cut from longer ones.
 - The rows were not graded on unreleased titles, and the weekly focus only on the 160 titles the selector reads, not on its picks.
 - The rule that the factors need two known seeds came after the confirm look. On tuning readers it changes 29 of 2,439 Side interests requests (startN +0.0001 [+0.0000, +0.0002]), 5 of 4,880 weekly focus requests, none of 1,220 for Recent activity and no whole shelf.
 - Side interests has no clean confirm side left (v16 read it), so its setting rests on tuning readers alone, and its interval starts at +0.0003.

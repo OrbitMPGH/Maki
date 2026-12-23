@@ -285,6 +285,46 @@ internal static class SnapshotFile
         return mapping is null ? LoadCopy(path, magic, key, body) : LoadMapped(mapping, magic, key, body);
     }
 
+    /// <summary>
+    /// Whether <paramref name="path"/> starts as a file written under <paramref name="magic"/> and
+    /// <paramref name="key"/>, and with <paramref name="whole"/> also ends as one. Reads a few bytes, so
+    /// damage in the middle only shows in <see cref="Load"/>.
+    /// </summary>
+    public static bool HasHeader(string path, ulong magic, string key, bool whole)
+    {
+        try
+        {
+            if (!BitConverter.IsLittleEndian || !File.Exists(path))
+            {
+                return false;
+            }
+
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 256);
+            using var reader = new BinaryReader(stream, Encoding.UTF8, leaveOpen: true);
+            if (stream.Length < 16 || reader.ReadUInt64() != magic || reader.ReadString() != key)
+            {
+                return false;
+            }
+
+            if (!whole)
+            {
+                return true;
+            }
+
+            if (stream.Length - stream.Position < sizeof(ulong))
+            {
+                return false;
+            }
+
+            stream.Seek(-sizeof(ulong), SeekOrigin.End);
+            return reader.ReadUInt64() == Trailer;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException)
+        {
+            return false;
+        }
+    }
+
     private static T? LoadCopy<T>(string path, ulong magic, string key, Func<BinaryReader, T?> body) where T : class
     {
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, StreamBufferSize, FileOptions.SequentialScan);
