@@ -1174,10 +1174,11 @@ SemanticRecommender RecommenderFor(
 }
 
 // The engine drops back to the linear blend without an error when a layer the ranker needs is
-// missing. A page graded under a ranker's name has to have been ordered by it.
+// missing. A page graded under a ranker's name has to have been ordered by it, unless `rankeroptional`
+// lets the engine choose as the app does. `rankedRows` beside the picks then says which pages it ordered.
 static void RequireRanked(Variant variant, SemanticRecommender recommender, long rankedBefore, int picks)
 {
-    if (variant.RankerPath is not null && picks > 0 && recommender.RankedRequests == rankedBefore)
+    if (variant.RankerPath is not null && !variant.RankerOptional && picks > 0 && recommender.RankedRequests == rankedBefore)
     {
         throw new InvalidOperationException(
             $"variant '{variant.Name}' asks for the ranker {variant.RankerPath}, but the engine ranked this page "
@@ -2354,6 +2355,10 @@ List<Request> BuildJsonlRequests()
             ? ids.EnumerateArray().Select(e => e.GetInt64()).ToHashSet()
             : [];
 
+        IReadOnlyList<string>? Names(string name) => root.TryGetProperty(name, out var names)
+            ? names.EnumerateArray().Select(e => e.GetString()!).ToList()
+            : null;
+
         Dictionary<long, DateTime> DayMap(string name) => root.TryGetProperty(name, out var days)
             ? days.EnumerateObject().ToDictionary(
                 p => long.Parse(p.Name, CultureInfo.InvariantCulture),
@@ -2417,6 +2422,9 @@ List<Request> BuildJsonlRequests()
                 : [],
             Cutoff = cutoffDate,
             FilterTag = root.TryGetProperty("filter_tag", out var tagEl) ? tagEl.GetString() : null,
+            FilterTypes = Names("filter_types"),
+            FilterStatuses = Names("filter_statuses"),
+            FilterYearMin = root.TryGetProperty("filter_year_min", out var yearEl) ? yearEl.GetInt32() : null,
             PoolDepth = root.TryGetProperty("pool_depth", out var depthEl) && depthEl.ValueKind == JsonValueKind.Number ? depthEl.GetInt32() : null,
             Seeded = root.TryGetProperty("seeded", out var seededEl) && seededEl.ValueKind == JsonValueKind.True,
         });
@@ -2626,6 +2634,7 @@ async Task<ResultRow> Score(Variant variant)
     var top1k = new double[requests.Count];
     var excess = new double[requests.Count];
     var pickSets = new List<HashSet<long>>(requests.Count);
+    var rankedRows = new List<int>();
     var targetRecall = new double[TargetBounds.Length][];
     for (var t = 0; t < targetRecall.Length; t++)
     {
@@ -2652,7 +2661,13 @@ async Task<ResultRow> Score(Variant variant)
         var request = requests[i];
         var seedWeights = SeedWeightsOf(variant, request);
         var seedIds = SeedsOf(variant, request);
-        var pageFilters = request.FilterTag is { } tag ? evalFilters with { Tags = [tag] } : evalFilters;
+        var pageFilters = evalFilters with
+        {
+            Tags = request.FilterTag is { } tag ? [tag] : null,
+            Types = request.FilterTypes ?? evalFilters.Types,
+            Statuses = request.FilterStatuses,
+            YearMin = request.FilterYearMin,
+        };
         var lanes = variant.Lanes <= 0 && !request.Seeded;
 
         IReadOnlyCollection<long> ownedExcludeIds;
@@ -2849,6 +2864,10 @@ async Task<ResultRow> Score(Variant variant)
         }
 
         RequireRanked(variant, recommender, rankedBefore, ids.Count);
+        if (recommender.RankedRequests > rankedBefore)
+        {
+            rankedRows.Add(i);
+        }
 
         if (lossFunnel is not null && trace is not null)
         {
@@ -3167,6 +3186,7 @@ async Task<ResultRow> Score(Variant variant)
             },
             ["engine"] = EngineOf(variant),
             ["rankerFallbacks"] = recommender.RankerFallbacks - fallbacksAtStart,
+            ["rankedRows"] = new System.Text.Json.Nodes.JsonArray(rankedRows.Select(row => (System.Text.Json.Nodes.JsonNode?)row).ToArray()),
             // The hash of the model payload these pages came from, so a page-share table built from
             // them can only be bundled with that model (build-page-share.py, pack-ranker.cs).
             ["rankerPayloadSha256"] = activeRankerPath is not null ? RankerPayloadSha256(activeRankerPath) : null,
@@ -6241,6 +6261,12 @@ file sealed record RequestDigest(
                 }
             }
 
+            if (requests[i] is { FilterTypes: not null } or { FilterStatuses: not null } or { FilterYearMin: not null })
+            {
+                text.Append("|filter=").AppendJoin(',', requests[i].FilterTypes ?? []).Append(':')
+                    .AppendJoin(',', requests[i].FilterStatuses ?? []).Append(':').Append(requests[i].FilterYearMin);
+            }
+
             if (requests[i] is { Seeded: true } or { FilterTag: not null } or { PoolDepth: not null })
             {
                 text.Append("|row=").Append(requests[i].FilterTag).Append(':').Append(requests[i].PoolDepth)
@@ -6585,6 +6611,11 @@ file record Request(
 
     /// <summary>The one tag every pick must carry, as a side interest row filters its picks.</summary>
     public string? FilterTag { get; set; }
+
+    /// <summary>The filters of a page the reader narrowed: any of these types, any of these release statuses, from this year on.</summary>
+    public IReadOnlyList<string>? FilterTypes { get; set; }
+    public IReadOnlyList<string>? FilterStatuses { get; set; }
+    public int? FilterYearMin { get; set; }
 
     /// <summary>The pool size the app asks for on this surface, when it is not the whole-shelf 1,000.</summary>
     public int? PoolDepth { get; set; }
@@ -7277,6 +7308,7 @@ file static class Variants
         string? commonPath = null;
         string? rankerPath = null;
         var rankerOnLanes = false;
+        var rankerOptional = false;
         SeedDating? dateWeights = null;
         var airedWeight = 0.0;
         var airedMaxRank = 1000;
@@ -7721,6 +7753,10 @@ file static class Variants
                 // The app drops the ranker once a table's factors took part. This grades one that keeps it.
                 recommender = recommender with { RankerWithFactors = bool.Parse(value) };
             }
+            else if (key == "rankeroptional")
+            {
+                rankerOptional = bool.Parse(value);
+            }
             else if (key == "rankerlanes")
             {
                 rankerOnLanes = bool.Parse(value);
@@ -7820,7 +7856,7 @@ file static class Variants
         return new Variant(
             name, weights, diversity, graph, coGraph, coReadTuning, coRead, recommender, scoreWeights,
             taste, ease, easePath, obscurity, commonPath, airedWeight, airedMaxRank, airedRate, baseline,
-            priorPath, priorWeight, lanes, rankerPath, rankerOnLanes, dateWeights);
+            priorPath, priorWeight, lanes, rankerPath, rankerOnLanes, dateWeights, rankerOptional);
     }
 
     private static EmbeddingMath.Weights ApplyWeight(EmbeddingMath.Weights w, string key, string value)
@@ -7892,7 +7928,8 @@ file sealed record Variant(
     double Lanes = 0,
     string? RankerPath = null,
     bool RankerOnLanes = false,
-    SeedDating? DateWeights = null);
+    SeedDating? DateWeights = null,
+    bool RankerOptional = false);
 
 /// <summary>
 /// How a dated request weighs its seeds. The default is the app's own <see cref="TasteWeights"/> rule.
