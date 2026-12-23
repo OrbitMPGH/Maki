@@ -73,7 +73,11 @@ public sealed class FloorDecision(decimal floor)
     public List<(string Mapping, decimal Number)> MissingPages { get; } = [];
 }
 
-/// <summary>One whole upload compared with one mapping's parts, page by page or (<paramref name="Method"/> "strip") as strips.</summary>
+/// <summary>
+/// One whole upload compared with one mapping's parts, page by page or (<paramref name="Method"/> "strip") as
+/// strips. With <paramref name="Method"/> "parts" there is no whole: the parts were compared with each other,
+/// and the shares are what each pair has in common.
+/// </summary>
 public sealed record PageCheck(
     string WholeMapping, string PartsMapping, string Verdict, IReadOnlyList<double> Shares, double Cover, string Method = "pages");
 
@@ -430,11 +434,18 @@ public static partial class ChapterReconciler
     /// stored before strips existed are fetched again. A mapping still waiting on evidence never holds up
     /// another mapping whose parts already matched: those fold, and the waiting ones move to
     /// <see cref="FloorDecision.Waiting"/>. <paramref name="hashesOf"/> gives a chapter's stored hashes, or
-    /// null when none are stored. Only a merged floor is touched: page counts and the pair rule nominate,
-    /// the pages decide.
+    /// null when none are stored. Page counts and the pair rule nominate, the pages decide. An agreed split
+    /// below the newest floor has no whole to hold it to, so its parts are held to each other
+    /// (<see cref="CheckParts"/>); no other floor is touched.
     /// </summary>
     public static void CheckPages(FloorDecision d, Func<string, decimal, PageEvidence?> hashesOf)
     {
+        if (d is { State: FoldState.AgreedSplit, Fold: true })
+        {
+            CheckParts(d, hashesOf);
+            return;
+        }
+
         if (d.State != FoldState.Merged)
         {
             return;
@@ -546,6 +557,65 @@ public static partial class ChapterReconciler
         {
             Settle(d, FoldState.Keep, d.PageChecks.All(c => c.Verdict == nameof(PageMatchVerdict.Unsure)) ? "pagesUnsure" : "pagesDiffer");
             d.Fold = false;
+        }
+    }
+
+    /// <summary>
+    /// No source lists the whole, so nothing shows that x.1 and x.2 make up x: sites also number one chapter
+    /// from two groups that way, and joining those would show it twice. The parts become x only when every
+    /// mapping lists the same run and no two parts of any mapping share their pages
+    /// (<see cref="ChapterPageMatch.CompareParts"/>). Rows are shared between mappings by number, so one
+    /// mapping that differs, or is still to be hashed, holds the floor for all of them.
+    /// </summary>
+    private static void CheckParts(FloorDecision d, Func<string, decimal, PageEvidence?> hashesOf)
+    {
+        d.Nominated = d.Reason;
+        d.Fold = false;
+        var runs = d.Parts.Values.ToList();
+        if (runs.Any(r => r.Contains(d.Floor)))
+        {
+            // "f, f.2": the row of f is part 1 itself, and its links and reads stand for part 1 only.
+            Settle(d, FoldState.Keep, "partOneIsTheWholeNumber");
+            return;
+        }
+
+        if (runs.Any(r => !r.SequenceEqual(runs[0])))
+        {
+            Settle(d, FoldState.Keep, "partsDisagree");
+            return;
+        }
+
+        var verdicts = new List<PartsVerdict>();
+        foreach (var (mapping, numbers) in d.Parts)
+        {
+            var parts = numbers.Select(n => hashesOf(mapping, n)).ToList();
+            var missing = numbers.Where((_, i) => parts[i]?.Strip is null).ToList();
+            if (missing.Count > 0)
+            {
+                d.MissingPages.AddRange(missing.Select(n => (mapping, n)));
+                continue;
+            }
+
+            var result = ChapterPageMatch.CompareParts([.. parts.OfType<PageEvidence>()]);
+            d.PageChecks.Add(new PageCheck(
+                string.Empty, mapping, result.Verdict.ToString(), [.. result.Shares.Select(s => Math.Round(s, 2))], 0, "parts"));
+            verdicts.Add(result.Verdict);
+        }
+
+        if (verdicts.Any(v => v != PartsVerdict.Separate))
+        {
+            // Settled whatever the others say, so nothing more is fetched for it.
+            d.MissingPages.Clear();
+            Settle(d, FoldState.Keep, verdicts.Contains(PartsVerdict.Overlap) ? "partsOverlap" : "partsUnsure");
+        }
+        else if (d.MissingPages.Count > 0)
+        {
+            Settle(d, FoldState.Pending, "needsPageCheck");
+        }
+        else
+        {
+            Settle(d, FoldState.AgreedSplit, "partsSeparate");
+            d.Fold = true;
         }
     }
 

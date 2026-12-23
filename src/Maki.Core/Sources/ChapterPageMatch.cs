@@ -19,6 +19,21 @@ public enum PageMatchVerdict
     Unsure,
 }
 
+public enum PartsVerdict
+{
+    /// <summary>No two parts hold the same pages: they are pieces of one chapter.</summary>
+    Separate,
+
+    /// <summary>Two parts hold the same pages: one chapter listed twice, by two groups for instance.</summary>
+    Overlap,
+
+    /// <summary>Too few pages with any detail, or no strip, to say either way.</summary>
+    Unsure,
+}
+
+/// <param name="Shares">Per pair of parts, the larger of the two shares found in both.</param>
+public sealed record PartsResult(PartsVerdict Verdict, IReadOnlyList<double> Shares);
+
 /// <param name="Shares">Per part, the share of its detailed pages found in the whole.</param>
 /// <param name="Cover">The share of the whole's detailed pages the parts account for.</param>
 public sealed record PageMatchResult(PageMatchVerdict Verdict, IReadOnlyList<double> Shares, double Cover);
@@ -70,6 +85,20 @@ public static class ChapterPageMatch
     private const int MaxWindowGap = 92;
 
     /// <summary>
+    /// Two parts sharing this much of the shorter one, in reading order, are one chapter twice. Two scans
+    /// of one chapter shared 0.29 of their windows or more, real halves 0.15 at most (0.23 of their pages,
+    /// at the wider <see cref="PartsPageDistance"/>), over 42 pairs on 2026-12-23. Halves above either
+    /// limit stay apart, which only looks untidy.
+    /// </summary>
+    public const double MaxSharedWindows = 0.20;
+
+    /// <inheritdoc cref="MaxSharedWindows"/>
+    public const double MaxSharedPages = 0.25;
+
+    /// <summary>Two groups' scans of one page differ more than one scan served twice (<see cref="MaxDistance"/>).</summary>
+    private const int PartsPageDistance = 14;
+
+    /// <summary>
     /// Matching window pairs the sparse alignment keeps at most (8 bytes each). Strips of repetitive
     /// texture (screentone) can match almost everywhere; past this the answer is Unsure, never a match.
     /// </summary>
@@ -80,6 +109,8 @@ public static class ChapterPageMatch
     /// cost about a second, so a floor that settled on Differ is not compared again until a strip changes.
     /// </summary>
     private static readonly ConcurrentDictionary<string, PageMatchResult> StripVerdicts = new(StringComparer.Ordinal);
+
+    private static readonly ConcurrentDictionary<string, PartsResult> PartsVerdicts = new(StringComparer.Ordinal);
 
     private const int StripVerdictsKept = 4096;
 
@@ -113,6 +144,63 @@ public static class ChapterPageMatch
 
         StripVerdicts[key] = result;
         return result;
+    }
+
+    /// <summary>
+    /// Whether one source's x.1, x.2, ... are pieces of one chapter or the same chapter more than once. No
+    /// whole is needed: every pair of parts is compared both as strips and page by page.
+    /// </summary>
+    public static PartsResult CompareParts(IReadOnlyList<PageEvidence> parts)
+    {
+        if (parts.Count < 2 || parts.Any(p => p.Strip is null ||
+                                              p.Strip.Count(Detailed) < MinWindows || p.Pages.Count(Detailed) < MinPages))
+        {
+            return new PartsResult(PartsVerdict.Unsure, []);
+        }
+
+        var key = StripKey(parts[0].Pages, [.. parts.Skip(1).Select(p => p.Pages), .. parts.Select(p => p.Strip!)]);
+        if (PartsVerdicts.TryGetValue(key, out var known))
+        {
+            return known;
+        }
+
+        var shares = new List<double>();
+        var verdict = PartsVerdict.Separate;
+        for (var a = 0; a < parts.Count; a++)
+        {
+            for (var b = a + 1; b < parts.Count; b++)
+            {
+                var pages = Shared(parts[a].Pages, parts[b].Pages, PartsPageDistance, sparse: false)!.Value;
+                var windows = Shared(parts[a].Strip!, parts[b].Strip!, StripMaxDistance, sparse: true);
+                shares.Add(Math.Max(pages, windows ?? 0));
+                if (pages >= MaxSharedPages || windows >= MaxSharedWindows)
+                {
+                    verdict = PartsVerdict.Overlap;
+                }
+                else if (windows is null && verdict == PartsVerdict.Separate)
+                {
+                    verdict = PartsVerdict.Unsure;
+                }
+            }
+        }
+
+        var result = new PartsResult(verdict, shares);
+        if (PartsVerdicts.Count >= StripVerdictsKept)
+        {
+            PartsVerdicts.Clear();
+        }
+
+        PartsVerdicts[key] = result;
+        return result;
+    }
+
+    /// <summary>The share of the shorter side found in the other, in order; null when the strips match almost everywhere.</summary>
+    private static double? Shared(IReadOnlyList<ulong> a, IReadOnlyList<ulong> b, int maxDistance, bool sparse)
+    {
+        var first = a.Where(Detailed).ToArray();
+        var second = b.Where(Detailed).ToArray();
+        var matched = sparse ? AlignSparse(first, second, maxDistance) : Align(first, second, maxDistance);
+        return matched is null ? null : (double)matched.Count(m => m) / Math.Min(first.Length, second.Length);
     }
 
     private static string StripKey(IReadOnlyList<ulong> whole, IReadOnlyList<IReadOnlyList<ulong>> parts)

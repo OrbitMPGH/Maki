@@ -134,7 +134,7 @@ public class ChapterFoldPreviewService(MakiDbContext db, SourceAvailability sour
     private const int EvidenceChunk = 500;
 
     /// <summary>
-    /// The stored hashes of only the links a merged floor's page check reads. Loading them for every
+    /// The stored hashes of only the links a page check reads. Loading them for every
     /// link held the whole library's hash text while most floors never look at it.
     /// </summary>
     private async Task<Dictionary<(int MappingId, int ChapterId), PageEvidence?>> EvidenceAsync(
@@ -223,7 +223,7 @@ public class ChapterFoldPreviewService(MakiDbContext db, SourceAvailability sour
                 foreach (var d in ChapterReconciler.Decide(listings, publisher).Values.Where(d => d.State != FoldState.Plain))
                 {
                     decided.Add((series.Key, series.First().Title, language, d, byMapping, listings, byKey, idsByName));
-                    if (d.State != FoldState.Merged)
+                    if (d is not ({ State: FoldState.Merged } or { State: FoldState.AgreedSplit, Fold: true }))
                     {
                         continue;
                     }
