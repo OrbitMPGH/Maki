@@ -7691,10 +7691,6 @@ file static class Variants
             {
                 ease = ease with { FactorStandIn = double.Parse(value, CultureInfo.InvariantCulture) };
             }
-            else if (key == "factorpower")
-            {
-                ease = ease with { FactorPower = double.Parse(value, CultureInfo.InvariantCulture) };
-            }
             else if (key == "factorfit")
             {
                 ease = ease with { FactorFit = bool.Parse(value) };

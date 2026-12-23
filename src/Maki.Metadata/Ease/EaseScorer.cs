@@ -200,11 +200,6 @@ public static class EaseScorer
             {
                 var item = scores.TouchedAt(i);
                 var scaled = scores.Get(item) / max;
-                if (eligible is not null && tuning.FactorPower != 1)
-                {
-                    scaled = Math.CopySign(Math.Pow(Math.Abs(scaled), tuning.FactorPower), scaled);
-                }
-
                 scores.Set(item, isEligible is not null ? Math.Clamp(scaled, -1.0, 1.0) : Math.Max(-1, scaled));
             }
 
@@ -307,18 +302,26 @@ public static class EaseScorer
             return;
         }
 
-        var plain = tuning.FactorFit && weightUnit > 0 ? new List<double>() : null;
-        if (plain is not null)
+        // The weight scores that may be shown, best first: the values the mixed order takes below.
+        using var spreadBuffer = tuning.FactorFit && weightUnit > 0
+            ? NativeBuffer.Alloc((long)scores.TouchedCount * sizeof(double))
+            : null;
+        var spread = spreadBuffer is null ? [] : spreadBuffer.AsSpan<double>(scores.TouchedCount);
+        if (spreadBuffer is not null)
         {
-            for (var item = 0; item < table.ItemCount; item++)
+            var positive = 0;
+            for (var i = 0; i < scores.TouchedCount; i++)
             {
-                if (Has(bits, item))
+                var item = scores.TouchedAt(i);
+                if (Has(bits, item) && scores.Get(item) is > 0 and var value)
                 {
-                    plain.Add(scores.Get(item));
+                    spread[positive++] = value;
                 }
             }
 
-            plain.Sort((a, b) => b.CompareTo(a));
+            spread = spread[..positive];
+            spread.Sort();
+            spread.Reverse();
         }
 
         eligible = bits;
@@ -344,23 +347,49 @@ public static class EaseScorer
             }
         }
 
-        if (plain is not null)
+        if (spread.Length > 0)
         {
-            var order = new List<int>();
-            for (var item = 0; item < table.ItemCount; item++)
-            {
-                if (Has(bits, item))
-                {
-                    order.Add(item);
-                }
-            }
+            Spread(scores, spread, bits, table.ItemCount);
+        }
+    }
 
-            order.Sort((a, b) => scores.Get(b) != scores.Get(a) ? scores.Get(b).CompareTo(scores.Get(a)) : a.CompareTo(b));
-            var fitted = order.Select((item, i) => (item, plain[i])).ToList();
-            foreach (var (item, value) in fitted)
+    /// <summary>
+    /// Keeps the mixed order and gives it the spread of the weight scores. The mix is flat (hundreds of
+    /// titles near the best one, where the weights leave a dozen), and the blend's weight for this
+    /// channel, the injection floor and the ranker were all set on the steeper scores. The best title
+    /// takes the best weight score, the second the second, and so on. Titles past the last weight score
+    /// keep their mixed score, scaled to carry on from there, so none of them tie.
+    /// </summary>
+    private static void Spread(PagedScoreBuffer scores, ReadOnlySpan<double> values, ulong[] shown, int itemCount)
+    {
+        using var buffer = NativeBuffer.Alloc((long)itemCount * sizeof(ulong));
+        var order = buffer.AsSpan<ulong>(itemCount);
+        var count = 0;
+        for (var i = 0; i < scores.TouchedCount; i++)
+        {
+            var item = scores.TouchedAt(i);
+            if (Has(shown, item) && (float)scores.Get(item) is > 0 and var value)
             {
-                scores.Set(item, value);
+                // Sorts by falling score, then by item, so equal scores always land the same way.
+                order[count++] = ((ulong)(uint.MaxValue - BitConverter.SingleToUInt32Bits(value)) << 32) | (uint)item;
             }
+        }
+
+        if (count == 0)
+        {
+            return;
+        }
+
+        order = order[..count];
+        order.Sort();
+        // On the mixed scale, so titles left out here (seeds, titles that may not be shown) stay comparable.
+        var scale = scores.Get((int)(uint)order[0]) / values[0];
+        var fitted = Math.Min(count, values.Length);
+        var tail = values[fitted - 1] * scale / scores.Get((int)(uint)order[fitted - 1]);
+        for (var i = 0; i < count; i++)
+        {
+            var item = (int)(uint)order[i];
+            scores.Set(item, i < fitted ? values[i] * scale : scores.Get(item) * tail);
         }
     }
 

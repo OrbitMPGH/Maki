@@ -8,4 +8,5 @@ Improved personal recommendations on Discover and Home:
 - Rebalanced the personal recommendation blend and ensured filtered views (such as filtering to manhwa) keep full reader-pattern strength instead of being weakened by hidden or already-owned series.
 - The Recommended tab, and the Discover Weekly and Home picks drawn from your whole library, show more series that are still running. Finished series still appear, but fewer of them.
 - The rows for smaller interests in your library use the same blend.
+- What other readers went on to read now counts for far more series, not only the closest matches of each series you read. Small libraries gain most.
 - Recommendations powered by ongoing reading patterns no longer show "Readers who finished ... also finished this" unless the match came from a completion-only signal.

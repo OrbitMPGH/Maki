@@ -45,7 +45,7 @@ public sealed record EaseTuning
     /// How much of the score comes from the factor model in the same file (<see cref="EaseFactors"/>),
     /// from 0 (the weights alone) to 1. A file without factors scores from the weights whatever this says.
     /// </summary>
-    public double FactorShare { get; init; } = 0;
+    public double FactorShare { get; init; } = 0.65;
 
     /// <summary>
     /// Titles whose mean score is the unit each half is measured in before they are mixed, so
@@ -53,9 +53,12 @@ public sealed record EaseTuning
     /// </summary>
     public int FactorNormTitles { get; init; } = 40;
 
-    public bool FactorFit { get; init; }
-
-    public double FactorPower { get; init; } = 1;
+    /// <summary>
+    /// Give the mixed order the spread of the weight scores: best title the best weight score, second the
+    /// second, and so on. The mix alone is so flat that <see cref="Weight"/>,
+    /// <see cref="MinInjectedScore"/> and the ranker would all read it wrongly.
+    /// </summary>
+    public bool FactorFit { get; init; } = true;
 
     /// <summary>
     /// The factor file may hold more titles than the weights do. A title in no weight row has no

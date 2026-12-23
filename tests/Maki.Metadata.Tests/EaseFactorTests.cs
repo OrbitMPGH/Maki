@@ -145,7 +145,7 @@ public sealed class EaseFactorTests : IDisposable
         var table = Table(model);
         var seeds = new Dictionary<long, double> { [101] = 1.5, [102] = 0.5 };
         Func<long, bool>? eligible = filtered ? id => id % 2 == 0 : null;
-        var tuning = EaseTuning.Default with { FactorShare = share, FactorNormTitles = titles };
+        var tuning = EaseTuning.Default with { FactorShare = share, FactorNormTitles = titles, FactorFit = false };
 
         var factor = Reference(model, seeds, Settings);
         var weight = model.ToDictionary(r => r.Id, r => Weights().Where(w => w.Target == r.Id).Sum(w => seeds.GetValueOrDefault(w.Seed) * w.Weight));
@@ -225,7 +225,7 @@ public sealed class EaseFactorTests : IDisposable
         var model = Model();
         var table = Table(model);
         var seeds = new Dictionary<long, double> { [101] = 1.5, [102] = 0.5 };
-        var tuning = EaseTuning.Default with { FactorShare = share, FactorNormTitles = 3, FactorStandIn = standIn };
+        var tuning = EaseTuning.Default with { FactorShare = share, FactorNormTitles = 3, FactorStandIn = standIn, FactorFit = false };
 
         using var with = EaseScorer.ScorePaged(table, [101, 102], seeds, tuning);
         using var without = EaseScorer.ScorePaged(table, [101, 102], seeds, tuning with { FactorStandIn = 0 });
@@ -240,6 +240,42 @@ public sealed class EaseFactorTests : IDisposable
         Assert.True(table.Covers(110, tuning with { FactorShare = 0 }));
         Assert.False(table.Covers(120, tuning with { FactorShare = 0 }));
         Assert.False(table.Covers(9_999, tuning));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_mixed_order_takes_the_spread_of_the_weight_scores_and_carries_on_below_the_last_one(bool filtered)
+    {
+        var table = Table(Model());
+        long[] seeds = [101, 102];
+        Func<long, bool>? eligible = filtered ? id => id % 2 == 0 : null;
+        var tuning = EaseTuning.Default with { FactorShare = 0.6, FactorNormTitles = 3, FactorFit = true };
+        List<(long Id, double Score)> Shown(EaseTuning t)
+        {
+            using var scores = EaseScorer.ScorePaged(table, seeds, null, t, eligible);
+            return [.. Enumerable.Range(0, scores.TouchedCount)
+                .Select(i => (Id: table.ItemIdAt(scores.TouchedAt(i)), Score: scores.Get(scores.TouchedAt(i))))
+                .Where(s => !seeds.Contains(s.Id) && (eligible is null || eligible(s.Id)))
+                .OrderByDescending(s => s.Score)];
+        }
+
+        var weights = Shown(tuning with { FactorShare = 0 }).Where(s => s.Score > 0).ToList();
+        var mixed = Shown(tuning with { FactorFit = false });
+        var fitted = Shown(tuning);
+
+        Assert.Equal(filtered ? 2 : 3, weights.Count);
+        Assert.Equal(mixed.Select(s => s.Id), fitted.Select(s => s.Id));
+        Assert.Equal(weights.Select(s => s.Score), fitted.Take(weights.Count).Select(s => s.Score), (x, y) => Math.Abs(x - y) < 1e-9);
+
+        var last = weights.Count - 1;
+        var below = mixed.Skip(weights.Count).TakeWhile(s => s.Score > 0).ToList();
+        Assert.NotEmpty(below);
+        for (var i = 0; i < below.Count; i++)
+        {
+            var expected = weights[last].Score * below[i].Score / mixed[last].Score;
+            Assert.Equal(expected, fitted[weights.Count + i].Score, 1e-9);
+        }
     }
 
     [Fact]
