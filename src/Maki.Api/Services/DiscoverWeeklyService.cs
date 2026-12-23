@@ -589,7 +589,7 @@ public class DiscoverWeeklyService(
     internal static RecommendationRequest FocusRequest(
         WeeklyFocus focus, RecommendationFilters? filters, RecommendationDefaultsSpec defaults) => new(
         SeedIds: focus.Seeds, Filters: filters,
-        Obscurity: defaults.Obscurity, Diversity: defaults.Diversity, Row: SeedRow.Recent);
+        Obscurity: defaults.Obscurity, Diversity: defaults.Diversity, Row: SeedSource.Recent);
 
     /// <summary>The saved Recommended panel as filters, the same translation the client makes on Apply.</summary>
     internal static RecommendationFilters FiltersOf(RecommendationDefaultsSpec spec, string? maxContentRating) => new(

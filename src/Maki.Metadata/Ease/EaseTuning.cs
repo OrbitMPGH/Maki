@@ -11,8 +11,8 @@ public sealed record EaseTuning
     public static readonly EaseTuning Default = new();
 
     // Rows made from chosen seeds, where the factor model took part. EmbeddingMath.Weights hands them to
-    // the engine, distribution/history/v24-blend-weights.md has the measurements. Without factors every
-    // such row stays at Weight and RecommenderTuning.CommonWeight.
+    // the engine, distribution/history/v24-blend-weights.md has the measurements. Without factors, or without a
+    // page-share table to hold famous titles back, every such row stays at Weight and RecommenderTuning.CommonWeight.
 
     /// <summary>
     /// <see cref="FactorShare"/> of the rows the app builds itself: Recent activity, the weekly focus and

@@ -15,7 +15,7 @@ The reader table is the EASE channel. Since v8 it counted 1 against a best score
 | Chosen seeds on Recommended, custom rails with seeds, groups on the taste page | 1 or more | `ChosenSeeds` | 1 | 1 | 0.65 | 4 |
 | More like this, Rabbit hole | 1 | `SeriesRail` | off | off | | off |
 
-One seed never gets the channel (`EaseTuning.MinSeeds` 2). The row values apply only where the factors took part in the request, so an install with an older table ranks its rows as before. The numbers are constants in `EaseTuning`, and `RecommendationRequest.Row` says which row asks. The expanded view of a row sends the same value, so it ranks as the row does.
+One seed never gets the channel (`EaseTuning.MinSeeds` 2). The row values apply only where the factors and a page-share table took part in the request. An install with an older reader table, without a page-share table or with `recommendations.pageshare` off ranks its rows at weight 1 with the default share, because the raised weight brings in famous titles that only the page-share penalty holds back. The numbers are constants in `EaseTuning`, and `RecommendationRequest.Row` says which row asks. The expanded view of a row sends the same value, so it ranks as the row does.
 
 ## Why seeds a reader picked stay at 1
 
@@ -160,7 +160,7 @@ v8 held the weight at 1 because 4 filled a romance-heavy page with long webtoons
 
 - Arms `recentrow`, `siderow` and `chosenseeds` carry the weights the app sends. `easeweight`, `factorshare` and `commonweight` override them.
 - Under any other name the default weights of a seeded row have to be spelled out, because library mode fills in `PersonalShelf`.
-- `small` and `single` mode apply the page-share penalty only when `commonpath` (or `--common`) names a table. Without one they run unpenalised and say nothing. Name it in every arm, the baseline too.
+- `small` and `single` mode apply the page-share penalty only when `commonpath` (or `--common`) names a table. Without one they run unpenalised and say nothing. Name it in every arm, the baseline too. A `recentrow` or `siderow` arm without a table also drops to weight 1 and the default share, as in the app.
 - Rows need `seedweights=dates`, whole shelves `dateshelf=180`.
 
 ## Limits
