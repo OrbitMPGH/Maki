@@ -795,7 +795,7 @@ public sealed class UpscaleProbe : IUpscaleProbe, IDisposable
             ModelPathOf = _ => path,
             LoadEngine = runtime is null
                 ? null
-                : (model, c, file) => OpenVinoTileModel.Load(runtime, file, model, c, NullLogger.Instance),
+                : (model, c, file) => OpenVinoTileModel.Load(runtime, file, model, c, NullLogger.Instance, yieldToRequests: false),
         };
         upscaler.TileCompleted = _ => pass.Completed++;
         upscaler.TileSkipped = _ => pass.Skipped++;
