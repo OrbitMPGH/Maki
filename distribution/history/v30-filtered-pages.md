@@ -129,11 +129,13 @@ Share 0.85 against 0.65, mid and narrow genres and tags together, `full`, tuning
 | titles the reader table has a row for | +0.0067 | +0.0100 | +0.0032 | +0.0036 [-0.0088, +0.0168] |
 | share of the shelf with a row | +0.0111 | +0.0027 | +0.0061 | +0.0050 [-0.0081, +0.0195] |
 
-No cut separates the readers who gain, on `small` neither. The next look should take 0.85 as it is, not a rule for small shelves. With the spread of the look above, an effect of +0.005 needs about 1,130 readers for 80% power and 1,520 for 90%; it had 655.
+No cut shows a steady trend on either shape. On `small`, the middle third by share of the shelf with a row gains more than the lowest (+0.0190 against -0.0028), but `full` leans the other way. The intervals are two to four times as wide as the whole effect, so a dependence on the shelf is not shown, not ruled out. Nothing here supports a rule for small shelves only, so the next look should take 0.85 as it is.
+
+With the spread of the look above, an effect of +0.005 needs a cohort of about 1,130 readers for 80% power and 1,520 for 90%, and an effect of +0.0045 about 1,400 and 1,870. That look had 655, of whom 607 had such a start.
 
 ## The share without a filter
 
-`EaseTuning.FactorShare` came from the stand-in and had not been swept in the engine on the final file. Tuning readers, 0.75 against 0.65:
+`EaseTuning.FactorShare` came from the stand-in and had not been tried at other values in the engine on the final file. Two higher shares were. Tuning readers, 0.75 against 0.65:
 
 | shelf | cutoff | rows | 0.65 | startN@40 | `passed` | overlap |
 |---|---|---|---|---|---|---|
@@ -144,7 +146,7 @@ No cut separates the readers who gain, on `small` neither. The next look should 
 | `reads` | unseen | 314 | 0.0687 | 0.0000 [-0.0028, +0.0027] | -0.3 | -0.08 |
 | `nodates` | unseen | 314 | 0.0507 | -0.0021 [-0.0044, -0.0001] | -0.8 | -0.11 |
 
-0.85 at the unseen cutoff: `full` -0.0017 [-0.0086, +0.0045], `small` +0.0037 [-0.0008, +0.0088]. **0.65 stays.** 0.75 helps small shelves, costs a little where dates are missing, and no confirm readers are left to settle it.
+0.85 at the unseen cutoff: `full` -0.0017 [-0.0086, +0.0045], `small` +0.0037 [-0.0008, +0.0088]. In 2026, `small` +0.0035 [+0.0003, +0.0069]. **0.65 stays.** 0.75 helps small shelves, costs a little where dates are missing, and no confirm readers are left to settle it.
 
 ## Limits
 
