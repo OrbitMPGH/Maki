@@ -164,13 +164,13 @@ public sealed class UpscaleSetupTests : IDisposable
     }
 
     [Fact]
-    public async Task Applying_a_discrete_gpu_recommends_real_esrgan()
+    public async Task Applying_a_discrete_gpu_recommends_maki_2x_pro()
     {
         var settings = new FakeAppSettings();
 
-        await UpscaleSetup.ApplyAsync(settings, "gpu:discrete", [UpscaleModelId.Maki2x, UpscaleModelId.RealEsrganAv3], null, [], Now, default);
+        await UpscaleSetup.ApplyAsync(settings, "gpu:discrete", [UpscaleModelId.Maki2x, UpscaleModelId.Maki2xPro], null, [], Now, default);
 
-        Assert.Equal("realesrgan-av3", await settings.GetAsync(SettingKeys.UpscalingDefaultModel));
+        Assert.Equal("maki-2x-pro", await settings.GetAsync(SettingKeys.UpscalingDefaultModel));
         Assert.Equal("gpu:discrete", await settings.GetAsync(SettingKeys.UpscalingDevice));
         Assert.True(UpscaleSetupRecord.Parse(await settings.GetAsync(SettingKeys.UpscalingSetup))!.Pending);
     }
@@ -247,19 +247,21 @@ public sealed class UpscaleSetupTests : IDisposable
 
     // ---- The readers' default ----
 
-    private static readonly IReadOnlyList<UpscaleModelId> All = [UpscaleModelId.Maki2x, UpscaleModelId.SpanS, UpscaleModelId.RealEsrganAv3];
+    private static readonly IReadOnlyList<UpscaleModelId> All =
+        [UpscaleModelId.Maki2x, UpscaleModelId.Maki2xPro, UpscaleModelId.SpanS, UpscaleModelId.RealEsrganAv3];
 
     [Fact]
-    public void Real_esrgan_is_the_default_only_while_it_runs_on_the_gpu()
+    public void A_gpu_recommended_model_is_the_default_only_while_it_runs_on_the_gpu()
     {
         var gpu = Record("gpu:discrete");
 
-        Assert.Equal(UpscaleModelId.RealEsrganAv3, UpscaleSetup.DefaultModel(gpu, "realesrgan-av3", All, _ => true, _ => true));
-        Assert.Equal(UpscaleModelId.Maki2x, UpscaleSetup.DefaultModel(gpu, "realesrgan-av3", All, _ => true, _ => false));
-        Assert.Equal(UpscaleModelId.Maki2x, UpscaleSetup.DefaultModel(gpu with { Pending = true }, "realesrgan-av3", All, _ => true, _ => true));
+        Assert.Equal(UpscaleModelId.Maki2xPro, UpscaleSetup.DefaultModel(gpu, "maki-2x-pro", All, _ => true, _ => true));
+        Assert.Equal(UpscaleModelId.Maki2x, UpscaleSetup.DefaultModel(gpu, "maki-2x-pro", All, _ => true, _ => false));
+        Assert.Equal(UpscaleModelId.Maki2x, UpscaleSetup.DefaultModel(gpu with { Pending = true }, "maki-2x-pro", All, _ => true, _ => true));
         Assert.Equal(UpscaleModelId.Maki2x,
-            UpscaleSetup.DefaultModel(gpu, "realesrgan-av3", All, id => id != UpscaleModelId.RealEsrganAv3, _ => true));
-        Assert.Equal(UpscaleModelId.Maki2x, UpscaleSetup.DefaultModel(gpu, "realesrgan-av3", [UpscaleModelId.Maki2x], _ => true, _ => true));
+            UpscaleSetup.DefaultModel(gpu, "maki-2x-pro", All, id => id != UpscaleModelId.Maki2xPro, _ => true));
+        Assert.Equal(UpscaleModelId.Maki2x, UpscaleSetup.DefaultModel(gpu, "maki-2x-pro", [UpscaleModelId.Maki2x], _ => true, _ => true));
+        Assert.Equal(UpscaleModelId.RealEsrganAv3, UpscaleSetup.DefaultModel(gpu, "realesrgan-av3", All, _ => true, _ => true));
     }
 
     /// <summary>

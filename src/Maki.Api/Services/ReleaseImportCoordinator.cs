@@ -392,6 +392,25 @@ public sealed class ReleaseImportCoordinator(
         }
     }
 
-    public Task BroadcastAsync(DownloadQueueItem item) =>
-        events.QueueUpdated(QueueItemDto.FromEntity(item, chapter: null, item.Series!, QueueItemDto.SourceNameOf(item)));
+    public async Task BroadcastAsync(DownloadQueueItem item)
+    {
+        var row = QueueItemDto.FromEntity(item, chapter: null, item.Series!, QueueItemDto.SourceNameOf(item));
+        if (item.Protocol == AcquisitionProtocol.Direct)
+        {
+            try
+            {
+                // Chapters join and leave the row while its worker holds an older copy (VolumeSubstitution).
+                var json = await db.DownloadQueue.AsNoTracking().Where(q => q.Id == item.Id)
+                    .Select(q => q.ReleaseInfoJson).FirstOrDefaultAsync(CancellationToken.None);
+                row = row with { CoveredChapterIds = QueueItemDto.CoveredBy(item.Protocol, json) };
+            }
+            catch (Exception ex)
+            {
+                // The files of a finished import are in the library by now. An older list is no reason to fail it.
+                logger.LogWarning(ex, "Could not read which chapters '{Title}' covers", item.Title);
+            }
+        }
+
+        await events.QueueUpdated(row);
+    }
 }

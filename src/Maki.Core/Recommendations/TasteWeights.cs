@@ -137,14 +137,21 @@ public static class TasteWeights
     /// <param name="weights">Seed weights by id; an id missing here is <see cref="Neutral"/>.</param>
     /// <param name="signals">Read signals of the seeds.</param>
     /// <param name="rated">Ids whose weight is a rating, which can equal what the reading would give.</param>
+    /// <param name="readTotal">
+    /// What the read series together weigh afterwards. Null keeps the weight they had. See
+    /// <see cref="ReadTotal"/>.
+    /// </param>
+    /// <param name="maxShare">The largest part of the read weight one series may hold. 1 sets no limit.</param>
     public static Dictionary<long, double> ForShelf(
         IReadOnlyDictionary<long, double> weights, IReadOnlyDictionary<long, SeriesReadSignal> signals,
-        DateOnly today, TasteTuning tuning, IReadOnlySet<long>? rated = null)
+        DateOnly today, TasteTuning tuning, IReadOnlySet<long>? rated = null, double? readTotal = null, double maxShare = 1)
     {
         var shelf = new Dictionary<long, double>(weights);
         var read = signals.Where(s => s.Value.HasReading).ToList();
+        var newest = read.Max(s => s.Value.LastReadAt);
         // With no dated read there is nothing to count an age from, so an undated library stays as it was.
-        if (tuning.IsUniform || tuning.ShelfHalfLifeDays <= 0 || read.Max(s => s.Value.LastReadAt) is not { } newest)
+        // Titles from a tracker list still have to keep to the total and the share.
+        if (tuning.IsUniform || tuning.ShelfHalfLifeDays <= 0 || read.Count == 0 || (newest is null && readTotal is null))
         {
             return shelf;
         }
@@ -155,12 +162,18 @@ public static class TasteWeights
         {
             var weight = weights.GetValueOrDefault(id, Neutral);
             before += weight;
+            if (newest is not { } latest)
+            {
+                after += shelf[id] = weight;
+                continue;
+            }
+
             // The age is already in a weight that came from the reading, so that one starts over
             // without it. A rating, a thumbs up or a recent add has none in it.
             var fromReading = rated?.Contains(id) != true && Math.Abs(weight - Weight(signal, today, tuning)) < 1e-9;
             var full = fromReading ? Weight(signal, today, ageless) : weight;
             var kept = signal.LastReadAt is { } last
-                ? Math.Pow(2, -Math.Max(0, (newest.Date - last.Date).TotalDays) / tuning.ShelfHalfLifeDays)
+                ? Math.Pow(2, -Math.Max(0, (latest.Date - last.Date).TotalDays) / tuning.ShelfHalfLifeDays)
                 : tuning.ShelfUndatedScale;
             after += shelf[id] = full * kept;
         }
@@ -170,6 +183,12 @@ public static class TasteWeights
             return new Dictionary<long, double>(weights);
         }
 
+        if (maxShare < 1)
+        {
+            after = Limit(shelf, read.Select(s => s.Key), after, maxShare);
+        }
+
+        before = readTotal ?? before;
         foreach (var (id, _) in read)
         {
             shelf[id] = Quantize(shelf[id] * before / after, tuning.WeightQuantum);
@@ -177,6 +196,47 @@ public static class TasteWeights
 
         return shelf;
     }
+
+    /// <summary>
+    /// Holds every id in <paramref name="ids"/> to <paramref name="maxShare"/> of their total and gives the
+    /// rest to the others in proportion. Below eight ids the limit is twice an even share, so a small shelf
+    /// still follows its newest read. Returns the new total.
+    /// </summary>
+    private static double Limit(Dictionary<long, double> shelf, IEnumerable<long> ids, double total, double maxShare)
+    {
+        var open = ids.Where(id => shelf[id] > 0).OrderByDescending(id => shelf[id]).ToList();
+        var share = Math.Max(maxShare, 2.0 / open.Count);
+        var (held, rest) = (0, total);
+        while ((held + 1) * share < 1 - 1e-9 && shelf[open[held]] * (1 - held * share) > share * rest)
+        {
+            rest -= shelf[open[held++]];
+        }
+
+        if (held == 0)
+        {
+            return total;
+        }
+
+        var full = rest / (1 - held * share);
+        foreach (var id in open.Take(held))
+        {
+            shelf[id] = full * share;
+        }
+
+        return full;
+    }
+
+    /// <summary>
+    /// What a shelf's read series may weigh together once titles from a tracker list join them. The list
+    /// adds weight only until reading matches everything else on the shelf, so a list of a thousand old
+    /// titles cannot push out the series the reader added and has not opened yet. It never takes away
+    /// from what the library's own reading weighed.
+    /// </summary>
+    /// <param name="library">Weight of the series read in the library.</param>
+    /// <param name="elsewhere">Weight of the titles only a tracker list has.</param>
+    /// <param name="rest">Weight of every seed that was not read.</param>
+    public static double ReadTotal(double library, double elsewhere, double rest, TasteTuning tuning) =>
+        Math.Min(library + elsewhere, Math.Max(library, Math.Max(rest, tuning.ShelfMinReadTotal)));
 
     /// <summary>
     /// Diminishing returns toward 1 at <paramref name="saturation"/>. Log rather than linear because

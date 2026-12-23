@@ -129,7 +129,7 @@ internal sealed class OpenVinoTileModel : TileModel
     public static OpenVinoTileModel Load(
         OpenVinoRuntime runtime, string path, UpscaleModelInfo info, EngineChoice choice, ILogger logger)
     {
-        var crop = ContextCropOf(path);
+        var crop = ContextCropOf(path, info.ContextPad);
         var device = string.IsNullOrEmpty(choice.Device) ? "CPU" : choice.Device;
         var core = runtime.AcquireCore();
         var model = IntPtr.Zero;
@@ -144,11 +144,11 @@ internal sealed class OpenVinoTileModel : TileModel
                 isGpu ? "gpu" : "cpu",
                 isGpu ? choice.Runtime : OpenVinoRuntime.CpuHostKey());
             loaded = new OpenVinoTileModel(runtime, core, model, crop, info.ModelScale, choice.Streams, choice.InferenceThreads,
-                choice.Pinned, info.Id.Value, device, choice.InFlight, cacheDir, logger);
+                choice.Pinned, info.RuntimeKey, device, choice.InFlight, cacheDir, logger);
             if (choice.SquareContext)
             {
                 // Every page has this one shape, so a model whose output does not fit fails here, as a load.
-                var side = UpscaleTiling.RoundUp(choice.TileSize + 2 * UpscaleTiling.ContextPad,
+                var side = UpscaleTiling.RoundUp(choice.TileSize + 2 * info.ContextPad,
                     info.Adapter == UpscaleAdapter.Plain4xThenHalve ? 1 : 4);
                 lock (loaded._gate)
                 {
@@ -178,7 +178,7 @@ internal sealed class OpenVinoTileModel : TileModel
         }
     }
 
-    internal static int ContextCropOf(string path)
+    internal static int ContextCropOf(string path, int maxPad = UpscaleTiling.ContextPad)
     {
         if (!OnnxModelMetadata.Read(path).TryGetValue(OnnxPageUpscaler.ContextCropKey, out var text))
         {
@@ -190,10 +190,10 @@ internal sealed class OpenVinoTileModel : TileModel
             throw new InvalidDataException($"The model's {OnnxPageUpscaler.ContextCropKey} '{text}' is not a number.");
         }
 
-        return crop <= UpscaleTiling.ContextPad
+        return crop <= maxPad
             ? crop
             : throw new InvalidDataException(
-                $"The model crops {crop} px of context per side but tiles carry {UpscaleTiling.ContextPad}.");
+                $"The model crops {crop} px of context per side but tiles carry {maxPad}.");
     }
 
     private static bool IsHalf(IntPtr model, bool input)

@@ -373,7 +373,6 @@ internal sealed class PinnedTileBacking : IDisposable
 internal sealed class TileBufferPool
 {
     internal const int MaxEntries = 24;
-    private const int StandardContextSide = UpscaleTiling.TileSize + 2 * UpscaleTiling.ContextPad;
     private const int RoundUpMinSide = 64;
 
     private readonly Lock _gate = new();
@@ -429,9 +428,10 @@ internal sealed class TileBufferPool
 
         if (backing is null)
         {
-            // Standard CPU pages land in [64..120]; rounding capacity to 120x120 lets varying slice heights reuse one allocation.
-            var capW = contextWidth is >= RoundUpMinSide and <= StandardContextSide ? StandardContextSide : contextWidth;
-            var capH = contextHeight is >= RoundUpMinSide and <= StandardContextSide ? StandardContextSide : contextHeight;
+            // Standard CPU pages land in [64..TileSize + 2 * pad]; rounding capacity lets varying slice heights reuse one allocation.
+            var standardSide = UpscaleTiling.TileSize + 2 * Math.Max(UpscaleTiling.ContextPad, crop);
+            var capW = contextWidth >= RoundUpMinSide && contextWidth <= standardSide ? standardSide : contextWidth;
+            var capH = contextHeight >= RoundUpMinSide && contextHeight <= standardSide ? standardSide : contextHeight;
             var capIn = capW * capH * 3;
             var capOut = (capW - 2 * crop) * modelScale * (capH - 2 * crop) * modelScale * 3;
             var capResized = modelScale == outputScale
@@ -993,7 +993,7 @@ internal sealed class OnnxTileModel : TileModel
         }
     }
 
-    public static OnnxTileModel Load(string path, string inputName, int intraOpThreads = 1)
+    public static OnnxTileModel Load(string path, string inputName, int intraOpThreads = 1, int maxPad = UpscaleTiling.ContextPad)
     {
         var threads = Math.Max(1, intraOpThreads);
         using var options = OnnxMemoryOptions.Create(intraOpThreads: threads, fixedShapes: true);
@@ -1003,7 +1003,7 @@ internal sealed class OnnxTileModel : TileModel
             var output = session.OutputNames[0];
             var inputType = ElementType(session.InputMetadata[inputName]);
             var outputType = ElementType(session.OutputMetadata[output]);
-            var crop = ReadContextCrop(session);
+            var crop = ReadContextCrop(session, maxPad);
             return new OnnxTileModel(session, inputName, output,
                 inputType == TensorElementType.Float16, outputType == TensorElementType.Float16, crop, threads);
         }
@@ -1065,7 +1065,7 @@ internal sealed class OnnxTileModel : TileModel
         _session.Dispose();
     }
 
-    private static int ReadContextCrop(InferenceSession session)
+    private static int ReadContextCrop(InferenceSession session, int maxPad = UpscaleTiling.ContextPad)
     {
         if (!session.ModelMetadata.CustomMetadataMap.TryGetValue(OnnxPageUpscaler.ContextCropKey, out var text))
         {
@@ -1077,10 +1077,10 @@ internal sealed class OnnxTileModel : TileModel
             throw new InvalidDataException($"The model's {OnnxPageUpscaler.ContextCropKey} '{text}' is not a number.");
         }
 
-        return crop <= UpscaleTiling.ContextPad
+        return crop <= maxPad
             ? crop
             : throw new InvalidDataException(
-                $"The model crops {crop} px of context per side but tiles carry {UpscaleTiling.ContextPad}.");
+                $"The model crops {crop} px of context per side but tiles carry {maxPad}.");
     }
 
     private static TensorElementType ElementType(NodeMetadata metadata) =>

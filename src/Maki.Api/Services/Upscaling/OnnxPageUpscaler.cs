@@ -67,7 +67,7 @@ public sealed class OnnxPageUpscaler(
     /// <summary>
     /// Model metadata: the output is already cropped by this many source px per side of the context
     /// tile (Maki 2x, built by <c>distribution/upscale-models/crop_maki_2x.py</c>). Absent means 0.
-    /// The crop is baked into the file for one pad, so it may not exceed <see cref="UpscaleTiling.ContextPad"/>.
+    /// The crop is baked into the file for one pad, so it may not exceed the model's <see cref="UpscaleModelInfo.ContextPad"/>.
     /// </summary>
     internal const string ContextCropKey = "maki.context_crop";
 
@@ -79,7 +79,7 @@ public sealed class OnnxPageUpscaler(
 
     private readonly object _gate = new();
     private readonly Lock _hooks = new();
-    private readonly Dictionary<(UpscaleModelId Id, UpscaleEngineKind Kind), LoadedModel> _sessions = [];
+    private readonly Dictionary<(string Key, UpscaleEngineKind Kind), LoadedModel> _sessions = [];
 
     /// <summary>One streamed JPEG XL encode working at a time; see <see cref="StreamedJpegXlPage"/>.</summary>
     private readonly SemaphoreSlim _encoderSlot = new(1);
@@ -230,7 +230,7 @@ public sealed class OnnxPageUpscaler(
             try
             {
                 var tile = UpscaleTiling.Plan(width, height, multiple: info.Adapter == UpscaleAdapter.Plain4xThenHalve ? 1 : 4,
-                    tile: choice.TileSize, square: choice.SquareContext)[0];
+                    tile: choice.TileSize, pad: info.ContextPad, square: choice.SquareContext)[0];
                 using var prepared = loaded.Model.Prepare(tile.ContextWidth, tile.ContextHeight, info.ModelScale,
                     Math.Max(1, Math.Min(threads, 2)), ct);
             }
@@ -301,7 +301,8 @@ public sealed class OnnxPageUpscaler(
             }
 
             var grey = source.Bands == 1 || UpscalePixels.IsGreyscale(source.Pixels);
-            var luma = source.Bands == 1 || (grey && UpscalePixels.IsExactGrey(source.Pixels));
+            var active = info.ForPage(grey);
+            var luma = source.Bands == 1 || (grey && (active.NativeColour || UpscalePixels.IsExactGrey(source.Pixels)));
             var options = await UpscaleOptions.LoadAsync(settings, ct);
             if (run.Device is { } device)
             {
@@ -309,33 +310,33 @@ public sealed class OnnxPageUpscaler(
             }
 
             var threads = options.Threads;
-            var outWidth = source.Width * info.OutputScale;
-            var outHeight = source.Height * info.OutputScale;
+            var outWidth = source.Width * active.OutputScale;
+            var outHeight = source.Height * active.OutputScale;
             var wantsJpegXl = !grey && options.JpegXl && ImageCodec.FitsJpegXl(outWidth, outHeight);
             if (wantsJpegXl)
             {
                 if (run.JpegXl?.Invoke() ?? true)
                 {
-                    var pending = await StartStreamedAsync(source, owned, info, threads, options, model, run, ct);
+                    var pending = await StartStreamedAsync(source, owned, active, threads, options, model, run, ct);
                     owned = null;
                     return pending;
                 }
 
                 // A colour page that fits JPEG XL but whose waiting readers said no stays whole so run.JpegXl is checked again at encode.
-                var wholeJxl = await StartWholeAsync(source, owned, info, grey, luma, threads, options, options.JpegXl, model, run, gpu: true, ct);
+                var wholeJxl = await StartWholeAsync(source, owned, active, grey, luma, threads, options, options.JpegXl, model, run, gpu: true, ct);
                 owned = null;
                 return wholeJxl;
             }
 
             // Stream non-JXL pages whenever tile halving stays out of libvips (2x direct and 4x -> 2x SIMD Lanczos3).
-            if (VipsStream.IsAvailable && CanStreamVips(info))
+            if (VipsStream.IsAvailable && CanStreamVips(active))
             {
-                var streamed = await StartStreamedVipsAsync(source, owned, info, grey, luma, threads, options, model, run, ct);
+                var streamed = await StartStreamedVipsAsync(source, owned, active, grey, luma, threads, options, model, run, ct);
                 owned = null;
                 return streamed;
             }
 
-            var whole = await StartWholeAsync(source, owned, info, grey, luma, threads, options, options.JpegXl, model, run, gpu: true, ct);
+            var whole = await StartWholeAsync(source, owned, active, grey, luma, threads, options, options.JpegXl, model, run, gpu: true, ct);
             owned = null;
             return whole;
         }
@@ -412,7 +413,7 @@ public sealed class OnnxPageUpscaler(
             return PendingUpscale.Done(UpscaleResult.Failed(UpscaleReasons.InferenceFailed));
         }
 
-        return new PendingUpscale(finish => FinishAsync(source, owned, stitched, grey, luma, threads, jpegXl, chosenChoice, model, run, finish));
+        return new PendingUpscale(finish => FinishAsync(source, owned, stitched, grey, luma, info.NativeColour, threads, jpegXl, chosenChoice, model, run, finish));
     }
 
     /// <summary>
@@ -426,7 +427,7 @@ public sealed class OnnxPageUpscaler(
         CancellationToken ct)
     {
         var page = new StreamedJpegXlPage(source, info.OutputScale, _encoderSlot,
-            () => EffectiveThreads(threads, run), HoldGate, _heavyEncodeGate, _heavyTracker);
+            () => EffectiveThreads(threads, run), HoldGate, _heavyEncodeGate, _heavyTracker, skipColour: info.NativeColour);
         StreamStarted?.Invoke(page);
         page.StartEncode(_workerPool.Run);
         var isLightLowThread = info.Id == UpscaleModelId.Maki2x && threads <= MakiOverlapWorkers;
@@ -520,7 +521,7 @@ public sealed class OnnxPageUpscaler(
         UpscaleModelId model, UpscaleRun run, CancellationToken ct)
     {
         var page = new StreamedVipsPage(source, info.OutputScale, grey, luma, _encoderSlot,
-            () => EffectiveThreads(threads, run), HoldGate, _heavyEncodeGate, _heavyTracker);
+            () => EffectiveThreads(threads, run), HoldGate, _heavyEncodeGate, _heavyTracker, skipColour: info.NativeColour);
         VipsStreamStarted?.Invoke(page);
         page.StartEncode(_workerPool.Run);
         var gateHeavy = page.RequiresHeavyGate && (info.Id != UpscaleModelId.Maki2x || threads > MakiOverlapWorkers);
@@ -688,7 +689,7 @@ public sealed class OnnxPageUpscaler(
     }
 
     private async Task<UpscaleResult> FinishAsync(
-        UpscaleSource source, NativeRaster? owned, NativeStitchedPage stitched, bool grey, bool luma, int threads, bool jpegXl, EngineChoice choice,
+        UpscaleSource source, NativeRaster? owned, NativeStitchedPage stitched, bool grey, bool luma, bool nativeColour, int threads, bool jpegXl, EngineChoice choice,
         UpscaleModelId model, UpscaleRun run, CancellationToken ct)
     {
         try
@@ -711,7 +712,10 @@ public sealed class OnnxPageUpscaler(
                         () => ImageCodec.EncodeUpscaledGrey(stitched.Buffer, stitched.ByteLength, stitched.Width, stitched.Height), ct));
                 }
 
-                source.TakeColourInto(stitched.Buffer, stitched.ByteLength, stitched.Width, stitched.Height, threads);
+                if (!nativeColour)
+                {
+                    source.TakeColourInto(stitched.Buffer, stitched.ByteLength, stitched.Width, stitched.Height, threads);
+                }
                 jpegXl = jpegXl && (run.JpegXl?.Invoke() ?? true);
                 var willJpegXl = !grey && jpegXl && ImageCodec.FitsJpegXl(stitched.Width, stitched.Height);
                 var needHeavy = !fromGpu && (willJpegXl || StreamedVipsPage.IsHeavyWebp(stitched.Width, stitched.Height, grey ? 1 : 3));
@@ -780,7 +784,7 @@ public sealed class OnnxPageUpscaler(
     {
         var released = 0;
         var allIdle = false;
-        var unloaded = new List<(UpscaleModelId Id, LoadedModel Loaded, double Minutes)>();
+        var unloaded = new List<(string Key, LoadedModel Loaded, double Minutes)>();
         lock (_gate)
         {
             var now = DateTime.UtcNow;
@@ -792,7 +796,7 @@ public sealed class OnnxPageUpscaler(
                 }
 
                 _sessions.Remove(key);
-                unloaded.Add((key.Id, loaded, (now - loaded.LastUsedUtc).TotalMinutes));
+                unloaded.Add((key.Key, loaded, (now - loaded.LastUsedUtc).TotalMinutes));
             }
 
             allIdle = _sessions.Values.All(loaded => loaded.InUse == 0);
@@ -800,11 +804,11 @@ public sealed class OnnxPageUpscaler(
 
         // Out of the lock: a GPU model's dispose can stop its worker child, which waits up to seconds,
         // and every acquire and diagnostics read would wait behind it. Nothing can reach these any more.
-        foreach (var (id, loaded, minutes) in unloaded)
+        foreach (var (key, loaded, minutes) in unloaded)
         {
             loaded.Model.Dispose();
             released++;
-            logger.LogInformation("Unloaded upscale model {Model} after {Minutes:F0} idle minute(s)", id, minutes);
+            logger.LogInformation("Unloaded upscale model {Model} after {Minutes:F0} idle minute(s)", key, minutes);
         }
 
         if (allIdle)
@@ -900,10 +904,11 @@ public sealed class OnnxPageUpscaler(
     /// </summary>
     public void ReleaseModel(UpscaleModelId id)
     {
+        var prefix = id.Value + ":";
         var dispose = new List<TileModel>();
         lock (_gate)
         {
-            foreach (var key in _sessions.Keys.Where(k => k.Id == id).ToList())
+            foreach (var key in _sessions.Keys.Where(k => k.Key == id.Value || k.Key.StartsWith(prefix, StringComparison.Ordinal)).ToList())
             {
                 _sessions.Remove(key, out var loaded);
                 Retire(loaded!, dispose);
@@ -934,9 +939,10 @@ public sealed class OnnxPageUpscaler(
 
     internal bool IsLoaded(UpscaleModelId id)
     {
+        var prefix = id.Value + ":";
         lock (_gate)
         {
-            return _sessions.Keys.Any(k => k.Id == id);
+            return _sessions.Keys.Any(k => k.Key == id.Value || k.Key.StartsWith(prefix, StringComparison.Ordinal));
         }
     }
 
@@ -952,7 +958,7 @@ public sealed class OnnxPageUpscaler(
             var now = DateTime.UtcNow;
             models = _sessions.Select(pair => (object)new
             {
-                model = pair.Key.Id.Value,
+                model = pair.Key.Key,
                 engine = pair.Value.Choice.Kind.ToString(),
                 device = pair.Value.Choice.DeviceName,
                 compiledShape = pair.Value.Model.CompiledShape is { } shape ? $"{shape.Width}x{shape.Height}" : null,
@@ -966,11 +972,14 @@ public sealed class OnnxPageUpscaler(
     }
 
     /// <summary>The model loaded for <paramref name="id"/> on <paramref name="kind"/>, or null. Tests only.</summary>
-    internal TileModel? LoadedModelOf(UpscaleModelId id, UpscaleEngineKind kind)
+    internal TileModel? LoadedModelOf(UpscaleModelId id, UpscaleEngineKind kind) => LoadedModelOf(id.Value, kind);
+
+    /// <summary>The model loaded for <paramref name="runtimeKey"/> on <paramref name="kind"/>, or null.</summary>
+    internal TileModel? LoadedModelOf(string runtimeKey, UpscaleEngineKind kind)
     {
         lock (_gate)
         {
-            return _sessions.TryGetValue((id, kind), out var loaded) ? loaded.Model : null;
+            return _sessions.TryGetValue((runtimeKey, kind), out var loaded) ? loaded.Model : null;
         }
     }
 
@@ -1151,9 +1160,9 @@ public sealed class OnnxPageUpscaler(
         {
             lock (_gate)
             {
-                if (_sessions.TryGetValue((info.Id, choice.Kind), out var current) && current == loaded)
+                if (_sessions.TryGetValue((info.RuntimeKey, choice.Kind), out var current) && current == loaded)
                 {
-                    _sessions.Remove((info.Id, choice.Kind));
+                    _sessions.Remove((info.RuntimeKey, choice.Kind));
                     loaded.Retired = true;
                 }
             }
@@ -1172,7 +1181,7 @@ public sealed class OnnxPageUpscaler(
         var choice = loaded.Choice;
         var model = loaded.Model;
         var tiles = UpscaleTiling.Plan(source.Width, source.Height,
-            multiple: info.Adapter == UpscaleAdapter.Plain4xThenHalve ? 1 : 4, tile: choice.TileSize, square: choice.SquareContext);
+            multiple: info.Adapter == UpscaleAdapter.Plain4xThenHalve ? 1 : 4, tile: choice.TileSize, pad: info.ContextPad, square: choice.SquareContext);
         var scale = info.OutputScale;
         output.Planned(tiles);
         var flats = Flats(source, info, tiles, ct);
@@ -1415,7 +1424,7 @@ public sealed class OnnxPageUpscaler(
     internal int InferredTiles(Raster source, UpscaleModelInfo info, EngineChoice plan)
     {
         var tiles = UpscaleTiling.Plan(source.Width, source.Height,
-            multiple: info.Adapter == UpscaleAdapter.Plain4xThenHalve ? 1 : 4, tile: plan.TileSize, square: plan.SquareContext);
+            multiple: info.Adapter == UpscaleAdapter.Plain4xThenHalve ? 1 : 4, tile: plan.TileSize, pad: info.ContextPad, square: plan.SquareContext);
         return Flats(source, info, tiles, CancellationToken.None).Count(flat => flat is null);
     }
 
@@ -1442,7 +1451,7 @@ public sealed class OnnxPageUpscaler(
             return choice;
         }
 
-        const int side = UpscaleTiling.TileSize + 2 * UpscaleTiling.ContextPad;
+        var side = UpscaleTiling.TileSize + 2 * info.ContextPad;
         var maxWorkers = (int)Math.Max(1, HeavyOnnxWorkerBudgetBytes / ((long)side * side * WorkerBytesPerPixel(info, openVino: false)));
         var narrow = UpscaleRun.NarrowWorkers(threads);
         if (threads <= maxWorkers || narrow < 2)
@@ -1520,8 +1529,8 @@ public sealed class OnnxPageUpscaler(
 
     /// <summary>
     /// The grey value of a context tile whose every pixel is that one grey and <see cref="KeepsFlat"/> allows
-    /// skipping it, or null. SPAN-S returns such a tile unchanged at every level; Real-ESRGAN and Maki 2x only at
-    /// 0 and 255 and drift a few levels on mid-grey.
+    /// skipping it, or null. SPAN-S and Maki 2x Pro return such a tile unchanged at every level; Real-ESRGAN and
+    /// Maki 2x only at 0 and 255 and drift a few levels on mid-grey.
     /// </summary>
     internal static byte? FlatValue(UpscaleSource source, UpscaleModelInfo info, UpscaleTile tile)
     {
@@ -1586,9 +1595,9 @@ public sealed class OnnxPageUpscaler(
     }
 
     // Maki 2x drifts like Real-ESRGAN, up to 6 levels across the whole tile on light greys, so only 0 and 255
-    // stay exact. Filling other greys would leave its offset only next to edges, a halo around every line.
+    // stay exact. SPAN-S and Maki 2x Pro are exact on all 256 grey levels.
     private static bool KeepsFlat(UpscaleModelInfo info, byte value) =>
-        info.Id == UpscaleModelId.SpanS || value is 0 or 255;
+        info.KeepsAllFlats || value is 0 or 255;
 
     /// <summary>
     /// Sets each output pixel whose source pixel and its eight neighbours are one grey value the model
@@ -1612,7 +1621,7 @@ public sealed class OnnxPageUpscaler(
             throw new ArgumentOutOfRangeException(nameof(tile));
         }
 
-        var keepAll = info.Id == UpscaleModelId.SpanS;
+        var keepAll = info.KeepsAllFlats;
         var fillLen = scale * bands;
         fixed (byte* pBase = pixels)
         {
@@ -1839,11 +1848,12 @@ public sealed class OnnxPageUpscaler(
 
     private LoadedModel AcquireLocked(UpscaleModelInfo info, EngineChoice choice, List<TileModel> dispose)
     {
+        var sessionKey = (info.RuntimeKey, choice.Kind);
         lock (_gate)
         {
-            if (_sessions.TryGetValue((info.Id, choice.Kind), out var loaded) && loaded.Choice != choice)
+            if (_sessions.TryGetValue(sessionKey, out var loaded) && loaded.Choice != choice)
             {
-                _sessions.Remove((info.Id, choice.Kind));
+                _sessions.Remove(sessionKey);
                 var retired = loaded;
                 loaded = null;
                 if (choice.Kind != UpscaleEngineKind.OpenVinoGpu)
@@ -1857,7 +1867,7 @@ public sealed class OnnxPageUpscaler(
                     try
                     {
                         loaded = new LoadedModel(Load(info, choice), choice);
-                        _sessions[(info.Id, choice.Kind)] = loaded;
+                        _sessions[sessionKey] = loaded;
                     }
                     finally
                     {
@@ -1869,7 +1879,7 @@ public sealed class OnnxPageUpscaler(
             if (loaded is null)
             {
                 loaded = new LoadedModel(Load(info, choice), choice);
-                _sessions[(info.Id, choice.Kind)] = loaded;
+                _sessions[sessionKey] = loaded;
             }
 
             loaded.InUse++;
@@ -1919,17 +1929,17 @@ public sealed class OnnxPageUpscaler(
     {
         try
         {
-            var path = ModelPathOf?.Invoke(info) ?? store.PathOf(info.Id);
+            var path = ModelPathOf?.Invoke(info) ?? store.PathOf(info);
             if (engines is not null && !engines.MayLoad(info, choice, path))
             {
                 throw new EngineDeclinedException();
             }
 
             var model = LoadEngine is not null ? LoadEngine(info, choice, path)
-                : choice.Kind == UpscaleEngineKind.OnnxCpu ? OnnxTileModel.Load(path, info.InputName, choice.IntraOpThreads)
+                : choice.Kind == UpscaleEngineKind.OnnxCpu ? OnnxTileModel.Load(path, info.InputName, choice.IntraOpThreads, info.ContextPad)
                 : (engines ?? throw new InvalidOperationException($"No loader for the {choice.Kind} engine.")).Load(info, choice, path);
             logger.LogInformation("Loaded upscale model {Model} ({Type}) on {Engine} ({Device})",
-                info.Id, model.HalfInput ? "Float16" : "Float", choice.Kind, choice.DeviceName);
+                info.RuntimeKey, model.HalfInput ? "Float16" : "Float", choice.Kind, choice.DeviceName);
             return model;
         }
         catch (Exception ex)
