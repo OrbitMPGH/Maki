@@ -6,10 +6,16 @@ namespace Maki.Metadata.Ease;
 /// <summary>What a scoring pass learned about the shelf, for the caller that weighs the channel.</summary>
 internal sealed class EaseShelf
 {
-    /// <summary>Whether the factor model took part, which takes a table that has one and a seed it knows.</summary>
+    /// <summary>
+    /// Whether the factor model took part: the table has one and knows
+    /// <see cref="EaseTuning.FullCoverage"/> of the shelf.
+    /// </summary>
     public bool UsesFactors { get; set; }
 
-    /// <summary>The share of the shelf, by seed weight, the table knows.</summary>
+    /// <summary>
+    /// The share of the shelf, by seed weight, that what scored it knows: seeds with weights, and where
+    /// <see cref="UsesFactors"/> is true also seeds with only a vector.
+    /// </summary>
     public double Covered { get; set; }
 }
 
@@ -123,7 +129,7 @@ public static class EaseScorer
         {
             var seeds = new HashSet<long>(seedIds);
             var mixes = Mixes(table, tuning);
-            double total = 0, covered = 0;
+            double total = 0, weighted = 0, vectorsOnly = 0;
             foreach (var seedId in seeds)
             {
                 ct.ThrowIfCancellationRequested();
@@ -138,13 +144,13 @@ public static class EaseScorer
                 {
                     if (mixes && table.TryGetItem(seedId, out var known) && table.Factors!.TryGetRow(known, out _))
                     {
-                        covered += seedWeight;
+                        vectorsOnly += seedWeight;
                     }
 
                     continue;
                 }
 
-                covered += seedWeight;
+                weighted += seedWeight;
 
                 var targets = table.TargetsAt(seed);
                 var weights = table.WeightsAt(seed);
@@ -168,11 +174,12 @@ public static class EaseScorer
             // One bit an item, filled by the mix so eligibility is asked once a title.
             ulong[]? eligible = null;
             var mixed = mixes
+                && weighted + vectorsOnly >= tuning.FullCoverage * total
                 && MixFactors(table, table.Factors!, scores, seeds, seedWeights, tuning, isEligible, ref eligible, ct);
             if (shelf is not null)
             {
                 shelf.UsesFactors = mixed;
-                shelf.Covered = total > 0 ? covered / total : 0;
+                shelf.Covered = total > 0 ? (mixed ? weighted + vectorsOnly : weighted) / total : 0;
             }
 
             if (scores.TouchedCount == 0)

@@ -24,7 +24,7 @@ public sealed class RankerModelTests : IDisposable
         try { Directory.Delete(_dir, recursive: true); } catch { }
     }
 
-    private static byte[] BuildPayload(
+    internal static byte[] BuildPayload(
         float linearBias,
         float outputScale,
         float outputIntercept,
@@ -359,7 +359,26 @@ public sealed class RankerModelTests : IDisposable
         Assert.Equal(1, recommender.RankedRequests);
     }
 
-    private static byte[] InvertingPayload() => BuildPayload(
+    /// <summary>The table knows one seed. At a quarter of the shelf its factors take part and the blend orders the page.</summary>
+    [Theory]
+    [InlineData(1_000, 3)]
+    [InlineData(5, 3)]
+    [InlineData(4, 2)]
+    public async Task The_installed_ranker_keeps_a_shelf_the_table_knows_too_little_of(int shelf, long first)
+    {
+        var recommender = CreateRecommender(
+            $"known-{shelf}", null, InstalledRanker($"known-{shelf}.db"), "COMPLETED,CURRENT", factors: "factors");
+        long[] seeds = [1, .. Enumerable.Range(5_000, shelf - 1).Select(i => (long)i)];
+
+        var pool = await recommender.GetSimilarPoolAsync(
+            seeds, [], limit: 2, depth: 2, weights: EmbeddingMath.Weights.PersonalShelf, coGraph: false, coRead: false,
+            taste: true, ease: true, feel: true, useRanker: true);
+
+        Assert.Equal(first, pool.Picks[0].SeriesId);
+        Assert.Equal(first == 3 ? 1 : 0, recommender.RankedRequests);
+    }
+
+    internal static byte[] InvertingPayload() => BuildPayload(
         linearBias: 0f, outputScale: 1f, outputIntercept: 0f,
         linearTerms: [(RankerFeatureSchema.Semantic, -10f)], trees: []);
 
