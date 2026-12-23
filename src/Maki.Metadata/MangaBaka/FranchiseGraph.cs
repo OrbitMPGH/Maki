@@ -91,6 +91,43 @@ public static class FranchiseGraph
     /// </summary>
     public const string TableName = "maki_franchise";
 
+    /// <summary>
+    /// Every <c>alternative</c> relation as a pair of ids, stored both ways round whichever row names it.
+    /// Written with <see cref="TableName"/>, so <see cref="MangaBakaLocalStore.GetOwnedEditionIdsAsync"/>
+    /// reads the few related rows instead of all of them. Only a new dump adds it: an installed one
+    /// without it is not rewritten for this.
+    /// </summary>
+    public const string AlternativeTableName = "maki_alternative";
+
+    /// <summary>
+    /// The pairs of <see cref="AlternativeTableName"/> between <paramref name="from"/> and
+    /// <paramref name="to"/>, as the ids on both sides, or null when the dump has no such table.
+    /// </summary>
+    internal static (HashSet<long> From, HashSet<long> To)? AlternativesBetween(
+        SqliteConnection conn, IEnumerable<long> from, IReadOnlySet<long> to)
+    {
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = $"SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = '{AlternativeTableName}'";
+        if (cmd.ExecuteScalar() is null)
+        {
+            return null;
+        }
+
+        var linked = (From: new HashSet<long>(), To: new HashSet<long>());
+        cmd.CommandText = $"SELECT id, other FROM {AlternativeTableName} WHERE id IN ({string.Join(",", from)})";
+        using var reader = cmd.ExecuteReader();
+        while (reader.Read())
+        {
+            if (to.Contains(reader.GetInt64(1)))
+            {
+                linked.From.Add(reader.GetInt64(0));
+                linked.To.Add(reader.GetInt64(1));
+            }
+        }
+
+        return linked;
+    }
+
     public static Dictionary<long, int>? Read(SqliteConnection conn, string schema = "main")
     {
         using var cmd = conn.CreateCommand();
@@ -125,12 +162,29 @@ public static class FranchiseGraph
 
     /// <summary>
     /// Streams <paramref name="builder"/>'s components straight into <see cref="TableName"/> without
-    /// materializing the full <see cref="Dictionary{TKey, TValue}"/> of series ids or roots on LOH.
+    /// materializing the full <see cref="Dictionary{TKey, TValue}"/> of series ids or roots on LOH, and
+    /// its alternatives into <see cref="AlternativeTableName"/>.
     /// </summary>
     public static void Write(SqliteConnection conn, SqliteTransaction tx, Builder builder)
     {
         using var cmd = PrepareWriteCommand(conn, tx, out var id, out var component);
         builder.WriteTo(cmd, id, component);
+
+        using var pairs = conn.CreateCommand();
+        pairs.Transaction = tx;
+        pairs.CommandText = $"DROP TABLE IF EXISTS {AlternativeTableName}";
+        pairs.ExecuteNonQuery();
+        pairs.CommandText = $"CREATE TABLE {AlternativeTableName} (id INTEGER NOT NULL, other INTEGER NOT NULL, PRIMARY KEY (id, other)) WITHOUT ROWID";
+        pairs.ExecuteNonQuery();
+        pairs.CommandText = $"INSERT OR IGNORE INTO {AlternativeTableName} (id, other) VALUES ($id, $other), ($other, $id)";
+        var one = pairs.Parameters.Add("$id", SqliteType.Integer);
+        var other = pairs.Parameters.Add("$other", SqliteType.Integer);
+        foreach (var (from, to) in builder.Alternatives)
+        {
+            one.Value = from;
+            other.Value = to;
+            pairs.ExecuteNonQuery();
+        }
     }
 
     private static SqliteCommand PrepareWriteCommand(
@@ -153,6 +207,9 @@ public static class FranchiseGraph
     public sealed class Builder
     {
         private readonly UnionFind _union = new();
+        private readonly List<(long From, long To)> _alternatives = [];
+
+        internal IReadOnlyList<(long From, long To)> Alternatives => _alternatives;
 
         public void Add(SqliteCommand edges)
         {
@@ -162,7 +219,12 @@ public static class FranchiseGraph
                 var id = reader.GetInt64(0);
                 if (!reader.IsDBNull(1))
                 {
-                    AddTyped(reader.GetString(1), id, _union);
+                    var typed = reader.GetString(1);
+                    AddTyped(typed, id, _union);
+                    foreach (var target in AlternativeTargets(typed))
+                    {
+                        _alternatives.Add((id, target));
+                    }
                 }
 
                 for (var ordinal = 2; ordinal < 2 + FlatColumns.Length; ordinal++)

@@ -248,7 +248,7 @@ public class MangaBakaBrowseTableTests : IDisposable
         _db.AddSeries(1, "Root", relationshipsV2: """[{"relation_type": "sequel", "to_series_id": 25001}]""")
             .AddSeries(25001, "Sequel", sequels: "[60000]")
             .AddSeries(60000, "Third")
-            .AddSeries(70000, "Adaptation", relationshipsV2: """[{"relation_type": "adaptation", "to_series_id": 1}]""")
+            .AddSeries(70000, "Adaptation", relationshipsV2: """[{"relation_type": "adaptation", "to_series_id": 1}, {"relation_type": "alternative", "to_series_id": 12}]""")
             .AddSeries(80000, "Spin", relationshipsV2: """[{"relation_type": "spin_off", "to_series_id": 999999}]""")
             .AddSeries(90000, "Broken", relationshipsV2: "not json")
             .AddSeries(12, "Alone");
@@ -270,6 +270,11 @@ public class MangaBakaBrowseTableTests : IDisposable
         Assert.Equal(stored[1], stored[60000]);
         Assert.NotEqual(stored[1], stored[80000]);
         Assert.DoesNotContain(70000L, stored.Keys);
+
+        // One row names the relation, and both ids find it.
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = $"SELECT group_concat(id || '-' || other, ' ') FROM (SELECT * FROM {FranchiseGraph.AlternativeTableName} ORDER BY id)";
+        Assert.Equal("12-70000 70000-12", cmd.ExecuteScalar());
     }
 
     [Fact]
