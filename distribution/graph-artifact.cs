@@ -290,6 +290,7 @@ bool TryReadMetaRow(string key, out string? value)
 // Read by the caches to decide freshness, and by the installers' compatibility gate. A file without
 // them is from before the meta table existed and predates anything worth publishing.
 var metaPresent = HasTable("meta");
+var easeMomentum = "";
 var schemaVersion = metaPresent ? Scalar("SELECT value FROM meta WHERE key = 'schemaVersion'") : "";
 string? formatVersionRaw = null;
 var hasFormatVersion = metaPresent && TryReadMetaRow("formatVersion", out formatVersionRaw);
@@ -527,6 +528,7 @@ else if (isEase)
 
     manifest["trainingFold"] = trainingFold;
     manifest["trainedReaders"] = trainedReaders;
+    easeMomentum = metaPresent ? Scalar("SELECT value FROM meta WHERE key = 'momentum'") : "";
 }
 else if (isPageShare)
 {
@@ -873,6 +875,7 @@ else if (isCohorts)
 else if (isEase)
 {
     Console.WriteLine($"built from : {manifest["trainedReaders"]} readers");
+    Console.WriteLine($"momentum   : {(string.IsNullOrWhiteSpace(easeMomentum) ? "none" : easeMomentum)}");
 }
 else if (isPageShare)
 {

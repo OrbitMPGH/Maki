@@ -58,12 +58,14 @@ EASE-only stand-in, startN@40 against the plain table (0.0380 live, 0.0666 yearl
 
 In the engine on live, running titles times 1.5 gives +0.0133 and the target-value form +0.0135, against +0.0150 for the ratio. The ratio stays because it needs no catalogue status and does best.
 
-It also puts the pages where readers are. Share of running titles in the first 20, by today's status:
+"Running" in this record means MangaBaka's status today is releasing or on hiatus. `v20-library-benchmark.md` counts releasing only, so its 27% of the page and 55% of starts on live are 32% and 59% here.
+
+The change also puts the pages where readers are. Share of running titles in the first 20, with the share without hiatus in brackets:
 
 | | shipped | 0.1 | 0.1 with its page-share table | 0.15 | readers' starts |
 |---|---|---|---|---|---|
-| live | 32% | 56% | 54% | 65% | 59% |
-| 2024 | 17% | 36% | 34% | 47% | 41% |
+| live | 32% (27%) | 56% (48%) | 54% (46%) | 65% (55%) | 59% (55%) |
+| 2024 | 17% (14%) | 36% (30%) | 34% (28%) | 47% (39%) | 41% (34%) |
 
 ## Who loses
 
@@ -148,18 +150,63 @@ The points fall by about 40% in three months, but the intervals overlap, so a fa
 
 ## Building it
 
-The default options rebuild the shipped fold-0 table exactly: 2,000,000 rows, no difference. A full build took 60 seconds and 2.9 GB. It passes `graph-artifact.cs ease`, and `EaseInstaller` installs and loads both of its downloads (table and compact). Rows, disk (12.4 MB snapshot) and memory stay the same. The format stays 2: v0.41.0 and older poll another tag and never see it.
+The same command without `--momentum` rebuilds the shipped fold-0 table exactly: 2,000,000 rows, no difference. A full build took 60 seconds and 2.9 GB. It passes `graph-artifact.cs ease`, and `EaseInstaller` installs and loads both of its downloads (table and compact). Rows, disk (12.4 MB snapshot) and memory stay the same. The format stays 2: v0.41.0 and older poll another tag and never see it.
 
-```
-python distribution/build-ease-table.py --work .artifacts/coread-graph.db --dump .simulated/mangabaka.db \
-  --statuses COMPLETED,CURRENT=0.5 --momentum 0.1 --out <dir>/ease-table.db
+Run from the repository root in PowerShell, with these set:
+
+- `$out`: an empty folder, absolute path.
+- `$cfg`: a config dir with the published crowd artifacts, built from every reader.
+- `$model`: the ranker model inside the published `ranker.db`, as `train_final_xfit.py` exported it.
+
+The table build and the packing of `ease` were run on every reader. The page steps for every reader, the bundle and the publish were not.
+
+```powershell
+New-Item -ItemType Directory -Force "$out\publish", "$out\COMPLETED", "$out\CURRENT"
+$work = "$PWD\.artifacts\coread-graph.db"; $ease = "$out\publish\ease-table.db"
+
+# 1. The table
+python distribution/build-ease-table.py --work $work --dump .simulated/mangabaka.db `
+  --statuses COMPLETED,CURRENT=0.5 --momentum 0.1 --out $ease
+
+# 2. Pages for each engine, without a page-share penalty
+$env:MAKI_CONFIG_DIR = $cfg; $env:MAKI_SHARED_DUMP_DIR = "$PWD\.simulated"
+foreach ($st in 'COMPLETED', 'CURRENT') {
+  $env:MAKI_ARTIFACTS_DIR = "$out\$st"
+  dotnet run -c Release distribution/eval-reco-labels.cs -- library --work $work --ease $ease `
+    --split all --shelf-status $st --requests 3000 --limit 40 --app-parity --next --build-pages --dump-picks "$out\$st\eval" `
+    'feel:commonweight=0' 'text:feelvectors=false,commonweight=0' "ranker:ranker=$model,rankerlanes=false,commonweight=0"
+}
+
+# 3. One page-share table for each engine. The ranker holds the reserve out on purpose, so its pages need the extra switch.
+python distribution/build-page-share.py --picks "$out\COMPLETED\eval\picks-feel-library.tsv" --picks "$out\CURRENT\eval\picks-feel-library.tsv" `
+  --combine max --out "$out\publish\page-share-feel.db"
+python distribution/build-page-share.py --picks "$out\COMPLETED\eval\picks-text-library.tsv" --picks "$out\CURRENT\eval\picks-text-library.tsv" `
+  --combine max --out "$out\publish\page-share.db"
+python distribution/build-page-share.py --picks "$out\COMPLETED\eval\picks-ranker-library.tsv" --picks "$out\CURRENT\eval\picks-ranker-library.tsv" `
+  --combine max --allow-reserved-ranker --out "$out\page-share-ranker.db"
+
+# 4. The ranker bundle: the installed model with its new page-share table
+dotnet run -c Release distribution/pack-ranker.cs -- build --model $model --page-share "$out\page-share-ranker.db" `
+  --out "$out\publish\ranker.db" --requires-mixed-ease true
+
+# 5. Pack and check. Add -Publish to upload.
+./distribution/publish-graph.ps1 -Graph ease -SkipExport -ArtifactsDir "$out\publish"
+./distribution/publish-graph.ps1 -Graph pagesharefeel -ArtifactsDir "$out\publish"
+./distribution/publish-graph.ps1 -Graph pageshare -ArtifactsDir "$out\publish"
+./distribution/publish-graph.ps1 -Graph ranker -ArtifactsDir "$out\publish"
 ```
 
-Then pages, the three page-share tables and the ranker bundle, all from the new table: header of `build-page-share.py`, then `pack-ranker.cs build`. Publish `ease`, `pagesharefeel`, `pageshare` and `ranker` together. An install that has the new table and still the old page-share table is fine: that is the 0.1 row without the rebuilt table above.
+`ease` needs `-SkipExport`: without it the script fits a new table, and the pages of step 2 would belong to another one. The other three are always packed as they stand. Check that the `ease` run prints `momentum   : 0.1`. Publish all four together. An install that has the new table and still the old page-share table is fine: that is the "old page-share table" line under "Confirm look".
+
+## The ranker was not retrained
+
+The ranker reads the table's score, and the rule was that a change to anything it reads needs a retrained model. This change ships with the installed ranker, because the confirm look graded that pair: the shipped ranker, unchanged, on the new table, against the same ranker on the old table. startN@40 rose on every shelf, live and yearly, with the old and with the rebuilt page-share table. Both tables in that look were fitted without the readers it graded. The published table is the same recipe fitted on every reader. A retrained ranker would be another candidate with its own confirm look.
+
+The rule is now: a change to a ranker input ships with a retrained ranker, or with the installed one when that exact pair passed a confirm look. The page-share tables and the bundle are rebuilt either way, because they are made from the engine's pages and those change.
 
 ## Limits
 
 - Status is today's. At the yearly cutoffs it knows which series went on running, so read the split by status on live first.
 - A start counts only with a start date. Finished series marked as read in one go often have none, so the benchmark may see too few starts of finished titles, which favours this change.
 - The table's own fit has seen some of the reading at the yearly cutoffs. Live has not been seen by any crowd file.
-- The ranker was not retrained on the new table in this change. No page judge was run.
+- The ranker has not seen the new table in training. No page judge was run.

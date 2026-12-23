@@ -260,25 +260,37 @@ def read_table(path):
 
 def test_momentum_scales_columns_by_reading_now():
     """--momentum multiplies each target's column by ((reading + 1) / (finished + 1)) ** g over the median
-    title, counts a reader with two entries of one title once, and 0 changes nothing."""
+    title, before the top weights are picked, counts a reader with two entries of one title once, and 0
+    changes nothing."""
     with tempfile.TemporaryDirectory() as d:
         tmp = Path(d)
         work, dump = build_synthetic_dbs(tmp)
         con = sqlite3.connect(dump)
         # 19 titles: AniList 20 maps to nothing.
         con.execute("DELETE FROM series WHERE id = 20")
+        # AniList 1 and 121 are both title 1, which takes a table without the primary key on id.
+        con.execute("CREATE TABLE pairs AS SELECT * FROM series")
+        con.execute("INSERT INTO pairs VALUES (1, 121, 'active', 'manga', 10)")
+        con.execute("DROP TABLE series")
+        con.execute("ALTER TABLE pairs RENAME TO series")
         con.commit()
         con.close()
         mod = load_module()
         con = sqlite3.connect(work)
         rows = con.execute("SELECT user_id, media_id, status FROM user_entry").fetchall()
+        # Every reader of 1 has 121 in the same status too, so the counts must not change.
+        both = [(u, 121, st) for u, m, st in rows if m == 1]
+        assert sum(st == "COMPLETED" for _, _, st in both) > 5
+        con.executemany("INSERT INTO user_entry (user_id, media_id, status) VALUES (?, ?, ?)", both)
+        con.commit()
         con.close()
         # top 18 of 19 titles keeps every off-diagonal weight, so the two tables hold the same cells.
         args = ["--work", str(work), "--dump", str(dump), "--min-reader-entries", "1", "--items", "19",
-                "--top", "18", "--lam", "5", "--statuses", "COMPLETED,CURRENT=0.5"]
+                "--lam", "5", "--statuses", "COMPLETED,CURRENT=0.5"]
         outs = {}
-        for name, extra in (("plain", []), ("zero", ["--momentum", "0"]), ("half", ["--momentum", "0.5"])):
-            r = run_cli(*args, *extra, "--out", str(tmp / f"{name}.db"))
+        for name, top, extra in (("plain", "18", []), ("zero", "18", ["--momentum", "0"]),
+                                 ("half", "18", ["--momentum", "0.5"]), ("cut", "5", ["--momentum", "0.5"])):
+            r = run_cli(*args, "--top", top, *extra, "--out", str(tmp / f"{name}.db"))
             assert r.returncode == 0, r.stderr + r.stdout
             outs[name] = read_table(tmp / f"{name}.db")
         assert outs["plain"][0] == outs["zero"][0]
@@ -296,6 +308,13 @@ def test_momentum_scales_columns_by_reading_now():
         for key, w in plain.items():
             assert np.isclose(half[key], w * boost[key[1]], rtol=1e-4), (key, w, half[key], boost[key[1]])
 
+        def strongest(weights, k):
+            return {(s, t) for s in titles
+                    for _, t in sorted((-abs(w), t) for (seed, t), w in weights.items() if seed == s)[:k]}
+
+        assert strongest(half, 5) != strongest(plain, 5), "the multiplier must change which weights stay"
+        assert outs["cut"][0].keys() == strongest(half, 5), "the multiplier must come before the top cut"
+
         two_entries = mod.array("q", [7, 1, 7, 1, 8, 1, 8, 2])
         assert mod.reader_counts(two_entries, np.array([2, 1, 3])).tolist() == [1, 2, 0]
         assert run_cli(*args, "--momentum", "-1", "--out", str(tmp / "bad.db")).returncode != 0
@@ -305,4 +324,4 @@ if __name__ == "__main__":
     test_asymmetric_woodbury_matches_closed_form()
     test_cli_end_to_end_options()
     test_momentum_scales_columns_by_reading_now()
-    print("ok: asymmetric-woodbury, sign-quotas, pop-controls, target-items, validation")
+    print("ok: asymmetric-woodbury, sign-quotas, pop-controls, target-items, validation, momentum")
