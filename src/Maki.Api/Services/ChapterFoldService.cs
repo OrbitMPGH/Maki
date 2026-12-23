@@ -435,7 +435,7 @@ public class ChapterFoldService(
             await using var transaction = await db.Database.BeginTransactionAsync(ct);
             db.ChapterFolds.AddRange(folds);
             await db.SaveChangesAsync(ct);
-            var leavingIds = rows.Append(whole).Select(r => (int?)r.Id).ToList();
+            var leavingIds = rows.Concat(keeper is null ? [] : [keeper]).Select(r => (int?)r.Id).ToList();
             if (await db.DownloadQueue.IgnoreQueryFilters().AnyAsync(q => leavingIds.Contains(q.ActiveChapterId), ct))
             {
                 await transaction.RollbackAsync(CancellationToken.None);
@@ -456,9 +456,6 @@ public class ChapterFoldService(
 
             if (joined is not null)
             {
-                Directory.CreateDirectory(Path.GetDirectoryName(joined.FinalPath)!);
-                File.Move(joined.TempPath, joined.FinalPath, overwrite: false);
-                placed = true;
                 whole.ChapterFile = joined.File;
             }
 
@@ -488,6 +485,14 @@ public class ChapterFoldService(
             using (db.MovingReads())
             {
                 await db.SaveChangesAsync(ct);
+            }
+
+            // Last before the commit, so a crash has the least room to leave the joined file beside its parts.
+            if (joined is not null)
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(joined.FinalPath)!);
+                File.Move(joined.TempPath, joined.FinalPath, overwrite: false);
+                placed = true;
             }
 
             committing = true;

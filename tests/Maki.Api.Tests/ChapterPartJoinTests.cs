@@ -127,7 +127,7 @@ public sealed class ChapterPartJoinTests : IDisposable
     private ChapterFoldPreviewService Previews(MakiDbContext db) => new(db, Sources.AllEnabled);
 
     private async Task<(int Folded, List<(int SeriesId, int ChapterId)> New)> ApplyAsync(
-        int seriesId, IReadOnlyList<FoldFloor>? decided = null, VolumeFirstDeferrals? deferrals = null)
+        int seriesId, IReadOnlyList<FoldFloor>? decided = null, VolumeFirstDeferrals? deferrals = null, TimeProvider? time = null)
     {
         await using var db = _db.NewContext();
         var added = new List<(int, int)>();
@@ -135,7 +135,7 @@ public sealed class ChapterPartJoinTests : IDisposable
             db, Previews(db), TestDeletion.For(db),
             new ChapterPartJoiner(db, new NamingService(_settings), TestQuality.Create(), new SourceRegistry([_one, _two]),
                 NullLogger<ChapterPartJoiner>.Instance),
-            new SourceRegistry([_one, _two]), _settings, TimeProvider.System, NullLogger<ChapterFoldService>.Instance, deferrals);
+            new SourceRegistry([_one, _two]), _settings, time ?? TimeProvider.System, NullLogger<ChapterFoldService>.Instance, deferrals);
         return (await folds.ApplyAsync(seriesId, CancellationToken.None, decided, added), added);
     }
 
@@ -461,18 +461,21 @@ public sealed class ChapterPartJoinTests : IDisposable
         Assert.Equal(second is null ? (null, 0L) : ("webp", 200L), (joined.OriginalImageFormat, joined.ConversionSavedBytes));
     }
 
-    /// <summary>A CBZ of drawn pages, and what hashing them gives.</summary>
-    private async Task<PageEvidence> DrawnAsync(string path, IEnumerable<int> seeds)
+    /// <summary>A CBZ of drawn pages, <paramref name="stacked"/> to one tall image, and what hashing them gives.</summary>
+    private async Task<PageEvidence> DrawnAsync(string path, IEnumerable<int> seeds, int stacked = 1)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var work = Directory.CreateDirectory(Path.Combine(_root, "work", Guid.NewGuid().ToString("N"))).FullName;
         var pages = new List<string>();
-        foreach (var seed in seeds)
+        foreach (var page in seeds.Chunk(stacked))
         {
-            var random = new Random(seed);
-            var blocks = Enumerable.Range(0, 400).Select(_ => (byte)random.Next(256)).ToArray();
-            var raster = new Raster(200, 280, 3);
-            for (var y = 0; y < 280; y++)
+            var blocks = page.SelectMany(seed =>
+            {
+                var random = new Random(seed);
+                return Enumerable.Range(0, 400).Select(_ => (byte)random.Next(256)).ToArray();
+            }).ToArray();
+            var raster = new Raster(200, 280 * page.Length, 3);
+            for (var y = 0; y < 280 * page.Length; y++)
             for (var x = 0; x < 200; x++)
             {
                 var v = blocks[y / 14 * 20 + x / 10];
@@ -520,6 +523,78 @@ public sealed class ChapterPartJoinTests : IDisposable
         await DrawnAsync(Path.Combine(folder, "3.cbz"), [.. Enumerable.Range(0, 5), .. Enumerable.Range(10, 5)]);
         Assert.Equal(2, (await ApplyAsync(seriesId)).Folded);
         Assert.Equal(["3.cbz"], Directory.GetFiles(folder).Select(Path.GetFileName));
+    }
+
+    [Fact]
+    public async Task A_whole_file_cut_into_shorter_pages_still_holds_its_parts()
+    {
+        var folder = Path.Combine(_root, "Test Series");
+        var first = await DrawnAsync(Path.Combine(_root, "a.cbz"), Enumerable.Range(0, 18), stacked: 3);
+        var second = await DrawnAsync(Path.Combine(_root, "b.cbz"), Enumerable.Range(30, 18), stacked: 3);
+        await DrawnAsync(Path.Combine(folder, "3.cbz"), [.. Enumerable.Range(0, 18), .. Enumerable.Range(30, 18)]);
+        var seriesId = Seed(more: (db, rows) =>
+        {
+            foreach (var link in db.ChapterSourceLinks.Local.Where(l => l.Chapter != rows[4]))
+            {
+                var pages = link.Chapter == rows[3.1m] ? first : second;
+                link.PageHashes = ChapterPageMatch.Format(pages.Pages);
+                link.StripHashes = ChapterPageMatch.FormatStrip([.. pages.Strip!]);
+            }
+
+            db.Chapters.Add(new Chapter
+            {
+                SeriesId = rows[4].SeriesId, Number = 3, Language = "en",
+                ChapterFile = new ChapterFile
+                {
+                    SeriesId = rows[4].SeriesId, RelativePath = "Test Series/3.cbz", PageCount = 12, SplitPageCount = 36, SourceName = "one",
+                },
+            });
+        });
+
+        Assert.Equal(2, (await ApplyAsync(seriesId)).Folded);
+        Assert.Equal([3m, 4m], Chapters(seriesId).Select(c => c.Number!.Value));
+    }
+
+    [Fact]
+    public async Task A_download_queued_while_the_files_are_joined_calls_the_join_off()
+    {
+        var seriesId = Seed(more: (db, rows) =>
+        {
+            PartFile(db, rows[3.1m], 13);
+            PartFile(db, rows[3.2m], 14);
+        });
+        var queued = false;
+
+        // The clock is read once the joined file is ready and before the transaction opens.
+        var (folded, _) = await ApplyAsync(seriesId, time: new Ticking(() =>
+        {
+            if (queued)
+            {
+                return;
+            }
+
+            queued = true;
+            using var db = _db.NewContext();
+            var part = db.Chapters.Single(c => c.SeriesId == seriesId && c.Number == 3.2m);
+            db.DownloadQueue.Add(new DownloadQueueItem { SeriesId = seriesId, ChapterId = part.Id, Status = QueueStatus.Queued });
+            db.SaveChanges();
+        }));
+
+        Assert.True(queued);
+        Assert.Equal(0, folded);
+        Assert.Equal([3.1m, 3.2m, 4m], Chapters(seriesId).Select(c => c.Number!.Value));
+        Assert.Equal(["3.1.cbz", "3.2.cbz"], Directory.GetFiles(_root, "*.cbz", SearchOption.AllDirectories).Select(Path.GetFileName).Order());
+        using var after = _db.NewContext();
+        Assert.Empty(after.ChapterFolds);
+    }
+
+    private sealed class Ticking(Action tick) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow()
+        {
+            tick();
+            return base.GetUtcNow();
+        }
     }
 
     [Fact]
