@@ -373,7 +373,6 @@ internal sealed class PinnedTileBacking : IDisposable
 internal sealed class TileBufferPool
 {
     internal const int MaxEntries = 24;
-    private const int StandardContextSide = UpscaleTiling.TileSize + 2 * UpscaleTiling.ContextPad;
     private const int RoundUpMinSide = 64;
 
     private readonly Lock _gate = new();
@@ -429,9 +428,10 @@ internal sealed class TileBufferPool
 
         if (backing is null)
         {
-            // Standard CPU pages land in [64..120]; rounding capacity to 120x120 lets varying slice heights reuse one allocation.
-            var capW = contextWidth is >= RoundUpMinSide and <= StandardContextSide ? StandardContextSide : contextWidth;
-            var capH = contextHeight is >= RoundUpMinSide and <= StandardContextSide ? StandardContextSide : contextHeight;
+            // Standard CPU pages land in [64..TileSize + 2 * pad]; rounding capacity lets varying slice heights reuse one allocation.
+            var standardSide = UpscaleTiling.TileSize + 2 * Math.Max(UpscaleTiling.ContextPad, crop);
+            var capW = contextWidth >= RoundUpMinSide && contextWidth <= standardSide ? standardSide : contextWidth;
+            var capH = contextHeight >= RoundUpMinSide && contextHeight <= standardSide ? standardSide : contextHeight;
             var capIn = capW * capH * 3;
             var capOut = (capW - 2 * crop) * modelScale * (capH - 2 * crop) * modelScale * 3;
             var capResized = modelScale == outputScale

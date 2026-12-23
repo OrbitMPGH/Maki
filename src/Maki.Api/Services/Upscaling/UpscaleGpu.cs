@@ -737,9 +737,9 @@ public sealed partial class UpscaleGpu : IDisposable
         return removed;
     }
 
-    /// <summary>Settings were saved: the trigger rule's other point. Starts the runtime's install when a GPU would be used.</summary>
+    /// <summary>Settings were saved: installs the runtime when needed and queues GPU probes for enabled ready models.</summary>
     /// <remarks>Stops every shape check ahead: the next page on the GPU starts the ones its device and model still need.</remarks>
-    public void SettingsSaved(UpscaleOptions after)
+    public void SettingsSaved(UpscaleOptions after, IEnumerable<UpscaleModelInfo>? models = null)
     {
         StopPrewarm();
         if (!after.Enabled || after.Device == "cpu" || _gpuVariable == "0" || !UpscaleEngines.OpenVinoAvailable(_openVino, _engineVariable))
@@ -748,9 +748,21 @@ public sealed partial class UpscaleGpu : IDisposable
         }
 
         var gpus = Gpus(fresh: true);
-        if (Usable(gpus, after.Device))
+        if (!Usable(gpus, after.Device))
         {
-            _runtime.RequestInstall(after, gpus);
+            return;
+        }
+
+        _runtime.RequestInstall(after, gpus);
+        if (models is null || Resolved() is null)
+        {
+            return;
+        }
+
+        var page = new GpuPage(after, UpscaleSamplePage.Width, UpscaleSamplePage.Height);
+        foreach (var variant in models.SelectMany(m => m.Variants()))
+        {
+            Choose(variant, after.Threads, page, schedule: true);
         }
     }
 
@@ -1515,7 +1527,7 @@ public sealed partial class UpscaleGpu : IDisposable
 
             if (!verify.Passed)
             {
-                Fail(version, verify.Reason, $"{model.Id} failed verification: {verify.Reason} ({verify.Detail})");
+                Fail(version, verify.Reason, $"{model.RuntimeKey} failed verification: {verify.Reason} ({verify.Detail})");
                 return;
             }
 

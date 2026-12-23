@@ -1175,7 +1175,10 @@ internal sealed class UpscaleCheckEngines : IDisposable
                 failed = true;
             }
 
-            var loaded = upscaler.LoadedModelOf(id, EngineKind(engine));
+            var loaded = info.Variants()
+                .Select(v => upscaler.LoadedModelOf(v.RuntimeKey, EngineKind(engine)))
+                .OfType<TileModel>()
+                .ToList();
             if (runs.Count == 0)
             {
                 Emit(new { mode = Mode, step = "summary-skipped", engine, model = id.Value, stoppedEarly = stopped, memory = CheckMemory.Read(),
@@ -1183,11 +1186,14 @@ internal sealed class UpscaleCheckEngines : IDisposable
                 continue;
             }
 
+            var shapes = loaded.Select(Shape).OfType<string>().Distinct().ToList();
             Emit(new
             {
                 mode = Mode, step = "summary", engine, model = id.Value, pages = runs.Count, threads = Threads, stoppedEarly = stopped,
                 decodeSeconds = runs.Average(r => r.Decode), tilesSeconds = runs.Average(r => r.Tiles), finishSeconds = runs.Average(r => r.Finish),
-                pageSeconds = runs.Average(r => r.Decode + r.Tiles + r.Finish), compiles = loaded?.Compiles, compiledShape = Shape(loaded),
+                pageSeconds = runs.Average(r => r.Decode + r.Tiles + r.Finish),
+                compiles = loaded.Count > 0 ? loaded.Sum(m => m.Compiles) : (int?)null,
+                compiledShape = shapes.Count > 0 ? string.Join(',', shapes) : null,
                 memory = CheckMemory.Read(), worker = engine == Gpu ? _gpu?.Worker?.Stats() : null,
             });
         }
@@ -1337,11 +1343,12 @@ internal sealed class UpscaleCheckEngines : IDisposable
             var size = MixedSize(i, count) % mixedSizes.Count;
             var source = sources[size] ??= Synthetic(mixedSizes[size].Width, mixedSizes[size].Height, (x, y) =>
                 new Rgba((byte)((x * 7 + y * 3) % 256), (byte)(x * y % 251), (byte)((x ^ y) % 256)));
+            var active = info.ForPage(UpscalePixels.IsGreyscale(source.Pixels));
             var clock = Stopwatch.StartNew();
             try
             {
                 _stop.ThrowIfCancellationRequested();
-                upscaler.Run(source, info, Threads, luma: false, _stop);
+                upscaler.Run(source, active, Threads, luma: false, _stop);
             }
             catch (OperationCanceledException) when (_stop.IsCancellationRequested)
             {
@@ -1350,7 +1357,7 @@ internal sealed class UpscaleCheckEngines : IDisposable
             }
 
             var seconds = clock.Elapsed.TotalSeconds;
-            var now = upscaler.LoadedModelOf(id, kind)?.Compiles ?? 0;
+            var now = info.Variants().Sum(v => upscaler.LoadedModelOf(v.RuntimeKey, kind)?.Compiles ?? 0);
             times.Add((size, seconds, now > compiles));
             compiles = now;
             if (i % 20 == 19 || i == count - 1)

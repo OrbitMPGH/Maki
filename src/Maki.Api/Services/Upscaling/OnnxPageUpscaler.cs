@@ -67,7 +67,7 @@ public sealed class OnnxPageUpscaler(
     /// <summary>
     /// Model metadata: the output is already cropped by this many source px per side of the context
     /// tile (Maki 2x, built by <c>distribution/upscale-models/crop_maki_2x.py</c>). Absent means 0.
-    /// The crop is baked into the file for one pad, so it may not exceed <see cref="UpscaleTiling.ContextPad"/>.
+    /// The crop is baked into the file for one pad, so it may not exceed the model's <see cref="UpscaleModelInfo.ContextPad"/>.
     /// </summary>
     internal const string ContextCropKey = "maki.context_crop";
 
@@ -1529,8 +1529,8 @@ public sealed class OnnxPageUpscaler(
 
     /// <summary>
     /// The grey value of a context tile whose every pixel is that one grey and <see cref="KeepsFlat"/> allows
-    /// skipping it, or null. SPAN-S returns such a tile unchanged at every level; Real-ESRGAN and Maki 2x only at
-    /// 0 and 255 and drift a few levels on mid-grey.
+    /// skipping it, or null. SPAN-S and Maki 2x Pro return such a tile unchanged at every level; Real-ESRGAN and
+    /// Maki 2x only at 0 and 255 and drift a few levels on mid-grey.
     /// </summary>
     internal static byte? FlatValue(UpscaleSource source, UpscaleModelInfo info, UpscaleTile tile)
     {

@@ -179,7 +179,7 @@ public sealed class UpscaleModelStore
         lock (_gate)
         {
             var entry = _entries[id];
-            if (entry.State == UpscaleModelState.Ready && File.Exists(PathOf(id)))
+            if (entry.State == UpscaleModelState.Ready && AllFilesExist(id))
             {
                 return GetStatus(id);
             }
@@ -221,10 +221,13 @@ public sealed class UpscaleModelStore
             await running;
         }
 
-        var path = PathOf(id);
-        if (File.Exists(path))
+        foreach (var variant in _catalog.Get(id).Variants())
         {
-            File.Delete(path);
+            var path = PathOf(variant);
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
         }
 
         lock (_gate)
@@ -259,7 +262,7 @@ public sealed class UpscaleModelStore
             {
                 entry.State = errorKey is not null
                     ? UpscaleModelState.Failed
-                    : File.Exists(PathOf(id)) ? UpscaleModelState.Ready : UpscaleModelState.Missing;
+                    : AllFilesExist(id) ? UpscaleModelState.Ready : UpscaleModelState.Missing;
                 entry.ErrorKey = errorKey;
                 entry.Running = null;
                 entry.Cancel?.Dispose();
@@ -267,6 +270,8 @@ public sealed class UpscaleModelStore
             }
         }
     }
+
+    private bool AllFilesExist(UpscaleModelId id) => _catalog.Get(id).Variants().All(v => File.Exists(PathOf(v)));
 
     private async Task<string?> DownloadCoreAsync(UpscaleModelId id, Entry entry, CancellationToken ct)
     {

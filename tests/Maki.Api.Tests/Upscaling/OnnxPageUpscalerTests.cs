@@ -1714,7 +1714,7 @@ public sealed class OnnxPageUpscalerJxlStreamTests : OnnxPageUpscalerTestBase
         Assert.Equal((128, 96), (decoded!.Width, decoded.Height));
         Assert.False(UpscalePixels.IsGreyscale(decoded.Pixels));
 
-        // Direct model output without TakeColourFrom must match the streamed WebP and JPEG XL outputs byte for byte.
+        // Direct model output without TakeColourFrom must match whole WebP, streamed Vips WebP, and streamed JPEG XL byte for byte.
         var colourSource = Pattern(64, 48, grey: false);
         var rawDirect = upscaler.Run(colourSource, _catalog.Get(UpscaleModelId.Maki2xPro).ForPage(grey: false),
             threads: 2, luma: false, CancellationToken.None);
@@ -1722,10 +1722,26 @@ public sealed class OnnxPageUpscalerJxlStreamTests : OnnxPageUpscalerTestBase
         var expectedWebp = ImageCodec.EncodeUpscaled(rawDirect.Pixels, rawDirect.Width, rawDirect.Height, grey: false, jpegXl: false);
         Assert.Equal(expectedWebp.Bytes, colourResult.Bytes);
 
+        // With server JPEG XL disabled, colour WebP takes the streamed Vips path and must also skip TakeColourFrom.
+        var vipsStreamed = false;
+        upscaler.VipsStreamStarted = _ => vipsStreamed = true;
+        _settings.Set(SettingKeys.UpscalingJpegXl, "false");
+        var streamedWebpResult = await upscaler.UpscaleAsync(colourPng, UpscaleModelId.Maki2xPro, UpscaleRun.Default, CancellationToken.None);
+        Assert.Equal((UpscaleOutcome.Ready, "webp"), (streamedWebpResult.Outcome, streamedWebpResult.Extension));
+        if (VipsStream.IsAvailable)
+        {
+            Assert.True(vipsStreamed);
+        }
+        Assert.Equal(expectedWebp.Bytes, streamedWebpResult.Bytes);
+        _settings.Set(SettingKeys.UpscalingJpegXl, "true");
+
         if (JpegXl.IsAvailable)
         {
+            var jxlStreamed = false;
+            upscaler.StreamStarted = _ => jxlStreamed = true;
             var jxlResult = await upscaler.UpscaleAsync(colourPng, UpscaleModelId.Maki2xPro, new UpscaleRun { JpegXl = () => true }, CancellationToken.None);
             Assert.Equal((UpscaleOutcome.Ready, "jxl"), (jxlResult.Outcome, jxlResult.Extension));
+            Assert.True(jxlStreamed);
             var expectedJxl = ImageCodec.EncodeUpscaled(rawDirect.Pixels, rawDirect.Width, rawDirect.Height, grey: false, jpegXl: true);
             Assert.Equal(expectedJxl.Bytes, jxlResult.Bytes);
         }
