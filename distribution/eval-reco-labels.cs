@@ -7682,6 +7682,8 @@ file static class Variants
             else if (key == "easeweight")
             {
                 ease = ease with { Weight = double.Parse(value, CultureInfo.InvariantCulture) };
+                // PersonalShelf carries its own coefficient, which would win over the tuning's.
+                weights = weights is null ? null : weights with { Ease = ease.Weight };
             }
             else if (key == "factorshare")
             {

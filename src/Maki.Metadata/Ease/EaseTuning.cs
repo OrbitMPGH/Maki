@@ -12,12 +12,14 @@ public sealed record EaseTuning
 
     /// <summary>
     /// The channel's coefficient in <c>EmbeddingMath.HybridScore</c>, against a score whose best
-    /// candidate is 1. 0 switches the channel off entirely. Ships at 1 under the v8 tuning: 4 gains the
-    /// most on held-out Completed lists but fills a romance-heavy page with long webtoons, and 1 keeps
-    /// about half of that gain while matching 4 on install-like shelves (<c>distribution/history</c>,
-    /// "v8: EASE at weight 1").
+    /// candidate is 1, for requests whose weights name none of their own: rows made from chosen seeds.
+    /// 0 switches the channel off everywhere. Whole-shelf requests run at
+    /// <c>EmbeddingMath.Weights.PersonalShelf</c>'s own (<c>distribution/history/v24-blend-weights.md</c>).
     /// </summary>
     public double Weight { get; init; } = 1;
+
+    /// <summary>The coefficient of a request whose weights ask for <paramref name="requested"/>, 0 for none.</summary>
+    public double WeightFor(double requested) => Weight > 0 && requested > 0 ? requested : Weight;
 
     /// <summary>
     /// Seeds a request needs before the channel runs. From one seed it gains nothing on

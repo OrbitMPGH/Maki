@@ -474,7 +474,7 @@ public class RecommendationPoolPagingTests : IDisposable
         await service.GetAsync(
             new RecommendationRequest(SeedIds: [1], Page: 0), new TestCurrentUser(1), default,
             PoolOrigin.Interactive, skipRelated: false, poolSizeOverride: null, shelfWeights: true);
-        Assert.Equal(EmbeddingMath.Weights.PersonalShelf, recommender.LastChannelWeights);
+        Assert.Equal(EmbeddingMath.Weights.PersonalShelfRow, recommender.LastChannelWeights);
     }
 
     [Fact]
@@ -496,7 +496,7 @@ public class RecommendationPoolPagingTests : IDisposable
         await service.GetAsync(
             new RecommendationRequest(SeedIds: [1], Page: 0), new TestCurrentUser(1), default,
             PoolOrigin.Interactive, skipRelated: false, poolSizeOverride: null, shelfWeights: true);
-        Assert.Equal(EmbeddingMath.Weights.PersonalShelf, recommender.LastChannelWeights);
+        Assert.Equal(EmbeddingMath.Weights.PersonalShelfRow, recommender.LastChannelWeights);
         Assert.False(recommender.LastUseRanker);
 
         await settings.SetAsync(SettingKeys.RecommendationsRanker, "false");
@@ -556,7 +556,7 @@ public class RecommendationPoolPagingTests : IDisposable
             await rails.GetAsync(new TestCurrentUser(1), refresh: false);
 
             Assert.Equal(1, recommender.Builds);
-            Assert.Equal(EmbeddingMath.Weights.PersonalShelf, recommender.LastChannelWeights);
+            Assert.Equal(EmbeddingMath.Weights.PersonalShelfRow, recommender.LastChannelWeights);
             Assert.False(recommender.LastUseRanker);
         }
         finally

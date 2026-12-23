@@ -989,10 +989,7 @@ public class SemanticRecommender(
         using var easeScores = easeLive && !cold
             ? await BuildEaseScoresAsync(index, seedIds, seedWeights, channelEligible, easeRawMax, ct)
             : EaseChannelScores.Empty;
-        if (easeScores.HasScores)
-        {
-            w = w with { Ease = _easeTuning.Weight };
-        }
+        w = w with { Ease = easeScores.HasScores ? _easeTuning.WeightFor(w.Ease) : 0 };
         // popularity_global_current is a global rank (1 = most popular). Normalize to a percentile
         // for the obscurity term; only needed when the dial is off-centre.
         // Also needed when features are being collected: the percentile is pinned to 0.5 while the

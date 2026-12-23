@@ -18,7 +18,7 @@ in two steps: the eval harness writes pages for many readers, and this turns the
      the taste vectors and EASE on, which library mode otherwise forces off without a fold (the
      numbers that run prints are not results). --build-pages also holds nothing out: each reader's
      whole shelf seeds and is excluded from their page, as an install excludes its library, and the
-     same shelf is the denominator below. EASE runs at the shipped EaseTuning.Weight (1), the
+     same shelf is the denominator below. EASE runs at the weight in `PersonalShelf` (8), the
      `pages` variant's default; pass `easeweight=` only to build a table for another engine.
      commonweight=0, because the table
      measures what everybody gets before the penalty acts; built from penalised pages it would hold

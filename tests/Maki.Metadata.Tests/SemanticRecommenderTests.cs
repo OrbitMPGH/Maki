@@ -1019,6 +1019,35 @@ public class SemanticRecommenderChannelTests : SemanticRecommenderTestBase
     }
 
     [Fact]
+    public async Task TheWholeShelfBlend_WeighsTheReaderTableMoreThanChosenSeedsDo()
+    {
+        Add(1, "Seed");
+        Add(2, "Other seed");
+        Add(10, "Closer by feel");
+        Add(11, "Weighted by EASE");
+        WriteDump();
+        Store().UpsertBatch([
+            (1L, "h", Axis(0)),
+            (2L, "h", Nudge(Axis(0), 1, 0.2f)),
+            (10L, "h", Axis(0)),
+            (11L, "h", Nudge(Axis(0), 3, 1.5f)),
+        ]);
+        var table = WriteEase((1, 10, 0.02f), (2, 11, 0.05f));
+        var shelf = EmbeddingMath.Weights.PersonalShelf;
+
+        async Task<IEnumerable<string>> Rank(EmbeddingMath.Weights? weights, string? easePath, EaseTuning? tuning = null) =>
+            (await Recommender(easePath: easePath, easeTuning: tuning).GetSimilarAsync([1, 2], [], limit: 5, weights: weights))
+                .Select(p => p.ProviderId);
+
+        Assert.Equal(["10", "11"], await Rank(null, table));
+        Assert.Equal(["10", "11"], await Rank(shelf with { Ease = 0 }, table));
+        Assert.Equal(["11", "10"], await Rank(shelf, table));
+        // Without the table, or with the channel switched off, the coefficient does nothing.
+        Assert.Equal(["10", "11"], await Rank(shelf, null));
+        Assert.Equal(["10", "11"], await Rank(shelf, table, EaseTuning.Default with { Weight = 0 }));
+    }
+
+    [Fact]
     public async Task TheEaseChannel_NamesNoSeed_WhenNoSeedCarriesEnoughOfThePick()
     {
         Add(1, "Seed");
