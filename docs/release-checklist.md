@@ -291,6 +291,10 @@ builds some on the old version first.
       The default `-Graph both` covers only the vote and co-read graphs. Upgraded installs then pull
       the matched files instead of running on stale local tables.
 
+      Going back to v0.41.0 costs a new download of the reader table, which its job makes after the
+      start. A `dev` build from before the factor model can go without the table until its next daily
+      run or a restart.
+
 ## 9. Release-specific
 
 - [ ] **9.1** For every `feat` and `fix` in `git log <previous tag>..dev`, do the thing it describes

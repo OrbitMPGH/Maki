@@ -688,7 +688,12 @@ public sealed class EaseTable
         _factors?.WriteTo(writer);
     }
 
-    internal static EaseTable? ReadFrom(BinaryReader reader)
+    internal static EaseTable? ReadFrom(BinaryReader reader) => ReadFrom(reader, factorLayout: true);
+
+    /// <summary>The layout before the factors: the same bytes, ending before the flag that says whether factors follow.</summary>
+    internal static EaseTable? ReadWeightsOnlyFrom(BinaryReader reader) => ReadFrom(reader, factorLayout: false);
+
+    private static EaseTable? ReadFrom(BinaryReader reader, bool factorLayout)
     {
         var seeds = SnapshotFile.ReadArray<long>(reader);
         var offsets = SnapshotFile.ReadArray<int>(reader);
@@ -700,7 +705,7 @@ public sealed class EaseTable
         var generatedAt = reader.ReadInt64();
         var hasGeneratedAt = reader.ReadBoolean();
         var completionOnly = reader.ReadBoolean();
-        var hasFactors = reader.ReadBoolean();
+        var hasFactors = factorLayout && reader.ReadBoolean();
         var factors = hasFactors ? EaseFactors.ReadFrom(reader, items.Length) : null;
         var targets = isNarrow ? narrow.Length : wide.Length;
         var consistent = targets == weights.Length

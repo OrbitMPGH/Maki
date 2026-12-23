@@ -29,7 +29,8 @@ How the vectors are made (`build-ease-table.py --factors 128`, iALS after Rendle
 
 - **Whole-shelf pages weigh the reader table 16 when its factors took part and 8 when it has none** (`EmbeddingMath.Weights.PersonalShelf`, `EaseWithFactors` and `Ease`). At 16 without factors, overlap breaks its limit.
 - **Those pages use the blend and not the installed ranker.** Four rankers refitted on the mixed score (offline replay, `lane-ranker/FACTOR-RANKER.md`) gained nothing on live reading, the best by +0.0018 [-0.0035, +0.0069]. Two of them, with extra inputs, gained on yearly reading (up to +0.0075 [+0.0035, +0.0114]), where the crowd files have seen some of the answers. `SemanticRecommender.RankerBeatsBlend` is the one place that decides, before the ranker file is read, and a request that does not need the ranker drops a loaded one. `RecommenderTuning.RankerWithFactors` (harness key `rankerwithfactors`) lets a later ranker run.
-- The ranker stays where the factors had no part: a table without them, damaged factors, `recommendations.ease` off, a shelf the table knows less than a quarter of. Those pages are byte for byte what they were, side-taste lanes included, which read the weights alone.
+- **The page with only original English-language comics (OEL) changes almost completely**, because the ranker no longer orders it: on the demo library 1 of the first 20 is shared with `dev`, and 17 with `dev` when its ranker is off. The median popularity rank goes from 37,000 to 71,000. Nobody judged which page is better.
+- The ranker stays where the factors had no part: a table without them, damaged factors, a shelf the table knows less than a quarter of. (With `recommendations.ease` off or no table installed no ranker orders the page either, on `dev` as here, because the model needs the table. The ranker file is still read then, and not used.) Those pages are byte for byte what they were, side-taste lanes included, which read the weights alone.
 - **The factors take part once the table knows a quarter of the shelf**, by seed weight (`EaseTuning.FullCoverage`, harness key `fullcoverage`). A seed counts when it has weights or a vector. The best score is always 1, so one known title used to decide the page of a thousand unknown ones. Below the limit the weights score alone and an installed ranker orders the page. The limit holds for rows made from chosen seeds too (Recent activity, Side interests, custom rails), which no ranker orders: those lose only the factors.
 - **An install without a ranker** still has the weight of 8 there. Below a quarter it falls in a straight line to 0, and only seeds with weights count.
 - A side taste's lane is measured the same way on its own seeds.
@@ -303,21 +304,26 @@ The channel alone, one thread, medians, `c1.db` (no factors) against `m2.db`. Th
 
 The extra working set is file pages the system can drop. No large-object allocations. The vectors are float16 in the snapshot and widened as they are scanned. `V'V` is computed once, when the snapshot is written.
 
-The whole-shelf page in the app, medians of three runs on a desktop. Before is the table without factors and the installed ranker, after is the table with factors and no ranker. Cold is the first page after a start, with the snapshots already on disk. Memory is after the warm pages.
+The whole-shelf page in the app on a desktop, one random library a size. Before is the table without factors and the installed ranker, after is the table with factors and no ranker. The warm columns are the last 15 of 30 to 60 rebuilds, old and new in turn, wall time as median and CPU as mean. The other columns are medians of three runs: cold is the first page after a start, with the snapshots already on disk, and memory is after the warm pages.
 
 | shelf | warm page | CPU a warm page | cold page | CPU of the cold page | private memory | working set |
 |---|---|---|---|---|---|---|
-| 100 titles | 164 to 170 ms | 666 to 571 ms | 0.78 to 0.90 s | 1.4 to 1.8 s | 113 to 108 MB | 304 to 311 MB |
-| 500 titles | 266 to 222 ms | 765 to 507 ms | 1.01 to 0.96 s | 2.3 to 1.1 s | 120 to 123 MB | 314 to 328 MB |
-| 2,000 titles | 518 to 495 ms | 946 to 887 ms | 1.80 to 1.95 s | 4.2 to 4.7 s | 149 to 153 MB | 350 to 366 MB |
+| 100 titles | 86 to 104 ms | 259 to 258 ms | 0.78 to 0.90 s | 1.4 to 1.8 s | 113 to 108 MB | 304 to 311 MB |
+| 500 titles | 171 to 139 ms | 433 to 225 ms | 1.01 to 0.96 s | 2.3 to 1.1 s | 120 to 123 MB | 314 to 328 MB |
+| 2,000 titles | 338 to 360 ms | 800 to 638 ms | 1.80 to 1.95 s | 4.2 to 4.7 s | 149 to 153 MB | 350 to 366 MB |
 
-A warm page costs 6 to 34% less CPU, because leaving the ranker out saves more than the factors add. Private memory is level, within 6 MB either way: the ranker bundle is only 0.27 MB on disk, so not loading it gives back almost nothing. The working set grows by 7 to 16 MB of mapped file pages. The cold page is level within the spread of the runs at 500 titles and 0.1 to 0.15 s slower at 100 and 2,000. Cold CPU varied by up to half between runs.
+An earlier version of this table said a warm page costs 6 to 34% less CPU at every size. Those were 16 requests after 7 to warm up, with the startup jobs still running. After a longer warm-up the saving is gone at 100 titles, holds at 500, and is small and noisy at 2,000 (none on a page with a year filter). With one library a size, this does not show that size is the cause.
+
+On the 126-title demo library, the 2026-12-23 release files against the published ones, 40 rebuilds after 12: 127 to 139 ms, CPU level (346 to 334 ms, noisy). The working set grows by 13 MB after the first page and 10 MB after all pages. The time goes to `EaseScorer.MixFactors`, which runs on one thread: 12.5 ms of a 104 ms page in a sampling profile, of which 4.4 scoring the 40,000 vectors, 3.7 asking which titles may be shown, 2.5 its own loops and 1.1 the spread. Leaving the ranker out saves 4.6 ms of thread time, but in a scan that already runs in parallel.
+
+For the libraries in the table: private memory is level, within 6 MB either way: the ranker bundle is only 0.27 MB on disk, so not loading it gives back almost nothing. The working set grows by 7 to 16 MB of mapped file pages. The cold page is level within the spread of the runs at 500 titles and 0.1 to 0.15 s slower at 100 and 2,000. Cold CPU varied by up to half between runs.
 
 ## The file
 
 - Table `factor(item_id, gain, vec)`, ids ascending, vectors as little-endian float16, and the `factor*` meta keys. A file without the table loads as before.
 - `EaseInstaller` and `graph-artifact.cs ease` refuse a wrong length, a value that is not finite, a gain that is not above 0, ids out of order, fewer rows than `factorTrainItems` and settings that make no sense. In a file placed by hand, damaged factors are skipped with a warning and the weights still work.
-- The snapshot magic is `MKCEASE4`. The compact download is version 2 when it has factors and 1 when it has none. A build that knows only version 1 takes the SQLite archive instead and ignores the factor table, so `formatVersion` and the release tag stay.
+- The snapshot magic is `MKCEASE4`. An installed `MKCEASE3` file is read as a table without factors and kept until a newer table is published. A file in any other layout, or one cut short, counts as missing (`EaseCache.HasArtifact`), so the next run of the job fetches it. Before this, the first page after an update from `dev` deleted the file, and when the job had already run and called it current, the channel was gone until the next day or a restart. v0.41.0 has no such file, only `ease-table.db`.
+- Going back costs a download. v0.41.0 does not know the file and finds no `ease-table.db`, so its job fetches its own table after the start. A `dev` build from before the factors deletes the file at the first page. If its job ran before that page, the table comes back at the next daily run or restart. The compact download is version 2 when it has factors and 1 when it has none. A build that knows only version 1 takes the SQLite archive instead and ignores the factor table, so `formatVersion` and the release tag stay.
 
 ## Publishing
 

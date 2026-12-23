@@ -46,13 +46,24 @@ public sealed class EaseCache(EaseOptions options, ILogger<EaseCache> logger)
 
     internal const ulong SnapshotMagic = 0x3445534145434B4D; // "MKCEASE4"
 
+    /// <summary>The layout before the factors. Every install updating from it has one, so it stays readable.</summary>
+    internal const ulong WeightsOnlyMagic = 0x3345534145434B4D; // "MKCEASE3"
+
     public string DatabasePath => options.DatabasePath;
 
     /// <summary>Durable, independently versioned memory-mapped table decoded from the compact wire artifact.</summary>
     internal string DurablePath => Path.ChangeExtension(options.DatabasePath, ".mkweights");
 
-    /// <summary>True when either the durable binary file or legacy SQLite database is on disk.</summary>
-    public bool HasArtifact => File.Exists(DurablePath) || File.Exists(options.DatabasePath);
+    /// <summary>
+    /// True when a durable file this build can read, or the legacy SQLite database, is on disk. A durable
+    /// file in another layout or cut short counts as missing, so the installer fetches a readable one
+    /// instead of calling it current.
+    /// </summary>
+    public bool HasArtifact => DurableLayoutIsKnown(whole: true) || File.Exists(options.DatabasePath);
+
+    private bool DurableLayoutIsKnown(bool whole) =>
+        SnapshotFile.HasHeader(DurablePath, SnapshotMagic, CompactGraphWire.DurableSnapshotKey, whole)
+        || SnapshotFile.HasHeader(DurablePath, WeightsOnlyMagic, CompactGraphWire.DurableSnapshotKey, whole);
 
     /// <summary>Whether the table is currently in memory, for the memory diagnostics.</summary>
     public bool IsLoaded => Volatile.Read(ref _table) is not null;
@@ -269,12 +280,22 @@ public sealed class EaseCache(EaseOptions options, ILogger<EaseCache> logger)
         {
             try
             {
-                if (SnapshotFile.Load(DurablePath, SnapshotMagic, CompactGraphWire.DurableSnapshotKey, EaseTable.ReadFrom) is { } durable)
+                var durable = SnapshotFile.Load(DurablePath, SnapshotMagic, CompactGraphWire.DurableSnapshotKey, EaseTable.ReadFrom)
+                    ?? SnapshotFile.Load(DurablePath, WeightsOnlyMagic, CompactGraphWire.DurableSnapshotKey, EaseTable.ReadWeightsOnlyFrom);
+                if (durable is not null)
                 {
                     logger.LogInformation(
                         "Loaded durable readers-also-finished table: {Seeds} seeds, {Weights} weights in {Elapsed:F0}ms",
                         durable.Count, durable.WeightCount, (DateTime.UtcNow - started).TotalMilliseconds);
                     return durable;
+                }
+
+                if (!DurableLayoutIsKnown(whole: false) && !File.Exists(options.DatabasePath))
+                {
+                    // Another build's layout, and nothing here to use instead. The next install replaces
+                    // it, and until then the build that wrote it can still read it.
+                    logger.LogWarning("Durable readers-also-finished table at {Path} has a layout this build does not know; waiting for the next install to replace it", DurablePath);
+                    return null;
                 }
 
                 logger.LogWarning("Durable readers-also-finished table at {Path} is unreadable or incompatible; deleting so next install repairs it", DurablePath);
