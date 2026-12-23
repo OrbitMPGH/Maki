@@ -366,6 +366,25 @@ public class RefreshMonitoredSeriesJob(
         }
     }
 
+    /// <summary>Queues the chapters <see cref="ChapterFoldService"/> made and found newly wanted, series by series.</summary>
+    internal static async Task QueueJoinedAsync(
+        IServiceProvider services, MakiDbContext db, IReadOnlyCollection<(int SeriesId, int ChapterId)> joined, ILogger logger,
+        CancellationToken ct)
+    {
+        foreach (var series in joined.GroupBy(j => j.SeriesId))
+        {
+            try
+            {
+                await ActivatorUtilities.CreateInstance<RefreshMonitoredSeriesJob>(services)
+                    .QueueNewChaptersAsync(services, db, series.Key, [.. series.Select(j => j.ChapterId)], ct);
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested)
+            {
+                logger.LogWarning(ex, "Could not queue the joined chapters of series {SeriesId}", series.Key);
+            }
+        }
+    }
+
     internal const int DefaultBulkHoldThreshold = 5;
 
     /// <summary><see cref="SettingKeys.MonitoringBulkHoldThreshold"/>; 0 means never hold.</summary>

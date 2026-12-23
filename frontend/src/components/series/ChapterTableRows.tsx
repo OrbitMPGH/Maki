@@ -39,7 +39,7 @@ import type { NoteCountDto } from '../../api/notes'
 import { retryableLazy } from '../../lib/retryableLazy'
 import { usePhoneSheet } from '../notes/phone'
 import { NoteDialogLayerContext } from '../notes/noteDialogLayer'
-import { queueErrorMessage } from '../../api/queue'
+import { queueErrorMessage, queueProgressText } from '../../api/queue'
 import type { ChapterProgressDto, ChapterReadState } from '../../api/reader'
 import type { ChapterDto, QueueItemDto } from '../../api/types'
 import { chapterLabel as houseChapterLabel, chapterRangeLabel, formatCalendarDate } from '../../format'
@@ -373,13 +373,18 @@ export const ChapterRow = memo(function ChapterRow({
                   const visual = queueStatusVisual(queueItem.status)
                   const failure = queueErrorMessage(queueItem, renderLabel)
                   const queueTone = visual.color
+                  const progress = queueProgressText(queueItem)
+                  const release = queueItem.releaseTitle
+                  const volumeTip = release === null ? null : t`Comes with ${release}`
                   return (
                       <Tooltip
-                        label={failure ?? renderLabel(visual.label)}
-                        disabled={failure === null}
+                        label={failure ?? volumeTip}
+                        disabled={failure === null && volumeTip === null}
+                        maw={320}
                       >
                         <Group gap={6} wrap="nowrap">
-                          {queueItem.pagesTotal > 0 && (
+                          {/* A volume's bar is in the banner above, not once per chapter. */}
+                          {release === null && queueItem.pagesTotal > 0 && (
                               <Progress
                                   value={(queueItem.pagesDone / queueItem.pagesTotal) * 100}
                                   w={72}
@@ -393,9 +398,7 @@ export const ChapterRow = memo(function ChapterRow({
                               leftSection={<visual.Icon size={12} />}
                               className="tnum"
                           >
-                            {queueItem.pagesTotal > 0
-                                ? `${renderLabel(visual.label)} ${queueItem.pagesDone}/${queueItem.pagesTotal}`
-                                : renderLabel(visual.label)}
+                            {progress === null ? renderLabel(visual.label) : `${renderLabel(visual.label)} ${progress}`}
                           </LightBadge>
                         </Group>
                       </Tooltip>

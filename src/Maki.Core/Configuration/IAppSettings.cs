@@ -176,6 +176,12 @@ public static class SettingKeys
     public const string MonitoringBulkHoldThreshold = "monitoring.bulkholdthreshold";
 
     /// <summary>
+    /// How far past a series' total chapters, or past the chapter before it, a source's chapter number may
+    /// jump before the sync leaves it out (<c>StrayChapters</c>). Default 20; 0 keeps every chapter.
+    /// </summary>
+    public const string MonitoringStrayChapterLimit = "monitoring.straychapterlimit";
+
+    /// <summary>
     /// "false" → refresh every series every 30 minutes, as before. On unless set: each series is
     /// checked on a tier picked from how recently it last had a new chapter (<c>RefreshSchedule</c>).
     /// </summary>
@@ -841,6 +847,20 @@ public static class SettingKeys
     /// </summary>
     public static string RecommendationsAnimeSignalsSourceKey(string service) =>
         $"recommendations.animesignals.source.{service}";
+
+    /// <summary>
+    /// Per user, per tracker: may the titles on this service's manga list count as reading when Maki
+    /// recommends. Unset means off. Switching it off deletes the stored list.
+    /// </summary>
+    public static string RecommendationsMangaListsSourceKey(string service) =>
+        RecommendationsMangaListsSourcePrefix + service;
+
+    public const string RecommendationsMangaListsSourcePrefix = "recommendations.mangalists.source.";
+
+    /// <summary>Per user, per tracker: when that manga list was last read in full or up to its page cap, or a
+    /// <c>reset:</c> value once the stored list was dropped.</summary>
+    public static string RecommendationsMangaListsLastSyncKey(string service) =>
+        $"recommendations.mangalists.lastsync.{service}";
 
     /// <summary>
     /// Kill-switch for the co-recommendation channel: whether recommendations may use the

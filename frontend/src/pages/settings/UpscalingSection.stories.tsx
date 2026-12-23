@@ -144,13 +144,14 @@ export const ReadyAndDownloading: Story = {
 
     const models = await openModels(canvas, userEvent)
     await expect(await models.findByRole('checkbox', { name: 'Maki 2x' })).toBeChecked()
+    await expect(models.getByRole('checkbox', { name: /^Maki 2x Pro/ })).not.toBeChecked()
     await expect(models.getByRole('checkbox', { name: 'SPAN-S' })).toBeChecked()
     await expect(models.getByRole('checkbox', { name: 'Real-ESRGAN' })).toBeChecked()
     await expect(models.getByText('Recommended')).toBeVisible()
     await expect(models.getByRole('img', { name: 'Speed: Very fast' })).toBeVisible()
     await waitFor(() => expect(models.getAllByRole('img', { name: 'Quality: Best' })).toHaveLength(1))
     await waitFor(() => expect(models.getAllByText('Ready')).toHaveLength(1))
-    await waitFor(() => expect(models.getAllByText('Included')).toHaveLength(1))
+    await waitFor(() => expect(models.getAllByText('Included')).toHaveLength(2))
     await expect(models.getAllByRole('button', { name: /^Delete / })).toHaveLength(1)
     await expect(models.getByText('Downloading')).toBeVisible()
     await waitFor(() => expect(models.getByRole('button', { name: 'Delete SPAN-S' })).toBeEnabled())
@@ -694,8 +695,8 @@ export const SetupModelsOnCpu: Story = {
     await expect(await wizard.findByText('Maki uses OpenVINO')).toBeVisible()
     await next(wizard, userEvent)
     await expect(await wizard.findByText('Which models can readers pick?')).toBeVisible()
-    await waitFor(() => expect(wizard.getByRole('checkbox', { name: /Maki 2x/ })).toBeChecked())
-    await expect(wizard.getByRole('checkbox', { name: /Real-ESRGAN/ })).not.toBeChecked()
+    await waitFor(() => expect(wizard.getByRole('checkbox', { name: /^Maki 2x(?! Pro)/ })).toBeChecked())
+    await expect(wizard.getByRole('checkbox', { name: /^Maki 2x Pro/ })).not.toBeChecked()
     await expect(wizard.getByText('1.2 s a page')).toBeVisible()
   },
 }
@@ -707,9 +708,9 @@ export const SetupModelsOnGpu: Story = {
     await next(wizard, userEvent)
     await expect(await wizard.findByText('Intel Arc A310 LP is ready')).toBeVisible()
     await next(wizard, userEvent)
-    await waitFor(() => expect(wizard.getByRole('checkbox', { name: /Real-ESRGAN/ })).toBeChecked())
-    await expect(wizard.getByRole('checkbox', { name: /Maki 2x/ })).toBeChecked()
-    await expect(wizard.getByText(/fast enough for Real-ESRGAN/)).toBeVisible()
+    await waitFor(() => expect(wizard.getByRole('checkbox', { name: /^Maki 2x Pro/ })).toBeChecked())
+    await expect(wizard.getByRole('checkbox', { name: /^Maki 2x(?! Pro)/ })).toBeChecked()
+    await expect(wizard.getByText(/fast enough for Maki 2x Pro/)).toBeVisible()
   },
 }
 

@@ -71,6 +71,50 @@ public sealed class ScrobbleSettingsSecretTests : IDisposable
         new("client", aniListSecret, "mal-client", malSecret, null, null, null, null, null, 30, false, null,
             ClearSecrets: clear);
 
+    private async Task<(int Rows, bool On)> MangaListAsync(int userId, string service)
+    {
+        using var db = _db.NewContext(userId);
+        return (db.MangaListSignals.Count(x => x.Service == service),
+            await UserSettingsStore.GetAsync(db, userId, SettingKeys.RecommendationsMangaListsSourceKey(service)) == "true");
+    }
+
+    private async Task StoreMangaListAsync(int userId, string service)
+    {
+        using var db = _db.NewContext(userId);
+        db.MangaListSignals.Add(new MangaListSignal { UserId = userId, Service = service, RemoteId = "1", MangaBakaId = 7 });
+        await UserSettingsStore.SetAsync(db, userId, SettingKeys.RecommendationsMangaListsSourceKey(service), "true");
+        await db.SaveChangesAsync();
+    }
+
+    /// <summary>New details may open another account, and clearing them is how these three trackers are unlinked.</summary>
+    [Theory]
+    [InlineData("mangabaka")]
+    [InlineData("kitsu")]
+    [InlineData("mangaupdates")]
+    public async Task Changed_details_forget_the_stored_manga_list_and_cleared_ones_switch_it_off(string service)
+    {
+        var userId = _db.SeedUser("reader", MakiPermission.UseTrackers);
+        SettingsController.ScrobbleSettings Details(string? secret, params string[] clear) => service switch
+        {
+            "mangabaka" => Request(null, secret, clear),
+            "kitsu" => Request(secret, null, clear),
+            _ => MuRequest("me", secret, clear),
+        };
+        await Controller(userId).SetScrobble(Details("one"), default);
+        await StoreMangaListAsync(userId, service);
+
+        await Controller(userId).SetScrobble(Details("one"), default);
+        await Controller(userId).SetScrobble(Details(null), default);
+        Assert.Equal((1, true), await MangaListAsync(userId, service));
+
+        await Controller(userId).SetScrobble(Details("two"), default);
+        Assert.Equal((0, true), await MangaListAsync(userId, service));
+
+        var secretName = service switch { "mangabaka" => "mangaBakaToken", "kitsu" => "kitsuPassword", _ => "mangaUpdatesPassword" };
+        await Controller(userId).SetScrobble(Details(null, secretName), default);
+        Assert.Equal((0, false), await MangaListAsync(userId, service));
+    }
+
     [Fact]
     public async Task The_anilist_and_mal_client_secrets_are_never_returned_only_whether_one_is_set()
     {

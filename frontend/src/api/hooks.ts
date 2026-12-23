@@ -4766,6 +4766,8 @@ export interface DownloadSettings {
   useHardlinks: boolean
   /** More new chapters than this in one refresh are held back instead of queued. 0 means never hold. */
   bulkHoldThreshold: number
+  /** How far a chapter number may jump past the series' total before the sync leaves it out. 0 means never. */
+  strayChapterLimit: number
   /** Which source a series without its own setting downloads from first. */
   sourceOrder: SourceOrderMode
   /** Measure every linked source of a newly matched series before anything downloads. */
@@ -4986,6 +4988,8 @@ export interface ScrobbleConnection {
   animeList: boolean
   /** Per-tracker: let this service's watched anime steer recommendations. */
   animeSignals: boolean
+  /** Per-tracker: titles read on this service's manga list count in recommendations. Absent on older responses. */
+  mangaList?: boolean
   /** Whether this reader has saved sign-in details, for trackers each reader signs in to themselves; null for the rest. */
   savedDetails?: boolean | null
   /** When a tracker that is refusing calls will be tried again; null or past when it is not backing off. */
@@ -5120,6 +5124,7 @@ export function useScrobblePreferences() {
       ratings,
       anime,
       soFar,
+      mangaList,
     }: {
       service: string
       reading: boolean
@@ -5128,10 +5133,19 @@ export function useScrobblePreferences() {
       anime?: boolean
       /** Omitted unless this switch changed: an unset value is also what "not asked yet" means. */
       soFar?: boolean
+      /** Omitted unless this switch changed. Off deletes what the server stored of the list. */
+      mangaList?: boolean
     }) =>
-      apiPut<{ service: string; reading: boolean; ratings: boolean; anime: boolean | null; soFar: boolean | null }>(
+      apiPut<{
+        service: string
+        reading: boolean
+        ratings: boolean
+        anime: boolean | null
+        soFar: boolean | null
+        mangaList: boolean | null
+      }>(
         `/scrobble/preferences/${service}`,
-        { reading, ratings, anime, soFar },
+        { reading, ratings, anime, soFar, mangaList },
       ),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['scrobble', 'status'] }),
   })

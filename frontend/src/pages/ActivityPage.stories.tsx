@@ -17,6 +17,7 @@ import {
   upgradeHistoryPage,
   upgradeSettings,
   upgradesSummary,
+  volumeInPlaceItem,
 } from '../../.storybook/mocks/operations/queue'
 import ActivityPage from './ActivityPage'
 
@@ -273,6 +274,20 @@ export const RemoveTorrentRelease: Story = {
     const body = within(canvasElement.ownerDocument.body)
     const dialog = await body.findByRole('dialog')
     await waitFor(() => expect(within(dialog).getByRole('checkbox', { name: "Don't grab this release again" })).toBeChecked())
+  },
+}
+
+/** A volume taken in place of chapters says so, and removing it warns that nothing queues them again. */
+export const RemoveVolumeInPlaceOfChapters: Story = {
+  parameters: {
+    msw: [http.get(api('/queue'), () => HttpResponse.json(queuePage([volumeInPlaceItem, ...queueItems])))],
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const row = (await canvas.findByText('In place of 5 chapters')).closest('tr')!
+    await expect(within(row).getByText('37%')).toBeVisible()
+    await userEvent.click(await within(row).findByRole('button', { name: /^Remove .* from the queue$/ }))
+    const dialog = await within(canvasElement.ownerDocument.body).findByRole('dialog')
+    await waitFor(() => expect(within(dialog).getByText(/^The 5 chapters it was taken in place of stay wanted/)).toBeVisible())
   },
 }
 

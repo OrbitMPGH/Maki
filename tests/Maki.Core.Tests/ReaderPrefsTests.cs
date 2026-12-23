@@ -130,6 +130,7 @@ public class ReaderPrefsTests
     [InlineData("a4k-a")]
     [InlineData("server:span-s")]
     [InlineData("server:realesrgan-av3")]
+    [InlineData("server:maki-2x-pro")]
     public void Sanitized_keeps_every_known_enhance_method(string method)
     {
         Assert.Equal(method, new ReaderPrefsSpec(EnhanceMethod: method).Sanitized().EnhanceMethod);

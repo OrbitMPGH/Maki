@@ -623,6 +623,14 @@ else if (isVectors)
 
     if (isFeel)
     {
+        var releasedBefore = metaPresent ? Scalar("SELECT value FROM meta WHERE key = 'pairsReleasedBefore'") : "";
+        if (!string.IsNullOrWhiteSpace(releasedBefore))
+        {
+            problems.Add(
+                $"meta.pairsReleasedBefore is '{releasedBefore}', so this is an EVALUATION build that never saw "
+                + "a pair with a newer title");
+        }
+
         var coreadStatuses = metaPresent ? Scalar("SELECT value FROM meta WHERE key = 'coreadStatuses'") : "";
         if (!string.IsNullOrWhiteSpace(coreadStatuses)
             && !coreadStatuses.Equals("none", StringComparison.OrdinalIgnoreCase)

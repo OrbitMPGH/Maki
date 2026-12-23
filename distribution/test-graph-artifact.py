@@ -142,6 +142,15 @@ def main() -> int:
         if result.returncode != 1 or "reserveSpec" not in result.stdout or archive(scratch / "out-reserved") is not None:
             failures.append(f"reserve-refusal: expected refusal, got exit {result.returncode}\n{result.stdout}")
 
+        # released-before-refusal: a feel build made without pairs of recent titles is for evaluation only
+        db = scratch / "released-before.db"
+        conn = build_feel(db)
+        conn.execute("INSERT INTO meta VALUES ('pairsReleasedBefore', '2024-01-01')")
+        conn.close()
+        result = pack(db, scratch / "out-released-before")
+        if result.returncode != 1 or "pairsReleasedBefore" not in result.stdout or archive(scratch / "out-released-before") is not None:
+            failures.append(f"released-before-refusal: expected refusal, got exit {result.returncode}\n{result.stdout}")
+
         # cohort-inherited-reserve-refusal: cohorts built over a reserve-excluded taste space must never be packed
         cdb = scratch / "cohort-inherited-reserve.db"
         cconn = sqlite3.connect(cdb)
@@ -240,7 +249,7 @@ def main() -> int:
     for failure in failures:
         print(f"FAIL {failure}")
     if not failures:
-        print("ok: clean, extra, wal-drop, reserve-refusal, cohort-inherited-reserve, compact-wire, format-and-bundle, status")
+        print("ok: clean, extra, wal-drop, reserve-refusal, released-before-refusal, cohort-inherited-reserve, compact-wire, format-and-bundle, status")
     return 1 if failures else 0
 
 

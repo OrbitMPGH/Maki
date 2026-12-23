@@ -1144,7 +1144,8 @@ public sealed class ArchiveGuardTests : IDisposable
         "SmartDownloadJob.WaitsForMeasurementAsync",
         // Left alone on purpose: an archived series still gets its metadata refreshed.
         "MetadataRefreshJob.RefreshSeriesAsync",
-        // Called by RefreshSeriesAsync and by source discovery, which only hands it series it checked.
+        // Called by RefreshSeriesAsync, by source discovery, which only hands it series it checked, and by
+        // ChapterPageCountJob for chapters ChapterFoldService made, which returns on ArchivedAt.
         "RefreshMonitoredSeriesJob.QueueNewChaptersAsync",
         // Reads the series and returns on ArchivedAt before searching; the other two run only behind
         // it or behind the first-listing retry, whose query is ArchivedAt == null.
