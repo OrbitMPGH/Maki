@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import contextlib
-from datetime import date
+from datetime import date, datetime, timezone
 import importlib.util
 import io
 import json
@@ -129,6 +129,28 @@ class EvalTemporalTests(unittest.TestCase):
         days[0].append(date(2021, 12, 21))
         self.assertEqual(et.top_share_days(days, 0.2), [date(2021, 12, 21)])
         self.assertEqual(et.top_share_days(days, 0.6), [])
+
+    def test_states_only_count_entries_unchanged_since_before_the_cutoff(self):
+        def row(sid, status, updated, score=0, progress=3, repeat=0):
+            at = datetime(*updated, tzinfo=timezone.utc).timestamp()
+            return {"series_id": sid, "status": status, "score": score, "progress": progress, "repeat": repeat, "updated": int(at)}
+        old, new = (2023, 5, 1), (2024, 1, 1)
+        got = et.known_states([
+            row(1, "DROPPED", old),
+            row(2, "DROPPED", new),
+            row(3, "DROPPED", old, progress=6),
+            row(4, "DROPPED", old, score=40),
+            row(5, "DROPPED", old, score=70),
+            row(6, "DROPPED", old), row(6, "CURRENT", new),
+            row(7, "COMPLETED", old, repeat=1),
+            row(8, "COMPLETED", new, repeat=1),
+            row(9, "REPEATING", old),
+            row(10, "DROPPED", old, progress=0),
+            row(11, "DROPPED", old, score=9),
+            row(12, "DROPPED", old), row(12, "PAUSED", old),
+        ], date(2024, 1, 1))
+        self.assertEqual(got, {
+            "low_scored": [4], "low_scores": {"4": 40}, "drops": [1, 3, 6, 10, 11], "early_drops": [1, 6, 10, 11], "rereads": [7, 9]})
 
     def test_discovery_only_and_passed_exp_and_catalog_era_stratification(self):
         # 2 readers, 10 titles
