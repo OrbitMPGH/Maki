@@ -4,7 +4,7 @@ Scripts and outputs are in `.artifacts/reco-nine/lane-seeds/` (`genre.py`, `gg.p
 
 ## Result
 
-- **The engine of v21 to v29 gains behind every group of genre and tag filters**, startN@40 30 to 61% higher than before it on tuning readers, with the same weights as an unfiltered page. Behind two filters at once it is 31 to 50%. Two readers' pages share more behind most groups: up to 1.5 points on small libraries and 0.7 on full shelves. Behind a genre since 2024 they share 1.1 points less on full shelves.
+- **The engine of v21 to v29 gains behind every group of genre and tag filters**, startN@40 31 to 61% higher than before it on tuning readers, with the same weights as an unfiltered page. Behind two filters at once it is 31 to 50%. Two readers' pages share more behind most groups: up to 1.5 points on small libraries and 0.7 on full shelves. Behind a genre since 2024 they share 1.1 points less on full shelves.
 - **Not shipped: a larger factor share there** (0.85 of the reader model where whole shelves have 0.65). It failed its confirm look on one of its fourteen checks, by 0.0001. The code is on the local branch `feature/reco-filter-share`.
 
 ## Confirm look at share 0.85
@@ -40,17 +40,17 @@ Tuning readers, the unseen cutoff, held-out twin tables. "Before" is today's har
 |---|---|---|---|---|---|---|---|
 | wide | `full` | 1,351 | 0.0636 | +0.0341 [+0.0260, +0.0426] | +6.6 | -3.0 | 1.57 +0.47 |
 | | `small` | 1,351 | 0.0536 | +0.0326 [+0.0234, +0.0425] | +7.9 | -2.2 | 1.33 +0.80 |
-| mid | `full` | 719 | 0.1406 | +0.0653 [+0.0464, +0.0851] | +8.7 | -3.2 | 4.84 +0.71 |
-| | `small` | 719 | 0.1234 | +0.0594 [+0.0411, +0.0791] | +11.3 | -3.2 | 4.23 +1.29 |
+| mid | `full` | 741 | 0.1414 | +0.0624 [+0.0442, +0.0812] | +8.4 | -3.2 | 4.95 +0.70 |
+| | `small` | 741 | 0.1227 | +0.0583 [+0.0404, +0.0777] | +10.9 | -3.1 | 4.27 +1.30 |
 | narrow | `full` | 399 | 0.1713 | +0.0722 [+0.0533, +0.0917] | +11.0 | -2.3 | 10.84 +0.07 |
 | | `small` | 399 | 0.1596 | +0.0554 [+0.0321, +0.0799] | +11.8 | -2.3 | 9.14 +1.04 |
-| tags | `full` | 619 | 0.1461 | +0.0548 [+0.0359, +0.0744] | +7.8 | -1.9 | 4.95 +0.42 |
-| | `small` | 619 | 0.1311 | +0.0392 [+0.0221, +0.0561] | +6.3 | -1.5 | 4.47 +1.21 |
+| tags | `full` | 636 | 0.1473 | +0.0564 [+0.0366, +0.0758] | +7.8 | -1.9 | 4.94 +0.41 |
+| | `small` | 636 | 0.1308 | +0.0411 [+0.0245, +0.0580] | +6.6 | -1.6 | 4.46 +1.20 |
 | twelve mid and narrow genres, 2024 and 2026 | `full` | 4,338 | 0.1805 | +0.0563 [+0.0479, +0.0654] | +8.5 | -1.5 | 7.57 -0.16 |
 
-On `full` the estimate of every one of the 29 filters is above 0, though the intervals of Survival (+0.0026) and Music (+0.0563) hold 0. On `small`, Gourmet (31 rows) is the one estimate below 0, and its interval holds 0.
+On `full` the estimate of every one of the 29 filters is above 0, though the intervals of Survival (+0.0027) and Music (+0.0563) hold 0. On `small`, Gourmet (31 rows) is the one estimate below 0, and its interval holds 0.
 
-Pages behind a filter get more alike. On `small` that holds for every group. On `full` it holds for wide (+0.47 [+0.32, +0.62]), mid (+0.71 [+0.37, +1.05]) and tags (+0.42 [+0.13, +0.72]), and narrow genres are level.
+Pages behind a filter get more alike. On `small` that holds for every group. On `full` it holds for wide (+0.47 [+0.32, +0.62]), mid (+0.70 [+0.39, +1.08]) and tags (+0.41 [+0.14, +0.70]), and narrow genres are level.
 
 ### Two filters at once
 
@@ -122,16 +122,7 @@ Tuning readers, narrow genres, `full`, 399 rows, against share 0.65 and reader m
 ## Limits
 
 - The whole shelf is the seeds. Rules with several terms, three filters together, and custom rails and Discover Weekly with a saved filter were not measured. Share 0.85 was only tried behind one filter at a time.
-- **The grader and the engine disagree on some titles.** The grader compared names exactly, and the engine ignores case: the catalogue has 6,298 "Sci-Fi" and 4,224 "Sci-fi" titles, so 51 of the 153 Sci-Fi starts on tuning readers were not counted and 22 of 86 readers were left out. It also read tags from the catalogue's `tags`, where the engine uses the index's own `series_tags`; about 4% of the tag picks do not carry the tag in `tags`. Graded again with case ignored, without pages for the 22 readers, the mid genres on tuning readers move little:
-
-  | mid genres | shelf | recorded | case ignored |
-  |---|---|---|---|
-  | new against old | `full` | +0.0653 | +0.0645 |
-  | | `small` | +0.0594 | +0.0591 |
-  | 0.85 against 0.65 | `full` | +0.0066 [+0.0006, +0.0131] | +0.0064 [+0.0003, +0.0129] |
-  | | `small` | +0.0112 [+0.0023, +0.0214] | +0.0109 [+0.0021, +0.0210] |
-
-  Fix the tags in `genre.py` too before using it again. Case is fixed.
+- **The share 0.85 numbers, tuning and confirm, come from a grader that missed some titles.** It compared genre names exactly where the engine ignores case (the catalogue has 6,298 "Sci-Fi" and 4,224 "Sci-fi" titles; no other genre here has two spellings), and it read tags from the catalogue where the engine reads its own `series_tags`. On tuning readers that left out 51 of 153 Sci-Fi starts and 43 of 1,765 tag starts. The mid and tag rows of the first table and all pairs are graded with this fixed; the yearly row is not. The fix is small there: mid `full` was +0.0653 before it, tags `full` +0.0548. For share 0.85, the mid genres graded again with case ignored give +0.0064 [+0.0003, +0.0129] on `full` for +0.0066, and +0.0109 [+0.0021, +0.0210] on `small` for +0.0112.
 - The genres are those of the catalogue today, not at the cutoff.
 - The comparison with the old engine is on tuning readers only.
 - No page was judged by a person or a model.
