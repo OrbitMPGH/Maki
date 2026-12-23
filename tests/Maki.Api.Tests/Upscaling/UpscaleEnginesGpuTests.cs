@@ -88,6 +88,17 @@ public sealed class UpscaleEnginesGpuTests : IDisposable
             new UpscaleProbeEntry(ok, DateTimeOffset.UtcNow, ok ? null : UpscaleProbe.WrongOutput, Model: Model));
     }
 
+    /// <summary>
+    /// Keeps the first background probe waiting. An instant one can be done, or have the device, before the test's own
+    /// <c>Choose</c> gets to it, and that changes its answer.
+    /// </summary>
+    private TaskCompletionSource HoldFirstProbe()
+    {
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _probe.HoldNextRegardless = (new TaskCompletionSource(), release);
+        return release;
+    }
+
     private void Ready()
     {
         Listed();
@@ -218,10 +229,12 @@ public sealed class UpscaleEnginesGpuTests : IDisposable
     public async Task An_unknown_engine_probe_runs_on_the_cpu_and_schedules_one_gpu_probe_with_the_runtime()
     {
         Listed();
+        var release = HoldFirstProbe();
         var (engines, gpu) = New();
 
         Assert.Equal(EngineChoice.OnnxRuntime, Choose(engines));
         Assert.Equal(EngineChoice.OnnxRuntime, Choose(engines));
+        release.SetResult();
         await gpu.Probing.WaitAsync(TimeSpan.FromSeconds(5));
 
         var run = Assert.Single(_probe.Requests, r => r.Kind == UpscaleProbeRequest.RunKind);
@@ -601,9 +614,11 @@ public sealed class UpscaleEnginesGpuTests : IDisposable
             FakeProbe.KeyOf(request) == key && environment?["OCL_ICD_VENDORS"].Contains("next", StringComparison.Ordinal) == true
                 ? UpscaleProbe.Crashed
                 : null;
+        var release = HoldFirstProbe();
         var (engines, gpu) = New();
         Assert.Equal(UpscaleEngineKind.OpenVinoGpu, Choose(engines).Kind);
 
+        release.SetResult();
         await gpu.Probing.WaitAsync(TimeSpan.FromSeconds(5));
 
         Assert.Equal(["27.1.1-igc2.44.1"], _gpuRuntime.Rejected);
