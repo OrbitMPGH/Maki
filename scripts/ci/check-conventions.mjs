@@ -138,6 +138,12 @@ for (const f of present.filter((f) => /^frontend\/src\/.*\.tsx$/.test(f) && !/\.
   if (!failure || !pending) fail('list-state', `${f}: renders an empty state but never reads the query's ${!failure ? 'failure' : 'pending state'}; use ListState or listState()`)
 }
 
+// --- Every @property stands in theme.css, which loads first. One in a stylesheet that loads later
+// restyles the whole page when it arrives, and nothing shows that.
+for (const f of present.filter((f) => /^frontend\/src\/.*\.css$/.test(f) && f !== 'frontend/src/theme.css')) {
+  if (/@property\b/.test(stripComments(read(f)))) fail('late-property', `${f}: move @property to frontend/src/theme.css`)
+}
+
 // --- Diff-based: what this branch adds.
 const base = resolveBase()
 if (base) {

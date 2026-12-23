@@ -221,12 +221,8 @@
 
 /* The band's covers and stop count are one control that grows into the trail panel where it stands.
    --trail-open runs from 0 (the strip) to 1 (the panel) and every size below is drawn from it, so
-   one transition moves them all together. The covers change size only, never transform or filter. */
-@property --trail-open {
-  syntax: '<number>';
-  inherits: true;
-  initial-value: 0;
-}
+   one transition moves them all together. theme.css registers it. The covers change size
+   only, never transform or filter. */
 .trail-grow {
   --trail-open: 0;
   position: relative;

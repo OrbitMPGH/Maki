@@ -1115,6 +1115,13 @@ body::selection { background: var(--brand-glow); }
   syntax: '*';
   inherits: false;
 }
+/* The trail panel's (styles/where-next.css). Every @property stands in this file: one in a stylesheet that
+   loads later makes the browser restyle the whole page when it arrives. */
+@property --trail-open {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
 /* Wide windows leave a widening margin on the right so the last column isn't jammed against the
    scrollbar. It ramps from the plain page padding around 1330px up to 10rem. Bleeding bands give
    back --page-gutter-start/-end rather than the shell padding. */
