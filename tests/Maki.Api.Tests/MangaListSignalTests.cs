@@ -701,7 +701,7 @@ public sealed class MangaListSignalTests : IDisposable
         OptIn();
         for (var i = 1; i <= 50; i++)
         {
-            Library(i);
+            Library(i, addedDaysAgo: 0);
         }
 
         for (var i = 1; i <= 250; i++)
@@ -711,9 +711,60 @@ public sealed class MangaListSignalTests : IDisposable
 
         var shelf = (await SnapshotAsync()).Effective.ShelfWeights!;
 
-        // An unread title carries no entry, which means a neutral 1.
+        // A title added on the newest day carries no entry, which means a neutral 1.
         Assert.DoesNotContain(1L, shelf.Keys);
         Assert.InRange(shelf.Where(x => x.Key > 1000).Sum(x => x.Value), 48, 52);
+    }
+
+    [Fact]
+    public async Task A_long_list_is_held_to_what_faded_unread_titles_still_weigh()
+    {
+        OptIn();
+        for (var i = 1; i <= 100; i++)
+        {
+            Library(i, addedDaysAgo: 360);
+        }
+
+        for (var i = 1; i <= 250; i++)
+        {
+            Row(1000 + i, daysAgo: i);
+        }
+
+        var shelf = (await SnapshotAsync()).Effective.ShelfWeights!;
+
+        var unread = shelf.Where(x => x.Key <= 1000).Sum(x => x.Value);
+        Assert.InRange(unread, 30, 36); // from 100
+        Assert.InRange(shelf.Where(x => x.Key > 1000).Sum(x => x.Value), unread - 2, unread + 2);
+    }
+
+    [Fact]
+    public async Task Unread_library_titles_fade_with_the_time_since_they_were_added()
+    {
+        Library(1, addedDaysAgo: 0);
+        Library(2, addedDaysAgo: 2000);
+        Library(3, addedDaysAgo: 2000, rating: 8);
+        Library(4, addedDaysAgo: 2000, readChapters: 5);
+        Library(5, addedDaysAgo: 2000);
+        using (var db = _db.NewContext())
+        {
+            db.RecommendationFeedback.Add(new RecommendationFeedback
+            {
+                UserId = UserId, ProviderId = 5, Sentiment = RecommendationSentiment.Liked, UpdatedAtUtc = DateTime.UtcNow,
+            });
+            db.SaveChanges();
+        }
+
+        var snapshot = await SnapshotAsync();
+        var shelf = snapshot.Effective.ShelfWeights!;
+
+        Assert.Equal(1.0, shelf.GetValueOrDefault(1, TasteWeights.Neutral));
+        Assert.InRange(shelf[2], 0.09, 0.12);
+        Assert.Equal(1.6, shelf[3]);
+        Assert.True(shelf[4] > 1);
+        Assert.Equal(RecommendationFeedbackPolicy.LikedWeight, shelf[5]);
+        // Rows with chosen seeds and the charts read these.
+        Assert.DoesNotContain(2L, snapshot.Effective.Weights.Keys);
+        Assert.DoesNotContain(2L, snapshot.Observed.Weights.Keys);
     }
 
     [Fact]

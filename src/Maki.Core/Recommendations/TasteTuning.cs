@@ -127,6 +127,16 @@ public sealed record TasteTuning(
     public double ShelfMaxShare { get; init; } = 0.25;
 
     /// <summary>
+    /// Days for a series nobody has opened to lose half of what it can lose on a whole-shelf request, counted
+    /// from when it was added back from the newest read or add. 0 turns it off. See
+    /// <see cref="TasteWeights.FadeUnread"/> and distribution/history/v23-unread-seeds.md.
+    /// </summary>
+    public double ShelfUnreadHalfLifeDays { get; init; } = 180;
+
+    /// <summary>What a series nobody has opened keeps of its weight however long ago it was added.</summary>
+    public double ShelfUnreadFloor { get; init; } = 0.1;
+
+    /// <summary>
     /// Multiplier on the seed weight of a shelf series with no rating and no chapter read. 1 ships.
     /// Measurement only: an unread add otherwise steers at 1.0 to 1.5, the same as a series read
     /// halfway. See distribution/history, "v9: series the reader data does not cover".

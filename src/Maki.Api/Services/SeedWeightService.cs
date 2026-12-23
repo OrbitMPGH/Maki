@@ -335,6 +335,7 @@ public class SeedWeightService(BehavioralTasteService taste, TasteTuning tuning,
                 r.Id,
                 r.UserState?.Rating,
                 r.UserState?.AddedToLibraryAtUtc,
+                r.Added,
                 r.UserState?.Rating is null ? r.UserState?.ProvisionalRating : null,
                 r.Status == SeriesStatus.Completed,
                 r.TotalChapters,
@@ -538,11 +539,26 @@ public class SeedWeightService(BehavioralTasteService taste, TasteTuning tuning,
             }
         }
 
-        Dictionary<long, double>? ShelfWeights(IReadOnlyDictionary<long, SeriesReadSignal> elsewhere) =>
-            !behavioural ? null
-            : trackers.Titles.Count == 0
-                ? TasteWeights.ForShelf(effectiveWeights, effectiveSignals, DateOnly.FromDateTime(now), tuning, rated)
-                : WithTrackers(effectiveWeights, effectiveSignals, elsewhere, positiveIdSet, rated, DateOnly.FromDateTime(now));
+        // When each title nobody has opened was added: by the reader, or for an older or shared one by anybody.
+        // A rating or a thumbs up is an opinion, so those titles do not fade.
+        var waiting = positiveRows.GroupBy(r => r.Id)
+            .Where(g => !rated.Contains(g.Key) && !liked.Contains(g.Key)
+                && !(effectiveSignals.TryGetValue(g.Key, out var signal) && signal.HasReading))
+            .ToDictionary(g => g.Key, g => g.Max(r => r.AddedAt ?? r.LibraryAdded));
+
+        Dictionary<long, double>? ShelfWeights(IReadOnlyDictionary<long, SeriesReadSignal> elsewhere)
+        {
+            if (!behavioural)
+            {
+                return null;
+            }
+
+            var newestRead = effectiveSignals.Values.Concat(elsewhere.Values).Max(s => s.LastReadAt);
+            var weights = TasteWeights.FadeUnread(effectiveWeights, waiting, newestRead, tuning);
+            return trackers.Titles.Count == 0
+                ? TasteWeights.ForShelf(weights, effectiveSignals, DateOnly.FromDateTime(now), tuning, rated)
+                : WithTrackers(weights, effectiveSignals, elsewhere, positiveIdSet, rated, DateOnly.FromDateTime(now));
+        }
 
         var shelfWeights = ShelfWeights(trackerSignals);
         var trackerSeeds = TopTrackerSeeds(trackerSignals, shelfWeights ?? effectiveWeights, liked);
@@ -815,7 +831,7 @@ public class SeedWeightService(BehavioralTasteService taste, TasteTuning tuning,
 
     /// <param name="Provisional">The "so far" score, only when there is no final <paramref name="Rating"/>.</param>
     private sealed record SeedRow(
-        int SeriesId, long Id, double? Rating, DateTime? AddedAt, double? Provisional = null, bool Completed = false,
+        int SeriesId, long Id, double? Rating, DateTime? AddedAt, DateTime LibraryAdded, double? Provisional = null, bool Completed = false,
         int? TotalChapters = null, ReadingStatus UserStatus = ReadingStatus.PlanToRead,
         bool HasPersonalStatus = false);
 

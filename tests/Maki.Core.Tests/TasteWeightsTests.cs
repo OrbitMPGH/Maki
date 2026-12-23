@@ -280,6 +280,48 @@ public class TasteWeightsTests
         Assert.Equal(weights, TasteWeights.ForShelf(weights, new Dictionary<long, SeriesReadSignal>(), Today, Tuning with { ShelfHalfLifeDays = 180 }));
     }
 
+    private static Dictionary<long, double> Waiting(
+        Dictionary<long, double> weights, DateTime? newestRead, params (long Id, DateTime At)[] added) =>
+        TasteWeights.FadeUnread(weights, added.ToDictionary(a => a.Id, a => a.At), newestRead,
+            Tuning with { ShelfUnreadHalfLifeDays = 180, ShelfUnreadFloor = 0.1 });
+
+    [Fact]
+    public void Unread_series_fade_from_the_newest_read_or_add_down_to_the_floor()
+    {
+        var shelf = Waiting(new() { [1] = 1.8, [2] = 1.5 }, Now,
+            (2, Now), (3, Now.AddDays(-180)), (4, Now.AddYears(-20)));
+
+        Assert.Equal(1.8, shelf[1]); // read, so not in the list of adds
+        Assert.Equal(1.5, shelf[2]);
+        Assert.Equal(0.55, shelf[3], 2); // half way from 1 to 0.1
+        Assert.Equal(0.1, shelf[4], 2);
+    }
+
+    [Fact]
+    public void Unread_series_added_in_one_import_stay_as_they_are_until_something_newer_happens()
+    {
+        var import = Now.AddYears(-2);
+        (long, DateTime)[] added = [(2, import), (3, import), (4, import)];
+
+        Assert.Empty(Waiting([], null, added));
+        Assert.Empty(Waiting([], import.AddDays(-30), added));
+        // Reading later says more than the import, for all of it alike.
+        var shelf = Waiting([], Now, added);
+        Assert.InRange(shelf[2], 0.1, 0.2);
+        Assert.Equal(shelf[2], shelf[3]);
+        Assert.Equal(shelf[2], shelf[4]);
+    }
+
+    [Fact]
+    public void Unread_series_keep_their_weight_when_the_fade_or_the_weighting_is_off()
+    {
+        var weights = new Dictionary<long, double> { [1] = 1.2 };
+        var added = new Dictionary<long, DateTime> { [1] = Now.AddYears(-1), [2] = Now };
+
+        Assert.Equal(weights, TasteWeights.FadeUnread(weights, added, Now, Tuning with { ShelfUnreadHalfLifeDays = 0 }));
+        Assert.Equal(weights, TasteWeights.FadeUnread(weights, added, Now, TasteTuning.Uniform));
+    }
+
     [Theory]
     // library, elsewhere, rest, expected
     [InlineData(30, 10, 200, 40)] // room left: the list counts in full

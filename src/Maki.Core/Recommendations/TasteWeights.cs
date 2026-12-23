@@ -198,6 +198,36 @@ public static class TasteWeights
     }
 
     /// <summary>
+    /// <paramref name="weights"/> with the series nobody has opened faded by the time since they were added, for
+    /// <see cref="ForShelf"/>. Ages count from the newest read or add, so titles that all came in one import keep
+    /// their proportions to each other, and nothing moves while nothing is read or added.
+    /// </summary>
+    /// <param name="weights">Seed weights by id; an id missing here is <see cref="Neutral"/>.</param>
+    /// <param name="added">When each series that is only waiting to be read was added.</param>
+    /// <param name="newestRead">The last read of any seed.</param>
+    public static Dictionary<long, double> FadeUnread(
+        IReadOnlyDictionary<long, double> weights, IReadOnlyDictionary<long, DateTime> added, DateTime? newestRead, TasteTuning tuning)
+    {
+        var faded = new Dictionary<long, double>(weights);
+        if (tuning.IsUniform || tuning.ShelfUnreadHalfLifeDays <= 0 || added.Count == 0)
+        {
+            return faded;
+        }
+
+        var newest = added.Values.Max();
+        newest = newestRead > newest ? newestRead.Value : newest;
+        var floor = Math.Clamp(tuning.ShelfUnreadFloor, 0, 1);
+        // The ones added on the newest day keep their weight, and neutral needs no entry.
+        foreach (var (id, at) in added.Where(a => a.Value.Date < newest.Date))
+        {
+            var kept = Math.Pow(2, -(newest.Date - at.Date).TotalDays / tuning.ShelfUnreadHalfLifeDays);
+            faded[id] = Quantize(weights.GetValueOrDefault(id, Neutral) * (floor + (1 - floor) * kept), tuning.WeightQuantum);
+        }
+
+        return faded;
+    }
+
+    /// <summary>
     /// Holds every id in <paramref name="ids"/> to <paramref name="maxShare"/> of their total and gives the
     /// rest to the others in proportion. Below eight ids the limit is twice an even share, so a small shelf
     /// still follows its newest read. Returns the new total.

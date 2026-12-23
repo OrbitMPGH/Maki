@@ -113,7 +113,7 @@ public class RecommendationServiceTasteTests : IDisposable
     }
 
     private int SeedSeries(int mangaBakaId) =>
-        _db.SeedSeries($"Series {mangaBakaId}", configure: s => s.MangaBakaId = mangaBakaId);
+        _db.SeedSeries($"Series {mangaBakaId}", configure: s => (s.MangaBakaId, s.Added) = (mangaBakaId, Now));
 
     private void SeedFinished(int seriesId, int chapters = 40, DateTime? readAt = null)
     {
